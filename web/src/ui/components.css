@@ -388,13 +388,13 @@
     flex-wrap: wrap;
     row-gap: 2px;
   }
-  .rd .rd-pill > :is(input, textarea) {
+  .rd .rd-cw .rd-pill > :is(input, textarea) {
     order: -1;
-    flex-basis: 100%;
+    flex: 1 1 100%;
     padding-right: 9px;
   }
   /* what follows the text (picker, mic, send) moves right; plus and clipboard stay left */
-  .rd .rd-pill > :is(input, textarea) + * {
+  .rd .rd-cw .rd-pill > :is(input, textarea) + * {
     margin-left: auto;
   }
 }
