@@ -19,7 +19,7 @@ export function splitAddress(s: string): [string, string] {
 }
 
 // Where the new part of a mail ends: quoted replies, forwarded headers, signatures and sign-offs.
-const QUOTE_START = /^(>|-{2,}\s*(original|ursprüngliche|forwarded|weitergeleitete)|_{5,}|(am|on)\s.+(schrieb|wrote)\b|(von|from):\s.+@|gesendet von|sent from my|von meinem)/i;
+const QUOTE_START = /^(>|-{2,}\s*(original|ursprüngliche|forwarded|weitergeleitete)|(am|on)\s.+(schrieb|wrote)\b|(von|from):\s.+@|gesendet von|sent from my|von meinem)/i;
 const SIGN_OFF = /^(-- ?$|(viele|beste|liebe|freundliche|herzliche|schöne)\s+grü(ß|ss)e|mit (freundlichen|besten|lieben) grü(ß|ss)en|(lg|vg|mfg|bg)\b[,.!]?$|grü(ß|ss)e\b|best( regards)?\b[,.!]?$|kind regards|regards,?$|cheers,?$|thanks,?$|danke( dir| euch)?[,.!]?$)/i;
 
 /** A short preview of what this mail itself says: no quoted reply, forwarded header or signature. */
@@ -28,6 +28,10 @@ export function preview(text: string, max = 240): string {
   for (const raw of text.replace(/\r/g, "").split("\n")) {
     const line = raw.trim();
     if (QUOTE_START.test(line)) break;
+    if (/^[_\-=*~#]{5,}$/.test(line)) {
+      if (out.length) break; // a rule under the text starts a signature or footer
+      continue;
+    }
     if (SIGN_OFF.test(line)) {
       if (out.length) break;
       continue;
@@ -102,7 +106,7 @@ export function parseMessage(m: any): Parsed {
     cc: header(h, "cc"),
     replyTo: header(h, "reply-to"),
     subject: clean(header(h, "subject")),
-    snippet: preview(text) || clean(m.snippet),
+    snippet: preview(text) || clean(m.snippet).replace(/[_=*~-]{5,}/g, " ").trim(),
     text,
     html,
     messageId: header(h, "message-id"),
