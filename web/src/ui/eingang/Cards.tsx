@@ -354,11 +354,11 @@ export function CardBody({ it, user, agent, status, readOnly, onOpen, onSession,
       </>
     );
   if (b.k === "chat" || b.k === "thread") {
-    const chan = b.network === "WhatsApp" && b.k === "chat" ? (
+    const chan = b.k === "chat" && (b.network === "WhatsApp" || b.dm) ? (
       <>
         <span style={{ fontWeight: 500 }}>{b.channel}</span>
         <span className="rd-i4" style={{ fontSize: 12 }}>
-          {b.network}
+          {b.dm ? `${b.network} · Direktnachricht` : b.network}
         </span>
       </>
     ) : (

@@ -21,7 +21,7 @@ export interface Msg {
 
 export type Body =
   | { k: "mail"; to: string; subject: string; text: string; history: Msg[] }
-  | { k: "chat"; channel: string; network: string; history: Msg[]; draft?: string; bullets?: string[] }
+  | { k: "chat"; channel: string; network: string; history: Msg[]; draft?: string; bullets?: string[]; /** A direct chat (no #channel). */ dm?: boolean }
   | { k: "update"; top: string; groups: [string, [string, string][]][]; channel?: string; network: string }
   | { k: "ticket"; key: string; name: string; rows: [string, string, string][]; comment?: string; note?: string }
   | { k: "decision"; context: string; question: string; note?: string; options: { label: string; detail?: string; recommended?: boolean; value?: string }[]; answer?: "approval" | "question" | "choice" }
@@ -362,7 +362,7 @@ export function fromBuzz(e: BuzzInboxEntry): Item | null {
     action: "In Buzz öffnen",
     sends: false,
     opens: true,
-    body: { k: "chat", channel: dm ? e.channel : `#${e.channel}`, network: "Buzz", history: e.msgs.map((m) => ({ author: m.mine ? "Du" : m.from, at: hhmm(m.at * 1000), text: m.text, mine: m.mine })) },
+    body: { k: "chat", channel: dm ? e.channel : `#${e.channel}`, network: "Buzz", dm, history: e.msgs.map((m) => ({ author: m.mine ? "Du" : m.from, at: hhmm(m.at * 1000), text: m.text, mine: m.mine })) },
     open: { to: "buzz", c: e.community, ch: e.ch, root: last.root ?? undefined, id: last.id },
   };
 }
