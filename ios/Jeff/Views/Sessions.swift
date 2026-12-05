@@ -46,6 +46,7 @@ struct SessionRow: View {
   @Environment(Store.self) private var store
   let session: Session
   var showArea = false
+  var showPreview = true
   var body: some View {
     let area = store.area(session.area)
     let color = areaColor(area, in: store.config?.areas ?? [])
@@ -57,7 +58,7 @@ struct SessionRow: View {
           Spacer()
           Text(shortTime(session.updated)).font(T.micro).foregroundStyle(T.ink3)
         }
-        if let p = session.preview, !p.isEmpty {
+        if showPreview, let p = session.preview, !p.isEmpty {
           Text(p).font(T.meta).foregroundStyle(T.ink2).lineLimit(2)
         }
         HStack(spacing: 6) {

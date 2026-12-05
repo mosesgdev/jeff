@@ -15,6 +15,7 @@ struct HomeView: View {
         VStack(alignment: .leading, spacing: 32) {
           jeff
           bereiche
+          zuletzt
         }
         .padding(.horizontal, 16).padding(.top, 8).padding(.bottom, 24)
       }
@@ -80,6 +81,27 @@ struct HomeView: View {
       .font(T.ui).foregroundStyle(T.blue)
     } else {
       Text("Nichts wartet auf dich.").font(T.ui).foregroundStyle(T.ink2)
+    }
+  }
+
+  /// The last sessions you touched, so one you just started is always one tap away.
+  var recent: [Session] { Array(store.sessions.filter { $0.archived != true }.sorted { $0.updatedAt > $1.updatedAt }.prefix(3)) }
+
+  @ViewBuilder private var zuletzt: some View {
+    if !recent.isEmpty {
+      VStack(alignment: .leading, spacing: 8) {
+        Text("Zuletzt").font(T.meta).foregroundStyle(T.ink2).padding(.leading, 12)
+        VStack(spacing: 0) {
+          ForEach(recent) { s in
+            Button {
+              if s.area == nil && !s.isT3 { chat.open(s.id); path.append(Dest.jeff) } else { path.append(s.id) }
+            } label: { SessionRow(session: s, showArea: true, showPreview: false).padding(.horizontal, 12).padding(.vertical, 8).contentShape(Rectangle()) }
+              .buttonStyle(.plain)
+            if s.id != recent.last?.id { Divider().padding(.leading, 30) }
+          }
+        }
+        .background(T.raise, in: RoundedRectangle(cornerRadius: 20))
+      }
     }
   }
 
