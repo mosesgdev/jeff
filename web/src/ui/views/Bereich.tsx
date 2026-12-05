@@ -77,7 +77,7 @@ export function Bereich({ area, areas, sessions, agent, fromEingang, onSession, 
       </div>
       <p style={{ fontSize: 13, color: "var(--ink3)", marginTop: 8 }}>{sub}</p>
       {need[0] && !narrow && (
-        <div className="rd-hero">
+        <div className="rd-hero" onContextMenu={(e) => ctx.show(e, menu(need[0]))}>
           <div className="rd-col rd-sp" style={{ gap: 2 }}>
             <span style={{ fontSize: 11.5, fontWeight: 500, color: "var(--blue)" }}>Braucht dich</span>
             <span className="rd-tr" style={{ fontSize: 18, fontWeight: 600 }}>
