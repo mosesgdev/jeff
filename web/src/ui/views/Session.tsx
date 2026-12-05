@@ -265,7 +265,7 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
         <span className="rd-tr" style={{ fontSize: 14, fontWeight: 500 }}>
           {s?.title ?? "Session"}
         </span>
-        {s && <State s={s} />}
+        {s && <State s={{ ...s, state: waiting ? "waiting" : running ? "running" : replied ? "replied" : s.state }} />}
         <span className="rd-sp" />
         {s && !running && s.state !== "done" && (
           <Button variant="quiet" icon="check" onClick={() => run(closeSession(id))}>

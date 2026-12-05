@@ -133,7 +133,12 @@ let version = 0;
 const chat = (sid: string): Chat => chats.get(sid) ?? { profile: "default", msgs: [], state: "loading", status: null, error: null, questions: [], startedAt: null, agents: [] };
 function set(sid: string, patch: Partial<Chat> | ((c: Chat) => Partial<Chat>)) {
   const c = chat(sid);
-  chats.set(sid, { ...c, ...(typeof patch === "function" ? patch(c) : patch) });
+  const next = { ...c, ...(typeof patch === "function" ? patch(c) : patch) };
+  chats.set(sid, next);
+  // Turns sent from this page never pass the server: tell it when one starts or ends, so every status
+  // in Jeff (header, lists, counts, Eingang, rail) comes from the one session state right away.
+  if ((next.state === "running") !== (c.state === "running") && !(c.state === "loading" && next.state !== "running"))
+    void fetch("/api/sessions/turn", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ native: storedOf.get(sid) ?? sid, running: next.state === "running" }) }).catch(() => {});
   version++;
   fns.forEach((f) => f());
 }

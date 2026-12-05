@@ -7,7 +7,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 
 process.env.JEFF_DATA = mkdtempSync(join(tmpdir(), "jeff-test-"));
-const { _testSeed, reconcileSessions, sessionList } = await import("./index.ts");
+const { _testSeed, reconcileSessions, sessionList, turnReported } = await import("./index.ts");
 
 let last: { role: "user" | "assistant"; text: string } | null = null;
 const h = { id: "fake", online: () => true, start: async () => ({ native: "x" }), send: async () => {}, stop: async () => {}, lastTurn: async () => last };
@@ -62,4 +62,14 @@ test("putting a card away never closes a session whose last answer asks Alex som
   last = { role: "assistant", text: "Alles erledigt, die Datei ist importiert." };
   await reconcileSessions();
   assert.equal(staysOpen(get("fake~s3") as any, true), false, "an answer that asks nothing can be put away");
+});
+
+test("a turn sent from the page shows as running at once and as answered the moment it ends", async () => {
+  _testSeed(h as any, { id: "fake~s9", harness: "fake", native: "s9", area: null, title: "t", state: "replied", preview: "Alte Antwort.", answer: "Alte Antwort.", stateAt: now - 60_000, createdAt: now - 120_000, updatedAt: now - 60_000 });
+  await turnReported(get("fake~s9"), true);
+  assert.equal(get("fake~s9").state, "running");
+  last = { role: "assistant", text: "Neue Antwort ist da." };
+  await turnReported(get("fake~s9"), false);
+  assert.equal(get("fake~s9").state, "replied");
+  assert.match(get("fake~s9").preview!, /^Neue Antwort/);
 });

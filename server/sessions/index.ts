@@ -225,6 +225,22 @@ export function reconcileSessions(): Promise<number> {
   })().finally(() => (reconciling = null)));
 }
 
+/** A turn Alex started or saw end in the page. Starting: the session runs. Ending: its last turn is read
+ *  from the harness right away (answer, question or nothing new). */
+export async function turnReported(s: SessionRecord, running: boolean) {
+  const cur = file.value.sessions[s.id];
+  if (!cur || (cur.state === "done" && cur.closedAt && !running)) return;
+  if (running) {
+    if (cur.state !== "running") update(cur.harness, cur.native, { state: "running" });
+    return;
+  }
+  const h = harnesses.get(cur.harness);
+  const last = h?.lastTurn ? await h.lastTurn(cur.native, cur.profile).catch(() => null) : null;
+  const p = reconcilePatch(cur, last);
+  if (p) update(cur.harness, cur.native, p);
+  else if (cur.state === "running" && last?.role === "assistant") update(cur.harness, cur.native, { state: "replied" });
+}
+
 /** Tests only: a harness report, as the harness would send it. */
 export const _testReport = fromHarness;
 
@@ -351,6 +367,17 @@ export function sessionRoutes() {
     const text = files.length ? String(b.text ?? "") : need(b.text, "text");
     await h.send(s.native, text, s.area, files);
     update(s.harness, s.native, { state: "running" });
+    return { ok: true };
+  });
+
+  /** The page's own live connection (a Hermes session open in Jeff) reports a turn starting or ending, so
+   *  every status (header, lists, counts, Eingang, rail) follows at once instead of at the next reconcile. */
+  route("POST", "/api/sessions/turn", async (req) => {
+    const b = await req.body();
+    const native = need(b.native, "native");
+    const s = Object.values(file.value.sessions).find((x) => x.native === native && x.harness === (b.harness ?? "hermes"));
+    if (!s) return { ok: false };
+    await turnReported(s, !!b.running);
     return { ok: true };
   });
 
