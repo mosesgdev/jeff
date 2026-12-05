@@ -1063,6 +1063,9 @@
   object-fit: contain;
   border-radius: inherit;
 }
+.rd .rd-swq.lg > img {
+  padding: 10%;
+}
 /* In a circle the logo needs more air: the corners of its box fall outside the circle. */
 .rd .rd-swq.round > img {
   padding: 20%;

@@ -273,8 +273,8 @@ body.shell-mac .rd .rd-rail .rd-rpill::after {
 }
 /* On a round mark the dot sits on the circle's own top-right edge (45°), not on its bounding box corner. */
 .rd .rd-swq.round > .rd-rdot {
-  top: 0;
-  right: 0;
+  top: -1px;
+  right: -1px;
 }
 .rd .rd-rdot.b {
   background: var(--blue);
