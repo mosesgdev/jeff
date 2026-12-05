@@ -425,7 +425,7 @@ export function Eingang(p: EingangProps) {
             </footer>
           );
           // A session's answer: Antworten first (primary), opening the session second.
-          return x.session && x.opens ? <SessionActions id={x.session} agent={p.agent} secondary={main} fallback={plain}>{icons}</SessionActions> : plain;
+          return x.session && x.opens ? <SessionActions id={x.session} onReply={() => p.onFocus(x.id)} secondary={main} fallback={plain}>{icons}</SessionActions> : plain;
         })()}
       </article>
     );

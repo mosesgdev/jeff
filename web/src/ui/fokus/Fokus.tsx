@@ -5,6 +5,8 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { AreaLook } from "../areas.ts";
 import { startSession } from "../data.ts";
+import { useSessions } from "../../lib/sessions.ts";
+import { useQuickAnswer } from "../views/QuickAnswer.tsx";
 import { CardBody, preparedHtml } from "../eingang/Cards.tsx";
 import type { Item } from "../eingang/model.ts";
 import { shelfTip } from "../eingang/model.ts";
@@ -84,8 +86,14 @@ export function Fokus({ it, areas, user, agent, onClose, onAct, onOpen, onSessio
   }, [f.msgs.length, f.busy, !!f.conf]);
 
   const ctx = { it, user, agent, draft: () => preparedHtml(it) };
+  // A session's answer: the composer replies to that session (Jeff or T3), then the item closes.
+  const ses = useSessions().sessions.find((x) => x.id === it.session);
+  const q = useQuickAnswer(ses);
+  const toSes = !!ses && (ses.state === "replied" || ses.state === "waiting") && !q.approval;
+  const sesWho = ses?.harness.startsWith("t3") ? "T3" : agent;
   const send = (t: string) => {
     setText("");
+    if (toSes) return (q.send(t), close());
     void focSay(ctx, t);
   };
   const act = (kind: "act" | "done" | "later") => {
@@ -296,7 +304,7 @@ export function Fokus({ it, areas, user, agent, onClose, onAct, onOpen, onSessio
               </div>
               </JumpContext.Provider>
               </DraftContext.Provider>
-              <div className="rd-fpin">{f.conf ? bottom : <Composer placeholder={`Frag ${agent}`} value={text} onChange={setText} onSend={send} multiline autoFocus className="rd-fcomp" label={`Nachricht an ${agent}`} disabled={f.busy} />}</div>
+              <div className="rd-fpin">{f.conf ? bottom : <Composer placeholder={toSes ? `Antwort an ${sesWho}` : `Frag ${agent}`} value={text} onChange={setText} onSend={send} multiline autoFocus className="rd-fcomp" label={toSes ? `Antwort an ${sesWho}` : `Nachricht an ${agent}`} disabled={f.busy || q.busy} />}</div>
             </div>
           </div>
         </article>
