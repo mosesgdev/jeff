@@ -14,7 +14,7 @@ cp -R "$SRC" "$DEST"
 R="$DEST/Contents/Resources"
 rm -f "$R/default_app.asar"
 mkdir -p "$R/app"
-cp "$ROOT/app/main.cjs" "$ROOT/app/browser.cjs" "$ROOT/app/clipboard.cjs" "$ROOT/app/preload.cjs" "$ROOT/app/icon.png" "$R/app/"
+cp "$ROOT/app/main.cjs" "$ROOT/app/browser.cjs" "$ROOT/app/clipboard.cjs" "$ROOT/app/hex.cjs" "$ROOT/app/preload.cjs" "$ROOT/app/icon.png" "$R/app/"
 printf '{ "name": "jeff-app", "productName": "Jeff", "main": "main.cjs" }\n' > "$R/app/package.json"
 cp "$ROOT/app/icon.icns" "$R/electron.icns"
 

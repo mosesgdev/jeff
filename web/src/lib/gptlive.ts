@@ -3,7 +3,7 @@
 // session) and give the voice his answer to say. The key stays on mini1 (server/voice). Also dictation:
 // record, send to the server, get the text back.
 import { useSyncExternalStore } from "react";
-import { post } from "./api.ts";
+import { post, shell } from "./api.ts";
 
 export type LiveLine = { who: "du" | "jeff"; text: string };
 export type LiveState = {
@@ -134,8 +134,18 @@ export function stopLive() {
 }
 
 /* ---------- dictation ---------- */
-/** Records from the mic until stop(); then mini1 transcribes it locally (whisper.cpp). */
+/** Hex on this Mac (fast, local Parakeet) when the app has it and it runs; checked once. */
+let hexOk: Promise<boolean> | null = null;
+const hex = () => shell()?.hex;
+const useHex = () => (hexOk ??= hex()?.available().catch(() => false) ?? Promise.resolve(false));
+
+/** Records from the mic until stop(); Hex writes it down, or else mini1 locally (whisper.cpp). */
 export async function record(): Promise<{ stop: (keep: boolean) => Promise<string> }> {
+  const h = hex();
+  if (h && (await useHex())) {
+    const text = h.start();
+    return { stop: (keep) => (keep ? (h.stop(), text) : (h.cancel(), text.then(() => ""))) };
+  }
   const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
   const type = ["audio/webm;codecs=opus", "audio/webm", "audio/mp4", "audio/ogg"].find((t) => MediaRecorder.isTypeSupported(t)) ?? "";
   const rec = new MediaRecorder(stream, type ? { mimeType: type } : undefined);

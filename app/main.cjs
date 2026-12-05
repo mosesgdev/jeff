@@ -6,6 +6,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { initBrowser, browserHandlers } = require("./browser.cjs");
 const { startClipboard, clipboardHandlers, copiedFiles } = require("./clipboard.cjs");
+const { hexHandlers } = require("./hex.cjs");
 
 const APP_URL = (process.env.JEFF_URL ?? "http://127.0.0.1:4410").replace(/\/$/, "");
 const APP_ORIGIN = new URL(APP_URL).origin;
@@ -82,6 +83,7 @@ function handle(name, fn) {
 app.whenReady().then(() => {
   for (const [name, fn] of Object.entries(browserHandlers())) handle(name, fn);
   for (const [name, fn] of Object.entries(clipboardHandlers())) handle(name, fn);
+  for (const [name, fn] of Object.entries(hexHandlers())) handle(name, fn);
   startClipboard();
   handle("shell:notify", (_e, title, body) => new Notification({ title: String(title), body: String(body) }).show());
   handle("shell:theme", (_e, mode) => (nativeTheme.themeSource = mode === "light" ? "light" : mode === "dark" ? "dark" : "system"));

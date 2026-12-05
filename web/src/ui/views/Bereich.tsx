@@ -79,14 +79,20 @@ export function Bereich({ area, areas, sessions, agent, fromEingang, onSession, 
     }
   };
   useEffect(() => setT3(null), [area.id]);
-  // GPT Live from here: the first question starts a Hermes session (it opens beside), the rest go to it.
+  // GPT Live only on Jeff's own page, always into his main session: the one the first call started
+  // (remembered on this Mac) as long as it is still there, else a new one.
   const liveSes = useRef<Session | null>(null);
   const liveAsk = async (t: string) => {
-    const s = liveSes.current;
-    if (s) return s.harness === "hermes" ? askAndWait(s.native, t) : askSession(s.id, t);
+    const kept = localStorage.getItem("jeff.live.session");
+    const s = liveSes.current ?? sessions.find((x) => x.id === kept && x.state !== "failed") ?? null;
+    if (s) {
+      liveSes.current = s;
+      return s.harness === "hermes" ? askAndWait(s.native, t) : askSession(s.id, t);
+    }
     const t0 = Date.now();
-    const r = await startSession({ title: t.split(/\s+/).slice(0, 8).join(" ") || "Gespräch mit Jeff", area: area.id || null, prompt: t });
+    const r = await startSession({ title: "Gespräch mit Jeff", area: null, prompt: t });
     liveSes.current = r as unknown as Session;
+    localStorage.setItem("jeff.live.session", r.id);
     onSession(r.id);
     return waitAnswer(r.id, t0);
   };
@@ -219,7 +225,7 @@ export function Bereich({ area, areas, sessions, agent, fromEingang, onSession, 
         onChange={(v) => (setText(v), !t3 && /^\/t3\s/i.test(v) && (overview ? t3Areas.length === 1 : !!area.repo) && (setT3(overview ? t3Areas[0].id : area.id), setText(v.replace(/^\/t3\s/i, ""))))}
         multiline
         onSend={(t) => void start(t)}
-        live={{ ask: liveAsk, context: `Bereich ${area.name}` }}
+        live={overview ? { ask: liveAsk, context: "Jeffs Hauptsession" } : undefined}
         attach={() => fileIn.current?.click()}
         onFiles={addFiles}
         canSend={atts.length > 0 && !uploading.length}

@@ -371,7 +371,6 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
             canSend={atts.length > 0 && !uploading.length}
             disabled={uploading.length > 0}
             stop={running ? stop : undefined}
-            live={s && !peek ? { ask: (t) => (hermes ? askAndWait(s.native, t) : askSession(id, t)), session: id, context: `Session „${s.title}“${t3 ? " (T3 Code)" : ""}` } : undefined}
             above={
               (atts.length > 0 || uploading.length > 0) && (
                 <div className="rd-achips">

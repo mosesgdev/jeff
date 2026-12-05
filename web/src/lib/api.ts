@@ -41,6 +41,14 @@ export type ShellApi = {
     /** Cmd+V while Finder files are on the clipboard. */
     onPasteFiles(fn: () => void): () => void;
   };
+  /** Dictation through Hex on this Mac (app/hex.cjs). Missing in older app builds. */
+  hex?: {
+    available(): Promise<boolean>;
+    /** Resolves with the text when the recording ends ("" = nothing heard). */
+    start(): Promise<string>;
+    stop(): Promise<boolean>;
+    cancel(): Promise<boolean>;
+  };
   browser: {
     list(): Promise<{ active: number | null; tabs: BrowserTab[] }>;
     open(url: string, opts?: { background?: boolean }): Promise<number>;

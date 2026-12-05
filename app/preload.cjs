@@ -23,6 +23,12 @@ if (origin && location.origin === origin) {
       pasteFiles: () => ipcRenderer.invoke("clipboard:pasteFiles"),
       onPasteFiles: on("shell:paste-files"),
     },
+    hex: {
+      available: () => ipcRenderer.invoke("hex:available"),
+      start: () => ipcRenderer.invoke("hex:start"),
+      stop: () => ipcRenderer.invoke("hex:stop"),
+      cancel: () => ipcRenderer.invoke("hex:cancel"),
+    },
     browser: {
       list: () => ipcRenderer.invoke("browser:list"),
       open: (url, opts) => ipcRenderer.invoke("browser:open", String(url ?? ""), opts ?? {}),
