@@ -1736,3 +1736,8 @@
   color: var(--ink4);
   margin-right: 4px;
 }
+
+/* The reply field a session card's "Antworten" opens, right above its footer */
+.rd .rd-card .rd-freply {
+  padding: var(--s2) var(--s4) 0;
+}

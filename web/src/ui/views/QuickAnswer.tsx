@@ -25,7 +25,7 @@ export function useQuickAnswer(s: Session | undefined) {
 export type Quick = ReturnType<typeof useQuickAnswer>;
 
 /** The buttons: choices or Antworten, or Erlauben/Ablehnen. */
-export function QuickButtons({ q, s }: { q: Quick; s: Session }) {
+export function QuickButtons({ q, s, noReply }: { q: Quick; s: Session; /** "Antworten" sits elsewhere (the card footer). */ noReply?: boolean }) {
   if (q.approval)
     return (
       <>
@@ -44,9 +44,11 @@ export function QuickButtons({ q, s }: { q: Quick; s: Session }) {
           {c}
         </Button>
       ))}
-      <Button size="sm" variant={q.choices.length ? "quiet" : undefined} disabled={q.busy} onClick={() => q.setReply(q.reply == null ? "" : null)}>
-        Antworten
-      </Button>
+      {!noReply && (
+        <Button size="sm" variant={q.choices.length ? "quiet" : undefined} disabled={q.busy} onClick={() => q.setReply(q.reply == null ? "" : null)}>
+          Antworten
+        </Button>
+      )}
     </>
   );
 }

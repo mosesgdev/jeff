@@ -5,7 +5,7 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import type { AreaLook } from "../areas.ts";
 import { AreaLine, Avatar, Button, Chip, Icon, IconButton, IconSwap, JeffAvatar, LinkButton, Logo, Tabs, Tag, Toast, WorkDot, type JeffMode } from "../ui.tsx";
-import { CardBody } from "./Cards.tsx";
+import { CardBody, SessionActions } from "./Cards.tsx";
 import { age, doneStatus, outcome, outcomeText, shelfTip, WORDS, type Item, type Outcome } from "./model.ts";
 import { act, patch, reopen, undo, unsnoozeAll, useEin, type ItemState } from "./store.ts";
 
@@ -405,14 +405,28 @@ export function Eingang(p: EingangProps) {
           {s.wdone && <p className="rd-fdone">{p.agent} hat geantwortet · Antwort in der Session</p>}
           <CardBody it={x} user={p.user} agent={p.agent} opt={opt} onOpt={(i) => patch(x.id, { opt: i })} onOpen={() => p.onOpen(x)} onSession={x.session ? () => p.onSession(x.session!) : undefined} />
         </div>
-        <footer className="rd-card-f">
-          <Button size="sm" onClick={() => doAct(x, "act")} disabled={dis} title={dis ? "Wähle zuerst eine Option" : undefined}>
-            {x.action}
-          </Button>
-          <IconButton icon="talk" size={13} label={`Mit ${p.agent} daran arbeiten (C)`} onClick={() => p.onFocus(x.id)} />
-          <IconButton icon="bell" size={13} label="Später" onClick={() => doAct(x, "later")} />
-          <IconButton icon="check" size={13} label={shelfTip(x, opt)} onClick={() => doAct(x, "done")} />
-        </footer>
+        {(() => {
+          const main = (
+            <Button size="sm" onClick={() => doAct(x, "act")} disabled={dis} title={dis ? "Wähle zuerst eine Option" : undefined}>
+              {x.action}
+            </Button>
+          );
+          const icons = (
+            <>
+              <IconButton icon="talk" size={13} label={`Mit ${p.agent} daran arbeiten (C)`} onClick={() => p.onFocus(x.id)} />
+              <IconButton icon="bell" size={13} label="Später" onClick={() => doAct(x, "later")} />
+              <IconButton icon="check" size={13} label={shelfTip(x, opt)} onClick={() => doAct(x, "done")} />
+            </>
+          );
+          const plain = (
+            <footer className="rd-card-f">
+              {main}
+              {icons}
+            </footer>
+          );
+          // A session's answer: Antworten first (primary), opening the session second.
+          return x.session && x.opens ? <SessionActions id={x.session} agent={p.agent} secondary={main} fallback={plain}>{icons}</SessionActions> : plain;
+        })()}
       </article>
     );
   };

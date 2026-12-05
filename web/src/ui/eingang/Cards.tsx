@@ -1,23 +1,42 @@
 // The body of an Eingang card, per kind: what Jeff prepared, with the thread it answers.
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { Avatar, Icon, LinkButton, type IconName } from "../ui.tsx";
+import { Avatar, Button, Icon, LinkButton, type IconName } from "../ui.tsx";
 import type { Item, Msg } from "./model.ts";
 import { patch, stOf } from "./store.ts";
 import { useSessions } from "../../lib/sessions.ts";
 import { QuickButtons, QuickReply, useQuickAnswer } from "../views/QuickAnswer.tsx";
 
 /** A session's question on its Eingang card: Jeff's choices, a short reply, or Erlauben/Ablehnen. */
-function SessionQuick({ id, agent }: { id: string; agent: string }) {
+/** Choices and approvals sit in the body; a plain reply ("Antworten") is the card's primary action
+ *  (SessionActions, in the footer). */
+function SessionQuick({ id }: { id: string; agent: string }) {
   const s = useSessions().sessions.find((x) => x.id === id);
   const q = useQuickAnswer(s);
-  if (!s || (s.state !== "waiting" && s.state !== "replied")) return null;
+  if (!s || (s.state !== "waiting" && s.state !== "replied") || (!q.approval && !q.choices.length)) return null;
   return (
-    <div style={{ marginTop: 10 }}>
-      <div className="rd-row" style={{ gap: 6, flexWrap: "wrap" }}>
-        <QuickButtons q={q} s={s} />
-      </div>
-      <QuickReply q={q} agent={agent} className="rd-nreply rd-wreply" />
+    <div className="rd-row" style={{ gap: 6, flexWrap: "wrap", marginTop: 10 }}>
+      <QuickButtons q={q} s={s} noReply />
     </div>
+  );
+}
+
+/** A session card's footer: Antworten (primary, opens the reply field above), then the card's own action
+ *  as secondary, then the quiet icons. The plain footer when the session takes no reply here. */
+export function SessionActions({ id, agent, secondary, fallback, children }: { id: string; agent: string; secondary: ReactNode; fallback: ReactNode; children: ReactNode }) {
+  const s = useSessions().sessions.find((x) => x.id === id);
+  const q = useQuickAnswer(s);
+  if (!s || (s.state !== "waiting" && s.state !== "replied") || q.approval) return <>{fallback}</>;
+  return (
+    <>
+      <QuickReply q={q} agent={agent} className="rd-nreply rd-freply" />
+      <footer className="rd-card-f">
+        <Button size="sm" variant="primary" disabled={q.busy} onClick={() => q.setReply(q.reply == null ? "" : null)} aria-expanded={q.reply != null}>
+          Antworten
+        </Button>
+        {secondary}
+        {children}
+      </footer>
+    </>
   );
 }
 
