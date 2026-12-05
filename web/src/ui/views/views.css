@@ -1086,7 +1086,13 @@ body.shell-mac .rd .rd-ses-h :is(button, a, input) {
   font-size: 12px;
   color: var(--ink2);
   box-shadow: var(--ring);
-  transition: background-color var(--d1), color var(--d1);
+  transition:
+    background-color var(--d1),
+    color var(--d1),
+    scale var(--d1) var(--ease);
+}
+.rd .rd-hpick:active {
+  scale: 0.96;
 }
 .rd .rd-hpick:hover {
   background: var(--hover);

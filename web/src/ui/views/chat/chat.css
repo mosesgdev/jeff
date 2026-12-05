@@ -482,7 +482,18 @@
   color: var(--ink);
   cursor: pointer;
   overflow-wrap: anywhere;
+  transition:
+    background-color var(--d1),
+    scale var(--d1) var(--ease);
 }
 .rd .rd-seschip:hover {
   background: var(--hover);
+}
+.rd .rd-seschip:active {
+  scale: 0.96;
+}
+.rd .rd-achip button::before {
+  content: "";
+  position: absolute;
+  inset: -9px;
 }

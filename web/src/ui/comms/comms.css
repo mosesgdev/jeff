@@ -527,7 +527,7 @@ body.rd-on .rd .mo-text .buzzpill.mention.me {
   background: var(--hover);
 }
 .rd .mo-q:active {
-  scale: 0.92;
+  scale: 0.96;
 }
 
 /* popovers */

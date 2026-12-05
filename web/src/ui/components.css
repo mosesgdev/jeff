@@ -382,7 +382,8 @@
 }
 .rd .rd-pill {
   min-height: var(--h-comp);
-  border-radius: 24px;
+  /* concentric with the round 30px buttons inside: 15px + 5px padding */
+  border-radius: 20px;
   background: var(--float);
   box-shadow: var(--float-shadow);
   display: flex;
@@ -1738,3 +1739,14 @@
   margin-right: 4px;
 }
 
+
+/* Small remove buttons get a hit area of about 36-40px without growing visibly */
+.rd .rd-clip-x {
+  position: relative;
+}
+.rd .rd-clip-x::before,
+.rd .rd-quote button::before {
+  content: "";
+  position: absolute;
+  inset: -8px;
+}
