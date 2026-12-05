@@ -244,6 +244,7 @@
   overflow: auto;
   display: flex;
   flex-direction: column;
+  overflow-x: hidden;
   padding: 4px 0 16px;
   margin: 0 -12px;
 }
@@ -335,6 +336,52 @@
 }
 .rd .mo-text :is(p, ul, ol) {
   margin: 0;
+}
+.rd .mo-text :is(pre, table) {
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+/* attachments in a message (BuzzMd): pictures open in the lightbox, videos play in place, files are cards */
+.rd .mo-text .mo-mimg {
+  max-width: min(100%, 420px);
+  max-height: 320px;
+  width: auto;
+  height: auto;
+  margin: 6px 0;
+  object-fit: contain;
+}
+.rd .mo-text .mo-mvid {
+  display: block;
+  width: min(100%, 480px);
+  max-height: 360px;
+  margin: 6px 0;
+  border-radius: 10px;
+  background: #000;
+  box-shadow: 0 0 0 1px var(--imgo);
+}
+.rd .mo-text .mo-maud {
+  display: block;
+  width: min(100%, 360px);
+  margin: 6px 0;
+}
+.rd .mo-text a.mo-file {
+  width: min(100%, 360px);
+  margin: 6px 0;
+  padding: 9px 12px;
+  gap: 10px;
+  color: inherit;
+  text-decoration: none;
+}
+.rd .mo-text a.mo-file:hover {
+  box-shadow: 0 0 0 1px var(--ink4);
+}
+.rd .mo-fname {
+  font-size: 13.5px;
+  color: var(--ink);
+}
+.rd .mo-fmeta {
+  font-size: 11.5px;
 }
 /* @-mentions and links inside a message (Rich renders them with the old classes) */
 body.rd-on .rd .mo-text .buzzpill {
@@ -849,10 +896,8 @@ body.rd-on .rd .mo-text .buzzpill.mention.me {
 .rd .mo-side .mo-rh {
   gap: 8px;
 }
-.rd .mo-side .mo-msg {
-  margin-left: -12px;
-  margin-right: -12px;
-}
+/* The list already reaches 12px into the panel's padding (.mo-msgs margin), so a message needs no
+   extra negative margin here: it made every row 24px wider than the list and the panel scrolled sideways. */
 @media (max-width: 1100px) {
   .rd .mo-page:has(.mo-side) .mo-list {
     display: none;

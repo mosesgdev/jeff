@@ -8,7 +8,7 @@ export type BuzzMsg = {
   edited?: number; deleted?: boolean; from: string; picture?: string; bot: boolean; mine: boolean;
   reactions: Record<string, string[]>; replies?: number;
 };
-export type BuzzChannel = { id: string; name: string; dm: boolean; priv: boolean; member: boolean; lastAt: number; area: string | null };
+export type BuzzChannel = { id: string; name: string; dm: boolean; picture?: string; priv: boolean; member: boolean; lastAt: number; area: string | null };
 export type BuzzThreadSummary = { root: BuzzMsg; replies: number; lastAt: number; lastBy: string; people: string[] };
 export type BuzzStatus = { keyMissing: boolean; communities: { id: string; label: string; online: boolean; loaded: boolean; error: string | null; me: string }[] };
 
@@ -26,3 +26,14 @@ export const buzzDelete = (c: string, id: string) => post(`/api/buzz/${encodeURI
 export const buzzMore = (c: string, channel: string, before: number) => post<{ added: number }>(`/api/buzz/${encodeURIComponent(c)}/more`, { channel, before });
 export type BuzzPerson = { name: string; picture?: string; bot: boolean };
 export const buzzPeople = (c: string) => get<Record<string, BuzzPerson>>(`/api/buzz/${encodeURIComponent(c)}/people`);
+
+/** A relay media URL (https://<relay>/media/<sha256>.<ext>) through Jeff's server, which fetches it signed:
+ * the relay refuses anonymous reads. Other URLs (data:, other hosts) stay as they are. */
+export const BUZZ_MEDIA = /^https:\/\/[\w.-]+(?::\d+)?\/media\/[0-9a-f]{64}\.([a-z0-9]{1,8})$/i;
+export const buzzMediaSrc = (url: string, o: { name?: string; download?: boolean } = {}) => {
+  if (!BUZZ_MEDIA.test(url)) return url;
+  const p = new URLSearchParams({ u: url });
+  if (o.name) p.set("name", o.name);
+  if (o.download) p.set("download", "1");
+  return `/api/buzz/media?${p}`;
+};

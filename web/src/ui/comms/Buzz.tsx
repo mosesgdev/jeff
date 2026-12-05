@@ -3,14 +3,14 @@
 // (lib/buzz.ts): a channel or thread is fetched once, then buzz.msg / buzz.react events keep it current.
 // Everything Jeff posts goes out as Jeff, held 8 s with Rückgängig.
 import { Fragment, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
-import { buzzChannel, buzzChannels, buzzDelete, buzzEdit, buzzPeople, buzzReact, buzzSend, buzzStatus, buzzThread, onBuzzMsg, onBuzzReact, type BuzzChannel, type BuzzMsg, type BuzzPerson, type BuzzStatus } from "../../lib/buzz.ts";
+import { buzzMediaSrc, buzzChannel, buzzChannels, buzzDelete, buzzEdit, buzzPeople, buzzReact, buzzSend, buzzStatus, buzzThread, onBuzzMsg, onBuzzReact, type BuzzChannel, type BuzzMsg, type BuzzPerson, type BuzzStatus } from "../../lib/buzz.ts";
 import { onLive } from "../../lib/live.ts";
 import { inAnHour, remind, tomorrowNine, useReminders } from "../../lib/reminders.ts";
-import { Md } from "../../lib/md.tsx";
 import { startSession, useSessions } from "../../lib/sessions.ts";
 import { useStickToBottom } from "../../lib/stick.ts";
 import type { BuzzFocus } from "../nav.ts";
 import { Button, Composer, Field, IconButton, LinkButton, Menu, MenuItem, cx, useDismiss } from "../ui.tsx";
+import { BuzzMd } from "./BuzzMd.tsx";
 import { CommsToast, Quiet, ago, dayLabel, hhmm, useHeldSend, type Held } from "./shared.tsx";
 
 type Ch = BuzzChannel & { c: string };
@@ -45,7 +45,7 @@ function Face({ name, picture, bot, size = 28 }: { name: string; picture?: strin
   const [bad, setBad] = useState(false);
   return (
     <span className={cx("mo-av", bot && "bot")} style={{ width: size, height: size, fontSize: size * 0.42 }} aria-hidden="true">
-      {picture && !bad ? <img src={picture} alt="" onError={() => setBad(true)} /> : name.trim().slice(0, 1).toUpperCase()}
+      {picture && !bad ? <img src={buzzMediaSrc(picture)} alt="" loading="lazy" onError={() => setBad(true)} /> : name.trim().slice(0, 1).toUpperCase()}
     </span>
   );
 }
@@ -212,7 +212,7 @@ function ChannelRow({ c, on, pinned, onOpen, onPin }: { c: Ch; on: boolean; pinn
   return (
     <div className={cx("mo-ch", on && "on")}>
       <button type="button" className="mo-chb" onClick={onOpen} aria-current={on ? "true" : undefined}>
-        {c.dm ? <Face name={c.name} size={20} /> : <span className="mo-hash" aria-hidden="true">#</span>}
+        {c.dm ? <Face name={c.name} picture={c.picture} size={20} /> : <span className="mo-hash" aria-hidden="true">#</span>}
         <span className="rd-tr rd-sp">{c.name}</span>
       </button>
       <IconButton className="mo-pin" icon="pin" size={13} label={pinned ? "Lösen" : "Anheften"} on={pinned} onClick={onPin} />
@@ -411,7 +411,7 @@ function Msg({ c, where, m, compact, hi, sel, onThread, agent, setNote }: { c: s
           </div>
         ) : (
           <div className="mo-text md">
-            <Md text={m.text} />
+            <BuzzMd text={m.text} />
             {m.edited && <span className="rd-i4 mo-meta"> (bearbeitet)</span>}
           </div>
         )}
