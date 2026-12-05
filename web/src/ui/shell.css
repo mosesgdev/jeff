@@ -125,7 +125,8 @@ body.shell-mac .rd .rd-rail {
 }
 /* The rail's bare ground drags the window; the pills, everything in them and their glass rim (::after,
    which lies over the buttons and would otherwise inherit "drag") never do. */
-body.shell-mac .rd .rd-rail :is(button, a, input, .rd-rgrp, .rd-rpill, .rd-rpill *, .rd-rpill::after) {
+body.shell-mac .rd .rd-rail :is(button, a, input, .rd-rgrp, .rd-rpill, .rd-rpill *),
+body.shell-mac .rd .rd-rail .rd-rpill::after {
   -webkit-app-region: no-drag;
 }
 .rd .rd-rtg {
