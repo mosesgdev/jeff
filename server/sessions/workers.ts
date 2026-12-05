@@ -40,6 +40,9 @@ export function workersByParent(homes = [join(homedir(), ".hermes")], read = (f:
 
 /** A short name for a worker: the script it runs and its argument (`run_batch.sh 010`), else the command. */
 export function workerLabel(command: string) {
+  // A script fanned out with xargs: its name and how many run at once.
+  const fan = /xargs\b[^|;&]*?-P\s*(\d+)[^|;&]*?(\S*?([\w.-]+\.(?:sh|py|ts|js|mjs)))\b/.exec(command);
+  if (fan) return `${fan[3]} · ${fan[1]} parallel`;
   const first = command.split(/\n|;|&&|\|\|/).map((x) => x.trim().replace(/^time\s+/, "")).find((x) => x && !/^(cd|export|source|set|mkdir)\b/.test(x)) ?? command;
   const t = first.replace(/\s+/g, " ").trim();
   return t.length > 60 ? t.slice(0, 59) + "…" : t;

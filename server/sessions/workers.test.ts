@@ -17,6 +17,7 @@ test("tracked processes are grouped by their session; dead ones are left out", (
 
 test("a worker is named by its script, and its progress is the last n/total it printed", () => {
   assert.equal(workerLabel("cd ~/data/impactrecycling/work && time ./run_batch.sh 010; tail -c 600 logs/b010.err"), "./run_batch.sh 010");
+  assert.equal(workerLabel("cd ~/w && ls batches | sed 's/b\\([0-9]*\\).json/\\1/' | xargs -P 6 -n 1 ./run_batch.sh"), "run_batch.sh · 6 parallel");
   assert.deepEqual(progressIn("start\n1/91 fertig\n2/91 fertig\n"), { done: 2, total: 91 });
   assert.equal(progressIn("nothing yet"), null);
 });
