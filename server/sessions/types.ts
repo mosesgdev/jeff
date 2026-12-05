@@ -35,6 +35,10 @@ export type SessionRecord = {
   ask?: { question: string; options: { label: string; description?: string; reply?: string }[]; groups?: { label: string; description?: string; reply?: string }[][]; multi?: boolean } | null;
   /** T3: one quiet status line for the card (its PR and checks, else its branch). */
   note?: string | null;
+  /** Hermes: background workers running for it right now (server/sessions/workers.ts). */
+  workers?: { id: string; label: string; startedAt: number }[];
+  /** It answered, but counts as running while its workers run (back to replied when they end). */
+  heldByWorkers?: boolean;
   /** When Alex closed it ("Erledigt"). */
   closedAt?: number;
   /** Archived: out of every list, still in the registry. */
@@ -66,6 +70,8 @@ export interface Harness {
   /** The session's last stored turn, for reconciling turns the server did not see itself (Alex chatting
    *  in the page's live connection). null = the harness is following a live turn, or cannot tell. */
   lastTurn?(native: string, profile?: string): Promise<{ role: "user" | "assistant"; text: string } | null>;
+  /** A background worker's last output lines and progress (Hermes' tracked processes). */
+  workerOutput?(native: string, proc: string): Promise<{ running: boolean; output: string; progress: { done: number; total: number } | null }>;
 }
 
 export const sessionKey = (harness: string, native: string) => `${harness}~${native}`;

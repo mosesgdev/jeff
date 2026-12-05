@@ -234,7 +234,7 @@ export function KontextSide({ area, areaName, need, onItem, onEingang }: { area:
 
 // ---------------------------------------------------------------- beside a session
 
-export type TeamRow = { id: string; goal: string; state: "running" | "done" | "failed"; tool?: string; took?: number; child?: string; depth: number };
+export type TeamRow = { id: string; goal: string; state: "running" | "done" | "failed"; tool?: string; took?: number; child?: string; depth: number; /** a background worker (tracked process), not a subagent */ proc?: string; since?: number };
 
 /** Live subagents (events) over the stored ones (state.db): one row per subagent, newest last. */
 export function teamOf(stored: StoredAgent[], live: LiveAgent[]): TeamRow[] {
@@ -269,10 +269,10 @@ export function SessionSide({ agent, mode, state, team, files, earlier, peek, on
             <button
               key={t.id}
               type="button"
-              className={cx("rd-sc-row", "rd-sc-agent", peek === t.child && "on")}
+              className={cx("rd-sc-row", "rd-sc-agent", !!peek && peek === (t.child ?? t.proc) && "on")}
               style={{ paddingLeft: 8 + (t.depth - 1) * 12 }}
-              onClick={() => (t.child ? onPeek(t) : info("Diesen Subagenten hat Hermes nicht gespeichert."))}
-              aria-current={peek === t.child || undefined}
+              onClick={() => (t.child || t.proc ? onPeek(t) : info("Diesen Subagenten hat Hermes nicht gespeichert."))}
+              aria-current={(!!peek && peek === (t.child ?? t.proc)) || undefined}
               data-tip={t.goal.length > 40 ? t.goal : undefined}
             >
               <Dot kind={t.state === "running" ? "g" : t.state === "failed" ? "r" : undefined} />
@@ -280,10 +280,10 @@ export function SessionSide({ agent, mode, state, team, files, earlier, peek, on
                 <span className="rd-tr">{t.goal}</span>
                 {t.state === "running" && t.tool && <span className="rd-tr rd-sc-t">{t.tool}</span>}
               </span>
-              <span className={cx("rd-sc-t", t.state === "running" && "rd-grn")}>{t.state === "running" ? "läuft" : t.state === "failed" ? "Fehler" : t.took ? dur(t.took) : "fertig"}</span>
+              <span className={cx("rd-sc-t", t.state === "running" && "rd-grn")}>{t.state === "running" ? (t.since ? `läuft · ${dur((Date.now() - t.since) / 1000)}` : "läuft") : t.state === "failed" ? "Fehler" : t.took ? dur(t.took) : "fertig"}</span>
             </button>
           ))}
-          {!team.length && <p className="rd-sc-e">{agent} arbeitet allein. Startet er Subagenten, stehen sie hier.</p>}
+          {!team.length && <p className="rd-sc-e">{agent} arbeitet allein. Startet er Subagenten oder Hintergrund-Worker, stehen sie hier.</p>}
         </div>
       </section>
       {files.length > 0 && (

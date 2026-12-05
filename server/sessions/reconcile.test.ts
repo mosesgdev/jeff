@@ -7,7 +7,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 
 process.env.JEFF_DATA = mkdtempSync(join(tmpdir(), "jeff-test-"));
-const { _testSeed, reconcileSessions, sessionList, turnReported } = await import("./index.ts");
+const { _testSeed, reconcileSessions, sessionList, turnReported, pollWorkers } = await import("./index.ts");
 
 let last: { role: "user" | "assistant"; text: string } | null = null;
 const h = { id: "fake", online: () => true, start: async () => ({ native: "x" }), send: async () => {}, stop: async () => {}, lastTurn: async () => last };
@@ -72,4 +72,15 @@ test("a turn sent from the page shows as running at once and as answered the mom
   await turnReported(get("fake~s9"), false);
   assert.equal(get("fake~s9").state, "replied");
   assert.match(get("fake~s9").preview!, /^Neue Antwort/);
+});
+
+test("a session counts as running while its background workers run, and is answered again when they end", () => {
+  const hh = { ...h, id: "hermes-t" };
+  _testSeed(hh as any, { id: "hermes-t~w1", harness: "hermes-t", native: "w1", area: null, title: "t", state: "replied", preview: "Testpaket läuft.", stateAt: now, createdAt: now, updatedAt: now });
+  pollWorkers(new Map([["w1", [{ id: "proc_1", command: "cd ~/w && time ./run_batch.sh 010", startedAt: now, pid: 1 }]]]));
+  assert.equal(get("hermes-t~w1").state, "running");
+  assert.equal(get("hermes-t~w1").workers?.[0].label, "./run_batch.sh 010");
+  pollWorkers(new Map());
+  assert.equal(get("hermes-t~w1").state, "replied");
+  assert.deepEqual(get("hermes-t~w1").workers, []);
 });

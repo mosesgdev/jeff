@@ -23,6 +23,8 @@ export type Session = {
   /** T3: its open question with choices, and a status line (PR, checks). */
   ask?: { question: string; options: { label: string; description?: string; reply?: string }[]; groups?: { label: string; description?: string; reply?: string }[][]; multi?: boolean } | null;
   note?: string | null;
+  /** Hermes: background workers running for it now (server/sessions/workers.ts). */
+  workers?: { id: string; label: string; startedAt: number }[];
   /** When the state last changed (server/sessions/types.ts). */
   stateAt?: number;
   archived?: boolean;

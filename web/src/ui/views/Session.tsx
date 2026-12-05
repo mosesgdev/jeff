@@ -3,6 +3,7 @@
 // approvals are answered in place, text mid-turn steers. A T3 Code session streams its transcript from the
 // MacBook (lib/t3.ts) in the same shape; its side column shows the work: machine, worktree, changes, PR.
 import { useEffect, useMemo, useRef, useState } from "react";
+import { get } from "../../lib/api.ts";
 import { attach, fresh, INLINE_BYTES } from "../../lib/attach.ts";
 import { answer, askAndWait, sendChat, stopChat, useChat, type Attachment, type ChatMsg } from "../../lib/hermes.ts";
 import { askSession, closeSession, reopenSession, sendToSession, stopSession, type Session } from "../../lib/sessions.ts";
@@ -139,7 +140,8 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
   const actions = s ? sessionMenu(s, { areas: menuAreas ?? areas, onOpen: () => {}, onBuzz: onBuzz && (() => onBuzz(s)) }).filter((x) => !("label" in x && /^(Öffnen|Erledigt|Wieder öffnen)$/.test(x.label))) : [];
   const liveAgents = chat?.agents ?? [];
   const stored = useSessionAgents(hermes ? id : null, liveAgents.map((a) => a.status).join() + (chat?.state === "running" ? "r" : ""));
-  const team = teamOf(stored, liveAgents);
+  // Subagents, then the background workers Hermes started for this session (tracked processes).
+  const team = [...teamOf(stored, liveAgents), ...(s?.workers ?? []).map((w) => ({ id: w.id, goal: w.label, state: "running" as const, depth: 1, proc: w.id, since: w.startedAt || undefined }))];
   const [peek, setPeek] = useState<TeamRow | null>(null);
   useEffect(() => setPeek(null), [id]);
   const peekChat = useChat(peek?.child ?? null, s?.profile);
@@ -186,7 +188,7 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
   const msgs: ChatMsg[] = peek ? (peekChat?.msgs ?? []).filter((m, i) => !(i === 0 && m.role === "user")) : ownMsgs;
   const live = chat ? chat.state : null;
   const waiting = live === "needs-you" || s?.state === "waiting";
-  const running = live === "running" || (!chat && s?.state === "running");
+  const running = live === "running" || (!chat && s?.state === "running") || !!s?.workers?.length;
   const replied = !waiting && !running && s?.state === "replied";
   const mode: JeffMode = waiting || replied ? "need" : running ? "work" : s?.state === "done" ? "done" : "idle";
   const run = (p: Promise<unknown>) => p.then(() => setErr("")).catch((e: Error) => setErr(e.message));
@@ -288,7 +290,7 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
                 <div className="rd-peek">
                   <span className="rd-col rd-sp" style={{ minWidth: 0 }}>
                     <span className="rd-i3" style={{ fontSize: 11.5 }}>
-                      Subagent von {agent} · nur lesen
+                      {peek.proc ? "Hintergrund-Worker" : "Subagent"} von {agent} · nur lesen
                     </span>
                     <span style={{ fontSize: 14 }}>{peek.goal}</span>
                   </span>
@@ -297,7 +299,8 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
                   </Button>
                 </div>
               )}
-              {peek && peekChat?.state === "loading" && <p className="rd-i3">Lädt</p>}
+              {peek?.proc && s && <WorkerOutput sid={s.id} proc={peek.proc} />}
+              {peek && !peek.proc && peekChat?.state === "loading" && <p className="rd-i3">Lädt</p>}
               {origin && !peek && (
                 <button type="button" className="rd-rc" onClick={onOrigin} style={{ textAlign: "left" }}>
                   <Logo k={origin.logo} />
@@ -414,7 +417,7 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
             team={team}
             files={filesOf(ownMsgs, liveAgents.flatMap((a) => a.files ?? []))}
             earlier={(all ?? []).filter((x) => x.id !== id && !x.archived && (x.area ?? "") === (s?.area ?? "")).slice(0, 20)}
-            peek={peek?.child ?? null}
+            peek={peek?.child ?? peek?.proc ?? null}
             onPeek={setPeek}
             onSession={(sid) => onSession?.(sid)}
             actions={actions}
@@ -512,6 +515,30 @@ function TextChoices({ ask, who, onPick }: { ask: TextAsk; who: string; onPick: 
       <span className="rd-i3" style={{ fontSize: 12 }}>
         {sent ? "Gesendet" : groups.length > 1 && left < groups.length ? `Noch ${left === 1 ? "eine Entscheidung" : `${left} Entscheidungen`}, dann geht die Antwort an ${who}.` : "Oder unten in eigenen Worten antworten."}
       </span>
+    </div>
+  );
+}
+
+/** A background worker's last output lines and progress, refreshed while it is open. */
+function WorkerOutput({ sid, proc }: { sid: string; proc: string }) {
+  const [r, setR] = useState<{ running: boolean; output: string; progress: { done: number; total: number } | null } | null>(null);
+  const [err, setErr] = useState("");
+  useEffect(() => {
+    let on = true;
+    const load = () => get<NonNullable<typeof r>>(`/api/sessions/${encodeURIComponent(sid)}/workers/${encodeURIComponent(proc)}`).then((x) => on && (setR(x), setErr("")), (e: Error) => on && setErr(e.message));
+    load();
+    const t = setInterval(load, 3000);
+    return () => ((on = false), clearInterval(t));
+  }, [sid, proc]);
+  if (err) return <p className="rd-i3">{err}</p>;
+  if (!r) return <p className="rd-i3">Lädt</p>;
+  return (
+    <div className="rd-col" style={{ gap: 8 }}>
+      <span className="rd-i3" style={{ fontSize: 12.5 }}>
+        {r.running ? "Läuft" : "Beendet"}
+        {r.progress && ` · ${r.progress.done}/${r.progress.total}`}
+      </span>
+      <pre className="rd-wout">{r.output.trim() || "Noch keine Ausgabe."}</pre>
     </div>
   );
 }

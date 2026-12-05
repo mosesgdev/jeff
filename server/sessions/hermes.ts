@@ -2,6 +2,7 @@
 // session's state: a question or approval = waiting, the end of a turn = done, an error = failed.
 // The page can still open the same session live through /api/gw (same gateway, same session id).
 import { finalTurn, type RawMsg } from "./final.ts";
+import { progressIn } from "./workers.ts";
 import { gatewayClient, type GwEvent } from "../hermes/client.ts";
 import { DEFAULT_PROFILE } from "../hermes/runtime.ts";
 import { stripNote } from "../hermes/note.ts";
@@ -162,6 +163,14 @@ export class HermesHarness implements Harness {
     let i = msgs.length - 1;
     while (i > 0 && msgs[i - 1].role === "assistant") i--;
     return { role: "assistant" as const, text: msgs.slice(i).map((m) => m.text).join("\n\n") };
+  }
+
+  async workerOutput(native: string, proc: string) {
+    const rt = await this.runtimeId(native);
+    const r = await gatewayClient(this.profile).rpc<any>("process.list", { session_id: rt }).catch(() => null);
+    const p = ((r?.processes ?? []) as any[]).find((x) => x.session_id === proc);
+    const output = String(p?.output_tail ?? p?.output_preview ?? "");
+    return { running: !!p && p.status !== "exited", output: output.slice(-4000), progress: progressIn(output) };
   }
 
   waitingFor(native: string) {

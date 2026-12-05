@@ -16,6 +16,10 @@ import { allCommunities, onBuzzLoaded, onBuzzMessage, type BuzzCommunity } from 
 import type { Msg } from "../buzz/store.ts";
 import { ATTACHMENT_ONLY, HermesHarness, oneLine } from "./hermes.ts";
 import { T3Harness } from "./t3.ts";
+import { workerLabel, workersByParent, type Worker } from "./workers.ts";
+import { profileHome } from "../hermes/runtime.ts";
+import { homedir } from "node:os";
+import { join } from "node:path";
 import { cleanLine } from "./preview.ts";
 import { storedMessages, storedRaw } from "../hermes/rest.ts";
 import { gatewayClient } from "../hermes/client.ts";
@@ -85,6 +89,8 @@ function update(harness: string, native: string, patch: Partial<SessionRecord> &
   const now = Date.now();
   // Alex opens a closed session again by writing to it or with "Wieder öffnen" (both clear closedAt).
   if (rest.state && rest.state !== "done" && s.closedAt && !("closedAt" in rest)) rest.closedAt = undefined;
+  // While its background workers run, a session that answered still counts as running.
+  if (rest.state === "replied" && (running.get(native)?.length ?? 0) > 0) (rest.state = "running"), (rest.heldByWorkers = true);
   if (rest.state && rest.state !== before) rest.stateAt = now;
   // A new answer in the same state (Jeff answered again) is new for the Eingang too.
   else if (lastAnswer && !samePreview(cleanLine(oneLine(lastAnswer)), s.preview)) rest.stateAt = now;
@@ -204,6 +210,40 @@ export function reconcilePatch(s: SessionRecord, last: { role: "user" | "assista
   return { state: "replied", preview, lastAnswer: text, ask: choicesIn(text) };
 }
 
+/* ---------- Background workers ---------- */
+let running = new Map<string, Worker[]>();
+const hermesHomes = () => {
+  const homes = new Set([join(homedir(), ".hermes")]);
+  for (const x of Object.values(file.value.sessions)) {
+    if (!x.profile || x.profile === "default") continue;
+    try {
+      const h = profileHome(x.profile);
+      if (h) homes.add(h);
+    } catch {
+      /* unknown profile */
+    }
+  }
+  return [...homes];
+};
+/** Every few seconds: which sessions have workers running. A change shows at once everywhere; a session
+ *  that answered counts as running while they run and is answered again when the last one ends. */
+export function pollWorkers(found = workersByParent(hermesHomes())) {
+  running = found;
+  for (const s of Object.values(file.value.sessions)) {
+    if (!s.harness.startsWith("hermes") || (s.closedAt && s.state === "done")) continue;
+    const ws = (running.get(s.native) ?? []).map((w) => ({ id: w.id, label: workerLabel(w.command), startedAt: w.startedAt }));
+    const before = JSON.stringify(s.workers ?? []);
+    const patch: Partial<SessionRecord> = {};
+    if (JSON.stringify(ws) !== before) patch.workers = ws;
+    if (ws.length && s.state === "replied") (patch.state = "running"), (patch.heldByWorkers = true);
+    if (!ws.length && s.heldByWorkers) {
+      patch.heldByWorkers = false;
+      if (s.state === "running") patch.state = "replied";
+    }
+    if (Object.keys(patch).length) update(s.harness, s.native, patch);
+  }
+}
+
 const RECONCILE_DAYS = 14;
 let reconciling: Promise<number> | null = null;
 export function reconcileSessions(): Promise<number> {
@@ -302,6 +342,13 @@ export function startSessions() {
   harnesses.set("hermes", hermes);
   setTimeout(() => void reconcileSessions(), 5_000).unref?.();
   setInterval(() => void reconcileSessions(), 60_000).unref?.();
+  setInterval(() => {
+    try {
+      pollWorkers();
+    } catch (e) {
+      console.warn(`[sessions] workers: ${(e as Error).message}`);
+    }
+  }, 4_000).unref?.();
   for (const host of config().sessions?.t3 ?? []) {
     const t3 = new T3Harness(host);
     const mine = Object.values(file.value.sessions).filter((s) => s.harness === t3.id).map((s) => s.native);
@@ -350,6 +397,13 @@ function byId(id: string) {
 
 export function sessionRoutes() {
   route("POST", "/api/sessions/reconcile", async () => ({ changed: await reconcileSessions() }));
+
+  /** A background worker's output (its last lines), for the side panel. */
+  route("GET", "/api/sessions/:id/workers/:proc", async (req) => {
+    const { s, h } = byId(req.params.id);
+    if (!h.workerOutput) throw new HttpError(400, "Nur Hermes-Sessions haben Worker.");
+    return h.workerOutput(s.native, req.params.proc);
+  });
   route("GET", "/api/sessions", () => ({ sessions: sessionList(), harnesses: [...harnesses.values()].map((h) => ({ id: h.id, online: h.online() })) }));
 
   route("POST", "/api/sessions/start", async (req) => {
