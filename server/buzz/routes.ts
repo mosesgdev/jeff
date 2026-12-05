@@ -18,11 +18,15 @@ export function buzzRoutes() {
   buzzMediaRoutes();
 
   // The user's face everywhere in Jeff: the profile picture of their own Buzz account (config user.buzz).
-  // 404 until Buzz has loaded the profile, or when there is none; the pages then show the initial.
-  route("GET", "/api/user/avatar", (_req, res) => {
+  // Right after a restart (every deploy) the pages reload before Buzz has loaded its profiles: the
+  // answer waits for that (up to 20 s) instead of saying "none", which left the initial standing.
+  // 404 only when there really is no picture; the pages then show the initial and try again later.
+  route("GET", "/api/user/avatar", async (_req, res) => {
     let pk = config().user.buzz ?? "";
     if (pk.startsWith("npub1")) pk = nip19.decode(pk).data as string;
-    const pic = pk ? allCommunities().map((c) => c.store.people.get(pk)?.picture).find(Boolean) : undefined;
+    const find = () => (pk ? allCommunities().map((c) => c.store.people.get(pk)?.picture).find(Boolean) : undefined);
+    for (let t = 0; pk && !find() && allCommunities().some((c) => !c.loaded) && t < 40; t++) await new Promise((r) => setTimeout(r, 500));
+    const pic = find();
     if (!pic) {
       res.writeHead(404, { "Cache-Control": "no-store" });
       return void res.end();

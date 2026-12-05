@@ -140,8 +140,19 @@ export const Swatch = ({ color, size = 16, children }: { color: string; size?: 1
 export const ME_PICTURE = "/api/user/avatar";
 /** A picture, or the initial when there is none or it fails to load. `me` shows the user's own face. */
 export function Face({ name, src }: { name: string; src?: string }) {
-  const [bad, setBad] = useState<string | null>(null);
-  return src && bad !== src ? <img src={src} alt="" onError={() => setBad(src)} /> : <>{(name.trim()[0] ?? "?").toUpperCase()}</>;
+  // A failed load is tried again (5 s, 20 s, 1 min, 3 min): right after a deploy the server may not
+  // have the picture yet, and one miss must not leave the initial standing until the next reload.
+  const [fails, setFails] = useState(0);
+  const [down, setDown] = useState(false);
+  useEffect(() => (setFails(0), setDown(false)), [src]);
+  useEffect(() => {
+    if (!down || fails > 4) return;
+    const t = setTimeout(() => setDown(false), [5, 20, 60, 180][fails - 1] * 1000);
+    return () => clearTimeout(t);
+  }, [down, fails]);
+  if (!src || down) return <>{(name.trim()[0] ?? "?").toUpperCase()}</>;
+  const url = fails ? `${src}${src.includes("?") ? "&" : "?"}r=${fails}` : src;
+  return <img src={url} alt="" onError={() => (setFails((f) => f + 1), setDown(true))} />;
 }
 export function Avatar({ name, src, me, size = 28 }: { name: string; src?: string; me?: boolean; size?: 28 | 26 | 20 }) {
   return (
