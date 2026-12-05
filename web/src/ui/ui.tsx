@@ -360,6 +360,7 @@ export function Composer({
   onFiles,
   canSend,
   stop,
+  tool,
 }: {
   placeholder: string;
   value: string;
@@ -384,6 +385,8 @@ export function Composer({
   canSend?: boolean;
   /** While the agent works and the field is empty: the send button stops it. */
   stop?: () => void;
+  /** A control inside the pill, before the mic (the Hermes/T3 switch). */
+  tool?: ReactNode;
 }) {
   const ref = useRef<HTMLTextAreaElement & HTMLInputElement>(null);
   const valRef = useRef(value);
@@ -456,6 +459,7 @@ export function Composer({
           <input {...common} />
         )}
         {chip && !dict.rec && <span className="rd-tag mono">{chip}</span>}
+        {tool && !dict.rec && tool}
         <button type="button" className="rd-mic" aria-label={dict.rec ? "Aufnahme beenden" : "Diktieren"} data-tip={dict.rec ? "Aufnahme beenden" : "Diktieren"} onClick={() => (dict.rec ? dict.stop(true) : dict.start())}>
           <IconSwap on={!!dict.rec} a={<Icon name="stop" size={14} />} b={<Icon name="mic" size={14} />} />
         </button>

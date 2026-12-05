@@ -5,7 +5,7 @@
   "hermes": { "baseUrl": "http://127.0.0.1:8642", "apiKeyEnv": "JEFF_HERMES_API_KEY" },
   "areas": [
     { "id": "immo", "label": "acme", "logo": "/brand/immo.svg", "buzz": { "community": "immo", "channel": "<channel id>" }, "mail": ["acme.example", "acme.example"], "t3": { "host": "mac", "folder": "/Users/me/projects/acme/acme-app", "worktree": "origin/dev" }, "vault": "mosesgdev/projekte/acme" },
-    { "id": "client", "label": "Client", "mail": ["client.example"] },
+    { "id": "client", "label": "Client", "t3": { "host": "mac", "folder": "/Users/me/projects/client", "worktree": "origin/develop" }, "mail": ["client.example"] },
     { "id": "hv", "label": "HV" },
     { "id": "personal", "label": "Persönlich" }
   ],
@@ -19,5 +19,5 @@
     ]
   },
   "calendar": { "calendars": [{ "id": "primary", "account": "<composio googlecalendar account>", "area": "immo" }] },
-  "sessions": { "t3": [{ "id": "mac", "label": "MacBook", "url": "http://127.0.0.1:4321/sessions", "tokenFile": "data/t3-agent-token" }] }
+  "sessions": { "t3": [{ "id": "mac", "label": "MacBook", "url": "http://127.0.0.1:4322/sessions", "tokenFile": "data/t3-agent-token" }] }
 }

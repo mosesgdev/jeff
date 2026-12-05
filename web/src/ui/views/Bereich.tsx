@@ -1,7 +1,7 @@
 // Bereich (an area page, features.redesign): what runs in this area, what needs Alex there, what finished
 // today, and a composer that starts a new session in the area. Sessions come from the Session interface.
 // The context column beside it (Eingang, Termine, Memory, Crons, Skills) is views/Side.tsx.
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { cleanPreview } from "../../lib/preview.ts";
 import { archiveSession, closeSession, deleteSession, harnessLabel as hl, moveSession, reopenSession, type Session } from "../../lib/sessions.ts";
 import { QuickButtons, QuickReply, useQuickAnswer } from "./QuickAnswer.tsx";
@@ -9,9 +9,10 @@ import { useContextMenu, type CtxItem } from "../ContextMenu.tsx";
 import type { AreaLook } from "../areas.ts";
 import { startSession } from "../data.ts";
 import { info } from "../eingang/store.ts";
-import { Button, Composer, Dot, Icon, IconButton } from "../ui.tsx";
+import { Button, Composer, Dot, Icon, IconButton, Menu, MenuItem, cx, useDismiss } from "../ui.tsx";
 
 export const harnessLabel = (s: Session) => hl(s.harness);
+export const isT3 = (s: Session | null | undefined) => !!s?.harness.startsWith("t3");
 const hhmm = (ms: number) => new Date(ms).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" });
 const fail = (e: unknown) => info(`Hat nicht geklappt: ${e instanceof Error ? e.message : String(e)}`);
 
@@ -57,10 +58,23 @@ export function Bereich({ area, areas, sessions, agent, fromEingang, onSession, 
   const done = mine.filter((s) => s.state === "done" || s.state === "failed");
   const menu = (s: Session) => sessionMenu(s, { areas, onOpen: () => onSession(s.id), onBuzz: onBuzz && (() => onBuzz(s)) });
   const sub = !mine.length && !need.length ? `${agent} · Hier läuft gerade nichts` : `${agent} · ${run.length} ${run.length === 1 ? "Session läuft" : "Sessions laufen"}${need.length ? `, ${need.length} ${need.length === 1 ? "braucht" : "brauchen"} dich` : ""}`;
-  const start = async (t: string) => {
+  // Hermes by default; T3 only where a Bereich has its repository. In a Bereich that is its own repo, on
+  // Jeff's page the repo picks the Bereich (one repo belongs to one Bereich, so nothing is offered twice).
+  const t3Areas = areas.filter((a) => a.repo);
+  const [t3, setT3] = useState<string | null>(null); // the Bereich whose repo a T3 session works in
+  useEffect(() => setT3(null), [area.id]);
+  const start = async (raw: string) => {
+    let t = raw;
+    let target = t3;
+    if (/^\/t3\b/i.test(t)) {
+      t = t.replace(/^\/t3\b\s*/i, "");
+      target = overview ? (t3 ?? (t3Areas.length === 1 ? t3Areas[0].id : null)) : area.repo ? area.id : null;
+      if (!target) return info(overview ? "Wähl im Composer, in welchem Repo T3 arbeiten soll." : `Für ${area.name} ist kein Repo für T3 eingetragen.`);
+      if (!t.trim()) return setT3(target);
+    }
     setText("");
     try {
-      const r = await startSession({ title: t.split(/\s+/).slice(0, 8).join(" "), area: area.id || null, prompt: t });
+      const r = await startSession({ title: t.split(/\s+/).slice(0, 8).join(" "), area: target ?? (area.id || null), prompt: t, ...(target ? { harness: "t3" } : {}) });
       onSession(r.id);
     } catch (e) {
       setText(t);
@@ -111,11 +125,9 @@ export function Bereich({ area, areas, sessions, agent, fromEingang, onSession, 
                 Aus dem Eingang
               </span>
             )}
-            {!narrow && (
-              <span className="rd-mono rd-i4" style={{ fontSize: 11.5, flex: "none" }}>
-                {harnessLabel(s)}
-              </span>
-            )}
+            {s.harness.startsWith("t3") ? (
+              <span className="rd-t3b" data-tip="Läuft in T3 Code auf dem MacBook">T3</span>
+            ) : null}
             <span className="rd-mono rd-i4" style={{ fontSize: 11.5, flex: "none", width: 42, textAlign: "right" }}>
               {hhmm(s.updatedAt)}
             </span>
@@ -160,8 +172,58 @@ export function Bereich({ area, areas, sessions, agent, fromEingang, onSession, 
       )}
       {ctx.node}
       <span className="rd-sp" />
-      <Composer placeholder={`Schreib ${agent} in ${area.name}`} value={text} onChange={setText} onSend={(t) => void start(t)} attach={() => info("Anhänge kommen später.")} meta={`Neue Session in ${area.name}`} />
+      <Composer
+        placeholder={t3 ? `Auftrag für T3 in ${areas.find((a) => a.id === t3)?.repo}` : `Schreib ${agent} in ${area.name}`}
+        value={text}
+        onChange={(v) => (setText(v), !t3 && /^\/t3\s/i.test(v) && (overview ? t3Areas.length === 1 : !!area.repo) && (setT3(overview ? t3Areas[0].id : area.id), setText(v.replace(/^\/t3\s/i, ""))))}
+        onSend={(t) => void start(t)}
+        attach={() => info("Anhänge kommen später.")}
+        tool={(overview ? t3Areas.length > 0 : !!area.repo) ? <HarnessPick areas={overview ? t3Areas : [area]} value={t3} onChange={setT3} /> : undefined}
+        meta={t3 ? `Neue T3-Session · ${areas.find((a) => a.id === t3)?.repo} · eigener Worktree auf dem MacBook` : `Neue Session in ${area.name}${(overview ? t3Areas.length : area.repo) ? " · /t3 startet in T3" : ""}`}
+      />
     </div>
+  );
+}
+
+/** Hermes or T3 for the next session. One Bereich with a repo: a toggle. Several (Jeff's page): a menu of repos,
+ *  each naming its Bereich. */
+function HarnessPick({ areas, value, onChange }: { areas: AreaLook[]; value: string | null; onChange: (v: string | null) => void }) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLSpanElement>(null);
+  useDismiss(open, () => setOpen(false), ref);
+  const cur = areas.find((a) => a.id === value);
+  const label = cur ? `T3 · ${cur.repo}` : "Hermes";
+  if (areas.length === 1)
+    return (
+      <button type="button" className={cx("rd-hpick", value && "t3")} onClick={() => onChange(value ? null : areas[0].id)} data-tip={value ? "Zurück zu Hermes" : `In T3 starten (${areas[0].repo})`} aria-pressed={!!value}>
+        {label}
+      </button>
+    );
+  return (
+    <span ref={ref} style={{ position: "relative" }}>
+      <button type="button" className={cx("rd-hpick", value && "t3")} onClick={() => setOpen(!open)} aria-expanded={open}>
+        {label}
+        <Icon name="down" size={11} />
+      </button>
+      {open && (
+        <Menu label="Wo die Session läuft" className="rd-hmenu">
+          <MenuItem onClick={() => (onChange(null), setOpen(false))} aria-checked={!value}>
+            Hermes
+            <span className="rd-sp" />
+            {!value && <Icon name="check" size={13} />}
+          </MenuItem>
+          {areas.map((a) => (
+            <MenuItem key={a.id} onClick={() => (onChange(a.id), setOpen(false))} aria-checked={value === a.id}>
+              <span className="rd-swq s10" style={{ background: a.color }} />
+              T3 · {a.repo}
+              <span className="rd-i3" style={{ fontSize: 12 }}>{a.name}</span>
+              <span className="rd-sp" />
+              {value === a.id && <Icon name="check" size={13} />}
+            </MenuItem>
+          ))}
+        </Menu>
+      )}
+    </span>
   );
 }
 
@@ -174,7 +236,10 @@ function NeedRow({ s, agent, area, onOpen, onMenu }: { s: Session; agent: string
       <div className="rd-nline">
         <span className="rd-ndot" style={{ background: area?.color ?? "var(--blue)" }} title={area?.name} />
         <button type="button" className="rd-nmain" onClick={onOpen} title={text}>
-          <span className="rd-tr rd-ntitle">{s.title}</span>
+          <span className="rd-tr rd-ntitle">
+            {isT3(s) && <span className="rd-t3b">T3</span>}
+            {s.title}
+          </span>
           <span className="rd-tr rd-ntext">
             {area && <span className="rd-narea">{area.name} · </span>}
             {text}

@@ -9,6 +9,7 @@ import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { nextRun, readNote, useAreaContext, when, type NoteText, type StoredAgent } from "../../lib/context.ts";
 import type { LiveAgent } from "../../lib/hermes.ts";
+import type { T3Item, T3Summary, T3Work } from "../../lib/t3.ts";
 import type { Session } from "../../lib/sessions.ts";
 import type { Item } from "../eingang/model.ts";
 import { info } from "../eingang/store.ts";
@@ -320,6 +321,121 @@ export function SessionSide({ agent, mode, state, team, files, earlier, peek, on
               <Dot kind={s.state === "running" ? "g" : s.state === "waiting" || s.state === "replied" ? "b" : undefined} />
               <span className="rd-tr rd-sp">{s.title}</span>
               <span className="rd-mono rd-sc-t">{new Date(s.updatedAt).toDateString() === new Date().toDateString() ? hhmm(s.updatedAt) : new Date(s.updatedAt).toLocaleDateString("de-DE", { day: "numeric", month: "numeric" })}</span>
+            </button>
+          )}
+        />
+      )}
+    </aside>
+  );
+}
+
+// ---------------------------------------------------------------- beside a T3 Code session ("Arbeit")
+
+const STATE_T3: Record<string, string> = { running: "arbeitet", waiting: "braucht dich", failed: "Fehler", done: "fertig", idle: "bereit" };
+const FILE_ST: Record<string, string> = { A: "neu", D: "gelöscht", R: "umbenannt", M: "" };
+
+/** The work of a T3 session: where it runs, what it does now, what it changed, its PR. */
+export function T3Side({ s, summary, items, status, host, work, workError, earlier, onSession }: { s: Session; summary: T3Summary | null; items: T3Item[]; status: string | null; host: string | null; work: T3Work | null; workError: string | null; earlier: Session[]; onSession: (id: string) => void }) {
+  const st = summary?.state ?? "idle";
+  const subs = items.filter((x): x is Extract<T3Item, { kind: "subagent" }> => x.kind === "subagent");
+  const tools = items.filter((x) => x.kind === "tool").length;
+  const pr = work?.pr;
+  return (
+    <aside className="rd-side" aria-label="Arbeit">
+      <section className="rd-sc">
+        <div className="rd-sc-h static">
+          <Logo k="t3" size={18} />
+          <span className="rd-sp">T3 Code · {host ?? "MacBook"}</span>
+          <Dot kind={st === "running" ? "g" : st === "waiting" ? "b" : st === "failed" ? "r" : undefined} />
+        </div>
+        <p className="rd-sc-e" style={{ color: "var(--ink2)" }}>
+          {STATE_T3[st] ?? st}
+          {st === "running" && status ? ` · ${status}` : ""}
+        </p>
+        {summary?.model && <p className="rd-sc-e rd-mono">{summary.model}{tools ? ` · ${tools} Schritte` : ""}</p>}
+        {summary?.link && (
+          <button type="button" className="rd-sc-more" onClick={() => window.open(summary.link!, "_blank")}>
+            In T3 öffnen
+          </button>
+        )}
+      </section>
+      <section className="rd-sc">
+        <div className="rd-sc-h static">
+          <Icon name="branch" size={13} />
+          <span className="rd-sp">Worktree</span>
+        </div>
+        <p className="rd-sc-e rd-mono rd-tr" title={work?.cwd ?? summary?.cwd ?? undefined}>
+          {work?.branch ?? summary?.branch ?? "–"}
+        </p>
+        {(summary?.project || work?.base) && (
+          <p className="rd-sc-e">
+            {summary?.project?.name ?? ""}
+            {work?.base ? ` · von ${work.base.replace(/^origin\//, "")}` : ""}
+          </p>
+        )}
+        {workError && !work && <p className="rd-sc-e">{workError}</p>}
+      </section>
+      {pr && (
+        <section className="rd-sc">
+          <a className="rd-sc-row" href={pr.url} target="_blank" rel="noreferrer">
+            <Icon name="branch" size={13} />
+            <span className="rd-tr rd-sp">
+              PR #{pr.number}
+              {pr.draft ? " · Entwurf" : pr.state === "MERGED" ? " · gemergt" : pr.state === "CLOSED" ? " · geschlossen" : ""}
+            </span>
+            {pr.checks && <span className={cx("rd-sc-t", pr.checks === "pass" && "rd-grn", pr.checks === "fail" && "rd-red")}>{pr.checks === "pass" ? "Checks grün" : pr.checks === "fail" ? "Checks rot" : "Checks laufen"}</span>}
+            <Icon name="ext" size={11} />
+          </a>
+        </section>
+      )}
+      {work && (
+        <SideCard
+          icon="files"
+          label="Änderungen"
+          list={work.files}
+          max={20}
+          open={work.files.length <= 5}
+          count={work.files.length ? `+${work.add} −${work.del}` : undefined}
+          empty={work.untracked ? `${work.untracked} neue Dateien, noch nicht hinzugefügt.` : "Noch nichts geändert."}
+          foot={work.files.length && work.untracked ? <p className="rd-sc-e">dazu {work.untracked} neue, nicht hinzugefügt</p> : null}
+          render={(f) => (
+            <button key={f.path} type="button" className="rd-sc-row" data-tip={f.path} onClick={() => void navigator.clipboard.writeText(f.path).then(() => info("Pfad kopiert."), () => info(f.path))}>
+              <span className="rd-tr rd-sp">{f.path.split("/").pop()}</span>
+              {FILE_ST[f.status[0]] && <span className="rd-sc-t">{FILE_ST[f.status[0]]}</span>}
+              <span className="rd-mono rd-sc-t">
+                <span className="rd-grn">+{f.add}</span> <span className="rd-red">−{f.del}</span>
+              </span>
+            </button>
+          )}
+        />
+      )}
+      {subs.length > 0 && (
+        <SideCard
+          icon="team"
+          label="Subagenten"
+          list={subs}
+          open
+          count={subs.some((x) => x.status === "running") ? `${subs.filter((x) => x.status === "running").length} laufen` : subs.length}
+          render={(a) => (
+            <div key={a.id} className="rd-sc-row static" data-tip={a.result ? a.result.slice(0, 300) : undefined}>
+              <Dot kind={a.status === "running" ? "g" : a.status === "failed" ? "r" : undefined} />
+              <span className="rd-tr rd-sp">{a.title}</span>
+              <span className="rd-sc-t">{a.status === "running" ? "läuft" : a.status === "failed" ? "Fehler" : "fertig"}</span>
+            </div>
+          )}
+        />
+      )}
+      {earlier.length > 0 && (
+        <SideCard
+          icon="talk"
+          label="Frühere Sessions"
+          list={earlier}
+          max={8}
+          render={(x) => (
+            <button key={x.id} type="button" className="rd-sc-row" onClick={() => onSession(x.id)}>
+              <Dot kind={x.state === "running" ? "g" : x.state === "waiting" || x.state === "replied" ? "b" : undefined} />
+              <span className="rd-tr rd-sp">{x.title}</span>
+              {x.harness.startsWith("t3") && <span className="rd-t3b">T3</span>}
             </button>
           )}
         />

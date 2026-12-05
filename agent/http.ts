@@ -1,0 +1,95 @@
+// The Sessions surface over HTTP, shared by the app server (/api/sessions, behind guard.ts) and by a session
+// host on another machine (scripts/t3-agent.ts, /sessions, behind its bearer token). remote.ts is its client.
+//   GET  <base>            { sessions, hosts }
+//   GET  <base>/watch      SSE: "list" whenever the list may have changed
+//   GET  <base>/events?id  SSE: one session's SessionEvents (snapshot first)
+//   POST <base>/send       { id, text }
+//   POST <base>/approve    { id, request, decision: "allow" | "deny" }
+//   POST <base>/stop       { id }
+import type { IncomingMessage, ServerResponse } from "node:http";
+import { splitId, type SessionAdapter, type SessionSummary } from "./types.ts";
+
+export interface SessionsApi {
+  adapters: SessionAdapter[];
+  /** Applied to every summary on its way out (the app server adds the area). */
+  decorate?: (s: SessionSummary) => SessionSummary;
+}
+
+const json = (res: ServerResponse, code: number, body: unknown) => {
+  res.writeHead(code, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" });
+  res.end(JSON.stringify(body));
+};
+
+function sse(req: IncomingMessage, res: ServerResponse): (data: unknown) => void {
+  res.writeHead(200, { "Content-Type": "text/event-stream; charset=utf-8", "Cache-Control": "no-store", Connection: "keep-alive", "X-Accel-Buffering": "no" });
+  res.write(": ok\n\n");
+  const beat = setInterval(() => res.write(": beat\n\n"), 20_000);
+  req.on("close", () => clearInterval(beat));
+  return (data) => void res.write(`data: ${JSON.stringify(data)}\n\n`);
+}
+
+export async function listSessions(api: SessionsApi): Promise<{ sessions: SessionSummary[]; hosts: { id: string; harness: string; live: boolean; error?: string }[] }> {
+  const hosts: { id: string; harness: string; live: boolean; error?: string }[] = [];
+  const sessions: SessionSummary[] = [];
+  await Promise.all(
+    api.adapters.map(async (a) => {
+      try {
+        const rows = await a.list();
+        sessions.push(...rows.map((s) => (api.decorate ? api.decorate(s) : s)));
+        hosts.push({ id: a.id, harness: a.harness, live: a.live() });
+      } catch (e) {
+        hosts.push({ id: a.id, harness: a.harness, live: false, error: (e as Error).message });
+      }
+    }),
+  );
+  sessions.sort((a, b) => b.updatedAt - a.updatedAt);
+  return { sessions, hosts };
+}
+
+/** Serves `base` and below. Returns false for any other path. The caller has already checked who is asking. */
+export async function serveSessions(api: SessionsApi, base: string, req: IncomingMessage, res: ServerResponse, readBody: (req: IncomingMessage) => Promise<any>): Promise<boolean> {
+  const url = new URL(req.url ?? "/", "http://x");
+  if (url.pathname !== base && !url.pathname.startsWith(`${base}/`)) return false;
+  const sub = url.pathname.slice(base.length);
+  const find = (id: unknown) => {
+    const [aid, native] = splitId(String(id ?? ""));
+    const a = api.adapters.find((x) => x.id === aid);
+    return a && native ? { a, native } : null;
+  };
+  try {
+    if (req.method === "GET" && sub === "") return json(res, 200, await listSessions(api)), true;
+    if (req.method === "GET" && sub === "/watch") {
+      const push = sse(req, res);
+      const offs = api.adapters.map((a) => a.watch(() => push({ type: "list" })));
+      req.on("close", () => offs.forEach((f) => f()));
+      return true;
+    }
+    if (req.method === "GET" && sub === "/events") {
+      const t = find(url.searchParams.get("id"));
+      if (!t) return json(res, 404, { error: "Session nicht gefunden" }), true;
+      const push = sse(req, res);
+      const off = t.a.follow(t.native, (e) => {
+        if ((e.type === "snapshot" || e.type === "session") && e.session && api.decorate) push({ ...e, session: api.decorate(e.session) });
+        else push(e);
+      });
+      req.on("close", off);
+      return true;
+    }
+    if (req.method === "POST" && (sub === "/send" || sub === "/approve" || sub === "/stop")) {
+      const body = await readBody(req);
+      const t = find(body.id);
+      if (!t) return json(res, 404, { error: "Session nicht gefunden" }), true;
+      if (sub === "/send") await t.a.send(t.native, String(body.text ?? ""));
+      else if (sub === "/approve") {
+        if (body.decision !== "allow" && body.decision !== "deny") return json(res, 400, { error: "decision: allow | deny" }), true;
+        await t.a.approve(t.native, String(body.request ?? ""), body.decision);
+      } else await t.a.stop(t.native);
+      return json(res, 200, { ok: true }), true;
+    }
+    return json(res, 404, { error: "not found" }), true;
+  } catch (e) {
+    if (!res.headersSent) json(res, 502, { error: (e as Error).message });
+    else res.end();
+    return true;
+  }
+}

@@ -26,7 +26,7 @@ const c = config();
 const { host, port } = c.server;
 
 route("GET", "/api/live", (_req, res) => void attachLive(res));
-route("GET", "/api/config", () => ({ user: c.user, agent: c.agent, areas: c.areas.map(({ id, label, logo, buzz }) => ({ id, label, logo, buzz: buzz ?? null })) }));
+route("GET", "/api/config", () => ({ user: c.user, agent: c.agent, areas: c.areas.map(({ id, label, logo, buzz, t3 }) => ({ id, label, logo, buzz: buzz ?? null, repo: t3 ? t3.folder.replace(/\/$/, "").split("/").pop()! : null })) }));
 route("GET", "/api/health", async () => ({ hermes: await hermesHealth(), buzz: buzzStatus(), mail: mailStatus(), whatsapp: whatsappStatus() }));
 buzzRoutes();
 mailRoutes();

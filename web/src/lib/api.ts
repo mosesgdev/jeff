@@ -14,7 +14,7 @@ export async function post<T = any>(path: string, body: unknown = {}): Promise<T
   return d as T;
 }
 
-export type AreaInfo = { id: string; label: string; logo?: string; color?: string; buzz: { community: string; channel: string } | null };
+export type AreaInfo = { id: string; label: string; logo?: string; color?: string; buzz: { community: string; channel: string } | null; /** The repository T3 sessions of this Bereich work in (its folder name), null = none. */ repo?: string | null };
 export type JeffConfig = { user: { name: string }; agent: { name: string; avatar?: string }; areas: AreaInfo[] };
 
 export type ShellApi = {

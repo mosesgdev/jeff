@@ -1,7 +1,7 @@
 // A session on the harness-neutral registry (lib/sessions.ts). A Hermes session opens live through the
 // page's own gateway connection (lib/hermes.ts): the transcript streams, tool steps fold, questions and
-// approvals are answered in place, text mid-turn steers. A T3 session shows its state and last line; T3
-// keeps its own transcript, so Jeff only sends, stops and links to it.
+// approvals are answered in place, text mid-turn steers. A T3 Code session streams its transcript from the
+// MacBook (lib/t3.ts) in the same shape; its side column shows the work: machine, worktree, changes, PR.
 import { useEffect, useRef, useState } from "react";
 import { answer, sendChat, stopChat, useChat, type Attachment, type ChatMsg } from "../../lib/hermes.ts";
 import { closeSession, reopenSession, sendToSession, stopSession, type Session } from "../../lib/sessions.ts";
@@ -14,9 +14,10 @@ import { Ask } from "./chat/Ask.tsx";
 import { JumpContext, ZoomImg, type Jump } from "./chat/Rich.tsx";
 import { AgentTurn, SteerTag } from "./chat/Turn.tsx";
 import "./chat/chat.css";
-import { harnessLabel, sessionMenu } from "./Bereich.tsx";
+import { harnessLabel, isT3, sessionMenu } from "./Bereich.tsx";
+import { approveT3, useT3Session, useT3Work } from "../../lib/t3.ts";
 import { useSessionAgents } from "../../lib/context.ts";
-import { SessionSide, teamOf, type SessionFile, type TeamRow } from "./Side.tsx";
+import { SessionSide, T3Side, teamOf, type SessionFile, type TeamRow } from "./Side.tsx";
 
 const WRITES = /^(write_file|create_file|patch|edit_file|str_replace|apply_patch|file_write|write)$/;
 const READS = /^(read_file|file_read|view_file)$/;
@@ -112,7 +113,12 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
   const ctx = useContextMenu();
   const s = known ?? null;
   const hermes = s?.harness === "hermes";
-  const chat = useChat(hermes ? s!.native : null, s?.profile);
+  const t3 = isT3(s);
+  const hermesChat = useChat(hermes ? s!.native : null, s?.profile);
+  const t3s = useT3Session(t3 ? id : null);
+  const chat = hermes ? hermesChat : (t3s?.chat ?? null);
+  const t3Busy = t3 && (s?.state === "running" || t3s?.chat.state === "running");
+  const t3Work = useT3Work(t3 ? id : null, !!t3Busy, t3s?.items.filter((x) => x.kind === "tool" && x.status !== "running").length);
   // The side column: the team (Jeff and his subagents), files, earlier sessions. Remembered per device.
   const [side, setSideState] = useState(() => {
     try {
@@ -182,7 +188,7 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
 
   // The newest run of Jeff's messages gets the live avatar, older ones a still one.
   const lastJ = msgs.map((m) => m.role).lastIndexOf("assistant");
-  const who = peek ? "Subagent" : agent;
+  const who = peek ? "Subagent" : t3 ? "T3 Code" : agent;
   const lines = msgs.map((m, n) => {
     if (m.role === "note") return <div key={n} className={"rd-note" + (m.bad ? " bad" : "")}>{m.text}</div>;
     if (m.role === "user")
@@ -208,7 +214,7 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
       <div key={n} className="rd-col" style={{ gap: 8 }}>
         {head && (
           <div className="rd-jwho">
-            {n === lastJ && !peek ? <JeffAvatar k={"ses" + id} size={28} mode={mode} /> : <JeffAvatar k="frz" size={28} frozen />}
+            {t3 ? <span className="rd-t3av"><Logo k="t3" /></span> : n === lastJ && !peek ? <JeffAvatar k={"ses" + id} size={28} mode={mode} /> : <JeffAvatar k="frz" size={28} frozen />}
             <span>{who}</span>
           </div>
         )}
@@ -251,7 +257,7 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
             Wieder öffnen
           </Button>
         )}
-        {hermes && <IconButton icon="side" label={side ? "Seitenspalte ausblenden" : "Agenten, Dateien und frühere Sessions"} on={side} onClick={() => setSide(!side)} />}
+        {(hermes || t3) && <IconButton icon="side" label={side ? "Seitenspalte ausblenden" : "Agenten, Dateien und frühere Sessions"} on={side} onClick={() => setSide(!side)} />}
         {s && <IconButton icon="dots" label="Mehr" onClick={(e) => ctx.showAt(e.currentTarget, sessionMenu(s, { areas: menuAreas ?? areas, onOpen: () => {}, onBuzz: onBuzz && (() => onBuzz(s)) }).filter((x) => !("label" in x && x.label === "Öffnen")))} />}
         {onClose && <IconButton icon="x" label="Schließen (Esc)" onClick={onClose} />}
         {ctx.node}
@@ -290,15 +296,30 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
                 </button>
               )}
               {!s && <p className="rd-i3">Diese Session kennt Jeff nicht.</p>}
-              {hermes && !peek && live === "loading" && <p className="rd-i3">Lädt</p>}
-              {hermes && !peek && live !== "loading" && !msgs.length && <p className="rd-i3">Noch nichts in dieser Session.</p>}
-              {!hermes && s && (
+              {(hermes || t3) && !peek && live === "loading" && <p className="rd-i3">Lädt</p>}
+              {(hermes || t3) && !peek && live !== "loading" && !msgs.length && <p className="rd-i3">Noch nichts in dieser Session.</p>}
+              {!hermes && !t3 && s && (
                 <p className="rd-i2" style={{ fontSize: 13.5 }}>
                   {s.preview || "Die Session läuft in T3 Code. Den ganzen Verlauf zeigt T3."}
                 </p>
               )}
               {lines}
               {s && !peek && chat?.questions.map((q) => <Ask key={q.id} q={q} sid={s.native} agent={agent} onErr={setErr} />)}
+              {t3s?.approval && (
+                <div className="rd-t3ask">
+                  <span className="rd-lbl">T3 fragt um Erlaubnis</span>
+                  <pre>{t3s.approval.prompt}</pre>
+                  {t3s.approval.reason && <p className="rd-i3">{t3s.approval.reason}</p>}
+                  <div className="rd-row" style={{ gap: 8 }}>
+                    <Button variant="blue" icon="check" onClick={() => run(approveT3(id, t3s.approval!.request, "allow"))}>
+                      Erlauben
+                    </Button>
+                    <Button icon="x" onClick={() => run(approveT3(id, t3s.approval!.request, "deny"))}>
+                      Ablehnen
+                    </Button>
+                  </div>
+                </div>
+              )}
               {(err || chat?.error) && <p className="rd-ses-err">{err || chat?.error}</p>}
             </div>
             </JumpContext.Provider>
@@ -346,6 +367,19 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
           />
           )}
         </div>
+        {t3 && side && s && (
+          <T3Side
+            s={s}
+            summary={t3s?.summary ?? null}
+            items={t3s?.items ?? []}
+            status={chat?.status ?? null}
+            host={t3Work.host}
+            work={t3Work.work}
+            workError={t3Work.error}
+            earlier={(all ?? []).filter((x) => x.id !== id && !x.archived && (x.area ?? "") === (s.area ?? "")).slice(0, 20)}
+            onSession={(sid) => onSession?.(sid)}
+          />
+        )}
         {hermes && side && (
           <SessionSide
             agent={agent}

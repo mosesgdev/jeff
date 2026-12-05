@@ -1,0 +1,182 @@
+// T3 agent: lets the Jeff server on mini1 run T3 Code sessions on Alex' MacBook, where T3 and the
+// repositories are. Runs on the MacBook (launchd dev.mosesgdev.jeff.t3-agent, see scripts/install-t3-agent.sh),
+// listens on 127.0.0.1:4322 only; scripts/t3-tunnel.sh forwards it to mini1 (ssh -R) while the MacBook is
+// awake. Every request needs the bearer token in ~/.config/t3-agent/token (mode 600; the same file is
+// data/t3-agent-token on mini1).
+//
+//   GET  /sessions            every T3 thread { sessions, hosts }       (agent/http.ts over agent/t3.ts)
+//   GET  /sessions/watch      SSE "list" when the list may have changed
+//   GET  /sessions/events?id  SSE one thread: snapshot, then items
+//   POST /sessions/send|approve|stop
+//   POST /sessions/start      { folder, worktree?, title, prompt } -> { id, link }
+//   GET  /sessions/work?id    the thread's worktree: branch, changed files, the PR and its checks
+//   GET  /sessions/repos      the git repositories under ~/projects (the repo picker)
+//
+// The older Buzz agent of legacy-app-v2 keeps port 4321; this one is Jeff's own.
+import { execFile } from "node:child_process";
+import { timingSafeEqual } from "node:crypto";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { createServer, type IncomingMessage } from "node:http";
+import { homedir } from "node:os";
+import { basename, join } from "node:path";
+import { serveSessions } from "../agent/http.ts";
+import { t3Adapter } from "../agent/t3.ts";
+import { sessionId, splitId } from "../agent/types.ts";
+
+const PORT = Number(process.env.JEFF_T3_AGENT_PORT ?? 4322);
+const T3 = process.env.T3_BIN ?? join(homedir(), ".t3/bin/t3");
+const DIR = join(homedir(), ".config/t3-agent");
+const TOKEN = readFileSync(join(DIR, "token"), "utf8").trim();
+// The provider and model T3 starts a thread with (claudeAgent's login expired on 02.12.; claude-team-immo works).
+const PROVIDER = process.env.T3_AGENT_PROVIDER ?? "claude-team-immo";
+const MODEL = process.env.T3_AGENT_MODEL ?? "claude-opus-5-5";
+const PATH = `${join(homedir(), ".local/bin")}:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin`;
+const log = (...a: unknown[]) => console.log(new Date().toISOString(), ...a);
+
+function run(bin: string, args: string[], o: { input?: string; cwd?: string; timeout?: number } = {}): Promise<string> {
+  return new Promise((ok, no) => {
+    const p = execFile(bin, args, { cwd: o.cwd, maxBuffer: 32 * 1024 * 1024, timeout: o.timeout ?? 120_000, env: { ...process.env, PATH } }, (err, stdout, stderr) =>
+      err ? no(new Error(stderr.split("\n").filter((l) => l.trim() && !/trust settings|codesign/.test(l)).slice(-2).join(" ") || err.message)) : ok(stdout),
+    );
+    p.stdin?.end(o.input ?? "");
+  });
+}
+
+const t3 = t3Adapter({ id: "t3", bin: T3, host: "MacBook" });
+const api = { adapters: [t3] };
+
+// ---- start ----
+async function start(b: { folder?: string; worktree?: string; title?: string; prompt?: string }) {
+  if (!b.folder || !existsSync(b.folder)) throw new Error(`Ordner nicht gefunden: ${b.folder}`);
+  if (!b.prompt?.trim()) throw new Error("Ohne Auftrag startet keine T3-Session");
+  const title = (b.title || b.prompt.split("\n").find((l) => l.trim()) || "Jeff").slice(0, 80);
+  const prompt = `${b.prompt}\n\n---\nStarted from the Jeff app. Alex reads this thread there and answers there; end each run with a short result or one clear question.`;
+  const out = await run(T3, ["thread", "start", b.folder, "-", ...(b.worktree ? ["--worktree", b.worktree] : []), "--title", title, "--provider", PROVIDER, "--model", MODEL, "--json"], { input: prompt, timeout: 180_000 });
+  const d = JSON.parse(out.slice(Math.max(0, out.indexOf("{"))));
+  const native = d.threadId ?? d.thread?.threadId ?? d.id;
+  if (!native) throw new Error("T3 hat keine Thread-Id zurückgegeben");
+  log("started", native, b.folder, b.worktree ?? "");
+  return { id: sessionId("t3", native), link: d.link ?? d.thread?.link ?? null };
+}
+
+// ---- the work of a thread: its worktree's changes and PR ----
+type Work = { cwd: string | null; branch: string | null; base: string | null; files: { path: string; add: number; del: number; status: string }[]; add: number; del: number; untracked: number; pr: { number: number; url: string; state: string; draft: boolean; checks: "pass" | "fail" | "pending" | null } | null; at: number };
+const workCache = new Map<string, Work>();
+
+async function baseRef(cwd: string): Promise<string | null> {
+  for (const r of ["origin/dev", "origin/develop", "origin/main", "origin/master"]) {
+    if (await run("git", ["rev-parse", "--verify", "-q", r], { cwd, timeout: 10_000 }).then(() => true, () => false)) return r;
+  }
+  return null;
+}
+
+async function work(id: string): Promise<Work> {
+  const hit = workCache.get(id);
+  if (hit && Date.now() - hit.at < 15_000) return hit;
+  const s = (await t3.list()).find((x) => x.id === id);
+  if (!s) throw new Error("Session nicht gefunden");
+  const cwd = s.cwd && existsSync(s.cwd) ? s.cwd : null;
+  const w: Work = { cwd, branch: s.branch, base: null, files: [], add: 0, del: 0, untracked: 0, pr: null, at: Date.now() };
+  if (cwd) {
+    const git = (a: string[]) => run("git", a, { cwd, timeout: 15_000 }).catch(() => "");
+    w.branch = (await git(["rev-parse", "--abbrev-ref", "HEAD"])).trim() || w.branch;
+    w.base = await baseRef(cwd);
+    const from = w.base ? (await git(["merge-base", w.base, "HEAD"])).trim() : "";
+    const status = new Map<string, string>();
+    for (const l of (await git(["diff", "--name-status", ...(from ? [from] : ["HEAD"])])).split("\n").filter(Boolean)) {
+      const [st, ...p] = l.split("\t");
+      status.set(p[p.length - 1], st[0]);
+    }
+    for (const l of (await git(["diff", "--numstat", ...(from ? [from] : ["HEAD"])])).split("\n").filter(Boolean)) {
+      const [a, d, ...p] = l.split("\t");
+      const path = p.join("\t").replace(/^.*\{.* => (.*)\}.*$/, "$1");
+      const f = { path, add: Number(a) || 0, del: Number(d) || 0, status: status.get(path) ?? "M" };
+      w.files.push(f);
+      w.add += f.add;
+      w.del += f.del;
+    }
+    w.untracked = (await git(["ls-files", "--others", "--exclude-standard"])).split("\n").filter(Boolean).length;
+    if (w.branch && w.branch !== "HEAD" && !/^(main|master|dev|develop)$/.test(w.branch)) {
+      const pr = await run("gh", ["pr", "view", w.branch, "--json", "number,url,state,isDraft,statusCheckRollup"], { cwd, timeout: 20_000 }).catch(() => "");
+      if (pr) {
+        try {
+          const p = JSON.parse(pr);
+          const rs = ((p.statusCheckRollup ?? []) as any[]).map((c) => String(c.conclusion || c.state || c.status || "").toUpperCase());
+          const checks = !rs.length ? null : rs.some((r) => /FAIL|ERROR|CANCEL|TIMED_OUT/.test(r)) ? "fail" : rs.every((r) => /SUCCESS|NEUTRAL|SKIPPED/.test(r)) ? "pass" : "pending";
+          w.pr = { number: p.number, url: p.url, state: p.state, draft: !!p.isDraft, checks };
+        } catch {
+          /* no PR */
+        }
+      }
+    }
+  }
+  w.files.sort((a, b) => b.add + b.del - (a.add + a.del));
+  w.files = w.files.slice(0, 60);
+  workCache.set(id, w);
+  return w;
+}
+
+// ---- repositories under ~/projects/<org>/<repo> (and the flat ~/projects/<repo> ones) ----
+let repoCache: { at: number; list: { name: string; path: string; base: string | null }[] } | null = null;
+async function repos() {
+  if (repoCache && Date.now() - repoCache.at < 10 * 60_000) return repoCache.list;
+  const root = join(homedir(), "projects");
+  const list: { name: string; path: string; base: string | null }[] = [];
+  for (const org of readdirSync(root)) {
+    if (org.startsWith(".") || org.startsWith("_") || org === "worktrees") continue;
+    const od = join(root, org);
+    if (!statSync(od).isDirectory()) continue;
+    if (existsSync(join(od, ".git"))) {
+      // a repository not yet moved to ~/projects/<org>/<repo>
+      list.push({ name: org, path: od, base: await baseRef(od) });
+      continue;
+    }
+    for (const r of readdirSync(od)) {
+      const p = join(od, r);
+      try {
+        if (r.startsWith(".") || r.startsWith("_") || r === "worktrees" || !statSync(join(p, ".git")).isDirectory()) continue;
+      } catch {
+        continue;
+      }
+      list.push({ name: `${org}/${basename(p)}`, path: p, base: await baseRef(p) });
+    }
+  }
+  list.sort((a, b) => a.name.localeCompare(b.name));
+  repoCache = { at: Date.now(), list };
+  return list;
+}
+
+const readJson = async (req: IncomingMessage) => {
+  let raw = "";
+  for await (const c of req) raw += c;
+  return raw ? JSON.parse(raw) : {};
+};
+const authed = (h: string | undefined) => {
+  const a = Buffer.from(h ?? ""),
+    b = Buffer.from(`Bearer ${TOKEN}`);
+  return a.length === b.length && timingSafeEqual(a, b);
+};
+
+createServer(async (req, res) => {
+  const reply = (code: number, body: unknown) => {
+    res.writeHead(code, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" });
+    res.end(JSON.stringify(body));
+  };
+  if (!authed(req.headers.authorization)) return reply(401, { error: "unauthorized" });
+  const url = new URL(req.url ?? "/", "http://x");
+  try {
+    if (req.method === "POST" && url.pathname === "/sessions/start") return reply(200, await start(await readJson(req)));
+    if (req.method === "GET" && url.pathname === "/sessions/work") {
+      const id = url.searchParams.get("id") ?? "";
+      if (splitId(id)[0] !== "t3") return reply(404, { error: "Session nicht gefunden" });
+      return reply(200, await work(id));
+    }
+    if (req.method === "GET" && url.pathname === "/sessions/repos") return reply(200, { repos: await repos() });
+    if (await serveSessions(api, "/sessions", req, res, readJson)) return;
+    reply(404, { error: "not found" });
+  } catch (e) {
+    log("failed", url.pathname, (e as Error).message);
+    if (!res.headersSent) reply(502, { error: (e as Error).message });
+    else res.end();
+  }
+}).listen(PORT, "127.0.0.1", () => log(`jeff t3-agent on 127.0.0.1:${PORT}`));

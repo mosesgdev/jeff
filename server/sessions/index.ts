@@ -171,7 +171,16 @@ export function startSessions() {
   for (const host of config().sessions?.t3 ?? []) {
     const t3 = new T3Harness(host);
     const mine = Object.values(file.value.sessions).filter((s) => s.harness === t3.id).map((s) => s.native);
-    t3.bind((n, p) => fromHarness(t3.id, n, p), mine);
+    t3.bind((n, p) => fromHarness(t3.id, n, p), mine, (native, x) => {
+      // Only threads in a Bereich's repository (config areas[].t3.folder on this host) come into Jeff.
+      const a = config().areas.find((y) => y.t3?.host === host.id && y.t3.folder.replace(/\/$/, "") === x.folder.replace(/\/$/, ""));
+      if (!a) return false;
+      const id = sessionKey(t3.id, native);
+      if (file.value.sessions[id]) return true;
+      file.update((v) => (v.sessions[id] = { id, harness: t3.id, native, area: a.id, title: x.title, state: x.state, stateAt: x.updatedAt, preview: x.preview ? cleanLine(x.preview) : undefined, item: null, buzz: null, createdAt: x.updatedAt, updatedAt: x.updatedAt }));
+      publish({ t: "session.changed", session: file.value.sessions[id] });
+      return true;
+    });
     harnesses.set(t3.id, t3);
   }
 }
@@ -287,6 +296,31 @@ export function sessionRoutes() {
     const b = await req.body();
     const choice = typeof b.choice === "string" && ["once", "session", "always", "deny"].includes(b.choice) ? b.choice : undefined;
     await h.answer(s.native, { choice, text: typeof b.text === "string" ? b.text : undefined });
+    update(s.harness, s.native, { state: "running" });
+    return { ok: true };
+  });
+
+  /** A T3 session's transcript, live (snapshot, then items), streamed from the machine it runs on. */
+  route("GET", "/api/sessions/:id/t3/events", async (req, res) => {
+    const { s, h } = byId(req.params.id);
+    if (!(h instanceof T3Harness)) throw new HttpError(400, "keine T3-Session");
+    await h.pipeEvents(s.native, req, res);
+  });
+
+  /** A T3 session's work: the worktree's branch and changed files, its PR and checks. */
+  route("GET", "/api/sessions/:id/work", async (req) => {
+    const { s, h } = byId(req.params.id);
+    if (!(h instanceof T3Harness)) return { work: null };
+    return { host: h.label, work: await h.work(s.native) };
+  });
+
+  /** A T3 approval answered from Jeff. */
+  route("POST", "/api/sessions/:id/approve", async (req) => {
+    const { s, h } = byId(req.params.id);
+    if (!(h instanceof T3Harness)) throw new HttpError(400, "keine T3-Session");
+    const b = await req.body();
+    if (b.decision !== "allow" && b.decision !== "deny") throw new HttpError(400, "decision: allow | deny");
+    await h.approve(s.native, need(b.request, "request"), b.decision);
     update(s.harness, s.native, { state: "running" });
     return { ok: true };
   });

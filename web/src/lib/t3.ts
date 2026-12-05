@@ -1,0 +1,129 @@
+// A T3 Code session in Jeff: its transcript streams from the MacBook (server: /api/sessions/:id/t3/events,
+// the agent's SessionEvents) and is shaped like a Hermes chat, so the session page shows both alike.
+// Its work (worktree, changed files, PR) comes from /api/sessions/:id/work.
+import { useEffect, useMemo, useState } from "react";
+import { get, post } from "./api.ts";
+import type { Chat, ChatMsg, Part } from "./hermes.ts";
+
+type T3State = "running" | "waiting" | "failed" | "done" | "idle";
+export type T3Summary = { id: string; host: string; title: string; state: T3State; project: { name: string; path: string } | null; cwd: string | null; branch: string | null; model?: string; link?: string; updatedAt: number; preview?: string; pending?: { session: string; request: string; kind: "approval" | "question" } | null; children?: number };
+export type T3Item =
+  | { id: string; kind: "user" | "assistant" | "thinking"; text: string; streaming?: boolean; at: number }
+  | { id: string; kind: "tool"; name: string; input?: string; output?: string; status: "running" | "done" | "failed"; at: number }
+  | { id: string; kind: "subagent"; title: string; status: "running" | "done" | "failed"; session?: string; result?: string; at: number }
+  | { id: string; kind: "approval"; request: string; prompt: string; reason?: string; status: "pending" | "allowed" | "denied" | "closed"; at: number }
+  | { id: string; kind: "question"; request: string; questions: string[]; status: "pending" | "closed"; at: number }
+  | { id: string; kind: "notice"; level: "info" | "error"; text: string; at: number };
+type T3Event = { type: "snapshot"; session: T3Summary | null; items: T3Item[]; live: boolean } | { type: "item"; item: T3Item } | { type: "session"; session: T3Summary } | { type: "live"; live: boolean };
+
+export type T3Work = { cwd: string | null; branch: string | null; base: string | null; files: { path: string; add: number; del: number; status: string }[]; add: number; del: number; untracked: number; pr: { number: number; url: string; state: string; draft: boolean; checks: "pass" | "fail" | "pending" | null } | null };
+
+const oneLine = (s?: string) => (s ?? "").replace(/\s+/g, " ").trim().slice(0, 140);
+
+/** Items as chat turns: a user line, then everything until the next one as one assistant turn. */
+export function toMsgs(items: T3Item[]): ChatMsg[] {
+  const out: ChatMsg[] = [];
+  let cur: ChatMsg | null = null;
+  const turn = () => (cur ??= (out.push({ role: "assistant", text: "", parts: [] }), out[out.length - 1]));
+  for (const it of items) {
+    if (it.kind === "user") {
+      cur = null;
+      out.push({ role: "user", text: it.text });
+    } else if (it.kind === "notice") {
+      cur = null;
+      out.push({ role: "note", text: it.text, bad: it.level === "error" });
+    } else if (it.kind === "assistant") {
+      const t = turn();
+      t.parts!.push({ t: "text", text: it.text });
+      t.text = t.text ? `${t.text}\n\n${it.text}` : it.text;
+    } else if (it.kind === "thinking") turn().parts!.push({ t: "think", text: it.text });
+    else if (it.kind === "tool") turn().parts!.push({ t: "tool", id: it.id, name: it.name, ctx: oneLine(it.input), done: it.status !== "running", failed: it.status === "failed", start: it.at } as Part);
+    else if (it.kind === "subagent") turn().parts!.push({ t: "tool", id: it.id, name: "Subagent", ctx: it.title, done: it.status !== "running", failed: it.status === "failed", start: it.at } as Part);
+  }
+  return out;
+}
+
+export type T3Session = { chat: Chat; summary: T3Summary | null; items: T3Item[]; live: boolean; approval: Extract<T3Item, { kind: "approval" }> | null };
+
+export function useT3Session(id: string | null): T3Session | null {
+  const [snap, setSnap] = useState<{ summary: T3Summary | null; items: T3Item[]; live: boolean; loaded: boolean; error: string | null }>({ summary: null, items: [], live: false, loaded: false, error: null });
+  useEffect(() => {
+    setSnap({ summary: null, items: [], live: false, loaded: false, error: null });
+    if (!id) return;
+    let es: EventSource | null = null;
+    let retry: ReturnType<typeof setTimeout> | null = null;
+    let wait = 2000;
+    let dead = false;
+    const connect = () => {
+      es = new EventSource(`/api/sessions/${encodeURIComponent(id)}/t3/events`);
+      es.onmessage = (m) => {
+        wait = 2000;
+        let e: T3Event;
+        try {
+          e = JSON.parse(m.data);
+        } catch {
+          return;
+        }
+        setSnap((s) => {
+          if (e.type === "snapshot") return { summary: e.session, items: e.items, live: e.live, loaded: true, error: null };
+          if (e.type === "session") return { ...s, summary: e.session };
+          if (e.type === "live") return { ...s, live: e.live };
+          const i = s.items.findIndex((x) => x.id === e.item.id);
+          const items = i < 0 ? [...s.items, e.item] : s.items.map((x, k) => (k === i ? e.item : x));
+          return { ...s, items };
+        });
+      };
+      es.onerror = () => {
+        es?.close();
+        if (dead) return;
+        setSnap((s) => ({ ...s, loaded: true, error: s.items.length ? null : "T3 auf dem MacBook ist gerade nicht erreichbar." }));
+        retry = setTimeout(connect, wait);
+        wait = Math.min(30_000, wait * 2);
+      };
+    };
+    connect();
+    return () => {
+      dead = true;
+      es?.close();
+      if (retry) clearTimeout(retry);
+    };
+  }, [id]);
+  return useMemo(() => {
+    if (!id) return null;
+    const msgs = toMsgs(snap.items);
+    const st = snap.summary?.state;
+    const running = [...snap.items].reverse().find((x) => x.kind === "tool" && x.status === "running") as Extract<T3Item, { kind: "tool" }> | undefined;
+    const approval = (snap.items.filter((x) => x.kind === "approval" && x.status === "pending").pop() as Extract<T3Item, { kind: "approval" }> | undefined) ?? null;
+    const chat: Chat = {
+      profile: "t3",
+      msgs,
+      state: !snap.loaded ? "loading" : st === "running" ? "running" : st === "waiting" ? "needs-you" : "idle",
+      status: running ? `${running.name}${running.input ? ` · ${oneLine(running.input).slice(0, 60)}` : ""}` : null,
+      error: snap.error,
+      questions: [],
+      startedAt: null,
+      agents: [],
+    };
+    return { chat, summary: snap.summary, items: snap.items, live: snap.live, approval };
+  }, [id, snap]);
+}
+
+/** The worktree's state; reloads every 20 s while `busy`, else every 2 min, and when `tick` changes. */
+export function useT3Work(id: string | null, busy: boolean, tick: unknown): { host: string | null; work: T3Work | null; error: string | null } {
+  const [w, setW] = useState<{ host: string | null; work: T3Work | null; error: string | null }>({ host: null, work: null, error: null });
+  useEffect(() => {
+    if (!id) return;
+    let live = true;
+    const load = () =>
+      get<{ host: string; work: T3Work | null }>(`/api/sessions/${encodeURIComponent(id)}/work`).then(
+        (d) => live && setW({ host: d.host, work: d.work, error: null }),
+        (e) => live && setW((x) => ({ ...x, error: String(e?.message ?? e) })),
+      );
+    load();
+    const t = setInterval(load, busy ? 20_000 : 120_000);
+    return () => ((live = false), clearInterval(t));
+  }, [id, busy, tick]);
+  return w;
+}
+
+export const approveT3 = (id: string, request: string, decision: "allow" | "deny") => post(`/api/sessions/${encodeURIComponent(id)}/approve`, { request, decision });

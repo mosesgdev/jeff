@@ -16,6 +16,10 @@ export class T3Harness implements Harness {
   private up = false;
   private known = new Set<string>();
   private update: ((native: string, patch: Partial<SessionRecord>) => void) | null = null;
+  /** A T3 thread Jeff did not start, in a Bereich's repo: Jeff takes it into that Bereich (T3 is where Alex
+   *  works, Jeff is where he looks). Returns true when it was taken. */
+  private adopt: ((native: string, s: { title: string; state: SessionState; preview?: string; folder: string; updatedAt: number }) => boolean) | null = null;
+  private pending = new Map<string, { request: string; kind: "approval" | "question" } | null>();
 
   constructor(host: T3Host) {
     this.host = host;
@@ -25,6 +29,10 @@ export class T3Harness implements Harness {
 
   online() {
     return this.up;
+  }
+
+  get label() {
+    return this.host.label;
   }
 
   private base() {
@@ -72,20 +80,27 @@ export class T3Harness implements Harness {
   }
 
   private async refresh() {
-    if (!this.update || !this.known.size) return;
+    if (!this.update) return;
     const r = await fetch(this.base(), { headers: this.headers(), signal: AbortSignal.timeout(20_000) }).catch(() => null);
     if (!r?.ok) return;
-    const d = (await r.json()) as { sessions: { id: string; state: string; preview?: string; title?: string }[] };
+    const d = (await r.json()) as { sessions: { id: string; state: string; preview?: string; title?: string; updatedAt?: number; project?: { path: string } | null; pending?: { request: string; kind: "approval" | "question" } | null }[] };
     for (const s of d.sessions) {
-      if (!this.known.has(s.id)) continue;
       const state = inJeff(STATES.has(s.state as SessionState) ? (s.state as SessionState) : "idle");
+      if (!this.known.has(s.id)) {
+        // Working ones and those of the last 12 hours, so an old T3 history never floods the Bereich.
+        const recent = state === "running" || state === "waiting" || (s.updatedAt ?? 0) > Date.now() - 12 * 3600_000;
+        if (recent && s.project?.path && this.adopt?.(s.id, { title: s.title || "T3-Session", state, preview: s.preview, folder: s.project.path, updatedAt: s.updatedAt ?? Date.now() })) this.known.add(s.id);
+        continue;
+      }
+      this.pending.set(s.id, s.pending ?? null);
       // The list only carries a shortened last line; it goes into the Buzz thread when a turn ends.
       this.update(s.id, { state, ...(s.preview ? { preview: s.preview.slice(0, 200) } : {}), ...(state === "replied" && s.preview ? { lastAnswer: s.preview } : {}) } as Partial<SessionRecord>);
     }
   }
 
-  bind(update: (native: string, patch: Partial<SessionRecord>) => void, natives: string[]) {
+  bind(update: (native: string, patch: Partial<SessionRecord>) => void, natives: string[], adopt?: T3Harness["adopt"]) {
     this.update = update;
+    this.adopt = adopt ?? null;
     natives.forEach((n) => this.known.add(n));
   }
 
@@ -104,5 +119,53 @@ export class T3Harness implements Harness {
 
   async stop(native: string) {
     await this.post("/stop", { id: native });
+  }
+
+  waitingFor(native: string) {
+    return this.pending.get(native)?.kind ?? null;
+  }
+
+  /** An approval: "allow"/"deny" (or Erlauben/Ablehnen); a question goes in as the next message. */
+  async answer(native: string, a: { choice?: string; text?: string }) {
+    const p = this.pending.get(native);
+    if (p?.kind === "approval" && a.choice) return void (await this.post("/approve", { id: native, request: p.request, decision: /^(allow|erlauben|ja|once|always)/i.test(a.choice) ? "allow" : "deny" }));
+    await this.post("/send", { id: native, text: a.text ?? a.choice ?? "" });
+  }
+
+  async approve(native: string, request: string, decision: "allow" | "deny") {
+    await this.post("/approve", { id: native, request, decision });
+  }
+
+  /** The thread's worktree: branch, changed files, PR (from the agent, which runs git and gh there). */
+  async work(native: string) {
+    return this.get(`/work?id=${encodeURIComponent(native)}`);
+  }
+
+  /** The repositories on that machine (for starting a session outside a Bereich). */
+  async repos() {
+    return this.get("/repos");
+  }
+
+  private async get(path: string) {
+    const r = await fetch(this.base() + path, { headers: this.headers(), signal: AbortSignal.timeout(40_000) }).catch(() => null);
+    if (!r) throw new Error(`${this.host.label} ist nicht erreichbar`);
+    const d: any = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(d.error ?? `HTTP ${r.status}`);
+    return d;
+  }
+
+  /** Streams one thread's events (snapshot, then items) to the page as SSE, until either side closes. */
+  async pipeEvents(native: string, req: import("node:http").IncomingMessage, res: import("node:http").ServerResponse) {
+    const ac = new AbortController();
+    req.on("close", () => ac.abort());
+    const r = await fetch(this.base() + `/events?id=${encodeURIComponent(native)}`, { headers: this.headers(), signal: ac.signal }).catch(() => null);
+    if (!r?.ok || !r.body) throw new Error(`${this.host.label} ist nicht erreichbar`);
+    res.writeHead(200, { "Content-Type": "text/event-stream; charset=utf-8", "Cache-Control": "no-store", Connection: "keep-alive", "X-Accel-Buffering": "no" });
+    try {
+      for await (const chunk of r.body as unknown as AsyncIterable<Uint8Array>) res.write(chunk);
+    } catch {
+      /* closed */
+    }
+    res.end();
   }
 }
