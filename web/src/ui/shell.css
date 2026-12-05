@@ -959,8 +959,8 @@ body.shell-mac .rd .rd-rail .rd-rpill::after {
   --ink3: #dcdcdc;
   --ink4: #cacaca;
 }
-.rd.hasbg :is(.mo-list, .mo-read, .rd-split.open > .rd-split-l, .rd-split-r, .rd-split-l .rd-pad > .rd-col, .rd-inb-l),
-.rd.hasbg .rd-stage > :first-child:not(.rd-split, .mo-page, .rd-inb, .rd-empty, .rd-withside) {
+.rd.hasbg :is(.mo-list, .mo-read, .rd-split.open > .rd-split-l, .rd-split-r, .rd-inb, .rd-withside > .rd-split:not(.open)),
+.rd.hasbg .rd-stage > :first-child:not(.rd-split.open, .mo-page, .rd-empty, .rd-withside) {
   background: var(--frost);
   -webkit-backdrop-filter: blur(var(--fblur)) saturate(1.5);
   backdrop-filter: blur(var(--fblur)) saturate(1.5);
@@ -973,12 +973,8 @@ body.shell-mac .rd .rd-rail .rd-rpill::after {
 .rd.hasbg .rd-split.open {
   gap: var(--inset-win);
 }
-.rd.hasbg .rd-split-l .rd-pad > .rd-col {
-  padding: 12px 16px;
-  margin-left: -16px;
-  margin-right: -16px;
-}
-.rd.hasbg .rd-inb-l {
-  padding: 16px;
-  align-self: flex-start;
+/* Column shell: every column is one full-height surface (rail, main column, side), with or without a
+   background, so no column ends mid-screen and the home page uses the same frame as a Bereich. */
+.rd .rd-rail .rd-rnav {
+  flex: 1 1 auto;
 }
