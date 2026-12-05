@@ -4,7 +4,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ButtonHTMLAttributes, type CSSProperties, type FormEvent, type InputHTMLAttributes, type KeyboardEvent, type ReactNode } from "react";
 import { HugeiconsIcon } from "@hugeicons/react";
 import {
-  Add01Icon, ClipboardIcon, Archive01Icon, ArrowDown01Icon, ArrowLeft01Icon, ArrowRight01Icon, ArrowUp02Icon, BubbleChatIcon, Calendar01Icon,
+  Add01Icon, ClipboardIcon, MessageAdd01Icon, Archive01Icon, ArrowDown01Icon, ArrowLeft01Icon, ArrowRight01Icon, ArrowUp02Icon, BubbleChatIcon, Calendar01Icon,
   CalendarCheckIn01Icon, Cancel01Icon, CheckmarkCircle02Icon, Delete02Icon, Download01Icon, ExternalLinkIcon, File01Icon, GitBranchIcon,
   GlobeIcon, GridViewIcon, InboxIcon, InboxUnreadIcon, Mail01Icon, Message01Icon, Mic01Icon, MoreHorizontalIcon, Note01Icon,
   Notification01Icon, PaintBoardIcon, PaperclipIcon, PencilEdit01Icon, PinIcon, PlayIcon, Refresh01Icon, ReplyIcon, Search01Icon,
@@ -12,7 +12,7 @@ import {
   UserMultipleIcon, WhatsappIcon, SidebarRightIcon, BrainIcon, Clock01Icon, MagicWand01Icon, UserGroupIcon,
   MailReplyAll01Icon, ArrowTurnForwardIcon, PencilEdit02Icon, SparklesIcon, Upload01Icon, Image01Icon,
 } from "@hugeicons/core-free-icons";
-import { dropOffer, quotesFor, removeQuote, takeOffer, takeQuotes, useOffer, useQuotes, withQuotes } from "../lib/quotes.ts";
+import { composerOf, dropOffer, offerSender, quotesFor, replyToOffer, removeQuote, takeOffer, takeQuotes, useOffer, useQuotes, withQuotes } from "../lib/quotes.ts";
 import { clipToFile, shell, type ClipEntry, type ShellApi } from "../lib/api.ts";
 import { JAV } from "./jeffAvatar.ts";
 import { LOGO_NAME, LOGO_SVG } from "./logos.ts";
@@ -79,6 +79,7 @@ export const ICON = {
   upload: Upload01Icon,
   image: Image01Icon,
   clipboard: ClipboardIcon,
+  quote: MessageAdd01Icon,
 } as const;
 export type IconName = keyof typeof ICON;
 
@@ -408,6 +409,10 @@ export function Composer({
   const clip = shell()?.clipboard;
   const [cid] = useState(() => Math.random().toString(36).slice(2, 9));
   const quotes = quotesFor(useQuotes(), cid);
+  const sendRef = useRef(onSend);
+  sendRef.current = onSend;
+  // The quote popover answers through this composer (quotes first, then the reply).
+  useEffect(() => offerSender(cid, (t) => sendRef.current(withQuotes(t, takeQuotes(cid)))), [cid]);
   const [clipOpen, setClipOpen] = useState(false);
   const insert = (t: string) => {
     const el = ref.current;
@@ -786,24 +791,47 @@ function ClipPicker({ api, canFiles, onClose, onText, onFiles }: { api: NonNulla
 }
 
 /* ---------- quoting ---------- */
-/** The "Zitieren" button over selected text in a message (lib/quotes.ts finds the selection). */
+/** Over selected text in a message (as in Claude): the quote, a field to answer it right away (Enter sends
+ *  quote and answer from the composer it belongs to), and a button that stacks it for a bundled message. */
 export function QuoteLayer() {
   const o = useOffer();
+  const [t, setT] = useState("");
+  const [err, setErr] = useState("");
+  useEffect(() => (setT(""), setErr("")), [o?.text]);
   if (!o) return null;
+  const w = 380;
+  const left = Math.max(8, Math.min(o.x - w / 2, window.innerWidth - w - 8));
+  const above = o.y > 150;
+  const add = () => {
+    const to = o.to;
+    takeOffer();
+    window.getSelection()?.removeAllRanges();
+    composerOf(to)?.focus();
+  };
+  const send = () => {
+    if (!t.trim()) return add();
+    if (!replyToOffer(t.trim())) return setErr("Hier gibt es kein Eingabefeld zum Senden.");
+    window.getSelection()?.removeAllRanges();
+  };
   return (
-    <button
-      type="button"
-      className="rd-quotebtn"
-      style={{ left: Math.max(8, Math.min(o.x, window.innerWidth - 60)), top: Math.max(8, o.y - 38) }}
-      onMouseDown={(e) => e.preventDefault()}
-      onClick={() => {
-        takeOffer();
-        window.getSelection()?.removeAllRanges();
-        dropOffer();
-      }}
-    >
-      <Icon name="reply" size={13} />
-      Zitieren
-    </button>
+    <div className="rd-qpop" role="dialog" aria-label="Zitat" style={{ left, width: w, ...(above ? { bottom: window.innerHeight - o.y + 10 } : { top: o.y + 28 }) }} onMouseDown={(e) => (e.target as HTMLElement).tagName !== "INPUT" && e.preventDefault()}>
+      <blockquote className="rd-qpop-q">{o.text.replace(/\s+/g, " ").trim()}</blockquote>
+      <div className="rd-qpop-r">
+        <input
+          value={t}
+          onChange={(e) => setT(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" && !e.nativeEvent.isComposing) (e.preventDefault(), send());
+            if (e.key === "Escape") (e.preventDefault(), dropOffer());
+          }}
+          placeholder="Antwort schreiben"
+          aria-label="Antwort auf das Zitat"
+        />
+        <button type="button" className="rd-qpop-add" aria-label="Zu den Zitaten" data-tip="Zu den Zitaten (gebündelt senden)" onClick={add}>
+          <Icon name="quote" size={16} />
+        </button>
+      </div>
+      {err && <div className="rd-qpop-e">{err}</div>}
+    </div>
   );
 }

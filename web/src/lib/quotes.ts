@@ -58,6 +58,27 @@ export const takeOffer = () => {
 };
 export const dropOffer = () => offer && setOffer(null);
 
+/* ---------- replying from the popover: the composer the quote belongs to sends it ---------- */
+const senders = new Map<string, (text: string) => void>();
+/** A composer offers to send a reply (its quotes, then the text); returns the cleanup. */
+export function offerSender(cid: string, send: (text: string) => void) {
+  senders.set(cid, send);
+  return () => void senders.delete(cid);
+}
+/** Replies to the offered selection right away: it is quoted, the composer sends quote and text. */
+export function replyToOffer(text: string) {
+  const o = offer;
+  if (!o) return false;
+  const send = senders.get(o.to) ?? [...senders.values()][0];
+  if (!send) return false;
+  addQuote(o.text, o.source, o.to);
+  setOffer(null);
+  send(text);
+  return true;
+}
+/** Where the composer for the offered selection is (for focusing it after "add"). */
+export const composerOf = (cid: string) => document.querySelector<HTMLElement>(`[data-cid="${cid}"] textarea, [data-cid="${cid}"] input`);
+
 /** Looks at a document's selection: inside one quotable message, it offers the button above it. */
 function look(doc: Document, frame?: { el: HTMLIFrameElement; source: string }) {
   const sel = doc.getSelection();
@@ -92,12 +113,14 @@ export function watchSelections() {
   if (started) return;
   started = true;
   document.addEventListener("mouseup", (e) => {
-    if ((e.target as HTMLElement)?.closest?.(".rd-quotebtn")) return;
+    if ((e.target as HTMLElement)?.closest?.(".rd-qpop")) return;
     setTimeout(() => look(document), 0);
   });
   document.addEventListener("keyup", (e) => e.shiftKey && look(document));
-  document.addEventListener("selectionchange", () => document.getSelection()?.isCollapsed && !offerInFrame && dropOffer());
-  document.addEventListener("scroll", dropOffer, true);
+  // Typing in the popover's field moves the selection away: that must not close it.
+  const inPop = () => !!(document.activeElement as HTMLElement | null)?.closest?.(".rd-qpop");
+  document.addEventListener("selectionchange", () => document.getSelection()?.isCollapsed && !offerInFrame && !inPop() && dropOffer());
+  document.addEventListener("scroll", (e) => !(e.target as HTMLElement)?.closest?.(".rd-qpop") && dropOffer(), true);
 }
 let offerInFrame = false;
 
