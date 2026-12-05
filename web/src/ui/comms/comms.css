@@ -723,6 +723,10 @@ body.rd-on .rd .mo-text .buzzpill.mention.me {
   border-radius: 8px;
   background: #fff;
 }
+/* A designed mail is shown as it was made: no card of ours around it, square like a printed page. */
+.rd .mo-mm .mframe.designed {
+  border-radius: 0;
+}
 .rd .mo-mailtxt {
   white-space: pre-wrap;
   line-height: 1.65;

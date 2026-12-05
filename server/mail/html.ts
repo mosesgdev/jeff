@@ -68,13 +68,20 @@ export function safeMailHtml(html: string, cidUrl: (cid: string) => string): str
   return h;
 }
 
-/** Light paper, the way mail is written: senders assume white and pick their colours for it. */
-export const FRAME_STYLE = `<style>
+/** A mail that brings its own design (newsletters, notifications): its own CSS, colours or table layout. */
+export const isDesigned = (html: string) => /\sbgcolor\s*=|background(-color)?\s*:\s*(#|rgb|[a-z])|<table[^>]+\swidth\s*=\s*["']?\d{3}/i.test(html);
+
+/**
+ * Plain mail (written by people) gets Jeff's light paper with a margin. A designed mail is shown as
+ * it was made: no padding of ours; the page then paints the frame in the mail's own canvas colour.
+ */
+export function frameStyle(designed: boolean) {
+  return `<style>
 :root{color-scheme:light}
 html{background:#fff;color:#1f1f1f}
-body{margin:0;padding:18px 20px;font:14px/1.55 -apple-system,BlinkMacSystemFont,"Inter",system-ui,sans-serif;overflow-wrap:break-word}
+body{margin:0;${designed ? "padding:0" : "padding:18px 20px"};font:14px/1.55 -apple-system,BlinkMacSystemFont,"Inter",system-ui,sans-serif;overflow-wrap:break-word}
 img{max-width:100%;height:auto}
 pre{white-space:pre-wrap}
-a{color:#1a5fd0}
-blockquote{margin:0 0 0 .6em;padding-left:.8em;border-left:2px solid #d7d7d7;color:#555}
+${designed ? "" : "a{color:#1a5fd0}\nblockquote{margin:0 0 0 .6em;padding-left:.8em;border-left:2px solid #d7d7d7;color:#555}"}
 </style>`;
+}

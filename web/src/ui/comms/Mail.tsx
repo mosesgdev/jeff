@@ -521,9 +521,34 @@ function AreaPick({ looks, area, sender, onPick }: { looks: AreaLook[]; area: st
   );
 }
 
+/**
+ * A designed mail (newsletter, notification) fills the frame in its own canvas colour, so it isn't
+ * a cream mail on our white paper: the colour of the outermost wrapper that has one, else of the
+ * first wide block (the mail's card, 480px or more). Returns whether the mail is a designed one.
+ */
+function paintCanvas(d: Document): boolean {
+  if (d.querySelector('meta[name="jeff-mail"]')?.getAttribute("content") !== "designed") return false;
+  const win = d.defaultView!;
+  const bgOf = (e: Element) => {
+    const c = win.getComputedStyle(e).backgroundColor;
+    return c && c !== "transparent" && !/rgba\(.*,\s*0\)$/.test(c) ? c : null;
+  };
+  let color = bgOf(d.body);
+  for (let e: Element | null = d.body, depth = 0; !color && e && depth < 12; depth++) {
+    const kids: HTMLElement[] = ([...e.children] as HTMLElement[]).filter((k) => k.offsetHeight > 0);
+    const wide: HTMLElement | undefined = kids.find((k) => k.offsetWidth >= 480);
+    if (!wide) break;
+    color = bgOf(wide);
+    e = wide;
+  }
+  if (color) d.documentElement.style.background = color;
+  return true;
+}
+
 function MailFrame({ box, message }: { box: string; message: string }) {
   const ref = useRef<HTMLIFrameElement>(null);
   const [h, setH] = useState(120);
+  const [designed, setDesigned] = useState(false);
   useEffect(() => {
     const f = ref.current;
     if (!f) return;
@@ -552,9 +577,10 @@ function MailFrame({ box, message }: { box: string; message: string }) {
       setH(next);
     };
     const onLoad = () => {
-      fit();
       const d = f.contentDocument;
       if (!d?.body) return;
+      setDesigned(paintCanvas(d));
+      fit();
       ro?.disconnect();
       ro = new ResizeObserver(() => requestAnimationFrame(fit));
       ro.observe(d.body);
@@ -566,7 +592,7 @@ function MailFrame({ box, message }: { box: string; message: string }) {
     return () => (f.removeEventListener("load", onLoad), ro?.disconnect(), outer.disconnect());
   }, [box, message]);
   // Same origin but no scripts: the page can measure the mail; the mail can run nothing.
-  return <iframe ref={ref} className="mframe" title="Mail" sandbox="allow-same-origin allow-popups allow-popups-to-escape-sandbox" src={mailHtmlUrl(box, message)} style={{ height: h }} />;
+  return <iframe ref={ref} className={cx("mframe", designed && "designed")} title="Mail" sandbox="allow-same-origin allow-popups allow-popups-to-escape-sandbox" src={mailHtmlUrl(box, message)} style={{ height: h }} />;
 }
 
 function MailMsg({ box, m, open, onToggle, onForward }: { box: string; m: MailMessage; open: boolean; onToggle: () => void; onForward: () => void }) {

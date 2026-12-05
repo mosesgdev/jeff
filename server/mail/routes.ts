@@ -13,7 +13,7 @@ import { gmail, mailbox, mailboxes } from "./transport.ts";
 import { attachmentRow, attachmentsOf, listThreads, messageRow, patchLabels, search, threadMessages, threadRow, type Folder } from "./store.ts";
 import { inboxSplit } from "./needsYou.ts";
 import { mailStatus, syncNow } from "./sync.ts";
-import { FRAME_STYLE, safeMailHtml } from "./html.ts";
+import { frameStyle, isDesigned, safeMailHtml } from "./html.ts";
 import { ADDR, addresses, forwarded, fwdSubject, quoted, rawMail, reSubject, type OutFile } from "./compose.ts";
 import { areaOf, senderKey, setSenderArea, withArea } from "./areas.ts";
 import { dropNote, notesOf, runJeff, type Kind } from "./jeff.ts";
@@ -34,7 +34,8 @@ function sendHtml(res: ServerResponse, box: string, message: string, html: strin
     "Cache-Control": "no-store",
   });
   const cid = (c: string) => `/api/mail/${encodeURIComponent(box)}/cid/${encodeURIComponent(message)}/${encodeURIComponent(c)}`;
-  res.end(`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><base target="_blank">${FRAME_STYLE}${safeMailHtml(html, cid)}`);
+  const designed = isDesigned(html);
+  res.end(`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><meta name="jeff-mail" content="${designed ? "designed" : "plain"}"><base target="_blank">${frameStyle(designed)}${safeMailHtml(html, cid)}`);
 }
 
 /** An attachment's bytes, from the disk cache or Gmail (then cached, mode 600). */
