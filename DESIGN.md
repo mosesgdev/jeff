@@ -68,11 +68,19 @@ Floating things (Fokus, Jeff panel, menus, Aussehen) sit above the stage with `-
 | Fokus card | 820px, radius 20 |
 | Reading width (threads, sessions) | max 560px; bubbles max 78% |
 | Floating side panel | 380px |
+| Thread pane: list column beside an open thread | 340px |
 
 **Bento rule for work views (Session, and anything like it):** by default only the transcript and
 the composer. A terminal slides in from the right and takes a quarter. A browser opens to the right of
 the chat and narrows it. Subagents appear as one info card. Every pane has a visible close, and the
 terminal names the machine it runs on.
+
+**Thread pane (one pattern for lists that open threads):** a Bereich's sessions and a Buzz channel's
+threads open the same way (`ui/Split.tsx`, `ThreadSplit`). The list stays and narrows to a 340px column
+on the left, with the open row marked; the thread opens on the right with a visible close (×, "Schließen
+(Esc)") and Esc closes it. A thread never replaces its list as a full page. The address keeps both
+(`bereich:<id>|<session>`), so reload and back return to the same pair. Under 980px the thread takes the
+whole stage and its close leads back to the list.
 
 **Spacing:** 4 / 8 / 12 / 16 / 24 / 32 (`--s1`…`--s8`). Inside a component 4–12; between components
 16–24; between sections 32 or more. Nothing else.

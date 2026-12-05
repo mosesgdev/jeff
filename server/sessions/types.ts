@@ -26,7 +26,9 @@ export type SessionRecord = {
   updatedAt: number;
 };
 
-export type StartRequest = { area: string | null; title: string; prompt: string; item?: string | null; folder?: string; worktree?: string };
+/** `thread`: an existing Buzz thread the session takes over (started from that thread): Jeff answers there
+ *  instead of opening a new thread in the Bereich's channel. */
+export type StartRequest = { area: string | null; title: string; prompt: string; item?: string | null; folder?: string; worktree?: string; thread?: { community: string; channel: string; root: string } | null };
 
 export interface Harness {
   readonly id: string;

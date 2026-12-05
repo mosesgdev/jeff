@@ -52,7 +52,7 @@ export function useSessions() {
   );
 }
 
-export const startSession = (s: { area: string | null; title: string; prompt: string; item?: string | null; harness?: string; folder?: string }) => post<Session>("/api/sessions/start", s).then((x) => (upsert(x), x));
+export const startSession = (s: { area: string | null; title: string; prompt: string; item?: string | null; harness?: string; thread?: { community: string; channel: string; root: string } | null }) => post<Session>("/api/sessions/start", s).then((x) => (upsert(x), x));
 export const stopSession = (id: string) => post(`/api/sessions/${encodeURIComponent(id)}/stop`);
 export const sendToSession = (id: string, text: string) => post(`/api/sessions/${encodeURIComponent(id)}/send`, { text });
 export const answerSession = (id: string, answer: { choice?: "once" | "session" | "always" | "deny"; text?: string }) => post(`/api/sessions/${encodeURIComponent(id)}/answer`, answer);

@@ -346,3 +346,14 @@ body.shell-mac .rd .rd-ses-h :is(button, a, input) {
 .rd-bbar { gap: 6px; padding: 8px 12px; background: var(--stage); flex: none; }
 .rd-bbar .rd-url { flex: 1; }
 .rd-bstage { flex: 1; min-height: 0; position: relative; background: var(--stage); }
+.rd .rd-run.on {
+  background: var(--soft);
+  color: var(--ink);
+}
+/* A Bereich as the narrow list beside an open session. */
+.rd .rd-pad.rd-narrow {
+  padding: 22px 18px 18px;
+}
+.rd .rd-narrow .rd-h1 {
+  font-size: 20px;
+}

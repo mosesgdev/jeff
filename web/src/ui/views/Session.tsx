@@ -9,7 +9,7 @@ import { sendToSession, stopSession, type Session } from "../../lib/sessions.ts"
 import { useStickToBottom } from "../../lib/stick.ts";
 import type { AreaLook } from "../areas.ts";
 import type { Item } from "../eingang/model.ts";
-import { Button, Composer, Dot, Icon, JeffAvatar, Logo, type JeffMode } from "../ui.tsx";
+import { Button, Composer, Dot, Icon, IconButton, JeffAvatar, Logo, type JeffMode } from "../ui.tsx";
 import { harnessLabel } from "./Bereich.tsx";
 
 const firstLine = (s: string) => s.trim().split("\n", 1)[0] ?? "";
@@ -106,7 +106,8 @@ function Ask({ q, sid, onErr }: { q: Question; sid: string; onErr: (e: string) =
   );
 }
 
-export function SessionView({ id, known, areas, agent, origin, onArea, onOrigin }: { id: string; known?: Session; areas: AreaLook[]; agent: string; origin?: Item; onArea: (id: string) => void; onOrigin: () => void }) {
+/** `onClose`: the session sits in the thread pane beside its Bereich, so it gets a close instead of the way back. */
+export function SessionView({ id, known, areas, agent, origin, onArea, onOrigin, onClose }: { id: string; known?: Session; areas: AreaLook[]; agent: string; origin?: Item; onArea: (id: string) => void; onOrigin: () => void; onClose?: () => void }) {
   const s = known ?? null;
   const hermes = s?.harness === "hermes";
   const chat = useChat(hermes ? s!.native : null, s?.profile);
@@ -164,12 +165,16 @@ export function SessionView({ id, known, areas, agent, origin, onArea, onOrigin 
   return (
     <>
       <div className="rd-ses-h">
-        <button type="button" className="rd-back" onClick={() => (area ? onArea(area.id) : history.back())}>
-          <Icon name="left" size={14} />
-          {area && <span className="rd-swq s10" style={{ background: area.color }} />}
-          {area?.name ?? "Zurück"}
-        </button>
-        <span className="rd-i4">/</span>
+        {!onClose && (
+          <>
+            <button type="button" className="rd-back" onClick={() => (area ? onArea(area.id) : history.back())}>
+              <Icon name="left" size={14} />
+              {area && <span className="rd-swq s10" style={{ background: area.color }} />}
+              {area?.name ?? "Zurück"}
+            </button>
+            <span className="rd-i4">/</span>
+          </>
+        )}
         <span className="rd-tr" style={{ fontSize: 14, fontWeight: 500 }}>
           {s?.title ?? "Session"}
         </span>
@@ -186,6 +191,7 @@ export function SessionView({ id, known, areas, agent, origin, onArea, onOrigin 
             Stoppen
           </Button>
         )}
+        {onClose && <IconButton icon="x" label="Schließen (Esc)" onClick={onClose} />}
       </div>
       <div className="rd-ses-b">
         <div className="rd-ses-c">

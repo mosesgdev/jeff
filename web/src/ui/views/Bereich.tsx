@@ -6,13 +6,15 @@ import { harnessLabel as hl, type Session } from "../../lib/sessions.ts";
 import type { AreaLook } from "../areas.ts";
 import { startSession } from "../data.ts";
 import { info } from "../eingang/store.ts";
-import { Button, Composer, Dot, Icon } from "../ui.tsx";
+import { Button, Composer, Dot, Icon, IconButton } from "../ui.tsx";
 
 export const harnessLabel = (s: Session) => hl(s.harness);
 const hhmm = (ms: number) => new Date(ms).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" });
 const today = (ms: number) => new Date(ms).toDateString() === new Date().toDateString();
 
-export function Bereich({ area, sessions, agent, fromEingang, onSession, onLooks, looksOpen }: { area: AreaLook; sessions: Session[]; agent: string; fromEingang: Set<string>; onSession: (id: string) => void; onLooks: () => void; looksOpen: boolean }) {
+/** `open` = the session shown in the thread pane beside the list: the list is then a narrow column. */
+export function Bereich({ area, sessions, agent, fromEingang, onSession, onLooks, looksOpen, open }: { area: AreaLook; sessions: Session[]; agent: string; fromEingang: Set<string>; onSession: (id: string) => void; onLooks: () => void; looksOpen: boolean; open?: string | null }) {
+  const narrow = !!open;
   const [doneOpen, setDoneOpen] = useState(false);
   const [text, setText] = useState("");
   const mine = sessions.filter((s) => (s.area ?? "") === area.id);
@@ -31,17 +33,21 @@ export function Bereich({ area, sessions, agent, fromEingang, onSession, onLooks
     }
   };
   return (
-    <div className="rd-pad">
+    <div className={"rd-pad" + (narrow ? " rd-narrow" : "")}>
       <div className="rd-row" style={{ gap: 12 }}>
         <span className="rd-swq" style={{ background: area.color, width: 14, height: 14 }} />
         <h1 className="rd-h1">{area.name}</h1>
         <span className="rd-sp" />
-        <Button icon="palette" onClick={onLooks} aria-expanded={looksOpen} data-looks-open>
-          Aussehen
-        </Button>
+        {narrow ? (
+          <IconButton icon="palette" label="Aussehen" onClick={onLooks} aria-expanded={looksOpen} data-looks-open />
+        ) : (
+          <Button icon="palette" onClick={onLooks} aria-expanded={looksOpen} data-looks-open>
+            Aussehen
+          </Button>
+        )}
       </div>
       <p style={{ fontSize: 13, color: "var(--ink3)", marginTop: 8 }}>{sub}</p>
-      {need[0] && (
+      {need[0] && !narrow && (
         <div className="rd-hero">
           <div className="rd-col rd-sp" style={{ gap: 2 }}>
             <span style={{ fontSize: 11.5, fontWeight: 500, color: "var(--blue)" }}>Braucht dich</span>
@@ -61,29 +67,33 @@ export function Bereich({ area, sessions, agent, fromEingang, onSession, onLooks
         <span className="rd-lbl" style={{ paddingBottom: 4 }}>
           Läuft
         </span>
-        {!run.length && (
+        {!run.length && !(narrow && need.length) && (
           <p className="rd-i3" style={{ fontSize: 13.5, padding: "8px 0" }}>
             Noch keine Sessions. Schreib {agent}, womit er anfangen soll.
           </p>
         )}
-        {[...need.slice(1), ...run].map((s) => (
-          <button key={s.id} type="button" className="rd-run" onClick={() => onSession(s.id)}>
+        {[...(narrow ? need : need.slice(1)), ...run].map((s) => (
+          <button key={s.id} type="button" className={"rd-run" + (s.id === open ? " on" : "")} aria-current={s.id === open || undefined} onClick={() => onSession(s.id)}>
             <Dot kind={s.state === "waiting" ? "b" : "g"} />
-            <span className="rd-tr" style={{ flex: "none", maxWidth: 280 }}>
+            <span className={"rd-tr" + (narrow ? " rd-sp" : "")} style={narrow ? undefined : { flex: "none", maxWidth: 280 }}>
               {s.title}
             </span>
-            <span className="rd-tr rd-sp" style={{ color: "var(--ink3)" }}>
-              {s.preview}
-            </span>
-            {fromEingang.has(s.id) && (
+            {!narrow && (
+              <span className="rd-tr rd-sp" style={{ color: "var(--ink3)" }}>
+                {s.preview}
+              </span>
+            )}
+            {!narrow && fromEingang.has(s.id) && (
               <span className="rd-omark">
                 <Icon name="inbox" size={12} />
                 Aus dem Eingang
               </span>
             )}
-            <span className="rd-mono rd-i4" style={{ fontSize: 11.5, flex: "none" }}>
-              {harnessLabel(s)}
-            </span>
+            {!narrow && (
+              <span className="rd-mono rd-i4" style={{ fontSize: 11.5, flex: "none" }}>
+                {harnessLabel(s)}
+              </span>
+            )}
             <span className="rd-mono rd-i4" style={{ fontSize: 11.5, flex: "none", width: 42, textAlign: "right" }}>
               {hhmm(s.updatedAt)}
             </span>
@@ -99,7 +109,7 @@ export function Bereich({ area, sessions, agent, fromEingang, onSession, onLooks
           {doneOpen && (
             <div className="rd-col" style={{ marginTop: 6 }}>
               {done.map((s) => (
-                <button key={s.id} type="button" className="rd-run" style={{ color: "var(--ink3)", height: 34 }} onClick={() => onSession(s.id)}>
+                <button key={s.id} type="button" className={"rd-run" + (s.id === open ? " on" : "")} aria-current={s.id === open || undefined} style={{ color: "var(--ink3)", height: 34 }} onClick={() => onSession(s.id)}>
                   <Icon name="check" size={13} />
                   <span className="rd-tr">{s.title}</span>
                 </button>

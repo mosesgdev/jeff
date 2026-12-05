@@ -800,3 +800,38 @@ body.shell-mac .rd .rd-rail:not(.c) .rd-rtg {
   outline-offset: 3px;
   border-radius: 50%;
 }
+
+/* Thread pane (Split.tsx): the list narrows to a column on the left, the thread opens beside it. */
+.rd .rd-split {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+.rd .rd-split-l {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: auto;
+}
+.rd .rd-split.open .rd-split-l {
+  flex: 0 0 340px;
+  border-right: 1px solid var(--line);
+}
+.rd .rd-split-r {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  animation: rd-slide 0.28s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+@media (max-width: 980px) {
+  .rd .rd-split.open .rd-split-l {
+    display: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .rd .rd-split-r {
+    animation: none;
+  }
+}

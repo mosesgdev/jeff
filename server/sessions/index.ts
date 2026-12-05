@@ -108,6 +108,18 @@ function mirror(s: SessionRecord, text: string) {
   void c.send(s.buzz.channel, `${config().user.name}: ${text.length > 3500 ? text.slice(0, 3500) + "…" : text}`, s.buzz.root).catch((e) => console.warn(`[sessions] mirror to Buzz failed: ${e.message}`));
 }
 
+/** A Buzz thread named by the page: it must be a known root message in a known channel, and not already
+ *  carry another session. */
+function threadOf(t: any): StartRequest["thread"] {
+  if (!t) return null;
+  const c = allCommunities().find((x) => x.info.id === t.community);
+  const root = c?.store.get(String(t.root));
+  if (!c || !root || root.ch !== t.channel || root.root) throw new HttpError(400, "Diesen Buzz-Thread kennt Jeff nicht.");
+  const taken = sessionOfThread(c.info.id, root.id);
+  if (taken) throw new HttpError(409, `In diesem Thread läuft schon die Session „${taken.title}“.`);
+  return { community: c.info.id, channel: root.ch, root: root.id };
+}
+
 /** Which harness and folder a new session uses. Hermes unless T3 is asked for; for T3 the Bereich's own
  *  config says the host and folder (the browser never names a folder). */
 function placeOf(req: StartRequest & { harness?: string }): { harness: Harness; folder?: string; worktree?: string } {
@@ -144,6 +156,14 @@ export async function startSession(req: StartRequest & { harness?: string }) {
   const now = Date.now();
   file.update((v) => (v.sessions[id] = { id, harness: harness.id, native, area: req.area, title: req.title, state: "running", item: req.item ?? null, buzz: null, profile, createdAt: now, updatedAt: now }));
   publish({ t: "session.changed", session: file.value.sessions[id] });
+  // Started from a Buzz thread: the session lives in that thread. Its replies so far are in the prompt, so
+  // only what comes after the start is forwarded.
+  if (req.thread) {
+    const t = req.thread;
+    file.update((v) => Object.assign(v.sessions[id], { buzz: t, buzzSeen: Math.floor(now / 1000) }));
+    publish({ t: "session.changed", session: file.value.sessions[id] });
+    return file.value.sessions[id];
+  }
   // The thread is opened after the start, so a Buzz hiccup never blocks the session itself.
   openThread(req.area, req.title, req.prompt)
     .then((t) => {
@@ -168,7 +188,7 @@ export function sessionRoutes() {
 
   route("POST", "/api/sessions/start", async (req) => {
     const b = await req.body();
-    return startSession({ area: b.area ?? null, title: need(b.title, "title"), prompt: need(b.prompt, "prompt"), item: b.item ?? null, harness: b.harness });
+    return startSession({ area: b.area ?? null, title: need(b.title, "title"), prompt: need(b.prompt, "prompt"), item: b.item ?? null, harness: b.harness, thread: threadOf(b.thread) });
   });
 
   route("POST", "/api/sessions/:id/send", async (req) => {

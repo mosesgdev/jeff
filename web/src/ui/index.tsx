@@ -35,10 +35,11 @@ import { Dot, JeffAvatar, Logo, Tooltips, type JeffMode } from "./ui.tsx";
 import { Bereich } from "./views/Bereich.tsx";
 import { BrowserPage, useBrowserAgent } from "./views/Browser.tsx";
 import { SessionView } from "./views/Session.tsx";
+import { ThreadSplit } from "./Split.tsx";
 
 const LIGHT_TINTS = ["#f1f2f4", "#f5f2ec", "#f2f1f5", "#eef3ef", "#f3f3f3"];
 const DARK_TINTS = ["#141414", "#15171b", "#1a1714", "#131714", "#18161b"];
-const VIEWS = /^(jeff|eingang|buzz|mail|browser|bauteile|bereich:.+|session:.+)$/;
+const VIEWS = /^(jeff(\|.+)?|eingang|buzz|mail|browser|bauteile|bereich:.+|session:.+)$/;
 const viewOfHash = (): View => {
   const h = decodeURIComponent(location.hash.slice(1));
   return (VIEWS.test(h) ? h : "eingang") as View;
@@ -110,9 +111,13 @@ function Frame({ ws }: { ws: JeffConfig }) {
   const [mailFocus, setMailFocus] = useState<MailFocus | null>(null);
 
   // Where we are: an area page, a session (in its area), or a global page.
-  const sessionId = view.startsWith("session:") ? view.slice(8) : null;
+  // `bereich:<id>|<session>` / `jeff|<session>`: the Bereich stays as a narrow list, the session opens beside it.
+  const bar = view.indexOf("|");
+  const base = (bar < 0 ? view : view.slice(0, bar)) as View;
+  const paneId = bar < 0 ? null : view.slice(bar + 1);
+  const sessionId = view.startsWith("session:") ? view.slice(8) : paneId;
   const session = sessionId ? sessions.find((s) => s.id === sessionId) : undefined;
-  const curArea = view.startsWith("bereich:") ? view.slice(8) : (session?.area ?? null);
+  const curArea = base.startsWith("bereich:") ? base.slice(8) : (session?.area ?? null);
   const area = areas.find((a) => a.id === curArea);
   const key = area ? area.id : "global";
 
@@ -272,10 +277,25 @@ function Frame({ ws }: { ws: JeffConfig }) {
       </span>
     </div>
   );
-  const toSession = (id: string) => setView(`session:${id}`);
+  // A session always opens in its Bereich, beside the list; only a session Jeff does not know opens alone.
+  const toSession = (id: string) => {
+    const s = sessions.find((x) => x.id === id);
+    if (s?.area && areas.some((a) => a.id === s.area)) return setView(`bereich:${s.area}|${id}`);
+    setView(s ? `jeff|${id}` : `session:${id}`);
+  };
+  const pane = paneId ? (
+    <SessionView key={paneId} id={paneId} known={session} areas={areas} agent={ws.agent.name} origin={originOf(paneId)} onArea={(id) => setView(`bereich:${id}`)} onOrigin={() => setView("eingang")} onClose={() => setView(base)} />
+  ) : null;
+  const inArea = (a: AreaLook) => (
+    <ThreadSplit
+      pane={pane}
+      onClose={() => setView(base)}
+      list={<Bereich area={a} sessions={sessions} agent={ws.agent.name} fromEingang={fromEingang} open={paneId} onSession={(id) => setView(`${base}|${id}` as View)} onLooks={() => setLooksOpen(true)} looksOpen={looksOpen} />}
+    />
+  );
   const page = (() => {
     if (view === "bauteile") return <Bauteile />;
-    if (view === "jeff") return <Bereich area={jeffArea} sessions={sessions} agent={ws.agent.name} fromEingang={fromEingang} onSession={toSession} onLooks={() => setLooksOpen(true)} looksOpen={looksOpen} />;
+    if (base === "jeff") return inArea(jeffArea);
     if (view === "eingang")
       return (
         <Eingang
@@ -297,15 +317,15 @@ function Frame({ ws }: { ws: JeffConfig }) {
           workCard={(it, s) => <WorkCard it={it} s={s} session={sessions.find((x) => x.id === s.work?.session)} areas={areas} agent={ws.agent.name} onSession={toSession} onAct={(k) => act(it, k)} />}
         />
       );
-    if (view.startsWith("bereich:"))
+    if (base.startsWith("bereich:"))
       return area ? (
-        <Bereich area={area} sessions={sessions} agent={ws.agent.name} fromEingang={fromEingang} onSession={toSession} onLooks={() => setLooksOpen(true)} looksOpen={looksOpen} />
+        inArea(area)
       ) : (
         <div className="rd-empty">
           <p>Diesen Bereich gibt es nicht mehr.</p>
         </div>
       );
-    if (sessionId) return <SessionView key={sessionId} id={sessionId} known={session} areas={areas} agent={ws.agent.name} origin={originOf(sessionId)} onArea={(id) => setView(`bereich:${id}`)} onOrigin={() => setView("eingang")} />;
+    if (view.startsWith("session:") && sessionId) return <SessionView key={sessionId} id={sessionId} known={session} areas={areas} agent={ws.agent.name} origin={originOf(sessionId)} onArea={(id) => setView(`bereich:${id}`)} onOrigin={() => setView("eingang")} />;
     if (view === "buzz") return <BuzzPage focus={buzzFocus} agent={ws.agent.name} />;
     if (view === "mail") return <MailPage focus={mailFocus} />;
     if (view === "browser") return <BrowserPage onNotice={(t) => info(t)} />;
@@ -323,7 +343,7 @@ function Frame({ ws }: { ws: JeffConfig }) {
       <div className={cls} style={style}>
         <Rail
           ws={ws}
-          view={view}
+          view={base}
           go={setView}
           areas={areas}
           curArea={curArea}
