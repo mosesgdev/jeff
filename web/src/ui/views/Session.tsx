@@ -340,7 +340,7 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
             lift
             multiline
             onSend={send}
-            meta={meta}
+            meta={running || waiting ? meta : undefined}
             className="rd-scomp"
             attach={hermes ? () => file.current?.click() : undefined}
             onFiles={hermes ? addFiles : undefined}
