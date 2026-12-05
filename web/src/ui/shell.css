@@ -830,3 +830,54 @@ body.shell-mac .rd .rd-rail :is(button, a, input, .rd-rgrp) {
     animation: none;
   }
 }
+
+/* ---------- arrival: pieces rise into place, sharpening as they come (from the Ribbon site's hero) ---------- */
+@keyframes rd-rise {
+  from {
+    opacity: 0;
+    translate: 0 10px;
+    filter: blur(4px);
+  }
+}
+@keyframes rd-rise-soft {
+  from {
+    opacity: 0;
+    translate: 0 8px;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  /* a page, once, when it opens: the whole page without blur (cheap on big views) */
+  .rd .rd-stage > :first-child {
+    animation: rd-rise-soft 0.4s var(--ease-out) backwards;
+  }
+  /* the pieces of a page's column with the blur, a beat apart */
+  .rd .rd-pad > :nth-child(-n + 6) {
+    animation: rd-rise 0.5s var(--ease-out) backwards;
+  }
+  .rd .rd-pad > :nth-child(2) { animation-delay: 60ms; }
+  .rd .rd-pad > :nth-child(3) { animation-delay: 120ms; }
+  .rd .rd-pad > :nth-child(4) { animation-delay: 180ms; }
+  .rd .rd-pad > :nth-child(5) { animation-delay: 240ms; }
+  .rd .rd-pad > :nth-child(6) { animation-delay: 300ms; }
+}
+
+/* ---------- glass rim on the floating shell surfaces (from the Ribbon site's control layer) ---------- */
+.rd :is(.rd-rpill, .rd-pill, .rd-aside) {
+  position: relative;
+}
+.rd :is(.rd-rpill, .rd-pill, .rd-aside)::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  padding: 1px;
+  background: linear-gradient(165deg, rgba(255, 255, 255, 0.95), rgba(255, 255, 255, 0) 30%, rgba(255, 255, 255, 0) 72%, rgba(255, 255, 255, 0.4));
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  pointer-events: none;
+  opacity: 0.7;
+}
+.rd.dark :is(.rd-rpill, .rd-pill, .rd-aside)::after {
+  opacity: 0.18;
+}

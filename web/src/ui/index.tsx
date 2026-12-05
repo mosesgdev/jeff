@@ -330,7 +330,7 @@ function Frame({ ws }: { ws: JeffConfig }) {
     <ThreadSplit
       pane={pane}
       onClose={() => setView(base)}
-      list={<Bereich area={a} areas={[jeffArea, ...areas]} onBuzz={openThreadInBuzz} sessions={sessions} agent={ws.agent.name} fromEingang={fromEingang} open={paneId} onSession={(id) => setView(`${base}|${id}` as View)} onLooks={() => setLooksOpen(true)} looksOpen={looksOpen} />}
+      list={<Bereich key={a.id} area={a} areas={[jeffArea, ...areas]} onBuzz={openThreadInBuzz} sessions={sessions} agent={ws.agent.name} fromEingang={fromEingang} open={paneId} onSession={(id) => setView(`${base}|${id}` as View)} onLooks={() => setLooksOpen(true)} looksOpen={looksOpen} />}
     />
   );
   const page = (() => {

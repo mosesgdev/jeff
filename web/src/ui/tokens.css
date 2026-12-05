@@ -93,6 +93,7 @@ body.rd-on {
   --d1: 150ms;
   --d2: 300ms;
   --ease: cubic-bezier(0.2, 0, 0, 1);
+  --ease-out: cubic-bezier(0.2, 0.9, 0.2, 1);
 
   /* wallpaper layout */
   --inset-win: 12px;

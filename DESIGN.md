@@ -162,6 +162,11 @@ one-line ellipsis in rows; never let a title wrap a row taller.
 - Motion explains a change of place: a card growing into Fokus, an item moving to In Arbeit, a panel
   sliding in. It never decorates.
 - Pressed controls scale to 0.96. Toasts rise and fade.
+- Arrival (taken from the Ribbon site): when a page opens it rises 8px and fades in (400ms); the pieces of
+  its column rise 10px from a 4px blur, 60ms apart, at most six (`--ease-out` `cubic-bezier(.2,.9,.2,1)`).
+  Blur only on these small pieces, never on the whole page or the background.
+- Floating shell surfaces carry a 1px glass rim: a light gradient from the top-left edge, 70% in light,
+  18% in dark.
 - `prefers-reduced-motion: reduce` turns transitions into fades and freezes the Jeff avatar in a still
   pose.
 
