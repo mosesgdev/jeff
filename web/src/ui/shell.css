@@ -1,0 +1,802 @@
+/* Shell: window, rail, stage, context column, floating panels, wallpaper layout.
+   Three planes: tinted ground, white lifted stage (one main thing), quiet grey rail. */
+.rd.rd-root {
+  position: fixed;
+  inset: 0;
+  z-index: 1;
+  display: flex;
+  flex-direction: row;
+  overflow: hidden;
+  background: var(--ground);
+  transition:
+    background-color 0.45s ease,
+    color 0.3s ease;
+}
+.rd.rd-root.hasbg {
+  background: transparent;
+  padding: var(--inset-win);
+  gap: var(--inset-win);
+}
+
+/* ---------- background layer ---------- */
+.rd-bgl {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+.rd-bgl[hidden] {
+  display: none;
+}
+.rd-bgl canvas,
+.rd-bgl video {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  transition: opacity 0.3s cubic-bezier(0.2, 0, 0, 1);
+}
+.rd-bgl video {
+  object-fit: cover;
+  opacity: 0;
+}
+.rd-bgdim {
+  position: absolute;
+  inset: 0;
+  background: #000;
+  opacity: 0;
+  transition: opacity 0.2s cubic-bezier(0.2, 0, 0, 1);
+}
+
+/* ---------- rail ---------- */
+.rd .rd-rail {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: 200px;
+  padding: 16px 10px 18px 14px;
+  overflow: hidden;
+  position: relative;
+}
+.rd .rd-rail.c {
+  width: 80px;
+  padding: 16px 0 18px;
+  align-items: center;
+  gap: 6px;
+}
+body.shell-mac .rd .rd-rail {
+  padding-top: 40px;
+  -webkit-app-region: drag;
+}
+body.shell-mac .rd .rd-rail :is(button, a, input, .rd-rgrp) {
+  -webkit-app-region: no-drag;
+}
+.rd .rd-rtg {
+  display: flex;
+  padding: 0 0 10px;
+}
+.rd .rd-rail.c .rd-rtg {
+  justify-content: center;
+}
+.rd .rd-rail:not(.c) .rd-rtg {
+  position: absolute;
+  left: 14px;
+  top: 16px;
+  padding: 0;
+  z-index: 2;
+}
+body.shell-mac .rd .rd-rail:not(.c) .rd-rtg {
+  top: 40px;
+}
+.rd .rd-nv {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 34px;
+  padding: 0 10px;
+  border-radius: var(--r-ctl);
+  font-size: var(--t-body);
+  color: var(--railink);
+  width: 100%;
+  min-width: 0;
+  flex: none;
+  position: relative;
+  transition:
+    background-color var(--d1),
+    color var(--d1);
+}
+.rd .rd-nv:hover {
+  background: var(--soft);
+}
+.rd .rd-nv .rd-nic {
+  opacity: 0.55;
+  display: flex;
+  width: 16px;
+  justify-content: center;
+  flex: none;
+}
+.rd .rd-nv .rd-nic:has(.rd-lg, .rd-swq, .rd-av) {
+  opacity: 1;
+}
+.rd .rd-nv.on {
+  background: var(--raise);
+  box-shadow: 0 0 0 1px var(--hair);
+  color: var(--ink);
+  font-weight: 500;
+}
+.rd .rd-nv.on .rd-nic {
+  opacity: 1;
+}
+.rd .rd-nv .n {
+  font-size: 11.5px;
+  color: var(--ink4);
+  font-family: var(--f-mono);
+  letter-spacing: 0;
+  font-variant-numeric: tabular-nums;
+}
+.rd .rd-nv .n.b {
+  color: var(--blue);
+  font-size: var(--t-meta);
+  font-weight: 500;
+}
+.rd .rd-ri {
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--railink);
+  position: relative;
+  flex: none;
+  transition:
+    background-color var(--d1),
+    scale var(--d1) var(--ease);
+}
+.rd .rd-ri::before {
+  content: "";
+  position: absolute;
+  inset: -2px;
+}
+.rd .rd-ri:hover {
+  background: var(--soft);
+}
+.rd .rd-ri:active {
+  scale: 0.96;
+}
+.rd .rd-ri > .rd-ico {
+  opacity: 0.6;
+}
+.rd .rd-ri.on {
+  background: var(--raise);
+  box-shadow: 0 0 0 1px var(--hair);
+  color: var(--ink);
+}
+.rd .rd-ri.on > .rd-ico {
+  opacity: 1;
+}
+.rd .rd-ri .bd {
+  position: absolute;
+  top: 7px;
+  right: 7px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--blue);
+  box-shadow: 0 0 0 2px var(--ground);
+}
+.rd :is(.rd-ri, .rd-nv) .rd-lg {
+  filter: grayscale(1);
+  opacity: 0.6;
+  transition:
+    filter 0.2s var(--ease),
+    opacity 0.2s var(--ease);
+}
+.rd :is(.rd-ri, .rd-nv):is(:hover, .on) .rd-lg {
+  filter: none;
+  opacity: 1;
+}
+.rd .rd-rdot {
+  position: absolute;
+  right: -3px;
+  top: -3px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--ink2);
+  box-shadow: 0 0 0 2px var(--ground);
+}
+.rd .rd-rdot.b {
+  background: var(--blue);
+}
+/* The area list is the one part of the rail that scrolls. Its own padding keeps the first and last item
+   clear of the Eingang row and the modules, and the edges fade, so a scrolled item never looks as if it
+   slid under the Eingang. */
+.rd .rd-rgrp {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-width: none;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: 100%;
+  padding: 8px 0;
+  margin-top: 4px;
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 8px, #000 calc(100% - 8px), transparent 100%);
+  mask-image: linear-gradient(to bottom, transparent 0, #000 8px, #000 calc(100% - 8px), transparent 100%);
+}
+/* Short windows: less air around Jeff in the open rail, so the areas keep their room. */
+@media (max-height: 780px) {
+  .rd .rd-rail:not(.c) .rd-jhead {
+    margin: 8px 0 10px;
+  }
+}
+.rd .rd-rail.c .rd-rgrp {
+  align-items: center;
+  gap: 6px;
+}
+.rd .rd-rmods {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: 100%;
+  flex: none;
+}
+.rd .rd-rail.c .rd-rmods {
+  align-items: center;
+  gap: 6px;
+}
+.rd .rd-rsep {
+  height: 1px;
+  background: var(--hair);
+  margin: 10px 6px 12px;
+  flex: none;
+  width: calc(100% - 12px);
+}
+.rd .rd-rail.c .rd-rsep {
+  width: 28px;
+  margin: 8px 0 10px;
+}
+.rd .rd-rlbl {
+  font-size: 11.5px;
+  color: var(--ink4);
+  padding: 20px 10px 6px;
+  white-space: nowrap;
+}
+.rd .rd-me {
+  outline: 1px solid var(--imgo);
+  outline-offset: -1px;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--soft);
+  color: var(--ink3);
+  font-size: 12px;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  letter-spacing: 0;
+  flex: none;
+  position: relative;
+  transition: scale var(--d1) var(--ease);
+}
+.rd .rd-me img {
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  object-fit: cover;
+}
+.rd .rd-me .rd-dot {
+  position: absolute;
+  right: -1px;
+  bottom: -1px;
+  width: 8px;
+  height: 8px;
+  box-shadow: 0 0 0 2px var(--ground);
+}
+.rd button.rd-me::before {
+  content: "";
+  position: absolute;
+  inset: -6px;
+}
+.rd button.rd-me:active {
+  scale: 0.96;
+}
+.rd .rd-ubtn {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 4px 6px;
+  border-radius: var(--r-ctl);
+  text-align: left;
+  width: 100%;
+  transition: background-color var(--d1);
+}
+.rd .rd-ubtn:hover {
+  background: var(--soft);
+}
+.rd .rd-jhead {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  margin: 20px 0;
+  flex: none;
+  position: relative;
+  border-radius: var(--r-card);
+}
+.rd .rd-rail.c .rd-jhead {
+  margin: 4px 0 14px;
+}
+.rd .rd-jhead .rd-jav {
+  transition: scale 0.2s var(--ease);
+}
+.rd .rd-jhead:hover .rd-jav {
+  scale: 1.03;
+}
+.rd .rd-jhead:active .rd-jav {
+  scale: 0.98;
+}
+.rd .rd-jlab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  color: var(--ink2);
+  line-height: 1;
+}
+.rd .rd-jlab .rd-kbd {
+  font-size: 10px;
+  color: var(--ink4);
+  padding: 2px 4px;
+}
+.rd .rd-umenu {
+  position: fixed;
+  bottom: 16px;
+  width: 250px;
+  z-index: 60;
+}
+
+/* ---------- stage ---------- */
+.rd .rd-stage {
+  flex: 1;
+  min-width: 0;
+  margin: 14px 14px 14px 0;
+  background: var(--stage);
+  border-radius: var(--r-stage);
+  box-shadow: var(--ring), var(--shadow);
+  position: relative;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  transition:
+    background-color 0.45s ease,
+    box-shadow 0.3s;
+  --sbg: var(--stage);
+}
+.rd .rd-stage.warm {
+  background: var(--stage-warm);
+  --sbg: var(--stage-warm);
+}
+.rd.dark .rd-stage.warm {
+  background: var(--stage);
+}
+.rd.aside .rd-stage {
+  margin-right: 0;
+}
+.rd .rd-aside {
+  width: 220px;
+  flex: none;
+  margin: 0 28px;
+  padding-top: 72px;
+  display: none;
+  flex-direction: column;
+  gap: 24px;
+  --sbg: var(--stage);
+}
+.rd.aside .rd-aside {
+  display: flex;
+}
+.rd.hasbg .rd-stage,
+.rd.hasbg .rd-aside {
+  margin: 0;
+}
+.rd.hasbg .rd-rail {
+  border-radius: var(--r-stage);
+  background: var(--ground);
+  box-shadow: var(--ring), var(--shadow);
+}
+.rd.hasbg .rd-aside {
+  background: var(--stage);
+  border-radius: var(--r-stage);
+  padding: 16px;
+  width: 248px;
+  box-shadow: var(--ring), var(--shadow);
+  align-self: flex-start;
+  max-height: 100%;
+  overflow-y: auto;
+}
+
+/* surfaces over a background: Glas (blurred, see-through), Klar (no surface at all) */
+.rd.surf-glass :is(.rd-stage, .rd-aside, .rd-panel, .rd-sheet),
+.rd.surf-clear :is(.rd-stage, .rd-aside) {
+  background: color-mix(in srgb, var(--sbg) calc(var(--gop) * 100%), transparent);
+}
+.rd.surf-glass :is(.rd-stage, .rd-aside, .rd-panel, .rd-sheet) {
+  -webkit-backdrop-filter: blur(var(--gblur)) saturate(1.4);
+  backdrop-filter: blur(var(--gblur)) saturate(1.4);
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.45),
+    var(--shadow);
+}
+.rd.dark.surf-glass :is(.rd-stage, .rd-aside, .rd-panel, .rd-sheet) {
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.09),
+    var(--shadow);
+}
+.rd.surf-clear :is(.rd-stage, .rd-aside) {
+  box-shadow: none;
+}
+.rd.hasbg.glass-rail .rd-rail {
+  background: color-mix(in srgb, var(--ground) calc(var(--gop) * 100%), transparent);
+  -webkit-backdrop-filter: blur(var(--gblur)) saturate(1.4);
+  backdrop-filter: blur(var(--gblur)) saturate(1.4);
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.45),
+    var(--shadow);
+}
+.rd.dark.hasbg.glass-rail .rd-rail {
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.09),
+    var(--shadow);
+}
+/* Klar: a guard-driven scrim behind the rail icons */
+.rd.hasbg.surf-clear .rd-rail {
+  background: color-mix(in srgb, var(--ground) var(--rscrim, 0%), transparent);
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .rd.surf-glass :is(.rd-stage, .rd-aside, .rd-panel, .rd-sheet) {
+    background: var(--sbg);
+  }
+  .rd.hasbg.glass-rail .rd-rail {
+    background: var(--ground);
+  }
+}
+
+/* ---------- floating panels (Jeff, agent, chat drawers) ---------- */
+.rd .rd-overlays > .panel.drawer,
+.rd .rd-panel {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  bottom: 14px;
+  width: 380px;
+  height: auto;
+  z-index: 50;
+  border-radius: var(--r-stage);
+  animation: rd-slide 0.24s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.rd.hasbg .rd-overlays > .panel.drawer,
+.rd.hasbg .rd-panel {
+  top: var(--inset-win);
+  right: var(--inset-win);
+  bottom: var(--inset-win);
+}
+.rd .rd-overlays > .panel.peek {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  bottom: 14px;
+  z-index: 50;
+  height: auto;
+}
+@keyframes rd-slide {
+  from {
+    opacity: 0;
+    transform: translateX(28px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* ---------- placeholder page ---------- */
+.rd .rd-empty {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  text-align: center;
+  color: var(--ink3);
+  font-size: var(--t-body);
+}
+
+/* Downloads (the existing panel's rail button, restyled to a rail item) */
+.rd .rd-dl {
+  display: contents;
+}
+.rd .rd-dl .rb {
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--railink);
+  position: relative;
+  flex: none;
+  transition: background-color var(--d1);
+}
+.rd .rd-dl .rb:hover,
+.rd .rd-dl .rb.on {
+  background: var(--soft);
+}
+.rd .rd-dl .rb svg {
+  width: 16px;
+  height: 16px;
+  opacity: 0.6;
+}
+.rd .rd-dl:not(.c) .rb {
+  width: 100%;
+  height: 34px;
+  justify-content: flex-start;
+  gap: 10px;
+  padding: 0 10px;
+  border-radius: var(--r-ctl);
+  font-size: var(--t-body);
+}
+.rd .rd-dl:not(.c) .rb::after {
+  content: "Downloads";
+}
+
+/* the app's own panels and toasts (Jeff, chats, agents, peeks, notifications) */
+.rd .rd-overlays {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 40;
+}
+.rd .rd-overlays > * {
+  pointer-events: auto;
+}
+
+/* ---------- Aussehen sheet ---------- */
+.rd .rd-sheet {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  bottom: 14px;
+  width: 300px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 16px 16px 18px;
+  scrollbar-width: thin;
+  z-index: 45;
+  border-radius: var(--r-win);
+  --sbg: var(--stage);
+}
+.rd .rd-sheet.out {
+  animation: rd-popout 0.15s ease-in forwards;
+}
+@keyframes rd-popout {
+  to {
+    opacity: 0;
+    transform: translateY(-4px);
+    filter: blur(4px);
+  }
+}
+.rd .rd-apsec {
+  padding: 14px 0 12px;
+  border-top: 1px solid var(--hair);
+  margin-top: 10px;
+}
+.rd .rd-apt {
+  width: 50px;
+  height: 40px;
+  border-radius: var(--r-ctl);
+  background-size: cover;
+  background-position: center;
+  box-shadow: inset 0 0 0 1px var(--imgo);
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--ink3);
+  position: relative;
+  cursor: pointer;
+  transition:
+    box-shadow var(--d1) ease-out,
+    outline-color var(--d1) ease-out,
+    scale var(--d1) ease-out;
+}
+.rd .rd-apt::before {
+  content: "";
+  position: absolute;
+  inset: -2px;
+}
+.rd .rd-apt:active {
+  scale: 0.96;
+}
+.rd .rd-apt.on {
+  box-shadow:
+    inset 0 0 0 1px var(--imgo),
+    0 0 0 2px var(--stage),
+    0 0 0 3.5px var(--ink);
+}
+.rd .rd-apt.up {
+  outline: 1px dashed var(--ink4);
+  outline-offset: -1px;
+  box-shadow: none;
+}
+.rd .rd-apt.up:hover,
+.rd .rd-apt.drag,
+.rd label.drag {
+  outline: 1.5px solid var(--ink3);
+}
+.rd .rd-apt.up:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+.rd .rd-aptag {
+  position: absolute;
+  right: 3px;
+  bottom: 3px;
+  width: 14px;
+  height: 14px;
+  border-radius: 4px;
+  background: rgba(0, 0, 0, 0.55);
+  color: #fff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.rd .rd-apfile {
+  gap: 12px;
+  margin-top: 10px;
+}
+.rd .rd-apsl {
+  display: flex;
+  flex-direction: column;
+  font-size: 12.5px;
+  color: var(--ink2);
+  margin-top: 10px;
+}
+.rd .rd-apfg {
+  display: grid;
+  grid-template-columns: repeat(3, 24px);
+  grid-auto-rows: 24px;
+  border-radius: var(--r-ctl);
+  box-shadow: inset 0 0 0 1px var(--hair);
+  background: var(--soft);
+}
+.rd .rd-apfg button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.rd .rd-apfg button span {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--ink4);
+  transition:
+    scale 0.2s var(--ease),
+    background-color 0.2s var(--ease);
+}
+.rd .rd-apfg button.on span {
+  background: var(--ink);
+  scale: 1.6;
+}
+.rd .rd-apsw {
+  width: 100%;
+  height: 40px;
+  font-size: var(--t-body);
+  color: var(--ink2);
+}
+.rd .rd-aprad {
+  width: 100%;
+  height: 32px;
+  gap: 10px;
+  font-size: 12.5px;
+  color: var(--ink2);
+}
+.rd .rd-aprad .rad {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1.5px var(--ink4);
+  flex: none;
+  transition: box-shadow 0.2s var(--ease);
+}
+.rd .rd-aprad.on {
+  color: var(--ink);
+}
+.rd .rd-aprad.on .rad {
+  box-shadow: inset 0 0 0 4px var(--ink);
+}
+.rd .rd-apcl {
+  gap: 8px;
+  font-size: 12.5px;
+  color: var(--ink2);
+  position: relative;
+}
+.rd .rd-apcl input {
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+.rd .rd-apcl input::-webkit-color-swatch-wrapper {
+  padding: 0;
+}
+.rd .rd-apcl input::-webkit-color-swatch {
+  border: 0;
+  border-radius: var(--r-ctl);
+  box-shadow: inset 0 0 0 1px var(--imgo);
+}
+.rd .rd-apnote {
+  font-size: 11.5px;
+  color: var(--ink3);
+  margin-top: 10px;
+}
+.rd .rd-swb {
+  width: 28px;
+  height: 28px;
+  border-radius: var(--r-ctl);
+  box-shadow: inset 0 0 0 1px var(--hair);
+  flex: none;
+  position: relative;
+  transition:
+    box-shadow var(--d1),
+    scale var(--d1) var(--ease);
+}
+.rd .rd-swb::before {
+  content: "";
+  position: absolute;
+  inset: -6px -5px;
+}
+.rd .rd-swb.on {
+  box-shadow:
+    0 0 0 2px var(--stage),
+    0 0 0 3.5px var(--ink);
+}
+.rd .rd-swb:active {
+  scale: 0.96;
+}
+.rd .rd-sheet .rd-qlink {
+  white-space: nowrap;
+}
+
+/* Focus in the rail: a quieter ring (1.5px) on each item's own shape. Full-width rows draw it inside, so
+   the scrolling area list cannot clip it; Jeff's head gets a circle round the avatar instead of a box
+   round the whole button; the user avatar keeps its round ring. The selectors repeat the base rule's
+   prefix (components.css) to outrank it and the old theme's ring. */
+:root body.rd-on .rd .rd-rail :focus-visible:not(input, textarea, select, [contenteditable]) {
+  outline-width: 1.5px;
+  outline-offset: 1px;
+}
+:root body.rd-on .rd .rd-rail :is(.rd-nv, .rd-ubtn):focus-visible:not(input, textarea, select, [contenteditable]) {
+  outline-offset: -1.5px;
+}
+:root body.rd-on .rd .rd-rail .rd-jhead:focus-visible:not(input, textarea, select, [contenteditable]) {
+  outline: none;
+}
+.rd .rd-rail .rd-jhead:focus-visible .rd-jav {
+  outline: 1.5px solid var(--focus);
+  outline-offset: 3px;
+  border-radius: 50%;
+}

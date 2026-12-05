@@ -9,6 +9,7 @@ import { dispatch, json, route } from "./core/http.ts";
 import { attachLive } from "./core/live.ts";
 import { attachHermesBridge } from "./hermes/bridge.ts";
 import { hermesHealth } from "./hermes/rest.ts";
+import { askRoutes } from "./hermes/ask.ts";
 import { buzzRoutes } from "./buzz/routes.ts";
 import { buzzStatus, startBuzz } from "./buzz/index.ts";
 import { mailRoutes } from "./mail/routes.ts";
@@ -26,6 +27,7 @@ buzzRoutes();
 mailRoutes();
 browserRoutes();
 sessionRoutes();
+askRoutes();
 
 const DIST = join(ROOT, "web", "dist");
 const TYPES: Record<string, string> = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".png": "image/png", ".jpg": "image/jpeg", ".webp": "image/webp", ".woff2": "font/woff2", ".json": "application/json", ".ico": "image/x-icon" };

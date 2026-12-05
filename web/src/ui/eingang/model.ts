@@ -1,0 +1,207 @@
+// The Eingang's data model (features.redesign). One shape for everything that waits for Alex, whatever
+// layer it comes from. Nothing here names a vendor or a harness: an item has a kind (what Alex does with
+// it), a layer key for its logo, an area and a place inside it. Adapters below build items from what the
+// Jeff server already has (mail needs-you, Buzz threads, sessions). Only real data: nothing is made up.
+import type { MailThread } from "../../lib/mail.ts";
+import type { Session } from "../../lib/sessions.ts";
+
+export type Kind = "mail" | "chat" | "update" | "ticket" | "decision" | "meeting" | "thread" | "event" | "note";
+
+export interface Msg {
+  author: string;
+  at: string;
+  text: string;
+  /** The message is Alex's own. */
+  mine?: boolean;
+}
+
+export type Body =
+  | { k: "mail"; to: string; subject: string; text: string; history: Msg[] }
+  | { k: "chat"; channel: string; network: string; history: Msg[]; draft?: string; bullets?: string[] }
+  | { k: "update"; top: string; groups: [string, [string, string][]][]; channel?: string; network: string }
+  | { k: "ticket"; key: string; name: string; rows: [string, string, string][]; comment?: string; note?: string }
+  | { k: "decision"; context: string; question: string; note?: string; options: { label: string; detail?: string; recommended?: boolean; value?: string }[]; answer?: "approval" | "question" }
+  | { k: "meeting"; event: string; when: string; people: string[]; via?: string; from?: string; groups: [string, string[]][] }
+  | { k: "thread"; channel: string; network: string; history: Msg[] }
+  | { k: "event"; event: string; when: string; rows: [string, string, string][]; note?: string }
+  | { k: "note"; text: string };
+
+export interface Item {
+  id: string;
+  kind: Kind;
+  title: string;
+  /** Key into the logo table (logos.ts): the layer underneath. */
+  logo: string;
+  area?: string;
+  /** The place inside the area: a person, a channel, a calendar. */
+  where?: string;
+  /** Who this is for, for "Nach Personen". `self` = only for Alex. */
+  person: string;
+  self?: boolean;
+  since: number;
+  /** Label of the main action ("Senden", "In Buzz posten", "Änderungen anwenden" …). */
+  action: string;
+  /** The main action sends something in Alex's name (held 8 s, undo). */
+  sends: boolean;
+  /** The main action only opens the item where it lives (no prepared action yet); it stays open here. */
+  opens?: boolean;
+  body: Body;
+  /** A session behind the item (opens with "Session öffnen"). */
+  session?: string;
+  /** Where "Original" / "In … öffnen" goes. */
+  open?: Open;
+  /** Jeff already did it on his own (the "Jeff hat … allein erledigt" list). */
+  auto?: { outcome: string; at: string };
+}
+
+export type Open =
+  | { to: "mail"; box: string; id?: string; thread?: string }
+  | { to: "buzz"; c: string; ch: string; root: string }
+  | { to: "chat"; slack?: string; wa?: string }
+  | { to: "calendar" }
+  | { to: "session"; id: string }
+  | { to: "url"; url: string };
+
+export const WORDS = ["Null", "Ein", "Zwei", "Drei", "Vier", "Fünf", "Sechs", "Sieben", "Acht", "Neun", "Zehn", "Elf", "Zwölf"];
+
+const hhmm = (ms: number) => {
+  const d = new Date(ms);
+  const today = new Date();
+  if (d.toDateString() === today.toDateString()) return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+  const y = new Date(today);
+  y.setDate(y.getDate() - 1);
+  if (d.toDateString() === y.toDateString()) return "Gestern";
+  return d.toLocaleDateString("de-DE", { weekday: "short" }).replace(".", "");
+};
+export const clock = () => {
+  const d = new Date();
+  return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+};
+
+/** How long something has waited, the way the mockup says it ("seit 3 Tagen", "seit gestern", "seit 08:55"). */
+export function age(since: number): { text: string; old: boolean } {
+  const d = (Date.now() - since) / 86_400_000;
+  if (d >= 2) return { text: `seit ${Math.floor(d)} Tagen`, old: d >= 3 };
+  const s = new Date(since);
+  const y = new Date();
+  y.setDate(y.getDate() - 1);
+  if (s.toDateString() === y.toDateString() || d >= 1) return { text: "seit gestern", old: false };
+  if (s.getHours() < 9) return { text: "seit heute früh", old: false };
+  return { text: `seit ${hhmm(since)}`, old: false };
+}
+
+/* ---------- logos ---------- */
+export const logoForHarness = (h: string) => (h.startsWith("t3") ? "t3" : "jeff");
+
+/* ---------- adapters ---------- */
+// Which mail needs Alex is decided once, on the server (server/mail/needsYou.ts): real person, inbox,
+// not mine, not a Gmail category, not machine-written. These adapters only shape what comes back.
+
+/** Mail snippets can carry HTML entities ("&agrave;"): shown as the characters they stand for. */
+const plain = (s: string) => (/&[#\w]+;/.test(s) ? (new DOMParser().parseFromString(s, "text/html").documentElement.textContent ?? s) : s);
+
+/** One mail thread that needs Alex. There is no prepared reply yet, so the action opens the mail. */
+export function fromMail(t: MailThread, area?: string): Item {
+  const since = t.last_at || Date.now();
+  return {
+    id: `mail:${t.box}:${t.id}`,
+    kind: "mail",
+    title: t.subject || "(ohne Betreff)",
+    logo: "gmail",
+    area,
+    where: t.last_from,
+    person: t.last_from,
+    since,
+    action: "Original öffnen",
+    sends: false,
+    opens: true,
+    body: { k: "mail", to: t.last_from, subject: /^(re|aw):/i.test(t.subject) ? t.subject : `Re: ${t.subject}`, text: "", history: [{ author: t.last_from, at: hhmm(since), text: plain(t.snippet) }] },
+    open: { to: "mail", box: t.box, thread: t.id },
+  };
+}
+
+/** A session that waits for Alex: a question or an approval. */
+export function fromSession(s: Session): Item | null {
+  if (s.state !== "waiting") return null;
+  const approval = (s.preview ?? "").startsWith("Freigabe:");
+  const question = s.preview?.trim() || "Die Session wartet auf dich.";
+  return {
+    id: "ses:" + s.id,
+    kind: "decision",
+    title: `${s.title} wartet auf deine Entscheidung`,
+    logo: logoForHarness(s.harness),
+    area: s.area ?? undefined,
+    where: s.title,
+    person: "Nur für dich",
+    self: true,
+    since: s.updatedAt,
+    action: approval ? "Entscheiden" : "Session öffnen",
+    sends: false,
+    opens: !approval,
+    session: s.id,
+    body: approval
+      ? { k: "decision", context: `${s.title} · Session`, question, options: [{ label: "Erlauben", detail: "Die Session macht weiter.", value: "once" }, { label: "Ablehnen", detail: "Die Session bekommt ein Nein und fragt neu.", value: "deny" }], answer: "approval" }
+      : { k: "decision", context: `${s.title} · Session`, question, options: [], answer: "question" },
+    open: { to: "session", id: s.id },
+  };
+}
+
+/* ---------- outcome lines ---------- */
+export type DoneKind = "act" | "done";
+export interface Outcome {
+  icon: "reply" | "check" | "ticket" | "branch" | "doc" | "play" | "calck";
+  pre: string;
+  target?: string;
+  post?: string;
+  at: string;
+  /** What the target link opens: the place, or the session that was started. */
+  link?: "place" | "session";
+}
+
+/** What putting it away without acting is called, per kind. */
+export const shelf = (it: Item) => (it.kind === "decision" ? "Ohne Entscheidung abgelegt" : it.kind === "update" ? "Ohne Senden abgelegt" : it.sends ? "Ohne Antwort abgelegt" : it.kind === "ticket" ? "Ohne Änderung abgelegt" : "Abgelegt");
+export const shelfTip = (it: Item, opt: number | null) => (it.kind === "decision" ? (opt == null ? "Ablegen, ohne zu entscheiden" : "Mit dieser Auswahl entscheiden") : it.sends ? "Ablegen, ohne zu senden" : it.kind === "ticket" ? "Ablegen, ohne zu ändern" : "Ablegen");
+
+export interface Done {
+  kind: DoneKind;
+  at: string;
+  /** Sending is off in this version: the text was not sent. */
+  held?: boolean;
+  decided?: string;
+  session?: string;
+}
+
+export function outcome(it: Item, d: Done): Outcome {
+  const at = d.at;
+  if (d.session) return { icon: "play", pre: "Session ", target: it.title.replace(/ (ist|wartet|braucht).*$/, ""), post: " gestartet", at, link: "session" };
+  if (d.kind === "done") return { icon: "check", pre: shelf(it), at };
+  if (d.held) return { icon: "reply", pre: "Nicht gesendet, Senden ist hier noch aus", at };
+  const b = it.body;
+  if (b.k === "update") return b.channel ? { icon: "reply", pre: "Update in ", target: b.channel, post: " gepostet", at, link: "place" } : { icon: "reply", pre: "Update an ", target: it.where, post: " gesendet", at, link: "place" };
+  if (b.k === "mail") return { icon: "reply", pre: "Geantwortet an ", target: b.to, at, link: "place" };
+  if (b.k === "chat") return it.sends && b.network === "WhatsApp" ? { icon: "reply", pre: "Geantwortet an ", target: b.channel, at, link: "place" } : { icon: "reply", pre: "In ", target: b.channel, post: " gepostet", at, link: "place" };
+  if (b.k === "ticket") return { icon: "ticket", pre: "", target: b.key || "Ticket", post: " geändert", at, link: "place" };
+  if (b.k === "decision") return { icon: "branch", pre: "Entschieden: " + (d.decided ?? ""), at };
+  if (b.k === "meeting") return { icon: "doc", pre: "Vorbereitung gesichert", at };
+  if (b.k === "event") return { icon: "calck", pre: "Zugesagt", at };
+  return { icon: "check", pre: "Erledigt", at };
+}
+export const outcomeText = (o: Outcome) => `${o.pre}${o.target ?? ""}${o.post ?? ""} · ${o.at}`;
+
+/** The status line on a done card's draft ("Gesendet um 18:02", "Entschieden: Migrieren" …). */
+export function doneStatus(it: Item, d: Done): string {
+  if (d.kind === "done") return shelf(it);
+  if (d.held) return "Nicht gesendet";
+  if (it.body.k === "decision") return "Entschieden: " + (d.decided ?? "");
+  if (it.body.k === "update" && it.body.channel) return "Gepostet um " + d.at;
+  if (it.sends) return "Gesendet um " + d.at;
+  return ((({ ticket: "Angewendet um ", meeting: "In Notizen gesichert um ", thread: "Durchgearbeitet um ", event: "Zugesagt um " }) as Record<string, string>)[it.body.k] ?? "Erledigt um ") + d.at;
+}
+
+export function toastText(it: Item, kind: DoneKind | "later", opt: number | null): string {
+  if (kind === "later") return "Auf später gelegt.";
+  if (kind === "done") return shelf(it) + ".";
+  if (it.sends) return "Wird in 8 s gesendet.";
+  if (it.body.k === "decision") return "Entschieden: " + (it.body.options[opt ?? 0]?.label ?? "") + ".";
+  return ({ ticket: "Änderungen angewendet.", meeting: "Vorbereitung gesichert.", event: "Zugesagt." } as Record<string, string>)[it.body.k] ?? "Erledigt.";
+}

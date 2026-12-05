@@ -1,0 +1,309 @@
+// Jeff's app frame: the rail, the stage and what lives on it (Jeff, Eingang, areas, sessions, Buzz,
+// Mail, Browser). One place decides which view is on screen (`view`, kept in the URL hash); the
+// Eingang is built here from real sources only: mail that needs Alex and sessions that wait for him.
+import "./tokens.css";
+import "./components.css";
+import "./shell.css";
+import "./bauteile.css";
+import "./eingang/eingang.css";
+import "./fokus/fokus.css";
+import "./views/views.css";
+import "./comms/comms.css";
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { get, shell, type JeffConfig } from "../lib/api.ts";
+import { onLiveStatus, liveOnline } from "../lib/live.ts";
+import { mailStatus, useMailEingang, type MailBox } from "../lib/mail.ts";
+import { stopSession, useSessions } from "../lib/sessions.ts";
+import { areaLooks, DARK_GROUND, GLOBAL_GROUND, type AreaLook } from "./areas.ts";
+import { Background } from "./Background.tsx";
+import { Aussehen } from "./Aussehen.tsx";
+import { Bauteile } from "./Bauteile.tsx";
+import { BuzzPage } from "./comms/Buzz.tsx";
+import { MailPage } from "./comms/Mail.tsx";
+import { RedesignCtx, type RedesignSlots } from "./context.ts";
+import { Eingang } from "./eingang/Eingang.tsx";
+import { fromMail, fromSession, type Item } from "./eingang/model.ts";
+import { act, info, notice, patch, stOf, useEin } from "./eingang/store.ts";
+import { Fokus } from "./fokus/Fokus.tsx";
+import { setConf } from "./fokus/ops.ts";
+import { WorkCard } from "./fokus/WorkCard.tsx";
+import { bgSource, guardOf, loadLooks, lookOf, useLookState } from "./look.ts";
+import type { BuzzFocus, MailFocus, View } from "./nav.ts";
+import { Rail } from "./Rail.tsx";
+import { JeffAvatar, Tooltips, type JeffMode } from "./ui.tsx";
+import { Bereich } from "./views/Bereich.tsx";
+import { BrowserPage, useBrowserAgent } from "./views/Browser.tsx";
+import { SessionView } from "./views/Session.tsx";
+
+const LIGHT_TINTS = ["#f1f2f4", "#f5f2ec", "#f2f1f5", "#eef3ef", "#f3f3f3"];
+const DARK_TINTS = ["#141414", "#15171b", "#1a1714", "#131714", "#18161b"];
+const VIEWS = /^(jeff|eingang|buzz|mail|browser|bauteile|bereich:.+|session:.+)$/;
+const viewOfHash = (): View => {
+  const h = decodeURIComponent(location.hash.slice(1));
+  return (VIEWS.test(h) ? h : "eingang") as View;
+};
+
+export default function App() {
+  const [ws, setWs] = useState<JeffConfig | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  useEffect(() => {
+    get<JeffConfig>("/api/config").then(setWs, (e) => setErr(String(e.message ?? e)));
+  }, []);
+  if (err)
+    return (
+      <div className="rd rd-root" style={{ display: "grid", placeItems: "center", height: "100vh" }}>
+        <p>Der Jeff-Server antwortet nicht: {err}</p>
+      </div>
+    );
+  if (!ws) return null;
+  return <Frame ws={ws} />;
+}
+
+function Frame({ ws }: { ws: JeffConfig }) {
+  const stageRef = useRef<HTMLElement>(null);
+  const [view, setViewState] = useState<View>(viewOfHash);
+  const setView = (v: View) => {
+    setViewState(v);
+    if (location.hash.slice(1) !== v) history.pushState(null, "", "#" + encodeURIComponent(v));
+  };
+  useEffect(() => {
+    const f = () => setViewState(viewOfHash());
+    window.addEventListener("popstate", f);
+    window.addEventListener("hashchange", f);
+    return () => (window.removeEventListener("popstate", f), window.removeEventListener("hashchange", f));
+  }, []);
+  // ⌘J Jeff, ⌘L Browser, ⌘K Eingang: from the shell's menu, or the keyboard in a plain tab.
+  useEffect(() => {
+    const go = (k: string) => (k === "j" ? setView("jeff") : k === "l" ? setView("browser") : k === "k" ? setView("eingang") : undefined);
+    const offShell = shell()?.onKey(go);
+    const key = (e: KeyboardEvent) => (e.metaKey || e.ctrlKey) && ["j", "l", "k"].includes(e.key) && !shell() && (e.preventDefault(), go(e.key));
+    window.addEventListener("keydown", key);
+    return () => (offShell?.(), window.removeEventListener("keydown", key));
+  }, []);
+  useBrowserAgent();
+
+  const [looksOpen, setLooksOpen] = useState(false);
+  useEffect(() => void loadLooks(), []);
+  const lookState = useLookState();
+  const areas = useMemo(() => areaLooks(ws), [ws]);
+  const jeffArea: AreaLook = { id: "", name: ws.agent.name, color: "#56677f", ground: GLOBAL_GROUND, groundDark: DARK_GROUND };
+  const { sessions } = useSessions();
+  const [online, setOnline] = useState(liveOnline());
+  useEffect(() => onLiveStatus(setOnline), []);
+  const [boxes, setBoxes] = useState<MailBox[]>([]);
+  useEffect(() => void mailStatus().then(setBoxes, () => {}), []);
+  const mail = useMailEingang();
+
+  const [buzzFocus, setBuzzFocus] = useState<BuzzFocus | null>(null);
+  const [mailFocus, setMailFocus] = useState<MailFocus | null>(null);
+
+  // Where we are: an area page, a session (in its area), or a global page.
+  const sessionId = view.startsWith("session:") ? view.slice(8) : null;
+  const session = sessionId ? sessions.find((s) => s.id === sessionId) : undefined;
+  const curArea = view.startsWith("bereich:") ? view.slice(8) : (session?.area ?? null);
+  const area = areas.find((a) => a.id === curArea);
+  const key = area ? area.id : "global";
+
+  // Light or dark, ground tint, background and surfaces for this place, after the readability guard.
+  const look = lookOf(key);
+  const has = !!bgSource(key);
+  const gd = has ? guardOf(key) : undefined;
+  let dark = look.dark;
+  let ground = look.ground ?? (area ? (dark ? area.groundDark : area.ground) : dark ? DARK_GROUND : GLOBAL_GROUND);
+  if (gd?.flip) {
+    dark = !dark;
+    ground = (dark ? DARK_TINTS : LIGHT_TINTS)[0];
+  }
+  const surf = has ? look.surf : "solid";
+  const op0 = surf === "glass" ? look.op / 100 : surf === "clear" ? 0 : 1;
+  useEffect(() => {
+    document.body.classList.toggle("rd-dark", dark);
+    document.documentElement.style.colorScheme = dark ? "dark" : "light";
+    void shell()?.setTheme(dark ? "dark" : "light");
+  }, [dark]);
+  useEffect(() => {
+    document.body.style.background = has ? "#000" : ground;
+  }, [ground, has]);
+
+  // The Eingang: waiting sessions and mail that needs Alex (the server's one rule), plus done items whose
+  // source has moved on (kept so they can be looked at and reopened).
+  const ein = useEin();
+  const areaOfBox = (box: string) => boxes.find((b) => b.id === box)?.area;
+  const items = useMemo(() => {
+    // A session started from an item speaks through that item ("In Arbeit", "Braucht dich"), not as its own.
+    const linked = new Set(Object.values(ein.items).flatMap((x) => [x.work?.session, x.lastSession]).filter(Boolean));
+    const real = [...sessions.filter((x) => !linked.has(x.id)).map(fromSession), ...mail.items.map((t) => fromMail(t, areaOfBox(t.box)))].filter((x): x is Item => !!x);
+    const all = real.sort((a, b) => b.since - a.since);
+    const ids = new Set(all.map((x) => x.id));
+    for (const [id, s] of Object.entries(ein.items)) if (s.snap && (s.done || s.work) && !ids.has(id)) all.push(s.snap);
+    return all;
+  }, [sessions, mail.items, ein.items, boxes]);
+  const openItem = (it: Item) => {
+    const o = it.open;
+    const n = Date.now();
+    if (!o) return info("Dazu gibt es kein Original zum Öffnen.");
+    if (o.to === "mail") (setMailFocus({ box: o.box, thread: o.thread, n }), setView("mail"));
+    else if (o.to === "buzz") (setBuzzFocus({ c: o.c, ch: o.ch, root: o.root, n }), setView("buzz"));
+    else if (o.to === "session") setView(`session:${o.id}`);
+    else if (o.to === "url") window.open(o.url, "_blank", "noreferrer");
+    else info("Dafür hat Jeff noch keine Seite.");
+  };
+
+  // Fokus on one item; "In Arbeit" follows its session and brings the item back when it needs Alex or is done.
+  const [focus, setFocus] = useState<string | null>(null);
+  const focusItem = focus ? items.find((x) => x.id === focus) : undefined;
+  const openFocus = (id: string, conf?: boolean) => {
+    const s = stOf(id);
+    if (s.done || (s.work && !s.work.need)) return;
+    const it = items.find((x) => x.id === id);
+    if (conf && it && !s.fx?.conf) setConf(id, { title: it.title.replace(/ (ist fällig|wartet auf deine Entscheidung|ist bereit.*)$/, ""), area: it.area ?? areas[0]?.id });
+    setFocus(id);
+  };
+  const fokusAct = (it: Item, kind: "act" | "done" | "later") => {
+    if (kind === "act" && it.opens) return openItem(it);
+    if (it.body.k === "decision") {
+      const opt = stOf(it.id).opt ?? null;
+      if (kind === "act" && opt == null) return;
+      if (kind === "done" && opt != null) kind = "act";
+    }
+    act(it, kind);
+  };
+  const started = (it: Item, sid: string, a: string | undefined, title: string) => {
+    patch(it.id, { work: { session: sid, area: a, title, t0: Date.now() }, snap: it });
+    const ar = areas.find((x) => x.id === a);
+    notice({
+      id: it.id,
+      kind: "work",
+      text: `Session gestartet in ${ar?.name ?? "einem Bereich"}.`,
+      link: { label: "Öffnen", run: () => setView(`session:${sid}`) },
+      onUndo: () => {
+        void stopSession(sid).catch(() => {});
+        patch(it.id, { work: undefined });
+      },
+    });
+  };
+  useEffect(() => {
+    for (const [id, s] of Object.entries(ein.items)) {
+      const w = s.work;
+      if (!w?.session || s.done) continue;
+      const ses = sessions.find((x) => x.id === w.session);
+      if (!ses) continue;
+      const need = ses.state === "waiting";
+      if (ses.state === "done" || ses.state === "failed") {
+        patch(id, { work: undefined, wdone: true, lastSession: w.session });
+        const it = items.find((x) => x.id === id);
+        notice({ id, kind: "info", noUndo: true, jeff: true, text: `${ws.agent.name} ist fertig: ${(it?.title ?? w.title).replace(/ (ist fällig|wartet auf deine Entscheidung)$/, "")}.`, link: { label: "Ansehen", run: () => setView("eingang") } });
+      } else if (need !== !!w.need) patch(id, { work: { ...w, need } });
+    }
+  }, [sessions]);
+
+  const fromEingang = new Set(Object.values(ein.items).flatMap((x) => [x.work?.session, x.lastSession]).filter((x): x is string => !!x));
+  const originOf = (sid: string) => {
+    const e = Object.entries(ein.items).find(([, x]) => x.work?.session === sid || x.lastSession === sid);
+    return e ? (items.find((x) => x.id === e[0]) ?? e[1].snap) : undefined;
+  };
+
+  const running = new Set(sessions.filter((s) => s.state === "running" && s.area).map((s) => s.area!));
+  const waiting = new Set(sessions.filter((s) => s.state === "waiting" && s.area).map((s) => s.area!));
+  // The one count (rail badge, greeting): open items that need Alex, the same rule as the Eingang's list.
+  const need = items.filter((x) => {
+    const s = ein.items[x.id];
+    return !x.auto && !s?.done && !s?.later && !(s?.work && !s.work.need && !s.work.finished);
+  }).length;
+  // Jeff's pose: needs you, works, or a short "done" hop when the count goes down.
+  const works = Object.values(ein.items).filter((x) => x.work && !x.done);
+  const [hop, setHop] = useState(0);
+  const lastNeed = useRef(-1);
+  const baseMode: JeffMode = works.some((x) => x.work!.need) || sessions.some((s) => s.state === "waiting") ? "need" : works.length || sessions.some((s) => s.state === "running") ? "work" : "idle";
+  const jeffMode: JeffMode = Date.now() - hop < 2600 && baseMode === "idle" ? "done" : baseMode;
+  useEffect(() => {
+    if (lastNeed.current >= 0 && need < lastNeed.current) {
+      setHop(Date.now());
+      const t = setTimeout(() => setHop(0), 2700);
+      lastNeed.current = need;
+      return () => clearTimeout(t);
+    }
+    lastNeed.current = need;
+  }, [need]);
+  // A new thing that needs Alex while the app is in the background: one system notification.
+  const seen = useRef<Set<string> | null>(null);
+  useEffect(() => {
+    const ids = new Set(items.filter((x) => !ein.items[x.id]?.done).map((x) => x.id));
+    if (seen.current && document.hidden) for (const it of items) if (!seen.current.has(it.id) && ids.has(it.id)) void shell()?.notify(ws.agent.name, it.title);
+    seen.current = ids;
+  }, [items]);
+
+  const toSession = (id: string) => setView(`session:${id}`);
+  const page = (() => {
+    if (view === "bauteile") return <Bauteile />;
+    if (view === "jeff") return <Bereich area={jeffArea} sessions={sessions} agent={ws.agent.name} fromEingang={fromEingang} onSession={toSession} onLooks={() => setLooksOpen(true)} looksOpen={looksOpen} />;
+    if (view === "eingang")
+      return (
+        <Eingang
+          items={items}
+          areas={areas}
+          user={ws.user.name}
+          agent={ws.agent.name}
+          jeffMode={jeffMode}
+          running={sessions.filter((s) => s.state === "running").length}
+          onOpen={openItem}
+          onSession={toSession}
+          onArea={(id) => setView(`bereich:${id}`)}
+          onFocus={openFocus}
+          quiet={mail.quiet}
+          onQuiet={() => (setMailFocus({ box: "all", n: Date.now() }), setView("mail"))}
+          focusOn={!!focusItem}
+          focus={focusItem && <Fokus key={focusItem.id} it={focusItem} areas={areas} user={ws.user.name} agent={ws.agent.name} onClose={() => setFocus(null)} onAct={fokusAct} onOpen={openItem} onSession={toSession} onArea={(id) => setView(`bereich:${id}`)} onStarted={started} />}
+          workCard={(it, s) => <WorkCard it={it} s={s} session={sessions.find((x) => x.id === s.work?.session)} areas={areas} agent={ws.agent.name} onSession={toSession} onAct={(k) => act(it, k)} />}
+        />
+      );
+    if (view.startsWith("bereich:"))
+      return area ? (
+        <Bereich area={area} sessions={sessions} agent={ws.agent.name} fromEingang={fromEingang} onSession={toSession} onLooks={() => setLooksOpen(true)} looksOpen={looksOpen} />
+      ) : (
+        <div className="rd-empty">
+          <p>Diesen Bereich gibt es nicht mehr.</p>
+        </div>
+      );
+    if (sessionId) return <SessionView key={sessionId} id={sessionId} known={session} areas={areas} agent={ws.agent.name} origin={originOf(sessionId)} onArea={(id) => setView(`bereich:${id}`)} onOrigin={() => setView("eingang")} />;
+    if (view === "buzz") return <BuzzPage focus={buzzFocus} agent={ws.agent.name} />;
+    if (view === "mail") return <MailPage focus={mailFocus} />;
+    if (view === "browser") return <BrowserPage onNotice={(t) => info(t)} />;
+    return null;
+  })();
+
+  const cls = ["rd", "rd-root", dark && "dark", has && "hasbg", surf === "glass" && "surf-glass", surf === "clear" && "surf-clear", surf === "glass" && look.rail && "glass-rail"].filter(Boolean).join(" ");
+  const style = { "--ground": ground, "--gop": String(gd ? Math.max(op0, gd.op) : op0), "--rscrim": surf === "clear" && gd?.adj ? "60%" : "0%", "--gblur": (surf === "glass" ? look.gblur : 0) + "px" } as CSSProperties;
+  const slots = useMemo<RedesignSlots>(() => ({ on: true, jeff: (z, k) => <JeffAvatar k={"slot-" + k} size={z} mode={jeffMode} /> }), [jeffMode]);
+  const mailCount = mail.items.filter((t) => t.unread).length;
+
+  return (
+    <RedesignCtx.Provider value={slots}>
+      <Background k={key} ground={ground} areaColor={area?.color} stage={() => stageRef.current} sig={JSON.stringify(lookState.looks[key] ?? null) + (lookState.media[key]?.url ?? "")} />
+      <div className={cls} style={style}>
+        <Rail
+          ws={ws}
+          view={view}
+          go={setView}
+          areas={areas}
+          curArea={curArea}
+          running={running}
+          waiting={waiting}
+          need={need}
+          jeffMode={jeffMode}
+          online={online}
+          onLooks={() => {
+            if (key !== "global") setView("eingang");
+            setLooksOpen(true);
+          }}
+          mailCount={mailCount}
+        />
+        <main ref={stageRef} className={"rd-stage" + (view === "eingang" ? " warm" : "")} data-looks={looksOpen ? "1" : undefined}>
+          {page}
+          {looksOpen && <Aussehen key={key} k={key} area={area} areas={areas} onClose={() => setLooksOpen(false)} />}
+        </main>
+        <Tooltips />
+      </div>
+    </RedesignCtx.Provider>
+  );
+}

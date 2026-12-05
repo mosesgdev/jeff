@@ -1,0 +1,331 @@
+/* Eingang: the assistant home (warm stage), list left, cards right. Values from the mockup v16. */
+.rd .rd-inb {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  position: relative;
+  scrollbar-width: thin;
+}
+.rd .rd-inb-in {
+  display: flex;
+  justify-content: center;
+  gap: 64px;
+  padding: 0 40px;
+  transition: opacity 0.2s var(--ease);
+}
+.rd .rd-inb.focon .rd-inb-in {
+  opacity: 0.45;
+}
+.rd .rd-inb-l {
+  width: 300px;
+  flex: none;
+  position: sticky;
+  top: 0;
+  align-self: flex-start;
+  max-height: calc(100vh - 30px);
+  overflow-y: auto;
+  scrollbar-width: none;
+  padding: 110px 0 30px;
+  display: flex;
+  flex-direction: column;
+}
+.rd .rd-inb-r {
+  width: 520px;
+  flex: none;
+  padding: 110px 0 70vh;
+  display: flex;
+  flex-direction: column;
+  gap: 32px;
+}
+.rd .rd-eh {
+  font-family: var(--f-head);
+  font-weight: 600;
+  font-size: var(--t-hero);
+  letter-spacing: -0.025em;
+  line-height: 1.2;
+  padding-left: 10px;
+  text-wrap: balance;
+}
+.rd .rd-eh span {
+  color: var(--ink4);
+  font-weight: 500;
+}
+.rd .rd-empty .rd-eh {
+  padding-left: 0;
+}
+.rd .rd-esub {
+  margin-top: 12px;
+  padding-left: 10px;
+}
+.rd .rd-egl {
+  font-size: 11.5px;
+  color: var(--ink4);
+  margin: 12px 0 2px 10px;
+}
+.rd .rd-eo {
+  font-size: var(--t-meta);
+  color: var(--ink4);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-variant-numeric: tabular-nums;
+}
+.rd .rd-er.done .rd-eo {
+  text-decoration: none;
+}
+.rd .rd-er.done {
+  cursor: pointer;
+}
+.rd .rd-er .rd-isw .rd-wdot {
+  margin: 6px 6px 0;
+}
+.rd .rd-bfil {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin: 12px 0 0 10px;
+}
+.rd .rd-bfil i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+}
+.rd .rd-pr {
+  display: flex;
+  align-items: flex-start;
+  gap: 11px;
+  width: 100%;
+  padding: 8px 10px;
+  border-radius: var(--r-ctl);
+  font-size: var(--t-body);
+  line-height: 1.45;
+  color: var(--ink90);
+  text-align: left;
+  transition: background-color var(--d1);
+}
+.rd .rd-pr .rd-av {
+  margin-top: 1px;
+}
+.rd .rd-pr:hover {
+  background: var(--hover);
+}
+.rd .rd-pr.on {
+  background: var(--sel);
+}
+.rd .rd-pr.done {
+  color: var(--ink4);
+}
+.rd .rd-age {
+  color: var(--ink4);
+}
+.rd .rd-age.old {
+  color: var(--old);
+}
+.rd .rd-lgs {
+  display: inline-flex;
+  align-items: center;
+  margin-left: auto;
+  flex: none;
+  padding-left: 8px;
+}
+.rd .rd-lgs .rd-lg {
+  box-shadow: 0 0 0 2px var(--stage);
+}
+.rd .rd-lgs .rd-lg + .rd-lg {
+  margin-left: -5px;
+}
+.rd .rd-qlinks {
+  display: flex;
+  margin: 26px 0 0 10px;
+}
+
+/* cards */
+.rd .rd-inb-r .rd-card-h .rd-tag {
+  margin-left: 2px;
+}
+.rd .rd-card-h .rd-eth {
+  width: 24px;
+  height: 24px;
+  color: var(--ink4);
+}
+.rd .rd-card-h .rd-eth::before {
+  inset: -8px 0;
+}
+.rd .rd-card-h .rd-eth.on {
+  color: var(--ink);
+  background: transparent;
+}
+.rd .rd-hout {
+  font-size: var(--t-meta);
+  font-weight: 400;
+  flex: none;
+  max-width: 60%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.rd .rd-el {
+  font-size: var(--t-meta);
+  color: var(--ink3);
+}
+.rd .rd-addr {
+  font-size: 12.5px;
+  background: var(--hover);
+  border-radius: 12px;
+  padding: 2px 10px;
+}
+.rd .rd-ed {
+  outline: 0;
+  border-radius: 6px;
+  padding: 2px 4px;
+  margin-left: -4px;
+  margin-right: -4px;
+  white-space: pre-wrap;
+}
+.rd ul.rd-ed {
+  padding-left: 22px;
+  white-space: normal;
+}
+.rd .rd-ed:focus {
+  background: var(--soft);
+}
+.rd .rd-ed[contenteditable="false"]:focus {
+  background: none;
+}
+.rd .rd-ed :is(ul, ol) {
+  margin: 4px 0 8px;
+  padding-left: 20px;
+}
+.rd .rd-ed p {
+  margin: 0;
+}
+.rd .rd-sref {
+  font-size: 10.5px;
+  color: var(--ink4);
+  margin-left: 7px;
+  white-space: nowrap;
+}
+.rd .rd-tg {
+  display: grid;
+  grid-template-columns: 90px 1fr;
+  row-gap: 9px;
+  align-items: baseline;
+}
+.rd .rd-eopt {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  box-shadow: var(--ring);
+  border-radius: 10px;
+  padding: 11px 13px;
+  width: 100%;
+  text-align: left;
+  background: var(--stage);
+  transition:
+    box-shadow var(--d1) ease-out,
+    scale var(--d1) var(--ease);
+}
+.rd .rd-eopt:hover {
+  box-shadow: 0 0 0 1px var(--ink4);
+}
+.rd .rd-eopt:active:not(:disabled) {
+  scale: 0.99;
+}
+.rd .rd-eopt .rad {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1.5px var(--ink4);
+  flex: none;
+  margin-top: 3px;
+  transition: box-shadow 0.2s var(--ease);
+}
+.rd .rd-eopt.on {
+  box-shadow: 0 0 0 1px var(--ink3);
+}
+.rd .rd-eopt.on .rad {
+  box-shadow: inset 0 0 0 4px var(--ink);
+}
+.rd .rd-card.done .rd-eopt {
+  pointer-events: none;
+}
+.rd .rd-card.done .rd-eopt:not(.on) {
+  opacity: 0.5;
+}
+.rd .rd-hx {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: var(--t-meta);
+  color: var(--ink3);
+  padding: 2px 6px 2px 2px;
+  border-radius: 6px;
+  position: relative;
+}
+.rd .rd-hx::before {
+  content: "";
+  position: absolute;
+  inset: -11px -4px;
+}
+.rd .rd-hx:hover {
+  color: var(--ink);
+}
+.rd .rd-hx svg {
+  transition: transform 0.2s ease-out;
+}
+.rd .rd-hx.open svg {
+  transform: rotate(90deg);
+}
+.rd .rd-hwrap > * {
+  animation: rd-fin var(--d2) var(--ease) both;
+}
+.rd .rd-hwrap > :nth-child(2) {
+  animation-delay: 0.1s;
+}
+.rd .rd-hwrap > :nth-child(n + 3) {
+  animation-delay: 0.2s;
+}
+.rd .rd-hm {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+}
+.rd .rd-dsep {
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px dashed var(--hair);
+}
+.rd .rd-chl {
+  display: inline-flex;
+  gap: 5px;
+  font-weight: 500;
+  border-radius: 6px;
+  position: relative;
+}
+.rd .rd-chl::before {
+  content: "";
+  position: absolute;
+  inset: -10px -4px;
+}
+.rd .rd-chl:hover {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.rd .rd-av.j {
+  background: var(--prim);
+  color: var(--primi);
+  border-radius: 9px;
+  outline: 0;
+}
+.rd .rd-fdone {
+  font-size: var(--t-meta);
+  color: var(--ink3);
+  margin-bottom: 10px;
+}
+.rd .rd-inb ~ .rd-toast.float,
+.rd .rd-stage > .rd-toast.float {
+  position: absolute;
+}
+.rd .rd-inb-l > * {
+  flex: none;
+}

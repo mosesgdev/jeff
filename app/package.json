@@ -1,0 +1,9 @@
+{
+  "name": "jeff-app",
+  "version": "0.1.0",
+  "private": true,
+  "main": "main.cjs",
+  "description": "Jeff's macOS window: the web app plus real Chromium tabs.",
+  "scripts": { "start": "electron ." },
+  "devDependencies": { "electron": "^45.6.1" }
+}

@@ -1,0 +1,226 @@
+// What Alex did with Eingang items on this device: done (and how), later, the chosen option, edits to a
+// draft, thumbs, and the one toast with its 8-second undo. Kept in localStorage so a reload keeps it.
+// Sending is off in this version: a send is held 8 s (undo), then recorded as "not sent" (see commit()).
+import { useSyncExternalStore } from "react";
+import { answerSession } from "../../lib/sessions.ts";
+import { clock, toastText, type Done, type DoneKind, type Item } from "./model.ts";
+
+export interface Work {
+  session: string | null;
+  area?: string;
+  title: string;
+  t0: number;
+  need?: boolean;
+  finished?: boolean;
+  error?: string;
+}
+/** One line in the Fokus margin thread. `chg` = the change it made (undo), `offer` = "Als Session weiterführen". */
+export interface FMsg {
+  r: "u" | "j";
+  t: string;
+  chg?: number;
+  offer?: boolean;
+  err?: boolean;
+}
+export interface Change {
+  label: string;
+  /** Draft html before/after, or the field values before/after for tickets and calendar changes. */
+  before?: string | null;
+  after?: string;
+  rows?: [string, string | undefined, string][];
+  opt?: [number | null, number];
+  undone?: boolean;
+}
+export interface Fx {
+  /** Jeff's side chat for this item (a Hermes session, "s:<id>"). */
+  chat?: string;
+  msgs: FMsg[];
+  ch: Change[];
+  busy?: boolean;
+  conf?: { title: string; area?: string } | null;
+}
+export interface ItemState {
+  done?: Done;
+  /** Hidden until (ms). */
+  later?: number;
+  opt?: number | null;
+  thumb?: "up" | "dn";
+  /** Edited draft text (mail, chat, comment) or list lines (bullets, update). */
+  text?: string;
+  lines?: string[];
+  /** The item as it was when done, so it can be shown and reopened after its source moved on. */
+  snap?: Item;
+  work?: Work;
+  /** Finished in a session; the result is back for Alex to look at. */
+  wdone?: boolean;
+  /** The session that last worked on it ("Session ansehen"). */
+  lastSession?: string;
+  /** Field values changed in Fokus (ticket, calendar): label → new value. */
+  rows?: Record<string, string>;
+  fx?: Fx;
+}
+export interface ToastState {
+  id: string;
+  kind: DoneKind | "later" | "work" | "info";
+  text: string;
+  t0: number;
+  noUndo?: boolean;
+  jeff?: boolean;
+  /** An inline link after the text ("Öffnen", "Ansehen"). */
+  link?: { label: string; run: () => void };
+  /** Undo for this toast when it is not a held action (a started session). */
+  onUndo?: () => void;
+}
+
+const KEY = "jeff.eingang.v1";
+type State = { items: Record<string, ItemState>; toast: ToastState | null };
+const load = (): State => {
+  let items: Record<string, ItemState> = {};
+  try {
+    items = JSON.parse(localStorage.getItem(KEY) ?? "{}");
+    // Earlier builds showed example items ("ex:…") and remembered a switch for them; both are gone.
+    localStorage.removeItem("jeff.eingang.examples");
+  } catch {
+    /* defaults */
+  }
+  const old = Object.keys(items).filter((k) => k.startsWith("ex:"));
+  if (old.length) {
+    for (const k of old) delete items[k];
+    try {
+      localStorage.setItem(KEY, JSON.stringify(items));
+    } catch {
+      /* stays until the next save */
+    }
+  }
+  // Done items older than two days and expired "later" marks fall away.
+  const cutoff = Date.now() - 2 * 86_400_000;
+  for (const [k, v] of Object.entries(items)) {
+    if (v.later && v.later < Date.now()) delete v.later;
+    if (v.done && (v.snap?.since ?? 0) < cutoff && !v.work) delete items[k];
+  }
+  return { items, toast: null };
+};
+let state: State = load();
+const subs = new Set<() => void>();
+const emit = () => subs.forEach((f) => f());
+const subscribe = (f: () => void) => (subs.add(f), () => void subs.delete(f));
+let saveT = 0;
+const save = () => {
+  clearTimeout(saveT);
+  saveT = window.setTimeout(() => {
+    try {
+      localStorage.setItem(KEY, JSON.stringify(state.items));
+    } catch {
+      /* storage full: lives until reload */
+    }
+  }, 200);
+};
+
+export const useEin = () => useSyncExternalStore(subscribe, () => state);
+export const stOf = (id: string): ItemState => state.items[id] ?? {};
+export function patch(id: string, p: Partial<ItemState>) {
+  state = { ...state, items: { ...state.items, [id]: { ...stOf(id), ...p } } };
+  emit();
+  save();
+}
+/* ---------- toast with undo ---------- */
+let timer = 0;
+let pending: { it: Item; kind: DoneKind | "later"; prev: ItemState } | null = null;
+let onFinal: ((it: Item, kind: DoneKind) => void) | null = null;
+/** Called when a held action becomes final (after 8 s or when the next action starts). */
+export const setOnFinal = (f: typeof onFinal) => void (onFinal = f);
+
+function showToast(t: ToastState | null, ms = 8000) {
+  clearTimeout(timer);
+  state = { ...state, toast: t };
+  emit();
+  if (t) timer = window.setTimeout(t.kind === "info" ? () => showToast(null) : commit, ms);
+}
+export const info = (text: string, ms = 4000) => showToast({ id: "info", kind: "info", text, t0: Date.now(), noUndo: true }, ms);
+/** A toast for something that already happened (a session started, Jeff finished). */
+export function notice(t: Omit<ToastState, "t0">, ms = 8000) {
+  commit();
+  clearTimeout(timer);
+  state = { ...state, toast: { ...t, t0: Date.now() } };
+  emit();
+  timer = window.setTimeout(() => {
+    if (state.toast?.t0 && state.toast.kind === t.kind) {
+      state = { ...state, toast: null };
+      emit();
+    }
+  }, ms);
+}
+
+/** Done (main action or put away) or later, held with undo. */
+export function act(it: Item, kind: DoneKind | "later") {
+  commit();
+  const prev = stOf(it.id);
+  pending = { it, kind, prev };
+  const at = clock();
+  if (kind === "later") {
+    const t = new Date();
+    t.setDate(t.getDate() + 1);
+    t.setHours(8, 0, 0, 0);
+    patch(it.id, { later: t.getTime() });
+  } else {
+    const decided = it.body.k === "decision" ? it.body.options[prev.opt ?? -1]?.label : undefined;
+    patch(it.id, { done: { kind, at, decided, held: kind === "act" && it.sends ? true : undefined }, snap: it });
+  }
+  showToast({ id: it.id, kind, text: toastText(it, kind, prev.opt ?? null), t0: Date.now() });
+}
+
+/** The held action becomes final. Sends stay inert in this version; an approval goes to its session. */
+export function commit() {
+  clearTimeout(timer);
+  const p = pending;
+  pending = null;
+  if (state.toast && state.toast.kind !== "info") {
+    state = { ...state, toast: null };
+    emit();
+  }
+  if (!p || p.kind === "later") return;
+  const { it, kind } = p;
+  if (kind === "act" && it.body.k === "decision" && it.body.answer === "approval" && it.session) {
+    const opt = it.body.options[stOf(it.id).opt ?? -1];
+    if (opt?.value === "once" || opt?.value === "deny")
+      answerSession(it.session, { choice: opt.value }).catch((e) => {
+        patch(it.id, { done: undefined });
+        info(`Hat nicht geklappt: ${e?.message ?? e}`);
+      });
+  }
+  if (kind === "act" && it.sends) info("Nicht gesendet: Senden ist in dieser Version noch aus.");
+  onFinal?.(it, kind);
+}
+
+/** Undo the held action (the toast's "Rückgängig"). */
+export function undo() {
+  const own = state.toast?.onUndo;
+  if (own) {
+    clearTimeout(timer);
+    state = { ...state, toast: null };
+    emit();
+    own();
+    return null;
+  }
+  clearTimeout(timer);
+  const p = pending;
+  pending = null;
+  state = { ...state, toast: null };
+  if (p) state = { ...state, items: { ...state.items, [p.it.id]: p.prev } };
+  emit();
+  save();
+  return p?.it.id ?? null;
+}
+export function reopen(id: string) {
+  if (pending?.it.id === id) return undo();
+  const s = stOf(id);
+  patch(id, { done: undefined, opt: s.done?.decided ? null : s.opt, work: s.done?.session ? undefined : s.work });
+  return id;
+}
+export const unsnoozeAll = () => {
+  const items = { ...state.items };
+  for (const k of Object.keys(items)) if (items[k].later) items[k] = { ...items[k], later: undefined };
+  state = { ...state, items };
+  emit();
+  save();
+};

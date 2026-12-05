@@ -1,0 +1,64 @@
+/* Bauteile page */
+.rd .rd-pad {
+  padding: 40px 44px;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.rd .rd-bt {
+  overflow-y: auto;
+}
+.rd .rd-btg {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: var(--s6);
+  margin-top: var(--s6);
+}
+.rd .rd-btp {
+  background: var(--stage);
+  color: var(--ink);
+  border-radius: var(--r-stage);
+  padding: var(--s6);
+  box-shadow: var(--ring);
+  display: flex;
+  flex-direction: column;
+  gap: var(--s4);
+}
+.rd .rd-btp h2 {
+  font: 600 var(--t-ui) / 1.3 var(--f-head);
+  margin: 0;
+}
+.rd .rd-btp.rd-dark .rd-card {
+  color: var(--ink90);
+}
+.rd .rd-btr {
+  display: grid;
+  grid-template-columns: 104px 1fr;
+  gap: var(--s3);
+  align-items: start;
+}
+.rd .rd-btn-l {
+  font-size: var(--t-meta);
+  color: var(--ink3);
+  padding-top: 6px;
+}
+.rd .rd-btc {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s3);
+  align-items: center;
+  min-width: 0;
+  font-size: var(--t-meta);
+  color: var(--ink2);
+}
+.rd .rd-bts {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+.rd .rd-btk {
+  font-size: var(--t-micro);
+  color: var(--ink4);
+}

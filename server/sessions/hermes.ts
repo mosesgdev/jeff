@@ -16,6 +16,8 @@ export class HermesHarness implements Harness {
   private runtime = new Map<string, string>();
   private stored = new Map<string, string>();
   private update: ((native: string, patch: Partial<SessionRecord>) => void) | null = null;
+  /** The open question or approval per session (answered through answer()). */
+  private open = new Map<string, { kind: "clarify" | "approval"; id: string; gen: number }>();
 
   constructor(profile = DEFAULT_PROFILE) {
     this.profile = profile;
@@ -37,11 +39,14 @@ export class HermesHarness implements Harness {
       case "message.start":
         return this.update(native, { state: "running" });
       case "clarify.request":
+        if (p.prompt_id) this.open.set(native, { kind: "clarify", id: p.prompt_id, gen: Number(p.execution_generation ?? 0) });
         return this.update(native, { state: "waiting", preview: oneLine(String(p.question ?? "Frage")) });
       case "approval.request":
+        if (p.prompt_id) this.open.set(native, { kind: "approval", id: p.prompt_id, gen: Number(p.execution_generation ?? 0) });
         return this.update(native, { state: "waiting", preview: oneLine(`Freigabe: ${p.description ?? p.command ?? ""}`) });
       case "clarify.settled":
       case "approval.settled":
+        this.open.delete(native);
         return this.update(native, { state: "running" });
       case "message.complete": {
         const text = textOf(p.text ?? p.content);
@@ -82,6 +87,17 @@ export class HermesHarness implements Harness {
 
   async send(native: string, text: string, area: string | null) {
     await gatewayClient(this.profile).submit(await this.runtimeId(native), text, area ?? undefined);
+  }
+
+  /** Answers the open question (text) or approval (choice) of a session. */
+  async answer(native: string, a: { choice?: string; text?: string }) {
+    const q = this.open.get(native);
+    if (!q) throw new Error("Die Session wartet gerade auf nichts");
+    const rt = await this.runtimeId(native);
+    const gw = gatewayClient(this.profile);
+    if (q.kind === "approval") await gw.rpc("approval.respond", { session_id: rt, execution_generation: q.gen, prompt_id: q.id, choice: a.choice ?? "deny" });
+    else await gw.rpc("clarify.respond", { session_id: rt, execution_generation: q.gen, prompt_id: q.id, answer: a.text ?? "" });
+    this.open.delete(native);
   }
 
   async stop(native: string) {

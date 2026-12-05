@@ -1,0 +1,33 @@
+// Areas (Bereiche) as the redesign shows them: a colour swatch, a tinted ground, light or dark.
+// The config lists the areas (config/jeff.json "areas"); an area may carry its own "color".
+// Without one, the area gets the next colour of the mockup's palette.
+import type { AreaInfo, JeffConfig } from "../lib/api.ts";
+
+export const PALETTE = ["#64748b", "#b08a4f", "#5f8f6b", "#8a6fb0", "#b0763d", "#4f7d8f", "#a35f6f"];
+export const GLOBAL_GROUND = "#f3f3f3";
+export const DARK_GROUND = "#141414";
+
+export interface AreaLook {
+  id: string;
+  name: string;
+  color: string;
+  /** The ground tint for this area's pages (light). */
+  ground: string;
+  groundDark: string;
+}
+
+const mix = (a: string, b: string, t: number) => {
+  const p = (h: string) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+  const x = p(a);
+  const y = p(b);
+  return "#" + x.map((v, i) => Math.round(v * t + y[i] * (1 - t)).toString(16).padStart(2, "0")).join("");
+};
+
+export function areaLooks(ws: JeffConfig): AreaLook[] {
+  return ws.areas.map((a: AreaInfo, i) => {
+    const color = /^#[0-9a-f]{6}$/i.test(a.color ?? "") ? a.color! : PALETTE[i % PALETTE.length];
+    return { id: a.id, name: a.label, color, ground: mix(color, GLOBAL_GROUND, 0.07), groundDark: mix(color, DARK_GROUND, 0.06) };
+  });
+}
+
+export const areaOf = (looks: AreaLook[], id: string | undefined | null) => (id ? looks.find((a) => a.id === id) : undefined);

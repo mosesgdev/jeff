@@ -1,0 +1,479 @@
+// Buzz as a Jeff surface (DESIGN.md section 9): one list column (Angeheftet, Kanäle, Direkt) and one
+// reading area (a channel, or a thread in its place). Data comes from the server's live Buzz store
+// (lib/buzz.ts): a channel or thread is fetched once, then buzz.msg / buzz.react events keep it current.
+// Everything Jeff posts goes out as Jeff, held 8 s with Rückgängig.
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
+import { buzzChannel, buzzChannels, buzzDelete, buzzEdit, buzzPeople, buzzReact, buzzSend, buzzStatus, buzzThread, onBuzzMsg, onBuzzReact, type BuzzChannel, type BuzzMsg, type BuzzPerson, type BuzzStatus } from "../../lib/buzz.ts";
+import { onLive } from "../../lib/live.ts";
+import { Md } from "../../lib/md.tsx";
+import { useStickToBottom } from "../../lib/stick.ts";
+import type { BuzzFocus } from "../nav.ts";
+import { Composer, Field, IconButton, LinkButton, Menu, MenuItem, cx, useDismiss } from "../ui.tsx";
+import { CommsToast, Quiet, ago, dayLabel, hhmm, useHeldSend, type Held } from "./shared.tsx";
+
+type Ch = BuzzChannel & { c: string };
+type Sel = { c: string; ch: string };
+const SEL_KEY = "jeff.buzz.sel";
+const PIN_KEY = "jeff.buzz.pins";
+const QUICK = ["👍", "✅", "👀", "🙏"];
+const keyOf = (c: { c: string; id: string }) => `${c.c}|${c.id}`;
+const sec = (at: number) => at * 1000;
+const readJson = <T,>(k: string, d: T): T => {
+  try {
+    return JSON.parse(localStorage.getItem(k) ?? "null") ?? d;
+  } catch {
+    return d;
+  }
+};
+
+/** People per community, loaded once and shared by every view. */
+const peopleCache = new Map<string, Promise<Record<string, BuzzPerson>>>();
+function usePeople(c: string) {
+  const [p, setP] = useState<Record<string, BuzzPerson>>({});
+  useEffect(() => {
+    let alive = true;
+    if (!peopleCache.has(c)) peopleCache.set(c, buzzPeople(c).catch(() => ({})));
+    peopleCache.get(c)!.then((x) => alive && setP(x));
+    return () => void (alive = false);
+  }, [c]);
+  return p;
+}
+
+function Face({ name, picture, bot, size = 28 }: { name: string; picture?: string; bot?: boolean; size?: number }) {
+  const [bad, setBad] = useState(false);
+  return (
+    <span className={cx("mo-av", bot && "bot")} style={{ width: size, height: size, fontSize: size * 0.42 }} aria-hidden="true">
+      {picture && !bad ? <img src={picture} alt="" onError={() => setBad(true)} /> : name.trim().slice(0, 1).toUpperCase()}
+    </span>
+  );
+}
+
+export function BuzzPage({ focus, agent }: { focus: BuzzFocus | null; agent: string }) {
+  const [status, setStatus] = useState<BuzzStatus | null>(null);
+  const [chans, setChans] = useState<Ch[] | null>(null);
+  const [sel, setSelState] = useState<Sel | null>(() => readJson<Sel | null>(SEL_KEY, null));
+  const [thread, setThread] = useState<string | null>(null);
+  const [jump, setJump] = useState<string | null>(null);
+  const [pins, setPins] = useState<string[]>(() => readJson<string[]>(PIN_KEY, []));
+  const [q, setQ] = useState("");
+  const [allDms, setAllDms] = useState(false);
+  const { held, hold, undo, note, setNote } = useHeldSend((text, err) => setNote(`Nicht gesendet: ${err}. Dein Text: „${text.slice(0, 60)}“`));
+
+  const load = () => {
+    buzzStatus().then(setStatus).catch(() => {});
+    buzzChannels()
+      .then((cs) => setChans(cs.flatMap((x) => x.channels.map((ch) => ({ ...ch, c: x.community })))))
+      .catch(() => setChans([]));
+  };
+  useEffect(() => {
+    load();
+    const offs = [onLive("buzz.status", (e) => setStatus(e.status)), onLive("live.open", load)];
+    // A new message moves its channel up (lastAt) without reloading the list.
+    offs.push(onBuzzMsg((c, m) => setChans((l) => l?.map((x) => (x.c === c && x.id === m.ch && m.at > x.lastAt ? { ...x, lastAt: m.at } : x)) ?? l)));
+    return () => offs.forEach((f) => f());
+  }, []);
+  const setSel = (s: Sel) => {
+    setSelState(s);
+    localStorage.setItem(SEL_KEY, JSON.stringify(s));
+  };
+  const applied = useRef(0);
+  useEffect(() => {
+    if (!focus || focus.n === applied.current) return;
+    applied.current = focus.n;
+    setSel({ c: focus.c, ch: focus.ch });
+    const inChannel = !focus.root || focus.root === focus.id;
+    setThread(inChannel ? null : focus.root!);
+    setJump(focus.id ?? (inChannel ? null : focus.root!));
+  }, [focus?.n]);
+  useEffect(() => {
+    const k = (e: KeyboardEvent) => e.key === "Escape" && thread && !(e.target as HTMLElement)?.closest("input, textarea") && setThread(null);
+    window.addEventListener("keydown", k);
+    return () => window.removeEventListener("keydown", k);
+  }, [thread]);
+
+  const lists = useMemo(() => {
+    const shown = (chans ?? []).filter((c) => c.member);
+    const pinSet = new Set(pins);
+    const pinned = shown.filter((c) => pinSet.has(keyOf(c)));
+    const rest = shown.filter((c) => !pinSet.has(keyOf(c)));
+    return { pinSet, pinned, chans: rest.filter((c) => !c.dm).sort((a, b) => a.name.localeCompare(b.name, "de")), dms: rest.filter((c) => c.dm).sort((a, b) => b.lastAt - a.lastAt) };
+  }, [chans, pins]);
+
+  if (!status || !chans)
+    return (
+      <div className="mo-page">
+        <Quiet>Verbinde mit Buzz …</Quiet>
+      </div>
+    );
+  if (status.keyMissing || !status.communities.length)
+    return (
+      <div className="mo-page">
+        <Quiet>Buzz ist nicht eingerichtet. Ohne Jeffs Schlüssel (JEFF_BUZZ_KEY) kann er hier nichts lesen oder senden.</Quiet>
+      </div>
+    );
+  const offline = status.communities.filter((s) => !s.online);
+  if (!chans.length)
+    return (
+      <div className="mo-page">
+        <Quiet action="Erneut versuchen" onAction={load}>
+          {offline.length ? "Buzz ist gerade nicht verbunden." : "Jeff ist noch in keinem Kanal."}
+        </Quiet>
+      </div>
+    );
+
+  const multi = status.communities.length > 1;
+  const comm = (c: string) => status.communities.find((s) => s.id === c)?.label ?? c;
+  const cur = sel ? chans.find((c) => c.c === sel.c && c.id === sel.ch) : undefined;
+  const open = cur ?? lists.pinned[0] ?? lists.chans[0] ?? lists.dms[0];
+  const togglePin = (c: Ch) => {
+    const k = keyOf(c);
+    const next = pins.includes(k) ? pins.filter((x) => x !== k) : [...pins, k];
+    setPins(next);
+    localStorage.setItem(PIN_KEY, JSON.stringify(next));
+  };
+  const pick = (c: Ch) => {
+    setSel({ c: c.c, ch: c.id });
+    setThread(null);
+    setJump(null);
+  };
+  const row = (c: Ch) => <ChannelRow key={keyOf(c)} c={c} on={!!open && keyOf(open) === keyOf(c)} pinned={lists.pinSet.has(keyOf(c))} onOpen={() => (pick(c), setQ(""))} onPin={() => togglePin(c)} />;
+  const ql = q.trim().toLowerCase();
+  const results = ql ? chans.filter((c) => c.member && c.name.toLowerCase().includes(ql)).sort((a, b) => b.lastAt - a.lastAt) : null;
+  const byComm = multi ? [...new Set(lists.chans.map((c) => c.c))] : [null];
+
+  return (
+    <div className="mo-page">
+      <aside className="mo-list" aria-label="Buzz">
+        <div className="mo-lh">
+          <h1 className="rd-h2">Buzz</h1>
+          {offline.length > 0 && <span className="rd-lbl">{offline.length === status.communities.length ? "Nicht verbunden" : `${offline.map((s) => s.label).join(", ")} nicht verbunden`}</span>}
+        </div>
+        <Field className="mo-search" placeholder="Kanal oder Person suchen" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => e.key === "Escape" && setQ("")} aria-label="Kanal oder Person suchen" />
+        <div className="mo-scroll">
+          {results ? (
+            results.length ? results.map(row) : <p className="mo-none">Nichts gefunden.</p>
+          ) : (
+            <>
+              {lists.pinned.length > 0 && (
+                <>
+                  <p className="rd-lbl mo-sec">Angeheftet</p>
+                  {lists.pinned.map(row)}
+                </>
+              )}
+              {byComm.map((cc) => (
+                <div key={cc ?? "all"} className="mo-grp">
+                  <p className="rd-lbl mo-sec">{cc ? `Kanäle · ${comm(cc)}` : "Kanäle"}</p>
+                  {lists.chans.filter((c) => !cc || c.c === cc).map(row)}
+                </div>
+              ))}
+              {lists.dms.length > 0 && (
+                <div className="mo-grp">
+                  <p className="rd-lbl mo-sec">Direkt</p>
+                  {(allDms ? lists.dms : lists.dms.slice(0, 10)).map(row)}
+                  {lists.dms.length > 10 && <LinkButton className="mo-more" onClick={() => setAllDms(!allDms)}>{allDms ? "Weniger zeigen" : `Alle ${lists.dms.length} zeigen`}</LinkButton>}
+                </div>
+              )}
+            </>
+          )}
+        </div>
+      </aside>
+      <section className="mo-read">
+        {!open ? (
+          <Quiet>Hier gibt es noch keinen Kanal.</Quiet>
+        ) : thread ? (
+          <ThreadView key={thread} ch={open} root={thread} jump={jump} onBack={() => setThread(null)} hold={hold} held={held} agent={agent} setNote={setNote} />
+        ) : (
+          <ChannelView key={keyOf(open)} ch={open} comm={multi ? comm(open.c) : null} jump={jump} onThread={(root) => (setThread(root), setJump(null))} hold={hold} held={held} agent={agent} setNote={setNote} />
+        )}
+        <CommsToast
+          held={held}
+          note={note}
+          onUndo={() => {
+            const h = undo();
+            if (!h) return;
+            setNote("Nicht gesendet. Der Text steht wieder im Feld.");
+            window.dispatchEvent(new CustomEvent("rd-mo-restore", { detail: h }));
+          }}
+        />
+      </section>
+    </div>
+  );
+}
+
+function ChannelRow({ c, on, pinned, onOpen, onPin }: { c: Ch; on: boolean; pinned: boolean; onOpen: () => void; onPin: () => void }) {
+  return (
+    <div className={cx("mo-ch", on && "on")}>
+      <button type="button" className="mo-chb" onClick={onOpen} aria-current={on ? "true" : undefined}>
+        {c.dm ? <Face name={c.name} size={20} /> : <span className="mo-hash" aria-hidden="true">#</span>}
+        <span className="rd-tr rd-sp">{c.name}</span>
+      </button>
+      <IconButton className="mo-pin" icon="pin" size={13} label={pinned ? "Lösen" : "Anheften"} on={pinned} onClick={onPin} />
+    </div>
+  );
+}
+
+/** Messages of a channel or thread: fetched once, then kept current from the live stream. */
+function useMsgs(kind: "channel" | "thread", c: string, id: string, ch: string) {
+  const [msgs, setMsgs] = useState<BuzzMsg[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    let alive = true;
+    const load = () =>
+      (kind === "channel" ? buzzChannel(c, id) : buzzThread(c, id)).then(
+        (d) => alive && (setMsgs(d.messages), setError(null)),
+        (e) => alive && setError(String(e.message ?? e)),
+      );
+    load();
+    const belongs = (m: BuzzMsg) => (kind === "channel" ? m.ch === ch && !m.root : m.id === id || m.root === id);
+    const offs = [
+      onLive("live.open", load),
+      onBuzzMsg((cc, m) => {
+        if (cc !== c) return;
+        // A reply counts on its root in the channel view.
+        if (kind === "channel" && m.ch === ch && m.root) return setMsgs((l) => l?.map((x) => (x.id === m.root ? { ...x, replies: (x.replies ?? 0) + (l.some((y) => y.id === m.id) ? 0 : 1) } : x)) ?? l);
+        if (!belongs(m)) return;
+        setMsgs((l) => {
+          if (!l) return l;
+          const i = l.findIndex((x) => x.id === m.id);
+          if (i >= 0) return l.map((x) => (x.id === m.id ? { ...m, replies: x.replies } : x));
+          return [...l, m].sort((a, b) => a.at - b.at);
+        });
+      }),
+      onBuzzReact((cc, target, reactions) => cc === c && setMsgs((l) => l?.map((x) => (x.id === target ? { ...x, reactions } : x)) ?? l)),
+    ];
+    return () => ((alive = false), offs.forEach((f) => f()));
+  }, [kind, c, id]);
+  return { msgs, error };
+}
+
+type ViewProps = { ch: Ch; jump: string | null; hold: (h: Omit<Held, "id" | "t0">) => void; held: Held | null; agent: string; setNote: (t: string) => void };
+
+function ChannelView({ ch, comm, jump, onThread, hold, held, agent, setNote }: ViewProps & { comm: string | null; onThread: (root: string) => void }) {
+  const { msgs, error } = useMsgs("channel", ch.c, ch.id, ch.id);
+  const place = `${ch.c}|${ch.id}|`;
+  const title = ch.dm ? ch.name : "#" + ch.name;
+  return (
+    <>
+      <header className="mo-rh">
+        <h2 className="rd-h2 rd-tr">{title}</h2>
+        {comm && <span className="rd-i3 mo-meta">{comm}</span>}
+      </header>
+      <MsgList c={ch.c} msgs={msgs} error={error} jump={jump} onThread={onThread} held={held?.place === place ? held : null} agent={agent} setNote={setNote} empty="Hier hat noch niemand geschrieben." />
+      <BuzzComposer c={ch.c} ch={ch.id} root={null} placeholder={`Nachricht an ${title}, als ${agent}`} hold={hold} label={`Wird an ${title} gesendet`} place={place} />
+    </>
+  );
+}
+
+function ThreadView({ ch, root, jump, onBack, hold, held, agent, setNote }: ViewProps & { root: string; onBack: () => void }) {
+  const { msgs, error } = useMsgs("thread", ch.c, root, ch.id);
+  const place = `${ch.c}|${ch.id}|${root}`;
+  const title = ch.dm ? ch.name : "#" + ch.name;
+  return (
+    <>
+      <header className="mo-rh">
+        <IconButton icon="left" label={`Zurück zu ${title}`} onClick={onBack} />
+        <h2 className="rd-h2 rd-tr">Thread</h2>
+        <span className="rd-i3 mo-meta">in {title}</span>
+      </header>
+      <MsgList c={ch.c} msgs={msgs} error={error} jump={jump} held={held?.place === place ? held : null} agent={agent} setNote={setNote} sepAfterFirst={msgs ? msgs.length - 1 : 0} empty="Diesen Thread gibt es nicht mehr." />
+      <BuzzComposer c={ch.c} ch={ch.id} root={root} placeholder={`Im Thread antworten, als ${agent}`} hold={hold} label={`Wird im Thread in ${title} gesendet`} place={place} />
+    </>
+  );
+}
+
+function MsgList({ c, msgs, error, jump, onThread, held, agent, setNote, sepAfterFirst, empty }: { c: string; msgs: BuzzMsg[] | null; error: string | null; jump: string | null; onThread?: (root: string) => void; held: Held | null; agent: string; setNote: (t: string) => void; sepAfterFirst?: number; empty: string }) {
+  const { box, onScroll } = useStickToBottom<HTMLDivElement>({ reset: `${c}:${msgs ? 1 : 0}`, threshold: 80, skip: () => !!jump });
+  const [hi, setHi] = useState<string | null>(null);
+  useEffect(() => {
+    if (!jump || !msgs) return;
+    const el = box.current?.querySelector(`[data-mid="${CSS.escape(jump)}"]`);
+    if (!el) return;
+    el.scrollIntoView({ block: "center" });
+    setHi(jump);
+    const t = setTimeout(() => setHi(null), 2200);
+    return () => clearTimeout(t);
+  }, [jump, !!msgs]);
+  return (
+    <div className="mo-msgs" ref={box} onScroll={onScroll}>
+      {error && <p className="mo-err">Buzz hat geantwortet: {error}</p>}
+      {!msgs && !error && <p className="mo-none">Lade Nachrichten …</p>}
+      {msgs?.length === 0 && !held && <p className="mo-none">{empty}</p>}
+      {msgs?.map((m, i) => {
+        const prev = msgs[i - 1];
+        const newDay = !prev || dayLabel(sec(prev.at)) !== dayLabel(sec(m.at));
+        const compact = !newDay && !!prev && prev.pubkey === m.pubkey && m.at - prev.at < 300 && !prev.deleted && !(sepAfterFirst && i === 1);
+        return (
+          <Fragment key={m.id}>
+            {newDay && <div className="mo-day">{dayLabel(sec(m.at))}</div>}
+            {!!sepAfterFirst && i === 1 && <div className="mo-sep">{sepAfterFirst === 1 ? "1 Antwort" : `${sepAfterFirst} Antworten`}</div>}
+            <Msg c={c} m={m} compact={compact} hi={hi === m.id} onThread={onThread} agent={agent} setNote={setNote} />
+          </Fragment>
+        );
+      })}
+      {held && (
+        <div className="mo-msg held" aria-live="polite">
+          <span className="mo-left" />
+          <div className="mo-body">
+            <p className="mo-text">{held.text}</p>
+            <span className="rd-i3 mo-meta">Wird gleich gesendet</span>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function Msg({ c, m, compact, hi, onThread, agent, setNote }: { c: string; m: BuzzMsg; compact: boolean; hi: boolean; onThread?: (root: string) => void; agent: string; setNote: (t: string) => void }) {
+  const people = usePeople(c);
+  const [menu, setMenu] = useState(false);
+  const [edit, setEdit] = useState<string | null>(null);
+  const [sure, setSure] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  useDismiss(menu, () => (setMenu(false), setSure(false)), ref);
+  const react = (e: string) => buzzReact(c, m.id, e).catch((x) => setNote(`Reaktion ging nicht durch: ${x.message ?? x}`));
+  const saveEdit = () => {
+    const t = edit?.trim();
+    setEdit(null);
+    if (t && t !== m.text) buzzEdit(c, m.id, t).catch((x) => setNote(`Bearbeiten ging nicht: ${x.message ?? x}`));
+  };
+  const name = m.mine ? agent : m.from;
+  const rx = Object.entries(m.reactions ?? {});
+  return (
+    <div className={cx("mo-msg", compact && "compact", hi && "hi", menu && "menu")} data-mid={m.id} ref={ref}>
+      <span className="mo-left">{compact ? <span className="mo-t rd-mono">{hhmm(sec(m.at))}</span> : <Face name={name} picture={m.picture} bot={m.bot} />}</span>
+      <div className="mo-body">
+        {!compact && (
+          <div className="mo-head">
+            <span className="mo-name">{name}</span>
+            {m.bot && !m.mine && <span className="rd-i3 mo-meta">Agent</span>}
+            <span className="mo-t rd-mono">{hhmm(sec(m.at))}</span>
+          </div>
+        )}
+        {m.deleted ? (
+          <p className="rd-i3 mo-text">Nachricht gelöscht.</p>
+        ) : edit !== null ? (
+          <div className="mo-edit">
+            <textarea
+              autoFocus
+              value={edit}
+              aria-label="Nachricht bearbeiten"
+              onChange={(e) => setEdit(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && !e.shiftKey) (e.preventDefault(), saveEdit());
+                if (e.key === "Escape") (e.stopPropagation(), setEdit(null));
+              }}
+            />
+            <span className="rd-i3 mo-meta">Enter speichert, Esc bricht ab</span>
+          </div>
+        ) : (
+          <div className="mo-text md">
+            <Md text={m.text} />
+            {m.edited && <span className="rd-i4 mo-meta"> (bearbeitet)</span>}
+          </div>
+        )}
+        {rx.length > 0 && (
+          <div className="mo-rx">
+            {rx.map(([emoji, who]) => (
+              <button key={emoji} type="button" className="mo-rc" data-tip={who.map((p) => people[p]?.name ?? p.slice(0, 8)).join(", ") || undefined} onClick={() => react(emoji)}>
+                {emoji} <span className="rd-num">{who.length}</span>
+              </button>
+            ))}
+          </div>
+        )}
+        {onThread && (m.replies ?? 0) > 0 && (
+          <button type="button" className="mo-replies" onClick={() => onThread(m.id)}>
+            <span className="mo-rl">{m.replies === 1 ? "1 Antwort" : `${m.replies} Antworten`}</span>
+            <span className="rd-i3">{ago(sec(m.at))}</span>
+          </button>
+        )}
+      </div>
+      {!m.deleted && edit === null && (
+        <div className="mo-acts" role="toolbar" aria-label="Aktionen">
+          {QUICK.map((e) => (
+            <button key={e} type="button" className="mo-q" aria-label={`Mit ${e} reagieren`} onClick={() => react(e)}>
+              {e}
+            </button>
+          ))}
+          {onThread && <IconButton icon="reply" label="Im Thread antworten" onClick={() => onThread(m.id)} />}
+          <IconButton icon="dots" label="Mehr" on={menu} onClick={() => setMenu(!menu)} />
+          {menu && (
+            <Menu className="mo-pop right" label="Mehr">
+              <MenuItem onClick={() => (setMenu(false), navigator.clipboard.writeText(m.text).then(() => setNote("Text kopiert.")))}>Text kopieren</MenuItem>
+              {m.mine && <MenuItem onClick={() => (setMenu(false), setEdit(m.text))}>Bearbeiten</MenuItem>}
+              {m.mine &&
+                (sure ? (
+                  <MenuItem className="danger" onClick={() => (setMenu(false), setSure(false), buzzDelete(c, m.id).then(() => setNote("Gelöscht."), (x) => setNote(`Löschen ging nicht: ${x.message ?? x}`)))}>
+                    Wirklich löschen
+                  </MenuItem>
+                ) : (
+                  <MenuItem className="danger" onClick={() => setSure(true)}>
+                    Löschen
+                  </MenuItem>
+                ))}
+            </Menu>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** The Composer with @-mentions from the community's people and a draft kept per place. */
+function BuzzComposer({ c, ch, root, placeholder, hold, label, place }: { c: string; ch: string; root: string | null; placeholder: string; hold: (h: Omit<Held, "id" | "t0">) => void; label: string; place: string }) {
+  const key = `jeff.buzz.draft:${c}:${ch}:${root ?? ""}`;
+  const [text, setTextState] = useState(() => localStorage.getItem(key) ?? "");
+  const setText = (v: string) => {
+    setTextState(v);
+    if (v) localStorage.setItem(key, v);
+    else localStorage.removeItem(key);
+  };
+  const people = usePeople(c);
+  const [pick, setPick] = useState(0);
+  useEffect(() => {
+    const f = (e: Event) => {
+      const h = (e as CustomEvent<Held>).detail;
+      if (h.place === place) setText(h.text);
+    };
+    window.addEventListener("rd-mo-restore", f);
+    return () => window.removeEventListener("rd-mo-restore", f);
+  }, [place]);
+  const mm = text.match(/(?:^|\s)@([^\s@]{0,30})$/);
+  const mq = mm ? mm[1].toLowerCase() : null;
+  const hits = mq !== null ? Object.entries(people).filter(([, x]) => x.name?.toLowerCase().includes(mq)).slice(0, 6) : [];
+  const insert = (name: string) => {
+    setText(text.replace(/@([^\s@]{0,30})$/, "@" + name + " "));
+    setPick(0);
+  };
+  const send = (v: string) => {
+    if (hits.length) return insert(hits[pick]?.[1].name ?? hits[0][1].name);
+    setText("");
+    hold({ label, place, text: v, run: () => buzzSend(c, ch, v, root ?? undefined) });
+  };
+  return (
+    <div
+      className="mo-comp"
+      onKeyDownCapture={(e) => {
+        if (!hits.length) return;
+        if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+          e.preventDefault();
+          setPick((p) => (p + (e.key === "ArrowDown" ? 1 : hits.length - 1)) % hits.length);
+        } else if (e.key === "Tab") {
+          e.preventDefault();
+          insert(hits[pick]?.[1].name ?? hits[0][1].name);
+        }
+      }}
+    >
+      {hits.length > 0 && (
+        <Menu className="mo-pop up" label="Erwähnen">
+          {hits.map(([pk, x], i) => (
+            <MenuItem key={pk} className={i === pick ? "on" : undefined} onMouseDown={(e) => (e.preventDefault(), insert(x.name))}>
+              <Face name={x.name} picture={x.picture} bot={x.bot} size={20} />
+              <span className="rd-tr rd-sp">{x.name}</span>
+            </MenuItem>
+          ))}
+        </Menu>
+      )}
+      <Composer placeholder={placeholder} value={text} onChange={setText} onSend={send} multiline />
+    </div>
+  );
+}

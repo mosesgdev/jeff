@@ -1,0 +1,152 @@
+// The rail: open (200px, labels) or collapsed (80px, icons). Top: Jeff, the Eingang, the areas. Bottom:
+// the modules Jeff really has (Buzz, Mail, Browser), then the user menu. A module without a backend is
+// not in the rail ("real data or nothing").
+import { useRef, useState, type ReactNode } from "react";
+import type { JeffConfig } from "../lib/api.ts";
+import type { AreaLook } from "./areas.ts";
+import type { View } from "./nav.ts";
+import { Icon, JeffAvatar, Kbd, Logo, Menu, MenuItem, Swatch, useDismiss, type JeffMode } from "./ui.tsx";
+
+const RAIL_KEY = "jeff.rail";
+
+function Item({ c, on, onClick, icon, label, aria, right, dot, expanded }: { c: boolean; on?: boolean; onClick: () => void; icon: ReactNode; label: string; aria?: string; right?: ReactNode; dot?: boolean; expanded?: boolean }) {
+  if (c)
+    return (
+      <button type="button" className={"rd-ri" + (on ? " on" : "")} onClick={onClick} data-tip={label} aria-label={aria ?? label} aria-current={on ? "page" : undefined} aria-expanded={expanded}>
+        {icon}
+        {dot && <span className="bd" />}
+      </button>
+    );
+  return (
+    <button type="button" className={"rd-nv" + (on ? " on" : "")} onClick={onClick} aria-label={aria} aria-current={on ? "page" : undefined} aria-expanded={expanded}>
+      <span className="rd-nic">{icon}</span>
+      <span className="rd-tr rd-sp" style={{ textAlign: "left" }}>
+        {label}
+      </span>
+      {right}
+    </button>
+  );
+}
+
+export interface RailProps {
+  ws: JeffConfig;
+  view: View;
+  go: (v: View) => void;
+  areas: AreaLook[];
+  /** Area of the page on screen (an area page or a session in it). */
+  curArea: string | null;
+  /** Areas with a running / a waiting session. */
+  running: Set<string>;
+  waiting: Set<string>;
+  need: number;
+  jeffMode: JeffMode;
+  online: boolean;
+  onLooks: () => void;
+  mailCount: number;
+}
+
+export function Rail(p: RailProps) {
+  const [c, setC] = useState(() => {
+    try {
+      return (localStorage.getItem(RAIL_KEY) ?? "c") === "c";
+    } catch {
+      return true;
+    }
+  });
+  const toggle = () => {
+    setC(!c);
+    try {
+      localStorage.setItem(RAIL_KEY, !c ? "c" : "o");
+    } catch {
+      /* not remembered */
+    }
+  };
+  const [umenu, setUmenu] = useState(false);
+  const um = useRef<HTMLDivElement>(null);
+  useDismiss(umenu, () => setUmenu(false), um);
+  const on = (v: View) => p.view === v;
+  const go = (v: View) => {
+    setUmenu(false);
+    p.go(v);
+  };
+  const userName = p.ws.user.name;
+  const status = p.online ? `${p.ws.agent.name} verbunden` : `${p.ws.agent.name} offline`;
+
+  return (
+    <nav className={"rd-rail" + (c ? " c" : "")} aria-label="Navigation">
+      <div className="rd-rtg">
+        <button type="button" className="rd-ri" onClick={toggle} data-tip={c ? "Leiste öffnen" : "Leiste schließen"} aria-label={c ? "Leiste öffnen" : "Leiste schließen"}>
+          <Icon name="rail" size={18} />
+        </button>
+      </div>
+      <button type="button" className="rd-jhead" onClick={() => go("jeff")} aria-label={`${p.ws.agent.name}, ⌘J`} aria-current={on("jeff") ? "page" : undefined} data-tip={c ? `${p.ws.agent.name} · ⌘J` : undefined}>
+        <JeffAvatar k="rail" size={c ? 56 : 76} mode={p.jeffMode} badge />
+        {!c && (
+          <span className="rd-jlab">
+            {p.ws.agent.name}
+            <Kbd>⌘J</Kbd>
+          </span>
+        )}
+      </button>
+      <Item c={c} on={on("eingang")} onClick={() => go("eingang")} icon={<Icon name="inbox" />} label="Eingang" aria={`Eingang, ${p.need} warten`} dot={p.need > 0} right={p.need ? <span className="n b">{p.need}</span> : null} />
+      <div className="rd-rgrp">
+        {c ? <div style={{ height: 10, flex: "none" }} /> : <div className="rd-rlbl" style={{ paddingTop: 18 }}>Bereiche</div>}
+        {p.areas.map((a) => (
+          <Item
+            key={a.id}
+            c={c}
+            on={p.curArea === a.id}
+            onClick={() => go(`bereich:${a.id}`)}
+            label={a.name}
+            icon={
+              <Swatch color={a.color}>
+                {p.waiting.has(a.id) ? <i className="rd-rdot b" data-tip="Braucht dich" /> : p.running.has(a.id) ? <i className="rd-rdot" data-tip="Läuft" /> : null}
+              </Swatch>
+            }
+          />
+        ))}
+      </div>
+      <div className="rd-rmods">
+        {c ? <div style={{ height: 8, flex: "none" }} /> : <div className="rd-rlbl" style={{ paddingTop: 12 }}>Module</div>}
+        <Item c={c} on={on("buzz")} onClick={() => go("buzz")} icon={<Logo k="buzz" />} label="Buzz" />
+        <Item c={c} on={on("mail")} onClick={() => go("mail")} icon={<Logo k="gmail" />} label="Mail" right={p.mailCount ? <span className="n">{p.mailCount}</span> : null} />
+        <Item c={c} on={on("browser")} onClick={() => go("browser")} icon={<Icon name="web" />} label="Browser" />
+      </div>
+      <div className="rd-rsep" />
+      <div ref={um} style={{ width: c ? undefined : "100%" }}>
+        {c ? (
+          <button type="button" className="rd-me" onClick={() => setUmenu(!umenu)} data-tip={`${userName} · ${status}`} aria-label="Menü" aria-expanded={umenu}>
+            {userName[0]}
+            <span className={"rd-dot" + (p.online ? " g" : "")} />
+          </button>
+        ) : (
+          <button type="button" className="rd-ubtn" onClick={() => setUmenu(!umenu)} aria-expanded={umenu}>
+            <span className="rd-me">{userName[0]}</span>
+            <span className="rd-col">
+              <span style={{ fontSize: 12.5, color: "var(--railink)" }}>{userName}</span>
+              <span className="rd-row" style={{ gap: 6, fontSize: 11.5, color: "var(--ink4)", whiteSpace: "nowrap" }}>
+                <span className={"rd-dot" + (p.online ? " g" : "")} />
+                {status}
+              </span>
+            </span>
+          </button>
+        )}
+        {umenu && (
+          <Menu className="rd-umenu" style={{ left: c ? 68 : 206 }} label="Menü">
+            <p className="rd-lbl">
+              {userName} · {status}
+            </p>
+            <MenuItem onClick={() => (setUmenu(false), p.onLooks())}>
+              <span className="rd-sp">Aussehen</span>
+              <Icon name="right" size={12} />
+            </MenuItem>
+            <MenuItem onClick={() => go("bauteile")}>
+              <span className="rd-sp">Bauteile</span>
+              <Icon name="right" size={12} />
+            </MenuItem>
+          </Menu>
+        )}
+      </div>
+    </nav>
+  );
+}

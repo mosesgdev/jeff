@@ -1,0 +1,144 @@
+/* Redesign tokens (features.redesign). Values from design/redesign/jeff-app-mockup.html v16, Bauteile page.
+   Everything is scoped to .rd (the redesign root), so the current app is untouched while the flag is off.
+   Three planes: a tinted ground, the white lifted stage (one main thing), the quiet grey rail.
+   Blue only for "needs you". Focus is neutral: 2px in the ink colour, 2px offset. */
+@import "@fontsource-variable/inter";
+@import "@fontsource-variable/geist";
+@import "@fontsource-variable/geist-mono";
+
+/* body.rd-on carries the tokens too, for the old pages' popovers that are rendered straight into <body>. */
+.rd,
+body.rd-on {
+  /* colour, light */
+  --ground: #f3f3f3;
+  --stage: #ffffff;
+  --stage-warm: #fcfbf9;
+  --ink: #1c1c1c;
+  --ink90: #333333;
+  --ink2: #666666;
+  --ink3: #8c8c8c;
+  --ink4: #a3a3a3;
+  --railink: #7a7a7a;
+  --hair: rgba(0, 0, 0, 0.08);
+  --line: rgba(0, 0, 0, 0.08);
+  --soft: rgba(0, 0, 0, 0.04);
+  --hover: rgba(0, 0, 0, 0.05);
+  --sel: rgba(0, 0, 0, 0.055);
+  --raise: #ffffff;
+  --field: #f3f3f3;
+  --blk: #ececec;
+  --inset: #f6f6f6;
+  --done-head: #f5f5f3;
+  --margin-bg: #fbfbfa;
+  --tint: #f6f0e4;
+  --tint-line: rgba(150, 120, 60, 0.12);
+  --prim: #1c1c1c;
+  --primi: #ffffff;
+  --blue: #2563eb;
+  --bluebg: #eef4ff;
+  --blueln: rgba(37, 99, 235, 0.35);
+  --green: #16a34a;
+  --red: #dc2626;
+  --old: #c2410c;
+  --term: #1c1c1c;
+  --imgo: rgba(0, 0, 0, 0.1);
+  --focus: var(--ink);
+
+  /* depth */
+  --sb: 0 0 0 1px rgba(0, 0, 0, 0.06), 0 1px 2px -1px rgba(0, 0, 0, 0.06), 0 2px 4px 0 rgba(0, 0, 0, 0.04);
+  --sbh: 0 0 0 1px rgba(0, 0, 0, 0.08), 0 1px 2px -1px rgba(0, 0, 0, 0.08), 0 2px 4px 0 rgba(0, 0, 0, 0.06);
+  --ring: 0 0 0 1px rgba(0, 0, 0, 0.06);
+  --shadow: 0 1px 2px rgba(0, 0, 0, 0.04), 0 16px 40px rgba(0, 0, 0, 0.07);
+  --pshadow: 0 2px 6px rgba(0, 0, 0, 0.06), 0 24px 60px rgba(0, 0, 0, 0.16);
+  --card-shadow: var(--ring), 0 1px 2px rgba(0, 0, 0, 0.03), 0 10px 28px rgba(0, 0, 0, 0.05);
+  --lift-shadow: var(--ring), 0 2px 4px rgba(0, 0, 0, 0.04), 0 24px 60px rgba(0, 0, 0, 0.14);
+
+  /* type */
+  --f-ui: "Inter Variable", Inter, -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif;
+  --f-head: "Geist Variable", Geist, "Inter Variable", -apple-system, "SF Pro Display", system-ui, sans-serif;
+  --f-mono: "Geist Mono Variable", "Geist Mono", ui-monospace, "SF Mono", Menlo, monospace;
+  --t-micro: 11px;
+  --t-meta: 12px;
+  --t-body: 13px;
+  --t-ui: 14px;
+  --t-title: 20px;
+  --t-hero: 30px;
+
+  /* spacing */
+  --s1: 4px;
+  --s2: 8px;
+  --s3: 12px;
+  --s4: 16px;
+  --s6: 24px;
+  --s8: 32px;
+
+  /* heights */
+  --h-chip: 24px;
+  --h-sm: 28px;
+  --h: 30px;
+  --h-comp: 40px;
+
+  /* radii (outer = inner + gap) */
+  --r-ctl: 8px;
+  --r-full: 999px;
+  --r-tile: 6px;
+  --r-card: 12px;
+  --r-stage: 16px;
+  --r-win: 20px;
+
+  /* motion */
+  --d1: 150ms;
+  --d2: 300ms;
+  --ease: cubic-bezier(0.2, 0, 0, 1);
+
+  /* wallpaper layout */
+  --inset-win: 12px;
+}
+
+.rd.dark,
+.rd .rd-dark,
+body.rd-on.rd-dark {
+  --stage: #191919;
+  --stage-warm: #191919;
+  --ink: #f2f2f2;
+  --ink90: #dcdcdc;
+  --ink2: #a8a8a8;
+  --ink3: #6c6c6c;
+  --ink4: #5e5e5e;
+  --railink: #8f8f8f;
+  --hair: rgba(255, 255, 255, 0.09);
+  --line: rgba(255, 255, 255, 0.09);
+  --soft: rgba(255, 255, 255, 0.05);
+  --hover: rgba(255, 255, 255, 0.08);
+  --sel: rgba(255, 255, 255, 0.07);
+  --raise: #222222;
+  --field: #262626;
+  --blk: #2a2a2a;
+  --inset: #222222;
+  --done-head: #1f1f1f;
+  --margin-bg: #1e1e1e;
+  --tint: #3a342a;
+  --tint-line: rgba(200, 170, 110, 0.16);
+  --prim: #f2f2f2;
+  --primi: #141414;
+  --blue: #5fa0ff;
+  --bluebg: rgba(95, 160, 255, 0.1);
+  --blueln: rgba(95, 160, 255, 0.35);
+  --green: #4cc38a;
+  --red: #f25f58;
+  --old: #f0a060;
+  --term: #0e0e0e;
+  --imgo: rgba(255, 255, 255, 0.1);
+  --focus: var(--ink);
+  --sb: 0 0 0 1px rgba(255, 255, 255, 0.08);
+  --sbh: 0 0 0 1px rgba(255, 255, 255, 0.13);
+  --ring: 0 0 0 1px rgba(255, 255, 255, 0.08);
+  --shadow: 0 1px 2px rgba(0, 0, 0, 0.3), 0 16px 40px rgba(0, 0, 0, 0.35);
+  --pshadow: 0 2px 6px rgba(0, 0, 0, 0.4), 0 24px 60px rgba(0, 0, 0, 0.5);
+  --card-shadow: var(--ring), 0 1px 2px rgba(0, 0, 0, 0.3);
+  --lift-shadow: var(--ring), 0 2px 4px rgba(0, 0, 0, 0.3), 0 24px 60px rgba(0, 0, 0, 0.5);
+  color-scheme: dark;
+}
+.rd .rd-dark {
+  --ground: #141414;
+}

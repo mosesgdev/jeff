@@ -73,7 +73,7 @@ export function listThreads(boxes: string[], folder: Folder, limit = 60, before?
 
 export function threadMessages(box: string, thread: string) {
   const d = mailDb();
-  const msgs = d.prepare("select id,at,from_name,from_addr,to_addrs,cc_addrs,subject,body_text,labels,is_me,auto,(body_html is not null) as has_html from message where box=? and thread=? and labels not like '%DRAFT%' order by at").all(box, thread) as any[];
+  const msgs = d.prepare("select id,at,from_name,from_addr,to_addrs,cc_addrs,reply_to,message_id,refs,subject,body_text,labels,is_me,auto,(body_html is not null) as has_html from message where box=? and thread=? and labels not like '%DRAFT%' order by at").all(box, thread) as any[];
   const att = d.prepare("select part,name,mime,size,cid from attachment where box=? and message=?");
   return msgs.map((m) => ({ ...m, attachments: att.all(box, m.id) }));
 }

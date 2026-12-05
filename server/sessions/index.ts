@@ -105,6 +105,16 @@ export function sessionRoutes() {
     return { ok: true };
   });
 
+  route("POST", "/api/sessions/:id/answer", async (req) => {
+    const { s, h } = byId(req.params.id);
+    if (!h.answer) throw new HttpError(400, `${s.harness} cannot be answered from Jeff yet`);
+    const b = await req.body();
+    const choice = typeof b.choice === "string" && ["once", "session", "always", "deny"].includes(b.choice) ? b.choice : undefined;
+    await h.answer(s.native, { choice, text: typeof b.text === "string" ? b.text : undefined });
+    update(s.harness, s.native, { state: "running" });
+    return { ok: true };
+  });
+
   /** Link a session to an Eingang item (or unlink with item: null). */
   route("POST", "/api/sessions/:id/link", async (req) => {
     const { s } = byId(req.params.id);

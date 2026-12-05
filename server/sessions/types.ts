@@ -32,6 +32,8 @@ export interface Harness {
   start(req: StartRequest, update: (native: string, patch: Partial<SessionRecord>) => void): Promise<{ native: string; profile?: string }>;
   send(native: string, text: string, area: string | null): Promise<void>;
   stop(native: string): Promise<void>;
+  /** Answers a waiting session: an approval (choice) or a question (text). */
+  answer?(native: string, a: { choice?: string; text?: string }): Promise<void>;
   /** Whether the harness can be reached right now. */
   online(): boolean;
 }

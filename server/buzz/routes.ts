@@ -4,6 +4,10 @@ import { route, need, HttpError } from "../core/http.ts";
 import { config } from "../core/config.ts";
 import { allCommunities, buzzStatus, community } from "./index.ts";
 
+/** A DM is named after the other people in it. */
+const dmName = (c: ReturnType<typeof allCommunities>[number], members: string[]) =>
+  members.filter((p) => p !== c.me).map((p) => c.store.people.get(p)?.name ?? p.slice(0, 8)).join(", ");
+
 export function buzzRoutes() {
   route("GET", "/api/buzz/status", () => buzzStatus());
 
@@ -13,7 +17,7 @@ export function buzzRoutes() {
       label: c.info.label,
       channels: [...c.store.channels.values()]
         .filter((ch) => ch.members.includes(c.me) || !ch.priv)
-        .map((ch) => ({ id: ch.id, name: ch.name, dm: ch.dm, priv: ch.priv, member: ch.members.includes(c.me), lastAt: c.store.newestAt(ch.id), area: config().areas.find((a) => a.buzz?.community === c.info.id && a.buzz.channel === ch.id)?.id ?? null }))
+        .map((ch) => ({ id: ch.id, name: ch.dm ? dmName(c, ch.members) || ch.name : ch.name, dm: ch.dm, priv: ch.priv, member: ch.members.includes(c.me), lastAt: c.store.newestAt(ch.id), area: config().areas.find((a) => a.buzz?.community === c.info.id && a.buzz.channel === ch.id)?.id ?? null }))
         .sort((a, b) => b.lastAt - a.lastAt),
     })),
   );

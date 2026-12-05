@@ -1,0 +1,348 @@
+/* Bereich (area page), context column, session view with terminal and browser panes. Mockup v16. */
+.rd .rd-hero {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-top: 32px;
+  background: var(--bluebg);
+  box-shadow: 0 0 0 1px var(--blueln);
+  border-radius: 26px;
+  padding: 19px 21px 19px 24px;
+}
+.rd .rd-run {
+  display: flex;
+  align-items: center;
+  height: 40px;
+  gap: 12px;
+  font-size: var(--t-ui);
+  border-radius: var(--r-ctl);
+  padding: 0 8px;
+  margin: 0 -8px;
+  width: calc(100% + 16px);
+  text-align: left;
+  transition: background-color var(--d1);
+}
+.rd .rd-run:hover {
+  background: var(--hover);
+}
+.rd .rd-omark {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11.5px;
+  color: var(--ink4);
+  flex: none;
+}
+
+/* session */
+.rd .rd-ses-h {
+  height: 58px;
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 14px 0 16px;
+}
+body.shell-mac .rd .rd-ses-h {
+  -webkit-app-region: drag;
+}
+body.shell-mac .rd .rd-ses-h :is(button, a, input) {
+  -webkit-app-region: no-drag;
+}
+.rd .rd-back {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--ink3);
+  font-size: var(--t-body);
+  padding: 5px 8px 5px 4px;
+  border-radius: var(--r-ctl);
+  position: relative;
+  transition:
+    background-color var(--d1),
+    color var(--d1),
+    scale var(--d1) var(--ease);
+}
+.rd .rd-back::before {
+  content: "";
+  position: absolute;
+  inset: -6px 0;
+}
+.rd .rd-back:hover {
+  background: var(--soft);
+  color: var(--ink);
+}
+.rd .rd-back:active {
+  scale: 0.96;
+}
+.rd .rd-ochip {
+  height: 26px;
+  padding: 0 10px 0 7px;
+  border-radius: 13px;
+  box-shadow: var(--sb);
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: var(--t-meta);
+  color: var(--ink2);
+  max-width: 320px;
+  position: relative;
+  transition:
+    box-shadow var(--d1),
+    scale var(--d1) var(--ease);
+}
+.rd .rd-ochip span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.rd .rd-ochip::before {
+  content: "";
+  position: absolute;
+  inset: -7px -2px;
+}
+.rd .rd-ochip:hover {
+  box-shadow: var(--sbh);
+}
+.rd .rd-ochip:active {
+  scale: 0.96;
+}
+.rd .rd-ses-b {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  gap: 16px;
+  padding: 0 16px 16px;
+}
+.rd .rd-ses-c {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.rd .rd-ses-b.rd-brow .rd-ses-c {
+  flex: 0 0 360px;
+}
+.rd .rd-scr {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 12px 0 24px;
+}
+.rd .rd-chat {
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+  max-width: 560px;
+  margin: 0 auto;
+  padding: 0 8px;
+}
+.rd .rd-scomp {
+  max-width: 560px;
+  margin: 0 auto;
+}
+.rd .rd-up {
+  align-self: flex-end;
+  background: var(--soft);
+  border-radius: 18px;
+  padding: 8px 15px;
+  max-width: 78%;
+  color: var(--ink90);
+  white-space: pre-wrap;
+}
+.rd .rd-jt {
+  line-height: 1.6;
+  color: var(--ink90);
+}
+.rd .rd-jt p {
+  margin: 0 0 8px;
+}
+.rd .rd-jt :is(pre, code) {
+  font-family: var(--f-mono);
+  font-size: 12px;
+}
+.rd .rd-rc {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  box-shadow: var(--ring);
+  border-radius: var(--r-card);
+  padding: 11px 15px;
+  width: 100%;
+  text-align: left;
+  transition: box-shadow var(--d1);
+}
+.rd button.rd-rc:hover {
+  box-shadow: 0 0 0 1px var(--ink4);
+}
+.rd .rd-rc > .rd-ico {
+  color: var(--ink3);
+}
+.rd .rd-pre {
+  margin: 6px 0 0;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--inset);
+  font: 11.5px/1.5 var(--f-mono);
+  white-space: pre-wrap;
+  max-height: 260px;
+  overflow: auto;
+  color: var(--ink2);
+}
+.rd .rd-dec {
+  background: var(--bluebg);
+  box-shadow: 0 0 0 1px var(--blueln);
+  border-radius: 24px;
+  padding: 19px;
+}
+.rd .rd-ses-err {
+  color: var(--red);
+  font-size: 12.5px;
+}
+.rd .rd-grn {
+  color: var(--green);
+}
+.rd .rd-ses-r {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  animation: rd-slide 0.28s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.rd .rd-ses-b:not(.rd-brow) .rd-ses-r {
+  flex: 0 0 34%;
+  min-width: 300px;
+}
+.rd .rd-ses-b.rd-brow .rd-ses-r {
+  flex: 1;
+}
+.rd .rd-fc {
+  background: var(--stage);
+  border-radius: 14px;
+  box-shadow:
+    0 0 0 1px var(--hair),
+    0 1px 2px rgba(0, 0, 0, 0.04),
+    0 12px 32px rgba(0, 0, 0, 0.06);
+  overflow: hidden;
+  min-width: 0;
+}
+.rd .rd-url {
+  flex: 1;
+  height: 30px;
+  border-radius: var(--r-ctl);
+  background: var(--field);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 12px;
+  font-size: var(--t-meta);
+  color: var(--ink2);
+  min-width: 0;
+}
+.rd .rd-url input {
+  flex: 1;
+  min-width: 0;
+  font: inherit;
+  color: var(--ink);
+}
+.rd .rd-url:focus-within {
+  box-shadow: 0 0 0 1px var(--ink3);
+}
+.rd .rd-url input:focus-visible {
+  outline: none;
+}
+.rd .rd-frame {
+  flex: 1;
+  border: 0;
+  width: 100%;
+  background: #fff;
+}
+.rd .rd-term {
+  background: var(--term);
+  color: #d6d6d6;
+  border-radius: 14px;
+  padding: 8px 10px 10px 12px;
+  display: flex;
+  flex-direction: column;
+  flex: none;
+  height: 42%;
+  min-height: 180px;
+  overflow: hidden;
+  box-shadow:
+    0 1px 2px rgba(0, 0, 0, 0.06),
+    0 12px 32px rgba(0, 0, 0, 0.12);
+}
+.rd .rd-ses-b.rd-brow .rd-term {
+  height: 36%;
+}
+.rd .rd-th {
+  gap: 6px;
+  height: 26px;
+  color: #8a8a8a;
+  font-size: 11px;
+  flex: none;
+}
+.rd .rd-ttab {
+  font-family: var(--f-mono);
+  font-size: 11px;
+  color: #8a8a8a;
+  padding: 2px 8px;
+  border-radius: 6px;
+}
+.rd .rd-ttab.on {
+  background: rgba(255, 255, 255, 0.08);
+  color: #e6e6e6;
+}
+.rd .rd-tib {
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #8a8a8a;
+  position: relative;
+  transition:
+    background-color var(--d1),
+    color var(--d1);
+}
+.rd .rd-tib::before {
+  content: "";
+  position: absolute;
+  inset: -9px -1px;
+}
+.rd .rd-tib:hover {
+  background: rgba(255, 255, 255, 0.08);
+  color: #e6e6e6;
+}
+.rd .rd-tb {
+  flex: 1;
+  min-height: 0;
+  padding-top: 6px;
+  display: flex;
+  flex-direction: column;
+}
+.rd .rd-tb {
+  position: relative;
+}
+.rd .rd-tb .termshell {
+  position: absolute;
+  inset: 6px 0 0;
+  padding: 0;
+}
+.rd .rd-tb .termxt .xterm-viewport,
+.rd .rd-tb .xterm .xterm-screen {
+  background: var(--term) !important;
+}
+
+/* Browser: the page draws the chrome, the shell places the Chromium view over .rd-bstage. */
+.rd-browser { display: flex; flex-direction: column; height: 100%; min-height: 0; }
+.rd-btabs { display: flex; align-items: center; gap: 4px; padding: 10px 12px 0; overflow-x: auto; flex: none; }
+.rd-btab { display: flex; align-items: center; max-width: 220px; min-width: 0; border-radius: 10px 10px 0 0; color: var(--ink2); }
+.rd-btab.on { background: var(--stage); color: var(--ink); }
+.rd-btab-b { display: flex; align-items: center; gap: 6px; min-width: 0; padding: 7px 4px 7px 10px; font-size: 12.5px; background: none; border: 0; color: inherit; cursor: default; }
+.rd-btab-x { display: grid; place-items: center; width: 22px; height: 22px; margin-right: 4px; border: 0; border-radius: 6px; background: none; color: var(--ink3); }
+.rd-btab-x:hover { background: var(--hair); }
+.rd-bbar { gap: 6px; padding: 8px 12px; background: var(--stage); flex: none; }
+.rd-bbar .rd-url { flex: 1; }
+.rd-bstage { flex: 1; min-height: 0; position: relative; background: var(--stage); }

@@ -1,0 +1,28 @@
+// Buzz from the server's live store (server/buzz). Pages fetch a channel or thread once and then
+// apply buzz.msg / buzz.react events from the live stream.
+import { get, post } from "./api.ts";
+import { onLive, type LiveEvent } from "./live.ts";
+
+export type BuzzMsg = {
+  id: string; ch: string; pubkey: string; at: number; text: string; root: string | null; mentions: string[];
+  edited?: number; deleted?: boolean; from: string; picture?: string; bot: boolean; mine: boolean;
+  reactions: Record<string, string[]>; replies?: number;
+};
+export type BuzzChannel = { id: string; name: string; dm: boolean; priv: boolean; member: boolean; lastAt: number; area: string | null };
+export type BuzzThreadSummary = { root: BuzzMsg; replies: number; lastAt: number; lastBy: string; people: string[] };
+export type BuzzStatus = { keyMissing: boolean; communities: { id: string; label: string; online: boolean; loaded: boolean; error: string | null; me: string }[] };
+
+export const buzzStatus = () => get<BuzzStatus>("/api/buzz/status");
+export const buzzChannels = () => get<{ community: string; label: string; channels: BuzzChannel[] }[]>("/api/buzz/channels");
+export const buzzChannel = (c: string, ch: string) => get<{ channel: BuzzChannel; messages: BuzzMsg[]; threads: BuzzThreadSummary[] }>(`/api/buzz/${encodeURIComponent(c)}/channel/${encodeURIComponent(ch)}`);
+export const buzzThread = (c: string, root: string) => get<{ channel: BuzzChannel; messages: BuzzMsg[] }>(`/api/buzz/${encodeURIComponent(c)}/thread/${encodeURIComponent(root)}`);
+export const buzzSend = (c: string, channel: string, text: string, root?: string) => post<BuzzMsg>(`/api/buzz/${encodeURIComponent(c)}/send`, { channel, text, root });
+export const buzzReact = (c: string, target: string, emoji: string) => post(`/api/buzz/${encodeURIComponent(c)}/react`, { target, emoji });
+
+export const onBuzzMsg = (fn: (community: string, m: BuzzMsg) => void) => onLive("buzz.msg", (e: LiveEvent) => fn(e.community, e.msg));
+export const onBuzzReact = (fn: (community: string, target: string, r: Record<string, string[]>) => void) => onLive("buzz.react", (e: LiveEvent) => fn(e.community, e.target, e.reactions));
+export const buzzEdit = (c: string, id: string, text: string) => post(`/api/buzz/${encodeURIComponent(c)}/edit`, { id, text });
+export const buzzDelete = (c: string, id: string) => post(`/api/buzz/${encodeURIComponent(c)}/delete`, { id });
+export const buzzMore = (c: string, channel: string, before: number) => post<{ added: number }>(`/api/buzz/${encodeURIComponent(c)}/more`, { channel, before });
+export type BuzzPerson = { name: string; picture?: string; bot: boolean };
+export const buzzPeople = (c: string) => get<Record<string, BuzzPerson>>(`/api/buzz/${encodeURIComponent(c)}/people`);

@@ -17,11 +17,35 @@ const boxesOf = (q: URLSearchParams) => {
 function sendHtml(res: ServerResponse, html: string) {
   res.writeHead(200, {
     "Content-Type": "text/html; charset=utf-8",
-    "Content-Security-Policy": "default-src 'none'; img-src data: cid: /api/mail/image; style-src 'unsafe-inline'; font-src data:; sandbox allow-popups allow-popups-to-escape-sandbox",
+    "Content-Security-Policy": "default-src 'none'; img-src data: cid: /api/mail/image; style-src 'unsafe-inline'; font-src data:; sandbox allow-same-origin allow-popups allow-popups-to-escape-sandbox",
     "Cache-Control": "no-store",
   });
   const proxied = html.replace(/(<img[^>]+src=["'])(https?:\/\/[^"']+)/gi, (_m, a, url) => `${a}/api/mail/image?u=${encodeURIComponent(url)}`);
   res.end(`<!doctype html><meta charset="utf-8"><base target="_blank"><style>body{margin:0;font:14px/1.5 system-ui;word-wrap:break-word}img{max-width:100%;height:auto}</style>${proxied}`);
+}
+
+const ADDR = /^[^\s@,<>]+@[^\s@,<>]+\.[^\s@,<>]+$/;
+const addrList = (s: string) => s.split(",").map((x) => x.trim()).filter(Boolean);
+/** RFC 2047 for a header with non-ASCII text. */
+const hdr = (s: string) => (/^[\x20-\x7e]*$/.test(s) ? s : `=?UTF-8?B?${Buffer.from(s).toString("base64")}?=`);
+const noBreak = (s: string) => s.replace(/[\r\n]+/g, " ");
+
+/** A plain-text reply in the thread, as raw RFC 822 (base64url) for Gmail's messages/send. */
+function replyRaw(o: { from: string; to: string[]; cc: string[]; subject: string; inReplyTo: string | null; refs: string | null; body: string }) {
+  const subject = /^(re|aw):/i.test(o.subject) ? o.subject : `Re: ${o.subject}`;
+  const lines = [
+    `From: ${o.from}`,
+    `To: ${o.to.join(", ")}`,
+    ...(o.cc.length ? [`Cc: ${o.cc.join(", ")}`] : []),
+    `Subject: ${hdr(noBreak(subject))}`,
+    ...(o.inReplyTo ? [`In-Reply-To: ${noBreak(o.inReplyTo)}`, `References: ${noBreak([o.refs, o.inReplyTo].filter(Boolean).join(" "))}`] : []),
+    "MIME-Version: 1.0",
+    "Content-Type: text/plain; charset=UTF-8",
+    "Content-Transfer-Encoding: base64",
+    "",
+    Buffer.from(o.body.replace(/\r?\n/g, "\r\n")).toString("base64").replace(/.{76}/g, "$&\r\n"),
+  ];
+  return Buffer.from(lines.join("\r\n")).toString("base64url");
 }
 
 const PRIVATE_HOST = /^(localhost|127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|169\.254\.|\[?::1|0\.)/;
@@ -75,6 +99,23 @@ export function mailRoutes() {
     await gmail(req.params.box, `threads/${encodeURIComponent(req.params.id)}/modify`, { method: "POST", body: { addLabelIds: add, removeLabelIds: remove } });
     patchLabels(req.params.box, req.params.id, add, remove);
     return { ok: true };
+  });
+
+  /** Alex's reply in a thread (only on his click, after the page's 8 s hold): sent from that mailbox. */
+  route("POST", "/api/mail/:box/thread/:id/reply", async (req) => {
+    const b = await req.body();
+    const box = mailbox(req.params.box);
+    const to = addrList(need(b.to, "to"));
+    const cc = addrList(typeof b.cc === "string" ? b.cc : "");
+    const body = need(b.body, "body");
+    if (!to.length || ![...to, ...cc].every((a) => ADDR.test(a))) throw new HttpError(400, "invalid address");
+    const t = threadRow(box.id, req.params.id);
+    if (!t) throw new HttpError(404, "unknown thread");
+    const last = threadMessages(box.id, req.params.id).at(-1) as any;
+    const raw = replyRaw({ from: box.email, to, cc, subject: t.subject || "", inReplyTo: last?.message_id ?? null, refs: last?.refs ?? null, body });
+    const sent = await gmail(box.id, "messages/send", { method: "POST", body: { raw, threadId: req.params.id } });
+    void syncNow(box.id).catch(() => {});
+    return { ok: true, id: sent?.id ?? null };
   });
 
   route("POST", "/api/mail/sync", async (req) => {
