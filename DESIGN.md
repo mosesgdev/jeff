@@ -93,6 +93,11 @@ on the left, with the open row marked; the thread opens on the right with a visi
 (`bereich:<id>|<session>`), so reload and back return to the same pair. Under 980px the thread takes the
 whole stage and its close leads back to the list.
 
+**Sessions are private (rule).** A session's transcript shows only in Jeff. A session started from a
+Buzz thread shows that thread as its source ("Thread in Buzz öffnen"), but nothing in the session view
+posts there; the only way to write into Buzz is the Buzz composer, whose label names the channel or
+thread before sending.
+
 **Spacing:** 4 / 8 / 12 / 16 / 24 / 32 (`--s1`…`--s8`). Inside a component 4–12; between components
 16–24; between sections 32 or more. Nothing else.
 

@@ -1,9 +1,11 @@
 // The session registry: every session Jeff started, its Bereich, its Eingang item and the Buzz thread
 // that carries it, kept on the server (data/sessions.json) so every device sees the same links.
 //
-// Buzz as the backbone: when a session starts in a Bereich whose channel is configured, Jeff opens a
-// thread there (root = the session), and posts the answer into that thread when a turn ends. The team
-// and other agents see the work where they already are; Jeff's pages show the same thread.
+// Sessions are private (rule from Alex, 2026-12-05, after a leak into #general): a session's content lives
+// only in Jeff. Jeff never opens a Buzz thread for a session, never posts a session's answers into Buzz and
+// never mirrors Alex's messages there. A session started from a Buzz thread keeps that thread as its
+// source: replies there still reach the session as input, but nothing goes back out. Sharing something
+// with the team is always Alex's own act, one message at a time, from the Buzz composer.
 import { config } from "../core/config.ts";
 import { HttpError, need, route } from "../core/http.ts";
 import { onHello, publish } from "../core/live.ts";
@@ -31,8 +33,7 @@ function update(harness: string, native: string, patch: Partial<SessionRecord> &
   if (typeof rest.preview === "string") rest.preview = cleanLine(rest.preview);
   file.update((v) => Object.assign(v.sessions[id], rest, { updatedAt: now }));
   publish({ t: "session.changed", session: file.value.sessions[id] });
-  // A finished turn goes into the session's Buzz thread, as Jeff.
-  if (lastAnswer && s.buzz && before !== "replied" && before !== "done") void postToThread(s, lastAnswer);
+  void lastAnswer; // never posted anywhere: sessions are private (see top of file)
 }
 
 /** What a harness reports (a turn ended, a question, an error). A session Alex closed stays closed: a late
@@ -45,23 +46,6 @@ function fromHarness(harness: string, native: string, patch: Partial<SessionReco
     return;
   }
   update(harness, native, patch);
-}
-
-async function postToThread(s: SessionRecord, text: string) {
-  const c = allCommunities().find((x) => x.info.id === s.buzz!.community);
-  if (!c?.relay.online) return;
-  const body = text.length > 3500 ? text.slice(0, 3500) + "\n…" : text;
-  await c.send(s.buzz!.channel, body, s.buzz!.root).catch((e) => console.warn(`[sessions] Buzz reply failed: ${e.message}`));
-}
-
-/** Opens the session's thread in its Bereich's Buzz channel, if that Bereich has one. */
-async function openThread(area: string | null, title: string, prompt: string) {
-  const a = config().areas.find((x) => x.id === area);
-  if (!a?.buzz) return null;
-  const c = allCommunities().find((x) => x.info.id === a.buzz!.community);
-  if (!c?.relay.online) return null;
-  const root = await c.send(a.buzz.channel, `🧵 ${title}\n\n${prompt.length > 1500 ? prompt.slice(0, 1500) + "…" : prompt}`);
-  return { buzz: { community: a.buzz.community, channel: a.buzz.channel, root: root.id }, at: root.at };
 }
 
 /* ---------- Buzz thread → session ----------
@@ -120,14 +104,6 @@ onBuzzLoaded((c) => {
     if (missed.length) void forward(s, c, missed);
   }
 });
-
-/** Alex's message from Jeff's own page also lands in the thread, so Buzz shows the whole conversation. */
-function mirror(s: SessionRecord, text: string) {
-  if (!s.buzz) return;
-  const c = allCommunities().find((x) => x.info.id === s.buzz!.community);
-  if (!c?.relay.online) return;
-  void c.send(s.buzz.channel, `${config().user.name}: ${text.length > 3500 ? text.slice(0, 3500) + "…" : text}`, s.buzz.root).catch((e) => console.warn(`[sessions] mirror to Buzz failed: ${e.message}`));
-}
 
 /** A Buzz thread named by the page: it must be a known root message in a known channel, and not already
  *  carry another session. */
@@ -195,22 +171,14 @@ export async function startSession(req: StartRequest & { harness?: string }) {
   const now = Date.now();
   file.update((v) => (v.sessions[id] = { id, harness: harness.id, native, area: req.area, title: req.title, state: "running", stateAt: now, item: req.item ?? null, buzz: null, profile, createdAt: now, updatedAt: now }));
   publish({ t: "session.changed", session: file.value.sessions[id] });
-  // Started from a Buzz thread: the session lives in that thread. Its replies so far are in the prompt, so
-  // only what comes after the start is forwarded.
+  // Started from a Buzz thread: that thread is the session's source. Its replies so far are in the prompt;
+  // later replies come in as input. Nothing is posted back.
   if (req.thread) {
     const t = req.thread;
     file.update((v) => Object.assign(v.sessions[id], { buzz: t, buzzSeen: Math.floor(now / 1000) }));
     publish({ t: "session.changed", session: file.value.sessions[id] });
     return file.value.sessions[id];
   }
-  // The thread is opened after the start, so a Buzz hiccup never blocks the session itself.
-  openThread(req.area, req.title, req.prompt)
-    .then((t) => {
-      if (!t) return;
-      file.update((v) => Object.assign(v.sessions[id], { buzz: t.buzz, buzzSeen: t.at }));
-      publish({ t: "session.changed", session: file.value.sessions[id] });
-    })
-    .catch((e) => console.warn(`[sessions] no Buzz thread: ${e.message}`));
   return file.value.sessions[id];
 }
 
@@ -236,7 +204,6 @@ export function sessionRoutes() {
     const text = need(b.text, "text");
     await h.send(s.native, text, s.area);
     update(s.harness, s.native, { state: "running" });
-    mirror(s, text);
     return { ok: true };
   });
 

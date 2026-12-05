@@ -19,6 +19,12 @@ place, and hands real work to a session in the right room.
 
 - **Buzz is the carrier, not the front.** Threads, agents and the team live in Buzz. Alex should
   rarely have to open Buzz itself; Jeff shows the thread, its last messages and a way in.
+- **Sessions are private.** Alex's work with Jeff stays in Jeff. Jeff never opens a Buzz thread for a
+  session, never posts a session's answers into Buzz and never mirrors Alex's messages there, not in a
+  Bereich's channel and not in a thread the session was started from. Buzz is read as material; what
+  goes to the team is sent by Alex himself, one message at a time, from the Buzz composer (Jeff may
+  draft it). Decision of 2026-12-05, after two session answers leaked into #general; it replaces "each
+  session is a thread in its Bereich's channel".
 - **Tailored to one person.** This is Alex's tool, not a product for many tenants. Personal is a
   feature: his rooms, his people, his rules.
 - **Harness- and vendor-neutral.** Sessions in a Bereich are regular Hermes sessions by default; a
@@ -177,8 +183,8 @@ quarter; the browser opens beside the chat and narrows it; subagents, files and 
 can be closed, and the terminal says which machine it runs on.
 
 **New room (planned).** Alex tells Jeff "wir arbeiten an etwas Neuem", and the whole Bereich is set
-up: name, colour, folder, agent context, Buzz channel underneath. One conversation, not a settings
-form.
+up: name, colour, folder, agent context, the team's Buzz channel to read from. One conversation, not
+a settings form. The channel is for reading; sessions never post there (see "Sessions are private").
 
 ## 8. Rules for data and behaviour
 
@@ -187,6 +193,9 @@ form.
 - **One session interface.** `list / watch / follow / send / approve / stop / start`. The UI never
   calls a harness directly. The browser names a Bereich, never a folder.
 - **One "needs you" rule**, owned by the model layer, used by every count.
+- **Nothing leaves Jeff by itself.** No session content, summary or answer is published to a shared
+  place (Buzz channel or thread, mail, WhatsApp) without Alex sending that one message himself. A
+  session's link to a Buzz thread means "started from here", never "answers here".
 - **State Alex created stays with him.** Done, later, chosen option, edited draft: kept per device,
   with a snapshot so a done Ding can be reopened after its source moved on.
 - **No built-in personal defaults in server code.** Mailboxes, calendars and accounts come from

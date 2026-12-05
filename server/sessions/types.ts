@@ -18,7 +18,7 @@ export type SessionRecord = {
   preview?: string;
   /** The Eingang item this session works on, if any (server-side link, every device sees it). */
   item?: string | null;
-  /** The Buzz thread that carries the session (Bereich channel, root event). */
+  /** The Buzz thread the session was started from (its source). Replies there come in; nothing goes out. */
   buzz?: { community: string; channel: string; root: string } | null;
   /** Time (Buzz seconds) of the newest thread message already handed to the session. */
   buzzSeen?: number;

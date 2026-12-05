@@ -93,7 +93,7 @@ export class T3Harness implements Harness {
         continue;
       }
       this.pending.set(s.id, s.pending ?? null);
-      // The list only carries a shortened last line; it goes into the Buzz thread when a turn ends.
+      // The list only carries a shortened last line.
       this.update(s.id, { state, ...(s.preview ? { preview: s.preview.slice(0, 200) } : {}), ...(state === "replied" && s.preview ? { lastAnswer: s.preview } : {}) } as Partial<SessionRecord>);
     }
   }
