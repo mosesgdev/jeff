@@ -196,6 +196,14 @@ export function Background({ k, ground, areaColor, stage, sig }: { k: string; gr
         halftone(x, el, l, w, h, dpr, i, p);
         c.style.filter = "none";
         c.style.transform = "none";
+        // The guard's 32x20 sample averages fine lines into a mid grey, but text sits on the pure ink and paper
+        // pixels: measure against those two colours instead.
+        const yl = (q: [number, number, number]) => (0.2126 * q[0] + 0.7152 * q[1] + 0.0722 * q[2]) / 255;
+        const a2 = yl(rgbOf(i));
+        const b2 = yl(rgbOf(p));
+        lums.current[k] = [Math.min(a2, b2), Math.max(a2, b2)];
+        guardCalc(k, lums.current[k], lookOf(k).dark);
+        return;
       } else {
         x.fillStyle = ground || "#f3f3f3";
         x.fillRect(0, 0, w, h);
