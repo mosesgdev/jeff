@@ -3,12 +3,12 @@
 // The context column beside it (Eingang, Termine, Memory, Crons, Skills) is views/Side.tsx.
 import { useEffect, useRef, useState } from "react";
 import { cleanPreview } from "../../lib/preview.ts";
-import { archiveSession, closeSession, deleteSession, harnessLabel as hl, moveSession, reopenSession, type Session } from "../../lib/sessions.ts";
+import { askSession, waitAnswer, archiveSession, closeSession, deleteSession, harnessLabel as hl, moveSession, reopenSession, type Session } from "../../lib/sessions.ts";
 import { QuickButtons, QuickReply, useQuickAnswer } from "./QuickAnswer.tsx";
 import { useContextMenu, type CtxItem } from "../ContextMenu.tsx";
 import type { AreaLook } from "../areas.ts";
 import { fileRef, fresh, upload } from "../../lib/attach.ts";
-import type { Attachment } from "../../lib/hermes.ts";
+import { askAndWait, type Attachment } from "../../lib/hermes.ts";
 import { startSession } from "../data.ts";
 import { info } from "../eingang/store.ts";
 import { Button, Composer, Dot, Icon, IconButton, Menu, MenuItem, Swatch, cx, useDismiss } from "../ui.tsx";
@@ -79,6 +79,17 @@ export function Bereich({ area, areas, sessions, agent, fromEingang, onSession, 
     }
   };
   useEffect(() => setT3(null), [area.id]);
+  // GPT Live from here: the first question starts a Hermes session (it opens beside), the rest go to it.
+  const liveSes = useRef<Session | null>(null);
+  const liveAsk = async (t: string) => {
+    const s = liveSes.current;
+    if (s) return s.harness === "hermes" ? askAndWait(s.native, t) : askSession(s.id, t);
+    const t0 = Date.now();
+    const r = await startSession({ title: t.split(/\s+/).slice(0, 8).join(" ") || "Gespräch mit Jeff", area: area.id || null, prompt: t });
+    liveSes.current = r as unknown as Session;
+    onSession(r.id);
+    return waitAnswer(r.id, t0);
+  };
   const start = async (raw: string) => {
     let t = raw;
     let target = t3;
@@ -208,6 +219,7 @@ export function Bereich({ area, areas, sessions, agent, fromEingang, onSession, 
         onChange={(v) => (setText(v), !t3 && /^\/t3\s/i.test(v) && (overview ? t3Areas.length === 1 : !!area.repo) && (setT3(overview ? t3Areas[0].id : area.id), setText(v.replace(/^\/t3\s/i, ""))))}
         multiline
         onSend={(t) => void start(t)}
+        live={{ ask: liveAsk, context: `Bereich ${area.name}` }}
         attach={() => fileIn.current?.click()}
         onFiles={addFiles}
         canSend={atts.length > 0 && !uploading.length}

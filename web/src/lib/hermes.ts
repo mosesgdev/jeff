@@ -496,3 +496,26 @@ function onEvent(e: GwEvent) {
       break;
   }
 }
+
+/** Sends a message and waits for Jeff's whole answer (GPT Live hands its questions to Jeff this way). If Jeff
+ *  stops to ask something, that question is the answer. */
+export function askAndWait(sid: string, text: string, timeoutMs = 15 * 60_000): Promise<string> {
+  const before = chat(sid).msgs.length;
+  return new Promise((ok, bad) => {
+    let started = false;
+    const done = () => (fns.delete(check), clearTimeout(t));
+    const check = () => {
+      const c = chat(sid);
+      if (c.state === "running") started = true;
+      if (c.state === "needs-you" && c.questions[0]) return done(), ok(`Jeff fragt: ${c.questions[0].text}${c.questions[0].choices?.length ? ` (Optionen: ${c.questions[0].choices.join(", ")})` : ""}`);
+      if (!started || c.state === "running" || c.state === "loading") return;
+      done();
+      if (c.error) return bad(new Error(c.error));
+      const a = c.msgs.slice(before).filter((m) => m.role === "assistant").map((m) => m.text).join("\n\n").trim();
+      ok(a || "Jeff hat nichts geantwortet.");
+    };
+    const t = setTimeout(() => (done(), bad(new Error("Jeff braucht zu lange."))), timeoutMs);
+    fns.add(check);
+    sendChat(sid, text).catch((e) => (done(), bad(e)));
+  });
+}

@@ -1,0 +1,164 @@
+// GPT Live: a spoken conversation with Jeff. OpenAI's live voice model (gpt-live-1.1) listens and speaks
+// over WebRTC; whenever something needs knowing or doing it delegates, and we hand that to Jeff (his Hermes
+// session) and give the voice his answer to say. The key stays on mini1 (server/voice). Also dictation:
+// record, send to the server, get the text back.
+import { useSyncExternalStore } from "react";
+import { post } from "./api.ts";
+
+export type LiveLine = { who: "du" | "jeff"; text: string };
+export type LiveState = {
+  phase: "connecting" | "listening" | "asking" | "error" | "ended";
+  lines: LiveLine[];
+  error: string | null;
+  /** The session the conversation runs in (where Jeff's turns land). */
+  session: string | null;
+};
+
+let state: LiveState | null = null;
+const subs = new Set<() => void>();
+const put = (p: Partial<LiveState> | null) => {
+  state = p === null ? null : { ...(state ?? { phase: "connecting", lines: [], error: null, session: null }), ...p };
+  subs.forEach((f) => f());
+};
+export const useLive = () =>
+  useSyncExternalStore(
+    (f) => (subs.add(f), () => subs.delete(f)),
+    () => state,
+  );
+
+let stopFn: (() => void) | null = null;
+
+/** A line of the transcript grows while one side keeps talking. */
+function say(who: LiveLine["who"], delta: string) {
+  const lines = (state?.lines ?? []).slice();
+  const last = lines[lines.length - 1];
+  if (last?.who === who) lines[lines.length - 1] = { who, text: last.text + delta };
+  else lines.push({ who, text: delta.trimStart() });
+  put({ lines: lines.slice(-30) });
+}
+
+/**
+ * Starts a conversation. `ask` gets what Alex said since the last hand-off and resolves with Jeff's answer;
+ * `session` names the Hermes session it goes to (shown in the panel).
+ */
+export async function startLive(opts: { ask: (text: string) => Promise<string>; session?: string | null; context?: string }) {
+  stopLive();
+  put({ phase: "connecting", lines: [], error: null, session: opts.session ?? null });
+  const pc = new RTCPeerConnection();
+  const audio = new Audio();
+  audio.autoplay = true;
+  let mic: MediaStream | null = null;
+  let closed = false;
+  const stop = () => {
+    if (closed) return;
+    closed = true;
+    try {
+      dc.readyState === "open" && dc.send(JSON.stringify({ type: "session.close", event_id: "close" }));
+    } catch {}
+    mic?.getTracks().forEach((t) => t.stop());
+    setTimeout(() => pc.close(), 300);
+    audio.srcObject = null;
+  };
+  stopFn = stop;
+  const fail = (msg: string) => (stop(), put({ phase: "error", error: msg }));
+  pc.ontrack = (e) => (audio.srcObject = e.streams[0]);
+  const dc = pc.createDataChannel("oai-events");
+  let heard = ""; // what Alex said since the last hand-off to Jeff
+  let n = 0;
+  dc.onmessage = (m) => {
+    let e: any;
+    try {
+      e = JSON.parse(m.data);
+    } catch {
+      return;
+    }
+    switch (e.type) {
+      case "session.started":
+        return put({ phase: "listening" });
+      case "session.input_transcript.delta":
+        heard += e.delta ?? "";
+        return say("du", e.delta ?? "");
+      case "session.output_transcript.delta":
+        return say("jeff", e.delta ?? "");
+      case "session.delegation.created": {
+        const id = e.delegation?.id ?? e.delegation_id;
+        const text = heard.trim() || (state?.lines.filter((l) => l.who === "du").slice(-1)[0]?.text ?? "");
+        heard = "";
+        put({ phase: "asking" });
+        opts
+          .ask(text)
+          .then((answer) => answer, (err: Error) => `Das hat nicht geklappt: ${err.message}`)
+          .then((answer) => {
+            if (closed) return;
+            // At most ~500 tokens go back; the voice summarises anyway.
+            dc.send(JSON.stringify({ type: "session.commentary.append", event_id: `jeff_${++n}`, delegation_id: id, content: answer.slice(0, 1800) }));
+            put({ phase: "listening" });
+          });
+        return;
+      }
+      case "session.closed":
+        stop();
+        return put({ phase: "ended" });
+      case "error":
+        return fail(e.error?.message ?? "GPT Live hat einen Fehler gemeldet.");
+    }
+  };
+  try {
+    mic = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+  } catch {
+    return fail("Kein Zugriff auf das Mikrofon.");
+  }
+  if (closed) return;
+  mic.getTracks().forEach((t) => pc.addTrack(t, mic!));
+  await pc.setLocalDescription(await pc.createOffer());
+  // Send the offer once its candidates are in (no trickle on this path).
+  await new Promise<void>((ok) => {
+    if (pc.iceGatheringState === "complete") return ok();
+    const t = setTimeout(ok, 2500);
+    pc.addEventListener("icegatheringstatechange", () => pc.iceGatheringState === "complete" && (clearTimeout(t), ok()));
+  });
+  try {
+    const r = await post<{ sdp: string }>("/api/voice/live", { sdp: pc.localDescription!.sdp, context: opts.context });
+    if (closed) return;
+    await pc.setRemoteDescription({ type: "answer", sdp: r.sdp });
+  } catch (e) {
+    return fail((e as Error).message);
+  }
+  pc.onconnectionstatechange = () => (pc.connectionState === "failed" || pc.connectionState === "disconnected") && !closed && fail("Die Verbindung zu GPT Live ist abgerissen.");
+}
+
+export function stopLive() {
+  stopFn?.();
+  stopFn = null;
+  if (state) put(null);
+}
+
+/* ---------- dictation ---------- */
+/** Records from the mic until stop(); then the server transcribes it (OpenAI). */
+export async function record(): Promise<{ stop: (keep: boolean) => Promise<string> }> {
+  const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+  const type = ["audio/webm;codecs=opus", "audio/webm", "audio/mp4", "audio/ogg"].find((t) => MediaRecorder.isTypeSupported(t)) ?? "";
+  const rec = new MediaRecorder(stream, type ? { mimeType: type } : undefined);
+  const parts: Blob[] = [];
+  rec.ondataavailable = (e) => e.data.size && parts.push(e.data);
+  rec.start(1000);
+  return {
+    stop: (keep) =>
+      new Promise((ok, bad) => {
+        rec.onstop = async () => {
+          stream.getTracks().forEach((t) => t.stop());
+          if (!keep) return ok("");
+          const blob = new Blob(parts, { type: rec.mimeType || "audio/webm" });
+          try {
+            const r = await fetch(`/api/voice/transcribe?type=${encodeURIComponent(blob.type.split(";")[0])}`, { method: "POST", body: blob, headers: { "Content-Type": "application/octet-stream" } });
+            const d = await r.json().catch(() => ({}));
+            if (!r.ok) throw new Error(d.error ?? `HTTP ${r.status}`);
+            ok(String(d.text ?? ""));
+          } catch (e) {
+            bad(e);
+          }
+        };
+        rec.state !== "inactive" ? rec.stop() : rec.onstop?.(new Event("stop"));
+      }),
+  };
+}

@@ -4,7 +4,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ButtonHTMLAttributes, type CSSProperties, type FormEvent, type InputHTMLAttributes, type KeyboardEvent, type ReactNode } from "react";
 import { HugeiconsIcon } from "@hugeicons/react";
 import {
-  Add01Icon, ClipboardIcon, MessageAdd01Icon, Archive01Icon, ArrowDown01Icon, ArrowLeft01Icon, ArrowRight01Icon, ArrowUp02Icon, BubbleChatIcon, Calendar01Icon,
+  Add01Icon, AudioWave01Icon, ClipboardIcon, MessageAdd01Icon, Archive01Icon, ArrowDown01Icon, ArrowLeft01Icon, ArrowRight01Icon, ArrowUp02Icon, BubbleChatIcon, Calendar01Icon,
   CalendarCheckIn01Icon, Cancel01Icon, CheckmarkCircle02Icon, Delete02Icon, Download01Icon, ExternalLinkIcon, File01Icon, GitBranchIcon,
   GlobeIcon, GridViewIcon, InboxIcon, InboxUnreadIcon, Mail01Icon, Message01Icon, Mic01Icon, MoreHorizontalIcon, Note01Icon,
   Notification01Icon, PaintBoardIcon, PaperclipIcon, PencilEdit01Icon, PinIcon, PlayIcon, Refresh01Icon, ReplyIcon, Search01Icon,
@@ -12,6 +12,7 @@ import {
   UserMultipleIcon, WhatsappIcon, SidebarRightIcon, BrainIcon, Clock01Icon, MagicWand01Icon, UserGroupIcon,
   MailReplyAll01Icon, ArrowTurnForwardIcon, PencilEdit02Icon, SparklesIcon, Upload01Icon, Image01Icon,
 } from "@hugeicons/core-free-icons";
+import { record, startLive, stopLive, useLive } from "../lib/gptlive.ts";
 import { composerOf, dropOffer, editQuote, offerSender, quotesFor, replyToOffer, removeQuote, takeOffer, takeQuotes, useOffer, useQuotes, withQuotes } from "../lib/quotes.ts";
 import { clipToFile, shell, type ClipEntry, type ShellApi } from "../lib/api.ts";
 import { JAV } from "./jeffAvatar.ts";
@@ -79,6 +80,7 @@ export const ICON = {
   upload: Upload01Icon,
   image: Image01Icon,
   clipboard: ClipboardIcon,
+  wave: AudioWave01Icon,
   quote: MessageAdd01Icon,
 } as const;
 export type IconName = keyof typeof ICON;
@@ -281,58 +283,34 @@ export function JeffAvatar({ k, size, mode = "idle", frozen, badge, style }: { k
 }
 
 /* ---------- voice input ---------- */
-type Rec = { stop: () => void; abort: () => void };
-/** Dictation through the browser's speech recognition (de-DE). Where there is none, says so instead. */
+/** Dictation: the mic records, OpenAI (through the server, lib/gptlive.ts) writes it down. Works in the Mac
+ *  app and the browser alike (the browser's own speech recognition does not run in Electron). */
 export function useDictation(onText: (t: string) => void) {
   const [rec, setRec] = useState<{ t0: number } | null>(null);
   const [note, setNote] = useState<string | null>(null);
-  const r = useRef<Rec | null>(null);
-  const got = useRef("");
+  const r = useRef<{ stop: (keep: boolean) => Promise<string> } | null>(null);
   const start = () => {
-    const SR = (window as any).SpeechRecognition ?? (window as any).webkitSpeechRecognition;
     setNote(null);
-    if (!SR) {
-      setNote("Diktieren geht in diesem Fenster nicht.");
-      return;
-    }
-    try {
-      const s = new SR();
-      s.lang = "de-DE";
-      s.interimResults = false;
-      s.continuous = true;
-      got.current = "";
-      s.onresult = (e: any) => {
-        for (let i = e.resultIndex; i < e.results.length; i++) if (e.results[i].isFinal) got.current += (got.current ? " " : "") + e.results[i][0].transcript.trim();
-      };
-      s.onerror = (e: any) => {
-        setNote(e?.error === "not-allowed" ? "Kein Zugriff auf das Mikrofon." : "Diktieren hat nicht geklappt.");
-        setRec(null);
-      };
-      s.onend = () => {
-        if (got.current) onText(got.current);
-        got.current = "";
-        setRec(null);
-      };
-      s.start();
-      r.current = s;
-      setRec({ t0: Date.now() });
-    } catch {
-      setNote("Diktieren hat nicht geklappt.");
-    }
+    setRec({ t0: Date.now() });
+    record()
+      .then((x) => (r.current = x))
+      .catch(() => (setRec(null), setNote("Kein Zugriff auf das Mikrofon.")));
   };
   const stop = (keep: boolean) => {
-    if (!r.current) return setRec(null);
-    if (keep) r.current.stop();
-    else {
-      got.current = "";
-      r.current.abort();
-    }
+    const x = r.current;
     r.current = null;
+    setRec(null);
+    if (!x) return;
+    if (keep) setNote("Schreibt mit …");
+    x.stop(keep).then(
+      (t) => (setNote(null), t.trim() && onText(t.trim())),
+      (e: Error) => setNote(e.message || "Diktieren hat nicht geklappt."),
+    );
   };
-  useEffect(() => () => r.current?.abort(), []);
+  useEffect(() => () => void r.current?.stop(false), []);
   useEffect(() => {
-    if (!note) return;
-    const t = setTimeout(() => setNote(null), 4000);
+    if (!note || note === "Schreibt mit …") return;
+    const t = setTimeout(() => setNote(null), 6000);
     return () => clearTimeout(t);
   }, [note]);
   return { rec, note, start, stop };
@@ -374,6 +352,7 @@ export function Composer({
   canSend,
   stop,
   tool,
+  live,
 }: {
   placeholder: string;
   value: string;
@@ -400,6 +379,8 @@ export function Composer({
   stop?: () => void;
   /** A control inside the pill, before the mic (the Hermes/T3 switch). */
   tool?: ReactNode;
+  /** GPT Live from this composer: what Alex says goes to Jeff through `ask` (lib/gptlive.ts). */
+  live?: { ask: (text: string) => Promise<string>; session?: string | null; context?: string };
 }) {
   const ref = useRef<HTMLTextAreaElement & HTMLInputElement>(null);
   const valRef = useRef(value);
@@ -409,6 +390,8 @@ export function Composer({
   const clip = shell()?.clipboard;
   const [cid] = useState(() => Math.random().toString(36).slice(2, 9));
   const quotes = quotesFor(useQuotes(), cid);
+  const liveNow = useLive();
+  const liveHere = !!liveNow && liveOwner === cid;
   const sendRef = useRef(onSend);
   sendRef.current = onSend;
   // The quote popover answers through this composer (quotes first, then the reply).
@@ -497,6 +480,7 @@ export function Composer({
           ))}
         </div>
       )}
+      {liveHere && liveNow && <LivePanel s={liveNow} />}
       {above}
       {clip && clipOpen && <ClipPicker api={clip} canFiles={!!onFiles} onClose={() => (setClipOpen(false), ref.current?.focus())} onText={insert} onFiles={takeFiles} />}
       <div className={cx("rd-pill", lift && "lift", dict.rec && "rec", pillClass)}>
@@ -520,6 +504,17 @@ export function Composer({
         )}
         {chip && !dict.rec && <span className="rd-tag mono">{chip}</span>}
         {tool && !dict.rec && tool}
+        {live && !dict.rec && (
+          <button
+            type="button"
+            className={cx("rd-mic", "rd-livebtn", liveHere && "on")}
+            aria-label={liveHere ? "GPT Live beenden" : "GPT Live: mit Jeff sprechen"}
+            data-tip={liveHere ? "GPT Live beenden" : "GPT Live: mit Jeff sprechen"}
+            onClick={() => (liveHere ? stopLive() : ((liveOwner = cid), void startLive(live)))}
+          >
+            <Icon name="wave" size={15} />
+          </button>
+        )}
         <button type="button" className="rd-mic" aria-label={dict.rec ? "Aufnahme beenden" : "Diktieren"} data-tip={dict.rec ? "Aufnahme beenden" : "Diktieren"} onClick={() => (dict.rec ? dict.stop(true) : dict.start())}>
           <IconSwap on={!!dict.rec} a={<Icon name="stop" size={14} />} b={<Icon name="mic" size={14} />} />
         </button>
@@ -529,6 +524,35 @@ export function Composer({
       </div>
       {(dict.note || meta) && <div className="rd-meta">{dict.note ?? meta}</div>}
     </form>
+  );
+}
+
+/** The composer that started the running GPT Live conversation (its panel shows there). */
+let liveOwner: string | null = null;
+
+/** The running conversation over the composer: what is happening, the last lines, and the way out. */
+function LivePanel({ s }: { s: NonNullable<ReturnType<typeof useLive>> }) {
+  const label = s.phase === "connecting" ? "Verbindet …" : s.phase === "asking" ? "Jeff denkt nach …" : s.phase === "error" ? (s.error ?? "Fehler") : s.phase === "ended" ? "Gespräch beendet" : "Hört zu";
+  return (
+    <div className={cx("rd-live", s.phase)} role="status" aria-live="polite">
+      <div className="rd-live-h">
+        <span className="rd-live-dot" aria-hidden="true" />
+        <span className="rd-live-l">GPT Live · {label}</span>
+        <span className="rd-sp" />
+        <button type="button" className="rd-live-x" onClick={() => stopLive()}>
+          {s.phase === "error" || s.phase === "ended" ? "Schließen" : "Beenden"}
+        </button>
+      </div>
+      {s.lines.length > 0 && (
+        <div className="rd-live-t">
+          {s.lines.slice(-4).map((l, k) => (
+            <p key={k} className={l.who}>
+              <b>{l.who === "du" ? "Du" : "Jeff"}</b> {l.text}
+            </p>
+          ))}
+        </div>
+      )}
+    </div>
   );
 }
 

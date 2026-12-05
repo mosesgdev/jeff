@@ -77,3 +77,35 @@ export const sendToSession = (id: string, text: string) => post(`/api/sessions/$
 export const answerSession = (id: string, answer: { choice?: "once" | "session" | "always" | "deny"; text?: string }) => post(`/api/sessions/${encodeURIComponent(id)}/answer`, answer);
 export const linkSession = (id: string, item: string | null) => post<Session>(`/api/sessions/${encodeURIComponent(id)}/link`, { item }).then(upsert);
 export const harnessLabel = (h: string) => (h.startsWith("t3") ? "T3 Code" : "Hermes");
+
+/** Waits until a session has answered something that came in after `t0` (GPT Live waits for Jeff this way):
+ *  his last answer in full, his question, or the failure. */
+export function waitAnswer(id: string, t0: number, timeoutMs = 15 * 60_000): Promise<string> {
+  start();
+  return new Promise((ok, bad) => {
+    let busy = false;
+    const done = () => (fns.delete(check), clearTimeout(t));
+    const check = () => {
+      const s = list.find((x) => x.id === id);
+      if (busy || !s || (s.stateAt ?? s.updatedAt) < t0 - 1500 || !["replied", "waiting", "failed", "done"].includes(s.state)) return;
+      busy = true;
+      done();
+      if (s.state === "failed") return bad(new Error(s.preview ?? "Die Session ist hängen geblieben."));
+      if (s.state === "waiting") return ok(`Jeff fragt: ${s.ask?.question ?? s.preview ?? "eine Rückfrage"}${s.ask?.options.length ? ` (Optionen: ${s.ask.options.map((o) => o.label).join(", ")})` : ""}`);
+      get<{ messages: { role: string; text: string }[] | null }>(`/api/sessions/${encodeURIComponent(id)}/messages`)
+        .then((r) => r.messages?.filter((m) => m.role === "assistant").pop()?.text)
+        .catch(() => null)
+        .then((full) => ok(full || s.preview || "Jeff hat geantwortet."));
+    };
+    const t = setTimeout(() => (done(), bad(new Error("Jeff braucht zu lange."))), timeoutMs);
+    fns.add(check);
+    check();
+  });
+}
+
+/** Sends a message to a session through the server and waits for the answer. */
+export async function askSession(id: string, text: string) {
+  const t0 = Date.now();
+  await sendToSession(id, text);
+  return waitAnswer(id, t0);
+}

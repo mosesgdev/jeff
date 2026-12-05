@@ -4,8 +4,8 @@
 // MacBook (lib/t3.ts) in the same shape; its side column shows the work: machine, worktree, changes, PR.
 import { useEffect, useMemo, useRef, useState } from "react";
 import { attach, fresh, INLINE_BYTES } from "../../lib/attach.ts";
-import { answer, sendChat, stopChat, useChat, type Attachment, type ChatMsg } from "../../lib/hermes.ts";
-import { closeSession, reopenSession, sendToSession, stopSession, type Session } from "../../lib/sessions.ts";
+import { answer, askAndWait, sendChat, stopChat, useChat, type Attachment, type ChatMsg } from "../../lib/hermes.ts";
+import { askSession, closeSession, reopenSession, sendToSession, stopSession, type Session } from "../../lib/sessions.ts";
 import { useContextMenu } from "../ContextMenu.tsx";
 import { useStickToBottom } from "../../lib/stick.ts";
 import type { AreaLook } from "../areas.ts";
@@ -371,6 +371,7 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
             canSend={atts.length > 0 && !uploading.length}
             disabled={uploading.length > 0}
             stop={running ? stop : undefined}
+            live={s && !peek ? { ask: (t) => (hermes ? askAndWait(s.native, t) : askSession(id, t)), session: id, context: `Session „${s.title}“${t3 ? " (T3 Code)" : ""}` } : undefined}
             above={
               pr && !atts.length ? (
                 <a className="rd-prcard" href={pr.url} target="_blank" rel="noreferrer">

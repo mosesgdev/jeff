@@ -1,0 +1,88 @@
+// GPT Live and dictation through OpenAI. The key (JEFF_OPENAI_KEY, loaded by scripts/serve.sh from
+// 1Password) stays on mini1: the page sends audio here to be transcribed, and for a live conversation it
+// sends its WebRTC offer here; this server opens the GPT-Live session with OpenAI and hands back the answer
+// SDP. The voice model delegates every real question to Jeff (client delegation): the page asks Jeff's
+// Hermes session and speaks his answer (web/src/lib/gptlive.ts).
+import { HttpError, route } from "../core/http.ts";
+
+const API = "https://api.openai.com/v1";
+const LIVE_MODEL = process.env.JEFF_LIVE_MODEL ?? "gpt-live-1.1";
+const STT_MODELS = ["gpt-transcribe", "gpt-4o-transcribe"];
+
+function key() {
+  const k = (process.env.JEFF_OPENAI_KEY ?? "").trim();
+  if (!k) throw new HttpError(503, "Für GPT Live fehlt der OpenAI-Schlüssel auf mini1.");
+  return k;
+}
+
+/** OpenAI's error in words Alex can act on. */
+async function openaiError(r: Response) {
+  const d = (await r.json().catch(() => ({}))) as { error?: { message?: string; code?: string } };
+  const code = d.error?.code ?? "";
+  if (code === "expired_secret_key" || r.status === 401) return new HttpError(503, "Der OpenAI-Schlüssel für GPT Live ist abgelaufen oder ungültig.");
+  if (r.status === 429) return new HttpError(429, "OpenAI sagt: zu viele Anfragen oder kein Guthaben mehr.");
+  return new HttpError(502, `OpenAI: ${d.error?.message ?? `HTTP ${r.status}`}`);
+}
+
+const LIVE_INSTRUCTIONS = `Du bist die Stimme von Jeff, dem persönlichen Assistenten von Alex. Du sprichst mit Alex in Echtzeit.
+- Sprich in der Sprache, in der Alex spricht (meist Deutsch), kurz, warm und natürlich, wie ein guter Kollege am Telefon.
+- Du selbst weißt nichts über Alex' Arbeit, Projekte, Mails, Termine, Dateien oder Code. Für alles, was Wissen über Alex, eine Aktion oder Nachdenken braucht, delegierst du an Jeff (das Backend) und gibst dann Jeffs Antwort mündlich wieder.
+- Jeffs Antworten sind oft lang und in Markdown: fasse sie gesprochen zusammen, nenne das Wichtigste zuerst, lies keine Links, Pfade oder Code vor.
+- Begrüßung, Rückfragen zum Verständnis und Small Talk machst du selbst, ohne zu delegieren.
+- Wenn Jeff etwas fragt oder eine Entscheidung braucht, stelle Alex genau diese Frage.`;
+
+export function voiceRoutes() {
+  /** Dictation: raw audio in (webm/ogg/mp4/wav), text out. */
+  route("POST", "/api/voice/transcribe", async (req) => {
+    const k = key();
+    const chunks: Buffer[] = [];
+    for await (const c of req) chunks.push(c as Buffer);
+    const audio = Buffer.concat(chunks);
+    if (audio.length < 800) return { text: "" };
+    const type = req.query.get("type") || "audio/webm";
+    const ext = type.includes("mp4") ? "m4a" : type.includes("ogg") ? "ogg" : type.includes("wav") ? "wav" : "webm";
+    let last: Response | null = null;
+    for (const model of STT_MODELS) {
+      const form = new FormData();
+      form.append("model", model);
+      form.append("file", new Blob([audio], { type }), `diktat.${ext}`);
+      const lang = req.query.get("lang");
+      if (lang) form.append("language", lang);
+      const r = await fetch(`${API}/audio/transcriptions`, { method: "POST", headers: { Authorization: `Bearer ${k}` }, body: form, signal: AbortSignal.timeout(120_000) });
+      if (r.ok) return { text: String(((await r.json()) as { text?: string }).text ?? "").trim() };
+      last = r;
+      // Try the next model only when this one is unknown here.
+      if (r.status !== 404 && r.status !== 400) break;
+    }
+    throw await openaiError(last!);
+  });
+
+  /** A GPT-Live conversation: the page's WebRTC offer in, OpenAI's answer out. */
+  route("POST", "/api/voice/live", async (req) => {
+    const k = key();
+    const b = await req.body();
+    const sdp = String(b?.sdp ?? "");
+    if (!sdp.startsWith("v=")) throw new HttpError(400, "sdp fehlt");
+    const extra = typeof b?.context === "string" && b.context.trim() ? `\n\nGerade offen: ${b.context.trim().slice(0, 400)}` : "";
+    const r = await fetch(`${API}/live/sessions`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${k}`, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        session: {
+          model: LIVE_MODEL,
+          instructions: LIVE_INSTRUCTIONS + extra,
+          delegation: { type: "client", acknowledgement_delay_ms: 800 },
+          audio: { output: { voice: typeof b?.voice === "string" ? b.voice : "marin" } },
+        },
+        transport: { type: "webrtc", sdp },
+      }),
+      signal: AbortSignal.timeout(30_000),
+    });
+    if (!r.ok) throw await openaiError(r);
+    const d = (await r.json()) as { session?: { id?: string }; transport?: { sdp?: string } };
+    if (!d.transport?.sdp) throw new HttpError(502, "OpenAI hat keine Verbindung zurückgegeben.");
+    return { id: d.session?.id ?? null, sdp: d.transport.sdp };
+  });
+
+  route("GET", "/api/voice/status", () => ({ ready: !!(process.env.JEFF_OPENAI_KEY ?? "").trim(), model: LIVE_MODEL }));
+}

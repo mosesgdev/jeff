@@ -1657,3 +1657,82 @@
 .rd .rd-quote button:hover {
   color: var(--ink);
 }
+
+/* ---------- GPT Live ---------- */
+.rd .rd-livebtn.on {
+  color: var(--stage);
+  background: var(--ink);
+}
+.rd .rd-live {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px;
+  border-radius: 16px;
+  background: var(--float);
+  box-shadow: var(--float-shadow);
+  font-size: 13px;
+}
+.rd .rd-live-h {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.rd .rd-live-l {
+  color: var(--ink2);
+  font-weight: 500;
+}
+.rd .rd-live.error .rd-live-l {
+  color: var(--red);
+}
+.rd .rd-live-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 4px;
+  background: #22c55e;
+  animation: rd-livepulse 1.4s ease-in-out infinite;
+}
+.rd .rd-live.asking .rd-live-dot {
+  background: #f59e0b;
+}
+.rd .rd-live.connecting .rd-live-dot,
+.rd .rd-live.ended .rd-live-dot {
+  background: var(--ink4);
+}
+.rd .rd-live.error .rd-live-dot {
+  background: var(--red);
+  animation: none;
+}
+@keyframes rd-livepulse {
+  50% {
+    transform: scale(1.5);
+    opacity: 0.55;
+  }
+}
+.rd .rd-live-x {
+  border: 0;
+  background: color-mix(in srgb, var(--ink) 8%, transparent);
+  color: var(--ink);
+  font: inherit;
+  font-size: 12px;
+  padding: 4px 10px;
+  border-radius: 10px;
+  cursor: pointer;
+}
+.rd .rd-live-t {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  max-height: 120px;
+  overflow-y: auto;
+}
+.rd .rd-live-t p {
+  margin: 0;
+  color: var(--ink2);
+  line-height: 1.4;
+}
+.rd .rd-live-t b {
+  font-weight: 500;
+  color: var(--ink4);
+  margin-right: 4px;
+}
