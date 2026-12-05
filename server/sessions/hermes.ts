@@ -55,6 +55,10 @@ export class HermesHarness implements Harness {
         const text = textOf(p.text ?? p.content);
         return this.update(native, { state: "done", ...(text.trim() ? { preview: oneLine(text) } : {}), lastAnswer: stripNote(text).trim() } as any);
       }
+      case "status.update":
+        // Hermes' own diagnostics (provider down, retrying in 32 s, gave up): the card shows them.
+        if (p.kind === "lifecycle" || p.kind === "warn") return this.update(native, { preview: oneLine(String(p.text ?? "")) });
+        return;
       case "error":
       case "turn.error":
         return this.update(native, { state: "failed", preview: oneLine(String(p.message ?? p.error ?? "Fehler")) });

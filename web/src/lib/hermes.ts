@@ -240,6 +240,10 @@ function onEvent(e: GwEvent) {
     case "session.info":
       if (p.running === false) set(sid, (c) => ({ state: c.questions.length ? "needs-you" : c.state === "error" ? "error" : "idle", status: null }));
       break;
+    case "status.update":
+      // Hermes' diagnostics while a turn waits (provider down, retrying, gave up) instead of "denkt nach".
+      if ((p.kind === "lifecycle" || p.kind === "warn") && typeof p.text === "string" && p.text.trim()) set(sid, { status: p.text.trim().replace(/^[⏳⚠️\s]+/u, "").slice(0, 140) });
+      break;
     case "error":
     case "turn.error":
       set(sid, { state: "error", status: null, error: String(p.message ?? p.error ?? "Fehler") });
