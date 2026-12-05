@@ -393,7 +393,8 @@
     flex-basis: 100%;
     padding-right: 9px;
   }
-  .rd .rd-pill > :is(.rd-hpick, :has(> .rd-hpick)) {
+  /* what follows the text (picker, mic, send) moves right; plus and clipboard stay left */
+  .rd .rd-pill > :is(input, textarea) + * {
     margin-left: auto;
   }
 }
