@@ -6,6 +6,7 @@
 // never mirrors Alex's messages there. A session started from a Buzz thread keeps that thread as its
 // source: replies there still reach the session as input, but nothing goes back out. Sharing something
 // with the team is always Alex's own act, one message at a time, from the Buzz composer.
+import { choicesIn } from "../../web/src/lib/choices.ts";
 import * as nip19 from "nostr-tools/nip19";
 import { config } from "../core/config.ts";
 import { HttpError, need, route } from "../core/http.ts";
@@ -80,6 +81,9 @@ function update(harness: string, native: string, patch: Partial<SessionRecord> &
   if (rest.state && rest.state !== "done" && s.closedAt && !("closedAt" in rest)) rest.closedAt = undefined;
   if (rest.state && rest.state !== before) rest.stateAt = now;
   if (typeof rest.preview === "string") rest.preview = cleanLine(rest.preview);
+  // An answer that ends with a question and lettered options becomes a choice card (Eingang, session page).
+  if (lastAnswer && !rest.ask) rest.ask = choicesIn(lastAnswer);
+  else if (rest.state === "running") rest.ask = null;
   file.update((v) => Object.assign(v.sessions[id], rest, { updatedAt: now }));
   publish({ t: "session.changed", session: file.value.sessions[id] });
   void lastAnswer; // never posted anywhere: sessions are private (see top of file)
@@ -330,7 +334,10 @@ export function sessionRoutes() {
     if (!h.answer) throw new HttpError(400, `${s.harness} cannot be answered from Jeff yet`);
     const b = await req.body();
     const choice = typeof b.choice === "string" && ["once", "session", "always", "deny"].includes(b.choice) ? b.choice : undefined;
-    await h.answer(s.native, { choice, text: typeof b.text === "string" ? b.text : undefined });
+    const text = typeof b.text === "string" ? b.text : undefined;
+    // A choice from a plain-text question (Jeff's "A) … B) …") is his next message, not an open prompt.
+    if (s.state === "replied" && text && !choice) await h.send(s.native, text, s.area);
+    else await h.answer(s.native, { choice, text });
     update(s.harness, s.native, { state: "running" });
     return { ok: true };
   });

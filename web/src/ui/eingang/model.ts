@@ -132,6 +132,26 @@ export function fromSession(s: Session): Item | null {
   const t3 = s.harness.startsWith("t3");
   const who = t3 ? "T3" : "Jeff";
   const ctx = t3 ? `T3 Code · ${s.title}` : `${s.title} · Session`;
+  const pickFrom = (a: NonNullable<Session["ask"]>) => a.options.map((o) => ({ label: o.label, detail: o.description, recommended: /\(recommended\)|\(empfohlen\)/i.test(o.label), value: o.reply ?? o.label }));
+  // An answer that ends in a question with options: the card asks it, a pick answers in place.
+  if (s.state === "replied" && s.ask?.options.length)
+    return {
+      id: "ses:" + s.id + ":r" + (s.stateAt ?? s.updatedAt),
+      kind: "decision",
+      title: `${s.title}: ${who} fragt`,
+      logo: logoForHarness(s.harness),
+      area: s.area ?? undefined,
+      where: s.title,
+      person: "Nur für dich",
+      self: true,
+      since: s.updatedAt,
+      action: "Antworten",
+      sends: false,
+      opens: false,
+      session: s.id,
+      body: { k: "decision", context: ctx, question: s.ask.question, note: s.note ?? undefined, options: pickFrom(s.ask), answer: "choice" },
+      open: { to: "session", id: s.id },
+    };
   if (s.state === "replied")
     return {
       // Keyed on when this answer came in, not on the last change: a move or a preview update must not
@@ -174,7 +194,7 @@ export function fromSession(s: Session): Item | null {
     body: approval
       ? { k: "decision", context: `${s.title} · Session`, question, options: [{ label: "Erlauben", detail: "Die Session macht weiter.", value: "once" }, { label: "Ablehnen", detail: "Die Session bekommt ein Nein und fragt neu.", value: "deny" }], answer: "approval" }
       : ask?.options.length
-        ? { k: "decision", context: ctx, question, note: s.note ?? undefined, options: ask.options.map((o) => ({ label: o.label, detail: o.description, recommended: /\(recommended\)|\(empfohlen\)/i.test(o.label), value: o.label })), answer: "choice" }
+        ? { k: "decision", context: ctx, question, note: s.note ?? undefined, options: pickFrom(ask), answer: "choice" }
         : { k: "decision", context: ctx, question, note: s.note ?? undefined, options: [], answer: "question" },
     open: { to: "session", id: s.id },
   };

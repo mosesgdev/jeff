@@ -15,6 +15,7 @@ import { JumpContext, MediaSrcContext, ZoomImg, type Jump } from "./chat/Rich.ts
 import { AgentTurn, SteerTag } from "./chat/Turn.tsx";
 import "./chat/chat.css";
 import { harnessLabel, isT3, sessionMenu } from "./Bereich.tsx";
+import { choicesIn, withoutChoices, type TextAsk } from "../../lib/choices.ts";
 import { approveT3, respondT3, useT3Session, useT3Work, type T3Question } from "../../lib/t3.ts";
 import { useSessionAgents } from "../../lib/context.ts";
 import { SessionSide, T3Side, teamOf, type SessionFile, type TeamRow } from "./Side.tsx";
@@ -185,6 +186,9 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
   // The newest run of Jeff's messages gets the live avatar, older ones a still one.
   const lastJ = msgs.map((m) => m.role).lastIndexOf("assistant");
   const who = peek ? "Subagent" : t3 ? "T3 Code" : agent;
+  // Jeff's (or T3's) last answer ends with a question and options: those become a choice card.
+  const lastMsg = msgs[msgs.length - 1];
+  const lastAsk = lastMsg?.role === "assistant" && !peek && !running && !waiting && !t3s?.question ? choicesIn(lastMsg.text) : null;
   const lines = msgs.map((m, n) => {
     if (m.role === "note") return <div key={n} className={"rd-note" + (m.bad ? " bad" : "")}>{m.text}</div>;
     if (m.role === "user")
@@ -214,7 +218,10 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
             <span>{who}</span>
           </div>
         )}
-        <AgentTurn m={m} live={peek ? peekChat?.state === "running" && n === lastJ : running && n === lastJ} status={(peek ? peekChat?.status : chat?.status) ?? null} since={(peek ? peekChat?.startedAt : chat?.startedAt) ?? null} />
+        <AgentTurn m={lastAsk && n === msgs.length - 1 ? { ...m, text: withoutChoices(m.text, lastAsk), parts: m.parts?.map((x, k, all) => (x.t === "text" && k === all.length - 1 ? { ...x, text: withoutChoices(x.text, lastAsk) } : x)) } : m} live={peek ? peekChat?.state === "running" && n === lastJ : running && n === lastJ} status={(peek ? peekChat?.status : chat?.status) ?? null} since={(peek ? peekChat?.startedAt : chat?.startedAt) ?? null} />
+        {n === msgs.length - 1 && (() => {
+          return lastAsk ? <TextChoices key={m.text.length} ask={lastAsk} who={who} onPick={send} /> : null;
+        })()}
       </div>
     );
   });
@@ -457,6 +464,28 @@ function T3Ask({ q, onAnswer }: { q: T3Question; onAnswer: (answers: Record<stri
         </Button>
         {!ready && <span className="rd-i3" style={{ fontSize: 12 }}>{prompts.length > 1 ? "Beantworte jede Frage" : "Wähle eine Option oder schreib eine Antwort"}</span>}
       </div>
+    </div>
+  );
+}
+
+/** Options the agent wrote as text ("A) … B) …"): one click answers with that option. */
+function TextChoices({ ask, who, onPick }: { ask: TextAsk; who: string; onPick: (reply: string) => void }) {
+  const [sent, setSent] = useState<string | null>(null);
+  return (
+    <div className="rd-t3ask rd-t3q">
+      <span className="rd-lbl">{who} fragt: {ask.question}</span>
+      <div className="rd-t3q-o" role="radiogroup">
+        {ask.options.map((o) => {
+          const r = o.reply ?? o.label;
+          return (
+            <button key={r} type="button" role="radio" aria-checked={sent === r} disabled={!!sent} className={"rd-t3q-b" + (sent === r ? " on" : "")} onClick={() => (setSent(r), onPick(r))}>
+              <span className="rd-t3q-l">{o.label}</span>
+              {o.description && <span className="rd-t3q-d">{o.description}</span>}
+            </button>
+          );
+        })}
+      </div>
+      <span className="rd-i3" style={{ fontSize: 12 }}>{sent ? "Gesendet" : "Oder unten in eigenen Worten antworten."}</span>
     </div>
   );
 }
