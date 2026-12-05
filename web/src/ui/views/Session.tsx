@@ -338,7 +338,7 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
             </div>
           ) : (
           <Composer
-            placeholder={openClarify ? "Deine Antwort" : running ? `${agent} unterbrechen und lenken` : `Antworte ${agent}`}
+            placeholder={openClarify ? "Deine Antwort" : t3 ? (running ? "T3 eine Nachricht für den nächsten Schritt" : "Antworte T3") : running ? `${agent} unterbrechen und lenken` : `Antworte ${agent}`}
             value={text}
             onChange={setText}
             lift

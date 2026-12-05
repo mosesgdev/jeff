@@ -21,7 +21,7 @@ import { homedir } from "node:os";
 import { basename, join } from "node:path";
 import { serveSessions } from "../agent/http.ts";
 import { t3Adapter } from "../agent/t3.ts";
-import { sessionId, splitId } from "../agent/types.ts";
+import { sessionId, splitId, type SessionItem } from "../agent/types.ts";
 
 const PORT = Number(process.env.JEFF_T3_AGENT_PORT ?? 4322);
 const T3 = process.env.T3_BIN ?? join(homedir(), ".t3/bin/t3");
@@ -70,12 +70,46 @@ async function baseRef(cwd: string): Promise<string | null> {
   return null;
 }
 
+/** The thread's items as they are now (one snapshot of follow). */
+function snapshot(id: string): Promise<SessionItem[]> {
+  return new Promise((ok) => {
+    let off: (() => void) | null = null;
+    const done = (items: SessionItem[]) => (clearTimeout(t), off?.(), ok(items));
+    const t = setTimeout(() => done([]), 15_000);
+    off = t3.follow(splitId(id)[1], (e) => e.type === "snapshot" && done(e.items));
+  });
+}
+
+/** Where the agent really works: an agent often moves to another worktree than the one T3 gave it, so the
+ *  repository that its recent commands and files name most wins over the thread's own folder. */
+async function workingDir(id: string, fallback: string | null): Promise<string | null> {
+  const items = (await snapshot(id)).filter((x): x is Extract<SessionItem, { kind: "tool" }> => x.kind === "tool").slice(-40);
+  const count = new Map<string, number>();
+  const tops = new Map<string, string | null>();
+  for (const it of items) {
+    for (const m of (it.input ?? "").matchAll(/(\/Users\/[^\s"'`;|&)]+)/g)) {
+      let dir = m[1];
+      while (dir.length > 1 && !existsSync(dir)) dir = dir.replace(/\/[^/]*$/, "");
+      if (!dir.startsWith(homedir() + "/")) continue;
+      if (existsSync(dir) && !statSync(dir).isDirectory()) dir = dir.replace(/\/[^/]*$/, "");
+      if (!tops.has(dir)) tops.set(dir, (await run("git", ["rev-parse", "--show-toplevel"], { cwd: dir, timeout: 5000 }).catch(() => "")).trim() || null);
+      const top = tops.get(dir);
+      if (top) count.set(top, (count.get(top) ?? 0) + 1);
+    }
+  }
+  const best = [...count.entries()].sort((a, b) => b[1] - a[1])[0]?.[0];
+  return best ?? fallback;
+}
+
+/** Files that only record the agent's own hooks: not the work. */
+const NOISE = /(^|\/)\.claude\/(hook-logs|logs)\//;
+
 async function work(id: string): Promise<Work> {
   const hit = workCache.get(id);
   if (hit && Date.now() - hit.at < 15_000) return hit;
   const s = (await t3.list()).find((x) => x.id === id);
   if (!s) throw new Error("Session nicht gefunden");
-  const cwd = s.cwd && existsSync(s.cwd) ? s.cwd : null;
+  const cwd = await workingDir(id, s.cwd && existsSync(s.cwd) ? s.cwd : null);
   const w: Work = { cwd, branch: s.branch, base: null, files: [], add: 0, del: 0, untracked: 0, pr: null, at: Date.now() };
   if (cwd) {
     const git = (a: string[]) => run("git", a, { cwd, timeout: 15_000 }).catch(() => "");
@@ -90,6 +124,7 @@ async function work(id: string): Promise<Work> {
     for (const l of (await git(["diff", "--numstat", ...(from ? [from] : ["HEAD"])])).split("\n").filter(Boolean)) {
       const [a, d, ...p] = l.split("\t");
       const path = p.join("\t").replace(/^.*\{.* => (.*)\}.*$/, "$1");
+      if (NOISE.test(path)) continue;
       const f = { path, add: Number(a) || 0, del: Number(d) || 0, status: status.get(path) ?? "M" };
       w.files.push(f);
       w.add += f.add;
