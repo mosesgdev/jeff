@@ -12,5 +12,7 @@ html,body{margin:0;width:1024px;height:1024px;background:#000;overflow:hidden}
 const q=new URLSearchParams(location.search);const sz=+(q.get('sz')||1024),x=+(q.get('x')||0),y=+(q.get('y')||0),r=+(q.get('r')||0);
 const el=document.getElementById('j');el.dataset.sz=sz;el.style.width=el.style.height=sz+'px';el.style.left=x+'px';el.style.top=y+'px';
 el.style.transformOrigin='50% 62.7%';el.style.transform='rotate('+r+'deg)';
-const sh=q.get('sh');if(sh){const[a,b]=sh.split(',');document.getElementById('shade').style.background=`radial-gradient(circle at ${a}px ${b}px,#fff 0,#fff 14%,#c9c9c9 48%,#7a7a7a 78%,#555 100%)`;}
+const sh=q.get('sh');if(sh){const[a,b]=sh.split(','),d=document.getElementById('shade');d.style.background=`radial-gradient(circle at ${a}px ${b}px,#fff 0,#fff 14%,#c9c9c9 48%,#7a7a7a 78%,#555 100%)`;
+  // hc = "x,y,r": the shading falls on the head only, so the hat's white rim stays crisp.
+  const hc=q.get('hc');if(hc){const[x,y,r]=hc.split(',');d.style.clipPath=`circle(${r}px at ${x}px ${y}px)`;}}
 </script></body></html>
