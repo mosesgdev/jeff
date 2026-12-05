@@ -159,7 +159,8 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
       .catch((e: Error) => setErr(e.message));
   };
   const ownMsgs: ChatMsg[] = chat?.msgs ?? [];
-  const msgs: ChatMsg[] = peek ? (peekChat?.msgs ?? []) : ownMsgs;
+  // A subagent's first turn is its brief (CONTEXT/TASK); the goal already heads the view.
+  const msgs: ChatMsg[] = peek ? (peekChat?.msgs ?? []).filter((m, i) => !(i === 0 && m.role === "user")) : ownMsgs;
   const live = chat ? chat.state : null;
   const waiting = live === "needs-you" || s?.state === "waiting";
   const running = live === "running" || (!chat && s?.state === "running");

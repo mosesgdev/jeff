@@ -14,22 +14,23 @@ const hhmm = (ms: number) => new Date(ms).toLocaleTimeString("de-DE", { hour: "2
 const dur = (s: number) => (s < 60 ? `${Math.round(s)} s` : s < 3600 ? `${Math.round(s / 60)} min` : `${(s / 3600).toFixed(1).replace(".", ",")} h`);
 
 /** One card: label and count; folded it shows its first entry, open all of them (at most `max`). */
-export function SideCard<T>({ icon, label, list, render, empty, max = 8, open: start = false, action }: { icon: IconName; label: string; list: T[]; render: (x: T, i: number) => ReactNode; empty?: string; max?: number; open?: boolean; action?: ReactNode }) {
+export function SideCard<T>({ icon, label, list, render, empty, max = 8, open: start = false, action, folded = 1, count, foot }: { icon: IconName; label: string; list: T[]; render: (x: T, i: number) => ReactNode; empty?: string; max?: number; open?: boolean; action?: ReactNode; folded?: number; count?: string | number; foot?: ReactNode }) {
   const [open, setOpen] = useState(start);
-  const many = list.length > 1;
-  const shown = open ? list.slice(0, max) : list.slice(0, 1);
+  const many = list.length > folded;
+  const shown = open ? list.slice(0, max) : list.slice(0, folded);
   return (
     <section className={cx("rd-sc", open && many && "open")}>
       <button type="button" className="rd-sc-h" onClick={() => many && setOpen(!open)} aria-expanded={many ? open : undefined} disabled={!many}>
         <Icon name={icon} size={13} />
         <span className="rd-sp">{label}</span>
-        {list.length > 0 && <span className="rd-mono">{list.length}</span>}
+        {(count ?? list.length) ? <span className="rd-mono">{count ?? list.length}</span> : null}
         {many && <Icon name={open ? "down" : "right"} size={11} />}
       </button>
       {action}
       {!list.length && empty && <p className="rd-sc-e">{empty}</p>}
       <div className="rd-col">{shown.map((x, i) => render(x, i))}</div>
       {open && list.length > max && <p className="rd-sc-e">und {list.length - max} weitere</p>}
+      {foot}
     </section>
   );
 }
@@ -46,7 +47,7 @@ export function KontextSide({ area, areaName, need, onItem, onEingang }: { area:
         label="Eingang"
         list={need}
         open={need.length > 0 && need.length <= 3}
-        empty="Nichts wartet auf dich."
+        empty="Im Eingang wartet nichts."
         action={
           need.length > 3 ? (
             <button type="button" className="rd-sc-more" onClick={onEingang}>
@@ -95,9 +96,11 @@ export function KontextSide({ area, areaName, need, onItem, onEingang }: { area:
         <SideCard
           icon="clock"
           label="Crons"
-          list={c.crons}
-          open={c.crons.filter((x) => x.on).length <= 3}
-          empty="Keine Crons."
+          list={c.crons.filter((x) => x.on)}
+          folded={3}
+          count={c.crons.filter((x) => x.on).length}
+          empty="Kein Cron aktiv."
+          foot={c.crons.some((x) => !x.on) ? <p className="rd-sc-e">{c.crons.filter((x) => !x.on).length} pausiert</p> : null}
           render={(j, i) => (
             <div key={i} className={cx("rd-sc-row", "static", !j.on && "off")}>
               <Dot kind={j.on ? (j.lastOk === false ? "r" : "g") : undefined} />
@@ -112,7 +115,8 @@ export function KontextSide({ area, areaName, need, onItem, onEingang }: { area:
           icon="wand"
           label="Skills"
           list={c.skills}
-          max={40}
+          max={60}
+          folded={0}
           render={(s) => (
             <span key={s} className="rd-sc-skill rd-mono">
               {s}
