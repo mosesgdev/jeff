@@ -874,7 +874,18 @@ body.shell-mac .rd .rd-rail .rd-rpill::after {
   --frost: color-mix(in srgb, var(--sbg, var(--stage)) calc(var(--gop) * 100%), transparent);
 }
 .rd.hasbg .rd-stage {
-  text-shadow: 0 0 14px color-mix(in srgb, var(--sbg) 70%, transparent);
+  /* text on a picture: secondary inks close to the main ink, and a tight plus a wide halo */
+  --ink2: #2e2e2e;
+  --ink3: #3d3d3d;
+  --ink4: #4a4a4a;
+  text-shadow:
+    0 0 2px color-mix(in srgb, var(--sbg) 85%, transparent),
+    0 0 18px color-mix(in srgb, var(--sbg) 90%, transparent);
+}
+.rd.hasbg.dark .rd-stage {
+  --ink2: #ececec;
+  --ink3: #dcdcdc;
+  --ink4: #cacaca;
 }
 .rd.hasbg :is(.mo-list, .mo-read, .rd-split.open > .rd-split-l, .rd-split-r, .rd-split-l .rd-pad > .rd-col, .rd-inb-l),
 .rd.hasbg .rd-stage > :first-child:not(.rd-split, .mo-page, .rd-inb, .rd-empty) {
