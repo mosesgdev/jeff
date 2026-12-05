@@ -75,7 +75,8 @@
   gap: 2px;
   width: 100%;
   padding: 6px;
-  border-radius: 18px;
+  /* the same radius as the side card and the frosted sheet: every floating surface is 20px */
+  border-radius: 20px;
   background: var(--float);
   box-shadow: var(--float-shadow);
   flex: none;
@@ -93,13 +94,13 @@
   overflow: hidden;
   position: relative;
 }
-/* Concentric corners: item radius = pill radius - pill padding. Collapsed: circles in a capsule (26 = 18 + 8);
-   open: 12px rows in an 18px pill (18 = 12 + 6). */
+/* Concentric corners: item radius = pill radius - pill padding. Collapsed: circles in a capsule (26px);
+   open: 14px rows in a 20px pill (20 = 14 + 6). */
 .rd .rd-rail.c .rd-rpill .rd-ri {
   border-radius: 50%;
 }
 .rd .rd-rail:not(.c) .rd-rpill .rd-nv {
-  border-radius: 12px;
+  border-radius: 14px;
 }
 .rd .rd-ruser {
   flex: none;
@@ -176,6 +177,9 @@ body.shell-mac .rd .rd-rail .rd-rpill::after {
   opacity: 0.55;
   display: flex;
   width: 16px;
+  /* one icon box for every rail item (logos sat in a 20px line box, icons in 16px) */
+  height: 16px;
+  align-items: center;
   justify-content: center;
   flex: none;
 }

@@ -504,7 +504,8 @@ body.shell-mac .rd .rd-ses-h :is(button, a, input) {
   flex-direction: column;
   gap: 2px;
   padding: 6px;
-  border-radius: 14px;
+  /* concentric in the 20px side card with its 8px padding */
+  border-radius: 12px;
   transition: background-color var(--d1);
 }
 .rd .rd-sc.open {
@@ -701,7 +702,8 @@ body.shell-mac .rd .rd-ses-h :is(button, a, input) {
   flex: 1;
   min-width: 0;
   min-height: 0;
-  padding: 28px 0 0 32px;
+  /* the title on the same line as a Bereich's (.rd-pad top 40px) */
+  padding: 40px 0 0 32px;
   gap: 16px;
 }
 .rd .kal-h {
