@@ -231,7 +231,7 @@ middle of the stage. Errors are inline where the action happened, in German, in 
 word that matters.
 
 **Aussehen.** Background (Ohne, Verlauf, Papier, Nacht, own picture or video), halftone, surfaces
-Solide / Glas / Klar, light/dark per place. The surface sets the stage veil: Solide 88% (a little of the
+Solide / Glas / Klar, light/dark per place. The surface sets the stage veil: Solide 72% (some of the
 background shows), Glas the chosen opacity plus blur, Klar none. The readability guard keeps secondary text at 4.5:1 by
 raising surface opacity or switching light/dark, and says "Für Lesbarkeit angepasst". New surfaces
 must read their colours from tokens so the guard and dark mode reach them.
