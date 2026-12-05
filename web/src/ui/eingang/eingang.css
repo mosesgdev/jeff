@@ -341,7 +341,6 @@
   line-height: 1.5;
   font-weight: 400;
   color: var(--ink);
-  white-space: pre-wrap;
   text-wrap: pretty;
   overflow: hidden;
   transition: max-height 240ms cubic-bezier(0.2, 0, 0, 1);
@@ -364,4 +363,7 @@
 }
 .rd .rd-clamp-m:hover {
   color: var(--ink);
+}
+.rd .rd-clamp-t .rd-jt > :first-child {
+  margin-top: 0;
 }

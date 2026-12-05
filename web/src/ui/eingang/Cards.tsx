@@ -5,6 +5,8 @@ import type { Item, Msg } from "./model.ts";
 import { patch, stOf } from "./store.ts";
 import { useSessions } from "../../lib/sessions.ts";
 import { QuickButtons, useQuickAnswer } from "../views/QuickAnswer.tsx";
+import { Rich } from "../views/chat/Rich.tsx";
+import "../views/chat/chat.css";
 
 /** A session's question on its Eingang card: Jeff's choices, a short reply, or Erlauben/Ablehnen. */
 /** Choices and approvals sit in the body; a plain reply ("Antworten") is the card's primary action
@@ -55,7 +57,7 @@ function Clamp({ text }: { text: string }) {
   return (
     <div className={"rd-clamp" + (long && !open ? " cut" : "")}>
       <div ref={box} className="rd-clamp-t" style={h == null ? undefined : { maxHeight: h }}>
-        {text}
+        <Rich text={text} />
       </div>
       {long && (
         <button type="button" className="rd-clamp-m" onClick={() => setOpen(!open)} aria-expanded={open}>

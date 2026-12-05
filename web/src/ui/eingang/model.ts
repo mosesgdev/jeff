@@ -6,7 +6,7 @@ import type { MailThread } from "../../lib/mail.ts";
 import type { Reminder } from "../../lib/reminders.ts";
 import type { Session } from "../../lib/sessions.ts";
 import type { WaChat } from "../../lib/whatsapp.ts";
-import { cleanAnswer, cleanPreview } from "../../lib/preview.ts";
+import { cleanPreview } from "../../lib/preview.ts";
 
 export type Kind = "mail" | "chat" | "update" | "ticket" | "decision" | "meeting" | "thread" | "event" | "note";
 
@@ -171,7 +171,7 @@ export function fromSession(s: Session): Item | null {
       sends: false,
       opens: true,
       session: s.id,
-      body: { k: "decision", context: ctx, question: (s.answer ? cleanAnswer(s.answer) : cleanPreview(s.preview)) || `${who} hat geantwortet.`, note: s.note ?? undefined, options: [], answer: "question" },
+      body: { k: "decision", context: ctx, question: (s.answer?.trim() || cleanPreview(s.preview)) || `${who} hat geantwortet.`, note: s.note ?? undefined, options: [], answer: "question" },
       open: { to: "session", id: s.id },
     };
   // Stuck: Alex has to look (retry, rephrase or close). Only fresh failures; old ones are history.
