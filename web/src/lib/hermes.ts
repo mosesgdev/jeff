@@ -242,7 +242,7 @@ function onEvent(e: GwEvent) {
       break;
     case "status.update":
       // Hermes' diagnostics while a turn waits (provider down, retrying, gave up) instead of "denkt nach".
-      if ((p.kind === "lifecycle" || p.kind === "warn") && typeof p.text === "string" && p.text.trim()) set(sid, { status: p.text.trim().replace(/^[⏳⚠️\s]+/u, "").slice(0, 140) });
+      if ((p.kind === "lifecycle" || p.kind === "warn") && typeof p.text === "string" && p.text.trim()) set(sid, { status: p.text.trim().replace(/;?\s*press esc to stop\.?/i, "").replace(/^[⏳⚠️\s]+/u, "").slice(0, 140) });
       break;
     case "error":
     case "turn.error":

@@ -57,7 +57,7 @@ export class HermesHarness implements Harness {
       }
       case "status.update":
         // Hermes' own diagnostics (provider down, retrying in 32 s, gave up): the card shows them.
-        if (p.kind === "lifecycle" || p.kind === "warn") return this.update(native, { preview: oneLine(String(p.text ?? "")) });
+        if (p.kind === "lifecycle" || p.kind === "warn") return this.update(native, { preview: oneLine(String(p.text ?? "").replace(/;?\s*press esc to stop\.?/i, "")) });
         return;
       case "error":
       case "turn.error":
