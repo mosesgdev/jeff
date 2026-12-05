@@ -757,7 +757,7 @@ function ClipPicker({ api, canFiles, onClose, onText, onFiles }: { api: NonNulla
       </div>
       {(all?.length ?? 0) > 0 && (
         <div className="rd-clip-f">
-          <span>{all!.length} Einträge · Passwörter aus 1Password werden nie gespeichert</span>
+          <span>{all!.length === 1 ? "1 Eintrag" : `${all!.length} Einträge`} · Passwörter aus 1Password werden nie gespeichert</span>
           <button type="button" className={cx("rd-clip-c", sure && "bad")} onClick={() => (sure ? void api.clear().then(() => (setSure(false), load())) : setSure(true))}>
             {sure ? "Wirklich alles löschen?" : "Verlauf löschen"}
           </button>

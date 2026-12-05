@@ -32,68 +32,83 @@ function save() {
 }
 const hash = (b) => crypto.createHash("sha1").update(b).digest("hex").slice(0, 16);
 
+// Electron 45's clipboard is async (W3C-style): types are MIME types, raw macOS types go through
+// `electron application/osclipboard;format="…"`.
+const raw = (f) => `electron application/osclipboard;format="${f}"`;
+
 /** The files copied in Finder (or another app), as paths. Empty when none. */
-function copiedFiles() {
-  const formats = clipboard.availableFormats();
-  try {
-    const plist = clipboard.readBuffer("NSFilenamesPboardType").toString("utf8");
-    const paths = [...plist.matchAll(/<string>([^<]+)<\/string>/g)].map((m) => m[1].replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">"));
-    if (paths.length) return paths;
-  } catch {}
-  if (formats.includes("public.file-url") || formats.some((f) => f === "text/uri-list")) {
-    const url = clipboard.read("public.file-url");
-    if (url.startsWith("file://")) return [decodeURIComponent(new URL(url).pathname)];
+async function copiedFiles() {
+  if (!(await clipboard.has("text/uri-list"))) return [];
+  for (const it of await clipboard.read()) {
+    if (!it.types.includes("text/uri-list")) continue;
+    const list = await (await it.getType("text/uri-list")).text();
+    return list
+      .split(/\r?\n/)
+      .filter((u) => u.startsWith("file://"))
+      .map((u) => decodeURIComponent(new URL(u).pathname));
   }
   return [];
 }
 
+async function concealed() {
+  for (const f of SKIP) if (await clipboard.has(raw(f))) return true;
+  return false;
+}
+
 /** What is on the clipboard now, or null (nothing, or something that must not be kept). */
-function current() {
-  const formats = clipboard.availableFormats();
-  if (formats.some((f) => SKIP.some((s) => f.includes(s)))) return null;
-  const paths = copiedFiles();
+async function current() {
+  if (await concealed()) return null;
+  const paths = await copiedFiles();
   if (paths.length) return { kind: "files", paths, sig: "f:" + hash(paths.join("\n")) };
-  if (formats.some((f) => f.startsWith("image/"))) {
-    const img = clipboard.readImage();
-    if (!img.isEmpty()) {
+  if (await clipboard.has("image/png")) {
+    for (const it of await clipboard.read()) {
+      if (!it.types.includes("image/png")) continue;
+      const png = Buffer.from(await (await it.getType("image/png")).arrayBuffer());
+      const img = nativeImage.createFromBuffer(png);
+      if (img.isEmpty()) break;
       const { width: w, height: h } = img.getSize();
-      return { kind: "image", img, w, h, sig: "i:" + hash(img.resize({ width: 48 }).toBitmap()) + w + "x" + h };
+      return { kind: "image", png, w, h, sig: "i:" + hash(png) };
     }
   }
-  const text = clipboard.readText();
+  const text = await clipboard.readText();
   if (text && text.trim()) return { kind: "text", text: text.slice(0, 200_000), sig: "t:" + hash(text) };
   return null;
 }
 
-function tick() {
-  let c;
+let busy = false;
+async function tick() {
+  if (busy) return;
+  busy = true;
   try {
-    c = current();
+    const c = await current();
+    if (!c || c.sig === last) return;
+    last = c.sig;
+    load();
+    const old = items.find((i) => i.sig === c.sig);
+    items = items.filter((i) => i.sig !== c.sig);
+    const id = old?.id ?? crypto.randomUUID();
+    if (c.kind === "image" && !old) {
+      fs.mkdirSync(dir(), { recursive: true });
+      fs.writeFileSync(path.join(dir(), id + ".png"), c.png, { mode: 0o600 });
+    }
+    const { png, ...entry } = c;
+    items.unshift({ ...entry, id, at: Date.now() });
+    for (const gone of items.splice(MAX)) if (gone.kind === "image") fs.rmSync(path.join(dir(), gone.id + ".png"), { force: true });
+    save();
   } catch {
-    return;
+    // the clipboard changed mid-read or held something odd: the next tick tries again
+  } finally {
+    busy = false;
   }
-  if (!c || c.sig === last) return;
-  last = c.sig;
-  load();
-  const old = items.find((i) => i.sig === c.sig);
-  items = items.filter((i) => i.sig !== c.sig);
-  const id = old?.id ?? crypto.randomUUID();
-  if (c.kind === "image" && !old) {
-    fs.mkdirSync(dir(), { recursive: true });
-    fs.writeFileSync(path.join(dir(), id + ".png"), c.img.toPNG(), { mode: 0o600 });
-  }
-  const { img, ...entry } = c;
-  items.unshift({ ...entry, id, at: Date.now() });
-  for (const gone of items.splice(MAX)) if (gone.kind === "image") fs.rmSync(path.join(dir(), gone.id + ".png"), { force: true });
-  save();
 }
 
 function start() {
   if (timer) return;
-  try {
-    last = current()?.sig ?? "";
-  } catch {}
-  timer = setInterval(tick, 1200);
+  // What is on the clipboard at start is not news; only what is copied from now on is kept.
+  current()
+    .then((c) => (last = c?.sig ?? ""))
+    .catch(() => {})
+    .finally(() => (timer = setInterval(tick, 1200)));
 }
 
 const thumb = (id) => {
@@ -136,7 +151,7 @@ function clipboardHandlers() {
       save();
     },
     /** Files on the clipboard right now (Finder copy), with their bytes. */
-    "clipboard:pasteFiles": () => copiedFiles().filter((p) => fs.existsSync(p) && fs.statSync(p).isFile()).map(readFile),
+    "clipboard:pasteFiles": async () => (await copiedFiles()).filter((p) => fs.existsSync(p) && fs.statSync(p).isFile()).map(readFile),
   };
 }
 

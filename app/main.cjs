@@ -63,8 +63,8 @@ function editMenu() {
       { type: "separator" },
       item("Ausschneiden", "CmdOrCtrl+X", (w) => w?.cut()),
       item("Kopieren", "CmdOrCtrl+C", (w) => w?.copy()),
-      item("Einsetzen", "CmdOrCtrl+V", (w) => {
-        if (w && page && w === page.webContents && copiedFiles().length) return send("shell:paste-files", null);
+      item("Einsetzen", "CmdOrCtrl+V", async (w) => {
+        if (w && page && w === page.webContents && (await copiedFiles().catch(() => [])).length) return send("shell:paste-files", null);
         w?.paste();
       }),
       item("Einsetzen und Stil anpassen", "Alt+Shift+CmdOrCtrl+V", (w) => w?.pasteAndMatchStyle()),
