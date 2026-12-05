@@ -1,5 +1,5 @@
-// /api/buzz/*: what the pages read and the few writes they may make (always as Jeff, always on an
-// explicit click). Every list is built from the in-memory store, so reads never wait on the relay.
+// /api/buzz/*: what the pages read and the few writes they may make (always on Alex's explicit click,
+// always signed with Alex's own key; never as Jeff, see BuzzCommunity.asUser). Every list is built from the in-memory store, so reads never wait on the relay.
 import { route, need, HttpError } from "../core/http.ts";
 import { config } from "../core/config.ts";
 import { allCommunities, buzzStatus, community } from "./index.ts";

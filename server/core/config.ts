@@ -40,8 +40,11 @@ export interface JeffConfig {
   areas: Area[];
   buzz: {
     communities: Community[];
-    /** Env var with Jeff's own key (nsec or hex). Jeff signs as Jeff, never as a person. */
+    /** Env var with Jeff's own key (nsec or hex). Jeff reads Buzz with it; it never signs what Alex types. */
     keyEnv: string;
+    /** Env var with Alex's own Buzz key (the account in user.buzz). Everything Alex writes in Jeff's Buzz
+     * pages is signed with it. Without it (or if it is not user.buzz's key) Jeff's Buzz pages cannot send. */
+    userKeyEnv?: string;
   };
   mail: { mailboxes: Mailbox[]; composioBin?: string; syncMs?: number };
   sessions?: { t3?: T3Host[] };
@@ -70,6 +73,7 @@ export function config(): JeffConfig {
   if (process.env.JEFF_PORT) c.server.port = Number(process.env.JEFF_PORT);
   c.areas ??= [];
   c.buzz ??= { communities: [], keyEnv: "JEFF_BUZZ_KEY" };
+  c.buzz.userKeyEnv ??= "JEFF_BUZZ_USER_KEY";
   c.mail ??= { mailboxes: [] };
   return (cached = c);
 }

@@ -94,8 +94,11 @@ is shared with Buzz's own clients.
 - Buzz is the **carrier for Bereiche and sessions**: a Bereich is a Buzz channel, a session is a
   thread in it (root event = session). The store exposes that directly (`threadsOf(channel)`,
   `thread(root)`), not a generic chat client.
-- Jeff signs as **Jeff** (the agent identity from 1Password, `JEFF_BUZZ_KEY`), not as a person.
-  Messages in Alex's name are a separate key that is only used after his explicit send.
+- Two keys, both from 1Password via `scripts/serve.sh`. Jeff's own (`JEFF_BUZZ_KEY`) reads Buzz.
+  Everything Alex types or clicks on Jeff's Buzz pages (send, edit, delete, react) is signed with
+  **his own** Alex key (`JEFF_BUZZ_USER_KEY`, must match config `user.buzz`). Without it the
+  composers are off; there is never a fallback to Jeff's key (incident 2026-12-05, a reply to Anna
+  went out as Jeff).
 - Communities come from `jeff.json`, not from a hard-coded list.
 - the predecessor's "For you", sections, favourites and reminders are left out: the Eingang replaces them.
   Read state (NIP-RS), presence and media upload stay possible but are added only when a page needs

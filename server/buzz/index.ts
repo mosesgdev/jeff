@@ -1,37 +1,80 @@
 // Buzz for Jeff: one Relay + one BuzzStore per community, loaded once and then followed live.
-// New and changed messages go out on the live stream (buzz.msg, buzz.react, buzz.status). Jeff's
-// key (JEFF_BUZZ_KEY, from 1Password) signs everything; it never leaves this process.
+// New and changed messages go out on the live stream (buzz.msg, buzz.react, buzz.status).
+// Two keys, both from 1Password, neither leaves this process:
+//  - Jeff's (JEFF_BUZZ_KEY) reads: channels, messages, profiles. It never signs anything Alex types.
+//  - Alex's own (JEFF_BUZZ_USER_KEY, the account in config user.buzz) signs everything Alex does on
+//    Jeff's Buzz pages: send, edit, delete, react. Without it those are refused; there is no fallback to Jeff.
 import type { Event } from "nostr-tools/pure";
 import { getPublicKey } from "nostr-tools/pure";
 import * as nip19 from "nostr-tools/nip19";
 import { config, type Community } from "../core/config.ts";
 import { onHello, publish } from "../core/live.ts";
+import { HttpError } from "../core/http.ts";
 import { Relay, now, type Filter } from "./relay.ts";
 import { BuzzStore, type Msg } from "./store.ts";
 
 const MESSAGE_KINDS = [9];
 const SIDE_KINDS = [7, 5, 9005, 40003];
 
-function loadKey(): Uint8Array | null {
-  const raw = (process.env[config().buzz.keyEnv] ?? "").trim().replace(/^["']|["']$/g, "");
+function loadKey(env: string): Uint8Array | null {
+  const raw = (process.env[env] ?? "").trim().replace(/^["']|["']$/g, "");
   if (!raw) return null;
-  if (raw.startsWith("nsec1")) return nip19.decode(raw).data as Uint8Array;
+  try {
+    if (raw.startsWith("nsec1")) return nip19.decode(raw).data as Uint8Array;
+  } catch {}
   if (/^[0-9a-f]{64}$/i.test(raw)) return Uint8Array.from(Buffer.from(raw, "hex"));
-  console.warn(`[buzz] ${config().buzz.keyEnv} is neither nsec nor hex; Buzz stays off`);
+  console.warn(`[buzz] ${env} is neither nsec nor hex; ignored`);
   return null;
+}
+
+/** Alex's own Buzz pubkey (config user.buzz, hex or npub). */
+export function userPubkey(): string | null {
+  let pk = config().user.buzz ?? "";
+  if (pk.startsWith("npub1")) {
+    try {
+      pk = nip19.decode(pk).data as string;
+    } catch {
+      return null;
+    }
+  }
+  return /^[0-9a-f]{64}$/.test(pk) ? pk : null;
+}
+
+/** Alex's key, only if it really is the account in user.buzz (a wrong key would post as someone else). */
+function loadUserKey(): Uint8Array | null {
+  const env = config().buzz.userKeyEnv ?? "JEFF_BUZZ_USER_KEY";
+  const sk = loadKey(env);
+  if (!sk) return (console.warn(`[buzz] no key in ${env}: Alex cannot send from Jeff's Buzz pages`), null);
+  const pk = getPublicKey(sk);
+  if (pk !== userPubkey()) return (console.warn(`[buzz] ${env} is not the key of user.buzz (${pk.slice(0, 8)}…): sending is off`), null);
+  return sk;
+}
+
+/** Thrown when Alex writes but his own key is not loaded. The page shows the message; nothing is sent as Jeff. */
+export class NoUserKey extends HttpError {
+  constructor() {
+    super(409, "Nicht gesendet: Jeff hat deinen eigenen Buzz-Schlüssel nicht. Er sendet nie als Jeff an deiner Stelle.");
+  }
 }
 
 export class BuzzCommunity {
   readonly info: Community;
   readonly relay: Relay;
   readonly store = new BuzzStore();
+  /** Jeff's pubkey (the reader). */
   readonly me: string;
+  /** Alex's own connection and pubkey; null when his key is missing (then nothing can be sent). */
+  readonly userRelay: Relay | null;
+  readonly user: string | null;
   loaded = false;
   private catchUpTimer: ReturnType<typeof setInterval> | null = null;
 
-  constructor(info: Community, sk: Uint8Array) {
+  constructor(info: Community, sk: Uint8Array, userSk: Uint8Array | null) {
     this.info = info;
     this.me = getPublicKey(sk);
+    this.user = userSk ? getPublicKey(userSk) : null;
+    // Connects on the first write and authenticates as Alex; it only publishes, Jeff's connection reads.
+    this.userRelay = userSk ? new Relay(info.relay, userSk) : null;
     this.relay = new Relay(info.relay, sk);
     this.relay.onConnect = () => this.load();
     this.relay.onStatus = () => publish({ t: "buzz.status", status: buzzStatus() });
@@ -100,11 +143,18 @@ export class BuzzCommunity {
 
   view(m: Msg) {
     const p = this.store.people.get(m.pubkey);
-    return { ...m, from: p?.name ?? m.pubkey.slice(0, 8), picture: p?.picture, bot: p?.bot ?? false, mine: m.pubkey === this.me, reactions: this.store.reactionsOf(m.id) };
+    return { ...m, from: p?.name ?? m.pubkey.slice(0, 8), picture: p?.picture, bot: p?.bot ?? false, mine: !!this.user && m.pubkey === this.user, jeff: m.pubkey === this.me, reactions: this.store.reactionsOf(m.id) };
   }
 
-  /** Posts as Jeff. `root` makes it a reply in that thread (NIP-10 root + reply markers). */
+  /** Alex's connection, or NoUserKey. Never Jeff's: what Alex writes goes out under his own name or not at all. */
+  private asUser(): Relay {
+    if (!this.userRelay) throw new NoUserKey();
+    return this.userRelay;
+  }
+
+  /** Posts as Alex (his own key). `root` makes it a reply in that thread (NIP-10 root + reply markers). */
   async send(channel: string, text: string, root?: string): Promise<Msg> {
+    const relay = this.asUser();
     const ch = this.store.channels.get(channel);
     if (!ch) throw new Error(`unknown Buzz channel ${channel}`);
     text = text.trim();
@@ -119,11 +169,11 @@ export class BuzzCommunity {
     const low = text.toLowerCase();
     for (const pk of ch.members) {
       const name = this.store.people.get(pk)?.name?.trim().toLowerCase();
-      if (!name || pk === this.me) continue;
+      if (!name || pk === this.user) continue;
       const i = low.indexOf("@" + name);
       if (i >= 0 && !/[\p{L}\p{N}_]/u.test(low[i + 1 + name.length] ?? "")) tags.push(["p", pk]);
     }
-    const ev = await this.relay.publish({ kind: 9, created_at: now(), tags, content: text });
+    const ev = await relay.publish({ kind: 9, created_at: now(), tags, content: text });
     // The relay may echo the event on the live subscription before OK arrives: then it is already stored.
     const m = this.store.message(ev) ?? this.store.get(ev.id);
     if (!m) throw new Error("Buzz hat die Nachricht nicht bestätigt");
@@ -132,21 +182,24 @@ export class BuzzCommunity {
   }
 
   async edit(id: string, text: string) {
+    const relay = this.asUser();
     const m = this.store.get(id);
-    if (!m || m.pubkey !== this.me) throw new Error("only Jeff's own messages can be edited");
-    await this.relay.publish({ kind: 40003, created_at: now(), tags: [["h", m.ch], ["e", id]], content: text.trim() });
+    if (!m || m.pubkey !== this.user) throw new Error("only your own messages can be edited");
+    await relay.publish({ kind: 40003, created_at: now(), tags: [["h", m.ch], ["e", id]], content: text.trim() });
   }
 
+  /** Alex's own message with his key; one of Jeff's with Jeff's key (Alex clicked it, it only removes). */
   async remove(id: string) {
     const m = this.store.get(id);
-    if (!m || m.pubkey !== this.me) throw new Error("only Jeff's own messages can be deleted");
-    await this.relay.publish({ kind: 5, created_at: now(), tags: [["h", m.ch], ["e", id]], content: "" });
+    if (!m || (m.pubkey !== this.user && m.pubkey !== this.me)) throw new Error("only your own or Jeff's messages can be deleted");
+    const relay = m.pubkey === this.me ? this.relay : this.asUser();
+    await relay.publish({ kind: 5, created_at: now(), tags: [["h", m.ch], ["e", id]], content: "" });
   }
 
   async react(target: string, emoji: string) {
     const m = this.store.get(target);
     if (!m) throw new Error("unknown message");
-    await this.relay.publish({ kind: 7, created_at: now(), tags: [["h", m.ch], ["e", target], ["p", m.pubkey]], content: emoji });
+    await this.asUser().publish({ kind: 7, created_at: now(), tags: [["h", m.ch], ["e", target], ["p", m.pubkey]], content: emoji });
   }
 
   /** Older history of one channel (the initial load keeps the most recent part only). */
@@ -169,14 +222,15 @@ const communities = new Map<string, BuzzCommunity>();
 let keyMissing = false;
 
 export function startBuzz() {
-  const sk = loadKey();
+  const sk = loadKey(config().buzz.keyEnv);
   if (!sk) {
     keyMissing = config().buzz.communities.length > 0;
     if (keyMissing) console.warn(`[buzz] no key in ${config().buzz.keyEnv}: Buzz is off`);
     return;
   }
+  const userSk = loadUserKey();
   for (const info of config().buzz.communities) {
-    const c = new BuzzCommunity(info, sk);
+    const c = new BuzzCommunity(info, sk, userSk);
     communities.set(info.id, c);
     c.relay.start().catch((e) => console.warn(`[buzz] ${info.id}: ${e.message}`));
   }
@@ -193,7 +247,7 @@ export const allCommunities = () => [...communities.values()];
 export function buzzStatus() {
   return {
     keyMissing,
-    communities: allCommunities().map((c) => ({ id: c.info.id, label: c.info.label, online: c.relay.online, loaded: c.loaded, error: c.relay.lastError, me: c.me })),
+    communities: allCommunities().map((c) => ({ id: c.info.id, label: c.info.label, online: c.relay.online, loaded: c.loaded, error: c.relay.lastError, me: c.me, user: c.user, userName: c.user ? (c.store.people.get(c.user)?.name ?? null) : null })),
   };
 }
 

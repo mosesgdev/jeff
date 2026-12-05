@@ -5,12 +5,12 @@ import { onLive, type LiveEvent } from "./live.ts";
 
 export type BuzzMsg = {
   id: string; ch: string; pubkey: string; at: number; text: string; root: string | null; mentions: string[];
-  edited?: number; deleted?: boolean; from: string; picture?: string; bot: boolean; mine: boolean;
+  edited?: number; deleted?: boolean; from: string; picture?: string; bot: boolean; mine: boolean; jeff?: boolean;
   reactions: Record<string, string[]>; replies?: number;
 };
 export type BuzzChannel = { id: string; name: string; dm: boolean; picture?: string; priv: boolean; member: boolean; lastAt: number; area: string | null };
 export type BuzzThreadSummary = { root: BuzzMsg; replies: number; lastAt: number; lastBy: string; people: string[] };
-export type BuzzStatus = { keyMissing: boolean; communities: { id: string; label: string; online: boolean; loaded: boolean; error: string | null; me: string }[] };
+export type BuzzStatus = { keyMissing: boolean; communities: { id: string; label: string; online: boolean; loaded: boolean; error: string | null; me: string; user: string | null; userName: string | null }[] };
 
 export const buzzStatus = () => get<BuzzStatus>("/api/buzz/status");
 export const buzzChannels = () => get<{ community: string; label: string; channels: BuzzChannel[] }[]>("/api/buzz/channels");
