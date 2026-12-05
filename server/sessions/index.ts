@@ -23,10 +23,26 @@ function update(harness: string, native: string, patch: Partial<SessionRecord> &
   if (!s) return;
   const { lastAnswer, ...rest } = patch;
   const before = s.state;
-  file.update((v) => Object.assign(v.sessions[id], rest, { updatedAt: Date.now() }));
+  const now = Date.now();
+  // Alex opens a closed session again by writing to it or with "Wieder öffnen" (both clear closedAt).
+  if (rest.state && rest.state !== "done" && s.closedAt && !("closedAt" in rest)) rest.closedAt = undefined;
+  if (rest.state && rest.state !== before) rest.stateAt = now;
+  file.update((v) => Object.assign(v.sessions[id], rest, { updatedAt: now }));
   publish({ t: "session.changed", session: file.value.sessions[id] });
   // A finished turn goes into the session's Buzz thread, as Jeff.
   if (lastAnswer && s.buzz && before !== "replied" && before !== "done") void postToThread(s, lastAnswer);
+}
+
+/** What a harness reports (a turn ended, a question, an error). A session Alex closed stays closed: a late
+ *  "turn ended" after the stop, or T3 re-reporting its list, must not bring it back into the Eingang. */
+function fromHarness(harness: string, native: string, patch: Partial<SessionRecord> & { lastAnswer?: string }) {
+  const s = file.value.sessions[sessionKey(harness, native)];
+  if (s?.state === "done" && s.closedAt) {
+    const { state, lastAnswer, ...rest } = patch;
+    if (Object.keys(rest).length) update(harness, native, rest);
+    return;
+  }
+  update(harness, native, patch);
 }
 
 async function postToThread(s: SessionRecord, text: string) {
@@ -85,6 +101,9 @@ export async function onThreadMessage(c: BuzzCommunity, m: Msg) {
 }
 onBuzzMessage((c, m) => void onThreadMessage(c, m));
 
+/** Tests only: a harness report, as the harness would send it. */
+export const _testReport = fromHarness;
+
 /** Tests only: put a session and its harness in place without starting anything. */
 export function _testSeed(h: Harness, s: SessionRecord) {
   harnesses.set(h.id, h);
@@ -137,16 +156,19 @@ export function startSessions() {
   // Before "replied" existed, a finished turn was stored as "done". Recent ones are open conversations.
   const recent = Date.now() - 3 * 86_400_000;
   file.update((v) => {
-    for (const s of Object.values(v.sessions)) if (s.state === "done" && !s.closedAt && s.updatedAt > recent) s.state = "replied";
+    for (const s of Object.values(v.sessions)) {
+      if (s.state === "done" && !s.closedAt && s.updatedAt > recent) s.state = "replied";
+      s.stateAt ??= s.updatedAt;
+    }
   });
   const hermes = new HermesHarness();
   const active = () => Object.values(file.value.sessions).filter((s) => s.harness === "hermes" && (s.state === "running" || s.state === "waiting")).map((s) => s.native);
-  hermes.bind((n, p) => update("hermes", n, p), active);
+  hermes.bind((n, p) => fromHarness("hermes", n, p), active);
   harnesses.set("hermes", hermes);
   for (const host of config().sessions?.t3 ?? []) {
     const t3 = new T3Harness(host);
     const mine = Object.values(file.value.sessions).filter((s) => s.harness === t3.id).map((s) => s.native);
-    t3.bind((n, p) => update(t3.id, n, p), mine);
+    t3.bind((n, p) => fromHarness(t3.id, n, p), mine);
     harnesses.set(t3.id, t3);
   }
 }
@@ -156,10 +178,10 @@ export const sessionList = () => Object.values(file.value.sessions).sort((a, b) 
 export async function startSession(req: StartRequest & { harness?: string }) {
   if (req.area && !config().areas.some((a) => a.id === req.area)) throw new HttpError(400, `unknown Bereich ${req.area}`);
   const { harness, folder, worktree } = placeOf(req);
-  const { native, profile } = await harness.start({ ...req, folder, worktree }, (n, p) => update(harness.id, n, p));
+  const { native, profile } = await harness.start({ ...req, folder, worktree }, (n, p) => fromHarness(harness.id, n, p));
   const id = sessionKey(harness.id, native);
   const now = Date.now();
-  file.update((v) => (v.sessions[id] = { id, harness: harness.id, native, area: req.area, title: req.title, state: "running", item: req.item ?? null, buzz: null, profile, createdAt: now, updatedAt: now }));
+  file.update((v) => (v.sessions[id] = { id, harness: harness.id, native, area: req.area, title: req.title, state: "running", stateAt: now, item: req.item ?? null, buzz: null, profile, createdAt: now, updatedAt: now }));
   publish({ t: "session.changed", session: file.value.sessions[id] });
   // Started from a Buzz thread: the session lives in that thread. Its replies so far are in the prompt, so
   // only what comes after the start is forwarded.

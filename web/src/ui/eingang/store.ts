@@ -1,9 +1,11 @@
 // What Alex did with Eingang items: done (and how), later, the chosen option, edits to a draft, thumbs,
-// and the one toast with its 8-second undo. The server keeps it (/api/eingang/state); localStorage is
-// only a fast first paint until the server's copy has loaded.
+// and the one toast with its 8-second undo. The server keeps it (/api/eingang/state) and tells every open
+// window of a change (live "eingang.changed"), so all windows and devices show the same state. localStorage
+// is only a fast first paint until the server's copy has loaded.
 // Sending is off in this version: a send is held 8 s (undo), then recorded as "not sent" (see commit()).
 import { useSyncExternalStore } from "react";
-import { answerSession } from "../../lib/sessions.ts";
+import { answerSession, closeSession, reopenSession } from "../../lib/sessions.ts";
+import { onLive } from "../../lib/live.ts";
 import { get, post } from "../../lib/api.ts";
 import { clock, toastText, type Done, type DoneKind, type Item } from "./model.ts";
 
@@ -122,12 +124,42 @@ const save = () => {
     if (!loaded) return; // pushed once the server's copy is in
     const ids = [...dirty];
     dirty.clear();
-    if (ids.length) post("/api/eingang/state", { items: Object.fromEntries(ids.map((id) => [id, state.items[id] ?? null])) }).catch(() => ids.forEach((id) => dirty.add(id)));
+    if (ids.length) post("/api/eingang/state", { from: ME, items: Object.fromEntries(ids.map((id) => [id, state.items[id] ?? null])) }).catch(() => ids.forEach((id) => dirty.add(id)));
   }, 200);
 };
+/** This window, so it can skip its own changes when the server echoes them. */
+const ME = Math.random().toString(36).slice(2);
+/** A change from another window or device. Items this window is still about to save keep its version. */
+onLive("eingang.changed", (e) => {
+  if (e.from === ME || !loaded) return;
+  const items = { ...state.items };
+  for (const [id, v] of Object.entries((e.items ?? {}) as Record<string, ItemState | null>)) {
+    if (dirty.has(id)) continue;
+    if (v === null) delete items[id];
+    else items[id] = v;
+  }
+  state = { ...state, items };
+  emit();
+  try {
+    localStorage.setItem(KEY, JSON.stringify(items));
+  } catch {
+    /* first paint only */
+  }
+});
+/** After a reconnect (the server restarted, the laptop slept) the server's copy is read again. */
+onLive("live.open", () => {
+  if (loaded) void sync(false);
+});
 /** The server's copy wins for every item it knows; items only this page has (older builds) go up. */
-get<{ items: Record<string, ItemState> }>("/api/eingang/state")
-  .then((r) => {
+const sync = (first: boolean) =>
+  get<{ items: Record<string, ItemState> }>("/api/eingang/state").then((r) => {
+    if (!first) {
+      const items = { ...r.items };
+      for (const id of dirty) if (state.items[id]) items[id] = state.items[id];
+      state = { ...state, items };
+      emit();
+      return;
+    }
     const local = state.items;
     for (const id of Object.keys(local)) if (!(id in r.items)) dirty.add(id);
     const items = { ...local, ...r.items };
@@ -141,10 +173,10 @@ get<{ items: Record<string, ItemState> }>("/api/eingang/state")
     loaded = true;
     emit();
     save();
-  })
-  .catch(() => {
-    loaded = true;
   });
+sync(true).catch(() => {
+  loaded = true;
+});
 
 export const useEin = () => useSyncExternalStore(subscribe, () => state);
 export const stOf = (id: string): ItemState => state.items[id] ?? {};
@@ -219,6 +251,13 @@ export function commit() {
         info(`Hat nicht geklappt: ${e?.message ?? e}`);
       });
   }
+  // A session's answer that Alex marks done here closes the session itself, so the Bereich, the session
+  // page and every other window show it as erledigt too.
+  if (isAnswer(it))
+    closeSession(it.session!).catch((e) => {
+      patch(it.id, { done: undefined });
+      info(`Hat nicht geklappt: ${e?.message ?? e}`);
+    });
   if (kind === "act" && it.sends) info("Nicht gesendet: Senden ist in dieser Version noch aus.");
   onFinal?.(it, kind);
 }
@@ -242,9 +281,21 @@ export function undo() {
   save();
   return p?.it.id ?? null;
 }
+/** An item that stands for a session's answer (see fromSession): its done is the session's own. */
+const isAnswer = (it: Item) => !!it.session && /^ses:.*:r\d+$/.test(it.id);
+
 export function reopen(id: string) {
   if (pending?.it.id === id) return undo();
   const s = stOf(id);
+  // Reopening a session's answer reopens the session; it comes back as a fresh item, so this one goes.
+  if (s.snap && isAnswer(s.snap)) {
+    reopenSession(s.snap.session!).catch((e) => info(`Hat nicht geklappt: ${e?.message ?? e}`));
+    state = { ...state, items: Object.fromEntries(Object.entries(state.items).filter(([k]) => k !== id)) };
+    dirty.add(id);
+    emit();
+    save();
+    return null;
+  }
   patch(id, { done: undefined, opt: s.done?.decided ? null : s.opt, work: s.done?.session ? undefined : s.work });
   return id;
 }

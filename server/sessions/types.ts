@@ -24,6 +24,9 @@ export type SessionRecord = {
   buzzSeen?: number;
   /** Hermes profile, for the page's gateway connection. */
   profile?: string;
+  /** When the state last changed: the Eingang keys its item on it, so what Alex did with one answer or
+   *  question (done, thumbs) stays with that one, and the next one comes in fresh. */
+  stateAt?: number;
   /** When Alex closed it ("Erledigt"). */
   closedAt?: number;
   /** Archived: out of every list, still in the registry. */

@@ -128,7 +128,9 @@ export function fromSession(s: Session): Item | null {
   // Jeff answered and the session waits for Alex's next word: one item that opens the session.
   if (s.state === "replied")
     return {
-      id: "ses:" + s.id + ":r" + s.updatedAt,
+      // Keyed on when this answer came in, not on the last change: a move or a preview update must not
+      // turn it into a new item and lose what Alex did with it.
+      id: "ses:" + s.id + ":r" + (s.stateAt ?? s.updatedAt),
       kind: "decision",
       title: `${s.title}: Antwort von Jeff`,
       logo: logoForHarness(s.harness),
@@ -148,7 +150,7 @@ export function fromSession(s: Session): Item | null {
   const approval = (s.preview ?? "").startsWith("Freigabe:");
   const question = s.preview?.trim() || "Die Session wartet auf dich.";
   return {
-    id: "ses:" + s.id,
+    id: "ses:" + s.id + (s.stateAt ? ":w" + s.stateAt : ""),
     kind: "decision",
     title: `${s.title} wartet auf deine Entscheidung`,
     logo: logoForHarness(s.harness),

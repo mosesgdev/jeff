@@ -4,6 +4,7 @@ import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { DATA } from "../core/config.ts";
 import { route } from "../core/http.ts";
+import { publish } from "../core/live.ts";
 
 const FILE = join(DATA, "eingang.json");
 type Items = Record<string, unknown>;
@@ -25,6 +26,8 @@ export function eingangRoutes() {
       else items[k] = v;
     }
     write();
+    // Every other open window (and device) takes the change over at once.
+    publish({ t: "eingang.changed", items: patch, from: typeof b?.from === "string" ? b.from : null });
     return { ok: true };
   });
 }

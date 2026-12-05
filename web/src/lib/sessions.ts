@@ -17,6 +17,8 @@ export type Session = {
   buzz?: { community: string; channel: string; root: string } | null;
   profile?: string;
   closedAt?: number;
+  /** When the state last changed (server/sessions/types.ts). */
+  stateAt?: number;
   archived?: boolean;
   createdAt: number;
   updatedAt: number;
