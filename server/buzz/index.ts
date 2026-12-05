@@ -124,7 +124,9 @@ export class BuzzCommunity {
       if (i >= 0 && !/[\p{L}\p{N}_]/u.test(low[i + 1 + name.length] ?? "")) tags.push(["p", pk]);
     }
     const ev = await this.relay.publish({ kind: 9, created_at: now(), tags, content: text });
-    const m = this.store.message(ev)!;
+    // The relay may echo the event on the live subscription before OK arrives: then it is already stored.
+    const m = this.store.message(ev) ?? this.store.get(ev.id);
+    if (!m) throw new Error("Buzz hat die Nachricht nicht bestätigt");
     this.push(m);
     return m;
   }
