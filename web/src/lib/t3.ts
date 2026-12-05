@@ -38,6 +38,12 @@ export function toMsgs(items: T3Item[]): ChatMsg[] {
       t.parts!.push({ t: "text", text: it.text });
       t.text = t.text ? `${t.text}\n\n${it.text}` : it.text;
     } else if (it.kind === "thinking") turn().parts!.push({ t: "think", text: it.text });
+    // A decided question stays in the transcript as what was decided; an open one is the card below.
+    else if (it.kind === "question") {
+      if (it.status !== "closed" || !it.answers) continue;
+      cur = null;
+      for (const [q, ans] of Object.entries(it.answers)) out.push({ role: "note", text: `Entschieden: ${ans}  ·  ${oneLine(q).slice(0, 90)}` });
+    }
     // T3's own question tool is the decision card below, not a step.
     else if (it.kind === "tool" && /^(AskUserQuestion|request_user_input)$/i.test(it.name)) continue;
     else if (it.kind === "tool") turn().parts!.push({ t: "tool", id: it.id, name: it.name, ctx: oneLine(it.input), done: it.status !== "running", failed: it.status === "failed", start: it.at } as Part);
