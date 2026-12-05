@@ -3,6 +3,8 @@
 import type { ServerResponse } from "node:http";
 import { HttpError, need, route } from "../core/http.ts";
 import { gmail, mailbox, mailboxes } from "./transport.ts";
+import { config } from "../core/config.ts";
+import { mailDb } from "./db.ts";
 import { listThreads, messageRow, patchLabels, search, threadMessages, threadRow, type Folder } from "./store.ts";
 import { inboxSplit } from "./needsYou.ts";
 import { mailStatus, syncNow } from "./sync.ts";
@@ -48,6 +50,25 @@ function replyRaw(o: { from: string; to: string[]; cc: string[]; subject: string
   return Buffer.from(lines.join("\r\n")).toString("base64url");
 }
 
+/**
+ * The Bereich a thread belongs to: the first area whose mail domains match someone who wrote in it
+ * (last writer first), else the area of the mailbox it arrived in. A forward keeps its sender's Bereich.
+ */
+function areaOf(box: string, thread: string, lastAddr: string): string | null {
+  const rules = config().areas.flatMap((a) => (a.mail ?? []).map((m) => ({ area: a.id, m: m.toLowerCase().replace(/^@/, "") })));
+  const fallback = mailboxes().find((b) => b.id === box)?.area ?? null;
+  if (!rules.length) return fallback;
+  const senders = (mailDb().prepare("select from_addr from message where box=? and thread=? and is_me=0 order by at desc").all(box, thread) as { from_addr: string }[]).map((r) => r.from_addr);
+  for (const addr of [lastAddr, ...senders]) {
+    const a = (addr ?? "").toLowerCase();
+    const domain = a.split("@")[1] ?? "";
+    const hit = rules.find((r) => (r.m.includes("@") ? a === r.m : domain === r.m || domain.endsWith("." + r.m)));
+    if (hit) return hit.area;
+  }
+  return fallback;
+}
+const withArea = <T extends { box: string; id: string; last_addr: string }>(rows: T[]) => rows.map((r) => ({ ...r, area: areaOf(r.box, r.id, r.last_addr) }));
+
 const PRIVATE_HOST = /^(localhost|127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|169\.254\.|\[?::1|0\.)/;
 
 export function mailRoutes() {
@@ -55,7 +76,7 @@ export function mailRoutes() {
 
   route("GET", "/api/mail/eingang", (req) => {
     const { items, quiet } = inboxSplit(boxesOf(req.query), Number(req.query.get("days") ?? 14));
-    return { items, quiet };
+    return { items: withArea(items), quiet };
   });
 
   route("GET", "/api/mail/threads", (req) => {
@@ -63,7 +84,7 @@ export function mailRoutes() {
     if (!FOLDERS.includes(folder)) throw new HttpError(400, "unknown folder");
     const q = req.query.get("q");
     const boxes = boxesOf(req.query);
-    return q ? search(boxes, q) : listThreads(boxes, folder, Math.min(200, Number(req.query.get("limit") ?? 60)), Number(req.query.get("before") ?? 0) || undefined);
+    return withArea(q ? search(boxes, q) : listThreads(boxes, folder, Math.min(200, Number(req.query.get("limit") ?? 60)), Number(req.query.get("before") ?? 0) || undefined));
   });
 
   route("GET", "/api/mail/:box/thread/:id", (req) => {

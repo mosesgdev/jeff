@@ -8,7 +8,11 @@ export const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 export const DATA = process.env.JEFF_DATA ?? join(ROOT, "data");
 
 /** A Bereich: one room of work or life. Its Buzz channel carries its sessions (threads). */
-export type Area = { id: string; label: string; logo?: string; buzz?: { community: string; channel: string } };
+export type Area = {
+  id: string; label: string; logo?: string; buzz?: { community: string; channel: string };
+  /** Mail from these domains (or addresses) belongs here, whichever mailbox it arrived in. */
+  mail?: string[];
+};
 export type Community = { id: string; label: string; relay: string; logo?: string };
 export type Mailbox = { id: string; label: string; email: string; account: string; area: string; mode: "live" | "bundle" | "hidden" };
 export type T3Host = { id: string; label: string; url: string; tokenFile: string };

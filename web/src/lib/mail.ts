@@ -6,6 +6,8 @@ import { onLive } from "./live.ts";
 
 export type MailThread = {
   box: string; id: string; subject: string; last_at: number; last_from: string; last_addr: string; snippet: string;
+  /** The Bereich, from who wrote (area mail domains), else the mailbox. */
+  area?: string | null;
   msg_count: number; unread: number; starred: number; in_inbox: number; has_attach: number; labels: string; last_is_me: number;
 };
 export type MailMessage = {
