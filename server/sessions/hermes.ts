@@ -4,7 +4,6 @@
 import { gatewayClient, type GwEvent } from "../hermes/client.ts";
 import { DEFAULT_PROFILE } from "../hermes/runtime.ts";
 import { stripNote } from "../hermes/note.ts";
-import { storedMessages } from "../hermes/rest.ts";
 import { fileRef } from "../../web/src/lib/fileref.ts";
 import type { Harness, SessionRecord, StartRequest, Upload } from "./types.ts";
 
@@ -44,6 +43,8 @@ export class HermesHarness implements Harness {
   private open = new Map<string, { kind: "clarify" | "approval"; id: string; gen: number }>();
   /** Sessions whose turn the server is following right now (message.start seen, not yet complete). */
   private turning = new Set<string>();
+  /** A session's stored turns (REST or gateway, whichever this server can use); set by the session list. */
+  messages: (native: string, profile?: string) => Promise<{ role: "user" | "assistant"; text: string }[]> = async () => [];
 
   constructor(profile = DEFAULT_PROFILE) {
     this.profile = profile;
@@ -144,8 +145,7 @@ export class HermesHarness implements Harness {
 
   async lastTurn(native: string, profile?: string) {
     if (this.turning.has(native) || this.open.has(native)) return null;
-    if (profile && profile !== this.profile) return null;
-    const msgs = await storedMessages(native);
+    const msgs = await this.messages(native, profile);
     const last = msgs[msgs.length - 1];
     if (!last) return null;
     // Jeff's answer is everything he said since Alex's last message.

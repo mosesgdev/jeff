@@ -164,7 +164,7 @@ onBuzzMessage((c, m) => void onThreadMessage(c, m));
 
 /* ---------- Reconcile: the card is the session's current state, not a snapshot ----------
  * Turns Alex has in the page go over its own live connection, so the server's harness never hears them.
- * Every 30 s (and when the app comes to the front) open Hermes sessions are checked against what Hermes
+ * Every minute (and when the app comes to the front) open Hermes sessions are checked against what Hermes
  * stored: a newer answer replaces the card's text and choices; Alex's own last message means the ball is
  * with Jeff, so the card leaves "Braucht dich". */
 export function reconcilePatch(s: SessionRecord, last: { role: "user" | "assistant"; text: string } | null): (Partial<SessionRecord> & { lastAnswer?: string }) | null {
@@ -254,9 +254,10 @@ export function startSessions() {
   const hermes = new HermesHarness();
   const active = () => Object.values(file.value.sessions).filter((s) => s.harness === "hermes" && (s.state === "running" || s.state === "waiting")).map((s) => s.native);
   hermes.bind((n, p) => fromHarness("hermes", n, p), active);
+  hermes.messages = (n, profile) => (!process.env[config().hermes.apiKeyEnv] ? gatewayMessages(n, profile) : storedMessages(n));
   harnesses.set("hermes", hermes);
   setTimeout(() => void reconcileSessions(), 5_000).unref?.();
-  setInterval(() => void reconcileSessions(), 30_000).unref?.();
+  setInterval(() => void reconcileSessions(), 60_000).unref?.();
   for (const host of config().sessions?.t3 ?? []) {
     const t3 = new T3Harness(host);
     const mine = Object.values(file.value.sessions).filter((s) => s.harness === t3.id).map((s) => s.native);
