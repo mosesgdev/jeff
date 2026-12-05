@@ -72,6 +72,8 @@ const server = createServer(async (req, res) => {
   serveStatic(path, res);
 });
 
+// Big uploads (/api/uploads) can take longer than Node's 5-minute default.
+server.requestTimeout = 0;
 attachHermesBridge(server, port);
 server.listen(port, host, () => {
   console.log(`[jeff] http://${host}:${port}`);

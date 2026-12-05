@@ -7,6 +7,7 @@
 // the predecessor kept a 1,300-line store with named chats, snapshots and watchdogs; Jeff's sessions are created
 // by the server, so the page only resumes, follows and answers.
 import { useSyncExternalStore } from "react";
+import { fileRef } from "./fileref.ts";
 
 const NOTE_MARKER = "\n\n[Jeff · App]\n";
 const stripNote = (t: string) => t.split(NOTE_MARKER)[0];
@@ -283,7 +284,9 @@ export function useChat(sid: string | null, profile = "default"): Chat | null {
 }
 
 /** A file for the next message, read in the page: data URL (with its name) plus what to show. */
-export type Attachment = { name: string; url: string; image: boolean };
+/** A file Alex attaches: small pictures go inline (data URL); anything else is uploaded to mini1 first
+ *  (/api/uploads, any size) and Jeff gets its path there. */
+export type Attachment = { name: string; url: string; image: boolean; path?: string; size?: number };
 
 async function runtime(sid: string) {
   return runtimeOf.get(sid) ?? (await load(sid, chat(sid).profile), runtimeOf.get(sid)!);
@@ -297,7 +300,9 @@ async function stage(sid: string, rt: string, atts: Attachment[]) {
   for (const [i, a] of atts.entries()) {
     if (atts.length > 1) set(sid, { status: `lädt Anhang ${i + 1} von ${atts.length}` });
     const m = a.image && a.url.match(/^data:image\/(\w+)[^,]*;base64,(.+)$/);
-    if (m) {
+    if (a.path) {
+      refs.push(fileRef(a));
+    } else if (m) {
       const r = await g.rpc<any>("image.attach_bytes", { session_id: rt, content_base64: m[2], filename: a.name }, 120_000);
       if (r?.path) imgs.push(`@image:${/\s/.test(r.path) ? "`" + r.path + "`" : r.path}`);
     } else {

@@ -2,10 +2,12 @@
 // so the chat can show them. Only regular files of preview-safe types inside a Hermes cache folder
 // (~/.hermes/cache, ~/.hermes/profiles/<name>/cache) or a folder named in JEFF_MEDIA_ROOTS; never
 // dotfiles or key material. HTML is served as a download, never as a page on Jeff's origin.
-import { createReadStream } from "node:fs";
-import { realpath, stat } from "node:fs/promises";
+import { createReadStream, createWriteStream } from "node:fs";
+import { mkdir, realpath, rm, stat } from "node:fs/promises";
+import { randomUUID } from "node:crypto";
+import { pipeline } from "node:stream/promises";
 import { homedir } from "node:os";
-import { extname, sep } from "node:path";
+import { extname, join, sep } from "node:path";
 import { HttpError, route } from "../core/http.ts";
 
 const HOME = homedir();
@@ -41,7 +43,27 @@ export async function resolveMedia(raw: string): Promise<{ path: string; type: s
   return st.isFile() ? { path: real, type, size: st.size } : null;
 }
 
+/** Where a file Alex attaches in Jeff lands, any size, streamed to disk: inside Hermes' cache, so Jeff
+ *  (Hermes, same machine) reads it by path and the chat can show it through /api/media. */
+export const UPLOADS = join(HOME, ".hermes/cache/jeff-uploads");
+
 export function mediaRoutes() {
+  /** POST /api/uploads?name=: the request body is the file, streamed (no size limit). */
+  route("POST", "/api/uploads", async (req, res) => {
+    const name = (req.query.get("name") ?? "datei").replace(/[^\w.\- äöüÄÖÜß()]+/g, "_").replace(/^\.+/, "").slice(0, 120) || "datei";
+    await mkdir(UPLOADS, { recursive: true });
+    const path = join(UPLOADS, `${new Date().toISOString().slice(0, 10)}-${randomUUID().slice(0, 8)}-${name}`);
+    try {
+      await pipeline(req, createWriteStream(path));
+    } catch (e) {
+      await rm(path, { force: true });
+      throw new HttpError(400, `Upload abgebrochen: ${(e as Error).message}`);
+    }
+    const size = (await stat(path)).size;
+    res.writeHead(200, { "Content-Type": "application/json; charset=utf-8" });
+    res.end(JSON.stringify({ path, name, size }));
+  });
+
   route("GET", "/api/media", async (req, res) => {
     const f = await resolveMedia(req.query.get("path") ?? "");
     if (!f) throw new HttpError(404, "not available");

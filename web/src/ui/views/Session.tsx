@@ -3,6 +3,7 @@
 // approvals are answered in place, text mid-turn steers. A T3 Code session streams its transcript from the
 // MacBook (lib/t3.ts) in the same shape; its side column shows the work: machine, worktree, changes, PR.
 import { useEffect, useMemo, useRef, useState } from "react";
+import { attach, fresh, INLINE_BYTES } from "../../lib/attach.ts";
 import { answer, sendChat, stopChat, useChat, type Attachment, type ChatMsg } from "../../lib/hermes.ts";
 import { closeSession, reopenSession, sendToSession, stopSession, type Session } from "../../lib/sessions.ts";
 import { useContextMenu } from "../ContextMenu.tsx";
@@ -98,15 +99,7 @@ const saveDraft = (id: string, v: string) => {
   }
 };
 
-const MAX_FILES = 6;
-const MAX_BYTES = 20 * 1024 * 1024; // stays under the 32 MB WebSocket frame once base64-encoded
-const readFile = (f: File) =>
-  new Promise<Attachment>((ok, bad) => {
-    const r = new FileReader();
-    r.onload = () => ok({ name: f.name || "datei", url: String(r.result), image: /^image\//.test(f.type) });
-    r.onerror = () => bad(r.error);
-    r.readAsDataURL(f);
-  });
+const MAX_FILES = 20;
 
 /** `onClose`: the session sits in the thread pane beside its Bereich, so it gets a close instead of the way back. */
 export function SessionView({ id, known, all, areas, menuAreas, agent, origin, onArea, onOrigin, onClose, onBuzz, onJump, onSession }: { id: string; known?: Session; all?: Session[]; areas: AreaLook[]; menuAreas?: AreaLook[]; agent: string; origin?: Item; onArea: (id: string) => void; onOrigin: () => void; onClose?: () => void; onBuzz?: (s: Session) => void; onJump?: (j: Jump) => void; onSession?: (id: string) => void }) {
@@ -144,12 +137,19 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
     const far = el.scrollHeight - el.scrollTop - el.clientHeight > 240;
     if (far !== away) setAway(far);
   };
+  const [uploading, setUploading] = useState<string[]>([]);
   const addFiles = (files: File[]) => {
-    const big = files.filter((f) => f.size > MAX_BYTES);
-    setErr(big.length ? `Zu groß (höchstens 20 MB): ${big.map((f) => f.name).join(", ")}` : "");
-    Promise.all(files.filter((f) => f.size <= MAX_BYTES).map(readFile))
-      .then((got) => setAtts((a) => [...a, ...got].slice(0, MAX_FILES)))
-      .catch((e: Error) => setErr(e.message));
+    // The same file can arrive twice (picker and drop, or a double event): once is enough.
+    const add = fresh(files, atts);
+    setErr("");
+    for (const f of add) {
+      const inline = /^image\//.test(f.type) && f.size <= INLINE_BYTES;
+      if (!inline) setUploading((u) => [...u, f.name]);
+      attach(f)
+        .then((a) => setAtts((x) => [...x, a].slice(0, MAX_FILES)))
+        .catch((e: Error) => setErr(e.message))
+        .finally(() => !inline && setUploading((u) => u.filter((n) => n !== f.name)));
+    }
   };
   // In a T3 session, "PR #1928" in the text links to its PR when Jeff knows it.
   const pr = t3 ? t3Work.work?.pr : null;
@@ -350,8 +350,9 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
             meta={running || waiting ? meta : undefined}
             className="rd-scomp"
             attach={hermes ? () => file.current?.click() : undefined}
-            onFiles={hermes ? addFiles : undefined}
-            canSend={atts.length > 0}
+            onFiles={hermes ? addFiles : () => setErr("T3 nimmt noch keine Dateien an.")}
+            canSend={atts.length > 0 && !uploading.length}
+            disabled={uploading.length > 0}
             stop={running ? stop : undefined}
             above={
               pr && !atts.length ? (
@@ -366,8 +367,14 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
                   <span className="rd-i3">Auf GitHub</span>
                   <Icon name="ext" size={12} />
                 </a>
-              ) : atts.length > 0 && (
+              ) : (atts.length > 0 || uploading.length > 0) && (
                 <div className="rd-achips">
+                  {uploading.map((n, k) => (
+                    <span key={"u" + k} className="rd-achip" title={n}>
+                      <Icon name="doc" size={13} />
+                      <span className="rd-tr">{n} · lädt hoch …</span>
+                    </span>
+                  ))}
                   {atts.map((a, k) => (
                     <span key={k} className={"rd-achip" + (a.image ? " img" : "")} title={a.name}>
                       {a.image ? <img src={a.url} alt="" /> : <><Icon name="doc" size={13} /><span className="rd-tr">{a.name}</span></>}

@@ -4,6 +4,7 @@
 import { gatewayClient, type GwEvent } from "../hermes/client.ts";
 import { DEFAULT_PROFILE } from "../hermes/runtime.ts";
 import { stripNote } from "../hermes/note.ts";
+import { fileRef } from "../../web/src/lib/fileref.ts";
 import type { Harness, SessionRecord, StartRequest, Upload } from "./types.ts";
 
 const oneLine = (s: string, n = 200) => stripNote(s).replace(/\s+/g, " ").trim().slice(0, n);
@@ -18,7 +19,8 @@ async function withFiles(profile: string, rt: string, text: string, files: Uploa
   const imgs: string[] = [];
   const refs: string[] = [];
   for (const f of files) {
-    if (/^image\//.test(f.mime)) {
+    if (f.path) refs.push(fileRef(f));
+    else if (/^image\//.test(f.mime)) {
       const r = await gw.rpc<any>("image.attach_bytes", { session_id: rt, content_base64: f.data, filename: f.name }, 120_000);
       if (r?.path) imgs.push(`@image:${/\s/.test(r.path) ? "`" + r.path + "`" : r.path}`);
     } else {

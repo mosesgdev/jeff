@@ -20,12 +20,18 @@ import { cleanLine } from "./preview.ts";
 import { storedMessages } from "../hermes/rest.ts";
 import { gatewayClient } from "../hermes/client.ts";
 import { stripNote } from "../hermes/note.ts";
+import { UPLOADS } from "../hermes/media.ts";
 
-/** Pictures and files sent with a message: at most 10, each with a name, a type and base64 data. */
+/** Pictures and files sent with a message: at most 20, each with a name, a type and base64 data or an upload path. */
 function uploads(v: unknown): Upload[] {
   if (v == null) return [];
-  if (!Array.isArray(v) || v.length > 10) throw new HttpError(400, "files: bis zu 10 Anhänge");
+  if (!Array.isArray(v) || v.length > 20) throw new HttpError(400, "files: bis zu 20 Anhänge");
   return v.map((f: any) => {
+    // Big files went to /api/uploads first; only paths in that folder are taken.
+    if (typeof f?.name === "string" && typeof f?.path === "string") {
+      if (!f.path.startsWith(UPLOADS + "/") || f.path.includes("/../")) throw new HttpError(400, "files: path liegt nicht in den Uploads");
+      return { name: f.name.slice(0, 200) || "Anhang", mime: typeof f.mime === "string" ? f.mime : "application/octet-stream", data: "", path: f.path, size: typeof f.size === "number" ? f.size : undefined };
+    }
     if (typeof f?.name !== "string" || typeof f?.data !== "string" || !f.data) throw new HttpError(400, "files: name und data fehlen");
     return { name: f.name.slice(0, 200) || "Anhang", mime: typeof f.mime === "string" ? f.mime : "application/octet-stream", data: f.data };
   });

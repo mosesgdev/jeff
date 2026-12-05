@@ -42,7 +42,8 @@ export type SessionRecord = {
 /** `thread`: an existing Buzz thread the session takes over (started from that thread): Jeff answers there
  *  instead of opening a new thread in the Bereich's channel. */
 /** A picture or file sent with a message (base64, as the phone sends it). */
-export type Upload = { name: string; mime: string; data: string };
+/** base64 `data`, or the `path` of a file already streamed to /api/uploads (any size). */
+export type Upload = { name: string; mime: string; data: string; path?: string; size?: number };
 
 export type StartRequest = { area: string | null; title: string; prompt: string; files?: Upload[]; item?: string | null; folder?: string; worktree?: string; thread?: { community: string; channel: string; root: string } | null };
 

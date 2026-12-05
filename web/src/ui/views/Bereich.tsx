@@ -7,6 +7,8 @@ import { archiveSession, closeSession, deleteSession, harnessLabel as hl, moveSe
 import { QuickButtons, QuickReply, useQuickAnswer } from "./QuickAnswer.tsx";
 import { useContextMenu, type CtxItem } from "../ContextMenu.tsx";
 import type { AreaLook } from "../areas.ts";
+import { fileRef, fresh, upload } from "../../lib/attach.ts";
+import type { Attachment } from "../../lib/hermes.ts";
 import { startSession } from "../data.ts";
 import { info } from "../eingang/store.ts";
 import { Button, Composer, Dot, Icon, IconButton, Menu, MenuItem, Swatch, cx, useDismiss } from "../ui.tsx";
@@ -63,6 +65,19 @@ export function Bereich({ area, areas, sessions, agent, fromEingang, onSession, 
   // Jeff's page the repo picks the Bereich (one repo belongs to one Bereich, so nothing is offered twice).
   const t3Areas = areas.filter((a) => a.repo);
   const [t3, setT3] = useState<string | null>(null); // the Bereich whose repo a T3 session works in
+  // Files for the new session: uploaded to mini1 right away (any size), named by path in the first message.
+  const [atts, setAtts] = useState<Attachment[]>([]);
+  const [uploading, setUploading] = useState<string[]>([]);
+  const fileIn = useRef<HTMLInputElement>(null);
+  const addFiles = (files: File[]) => {
+    for (const f of fresh(files, atts)) {
+      setUploading((u) => [...u, f.name]);
+      upload(f, f.name)
+        .then((a) => setAtts((x) => [...x, a]))
+        .catch((e: Error) => info(e.message))
+        .finally(() => setUploading((u) => u.filter((n) => n !== f.name)));
+    }
+  };
   useEffect(() => setT3(null), [area.id]);
   const start = async (raw: string) => {
     let t = raw;
@@ -74,8 +89,12 @@ export function Bereich({ area, areas, sessions, agent, fromEingang, onSession, 
       if (!t.trim()) return setT3(target);
     }
     setText("");
+    const files = atts;
     try {
-      const r = await startSession({ title: t.split(/\s+/).slice(0, 8).join(" "), area: target ?? (area.id || null), prompt: t, ...(target ? { harness: "t3" } : {}) });
+      if (target && files.length) throw new Error("T3 nimmt noch keine Dateien. Nimm Hermes oder schick sie in der Session.");
+      const prompt = files.length ? `${t.trim() || "Schau dir die angehängten Dateien an."}\n\n${files.map(fileRef).join("\n")}` : t;
+      const r = await startSession({ title: (t.trim() || files[0]?.name || "Datei").split(/\s+/).slice(0, 8).join(" "), area: target ?? (area.id || null), prompt, ...(target ? { harness: "t3" } : {}) });
+      setAtts([]);
       onSession(r.id);
     } catch (e) {
       setText(t);
@@ -182,13 +201,38 @@ export function Bereich({ area, areas, sessions, agent, fromEingang, onSession, 
       )}
       {ctx.node}
       <span className="rd-sp" />
+      <input ref={fileIn} type="file" multiple hidden onChange={(e) => (e.target.files && addFiles(Array.from(e.target.files)), (e.target.value = ""))} />
       <Composer
         placeholder={t3 ? `Auftrag für T3 in ${areas.find((a) => a.id === t3)?.repo}` : `Schreib ${agent} in ${area.name}`}
         value={text}
         onChange={(v) => (setText(v), !t3 && /^\/t3\s/i.test(v) && (overview ? t3Areas.length === 1 : !!area.repo) && (setT3(overview ? t3Areas[0].id : area.id), setText(v.replace(/^\/t3\s/i, ""))))}
         multiline
         onSend={(t) => void start(t)}
-        attach={() => info("Anhänge kommen später.")}
+        attach={() => fileIn.current?.click()}
+        onFiles={addFiles}
+        canSend={atts.length > 0 && !uploading.length}
+        disabled={uploading.length > 0}
+        above={
+          (atts.length > 0 || uploading.length > 0) && (
+            <div className="rd-achips">
+              {uploading.map((n, k) => (
+                <span key={"u" + k} className="rd-achip" title={n}>
+                  <Icon name="doc" size={13} />
+                  <span className="rd-tr">{n} · lädt hoch …</span>
+                </span>
+              ))}
+              {atts.map((a, k) => (
+                <span key={k} className="rd-achip" title={a.name}>
+                  <Icon name="doc" size={13} />
+                  <span className="rd-tr">{a.name}</span>
+                  <button type="button" aria-label="Entfernen" onClick={() => setAtts(atts.filter((_, j) => j !== k))}>
+                    <Icon name="x" size={11} />
+                  </button>
+                </span>
+              ))}
+            </div>
+          )
+        }
         tool={(overview ? t3Areas.length > 0 : !!area.repo) ? <HarnessPick areas={overview ? t3Areas : [area]} value={t3} onChange={setT3} /> : undefined}
         meta={t3 ? `Neue T3-Session · ${areas.find((a) => a.id === t3)?.repo} · eigener Worktree auf dem MacBook` : `Neue Session in ${area.name}${(overview ? t3Areas.length : area.repo) ? " · /t3 startet in T3" : ""}`}
       />
