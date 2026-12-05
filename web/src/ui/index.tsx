@@ -345,6 +345,11 @@ function Frame({ ws }: { ws: JeffConfig }) {
     if (s?.area && areas.some((a) => a.id === s.area)) return setView(`bereich:${s.area}|${id}`);
     setView(s ? `jeff|${id}` : `session:${id}`);
   };
+  // A link or an Eingang item that opens a session by id lands beside its Bereich too, once Jeff knows it.
+  useEffect(() => {
+    if (view.startsWith("session:") && session) toSession(session.id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [view, session?.id]);
   const pane = paneId ? (
     <SessionView all={sessions} onSession={toSession} key={paneId} id={paneId} known={session} areas={areas} menuAreas={[jeffArea, ...areas]} onBuzz={openThreadInBuzz} onJump={jump} agent={ws.agent.name} origin={originOf(paneId)} onArea={(id) => setView(`bereich:${id}`)} onOrigin={() => setView("eingang")} onClose={() => setView(base)} />
   ) : null;

@@ -2,7 +2,7 @@
 // page's own gateway connection (lib/hermes.ts): the transcript streams, tool steps fold, questions and
 // approvals are answered in place, text mid-turn steers. A T3 Code session streams its transcript from the
 // MacBook (lib/t3.ts) in the same shape; its side column shows the work: machine, worktree, changes, PR.
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { answer, sendChat, stopChat, useChat, type Attachment, type ChatMsg } from "../../lib/hermes.ts";
 import { closeSession, reopenSession, sendToSession, stopSession, type Session } from "../../lib/sessions.ts";
 import { useContextMenu } from "../ContextMenu.tsx";
@@ -11,7 +11,7 @@ import type { AreaLook } from "../areas.ts";
 import type { Item } from "../eingang/model.ts";
 import { Button, Composer, Dot, Icon, IconButton, JeffAvatar, Logo, Swatch, type JeffMode } from "../ui.tsx";
 import { Ask } from "./chat/Ask.tsx";
-import { JumpContext, ZoomImg, type Jump } from "./chat/Rich.tsx";
+import { JumpContext, MediaSrcContext, ZoomImg, type Jump } from "./chat/Rich.tsx";
 import { AgentTurn, SteerTag } from "./chat/Turn.tsx";
 import "./chat/chat.css";
 import { harnessLabel, isT3, sessionMenu } from "./Bereich.tsx";
@@ -120,9 +120,11 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
   const t3Busy = t3 && (s?.state === "running" || t3s?.chat.state === "running");
   const t3Work = useT3Work(t3 ? id : null, !!t3Busy, t3s?.items.filter((x) => x.kind === "tool" && x.status !== "running").length);
   // The side column: the team (Jeff and his subagents), files, earlier sessions. Remembered per device.
+  // T3 keeps its own setting: its column is the work (worktree, changes, PR), shown unless hidden there.
+  const sideKey = t3 ? SIDE_KEY + "-t3" : SIDE_KEY;
   const [side, setSideState] = useState(() => {
     try {
-      return localStorage.getItem(SIDE_KEY) !== "0";
+      return localStorage.getItem(sideKey) !== "0";
     } catch {
       return true;
     }
@@ -130,7 +132,7 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
   const setSide = (v: boolean) => {
     setSideState(v);
     try {
-      localStorage.setItem(SIDE_KEY, v ? "1" : "0");
+      localStorage.setItem(sideKey, v ? "1" : "0");
     } catch {
       /* a convenience */
     }
@@ -164,7 +166,15 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
       .then((got) => setAtts((a) => [...a, ...got].slice(0, MAX_FILES)))
       .catch((e: Error) => setErr(e.message));
   };
-  const ownMsgs: ChatMsg[] = chat?.msgs ?? [];
+  // In a T3 session, "PR #1928" in the text links to its PR when Jeff knows it.
+  const pr = t3 ? t3Work.work?.pr : null;
+  const prLink = (t: string) => (pr ? t.replace(new RegExp(`(?<!\\[)\\bPR #${pr.number}\\b`, "g"), `[PR #${pr.number}](${pr.url})`) : t);
+  const ownMsgs: ChatMsg[] = useMemo(
+    () => (pr ? (chat?.msgs ?? []).map((m) => (m.role !== "assistant" ? m : { ...m, text: prLink(m.text), parts: m.parts?.map((x) => (x.t === "text" ? { ...x, text: prLink(x.text) } : x)) })) : (chat?.msgs ?? [])),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [chat?.msgs, pr?.number, pr?.url],
+  );
+  const mediaSrc = useMemo(() => (t3 ? (src: string) => `/api/sessions/${encodeURIComponent(id)}/file?path=${encodeURIComponent(src)}` : null), [t3, id]);
   // A subagent's first turn is its brief (CONTEXT/TASK); the goal already heads the view.
   const msgs: ChatMsg[] = peek ? (peekChat?.msgs ?? []).filter((m, i) => !(i === 0 && m.role === "user")) : ownMsgs;
   const live = chat ? chat.state : null;
@@ -266,6 +276,7 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
         <div className="rd-ses-c">
           <div className="rd-scr" ref={box} onScroll={onScroll}>
             <JumpContext.Provider value={onJump ?? null}>
+            <MediaSrcContext.Provider value={mediaSrc}>
             <div className="rd-chat">
               {peek && (
                 <div className="rd-peek">
@@ -322,6 +333,7 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
               )}
               {(err || chat?.error) && <p className="rd-ses-err">{err || chat?.error}</p>}
             </div>
+            </MediaSrcContext.Provider>
             </JumpContext.Provider>
           </div>
           {away && (
@@ -351,7 +363,19 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
             canSend={atts.length > 0}
             stop={running ? stop : undefined}
             above={
-              atts.length > 0 && (
+              pr && !atts.length ? (
+                <a className="rd-prcard" href={pr.url} target="_blank" rel="noreferrer">
+                  <Icon name="branch" size={14} />
+                  <span className="rd-tr">
+                    PR #{pr.number}
+                    {pr.draft ? " · Entwurf" : pr.state === "MERGED" ? " · gemergt" : pr.state === "CLOSED" ? " · geschlossen" : " · offen"}
+                  </span>
+                  {pr.checks && <span className={"rd-prc " + pr.checks}>{pr.checks === "pass" ? "Checks grün" : pr.checks === "fail" ? "Checks rot" : "Checks laufen"}</span>}
+                  <span className="rd-sp" />
+                  <span className="rd-i3">Auf GitHub</span>
+                  <Icon name="ext" size={12} />
+                </a>
+              ) : atts.length > 0 && (
                 <div className="rd-achips">
                   {atts.map((a, k) => (
                     <span key={k} className={"rd-achip" + (a.image ? " img" : "")} title={a.name}>

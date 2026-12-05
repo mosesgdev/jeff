@@ -15,6 +15,9 @@ import { Icon, Logo } from "../../ui.tsx";
 export type Jump = { to: "buzz"; channel: string; thread?: string } | { to: "mail"; from?: string; text?: string } | { to: "url"; url: string; title?: string };
 export const JumpContext = createContext<((j: Jump) => void) | null>(null);
 
+/** How a Markdown image's src is fetched: a T3 session's local paths (/Users/…) come from its machine. */
+export const MediaSrcContext = createContext<((src: string) => string) | null>(null);
+
 type Attrs = Record<string, string>;
 /** key="value" pairs; a value may hold anything but a double quote. */
 export function parseAttrs(s: string): Attrs {
@@ -86,7 +89,7 @@ export function CopyButton({ text, label = "Kopieren", tip }: { text: () => stri
 }
 
 /** A picture that opens large on click; Esc or a click outside closes it. */
-export function ZoomImg({ src, alt = "", className }: { src: string; alt?: string; className?: string }) {
+export function ZoomImg({ src, alt = "", className, onError }: { src: string; alt?: string; className?: string; onError?: () => void }) {
   const [open, setOpen] = useState(false);
   useEffect(() => {
     if (!open) return;
@@ -96,7 +99,7 @@ export function ZoomImg({ src, alt = "", className }: { src: string; alt?: strin
   }, [open]);
   return (
     <>
-      <img className={"rd-zimg " + (className ?? "")} src={src} alt={alt} onClick={() => setOpen(true)} />
+      <img className={"rd-zimg " + (className ?? "")} src={src} alt={alt} loading="lazy" onError={onError} onClick={() => setOpen(true)} />
       {open &&
         createPortal(
           <div className="rd rd-lbox" onClick={() => setOpen(false)}>
@@ -158,8 +161,25 @@ const MD: Components = {
     </a>
   ),
   pre: ({ children }) => <CodeBlock>{children}</CodeBlock>,
-  img: ({ src, alt }) => (typeof src === "string" ? <ZoomImg src={src} alt={alt ?? ""} /> : null),
+  img: ({ src, alt }) => (typeof src === "string" ? <MdMedia src={src} alt={alt ?? ""} /> : null),
 };
+
+const VIDEO = /\.(mp4|mov|webm)$/i;
+/** An image or video in Markdown; a path on another machine goes through MediaSrcContext. */
+function MdMedia({ src, alt }: { src: string; alt: string }) {
+  const resolve = useContext(MediaSrcContext);
+  const [bad, setBad] = useState(false);
+  const url = src.startsWith("/") && resolve ? resolve(src) : src;
+  if (bad)
+    return (
+      <span className="rd-mbad" title={src}>
+        <Icon name="doc" size={13} />
+        {alt || src.split("/").pop()} · nicht erreichbar
+      </span>
+    );
+  if (VIDEO.test(src)) return <video className="rd-zimg rd-mimg rd-mvid" src={url} controls preload="metadata" onError={() => setBad(true)} />;
+  return <ZoomImg className="rd-mimg" src={url} alt={alt} onError={() => setBad(true)} />;
+}
 const PLUGINS = [remarkGfm];
 
 export const Md = memo(function Md({ text }: { text: string }) {

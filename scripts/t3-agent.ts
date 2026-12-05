@@ -11,11 +11,12 @@
 //   POST /sessions/start      { folder, worktree?, title, prompt } -> { id, link }
 //   GET  /sessions/work?id    the thread's worktree: branch, changed files, the PR and its checks
 //   GET  /sessions/repos      the git repositories under ~/projects (the repo picker)
+//   GET  /sessions/file?path  an image or video a thread shows (T3 attachments, screenshots, tool results)
 //
 // The older Buzz agent of legacy-app-v2 keeps port 4321; this one is Jeff's own.
 import { execFile } from "node:child_process";
 import { timingSafeEqual } from "node:crypto";
-import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { createReadStream, existsSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { createServer, type IncomingMessage } from "node:http";
 import { homedir } from "node:os";
 import { basename, join } from "node:path";
@@ -186,6 +187,23 @@ const readJson = async (req: IncomingMessage) => {
   for await (const c of req) raw += c;
   return raw ? JSON.parse(raw) : {};
 };
+// The media a thread may show: images and videos only, and only from where T3 and its agents put them.
+const MEDIA: Record<string, string> = { png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", gif: "image/gif", webp: "image/webp", mp4: "video/mp4", mov: "video/quicktime", webm: "video/webm" };
+const MEDIA_ROOTS = [join(homedir(), ".t3/"), join(homedir(), ".claude-accounts/"), join(homedir(), ".claude/projects/"), join(homedir(), "projects/")];
+function mediaFile(path: string): { file: string; type: string; size: number } | null {
+  if (!path.startsWith("/")) return null;
+  let file: string;
+  try {
+    file = realpathSync(path);
+  } catch {
+    return null;
+  }
+  const type = MEDIA[file.split(".").pop()?.toLowerCase() ?? ""];
+  if (!type || !MEDIA_ROOTS.some((r) => file.startsWith(r))) return null;
+  const st = statSync(file);
+  return st.isFile() ? { file, type, size: st.size } : null;
+}
+
 const authed = (h: string | undefined) => {
   const a = Buffer.from(h ?? ""),
     b = Buffer.from(`Bearer ${TOKEN}`);
@@ -205,6 +223,12 @@ createServer(async (req, res) => {
       const id = url.searchParams.get("id") ?? "";
       if (splitId(id)[0] !== "t3") return reply(404, { error: "Session nicht gefunden" });
       return reply(200, await work(id));
+    }
+    if (req.method === "GET" && url.pathname === "/sessions/file") {
+      const m = mediaFile(url.searchParams.get("path") ?? "");
+      if (!m) return reply(404, { error: "Datei nicht gefunden" });
+      res.writeHead(200, { "Content-Type": m.type, "Content-Length": m.size, "Cache-Control": "private, max-age=86400" });
+      return void createReadStream(m.file).pipe(res);
     }
     if (req.method === "GET" && url.pathname === "/sessions/repos") return reply(200, { repos: await repos() });
     if (await serveSessions(api, "/sessions", req, res, readJson)) return;

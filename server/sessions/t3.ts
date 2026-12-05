@@ -154,6 +154,26 @@ export class T3Harness implements Harness {
     return d;
   }
 
+  /** An image or video a thread shows, read on that machine (the agent allows media from T3's folders only). */
+  async pipeFile(path: string, res: import("node:http").ServerResponse) {
+    const r = await fetch(this.base() + `/file?path=${encodeURIComponent(path)}`, { headers: this.headers(), signal: AbortSignal.timeout(60_000) }).catch(() => null);
+    if (!r) throw new Error(`${this.host.label} ist nicht erreichbar`);
+    if (!r.ok || !r.body) {
+      res.writeHead(r.status === 404 ? 404 : 502, { "Content-Type": "text/plain; charset=utf-8" });
+      return void res.end("nicht gefunden");
+    }
+    const h: Record<string, string> = { "Content-Type": r.headers.get("content-type") ?? "application/octet-stream", "Cache-Control": "private, max-age=86400" };
+    const len = r.headers.get("content-length");
+    if (len) h["Content-Length"] = len;
+    res.writeHead(200, h);
+    try {
+      for await (const chunk of r.body as unknown as AsyncIterable<Uint8Array>) res.write(chunk);
+    } catch {
+      /* closed */
+    }
+    res.end();
+  }
+
   /** Streams one thread's events (snapshot, then items) to the page as SSE, until either side closes. */
   async pipeEvents(native: string, req: import("node:http").IncomingMessage, res: import("node:http").ServerResponse) {
     const ac = new AbortController();

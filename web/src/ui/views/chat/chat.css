@@ -246,6 +246,18 @@
   max-height: 420px;
   margin: 4px 0 10px;
 }
+.rd .rd-mvid {
+  cursor: auto;
+  width: 100%;
+  background: #000;
+}
+.rd .rd-mbad {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--ink3);
+}
 .rd.rd-lbox {
   position: fixed;
   inset: 0;
@@ -435,4 +447,33 @@
   display: flex;
   gap: 2px;
   padding: 2px 6px 6px;
+}
+
+.rd .rd-prcard {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 4px 8px;
+  padding: 8px 12px;
+  border-radius: 12px;
+  background: var(--raise);
+  box-shadow: var(--sb);
+  color: inherit;
+  text-decoration: none;
+  font-size: 13px;
+  font-weight: 500;
+}
+.rd .rd-prcard:hover {
+  background: var(--hover);
+}
+.rd .rd-prc {
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--ink2);
+}
+.rd .rd-prc.pass {
+  color: var(--green);
+}
+.rd .rd-prc.fail {
+  color: var(--red);
 }

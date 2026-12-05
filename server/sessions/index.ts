@@ -16,6 +16,7 @@ import type { Msg } from "../buzz/store.ts";
 import { HermesHarness } from "./hermes.ts";
 import { T3Harness } from "./t3.ts";
 import { cleanLine } from "./preview.ts";
+import { storedMessages } from "../hermes/rest.ts";
 import { sessionKey, type Harness, type SessionRecord, type StartRequest } from "./types.ts";
 
 const file = new JsonFile<{ sessions: Record<string, SessionRecord> }>("sessions.json", { sessions: {} });
@@ -282,11 +283,26 @@ export function sessionRoutes() {
     return { ok: true };
   });
 
+  /** A Hermes session's transcript (user and Jeff turns, stored in Hermes). The iPhone reads sessions this way;
+   *  T3 sessions have their own live stream below. */
+  route("GET", "/api/sessions/:id/messages", async (req) => {
+    const { s } = byId(req.params.id);
+    if (s.harness !== "hermes") return { messages: null };
+    return { messages: await storedMessages(s.native) };
+  });
+
   /** A T3 session's transcript, live (snapshot, then items), streamed from the machine it runs on. */
   route("GET", "/api/sessions/:id/t3/events", async (req, res) => {
     const { s, h } = byId(req.params.id);
     if (!(h instanceof T3Harness)) throw new HttpError(400, "keine T3-Session");
     await h.pipeEvents(s.native, req, res);
+  });
+
+  /** An image or video from a T3 session's transcript (screenshots, attachments), fetched from its machine. */
+  route("GET", "/api/sessions/:id/file", async (req, res) => {
+    const { h } = byId(req.params.id);
+    if (!(h instanceof T3Harness)) throw new HttpError(400, "keine T3-Session");
+    await h.pipeFile(need(req.query.get("path"), "path"), res);
   });
 
   /** A T3 session's work: the worktree's branch and changed files, its PR and checks. */
