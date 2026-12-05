@@ -267,11 +267,6 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
         </span>
         {s && <State s={s} />}
         <span className="rd-sp" />
-        {running && (
-          <Button variant="quiet" icon="stop" onClick={stop}>
-            Stoppen
-          </Button>
-        )}
         {s && !running && s.state !== "done" && (
           <Button variant="quiet" icon="check" onClick={() => run(closeSession(id))}>
             Erledigt
