@@ -11,6 +11,7 @@
 //   POST /sessions/start      { folder, worktree?, title, prompt } -> { id, link }
 //   GET  /sessions/work?id    the thread's worktree: branch, changed files, the PR and its checks
 //   GET  /sessions/repos      the git repositories under ~/projects (the repo picker)
+//   GET  /sessions/digest?id  what an Eingang card says: T3's last words and its open question with choices
 //   GET  /sessions/file?path  an image or video a thread shows (T3 attachments, screenshots, tool results)
 //
 // The older Buzz agent of legacy-app-v2 keeps port 4321; this one is Jeff's own.
@@ -204,6 +205,23 @@ function mediaFile(path: string): { file: string; type: string; size: number } |
   return st.isFile() ? { file, type, size: st.size } : null;
 }
 
+/** One look at a thread's transcript: its last words and the question it waits on (snapshot, then off). */
+function digest(native: string): Promise<{ last: string | null; ask: { question: string; options: { label: string; description?: string }[]; multi?: boolean } | null; asks: number }> {
+  return new Promise((ok) => {
+    let off: (() => void) | null = null;
+    const done = (v: Awaited<ReturnType<typeof digest>>) => (clearTimeout(t), off?.(), ok(v));
+    const t = setTimeout(() => done({ last: null, ask: null, asks: 0 }), 15_000);
+    off = t3.follow(native, (e) => {
+      if (e.type !== "snapshot") return;
+      const items = e.items;
+      const last = [...items].reverse().find((x): x is Extract<SessionItem, { kind: "user" | "assistant" | "thinking" }> => x.kind === "assistant" && !!x.text.trim());
+      const q = [...items].reverse().find((x): x is Extract<SessionItem, { kind: "question" }> => x.kind === "question" && x.status === "pending");
+      const p = q?.prompts?.[0] ?? (q ? { question: q.questions[0] ?? "", options: [] } : null);
+      queueMicrotask(() => done({ last: last?.text.trim().slice(0, 2000) ?? null, ask: p, asks: q?.prompts?.length ?? q?.questions.length ?? 0 }));
+    });
+  });
+}
+
 const authed = (h: string | undefined) => {
   const a = Buffer.from(h ?? ""),
     b = Buffer.from(`Bearer ${TOKEN}`);
@@ -223,6 +241,11 @@ createServer(async (req, res) => {
       const id = url.searchParams.get("id") ?? "";
       if (splitId(id)[0] !== "t3") return reply(404, { error: "Session nicht gefunden" });
       return reply(200, await work(id));
+    }
+    if (req.method === "GET" && url.pathname === "/sessions/digest") {
+      const id = url.searchParams.get("id") ?? "";
+      if (splitId(id)[0] !== "t3") return reply(404, { error: "Session nicht gefunden" });
+      return reply(200, await digest(splitId(id)[1]));
     }
     if (req.method === "GET" && url.pathname === "/sessions/file") {
       const m = mediaFile(url.searchParams.get("path") ?? "");

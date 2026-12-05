@@ -271,7 +271,7 @@ export function CardBody({ it, user, agent, status, readOnly, onOpen, onSession,
   if (b.k === "decision")
     return (
       <>
-        <TopLine left={<span className="rd-el">{b.context}</span>} link="Session öffnen" onLink={onSession} />
+        <TopLine left={<span className="rd-el">{b.context}</span>} link={it.opens ? undefined : "Session öffnen"} onLink={onSession} />
         <p style={{ fontWeight: 600, fontSize: 14, lineHeight: 1.4, whiteSpace: "pre-wrap" }}>{b.question}</p>
         {b.note && <p className="rd-i3" style={{ marginTop: 4 }}>{b.note}</p>}
         {b.options.length > 0 ? (

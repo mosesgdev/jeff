@@ -27,6 +27,10 @@ export type SessionRecord = {
   /** When the state last changed: the Eingang keys its item on it, so what Alex did with one answer or
    *  question (done, thumbs) stays with that one, and the next one comes in fresh. */
   stateAt?: number;
+  /** T3: the open question with the choices T3 offers (the Eingang card shows them). */
+  ask?: { question: string; options: { label: string; description?: string }[]; multi?: boolean } | null;
+  /** T3: one quiet status line for the card (its PR and checks, else its branch). */
+  note?: string | null;
   /** When Alex closed it ("Erledigt"). */
   closedAt?: number;
   /** Archived: out of every list, still in the registry. */

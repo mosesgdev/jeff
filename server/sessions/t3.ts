@@ -93,8 +93,34 @@ export class T3Harness implements Harness {
         continue;
       }
       this.pending.set(s.id, s.pending ?? null);
+      // What the card says comes from the transcript (the list has no last line): once per new answer or question.
+      const key = `${state}:${s.updatedAt ?? 0}`;
+      if ((state === "replied" || state === "waiting") && this.digested.get(s.id) !== key) {
+        this.digested.set(s.id, key);
+        void this.digest(s.id);
+      }
       // The list only carries a shortened last line.
       this.update(s.id, { state, ...(s.preview ? { preview: s.preview.slice(0, 200) } : {}), ...(state === "replied" && s.preview ? { lastAnswer: s.preview } : {}) } as Partial<SessionRecord>);
+    }
+  }
+
+  private digested = new Map<string, string>();
+  private asks = new Map<string, string>();
+
+  /** T3's last words, its open question and a status line (PR, checks) into the session record. */
+  private async digest(native: string) {
+    try {
+      const d = (await this.get(`/digest?id=${encodeURIComponent(native)}`)) as { last: string | null; ask: SessionRecord["ask"]; asks: number };
+      let note: string | null = null;
+      const w = await this.work(native).catch(() => null);
+      const pr = w?.pr;
+      if (pr) note = `PR #${pr.number} · ${pr.draft ? "Entwurf" : pr.state === "MERGED" ? "gemergt" : pr.state === "CLOSED" ? "geschlossen" : "offen"}${pr.checks ? ` · ${pr.checks === "pass" ? "Checks grün" : pr.checks === "fail" ? "Checks rot" : "Checks laufen"}` : ""}`;
+      else if (w?.branch) note = `Branch ${w.branch}${w.files?.length ? ` · ${w.files.length} Dateien geändert` : ""}`;
+      if (d.ask?.question) this.asks.set(native, d.ask.question);
+      else this.asks.delete(native);
+      this.update?.(native, { ...(d.last ? { preview: d.last, lastAnswer: d.last } : {}), ask: d.asks === 1 ? d.ask : null, note } as Partial<SessionRecord>);
+    } catch (e) {
+      console.warn(`[t3] digest ${native}: ${(e as Error).message}`);
     }
   }
 
@@ -125,10 +151,13 @@ export class T3Harness implements Harness {
     return this.pending.get(native)?.kind ?? null;
   }
 
-  /** An approval: "allow"/"deny" (or Erlauben/Ablehnen); a question goes in as the next message. */
+  /** An approval: "allow"/"deny" (or Erlauben/Ablehnen); T3's open question gets the choice or the words as
+   *  its answer; otherwise the words go in as the next message. */
   async answer(native: string, a: { choice?: string; text?: string }) {
     const p = this.pending.get(native);
     if (p?.kind === "approval" && a.choice) return void (await this.post("/approve", { id: native, request: p.request, decision: /^(allow|erlauben|ja|once|always)/i.test(a.choice) ? "allow" : "deny" }));
+    const q = this.asks.get(native);
+    if (p?.kind === "question" && q && (a.choice || a.text)) return void (await this.post("/respond", { id: native, request: p.request, answers: { [q]: a.text || a.choice } }));
     await this.post("/send", { id: native, text: a.text ?? a.choice ?? "" });
   }
 

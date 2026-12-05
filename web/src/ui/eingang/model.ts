@@ -23,7 +23,7 @@ export type Body =
   | { k: "chat"; channel: string; network: string; history: Msg[]; draft?: string; bullets?: string[] }
   | { k: "update"; top: string; groups: [string, [string, string][]][]; channel?: string; network: string }
   | { k: "ticket"; key: string; name: string; rows: [string, string, string][]; comment?: string; note?: string }
-  | { k: "decision"; context: string; question: string; note?: string; options: { label: string; detail?: string; recommended?: boolean; value?: string }[]; answer?: "approval" | "question" }
+  | { k: "decision"; context: string; question: string; note?: string; options: { label: string; detail?: string; recommended?: boolean; value?: string }[]; answer?: "approval" | "question" | "choice" }
   | { k: "meeting"; event: string; when: string; people: string[]; via?: string; from?: string; groups: [string, string[]][] }
   | { k: "thread"; channel: string; network: string; history: Msg[] }
   | { k: "event"; event: string; when: string; rows: [string, string, string][]; note?: string }
@@ -124,16 +124,21 @@ export function fromMail(t: MailThread, area?: string): Item {
 }
 
 /** A session that waits for Alex: a question or an approval. */
+const clip = (t: string, n: number) => (t.length > n ? t.slice(0, n).replace(/\s+\S*$/, "") + " …" : t);
+
 export function fromSession(s: Session): Item | null {
   if (s.archived) return null;
   // Jeff answered and the session waits for Alex's next word: one item that opens the session.
+  const t3 = s.harness.startsWith("t3");
+  const who = t3 ? "T3" : "Jeff";
+  const ctx = t3 ? `T3 Code · ${s.title}` : `${s.title} · Session`;
   if (s.state === "replied")
     return {
       // Keyed on when this answer came in, not on the last change: a move or a preview update must not
       // turn it into a new item and lose what Alex did with it.
       id: "ses:" + s.id + ":r" + (s.stateAt ?? s.updatedAt),
       kind: "decision",
-      title: `${s.title}: Antwort von Jeff`,
+      title: `${s.title}: Antwort von ${who}`,
       logo: logoForHarness(s.harness),
       area: s.area ?? undefined,
       where: s.title,
@@ -144,12 +149,14 @@ export function fromSession(s: Session): Item | null {
       sends: false,
       opens: true,
       session: s.id,
-      body: { k: "decision", context: `${s.title} · Session`, question: cleanPreview(s.preview) || "Jeff hat geantwortet.", options: [], answer: "question" },
+      body: { k: "decision", context: ctx, question: clip(cleanPreview(s.preview), 320) || `${who} hat geantwortet.`, note: s.note ?? undefined, options: [], answer: "question" },
       open: { to: "session", id: s.id },
     };
   if (s.state !== "waiting") return null;
   const approval = (s.preview ?? "").startsWith("Freigabe:");
-  const question = cleanPreview(s.preview) || "Die Session wartet auf dich.";
+  // T3 asks with choices: the card is that question, its choices answer it right here.
+  const ask = !approval && s.ask?.question ? s.ask : null;
+  const question = ask?.question || cleanPreview(s.preview) || "Die Session wartet auf dich.";
   return {
     id: "ses:" + s.id + (s.stateAt ? ":w" + s.stateAt : ""),
     kind: "decision",
@@ -160,13 +167,15 @@ export function fromSession(s: Session): Item | null {
     person: "Nur für dich",
     self: true,
     since: s.updatedAt,
-    action: approval ? "Entscheiden" : "Session öffnen",
+    action: approval || ask?.options.length ? "Entscheiden" : "Session öffnen",
     sends: false,
-    opens: !approval,
+    opens: !approval && !ask?.options.length,
     session: s.id,
     body: approval
       ? { k: "decision", context: `${s.title} · Session`, question, options: [{ label: "Erlauben", detail: "Die Session macht weiter.", value: "once" }, { label: "Ablehnen", detail: "Die Session bekommt ein Nein und fragt neu.", value: "deny" }], answer: "approval" }
-      : { k: "decision", context: `${s.title} · Session`, question, options: [], answer: "question" },
+      : ask?.options.length
+        ? { k: "decision", context: ctx, question, note: s.note ?? undefined, options: ask.options.map((o) => ({ label: o.label, detail: o.description, recommended: /\(recommended\)|\(empfohlen\)/i.test(o.label), value: o.label })), answer: "choice" }
+        : { k: "decision", context: ctx, question, note: s.note ?? undefined, options: [], answer: "question" },
     open: { to: "session", id: s.id },
   };
 }

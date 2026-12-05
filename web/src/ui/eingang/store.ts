@@ -251,6 +251,14 @@ export function commit() {
         info(`Hat nicht geklappt: ${e?.message ?? e}`);
       });
   }
+  if (kind === "act" && it.body.k === "decision" && it.body.answer === "choice" && it.session) {
+    const opt = it.body.options[stOf(it.id).opt ?? -1];
+    if (opt?.value)
+      answerSession(it.session, { text: opt.value }).catch((e) => {
+        patch(it.id, { done: undefined });
+        info(`Hat nicht geklappt: ${e?.message ?? e}`);
+      });
+  }
   // A session's answer that Alex marks done here closes the session itself, so the Bereich, the session
   // page and every other window show it as erledigt too.
   if (isAnswer(it))

@@ -17,6 +17,9 @@ export type Session = {
   buzz?: { community: string; channel: string; root: string } | null;
   profile?: string;
   closedAt?: number;
+  /** T3: its open question with choices, and a status line (PR, checks). */
+  ask?: { question: string; options: { label: string; description?: string }[]; multi?: boolean } | null;
+  note?: string | null;
   /** When the state last changed (server/sessions/types.ts). */
   stateAt?: number;
   archived?: boolean;
