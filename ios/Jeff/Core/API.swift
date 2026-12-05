@@ -1,0 +1,58 @@
+// The phone talks to Jeff's server only (`/api/*`), never to Hermes, Buzz or Gmail directly: secrets stay on mini1.
+import Foundation
+
+enum Server {
+  /// Simulator: the MacBook's tunnel to mini1. iPhone: the tailnet address, set in Einstellungen.
+  static var base: URL {
+    if let s = UserDefaults.standard.string(forKey: "serverURL"), let u = URL(string: s), !s.isEmpty { return u }
+    let fallback = Bundle.main.object(forInfoDictionaryKey: "JeffServerURL") as? String ?? "http://127.0.0.1:4410"
+    return URL(string: fallback)!
+  }
+}
+
+struct APIError: LocalizedError {
+  let message: String
+  var errorDescription: String? { message }
+}
+
+enum API {
+  static let session: URLSession = {
+    let c = URLSessionConfiguration.default
+    c.timeoutIntervalForRequest = 20
+    return URLSession(configuration: c)
+  }()
+
+  static func url(_ path: String) -> URL { URL(string: path, relativeTo: Server.base)!.absoluteURL }
+
+  static func get<T: Decodable>(_ path: String, as: T.Type = T.self) async throws -> T {
+    try await run(URLRequest(url: url(path)))
+  }
+
+  @discardableResult
+  static func post(_ path: String, _ body: [String: any Sendable] = [:]) async throws -> Data {
+    var r = URLRequest(url: url(path))
+    r.httpMethod = "POST"
+    r.setValue("application/json", forHTTPHeaderField: "Content-Type")
+    r.httpBody = try JSONSerialization.data(withJSONObject: body)
+    return try await raw(r)
+  }
+
+  static func run<T: Decodable>(_ r: URLRequest) async throws -> T {
+    try JSONDecoder().decode(T.self, from: try await raw(r))
+  }
+
+  static func raw(_ r: URLRequest) async throws -> Data {
+    let data: Data, res: URLResponse
+    do { (data, res) = try await session.data(for: r) } catch {
+      throw APIError(message: "Jeff ist gerade nicht erreichbar.")
+    }
+    let code = (res as? HTTPURLResponse)?.statusCode ?? 0
+    guard (200..<300).contains(code) else {
+      let msg = (try? JSONSerialization.jsonObject(with: data) as? [String: Any])?["error"] as? String
+      throw APIError(message: msg ?? "Fehler \(code)")
+    }
+    return data
+  }
+
+  static func esc(_ s: String) -> String { s.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed.subtracting(CharacterSet(charactersIn: "/~"))) ?? s }
+}

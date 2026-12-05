@@ -1,0 +1,113 @@
+// The server's shapes (server/sessions/types.ts, server/mail, server/buzz). Only the fields the phone uses.
+import Foundation
+
+struct AppConfig: Decodable, Sendable {
+  struct Person: Decodable, Sendable { let name: String }
+  let user: Person
+  let agent: Person
+  let areas: [Area]
+}
+
+struct Area: Decodable, Identifiable, Hashable, Sendable {
+  let id: String
+  let label: String
+  let color: String?
+}
+
+/// replied = Jeff answered and waits for Alex; waiting = a question or approval; done = Alex closed it.
+enum SessionState: String, Decodable, Sendable {
+  case idle, running, waiting, replied, done, failed
+}
+
+struct Session: Decodable, Identifiable, Hashable, Sendable {
+  let id: String
+  let harness: String
+  let area: String?
+  let title: String
+  let state: SessionState
+  let preview: String?
+  let archived: Bool?
+  let stateAt: Double?
+  let updatedAt: Double
+
+  var isT3: Bool { harness.hasPrefix("t3") }
+  var harnessLabel: String { isT3 ? "T3 Code" : "Hermes" }
+  /// The one "needs you" rule for sessions (web/src/ui/eingang/model.ts fromSession).
+  var needsYou: Bool { archived != true && (state == .waiting || state == .replied) }
+  var isApproval: Bool { state == .waiting && (preview ?? "").hasPrefix("Freigabe:") }
+  var updated: Date { Date(timeIntervalSince1970: updatedAt / 1000) }
+}
+
+struct SessionList: Decodable, Sendable { let sessions: [Session] }
+
+struct MailThread: Decodable, Identifiable, Hashable, Sendable {
+  let box: String
+  let id: String
+  let subject: String
+  let last_at: Double
+  let last_from: String
+  let snippet: String
+  let unread: Int?
+  let area: String?
+
+  var key: String { "mail:\(box):\(id)" }
+  var date: Date { Date(timeIntervalSince1970: last_at / 1000) }
+}
+
+struct MailEingang: Decodable, Sendable { let items: [MailThread] }
+
+struct MailMessage: Decodable, Identifiable, Sendable {
+  let id: String
+  let at: Double
+  let from_name: String?
+  let from_addr: String?
+  let body_text: String?
+  var date: Date { Date(timeIntervalSince1970: at / 1000) }
+}
+
+struct MailThreadDetail: Decodable, Sendable {
+  let thread: MailThread
+  let messages: [MailMessage]
+}
+
+/// What Alex did with Eingang items (server/eingang/state.ts). Only "done" and "later" matter here.
+struct EingangState: Decodable, Sendable {
+  struct Mark: Decodable, Sendable {
+    struct Done: Decodable, Sendable {}
+    let done: Done?
+    let later: Double?
+  }
+  let items: [String: Mark]
+
+  func hidden(_ key: String) -> Bool {
+    guard let m = items[key] else { return false }
+    if m.done != nil { return true }
+    if let l = m.later, l > Date().timeIntervalSince1970 * 1000 { return true }
+    return false
+  }
+}
+
+struct BuzzCommunity: Decodable, Identifiable, Sendable {
+  struct Channel: Decodable, Identifiable, Hashable, Sendable {
+    let id: String
+    let name: String
+    let dm: Bool
+    let lastAt: Double?
+  }
+  let community: String
+  let label: String
+  let channels: [Channel]
+  var id: String { community }
+}
+
+struct BuzzMessage: Decodable, Identifiable, Sendable {
+  let id: String
+  let pubkey: String
+  let at: Double
+  let text: String
+  var date: Date { Date(timeIntervalSince1970: at) }
+}
+
+struct BuzzChannelDetail: Decodable, Sendable { let messages: [BuzzMessage] }
+
+struct BuzzPerson: Decodable, Sendable { let name: String?; let picture: String? }
