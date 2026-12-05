@@ -2,18 +2,19 @@
 // page's own gateway connection (lib/hermes.ts): the transcript streams, tool steps fold, questions and
 // approvals are answered in place, text mid-turn steers. A T3 session shows its state and last line; T3
 // keeps its own transcript, so Jeff only sends, stops and links to it.
-import { useState } from "react";
-import { answer, sendChat, stopChat, useChat, type ChatMsg, type Part, type Question } from "../../lib/hermes.ts";
-import { Md } from "../../lib/md.tsx";
+import { useEffect, useRef, useState } from "react";
+import { answer, sendChat, stopChat, useChat, type Attachment, type ChatMsg } from "../../lib/hermes.ts";
 import { closeSession, reopenSession, sendToSession, stopSession, type Session } from "../../lib/sessions.ts";
 import { useContextMenu } from "../ContextMenu.tsx";
 import { useStickToBottom } from "../../lib/stick.ts";
 import type { AreaLook } from "../areas.ts";
 import type { Item } from "../eingang/model.ts";
 import { Button, Composer, Dot, Icon, IconButton, JeffAvatar, Logo, type JeffMode } from "../ui.tsx";
+import { Ask } from "./chat/Ask.tsx";
+import { JumpContext, ZoomImg, type Jump } from "./chat/Rich.tsx";
+import { AgentTurn, SteerTag } from "./chat/Turn.tsx";
+import "./chat/chat.css";
 import { harnessLabel, sessionMenu } from "./Bereich.tsx";
-
-const firstLine = (s: string) => s.trim().split("\n", 1)[0] ?? "";
 
 function State({ s }: { s: Session }) {
   if (s.state === "waiting")
@@ -45,85 +46,63 @@ function State({ s }: { s: Session }) {
   );
 }
 
-function Step({ p }: { p: Exclude<Part, { t: "text" }> }) {
-  const [open, setOpen] = useState(false);
-  const title = p.t === "tool" ? p.name : "Gedanken";
-  const sub = p.t === "tool" ? firstLine(p.ctx ?? "") : "";
-  const icon = p.t === "think" ? "talk" : /edit|write|patch/i.test(title) ? "files" : /terminal|bash|run|exec/i.test(title) ? "term" : /browser|web/i.test(title) ? "web" : "doc";
-  const running = p.t === "tool" && !p.done;
-  const body = p.t === "tool" ? (p.ctx ?? "") : p.text;
-  return (
-    <div className="rd-col">
-      <button type="button" className="rd-rc" onClick={() => body && setOpen(!open)} aria-expanded={open}>
-        <Icon name={icon} />
-        <span className="rd-col rd-sp">
-          <span className="rd-tr" style={{ fontSize: 14, color: p.t === "tool" && p.failed ? "var(--red)" : undefined }}>
-            {title}
-          </span>
-          {sub && (
-            <span className="rd-tr rd-mono" style={{ fontSize: 12, color: "var(--ink2)" }}>
-              {sub}
-            </span>
-          )}
-        </span>
-        {running ? <span className="rd-wdot" /> : body ? <Icon name={open ? "down" : "right"} size={14} /> : null}
-      </button>
-      {open && <pre className="rd-pre">{body}</pre>}
-    </div>
-  );
-}
+// Unsent text survives a reload (a new build reloads open windows) and switching sessions.
+const draftKey = (id: string) => `jeff-draft:${id}`;
+const loadDraft = (id: string) => {
+  try {
+    return localStorage.getItem(draftKey(id)) ?? "";
+  } catch {
+    return "";
+  }
+};
+const saveDraft = (id: string, v: string) => {
+  try {
+    if (v) localStorage.setItem(draftKey(id), v);
+    else localStorage.removeItem(draftKey(id));
+  } catch {
+    /* storage blocked: drafts are a convenience */
+  }
+};
 
-function Ask({ q, sid, onErr }: { q: Question; sid: string; onErr: (e: string) => void }) {
-  const [busy, setBusy] = useState(false);
-  const go = (v: string) => {
-    setBusy(true);
-    answer(sid, q, v)
-      .catch((e: Error) => onErr(e.message))
-      .finally(() => setBusy(false));
-  };
-  return (
-    <div className="rd-dec">
-      <span style={{ fontSize: 11.5, fontWeight: 500, color: "var(--blue)" }}>{q.kind === "approval" ? "Braucht deine Freigabe" : "Braucht deine Antwort"}</span>
-      <p style={{ fontSize: 16, fontWeight: 600, marginTop: 4, lineHeight: 1.4, whiteSpace: "pre-wrap" }}>{q.text}</p>
-      {q.kind === "approval" ? (
-        <div className="rd-row" style={{ gap: 8, marginTop: 14 }}>
-          <Button variant="primary" disabled={busy} onClick={() => go("once")}>
-            Einmal erlauben
-          </Button>
-          <Button disabled={busy} onClick={() => go("session")}>
-            Für diese Session
-          </Button>
-          <Button variant="quiet" disabled={busy} onClick={() => go("deny")}>
-            Ablehnen
-          </Button>
-        </div>
-      ) : q.choices?.length ? (
-        <div className="rd-row" style={{ gap: 8, marginTop: 14, flexWrap: "wrap" }}>
-          {q.choices.map((c) => (
-            <Button key={c} disabled={busy} onClick={() => go(c)}>
-              {c}
-            </Button>
-          ))}
-        </div>
-      ) : (
-        <p className="rd-i2" style={{ fontSize: 12.5, marginTop: 8 }}>
-          Antworte unten im Feld.
-        </p>
-      )}
-    </div>
-  );
-}
+const MAX_FILES = 6;
+const MAX_BYTES = 20 * 1024 * 1024; // stays under the 32 MB WebSocket frame once base64-encoded
+const readFile = (f: File) =>
+  new Promise<Attachment>((ok, bad) => {
+    const r = new FileReader();
+    r.onload = () => ok({ name: f.name || "datei", url: String(r.result), image: /^image\//.test(f.type) });
+    r.onerror = () => bad(r.error);
+    r.readAsDataURL(f);
+  });
 
 /** `onClose`: the session sits in the thread pane beside its Bereich, so it gets a close instead of the way back. */
-export function SessionView({ id, known, areas, menuAreas, agent, origin, onArea, onOrigin, onClose, onBuzz }: { id: string; known?: Session; areas: AreaLook[]; menuAreas?: AreaLook[]; agent: string; origin?: Item; onArea: (id: string) => void; onOrigin: () => void; onClose?: () => void; onBuzz?: (s: Session) => void }) {
+export function SessionView({ id, known, areas, menuAreas, agent, origin, onArea, onOrigin, onClose, onBuzz, onJump }: { id: string; known?: Session; areas: AreaLook[]; menuAreas?: AreaLook[]; agent: string; origin?: Item; onArea: (id: string) => void; onOrigin: () => void; onClose?: () => void; onBuzz?: (s: Session) => void; onJump?: (j: Jump) => void }) {
   const ctx = useContextMenu();
   const s = known ?? null;
   const hermes = s?.harness === "hermes";
   const chat = useChat(hermes ? s!.native : null, s?.profile);
   const area = areas.find((a) => a.id === s?.area);
-  const [text, setText] = useState("");
+  const [text, setTextState] = useState(() => loadDraft(id));
+  const setText = (v: string) => (setTextState(v), saveDraft(id, v));
+  const [atts, setAtts] = useState<Attachment[]>([]);
   const [err, setErr] = useState("");
-  const { box, onScroll } = useStickToBottom<HTMLDivElement>({ reset: id });
+  const { box, onScroll: stickScroll, stuck } = useStickToBottom<HTMLDivElement>({ reset: id });
+  const file = useRef<HTMLInputElement>(null);
+  // Jump-to-latest: shows once the reader is well above the newest message.
+  const [away, setAway] = useState(false);
+  useEffect(() => setAway(false), [id]);
+  const onScroll = (e: React.UIEvent<HTMLDivElement>) => {
+    stickScroll(e);
+    const el = e.currentTarget;
+    const far = el.scrollHeight - el.scrollTop - el.clientHeight > 240;
+    if (far !== away) setAway(far);
+  };
+  const addFiles = (files: File[]) => {
+    const big = files.filter((f) => f.size > MAX_BYTES);
+    setErr(big.length ? `Zu groß (höchstens 20 MB): ${big.map((f) => f.name).join(", ")}` : "");
+    Promise.all(files.filter((f) => f.size <= MAX_BYTES).map(readFile))
+      .then((got) => setAtts((a) => [...a, ...got].slice(0, MAX_FILES)))
+      .catch((e: Error) => setErr(e.message));
+  };
   const msgs: ChatMsg[] = chat?.msgs ?? [];
   const live = chat ? chat.state : null;
   const waiting = live === "needs-you" || s?.state === "waiting";
@@ -134,10 +113,12 @@ export function SessionView({ id, known, areas, menuAreas, agent, origin, onArea
   const openClarify = chat?.questions.find((q) => q.kind === "clarify" && !q.choices?.length);
 
   const send = (v: string) => {
-    setText("");
     if (!s) return;
-    if (hermes && openClarify) return run(answer(s.native, openClarify, v));
-    if (hermes) return run(sendChat(s.native, v));
+    const files = atts;
+    setText("");
+    setAtts([]);
+    if (hermes && openClarify && !files.length) return run(answer(s.native, openClarify, v));
+    if (hermes) return run(sendChat(s.native, v, files));
     run(sendToSession(id, v));
   };
   const stop = () => (hermes && s ? run(stopChat(s.native)) : run(stopSession(id)));
@@ -145,28 +126,35 @@ export function SessionView({ id, known, areas, menuAreas, agent, origin, onArea
   // The newest run of Jeff's messages gets the live avatar, older ones a still one.
   const lastJ = msgs.map((m) => m.role).lastIndexOf("assistant");
   const lines = msgs.map((m, n) => {
-    if (m.role === "user") return <div key={n} className="rd-up">{m.text}</div>;
+    if (m.role === "note") return <div key={n} className={"rd-note" + (m.bad ? " bad" : "")}>{m.text}</div>;
+    if (m.role === "user")
+      return (
+        <div key={n} className="rd-col" style={{ gap: 4, alignItems: "flex-end" }}>
+          {(m.images?.length || m.files?.length) ? (
+            <div className="rd-uatt">
+              {m.images?.map((src, k) => <ZoomImg key={k} src={src} className="rd-uimg" />)}
+              {m.files?.map((f, k) => (
+                <span key={"f" + k} className="rd-fchip">
+                  <Icon name="doc" size={13} />
+                  {f}
+                </span>
+              ))}
+            </div>
+          ) : null}
+          {m.text && <div className="rd-up">{m.text}</div>}
+          {m.steer && <SteerTag state={m.steer} />}
+        </div>
+      );
     const head = n === 0 || msgs[n - 1].role !== "assistant";
-    const parts = m.parts?.length ? m.parts : [{ t: "text", text: m.text } as Part];
     return (
-      <div key={n} className="rd-col" style={{ gap: 6 }}>
+      <div key={n} className="rd-col" style={{ gap: 8 }}>
         {head && (
           <div className="rd-jwho">
             {n === lastJ ? <JeffAvatar k={"ses" + id} size={28} mode={mode} /> : <JeffAvatar k="frz" size={28} frozen />}
             <span>{agent}</span>
           </div>
         )}
-        {parts.map((p, k) =>
-          p.t === "text" ? (
-            p.text.trim() && (
-              <div key={k} className="rd-jt md">
-                <Md text={p.text} />
-              </div>
-            )
-          ) : (
-            <Step key={k} p={p} />
-          ),
-        )}
+        <AgentTurn m={m} live={running && n === lastJ} status={chat?.status ?? null} since={chat?.startedAt ?? null} />
       </div>
     );
   });
@@ -218,6 +206,7 @@ export function SessionView({ id, known, areas, menuAreas, agent, origin, onArea
       <div className="rd-ses-b">
         <div className="rd-ses-c">
           <div className="rd-scr" ref={box} onScroll={onScroll}>
+            <JumpContext.Provider value={onJump ?? null}>
             <div className="rd-chat">
               {origin && (
                 <button type="button" className="rd-rc" onClick={onOrigin} style={{ textAlign: "left" }}>
@@ -242,11 +231,45 @@ export function SessionView({ id, known, areas, menuAreas, agent, origin, onArea
                 </p>
               )}
               {lines}
-              {s && chat?.questions.map((q) => <Ask key={q.id} q={q} sid={s.native} onErr={setErr} />)}
+              {s && chat?.questions.map((q) => <Ask key={q.id} q={q} sid={s.native} agent={agent} onErr={setErr} />)}
               {(err || chat?.error) && <p className="rd-ses-err">{err || chat?.error}</p>}
             </div>
+            </JumpContext.Provider>
           </div>
-          <Composer placeholder={openClarify ? "Deine Antwort" : running ? `${agent} unterbrechen und lenken` : `Antworte ${agent}`} value={text} onChange={setText} lift multiline onSend={send} meta={meta} className="rd-scomp" />
+          {away && (
+            <div className="rd-jump-a">
+              <IconButton icon="down" label="Zur neuesten Nachricht" round onClick={() => { stuck.current = true; setAway(false); box.current?.scrollTo({ top: box.current.scrollHeight, behavior: "smooth" }); }} />
+            </div>
+          )}
+          <input ref={file} type="file" multiple hidden onChange={(e) => (e.target.files && addFiles(Array.from(e.target.files)), (e.target.value = ""))} />
+          <Composer
+            placeholder={openClarify ? "Deine Antwort" : running ? `${agent} unterbrechen und lenken` : `Antworte ${agent}`}
+            value={text}
+            onChange={setText}
+            lift
+            multiline
+            onSend={send}
+            meta={meta}
+            className="rd-scomp"
+            attach={hermes ? () => file.current?.click() : undefined}
+            onFiles={hermes ? addFiles : undefined}
+            canSend={atts.length > 0}
+            stop={running ? stop : undefined}
+            above={
+              atts.length > 0 && (
+                <div className="rd-achips">
+                  {atts.map((a, k) => (
+                    <span key={k} className={"rd-achip" + (a.image ? " img" : "")} title={a.name}>
+                      {a.image ? <img src={a.url} alt="" /> : <><Icon name="doc" size={13} /><span className="rd-tr">{a.name}</span></>}
+                      <button type="button" aria-label="Entfernen" onClick={() => setAtts(atts.filter((_, j) => j !== k))}>
+                        <Icon name="x" size={11} />
+                      </button>
+                    </span>
+                  ))}
+                </div>
+              )
+            }
+          />
         </div>
       </div>
     </>

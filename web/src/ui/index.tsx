@@ -12,7 +12,7 @@ import "./comms/comms.css";
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { get, shell, type JeffConfig } from "../lib/api.ts";
 import { onLive, onLiveStatus, liveOnline } from "../lib/live.ts";
-import { buzzStatus, type BuzzStatus } from "../lib/buzz.ts";
+import { buzzChannels, buzzStatus, type BuzzStatus } from "../lib/buzz.ts";
 import { mailStatus, useMailEingang, type MailBox } from "../lib/mail.ts";
 import { stopSession, useSessions } from "../lib/sessions.ts";
 import { areaLooks, DARK_GROUND, GLOBAL_GROUND, type AreaLook } from "./areas.ts";
@@ -38,6 +38,7 @@ import { Dot, JeffAvatar, Logo, Tooltips, type JeffMode } from "./ui.tsx";
 import { Bereich } from "./views/Bereich.tsx";
 import { BrowserPage, useBrowserAgent } from "./views/Browser.tsx";
 import { SessionView } from "./views/Session.tsx";
+import type { Jump } from "./views/chat/Rich.tsx";
 import { ThreadSplit } from "./Split.tsx";
 
 const LIGHT_TINTS = ["#f1f2f4", "#f5f2ec", "#f2f1f5", "#eef3ef", "#f3f3f3"];
@@ -292,6 +293,25 @@ function Frame({ ws }: { ws: JeffConfig }) {
       </span>
     </div>
   );
+  // A row in Jeff's answer (::view, ::browser) leads to its page: the Buzz channel or thread, the mail
+  // list, or the page in Jeff's browser.
+  const jump = async (j: Jump) => {
+    const n = Date.now();
+    if (j.to === "url") {
+      const sh = shell();
+      if (!sh) return void window.open(j.url, "_blank", "noreferrer");
+      await sh.browser.open(j.url);
+      return setView("browser");
+    }
+    if (j.to === "mail") return (setMailFocus({ box: "all", n }), setView("mail"));
+    const name = j.channel.toLowerCase().replace(/^#/, "");
+    const all = await buzzChannels().catch(() => []);
+    for (const c of all) {
+      const ch = c.channels.find((x) => x.id === j.channel || x.name.toLowerCase().replace(/^[#!]+/, "") === name.replace(/^!+/, "") || x.name.toLowerCase() === name);
+      if (ch) return (setBuzzFocus({ c: c.community, ch: ch.id, root: j.thread && /^[0-9a-f]{64}$/.test(j.thread) ? j.thread : undefined, n }), setView("buzz"));
+    }
+    info(`Den Buzz-Kanal #${j.channel} kennt Jeff nicht.`);
+  };
   const openThreadInBuzz = (x: { buzz?: { community: string; channel: string; root: string } | null }) => {
     if (!x.buzz) return;
     setBuzzFocus({ c: x.buzz.community, ch: x.buzz.channel, root: x.buzz.root, n: Date.now() });
@@ -304,7 +324,7 @@ function Frame({ ws }: { ws: JeffConfig }) {
     setView(s ? `jeff|${id}` : `session:${id}`);
   };
   const pane = paneId ? (
-    <SessionView key={paneId} id={paneId} known={session} areas={areas} menuAreas={[jeffArea, ...areas]} onBuzz={openThreadInBuzz} agent={ws.agent.name} origin={originOf(paneId)} onArea={(id) => setView(`bereich:${id}`)} onOrigin={() => setView("eingang")} onClose={() => setView(base)} />
+    <SessionView key={paneId} id={paneId} known={session} areas={areas} menuAreas={[jeffArea, ...areas]} onBuzz={openThreadInBuzz} onJump={jump} agent={ws.agent.name} origin={originOf(paneId)} onArea={(id) => setView(`bereich:${id}`)} onOrigin={() => setView("eingang")} onClose={() => setView(base)} />
   ) : null;
   const inArea = (a: AreaLook) => (
     <ThreadSplit
@@ -345,11 +365,11 @@ function Frame({ ws }: { ws: JeffConfig }) {
           <p>Diesen Bereich gibt es nicht mehr.</p>
         </div>
       );
-    if (view.startsWith("session:") && sessionId) return <SessionView key={sessionId} id={sessionId} known={session} areas={areas} agent={ws.agent.name} origin={originOf(sessionId)} onArea={(id) => setView(`bereich:${id}`)} onOrigin={() => setView("eingang")} />;
+    if (view.startsWith("session:") && sessionId) return <SessionView key={sessionId} id={sessionId} known={session} areas={areas} onJump={jump} agent={ws.agent.name} origin={originOf(sessionId)} onArea={(id) => setView(`bereich:${id}`)} onOrigin={() => setView("eingang")} />;
     if (view === "buzz") return <BuzzPage
           focus={buzzFocus}
           agent={ws.agent.name}
-          session={(id, close) => <SessionView key={id} id={id} known={sessions.find((x) => x.id === id)} areas={areas} agent={ws.agent.name} origin={originOf(id)} onArea={(a) => setView(`bereich:${a}`)} onOrigin={() => setView("eingang")} onClose={close} />}
+          session={(id, close) => <SessionView key={id} id={id} known={sessions.find((x) => x.id === id)} areas={areas} onJump={jump} agent={ws.agent.name} origin={originOf(id)} onArea={(a) => setView(`bereich:${a}`)} onOrigin={() => setView("eingang")} onClose={close} />}
         />;
     if (view === "mail") return <MailPage focus={mailFocus} />;
     if (view === "whatsapp") return <WhatsAppPage focus={waFocus} />;

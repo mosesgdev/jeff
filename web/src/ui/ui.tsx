@@ -333,6 +333,10 @@ export function Composer({
   style,
   className,
   pillClass,
+  above,
+  onFiles,
+  canSend,
+  stop,
 }: {
   placeholder: string;
   value: string;
@@ -349,6 +353,14 @@ export function Composer({
   style?: CSSProperties;
   className?: string;
   pillClass?: string;
+  /** Shown above the field inside the composer (attachment chips). */
+  above?: ReactNode;
+  /** Files pasted or dropped onto the composer. */
+  onFiles?: (files: File[]) => void;
+  /** Send with an empty field (attachments only). */
+  canSend?: boolean;
+  /** While the agent works and the field is empty: the send button stops it. */
+  stop?: () => void;
 }) {
   const ref = useRef<HTMLTextAreaElement & HTMLInputElement>(null);
   const valRef = useRef(value);
@@ -362,7 +374,8 @@ export function Composer({
     e?.preventDefault();
     if (dict.rec) dict.stop(true);
     const v = value.trim();
-    if (!v || disabled) return;
+    if (stop && !v && !canSend) return stop();
+    if ((!v && !canSend) || disabled) return;
     onSend(v);
   };
   const onKey = (e: KeyboardEvent) => {
@@ -384,9 +397,23 @@ export function Composer({
     autoComplete: "off",
     onChange: (e: any) => onChange(e.target.value),
     onKeyDown: onKey,
+    onPaste: onFiles
+      ? (e: React.ClipboardEvent) => {
+          const files = Array.from(e.clipboardData.files);
+          if (files.length) (e.preventDefault(), onFiles(files));
+        }
+      : undefined,
   };
+  const stopping = !!stop && !value.trim() && !canSend;
   return (
-    <form className={cx("rd-cw", className)} style={style} onSubmit={submit}>
+    <form
+      className={cx("rd-cw", className)}
+      style={style}
+      onSubmit={submit}
+      onDragOver={onFiles ? (e) => e.preventDefault() : undefined}
+      onDrop={onFiles ? (e) => (e.preventDefault(), e.dataTransfer.files.length && onFiles(Array.from(e.dataTransfer.files))) : undefined}
+    >
+      {above}
       <div className={cx("rd-pill", lift && "lift", dict.rec && "rec", pillClass)}>
         {attach && <IconButton icon="plus" label="Anhängen" round onClick={attach} />}
         {dict.rec ? (
@@ -409,8 +436,8 @@ export function Composer({
         <button type="button" className="rd-mic" aria-label={dict.rec ? "Aufnahme beenden" : "Diktieren"} data-tip={dict.rec ? "Aufnahme beenden" : "Diktieren"} onClick={() => (dict.rec ? dict.stop(true) : dict.start())}>
           <IconSwap on={!!dict.rec} a={<Icon name="stop" size={14} />} b={<Icon name="mic" size={14} />} />
         </button>
-        <button type="submit" className="rd-send" aria-label="Senden" disabled={disabled}>
-          <Icon name="up" size={14} stroke={1.8} />
+        <button type="submit" className="rd-send" aria-label={stopping ? "Stoppen" : "Senden"} data-tip={stopping ? "Stoppen" : undefined} disabled={disabled}>
+          {stopping ? <Icon name="stop" size={12} /> : <Icon name="up" size={14} stroke={1.8} />}
         </button>
       </div>
       {(dict.note || meta) && <div className="rd-meta">{dict.note ?? meta}</div>}

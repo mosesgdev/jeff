@@ -100,47 +100,162 @@ function gatewayFor(profile = "default") {
 }
 
 // ---- chats ---------------------------------------------------------------------------------
-export type Part = { t: "text"; text: string } | { t: "think"; text: string } | { t: "tool"; id: string; name: string; ctx?: string; done?: boolean; failed?: boolean };
-export type ChatMsg = { role: "user" | "assistant"; text: string; parts?: Part[] };
-export type Question = { kind: "clarify" | "approval"; id: string; gen: number; text: string; choices?: string[] };
-export type Chat = { profile: string; msgs: ChatMsg[]; state: "loading" | "idle" | "running" | "needs-you" | "error"; status: string | null; error: string | null; questions: Question[] };
+export type ToolPart = { t: "tool"; id: string; name: string; ctx?: string; done?: boolean; failed?: boolean; start?: number; dur?: number };
+export type Part = { t: "text"; text: string } | { t: "think"; text: string } | ToolPart;
+/** What Hermes did with a message sent while a turn ran. */
+export type Steer = "sending" | "steered" | "redirected" | "queued" | "sent" | "failed";
+export type ChatMsg = {
+  role: "user" | "assistant" | "note";
+  text: string;
+  parts?: Part[];
+  /** User turn: attached pictures (URLs) and file names. */
+  images?: string[];
+  files?: string[];
+  /** Seconds the turn took. */
+  took?: number;
+  steer?: Steer;
+  /** note: a background process that failed. */
+  bad?: boolean;
+};
+export type Question = { kind: "clarify" | "approval"; id: string; gen: number; text: string; choices?: string[]; multi?: boolean; command?: string; description?: string };
+export type Chat = { profile: string; msgs: ChatMsg[]; state: "loading" | "idle" | "running" | "needs-you" | "error"; status: string | null; error: string | null; questions: Question[]; startedAt: number | null };
 
 const chats = new Map<string, Chat>();
 const runtimeOf = new Map<string, string>(); // stored id → runtime id
 const storedOf = new Map<string, string>(); // runtime id → stored id
+const generation = new Map<string, number>(); // stored id → execution generation of the running turn
 const fns = new Set<() => void>();
 let version = 0;
 
-const chat = (sid: string): Chat => chats.get(sid) ?? { profile: "default", msgs: [], state: "loading", status: null, error: null, questions: [] };
+const chat = (sid: string): Chat => chats.get(sid) ?? { profile: "default", msgs: [], state: "loading", status: null, error: null, questions: [], startedAt: null };
 function set(sid: string, patch: Partial<Chat> | ((c: Chat) => Partial<Chat>)) {
   const c = chat(sid);
   chats.set(sid, { ...c, ...(typeof patch === "function" ? patch(c) : patch) });
   version++;
   fns.forEach((f) => f());
 }
+/** The running answer: the last assistant message (messages sent mid-turn sit below it). */
 function lastAssistant(sid: string, fn: (m: ChatMsg) => ChatMsg) {
   set(sid, (c) => {
     const msgs = c.msgs.slice();
-    const i = msgs.length - 1;
-    if (msgs[i]?.role !== "assistant") msgs.push(fn({ role: "assistant", text: "", parts: [] }));
+    const i = msgs.map((m) => m.role).lastIndexOf("assistant");
+    const tail = msgs.slice(i + 1);
+    if (i < 0 || tail.some((m) => m.role === "user" && !m.steer)) msgs.push(fn({ role: "assistant", text: "", parts: [] }));
     else msgs[i] = fn(msgs[i]);
     return { msgs };
   });
 }
 
-function toMsgs(list: any[]): ChatMsg[] {
-  return (list ?? [])
-    .filter((m) => (m.role === "user" || m.role === "assistant") && textOf(m.content).trim())
-    .map((m) => ({ role: m.role, text: stripNote(textOf(m.content)).trimEnd() }));
+/** Hermes' gateway reasons, in words Alex can act on. */
+export function plainError(raw: string): string {
+  const r = raw.toLowerCase();
+  if (/invalid_params/.test(r)) return "Hermes hat die Anfrage nicht angenommen (falsches Format). Bitte nochmal senden.";
+  if (/stale_generation/.test(r)) return "Die Frage ist schon beantwortet oder abgelaufen.";
+  if (/permission_denied/.test(r)) return "Diese Session gehört gerade einem anderen Fenster. Lade die Seite neu.";
+  if (/runtime_draining|runtime_retired|restarting/.test(r)) return "Hermes startet gerade neu. Gleich nochmal versuchen.";
+  if (/busy|turn_active/.test(r)) return "Jeff arbeitet noch. Die Nachricht kam nicht an.";
+  return raw;
 }
+
+/** One line of what a tool call works on (command, path, query …). */
+export function argsContext(args: unknown): string | undefined {
+  let a: any = args;
+  if (typeof a === "string") {
+    try {
+      a = JSON.parse(a);
+    } catch {
+      return a.slice(0, 160);
+    }
+  }
+  if (!a || typeof a !== "object") return undefined;
+  for (const k of ["command", "path", "query", "queries", "url", "urls", "pattern", "code", "name", "names", "goal", "question", "method", "action"]) {
+    const v = a[k];
+    if (v == null || v === "") continue;
+    const s = Array.isArray(v) ? v.map((x) => (typeof x === "string" ? x : JSON.stringify(x))).join(", ") : typeof v === "string" ? v : JSON.stringify(v);
+    return s.replace(/\s+/g, " ").slice(0, 160);
+  }
+  return undefined;
+}
+
+/** Files served by the server's /api/media (things Hermes stored or made). */
+export const mediaUrl = (path: string, download = false) => `/api/media?path=${encodeURIComponent(path)}${download ? "&download=1" : ""}`;
+const unquote = (s: string) => s.trim().replace(/^[`"']|[`"']$/g, "");
+const ATTACHMENT_ONLY = "(siehe Anhang)";
+
+/** A stored user turn: the note stripped, `@image:` lines as pictures, trailing `@file:` refs as file names. */
+function userMsg(raw: string): ChatMsg {
+  const lines = stripNote(raw).split(/\n+--- Attached Context ---/)[0].trimEnd().split("\n");
+  const images: string[] = [];
+  while (lines.length && /^@image:/.test(lines[0].trim())) images.push(mediaUrl(unquote(lines.shift()!.trim().slice(7))));
+  const files: string[] = [];
+  while (lines.length && /^@file:/.test(lines[lines.length - 1].trim())) {
+    const ref = unquote(lines.pop()!.trim().slice(6));
+    files.unshift(ref.split("/").pop() || ref);
+  }
+  const text = lines.join("\n").trim();
+  return { role: "user", text: text === ATTACHMENT_ONLY ? "" : text, ...(images.length ? { images } : {}), ...(files.length ? { files } : {}) };
+}
+
+/** Stored history → messages. Everything Jeff did between two user turns (thoughts, texts, tool calls)
+ *  becomes one assistant message with its steps, like a live turn. */
+function toMsgs(list: any[]): ChatMsg[] {
+  const out: ChatMsg[] = [];
+  let cur: ChatMsg | null = null;
+  let userAt = 0;
+  for (const m of list ?? []) {
+    if (m.display_kind === "hidden") continue;
+    if (m.display_kind && m.display_metadata?.display_text) {
+      const t = String(m.display_metadata.display_text);
+      out.push({ role: "note", text: t, bad: /fail|lost|terminated/i.test(t) });
+      cur = null;
+      continue;
+    }
+    const text = textOf(m.content);
+    if (m.role === "user") {
+      if (text.trim()) out.push(userMsg(text));
+      cur = null;
+      userAt = Number(m.timestamp) || 0;
+      continue;
+    }
+    if (m.role !== "assistant") continue; // tool results: their call is already a step
+    const calls: any[] = Array.isArray(m.tool_calls) ? m.tool_calls : [];
+    const think = typeof m.reasoning === "string" ? m.reasoning.trim() : typeof m.reasoning_content === "string" ? m.reasoning_content.trim() : "";
+    const said = stripNote(text);
+    if (!said.trim() && !calls.length && !think) continue;
+    if (!cur) out.push((cur = { role: "assistant", text: "", parts: [] }));
+    if (think) cur.parts!.push({ t: "think", text: think });
+    if (said.trim()) {
+      cur.parts!.push({ t: "text", text: said });
+      cur.text = cur.text ? `${cur.text}\n\n${said}` : said;
+    }
+    if (userAt && Number(m.timestamp) > userAt) cur.took = Number(m.timestamp) - userAt;
+    for (const tc of calls) {
+      const name = tc.function?.name ?? tc.name;
+      if (name) cur.parts!.push({ t: "tool", id: tc.id ?? crypto.randomUUID(), name, ctx: argsContext(tc.function?.arguments ?? tc.arguments), done: true });
+    }
+  }
+  return out;
+}
+
+const toQuestion = (kind: "clarify" | "approval", p: any): Question => ({
+  kind,
+  id: p.prompt_id,
+  gen: Number(p.execution_generation ?? 0),
+  text: p.question ?? p.description ?? p.command ?? "",
+  choices: p.choices,
+  multi: !!p.multi_select,
+  command: p.command,
+  description: p.description,
+});
 
 async function load(sid: string, profile: string) {
   const r = await gatewayFor(profile).rpc<any>("session.resume", { session_id: sid });
   const rt = String(r.session_id ?? sid);
   runtimeOf.set(sid, rt);
   storedOf.set(rt, sid);
-  const questions: Question[] = (r.prompts ?? []).map((p: any) => ({ kind: p.kind, id: p.prompt_id, gen: Number(p.execution_generation ?? 0), text: p.question ?? p.description ?? p.command ?? "", choices: p.choices })).filter((q: Question) => q.id);
-  set(sid, { profile, msgs: toMsgs(r.messages).slice(-80), state: questions.length ? "needs-you" : r.running ? "running" : "idle", status: r.running ? "denkt nach" : null, error: null, questions });
+  if (typeof r.execution_generation === "number") generation.set(sid, r.execution_generation);
+  const questions: Question[] = (r.prompts ?? []).map((p: any) => toQuestion(p.kind === "approval" ? "approval" : "clarify", p)).filter((q: Question) => q.id);
+  set(sid, (c) => ({ profile, msgs: toMsgs(r.messages).slice(-80), state: questions.length ? "needs-you" : r.running ? "running" : "idle", status: r.running ? "denkt nach" : null, error: null, questions, startedAt: r.running ? (c.startedAt ?? Date.now()) : null }));
 }
 
 /** Opens a session's chat (once); the hook re-renders on every change. */
@@ -153,21 +268,66 @@ export function useChat(sid: string | null, profile = "default"): Chat | null {
   if (!sid) return null;
   if (!chats.has(sid)) {
     chats.set(sid, { ...chat(sid), profile });
-    load(sid, profile).catch((e) => set(sid, { state: "error", error: String(e.message ?? e) }));
+    load(sid, profile).catch((e) => set(sid, { state: "error", error: plainError(String(e.message ?? e)) }));
   }
   return chat(sid);
 }
 
-export async function sendChat(sid: string, text: string) {
+/** A file for the next message, read in the page: data URL (with its name) plus what to show. */
+export type Attachment = { name: string; url: string; image: boolean };
+
+async function runtime(sid: string) {
+  return runtimeOf.get(sid) ?? (await load(sid, chat(sid).profile), runtimeOf.get(sid)!);
+}
+
+/** Stages attachments in the session: pictures as `@image:` lines first, other files as `@file:` refs after. */
+async function stage(sid: string, rt: string, atts: Attachment[]) {
+  const g = gatewayFor(chat(sid).profile);
+  const imgs: string[] = [];
+  const refs: string[] = [];
+  for (const [i, a] of atts.entries()) {
+    if (atts.length > 1) set(sid, { status: `lädt Anhang ${i + 1} von ${atts.length}` });
+    const m = a.image && a.url.match(/^data:image\/(\w+)[^,]*;base64,(.+)$/);
+    if (m) {
+      const r = await g.rpc<any>("image.attach_bytes", { session_id: rt, content_base64: m[2], filename: a.name }, 120_000);
+      if (r?.path) imgs.push(`@image:${/\s/.test(r.path) ? "`" + r.path + "`" : r.path}`);
+    } else {
+      const r = await g.rpc<any>("file.attach", { session_id: rt, data_url: a.url, name: a.name }, 120_000);
+      if (r?.ref_text) refs.push(r.ref_text);
+    }
+  }
+  return { imgs, refs };
+}
+
+export async function sendChat(sid: string, text: string, atts: Attachment[] = []) {
   const c = chat(sid);
-  const rt = runtimeOf.get(sid) ?? (await load(sid, c.profile), runtimeOf.get(sid)!);
-  set(sid, (x) => ({ msgs: [...x.msgs, { role: "user", text }], state: "running", status: "denkt nach", error: null }));
+  const busy = c.state === "running";
+  const shown: ChatMsg = { role: "user", text, ...(atts.length ? { images: atts.filter((a) => a.image).map((a) => a.url), files: atts.filter((a) => !a.image).map((a) => a.name) } : {}), ...(busy ? { steer: "sending" as const } : {}) };
+  set(sid, (x) => ({ msgs: [...x.msgs, shown], ...(busy ? {} : { state: "running", status: "denkt nach", startedAt: Date.now() }), error: null }));
+  const mark = (steer: Steer) => set(sid, (x) => ({ msgs: x.msgs.map((m) => (m === shown || (m.role === "user" && m.steer === "sending" && m.text === text) ? { ...m, steer } : m)) }));
   try {
-    // Mid-turn text steers the running turn; otherwise it starts a new one.
-    if (c.state === "running") await gatewayFor(c.profile).rpc("session.steer", { session_id: rt, text });
-    else await gatewayFor(c.profile).rpc("prompt.submit", { session_id: rt, submission_id: crypto.randomUUID(), text });
+    const rt = await runtime(sid);
+    const g = gatewayFor(c.profile);
+    // Mid-turn text steers the running turn (it needs the turn's generation); otherwise, and with
+    // attachments, prompt.submit: Hermes queues, steers or redirects it by its busy rule.
+    const gen = generation.get(sid);
+    if (busy && !atts.length && typeof gen === "number") {
+      try {
+        const r = await g.rpc<any>("session.steer", { session_id: rt, text, execution_generation: gen }, 30_000);
+        return mark(r?.status === "queued" ? "queued" : "steered");
+      } catch {
+        /* the turn moved on: submit instead */
+      }
+    }
+    const { imgs, refs } = atts.length ? await stage(sid, rt, atts) : { imgs: [], refs: [] };
+    const words = text.trim() || ATTACHMENT_ONLY;
+    const body = [imgs.join("\n"), refs.length ? `${words}\n\n${refs.join("\n")}` : words].filter(Boolean).join("\n\n");
+    const r = await g.rpc<any>("prompt.submit", { session_id: rt, submission_id: crypto.randomUUID(), text: body });
+    if (busy) mark(r?.status === "steered" || r?.status === "redirected" || r?.status === "queued" ? r.status : "sent");
+    else if (atts.length) set(sid, { status: "denkt nach" });
   } catch (e: any) {
-    set(sid, { state: "error", error: String(e.message ?? e) });
+    if (busy) mark("failed");
+    set(sid, { ...(busy ? {} : { state: "idle" as const, status: null, startedAt: null }), error: plainError(String(e.message ?? e)) });
   }
 }
 
@@ -176,12 +336,16 @@ export async function stopChat(sid: string) {
   if (rt) await gatewayFor(chat(sid).profile).rpc("session.interrupt", { session_id: rt }).catch(() => {});
 }
 
+/** Answers a question (text; "" skips it) or an approval (once / session / deny). */
 export async function answer(sid: string, q: Question, value: string) {
-  const rt = runtimeOf.get(sid);
-  if (!rt) return;
+  const rt = await runtime(sid);
   const g = gatewayFor(chat(sid).profile);
-  if (q.kind === "clarify") await g.rpc("clarify.respond", { session_id: rt, execution_generation: q.gen, prompt_id: q.id, answer: value });
-  else await g.rpc("approval.respond", { session_id: rt, execution_generation: q.gen, prompt_id: q.id, choice: value });
+  try {
+    if (q.kind === "clarify") await g.rpc("clarify.respond", { session_id: rt, execution_generation: q.gen, prompt_id: q.id, answer: value });
+    else await g.rpc("approval.respond", { session_id: rt, execution_generation: q.gen, prompt_id: q.id, choice: value });
+  } catch (e: any) {
+    throw new Error(plainError(String(e.message ?? e)));
+  }
   set(sid, (c) => ({ questions: c.questions.filter((x) => x.id !== q.id), state: "running" }));
 }
 
@@ -189,9 +353,14 @@ function onEvent(e: GwEvent) {
   const sid = e.session_id && storedOf.get(e.session_id);
   if (!sid) return;
   const p = e.payload ?? {};
+  if (typeof p.execution_generation === "number") generation.set(sid, p.execution_generation);
   switch (e.type) {
     case "message.start":
-      set(sid, (c) => ({ state: "running", status: "denkt nach", msgs: c.msgs.at(-1)?.role === "assistant" && !c.msgs.at(-1)!.text ? c.msgs : [...c.msgs, { role: "assistant", text: "", parts: [] }] }));
+      set(sid, (c) => {
+        const last = c.msgs.at(-1);
+        const fresh = last?.role === "assistant" && !last.text && !last.parts?.length;
+        return { state: "running", status: "denkt nach", startedAt: c.startedAt ?? Date.now(), msgs: fresh ? c.msgs : [...c.msgs, { role: "assistant", text: "", parts: [] }] };
+      });
       break;
     case "message.delta":
       if (typeof p.text === "string" && p.text)
@@ -202,7 +371,16 @@ function onEvent(e: GwEvent) {
           else parts.push({ t: "text", text: p.text });
           return { ...m, text: m.text + p.text, parts };
         });
-      set(sid, { status: "schreibt" });
+      if (chat(sid).status !== "schreibt") set(sid, { status: "schreibt" });
+      break;
+    // Commentary beside tool calls from providers that don't stream: only here we see it.
+    case "message.interim":
+      if (!p.already_streamed && typeof p.text === "string" && p.text.trim())
+        lastAssistant(sid, (m) => {
+          const parts = (m.parts ?? []).slice();
+          const last = parts.at(-1);
+          return last?.t === "text" && last.text.trim() === p.text.trim() ? m : { ...m, parts: [...parts, { t: "text", text: p.text }] };
+        });
       break;
     case "reasoning.delta":
       if (typeof p.text === "string" && p.text)
@@ -214,22 +392,54 @@ function onEvent(e: GwEvent) {
           return { ...m, parts };
         });
       break;
-    case "tool.start":
-      set(sid, { status: p.name ?? "arbeitet" });
-      lastAssistant(sid, (m) => ({ ...m, parts: [...(m.parts ?? []), { t: "tool", id: p.tool_id ?? String(Math.random()), name: p.name ?? "tool", ctx: p.context ?? p.preview }] }));
+    case "reasoning.available":
+      if (typeof p.text === "string" && p.text.trim())
+        lastAssistant(sid, (m) => {
+          const parts = m.parts ?? [];
+          const lastStep = parts.map((x) => x.t).lastIndexOf("tool");
+          return parts.slice(lastStep + 1).some((x) => x.t === "think") ? m : { ...m, parts: [...parts, { t: "think", text: p.text }] };
+        });
       break;
-    case "tool.complete":
-      lastAssistant(sid, (m) => ({ ...m, parts: (m.parts ?? []).map((x) => (x.t === "tool" && (x.id === p.tool_id || (!p.tool_id && !x.done)) ? { ...x, done: true, failed: /error|fail/i.test(String(p.summary ?? "")) } : x)) }));
+    case "tool.start": {
+      const name = p.name ?? p.tool_name ?? "tool";
+      set(sid, { status: name });
+      lastAssistant(sid, (m) => ({ ...m, parts: [...(m.parts ?? []), { t: "tool", id: p.tool_id ?? crypto.randomUUID(), name, ctx: p.context || p.preview || argsContext(p.args ?? p.args_text), start: Date.now() }] }));
       break;
+    }
+    case "tool.complete": {
+      const summary = String(p.summary ?? "");
+      set(sid, { status: "denkt nach" });
+      lastAssistant(sid, (m) => ({
+        ...m,
+        parts: (m.parts ?? []).map((x) =>
+          x.t === "tool" && !x.done && (x.id === p.tool_id || (!p.tool_id && x.name === (p.name ?? x.name))) ? { ...x, done: true, dur: typeof p.duration_s === "number" ? p.duration_s : x.start ? (Date.now() - x.start) / 1000 : undefined, failed: /error|fail/i.test(summary) && !/no error/i.test(summary) } : x,
+        ),
+      }));
+      break;
+    }
     case "message.complete": {
       const final = stripNote(textOf(p.text ?? p.content));
-      lastAssistant(sid, (m) => ({ ...m, text: final || m.text, parts: (m.parts ?? []).some((x) => x.t === "text") ? m.parts : [...(m.parts ?? []), { t: "text", text: final }] }));
-      set(sid, (c) => ({ state: c.questions.length ? "needs-you" : "idle", status: null }));
+      const why = typeof p.reasoning === "string" ? p.reasoning.trim() : "";
+      const started = chat(sid).startedAt;
+      lastAssistant(sid, (m) => {
+        const parts = (m.parts ?? []).map((x) => (x.t === "tool" && !x.done ? { ...x, done: true } : x));
+        // The answer is the text after the last step; providers that don't stream deliver it only here.
+        const lastStep = parts.map((x) => x.t).lastIndexOf("tool");
+        const shown = parts
+          .slice(lastStep + 1)
+          .map((x) => (x.t === "text" ? x.text : ""))
+          .join("")
+          .trim();
+        if (final.trim() && !shown) parts.push({ t: "text", text: final });
+        if (why && !parts.slice(lastStep + 1).some((x) => x.t === "think")) parts.splice(lastStep + 1, 0, { t: "think", text: why });
+        return { ...m, text: final || m.text, parts, took: started ? (Date.now() - started) / 1000 : m.took };
+      });
+      set(sid, (c) => ({ state: c.questions.length ? "needs-you" : "idle", status: null, startedAt: null }));
       break;
     }
     case "clarify.request":
     case "approval.request": {
-      const q: Question = { kind: e.type.startsWith("clarify") ? "clarify" : "approval", id: p.prompt_id, gen: Number(p.execution_generation ?? 0), text: p.question ?? p.description ?? p.command ?? "", choices: p.choices };
+      const q = toQuestion(e.type.startsWith("clarify") ? "clarify" : "approval", p);
       if (q.id) set(sid, (c) => ({ questions: [...c.questions.filter((x) => x.id !== q.id), q], state: "needs-you" }));
       break;
     }
@@ -238,15 +448,17 @@ function onEvent(e: GwEvent) {
       set(sid, (c) => ({ questions: c.questions.filter((x) => x.id !== p.prompt_id) }));
       break;
     case "session.info":
-      if (p.running === false) set(sid, (c) => ({ state: c.questions.length ? "needs-you" : c.state === "error" ? "error" : "idle", status: null }));
+      if (p.running === false) set(sid, (c) => ({ state: c.questions.length ? "needs-you" : c.state === "error" ? "error" : "idle", status: null, startedAt: null }));
       break;
     case "status.update":
+      // A background process this session started finished: a note in the transcript.
+      if (p.kind === "process" && typeof p.text === "string" && p.text.trim()) set(sid, (c) => ({ msgs: [...c.msgs, { role: "note", text: p.text.trim(), bad: /fail|lost|terminated/i.test(p.text) }] }));
       // Hermes' diagnostics while a turn waits (provider down, retrying, gave up) instead of "denkt nach".
-      if ((p.kind === "lifecycle" || p.kind === "warn") && typeof p.text === "string" && p.text.trim()) set(sid, { status: p.text.trim().replace(/;?\s*press esc to stop\.?/i, "").replace(/^[⏳⚠️\s]+/u, "").slice(0, 140) });
+      else if ((p.kind === "lifecycle" || p.kind === "warn") && typeof p.text === "string" && p.text.trim()) set(sid, { status: p.text.trim().replace(/;?\s*press esc to stop\.?/i, "").replace(/^[⏳⚠️\s]+/u, "").slice(0, 140) });
       break;
     case "error":
     case "turn.error":
-      set(sid, { state: "error", status: null, error: String(p.message ?? p.error ?? "Fehler") });
+      set(sid, { state: "error", status: null, startedAt: null, error: plainError(String(p.message ?? p.error ?? "Fehler")) });
       break;
   }
 }

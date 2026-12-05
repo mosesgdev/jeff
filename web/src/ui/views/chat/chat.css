@@ -1,0 +1,417 @@
+/* The session chat: Jeff's turns (timeline, answer, copy), rich answers, question cards, attachments.
+   Tokens only (tokens.css); blue only where Alex is needed. */
+
+/* ---------- turn timeline ---------- */
+.rd .rd-steps {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding-left: 2px;
+}
+.rd .rd-st {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 5px 8px;
+  border-radius: var(--r-ctl);
+  text-align: left;
+  width: 100%;
+  min-width: 0;
+  color: var(--ink2);
+}
+.rd button.rd-st:hover {
+  background: var(--hover);
+}
+.rd .rd-st-i {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  border-radius: var(--r-tile);
+  display: grid;
+  place-items: center;
+  background: var(--soft);
+  color: var(--ink3);
+}
+.rd .rd-st.run .rd-st-i {
+  color: var(--ink);
+}
+.rd .rd-st.bad .rd-st-i {
+  color: var(--red);
+}
+.rd .rd-st-l {
+  font-size: var(--t-body);
+  color: var(--ink90);
+  line-height: 22px;
+}
+.rd .rd-st-bad {
+  font-size: var(--t-micro);
+  color: var(--red);
+}
+.rd .rd-st-d {
+  font: var(--t-micro) / 22px var(--f-mono);
+  color: var(--ink4);
+  font-variant-numeric: tabular-nums;
+}
+.rd .rd-st-c {
+  font: 11.5px/1.5 var(--f-mono);
+  color: var(--ink3);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+  display: block;
+}
+.rd .rd-st.say {
+  padding-left: 40px;
+}
+.rd .rd-st.say .rd-st-c {
+  font-family: var(--f-ui);
+  font-size: var(--t-meta);
+}
+.rd .rd-st.say.open {
+  display: block;
+}
+.rd .rd-st-t {
+  font-size: var(--t-meta);
+  line-height: 1.5;
+  color: var(--ink3);
+  white-space: pre-wrap;
+}
+.rd .rd-st-t.clip {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.rd .rd-st-more {
+  align-self: flex-start;
+  font-size: var(--t-meta);
+  color: var(--ink3);
+  padding: 2px 8px 2px 40px;
+}
+.rd .rd-st-more:hover {
+  color: var(--ink);
+}
+.rd .rd-working {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--t-meta);
+  color: var(--ink2);
+  font-variant-numeric: tabular-nums;
+  padding-left: 2px;
+}
+.rd .rd-tsum {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: var(--h-chip);
+  padding: 0 10px 0 8px;
+  border-radius: var(--r-full);
+  font-size: var(--t-meta);
+  color: var(--ink3);
+  box-shadow: var(--ring);
+  transition: color var(--d1), box-shadow var(--d1);
+}
+.rd .rd-tsum:hover,
+.rd .rd-tsum.open {
+  color: var(--ink);
+  box-shadow: var(--sbh);
+}
+.rd .rd-tsum + .rd-steps {
+  margin-top: 8px;
+}
+
+/* ---------- answers ---------- */
+.rd .rd-jt h1,
+.rd .rd-jt h2,
+.rd .rd-jt h3 {
+  font-family: var(--f-head);
+  font-size: 16px;
+  font-weight: 600;
+  margin: 14px 0 6px;
+  color: var(--ink);
+}
+.rd .rd-jt :is(ul, ol) {
+  margin: 0 0 8px;
+  padding-left: 20px;
+}
+.rd .rd-jt li {
+  margin: 2px 0;
+}
+.rd .rd-jt a {
+  color: var(--ink);
+  text-decoration: underline;
+  text-decoration-color: var(--ink4);
+  text-underline-offset: 2px;
+}
+.rd .rd-jt :not(pre) > code {
+  background: var(--soft);
+  padding: 1px 5px;
+  border-radius: 5px;
+}
+.rd .rd-jt table {
+  border-collapse: collapse;
+  font-size: var(--t-body);
+  margin: 4px 0 10px;
+  display: block;
+  overflow-x: auto;
+}
+.rd .rd-jt :is(th, td) {
+  text-align: left;
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--hair);
+}
+.rd .rd-jt th {
+  font-weight: 500;
+  color: var(--ink2);
+  font-size: var(--t-meta);
+}
+.rd .rd-jt blockquote {
+  margin: 0 0 8px;
+  padding-left: 12px;
+  border-left: 2px solid var(--hair);
+  color: var(--ink2);
+}
+.rd .rd-code {
+  margin: 4px 0 10px;
+  border-radius: 10px;
+  background: var(--inset);
+  overflow: hidden;
+}
+.rd .rd-code-h {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 6px 4px 12px;
+  font: var(--t-micro) var(--f-mono);
+  color: var(--ink3);
+  border-bottom: 1px solid var(--hair);
+}
+.rd .rd-code pre {
+  margin: 0;
+  padding: 10px 12px;
+  overflow-x: auto;
+  font: 12px/1.55 var(--f-mono);
+  color: var(--ink90);
+}
+.rd .rd-cpy {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: var(--h-chip);
+  padding: 0 8px;
+  border-radius: var(--r-ctl);
+  font-size: var(--t-micro);
+  color: var(--ink3);
+  transition: color var(--d1), background var(--d1);
+}
+.rd .rd-cpy:hover {
+  color: var(--ink);
+  background: var(--hover);
+}
+.rd .rd-cpy.done {
+  color: var(--green);
+}
+.rd .rd-cpybar {
+  display: flex;
+  gap: 2px;
+  margin: -4px 0 0 -8px;
+  opacity: 0;
+  transition: opacity var(--d1);
+}
+.rd .rd-col:hover > .rd-cpybar,
+.rd .rd-cpybar:focus-within {
+  opacity: 1;
+}
+.rd .rd-rows {
+  gap: 8px;
+  margin-top: 6px;
+}
+.rd .rd-rows .rd-rc,
+.rd .rd-jt a.rd-rc {
+  text-decoration: none;
+  color: inherit;
+  margin-bottom: 6px;
+}
+.rd .rd-zimg {
+  cursor: zoom-in;
+  border-radius: 10px;
+  box-shadow: 0 0 0 1px var(--imgo);
+  max-width: 100%;
+  display: block;
+}
+.rd .rd-mimg {
+  max-height: 420px;
+  margin: 4px 0 10px;
+}
+.rd.rd-lbox {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: grid;
+  place-items: center;
+  background: rgba(0, 0, 0, 0.72);
+  cursor: zoom-out;
+}
+.rd.rd-lbox img {
+  max-width: 92vw;
+  max-height: 92vh;
+  border-radius: 12px;
+  cursor: default;
+}
+
+/* ---------- user turn ---------- */
+.rd .rd-uatt {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  justify-content: flex-end;
+  max-width: 78%;
+}
+.rd .rd-uimg {
+  max-height: 180px;
+  max-width: 260px;
+  object-fit: cover;
+}
+.rd .rd-fchip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: var(--h-sm);
+  padding: 0 10px;
+  border-radius: var(--r-ctl);
+  background: var(--soft);
+  font-size: var(--t-meta);
+  color: var(--ink2);
+}
+.rd .rd-steer {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: var(--t-micro);
+  color: var(--ink3);
+}
+.rd .rd-steer.failed {
+  color: var(--red);
+}
+.rd .rd-note {
+  align-self: center;
+  font-size: var(--t-meta);
+  color: var(--ink3);
+  padding: 4px 10px;
+  border-radius: var(--r-full);
+  background: var(--soft);
+}
+.rd .rd-note.bad {
+  color: var(--red);
+}
+
+/* ---------- question cards ---------- */
+.rd .rd-dec-l {
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--blue);
+}
+.rd .rd-dec-t {
+  font-size: 16px;
+  font-weight: 600;
+  margin-top: 4px;
+  line-height: 1.4;
+  color: var(--ink);
+}
+.rd .rd-dec-w {
+  font-size: var(--t-body);
+  color: var(--ink2);
+  margin-top: 4px;
+}
+.rd .rd-dec-cmd {
+  margin-top: 10px;
+  background: var(--stage);
+}
+.rd .rd-dec-cmd.clip {
+  max-height: 70px;
+  overflow: hidden;
+}
+.rd .rd-dec-r {
+  font-size: var(--t-micro);
+  color: var(--ink3);
+  margin-top: 8px;
+}
+.rd .rd-linkb {
+  font-size: var(--t-meta);
+  color: var(--ink2);
+  margin-top: 6px;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.rd .rd-dec-o {
+  margin-top: 10px;
+  width: 100%;
+  height: var(--h);
+  padding: 0 12px;
+  border-radius: var(--r-ctl);
+  background: var(--stage);
+  box-shadow: var(--ring);
+  font-size: var(--t-body);
+  color: var(--ink);
+}
+
+/* ---------- composer: attachments, jump ---------- */
+.rd .rd-achips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 0 6px;
+}
+.rd .rd-achip {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 36px;
+  max-width: 220px;
+  padding: 0 26px 0 10px;
+  border-radius: 10px;
+  background: var(--raise);
+  box-shadow: var(--sb);
+  font-size: var(--t-meta);
+  color: var(--ink2);
+}
+.rd .rd-achip.img {
+  padding: 0;
+  width: 52px;
+  height: 52px;
+  overflow: hidden;
+}
+.rd .rd-achip.img img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.rd .rd-achip button {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: var(--raise);
+  box-shadow: var(--ring);
+  color: var(--ink2);
+}
+.rd .rd-jump-a {
+  position: relative;
+  height: 0;
+  display: flex;
+  justify-content: center;
+}
+.rd .rd-jump-a > button {
+  position: absolute;
+  bottom: 10px;
+  background: var(--raise);
+  box-shadow: var(--sbh);
+}

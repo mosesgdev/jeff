@@ -1,0 +1,61 @@
+// GET /api/media?path=/abs/file: files Hermes stored or made (attached pictures, MEDIA: deliverables),
+// so the chat can show them. Only regular files of preview-safe types inside a Hermes cache folder
+// (~/.hermes/cache, ~/.hermes/profiles/<name>/cache) or a folder named in JEFF_MEDIA_ROOTS; never
+// dotfiles or key material. HTML is served as a download, never as a page on Jeff's origin.
+import { createReadStream } from "node:fs";
+import { realpath, stat } from "node:fs/promises";
+import { homedir } from "node:os";
+import { extname, sep } from "node:path";
+import { HttpError, route } from "../core/http.ts";
+
+const HOME = homedir();
+const HERMES_CACHE = new RegExp(`^${HOME.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}/\\.hermes/(profiles/[^/]+/)?cache/`);
+const EXTRA = (process.env.JEFF_MEDIA_ROOTS ?? "")
+  .split(",")
+  .map((s) => s.trim())
+  .filter(Boolean);
+
+const TYPES: Record<string, string> = {
+  ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".gif": "image/gif", ".webp": "image/webp",
+  ".mp4": "video/mp4", ".mov": "video/quicktime", ".webm": "video/webm",
+  ".mp3": "audio/mpeg", ".m4a": "audio/mp4", ".wav": "audio/wav", ".ogg": "audio/ogg",
+  ".pdf": "application/pdf", ".txt": "text/plain; charset=utf-8", ".md": "text/plain; charset=utf-8", ".csv": "text/plain; charset=utf-8",
+  ".zip": "application/zip", ".html": "text/html; charset=utf-8", ".svg": "image/svg+xml",
+  ".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  ".xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  ".pptx": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+};
+// Never inline: they could run script on Jeff's origin, or are not viewable anyway.
+const DOWNLOAD_ONLY = /^(text\/html|image\/svg|application\/(zip|vnd\.openxmlformats))/;
+const BLOCKED = /(^|\/)\.(env|ssh|git|aws|gnupg)(\/|$)|\.env(\.|$)|id_rsa|\.pem$|\.key$|auth\.json$/i;
+
+export async function resolveMedia(raw: string): Promise<{ path: string; type: string; size: number } | null> {
+  if (!raw.startsWith("/")) return null;
+  const real = await realpath(raw).catch(() => null);
+  if (!real || BLOCKED.test(real)) return null;
+  const inside = HERMES_CACHE.test(real) || EXTRA.some((r) => real.startsWith(r.endsWith(sep) ? r : r + sep));
+  if (!inside) return null;
+  const type = TYPES[extname(real).toLowerCase()];
+  if (!type) return null;
+  const st = await stat(real);
+  return st.isFile() ? { path: real, type, size: st.size } : null;
+}
+
+export function mediaRoutes() {
+  route("GET", "/api/media", async (req, res) => {
+    const f = await resolveMedia(req.query.get("path") ?? "");
+    if (!f) throw new HttpError(404, "not available");
+    const headers: Record<string, string | number> = { "Content-Type": f.type, "Accept-Ranges": "bytes", "Cache-Control": "private, max-age=3600", "X-Content-Type-Options": "nosniff" };
+    if (req.query.has("download") || DOWNLOAD_ONLY.test(f.type)) headers["Content-Disposition"] = `attachment; filename="${(f.path.split("/").pop() ?? "datei").replace(/"/g, "")}"`;
+    const range = req.headers.range?.match(/bytes=(\d*)-(\d*)/);
+    if (range && f.size) {
+      const start = range[1] ? Number(range[1]) : 0;
+      const end = Math.min(range[2] ? Number(range[2]) : f.size - 1, f.size - 1);
+      res.writeHead(206, { ...headers, "Content-Range": `bytes ${start}-${end}/${f.size}`, "Content-Length": end - start + 1 });
+      createReadStream(f.path, { start, end }).pipe(res);
+      return;
+    }
+    res.writeHead(200, { ...headers, "Content-Length": f.size });
+    createReadStream(f.path).pipe(res);
+  });
+}
