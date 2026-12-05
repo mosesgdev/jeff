@@ -12,6 +12,9 @@ export type Area = {
   id: string; label: string; logo?: string; buzz?: { community: string; channel: string };
   /** Mail from these domains (or addresses) belongs here, whichever mailbox it arrived in. */
   mail?: string[];
+  /** Where a T3 session in this Bereich runs (host id from sessions.t3, a folder there, optionally a fresh
+   *  worktree off a ref). The browser only ever names the Bereich. */
+  t3?: { host: string; folder: string; worktree?: string };
 };
 export type Community = { id: string; label: string; relay: string; logo?: string };
 export type Mailbox = { id: string; label: string; email: string; account: string; area: string; mode: "live" | "bundle" | "hidden" };

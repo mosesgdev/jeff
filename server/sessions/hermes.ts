@@ -87,13 +87,34 @@ export class HermesHarness implements Harness {
     return { native, profile: this.profile };
   }
 
-  /** The update callback is shared by every session of this harness. */
-  bind(update: (native: string, patch: Partial<SessionRecord>) => void) {
+  /** The update callback is shared by every session of this harness. `active` = sessions that were running
+   *  or waiting when the server stopped: they are resumed once the gateway is up, so their events reach us
+   *  again (events carry runtime ids, and those are lost with a restart or reconnect). */
+  bind(update: (native: string, patch: Partial<SessionRecord>) => void, active: () => string[] = () => []) {
     this.update = update;
+    const gw = gatewayClient(this.profile);
+    const resume = () =>
+      active().forEach((n) =>
+        this.runtimeId(n).catch((e) => {
+          console.warn(`[sessions] hermes ${n} not resumed: ${e.message}`);
+          update(n, { state: "failed", preview: "Nach einem Neustart nicht wieder aufgenommen" });
+        }),
+      );
+    if (gw.online) resume();
+    else {
+      const t = setInterval(() => gw.online && (clearInterval(t), resume()), 2000);
+      t.unref?.();
+    }
+    gw.onReconnect(() => setTimeout(resume, 1000));
   }
 
   async send(native: string, text: string, area: string | null) {
     await gatewayClient(this.profile).submit(await this.runtimeId(native), text, area ?? undefined);
+  }
+
+  waitingFor(native: string) {
+    const q = this.open.get(native);
+    return q ? (q.kind === "clarify" ? "question" : "approval") : null;
   }
 
   /** Answers the open question (text) or approval (choice) of a session. */

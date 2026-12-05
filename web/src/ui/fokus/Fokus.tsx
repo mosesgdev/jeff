@@ -244,7 +244,7 @@ export function Fokus({ it, areas, user, agent, onClose, onAct, onOpen, onSessio
           <div className="rd-fgrid">
             <div className="rd-fcol">
               <div className="rd-card-b rd-fdraft">
-                {s.wdone && <p className="rd-fdone">{agent} ist fertig · Ergebnis aus der Session</p>}
+                {s.wdone && <p className="rd-fdone">{agent} hat geantwortet · Antwort in der Session</p>}
                 <CardBody it={it} user={user} agent={agent} opt={opt} onOpt={(i) => patch(it.id, { opt: i })} onOpen={() => onOpen(it)} onSession={it.session ? () => (close(), onSession(it.session!)) : undefined} />
               </div>
               <footer className="rd-card-f rd-fpin">

@@ -54,6 +54,7 @@ export class BuzzCommunity {
     side.sort((a, b) => a.created_at - b.created_at).forEach((ev) => s.side(ev));
     await this.loadPeople();
     this.loaded = true;
+    for (const f of loadedFns) f(this);
     // Everything new from here on, in every channel we can see.
     this.relay.follow([{ kinds: [...MESSAGE_KINDS, ...SIDE_KINDS], "#h": ids, since: now() - 5 }, { kinds: [39000, 39002], since: now() - 5 }], (ev) => this.live(ev));
     // Belt and braces: re-ask for the last minutes every minute; known ids are skipped.
@@ -76,6 +77,7 @@ export class BuzzCommunity {
     if (ev.kind === 9) {
       const m = s.message(ev);
       if (!m) return;
+      for (const f of messageFns) f(this, m);
       if (!s.people.has(m.pubkey)) this.loadPeople([m.pubkey]).then(() => this.push(m)).catch(() => this.push(m));
       else this.push(m);
       return;
@@ -153,6 +155,13 @@ export class BuzzCommunity {
     return evs.length;
   }
 }
+
+/** Every new message that arrives live (not the initial load), in any community. */
+const messageFns: ((c: BuzzCommunity, m: Msg) => void)[] = [];
+export const onBuzzMessage = (fn: (c: BuzzCommunity, m: Msg) => void) => void messageFns.push(fn);
+/** After each (re)load of a community: what arrived while Jeff was away is in the store, not in onBuzzMessage. */
+const loadedFns: ((c: BuzzCommunity) => void)[] = [];
+export const onBuzzLoaded = (fn: (c: BuzzCommunity) => void) => void loadedFns.push(fn);
 
 const communities = new Map<string, BuzzCommunity>();
 let keyMissing = false;

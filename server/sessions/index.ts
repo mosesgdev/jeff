@@ -8,7 +8,8 @@ import { config } from "../core/config.ts";
 import { HttpError, need, route } from "../core/http.ts";
 import { onHello, publish } from "../core/live.ts";
 import { JsonFile } from "../core/state.ts";
-import { allCommunities } from "../buzz/index.ts";
+import { allCommunities, onBuzzLoaded, onBuzzMessage, type BuzzCommunity } from "../buzz/index.ts";
+import type { Msg } from "../buzz/store.ts";
 import { HermesHarness } from "./hermes.ts";
 import { T3Harness } from "./t3.ts";
 import { sessionKey, type Harness, type SessionRecord, type StartRequest } from "./types.ts";
@@ -42,12 +43,88 @@ async function openThread(area: string | null, title: string, prompt: string) {
   const c = allCommunities().find((x) => x.info.id === a.buzz!.community);
   if (!c?.relay.online) return null;
   const root = await c.send(a.buzz.channel, `🧵 ${title}\n\n${prompt.length > 1500 ? prompt.slice(0, 1500) + "…" : prompt}`);
-  return { community: a.buzz.community, channel: a.buzz.channel, root: root.id };
+  return { buzz: { community: a.buzz.community, channel: a.buzz.channel, root: root.id }, at: root.at };
+}
+
+/* ---------- Buzz thread → session ----------
+ * A reply in the session's thread from anyone but Jeff (Alex in Buzz, a teammate, another agent) goes to
+ * the session as its next message, with the author's name. Jeff's own posts are never forwarded back. */
+const sessionOfThread = (community: string, root: string | null) =>
+  root ? Object.values(file.value.sessions).find((s) => s.buzz?.community === community && s.buzz.root === root) : undefined;
+
+function nameOf(c: BuzzCommunity, pubkey: string) {
+  return c.store.people.get(pubkey)?.name ?? pubkey.slice(0, 8);
+}
+
+async function forward(s: SessionRecord, c: BuzzCommunity, msgs: Msg[]) {
+  const h = harnesses.get(s.harness);
+  if (!h || !msgs.length) return;
+  const text = msgs.map((m) => `${nameOf(c, m.pubkey)} (in Buzz): ${m.text}`).join("\n\n");
+  const seen = Math.max(...msgs.map((m) => m.at));
+  file.update((v) => (v.sessions[s.id].buzzSeen = Math.max(v.sessions[s.id].buzzSeen ?? 0, seen)));
+  try {
+    // An open question is answered with the reply; an approval is never decided from a Buzz message.
+    const waits = h.waitingFor?.(s.native) ?? null;
+    if (h.answer && waits === "question") await h.answer(s.native, { text });
+    else await h.send(s.native, text, s.area);
+    if (waits !== "approval") update(s.harness, s.native, { state: "running" });
+  } catch (e) {
+    console.warn(`[sessions] Buzz reply not delivered to ${s.id}: ${(e as Error).message}`);
+    update(s.harness, s.native, { preview: `Antwort aus Buzz kam nicht an: ${(e as Error).message}`.slice(0, 200) });
+  }
+}
+
+// Other bots only count when they address Jeff, so two agents can't answer each other forever.
+const fromSomeone = (c: BuzzCommunity, m: Msg) => m.pubkey !== c.me && (!c.store.people.get(m.pubkey)?.bot || m.mentions.includes(c.me));
+
+/** A new Buzz message: if it is a reply in a session's thread, the session gets it. Exported for tests. */
+export async function onThreadMessage(c: BuzzCommunity, m: Msg) {
+  if (!fromSomeone(c, m)) return;
+  const s = sessionOfThread(c.info.id, m.root);
+  if (s && m.at > (s.buzzSeen ?? 0)) await forward(s, c, [m]);
+}
+onBuzzMessage((c, m) => void onThreadMessage(c, m));
+
+/** Tests only: put a session and its harness in place without starting anything. */
+export function _testSeed(h: Harness, s: SessionRecord) {
+  harnesses.set(h.id, h);
+  file.update((v) => (v.sessions[s.id] = s));
+}
+
+// After a (re)load: replies that came in while Jeff was offline.
+onBuzzLoaded((c) => {
+  for (const s of Object.values(file.value.sessions)) {
+    if (s.buzz?.community !== c.info.id) continue;
+    const missed = c.store.thread(s.buzz.root).filter((m) => m.id !== s.buzz!.root && fromSomeone(c, m) && m.at > (s.buzzSeen ?? s.createdAt / 1000));
+    if (missed.length) void forward(s, c, missed);
+  }
+});
+
+/** Alex's message from Jeff's own page also lands in the thread, so Buzz shows the whole conversation. */
+function mirror(s: SessionRecord, text: string) {
+  if (!s.buzz) return;
+  const c = allCommunities().find((x) => x.info.id === s.buzz!.community);
+  if (!c?.relay.online) return;
+  void c.send(s.buzz.channel, `${config().user.name}: ${text.length > 3500 ? text.slice(0, 3500) + "…" : text}`, s.buzz.root).catch((e) => console.warn(`[sessions] mirror to Buzz failed: ${e.message}`));
+}
+
+/** Which harness and folder a new session uses. Hermes unless T3 is asked for; for T3 the Bereich's own
+ *  config says the host and folder (the browser never names a folder). */
+function placeOf(req: StartRequest & { harness?: string }): { harness: Harness; folder?: string; worktree?: string } {
+  if (!req.harness || req.harness === "hermes") return { harness: harnesses.get("hermes")! };
+  if (req.harness !== "t3") throw new HttpError(400, `unbekannte Art von Session: ${req.harness}`);
+  const a = config().areas.find((x) => x.id === req.area);
+  if (!a?.t3) throw new HttpError(400, `Für ${a?.label ?? "diesen Bereich"} ist kein Ordner für T3-Sessions eingetragen.`);
+  const h = harnesses.get(`t3-${a.t3.host}`);
+  if (!h) throw new HttpError(400, `Der Rechner ${a.t3.host} ist für T3 nicht eingerichtet.`);
+  if (!h.online()) throw new HttpError(503, `T3 auf ${a.t3.host} ist gerade nicht erreichbar.`);
+  return { harness: h, folder: a.t3.folder, worktree: a.t3.worktree };
 }
 
 export function startSessions() {
   const hermes = new HermesHarness();
-  hermes.bind((n, p) => update("hermes", n, p));
+  const active = () => Object.values(file.value.sessions).filter((s) => s.harness === "hermes" && (s.state === "running" || s.state === "waiting")).map((s) => s.native);
+  hermes.bind((n, p) => update("hermes", n, p), active);
   harnesses.set("hermes", hermes);
   for (const host of config().sessions?.t3 ?? []) {
     const t3 = new T3Harness(host);
@@ -60,17 +137,20 @@ export function startSessions() {
 export const sessionList = () => Object.values(file.value.sessions).sort((a, b) => b.updatedAt - a.updatedAt);
 
 export async function startSession(req: StartRequest & { harness?: string }) {
-  const harness = harnesses.get(req.harness ?? "hermes");
-  if (!harness) throw new HttpError(400, `unknown harness ${req.harness}`);
   if (req.area && !config().areas.some((a) => a.id === req.area)) throw new HttpError(400, `unknown Bereich ${req.area}`);
-  const { native, profile } = await harness.start(req, (n, p) => update(harness.id, n, p));
+  const { harness, folder, worktree } = placeOf(req);
+  const { native, profile } = await harness.start({ ...req, folder, worktree }, (n, p) => update(harness.id, n, p));
   const id = sessionKey(harness.id, native);
   const now = Date.now();
   file.update((v) => (v.sessions[id] = { id, harness: harness.id, native, area: req.area, title: req.title, state: "running", item: req.item ?? null, buzz: null, profile, createdAt: now, updatedAt: now }));
   publish({ t: "session.changed", session: file.value.sessions[id] });
   // The thread is opened after the start, so a Buzz hiccup never blocks the session itself.
   openThread(req.area, req.title, req.prompt)
-    .then((buzz) => buzz && file.update((v) => (v.sessions[id].buzz = buzz)))
+    .then((t) => {
+      if (!t) return;
+      file.update((v) => Object.assign(v.sessions[id], { buzz: t.buzz, buzzSeen: t.at }));
+      publish({ t: "session.changed", session: file.value.sessions[id] });
+    })
     .catch((e) => console.warn(`[sessions] no Buzz thread: ${e.message}`));
   return file.value.sessions[id];
 }
@@ -88,14 +168,16 @@ export function sessionRoutes() {
 
   route("POST", "/api/sessions/start", async (req) => {
     const b = await req.body();
-    return startSession({ area: b.area ?? null, title: need(b.title, "title"), prompt: need(b.prompt, "prompt"), item: b.item ?? null, harness: b.harness, folder: b.folder });
+    return startSession({ area: b.area ?? null, title: need(b.title, "title"), prompt: need(b.prompt, "prompt"), item: b.item ?? null, harness: b.harness });
   });
 
   route("POST", "/api/sessions/:id/send", async (req) => {
     const { s, h } = byId(req.params.id);
     const b = await req.body();
-    await h.send(s.native, need(b.text, "text"), s.area);
+    const text = need(b.text, "text");
+    await h.send(s.native, text, s.area);
     update(s.harness, s.native, { state: "running" });
+    mirror(s, text);
     return { ok: true };
   });
 

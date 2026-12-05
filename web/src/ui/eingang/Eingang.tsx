@@ -272,7 +272,7 @@ export function Eingang(p: EingangProps) {
     const sub = s.work?.need ? (
       <span className="rd-ebl rd-blue">Braucht dich in der Session</span>
     ) : s.wdone && !done ? (
-      <AreaLine>{p.agent} ist fertig · Ergebnis aus der Session</AreaLine>
+      <AreaLine>{p.agent} hat geantwortet · Antwort in der Session</AreaLine>
     ) : done ? (
       <span className="rd-eo">{outcomeText(liveOutcome(x, s))}</span>
     ) : (
@@ -402,7 +402,7 @@ export function Eingang(p: EingangProps) {
           <IconButton icon="tdn" size={13} label="Nicht gut" on={s.thumb === "dn"} className="rd-eth" onClick={() => patch(x.id, { thumb: s.thumb === "dn" ? undefined : "dn" })} />
         </header>
         <div className="rd-card-b">
-          {s.wdone && <p className="rd-fdone">{p.agent} ist fertig · Ergebnis aus der Session</p>}
+          {s.wdone && <p className="rd-fdone">{p.agent} hat geantwortet · Antwort in der Session</p>}
           <CardBody it={x} user={p.user} agent={p.agent} opt={opt} onOpt={(i) => patch(x.id, { opt: i })} onOpen={() => p.onOpen(x)} onSession={x.session ? () => p.onSession(x.session!) : undefined} />
         </div>
         <footer className="rd-card-f">

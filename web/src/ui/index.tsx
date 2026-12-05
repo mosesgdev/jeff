@@ -195,6 +195,14 @@ function Frame({ ws }: { ws: JeffConfig }) {
     });
   };
   useEffect(() => {
+    // The server keeps which item a session works on, so "In Arbeit" shows on every device, also on one
+    // that did not start the session.
+    for (const ses of sessions) {
+      if (!ses.item || (ses.state !== "running" && ses.state !== "waiting")) continue;
+      const s = stOf(ses.item);
+      if (s.done || s.work?.session === ses.id) continue;
+      patch(ses.item, { work: { session: ses.id, area: ses.area ?? undefined, title: ses.title, t0: ses.createdAt, need: ses.state === "waiting" }, wdone: false });
+    }
     for (const [id, s] of Object.entries(ein.items)) {
       const w = s.work;
       if (!w?.session || s.done) continue;
@@ -204,7 +212,7 @@ function Frame({ ws }: { ws: JeffConfig }) {
       if (ses.state === "done" || ses.state === "failed") {
         patch(id, { work: undefined, wdone: true, lastSession: w.session });
         const it = items.find((x) => x.id === id);
-        notice({ id, kind: "info", noUndo: true, jeff: true, text: `${ws.agent.name} ist fertig: ${(it?.title ?? w.title).replace(/ (ist fällig|wartet auf deine Entscheidung)$/, "")}.`, link: { label: "Ansehen", run: () => setView("eingang") } });
+        notice({ id, kind: "info", noUndo: true, jeff: true, text: `${ws.agent.name} hat geantwortet: ${(it?.title ?? w.title).replace(/ (ist fällig|wartet auf deine Entscheidung)$/, "")}.`, link: { label: "Ansehen", run: () => setView("eingang") } });
       } else if (need !== !!w.need) patch(id, { work: { ...w, need } });
     }
   }, [sessions]);

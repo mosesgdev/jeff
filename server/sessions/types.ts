@@ -18,13 +18,15 @@ export type SessionRecord = {
   item?: string | null;
   /** The Buzz thread that carries the session (Bereich channel, root event). */
   buzz?: { community: string; channel: string; root: string } | null;
+  /** Time (Buzz seconds) of the newest thread message already handed to the session. */
+  buzzSeen?: number;
   /** Hermes profile, for the page's gateway connection. */
   profile?: string;
   createdAt: number;
   updatedAt: number;
 };
 
-export type StartRequest = { area: string | null; title: string; prompt: string; item?: string | null; folder?: string; host?: string };
+export type StartRequest = { area: string | null; title: string; prompt: string; item?: string | null; folder?: string; worktree?: string };
 
 export interface Harness {
   readonly id: string;
@@ -34,6 +36,8 @@ export interface Harness {
   stop(native: string): Promise<void>;
   /** Answers a waiting session: an approval (choice) or a question (text). */
   answer?(native: string, a: { choice?: string; text?: string }): Promise<void>;
+  /** What a waiting session waits for, if the harness knows it. */
+  waitingFor?(native: string): "question" | "approval" | null;
   /** Whether the harness can be reached right now. */
   online(): boolean;
 }

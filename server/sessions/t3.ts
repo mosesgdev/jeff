@@ -74,7 +74,12 @@ export class T3Harness implements Harness {
     const r = await fetch(this.base(), { headers: this.headers(), signal: AbortSignal.timeout(20_000) }).catch(() => null);
     if (!r?.ok) return;
     const d = (await r.json()) as { sessions: { id: string; state: string; preview?: string; title?: string }[] };
-    for (const s of d.sessions) if (this.known.has(s.id)) this.update(s.id, { state: STATES.has(s.state as SessionState) ? (s.state as SessionState) : "idle", ...(s.preview ? { preview: s.preview.slice(0, 200) } : {}) });
+    for (const s of d.sessions) {
+      if (!this.known.has(s.id)) continue;
+      const state = STATES.has(s.state as SessionState) ? (s.state as SessionState) : "idle";
+      // The list only carries a shortened last line; it goes into the Buzz thread when a turn ends.
+      this.update(s.id, { state, ...(s.preview ? { preview: s.preview.slice(0, 200) } : {}), ...(state === "done" && s.preview ? { lastAnswer: s.preview } : {}) } as Partial<SessionRecord>);
+    }
   }
 
   bind(update: (native: string, patch: Partial<SessionRecord>) => void, natives: string[]) {
@@ -85,7 +90,7 @@ export class T3Harness implements Harness {
   async start(req: StartRequest, update: (native: string, patch: Partial<SessionRecord>) => void) {
     this.update = update;
     if (!req.folder) throw new Error("Eine T3-Session braucht einen Ordner");
-    const d = await this.post("/start", { folder: req.folder, title: req.title, prompt: req.prompt });
+    const d = await this.post("/start", { folder: req.folder, title: req.title, prompt: req.prompt, ...(req.worktree ? { worktree: req.worktree } : {}) });
     if (typeof d.id !== "string" || !d.id) throw new Error(`${this.host.label} hat keine Session-Id zurückgegeben`);
     this.known.add(d.id);
     return { native: d.id };
