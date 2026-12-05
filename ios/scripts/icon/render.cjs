@@ -1,11 +1,11 @@
 // Renders the app icon from Jeff's own 3D model (web/src/ui/jeffAvatar.ts, copied by sync-avatar.sh),
 // in its dark look (white head, dark hat with the white rim, on black), framed like Grok's icon:
-// a big tilted head close-up with soft shading. Only the tessellation is made finer for the big size.
+// the head big and tilted, cut off at the bottom, the whole hat in view, soft shading. Only the tessellation is made finer for the big size.
 // Needs Playwright: NODE_PATH=<a node_modules with playwright> node scripts/icon/render.cjs [query] [out.png]
 const { chromium } = require('playwright');
 const fs = require('fs');
 const path = require('path');
-const QUERY = process.argv[2] || 'sz=2200&x=-560&y=-760&r=-28&sh=600,470';
+const QUERY = process.argv[2] || 'sz=1335&x=-58&y=-77&r=-27&sh=550,640';
 const OUT = process.argv[3] || path.join(__dirname, '../../Jeff/Resources/Assets.xcassets/AppIcon.appiconset/icon.png');
 const fine = (js) => js
   .replace('SG=48', 'SG=192')
