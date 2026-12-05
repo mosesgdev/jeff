@@ -915,7 +915,7 @@ body.rd-on .rd .mo-text .buzzpill.mention.me {
   bottom: 20px;
   z-index: 20;
   display: flex;
-  justify-content: center;
+  justify-content: flex-start; /* under the mail column, which starts at the pane's left edge */
   pointer-events: none;
 }
 .rd .mo-dock > * {
