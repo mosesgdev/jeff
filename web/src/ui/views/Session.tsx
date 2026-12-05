@@ -473,7 +473,7 @@ function TextChoices({ ask, who, onPick }: { ask: TextAsk; who: string; onPick: 
   const [sent, setSent] = useState<string | null>(null);
   return (
     <div className="rd-t3ask rd-t3q">
-      <span className="rd-lbl">{who} fragt: {ask.question}</span>
+      <span className="rd-lbl">Antworte mit einem Klick</span>
       <div className="rd-t3q-o" role="radiogroup">
         {ask.options.map((o) => {
           const r = o.reply ?? o.label;
