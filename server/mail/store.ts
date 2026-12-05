@@ -6,7 +6,7 @@ const NOISY = ["CATEGORY_PROMOTIONS", "CATEGORY_SOCIAL", "CATEGORY_FORUMS", "CAT
 
 export type ThreadRow = {
   box: string; id: string; subject: string; last_at: number; last_from: string; last_addr: string; snippet: string;
-  msg_count: number; unread: number; starred: number; in_inbox: number; has_attach: number; labels: string; last_is_me: number;
+  msg_count: number; unread: number; starred: number; in_inbox: number; has_attach: number; labels: string; last_is_me: number; hist?: string;
 };
 
 function removeRows(box: string, thread: string) {
@@ -107,3 +107,11 @@ export function counts(box: string) {
   const one = (sql: string) => Number((d.prepare(sql).get(box) as any)?.n ?? 0);
   return { threads: one("select count(*) n from thread where box=?"), inbox: one("select count(*) n from thread where box=? and in_inbox=1"), unread: one("select count(*) n from thread where box=? and in_inbox=1 and unread=1") };
 }
+
+/** One attachment of a message, by its part id or by its Content-ID (inline pictures). */
+export function attachmentRow(box: string, message: string, by: { part?: string; cid?: string }) {
+  const d = mailDb();
+  const q = by.cid !== undefined ? d.prepare("select * from attachment where box=? and message=? and cid=?").get(box, message, by.cid) : d.prepare("select * from attachment where box=? and message=? and part=?").get(box, message, by.part ?? "");
+  return (q as { part: string; aid: string; name: string; mime: string; size: number; cid: string | null } | undefined) ?? null;
+}
+export const attachmentsOf = (box: string, message: string) => mailDb().prepare("select * from attachment where box=? and message=?").all(box, message) as { part: string; aid: string; name: string; mime: string; size: number; cid: string | null }[];

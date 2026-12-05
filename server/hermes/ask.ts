@@ -23,28 +23,32 @@ export function askRoutes() {
 
   route("POST", "/api/ask", async (req) => {
     const b = await req.body();
-    const text = need(b.text, "text");
-    const gw = gatewayClient();
-    let chat: string = typeof b.chat === "string" && b.chat ? b.chat : "";
-    if (!chat) {
-      const r = await gw.rpc<any>("session.create", { source: "gui", title: `Jeff · ${String(b.title ?? "Eingang").slice(0, 60)} · ${new Date().toISOString().slice(0, 16)}`, request_id: crypto.randomUUID() });
-      chat = String(r.stored_session_id ?? r.session_id);
-      runtimes.set(chat, String(r.session_id ?? chat));
-    }
-    const rt = await runtimeFor(chat);
-    const reply = new Promise<string>((resolve, reject) => {
-      let out = "";
-      const timer = setTimeout(() => (off(), reject(new HttpError(504, "Jeff hat nicht rechtzeitig geantwortet"))), 180_000);
-      const off = gw.onEvent((e) => {
-        if (e.session_id !== rt) return;
-        const p = e.payload ?? {};
-        if (e.type === "message.delta" && typeof p.text === "string") out += p.text;
-        else if (e.type === "message.complete") (clearTimeout(timer), off(), resolve(stripNote(textOf(p.text ?? p.content)) || out));
-        else if (e.type === "turn.error" || e.type === "error") (clearTimeout(timer), off(), reject(new Error(String(p.message ?? p.error ?? "Fehler"))));
-      });
-    });
-    const context = typeof b.context === "string" && b.context.trim() ? CONTEXT_MARKER + b.context.trim() : "";
-    await gw.submit(rt, text + context);
-    return { chat, text: (await reply).trim() };
+    return askJeff({ text: need(b.text, "text"), chat: typeof b.chat === "string" ? b.chat : "", title: String(b.title ?? "Eingang"), context: typeof b.context === "string" ? b.context : "" });
   });
+}
+
+/** One turn with Jeff on the server's own gateway client; the whole reply comes back at once. */
+export async function askJeff(o: { text: string; chat?: string; title: string; context?: string; marker?: string }): Promise<{ chat: string; text: string }> {
+  const gw = gatewayClient();
+  let chat = o.chat ?? "";
+  if (!chat) {
+    const r = await gw.rpc<any>("session.create", { source: "gui", title: `Jeff · ${o.title.slice(0, 60)} · ${new Date().toISOString().slice(0, 16)}`, request_id: crypto.randomUUID() });
+    chat = String(r.stored_session_id ?? r.session_id);
+    runtimes.set(chat, String(r.session_id ?? chat));
+  }
+  const rt = await runtimeFor(chat);
+  const reply = new Promise<string>((resolve, reject) => {
+    let out = "";
+    const timer = setTimeout(() => (off(), reject(new HttpError(504, "Jeff hat nicht rechtzeitig geantwortet"))), 180_000);
+    const off = gw.onEvent((e) => {
+      if (e.session_id !== rt) return;
+      const p = e.payload ?? {};
+      if (e.type === "message.delta" && typeof p.text === "string") out += p.text;
+      else if (e.type === "message.complete") (clearTimeout(timer), off(), resolve(stripNote(textOf(p.text ?? p.content)) || out));
+      else if (e.type === "turn.error" || e.type === "error") (clearTimeout(timer), off(), reject(new Error(String(p.message ?? p.error ?? "Fehler"))));
+    });
+  });
+  const context = o.context?.trim() ? (o.marker ?? CONTEXT_MARKER) + o.context.trim() : "";
+  await gw.submit(rt, o.text + context);
+  return { chat, text: (await reply).trim() };
 }

@@ -22,6 +22,8 @@ create table if not exists attachment(box text, message text, part text, aid tex
 create virtual table if not exists mail_fts using fts5(
   subject, body, from_name, from_addr, to_addrs, box unindexed, message unindexed, thread unindexed,
   tokenize='unicode61 remove_diacritics 2');
+create table if not exists sender_area(key text primary key, area text, at text);
+create table if not exists jeff_note(box text, thread text, kind text, hist text, text text, chat text, at text, primary key(box, thread, kind));
 create index if not exists thread_inbox on thread(in_inbox, last_at desc);
 create index if not exists message_thread on message(box, thread, at);
 create index if not exists attachment_message on attachment(box, message);

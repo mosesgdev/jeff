@@ -127,6 +127,20 @@ and the transport is one file.
   not automated. Every count uses it (PRODUCT.md principle 2).
 - Changes are pushed on the one live stream (`mail.changed`), not a separate one.
 - Writes (archive, read, reply) stay explicit actions only; nothing is changed on its own.
+- Mail HTML (`mail/html.ts`) is rewritten on the server before the sandboxed frame gets it: every remote
+  image (src, srcset, background, CSS url()) goes through `/api/mail/image` (public hosts only, redirects
+  checked hop by hop), inline `cid:` pictures and attachments come from Gmail through
+  `/api/mail/:box/cid|att/...` (cached in data/mail.noindex/att), scripts, handlers, base and remote CSS
+  are dropped. The frame is light paper and scales mails wider than the column down to fit.
+- One send route (`POST /api/mail/:box/send`, `mail/compose.ts`) for new mail, reply, reply all and
+  forward (with the original's attachments), plus files from the page. Only Alex's click calls it,
+  after the page's 8 s hold.
+- Jeff in mail (`mail/jeff.ts`): a short summary and a reply draft per thread, written on the
+  server's Hermes gateway client and kept in the local copy (table `jeff_note`, with the thread's
+  historyId, so every device sees them and a newer mail marks them as old). Jeff writes text only; a
+  draft fills the composer and nothing more.
+- Bereich by sender only (`mail/areas.ts`): Alex's assignments from the page (table `sender_area`,
+  a company domain or a free-mail address) first, then `areas[].mail` in the config. Never by mailbox.
 
 ## Browser
 

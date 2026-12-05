@@ -1,10 +1,14 @@
-// Mail as a Jeff surface (DESIGN.md section 9): one list column (all mailboxes or one, folder, search)
-// and one reading area (the thread, then the reply). Everything reads the server's local copy
-// (lib/mail.ts); the list refreshes on mail.changed. Archive, Ungelesen and Markieren change Gmail labels;
-// a reply is held 8 s with Rückgängig, then sent from that mailbox in the thread.
+// Mail as a Jeff surface (DESIGN.md section 9): one list column (all mailboxes or one, folder, Bereich,
+// search) and one reading area (Jeff's summary, the thread, then the composer). Everything reads the
+// server's local copy (lib/mail.ts); the list refreshes on mail.changed. Archive, Ungelesen and Markieren
+// change Gmail labels. New mail, reply, reply all and forward are held 8 s with Rückgängig, then sent from
+// that mailbox. Jeff only writes text (summary, draft); sending is always Alex's click.
 import { useEffect, useMemo, useRef, useState } from "react";
 import { onLive } from "../../lib/live.ts";
-import { mailHtmlUrl, mailReply, mailStatus, mailSync, mailThread, mailThreads, setLabels, type MailBox, type MailMessage, type MailThread } from "../../lib/mail.ts";
+import { get, type JeffConfig } from "../../lib/api.ts";
+import { Md } from "../../lib/md.tsx";
+import { mailAttUrl, mailHtmlUrl, mailJeff, mailJeffDrop, mailSend, mailStatus, mailSync, mailThread, mailThreads, setLabels, setSenderArea, type JeffNote, type JeffNotes, type MailBox, type MailMessage, type MailThread, type OutFile, type SendMail } from "../../lib/mail.ts";
+import { areaLooks, type AreaLook } from "../areas.ts";
 import type { MailFocus } from "../nav.ts";
 import { Button, Icon, IconButton, LinkButton, Menu, MenuItem, Tabs, cx, useDismiss } from "../ui.tsx";
 import { CommsToast, Quiet, hhmm, shortTime, useHeldSend } from "./shared.tsx";
@@ -42,6 +46,10 @@ export function MailPage({ focus }: { focus: MailFocus | null }) {
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
   const [sel, setSel] = useState<string | null>(null);
+  const [areaF, setAreaF] = useState("");
+  const [looks, setLooks] = useState<AreaLook[]>([]);
+  const [composing, setComposing] = useState(false);
+  useEffect(() => void get<JeffConfig>("/api/config").then((c) => setLooks(areaLooks(c)), () => {}), []);
   const [undoAct, setUndoAct] = useState<{ t: MailThread; label: string; add: string[]; remove: string[] } | null>(null);
   const want = useRef<string | null>(null);
   const search = useRef<HTMLInputElement>(null);
@@ -65,7 +73,7 @@ export function MailPage({ focus }: { focus: MailFocus | null }) {
   }, [boxes, box]);
   const load = (before?: number) => {
     setLoading(true);
-    mailThreads({ folder: q.trim() ? undefined : folder, box: box === "all" ? undefined : box, q: q.trim() || undefined, before })
+    mailThreads({ folder: q.trim() ? undefined : folder, box: box === "all" ? undefined : box, q: q.trim() || undefined, before, area: areaF || undefined })
       .then((list) => {
         setItems((prev) => (before ? [...prev, ...list] : list));
         setMore(!q.trim() && list.length >= PAGE);
@@ -77,7 +85,7 @@ export function MailPage({ focus }: { focus: MailFocus | null }) {
   useEffect(() => {
     const t = setTimeout(() => load(), q.trim() ? 200 : 0);
     return () => clearTimeout(t);
-  }, [box, folder, q]);
+  }, [box, folder, q, areaF]);
   // New mail and every label change come back through the live stream.
   useEffect(() => {
     const offs = [onLive("mail.changed", () => (load(), reloadBoxes())), onLive("mail.status", (e) => setBoxes(e.status))];
@@ -143,6 +151,7 @@ export function MailPage({ focus }: { focus: MailFocus | null }) {
     const k = (e: KeyboardEvent) => {
       if ((e.target as HTMLElement)?.closest("input, textarea, [contenteditable]") || e.metaKey || e.ctrlKey || e.altKey) return;
       if (e.key === "/") return (e.preventDefault(), search.current?.focus());
+      if (e.key === "c") return (e.preventDefault(), setComposing(true));
       if (!selected) return;
       if (e.key === "e" && folder === "inbox") (e.preventDefault(), archive(selected));
       else if (e.key === "u") (e.preventDefault(), toggleUnread(selected));
@@ -176,7 +185,9 @@ export function MailPage({ focus }: { focus: MailFocus | null }) {
           <h1 className="rd-h2">Mail</h1>
           {total > 0 && <span className="rd-mono rd-i4 mo-count">{total}</span>}
           <span className="rd-sp" />
+          {looks.length > 0 && <AreaMenu looks={looks} area={areaF} onPick={setAreaF} />}
           <FolderMenu folder={folder} onPick={setFolder} />
+          <IconButton icon="compose" label="Neue Mail (C)" onClick={() => setComposing(true)} />
           <IconButton icon="reload" label="Jetzt abrufen" onClick={() => mailSync(box === "all" ? undefined : box).then(setBoxes).catch((e) => setNote(`Abrufen ging nicht: ${e.message ?? e}`)).finally(() => load())} />
         </div>
         {shown.length > 1 && <Tabs value={box} options={tabs} onChange={setBox} style={{ margin: "0 10px 10px" }} />}
@@ -186,7 +197,7 @@ export function MailPage({ focus }: { focus: MailFocus | null }) {
           {!failed && loading && !items.length && <p className="mo-none">Lade Mails …</p>}
           {!failed && !loading && !items.length && <p className="mo-none">{q.trim() ? "Nichts gefunden." : syncing ? "Jeff holt die Mails gerade ab." : "Hier liegt keine Mail."}</p>}
           {items.map((t) => (
-            <button key={keyOf(t)} type="button" className={cx("mo-ml", keyOf(t) === sel && "on", !!t.unread && "u")} onClick={() => setSel(keyOf(t))} aria-current={keyOf(t) === sel ? "true" : undefined}>
+            <button key={keyOf(t)} type="button" className={cx("mo-ml", keyOf(t) === sel && "on", !!t.unread && "u")} onClick={() => (setSel(keyOf(t)), setComposing(false))} aria-current={keyOf(t) === sel ? "true" : undefined}>
               <span className="rd-row mo-ml1">
                 {!!t.unread && <span className="mo-udot" aria-label="Ungelesen" />}
                 <span className="rd-tr rd-sp mo-from">{t.last_is_me ? `Du · ${t.last_from}` : t.last_from}</span>
@@ -196,6 +207,12 @@ export function MailPage({ focus }: { focus: MailFocus | null }) {
               <span className="rd-tr mo-subj">{t.subject || "(ohne Betreff)"}</span>
               <span className="rd-tr rd-i3 mo-snip">
                 {box === "all" && shown.length > 1 && <span className="mo-box">{boxLabel(t.box)} · </span>}
+                {!areaF && t.area && looks.some((a) => a.id === t.area) && (
+                  <span className="mo-box">
+                    <i className="mo-adot" style={{ background: looks.find((a) => a.id === t.area)!.color }} />
+                    {looks.find((a) => a.id === t.area)!.name} ·{" "}
+                  </span>
+                )}
                 {t.snippet}
               </span>
             </button>
@@ -208,8 +225,12 @@ export function MailPage({ focus }: { focus: MailFocus | null }) {
         </div>
       </aside>
       <section className="mo-read">
-        {selected ? (
-          <MailRead key={keyOf(selected)} t={selected} from={shown.find((b) => b.id === selected.box)?.email ?? ""} inInbox={folder === "inbox"} onArchive={() => archive(selected)} onUnread={() => toggleUnread(selected)} onStar={() => toggleStar(selected)} hold={hold} held={held} />
+        {composing ? (
+          <div className="mo-mailbody">
+            <Composer boxes={shown} box={box !== "all" ? box : shown[0]?.id ?? ""} place="new" mode="new" to="" cc="" onClose={() => setComposing(false)} hold={hold} />
+          </div>
+        ) : selected ? (
+          <MailRead key={keyOf(selected)} t={selected} boxes={shown} looks={looks} inInbox={folder === "inbox"} onArchive={() => archive(selected)} onUnread={() => toggleUnread(selected)} onStar={() => toggleStar(selected)} hold={hold} held={held} setNote={setNote} />
         ) : (
           <Quiet>{failed ? "Keine Mail geladen." : "Wähle links eine Mail."}</Quiet>
         )}
@@ -226,11 +247,38 @@ export function MailPage({ focus }: { focus: MailFocus | null }) {
             note={note}
             onUndo={() => {
               const h = undo();
-              if (h) (window.dispatchEvent(new CustomEvent("rd-mo-restore", { detail: h })), setNote("Nicht gesendet. Die Antwort steht wieder im Entwurf."));
+              if (h) (window.dispatchEvent(new CustomEvent("rd-mo-restore", { detail: h })), setNote("Nicht gesendet. Der Text steht wieder im Entwurf."));
             }}
           />
         )}
       </section>
+    </div>
+  );
+}
+
+function AreaMenu({ looks, area, onPick }: { looks: AreaLook[]; area: string; onPick: (a: string) => void }) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  useDismiss(open, () => setOpen(false), ref);
+  const a = looks.find((x) => x.id === area);
+  return (
+    <div className="mo-anchor" ref={ref}>
+      <Button size="sm" variant="quiet" onClick={() => setOpen(!open)} aria-expanded={open}>
+        {a && <i className="mo-adot" style={{ background: a.color }} />}
+        {a?.name ?? "Alle Bereiche"}
+        <Icon name="down" size={12} />
+      </Button>
+      {open && (
+        <Menu className="mo-pop right" label="Bereich">
+          {[{ id: "", name: "Alle Bereiche", color: "" }, ...looks].map((x) => (
+            <MenuItem key={x.id} aria-checked={x.id === area} onClick={() => (onPick(x.id), setOpen(false))}>
+              {x.color ? <i className="mo-adot" style={{ background: x.color }} /> : null}
+              <span className="rd-sp">{x.name}</span>
+              {x.id === area && <Icon name="check" size={13} />}
+            </MenuItem>
+          ))}
+        </Menu>
+      )}
     </div>
   );
 }
@@ -261,11 +309,24 @@ function FolderMenu({ folder, onPick }: { folder: Folder; onPick: (f: Folder) =>
 
 type HoldFn = ReturnType<typeof useHeldSend>["hold"];
 type HeldT = ReturnType<typeof useHeldSend>["held"];
+type Mode = "reply" | "all" | "forward";
 
-function MailRead({ t, from, inInbox, onArchive, onUnread, onStar, hold, held }: { t: MailThread; from: string; inInbox: boolean; onArchive: () => void; onUnread: () => void; onStar: () => void; hold: HoldFn; held: HeldT }) {
+/** Bare addresses of a header ("Name <a@b>, c@d"). */
+const bare = (s: string) =>
+  (s ?? "")
+    .split(/,(?=(?:[^"]*"[^"]*")*[^"]*$)/)
+    .map((x) => (x.match(/<([^>]+)>/)?.[1] ?? x).trim().toLowerCase())
+    .filter(okAddr);
+const uniq = (l: string[]) => [...new Set(l)];
+
+function MailRead({ t, boxes, looks, inInbox, onArchive, onUnread, onStar, hold, held, setNote }: { t: MailThread; boxes: MailBox[]; looks: AreaLook[]; inInbox: boolean; onArchive: () => void; onUnread: () => void; onStar: () => void; hold: HoldFn; held: HeldT; setNote: (s: string) => void }) {
   const [msgs, setMsgs] = useState<MailMessage[] | null | "error">(null);
+  const [jeff, setJeff] = useState<JeffNotes>({ working: [] });
+  const [area, setArea] = useState<string | null>(t.area ?? null);
   const [open, setOpen] = useState<Set<string>>(new Set());
   const [showAll, setShowAll] = useState(false);
+  const [mode, setMode] = useState<{ m: Mode; msg?: string } | null>(null);
+  const from = boxes.find((b) => b.id === t.box)?.email ?? "";
   useEffect(() => {
     let alive = true;
     const load = () =>
@@ -273,23 +334,61 @@ function MailRead({ t, from, inInbox, onArchive, onUnread, onStar, hold, held }:
         (d) => {
           if (!alive) return;
           setMsgs(d.messages);
+          setJeff(d.jeff);
+          setArea(d.thread.area ?? null);
           setOpen((o) => (o.size ? o : new Set(d.messages.length ? [d.messages[d.messages.length - 1].id] : [])));
         },
         () => alive && setMsgs("error"),
       );
     load();
-    const off = onLive("mail.changed", load);
-    return () => ((alive = false), off());
+    const offs = [onLive("mail.changed", load), onLive("mail.jeff", (e) => e.box === t.box && e.thread === t.id && load())];
+    return () => ((alive = false), offs.forEach((f) => f()));
   }, [t.box, t.id]);
   const list = Array.isArray(msgs) ? msgs : [];
   const lastIn = [...list].reverse().find((m) => !m.is_me) ?? list[list.length - 1];
-  const replyTo = lastIn ? (lastIn.reply_to && okAddr(lastIn.reply_to) ? lastIn.reply_to : lastIn.is_me ? lastIn.to_addrs.split(",")[0]?.trim() ?? "" : lastIn.from_addr) : "";
   const folded = list.filter((m) => !open.has(m.id)).length;
+  const own = new Set(boxes.map((b) => b.email.toLowerCase()));
+  const sender = [...list].reverse().find((m) => !m.is_me)?.from_addr ?? "";
+
+  const askJeff = (kind: "summary" | "draft", o: { hint?: string; mode?: "one" | "all" } = {}) => {
+    setJeff((j) => ({ ...j, working: [...j.working, kind] }));
+    return mailJeff(t.box, t.id, kind, o).then(
+      (j) => (setJeff(j), j),
+      (e) => {
+        setJeff((j) => ({ ...j, working: j.working.filter((k) => k !== kind) }));
+        setNote(`Jeff kam nicht durch: ${e.message ?? e}`);
+        return null;
+      },
+    );
+  };
+  const pickArea = (id: string | null) =>
+    setSenderArea(sender, id).then(
+      (r) => (setArea(id), setNote(id ? `${r.key} gehört jetzt zu ${looks.find((a) => a.id === id)?.name ?? id}.` : `${r.key} gehört zu keinem Bereich mehr.`)),
+      (e) => setNote(`Ging nicht: ${e.message ?? e}`),
+    );
+
+  useEffect(() => {
+    const k = (e: KeyboardEvent) => {
+      if (e.metaKey || e.ctrlKey || e.altKey || (e.target as HTMLElement)?.closest("input, textarea, [contenteditable]")) return;
+      if (e.key === "r") (e.preventDefault(), setMode({ m: "reply" }));
+      else if (e.key === "a") (e.preventDefault(), setMode({ m: "all" }));
+      else if (e.key === "f") (e.preventDefault(), setMode({ m: "forward", msg: list.at(-1)?.id }));
+    };
+    window.addEventListener("keydown", k);
+    return () => window.removeEventListener("keydown", k);
+  });
+
+  // Recipients for each mode, from the newest mail someone else wrote.
+  const replyTo = lastIn ? (lastIn.reply_to && bare(lastIn.reply_to)[0] ? bare(lastIn.reply_to)[0] : lastIn.is_me ? bare(lastIn.to_addrs)[0] ?? "" : lastIn.from_addr) : "";
+  const allCc = lastIn ? uniq([...bare(lastIn.to_addrs), ...bare(lastIn.cc_addrs)]).filter((a) => !own.has(a) && a !== replyTo) : [];
   const place = keyOf(t);
+  const myHeld = held?.place === place ? held : null;
+  const fwdMsg = mode?.m === "forward" ? list.find((m) => m.id === mode.msg) ?? list.at(-1) : undefined;
 
   return (
     <>
       <header className="mo-rh mail">
+        {looks.length > 0 && sender && <AreaPick looks={looks} area={area} sender={sender} onPick={pickArea} />}
         <span className="rd-sp" />
         {inInbox && <IconButton icon="archive" label="Archivieren (E)" onClick={onArchive} />}
         <IconButton icon="pin" label={t.starred ? "Markierung entfernen (S)" : "Markieren (S)"} on={!!t.starred} onClick={onStar} />
@@ -298,6 +397,7 @@ function MailRead({ t, from, inInbox, onArchive, onUnread, onStar, hold, held }:
       </header>
       <div className="mo-mailbody">
         <h2 className="rd-h2 mo-subjh">{t.subject || "(ohne Betreff)"}</h2>
+        <JeffSummary notes={jeff} onAsk={() => askJeff("summary")} />
         {msgs === null && <p className="mo-none">Lade Mail …</p>}
         {msgs === "error" && <p className="mo-err">Diese Mail ließ sich nicht laden.</p>}
         {list.map((m, i) => {
@@ -310,11 +410,129 @@ function MailRead({ t, from, inInbox, onArchive, onUnread, onStar, hold, held }:
               </LinkButton>
             ) : null;
           }
-          return <MailMsg key={m.id} box={t.box} m={m} open={isOpen} onToggle={() => setOpen((s) => (s.has(m.id) ? new Set([...s].filter((x) => x !== m.id)) : new Set(s).add(m.id)))} />;
+          return <MailMsg key={m.id} box={t.box} m={m} open={isOpen} onForward={() => setMode({ m: "forward", msg: m.id })} onToggle={() => setOpen((s) => (s.has(m.id) ? new Set([...s].filter((x) => x !== m.id)) : new Set(s).add(m.id)))} />;
         })}
-        {list.length > 0 && from && <Reply t={t} replyTo={replyTo} from={from} hold={hold} held={held?.place === place ? held : null} />}
+        {list.length > 0 && from && (
+          myHeld ? (
+            <div className="mo-reply sent">
+              <p className="rd-lbl">{myHeld.label}</p>
+              <div className="mo-mailtxt rd-i3" style={{ marginLeft: 0 }}>{myHeld.text}</div>
+            </div>
+          ) : mode ? (
+            <Composer
+              key={`${mode.m}:${mode.msg ?? ""}`}
+              boxes={boxes}
+              box={t.box}
+              place={place}
+              mode={mode.m}
+              subject={t.subject}
+              to={mode.m === "forward" ? "" : replyTo}
+              cc={mode.m === "all" ? allCc.join(", ") : ""}
+              thread={t.id}
+              fwd={fwdMsg}
+              draft={mode.m !== "forward" ? jeff.draft : undefined}
+              drafting={jeff.working.includes("draft")}
+              onJeff={(hint) => askJeff("draft", { hint, mode: mode.m === "all" ? "all" : "one" })}
+              onDropDraft={() => mailJeffDrop(t.box, t.id, "draft").then(setJeff, () => {})}
+              onClose={() => setMode(null)}
+              hold={hold}
+            />
+          ) : (
+            <div className="mo-reply">
+              {jeff.draft && !jeff.draft.stale && (
+                <p className="rd-i3 mo-jhint">
+                  <Icon name="spark" size={13} /> Jeff hat eine Antwort entworfen.
+                </p>
+              )}
+              <div className="rd-row mo-cacts">
+                <Button icon="reply" onClick={() => setMode({ m: "reply" })} tip="R">
+                  Antworten
+                </Button>
+                {allCc.length > 0 && (
+                  <Button icon="replyAll" onClick={() => setMode({ m: "all" })} tip="A">
+                    Allen antworten
+                  </Button>
+                )}
+                <Button icon="forward" onClick={() => setMode({ m: "forward", msg: list.at(-1)?.id })} tip="F">
+                  Weiterleiten
+                </Button>
+                <span className="rd-sp" />
+                {!jeff.draft && (
+                  <Button variant="quiet" icon="spark" disabled={jeff.working.includes("draft")} onClick={() => (setMode({ m: "reply" }), void askJeff("draft"))}>
+                    {jeff.working.includes("draft") ? "Jeff schreibt …" : "Jeff entwirft"}
+                  </Button>
+                )}
+              </div>
+            </div>
+          )
+        )}
       </div>
     </>
+  );
+}
+
+/** Jeff's short read of the thread, kept on the server for every device. */
+function JeffSummary({ notes, onAsk }: { notes: JeffNotes; onAsk: () => void }) {
+  const busy = notes.working.includes("summary");
+  const s = notes.summary;
+  if (!s)
+    return (
+      <div className="mo-jsum empty">
+        <LinkButton disabled={busy} onClick={onAsk}>
+          <Icon name="spark" size={13} /> {busy ? "Jeff liest den Thread …" : "Von Jeff zusammenfassen lassen"}
+        </LinkButton>
+      </div>
+    );
+  return (
+    <div className="mo-jsum" aria-busy={busy}>
+      <div className="rd-row mo-jsumh">
+        <span className="rd-lbl">
+          <Icon name="spark" size={12} /> Jeff
+        </span>
+        {s.stale && <span className="rd-i4">neue Mail seit der Zusammenfassung</span>}
+        <span className="rd-sp" />
+        <LinkButton disabled={busy} onClick={onAsk}>
+          {busy ? "Liest …" : "Neu zusammenfassen"}
+        </LinkButton>
+      </div>
+      <div className="mo-jsumt">
+        <Md text={s.text} />
+      </div>
+    </div>
+  );
+}
+
+function AreaPick({ looks, area, sender, onPick }: { looks: AreaLook[]; area: string | null; sender: string; onPick: (id: string | null) => void }) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  useDismiss(open, () => setOpen(false), ref);
+  const a = looks.find((x) => x.id === area);
+  const domain = sender.split("@")[1] ?? sender;
+  return (
+    <div className="mo-anchor" ref={ref}>
+      <button type="button" className="rd-tag mo-areatag" onClick={() => setOpen(!open)} aria-expanded={open} data-tip="Bereich nach Absender">
+        <i style={{ background: a?.color ?? "var(--ink4)" }} />
+        {a?.name ?? "Kein Bereich"}
+        <Icon name="down" size={11} />
+      </button>
+      {open && (
+        <Menu className="mo-pop" label="Bereich">
+          <p className="rd-i3 mo-popnote">Mail von {/^(gmail|googlemail|gmx|web|outlook|hotmail|icloud|yahoo)\./.test(domain) ? sender : domain} gehört zu:</p>
+          {looks.map((x) => (
+            <MenuItem key={x.id} aria-checked={x.id === area} onClick={() => (onPick(x.id), setOpen(false))}>
+              <i className="mo-adot" style={{ background: x.color }} />
+              <span className="rd-sp">{x.name}</span>
+              {x.id === area && <Icon name="check" size={13} />}
+            </MenuItem>
+          ))}
+          {area && (
+            <MenuItem onClick={() => (onPick(null), setOpen(false))}>
+              <span className="rd-sp rd-i3">Keinem Bereich</span>
+            </MenuItem>
+          )}
+        </Menu>
+      )}
+    </div>
   );
 }
 
@@ -325,56 +543,70 @@ function MailFrame({ box, message }: { box: string; message: string }) {
     const f = ref.current;
     if (!f) return;
     let ro: ResizeObserver | null = null;
+    // A mail laid out wider than the column (fixed 640–800px tables) is scaled down to fit, like Gmail.
     const fit = () => {
       const d = f.contentDocument;
-      if (d?.documentElement) setH(Math.max(60, Math.ceil(d.documentElement.scrollHeight)));
+      const el = d?.documentElement;
+      if (!el || !d.body) return;
+      el.style.zoom = "";
+      const wide = el.scrollWidth;
+      const room = f.clientWidth;
+      const z = wide > room + 4 ? Math.max(0.5, room / wide) : 1;
+      if (z < 1) el.style.zoom = String(z);
+      setH(Math.max(60, Math.ceil(el.scrollHeight * (z < 1 ? z : 1)) + 2));
     };
     const onLoad = () => {
       fit();
       const d = f.contentDocument;
       if (!d?.body) return;
       ro?.disconnect();
-      ro = new ResizeObserver(fit);
+      ro = new ResizeObserver(() => requestAnimationFrame(fit));
       ro.observe(d.body);
       d.addEventListener("load", fit, true);
     };
     f.addEventListener("load", onLoad);
-    return () => (f.removeEventListener("load", onLoad), ro?.disconnect());
+    const outer = new ResizeObserver(() => requestAnimationFrame(fit));
+    outer.observe(f);
+    return () => (f.removeEventListener("load", onLoad), ro?.disconnect(), outer.disconnect());
   }, [box, message]);
   // Same origin but no scripts: the page can measure the mail; the mail can run nothing.
-  return <iframe ref={ref} className="mframe" title="Mail" sandbox="allow-same-origin allow-popups allow-popups-to-escape-sandbox" src={mailHtmlUrl(box, message)} style={{ height: h, width: "100%", border: 0 }} />;
+  return <iframe ref={ref} className="mframe" title="Mail" sandbox="allow-same-origin allow-popups allow-popups-to-escape-sandbox" src={mailHtmlUrl(box, message)} style={{ height: h }} />;
 }
 
-function MailMsg({ box, m, open, onToggle }: { box: string; m: MailMessage; open: boolean; onToggle: () => void }) {
+function MailMsg({ box, m, open, onToggle, onForward }: { box: string; m: MailMessage; open: boolean; onToggle: () => void; onForward: () => void }) {
   const [asText, setAsText] = useState(false);
   const name = m.is_me ? "Du" : m.from_name || m.from_addr;
-  const files = useMemo(() => m.attachments.filter((a) => a.name), [m.attachments]);
+  const files = useMemo(() => m.attachments.filter((a) => a.name && !a.cid), [m.attachments]);
   if (!open)
     return (
       <button type="button" className="mo-mm shut" onClick={onToggle}>
         <Face name={name} />
         <span className="mo-name">{name}</span>
         <span className="rd-tr rd-sp rd-i3">{m.body_text.replace(/\s+/g, " ").slice(0, 160)}</span>
+        {m.attachments.some((a) => a.name && !a.cid) && <Icon name="clip" size={12} />}
         <span className="rd-mono rd-i4 mo-t">{shortTime(m.at)}</span>
       </button>
     );
   return (
     <div className="mo-mm open">
-      <button type="button" className="mo-mmh" onClick={onToggle}>
-        <Face name={name} />
-        <span className="rd-col rd-sp" style={{ gap: 1 }}>
-          <span>
-            <span className="mo-name">{name}</span> {!m.is_me && <span className="rd-i3 mo-addr">{m.from_addr}</span>}
+      <div className="mo-mmh">
+        <button type="button" className="mo-mmh rd-sp" onClick={onToggle}>
+          <Face name={name} />
+          <span className="rd-col rd-sp" style={{ gap: 1, minWidth: 0 }}>
+            <span>
+              <span className="mo-name">{name}</span> {!m.is_me && <span className="rd-i3 mo-addr">{m.from_addr}</span>}
+            </span>
+            <span className="rd-i3 mo-addr rd-tr">
+              an {m.to_addrs || "unbekannt"}
+              {m.cc_addrs ? ` · Cc ${m.cc_addrs}` : ""}
+            </span>
           </span>
-          <span className="rd-i3 mo-addr rd-tr">
-            an {m.to_addrs || "unbekannt"}
-            {m.cc_addrs ? ` · Cc ${m.cc_addrs}` : ""}
+          <span className="rd-mono rd-i4 mo-t" data-tip={new Date(m.at).toLocaleString("de-DE")}>
+            {shortTime(m.at) === hhmm(m.at) ? hhmm(m.at) : `${shortTime(m.at)}, ${hhmm(m.at)}`}
           </span>
-        </span>
-        <span className="rd-mono rd-i4 mo-t" data-tip={new Date(m.at).toLocaleString("de-DE")}>
-          {shortTime(m.at) === hhmm(m.at) ? hhmm(m.at) : `${shortTime(m.at)}, ${hhmm(m.at)}`}
-        </span>
-      </button>
+        </button>
+        <IconButton icon="forward" label="Diese Mail weiterleiten" onClick={onForward} />
+      </div>
       {!!m.has_html && (
         <div className="mo-view">
           <LinkButton onClick={() => setAsText(!asText)}>{asText ? "Original zeigen" : "Nur Text zeigen"}</LinkButton>
@@ -385,7 +617,12 @@ function MailMsg({ box, m, open, onToggle }: { box: string; m: MailMessage; open
         <div className="mo-files">
           {files.map((f) => (
             <span key={f.part} className="rd-tag mo-file">
-              <Icon name="clip" size={12} /> {f.name} <span className="rd-i4">{fileSize(f.size)}</span>
+              <a href={mailAttUrl(box, m.id, f.part, true)} target="_blank" rel="noreferrer" data-tip="Öffnen">
+                <Icon name="clip" size={12} /> {f.name} <span className="rd-i4">{fileSize(f.size)}</span>
+              </a>
+              <a className="mo-dl" href={mailAttUrl(box, m.id, f.part)} download={f.name} aria-label={`${f.name} herunterladen`} data-tip="Herunterladen">
+                <Icon name="download" size={12} />
+              </a>
             </span>
           ))}
         </div>
@@ -394,112 +631,206 @@ function MailMsg({ box, m, open, onToggle }: { box: string; m: MailMessage; open
   );
 }
 
-/** The reply Alex writes. Held 8 s, then sent from that mailbox in the thread. */
-function Reply({ t, replyTo, from, hold, held }: { t: MailThread; replyTo: string; from: string; hold: HoldFn; held: HeldT }) {
-  const place = keyOf(t);
-  const key = "jeff.reply." + place;
+const readFile = (f: File) =>
+  new Promise<OutFile>((resolve, reject) => {
+    const r = new FileReader();
+    r.onload = () => resolve({ name: f.name, mime: f.type || "application/octet-stream", data: String(r.result).split(",")[1] ?? "" });
+    r.onerror = () => reject(r.error);
+    r.readAsDataURL(f);
+  });
+
+/**
+ * Alex's mail: new, reply, reply all or forward. Jeff can fill the text (a draft he writes on the
+ * server); nothing goes out without Alex's click, and the click is held 8 s with Rückgängig.
+ */
+export function Composer(p: {
+  boxes: MailBox[]; box: string; place: string; mode: Mode | "new"; subject?: string; to: string; cc: string;
+  thread?: string; fwd?: MailMessage; draft?: JeffNote; drafting?: boolean;
+  onJeff?: (hint: string) => Promise<JeffNotes | null>; onDropDraft?: () => void; onClose: () => void; hold: HoldFn;
+}) {
+  const key = `jeff.compose.${p.place}.${p.mode}`;
   const saved = (() => {
     try {
-      return JSON.parse(localStorage.getItem(key) ?? "null") as { to: string; cc: string; body: string } | null;
+      return JSON.parse(localStorage.getItem(key) ?? "null") as { to: string; cc: string; bcc: string; subject: string; body: string } | null;
     } catch {
       return null;
     }
   })();
-  const [open, setOpen] = useState(!!saved?.body);
+  const [box, setBox] = useState(p.box);
+  const [to, setTo] = useState(saved?.to || p.to);
+  const [cc, setCc] = useState(saved?.cc ?? p.cc);
+  const [bcc, setBcc] = useState(saved?.bcc ?? "");
+  const [showCc, setShowCc] = useState(!!(saved?.cc || p.cc || saved?.bcc));
+  const [subject, setSubject] = useState(saved?.subject ?? (p.mode === "forward" ? (/^(fwd?|wg):/i.test(p.fwd?.subject ?? "") ? p.fwd!.subject : `Fwd: ${p.fwd?.subject ?? p.subject ?? ""}`) : ""));
   const [body, setBody] = useState(saved?.body ?? "");
-  const [to, setTo] = useState(saved?.to || replyTo);
-  const [cc, setCc] = useState(saved?.cc ?? "");
-  const [ccOpen, setCcOpen] = useState(!!saved?.cc);
+  const [files, setFiles] = useState<OutFile[]>([]);
+  const [fwdFiles, setFwdFiles] = useState(true);
+  const [hint, setHint] = useState("");
+  const [usedDraft, setUsedDraft] = useState<string | null>(null);
   const ta = useRef<HTMLTextAreaElement>(null);
-  useEffect(() => setTo((v) => v || replyTo), [replyTo]);
+  const pick = useRef<HTMLInputElement>(null);
+  useEffect(() => requestAnimationFrame(() => (p.mode === "forward" || p.mode === "new" ? null : ta.current?.focus())) as unknown as void, []);
   useEffect(() => {
-    if (body.trim()) localStorage.setItem(key, JSON.stringify({ to, cc, body }));
+    if (body.trim() || (p.mode === "new" && (to.trim() || subject.trim()))) localStorage.setItem(key, JSON.stringify({ to, cc, bcc, subject, body }));
     else localStorage.removeItem(key);
-  }, [to, cc, body]);
+  }, [to, cc, bcc, subject, body]);
+  // Jeff's draft lands in an empty composer by itself; over Alex's own text only on "Übernehmen".
+  useEffect(() => {
+    if (p.draft && !p.draft.stale && p.draft.at !== usedDraft && !body.trim()) (setBody(p.draft.text), setUsedDraft(p.draft.at));
+  }, [p.draft?.at]);
   useEffect(() => {
     const f = (e: Event) => {
       const h = (e as CustomEvent<{ place: string; text: string }>).detail;
-      if (h.place === place) (setBody(h.text), setOpen(true));
+      if (h.place === p.place) setBody(h.text);
     };
     window.addEventListener("rd-mo-restore", f);
     return () => window.removeEventListener("rd-mo-restore", f);
-  }, [place]);
-  useEffect(() => {
-    const k = (e: KeyboardEvent) => {
-      if (e.key !== "r" || e.metaKey || e.ctrlKey || e.altKey || (e.target as HTMLElement)?.closest("input, textarea, [contenteditable]")) return;
-      e.preventDefault();
-      setOpen(true);
-      requestAnimationFrame(() => ta.current?.focus());
-    };
-    window.addEventListener("keydown", k);
-    return () => window.removeEventListener("keydown", k);
-  }, []);
+  }, [p.place]);
   useEffect(() => {
     const el = ta.current;
-    if (el) (el.style.height = "auto"), (el.style.height = Math.max(140, el.scrollHeight) + "px");
-  }, [body, open]);
-  if (held)
-    return (
-      <div className="mo-reply sent">
-        <p className="rd-lbl">Antwort an {to}</p>
-        <div className="mo-mailtxt rd-i3">{held.text}</div>
-        <p className="rd-i3 mo-meta">Wird gleich gesendet.</p>
-      </div>
-    );
-  if (!open)
-    return (
-      <div className="mo-reply">
-        <Button icon="reply" onClick={() => (setOpen(true), requestAnimationFrame(() => ta.current?.focus()))}>
-          Antworten
-        </Button>
-      </div>
-    );
-  const ok = body.trim() && to.split(",").every((x) => okAddr(x.trim())) && (!cc.trim() || cc.split(",").every((x) => okAddr(x.trim())));
+    if (el) (el.style.height = "auto"), (el.style.height = Math.max(160, el.scrollHeight) + "px");
+  }, [body]);
+
+  const list = (s: string) => s.split(",").map((x) => x.trim()).filter(Boolean);
+  const valid = (s: string) => list(s).every(okAddr);
+  const fwdHas = (p.fwd?.attachments ?? []).filter((a) => a.name && !a.cid);
+  const needSubject = p.mode === "new" || p.mode === "forward";
+  const ok = list(to).length > 0 && valid(to) && valid(cc) && valid(bcc) && (!needSubject || subject.trim()) && (body.trim() || p.mode === "forward");
+  const size = files.reduce((n, f) => n + f.data.length * 0.75, 0);
+  const fromEmail = p.boxes.find((b) => b.id === box)?.email ?? "";
+  const title = { new: "Neue Mail", reply: "Antwort", all: "Antwort an alle", forward: "Weiterleiten" }[p.mode];
+
   const send = () => {
     if (!ok) return;
     const text = body.trim();
+    const m: SendMail = {
+      to: to.trim(), cc: cc.trim(), bcc: bcc.trim(), body: text, files,
+      ...(needSubject ? { subject: subject.trim() } : {}),
+      ...(p.mode === "reply" || p.mode === "all" ? { reply: { thread: p.thread!, all: p.mode === "all" } } : {}),
+      ...(p.mode === "forward" && p.fwd ? { forward: { thread: p.thread!, message: p.fwd.id, files: fwdFiles } } : {}),
+    };
     localStorage.removeItem(key);
-    hold({ label: `Antwort an ${to.trim()} wird gesendet`, place, text, run: () => mailReply(t.box, t.id, { to: to.trim(), cc: cc.trim(), body: text }) });
-    setBody("");
-    setOpen(false);
+    p.hold({ label: `${p.mode === "forward" ? "Weiterleitung" : p.mode === "new" ? "Mail" : "Antwort"} an ${list(to).join(", ")} wird gesendet`, place: p.place, text: text || "(nur weitergeleitet)", run: () => mailSend(box, m) });
+    p.onClose();
   };
+  const addFiles = async (l: FileList | null) => {
+    if (!l) return;
+    const got = await Promise.all([...l].map(readFile));
+    setFiles((f) => [...f, ...got]);
+  };
+
   return (
-    <div className="mo-reply">
-      <p className="rd-lbl">Antwort</p>
-      <div className="mo-rto">
-        <label>
-          <span className="rd-i3">An</span>
-          <input value={to} onChange={(e) => setTo(e.target.value)} spellCheck={false} aria-label="Empfänger" />
-        </label>
-        {ccOpen ? (
+    <div className={cx("mo-reply mo-compose", p.mode === "new" && "new")} onDragOver={(e) => e.preventDefault()} onDrop={(e) => (e.preventDefault(), void addFiles(e.dataTransfer.files))}>
+      <div className="rd-row">
+        <p className="rd-lbl rd-sp">{title}</p>
+        <IconButton icon="x" label="Schließen (Entwurf bleibt)" onClick={p.onClose} />
+      </div>
+      <div className="mo-rto col">
+        {p.mode === "new" && p.boxes.length > 1 && (
           <label>
-            <span className="rd-i3">Cc</span>
-            <input value={cc} onChange={(e) => setCc(e.target.value)} spellCheck={false} placeholder="optional, mit Komma getrennt" aria-label="Cc" />
+            <span className="rd-i3">Von</span>
+            <select value={box} onChange={(e) => setBox(e.target.value)} aria-label="Absender">
+              {p.boxes.map((b) => (
+                <option key={b.id} value={b.id}>
+                  {b.email}
+                </option>
+              ))}
+            </select>
           </label>
-        ) : (
-          <LinkButton onClick={() => setCcOpen(true)}>Cc</LinkButton>
+        )}
+        <div className="rd-row" style={{ gap: 14 }}>
+          <label>
+            <span className="rd-i3">An</span>
+            <input value={to} onChange={(e) => setTo(e.target.value)} spellCheck={false} aria-label="Empfänger" aria-invalid={!!to.trim() && !valid(to)} autoFocus={p.mode === "forward" || p.mode === "new"} />
+          </label>
+          {!showCc && <LinkButton onClick={() => setShowCc(true)}>Cc, Bcc</LinkButton>}
+        </div>
+        {showCc && (
+          <>
+            <label>
+              <span className="rd-i3">Cc</span>
+              <input value={cc} onChange={(e) => setCc(e.target.value)} spellCheck={false} placeholder="mit Komma getrennt" aria-label="Cc" aria-invalid={!valid(cc)} />
+            </label>
+            <label>
+              <span className="rd-i3">Bcc</span>
+              <input value={bcc} onChange={(e) => setBcc(e.target.value)} spellCheck={false} placeholder="mit Komma getrennt" aria-label="Bcc" aria-invalid={!valid(bcc)} />
+            </label>
+          </>
+        )}
+        {needSubject && (
+          <label>
+            <span className="rd-i3">Betreff</span>
+            <input value={subject} onChange={(e) => setSubject(e.target.value)} aria-label="Betreff" />
+          </label>
         )}
       </div>
+      {p.onJeff && (
+        <div className="mo-jdraft">
+          {p.draft && p.draft.at !== usedDraft ? (
+            <div className="rd-row" style={{ gap: 8 }}>
+              <Icon name="spark" size={13} />
+              <span className="rd-sp rd-i3">{p.draft.stale ? "Jeffs Entwurf ist älter als die neueste Mail." : "Jeff hat einen Entwurf."}</span>
+              <LinkButton onClick={() => (setBody(p.draft!.text), setUsedDraft(p.draft!.at))}>Übernehmen</LinkButton>
+              <LinkButton onClick={p.onDropDraft}>Verwerfen</LinkButton>
+            </div>
+          ) : (
+            <div className="rd-row" style={{ gap: 8 }}>
+              <Icon name="spark" size={13} />
+              <input className="mo-jhintin" value={hint} onChange={(e) => setHint(e.target.value)} placeholder="Was soll Jeff schreiben? (optional, z. B. „zusagen, Termin nächste Woche“)" aria-label="Vorgabe für Jeff" onKeyDown={(e) => e.key === "Enter" && !p.drafting && (e.preventDefault(), void p.onJeff!(hint))} />
+              <Button size="sm" variant="quiet" disabled={p.drafting} onClick={() => void p.onJeff!(hint)}>
+                {p.drafting ? "Jeff schreibt …" : body.trim() ? "Neu entwerfen" : "Jeff entwirft"}
+              </Button>
+            </div>
+          )}
+        </div>
+      )}
       <textarea
         ref={ta}
         className="mo-draft"
         value={body}
-        placeholder="Antwort schreiben"
-        aria-label="Antwort"
+        placeholder={p.mode === "forward" ? "Ein paar Worte dazu (optional)" : p.drafting ? "Jeff schreibt einen Entwurf …" : "Text"}
+        aria-label="Text"
         onChange={(e) => setBody(e.target.value)}
         onKeyDown={(e) => {
           if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) (e.preventDefault(), send());
+          if (e.key === "Escape") (e.preventDefault(), p.onClose());
         }}
       />
+      {p.mode === "forward" && p.fwd && (
+        <p className="rd-i3 mo-meta">
+          Darunter: die Mail von {p.fwd.from_name || p.fwd.from_addr}
+          {fwdHas.length > 0 && (
+            <label className="mo-chk">
+              <input type="checkbox" checked={fwdFiles} onChange={(e) => setFwdFiles(e.target.checked)} /> mit {fwdHas.length === 1 ? "Anhang" : `${fwdHas.length} Anhängen`}
+            </label>
+          )}
+        </p>
+      )}
+      {(p.mode === "reply" || p.mode === "all") && <p className="rd-i4 mo-meta">Der Verlauf wird darunter zitiert.</p>}
+      {files.length > 0 && (
+        <div className="mo-files" style={{ marginLeft: 0, marginTop: 0 }}>
+          {files.map((f, i) => (
+            <span key={i} className="rd-tag mo-file">
+              <Icon name="clip" size={12} /> {f.name} <span className="rd-i4">{fileSize(f.data.length * 0.75)}</span>
+              <button type="button" className="mo-dl" aria-label={`${f.name} entfernen`} onClick={() => setFiles((l) => l.filter((_, j) => j !== i))}>
+                <Icon name="x" size={11} />
+              </button>
+            </span>
+          ))}
+        </div>
+      )}
       <div className="rd-row mo-rfoot">
-        <Button variant="primary" disabled={!ok} onClick={send} tip="⌘↩">
+        <Button variant="primary" disabled={!ok || size > 20e6} onClick={send} tip="⌘↩">
           Senden
         </Button>
-        <Button variant="quiet" onClick={() => (setBody(""), setCc(""), setCcOpen(false), setOpen(false), localStorage.removeItem(key))}>
+        <IconButton icon="clip" label="Datei anhängen" onClick={() => pick.current?.click()} />
+        <input ref={pick} type="file" multiple hidden onChange={(e) => (void addFiles(e.target.files), (e.target.value = ""))} />
+        <Button variant="quiet" onClick={() => (localStorage.removeItem(key), p.onClose())}>
           Verwerfen
         </Button>
         <span className="rd-sp" />
-        <span className="rd-i3 mo-meta">von {from}</span>
+        {size > 20e6 && <span className="mo-err">Anhänge über 20 MB</span>}
+        <span className="rd-i3 mo-meta">von {fromEmail}</span>
       </div>
     </div>
   );

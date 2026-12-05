@@ -10,6 +10,7 @@ import {
   Notification01Icon, PaintBoardIcon, PaperclipIcon, PencilEdit01Icon, PinIcon, PlayIcon, Refresh01Icon, ReplyIcon, Search01Icon,
   Settings01Icon, SidebarLeftIcon, SmileIcon, StopIcon, TerminalIcon, ThumbsDownIcon, ThumbsUpIcon, Tick02Icon, Ticket01Icon,
   UserMultipleIcon, WhatsappIcon, SidebarRightIcon, BrainIcon, Clock01Icon, MagicWand01Icon, UserGroupIcon,
+  MailReplyAll01Icon, ArrowTurnForwardIcon, PencilEdit02Icon, SparklesIcon,
 } from "@hugeicons/core-free-icons";
 import { JAV } from "./jeffAvatar.ts";
 import { LOGO_NAME, LOGO_SVG } from "./logos.ts";
@@ -69,6 +70,10 @@ export const ICON = {
   clock: Clock01Icon,
   wand: MagicWand01Icon,
   team: UserGroupIcon,
+  replyAll: MailReplyAll01Icon,
+  forward: ArrowTurnForwardIcon,
+  compose: PencilEdit02Icon,
+  spark: SparklesIcon,
 } as const;
 export type IconName = keyof typeof ICON;
 
