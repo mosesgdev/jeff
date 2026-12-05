@@ -158,6 +158,7 @@ function Frame({ ws }: { ws: JeffConfig }) {
       mailStatus().then(setBoxes, () => {});
     };
     const offs = [onLive("buzz.status", (e) => setBuzz(e.status)), onLive("mail.status", (e) => setBoxes(e.status)), onLive("live.open", load)];
+    load();
     const t = setInterval(load, 30_000);
     return () => (offs.forEach((f) => f()), clearInterval(t));
   }, []);

@@ -50,6 +50,15 @@
   color: var(--ink4);
   font-weight: 500;
 }
+/* The empty Eingang sits in the middle of its sheet, optically a little above centre. */
+.rd .rd-inb:has(> .rd-empty) {
+  display: flex;
+  flex-direction: column;
+}
+.rd .rd-inb > .rd-empty {
+  min-height: 100%;
+  padding: 40px 24px 8vh;
+}
 .rd .rd-empty .rd-eh {
   padding-left: 0;
 }
