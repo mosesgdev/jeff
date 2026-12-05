@@ -2,7 +2,8 @@
 // today, and a composer that starts a new session in the area. Sessions come from the Session interface.
 // The mockup's context column (meetings, skills, memory, crons per area) has no source yet and is not shown.
 import { useState } from "react";
-import { harnessLabel as hl, type Session } from "../../lib/sessions.ts";
+import { archiveSession, closeSession, deleteSession, harnessLabel as hl, moveSession, reopenSession, type Session } from "../../lib/sessions.ts";
+import { useContextMenu, type CtxItem } from "../ContextMenu.tsx";
 import type { AreaLook } from "../areas.ts";
 import { startSession } from "../data.ts";
 import { info } from "../eingang/store.ts";
@@ -10,18 +11,46 @@ import { Button, Composer, Dot, Icon, IconButton } from "../ui.tsx";
 
 export const harnessLabel = (s: Session) => hl(s.harness);
 const hhmm = (ms: number) => new Date(ms).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" });
-const today = (ms: number) => new Date(ms).toDateString() === new Date().toDateString();
+const fail = (e: unknown) => info(`Hat nicht geklappt: ${e instanceof Error ? e.message : String(e)}`);
+
+/** Right-click on a session: everything Alex does with one, in one place (also behind the row's "…"). */
+export function sessionMenu(s: Session, o: { areas: AreaLook[]; onOpen: () => void; onBuzz?: () => void }): CtxItem[] {
+  const closed = s.state === "done";
+  const others = o.areas.filter((a) => a.id !== (s.area ?? ""));
+  return [
+    { label: "Öffnen", icon: "right", run: o.onOpen },
+    ...(s.buzz && o.onBuzz ? [{ label: "Thread in Buzz öffnen", icon: "buzz" as const, run: o.onBuzz }] : []),
+    { sep: true },
+    closed
+      ? { label: "Wieder öffnen", icon: "reload", run: () => void reopenSession(s.id).catch(fail) }
+      : { label: "Erledigt", icon: "check", run: () => void closeSession(s.id).then(() => info(`„${s.title}“ ist erledigt.`)).catch(fail) },
+    s.archived
+      ? { label: "Aus dem Archiv holen", icon: "archive", run: () => void archiveSession(s.id, false).catch(fail) }
+      : { label: "Archivieren", icon: "archive", run: () => void archiveSession(s.id).then(() => info(`„${s.title}“ ist archiviert.`)).catch(fail) },
+    ...(others.length ? [{ heading: "Verschieben nach" } as CtxItem, ...others.map((a) => ({ label: a.name, run: () => void moveSession(s.id, a.id || null).then(() => info(`Verschoben nach ${a.name}.`)).catch(fail) }))] : []),
+    { sep: true },
+    { label: "Session-ID kopieren", icon: "clip", run: () => void navigator.clipboard.writeText(s.id).then(() => info("Session-ID kopiert.")).catch(fail) },
+    { sep: true },
+    { label: "Löschen", icon: "trash", danger: "Wirklich löschen? Jeff vergisst die Session.", run: () => void deleteSession(s.id).then(() => info(`„${s.title}“ ist gelöscht.`)).catch(fail) },
+  ];
+}
 
 /** `open` = the session shown in the thread pane beside the list: the list is then a narrow column. */
-export function Bereich({ area, sessions, agent, fromEingang, onSession, onLooks, looksOpen, open }: { area: AreaLook; sessions: Session[]; agent: string; fromEingang: Set<string>; onSession: (id: string) => void; onLooks: () => void; looksOpen: boolean; open?: string | null }) {
+export function Bereich({ area, areas, sessions, agent, fromEingang, onSession, onBuzz, onLooks, looksOpen, open }: { area: AreaLook; areas: AreaLook[]; sessions: Session[]; agent: string; fromEingang: Set<string>; onSession: (id: string) => void; onBuzz?: (s: Session) => void; onLooks: () => void; looksOpen: boolean; open?: string | null }) {
   const narrow = !!open;
   const [doneOpen, setDoneOpen] = useState(false);
+  const [archOpen, setArchOpen] = useState(false);
   const [text, setText] = useState("");
-  const mine = sessions.filter((s) => (s.area ?? "") === area.id);
-  const need = mine.filter((s) => s.state === "waiting");
-  const run = mine.filter((s) => s.state === "running");
-  const done = mine.filter((s) => (s.state === "done" || s.state === "failed") && today(s.updatedAt));
-  const sub = !mine.length ? `${agent} · Hier läuft gerade nichts` : `${agent} · ${run.length} ${run.length === 1 ? "Session läuft" : "Sessions laufen"}${need.length ? `, ${need.length} braucht dich` : ""}`;
+  const ctx = useContextMenu();
+  const all = sessions.filter((s) => (s.area ?? "") === area.id);
+  const mine = all.filter((s) => !s.archived);
+  const archived = all.filter((s) => s.archived);
+  // A session that answered waits for Alex just like one that asks: it stays up top until he closes it.
+  const need = mine.filter((s) => s.state === "waiting" || s.state === "replied");
+  const run = mine.filter((s) => s.state === "running" || s.state === "idle");
+  const done = mine.filter((s) => s.state === "done" || s.state === "failed");
+  const menu = (s: Session) => sessionMenu(s, { areas, onOpen: () => onSession(s.id), onBuzz: onBuzz && (() => onBuzz(s)) });
+  const sub = !mine.length ? `${agent} · Hier läuft gerade nichts` : `${agent} · ${run.length} ${run.length === 1 ? "Session läuft" : "Sessions laufen"}${need.length ? `, ${need.length} ${need.length === 1 ? "braucht" : "brauchen"} dich` : ""}`;
   const start = async (t: string) => {
     setText("");
     try {
@@ -55,7 +84,7 @@ export function Bereich({ area, sessions, agent, fromEingang, onSession, onLooks
               {need[0].title}
             </span>
             <span className="rd-tr" style={{ fontSize: 13.5, color: "var(--blue)" }}>
-              {need[0].preview || "Wartet auf deine Antwort"}
+              {need[0].state === "replied" ? `${agent} hat geantwortet: ${need[0].preview ?? ""}` : need[0].preview || "Wartet auf deine Antwort"}
             </span>
           </div>
           <Button variant="primary" onClick={() => onSession(need[0].id)}>
@@ -73,8 +102,8 @@ export function Bereich({ area, sessions, agent, fromEingang, onSession, onLooks
           </p>
         )}
         {[...(narrow ? need : need.slice(1)), ...run].map((s) => (
-          <button key={s.id} type="button" className={"rd-run" + (s.id === open ? " on" : "")} aria-current={s.id === open || undefined} onClick={() => onSession(s.id)}>
-            <Dot kind={s.state === "waiting" ? "b" : "g"} />
+          <button key={s.id} type="button" className={"rd-run" + (s.id === open ? " on" : "")} aria-current={s.id === open || undefined} onClick={() => onSession(s.id)} onContextMenu={(e) => ctx.show(e, menu(s))}>
+            <Dot kind={s.state === "waiting" || s.state === "replied" ? "b" : "g"} />
             <span className={"rd-tr" + (narrow ? " rd-sp" : "")} style={narrow ? undefined : { flex: "none", maxWidth: 280 }}>
               {s.title}
             </span>
@@ -103,14 +132,14 @@ export function Bereich({ area, sessions, agent, fromEingang, onSession, onLooks
       {done.length > 0 && (
         <>
           <button type="button" className="rd-row rd-qlink" style={{ marginTop: 20, gap: 6, fontSize: 12.5, width: "max-content" }} onClick={() => setDoneOpen(!doneOpen)} aria-expanded={doneOpen}>
-            <span>{done.length} heute fertig</span>
+            <span>{done.length} erledigt</span>
             <Icon name={doneOpen ? "down" : "right"} size={12} />
           </button>
           {doneOpen && (
             <div className="rd-col" style={{ marginTop: 6 }}>
               {done.map((s) => (
-                <button key={s.id} type="button" className={"rd-run" + (s.id === open ? " on" : "")} aria-current={s.id === open || undefined} style={{ color: "var(--ink3)", height: 34 }} onClick={() => onSession(s.id)}>
-                  <Icon name="check" size={13} />
+                <button key={s.id} type="button" className={"rd-run" + (s.id === open ? " on" : "")} aria-current={s.id === open || undefined} style={{ color: "var(--ink3)", height: 34 }} onClick={() => onSession(s.id)} onContextMenu={(e) => ctx.show(e, menu(s))}>
+                  <Icon name={s.state === "failed" ? "x" : "check"} size={13} />
                   <span className="rd-tr">{s.title}</span>
                 </button>
               ))}
@@ -118,6 +147,25 @@ export function Bereich({ area, sessions, agent, fromEingang, onSession, onLooks
           )}
         </>
       )}
+      {archived.length > 0 && (
+        <>
+          <button type="button" className="rd-row rd-qlink" style={{ marginTop: 12, gap: 6, fontSize: 12.5, width: "max-content" }} onClick={() => setArchOpen(!archOpen)} aria-expanded={archOpen}>
+            <span>{archived.length} archiviert</span>
+            <Icon name={archOpen ? "down" : "right"} size={12} />
+          </button>
+          {archOpen && (
+            <div className="rd-col" style={{ marginTop: 6 }}>
+              {archived.map((s) => (
+                <button key={s.id} type="button" className={"rd-run" + (s.id === open ? " on" : "")} style={{ color: "var(--ink3)", height: 34 }} onClick={() => onSession(s.id)} onContextMenu={(e) => ctx.show(e, menu(s))}>
+                  <Icon name="archive" size={13} />
+                  <span className="rd-tr">{s.title}</span>
+                </button>
+              ))}
+            </div>
+          )}
+        </>
+      )}
+      {ctx.node}
       <span className="rd-sp" />
       <Composer placeholder={`Schreib ${agent} in ${area.name}`} value={text} onChange={setText} onSend={(t) => void start(t)} attach={() => info("Anhänge kommen später.")} meta={`Neue Session in ${area.name}`} />
     </div>

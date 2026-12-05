@@ -7,6 +7,8 @@ import { ROOT, type T3Host } from "../core/config.ts";
 import type { Harness, SessionRecord, SessionState, StartRequest } from "./types.ts";
 
 const STATES = new Set<SessionState>(["idle", "running", "waiting", "done", "failed"]);
+// T3's "done" means the turn ended; in Jeff that is "replied" (closing is Alex's call).
+const inJeff = (s: SessionState): SessionState => (s === "done" ? "replied" : s);
 
 export class T3Harness implements Harness {
   readonly id: string;
@@ -76,9 +78,9 @@ export class T3Harness implements Harness {
     const d = (await r.json()) as { sessions: { id: string; state: string; preview?: string; title?: string }[] };
     for (const s of d.sessions) {
       if (!this.known.has(s.id)) continue;
-      const state = STATES.has(s.state as SessionState) ? (s.state as SessionState) : "idle";
+      const state = inJeff(STATES.has(s.state as SessionState) ? (s.state as SessionState) : "idle");
       // The list only carries a shortened last line; it goes into the Buzz thread when a turn ends.
-      this.update(s.id, { state, ...(s.preview ? { preview: s.preview.slice(0, 200) } : {}), ...(state === "done" && s.preview ? { lastAnswer: s.preview } : {}) } as Partial<SessionRecord>);
+      this.update(s.id, { state, ...(s.preview ? { preview: s.preview.slice(0, 200) } : {}), ...(state === "replied" && s.preview ? { lastAnswer: s.preview } : {}) } as Partial<SessionRecord>);
     }
   }
 

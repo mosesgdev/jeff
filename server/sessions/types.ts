@@ -1,8 +1,10 @@
 // Sessions are harness-neutral: a Hermes session and a T3 Code session look the same to the pages.
 // A harness is an adapter; nothing outside server/sessions/<harness>.ts may name harness types.
 
-/** running = works without Alex; waiting = needs him (question, approval); done/failed = last turn ended. */
-export type SessionState = "idle" | "running" | "waiting" | "done" | "failed";
+/** running = works without Alex; waiting = needs him (question, approval); replied = a turn ended with an
+ *  answer and the session waits for his next word; done = closed (by Alex, or the harness ended it);
+ *  failed = the last turn broke. A turn ending is never "done": only closing a session is. */
+export type SessionState = "idle" | "running" | "waiting" | "replied" | "done" | "failed";
 
 export type SessionRecord = {
   /** `<harness>~<native id>` */
@@ -22,6 +24,10 @@ export type SessionRecord = {
   buzzSeen?: number;
   /** Hermes profile, for the page's gateway connection. */
   profile?: string;
+  /** When Alex closed it ("Erledigt"). */
+  closedAt?: number;
+  /** Archived: out of every list, still in the registry. */
+  archived?: boolean;
   createdAt: number;
   updatedAt: number;
 };

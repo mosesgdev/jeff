@@ -3,7 +3,8 @@ import { useSyncExternalStore } from "react";
 import { get, post } from "./api.ts";
 import { onLive } from "./live.ts";
 
-export type SessionState = "idle" | "running" | "waiting" | "done" | "failed";
+/** See server/sessions/types.ts: replied = Jeff answered and waits for Alex; done = closed. */
+export type SessionState = "idle" | "running" | "waiting" | "replied" | "done" | "failed";
 export type Session = {
   id: string;
   harness: string;
@@ -15,6 +16,8 @@ export type Session = {
   item?: string | null;
   buzz?: { community: string; channel: string; root: string } | null;
   profile?: string;
+  closedAt?: number;
+  archived?: boolean;
   createdAt: number;
   updatedAt: number;
 };
@@ -39,6 +42,7 @@ function start() {
   started = true;
   onLive("session.list", (e) => ((list = e.sessions), (loaded = true), changed()));
   onLive("session.changed", (e) => upsert(e.session));
+  onLive("session.removed", (e) => ((list = list.filter((x) => x.id !== e.id)), changed()));
   get<{ sessions: Session[] }>("/api/sessions")
     .then((d) => ((list = d.sessions), (loaded = true), changed()))
     .catch(() => ((loaded = true), changed()));
@@ -53,6 +57,12 @@ export function useSessions() {
 }
 
 export const startSession = (s: { area: string | null; title: string; prompt: string; item?: string | null; harness?: string; thread?: { community: string; channel: string; root: string } | null }) => post<Session>("/api/sessions/start", s).then((x) => (upsert(x), x));
+const act = (id: string, what: string, body?: unknown) => post<Session>(`/api/sessions/${encodeURIComponent(id)}/${what}`, body);
+export const reopenSession = (id: string) => act(id, "reopen").then(upsert);
+export const moveSession = (id: string, area: string | null) => act(id, "move", { area }).then(upsert);
+export const archiveSession = (id: string, archived = true) => act(id, "archive", { archived }).then(upsert);
+export const deleteSession = (id: string) => post(`/api/sessions/${encodeURIComponent(id)}/delete`).then(() => ((list = list.filter((x) => x.id !== id)), changed()));
+export const closeSession = (id: string) => act(id, "close").then(upsert);
 export const stopSession = (id: string) => post(`/api/sessions/${encodeURIComponent(id)}/stop`);
 export const sendToSession = (id: string, text: string) => post(`/api/sessions/${encodeURIComponent(id)}/send`, { text });
 export const answerSession = (id: string, answer: { choice?: "once" | "session" | "always" | "deny"; text?: string }) => post(`/api/sessions/${encodeURIComponent(id)}/answer`, answer);

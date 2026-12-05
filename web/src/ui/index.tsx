@@ -210,17 +210,17 @@ function Frame({ ws }: { ws: JeffConfig }) {
     // The server keeps which item a session works on, so "In Arbeit" shows on every device, also on one
     // that did not start the session.
     for (const ses of sessions) {
-      if (!ses.item || (ses.state !== "running" && ses.state !== "waiting")) continue;
+      if (!ses.item || (ses.state !== "running" && ses.state !== "waiting" && ses.state !== "replied")) continue;
       const s = stOf(ses.item);
       if (s.done || s.work?.session === ses.id) continue;
-      patch(ses.item, { work: { session: ses.id, area: ses.area ?? undefined, title: ses.title, t0: ses.createdAt, need: ses.state === "waiting" }, wdone: false });
+      patch(ses.item, { work: { session: ses.id, area: ses.area ?? undefined, title: ses.title, t0: ses.createdAt, need: ses.state === "waiting" || ses.state === "replied" }, wdone: false });
     }
     for (const [id, s] of Object.entries(ein.items)) {
       const w = s.work;
       if (!w?.session || s.done) continue;
       const ses = sessions.find((x) => x.id === w.session);
       if (!ses) continue;
-      const need = ses.state === "waiting";
+      const need = ses.state === "waiting" || ses.state === "replied";
       if (ses.state === "done" || ses.state === "failed") {
         patch(id, { work: undefined, wdone: true, lastSession: w.session });
         const it = items.find((x) => x.id === id);
@@ -244,7 +244,7 @@ function Frame({ ws }: { ws: JeffConfig }) {
   };
 
   const running = new Set(sessions.filter((s) => s.state === "running" && s.area).map((s) => s.area!));
-  const waiting = new Set(sessions.filter((s) => s.state === "waiting" && s.area).map((s) => s.area!));
+  const waiting = new Set(sessions.filter((s) => (s.state === "waiting" || s.state === "replied") && !s.archived && s.area).map((s) => s.area!));
   // The one count (rail badge, greeting): open items that need Alex, the same rule as the Eingang's list.
   const need = items.filter((x) => {
     const s = ein.items[x.id];
@@ -254,7 +254,7 @@ function Frame({ ws }: { ws: JeffConfig }) {
   const works = Object.values(ein.items).filter((x) => x.work && !x.done);
   const [hop, setHop] = useState(0);
   const lastNeed = useRef(-1);
-  const baseMode: JeffMode = works.some((x) => x.work!.need) || sessions.some((s) => s.state === "waiting") ? "need" : works.length || sessions.some((s) => s.state === "running") ? "work" : "idle";
+  const baseMode: JeffMode = works.some((x) => x.work!.need) || sessions.some((s) => (s.state === "waiting" || s.state === "replied") && !s.archived) ? "need" : works.length || sessions.some((s) => s.state === "running") ? "work" : "idle";
   const jeffMode: JeffMode = Date.now() - hop < 2600 && baseMode === "idle" ? "done" : baseMode;
   useEffect(() => {
     if (lastNeed.current >= 0 && need < lastNeed.current) {
@@ -292,6 +292,11 @@ function Frame({ ws }: { ws: JeffConfig }) {
       </span>
     </div>
   );
+  const openThreadInBuzz = (x: { buzz?: { community: string; channel: string; root: string } | null }) => {
+    if (!x.buzz) return;
+    setBuzzFocus({ c: x.buzz.community, ch: x.buzz.channel, root: x.buzz.root, n: Date.now() });
+    setView("buzz");
+  };
   // A session always opens in its Bereich, beside the list; only a session Jeff does not know opens alone.
   const toSession = (id: string) => {
     const s = sessions.find((x) => x.id === id);
@@ -299,13 +304,13 @@ function Frame({ ws }: { ws: JeffConfig }) {
     setView(s ? `jeff|${id}` : `session:${id}`);
   };
   const pane = paneId ? (
-    <SessionView key={paneId} id={paneId} known={session} areas={areas} agent={ws.agent.name} origin={originOf(paneId)} onArea={(id) => setView(`bereich:${id}`)} onOrigin={() => setView("eingang")} onClose={() => setView(base)} />
+    <SessionView key={paneId} id={paneId} known={session} areas={areas} menuAreas={[jeffArea, ...areas]} onBuzz={openThreadInBuzz} agent={ws.agent.name} origin={originOf(paneId)} onArea={(id) => setView(`bereich:${id}`)} onOrigin={() => setView("eingang")} onClose={() => setView(base)} />
   ) : null;
   const inArea = (a: AreaLook) => (
     <ThreadSplit
       pane={pane}
       onClose={() => setView(base)}
-      list={<Bereich area={a} sessions={sessions} agent={ws.agent.name} fromEingang={fromEingang} open={paneId} onSession={(id) => setView(`${base}|${id}` as View)} onLooks={() => setLooksOpen(true)} looksOpen={looksOpen} />}
+      list={<Bereich area={a} areas={[jeffArea, ...areas]} onBuzz={openThreadInBuzz} sessions={sessions} agent={ws.agent.name} fromEingang={fromEingang} open={paneId} onSession={(id) => setView(`${base}|${id}` as View)} onLooks={() => setLooksOpen(true)} looksOpen={looksOpen} />}
     />
   );
   const page = (() => {

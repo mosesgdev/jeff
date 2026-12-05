@@ -1330,3 +1330,11 @@
     transition: none !important;
   }
 }
+.rd .rd-mi:disabled {
+  color: var(--ink4);
+  pointer-events: none;
+}
+.rd .rd-mi-danger,
+.rd .rd-mi-danger .rd-ico {
+  color: var(--red);
+}

@@ -5,12 +5,13 @@
 import { useState } from "react";
 import { answer, sendChat, stopChat, useChat, type ChatMsg, type Part, type Question } from "../../lib/hermes.ts";
 import { Md } from "../../lib/md.tsx";
-import { sendToSession, stopSession, type Session } from "../../lib/sessions.ts";
+import { closeSession, reopenSession, sendToSession, stopSession, type Session } from "../../lib/sessions.ts";
+import { useContextMenu } from "../ContextMenu.tsx";
 import { useStickToBottom } from "../../lib/stick.ts";
 import type { AreaLook } from "../areas.ts";
 import type { Item } from "../eingang/model.ts";
 import { Button, Composer, Dot, Icon, IconButton, JeffAvatar, Logo, type JeffMode } from "../ui.tsx";
-import { harnessLabel } from "./Bereich.tsx";
+import { harnessLabel, sessionMenu } from "./Bereich.tsx";
 
 const firstLine = (s: string) => s.trim().split("\n", 1)[0] ?? "";
 
@@ -20,6 +21,13 @@ function State({ s }: { s: Session }) {
       <span className="rd-row" style={{ gap: 6, fontSize: 12.5, color: "var(--blue)" }}>
         <Dot kind="b" />
         Braucht dich
+      </span>
+    );
+  if (s.state === "replied")
+    return (
+      <span className="rd-row" style={{ gap: 6, fontSize: 12.5, color: "var(--blue)" }}>
+        <Dot kind="b" />
+        Antwort da
       </span>
     );
   if (s.state === "running")
@@ -32,7 +40,7 @@ function State({ s }: { s: Session }) {
   return (
     <span className="rd-row rd-i3" style={{ gap: 6, fontSize: 12.5 }}>
       <Dot kind={s.state === "failed" ? "r" : undefined} />
-      {s.state === "failed" ? "Fehlgeschlagen" : s.state === "done" ? "Fertig" : "Neu"}
+      {s.state === "failed" ? "Fehlgeschlagen" : s.state === "done" ? "Erledigt" : "Neu"}
     </span>
   );
 }
@@ -107,7 +115,8 @@ function Ask({ q, sid, onErr }: { q: Question; sid: string; onErr: (e: string) =
 }
 
 /** `onClose`: the session sits in the thread pane beside its Bereich, so it gets a close instead of the way back. */
-export function SessionView({ id, known, areas, agent, origin, onArea, onOrigin, onClose }: { id: string; known?: Session; areas: AreaLook[]; agent: string; origin?: Item; onArea: (id: string) => void; onOrigin: () => void; onClose?: () => void }) {
+export function SessionView({ id, known, areas, menuAreas, agent, origin, onArea, onOrigin, onClose, onBuzz }: { id: string; known?: Session; areas: AreaLook[]; menuAreas?: AreaLook[]; agent: string; origin?: Item; onArea: (id: string) => void; onOrigin: () => void; onClose?: () => void; onBuzz?: (s: Session) => void }) {
+  const ctx = useContextMenu();
   const s = known ?? null;
   const hermes = s?.harness === "hermes";
   const chat = useChat(hermes ? s!.native : null, s?.profile);
@@ -119,7 +128,8 @@ export function SessionView({ id, known, areas, agent, origin, onArea, onOrigin,
   const live = chat ? chat.state : null;
   const waiting = live === "needs-you" || s?.state === "waiting";
   const running = live === "running" || (!chat && s?.state === "running");
-  const mode: JeffMode = waiting ? "need" : running ? "work" : s?.state === "done" ? "done" : "idle";
+  const replied = !waiting && !running && s?.state === "replied";
+  const mode: JeffMode = waiting || replied ? "need" : running ? "work" : s?.state === "done" ? "done" : "idle";
   const run = (p: Promise<unknown>) => p.then(() => setErr("")).catch((e: Error) => setErr(e.message));
   const openClarify = chat?.questions.find((q) => q.kind === "clarify" && !q.choices?.length);
 
@@ -161,7 +171,7 @@ export function SessionView({ id, known, areas, agent, origin, onArea, onOrigin,
     );
   });
 
-  const meta = s ? [waiting ? "wartet" : running ? (chat?.status ?? "läuft") : s.state === "done" ? "fertig" : s.state, harnessLabel(s)].filter(Boolean).join(" · ") : "";
+  const meta = s ? [waiting ? "wartet" : running ? (chat?.status ?? "läuft") : replied ? "Antwort da" : s.state === "done" ? "erledigt" : s.state === "failed" ? "fehlgeschlagen" : "neu", harnessLabel(s)].filter(Boolean).join(" · ") : "";
   return (
     <>
       <div className="rd-ses-h">
@@ -191,7 +201,19 @@ export function SessionView({ id, known, areas, agent, origin, onArea, onOrigin,
             Stoppen
           </Button>
         )}
+        {s && !running && s.state !== "done" && (
+          <Button variant="quiet" icon="check" onClick={() => run(closeSession(id))}>
+            Erledigt
+          </Button>
+        )}
+        {s && s.state === "done" && (
+          <Button variant="quiet" icon="reload" onClick={() => run(reopenSession(id))}>
+            Wieder öffnen
+          </Button>
+        )}
+        {s && <IconButton icon="dots" label="Mehr" onClick={(e) => ctx.showAt(e.currentTarget, sessionMenu(s, { areas: menuAreas ?? areas, onOpen: () => {}, onBuzz: onBuzz && (() => onBuzz(s)) }).filter((x) => !("label" in x && x.label === "Öffnen")))} />}
         {onClose && <IconButton icon="x" label="Schließen (Esc)" onClick={onClose} />}
+        {ctx.node}
       </div>
       <div className="rd-ses-b">
         <div className="rd-ses-c">

@@ -53,7 +53,7 @@ export class HermesHarness implements Harness {
         return this.update(native, { state: "running" });
       case "message.complete": {
         const text = textOf(p.text ?? p.content);
-        return this.update(native, { state: "done", ...(text.trim() ? { preview: oneLine(text) } : {}), lastAnswer: stripNote(text).trim() } as any);
+        return this.update(native, { state: "replied", ...(text.trim() ? { preview: oneLine(text) } : {}), lastAnswer: stripNote(text).trim() } as any);
       }
       case "status.update":
         // Hermes' own diagnostics (provider down, retrying in 32 s, gave up): the card shows them.

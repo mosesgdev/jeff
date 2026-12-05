@@ -124,6 +124,26 @@ export function fromMail(t: MailThread, area?: string): Item {
 
 /** A session that waits for Alex: a question or an approval. */
 export function fromSession(s: Session): Item | null {
+  if (s.archived) return null;
+  // Jeff answered and the session waits for Alex's next word: one item that opens the session.
+  if (s.state === "replied")
+    return {
+      id: "ses:" + s.id + ":r" + s.updatedAt,
+      kind: "decision",
+      title: `${s.title}: Antwort von Jeff`,
+      logo: logoForHarness(s.harness),
+      area: s.area ?? undefined,
+      where: s.title,
+      person: "Nur für dich",
+      self: true,
+      since: s.updatedAt,
+      action: "Session öffnen",
+      sends: false,
+      opens: true,
+      session: s.id,
+      body: { k: "decision", context: `${s.title} · Session`, question: s.preview?.trim() || "Jeff hat geantwortet.", options: [], answer: "question" },
+      open: { to: "session", id: s.id },
+    };
   if (s.state !== "waiting") return null;
   const approval = (s.preview ?? "").startsWith("Freigabe:");
   const question = s.preview?.trim() || "Die Session wartet auf dich.";

@@ -26,7 +26,7 @@ function update(harness: string, native: string, patch: Partial<SessionRecord> &
   file.update((v) => Object.assign(v.sessions[id], rest, { updatedAt: Date.now() }));
   publish({ t: "session.changed", session: file.value.sessions[id] });
   // A finished turn goes into the session's Buzz thread, as Jeff.
-  if (lastAnswer && s.buzz && before !== "done") void postToThread(s, lastAnswer);
+  if (lastAnswer && s.buzz && before !== "replied" && before !== "done") void postToThread(s, lastAnswer);
 }
 
 async function postToThread(s: SessionRecord, text: string) {
@@ -134,6 +134,11 @@ function placeOf(req: StartRequest & { harness?: string }): { harness: Harness; 
 }
 
 export function startSessions() {
+  // Before "replied" existed, a finished turn was stored as "done". Recent ones are open conversations.
+  const recent = Date.now() - 3 * 86_400_000;
+  file.update((v) => {
+    for (const s of Object.values(v.sessions)) if (s.state === "done" && !s.closedAt && s.updatedAt > recent) s.state = "replied";
+  });
   const hermes = new HermesHarness();
   const active = () => Object.values(file.value.sessions).filter((s) => s.harness === "hermes" && (s.state === "running" || s.state === "waiting")).map((s) => s.native);
   hermes.bind((n, p) => update("hermes", n, p), active);
@@ -199,6 +204,50 @@ export function sessionRoutes() {
     update(s.harness, s.native, { state: "running" });
     mirror(s, text);
     return { ok: true };
+  });
+
+  /** "Wieder öffnen": a closed session goes back to waiting for Alex. */
+  route("POST", "/api/sessions/:id/reopen", async (req) => {
+    const { s } = byId(req.params.id);
+    update(s.harness, s.native, { state: "replied", closedAt: undefined });
+    return file.value.sessions[s.id];
+  });
+
+  /** Move to another Bereich (null = no Bereich, Jeff's own list). The Buzz thread stays where it is. */
+  route("POST", "/api/sessions/:id/move", async (req) => {
+    const { s } = byId(req.params.id);
+    const b = await req.body();
+    const area = typeof b.area === "string" && b.area ? b.area : null;
+    if (area && !config().areas.some((a) => a.id === area)) throw new HttpError(400, "Diesen Bereich gibt es nicht.");
+    update(s.harness, s.native, { area });
+    return file.value.sessions[s.id];
+  });
+
+  route("POST", "/api/sessions/:id/archive", async (req) => {
+    const { s } = byId(req.params.id);
+    const b = await req.body();
+    update(s.harness, s.native, { archived: b.archived !== false });
+    return file.value.sessions[s.id];
+  });
+
+  /** Removes the session from Jeff (a running turn is stopped first). Hermes keeps its own history and the
+   *  Buzz thread stays in Buzz; Jeff only forgets the session. */
+  route("POST", "/api/sessions/:id/delete", async (req) => {
+    const s = file.value.sessions[req.params.id];
+    if (!s) throw new HttpError(404, "unknown session");
+    const h = harnesses.get(s.harness);
+    if (s.state === "running" && h) await h.stop(s.native).catch(() => {});
+    file.update((v) => delete v.sessions[s.id]);
+    publish({ t: "session.removed", id: s.id });
+    return { ok: true };
+  });
+
+  /** Alex closes a session ("Erledigt"): only now is it done. A new message opens it again. */
+  route("POST", "/api/sessions/:id/close", async (req) => {
+    const { s, h } = byId(req.params.id);
+    if (s.state === "running") await h.stop(s.native).catch(() => {});
+    update(s.harness, s.native, { state: "done", closedAt: Date.now() });
+    return file.value.sessions[s.id];
   });
 
   route("POST", "/api/sessions/:id/stop", async (req) => {
