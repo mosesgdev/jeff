@@ -118,7 +118,9 @@ export type ChatMsg = {
   bad?: boolean;
 };
 export type Question = { kind: "clarify" | "approval"; id: string; gen: number; text: string; choices?: string[]; multi?: boolean; command?: string; description?: string };
-export type Chat = { profile: string; msgs: ChatMsg[]; state: "loading" | "idle" | "running" | "needs-you" | "error"; status: string | null; error: string | null; questions: Question[]; startedAt: number | null };
+/** A subagent this session spawned, as the live events tell it (the stored list comes from /api/sessions/:id/agents). */
+export type LiveAgent = { id: string; goal: string; status: "running" | "done" | "failed"; tool?: string; child?: string; took?: number; files?: string[] };
+export type Chat = { profile: string; msgs: ChatMsg[]; state: "loading" | "idle" | "running" | "needs-you" | "error"; status: string | null; error: string | null; questions: Question[]; startedAt: number | null; agents: LiveAgent[] };
 
 const chats = new Map<string, Chat>();
 const runtimeOf = new Map<string, string>(); // stored id → runtime id
@@ -127,7 +129,7 @@ const generation = new Map<string, number>(); // stored id → execution generat
 const fns = new Set<() => void>();
 let version = 0;
 
-const chat = (sid: string): Chat => chats.get(sid) ?? { profile: "default", msgs: [], state: "loading", status: null, error: null, questions: [], startedAt: null };
+const chat = (sid: string): Chat => chats.get(sid) ?? { profile: "default", msgs: [], state: "loading", status: null, error: null, questions: [], startedAt: null, agents: [] };
 function set(sid: string, patch: Partial<Chat> | ((c: Chat) => Partial<Chat>)) {
   const c = chat(sid);
   chats.set(sid, { ...c, ...(typeof patch === "function" ? patch(c) : patch) });
@@ -255,6 +257,13 @@ async function load(sid: string, profile: string) {
   storedOf.set(rt, sid);
   if (typeof r.execution_generation === "number") generation.set(sid, r.execution_generation);
   const questions: Question[] = (r.prompts ?? []).map((p: any) => toQuestion(p.kind === "approval" ? "approval" : "clarify", p)).filter((q: Question) => q.id);
+  void gatewayFor(profile)
+    .rpc<any>("subagent.list", { session_id: rt }, 15_000)
+    .then((l) => {
+      const live: LiveAgent[] = ((l?.subagents ?? []) as any[]).filter((a) => a.subagent_id).map((a) => ({ id: String(a.subagent_id), goal: String(a.goal ?? ""), status: "running", tool: a.last_tool ?? undefined, child: a.child_session_id ?? undefined }));
+      if (live.length) set(sid, (c) => ({ agents: [...c.agents.filter((x) => !live.some((y) => y.id === x.id)), ...live] }));
+    })
+    .catch(() => {});
   set(sid, (c) => ({ profile, msgs: toMsgs(r.messages).slice(-80), state: questions.length ? "needs-you" : r.running ? "running" : "idle", status: r.running ? "denkt nach" : null, error: null, questions, startedAt: r.running ? (c.startedAt ?? Date.now()) : null }));
 }
 
@@ -349,11 +358,31 @@ export async function answer(sid: string, q: Question, value: string) {
   set(sid, (c) => ({ questions: c.questions.filter((x) => x.id !== q.id), state: "running" }));
 }
 
+/** subagent.* events on the parent: who runs, on what, and how it ended. */
+function onAgent(sid: string, type: string, p: any) {
+  const id = String(p.subagent_id ?? p.child_session_id ?? `${p.goal ?? ""}#${p.task_index ?? 0}`);
+  set(sid, (c) => {
+    const old = c.agents.find((a) => a.id === id);
+    const a: LiveAgent = { ...(old ?? { id, goal: "", status: "running" }) };
+    if (p.goal) a.goal = String(p.goal);
+    if (p.child_session_id) a.child = String(p.child_session_id);
+    if (type === "subagent.tool" && p.tool_name) a.tool = String(p.tool_name);
+    if (Array.isArray(p.files_written) && p.files_written.length) a.files = p.files_written.map(String);
+    if (type === "subagent.complete") {
+      a.status = /fail|error|interrupt|cancel|timeout/i.test(String(p.status ?? "")) ? "failed" : "done";
+      a.tool = undefined;
+      if (typeof p.duration_seconds === "number") a.took = p.duration_seconds;
+    } else a.status = "running";
+    return { agents: old ? c.agents.map((x) => (x.id === id ? a : x)) : [...c.agents, a] };
+  });
+}
+
 function onEvent(e: GwEvent) {
   const sid = e.session_id && storedOf.get(e.session_id);
   if (!sid) return;
   const p = e.payload ?? {};
   if (typeof p.execution_generation === "number") generation.set(sid, p.execution_generation);
+  if (e.type.startsWith("subagent.") && e.type !== "subagent.text" && e.type !== "subagent.thinking") return onAgent(sid, e.type, p);
   switch (e.type) {
     case "message.start":
       set(sid, (c) => {

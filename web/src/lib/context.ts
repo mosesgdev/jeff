@@ -1,0 +1,71 @@
+// What Jeff knows around a conversation (server/context): a Bereich's memory, crons, skills and next
+// appointments, and the subagents a session spawned. Read-only; refreshed while a page shows them.
+import { useEffect, useState } from "react";
+import { get } from "./api.ts";
+import { onLive } from "./live.ts";
+
+export type Cron = { name: string; schedule: string; next: string | null; last: string | null; lastOk: boolean | null; on: boolean };
+export type Meeting = { id: string; title: string; start: string; end: string | null; allDay: boolean; link: string | null; where: string | null };
+/** null = no source for this Bereich (not set up), [] = set up and empty. */
+export type AreaContext = { profile: string | null; memory: string[] | null; crons: Cron[] | null; skills: string[] | null; meetings: Meeting[] | null; meetingsError: string | null };
+export type StoredAgent = { id: string; goal: string; started: number; ended: number | null; tools: number; messages: number; depth: number };
+
+const ctxCache = new Map<string, AreaContext>();
+
+export function useAreaContext(area: string): AreaContext | null {
+  const [c, setC] = useState<AreaContext | null>(() => ctxCache.get(area) ?? null);
+  useEffect(() => {
+    let live = true;
+    setC(ctxCache.get(area) ?? null);
+    const load = () =>
+      get<AreaContext>(`/api/context?area=${encodeURIComponent(area)}`).then(
+        (d) => (ctxCache.set(area, d), live && setC(d)),
+        () => {},
+      );
+    load();
+    const t = setInterval(load, 5 * 60_000);
+    const off = onLive("live.open", load);
+    return () => ((live = false), clearInterval(t), off());
+  }, [area]);
+  return c;
+}
+
+/** Stored subagents of a session; `tick` reloads (a live subagent started or ended). */
+export function useSessionAgents(id: string | null, tick: unknown): StoredAgent[] {
+  const [list, setList] = useState<StoredAgent[]>([]);
+  useEffect(() => {
+    if (!id) return setList([]);
+    let live = true;
+    get<{ agents: StoredAgent[] }>(`/api/sessions/${encodeURIComponent(id)}/agents`).then(
+      (d) => live && setList(d.agents),
+      () => {},
+    );
+    return () => void (live = false);
+  }, [id, tick]);
+  return list;
+}
+
+const DAY = 864e5;
+/** "Heute 14:00", "Morgen 9:30", "Di 10:00", "ganztägig". */
+export function when(m: Meeting): string {
+  const d = new Date(m.allDay ? m.start + "T00:00:00" : m.start);
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  const diff = Math.floor((d.getTime() - today.getTime()) / DAY);
+  const day = diff <= 0 ? "Heute" : diff === 1 ? "Morgen" : d.toLocaleDateString("de-DE", { weekday: "short" }).replace(".", "");
+  return m.allDay ? `${day} · ganztägig` : `${day} ${d.toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" })}`;
+}
+
+/** "in 12 min", "morgen 03:30", "So 07:00" for a cron's next run. */
+export function nextRun(iso: string | null): string {
+  if (!iso) return "pausiert";
+  const d = new Date(iso);
+  const ms = d.getTime() - Date.now();
+  if (ms < 0) return "überfällig";
+  if (ms < 60 * 60_000) return `in ${Math.max(1, Math.round(ms / 60_000))} min`;
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  const diff = Math.floor((d.getTime() - today.getTime()) / DAY);
+  const t = d.toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" });
+  return diff === 0 ? `heute ${t}` : diff === 1 ? `morgen ${t}` : `${d.toLocaleDateString("de-DE", { weekday: "short" }).replace(".", "")} ${t}`;
+}

@@ -3,6 +3,23 @@ import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Avatar, Icon, LinkButton, type IconName } from "../ui.tsx";
 import type { Item, Msg } from "./model.ts";
 import { patch, stOf } from "./store.ts";
+import { useSessions } from "../../lib/sessions.ts";
+import { QuickButtons, QuickReply, useQuickAnswer } from "../views/QuickAnswer.tsx";
+
+/** A session's question on its Eingang card: Jeff's choices, a short reply, or Erlauben/Ablehnen. */
+function SessionQuick({ id, agent }: { id: string; agent: string }) {
+  const s = useSessions().sessions.find((x) => x.id === id);
+  const q = useQuickAnswer(s);
+  if (!s || (s.state !== "waiting" && s.state !== "replied")) return null;
+  return (
+    <div style={{ marginTop: 10 }}>
+      <div className="rd-row" style={{ gap: 6, flexWrap: "wrap" }}>
+        <QuickButtons q={q} s={s} />
+      </div>
+      <QuickReply q={q} agent={agent} className="rd-nreply rd-wreply" />
+    </div>
+  );
+}
 
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 const textHtml = (t: string) => esc(t).replace(/\n/g, "<br>");
@@ -276,6 +293,8 @@ export function CardBody({ it, user, agent, status, readOnly, onOpen, onSession,
               </button>
             ))}
           </div>
+        ) : it.session && !ro ? (
+          <SessionQuick id={it.session} agent={agent} />
         ) : (
           <p className="rd-i3" style={{ marginTop: 8, fontSize: 12.5 }}>
             Die Antwort gibst du in der Session.

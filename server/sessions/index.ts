@@ -12,6 +12,7 @@ import { allCommunities, onBuzzLoaded, onBuzzMessage, type BuzzCommunity } from 
 import type { Msg } from "../buzz/store.ts";
 import { HermesHarness } from "./hermes.ts";
 import { T3Harness } from "./t3.ts";
+import { cleanLine } from "./preview.ts";
 import { sessionKey, type Harness, type SessionRecord, type StartRequest } from "./types.ts";
 
 const file = new JsonFile<{ sessions: Record<string, SessionRecord> }>("sessions.json", { sessions: {} });
@@ -27,6 +28,7 @@ function update(harness: string, native: string, patch: Partial<SessionRecord> &
   // Alex opens a closed session again by writing to it or with "Wieder öffnen" (both clear closedAt).
   if (rest.state && rest.state !== "done" && s.closedAt && !("closedAt" in rest)) rest.closedAt = undefined;
   if (rest.state && rest.state !== before) rest.stateAt = now;
+  if (typeof rest.preview === "string") rest.preview = cleanLine(rest.preview);
   file.update((v) => Object.assign(v.sessions[id], rest, { updatedAt: now }));
   publish({ t: "session.changed", session: file.value.sessions[id] });
   // A finished turn goes into the session's Buzz thread, as Jeff.
@@ -159,6 +161,7 @@ export function startSessions() {
     for (const s of Object.values(v.sessions)) {
       if (s.state === "done" && !s.closedAt && s.updatedAt > recent) s.state = "replied";
       s.stateAt ??= s.updatedAt;
+      if (s.preview) s.preview = cleanLine(s.preview);
     }
   });
   const hermes = new HermesHarness();

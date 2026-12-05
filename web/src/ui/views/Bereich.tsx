@@ -3,7 +3,8 @@
 // The mockup's context column (meetings, skills, memory, crons per area) has no source yet and is not shown.
 import { useState } from "react";
 import { cleanPreview } from "../../lib/preview.ts";
-import { answerSession, archiveSession, closeSession, deleteSession, harnessLabel as hl, moveSession, reopenSession, sendToSession, type Session } from "../../lib/sessions.ts";
+import { archiveSession, closeSession, deleteSession, harnessLabel as hl, moveSession, reopenSession, type Session } from "../../lib/sessions.ts";
+import { QuickButtons, QuickReply, useQuickAnswer } from "./QuickAnswer.tsx";
 import { useContextMenu, type CtxItem } from "../ContextMenu.tsx";
 import type { AreaLook } from "../areas.ts";
 import { startSession } from "../data.ts";
@@ -172,28 +173,15 @@ export function Bereich({ area, areas, sessions, agent, fromEingang, onSession, 
   );
 }
 
-/** One session that waits for Alex, in one dense row: dot, title, what it wants, and the quick actions.
- *  A question is answered right here; an approval is decided here; an answer can be closed here. */
+/** One session that waits for Alex, in one dense row: dot, title, what it wants, and the quick actions. */
 function NeedRow({ s, agent, area, onOpen, onMenu }: { s: Session; agent: string; area?: AreaLook; onOpen: () => void; onMenu: (e: React.MouseEvent) => void }) {
-  const [reply, setReply] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  const approval = s.state === "waiting" && (s.preview ?? "").startsWith("Freigabe:");
+  const q = useQuickAnswer(s);
   const text = cleanPreview(s.preview) || (s.state === "replied" ? `${agent} hat geantwortet.` : "Wartet auf deine Antwort.");
-  const go = (p: Promise<unknown>, done?: string) => {
-    setBusy(true);
-    p.then(() => (setReply(null), done && info(done)))
-      .catch(fail)
-      .finally(() => setBusy(false));
-  };
-  const send = (t: string) => {
-    if (!t.trim()) return;
-    go(s.state === "waiting" ? answerSession(s.id, { text: t }) : sendToSession(s.id, t), "Gesendet.");
-  };
   return (
-    <div className={"rd-nrow" + (reply != null ? " open" : "")} onContextMenu={onMenu}>
+    <div className={"rd-nrow" + (q.reply != null ? " open" : "")} onContextMenu={onMenu}>
       <div className="rd-nline">
         <span className="rd-ndot" style={{ background: area?.color ?? "var(--blue)" }} title={area?.name} />
-        <button type="button" className="rd-nmain" onClick={onOpen}>
+        <button type="button" className="rd-nmain" onClick={onOpen} title={text}>
           <span className="rd-tr rd-ntitle">{s.title}</span>
           <span className="rd-tr rd-ntext">
             {area && <span className="rd-narea">{area.name} · </span>}
@@ -201,38 +189,12 @@ function NeedRow({ s, agent, area, onOpen, onMenu }: { s: Session; agent: string
           </span>
         </button>
         <span className="rd-nact">
-          {approval ? (
-            <>
-              <Button size="sm" variant="primary" disabled={busy} onClick={() => go(answerSession(s.id, { choice: "once" }), "Erlaubt.")}>
-                Erlauben
-              </Button>
-              <Button size="sm" disabled={busy} onClick={() => go(answerSession(s.id, { choice: "deny" }), "Abgelehnt.")}>
-                Ablehnen
-              </Button>
-            </>
-          ) : (
-            <Button size="sm" disabled={busy} onClick={() => setReply(reply == null ? "" : null)}>
-              Antworten
-            </Button>
-          )}
-          {s.state === "replied" && <IconButton icon="check" size={13} label="Erledigt" onClick={() => go(closeSession(s.id), `„${s.title}“ ist erledigt.`)} />}
+          <QuickButtons q={q} s={s} />
+          {s.state === "replied" && <IconButton icon="check" size={13} label="Erledigt" onClick={() => q.go(closeSession(s.id), `„${s.title}“ ist erledigt.`)} />}
           <IconButton icon="right" size={13} label="Session öffnen" onClick={onOpen} />
         </span>
       </div>
-      {reply != null && (
-        <form
-          className="rd-nreply"
-          onSubmit={(e) => {
-            e.preventDefault();
-            send(reply);
-          }}
-        >
-          <input autoFocus className="rd-nin" value={reply} placeholder={`Antwort an ${agent}`} disabled={busy} onChange={(e) => setReply(e.target.value)} onKeyDown={(e) => e.key === "Escape" && setReply(null)} />
-          <Button size="sm" variant="primary" disabled={busy || !reply.trim()}>
-            Senden
-          </Button>
-        </form>
-      )}
+      <QuickReply q={q} agent={agent} />
     </div>
   );
 }

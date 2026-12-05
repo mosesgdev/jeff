@@ -341,3 +341,32 @@
   line-height: 1.5;
   padding: 4px 2px;
 }
+
+/* In Arbeit / Braucht dich card: compact, the question is the content. */
+.rd .rd-wcard > .rd-card-h {
+  background: color-mix(in srgb, #888888 6%, var(--stage));
+}
+.rd .rd-wcard.need > .rd-card-h {
+  background: color-mix(in srgb, var(--blue) 7%, var(--stage));
+}
+.rd .rd-wcard > .rd-card-b {
+  padding: 12px var(--s4) 4px;
+}
+.rd .rd-wcard > .rd-card-f {
+  padding: 8px var(--s3) 10px var(--s4);
+  flex-wrap: wrap;
+}
+.rd .rd-wq {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--ink);
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  text-wrap: pretty;
+}
+.rd .rd-wreply {
+  padding: 10px 0 2px;
+}
