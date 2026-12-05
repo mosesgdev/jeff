@@ -166,6 +166,11 @@ works in all of them. The /ops Obsidian repo (`~/vaults/mosesgdev`, with `ops/` 
 Jeff reads it, never a per-Bereich Hermes memory. A Bereich's folder is `areas[].vault`, or by default
 `mosesgdev/projekte/<id or label>`; without one the side column names where it would go.
 
+**Kalender.** A module page: the Google calendars of `calendar.calendars` as Tag, Woche (Monday to Friday,
+the weekend when something is on it or it is today) or Monat, each event in its Bereich's colour. Beside it the
+chosen event (time, Beitreten, In Google öffnen, Teilnehmer, description) or the day's agenda. Read-only for
+now: changes happen in Google. The side column's Termine card opens it.
+
 **Session.** The transcript with Jeff, tools as quiet rows, approvals and questions as blue cards.
 The Bento rule: by default only chat and composer. The terminal slides in from the right and takes a
 quarter; the browser opens beside the chat and narrows it; subagents, files and earlier sessions show in the side column. Each pane
