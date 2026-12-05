@@ -234,6 +234,7 @@
 .rd .mo-rh.mail {
   gap: 4px;
   padding-bottom: 8px;
+  max-width: 760px; /* one column: header, mail and composer share the same edges */
 }
 .rd .mo-meta {
   font-size: 12.5px;
