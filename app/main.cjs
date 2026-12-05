@@ -11,8 +11,10 @@ const APP_ORIGIN = new URL(APP_URL).origin;
 
 // A check run (JEFF_SHOT) gets its own profile, so it runs beside an open Jeff.
 if (process.env.JEFF_SHOT) app.setPath("userData", path.join(require("node:os").tmpdir(), "jeff-shot"));
-if (!app.requestSingleInstanceLock()) app.quit();
 app.setName("Jeff");
+// Its own profile ("Jeff (neu)"), so it runs beside the old Jeff.app until that one is retired.
+if (!process.env.JEFF_SHOT) app.setPath("userData", path.join(app.getPath("appData"), "Jeff (neu)"));
+if (!app.requestSingleInstanceLock()) app.quit();
 
 let win = null;
 let page = null;
