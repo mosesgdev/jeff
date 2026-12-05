@@ -46,11 +46,15 @@ export function Bereich({ area, areas, sessions, agent, fromEingang, onSession, 
   const mine = all.filter((s) => !s.archived);
   const archived = all.filter((s) => s.archived);
   // A session that answered waits for Alex just like one that asks: it stays up top until he closes it.
-  const need = mine.filter((s) => s.state === "waiting" || s.state === "replied");
+  // Jeff's own page is the overview: there everything that waits for Alex shows, from every Bereich.
+  const waits = (s: Session) => s.state === "waiting" || s.state === "replied";
+  const overview = area.id === "";
+  const need = overview ? sessions.filter((s) => !s.archived && waits(s)).sort((a, b) => +!!a.area - +!!b.area || b.updatedAt - a.updatedAt) : mine.filter(waits);
+  const areaName = (s: Session) => (overview && s.area ? areas.find((a) => a.id === s.area)?.name : undefined);
   const run = mine.filter((s) => s.state === "running" || s.state === "idle");
   const done = mine.filter((s) => s.state === "done" || s.state === "failed");
   const menu = (s: Session) => sessionMenu(s, { areas, onOpen: () => onSession(s.id), onBuzz: onBuzz && (() => onBuzz(s)) });
-  const sub = !mine.length ? `${agent} · Hier läuft gerade nichts` : `${agent} · ${run.length} ${run.length === 1 ? "Session läuft" : "Sessions laufen"}${need.length ? `, ${need.length} ${need.length === 1 ? "braucht" : "brauchen"} dich` : ""}`;
+  const sub = !mine.length && !need.length ? `${agent} · Hier läuft gerade nichts` : `${agent} · ${run.length} ${run.length === 1 ? "Session läuft" : "Sessions laufen"}${need.length ? `, ${need.length} ${need.length === 1 ? "braucht" : "brauchen"} dich` : ""}`;
   const start = async (t: string) => {
     setText("");
     try {
@@ -79,7 +83,7 @@ export function Bereich({ area, areas, sessions, agent, fromEingang, onSession, 
       {need[0] && !narrow && (
         <div className="rd-hero" onContextMenu={(e) => ctx.show(e, menu(need[0]))}>
           <div className="rd-col rd-sp" style={{ gap: 2 }}>
-            <span style={{ fontSize: 11.5, fontWeight: 500, color: "var(--blue)" }}>Braucht dich</span>
+            <span style={{ fontSize: 11.5, fontWeight: 500, color: "var(--blue)" }}>Braucht dich{areaName(need[0]) ? ` · ${areaName(need[0])}` : ""}</span>
             <span className="rd-tr" style={{ fontSize: 18, fontWeight: 600 }}>
               {need[0].title}
             </span>
@@ -98,13 +102,14 @@ export function Bereich({ area, areas, sessions, agent, fromEingang, onSession, 
         </span>
         {!run.length && !(narrow && need.length) && (
           <p className="rd-i3" style={{ fontSize: 13.5, padding: "8px 0" }}>
-            Noch keine Sessions. Schreib {agent}, womit er anfangen soll.
+            {need.length ? "Sonst läuft gerade nichts." : `Noch keine Sessions. Schreib ${agent}, womit er anfangen soll.`}
           </p>
         )}
         {[...(narrow ? need : need.slice(1)), ...run].map((s) => (
           <button key={s.id} type="button" className={"rd-run" + (s.id === open ? " on" : "")} aria-current={s.id === open || undefined} onClick={() => onSession(s.id)} onContextMenu={(e) => ctx.show(e, menu(s))}>
             <Dot kind={s.state === "waiting" || s.state === "replied" ? "b" : "g"} />
             <span className={"rd-tr" + (narrow ? " rd-sp" : "")} style={narrow ? undefined : { flex: "none", maxWidth: 280 }}>
+              {areaName(s) && <span style={{ color: "var(--ink3)" }}>{areaName(s)} · </span>}
               {s.title}
             </span>
             {!narrow && (
