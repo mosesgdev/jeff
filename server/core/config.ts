@@ -21,7 +21,8 @@ export type Mailbox = { id: string; label: string; email: string; account: strin
 export type T3Host = { id: string; label: string; url: string; tokenFile: string };
 
 export interface JeffConfig {
-  user: { name: string };
+  /** buzz: the user's own Buzz pubkey (hex or npub); its profile picture is the user's face in Jeff. */
+  user: { name: string; buzz?: string };
   agent: { name: string; avatar?: string };
   server: { host: string; port: number };
   hermes: {

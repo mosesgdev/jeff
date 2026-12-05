@@ -6,7 +6,7 @@ import { useRef, useState, type ReactNode } from "react";
 import type { JeffConfig } from "../lib/api.ts";
 import type { AreaLook } from "./areas.ts";
 import type { View } from "./nav.ts";
-import { Icon, JeffAvatar, Kbd, Logo, Menu, MenuItem, Swatch, useDismiss, type JeffMode } from "./ui.tsx";
+import { Face, Icon, JeffAvatar, Kbd, Logo, ME_PICTURE, Menu, MenuItem, Swatch, useDismiss, type JeffMode } from "./ui.tsx";
 
 const RAIL_KEY = "jeff.rail";
 
@@ -121,12 +121,12 @@ export function Rail(p: RailProps) {
       <div ref={um} className="rd-ruser" style={{ width: c ? undefined : "100%" }}>
         {c ? (
           <button type="button" className="rd-me" onClick={() => setUmenu(!umenu)} data-tip={`${userName} · ${status}`} aria-label="Menü" aria-expanded={umenu}>
-            {userName[0]}
+            <Face name={userName} src={ME_PICTURE} />
             <span className={"rd-dot" + (p.online ? " g" : "")} />
           </button>
         ) : (
           <button type="button" className="rd-ubtn" onClick={() => setUmenu(!umenu)} aria-expanded={umenu}>
-            <span className="rd-me">{userName[0]}</span>
+            <span className="rd-me"><Face name={userName} src={ME_PICTURE} /></span>
             <span className="rd-col">
               <span style={{ fontSize: 12.5, color: "var(--railink)" }}>{userName}</span>
               <span className="rd-row" style={{ gap: 6, fontSize: 11.5, color: "var(--ink4)", whiteSpace: "nowrap" }}>

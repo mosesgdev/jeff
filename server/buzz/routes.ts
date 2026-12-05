@@ -3,7 +3,8 @@
 import { route, need, HttpError } from "../core/http.ts";
 import { config } from "../core/config.ts";
 import { allCommunities, buzzStatus, community } from "./index.ts";
-import { buzzMediaRoutes } from "./media.ts";
+import * as nip19 from "nostr-tools/nip19";
+import { MEDIA_URL, buzzMediaRoutes } from "./media.ts";
 
 /** A DM is named after the other people in it. */
 const dmName = (c: ReturnType<typeof allCommunities>[number], members: string[]) =>
@@ -15,6 +16,22 @@ const dmPicture = (c: ReturnType<typeof allCommunities>[number], members: string
 
 export function buzzRoutes() {
   buzzMediaRoutes();
+
+  // The user's face everywhere in Jeff: the profile picture of their own Buzz account (config user.buzz).
+  // 404 until Buzz has loaded the profile, or when there is none; the pages then show the initial.
+  route("GET", "/api/user/avatar", (_req, res) => {
+    let pk = config().user.buzz ?? "";
+    if (pk.startsWith("npub1")) pk = nip19.decode(pk).data as string;
+    const pic = pk ? allCommunities().map((c) => c.store.people.get(pk)?.picture).find(Boolean) : undefined;
+    if (!pic) {
+      res.writeHead(404, { "Cache-Control": "no-store" });
+      return void res.end();
+    }
+    const to = MEDIA_URL.test(pic) ? `/api/buzz/media?${new URLSearchParams({ u: pic })}` : pic;
+    if (!/^(\/api\/|https:\/\/|data:image\/)/.test(to)) throw new HttpError(404, "no picture");
+    res.writeHead(302, { Location: to, "Cache-Control": "no-store" });
+    res.end();
+  });
   route("GET", "/api/buzz/status", () => buzzStatus());
 
   route("GET", "/api/buzz/channels", () =>
