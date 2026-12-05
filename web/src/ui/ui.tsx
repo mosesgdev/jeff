@@ -2,78 +2,73 @@
 // React components. Styles in components.css, tokens in tokens.css. Every class is prefixed rd- and lives
 // under the .rd root, so nothing here touches the current app.
 import { useEffect, useLayoutEffect, useRef, useState, type ButtonHTMLAttributes, type CSSProperties, type FormEvent, type InputHTMLAttributes, type KeyboardEvent, type ReactNode } from "react";
+import { HugeiconsIcon } from "@hugeicons/react";
+import {
+  Add01Icon, Archive01Icon, ArrowDown01Icon, ArrowLeft01Icon, ArrowRight01Icon, ArrowUp02Icon, BubbleChatIcon, Calendar01Icon,
+  CalendarCheckIn01Icon, Cancel01Icon, CheckmarkCircle02Icon, Delete02Icon, Download01Icon, ExternalLinkIcon, File01Icon, GitBranchIcon,
+  GlobeIcon, GridViewIcon, InboxIcon, InboxUnreadIcon, Mail01Icon, Message01Icon, Mic01Icon, MoreHorizontalIcon, Note01Icon,
+  Notification01Icon, PaintBoardIcon, PaperclipIcon, PencilEdit01Icon, PinIcon, PlayIcon, Refresh01Icon, ReplyIcon, Search01Icon,
+  Settings01Icon, SidebarLeftIcon, SmileIcon, StopIcon, TerminalIcon, ThumbsDownIcon, ThumbsUpIcon, Tick02Icon, Ticket01Icon,
+  UserMultipleIcon, WhatsappIcon,
+} from "@hugeicons/core-free-icons";
 import { JAV } from "./jeffAvatar.ts";
 import { LOGO_NAME, LOGO_SVG } from "./logos.ts";
 
 const cx = (...c: (string | false | null | undefined)[]) => c.filter(Boolean).join(" ");
 
-/* ---------- icons (16px grid, 1.5 stroke) ---------- */
+/* ---------- icons: Hugeicons, Stroke Rounded (hugeicons.com, MIT), as in the predecessor and legacy-app ----------
+   One glyph per meaning. This map is the only place that imports from @hugeicons/core-free-icons. */
 export const ICON = {
-  rail: '<rect x="2" y="3" width="12" height="10" rx="2.2"/><path d="M6.3 3v10"/>',
-  inbox: '<path d="M2.5 9.5h3l1 1.5h3l1-1.5h3"/><path d="M4.2 3.5h7.6l1.7 6v3.5h-11V9.5z"/>',
-  buzz: '<path d="M3 4h10a.5.5 0 0 1 .5.5v6a.5.5 0 0 1-.5.5H7.2L4.5 13v-2H3a.5.5 0 0 1-.5-.5v-6A.5.5 0 0 1 3 4z"/>',
-  mail: '<rect x="2.5" y="4" width="11" height="8" rx="1.5"/><path d="M3 5l5 3.8L13 5"/>',
-  wa: '<path d="M8 2.8a5.2 5.2 0 0 0-4.6 7.6L2.8 13.2l2.9-.7A5.2 5.2 0 1 0 8 2.8z"/><path d="M6.3 6.2c.3 1.6 1.6 2.9 3.4 3.4"/>',
-  cal: '<rect x="2.5" y="3.5" width="11" height="10" rx="2"/><path d="M2.5 6.8h11M5.5 2v3M10.5 2v3"/>',
-  web: '<circle cx="8" cy="8" r="5.5"/><path d="M2.5 8h11M8 2.5c1.6 1.6 2.3 3.5 2.3 5.5S9.6 11.9 8 13.5C6.4 11.9 5.7 10 5.7 8S6.4 4.1 8 2.5z"/>',
-  plus: '<path d="M8 3.5v9M3.5 8h9"/>',
-  mic: '<rect x="6" y="2" width="4" height="8" rx="2"/><path d="M3.5 7.5a4.5 4.5 0 0 0 9 0M8 12v2"/>',
-  stop: '<rect x="4" y="4" width="8" height="8" rx="2" fill="currentColor" stroke="none"/>',
-  up: '<path d="M8 12.5v-9M4.5 7L8 3.5 11.5 7"/>',
-  right: '<path d="M6 4l4 4-4 4"/>',
-  down: '<path d="M4 6l4 4 4-4"/>',
-  left: '<path d="M10 4L6 8l4 4"/>',
-  term: '<rect x="2.5" y="3" width="11" height="10" rx="2"/><path d="M5 6.5l2 1.5-2 1.5M8.5 10h2.5"/>',
-  files: '<path d="M4 2.5h5l3 3v8H4z"/><path d="M9 2.5v3h3"/>',
-  check: '<path d="M3.5 8.5l3 3 6-7"/>',
-  x: '<path d="M4.5 4.5l7 7M11.5 4.5l-7 7"/>',
-  doc: '<path d="M4.5 2.5h7v11h-7z"/><path d="M6.5 5.5h3M6.5 8h3M6.5 10.5h2"/>',
-  test: '<path d="M3.5 8.5l2.5 2.5 6.5-6.5"/><circle cx="8" cy="8" r="6"/>',
-  palette: '<circle cx="8" cy="8" r="5.5"/><circle cx="6" cy="6.2" r=".8"/><circle cx="9.8" cy="6.2" r=".8"/><circle cx="5.5" cy="9.5" r=".8"/>',
-  reload: '<path d="M12.5 8a4.5 4.5 0 1 1-1.3-3.2M12.5 3v2.5H10"/>',
-  ticket: '<rect x="2.5" y="2.5" width="11" height="11" rx="3"/><path d="M5.5 8.2l1.8 1.8 3.4-3.6"/>',
-  meet: '<circle cx="6" cy="6" r="2.2"/><path d="M2.5 13c.4-2.2 1.9-3.4 3.5-3.4s3.1 1.2 3.5 3.4"/><circle cx="11" cy="6.5" r="1.7"/><path d="M10.5 9.7c1.6 0 2.7 1 3 2.8"/>',
-  bell: '<path d="M4.5 11V7.5a3.5 3.5 0 0 1 7 0V11l1 1.2h-9z"/><path d="M6.8 13.6a1.3 1.3 0 0 0 2.4 0"/>',
-  talk: '<path d="M3 3.5h10a.8.8 0 0 1 .8.8v6a.8.8 0 0 1-.8.8H7l-3 2.4V11H3a.8.8 0 0 1-.8-.8v-6A.8.8 0 0 1 3 3.5z"/>',
-  tup: '<path d="M5 7.2V13H3.2a.7.7 0 0 1-.7-.7V7.9a.7.7 0 0 1 .7-.7z"/><path d="M5 7.2l2.3-4.2c.9 0 1.6.8 1.4 1.7L8.4 6.5h3.5a1.2 1.2 0 0 1 1.2 1.4l-.8 4.1a1.2 1.2 0 0 1-1.2 1H5"/>',
-  tdn: '<g transform="rotate(180 8 8)"><path d="M5 7.2V13H3.2a.7.7 0 0 1-.7-.7V7.9a.7.7 0 0 1 .7-.7z"/><path d="M5 7.2l2.3-4.2c.9 0 1.6.8 1.4 1.7L8.4 6.5h3.5a1.2 1.2 0 0 1 1.2 1.4l-.8 4.1a1.2 1.2 0 0 1-1.2 1H5"/></g>',
-  reply: '<path d="M6.5 4L3 7.5 6.5 11"/><path d="M3.5 7.5h6a3.5 3.5 0 0 1 3.5 3.5v1"/>',
-  play: '<path d="M5.8 3.8v8.4L12.3 8z"/>',
-  branch: '<circle cx="5" cy="4" r="1.5"/><circle cx="5" cy="12" r="1.5"/><circle cx="11" cy="6" r="1.5"/><path d="M5 5.5v5M11 7.5c0 2-2 2.5-6 3"/>',
-  calck: '<rect x="2.5" y="3.5" width="11" height="10" rx="2"/><path d="M2.5 6.8h11M5.6 9.9l1.6 1.5 3-3"/>',
-  clip: '<path d="M10.5 5.5l-4 4a1.4 1.4 0 0 0 2 2l4.5-4.5a2.8 2.8 0 0 0-4-4L4.5 7.5a4.2 4.2 0 0 0 6 6"/>',
-  ext: '<path d="M6 4h6v6M12 4l-7.5 7.5"/>',
-  download: '<path d="M8 2.5v8M4.5 7L8 10.5 11.5 7M3 13h10"/>',
-  search: '<circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5l3 3"/>',
-  dots: '<circle cx="4" cy="8" r=".9" fill="currentColor"/><circle cx="8" cy="8" r=".9" fill="currentColor"/><circle cx="12" cy="8" r=".9" fill="currentColor"/>',
-  gear: '<circle cx="8" cy="8" r="2"/><path d="M8 1.8v1.7M8 12.5v1.7M1.8 8h1.7M12.5 8h1.7M3.6 3.6l1.2 1.2M11.2 11.2l1.2 1.2M3.6 12.4l1.2-1.2M11.2 4.8l1.2-1.2"/>',
-  pin: '<path d="M6 2.5h4l-.5 4 2 2v1h-7v-1l2-2z"/><path d="M8 9.5v4"/>',
-  smile: '<circle cx="8" cy="8" r="5.5"/><path d="M5.8 9.6c.5.8 1.3 1.2 2.2 1.2s1.7-.4 2.2-1.2"/><circle cx="6.2" cy="6.6" r=".6" fill="currentColor"/><circle cx="9.8" cy="6.6" r=".6" fill="currentColor"/>',
-  edit: '<path d="M10.5 3l2.5 2.5-7 7H3.5V10z"/>',
-  trash: '<path d="M3.5 4.5h9M6.5 4.5V3h3v1.5M4.5 4.5l.6 8.5h5.8l.6-8.5"/>',
-  archive: '<rect x="2.5" y="3" width="11" height="3" rx="1"/><path d="M3.5 6v6.5h9V6M6.5 8.5h3"/>',
-  unread: '<rect x="2.5" y="4" width="11" height="8" rx="1.5"/><path d="M3 5l5 3.8L13 5"/><circle cx="12.5" cy="4" r="1.8" fill="currentColor" stroke="none"/>',
-  grid: '<rect x="2.5" y="2.5" width="4.5" height="4.5" rx="1"/><rect x="9" y="2.5" width="4.5" height="4.5" rx="1"/><rect x="2.5" y="9" width="4.5" height="4.5" rx="1"/><rect x="9" y="9" width="4.5" height="4.5" rx="1"/>',
+  rail: SidebarLeftIcon,
+  inbox: InboxIcon,
+  buzz: BubbleChatIcon,
+  mail: Mail01Icon,
+  wa: WhatsappIcon,
+  cal: Calendar01Icon,
+  web: GlobeIcon,
+  plus: Add01Icon,
+  mic: Mic01Icon,
+  stop: StopIcon,
+  up: ArrowUp02Icon,
+  right: ArrowRight01Icon,
+  down: ArrowDown01Icon,
+  left: ArrowLeft01Icon,
+  term: TerminalIcon,
+  files: File01Icon,
+  check: Tick02Icon,
+  x: Cancel01Icon,
+  doc: Note01Icon,
+  test: CheckmarkCircle02Icon,
+  palette: PaintBoardIcon,
+  reload: Refresh01Icon,
+  ticket: Ticket01Icon,
+  meet: UserMultipleIcon,
+  bell: Notification01Icon,
+  talk: Message01Icon,
+  tup: ThumbsUpIcon,
+  tdn: ThumbsDownIcon,
+  reply: ReplyIcon,
+  play: PlayIcon,
+  branch: GitBranchIcon,
+  calck: CalendarCheckIn01Icon,
+  clip: PaperclipIcon,
+  ext: ExternalLinkIcon,
+  download: Download01Icon,
+  search: Search01Icon,
+  dots: MoreHorizontalIcon,
+  gear: Settings01Icon,
+  pin: PinIcon,
+  smile: SmileIcon,
+  edit: PencilEdit01Icon,
+  trash: Delete02Icon,
+  archive: Archive01Icon,
+  unread: InboxUnreadIcon,
+  grid: GridViewIcon,
 } as const;
 export type IconName = keyof typeof ICON;
 
 export function Icon({ name, size = 16, stroke = 1.5, style }: { name: IconName; size?: number; stroke?: number; style?: CSSProperties }) {
-  return (
-    <svg
-      className="rd-ico"
-      width={size}
-      height={size}
-      viewBox="0 0 16 16"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth={stroke}
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-      style={style}
-      dangerouslySetInnerHTML={{ __html: ICON[name] }}
-    />
-  );
+  return <HugeiconsIcon className="rd-ico" icon={ICON[name]} size={size} strokeWidth={stroke} color="currentColor" aria-hidden="true" style={style} />;
 }
 
 /* ---------- buttons ---------- */

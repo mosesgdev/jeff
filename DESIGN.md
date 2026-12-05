@@ -143,6 +143,12 @@ Bauteile page.
 Weights are 400, 500, 600. No bold 700, no all-caps labels, no letter-spaced headers. Truncate with
 one-line ellipsis in rows; never let a title wrap a row taller.
 
+### Icons
+
+Hugeicons, Stroke Rounded (`@hugeicons/core-free-icons` with `@hugeicons/react`), the same set as the predecessor and
+legacy-app. 16px, stroke 1.5, `currentColor`, through `<Icon name>` in `ui.tsx`; that map is the only import of
+the icon package, one glyph per meaning. Real products keep their own logos (`Logo`), never a Hugeicon.
+
 ## 6. Shape and depth
 
 - **Radii (outer = inner + gap):** 6 tile · 8 control · 12 card · 16 stage · 20 window and Fokus ·
