@@ -1,20 +1,34 @@
-// Draws the app icon: the Jeff mark from the Mac app's collapsed rail (JeffStatic in web/src/ui/ui.tsx),
-// white on black, in the style of Grok's icon, 1024 px. Run: swift scripts/app-icon.swift <out.png>
+// Draws the app icon in Grok's style: Jeff's head close up, a shaded white sphere with his two slanted
+// eyes, cropped by the corner, on black (Alex's reference, 5 Dec 2026). 1024 px, full bleed, no alpha.
+// Run: swift scripts/app-icon.swift <out.png>
 import AppKit
-let svg = """
-<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="-5 -4.8 30 30">
-<rect x="-5" y="-4.8" width="30" height="30" fill="#000000"/>
-<circle cx="10" cy="13" r="6" fill="#ffffff"/>
-<rect x="7.2" y="10.7" width="1.9" height="3.8" rx=".95" fill="#000000"/>
-<rect x="10.9" y="10.7" width="1.9" height="3.8" rx=".95" fill="#000000"/>
-<path d="M6.2 7.3C3.4 7.4 2.5 4 5 3.5 5.4 1.6 8.1 1.2 9.3 2.4 10.4 1.1 13.4 1.4 13.9 3.3 16.5 3.5 17 6.9 13.8 7.3Z" fill="#000000" stroke="#ffffff" stroke-width="1.1" stroke-linejoin="round"/>
-<rect x="6.2" y="6.6" width="7.6" height="1.9" rx=".6" fill="#000000" stroke="#ffffff" stroke-width="1.1"/>
-</svg>
-"""
-guard let img = NSImage(data: Data(svg.utf8)) else { fatalError("svg") }
-let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 1024, pixelsHigh: 1024, bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
-NSGraphicsContext.saveGraphicsState()
-NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
-img.draw(in: NSRect(x: 0, y: 0, width: 1024, height: 1024))
-NSGraphicsContext.restoreGraphicsState()
+
+let S: CGFloat = 1024, k = S / 512
+let g = CGContext(data: nil, width: 1024, height: 1024, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)!
+// Work in the reference's coordinates (512, y down).
+g.translateBy(x: 0, y: S); g.scaleBy(x: k, y: -k)
+let rgb = CGColorSpaceCreateDeviceRGB()
+func c(_ w: CGFloat) -> CGColor { CGColor(red: w, green: w, blue: w, alpha: 1) }
+
+// Ground: near-black with a soft lift at the top.
+g.drawLinearGradient(CGGradient(colorsSpace: rgb, colors: [c(0.10), c(0.04)] as CFArray, locations: [0, 1])!, start: CGPoint(x: 0, y: 0), end: CGPoint(x: 0, y: 512), options: [])
+
+// Head: a sphere lit from the upper middle.
+let center = CGPoint(x: 216, y: 385), r: CGFloat = 294
+g.saveGState()
+g.addEllipse(in: CGRect(x: center.x - r, y: center.y - r, width: 2 * r, height: 2 * r))
+g.clip()
+let light = CGPoint(x: 318, y: 268)
+g.drawRadialGradient(CGGradient(colorsSpace: rgb, colors: [c(1.0), c(0.93), c(0.74), c(0.52)] as CFArray, locations: [0, 0.25, 0.7, 1])!, startCenter: light, startRadius: 0, endCenter: center, endRadius: r + 40, options: [.drawsAfterEndLocation])
+g.restoreGState()
+
+// Eyes: two rounded pills, slanted, the right one a little higher and shorter (the head is turned).
+func eye(_ a: CGPoint, _ b: CGPoint, _ w: CGFloat) {
+  g.setStrokeColor(c(0.07)); g.setLineWidth(w); g.setLineCap(.round)
+  g.move(to: a); g.addLine(to: b); g.strokePath()
+}
+eye(CGPoint(x: 200, y: 262), CGPoint(x: 268, y: 348), 58)
+eye(CGPoint(x: 345, y: 195), CGPoint(x: 400, y: 280), 50)
+
+let rep = NSBitmapImageRep(cgImage: g.makeImage()!)
 try! rep.representation(using: .png, properties: [:])!.write(to: URL(fileURLWithPath: CommandLine.arguments[1]))
