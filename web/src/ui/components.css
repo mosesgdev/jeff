@@ -1381,3 +1381,136 @@
 .rd .rd-mi-danger .rd-ico {
   color: var(--red);
 }
+
+/* ---------- Clipboard history (above the composer) ---------- */
+.rd .rd-cw {
+  position: relative;
+}
+.rd .rd-clip {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: calc(100% + 6px);
+  max-width: 560px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 6px;
+}
+.rd .rd-clip-h {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 8px;
+  color: var(--ink3);
+}
+.rd .rd-clip-h input {
+  flex: 1;
+  min-width: 0;
+  background: none;
+  border: 0;
+  outline: none;
+  font: inherit;
+  font-size: 13px;
+  color: var(--ink);
+}
+.rd .rd-clip-k {
+  font-size: 11px;
+  color: var(--ink4);
+  white-space: nowrap;
+}
+.rd .rd-clip-l {
+  max-height: 320px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+}
+.rd .rd-clip-i {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 36px;
+  padding: 4px 8px;
+  border-radius: 8px;
+  cursor: pointer;
+  color: var(--ink2);
+  font-size: 13px;
+}
+.rd .rd-clip-i.on {
+  background: color-mix(in srgb, var(--ink) 7%, transparent);
+  color: var(--ink);
+}
+.rd .rd-clip-i.off {
+  opacity: 0.45;
+  cursor: default;
+}
+.rd .rd-clip-i img {
+  width: 40px;
+  height: 28px;
+  object-fit: cover;
+  border-radius: 4px;
+  flex: none;
+}
+.rd .rd-clip-t {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.rd .rd-clip-a {
+  font-size: 11px;
+  color: var(--ink4);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.rd .rd-clip-x {
+  border: 0;
+  background: none;
+  color: var(--ink4);
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  display: grid;
+  place-items: center;
+  opacity: 0;
+  cursor: pointer;
+}
+.rd .rd-clip-i:hover .rd-clip-x,
+.rd .rd-clip-i.on .rd-clip-x {
+  opacity: 1;
+}
+.rd .rd-clip-x:hover {
+  color: var(--ink);
+}
+.rd .rd-clip-e {
+  padding: 14px 8px;
+  font-size: 13px;
+  color: var(--ink3);
+}
+.rd .rd-clip-f {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 8px 2px;
+  border-top: 1px solid var(--line);
+  font-size: 11px;
+  color: var(--ink4);
+}
+.rd .rd-clip-c {
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: 12px;
+  color: var(--ink3);
+  cursor: pointer;
+  padding: 2px 4px;
+  border-radius: 6px;
+}
+.rd .rd-clip-c:hover {
+  color: var(--ink);
+}
+.rd .rd-clip-c.bad {
+  color: var(--red);
+}

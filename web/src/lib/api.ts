@@ -30,6 +30,17 @@ export type ShellApi = {
   notify(title: string, body: string): Promise<void>;
   setTheme(mode: "light" | "dark" | "system"): Promise<void>;
   onKey(fn: (k: string) => void): () => void;
+  /** Clipboard history, kept on this Mac only (app/clipboard.cjs). Missing in older app builds. */
+  clipboard?: {
+    list(): Promise<ClipEntry[]>;
+    get(id: string): Promise<{ kind: "text"; text: string } | { kind: "files"; files: ClipFile[] } | null>;
+    remove(id: string): Promise<void>;
+    clear(): Promise<void>;
+    /** Files copied in Finder, with their bytes. */
+    pasteFiles(): Promise<ClipFile[]>;
+    /** Cmd+V while Finder files are on the clipboard. */
+    onPasteFiles(fn: () => void): () => void;
+  };
   browser: {
     list(): Promise<{ active: number | null; tabs: BrowserTab[] }>;
     open(url: string, opts?: { background?: boolean }): Promise<number>;
@@ -45,6 +56,9 @@ export type ShellApi = {
     onNotice(fn: (n: { text: string }) => void): () => void;
   };
 };
+export type ClipEntry = { id: string; kind: "text" | "image" | "files"; at: number; text?: string; paths?: string[]; w?: number; h?: number; thumb?: string | null };
+export type ClipFile = { name: string; type: string; data: Uint8Array };
+export const clipToFile = (f: ClipFile) => new File([f.data as BlobPart], f.name, { type: f.type });
 export type BrowserTab = { id: number; url: string; title: string; favicon?: string | null; loading?: boolean; canBack?: boolean; canForward?: boolean };
 
 /** The Electron shell, when Jeff runs in its own window (null in a plain browser tab). */

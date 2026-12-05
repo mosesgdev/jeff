@@ -15,6 +15,14 @@ if (origin && location.origin === origin) {
     notify: (title, body) => ipcRenderer.invoke("shell:notify", String(title ?? ""), String(body ?? "")),
     setTheme: (mode) => ipcRenderer.invoke("shell:theme", String(mode)),
     onKey: on("shell:key"),
+    clipboard: {
+      list: () => ipcRenderer.invoke("clipboard:list"),
+      get: (id) => ipcRenderer.invoke("clipboard:get", String(id)),
+      remove: (id) => ipcRenderer.invoke("clipboard:remove", String(id)),
+      clear: () => ipcRenderer.invoke("clipboard:clear"),
+      pasteFiles: () => ipcRenderer.invoke("clipboard:pasteFiles"),
+      onPasteFiles: on("shell:paste-files"),
+    },
     browser: {
       list: () => ipcRenderer.invoke("browser:list"),
       open: (url, opts) => ipcRenderer.invoke("browser:open", String(url ?? ""), opts ?? {}),

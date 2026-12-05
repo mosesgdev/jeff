@@ -1,10 +1,11 @@
 // Jeff's window. Loads the web app from the Jeff server (JEFF_URL, default http://127.0.0.1:4410;
 // on the MacBook that is the tunnel to mini1) and owns the browser tabs (browser.cjs).
 // Only the app page gets the shell API (preload.cjs) and only its IPC calls are answered.
-const { app, BaseWindow, WebContentsView, ipcMain, Menu, shell, Notification, nativeTheme, nativeImage } = require("electron");
+const { app, BaseWindow, WebContentsView, ipcMain, Menu, shell, Notification, nativeTheme, nativeImage, webContents } = require("electron");
 const fs = require("node:fs");
 const path = require("node:path");
 const { initBrowser, browserHandlers } = require("./browser.cjs");
+const { startClipboard, clipboardHandlers, copiedFiles } = require("./clipboard.cjs");
 
 const APP_URL = (process.env.JEFF_URL ?? "http://127.0.0.1:4410").replace(/\/$/, "");
 const APP_ORIGIN = new URL(APP_URL).origin;
@@ -48,18 +49,46 @@ function createWindow() {
   win.on("closed", () => ((win = null), (page = null)));
 }
 
+// The Edit menu acts on whichever view has focus (the Jeff page or a browser tab). A BaseWindow has no
+// webContents of its own, so the stock roles are not relied on. Paste with copied Finder files hands them
+// to the page, which attaches them (Chromium alone would paste only the file name).
+function editMenu() {
+  const wc = () => webContents.getFocusedWebContents() ?? page?.webContents;
+  const item = (label, accelerator, fn) => ({ label, accelerator, click: () => fn(wc()) });
+  return {
+    label: "Bearbeiten",
+    submenu: [
+      item("Widerrufen", "CmdOrCtrl+Z", (w) => w?.undo()),
+      item("Wiederholen", "Shift+CmdOrCtrl+Z", (w) => w?.redo()),
+      { type: "separator" },
+      item("Ausschneiden", "CmdOrCtrl+X", (w) => w?.cut()),
+      item("Kopieren", "CmdOrCtrl+C", (w) => w?.copy()),
+      item("Einsetzen", "CmdOrCtrl+V", (w) => {
+        if (w && page && w === page.webContents && copiedFiles().length) return send("shell:paste-files", null);
+        w?.paste();
+      }),
+      item("Einsetzen und Stil anpassen", "Alt+Shift+CmdOrCtrl+V", (w) => w?.pasteAndMatchStyle()),
+      item("Zwischenablage-Verlauf", "Shift+CmdOrCtrl+V", () => send("shell:key", "clipboard")),
+      item("Löschen", undefined, (w) => w?.delete()),
+      item("Alles auswählen", "CmdOrCtrl+A", (w) => w?.selectAll()),
+    ],
+  };
+}
+
 function handle(name, fn) {
   ipcMain.handle(name, (e, ...a) => (isApp(e) ? fn(e, ...a) : null));
 }
 
 app.whenReady().then(() => {
   for (const [name, fn] of Object.entries(browserHandlers())) handle(name, fn);
+  for (const [name, fn] of Object.entries(clipboardHandlers())) handle(name, fn);
+  startClipboard();
   handle("shell:notify", (_e, title, body) => new Notification({ title: String(title), body: String(body) }).show());
   handle("shell:theme", (_e, mode) => (nativeTheme.themeSource = mode === "light" ? "light" : mode === "dark" ? "dark" : "system"));
   Menu.setApplicationMenu(
     Menu.buildFromTemplate([
       { role: "appMenu" },
-      { role: "editMenu" },
+      editMenu(),
       {
         label: "Ansicht",
         submenu: [

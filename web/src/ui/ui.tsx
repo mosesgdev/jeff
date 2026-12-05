@@ -4,7 +4,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ButtonHTMLAttributes, type CSSProperties, type FormEvent, type InputHTMLAttributes, type KeyboardEvent, type ReactNode } from "react";
 import { HugeiconsIcon } from "@hugeicons/react";
 import {
-  Add01Icon, Archive01Icon, ArrowDown01Icon, ArrowLeft01Icon, ArrowRight01Icon, ArrowUp02Icon, BubbleChatIcon, Calendar01Icon,
+  Add01Icon, ClipboardIcon, Archive01Icon, ArrowDown01Icon, ArrowLeft01Icon, ArrowRight01Icon, ArrowUp02Icon, BubbleChatIcon, Calendar01Icon,
   CalendarCheckIn01Icon, Cancel01Icon, CheckmarkCircle02Icon, Delete02Icon, Download01Icon, ExternalLinkIcon, File01Icon, GitBranchIcon,
   GlobeIcon, GridViewIcon, InboxIcon, InboxUnreadIcon, Mail01Icon, Message01Icon, Mic01Icon, MoreHorizontalIcon, Note01Icon,
   Notification01Icon, PaintBoardIcon, PaperclipIcon, PencilEdit01Icon, PinIcon, PlayIcon, Refresh01Icon, ReplyIcon, Search01Icon,
@@ -12,6 +12,7 @@ import {
   UserMultipleIcon, WhatsappIcon, SidebarRightIcon, BrainIcon, Clock01Icon, MagicWand01Icon, UserGroupIcon,
   MailReplyAll01Icon, ArrowTurnForwardIcon, PencilEdit02Icon, SparklesIcon, Upload01Icon, Image01Icon,
 } from "@hugeicons/core-free-icons";
+import { clipToFile, shell, type ClipEntry, type ShellApi } from "../lib/api.ts";
 import { JAV } from "./jeffAvatar.ts";
 import { LOGO_NAME, LOGO_SVG } from "./logos.ts";
 
@@ -76,6 +77,7 @@ export const ICON = {
   spark: SparklesIcon,
   upload: Upload01Icon,
   image: Image01Icon,
+  clipboard: ClipboardIcon,
 } as const;
 export type IconName = keyof typeof ICON;
 
@@ -400,6 +402,28 @@ export function Composer({
   const ref = useRef<HTMLTextAreaElement & HTMLInputElement>(null);
   const valRef = useRef(value);
   valRef.current = value;
+  // Clipboard history (Mac app only): the button, ⌘⇧V, and Finder files on ⌘V go to the composer last focused.
+  const me = useRef({});
+  const clip = shell()?.clipboard;
+  const [clipOpen, setClipOpen] = useState(false);
+  const insert = (t: string) => {
+    const el = ref.current;
+    const v = valRef.current;
+    const a = el?.selectionStart ?? v.length;
+    const b = el?.selectionEnd ?? v.length;
+    onChange(v.slice(0, a) + t + v.slice(b));
+    requestAnimationFrame(() => (el?.focus(), el?.setSelectionRange(a + t.length, a + t.length)));
+  };
+  const takeFiles = (files: File[]) => (onFiles ? onFiles(files) : insert(files.map((f) => f.name).join(" ")));
+  const onFilesRef = useRef(takeFiles);
+  onFilesRef.current = takeFiles;
+  useEffect(() => {
+    if (!clip) return;
+    const mine = () => lastComposer === me.current;
+    const offKey = shell()?.onKey((k) => k === "clipboard" && mine() && setClipOpen((o) => !o));
+    const offPaste = clip.onPasteFiles(() => mine() && clip.pasteFiles().then((fs) => fs.length && onFilesRef.current(fs.map(clipToFile))));
+    return () => (offKey?.(), offPaste());
+  }, [clip]);
   const dict = useDictation((t) => {
     const v = valRef.current.trim();
     onChange((v ? v + " " : "") + t);
@@ -432,6 +456,7 @@ export function Composer({
     autoComplete: "off",
     onChange: (e: any) => onChange(e.target.value),
     onKeyDown: onKey,
+    onFocus: () => (lastComposer = me.current),
     onPaste: onFiles
       ? (e: React.ClipboardEvent) => {
           const files = Array.from(e.clipboardData.files);
@@ -449,8 +474,10 @@ export function Composer({
       onDrop={onFiles ? (e) => (e.preventDefault(), e.dataTransfer.files.length && onFiles(Array.from(e.dataTransfer.files))) : undefined}
     >
       {above}
+      {clip && clipOpen && <ClipPicker api={clip} canFiles={!!onFiles} onClose={() => (setClipOpen(false), ref.current?.focus())} onText={insert} onFiles={takeFiles} />}
       <div className={cx("rd-pill", lift && "lift", dict.rec && "rec", pillClass)}>
         {attach && <IconButton icon="plus" label="Anhängen" round onClick={attach} />}
+        {clip && !dict.rec && <IconButton icon="clipboard" label="Zwischenablage (⌘⇧V)" round on={clipOpen} data-cliptoggle="" onClick={() => ((lastComposer = me.current), setClipOpen((o) => !o))} />}
         {dict.rec ? (
           <span className="rd-vrec" role="status">
             <span className="rd-vmeter" aria-hidden="true">
@@ -480,6 +507,9 @@ export function Composer({
     </form>
   );
 }
+
+/** The composer that had focus last: the clipboard shortcut and Finder paste go there. */
+let lastComposer: object | null = null;
 
 /* ---------- menu ---------- */
 export function Menu({ children, style, className, label }: { children: ReactNode; style?: CSSProperties; className?: string; label?: string }) {
@@ -647,3 +677,92 @@ export function Tooltips() {
 }
 
 export { cx };
+
+/* ---------- clipboard history ---------- */
+const ago = (t: number) => {
+  const m = Math.round((Date.now() - t) / 60000);
+  return m < 1 ? "gerade" : m < 60 ? `vor ${m} Min.` : m < 1440 ? `vor ${Math.round(m / 60)} Std.` : new Date(t).toLocaleDateString("de-DE", { day: "numeric", month: "short" });
+};
+const base = (p: string) => p.split("/").pop() || p;
+
+/** What was copied on this Mac, newest first: type to filter, ↑↓ and Enter or a click to insert. Text goes
+ *  in at the cursor; pictures and files are attached (where the composer takes files). */
+function ClipPicker({ api, canFiles, onClose, onText, onFiles }: { api: NonNullable<ShellApi["clipboard"]>; canFiles: boolean; onClose: () => void; onText: (t: string) => void; onFiles: (f: File[]) => void }) {
+  const [all, setAll] = useState<ClipEntry[] | null>(null);
+  const [q, setQ] = useState("");
+  const [at, setAt] = useState(0);
+  const [sure, setSure] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
+  // Outside clicks close it, except on its own button (that toggles it).
+  useEffect(() => {
+    const down = (e: PointerEvent) => {
+      const t = e.target as HTMLElement;
+      if (!box.current?.contains(t) && !t.closest?.("[data-cliptoggle]")) onClose();
+    };
+    const esc = (e: globalThis.KeyboardEvent) => e.key === "Escape" && (e.preventDefault(), onClose());
+    document.addEventListener("pointerdown", down, true);
+    document.addEventListener("keydown", esc);
+    return () => (document.removeEventListener("pointerdown", down, true), document.removeEventListener("keydown", esc));
+  }, []);
+  const load = () => api.list().then(setAll).catch(() => setAll([]));
+  useEffect(() => void load(), []);
+  const ql = q.trim().toLowerCase();
+  const shown = (all ?? []).filter((e) => !ql || (e.text ?? "").toLowerCase().includes(ql) || (e.paths ?? []).some((p) => p.toLowerCase().includes(ql)) || (e.kind === "image" && "bild".includes(ql)));
+  const pick = async (e: ClipEntry | undefined) => {
+    if (!e) return;
+    if (e.kind !== "text" && !canFiles) return;
+    const got = await api.get(e.id);
+    if (!got) return void load();
+    onClose();
+    if (got.kind === "text") onText(got.text);
+    else if (got.files.length) onFiles(got.files.map(clipToFile));
+  };
+  const key = (e: KeyboardEvent) => {
+    if (e.key === "ArrowDown") (e.preventDefault(), setAt((a) => Math.min(a + 1, shown.length - 1)));
+    else if (e.key === "ArrowUp") (e.preventDefault(), setAt((a) => Math.max(a - 1, 0)));
+    else if (e.key === "Enter") (e.preventDefault(), void pick(shown[at]));
+  };
+  useEffect(() => setAt(0), [q]);
+  return (
+    <div ref={box} className="rd-pop rd-clip" role="dialog" aria-label="Zwischenablage-Verlauf">
+      <div className="rd-clip-h">
+        <Icon name="search" size={13} />
+        <input autoFocus value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={key} placeholder="Zwischenablage durchsuchen" aria-label="Zwischenablage durchsuchen" />
+        <span className="rd-clip-k">nur auf diesem Mac</span>
+      </div>
+      <div className="rd-clip-l" role="listbox">
+        {all === null ? (
+          <div className="rd-clip-e">Lädt …</div>
+        ) : shown.length === 0 ? (
+          <div className="rd-clip-e">{all.length ? "Nichts gefunden." : "Noch nichts kopiert. Was du ab jetzt kopierst, steht hier."}</div>
+        ) : (
+          shown.map((e, i) => {
+            const off = e.kind !== "text" && !canFiles;
+            return (
+              <div key={e.id} role="option" aria-selected={i === at} aria-disabled={off} className={cx("rd-clip-i", i === at && "on", off && "off")} onMouseEnter={() => setAt(i)} onClick={() => void pick(e)} title={off ? "Hier gehen keine Dateien" : undefined}>
+                {e.kind === "image" ? (
+                  e.thumb ? <img src={e.thumb} alt="" /> : <Icon name="image" size={14} />
+                ) : (
+                  <Icon name={e.kind === "files" ? "files" : "doc"} size={14} />
+                )}
+                <span className="rd-clip-t">{e.kind === "text" ? e.text : e.kind === "image" ? `Bild · ${e.w}×${e.h}` : (e.paths ?? []).map(base).join(", ")}</span>
+                <span className="rd-clip-a">{ago(e.at)}</span>
+                <button type="button" className="rd-clip-x" aria-label="Aus dem Verlauf entfernen" onClick={(ev) => (ev.stopPropagation(), void api.remove(e.id).then(load))}>
+                  <Icon name="x" size={11} />
+                </button>
+              </div>
+            );
+          })
+        )}
+      </div>
+      {(all?.length ?? 0) > 0 && (
+        <div className="rd-clip-f">
+          <span>{all!.length} Einträge · Passwörter aus 1Password werden nie gespeichert</span>
+          <button type="button" className={cx("rd-clip-c", sure && "bad")} onClick={() => (sure ? void api.clear().then(() => (setSure(false), load())) : setSure(true))}>
+            {sure ? "Wirklich alles löschen?" : "Verlauf löschen"}
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
