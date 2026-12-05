@@ -20,6 +20,7 @@ import { sessionRoutes, startSessions } from "./sessions/index.ts";
 import { eingangRoutes } from "./eingang/state.ts";
 import { startWhatsApp, whatsappRoutes, whatsappStatus } from "./whatsapp/index.ts";
 import { reminderRoutes } from "./reminders/index.ts";
+import { contextRoutes } from "./context/index.ts";
 
 const c = config();
 const { host, port } = c.server;
@@ -37,6 +38,7 @@ eingangRoutes();
 watchBuild();
 whatsappRoutes();
 reminderRoutes();
+contextRoutes();
 
 const DIST = join(ROOT, "web", "dist");
 const TYPES: Record<string, string> = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".png": "image/png", ".jpg": "image/jpeg", ".webp": "image/webp", ".woff2": "font/woff2", ".json": "application/json", ".ico": "image/x-icon" };

@@ -357,3 +357,86 @@ body.shell-mac .rd .rd-ses-h :is(button, a, input) {
 .rd .rd-narrow .rd-h1 {
   font-size: 20px;
 }
+
+/* Braucht dich: dense rows, quiet surface; the dot carries the Bereich's colour (blue in its own Bereich). */
+.rd .rd-need {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 28px;
+}
+.rd .rd-nrow {
+  border-radius: var(--r-card);
+  background: var(--stage);
+  box-shadow: var(--ring);
+  transition: box-shadow var(--d1);
+}
+.rd .rd-nrow:hover,
+.rd .rd-nrow.open {
+  box-shadow: var(--sbh);
+}
+.rd .rd-nline {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 48px;
+  padding: 0 8px 0 14px;
+}
+.rd .rd-ndot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+.rd .rd-nmain {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  text-align: left;
+  padding: 6px 0;
+}
+.rd .rd-ntitle {
+  flex: none;
+  max-width: 40%;
+  font-weight: 500;
+  font-size: var(--t-ui);
+  color: var(--ink);
+}
+.rd .rd-ntext {
+  flex: 1;
+  min-width: 0;
+  font-size: 13px;
+  color: var(--ink3);
+}
+.rd .rd-narea {
+  color: var(--ink2);
+}
+.rd .rd-nact {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.rd .rd-nreply {
+  display: flex;
+  gap: 6px;
+  padding: 0 8px 8px 32px;
+}
+.rd .rd-nin {
+  flex: 1;
+  min-width: 0;
+  height: 32px;
+  padding: 0 10px;
+  border-radius: var(--r-ctl);
+  box-shadow: var(--ring);
+  background: var(--stage);
+  font: inherit;
+  font-size: 13px;
+  color: var(--ink);
+  outline: none;
+}
+.rd .rd-nin:focus {
+  box-shadow: 0 0 0 1px var(--blueln);
+}

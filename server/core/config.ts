@@ -15,6 +15,8 @@ export type Area = {
   /** Where a T3 session in this Bereich runs (host id from sessions.t3, a folder there, optionally a fresh
    *  worktree off a ref). The browser only ever names the Bereich. */
   t3?: { host: string; folder: string; worktree?: string };
+  /** The Hermes profile whose memory, crons and skills show beside this Bereich. */
+  hermes?: { profile: string };
 };
 export type Community = { id: string; label: string; relay: string; logo?: string };
 export type Mailbox = { id: string; label: string; email: string; account: string; area: string; mode: "live" | "bundle" | "hidden" };
@@ -41,6 +43,8 @@ export interface JeffConfig {
   };
   mail: { mailboxes: Mailbox[]; composioBin?: string; syncMs?: number };
   sessions?: { t3?: T3Host[] };
+  /** Google calendars (through Composio) whose next appointments show beside Jeff and their Bereich. */
+  calendar?: { calendars: { id: string; account?: string; area?: string }[] };
   /** The WhatsApp service on this machine (Alex's own number). Off with enabled: false. */
   whatsapp?: { url?: string; tokenFile?: string; enabled?: boolean };
 }

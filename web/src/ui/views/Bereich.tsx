@@ -2,7 +2,8 @@
 // today, and a composer that starts a new session in the area. Sessions come from the Session interface.
 // The mockup's context column (meetings, skills, memory, crons per area) has no source yet and is not shown.
 import { useState } from "react";
-import { archiveSession, closeSession, deleteSession, harnessLabel as hl, moveSession, reopenSession, type Session } from "../../lib/sessions.ts";
+import { cleanPreview } from "../../lib/preview.ts";
+import { answerSession, archiveSession, closeSession, deleteSession, harnessLabel as hl, moveSession, reopenSession, sendToSession, type Session } from "../../lib/sessions.ts";
 import { useContextMenu, type CtxItem } from "../ContextMenu.tsx";
 import type { AreaLook } from "../areas.ts";
 import { startSession } from "../data.ts";
@@ -80,20 +81,14 @@ export function Bereich({ area, areas, sessions, agent, fromEingang, onSession, 
         )}
       </div>
       <p style={{ fontSize: 13, color: "var(--ink3)", marginTop: 8 }}>{sub}</p>
-      {need[0] && !narrow && (
-        <div className="rd-hero" onContextMenu={(e) => ctx.show(e, menu(need[0]))}>
-          <div className="rd-col rd-sp" style={{ gap: 2 }}>
-            <span style={{ fontSize: 11.5, fontWeight: 500, color: "var(--blue)" }}>Braucht dich{areaName(need[0]) ? ` · ${areaName(need[0])}` : ""}</span>
-            <span className="rd-tr" style={{ fontSize: 18, fontWeight: 600 }}>
-              {need[0].title}
-            </span>
-            <span className="rd-tr" style={{ fontSize: 13.5, color: "var(--blue)" }}>
-              {need[0].state === "replied" ? `${agent} hat geantwortet: ${need[0].preview ?? ""}` : need[0].preview || "Wartet auf deine Antwort"}
-            </span>
-          </div>
-          <Button variant="primary" onClick={() => onSession(need[0].id)}>
-            Öffnen
-          </Button>
+      {need.length > 0 && !narrow && (
+        <div className="rd-need">
+          <span className="rd-lbl" style={{ paddingBottom: 4 }}>
+            Braucht dich
+          </span>
+          {need.map((x) => (
+            <NeedRow key={x.id} s={x} agent={agent} area={overview && x.area ? areas.find((a) => a.id === x.area) : undefined} onOpen={() => onSession(x.id)} onMenu={(e) => ctx.show(e, menu(x))} />
+          ))}
         </div>
       )}
       <div className="rd-col" style={{ marginTop: 32 }}>
@@ -105,7 +100,7 @@ export function Bereich({ area, areas, sessions, agent, fromEingang, onSession, 
             {need.length ? "Sonst läuft gerade nichts." : `Noch keine Sessions. Schreib ${agent}, womit er anfangen soll.`}
           </p>
         )}
-        {[...(narrow ? need : need.slice(1)), ...run].map((s) => (
+        {[...(narrow ? need : []), ...run].map((s) => (
           <button key={s.id} type="button" className={"rd-run" + (s.id === open ? " on" : "")} aria-current={s.id === open || undefined} onClick={() => onSession(s.id)} onContextMenu={(e) => ctx.show(e, menu(s))}>
             <Dot kind={s.state === "waiting" || s.state === "replied" ? "b" : "g"} />
             <span className={"rd-tr" + (narrow ? " rd-sp" : "")} style={narrow ? undefined : { flex: "none", maxWidth: 280 }}>
@@ -114,7 +109,7 @@ export function Bereich({ area, areas, sessions, agent, fromEingang, onSession, 
             </span>
             {!narrow && (
               <span className="rd-tr rd-sp" style={{ color: "var(--ink3)" }}>
-                {s.preview}
+                {cleanPreview(s.preview)}
               </span>
             )}
             {!narrow && fromEingang.has(s.id) && (
@@ -173,6 +168,71 @@ export function Bereich({ area, areas, sessions, agent, fromEingang, onSession, 
       {ctx.node}
       <span className="rd-sp" />
       <Composer placeholder={`Schreib ${agent} in ${area.name}`} value={text} onChange={setText} onSend={(t) => void start(t)} attach={() => info("Anhänge kommen später.")} meta={`Neue Session in ${area.name}`} />
+    </div>
+  );
+}
+
+/** One session that waits for Alex, in one dense row: dot, title, what it wants, and the quick actions.
+ *  A question is answered right here; an approval is decided here; an answer can be closed here. */
+function NeedRow({ s, agent, area, onOpen, onMenu }: { s: Session; agent: string; area?: AreaLook; onOpen: () => void; onMenu: (e: React.MouseEvent) => void }) {
+  const [reply, setReply] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const approval = s.state === "waiting" && (s.preview ?? "").startsWith("Freigabe:");
+  const text = cleanPreview(s.preview) || (s.state === "replied" ? `${agent} hat geantwortet.` : "Wartet auf deine Antwort.");
+  const go = (p: Promise<unknown>, done?: string) => {
+    setBusy(true);
+    p.then(() => (setReply(null), done && info(done)))
+      .catch(fail)
+      .finally(() => setBusy(false));
+  };
+  const send = (t: string) => {
+    if (!t.trim()) return;
+    go(s.state === "waiting" ? answerSession(s.id, { text: t }) : sendToSession(s.id, t), "Gesendet.");
+  };
+  return (
+    <div className={"rd-nrow" + (reply != null ? " open" : "")} onContextMenu={onMenu}>
+      <div className="rd-nline">
+        <span className="rd-ndot" style={{ background: area?.color ?? "var(--blue)" }} title={area?.name} />
+        <button type="button" className="rd-nmain" onClick={onOpen}>
+          <span className="rd-tr rd-ntitle">{s.title}</span>
+          <span className="rd-tr rd-ntext">
+            {area && <span className="rd-narea">{area.name} · </span>}
+            {text}
+          </span>
+        </button>
+        <span className="rd-nact">
+          {approval ? (
+            <>
+              <Button size="sm" variant="primary" disabled={busy} onClick={() => go(answerSession(s.id, { choice: "once" }), "Erlaubt.")}>
+                Erlauben
+              </Button>
+              <Button size="sm" disabled={busy} onClick={() => go(answerSession(s.id, { choice: "deny" }), "Abgelehnt.")}>
+                Ablehnen
+              </Button>
+            </>
+          ) : (
+            <Button size="sm" disabled={busy} onClick={() => setReply(reply == null ? "" : null)}>
+              Antworten
+            </Button>
+          )}
+          {s.state === "replied" && <IconButton icon="check" size={13} label="Erledigt" onClick={() => go(closeSession(s.id), `„${s.title}“ ist erledigt.`)} />}
+          <IconButton icon="right" size={13} label="Session öffnen" onClick={onOpen} />
+        </span>
+      </div>
+      {reply != null && (
+        <form
+          className="rd-nreply"
+          onSubmit={(e) => {
+            e.preventDefault();
+            send(reply);
+          }}
+        >
+          <input autoFocus className="rd-nin" value={reply} placeholder={`Antwort an ${agent}`} disabled={busy} onChange={(e) => setReply(e.target.value)} onKeyDown={(e) => e.key === "Escape" && setReply(null)} />
+          <Button size="sm" variant="primary" disabled={busy || !reply.trim()}>
+            Senden
+          </Button>
+        </form>
+      )}
     </div>
   );
 }

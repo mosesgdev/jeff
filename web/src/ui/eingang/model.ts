@@ -6,6 +6,7 @@ import type { MailThread } from "../../lib/mail.ts";
 import type { Reminder } from "../../lib/reminders.ts";
 import type { Session } from "../../lib/sessions.ts";
 import type { WaChat } from "../../lib/whatsapp.ts";
+import { cleanPreview } from "../../lib/preview.ts";
 
 export type Kind = "mail" | "chat" | "update" | "ticket" | "decision" | "meeting" | "thread" | "event" | "note";
 
@@ -143,12 +144,12 @@ export function fromSession(s: Session): Item | null {
       sends: false,
       opens: true,
       session: s.id,
-      body: { k: "decision", context: `${s.title} · Session`, question: s.preview?.trim() || "Jeff hat geantwortet.", options: [], answer: "question" },
+      body: { k: "decision", context: `${s.title} · Session`, question: cleanPreview(s.preview) || "Jeff hat geantwortet.", options: [], answer: "question" },
       open: { to: "session", id: s.id },
     };
   if (s.state !== "waiting") return null;
   const approval = (s.preview ?? "").startsWith("Freigabe:");
-  const question = s.preview?.trim() || "Die Session wartet auf dich.";
+  const question = cleanPreview(s.preview) || "Die Session wartet auf dich.";
   return {
     id: "ses:" + s.id + (s.stateAt ? ":w" + s.stateAt : ""),
     kind: "decision",
