@@ -102,7 +102,9 @@ function guardCalc(k: string, lum: [number, number], baseDark: boolean) {
   const dm = 1 - ap.dim / 100;
   const lo = lum[0] * dm;
   const hi = lum[1] * dm;
-  const op0 = ap.surf === "glass" ? ap.op / 100 : ap.surf === "clear" ? 0 : SOLID_VEIL;
+  const base = ap.surf === "glass" ? ap.op / 100 : ap.surf === "clear" ? 0 : SOLID_VEIL;
+  // A halftone is all edges: text over hard ink/paper stripes needs more cover than the ratio alone says.
+  const op0 = ap.ht ? Math.max(base, 0.92) : base;
   const ok = (dk: boolean, o: number) => crt(dk ? 0.659 : 0.4, o * (dk ? 0.098 : 0.99) + (1 - o) * (dk ? hi : lo)) >= 4.5;
   let r: { flip: boolean; op: number } | null = null;
   for (let o = op0; o <= 1.0001 && !r; o += 0.01) {
@@ -111,7 +113,7 @@ function guardCalc(k: string, lum: [number, number], baseDark: boolean) {
   }
   if (!r) r = { flip: false, op: 1 };
   r.op = Math.min(1, r.op);
-  setGuard(k, { ...r, adj: r.flip || r.op > op0 + 0.005 });
+  setGuard(k, { ...r, adj: r.flip || r.op > base + 0.005 });
 }
 
 export function htColors(ap: Look, areaColor: string | undefined, areaDark: boolean): [string, string] {
