@@ -809,6 +809,10 @@ body.rd-on .rd .mo-text .buzzpill.mention.me {
   gap: 8px;
 }
 
+.rd .mo-filt {
+  gap: 2px;
+  margin: -4px 4px 6px;
+}
 /* Mail: Jeff's summary above the thread, the Bereich tag, the composer. */
 .rd .mo-jsum {
   max-width: 760px;

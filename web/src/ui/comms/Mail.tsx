@@ -185,12 +185,14 @@ export function MailPage({ focus }: { focus: MailFocus | null }) {
           <h1 className="rd-h2">Mail</h1>
           {total > 0 && <span className="rd-mono rd-i4 mo-count">{total}</span>}
           <span className="rd-sp" />
-          {looks.length > 0 && <AreaMenu looks={looks} area={areaF} onPick={setAreaF} />}
-          <FolderMenu folder={folder} onPick={setFolder} />
           <IconButton icon="compose" label="Neue Mail (C)" onClick={() => setComposing(true)} />
           <IconButton icon="reload" label="Jetzt abrufen" onClick={() => mailSync(box === "all" ? undefined : box).then(setBoxes).catch((e) => setNote(`Abrufen ging nicht: ${e.message ?? e}`)).finally(() => load())} />
         </div>
         {shown.length > 1 && <Tabs value={box} options={tabs} onChange={setBox} style={{ margin: "0 10px 10px" }} />}
+        <div className="rd-row mo-filt">
+          <FolderMenu folder={folder} onPick={setFolder} />
+          {looks.length > 0 && <AreaMenu looks={looks} area={areaF} onPick={setAreaF} />}
+        </div>
         <input ref={search} className="rd-fld mo-search" placeholder={box === "all" ? "In allen Postfächern suchen" : `In ${boxLabel(box)} suchen`} value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => e.key === "Escape" && (setQ(""), e.currentTarget.blur())} aria-label="Mail suchen" />
         <div className="mo-scroll">
           {failed && !items.length && <p className="mo-err">Mail ist gerade nicht erreichbar.</p>}
@@ -269,7 +271,7 @@ function AreaMenu({ looks, area, onPick }: { looks: AreaLook[]; area: string; on
         <Icon name="down" size={12} />
       </Button>
       {open && (
-        <Menu className="mo-pop right" label="Bereich">
+        <Menu className="mo-pop" label="Bereich">
           {[{ id: "", name: "Alle Bereiche", color: "" }, ...looks].map((x) => (
             <MenuItem key={x.id} aria-checked={x.id === area} onClick={() => (onPick(x.id), setOpen(false))}>
               {x.color ? <i className="mo-adot" style={{ background: x.color }} /> : null}
@@ -294,7 +296,7 @@ function FolderMenu({ folder, onPick }: { folder: Folder; onPick: (f: Folder) =>
         <Icon name="down" size={12} />
       </Button>
       {open && (
-        <Menu className="mo-pop right" label="Ordner">
+        <Menu className="mo-pop" label="Ordner">
           {FOLDERS.map(([f, l]) => (
             <MenuItem key={f} aria-checked={f === folder} onClick={() => (onPick(f), setOpen(false))}>
               <span className="rd-sp">{l}</span>
