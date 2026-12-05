@@ -80,7 +80,7 @@ export function KontextSide({ area, areaName, need, onItem, onEingang }: { area:
       )}
       {c?.memory && (
         <SideCard
-          icon="doc"
+          icon="brain"
           label="Memory"
           list={c.memory}
           empty="Noch nichts gemerkt."
@@ -93,7 +93,7 @@ export function KontextSide({ area, areaName, need, onItem, onEingang }: { area:
       )}
       {c?.crons && (
         <SideCard
-          icon="reload"
+          icon="clock"
           label="Crons"
           list={c.crons}
           open={c.crons.filter((x) => x.on).length <= 3}
@@ -109,7 +109,7 @@ export function KontextSide({ area, areaName, need, onItem, onEingang }: { area:
       )}
       {c?.skills && (
         <SideCard
-          icon="grid"
+          icon="wand"
           label="Skills"
           list={c.skills}
           max={40}
@@ -148,7 +148,7 @@ export function SessionSide({ agent, mode, state, team, files, earlier, peek, on
     <aside className="rd-side" aria-label="Session">
       <section className="rd-sc">
         <div className="rd-sc-h static">
-          <Icon name="branch" size={13} />
+          <Icon name="team" size={13} />
           <span className="rd-sp">Agenten</span>
           {team.length > 0 && <span className="rd-mono">{running ? `${running} laufen` : team.length}</span>}
         </div>

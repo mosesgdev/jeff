@@ -1,6 +1,6 @@
 // Bereich (an area page, features.redesign): what runs in this area, what needs Alex there, what finished
 // today, and a composer that starts a new session in the area. Sessions come from the Session interface.
-// The mockup's context column (meetings, skills, memory, crons per area) has no source yet and is not shown.
+// The context column beside it (Eingang, Termine, Memory, Crons, Skills) is views/Side.tsx.
 import { useState } from "react";
 import { cleanPreview } from "../../lib/preview.ts";
 import { archiveSession, closeSession, deleteSession, harnessLabel as hl, moveSession, reopenSession, type Session } from "../../lib/sessions.ts";

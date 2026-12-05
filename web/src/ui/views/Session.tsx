@@ -15,6 +15,39 @@ import { JumpContext, ZoomImg, type Jump } from "./chat/Rich.tsx";
 import { AgentTurn, SteerTag } from "./chat/Turn.tsx";
 import "./chat/chat.css";
 import { harnessLabel, sessionMenu } from "./Bereich.tsx";
+import { useSessionAgents } from "../../lib/context.ts";
+import { SessionSide, teamOf, type SessionFile, type TeamRow } from "./Side.tsx";
+
+const WRITES = /^(write_file|create_file|patch|edit_file|str_replace|apply_patch|file_write|write)$/;
+const READS = /^(read_file|file_read|view_file)$/;
+const looksLikePath = (x?: string) => !!x && /^(~|\/|\.{0,2}\/)?[\w.@~-]+(\/[\w.@ -]+)+$/.test(x.trim());
+
+/** Files this session touched: what Jeff wrote or read, what Alex attached, what Jeff delivered (MEDIA:). */
+function filesOf(msgs: ChatMsg[], extra: string[]): SessionFile[] {
+  const out = new Map<string, SessionFile>();
+  const add = (path: string, how: SessionFile["how"]) => {
+    const p = path.trim().replace(/^["'`]|["'`]$/g, "");
+    if (!p || out.has(p + how)) return;
+    out.delete(p + how);
+    out.set(p + how, { path: p, name: p.split("/").pop() || p, how });
+  };
+  for (const m of msgs) {
+    if (m.role === "user") m.files?.forEach((f) => add(f, "angehängt"));
+    for (const x of m.parts ?? []) {
+      if (x.t === "tool" && looksLikePath(x.ctx)) {
+        if (WRITES.test(x.name)) add(x.ctx!, "geschrieben");
+        else if (READS.test(x.name)) add(x.ctx!, "gelesen");
+      }
+      if (x.t === "text") for (const mm of x.text.matchAll(/^\s*MEDIA:\s*(\S+)/gm)) add(mm[1], "erstellt");
+    }
+  }
+  extra.forEach((f) => add(f, "geschrieben"));
+  // Written and made first, then what was attached, then what was only read; newest first within each.
+  const rank = { erstellt: 0, geschrieben: 0, angehängt: 1, gelesen: 2 } as const;
+  return [...out.values()].reverse().sort((a, b) => rank[a.how] - rank[b.how]);
+}
+
+const SIDE_KEY = "jeff-session-side";
 
 function State({ s }: { s: Session }) {
   if (s.state === "waiting")
@@ -75,11 +108,33 @@ const readFile = (f: File) =>
   });
 
 /** `onClose`: the session sits in the thread pane beside its Bereich, so it gets a close instead of the way back. */
-export function SessionView({ id, known, areas, menuAreas, agent, origin, onArea, onOrigin, onClose, onBuzz, onJump }: { id: string; known?: Session; areas: AreaLook[]; menuAreas?: AreaLook[]; agent: string; origin?: Item; onArea: (id: string) => void; onOrigin: () => void; onClose?: () => void; onBuzz?: (s: Session) => void; onJump?: (j: Jump) => void }) {
+export function SessionView({ id, known, all, areas, menuAreas, agent, origin, onArea, onOrigin, onClose, onBuzz, onJump, onSession }: { id: string; known?: Session; all?: Session[]; areas: AreaLook[]; menuAreas?: AreaLook[]; agent: string; origin?: Item; onArea: (id: string) => void; onOrigin: () => void; onClose?: () => void; onBuzz?: (s: Session) => void; onJump?: (j: Jump) => void; onSession?: (id: string) => void }) {
   const ctx = useContextMenu();
   const s = known ?? null;
   const hermes = s?.harness === "hermes";
   const chat = useChat(hermes ? s!.native : null, s?.profile);
+  // The side column: the team (Jeff and his subagents), files, earlier sessions. Remembered per device.
+  const [side, setSideState] = useState(() => {
+    try {
+      return localStorage.getItem(SIDE_KEY) !== "0";
+    } catch {
+      return true;
+    }
+  });
+  const setSide = (v: boolean) => {
+    setSideState(v);
+    try {
+      localStorage.setItem(SIDE_KEY, v ? "1" : "0");
+    } catch {
+      /* a convenience */
+    }
+  };
+  const liveAgents = chat?.agents ?? [];
+  const stored = useSessionAgents(hermes ? id : null, liveAgents.map((a) => a.status).join() + (chat?.state === "running" ? "r" : ""));
+  const team = teamOf(stored, liveAgents);
+  const [peek, setPeek] = useState<TeamRow | null>(null);
+  useEffect(() => setPeek(null), [id]);
+  const peekChat = useChat(peek?.child ?? null, s?.profile);
   const area = areas.find((a) => a.id === s?.area);
   const [text, setTextState] = useState(() => loadDraft(id));
   const setText = (v: string) => (setTextState(v), saveDraft(id, v));
@@ -103,7 +158,8 @@ export function SessionView({ id, known, areas, menuAreas, agent, origin, onArea
       .then((got) => setAtts((a) => [...a, ...got].slice(0, MAX_FILES)))
       .catch((e: Error) => setErr(e.message));
   };
-  const msgs: ChatMsg[] = chat?.msgs ?? [];
+  const ownMsgs: ChatMsg[] = chat?.msgs ?? [];
+  const msgs: ChatMsg[] = peek ? (peekChat?.msgs ?? []) : ownMsgs;
   const live = chat ? chat.state : null;
   const waiting = live === "needs-you" || s?.state === "waiting";
   const running = live === "running" || (!chat && s?.state === "running");
@@ -125,6 +181,7 @@ export function SessionView({ id, known, areas, menuAreas, agent, origin, onArea
 
   // The newest run of Jeff's messages gets the live avatar, older ones a still one.
   const lastJ = msgs.map((m) => m.role).lastIndexOf("assistant");
+  const who = peek ? "Subagent" : agent;
   const lines = msgs.map((m, n) => {
     if (m.role === "note") return <div key={n} className={"rd-note" + (m.bad ? " bad" : "")}>{m.text}</div>;
     if (m.role === "user")
@@ -150,11 +207,11 @@ export function SessionView({ id, known, areas, menuAreas, agent, origin, onArea
       <div key={n} className="rd-col" style={{ gap: 8 }}>
         {head && (
           <div className="rd-jwho">
-            {n === lastJ ? <JeffAvatar k={"ses" + id} size={28} mode={mode} /> : <JeffAvatar k="frz" size={28} frozen />}
-            <span>{agent}</span>
+            {n === lastJ && !peek ? <JeffAvatar k={"ses" + id} size={28} mode={mode} /> : <JeffAvatar k="frz" size={28} frozen />}
+            <span>{who}</span>
           </div>
         )}
-        <AgentTurn m={m} live={running && n === lastJ} status={chat?.status ?? null} since={chat?.startedAt ?? null} />
+        <AgentTurn m={m} live={peek ? peekChat?.state === "running" && n === lastJ : running && n === lastJ} status={(peek ? peekChat?.status : chat?.status) ?? null} since={(peek ? peekChat?.startedAt : chat?.startedAt) ?? null} />
       </div>
     );
   });
@@ -177,12 +234,6 @@ export function SessionView({ id, known, areas, menuAreas, agent, origin, onArea
           {s?.title ?? "Session"}
         </span>
         {s && <State s={s} />}
-        {origin && (
-          <button type="button" className="rd-ochip" onClick={onOrigin} data-tip="Zurück zum Eingang">
-            <Icon name="left" size={12} />
-            <span>Aus dem Eingang: {origin.title.replace(/ (ist fällig|wartet auf deine Entscheidung|ist bereit.*)$/, "")}</span>
-          </button>
-        )}
         <span className="rd-sp" />
         {running && (
           <Button variant="quiet" icon="stop" onClick={stop}>
@@ -199,6 +250,7 @@ export function SessionView({ id, known, areas, menuAreas, agent, origin, onArea
             Wieder öffnen
           </Button>
         )}
+        {hermes && <IconButton icon="side" label={side ? "Seitenspalte ausblenden" : "Agenten, Dateien und frühere Sessions"} on={side} onClick={() => setSide(!side)} />}
         {s && <IconButton icon="dots" label="Mehr" onClick={(e) => ctx.showAt(e.currentTarget, sessionMenu(s, { areas: menuAreas ?? areas, onOpen: () => {}, onBuzz: onBuzz && (() => onBuzz(s)) }).filter((x) => !("label" in x && x.label === "Öffnen")))} />}
         {onClose && <IconButton icon="x" label="Schließen (Esc)" onClick={onClose} />}
         {ctx.node}
@@ -208,7 +260,21 @@ export function SessionView({ id, known, areas, menuAreas, agent, origin, onArea
           <div className="rd-scr" ref={box} onScroll={onScroll}>
             <JumpContext.Provider value={onJump ?? null}>
             <div className="rd-chat">
-              {origin && (
+              {peek && (
+                <div className="rd-peek">
+                  <span className="rd-col rd-sp" style={{ minWidth: 0 }}>
+                    <span className="rd-i3" style={{ fontSize: 11.5 }}>
+                      Subagent von {agent} · nur lesen
+                    </span>
+                    <span style={{ fontSize: 14 }}>{peek.goal}</span>
+                  </span>
+                  <Button variant="quiet" icon="left" onClick={() => setPeek(null)}>
+                    Zurück
+                  </Button>
+                </div>
+              )}
+              {peek && peekChat?.state === "loading" && <p className="rd-i3">Lädt</p>}
+              {origin && !peek && (
                 <button type="button" className="rd-rc" onClick={onOrigin} style={{ textAlign: "left" }}>
                   <Logo k={origin.logo} />
                   <span className="rd-col rd-sp">
@@ -223,15 +289,15 @@ export function SessionView({ id, known, areas, menuAreas, agent, origin, onArea
                 </button>
               )}
               {!s && <p className="rd-i3">Diese Session kennt Jeff nicht.</p>}
-              {hermes && live === "loading" && <p className="rd-i3">Lädt</p>}
-              {hermes && live !== "loading" && !msgs.length && <p className="rd-i3">Noch nichts in dieser Session.</p>}
+              {hermes && !peek && live === "loading" && <p className="rd-i3">Lädt</p>}
+              {hermes && !peek && live !== "loading" && !msgs.length && <p className="rd-i3">Noch nichts in dieser Session.</p>}
               {!hermes && s && (
                 <p className="rd-i2" style={{ fontSize: 13.5 }}>
                   {s.preview || "Die Session läuft in T3 Code. Den ganzen Verlauf zeigt T3."}
                 </p>
               )}
               {lines}
-              {s && chat?.questions.map((q) => <Ask key={q.id} q={q} sid={s.native} agent={agent} onErr={setErr} />)}
+              {s && !peek && chat?.questions.map((q) => <Ask key={q.id} q={q} sid={s.native} agent={agent} onErr={setErr} />)}
               {(err || chat?.error) && <p className="rd-ses-err">{err || chat?.error}</p>}
             </div>
             </JumpContext.Provider>
@@ -242,6 +308,13 @@ export function SessionView({ id, known, areas, menuAreas, agent, origin, onArea
             </div>
           )}
           <input ref={file} type="file" multiple hidden onChange={(e) => (e.target.files && addFiles(Array.from(e.target.files)), (e.target.value = ""))} />
+          {peek ? (
+            <div className="rd-peek-foot">
+              <Button icon="left" onClick={() => setPeek(null)}>
+                Zurück zu {agent}
+              </Button>
+            </div>
+          ) : (
           <Composer
             placeholder={openClarify ? "Deine Antwort" : running ? `${agent} unterbrechen und lenken` : `Antworte ${agent}`}
             value={text}
@@ -270,7 +343,21 @@ export function SessionView({ id, known, areas, menuAreas, agent, origin, onArea
               )
             }
           />
+          )}
         </div>
+        {hermes && side && (
+          <SessionSide
+            agent={agent}
+            mode={mode}
+            state={waiting ? "braucht dich" : running ? "läuft" : replied ? "Antwort da" : s?.state === "done" ? "erledigt" : "bereit"}
+            team={team}
+            files={filesOf(ownMsgs, liveAgents.flatMap((a) => a.files ?? []))}
+            earlier={(all ?? []).filter((x) => x.id !== id && !x.archived && (x.area ?? "") === (s?.area ?? "")).slice(0, 20)}
+            peek={peek?.child ?? null}
+            onPeek={setPeek}
+            onSession={(sid) => onSession?.(sid)}
+          />
+        )}
       </div>
     </>
   );

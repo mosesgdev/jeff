@@ -123,7 +123,7 @@
   height: 36px;
   font-size: 13px;
 }
-.rd.hasbg :is(.rd-rpill, .rd-pill, .rd-aside) {
+.rd.hasbg :is(.rd-rpill, .rd-pill, .rd-aside, .rd-side) {
   -webkit-backdrop-filter: blur(20px) saturate(1.4);
   backdrop-filter: blur(20px) saturate(1.4);
 }
@@ -857,10 +857,10 @@ body.shell-mac .rd .rd-rail .rd-rpill::after {
 }
 
 /* ---------- glass rim on the floating shell surfaces (from the Ribbon site's control layer) ---------- */
-.rd :is(.rd-rpill, .rd-pill, .rd-aside) {
+.rd :is(.rd-rpill, .rd-pill, .rd-aside, .rd-side) {
   position: relative;
 }
-.rd :is(.rd-rpill, .rd-pill, .rd-aside)::after {
+.rd :is(.rd-rpill, .rd-pill, .rd-aside, .rd-side)::after {
   content: "";
   position: absolute;
   inset: 0;
@@ -873,7 +873,7 @@ body.shell-mac .rd .rd-rail .rd-rpill::after {
   pointer-events: none;
   opacity: 0.7;
 }
-.rd.dark :is(.rd-rpill, .rd-pill, .rd-aside)::after {
+.rd.dark :is(.rd-rpill, .rd-pill, .rd-aside, .rd-side)::after {
   opacity: 0.18;
 }
 
@@ -899,7 +899,7 @@ body.shell-mac .rd .rd-rail .rd-rpill::after {
   --ink4: #cacaca;
 }
 .rd.hasbg :is(.mo-list, .mo-read, .rd-split.open > .rd-split-l, .rd-split-r, .rd-split-l .rd-pad > .rd-col, .rd-inb-l),
-.rd.hasbg .rd-stage > :first-child:not(.rd-split, .mo-page, .rd-inb, .rd-empty) {
+.rd.hasbg .rd-stage > :first-child:not(.rd-split, .mo-page, .rd-inb, .rd-empty, .rd-withside) {
   background: var(--frost);
   -webkit-backdrop-filter: blur(var(--fblur)) saturate(1.5);
   backdrop-filter: blur(var(--fblur)) saturate(1.5);

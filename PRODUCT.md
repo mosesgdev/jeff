@@ -155,12 +155,13 @@ session needs Alex, the Ding turns blue and counts again. When it finishes, it r
 result and a toast.
 
 **Bereich.** Name and swatch, Jeff's one-line status, a blue hero for the first session that needs
-Alex, running sessions, what finished today, and a composer that starts a new session there. Planned:
-the Bereich's relevant meetings, skills, memory and crons beside it, once each has a source.
+Alex, running sessions, what finished today, and a composer that starts a new session there. Beside it the
+side column: what waits in the Eingang there, the next Termine (Google Calendar), and the Memory, Crons and
+Skills of the Bereich's Hermes profile (`areas[].hermes.profile`; the Jeff page uses Jeff's own profile).
 
 **Session.** The transcript with Jeff, tools as quiet rows, approvals and questions as blue cards.
 The Bento rule: by default only chat and composer. The terminal slides in from the right and takes a
-quarter; the browser opens beside the chat and narrows it; subagents show in an info card. Each pane
+quarter; the browser opens beside the chat and narrows it; subagents, files and earlier sessions show in the side column. Each pane
 can be closed, and the terminal says which machine it runs on.
 
 **New room (planned).** Alex tells Jeff "wir arbeiten an etwas Neuem", and the whole Bereich is set

@@ -40,6 +40,7 @@ import { BrowserPage, useBrowserAgent } from "./views/Browser.tsx";
 import { SessionView } from "./views/Session.tsx";
 import type { Jump } from "./views/chat/Rich.tsx";
 import { ThreadSplit } from "./Split.tsx";
+import { KontextSide } from "./views/Side.tsx";
 
 const LIGHT_TINTS = ["#f1f2f4", "#f5f2ec", "#f2f1f5", "#eef3ef", "#f3f3f3"];
 const DARK_TINTS = ["#141414", "#15171b", "#1a1714", "#131714", "#18161b"];
@@ -247,10 +248,11 @@ function Frame({ ws }: { ws: JeffConfig }) {
   const running = new Set(sessions.filter((s) => s.state === "running" && s.area).map((s) => s.area!));
   const waiting = new Set(sessions.filter((s) => (s.state === "waiting" || s.state === "replied") && !s.archived && s.area).map((s) => s.area!));
   // The one count (rail badge, greeting): open items that need Alex, the same rule as the Eingang's list.
-  const need = items.filter((x) => {
+  const needItems = items.filter((x) => {
     const s = ein.items[x.id];
     return !x.auto && !s?.done && !s?.later && !(s?.work && !s.work.need && !s.work.finished);
-  }).length;
+  });
+  const need = needItems.length;
   // Jeff's pose: needs you, works, or a short "done" hop when the count goes down.
   const works = Object.values(ein.items).filter((x) => x.work && !x.done);
   const [hop, setHop] = useState(0);
@@ -324,14 +326,27 @@ function Frame({ ws }: { ws: JeffConfig }) {
     setView(s ? `jeff|${id}` : `session:${id}`);
   };
   const pane = paneId ? (
-    <SessionView key={paneId} id={paneId} known={session} areas={areas} menuAreas={[jeffArea, ...areas]} onBuzz={openThreadInBuzz} onJump={jump} agent={ws.agent.name} origin={originOf(paneId)} onArea={(id) => setView(`bereich:${id}`)} onOrigin={() => setView("eingang")} onClose={() => setView(base)} />
+    <SessionView all={sessions} onSession={toSession} key={paneId} id={paneId} known={session} areas={areas} menuAreas={[jeffArea, ...areas]} onBuzz={openThreadInBuzz} onJump={jump} agent={ws.agent.name} origin={originOf(paneId)} onArea={(id) => setView(`bereich:${id}`)} onOrigin={() => setView("eingang")} onClose={() => setView(base)} />
   ) : null;
+  // Beside Jeff and a Bereich (no session open): the context column. With a session open, the session has its own.
   const inArea = (a: AreaLook) => (
+    <div className={"rd-withside" + (paneId ? "" : " side")}>
     <ThreadSplit
       pane={pane}
       onClose={() => setView(base)}
       list={<Bereich key={a.id} area={a} areas={[jeffArea, ...areas]} onBuzz={openThreadInBuzz} sessions={sessions} agent={ws.agent.name} fromEingang={fromEingang} open={paneId} onSession={(id) => setView(`${base}|${id}` as View)} onLooks={() => setLooksOpen(true)} looksOpen={looksOpen} />}
     />
+      {!paneId && (
+        <KontextSide
+          key={"ctx-" + a.id}
+          area={a.id}
+          areaName={a.name}
+          need={needItems.filter((x) => !a.id || x.area === a.id)}
+          onItem={(it) => (setView("eingang"), openFocus(it.id))}
+          onEingang={() => setView("eingang")}
+        />
+      )}
+    </div>
   );
   const page = (() => {
     if (view === "bauteile") return <Bauteile />;
@@ -365,11 +380,11 @@ function Frame({ ws }: { ws: JeffConfig }) {
           <p>Diesen Bereich gibt es nicht mehr.</p>
         </div>
       );
-    if (view.startsWith("session:") && sessionId) return <SessionView key={sessionId} id={sessionId} known={session} areas={areas} onJump={jump} agent={ws.agent.name} origin={originOf(sessionId)} onArea={(id) => setView(`bereich:${id}`)} onOrigin={() => setView("eingang")} />;
+    if (view.startsWith("session:") && sessionId) return <SessionView all={sessions} onSession={toSession} key={sessionId} id={sessionId} known={session} areas={areas} onJump={jump} agent={ws.agent.name} origin={originOf(sessionId)} onArea={(id) => setView(`bereich:${id}`)} onOrigin={() => setView("eingang")} />;
     if (view === "buzz") return <BuzzPage
           focus={buzzFocus}
           agent={ws.agent.name}
-          session={(id, close) => <SessionView key={id} id={id} known={sessions.find((x) => x.id === id)} areas={areas} onJump={jump} agent={ws.agent.name} origin={originOf(id)} onArea={(a) => setView(`bereich:${a}`)} onOrigin={() => setView("eingang")} onClose={close} />}
+          session={(id, close) => <SessionView all={sessions} onSession={toSession} key={id} id={id} known={sessions.find((x) => x.id === id)} areas={areas} onJump={jump} agent={ws.agent.name} origin={originOf(id)} onArea={(a) => setView(`bereich:${a}`)} onOrigin={() => setView("eingang")} onClose={close} />}
         />;
     if (view === "mail") return <MailPage focus={mailFocus} />;
     if (view === "whatsapp") return <WhatsAppPage focus={waFocus} />;

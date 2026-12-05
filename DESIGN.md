@@ -73,8 +73,16 @@ Floating layers (Fokus, Jeff panel, menus, Aussehen) sit above with `--pshadow` 
 
 **Bento rule for work views (Session, and anything like it):** by default only the transcript and
 the composer. A terminal slides in from the right and takes a quarter. A browser opens to the right of
-the chat and narrows it. Subagents appear as one info card. Every pane has a visible close, and the
+the chat and narrows it. Subagents appear in the side column's team card. Every pane has a visible close, and the
 terminal names the machine it runs on.
+
+**Side column (`views/Side.tsx`):** one floating 264px column (`--float`, radius 20, the glass rim) on
+the right of the stage, holding quiet folding cards: an icon, a label and a count; folded it shows the first
+entry, open the rest. Beside Jeff and a Bereich (no session open) it holds the context Jeff works with:
+Eingang, Termine, Memory, Crons, Skills. Beside a session it holds the team (Jeff and his subagents with a
+status dot; a click shows a subagent's transcript read-only in place of the chat), the session's files and
+the Bereich's earlier sessions; the header's side icon hides it, and it hides itself when the pane is under
+700px. Only cards with a real source appear; a Bereich without a Hermes profile says so in one line.
 
 **Thread pane (one pattern for lists that open threads):** a Bereich's sessions and a Buzz channel's
 threads open the same way (`ui/Split.tsx`, `ThreadSplit`). The list stays and narrows to a 340px column

@@ -9,7 +9,7 @@ import {
   GlobeIcon, GridViewIcon, InboxIcon, InboxUnreadIcon, Mail01Icon, Message01Icon, Mic01Icon, MoreHorizontalIcon, Note01Icon,
   Notification01Icon, PaintBoardIcon, PaperclipIcon, PencilEdit01Icon, PinIcon, PlayIcon, Refresh01Icon, ReplyIcon, Search01Icon,
   Settings01Icon, SidebarLeftIcon, SmileIcon, StopIcon, TerminalIcon, ThumbsDownIcon, ThumbsUpIcon, Tick02Icon, Ticket01Icon,
-  UserMultipleIcon, WhatsappIcon,
+  UserMultipleIcon, WhatsappIcon, SidebarRightIcon, BrainIcon, Clock01Icon, MagicWand01Icon, UserGroupIcon,
 } from "@hugeicons/core-free-icons";
 import { JAV } from "./jeffAvatar.ts";
 import { LOGO_NAME, LOGO_SVG } from "./logos.ts";
@@ -64,6 +64,11 @@ export const ICON = {
   archive: Archive01Icon,
   unread: InboxUnreadIcon,
   grid: GridViewIcon,
+  side: SidebarRightIcon,
+  brain: BrainIcon,
+  clock: Clock01Icon,
+  wand: MagicWand01Icon,
+  team: UserGroupIcon,
 } as const;
 export type IconName = keyof typeof ICON;
 
