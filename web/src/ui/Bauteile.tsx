@@ -75,7 +75,7 @@ function Column({ dark }: { dark: boolean }) {
         </div>
       </R>
       <R n="Composer">
-        <Composer placeholder="Frag Jeff" value={text} onChange={setText} onSend={() => setText("")} label={"Nachricht " + k} />
+        <Composer multiline placeholder="Frag Jeff" value={text} onChange={setText} onSend={() => setText("")} label={"Nachricht " + k} />
       </R>
       <R n="Menü">
         <Menu className="still" style={{ width: 220 }} label="Bereich">

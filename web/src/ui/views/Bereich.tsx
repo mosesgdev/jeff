@@ -186,6 +186,7 @@ export function Bereich({ area, areas, sessions, agent, fromEingang, onSession, 
         placeholder={t3 ? `Auftrag für T3 in ${areas.find((a) => a.id === t3)?.repo}` : `Schreib ${agent} in ${area.name}`}
         value={text}
         onChange={(v) => (setText(v), !t3 && /^\/t3\s/i.test(v) && (overview ? t3Areas.length === 1 : !!area.repo) && (setT3(overview ? t3Areas[0].id : area.id), setText(v.replace(/^\/t3\s/i, ""))))}
+        multiline
         onSend={(t) => void start(t)}
         attach={() => info("Anhänge kommen später.")}
         tool={(overview ? t3Areas.length > 0 : !!area.repo) ? <HarnessPick areas={overview ? t3Areas : [area]} value={t3} onChange={setT3} /> : undefined}
