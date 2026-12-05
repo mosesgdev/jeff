@@ -41,10 +41,11 @@ import { SessionView } from "./views/Session.tsx";
 import type { Jump } from "./views/chat/Rich.tsx";
 import { ThreadSplit } from "./Split.tsx";
 import { KontextSide } from "./views/Side.tsx";
+import { KalenderPage } from "./views/Kalender.tsx";
 
 const LIGHT_TINTS = ["#f1f2f4", "#f5f2ec", "#f2f1f5", "#eef3ef", "#f3f3f3"];
 const DARK_TINTS = ["#141414", "#15171b", "#1a1714", "#131714", "#18161b"];
-const VIEWS = /^(jeff(\|.+)?|eingang|buzz|mail|whatsapp|browser|bauteile|bereich:.+|session:.+)$/;
+const VIEWS = /^(jeff(\|.+)?|eingang|buzz|mail|whatsapp|browser|kalender|bauteile|bereich:.+|session:.+)$/;
 const viewOfHash = (): View => {
   const h = decodeURIComponent(location.hash.slice(1));
   return (VIEWS.test(h) ? h : "eingang") as View;
@@ -403,6 +404,7 @@ function Frame({ ws }: { ws: JeffConfig }) {
     if (view === "mail") return <MailPage focus={mailFocus} />;
     if (view === "whatsapp") return <WhatsAppPage focus={waFocus} />;
     if (view === "browser") return <BrowserPage onNotice={(t) => info(t)} />;
+    if (view === "kalender") return <KalenderPage />;
     return null;
   })();
 

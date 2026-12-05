@@ -6,4 +6,4 @@ export type MailFocus = { box: string; thread?: string; n: number };
 
 /** Where the stage is: Jeff, the Eingang, an area, a session, a module page, the parts catalogue. */
 /** A Bereich (or Jeff's own) with a session open in the thread pane: `bereich:<id>|<session>`, `jeff|<session>`. */
-export type View = "jeff" | `jeff|${string}` | "eingang" | `bereich:${string}` | `session:${string}` | "buzz" | "mail" | "whatsapp" | "browser" | "bauteile";
+export type View = "jeff" | `jeff|${string}` | "eingang" | `bereich:${string}` | `session:${string}` | "buzz" | "mail" | "whatsapp" | "browser" | "kalender" | "bauteile";

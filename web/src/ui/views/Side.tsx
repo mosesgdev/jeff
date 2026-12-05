@@ -124,6 +124,11 @@ export function KontextSide({ area, areaName, need, onItem, onEingang }: { area:
           open
           max={5}
           empty={c.meetingsError ?? "Diese Woche keine Termine."}
+          foot={
+            <button type="button" className="rd-sc-more" onClick={() => (location.hash = "kalender")}>
+              Kalender öffnen
+            </button>
+          }
           render={(m) => (
             <a key={m.id} className="rd-sc-row" href={m.link ?? undefined} target="_blank" rel="noreferrer" onClick={(e) => !m.link && e.preventDefault()} data-tip={m.where ?? undefined}>
               <span className="rd-mono rd-sc-t">{when(m)}</span>

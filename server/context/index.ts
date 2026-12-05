@@ -180,20 +180,23 @@ function skills(home: string): string[] {
 
 // ---- calendar (Google Calendar through Composio, like the mailboxes) ----
 export type Meeting = { id: string; title: string; start: string; end: string | null; allDay: boolean; link: string | null; where: string | null };
+/** An event for the calendar page: a Meeting plus what the inspector shows. */
+export type CalEvent = Meeting & { cal: string; area: string | null; html: string | null; desc: string | null; organizer: string | null; attendees: { name: string; email: string; status: string; self: boolean }[] };
 const calCache = new Map<string, { at: number; list: Meeting[]; error?: string }>();
+const rangeCache = new Map<string, { at: number; list: CalEvent[] }>();
 
 function composioBin() {
   const own = config().mail.composioBin?.replace(/^~/, homedir());
   return own ?? process.env.COMPOSIO_BIN ?? [join(homedir(), ".local", "bin", "composio"), join(homedir(), ".composio", "composio")].find(existsSync) ?? "composio";
 }
 
-function fetchCalendar(cal: { id: string; account?: string }): Promise<Meeting[]> {
+function fetchCalendar(cal: { id: string; account?: string; area?: string }, from = new Date(), to = new Date(Date.now() + 7 * 864e5), max = 12): Promise<CalEvent[]> {
   const u = new URL(`https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(cal.id)}/events`);
-  u.searchParams.set("timeMin", new Date().toISOString());
-  u.searchParams.set("timeMax", new Date(Date.now() + 7 * 864e5).toISOString());
+  u.searchParams.set("timeMin", from.toISOString());
+  u.searchParams.set("timeMax", to.toISOString());
   u.searchParams.set("singleEvents", "true");
   u.searchParams.set("orderBy", "startTime");
-  u.searchParams.set("maxResults", "12");
+  u.searchParams.set("maxResults", String(max));
   const args = ["proxy", u.toString(), "-t", "googlecalendar", "--skip-connection-check", "-X", "GET", ...(cal.account ? ["--account", cal.account] : [])];
   return new Promise((ok, bad) => {
     const p = execFile(composioBin(), args, { timeout: 60_000, maxBuffer: 16 * 1024 * 1024 }, (e, so, se) => {
@@ -213,6 +216,12 @@ function fetchCalendar(cal: { id: string; account?: string }): Promise<Meeting[]
               allDay: !x.start?.dateTime,
               link: x.hangoutLink ?? x.conferenceData?.entryPoints?.find((p: any) => p.entryPointType === "video")?.uri ?? null,
               where: x.location ?? null,
+              cal: cal.id,
+              area: cal.area ?? null,
+              html: x.htmlLink ?? null,
+              desc: x.description ? String(x.description).slice(0, 4000) : null,
+              organizer: x.organizer?.displayName ?? x.organizer?.email ?? null,
+              attendees: ((x.attendees ?? []) as any[]).filter((a) => !a.resource).slice(0, 40).map((a) => ({ name: String(a.displayName ?? ""), email: String(a.email ?? ""), status: String(a.responseStatus ?? ""), self: !!a.self })),
             })),
         );
       } catch (err) {
@@ -313,6 +322,33 @@ export function contextRoutes() {
       meetings: cal?.list ?? null,
       meetingsError: cal?.error ?? null,
     };
+  });
+  route("GET", "/api/calendar", async (req) => {
+    const from = new Date(req.query.get("from") ?? Date.now());
+    const to = new Date(req.query.get("to") ?? Date.now() + 7 * 864e5);
+    if (isNaN(+from) || isNaN(+to) || +to <= +from || +to - +from > 62 * 864e5) throw new HttpError(400, "bad range");
+    const cals = config().calendar?.calendars ?? [];
+    const events: CalEvent[] = [];
+    const errors: string[] = [];
+    for (const c of cals) {
+      const key = `${c.account ?? ""}|${c.id}|${+from}|${+to}`;
+      const hit = rangeCache.get(key);
+      if (hit && Date.now() - hit.at < 60_000) {
+        events.push(...hit.list);
+        continue;
+      }
+      try {
+        const list = await fetchCalendar(c, from, to, 250);
+        rangeCache.set(key, { at: Date.now(), list });
+        events.push(...list);
+      } catch (e: any) {
+        console.error("[context] calendar range:", e?.message ?? e);
+        errors.push(c.id);
+      }
+    }
+    if (rangeCache.size > 40) rangeCache.clear();
+    events.sort((a, b) => a.start.localeCompare(b.start));
+    return { calendars: cals.map((c) => ({ id: c.id, area: c.area ?? null })), events, error: errors.length ? "Kalender nicht erreichbar" : null };
   });
   route("GET", "/api/vault/note", (req) => readNote(req.query.get("path") ?? ""));
   route("GET", "/api/sessions/:id/agents", (req) => {

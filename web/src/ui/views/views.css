@@ -680,3 +680,349 @@ body.shell-mac .rd .rd-ses-h :is(button, a, input) {
 .rd .rd-note-md a {
   color: var(--blue, var(--ink));
 }
+
+/* ---------- Kalender (views/Kalender.tsx) ---------- */
+.rd .kal {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  padding: 28px 0 0 32px;
+  gap: 16px;
+}
+.rd .kal-h {
+  display: flex;
+  align-items: flex-end;
+  gap: 12px;
+  padding-right: 8px;
+}
+.rd .kal-nav {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+.rd .kal-err {
+  font-size: var(--t-meta);
+  color: var(--red, #c2410c);
+  padding: 4px 8px;
+  border-radius: var(--r-ctl);
+}
+.rd .kal-b {
+  display: flex;
+  gap: var(--inset-win);
+  flex: 1;
+  min-height: 0;
+}
+.rd .kal-main {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  border-radius: 20px;
+  background: var(--float);
+  box-shadow: var(--float-shadow);
+  overflow: hidden;
+  margin-bottom: 16px;
+  transition: opacity var(--d1);
+}
+.rd .kal-main.loading {
+  opacity: 0.6;
+}
+.rd .kal-insp {
+  flex-basis: 300px;
+  width: 300px;
+}
+@media (max-width: 1100px) {
+  .rd .kal-insp {
+    display: none;
+  }
+}
+.rd .kal-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 3px;
+  flex: none;
+}
+
+/* time grid (day and week) */
+.rd .kal-tg {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  flex: 1;
+}
+.rd .kal-tg-head,
+.rd .kal-tg-all,
+.rd .kal-tg-body {
+  display: grid;
+}
+.rd .kal-tg-head {
+  border-bottom: 1px solid var(--hair);
+  padding: 8px 0 6px;
+}
+.rd .kal-dh {
+  display: flex;
+  align-items: baseline;
+  justify-content: center;
+  gap: 6px;
+  padding: 4px;
+  border-radius: var(--r-ctl);
+  color: var(--ink3);
+  font-size: var(--t-meta);
+}
+.rd .kal-dh b {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+.rd .kal-dh:hover {
+  background: var(--hover);
+}
+.rd .kal-dh.today b {
+  color: #fff;
+  background: var(--blue);
+  border-radius: 999px;
+  padding: 0 7px;
+}
+.rd .kal-tg-all {
+  border-bottom: 1px solid var(--hair);
+  padding: 4px 0;
+  max-height: 96px;
+  overflow-y: auto;
+}
+.rd .kal-tg-all > div {
+  padding: 0 2px;
+}
+.rd .kal-gut {
+  font-size: 10.5px;
+  color: var(--ink3);
+  font-family: var(--f-mono);
+  position: relative;
+  text-align: right;
+  padding-right: 8px;
+  align-self: center;
+}
+.rd .kal-tg-body .kal-gut {
+  align-self: stretch;
+}
+.rd .kal-tg-body .kal-gut span {
+  position: absolute;
+  right: 8px;
+  transform: translateY(-50%);
+}
+.rd .kal-tg-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.rd .kal-col {
+  position: relative;
+  border-left: 1px solid var(--hair);
+  background-image: repeating-linear-gradient(to bottom, transparent 0, transparent calc(44px - 1px), var(--hair) calc(44px - 1px), var(--hair) 44px);
+}
+.rd .kal-col.today {
+  background-color: color-mix(in srgb, var(--blue) 4%, transparent);
+}
+.rd .kal-chip,
+.rd .kal-ev,
+.rd .kal-mo-e {
+  --c: var(--blue);
+  text-align: left;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--c) 16%, var(--float));
+  color: var(--ink);
+  font-size: 11.5px;
+  line-height: 1.3;
+  box-shadow: inset 2px 0 0 var(--c);
+  transition: background-color var(--d1);
+}
+.rd .kal-chip {
+  display: flex;
+  padding: 2px 6px;
+  min-width: 0;
+}
+.rd .kal-ev {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  padding: 3px 6px;
+  overflow: hidden;
+}
+.rd .kal-ev.short {
+  flex-direction: row;
+  gap: 6px;
+  align-items: center;
+  padding-block: 1px;
+}
+.rd .kal-ev-t {
+  font-weight: 500;
+}
+.rd .kal-ev-m {
+  font-size: 10.5px;
+  color: var(--ink2);
+}
+.rd .kal-ev.past {
+  opacity: 0.6;
+}
+.rd :is(.kal-chip, .kal-ev, .kal-mo-e):hover {
+  background: color-mix(in srgb, var(--c) 26%, var(--float));
+}
+.rd :is(.kal-chip, .kal-ev, .kal-mo-e).on {
+  background: var(--c);
+  color: #fff;
+  opacity: 1;
+}
+.rd :is(.kal-ev, .kal-mo-e).on .kal-ev-m,
+.rd .kal-mo-e.on .rd-mono {
+  color: rgba(255, 255, 255, 0.85);
+}
+.rd .kal-now {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 2px;
+  background: var(--red, #e5484d);
+  z-index: 2;
+  pointer-events: none;
+}
+.rd .kal-now::before {
+  content: "";
+  position: absolute;
+  left: -4px;
+  top: -3px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: inherit;
+}
+
+/* month */
+.rd .kal-mo {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  grid-template-rows: auto repeat(6, minmax(0, 1fr));
+  flex: 1;
+  min-height: 0;
+}
+.rd .kal-mo-w {
+  font-size: var(--t-meta);
+  color: var(--ink3);
+  padding: 8px 10px 6px;
+  border-bottom: 1px solid var(--hair);
+}
+.rd .kal-mo-d {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 4px;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  border-bottom: 1px solid var(--hair);
+  border-left: 1px solid var(--hair);
+}
+.rd .kal-mo-d:nth-child(7n + 1) {
+  border-left: none;
+}
+.rd .kal-mo-d.out {
+  background: var(--soft);
+}
+.rd .kal-mo-d.out .kal-mo-n {
+  color: var(--ink3);
+}
+.rd .kal-mo-n {
+  align-self: flex-start;
+  font-size: 12px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  padding: 1px 6px;
+  border-radius: 999px;
+}
+.rd .kal-mo-n:hover {
+  background: var(--hover);
+}
+.rd .kal-mo-d.today .kal-mo-n {
+  background: var(--blue);
+  color: #fff;
+}
+.rd .kal-mo-e {
+  display: flex;
+  gap: 5px;
+  padding: 1px 6px;
+  min-width: 0;
+  background: transparent;
+  box-shadow: none;
+}
+.rd .kal-mo-e.all {
+  background: color-mix(in srgb, var(--c) 16%, var(--float));
+  box-shadow: inset 2px 0 0 var(--c);
+}
+.rd .kal-mo-e .rd-mono {
+  color: var(--ink3);
+  font-size: 10.5px;
+}
+.rd .kal-mo-more {
+  align-self: flex-start;
+  font-size: 11px;
+  color: var(--ink3);
+  padding: 0 6px;
+}
+
+/* inspector */
+.rd .kal-i {
+  gap: 8px;
+}
+.rd .kal-i-h {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+.rd .kal-i-h .rd-h2 {
+  font-size: 16px;
+  overflow-wrap: anywhere;
+}
+.rd .kal-i-w {
+  font-size: var(--t-meta);
+  color: var(--ink2);
+  padding: 0 6px;
+}
+.rd .kal-i-acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 4px 6px;
+}
+.rd .kal-i-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--t-meta);
+  color: var(--ink2);
+  padding: 2px 6px;
+  min-width: 0;
+}
+.rd .kal-i-sec {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding-top: 8px;
+  border-top: 1px solid var(--hair);
+}
+.rd .kal-i-sec > .rd-lbl {
+  padding: 0 6px 2px;
+}
+.rd .kal-i-desc {
+  font-size: var(--t-meta);
+  color: var(--ink2);
+  padding: 8px 6px 0;
+  overflow-wrap: anywhere;
+  line-height: 1.5;
+}
+.rd .kal-no {
+  color: var(--ink3);
+  text-decoration: line-through;
+}
