@@ -6,6 +6,7 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react"
 import type { AreaLook } from "../areas.ts";
 import { AreaLine, Avatar, Button, Chip, Icon, IconButton, IconSwap, JeffAvatar, LinkButton, Logo, Tabs, Tag, Toast, WorkDot, type JeffMode } from "../ui.tsx";
 import { CardBody, SessionActions } from "./Cards.tsx";
+import { replyTarget } from "./reply.ts";
 import { age, doneStatus, outcome, outcomeText, shelfTip, WORDS, type Item, type Outcome } from "./model.ts";
 import { act, patch, reopen, undo, unsnoozeAll, useEin, type ItemState } from "./store.ts";
 
@@ -426,6 +427,17 @@ export function Eingang(p: EingangProps) {
               {icons}
             </footer>
           );
+          // A Buzz message or a mail: Antworten first (opens it with the reply composer focused), then the original.
+          if (!x.session && replyTarget(x))
+            return (
+              <footer className="rd-card-f">
+                <Button size="sm" variant="primary" onClick={() => p.onFocus(x.id)}>
+                  Antworten
+                </Button>
+                {main}
+                {icons}
+              </footer>
+            );
           // A session's answer: Antworten first (primary), opening the session second.
           return x.session && x.opens ? <SessionActions id={x.session} onReply={() => p.onFocus(x.id)} secondary={main} fallback={plain}>{icons}</SessionActions> : plain;
         })()}

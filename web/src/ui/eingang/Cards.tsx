@@ -134,9 +134,9 @@ function HMsg({ m }: { m: Msg }) {
             {m.at}
           </span>
         </div>
-        <span className="rd-i2" style={{ whiteSpace: "pre-wrap" }}>
-          {m.text}
-        </span>
+        <div className="rd-i2 rd-hmt">
+          <Rich text={m.text} />
+        </div>
       </div>
     </div>
   );

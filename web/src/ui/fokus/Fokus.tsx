@@ -10,7 +10,8 @@ import { useQuickAnswer } from "../views/QuickAnswer.tsx";
 import { CardBody, preparedHtml } from "../eingang/Cards.tsx";
 import type { Item } from "../eingang/model.ts";
 import { shelfTip } from "../eingang/model.ts";
-import { info, patch, stOf, useEin } from "../eingang/store.ts";
+import { holdReply, info, patch, stOf, useEin } from "../eingang/store.ts";
+import { replyTarget } from "../eingang/reply.ts";
 
 /** Quick asks under the margin thread, per kind. They are requests to Jeff (or local edits), not content. */
 const SUGGEST: Partial<Record<string, string[]>> = { mail: ["Kürzer", "Förmlicher"], update: ["Kürzer"], chat: ["Kürzer"] };
@@ -91,9 +92,15 @@ export function Fokus({ it, areas, user, agent, onClose, onAct, onOpen, onSessio
   const q = useQuickAnswer(ses);
   const toSes = !!ses && (ses.state === "replied" || ses.state === "waiting") && !q.approval;
   const sesWho = ses?.harness.startsWith("t3") ? "T3" : agent;
+  // A Buzz message or a mail: the composer answers it right there (Buzz as Alex's own account, mail from
+  // his mailbox), held 8 s with undo. Asking Jeff about it stays one click away ("Mit Jeff").
+  const direct = toSes ? null : replyTarget(it);
+  const [askJeff, setAskJeff] = useState(false);
+  const toPlace = !!direct && !askJeff;
   const send = (t: string) => {
     setText("");
     if (toSes) return (q.send(t), close());
+    if (toPlace && direct) return (close(), setTimeout(() => holdReply(it, direct.label, () => direct.send(t)), 160));
     void focSay(ctx, t);
   };
   const act = (kind: "act" | "done" | "later") => {
@@ -304,7 +311,7 @@ export function Fokus({ it, areas, user, agent, onClose, onAct, onOpen, onSessio
               </div>
               </JumpContext.Provider>
               </DraftContext.Provider>
-              <div className="rd-fpin">{f.conf ? bottom : <Composer placeholder={toSes ? `Antwort an ${sesWho}` : `Frag ${agent}`} value={text} onChange={setText} onSend={send} multiline autoFocus className="rd-fcomp" label={toSes ? `Antwort an ${sesWho}` : `Nachricht an ${agent}`} disabled={f.busy || q.busy} />}</div>
+              <div className="rd-fpin">{f.conf ? bottom : <Composer placeholder={toSes ? `Antwort an ${sesWho}` : toPlace ? direct!.placeholder : `Frag ${agent}`} value={text} onChange={setText} onSend={send} multiline autoFocus className="rd-fcomp" label={toSes ? `Antwort an ${sesWho}` : toPlace ? direct!.placeholder : `Nachricht an ${agent}`} disabled={f.busy || q.busy} tool={direct ? <button type="button" className={"rd-hpick" + (askJeff ? "" : " t3")} onClick={() => setAskJeff(!askJeff)} aria-pressed={!askJeff} data-tip={askJeff ? `Zurück zur Antwort an ${direct.who}` : `Stattdessen ${agent} fragen`}>{askJeff ? agent : direct.network}</button> : undefined} />}</div>
             </div>
           </div>
         </article>

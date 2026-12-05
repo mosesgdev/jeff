@@ -114,6 +114,7 @@ async function send(boxId: string, b: SendBody) {
   let threadId: string | undefined;
   let inReplyTo: string | null = null;
   let refs: string | null = null;
+  let from = box.email;
   if (b.reply) {
     const t = threadRow(box.id, b.reply.thread);
     if (!t) throw new HttpError(404, "unknown thread");
@@ -123,6 +124,12 @@ async function send(boxId: string, b: SendBody) {
     subject = subject || reSubject(t.subject || "");
     inReplyTo = last?.message_id ?? null;
     refs = last?.refs ?? null;
+    // Reply from the address the mail went to (info@ instead of me@), when it is one of this
+    // mailbox's domain; Gmail sends it under the account's own address if that alias is not set up.
+    const dom = box.email.split("@")[1]?.toLowerCase();
+    const lastIn = [...msgs].reverse().find((m) => !m.is_me);
+    const got = lastIn ? addresses(`${lastIn.to_addrs ?? ""},${lastIn.cc_addrs ?? ""}`) : [];
+    from = got.find((a) => a === box.email.toLowerCase()) ?? got.find((a) => dom && a.endsWith("@" + dom)) ?? box.email;
     if (b.reply.quote !== false && last) text = `${body.trimEnd()}\n\n${quoted(last)}`;
   } else if (b.forward) {
     const m = (threadMessages(box.id, b.forward.thread) as any[]).find((x) => x.id === b.forward!.message);
@@ -134,7 +141,7 @@ async function send(boxId: string, b: SendBody) {
   if (!subject.trim()) throw new HttpError(400, "Betreff fehlt");
   if (!text.trim()) throw new HttpError(400, "Die Mail ist leer");
   if (files.reduce((n, f) => n + f.data.length, 0) > 24e6) throw new HttpError(413, "Anhänge zusammen über 24 MB");
-  const raw = rawMail({ from: box.email, to, cc, bcc, subject, body: text, inReplyTo, refs, files });
+  const raw = rawMail({ from, to, cc, bcc, subject, body: text, inReplyTo, refs, files });
   const sent = await gmail(box.id, "messages/send", { method: "POST", body: threadId ? { raw, threadId } : { raw } });
   if (threadId) dropNote(box.id, threadId, "draft");
   void syncNow(box.id).catch(() => {});

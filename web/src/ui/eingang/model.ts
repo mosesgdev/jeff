@@ -20,7 +20,7 @@ export interface Msg {
 }
 
 export type Body =
-  | { k: "mail"; to: string; subject: string; text: string; history: Msg[] }
+  | { k: "mail"; to: string; /** The address a reply goes to. */ addr?: string; subject: string; text: string; history: Msg[] }
   | { k: "chat"; channel: string; network: string; history: Msg[]; draft?: string; bullets?: string[]; /** A direct chat (no #channel). */ dm?: boolean }
   | { k: "update"; top: string; groups: [string, [string, string][]][]; channel?: string; network: string }
   | { k: "ticket"; key: string; name: string; rows: [string, string, string][]; comment?: string; note?: string }
@@ -119,7 +119,7 @@ export function fromMail(t: MailThread, area?: string): Item {
     action: "Original öffnen",
     sends: false,
     opens: true,
-    body: { k: "mail", to: t.last_from, subject: /^(re|aw):/i.test(t.subject) ? t.subject : `Re: ${t.subject}`, text: "", history: [{ author: t.last_from, at: hhmm(since), text: plain(t.snippet) }] },
+    body: { k: "mail", to: t.last_from, addr: t.last_addr, subject: /^(re|aw):/i.test(t.subject) ? t.subject : `Re: ${t.subject}`, text: "", history: [{ author: t.last_from, at: hhmm(since), text: plain(t.snippet) }] },
     open: { to: "mail", box: t.box, thread: t.id },
   };
 }
@@ -256,7 +256,7 @@ export function outcome(it: Item, d: Done): Outcome {
   const b = it.body;
   if (b.k === "update") return b.channel ? { icon: "reply", pre: "Update in ", target: b.channel, post: " gepostet", at, link: "place" } : { icon: "reply", pre: "Update an ", target: it.where, post: " gesendet", at, link: "place" };
   if (b.k === "mail") return { icon: "reply", pre: "Geantwortet an ", target: b.to, at, link: "place" };
-  if (b.k === "chat") return it.sends && b.network === "WhatsApp" ? { icon: "reply", pre: "Geantwortet an ", target: b.channel, at, link: "place" } : { icon: "reply", pre: "In ", target: b.channel, post: " gepostet", at, link: "place" };
+  if (b.k === "chat") return (it.sends && b.network === "WhatsApp") || b.dm ? { icon: "reply", pre: "Geantwortet an ", target: b.channel, at, link: "place" } : { icon: "reply", pre: "In ", target: b.channel, post: " gepostet", at, link: "place" };
   if (b.k === "ticket") return { icon: "ticket", pre: "", target: b.key || "Ticket", post: " geändert", at, link: "place" };
   if (b.k === "decision") return { icon: "branch", pre: "Entschieden: " + (d.decided ?? ""), at };
   if (b.k === "meeting") return { icon: "doc", pre: "Vorbereitung gesichert", at };

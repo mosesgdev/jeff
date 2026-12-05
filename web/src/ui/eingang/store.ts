@@ -214,6 +214,22 @@ export function notice(t: Omit<ToastState, "t0">, ms = 8000) {
   }, ms);
 }
 
+/** A reply Alex typed on a card (Buzz as his own account, mail from his mailbox): the item is done at
+ *  once, the reply leaves after 8 s unless he undoes it. On failure the item comes back with the reason. */
+export function holdReply(it: Item, label: string, run: () => Promise<unknown>) {
+  const prev = stOf(it.id);
+  patch(it.id, { done: { kind: "act", at: clock() }, doneAt: Date.now(), snap: it });
+  const t = window.setTimeout(
+    () =>
+      void run().catch((e) => {
+        patch(it.id, { done: prev.done, doneAt: prev.doneAt });
+        info(`Nicht gesendet: ${e?.message ?? e}`, 8000);
+      }),
+    8000,
+  );
+  notice({ id: it.id, kind: "act", text: label, onUndo: () => (clearTimeout(t), patch(it.id, { done: prev.done, doneAt: prev.doneAt })) });
+}
+
 /** Done (main action or put away) or later, held with undo. */
 export function act(it: Item, kind: DoneKind | "later") {
   commit();
