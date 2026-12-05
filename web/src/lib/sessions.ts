@@ -2,6 +2,7 @@
 import { useSyncExternalStore } from "react";
 import { get, post } from "./api.ts";
 import { onLive } from "./live.ts";
+import { setSessionNamer } from "./preview.ts";
 
 /** See server/sessions/types.ts: replied = Jeff answered and waits for Alex; done = closed. */
 export type SessionState = "idle" | "running" | "waiting" | "replied" | "done" | "failed";
@@ -40,6 +41,11 @@ function upsert(s: Session) {
   list = [s, ...list.filter((x) => x.id !== s.id)].sort((a, b) => b.updatedAt - a.updatedAt);
   changed();
 }
+
+setSessionNamer((native) => {
+  const s = list.find((x) => x.native === native || x.id.endsWith("~" + native));
+  return s ? { id: s.id, title: s.title } : null;
+});
 
 let started = false;
 function start() {

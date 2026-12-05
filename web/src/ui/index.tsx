@@ -330,6 +330,7 @@ function Frame({ ws }: { ws: JeffConfig }) {
   // list, or the page in Jeff's browser.
   const jump = async (j: Jump) => {
     const n = Date.now();
+    if (j.to === "session") return toSession(j.id);
     if (j.to === "url") {
       const sh = shell();
       if (!sh) return void window.open(j.url, "_blank", "noreferrer");

@@ -9,10 +9,11 @@ import { createPortal } from "react-dom";
 import ReactMarkdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { mediaUrl } from "../../../lib/hermes.ts";
+import { sessionRefs } from "../../../lib/preview.ts";
 import { Icon, Logo } from "../../ui.tsx";
 
 /** Where a row leads; the page around the chat decides how to get there. */
-export type Jump = { to: "buzz"; channel: string; thread?: string } | { to: "mail"; from?: string; text?: string } | { to: "url"; url: string; title?: string };
+export type Jump = { to: "buzz"; channel: string; thread?: string } | { to: "session"; id: string } | { to: "mail"; from?: string; text?: string } | { to: "url"; url: string; title?: string };
 export const JumpContext = createContext<((j: Jump) => void) | null>(null);
 
 /** How a Markdown image's src is fetched: a T3 session's local paths (/Users/…) come from its machine. */
@@ -154,12 +155,25 @@ function CodeBlock({ children }: { children?: ReactNode }) {
   );
 }
 
-const MD: Components = {
-  a: ({ href, children }) => (
-    <a href={href} target="_blank" rel="noreferrer">
+/** A reference to another session: a chip with its title that opens it. */
+function SessionChip({ id, children }: { id: string; children: ReactNode }) {
+  const jump = useContext(JumpContext);
+  return (
+    <button type="button" className="rd-seschip" onClick={() => jump?.({ to: "session", id })} disabled={!jump} title="Session öffnen">
       {children}
-    </a>
-  ),
+    </button>
+  );
+}
+
+const MD: Components = {
+  a: ({ href, children }) =>
+    href?.startsWith("#ses:") ? (
+      <SessionChip id={decodeURIComponent(href.slice(5))}>{children}</SessionChip>
+    ) : (
+      <a href={href} target="_blank" rel="noreferrer">
+        {children}
+      </a>
+    ),
   pre: ({ children }) => <CodeBlock>{children}</CodeBlock>,
   img: ({ src, alt }) => (typeof src === "string" ? <MdMedia src={src} alt={alt ?? ""} /> : null),
 };
@@ -268,7 +282,8 @@ function Row({ kind, a }: { kind: "view" | "browser"; a: Attrs }) {
 }
 
 /** One answer: text and files in order, then the rows (sources) together at the end. */
-export const Rich = memo(function Rich({ text }: { text: string }) {
+export const Rich = memo(function Rich({ text: raw }: { text: string }) {
+  const text = sessionRefs(raw, (title, id) => (id ? `[${title.replace(/[[\]]/g, "")}](#ses:${encodeURIComponent(id)})` : `„${title}“`));
   const blocks = splitAnswer(text);
   const rows = blocks.filter((b): b is Extract<Block, { k: "row" }> => b.k === "row");
   return (

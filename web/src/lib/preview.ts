@@ -2,7 +2,7 @@
 // marks, no code fences, one line.
 export function cleanPreview(t?: string | null): string {
   if (!t) return "";
-  return t
+  return sessionRefs(t, (title) => `„${title}“`)
     .replace(/::(view|browser)\{[^}]*\}?/g, "")
     .replace(/::(view|browser)\{.*$/g, "")
     .replace(/MEDIA:\s*\S+/g, "")
@@ -22,4 +22,17 @@ export function choicesOf(t?: string | null): string[] {
   if (!m) return [];
   const c = [m[1], m[2]].map((s) => s.trim().replace(/[?.!,]+$/, ""));
   return c.every((s) => s && s.split(" ").length <= 4) ? c.map((s) => s[0].toUpperCase() + s.slice(1)) : [];
+}
+
+/* ---------- references to other sessions ---------- */
+/** Hermes writes another session as `@session:<profile>/<id>`. Nobody should see that id: it becomes the
+ *  session's title (lists) or a chip that opens it (Markdown, see Rich). */
+const SES_REF = /@session:[\w.-]+\/([\w.-]+)/g;
+let namer: (native: string) => { id: string; title: string } | null = () => null;
+export const setSessionNamer = (f: typeof namer) => void (namer = f);
+export function sessionRefs(t: string, as: (title: string, id: string | null) => string) {
+  return t.replace(SES_REF, (_m, native: string) => {
+    const s = namer(native);
+    return as(s?.title ?? "eine andere Session", s?.id ?? null);
+  });
 }
