@@ -227,8 +227,7 @@ struct Transcript<Empty: View>: View {
                 }
               }
             } else {
-              Text(md(l.text)).font(T.body).foregroundStyle(T.ink).textSelection(.enabled)
-                .frame(maxWidth: .infinity, alignment: .leading)
+              MarkdownText(text: l.text)
             }
           }
           if working { Text("Jeff arbeitet …").font(T.meta).foregroundStyle(T.ink3) }
@@ -242,10 +241,6 @@ struct Transcript<Empty: View>: View {
       .onChange(of: lines.count) { withAnimation { proxy.scrollTo("end") } }
       .onAppear { proxy.scrollTo("end") }
     }
-  }
-
-  private func md(_ s: String) -> AttributedString {
-    (try? AttributedString(markdown: s, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace))) ?? AttributedString(s)
   }
 }
 

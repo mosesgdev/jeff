@@ -89,7 +89,7 @@ struct SessionView: View {
     if let s = store.sessions.first(where: { $0.id == id }) {
       Transcript(lines: lines ?? [], working: busy || s.state == .running, waiting: s.state == .waiting ? s : nil, error: error) {
         VStack(alignment: .leading, spacing: 8) {
-          if lines == nil, let p = s.preview, !p.isEmpty { Text(p).font(T.body).foregroundStyle(T.ink) }
+          if lines == nil, let p = s.preview, !p.isEmpty { MarkdownText(text: p) }
           if lines == nil && s.isT3 { Text("Den Verlauf einer T3-Session gibt es auf dem iPhone noch nicht.").font(T.meta).foregroundStyle(T.ink2) }
         }
       }

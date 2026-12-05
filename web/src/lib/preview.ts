@@ -7,6 +7,12 @@ export function cleanPreview(t?: string | null): string {
     .replace(/::(view|browser)\{.*$/g, "")
     .replace(/MEDIA:\s*\S+/g, "")
     .replace(/```\w*/g, "")
+    // tables: no rule rows, cells separated by a dot
+    .replace(/^\s*\|?[\s:|-]*-{3,}[\s:|-]*\|?\s*$/gm, "")
+    .replace(/\|(\s*:?-{3,}:?\s*\|)+/g, "|")
+    .replace(/\s*\|\s*/g, " · ")
+    .replace(/( · )+/g, " · ")
+    .replace(/^ · | · $/gm, "")
     .replace(/[*_`#>]+/g, "")
     .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")
     .replace(/\s+/g, " ")
