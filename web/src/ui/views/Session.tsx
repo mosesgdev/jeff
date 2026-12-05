@@ -373,19 +373,7 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
             stop={running ? stop : undefined}
             live={s && !peek ? { ask: (t) => (hermes ? askAndWait(s.native, t) : askSession(id, t)), session: id, context: `Session „${s.title}“${t3 ? " (T3 Code)" : ""}` } : undefined}
             above={
-              pr && !atts.length ? (
-                <a className="rd-prcard" href={pr.url} target="_blank" rel="noreferrer">
-                  <Icon name="branch" size={14} />
-                  <span className="rd-tr">
-                    PR #{pr.number}
-                    {pr.draft ? " · Entwurf" : pr.state === "MERGED" ? " · gemergt" : pr.state === "CLOSED" ? " · geschlossen" : " · offen"}
-                  </span>
-                  {pr.checks && <span className={"rd-prc " + pr.checks}>{pr.checks === "pass" ? "Checks grün" : pr.checks === "fail" ? "Checks rot" : "Checks laufen"}</span>}
-                  <span className="rd-sp" />
-                  <span className="rd-i3">Auf GitHub</span>
-                  <Icon name="ext" size={12} />
-                </a>
-              ) : (atts.length > 0 || uploading.length > 0) && (
+              (atts.length > 0 || uploading.length > 0) && (
                 <div className="rd-achips">
                   {uploading.map((n, k) => (
                     <span key={"u" + k} className="rd-achip" title={n}>

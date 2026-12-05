@@ -1,11 +1,36 @@
-// GPT Live (calling Jeff) through OpenAI. The key (JEFF_OPENAI_KEY, loaded by scripts/serve.sh from
-// 1Password) stays on mini1: for a live conversation the page sends its WebRTC offer here; this server opens the GPT-Live session with OpenAI and hands back the answer
+// Dictation (local whisper.cpp on mini1) and GPT Live (OpenAI, calling Jeff). The OpenAI key
+// (JEFF_OPENAI_KEY, loaded by scripts/serve.sh from 1Password) stays on mini1: for a live conversation the
+// page sends its WebRTC offer here; this server opens the GPT-Live session with OpenAI and hands back the answer
 // SDP. The voice model delegates every real question to Jeff (client delegation): the page asks Jeff's
 // Hermes session and speaks his answer (web/src/lib/gptlive.ts).
+import { execFile } from "node:child_process";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { homedir, tmpdir } from "node:os";
+import { join } from "node:path";
+import { promisify } from "node:util";
 import { HttpError, route } from "../core/http.ts";
+
+const run = (cmd: string, args: string[]) => promisify(execFile)(cmd, args, { timeout: 300_000, maxBuffer: 16 << 20 });
 
 const API = "https://api.openai.com/v1";
 const LIVE_MODEL = process.env.JEFF_LIVE_MODEL ?? "gpt-live-1.1";
+const BIN = "/opt/homebrew/bin";
+const WHISPER_MODEL = process.env.JEFF_WHISPER_MODEL ?? join(homedir(), "tools/whisper-models/ggml-large-v3-turbo-q5_0.bin");
+
+/** whisper.cpp wants 16 kHz mono WAV: ffmpeg converts, whisper-cli writes the text. */
+async function transcribeLocal(audio: Buffer, lang: string) {
+  const dir = await mkdtemp(join(tmpdir(), "jeff-diktat-"));
+  try {
+    await writeFile(join(dir, "in"), audio);
+    await run(`${BIN}/ffmpeg`, ["-hide_banner", "-loglevel", "error", "-i", join(dir, "in"), "-ar", "16000", "-ac", "1", join(dir, "a.wav")]);
+    await run(`${BIN}/whisper-cli`, ["-m", WHISPER_MODEL, "-l", lang, "-nt", "-np", "-otxt", "-of", join(dir, "out"), join(dir, "a.wav")]);
+    return (await readFile(join(dir, "out.txt"), "utf8")).replace(/\s+/g, " ").trim();
+  } catch (e) {
+    throw new HttpError(500, `Diktat lokal fehlgeschlagen: ${(e as Error).message.split("\n")[0]}`);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+}
 
 function key() {
   const k = (process.env.JEFF_OPENAI_KEY ?? "").trim();
@@ -30,6 +55,16 @@ const LIVE_INSTRUCTIONS = `Du bist die Stimme von Jeff, dem persönlichen Assist
 - Wenn Jeff etwas fragt oder eine Entscheidung braucht, stelle Alex genau diese Frage.`;
 
 export function voiceRoutes() {
+  /** Dictation: raw audio in (webm/ogg/mp4/wav), text out. Transcribed here on mini1 with whisper.cpp,
+   *  no key and nothing leaves the machine. */
+  route("POST", "/api/voice/transcribe", async (req) => {
+    const chunks: Buffer[] = [];
+    for await (const c of req) chunks.push(c as Buffer);
+    const audio = Buffer.concat(chunks);
+    if (audio.length < 800) return { text: "" };
+    return { text: await transcribeLocal(audio, req.query.get("lang") || "auto") };
+  });
+
   /** A GPT-Live conversation: the page's WebRTC offer in, OpenAI's answer out. */
   route("POST", "/api/voice/live", async (req) => {
     const k = key();
