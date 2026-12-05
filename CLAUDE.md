@@ -8,9 +8,10 @@ Read README.md and docs/ARCHITECTURE.md first.
 - The MacBook app (`~/Applications/Jeff (neu).app`) loads it through `scripts/tunnel.sh` (ssh -L 4410).
 - The old Jeff (legacy-app-v2, port 4310) stays untouched.
 
-## After every change: deploy so Alex sees it
+## After every change: merge to main and deploy so Alex sees it
 
-Alex wants to see each change in the MacBook app right away. After committing to `main`:
+Alex's standing rule: in this project, merge straight to `main` (no PR, no asking) and deploy to mini1
+right away, so the change shows in the MacBook app. After committing to `main`:
 
 ```bash
 git push origin main && scripts/deploy-mini1.sh
