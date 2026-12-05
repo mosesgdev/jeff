@@ -5,19 +5,21 @@
 import { useSyncExternalStore } from "react";
 
 /** `to`: the composer it belongs to (the one nearest the message, data-cid), "" = any. */
-export type Quote = { id: string; text: string; source: string; to: string };
+/** `note`: what Alex says about this quote (goes right under it). */
+export type Quote = { id: string; text: string; source: string; to: string; note?: string };
 
 let quotes: Quote[] = [];
 const subs = new Set<() => void>();
 const emit = () => subs.forEach((f) => f());
 
-export function addQuote(text: string, source: string, to = "") {
+export function addQuote(text: string, source: string, to = "", note = "") {
   const t = text.replace(/ /g, " ").replace(/[ \t]+\n/g, "\n").replace(/\n{3,}/g, "\n\n").trim();
   if (!t || quotes.some((q) => q.text === t && q.source === source)) return;
-  quotes = [...quotes, { id: Math.random().toString(36).slice(2, 10), text: t.slice(0, 8000), source, to }];
+  quotes = [...quotes, { id: Math.random().toString(36).slice(2, 10), text: t.slice(0, 8000), source, to, ...(note.trim() ? { note: note.trim() } : {}) }];
   emit();
 }
 export const removeQuote = (id: string) => ((quotes = quotes.filter((q) => q.id !== id)), emit());
+export const setNote = (id: string, note: string) => ((quotes = quotes.map((q) => (q.id === id ? { ...q, note: note.trim() || undefined } : q))), emit());
 export const clearQuotes = () => quotes.length && ((quotes = []), emit());
 /** A composer's quotes: those meant for it and those for any. */
 export const quotesFor = (all: Quote[], cid: string) => all.filter((q) => !q.to || q.to === cid || !document.querySelector(`[data-cid="${q.to}"]`));
@@ -35,15 +37,17 @@ export function useQuotes() {
   );
 }
 
-/** The message with the quotes before Alex's words: one Markdown blockquote per quote, its source under it. */
+/** The message with the quotes before Alex's words: one Markdown blockquote per quote, its source under it,
+ *  then Alex's note on it. */
 export function withQuotes(text: string, qs: Quote[]) {
   if (!qs.length) return text;
-  const block = qs.map((q) => q.text.split("\n").map((l) => `> ${l}`).join("\n") + `\n> — ${q.source}`).join("\n\n");
+  const block = qs.map((q) => q.text.split("\n").map((l) => `> ${l}`).join("\n") + `\n> — ${q.source}` + (q.note ? `\n\n${q.note}` : "")).join("\n\n");
   return text.trim() ? `${block}\n\n${text}` : block;
 }
 
 /* ---------- the "Zitieren" button over a selection ---------- */
-export type Offer = { x: number; y: number; text: string; source: string; to: string } | null;
+/** A fresh selection to quote, or (`edit`) a collected quote reopened from its card. */
+export type Offer = { x: number; y: number; text: string; source: string; to: string; edit?: string; note?: string; below?: boolean } | null;
 let offer: Offer = null;
 const osubs = new Set<() => void>();
 const setOffer = (o: Offer) => ((offer = o), osubs.forEach((f) => f()));
@@ -52,10 +56,15 @@ export const useOffer = () =>
     (f) => (osubs.add(f), () => osubs.delete(f)),
     () => offer,
   );
-export const takeOffer = () => {
-  if (offer) addQuote(offer.text, offer.source, offer.to);
+export const takeOffer = (note = "") => {
+  if (offer?.edit) setNote(offer.edit, note);
+  else if (offer) addQuote(offer.text, offer.source, offer.to, note);
   setOffer(null);
 };
+/** Reopens a collected quote over its card, to change its note or delete it. */
+export function editQuote(q: Quote, at: DOMRect) {
+  setOffer({ x: at.left + at.width / 2, y: at.top, text: q.text, source: q.source, to: q.to, edit: q.id, note: q.note ?? "" });
+}
 export const dropOffer = () => offer && setOffer(null);
 
 /* ---------- replying from the popover: the composer the quote belongs to sends it ---------- */
@@ -68,7 +77,7 @@ export function offerSender(cid: string, send: (text: string) => void) {
 /** Replies to the offered selection right away: it is quoted, the composer sends quote and text. */
 export function replyToOffer(text: string) {
   const o = offer;
-  if (!o) return false;
+  if (!o || o.edit) return false;
   const send = senders.get(o.to) ?? [...senders.values()][0];
   if (!send) return false;
   addQuote(o.text, o.source, o.to);
@@ -113,13 +122,13 @@ export function watchSelections() {
   if (started) return;
   started = true;
   document.addEventListener("mouseup", (e) => {
-    if ((e.target as HTMLElement)?.closest?.(".rd-qpop")) return;
+    if ((e.target as HTMLElement)?.closest?.(".rd-qpop, .rd-quote")) return;
     setTimeout(() => look(document), 0);
   });
   document.addEventListener("keyup", (e) => e.shiftKey && look(document));
   // Typing in the popover's field moves the selection away: that must not close it.
   const inPop = () => !!(document.activeElement as HTMLElement | null)?.closest?.(".rd-qpop");
-  document.addEventListener("selectionchange", () => document.getSelection()?.isCollapsed && !offerInFrame && !inPop() && dropOffer());
+  document.addEventListener("selectionchange", () => document.getSelection()?.isCollapsed && !offerInFrame && !inPop() && !offer?.edit && dropOffer());
   document.addEventListener("scroll", (e) => !(e.target as HTMLElement)?.closest?.(".rd-qpop") && dropOffer(), true);
 }
 let offerInFrame = false;

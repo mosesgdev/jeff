@@ -12,7 +12,7 @@ import {
   UserMultipleIcon, WhatsappIcon, SidebarRightIcon, BrainIcon, Clock01Icon, MagicWand01Icon, UserGroupIcon,
   MailReplyAll01Icon, ArrowTurnForwardIcon, PencilEdit02Icon, SparklesIcon, Upload01Icon, Image01Icon,
 } from "@hugeicons/core-free-icons";
-import { composerOf, dropOffer, offerSender, quotesFor, replyToOffer, removeQuote, takeOffer, takeQuotes, useOffer, useQuotes, withQuotes } from "../lib/quotes.ts";
+import { composerOf, dropOffer, editQuote, offerSender, quotesFor, replyToOffer, removeQuote, takeOffer, takeQuotes, useOffer, useQuotes, withQuotes } from "../lib/quotes.ts";
 import { clipToFile, shell, type ClipEntry, type ShellApi } from "../lib/api.ts";
 import { JAV } from "./jeffAvatar.ts";
 import { LOGO_NAME, LOGO_SVG } from "./logos.ts";
@@ -486,13 +486,14 @@ export function Composer({
       {quotes.length > 0 && (
         <div className="rd-quotes" aria-label="Zitate für die nächste Nachricht">
           {quotes.map((q) => (
-            <span key={q.id} className="rd-quote" title={q.text}>
+            <div key={q.id} className="rd-quote" role="button" tabIndex={0} title="Notiz ändern oder Zitat löschen" onClick={(e) => editQuote(q, e.currentTarget.getBoundingClientRect())} onKeyDown={(e) => e.key === "Enter" && editQuote(q, e.currentTarget.getBoundingClientRect())}>
               <span className="rd-quote-t">{q.text.replace(/\s+/g, " ")}</span>
+              {q.note ? <span className="rd-quote-n">{q.note}</span> : <span className="rd-quote-add">Notiz</span>}
               <span className="rd-quote-s">{q.source}</span>
-              <button type="button" aria-label="Zitat entfernen" onClick={() => removeQuote(q.id)}>
-                <Icon name="x" size={11} />
+              <button type="button" aria-label="Zitat entfernen" onClick={(e) => (e.stopPropagation(), removeQuote(q.id))}>
+                <Icon name="x" size={10} />
               </button>
-            </span>
+            </div>
           ))}
         </div>
       )}
@@ -791,26 +792,31 @@ function ClipPicker({ api, canFiles, onClose, onText, onFiles }: { api: NonNulla
 }
 
 /* ---------- quoting ---------- */
-/** Over selected text in a message (as in Claude): the quote, a field to answer it right away (Enter sends
- *  quote and answer from the composer it belongs to), and a button that stacks it for a bundled message. */
+/** Over selected text in a message (as in Claude): the quote, a note on it and a button that collects it
+ *  (Enter does the same; ⌘Enter sends quote and note right away from the composer it belongs to). Clicking a
+ *  collected quote's card opens it here again: change the note, or delete it. */
 export function QuoteLayer() {
   const o = useOffer();
   const [t, setT] = useState("");
   const [err, setErr] = useState("");
-  useEffect(() => (setT(""), setErr("")), [o?.text]);
+  const field = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    setT(o?.note ?? "");
+    setErr("");
+    if (o?.edit) requestAnimationFrame(() => field.current?.focus());
+  }, [o?.text, o?.edit]);
   if (!o) return null;
   const w = 380;
   const left = Math.max(8, Math.min(o.x - w / 2, window.innerWidth - w - 8));
   const above = o.y > 150;
   const add = () => {
     const to = o.to;
-    takeOffer();
+    takeOffer(t);
     window.getSelection()?.removeAllRanges();
     composerOf(to)?.focus();
   };
-  const send = () => {
-    if (!t.trim()) return add();
-    if (!replyToOffer(t.trim())) return setErr("Hier gibt es kein Eingabefeld zum Senden.");
+  const sendNow = () => {
+    if (!t.trim() || !replyToOffer(t.trim())) return add();
     window.getSelection()?.removeAllRanges();
   };
   return (
@@ -818,17 +824,23 @@ export function QuoteLayer() {
       <blockquote className="rd-qpop-q">{o.text.replace(/\s+/g, " ").trim()}</blockquote>
       <div className="rd-qpop-r">
         <input
+          ref={field}
           value={t}
           onChange={(e) => setT(e.target.value)}
           onKeyDown={(e) => {
-            if (e.key === "Enter" && !e.nativeEvent.isComposing) (e.preventDefault(), send());
+            if (e.key === "Enter" && !e.nativeEvent.isComposing) (e.preventDefault(), e.metaKey || e.ctrlKey ? sendNow() : add());
             if (e.key === "Escape") (e.preventDefault(), dropOffer());
           }}
-          placeholder="Antwort schreiben"
-          aria-label="Antwort auf das Zitat"
+          placeholder={o.edit ? "Notiz zum Zitat" : "Antwort schreiben"}
+          aria-label="Notiz zum Zitat"
         />
-        <button type="button" className="rd-qpop-add" aria-label="Zu den Zitaten" data-tip="Zu den Zitaten (gebündelt senden)" onClick={add}>
-          <Icon name="quote" size={16} />
+        {o.edit && (
+          <button type="button" className="rd-qpop-add" aria-label="Zitat löschen" data-tip="Zitat löschen" onClick={() => (removeQuote(o.edit!), dropOffer())}>
+            <Icon name="trash" size={16} />
+          </button>
+        )}
+        <button type="button" className="rd-qpop-add" aria-label={o.edit ? "Notiz speichern" : "Zu den Zitaten"} data-tip={o.edit ? "Speichern" : "Sammeln (⌘Enter sendet gleich)"} onClick={add}>
+          <Icon name={o.edit ? "check" : "quote"} size={16} />
         </button>
       </div>
       {err && <div className="rd-qpop-e">{err}</div>}
