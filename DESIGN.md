@@ -51,7 +51,7 @@ Three planes, always in this order of attention:
 | Plane | Token | What it holds |
 | :--- | :--- | :--- |
 | **Ground** | `--ground` (tinted per Bereich) | The whole window, edge to edge. Wallpaper lives here and is never boxed in. |
-| **Rail** | `--float` pills, `--railink` | Navigation, floating on the ground: Jeff stands free at the top, the Eingang and the Bereiche share one pill, the modules another, the user avatar sits alone below. No rail panel. |
+| **Rail** | `--float` pills, `--railink` | Navigation, floating on the ground in two pills: toggle, Jeff, Eingang and Bereiche in the top one; modules and the user menu in the bottom one. Nothing in the rail floats without a surface. No rail panel. |
 | **Stage** | no sheet; a feathered veil of `--stage` (`--stage-warm` on the Eingang) over a background | The one main thing, sitting straight on the ground. Readability comes from the veil, not from a card. |
 
 Floating surfaces in the shell (rail pills, the composer, the side column) use `--float` (the raised
@@ -63,7 +63,7 @@ Floating layers (Fokus, Jeff panel, menus, Aussehen) sit above with `--pshadow` 
 | Element | Size |
 | :--- | :--- |
 | Rail | 200px open, 64px collapsed (pills 52px wide, radius 26). Never hidden. On the Mac the first pill starts below the traffic lights, which sit on the ground. |
-| Jeff in the rail | at least 76px open, 56px collapsed |
+| Jeff in the rail | 76px open, 44px collapsed (inside the top pill) |
 | Window layout | 12px insets and gaps round rail, stage and aside. Composer pill radius 24, side cards radius 20. The same in every place, with or without a background. |
 | Eingang | list column 300px, cards column 520px, 64px apart, 110px top air |
 | Fokus card | 820px, radius 20 |
@@ -232,7 +232,8 @@ word that matters.
 
 **Aussehen.** Background (Ohne, Verlauf, Papier, Nacht, own picture or video), halftone, surfaces
 Solide / Glas / Klar, light/dark per place. The surface sets the stage veil: Solide 72% (some of the
-background shows), Glas the chosen opacity plus blur, Klar none. The readability guard keeps secondary text at 4.5:1 by
+background shows), Glas the chosen opacity, Klar none. The veil is never blurred; Glas blurs only panels
+and sheets. Halftone redraws wait until a slider rests and cap the dot count, so the app never stalls. The readability guard keeps secondary text at 4.5:1 by
 raising surface opacity or switching light/dark, and says "Für Lesbarkeit angepasst". New surfaces
 must read their colours from tokens so the guard and dark mode reach them.
 Aussehen changes colours and surfaces only. It never changes positions, sizes, paddings or the

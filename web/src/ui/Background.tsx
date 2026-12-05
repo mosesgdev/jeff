@@ -9,7 +9,9 @@ const mk = (w: number, h: number) => Object.assign(document.createElement("canva
 const RM = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 function halftone(x: CanvasRenderingContext2D, el: CanvasImageSource, ap: Look, W: number, H: number, dpr: number, ink: string, paper: string) {
-  const cell = Math.max(2, ap.dot) * dpr;
+  // At most ~420 cells across the diagonal: small dots on a big window otherwise mean several hundred
+  // thousand paths per redraw, which blocked the app for seconds on every slider step.
+  const cell = Math.max(Math.max(2, ap.dot) * dpr, Math.hypot(W, H) / 420);
   const a = (ap.ang * Math.PI) / 180;
   const con = ap.con / 100;
   const lw = Math.max(16, Math.round((W / cell) * 2));
@@ -165,7 +167,7 @@ export function Background({ k, ground, areaColor, stage, sig }: { k: string; gr
       const el = isV ? v : s.el;
       const { dim: _d, op: _o, gblur: _g, surf: _s, rail: _r, ...rest } = l;
       const sg = JSON.stringify([k, rest, s.url, W, H, dpr, ground]);
-      if (isV && l.ht && !v.paused) vt = window.setTimeout(() => requestAnimationFrame(() => render(true)), 83);
+      if (isV && l.ht && !v.paused) vt = window.setTimeout(() => requestAnimationFrame(() => render(true)), 200);
       if (!force && sg === last.current) return;
       if (!dims(el)[0]) return;
       last.current = sg;
@@ -215,11 +217,16 @@ export function Background({ k, ground, areaColor, stage, sig }: { k: string; gr
         /* a tainted or empty canvas: no guard */
       }
     };
-    raf = requestAnimationFrame(() => {
-      render(false);
-      const lm = lums.current[k];
-      if (lm && bgSource(k)) guardCalc(k, lm, lookOf(k).dark);
-    });
+    // A halftone redraw is expensive: while a slider moves, draw once it rests for a moment.
+    let dt = 0;
+    const run = () =>
+      (raf = requestAnimationFrame(() => {
+        render(false);
+        const lm = lums.current[k];
+        if (lm && bgSource(k)) guardCalc(k, lm, lookOf(k).dark);
+      }));
+    if (lookOf(k).ht && last.current) dt = window.setTimeout(run, 140);
+    else run();
     const onResize = () => {
       cancelAnimationFrame(raf);
       raf = requestAnimationFrame(() => render(false));
@@ -234,6 +241,7 @@ export function Background({ k, ground, areaColor, stage, sig }: { k: string; gr
     document.addEventListener("visibilitychange", onVis);
     return () => {
       cancelAnimationFrame(raf);
+      clearTimeout(dt);
       clearTimeout(vt);
       window.removeEventListener("resize", onResize);
       document.removeEventListener("visibilitychange", onVis);
