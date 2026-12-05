@@ -87,6 +87,12 @@ function Frame({ ws }: { ws: JeffConfig }) {
     window.addEventListener("keydown", key);
     return () => (offShell?.(), window.removeEventListener("keydown", key));
   }, []);
+  // ⌘, opens or closes Aussehen for the place on screen (it is the app's only setting).
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => (e.metaKey || e.ctrlKey) && e.key === "," && (e.preventDefault(), setLooksOpen((o) => !o));
+    window.addEventListener("keydown", key);
+    return () => window.removeEventListener("keydown", key);
+  }, []);
   useBrowserAgent();
 
   const [looksOpen, setLooksOpen] = useState(false);
@@ -334,7 +340,7 @@ function Frame({ ws }: { ws: JeffConfig }) {
     <ThreadSplit
       pane={pane}
       onClose={() => setView(base)}
-      list={<Bereich key={a.id} area={a} areas={[jeffArea, ...areas]} onBuzz={openThreadInBuzz} sessions={sessions} agent={ws.agent.name} fromEingang={fromEingang} open={paneId} onSession={(id) => setView(`${base}|${id}` as View)} onLooks={() => setLooksOpen(true)} looksOpen={looksOpen} />}
+      list={<Bereich key={a.id} area={a} areas={[jeffArea, ...areas]} onBuzz={openThreadInBuzz} sessions={sessions} agent={ws.agent.name} fromEingang={fromEingang} open={paneId} onSession={(id) => setView(`${base}|${id}` as View)} />}
     />
       {!paneId && (
         <KontextSide
@@ -412,8 +418,10 @@ function Frame({ ws }: { ws: JeffConfig }) {
           need={need}
           jeffMode={jeffMode}
           online={online}
-          onLooks={() => {
-            if (key !== "global") setView("eingang");
+          onLooks={(place) => {
+            // Aussehen belongs to a place: from a Bereich's right-click menu it opens on that Bereich, from the
+            // user menu (or ⌘,) on the place on screen.
+            if (place && place !== curArea) setView(`bereich:${place}`);
             setLooksOpen(true);
           }}
           mailCount={mailCount}

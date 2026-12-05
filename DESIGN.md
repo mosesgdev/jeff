@@ -255,6 +255,9 @@ Glas the chosen opacity and blur, Klar none (only what the guard needs). There i
 area over the whole window. Halftone redraws wait until a slider rests and cap the dot count, so the app never stalls. The readability guard keeps secondary text at 4.5:1 by
 raising surface opacity or switching light/dark, and says "Für Lesbarkeit angepasst". New surfaces
 must read their colours from tokens so the guard and dark mode reach them.
+Aussehen is a side feature: no page header shows a button for it. It opens from a Bereich's right-click
+menu in the rail ("Aussehen …", for that Bereich), from the user menu ("Aussehen …", for the place on
+screen) and with ⌘, .
 Aussehen changes colours and surfaces only. It never changes positions, sizes, paddings or the
 shape of the rail or stage, so every Bereich has the identical shell.
 

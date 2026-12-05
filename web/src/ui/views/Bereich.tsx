@@ -38,7 +38,7 @@ export function sessionMenu(s: Session, o: { areas: AreaLook[]; onOpen: () => vo
 }
 
 /** `open` = the session shown in the thread pane beside the list: the list is then a narrow column. */
-export function Bereich({ area, areas, sessions, agent, fromEingang, onSession, onBuzz, onLooks, looksOpen, open }: { area: AreaLook; areas: AreaLook[]; sessions: Session[]; agent: string; fromEingang: Set<string>; onSession: (id: string) => void; onBuzz?: (s: Session) => void; onLooks: () => void; looksOpen: boolean; open?: string | null }) {
+export function Bereich({ area, areas, sessions, agent, fromEingang, onSession, onBuzz, open }: { area: AreaLook; areas: AreaLook[]; sessions: Session[]; agent: string; fromEingang: Set<string>; onSession: (id: string) => void; onBuzz?: (s: Session) => void; open?: string | null }) {
   const narrow = !!open;
   const [doneOpen, setDoneOpen] = useState(false);
   const [archOpen, setArchOpen] = useState(false);
@@ -72,14 +72,6 @@ export function Bereich({ area, areas, sessions, agent, fromEingang, onSession, 
       <div className="rd-row" style={{ gap: 12 }}>
         <span className="rd-swq" style={{ background: area.color, width: 14, height: 14 }} />
         <h1 className="rd-h1">{area.name}</h1>
-        <span className="rd-sp" />
-        {narrow ? (
-          <IconButton icon="palette" label="Aussehen" onClick={onLooks} aria-expanded={looksOpen} data-looks-open />
-        ) : (
-          <Button icon="palette" onClick={onLooks} aria-expanded={looksOpen} data-looks-open>
-            Aussehen
-          </Button>
-        )}
       </div>
       <p style={{ fontSize: 13, color: "var(--ink3)", marginTop: 8 }}>{sub}</p>
       {need.length > 0 && !narrow && (

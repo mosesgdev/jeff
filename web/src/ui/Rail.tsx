@@ -5,22 +5,23 @@
 // not in the rail ("real data or nothing").
 import { useRef, useState, type ReactNode } from "react";
 import type { JeffConfig } from "../lib/api.ts";
+import { useContextMenu } from "./ContextMenu.tsx";
 import type { AreaLook } from "./areas.ts";
 import type { View } from "./nav.ts";
 import { Face, Icon, JeffAvatar, Kbd, Logo, ME_PICTURE, Menu, MenuItem, Swatch, useDismiss, type JeffMode } from "./ui.tsx";
 
 const RAIL_KEY = "jeff.rail";
 
-function Item({ c, on, onClick, icon, label, aria, right, dot, expanded }: { c: boolean; on?: boolean; onClick: () => void; icon: ReactNode; label: string; aria?: string; right?: ReactNode; dot?: boolean; expanded?: boolean }) {
+function Item({ c, on, onClick, onMenu, icon, label, aria, right, dot, expanded }: { c: boolean; on?: boolean; onClick: () => void; onMenu?: (e: React.MouseEvent) => void; icon: ReactNode; label: string; aria?: string; right?: ReactNode; dot?: boolean; expanded?: boolean }) {
   if (c)
     return (
-      <button type="button" className={"rd-ri" + (on ? " on" : "")} onClick={onClick} data-tip={label} aria-label={aria ?? label} aria-current={on ? "page" : undefined} aria-expanded={expanded}>
+      <button type="button" className={"rd-ri" + (on ? " on" : "")} onClick={onClick} onContextMenu={onMenu} data-tip={label} aria-label={aria ?? label} aria-current={on ? "page" : undefined} aria-expanded={expanded}>
         {icon}
         {dot && <span className="bd" />}
       </button>
     );
   return (
-    <button type="button" className={"rd-nv" + (on ? " on" : "")} onClick={onClick} aria-label={aria} aria-current={on ? "page" : undefined} aria-expanded={expanded}>
+    <button type="button" className={"rd-nv" + (on ? " on" : "")} onClick={onClick} onContextMenu={onMenu} aria-label={aria} aria-current={on ? "page" : undefined} aria-expanded={expanded}>
       <span className="rd-nic">{icon}</span>
       <span className="rd-tr rd-sp" style={{ textAlign: "left" }}>
         {label}
@@ -43,7 +44,8 @@ export interface RailProps {
   need: number;
   jeffMode: JeffMode;
   online: boolean;
-  onLooks: () => void;
+  /** Opens Aussehen; with a place, on that Bereich. */
+  onLooks: (place?: string) => void;
   mailCount: number;
   /** WhatsApp chats with unread messages; null = WhatsApp is not set up here, no entry. */
   waCount: number | null;
@@ -66,6 +68,7 @@ export function Rail(p: RailProps) {
     }
   };
   const [umenu, setUmenu] = useState(false);
+  const ctx = useContextMenu();
   const um = useRef<HTMLDivElement>(null);
   useDismiss(umenu, () => setUmenu(false), um);
   const on = (v: View) => p.view === v;
@@ -102,6 +105,7 @@ export function Rail(p: RailProps) {
             c={c}
             on={p.curArea === a.id}
             onClick={() => go(`bereich:${a.id}`)}
+            onMenu={(e) => ctx.show(e, [{ heading: a.name }, { label: "Aussehen …", icon: "palette", run: () => p.onLooks(a.id) }])}
             label={a.name}
             icon={
               <Swatch color={a.color}>
@@ -141,9 +145,9 @@ export function Rail(p: RailProps) {
             <p className="rd-lbl">
               {userName} · {status}
             </p>
-            <MenuItem onClick={() => (setUmenu(false), p.onLooks())}>
-              <span className="rd-sp">Aussehen</span>
-              <Icon name="right" size={12} />
+            <MenuItem onClick={() => (setUmenu(false), p.onLooks())} data-looks-open>
+              <span className="rd-sp">Aussehen …</span>
+              <Kbd>⌘,</Kbd>
             </MenuItem>
             <MenuItem onClick={() => go("bauteile")}>
               <span className="rd-sp">Bauteile</span>
@@ -153,6 +157,7 @@ export function Rail(p: RailProps) {
         )}
       </div>
       </div>
+      {ctx.node}
     </nav>
   );
 }
