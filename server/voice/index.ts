@@ -43,6 +43,7 @@ async function openaiError(r: Response) {
   const d = (await r.json().catch(() => ({}))) as { error?: { message?: string; code?: string } };
   const code = d.error?.code ?? "";
   if (code === "expired_secret_key" || r.status === 401) return new HttpError(503, "Der OpenAI-Schlüssel für GPT Live ist abgelaufen oder ungültig.");
+  if (code === "credit_balance_exhausted" || code === "insufficient_quota") return new HttpError(402, "Das OpenAI-Konto hat kein Guthaben mehr (platform.openai.com → Billing).");
   if (r.status === 429) return new HttpError(429, "OpenAI sagt: zu viele Anfragen oder kein Guthaben mehr.");
   return new HttpError(502, `OpenAI: ${d.error?.message ?? `HTTP ${r.status}`}`);
 }
