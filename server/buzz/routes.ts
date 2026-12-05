@@ -8,11 +8,11 @@ import { MEDIA_URL, buzzMediaRoutes } from "./media.ts";
 
 /** A DM is named after the other people in it. */
 const dmName = (c: ReturnType<typeof allCommunities>[number], members: string[]) =>
-  members.filter((p) => p !== c.me).map((p) => c.store.people.get(p)?.name ?? p.slice(0, 8)).join(", ");
+  members.filter((p) => p !== c.reader).map((p) => c.store.people.get(p)?.name ?? p.slice(0, 8)).join(", ");
 
 /** A DM's face: the first other person in it who has a profile picture. */
 const dmPicture = (c: ReturnType<typeof allCommunities>[number], members: string[]) =>
-  members.filter((p) => p !== c.me).map((p) => c.store.people.get(p)?.picture).find(Boolean);
+  members.filter((p) => p !== c.reader).map((p) => c.store.people.get(p)?.picture).find(Boolean);
 
 export function buzzRoutes() {
   buzzMediaRoutes();
@@ -37,14 +37,16 @@ export function buzzRoutes() {
     res.end();
   });
   route("GET", "/api/buzz/status", () => buzzStatus());
+  // What waits for Alex: his DMs and the channel messages that @-mention him (read with his own key).
+  route("GET", "/api/buzz/inbox", () => allCommunities().flatMap((c) => c.inbox()));
 
   route("GET", "/api/buzz/channels", () =>
     allCommunities().map((c) => ({
       community: c.info.id,
       label: c.info.label,
       channels: [...c.store.channels.values()]
-        .filter((ch) => ch.members.includes(c.me) || !ch.priv)
-        .map((ch) => ({ id: ch.id, name: ch.dm ? dmName(c, ch.members) || ch.name : ch.name, dm: ch.dm, picture: ch.dm ? dmPicture(c, ch.members) : undefined, priv: ch.priv, member: ch.members.includes(c.me), lastAt: c.store.newestAt(ch.id), area: config().areas.find((a) => a.buzz?.community === c.info.id && a.buzz.channel === ch.id)?.id ?? null }))
+        .filter((ch) => ch.members.includes(c.reader) || !ch.priv)
+        .map((ch) => ({ id: ch.id, name: ch.dm ? dmName(c, ch.members) || ch.name : ch.name, dm: ch.dm, picture: ch.dm ? dmPicture(c, ch.members) : undefined, priv: ch.priv, member: ch.members.includes(c.reader), lastAt: c.store.newestAt(ch.id), area: config().areas.find((a) => a.buzz?.community === c.info.id && a.buzz.channel === ch.id)?.id ?? null }))
         .sort((a, b) => b.lastAt - a.lastAt),
     })),
   );

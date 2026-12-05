@@ -1,9 +1,11 @@
 // Buzz for Jeff: one Relay + one BuzzStore per community, loaded once and then followed live.
 // New and changed messages go out on the live stream (buzz.msg, buzz.react, buzz.status).
 // Two keys, both from 1Password, neither leaves this process:
-//  - Jeff's (JEFF_BUZZ_KEY) reads: channels, messages, profiles. It never signs anything Alex types.
-//  - Alex's own (JEFF_BUZZ_USER_KEY, the account in config user.buzz) signs everything Alex does on
-//    Jeff's Buzz pages: send, edit, delete, react. Without it those are refused; there is no fallback to Jeff.
+//  - Alex's own (JEFF_BUZZ_USER_KEY, the account in config user.buzz) reads: Jeff's Buzz pages and the
+//    Eingang show what Alex sees (all his DMs and mentions, not only those Jeff is in). It also signs
+//    everything Alex does on those pages: send, edit, delete, react, and only on his click.
+//  - Jeff's (JEFF_BUZZ_KEY) is the reader only while Alex's key is missing (then nothing can be sent),
+//    and removes Jeff's own messages when Alex clicks delete on one. Jeff never posts on his own.
 import type { Event } from "nostr-tools/pure";
 import { getPublicKey } from "nostr-tools/pure";
 import * as nip19 from "nostr-tools/nip19";
@@ -61,8 +63,14 @@ export class BuzzCommunity {
   readonly info: Community;
   readonly relay: Relay;
   readonly store = new BuzzStore();
-  /** Jeff's pubkey (the reader). */
+  /** Jeff's pubkey. */
   readonly me: string;
+  /** The account that reads: Alex when his key is loaded, else Jeff. */
+  readonly reader: string;
+  /** Jeff's own connection: only to remove one of Jeff's messages on Alex's click. */
+  private readonly jeffRelay: Relay;
+  /** Channels the live subscription covers (a channel that appears later gets its own). */
+  private followed = new Set<string>();
   /** Alex's own connection and pubkey; null when his key is missing (then nothing can be sent). */
   readonly userRelay: Relay | null;
   readonly user: string | null;
@@ -73,9 +81,11 @@ export class BuzzCommunity {
     this.info = info;
     this.me = getPublicKey(sk);
     this.user = userSk ? getPublicKey(userSk) : null;
-    // Connects on the first write and authenticates as Alex; it only publishes, Jeff's connection reads.
-    this.userRelay = userSk ? new Relay(info.relay, userSk) : null;
-    this.relay = new Relay(info.relay, sk);
+    this.reader = this.user ?? this.me;
+    // One connection as Alex reads and writes; without his key Jeff's reads and nothing is sent.
+    this.relay = new Relay(info.relay, userSk ?? sk);
+    this.userRelay = userSk ? this.relay : null;
+    this.jeffRelay = userSk ? new Relay(info.relay, sk) : this.relay;
     this.relay.onConnect = () => this.load();
     this.relay.onStatus = () => publish({ t: "buzz.status", status: buzzStatus() });
   }
@@ -99,6 +109,7 @@ export class BuzzCommunity {
     this.loaded = true;
     for (const f of loadedFns) f(this);
     // Everything new from here on, in every channel we can see.
+    this.followed = new Set(ids);
     this.relay.follow([{ kinds: [...MESSAGE_KINDS, ...SIDE_KINDS], "#h": ids, since: now() - 5 }, { kinds: [39000, 39002], since: now() - 5 }], (ev) => this.live(ev));
     // Belt and braces: re-ask for the last minutes every minute; known ids are skipped.
     this.catchUpTimer ??= setInterval(() => this.catchUp().catch(() => {}), 60_000);
@@ -115,8 +126,13 @@ export class BuzzCommunity {
 
   private live(ev: Event) {
     const s = this.store;
-    if (ev.kind === 39000) return s.channelMeta(ev);
-    if (ev.kind === 39002) return s.channelMembers(ev);
+    if (ev.kind === 39000 || ev.kind === 39002) {
+      if (ev.kind === 39000) s.channelMeta(ev);
+      else s.channelMembers(ev);
+      const id = ev.tags.find((t) => t[0] === "d")?.[1];
+      if (id && s.channels.has(id) && !this.followed.has(id)) void this.addChannel(id).catch(() => {});
+      return;
+    }
     if (ev.kind === 9) {
       const m = s.message(ev);
       if (!m) return;
@@ -128,6 +144,37 @@ export class BuzzCommunity {
     const { changed, reactionTarget } = s.side(ev);
     if (changed) this.push(changed);
     if (reactionTarget) publish({ t: "buzz.react", community: this.info.id, target: reactionTarget, reactions: s.reactionsOf(reactionTarget) });
+  }
+
+  /** A channel that appeared after the load (a new DM, say): its recent messages, then a live subscription
+   *  of its own (the first one only names the channels known at load). */
+  private async addChannel(id: string) {
+    this.followed.add(id);
+    const [members, msgs] = await Promise.all([this.relay.query([{ kinds: [39002], "#d": [id], limit: 5 }]), this.relay.query([{ kinds: MESSAGE_KINDS, "#h": [id], limit: 300 }])]);
+    members.forEach((ev) => this.store.channelMembers(ev));
+    msgs.sort((a, b) => a.created_at - b.created_at).forEach((ev) => this.store.message(ev));
+    await this.loadPeople();
+    this.relay.follow([{ kinds: [...MESSAGE_KINDS, ...SIDE_KINDS], "#h": [id], since: now() - 5 }], (ev) => this.live(ev));
+    publish({ t: "buzz.channels", community: this.info.id });
+    const last = this.store.channelMessages(id, 1)[0];
+    if (last) this.push(last);
+  }
+
+  /** What waits for Alex in this community (see BuzzStore.inboxFor), shaped for the Eingang. */
+  inbox(days = 14) {
+    const u = this.user ?? userPubkey();
+    if (!u) return [];
+    const { dms, mentions } = this.store.inboxFor(u, now() - days * 86_400);
+    const chName = (id: string) => {
+      const ch = this.store.channels.get(id);
+      if (!ch) return id.slice(0, 8);
+      return ch.dm ? ch.members.filter((p) => p !== u).map((p) => this.store.people.get(p)?.name ?? p.slice(0, 8)).join(", ") || ch.name : ch.name;
+    };
+    const area = (ch: string) => config().areas.find((a) => a.buzz?.community === this.info.id && a.buzz.channel === ch)?.id ?? null;
+    return [
+      ...dms.map((d) => ({ kind: "dm" as const, community: this.info.id, ch: d.ch, channel: chName(d.ch), area: area(d.ch), msgs: d.msgs.slice(-3).map((m) => this.view(m)), count: d.msgs.length })),
+      ...mentions.map((m) => ({ kind: "mention" as const, community: this.info.id, ch: m.ch, channel: chName(m.ch), area: area(m.ch), msgs: [this.view(m)], count: 1 })),
+    ];
   }
 
   private push(m: Msg) {
@@ -192,7 +239,7 @@ export class BuzzCommunity {
   async remove(id: string) {
     const m = this.store.get(id);
     if (!m || (m.pubkey !== this.user && m.pubkey !== this.me)) throw new Error("only your own or Jeff's messages can be deleted");
-    const relay = m.pubkey === this.me ? this.relay : this.asUser();
+    const relay = m.pubkey === this.me ? this.jeffRelay : this.asUser();
     await relay.publish({ kind: 5, created_at: now(), tags: [["h", m.ch], ["e", id]], content: "" });
   }
 

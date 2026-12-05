@@ -252,7 +252,6 @@ export function Bereich({ area, areas, sessions, agent, fromEingang, onSession, 
           )
         }
         tool={(overview ? t3Areas.length > 0 : !!area.repo) ? <HarnessPick areas={overview ? t3Areas : [area]} value={t3} onChange={setT3} /> : undefined}
-        meta={t3 ? `Neue T3-Session · ${areas.find((a) => a.id === t3)?.repo} · eigener Worktree auf dem MacBook` : `Neue Session in ${area.name}${(overview ? t3Areas.length : area.repo) ? " · /t3 startet in T3" : ""}`}
       />
     </div>
   );

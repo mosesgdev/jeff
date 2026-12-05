@@ -15,7 +15,9 @@ import { onHello, publish } from "../core/live.ts";
 import { JsonFile } from "../core/state.ts";
 
 export type WaLast = { body: string; fromMe: boolean; type: string; author: string | null };
-export type WaChat = { id: string; name: string; group: boolean; pinned: boolean; archived?: boolean; muted?: boolean; unread: number; markedUnread?: boolean; at: number; last: WaLast | null };
+/** The newest unread message in a group that @-mentions Alex (the Eingang shows a group only then). */
+export type WaMention = { id: string; at: number; author: string | null; body: string };
+export type WaChat = { id: string; name: string; group: boolean; pinned: boolean; archived?: boolean; muted?: boolean; unread: number; markedUnread?: boolean; at: number; last: WaLast | null; mention?: WaMention | null };
 type State = "ready" | "starting" | "needs_link" | "disconnected" | "down" | "off";
 
 const cfg = () => config().whatsapp;
@@ -51,11 +53,46 @@ async function call(path: string, init?: RequestInit & { ms?: number }) {
 }
 const send = (path: string, body: unknown, ms = 60_000) => call(path, { method: "POST", body: JSON.stringify(body), ms });
 
+/** Unread group messages that @-mention Alex. The service writes a mention as "@Name" when it knows the
+ *  name (Alex is "Alex" there) and as "@<number>" otherwise. Cached per chat and newest message. */
+const mentionCache = new Map<string, WaMention | null>();
+function mentionsMe(body: string): boolean {
+  const name = me?.name?.trim().toLowerCase();
+  const num = me?.id?.split("@")[0];
+  const low = body.toLowerCase();
+  if (name && low.includes("@" + name)) return true;
+  if (num && low.includes("@" + num)) return true;
+  const first = name?.split(/\s+/)[0];
+  return !!first && new RegExp(`@${first.replace(/[^\p{L}]/gu, "")}(?![\\p{L}])`, "iu").test(body);
+}
+async function mentionOf(c: WaChat): Promise<WaMention | null> {
+  const key = `${c.id}:${c.at}:${c.unread}`;
+  if (mentionCache.has(key)) return mentionCache.get(key)!;
+  let found: WaMention | null = null;
+  try {
+    const d = await call(`/messages?id=${encodeURIComponent(c.id)}&limit=${Math.min(100, Math.max(c.unread, 1) + 5)}`);
+    const msgs: { id: string; at: number; fromMe: boolean; body: string; author: string | null }[] = d.messages ?? [];
+    // The unread ones are the newest messages after Alex's own last one.
+    let i = msgs.length;
+    while (i > 0 && !msgs[i - 1].fromMe && msgs.length - i < Math.max(c.unread, 1)) i--;
+    for (const m of msgs.slice(i).reverse()) if (m.body && mentionsMe(m.body)) {
+      found = { id: m.id, at: m.at, author: m.author, body: m.body };
+      break;
+    }
+  } catch {
+    return null;
+  }
+  for (const k of mentionCache.keys()) if (k.startsWith(c.id + ":")) mentionCache.delete(k);
+  mentionCache.set(key, found);
+  return found;
+}
+
 async function loadChats() {
   try {
     const d = await call("/chats");
     chats = d.chats ?? [];
     me = d.me ?? me;
+    await Promise.all(chats.filter((c) => c.group && (c.unread > 0 || c.markedUnread) && !c.archived && !c.muted).map(async (c) => (c.mention = await mentionOf(c))));
     // First run: start from WhatsApp's own pins, after that the list is Jeff's.
     if (pins.value.pins === null) pins.update((v) => (v.pins = chats.filter((c) => c.pinned).map((c) => c.id)));
     state = "ready";

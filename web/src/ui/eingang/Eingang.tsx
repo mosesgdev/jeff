@@ -74,7 +74,9 @@ export function Eingang(p: EingangProps) {
   const inWork = (it: Item) => !!st(it.id).work && !st(it.id).done && !st(it.id).work?.need && !st(it.id).work?.finished;
   const visible = p.items.filter((it) => !st(it.id).later && (!it.auto || st(it.id).done));
   const rank = (it: Item) => (st(it.id).done ? 2 : inWork(it) ? 1 : 0);
-  const rows = visible.map((x, i) => [x, i] as const).sort((a, b) => rank(a[0]) - rank(b[0]) || a[1] - b[1]).map((a) => a[0]);
+  // Done items: the most recently done first.
+  const doneAt = (it: Item) => st(it.id).doneAt ?? 0;
+  const rows = visible.map((x, i) => [x, i] as const).sort((a, b) => rank(a[0]) - rank(b[0]) || (rank(a[0]) === 2 ? doneAt(b[0]) - doneAt(a[0]) : 0) || a[1] - b[1]).map((a) => a[0]);
   const need = rows.filter((x) => !st(x.id).done && !inWork(x)).length;
   const snoozed = p.items.filter((x) => st(x.id).later).length;
   const doneN = rows.filter((x) => st(x.id).done).length;

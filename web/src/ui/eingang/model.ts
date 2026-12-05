@@ -6,6 +6,7 @@ import type { MailThread } from "../../lib/mail.ts";
 import type { Reminder } from "../../lib/reminders.ts";
 import type { Session } from "../../lib/sessions.ts";
 import type { WaChat } from "../../lib/whatsapp.ts";
+import type { BuzzInboxEntry } from "../../lib/buzz.ts";
 import { cleanPreview } from "../../lib/preview.ts";
 
 export type Kind = "mail" | "chat" | "update" | "ticket" | "decision" | "meeting" | "thread" | "event" | "note";
@@ -302,23 +303,66 @@ export function fromReminder(r: Reminder): Item {
   };
 }
 
-/** A WhatsApp chat with unread messages (WhatsApp's own state). A new message gives a new id, so a chat
- *  that was marked done comes back when it moves on. */
-export function fromWaChat(c: WaChat): Item {
-  const who = c.group ? (c.last?.author ?? c.name) : c.name;
+/** A WhatsApp chat that waits for Alex (WhatsApp's own unread state): a direct chat with unread messages,
+ *  or a group where an unread message @-mentions him (other group chatter is not for the Eingang). A new
+ *  message gives a new id, so a chat that was marked done comes back when it moves on. */
+export function fromWaChat(c: WaChat): Item | null {
+  if (c.group) {
+    const m = c.mention;
+    if (!m) return null;
+    const who = m.author ?? c.name;
+    return {
+      id: `wa:${c.id}:m${m.id}`,
+      kind: "chat",
+      title: `${who} erwähnt dich in ${c.name}`,
+      logo: "wa",
+      where: c.name,
+      person: who,
+      since: m.at,
+      action: "In WhatsApp öffnen",
+      sends: false,
+      opens: true,
+      body: { k: "chat", channel: c.name, network: "WhatsApp", history: [{ author: who, at: hhmm(m.at), text: m.body }] },
+      open: { to: "chat", wa: c.id, id: m.id },
+    };
+  }
   const text = c.last?.body?.trim() || (c.last ? "Anhang" : "");
   return {
     id: `wa:${c.id}:${c.at}`,
     kind: "chat",
-    title: c.group ? `${who} in ${c.name}` : c.unread > 1 ? `${c.unread} Nachrichten von ${c.name}` : `Nachricht von ${c.name}`,
+    title: c.unread > 1 ? `${c.unread} Nachrichten von ${c.name}` : `Nachricht von ${c.name}`,
     logo: "wa",
     where: c.name,
-    person: who,
+    person: c.name,
     since: c.at,
     action: "In WhatsApp öffnen",
     sends: false,
     opens: true,
-    body: { k: "chat", channel: c.name, network: "WhatsApp", history: text ? [{ author: c.last?.fromMe ? "Du" : who, at: hhmm(c.at), text, mine: c.last?.fromMe }] : [] },
+    body: { k: "chat", channel: c.name, network: "WhatsApp", history: text ? [{ author: c.last?.fromMe ? "Du" : c.name, at: hhmm(c.at), text, mine: c.last?.fromMe }] : [] },
     open: { to: "chat", wa: c.id },
+  };
+}
+
+/** A Buzz DM or an @-mention that waits for Alex (server/buzz BuzzStore.inboxFor). The id carries the
+ *  newest message, so a DM that was marked done comes back when someone writes again. */
+export function fromBuzz(e: BuzzInboxEntry): Item | null {
+  const last = e.msgs.at(-1);
+  if (!last) return null;
+  const since = last.at * 1000;
+  const dm = e.kind === "dm";
+  return {
+    id: `buzz:${e.ch}:${last.id}`,
+    kind: "chat",
+    title: dm ? (e.count > 1 ? `${e.count} Nachrichten von ${e.channel}` : `Nachricht von ${e.channel}`) : `${last.from} erwähnt dich in #${e.channel}`,
+    logo: "buzz",
+    area: e.area ?? undefined,
+    where: dm ? e.channel : `#${e.channel}`,
+    person: last.from,
+    since,
+    action: "In Buzz öffnen",
+    sends: false,
+    opens: true,
+    body: { k: "chat", channel: dm ? e.channel : `#${e.channel}`, network: "Buzz", history: e.msgs.map((m) => ({ author: m.mine ? "Du" : m.from, at: hhmm(m.at * 1000), text: m.text, mine: m.mine })) },
+    open: { to: "buzz", c: e.community, ch: e.ch, root: last.root ?? undefined, id: last.id },
   };
 }

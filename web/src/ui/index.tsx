@@ -12,7 +12,7 @@ import "./comms/comms.css";
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { get, shell, type JeffConfig } from "../lib/api.ts";
 import { onLive, onLiveStatus, liveOnline } from "../lib/live.ts";
-import { buzzChannels, buzzStatus, type BuzzStatus } from "../lib/buzz.ts";
+import { buzzChannels, buzzStatus, useBuzzInbox, type BuzzStatus } from "../lib/buzz.ts";
 import { mailStatus, useMailEingang, type MailBox } from "../lib/mail.ts";
 import { watchSelections } from "../lib/quotes.ts";
 import { reconcileSessions, stopSession, useSessions } from "../lib/sessions.ts";
@@ -28,7 +28,7 @@ import { reminderDone, useDueReminders } from "../lib/reminders.ts";
 import { isOpen, useWa } from "../lib/whatsapp.ts";
 import { RedesignCtx, type RedesignSlots } from "./context.ts";
 import { Eingang } from "./eingang/Eingang.tsx";
-import { fromMail, fromReminder, fromSession, fromWaChat, type Item } from "./eingang/model.ts";
+import { fromBuzz, fromMail, fromReminder, fromSession, fromWaChat, type Item } from "./eingang/model.ts";
 import { act, info, notice, patch, stOf, useEin } from "./eingang/store.ts";
 import { Fokus } from "./fokus/Fokus.tsx";
 import { setConf } from "./fokus/ops.ts";
@@ -148,6 +148,8 @@ function Frame({ ws }: { ws: JeffConfig }) {
   const [online, setOnline] = useState(liveOnline());
   useEffect(() => onLiveStatus(setOnline), []);
   const [boxes, setBoxes] = useState<MailBox[]>([]);
+  // Until the first answer the mailboxes are unknown, not missing (that said "kein Postfach" by mistake).
+  const [mailKnown, setMailKnown] = useState<"" | "ok" | "down">("");
   const mail = useMailEingang();
   const [buzz, setBuzz] = useState<BuzzStatus | null>(null);
   const [hermesOn, setHermesOn] = useState<boolean | null>(null);
@@ -155,9 +157,9 @@ function Frame({ ws }: { ws: JeffConfig }) {
     const load = () => {
       buzzStatus().then(setBuzz, () => {});
       get<{ harnesses: { id: string; online: boolean }[] }>("/api/sessions").then((d) => setHermesOn(d.harnesses.some((h) => h.id === "hermes" && h.online)), () => setHermesOn(false));
-      mailStatus().then(setBoxes, () => {});
+      mailStatus().then((b) => (setBoxes(b), setMailKnown("ok")), () => setMailKnown((k) => k || "down"));
     };
-    const offs = [onLive("buzz.status", (e) => setBuzz(e.status)), onLive("mail.status", (e) => setBoxes(e.status)), onLive("live.open", load)];
+    const offs = [onLive("buzz.status", (e) => setBuzz(e.status)), onLive("mail.status", (e) => (setBoxes(e.status), setMailKnown("ok"))), onLive("live.open", load)];
     load();
     const t = setInterval(load, 30_000);
     return () => (offs.forEach((f) => f()), clearInterval(t));
@@ -167,6 +169,7 @@ function Frame({ ws }: { ws: JeffConfig }) {
   const [mailFocus, setMailFocus] = useState<MailFocus | null>(null);
   const [waFocus, setWaFocus] = useState<WaFocus | null>(null);
   const wa = useWa();
+  const buzzIn = useBuzzInbox();
   const due = useDueReminders();
 
   // Where we are: an area page, a session (in its area), or a global page.
@@ -209,12 +212,12 @@ function Frame({ ws }: { ws: JeffConfig }) {
   const items = useMemo(() => {
     // A session started from an item speaks through that item ("In Arbeit", "Braucht dich"), not as its own.
     const linked = new Set(Object.values(ein.items).flatMap((x) => [x.work?.session, x.lastSession]).filter(Boolean));
-    const real = [...sessions.filter((x) => !linked.has(x.id)).map(fromSession), ...mail.items.map((t) => fromMail(t, t.area ?? areaOfBox(t.box))), ...due.map(fromReminder), ...(wa?.chats ?? []).filter((c) => isOpen(c) && !c.archived && !c.muted).map(fromWaChat)].filter((x): x is Item => !!x);
+    const real = [...sessions.filter((x) => !linked.has(x.id)).map(fromSession), ...mail.items.map((t) => fromMail(t, t.area ?? areaOfBox(t.box))), ...due.map(fromReminder), ...(wa?.chats ?? []).filter((c) => isOpen(c) && !c.archived && !c.muted).map(fromWaChat), ...buzzIn.map(fromBuzz)].filter((x): x is Item => !!x);
     const all = real.sort((a, b) => b.since - a.since);
     const ids = new Set(all.map((x) => x.id));
     for (const [id, s] of Object.entries(ein.items)) if (s.snap && (s.done || s.work) && !ids.has(id)) all.push(s.snap);
     return all;
-  }, [sessions, mail.items, ein.items, boxes, due, wa]);
+  }, [sessions, mail.items, ein.items, boxes, due, wa, buzzIn]);
   const openItem = (it: Item) => {
     const o = it.open;
     const n = Date.now();
@@ -329,7 +332,7 @@ function Frame({ ws }: { ws: JeffConfig }) {
   }, [items]);
 
   // What Jeff checked for the Eingang, so an empty Eingang says why it is empty.
-  const mailLine = !boxes.length ? "kein Postfach eingerichtet" : boxes.some((b) => b.error) ? "Fehler beim Abrufen" : boxes.every((b) => b.ready) ? `${boxes.length === 1 ? "1 Postfach" : `${boxes.length} Postfächer`} aktuell` : "wird gerade abgerufen";
+  const mailLine = !mailKnown ? "wird geladen" : mailKnown === "down" && !boxes.length ? "nicht erreichbar" : !boxes.length ? "kein Postfach eingerichtet" : boxes.some((b) => b.error) ? "Fehler beim Abrufen" : boxes.every((b) => b.ready) ? `${boxes.length === 1 ? "1 Postfach" : `${boxes.length} Postfächer`} aktuell` : "wird gerade abgerufen";
   const buzzOn = !!buzz?.communities.some((c) => c.online);
   const sources = (
     <div className="rd-srcs" aria-label="Quellen">

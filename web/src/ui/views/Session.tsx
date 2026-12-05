@@ -248,7 +248,6 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
     );
   });
 
-  const meta = s ? [waiting ? "wartet" : running ? (chat?.status ?? "läuft") : replied ? "Antwort da" : s.state === "done" ? "erledigt" : s.state === "failed" ? "fehlgeschlagen" : "neu", harnessLabel(s)].filter(Boolean).join(" · ") : "";
   return (
     <>
       <div className="rd-ses-h">
@@ -364,7 +363,6 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
             lift
             multiline
             onSend={send}
-            meta={meta}
             className="rd-scomp"
             attach={hermes ? () => file.current?.click() : undefined}
             onFiles={hermes ? addFiles : () => setErr("T3 nimmt noch keine Dateien an.")}

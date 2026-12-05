@@ -5,7 +5,9 @@ import { get, post } from "./api.ts";
 import { onLive } from "./live.ts";
 
 export type WaLast = { body: string; fromMe: boolean; type: string; author: string | null };
-export type WaChat = { id: string; name: string; group: boolean; pinned: boolean; archived?: boolean; muted?: boolean; unread: number; markedUnread?: boolean; at: number; last: WaLast | null };
+/** The newest unread group message that @-mentions Alex (server/whatsapp). */
+export type WaMention = { id: string; at: number; author: string | null; body: string };
+export type WaChat = { id: string; name: string; group: boolean; pinned: boolean; archived?: boolean; muted?: boolean; unread: number; markedUnread?: boolean; at: number; last: WaLast | null; mention?: WaMention | null };
 export type WaReaction = { emoji: string; n: number; mine: boolean; who: string[] };
 export type WaMsg = { id: string; at: number; fromMe: boolean; type: string; body: string; hasMedia: boolean; filename: string | null; author: string | null; authorId: string | null; quoted: { body: string; author: string } | null; pending?: boolean; reactions?: WaReaction[] };
 export type WaState = { state: "ready" | "starting" | "needs_link" | "disconnected" | "down" | "off"; me: { id: string; name: string } | null; chats: WaChat[]; pins: string[] };

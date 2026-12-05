@@ -1,5 +1,6 @@
 // Buzz from the server's live store (server/buzz). Pages fetch a channel or thread once and then
 // apply buzz.msg / buzz.react events from the live stream.
+import { useEffect, useState } from "react";
 import { get, post } from "./api.ts";
 import { onLive, type LiveEvent } from "./live.ts";
 
@@ -13,6 +14,9 @@ export type BuzzThreadSummary = { root: BuzzMsg; replies: number; lastAt: number
 export type BuzzStatus = { keyMissing: boolean; communities: { id: string; label: string; online: boolean; loaded: boolean; error: string | null; me: string; user: string | null; userName: string | null }[] };
 
 export const buzzStatus = () => get<BuzzStatus>("/api/buzz/status");
+/** What waits for Alex in Buzz: DMs whose newest messages are someone else's, and @-mentions he has not answered. */
+export type BuzzInboxEntry = { kind: "dm" | "mention"; community: string; ch: string; channel: string; area: string | null; msgs: BuzzMsg[]; count: number };
+export const buzzInbox = () => get<BuzzInboxEntry[]>("/api/buzz/inbox");
 export const buzzChannels = () => get<{ community: string; label: string; channels: BuzzChannel[] }[]>("/api/buzz/channels");
 export const buzzChannel = (c: string, ch: string) => get<{ channel: BuzzChannel; messages: BuzzMsg[]; threads: BuzzThreadSummary[] }>(`/api/buzz/${encodeURIComponent(c)}/channel/${encodeURIComponent(ch)}`);
 export const buzzThread = (c: string, root: string) => get<{ channel: BuzzChannel; messages: BuzzMsg[] }>(`/api/buzz/${encodeURIComponent(c)}/thread/${encodeURIComponent(root)}`);
@@ -37,3 +41,22 @@ export const buzzMediaSrc = (url: string, o: { name?: string; download?: boolean
   if (o.download) p.set("download", "1");
   return `/api/buzz/media?${p}`;
 };
+
+/** The Buzz part of the Eingang, reloaded (debounced) on every new or changed message. */
+export function useBuzzInbox(): BuzzInboxEntry[] {
+  const [list, setList] = useState<BuzzInboxEntry[]>([]);
+  useEffect(() => {
+    let alive = true;
+    let t: ReturnType<typeof setTimeout> | null = null;
+    const load = () => buzzInbox().then((d) => alive && setList(d), () => {});
+    const soon = () => (t && clearTimeout(t), (t = setTimeout(load, 400)));
+    load();
+    const offs = [onLive("buzz.msg", soon), onLive("buzz.channels", soon), onLive("buzz.status", soon), onLive("live.open", soon)];
+    return () => {
+      alive = false;
+      offs.forEach((f) => f());
+      if (t) clearTimeout(t);
+    };
+  }, []);
+  return list;
+}

@@ -160,6 +160,42 @@ export class BuzzStore {
     return [...want].filter((p) => !this.people.has(p));
   }
 
+  /** What waits for `me` (Alex) after `since`, for the Eingang:
+   *  - each DM `me` is in whose newest messages are someone else's (all of them after his own last word);
+   *  - each channel message that @-mentions `me` (p tag, or "@Name" in the text) to which he has not
+   *    written anything since in that thread. */
+  inboxFor(me: string, since: number): { dms: { ch: string; msgs: Msg[] }[]; mentions: Msg[] } {
+    const name = this.people.get(me)?.name?.trim().toLowerCase();
+    const named = (t: string) => {
+      if (!name) return false;
+      const low = t.toLowerCase();
+      const i = low.indexOf("@" + name);
+      return i >= 0 && !/[\p{L}\p{N}_]/u.test(low[i + 1 + name.length] ?? "");
+    };
+    const dms: { ch: string; msgs: Msg[] }[] = [];
+    const mentions: Msg[] = [];
+    for (const [id, list] of this.msgs) {
+      const ch = this.channels.get(id);
+      if (!ch) continue;
+      const live = list.filter((m) => !m.deleted);
+      if (ch.dm) {
+        if (!ch.members.includes(me)) continue;
+        let i = live.length;
+        while (i > 0 && live[i - 1].pubkey !== me) i--;
+        const after = live.slice(i).filter((m) => m.at > since);
+        if (after.length) dms.push({ ch: id, msgs: after });
+        continue;
+      }
+      for (const m of live) {
+        if (m.at <= since || m.pubkey === me || !(m.mentions.includes(me) || named(m.text))) continue;
+        const thread = m.root ?? m.id;
+        if (live.some((x) => x.pubkey === me && x.at >= m.at && (x.root ?? x.id) === thread)) continue;
+        mentions.push(m);
+      }
+    }
+    return { dms, mentions };
+  }
+
   /** Messages mentioning `me` (or replying in a thread I started) after `since`. */
   mentionsOf(me: string, since: number): Msg[] {
     const out: Msg[] = [];
