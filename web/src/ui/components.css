@@ -379,6 +379,23 @@
   gap: 7px;
   flex: none;
   width: 100%;
+  container: composer / inline-size;
+}
+/* Narrow (a sidebar beside an open session): the text gets its own row, the controls sit below it, so a
+   picker never covers the placeholder. */
+@container composer (max-width: 440px) {
+  .rd .rd-pill {
+    flex-wrap: wrap;
+    row-gap: 2px;
+  }
+  .rd .rd-pill > :is(input, textarea) {
+    order: -1;
+    flex-basis: 100%;
+    padding-right: 9px;
+  }
+  .rd .rd-pill > :is(.rd-hpick, :has(> .rd-hpick)) {
+    margin-left: auto;
+  }
 }
 .rd .rd-pill {
   min-height: var(--h-comp);
