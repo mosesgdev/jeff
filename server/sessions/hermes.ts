@@ -4,10 +4,11 @@
 import { gatewayClient, type GwEvent } from "../hermes/client.ts";
 import { DEFAULT_PROFILE } from "../hermes/runtime.ts";
 import { stripNote } from "../hermes/note.ts";
+import { storedMessages } from "../hermes/rest.ts";
 import { fileRef } from "../../web/src/lib/fileref.ts";
 import type { Harness, SessionRecord, StartRequest, Upload } from "./types.ts";
 
-const oneLine = (s: string, n = 200) => stripNote(s).replace(/\s+/g, " ").trim().slice(0, n);
+export const oneLine = (s: string, n = 200) => stripNote(s).replace(/\s+/g, " ").trim().slice(0, n);
 const textOf = (c: unknown): string => (typeof c === "string" ? c : Array.isArray(c) ? c.map((p: any) => p?.text ?? "").join("") : "");
 
 /** The text Hermes gets for a message with attachments, as the page builds it (web/src/lib/hermes.ts):
@@ -41,6 +42,8 @@ export class HermesHarness implements Harness {
   private update: ((native: string, patch: Partial<SessionRecord>) => void) | null = null;
   /** The open question or approval per session (answered through answer()). */
   private open = new Map<string, { kind: "clarify" | "approval"; id: string; gen: number }>();
+  /** Sessions whose turn the server is following right now (message.start seen, not yet complete). */
+  private turning = new Set<string>();
 
   constructor(profile = DEFAULT_PROFILE) {
     this.profile = profile;
@@ -63,6 +66,7 @@ export class HermesHarness implements Harness {
     const p = e.payload ?? {};
     switch (e.type) {
       case "message.start":
+        this.turning.add(native);
         return this.update(native, { state: "running" });
       case "clarify.request":
         if (p.prompt_id) this.open.set(native, { kind: "clarify", id: p.prompt_id, gen: Number(p.execution_generation ?? 0) });
@@ -75,6 +79,7 @@ export class HermesHarness implements Harness {
         this.open.delete(native);
         return this.update(native, { state: "running" });
       case "message.complete": {
+        this.turning.delete(native);
         const text = textOf(p.text ?? p.content);
         return this.update(native, { state: "replied", ...(text.trim() ? { preview: oneLine(text) } : {}), lastAnswer: stripNote(text).trim() } as any);
       }
@@ -84,6 +89,7 @@ export class HermesHarness implements Harness {
         return;
       case "error":
       case "turn.error":
+        this.turning.delete(native);
         return this.update(native, { state: "failed", preview: oneLine(String(p.message ?? p.error ?? "Fehler")) });
     }
   }
@@ -134,6 +140,19 @@ export class HermesHarness implements Harness {
   async send(native: string, text: string, area: string | null, files?: Upload[]) {
     const rt = await this.runtimeId(native);
     await gatewayClient(this.profile).submit(rt, await withFiles(this.profile, rt, text, files), area ?? undefined);
+  }
+
+  async lastTurn(native: string, profile?: string) {
+    if (this.turning.has(native) || this.open.has(native)) return null;
+    if (profile && profile !== this.profile) return null;
+    const msgs = await storedMessages(native);
+    const last = msgs[msgs.length - 1];
+    if (!last) return null;
+    // Jeff's answer is everything he said since Alex's last message.
+    if (last.role === "user") return last;
+    let i = msgs.length - 1;
+    while (i > 0 && msgs[i - 1].role === "assistant") i--;
+    return { role: "assistant" as const, text: msgs.slice(i).map((m) => m.text).join("\n\n") };
   }
 
   waitingFor(native: string) {

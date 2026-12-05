@@ -59,6 +59,9 @@ export interface Harness {
   waitingFor?(native: string): "question" | "approval" | null;
   /** Whether the harness can be reached right now. */
   online(): boolean;
+  /** The session's last stored turn, for reconciling turns the server did not see itself (Alex chatting
+   *  in the page's live connection). null = the harness is following a live turn, or cannot tell. */
+  lastTurn?(native: string, profile?: string): Promise<{ role: "user" | "assistant"; text: string } | null>;
 }
 
 export const sessionKey = (harness: string, native: string) => `${harness}~${native}`;

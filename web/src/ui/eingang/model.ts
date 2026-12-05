@@ -128,7 +128,9 @@ const clip = (t: string, n: number) => (t.length > n ? t.slice(0, n).replace(/\s
 
 export function fromSession(s: Session): Item | null {
   if (s.archived) return null;
-  // Jeff answered and the session waits for Alex's next word: one item that opens the session.
+  // A session is in the Eingang only while it needs Alex: an answer handed back to him, a question or
+  // approval, or a failure. Its card always shows the current state (the server reconciles sessions with
+  // what Hermes stored, server/sessions/index.ts reconcileSessions); once Alex replies it leaves.
   const t3 = s.harness.startsWith("t3");
   const who = t3 ? "T3" : "Jeff";
   const ctx = t3 ? `T3 Code · ${s.title}` : `${s.title} · Session`;
@@ -172,6 +174,26 @@ export function fromSession(s: Session): Item | null {
       body: { k: "decision", context: ctx, question: clip(cleanPreview(s.preview), 320) || `${who} hat geantwortet.`, note: s.note ?? undefined, options: [], answer: "question" },
       open: { to: "session", id: s.id },
     };
+  // Stuck: Alex has to look (retry, rephrase or close). Only fresh failures; old ones are history.
+  if (s.state === "failed" && !s.closedAt && Date.now() - (s.stateAt ?? s.updatedAt) < 2 * 86_400_000)
+    return {
+      id: "ses:" + s.id + ":f" + (s.stateAt ?? s.updatedAt),
+      kind: "decision",
+      title: `${s.title}: hängt fest`,
+      logo: logoForHarness(s.harness),
+      area: s.area ?? undefined,
+      where: s.title,
+      person: "Nur für dich",
+      self: true,
+      since: s.updatedAt,
+      action: "Session öffnen",
+      sends: false,
+      opens: true,
+      session: s.id,
+      body: { k: "decision", context: ctx, question: clip(cleanPreview(s.preview), 320) || `${who} ist nicht weitergekommen.`, note: s.note ?? undefined, options: [], answer: "question" },
+      open: { to: "session", id: s.id },
+    };
+  // Running, done or closed: nothing for Alex to do, so no card (the Eingang is an inbox, not a status board).
   if (s.state !== "waiting") return null;
   const approval = (s.preview ?? "").startsWith("Freigabe:");
   // T3 asks with choices: the card is that question, its choices answer it right here.

@@ -14,7 +14,7 @@ import { get, shell, type JeffConfig } from "../lib/api.ts";
 import { onLive, onLiveStatus, liveOnline } from "../lib/live.ts";
 import { buzzChannels, buzzStatus, type BuzzStatus } from "../lib/buzz.ts";
 import { mailStatus, useMailEingang, type MailBox } from "../lib/mail.ts";
-import { stopSession, useSessions } from "../lib/sessions.ts";
+import { reconcileSessions, stopSession, useSessions } from "../lib/sessions.ts";
 import { areaLooks, DARK_GROUND, GLOBAL_GROUND, type AreaLook } from "./areas.ts";
 import { Background } from "./Background.tsx";
 import { Aussehen } from "./Aussehen.tsx";
@@ -82,6 +82,14 @@ function Frame({ ws }: { ws: JeffConfig }) {
     window.addEventListener("popstate", f);
     window.addEventListener("hashchange", f);
     return () => (window.removeEventListener("popstate", f), window.removeEventListener("hashchange", f));
+  }, []);
+  // Back in front (or loaded): the Eingang's session cards catch up with what happened in the sessions.
+  useEffect(() => {
+    void reconcileSessions();
+    const f = () => document.visibilityState === "visible" && void reconcileSessions();
+    window.addEventListener("focus", f);
+    document.addEventListener("visibilitychange", f);
+    return () => (window.removeEventListener("focus", f), document.removeEventListener("visibilitychange", f));
   }, []);
   // ⌘J Jeff, ⌘L Browser, ⌘K Eingang: from the shell's menu, or the keyboard in a plain tab.
   useEffect(() => {

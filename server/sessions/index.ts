@@ -14,7 +14,7 @@ import { onHello, publish } from "../core/live.ts";
 import { JsonFile } from "../core/state.ts";
 import { allCommunities, onBuzzLoaded, onBuzzMessage, type BuzzCommunity } from "../buzz/index.ts";
 import type { Msg } from "../buzz/store.ts";
-import { ATTACHMENT_ONLY, HermesHarness } from "./hermes.ts";
+import { ATTACHMENT_ONLY, HermesHarness, oneLine } from "./hermes.ts";
 import { T3Harness } from "./t3.ts";
 import { cleanLine } from "./preview.ts";
 import { storedMessages } from "../hermes/rest.ts";
@@ -86,6 +86,8 @@ function update(harness: string, native: string, patch: Partial<SessionRecord> &
   // Alex opens a closed session again by writing to it or with "Wieder öffnen" (both clear closedAt).
   if (rest.state && rest.state !== "done" && s.closedAt && !("closedAt" in rest)) rest.closedAt = undefined;
   if (rest.state && rest.state !== before) rest.stateAt = now;
+  // A new answer in the same state (Jeff answered again) is new for the Eingang too.
+  else if (lastAnswer && cleanLine(oneLine(lastAnswer)) !== s.preview) rest.stateAt = now;
   if (typeof rest.preview === "string") rest.preview = cleanLine(rest.preview);
   // An answer that ends with a question and lettered options becomes a choice card (Eingang, session page).
   if (lastAnswer && !rest.ask) rest.ask = choicesIn(lastAnswer);
@@ -160,6 +162,42 @@ export async function onThreadMessage(c: BuzzCommunity, m: Msg) {
 }
 onBuzzMessage((c, m) => void onThreadMessage(c, m));
 
+/* ---------- Reconcile: the card is the session's current state, not a snapshot ----------
+ * Turns Alex has in the page go over its own live connection, so the server's harness never hears them.
+ * Every 30 s (and when the app comes to the front) open Hermes sessions are checked against what Hermes
+ * stored: a newer answer replaces the card's text and choices; Alex's own last message means the ball is
+ * with Jeff, so the card leaves "Braucht dich". */
+export function reconcilePatch(s: SessionRecord, last: { role: "user" | "assistant"; text: string } | null): (Partial<SessionRecord> & { lastAnswer?: string }) | null {
+  if (!last || s.closedAt || s.state === "done") return null;
+  if (last.role === "user") return s.state === "replied" || s.state === "failed" ? { state: "running" } : null;
+  const text = stripNote(last.text).trim();
+  if (!text) return null;
+  const preview = cleanLine(oneLine(text));
+  if (preview === s.preview && s.state === "replied") return null;
+  return { state: "replied", preview, lastAnswer: text, ask: choicesIn(text) };
+}
+
+const RECONCILE_DAYS = 14;
+let reconciling: Promise<number> | null = null;
+export function reconcileSessions(): Promise<number> {
+  return (reconciling ??= (async () => {
+    let changed = 0;
+    const since = Date.now() - RECONCILE_DAYS * 86_400_000;
+    for (const s of Object.values(file.value.sessions)) {
+      if (s.closedAt || s.state === "done" || s.updatedAt < since) continue;
+      const h = harnesses.get(s.harness);
+      if (!h?.lastTurn || !h.online()) continue;
+      try {
+        const p = reconcilePatch(s, await h.lastTurn(s.native, s.profile));
+        if (p) (update(s.harness, s.native, p), changed++);
+      } catch {
+        /* Hermes busy or the session gone: next round */
+      }
+    }
+    return changed;
+  })().finally(() => (reconciling = null)));
+}
+
 /** Tests only: a harness report, as the harness would send it. */
 export const _testReport = fromHarness;
 
@@ -217,6 +255,8 @@ export function startSessions() {
   const active = () => Object.values(file.value.sessions).filter((s) => s.harness === "hermes" && (s.state === "running" || s.state === "waiting")).map((s) => s.native);
   hermes.bind((n, p) => fromHarness("hermes", n, p), active);
   harnesses.set("hermes", hermes);
+  setTimeout(() => void reconcileSessions(), 5_000).unref?.();
+  setInterval(() => void reconcileSessions(), 30_000).unref?.();
   for (const host of config().sessions?.t3 ?? []) {
     const t3 = new T3Harness(host);
     const mine = Object.values(file.value.sessions).filter((s) => s.harness === t3.id).map((s) => s.native);
@@ -264,6 +304,7 @@ function byId(id: string) {
 }
 
 export function sessionRoutes() {
+  route("POST", "/api/sessions/reconcile", async () => ({ changed: await reconcileSessions() }));
   route("GET", "/api/sessions", () => ({ sessions: sessionList(), harnesses: [...harnesses.values()].map((h) => ({ id: h.id, online: h.online() })) }));
 
   route("POST", "/api/sessions/start", async (req) => {

@@ -1,0 +1,48 @@
+// The Eingang card is the session's current state, not a snapshot: turns Alex had in the page (which the
+// server never hears) are picked up from what Hermes stored.
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { test } from "node:test";
+import assert from "node:assert/strict";
+
+process.env.JEFF_DATA = mkdtempSync(join(tmpdir(), "jeff-test-"));
+const { _testSeed, reconcileSessions, sessionList } = await import("./index.ts");
+
+let last: { role: "user" | "assistant"; text: string } | null = null;
+const h = { id: "fake", online: () => true, start: async () => ({ native: "x" }), send: async () => {}, stop: async () => {}, lastTurn: async () => last };
+const get = (id: string) => sessionList().find((s) => s.id === id)!;
+const now = Date.now();
+
+test("a stale card takes the session's newer answer and its choices", async () => {
+  _testSeed(h as any, { id: "fake~s1", harness: "fake", native: "s1", area: null, title: "t", state: "replied", preview: "Ich habe die letzten beiden Sessions durchgesehen.", stateAt: now - 60_000, createdAt: now - 120_000, updatedAt: now - 60_000 });
+  last = { role: "assistant", text: "Kfir ist raus.\n\nWomit soll ich weitermachen?\n\nA) Impressum prüfen\nB) Logo tauschen" };
+  await reconcileSessions();
+  const s = get("fake~s1");
+  assert.equal(s.state, "replied");
+  assert.match(s.preview!, /^Kfir ist raus/);
+  assert.equal(s.ask?.options.length, 2);
+  assert.ok(s.stateAt! > now - 60_000, "a new answer is new for the Eingang");
+});
+
+test("Alex's own last message takes the card out of Braucht dich", async () => {
+  last = { role: "user", text: "B" };
+  await reconcileSessions();
+  assert.equal(get("fake~s1").state, "running");
+  assert.equal(get("fake~s1").ask, null);
+});
+
+test("nothing new: nothing changes", async () => {
+  last = { role: "assistant", text: "Logo ist getauscht." };
+  await reconcileSessions();
+  const at = get("fake~s1").stateAt;
+  await reconcileSessions();
+  assert.equal(get("fake~s1").stateAt, at);
+});
+
+test("a closed session stays closed", async () => {
+  _testSeed(h as any, { id: "fake~s2", harness: "fake", native: "s2", area: null, title: "t", state: "done", closedAt: now, stateAt: now, createdAt: now, updatedAt: now });
+  last = { role: "assistant", text: "Noch was." };
+  await reconcileSessions();
+  assert.equal(get("fake~s2").state, "done");
+});

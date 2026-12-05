@@ -53,6 +53,10 @@ function start() {
     .catch(() => ((loaded = true), changed()));
 }
 
+/** Checks every open session against what its agent stored (turns Alex had in the page), so the Eingang
+ *  shows their current state. The server also does this every 30 s; the app calls it when it comes to the front. */
+export const reconcileSessions = () => post<{ changed: number }>("/api/sessions/reconcile", {}).catch(() => null);
+
 export function useSessions() {
   start();
   return useSyncExternalStore(
