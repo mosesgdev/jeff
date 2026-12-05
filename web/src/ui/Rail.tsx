@@ -95,7 +95,7 @@ export function Rail(p: RailProps) {
       </button>
       <Item c={c} on={on("eingang")} onClick={() => go("eingang")} icon={<Icon name="inbox" />} label="Eingang" aria={`Eingang, ${p.need} warten`} dot={p.need > 0} right={p.need ? <span className="n b">{p.need}</span> : null} />
       <div className="rd-rgrp">
-        {c ? <div style={{ height: 10, flex: "none" }} /> : <div className="rd-rlbl" style={{ paddingTop: 18 }}>Bereiche</div>}
+        {!c && <div className="rd-rlbl" style={{ paddingTop: 18 }}>Bereiche</div>}
         {p.areas.map((a) => (
           <Item
             key={a.id}
@@ -113,7 +113,7 @@ export function Rail(p: RailProps) {
       </div>
       </div>
       <div className="rd-rpill rd-rmods">
-        {c ? <div style={{ height: 8, flex: "none" }} /> : <div className="rd-rlbl" style={{ paddingTop: 12 }}>Module</div>}
+        {!c && <div className="rd-rlbl" style={{ paddingTop: 12 }}>Module</div>}
         <Item c={c} on={on("buzz")} onClick={() => go("buzz")} icon={<Logo k="buzz" />} label="Buzz" />
         <Item c={c} on={on("mail")} onClick={() => go("mail")} icon={<Logo k="gmail" />} label="Mail" right={p.mailCount ? <span className="n">{p.mailCount}</span> : null} />
         {p.waCount !== null && <Item c={c} on={on("whatsapp")} onClick={() => go("whatsapp")} icon={<Logo k="wa" />} label="WhatsApp" right={p.waCount ? <span className="n">{p.waCount}</span> : null} />}
