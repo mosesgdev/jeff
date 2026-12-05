@@ -16,6 +16,7 @@ import { mailRoutes } from "./mail/routes.ts";
 import { mailStatus, startMailSync } from "./mail/sync.ts";
 import { browserRoutes } from "./browser/agent.ts";
 import { sessionRoutes, startSessions } from "./sessions/index.ts";
+import { eingangRoutes } from "./eingang/state.ts";
 
 const c = config();
 const { host, port } = c.server;
@@ -28,6 +29,7 @@ mailRoutes();
 browserRoutes();
 sessionRoutes();
 askRoutes();
+eingangRoutes();
 
 const DIST = join(ROOT, "web", "dist");
 const TYPES: Record<string, string> = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".png": "image/png", ".jpg": "image/jpeg", ".webp": "image/webp", ".woff2": "font/woff2", ".json": "application/json", ".ico": "image/x-icon" };

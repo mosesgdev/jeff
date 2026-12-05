@@ -1,0 +1,30 @@
+// What Alex did with Eingang items (done, later, thumbs, chosen option, edits), kept on the server so a
+// reload, a cleared cache or another device shows the same Eingang. One JSON file, written atomically.
+import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { DATA } from "../core/config.ts";
+import { route } from "../core/http.ts";
+
+const FILE = join(DATA, "eingang.json");
+type Items = Record<string, unknown>;
+let items: Items = existsSync(FILE) ? JSON.parse(readFileSync(FILE, "utf8")) : {};
+
+function write() {
+  writeFileSync(FILE + ".tmp", JSON.stringify(items), { mode: 0o600 });
+  renameSync(FILE + ".tmp", FILE);
+}
+
+export function eingangRoutes() {
+  route("GET", "/api/eingang/state", () => ({ items }));
+  /** Upserts the given items; null removes one. */
+  route("POST", "/api/eingang/state", async (req) => {
+    const b = await req.body();
+    const patch = (b?.items ?? {}) as Record<string, unknown>;
+    for (const [k, v] of Object.entries(patch)) {
+      if (v === null) delete items[k];
+      else items[k] = v;
+    }
+    write();
+    return { ok: true };
+  });
+}

@@ -62,6 +62,13 @@ export function htmlToText(html: string): string {
 function decode(data: string | undefined, charset = "utf-8"): string {
   if (!data) return "";
   const bytes = Buffer.from(data, "base64url");
+  // Many mails say iso-8859-1 or windows-1252 but carry UTF-8 ("GelÃ¶scht"). Bytes that are valid
+  // UTF-8 with non-ASCII in them are almost never meant as Latin-1, so UTF-8 wins when it fits.
+  if (bytes.some((b) => b > 0x7f)) {
+    try {
+      return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+    } catch {}
+  }
   try {
     return new TextDecoder(charset.toLowerCase().replace(/^us-ascii$/, "utf-8"), { fatal: false }).decode(bytes);
   } catch {

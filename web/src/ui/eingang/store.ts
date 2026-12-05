@@ -1,8 +1,10 @@
-// What Alex did with Eingang items on this device: done (and how), later, the chosen option, edits to a
-// draft, thumbs, and the one toast with its 8-second undo. Kept in localStorage so a reload keeps it.
+// What Alex did with Eingang items: done (and how), later, the chosen option, edits to a draft, thumbs,
+// and the one toast with its 8-second undo. The server keeps it (/api/eingang/state); localStorage is
+// only a fast first paint until the server's copy has loaded.
 // Sending is off in this version: a send is held 8 s (undo), then recorded as "not sent" (see commit()).
 import { useSyncExternalStore } from "react";
 import { answerSession } from "../../lib/sessions.ts";
+import { get, post } from "../../lib/api.ts";
 import { clock, toastText, type Done, type DoneKind, type Item } from "./model.ts";
 
 export interface Work {
@@ -41,6 +43,8 @@ export interface Fx {
 }
 export interface ItemState {
   done?: Done;
+  /** When it was done (ms); done items fall away two days after this. */
+  doneAt?: number;
   /** Hidden until (ms). */
   later?: number;
   opt?: number | null;
@@ -96,7 +100,7 @@ const load = (): State => {
   const cutoff = Date.now() - 2 * 86_400_000;
   for (const [k, v] of Object.entries(items)) {
     if (v.later && v.later < Date.now()) delete v.later;
-    if (v.done && (v.snap?.since ?? 0) < cutoff && !v.work) delete items[k];
+    if (v.done && (v.doneAt ?? Date.now()) < cutoff && !v.work) delete items[k];
   }
   return { items, toast: null };
 };
@@ -105,21 +109,48 @@ const subs = new Set<() => void>();
 const emit = () => subs.forEach((f) => f());
 const subscribe = (f: () => void) => (subs.add(f), () => void subs.delete(f));
 let saveT = 0;
+const dirty = new Set<string>();
+let loaded = false;
 const save = () => {
   clearTimeout(saveT);
   saveT = window.setTimeout(() => {
     try {
       localStorage.setItem(KEY, JSON.stringify(state.items));
     } catch {
-      /* storage full: lives until reload */
+      /* storage full: the server still has it */
     }
+    if (!loaded) return; // pushed once the server's copy is in
+    const ids = [...dirty];
+    dirty.clear();
+    if (ids.length) post("/api/eingang/state", { items: Object.fromEntries(ids.map((id) => [id, state.items[id] ?? null])) }).catch(() => ids.forEach((id) => dirty.add(id)));
   }, 200);
 };
+/** The server's copy wins for every item it knows; items only this page has (older builds) go up. */
+get<{ items: Record<string, ItemState> }>("/api/eingang/state")
+  .then((r) => {
+    const local = state.items;
+    for (const id of Object.keys(local)) if (!(id in r.items)) dirty.add(id);
+    const items = { ...local, ...r.items };
+    const cutoff = Date.now() - 2 * 86_400_000;
+    for (const [k, v] of Object.entries(items))
+      if (v.done && (v.doneAt ?? Date.now()) < cutoff && !v.work) {
+        delete items[k];
+        dirty.add(k);
+      }
+    state = { ...state, items };
+    loaded = true;
+    emit();
+    save();
+  })
+  .catch(() => {
+    loaded = true;
+  });
 
 export const useEin = () => useSyncExternalStore(subscribe, () => state);
 export const stOf = (id: string): ItemState => state.items[id] ?? {};
 export function patch(id: string, p: Partial<ItemState>) {
   state = { ...state, items: { ...state.items, [id]: { ...stOf(id), ...p } } };
+  dirty.add(id);
   emit();
   save();
 }
@@ -164,7 +195,7 @@ export function act(it: Item, kind: DoneKind | "later") {
     patch(it.id, { later: t.getTime() });
   } else {
     const decided = it.body.k === "decision" ? it.body.options[prev.opt ?? -1]?.label : undefined;
-    patch(it.id, { done: { kind, at, decided, held: kind === "act" && it.sends ? true : undefined }, snap: it });
+    patch(it.id, { done: { kind, at, decided, held: kind === "act" && it.sends ? true : undefined }, doneAt: Date.now(), snap: it });
   }
   showToast({ id: it.id, kind, text: toastText(it, kind, prev.opt ?? null), t0: Date.now() });
 }
@@ -206,7 +237,7 @@ export function undo() {
   const p = pending;
   pending = null;
   state = { ...state, toast: null };
-  if (p) state = { ...state, items: { ...state.items, [p.it.id]: p.prev } };
+  if (p) (state = { ...state, items: { ...state.items, [p.it.id]: p.prev } }), dirty.add(p.it.id);
   emit();
   save();
   return p?.it.id ?? null;
