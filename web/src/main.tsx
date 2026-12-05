@@ -29,6 +29,9 @@ if (iconOnly) {
   };
 }
 
+// The bundle runs: the watchdog in index.html stands down.
+(window as unknown as { __jeffUp: boolean }).__jeffUp = true;
+
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
     {iconOnly ? (

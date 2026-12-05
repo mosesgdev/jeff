@@ -9,6 +9,13 @@
   </head>
   <body>
     <div id="root"></div>
+    <script>
+      // Watchdog: a page caught mid-deploy (bundle missing, server restarting) never starts the app and
+      // so never hears the next build. If the app has not started within 8 s, load the page again.
+      setTimeout(function () {
+        if (!window.__jeffUp) location.reload();
+      }, 8000);
+    </script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

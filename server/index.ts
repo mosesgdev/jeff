@@ -48,8 +48,15 @@ const TYPES: Record<string, string> = { ".html": "text/html; charset=utf-8", ".j
 function serveStatic(path: string, res: import("node:http").ServerResponse) {
   const rel = normalize(decodeURIComponent(path)).replace(/^(\.\.[/\\])+/, "");
   let file = join(DIST, rel);
-  if (!file.startsWith(DIST) || !existsSync(file) || statSync(file).isDirectory()) file = join(DIST, "index.html");
-  if (!existsSync(file)) return json(res, 503, { error: "web app not built: pnpm build" });
+  const missing = !file.startsWith(DIST) || !existsSync(file) || statSync(file).isDirectory();
+  // A missing bundle is a 404, never index.html: served as a script, the page would stay blank for good.
+  if (missing && rel.startsWith("/assets/")) return json(res, 404, { error: "not found" });
+  if (missing) file = join(DIST, "index.html");
+  // Mid-build (dist emptied) the page gets a small page that tries again, not JSON it would show forever.
+  if (!existsSync(file)) {
+    res.writeHead(503, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "Retry-After": "2" });
+    return res.end('<!doctype html><meta charset="utf-8"><title>Jeff</title><body style="background:#111113"><script>setTimeout(function(){location.reload()},2000)</script>');
+  }
   res.writeHead(200, { "Content-Type": TYPES[extname(file)] ?? "application/octet-stream", "Cache-Control": file.includes("/assets/") ? "public, max-age=31536000, immutable" : "no-cache" });
   createReadStream(file).pipe(res);
 }
