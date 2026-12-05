@@ -39,6 +39,11 @@ function createWindow() {
   page.webContents.setWindowOpenHandler(({ url }) => (shell.openExternal(url), { action: "deny" }));
   page.webContents.loadURL(APP_URL + "/?shell=mac" + (process.env.JEFF_HASH ? "#" + process.env.JEFF_HASH : "")).catch(() => {});
   page.webContents.on("did-fail-load", () => setTimeout(() => page.webContents.loadURL(APP_URL + "/?shell=mac").catch(() => {}), 3000));
+  // A crashed or killed page leaves only the black window behind: load it again.
+  page.webContents.on("render-process-gone", (_e, d) => {
+    console.error("[jeff] page gone:", d.reason);
+    setTimeout(() => page && !page.webContents.isDestroyed() && page.webContents.loadURL(APP_URL + "/?shell=mac").catch(() => {}), 1000);
+  });
   initBrowser(win, send);
   win.on("closed", () => ((win = null), (page = null)));
 }
