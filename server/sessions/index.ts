@@ -92,6 +92,9 @@ function update(harness: string, native: string, patch: Partial<SessionRecord> &
   // An answer that ends with a question and lettered options becomes a choice card (Eingang, session page).
   if (lastAnswer && !rest.ask) rest.ask = choicesIn(lastAnswer);
   else if (rest.state === "running") rest.ask = null;
+  // Whether the answer asks Alex something: such a session is never closed by a side effect.
+  if (lastAnswer) rest.asks = !!rest.ask?.options.length || asksAlex(lastAnswer);
+  else if (rest.state === "running") rest.asks = false;
   file.update((v) => Object.assign(v.sessions[id], rest, { updatedAt: now }));
   publish({ t: "session.changed", session: file.value.sessions[id] });
   void lastAnswer; // never posted anywhere: sessions are private (see top of file)
@@ -167,6 +170,15 @@ onBuzzMessage((c, m) => void onThreadMessage(c, m));
  * Every minute (and when the app comes to the front) open Hermes sessions are checked against what Hermes
  * stored: a newer answer replaces the card's text and choices; Alex's own last message means the ball is
  * with Jeff, so the card leaves "Braucht dich". */
+/** Does an answer end by asking Alex something? Its last paragraph holds a question. */
+export function asksAlex(text: string) {
+  const paras = stripNote(text).replace(/```[\s\S]*?```/g, " ").trim().split(/\n\s*\n/).map((p) => p.trim()).filter(Boolean);
+  return /\?/.test(paras[paras.length - 1] ?? "");
+}
+
+/** Closing as a side effect (unlessAsking) leaves a session open while its answer asks Alex something. */
+export const staysOpen = (s: SessionRecord, unlessAsking: boolean) => unlessAsking && s.state === "replied" && !!s.asks;
+
 export function reconcilePatch(s: SessionRecord, last: { role: "user" | "assistant"; text: string } | null): (Partial<SessionRecord> & { lastAnswer?: string }) | null {
   if (!last || s.closedAt || s.state === "done") return null;
   if (last.role === "user") return s.state === "replied" || s.state === "failed" ? { state: "running" } : null;
@@ -363,9 +375,11 @@ export function sessionRoutes() {
     return { ok: true };
   });
 
-  /** Alex closes a session ("Erledigt"): only now is it done. A new message opens it again. */
+  /** Alex closes a session ("Erledigt"): only now is it done. A new message opens it again. With
+   *  ?unlessAsking=1 (putting its Eingang card away) it stays open while Jeff's last answer asks Alex something. */
   route("POST", "/api/sessions/:id/close", async (req) => {
     const { s, h } = byId(req.params.id);
+    if (staysOpen(s, !!req.query.get("unlessAsking"))) return s;
     if (s.state === "running") await h.stop(s.native).catch(() => {});
     update(s.harness, s.native, { state: "done", closedAt: Date.now() });
     return file.value.sessions[s.id];

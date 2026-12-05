@@ -4,7 +4,7 @@
 // is only a fast first paint until the server's copy has loaded.
 // Sending is off in this version: a send is held 8 s (undo), then recorded as "not sent" (see commit()).
 import { useSyncExternalStore } from "react";
-import { answerSession, closeSession, reopenSession } from "../../lib/sessions.ts";
+import { answerSession, reopenSession, shelveSession } from "../../lib/sessions.ts";
 import { onLive } from "../../lib/live.ts";
 import { get, post } from "../../lib/api.ts";
 import { clock, toastText, type Done, type DoneKind, type Item } from "./model.ts";
@@ -259,10 +259,10 @@ export function commit() {
         info(`Hat nicht geklappt: ${e?.message ?? e}`);
       });
   }
-  // A session's answer that Alex marks done here closes the session itself, so the Bereich, the session
-  // page and every other window show it as erledigt too.
-  if (isAnswer(it))
-    closeSession(it.session!).catch((e) => {
+  // Putting a session's answer away closes the session too (Bereich and session page show it erledigt),
+  // but never while that answer asks Alex something, and never when he answered it from the card.
+  if (isAnswer(it) && kind === "done")
+    shelveSession(it.session!).catch((e) => {
       patch(it.id, { done: undefined });
       info(`Hat nicht geklappt: ${e?.message ?? e}`);
     });

@@ -46,3 +46,20 @@ test("a closed session stays closed", async () => {
   await reconcileSessions();
   assert.equal(get("fake~s2").state, "done");
 });
+
+test("putting a card away never closes a session whose last answer asks Alex something", async () => {
+  const { asksAlex, staysOpen } = await import("./index.ts");
+  assert.equal(asksAlex("Import läuft.\n\nSoll ich mit dem Import des WhatsApp-Exports anfangen? Dafür brauche ich die Datei."), true);
+  assert.equal(asksAlex("Fertig. Die Liste liegt im Ordner."), false);
+  assert.equal(asksAlex("Was meinst du?\n\nIch habe es jetzt so gemacht."), false);
+  _testSeed(h as any, { id: "fake~s3", harness: "fake", native: "s3", area: null, title: "t", state: "replied", preview: "alt", createdAt: now, updatedAt: now });
+  last = { role: "assistant", text: "Fertig mit Schritt 1.\n\nSoll ich mit dem Import anfangen? Dafür brauche ich die Datei." };
+  await reconcileSessions();
+  const s = get("fake~s3");
+  assert.equal(s.asks, true);
+  assert.equal(staysOpen(s as any, true), true, "putting the card away keeps it open");
+  assert.equal(staysOpen(s as any, false), false, "Alex's own Erledigt still closes it");
+  last = { role: "assistant", text: "Alles erledigt, die Datei ist importiert." };
+  await reconcileSessions();
+  assert.equal(staysOpen(get("fake~s3") as any, true), false, "an answer that asks nothing can be put away");
+});

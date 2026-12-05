@@ -16,6 +16,8 @@ export type SessionRecord = {
   state: SessionState;
   /** Last answer or question, one line. */
   preview?: string;
+  /** The last answer asks Alex something (a question in its last paragraph, or choices). */
+  asks?: boolean;
   /** The Eingang item this session works on, if any (server-side link, every device sees it). */
   item?: string | null;
   /** The Buzz thread the session was started from (its source). Replies there come in; nothing goes out. */
