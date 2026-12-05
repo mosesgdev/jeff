@@ -48,7 +48,6 @@ function filesOf(msgs: ChatMsg[], extra: string[]): SessionFile[] {
   return [...out.values()].reverse().sort((a, b) => rank[a.how] - rank[b.how]);
 }
 
-const SIDE_KEY = "jeff-session-side";
 
 function State({ s }: { s: Session }) {
   if (s.state === "waiting")
@@ -119,24 +118,9 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
   const chat = hermes ? hermesChat : (t3s?.chat ?? null);
   const t3Busy = t3 && (s?.state === "running" || t3s?.chat.state === "running");
   const t3Work = useT3Work(t3 ? id : null, !!t3Busy, t3s?.items.filter((x) => x.kind === "tool" && x.status !== "running").length);
-  // The side column: the team (Jeff and his subagents), files, earlier sessions. Remembered per device.
-  // T3 keeps its own setting: its column is the work (worktree, changes, PR), shown unless hidden there.
-  const sideKey = t3 ? SIDE_KEY + "-t3" : SIDE_KEY;
-  const [side, setSideState] = useState(() => {
-    try {
-      return localStorage.getItem(sideKey) !== "0";
-    } catch {
-      return true;
-    }
-  });
-  const setSide = (v: boolean) => {
-    setSideState(v);
-    try {
-      localStorage.setItem(sideKey, v ? "1" : "0");
-    } catch {
-      /* a convenience */
-    }
-  };
+  // The side column (team or work, earlier sessions, the session's actions) shows wherever there is room.
+  const side = true;
+  const actions = s ? sessionMenu(s, { areas: menuAreas ?? areas, onOpen: () => {}, onBuzz: onBuzz && (() => onBuzz(s)) }).filter((x) => !("label" in x && /^(Öffnen|Erledigt|Wieder öffnen)$/.test(x.label))) : [];
   const liveAgents = chat?.agents ?? [];
   const stored = useSessionAgents(hermes ? id : null, liveAgents.map((a) => a.status).join() + (chat?.state === "running" ? "r" : ""));
   const team = teamOf(stored, liveAgents);
@@ -269,9 +253,6 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
             Wieder öffnen
           </Button>
         )}
-        {(hermes || t3) && <IconButton icon="side" label={side ? "Seitenspalte ausblenden" : "Agenten, Dateien und frühere Sessions"} on={side} onClick={() => setSide(!side)} />}
-        {s && <IconButton icon="dots" label="Mehr" onClick={(e) => ctx.showAt(e.currentTarget, sessionMenu(s, { areas: menuAreas ?? areas, onOpen: () => {}, onBuzz: onBuzz && (() => onBuzz(s)) }).filter((x) => !("label" in x && x.label === "Öffnen")))} />}
-        {onClose && <IconButton icon="x" label="Schließen (Esc)" onClick={onClose} />}
         {ctx.node}
       </div>
       <div className="rd-ses-b">
@@ -405,6 +386,7 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
             workError={t3Work.error}
             earlier={(all ?? []).filter((x) => x.id !== id && !x.archived && (x.area ?? "") === (s.area ?? "")).slice(0, 20)}
             onSession={(sid) => onSession?.(sid)}
+            actions={actions}
           />
         )}
         {hermes && side && (
@@ -418,6 +400,7 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
             peek={peek?.child ?? null}
             onPeek={setPeek}
             onSession={(sid) => onSession?.(sid)}
+            actions={actions}
           />
         )}
       </div>

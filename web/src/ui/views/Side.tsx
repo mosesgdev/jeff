@@ -14,6 +14,7 @@ import type { Session } from "../../lib/sessions.ts";
 import type { Item } from "../eingang/model.ts";
 import { info } from "../eingang/store.ts";
 import { cx, Dot, Icon, JeffAvatar, Logo, type IconName, type JeffMode } from "../ui.tsx";
+import type { CtxItem } from "../ContextMenu.tsx";
 
 const hhmm = (ms: number) => new Date(ms).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" });
 const dur = (s: number) => (s < 60 ? `${Math.round(s)} s` : s < 3600 ? `${Math.round(s / 60)} min` : `${(s / 3600).toFixed(1).replace(".", ",")} h`);
@@ -248,7 +249,7 @@ export function teamOf(stored: StoredAgent[], live: LiveAgent[]): TeamRow[] {
 
 export type SessionFile = { path: string; name: string; how: "geschrieben" | "gelesen" | "angehängt" | "erstellt" };
 
-export function SessionSide({ agent, mode, state, team, files, earlier, peek, onPeek, onSession }: { agent: string; mode: JeffMode; state: string; team: TeamRow[]; files: SessionFile[]; earlier: Session[]; peek: string | null; onPeek: (r: TeamRow | null) => void; onSession: (id: string) => void }) {
+export function SessionSide({ agent, mode, state, team, files, earlier, peek, onPeek, onSession, actions = [] }: { agent: string; mode: JeffMode; state: string; team: TeamRow[]; files: SessionFile[]; earlier: Session[]; peek: string | null; onPeek: (r: TeamRow | null) => void; onSession: (id: string) => void; actions?: CtxItem[] }) {
   const running = team.filter((t) => t.state === "running").length;
   return (
     <aside className="rd-side" aria-label="Session">
@@ -325,6 +326,7 @@ export function SessionSide({ agent, mode, state, team, files, earlier, peek, on
           )}
         />
       )}
+      <SideActions items={actions} />
     </aside>
   );
 }
@@ -335,7 +337,7 @@ const STATE_T3: Record<string, string> = { running: "arbeitet", waiting: "brauch
 const FILE_ST: Record<string, string> = { A: "neu", D: "gelöscht", R: "umbenannt", M: "" };
 
 /** The work of a T3 session: where it runs, what it does now, what it changed, its PR. */
-export function T3Side({ s, summary, items, status, host, work, workError, earlier, onSession }: { s: Session; summary: T3Summary | null; items: T3Item[]; status: string | null; host: string | null; work: T3Work | null; workError: string | null; earlier: Session[]; onSession: (id: string) => void }) {
+export function T3Side({ s, summary, items, status, host, work, workError, earlier, onSession, actions = [] }: { s: Session; summary: T3Summary | null; items: T3Item[]; status: string | null; host: string | null; work: T3Work | null; workError: string | null; earlier: Session[]; onSession: (id: string) => void; actions?: CtxItem[] }) {
   const st = summary?.state ?? "idle";
   const subs = items.filter((x): x is Extract<T3Item, { kind: "subagent" }> => x.kind === "subagent");
   const tools = items.filter((x) => x.kind === "tool").length;
@@ -440,6 +442,48 @@ export function T3Side({ s, summary, items, status, host, work, workError, earli
           )}
         />
       )}
+      <SideActions items={actions} />
     </aside>
+  );
+}
+
+/** The session's own actions (archive, move, copy the id, delete) at the foot of its side column. */
+function SideActions({ items }: { items: CtxItem[] }) {
+  const [asking, setAsking] = useState<number | null>(null);
+  const [open, setOpen] = useState(false);
+  if (!items.length) return null;
+  return (
+    <section className={cx("rd-sc", open && "open")}>
+      <button type="button" className="rd-sc-h" onClick={() => (setOpen(!open), setAsking(null))} aria-expanded={open}>
+        <Icon name="dots" size={13} />
+        <span className="rd-sp">Aktionen</span>
+        <Icon name={open ? "down" : "right"} size={11} />
+      </button>
+      {open && (
+        <div className="rd-col">
+          {items.map((it, i) => {
+            if ("sep" in it) return i === 0 || "sep" in (items[i - 1] ?? {}) ? null : <div key={i} className="rd-sep" />;
+            if ("heading" in it) return <p key={i} className="rd-sc-e" style={{ margin: "6px 0 2px" }}>{it.heading}</p>;
+            const ask = asking === i;
+            return (
+              <button
+                key={i}
+                type="button"
+                className={cx("rd-sc-row", it.danger && "rd-red")}
+                disabled={it.disabled}
+                onClick={() => {
+                  if (it.danger && !ask) return setAsking(i);
+                  setAsking(null);
+                  it.run();
+                }}
+              >
+                {it.icon ? <Icon name={it.icon} size={13} /> : <span style={{ width: 13 }} />}
+                <span className="rd-tr rd-sp">{ask ? it.danger : it.label}</span>
+              </button>
+            );
+          })}
+        </div>
+      )}
+    </section>
   );
 }

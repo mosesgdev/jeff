@@ -2,6 +2,7 @@
 // at the pointer, stays inside the window, closes on a choice, outside click or Esc, and is reachable from the
 // keyboard through the row's "…" button (same menu). An item marked `danger` asks once more before it runs.
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { Icon, Menu, MenuItem, useDismiss, type IconName } from "./ui.tsx";
 
 export type CtxItem =
@@ -70,5 +71,8 @@ export function useContextMenu() {
     </div>
   ) : null;
 
-  return { show, showAt, node, isOpen: !!open };
+  // Into the app's root: a pane with backdrop-filter (the glass session pane) would otherwise become the
+  // menu's containing block and push it out of sight.
+  const root = typeof document !== "undefined" ? document.querySelector(".rd-root") : null;
+  return { show, showAt, node: node && root ? createPortal(node, root) : node, isOpen: !!open };
 }
