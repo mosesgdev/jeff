@@ -129,7 +129,8 @@ export function watchSelections() {
   // Typing in the popover's field moves the selection away: that must not close it.
   const inPop = () => !!(document.activeElement as HTMLElement | null)?.closest?.(".rd-qpop");
   document.addEventListener("selectionchange", () => document.getSelection()?.isCollapsed && !offerInFrame && !inPop() && !offer?.edit && dropOffer());
-  document.addEventListener("scroll", (e) => !(e.target as HTMLElement)?.closest?.(".rd-qpop") && dropOffer(), true);
+  // A click elsewhere closes it (scrolling does not: a running session scrolls by itself).
+  document.addEventListener("mousedown", (e) => !(e.target as HTMLElement)?.closest?.(".rd-qpop, .rd-quote") && dropOffer(), true);
 }
 let offerInFrame = false;
 
