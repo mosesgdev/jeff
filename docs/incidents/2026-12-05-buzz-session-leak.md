@@ -96,15 +96,41 @@ Done:
 - Test for the outbound direction.
 - Rule in the product docs, so a later design can't bring back "session = thread".
 
-Recommended, not yet done:
-1. **Treat inbound thread replies as material, not instructions.** Today a teammate's reply still
-   starts a turn in Alex's session. Nothing leaks now, but it can steer Jeff. Option: show such
-   replies in the session and wait for Alex, or forward only Alex's own Buzz messages.
-2. **The Hermes Jeff agent on Buzz.** The same Jeff key (`ed7729fa…`) is used by the Hermes agent,
-   which can post to Buzz itself through its own tools. That path is governed by Hermes' rules, not by
-   this fix. It is worth checking that it can only post on Alex's explicit word.
-3. **Remove the placeholder channel** (`areas[].buzz.channel = "<channel id>"`) from the Mini 1 config,
-   or make it an explicit read-only "team channel". Then a later change can't silently turn posting
-   back on.
-4. **Audience check for anything that publishes.** Any new code that writes to Buzz, mail or WhatsApp
-   needs an explicit per-message act from Alex, and a test that proves it.
+Follow-ups, approved by Alex and shipped the same evening:
+1. **Only Alex steers his session.** A reply in a session's source thread is forwarded only when it
+   comes from Alex's own Buzz account (config `user.buzz`). Teammates and other agents never start a
+   turn, not even with an @Jeff mention. Their messages stay visible in Jeff's Buzz pages. Covered by
+   `buzzThread.test.ts`.
+2. **Hermes Jeff and Buzz, checked on Mini 1:** Hermes has no Buzz gateway enabled (platforms:
+   telegram, api_server). No enabled cron posts to Buzz; the one cron that mentions Buzz, "Alex daily
+   brief", is disabled and delivers locally. SOUL.md already says "Externe Sends (Buzz, WhatsApp, Mail …)
+   nur mit Freigabe des genauen Inhalts". What is left is the `buzz` CLI on the machine, which Hermes
+   could run through its terminal. That limit is a rule, not a technical lock. Every turn Jeff submits
+   now carries an explicit note: the session is private, never write into Buzz, Mail or WhatsApp
+   yourself (no CLI, no tool) unless Alex says so in this session for exactly this text; otherwise draft
+   it (`server/hermes/note.ts`).
+3. **Placeholder channel removed** from the Mini 1 config (backup at `data/jeff.json.bak-20261205`) and
+   from `config/jeff.example.json`. No Bereich has a Buzz channel now.
+
+Still open:
+- A technical lock on the `buzz` CLI (for example a wrapper that refuses `send` without an approval
+  token) would turn the rule in point 2 into a guarantee. It touches every agent on Mini 1, so it needs
+  its own decision.
+- Anyone who read the posts before deletion keeps what they saw.
+
+## Open questions: multiplayer with Jeff (to explore later, not built)
+
+Alex wants to explore Jeff working with the team. This incident shows what such a design must answer
+first:
+- **Who is in the room?** A session is Alex's by default. What makes a session shared: an explicit
+  "mit Team teilen" act, a shared Bereich, or a separate "team Jeff"?
+- **Memory boundary.** Hermes memory is one store across all of Alex's sessions. A team-facing Jeff
+  must not be able to recall private sessions. Does that need a separate Hermes profile or memory scope?
+- **Who may steer?** If teammates can talk to Jeff, can they start turns, approve tools or spend
+  Alex's accounts (Composio, claude.ai, prod DB)? Which actions need Alex no matter who asks?
+- **What is visible?** In a shared session, do teammates see the full transcript, tool calls and
+  drafts, or only what is explicitly posted?
+- **Identity.** One Jeff key signs for both the private assistant and any team agent. Should a team
+  Jeff have its own Buzz identity, so it is clear which one speaks?
+- **Defaults and signals.** Shared must be visible in the UI before the first word is sent (badge,
+  composer label "geht an #…"), and private must stay the default.

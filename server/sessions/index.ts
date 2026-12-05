@@ -6,6 +6,7 @@
 // never mirrors Alex's messages there. A session started from a Buzz thread keeps that thread as its
 // source: replies there still reach the session as input, but nothing goes back out. Sharing something
 // with the team is always Alex's own act, one message at a time, from the Buzz composer.
+import * as nip19 from "nostr-tools/nip19";
 import { config } from "../core/config.ts";
 import { HttpError, need, route } from "../core/http.ts";
 import { onHello, publish } from "../core/live.ts";
@@ -49,8 +50,8 @@ function fromHarness(harness: string, native: string, patch: Partial<SessionReco
 }
 
 /* ---------- Buzz thread → session ----------
- * A reply in the session's thread from anyone but Jeff (Alex in Buzz, a teammate, another agent) goes to
- * the session as its next message, with the author's name. Jeff's own posts are never forwarded back. */
+ * Alex's own reply in the session's source thread goes to the session as its next message. Replies by
+ * anyone else (teammates, other agents) are not forwarded. Jeff's own posts are never forwarded back. */
 const sessionOfThread = (community: string, root: string | null) =>
   root ? Object.values(file.value.sessions).find((s) => s.buzz?.community === community && s.buzz.root === root) : undefined;
 
@@ -76,8 +77,22 @@ async function forward(s: SessionRecord, c: BuzzCommunity, msgs: Msg[]) {
   }
 }
 
-// Other bots only count when they address Jeff, so two agents can't answer each other forever.
-const fromSomeone = (c: BuzzCommunity, m: Msg) => m.pubkey !== c.me && (!c.store.people.get(m.pubkey)?.bot || m.mentions.includes(c.me));
+/** Alex's own Buzz pubkey (config user.buzz, hex or npub). */
+function alexKey(): string | null {
+  let pk = config().user.buzz ?? "";
+  if (pk.startsWith("npub1")) {
+    try {
+      pk = nip19.decode(pk).data as string;
+    } catch {
+      return null;
+    }
+  }
+  return /^[0-9a-f]{64}$/.test(pk) ? pk : null;
+}
+
+// Only Alex steers his session. A teammate's or another agent's reply in the source thread stays in Buzz
+// (Jeff's pages show it) and never starts a turn: the session is private, and the team cannot direct it.
+const fromSomeone = (c: BuzzCommunity, m: Msg) => m.pubkey !== c.me && m.pubkey === alexKey();
 
 /** A new Buzz message: if it is a reply in a session's thread, the session gets it. Exported for tests. */
 export async function onThreadMessage(c: BuzzCommunity, m: Msg) {

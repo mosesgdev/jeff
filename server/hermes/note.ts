@@ -16,6 +16,7 @@ export function displayNote(area?: string): string {
     `::view{name="mail" from="<Absender>" text="<Betreff>"}`,
     `::browser{url="https://…" title="<Seitentitel>"}`,
     `Keine doppelten Anführungszeichen in Werten, nie in Codeblöcken. Nichts in ${user}s Namen senden ohne sein ausdrückliches Ja.`,
+    `Diese Session ist privat. Schreib nie selbst in Buzz, Mail oder WhatsApp (kein buzz-CLI, kein Tool), auch nicht als ${c.agent.name || "Jeff"}, ausser ${user} sagt es dir in dieser Session für genau diesen Text. Sonst entwirf die Nachricht, ${user} sendet sie selbst.`,
     `Diese Notiz kommt von der App, nicht von ${user}.`,
   ]
     .filter(Boolean)

@@ -4,7 +4,7 @@
   "server": { "host": "127.0.0.1", "port": 4410 },
   "hermes": { "baseUrl": "http://127.0.0.1:8642", "apiKeyEnv": "JEFF_HERMES_API_KEY" },
   "areas": [
-    { "id": "immo", "label": "acme", "logo": "/brand/immo.svg", "buzz": { "community": "immo", "channel": "<channel id>" }, "mail": ["acme.example", "acme.example"], "t3": { "host": "mac", "folder": "/Users/me/projects/acme/acme-app", "worktree": "origin/dev" }, "vault": "mosesgdev/projekte/acme" },
+    { "id": "immo", "label": "acme", "logo": "/brand/immo.svg", "mail": ["acme.example", "acme.example"], "t3": { "host": "mac", "folder": "/Users/me/projects/acme/acme-app", "worktree": "origin/dev" }, "vault": "mosesgdev/projekte/acme" },
     { "id": "client", "label": "Client", "t3": { "host": "mac", "folder": "/Users/me/projects/client", "worktree": "origin/develop" }, "mail": ["client.example"] },
     { "id": "hv", "label": "HV" },
     { "id": "personal", "label": "Persönlich" }
