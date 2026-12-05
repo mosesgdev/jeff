@@ -228,7 +228,7 @@ export function MailPage({ focus }: { focus: MailFocus | null }) {
       </aside>
       <section className="mo-read">
         {composing ? (
-          <div className="mo-mailbody">
+          <div className="mo-dock new">
             <Composer boxes={shown} box={box !== "all" ? box : shown[0]?.id ?? ""} place="new" mode="new" to="" cc="" onClose={() => setComposing(false)} hold={hold} />
           </div>
         ) : selected ? (
@@ -414,19 +414,18 @@ function MailRead({ t, boxes, looks, inInbox, onArchive, onUnread, onStar, hold,
           }
           return <MailMsg key={m.id} box={t.box} m={m} open={isOpen} onForward={() => setMode({ m: "forward", msg: m.id })} onToggle={() => setOpen((s) => (s.has(m.id) ? new Set([...s].filter((x) => x !== m.id)) : new Set(s).add(m.id)))} />;
         })}
-        {list.length > 0 && from && (
-          myHeld ? (
-            <div className="mo-reply sent">
-              <p className="rd-lbl">{myHeld.label}</p>
-              <div className="mo-mailtxt rd-i3" style={{ marginLeft: 0 }}>{myHeld.text}</div>
-            </div>
-          ) : mode ? (
+      </div>
+      {list.length > 0 && from && !myHeld && (
+        <div className="mo-dock">
+          {mode ? (
             <Composer
               key={`${mode.m}:${mode.msg ?? ""}`}
               boxes={boxes}
               box={t.box}
               place={place}
               mode={mode.m}
+              modes={allCc.length > 0 ? ["reply", "all", "forward"] : ["reply", "forward"]}
+              onMode={(m) => setMode({ m, msg: m === "forward" ? list.at(-1)?.id : undefined })}
               subject={t.subject}
               to={mode.m === "forward" ? "" : replyTo}
               cc={mode.m === "all" ? allCc.join(", ") : ""}
@@ -440,35 +439,19 @@ function MailRead({ t, boxes, looks, inInbox, onArchive, onUnread, onStar, hold,
               hold={hold}
             />
           ) : (
-            <div className="mo-reply">
-              {jeff.draft && !jeff.draft.stale && (
-                <p className="rd-i3 mo-jhint">
-                  <Icon name="spark" size={13} /> Jeff hat eine Antwort entworfen.
-                </p>
-              )}
-              <div className="rd-row mo-cacts">
-                <Button icon="reply" onClick={() => setMode({ m: "reply" })} tip="R">
-                  Antworten
-                </Button>
-                {allCc.length > 0 && (
-                  <Button icon="replyAll" onClick={() => setMode({ m: "all" })} tip="A">
-                    Allen antworten
-                  </Button>
-                )}
-                <Button icon="forward" onClick={() => setMode({ m: "forward", msg: list.at(-1)?.id })} tip="F">
-                  Weiterleiten
-                </Button>
-                <span className="rd-sp" />
-                {!jeff.draft && (
-                  <Button variant="quiet" icon="spark" disabled={jeff.working.includes("draft")} onClick={() => (setMode({ m: "reply" }), void askJeff("draft"))}>
-                    {jeff.working.includes("draft") ? "Jeff schreibt …" : "Jeff entwirft"}
-                  </Button>
-                )}
-              </div>
+            <div className="mo-dpill">
+              <button type="button" className="mo-dfake" onClick={() => setMode({ m: "reply" })}>
+                <Icon name="reply" size={15} />
+                <span className="rd-tr">{jeff.draft && !jeff.draft.stale ? "Jeffs Entwurf ansehen" : `Antworten an ${lastIn?.is_me ? replyTo : lastIn?.from_name || replyTo}`}</span>
+                <span className="rd-mono rd-i4 mo-kbd">R</span>
+              </button>
+              {allCc.length > 0 && <IconButton icon="replyAll" label="Allen antworten (A)" onClick={() => setMode({ m: "all" })} />}
+              <IconButton icon="forward" label="Weiterleiten (F)" onClick={() => setMode({ m: "forward", msg: list.at(-1)?.id })} />
+              {!jeff.draft && <IconButton icon="spark" label={jeff.working.includes("draft") ? "Jeff schreibt …" : "Jeff entwirft eine Antwort"} disabled={jeff.working.includes("draft")} onClick={() => (setMode({ m: "reply" }), void askJeff("draft"))} />}
             </div>
-          )
-        )}
-      </div>
+          )}
+        </div>
+      )}
     </>
   );
 }
@@ -653,12 +636,13 @@ const readFile = (f: File) =>
   });
 
 /**
- * Alex's mail: new, reply, reply all or forward. Jeff can fill the text (a draft he writes on the
- * server); nothing goes out without Alex's click, and the click is held 8 s with Rückgängig.
+ * Alex's mail: new, reply, reply all or forward, as one floating card docked at the bottom of the
+ * reading pane (like Jeff's session composer), so the mail stays readable above it. Jeff can fill the
+ * text (a draft he writes on the server); nothing goes out without Alex's click, held 8 s.
  */
 export function Composer(p: {
-  boxes: MailBox[]; box: string; place: string; mode: Mode | "new"; subject?: string; to: string; cc: string;
-  thread?: string; fwd?: MailMessage; draft?: JeffNote; drafting?: boolean;
+  boxes: MailBox[]; box: string; place: string; mode: Mode | "new"; modes?: Mode[]; onMode?: (m: Mode) => void;
+  subject?: string; to: string; cc: string; thread?: string; fwd?: MailMessage; draft?: JeffNote; drafting?: boolean;
   onJeff?: (hint: string) => Promise<JeffNotes | null>; onDropDraft?: () => void; onClose: () => void; hold: HoldFn;
 }) {
   const key = `jeff.compose.${p.place}.${p.mode}`;
@@ -673,16 +657,20 @@ export function Composer(p: {
   const [to, setTo] = useState(saved?.to || p.to);
   const [cc, setCc] = useState(saved?.cc ?? p.cc);
   const [bcc, setBcc] = useState(saved?.bcc ?? "");
-  const [showCc, setShowCc] = useState(!!(saved?.cc || p.cc || saved?.bcc));
+  const [showCc, setShowCc] = useState(!!(saved?.cc || saved?.bcc));
   const [subject, setSubject] = useState(saved?.subject ?? (p.mode === "forward" ? (/^(fwd?|wg):/i.test(p.fwd?.subject ?? "") ? p.fwd!.subject : `Fwd: ${p.fwd?.subject ?? p.subject ?? ""}`) : ""));
   const [body, setBody] = useState(saved?.body ?? "");
   const [files, setFiles] = useState<OutFile[]>([]);
   const [fwdFiles, setFwdFiles] = useState(true);
+  const [ask, setAsk] = useState(false);
   const [hint, setHint] = useState("");
   const [usedDraft, setUsedDraft] = useState<string | null>(null);
   const ta = useRef<HTMLTextAreaElement>(null);
   const pick = useRef<HTMLInputElement>(null);
-  useEffect(() => requestAnimationFrame(() => (p.mode === "forward" || p.mode === "new" ? null : ta.current?.focus())) as unknown as void, []);
+  const toRef = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    requestAnimationFrame(() => ((p.mode === "forward" || p.mode === "new") && !to ? toRef.current : ta.current)?.focus());
+  }, []);
   useEffect(() => {
     if (body.trim() || (p.mode === "new" && (to.trim() || subject.trim()))) localStorage.setItem(key, JSON.stringify({ to, cc, bcc, subject, body }));
     else localStorage.removeItem(key);
@@ -699,10 +687,6 @@ export function Composer(p: {
     window.addEventListener("rd-mo-restore", f);
     return () => window.removeEventListener("rd-mo-restore", f);
   }, [p.place]);
-  useEffect(() => {
-    const el = ta.current;
-    if (el) (el.style.height = "auto"), (el.style.height = Math.max(160, el.scrollHeight) + "px");
-  }, [body]);
 
   const list = (s: string) => s.split(",").map((x) => x.trim()).filter(Boolean);
   const valid = (s: string) => list(s).every(okAddr);
@@ -711,7 +695,8 @@ export function Composer(p: {
   const ok = list(to).length > 0 && valid(to) && valid(cc) && valid(bcc) && (!needSubject || subject.trim()) && (body.trim() || p.mode === "forward");
   const size = files.reduce((n, f) => n + f.data.length * 0.75, 0);
   const fromEmail = p.boxes.find((b) => b.id === box)?.email ?? "";
-  const title = { new: "Neue Mail", reply: "Antwort", all: "Antwort an alle", forward: "Weiterleiten" }[p.mode];
+  const LABEL: Record<Mode, string> = { reply: "Antworten", all: "Allen antworten", forward: "Weiterleiten" };
+  const offer = p.draft && p.draft.at !== usedDraft;
 
   const send = () => {
     if (!ok) return;
@@ -726,22 +711,47 @@ export function Composer(p: {
     p.hold({ label: `${p.mode === "forward" ? "Weiterleitung" : p.mode === "new" ? "Mail" : "Antwort"} an ${list(to).join(", ")} wird gesendet`, place: p.place, text: text || "(nur weitergeleitet)", run: () => mailSend(box, m) });
     p.onClose();
   };
+  const discard = () => (localStorage.removeItem(key), p.onClose());
   const addFiles = async (l: FileList | null) => {
     if (!l) return;
     const got = await Promise.all([...l].map(readFile));
     setFiles((f) => [...f, ...got]);
   };
+  const jeffGo = () => {
+    if (!p.onJeff || p.drafting) return;
+    setUsedDraft(null);
+    void p.onJeff(hint).then(() => (setAsk(false), setHint("")));
+  };
 
   return (
-    <div className={cx("mo-reply mo-compose", p.mode === "new" && "new")} onDragOver={(e) => e.preventDefault()} onDrop={(e) => (e.preventDefault(), void addFiles(e.dataTransfer.files))}>
-      <div className="rd-row">
-        <p className="rd-lbl rd-sp">{title}</p>
-        <IconButton icon="x" label="Schließen (Entwurf bleibt)" onClick={p.onClose} />
+    <div
+      className="mo-card"
+      onDragOver={(e) => e.preventDefault()}
+      onDrop={(e) => (e.preventDefault(), void addFiles(e.dataTransfer.files))}
+      onKeyDown={(e) => {
+        if (e.key === "Escape") (e.preventDefault(), p.onClose());
+        if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) (e.preventDefault(), send());
+      }}
+    >
+      <div className="rd-row mo-chead">
+        {p.mode === "new" ? (
+          <span className="mo-ctitle">Neue Mail</span>
+        ) : (
+          <div className="mo-cmodes" role="tablist" aria-label="Art">
+            {(p.modes ?? [p.mode]).map((m) => (
+              <button key={m} type="button" role="tab" aria-selected={m === p.mode} className={cx(m === p.mode && "on")} onClick={() => m !== p.mode && p.onMode?.(m)}>
+                {LABEL[m]}
+              </button>
+            ))}
+          </div>
+        )}
+        <span className="rd-sp" />
+        <IconButton icon="down" label="Einklappen (Esc), Entwurf bleibt" onClick={p.onClose} />
       </div>
-      <div className="mo-rto col">
+      <div className="mo-cfields">
         {p.mode === "new" && p.boxes.length > 1 && (
-          <label>
-            <span className="rd-i3">Von</span>
+          <label className="mo-cf">
+            <span>Von</span>
             <select value={box} onChange={(e) => setBox(e.target.value)} aria-label="Absender">
               {p.boxes.map((b) => (
                 <option key={b.id} value={b.id}>
@@ -751,77 +761,59 @@ export function Composer(p: {
             </select>
           </label>
         )}
-        <div className="rd-row" style={{ gap: 14 }}>
-          <label>
-            <span className="rd-i3">An</span>
-            <input value={to} onChange={(e) => setTo(e.target.value)} spellCheck={false} aria-label="Empfänger" aria-invalid={!!to.trim() && !valid(to)} autoFocus={p.mode === "forward" || p.mode === "new"} />
-          </label>
-          {!showCc && <LinkButton onClick={() => setShowCc(true)}>Cc, Bcc</LinkButton>}
-        </div>
+        <label className="mo-cf">
+          <span>An</span>
+          <input ref={toRef} value={to} onChange={(e) => setTo(e.target.value)} spellCheck={false} aria-label="Empfänger" aria-invalid={!!to.trim() && !valid(to)} placeholder="name@firma.de" />
+          {!showCc && (
+            <button type="button" className="mo-cclink" onClick={() => setShowCc(true)}>
+              Cc Bcc
+            </button>
+          )}
+        </label>
         {showCc && (
           <>
-            <label>
-              <span className="rd-i3">Cc</span>
-              <input value={cc} onChange={(e) => setCc(e.target.value)} spellCheck={false} placeholder="mit Komma getrennt" aria-label="Cc" aria-invalid={!valid(cc)} />
+            <label className="mo-cf">
+              <span>Cc</span>
+              <input value={cc} onChange={(e) => setCc(e.target.value)} spellCheck={false} aria-label="Cc" aria-invalid={!valid(cc)} />
             </label>
-            <label>
-              <span className="rd-i3">Bcc</span>
-              <input value={bcc} onChange={(e) => setBcc(e.target.value)} spellCheck={false} placeholder="mit Komma getrennt" aria-label="Bcc" aria-invalid={!valid(bcc)} />
+            <label className="mo-cf">
+              <span>Bcc</span>
+              <input value={bcc} onChange={(e) => setBcc(e.target.value)} spellCheck={false} aria-label="Bcc" aria-invalid={!valid(bcc)} />
             </label>
           </>
         )}
         {needSubject && (
-          <label>
-            <span className="rd-i3">Betreff</span>
+          <label className="mo-cf">
+            <span>Betreff</span>
             <input value={subject} onChange={(e) => setSubject(e.target.value)} aria-label="Betreff" />
           </label>
         )}
       </div>
-      {p.onJeff && (
-        <div className="mo-jdraft">
-          {p.draft && p.draft.at !== usedDraft ? (
-            <div className="rd-row" style={{ gap: 8 }}>
-              <Icon name="spark" size={13} />
-              <span className="rd-sp rd-i3">{p.draft.stale ? "Jeffs Entwurf ist älter als die neueste Mail." : "Jeff hat einen Entwurf."}</span>
-              <LinkButton onClick={() => (setBody(p.draft!.text), setUsedDraft(p.draft!.at))}>Übernehmen</LinkButton>
-              <LinkButton onClick={p.onDropDraft}>Verwerfen</LinkButton>
-            </div>
-          ) : (
-            <div className="rd-row" style={{ gap: 8 }}>
-              <Icon name="spark" size={13} />
-              <input className="mo-jhintin" value={hint} onChange={(e) => setHint(e.target.value)} placeholder="Was soll Jeff schreiben? (optional, z. B. „zusagen, Termin nächste Woche“)" aria-label="Vorgabe für Jeff" onKeyDown={(e) => e.key === "Enter" && !p.drafting && (e.preventDefault(), void p.onJeff!(hint))} />
-              <Button size="sm" variant="quiet" disabled={p.drafting} onClick={() => void p.onJeff!(hint)}>
-                {p.drafting ? "Jeff schreibt …" : body.trim() ? "Neu entwerfen" : "Jeff entwirft"}
-              </Button>
-            </div>
-          )}
+      {offer && (
+        <div className="rd-row mo-coffer">
+          <Icon name="spark" size={13} />
+          <span className="rd-sp">{p.draft!.stale ? "Jeffs Entwurf ist älter als die neueste Mail." : "Jeff hat einen Entwurf."}</span>
+          <LinkButton onClick={() => (setBody(p.draft!.text), setUsedDraft(p.draft!.at))}>Übernehmen</LinkButton>
+          <LinkButton onClick={p.onDropDraft}>Verwerfen</LinkButton>
         </div>
       )}
       <textarea
         ref={ta}
-        className="mo-draft"
+        className="mo-cbody"
         value={body}
-        placeholder={p.mode === "forward" ? "Ein paar Worte dazu (optional)" : p.drafting ? "Jeff schreibt einen Entwurf …" : "Text"}
+        placeholder={p.drafting ? "Jeff schreibt einen Entwurf …" : p.mode === "forward" ? "Ein paar Worte dazu (optional)" : "Schreiben …"}
         aria-label="Text"
+        aria-busy={p.drafting}
+        readOnly={p.drafting}
         onChange={(e) => setBody(e.target.value)}
-        onKeyDown={(e) => {
-          if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) (e.preventDefault(), send());
-          if (e.key === "Escape") (e.preventDefault(), p.onClose());
-        }}
       />
-      {p.mode === "forward" && p.fwd && (
-        <p className="rd-i3 mo-meta">
-          Darunter: die Mail von {p.fwd.from_name || p.fwd.from_addr}
-          {fwdHas.length > 0 && (
-            <label className="mo-chk">
-              <input type="checkbox" checked={fwdFiles} onChange={(e) => setFwdFiles(e.target.checked)} /> mit {fwdHas.length === 1 ? "Anhang" : `${fwdHas.length} Anhängen`}
+      {(files.length > 0 || (p.mode === "forward" && fwdHas.length > 0)) && (
+        <div className="mo-cfiles">
+          {p.mode === "forward" && fwdHas.length > 0 && (
+            <label className="rd-tag mo-file mo-chk">
+              <input type="checkbox" checked={fwdFiles} onChange={(e) => setFwdFiles(e.target.checked)} /> {fwdHas.length === 1 ? fwdHas[0].name : `${fwdHas.length} Anhänge`} mitsenden
             </label>
           )}
-        </p>
-      )}
-      {(p.mode === "reply" || p.mode === "all") && <p className="rd-i4 mo-meta">Der Verlauf wird darunter zitiert.</p>}
-      {files.length > 0 && (
-        <div className="mo-files" style={{ marginLeft: 0, marginTop: 0 }}>
           {files.map((f, i) => (
             <span key={i} className="rd-tag mo-file">
               <Icon name="clip" size={12} /> {f.name} <span className="rd-i4">{fileSize(f.data.length * 0.75)}</span>
@@ -832,18 +824,25 @@ export function Composer(p: {
           ))}
         </div>
       )}
-      <div className="rd-row mo-rfoot">
-        <Button variant="primary" disabled={!ok || size > 20e6} onClick={send} tip="⌘↩">
+      {ask && p.onJeff && (
+        <div className="rd-row mo-cask">
+          <Icon name="spark" size={13} />
+          <input autoFocus value={hint} onChange={(e) => setHint(e.target.value)} placeholder="Was soll Jeff schreiben? Leer lassen, dann entscheidet er." aria-label="Vorgabe für Jeff" onKeyDown={(e) => (e.key === "Enter" ? (e.preventDefault(), jeffGo()) : e.key === "Escape" && (e.stopPropagation(), setAsk(false)))} />
+          <Button size="sm" variant="quiet" disabled={p.drafting} onClick={jeffGo}>
+            {p.drafting ? "Schreibt …" : "Los"}
+          </Button>
+        </div>
+      )}
+      <div className="rd-row mo-cfoot">
+        <Button variant="primary" size="sm" disabled={!ok || size > 20e6} onClick={send} tip="⌘↩">
           Senden
         </Button>
         <IconButton icon="clip" label="Datei anhängen" onClick={() => pick.current?.click()} />
         <input ref={pick} type="file" multiple hidden onChange={(e) => (void addFiles(e.target.files), (e.target.value = ""))} />
-        <Button variant="quiet" onClick={() => (localStorage.removeItem(key), p.onClose())}>
-          Verwerfen
-        </Button>
+        {p.onJeff && <IconButton icon="spark" label={p.drafting ? "Jeff schreibt …" : "Jeff entwirft"} on={ask} disabled={p.drafting} onClick={() => setAsk(!ask)} />}
         <span className="rd-sp" />
-        {size > 20e6 && <span className="mo-err">Anhänge über 20 MB</span>}
-        <span className="rd-i3 mo-meta">von {fromEmail}</span>
+        {size > 20e6 ? <span className="mo-err">Anhänge über 20 MB</span> : <span className="rd-i4 mo-cfrom rd-tr">{p.mode === "reply" || p.mode === "all" ? "Verlauf wird zitiert · " : ""}von {fromEmail}</span>}
+        <IconButton icon="trash" label="Entwurf verwerfen" onClick={discard} />
       </div>
     </div>
   );

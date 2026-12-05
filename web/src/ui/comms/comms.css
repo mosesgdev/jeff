@@ -903,70 +903,223 @@ body.rd-on .rd .mo-text .buzzpill.mention.me {
 .rd .mo-mm.open > .mo-mmh {
   gap: 6px;
 }
-.rd .mo-cacts {
-  gap: 8px;
-  flex-wrap: wrap;
+/* The composer: one floating card docked at the bottom of the reading pane, the mail stays readable
+   above it (DESIGN.md: floating shell surfaces use --float, the glass rim, blur over a background). */
+.rd .mo-read:has(.mo-dock) .mo-mailbody {
+  padding-bottom: 96px;
 }
-.rd .mo-compose.new {
-  margin-top: 4px;
-  padding-top: 0;
-  border-top: 0;
+.rd .mo-dock {
+  position: absolute;
+  left: 40px;
+  right: 40px;
+  bottom: 20px;
+  z-index: 20;
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
 }
-.rd .mo-rto.col {
+.rd .mo-dock > * {
+  pointer-events: auto;
+  width: 100%;
+  max-width: 760px;
+}
+.rd .mo-dock.new {
+  top: 24px;
+  align-items: flex-end;
+}
+.rd .mo-dpill,
+.rd .mo-card {
+  position: relative;
+  border-radius: 20px;
+  background: var(--float);
+  box-shadow: var(--float-shadow);
+}
+.rd.hasbg :is(.mo-dpill, .mo-card) {
+  -webkit-backdrop-filter: blur(20px) saturate(1.4);
+  backdrop-filter: blur(20px) saturate(1.4);
+}
+.rd .mo-dpill {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 5px;
+}
+.rd .mo-dfake {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 34px;
+  padding: 0 12px;
+  border-radius: 15px;
+  color: var(--ink3);
+  text-align: left;
+  transition: background-color var(--d1) ease-out, color var(--d1) ease-out;
+}
+.rd .mo-dfake:hover {
+  background: var(--sel);
+  color: var(--ink2);
+}
+.rd .mo-dfake .rd-tr {
+  flex: 1;
+}
+.rd .mo-kbd {
+  font-size: 11px;
+}
+.rd .mo-card {
+  display: flex;
   flex-direction: column;
-  align-items: stretch;
+  max-height: min(62vh, 620px);
+  padding: 8px 8px 6px;
+  animation: mo-rise var(--d2, 0.18s) var(--ease-out, ease-out);
+}
+.rd .mo-dock.new .mo-card {
+  max-height: 100%;
+  min-height: min(520px, 100%);
+}
+@keyframes mo-rise {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+.rd .mo-chead {
+  gap: 6px;
+  padding: 0 0 4px 4px;
+}
+.rd .mo-ctitle {
+  font-weight: 500;
+  padding: 0 8px;
+}
+.rd .mo-cmodes {
+  display: flex;
   gap: 2px;
 }
-.rd .mo-rto.col > label,
-.rd .mo-rto.col > .rd-row > label {
+.rd .mo-cmodes button {
+  height: 26px;
+  padding: 0 10px;
+  border-radius: 13px;
+  font-size: 12.5px;
+  color: var(--ink3);
+  transition: background-color var(--d1) ease-out, color var(--d1) ease-out;
+}
+.rd .mo-cmodes button:hover {
+  color: var(--ink);
+}
+.rd .mo-cmodes button.on {
+  background: var(--sel);
+  color: var(--ink);
+}
+.rd .mo-cfields {
+  display: flex;
+  flex-direction: column;
+  padding: 0 12px;
+}
+.rd .mo-cf {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 32px;
   border-bottom: 1px solid var(--hair);
-  padding-bottom: 2px;
+  font-size: 13px;
 }
-.rd .mo-rto label > .rd-i3 {
-  width: 52px;
+.rd .mo-cf > span {
+  width: 44px;
   flex: none;
+  color: var(--ink3);
 }
-.rd .mo-rto select {
+.rd .mo-cf :is(input, select) {
   flex: 1;
-  height: 28px;
-  padding: 0 4px;
+  min-width: 0;
+  height: 30px;
+  border: 0;
   background: transparent;
   color: var(--ink);
   font: inherit;
-  border: 0;
+  outline: none;
 }
-.rd .mo-rto input[aria-invalid="true"] {
+.rd .mo-cf input[aria-invalid="true"] {
   color: var(--red);
 }
-.rd .mo-jdraft {
-  padding: 6px 10px;
-  border-radius: 10px;
+.rd .mo-cclink {
+  font-size: 12px;
+  color: var(--ink3);
+}
+.rd .mo-cclink:hover {
+  color: var(--ink);
+}
+.rd .mo-coffer {
+  gap: 8px;
+  margin: 8px 12px 0;
+  font-size: 12.5px;
+  color: var(--ink2);
+}
+.rd .mo-cbody {
+  flex: 1 1 auto;
+  min-height: 120px;
+  max-height: 44vh;
+  padding: 12px;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  line-height: 1.6;
+  resize: none;
+  field-sizing: content;
+  outline: none;
+  overflow: auto;
+}
+.rd .mo-dock.new .mo-cbody {
+  max-height: none;
+}
+.rd .mo-cbody[aria-busy="true"] {
+  color: var(--ink3);
+}
+.rd .mo-cfiles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 0 12px 6px;
+}
+.rd .mo-chk {
+  cursor: pointer;
+}
+.rd .mo-cask {
+  gap: 8px;
+  margin: 0 4px 4px;
+  padding: 0 4px 0 10px;
+  height: 36px;
+  border-radius: 12px;
   background: var(--sel);
   font-size: 13px;
 }
-.rd .mo-jhintin {
+.rd .mo-cask input {
   flex: 1;
   min-width: 0;
-  height: 28px;
+  border: 0;
   background: transparent;
   color: var(--ink);
   font: inherit;
-  border: 0;
   outline: none;
 }
-.rd .mo-chk {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  margin-left: 10px;
+.rd .mo-cfoot {
+  gap: 2px;
+  padding: 4px 2px 0;
+  border-top: 1px solid var(--hair);
 }
-.rd .mo-reply .mo-meta {
-  font-size: 12px;
+.rd .mo-cfoot > .rd-btn {
+  margin-right: 6px;
+}
+.rd .mo-cfrom {
+  font-size: 11.5px;
+  max-width: 50%;
+  padding: 0 6px;
 }
 
 /* toast inside the reading area */
 .rd .mo-read > .rd-toast.float {
-  bottom: 76px;
+  bottom: 96px;
   z-index: 30;
 }
 
