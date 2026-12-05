@@ -11,7 +11,7 @@ import { fileRef, fresh, upload } from "../../lib/attach.ts";
 import { askAndWait, type Attachment } from "../../lib/hermes.ts";
 import { startSession } from "../data.ts";
 import { info } from "../eingang/store.ts";
-import { Button, Composer, Dot, Icon, IconButton, Menu, MenuItem, Swatch, cx, useDismiss } from "../ui.tsx";
+import { Button, Composer, Dot, Icon, IconButton, Logo, Menu, MenuItem, Swatch, cx, useDismiss } from "../ui.tsx";
 
 export const harnessLabel = (s: Session) => hl(s.harness);
 export const isT3 = (s: Session | null | undefined) => !!s?.harness.startsWith("t3");
@@ -280,18 +280,24 @@ function HarnessPick({ areas, value, onChange }: { areas: AreaLook[]; value: str
       </button>
       {open && (
         <Menu label="Wo die Session läuft" className="rd-hmenu">
-          <MenuItem onClick={() => (onChange(null), setOpen(false))} aria-checked={!value}>
-            Hermes
-            <span className="rd-sp" />
-            {!value && <Icon name="check" size={13} />}
+          <MenuItem className="rd-hrow" onClick={() => (onChange(null), setOpen(false))} aria-checked={!value}>
+            <span className="rd-hlogo">
+              <Logo k="jeff" size={18} />
+            </span>
+            <span className="rd-hname">Hermes</span>
+            <span className="rd-hwhere">Jeff auf mini1</span>
+            <span className="rd-hcheck">{!value && <Icon name="check" size={13} />}</span>
           </MenuItem>
+          <div className="rd-sep" role="separator" />
+          <div className="rd-lbl">T3 Code · Repo</div>
           {areas.map((a) => (
-            <MenuItem key={a.id} onClick={() => (onChange(a.id), setOpen(false))} aria-checked={value === a.id}>
-              <Swatch color={a.color} logo={a.logo} size={a.logo ? 12 : 10} />
-              T3 · {a.repo}
-              <span className="rd-i3" style={{ fontSize: 12 }}>{a.name}</span>
-              <span className="rd-sp" />
-              {value === a.id && <Icon name="check" size={13} />}
+            <MenuItem key={a.id} className="rd-hrow" onClick={() => (onChange(a.id), setOpen(false))} aria-checked={value === a.id}>
+              <span className="rd-hlogo">
+                <Swatch color={a.color} logo={a.logo} size={a.logo ? 16 : 10} />
+              </span>
+              <span className="rd-hname mono">{a.repo}</span>
+              <span className="rd-hwhere">{a.name}</span>
+              <span className="rd-hcheck">{value === a.id && <Icon name="check" size={13} />}</span>
             </MenuItem>
           ))}
         </Menu>
