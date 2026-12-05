@@ -22,7 +22,7 @@ struct RootView: View {
   @State private var tab = 0
   var body: some View {
     TabView(selection: $tab) {
-      Tab("Jeff", systemImage: "sparkle", value: 0) { HomeView() }
+      Tab("Jeff", image: "JeffMark", value: 0) { HomeView() }
       Tab("Eingang", systemImage: "tray", value: 1) { EingangView() }.badge(store.count)
       Tab("Buzz", systemImage: "number", value: 2) { BuzzView() }
       Tab("Mail", systemImage: "envelope", value: 3) { MailView() }

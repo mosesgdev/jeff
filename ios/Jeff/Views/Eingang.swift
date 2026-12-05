@@ -41,7 +41,7 @@ struct Greeting: View {
   @Environment(Store.self) private var store
   var body: some View {
     HStack(alignment: .top, spacing: 12) {
-      Image("Jeff").resizable().scaledToFit().frame(width: 44, height: 44).clipShape(Circle())
+      JeffAvatar(size: 44, mode: store.count > 0 ? .need : .idle).frame(width: 44, height: 44)
       VStack(alignment: .leading, spacing: 4) {
         Text(line).font(T.title()).foregroundStyle(T.ink)
         if let e = store.error { Text(e).font(T.meta).foregroundStyle(T.red) }
