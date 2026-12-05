@@ -17,6 +17,7 @@ import { mailbox } from "./transport.ts";
 export type Kind = "summary" | "draft";
 export type Note = { kind: Kind; text: string; hist: string; at: string; stale: boolean };
 
+const noDirectives = (s: string) => s.replace(/^\s*::[a-z][\w-]*\{[^\n]*\}\s*$/gim, "").trim();
 const working = new Map<string, Kind[]>();
 const key = (box: string, thread: string) => `${box}:${thread}`;
 
@@ -24,7 +25,7 @@ export function notesOf(box: string, thread: string) {
   const hist = threadRow(box, thread)?.hist ?? "";
   const rows = mailDb().prepare("select kind, text, hist, at from jeff_note where box=? and thread=?").all(box, thread) as { kind: Kind; text: string; hist: string; at: string }[];
   const out: Partial<Record<Kind, Note>> = {};
-  for (const r of rows) out[r.kind] = { ...r, stale: !!hist && r.hist !== hist };
+  for (const r of rows) out[r.kind] = { ...r, text: noDirectives(r.text), stale: !!hist && r.hist !== hist };
   return { ...out, working: working.get(key(box, thread)) ?? [] };
 }
 
@@ -70,11 +71,13 @@ export async function runJeff(kind: Kind, o: { box: string; thread: string; hint
   publish({ t: "mail.jeff", box: o.box, thread: o.thread });
   try {
     const r = await askJeff({ text: prompt(kind, o), title: `Mail · ${t.subject || "ohne Betreff"}`, context: threadText(o.box, o.thread), marker: "\n\n[Der Mail-Thread]\n" });
+    // Jeff's display directives ("::view{…}") are for his chat, not for a mail or a summary.
     const text = r.text.replace(/^```[a-z]*\n?|\n?```$/g, "").trim();
-    if (!text) throw new Error("Jeff hat nichts geschrieben");
+    const clean = noDirectives(text);
+    if (!clean) throw new Error("Jeff hat nichts geschrieben");
     mailDb()
       .prepare("insert into jeff_note(box,thread,kind,hist,text,chat,at) values(?,?,?,?,?,?,?) on conflict(box,thread,kind) do update set hist=excluded.hist, text=excluded.text, chat=excluded.chat, at=excluded.at")
-      .run(o.box, o.thread, kind, t.hist ?? "", text, r.chat, new Date().toISOString());
+      .run(o.box, o.thread, kind, t.hist ?? "", clean, r.chat, new Date().toISOString());
     return notesOf(o.box, o.thread);
   } finally {
     working.set(k, (working.get(k) ?? []).filter((x) => x !== kind));
