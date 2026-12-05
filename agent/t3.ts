@@ -238,6 +238,10 @@ export function t3Adapter(opts: T3Options = {}): SessionAdapter {
   const stateOf = (t: Json): SessionState => {
     if (t.pendingRuntimeRequest && t.pendingRuntimeRequest.blocking !== false) return "waiting";
     if (t.activeRunId || t.activityRunStatus || LIVE.has(t.status)) return "running";
+    // Between turns T3 still works when it awaits something that will wake it: a PR watch until merge, a
+    // monitor, another thread. The shell then says "completed", but T3's own status is "waiting" (on that,
+    // not on Alex). Only a pendingRuntimeRequest (above) needs him.
+    if (t.blockedOnThreadWait || (t.pendingBackgroundTasks ?? []).some((b: Json) => b?.awaited)) return "running";
     if (t.status === "failed") return "failed";
     return t.status === "idle" ? "idle" : "done";
   };
