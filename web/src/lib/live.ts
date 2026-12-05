@@ -14,6 +14,15 @@ function emit(e: LiveEvent) {
   for (const [prefix, set] of fns) if (e.t === prefix || e.t.startsWith(prefix + ".")) set.forEach((f) => f(e));
 }
 
+// The build this page runs. A different one in hello (server restarted after a deploy) or app.build
+// (rebuilt in place) means the code changed: reload so the window always shows the latest.
+let build: string | null = null;
+function checkBuild(b: unknown) {
+  if (typeof b !== "string" || !b) return;
+  if (build && b !== build) location.reload();
+  build = b;
+}
+
 function connect() {
   if (es) return;
   es = new EventSource("/api/live");
@@ -24,6 +33,7 @@ function connect() {
   es.onmessage = (m) => {
     try {
       const e = JSON.parse(m.data) as LiveEvent;
+      if (e.t === "hello" || e.t === "app.build") checkBuild(e.build);
       if (e.t === "hello") emit({ t: "live.open" });
       emit(e);
     } catch {
@@ -43,6 +53,8 @@ export function onLive(prefix: string, fn: Fn) {
   fns.get(prefix)!.add(fn);
   return () => void fns.get(prefix)?.delete(fn);
 }
+
+connect();
 
 export function onLiveStatus(fn: (on: boolean) => void) {
   connect();

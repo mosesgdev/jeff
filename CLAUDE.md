@@ -1,0 +1,25 @@
+# Jeff
+
+Read README.md and docs/ARCHITECTURE.md first.
+
+## Where it runs
+
+- The server runs on **mini1** (`~/projects/mosesgdev/jeff`, launchd `dev.mosesgdev.jeff.server`, port 4410), beside mini1's Hermes gateway.
+- The MacBook app (`~/Applications/Jeff (neu).app`) loads it through `scripts/tunnel.sh` (ssh -L 4410).
+- The old Jeff (legacy-app-v2, port 4310) stays untouched.
+
+## After every change: deploy so Alex sees it
+
+Alex wants to see each change in the MacBook app right away. After committing to `main`:
+
+```bash
+git push origin main && scripts/deploy-mini1.sh
+```
+
+This pushes to mini1, builds and restarts the server. Open Jeff windows reload by themselves when the
+build changes. A change to the Electron shell (`app/`) needs `scripts/make-app.sh` and an app restart.
+
+## Rules
+
+- Secrets only through `agent-op` into a child process env. Never in files, argv or logs.
+- Mail and Buzz never send in Alex's name without his OK on the exact text.
