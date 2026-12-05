@@ -378,7 +378,7 @@ function Frame({ ws }: { ws: JeffConfig }) {
   })();
 
   const cls = ["rd", "rd-root", dark && "dark", has && "hasbg", surf === "glass" && "surf-glass", surf === "clear" && "surf-clear"].filter(Boolean).join(" ");
-  const style = { "--ground": ground, "--gop": String(gd ? Math.max(op0, gd.op) : op0), "--veil": String(has ? (gd ? Math.max(op0, gd.op) : op0) : 0), "--gblur": (surf === "glass" ? look.gblur : 0) + "px" } as CSSProperties;
+  const style = { "--ground": ground, "--gop": String(gd ? Math.max(op0, gd.op) : op0), "--gblur": (surf === "glass" ? look.gblur : 0) + "px", "--fblur": (surf === "glass" ? Math.max(12, look.gblur) : 20) + "px" } as CSSProperties;
   const slots = useMemo<RedesignSlots>(() => ({ on: true, jeff: (z, k) => <JeffAvatar k={"slot-" + k} size={z} mode={jeffMode} /> }), [jeffMode]);
   const mailCount = mail.items.filter((t) => t.unread).length;
 

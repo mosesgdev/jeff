@@ -52,7 +52,7 @@ Three planes, always in this order of attention:
 | :--- | :--- | :--- |
 | **Ground** | `--ground` (tinted per Bereich) | The whole window, edge to edge. Wallpaper lives here and is never boxed in. |
 | **Rail** | `--float` pills, `--railink` | Navigation, floating on the ground in two pills: toggle, Jeff, Eingang and Bereiche in the top one; modules and the user menu in the bottom one. Nothing in the rail floats without a surface. No rail panel. |
-| **Stage** | no sheet; a feathered veil of `--stage` (`--stage-warm` on the Eingang) over a background | The one main thing, sitting straight on the ground. Readability comes from the veil, not from a card. |
+| **Stage** | no sheet, no veil | The one main thing, sitting straight on the ground. Over a background the wallpaper stays sharp; lists, reading panes, an open thread and the Eingang list float as frosted cards (`--gop`, `--fblur`); headings and short lines sit on the wallpaper with a soft halo of the stage colour. |
 
 Floating surfaces in the shell (rail pills, the composer, the side column) use `--float` (the raised
 colour at ~85%, see-through) with `--float-shadow`, and blur what is behind them when a background is set.
@@ -236,9 +236,9 @@ middle of the stage. Errors are inline where the action happened, in German, in 
 word that matters.
 
 **Aussehen.** Background (Ohne, Verlauf, Papier, Nacht, own picture or video), halftone, surfaces
-Solide / Glas / Klar, light/dark per place. The surface sets the stage veil: Solide 72% (some of the
-background shows), Glas the chosen opacity, Klar none. The veil is never blurred; Glas blurs only panels
-and sheets. Halftone redraws wait until a slider rests and cap the dot count, so the app never stalls. The readability guard keeps secondary text at 4.5:1 by
+Solide / Glas / Klar, light/dark per place. The surface sets the frosted cards: Solide 72% with 20px blur,
+Glas the chosen opacity and blur, Klar none (only what the guard needs). There is never one big frosted
+area over the whole window. Halftone redraws wait until a slider rests and cap the dot count, so the app never stalls. The readability guard keeps secondary text at 4.5:1 by
 raising surface opacity or switching light/dark, and says "Für Lesbarkeit angepasst". New surfaces
 must read their colours from tokens so the guard and dark mode reach them.
 Aussehen changes colours and surfaces only. It never changes positions, sizes, paddings or the

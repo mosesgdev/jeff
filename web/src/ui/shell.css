@@ -410,8 +410,8 @@ body.shell-mac .rd .rd-rail .rd-rpill::after {
   flex: 1;
   min-width: 0;
   margin: 0;
-  /* No sheet: content sits on the ground. Over a background a soft veil (::before) keeps text readable;
-     its strength is the surface choice after the readability guard (--veil). */
+  /* No sheet: content sits straight on the ground or the wallpaper, which stays crisp. Over a background
+     only distinct pieces (lists, panes, open threads) become frosted cards; see "frosted cards" below. */
   position: relative;
   isolation: isolate;
   overflow: hidden;
@@ -420,25 +420,7 @@ body.shell-mac .rd .rd-rail .rd-rpill::after {
   border-radius: var(--r-stage);
   --sbg: var(--stage);
 }
-.rd .rd-stage::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  pointer-events: none;
-  border-radius: inherit;
-  background: color-mix(in srgb, var(--sbg) calc(var(--veil, 0) * 100%), transparent);
-  /* strongest behind the reading column, thinning towards the right, as a wash rather than a sheet */
-  -webkit-mask-image:
-    linear-gradient(90deg, transparent 0, #000 28px, #000 55%, rgba(0, 0, 0, 0.55) 100%),
-    linear-gradient(180deg, transparent 0, #000 28px, #000 calc(100% - 28px), transparent 100%);
-  -webkit-mask-composite: source-in;
-  mask-image:
-    linear-gradient(90deg, transparent 0, #000 28px, #000 55%, rgba(0, 0, 0, 0.55) 100%),
-    linear-gradient(180deg, transparent 0, #000 28px, #000 calc(100% - 28px), transparent 100%);
-  mask-composite: intersect;
-  transition: background-color 0.45s ease;
-}
+
 .rd .rd-stage > * {
   min-height: 0;
 }
@@ -467,8 +449,7 @@ body.shell-mac .rd .rd-rail .rd-rpill::after {
   display: flex;
 }
 
-/* surfaces over a background: the veil is never blurred (a blurred block reads as a sheet again); Glas sets
-   its strength and blurs panels and sheets; Klar keeps only what the guard needs */
+/* surfaces over a background: Glas also frosts panels and sheets */
 .rd.surf-glass .rd-panel,
 .rd.surf-glass .rd-sheet {
   background: color-mix(in srgb, var(--stage) calc(var(--gop) * 100%), transparent);
@@ -883,4 +864,38 @@ body.shell-mac .rd .rd-rail .rd-rpill::after {
 }
 .rd.dark :is(.rd-rpill, .rd-pill, .rd-aside)::after {
   opacity: 0.18;
+}
+
+/* ---------- frosted cards over a background ----------
+   The wallpaper stays sharp. Lists, reading panes, an open thread and the Eingang list float on it as frosted
+   cards (--gop after the readability guard, --fblur); headings and short lines sit on the wallpaper itself
+   with a soft halo of the stage colour. */
+.rd.hasbg {
+  --frost: color-mix(in srgb, var(--sbg, var(--stage)) calc(var(--gop) * 100%), transparent);
+}
+.rd.hasbg .rd-stage {
+  text-shadow: 0 0 14px color-mix(in srgb, var(--sbg) 70%, transparent);
+}
+.rd.hasbg :is(.mo-list, .mo-read, .rd-split.open > .rd-split-l, .rd-split-r, .rd-split-l .rd-pad > .rd-col, .rd-inb-l),
+.rd.hasbg .rd-stage > :first-child:not(.rd-split, .mo-page, .rd-inb, .rd-empty) {
+  background: var(--frost);
+  -webkit-backdrop-filter: blur(var(--fblur)) saturate(1.5);
+  backdrop-filter: blur(var(--fblur)) saturate(1.5);
+  box-shadow: var(--float-shadow);
+  border-radius: 20px;
+  border: 0;
+  text-shadow: none;
+}
+.rd.hasbg .mo-page,
+.rd.hasbg .rd-split.open {
+  gap: var(--inset-win);
+}
+.rd.hasbg .rd-split-l .rd-pad > .rd-col {
+  padding: 12px 16px;
+  margin-left: -16px;
+  margin-right: -16px;
+}
+.rd.hasbg .rd-inb-l {
+  padding: 16px;
+  align-self: flex-start;
 }
