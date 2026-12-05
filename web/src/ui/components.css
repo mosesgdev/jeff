@@ -1061,7 +1061,9 @@
   width: 100%;
   height: 100%;
   object-fit: contain;
-  border-radius: inherit;
+  /* No radius on the image itself: with padding it would clip the logo to a small inner circle. The
+     padding keeps the logo inside the tile's own shape. */
+  border-radius: 0;
 }
 .rd .rd-swq.lg > img {
   padding: 10%;

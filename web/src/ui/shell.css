@@ -272,9 +272,14 @@ body.shell-mac .rd .rd-rail .rd-rpill::after {
   box-shadow: 0 0 0 2px var(--raise);
 }
 /* On a round mark the dot sits on the circle's own top-right edge (45°), not on its bounding box corner. */
+/* On a round logo the dot is the Eingang's (7px, same spot in the 36px item) without the ring: the ring
+   would show as a dark notch on the selected highlight. */
 .rd .rd-swq.round > .rd-rdot {
-  top: -1px;
-  right: -1px;
+  top: 0;
+  right: 0;
+  width: 7px;
+  height: 7px;
+  box-shadow: none;
 }
 .rd .rd-rdot.b {
   background: var(--blue);
