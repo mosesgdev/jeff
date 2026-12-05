@@ -6,6 +6,7 @@ struct BuzzView: View {
   @State private var communities: [BuzzCommunity] = []
   @State private var error: String?
   var body: some View {
+    NavigationStack {
       List {
         if let error { Text(error).font(T.meta).foregroundStyle(T.red) }
         ForEach(communities) { c in
@@ -29,6 +30,7 @@ struct BuzzView: View {
       .navigationDestination(for: Pick.self) { ChannelView(pick: $0) }
       .task { await load() }
       .refreshable { await load() }
+    }
   }
   struct Pick: Hashable { let community: String; let channel: BuzzCommunity.Channel }
   private func load() async {

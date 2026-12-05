@@ -1,93 +1,182 @@
-// The first screen: Jeff himself. Open the app and talk to him; everything else sits behind the menu.
+// The first tab: Jeff on top (the main agent, one tap to talk), the Bereiche beneath for quick access.
 import SwiftUI
 
 struct HomeView: View {
   @Environment(Store.self) private var store
   @Environment(Chat.self) private var chat
-  @Binding var menu: Bool
-  @Binding var route: Route?
+  @State private var text = ""
+  @State private var path = NavigationPath()
+  @State private var settings = false
+  @FocusState private var typing: Bool
+
+  var body: some View {
+    NavigationStack(path: $path) {
+      ScrollView {
+        VStack(alignment: .leading, spacing: 32) {
+          jeff
+          bereiche
+        }
+        .padding(.horizontal, 16).padding(.top, 8).padding(.bottom, 24)
+      }
+      .background(T.ground)
+      .scrollDismissesKeyboard(.interactively)
+      .safeAreaInset(edge: .bottom) {
+        Composer(text: $text, placeholder: "Frag Jeff", busy: chat.sending, focus: $typing) {
+          let t = text
+          text = ""
+          chat.open(nil)
+          path.append(Dest.jeff)
+          Task { await chat.send(t, store: store) }
+        }
+      }
+      .toolbar {
+        ToolbarItem(placement: .topBarTrailing) {
+          Button { settings = true } label: { Image(systemName: "gearshape") }.accessibilityLabel("Einstellungen")
+        }
+      }
+      .sheet(isPresented: $settings) { SettingsView() }
+      .navigationDestination(for: Dest.self) { d in
+        switch d {
+        case .jeff: JeffChatView()
+        case .area(let id): BereichView(areaId: id)
+        }
+      }
+      .navigationDestination(for: String.self) { SessionView(id: $0) }
+      .refreshable { await store.refresh() }
+    }
+    .onReceive(NotificationCenter.default.publisher(for: .jeffAsk)) { _ in path = NavigationPath(); typing = true }
+  }
+
+  enum Dest: Hashable { case jeff, area(String) }
+
+  var jeffSession: Session? { chat.sessionId.flatMap { id in store.sessions.first { $0.id == id } } }
+  var mode: JeffMode {
+    if chat.sending || jeffSession?.state == .running { return .work }
+    if store.count > 0 { return .need }
+    return .idle
+  }
+
+  private var jeff: some View {
+    NavigationLink(value: Dest.jeff) {
+      VStack(spacing: 12) {
+        JeffAvatar(size: 150, mode: mode).frame(width: 150, height: 150).allowsHitTesting(false)
+        Text("Jeff").font(T.hero()).foregroundStyle(T.ink)
+        status
+      }
+      .frame(maxWidth: .infinity)
+      .padding(.top, 8)
+    }
+    .buttonStyle(.plain)
+  }
+
+  @ViewBuilder private var status: some View {
+    if let e = store.error {
+      Text(e).font(T.meta).foregroundStyle(T.red)
+    } else if store.count > 0 {
+      HStack(spacing: 6) {
+        Circle().fill(T.blue).frame(width: 7, height: 7)
+        Text(store.count == 1 ? "Ein Ding wartet auf dich." : "\(store.count) Dinge warten auf dich.")
+      }
+      .font(T.ui).foregroundStyle(T.blue)
+    } else {
+      Text("Nichts wartet auf dich.").font(T.ui).foregroundStyle(T.ink2)
+    }
+  }
+
+  private var bereiche: some View {
+    VStack(spacing: 0) {
+      ForEach(store.config?.areas ?? []) { a in
+        NavigationLink(value: Dest.area(a.id)) { AreaRow(area: a) }
+          .buttonStyle(.plain)
+        if a.id != store.config?.areas.last?.id { Divider().padding(.leading, 52) }
+      }
+    }
+    .background(T.raise, in: RoundedRectangle(cornerRadius: 20))
+  }
+}
+
+struct AreaRow: View {
+  @Environment(Store.self) private var store
+  let area: Area
+  var body: some View {
+    let list = store.sessions.filter { $0.area == area.id && $0.archived != true }
+    let need = list.filter(\.needsYou).count
+    let running = list.filter { $0.state == .running }.count
+    HStack(spacing: 12) {
+      RoundedRectangle(cornerRadius: 8).fill(areaColor(area, in: store.config?.areas ?? []))
+        .frame(width: 28, height: 28)
+        .overlay(Text(String(area.label.prefix(1))).font(.system(size: 13, weight: .semibold)).foregroundStyle(.white))
+      Text(area.label).font(T.rowTitle).foregroundStyle(T.ink)
+      Spacer()
+      if need > 0 {
+        Text("\(need)").font(T.micro).foregroundStyle(.white).padding(.horizontal, 7).padding(.vertical, 2).background(T.blue, in: Capsule())
+      } else if running > 0 {
+        Text("Läuft").font(T.meta).foregroundStyle(T.ink2)
+      }
+      Image(systemName: "chevron.right").font(.system(size: 12, weight: .semibold)).foregroundStyle(T.ink3)
+    }
+    .padding(.horizontal, 12).padding(.vertical, 12)
+    .contentShape(Rectangle())
+  }
+}
+
+/// The conversation with Jeff: a private Hermes session without a Bereich. "Neu" starts over; the clock
+/// lists earlier ones.
+struct JeffChatView: View {
+  @Environment(Store.self) private var store
+  @Environment(Chat.self) private var chat
   @State private var text = ""
   @FocusState private var typing: Bool
 
   var session: Session? { chat.sessionId.flatMap { id in store.sessions.first { $0.id == id } } }
-
-  var mode: JeffMode {
-    if chat.sending || session?.state == .running { return .work }
-    if store.count > 0 && chat.lines.isEmpty { return .need }
-    return .idle
-  }
+  var earlier: [Session] { store.sessions.filter { $0.area == nil && $0.harness == "hermes" && $0.archived != true }.sorted { $0.updatedAt > $1.updatedAt } }
 
   var body: some View {
-    VStack(spacing: 0) {
-      bar
-      if chat.lines.isEmpty { hero } else { transcript }
+    Transcript(lines: chat.lines, working: chat.sending || session?.state == .running, waiting: session?.state == .waiting ? session : nil, error: chat.error) {
+      VStack(spacing: 12) {
+        JeffAvatar(size: 120, mode: chat.sending ? .work : .idle).frame(width: 120, height: 120)
+        Text("Was kann ich für dich tun?").font(T.title()).foregroundStyle(T.ink)
+      }
+      .frame(maxWidth: .infinity).padding(.top, 60)
+    }
+    .background(T.ground)
+    .navigationTitle(session?.title ?? "Jeff")
+    .navigationBarTitleDisplayMode(.inline)
+    .toolbar {
+      ToolbarItemGroup(placement: .topBarTrailing) {
+        Menu {
+          ForEach(earlier.prefix(25)) { s in Button(s.title) { chat.open(s.id) } }
+        } label: { Image(systemName: "clock") }
+          .accessibilityLabel("Frühere Gespräche")
+        Button { chat.open(nil); typing = true } label: { Image(systemName: "square.and.pencil") }
+          .accessibilityLabel("Neues Gespräch")
+      }
+    }
+    .safeAreaInset(edge: .bottom) {
       Composer(text: $text, placeholder: "Frag Jeff", busy: chat.sending, focus: $typing) {
         let t = text
         text = ""
         Task { await chat.send(t, store: store) }
       }
     }
-    .background(T.ground)
     .onChange(of: session?.stateAt) { Task { await chat.reload() } }
-    .onReceive(NotificationCenter.default.publisher(for: .jeffAsk)) { _ in typing = true }
   }
+}
 
-  private var bar: some View {
-    HStack {
-      Button { menu = true } label: {
-        Image(systemName: "line.3.horizontal").font(.system(size: 18, weight: .medium)).frame(width: 44, height: 44)
-      }
-      .accessibilityLabel("Menü")
-      .overlay(alignment: .topTrailing) {
-        if store.count > 0 { Circle().fill(T.blue).frame(width: 8, height: 8).offset(x: -8, y: 10) }
-      }
-      Spacer()
-      if !chat.lines.isEmpty {
-        JeffAvatar(size: 36, mode: mode).frame(width: 36, height: 36)
-        Spacer()
-      }
-      Button { chat.open(nil); typing = true } label: {
-        Image(systemName: "square.and.pencil").font(.system(size: 18, weight: .medium)).frame(width: 44, height: 44)
-      }
-      .accessibilityLabel("Neues Gespräch")
-    }
-    .foregroundStyle(T.ink)
-    .padding(.horizontal, 8)
-  }
+/// One transcript shape for Jeff and every session: Alex's bubbles on the right, Jeff's prose on the stage.
+struct Transcript<Empty: View>: View {
+  let lines: [ChatLine]
+  var working = false
+  var waiting: Session?
+  var error: String?
+  @ViewBuilder var empty: () -> Empty
 
-  private var hero: some View {
-    VStack(spacing: 16) {
-      Spacer()
-      JeffAvatar(size: 200, mode: mode).frame(width: 200, height: 200)
-      Text("Hallo \(store.config?.user.name ?? "")").font(T.hero()).foregroundStyle(T.ink)
-      if store.count > 0 {
-        Button { route = .eingang } label: {
-          HStack(spacing: 6) {
-            Circle().fill(T.blue).frame(width: 7, height: 7)
-            Text(store.count == 1 ? "Ein Ding wartet auf dich." : "\(store.count) Dinge warten auf dich.")
-          }
-          .font(T.ui).foregroundStyle(T.blue)
-          .padding(.horizontal, 14).padding(.vertical, 8)
-          .background(T.bluebg, in: Capsule())
-        }
-      } else if let e = store.error {
-        Text(e).font(T.meta).foregroundStyle(T.red)
-      } else {
-        Text("Nichts wartet auf dich.").font(T.ui).foregroundStyle(T.ink2)
-      }
-      Spacer()
-      Spacer()
-    }
-    .frame(maxWidth: .infinity)
-    .contentShape(Rectangle())
-    .onTapGesture { typing = false }
-  }
-
-  private var transcript: some View {
+  var body: some View {
     ScrollViewReader { proxy in
       ScrollView {
         LazyVStack(alignment: .leading, spacing: 20) {
-          ForEach(chat.lines) { l in
+          if lines.isEmpty && !working { empty() }
+          ForEach(lines) { l in
             if l.role == .me {
               HStack {
                 Spacer(minLength: 60)
@@ -96,31 +185,29 @@ struct HomeView: View {
                   .background(T.field, in: RoundedRectangle(cornerRadius: 18))
               }
             } else {
-              Text(markdown(l.text)).font(T.body).foregroundStyle(T.ink).textSelection(.enabled)
+              Text(md(l.text)).font(T.body).foregroundStyle(T.ink).textSelection(.enabled)
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
           }
-          if chat.sending || session?.state == .running {
-            Text("Jeff arbeitet …").font(T.meta).foregroundStyle(T.ink3).id("work")
-          }
-          if let s = session, s.state == .waiting { WaitingCard(session: s) }
-          if let e = chat.error { Text(e).font(T.meta).foregroundStyle(T.red) }
+          if working { Text("Jeff arbeitet …").font(T.meta).foregroundStyle(T.ink3) }
+          if let w = waiting { WaitingCard(session: w) }
+          if let error { Text(error).font(T.meta).foregroundStyle(T.red) }
           Color.clear.frame(height: 1).id("end")
         }
         .padding(16)
       }
       .scrollDismissesKeyboard(.interactively)
-      .onChange(of: chat.lines.count) { withAnimation { proxy.scrollTo("end") } }
+      .onChange(of: lines.count) { withAnimation { proxy.scrollTo("end") } }
       .onAppear { proxy.scrollTo("end") }
     }
   }
 
-  private func markdown(_ s: String) -> AttributedString {
+  private func md(_ s: String) -> AttributedString {
     (try? AttributedString(markdown: s, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace))) ?? AttributedString(s)
   }
 }
 
-/// A question or approval from the session, as a blue card (DESIGN.md: blue = Braucht dich).
+/// A question or approval from a session, as a blue card (DESIGN.md: blue = Braucht dich).
 struct WaitingCard: View {
   @Environment(Store.self) private var store
   let session: Session
@@ -133,6 +220,8 @@ struct WaitingCard: View {
           Button("Erlauben") { Task { try? await store.decide(session, allow: true) } }.buttonStyle(.borderedProminent)
           Button("Ablehnen") { Task { try? await store.decide(session, allow: false) } }.buttonStyle(.bordered)
         }
+      } else if session.isApproval {
+        Text("Diese Freigabe entscheidest du noch am Mac.").font(T.meta).foregroundStyle(T.ink2)
       }
     }
     .padding(16)

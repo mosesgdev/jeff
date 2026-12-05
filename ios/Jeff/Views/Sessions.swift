@@ -1,40 +1,51 @@
-// Sessions (Hermes and T3) in one list, and one session: its latest line, the decision if it waits, a reply.
+// A Bereich (its sessions, a composer that starts a new one there) and one session with its transcript.
 // Sessions are private: nothing here posts to Buzz.
 import SwiftUI
 
-struct SessionsView: View {
+struct BereichView: View {
   @Environment(Store.self) private var store
-  var body: some View {
-      List {
-        ForEach(groups, id: \.0) { title, list in
-          Section(title) {
-            ForEach(list) { s in NavigationLink(value: s.id) { SessionRow(session: s) } }
-          }
-        }
-      }
-      .overlay {
-        if store.sessions.isEmpty { Text("Hier läuft gerade nichts.").font(T.ui).foregroundStyle(T.ink2) }
-      }
-      .scrollContentBackground(.hidden)
-      .background(T.ground)
-      .navigationTitle("Sessions")
-      .navigationDestination(for: String.self) { SessionView(id: $0) }
-      .refreshable { await store.refresh() }
+  let areaId: String
+  @State private var text = ""
+  @State private var busy = false
+  @State private var error: String?
+  @FocusState private var typing: Bool
+
+  var area: Area? { store.area(areaId) }
+  var sessions: [Session] {
+    store.sessions.filter { $0.area == areaId && $0.archived != true }
+      .sorted { ($0.needsYou ? 0 : $0.state == .running ? 1 : 2, -$0.updatedAt) < ($1.needsYou ? 0 : $1.state == .running ? 1 : 2, -$1.updatedAt) }
   }
 
-  var groups: [(String, [Session])] {
-    let open = store.sessions.filter { $0.archived != true }
-    return [
-      ("Braucht dich", open.filter(\.needsYou)),
-      ("Läuft", open.filter { $0.state == .running }),
-      ("Fertig", open.filter { $0.state == .done || $0.state == .failed || $0.state == .idle }.prefix(20).map { $0 }),
-    ].filter { !$0.1.isEmpty }
+  var body: some View {
+    List {
+      ForEach(sessions.prefix(40)) { s in NavigationLink(value: s.id) { SessionRow(session: s) } }
+      if let error { Text(error).font(T.meta).foregroundStyle(T.red) }
+    }
+    .overlay { if sessions.isEmpty { Text("Hier läuft gerade nichts.").font(T.ui).foregroundStyle(T.ink2) } }
+    .scrollContentBackground(.hidden)
+    .background(T.ground)
+    .navigationTitle(area?.label ?? "Bereich")
+    .safeAreaInset(edge: .bottom) {
+      Composer(text: $text, placeholder: "Neue Session in \(area?.label ?? "diesem Bereich")", busy: busy, focus: $typing) {
+        let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        busy = true; error = nil
+        Task {
+          do {
+            let data = try await API.post("/api/sessions/start", ["area": areaId, "title": String(t.prefix(60)), "prompt": t])
+            store.upsert(try JSONDecoder().decode(Session.self, from: data))
+            text = ""
+          } catch { self.error = error.localizedDescription }
+          busy = false
+        }
+      }
+    }
   }
 }
 
 struct SessionRow: View {
   @Environment(Store.self) private var store
   let session: Session
+  var showArea = false
   var body: some View {
     let area = store.area(session.area)
     let color = areaColor(area, in: store.config?.areas ?? [])
@@ -50,8 +61,7 @@ struct SessionRow: View {
           Text(p).font(T.meta).foregroundStyle(T.ink2).lineLimit(2)
         }
         HStack(spacing: 6) {
-          if let area { Swatch(color: color); Text(area.label) } else { Text("Jeff") }
-          Text("·")
+          if showArea { if let area { Swatch(color: color); Text(area.label) } else { Text("Jeff") }; Text("·") }
           Text(session.state.word).foregroundStyle(session.needsYou ? T.blue : T.ink2)
         }
         .font(T.meta).foregroundStyle(T.ink2)
@@ -63,53 +73,20 @@ struct SessionRow: View {
 
 struct SessionView: View {
   @Environment(Store.self) private var store
-  @Environment(\.dismiss) private var dismiss
   let id: String
   @State private var text = ""
   @State private var busy = false
   @State private var error: String?
+  @State private var lines: [ChatLine]?
   @FocusState private var typing: Bool
 
   var body: some View {
     if let s = store.sessions.first(where: { $0.id == id }) {
-      ScrollView {
-        VStack(alignment: .leading, spacing: 16) {
-          HStack(spacing: 6) {
-            StateDot(state: s.state, area: areaColor(store.area(s.area), in: store.config?.areas ?? []))
-            Text(s.state.word).foregroundStyle(s.needsYou ? T.blue : T.ink2)
-            Text("·").foregroundStyle(T.ink3)
-            Text(s.harnessLabel).foregroundStyle(T.ink3)
-          }
-          .font(T.meta)
-
-          if let p = s.preview, !p.isEmpty {
-            HStack(alignment: .top, spacing: 10) {
-              Image("Jeff").resizable().scaledToFit().frame(width: 28, height: 28).clipShape(Circle())
-              Text(p).font(T.body).foregroundStyle(T.ink).textSelection(.enabled)
-            }
-          } else {
-            Text("Den Verlauf dieser Session gibt es auf dem iPhone noch nicht. Du kannst aber schon antworten.")
-              .font(T.meta).foregroundStyle(T.ink2)
-          }
-
-          if s.isApproval && !s.isT3 {
-            VStack(alignment: .leading, spacing: 12) {
-              Text("Freigabe").font(T.rowTitle).foregroundStyle(T.blue)
-              HStack {
-                Button("Erlauben") { run { try await store.decide(s, allow: true) } }.buttonStyle(.borderedProminent)
-                Button("Ablehnen") { run { try await store.decide(s, allow: false) } }.buttonStyle(.bordered)
-              }
-            }
-            .padding(16)
-            .background(T.bluebg, in: RoundedRectangle(cornerRadius: 12))
-          } else if s.isApproval {
-            Text("Diese Freigabe entscheidest du noch am Mac.").font(T.meta).foregroundStyle(T.ink2)
-          }
-
-          if let error { Text(error).font(T.meta).foregroundStyle(T.red) }
+      Transcript(lines: lines ?? [], working: busy || s.state == .running, waiting: s.state == .waiting ? s : nil, error: error) {
+        VStack(alignment: .leading, spacing: 8) {
+          if lines == nil, let p = s.preview, !p.isEmpty { Text(p).font(T.body).foregroundStyle(T.ink) }
+          if lines == nil && s.isT3 { Text("Den Verlauf einer T3-Session gibt es auf dem iPhone noch nicht.").font(T.meta).foregroundStyle(T.ink2) }
         }
-        .padding(16)
-        .frame(maxWidth: .infinity, alignment: .leading)
       }
       .background(T.ground)
       .navigationTitle(s.title)
@@ -117,18 +94,20 @@ struct SessionView: View {
       .toolbar {
         ToolbarItem(placement: .topBarTrailing) {
           Menu {
+            Text(s.harnessLabel)
             if s.state == .running { Button("Anhalten") { run { try await store.stop(s) } } }
             if s.state != .done { Button("Erledigt") { run { try await store.close(s) } } }
-          } label: { Image(systemName: "ellipsis.circle") }
+          } label: { Image(systemName: "ellipsis") }
             .accessibilityLabel("Mehr")
         }
       }
       .safeAreaInset(edge: .bottom) {
         Composer(text: $text, placeholder: s.state == .waiting && !s.isApproval ? "Antworten" : "Nachricht an Jeff", busy: busy, focus: $typing) {
           let t = text
-          run { try await store.send(s, t); text = "" }
+          run { try await store.send(s, t); text = ""; lines = (lines ?? []) + [ChatLine(id: "pending:\(UUID())", role: .me, text: t)] }
         }
       }
+      .task(id: s.stateAt) { lines = (try? await Chat.messages(id)) ?? lines }
     } else {
       Text("Diese Session gibt es nicht mehr.").font(T.ui).foregroundStyle(T.ink2)
     }
@@ -166,7 +145,7 @@ struct Composer: View {
       .accessibilityLabel("Senden")
     }
     .padding(.leading, 16).padding(.trailing, 6).padding(.vertical, 6)
-    .background(.regularMaterial, in: Capsule())
+    .glassEffect(.regular, in: Capsule())
     .padding(.horizontal, 12).padding(.bottom, 8)
   }
 }

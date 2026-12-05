@@ -4,6 +4,7 @@ import SwiftUI
 struct EingangView: View {
   @Environment(Store.self) private var store
   var body: some View {
+    NavigationStack {
       List {
         Section {
           Greeting()
@@ -13,7 +14,7 @@ struct EingangView: View {
         if !store.braucht.isEmpty {
           Section("Braucht dich") {
             ForEach(store.braucht) { s in
-              NavigationLink(value: s.id) { SessionRow(session: s) }
+              NavigationLink(value: s.id) { SessionRow(session: s, showArea: true) }
             }
           }
         }
@@ -32,6 +33,7 @@ struct EingangView: View {
       .navigationDestination(for: String.self) { SessionView(id: $0) }
       .navigationDestination(for: MailThread.self) { MailThreadView(thread: $0) }
       .refreshable { await store.refresh() }
+    }
   }
 }
 

@@ -5,6 +5,7 @@ import SwiftUI
 struct MailView: View {
   @Environment(Store.self) private var store
   var body: some View {
+    NavigationStack {
       List(store.mailWaiting) { t in NavigationLink(value: t) { MailRow(thread: t) } }
         .overlay { if store.mailWaiting.isEmpty { Text("Keine Mail wartet auf dich.").font(T.ui).foregroundStyle(T.ink2) } }
         .scrollContentBackground(.hidden)
@@ -12,6 +13,7 @@ struct MailView: View {
         .navigationTitle("Mail")
         .navigationDestination(for: MailThread.self) { MailThreadView(thread: $0) }
         .refreshable { await store.refresh() }
+    }
   }
 }
 

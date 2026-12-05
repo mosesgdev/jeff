@@ -16,54 +16,18 @@ struct JeffApp: App {
   }
 }
 
-/// Jeff first, everything else behind the menu that slides in from the left.
+/// Jeff first; Eingang, Buzz and Mail one tap away in the glass tab bar.
 struct RootView: View {
   @Environment(Store.self) private var store
-  @State private var menu = false
-  @State private var route: Route?
-  @GestureState private var drag: CGFloat = 0
-
+  @State private var tab = 0
   var body: some View {
-    GeometryReader { geo in
-      let width = min(geo.size.width * 0.82, 340)
-      let shown = menu ? width : 0
-      let x = max(0, min(width, shown + drag))
-      ZStack(alignment: .leading) {
-        NavigationStack {
-          HomeView(menu: $menu, route: $route)
-            .navigationBarHidden(true)
-            .navigationDestination(item: $route) { r in
-              switch r {
-              case .eingang: EingangView()
-              case .sessions: SessionsView()
-              case .buzz: BuzzView()
-              case .mail: MailView()
-              }
-            }
-        }
-        .offset(x: x)
-        .overlay {
-          if x > 0 { Color.black.opacity(0.25 * x / width).ignoresSafeArea().offset(x: x).onTapGesture { withAnimation(.snappy) { menu = false } } }
-        }
-        MenuView(open: $menu, route: $route)
-          .frame(width: width)
-          .offset(x: x - width)
-      }
-      .gesture(
-        DragGesture(minimumDistance: 20)
-          .updating($drag) { v, s, _ in
-            guard route == nil, abs(v.translation.width) > abs(v.translation.height) else { return }
-            if !menu && v.startLocation.x > 40 { return }
-            s = v.translation.width
-          }
-          .onEnded { v in
-            guard route == nil else { return }
-            if !menu && v.startLocation.x > 40 { return }
-            withAnimation(.snappy) { menu = (menu ? width : 0) + v.translation.width > width / 2 }
-          }
-      )
-      .animation(.snappy, value: menu)
+    TabView(selection: $tab) {
+      Tab("Jeff", systemImage: "sparkle", value: 0) { HomeView() }
+      Tab("Eingang", systemImage: "tray", value: 1) { EingangView() }.badge(store.count)
+      Tab("Buzz", systemImage: "number", value: 2) { BuzzView() }
+      Tab("Mail", systemImage: "envelope", value: 3) { MailView() }
     }
+    .onReceive(NotificationCenter.default.publisher(for: .jeffAsk)) { _ in tab = 0 }
   }
 }
 

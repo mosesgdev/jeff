@@ -23,22 +23,27 @@ final class Chat {
     UserDefaults.standard.set(id, forKey: "jeffChat")
     lines = []
     error = nil
-    Task { await reload() }
+    if id != nil { Task { await reload() } }
   }
 
   func reload() async {
     guard let id = sessionId else { lines = []; return }
-    struct M: Decodable { let role: String; let text: String }
-    struct R: Decodable { let messages: [M]? }
     do {
-      let r = try await API.get("/api/sessions/\(API.esc(id))/messages", as: R.self)
+      let stored = try await Chat.messages(id) ?? []
       // Keep what Alex just sent until Hermes has it stored.
-      let stored = (r.messages ?? []).enumerated().map { ChatLine(id: "\(id)#\($0.offset)", role: $0.element.role == "user" ? .me : .jeff, text: $0.element.text) }
       let pending = lines.filter { p in p.id.hasPrefix("pending:") && !stored.contains(where: { $0.role == .me && $0.text == p.text }) }
       lines = stored + pending
     } catch {
       if (error as? APIError)?.message == "unknown session" { open(nil) }
     }
+  }
+
+  /// A session's turns (Hermes); nil when the harness has no transcript for the phone yet (T3).
+  static func messages(_ id: String) async throws -> [ChatLine]? {
+    struct M: Decodable { let role: String; let text: String }
+    struct R: Decodable { let messages: [M]? }
+    let r = try await API.get("/api/sessions/\(API.esc(id))/messages", as: R.self)
+    return r.messages?.enumerated().map { ChatLine(id: "\(id)#\($0.offset)", role: $0.element.role == "user" ? .me : .jeff, text: $0.element.text) }
   }
 
   func send(_ text: String, store: Store) async {
