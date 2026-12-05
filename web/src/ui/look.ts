@@ -30,6 +30,8 @@ export interface Look {
   rail: boolean;
 }
 export const LOOK_DEFAULT = (): Look => ({ dark: false, bg: "none", fit: "cover", fx: 0.5, fy: 0.5, dim: 0, blur: 0, ht: false, dot: 6, ang: 45, con: 120, shape: "dot", col: "paper", ink: "#1d1d1b", paper: "#f3efe6", surf: "solid", op: 75, gblur: 20, rail: false });
+/** Veil behind the content for "Solide": most of the background stays hidden, a little shows through. */
+export const SOLID_VEIL = 0.88;
 export const WALLPAPER_NAME: Record<string, string> = { grad: "Verlauf", grain: "Papier", night: "Nacht" };
 export const HALFTONE_PRESETS: Record<string, Partial<Look>> = {
   Zeitung: { dot: 6, ang: 45, con: 130, shape: "dot", col: "paper" },

@@ -137,7 +137,7 @@ function Column({ dark }: { dark: boolean }) {
         <Logo k="buzz" />
         <Logo k="multica" />
         <Logo k="t3" />
-        <Avatar name="Alex" />
+        <Avatar name="Alex" me />
         <Swatch color="#64748b" />
       </R>
       <R n="Jeff">

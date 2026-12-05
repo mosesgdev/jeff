@@ -3,7 +3,7 @@
 // and runs the readability guard: raise the surface opacity, or (inside an area) switch light/dark, until
 // text keeps a 4.5:1 contrast. Ported from jeff-app-mockup.html v16 (bgRender, halftone, measure, guardCalc).
 import { useEffect, useRef } from "react";
-import { bgSource, dims, drawFit, guardOf, lookOf, setGuard, type Look } from "./look.ts";
+import { bgSource, dims, drawFit, guardOf, lookOf, setGuard, SOLID_VEIL, type Look } from "./look.ts";
 
 const mk = (w: number, h: number) => Object.assign(document.createElement("canvas"), { width: w, height: h });
 const RM = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -85,7 +85,7 @@ function guardCalc(k: string, lum: [number, number], baseDark: boolean) {
   const dm = 1 - ap.dim / 100;
   const lo = lum[0] * dm;
   const hi = lum[1] * dm;
-  const op0 = ap.surf === "glass" ? ap.op / 100 : ap.surf === "clear" ? 0 : 1;
+  const op0 = ap.surf === "glass" ? ap.op / 100 : ap.surf === "clear" ? 0 : SOLID_VEIL;
   const ok = (dk: boolean, o: number) => crt(dk ? 0.659 : 0.4, o * (dk ? 0.098 : 0.99) + (1 - o) * (dk ? hi : lo)) >= 4.5;
   let r: { flip: boolean; op: number } | null = null;
   for (let o = op0; o <= 1.0001 && !r; o += 0.01) {

@@ -136,10 +136,17 @@ export const Swatch = ({ color, size = 16, children }: { color: string; size?: 1
     {children}
   </span>
 );
-export function Avatar({ name, src, size = 28 }: { name: string; src?: string; size?: 28 | 26 | 20 }) {
+/** The user's own face: their Buzz profile picture through the server (config user.buzz). */
+export const ME_PICTURE = "/api/user/avatar";
+/** A picture, or the initial when there is none or it fails to load. `me` shows the user's own face. */
+export function Face({ name, src }: { name: string; src?: string }) {
+  const [bad, setBad] = useState<string | null>(null);
+  return src && bad !== src ? <img src={src} alt="" onError={() => setBad(src)} /> : <>{(name.trim()[0] ?? "?").toUpperCase()}</>;
+}
+export function Avatar({ name, src, me, size = 28 }: { name: string; src?: string; me?: boolean; size?: 28 | 26 | 20 }) {
   return (
     <span className={cx("rd-av", size === 20 && "s20", size === 26 && "s26")} aria-hidden="true">
-      {src ? <img src={src} alt="" /> : (name.trim()[0] ?? "?").toUpperCase()}
+      <Face name={name} src={src ?? (me ? ME_PICTURE : undefined)} />
     </span>
   );
 }

@@ -304,7 +304,7 @@ export function Eingang(p: EingangProps) {
     const what = g.items.map((x) => x.title.replace(/ (ist fällig|wartet auf deine Entscheidung|ist bereit.*)$/, "")).slice(0, 2).join(" und ");
     return (
       <button key={g.name} type="button" className={"rd-pr" + (on ? " on" : "") + (g.open ? "" : " done")} onClick={() => (setPerson(g.name), setSel(null), scr.current?.scrollTo({ top: 0 }))}>
-        <Avatar name={g.self ? p.user : g.name} size={20} />
+        <Avatar name={g.self ? p.user : g.name} me={g.self} size={20} />
         <span className="rd-col rd-sp" style={{ gap: 1 }}>
           <span className="rd-tr">
             {g.name}

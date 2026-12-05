@@ -31,7 +31,7 @@ import { act, info, notice, patch, stOf, useEin } from "./eingang/store.ts";
 import { Fokus } from "./fokus/Fokus.tsx";
 import { setConf } from "./fokus/ops.ts";
 import { WorkCard } from "./fokus/WorkCard.tsx";
-import { bgSource, guardOf, loadLooks, lookOf, useLookState } from "./look.ts";
+import { bgSource, guardOf, loadLooks, lookOf, SOLID_VEIL, useLookState } from "./look.ts";
 import type { BuzzFocus, MailFocus, View, WaFocus } from "./nav.ts";
 import { Rail } from "./Rail.tsx";
 import { Dot, JeffAvatar, Logo, Tooltips, type JeffMode } from "./ui.tsx";
@@ -139,7 +139,7 @@ function Frame({ ws }: { ws: JeffConfig }) {
     ground = (dark ? DARK_TINTS : LIGHT_TINTS)[0];
   }
   const surf = has ? look.surf : "solid";
-  const op0 = surf === "glass" ? look.op / 100 : surf === "clear" ? 0 : 1;
+  const op0 = surf === "glass" ? look.op / 100 : surf === "clear" ? 0 : SOLID_VEIL;
   useEffect(() => {
     document.body.classList.toggle("rd-dark", dark);
     document.documentElement.style.colorScheme = dark ? "dark" : "light";
@@ -377,8 +377,8 @@ function Frame({ ws }: { ws: JeffConfig }) {
     return null;
   })();
 
-  const cls = ["rd", "rd-root", dark && "dark", has && "hasbg", surf === "glass" && "surf-glass", surf === "clear" && "surf-clear", surf === "glass" && look.rail && "glass-rail"].filter(Boolean).join(" ");
-  const style = { "--ground": ground, "--gop": String(gd ? Math.max(op0, gd.op) : op0), "--rscrim": surf === "clear" && gd?.adj ? "60%" : "0%", "--gblur": (surf === "glass" ? look.gblur : 0) + "px" } as CSSProperties;
+  const cls = ["rd", "rd-root", dark && "dark", has && "hasbg", surf === "glass" && "surf-glass", surf === "clear" && "surf-clear"].filter(Boolean).join(" ");
+  const style = { "--ground": ground, "--gop": String(gd ? Math.max(op0, gd.op) : op0), "--veil": String(has ? (gd ? Math.max(op0, gd.op) : op0) : 0), "--gblur": (surf === "glass" ? look.gblur : 0) + "px" } as CSSProperties;
   const slots = useMemo<RedesignSlots>(() => ({ on: true, jeff: (z, k) => <JeffAvatar k={"slot-" + k} size={z} mode={jeffMode} /> }), [jeffMode]);
   const mailCount = mail.items.filter((t) => t.unread).length;
 

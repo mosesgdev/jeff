@@ -62,7 +62,7 @@ export function TopLine({ left, link, onLink }: { left: ReactNode; link?: string
 function HMsg({ m }: { m: Msg }) {
   return (
     <div className="rd-hm">
-      <Avatar name={m.mine ? "Du" : m.author} size={26} />
+      <Avatar name={m.mine ? "Du" : m.author} me={m.mine} size={26} />
       <div className="rd-col rd-sp">
         <div className="rd-row" style={{ gap: 7 }}>
           <span style={{ fontWeight: 500 }}>{m.mine ? "Du" : m.author}</span>

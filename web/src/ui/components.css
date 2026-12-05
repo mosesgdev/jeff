@@ -382,9 +382,9 @@
 }
 .rd .rd-pill {
   min-height: var(--h-comp);
-  border-radius: 20px;
-  background: var(--field);
-  box-shadow: 0 0 0 1px var(--line);
+  border-radius: 24px;
+  background: var(--float);
+  box-shadow: var(--float-shadow);
   display: flex;
   align-items: flex-end;
   gap: var(--s1);
@@ -392,16 +392,9 @@
   min-width: 0;
   transition: box-shadow var(--d1);
 }
-.rd .rd-pill.lift {
-  background: var(--stage);
-  box-shadow:
-    var(--ring),
-    0 1px 2px rgba(0, 0, 0, 0.03),
-    0 8px 24px rgba(0, 0, 0, 0.05);
-}
 .rd .rd-pill:focus-within,
 .rd .rd-pill.is-f {
-  box-shadow: 0 0 0 1px var(--ink3);
+  box-shadow: 0 0 0 1px var(--ink3), var(--float-shadow);
 }
 .rd .rd-pill :is(input, textarea) {
   flex: 1;

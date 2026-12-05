@@ -162,7 +162,7 @@ export function Fokus({ it, areas, user, agent, onClose, onAct, onOpen, onSessio
       </div>
     ) : (
       <div className="rd-who">
-        <Avatar name={user} />
+        <Avatar name={user} me />
         {user}
       </div>
     );

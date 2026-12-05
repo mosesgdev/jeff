@@ -289,9 +289,6 @@ export function Aussehen({ k, area, areas, onClose }: { k: string; area?: AreaLo
           <>
             <Slider k="op" label="Transparenz" min={40} max={95} unit=" % deckend" look={l} onChange={set} />
             <Slider k="gblur" label="Unschärfe" min={0} max={40} unit=" px" look={l} onChange={set} />
-            <div style={{ marginTop: 4 }}>
-              <Switch on={l.rail} onChange={(v) => set({ rail: v })} label="Auch die Leiste" className="rd-apsw" />
-            </div>
           </>
         )}
         {!has && l.surf !== "solid" && <p className="rd-apnote">Wirkt, sobald ein Hintergrund gewählt ist.</p>}

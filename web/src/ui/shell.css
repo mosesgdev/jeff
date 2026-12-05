@@ -57,23 +57,53 @@
   flex: none;
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 10px;
   width: 200px;
-  padding: 16px 10px 18px 14px;
+  padding: 4px 0 0;
   overflow: hidden;
   position: relative;
-  border-radius: var(--r-stage);
-  background: var(--ground);
-  box-shadow: var(--ring), var(--shadow);
 }
 .rd .rd-rail.c {
-  width: 80px;
-  padding: 16px 0 18px;
+  width: 64px;
   align-items: center;
+}
+/* Floating pills: the rail's groups sit straight on the ground or the wallpaper. */
+.rd .rd-rpill {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: 100%;
+  padding: 6px;
+  border-radius: 18px;
+  background: var(--float);
+  box-shadow: var(--float-shadow);
+  flex: none;
+  min-height: 0;
+}
+.rd .rd-rail.c .rd-rpill {
+  width: 52px;
+  padding: 8px 0;
   gap: 6px;
+  align-items: center;
+  border-radius: 26px;
+}
+.rd .rd-rnav {
+  flex: 0 1 auto;
+  overflow: hidden;
+}
+.rd .rd-ruser {
+  flex: none;
+  display: flex;
+  justify-content: center;
+  padding: 2px 0 6px;
+}
+.rd.hasbg :is(.rd-rpill, .rd-pill, .rd-aside) {
+  -webkit-backdrop-filter: blur(20px) saturate(1.4);
+  backdrop-filter: blur(20px) saturate(1.4);
 }
 body.shell-mac .rd .rd-rail {
-  padding-top: 40px;
+  /* clear of the traffic lights, which then sit on the ground and never on a pill */
+  padding-top: 36px;
   -webkit-app-region: drag;
 }
 body.shell-mac .rd .rd-rail :is(button, a, input, .rd-rgrp) {
@@ -88,13 +118,13 @@ body.shell-mac .rd .rd-rail :is(button, a, input, .rd-rgrp) {
 }
 .rd .rd-rail:not(.c) .rd-rtg {
   position: absolute;
-  left: 14px;
-  top: 16px;
+  left: 4px;
+  top: 4px;
   padding: 0;
   z-index: 2;
 }
 body.shell-mac .rd .rd-rail:not(.c) .rd-rtg {
-  top: 40px;
+  top: 36px;
 }
 .rd .rd-nv {
   display: flex;
@@ -127,8 +157,7 @@ body.shell-mac .rd .rd-rail:not(.c) .rd-rtg {
   opacity: 1;
 }
 .rd .rd-nv.on {
-  background: var(--raise);
-  box-shadow: 0 0 0 1px var(--hair);
+  background: var(--sel);
   color: var(--ink);
   font-weight: 500;
 }
@@ -176,8 +205,7 @@ body.shell-mac .rd .rd-rail:not(.c) .rd-rtg {
   opacity: 0.6;
 }
 .rd .rd-ri.on {
-  background: var(--raise);
-  box-shadow: 0 0 0 1px var(--hair);
+  background: var(--sel);
   color: var(--ink);
 }
 .rd .rd-ri.on > .rd-ico {
@@ -191,7 +219,7 @@ body.shell-mac .rd .rd-rail:not(.c) .rd-rtg {
   height: 7px;
   border-radius: 50%;
   background: var(--blue);
-  box-shadow: 0 0 0 2px var(--ground);
+  box-shadow: 0 0 0 2px var(--raise);
 }
 .rd :is(.rd-ri, .rd-nv) .rd-lg {
   filter: grayscale(1);
@@ -212,7 +240,7 @@ body.shell-mac .rd .rd-rail:not(.c) .rd-rtg {
   height: 6px;
   border-radius: 50%;
   background: var(--ink2);
-  box-shadow: 0 0 0 2px var(--ground);
+  box-shadow: 0 0 0 2px var(--raise);
 }
 .rd .rd-rdot.b {
   background: var(--blue);
@@ -229,8 +257,7 @@ body.shell-mac .rd .rd-rail:not(.c) .rd-rtg {
   flex-direction: column;
   gap: 2px;
   width: 100%;
-  padding: 8px 0;
-  margin-top: 4px;
+  padding: 4px 0;
   -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 8px, #000 calc(100% - 8px), transparent 100%);
   mask-image: linear-gradient(to bottom, transparent 0, #000 8px, #000 calc(100% - 8px), transparent 100%);
 }
@@ -243,17 +270,10 @@ body.shell-mac .rd .rd-rail:not(.c) .rd-rtg {
 .rd .rd-rail.c .rd-rgrp {
   align-items: center;
   gap: 6px;
+  padding: 6px 0 2px;
 }
 .rd .rd-rmods {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  width: 100%;
-  flex: none;
-}
-.rd .rd-rail.c .rd-rmods {
-  align-items: center;
-  gap: 6px;
+  margin-top: auto;
 }
 .rd .rd-rsep {
   height: 1px;
@@ -373,24 +393,36 @@ body.shell-mac .rd .rd-rail:not(.c) .rd-rtg {
   flex: 1;
   min-width: 0;
   margin: 0;
-  background: var(--stage);
-  border-radius: var(--r-stage);
-  box-shadow: var(--ring), var(--shadow);
+  /* No sheet: content sits on the ground. Over a background a soft veil (::before) keeps text readable;
+     its strength is the surface choice after the readability guard (--veil). */
   position: relative;
+  isolation: isolate;
   overflow: hidden;
   display: flex;
   flex-direction: column;
-  transition:
-    background-color 0.45s ease,
-    box-shadow 0.3s;
+  border-radius: var(--r-stage);
   --sbg: var(--stage);
 }
+.rd .rd-stage::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  border-radius: inherit;
+  background: color-mix(in srgb, var(--sbg) calc(var(--veil, 0) * 100%), transparent);
+  -webkit-mask-image: radial-gradient(150% 140% at 50% 50%, #000 70%, rgba(0, 0, 0, 0.6) 100%);
+  mask-image: radial-gradient(150% 140% at 50% 50%, #000 70%, rgba(0, 0, 0, 0.6) 100%);
+  transition: background-color 0.45s ease;
+}
+.rd .rd-stage > * {
+  min-height: 0;
+}
 .rd .rd-stage.warm {
-  background: var(--stage-warm);
   --sbg: var(--stage-warm);
 }
 .rd.dark .rd-stage.warm {
-  background: var(--stage);
+  --sbg: var(--stage);
 }
 .rd .rd-aside {
   flex: none;
@@ -398,11 +430,11 @@ body.shell-mac .rd .rd-rail:not(.c) .rd-rtg {
   flex-direction: column;
   gap: 24px;
   --sbg: var(--stage);
-  background: var(--stage);
-  border-radius: var(--r-stage);
+  background: var(--float);
+  border-radius: 20px;
   padding: 16px;
   width: 248px;
-  box-shadow: var(--ring), var(--shadow);
+  box-shadow: var(--float-shadow);
   align-self: flex-start;
   max-height: 100%;
   overflow-y: auto;
@@ -411,53 +443,16 @@ body.shell-mac .rd .rd-rail:not(.c) .rd-rtg {
   display: flex;
 }
 
-/* surfaces over a background: Glas (blurred, see-through), Klar (no surface at all) */
-.rd.surf-glass :is(.rd-stage, .rd-aside, .rd-panel, .rd-sheet),
-.rd.surf-clear :is(.rd-stage, .rd-aside) {
-  background: color-mix(in srgb, var(--sbg) calc(var(--gop) * 100%), transparent);
-}
-.rd.surf-glass :is(.rd-stage, .rd-aside, .rd-panel, .rd-sheet) {
+/* surfaces over a background: Glas blurs what is behind the veil; Klar keeps only what the guard needs */
+.rd.surf-glass .rd-stage::before {
   -webkit-backdrop-filter: blur(var(--gblur)) saturate(1.4);
   backdrop-filter: blur(var(--gblur)) saturate(1.4);
-  box-shadow:
-    inset 0 0 0 1px rgba(255, 255, 255, 0.45),
-    var(--shadow);
 }
-.rd.dark.surf-glass :is(.rd-stage, .rd-aside, .rd-panel, .rd-sheet) {
-  box-shadow:
-    inset 0 0 0 1px rgba(255, 255, 255, 0.09),
-    var(--shadow);
-}
-.rd.surf-clear :is(.rd-stage, .rd-aside) {
-  box-shadow: none;
-}
-.rd.hasbg.glass-rail .rd-rail {
-  background: color-mix(in srgb, var(--ground) calc(var(--gop) * 100%), transparent);
+.rd.surf-glass .rd-panel,
+.rd.surf-glass .rd-sheet {
+  background: color-mix(in srgb, var(--stage) calc(var(--gop) * 100%), transparent);
   -webkit-backdrop-filter: blur(var(--gblur)) saturate(1.4);
   backdrop-filter: blur(var(--gblur)) saturate(1.4);
-  box-shadow:
-    inset 0 0 0 1px rgba(255, 255, 255, 0.45),
-    var(--shadow);
-}
-.rd.dark.hasbg.glass-rail .rd-rail {
-  box-shadow:
-    inset 0 0 0 1px rgba(255, 255, 255, 0.09),
-    var(--shadow);
-}
-/* Klar: a guard-driven scrim behind the rail icons */
-.rd.hasbg.surf-clear .rd-rail {
-  background: color-mix(in srgb, var(--ground) var(--rscrim, 0%), transparent);
-  box-shadow: none;
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
-}
-@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
-  .rd.surf-glass :is(.rd-stage, .rd-aside, .rd-panel, .rd-sheet) {
-    background: var(--sbg);
-  }
-  .rd.hasbg.glass-rail .rd-rail {
-    background: var(--ground);
-  }
 }
 
 /* ---------- floating panels (Jeff, agent, chat drawers) ---------- */

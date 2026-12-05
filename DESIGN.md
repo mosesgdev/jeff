@@ -50,20 +50,21 @@ Three planes, always in this order of attention:
 
 | Plane | Token | What it holds |
 | :--- | :--- | :--- |
-| **Ground** | `--ground` (tinted per Bereich) | The window behind everything. Wallpaper lives here. |
-| **Rail** | `--ground` panel, `--railink` | Navigation. Quiet grey on its own rounded panel, inset like the stage. |
-| **Stage** | `--stage` (`--stage-warm` on the Eingang) | The lifted white sheet with the one main thing. |
+| **Ground** | `--ground` (tinted per Bereich) | The whole window, edge to edge. Wallpaper lives here and is never boxed in. |
+| **Rail** | `--float` pills, `--railink` | Navigation, floating on the ground: Jeff stands free at the top, the Eingang and the Bereiche share one pill, the modules another, the user avatar sits alone below. No rail panel. |
+| **Stage** | no sheet; a feathered veil of `--stage` (`--stage-warm` on the Eingang) over a background | The one main thing, sitting straight on the ground. Readability comes from the veil, not from a card. |
 
-Floating things (Fokus, Jeff panel, menus, Aussehen) sit above the stage with `--pshadow` or
-`--lift-shadow`. Fokus dims what is behind it to 45%.
+Floating surfaces in the shell (rail pills, the composer, the side column) use `--float` (the raised
+colour at ~85%, see-through) with `--float-shadow`, and blur what is behind them when a background is set.
+Floating layers (Fokus, Jeff panel, menus, Aussehen) sit above with `--pshadow` or `--lift-shadow`. Fokus dims what is behind it to 45%.
 
 **Fixed measures** (change them in one place, never per screen):
 
 | Element | Size |
 | :--- | :--- |
-| Rail | 200px open, 80px collapsed. Never hidden. |
+| Rail | 200px open, 64px collapsed (pills 52px wide, radius 26). Never hidden. On the Mac the first pill starts below the traffic lights, which sit on the ground. |
 | Jeff in the rail | at least 76px open, 56px collapsed |
-| Window layout | 12px insets and gaps round rail, stage and aside, radius 16. The same in every place, with or without a background. |
+| Window layout | 12px insets and gaps round rail, stage and aside. Composer pill radius 24, side cards radius 20. The same in every place, with or without a background. |
 | Eingang | list column 300px, cards column 520px, 64px apart, 110px top air |
 | Fokus card | 820px, radius 20 |
 | Reading width (threads, sessions) | max 560px; bubbles max 78% |
@@ -150,8 +151,9 @@ one-line ellipsis in rows; never let a title wrap a row taller.
   when the glyph is 14px.
 - **Depth:** cards use `--card-shadow` (a 1px ring plus soft shadow), not borders. Hover lifts with
   `--sbh`. Floating layers use `--pshadow`. In dark mode depth is the ring; shadows barely show.
-- No `backdrop-filter` on the stage or cards except the Aussehen surface "Glas", which is a user
-  choice.
+- `backdrop-filter` only on the floating shell surfaces (rail pills, composer, side column) when a
+  background is set, and on the veil, panels and sheets with the Aussehen surface "Glas". Never on cards
+  inside the content.
 
 ## 7. Motion
 
@@ -229,7 +231,8 @@ middle of the stage. Errors are inline where the action happened, in German, in 
 word that matters.
 
 **Aussehen.** Background (Ohne, Verlauf, Papier, Nacht, own picture or video), halftone, surfaces
-Solide / Glas / Klar, light/dark per place. The readability guard keeps secondary text at 4.5:1 by
+Solide / Glas / Klar, light/dark per place. The surface sets the stage veil: Solide 88% (a little of the
+background shows), Glas the chosen opacity plus blur, Klar none. The readability guard keeps secondary text at 4.5:1 by
 raising surface opacity or switching light/dark, and says "Für Lesbarkeit angepasst". New surfaces
 must read their colours from tokens so the guard and dark mode reach them.
 Aussehen changes colours and surfaces only. It never changes positions, sizes, paddings or the

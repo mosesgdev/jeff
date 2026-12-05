@@ -1,4 +1,5 @@
-// The rail: open (200px, labels) or collapsed (80px, icons). Top: Jeff, the Eingang, the areas. Bottom:
+// The rail: open (200px, labels) or collapsed (64px, icons). It has no panel of its own: Jeff stands on
+// the ground, the Eingang and the areas share one floating pill, the modules another, the user sits below. Top: Jeff, the Eingang, the areas. Bottom:
 // the modules Jeff really has (Buzz, Mail, Browser), then the user menu. A module without a backend is
 // not in the rail ("real data or nothing").
 import { useRef, useState, type ReactNode } from "react";
@@ -90,6 +91,7 @@ export function Rail(p: RailProps) {
           </span>
         )}
       </button>
+      <div className="rd-rpill rd-rnav">
       <Item c={c} on={on("eingang")} onClick={() => go("eingang")} icon={<Icon name="inbox" />} label="Eingang" aria={`Eingang, ${p.need} warten`} dot={p.need > 0} right={p.need ? <span className="n b">{p.need}</span> : null} />
       <div className="rd-rgrp">
         {c ? <div style={{ height: 10, flex: "none" }} /> : <div className="rd-rlbl" style={{ paddingTop: 18 }}>Bereiche</div>}
@@ -108,15 +110,15 @@ export function Rail(p: RailProps) {
           />
         ))}
       </div>
-      <div className="rd-rmods">
+      </div>
+      <div className="rd-rpill rd-rmods">
         {c ? <div style={{ height: 8, flex: "none" }} /> : <div className="rd-rlbl" style={{ paddingTop: 12 }}>Module</div>}
         <Item c={c} on={on("buzz")} onClick={() => go("buzz")} icon={<Logo k="buzz" />} label="Buzz" />
         <Item c={c} on={on("mail")} onClick={() => go("mail")} icon={<Logo k="gmail" />} label="Mail" right={p.mailCount ? <span className="n">{p.mailCount}</span> : null} />
         {p.waCount !== null && <Item c={c} on={on("whatsapp")} onClick={() => go("whatsapp")} icon={<Logo k="wa" />} label="WhatsApp" right={p.waCount ? <span className="n">{p.waCount}</span> : null} />}
         <Item c={c} on={on("browser")} onClick={() => go("browser")} icon={<Icon name="web" />} label="Browser" />
       </div>
-      <div className="rd-rsep" />
-      <div ref={um} style={{ width: c ? undefined : "100%" }}>
+      <div ref={um} className="rd-ruser" style={{ width: c ? undefined : "100%" }}>
         {c ? (
           <button type="button" className="rd-me" onClick={() => setUmenu(!umenu)} data-tip={`${userName} · ${status}`} aria-label="Menü" aria-expanded={umenu}>
             {userName[0]}
@@ -135,7 +137,7 @@ export function Rail(p: RailProps) {
           </button>
         )}
         {umenu && (
-          <Menu className="rd-umenu" style={{ left: c ? 68 : 206 }} label="Menü">
+          <Menu className="rd-umenu" style={{ left: c ? 84 : 220 }} label="Menü">
             <p className="rd-lbl">
               {userName} · {status}
             </p>
