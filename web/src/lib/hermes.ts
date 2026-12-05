@@ -165,7 +165,7 @@ export async function sendChat(sid: string, text: string) {
   try {
     // Mid-turn text steers the running turn; otherwise it starts a new one.
     if (c.state === "running") await gatewayFor(c.profile).rpc("session.steer", { session_id: rt, text });
-    else await gatewayFor(c.profile).rpc("prompt.submit", { session_id: rt, text });
+    else await gatewayFor(c.profile).rpc("prompt.submit", { session_id: rt, submission_id: crypto.randomUUID(), text });
   } catch (e: any) {
     set(sid, { state: "error", error: String(e.message ?? e) });
   }

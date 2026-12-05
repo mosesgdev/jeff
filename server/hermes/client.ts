@@ -88,7 +88,7 @@ export class GatewayClient {
 
   /** prompt.submit with Jeff's display note for the Bereich. */
   submit(runtimeId: string, text: string, area?: string) {
-    const frame = withNote(JSON.stringify({ jsonrpc: "2.0", id: 0, method: "prompt.submit", params: { session_id: runtimeId, text } }), area);
+    const frame = withNote(JSON.stringify({ jsonrpc: "2.0", id: 0, method: "prompt.submit", params: { session_id: runtimeId, submission_id: crypto.randomUUID(), text } }), area);
     return this.rpc("prompt.submit", JSON.parse(frame).params);
   }
 
