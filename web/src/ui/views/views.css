@@ -468,7 +468,7 @@ body.shell-mac .rd .rd-ses-h :is(button, a, input) {
 .rd .rd-side {
   flex: 0 0 264px;
   width: 264px;
-  align-self: stretch;
+  align-self: flex-start;
   max-height: 100%;
   overflow-y: auto;
   overscroll-behavior: contain;
@@ -483,7 +483,7 @@ body.shell-mac .rd .rd-ses-h :is(button, a, input) {
   animation: rd-slide 0.28s cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 .rd .rd-withside > .rd-side {
-  margin-top: 0;
+  margin-top: 8px;
 }
 .rd .rd-ses-b {
   container-type: inline-size;

@@ -973,6 +973,5 @@ body.shell-mac .rd .rd-rail .rd-rpill::after {
 .rd.hasbg .rd-split.open {
   gap: var(--inset-win);
 }
-/* Column shell: the main column and the side are each one full-height surface, with or without a
-   background, and the home page uses the same frame as a Bereich. The rail's two pills hug their content
-   with the free space between them. */
+/* Over a background the main column (the home page included) is one full-height frosted sheet, like a
+   Bereich's. The rail's pills and the side card hug their content. */
