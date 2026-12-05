@@ -8,6 +8,7 @@ const server = `http://127.0.0.1:${process.env.JEFF_PORT ?? 4410}`;
 export default defineConfig({
   root: import.meta.dirname,
   plugins: [react()],
-  build: { outDir: "dist", emptyOutDir: true },
+  // Old hashed files stay: a window still on the previous build can load them while it reloads.
+  build: { outDir: "dist", emptyOutDir: false },
   server: { host: "127.0.0.1", port: 5173, strictPort: true, proxy: { "/api": { target: server, ws: true, changeOrigin: false } } },
 });

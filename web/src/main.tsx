@@ -32,6 +32,17 @@ if (iconOnly) {
 // The bundle runs: the watchdog in index.html stands down.
 (window as unknown as { __jeffUp: boolean }).__jeffUp = true;
 
+// Stylesheet guard: a page that got its script but not its CSS (caught mid-deploy) would show raw HTML.
+// When the design tokens are missing, load again; at most three times in a row, then leave it.
+setTimeout(() => {
+  const root = document.querySelector(".rd");
+  if (!root) return; // nothing drawn yet (connecting): the next start checks again
+  const ok = getComputedStyle(root).getPropertyValue("--h").trim() !== "";
+  const n = Number(sessionStorage.getItem("jeff.cssRetry") ?? 0);
+  if (ok) sessionStorage.removeItem("jeff.cssRetry");
+  else if (n < 3) (sessionStorage.setItem("jeff.cssRetry", String(n + 1)), setTimeout(() => location.reload(), 800 * (n + 1)));
+}, 1500);
+
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
     {iconOnly ? (
