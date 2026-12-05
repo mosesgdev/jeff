@@ -27,6 +27,8 @@ export interface EingangProps {
   /** Inbox items without anything to do (newsletters, notices): only counted here, opened in Mail. */
   quiet?: number;
   onQuiet?: () => void;
+  /** Which sources Jeff checked and how they are (shown when nothing waits). */
+  sources?: React.ReactNode;
   /** Fokus card over the list (phase 4). */
   focus?: React.ReactNode;
   focusOn?: boolean;
@@ -237,6 +239,7 @@ export function Eingang(p: EingangProps) {
             </p>
           )}
           {quietLine}
+          {p.sources}
         </div>
       </div>
       {toast}

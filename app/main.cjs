@@ -1,13 +1,16 @@
 // Jeff's window. Loads the web app from the Jeff server (JEFF_URL, default http://127.0.0.1:4410;
 // on the MacBook that is the tunnel to mini1) and owns the browser tabs (browser.cjs).
 // Only the app page gets the shell API (preload.cjs) and only its IPC calls are answered.
-const { app, BaseWindow, WebContentsView, ipcMain, Menu, shell, Notification, nativeTheme } = require("electron");
+const { app, BaseWindow, WebContentsView, ipcMain, Menu, shell, Notification, nativeTheme, nativeImage } = require("electron");
+const fs = require("node:fs");
 const path = require("node:path");
 const { initBrowser, browserHandlers } = require("./browser.cjs");
 
 const APP_URL = (process.env.JEFF_URL ?? "http://127.0.0.1:4410").replace(/\/$/, "");
 const APP_ORIGIN = new URL(APP_URL).origin;
 
+// A check run (JEFF_SHOT) gets its own profile, so it runs beside an open Jeff.
+if (process.env.JEFF_SHOT) app.setPath("userData", path.join(require("node:os").tmpdir(), "jeff-shot"));
 if (!app.requestSingleInstanceLock()) app.quit();
 app.setName("Jeff");
 
@@ -32,7 +35,7 @@ function createWindow() {
     if (new URL(url).origin !== APP_ORIGIN) e.preventDefault(), shell.openExternal(url);
   });
   page.webContents.setWindowOpenHandler(({ url }) => (shell.openExternal(url), { action: "deny" }));
-  page.webContents.loadURL(APP_URL + "/?shell=mac").catch(() => {});
+  page.webContents.loadURL(APP_URL + "/?shell=mac" + (process.env.JEFF_HASH ? "#" + process.env.JEFF_HASH : "")).catch(() => {});
   page.webContents.on("did-fail-load", () => setTimeout(() => page.webContents.loadURL(APP_URL + "/?shell=mac").catch(() => {}), 3000));
   initBrowser(win, send);
   win.on("closed", () => ((win = null), (page = null)));
@@ -53,9 +56,9 @@ app.whenReady().then(() => {
       {
         label: "Ansicht",
         submenu: [
-          { label: "Neuer Tab", accelerator: "CmdOrCtrl+T", click: () => send("shell:key", "t") },
-          { label: "Adresse", accelerator: "CmdOrCtrl+L", click: () => send("shell:key", "l") },
-          { label: "Suchen", accelerator: "CmdOrCtrl+K", click: () => send("shell:key", "k") },
+          { label: "Jeff", accelerator: "CmdOrCtrl+J", click: () => send("shell:key", "j") },
+          { label: "Eingang", accelerator: "CmdOrCtrl+K", click: () => send("shell:key", "k") },
+          { label: "Browser", accelerator: "CmdOrCtrl+L", click: () => send("shell:key", "l") },
           { type: "separator" },
           { role: "reload", label: "Jeff neu laden" },
           { role: "toggleDevTools" },
@@ -64,7 +67,19 @@ app.whenReady().then(() => {
       { role: "windowMenu" },
     ]),
   );
+  // Jeff is the app's icon (icon.png, made by scripts/app-icon.sh); a packaged app uses icon.icns.
+  const icon = path.join(__dirname, "icon.png");
+  if (process.platform === "darwin" && fs.existsSync(icon)) app.dock?.setIcon(nativeImage.createFromPath(icon));
   createWindow();
+  // JEFF_SHOT=<file.png>: capture the window after it settled, then quit (checks and the icon render).
+  if (process.env.JEFF_SHOT)
+    setTimeout(async () => {
+      // On the icon page the page draws the icon itself (window.__icon), with a transparent outside.
+      const icon = process.env.JEFF_HASH === "icon-render" ? await page.webContents.executeJavaScript("window.__icon?.()") : null;
+      const png = icon ? Buffer.from(icon.split(",")[1], "base64") : (await page.webContents.capturePage()).toPNG();
+      fs.writeFileSync(process.env.JEFF_SHOT, png);
+      app.quit();
+    }, Number(process.env.JEFF_SHOT_WAIT ?? 5000));
   app.on("activate", () => !win && createWindow());
 });
 

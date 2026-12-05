@@ -48,7 +48,7 @@ export interface RailProps {
 export function Rail(p: RailProps) {
   const [c, setC] = useState(() => {
     try {
-      return (localStorage.getItem(RAIL_KEY) ?? "c") === "c";
+      return (localStorage.getItem(RAIL_KEY) ?? "o") === "c";
     } catch {
       return true;
     }

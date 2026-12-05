@@ -1,9 +1,42 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
+import "./ui/tokens.css";
 import App from "./ui/index.tsx";
+import { JeffAvatar } from "./ui/ui.tsx";
+
+// In the Mac window the traffic lights sit over the rail: the rail makes room and is the drag area.
+if (new URLSearchParams(location.search).get("shell") === "mac") document.body.classList.add("shell-mac");
+
+// #icon-render: the Jeff figure alone, large and still, for the app icon (scripts/app-icon.sh captures it).
+const iconOnly = location.hash === "#icon-render";
+if (iconOnly) {
+  document.body.style.cssText = "margin:0;background:#ebe8e1";
+  // The 1024px icon as a PNG data URL: Apple's grid (824px body, 185px corners), Jeff's 3D render inside.
+  (window as unknown as { __icon: () => string }).__icon = () => {
+    const jeff = document.querySelector<HTMLCanvasElement>(".rd-jav canvas");
+    const c = document.createElement("canvas");
+    c.width = c.height = 1024;
+    const g = c.getContext("2d")!;
+    g.beginPath();
+    g.roundRect(100, 100, 824, 824, 185);
+    const bg = g.createLinearGradient(0, 100, 0, 924);
+    bg.addColorStop(0, "#f4f1ea");
+    bg.addColorStop(1, "#e3dfd5");
+    g.fillStyle = bg;
+    g.fill();
+    if (jeff) g.drawImage(jeff, 512 - 330, 512 - 330 + 10, 660, 660);
+    return c.toDataURL("image/png");
+  };
+}
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
-    <App />
+    {iconOnly ? (
+      <div className="rd" style={{ width: 512, height: 512, display: "grid", placeItems: "center", background: "#ebe8e1", color: "#111", ["--jbg" as string]: "#fff" }}>
+        <JeffAvatar k="icon" size={330} frozen />
+      </div>
+    ) : (
+      <App />
+    )}
   </StrictMode>,
 );

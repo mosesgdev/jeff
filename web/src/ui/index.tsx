@@ -11,7 +11,8 @@ import "./views/views.css";
 import "./comms/comms.css";
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { get, shell, type JeffConfig } from "../lib/api.ts";
-import { onLiveStatus, liveOnline } from "../lib/live.ts";
+import { onLive, onLiveStatus, liveOnline } from "../lib/live.ts";
+import { buzzStatus, type BuzzStatus } from "../lib/buzz.ts";
 import { mailStatus, useMailEingang, type MailBox } from "../lib/mail.ts";
 import { stopSession, useSessions } from "../lib/sessions.ts";
 import { areaLooks, DARK_GROUND, GLOBAL_GROUND, type AreaLook } from "./areas.ts";
@@ -30,7 +31,7 @@ import { WorkCard } from "./fokus/WorkCard.tsx";
 import { bgSource, guardOf, loadLooks, lookOf, useLookState } from "./look.ts";
 import type { BuzzFocus, MailFocus, View } from "./nav.ts";
 import { Rail } from "./Rail.tsx";
-import { JeffAvatar, Tooltips, type JeffMode } from "./ui.tsx";
+import { Dot, JeffAvatar, Logo, Tooltips, type JeffMode } from "./ui.tsx";
 import { Bereich } from "./views/Bereich.tsx";
 import { BrowserPage, useBrowserAgent } from "./views/Browser.tsx";
 import { SessionView } from "./views/Session.tsx";
@@ -91,8 +92,19 @@ function Frame({ ws }: { ws: JeffConfig }) {
   const [online, setOnline] = useState(liveOnline());
   useEffect(() => onLiveStatus(setOnline), []);
   const [boxes, setBoxes] = useState<MailBox[]>([]);
-  useEffect(() => void mailStatus().then(setBoxes, () => {}), []);
   const mail = useMailEingang();
+  const [buzz, setBuzz] = useState<BuzzStatus | null>(null);
+  const [hermesOn, setHermesOn] = useState<boolean | null>(null);
+  useEffect(() => {
+    const load = () => {
+      buzzStatus().then(setBuzz, () => {});
+      get<{ harnesses: { id: string; online: boolean }[] }>("/api/sessions").then((d) => setHermesOn(d.harnesses.some((h) => h.id === "hermes" && h.online)), () => setHermesOn(false));
+      mailStatus().then(setBoxes, () => {});
+    };
+    const offs = [onLive("buzz.status", (e) => setBuzz(e.status)), onLive("mail.status", (e) => setBoxes(e.status)), onLive("live.open", load)];
+    const t = setInterval(load, 30_000);
+    return () => (offs.forEach((f) => f()), clearInterval(t));
+  }, []);
 
   const [buzzFocus, setBuzzFocus] = useState<BuzzFocus | null>(null);
   const [mailFocus, setMailFocus] = useState<MailFocus | null>(null);
@@ -233,6 +245,25 @@ function Frame({ ws }: { ws: JeffConfig }) {
     seen.current = ids;
   }, [items]);
 
+  // What Jeff checked for the Eingang, so an empty Eingang says why it is empty.
+  const mailLine = !boxes.length ? "kein Postfach eingerichtet" : boxes.some((b) => b.error) ? "Fehler beim Abrufen" : boxes.every((b) => b.ready) ? `${boxes.length === 1 ? "1 Postfach" : `${boxes.length} Postfächer`} aktuell` : "wird gerade abgerufen";
+  const buzzOn = !!buzz?.communities.some((c) => c.online);
+  const sources = (
+    <div className="rd-srcs" aria-label="Quellen">
+      <span data-tip={boxes.map((b) => b.label).join(", ") || undefined}>
+        <Logo k="gmail" size={18} /> Mail · {mailLine}
+        <Dot kind={boxes.length && boxes.every((b) => b.ready && !b.error) ? "g" : boxes.some((b) => b.error) ? "r" : undefined} />
+      </span>
+      <span>
+        <Logo k="buzz" size={18} /> Buzz · {buzz?.keyMissing ? "kein Schlüssel" : buzzOn ? "verbunden" : "nicht verbunden"}
+        <Dot kind={buzzOn ? "g" : "r"} />
+      </span>
+      <span>
+        <Logo k="jeff" size={18} /> {ws.agent.name} · {hermesOn ? "bereit" : hermesOn === false ? "Hermes nicht erreichbar" : "…"}
+        <Dot kind={hermesOn ? "g" : hermesOn === false ? "r" : undefined} />
+      </span>
+    </div>
+  );
   const toSession = (id: string) => setView(`session:${id}`);
   const page = (() => {
     if (view === "bauteile") return <Bauteile />;
@@ -251,6 +282,7 @@ function Frame({ ws }: { ws: JeffConfig }) {
           onArea={(id) => setView(`bereich:${id}`)}
           onFocus={openFocus}
           quiet={mail.quiet}
+          sources={sources}
           onQuiet={() => (setMailFocus({ box: "all", n: Date.now() }), setView("mail"))}
           focusOn={!!focusItem}
           focus={focusItem && <Fokus key={focusItem.id} it={focusItem} areas={areas} user={ws.user.name} agent={ws.agent.name} onClose={() => setFocus(null)} onAct={fokusAct} onOpen={openItem} onSession={toSession} onArea={(id) => setView(`bereich:${id}`)} onStarted={started} />}

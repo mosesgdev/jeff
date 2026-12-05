@@ -25,6 +25,9 @@ export class HermesHarness implements Harness {
     gw.onEvent((e) => this.onEvent(e));
     // A reconnect forgets runtime ids: the next send resumes the session again.
     gw.onReconnect(() => (this.runtime.clear(), this.stored.clear()));
+    // Connect at start, so the app can say whether Jeff is reachable before the first session.
+    const tryConnect = () => void gw.connect().catch(() => setTimeout(tryConnect, 15_000).unref());
+    tryConnect();
   }
 
   online() {
