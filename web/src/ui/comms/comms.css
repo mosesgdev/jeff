@@ -934,7 +934,12 @@ body.rd-on .rd .mo-text .buzzpill.mention.me {
   background: var(--float);
   box-shadow: var(--float-shadow);
 }
+/* Mail scrolls under the dock, so the card is solid on a plain ground and frosted over a wallpaper. */
+.rd:not(.hasbg) :is(.mo-dpill, .mo-card) {
+  background: var(--raise);
+}
 .rd.hasbg :is(.mo-dpill, .mo-card) {
+  background: color-mix(in srgb, var(--raise) 94%, transparent);
   -webkit-backdrop-filter: blur(20px) saturate(1.4);
   backdrop-filter: blur(20px) saturate(1.4);
 }
