@@ -4,10 +4,31 @@
 import { gatewayClient, type GwEvent } from "../hermes/client.ts";
 import { DEFAULT_PROFILE } from "../hermes/runtime.ts";
 import { stripNote } from "../hermes/note.ts";
-import type { Harness, SessionRecord, StartRequest } from "./types.ts";
+import type { Harness, SessionRecord, StartRequest, Upload } from "./types.ts";
 
 const oneLine = (s: string, n = 200) => stripNote(s).replace(/\s+/g, " ").trim().slice(0, n);
 const textOf = (c: unknown): string => (typeof c === "string" ? c : Array.isArray(c) ? c.map((p: any) => p?.text ?? "").join("") : "");
+
+/** The text Hermes gets for a message with attachments, as the page builds it (web/src/lib/hermes.ts):
+ *  pictures staged as `@image:` lines first, other files as `@file:` refs after the words. */
+export const ATTACHMENT_ONLY = "(siehe Anhang)";
+async function withFiles(profile: string, rt: string, text: string, files: Upload[] = []) {
+  if (!files.length) return text;
+  const gw = gatewayClient(profile);
+  const imgs: string[] = [];
+  const refs: string[] = [];
+  for (const f of files) {
+    if (/^image\//.test(f.mime)) {
+      const r = await gw.rpc<any>("image.attach_bytes", { session_id: rt, content_base64: f.data, filename: f.name }, 120_000);
+      if (r?.path) imgs.push(`@image:${/\s/.test(r.path) ? "`" + r.path + "`" : r.path}`);
+    } else {
+      const r = await gw.rpc<any>("file.attach", { session_id: rt, data_url: `data:${f.mime || "application/octet-stream"};base64,${f.data}`, name: f.name }, 120_000);
+      if (r?.ref_text) refs.push(r.ref_text);
+    }
+  }
+  const words = text.trim() || ATTACHMENT_ONLY;
+  return [imgs.join("\n"), refs.length ? `${words}\n\n${refs.join("\n")}` : words].filter(Boolean).join("\n\n");
+}
 
 export class HermesHarness implements Harness {
   readonly id = "hermes";
@@ -83,7 +104,7 @@ export class HermesHarness implements Harness {
     const rt = String(r.session_id ?? native);
     this.runtime.set(rt, native);
     this.stored.set(native, rt);
-    await gw.submit(rt, req.prompt, req.area ?? undefined);
+    await gw.submit(rt, await withFiles(this.profile, rt, req.prompt, req.files), req.area ?? undefined);
     return { native, profile: this.profile };
   }
 
@@ -108,8 +129,9 @@ export class HermesHarness implements Harness {
     gw.onReconnect(() => setTimeout(resume, 1000));
   }
 
-  async send(native: string, text: string, area: string | null) {
-    await gatewayClient(this.profile).submit(await this.runtimeId(native), text, area ?? undefined);
+  async send(native: string, text: string, area: string | null, files?: Upload[]) {
+    const rt = await this.runtimeId(native);
+    await gatewayClient(this.profile).submit(rt, await withFiles(this.profile, rt, text, files), area ?? undefined);
   }
 
   waitingFor(native: string) {

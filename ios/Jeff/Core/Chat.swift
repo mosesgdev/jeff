@@ -9,6 +9,15 @@ struct ChatLine: Identifiable, Hashable, Sendable {
   let id: String
   let role: Role
   let text: String
+  /// Pictures sent with the message: server paths (/api/media?…) once stored, local bytes while pending.
+  var images: [String] = []
+  var local: [Data] = []
+  var files: [String] = []
+
+  /// What Alex just sent, shown until Hermes has it stored.
+  static func pending(_ text: String, _ files: [Upload]) -> ChatLine {
+    ChatLine(id: "pending:\(UUID().uuidString)", role: .me, text: text, local: files.filter(\.isImage).map(\.data), files: files.filter { !$0.isImage }.map(\.name))
+  }
 }
 
 @MainActor @Observable
@@ -38,24 +47,33 @@ final class Chat {
     }
   }
 
-  /// A session's turns (Hermes); nil when the harness has no transcript for the phone yet (T3).
-  static func messages(_ id: String) async throws -> [ChatLine]? {
-    struct M: Decodable { let role: String; let text: String }
-    struct R: Decodable { let messages: [M]? }
-    let r = try await API.get("/api/sessions/\(API.esc(id))/messages", as: R.self)
-    return r.messages?.enumerated().map { ChatLine(id: "\(id)#\($0.offset)", role: $0.element.role == "user" ? .me : .jeff, text: $0.element.text) }
+  /// A new session's title: the first words, or what was attached.
+  static func title(_ t: String, _ files: [Upload]) -> String {
+    if !t.isEmpty { return String(t.prefix(60)) }
+    if files.allSatisfy(\.isImage) { return files.count == 1 ? "Foto" : "\(files.count) Fotos" }
+    return files.first?.name ?? "Anhang"
   }
 
-  func send(_ text: String, store: Store) async {
+  /// A session's turns (Hermes); nil when the harness has no transcript for the phone yet (T3).
+  static func messages(_ id: String) async throws -> [ChatLine]? {
+    struct M: Decodable { let role: String; let text: String; let images: [String]?; let files: [String]? }
+    struct R: Decodable { let messages: [M]? }
+    let r = try await API.get("/api/sessions/\(API.esc(id))/messages", as: R.self)
+    return r.messages?.enumerated().map { i, m in
+      ChatLine(id: "\(id)#\(i)", role: m.role == "user" ? .me : .jeff, text: m.text, images: m.images ?? [], files: m.files ?? [])
+    }
+  }
+
+  func send(_ text: String, files: [Upload] = [], store: Store) async {
     let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
-    guard !t.isEmpty else { return }
+    guard !t.isEmpty || !files.isEmpty else { return }
     sending = true; error = nil
-    lines.append(ChatLine(id: "pending:\(UUID().uuidString)", role: .me, text: t))
+    lines.append(.pending(t, files))
     do {
       if let id = sessionId, let s = store.sessions.first(where: { $0.id == id }) {
-        try await store.send(s, t)
+        try await store.send(s, t, files: files)
       } else {
-        let data = try await API.post("/api/sessions/start", ["area": NSNull(), "title": String(t.prefix(60)), "prompt": t])
+        let data = try await API.post("/api/sessions/start", ["area": NSNull(), "title": Chat.title(t, files), "prompt": t, "files": files.map(\.json)])
         let s = try JSONDecoder().decode(Session.self, from: data)
         store.upsert(s)
         sessionId = s.id

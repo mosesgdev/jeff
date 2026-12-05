@@ -13,12 +13,39 @@ import { onHello, publish } from "../core/live.ts";
 import { JsonFile } from "../core/state.ts";
 import { allCommunities, onBuzzLoaded, onBuzzMessage, type BuzzCommunity } from "../buzz/index.ts";
 import type { Msg } from "../buzz/store.ts";
-import { HermesHarness } from "./hermes.ts";
+import { ATTACHMENT_ONLY, HermesHarness } from "./hermes.ts";
 import { T3Harness } from "./t3.ts";
 import { cleanLine } from "./preview.ts";
 import { storedMessages } from "../hermes/rest.ts";
 import { gatewayClient } from "../hermes/client.ts";
 import { stripNote } from "../hermes/note.ts";
+
+/** Pictures and files sent with a message: at most 10, each with a name, a type and base64 data. */
+function uploads(v: unknown): Upload[] {
+  if (v == null) return [];
+  if (!Array.isArray(v) || v.length > 10) throw new HttpError(400, "files: bis zu 10 Anhänge");
+  return v.map((f: any) => {
+    if (typeof f?.name !== "string" || typeof f?.data !== "string" || !f.data) throw new HttpError(400, "files: name und data fehlen");
+    return { name: f.name.slice(0, 200) || "Anhang", mime: typeof f.mime === "string" ? f.mime : "application/octet-stream", data: f.data };
+  });
+}
+
+/** A stored user turn as the phone shows it: the note stripped, `@image:` lines as picture links,
+ *  trailing `@file:` refs as file names (the page does the same in web/src/lib/hermes.ts userMsg). */
+const unquote = (s: string) => s.trim().replace(/^[`"']|[`"']$/g, "");
+function userTurn(raw: string) {
+  const lines = stripNote(raw).split(/\n+--- Attached Context ---/)[0].trimEnd().split("\n");
+  const images: string[] = [];
+  while (lines.length && /^@image:/.test(lines[0].trim())) images.push(`/api/media?path=${encodeURIComponent(unquote(lines.shift()!.trim().slice(7)))}`);
+  while (lines.length && !lines[0].trim() && images.length) lines.shift();
+  const files: string[] = [];
+  while (lines.length && /^@file:/.test(lines[lines.length - 1].trim())) {
+    const ref = unquote(lines.pop()!.trim().slice(6));
+    files.unshift(ref.split("/").pop() || ref);
+  }
+  const text = lines.join("\n").trim();
+  return { role: "user" as const, text: text === ATTACHMENT_ONLY ? "" : text, ...(images.length ? { images } : {}), ...(files.length ? { files } : {}) };
+}
 
 const textOf = (c: unknown): string => (typeof c === "string" ? c : Array.isArray(c) ? c.map((p: any) => p?.text ?? "").join("") : "");
 
@@ -37,7 +64,7 @@ async function gatewayMessages(native: string, profile?: string): Promise<{ role
   }
   return out;
 }
-import { sessionKey, type Harness, type SessionRecord, type StartRequest } from "./types.ts";
+import { sessionKey, type Harness, type SessionRecord, type StartRequest, type Upload } from "./types.ts";
 
 const file = new JsonFile<{ sessions: Record<string, SessionRecord> }>("sessions.json", { sessions: {} });
 const harnesses = new Map<string, Harness>();
@@ -231,14 +258,19 @@ export function sessionRoutes() {
 
   route("POST", "/api/sessions/start", async (req) => {
     const b = await req.body();
-    return startSession({ area: b.area ?? null, title: need(b.title, "title"), prompt: need(b.prompt, "prompt"), item: b.item ?? null, harness: b.harness, thread: threadOf(b.thread) });
+    const files = uploads(b.files);
+    if (files.length && b.harness && b.harness !== "hermes") throw new HttpError(400, "Anhänge gehen nur an Hermes.");
+    const prompt = files.length ? String(b.prompt ?? "") : need(b.prompt, "prompt");
+    return startSession({ area: b.area ?? null, title: need(b.title, "title"), prompt, files, item: b.item ?? null, harness: files.length ? "hermes" : b.harness, thread: threadOf(b.thread) });
   });
 
   route("POST", "/api/sessions/:id/send", async (req) => {
     const { s, h } = byId(req.params.id);
     const b = await req.body();
-    const text = need(b.text, "text");
-    await h.send(s.native, text, s.area);
+    const files = uploads(b.files);
+    if (files.length && s.harness !== "hermes") throw new HttpError(400, "Anhänge gehen nur an Hermes-Sessions.");
+    const text = files.length ? String(b.text ?? "") : need(b.text, "text");
+    await h.send(s.native, text, s.area, files);
     update(s.harness, s.native, { state: "running" });
     return { ok: true };
   });
@@ -309,8 +341,8 @@ export function sessionRoutes() {
     const { s } = byId(req.params.id);
     if (s.harness !== "hermes") return { messages: null };
     // The gateway (as the Mac's chat does) when there is no REST key; same turns, Jeff's note removed.
-    if (!process.env[config().hermes.apiKeyEnv]) return { messages: await gatewayMessages(s.native, (s as { profile?: string }).profile) };
-    return { messages: await storedMessages(s.native) };
+    const msgs = !process.env[config().hermes.apiKeyEnv] ? await gatewayMessages(s.native, (s as { profile?: string }).profile) : await storedMessages(s.native);
+    return { messages: msgs.map((m) => (m.role === "user" ? userTurn(m.text) : m)) };
   });
 
   /** A T3 session's transcript, live (snapshot, then items), streamed from the machine it runs on. */

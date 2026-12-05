@@ -66,10 +66,11 @@ final class Store {
   private func act(_ id: String, _ what: String, _ body: [String: any Sendable] = [:]) async throws {
     try await API.post("/api/sessions/\(API.esc(id))/\(what)", body)
   }
-  func send(_ s: Session, _ text: String) async throws {
-    // A waiting question is answered; anything else is the next message.
-    if s.state == .waiting && !s.isApproval && !s.isT3 { try await act(s.id, "answer", ["text": text]) }
-    else { try await act(s.id, "send", ["text": text]) }
+  func send(_ s: Session, _ text: String, files: [Upload] = []) async throws {
+    // A waiting question is answered; anything else is the next message. Attachments always go as a message.
+    if files.isEmpty && s.state == .waiting && !s.isApproval && !s.isT3 { try await act(s.id, "answer", ["text": text]) }
+    else if files.isEmpty { try await act(s.id, "send", ["text": text]) }
+    else { try await act(s.id, "send", ["text": text, "files": files.map(\.json)]) }
   }
   func decide(_ s: Session, allow: Bool) async throws { try await act(s.id, "answer", ["choice": allow ? "once" : "deny"]) }
   func close(_ s: Session) async throws { try await act(s.id, "close") }

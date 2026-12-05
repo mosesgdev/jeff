@@ -37,13 +37,16 @@ export type SessionRecord = {
 
 /** `thread`: an existing Buzz thread the session takes over (started from that thread): Jeff answers there
  *  instead of opening a new thread in the Bereich's channel. */
-export type StartRequest = { area: string | null; title: string; prompt: string; item?: string | null; folder?: string; worktree?: string; thread?: { community: string; channel: string; root: string } | null };
+/** A picture or file sent with a message (base64, as the phone sends it). */
+export type Upload = { name: string; mime: string; data: string };
+
+export type StartRequest = { area: string | null; title: string; prompt: string; files?: Upload[]; item?: string | null; folder?: string; worktree?: string; thread?: { community: string; channel: string; root: string } | null };
 
 export interface Harness {
   readonly id: string;
   /** Starts a session and its first turn; returns the native id. */
   start(req: StartRequest, update: (native: string, patch: Partial<SessionRecord>) => void): Promise<{ native: string; profile?: string }>;
-  send(native: string, text: string, area: string | null): Promise<void>;
+  send(native: string, text: string, area: string | null, files?: Upload[]): Promise<void>;
   stop(native: string): Promise<void>;
   /** Answers a waiting session: an approval (choice) or a question (text). */
   answer?(native: string, a: { choice?: string; text?: string }): Promise<void>;

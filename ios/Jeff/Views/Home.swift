@@ -5,6 +5,7 @@ struct HomeView: View {
   @Environment(Store.self) private var store
   @Environment(Chat.self) private var chat
   @State private var text = ""
+  @State private var files: [Upload] = []
   @State private var path = NavigationPath()
   @State private var settings = false
   @FocusState private var typing: Bool
@@ -22,12 +23,12 @@ struct HomeView: View {
       .background(T.ground)
       .scrollDismissesKeyboard(.interactively)
       .safeAreaInset(edge: .bottom) {
-        Composer(text: $text, placeholder: "Frag Jeff", busy: chat.sending, focus: $typing) {
-          let t = text
-          text = ""
+        Composer(text: $text, placeholder: "Frag Jeff", busy: chat.sending, focus: $typing, files: $files) {
+          let t = text, f = files
+          text = ""; files = []
           chat.open(nil)
           path.append(Dest.jeff)
-          Task { await chat.send(t, store: store) }
+          Task { await chat.send(t, files: f, store: store) }
         }
       }
       .toolbar {
@@ -148,6 +149,7 @@ struct JeffChatView: View {
   @Environment(Store.self) private var store
   @Environment(Chat.self) private var chat
   @State private var text = ""
+  @State private var files: [Upload] = []
   @FocusState private var typing: Bool
 
   var session: Session? { chat.sessionId.flatMap { id in store.sessions.first { $0.id == id } } }
@@ -175,10 +177,10 @@ struct JeffChatView: View {
       }
     }
     .safeAreaInset(edge: .bottom) {
-      Composer(text: $text, placeholder: "Frag Jeff", busy: chat.sending, focus: $typing) {
-        let t = text
-        text = ""
-        Task { await chat.send(t, store: store) }
+      Composer(text: $text, placeholder: "Frag Jeff", busy: chat.sending, focus: $typing, files: $files) {
+        let t = text, f = files
+        text = ""; files = []
+        Task { await chat.send(t, files: f, store: store) }
       }
     }
     .onChange(of: session?.stateAt) { Task { await chat.reload() } }
@@ -202,9 +204,27 @@ struct Transcript<Empty: View>: View {
             if l.role == .me {
               HStack {
                 Spacer(minLength: 60)
-                Text(l.text).font(T.body).foregroundStyle(T.ink)
-                  .padding(.horizontal, 14).padding(.vertical, 10)
-                  .background(T.field, in: RoundedRectangle(cornerRadius: 18))
+                VStack(alignment: .trailing, spacing: 6) {
+                  ForEach(Array(l.local.enumerated()), id: \.offset) { _, d in
+                    if let img = UIImage(data: d) { Image(uiImage: img).resizable().scaledToFit().frame(maxWidth: 220, maxHeight: 260).clipShape(RoundedRectangle(cornerRadius: 14)) }
+                  }
+                  ForEach(l.images, id: \.self) { path in
+                    AsyncImage(url: URL(string: path, relativeTo: Server.base)) { img in
+                      img.resizable().scaledToFit()
+                    } placeholder: { RoundedRectangle(cornerRadius: 14).fill(T.field).frame(width: 160, height: 120) }
+                    .frame(maxWidth: 220, maxHeight: 260).clipShape(RoundedRectangle(cornerRadius: 14))
+                  }
+                  ForEach(l.files, id: \.self) { name in
+                    Label(name, systemImage: "doc").font(T.meta).foregroundStyle(T.ink).lineLimit(1)
+                      .padding(.horizontal, 12).padding(.vertical, 8)
+                      .background(T.field, in: RoundedRectangle(cornerRadius: 12))
+                  }
+                  if !l.text.isEmpty {
+                    Text(l.text).font(T.body).foregroundStyle(T.ink)
+                      .padding(.horizontal, 14).padding(.vertical, 10)
+                      .background(T.field, in: RoundedRectangle(cornerRadius: 18))
+                  }
+                }
               }
             } else {
               Text(md(l.text)).font(T.body).foregroundStyle(T.ink).textSelection(.enabled)
