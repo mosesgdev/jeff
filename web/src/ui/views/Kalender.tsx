@@ -84,7 +84,7 @@ export function KalenderPage() {
   const list = events ?? [];
   const color = (e: CalEvent) => looks.find((a) => a.id === e.area)?.color ?? "var(--blue)";
 
-  const days = useMemo(() => (view === "week" ? r.days.filter((d, i) => i < 5 || eventsOn(list, d).length > 0) : r.days), [view, r.days, list]);
+  const days = useMemo(() => (view === "week" ? r.days.filter((d, i) => i < 5 || sameDay(d, Date.now()) || eventsOn(list, d).length > 0) : r.days), [view, r.days, list]);
   const step = (n: number) => {
     setSel(null);
     setAnchor((a) => (view === "day" ? addDays(a, n) : view === "week" ? addDays(a, 7 * n) : dayStart(new Date(new Date(a).getFullYear(), new Date(a).getMonth() + n, 1).getTime())));
@@ -164,7 +164,7 @@ function TimeGrid({ days, list, sel, onSel, color, onDay }: { days: number[]; li
     if (scroller.current) scroller.current.scrollTop = Math.max(0, first - 1) * HOUR;
   }, [days.join()]); // eslint-disable-line react-hooks/exhaustive-deps
   const allDay = days.map((d) => allDayOn(list, d));
-  const cols = { gridTemplateColumns: `52px repeat(${days.length}, minmax(0, 1fr))` };
+  const cols = { gridTemplateColumns: `64px repeat(${days.length}, minmax(0, 1fr))` };
   return (
     <div className="kal-tg">
       <div className="kal-tg-head" style={cols}>
