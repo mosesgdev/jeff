@@ -2,7 +2,7 @@
 // reading area (a channel, or a thread in its place). Data comes from the server's live Buzz store
 // (lib/buzz.ts): a channel or thread is fetched once, then buzz.msg / buzz.react events keep it current.
 // Everything Jeff posts goes out as Jeff, held 8 s with Rückgängig.
-import { Fragment, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { buzzChannel, buzzChannels, buzzDelete, buzzEdit, buzzPeople, buzzReact, buzzSend, buzzStatus, buzzThread, onBuzzMsg, onBuzzReact, type BuzzChannel, type BuzzMsg, type BuzzPerson, type BuzzStatus } from "../../lib/buzz.ts";
 import { onLive } from "../../lib/live.ts";
 import { inAnHour, remind, tomorrowNine, useReminders } from "../../lib/reminders.ts";
@@ -50,7 +50,9 @@ function Face({ name, picture, bot, size = 28 }: { name: string; picture?: strin
   );
 }
 
-export function BuzzPage({ focus, agent, onSession }: { focus: BuzzFocus | null; agent: string; onSession: (id: string) => void }) {
+export function BuzzPage({ focus, agent, session }: { focus: BuzzFocus | null; agent: string; session: (id: string, onClose: () => void) => ReactNode }) {
+  // A session from a thread opens in the same right panel, in the thread's place; closing it shows the thread again.
+  const [sess, setSess] = useState<string | null>(null);
   const [status, setStatus] = useState<BuzzStatus | null>(null);
   const [chans, setChans] = useState<Ch[] | null>(null);
   const [sel, setSelState] = useState<Sel | null>(() => readJson<Sel | null>(SEL_KEY, null));
@@ -88,10 +90,11 @@ export function BuzzPage({ focus, agent, onSession }: { focus: BuzzFocus | null;
     setJump(focus.id ?? (inChannel ? null : focus.root!));
   }, [focus?.n]);
   useEffect(() => {
-    const k = (e: KeyboardEvent) => e.key === "Escape" && thread && !(e.target as HTMLElement)?.closest("input, textarea") && setThread(null);
+    const k = (e: KeyboardEvent) => e.key === "Escape" && thread && !(e.target as HTMLElement)?.closest("input, textarea, [role=menu], [role=dialog]") && (sess ? setSess(null) : setThread(null));
     window.addEventListener("keydown", k);
     return () => window.removeEventListener("keydown", k);
-  }, [thread]);
+  }, [thread, sess]);
+  useEffect(() => setSess(null), [thread]);
 
   const lists = useMemo(() => {
     const shown = (chans ?? []).filter((c) => c.member);
@@ -197,8 +200,8 @@ export function BuzzPage({ focus, agent, onSession }: { focus: BuzzFocus | null;
         />
       </section>
       {open && thread && (
-        <aside className="mo-side" aria-label="Thread">
-          <ThreadView key={thread} ch={open} root={thread} jump={jump} onClose={() => setThread(null)} hold={hold} held={held} agent={agent} setNote={setNote} onSession={onSession} />
+        <aside className={cx("mo-side", sess && "sess")} aria-label={sess ? "Session" : "Thread"}>
+          {sess ? session(sess, () => setSess(null)) : <ThreadView key={thread} ch={open} root={thread} jump={jump} onClose={() => setThread(null)} hold={hold} held={held} agent={agent} setNote={setNote} onSession={setSess} />}
         </aside>
       )}
     </div>

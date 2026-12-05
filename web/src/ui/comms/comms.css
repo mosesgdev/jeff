@@ -858,3 +858,13 @@ body.rd-on .rd .mo-text .buzzpill.mention.me {
     display: none;
   }
 }
+/* A session in the Buzz panel: a little wider, and the session view brings its own spacing. */
+.rd .mo-side.sess {
+  width: clamp(420px, 46%, 680px);
+  padding: 0;
+}
+@media (max-width: 1500px) {
+  .rd .mo-page:has(.mo-side.sess) .mo-list {
+    display: none;
+  }
+}

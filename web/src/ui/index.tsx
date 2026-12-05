@@ -346,7 +346,11 @@ function Frame({ ws }: { ws: JeffConfig }) {
         </div>
       );
     if (view.startsWith("session:") && sessionId) return <SessionView key={sessionId} id={sessionId} known={session} areas={areas} agent={ws.agent.name} origin={originOf(sessionId)} onArea={(id) => setView(`bereich:${id}`)} onOrigin={() => setView("eingang")} />;
-    if (view === "buzz") return <BuzzPage focus={buzzFocus} agent={ws.agent.name} onSession={toSession} />;
+    if (view === "buzz") return <BuzzPage
+          focus={buzzFocus}
+          agent={ws.agent.name}
+          session={(id, close) => <SessionView key={id} id={id} known={sessions.find((x) => x.id === id)} areas={areas} agent={ws.agent.name} origin={originOf(id)} onArea={(a) => setView(`bereich:${a}`)} onOrigin={() => setView("eingang")} onClose={close} />}
+        />;
     if (view === "mail") return <MailPage focus={mailFocus} />;
     if (view === "whatsapp") return <WhatsAppPage focus={waFocus} />;
     if (view === "browser") return <BrowserPage onNotice={(t) => info(t)} />;
