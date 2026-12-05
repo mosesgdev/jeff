@@ -1026,3 +1026,17 @@ body.shell-mac .rd .rd-ses-h :is(button, a, input) {
   color: var(--ink3);
   text-decoration: line-through;
 }
+.rd .rd-side.reading {
+  align-items: stretch;
+  overflow-x: hidden;
+}
+.rd .rd-note {
+  min-width: 0;
+  width: 100%;
+}
+.rd .rd-note-md pre {
+  white-space: pre-wrap;
+}
+.rd .rd-note-md :is(img, table) {
+  max-width: 100%;
+}
