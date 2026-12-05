@@ -522,7 +522,7 @@ export function Composer({
           {stopping ? <Icon name="stop" size={12} /> : <Icon name="up" size={14} stroke={1.8} />}
         </button>
       </div>
-      {(dict.note || meta) && <div className="rd-meta">{dict.note ?? meta}</div>}
+      <div className="rd-meta">{dict.note ?? meta}</div>
     </form>
   );
 }

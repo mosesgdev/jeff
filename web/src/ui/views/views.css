@@ -112,7 +112,8 @@ body.shell-mac .rd .rd-ses-h :is(button, a, input) {
   min-height: 0;
   display: flex;
   gap: 16px;
-  padding: 0 16px 16px;
+  /* bottom as the Bereich list's composer (.rd-pad.rd-narrow), so both composers end on one line */
+  padding: 0 16px 18px;
 }
 .rd .rd-ses-c {
   flex: 1;

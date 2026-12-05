@@ -364,7 +364,7 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
             lift
             multiline
             onSend={send}
-            meta={running || waiting ? meta : undefined}
+            meta={meta}
             className="rd-scomp"
             attach={hermes ? () => file.current?.click() : undefined}
             onFiles={hermes ? addFiles : () => setErr("T3 nimmt noch keine Dateien an.")}
@@ -482,22 +482,38 @@ function T3Ask({ q, onAnswer }: { q: T3Question; onAnswer: (answers: Record<stri
 
 /** Options the agent wrote as text ("A) … B) …"): one click answers with that option. */
 function TextChoices({ ask, who, onPick }: { ask: TextAsk; who: string; onPick: (reply: string) => void }) {
-  const [sent, setSent] = useState<string | null>(null);
+  const groups = ask.groups ?? [ask.options];
+  const [picked, setPicked] = useState<(string | null)[]>(() => groups.map(() => null));
+  const [sent, setSent] = useState(false);
+  // One card per decision; with several, the answer goes out once each has a pick, all in one message.
+  const pick = (g: number, r: string) => {
+    if (sent) return;
+    const next = picked.map((x, k) => (k === g ? r : x));
+    setPicked(next);
+    if (next.every(Boolean)) (setSent(true), onPick(next.join("\n")));
+  };
+  const left = picked.filter((x) => !x).length;
   return (
-    <div className="rd-t3ask rd-t3q">
-      <span className="rd-lbl">Antworte mit einem Klick</span>
-      <div className="rd-t3q-o" role="radiogroup">
-        {ask.options.map((o) => {
-          const r = o.reply ?? o.label;
-          return (
-            <button key={r} type="button" role="radio" aria-checked={sent === r} disabled={!!sent} className={"rd-t3q-b" + (sent === r ? " on" : "")} onClick={() => (setSent(r), onPick(r))}>
-              <span className="rd-t3q-l">{o.label}</span>
-              {o.description && <span className="rd-t3q-d">{o.description}</span>}
-            </button>
-          );
-        })}
-      </div>
-      <span className="rd-i3" style={{ fontSize: 12 }}>{sent ? "Gesendet" : "Oder unten in eigenen Worten antworten."}</span>
+    <div className="rd-col" style={{ gap: 8 }}>
+      {groups.map((opts, g) => (
+        <div key={g} className="rd-t3ask rd-t3q">
+          <span className="rd-lbl">{groups.length > 1 ? `Entscheidung ${g + 1} von ${groups.length}` : "Antworte mit einem Klick"}</span>
+          <div className="rd-t3q-o" role="radiogroup">
+            {opts.map((o) => {
+              const r = o.reply ?? o.label;
+              return (
+                <button key={r} type="button" role="radio" aria-checked={picked[g] === r} disabled={sent} className={"rd-t3q-b" + (picked[g] === r ? " on" : "")} onClick={() => pick(g, r)}>
+                  <span className="rd-t3q-l">{o.label}</span>
+                  {o.description && <span className="rd-t3q-d">{o.description}</span>}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      ))}
+      <span className="rd-i3" style={{ fontSize: 12 }}>
+        {sent ? "Gesendet" : groups.length > 1 && left < groups.length ? `Noch ${left === 1 ? "eine Entscheidung" : `${left} Entscheidungen`}, dann geht die Antwort an ${who}.` : "Oder unten in eigenen Worten antworten."}
+      </span>
     </div>
   );
 }

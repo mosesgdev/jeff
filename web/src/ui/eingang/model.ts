@@ -136,7 +136,7 @@ export function fromSession(s: Session): Item | null {
   const ctx = t3 ? `T3 Code · ${s.title}` : `${s.title} · Session`;
   const pickFrom = (a: NonNullable<Session["ask"]>) => a.options.map((o) => ({ label: o.label, detail: o.description, recommended: /\(recommended\)|\(empfohlen\)/i.test(o.label), value: o.reply ?? o.label }));
   // An answer that ends in a question with options: the card asks it, a pick answers in place.
-  if (s.state === "replied" && s.ask?.options.length)
+  if (s.state === "replied" && s.ask?.options.length && !s.ask.groups)
     return {
       id: "ses:" + s.id + ":r" + (s.stateAt ?? s.updatedAt),
       kind: "decision",
@@ -209,13 +209,13 @@ export function fromSession(s: Session): Item | null {
     person: "Nur für dich",
     self: true,
     since: s.updatedAt,
-    action: approval || ask?.options.length ? "Entscheiden" : "Session öffnen",
+    action: approval || (ask?.options.length && !ask.groups) ? "Entscheiden" : "Session öffnen",
     sends: false,
-    opens: !approval && !ask?.options.length,
+    opens: !approval && !(ask?.options.length && !ask.groups),
     session: s.id,
     body: approval
       ? { k: "decision", context: `${s.title} · Session`, question, options: [{ label: "Erlauben", detail: "Die Session macht weiter.", value: "once" }, { label: "Ablehnen", detail: "Die Session bekommt ein Nein und fragt neu.", value: "deny" }], answer: "approval" }
-      : ask?.options.length
+      : ask?.options.length && !ask.groups
         ? { k: "decision", context: ctx, question, note: s.note ?? undefined, options: pickFrom(ask), answer: "choice" }
         : { k: "decision", context: ctx, question, note: s.note ?? undefined, options: [], answer: "question" },
     open: { to: "session", id: s.id },
