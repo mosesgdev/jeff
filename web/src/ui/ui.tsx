@@ -12,7 +12,7 @@ import {
   UserMultipleIcon, WhatsappIcon, SidebarRightIcon, BrainIcon, Clock01Icon, MagicWand01Icon, UserGroupIcon,
   MailReplyAll01Icon, ArrowTurnForwardIcon, PencilEdit02Icon, SparklesIcon, Upload01Icon, Image01Icon,
 } from "@hugeicons/core-free-icons";
-import { dropOffer, removeQuote, takeOffer, takeQuotes, useOffer, useQuotes, withQuotes } from "../lib/quotes.ts";
+import { dropOffer, quotesFor, removeQuote, takeOffer, takeQuotes, useOffer, useQuotes, withQuotes } from "../lib/quotes.ts";
 import { clipToFile, shell, type ClipEntry, type ShellApi } from "../lib/api.ts";
 import { JAV } from "./jeffAvatar.ts";
 import { LOGO_NAME, LOGO_SVG } from "./logos.ts";
@@ -406,7 +406,8 @@ export function Composer({
   // Clipboard history (Mac app only): the button, ⌘⇧V, and Finder files on ⌘V go to the composer last focused.
   const me = useRef({});
   const clip = shell()?.clipboard;
-  const quotes = useQuotes();
+  const [cid] = useState(() => Math.random().toString(36).slice(2, 9));
+  const quotes = quotesFor(useQuotes(), cid);
   const [clipOpen, setClipOpen] = useState(false);
   const insert = (t: string) => {
     const el = ref.current;
@@ -438,7 +439,7 @@ export function Composer({
     const quoted = quotes.length > 0;
     if (stop && !v && !canSend && !quoted) return stop();
     if ((!v && !canSend && !quoted) || disabled) return;
-    onSend(withQuotes(v, quoted ? takeQuotes() : []));
+    onSend(withQuotes(v, quoted ? takeQuotes(cid) : []));
   };
   const onKey = (e: KeyboardEvent) => {
     if (e.key === "Escape" && dict.rec) {
@@ -471,6 +472,7 @@ export function Composer({
   return (
     <form
       className={cx("rd-cw", className)}
+      data-cid={cid}
       style={style}
       onSubmit={submit}
       onDragOver={onFiles ? (e) => e.preventDefault() : undefined}

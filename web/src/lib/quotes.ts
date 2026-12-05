@@ -4,24 +4,28 @@
 // mail frames register themselves with watchFrame.
 import { useSyncExternalStore } from "react";
 
-export type Quote = { id: string; text: string; source: string };
+/** `to`: the composer it belongs to (the one nearest the message, data-cid), "" = any. */
+export type Quote = { id: string; text: string; source: string; to: string };
 
 let quotes: Quote[] = [];
 const subs = new Set<() => void>();
 const emit = () => subs.forEach((f) => f());
 
-export function addQuote(text: string, source: string) {
+export function addQuote(text: string, source: string, to = "") {
   const t = text.replace(/ /g, " ").replace(/[ \t]+\n/g, "\n").replace(/\n{3,}/g, "\n\n").trim();
   if (!t || quotes.some((q) => q.text === t && q.source === source)) return;
-  quotes = [...quotes, { id: Math.random().toString(36).slice(2, 10), text: t.slice(0, 8000), source }];
+  quotes = [...quotes, { id: Math.random().toString(36).slice(2, 10), text: t.slice(0, 8000), source, to }];
   emit();
 }
 export const removeQuote = (id: string) => ((quotes = quotes.filter((q) => q.id !== id)), emit());
 export const clearQuotes = () => quotes.length && ((quotes = []), emit());
-export const takeQuotes = () => {
-  const q = quotes;
-  clearQuotes();
-  return q;
+/** A composer's quotes: those meant for it and those for any. */
+export const quotesFor = (all: Quote[], cid: string) => all.filter((q) => !q.to || q.to === cid || !document.querySelector(`[data-cid="${q.to}"]`));
+export const takeQuotes = (cid: string) => {
+  const mine = quotesFor(quotes, cid);
+  quotes = quotes.filter((q) => !mine.includes(q));
+  emit();
+  return mine;
 };
 
 export function useQuotes() {
@@ -39,7 +43,7 @@ export function withQuotes(text: string, qs: Quote[]) {
 }
 
 /* ---------- the "Zitieren" button over a selection ---------- */
-export type Offer = { x: number; y: number; text: string; source: string } | null;
+export type Offer = { x: number; y: number; text: string; source: string; to: string } | null;
 let offer: Offer = null;
 const osubs = new Set<() => void>();
 const setOffer = (o: Offer) => ((offer = o), osubs.forEach((f) => f()));
@@ -49,7 +53,7 @@ export const useOffer = () =>
     () => offer,
   );
 export const takeOffer = () => {
-  if (offer) addQuote(offer.text, offer.source);
+  if (offer) addQuote(offer.text, offer.source, offer.to);
   setOffer(null);
 };
 export const dropOffer = () => offer && setOffer(null);
@@ -61,6 +65,15 @@ function look(doc: Document, frame?: { el: HTMLIFrameElement; source: string }) 
   if (!sel || sel.isCollapsed || !text.trim()) return dropOffer();
   const range = sel.getRangeAt(0);
   let source = frame?.source;
+  // The composer nearest the message (same pane): walk up until an ancestor holds one.
+  let to = "";
+  for (let n: HTMLElement | null = frame ? frame.el : (range.startContainer.parentElement as HTMLElement | null); n; n = n.parentElement) {
+    const c = n.querySelector<HTMLElement>("[data-cid]");
+    if (c) {
+      to = c.dataset.cid!;
+      break;
+    }
+  }
   if (!frame) {
     const at = (n: Node | null) => (n instanceof Element ? n : n?.parentElement)?.closest<HTMLElement>("[data-quote]");
     const a = at(range.startContainer);
@@ -70,7 +83,7 @@ function look(doc: Document, frame?: { el: HTMLIFrameElement; source: string }) 
   }
   const r = range.getBoundingClientRect();
   const off = frame?.el.getBoundingClientRect() ?? { left: 0, top: 0 };
-  setOffer({ x: off.left + r.left + r.width / 2, y: off.top + r.top, text, source: source! });
+  setOffer({ x: off.left + r.left + r.width / 2, y: off.top + r.top, text, source: source!, to });
 }
 
 let started = false;
