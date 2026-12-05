@@ -12,6 +12,7 @@ import { hermesHealth } from "./hermes/rest.ts";
 import { askRoutes } from "./hermes/ask.ts";
 import { mediaRoutes } from "./hermes/media.ts";
 import { voiceRoutes } from "./voice/index.ts";
+import { loadSecrets } from "./core/secrets.ts";
 import { buzzRoutes } from "./buzz/routes.ts";
 import { buzzStatus, startBuzz } from "./buzz/index.ts";
 import { mailRoutes } from "./mail/routes.ts";
@@ -79,7 +80,8 @@ server.requestTimeout = 0;
 attachHermesBridge(server, port);
 server.listen(port, host, () => {
   console.log(`[jeff] http://${host}:${port}`);
-  startBuzz();
+  // Buzz waits for its keys; everything else starts now.
+  void loadSecrets().then(startBuzz);
   startMailSync();
   startSessions();
   startWhatsApp();

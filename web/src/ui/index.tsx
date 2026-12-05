@@ -56,15 +56,35 @@ const viewOfHash = (): View => {
 export default function App() {
   const [ws, setWs] = useState<JeffConfig | null>(null);
   const [err, setErr] = useState<string | null>(null);
+  const [tries, setTries] = useState(0);
   useEffect(() => {
-    get<JeffConfig>("/api/config").then(setWs, (e) => setErr(String(e.message ?? e)));
+    // The server restarts on every deploy: until it answers, try again (1 s, 2 s, … up to 5 s) and say so.
+    let stop = false;
+    let n = 0;
+    const load = () =>
+      get<JeffConfig>("/api/config").then(
+        (c) => !stop && (setErr(null), setWs(c)),
+        (e) => {
+          if (stop) return;
+          setErr(String(e.message ?? e));
+          setTries(++n);
+          setTimeout(load, Math.min(5000, 1000 * n));
+        },
+      );
+    load();
     // A Bereich's name, colour or logo changed (on this or another device): take the new config.
-    return onLive("config.changed", () => void get<JeffConfig>("/api/config").then(setWs, () => {}));
+    const off = onLive("config.changed", () => void get<JeffConfig>("/api/config").then(setWs, () => {}));
+    return () => ((stop = true), off());
   }, []);
-  if (err)
+  if (err && !ws)
     return (
       <div className="rd rd-root" style={{ display: "grid", placeItems: "center", height: "100vh" }}>
-        <p>Der Jeff-Server antwortet nicht: {err}</p>
+        <div style={{ textAlign: "center" }} role="status" aria-live="polite">
+          <p style={{ fontWeight: 500 }}>Verbinde mit Jeff …</p>
+          <p style={{ color: "var(--ink3)", fontSize: 12.5, marginTop: 6 }}>
+            Der Server antwortet gerade nicht ({err}). Versuch {tries}, es geht von selbst weiter.
+          </p>
+        </div>
       </div>
     );
   if (!ws) return null;
