@@ -14,6 +14,22 @@ export function cleanPreview(t?: string | null): string {
     .replace(/[,;:]\s*$/, "");
 }
 
+/** An answer for a card: like cleanPreview, but its paragraphs and lines kept. */
+export function cleanAnswer(t?: string | null): string {
+  if (!t) return "";
+  return sessionRefs(t, (title) => `„${title}“`)
+    .replace(/::(view|browser)\{[^}]*\}?/g, "")
+    .replace(/MEDIA:\s*\S+/g, "")
+    .replace(/```\w*/g, "")
+    .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")
+    .replace(/(\*\*|__|`)/g, "")
+    .replace(/^#+\s*/gm, "")
+    .replace(/^\s*[-*]\s+/gm, "• ")
+    .replace(/[ \t]+\n/g, "\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+}
+
 /** Choices Jeff offers in his question, e.g. "(locker oder konkreter)" or "Soll ich A oder B nehmen?".
  *  Short options only; anything longer is answered in words. */
 export function choicesOf(t?: string | null): string[] {

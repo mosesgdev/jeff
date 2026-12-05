@@ -334,3 +334,34 @@
 .rd .rd-srcs { display: flex; flex-direction: column; gap: 6px; margin-top: 28px; font-size: 12.5px; color: var(--ink3); align-items: flex-start; }
 .rd .rd-srcs > span { display: inline-flex; align-items: center; gap: 8px; }
 .rd .rd-srcs .rd-dot { margin-left: 2px; }
+
+/* An answer on a card: three lines, a soft fade, "Mehr" opens it in place */
+.rd .rd-clamp-t {
+  font-size: 14px;
+  line-height: 1.5;
+  font-weight: 400;
+  color: var(--ink);
+  white-space: pre-wrap;
+  text-wrap: pretty;
+  overflow: hidden;
+  transition: max-height 240ms cubic-bezier(0.2, 0, 0, 1);
+}
+.rd .rd-clamp.cut .rd-clamp-t {
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 1.5em), transparent);
+}
+.rd .rd-clamp-m {
+  margin-top: 4px;
+  padding: 2px 0;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--ink2);
+  position: relative;
+}
+.rd .rd-clamp-m::before {
+  content: "";
+  position: absolute;
+  inset: -8px -10px;
+}
+.rd .rd-clamp-m:hover {
+  color: var(--ink);
+}

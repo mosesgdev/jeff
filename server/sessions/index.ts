@@ -87,13 +87,15 @@ function update(harness: string, native: string, patch: Partial<SessionRecord> &
   if (rest.state && rest.state !== "done" && s.closedAt && !("closedAt" in rest)) rest.closedAt = undefined;
   if (rest.state && rest.state !== before) rest.stateAt = now;
   // A new answer in the same state (Jeff answered again) is new for the Eingang too.
-  else if (lastAnswer && cleanLine(oneLine(lastAnswer)) !== s.preview) rest.stateAt = now;
+  else if (lastAnswer && !samePreview(cleanLine(oneLine(lastAnswer)), s.preview)) rest.stateAt = now;
   if (typeof rest.preview === "string") rest.preview = cleanLine(rest.preview);
   // An answer that ends with a question and lettered options becomes a choice card (Eingang, session page).
   if (lastAnswer && !rest.ask) rest.ask = choicesIn(lastAnswer);
   else if (rest.state === "running") rest.ask = null;
   // Whether the answer asks Alex something: such a session is never closed by a side effect.
   if (lastAnswer) rest.asks = !!rest.ask?.options.length || asksAlex(lastAnswer);
+  // The answer itself (its start, cut at a word) for the Eingang card, which shows it in full on "Mehr".
+  if (lastAnswer) rest.answer = answerText(lastAnswer);
   else if (rest.state === "running") rest.asks = false;
   file.update((v) => Object.assign(v.sessions[id], rest, { updatedAt: now }));
   publish({ t: "session.changed", session: file.value.sessions[id] });
@@ -170,6 +172,19 @@ onBuzzMessage((c, m) => void onThreadMessage(c, m));
  * Every minute (and when the app comes to the front) open Hermes sessions are checked against what Hermes
  * stored: a newer answer replaces the card's text and choices; Alex's own last message means the ball is
  * with Jeff, so the card leaves "Braucht dich". */
+/** The same answer, whether its preview was cut at a word or mid-word (older previews). */
+function samePreview(a?: string, b?: string) {
+  const x = (a ?? "").replace(/ …$/, "");
+  const y = (b ?? "").replace(/ …$/, "");
+  return !!x && !!y && (x.startsWith(y) || y.startsWith(x));
+}
+
+const ANSWER_MAX = 2000;
+export function answerText(t: string) {
+  const x = stripNote(t).replace(/\n{3,}/g, "\n\n").trim();
+  return x.length <= ANSWER_MAX ? x : x.slice(0, ANSWER_MAX).replace(/\s+\S*$/, "") + " …";
+}
+
 /** Does an answer end by asking Alex something? Its last paragraph holds a question. */
 export function asksAlex(text: string) {
   const paras = stripNote(text).replace(/```[\s\S]*?```/g, " ").trim().split(/\n\s*\n/).map((p) => p.trim()).filter(Boolean);
@@ -185,7 +200,7 @@ export function reconcilePatch(s: SessionRecord, last: { role: "user" | "assista
   const text = stripNote(last.text).trim();
   if (!text) return null;
   const preview = cleanLine(oneLine(text));
-  if (preview === s.preview && s.state === "replied") return null;
+  if (samePreview(preview, s.preview) && s.state === "replied" && s.answer) return null;
   return { state: "replied", preview, lastAnswer: text, ask: choicesIn(text) };
 }
 

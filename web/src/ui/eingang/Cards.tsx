@@ -37,6 +37,35 @@ export function SessionActions({ id, onReply, secondary, fallback, children }: {
   );
 }
 
+/** A longer answer: three lines with a soft fade, "Mehr" opens it in place (animated), "Weniger" closes it. */
+function Clamp({ text }: { text: string }) {
+  const box = useRef<HTMLDivElement>(null);
+  const [open, setOpen] = useState(false);
+  const [long, setLong] = useState(false);
+  const [h, setH] = useState<number | null>(null);
+  useLayoutEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    const line = parseFloat(getComputedStyle(el).lineHeight) || 21;
+    const closed = Math.round(line * 3);
+    const full = el.scrollHeight;
+    setLong(full > closed + 2);
+    setH(open ? full : Math.min(full, closed));
+  }, [text, open]);
+  return (
+    <div className={"rd-clamp" + (long && !open ? " cut" : "")}>
+      <div ref={box} className="rd-clamp-t" style={h == null ? undefined : { maxHeight: h }}>
+        {text}
+      </div>
+      {long && (
+        <button type="button" className="rd-clamp-m" onClick={() => setOpen(!open)} aria-expanded={open}>
+          {open ? "Weniger" : "Mehr"}
+        </button>
+      )}
+    </div>
+  );
+}
+
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 const textHtml = (t: string) => esc(t).replace(/\n/g, "<br>");
 
@@ -288,7 +317,11 @@ export function CardBody({ it, user, agent, status, readOnly, onOpen, onSession,
     return (
       <>
         <TopLine left={<span className="rd-el">{b.context}</span>} link={it.opens ? undefined : "Session öffnen"} onLink={onSession} />
-        <p style={{ fontWeight: 600, fontSize: 14, lineHeight: 1.4, whiteSpace: "pre-wrap" }}>{b.question}</p>
+        {b.answer === "question" && !b.options.length ? (
+          <Clamp text={b.question} />
+        ) : (
+          <p style={{ fontWeight: 600, fontSize: 14, lineHeight: 1.4, whiteSpace: "pre-wrap" }}>{b.question}</p>
+        )}
         {b.note && <p className="rd-i3" style={{ marginTop: 4 }}>{b.note}</p>}
         {b.options.length > 0 ? (
           <div className="rd-col" style={{ gap: 8, marginTop: 14 }} role="radiogroup" aria-label="Optionen">

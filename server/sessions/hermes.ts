@@ -7,7 +7,11 @@ import { stripNote } from "../hermes/note.ts";
 import { fileRef } from "../../web/src/lib/fileref.ts";
 import type { Harness, SessionRecord, StartRequest, Upload } from "./types.ts";
 
-export const oneLine = (s: string, n = 200) => stripNote(s).replace(/\s+/g, " ").trim().slice(0, n);
+/** One line of at most n characters, cut at a word (with an ellipsis), never mid-word. */
+export const oneLine = (s: string, n = 200) => {
+  const t = stripNote(s).replace(/\s+/g, " ").trim();
+  return t.length <= n ? t : t.slice(0, n).replace(/\s+\S*$/, "") + " …";
+};
 const textOf = (c: unknown): string => (typeof c === "string" ? c : Array.isArray(c) ? c.map((p: any) => p?.text ?? "").join("") : "");
 
 /** The text Hermes gets for a message with attachments, as the page builds it (web/src/lib/hermes.ts):

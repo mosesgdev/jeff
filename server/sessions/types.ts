@@ -18,6 +18,8 @@ export type SessionRecord = {
   preview?: string;
   /** The last answer asks Alex something (a question in its last paragraph, or choices). */
   asks?: boolean;
+  /** The last answer's text (its first 2000 characters), for the Eingang card. */
+  answer?: string;
   /** The Eingang item this session works on, if any (server-side link, every device sees it). */
   item?: string | null;
   /** The Buzz thread the session was started from (its source). Replies there come in; nothing goes out. */

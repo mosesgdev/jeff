@@ -14,6 +14,8 @@ export type Session = {
   title: string;
   state: SessionState;
   preview?: string;
+  /** The last answer's text (first 2000 characters), for the Eingang card. */
+  answer?: string;
   item?: string | null;
   buzz?: { community: string; channel: string; root: string } | null;
   profile?: string;
