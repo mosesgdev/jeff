@@ -545,17 +545,28 @@ function MailFrame({ box, message }: { box: string; message: string }) {
     const f = ref.current;
     if (!f) return;
     let ro: ResizeObserver | null = null;
+    // Height from the mail's own content: the frame is shrunk to 0 for the measurement (same task, no
+    // paint), so styles like height:100% or 100vh can't feed the frame's height back into itself.
     // A mail laid out wider than the column (fixed 640–800px tables) is scaled down to fit, like Gmail.
+    let last = -1;
     const fit = () => {
       const d = f.contentDocument;
       const el = d?.documentElement;
       if (!el || !d.body) return;
+      const keep = f.style.height;
       el.style.zoom = "";
+      f.style.height = "0px";
       const wide = el.scrollWidth;
+      const tall = el.scrollHeight;
       const room = f.clientWidth;
       const z = wide > room + 4 ? Math.max(0.5, room / wide) : 1;
       if (z < 1) el.style.zoom = String(z);
-      setH(Math.max(60, Math.ceil(el.scrollHeight * (z < 1 ? z : 1)) + 2));
+      const next = Math.min(40_000, Math.max(60, Math.ceil(tall * z) + 2));
+      f.style.height = keep;
+      if (Math.abs(next - last) <= 2) return;
+      last = next;
+      f.style.height = next + "px";
+      setH(next);
     };
     const onLoad = () => {
       fit();
