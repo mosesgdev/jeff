@@ -415,7 +415,7 @@ function Msg({ c, where, m, compact, hi, sel, onThread, agent, setNote }: { c: s
             <span className="rd-i3 mo-meta">Enter speichert, Esc bricht ab</span>
           </div>
         ) : (
-          <div className="mo-text md">
+          <div className="mo-text md" data-quote={`${name} in ${where}`}>
             <BuzzMd text={m.text} />
             {m.edited && <span className="rd-i4 mo-meta"> (bearbeitet)</span>}
           </div>

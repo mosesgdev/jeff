@@ -226,9 +226,9 @@ function Bubble({ m, chat, author, hi, me, setNote }: { m: WaMsg; chat: WaChat; 
   const ref = useRef<HTMLDivElement>(null);
   useDismiss(menu, () => setMenu(false), ref);
   const due = useReminders().find((r) => r.id === `wa:${m.id}`)?.due;
+  const who = m.fromMe ? "Du" : chat.group ? (m.author ?? chat.name) : chat.name;
   const setDue = (at: number | null) => {
     setMenu(false);
-    const who = m.fromMe ? "Du" : chat.group ? (m.author ?? chat.name) : chat.name;
     remind({ source: "wa", msg: m.id, ch: chat.id, where: chat.name, who, text: (m.body || KIND[m.type] || "").slice(0, 300) }, at).then(
       () => setNote(at === null ? "Erinnerung entfernt." : "Erinnerung gesetzt."),
       (x) => setNote(`Erinnerung ging nicht: ${x.message ?? x}`),
@@ -243,7 +243,7 @@ function Bubble({ m, chat, author, hi, me, setNote }: { m: WaMsg; chat: WaChat; 
         </span>
       )}
       <Media m={m} />
-      {m.type === "revoked" ? <span className="rd-i3">Nachricht gelöscht.</span> : m.body && <span className="mo-wtext">{m.body}</span>}
+      {m.type === "revoked" ? <span className="rd-i3">Nachricht gelöscht.</span> : m.body && <span className="mo-wtext" data-quote={`${who} · WhatsApp`}>{m.body}</span>}
       {!!m.reactions?.length && <span className="mo-wrx">{m.reactions.map((r) => r.emoji + (r.n > 1 ? r.n : "")).join(" ")}</span>}
       {due && <span className={cx("mo-due", due <= Date.now() && "now")}>{due <= Date.now() ? "Erinnerung fällig" : `Erinnerung ${hhmm(due)}${new Date(due).toDateString() === new Date().toDateString() ? "" : ", " + dayLabel(due)}`}</span>}
       <span className="mo-wt rd-mono">{hhmm(m.at)}</span>

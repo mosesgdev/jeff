@@ -93,7 +93,7 @@ export function Bereich({ area, areas, sessions, agent, fromEingang, onSession, 
     try {
       if (target && files.length) throw new Error("T3 nimmt noch keine Dateien. Nimm Hermes oder schick sie in der Session.");
       const prompt = files.length ? `${t.trim() || "Schau dir die angehängten Dateien an."}\n\n${files.map(fileRef).join("\n")}` : t;
-      const r = await startSession({ title: (t.trim() || files[0]?.name || "Datei").split(/\s+/).slice(0, 8).join(" "), area: target ?? (area.id || null), prompt, ...(target ? { harness: "t3" } : {}) });
+      const r = await startSession({ title: (t.split("\n").filter((l) => !l.startsWith(">")).join(" ").trim() || files[0]?.name || "Zitat").split(/\s+/).slice(0, 8).join(" "), area: target ?? (area.id || null), prompt, ...(target ? { harness: "t3" } : {}) });
       setAtts([]);
       onSession(r.id);
     } catch (e) {

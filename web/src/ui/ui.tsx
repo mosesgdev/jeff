@@ -12,6 +12,7 @@ import {
   UserMultipleIcon, WhatsappIcon, SidebarRightIcon, BrainIcon, Clock01Icon, MagicWand01Icon, UserGroupIcon,
   MailReplyAll01Icon, ArrowTurnForwardIcon, PencilEdit02Icon, SparklesIcon, Upload01Icon, Image01Icon,
 } from "@hugeicons/core-free-icons";
+import { dropOffer, removeQuote, takeOffer, takeQuotes, useOffer, useQuotes, withQuotes } from "../lib/quotes.ts";
 import { clipToFile, shell, type ClipEntry, type ShellApi } from "../lib/api.ts";
 import { JAV } from "./jeffAvatar.ts";
 import { LOGO_NAME, LOGO_SVG } from "./logos.ts";
@@ -405,6 +406,7 @@ export function Composer({
   // Clipboard history (Mac app only): the button, ⌘⇧V, and Finder files on ⌘V go to the composer last focused.
   const me = useRef({});
   const clip = shell()?.clipboard;
+  const quotes = useQuotes();
   const [clipOpen, setClipOpen] = useState(false);
   const insert = (t: string) => {
     const el = ref.current;
@@ -433,9 +435,10 @@ export function Composer({
     e?.preventDefault();
     if (dict.rec) dict.stop(true);
     const v = value.trim();
-    if (stop && !v && !canSend) return stop();
-    if ((!v && !canSend) || disabled) return;
-    onSend(v);
+    const quoted = quotes.length > 0;
+    if (stop && !v && !canSend && !quoted) return stop();
+    if ((!v && !canSend && !quoted) || disabled) return;
+    onSend(withQuotes(v, quoted ? takeQuotes() : []));
   };
   const onKey = (e: KeyboardEvent) => {
     if (e.key === "Escape" && dict.rec) {
@@ -464,7 +467,7 @@ export function Composer({
         }
       : undefined,
   };
-  const stopping = !!stop && !value.trim() && !canSend;
+  const stopping = !!stop && !value.trim() && !canSend && !quotes.length;
   return (
     <form
       className={cx("rd-cw", className)}
@@ -473,6 +476,19 @@ export function Composer({
       onDragOver={onFiles ? (e) => e.preventDefault() : undefined}
       onDrop={onFiles ? (e) => (e.preventDefault(), e.dataTransfer.files.length && onFiles(Array.from(e.dataTransfer.files))) : undefined}
     >
+      {quotes.length > 0 && (
+        <div className="rd-quotes" aria-label="Zitate für die nächste Nachricht">
+          {quotes.map((q) => (
+            <span key={q.id} className="rd-quote" title={q.text}>
+              <span className="rd-quote-t">{q.text.replace(/\s+/g, " ")}</span>
+              <span className="rd-quote-s">{q.source}</span>
+              <button type="button" aria-label="Zitat entfernen" onClick={() => removeQuote(q.id)}>
+                <Icon name="x" size={11} />
+              </button>
+            </span>
+          ))}
+        </div>
+      )}
       {above}
       {clip && clipOpen && <ClipPicker api={clip} canFiles={!!onFiles} onClose={() => (setClipOpen(false), ref.current?.focus())} onText={insert} onFiles={takeFiles} />}
       <div className={cx("rd-pill", lift && "lift", dict.rec && "rec", pillClass)}>
@@ -764,5 +780,28 @@ function ClipPicker({ api, canFiles, onClose, onText, onFiles }: { api: NonNulla
         </div>
       )}
     </div>
+  );
+}
+
+/* ---------- quoting ---------- */
+/** The "Zitieren" button over selected text in a message (lib/quotes.ts finds the selection). */
+export function QuoteLayer() {
+  const o = useOffer();
+  if (!o) return null;
+  return (
+    <button
+      type="button"
+      className="rd-quotebtn"
+      style={{ left: Math.max(8, Math.min(o.x, window.innerWidth - 60)), top: Math.max(8, o.y - 38) }}
+      onMouseDown={(e) => e.preventDefault()}
+      onClick={() => {
+        takeOffer();
+        window.getSelection()?.removeAllRanges();
+        dropOffer();
+      }}
+    >
+      <Icon name="reply" size={13} />
+      Zitieren
+    </button>
   );
 }

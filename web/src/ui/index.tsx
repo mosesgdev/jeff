@@ -14,6 +14,7 @@ import { get, shell, type JeffConfig } from "../lib/api.ts";
 import { onLive, onLiveStatus, liveOnline } from "../lib/live.ts";
 import { buzzChannels, buzzStatus, type BuzzStatus } from "../lib/buzz.ts";
 import { mailStatus, useMailEingang, type MailBox } from "../lib/mail.ts";
+import { watchSelections } from "../lib/quotes.ts";
 import { reconcileSessions, stopSession, useSessions } from "../lib/sessions.ts";
 import { areaLooks, DARK_GROUND, GLOBAL_GROUND, type AreaLook } from "./areas.ts";
 import { Background } from "./Background.tsx";
@@ -35,7 +36,7 @@ import { WorkCard } from "./fokus/WorkCard.tsx";
 import { bgSource, guardOf, loadLooks, lookOf, SOLID_VEIL, useLookState } from "./look.ts";
 import type { BuzzFocus, MailFocus, View, WaFocus } from "./nav.ts";
 import { Rail } from "./Rail.tsx";
-import { Dot, JeffAvatar, Logo, Tooltips, type JeffMode } from "./ui.tsx";
+import { Dot, JeffAvatar, Logo, QuoteLayer, Tooltips, type JeffMode } from "./ui.tsx";
 import { Bereich } from "./views/Bereich.tsx";
 import { BrowserPage, useBrowserAgent } from "./views/Browser.tsx";
 import { SessionView } from "./views/Session.tsx";
@@ -83,6 +84,8 @@ function Frame({ ws }: { ws: JeffConfig }) {
     window.addEventListener("hashchange", f);
     return () => (window.removeEventListener("popstate", f), window.removeEventListener("hashchange", f));
   }, []);
+  // Select text in a message → "Zitieren" (lib/quotes.ts).
+  useEffect(() => watchSelections(), []);
   // Back in front (or loaded): the Eingang's session cards catch up with what happened in the sessions.
   useEffect(() => {
     void reconcileSessions();
@@ -435,6 +438,7 @@ function Frame({ ws }: { ws: JeffConfig }) {
     <RedesignCtx.Provider value={slots}>
       <Background k={key} ground={ground} areaColor={area?.color} stage={() => stageRef.current} sig={JSON.stringify(lookState.looks[key] ?? null) + (lookState.media[key]?.url ?? "")} />
       <div className={cls} style={style}>
+        <QuoteLayer />
         <Rail
           ws={ws}
           view={base}

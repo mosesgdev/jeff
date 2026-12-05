@@ -101,6 +101,28 @@ const saveDraft = (id: string, v: string) => {
 
 const MAX_FILES = 20;
 
+/** Alex's message: quotes he sent with it (lib/quotes.ts, "> text" + "> — source") as quote blocks. */
+function UserText({ text }: { text: string }) {
+  const blocks = text.split(/\n{2,}/);
+  if (!blocks.some((b) => b.startsWith("> "))) return <>{text}</>;
+  return (
+    <>
+      {blocks.map((b, k) => {
+        const lines = b.split("\n");
+        if (!lines.every((l) => l.startsWith(">"))) return <p key={k} className="rd-up-p">{b}</p>;
+        const body = lines.map((l) => l.replace(/^>\s?/, ""));
+        const src = /^— /.test(body[body.length - 1]) ? body.pop()!.slice(2) : null;
+        return (
+          <blockquote key={k} className="rd-upq">
+            {body.join("\n")}
+            {src && <cite>{src}</cite>}
+          </blockquote>
+        );
+      })}
+    </>
+  );
+}
+
 /** `onClose`: the session sits in the thread pane beside its Bereich, so it gets a close instead of the way back. */
 export function SessionView({ id, known, all, areas, menuAreas, agent, origin, onArea, onOrigin, onClose, onBuzz, onJump, onSession }: { id: string; known?: Session; all?: Session[]; areas: AreaLook[]; menuAreas?: AreaLook[]; agent: string; origin?: Item; onArea: (id: string) => void; onOrigin: () => void; onClose?: () => void; onBuzz?: (s: Session) => void; onJump?: (j: Jump) => void; onSession?: (id: string) => void }) {
   const ctx = useContextMenu();
@@ -205,13 +227,13 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
               ))}
             </div>
           ) : null}
-          {m.text && <div className="rd-up">{m.text}</div>}
+          {m.text && <div className="rd-up" data-quote={`Du · ${s?.title ?? "Session"}`}><UserText text={m.text} /></div>}
           {m.steer && <SteerTag state={m.steer} />}
         </div>
       );
     const head = n === 0 || msgs[n - 1].role !== "assistant";
     return (
-      <div key={n} className="rd-col" style={{ gap: 8 }}>
+      <div key={n} className="rd-col" style={{ gap: 8 }} data-quote={`${who} · ${s?.title ?? "Session"}`}>
         {head && (
           <div className="rd-jwho">
             {t3 ? <span className="rd-t3av"><Logo k="t3" /></span> : n === lastJ && !peek ? <JeffAvatar k={"ses" + id} size={28} mode={mode} /> : <JeffAvatar k="frz" size={28} frozen />}

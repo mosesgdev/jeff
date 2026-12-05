@@ -4,6 +4,7 @@
 // change Gmail labels. New mail, reply, reply all and forward are held 8 s with Rückgängig, then sent from
 // that mailbox. Jeff only writes text (summary, draft); sending is always Alex's click.
 import { useEffect, useMemo, useRef, useState } from "react";
+import { watchFrame } from "../../lib/quotes.ts";
 import { onLive } from "../../lib/live.ts";
 import { get, type JeffConfig } from "../../lib/api.ts";
 import { Md } from "../../lib/md.tsx";
@@ -545,7 +546,7 @@ function paintCanvas(d: Document): boolean {
   return true;
 }
 
-function MailFrame({ box, message }: { box: string; message: string }) {
+function MailFrame({ box, message, source }: { box: string; message: string; source: string }) {
   const ref = useRef<HTMLIFrameElement>(null);
   const [h, setH] = useState(120);
   const [designed, setDesigned] = useState(false);
@@ -580,6 +581,7 @@ function MailFrame({ box, message }: { box: string; message: string }) {
       const d = f.contentDocument;
       if (!d?.body) return;
       setDesigned(paintCanvas(d));
+      watchFrame(f, source);
       fit();
       ro?.disconnect();
       ro = new ResizeObserver(() => requestAnimationFrame(fit));
@@ -634,7 +636,7 @@ function MailMsg({ box, m, open, onToggle, onForward }: { box: string; m: MailMe
           <LinkButton onClick={() => setAsText(!asText)}>{asText ? "Original zeigen" : "Nur Text zeigen"}</LinkButton>
         </div>
       )}
-      {m.has_html && !asText ? <MailFrame box={box} message={m.id} /> : <div className="mo-mailtxt">{m.body_text}</div>}
+      {m.has_html && !asText ? <MailFrame box={box} message={m.id} source={`${name} · Mail`} /> : <div className="mo-mailtxt" data-quote={`${name} · Mail`}>{m.body_text}</div>}
       {files.length > 0 && (
         <div className="mo-files">
           {files.map((f) => (
