@@ -22,6 +22,14 @@ enum API {
     return URLSession(configuration: c)
   }()
 
+  /// For big uploads: no 20-second limit.
+  static let uploads: URLSession = {
+    let c = URLSessionConfiguration.default
+    c.timeoutIntervalForRequest = 600
+    c.timeoutIntervalForResource = 6 * 3600
+    return URLSession(configuration: c)
+  }()
+
   static func url(_ path: String) -> URL { URL(string: path, relativeTo: Server.base)!.absoluteURL }
 
   static func get<T: Decodable>(_ path: String, as: T.Type = T.self) async throws -> T {

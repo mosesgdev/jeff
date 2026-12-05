@@ -190,7 +190,7 @@ struct Composer: View {
     .padding(.leading, files != nil ? 6 : 16).padding(.trailing, 6).padding(.vertical, 6)
     .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 22))
     .padding(.horizontal, 12).padding(.bottom, 8)
-    .photosPicker(isPresented: $picking, selection: $photos, maxSelectionCount: 10, matching: .images)
+    .photosPicker(isPresented: $picking, selection: $photos, maxSelectionCount: 20, matching: .images)
     .onChange(of: photos) {
       let items = photos
       photos = []
@@ -205,8 +205,10 @@ struct Composer: View {
       problem = nil
       switch r {
       case .success(let urls):
-        for url in urls {
-          do { add(try Upload.file(url)) } catch { problem = error.localizedDescription }
+        Task {
+          for url in urls {
+            do { add(try await Upload.file(url)) } catch { problem = error.localizedDescription }
+          }
         }
       case .failure(let e): problem = e.localizedDescription
       }
@@ -218,7 +220,7 @@ struct Composer: View {
 
   private func add(_ u: Upload) {
     guard let files else { return }
-    if files.wrappedValue.count >= 10 { problem = "Höchstens 10 Anhänge."; return }
+    if files.wrappedValue.count >= 20 { problem = "Höchstens 20 Anhänge."; return }
     problem = nil
     files.wrappedValue.append(u)
   }
