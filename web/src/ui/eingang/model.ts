@@ -3,7 +3,9 @@
 // it), a layer key for its logo, an area and a place inside it. Adapters below build items from what the
 // Jeff server already has (mail needs-you, Buzz threads, sessions). Only real data: nothing is made up.
 import type { MailThread } from "../../lib/mail.ts";
+import type { Reminder } from "../../lib/reminders.ts";
 import type { Session } from "../../lib/sessions.ts";
+import type { WaChat } from "../../lib/whatsapp.ts";
 
 export type Kind = "mail" | "chat" | "update" | "ticket" | "decision" | "meeting" | "thread" | "event" | "note";
 
@@ -56,8 +58,8 @@ export interface Item {
 
 export type Open =
   | { to: "mail"; box: string; id?: string; thread?: string }
-  | { to: "buzz"; c: string; ch: string; root: string }
-  | { to: "chat"; slack?: string; wa?: string }
+  | { to: "buzz"; c: string; ch: string; root?: string; id?: string }
+  | { to: "chat"; wa: string; id?: string }
   | { to: "calendar" }
   | { to: "session"; id: string }
   | { to: "url"; url: string };
@@ -204,4 +206,45 @@ export function toastText(it: Item, kind: DoneKind | "later", opt: number | null
   if (it.sends) return "Wird in 8 s gesendet.";
   if (it.body.k === "decision") return "Entschieden: " + (it.body.options[opt ?? 0]?.label ?? "") + ".";
   return ({ ticket: "Änderungen angewendet.", meeting: "Vorbereitung gesichert.", event: "Zugesagt." } as Record<string, string>)[it.body.k] ?? "Erledigt.";
+}
+
+/** A reminder that fell due: the message comes back until Alex marks it done. Its id carries the due
+ *  time, so setting a new reminder on the same message brings it back again. */
+export function fromReminder(r: Reminder): Item {
+  const network = r.source === "buzz" ? "Buzz" : "WhatsApp";
+  return {
+    id: `remind:${r.id}:${r.due}`,
+    kind: "chat",
+    title: r.who === r.where || !r.where ? `Erinnerung: Nachricht von ${r.who}` : `Erinnerung: ${r.who} in ${r.where}`,
+    logo: r.source === "buzz" ? "buzz" : "wa",
+    where: r.where,
+    person: r.who,
+    since: r.due,
+    action: `In ${network} öffnen`,
+    sends: false,
+    opens: true,
+    body: { k: "chat", channel: r.where, network, history: [{ author: r.who, at: hhmm(r.set), text: r.text }] },
+    open: r.source === "buzz" ? { to: "buzz", c: r.c ?? "", ch: r.ch, root: r.root, id: r.msg } : { to: "chat", wa: r.ch, id: r.msg },
+  };
+}
+
+/** A WhatsApp chat with unread messages (WhatsApp's own state). A new message gives a new id, so a chat
+ *  that was marked done comes back when it moves on. */
+export function fromWaChat(c: WaChat): Item {
+  const who = c.group ? (c.last?.author ?? c.name) : c.name;
+  const text = c.last?.body?.trim() || (c.last ? "Anhang" : "");
+  return {
+    id: `wa:${c.id}:${c.at}`,
+    kind: "chat",
+    title: c.group ? `${who} in ${c.name}` : c.unread > 1 ? `${c.unread} Nachrichten von ${c.name}` : `Nachricht von ${c.name}`,
+    logo: "wa",
+    where: c.name,
+    person: who,
+    since: c.at,
+    action: "In WhatsApp öffnen",
+    sends: false,
+    opens: true,
+    body: { k: "chat", channel: c.name, network: "WhatsApp", history: text ? [{ author: c.last?.fromMe ? "Du" : who, at: hhmm(c.at), text, mine: c.last?.fromMe }] : [] },
+    open: { to: "chat", wa: c.id },
+  };
 }

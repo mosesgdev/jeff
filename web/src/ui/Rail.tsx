@@ -43,6 +43,8 @@ export interface RailProps {
   online: boolean;
   onLooks: () => void;
   mailCount: number;
+  /** WhatsApp chats with unread messages; null = WhatsApp is not set up here, no entry. */
+  waCount: number | null;
 }
 
 export function Rail(p: RailProps) {
@@ -110,6 +112,7 @@ export function Rail(p: RailProps) {
         {c ? <div style={{ height: 8, flex: "none" }} /> : <div className="rd-rlbl" style={{ paddingTop: 12 }}>Module</div>}
         <Item c={c} on={on("buzz")} onClick={() => go("buzz")} icon={<Logo k="buzz" />} label="Buzz" />
         <Item c={c} on={on("mail")} onClick={() => go("mail")} icon={<Logo k="gmail" />} label="Mail" right={p.mailCount ? <span className="n">{p.mailCount}</span> : null} />
+        {p.waCount !== null && <Item c={c} on={on("whatsapp")} onClick={() => go("whatsapp")} icon={<Logo k="wa" />} label="WhatsApp" right={p.waCount ? <span className="n">{p.waCount}</span> : null} />}
         <Item c={c} on={on("browser")} onClick={() => go("browser")} icon={<Icon name="web" />} label="Browser" />
       </div>
       <div className="rd-rsep" />

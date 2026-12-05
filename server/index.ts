@@ -17,13 +17,15 @@ import { mailStatus, startMailSync } from "./mail/sync.ts";
 import { browserRoutes } from "./browser/agent.ts";
 import { sessionRoutes, startSessions } from "./sessions/index.ts";
 import { eingangRoutes } from "./eingang/state.ts";
+import { startWhatsApp, whatsappRoutes, whatsappStatus } from "./whatsapp/index.ts";
+import { reminderRoutes } from "./reminders/index.ts";
 
 const c = config();
 const { host, port } = c.server;
 
 route("GET", "/api/live", (_req, res) => void attachLive(res));
 route("GET", "/api/config", () => ({ user: c.user, agent: c.agent, areas: c.areas.map(({ id, label, logo, buzz }) => ({ id, label, logo, buzz: buzz ?? null })) }));
-route("GET", "/api/health", async () => ({ hermes: await hermesHealth(), buzz: buzzStatus(), mail: mailStatus() }));
+route("GET", "/api/health", async () => ({ hermes: await hermesHealth(), buzz: buzzStatus(), mail: mailStatus(), whatsapp: whatsappStatus() }));
 buzzRoutes();
 mailRoutes();
 browserRoutes();
@@ -31,6 +33,8 @@ sessionRoutes();
 askRoutes();
 eingangRoutes();
 watchBuild();
+whatsappRoutes();
+reminderRoutes();
 
 const DIST = join(ROOT, "web", "dist");
 const TYPES: Record<string, string> = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".png": "image/png", ".jpg": "image/jpeg", ".webp": "image/webp", ".woff2": "font/woff2", ".json": "application/json", ".ico": "image/x-icon" };
@@ -61,6 +65,7 @@ server.listen(port, host, () => {
   startBuzz();
   startMailSync();
   startSessions();
+  startWhatsApp();
 });
 
 for (const sig of ["SIGINT", "SIGTERM"] as const) process.on(sig, () => server.close(() => process.exit(0)));

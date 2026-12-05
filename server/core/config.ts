@@ -40,6 +40,8 @@ export interface JeffConfig {
   };
   mail: { mailboxes: Mailbox[]; composioBin?: string; syncMs?: number };
   sessions?: { t3?: T3Host[] };
+  /** The WhatsApp service on this machine (Alex's own number). Off with enabled: false. */
+  whatsapp?: { url?: string; tokenFile?: string; enabled?: boolean };
 }
 
 /** .env next to the repo root, without overriding what the environment already has. */

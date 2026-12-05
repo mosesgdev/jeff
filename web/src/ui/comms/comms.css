@@ -364,6 +364,9 @@ body.rd-on .rd .mo-text .buzzpill.mention.me {
 }
 .rd .mo-due {
   font-size: 12px;
+  color: var(--ink3);
+}
+.rd .mo-due.now {
   color: var(--blue);
 }
 .rd .mo-av {
@@ -773,4 +776,58 @@ body.rd-on .rd .mo-text .buzzpill.mention.me {
   .rd .mo-q {
     transition: none;
   }
+}
+
+/* WhatsApp: media in a bubble, and the reminder action that shows on hover. */
+.rd .mo-wb {
+  position: relative;
+}
+.rd .mo-wimg {
+  display: block;
+  max-width: 100%;
+  max-height: 320px;
+  border-radius: 10px;
+  margin: 2px 0;
+}
+.rd .mo-wimg.stk {
+  max-width: 120px;
+  background: none;
+}
+.rd .mo-waud {
+  max-width: 260px;
+  height: 36px;
+}
+.rd .mo-wfile {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.rd .mo-wb .mo-due {
+  font-size: 11px;
+}
+.rd .mo-wb.mine .mo-due {
+  color: var(--primi);
+  opacity: 0.75;
+}
+.rd .mo-wacts {
+  position: absolute;
+  top: 4px;
+  left: calc(100% + 4px);
+  opacity: 0;
+  transition: opacity var(--d2) ease-out;
+}
+.rd .mo-wb.mine .mo-wacts {
+  left: auto;
+  right: calc(100% + 4px);
+}
+.rd .mo-wb:hover .mo-wacts,
+.rd .mo-wb.menu .mo-wacts,
+.rd .mo-wacts:focus-within {
+  opacity: 1;
+}
+.rd .mo-wacts .mo-pop {
+  top: 100%;
 }

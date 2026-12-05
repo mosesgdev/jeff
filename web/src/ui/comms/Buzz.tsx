@@ -5,6 +5,7 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { buzzChannel, buzzChannels, buzzDelete, buzzEdit, buzzPeople, buzzReact, buzzSend, buzzStatus, buzzThread, onBuzzMsg, onBuzzReact, type BuzzChannel, type BuzzMsg, type BuzzPerson, type BuzzStatus } from "../../lib/buzz.ts";
 import { onLive } from "../../lib/live.ts";
+import { inAnHour, remind, tomorrowNine, useReminders } from "../../lib/reminders.ts";
 import { Md } from "../../lib/md.tsx";
 import { useStickToBottom } from "../../lib/stick.ts";
 import type { BuzzFocus } from "../nav.ts";
@@ -258,7 +259,7 @@ function ChannelView({ ch, comm, jump, onThread, hold, held, agent, setNote }: V
         <h2 className="rd-h2 rd-tr">{title}</h2>
         {comm && <span className="rd-i3 mo-meta">{comm}</span>}
       </header>
-      <MsgList c={ch.c} msgs={msgs} error={error} jump={jump} onThread={onThread} held={held?.place === place ? held : null} agent={agent} setNote={setNote} empty="Hier hat noch niemand geschrieben." />
+      <MsgList c={ch.c} where={ch.dm ? ch.name : `#${ch.name}`} msgs={msgs} error={error} jump={jump} onThread={onThread} held={held?.place === place ? held : null} agent={agent} setNote={setNote} empty="Hier hat noch niemand geschrieben." />
       <BuzzComposer c={ch.c} ch={ch.id} root={null} placeholder={`Nachricht an ${title}, als ${agent}`} hold={hold} label={`Wird an ${title} gesendet`} place={place} />
     </>
   );
@@ -275,13 +276,13 @@ function ThreadView({ ch, root, jump, onBack, hold, held, agent, setNote }: View
         <h2 className="rd-h2 rd-tr">Thread</h2>
         <span className="rd-i3 mo-meta">in {title}</span>
       </header>
-      <MsgList c={ch.c} msgs={msgs} error={error} jump={jump} held={held?.place === place ? held : null} agent={agent} setNote={setNote} sepAfterFirst={msgs ? msgs.length - 1 : 0} empty="Diesen Thread gibt es nicht mehr." />
+      <MsgList c={ch.c} where={ch.dm ? ch.name : `#${ch.name}`} msgs={msgs} error={error} jump={jump} held={held?.place === place ? held : null} agent={agent} setNote={setNote} sepAfterFirst={msgs ? msgs.length - 1 : 0} empty="Diesen Thread gibt es nicht mehr." />
       <BuzzComposer c={ch.c} ch={ch.id} root={root} placeholder={`Im Thread antworten, als ${agent}`} hold={hold} label={`Wird im Thread in ${title} gesendet`} place={place} />
     </>
   );
 }
 
-function MsgList({ c, msgs, error, jump, onThread, held, agent, setNote, sepAfterFirst, empty }: { c: string; msgs: BuzzMsg[] | null; error: string | null; jump: string | null; onThread?: (root: string) => void; held: Held | null; agent: string; setNote: (t: string) => void; sepAfterFirst?: number; empty: string }) {
+function MsgList({ c, where, msgs, error, jump, onThread, held, agent, setNote, sepAfterFirst, empty }: { c: string; where: string; msgs: BuzzMsg[] | null; error: string | null; jump: string | null; onThread?: (root: string) => void; held: Held | null; agent: string; setNote: (t: string) => void; sepAfterFirst?: number; empty: string }) {
   const { box, onScroll } = useStickToBottom<HTMLDivElement>({ reset: `${c}:${msgs ? 1 : 0}`, threshold: 80, skip: () => !!jump });
   const [hi, setHi] = useState<string | null>(null);
   useEffect(() => {
@@ -306,7 +307,7 @@ function MsgList({ c, msgs, error, jump, onThread, held, agent, setNote, sepAfte
           <Fragment key={m.id}>
             {newDay && <div className="mo-day">{dayLabel(sec(m.at))}</div>}
             {!!sepAfterFirst && i === 1 && <div className="mo-sep">{sepAfterFirst === 1 ? "1 Antwort" : `${sepAfterFirst} Antworten`}</div>}
-            <Msg c={c} m={m} compact={compact} hi={hi === m.id} onThread={onThread} agent={agent} setNote={setNote} />
+            <Msg c={c} where={where} m={m} compact={compact} hi={hi === m.id} onThread={onThread} agent={agent} setNote={setNote} />
           </Fragment>
         );
       })}
@@ -323,7 +324,7 @@ function MsgList({ c, msgs, error, jump, onThread, held, agent, setNote, sepAfte
   );
 }
 
-function Msg({ c, m, compact, hi, onThread, agent, setNote }: { c: string; m: BuzzMsg; compact: boolean; hi: boolean; onThread?: (root: string) => void; agent: string; setNote: (t: string) => void }) {
+function Msg({ c, where, m, compact, hi, onThread, agent, setNote }: { c: string; where: string; m: BuzzMsg; compact: boolean; hi: boolean; onThread?: (root: string) => void; agent: string; setNote: (t: string) => void }) {
   const people = usePeople(c);
   const [menu, setMenu] = useState(false);
   const [edit, setEdit] = useState<string | null>(null);
@@ -337,6 +338,14 @@ function Msg({ c, m, compact, hi, onThread, agent, setNote }: { c: string; m: Bu
     if (t && t !== m.text) buzzEdit(c, m.id, t).catch((x) => setNote(`Bearbeiten ging nicht: ${x.message ?? x}`));
   };
   const name = m.mine ? agent : m.from;
+  const due = useReminders().find((r) => r.id === `buzz:${m.id}`)?.due;
+  const setDue = (at: number | null) => {
+    setMenu(false);
+    remind({ source: "buzz", msg: m.id, c, ch: m.ch, root: m.root ?? undefined, where, who: name, text: m.text.slice(0, 300) }, at).then(
+      () => setNote(at === null ? "Erinnerung entfernt." : `Erinnerung ${dueText(at)}.`),
+      (x) => setNote(`Erinnerung ging nicht: ${x.message ?? x}`),
+    );
+  };
   const rx = Object.entries(m.reactions ?? {});
   return (
     <div className={cx("mo-msg", compact && "compact", hi && "hi", menu && "menu")} data-mid={m.id} ref={ref}>
@@ -371,6 +380,7 @@ function Msg({ c, m, compact, hi, onThread, agent, setNote }: { c: string; m: Bu
             {m.edited && <span className="rd-i4 mo-meta"> (bearbeitet)</span>}
           </div>
         )}
+        {due && !m.deleted && <p className={cx("mo-due", due <= Date.now() && "now")}>{due <= Date.now() ? "Erinnerung fällig" : `Erinnerung ${dueText(due)}`}</p>}
         {rx.length > 0 && (
           <div className="mo-rx">
             {rx.map(([emoji, who]) => (
@@ -398,6 +408,9 @@ function Msg({ c, m, compact, hi, onThread, agent, setNote }: { c: string; m: Bu
           <IconButton icon="dots" label="Mehr" on={menu} onClick={() => setMenu(!menu)} />
           {menu && (
             <Menu className="mo-pop right" label="Mehr">
+              <MenuItem onClick={() => setDue(inAnHour())}>In einer Stunde erinnern</MenuItem>
+              <MenuItem onClick={() => setDue(tomorrowNine())}>Morgen um 9:00 erinnern</MenuItem>
+              {due && <MenuItem onClick={() => setDue(null)}>Erinnerung entfernen</MenuItem>}
               <MenuItem onClick={() => (setMenu(false), navigator.clipboard.writeText(m.text).then(() => setNote("Text kopiert.")))}>Text kopieren</MenuItem>
               {m.mine && <MenuItem onClick={() => (setMenu(false), setEdit(m.text))}>Bearbeiten</MenuItem>}
               {m.mine &&
@@ -476,4 +489,14 @@ function BuzzComposer({ c, ch, root, placeholder, hold, label, place }: { c: str
       <Composer placeholder={placeholder} value={text} onChange={setText} onSend={send} multiline />
     </div>
   );
+}
+
+/** "heute um 15:40", "morgen um 9:00", "am 8. Dezember um 9:00". */
+function dueText(at: number) {
+  const d = new Date(at);
+  const day = (x: Date) => x.toDateString();
+  const t = hhmm(at);
+  if (day(d) === day(new Date())) return `heute um ${t}`;
+  if (day(d) === day(new Date(Date.now() + 864e5))) return `morgen um ${t}`;
+  return `am ${d.toLocaleDateString("de-DE", { day: "numeric", month: "long" })} um ${t}`;
 }

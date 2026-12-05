@@ -21,15 +21,18 @@ import { Aussehen } from "./Aussehen.tsx";
 import { Bauteile } from "./Bauteile.tsx";
 import { BuzzPage } from "./comms/Buzz.tsx";
 import { MailPage } from "./comms/Mail.tsx";
+import { WhatsAppPage } from "./comms/WhatsApp.tsx";
+import { reminderDone, useDueReminders } from "../lib/reminders.ts";
+import { isOpen, useWa } from "../lib/whatsapp.ts";
 import { RedesignCtx, type RedesignSlots } from "./context.ts";
 import { Eingang } from "./eingang/Eingang.tsx";
-import { fromMail, fromSession, type Item } from "./eingang/model.ts";
+import { fromMail, fromReminder, fromSession, fromWaChat, type Item } from "./eingang/model.ts";
 import { act, info, notice, patch, stOf, useEin } from "./eingang/store.ts";
 import { Fokus } from "./fokus/Fokus.tsx";
 import { setConf } from "./fokus/ops.ts";
 import { WorkCard } from "./fokus/WorkCard.tsx";
 import { bgSource, guardOf, loadLooks, lookOf, useLookState } from "./look.ts";
-import type { BuzzFocus, MailFocus, View } from "./nav.ts";
+import type { BuzzFocus, MailFocus, View, WaFocus } from "./nav.ts";
 import { Rail } from "./Rail.tsx";
 import { Dot, JeffAvatar, Logo, Tooltips, type JeffMode } from "./ui.tsx";
 import { Bereich } from "./views/Bereich.tsx";
@@ -39,7 +42,7 @@ import { ThreadSplit } from "./Split.tsx";
 
 const LIGHT_TINTS = ["#f1f2f4", "#f5f2ec", "#f2f1f5", "#eef3ef", "#f3f3f3"];
 const DARK_TINTS = ["#141414", "#15171b", "#1a1714", "#131714", "#18161b"];
-const VIEWS = /^(jeff(\|.+)?|eingang|buzz|mail|browser|bauteile|bereich:.+|session:.+)$/;
+const VIEWS = /^(jeff(\|.+)?|eingang|buzz|mail|whatsapp|browser|bauteile|bereich:.+|session:.+)$/;
 const viewOfHash = (): View => {
   const h = decodeURIComponent(location.hash.slice(1));
   return (VIEWS.test(h) ? h : "eingang") as View;
@@ -109,6 +112,9 @@ function Frame({ ws }: { ws: JeffConfig }) {
 
   const [buzzFocus, setBuzzFocus] = useState<BuzzFocus | null>(null);
   const [mailFocus, setMailFocus] = useState<MailFocus | null>(null);
+  const [waFocus, setWaFocus] = useState<WaFocus | null>(null);
+  const wa = useWa();
+  const due = useDueReminders();
 
   // Where we are: an area page, a session (in its area), or a global page.
   // `bereich:<id>|<session>` / `jeff|<session>`: the Bereich stays as a narrow list, the session opens beside it.
@@ -149,18 +155,19 @@ function Frame({ ws }: { ws: JeffConfig }) {
   const items = useMemo(() => {
     // A session started from an item speaks through that item ("In Arbeit", "Braucht dich"), not as its own.
     const linked = new Set(Object.values(ein.items).flatMap((x) => [x.work?.session, x.lastSession]).filter(Boolean));
-    const real = [...sessions.filter((x) => !linked.has(x.id)).map(fromSession), ...mail.items.map((t) => fromMail(t, t.area ?? areaOfBox(t.box)))].filter((x): x is Item => !!x);
+    const real = [...sessions.filter((x) => !linked.has(x.id)).map(fromSession), ...mail.items.map((t) => fromMail(t, t.area ?? areaOfBox(t.box))), ...due.map(fromReminder), ...(wa?.chats ?? []).filter((c) => isOpen(c) && !c.archived && !c.muted).map(fromWaChat)].filter((x): x is Item => !!x);
     const all = real.sort((a, b) => b.since - a.since);
     const ids = new Set(all.map((x) => x.id));
     for (const [id, s] of Object.entries(ein.items)) if (s.snap && (s.done || s.work) && !ids.has(id)) all.push(s.snap);
     return all;
-  }, [sessions, mail.items, ein.items, boxes]);
+  }, [sessions, mail.items, ein.items, boxes, due, wa]);
   const openItem = (it: Item) => {
     const o = it.open;
     const n = Date.now();
     if (!o) return info("Dazu gibt es kein Original zum Öffnen.");
     if (o.to === "mail") (setMailFocus({ box: o.box, thread: o.thread, n }), setView("mail"));
-    else if (o.to === "buzz") (setBuzzFocus({ c: o.c, ch: o.ch, root: o.root, n }), setView("buzz"));
+    else if (o.to === "buzz") (setBuzzFocus({ c: o.c, ch: o.ch, root: o.root, id: o.id, n }), setView("buzz"));
+    else if (o.to === "chat") (setWaFocus({ chat: o.wa, id: o.id, n }), setView("whatsapp"));
     else if (o.to === "session") setView(`session:${o.id}`);
     else if (o.to === "url") window.open(o.url, "_blank", "noreferrer");
     else info("Dafür hat Jeff noch keine Seite.");
@@ -221,6 +228,14 @@ function Frame({ ws }: { ws: JeffConfig }) {
       } else if (need !== !!w.need) patch(id, { work: { ...w, need } });
     }
   }, [sessions]);
+
+  // A reminder marked done in the Eingang leaves the server's list once the undo window has passed.
+  useEffect(() => {
+    const ids = due.filter((r) => ein.items[`remind:${r.id}:${r.due}`]?.done).map((r) => r.id);
+    if (!ids.length) return;
+    const t = setTimeout(() => ids.forEach((id) => void reminderDone(id).catch(() => {})), 10_000);
+    return () => clearTimeout(t);
+  }, [ein.items, due]);
 
   const fromEingang = new Set(Object.values(ein.items).flatMap((x) => [x.work?.session, x.lastSession]).filter((x): x is string => !!x));
   const originOf = (sid: string) => {
@@ -328,6 +343,7 @@ function Frame({ ws }: { ws: JeffConfig }) {
     if (view.startsWith("session:") && sessionId) return <SessionView key={sessionId} id={sessionId} known={session} areas={areas} agent={ws.agent.name} origin={originOf(sessionId)} onArea={(id) => setView(`bereich:${id}`)} onOrigin={() => setView("eingang")} />;
     if (view === "buzz") return <BuzzPage focus={buzzFocus} agent={ws.agent.name} />;
     if (view === "mail") return <MailPage focus={mailFocus} />;
+    if (view === "whatsapp") return <WhatsAppPage focus={waFocus} />;
     if (view === "browser") return <BrowserPage onNotice={(t) => info(t)} />;
     return null;
   })();
@@ -357,6 +373,7 @@ function Frame({ ws }: { ws: JeffConfig }) {
             setLooksOpen(true);
           }}
           mailCount={mailCount}
+          waCount={!wa || wa.state === "off" ? null : wa.chats.filter((x) => isOpen(x) && !x.archived && !x.muted).length}
         />
         <main ref={stageRef} className={"rd-stage" + (view === "eingang" ? " warm" : "")} data-looks={looksOpen ? "1" : undefined}>
           {page}
