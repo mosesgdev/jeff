@@ -6,8 +6,14 @@ import { onLive } from "./live.ts";
 
 export type Cron = { name: string; schedule: string; next: string | null; last: string | null; lastOk: boolean | null; on: boolean };
 export type Meeting = { id: string; title: string; start: string; end: string | null; allDay: boolean; link: string | null; where: string | null };
-/** null = no source for this Bereich (not set up), [] = set up and empty. */
-export type AreaContext = { profile: string | null; memory: string[] | null; crons: Cron[] | null; skills: string[] | null; meetings: Meeting[] | null; meetingsError: string | null };
+export type Note = { path: string; title: string; updated: number };
+export type MemoryEntry = { title: string; hook?: string; path?: string };
+export type NoteText = { path: string; title: string; text: string; updated: number };
+/** null = no source for this place, [] = there and empty. `vault`: the Bereich's folder in the Obsidian
+ *  vaults (/ops is the source of truth), `vaultWant` where it would be. */
+export type AreaContext = { vault: string | null; vaultWant: string; offen: string[] | null; notes: Note[] | null; memory: MemoryEntry[] | null; crons: Cron[] | null; skills: string[] | null; meetings: Meeting[] | null; meetingsError: string | null };
+
+export const readNote = (path: string) => get<NoteText>(`/api/vault/note?path=${encodeURIComponent(path)}`);
 export type StoredAgent = { id: string; goal: string; started: number; ended: number | null; tools: number; messages: number; depth: number };
 
 const ctxCache = new Map<string, AreaContext>();

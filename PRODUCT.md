@@ -156,8 +156,15 @@ result and a toast.
 
 **Bereich.** Name and swatch, Jeff's one-line status, a blue hero for the first session that needs
 Alex, running sessions, what finished today, and a composer that starts a new session there. Beside it the
-side column: what waits in the Eingang there, the next Termine (Google Calendar), and the Memory, Crons and
-Skills of the Bereich's Hermes profile (`areas[].hermes.profile`; the Jeff page uses Jeff's own profile).
+side column: what waits in the Eingang there, the next Termine (Google Calendar), and the Bereich's notes and
+memory from the Obsidian vaults. A click reads a note in place. The Jeff page adds the open points of /ops
+(`ops/offen.md`) and Jeff's own memory, crons and skills.
+
+**Decision (Alex, 2026-12-05): no Hermes profile per Bereich.** A Bereich is a #channel; one Jeff (Hermes)
+works in all of them. The /ops Obsidian repo (`~/vaults/mosesgdev`, with `ops/` for the setup and
+`projekte/<Bereich>/` for each Bereich; written on Mini 2 only) is the source of truth for what Jeff knows.
+Jeff reads it, never a per-Bereich Hermes memory. A Bereich's folder is `areas[].vault`, or by default
+`mosesgdev/projekte/<id or label>`; without one the side column names where it would go.
 
 **Session.** The transcript with Jeff, tools as quiet rows, approvals and questions as blue cards.
 The Bento rule: by default only chat and composer. The terminal slides in from the right and takes a

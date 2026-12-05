@@ -1,9 +1,13 @@
 // The side column (DESIGN.md "Side column"): a floating 264px column of quiet cards beside the one main thing.
-// Beside Jeff and a Bereich it holds the context Jeff works with (Eingang, Termine, Memory, Crons, Skills);
+// Beside Jeff and a Bereich it holds the context Jeff works with: Eingang, Termine, and from the Obsidian vaults
+// (/ops is the source of truth) the Bereich's notes and memory; the Jeff page adds the /ops backlog and Jeff's own
+// memory, crons and skills. A Bereich is a #channel, not a Hermes profile.
 // beside a session it holds that session's team (the agent and its subagents), its files and the earlier
 // sessions of the same Bereich. Every card comes from a real source; a card without one is left out.
-import { useState, type ReactNode } from "react";
-import { nextRun, useAreaContext, when, type StoredAgent } from "../../lib/context.ts";
+import { useEffect, useState, type ReactNode } from "react";
+import ReactMarkdown from "react-markdown";
+import remarkGfm from "remark-gfm";
+import { nextRun, readNote, useAreaContext, when, type NoteText, type StoredAgent } from "../../lib/context.ts";
 import type { LiveAgent } from "../../lib/hermes.ts";
 import type { Session } from "../../lib/sessions.ts";
 import type { Item } from "../eingang/model.ts";
@@ -37,9 +41,59 @@ export function SideCard<T>({ icon, label, list, render, empty, max = 8, open: s
 
 // ---------------------------------------------------------------- beside Jeff and a Bereich
 
-/** `area` "" = the Jeff page (Jeff's own profile, every calendar). `need`: Eingang items for this place. */
+const ago = (ms: number) => {
+  const d = Math.floor((Date.now() - ms) / 864e5);
+  return d < 1 ? "heute" : d === 1 ? "gestern" : d < 7 ? `vor ${d} T.` : new Date(ms).toLocaleDateString("de-DE", { day: "numeric", month: "numeric" });
+};
+
+/** A vault note, read-only, in place of the cards. Wikilinks show as plain text; the vault is written on Mini 2. */
+function NoteReader({ path, onBack }: { path: string; onBack: () => void }) {
+  const [n, setN] = useState<NoteText | null | false>(null);
+  useEffect(() => {
+    let live = true;
+    setN(null);
+    readNote(path).then((x) => live && setN(x), () => live && setN(false));
+    return () => void (live = false);
+  }, [path]);
+  useEffect(() => {
+    const k = (e: KeyboardEvent) => e.key === "Escape" && onBack();
+    window.addEventListener("keydown", k);
+    return () => window.removeEventListener("keydown", k);
+  }, [onBack]);
+  return (
+    <section className="rd-sc rd-note">
+      <button type="button" className="rd-sc-h" onClick={onBack} aria-label="Zurück (Esc)">
+        <Icon name="left" size={13} />
+        <span className="rd-tr rd-sp">{n ? n.title : path.split("/").pop()?.replace(/\.md$/, "")}</span>
+        {n && <span className="rd-sc-t">{ago(n.updated)}</span>}
+      </button>
+      <p className="rd-sc-e rd-tr" title={path}>
+        {path.replace(/\/[^/]+$/, "")}
+      </p>
+      {n === null && <p className="rd-sc-e">Lädt …</p>}
+      {n === false && <p className="rd-sc-e">Notiz nicht lesbar.</p>}
+      {n && (
+        <div className="rd-note-md">
+          <ReactMarkdown remarkPlugins={[remarkGfm]} components={{ a: ({ href, children }) => <a href={href} target="_blank" rel="noreferrer">{children}</a> }}>
+            {n.text.replace(/\[\[([^\]|]+\|)?([^\]]+)\]\]/g, "$2")}
+          </ReactMarkdown>
+        </div>
+      )}
+    </section>
+  );
+}
+
+/** `area` "" = the Jeff page (/ops, Jeff's own memory, crons and skills, every calendar). `need`: Eingang items for this place. */
 export function KontextSide({ area, areaName, need, onItem, onEingang }: { area: string; areaName: string; need: Item[]; onItem: (it: Item) => void; onEingang: () => void }) {
   const c = useAreaContext(area);
+  const [note, setNote] = useState<string | null>(null);
+  useEffect(() => setNote(null), [area]);
+  if (note)
+    return (
+      <aside className="rd-side reading" aria-label={`Notiz in ${areaName}`}>
+        <NoteReader path={note} onBack={() => setNote(null)} />
+      </aside>
+    );
   return (
     <aside className="rd-side" aria-label={`Kontext ${areaName}`}>
       <SideCard
@@ -79,17 +133,59 @@ export function KontextSide({ area, areaName, need, onItem, onEingang }: { area:
           )}
         />
       )}
+      {c?.offen && (
+        <SideCard
+          icon="ticket"
+          label="Offen in /ops"
+          list={c.offen}
+          folded={3}
+          empty="Nichts offen."
+          action={
+            <button type="button" className="rd-sc-more" onClick={() => setNote(`${c.vault}/offen.md`)}>
+              offen.md lesen
+            </button>
+          }
+          render={(t, i) => (
+            <p key={i} className="rd-sc-mem" title={t}>
+              {t}
+            </p>
+          )}
+        />
+      )}
+      {c?.notes && (
+        <SideCard
+          icon="doc"
+          label="Notizen"
+          list={c.notes}
+          folded={3}
+          max={12}
+          empty="Noch keine Notizen."
+          render={(n) => (
+            <button key={n.path} type="button" className="rd-sc-row" onClick={() => setNote(n.path)} data-tip={n.path}>
+              <span className="rd-tr rd-sp">{n.title}</span>
+              <span className="rd-mono rd-sc-t">{ago(n.updated)}</span>
+            </button>
+          )}
+        />
+      )}
       {c?.memory && (
         <SideCard
           icon="brain"
-          label="Memory"
+          label={area ? "Memory" : "Jeff merkt sich"}
           list={c.memory}
+          max={20}
           empty="Noch nichts gemerkt."
-          render={(m, i) => (
-            <p key={i} className="rd-sc-mem" title={m}>
-              {m}
-            </p>
-          )}
+          render={(m, i) =>
+            m.path ? (
+              <button key={m.path} type="button" className="rd-sc-row" onClick={() => setNote(m.path!)} data-tip={m.hook ?? undefined}>
+                <span className="rd-tr rd-sp">{m.title}</span>
+              </button>
+            ) : (
+              <p key={i} className="rd-sc-mem" title={m.title}>
+                {m.title}
+              </p>
+            )
+          }
         />
       )}
       {c?.crons && (
@@ -124,7 +220,7 @@ export function KontextSide({ area, areaName, need, onItem, onEingang }: { area:
           )}
         />
       )}
-      {c && !c.memory && !c.meetings && <p className="rd-sc-e">Für {areaName} ist noch kein Hermes-Profil eingetragen (config: areas[].hermes.profile).</p>}
+      {c && area && !c.vault && <p className="rd-sc-e">Für {areaName} gibt es in /ops noch keinen Ordner ({c.vaultWant}).</p>}
     </aside>
   );
 }

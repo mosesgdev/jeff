@@ -632,3 +632,51 @@ body.shell-mac .rd .rd-ses-h :is(button, a, input) {
   outline: 1.5px solid var(--ink4);
   outline-offset: -1.5px;
 }
+
+/* a vault note, read-only, in place of the side column's cards (wider while it reads) */
+.rd .rd-side.reading {
+  flex-basis: 400px;
+  width: 400px;
+}
+.rd .rd-note-md {
+  padding: 2px 6px 8px;
+  font-size: var(--t-meta);
+  line-height: 1.55;
+  color: var(--ink2);
+  overflow-wrap: anywhere;
+}
+.rd .rd-note-md :is(h1, h2, h3, h4) {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink);
+  margin: 12px 0 4px;
+}
+.rd .rd-note-md :is(p, ul, ol, table, pre) {
+  margin: 0 0 8px;
+}
+.rd .rd-note-md :is(ul, ol) {
+  padding-left: 18px;
+}
+.rd .rd-note-md code {
+  font-family: var(--f-mono);
+  font-size: 11px;
+}
+.rd .rd-note-md pre {
+  overflow-x: auto;
+  padding: 8px;
+  border-radius: 8px;
+  background: var(--soft);
+}
+.rd .rd-note-md table {
+  display: block;
+  overflow-x: auto;
+  border-collapse: collapse;
+}
+.rd .rd-note-md :is(td, th) {
+  padding: 2px 6px;
+  border-bottom: 1px solid var(--hair);
+  text-align: left;
+}
+.rd .rd-note-md a {
+  color: var(--blue, var(--ink));
+}

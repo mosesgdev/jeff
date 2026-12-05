@@ -79,10 +79,12 @@ terminal names the machine it runs on.
 **Side column (`views/Side.tsx`):** one floating 264px column (`--float`, radius 20, the glass rim) on
 the right of the stage, holding quiet folding cards: an icon, a label and a count; folded it shows the first
 entry, open the rest. Beside Jeff and a Bereich (no session open) it holds the context Jeff works with:
-Eingang, Termine, Memory, Crons, Skills. Beside a session it holds the team (Jeff and his subagents with a
+Eingang, Termine, and the Bereich's Notizen and Memory from the Obsidian vaults (/ops is the source of truth, no
+Hermes profile per Bereich); the Jeff page adds "Offen in /ops", Jeff's own memory, Crons and Skills. A note
+opens read-only in place of the cards, the column widening to 400px; back or Esc returns. Beside a session it holds the team (Jeff and his subagents with a
 status dot; a click shows a subagent's transcript read-only in place of the chat), the session's files and
 the Bereich's earlier sessions; the header's side icon hides it, and it hides itself when the pane is under
-700px. Only cards with a real source appear; a Bereich without a Hermes profile says so in one line.
+700px. Only cards with a real source appear; a Bereich without a vault folder names where it would go in one line.
 
 **Thread pane (one pattern for lists that open threads):** a Bereich's sessions and a Buzz channel's
 threads open the same way (`ui/Split.tsx`, `ThreadSplit`). The list stays and narrows to a 340px column

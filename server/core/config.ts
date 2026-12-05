@@ -15,8 +15,9 @@ export type Area = {
   /** Where a T3 session in this Bereich runs (host id from sessions.t3, a folder there, optionally a fresh
    *  worktree off a ref). The browser only ever names the Bereich. */
   t3?: { host: string; folder: string; worktree?: string };
-  /** The Hermes profile whose memory, crons and skills show beside this Bereich. */
-  hermes?: { profile: string };
+  /** Its folder in the Obsidian vaults (/ops is the source of truth), relative to ~/vaults, e.g.
+   *  "mosesgdev/projekte/acme". Default: mosesgdev/projekte/<id or label> when that exists. */
+  vault?: string;
 };
 export type Community = { id: string; label: string; relay: string; logo?: string };
 export type Mailbox = { id: string; label: string; email: string; account: string; area: string; mode: "live" | "bundle" | "hidden" };

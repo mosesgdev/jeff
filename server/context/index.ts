@@ -1,12 +1,16 @@
 // What Jeff knows around a conversation, from real sources only:
-//   GET /api/context?area=<id>   memory, crons and skills of the Hermes profile behind the Bereich (Jeff's own
-//                                profile for the Jeff page), plus the next appointments from Google Calendar.
+//   GET /api/context?area=<id>   the Bereich's notes and memory from the Obsidian vaults (/ops is the source of
+//                                truth; a Bereich is a #channel, not a Hermes profile), its next appointments from
+//                                Google Calendar, and on the Jeff page the /ops backlog plus Jeff's own memory,
+//                                crons and skills (the one Hermes behind every channel).
+//   GET /api/vault/note?path=    one vault note, read-only (the side column opens it in place).
 //   GET /api/sessions/:id/agents the subagents a Hermes session spawned (Hermes' state.db, read-only).
-// Everything here is read-only. A source that is not set up gives an empty list, never a made-up one.
+// Everything here is read-only: the vaults are written on Mini 2 only. A source that is not there gives
+// null or an empty list, never a made-up one.
 import { execFile } from "node:child_process";
-import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { basename, join, relative, sep } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { config } from "../core/config.ts";
 import { HttpError, route } from "../core/http.ts";
@@ -15,11 +19,107 @@ import { sessionList } from "../sessions/index.ts";
 
 const HERMES = () => process.env.HERMES_ROOT ?? join(homedir(), ".hermes");
 const homeOf = (profile: string) => (profile === DEFAULT_PROFILE ? HERMES() : /^[\w.-]+$/.test(profile) ? join(HERMES(), "profiles", profile) : null);
+const VAULTS = () => process.env.JEFF_VAULTS ?? join(homedir(), "vaults");
+const OPS = "mosesgdev/ops";
 
-/** The Hermes profile whose memory and crons belong to a Bereich ("" = the Jeff page: Jeff's own profile). */
-function profileFor(area: string): string | null {
-  if (!area) return DEFAULT_PROFILE;
-  return config().areas.find((a) => a.id === area)?.hermes?.profile ?? null;
+// ---- vault (Obsidian, read-only) ----
+const slug = (s: string) => s.toLowerCase().normalize("NFKD").replace(/[^\w]+/g, "-").replace(/^-|-$/g, "");
+const relOk = (rel: string) => !!rel && !rel.startsWith("/") && !rel.split(/[\\/]/).includes("..");
+
+/** The vault folder of a Bereich ("" = the Jeff page: /ops). `want` is where it should be when it is missing. */
+function vaultOf(area: string): { dir: string | null; want: string } {
+  if (!area) return { dir: existsSync(join(VAULTS(), OPS)) ? OPS : null, want: OPS };
+  const a = config().areas.find((x) => x.id === area);
+  const cands = a?.vault ? [a.vault] : [`mosesgdev/projekte/${area}`, ...(a ? [`mosesgdev/projekte/${slug(a.label)}`] : [])];
+  return { dir: cands.find((c) => relOk(c) && existsSync(join(VAULTS(), c))) ?? null, want: cands[0] };
+}
+
+export type Note = { path: string; title: string; updated: number };
+const SKIP = new Set(["archive", "_archiv", "archiv", "daily", "logs", "log", "inbox", "_inbox", "memory", "claude-memory", "node_modules", "attachments", "assets"]);
+const titleOf = (f: string) => basename(f).replace(/\.md$/i, "");
+
+/** The Bereich's notes: context/README first, then the most recently changed. */
+function notes(dir: string): Note[] {
+  const root = join(VAULTS(), dir);
+  const out: Note[] = [];
+  const walk = (d: string, depth: number) => {
+    let names: string[] = [];
+    try {
+      names = readdirSync(d);
+    } catch {
+      return;
+    }
+    for (const n of names) {
+      if (n.startsWith(".") || n.startsWith("_")) continue;
+      const p = join(d, n);
+      let st;
+      try {
+        st = statSync(p);
+      } catch {
+        continue;
+      }
+      if (st.isDirectory()) {
+        if (depth < 3 && !SKIP.has(n.toLowerCase())) walk(p, depth + 1);
+      } else if (/\.md$/i.test(n) && !/^(AGENTS|CLAUDE)\.md$/.test(n)) out.push({ path: relative(VAULTS(), p), title: titleOf(n), updated: st.mtimeMs });
+    }
+  };
+  walk(root, 1);
+  const first = (x: Note) => (/^(context|readme|home)$/i.test(x.title) && !x.path.slice(dir.length + 1).includes(sep) ? 0 : 1);
+  return out.sort((a, b) => first(a) - first(b) || b.updated - a.updated).slice(0, 40);
+}
+
+export type MemoryEntry = { title: string; hook?: string; path?: string };
+/** The Bereich's memory in the vault: the MEMORY.md index of memory/ (or claude-memory/), else its files. */
+function vaultMemory(dir: string): MemoryEntry[] | null {
+  for (const sub of ["memory", "claude-memory"]) {
+    const d = join(VAULTS(), dir, sub);
+    if (!existsSync(d)) continue;
+    const idx = join(d, "MEMORY.md");
+    const out: MemoryEntry[] = [];
+    if (existsSync(idx)) {
+      for (const m of readFileSync(idx, "utf8").matchAll(/^\s*[-*]\s*\[([^\]]+)\]\(([^)]+\.md)\)\s*(?:[—–:-]+\s*(.*))?$/gm)) {
+        const rel = join(dir, sub, decodeURIComponent(m[2]));
+        if (relOk(m[2]) && existsSync(join(VAULTS(), rel))) out.push({ title: m[1].trim(), hook: m[3]?.trim() || undefined, path: rel });
+      }
+    }
+    if (!out.length) {
+      for (const n of readdirSync(d).filter((n) => /\.md$/i.test(n) && !/^(MEMORY|_ABOUT|AGENTS|CLAUDE)\.md$/i.test(n)))
+        out.push({ title: titleOf(n).replace(/^(project|reference|feedback|fix|handoff)_/, "").replace(/[-_]/g, " "), path: join(dir, sub, n) });
+    }
+    return out;
+  }
+  return null;
+}
+
+/** The open points of /ops (offen.md): one entry per top-level list item, bold and links stripped. */
+function offen(): string[] | null {
+  const f = join(VAULTS(), OPS, "offen.md");
+  if (!existsSync(f)) return null;
+  return readFileSync(f, "utf8")
+    .split("\n")
+    .filter((l) => /^(\d+\.|[-*])\s+/.test(l) && !/erledigt/i.test(l))
+    .map((l) =>
+      l
+        .replace(/^(\d+\.|[-*])\s+/, "")
+        .replace(/\*\*|__|`/g, "")
+        .replace(/\[\[([^\]|]+\|)?([^\]]+)\]\]/g, "$2")
+        .trim(),
+    )
+    .filter(Boolean);
+}
+
+function readNote(rel: string) {
+  if (!relOk(rel) || !/\.md$/i.test(rel)) throw new HttpError(400, "not a note");
+  const root = realpathSync(VAULTS());
+  let f: string;
+  try {
+    f = realpathSync(join(root, rel));
+  } catch {
+    throw new HttpError(404, "no such note");
+  }
+  if (!f.startsWith(root + sep)) throw new HttpError(400, "outside the vaults");
+  const text = readFileSync(f, "utf8").replace(/^---\n[\s\S]*?\n---\n/, "");
+  return { path: rel, title: titleOf(f), text: text.slice(0, 200_000), updated: statSync(f).mtimeMs };
 }
 
 // ---- memory ----
@@ -198,18 +298,23 @@ function subagents(native: string, profile: string): SubAgent[] {
 export function contextRoutes() {
   route("GET", "/api/context", async (req) => {
     const area = req.query.get("area") ?? "";
-    const profile = profileFor(area);
-    const home = profile ? homeOf(profile) : null;
+    const v = vaultOf(area);
+    const jeff = area ? null : HERMES(); // Jeff's own memory, crons and skills belong to the Jeff page only
     const cal = await meetings(area).catch(() => null);
+    const own: MemoryEntry[] | null = jeff ? memory(jeff).map((t) => ({ title: t })) : null;
     return {
-      profile,
-      memory: home ? memory(home) : null,
-      crons: home ? crons(home) : null,
-      skills: home ? skills(home) : null,
+      vault: v.dir,
+      vaultWant: v.want,
+      offen: area ? null : offen(),
+      notes: v.dir ? notes(v.dir) : null,
+      memory: area ? (v.dir ? vaultMemory(v.dir) : null) : own,
+      crons: jeff ? crons(jeff) : null,
+      skills: jeff ? skills(jeff) : null,
       meetings: cal?.list ?? null,
       meetingsError: cal?.error ?? null,
     };
   });
+  route("GET", "/api/vault/note", (req) => readNote(req.query.get("path") ?? ""));
   route("GET", "/api/sessions/:id/agents", (req) => {
     const s = sessionList().find((x) => x.id === req.params.id);
     if (!s) throw new HttpError(404, "unknown session");
