@@ -1,0 +1,25 @@
+<!doctype html>
+<html><head><meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<style>
+html,body{margin:0;height:100%;background:transparent;overflow:hidden;-webkit-user-select:none;-webkit-tap-highlight-color:transparent}
+body{display:flex;align-items:center;justify-content:center}
+.rd-jav{position:relative;display:inline-flex}
+.rd-jav>canvas{position:absolute;inset:0;width:100%;height:100%}
+</style></head>
+<body>
+<span class="rd-jav" id="j" data-jk="jeff" data-jm="idle"></span>
+<script src="jeffAvatar.js"></script>
+<script>
+// Swift calls jeff(mode, dark, size). The figure fills the view.
+window.jeff = function (mode, dark, size) {
+  var el = document.getElementById('j');
+  document.body.className = dark ? 'dark' : '';
+  if (String(size) !== el.dataset.sz) {
+    el.dataset.sz = size; el.style.width = el.style.height = size + 'px';
+    var c = el.querySelector('canvas'); if (c) c.remove();
+  }
+  el.dataset.jm = mode;
+  JAV.req();
+};
+</script>
+</body></html>

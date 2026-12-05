@@ -5,7 +5,6 @@ import SwiftUI
 struct SessionsView: View {
   @Environment(Store.self) private var store
   var body: some View {
-    NavigationStack {
       List {
         ForEach(groups, id: \.0) { title, list in
           Section(title) {
@@ -21,7 +20,6 @@ struct SessionsView: View {
       .navigationTitle("Sessions")
       .navigationDestination(for: String.self) { SessionView(id: $0) }
       .refreshable { await store.refresh() }
-    }
   }
 
   var groups: [(String, [Session])] {
@@ -70,6 +68,7 @@ struct SessionView: View {
   @State private var text = ""
   @State private var busy = false
   @State private var error: String?
+  @FocusState private var typing: Bool
 
   var body: some View {
     if let s = store.sessions.first(where: { $0.id == id }) {
@@ -125,7 +124,7 @@ struct SessionView: View {
         }
       }
       .safeAreaInset(edge: .bottom) {
-        Composer(text: $text, placeholder: s.state == .waiting && !s.isApproval ? "Antworten" : "Nachricht an Jeff", busy: busy) {
+        Composer(text: $text, placeholder: s.state == .waiting && !s.isApproval ? "Antworten" : "Nachricht an Jeff", busy: busy, focus: $typing) {
           let t = text
           run { try await store.send(s, t); text = "" }
         }
@@ -149,11 +148,13 @@ struct Composer: View {
   @Binding var text: String
   let placeholder: String
   var busy = false
+  var focus: FocusState<Bool>.Binding
   let send: () -> Void
   var body: some View {
     HStack(spacing: 8) {
       TextField(placeholder, text: $text, axis: .vertical)
         .lineLimit(1...5)
+        .focused(focus)
         .font(T.ui)
       Button(action: send) {
         Image(systemName: "arrow.up").font(.system(size: 14, weight: .semibold))

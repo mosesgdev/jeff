@@ -3,10 +3,7 @@ import SwiftUI
 
 struct EingangView: View {
   @Environment(Store.self) private var store
-  @State private var settings = false
-
   var body: some View {
-    NavigationStack {
       List {
         Section {
           Greeting()
@@ -35,14 +32,6 @@ struct EingangView: View {
       .navigationDestination(for: String.self) { SessionView(id: $0) }
       .navigationDestination(for: MailThread.self) { MailThreadView(thread: $0) }
       .refreshable { await store.refresh() }
-      .toolbar {
-        ToolbarItem(placement: .topBarTrailing) {
-          Button { settings = true } label: { Image(systemName: "gearshape") }
-            .accessibilityLabel("Einstellungen")
-        }
-      }
-      .sheet(isPresented: $settings) { SettingsView() }
-    }
   }
 }
 

@@ -17,6 +17,26 @@ import { HermesHarness } from "./hermes.ts";
 import { T3Harness } from "./t3.ts";
 import { cleanLine } from "./preview.ts";
 import { storedMessages } from "../hermes/rest.ts";
+import { gatewayClient } from "../hermes/client.ts";
+import { stripNote } from "../hermes/note.ts";
+
+const textOf = (c: unknown): string => (typeof c === "string" ? c : Array.isArray(c) ? c.map((p: any) => p?.text ?? "").join("") : "");
+
+/** A Hermes session's turns from the gateway: each user message, then everything Jeff said until the next
+ *  one as one answer (tool calls and thoughts left out). */
+async function gatewayMessages(native: string, profile?: string): Promise<{ role: "user" | "assistant"; text: string }[]> {
+  const r = await gatewayClient(profile || undefined).rpc<any>("session.resume", { session_id: native });
+  const out: { role: "user" | "assistant"; text: string }[] = [];
+  for (const m of (r.messages ?? []) as any[]) {
+    if (m.display_kind) continue;
+    const t = stripNote(textOf(m.content)).trim();
+    if (!t || (m.role !== "user" && m.role !== "assistant")) continue;
+    const last = out[out.length - 1];
+    if (m.role === "assistant" && last?.role === "assistant") last.text += "\n\n" + t;
+    else out.push({ role: m.role, text: t });
+  }
+  return out;
+}
 import { sessionKey, type Harness, type SessionRecord, type StartRequest } from "./types.ts";
 
 const file = new JsonFile<{ sessions: Record<string, SessionRecord> }>("sessions.json", { sessions: {} });
@@ -288,6 +308,8 @@ export function sessionRoutes() {
   route("GET", "/api/sessions/:id/messages", async (req) => {
     const { s } = byId(req.params.id);
     if (s.harness !== "hermes") return { messages: null };
+    // The gateway (as the Mac's chat does) when there is no REST key; same turns, Jeff's note removed.
+    if (!process.env[config().hermes.apiKeyEnv]) return { messages: await gatewayMessages(s.native, (s as { profile?: string }).profile) };
     return { messages: await storedMessages(s.native) };
   });
 
