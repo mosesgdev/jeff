@@ -1044,10 +1044,11 @@
 .rd .rd-swq.round {
   border-radius: 50%;
 }
-/* A Bereich logo: on the raised surface with a hairline ring, never on the Bereich colour, so a dark or
-   transparent logo reads in both modes. The image is contained, a little inset, so a circle never cuts it. */
+/* A Bereich logo: on a white tile with a hairline ring in both modes (brand logos are drawn for light
+   ground; a black letter would vanish on dark), never on the Bereich colour. The image is contained, a
+   little inset, so a circle never cuts it. */
 .rd .rd-swq.lg {
-  background: var(--raise);
+  background: #fff;
   box-shadow: inset 0 0 0 1px var(--hair);
 }
 .rd .rd-swq > img {

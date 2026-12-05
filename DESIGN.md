@@ -268,7 +268,7 @@ drop, PNG/SVG/JPEG/WebP/GIF up to 2 MB), its display name and its colour (the pa
 They are stored on the server (mini1 `data/areas.json`, `data/area-logos/`), so every device shows the same
 Bereich; the config's label stays the key for the vault folder. A logo replaces the colour block wherever the
 Bereich's mark shows (`Swatch` with `logo`: the rail, 24px round when collapsed and 18px open, the page
-header at 24px, session rows, tags and area lines). It sits on `--raise` with a hairline ring, never on the
+header at 24px, session rows, tags and area lines). It sits on a white tile with a hairline ring in both modes, never on the
 Bereich colour, and without a logo, or when it fails to load, the colour block stays.
 
 Aussehen is a side feature: no page header shows a button for it. It opens from a Bereich's right-click
