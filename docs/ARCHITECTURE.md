@@ -174,3 +174,14 @@ beside Hermes. Default in a Bereich is Hermes; T3 only on "In T3 starten".
 
 the predecessor's sales, ads, fleet, X replies, clips, Cloudflare, live view, moves, changes, Slack, plugins,
 Vercel board, iOS/mobile/capture/Tauri apps, the old app frame and sidebar, and the legacy CSS.
+
+## Browser: decisions from Alex (5 Dec 2026)
+
+- **1Password is required.** First try the 1Password extension through `session.loadExtension`. It
+  depends on native messaging to the desktop app, which Electron may not support. If it doesn't work,
+  fall back to 1Password's own autofill for Mac apps, and verify it in the Jeff window.
+- **DRM video (Netflix, Spotify web) is not needed.** Keep the stock Electron build.
+- **Bring cache and logins over from Dia on the MacBook.** Dia is Chromium-based. Import its cookies
+  (and with them the logged-in sessions) into `persist:jeff-browser`, once and on Alex's click. The
+  cookies are encrypted with the "Dia Safe Storage" Keychain key, so macOS asks Alex to allow it.
+  Passwords come from 1Password, not from Dia. The HTTP cache is not worth copying.
