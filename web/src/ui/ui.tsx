@@ -12,7 +12,7 @@ import {
   UserMultipleIcon, WhatsappIcon, SidebarRightIcon, BrainIcon, Clock01Icon, MagicWand01Icon, UserGroupIcon,
   MailReplyAll01Icon, ArrowTurnForwardIcon, PencilEdit02Icon, SparklesIcon, Upload01Icon, Image01Icon,
 } from "@hugeicons/core-free-icons";
-import { record, startLive, stopLive, useLive } from "../lib/gptlive.ts";
+import { startLive, stopLive, useLive } from "../lib/gptlive.ts";
 import { composerOf, dropOffer, editQuote, offerSender, quotesFor, replyToOffer, removeQuote, takeOffer, takeQuotes, useOffer, useQuotes, withQuotes } from "../lib/quotes.ts";
 import { clipToFile, shell, type ClipEntry, type ShellApi } from "../lib/api.ts";
 import { JAV } from "./jeffAvatar.ts";
@@ -282,53 +282,6 @@ export function JeffAvatar({ k, size, mode = "idle", frozen, badge, style }: { k
   );
 }
 
-/* ---------- voice input ---------- */
-/** Dictation: the mic records, OpenAI (through the server, lib/gptlive.ts) writes it down. Works in the Mac
- *  app and the browser alike (the browser's own speech recognition does not run in Electron). */
-export function useDictation(onText: (t: string) => void) {
-  const [rec, setRec] = useState<{ t0: number } | null>(null);
-  const [note, setNote] = useState<string | null>(null);
-  const r = useRef<{ stop: (keep: boolean) => Promise<string> } | null>(null);
-  const start = () => {
-    setNote(null);
-    setRec({ t0: Date.now() });
-    record()
-      .then((x) => (r.current = x))
-      .catch(() => (setRec(null), setNote("Kein Zugriff auf das Mikrofon.")));
-  };
-  const stop = (keep: boolean) => {
-    const x = r.current;
-    r.current = null;
-    setRec(null);
-    if (!x) return;
-    if (keep) setNote("Schreibt mit …");
-    x.stop(keep).then(
-      (t) => (setNote(null), t.trim() && onText(t.trim())),
-      (e: Error) => setNote(e.message || "Diktieren hat nicht geklappt."),
-    );
-  };
-  useEffect(() => () => void r.current?.stop(false), []);
-  useEffect(() => {
-    if (!note || note === "Schreibt mit …") return;
-    const t = setTimeout(() => setNote(null), 6000);
-    return () => clearTimeout(t);
-  }, [note]);
-  return { rec, note, start, stop };
-}
-
-function RecTime({ t0 }: { t0: number }) {
-  const [, tick] = useState(0);
-  useEffect(() => {
-    const i = setInterval(() => tick((n) => n + 1), 250);
-    return () => clearInterval(i);
-  }, []);
-  const n = Math.floor((Date.now() - t0) / 1000);
-  return (
-    <span className="rd-num" style={{ color: "var(--ink3)" }}>
-      {Math.floor(n / 60)}:{String(n % 60).padStart(2, "0")}
-    </span>
-  );
-}
 
 /** Every composer: field, voice input, send. Same shape everywhere (40 high, radius 20). */
 export function Composer({
@@ -415,14 +368,8 @@ export function Composer({
     const offPaste = clip.onPasteFiles(() => mine() && clip.pasteFiles().then((fs) => fs.length && onFilesRef.current(fs.map(clipToFile))));
     return () => (offKey?.(), offPaste());
   }, [clip]);
-  const dict = useDictation((t) => {
-    const v = valRef.current.trim();
-    onChange((v ? v + " " : "") + t);
-    requestAnimationFrame(() => ref.current?.focus());
-  });
   const submit = (e?: FormEvent) => {
     e?.preventDefault();
-    if (dict.rec) dict.stop(true);
     const v = value.trim();
     const quoted = quotes.length > 0;
     if (stop && !v && !canSend && !quoted) return stop();
@@ -430,11 +377,7 @@ export function Composer({
     onSend(withQuotes(v, quoted ? takeQuotes(cid) : []));
   };
   const onKey = (e: KeyboardEvent) => {
-    if (e.key === "Escape" && dict.rec) {
-      e.preventDefault();
-      e.stopPropagation();
-      dict.stop(false);
-    } else if (multiline && e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+    if (multiline && e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
       e.preventDefault();
       submit();
     }
@@ -483,28 +426,17 @@ export function Composer({
       {liveHere && liveNow && <LivePanel s={liveNow} />}
       {above}
       {clip && clipOpen && <ClipPicker api={clip} canFiles={!!onFiles} onClose={() => (setClipOpen(false), ref.current?.focus())} onText={insert} onFiles={takeFiles} />}
-      <div className={cx("rd-pill", lift && "lift", dict.rec && "rec", pillClass)}>
+      <div className={cx("rd-pill", lift && "lift", pillClass)}>
         {attach && <IconButton icon="plus" label="Anhängen" round onClick={attach} />}
-        {clip && !dict.rec && <IconButton icon="clipboard" label="Zwischenablage (⌘⇧V)" round on={clipOpen} data-cliptoggle="" onClick={() => ((lastComposer = me.current), setClipOpen((o) => !o))} />}
-        {dict.rec ? (
-          <span className="rd-vrec" role="status">
-            <span className="rd-vmeter" aria-hidden="true">
-              <i />
-              <i />
-              <i />
-              <i />
-              <i />
-            </span>
-            <RecTime t0={dict.rec.t0} />
-          </span>
-        ) : multiline ? (
+        {clip && <IconButton icon="clipboard" label="Zwischenablage (⌘⇧V)" round on={clipOpen} data-cliptoggle="" onClick={() => ((lastComposer = me.current), setClipOpen((o) => !o))} />}
+        {multiline ? (
           <textarea rows={1} {...common} />
         ) : (
           <input {...common} />
         )}
-        {chip && !dict.rec && <span className="rd-tag mono">{chip}</span>}
-        {tool && !dict.rec && tool}
-        {live && !dict.rec && (
+        {chip && <span className="rd-tag mono">{chip}</span>}
+        {tool && tool}
+        {live && (
           <button
             type="button"
             className={cx("rd-mic", "rd-livebtn", liveHere && "on")}
@@ -515,14 +447,11 @@ export function Composer({
             <Icon name="wave" size={15} />
           </button>
         )}
-        <button type="button" className="rd-mic" aria-label={dict.rec ? "Aufnahme beenden" : "Diktieren"} data-tip={dict.rec ? "Aufnahme beenden" : "Diktieren"} onClick={() => (dict.rec ? dict.stop(true) : dict.start())}>
-          <IconSwap on={!!dict.rec} a={<Icon name="stop" size={14} />} b={<Icon name="mic" size={14} />} />
-        </button>
         <button type="submit" className="rd-send" aria-label={stopping ? "Stoppen" : "Senden"} data-tip={stopping ? "Stoppen" : undefined} disabled={disabled}>
           {stopping ? <Icon name="stop" size={12} /> : <Icon name="up" size={14} stroke={1.8} />}
         </button>
       </div>
-      {(dict.note || meta) && <div className="rd-meta">{dict.note ?? meta}</div>}
+      {meta && <div className="rd-meta">{meta}</div>}
     </form>
   );
 }

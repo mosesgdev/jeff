@@ -1,13 +1,11 @@
-// GPT Live and dictation through OpenAI. The key (JEFF_OPENAI_KEY, loaded by scripts/serve.sh from
-// 1Password) stays on mini1: the page sends audio here to be transcribed, and for a live conversation it
-// sends its WebRTC offer here; this server opens the GPT-Live session with OpenAI and hands back the answer
+// GPT Live (calling Jeff) through OpenAI. The key (JEFF_OPENAI_KEY, loaded by scripts/serve.sh from
+// 1Password) stays on mini1: for a live conversation the page sends its WebRTC offer here; this server opens the GPT-Live session with OpenAI and hands back the answer
 // SDP. The voice model delegates every real question to Jeff (client delegation): the page asks Jeff's
 // Hermes session and speaks his answer (web/src/lib/gptlive.ts).
 import { HttpError, route } from "../core/http.ts";
 
 const API = "https://api.openai.com/v1";
 const LIVE_MODEL = process.env.JEFF_LIVE_MODEL ?? "gpt-live-1.1";
-const STT_MODELS = ["gpt-transcribe", "gpt-4o-transcribe"];
 
 function key() {
   const k = (process.env.JEFF_OPENAI_KEY ?? "").trim();
@@ -32,31 +30,6 @@ const LIVE_INSTRUCTIONS = `Du bist die Stimme von Jeff, dem persönlichen Assist
 - Wenn Jeff etwas fragt oder eine Entscheidung braucht, stelle Alex genau diese Frage.`;
 
 export function voiceRoutes() {
-  /** Dictation: raw audio in (webm/ogg/mp4/wav), text out. */
-  route("POST", "/api/voice/transcribe", async (req) => {
-    const k = key();
-    const chunks: Buffer[] = [];
-    for await (const c of req) chunks.push(c as Buffer);
-    const audio = Buffer.concat(chunks);
-    if (audio.length < 800) return { text: "" };
-    const type = req.query.get("type") || "audio/webm";
-    const ext = type.includes("mp4") ? "m4a" : type.includes("ogg") ? "ogg" : type.includes("wav") ? "wav" : "webm";
-    let last: Response | null = null;
-    for (const model of STT_MODELS) {
-      const form = new FormData();
-      form.append("model", model);
-      form.append("file", new Blob([audio], { type }), `diktat.${ext}`);
-      const lang = req.query.get("lang");
-      if (lang) form.append("language", lang);
-      const r = await fetch(`${API}/audio/transcriptions`, { method: "POST", headers: { Authorization: `Bearer ${k}` }, body: form, signal: AbortSignal.timeout(120_000) });
-      if (r.ok) return { text: String(((await r.json()) as { text?: string }).text ?? "").trim() };
-      last = r;
-      // Try the next model only when this one is unknown here.
-      if (r.status !== 404 && r.status !== 400) break;
-    }
-    throw await openaiError(last!);
-  });
-
   /** A GPT-Live conversation: the page's WebRTC offer in, OpenAI's answer out. */
   route("POST", "/api/voice/live", async (req) => {
     const k = key();

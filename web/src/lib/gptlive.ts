@@ -1,7 +1,7 @@
 // GPT Live: a spoken conversation with Jeff. OpenAI's live voice model (gpt-live-1.1) listens and speaks
 // over WebRTC; whenever something needs knowing or doing it delegates, and we hand that to Jeff (his Hermes
-// session) and give the voice his answer to say. The key stays on mini1 (server/voice). Also dictation:
-// record, send to the server, get the text back.
+// session) and give the voice his answer to say. The key stays on mini1 (server/voice).
+// Dictation is not here: Hex (local, on the Mac) types into any field by its hotkey.
 import { useSyncExternalStore } from "react";
 import { post } from "./api.ts";
 
@@ -131,34 +131,4 @@ export function stopLive() {
   stopFn?.();
   stopFn = null;
   if (state) put(null);
-}
-
-/* ---------- dictation ---------- */
-/** Records from the mic until stop(); then the server transcribes it (OpenAI). */
-export async function record(): Promise<{ stop: (keep: boolean) => Promise<string> }> {
-  const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
-  const type = ["audio/webm;codecs=opus", "audio/webm", "audio/mp4", "audio/ogg"].find((t) => MediaRecorder.isTypeSupported(t)) ?? "";
-  const rec = new MediaRecorder(stream, type ? { mimeType: type } : undefined);
-  const parts: Blob[] = [];
-  rec.ondataavailable = (e) => e.data.size && parts.push(e.data);
-  rec.start(1000);
-  return {
-    stop: (keep) =>
-      new Promise((ok, bad) => {
-        rec.onstop = async () => {
-          stream.getTracks().forEach((t) => t.stop());
-          if (!keep) return ok("");
-          const blob = new Blob(parts, { type: rec.mimeType || "audio/webm" });
-          try {
-            const r = await fetch(`/api/voice/transcribe?type=${encodeURIComponent(blob.type.split(";")[0])}`, { method: "POST", body: blob, headers: { "Content-Type": "application/octet-stream" } });
-            const d = await r.json().catch(() => ({}));
-            if (!r.ok) throw new Error(d.error ?? `HTTP ${r.status}`);
-            ok(String(d.text ?? ""));
-          } catch (e) {
-            bad(e);
-          }
-        };
-        rec.state !== "inactive" ? rec.stop() : rec.onstop?.(new Event("stop"));
-      }),
-  };
 }
