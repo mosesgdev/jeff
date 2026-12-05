@@ -1036,6 +1036,11 @@
   height: 20px;
   border-radius: 6px;
 }
+.rd .rd-swq.s22 {
+  width: 22px;
+  height: 22px;
+  border-radius: 7px;
+}
 .rd .rd-swq.s24 {
   width: 24px;
   height: 24px;
@@ -1058,8 +1063,9 @@
   object-fit: contain;
   border-radius: inherit;
 }
+/* In a circle the logo needs more air: the corners of its box fall outside the circle. */
 .rd .rd-swq.round > img {
-  padding: 12%;
+  padding: 20%;
 }
 
 /* ---------- Status ---------- */

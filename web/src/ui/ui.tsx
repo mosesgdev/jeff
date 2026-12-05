@@ -140,7 +140,7 @@ export const WorkDot = ({ color }: { color?: string }) => <span className="rd-wd
 export const Kbd = ({ children }: { children: ReactNode }) => <span className="rd-kbd">{children}</span>;
 /** A Bereich's mark: its logo when it has one (set in the Bereich's settings), else its colour block. A
  *  logo that fails to load falls back to the colour. `round` for the collapsed rail (a circle in a circle). */
-export function Swatch({ color, logo, size = 16, round, children }: { color: string; logo?: string | null; size?: 24 | 20 | 18 | 16 | 12 | 10; round?: boolean; children?: ReactNode }) {
+export function Swatch({ color, logo, size = 16, round, children }: { color: string; logo?: string | null; size?: 24 | 22 | 20 | 18 | 16 | 12 | 10; round?: boolean; children?: ReactNode }) {
   const [bad, setBad] = useState<string | null>(null);
   const img = logo && bad !== logo ? logo : null;
   return (
