@@ -93,6 +93,14 @@
   overflow: hidden;
   position: relative;
 }
+/* Concentric corners: item radius = pill radius - pill padding. Collapsed: circles in a capsule (26 = 18 + 8);
+   open: 12px rows in an 18px pill (18 = 12 + 6). */
+.rd .rd-rail.c .rd-rpill .rd-ri {
+  border-radius: 50%;
+}
+.rd .rd-rail:not(.c) .rd-rpill .rd-nv {
+  border-radius: 12px;
+}
 .rd .rd-ruser {
   flex: none;
   display: flex;

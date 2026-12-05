@@ -8,12 +8,23 @@ import { bgSource, dims, drawFit, guardOf, lookOf, setGuard, SOLID_VEIL, type Lo
 const mk = (w: number, h: number) => Object.assign(document.createElement("canvas"), { width: w, height: h });
 const RM = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 
+/** CSS colour → [r, g, b]. */
+function rgbOf(col: string): [number, number, number] {
+  const x = mk(1, 1).getContext("2d", { willReadFrequently: true })!;
+  x.fillStyle = col;
+  x.fillRect(0, 0, 1, 1);
+  const d = x.getImageData(0, 0, 1, 1).data;
+  return [d[0], d[1], d[2]];
+}
+
+// Halftone, drawn per pixel into an ImageData (dots, lines or a grid on a rotated cell lattice, 1px soft
+// edge). It used to build one Path2D with a sub-path per cell: on a large window that is hundreds of
+// thousands of path calls and blocked the app for about ten seconds on every change.
 function halftone(x: CanvasRenderingContext2D, el: CanvasImageSource, ap: Look, W: number, H: number, dpr: number, ink: string, paper: string) {
-  // At most ~420 cells across the diagonal: small dots on a big window otherwise mean several hundred
-  // thousand paths per redraw, which blocked the app for seconds on every slider step.
-  const cell = Math.max(Math.max(2, ap.dot) * dpr, Math.hypot(W, H) / 420);
+  const cell = Math.max(2, ap.dot) * dpr;
   const a = (ap.ang * Math.PI) / 180;
   const con = ap.con / 100;
+  // luminance grid: two samples per cell
   const lw = Math.max(16, Math.round((W / cell) * 2));
   const lh = Math.max(10, Math.round((H / cell) * 2));
   const l = mk(lw, lh);
@@ -24,54 +35,58 @@ function halftone(x: CanvasRenderingContext2D, el: CanvasImageSource, ap: Look, 
   drawFit(lx, el, lw, lh, ap.fit, ap.fx, ap.fy, lw / innerWidth);
   lx.filter = "none";
   const d = lx.getImageData(0, 0, lw, lh).data;
-  x.fillStyle = paper;
-  x.fillRect(0, 0, W, H);
-  const Ls: number[] = [];
-  for (let i = 0; i < d.length; i += 16) Ls.push(0.2126 * d[i] + 0.7152 * d[i + 1] + 0.0722 * d[i + 2]);
-  Ls.sort((m, n) => m - n);
+  const L = new Float32Array(lw * lh);
+  for (let i = 0, o = 0; i < L.length; i++, o += 4) L[i] = 0.2126 * d[o] + 0.7152 * d[o + 1] + 0.0722 * d[o + 2];
+  const Ls = Array.from(L.filter((_, i) => i % 4 === 0)).sort((m, n) => m - n);
   const lo = Ls[(Ls.length * 0.03) | 0];
   const hi = Ls[(Ls.length * 0.97) | 0];
   const rg = Math.max(40, hi - lo);
   const mid = (lo + hi) / 2;
-  const P = new Path2D();
+  const [ir, ig, ib] = rgbOf(ink);
+  const [pr, pg, pb] = rgbOf(paper);
   const c = Math.cos(a);
   const sn = Math.sin(a);
-  const R = Math.hypot(W, H) / 2 + cell;
   const cx = W / 2;
   const cy = H / 2;
-  const T = Math.PI * 2;
-  for (let v = -R; v < R; v += cell)
-    for (let u = -R; u < R; u += cell) {
-      const X = cx + u * c - v * sn;
-      const Y = cy + u * sn + v * c;
-      if (X < -cell || Y < -cell || X > W + cell || Y > H + cell) continue;
-      const xi = Math.min(lw - 1, Math.max(0, ((X / W) * lw) | 0));
-      const yi = Math.min(lh - 1, Math.max(0, ((Y / H) * lh) | 0));
-      const o = (yi * lw + xi) * 4;
-      const k = Math.min(1, Math.max(0, ((mid - (0.2126 * d[o] + 0.7152 * d[o + 1] + 0.0722 * d[o + 2])) / rg) * con + 0.5));
-      if (k < 0.03) continue;
-      if (ap.shape === "dot") {
-        const r = Math.sqrt(k) * cell * 0.62;
-        P.moveTo(X + r, Y);
-        P.arc(X, Y, r, 0, T);
-      } else {
-        const hw = ap.shape === "line" ? cell / 2 + 0.5 : Math.sqrt(k) * cell * 0.5;
-        const hh = ap.shape === "line" ? k * cell * 0.48 : hw;
-        const q = [
-          [-hw, -hh],
-          [hw, -hh],
-          [hw, hh],
-          [-hw, hh],
-        ].map(([m, n]) => [X + m * c - n * sn, Y + m * sn + n * c]);
-        P.moveTo(q[0][0], q[0][1]);
-        P.lineTo(q[1][0], q[1][1]);
-        P.lineTo(q[2][0], q[2][1]);
-        P.lineTo(q[3][0], q[3][1]);
-        P.closePath();
+  const img = x.createImageData(W, H);
+  const out = img.data;
+  const shape = ap.shape;
+  for (let Y = 0; Y < H; Y++) {
+    const dy = Y + 0.5 - cy;
+    for (let X = 0; X < W; X++) {
+      const dx = X + 0.5 - cx;
+      // into lattice space
+      const u = (dx * c + dy * sn) / cell;
+      const v = (-dx * sn + dy * c) / cell;
+      const ui = Math.round(u);
+      const vi = Math.round(v);
+      const fu = (u - ui) * cell;
+      const fv = (v - vi) * cell;
+      // cell centre back in screen space, for its tone
+      const CX = cx + ui * cell * c - vi * cell * sn;
+      const CY = cy + ui * cell * sn + vi * cell * c;
+      const xi = Math.min(lw - 1, Math.max(0, ((CX / W) * lw) | 0));
+      const yi = Math.min(lh - 1, Math.max(0, ((CY / H) * lh) | 0));
+      const k = Math.min(1, Math.max(0, ((mid - L[yi * lw + xi]) / rg) * con + 0.5));
+      let cov = 0;
+      if (k >= 0.03) {
+        let dist: number;
+        if (shape === "dot") dist = Math.hypot(fu, fv) - Math.sqrt(k) * cell * 0.62;
+        else if (shape === "line") dist = Math.abs(fv) - k * cell * 0.48;
+        else {
+          const hw = Math.sqrt(k) * cell * 0.5;
+          dist = Math.max(Math.abs(fu), Math.abs(fv)) - hw;
+        }
+        cov = dist <= -0.5 ? 1 : dist >= 0.5 ? 0 : 0.5 - dist;
       }
+      const o = (Y * W + X) * 4;
+      out[o] = pr + (ir - pr) * cov;
+      out[o + 1] = pg + (ig - pg) * cov;
+      out[o + 2] = pb + (ib - pb) * cov;
+      out[o + 3] = 255;
     }
-  x.fillStyle = ink;
-  x.fill(P);
+  }
+  x.putImageData(img, 0, 0);
 }
 
 const lin = (g: number) => (g <= 0.04045 ? g / 12.92 : Math.pow((g + 0.055) / 1.055, 2.4));
