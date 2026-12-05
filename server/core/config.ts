@@ -10,7 +10,7 @@ export const DATA = process.env.JEFF_DATA ?? join(ROOT, "data");
 /** A Bereich: one room of work or life. Its Buzz channel is the team's room, read by Jeff; sessions are
  *  private and never post there. */
 export type Area = {
-  id: string; label: string; logo?: string; buzz?: { community: string; channel: string };
+  id: string; label: string; logo?: string; color?: string; buzz?: { community: string; channel: string };
   /** Mail from these domains (or addresses) belongs here, whichever mailbox it arrived in. */
   mail?: string[];
   /** Where a T3 session in this Bereich runs (host id from sessions.t3, a folder there, optionally a fresh

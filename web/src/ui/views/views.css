@@ -388,6 +388,18 @@ body.shell-mac .rd .rd-ses-h :is(button, a, input) {
   height: 8px;
   border-radius: 50%;
 }
+.rd .rd-ndot.lg {
+  width: 12px;
+  height: 12px;
+  margin: 0 -2px;
+  border-radius: 0;
+}
+/* A Bereich logo in front of its name inside a line of text (the overview's session rows). */
+.rd .rd-inlogo {
+  display: inline-flex;
+  vertical-align: -2px;
+  margin-right: 5px;
+}
 .rd .rd-nmain {
   flex: 1;
   min-width: 0;

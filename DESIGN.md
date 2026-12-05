@@ -262,6 +262,15 @@ Glas the chosen opacity and blur, Klar none (only what the guard needs). There i
 area over the whole window. Halftone redraws wait until a slider rests and cap the dot count, so the app never stalls. The readability guard keeps secondary text at 4.5:1 by
 raising surface opacity or switching light/dark, and says "Für Lesbarkeit angepasst". New surfaces
 must read their colours from tokens so the guard and dark mode reach them.
+**Bereich settings.** A Bereich's right-click menu in the rail opens "Einstellungen …" first, then
+"Aussehen …". Einstellungen is the same floating sheet as Aussehen and holds the Bereich's logo (upload or
+drop, PNG/SVG/JPEG/WebP/GIF up to 2 MB), its display name and its colour (the palette plus an own colour).
+They are stored on the server (mini1 `data/areas.json`, `data/area-logos/`), so every device shows the same
+Bereich; the config's label stays the key for the vault folder. A logo replaces the colour block wherever the
+Bereich's mark shows (`Swatch` with `logo`: the rail, 24px round when collapsed and 18px open, the page
+header at 24px, session rows, tags and area lines). It sits on `--raise` with a hairline ring, never on the
+Bereich colour, and without a logo, or when it fails to load, the colour block stays.
+
 Aussehen is a side feature: no page header shows a button for it. It opens from a Bereich's right-click
 menu in the rail ("Aussehen …", for that Bereich), from the user menu ("Aussehen …", for the place on
 screen) and with ⌘, .

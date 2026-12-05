@@ -14,6 +14,12 @@ export interface AreaLook {
   /** The ground tint for this area's pages (light). */
   ground: string;
   groundDark: string;
+  /** Its logo (uploaded in the Bereich's settings, or from the config); none = the colour block. */
+  logo?: string | null;
+  customLogo?: boolean;
+  /** The config's own colour or the palette's, what "Zurücksetzen" returns to. */
+  baseColor?: string;
+  configLabel?: string;
   /** The repository its T3 sessions work in (folder name), if it has one. */
   repo?: string | null;
 }
@@ -27,8 +33,9 @@ const mix = (a: string, b: string, t: number) => {
 
 export function areaLooks(ws: JeffConfig): AreaLook[] {
   return ws.areas.map((a: AreaInfo, i) => {
-    const color = /^#[0-9a-f]{6}$/i.test(a.color ?? "") ? a.color! : PALETTE[i % PALETTE.length];
-    return { id: a.id, name: a.label, color, ground: mix(color, GLOBAL_GROUND, 0.07), groundDark: mix(color, DARK_GROUND, 0.06), repo: a.repo ?? null };
+    const base = PALETTE[i % PALETTE.length];
+    const color = /^#[0-9a-f]{6}$/i.test(a.color ?? "") ? a.color! : base;
+    return { id: a.id, name: a.label, color, baseColor: base, configLabel: a.configLabel ?? a.label, logo: a.logo ?? null, customLogo: !!a.customLogo, ground: mix(color, GLOBAL_GROUND, 0.07), groundDark: mix(color, DARK_GROUND, 0.06), repo: a.repo ?? null };
   });
 }
 

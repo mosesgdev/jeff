@@ -9,7 +9,7 @@ import { useContextMenu } from "../ContextMenu.tsx";
 import { useStickToBottom } from "../../lib/stick.ts";
 import type { AreaLook } from "../areas.ts";
 import type { Item } from "../eingang/model.ts";
-import { Button, Composer, Dot, Icon, IconButton, JeffAvatar, Logo, type JeffMode } from "../ui.tsx";
+import { Button, Composer, Dot, Icon, IconButton, JeffAvatar, Logo, Swatch, type JeffMode } from "../ui.tsx";
 import { Ask } from "./chat/Ask.tsx";
 import { JumpContext, ZoomImg, type Jump } from "./chat/Rich.tsx";
 import { AgentTurn, SteerTag } from "./chat/Turn.tsx";
@@ -231,7 +231,7 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
           <>
             <button type="button" className="rd-back" onClick={() => (area ? onArea(area.id) : history.back())}>
               <Icon name="left" size={14} />
-              {area && <span className="rd-swq s10" style={{ background: area.color }} />}
+              {area && <Swatch color={area.color} logo={area.logo} size={area.logo ? 16 : 10} />}
               {area?.name ?? "Zurück"}
             </button>
             <span className="rd-i4">/</span>

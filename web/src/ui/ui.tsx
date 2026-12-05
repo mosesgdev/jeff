@@ -10,7 +10,7 @@ import {
   Notification01Icon, PaintBoardIcon, PaperclipIcon, PencilEdit01Icon, PinIcon, PlayIcon, Refresh01Icon, ReplyIcon, Search01Icon,
   Settings01Icon, SidebarLeftIcon, SmileIcon, StopIcon, TerminalIcon, ThumbsDownIcon, ThumbsUpIcon, Tick02Icon, Ticket01Icon,
   UserMultipleIcon, WhatsappIcon, SidebarRightIcon, BrainIcon, Clock01Icon, MagicWand01Icon, UserGroupIcon,
-  MailReplyAll01Icon, ArrowTurnForwardIcon, PencilEdit02Icon, SparklesIcon,
+  MailReplyAll01Icon, ArrowTurnForwardIcon, PencilEdit02Icon, SparklesIcon, Upload01Icon, Image01Icon,
 } from "@hugeicons/core-free-icons";
 import { JAV } from "./jeffAvatar.ts";
 import { LOGO_NAME, LOGO_SVG } from "./logos.ts";
@@ -74,6 +74,8 @@ export const ICON = {
   forward: ArrowTurnForwardIcon,
   compose: PencilEdit02Icon,
   spark: SparklesIcon,
+  upload: Upload01Icon,
+  image: Image01Icon,
 } as const;
 export type IconName = keyof typeof ICON;
 
@@ -110,10 +112,10 @@ export function Chip({ on, className, children, type = "button", ...rest }: Butt
 }
 
 /** Read-only label: an area with its colour dot, a source, a model (mono). Clickable when onClick is given. */
-export function Tag({ color, mono, onClick, title, children }: { color?: string; mono?: boolean; onClick?: () => void; title?: string; children: ReactNode }) {
+export function Tag({ color, logo, mono, onClick, title, children }: { color?: string; logo?: string | null; mono?: boolean; onClick?: () => void; title?: string; children: ReactNode }) {
   const inner = (
     <>
-      {color && <i style={{ background: color }} />}
+      {color && (logo ? <Swatch color={color} logo={logo} size={12} /> : <i style={{ background: color }} />)}
       {children}
     </>
   );
@@ -136,11 +138,18 @@ export function Field({ className, ...rest }: InputHTMLAttributes<HTMLInputEleme
 export const Dot = ({ kind, style }: { kind?: "g" | "b" | "r"; style?: CSSProperties }) => <span className={cx("rd-dot", kind)} style={style} />;
 export const WorkDot = ({ color }: { color?: string }) => <span className="rd-wdot" style={color ? ({ "--c": color } as CSSProperties) : undefined} />;
 export const Kbd = ({ children }: { children: ReactNode }) => <span className="rd-kbd">{children}</span>;
-export const Swatch = ({ color, size = 16, children }: { color: string; size?: 16 | 12 | 10; children?: ReactNode }) => (
-  <span className={cx("rd-swq", size === 12 && "s12", size === 10 && "s10")} style={{ background: color }}>
-    {children}
-  </span>
-);
+/** A Bereich's mark: its logo when it has one (set in the Bereich's settings), else its colour block. A
+ *  logo that fails to load falls back to the colour. `round` for the collapsed rail (a circle in a circle). */
+export function Swatch({ color, logo, size = 16, round, children }: { color: string; logo?: string | null; size?: 24 | 20 | 18 | 16 | 12 | 10; round?: boolean; children?: ReactNode }) {
+  const [bad, setBad] = useState<string | null>(null);
+  const img = logo && bad !== logo ? logo : null;
+  return (
+    <span className={cx("rd-swq", size !== 16 && `s${size}`, img && "lg", round && "round")} style={img ? undefined : { background: color }}>
+      {img && <img src={img} alt="" draggable={false} onError={() => setBad(img)} />}
+      {children}
+    </span>
+  );
+}
 /** The user's own face: their Buzz profile picture through the server (config user.buzz). */
 export const ME_PICTURE = "/api/user/avatar";
 /** A picture, or the initial when there is none or it fails to load. `me` shows the user's own face. */
@@ -551,9 +560,9 @@ export function Row({ icon, title, line, on, done, onClick, isStatic, className,
   );
 }
 /** The area line under a row: colour dot, area name, the place inside it. */
-export const AreaLine = ({ color, children }: { color?: string; children: ReactNode }) => (
+export const AreaLine = ({ color, logo, children }: { color?: string; logo?: string | null; children: ReactNode }) => (
   <span className="rd-ebl">
-    {color && <i style={{ background: color }} />}
+    {color && (logo ? <Swatch color={color} logo={logo} size={12} /> : <i style={{ background: color }} />)}
     {children}
   </span>
 );

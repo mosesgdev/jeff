@@ -204,7 +204,7 @@ export function Fokus({ it, areas, user, agent, onClose, onAct, onOpen, onSessio
         <span>Bereich</span>
         <div style={{ position: "relative" }} ref={menuRef}>
           <button type="button" className="rd-bsel" aria-haspopup="listbox" aria-expanded={menu} onClick={() => setMenu(!menu)}>
-            {confArea && <Swatch color={confArea.color} size={12} />}
+            {confArea && <Swatch color={confArea.color} logo={confArea.logo} size={12} />}
             <span className="rd-sp">{confArea?.name ?? "Kein Bereich"}</span>
             <IconSwap on={menu} a={<span style={{ display: "flex", transform: "rotate(180deg)" }}><Icon name="down" size={12} /></span>} b={<Icon name="down" size={12} />} />
           </button>
@@ -212,7 +212,7 @@ export function Fokus({ it, areas, user, agent, onClose, onAct, onOpen, onSessio
             <Menu className="rd-bmenu" label="Bereich">
               {areas.map((a) => (
                 <button key={a.id} type="button" role="option" aria-selected={a.id === f.conf!.area} className="rd-mi" onClick={() => (setConf(it.id, { ...f.conf!, area: a.id }), setMenu(false))}>
-                  <Swatch color={a.color} size={12} />
+                  <Swatch color={a.color} logo={a.logo} size={12} />
                   <span className="rd-sp">{a.name}</span>
                   {a.id === f.conf!.area && <Icon name="check" size={13} />}
                 </button>
@@ -258,7 +258,7 @@ export function Fokus({ it, areas, user, agent, onClose, onAct, onOpen, onSessio
             <Logo k={it.logo} />
             <span className="rd-tr rd-sp">{it.title}</span>
             {area && (
-              <Tag color={area.color} onClick={() => (close(), onArea(area.id))} title={area.name}>
+              <Tag color={area.color} logo={area.logo} onClick={() => (close(), onArea(area.id))} title={area.name}>
                 {area.name}
               </Tag>
             )}

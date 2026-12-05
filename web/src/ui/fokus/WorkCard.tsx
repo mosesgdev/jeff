@@ -27,7 +27,7 @@ export function WorkCard({ it, s, session, areas, agent, onSession, onAct }: { i
         </span>
         {!need && <span className="rd-wst">seit {mins} min</span>}
         {a && (
-          <Tag color={a.color} onClick={open} title={`Session in ${a.name} öffnen`}>
+          <Tag color={a.color} logo={a.logo} onClick={open} title={`Session in ${a.name} öffnen`}>
             {a.name}
           </Tag>
         )}

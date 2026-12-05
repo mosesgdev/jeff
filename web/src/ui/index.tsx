@@ -18,6 +18,7 @@ import { stopSession, useSessions } from "../lib/sessions.ts";
 import { areaLooks, DARK_GROUND, GLOBAL_GROUND, type AreaLook } from "./areas.ts";
 import { Background } from "./Background.tsx";
 import { Aussehen } from "./Aussehen.tsx";
+import { BereichSettings } from "./BereichSettings.tsx";
 import { Bauteile } from "./Bauteile.tsx";
 import { BuzzPage } from "./comms/Buzz.tsx";
 import { MailPage } from "./comms/Mail.tsx";
@@ -56,6 +57,8 @@ export default function App() {
   const [err, setErr] = useState<string | null>(null);
   useEffect(() => {
     get<JeffConfig>("/api/config").then(setWs, (e) => setErr(String(e.message ?? e)));
+    // A Bereich's name, colour or logo changed (on this or another device): take the new config.
+    return onLive("config.changed", () => void get<JeffConfig>("/api/config").then(setWs, () => {}));
   }, []);
   if (err)
     return (
@@ -97,6 +100,7 @@ function Frame({ ws }: { ws: JeffConfig }) {
   useBrowserAgent();
 
   const [looksOpen, setLooksOpen] = useState(false);
+  const [settingsFor, setSettingsFor] = useState<string | null>(null);
   // Arrival animations play once when the page on screen changes, never on an in-page toggle: the stage
   // carries data-arrive for the length of the animation, and the CSS animates only under it.
   const [arrive, setArrive] = useState(true);
@@ -142,6 +146,7 @@ function Frame({ ws }: { ws: JeffConfig }) {
   const session = sessionId ? sessions.find((s) => s.id === sessionId) : undefined;
   const curArea = base.startsWith("bereich:") ? base.slice(8) : (session?.area ?? null);
   const area = areas.find((a) => a.id === curArea);
+  const settingsArea = settingsFor ? areas.find((a) => a.id === settingsFor) : undefined;
   const key = area ? area.id : "global";
 
   // Light or dark, ground tint, background and surfaces for this place, after the readability guard.
@@ -432,7 +437,13 @@ function Frame({ ws }: { ws: JeffConfig }) {
             // Aussehen belongs to a place: from a Bereich's right-click menu it opens on that Bereich, from the
             // user menu (or ⌘,) on the place on screen.
             if (place && place !== curArea) setView(`bereich:${place}`);
+            setSettingsFor(null);
             setLooksOpen(true);
+          }}
+          onSettings={(place) => {
+            if (place !== curArea) setView(`bereich:${place}`);
+            setLooksOpen(false);
+            setSettingsFor(place);
           }}
           mailCount={mailCount}
           waCount={!wa || wa.state === "off" ? null : wa.chats.filter((x) => isOpen(x) && !x.archived && !x.muted).length}
@@ -440,6 +451,7 @@ function Frame({ ws }: { ws: JeffConfig }) {
         <main ref={stageRef} className={"rd-stage" + (view === "eingang" ? " warm" : "")} data-looks={looksOpen ? "1" : undefined} data-arrive={arrive ? "1" : undefined}>
           {page}
           {looksOpen && <Aussehen key={key} k={key} area={area} areas={areas} onClose={() => setLooksOpen(false)} />}
+          {settingsArea && !looksOpen && <BereichSettings key={settingsArea.id} area={settingsArea} onClose={() => setSettingsFor(null)} onLooks={() => (setSettingsFor(null), setLooksOpen(true))} />}
         </main>
         <Tooltips />
       </div>

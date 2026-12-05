@@ -14,7 +14,15 @@ export async function post<T = any>(path: string, body: unknown = {}): Promise<T
   return d as T;
 }
 
-export type AreaInfo = { id: string; label: string; logo?: string; color?: string; buzz: { community: string; channel: string } | null; /** The repository T3 sessions of this Bereich work in (its folder name), null = none. */ repo?: string | null };
+/** PATCH, PUT or DELETE with a JSON body. */
+export async function send<T = any>(method: "PATCH" | "PUT" | "DELETE", path: string, body?: unknown): Promise<T> {
+  const r = await fetch(path, { method, headers: body === undefined ? undefined : { "Content-Type": "application/json" }, body: body === undefined ? undefined : JSON.stringify(body) });
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(d.error ?? `HTTP ${r.status}`);
+  return d as T;
+}
+
+export type AreaInfo = { id: string; label: string; /** The label in the config file (the name before any rename in the app). */ configLabel?: string; /** Logo URL: uploaded in the app, or from the config; null = the colour block. */ logo?: string | null; /** true = uploaded in the app (can be removed there). */ customLogo?: boolean; color?: string | null; buzz: { community: string; channel: string } | null; /** The repository T3 sessions of this Bereich work in (its folder name), null = none. */ repo?: string | null };
 export type JeffConfig = { user: { name: string }; agent: { name: string; avatar?: string }; areas: AreaInfo[] };
 
 export type ShellApi = {

@@ -9,7 +9,7 @@ import { useContextMenu, type CtxItem } from "../ContextMenu.tsx";
 import type { AreaLook } from "../areas.ts";
 import { startSession } from "../data.ts";
 import { info } from "../eingang/store.ts";
-import { Button, Composer, Dot, Icon, IconButton, Menu, MenuItem, cx, useDismiss } from "../ui.tsx";
+import { Button, Composer, Dot, Icon, IconButton, Menu, MenuItem, Swatch, cx, useDismiss } from "../ui.tsx";
 
 export const harnessLabel = (s: Session) => hl(s.harness);
 export const isT3 = (s: Session | null | undefined) => !!s?.harness.startsWith("t3");
@@ -53,7 +53,8 @@ export function Bereich({ area, areas, sessions, agent, fromEingang, onSession, 
   const waits = (s: Session) => s.state === "waiting" || s.state === "replied";
   const overview = area.id === "";
   const need = overview ? sessions.filter((s) => !s.archived && waits(s)).sort((a, b) => +!!a.area - +!!b.area || b.updatedAt - a.updatedAt) : mine.filter(waits);
-  const areaName = (s: Session) => (overview && s.area ? areas.find((a) => a.id === s.area)?.name : undefined);
+  const areaOfS = (s: Session) => (overview && s.area ? areas.find((a) => a.id === s.area) : undefined);
+  const areaName = (s: Session) => areaOfS(s)?.name;
   const run = mine.filter((s) => s.state === "running" || s.state === "idle");
   const done = mine.filter((s) => s.state === "done" || s.state === "failed");
   const menu = (s: Session) => sessionMenu(s, { areas, onOpen: () => onSession(s.id), onBuzz: onBuzz && (() => onBuzz(s)) });
@@ -84,7 +85,7 @@ export function Bereich({ area, areas, sessions, agent, fromEingang, onSession, 
   return (
     <div className={"rd-pad" + (narrow ? " rd-narrow" : "")}>
       <div className="rd-row" style={{ gap: 12 }}>
-        <span className="rd-swq" style={{ background: area.color, width: 14, height: 14 }} />
+        {area.logo ? <Swatch color={area.color} logo={area.logo} size={24} /> : <span className="rd-swq" style={{ background: area.color, width: 14, height: 14 }} />}
         <h1 className="rd-h1">{area.name}</h1>
       </div>
       <p style={{ fontSize: 13, color: "var(--ink3)", marginTop: 8 }}>{sub}</p>
@@ -111,7 +112,16 @@ export function Bereich({ area, areas, sessions, agent, fromEingang, onSession, 
           <button key={s.id} type="button" className={"rd-run" + (s.id === open ? " on" : "")} aria-current={s.id === open || undefined} onClick={() => onSession(s.id)} onContextMenu={(e) => ctx.show(e, menu(s))}>
             <Dot kind={s.state === "waiting" || s.state === "replied" ? "b" : "g"} />
             <span className={"rd-tr" + (narrow ? " rd-sp" : "")} style={narrow ? undefined : { flex: "none", maxWidth: 280 }}>
-              {areaName(s) && <span style={{ color: "var(--ink3)" }}>{areaName(s)} · </span>}
+              {areaName(s) && (
+                <span style={{ color: "var(--ink3)" }}>
+                  {areaOfS(s)!.logo && (
+                    <span className="rd-inlogo">
+                      <Swatch color={areaOfS(s)!.color} logo={areaOfS(s)!.logo} size={12} />
+                    </span>
+                  )}
+                  {areaName(s)} ·{" "}
+                </span>
+              )}
               {s.title}
             </span>
             {!narrow && (
@@ -214,7 +224,7 @@ function HarnessPick({ areas, value, onChange }: { areas: AreaLook[]; value: str
           </MenuItem>
           {areas.map((a) => (
             <MenuItem key={a.id} onClick={() => (onChange(a.id), setOpen(false))} aria-checked={value === a.id}>
-              <span className="rd-swq s10" style={{ background: a.color }} />
+              <Swatch color={a.color} logo={a.logo} size={a.logo ? 12 : 10} />
               T3 · {a.repo}
               <span className="rd-i3" style={{ fontSize: 12 }}>{a.name}</span>
               <span className="rd-sp" />
@@ -234,7 +244,13 @@ function NeedRow({ s, agent, area, onOpen, onMenu }: { s: Session; agent: string
   return (
     <div className={"rd-nrow" + (q.reply != null ? " open" : "")} onContextMenu={onMenu}>
       <div className="rd-nline">
-        <span className="rd-ndot" style={{ background: area?.color ?? "var(--blue)" }} title={area?.name} />
+        {area?.logo ? (
+          <span className="rd-ndot lg" title={area.name}>
+            <Swatch color={area.color} logo={area.logo} size={12} />
+          </span>
+        ) : (
+          <span className="rd-ndot" style={{ background: area?.color ?? "var(--blue)" }} title={area?.name} />
+        )}
         <button type="button" className="rd-nmain" onClick={onOpen} title={text}>
           <span className="rd-tr rd-ntitle">
             {isT3(s) && <span className="rd-t3b">T3</span>}

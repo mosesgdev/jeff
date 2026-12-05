@@ -276,7 +276,7 @@ export function Eingang(p: EingangProps) {
     ) : done ? (
       <span className="rd-eo">{outcomeText(liveOutcome(x, s))}</span>
     ) : (
-      <AreaLine color={area?.color}>
+      <AreaLine color={area?.color} logo={area?.logo}>
         {[area?.name, x.where].filter(Boolean).join(" · ")}
       </AreaLine>
     );
@@ -334,7 +334,7 @@ export function Eingang(p: EingangProps) {
     const tag = (
       <>
         {area && (
-          <Tag color={area.color} onClick={() => p.onArea(area.id)} title={area.name}>
+          <Tag color={area.color} logo={area.logo} onClick={() => p.onArea(area.id)} title={area.name}>
             {area.name}
           </Tag>
         )}

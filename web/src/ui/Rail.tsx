@@ -46,6 +46,8 @@ export interface RailProps {
   online: boolean;
   /** Opens Aussehen; with a place, on that Bereich. */
   onLooks: (place?: string) => void;
+  /** Opens a Bereich's settings (logo, name, colour). */
+  onSettings: (place: string) => void;
   mailCount: number;
   /** WhatsApp chats with unread messages; null = WhatsApp is not set up here, no entry. */
   waCount: number | null;
@@ -105,10 +107,10 @@ export function Rail(p: RailProps) {
             c={c}
             on={p.curArea === a.id}
             onClick={() => go(`bereich:${a.id}`)}
-            onMenu={(e) => ctx.show(e, [{ heading: a.name }, { label: "Aussehen …", icon: "palette", run: () => p.onLooks(a.id) }])}
+            onMenu={(e) => ctx.show(e, [{ heading: a.name }, { label: "Einstellungen …", icon: "gear", run: () => p.onSettings(a.id) }, { label: "Aussehen …", icon: "palette", run: () => p.onLooks(a.id) }])}
             label={a.name}
             icon={
-              <Swatch color={a.color}>
+              <Swatch color={a.color} logo={a.logo} size={a.logo ? (c ? 24 : 18) : 16} round={c && !!a.logo}>
                 {p.waiting.has(a.id) ? <i className="rd-rdot b" data-tip="Braucht dich" /> : p.running.has(a.id) ? <i className="rd-rdot" data-tip="Läuft" /> : null}
               </Swatch>
             }
