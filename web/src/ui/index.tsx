@@ -96,6 +96,14 @@ function Frame({ ws }: { ws: JeffConfig }) {
   useBrowserAgent();
 
   const [looksOpen, setLooksOpen] = useState(false);
+  // Arrival animations play once when the page on screen changes, never on an in-page toggle: the stage
+  // carries data-arrive for the length of the animation, and the CSS animates only under it.
+  const [arrive, setArrive] = useState(true);
+  useEffect(() => {
+    setArrive(true);
+    const t = setTimeout(() => setArrive(false), 900);
+    return () => clearTimeout(t);
+  }, [view]);
   useEffect(() => void loadLooks(), []);
   const lookState = useLookState();
   const areas = useMemo(() => areaLooks(ws), [ws]);
@@ -427,7 +435,7 @@ function Frame({ ws }: { ws: JeffConfig }) {
           mailCount={mailCount}
           waCount={!wa || wa.state === "off" ? null : wa.chats.filter((x) => isOpen(x) && !x.archived && !x.muted).length}
         />
-        <main ref={stageRef} className={"rd-stage" + (view === "eingang" ? " warm" : "")} data-looks={looksOpen ? "1" : undefined}>
+        <main ref={stageRef} className={"rd-stage" + (view === "eingang" ? " warm" : "")} data-looks={looksOpen ? "1" : undefined} data-arrive={arrive ? "1" : undefined}>
           {page}
           {looksOpen && <Aussehen key={key} k={key} area={area} areas={areas} onClose={() => setLooksOpen(false)} />}
         </main>
