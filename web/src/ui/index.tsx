@@ -12,7 +12,7 @@ import "./comms/comms.css";
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { get, shell, type JeffConfig } from "../lib/api.ts";
 import { onLive, onLiveStatus, liveOnline } from "../lib/live.ts";
-import { buzzChannels, buzzStatus, useBuzzInbox, type BuzzStatus } from "../lib/buzz.ts";
+import { buzzChannels, buzzRead, buzzStatus, useBuzzInbox, type BuzzStatus } from "../lib/buzz.ts";
 import { mailStatus, useMailEingang, type MailBox } from "../lib/mail.ts";
 import { watchSelections } from "../lib/quotes.ts";
 import { reconcileSessions, stopSession, useSessions } from "../lib/sessions.ts";
@@ -285,6 +285,21 @@ function Frame({ ws }: { ws: JeffConfig }) {
       } else if (need !== !!w.need) patch(id, { work: { ...w, need } });
     }
   }, [sessions]);
+
+  // A Buzz card put away in the Eingang counts as read in Buzz too (after the undo window): the DM, or the
+  // thread the mention is in. Read anywhere else (Buzz Desktop, the phone, Jeff's Buzz page) removes the card.
+  useEffect(() => {
+    const ids = items.filter((x) => x.id.startsWith("buzz:") && ein.items[x.id]?.done && x.open?.to === "buzz");
+    if (!ids.length) return;
+    const t = setTimeout(() => {
+      for (const it of ids) {
+        const o = it.open as { to: "buzz"; c: string; ch: string; root?: string; id?: string };
+        const dm = it.body.k === "chat" && it.body.dm;
+        void buzzRead(o.c, dm ? { channel: o.ch } : { root: o.root ?? o.id }).catch(() => {});
+      }
+    }, 10_000);
+    return () => clearTimeout(t);
+  }, [ein.items, items]);
 
   // A reminder marked done in the Eingang leaves the server's list once the undo window has passed.
   useEffect(() => {

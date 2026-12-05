@@ -3,7 +3,7 @@
 // (lib/buzz.ts): a channel or thread is fetched once, then buzz.msg / buzz.react events keep it current.
 // Everything Jeff posts goes out as Jeff, held 8 s with Rückgängig.
 import { Fragment, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
-import { buzzMediaSrc, buzzChannel, buzzChannels, buzzDelete, buzzEdit, buzzPeople, buzzReact, buzzSend, buzzStatus, buzzThread, onBuzzMsg, onBuzzReact, type BuzzChannel, type BuzzMsg, type BuzzPerson, type BuzzStatus } from "../../lib/buzz.ts";
+import { buzzMediaSrc, buzzChannel, buzzChannels, buzzDelete, buzzEdit, buzzPeople, buzzReact, buzzRead, buzzSend, buzzStatus, buzzThread, onBuzzMsg, onBuzzReact, type BuzzChannel, type BuzzMsg, type BuzzPerson, type BuzzStatus } from "../../lib/buzz.ts";
 import { onLive } from "../../lib/live.ts";
 import { inAnHour, remind, tomorrowNine, useReminders } from "../../lib/reminders.ts";
 import { startSession, useSessions } from "../../lib/sessions.ts";
@@ -74,7 +74,14 @@ export function BuzzPage({ focus, agent, session }: { focus: BuzzFocus | null; a
     const offs = [onLive("buzz.status", (e) => setStatus(e.status)), onLive("live.open", load)];
     // A new message moves its channel up (lastAt) without reloading the list.
     offs.push(onBuzzMsg((c, m) => setChans((l) => l?.map((x) => (x.c === c && x.id === m.ch && m.at > x.lastAt ? { ...x, lastAt: m.at } : x)) ?? l)));
-    return () => offs.forEach((f) => f());
+    // Unread counts follow Buzz's read state (read here, in Buzz Desktop or on the phone) and new messages.
+    let t: ReturnType<typeof setTimeout> | null = null;
+    const soon = () => (t && clearTimeout(t), (t = setTimeout(load, 500)));
+    offs.push(onLive("buzz.read", soon), onBuzzMsg(soon));
+    return () => {
+      offs.forEach((f) => f());
+      if (t) clearTimeout(t);
+    };
   }, []);
   const setSel = (s: Sel) => {
     setSelState(s);
@@ -215,10 +222,11 @@ export function BuzzPage({ focus, agent, session }: { focus: BuzzFocus | null; a
 
 function ChannelRow({ c, on, pinned, onOpen, onPin }: { c: Ch; on: boolean; pinned: boolean; onOpen: () => void; onPin: () => void }) {
   return (
-    <div className={cx("mo-ch", on && "on")}>
+    <div className={cx("mo-ch", on && "on", !!c.unread && !on && "u")}>
       <button type="button" className="mo-chb" onClick={onOpen} aria-current={on ? "true" : undefined}>
         {c.dm ? <Face name={c.name} picture={c.picture} size={20} /> : <span className="mo-hash" aria-hidden="true">#</span>}
         <span className="rd-tr rd-sp">{c.name}</span>
+        {!!c.unread && !on && <span className="mo-n" aria-label={`${c.unread} ungelesen`}>{c.unread}</span>}
       </button>
       <IconButton className="mo-pin" icon="pin" size={13} label={pinned ? "Lösen" : "Anheften"} on={pinned} onClick={onPin} />
     </div>
@@ -259,10 +267,25 @@ function useMsgs(kind: "channel" | "thread", c: string, id: string, ch: string) 
   return { msgs, error };
 }
 
+/** What is on screen counts as read, here and in Buzz: on open and whenever a new message arrives while
+ *  the window is in front. Debounced, so a burst of messages sends one mark. */
+function useReadMark(c: string, o: { channel?: string; root?: string }, msgs: BuzzMsg[] | null) {
+  const newest = msgs?.reduce((t, m) => Math.max(t, m.at), 0) ?? 0;
+  const key = o.channel ?? o.root ?? "";
+  useEffect(() => {
+    if (!msgs) return;
+    const mark = () => !document.hidden && void buzzRead(c, o).catch(() => {});
+    const t = setTimeout(mark, 600);
+    document.addEventListener("visibilitychange", mark);
+    return () => (clearTimeout(t), document.removeEventListener("visibilitychange", mark));
+  }, [c, key, newest, !msgs]);
+}
+
 type ViewProps = { ch: Ch; jump: string | null; hold: (h: Omit<Held, "id" | "t0">) => void; held: Held | null; agent: string; author: string | null; setNote: (t: string) => void };
 
 function ChannelView({ ch, comm, jump, thread, onThread, hold, held, agent, author, setNote }: ViewProps & { comm: string | null; thread: string | null; onThread: (root: string) => void }) {
   const { msgs, error } = useMsgs("channel", ch.c, ch.id, ch.id);
+  useReadMark(ch.c, { channel: ch.id }, msgs);
   const place = `${ch.c}|${ch.id}|`;
   const title = ch.dm ? ch.name : "#" + ch.name;
   return (
@@ -279,6 +302,7 @@ function ChannelView({ ch, comm, jump, thread, onThread, hold, held, agent, auth
 
 function ThreadView({ ch, root, jump, onClose, hold, held, agent, author, setNote, onSession }: ViewProps & { root: string; onClose: () => void; onSession: (id: string) => void }) {
   const { msgs, error } = useMsgs("thread", ch.c, root, ch.id);
+  useReadMark(ch.c, { root }, msgs);
   const place = `${ch.c}|${ch.id}|${root}`;
   const title = ch.dm ? ch.name : "#" + ch.name;
   const { sessions } = useSessions();

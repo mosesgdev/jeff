@@ -7,7 +7,10 @@
 //  - Jeff's (JEFF_BUZZ_KEY) is the reader only while Alex's key is missing (then nothing can be sent),
 //    and removes Jeff's own messages when Alex clicks delete on one. Jeff never posts on his own.
 import type { Event } from "nostr-tools/pure";
-import { getPublicKey } from "nostr-tools/pure";
+import { finalizeEvent, getPublicKey } from "nostr-tools/pure";
+import * as nip44 from "nostr-tools/nip44";
+import { randomBytes } from "node:crypto";
+import { JsonFile } from "../core/state.ts";
 import * as nip19 from "nostr-tools/nip19";
 import { config, type Community } from "../core/config.ts";
 import { onHello, publish } from "../core/live.ts";
@@ -16,6 +19,14 @@ import { Relay, now, type Filter } from "./relay.ts";
 import { BuzzStore, type Msg } from "./store.ts";
 
 const MESSAGE_KINDS = [9];
+const DAY = 86_400;
+/** Jeff's own read-state slot in Buzz (NIP-RS), so reading in Jeff counts as read in Buzz Desktop and mobile. */
+const readSlot = new JsonFile<{ slot: string; client: string; ctx: Record<string, Record<string, number>>; last: Record<string, number> }>("buzz-read.json", {
+  slot: "jeff-" + randomBytes(12).toString("hex"),
+  client: "jeff-" + randomBytes(6).toString("hex"),
+  ctx: {},
+  last: {},
+});
 const SIDE_KINDS = [7, 5, 9005, 40003];
 
 function loadKey(env: string): Uint8Array | null {
@@ -69,6 +80,9 @@ export class BuzzCommunity {
   readonly reader: string;
   /** Jeff's own connection: only to remove one of Jeff's messages on Alex's click. */
   private readonly jeffRelay: Relay;
+  /** Alex's secret key: decrypts and signs his read state (NIP-44 to himself). Null without his key. */
+  private readonly userSk: Uint8Array | null;
+  private readTimer: ReturnType<typeof setTimeout> | null = null;
   /** Channels the live subscription covers (a channel that appears later gets its own). */
   private followed = new Set<string>();
   /** Alex's own connection and pubkey; null when his key is missing (then nothing can be sent). */
@@ -81,6 +95,7 @@ export class BuzzCommunity {
     this.info = info;
     this.me = getPublicKey(sk);
     this.user = userSk ? getPublicKey(userSk) : null;
+    this.userSk = userSk;
     this.reader = this.user ?? this.me;
     // One connection as Alex reads and writes; without his key Jeff's reads and nothing is sent.
     this.relay = new Relay(info.relay, userSk ?? sk);
@@ -106,11 +121,16 @@ export class BuzzCommunity {
     const side = await this.relay.query([{ kinds: SIDE_KINDS, "#h": ids, since: oldest - 60, limit: 5000 }]);
     side.sort((a, b) => a.created_at - b.created_at).forEach((ev) => s.side(ev));
     await this.loadPeople();
+    if (this.user) {
+      const rs = await this.relay.query([{ kinds: [30078], authors: [this.user], "#t": ["read-state"], since: now() - 7 * DAY, limit: 500 }]);
+      rs.forEach((ev) => this.mergeReadState(ev));
+      this.store.mergeRead(readSlot.value.ctx[this.info.id] ?? {});
+    }
     this.loaded = true;
     for (const f of loadedFns) f(this);
     // Everything new from here on, in every channel we can see.
     this.followed = new Set(ids);
-    this.relay.follow([{ kinds: [...MESSAGE_KINDS, ...SIDE_KINDS], "#h": ids, since: now() - 5 }, { kinds: [39000, 39002], since: now() - 5 }], (ev) => this.live(ev));
+    this.relay.follow([{ kinds: [...MESSAGE_KINDS, ...SIDE_KINDS], "#h": ids, since: now() - 5 }, { kinds: [39000, 39002], since: now() - 5 }, ...(this.user ? [{ kinds: [30078], authors: [this.user], "#t": ["read-state"], since: now() - 5 }] : [])], (ev) => this.live(ev));
     // Belt and braces: re-ask for the last minutes every minute; known ids are skipped.
     this.catchUpTimer ??= setInterval(() => this.catchUp().catch(() => {}), 60_000);
     this.catchUpTimer.unref?.();
@@ -126,6 +146,10 @@ export class BuzzCommunity {
 
   private live(ev: Event) {
     const s = this.store;
+    if (ev.kind === 30078) {
+      if (this.mergeReadState(ev)) publish({ t: "buzz.read", community: this.info.id });
+      return;
+    }
     if (ev.kind === 39000 || ev.kind === 39002) {
       if (ev.kind === 39000) s.channelMeta(ev);
       else s.channelMembers(ev);
@@ -158,6 +182,53 @@ export class BuzzCommunity {
     publish({ t: "buzz.channels", community: this.info.id });
     const last = this.store.channelMessages(id, 1)[0];
     if (last) this.push(last);
+  }
+
+  /** One read-state slot of Alex's (Buzz Desktop, mobile, Jeff): encrypted to himself. */
+  private mergeReadState(ev: Event): boolean {
+    if (!this.userSk || ev.pubkey !== this.user || !(ev.tags.find((t) => t[0] === "d")?.[1] ?? "").startsWith("read-state:")) return false;
+    try {
+      const blob = JSON.parse(nip44.v2.decrypt(ev.content, nip44.v2.utils.getConversationKey(this.userSk, this.user)));
+      return this.store.mergeRead(blob.contexts ?? {});
+    } catch {
+      return false;
+    }
+  }
+
+  /** Marks as read in Jeff at once and in Buzz shortly after (Jeff's own slot, debounced). Only with Alex's key. */
+  markRead(keys: Record<string, number>) {
+    if (!this.userSk || !this.user) return;
+    const ctx = (readSlot.value.ctx[this.info.id] ??= {});
+    let changed = this.store.mergeRead(keys);
+    readSlot.update(() => {
+      for (const [k, v] of Object.entries(keys)) if (!(ctx[k] >= v)) (ctx[k] = v), (changed = true);
+    });
+    if (!changed) return;
+    publish({ t: "buzz.read", community: this.info.id });
+    if (this.readTimer) clearTimeout(this.readTimer);
+    this.readTimer = setTimeout(() => void this.publishRead().catch((e) => console.warn(`[buzz] read state ${this.info.id}: ${e.message}`)), 2000);
+  }
+
+  private async publishRead() {
+    const sk = this.userSk!;
+    const v = readSlot.value;
+    const t = now();
+    // Buzz reads read state from the last 7 days only; keep the newest 250 marks (its size budget).
+    let ctx = Object.fromEntries(Object.entries(v.ctx[this.info.id] ?? {}).filter(([, x]) => x >= t - 8 * DAY));
+    if (Object.keys(ctx).length > 250) ctx = Object.fromEntries(Object.entries(ctx).sort((a, b) => b[1] - a[1]).slice(0, 250));
+    const created = Math.max(t, (v.last[this.info.id] ?? 0) + 1);
+    const content = nip44.v2.encrypt(JSON.stringify({ v: 1, client_id: v.client, contexts: ctx }), nip44.v2.utils.getConversationKey(sk, this.user!));
+    const ev = finalizeEvent({ kind: 30078, created_at: created, tags: [["d", `read-state:${v.slot}`], ["t", "read-state"]], content }, sk);
+    await this.relay.publishSigned(ev);
+    readSlot.update((x) => ((x.ctx[this.info.id] = ctx), (x.last[this.info.id] = created)));
+  }
+
+  /** A channel (all of it) or a thread read up to now. */
+  readPlace(o: { channel?: string; root?: string; msg?: string }) {
+    const t = now();
+    if (o.root) this.markRead({ ["thread:" + o.root]: Math.max(t, this.store.threadNewest(o.root)) });
+    else if (o.msg) this.markRead({ ["msg:" + o.msg]: Math.max(t, this.store.get(o.msg)?.at ?? 0) });
+    else if (o.channel) this.markRead({ [o.channel]: Math.max(t, this.store.newestAt(o.channel)) });
   }
 
   /** What waits for Alex in this community (see BuzzStore.inboxFor), shaped for the Eingang. */

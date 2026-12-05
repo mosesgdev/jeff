@@ -9,7 +9,7 @@ export type BuzzMsg = {
   edited?: number; deleted?: boolean; from: string; picture?: string; bot: boolean; mine: boolean; jeff?: boolean;
   reactions: Record<string, string[]>; replies?: number;
 };
-export type BuzzChannel = { id: string; name: string; dm: boolean; picture?: string; priv: boolean; member: boolean; lastAt: number; area: string | null };
+export type BuzzChannel = { id: string; name: string; dm: boolean; picture?: string; priv: boolean; member: boolean; lastAt: number; area: string | null; /** Someone else's messages not read yet (Buzz read state, all of Alex's clients). */ unread?: number };
 export type BuzzThreadSummary = { root: BuzzMsg; replies: number; lastAt: number; lastBy: string; people: string[] };
 export type BuzzStatus = { keyMissing: boolean; communities: { id: string; label: string; online: boolean; loaded: boolean; error: string | null; me: string; user: string | null; userName: string | null }[] };
 
@@ -21,6 +21,8 @@ export const buzzChannels = () => get<{ community: string; label: string; channe
 export const buzzChannel = (c: string, ch: string) => get<{ channel: BuzzChannel; messages: BuzzMsg[]; threads: BuzzThreadSummary[] }>(`/api/buzz/${encodeURIComponent(c)}/channel/${encodeURIComponent(ch)}`);
 export const buzzThread = (c: string, root: string) => get<{ channel: BuzzChannel; messages: BuzzMsg[] }>(`/api/buzz/${encodeURIComponent(c)}/thread/${encodeURIComponent(root)}`);
 export const buzzSend = (c: string, channel: string, text: string, root?: string) => post<BuzzMsg>(`/api/buzz/${encodeURIComponent(c)}/send`, { channel, text, root });
+/** Read in Jeff = read in Buzz: a channel, a thread or one message. */
+export const buzzRead = (c: string, o: { channel?: string; root?: string; msg?: string }) => post(`/api/buzz/${encodeURIComponent(c)}/read`, o);
 export const buzzReact = (c: string, target: string, emoji: string) => post(`/api/buzz/${encodeURIComponent(c)}/react`, { target, emoji });
 
 export const onBuzzMsg = (fn: (community: string, m: BuzzMsg) => void) => onLive("buzz.msg", (e: LiveEvent) => fn(e.community, e.msg));
@@ -51,7 +53,7 @@ export function useBuzzInbox(): BuzzInboxEntry[] {
     const load = () => buzzInbox().then((d) => alive && setList(d), () => {});
     const soon = () => (t && clearTimeout(t), (t = setTimeout(load, 400)));
     load();
-    const offs = [onLive("buzz.msg", soon), onLive("buzz.channels", soon), onLive("buzz.status", soon), onLive("live.open", soon)];
+    const offs = [onLive("buzz.msg", soon), onLive("buzz.read", soon), onLive("buzz.channels", soon), onLive("buzz.status", soon), onLive("live.open", soon)];
     return () => {
       alive = false;
       offs.forEach((f) => f());

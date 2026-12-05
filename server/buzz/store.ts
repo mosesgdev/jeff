@@ -29,6 +29,31 @@ export class BuzzStore {
   private reactions = new Map<string, Map<string, Set<string>>>(); // target → emoji → pubkeys
   private reactionIds = new Map<string, [string, string, string]>(); // reaction event → target, emoji, author
   bots = new Set<string>();
+  /** Buzz's read state for Alex, max-merged over all his clients' slots (NIP-RS, kind 30078): keys are a
+   *  channel id, "thread:<root>" or "msg:<id>", values the time (s) up to which it counts as read. */
+  read: Record<string, number> = {};
+
+  /** Merges read marks; true if anything moved forward. */
+  mergeRead(marks: Record<string, unknown>): boolean {
+    let changed = false;
+    for (const [k, v] of Object.entries(marks)) if (typeof v === "number" && !(this.read[k] >= v)) (this.read[k] = v), (changed = true);
+    return changed;
+  }
+
+  /** Read in Buzz or in Jeff: the channel's mark, its thread's mark (which covers the root too) or the message's own. */
+  isRead(m: Msg): boolean {
+    return m.at <= Math.max(this.read[m.ch] ?? 0, this.read["thread:" + (m.root ?? m.id)] ?? 0, this.read["msg:" + m.id] ?? 0);
+  }
+
+  /** Someone else's messages in a channel that are not read yet. */
+  unreadIn(ch: string, me: string): number {
+    return (this.msgs.get(ch) ?? []).filter((m) => !m.deleted && m.pubkey !== me && !this.isRead(m)).length;
+  }
+
+  /** Newest time in a thread (root and replies), for a thread read mark. */
+  threadNewest(root: string): number {
+    return this.thread(root).reduce((t, m) => Math.max(t, m.at), 0);
+  }
 
   channelMeta(ev: Event) {
     const id = tag(ev, "d");
@@ -182,12 +207,12 @@ export class BuzzStore {
         if (!ch.members.includes(me)) continue;
         let i = live.length;
         while (i > 0 && live[i - 1].pubkey !== me) i--;
-        const after = live.slice(i).filter((m) => m.at > since);
+        const after = live.slice(i).filter((m) => m.at > since && !this.isRead(m));
         if (after.length) dms.push({ ch: id, msgs: after });
         continue;
       }
       for (const m of live) {
-        if (m.at <= since || m.pubkey === me || !(m.mentions.includes(me) || named(m.text))) continue;
+        if (m.at <= since || m.pubkey === me || this.isRead(m) || !(m.mentions.includes(me) || named(m.text))) continue;
         const thread = m.root ?? m.id;
         if (live.some((x) => x.pubkey === me && x.at >= m.at && (x.root ?? x.id) === thread)) continue;
         mentions.push(m);

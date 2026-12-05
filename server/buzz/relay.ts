@@ -138,8 +138,12 @@ export class Relay {
 
   /** Signs and sends; resolves with the relay's OK message. */
   async publish(t: EventTemplate): Promise<Event> {
+    return this.publishSigned(this.sign(t));
+  }
+
+  /** Sends an event that is already signed (by the same key as this connection). */
+  async publishSigned(ev: Event): Promise<Event> {
     await this.connect();
-    const ev = this.sign(t);
     await new Promise<string>((resolve, reject) => {
       const timer = setTimeout(() => (this.oks.delete(ev.id), reject(new Error("Buzz relay did not answer"))), 15_000);
       this.oks.set(ev.id, (ok, msg) => (clearTimeout(timer), ok ? resolve(msg) : reject(new Error(msg || "rejected by relay"))));

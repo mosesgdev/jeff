@@ -37,3 +37,14 @@ test("a channel message that mentions Alex waits until he answers in that thread
   s.message(ev(ALEX, "gen", 120, "mach ich", [["e", tagged.id, "", "root"]]));
   assert.deepEqual(s.inboxFor(ALEX, 0).mentions.map((m) => m.id), [named.id]);
 });
+
+test("what Alex read (in Buzz or Jeff) leaves the Eingang", () => {
+  const s = store();
+  const dm = ev(JEFF, "dm1", 100, "hallo");
+  const men = ev(RAF, "gen", 100, "@Alex schau mal");
+  [dm, men].forEach((e) => s.message(e));
+  assert.equal(s.inboxFor(ALEX, 0).dms.length, 1);
+  s.mergeRead({ dm1: 100, ["thread:" + men.id]: 100 });
+  assert.deepEqual(s.inboxFor(ALEX, 0), { dms: [], mentions: [] });
+  assert.equal(s.unreadIn("dm1", ALEX), 0);
+});

@@ -46,7 +46,7 @@ export function buzzRoutes() {
       label: c.info.label,
       channels: [...c.store.channels.values()]
         .filter((ch) => ch.members.includes(c.reader) || !ch.priv)
-        .map((ch) => ({ id: ch.id, name: ch.dm ? dmName(c, ch.members) || ch.name : ch.name, dm: ch.dm, picture: ch.dm ? dmPicture(c, ch.members) : undefined, priv: ch.priv, member: ch.members.includes(c.reader), lastAt: c.store.newestAt(ch.id), area: config().areas.find((a) => a.buzz?.community === c.info.id && a.buzz.channel === ch.id)?.id ?? null }))
+        .map((ch) => ({ id: ch.id, name: ch.dm ? dmName(c, ch.members) || ch.name : ch.name, dm: ch.dm, picture: ch.dm ? dmPicture(c, ch.members) : undefined, priv: ch.priv, member: ch.members.includes(c.reader), unread: c.user ? c.store.unreadIn(ch.id, c.user) : 0, lastAt: c.store.newestAt(ch.id), area: config().areas.find((a) => a.buzz?.community === c.info.id && a.buzz.channel === ch.id)?.id ?? null }))
         .sort((a, b) => b.lastAt - a.lastAt),
     })),
   );
@@ -80,6 +80,14 @@ export function buzzRoutes() {
     const c = community(req.params.community);
     const m = await c.send(need(b.channel, "channel"), need(b.text, "text"), typeof b.root === "string" ? b.root : undefined);
     return c.view(m);
+  });
+
+  // Read in Jeff = read in Buzz: a channel, a thread or one message, marked in Alex's read state.
+  route("POST", "/api/buzz/:community/read", async (req) => {
+    const b = await req.body();
+    const str = (x: unknown) => (typeof x === "string" && x ? x : undefined);
+    community(req.params.community).readPlace({ channel: str(b.channel), root: str(b.root), msg: str(b.msg) });
+    return { ok: true };
   });
 
   route("POST", "/api/buzz/:community/edit", async (req) => {
