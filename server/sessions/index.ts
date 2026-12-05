@@ -17,7 +17,7 @@ import type { Msg } from "../buzz/store.ts";
 import { ATTACHMENT_ONLY, HermesHarness, oneLine } from "./hermes.ts";
 import { T3Harness } from "./t3.ts";
 import { cleanLine } from "./preview.ts";
-import { storedMessages } from "../hermes/rest.ts";
+import { storedMessages, storedRaw } from "../hermes/rest.ts";
 import { gatewayClient } from "../hermes/client.ts";
 import { stripNote } from "../hermes/note.ts";
 import { UPLOADS } from "../hermes/media.ts";
@@ -298,6 +298,7 @@ export function startSessions() {
   const active = () => Object.values(file.value.sessions).filter((s) => s.harness === "hermes" && (s.state === "running" || s.state === "waiting")).map((s) => s.native);
   hermes.bind((n, p) => fromHarness("hermes", n, p), active);
   hermes.messages = (n, profile) => (!process.env[config().hermes.apiKeyEnv] ? gatewayMessages(n, profile) : storedMessages(n));
+  hermes.raw = async (n, profile) => (!process.env[config().hermes.apiKeyEnv] ? ((await gatewayClient(profile || undefined).rpc<any>("session.resume", { session_id: n })).messages ?? []) : storedRaw(n));
   harnesses.set("hermes", hermes);
   setTimeout(() => void reconcileSessions(), 5_000).unref?.();
   setInterval(() => void reconcileSessions(), 60_000).unref?.();

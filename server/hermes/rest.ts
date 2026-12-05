@@ -46,6 +46,12 @@ export async function storedSession(id: string): Promise<StoredSession | null> {
   }
 }
 
+/** A stored session's messages as Hermes keeps them (tool calls and results included). */
+export async function storedRaw(id: string): Promise<any[]> {
+  const r = await hermesJson<any>(`/api/sessions/${encodeURIComponent(id)}/messages?inline_images=false`);
+  return (r.data ?? r.messages ?? []) as any[];
+}
+
 /** User and assistant turns of a stored session, without Jeff's hidden note. */
 export async function storedMessages(id: string): Promise<{ role: "user" | "assistant"; text: string }[]> {
   const r = await hermesJson<any>(`/api/sessions/${encodeURIComponent(id)}/messages?inline_images=false`);
