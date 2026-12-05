@@ -7,6 +7,6 @@ export PATH="$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin"
 JEFF_BUZZ_KEY="$(agent-op read "op://Hermes/<item>/credential")" || JEFF_BUZZ_KEY=""
 JEFF_BUZZ_USER_KEY="$(agent-op read "op://Hermes/<item>/credential")" || JEFF_BUZZ_USER_KEY=""
 # OpenAI for GPT Live and dictation ("OpenAI API Key Hermes Voice").
-JEFF_OPENAI_KEY="$(agent-op read "op://Hermes/<item>/password" | tr -d '[:space:]')" || JEFF_OPENAI_KEY=""
+JEFF_OPENAI_KEY="$(agent-op read "op://Hermes/<item>/credential" | tr -d '[:space:]')" || JEFF_OPENAI_KEY=""
 export JEFF_BUZZ_KEY JEFF_BUZZ_USER_KEY JEFF_OPENAI_KEY
 exec node server/index.ts
