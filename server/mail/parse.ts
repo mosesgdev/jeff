@@ -1,0 +1,94 @@
+// A Gmail message (format=full) into plain fields: addresses, text and HTML body, attachments, and
+// whether it was written by a machine (List-Id, Auto-Submitted, Precedence, no-reply senders).
+
+export type Attachment = { part: string; aid: string; name: string; mime: string; size: number; cid: string | null };
+export type Parsed = {
+  id: string; thread: string; at: number; labels: string[];
+  fromName: string; fromAddr: string; to: string; cc: string; replyTo: string;
+  subject: string; snippet: string; text: string; html: string;
+  messageId: string; inReplyTo: string; refs: string; auto: boolean; attachments: Attachment[];
+};
+
+export const clean = (s: unknown) => String(s ?? "").replace(/[​‌﻿͏­]/g, "").replace(/\s+/g, " ").trim();
+
+/** "Name <a@b>" → [name, address]. */
+export function splitAddress(s: string): [string, string] {
+  const m = s.match(/^\s*"?([^"<]*?)"?\s*<([^>]+)>\s*$/);
+  if (m) return [clean(m[1]), m[2].trim().toLowerCase()];
+  return ["", s.trim().toLowerCase()];
+}
+
+export function htmlToText(html: string): string {
+  return html
+    .replace(/<(style|script|head)[\s\S]*?<\/\1>/gi, "")
+    .replace(/<br\s*\/?>/gi, "\n")
+    .replace(/<\/(p|div|tr|li|h[1-6]|blockquote)>/gi, "\n")
+    .replace(/<[^>]+>/g, "")
+    .replace(/&nbsp;/g, " ")
+    .replace(/&amp;/g, "&")
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;/g, "'")
+    .replace(/[ \t]+\n/g, "\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+}
+
+function decode(data: string | undefined, charset = "utf-8"): string {
+  if (!data) return "";
+  const bytes = Buffer.from(data, "base64url");
+  try {
+    return new TextDecoder(charset.toLowerCase().replace(/^us-ascii$/, "utf-8"), { fatal: false }).decode(bytes);
+  } catch {
+    return bytes.toString("utf8");
+  }
+}
+
+const header = (headers: any[], name: string) => headers?.find((h) => h.name?.toLowerCase() === name)?.value ?? "";
+const charsetOf = (part: any) => /charset="?([\w-]+)/i.exec(header(part.headers ?? [], "content-type"))?.[1];
+
+const NO_REPLY = /^(no-?reply|do-?not-?reply|notifications?|mailer-daemon|bounce|news(letter)?|info|support|team|hello|billing|updates?)[@+._-]/i;
+
+export function parseMessage(m: any): Parsed {
+  const p = m.payload ?? {};
+  const h = p.headers ?? [];
+  let text = "";
+  let html = "";
+  const attachments: Attachment[] = [];
+  const walk = (part: any) => {
+    const mime = String(part.mimeType ?? "");
+    const name = part.filename ?? "";
+    const disposition = header(part.headers ?? [], "content-disposition");
+    if (part.body?.attachmentId && (name || /attachment|inline/i.test(disposition))) {
+      const cid = header(part.headers ?? [], "content-id").replace(/[<>]/g, "") || null;
+      attachments.push({ part: String(part.partId ?? ""), aid: part.body.attachmentId, name: name || "Anhang", mime, size: Number(part.body.size ?? 0), cid });
+    } else if (mime === "text/plain" && !text) text = decode(part.body?.data, charsetOf(part));
+    else if (mime === "text/html" && !html) html = decode(part.body?.data, charsetOf(part));
+    for (const c of part.parts ?? []) walk(c);
+  };
+  walk(p);
+  if (!text && html) text = htmlToText(html);
+  const [fromName, fromAddr] = splitAddress(header(h, "from"));
+  const auto = !!(header(h, "list-id") || header(h, "list-unsubscribe") || /auto-(generated|replied)/i.test(header(h, "auto-submitted")) || /bulk|list|junk/i.test(header(h, "precedence")) || NO_REPLY.test(fromAddr));
+  return {
+    id: String(m.id),
+    thread: String(m.threadId),
+    at: Number(m.internalDate ?? 0),
+    labels: m.labelIds ?? [],
+    fromName: fromName || fromAddr,
+    fromAddr,
+    to: header(h, "to"),
+    cc: header(h, "cc"),
+    replyTo: header(h, "reply-to"),
+    subject: clean(header(h, "subject")),
+    snippet: clean(m.snippet),
+    text,
+    html,
+    messageId: header(h, "message-id"),
+    inReplyTo: header(h, "in-reply-to"),
+    refs: header(h, "references"),
+    auto,
+    attachments,
+  };
+}

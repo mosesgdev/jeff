@@ -1,0 +1,173 @@
+// What Jeff knows about one Buzz community, in Jeff's terms: channels (Bereiche), messages, threads
+// (sessions) and people. Pure state: it is fed Nostr events and answers questions; it never talks
+// to the relay. That keeps it testable with plain events.
+//
+// Wire format (Buzz relay, NIP-29 style): a message is kind 9 with an `h` channel tag; replies carry
+// NIP-10 `e` tags marked "root" / "reply". Side events: 7 reaction, 5 deletion (own), 9005 relay
+// deletion, 40003 edit (own). Channel metadata 39000 (signed by the relay), members 39002, profiles 0.
+import type { Event } from "nostr-tools/pure";
+
+export type Channel = { id: string; name: string; dm: boolean; priv: boolean; members: string[] };
+export type Msg = { id: string; ch: string; pubkey: string; at: number; text: string; root: string | null; mentions: string[]; edited?: number; deleted?: boolean };
+export type Person = { name: string; picture?: string; bot: boolean };
+export type ThreadSummary = { root: Msg; replies: number; lastAt: number; lastBy: string; people: string[] };
+
+const KEEP_PER_CHANNEL = 600;
+const tag = (ev: Event, k: string) => ev.tags.find((t) => t[0] === k)?.[1];
+const HEX64 = /^[0-9a-f]{64}$/;
+
+export function rootOf(ev: Event): string | null {
+  const es = ev.tags.filter((t) => t[0] === "e" && HEX64.test(t[1] ?? ""));
+  return es.find((t) => t[3] === "root")?.[1] ?? es.find((t) => t[3] === "reply")?.[1] ?? null;
+}
+
+export class BuzzStore {
+  channels = new Map<string, Channel>();
+  people = new Map<string, Person>();
+  private msgs = new Map<string, Msg[]>(); // per channel, oldest first
+  private byId = new Map<string, Msg>();
+  private reactions = new Map<string, Map<string, Set<string>>>(); // target → emoji → pubkeys
+  private reactionIds = new Map<string, [string, string, string]>(); // reaction event → target, emoji, author
+  bots = new Set<string>();
+
+  channelMeta(ev: Event) {
+    const id = tag(ev, "d");
+    if (!id) return;
+    const old = this.channels.get(id);
+    this.channels.set(id, { id, name: tag(ev, "name") ?? "", dm: ev.tags.some((t) => t[0] === "hidden"), priv: ev.tags.some((t) => t[0] === "private"), members: old?.members ?? [] });
+  }
+
+  channelMembers(ev: Event) {
+    const c = this.channels.get(tag(ev, "d") ?? "");
+    if (c) c.members = ev.tags.filter((t) => t[0] === "p").map((t) => t[1]);
+    for (const t of ev.tags) if (t[0] === "p" && t[3] === "bot") this.bots.add(t[1]);
+  }
+
+  profile(ev: Event) {
+    try {
+      const j = JSON.parse(ev.content);
+      const name = String(j.display_name || j.name || ev.pubkey.slice(0, 8));
+      // An agent: relay role "bot", a NIP-OA owner tag, or a profile that says so.
+      const bot = this.bots.has(ev.pubkey) || ev.tags.some((t) => t[0] === "auth") || /\b(agent|bot|hermes|assistant)\b/i.test(`${j.about ?? ""} ${name}`);
+      this.people.set(ev.pubkey, { name, picture: j.picture || undefined, bot });
+    } catch {
+      /* a broken profile is ignored */
+    }
+  }
+
+  /** A kind 9 message. Returns it if it is new. */
+  message(ev: Event): Msg | null {
+    const ch = tag(ev, "h");
+    if (!ch || this.byId.has(ev.id)) return null;
+    const m: Msg = { id: ev.id, ch, pubkey: ev.pubkey, at: ev.created_at, text: ev.content, root: rootOf(ev), mentions: ev.tags.filter((t) => t[0] === "p").map((t) => t[1]) };
+    this.byId.set(m.id, m);
+    const list = this.msgs.get(ch) ?? [];
+    // Insert in order (live events are almost always the newest; bulk loads arrive newest first).
+    let i = list.length;
+    while (i > 0 && list[i - 1].at > m.at) i--;
+    list.splice(i, 0, m);
+    // Trim the oldest only: cutting from the wrong end once hid a channel's newest messages in the predecessor.
+    if (list.length > KEEP_PER_CHANNEL) for (const old of list.splice(0, list.length - KEEP_PER_CHANNEL)) this.byId.delete(old.id);
+    this.msgs.set(ch, list);
+    return m;
+  }
+
+  /** Reactions, edits, deletions. Returns the message (or reaction target) that changed. */
+  side(ev: Event): { changed: Msg | null; reactionTarget: string | null } {
+    const target = [...ev.tags].reverse().find((t) => t[0] === "e")?.[1];
+    const none = { changed: null, reactionTarget: null };
+    if (!target) return none;
+    if (ev.kind === 7) {
+      const emoji = !ev.content || ev.content === "+" ? "👍" : ev.content;
+      const per = this.reactions.get(target) ?? new Map<string, Set<string>>();
+      per.set(emoji, (per.get(emoji) ?? new Set()).add(ev.pubkey));
+      this.reactions.set(target, per);
+      this.reactionIds.set(ev.id, [target, emoji, ev.pubkey]);
+      return { changed: null, reactionTarget: target };
+    }
+    if (ev.kind === 5) {
+      let changed: Msg | null = null;
+      let reactionTarget: string | null = null;
+      for (const t of ev.tags.filter((x) => x[0] === "e")) {
+        const m = this.byId.get(t[1]);
+        if (m && m.pubkey === ev.pubkey) (m.deleted = true), (changed = m);
+        const rx = this.reactionIds.get(t[1]);
+        if (rx) {
+          this.reactionIds.delete(t[1]);
+          this.reactions.get(rx[0])?.get(rx[1])?.delete(rx[2]);
+          reactionTarget = rx[0];
+        }
+      }
+      return { changed, reactionTarget };
+    }
+    const m = this.byId.get(target);
+    if (!m) return none;
+    if (ev.kind === 9005 && !m.deleted) return (m.deleted = true), { changed: m, reactionTarget: null };
+    if (ev.kind === 40003 && m.pubkey === ev.pubkey && (m.edited ?? 0) <= ev.created_at) {
+      m.text = ev.content;
+      m.edited = ev.created_at;
+      return { changed: m, reactionTarget: null };
+    }
+    return none;
+  }
+
+  get(id: string) {
+    return this.byId.get(id);
+  }
+
+  reactionsOf(id: string): Record<string, string[]> {
+    const out: Record<string, string[]> = {};
+    for (const [emoji, who] of this.reactions.get(id) ?? []) if (who.size) out[emoji] = [...who];
+    return out;
+  }
+
+  /** Top-level messages of a channel, newest last. */
+  channelMessages(ch: string, limit = 80): Msg[] {
+    return (this.msgs.get(ch) ?? []).filter((m) => !m.root && !m.deleted).slice(-limit);
+  }
+
+  /** Root plus replies, oldest first. */
+  thread(root: string): Msg[] {
+    const r = this.byId.get(root);
+    if (!r) return [];
+    return [r, ...(this.msgs.get(r.ch) ?? []).filter((m) => m.root === root && !m.deleted)];
+  }
+
+  /** Threads (sessions) of a channel, most recently active first. */
+  threads(ch: string): ThreadSummary[] {
+    const list = this.msgs.get(ch) ?? [];
+    const byRoot = new Map<string, Msg[]>();
+    for (const m of list) if (m.root && !m.deleted) byRoot.set(m.root, [...(byRoot.get(m.root) ?? []), m]);
+    const out: ThreadSummary[] = [];
+    for (const m of list) {
+      if (m.root || m.deleted) continue;
+      const replies = byRoot.get(m.id) ?? [];
+      const last = replies.at(-1) ?? m;
+      out.push({ root: m, replies: replies.length, lastAt: last.at, lastBy: last.pubkey, people: [...new Set([m.pubkey, ...replies.map((r) => r.pubkey)])] });
+    }
+    return out.sort((a, b) => b.lastAt - a.lastAt);
+  }
+
+  newestAt(ch: string) {
+    return this.msgs.get(ch)?.at(-1)?.at ?? 0;
+  }
+
+  /** Every pubkey we see but have no profile for. */
+  unknownPeople(): string[] {
+    const want = new Set<string>();
+    for (const c of this.channels.values()) c.members.forEach((p) => want.add(p));
+    for (const list of this.msgs.values()) list.forEach((m) => want.add(m.pubkey));
+    return [...want].filter((p) => !this.people.has(p));
+  }
+
+  /** Messages mentioning `me` (or replying in a thread I started) after `since`. */
+  mentionsOf(me: string, since: number): Msg[] {
+    const out: Msg[] = [];
+    for (const list of this.msgs.values())
+      for (const m of list) {
+        if (m.at <= since || m.pubkey === me || m.deleted) continue;
+        if (m.mentions.includes(me) || (m.root && this.byId.get(m.root)?.pubkey === me)) out.push(m);
+      }
+    return out.sort((a, b) => a.at - b.at);
+  }
+}

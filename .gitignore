@@ -1,0 +1,9 @@
+node_modules/
+data/
+web/dist/
+config/jeff.json
+.env
+*.tmp
+.DS_Store
+app/out/
+.claude/settings.local.json

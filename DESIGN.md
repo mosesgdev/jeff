@@ -1,0 +1,261 @@
+# Design — Jeff
+
+The visual language of the Jeff app. Every new screen, card and control follows this file; nothing
+new is styled on its own. `PRODUCT.md` says what the app is and how it talks; this file says how it
+looks and moves.
+
+**Sources of truth, in order:**
+1. This file (intent and rules).
+2. `web/src/redesign/tokens.css` (every value), `components.css` + `ui.tsx` (every component).
+3. The in-app **Bauteile** page (user menu): every component in every state, light and dark.
+4. The approved mockup `design/redesign/jeff-app-mockup.html` v16 (layout and behaviour reference).
+
+If you need a value that is not a token, or a component that is not in `ui.tsx`, add it there and to
+Bauteile first, then use it. Never inline a colour, radius, size or shadow in a feature.
+
+---
+
+## 1. Character
+
+*Calm, precise, attentive.* A quiet desk with the right sheet on top, not a control room.
+
+Built for someone with ADHD who abandons busy tools. The test for every screen: **can Alex see in one
+second what the one thing is?** If not, take something away.
+
+References: T3 Code (one thing, nothing else), the clonk-like spaciousness of the approved mockup,
+Linear's restraint. Anti-references: dashboards, widget grids, neon or purple AI gradients,
+glassmorphism soup, coloured calendar blocks, chat apps with five toolbars.
+
+## 2. Principles
+
+1. **One main thing per screen.** The stage holds one view. Navigation is the rail; work on one item
+   is Fokus; everything else is a menu, sheet or toast that goes away again.
+2. **Colour means "needs you".** The interface is neutral ink on neutral surfaces. Blue appears only
+   where Alex is needed: a waiting session, a question, an approval, an unread count that is his.
+   Everything else is grey. Primary actions are ink, never blue.
+3. **Hierarchy by size, weight and space, not by boxes.** One large thing (hero 30 or title 20), then
+   13/12 text. Group with space before you reach for a border. Hairlines are 8–9% and rare.
+4. **Prepared and quiet until approved.** Drafts and Jeff's proposals sit in the warm tint. A changed
+   value is tinted until Alex accepts it. Nothing that leaves the app looks finished before he acts.
+5. **Show the source.** Every row and card carries its Bereich (swatch + name) and the real logo of
+   the layer underneath. Logos are grey at rest and take colour on hover or when active.
+6. **Keyboard first, neutral focus.** Every interactive element has a visible `:focus-visible` ring:
+   2px in the ink colour, 2px offset. Never blue, because blue means "needs you" (decided 03.12.2026).
+7. **Jeff is present, not loud.** One animated Jeff per context: the rail, the greeting, the newest
+   Jeff message. Older ones are still.
+
+## 3. Space and planes
+
+Three planes, always in this order of attention:
+
+| Plane | Token | What it holds |
+| :--- | :--- | :--- |
+| **Ground** | `--ground` (tinted per Bereich) | The window behind everything. Wallpaper lives here. |
+| **Rail** | on ground, `--railink` | Navigation. Quiet grey, no panel of its own. |
+| **Stage** | `--stage` (`--stage-warm` on the Eingang) | The lifted white sheet with the one main thing. |
+
+Floating things (Fokus, Jeff panel, menus, Aussehen) sit above the stage with `--pshadow` or
+`--lift-shadow`. Fokus dims what is behind it to 45%.
+
+**Fixed measures** (change them in one place, never per screen):
+
+| Element | Size |
+| :--- | :--- |
+| Rail | 200px open, 80px collapsed. Never hidden. |
+| Jeff in the rail | at least 76px open, 56px collapsed |
+| Wallpaper layout | 12px insets and gaps, stage radius 16 |
+| Eingang | list column 300px, cards column 520px, 64px apart, 110px top air |
+| Fokus card | 820px, radius 20 |
+| Reading width (threads, sessions) | max 560px; bubbles max 78% |
+| Floating side panel | 380px |
+
+**Bento rule for work views (Session, and anything like it):** by default only the transcript and
+the composer. A terminal slides in from the right and takes a quarter. A browser opens to the right of
+the chat and narrows it. Subagents appear as one info card. Every pane has a visible close, and the
+terminal names the machine it runs on.
+
+**Spacing:** 4 / 8 / 12 / 16 / 24 / 32 (`--s1`…`--s8`). Inside a component 4–12; between components
+16–24; between sections 32 or more. Nothing else.
+
+## 4. Colour
+
+### Neutrals (light / dark)
+
+| Role | Token | Light | Dark |
+| :--- | :--- | :--- | :--- |
+| Ground | `--ground` | `#f3f3f3` | `#141414` |
+| Stage | `--stage` | `#ffffff` | `#191919` |
+| Raised / inset | `--raise` / `--inset` | `#ffffff` / `#f6f6f6` | `#222222` / `#222222` |
+| Field | `--field` | `#f3f3f3` | `#262626` |
+| Ink (headings, body) | `--ink` | `#1c1c1c` | `#f2f2f2` |
+| Ink 2 (meta, secondary) | `--ink2` | `#666666` | `#a8a8a8` |
+| Ink 3 (time, muted) | `--ink3` | `#8c8c8c` | `#6c6c6c` |
+| Hairline | `--hair` | `rgba(0,0,0,.08)` | `rgba(255,255,255,.09)` |
+| Hover / selected | `--hover` / `--sel` | 5% / 5.5% ink | 8% / 7% ink |
+| Primary action | `--prim` on `--primi` | ink on white | light ink on near-black |
+
+### Meaning
+
+| Token | Means | Use for | Never for |
+| :--- | :--- | :--- | :--- |
+| `--blue` (+ `--bluebg`, `--blueln`) | **Braucht dich** | waiting session, question, approval card, Alex's counts, links | focus, primary buttons, decoration, selection |
+| `--green` | **Fertig** | done state dot, connected | success banners |
+| `--red` | error, destructive, now-line | failed state, destructive confirm | warnings |
+| `--old` (orange) | **waiting long** | people waiting long in Nach Personen | anything else |
+| `--tint` (+ `--tint-line`) | **proposed, not yet his** | Jeff's draft, a changed value awaiting yes | finished content |
+
+### Bereich colours
+
+Each Bereich has one muted colour (config `areas[].color`, else the palette `#64748b #b08a4f #5f8f6b
+#8a6fb0 #b0763d #4f7d8f #a35f6f`). It is **identity, never state**. It appears as the swatch, the
+work dot of a running session, and a 6–7% tint of the ground on that Bereich's pages. It never fills
+a button, a card or text.
+
+Brand colours exist only inside layer logos. A vendor's colour never becomes a UI colour.
+
+Dark mode is a first-class mode, not an inversion: check every new screen in both, including the
+Bauteile page.
+
+## 5. Typography
+
+- **UI:** Inter Variable. **Headings:** Geist Variable, 600, −0.02em. **Mono:** Geist Mono with
+  `tabular-nums` on every time, count, date and ID.
+- **Scale (only these):** 11 micro · 12 meta · 13 body · 14 UI · 20 title · 30 hero.
+
+| Role | Size / weight / colour |
+| :--- | :--- |
+| Greeting, page hero | 30 / 600 Geist / ink |
+| Page title | 20 / 600 Geist / ink |
+| Card and row title | 13 / 500 / ink |
+| Body, drafts, messages | 13–14 / 400 / ink90 |
+| Area line, meta | 12 / 400 / ink2 |
+| Time, section label | 11–12 / 500 / ink3 |
+
+Weights are 400, 500, 600. No bold 700, no all-caps labels, no letter-spaced headers. Truncate with
+one-line ellipsis in rows; never let a title wrap a row taller.
+
+## 6. Shape and depth
+
+- **Radii (outer = inner + gap):** 6 tile · 8 control · 12 card · 16 stage · 20 window and Fokus ·
+  full for pills, avatars and the composer.
+- **Heights:** 24 chip · 28 small control · 30 control · 40 composer. Hit areas at least 28px, even
+  when the glyph is 14px.
+- **Depth:** cards use `--card-shadow` (a 1px ring plus soft shadow), not borders. Hover lifts with
+  `--sbh`. Floating layers use `--pshadow`. In dark mode depth is the ring; shadows barely show.
+- No `backdrop-filter` on the stage or cards except the Aussehen surface "Glas", which is a user
+  choice.
+
+## 7. Motion
+
+- Two durations: `--d1` 150ms (hover, press, small state) and `--d2` 300ms (panels, Fokus, list
+  moves). One easing: `--ease` `cubic-bezier(.2,0,0,1)`.
+- Motion explains a change of place: a card growing into Fokus, an item moving to In Arbeit, a panel
+  sliding in. It never decorates.
+- Pressed controls scale to 0.96. Toasts rise and fade.
+- `prefers-reduced-motion: reduce` turns transitions into fades and freezes the Jeff avatar in a still
+  pose.
+
+### Jeff avatar
+
+The approved 3D Jeff (`jeffAvatar.ts`): white hat, slim band high on the head, crown wider than the
+head, hat not tall, head opaque. Sizes: 76/56 in the rail, 28 in threads, larger in the greeting.
+Modes: idle, work (a session runs), need (something waits for Alex), done (a short hop when the count
+goes down). At most four figures animate at once; in a thread only the newest Jeff group is animated.
+Where a small static mark is needed (logos, 16px tiles), use `JeffStatic`.
+
+## 8. Components
+
+Use only what `ui.tsx` exports. Their rules:
+
+| Component | Rule |
+| :--- | :--- |
+| **Button** primary | Ink fill. At most one per card or view. Labels are verbs. |
+| **Button** secondary / quiet / small | Secondary for alternatives, quiet for Abbrechen, small (`eb`) in card feet. |
+| **IconButton** | Always with `label` (tooltip and aria). 28px hit area. |
+| **Chip** | Filters and quick asks. Only where they fit the item's kind. |
+| **Tag** | Bereich or meta label with swatch; harness and model only inside a session. |
+| **Field** | Labels above or as placeholder; focus draws a 1px ink ring on the container. |
+| **Composer** | One shape everywhere: 40px pill, field, mic (voice input), round send. No other composer. |
+| **Card** | Head (layer logo, title, area line, time), body (the prepared content), foot (main action, then Später, Erledigt as icons). Done cards fold into one line with the outcome. |
+| **Row** | Logo or avatar tile, title, area line under it, optional right meta. Selected = `--sel`. |
+| **Status** | `Dot` grey Ruhe · `WorkDot` in Bereich colour, pulsing, Läuft · blue Braucht dich · green Fertig. |
+| **Segmented / Tabs** | Segmented for a setting (Solide / Glas / Klar), Tabs for a view switch (Nach Dingen / Nach Personen). |
+| **Menu** | Popovers with swatches, check for current, shortcut on the right. |
+| **Toast** | One line, one action, usually Rückgängig. Sends show the 8s bar. |
+| **Kbd** | Shortcut hints, mono. |
+| **LinkButton** | Text action; `↗` when it leaves the current view or the app. |
+| **Logo** | The real layer logo, grey at rest. |
+| **Tooltip** | One global tooltip layer (`Tooltips`); new UI uses it instead of `title` attributes. |
+
+Every component has five states: Ruhe, Hover, Gedrückt, Fokus, Aus. A new component is not done
+until Bauteile shows all five in light and dark.
+
+## 9. Patterns
+
+**A Ding's life.** Open (card) → Fokus (card grows) → Erledigt (folded, outcome line, Wieder öffnen)
+or In Arbeit (work dot, the session's latest line, "Zur Session ↗") → Braucht dich (blue, counts
+again) → back with the result. Später hides it until 8:00 tomorrow; "N später" brings it back.
+
+**Threads and transcripts.** Alex's messages are soft inset bubbles on the right. Jeff's are prose on
+the stage with the 28px avatar beside the group. Tool calls and subagents are quiet one-line rows that
+expand. Approvals and questions are blue cards with their two actions. For chat context (a Buzz
+thread), show the last three messages and fold the rest behind "N frühere …".
+
+**Module surfaces (Buzz, Mail, WhatsApp, Kalender, Browser, Terminal, Downloads).** These are Jeff
+surfaces built from the component set, not the the predecessor pages with new colours. Anatomy:
+- The stage shows one list column (Rows: logo or avatar, title, area line, time) and one reading
+  area. No third column unless the Bento rule calls for it.
+- Messages and mails read like threads above: no boxes around messages, avatars 26–28, meta in ink3.
+- The composer is the Composer. Actions are the Card foot pattern.
+- Unread and mentions that are Alex's use blue; everything else is ink.
+- German copy throughout.
+The current `legacy.css` / `restyle.css` mapping is a bridge so the old pages read as one app. It is
+to be retired page by page as each module is rebuilt; do not add new rules to it.
+
+**Calendar.** Neutral event cards with a 7px source dot, no coloured fills or left bars. Routines
+dashed. Now-line red with a tabular time pill.
+
+**Empty, loading, error.** Empty states are one sentence in ink2, centred in the column, with at most
+one action. Loading uses the still Jeff or a quiet skeleton of the real layout, never a spinner in the
+middle of the stage. Errors are inline where the action happened, in German, in red only for the
+word that matters.
+
+**Aussehen.** Background (Ohne, Verlauf, Papier, Nacht, own picture or video), halftone, surfaces
+Solide / Glas / Klar, light/dark per place. The readability guard keeps secondary text at 4.5:1 by
+raising surface opacity or switching light/dark, and says "Für Lesbarkeit angepasst". New surfaces
+must read their colours from tokens so the guard and dark mode reach them.
+
+## 10. Accessibility
+
+- Contrast: body and meta at least 4.5:1, large text 3:1, in both modes and on wallpapers.
+- Every control reachable by Tab, in reading order, with the neutral ring. Rail exception: 1.5px,
+  drawn on each item's own shape (inside full-width rows, a circle on avatars).
+- Icon-only controls carry a label. State is never colour alone: blue items also say "Braucht dich".
+- Shortcuts: Esc closes the top layer, C opens Fokus on the current card, ⌘J opens Jeff. Show them with `Kbd` where they help.
+
+## 11. Checklist for new UI
+
+- [ ] Uses only tokens and `ui.tsx` components; anything new was added to Bauteile first.
+- [ ] One main thing; one primary button; nothing on screen that is not needed now.
+- [ ] Blue only where Alex is needed. Focus ring neutral.
+- [ ] Shows the Bereich and the layer logo where it shows an item.
+- [ ] Real data only; empty and error states written; no fixtures.
+- [ ] German copy per `PRODUCT.md` section 9: no "!", no em dashes, verbs on buttons.
+- [ ] Checked at 1440×900 and at 700px height, light and dark, with Tab, hover and pressed.
+- [ ] Reduced motion checked if anything moves.
+- [ ] Polished with `make-interfaces-feel-better` and the `better-*` skills (not `impeccable`).
+
+---
+
+## Appendix: the legacy theme layer (flag off)
+
+With `features.redesign` off the app is the the predecessor app with an optional legacy-app theme layer. That layer
+stays until the redesign is the default, and gets no new design work.
+
+- `web/src/styles.css` is the predecessor's own CSS; `data-theme="predecessor"` (or unset) renders it unchanged.
+- `web/src/themes/legacy-app.css` scopes overrides to `legacy-app-midnight` / `legacy-app-daylight`. It still
+  draws the old blue focus ring; it follows this file when the redesign becomes the default.
+- `web/src/theme.ts` picks the theme from `localStorage["predecessor.theme"]`, then `config/workspace.json`
+  `"theme"`, then `"predecessor"`. `config/custom.css` is served at `/api/theme/custom.css` and loaded last.
+- macOS shell: native vibrancy from Electron; `html, body, #root` stay transparent; never add CSS blur
+  on top of the OS blur.

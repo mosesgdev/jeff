@@ -1,0 +1,189 @@
+// Buzz for Jeff: one Relay + one BuzzStore per community, loaded once and then followed live.
+// New and changed messages go out on the live stream (buzz.msg, buzz.react, buzz.status). Jeff's
+// key (JEFF_BUZZ_KEY, from 1Password) signs everything; it never leaves this process.
+import type { Event } from "nostr-tools/pure";
+import { getPublicKey } from "nostr-tools/pure";
+import * as nip19 from "nostr-tools/nip19";
+import { config, type Community } from "../core/config.ts";
+import { onHello, publish } from "../core/live.ts";
+import { Relay, now, type Filter } from "./relay.ts";
+import { BuzzStore, type Msg } from "./store.ts";
+
+const MESSAGE_KINDS = [9];
+const SIDE_KINDS = [7, 5, 9005, 40003];
+
+function loadKey(): Uint8Array | null {
+  const raw = (process.env[config().buzz.keyEnv] ?? "").trim().replace(/^["']|["']$/g, "");
+  if (!raw) return null;
+  if (raw.startsWith("nsec1")) return nip19.decode(raw).data as Uint8Array;
+  if (/^[0-9a-f]{64}$/i.test(raw)) return Uint8Array.from(Buffer.from(raw, "hex"));
+  console.warn(`[buzz] ${config().buzz.keyEnv} is neither nsec nor hex; Buzz stays off`);
+  return null;
+}
+
+export class BuzzCommunity {
+  readonly info: Community;
+  readonly relay: Relay;
+  readonly store = new BuzzStore();
+  readonly me: string;
+  loaded = false;
+  private catchUpTimer: ReturnType<typeof setInterval> | null = null;
+
+  constructor(info: Community, sk: Uint8Array) {
+    this.info = info;
+    this.me = getPublicKey(sk);
+    this.relay = new Relay(info.relay, sk);
+    this.relay.onConnect = () => this.load();
+    this.relay.onStatus = () => publish({ t: "buzz.status", status: buzzStatus() });
+  }
+
+  /** Channels, members, recent messages, side events and profiles; then one live subscription. */
+  private async load() {
+    const s = this.store;
+    const meta = await this.relay.query([{ kinds: [39000], limit: 1000 }]);
+    meta.forEach((ev) => s.channelMeta(ev));
+    const ids = [...s.channels.keys()];
+    const [members, msgs] = await Promise.all([
+      this.relay.query([{ kinds: [39002], "#d": ids, limit: 1000 }]),
+      this.relay.query([{ kinds: MESSAGE_KINDS, "#h": ids, limit: 2000 }]),
+    ]);
+    members.forEach((ev) => s.channelMembers(ev));
+    msgs.forEach((ev) => s.message(ev));
+    const oldest = Math.min(now(), ...msgs.map((m) => m.created_at));
+    const side = await this.relay.query([{ kinds: SIDE_KINDS, "#h": ids, since: oldest - 60, limit: 5000 }]);
+    side.sort((a, b) => a.created_at - b.created_at).forEach((ev) => s.side(ev));
+    await this.loadPeople();
+    this.loaded = true;
+    // Everything new from here on, in every channel we can see.
+    this.relay.follow([{ kinds: [...MESSAGE_KINDS, ...SIDE_KINDS], "#h": ids, since: now() - 5 }, { kinds: [39000, 39002], since: now() - 5 }], (ev) => this.live(ev));
+    // Belt and braces: re-ask for the last minutes every minute; known ids are skipped.
+    this.catchUpTimer ??= setInterval(() => this.catchUp().catch(() => {}), 60_000);
+    this.catchUpTimer.unref?.();
+    publish({ t: "buzz.status", status: buzzStatus() });
+  }
+
+  private async loadPeople(extra: string[] = []) {
+    const missing = [...new Set([...this.store.unknownPeople(), ...extra])];
+    if (!missing.length) return;
+    const evs = await this.relay.query([{ kinds: [0], authors: missing, limit: 2000 }]);
+    evs.sort((a, b) => a.created_at - b.created_at).forEach((ev) => this.store.profile(ev));
+  }
+
+  private live(ev: Event) {
+    const s = this.store;
+    if (ev.kind === 39000) return s.channelMeta(ev);
+    if (ev.kind === 39002) return s.channelMembers(ev);
+    if (ev.kind === 9) {
+      const m = s.message(ev);
+      if (!m) return;
+      if (!s.people.has(m.pubkey)) this.loadPeople([m.pubkey]).then(() => this.push(m)).catch(() => this.push(m));
+      else this.push(m);
+      return;
+    }
+    const { changed, reactionTarget } = s.side(ev);
+    if (changed) this.push(changed);
+    if (reactionTarget) publish({ t: "buzz.react", community: this.info.id, target: reactionTarget, reactions: s.reactionsOf(reactionTarget) });
+  }
+
+  private push(m: Msg) {
+    publish({ t: "buzz.msg", community: this.info.id, msg: this.view(m) });
+  }
+
+  private async catchUp() {
+    if (!this.relay.online) return;
+    const ids = [...this.store.channels.keys()];
+    const evs = await this.relay.query([{ kinds: MESSAGE_KINDS, "#h": ids, since: now() - 600, limit: 500 }]);
+    evs.sort((a, b) => a.created_at - b.created_at).forEach((ev) => this.live(ev));
+  }
+
+  view(m: Msg) {
+    const p = this.store.people.get(m.pubkey);
+    return { ...m, from: p?.name ?? m.pubkey.slice(0, 8), picture: p?.picture, bot: p?.bot ?? false, mine: m.pubkey === this.me, reactions: this.store.reactionsOf(m.id) };
+  }
+
+  /** Posts as Jeff. `root` makes it a reply in that thread (NIP-10 root + reply markers). */
+  async send(channel: string, text: string, root?: string): Promise<Msg> {
+    const ch = this.store.channels.get(channel);
+    if (!ch) throw new Error(`unknown Buzz channel ${channel}`);
+    text = text.trim();
+    if (!text) throw new Error("empty message");
+    const tags: string[][] = [["h", channel]];
+    if (root) {
+      const top = this.store.get(root)?.root ?? root;
+      if (top === root) tags.push(["e", root, "", "root"]);
+      else tags.push(["e", top, "", "root"], ["e", root, "", "reply"]);
+    }
+    // @Name in the text mentions that member (word boundary, case-insensitive), like Buzz Desktop.
+    const low = text.toLowerCase();
+    for (const pk of ch.members) {
+      const name = this.store.people.get(pk)?.name?.trim().toLowerCase();
+      if (!name || pk === this.me) continue;
+      const i = low.indexOf("@" + name);
+      if (i >= 0 && !/[\p{L}\p{N}_]/u.test(low[i + 1 + name.length] ?? "")) tags.push(["p", pk]);
+    }
+    const ev = await this.relay.publish({ kind: 9, created_at: now(), tags, content: text });
+    const m = this.store.message(ev)!;
+    this.push(m);
+    return m;
+  }
+
+  async edit(id: string, text: string) {
+    const m = this.store.get(id);
+    if (!m || m.pubkey !== this.me) throw new Error("only Jeff's own messages can be edited");
+    await this.relay.publish({ kind: 40003, created_at: now(), tags: [["h", m.ch], ["e", id]], content: text.trim() });
+  }
+
+  async remove(id: string) {
+    const m = this.store.get(id);
+    if (!m || m.pubkey !== this.me) throw new Error("only Jeff's own messages can be deleted");
+    await this.relay.publish({ kind: 5, created_at: now(), tags: [["h", m.ch], ["e", id]], content: "" });
+  }
+
+  async react(target: string, emoji: string) {
+    const m = this.store.get(target);
+    if (!m) throw new Error("unknown message");
+    await this.relay.publish({ kind: 7, created_at: now(), tags: [["h", m.ch], ["e", target], ["p", m.pubkey]], content: emoji });
+  }
+
+  /** Older history of one channel (the initial load keeps the most recent part only). */
+  async more(channel: string, before: number) {
+    const evs = await this.relay.query([{ kinds: MESSAGE_KINDS, "#h": [channel], until: before - 1, limit: 200 } as Filter]);
+    evs.forEach((ev) => this.store.message(ev));
+    await this.loadPeople();
+    return evs.length;
+  }
+}
+
+const communities = new Map<string, BuzzCommunity>();
+let keyMissing = false;
+
+export function startBuzz() {
+  const sk = loadKey();
+  if (!sk) {
+    keyMissing = config().buzz.communities.length > 0;
+    if (keyMissing) console.warn(`[buzz] no key in ${config().buzz.keyEnv}: Buzz is off`);
+    return;
+  }
+  for (const info of config().buzz.communities) {
+    const c = new BuzzCommunity(info, sk);
+    communities.set(info.id, c);
+    c.relay.start().catch((e) => console.warn(`[buzz] ${info.id}: ${e.message}`));
+  }
+}
+
+export function community(id: string) {
+  const c = communities.get(id);
+  if (!c) throw new Error(`unknown Buzz community ${id}`);
+  return c;
+}
+
+export const allCommunities = () => [...communities.values()];
+
+export function buzzStatus() {
+  return {
+    keyMissing,
+    communities: allCommunities().map((c) => ({ id: c.info.id, label: c.info.label, online: c.relay.online, loaded: c.loaded, error: c.relay.lastError, me: c.me })),
+  };
+}
+
+onHello(() => ({ t: "buzz.status", status: buzzStatus() }));

@@ -1,0 +1,22 @@
+{
+  "user": { "name": "Alex" },
+  "agent": { "name": "Jeff", "avatar": "/brand/jeff.png" },
+  "server": { "host": "127.0.0.1", "port": 4410 },
+  "hermes": { "baseUrl": "http://127.0.0.1:8642", "apiKeyEnv": "JEFF_HERMES_API_KEY" },
+  "areas": [
+    { "id": "immo", "label": "acme", "logo": "/brand/immo.svg", "buzz": { "community": "immo", "channel": "<channel id>" } },
+    { "id": "client", "label": "Client" },
+    { "id": "hv", "label": "HV" },
+    { "id": "personal", "label": "Persönlich" }
+  ],
+  "buzz": {
+    "keyEnv": "JEFF_BUZZ_KEY",
+    "communities": [{ "id": "immo", "label": "acme", "relay": "wss://buzz.example.com", "logo": "/brand/immo.svg" }]
+  },
+  "mail": {
+    "mailboxes": [
+      { "id": "business", "label": "me@", "email": "<address>", "account": "<composio connected account>", "area": "immo", "mode": "live" }
+    ]
+  },
+  "sessions": { "t3": [{ "id": "mac", "label": "MacBook", "url": "http://127.0.0.1:4321/sessions", "tokenFile": "data/t3-agent-token" }] }
+}

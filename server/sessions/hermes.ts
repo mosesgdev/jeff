@@ -1,0 +1,90 @@
+// Hermes as a session harness, through the server's own gateway client. Turns' events become the
+// session's state: a question or approval = waiting, the end of a turn = done, an error = failed.
+// The page can still open the same session live through /api/gw (same gateway, same session id).
+import { gatewayClient, type GwEvent } from "../hermes/client.ts";
+import { DEFAULT_PROFILE } from "../hermes/runtime.ts";
+import { stripNote } from "../hermes/note.ts";
+import type { Harness, SessionRecord, StartRequest } from "./types.ts";
+
+const oneLine = (s: string, n = 200) => stripNote(s).replace(/\s+/g, " ").trim().slice(0, n);
+const textOf = (c: unknown): string => (typeof c === "string" ? c : Array.isArray(c) ? c.map((p: any) => p?.text ?? "").join("") : "");
+
+export class HermesHarness implements Harness {
+  readonly id = "hermes";
+  private profile: string;
+  /** runtime id (what events carry) → stored id (what we keep) */
+  private runtime = new Map<string, string>();
+  private stored = new Map<string, string>();
+  private update: ((native: string, patch: Partial<SessionRecord>) => void) | null = null;
+
+  constructor(profile = DEFAULT_PROFILE) {
+    this.profile = profile;
+    const gw = gatewayClient(profile);
+    gw.onEvent((e) => this.onEvent(e));
+    // A reconnect forgets runtime ids: the next send resumes the session again.
+    gw.onReconnect(() => (this.runtime.clear(), this.stored.clear()));
+  }
+
+  online() {
+    return gatewayClient(this.profile).online;
+  }
+
+  private onEvent(e: GwEvent) {
+    const native = e.session_id && this.runtime.get(e.session_id);
+    if (!native || !this.update) return;
+    const p = e.payload ?? {};
+    switch (e.type) {
+      case "message.start":
+        return this.update(native, { state: "running" });
+      case "clarify.request":
+        return this.update(native, { state: "waiting", preview: oneLine(String(p.question ?? "Frage")) });
+      case "approval.request":
+        return this.update(native, { state: "waiting", preview: oneLine(`Freigabe: ${p.description ?? p.command ?? ""}`) });
+      case "clarify.settled":
+      case "approval.settled":
+        return this.update(native, { state: "running" });
+      case "message.complete": {
+        const text = textOf(p.text ?? p.content);
+        return this.update(native, { state: "done", ...(text.trim() ? { preview: oneLine(text) } : {}), lastAnswer: stripNote(text).trim() } as any);
+      }
+      case "error":
+      case "turn.error":
+        return this.update(native, { state: "failed", preview: oneLine(String(p.message ?? p.error ?? "Fehler")) });
+    }
+  }
+
+  private async runtimeId(native: string): Promise<string> {
+    const known = this.stored.get(native);
+    if (known) return known;
+    const r = await gatewayClient(this.profile).rpc<any>("session.resume", { session_id: native });
+    const rt = String(r.session_id ?? native);
+    this.runtime.set(rt, native);
+    this.stored.set(native, rt);
+    return rt;
+  }
+
+  async start(req: StartRequest, update: (native: string, patch: Partial<SessionRecord>) => void) {
+    this.update = update;
+    const gw = gatewayClient(this.profile);
+    const r = await gw.rpc<any>("session.create", { source: "gui", title: req.title, request_id: crypto.randomUUID() });
+    const native = String(r.stored_session_id ?? r.session_id);
+    const rt = String(r.session_id ?? native);
+    this.runtime.set(rt, native);
+    this.stored.set(native, rt);
+    await gw.submit(rt, req.prompt, req.area ?? undefined);
+    return { native, profile: this.profile };
+  }
+
+  /** The update callback is shared by every session of this harness. */
+  bind(update: (native: string, patch: Partial<SessionRecord>) => void) {
+    this.update = update;
+  }
+
+  async send(native: string, text: string, area: string | null) {
+    await gatewayClient(this.profile).submit(await this.runtimeId(native), text, area ?? undefined);
+  }
+
+  async stop(native: string) {
+    await gatewayClient(this.profile).rpc("session.interrupt", { session_id: await this.runtimeId(native) });
+  }
+}

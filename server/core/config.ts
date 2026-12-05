@@ -1,0 +1,65 @@
+// Jeff's one config file (config/jeff.json, example: config/jeff.example.json) and the .env loader.
+// Secrets never live in the config: it names env vars (JEFF_*) or files, and only the server reads them.
+import { existsSync, mkdirSync, readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+export const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
+export const DATA = process.env.JEFF_DATA ?? join(ROOT, "data");
+
+/** A Bereich: one room of work or life. Its Buzz channel carries its sessions (threads). */
+export type Area = { id: string; label: string; logo?: string; buzz?: { community: string; channel: string } };
+export type Community = { id: string; label: string; relay: string; logo?: string };
+export type Mailbox = { id: string; label: string; email: string; account: string; area: string; mode: "live" | "bundle" | "hidden" };
+export type T3Host = { id: string; label: string; url: string; tokenFile: string };
+
+export interface JeffConfig {
+  user: { name: string };
+  agent: { name: string; avatar?: string };
+  server: { host: string; port: number };
+  hermes: {
+    /** Hermes API server (REST: sessions, models), e.g. http://127.0.0.1:8642. */
+    baseUrl: string;
+    /** Env var holding the Hermes API server key. */
+    apiKeyEnv: string;
+    /** The Hermes launcher (its Python mints gateway tickets). Default ~/.local/bin/hermes. */
+    bin?: string;
+  };
+  areas: Area[];
+  buzz: {
+    communities: Community[];
+    /** Env var with Jeff's own key (nsec or hex). Jeff signs as Jeff, never as a person. */
+    keyEnv: string;
+  };
+  mail: { mailboxes: Mailbox[]; composioBin?: string; syncMs?: number };
+  sessions?: { t3?: T3Host[] };
+}
+
+/** .env next to the repo root, without overriding what the environment already has. */
+export function loadDotEnv(file = join(ROOT, ".env")) {
+  if (!existsSync(file)) return;
+  for (const line of readFileSync(file, "utf8").split("\n")) {
+    const m = line.match(/^\s*([A-Z0-9_]+)\s*=\s*(.*?)\s*$/);
+    if (m && process.env[m[1]] === undefined) process.env[m[1]] = m[2].replace(/^["']|["']$/g, "");
+  }
+}
+
+let cached: JeffConfig | null = null;
+export function config(): JeffConfig {
+  if (cached) return cached;
+  loadDotEnv();
+  const file = process.env.JEFF_CONFIG ?? [join(ROOT, "config", "jeff.json"), join(ROOT, "config", "jeff.example.json")].find(existsSync)!;
+  const c = JSON.parse(readFileSync(file, "utf8")) as JeffConfig;
+  c.server ??= { host: "127.0.0.1", port: 4410 };
+  if (process.env.JEFF_PORT) c.server.port = Number(process.env.JEFF_PORT);
+  c.areas ??= [];
+  c.buzz ??= { communities: [], keyEnv: "JEFF_BUZZ_KEY" };
+  c.mail ??= { mailboxes: [] };
+  return (cached = c);
+}
+
+export function dataPath(...parts: string[]) {
+  const p = join(DATA, ...parts);
+  mkdirSync(dirname(p), { recursive: true, mode: 0o700 });
+  return p;
+}

@@ -1,0 +1,176 @@
+# Jeff — architecture
+
+Jeff started from the predecessor (a private repo). Nothing was
+copied over file by file. For the four parts the predecessor did better than legacy-app (Hermes, Buzz, mail and
+the browser), this file writes down **how the predecessor built them** and **what Jeff does differently**, and
+the code in this repo was written fresh from that. `PRODUCT.md` says what Jeff is, `DESIGN.md` how it
+looks. This file says how it works.
+
+## The shape
+
+```
+MacBook                                   mini1 (always on)
+┌──────────────────────────┐              ┌───────────────────────────────────────────┐
+│ app/  Electron window     │   http/ws    │ server/  Node 24, TypeScript, no build    │
+│  • loads the web UI       │ ───────────▶ │  core/     config, http router, guard,    │
+│  • owns the browser tabs  │  (tunnel or  │            one live stream (SSE)          │
+│  • runs agent browser     │   loopback)  │  hermes/   gateway bridge + REST client   │
+│    steps after a confirm  │              │  buzz/     relay client, store, read state │
+└──────────────────────────┘              │  mail/     Gmail transport, SQLite, sync  │
+                                          │  browser/  agent → window command queue   │
+web/  React + Vite (served by the server) │  sessions/ T3 adapter (MacBook t3-agent)  │
+                                          └───────────────────────────────────────────┘
+                                             │ Hermes gateway (WS)  │ Buzz relays (WS)  │ Gmail (Composio)
+```
+
+Rules that hold for every part:
+
+- **The server is the only place with secrets.** The Buzz key, the Hermes ticket and the Gmail login
+  never reach the page. The page talks to `/api/*` only.
+- **Loopback by default.** The server binds `127.0.0.1`. Every request passes the guard (Host header
+  and Origin must be the app's own; fetch-metadata `cross-site` is refused). No user login, so the
+  server must never be exposed publicly.
+- **One live stream.** the predecessor had a separate SSE stream per feature. Jeff has one, `GET /api/live`, with
+  typed events (`buzz.*`, `mail.*`, `session.*`, `browser.*`). One reconnect, one place to debug.
+- **Adapters, not screens.** Hermes and T3 are session harnesses; Gmail is a mail transport; Buzz is
+  the channel carrier. Each sits behind a small interface so a new harness or provider is a new
+  adapter (PRODUCT.md §1).
+- **Config is one file.** `config/jeff.json` (example in `config/jeff.example.json`), env vars are
+  `JEFF_*`. Data lives in `data/` (git-ignored, mode 600).
+
+## Hermes
+
+**How the predecessor did it.** Two channels to Hermes:
+
+1. *Gateway (live).* Hermes Desktop and the mobile app talk JSON-RPC over a WebSocket to the Hermes
+   gateway. the predecessor's server opens one upstream gateway socket per browser socket on `/api/gw`. To dial
+   it, it runs a tiny Python script **with Hermes' own Python** (`hermes --print-runtime-command`,
+   with the module call swapped for the script), which uses `hermes_cli.gateway_client` to find the
+   live gateway and mint a single-use 30-second ticket. Frames then pass through untouched; the page
+   speaks JSON-RPC itself (`session.create`, `session.resume`, `prompt.submit`, `session.steer`,
+   `session.interrupt`, `clarify.respond`, `approval.respond`, events `message.*`, `tool.*`,
+   `reasoning.*`, `session.info`). The one thing the bridge adds is a hidden "display note" on every
+   `prompt.submit`, telling the agent which rich rows the app can render.
+2. *REST (stored).* The Hermes API server (`/api/sessions`, `/v1/models`, `/api/jobs`) for lists,
+   history, forks and titles, with a bearer key.
+
+   Per Hermes profile there is one gateway; the page keeps one connection per profile and re-attaches
+   open chats after a reconnect.
+
+**Why it is good.** It uses Hermes' official client code, so ticket and discovery stay right across
+Hermes updates; the browser gets the full live protocol (tools, reasoning, questions, steering)
+without the server re-implementing it.
+
+**What Jeff changes.**
+
+- The bridge keeps the same principle (ticket via Hermes' Python, transparent frames) but is its own
+  module with a typed `HermesHarness` adapter beside it, so a session in a Bereich does not care
+  whether Hermes or T3 runs it.
+- The display note is Jeff's own and short: German, first person, the `::view` rows Jeff renders, and
+  the Bereich the session belongs to. the predecessor's long catalogue (ads, Slack, cashtags, A2UI tables) is
+  gone.
+- The chat store on the page is a small state machine per session (`idle → submitting → running →
+  done | needs-you | error`) instead of the predecessor's 1,300-line store with named chats, snapshots and
+  watchdogs. "Needs you" is a first-class state because the Eingang is built on it.
+- Sessions are linked to a Bereich and an Item on the **server** (`data/links.json`), not in the
+  browser's localStorage (the 4 Dec reality check found that gap).
+
+## Buzz
+
+**How the predecessor did it.** The server keeps **one authenticated WebSocket per community** (NIP-42 `AUTH`
+with the user's key), loads channels (kind 39000), members (39002), recent messages (kind 9 with an
+`h` channel tag, NIP-10 `root`/`reply` markers), reactions/edits/deletions (7, 5, 9005, 40003) and
+profiles (kind 0) into memory, then holds **one live subscription** for everything new. Each new
+event updates the in-memory store and is pushed to the page over SSE. Sends, edits and reactions are
+signed on the server. Read state is mirrored into Buzz itself (NIP-RS, kind 30078), so reading in the
+app counts as read on the phone. Reconnects back off exponentially; a relay `CLOSED` on the live
+subscription triggers a restart (the predecessor lost 13 h of a channel once without that).
+
+**Why it is good.** One socket, everything live, the key never leaves the server, and the read state
+is shared with Buzz's own clients.
+
+**What Jeff changes.**
+
+- Buzz is the **carrier for Bereiche and sessions**: a Bereich is a Buzz channel, a session is a
+  thread in it (root event = session). The store exposes that directly (`threadsOf(channel)`,
+  `thread(root)`), not a generic chat client.
+- Jeff signs as **Jeff** (the agent identity from 1Password, `JEFF_BUZZ_KEY`), not as a person.
+  Messages in Alex's name are a separate key that is only used after his explicit send.
+- Communities come from `jeff.json`, not from a hard-coded list.
+- the predecessor's "For you", sections, favourites and reminders are left out: the Eingang replaces them.
+  Read state (NIP-RS), presence and media upload stay possible but are added only when a page needs
+  them.
+- The relay client (`buzz/relay.ts`) is separate from the store (`buzz/store.ts`): the client knows
+  Nostr, the store knows Jeff's model. Both are testable on their own.
+
+## Mail
+
+**How the predecessor did it.** A **local copy** of every mailbox in SQLite (`node:sqlite`) with an FTS5 index:
+tables `box`, `thread`, `message`, `attachment`. Sync in four steps: remember the box's `historyId`
+first, a recent pass (14 days) so the inbox works within minutes, a full backfill newest-first with
+the page token saved after every page (a restart continues), then every 30 s `users/me/history` since
+the stored id and re-fetch only the touched threads; an expired id (404) starts a fresh pass that
+skips unchanged threads by their `historyId`. Gmail is reached through `composio proxy` (Composio only
+does the login), at most four CLI processes at once, background work never takes the last slot, and
+every mailbox is checked against its expected address before the first write. Mail HTML is shown in
+a sandboxed frame with remote images proxied.
+
+**Why it is good.** The UI never waits for Gmail, search is local and fast, sync survives restarts,
+and the transport is one file.
+
+**What Jeff changes.**
+
+- Same local-copy design, written as three layers: `mail/transport.ts` (an interface; the Composio
+  proxy is the first implementation, direct Google OAuth can replace it later), `mail/db.ts` +
+  `mail/store.ts` (schema and queries), `mail/sync.ts` (the four steps).
+- The Eingang rule lives in one place (`mail/needsYou.ts`): real person, not me, not a category,
+  not automated. Every count uses it (PRODUCT.md principle 2).
+- Changes are pushed on the one live stream (`mail.changed`), not a separate one.
+- Writes (archive, read, reply) stay explicit actions only; nothing is changed on its own.
+
+## Browser
+
+**How the predecessor did it.** Real web tabs inside the Electron window: every tab is a `WebContentsView` on
+the main window, all sharing one persistent session partition (one cookie jar, logins stay), with a
+plain Chrome user agent (Google and WhatsApp refuse "Electron"). **The page draws the tab bar and
+address bar** and tells the main process where the page area is (`setBounds`); the main process lays
+the active tab exactly there and sends state (`browser:state`) back. Restored tabs stay unloaded
+until opened. Agents drive it through a command queue on the server: tool → `POST
+/api/browser/agent` (token) → queue → the window picks commands up over SSE → Electron runs
+`read | shot | navigate | click | type | press | scroll | wait` → result back. Risky steps (send, post,
+buy, Enter) need the user's yes in a native dialog.
+
+**Why it is good.** Real Chrome rendering and real logins, the UI stays in React, and the agent path
+needs no new port and keeps a human in the loop.
+
+**What Jeff changes.**
+
+- Same split (page draws chrome, main process owns views), written as `app/browser.cjs` with a small,
+  explicit IPC surface (`browser:*`) and the confirm step built into the command runner, not
+  scattered over actions.
+- The agent queue rides on the one live stream (`browser.cmd`) and is authenticated with
+  `data/browser-agent.token` like the predecessor's.
+- **Full Chromium browsing is a requirement**, not a nice-to-have. Electron is Chromium (same engine,
+  current version), so sites render and behave as in Chrome. Known gaps and how Jeff handles them:
+  - *Google sign-in*: Google refuses OAuth inside embedded browsers. Following the predecessor's 2 Dec fix, a
+    "Sign in with Google" on another site is handed to the system browser, and Jeff takes the site's
+    login over afterwards.
+  - *Chrome extensions*: Electron loads unpacked extensions (`session.loadExtension`), but only part
+    of the extension API works and there is no Web Store. Extensions are added one by one if needed.
+  - *DRM video* (Netflix, Spotify web): needs a Widevine-enabled Electron build (castLabs). Not in the
+    first cut.
+  - *Chrome sync* (bookmarks, history, passwords from Google): not available; logins live in Jeff's
+    own persistent session.
+- the predecessor's extras (Keeper vault, Dia import, picture-in-picture, call pop-outs, region capture) are not
+  in the first cut. Each can come back as its own module if Alex wants it.
+
+## Sessions (T3)
+
+T3 Code sessions run on the MacBook (`scripts/t3-agent.ts`, `127.0.0.1:4321`, bearer token) and are
+reached from mini1 over the reverse tunnel. Jeff's `sessions/t3.ts` is the second harness adapter
+beside Hermes. Default in a Bereich is Hermes; T3 only on "In T3 starten".
+
+## What was left behind
+
+the predecessor's sales, ads, fleet, X replies, clips, Cloudflare, live view, moves, changes, Slack, plugins,
+Vercel board, iOS/mobile/capture/Tauri apps, the old app frame and sidebar, and the legacy CSS.

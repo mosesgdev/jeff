@@ -1,0 +1,235 @@
+# Product — Jeff
+
+What the Jeff app is, who it is for, what it says and what it refuses to be. Read this before you
+design or build anything new in it. `DESIGN.md` says how it looks; this file says what it is and how
+it talks. Where code and these two files disagree, the files are the intent and the code is the bug,
+unless the file is marked as open.
+
+Sources: the operating map (`design/redesign/operating-map.html`, 03.12.2026), the build brief
+(`design/redesign/BRIEF.md`), the approved mockup v16 (`design/redesign/jeff-app-mockup.html`), the
+redesign session of 03.12.2026 and the state in `design/redesign/PROGRESS.md`.
+
+---
+
+## 1. What Jeff is
+
+**One window in front of everything Alex has going on.** Mail, Buzz, WhatsApp, calendar, tickets and
+agent sessions all run underneath. Jeff shows only what needs Alex, lets him answer or decide in
+place, and hands real work to a session in the right room.
+
+- **Buzz is the carrier, not the front.** Threads, agents and the team live in Buzz. Alex should
+  rarely have to open Buzz itself; Jeff shows the thread, its last messages and a way in.
+- **Tailored to one person.** This is Alex's tool, not a product for many tenants. Personal is a
+  feature: his rooms, his people, his rules.
+- **Harness- and vendor-neutral.** Sessions in a Bereich are regular Hermes sessions by default; a
+  T3 Code session is used only when the work needs it (coding in a repository). Gmail is the first
+  mail layer. None of them may leak into the UI's structure or the data model. A
+  new harness or provider is a new adapter, not a new screen.
+- **Jeff is a person in the app.** The agent has a face (the 3D avatar), a voice (first person,
+  German, short) and a place (top of the rail). Area agents are the same Jeff in another room, with
+  that room's context.
+
+## 2. Who it is for
+
+Alex runs several businesses and client projects across three machines and five surfaces. He has
+ADHD: busy screens overwhelm him, and an overwhelming tool gets abandoned. T3 Code is the benchmark
+for calm: he uses it all day because it shows one thing.
+
+The operating map found the real problem:
+
+> He is not behind on work. He is behind on **answers** and **updates**.
+
+109 unanswered Buzz pings, 41 open approval cards, 11 of 16 dev updates never sent, 201 unread mails.
+Meetings are not the load. The load is five places that each hold something waiting on him, and no
+place that tells other people where things stand. More screens do not fix that. Two loops do.
+
+## 3. The two loops
+
+Every feature should serve one of these. If it serves neither, it probably does not belong.
+
+**Inbound: one list of who is waiting.** Mentions, real-person mail, chats, approvals and questions
+from sessions are collected into the Eingang, each prepared so Alex can answer, approve, edit or put
+it away in one step. Grouped by thing or by person. Oldest waiting first among people.
+
+**Outbound: updates leave without him.** A people ledger says who gets which update, how often and
+where. Routine internal status posts as Jeff, marked as agent-written. Anything to a customer or in
+Alex's name still waits for his yes. *(Open: the ledger has no data source yet and is removed from
+the UI until it has one. Sending from the Eingang is inert for now. See section 10.)*
+
+## 4. Product principles
+
+1. **One main thing at a time.** One view in the stage, one item in Fokus, one primary action per
+   card. No dashboards, no widget grids, no "overview" pages. When in doubt, show less.
+2. **Only what needs him.** A thing enters the Eingang only if Alex has to act. Newsletters, alerts
+   and automated mail are counted in one quiet line ("N weitere ohne Handlungsbedarf"), never listed.
+   One rule decides "needs you", and every count in the app uses it (rail badge, greeting, lists).
+3. **Prepared, not presented.** Jeff does the reading. A card arrives with the draft, the options or
+   the proposed change already in it. Alex's job is yes, edit or no.
+4. **Nothing leaves without him.** Every outward send in his name needs his explicit action, then
+   waits 8 seconds with "Rückgängig". The only exception the product plans is internal status that
+   Jeff posts under his own name, per the ledger, once Alex has switched it on.
+5. **Work happens on the item.** Answering, deciding or digging deeper happens in Fokus on that item,
+   not in a separate agent panel. If it grows into real work, it becomes a session in the right
+   Bereich, with a forward link and an "In Arbeit" state on the item. When the session needs him or
+   finishes, the item comes back.
+6. **Nothing is lost.** Done items stay visible with what was done ("Beantwortet", "Ticket angelegt",
+   "Session gestartet") and can be reopened. Later items come back on their own.
+7. **Real data or nothing.** No fixtures, no examples, no placeholder content in the running app. A
+   part without a data source is hidden, not faked. The Bauteile page is the only place for sample
+   content.
+8. **Show where it comes from.** Every item shows its Bereich and the real logo of the layer beneath
+   (Gmail, WhatsApp, Google Calendar, Buzz, Multica, T3 Code, Jeff). Every session shows its harness
+   and model inside the session, nowhere else.
+9. **Honest state.** If something is local only ("Ablegen" does not archive in Gmail), inert ("Senden
+   ist hier noch aus") or offline ("Jeff ist gerade nicht erreichbar"), the UI says so. Never claim
+   an outcome that did not happen.
+10. **Everything stays reachable.** Buzz, Mail, Kalender, WhatsApp, Browser, Terminal and Downloads
+    remain full surfaces. The Eingang adds on top; it never removes access to the source.
+
+## 5. Vocabulary
+
+One word per concept, in the UI and in code comments. Use the UI word with Alex, the code word in
+code.
+
+| UI (German) | Code | Meaning |
+| :--- | :--- | :--- |
+| **Jeff** | `agent` | The agent. One identity across all rooms. |
+| **Eingang** | `eingang`, `Item` | The list of things that need Alex. Not "Inbox", not "Today". |
+| **Ding** (pl. Dinge) | `Item` | One thing in the Eingang: a mail, a chat, a decision, an approval. |
+| **Bereich** | `area` | A room: one area of life or work (acme, Kunden, Persönlich). Alex sometimes says "Channel" or "Raum"; the UI says Bereich. |
+| **Session** | `Session` | A unit of agent work in a Bereich. A Hermes session by default, a T3 Code session only when the work needs a repository. |
+| **Fokus** | `fokus` | Working on one Ding: the card grows to the middle, the margin thread beside it. |
+| **In Arbeit** | `inWork` | A Ding that became a session and is being worked on. |
+| **Braucht dich** | `needs-you`, `waiting` | A session or Ding blocked on Alex. Always blue. |
+| **Läuft** | `running` | A session working without him. |
+| **Fertig** / **Erledigt** | `done` | Fertig: a session finished. Erledigt: Alex handled a Ding. |
+| **Später** | `later` | Comes back tomorrow at 8:00. |
+| **Ablegen** | `put away` | Out of the Eingang without action. |
+| **Wieder öffnen** | `reopen` | Brings a done Ding back. |
+| **Module** | modules | Full surfaces at the bottom of the rail: Buzz, Mail, WhatsApp, Kalender, Browser, Terminal, Downloads. |
+| **Mehr** | more | Other pages, plugins and the agent profiles. |
+| **Aussehen** | look | Background, surfaces, light/dark per place. |
+| **Bauteile** | components | The in-app component reference. |
+| **Quelle** / layer | `layer`, `logo` | Where a Ding comes from (Gmail, Buzz, ...). |
+
+Words the UI does not use: Dashboard, Workspace, Inbox, Feed, Task (say Ding or Ticket), Agent profile
+names, provider or model names outside a session, "AI", "Assistant", "smart".
+
+## 6. Information architecture
+
+```
+Rail (top)       Jeff (avatar, opens Jeff panel, ⌘J)
+                 Eingang (count)
+                 Bereiche (swatch, work/needs-you dot)
+                 Neuer Bereich
+Rail (bottom)    Module: Buzz, Mail, WhatsApp, Kalender, Browser, Terminal, Downloads
+                 Mehr (other pages, plugins, Agenten)
+                 User menu: Suchen, Aussehen, Bauteile, Einstellungen
+Stage            one of: Eingang | Bereich | Session | a Modul | Bauteile
+Overlays         Fokus (on a Ding), Aussehen sheet, Jeff panel, menus, toasts
+```
+
+- The rail is open (200px) or collapsed (80px), never hidden.
+- Channels and agents sit at the top, modules and plugins at the bottom. Hermes profiles do not
+  appear in the rail; they live under Mehr → Agenten.
+- Fokus and floating panels never overlap: opening one closes the other.
+- A new top-level view needs a reason that the existing five cannot hold. Prefer a state of an
+  existing view.
+
+## 7. Core flows
+
+**Eingang.** Jeff greets ("Ich habe deine Kanäle geprüft. 3 Dinge warten auf dich."), shows the first
+six Dinge, then "Alle N zeigen". Per Ding: the prepared card, its main action, Später, Ablegen,
+Fokus (C). Nach Dingen / Nach Personen. Done Dinge fold into a quiet done card with the outcome line.
+Empty: "Nichts wartet mehr auf dich."
+
+**Fokus.** The card grows to the centre; the list dims. Left: the draft or decision with its actions.
+Right: the margin thread with Jeff, who first says why he prepared it like this. Replies are typed to
+the Ding's kind: a ticket understands "Ben, Freitag", a calendar change understands a time, a
+mail understands "förmlicher". Quick asks only where they fit the kind (no "Kürzer" on a ticket).
+Esc closes.
+
+**Ding → Session.** "Als Session weiterführen": title, Bereich, "Jeff nimmt den Verlauf und dieses
+Ding mit." It starts as a Hermes session unless the work needs a repository, then as T3. The Ding moves to "In Arbeit" with the session's latest line and "Zur Session ↗". When the
+session needs Alex, the Ding turns blue and counts again. When it finishes, it returns with the
+result and a toast.
+
+**Bereich.** Name and swatch, Jeff's one-line status, a blue hero for the first session that needs
+Alex, running sessions, what finished today, and a composer that starts a new session there. Planned:
+the Bereich's relevant meetings, skills, memory and crons beside it, once each has a source.
+
+**Session.** The transcript with Jeff, tools as quiet rows, approvals and questions as blue cards.
+The Bento rule: by default only chat and composer. The terminal slides in from the right and takes a
+quarter; the browser opens beside the chat and narrows it; subagents show in an info card. Each pane
+can be closed, and the terminal says which machine it runs on.
+
+**New room (planned).** Alex tells Jeff "wir arbeiten an etwas Neuem", and the whole Bereich is set
+up: name, colour, folder, agent context, Buzz channel underneath. One conversation, not a settings
+form.
+
+## 8. Rules for data and behaviour
+
+- **One item shape.** Every source maps into the same neutral `Item` (kind, layer, area, person,
+  prepared body, main action). The UI never branches on vendor names, only on `kind`.
+- **One session interface.** `list / watch / follow / send / approve / stop / start`. The UI never
+  calls a harness directly. The browser names a Bereich, never a folder.
+- **One "needs you" rule**, owned by the model layer, used by every count.
+- **State Alex created stays with him.** Done, later, chosen option, edited draft: kept per device,
+  with a snapshot so a done Ding can be reopened after its source moved on.
+- **No built-in personal defaults in server code.** Mailboxes, calendars and accounts come from
+  config. A missing config gives an honest empty state, not someone's address.
+
+## 9. Voice and copy
+
+Jeff speaks German, in the first person, to Alex with "du". Calm, short, concrete. He reports state
+and offers the next step; he does not explain the app or cheer.
+
+- **German everywhere in the UI**, including the restyled module pages. English labels are bugs.
+- **No exclamation marks. No em dashes.** Use a full stop, a comma or a middle dot (`·`) in meta
+  lines.
+- **Buttons are verbs** for what happens: Senden, Erlauben, Ablehnen, Öffnen, Session starten,
+  Rückgängig. Never "OK", "Submit", "Los geht's".
+- **Counts are exact and singular-aware:** "Ein Ding wartet auf dich.", "3 Dinge warten auf dich."
+- **Outcome lines are past tense and specific:** "Beantwortet · 14:02", "Ticket IM-1599 angelegt",
+  "Session gestartet in acme".
+- **Errors say what happened and what to do,** in his words: "Für diesen Bereich ist noch kein Ordner
+  für Sessions eingetragen." Not codes, not "Something went wrong".
+- **Empty states state the fact,** with at most one way on: "Hier läuft gerade nichts."
+- **No filler.** Delete any sentence that describes the interface to itself ("Hier siehst du ...").
+- **Status words are fixed:** Läuft, Braucht dich, Fertig, In Arbeit, Erledigt, Später.
+
+| Instead of | Write |
+| :--- | :--- |
+| "Great, all done!" | "Erledigt." |
+| "You have 3 new items in your inbox" | "3 Dinge warten auf dich." |
+| "Error: ENOENT" | "T3 ist auf diesem Rechner nicht unter ~/.t3/bin/t3. Setz T3_BIN." |
+| "AI-generated draft — please review" | "Entwurf von Jeff" |
+
+## 10. Current state and open decisions
+
+Real today: Eingang from `/api/inbox` and waiting sessions, Fokus with typed replies, session start
+via the Session interface, Bereich and Session views, Aussehen. See `PROGRESS.md` for detail.
+
+Known gaps that new UI must not paper over:
+- Sending from the Eingang is inert ("Senden ist hier noch aus"). Path to be decided.
+- No source yet for: the people ledger, due updates, meeting preparation, proposed ticket changes,
+  "Jeff hat N Dinge allein erledigt", a Bereich's meetings/skills/memory/crons.
+- Buzz and Mail pages are the the predecessor app's surfaces restyled, not Jeff surfaces. They still carry
+  English text and their own structure. They are to be rebuilt to `DESIGN.md` section 9.
+- Server code still holds built-in default mailboxes and calendars.
+- The Session interface has only a T3 adapter today, so every started session is a T3 session. A
+  Hermes adapter is needed before Hermes can be the default.
+
+Open decisions for Alex:
+1. Which path a "Senden" from the Eingang takes once it is allowed.
+2. Whether Ablegen and Später also archive and snooze at the source (Gmail), or stay local.
+3. Whether Jeff may post internal status under his own name without approval (the operating map's
+   one requested decision).
+
+## 11. What Jeff is not
+
+- Not a dashboard, not an analytics view, not a control room.
+- Not a the predecessor theme. Jeff has its own surfaces; it does not wear the predecessor's layout with new colours.
+- Not tied to one vendor: no Claude-, T3-, Hermes- or Gmail-shaped screens.
+- Not a demo: nothing fake in the running app, ever.
+- Not a place to configure agents; agent profiles are reachable under Mehr, not promoted.

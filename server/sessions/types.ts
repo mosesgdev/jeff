@@ -1,0 +1,39 @@
+// Sessions are harness-neutral: a Hermes session and a T3 Code session look the same to the pages.
+// A harness is an adapter; nothing outside server/sessions/<harness>.ts may name harness types.
+
+/** running = works without Alex; waiting = needs him (question, approval); done/failed = last turn ended. */
+export type SessionState = "idle" | "running" | "waiting" | "done" | "failed";
+
+export type SessionRecord = {
+  /** `<harness>~<native id>` */
+  id: string;
+  harness: string;
+  native: string;
+  area: string | null;
+  title: string;
+  state: SessionState;
+  /** Last answer or question, one line. */
+  preview?: string;
+  /** The Eingang item this session works on, if any (server-side link, every device sees it). */
+  item?: string | null;
+  /** The Buzz thread that carries the session (Bereich channel, root event). */
+  buzz?: { community: string; channel: string; root: string } | null;
+  /** Hermes profile, for the page's gateway connection. */
+  profile?: string;
+  createdAt: number;
+  updatedAt: number;
+};
+
+export type StartRequest = { area: string | null; title: string; prompt: string; item?: string | null; folder?: string; host?: string };
+
+export interface Harness {
+  readonly id: string;
+  /** Starts a session and its first turn; returns the native id. */
+  start(req: StartRequest, update: (native: string, patch: Partial<SessionRecord>) => void): Promise<{ native: string; profile?: string }>;
+  send(native: string, text: string, area: string | null): Promise<void>;
+  stop(native: string): Promise<void>;
+  /** Whether the harness can be reached right now. */
+  online(): boolean;
+}
+
+export const sessionKey = (harness: string, native: string) => `${harness}~${native}`;
