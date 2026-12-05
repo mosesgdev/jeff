@@ -51,7 +51,7 @@ Three planes, always in this order of attention:
 | Plane | Token | What it holds |
 | :--- | :--- | :--- |
 | **Ground** | `--ground` (tinted per Bereich) | The window behind everything. Wallpaper lives here. |
-| **Rail** | on ground, `--railink` | Navigation. Quiet grey, no panel of its own. |
+| **Rail** | `--ground` panel, `--railink` | Navigation. Quiet grey on its own rounded panel, inset like the stage. |
 | **Stage** | `--stage` (`--stage-warm` on the Eingang) | The lifted white sheet with the one main thing. |
 
 Floating things (Fokus, Jeff panel, menus, Aussehen) sit above the stage with `--pshadow` or
@@ -63,7 +63,7 @@ Floating things (Fokus, Jeff panel, menus, Aussehen) sit above the stage with `-
 | :--- | :--- |
 | Rail | 200px open, 80px collapsed. Never hidden. |
 | Jeff in the rail | at least 76px open, 56px collapsed |
-| Wallpaper layout | 12px insets and gaps, stage radius 16 |
+| Window layout | 12px insets and gaps round rail, stage and aside, radius 16. The same in every place, with or without a background. |
 | Eingang | list column 300px, cards column 520px, 64px apart, 110px top air |
 | Fokus card | 820px, radius 20 |
 | Reading width (threads, sessions) | max 560px; bubbles max 78% |
@@ -232,6 +232,8 @@ word that matters.
 Solide / Glas / Klar, light/dark per place. The readability guard keeps secondary text at 4.5:1 by
 raising surface opacity or switching light/dark, and says "Für Lesbarkeit angepasst". New surfaces
 must read their colours from tokens so the guard and dark mode reach them.
+Aussehen changes colours and surfaces only. It never changes positions, sizes, paddings or the
+shape of the rail or stage, so every Bereich has the identical shell.
 
 ## 10. Accessibility
 
