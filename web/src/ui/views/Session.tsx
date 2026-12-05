@@ -15,7 +15,7 @@ import { JumpContext, MediaSrcContext, ZoomImg, type Jump } from "./chat/Rich.ts
 import { AgentTurn, SteerTag } from "./chat/Turn.tsx";
 import "./chat/chat.css";
 import { harnessLabel, isT3, sessionMenu } from "./Bereich.tsx";
-import { approveT3, useT3Session, useT3Work } from "../../lib/t3.ts";
+import { approveT3, respondT3, useT3Session, useT3Work, type T3Question } from "../../lib/t3.ts";
 import { useSessionAgents } from "../../lib/context.ts";
 import { SessionSide, T3Side, teamOf, type SessionFile, type TeamRow } from "./Side.tsx";
 
@@ -192,6 +192,8 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
     setAtts([]);
     if (hermes && openClarify && !files.length) return run(answer(s.native, openClarify, v));
     if (hermes) return run(sendChat(s.native, v, files));
+    const q = t3s?.question;
+    if (q && (q.prompts?.length ?? q.questions.length) === 1) return run(respondT3(id, q.request, { [q.prompts?.[0]?.question ?? q.questions[0]]: v }));
     run(sendToSession(id, v));
   };
   const stop = () => (hermes && s ? run(stopChat(s.native)) : run(stopSession(id)));
@@ -316,6 +318,7 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
               )}
               {lines}
               {s && !peek && chat?.questions.map((q) => <Ask key={q.id} q={q} sid={s.native} agent={agent} onErr={setErr} />)}
+              {t3s?.question && <T3Ask key={t3s.question.request} q={t3s.question} onAnswer={(a) => run(respondT3(id, t3s.question!.request, a))} />}
               {t3s?.approval && (
                 <div className="rd-t3ask">
                   <span className="rd-lbl">T3 fragt um Erlaubnis</span>
@@ -350,7 +353,7 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
             </div>
           ) : (
           <Composer
-            placeholder={openClarify ? "Deine Antwort" : t3 ? (running ? "T3 eine Nachricht für den nächsten Schritt" : "Antworte T3") : running ? `${agent} unterbrechen und lenken` : `Antworte ${agent}`}
+            placeholder={openClarify || t3s?.question ? "Deine Antwort" : t3 ? (running ? "T3 eine Nachricht für den nächsten Schritt" : "Antworte T3") : running ? `${agent} unterbrechen und lenken` : `Antworte ${agent}`}
             value={text}
             onChange={setText}
             lift
@@ -419,5 +422,58 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
         )}
       </div>
     </>
+  );
+}
+
+/** T3 asks Alex to decide: each question with the choices T3 offers, or his own words. */
+function T3Ask({ q, onAnswer }: { q: T3Question; onAnswer: (answers: Record<string, string>) => void }) {
+  const prompts = q.prompts?.length ? q.prompts : q.questions.map((question) => ({ question, options: [] as { label: string; description?: string }[], multi: false, header: undefined as string | undefined }));
+  const [pick, setPick] = useState<Record<number, string[]>>({});
+  const [own, setOwn] = useState<Record<number, string>>({});
+  const [sent, setSent] = useState(false);
+  const answerOf = (i: number) => (own[i]?.trim() ? own[i].trim() : (pick[i] ?? []).join(", "));
+  const ready = prompts.every((_, i) => answerOf(i));
+  const toggle = (i: number, label: string, multi?: boolean) => {
+    setOwn((o) => ({ ...o, [i]: "" }));
+    setPick((p) => {
+      const cur = p[i] ?? [];
+      return { ...p, [i]: multi ? (cur.includes(label) ? cur.filter((x) => x !== label) : [...cur, label]) : [label] };
+    });
+  };
+  const submit = () => {
+    if (!ready || sent) return;
+    setSent(true);
+    onAnswer(Object.fromEntries(prompts.map((p, i) => [p.question, answerOf(i)])));
+  };
+  return (
+    <div className="rd-t3ask rd-t3q">
+      <span className="rd-lbl">T3 braucht deine Entscheidung</span>
+      {prompts.map((p, i) => (
+        <div key={i} className="rd-t3q-p">
+          {p.header && prompts.length > 1 && <span className="rd-i3" style={{ fontSize: 12 }}>{p.header}</span>}
+          <p className="rd-t3q-q">{p.question}</p>
+          {p.options.length > 0 && (
+            <div className="rd-t3q-o" role={p.multi ? "group" : "radiogroup"}>
+              {p.options.map((o) => {
+                const on = (pick[i] ?? []).includes(o.label) && !own[i]?.trim();
+                return (
+                  <button key={o.label} type="button" role={p.multi ? "checkbox" : "radio"} aria-checked={on} className={"rd-t3q-b" + (on ? " on" : "")} onClick={() => toggle(i, o.label, p.multi)}>
+                    <span className="rd-t3q-l">{o.label}</span>
+                    {o.description && <span className="rd-t3q-d">{o.description}</span>}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+          <input className="rd-t3q-t" placeholder={p.options.length ? "Oder in eigenen Worten" : "Deine Antwort"} value={own[i] ?? ""} onChange={(e) => setOwn((o) => ({ ...o, [i]: e.target.value }))} onKeyDown={(e) => e.key === "Enter" && submit()} />
+        </div>
+      ))}
+      <div className="rd-row" style={{ gap: 8 }}>
+        <Button variant="blue" icon="check" onClick={submit}>
+          {sent ? "Gesendet" : "Antworten"}
+        </Button>
+        {!ready && <span className="rd-i3" style={{ fontSize: 12 }}>{prompts.length > 1 ? "Beantworte jede Frage" : "Wähle eine Option oder schreib eine Antwort"}</span>}
+      </div>
+    </div>
   );
 }

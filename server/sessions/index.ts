@@ -366,6 +366,17 @@ export function sessionRoutes() {
     return { host: h.label, work: await h.work(s.native) };
   });
 
+  /** A T3 question answered from Jeff (the choices T3 offered, or Alex' own words). */
+  route("POST", "/api/sessions/:id/respond", async (req) => {
+    const { s, h } = byId(req.params.id);
+    if (!(h instanceof T3Harness)) throw new HttpError(400, "keine T3-Session");
+    const b = await req.body();
+    if (!b.answers || typeof b.answers !== "object") throw new HttpError(400, "answers: { Frage: Antwort }");
+    await h.respond(s.native, need(b.request, "request"), b.answers);
+    update(s.harness, s.native, { state: "running" });
+    return { ok: true };
+  });
+
   /** A T3 approval answered from Jeff. */
   route("POST", "/api/sessions/:id/approve", async (req) => {
     const { s, h } = byId(req.params.id);

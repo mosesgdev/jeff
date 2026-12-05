@@ -39,12 +39,20 @@ export interface SessionSummary {
   children?: number;
 }
 
+/** One question an agent asks, with the choices it offers (free text is always allowed). */
+export interface QuestionPrompt {
+  question: string;
+  header?: string;
+  options: { label: string; description?: string }[];
+  multi?: boolean;
+}
+
 export type SessionItem =
   | { id: string; kind: "user" | "assistant" | "thinking"; text: string; streaming?: boolean; at: number }
   | { id: string; kind: "tool"; name: string; input?: string; output?: string; status: "running" | "done" | "failed"; at: number }
   | { id: string; kind: "subagent"; title: string; status: "running" | "done" | "failed"; session?: string; result?: string; at: number }
   | { id: string; kind: "approval"; request: string; prompt: string; reason?: string; status: "pending" | "allowed" | "denied" | "closed"; at: number }
-  | { id: string; kind: "question"; request: string; questions: string[]; status: "pending" | "closed"; at: number }
+  | { id: string; kind: "question"; request: string; questions: string[]; prompts?: QuestionPrompt[]; answers?: Record<string, string>; status: "pending" | "closed"; at: number }
   | { id: string; kind: "notice"; level: "info" | "error"; text: string; at: number };
 
 export type SessionEvent =
@@ -69,6 +77,8 @@ export interface SessionAdapter {
   send(id: string, text: string): Promise<void>;
   /** Answers a pending approval. */
   approve(id: string, request: string, decision: "allow" | "deny"): Promise<void>;
+  /** Answers a pending question: question text -> the chosen label(s) or own words. */
+  respond?(id: string, request: string, answers: Record<string, string>): Promise<void>;
   /** Stops the running turn. */
   stop(id: string): Promise<void>;
   /** True while the adapter has its live connection (false = polling fallback). */

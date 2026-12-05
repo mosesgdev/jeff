@@ -5,6 +5,7 @@ import { useEffect, useMemo, useState } from "react";
 import { get, post } from "./api.ts";
 import type { Chat, ChatMsg, Part } from "./hermes.ts";
 
+export type T3Prompt = { question: string; header?: string; options: { label: string; description?: string }[]; multi?: boolean };
 type T3State = "running" | "waiting" | "failed" | "done" | "idle";
 export type T3Summary = { id: string; host: string; title: string; state: T3State; project: { name: string; path: string } | null; cwd: string | null; branch: string | null; model?: string; link?: string; updatedAt: number; preview?: string; pending?: { session: string; request: string; kind: "approval" | "question" } | null; children?: number };
 export type T3Item =
@@ -12,7 +13,7 @@ export type T3Item =
   | { id: string; kind: "tool"; name: string; input?: string; output?: string; status: "running" | "done" | "failed"; at: number }
   | { id: string; kind: "subagent"; title: string; status: "running" | "done" | "failed"; session?: string; result?: string; at: number }
   | { id: string; kind: "approval"; request: string; prompt: string; reason?: string; status: "pending" | "allowed" | "denied" | "closed"; at: number }
-  | { id: string; kind: "question"; request: string; questions: string[]; status: "pending" | "closed"; at: number }
+  | { id: string; kind: "question"; request: string; questions: string[]; prompts?: T3Prompt[]; answers?: Record<string, string>; status: "pending" | "closed"; at: number }
   | { id: string; kind: "notice"; level: "info" | "error"; text: string; at: number };
 type T3Event = { type: "snapshot"; session: T3Summary | null; items: T3Item[]; live: boolean } | { type: "item"; item: T3Item } | { type: "session"; session: T3Summary } | { type: "live"; live: boolean };
 
@@ -37,13 +38,16 @@ export function toMsgs(items: T3Item[]): ChatMsg[] {
       t.parts!.push({ t: "text", text: it.text });
       t.text = t.text ? `${t.text}\n\n${it.text}` : it.text;
     } else if (it.kind === "thinking") turn().parts!.push({ t: "think", text: it.text });
+    // T3's own question tool is the decision card below, not a step.
+    else if (it.kind === "tool" && /^(AskUserQuestion|request_user_input)$/i.test(it.name)) continue;
     else if (it.kind === "tool") turn().parts!.push({ t: "tool", id: it.id, name: it.name, ctx: oneLine(it.input), done: it.status !== "running", failed: it.status === "failed", start: it.at } as Part);
     else if (it.kind === "subagent") turn().parts!.push({ t: "tool", id: it.id, name: "Subagent", ctx: it.title, done: it.status !== "running", failed: it.status === "failed", start: it.at } as Part);
   }
   return out;
 }
 
-export type T3Session = { chat: Chat; summary: T3Summary | null; items: T3Item[]; live: boolean; approval: Extract<T3Item, { kind: "approval" }> | null };
+export type T3Question = Extract<T3Item, { kind: "question" }>;
+export type T3Session = { chat: Chat; summary: T3Summary | null; items: T3Item[]; live: boolean; approval: Extract<T3Item, { kind: "approval" }> | null; question: T3Question | null };
 
 export function useT3Session(id: string | null): T3Session | null {
   const [snap, setSnap] = useState<{ summary: T3Summary | null; items: T3Item[]; live: boolean; loaded: boolean; error: string | null }>({ summary: null, items: [], live: false, loaded: false, error: null });
@@ -104,7 +108,8 @@ export function useT3Session(id: string | null): T3Session | null {
       startedAt: null,
       agents: [],
     };
-    return { chat, summary: snap.summary, items: snap.items, live: snap.live, approval };
+    const question = (snap.items.filter((x) => x.kind === "question" && x.status === "pending").pop() as T3Question | undefined) ?? null;
+    return { chat, summary: snap.summary, items: snap.items, live: snap.live, approval, question };
   }, [id, snap]);
 }
 
@@ -126,4 +131,5 @@ export function useT3Work(id: string | null, busy: boolean, tick: unknown): { ho
   return w;
 }
 
+export const respondT3 = (id: string, request: string, answers: Record<string, string>) => post(`/api/sessions/${encodeURIComponent(id)}/respond`, { request, answers });
 export const approveT3 = (id: string, request: string, decision: "allow" | "deny") => post(`/api/sessions/${encodeURIComponent(id)}/approve`, { request, decision });

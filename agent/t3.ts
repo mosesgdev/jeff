@@ -342,7 +342,9 @@ export function t3Adapter(opts: T3Options = {}): SessionAdapter {
       }
       case "user_input_request": {
         const r = requests.get(i.requestId);
-        return { id: i.id, kind: "question", request: i.requestId, questions: (i.questions ?? []).map((q: Json) => String(q.question ?? q.text ?? q.header ?? "")), status: r?.status === "pending" || (!r && status === "running") ? "pending" : "closed", at };
+        const qs = (i.questions ?? []) as Json[];
+        const prompts = qs.map((q) => ({ question: String(q.question ?? q.text ?? q.header ?? ""), header: q.header ? String(q.header) : undefined, multi: !!q.multiSelect, options: ((q.options ?? []) as Json[]).map((o) => ({ label: String(o.label ?? o), description: o.description ? String(o.description) : undefined })) }));
+        return { id: i.id, kind: "question", request: i.requestId, questions: prompts.map((p) => p.question), prompts, answers: r?.answers ?? undefined, status: r?.status === "pending" || (!r && status === "running") ? "pending" : "closed", at };
       }
       case "error":
         return { id: i.id, kind: "notice", level: "error", text: i.failure?.message ?? i.failure?.detail ?? "Fehler", at };
@@ -475,6 +477,9 @@ export function t3Adapter(opts: T3Options = {}): SessionAdapter {
     },
     async approve(native, request, decision) {
       await call("orchestration.dispatchCommand", { type: "runtime-request.respond", commandId: randomUUID(), threadId: native, requestId: request, decision: decision === "allow" ? "accept" : "decline" });
+    },
+    async respond(native, request, answers) {
+      await call("orchestration.dispatchCommand", { type: "runtime-request.respond", commandId: randomUUID(), threadId: native, requestId: request, answers });
     },
     async stop(native) {
       await call("orchestration.dispatchCommand", { type: "thread.stop", commandId: randomUUID(), threadId: native });

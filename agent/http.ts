@@ -5,6 +5,7 @@
 //   GET  <base>/events?id  SSE: one session's SessionEvents (snapshot first)
 //   POST <base>/send       { id, text }
 //   POST <base>/approve    { id, request, decision: "allow" | "deny" }
+//   POST <base>/respond    { id, request, answers: { [question]: answer } }
 //   POST <base>/stop       { id }
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { splitId, type SessionAdapter, type SessionSummary } from "./types.ts";
@@ -75,7 +76,7 @@ export async function serveSessions(api: SessionsApi, base: string, req: Incomin
       req.on("close", off);
       return true;
     }
-    if (req.method === "POST" && (sub === "/send" || sub === "/approve" || sub === "/stop")) {
+    if (req.method === "POST" && (sub === "/send" || sub === "/approve" || sub === "/respond" || sub === "/stop")) {
       const body = await readBody(req);
       const t = find(body.id);
       if (!t) return json(res, 404, { error: "Session nicht gefunden" }), true;
@@ -83,6 +84,11 @@ export async function serveSessions(api: SessionsApi, base: string, req: Incomin
       else if (sub === "/approve") {
         if (body.decision !== "allow" && body.decision !== "deny") return json(res, 400, { error: "decision: allow | deny" }), true;
         await t.a.approve(t.native, String(body.request ?? ""), body.decision);
+      } else if (sub === "/respond") {
+        const answers = body.answers;
+        if (!t.a.respond) return json(res, 400, { error: "Diese Session nimmt keine Antworten auf Fragen an" }), true;
+        if (!answers || typeof answers !== "object" || Array.isArray(answers)) return json(res, 400, { error: "answers: { Frage: Antwort }" }), true;
+        await t.a.respond(t.native, String(body.request ?? ""), Object.fromEntries(Object.entries(answers).map(([k, v]) => [k, String(v)])));
       } else await t.a.stop(t.native);
       return json(res, 200, { ok: true }), true;
     }

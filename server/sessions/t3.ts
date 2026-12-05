@@ -132,6 +132,11 @@ export class T3Harness implements Harness {
     await this.post("/send", { id: native, text: a.text ?? a.choice ?? "" });
   }
 
+  /** A T3 question answered from Jeff: question text -> chosen label(s) or own words. */
+  async respond(native: string, request: string, answers: Record<string, string>) {
+    await this.post("/respond", { id: native, request, answers });
+  }
+
   async approve(native: string, request: string, decision: "allow" | "deny") {
     await this.post("/approve", { id: native, request, decision });
   }

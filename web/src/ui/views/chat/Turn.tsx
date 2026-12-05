@@ -134,7 +134,9 @@ export function AgentTurn({ m, live, status, since }: { m: ChatMsg; live: boolea
   let last = -1;
   parts.forEach((x, i) => x.t !== "text" && (last = i));
   const way = parts.slice(0, last + 1);
-  const answer = parts.slice(last + 1).map((x) => (x.t === "text" ? x.text : "")).join("");
+  let answer = parts.slice(last + 1).map((x) => (x.t === "text" ? x.text : "")).join("");
+  // A turn that ended on a step (a question, an interruption) still shows its last words.
+  if (!live && !answer.trim()) answer = ([...parts].reverse().find((x): x is { t: "text"; text: string } => x.t === "text")?.text ?? "");
 
   if (live)
     return (
