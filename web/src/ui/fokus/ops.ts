@@ -195,6 +195,7 @@ export async function focSay(c: FokusCtx, text: string) {
       b.k === "mail" ? `Mail:\n${b.history.map((m) => `${m.author}: ${m.text}`).join("\n")}` : "",
       "",
       `Du arbeitest mit ${c.user} an diesem Ding im Eingang der App. Antworte kurz, auf Deutsch, ohne Ausrufezeichen.`,
+      "Schreib Markdown. Einen Vorschlag für eine Nachricht setzt du als Zitat (Zeilen mit > davor), nie als Codeblock.",
       html != null ? "Wenn du den Entwurf änderst: ein kurzer Satz, was du geändert hast, dann der ganze neue Entwurf zwischen <entwurf> und </entwurf>." : "",
       "Sende, poste oder ändere nichts außerhalb dieses Gesprächs. Das erledigt die App erst nach Alex' Ja.",
     ]

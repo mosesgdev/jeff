@@ -353,7 +353,7 @@ function Frame({ ws }: { ws: JeffConfig }) {
           sources={sources}
           onQuiet={() => (setMailFocus({ box: "all", n: Date.now() }), setView("mail"))}
           focusOn={!!focusItem}
-          focus={focusItem && <Fokus key={focusItem.id} it={focusItem} areas={areas} user={ws.user.name} agent={ws.agent.name} onClose={() => setFocus(null)} onAct={fokusAct} onOpen={openItem} onSession={toSession} onArea={(id) => setView(`bereich:${id}`)} onStarted={started} />}
+          focus={focusItem && <Fokus key={focusItem.id} it={focusItem} areas={areas} user={ws.user.name} agent={ws.agent.name} onClose={() => setFocus(null)} onAct={fokusAct} onOpen={openItem} onSession={toSession} onArea={(id) => setView(`bereich:${id}`)} onStarted={started} onJump={jump} />}
           workCard={(it, s) => <WorkCard it={it} s={s} session={sessions.find((x) => x.id === s.work?.session)} areas={areas} agent={ws.agent.name} onSession={toSession} onAct={(k) => act(it, k)} />}
         />
       );

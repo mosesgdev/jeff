@@ -31,11 +31,11 @@
 }
 .rd .rd-fcard.pre {
   opacity: 0;
-  transform: translateY(10px) scale(0.97);
+  transform: translateY(8px);
 }
 .rd .rd-fcard.out {
   opacity: 0;
-  transform: translateY(6px) scale(0.98);
+  transform: translateY(4px);
   pointer-events: none;
   transition-duration: 0.15s;
 }
@@ -81,6 +81,7 @@
   overflow: hidden;
 }
 .rd .rd-fthl {
+  position: relative;
   flex: 1;
   min-height: 0;
   overflow-y: auto;
@@ -92,8 +93,47 @@
   -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 22px), transparent);
   mask-image: linear-gradient(to bottom, #000 calc(100% - 22px), transparent);
 }
+/* A new line fades in place: no rise, no blur, so the thread never shifts while it arrives. */
 .rd .rd-fthl > * {
-  animation: rd-fin var(--d2) var(--ease) both;
+  animation: rd-ffade 0.22s var(--ease) both;
+}
+@keyframes rd-ffade {
+  from {
+    opacity: 0;
+  }
+}
+/* Jeff's answer in the thread: the session chat's renderer, sized for the margin. */
+.rd .rd-fmd {
+  padding-left: 35px;
+  font-size: 13.5px;
+  animation: rd-ffade 0.22s var(--ease) both;
+}
+.rd .rd-fmd .rd-jt {
+  line-height: 1.55;
+  text-wrap: pretty;
+}
+.rd .rd-fmd .rd-jt > :last-child,
+.rd .rd-fmd .rd-jt p:last-child {
+  margin-bottom: 0;
+}
+.rd .rd-fmd blockquote {
+  margin: 4px 0 10px;
+  padding: 8px 12px;
+  border-left: 2px solid var(--ink4);
+  background: var(--inset);
+  border-radius: 0 8px 8px 0;
+  color: var(--ink);
+}
+.rd .rd-fmd blockquote p {
+  margin: 0 0 4px;
+}
+.rd .rd-fbusy {
+  animation: rd-fpulse 1.6s ease-in-out infinite;
+}
+@keyframes rd-fpulse {
+  50% {
+    opacity: 0.5;
+  }
 }
 .rd .rd-fmsg {
   display: flex;

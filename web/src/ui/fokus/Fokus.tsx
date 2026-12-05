@@ -14,6 +14,8 @@ import { info, patch, stOf, useEin } from "../eingang/store.ts";
 const SUGGEST: Partial<Record<string, string[]>> = { mail: ["Kürzer", "Förmlicher"], update: ["Kürzer"], chat: ["Kürzer"] };
 import { Avatar, Button, Chip, Composer, Icon, IconButton, IconSwap, JeffAvatar, Logo, Menu, Swatch, Tag, useDismiss } from "../ui.tsx";
 import { focSay, focUndo, fxOf, setConf } from "./ops.ts";
+import { JumpContext, Rich, type Jump } from "../views/chat/Rich.tsx";
+import "../views/chat/chat.css";
 
 export interface FokusProps {
   it: Item;
@@ -27,12 +29,14 @@ export interface FokusProps {
   onArea: (id: string) => void;
   /** A session was started for the item. */
   onStarted: (it: Item, session: string, area: string | undefined, title: string) => void;
+  /** Where a row in Jeff's answer leads (a Buzz thread, mail, a web page). */
+  onJump?: (j: Jump) => void;
 }
 
 const LAYER_COL: Record<string, string> = { gmail: "#c0564f", multica: "#6f62c4", t3: "#444444", buzz: "#9a7a45", gcal: "#b0763d", wa: "#3f9b6a", jeff: "#56677f", slack: "#6f4f8f" };
 const shortTitle = (t: string) => t.replace(/ ist fällig$/, "").replace(/ wartet auf deine Entscheidung$/, "").replace(/ ist bereit für den Test.*$/, "");
 
-export function Fokus({ it, areas, user, agent, onClose, onAct, onOpen, onSession, onArea, onStarted }: FokusProps) {
+export function Fokus({ it, areas, user, agent, onClose, onAct, onOpen, onSession, onArea, onStarted, onJump }: FokusProps) {
   useEin(); // re-render on every change to this item
   const s = stOf(it.id);
   const f = fxOf(it.id);
@@ -63,9 +67,20 @@ export function Fokus({ it, areas, user, agent, onClose, onAct, onOpen, onSessio
     window.addEventListener("keydown", k);
     return () => window.removeEventListener("keydown", k);
   });
+  // New lines glide into view. A long answer is scrolled to its start, not to its end, so it reads from the
+  // top; the first paint jumps straight to the bottom.
+  const seen = useRef(false);
   useEffect(() => {
     const t = thread.current;
-    if (t) t.scrollTop = t.scrollHeight;
+    if (!t) return;
+    if (!seen.current) {
+      seen.current = true;
+      t.scrollTop = t.scrollHeight;
+      return;
+    }
+    const last = [...t.querySelectorAll<HTMLElement>(".rd-fmsg")].pop();
+    const top = last ? Math.min(last.offsetTop - 16, t.scrollHeight - t.clientHeight) : t.scrollHeight;
+    t.scrollTo({ top, behavior: "smooth" });
   }, [f.msgs.length, f.busy, !!f.conf]);
 
   const ctx = { it, user, agent, draft: () => preparedHtml(it) };
@@ -128,7 +143,13 @@ export function Fokus({ it, areas, user, agent, onClose, onAct, onOpen, onSessio
       key: "m" + i,
       node: (
         <>
-          <p className={"rd-fmt" + (m.err ? " rd-i3" : "")}>{m.t}</p>
+          {m.r === "j" && !m.err ? (
+            <div className="rd-fmd">
+              <Rich text={m.t} />
+            </div>
+          ) : (
+            <p className={"rd-fmt" + (m.err ? " rd-i3" : "")}>{m.t}</p>
+          )}
           {c &&
             (c.undone ? (
               <span className="rd-i4 rd-fsub" style={{ fontSize: 12 }}>
@@ -149,7 +170,9 @@ export function Fokus({ it, areas, user, agent, onClose, onAct, onOpen, onSessio
       ),
     });
   });
-  if (f.busy) L.push({ j: true, key: "busy", node: <p className="rd-fmt rd-i3">{preparedHtml(it) != null ? `${agent} schreibt um` : `${agent} schaut nach`}</p> });
+  // The "looking" line has the key of the answer that will replace it: the row stays put and only its
+  // content changes, so nothing jumps when Jeff answers.
+  if (f.busy) L.push({ j: true, key: "m" + f.msgs.length, node: <p className="rd-fmt rd-i3 rd-fbusy">{preparedHtml(it) != null ? `${agent} schreibt um` : `${agent} schaut nach`}</p> });
   let lj = L.length - 1;
   while (lj > 0 && !L[lj].j) lj--;
   let gs = lj;
@@ -256,6 +279,7 @@ export function Fokus({ it, areas, user, agent, onClose, onAct, onOpen, onSessio
               </footer>
             </div>
             <div className="rd-fcol rd-fth">
+              <JumpContext.Provider value={onJump ? (j) => (close(), setTimeout(() => onJump(j), 160)) : null}>
               <div className="rd-fthl" ref={thread}>
                 {!L.length && !f.conf && <p className="rd-i4 rd-fempty">Frag {agent} etwas zu diesem Ding.</p>}
                 {L.map((x, i) => {
@@ -269,6 +293,7 @@ export function Fokus({ it, areas, user, agent, onClose, onAct, onOpen, onSessio
                 })}
                 {!f.conf && bottom}
               </div>
+              </JumpContext.Provider>
               <div className="rd-fpin">{f.conf ? bottom : <Composer placeholder={`Frag ${agent}`} value={text} onChange={setText} onSend={send} multiline autoFocus className="rd-fcomp" label={`Nachricht an ${agent}`} disabled={f.busy} />}</div>
             </div>
           </div>
