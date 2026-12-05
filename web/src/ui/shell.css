@@ -118,6 +118,11 @@
   margin-top: 0;
   align-items: center;
 }
+.rd .rd-rail.c .rd-ruser .rd-me {
+  width: 36px;
+  height: 36px;
+  font-size: 13px;
+}
 .rd.hasbg :is(.rd-rpill, .rd-pill, .rd-aside) {
   -webkit-backdrop-filter: blur(20px) saturate(1.4);
   backdrop-filter: blur(20px) saturate(1.4);
