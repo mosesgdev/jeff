@@ -195,7 +195,7 @@ export async function focSay(c: FokusCtx, text: string) {
       b.k === "mail" ? `Mail:\n${b.history.map((m) => `${m.author}: ${m.text}`).join("\n")}` : "",
       "",
       `Du arbeitest mit ${c.user} an diesem Ding im Eingang der App. Antworte kurz, auf Deutsch, ohne Ausrufezeichen.`,
-      "Schreib Markdown. Einen Vorschlag für eine Nachricht setzt du als Zitat (Zeilen mit > davor), nie als Codeblock.",
+      "Schreib Markdown. Einen Vorschlag für eine Nachricht setzt du allein in einen Block zwischen zwei Zeilen ``` (ohne Sprache); die App zeigt ihn als Entwurf zum Übernehmen.",
       html != null ? "Wenn du den Entwurf änderst: ein kurzer Satz, was du geändert hast, dann der ganze neue Entwurf zwischen <entwurf> und </entwurf>." : "",
       "Sende, poste oder ändere nichts außerhalb dieses Gesprächs. Das erledigt die App erst nach Alex' Ja.",
     ]
@@ -235,6 +235,15 @@ export function focUndo(it: Item, i: number) {
     c.undone = true;
   }
   patch(it.id, { text, rows, opt, fx: { ...f, ch } });
+}
+
+/** "Übernehmen" on a draft in Jeff's answer: it becomes the item's draft (left), with undo. */
+export function focUse(it: Item, text: string) {
+  const before = stOf(it.id).text ?? null;
+  const after = asHtml(text);
+  const i = fxOf(it.id).ch.length;
+  patch(it.id, { text: after, fx: { ...fxOf(it.id), ch: [...fxOf(it.id).ch, { label: "Entwurf", before, after }] } });
+  say(it.id, { r: "j", t: "Übernommen. Der Entwurf steht links.", chg: i });
 }
 
 export const changeCount = (id: string) => (stOf(id).fx?.ch ?? []).filter((c) => !c.undone).length;

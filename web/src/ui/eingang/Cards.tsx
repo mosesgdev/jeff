@@ -297,12 +297,13 @@ export function CardBody({ it, user, agent, status, readOnly, onOpen, onSession,
         {b.channel.replace(/^#/, "")}
       </button>
     );
-    const draft = b.k === "chat" ? (b.bullets?.length ? b.bullets : b.draft) : undefined;
+    // A draft taken over from Jeff in Fokus counts too, also when the source had none.
+    const draft = b.k === "chat" ? (b.bullets?.length ? b.bullets : (b.draft ?? (stOf(it.id).text != null ? "" : undefined))) : undefined;
     return (
       <>
         <TopLine left={chan} link={`In ${b.network} öffnen`} onLink={onOpen} />
         <History list={b.history} one="Nachricht" many="Nachrichten" showLast />
-        {draft && (
+        {draft != null && (
           <div className="rd-dsep">
             <DraftHead who={user} status={status ?? "Entwurf, nicht gesendet"} />
             {Array.isArray(draft) ? (

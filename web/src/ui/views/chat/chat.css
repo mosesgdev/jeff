@@ -415,3 +415,24 @@
   background: var(--raise);
   box-shadow: var(--sbh);
 }
+
+/* A draft or reply Jeff suggests (a code block without a language): readable text, wraps, no sideways scroll. */
+.rd .rd-draftc {
+  margin: 6px 0 10px;
+  border-radius: var(--r-card);
+  box-shadow: var(--ring);
+  background: var(--inset);
+  overflow: hidden;
+}
+.rd .rd-draftc-t {
+  padding: 10px 12px 4px;
+  font: inherit;
+  color: var(--ink);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.rd .rd-draftc-f {
+  display: flex;
+  gap: 2px;
+  padding: 2px 6px 6px;
+}

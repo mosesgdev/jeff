@@ -15,7 +15,7 @@
 }
 .rd .rd-fcard {
   position: relative;
-  width: 820px;
+  width: 980px;
   max-width: 100%;
   max-height: 100%;
   display: flex;
@@ -46,7 +46,8 @@
 }
 .rd .rd-fgrid {
   display: grid;
-  grid-template-columns: 62fr 38fr;
+  /* the conversation with Jeff is where the work happens: it gets the larger half */
+  grid-template-columns: 44fr 56fr;
   min-height: 0;
   flex: 1;
   height: min(600px, calc(100vh - 160px));

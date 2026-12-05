@@ -111,10 +111,35 @@ export function ZoomImg({ src, alt = "", className }: { src: string; alt?: strin
 const nodeText = (n: ReactNode): string =>
   n == null || typeof n === "boolean" ? "" : typeof n === "string" || typeof n === "number" ? String(n) : Array.isArray(n) ? n.map(nodeText).join("") : typeof n === "object" && "props" in n ? nodeText((n.props as { children?: ReactNode }).children) : "";
 
+/** Where a draft card's "Übernehmen" puts the text (Fokus: the item's draft). Without it, only Kopieren. */
+export const DraftContext = createContext<((text: string) => void) | null>(null);
+const PROSE = new Set(["", "text", "txt", "plain", "plaintext", "markdown", "md"]);
+
+/** A block without a programming language is text for people (a draft, a reply): wrapped, in the body
+ *  font, never scrolling sideways. */
+function DraftBlock({ text }: { text: string }) {
+  const use = useContext(DraftContext);
+  return (
+    <div className="rd-draftc">
+      <div className="rd-draftc-t">{text}</div>
+      <div className="rd-draftc-f">
+        <CopyButton text={() => text} tip="Text kopieren" />
+        {use && (
+          <button type="button" className="rd-cpy" onClick={() => use(text)} data-tip="Als Entwurf links übernehmen">
+            <Icon name="check" size={13} />
+            <span>Übernehmen</span>
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}
+
 function CodeBlock({ children }: { children?: ReactNode }) {
   const child = Array.isArray(children) ? children[0] : children;
   const cls = (child && typeof child === "object" && "props" in child ? (child.props as { className?: string }).className : "") ?? "";
   const lang = /language-([\w+#.-]+)/.exec(cls)?.[1] ?? "";
+  if (PROSE.has(lang.toLowerCase())) return <DraftBlock text={nodeText(children).replace(/\n$/, "")} />;
   return (
     <div className="rd-code">
       <div className="rd-code-h">

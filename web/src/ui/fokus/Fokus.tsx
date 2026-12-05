@@ -13,8 +13,8 @@ import { info, patch, stOf, useEin } from "../eingang/store.ts";
 /** Quick asks under the margin thread, per kind. They are requests to Jeff (or local edits), not content. */
 const SUGGEST: Partial<Record<string, string[]>> = { mail: ["Kürzer", "Förmlicher"], update: ["Kürzer"], chat: ["Kürzer"] };
 import { Avatar, Button, Chip, Composer, Icon, IconButton, IconSwap, JeffAvatar, Logo, Menu, Swatch, Tag, useDismiss } from "../ui.tsx";
-import { focSay, focUndo, fxOf, setConf } from "./ops.ts";
-import { JumpContext, Rich, type Jump } from "../views/chat/Rich.tsx";
+import { focSay, focUndo, focUse, fxOf, setConf } from "./ops.ts";
+import { DraftContext, JumpContext, Rich, type Jump } from "../views/chat/Rich.tsx";
 import "../views/chat/chat.css";
 
 export interface FokusProps {
@@ -279,6 +279,7 @@ export function Fokus({ it, areas, user, agent, onClose, onAct, onOpen, onSessio
               </footer>
             </div>
             <div className="rd-fcol rd-fth">
+              <DraftContext.Provider value={(t) => focUse(it, t)}>
               <JumpContext.Provider value={onJump ? (j) => (close(), setTimeout(() => onJump(j), 160)) : null}>
               <div className="rd-fthl" ref={thread}>
                 {!L.length && !f.conf && <p className="rd-i4 rd-fempty">Frag {agent} etwas zu diesem Ding.</p>}
@@ -294,6 +295,7 @@ export function Fokus({ it, areas, user, agent, onClose, onAct, onOpen, onSessio
                 {!f.conf && bottom}
               </div>
               </JumpContext.Provider>
+              </DraftContext.Provider>
               <div className="rd-fpin">{f.conf ? bottom : <Composer placeholder={`Frag ${agent}`} value={text} onChange={setText} onSend={send} multiline autoFocus className="rd-fcomp" label={`Nachricht an ${agent}`} disabled={f.busy} />}</div>
             </div>
           </div>
