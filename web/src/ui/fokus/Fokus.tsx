@@ -204,7 +204,7 @@ export function Fokus({ it, areas, user, agent, onClose, onAct, onOpen, onSessio
         {user}
       </div>
     );
-  const sugg = (SUGGEST[it.body.k] ?? []).filter((t) => !f.msgs.some((m) => m.t === t)).slice(0, 2);
+  const sugg = toPlace ? [] : (SUGGEST[it.body.k] ?? []).filter((t) => !f.msgs.some((m) => m.t === t)).slice(0, 2);
   const dis = it.body.k === "decision" && it.body.options.length > 0 && opt == null;
   const confArea = f.conf?.area ? areas.find((a) => a.id === f.conf!.area) : undefined;
 
@@ -297,7 +297,7 @@ export function Fokus({ it, areas, user, agent, onClose, onAct, onOpen, onSessio
               <DraftContext.Provider value={(t) => focUse(it, t)}>
               <JumpContext.Provider value={onJump ? (j) => (close(), setTimeout(() => onJump(j), 160)) : null}>
               <div className="rd-fthl" ref={thread}>
-                {!L.length && !f.conf && <p className="rd-i4 rd-fempty">Frag {agent} etwas zu diesem Ding.</p>}
+                {!L.length && !f.conf && <p className="rd-i4 rd-fempty">{toPlace ? `Was du schreibst, geht als Antwort an ${direct!.who} (${direct!.network}). Über den Schalter fragst du stattdessen ${agent}.` : `Frag ${agent} etwas zu diesem Ding.`}</p>}
                 {L.map((x, i) => {
                   const hd = i === 0 || L[i - 1].j !== x.j;
                   return (
