@@ -28,7 +28,8 @@ import { reminderDone, useDueReminders } from "../lib/reminders.ts";
 import { isOpen, useWa } from "../lib/whatsapp.ts";
 import { RedesignCtx, type RedesignSlots } from "./context.ts";
 import { Eingang } from "./eingang/Eingang.tsx";
-import { fromBuzz, fromMail, fromReminder, fromSession, fromWaChat, type Item } from "./eingang/model.ts";
+import { fromBuzz, fromLearned, fromMail, fromProposal, fromReminder, fromSession, fromWaChat, type Item } from "./eingang/model.ts";
+import { useLearned } from "../lib/ops.ts";
 import { act, info, notice, patch, stOf, useEin } from "./eingang/store.ts";
 import { Fokus } from "./fokus/Fokus.tsx";
 import { setConf } from "./fokus/ops.ts";
@@ -171,6 +172,7 @@ function Frame({ ws }: { ws: JeffConfig }) {
   const wa = useWa();
   const buzzIn = useBuzzInbox();
   const due = useDueReminders();
+  const ops = useLearned();
 
   // Where we are: an area page, a session (in its area), or a global page.
   // `bereich:<id>|<session>` / `jeff|<session>`: the Bereich stays as a narrow list, the session opens beside it.
@@ -212,12 +214,12 @@ function Frame({ ws }: { ws: JeffConfig }) {
   const items = useMemo(() => {
     // A session started from an item speaks through that item ("In Arbeit", "Braucht dich"), not as its own.
     const linked = new Set(Object.values(ein.items).flatMap((x) => [x.work?.session, x.lastSession]).filter(Boolean));
-    const real = [...sessions.filter((x) => !linked.has(x.id)).map(fromSession), ...mail.items.map((t) => fromMail(t, t.area ?? areaOfBox(t.box))), ...due.map(fromReminder), ...(wa?.chats ?? []).filter((c) => isOpen(c) && !c.archived && !c.muted).map(fromWaChat), ...buzzIn.map(fromBuzz)].filter((x): x is Item => !!x);
+    const real = [...sessions.filter((x) => !linked.has(x.id)).map(fromSession), ...mail.items.map((t) => fromMail(t, t.area ?? areaOfBox(t.box))), ...due.map(fromReminder), ...(wa?.chats ?? []).filter((c) => isOpen(c) && !c.archived && !c.muted).map(fromWaChat), ...buzzIn.map(fromBuzz), ...ops.days.map(fromLearned), ...ops.proposals.map(fromProposal)].filter((x): x is Item => !!x);
     const all = real.sort((a, b) => b.since - a.since);
     const ids = new Set(all.map((x) => x.id));
     for (const [id, s] of Object.entries(ein.items)) if (s.snap && (s.done || s.work) && !ids.has(id)) all.push(s.snap);
     return all;
-  }, [sessions, mail.items, ein.items, boxes, due, wa, buzzIn]);
+  }, [sessions, mail.items, ein.items, boxes, due, wa, buzzIn, ops]);
   const openItem = (it: Item) => {
     const o = it.open;
     const n = Date.now();

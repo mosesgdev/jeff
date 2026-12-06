@@ -24,6 +24,7 @@ import { startWhatsApp, whatsappRoutes, whatsappStatus } from "./whatsapp/index.
 import { reminderRoutes } from "./reminders/index.ts";
 import { contextRoutes } from "./context/index.ts";
 import { areaRoutes, areasForApp } from "./areas/index.ts";
+import { opsRoutes } from "./ops/index.ts";
 
 const c = config();
 const { host, port } = c.server;
@@ -44,6 +45,7 @@ watchBuild();
 whatsappRoutes();
 reminderRoutes();
 contextRoutes();
+opsRoutes();
 
 const DIST = join(ROOT, "web", "dist");
 const TYPES: Record<string, string> = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".png": "image/png", ".jpg": "image/jpeg", ".webp": "image/webp", ".woff2": "font/woff2", ".json": "application/json", ".ico": "image/x-icon" };

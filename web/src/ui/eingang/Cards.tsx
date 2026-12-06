@@ -1,7 +1,10 @@
 // The body of an Eingang card, per kind: what Jeff prepared, with the thread it answers.
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Avatar, Button, Icon, LinkButton, type IconName } from "../ui.tsx";
-import type { Item, Msg } from "./model.ts";
+import { writerName, type Item, type Msg } from "./model.ts";
+import { revertFact, type LearnedFact } from "../../lib/ops.ts";
+import { readNote } from "../../lib/context.ts";
+import { info } from "./store.ts";
 import { patch, stOf } from "./store.ts";
 import { useSessions } from "../../lib/sessions.ts";
 import { QuickButtons, useQuickAnswer } from "../views/QuickAnswer.tsx";
@@ -440,7 +443,56 @@ export function CardBody({ it, user, agent, status, readOnly, onOpen, onSession,
         {b.note && <p className="rd-i2" style={{ marginTop: 14, whiteSpace: "pre-wrap" }}>{b.note}</p>}
       </>
     );
+  if (b.k === "learned")
+    return (
+      <>
+        <TopLine left={<span className="rd-el">Neu im Gedächtnis · /ops</span>} />
+        <div className="rd-col" style={{ gap: 12, marginTop: 4 }}>
+          {b.facts.map((f) => (
+            <LearnedRow key={f.path} f={f} readOnly={ro} />
+          ))}
+        </div>
+      </>
+    );
   return <p style={{ whiteSpace: "pre-wrap" }}>{b.text}</p>;
+}
+
+/** One new fact: what it says, who wrote it and from where; its text on click; "Zurücknehmen" takes it back. */
+function LearnedRow({ f, readOnly }: { f: LearnedFact; readOnly?: boolean }) {
+  const [text, setText] = useState<string | null>(null);
+  const [open, setOpen] = useState(false);
+  const [gone, setGone] = useState<"busy" | "done" | null>(null);
+  const toggle = () => {
+    setOpen(!open);
+    if (text == null) readNote(f.path).then((n) => setText(n.text.trim()), () => setText("Notiz nicht lesbar."));
+  };
+  const back = () => {
+    setGone("busy");
+    revertFact(f).then(() => setGone("done"), (e) => (setGone(null), info(`Hat nicht geklappt: ${e?.message ?? e}`)));
+  };
+  return (
+    <div className="rd-col" style={{ gap: 2, opacity: gone === "done" ? 0.5 : 1 }}>
+      <div className="rd-row" style={{ gap: 8, alignItems: "baseline" }}>
+        <button type="button" className="rd-link rd-sp" style={{ textAlign: "left", fontWeight: 500, textDecoration: gone === "done" ? "line-through" : undefined }} aria-expanded={open} onClick={toggle}>
+          {f.title}
+        </button>
+        {gone === "done" ? (
+          <span className="rd-i4" style={{ fontSize: 12 }}>Zurückgenommen</span>
+        ) : (
+          !readOnly && (
+            <LinkButton disabled={gone === "busy"} onClick={back}>
+              {gone === "busy" ? "…" : "Zurücknehmen"}
+            </LinkButton>
+          )
+        )}
+      </div>
+      {f.description && <span className="rd-i2" style={{ fontSize: 12.5 }}>{f.description}</span>}
+      <span className="rd-i4" style={{ fontSize: 12 }}>
+        {[f.bereich, `${writerName(f.writer)}${f.update ? " (geändert)" : ""}`, f.source].filter(Boolean).join(" · ")}
+      </span>
+      {open && <p className="rd-i2" style={{ whiteSpace: "pre-wrap", fontSize: 12.5, marginTop: 6 }}>{text ?? "Lädt …"}</p>}
+    </div>
+  );
 }
 
 /** The editable draft of an item as Jeff prepared it (html), or null when it has none. Same as CardBody shows. */

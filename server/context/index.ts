@@ -5,8 +5,8 @@
 //                                crons and skills (the one Hermes behind every channel).
 //   GET /api/vault/note?path=    one vault note, read-only (the side column opens it in place).
 //   GET /api/sessions/:id/agents the subagents a Hermes session spawned (Hermes' state.db, read-only).
-// Everything here is read-only: the vaults are written on Mini 2 only. A source that is not there gives
-// null or an empty list, never a made-up one.
+// Everything here only reads. /ops is a Git repo that every Mac writes to (server/ops files facts into it).
+// A source that is not there gives null or an empty list, never a made-up one.
 import { execFile } from "node:child_process";
 import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { homedir } from "node:os";
@@ -19,7 +19,7 @@ import { sessionList } from "../sessions/index.ts";
 
 const HERMES = () => process.env.HERMES_ROOT ?? join(homedir(), ".hermes");
 const homeOf = (profile: string) => (profile === DEFAULT_PROFILE ? HERMES() : /^[\w.-]+$/.test(profile) ? join(HERMES(), "profiles", profile) : null);
-const VAULTS = () => process.env.JEFF_VAULTS ?? join(homedir(), "vaults");
+export const VAULTS = () => process.env.JEFF_VAULTS ?? join(homedir(), "vaults");
 const OPS = "mosesgdev/ops";
 
 // ---- vault (Obsidian, read-only) ----
@@ -27,7 +27,7 @@ const slug = (s: string) => s.toLowerCase().normalize("NFKD").replace(/[^\w]+/g,
 const relOk = (rel: string) => !!rel && !rel.startsWith("/") && !rel.split(/[\\/]/).includes("..");
 
 /** The vault folder of a Bereich ("" = the Jeff page: /ops). `want` is where it should be when it is missing. */
-function vaultOf(area: string): { dir: string | null; want: string } {
+export function vaultOf(area: string): { dir: string | null; want: string } {
   if (!area) return { dir: existsSync(join(VAULTS(), OPS)) ? OPS : null, want: OPS };
   const a = config().areas.find((x) => x.id === area);
   const cands = a?.vault ? [a.vault] : [`mosesgdev/projekte/${area}`, ...(a ? [`mosesgdev/projekte/${slug(a.label)}`] : [])];

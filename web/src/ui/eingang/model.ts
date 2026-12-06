@@ -7,6 +7,7 @@ import type { Reminder } from "../../lib/reminders.ts";
 import type { Session } from "../../lib/sessions.ts";
 import type { WaChat } from "../../lib/whatsapp.ts";
 import type { BuzzInboxEntry } from "../../lib/buzz.ts";
+import type { LearnedDay, LearnedFact, OpsProposal } from "../../lib/ops.ts";
 import { cleanPreview } from "../../lib/preview.ts";
 
 export type Kind = "mail" | "chat" | "update" | "ticket" | "decision" | "meeting" | "thread" | "event" | "note";
@@ -24,10 +25,11 @@ export type Body =
   | { k: "chat"; channel: string; network: string; history: Msg[]; draft?: string; bullets?: string[]; /** A direct chat (no #channel). */ dm?: boolean }
   | { k: "update"; top: string; groups: [string, [string, string][]][]; channel?: string; network: string }
   | { k: "ticket"; key: string; name: string; rows: [string, string, string][]; comment?: string; note?: string }
-  | { k: "decision"; context: string; question: string; note?: string; options: { label: string; detail?: string; recommended?: boolean; value?: string }[]; answer?: "approval" | "question" | "choice" }
+  | { k: "decision"; context: string; question: string; note?: string; options: { label: string; detail?: string; recommended?: boolean; value?: string }[]; answer?: "approval" | "question" | "choice" | "proposal"; /** answer "proposal": the proposal's file in /ops. */ proposal?: string }
   | { k: "meeting"; event: string; when: string; people: string[]; via?: string; from?: string; groups: [string, string[]][] }
   | { k: "thread"; channel: string; network: string; history: Msg[] }
   | { k: "event"; event: string; when: string; rows: [string, string, string][]; note?: string }
+  | { k: "learned"; facts: LearnedFact[] }
   | { k: "note"; text: string };
 
 export interface Item {
@@ -364,5 +366,58 @@ export function fromBuzz(e: BuzzInboxEntry): Item | null {
     opens: true,
     body: { k: "chat", channel: dm ? e.channel : `#${e.channel}`, network: "Buzz", dm, history: e.msgs.map((m) => ({ author: m.mine ? "Du" : m.from, at: hhmm(m.at * 1000), text: m.text, mine: m.mine })) },
     open: { to: "buzz", c: e.community, ch: e.ch, root: last.root ?? undefined, id: last.id },
+  };
+}
+
+/* ---------- /ops: what the agents learned ---------- */
+const WRITERS: Record<string, string> = { jeff: "Jeff", hermes: "Jeff", t3: "T3", "claude-code": "Claude Code", codex: "Codex", worker: "Worker", alex: "Du" };
+export const writerName = (w: string) => WRITERS[w] ?? (w || "Ein Agent");
+
+/** One day's new facts in /ops: a digest to look at and put away, never a to-do. A fact filed later the
+ *  same day gives a new id, so the card comes back with it. */
+export function fromLearned(d: LearnedDay): Item {
+  const n = d.facts.length;
+  const areas = new Set(d.facts.map((f) => f.area));
+  const day = new Date(d.at);
+  const today = day.toDateString() === new Date().toDateString();
+  return {
+    id: `ops:learned:${d.day}:${n}`,
+    kind: "note",
+    title: `${today ? "Heute" : day.toLocaleDateString("de-DE", { weekday: "long" })} gemerkt: ${n === 1 ? "ein Fakt" : `${(WORDS[n] ?? String(n)).toLowerCase()} Fakten`}`,
+    logo: "jeff",
+    area: areas.size === 1 ? ([...areas][0] ?? undefined) : undefined,
+    where: "/ops",
+    person: "Nur für dich",
+    self: true,
+    since: d.at,
+    action: "Gesehen",
+    sends: false,
+    body: { k: "learned", facts: d.facts },
+  };
+}
+
+/** A proposal an agent may not apply by itself (a rule page, someone else's context): Alex decides. */
+export function fromProposal(p: OpsProposal): Item {
+  return {
+    id: `ops:proposal:${p.path}`,
+    kind: "decision",
+    title: `Vorschlag für /ops: ${p.title}`,
+    logo: "jeff",
+    area: p.area ?? undefined,
+    where: "/ops",
+    person: "Nur für dich",
+    self: true,
+    since: p.at,
+    action: "Entscheiden",
+    sends: false,
+    body: {
+      k: "decision",
+      context: `/ops · ${p.bereich} · Vorschlag von ${writerName(p.writer)}`,
+      question: p.text || p.description || p.title,
+      note: p.source ? `Quelle: ${p.source}` : undefined,
+      options: [{ label: "Übernehmen", detail: "Der Vorschlag wird ein Fakt im Gedächtnis des Bereichs.", value: "accept" }, { label: "Verwerfen", detail: "Der Vorschlag wird entfernt.", value: "drop" }],
+      answer: "proposal",
+      proposal: p.path,
+    },
   };
 }

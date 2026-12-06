@@ -48,7 +48,7 @@ const ago = (ms: number) => {
   return d < 1 ? "heute" : d === 1 ? "gestern" : d < 7 ? `vor ${d} T.` : new Date(ms).toLocaleDateString("de-DE", { day: "numeric", month: "numeric" });
 };
 
-/** A vault note, read-only, in place of the cards. Wikilinks show as plain text; the vault is written on Mini 2. */
+/** A vault note, read-only, in place of the cards. Wikilinks show as plain text. */
 function NoteReader({ path, onBack }: { path: string; onBack: () => void }) {
   const [n, setN] = useState<NoteText | null | false>(null);
   useEffect(() => {

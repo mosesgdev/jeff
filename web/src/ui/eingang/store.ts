@@ -3,6 +3,7 @@
 // window of a change (live "eingang.changed"), so all windows and devices show the same state. localStorage
 // is only a fast first paint until the server's copy has loaded.
 // Sending is off in this version: a send is held 8 s (undo), then recorded as "not sent" (see commit()).
+import { decideProposal } from "../../lib/ops.ts";
 import { useSyncExternalStore } from "react";
 import { answerSession, reopenSession, shelveSession } from "../../lib/sessions.ts";
 import { onLive } from "../../lib/live.ts";
@@ -271,6 +272,14 @@ export function commit() {
     const opt = it.body.options[stOf(it.id).opt ?? -1];
     if (opt?.value)
       answerSession(it.session, { text: opt.value }).catch((e) => {
+        patch(it.id, { done: undefined });
+        info(`Hat nicht geklappt: ${e?.message ?? e}`);
+      });
+  }
+  if (kind === "act" && it.body.k === "decision" && it.body.answer === "proposal" && it.body.proposal) {
+    const opt = it.body.options[stOf(it.id).opt ?? -1];
+    if (opt?.value === "accept" || opt?.value === "drop")
+      decideProposal(it.body.proposal, opt.value === "accept").catch((e) => {
         patch(it.id, { done: undefined });
         info(`Hat nicht geklappt: ${e?.message ?? e}`);
       });
