@@ -25,6 +25,7 @@ import { reminderRoutes } from "./reminders/index.ts";
 import { contextRoutes } from "./context/index.ts";
 import { areaRoutes, areasForApp } from "./areas/index.ts";
 import { opsRoutes } from "./ops/index.ts";
+import { activityRoutes } from "./activity/index.ts";
 import { attachTerminal, termRoutes } from "./term/index.ts";
 
 const c = config();
@@ -47,6 +48,7 @@ whatsappRoutes();
 reminderRoutes();
 contextRoutes();
 opsRoutes();
+activityRoutes();
 termRoutes();
 
 const DIST = join(ROOT, "web", "dist");

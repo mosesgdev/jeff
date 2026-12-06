@@ -8,6 +8,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { nextRun, readNote, useAreaContext, when, type NoteText, type StoredAgent } from "../../lib/context.ts";
+import { actWhere, readActivity, useActivity, type ActDetail, type ActHit } from "../../lib/activity.ts";
 import type { LiveAgent } from "../../lib/hermes.ts";
 import type { T3Item, T3Summary, T3Work } from "../../lib/t3.ts";
 import type { Session } from "../../lib/sessions.ts";
@@ -85,11 +86,93 @@ function NoteReader({ path, onBack }: { path: string; onBack: () => void }) {
   );
 }
 
+/** One session from another harness or Mac, read-only: what was asked and what the agent answered. */
+function ActivityReader({ id, onBack }: { id: string; onBack: () => void }) {
+  const [d, setD] = useState<ActDetail | null | false>(null);
+  useEffect(() => {
+    let live = true;
+    setD(null);
+    readActivity(id).then((x) => live && setD(x), () => live && setD(false));
+    return () => void (live = false);
+  }, [id]);
+  useEffect(() => {
+    const k = (e: KeyboardEvent) => e.key === "Escape" && onBack();
+    window.addEventListener("keydown", k);
+    return () => window.removeEventListener("keydown", k);
+  }, [onBack]);
+  return (
+    <section className="rd-sc rd-note">
+      <button type="button" className="rd-sc-h" onClick={onBack} aria-label="Zurück (Esc)">
+        <Icon name="left" size={13} />
+        <span className="rd-tr rd-sp">{d ? d.session.title : "Session"}</span>
+        {d && <span className="rd-sc-t">{ago(d.session.ended)}</span>}
+      </button>
+      {d && (
+        <p className="rd-sc-e rd-tr" title={d.session.cwd || undefined}>
+          {actWhere(d.session)} · {d.session.msgs} Nachrichten
+        </p>
+      )}
+      {d === null && <p className="rd-sc-e">Lädt …</p>}
+      {d === false && <p className="rd-sc-e">Session nicht lesbar.</p>}
+      {d && (
+        <div className="rd-note-md rd-act">
+          {d.messages.map((m, i) => (
+            <div key={i} className={m.role === "user" ? "rd-act-u" : undefined}>
+              {i === 60 && d.skipped > 0 && <p className="rd-sc-e">{d.skipped} Nachrichten dazwischen ausgelassen</p>}
+              <p className="rd-sc-e">
+                {m.role === "user" ? "Auftrag" : "Antwort"} · {new Date(m.ts).toLocaleString("de-DE", { day: "numeric", month: "numeric", hour: "2-digit", minute: "2-digit" })}
+              </p>
+              <ReactMarkdown remarkPlugins={[remarkGfm]} components={{ a: ({ href, children }) => <a href={href} target="_blank" rel="noreferrer">{children}</a> }}>
+                {m.text}
+              </ReactMarkdown>
+            </div>
+          ))}
+        </div>
+      )}
+    </section>
+  );
+}
+
+/** What the agents did here, on every Mac: recent sessions, and a search over everything they wrote. */
+function ActivityCard({ area, onOpen }: { area: string; onOpen: (key: string) => void }) {
+  const [q, setQ] = useState("");
+  const a = useActivity(area, q);
+  if (!a) return null;
+  return (
+    <SideCard
+      icon="clock"
+      label={q.trim() ? "Gefunden" : "Zuletzt getan"}
+      list={a.list}
+      folded={3}
+      max={20}
+      open={!!q.trim()}
+      empty={a.loading ? "Sucht …" : q.trim() ? "Nichts gefunden." : "In den letzten zwei Wochen nichts."}
+      action={<input className="rd-sc-find" type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="In allen Sessions suchen" aria-label="In allen Sessions suchen" />}
+      render={(x) => (
+        <button key={x.key} type="button" className="rd-sc-row rd-sc-act" onClick={() => onOpen(x.key)} data-tip={`${actWhere(x)} · ${x.msgs} Nachrichten`}>
+          <span className="rd-col rd-sp" style={{ minWidth: 0 }}>
+            <span className="rd-tr">{x.title}</span>
+            {"snippet" in x && <span className="rd-sc-snip">{(x as ActHit).snippet}</span>}
+          </span>
+          <span className="rd-mono rd-sc-t">{ago(x.ended)}</span>
+        </button>
+      )}
+    />
+  );
+}
+
 /** `area` "" = the Jeff page (/ops, Jeff's own memory, crons and skills, every calendar). `need`: Eingang items for this place. */
 export function KontextSide({ area, areaName, need, onItem, onEingang }: { area: string; areaName: string; need: Item[]; onItem: (it: Item) => void; onEingang: () => void }) {
   const c = useAreaContext(area);
   const [note, setNote] = useState<string | null>(null);
-  useEffect(() => setNote(null), [area]);
+  const [act, setAct] = useState<string | null>(null);
+  useEffect(() => (setNote(null), setAct(null)), [area]);
+  if (act)
+    return (
+      <aside className="rd-side reading" aria-label={`Session in ${areaName}`}>
+        <ActivityReader id={act} onBack={() => setAct(null)} />
+      </aside>
+    );
   if (note)
     return (
       <aside className="rd-side reading" aria-label={`Notiz in ${areaName}`}>
@@ -195,6 +278,7 @@ export function KontextSide({ area, areaName, need, onItem, onEingang }: { area:
           }
         />
       )}
+      <ActivityCard area={area} onOpen={setAct} />
       {c?.crons && (
         <SideCard
           icon="clock"

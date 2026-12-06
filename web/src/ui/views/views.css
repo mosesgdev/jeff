@@ -1435,3 +1435,44 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
   font-size: 11.5px;
   color: #8a8a8a;
 }
+
+/* Side column: what the agents did (search field, hit snippet, session reader) */
+.rd .rd-sc-find {
+  width: 100%;
+  min-height: 28px;
+  margin: 2px 0 4px;
+  padding: 3px 8px;
+  border: 0;
+  border-radius: var(--r-ctl);
+  background: var(--hover);
+  font: inherit;
+  font-size: var(--t-meta);
+  color: var(--ink);
+}
+.rd .rd-sc-find::placeholder {
+  color: var(--ink3);
+}
+.rd .rd-sc-find:focus-visible {
+  outline: 1.5px solid var(--ink3);
+  outline-offset: 0;
+}
+.rd .rd-sc-act {
+  align-items: flex-start;
+}
+.rd .rd-sc-snip {
+  font-size: var(--t-meta);
+  line-height: 1.4;
+  color: var(--ink3);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.rd .rd-act > div + div {
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: 1px solid var(--hair);
+}
+.rd .rd-act .rd-sc-e {
+  padding-left: 0;
+}
