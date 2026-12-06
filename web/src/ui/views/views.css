@@ -1274,7 +1274,12 @@ body.shell-mac .rd .rd-ses-h :is(button, a, input) {
 .rd .rd-split-grip::after {
   background: var(--line);
 }
+/* folded, the list's divider has nothing to divide: no line until the pointer finds the handle */
+.rd .rd-split.folded > .rd-split-grip::after {
+  background: transparent;
+}
 .rd .rd-grip:hover::after,
+.rd .rd-split.folded > .rd-split-grip:hover::after,
 body.rd-dragging .rd .rd-grip::after {
   background: var(--ink4);
 }
