@@ -1,7 +1,7 @@
 // What the agents did, on every Mac. Each Mac indexes its own session logs (Claude Code, Codex, Hermes) with
 // scripts/ops-activity of the ops repo and ships the index here: ~/agent-logs/<machine>.db, message text
 // only, secrets blanked. The raw logs stay on their Mac. Read-only:
-//   GET /api/activity?area=&days=&limit=   sessions, newest first (no subagents, no crons)
+//   GET /api/activity?area=&days=&limit=   sessions, newest first (no subagents, crons or other automatic runs)
 //   GET /api/activity/session?key=         one session's messages
 //   GET /api/search?q=&area=&days=&limit=  full-text search over all of them, one hit per session
 import { existsSync, readdirSync } from "node:fs";
@@ -51,7 +51,7 @@ export function activityRoutes() {
     const folder = folderOf(req.query.get("area") ?? "");
     const since = Date.now() - num(req.query.get("days"), 14, 365) * 864e5;
     const limit = num(req.query.get("limit"), 40, 200);
-    const sessions = each<ActSession>((db) => db.prepare(`SELECT ${COLS} FROM sessions s WHERE s.ended >= ? AND s.source NOT IN ('subagent','cron') AND (? = '' OR s.bereich = ?) ORDER BY s.ended DESC LIMIT ?`).all(since, folder, folder, limit) as any[]);
+    const sessions = each<ActSession>((db) => db.prepare(`SELECT ${COLS} FROM sessions s WHERE s.ended >= ? AND s.source NOT IN ('subagent','cron','tool','kanban','oneshot') AND s.msgs >= 2 AND (? = '' OR s.bereich = ?) ORDER BY s.ended DESC LIMIT ?`).all(since, folder, folder, limit) as any[]);
     return { sessions: sessions.sort((a, b) => b.ended - a.ended).slice(0, limit) };
   });
   route("GET", "/api/activity/session", (req) => {
