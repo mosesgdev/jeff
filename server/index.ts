@@ -1,5 +1,5 @@
 // Jeff's server: one HTTP server on loopback, the guard in front of everything, the modules'
-// routes, the one live stream, the Hermes bridge for WebSockets, and the built web app.
+// routes, the one live stream, the Hermes bridge and the terminal for WebSockets, and the built web app.
 import { createServer } from "node:http";
 import { createReadStream, existsSync, statSync } from "node:fs";
 import { extname, join, normalize } from "node:path";
@@ -25,6 +25,7 @@ import { reminderRoutes } from "./reminders/index.ts";
 import { contextRoutes } from "./context/index.ts";
 import { areaRoutes, areasForApp } from "./areas/index.ts";
 import { opsRoutes } from "./ops/index.ts";
+import { attachTerminal, termRoutes } from "./term/index.ts";
 
 const c = config();
 const { host, port } = c.server;
@@ -46,6 +47,7 @@ whatsappRoutes();
 reminderRoutes();
 contextRoutes();
 opsRoutes();
+termRoutes();
 
 const DIST = join(ROOT, "web", "dist");
 const TYPES: Record<string, string> = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".png": "image/png", ".jpg": "image/jpeg", ".webp": "image/webp", ".woff2": "font/woff2", ".json": "application/json", ".ico": "image/x-icon" };
@@ -80,6 +82,7 @@ const server = createServer(async (req, res) => {
 // Big uploads (/api/uploads) can take longer than Node's 5-minute default.
 server.requestTimeout = 0;
 attachHermesBridge(server, port);
+attachTerminal(server, port);
 server.listen(port, host, () => {
   console.log(`[jeff] http://${host}:${port}`);
   // Buzz waits for its keys; everything else starts now.

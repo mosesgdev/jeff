@@ -13,6 +13,7 @@
 //   GET  /sessions/repos      the git repositories under ~/projects (the repo picker)
 //   GET  /sessions/digest?id  what an Eingang card says: T3's last words and its open question with choices
 //   GET  /sessions/file?path  an image or video a thread shows (T3 attachments, screenshots, tool results)
+//   WS   /term?id             a login shell on this MacBook in the thread's working folder (server/term/pty.ts)
 //
 // The older Buzz agent of legacy-app-v2 keeps port 4321; this one is Jeff's own.
 import { execFile } from "node:child_process";
@@ -21,7 +22,9 @@ import { createReadStream, existsSync, readdirSync, readFileSync, realpathSync, 
 import { createServer, type IncomingMessage } from "node:http";
 import { homedir } from "node:os";
 import { basename, join } from "node:path";
+import { WebSocketServer } from "ws";
 import { serveSessions } from "../agent/http.ts";
+import { serveTerminal } from "../server/term/pty.ts";
 import { t3Adapter } from "../agent/t3.ts";
 import { sessionId, splitId, type SessionItem } from "../agent/types.ts";
 
@@ -228,7 +231,7 @@ const authed = (h: string | undefined) => {
   return a.length === b.length && timingSafeEqual(a, b);
 };
 
-createServer(async (req, res) => {
+const server = createServer(async (req, res) => {
   const reply = (code: number, body: unknown) => {
     res.writeHead(code, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" });
     res.end(JSON.stringify(body));
@@ -261,4 +264,23 @@ createServer(async (req, res) => {
     if (!res.headersSent) reply(502, { error: (e as Error).message });
     else res.end();
   }
-}).listen(PORT, "127.0.0.1", () => log(`jeff t3-agent on 127.0.0.1:${PORT}`));
+});
+
+// The terminal beside a T3 session in Jeff: a shell here, in the folder the thread works in.
+const terms = new WebSocketServer({ noServer: true, maxPayload: 1024 * 1024 });
+server.on("upgrade", async (req, socket, head) => {
+  const url = new URL(req.url ?? "/", "http://x");
+  const deny = (code: string) => (socket.write(`HTTP/1.1 ${code}\r\n\r\n`), socket.destroy());
+  if (url.pathname !== "/term") return deny("404 Not Found");
+  if (!authed(req.headers.authorization)) return deny("401 Unauthorized");
+  const id = url.searchParams.get("id") ?? "";
+  let cwd: string | null = null;
+  let how = "Home";
+  if (splitId(id)[0] === "t3") {
+    const w = await work(id).catch(() => null);
+    if (w?.cwd) (cwd = w.cwd), (how = "Arbeitsordner der T3-Session");
+  }
+  log("term", id || "-", cwd ?? "~");
+  terms.handleUpgrade(req, socket, head, (ws) => serveTerminal(ws, { machine: "MacBook", cwd: cwd ?? homedir(), how }));
+});
+server.listen(PORT, "127.0.0.1", () => log(`jeff t3-agent on 127.0.0.1:${PORT}`));

@@ -3,7 +3,7 @@
 // approvals are answered in place, text mid-turn steers. A T3 Code session streams its transcript from the
 // MacBook (lib/t3.ts) in the same shape; its side column shows the work: machine, worktree, changes, PR.
 import { useEffect, useMemo, useRef, useState } from "react";
-import { get } from "../../lib/api.ts";
+import { get, shell } from "../../lib/api.ts";
 import { attach, fresh, INLINE_BYTES } from "../../lib/attach.ts";
 import { answer, askAndWait, sendChat, stopChat, useChat, type Attachment, type ChatMsg } from "../../lib/hermes.ts";
 import { askSession, closeSession, reopenSession, sendToSession, stopSession, type Session } from "../../lib/sessions.ts";
@@ -21,6 +21,7 @@ import { choicesIn, withoutChoices, type TextAsk } from "../../lib/choices.ts";
 import { approveT3, respondT3, useT3Session, useT3Work, type T3Question } from "../../lib/t3.ts";
 import { useSessionAgents } from "../../lib/context.ts";
 import { SessionSide, T3Side, teamOf, type SessionFile, type TeamRow } from "./Side.tsx";
+import { SessionPane, usePanes } from "./SessionPane.tsx";
 
 const WRITES = /^(write_file|create_file|patch|edit_file|str_replace|apply_patch|file_write|write)$/;
 const READS = /^(read_file|file_read|view_file)$/;
@@ -135,9 +136,34 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
   const chat = hermes ? hermesChat : (t3s?.chat ?? null);
   const t3Busy = t3 && (s?.state === "running" || t3s?.chat.state === "running");
   const t3Work = useT3Work(t3 ? id : null, !!t3Busy, t3s?.items.filter((x) => x.kind === "tool" && x.status !== "running").length);
-  // The side column (team or work, earlier sessions, the session's actions) shows wherever there is room.
-  const side = true;
-  const actions = s ? sessionMenu(s, { areas: menuAreas ?? areas, onOpen: () => {}, onBuzz: onBuzz && (() => onBuzz(s)) }).filter((x) => !("label" in x && /^(Öffnen|Erledigt|Wieder öffnen)$/.test(x.label))) : [];
+  // Browser and terminal beside the chat (SessionPane.tsx). Links in the session open there, not in the
+  // Browser page; the terminal opens on the session's machine in its folder.
+  const panes = usePanes(id);
+  const hasShell = !!shell();
+  const jumpHere = (j: Jump) => (j.to === "url" && hasShell ? panes.openUrl(j.url) : onJump?.(j));
+  const onLinkClick = (e: React.MouseEvent) => {
+    if (!hasShell || e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey) return;
+    const a = (e.target as Element).closest?.("a[href]") as HTMLAnchorElement | null;
+    if (!a || a.hasAttribute("download")) return;
+    let u: URL;
+    try {
+      u = new URL(a.href, location.href);
+    } catch {
+      return;
+    }
+    if (!/^https?:$/.test(u.protocol) || u.origin === location.origin) return;
+    e.preventDefault();
+    panes.openUrl(u.href);
+  };
+  // The side column (team or work, earlier sessions, the session's actions) shows wherever there is room,
+  // and gives way while a browser or terminal is open beside the chat.
+  const side = !panes.pane.show;
+  const paneActions = [
+    ...(hasShell ? [{ label: panes.pane.url ? "Browser zeigen" : "Browser öffnen", icon: "web" as const, run: () => (panes.pane.url ? panes.showPane("browser") : panes.openBrowser()) }] : []),
+    { label: panes.pane.term ? "Terminal zeigen" : "Terminal öffnen", icon: "term" as const, run: () => panes.openTerminal() },
+    { sep: true as const },
+  ];
+  const actions = s ? [...paneActions, ...sessionMenu(s, { areas: menuAreas ?? areas, onOpen: () => {}, onBuzz: onBuzz && (() => onBuzz(s)) }).filter((x) => !("label" in x && /^(Öffnen|Erledigt|Wieder öffnen)$/.test(x.label)))] : [];
   const liveAgents = chat?.agents ?? [];
   const stored = useSessionAgents(hermes ? id : null, liveAgents.map((a) => a.status).join() + (chat?.state === "running" ? "r" : ""));
   // Subagents, then the background workers Hermes started for this session (tracked processes).
@@ -268,6 +294,8 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
         </span>
         {s && <State s={{ ...s, state: waiting ? "waiting" : running ? "running" : replied ? "replied" : s.state }} />}
         <span className="rd-sp" />
+        {s && hasShell && <IconButton icon="web" label={panes.pane.show === "browser" ? "Browser schließen" : "Browser neben der Session"} on={panes.pane.show === "browser"} onClick={() => panes.toggle("browser")} />}
+        {s && <IconButton icon="term" label={panes.pane.show === "terminal" ? "Terminal schließen" : "Terminal neben der Session"} on={panes.pane.show === "terminal"} onClick={() => panes.toggle("terminal")} />}
         {s && !running && s.state !== "done" && (
           <Button variant="quiet" icon="check" onClick={() => run(closeSession(id))}>
             Erledigt
@@ -283,9 +311,9 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
       <div className="rd-ses-b">
         <div className="rd-ses-c">
           <div className="rd-scr" ref={box} onScroll={onScroll}>
-            <JumpContext.Provider value={onJump ?? null}>
+            <JumpContext.Provider value={onJump || hasShell ? jumpHere : null}>
             <MediaSrcContext.Provider value={mediaSrc}>
-            <div className="rd-chat">
+            <div className="rd-chat" onClick={onLinkClick}>
               {peek && (
                 <div className="rd-peek">
                   <span className="rd-col rd-sp" style={{ minWidth: 0 }}>
@@ -395,6 +423,16 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
           />
           )}
         </div>
+        {s && (
+          <SessionPane
+            sid={id}
+            pane={panes.pane}
+            onShow={panes.showPane}
+            onClose={panes.close}
+            onUrl={panes.setUrl}
+            onPopOut={() => (panes.poppedOut(), onJump?.({ to: "browser" }))}
+          />
+        )}
         {t3 && side && s && (
           <T3Side
             s={s}

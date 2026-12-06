@@ -180,6 +180,12 @@ export class T3Harness implements Harness {
     return this.get("/repos");
   }
 
+  /** Where a terminal for this session opens: the agent's /term WebSocket on the machine T3 runs on. */
+  termTarget(native: string) {
+    const base = this.base().replace(/\/sessions$/, "").replace(/^http/, "ws");
+    return { url: `${base}/term?id=${encodeURIComponent(native)}`, headers: this.headers(), machine: this.host.label };
+  }
+
   private async get(path: string) {
     const r = await fetch(this.base() + path, { headers: this.headers(), signal: AbortSignal.timeout(40_000) }).catch(() => null);
     if (!r) throw new Error(`${this.host.label} ist nicht erreichbar`);

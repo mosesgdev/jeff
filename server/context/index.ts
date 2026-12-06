@@ -259,7 +259,7 @@ async function meetings(area: string): Promise<{ list: Meeting[]; error?: string
 // ---- subagents of a Hermes session (state.db: sessions with source "subagent" whose parent is it) ----
 export type SubAgent = { id: string; goal: string; started: number; ended: number | null; tools: number; messages: number; depth: number };
 const dbs = new Map<string, DatabaseSync>();
-function stateDb(profile: string): DatabaseSync | null {
+export function stateDb(profile: string): DatabaseSync | null {
   const home = homeOf(profile);
   if (!home) return null;
   const f = join(home, "state.db");

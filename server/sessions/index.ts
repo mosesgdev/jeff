@@ -387,7 +387,8 @@ export async function startSession(req: StartRequest & { harness?: string }) {
   return file.value.sessions[id];
 }
 
-function byId(id: string) {
+/** A session and its harness (404 when Jeff does not know it). */
+export function byId(id: string) {
   const s = file.value.sessions[id];
   if (!s) throw new HttpError(404, "unknown session");
   const h = harnesses.get(s.harness);

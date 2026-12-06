@@ -13,7 +13,7 @@ import { sessionRefs } from "../../../lib/preview.ts";
 import { Icon, Logo } from "../../ui.tsx";
 
 /** Where a row leads; the page around the chat decides how to get there. */
-export type Jump = { to: "buzz"; channel: string; thread?: string } | { to: "session"; id: string } | { to: "mail"; from?: string; text?: string } | { to: "url"; url: string; title?: string };
+export type Jump = { to: "buzz"; channel: string; thread?: string } | { to: "session"; id: string } | { to: "mail"; from?: string; text?: string } | { to: "url"; url: string; title?: string } | { to: "browser" };
 export const JumpContext = createContext<((j: Jump) => void) | null>(null);
 
 /** How a Markdown image's src is fetched: a T3 session's local paths (/Users/…) come from its machine. */

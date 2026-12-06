@@ -74,7 +74,12 @@ Floating layers (Fokus, Jeff panel, menus, Aussehen) sit above with `--pshadow` 
 **Bento rule for work views (Session, and anything like it):** by default only the transcript and
 the composer. A terminal slides in from the right and takes a quarter. A browser opens to the right of
 the chat and narrows it. Subagents appear in the side column's team card. Every pane has a visible close, and the
-terminal names the machine it runs on.
+terminal names the machine it runs on. Both open from the session header (globe, terminal icon) and the side column's actions;
+every link in a session opens in the browser pane, never the Browser page ("Im Browser öffnen" hands the tab
+over). One pane in front at a time (two chips switch when both are open, the shell keeps running); the side
+column gives way while a pane is open; Esc closes the pane in front (in the terminal Esc stays the shell's).
+The terminal opens on the machine the session runs on (T3 → MacBook, Hermes → Mini 1) in the folder it
+works in (`views/SessionPane.tsx`, `server/term`).
 
 **Side column (`views/Side.tsx`):** one floating 264px column (`--float`, radius 20, the glass rim) on
 the right of the stage, holding quiet folding cards: an icon, a label and a count; folded it shows the first

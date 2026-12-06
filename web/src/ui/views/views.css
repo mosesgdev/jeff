@@ -1248,3 +1248,121 @@ body.shell-mac .rd .rd-ses-h :is(button, a, input) {
   max-height: 60vh;
   overflow: auto;
 }
+
+/* Browser and terminal beside a session (SessionPane.tsx, Bento rule): the browser takes half and
+   narrows the chat, the terminal slides in from the right and takes a quarter. */
+.rd .rd-pane {
+  flex: 0 0 52%;
+  min-width: 360px;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  border-radius: 20px;
+  background: var(--float);
+  box-shadow: var(--float-shadow);
+  overflow: hidden;
+  animation: rd-slide 0.28s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.rd .rd-pane.is-term {
+  flex-basis: 27%;
+  min-width: 420px;
+  background: var(--term);
+  color: #bdbdbd;
+}
+.rd .rd-ses-b:has(> .rd-pane) .rd-ses-c {
+  min-width: 320px;
+}
+@container (max-width: 760px) {
+  .rd .rd-ses-b > .rd-pane {
+    flex: 1;
+    min-width: 0;
+  }
+  .rd .rd-ses-b:has(> .rd-pane) .rd-ses-c {
+    display: none;
+  }
+}
+.rd .rd-pane-sw {
+  display: flex;
+  gap: 6px;
+  padding: 10px 10px 0;
+  flex: none;
+}
+.rd .rd-pane.is-term .rd-pane-sw .rd-chip {
+  color: #a8a8a8;
+}
+.rd .rd-pane.is-term .rd-pane-sw .rd-chip.on {
+  color: #ececec;
+  background: rgba(255, 255, 255, 0.1);
+}
+.rd .rd-pane-h {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 8px 8px 8px 10px;
+  flex: none;
+  min-width: 0;
+}
+.rd .rd-pane-h .rd-url {
+  flex: 1;
+  margin: 0 4px;
+}
+.rd .rd-pane-term {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.rd .rd-pane-term[hidden] {
+  display: none;
+}
+.rd .rd-pane-th {
+  gap: 8px;
+  padding-left: 14px;
+}
+.rd .rd-pane.is-term .rd-ib {
+  color: #9a9a9a;
+}
+.rd .rd-pane.is-term .rd-ib:hover {
+  color: #ececec;
+  background: rgba(255, 255, 255, 0.08);
+}
+.rd .rd-pane-mach {
+  font-size: 12.5px;
+  font-weight: 500;
+  color: #ececec;
+  flex: none;
+}
+.rd .rd-pane-path {
+  font-size: 11.5px;
+  color: #8a8a8a;
+  min-width: 0;
+}
+.rd .rd-pane-body {
+  flex: 1;
+  min-height: 0;
+  position: relative;
+}
+.rd .rd-pane-web {
+  margin: 0 8px 8px;
+  border-radius: 10px;
+  background: var(--stage);
+  overflow: hidden;
+}
+.rd .rd-pane-wait {
+  padding: 16px;
+  font-size: 12.5px;
+}
+.rd .rd-xterm {
+  position: absolute;
+  inset: 2px 6px 10px 14px;
+}
+.rd .rd-xterm .xterm-viewport {
+  background: transparent !important;
+}
+.rd .rd-pane-ended {
+  position: absolute;
+  right: 16px;
+  bottom: 12px;
+  font-size: 11.5px;
+  color: #8a8a8a;
+}

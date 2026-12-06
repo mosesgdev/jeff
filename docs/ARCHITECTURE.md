@@ -187,6 +187,19 @@ T3 Code sessions run on the MacBook (`scripts/t3-agent.ts`, `127.0.0.1:4321`, be
 reached from mini1 over the reverse tunnel. Jeff's `sessions/t3.ts` is the second harness adapter
 beside Hermes. Default in a Bereich is Hermes; T3 only on "In T3 starten".
 
+## Browser and terminal beside a session
+
+- **Browser pane** (`web/src/ui/views/SessionPane.tsx`): the same `browser:*` IPC as the Browser page. The
+  pane opens its own tab, reports its page area with `setBounds` and closes its tabs when it closes; "Im
+  Browser öffnen" keeps the tab and switches to the Browser page. No change to the Electron shell.
+- **Terminal pane**: xterm.js in the page, a WebSocket `/api/term?session=<id>` on the Jeff server (app
+  origin only, like `/api/gw`). A shell is a login shell on a pty (`server/term/shell.py`, python3 `pty`, no
+  native Node module) with a clean environment (never the server's keys). Hermes sessions get a shell on
+  mini1 in the repo their recent terminal commands used (Hermes' state.db), else the Bereich's repo or
+  vault folder, else home. T3 sessions run on the MacBook: the server passes the socket through to the T3
+  agent's `WS /term?id=` (bearer token, over the reverse tunnel), which opens the shell in the thread's
+  working folder. Frames: binary = terminal bytes, text = JSON control (`resize`, `info`, `exit`).
+
 ## What was left behind
 
 the predecessor's sales, ads, fleet, X replies, clips, Cloudflare, live view, moves, changes, Slack, plugins,

@@ -1,0 +1,315 @@
+// The work panes beside a session (Bento rule, DESIGN.md): a browser that opens to the right of the chat
+// and narrows it, and a terminal that slides in from the right, on the machine the session runs on.
+// One pane shows at a time; when both are open, two chips switch between them (the terminal keeps
+// running while the browser shows). Each has a visible close; Esc closes the one in front.
+//
+// The browser is Jeff's own Chromium (app/browser.cjs): the pane opens a tab there and reports where its
+// page area is, exactly like the Browser page does. "Im Browser öffnen" hands the tab over to the Browser
+// page. The terminal is a real shell over /api/term (server/term): xterm.js here, a pty there.
+import { FitAddon } from "@xterm/addon-fit";
+import { Terminal } from "@xterm/xterm";
+import "@xterm/xterm/css/xterm.css";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { get, shell, type BrowserTab } from "../../lib/api.ts";
+import { Chip, Icon, IconButton, cx } from "../ui.tsx";
+
+export type PaneKind = "browser" | "terminal";
+export type PaneState = { show: PaneKind | null; url: string | null; term: boolean; n: number };
+const EMPTY: PaneState = { show: null, url: null, term: false, n: 0 };
+
+// What was open beside a session comes back when the session opens again.
+const key = (sid: string) => `jeff-pane:${sid}`;
+function load(sid: string): PaneState {
+  try {
+    const v = JSON.parse(localStorage.getItem(key(sid)) ?? "null");
+    if (v && typeof v === "object") return { ...EMPTY, show: v.show ?? null, url: typeof v.url === "string" ? v.url : null, term: !!v.term };
+  } catch {
+    /* storage blocked */
+  }
+  return EMPTY;
+}
+function save(sid: string, p: PaneState) {
+  try {
+    if (!p.show) localStorage.removeItem(key(sid));
+    else localStorage.setItem(key(sid), JSON.stringify({ show: p.show, url: p.url, term: p.term }));
+  } catch {
+    /* a convenience */
+  }
+}
+
+/** The panes of one session: what is open and the moves on it. */
+export function usePanes(sid: string) {
+  const [p, setP] = useState<PaneState>(() => load(sid));
+  const set = useCallback((f: (p: PaneState) => PaneState) => setP((cur) => {
+    const next = f(cur);
+    save(sid, next);
+    return next;
+  }), [sid]);
+  return {
+    pane: p,
+    /** A link from the session: it opens in the browser pane (a fresh page each time). */
+    openUrl: useCallback((url: string) => set((c) => ({ ...c, show: "browser", url, n: c.n + 1 })), [set]),
+    openBrowser: useCallback(() => set((c) => ({ ...c, show: "browser", url: c.url ?? "https://www.google.com/", n: c.url ? c.n : c.n + 1 })), [set]),
+    openTerminal: useCallback(() => set((c) => ({ ...c, show: "terminal", term: true })), [set]),
+    showPane: useCallback((k: PaneKind) => set((c) => ({ ...c, show: k })), [set]),
+    /** The header buttons: open that pane, or close it when it is the one in front. */
+    toggle: useCallback((k: PaneKind) => set((c) => {
+      if (c.show === k) return k === "browser" ? { ...c, url: null, show: c.term ? "terminal" : null } : { ...c, term: false, show: c.url ? "browser" : null };
+      if (k === "terminal") return { ...c, show: "terminal", term: true };
+      return { ...c, show: "browser", url: c.url ?? "https://www.google.com/", n: c.url ? c.n : c.n + 1 };
+    }), [set]),
+    /** Closes the pane in front; the other one (if open) comes forward. */
+    close: useCallback((k: PaneKind) => set((c) => (k === "browser" ? { ...c, url: null, show: c.term ? "terminal" : null } : { ...c, term: false, show: c.url ? "browser" : null })), [set]),
+    /** The browser tab went over to the Browser page. */
+    poppedOut: useCallback(() => set((c) => ({ ...c, url: null, show: c.term ? "terminal" : null })), [set]),
+    setUrl: useCallback((url: string) => setP((c) => {
+      const next = { ...c, url };
+      save(sid, next);
+      return next;
+    }), [sid]),
+  };
+}
+
+/** The pane column beside the chat. */
+export function SessionPane({ sid, pane, onShow, onClose, onUrl, onPopOut }: { sid: string; pane: PaneState; onShow: (k: PaneKind) => void; onClose: (k: PaneKind) => void; onUrl: (u: string) => void; onPopOut: () => void }) {
+  const box = useRef<HTMLDivElement>(null);
+  // Esc closes the pane in front, before the thread pane gets it (which would close the session). In the
+  // terminal Esc belongs to the shell (vim, less): there it only stops the thread pane from seeing it.
+  useEffect(() => {
+    const k = (e: KeyboardEvent) => {
+      if (e.key !== "Escape" || !pane.show) return;
+      const t = e.target as Element | null;
+      if (t?.closest?.(".rd-pane-term")) return e.preventDefault();
+      if (e.defaultPrevented || t?.closest?.("[role=menu], [role=dialog]")) return;
+      if (t?.closest?.("input, textarea") && !t.closest(".rd-pane")) return;
+      e.preventDefault();
+      onClose(pane.show);
+    };
+    window.addEventListener("keydown", k, true);
+    return () => window.removeEventListener("keydown", k, true);
+  }, [pane.show, onClose]);
+  if (!pane.show) return null;
+  const both = !!pane.url && pane.term;
+  return (
+    <div ref={box} className={cx("rd-pane", pane.show === "terminal" ? "is-term" : "is-web")}>
+      {both && (
+        <div className="rd-pane-sw" role="tablist" aria-label="Bereiche neben der Session">
+          <Chip on={pane.show === "browser"} onClick={() => onShow("browser")}>
+            <Icon name="web" size={13} /> Browser
+          </Chip>
+          <Chip on={pane.show === "terminal"} onClick={() => onShow("terminal")}>
+            <Icon name="term" size={13} /> Terminal
+          </Chip>
+        </div>
+      )}
+      {pane.url && pane.show === "browser" && <BrowserPane key={pane.n} url={pane.url} onUrl={onUrl} onClose={() => onClose("browser")} onPopOut={onPopOut} />}
+      {pane.term && <TerminalPane sid={sid} hidden={pane.show !== "terminal"} onClose={() => onClose("terminal")} />}
+    </div>
+  );
+}
+
+// ---- browser ---------------------------------------------------------------------------------
+
+function BrowserPane({ url: start, onUrl, onClose, onPopOut }: { url: string; onUrl: (u: string) => void; onClose: () => void; onPopOut: () => void }) {
+  const sh = shell();
+  const [tabs, setTabs] = useState<BrowserTab[]>([]);
+  const [active, setActive] = useState<number | null>(null);
+  const [addr, setAddr] = useState(start);
+  const [editing, setEditing] = useState(false);
+  const stage = useRef<HTMLDivElement>(null);
+  // The tabs this pane opened (and any a page in it opened): closed with the pane, unless handed over.
+  const own = useRef(new Set<number>());
+  const keep = useRef(false);
+  const cur = tabs.find((t) => t.id === active && own.current.has(t.id)) ?? null;
+
+  useEffect(() => {
+    if (!sh) return;
+    let live = true;
+    const off = sh.browser.onState((s) => {
+      if (!live) return;
+      // While the pane shows, a newly active tab came from a page in it (target=_blank): it belongs here.
+      if (s.active != null && !own.current.has(s.active) && own.current.size && Math.max(...own.current) < s.active) own.current.add(s.active);
+      setTabs(s.tabs);
+      setActive(s.active);
+    });
+    sh.browser.open(start).then((id) => {
+      if (!live) return void sh.browser.close(id);
+      own.current.add(id);
+      setActive(id);
+    });
+    return () => {
+      live = false;
+      off();
+      sh.browser.setBounds(null);
+      if (!keep.current) for (const id of own.current) void sh.browser.close(id);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  useEffect(() => {
+    if (!editing && cur?.url) setAddr(cur.url);
+  }, [cur?.url, editing]);
+  useEffect(() => {
+    if (cur?.url && /^https?:/.test(cur.url)) onUrl(cur.url);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cur?.url]);
+
+  // Where the page goes: the shell places the Chromium view exactly over this box.
+  useLayoutEffect(() => {
+    if (!sh || !stage.current) return;
+    const el = stage.current;
+    let last = "";
+    const send = () => {
+      const r = el.getBoundingClientRect();
+      const b = { x: Math.round(r.left), y: Math.round(r.top), width: Math.round(r.width), height: Math.round(r.height) };
+      const k = JSON.stringify(b);
+      if (k === last) return;
+      last = k;
+      sh.browser.setBounds(b.width > 20 && b.height > 20 ? b : null);
+    };
+    send();
+    const ro = new ResizeObserver(send);
+    ro.observe(el);
+    ro.observe(document.body);
+    // The pane slides in: follow it until it rests.
+    const t = [80, 200, 340].map((ms) => setTimeout(send, ms));
+    window.addEventListener("resize", send);
+    return () => (ro.disconnect(), t.forEach(clearTimeout), window.removeEventListener("resize", send));
+  }, [!!sh]);
+
+  if (!sh)
+    return (
+      <div className="rd-pane-body rd-empty">
+        <p>Der Browser läuft in der Jeff-App.</p>
+      </div>
+    );
+  const go = (e: React.FormEvent) => {
+    e.preventDefault();
+    const u = addr.trim();
+    if (!u || !cur) return;
+    setEditing(false);
+    void sh.browser.navigate(cur.id, u);
+  };
+  const popOut = () => {
+    keep.current = true;
+    if (cur) void sh.browser.activate(cur.id);
+    onPopOut();
+  };
+  return (
+    <>
+      <form className="rd-pane-h" onSubmit={go}>
+        <IconButton icon="left" label="Zurück" disabled={!cur?.canBack} onClick={() => cur && sh.browser.back(cur.id)} />
+        <IconButton icon="right" label="Vor" disabled={!cur?.canForward} onClick={() => cur && sh.browser.forward(cur.id)} />
+        <IconButton icon="reload" label="Neu laden" disabled={!cur} onClick={() => cur && sh.browser.reload(cur.id)} />
+        <label className="rd-url rd-mono">
+          {cur?.favicon ? <img src={cur.favicon} alt="" width={12} height={12} /> : <Icon name="web" size={12} />}
+          <input value={addr} onFocus={(e) => (setEditing(true), e.currentTarget.select())} onBlur={() => setEditing(false)} onChange={(e) => setAddr(e.target.value)} placeholder="Adresse oder Suche" aria-label="Adresse" spellCheck={false} />
+        </label>
+        <IconButton icon="ext" label="Im Browser öffnen" disabled={!cur} onClick={popOut} />
+        <IconButton icon="x" label="Schließen (Esc)" onClick={onClose} />
+      </form>
+      <div ref={stage} className="rd-pane-body rd-pane-web">
+        {!cur && <p className="rd-i3 rd-pane-wait">Lädt …</p>}
+      </div>
+    </>
+  );
+}
+
+// ---- terminal --------------------------------------------------------------------------------
+
+type Where = { machine: string; cwd: string | null; how: string };
+
+const cssVar = (name: string, fallback: string) => getComputedStyle(document.body).getPropertyValue(name).trim() || fallback;
+
+function TerminalPane({ sid, hidden, onClose }: { sid: string; hidden: boolean; onClose: () => void }) {
+  const host = useRef<HTMLDivElement>(null);
+  const [where, setWhere] = useState<Where | null>(null);
+  const [state, setState] = useState<"connecting" | "open" | "ended">("connecting");
+  const [run, setRun] = useState(0);
+  const fit = useRef<(() => void) | null>(null);
+
+  useEffect(() => {
+    let on = true;
+    get<Where>(`/api/term/where?session=${encodeURIComponent(sid)}`).then((w) => on && setWhere((x) => x ?? w), () => {});
+    return () => void (on = false);
+  }, [sid]);
+
+  useEffect(() => {
+    const el = host.current;
+    if (!el) return;
+    const term = new Terminal({
+      fontFamily: cssVar("--f-mono", "ui-monospace, Menlo, monospace"),
+      fontSize: 12.5,
+      lineHeight: 1.2,
+      cursorBlink: true,
+      allowProposedApi: false,
+      scrollback: 5000,
+      macOptionIsMeta: true,
+      theme: { background: cssVar("--term", "#141414"), foreground: "#d8d8d8", cursor: "#e8e8e8", selectionBackground: "rgba(255,255,255,0.22)" },
+    });
+    const fa = new FitAddon();
+    term.loadAddon(fa);
+    term.open(el);
+    setState("connecting");
+    const ws = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/api/term?session=${encodeURIComponent(sid)}`);
+    ws.binaryType = "arraybuffer";
+    const enc = new TextEncoder();
+    const resize = () => {
+      if (!el.offsetWidth || !el.offsetHeight) return;
+      try {
+        fa.fit();
+      } catch {
+        return;
+      }
+      if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ t: "resize", cols: term.cols, rows: term.rows }));
+    };
+    fit.current = resize;
+    ws.onopen = () => (setState("open"), resize(), term.focus());
+    ws.onmessage = (e) => {
+      if (typeof e.data === "string") {
+        try {
+          const m = JSON.parse(e.data);
+          if (m.t === "info") setWhere({ machine: m.machine, cwd: m.cwd || null, how: m.how });
+          if (m.t === "exit") setState("ended");
+        } catch {
+          /* not ours */
+        }
+        return;
+      }
+      term.write(new Uint8Array(e.data as ArrayBuffer));
+    };
+    ws.onclose = () => setState("ended");
+    const d = term.onData((s) => ws.readyState === WebSocket.OPEN && ws.send(enc.encode(s)));
+    const ro = new ResizeObserver(() => requestAnimationFrame(resize));
+    ro.observe(el);
+    return () => {
+      ro.disconnect();
+      d.dispose();
+      ws.close();
+      term.dispose();
+      fit.current = null;
+    };
+  }, [sid, run]);
+
+  useEffect(() => {
+    if (!hidden) requestAnimationFrame(() => fit.current?.());
+  }, [hidden]);
+
+  return (
+    <div className="rd-pane-term" hidden={hidden}>
+      <div className="rd-pane-h rd-pane-th">
+        <Icon name="term" size={14} />
+        <span className="rd-pane-mach">{where?.machine ?? "…"}</span>
+        <span className="rd-pane-path rd-mono rd-tr" title={where?.how}>
+          {where?.cwd ?? (where ? "Arbeitsordner der Session" : "")}
+        </span>
+        <span className="rd-sp" />
+        {state === "ended" && <IconButton icon="reload" label="Neu starten" onClick={() => setRun((n) => n + 1)} />}
+        <IconButton icon="x" label="Terminal schließen" onClick={onClose} />
+      </div>
+      <div className="rd-pane-body rd-pane-xterm">
+        <div ref={host} className="rd-xterm" />
+        {state === "ended" && <p className="rd-pane-ended">Beendet</p>}
+      </div>
+    </div>
+  );
+}

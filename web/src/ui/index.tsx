@@ -372,6 +372,8 @@ function Frame({ ws }: { ws: JeffConfig }) {
   const jump = async (j: Jump) => {
     const n = Date.now();
     if (j.to === "session") return toSession(j.id);
+    // A browser tab from a session's pane, handed over to the Browser page (it is already the active tab).
+    if (j.to === "browser") return setView("browser");
     if (j.to === "url") {
       const sh = shell();
       if (!sh) return void window.open(j.url, "_blank", "noreferrer");
