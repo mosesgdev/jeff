@@ -8,6 +8,7 @@
 //   - Without a session (?area=<id>): the Bereich's folder here.
 //   GET /api/term/where?session=<id>|area=<id>   where it would open, for the pane's header before it connects
 import { execFile } from "node:child_process";
+import { realpathSync } from "node:fs";
 import type { IncomingMessage, Server } from "node:http";
 import { homedir, hostname } from "node:os";
 import { join } from "node:path";
@@ -26,7 +27,15 @@ import { pipeTerminal, serveTerminal, tilde, usableDir, type TermInfo } from "./
 export const MACHINE = process.env.JEFF_MACHINE ?? (/mini/i.test(hostname()) ? "Mini 1" : hostname().replace(/\.local$/, ""));
 
 const gitTop = (dir: string) =>
-  new Promise<string | null>((ok) => execFile("git", ["rev-parse", "--show-toplevel"], { cwd: dir, timeout: 4000 }, (err, out) => ok(err ? null : out.trim() || null)));
+  new Promise<string | null>((ok) => execFile("git", ["rev-parse", "--show-toplevel"], { cwd: dir, timeout: 4000 }, (err, out) => ok(err || !out.trim() ? null : realCase(out.trim()))));
+/** The path as the disk spells it (a command may have typed ~/Projects for ~/projects). */
+const realCase = (p: string) => {
+  try {
+    return realpathSync.native(p);
+  } catch {
+    return p;
+  }
+};
 
 /** The repository a Hermes session's recent terminal commands worked in (most mentioned of the last 40). */
 async function hermesWorkDir(native: string, profile: string): Promise<{ dir: string; how: string } | null> {

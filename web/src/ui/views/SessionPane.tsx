@@ -11,7 +11,8 @@ import { Terminal } from "@xterm/xterm";
 import "@xterm/xterm/css/xterm.css";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { get, shell, type BrowserTab } from "../../lib/api.ts";
-import { Chip, Icon, IconButton, cx } from "../ui.tsx";
+import { Icon, IconButton, cx } from "../ui.tsx";
+import { DRAG_EVENT, PANE_EVENT, dragDivider, saveWidth, savedWidth } from "../grip.ts";
 
 export type PaneKind = "browser" | "terminal";
 export type PaneState = { show: PaneKind | null; url: string | null; term: boolean; n: number };
@@ -52,6 +53,8 @@ export function usePanes(sid: string) {
     openBrowser: useCallback(() => set((c) => ({ ...c, show: "browser", url: c.url ?? "https://www.google.com/", n: c.url ? c.n : c.n + 1 })), [set]),
     openTerminal: useCallback(() => set((c) => ({ ...c, show: "terminal", term: true })), [set]),
     showPane: useCallback((k: PaneKind) => set((c) => ({ ...c, show: k })), [set]),
+    /** Brings that pane to the front, opening it if needed. */
+    open: useCallback((k: PaneKind) => set((c) => (k === "terminal" ? { ...c, show: "terminal", term: true } : { ...c, show: "browser", url: c.url ?? "https://www.google.com/", n: c.url ? c.n : c.n + 1 })), [set]),
     /** The header buttons: open that pane, or close it when it is the one in front. */
     toggle: useCallback((k: PaneKind) => set((c) => {
       if (c.show === k) return k === "browser" ? { ...c, url: null, show: c.term ? "terminal" : null } : { ...c, term: false, show: c.url ? "browser" : null };
@@ -71,8 +74,9 @@ export function usePanes(sid: string) {
 }
 
 /** The pane column beside the chat. */
-export function SessionPane({ sid, pane, onShow, onClose, onUrl, onPopOut }: { sid: string; pane: PaneState; onShow: (k: PaneKind) => void; onClose: (k: PaneKind) => void; onUrl: (u: string) => void; onPopOut: () => void }) {
+export function SessionPane({ sid, pane, onOpen, onClose, onUrl, onPopOut }: { sid: string; pane: PaneState; onOpen: (k: PaneKind) => void; onClose: (k: PaneKind) => void; onUrl: (u: string) => void; onPopOut: () => void }) {
   const box = useRef<HTMLDivElement>(null);
+  const hasShell = !!shell();
   // Esc closes the pane in front, before the thread pane gets it (which would close the session). In the
   // terminal Esc belongs to the shell (vim, less): there it only stops the thread pane from seeing it.
   useEffect(() => {
@@ -88,29 +92,64 @@ export function SessionPane({ sid, pane, onShow, onClose, onUrl, onPopOut }: { s
     window.addEventListener("keydown", k, true);
     return () => window.removeEventListener("keydown", k, true);
   }, [pane.show, onClose]);
+  // The Bereich list beside the session folds away while a pane is open (ui/Split.tsx).
+  const showing = !!pane.show;
+  useEffect(() => {
+    window.dispatchEvent(new CustomEvent(PANE_EVENT, { detail: showing }));
+    return () => void window.dispatchEvent(new CustomEvent(PANE_EVENT, { detail: false }));
+  }, [showing]);
   if (!pane.show) return null;
-  const both = !!pane.url && pane.term;
-  return (
-    <div ref={box} className={cx("rd-pane", pane.show === "terminal" ? "is-term" : "is-web")}>
-      {both && (
-        <div className="rd-pane-sw" role="tablist" aria-label="Bereiche neben der Session">
-          <Chip on={pane.show === "browser"} onClick={() => onShow("browser")}>
-            <Icon name="web" size={13} /> Browser
-          </Chip>
-          <Chip on={pane.show === "terminal"} onClick={() => onShow("terminal")}>
-            <Icon name="term" size={13} /> Terminal
-          </Chip>
-        </div>
-      )}
-      {pane.url && pane.show === "browser" && <BrowserPane key={pane.n} url={pane.url} onUrl={onUrl} onClose={() => onClose("browser")} onPopOut={onPopOut} />}
-      {pane.term && <TerminalPane sid={sid} hidden={pane.show !== "terminal"} onClose={() => onClose("terminal")} />}
-    </div>
+  // The one switcher: two small icons at the start of the pane's toolbar (no second row, no header buttons).
+  const sw = (
+    <span className="rd-pane-seg" role="tablist" aria-label="Neben der Session">
+      {hasShell && <IconButton icon="web" label="Browser" role="tab" aria-selected={pane.show === "browser"} on={pane.show === "browser"} onClick={() => onOpen("browser")} />}
+      <IconButton icon="term" label="Terminal" role="tab" aria-selected={pane.show === "terminal"} on={pane.show === "terminal"} onClick={() => onOpen("terminal")} />
+    </span>
   );
+  return (
+    <>
+      <Grip />
+      <div ref={box} className={cx("rd-pane", pane.show === "terminal" ? "is-term" : "is-web")}>
+        {pane.url && pane.show === "browser" && <BrowserPane key={pane.n} url={pane.url} sw={sw} onUrl={onUrl} onClose={() => onClose("browser")} onPopOut={onPopOut} />}
+        {pane.term && <TerminalPane sid={sid} sw={sw} hidden={pane.show !== "terminal"} onClose={() => onClose("terminal")} />}
+      </div>
+    </>
+  );
+}
+
+// ---- divider -----------------------------------------------------------------------------------
+// Drag to give the chat or the pane more room; the chat's width is kept for every session.
+const CHAT_W = "jeff-pane-chat";
+function Grip() {
+  const el = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const row = el.current?.parentElement;
+    const w = savedWidth(CHAT_W);
+    if (row && w) row.style.setProperty("--pane-chat", `${w}px`);
+    return () => void row?.style.removeProperty("--pane-chat");
+  }, []);
+  const down = (e: React.PointerEvent) => {
+    const row = el.current?.parentElement;
+    if (!row) return;
+    const r = row.getBoundingClientRect();
+    const left = r.left + parseFloat(getComputedStyle(row).paddingLeft || "0");
+    let w = 0;
+    dragDivider(
+      e,
+      (x) => {
+        w = Math.round(Math.max(300, Math.min(r.width - 380, x - left)));
+        row.style.setProperty("--pane-chat", `${w}px`);
+      },
+      () => w && saveWidth(CHAT_W, w),
+    );
+  };
+  const reset = () => (saveWidth(CHAT_W, null), el.current?.parentElement?.style.removeProperty("--pane-chat"));
+  return <div ref={el} className="rd-grip rd-pane-grip" role="separator" aria-orientation="vertical" aria-label="Breite ziehen (Doppelklick: Standard)" onPointerDown={down} onDoubleClick={reset} />;
 }
 
 // ---- browser ---------------------------------------------------------------------------------
 
-function BrowserPane({ url: start, onUrl, onClose, onPopOut }: { url: string; onUrl: (u: string) => void; onClose: () => void; onPopOut: () => void }) {
+function BrowserPane({ url: start, sw, onUrl, onClose, onPopOut }: { url: string; sw: React.ReactNode; onUrl: (u: string) => void; onClose: () => void; onPopOut: () => void }) {
   const sh = shell();
   const [tabs, setTabs] = useState<BrowserTab[]>([]);
   const [active, setActive] = useState<number | null>(null);
@@ -158,7 +197,9 @@ function BrowserPane({ url: start, onUrl, onClose, onPopOut }: { url: string; on
     if (!sh || !stage.current) return;
     const el = stage.current;
     let last = "";
+    let dragging = false;
     const send = () => {
+      if (dragging) return;
       const r = el.getBoundingClientRect();
       const b = { x: Math.round(r.left), y: Math.round(r.top), width: Math.round(r.width), height: Math.round(r.height) };
       const k = JSON.stringify(b);
@@ -173,7 +214,14 @@ function BrowserPane({ url: start, onUrl, onClose, onPopOut }: { url: string; on
     // The pane slides in: follow it until it rests.
     const t = [80, 200, 340].map((ms) => setTimeout(send, ms));
     window.addEventListener("resize", send);
-    return () => (ro.disconnect(), t.forEach(clearTimeout), window.removeEventListener("resize", send));
+    const drag = (e: Event) => {
+      dragging = (e as CustomEvent<boolean>).detail;
+      last = "";
+      if (dragging) sh.browser.setBounds(null);
+      else send();
+    };
+    window.addEventListener(DRAG_EVENT, drag);
+    return () => (ro.disconnect(), t.forEach(clearTimeout), window.removeEventListener("resize", send), window.removeEventListener(DRAG_EVENT, drag));
   }, [!!sh]);
 
   if (!sh)
@@ -197,6 +245,7 @@ function BrowserPane({ url: start, onUrl, onClose, onPopOut }: { url: string; on
   return (
     <>
       <form className="rd-pane-h" onSubmit={go}>
+        {sw}
         <IconButton icon="left" label="Zurück" disabled={!cur?.canBack} onClick={() => cur && sh.browser.back(cur.id)} />
         <IconButton icon="right" label="Vor" disabled={!cur?.canForward} onClick={() => cur && sh.browser.forward(cur.id)} />
         <IconButton icon="reload" label="Neu laden" disabled={!cur} onClick={() => cur && sh.browser.reload(cur.id)} />
@@ -220,7 +269,7 @@ type Where = { machine: string; cwd: string | null; how: string };
 
 const cssVar = (name: string, fallback: string) => getComputedStyle(document.body).getPropertyValue(name).trim() || fallback;
 
-function TerminalPane({ sid, hidden, onClose }: { sid: string; hidden: boolean; onClose: () => void }) {
+function TerminalPane({ sid, sw, hidden, onClose }: { sid: string; sw: React.ReactNode; hidden: boolean; onClose: () => void }) {
   const host = useRef<HTMLDivElement>(null);
   const [where, setWhere] = useState<Where | null>(null);
   const [state, setState] = useState<"connecting" | "open" | "ended">("connecting");
@@ -297,7 +346,7 @@ function TerminalPane({ sid, hidden, onClose }: { sid: string; hidden: boolean; 
   return (
     <div className="rd-pane-term" hidden={hidden}>
       <div className="rd-pane-h rd-pane-th">
-        <Icon name="term" size={14} />
+        {sw}
         <span className="rd-pane-mach">{where?.machine ?? "…"}</span>
         <span className="rd-pane-path rd-mono rd-tr" title={where?.how}>
           {where?.cwd ?? (where ? "Arbeitsordner der Session" : "")}

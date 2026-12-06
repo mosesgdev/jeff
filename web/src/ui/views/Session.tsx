@@ -294,8 +294,9 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
         </span>
         {s && <State s={{ ...s, state: waiting ? "waiting" : running ? "running" : replied ? "replied" : s.state }} />}
         <span className="rd-sp" />
-        {s && hasShell && <IconButton icon="web" label={panes.pane.show === "browser" ? "Browser schließen" : "Browser neben der Session"} on={panes.pane.show === "browser"} onClick={() => panes.toggle("browser")} />}
-        {s && <IconButton icon="term" label={panes.pane.show === "terminal" ? "Terminal schließen" : "Terminal neben der Session"} on={panes.pane.show === "terminal"} onClick={() => panes.toggle("terminal")} />}
+        {/* Open a pane; once one is open, its own toolbar switches and closes. */}
+        {s && !panes.pane.show && hasShell && <IconButton icon="web" label="Browser neben der Session" onClick={() => panes.open("browser")} />}
+        {s && !panes.pane.show && <IconButton icon="term" label="Terminal neben der Session" onClick={() => panes.open("terminal")} />}
         {s && !running && s.state !== "done" && (
           <Button variant="quiet" icon="check" onClick={() => run(closeSession(id))}>
             Erledigt
@@ -427,7 +428,7 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
           <SessionPane
             sid={id}
             pane={panes.pane}
-            onShow={panes.showPane}
+            onOpen={panes.open}
             onClose={panes.close}
             onUrl={panes.setUrl}
             onPopOut={() => (panes.poppedOut(), onJump?.({ to: "browser" }))}

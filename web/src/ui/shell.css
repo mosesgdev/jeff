@@ -869,7 +869,7 @@ body.shell-mac .rd .rd-rail .rd-rpill::after {
   overflow: auto;
 }
 .rd .rd-split.open .rd-split-l {
-  flex: 0 0 340px;
+  flex: 0 0 var(--split-list, 340px);
   border-right: 1px solid var(--line);
 }
 .rd .rd-split-r {

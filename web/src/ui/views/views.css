@@ -1249,11 +1249,67 @@ body.shell-mac .rd .rd-ses-h :is(button, a, input) {
   overflow: auto;
 }
 
-/* Browser and terminal beside a session (SessionPane.tsx, Bento rule): the browser takes half and
-   narrows the chat, the terminal slides in from the right and takes a quarter. */
+/* Browser and terminal beside a session (SessionPane.tsx, Bento rule). While one is open the Bereich
+   list folds away (Split.tsx), the chat slims to a column (--pane-chat, draggable) and the pane takes the
+   rest. Every divider (.rd-grip) drags; a double click resets it. */
+.rd .rd-grip {
+  flex: none;
+  width: 12px;
+  align-self: stretch;
+  cursor: col-resize;
+  position: relative;
+  touch-action: none;
+}
+.rd .rd-grip::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 5px;
+  width: 2px;
+  border-radius: 1px;
+  background: transparent;
+  transition: background var(--d1);
+}
+.rd .rd-grip:hover::after,
+body.rd-dragging .rd .rd-grip::after {
+  background: var(--hair);
+}
+body.rd-dragging,
+body.rd-dragging * {
+  cursor: col-resize !important;
+  user-select: none !important;
+}
+.rd .rd-split-grip {
+  margin: 0 -6px;
+  z-index: 1;
+}
+.rd .rd-split.folded > .rd-split-l {
+  display: none;
+}
+.rd .rd-split.folded > .rd-split-grip {
+  margin: 0;
+  width: 10px;
+}
+.rd .rd-ses-b:has(> .rd-pane) {
+  gap: 0;
+  padding: 0 10px 12px;
+}
+.rd .rd-ses-b:has(> .rd-pane) .rd-ses-c {
+  flex: 0 0 var(--pane-chat, 380px);
+  min-width: 300px;
+}
+.rd .rd-ses-b:has(> .rd-pane) .rd-scr {
+  padding: 12px;
+}
+.rd .rd-ses-b:has(> .rd-pane) .rd-st-c {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 .rd .rd-pane {
-  flex: 0 0 52%;
-  min-width: 360px;
+  flex: 1 1 auto;
+  min-width: 380px;
   min-height: 0;
   display: flex;
   flex-direction: column;
@@ -1264,35 +1320,27 @@ body.shell-mac .rd .rd-ses-h :is(button, a, input) {
   animation: rd-slide 0.28s cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 .rd .rd-pane.is-term {
-  flex-basis: 27%;
-  min-width: 420px;
   background: var(--term);
   color: #bdbdbd;
 }
-.rd .rd-ses-b:has(> .rd-pane) .rd-ses-c {
-  min-width: 320px;
-}
 @container (max-width: 760px) {
   .rd .rd-ses-b > .rd-pane {
-    flex: 1;
     min-width: 0;
   }
-  .rd .rd-ses-b:has(> .rd-pane) .rd-ses-c {
+  .rd .rd-ses-b:has(> .rd-pane) :is(.rd-ses-c, .rd-pane-grip) {
     display: none;
   }
 }
-.rd .rd-pane-sw {
+.rd .rd-pane-seg {
   display: flex;
-  gap: 6px;
-  padding: 10px 10px 0;
+  gap: 2px;
+  padding-right: 6px;
+  margin-right: 2px;
+  border-right: 1px solid var(--hair);
   flex: none;
 }
-.rd .rd-pane.is-term .rd-pane-sw .rd-chip {
-  color: #a8a8a8;
-}
-.rd .rd-pane.is-term .rd-pane-sw .rd-chip.on {
-  color: #ececec;
-  background: rgba(255, 255, 255, 0.1);
+.rd .rd-pane.is-term .rd-pane-seg {
+  border-right-color: rgba(255, 255, 255, 0.1);
 }
 .rd .rd-pane-h {
   display: flex;
@@ -1316,13 +1364,13 @@ body.shell-mac .rd .rd-ses-h :is(button, a, input) {
   display: none;
 }
 .rd .rd-pane-th {
-  gap: 8px;
-  padding-left: 14px;
+  gap: 6px;
 }
 .rd .rd-pane.is-term .rd-ib {
   color: #9a9a9a;
 }
-.rd .rd-pane.is-term .rd-ib:hover {
+.rd .rd-pane.is-term .rd-ib:hover,
+.rd .rd-pane.is-term .rd-ib.on {
   color: #ececec;
   background: rgba(255, 255, 255, 0.08);
 }
@@ -1331,6 +1379,7 @@ body.shell-mac .rd .rd-ses-h :is(button, a, input) {
   font-weight: 500;
   color: #ececec;
   flex: none;
+  margin-left: 4px;
 }
 .rd .rd-pane-path {
   font-size: 11.5px;

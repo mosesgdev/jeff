@@ -77,7 +77,10 @@ the chat and narrows it. Subagents appear in the side column's team card. Every 
 terminal names the machine it runs on. Both open from the session header (globe, terminal icon) and the side column's actions;
 every link in a session opens in the browser pane, never the Browser page ("Im Browser öffnen" hands the tab
 over). One pane in front at a time (two chips switch when both are open, the shell keeps running); the side
-column gives way while a pane is open; Esc closes the pane in front (in the terminal Esc stays the shell's).
+column gives way while a pane is open, the Bereich list folds away (drag its divider to bring it back) and the chat
+slims to a 380px column so the pane gets the rest (Alex, 6 Dec: "the browser takes up most of the page"); every
+divider drags, widths are kept, a double click resets; the pane's switcher (globe, terminal) sits at the start of its one
+toolbar row, the header icons only open a pane; Esc closes the pane in front (in the terminal Esc stays the shell's).
 The terminal opens on the machine the session runs on (T3 → MacBook, Hermes → Mini 1) in the folder it
 works in (`views/SessionPane.tsx`, `server/term`).
 
