@@ -9,7 +9,7 @@
 //   POST /api/ops/proposal   accepts a proposal (moves it into the memory) or drops it.
 // A change in the repo (the sync job pulls every two minutes) is announced as ops.changed.
 import { execFile } from "node:child_process";
-import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmdirSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { config } from "../core/config.ts";
 import { HttpError, need, route } from "../core/http.ts";
@@ -144,6 +144,29 @@ const queued = <T>(fn: () => Promise<T>): Promise<T> => {
   return p;
 };
 const changed = () => publish({ t: "ops.changed" });
+
+/** The clone's writer lock (a directory in .git), shared with scripts/ops-sync and scripts/ops-write. */
+async function locked<T>(fn: () => Promise<T>): Promise<T> {
+  const dir = join(REPO(), ".git", "ops-write.lock.d");
+  for (let i = 0; ; i++) {
+    try {
+      mkdirSync(dir);
+      break;
+    } catch {
+      if (i >= 60) throw new HttpError(503, "/ops ist gerade beschäftigt. Versuch es gleich noch einmal.");
+      await new Promise((r) => setTimeout(r, 500));
+    }
+  }
+  try {
+    return await fn();
+  } finally {
+    try {
+      rmdirSync(dir);
+    } catch {
+      /* already gone */
+    }
+  }
+}
 const pull = () => git(["pull", "--rebase", "--autostash", "-q", "origin", "main"]).catch(() => {});
 
 async function commitAndPush(message: string, why: string) {
@@ -253,13 +276,13 @@ export function opsRoutes() {
   });
   route("POST", "/api/ops/revert", async (req) => {
     const b = await req.body();
-    await queued(() => revert(need(b.path, "path"), need(b.commit, "commit")));
+    await queued(() => locked(() => revert(need(b.path, "path"), need(b.commit, "commit"))));
     changed();
     return { ok: true };
   });
   route("POST", "/api/ops/proposal", async (req) => {
     const b = await req.body();
-    await queued(() => decide(need(b.path, "path"), b.accept === true));
+    await queued(() => locked(() => decide(need(b.path, "path"), b.accept === true)));
     changed();
     return { ok: true };
   });
