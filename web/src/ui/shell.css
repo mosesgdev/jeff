@@ -877,7 +877,6 @@ body.shell-mac .rd .rd-rail .rd-rpill::after {
 }
 .rd .rd-split.open .rd-split-l {
   flex: 0 0 var(--split-list, 340px);
-  border-right: 1px solid var(--line);
 }
 .rd .rd-split-r {
   flex: 1;
@@ -970,7 +969,7 @@ body.shell-mac .rd .rd-rail .rd-rpill::after {
   --ink3: #dcdcdc;
   --ink4: #cacaca;
 }
-.rd.hasbg :is(.mo-list, .mo-read, .rd-split.open > .rd-split-l, .rd-split-r, .rd-inb, .rd-withside > .rd-split:not(.open)),
+.rd.hasbg :is(.mo-list, .mo-read, .rd-split.open, .rd-inb, .rd-withside > .rd-split:not(.open)),
 .rd.hasbg .rd-stage > :first-child:not(.rd-split.open, .mo-page, .rd-empty, .rd-withside) {
   background: var(--frost);
   -webkit-backdrop-filter: blur(var(--fblur)) saturate(1.5);
@@ -980,9 +979,53 @@ body.shell-mac .rd .rd-rail .rd-rpill::after {
   border: 0;
   text-shadow: none;
 }
-.rd.hasbg .mo-page,
-.rd.hasbg .rd-split.open {
+.rd.hasbg .mo-page {
   gap: var(--inset-win);
+}
+/* One sheet per view, never a container in a container (DESIGN.md §3): the Bereich list, the session, its
+   side column and a browser or terminal beside it are areas of ONE frosted sheet, split by hairlines (the
+   dividers, which also drag). What floats on the bare ground (composer, side card, pane) becomes flat
+   inside a sheet: the composer a filled field, the side column and the pane plain areas. */
+.rd.hasbg .rd-split.open {
+  gap: 0;
+  overflow: clip;
+}
+.rd.hasbg .rd-split.open .rd-grip::after {
+  background: var(--line);
+}
+.rd.hasbg :is(.mo-list, .mo-read, .rd-split, .rd-inb) .rd-pill {
+  background: var(--field);
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+.rd.hasbg :is(.mo-list, .mo-read, .rd-split, .rd-inb) :is(.rd-pill, .rd-side)::after {
+  display: none;
+}
+.rd.hasbg .rd-split .rd-ses-b > .rd-side {
+  align-self: stretch;
+  max-height: none;
+  margin: 0;
+  padding: 12px 8px;
+  background: none;
+  box-shadow: none;
+  border-radius: 0;
+  border-left: 1px solid var(--line);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+.rd.hasbg .rd-split .rd-pane {
+  border-radius: 0;
+  box-shadow: none;
+  background: none;
+  animation: none;
+}
+.rd.hasbg .rd-split .rd-pane.is-term {
+  background: var(--term);
+}
+/* inside the sheet, content keeps the window's 12px inset from the sheet's edges */
+.rd.hasbg .rd-split.open .rd-ses-c {
+  padding: 0 12px 12px;
 }
 /* Over a background the main column (the home page included) is one full-height frosted sheet, like a
    Bereich's. The rail's pills and the side card hug their content. */

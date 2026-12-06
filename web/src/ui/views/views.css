@@ -1270,9 +1270,12 @@ body.shell-mac .rd .rd-ses-h :is(button, a, input) {
   background: transparent;
   transition: background var(--d1);
 }
+.rd .rd-split-grip::after {
+  background: var(--line);
+}
 .rd .rd-grip:hover::after,
 body.rd-dragging .rd .rd-grip::after {
-  background: var(--hair);
+  background: var(--ink4);
 }
 body.rd-dragging,
 body.rd-dragging * {
@@ -1502,4 +1505,7 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
 }
 .rd .rd-split-l > .rd-pad {
   padding-bottom: 0;
+}
+.rd.hasbg .rd-split .rd-split-l > .rd-pad {
+  padding-bottom: 12px;
 }
