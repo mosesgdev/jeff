@@ -1495,3 +1495,11 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
   align-items: center;
   gap: 10px;
 }
+/* Composers sit on the bottom line: an empty meta row under the pill takes no room; a Bereich's page
+   (channel view) has no bottom padding under its composer. */
+.rd .rd-cw > .rd-meta:empty {
+  display: none;
+}
+.rd .rd-split-l > .rd-pad {
+  padding-bottom: 0;
+}
