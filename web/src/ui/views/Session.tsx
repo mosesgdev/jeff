@@ -276,8 +276,10 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
     );
   });
 
+  // The pane sits beside the whole column (header included), so it reaches the top of the window.
   return (
-    <>
+    <div className="rd-ses-row">
+      <div className="rd-ses-col">
       <div className="rd-ses-h">
         {!onClose && (
           <>
@@ -424,16 +426,6 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
           />
           )}
         </div>
-        {s && (
-          <SessionPane
-            sid={id}
-            pane={panes.pane}
-            onOpen={panes.open}
-            onClose={panes.close}
-            onUrl={panes.setUrl}
-            onPopOut={() => (panes.poppedOut(), onJump?.({ to: "browser" }))}
-          />
-        )}
         {t3 && side && s && (
           <T3Side
             s={s}
@@ -463,7 +455,18 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
           />
         )}
       </div>
-    </>
+      </div>
+      {s && (
+          <SessionPane
+            sid={id}
+            pane={panes.pane}
+            onOpen={panes.open}
+            onClose={panes.close}
+            onUrl={panes.setUrl}
+            onPopOut={() => (panes.poppedOut(), onJump?.({ to: "browser" }))}
+          />
+        )}
+    </div>
   );
 }
 

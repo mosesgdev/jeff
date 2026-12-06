@@ -1291,18 +1291,31 @@ body.rd-dragging * {
   margin: 0;
   width: 10px;
 }
-.rd .rd-ses-b:has(> .rd-pane) {
-  gap: 0;
-  padding: 0 10px 12px;
+.rd .rd-ses-row {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  container-type: inline-size;
 }
-.rd .rd-ses-b:has(> .rd-pane) .rd-ses-c {
+.rd .rd-ses-col {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.rd .rd-ses-row:has(> .rd-pane) > .rd-ses-col {
   flex: 0 0 var(--pane-chat, 380px);
   min-width: 300px;
 }
-.rd .rd-ses-b:has(> .rd-pane) .rd-scr {
+.rd .rd-ses-row:has(> .rd-pane) .rd-ses-b {
+  gap: 0;
+  padding: 0 0 12px 10px;
+}
+.rd .rd-ses-row:has(> .rd-pane) .rd-scr {
   padding: 12px;
 }
-.rd .rd-ses-b:has(> .rd-pane) .rd-st-c {
+.rd .rd-ses-row:has(> .rd-pane) .rd-st-c {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1313,6 +1326,7 @@ body.rd-dragging * {
   min-height: 0;
   display: flex;
   flex-direction: column;
+  margin: var(--inset-win, 12px) var(--inset-win, 12px) 12px 0;
   border-radius: 20px;
   background: var(--float);
   box-shadow: var(--float-shadow);
@@ -1324,10 +1338,10 @@ body.rd-dragging * {
   color: #bdbdbd;
 }
 @container (max-width: 760px) {
-  .rd .rd-ses-b > .rd-pane {
+  .rd .rd-ses-row > .rd-pane {
     min-width: 0;
   }
-  .rd .rd-ses-b:has(> .rd-pane) :is(.rd-ses-c, .rd-pane-grip) {
+  .rd .rd-ses-row:has(> .rd-pane) > :is(.rd-ses-col, .rd-pane-grip) {
     display: none;
   }
 }
@@ -1349,6 +1363,12 @@ body.rd-dragging * {
   padding: 8px 8px 8px 10px;
   flex: none;
   min-width: 0;
+}
+body.shell-mac .rd .rd-pane-h {
+  -webkit-app-region: drag;
+}
+body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
+  -webkit-app-region: no-drag;
 }
 .rd .rd-pane-h .rd-url {
   flex: 1;
