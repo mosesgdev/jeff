@@ -111,9 +111,9 @@ body.shell-mac .rd .rd-ses-h :is(button, a, input) {
   flex: 1;
   min-height: 0;
   display: flex;
-  gap: 16px;
-  /* bottom as the Bereich list's composer (.rd-pad.rd-narrow), so both composers end on one line */
-  padding: 0 16px 18px;
+  gap: var(--inset-win);
+  /* composers end on the window's bottom line (the rail's bottom), like the Bereich list's */
+  padding: 0;
 }
 .rd .rd-ses-c {
   flex: 1;
@@ -136,7 +136,6 @@ body.shell-mac .rd .rd-ses-h :is(button, a, input) {
   gap: 22px;
   max-width: 560px;
   margin: 0 auto;
-  padding: 0 8px;
 }
 .rd .rd-scomp {
   max-width: 560px;
@@ -353,7 +352,7 @@ body.shell-mac .rd .rd-ses-h :is(button, a, input) {
 }
 /* A Bereich as the narrow list beside an open session. */
 .rd .rd-pad.rd-narrow {
-  padding: 22px 18px 18px;
+  padding: 22px 18px 0;
 }
 .rd .rd-narrow .rd-h1 {
   font-size: 20px;
@@ -483,8 +482,10 @@ body.shell-mac .rd .rd-ses-h :is(button, a, input) {
   text-shadow: none;
   animation: rd-slide 0.28s cubic-bezier(0.2, 0.8, 0.2, 1);
 }
-.rd .rd-withside > .rd-side {
-  margin-top: 8px;
+.rd .rd-withside > .rd-side,
+.rd .rd-ses-b > .rd-side {
+  /* side cards start on the rail's top line */
+  margin-top: var(--rail-top, 4px);
 }
 .rd .rd-ses-b {
   container-type: inline-size;
@@ -621,9 +622,7 @@ body.shell-mac .rd .rd-ses-h :is(button, a, input) {
 .rd .rd-sc-agent {
   min-height: 34px;
 }
-.rd .rd-ses-b > .rd-side {
-  margin-top: 4px;
-}
+
 
 /* a subagent's transcript, read-only, in place of the session's chat */
 .rd .rd-peek {
@@ -1288,8 +1287,17 @@ body.rd-dragging * {
   display: none;
 }
 .rd .rd-split.folded > .rd-split-grip {
+  /* folded: a thin handle over the session's left edge, taking no room */
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
   margin: 0;
-  width: 10px;
+  width: 8px;
+  z-index: 2;
+}
+.rd .rd-split.folded {
+  position: relative;
 }
 .rd .rd-ses-row {
   flex: 1;
@@ -1310,10 +1318,6 @@ body.rd-dragging * {
 }
 .rd .rd-ses-row:has(> .rd-pane) .rd-ses-b {
   gap: 0;
-  padding: 0 0 12px 10px;
-}
-.rd .rd-ses-row:has(> .rd-pane) .rd-scr {
-  padding: 12px;
 }
 .rd .rd-ses-row:has(> .rd-pane) .rd-st-c {
   white-space: nowrap;
@@ -1326,7 +1330,6 @@ body.rd-dragging * {
   min-height: 0;
   display: flex;
   flex-direction: column;
-  margin: var(--inset-win, 12px) var(--inset-win, 12px) 12px 0;
   border-radius: 20px;
   background: var(--float);
   box-shadow: var(--float-shadow);
@@ -1475,4 +1478,20 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
 }
 .rd .rd-act .rd-sc-e {
   padding-left: 0;
+}
+
+/* One grid (DESIGN.md "Window layout"): 12px window inset and 12px gutters between rail, columns and panes;
+   every column ends on the window's bottom line; text in the session (title, messages, link cards) and its
+   composer share one left edge, the reading column's. */
+.rd .rd-ses-c > .rd-ses-h {
+  padding: 0;
+}
+.rd .rd-ses-hi {
+  flex: 1;
+  min-width: 0;
+  max-width: 560px;
+  margin: 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 10px;
 }

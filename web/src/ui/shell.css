@@ -65,7 +65,8 @@
   position: relative;
 }
 .rd .rd-rail.c {
-  width: 64px;
+  /* as wide as its pills: the rail's visible edge is the window's 12px grid (no extra 6px each side) */
+  width: 52px;
   align-items: center;
 }
 /* Floating pills: the rail's groups sit straight on the ground or the wallpaper. */
@@ -128,9 +129,13 @@
   -webkit-backdrop-filter: blur(20px) saturate(1.4);
   backdrop-filter: blur(20px) saturate(1.4);
 }
+body.shell-mac .rd {
+  /* the rail's first pill starts here (clear of the traffic lights); side cards share this top line */
+  --rail-top: 36px;
+}
 body.shell-mac .rd .rd-rail {
   /* clear of the traffic lights, which then sit on the ground and never on a pill */
-  padding-top: 36px;
+  padding-top: var(--rail-top);
   -webkit-app-region: drag;
 }
 /* The rail's bare ground drags the window; the pills, everything in them and their glass rim (::after,
@@ -442,7 +447,9 @@ body.shell-mac .rd .rd-rail .rd-rpill::after {
      only distinct pieces (lists, panes, open threads) become frosted cards; see "frosted cards" below. */
   position: relative;
   isolation: isolate;
-  overflow: hidden;
+  /* clipped, but floating cards on its edges (composer, panes, side cards) keep their shadow */
+  overflow: clip;
+  overflow-clip-margin: var(--inset-win);
   display: flex;
   flex-direction: column;
   border-radius: var(--r-stage);

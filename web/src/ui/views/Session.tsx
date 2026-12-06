@@ -280,7 +280,11 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
   return (
     <div className="rd-ses-row">
       <div className="rd-ses-col">
-      <div className="rd-ses-h">
+      <div className="rd-ses-b">
+        <div className="rd-ses-c">
+          {/* The title row sits on the reading column, so title, messages and composer share one left edge. */}
+          <div className="rd-ses-h">
+          <div className="rd-ses-hi">
         {!onClose && (
           <>
             <button type="button" className="rd-back" onClick={() => (area ? onArea(area.id) : history.back())}>
@@ -311,8 +315,7 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
         )}
         {ctx.node}
       </div>
-      <div className="rd-ses-b">
-        <div className="rd-ses-c">
+          </div>
           <div className="rd-scr" ref={box} onScroll={onScroll}>
             <JumpContext.Provider value={onJump || hasShell ? jumpHere : null}>
             <MediaSrcContext.Provider value={mediaSrc}>
