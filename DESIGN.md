@@ -56,6 +56,14 @@ Three planes, always in this order of attention:
 
 Floating surfaces in the shell (rail pills, the composer, the side column) use `--float` (the raised
 colour at ~85%, see-through) with `--float-shadow`, and blur what is behind them when a background is set.
+
+**No container inside a container (rule; Alex, 6 Dec).** Over a background a view has exactly one frosted
+sheet. The Bereich list, the session, its side column and a browser or terminal beside it are areas of that
+sheet, split by hairlines (the dividers, which also drag), never panels with their own background. Inside the
+sheet, what floats on the bare ground turns flat: the composer becomes a filled field flush at the bottom of
+its area, the side column and the pane plain areas, the terminal's text area the same colour as its area. A card
+that sits beside the sheet (the side column next to a Bereich list) floats directly on the ground, never inside
+another surface.
 Floating layers (Fokus, Jeff panel, menus, Aussehen) sit above with `--pshadow` or `--lift-shadow`. Fokus dims what is behind it to 45%.
 
 **Fixed measures** (change them in one place, never per screen):

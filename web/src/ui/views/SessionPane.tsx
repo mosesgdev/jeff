@@ -267,7 +267,7 @@ function BrowserPane({ url: start, sw, onUrl, onClose, onPopOut }: { url: string
 
 type Where = { machine: string; cwd: string | null; how: string };
 
-const cssVar = (name: string, fallback: string) => getComputedStyle(document.body).getPropertyValue(name).trim() || fallback;
+const cssVar = (name: string, fallback: string, el?: Element | null) => getComputedStyle(el ?? document.querySelector(".rd") ?? document.body).getPropertyValue(name).trim() || fallback;
 
 function TerminalPane({ sid, sw, hidden, onClose }: { sid: string; sw: React.ReactNode; hidden: boolean; onClose: () => void }) {
   const host = useRef<HTMLDivElement>(null);
@@ -293,7 +293,7 @@ function TerminalPane({ sid, sw, hidden, onClose }: { sid: string; sw: React.Rea
       allowProposedApi: false,
       scrollback: 5000,
       macOptionIsMeta: true,
-      theme: { background: cssVar("--term", "#141414"), foreground: "#d8d8d8", cursor: "#e8e8e8", selectionBackground: "rgba(255,255,255,0.22)" },
+      theme: { background: cssVar("--term", "#141414", el), foreground: "#d8d8d8", cursor: "#e8e8e8", selectionBackground: "rgba(255,255,255,0.22)" },
     });
     const fa = new FitAddon();
     term.loadAddon(fa);
