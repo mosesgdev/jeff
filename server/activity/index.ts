@@ -3,7 +3,8 @@
 // only, secrets blanked. The raw logs stay on their Mac. Read-only:
 //   GET /api/activity?area=&days=&limit=   sessions, newest first (no subagents, crons or other automatic runs)
 //   GET /api/activity/session?key=         one session's messages
-//   GET /api/search?q=&area=&days=&limit=  full-text search over all of them, one hit per session
+//   GET /api/search?q=&area=&days=&limit=  full-text search over all of them, one hit per session (crons and
+//                                          other automatic runs only with all=1)
 import { existsSync, readdirSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
@@ -78,9 +79,9 @@ export function activityRoutes() {
         .prepare(
           `SELECT ${COLS}, m.role, m.ts AS at, snippet(msgs_fts, 0, '', '', ' … ', 28) AS snippet, bm25(msgs_fts) AS r
              FROM msgs_fts JOIN msgs m ON m.id = msgs_fts.rowid JOIN sessions s ON s.key = m.key
-            WHERE msgs_fts MATCH ? AND m.ts >= ? AND (? = '' OR s.bereich = ?) ORDER BY r LIMIT 300`,
+            WHERE msgs_fts MATCH ? AND m.ts >= ? AND (? = '' OR s.bereich = ?) AND (? OR s.source NOT IN ('cron','tool','kanban')) ORDER BY r LIMIT 300`,
         )
-        .all(q, since, folder, folder) as any[],
+        .all(q, since, folder, folder, req.query.get("all") === "1" ? 1 : 0) as any[],
     );
     // One hit per session: its best message, and how many of its messages match.
     const best = new Map<string, Hit & { r: number }>();
