@@ -854,6 +854,89 @@ body.rd-on .rd .mo-text .buzzpill.mention.me {
 .rd .mo-jsumt :is(ul, ol) {
   padding-left: 18px;
 }
+/* Buzz: "Jeff fragen", a small conversation docked above the composer of a channel or thread. */
+.rd .mo-ask {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 46%;
+  margin: 0 0 8px;
+  padding: 10px 12px 12px;
+  border-radius: 12px;
+  background: var(--sel);
+  font-size: 13px;
+  line-height: 1.55;
+}
+.rd .mo-askh {
+  gap: 10px;
+  font-size: 12px;
+}
+.rd .mo-askh .rd-lbl {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.rd .mo-askq {
+  margin: 0;
+  padding-left: 10px;
+  box-shadow: inset 2px 0 0 var(--ink4);
+  overflow-wrap: anywhere;
+}
+.rd .mo-askt {
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.rd .mo-askt:empty {
+  display: none;
+}
+.rd .mo-askturn :is(p, ul, ol) {
+  margin: 0 0 6px;
+}
+.rd .mo-askturn :is(ul, ol) {
+  padding-left: 18px;
+}
+.rd .mo-askme {
+  align-self: flex-end;
+  width: fit-content;
+  max-width: 85%;
+  margin: 0 0 6px auto;
+  padding: 4px 10px;
+  border-radius: 10px;
+  background: var(--raise);
+  overflow-wrap: anywhere;
+}
+.rd .mo-askdraft {
+  margin: 0 0 6px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: var(--raise);
+  box-shadow: 0 0 0 1px var(--line);
+}
+.rd .mo-askdraft p {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.rd .mo-askdraft .rd-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.rd .mo-askquick {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.rd .mo-askquick .rd-tag {
+  cursor: pointer;
+}
+.rd .mo-askc.rd-cw,
+.rd .mo-askc {
+  max-width: none;
+}
 .rd .mo-areatag {
   height: 26px;
   padding: 0 8px;

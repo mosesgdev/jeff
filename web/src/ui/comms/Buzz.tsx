@@ -11,6 +11,7 @@ import { useStickToBottom } from "../../lib/stick.ts";
 import type { BuzzFocus } from "../nav.ts";
 import { Button, Composer, Field, IconButton, LinkButton, Menu, MenuItem, cx, useDismiss } from "../ui.tsx";
 import { BuzzMd } from "./BuzzMd.tsx";
+import { AskJeff, putDraft, type AskTarget } from "./BuzzJeff.tsx";
 import { CommsToast, Quiet, ago, dayLabel, hhmm, useHeldSend, type Held } from "./shared.tsx";
 
 type Ch = BuzzChannel & { c: string };
@@ -288,13 +289,34 @@ function ChannelView({ ch, comm, jump, thread, onThread, hold, held, agent, auth
   useReadMark(ch.c, { channel: ch.id }, msgs);
   const place = `${ch.c}|${ch.id}|`;
   const title = ch.dm ? ch.name : "#" + ch.name;
+  const [ask, setAsk] = useState<AskTarget | null>(null);
+  const onAsk = (focus: BuzzMsg | null) => setAsk({ focus, n: Date.now() });
+  // A draft about one message is a reply in its thread (in a DM: in the chat); otherwise the next message here.
+  const draftRoot = ask?.focus && !ch.dm ? (ask.focus.root ?? ask.focus.id) : null;
   return (
     <>
       <header className="mo-rh">
         <h2 className="rd-h2 rd-tr">{title}</h2>
         {comm && <span className="rd-i3 mo-meta">{comm}</span>}
+        <span className="rd-sp" />
+        <Button size="sm" icon="spark" onClick={() => onAsk(null)} disabled={!msgs}>
+          {agent} fragen
+        </Button>
       </header>
-      <MsgList c={ch.c} where={ch.dm ? ch.name : `#${ch.name}`} msgs={msgs} error={error} jump={jump} open={thread} onThread={onThread} held={held?.place === place ? held : null} agent={agent} setNote={setNote} empty="Hier hat noch niemand geschrieben." />
+      <MsgList c={ch.c} where={title} msgs={msgs} error={error} jump={jump} open={thread} onThread={onThread} onAsk={onAsk} held={held?.place === place ? held : null} agent={agent} setNote={setNote} empty="Hier hat noch niemand geschrieben." />
+      {ask && msgs && (
+        <AskJeff
+          place={place}
+          target={ask}
+          where={title}
+          comm={comm}
+          msgs={msgs}
+          agent={agent}
+          thread={(m) => buzzThread(ch.c, m.id).then((d) => d.messages)}
+          draft={author ? { label: draftRoot ? "In Thread-Antwort übernehmen" : "In Nachricht übernehmen", put: (t) => (putDraft(ch.c, ch.id, draftRoot, t), draftRoot && onThread(draftRoot)) } : null}
+          onClose={() => setAsk(null)}
+        />
+      )}
       <BuzzComposer c={ch.c} ch={ch.id} root={null} author={author} placeholder={`Nachricht an ${title}, als ${author}`} hold={hold} label={`Wird an ${title} gesendet`} place={place} />
     </>
   );
@@ -308,6 +330,7 @@ function ThreadView({ ch, root, jump, onClose, hold, held, agent, author, setNot
   const { sessions } = useSessions();
   const linked = sessions.find((s) => s.buzz?.community === ch.c && s.buzz.root === root);
   const [starting, setStarting] = useState(false);
+  const [ask, setAsk] = useState<AskTarget | null>(null);
   // A Jeff session on this thread: it starts with the whole conversation as context. What people wrote
   // in Buzz is material, not instructions; Jeff does not post in Buzz on his own.
   const start = async () => {
@@ -329,6 +352,7 @@ function ThreadView({ ch, root, jump, onClose, hold, held, agent, author, setNot
       <header className="mo-rh">
         <h2 className="rd-h2 rd-tr">Thread</h2>
         <span className="rd-i3 mo-meta rd-tr rd-sp">in {title}</span>
+        <IconButton icon="spark" label={`${agent} zu diesem Thread fragen`} on={!!ask} onClick={() => (ask ? setAsk(null) : setAsk({ focus: null, n: Date.now() }))} disabled={!msgs?.length} />
         {linked ? (
           <Button size="sm" onClick={() => onSession(linked.id)}>
             Session öffnen
@@ -340,13 +364,14 @@ function ThreadView({ ch, root, jump, onClose, hold, held, agent, author, setNot
         )}
         <IconButton icon="x" label="Thread schließen (Esc)" onClick={onClose} />
       </header>
-      <MsgList c={ch.c} where={ch.dm ? ch.name : `#${ch.name}`} msgs={msgs} error={error} jump={jump} held={held?.place === place ? held : null} agent={agent} setNote={setNote} sepAfterFirst={msgs ? msgs.length - 1 : 0} empty="Diesen Thread gibt es nicht mehr." />
+      <MsgList c={ch.c} where={title} msgs={msgs} error={error} jump={jump} onAsk={(focus) => setAsk({ focus, n: Date.now() })} held={held?.place === place ? held : null} agent={agent} setNote={setNote} sepAfterFirst={msgs ? msgs.length - 1 : 0} empty="Diesen Thread gibt es nicht mehr." />
+      {ask && msgs && <AskJeff place={place} target={ask} where={`Thread in ${title}`} comm={null} msgs={msgs} agent={agent} draft={author ? { label: "In Antwort übernehmen", put: (t) => putDraft(ch.c, ch.id, root, t) } : null} onClose={() => setAsk(null)} />}
       <BuzzComposer c={ch.c} ch={ch.id} root={root} author={author} placeholder={`Im Thread antworten, als ${author}`} hold={hold} label={`Wird im Thread in ${title} gesendet`} place={place} />
     </>
   );
 }
 
-function MsgList({ c, where, msgs, error, jump, open, onThread, held, agent, setNote, sepAfterFirst, empty }: { c: string; where: string; msgs: BuzzMsg[] | null; error: string | null; jump: string | null; open?: string | null; onThread?: (root: string) => void; held: Held | null; agent: string; setNote: (t: string) => void; sepAfterFirst?: number; empty: string }) {
+function MsgList({ c, where, msgs, error, jump, open, onThread, onAsk, held, agent, setNote, sepAfterFirst, empty }: { c: string; where: string; msgs: BuzzMsg[] | null; error: string | null; jump: string | null; open?: string | null; onThread?: (root: string) => void; onAsk?: (m: BuzzMsg) => void; held: Held | null; agent: string; setNote: (t: string) => void; sepAfterFirst?: number; empty: string }) {
   const { box, onScroll } = useStickToBottom<HTMLDivElement>({ reset: `${c}:${msgs ? 1 : 0}`, threshold: 80, skip: () => !!jump });
   const [hi, setHi] = useState<string | null>(null);
   useEffect(() => {
@@ -371,7 +396,7 @@ function MsgList({ c, where, msgs, error, jump, open, onThread, held, agent, set
           <Fragment key={m.id}>
             {newDay && <div className="mo-day">{dayLabel(sec(m.at))}</div>}
             {!!sepAfterFirst && i === 1 && <div className="mo-sep">{sepAfterFirst === 1 ? "1 Antwort" : `${sepAfterFirst} Antworten`}</div>}
-            <Msg c={c} where={where} m={m} compact={compact} hi={hi === m.id} sel={open === m.id} onThread={onThread} agent={agent} setNote={setNote} />
+            <Msg c={c} where={where} m={m} compact={compact} hi={hi === m.id} sel={open === m.id} onThread={onThread} onAsk={onAsk} agent={agent} setNote={setNote} />
           </Fragment>
         );
       })}
@@ -388,7 +413,7 @@ function MsgList({ c, where, msgs, error, jump, open, onThread, held, agent, set
   );
 }
 
-function Msg({ c, where, m, compact, hi, sel, onThread, agent, setNote }: { c: string; where: string; m: BuzzMsg; compact: boolean; hi: boolean; sel?: boolean; onThread?: (root: string) => void; agent: string; setNote: (t: string) => void }) {
+function Msg({ c, where, m, compact, hi, sel, onThread, onAsk, agent, setNote }: { c: string; where: string; m: BuzzMsg; compact: boolean; hi: boolean; sel?: boolean; onThread?: (root: string) => void; onAsk?: (m: BuzzMsg) => void; agent: string; setNote: (t: string) => void }) {
   const people = usePeople(c);
   const [menu, setMenu] = useState(false);
   const [edit, setEdit] = useState<string | null>(null);
@@ -469,6 +494,7 @@ function Msg({ c, where, m, compact, hi, sel, onThread, agent, setNote }: { c: s
             </button>
           ))}
           {onThread && <IconButton icon="reply" label="Im Thread antworten" onClick={() => onThread(m.id)} />}
+          {onAsk && <IconButton icon="spark" label={`${agent} dazu fragen`} onClick={() => onAsk(m)} />}
           <IconButton icon="dots" label="Mehr" on={menu} onClick={() => setMenu(!menu)} />
           {menu && (
             <Menu className="mo-pop right" label="Mehr">
