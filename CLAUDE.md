@@ -10,7 +10,13 @@ Read README.md and docs/ARCHITECTURE.md first.
   and `scripts/t3-tunnel.sh` (`dev.mosesgdev.jeff.t3-tunnel`, ssh -R to mini1, self-healing). Install or update
   both with `scripts/install-t3-agent.sh` on the MacBook. A Bereich's repo is `areas[].t3` in mini1's config
   (one repo per Bereich: acme-app → immo, client → client).
-- The old Jeff (legacy-app-v2, port 4310) stays untouched.
+- WhatsApp: `services/whatsapp` (launchd `dev.mosesgdev.jeff.whatsapp` on mini1, 127.0.0.1:4320, state in
+  `~/.local/share/jeff-whatsapp`). Exactly one process may hold the pairing: never start a second one.
+- Hermes gets Jeff's tools from the plugin `hermes-plugin/jeff` (linked into mini1's Hermes by the deploy;
+  a changed plugin needs a Hermes gateway restart).
+- legacy-app and the old Jeff (legacy-app-v2, port 4310) were retired on 2026-12-07: services stopped, plists in
+  `~/Library/LaunchAgents/_retired/` on both machines, backup on mini2 `~/Backups/mini1-2026-12-07/`. Jeff
+  (neu) is the only app; don't build on or revive the old ones.
 
 ## After every change: merge to main and deploy so Alex sees it
 

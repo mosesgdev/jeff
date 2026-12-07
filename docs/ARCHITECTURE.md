@@ -187,6 +187,25 @@ T3 Code sessions run on the MacBook (`scripts/t3-agent.ts`, `127.0.0.1:4321`, be
 reached from mini1 over the reverse tunnel. Jeff's `sessions/t3.ts` is the second harness adapter
 beside Hermes. Default in a Bereich is Hermes; T3 only on "In T3 starten".
 
+### Sub-sessions: main session → orchestrator → worker
+
+A session can start another one and own it (`parent` in `data/sessions.json`). The usual case: a Hermes
+session (the orchestrator) starts a T3 run (the worker) with the plugin tool `jeff_start_session`.
+
+- **Who is the parent** is decided by Hermes, not the model: the plugin (`hermes-plugin/jeff`) passes the
+  `session_id` Hermes hands every tool call. The plugin talks to `/api/agent/*` with the bearer token in
+  `data/agent-token` (`server/sessions/agent.ts`). An agent can only see and steer its own children.
+- **Results go to the parent, inside Jeff.** Each new answer, question or failure of a child is sent into
+  the parent as its next message (`reportToParent`, after a short wait so T3's full last words are there).
+  The orchestrator checks it against its brief and tells Alex what stands. Nothing goes to Buzz; there is
+  no channel to choose, so agents never ask where to report.
+- **Eingang:** a child's answers and failures don't make cards (they belong to the orchestrator). A
+  decision a child waits for does, because that is Alex's.
+- **UI:** children sit indented under their parent in the Bereich; the session view shows "Gestartet von"
+  and the "Unter-Session" rows.
+- Replaces the legacy-app MCP servers (`t3`, `legacy-app_whatsapp`), whose `t3_start` could only report into a
+  Buzz thread.
+
 ## Browser and terminal beside a session
 
 - **Browser pane** (`web/src/ui/views/SessionPane.tsx`): the same `browser:*` IPC as the Browser page. The
