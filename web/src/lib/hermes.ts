@@ -142,13 +142,16 @@ function set(sid: string, patch: Partial<Chat> | ((c: Chat) => Partial<Chat>)) {
   version++;
   fns.forEach((f) => f());
 }
-/** The running answer: the last assistant message (messages sent mid-turn sit below it). */
+/** A message Alex wrote mid-turn that the running turn took in: what Jeff says after it reads it. */
+const joined = (m: ChatMsg) => m.role === "user" && (!m.steer || m.steer === "steered" || m.steer === "redirected");
+/** The running answer: the last assistant message. Once a mid-turn message has joined the turn, the answer
+ *  continues below it, so Jeff's reply to it sits under it and not in the block above. */
 function lastAssistant(sid: string, fn: (m: ChatMsg) => ChatMsg) {
   set(sid, (c) => {
     const msgs = c.msgs.slice();
     const i = msgs.map((m) => m.role).lastIndexOf("assistant");
     const tail = msgs.slice(i + 1);
-    if (i < 0 || tail.some((m) => m.role === "user" && !m.steer)) msgs.push(fn({ role: "assistant", text: "", parts: [] }));
+    if (i < 0 || tail.some(joined)) msgs.push(fn({ role: "assistant", text: "", parts: [] }));
     else msgs[i] = fn(msgs[i]);
     return { msgs };
   });
@@ -333,7 +336,12 @@ export async function sendChat(sid: string, text: string, atts: Attachment[] = [
     if (busy && !atts.length && typeof gen === "number") {
       try {
         const r = await g.rpc<any>("session.steer", { session_id: rt, text, execution_generation: gen }, 30_000);
-        return mark(r?.status === "queued" ? "queued" : "steered");
+        // session.steer answers "queued" when it took the text into the running turn (Jeff reads it after
+        // the current step), so it is a steer, not a message waiting for the next turn. "rejected": nothing
+        // live could take it; only with delivered: false may it go in again as the next prompt below (a
+        // live agent's rejection can follow delivery, so resending would duplicate it).
+        if (r?.status !== "rejected") return mark("steered");
+        if (r?.delivered !== false) return mark("failed");
       } catch {
         /* the turn moved on: submit instead */
       }
