@@ -86,11 +86,24 @@ struct SessionView: View {
   @FocusState private var typing: Bool
 
   var body: some View {
-    if let s = store.sessions.first(where: { $0.id == id }) {
+    if let s = store.sessions.first(where: { $0.id == id }), s.isT3 {
+      T3SessionView(session: s)
+        .navigationTitle(s.title)
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+          ToolbarItem(placement: .topBarTrailing) {
+            Menu {
+              Text(s.harnessLabel)
+              if s.state == .running { Button("Anhalten") { run { try await store.stop(s) } } }
+              if s.state != .done { Button("Erledigt") { run { try await store.close(s) } } }
+            } label: { Image(systemName: "ellipsis") }
+              .accessibilityLabel("Mehr")
+          }
+        }
+    } else if let s = store.sessions.first(where: { $0.id == id }) {
       Transcript(lines: lines ?? [], working: busy || s.state == .running, waiting: s.state == .waiting ? s : nil, error: error) {
         VStack(alignment: .leading, spacing: 8) {
           if lines == nil, let p = s.preview, !p.isEmpty { MarkdownText(text: p) }
-          if lines == nil && s.isT3 { Text("Den Verlauf einer T3-Session gibt es auf dem iPhone noch nicht.").font(T.meta).foregroundStyle(T.ink2) }
         }
       }
       .background(T.ground)

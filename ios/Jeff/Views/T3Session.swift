@@ -1,0 +1,245 @@
+// A T3 Code session on the phone: the whole transcript, live. Alex's words as bubbles, Jeff's text as
+// Markdown, the steps in between folded to one line ("12 Schritte") that opens on tap. An open question
+// or approval is the blue card at the end (DESIGN.md: blue = Braucht dich).
+import SwiftUI
+
+struct T3SessionView: View {
+  @Environment(Store.self) private var store
+  let session: Session
+  @State private var feed: T3Feed
+  @State private var text = ""
+  @State private var busy = false
+  @State private var error: String?
+  @State private var sent: [ChatLine] = []
+  @FocusState private var typing: Bool
+
+  init(session: Session) {
+    self.session = session
+    _feed = State(initialValue: T3Feed(id: session.id))
+  }
+
+  var body: some View {
+    ScrollViewReader { proxy in
+      ScrollView {
+        LazyVStack(alignment: .leading, spacing: 16) {
+          header
+          if !feed.loaded { ProgressView().frame(maxWidth: .infinity).padding(.top, 40) }
+          ForEach(feed.blocks) { b in block(b) }
+          // What Alex just sent, until T3 has it.
+          ForEach(sent.filter { l in !feed.items.contains { $0.kind == "user" && ($0.text ?? "") == l.text } }) { l in
+            Bubble(text: l.text)
+          }
+          if feed.working {
+            HStack(spacing: 8) {
+              ProgressView().controlSize(.small)
+              Text(feed.runningTool.map { "\($0.name ?? "Arbeitet") · \(oneLine($0.input, 60))" } ?? "Arbeitet …")
+                .font(T.meta).foregroundStyle(T.ink2).lineLimit(1)
+            }
+          }
+          if let q = feed.question { T3QuestionCard(item: q) { a in act { try await feed.respond(a) } } }
+          if let a = feed.approval { T3ApprovalCard(item: a) { allow in act { try await feed.approve(allow) } } }
+          if let e = error ?? feed.error { Text(e).font(T.meta).foregroundStyle(T.red) }
+          Color.clear.frame(height: 1).id("end")
+        }
+        .padding(16)
+      }
+      .scrollDismissesKeyboard(.interactively)
+      .onChange(of: feed.items.count) { withAnimation { proxy.scrollTo("end", anchor: .bottom) } }
+      .onChange(of: feed.loaded) { proxy.scrollTo("end", anchor: .bottom) }
+    }
+    .background(T.ground)
+    .safeAreaInset(edge: .bottom) {
+      Composer(text: $text, placeholder: feed.question != nil ? "Eigene Antwort" : "Nachricht an T3", busy: busy, focus: $typing) {
+        let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !t.isEmpty else { return }
+        if let q = feed.question {
+          let key = q.prompts?.first?.question ?? q.questions?.first ?? "Antwort"
+          act { try await feed.respond([key: t]); text = "" }
+        } else {
+          act { try await store.send(session, t); text = ""; sent.append(.pending(t, [])) }
+        }
+      }
+    }
+    .onAppear { feed.start() }
+    .onDisappear { feed.stop() }
+  }
+
+  @ViewBuilder private var header: some View {
+    let bits = [feed.info?.project?.name, feed.info?.branch, feed.info?.host].compactMap { $0 }.filter { !$0.isEmpty }
+    if !bits.isEmpty {
+      Text(bits.joined(separator: " · ")).font(T.micro).foregroundStyle(T.ink3).lineLimit(1)
+    }
+  }
+
+  @ViewBuilder private func block(_ b: T3Block) -> some View {
+    switch b {
+    case .me(let it): Bubble(text: it.text ?? "")
+    case .text(let it): MarkdownText(text: it.text ?? "")
+    case .thinking(let it): StepsGroup(items: [it])
+    case .steps(_, let items): StepsGroup(items: items)
+    case .note(_, let t, let bad):
+      Text(t).font(T.meta).foregroundStyle(bad ? T.red : T.ink2).frame(maxWidth: .infinity, alignment: .leading)
+    }
+  }
+
+  private func act(_ f: @escaping () async throws -> Void) {
+    busy = true; error = nil
+    Task {
+      do { try await f() } catch { self.error = error.localizedDescription }
+      busy = false
+    }
+  }
+}
+
+/// "mcp__t3-code__t3_background_wait" → "t3 background wait"; plain tool names stay.
+func toolName(_ raw: String?) -> String {
+  guard let raw, !raw.isEmpty else { return "Schritt" }
+  var n = raw
+  if n.hasPrefix("mcp__"), let r = n.range(of: "__", range: n.index(n.startIndex, offsetBy: 5)..<n.endIndex) { n = String(n[r.upperBound...]) }
+  return n.replacingOccurrences(of: "_", with: " ")
+}
+
+/// Alex's message, right-aligned (the same bubble as Jeff's chat).
+struct Bubble: View {
+  let text: String
+  var body: some View {
+    HStack {
+      Spacer(minLength: 48)
+      Text(text).font(T.body).foregroundStyle(T.ink).textSelection(.enabled)
+        .padding(.horizontal, 14).padding(.vertical, 10)
+        .background(T.field, in: RoundedRectangle(cornerRadius: 18))
+    }
+  }
+}
+
+/// A run of steps (tools, thoughts, subagents) as one quiet line; tap shows each step.
+struct StepsGroup: View {
+  let items: [T3Item]
+  @State private var open = false
+
+  private var tools: [T3Item] { items.filter { $0.kind != "thinking" } }
+  private var running: Bool { items.contains { $0.running } }
+  private var failed: Int { items.filter(\.failed).count }
+
+  private var summary: String {
+    if tools.isEmpty { return "Gedacht" }
+    let n = tools.count
+    var s = n == 1 ? toolName(tools[0].name) + " · " + oneLine(tools[0].input ?? tools[0].title, 50) : "\(n) Schritte"
+    if failed > 0 { s += " · \(failed) fehlgeschlagen" }
+    return s
+  }
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 0) {
+      Button { withAnimation(.snappy(duration: 0.2)) { open.toggle() } } label: {
+        HStack(spacing: 8) {
+          if running { ProgressView().controlSize(.mini) } else {
+            Image(systemName: tools.isEmpty ? "brain" : "wrench.and.screwdriver").font(.system(size: 11)).foregroundStyle(T.ink3)
+          }
+          Text(summary).font(T.meta).foregroundStyle(failed > 0 ? T.red : T.ink2).lineLimit(1)
+          Spacer(minLength: 0)
+          Image(systemName: "chevron.right").font(.system(size: 10, weight: .semibold)).foregroundStyle(T.ink3)
+            .rotationEffect(.degrees(open ? 90 : 0))
+        }
+        .contentShape(Rectangle())
+      }
+      .buttonStyle(.plain)
+      if open {
+        VStack(alignment: .leading, spacing: 10) {
+          ForEach(items) { StepRow(item: $0) }
+        }
+        .padding(.leading, 10).padding(.top, 10)
+        .overlay(alignment: .leading) { Rectangle().fill(T.field).frame(width: 2) }
+        .padding(.leading, 4)
+      }
+    }
+  }
+}
+
+struct StepRow: View {
+  let item: T3Item
+  @State private var open = false
+  var body: some View {
+    VStack(alignment: .leading, spacing: 4) {
+      if item.kind == "thinking" {
+        Text(item.text ?? "").font(T.meta).foregroundStyle(T.ink3).italic().lineLimit(open ? nil : 3)
+          .onTapGesture { open.toggle() }
+      } else {
+        HStack(alignment: .firstTextBaseline, spacing: 6) {
+          Image(systemName: item.running ? "circle.dotted" : item.failed ? "xmark.circle" : "checkmark.circle")
+            .font(.system(size: 11)).foregroundStyle(item.failed ? T.red : T.ink3)
+          Text(item.kind == "subagent" ? "Subagent" : toolName(item.name)).font(T.micro).foregroundStyle(T.ink).lineLimit(1).fixedSize()
+          Text(oneLine(item.input ?? item.title, 200)).font(T.meta).foregroundStyle(T.ink2).lineLimit(open ? nil : 1)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        if open, let out = item.output ?? item.result, !out.isEmpty {
+          Text(String(out.prefix(2000))).font(.system(size: 11, design: .monospaced)).foregroundStyle(T.ink2)
+            .padding(8).frame(maxWidth: .infinity, alignment: .leading)
+            .background(T.field, in: RoundedRectangle(cornerRadius: 8))
+            .textSelection(.enabled)
+        }
+      }
+    }
+    .contentShape(Rectangle())
+    .onTapGesture { open.toggle() }
+  }
+}
+
+/// T3 asks: each question with its choices; a tap answers, the composer gives an own answer.
+struct T3QuestionCard: View {
+  let item: T3Item
+  let answer: ([String: String]) -> Void
+  @State private var picked: [String: String] = [:]
+
+  private var prompts: [T3Prompt] {
+    if let p = item.prompts, !p.isEmpty { return p }
+    return (item.questions ?? []).map { T3Prompt(question: $0, header: nil, options: [], multi: nil) }
+  }
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 14) {
+      Text("Frage").font(T.rowTitle).foregroundStyle(T.blue)
+      ForEach(prompts, id: \.question) { p in
+        VStack(alignment: .leading, spacing: 8) {
+          Text(p.question).font(T.body).foregroundStyle(T.ink)
+          ForEach(p.options, id: \.label) { o in
+            Button {
+              picked[p.question] = o.label
+              if picked.count == prompts.count { answer(picked) }
+            } label: {
+              VStack(alignment: .leading, spacing: 2) {
+                Text(o.label).font(T.rowTitle).foregroundStyle(T.ink)
+                if let d = o.description, !d.isEmpty { Text(d).font(T.meta).foregroundStyle(T.ink2) }
+              }
+              .padding(12).frame(maxWidth: .infinity, alignment: .leading)
+              .background(picked[p.question] == o.label ? T.bluebg : T.stage, in: RoundedRectangle(cornerRadius: 10))
+              .overlay(RoundedRectangle(cornerRadius: 10).stroke(picked[p.question] == o.label ? T.blue : .clear, lineWidth: 1.5))
+            }
+            .buttonStyle(.plain)
+          }
+        }
+      }
+      if prompts.allSatisfy({ $0.options.isEmpty }) { Text("Antwort unten eingeben.").font(T.meta).foregroundStyle(T.ink2) }
+    }
+    .padding(16).frame(maxWidth: .infinity, alignment: .leading)
+    .background(T.bluebg, in: RoundedRectangle(cornerRadius: 14))
+  }
+}
+
+struct T3ApprovalCard: View {
+  let item: T3Item
+  let decide: (Bool) -> Void
+  var body: some View {
+    VStack(alignment: .leading, spacing: 12) {
+      Text("Freigabe").font(T.rowTitle).foregroundStyle(T.blue)
+      Text(item.prompt ?? "").font(.system(size: 13, design: .monospaced)).foregroundStyle(T.ink).lineLimit(12)
+      if let r = item.reason, !r.isEmpty { Text(r).font(T.meta).foregroundStyle(T.ink2) }
+      HStack {
+        Button("Erlauben") { decide(true) }.buttonStyle(.borderedProminent).tint(T.ink)
+        Button("Ablehnen") { decide(false) }.buttonStyle(.bordered).tint(T.ink)
+      }
+    }
+    .padding(16).frame(maxWidth: .infinity, alignment: .leading)
+    .background(T.bluebg, in: RoundedRectangle(cornerRadius: 14))
+  }
+}
