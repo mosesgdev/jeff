@@ -1,7 +1,7 @@
 // Bereich (an area page, features.redesign): what runs in this area, what needs Alex there, what finished
 // today, and a composer that starts a new session in the area. Sessions come from the Session interface.
 // The context column beside it (Eingang, Termine, Memory, Crons, Skills) is views/Side.tsx.
-import { useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import { cleanPreview } from "../../lib/preview.ts";
 import { askSession, waitAnswer, archiveSession, closeSession, deleteSession, harnessLabel as hl, moveSession, reopenSession, type Session } from "../../lib/sessions.ts";
 import { QuickButtons, QuickReply, useQuickAnswer } from "./QuickAnswer.tsx";
@@ -47,14 +47,19 @@ export function Bereich({ area, areas, sessions, agent, fromEingang, onSession, 
   const [archOpen, setArchOpen] = useState(false);
   const [text, setText] = useState("");
   const ctx = useContextMenu();
-  const all = sessions.filter((s) => (s.area ?? "") === area.id);
+  // Main session → orchestrator → worker: a session another one started (a T3 run) sits under its parent,
+  // not in the lists itself. Only a child that waits for a decision also shows up top, since that is Alex's.
+  const byId = new Map(sessions.map((s) => [s.id, s]));
+  const nested = (s: Session) => !!s.parent && !!byId.get(s.parent) && !byId.get(s.parent)!.archived && s.state !== "waiting";
+  const kidsOf = (id: string) => sessions.filter((k) => k.parent === id && !k.archived).sort((a, b) => a.createdAt - b.createdAt);
+  const all = sessions.filter((s) => (s.area ?? "") === area.id && !nested(s));
   const mine = all.filter((s) => !s.archived);
   const archived = all.filter((s) => s.archived);
   // A session that answered waits for Alex just like one that asks: it stays up top until he closes it.
   // Jeff's own page is the overview: there everything that waits for Alex shows, from every Bereich.
   const waits = (s: Session) => s.state === "waiting" || s.state === "replied";
   const overview = area.id === "";
-  const need = overview ? sessions.filter((s) => !s.archived && waits(s)).sort((a, b) => +!!a.area - +!!b.area || b.updatedAt - a.updatedAt) : mine.filter(waits);
+  const need = overview ? sessions.filter((s) => !s.archived && waits(s) && !nested(s)).sort((a, b) => +!!a.area - +!!b.area || b.updatedAt - a.updatedAt) : mine.filter(waits);
   const areaOfS = (s: Session) => (overview && s.area ? areas.find((a) => a.id === s.area) : undefined);
   const areaName = (s: Session) => areaOfS(s)?.name;
   const run = mine.filter((s) => s.state === "running" || s.state === "idle");
@@ -131,7 +136,10 @@ export function Bereich({ area, areas, sessions, agent, fromEingang, onSession, 
             Braucht dich
           </span>
           {need.map((x) => (
-            <NeedRow key={x.id} s={x} agent={agent} area={overview && x.area ? areas.find((a) => a.id === x.area) : undefined} onOpen={() => onSession(x.id)} onMenu={(e) => ctx.show(e, menu(x))} />
+            <Fragment key={x.id}>
+              <NeedRow s={x} agent={agent} area={overview && x.area ? areas.find((a) => a.id === x.area) : undefined} onOpen={() => onSession(x.id)} onMenu={(e) => ctx.show(e, menu(x))} />
+              <Kids kids={kidsOf(x.id)} open={open} onOpen={onSession} onMenu={(e, k) => ctx.show(e, menu(k))} />
+            </Fragment>
           ))}
         </div>
       )}
@@ -145,7 +153,8 @@ export function Bereich({ area, areas, sessions, agent, fromEingang, onSession, 
           </p>
         )}
         {[...(narrow ? need : []), ...run].map((s) => (
-          <button key={s.id} type="button" className={"rd-run" + (s.id === open ? " on" : "")} aria-current={s.id === open || undefined} onClick={() => onSession(s.id)} onContextMenu={(e) => ctx.show(e, menu(s))}>
+          <Fragment key={s.id}>
+          <button type="button" className={"rd-run" + (s.id === open ? " on" : "")} aria-current={s.id === open || undefined} onClick={() => onSession(s.id)} onContextMenu={(e) => ctx.show(e, menu(s))}>
             <Dot kind={s.state === "waiting" || s.state === "replied" ? "b" : "g"} />
             <span className={"rd-tr" + (narrow ? " rd-sp" : "")} style={narrow ? undefined : { flex: "none", maxWidth: 280 }}>
               {areaName(s) && (
@@ -178,6 +187,8 @@ export function Bereich({ area, areas, sessions, agent, fromEingang, onSession, 
               {hhmm(s.updatedAt)}
             </span>
           </button>
+          <Kids kids={kidsOf(s.id)} open={open} onOpen={onSession} onMenu={(e, k) => ctx.show(e, menu(k))} />
+          </Fragment>
         ))}
       </div>
       {done.length > 0 && (
@@ -189,10 +200,13 @@ export function Bereich({ area, areas, sessions, agent, fromEingang, onSession, 
           {doneOpen && (
             <div className="rd-col" style={{ marginTop: 6 }}>
               {done.map((s) => (
-                <button key={s.id} type="button" className={"rd-run" + (s.id === open ? " on" : "")} aria-current={s.id === open || undefined} style={{ color: "var(--ink3)", height: 34 }} onClick={() => onSession(s.id)} onContextMenu={(e) => ctx.show(e, menu(s))}>
-                  <Icon name={s.state === "failed" ? "x" : "check"} size={13} />
-                  <span className="rd-tr">{s.title}</span>
-                </button>
+                <Fragment key={s.id}>
+                  <button type="button" className={"rd-run" + (s.id === open ? " on" : "")} aria-current={s.id === open || undefined} style={{ color: "var(--ink3)", height: 34 }} onClick={() => onSession(s.id)} onContextMenu={(e) => ctx.show(e, menu(s))}>
+                    <Icon name={s.state === "failed" ? "x" : "check"} size={13} />
+                    <span className="rd-tr">{s.title}</span>
+                  </button>
+                  <Kids kids={kidsOf(s.id)} open={open} onOpen={onSession} onMenu={(e, k) => ctx.show(e, menu(k))} />
+                </Fragment>
               ))}
             </div>
           )}
@@ -302,6 +316,32 @@ function HarnessPick({ areas, value, onChange }: { areas: AreaLook[]; value: str
         </Menu>
       )}
     </span>
+  );
+}
+
+const KID_STATE: Record<Session["state"], string> = { idle: "bereit", running: "läuft", waiting: "wartet auf dich", replied: "fertig, beim Orchestrator", done: "erledigt", failed: "hängt fest" };
+
+/** The sessions one session started (its workers), indented under it: state, title, PR or last line. */
+function Kids({ kids, open, onOpen, onMenu }: { kids: Session[]; open?: string | null; onOpen: (id: string) => void; onMenu: (e: React.MouseEvent, s: Session) => void }) {
+  if (!kids.length) return null;
+  return (
+    <div className="rd-kids" role="group" aria-label="Unter-Sessions">
+      {kids.map((k) => (
+        <button key={k.id} type="button" className={"rd-run rd-kid" + (k.id === open ? " on" : "")} aria-current={k.id === open || undefined} onClick={() => onOpen(k.id)} onContextMenu={(e) => onMenu(e, k)}>
+          <span className="rd-kidline" aria-hidden />
+          {k.state === "done" || k.state === "failed" ? <Icon name={k.state === "failed" ? "x" : "check"} size={12} /> : <Dot kind={k.state === "waiting" ? "b" : k.state === "replied" ? undefined : "g"} />}
+          {isT3(k) && <span className="rd-t3b">T3</span>}
+          <span className="rd-tr" style={{ flex: "none", maxWidth: 240 }}>{k.title}</span>
+          <span className="rd-tr rd-sp rd-i3" style={{ fontSize: 12.5 }}>
+            {KID_STATE[k.state]}
+            {k.note ? ` · ${k.note}` : ""}
+          </span>
+          <span className="rd-mono rd-i4" style={{ fontSize: 11.5, flex: "none", width: 42, textAlign: "right" }}>
+            {hhmm(k.updatedAt)}
+          </span>
+        </button>
+      ))}
+    </div>
   );
 }
 

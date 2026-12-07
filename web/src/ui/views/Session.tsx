@@ -349,6 +349,7 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
                   <Icon name="right" size={14} />
                 </button>
               )}
+              {s && !peek && <Family s={s} all={all ?? []} onSession={onSession} />}
               {!s && <p className="rd-i3">Diese Session kennt Jeff nicht.</p>}
               {(hermes || t3) && !peek && live === "loading" && <p className="rd-i3">Lädt</p>}
               {(hermes || t3) && !peek && live !== "loading" && !msgs.length && <p className="rd-i3">Noch nichts in dieser Session.</p>}
@@ -585,5 +586,36 @@ function WorkerOutput({ sid, proc }: { sid: string; proc: string }) {
       </span>
       <pre className="rd-wout">{r.output.trim() || "Noch keine Ausgabe."}</pre>
     </div>
+  );
+}
+
+const FAMILY_STATE: Record<Session["state"], string> = { idle: "bereit", running: "läuft", waiting: "wartet auf dich", replied: "hat geantwortet", done: "erledigt", failed: "hängt fest" };
+
+/** Main session → orchestrator → worker: the session that started this one, and the ones it started. Their
+ *  answers come back here by themselves (server/sessions/index.ts reportToParent). */
+function Family({ s, all, onSession }: { s: Session; all: Session[]; onSession?: (id: string) => void }) {
+  const parent = s.parent ? all.find((x) => x.id === s.parent) : undefined;
+  const kids = all.filter((x) => x.parent === s.id && !x.archived).sort((a, b) => a.createdAt - b.createdAt);
+  if (!parent && !kids.length) return null;
+  const row = (x: Session, label: string) => (
+    <button key={x.id} type="button" className="rd-rc" onClick={() => onSession?.(x.id)} style={{ textAlign: "left" }} disabled={!onSession}>
+      {isT3(x) ? <span className="rd-t3b">T3</span> : <Icon name="branch" size={14} />}
+      <span className="rd-col rd-sp" style={{ minWidth: 0 }}>
+        <span className="rd-i3" style={{ fontSize: 11.5 }}>
+          {label} · {FAMILY_STATE[x.state]}
+          {x.note ? ` · ${x.note}` : ""}
+        </span>
+        <span className="rd-tr" style={{ fontSize: 14 }}>
+          {x.title}
+        </span>
+      </span>
+      <Icon name="right" size={14} />
+    </button>
+  );
+  return (
+    <>
+      {parent && row(parent, "Gestartet von")}
+      {kids.map((k) => row(k, "Unter-Session"))}
+    </>
   );
 }

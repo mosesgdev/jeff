@@ -166,6 +166,17 @@ async function pipe(path: string, res: ServerResponse) {
   Readable.fromWeb(r.body as any).pipe(res);
 }
 
+/** Read-only access for Jeff's agents (server/sessions/agent.ts): find chats, read one. Sending stays Alex's
+ *  own act from the composer. */
+export async function agentChats(q: string, limit = 20) {
+  if (state !== "ready") await loadChats();
+  const needle = q.trim().toLowerCase();
+  const digits = needle.replace(/\D/g, "");
+  const hit = (c: WaChat) => !needle || c.name.toLowerCase().includes(needle) || (digits.length >= 4 && c.id.includes(digits));
+  return { state, chats: chats.filter((c) => !c.archived && hit(c)).slice(0, Math.min(50, limit)).map(({ id, name, group, unread, at, last }) => ({ id, name, group, unread, at, last })) };
+}
+export const agentMessages = (id: string, limit = 30) => call(`/messages?id=${encodeURIComponent(id)}&limit=${Math.min(200, limit)}`);
+
 export function whatsappRoutes() {
   onHello(() => (state === "off" ? null : { t: "wa.chats", ...view() }));
   route("GET", "/api/wa/chats", async () => {

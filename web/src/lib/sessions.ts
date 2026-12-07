@@ -28,6 +28,8 @@ export type Session = {
   /** When the state last changed (server/sessions/types.ts). */
   stateAt?: number;
   archived?: boolean;
+  /** The session that started this one (its orchestrator); its answers go there, not to the Eingang. */
+  parent?: string | null;
   createdAt: number;
   updatedAt: number;
 };
@@ -88,6 +90,7 @@ export const closeSession = (id: string) => act(id, "close").then(upsert);
 export const stopSession = (id: string) => post(`/api/sessions/${encodeURIComponent(id)}/stop`);
 export const sendToSession = (id: string, text: string) => post(`/api/sessions/${encodeURIComponent(id)}/send`, { text });
 export const answerSession = (id: string, answer: { choice?: "once" | "session" | "always" | "deny"; text?: string }) => post(`/api/sessions/${encodeURIComponent(id)}/answer`, answer);
+export const setSessionParent = (id: string, parent: string | null) => post<Session>(`/api/sessions/${encodeURIComponent(id)}/parent`, { parent }).then(upsert);
 export const linkSession = (id: string, item: string | null) => post<Session>(`/api/sessions/${encodeURIComponent(id)}/link`, { item }).then(upsert);
 export const harnessLabel = (h: string) => (h.startsWith("t3") ? "T3 Code" : "Hermes");
 

@@ -43,6 +43,9 @@ export type SessionRecord = {
   closedAt?: number;
   /** Archived: out of every list, still in the registry. */
   archived?: boolean;
+  /** The session that started this one (its orchestrator, e.g. the Hermes session that started a T3 run).
+   *  A child reports each answer, question or failure back to it (server/sessions/index.ts reportToParent). */
+  parent?: string | null;
   createdAt: number;
   updatedAt: number;
 };
@@ -53,7 +56,7 @@ export type SessionRecord = {
 /** base64 `data`, or the `path` of a file already streamed to /api/uploads (any size). */
 export type Upload = { name: string; mime: string; data: string; path?: string; size?: number };
 
-export type StartRequest = { area: string | null; title: string; prompt: string; files?: Upload[]; item?: string | null; folder?: string; worktree?: string; thread?: { community: string; channel: string; root: string } | null };
+export type StartRequest = { area: string | null; title: string; prompt: string; files?: Upload[]; item?: string | null; folder?: string; worktree?: string; thread?: { community: string; channel: string; root: string } | null; parent?: string | null };
 
 export interface Harness {
   readonly id: string;

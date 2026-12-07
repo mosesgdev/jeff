@@ -1515,3 +1515,31 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
 .rd.hasbg .rd-split .rd-split-l > .rd-pad {
   padding-bottom: 12px;
 }
+
+/* Sub-sessions (workers a session started), indented under their parent with a tree line. */
+.rd .rd-kids {
+  display: flex;
+  flex-direction: column;
+  margin: -2px 0 4px;
+}
+.rd .rd-run.rd-kid {
+  height: 32px;
+  gap: 10px;
+  padding-left: 30px;
+  font-size: 13px;
+  position: relative;
+}
+.rd .rd-kidline {
+  position: absolute;
+  left: 14px;
+  top: 0;
+  width: 10px;
+  height: 50%;
+  border-left: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+  border-bottom-left-radius: 4px;
+}
+.rd .rd-kid + .rd-kid .rd-kidline {
+  top: -16px;
+  height: calc(50% + 16px);
+}

@@ -1,0 +1,18 @@
+name: jeff
+label: Jeff
+kind: standalone
+version: "1.0.0"
+requires_hermes: ">=0.21.1"
+author: mosesgdev
+description: >
+  Jeff (neu) for Hermes: start sub-sessions (T3 Code on the MacBook, or Hermes) that report back into the
+  session that started them, follow up on them, and read WhatsApp. Talks only to the Jeff server on this
+  machine (127.0.0.1:4410). Replaces the legacy-app MCP servers t3 and legacy-app_whatsapp.
+provides_tools:
+  - jeff_areas
+  - jeff_start_session
+  - jeff_sessions
+  - jeff_session_status
+  - jeff_session_send
+  - jeff_whatsapp_chats
+  - jeff_whatsapp_read

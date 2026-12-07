@@ -1,0 +1,76 @@
+// Routes for Jeff's own agents: the Hermes plugin `jeff` (hermes-plugin/jeff) calls these from mini1. They
+// replace the legacy-app MCP servers (t3, legacy-app_whatsapp). Bearer token in data/agent-token (0600, made on
+// first start). The caller is the Hermes session the plugin runs in, as Hermes names it to the tool, never a
+// value the model chose. Every session started here becomes that caller's child: its answers, questions
+// and failures go back to the caller (reportToParent), never to Buzz.
+import { randomBytes, timingSafeEqual } from "node:crypto";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import type { IncomingMessage } from "node:http";
+import { config, dataPath } from "../core/config.ts";
+import { HttpError, need, route } from "../core/http.ts";
+import { agentChats, agentMessages } from "../whatsapp/index.ts";
+import { adoptHermes, byId, markRunning, sessionList, startSession } from "./index.ts";
+import { sessionKey, type SessionRecord } from "./types.ts";
+
+const TOKEN = dataPath("agent-token");
+function token(): string {
+  if (!existsSync(TOKEN)) writeFileSync(TOKEN, randomBytes(32).toString("hex") + "\n", { mode: 0o600 });
+  return readFileSync(TOKEN, "utf8").trim();
+}
+
+function authorize(req: IncomingMessage) {
+  const got = Buffer.from(String(req.headers.authorization ?? "").replace(/^Bearer\s+/i, ""));
+  const want = Buffer.from(token());
+  if (got.length !== want.length || !timingSafeEqual(got, want)) throw new HttpError(401, "agent token missing or wrong");
+}
+
+const callerOf = (v: unknown) => {
+  const c = need(v, "caller");
+  if (!/^[\w.:-]{1,200}$/.test(c)) throw new HttpError(400, "caller: bad session id");
+  return sessionKey("hermes", c);
+};
+
+const brief = (s: SessionRecord) => ({ id: s.id, title: s.title, runner: s.harness.startsWith("t3") ? "t3" : "hermes", area: s.area, state: s.state, note: s.note ?? null, question: s.state === "waiting" ? s.ask ?? null : null, answer: s.answer ?? s.preview ?? null, updatedAt: new Date(s.updatedAt).toISOString() });
+
+/** Only the caller's own children: an agent steers what it started, nothing else. */
+function childOf(caller: string, id: string) {
+  const { s, h } = byId(id);
+  if (s.parent !== caller) throw new HttpError(403, "Diese Session hat nicht diese Session gestartet.");
+  return { s, h };
+}
+
+export function agentRoutes() {
+  token();
+  const r = (method: string, path: string, fn: Parameters<typeof route>[2]) => route(method, path, async (req, res) => (authorize(req), fn(req, res)));
+
+  r("GET", "/api/agent/areas", () => ({ areas: config().areas.map((a) => ({ id: a.id, label: a.label, t3: a.t3 ? { repo: a.t3.folder.split("/").pop(), base: a.t3.worktree ?? null } : null })) }));
+
+  r("POST", "/api/agent/sessions/start", async (req) => {
+    const b = await req.body();
+    const runner = b.runner === "hermes" ? "hermes" : "t3";
+    const area = typeof b.area === "string" && b.area ? b.area : null;
+    const caller = need(b.caller, "caller");
+    callerOf(caller);
+    const parent = adoptHermes(caller, { area, profile: typeof b.profile === "string" && b.profile !== "default" ? b.profile : undefined, title: typeof b.callerTitle === "string" ? b.callerTitle : undefined });
+    const s = await startSession({ area, title: need(b.title, "title").slice(0, 120), prompt: need(b.prompt, "prompt"), harness: runner, parent: parent.id });
+    return brief(s);
+  });
+
+  r("GET", "/api/agent/sessions", (req) => {
+    const caller = callerOf(req.query.get("caller"));
+    return { sessions: sessionList().filter((s) => s.parent === caller && !s.archived).map(brief) };
+  });
+
+  r("GET", "/api/agent/sessions/:id", (req) => brief(childOf(callerOf(req.query.get("caller")), req.params.id).s));
+
+  r("POST", "/api/agent/sessions/:id/send", async (req) => {
+    const b = await req.body();
+    const { s, h } = childOf(callerOf(b.caller), req.params.id);
+    await h.send(s.native, need(b.text, "text"), s.area);
+    markRunning(s.id);
+    return { ok: true, id: s.id };
+  });
+
+  r("GET", "/api/agent/wa/chats", (req) => agentChats(req.query.get("q") ?? "", Number(req.query.get("limit") ?? 20) || 20));
+  r("GET", "/api/agent/wa/messages", (req) => agentMessages(need(req.query.get("id"), "id"), Number(req.query.get("limit") ?? 30) || 30));
+}

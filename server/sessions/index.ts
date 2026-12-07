@@ -106,6 +106,84 @@ function update(harness: string, native: string, patch: Partial<SessionRecord> &
   file.update((v) => Object.assign(v.sessions[id], rest, { updatedAt: now }));
   publish({ t: "session.changed", session: file.value.sessions[id] });
   void lastAnswer; // never posted anywhere: sessions are private (see top of file)
+  // A child (a T3 run an orchestrator started) reports a new answer, question or failure to its parent.
+  if (file.value.sessions[id].parent && rest.stateAt) reportToParent(id);
+}
+
+/* ---------- Child → parent ----------
+ * Main session → orchestrator → worker: a session Jeff started on behalf of another one (the Hermes session
+ * that called jeff_start_session) belongs to it. Each new answer, question or failure of the child goes into
+ * the parent as its next message, so the orchestrator reviews it and hands Alex the result. Inside Jeff only:
+ * nothing goes to Buzz. A short wait lets T3's full last words arrive (the list only has one line). */
+const REPORT_WAIT = Number(process.env.JEFF_REPORT_WAIT_MS ?? 8_000);
+const reported = new Map<string, number>();
+const STATE_WORD: Partial<Record<SessionRecord["state"], string>> = { replied: "hat geantwortet", waiting: "wartet auf eine Entscheidung", failed: "hängt fest" };
+
+export function reportText(child: SessionRecord): string {
+  const t3 = child.harness.startsWith("t3");
+  const body = (child.answer?.trim() || child.preview || "").trim();
+  const ask = child.state === "waiting" && child.ask?.question ? `Frage: ${child.ask.question}${child.ask.options.length ? ` (Optionen: ${child.ask.options.map((o) => o.label).join(", ")})` : ""}` : "";
+  return [
+    `[Rückmeldung aus Unter-Session] ${t3 ? "T3" : "Hermes"} „${child.title}“ ${STATE_WORD[child.state] ?? child.state}.`,
+    child.note ? `Stand: ${child.note}` : "",
+    ask,
+    body ? `\n${body}` : "",
+    ``,
+    `Session-Id: ${child.id}. Prüf das Ergebnis gegen deinen Auftrag und sag Alex kurz, was steht und was offen ist. Rückfragen an die Unter-Session mit jeff_session_send; Freigaben (Tools, PR, Merge, Deploy) entscheidet Alex. Diese Nachricht kommt von der Jeff-App, nicht von Alex.`,
+  ]
+    .filter((x, i) => x || i === 4)
+    .join("\n");
+}
+
+function reportToParent(id: string) {
+  const s = file.value.sessions[id];
+  if (!s?.parent || !STATE_WORD[s.state]) return;
+  const key = s.stateAt ?? s.updatedAt;
+  if (reported.get(id) === key) return;
+  reported.set(id, key);
+  setTimeout(async () => {
+    const child = file.value.sessions[id];
+    // Moved on meanwhile (a newer state reports itself), or the child is gone.
+    if (!child?.parent || (child.stateAt ?? child.updatedAt) !== key || !STATE_WORD[child.state]) return;
+    const parent = file.value.sessions[child.parent];
+    const h = parent && harnesses.get(parent.harness);
+    if (!parent || !h) return console.warn(`[sessions] ${id}: parent ${child.parent} unknown, report skipped`);
+    try {
+      await h.send(parent.native, reportText(child), parent.area);
+      update(parent.harness, parent.native, { state: "running" });
+    } catch (e) {
+      console.warn(`[sessions] report ${id} → ${parent.id} failed: ${(e as Error).message}`);
+      reported.delete(id);
+    }
+  }, REPORT_WAIT).unref?.();
+}
+
+/** A Hermes session Jeff did not start (Alex wrote to Jeff elsewhere) becomes known when it starts a child. */
+export function adoptHermes(native: string, o: { area: string | null; title?: string; profile?: string }): SessionRecord {
+  const id = sessionKey("hermes", native);
+  const known = file.value.sessions[id];
+  if (known) return known;
+  const now = Date.now();
+  file.update((v) => (v.sessions[id] = { id, harness: "hermes", native, area: o.area, title: o.title || "Hermes-Session", state: "running", stateAt: now, item: null, buzz: null, profile: o.profile, createdAt: now, updatedAt: now }));
+  publish({ t: "session.changed", session: file.value.sessions[id] });
+  return file.value.sessions[id];
+}
+
+/** Links a session to its parent afterwards (or unlinks it with null). */
+export function setParent(id: string, parent: string | null) {
+  const s = file.value.sessions[id];
+  if (!s) throw new HttpError(404, "unknown session");
+  if (parent && !file.value.sessions[parent]) throw new HttpError(404, "unknown parent session");
+  if (parent === id) throw new HttpError(400, "a session cannot be its own parent");
+  file.update((v) => (v.sessions[id].parent = parent));
+  publish({ t: "session.changed", session: file.value.sessions[id] });
+  return file.value.sessions[id];
+}
+
+/** A turn was handed to a session from outside the page (an agent's follow-up). */
+export function markRunning(id: string) {
+  const s = file.value.sessions[id];
+  if (s) update(s.harness, s.native, { state: "running" });
 }
 
 /** What a harness reports (a turn ended, a question, an error). A session Alex closed stays closed: a late
@@ -378,11 +456,12 @@ export const sessionList = () => Object.values(file.value.sessions).sort((a, b) 
 
 export async function startSession(req: StartRequest & { harness?: string }) {
   if (req.area && !config().areas.some((a) => a.id === req.area)) throw new HttpError(400, `unknown Bereich ${req.area}`);
+  if (req.parent && !file.value.sessions[req.parent]) throw new HttpError(404, "unknown parent session");
   const { harness, folder, worktree } = placeOf(req);
   const { native, profile } = await harness.start({ ...req, folder, worktree }, (n, p) => fromHarness(harness.id, n, p));
   const id = sessionKey(harness.id, native);
   const now = Date.now();
-  file.update((v) => (v.sessions[id] = { id, harness: harness.id, native, area: req.area, title: req.title, state: "running", stateAt: now, item: req.item ?? null, buzz: null, profile, createdAt: now, updatedAt: now }));
+  file.update((v) => (v.sessions[id] = { id, harness: harness.id, native, area: req.area, title: req.title, state: "running", stateAt: now, item: req.item ?? null, buzz: null, profile, parent: req.parent ?? null, createdAt: now, updatedAt: now }));
   publish({ t: "session.changed", session: file.value.sessions[id] });
   // Started from a Buzz thread: that thread is the session's source. Its replies so far are in the prompt;
   // later replies come in as input. Nothing is posted back.
@@ -495,6 +574,12 @@ export function sessionRoutes() {
     const { s, h } = byId(req.params.id);
     await h.stop(s.native);
     return { ok: true };
+  });
+
+  /** Puts a session under another one (its orchestrator), or takes it out again ({ parent: null }). */
+  route("POST", "/api/sessions/:id/parent", async (req) => {
+    const b = await req.body();
+    return setParent(req.params.id, typeof b.parent === "string" && b.parent ? b.parent : null);
   });
 
   route("POST", "/api/sessions/:id/answer", async (req) => {
