@@ -154,7 +154,11 @@ export class HermesHarness implements Harness {
 
   async lastTurn(native: string, profile?: string) {
     if (this.turning.has(native) || this.open.has(native)) return null;
-    if (this.raw) return stateTurn(await this.raw(native, profile));
+    if (this.raw) {
+      const list = await this.raw(native, profile);
+      // A turn that started during the read makes it stale.
+      return this.turning.has(native) || this.open.has(native) ? null : stateTurn(list);
+    }
     const msgs = await this.messages(native, profile);
     const last = msgs[msgs.length - 1];
     if (!last) return null;

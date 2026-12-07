@@ -255,7 +255,12 @@ export function reconcileSessions(): Promise<number> {
       const h = harnesses.get(s.harness);
       if (!h?.lastTurn || !h.online()) continue;
       try {
-        const p = reconcilePatch(s, await h.lastTurn(s.native, s.profile));
+        const seen = s.stateAt;
+        const last = await h.lastTurn(s.native, s.profile);
+        // The read is stale when the state moved meanwhile (Alex sent, a turn started): it would undo that.
+        const cur = file.value.sessions[s.id];
+        if (!cur || cur.stateAt !== seen) continue;
+        const p = reconcilePatch(cur, last);
         if (p) (update(s.harness, s.native, p), changed++);
       } catch {
         /* Hermes busy or the session gone: next round */
@@ -275,7 +280,10 @@ export async function turnReported(s: SessionRecord, running: boolean) {
     return;
   }
   const h = harnesses.get(cur.harness);
+  const seen = cur.stateAt;
   const last = h?.lastTurn ? await h.lastTurn(cur.native, cur.profile).catch(() => null) : null;
+  // A turn that started while the history was read (Alex wrote again) wins over that older read.
+  if (file.value.sessions[s.id]?.stateAt !== seen) return;
   const p = reconcilePatch(cur, last);
   if (p) update(cur.harness, cur.native, p);
   else if (cur.state === "running" && last?.role === "assistant") update(cur.harness, cur.native, { state: "replied" });

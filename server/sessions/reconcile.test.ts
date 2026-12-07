@@ -84,3 +84,17 @@ test("a session counts as running while its background workers run, and is answe
   assert.equal(get("hermes-t~w1").state, "replied");
   assert.deepEqual(get("hermes-t~w1").workers, []);
 });
+
+test("a history read that a new turn overtook does not mark the session answered", async () => {
+  _testSeed(h as any, { id: "fake~race", harness: "fake", native: "race", area: null, title: "t", state: "replied", preview: "Alte Antwort.", stateAt: now - 60_000, createdAt: now - 120_000, updatedAt: now - 60_000 });
+  // Alex writes while the read is in flight: the turn starts, the read still returns Jeff's older answer.
+  const slow = { ...h, lastTurn: async (native: string) => {
+    if (native !== "race") return null;
+    await turnReported(get("fake~race"), true);
+    return { role: "assistant" as const, text: "Noch ältere Antwort, gelesen vor Alex' Nachricht." };
+  } };
+  _testSeed(slow as any, get("fake~race"));
+  await reconcileSessions();
+  assert.equal(get("fake~race").state, "running");
+  _testSeed(h as any, get("fake~race"));
+});
