@@ -14,7 +14,7 @@ import { mediaRoutes } from "./hermes/media.ts";
 import { voiceRoutes } from "./voice/index.ts";
 import { loadSecrets } from "./core/secrets.ts";
 import { buzzRoutes } from "./buzz/routes.ts";
-import { buzzStatus, startBuzz } from "./buzz/index.ts";
+import { buzzStatus, restartBuzz, startBuzz } from "./buzz/index.ts";
 import { mailRoutes } from "./mail/routes.ts";
 import { mailStatus, startMailSync } from "./mail/sync.ts";
 import { browserRoutes } from "./browser/agent.ts";
@@ -88,7 +88,8 @@ attachTerminal(server, port);
 server.listen(port, host, () => {
   console.log(`[jeff] http://${host}:${port}`);
   // Buzz waits for its keys; everything else starts now.
-  void loadSecrets().then(startBuzz);
+  // A key 1Password could not give yet (right after a reboot) is retried; Buzz restarts once its keys arrive.
+  void loadSecrets({ onLoaded: (names) => names.some((n) => n.startsWith("JEFF_BUZZ")) && restartBuzz() }).then(startBuzz);
   startMailSync();
   startSessions();
   startWhatsApp();

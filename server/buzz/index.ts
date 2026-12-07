@@ -137,6 +137,14 @@ export class BuzzCommunity {
     publish({ t: "buzz.status", status: buzzStatus() });
   }
 
+  /** Closes the connections and timers, for a restart with other keys. */
+  stop() {
+    this.relay.stop();
+    if (this.jeffRelay !== this.relay) this.jeffRelay.stop();
+    if (this.catchUpTimer) clearInterval(this.catchUpTimer);
+    if (this.readTimer) clearTimeout(this.readTimer);
+  }
+
   private async loadPeople(extra: string[] = []) {
     const missing = [...new Set([...this.store.unknownPeople(), ...extra])];
     if (!missing.length) return;
@@ -352,6 +360,18 @@ export function startBuzz() {
     communities.set(info.id, c);
     c.relay.start().catch((e) => console.warn(`[buzz] ${info.id}: ${e.message}`));
   }
+}
+
+/** A Buzz key that arrived late (1Password retry after a reboot): start Buzz if it was off, or start it
+ *  again with Alex's key if it ran read-only without it. Nothing happens when nothing would change. */
+export function restartBuzz() {
+  const running = allCommunities();
+  if (running.length && running.every((c) => c.user)) return;
+  for (const c of running) c.stop();
+  communities.clear();
+  keyMissing = false;
+  startBuzz();
+  publish({ t: "buzz.status", status: buzzStatus() });
 }
 
 export function community(id: string) {

@@ -19,15 +19,41 @@ const read = (ref: string) =>
     execFile(AGENT_OP, ["read", ref], { timeout: 120_000, maxBuffer: 1 << 20 }, (err, out) => ok(err ? "" : String(out).trim())),
   );
 
-/** Loads every missing key in parallel; resolves when all are in (or failed: that key stays empty). */
-export async function loadSecrets() {
+/** One pass: loads every missing key in parallel; returns the names it loaded and those still missing. */
+async function loadOnce(keys: Record<string, string>, reader: (ref: string) => Promise<string>) {
+  const loaded: string[] = [];
+  const missing: string[] = [];
   await Promise.all(
-    Object.entries(KEYS)
+    Object.entries(keys)
       .filter(([env]) => !(process.env[env] ?? "").trim())
       .map(async ([env, ref]) => {
-        const v = await read(ref);
-        if (v) process.env[env] = v;
-        else console.warn(`[secrets] ${env} not loaded from 1Password`);
+        const v = await reader(ref);
+        if (v) (process.env[env] = v), loaded.push(env);
+        else missing.push(env);
       }),
   );
+  return { loaded, missing };
+}
+
+/** Retry waits after a failed pass, in ms: right after a reboot 1Password (keychain, network) is often not
+ *  ready yet, and the server used to start without keys until someone restarted it. The last wait repeats. */
+export const RETRY_MS = [15_000, 30_000, 60_000, 120_000, 300_000];
+
+/** Loads every missing key; resolves after the first pass (a failed key stays empty for now). Keys still
+ *  missing are retried in the background until they load; `onLoaded` gets the names of each later success. */
+export async function loadSecrets(opts: { onLoaded?: (names: string[]) => void; read?: (ref: string) => Promise<string>; keys?: Record<string, string>; retryMs?: number[] } = {}) {
+  const { onLoaded, read: reader = read, keys = KEYS, retryMs = RETRY_MS } = opts;
+  const first = await loadOnce(keys, reader);
+  if (!first.missing.length) return;
+  console.warn(`[secrets] not loaded from 1Password: ${first.missing.join(", ")}; retrying in the background`);
+  let attempt = 0;
+  const retry = async () => {
+    const r = await loadOnce(keys, reader);
+    if (r.loaded.length) {
+      console.log(`[secrets] loaded on retry: ${r.loaded.join(", ")}`);
+      onLoaded?.(r.loaded);
+    }
+    if (r.missing.length) setTimeout(retry, retryMs[Math.min(++attempt, retryMs.length - 1)]).unref?.();
+  };
+  setTimeout(retry, retryMs[0]).unref?.();
 }
