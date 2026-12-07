@@ -9,6 +9,8 @@ final class Store {
   var mail: [MailThread] = []
   var marks: EingangState?
   var online = false
+  /// Bumped on every new or changed Buzz message (live), so open Buzz pages reload.
+  var buzzTick = 0
   var error: String?
   private var liveTask: Task<Void, Never>?
 
@@ -52,6 +54,7 @@ final class Store {
     case "session.removed": if let v = try? JSONDecoder().decode(Gone.self, from: e.data) { sessions.removeAll { $0.id == v.id } }
     case "mail.changed": mail = (try? await API.get("/api/mail/eingang", as: MailEingang.self))?.items ?? mail
     case "eingang.changed": marks = (try? await API.get("/api/eingang/state", as: EingangState.self)) ?? marks
+    case "buzz.msg", "buzz.react", "buzz.read", "buzz.channels": buzzTick += 1
     case "config.changed": config = (try? await API.get("/api/config", as: AppConfig.self)) ?? config
     default: break
     }

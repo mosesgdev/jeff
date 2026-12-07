@@ -103,11 +103,19 @@ struct MarkdownText: View {
     while i < lines.count {
       let l = lines[i]
       let t = l.trimmingCharacters(in: .whitespaces)
-      if t.hasPrefix("```") {
+      if t.hasPrefix("```") || t.hasPrefix("~~~") {
+        // A fence closes only on a line of at least as many of the same marks (CommonMark), so a
+        // ````markdown block may hold ``` blocks.
         flush()
+        let mark = t.first!
+        let n = t.prefix { $0 == mark }.count
         var code: [String] = []
         i += 1
-        while i < lines.count, !lines[i].trimmingCharacters(in: .whitespaces).hasPrefix("```") { code.append(lines[i]); i += 1 }
+        while i < lines.count {
+          let c = lines[i].trimmingCharacters(in: .whitespaces)
+          if c.prefix(while: { $0 == mark }).count >= n, c.allSatisfy({ $0 == mark }) { break }
+          code.append(lines[i]); i += 1
+        }
         out.append(.code(code.joined(separator: "\n")))
       } else if isRow(t), i + 1 < lines.count, isRow(lines[i + 1]), isRule(lines[i + 1]) {
         flush()

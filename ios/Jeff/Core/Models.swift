@@ -92,7 +92,10 @@ struct BuzzCommunity: Decodable, Identifiable, Sendable {
     let id: String
     let name: String
     let dm: Bool
+    let picture: String?
+    let unread: Int?
     let lastAt: Double?
+    var label: String { name.replacingOccurrences(of: "!", with: "") }
   }
   let community: String
   let label: String
@@ -100,14 +103,34 @@ struct BuzzCommunity: Decodable, Identifiable, Sendable {
   var id: String { community }
 }
 
-struct BuzzMessage: Decodable, Identifiable, Sendable {
+struct BuzzMessage: Decodable, Identifiable, Hashable, Sendable {
   let id: String
+  let ch: String?
   let pubkey: String
   let at: Double
   let text: String
+  let root: String?
+  let from: String?
+  let picture: String?
+  let bot: Bool?
+  let mine: Bool?
+  let jeff: Bool?
+  let replies: Int?
+  let edited: Double?
+  let reactions: [String: [String]]?
   var date: Date { Date(timeIntervalSince1970: at) }
 }
 
 struct BuzzChannelDetail: Decodable, Sendable { let messages: [BuzzMessage] }
+struct BuzzThreadDetail: Decodable, Sendable { let messages: [BuzzMessage] }
 
-struct BuzzPerson: Decodable, Sendable { let name: String?; let picture: String? }
+/// Relay media (https://<relay>/media/<sha256>.<ext>) goes through Jeff's server, which fetches it signed.
+func buzzMedia(_ url: String?) -> URL? {
+  guard let url, !url.isEmpty else { return nil }
+  if url.range(of: #"^https://[\w.-]+(:\d+)?/media/[0-9a-f]{64}\.[a-z0-9]{1,8}$"#, options: [.regularExpression, .caseInsensitive]) != nil {
+    var c = URLComponents(url: API.url("/api/buzz/media"), resolvingAgainstBaseURL: false)!
+    c.queryItems = [URLQueryItem(name: "u", value: url)]
+    return c.url
+  }
+  return URL(string: url)
+}
