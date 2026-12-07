@@ -1,0 +1,205 @@
+// The Eingang, computed exactly like the Mac (web/src/ui/index.tsx items + web/src/ui/eingang/model.ts
+// adapters + Eingang.tsx "need"): the same item ids, the same sources, and Alex's marks from
+// /api/eingang/state (done, later, handed to a session). Change both together.
+import Foundation
+
+/// What Alex did with an item (server/eingang/state.ts).
+struct EinMark: Decodable, Sendable {
+  struct Done: Decodable, Sendable {}
+  struct Work: Decodable, Sendable { let session: String?; let need: Bool?; let finished: Bool? }
+  struct Snap: Decodable, Sendable {
+    struct Body: Decodable, Sendable {
+      struct Line: Decodable, Sendable { let author: String?; let text: String? }
+      let question: String?
+      let text: String?
+      let history: [Line]?
+    }
+    struct Open: Decodable, Sendable { let to: String; let id: String?; let box: String?; let thread: String?; let c: String?; let ch: String?; let root: String? }
+    let id: String
+    let title: String
+    let logo: String?
+    let area: String?
+    let since: Double?
+    let session: String?
+    let body: Body?
+    let open: Open?
+  }
+  let done: Done?
+  let later: Double?
+  let work: Work?
+  let lastSession: String?
+  let snap: Snap?
+}
+
+struct EinState: Decodable, Sendable { let items: [String: EinMark] }
+
+struct BuzzInboxEntry: Decodable, Sendable {
+  let kind: String
+  let community: String
+  let ch: String
+  let channel: String
+  let area: String?
+  let msgs: [BuzzMessage]
+  let count: Int
+}
+
+struct WaChat: Decodable, Sendable {
+  struct Last: Decodable, Sendable { let body: String?; let fromMe: Bool? }
+  struct Mention: Decodable, Sendable { let id: String; let at: Double; let author: String?; let body: String? }
+  let id: String
+  let name: String
+  let group: Bool
+  let archived: Bool?
+  let muted: Bool?
+  let unread: Int
+  let markedUnread: Bool?
+  let at: Double
+  let last: Last?
+  let mention: Mention?
+}
+struct WaState: Decodable, Sendable { let chats: [WaChat] }
+
+struct Reminder: Decodable, Sendable {
+  let id: String
+  let source: String
+  let c: String?
+  let ch: String
+  let root: String?
+  let msg: String
+  let due: Double
+  let `where`: String
+  let who: String
+  let text: String
+}
+
+struct OpsLearned: Decodable, Sendable {
+  struct Day: Decodable, Sendable { struct Fact: Decodable, Sendable { let area: String? }; let day: String; let at: Double; let facts: [Fact] }
+  struct Proposal: Decodable, Sendable { let path: String; let area: String?; let title: String; let text: String?; let description: String?; let at: Double }
+  let days: [Day]
+  let proposals: [Proposal]
+}
+
+/// Where tapping an item leads on the phone.
+enum EinOpen: Hashable, Sendable {
+  case session(String)
+  case mail(box: String, thread: String)
+  case buzz(community: String, channel: String, root: String?)
+  case none
+}
+
+struct EinItem: Identifiable, Sendable {
+  let id: String
+  let title: String
+  let preview: String
+  /// t3, jeff, gmail, buzz, wa
+  let logo: String
+  let area: String?
+  let since: Double
+  let open: EinOpen
+  /// Handed to a session that now needs Alex: "Braucht dich in der Session".
+  var inSession: String?
+}
+
+/// JS prints whole numbers without ".0"; ids must match the Mac's byte for byte.
+private func n(_ x: Double) -> String { x == x.rounded() ? String(Int64(x)) : String(x) }
+private func clip(_ t: String, _ max: Int) -> String { t.count > max ? String(t.prefix(max)) + " …" : t }
+
+enum Eingang {
+  static func fromSession(_ s: Session, now: Double) -> EinItem? {
+    if s.archived == true { return nil }
+    if s.parent != nil && s.state != .waiting { return nil }
+    let logo = s.isT3 ? "t3" : "jeff"
+    let who = s.isT3 ? "T3" : "Jeff"
+    let at = s.stateAt ?? s.updatedAt
+    let text = (s.answer?.trimmingCharacters(in: .whitespacesAndNewlines)).flatMap { $0.isEmpty ? nil : $0 } ?? s.preview ?? ""
+    switch s.state {
+    case .replied:
+      let asks = s.ask?.options.isEmpty == false && s.ask?.groups == nil
+      return EinItem(id: "ses:\(s.id):r\(n(at))", title: asks ? "\(s.title): \(who) fragt" : "\(s.title): Antwort von \(who)",
+                     preview: asks ? s.ask!.question : (text.isEmpty ? "\(who) hat geantwortet." : text), logo: logo, area: s.area, since: s.updatedAt, open: .session(s.id))
+    case .failed:
+      guard s.closedAt == nil, now - at < 2 * 86_400_000 else { return nil }
+      return EinItem(id: "ses:\(s.id):f\(n(at))", title: "\(s.title): hängt fest", preview: clip(s.preview ?? "", 320),
+                     logo: logo, area: s.area, since: s.updatedAt, open: .session(s.id))
+    case .waiting:
+      return EinItem(id: "ses:\(s.id)" + (s.stateAt.map { ":w\(n($0))" } ?? ""), title: "\(s.title) wartet auf deine Entscheidung",
+                     preview: s.ask?.question ?? s.preview ?? "Die Session wartet auf dich.", logo: logo, area: s.area, since: s.updatedAt, open: .session(s.id))
+    default: return nil
+    }
+  }
+
+  static func fromMail(_ t: MailThread) -> EinItem {
+    EinItem(id: "mail:\(t.box):\(t.id)", title: t.subject.isEmpty ? "(ohne Betreff)" : t.subject, preview: "\(t.last_from): \(t.snippet)",
+            logo: "gmail", area: t.area, since: t.last_at, open: .mail(box: t.box, thread: t.id))
+  }
+
+  static func fromBuzz(_ e: BuzzInboxEntry) -> EinItem? {
+    guard let last = e.msgs.last else { return nil }
+    let dm = e.kind == "dm"
+    let title = dm ? (e.count > 1 ? "\(e.count) Nachrichten von \(e.channel)" : "Nachricht von \(e.channel)") : "\(last.from ?? "Jemand") erwähnt dich in #\(e.channel)"
+    return EinItem(id: "buzz:\(e.ch):\(last.id)", title: title, preview: last.text, logo: "buzz", area: e.area, since: last.at * 1000,
+                   open: .buzz(community: e.community, channel: e.ch, root: last.root))
+  }
+
+  static func fromWa(_ c: WaChat) -> EinItem? {
+    if c.group {
+      guard let m = c.mention else { return nil }
+      let who = m.author ?? c.name
+      return EinItem(id: "wa:\(c.id):m\(m.id)", title: "\(who) erwähnt dich in \(c.name)", preview: m.body ?? "", logo: "wa", area: nil, since: m.at, open: .none)
+    }
+    let text = c.last?.body?.trimmingCharacters(in: .whitespaces) ?? ""
+    return EinItem(id: "wa:\(c.id):\(n(c.at))", title: c.unread > 1 ? "\(c.unread) Nachrichten von \(c.name)" : "Nachricht von \(c.name)",
+                   preview: text.isEmpty && c.last != nil ? "Anhang" : text, logo: "wa", area: nil, since: c.at, open: .none)
+  }
+
+  static func fromReminder(_ r: Reminder) -> EinItem {
+    EinItem(id: "remind:\(r.id):\(n(r.due))", title: r.who == r.where || r.where.isEmpty ? "Erinnerung: Nachricht von \(r.who)" : "Erinnerung: \(r.who) in \(r.where)",
+            preview: r.text, logo: r.source == "buzz" ? "buzz" : "wa", area: nil, since: r.due,
+            open: r.source == "buzz" ? .buzz(community: r.c ?? "", channel: r.ch, root: r.root) : .none)
+  }
+
+  static func fromSnap(_ s: EinMark.Snap) -> EinItem {
+    let open: EinOpen
+    switch s.open?.to {
+    case "session": open = s.open?.id.map { .session($0) } ?? .none
+    case "mail": open = s.open.flatMap { o in o.box.flatMap { b in o.thread.map { .mail(box: b, thread: $0) } } } ?? .none
+    case "buzz": open = s.open.flatMap { o in o.ch.map { .buzz(community: o.c ?? "", channel: $0, root: o.root) } } ?? .none
+    default: open = .none
+    }
+    let preview = s.body?.question ?? s.body?.history?.last?.text ?? s.body?.text ?? ""
+    return EinItem(id: s.id, title: s.title, preview: preview, logo: s.logo ?? "jeff", area: s.area, since: s.since ?? 0, open: open)
+  }
+
+  /// The items that need Alex, newest first (the Mac's "need" rows).
+  static func need(sessions: [Session], mail: [MailThread], buzz: [BuzzInboxEntry], wa: [WaChat], reminders: [Reminder], ops: OpsLearned?, marks: [String: EinMark], now: Double) -> [EinItem] {
+    let linked = Set(marks.values.flatMap { [$0.work?.session, $0.lastSession].compactMap { $0 } })
+    var all: [EinItem] = []
+    all += sessions.filter { !linked.contains($0.id) }.compactMap { fromSession($0, now: now) }
+    all += mail.map(fromMail)
+    all += reminders.filter { $0.due <= now }.map(fromReminder)
+    all += wa.filter { ($0.unread > 0 || $0.markedUnread == true) && $0.archived != true && $0.muted != true }.compactMap(fromWa)
+    all += buzz.compactMap(fromBuzz)
+    if let ops {
+      all += ops.days.map { d in
+        EinItem(id: "ops:learned:\(d.day):\(d.facts.count)", title: "Gemerkt: \(d.facts.count == 1 ? "ein Fakt" : "\(d.facts.count) Fakten")", preview: "", logo: "jeff", area: nil, since: d.at, open: .none)
+      }
+      all += ops.proposals.map { p in
+        EinItem(id: "ops:proposal:\(p.path)", title: "Vorschlag für /ops: \(p.title)", preview: p.text ?? p.description ?? "", logo: "jeff", area: p.area, since: p.at, open: .none)
+      }
+    }
+    all.sort { $0.since > $1.since }
+    let ids = Set(all.map(\.id))
+    // Items Alex handed to a session (or put away) whose source moved on stay, from their snapshot.
+    for (id, m) in marks where !ids.contains(id) { if let s = m.snap, m.done != nil || m.work != nil { all.append(fromSnap(s)) } }
+
+    return all.compactMap { it -> EinItem? in
+      let m = marks[it.id]
+      if let l = m?.later, l > now { return nil }
+      if m?.done != nil { return nil }
+      if let w = m?.work, w.need != true, w.finished != true { return nil } // in Arbeit
+      var x = it
+      if let w = m?.work, w.need == true, let s = w.session { x.inSession = s }
+      return x
+    }
+  }
+}

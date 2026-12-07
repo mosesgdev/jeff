@@ -28,6 +28,9 @@ struct Session: Decodable, Identifiable, Hashable, Sendable {
   let preview: String?
   let archived: Bool?
   let parent: String?
+  let answer: String?
+  let closedAt: Double?
+  let ask: SessionAsk?
   let stateAt: Double?
   let updatedAt: Double
 
@@ -38,6 +41,13 @@ struct Session: Decodable, Identifiable, Hashable, Sendable {
   var finished: Bool { state == .done || state == .failed }
   var isApproval: Bool { state == .waiting && (preview ?? "").hasPrefix("Freigabe:") }
   var updated: Date { Date(timeIntervalSince1970: updatedAt / 1000) }
+}
+
+struct SessionAsk: Decodable, Hashable, Sendable {
+  struct Option: Decodable, Hashable, Sendable { let label: String; let description: String?; let reply: String? }
+  let question: String
+  let options: [Option]
+  let groups: [[Option]]?
 }
 
 struct SessionList: Decodable, Sendable { let sessions: [Session] }
@@ -61,7 +71,7 @@ struct MailThread: Decodable, Identifiable, Hashable, Sendable {
   var date: Date { Date(timeIntervalSince1970: last_at / 1000) }
 }
 
-struct MailEingang: Decodable, Sendable { let items: [MailThread] }
+struct MailEingang: Decodable, Sendable { let items: [MailThread]; let quiet: Int? }
 
 struct MailAttachment: Decodable, Hashable, Sendable {
   let part: String

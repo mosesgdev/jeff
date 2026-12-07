@@ -11,17 +11,27 @@ struct MailView: View {
     var id: String { rawValue }
     var label: String { switch self { case .waiting: "Für dich"; case .inbox: "Posteingang"; case .starred: "Markiert"; case .sent: "Gesendet" } }
   }
-  @State private var folder: Folder = .waiting
+  /// Inside another page's navigation (the Eingang's "weitere ohne Handlungsbedarf"): no own stack, inbox first.
+  var embedded = false
+  @State private var folder: Folder
   @State private var threads: [MailThread] = []
   @State private var loading = false
   @State private var more = true
   @State private var query = ""
   @State private var error: String?
 
+  init(embedded: Bool = false) {
+    self.embedded = embedded
+    _folder = State(initialValue: embedded ? .inbox : .waiting)
+  }
+
   private var shown: [MailThread] { folder == .waiting && query.isEmpty ? store.mailWaiting.reversed() : threads }
 
   var body: some View {
-    NavigationStack {
+    if embedded { content.task { await load() } } else { NavigationStack { content.navigationDestination(for: MailThread.self) { MailThreadView(thread: $0) } } }
+  }
+
+  private var content: some View {
       ScrollView {
         LazyVStack(alignment: .leading, spacing: 0) {
           Picker("Ordner", selection: $folder) {
@@ -55,9 +65,7 @@ struct MailView: View {
       .onSubmit(of: .search) { Task { await load() } }
       .onChange(of: query) { if query.isEmpty { Task { await load() } } }
       .onChange(of: folder) { Task { await load() } }
-      .navigationDestination(for: MailThread.self) { MailThreadView(thread: $0) }
       .refreshable { await store.refresh(); await load() }
-    }
   }
 
   private func load(append: Bool = false) async {
