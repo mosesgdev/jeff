@@ -107,7 +107,9 @@ export function AskJeff(p: {
       }
       const title = `Buzz · ${p.where}${focus ? `: ${focus.text.replace(/\s+/g, " ").slice(0, 40)}` : ""}`;
       const r = await post<{ chat: string; text: string }>("/api/ask", { text: q, chat: base.chat, title, context });
-      set({ a: r.text.trim() || "Dazu habe ich nichts." }, r.chat);
+      // Jeff's display directives ("::view{…}") are for his own chat, not for this panel (as in mail).
+      const a = r.text.replace(/^\s*::[a-z][\w-]*\{[^\n]*\}\s*$/gim, "").trim();
+      set({ a: a || "Dazu habe ich nichts." }, r.chat);
     } catch (e: any) {
       set({ err: `${p.agent} hat nicht geantwortet: ${e?.message ?? e}` });
     }

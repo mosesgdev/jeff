@@ -1,7 +1,7 @@
 // Hermes as a session harness, through the server's own gateway client. Turns' events become the
 // session's state: a question or approval = waiting, the end of a turn = done, an error = failed.
 // The page can still open the same session live through /api/gw (same gateway, same session id).
-import { finalTurn, type RawMsg } from "./final.ts";
+import { stateTurn, type RawMsg } from "./final.ts";
 import { progressIn } from "./workers.ts";
 import { gatewayClient, type GwEvent } from "../hermes/client.ts";
 import { DEFAULT_PROFILE } from "../hermes/runtime.ts";
@@ -154,7 +154,7 @@ export class HermesHarness implements Harness {
 
   async lastTurn(native: string, profile?: string) {
     if (this.turning.has(native) || this.open.has(native)) return null;
-    if (this.raw) return finalTurn(await this.raw(native, profile));
+    if (this.raw) return stateTurn(await this.raw(native, profile));
     const msgs = await this.messages(native, profile);
     const last = msgs[msgs.length - 1];
     if (!last) return null;

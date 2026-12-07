@@ -2,7 +2,7 @@
 // Jeff says between steps, and nothing while the turn still works.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { finalTurn } from "./final.ts";
+import { finalTurn, stateTurn } from "./final.ts";
 
 const call = { tool_calls: [{ id: "1", function: { name: "terminal" } }] };
 
@@ -25,4 +25,12 @@ test("a thought-only message and notes are skipped; Alex's own last message is t
   assert.deepEqual(finalTurn([{ role: "assistant", content: "Fertig." }, { role: "assistant", content: "" }]), { role: "assistant", text: "Fertig." });
   assert.deepEqual(finalTurn([{ role: "assistant", content: "Fertig." }, { role: "user", content: "Danke" }]), { role: "user", text: "Danke" });
   assert.deepEqual(finalTurn([{ role: "assistant", content: "Fertig." }, { role: "assistant", content: "Kontext komprimiert", display_kind: "note" }]), { role: "assistant", text: "Fertig." });
+});
+
+test("for the session state, a turn still working counts as Alex's message being the latest", () => {
+  const working = [{ role: "assistant", content: "Alte Antwort." }, { role: "user", content: "Ja mach weiter" }, { role: "assistant", content: "", ...call }, { role: "tool", content: "73 convex/schema.ts" }];
+  assert.equal(finalTurn(working), null);
+  assert.deepEqual(stateTurn(working), { role: "user", text: "Ja mach weiter" });
+  assert.deepEqual(stateTurn([{ role: "user", content: "x" }, { role: "assistant", content: "Fertig." }]), { role: "assistant", text: "Fertig." });
+  assert.equal(stateTurn([{ role: "assistant", content: "" }]), null);
 });

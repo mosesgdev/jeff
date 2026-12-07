@@ -27,3 +27,18 @@ export function finalTurn(list: RawMsg[]): { role: "user" | "assistant"; text: s
   }
   return out.length ? { role: "assistant", text: out.join("\n\n") } : null;
 }
+
+/** For the session state (not for cards): a turn that is still working (its last message a tool call or a
+ *  tool result) counts as Alex having the last word, so the session shows running. Without this, a sync
+ *  that read the history just before Alex's new message was stored took Jeff's previous answer as the
+ *  latest, marked the session answered, and nothing corrected it until the turn ended. */
+export function stateTurn(list: RawMsg[]): { role: "user" | "assistant"; text: string } | null {
+  const done = finalTurn(list);
+  if (done) return done;
+  const msgs = (list ?? []).filter((m) => !m.display_kind && (m.role === "user" || m.role === "assistant" || m.role === "tool"));
+  let i = msgs.length - 1;
+  while (i >= 0 && msgs[i].role === "assistant" && !calls(msgs[i]) && !stripNote(textOf(msgs[i].content)).trim()) i--;
+  if (i < 0 || !(msgs[i].role === "tool" || calls(msgs[i]))) return null;
+  while (i >= 0 && msgs[i].role !== "user") i--;
+  return { role: "user", text: i >= 0 ? stripNote(textOf(msgs[i].content)).trim() : "" };
+}
