@@ -66,12 +66,29 @@ struct SessionRow: View {
         }
         HStack(spacing: 6) {
           if showArea { if let area { Swatch(color: color); Text(area.label) } else { Text("Jeff") }; Text("·") }
+          WhoBadge(t3: session.isT3)
           Text(session.state.word).foregroundStyle(session.needsYou ? T.blue : T.ink2)
         }
         .font(T.meta).foregroundStyle(T.ink2)
       }
     }
     .padding(.vertical, 2)
+  }
+}
+
+/// Who works in a session: T3 Code (a coding agent on the MacBook) or Jeff (Hermes). Neutral, never blue.
+struct WhoBadge: View {
+  let t3: Bool
+  var body: some View {
+    if t3 {
+      Text("T3").font(.system(size: 11, weight: .semibold)).foregroundStyle(T.ink)
+        .padding(.horizontal, 6).padding(.vertical, 1.5)
+        .background(T.field, in: Capsule())
+        .overlay(Capsule().stroke(T.ink3.opacity(0.35), lineWidth: 0.5))
+        .accessibilityLabel("T3 Code")
+    } else {
+      Text("Jeff ·").foregroundStyle(T.ink3)
+    }
   }
 }
 
