@@ -78,12 +78,13 @@ export function useSessions() {
 export const startSession = (s: { area: string | null; title: string; prompt: string; item?: string | null; harness?: string; thread?: { community: string; channel: string; root: string } | null }) => post<Session>("/api/sessions/start", s).then((x) => (upsert(x), x));
 const act = (id: string, what: string, body?: unknown) => post<Session>(`/api/sessions/${encodeURIComponent(id)}/${what}`, body);
 export const reopenSession = (id: string) => act(id, "reopen").then(upsert);
+/** The session as this window knows it right now (null before the list has loaded). */
+export const sessionNow = (id: string) => list.find((x) => x.id === id) ?? null;
 export const moveSession = (id: string, area: string | null) => act(id, "move", { area }).then(upsert);
 export const archiveSession = (id: string, archived = true) => act(id, "archive", { archived }).then(upsert);
 export const deleteSession = (id: string) => post(`/api/sessions/${encodeURIComponent(id)}/delete`).then(() => ((list = list.filter((x) => x.id !== id)), changed()));
 export const closeSession = (id: string) => act(id, "close").then(upsert);
 /** Putting a session's Eingang card away: closes it only when Jeff's last answer asks nothing. */
-export const shelveSession = (id: string) => act(id, "close?unlessAsking=1").then(upsert);
 export const stopSession = (id: string) => post(`/api/sessions/${encodeURIComponent(id)}/stop`);
 export const sendToSession = (id: string, text: string) => post(`/api/sessions/${encodeURIComponent(id)}/send`, { text });
 export const answerSession = (id: string, answer: { choice?: "once" | "session" | "always" | "deny"; text?: string }) => post(`/api/sessions/${encodeURIComponent(id)}/answer`, answer);

@@ -5,7 +5,7 @@
 // Sending is off in this version: a send is held 8 s (undo), then recorded as "not sent" (see commit()).
 import { decideProposal } from "../../lib/ops.ts";
 import { useSyncExternalStore } from "react";
-import { answerSession, reopenSession, shelveSession } from "../../lib/sessions.ts";
+import { answerSession, reopenSession, sessionNow } from "../../lib/sessions.ts";
 import { onLive } from "../../lib/live.ts";
 import { get, post } from "../../lib/api.ts";
 import { clock, toastText, type Done, type DoneKind, type Item } from "./model.ts";
@@ -284,13 +284,8 @@ export function commit() {
         info(`Hat nicht geklappt: ${e?.message ?? e}`);
       });
   }
-  // Putting a session's answer away closes the session too (Bereich and session page show it erledigt),
-  // but never while that answer asks Alex something, and never when he answered it from the card.
-  if (isAnswer(it) && kind === "done")
-    shelveSession(it.session!).catch((e) => {
-      patch(it.id, { done: undefined });
-      info(`Hat nicht geklappt: ${e?.message ?? e}`);
-    });
+  // Putting a session's answer away only clears the card (Alex, 07.12.): the session stays open in its
+  // Bereich until he closes it there. A newer answer comes back as a new card.
   if (kind === "act" && it.sends) info("Nicht gesendet: Senden ist in dieser Version noch aus.");
   onFinal?.(it, kind);
 }
@@ -320,8 +315,9 @@ const isAnswer = (it: Item) => !!it.session && /^ses:.*:r\d+$/.test(it.id);
 export function reopen(id: string) {
   if (pending?.it.id === id) return undo();
   const s = stOf(id);
-  // Reopening a session's answer reopens the session; it comes back as a fresh item, so this one goes.
-  if (s.snap && isAnswer(s.snap)) {
+  // Reopening the answer of a session that was closed (cards used to close it) reopens the session; it
+  // comes back as a fresh item, so this one goes. An open session's card just comes back.
+  if (s.snap && isAnswer(s.snap) && sessionNow(s.snap.session!)?.state === "done") {
     reopenSession(s.snap.session!).catch((e) => info(`Hat nicht geklappt: ${e?.message ?? e}`));
     state = { ...state, items: Object.fromEntries(Object.entries(state.items).filter(([k]) => k !== id)) };
     dirty.add(id);
