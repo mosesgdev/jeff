@@ -48,8 +48,13 @@ struct MailThread: Decodable, Identifiable, Hashable, Sendable {
   let subject: String
   let last_at: Double
   let last_from: String
+  let last_addr: String?
   let snippet: String
   let unread: Int?
+  let starred: Int?
+  let in_inbox: Int?
+  let has_attach: Int?
+  let msg_count: Int?
   let area: String?
 
   var key: String { "mail:\(box):\(id)" }
@@ -58,18 +63,35 @@ struct MailThread: Decodable, Identifiable, Hashable, Sendable {
 
 struct MailEingang: Decodable, Sendable { let items: [MailThread] }
 
-struct MailMessage: Decodable, Identifiable, Sendable {
+struct MailAttachment: Decodable, Hashable, Sendable {
+  let part: String
+  let name: String?
+  let mime: String?
+  let size: Int?
+  let cid: String?
+}
+
+struct MailMessage: Decodable, Identifiable, Hashable, Sendable {
   let id: String
   let at: Double
   let from_name: String?
   let from_addr: String?
+  let to_addrs: String?
   let body_text: String?
+  let is_me: Int?
+  let has_html: Int?
+  let attachments: [MailAttachment]?
   var date: Date { Date(timeIntervalSince1970: at / 1000) }
+  var sender: String { from_name?.isEmpty == false ? from_name! : from_addr ?? "" }
 }
+
+struct MailNote: Decodable, Sendable { let text: String; let stale: Bool? }
+struct MailNotes: Decodable, Sendable { let summary: MailNote?; let draft: MailNote? }
 
 struct MailThreadDetail: Decodable, Sendable {
   let thread: MailThread
   let messages: [MailMessage]
+  let jeff: MailNotes?
 }
 
 /// What Alex did with Eingang items (server/eingang/state.ts). Only "done" and "later" matter here.
