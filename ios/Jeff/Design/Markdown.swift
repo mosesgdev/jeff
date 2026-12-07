@@ -69,7 +69,21 @@ struct MarkdownText: View {
     return items
   }
 
-  private func named(_ t: String) -> String {
+  private func named(_ t0: String) -> String {
+    // Jeff's ::browser{url="…" title="…"} (opens a tab on the Mac) is a link here.
+    var t = t0
+    if let br = try? NSRegularExpression(pattern: #"::browser\{([^}]*)\}"#) {
+      for m in br.matches(in: t, range: NSRange(t.startIndex..., in: t)).reversed() {
+        guard let r = Range(m.range, in: t), let a = Range(m.range(at: 1), in: t) else { continue }
+        let attrs = String(t[a])
+        func attr(_ k: String) -> String? {
+          guard let r = attrs.range(of: k + #"="([^"]*)""#, options: .regularExpression) else { return nil }
+          return String(attrs[r].dropFirst(k.count + 2).dropLast())
+        }
+        guard let url = attr("url") else { continue }
+        t.replaceSubrange(r, with: "↗ [\(attr("title") ?? url)](\(url))")
+      }
+    }
     guard let re = try? NSRegularExpression(pattern: #"@session:[\w.-]+/([\w.-]+)"#) else { return t }
     var out = t
     for m in re.matches(in: t, range: NSRange(t.startIndex..., in: t)).reversed() {

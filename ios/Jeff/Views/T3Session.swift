@@ -24,12 +24,19 @@ struct T3SessionView: View {
         LazyVStack(alignment: .leading, spacing: 16) {
           header
           if !feed.loaded { ProgressView().frame(maxWidth: .infinity).padding(.top, 40) }
-          ForEach(feed.blocks) { b in block(b) }
+          ForEach(turns, id: \.id) { t in
+            if let me = t.me { block(me) }
+            else {
+              AgentCard(who: "T3", working: feed.working && t.id == turns.last?.id) {
+                ForEach(t.rest) { b in block(b) }
+              }
+            }
+          }
           // What Alex just sent, until T3 has it.
           ForEach(sent.filter { l in !feed.items.contains { $0.kind == "user" && ($0.text ?? "") == l.text } }) { l in
             Bubble(text: l.text)
           }
-          if feed.working {
+          if feed.working, feed.runningTool != nil {
             HStack(spacing: 8) {
               ProgressView().controlSize(.small)
               Text(feed.runningTool.map { "\($0.name ?? "Arbeitet") · \(oneLine($0.input, 60))" } ?? "Arbeitet …")
@@ -62,6 +69,17 @@ struct T3SessionView: View {
     }
     .onAppear { feed.start() }
     .onDisappear { feed.stop() }
+  }
+
+  /// Alex's lines alone, everything T3 did until the next one as one card.
+  private var turns: [(id: String, me: T3Block?, rest: [T3Block])] {
+    var out: [(id: String, me: T3Block?, rest: [T3Block])] = []
+    for b in feed.blocks {
+      if case .me = b { out.append((b.id, b, [])) }
+      else if let last = out.last, last.me == nil { out[out.count - 1].rest.append(b) }
+      else { out.append((b.id, nil, [b])) }
+    }
+    return out
   }
 
   @ViewBuilder private var header: some View {
@@ -105,9 +123,7 @@ struct Bubble: View {
   var body: some View {
     HStack {
       Spacer(minLength: 48)
-      Text(text).font(T.body).foregroundStyle(T.ink).textSelection(.enabled)
-        .padding(.horizontal, 14).padding(.vertical, 10)
-        .background(T.field, in: RoundedRectangle(cornerRadius: 18))
+      MeText(text: text)
     }
   }
 }

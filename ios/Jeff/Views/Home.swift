@@ -195,42 +195,33 @@ struct Transcript<Empty: View>: View {
   var error: String?
   @ViewBuilder var empty: () -> Empty
 
+  /// Alex's lines one by one; Jeff's consecutive lines as one card.
+  private var turns: [(id: String, me: ChatLine?, jeff: [ChatLine])] {
+    var out: [(id: String, me: ChatLine?, jeff: [ChatLine])] = []
+    for l in lines {
+      if l.role == .me { out.append((l.id, l, [])) }
+      else if let last = out.last, last.me == nil { out[out.count - 1].jeff.append(l) }
+      else { out.append((l.id, nil, [l])) }
+    }
+    return out
+  }
+
   var body: some View {
     ScrollViewReader { proxy in
       ScrollView {
-        LazyVStack(alignment: .leading, spacing: 20) {
+        LazyVStack(alignment: .leading, spacing: 14) {
           if lines.isEmpty && !working { empty() }
-          ForEach(lines) { l in
-            if l.role == .me {
-              HStack {
-                Spacer(minLength: 60)
-                VStack(alignment: .trailing, spacing: 6) {
-                  ForEach(Array(l.local.enumerated()), id: \.offset) { _, d in
-                    if let img = UIImage(data: d) { Image(uiImage: img).resizable().scaledToFit().frame(maxWidth: 220, maxHeight: 260).clipShape(RoundedRectangle(cornerRadius: 14)) }
-                  }
-                  ForEach(l.images, id: \.self) { path in
-                    AsyncImage(url: URL(string: path, relativeTo: Server.base)) { img in
-                      img.resizable().scaledToFit()
-                    } placeholder: { RoundedRectangle(cornerRadius: 14).fill(T.field).frame(width: 160, height: 120) }
-                    .frame(maxWidth: 220, maxHeight: 260).clipShape(RoundedRectangle(cornerRadius: 14))
-                  }
-                  ForEach(l.files, id: \.self) { name in
-                    Label(name, systemImage: "doc").font(T.meta).foregroundStyle(T.ink).lineLimit(1)
-                      .padding(.horizontal, 12).padding(.vertical, 8)
-                      .background(T.field, in: RoundedRectangle(cornerRadius: 12))
-                  }
-                  if !l.text.isEmpty {
-                    Text(l.text).font(T.body).foregroundStyle(T.ink)
-                      .padding(.horizontal, 14).padding(.vertical, 10)
-                      .background(T.field, in: RoundedRectangle(cornerRadius: 18))
-                  }
-                }
+          ForEach(turns, id: \.id) { t in
+            if let me = t.me { MyBubble(line: me) }
+            else {
+              AgentCard(who: "Jeff", working: working && t.id == turns.last?.id) {
+                ForEach(t.jeff) { l in MarkdownText(text: l.text) }
               }
-            } else {
-              MarkdownText(text: l.text)
             }
           }
-          if working { Text("Jeff arbeitet …").font(T.meta).foregroundStyle(T.ink3) }
+          if working && turns.last?.me != nil {
+            AgentCard(who: "Jeff", working: true) { EmptyView() }
+          }
           if let w = waiting { WaitingCard(session: w) }
           if let error { Text(error).font(T.meta).foregroundStyle(T.red) }
           Color.clear.frame(height: 1).id("end")
@@ -241,6 +232,69 @@ struct Transcript<Empty: View>: View {
       .onChange(of: lines.count) { withAnimation { proxy.scrollTo("end") } }
       .onAppear { proxy.scrollTo("end") }
     }
+  }
+}
+
+/// Alex's message: dark bubble on the right, pictures and files above it.
+struct MyBubble: View {
+  let line: ChatLine
+  var body: some View {
+    HStack {
+      Spacer(minLength: 56)
+      VStack(alignment: .trailing, spacing: 6) {
+        ForEach(Array(line.local.enumerated()), id: \.offset) { _, d in
+          if let img = UIImage(data: d) { Image(uiImage: img).resizable().scaledToFit().frame(maxWidth: 220, maxHeight: 260).clipShape(RoundedRectangle(cornerRadius: 14)) }
+        }
+        ForEach(line.images, id: \.self) { path in
+          AsyncImage(url: URL(string: path, relativeTo: Server.base)) { img in
+            img.resizable().scaledToFit()
+          } placeholder: { RoundedRectangle(cornerRadius: 14).fill(T.field).frame(width: 160, height: 120) }
+          .frame(maxWidth: 220, maxHeight: 260).clipShape(RoundedRectangle(cornerRadius: 14))
+        }
+        ForEach(line.files, id: \.self) { name in
+          Label(name, systemImage: "doc").font(T.meta).foregroundStyle(T.ink).lineLimit(1)
+            .padding(.horizontal, 12).padding(.vertical, 8)
+            .background(T.field, in: RoundedRectangle(cornerRadius: 12))
+        }
+        if !line.text.isEmpty { MeText(text: line.text) }
+      }
+    }
+  }
+}
+
+/// The text part of Alex's bubble (also used by T3 sessions).
+struct MeText: View {
+  let text: String
+  var body: some View {
+    Text(text).font(T.body).foregroundStyle(T.stage).textSelection(.enabled)
+      .padding(.horizontal, 14).padding(.vertical, 10)
+      .background(T.ink, in: RoundedRectangle(cornerRadius: 18))
+  }
+}
+
+/// Jeff's (or T3's) turn: a card on the stage with who is speaking on top.
+struct AgentCard<Content: View>: View {
+  let who: String
+  var working = false
+  @ViewBuilder var content: () -> Content
+  var body: some View {
+    VStack(alignment: .leading, spacing: 10) {
+      HStack(spacing: 8) {
+        if who == "T3" {
+          Image(systemName: "chevron.left.forwardslash.chevron.right").font(.system(size: 10, weight: .bold)).foregroundStyle(T.stage)
+            .frame(width: 22, height: 22).background(T.ink, in: Circle())
+        } else {
+          Image("JeffMark").resizable().scaledToFit().padding(3).frame(width: 22, height: 22).background(T.field, in: Circle())
+        }
+        Text(who).font(.system(size: 13, weight: .semibold)).foregroundStyle(T.ink)
+        if working { ProgressView().controlSize(.mini); Text("arbeitet …").font(T.meta).foregroundStyle(T.ink3) }
+        Spacer(minLength: 0)
+      }
+      content()
+    }
+    .padding(14)
+    .frame(maxWidth: .infinity, alignment: .leading)
+    .background(T.stage, in: RoundedRectangle(cornerRadius: 16))
   }
 }
 
