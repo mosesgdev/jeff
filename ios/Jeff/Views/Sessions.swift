@@ -12,15 +12,44 @@ struct BereichView: View {
   @State private var error: String?
   @FocusState private var typing: Bool
 
+  @State private var showDone = false
+  @State private var showArchived = false
+
   var area: Area? { store.area(areaId) }
+  private var all: [Session] { store.sessions.filter { $0.area == areaId } }
+  /// Like the Mac's Bereich: a session another one started sits under its parent, unless it waits for Alex.
+  private func nested(_ s: Session) -> Bool {
+    guard let p = s.parent, let parent = store.sessions.first(where: { $0.id == p }) else { return false }
+    return parent.archived != true && s.state != .waiting
+  }
   var sessions: [Session] {
-    store.sessions.filter { $0.area == areaId && $0.archived != true }
+    all.filter { $0.archived != true && !$0.finished && !nested($0) }
       .sorted { ($0.needsYou ? 0 : $0.state == .running ? 1 : 2, -$0.updatedAt) < ($1.needsYou ? 0 : $1.state == .running ? 1 : 2, -$1.updatedAt) }
   }
+  func kids(_ id: String) -> [Session] {
+    store.sessions.filter { $0.parent == id && $0.archived != true && $0.state != .waiting }.sorted { $0.updatedAt > $1.updatedAt }
+  }
+  var done: [Session] { all.filter { $0.archived != true && $0.finished && !nested($0) }.sorted { $0.updatedAt > $1.updatedAt } }
+  var archived: [Session] { all.filter { $0.archived == true }.sorted { $0.updatedAt > $1.updatedAt } }
 
   var body: some View {
     List {
-      ForEach(sessions.prefix(40)) { s in NavigationLink(value: s.id) { SessionRow(session: s) } }
+      ForEach(sessions) { s in
+        NavigationLink(value: s.id) { SessionRow(session: s) }
+        ForEach(kids(s.id)) { k in
+          NavigationLink(value: k.id) { SessionRow(session: k, showPreview: false).padding(.leading, 18) }
+        }
+      }
+      if !done.isEmpty {
+        Section {
+          if showDone { ForEach(done.prefix(60)) { s in NavigationLink(value: s.id) { SessionRow(session: s, showPreview: false) } } }
+        } header: { fold("\(done.count) erledigt", $showDone) }
+      }
+      if !archived.isEmpty {
+        Section {
+          if showArchived { ForEach(archived.prefix(60)) { s in NavigationLink(value: s.id) { SessionRow(session: s, showPreview: false) } } }
+        } header: { fold("\(archived.count) archiviert", $showArchived) }
+      }
       if let error { Text(error).font(T.meta).foregroundStyle(T.red) }
     }
     .overlay { if sessions.isEmpty { Text("Hier läuft gerade nichts.").font(T.ui).foregroundStyle(T.ink2) } }
@@ -43,6 +72,18 @@ struct BereichView: View {
       }
     }
   }
+}
+
+private func fold(_ title: String, _ open: Binding<Bool>) -> some View {
+  Button { withAnimation(.snappy) { open.wrappedValue.toggle() } } label: {
+    HStack(spacing: 6) {
+      Text(title).font(.system(size: 13, weight: .semibold))
+      Image(systemName: "chevron.right").font(.system(size: 10, weight: .semibold)).rotationEffect(.degrees(open.wrappedValue ? 90 : 0))
+    }
+    .foregroundStyle(T.ink2)
+  }
+  .buttonStyle(.plain)
+  .textCase(nil)
 }
 
 struct SessionRow: View {

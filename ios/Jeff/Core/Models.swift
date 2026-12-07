@@ -27,6 +27,7 @@ struct Session: Decodable, Identifiable, Hashable, Sendable {
   let state: SessionState
   let preview: String?
   let archived: Bool?
+  let parent: String?
   let stateAt: Double?
   let updatedAt: Double
 
@@ -34,6 +35,7 @@ struct Session: Decodable, Identifiable, Hashable, Sendable {
   var harnessLabel: String { isT3 ? "T3 Code" : "Hermes" }
   /// The one "needs you" rule for sessions (web/src/ui/eingang/model.ts fromSession).
   var needsYou: Bool { archived != true && (state == .waiting || state == .replied) }
+  var finished: Bool { state == .done || state == .failed }
   var isApproval: Bool { state == .waiting && (preview ?? "").hasPrefix("Freigabe:") }
   var updated: Date { Date(timeIntervalSince1970: updatedAt / 1000) }
 }
