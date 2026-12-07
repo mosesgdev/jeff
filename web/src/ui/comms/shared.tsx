@@ -19,6 +19,17 @@ export const dayLabel = (ms: number) => {
   if (sameDay(d, new Date(Date.now() - 864e5))) return "Gestern";
   return d.toLocaleDateString("de-DE", { weekday: "long", day: "numeric", month: "long", year: d.getFullYear() === now.getFullYear() ? undefined : "numeric" });
 };
+/** Messages grouped by day, each with its index in the whole list. A day's pill sticks only within its
+ *  own group, so the next day pushes it away instead of all pills piling up at the top. */
+export function byDay<T>(list: T[], ms: (x: T) => number) {
+  const out: { label: string; items: { m: T; i: number }[] }[] = [];
+  list.forEach((m, i) => {
+    const label = dayLabel(ms(m));
+    if (out[out.length - 1]?.label !== label) out.push({ label, items: [] });
+    out[out.length - 1].items.push({ m, i });
+  });
+  return out;
+}
 /** Short time in a list: "14:02" today, "Gestern", "Mo" this week, else "2. Dez". */
 export const shortTime = (ms: number) => {
   const d = new Date(ms);

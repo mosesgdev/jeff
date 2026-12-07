@@ -12,7 +12,7 @@ import type { BuzzFocus } from "../nav.ts";
 import { Button, Composer, Field, IconButton, LinkButton, Menu, MenuItem, cx, useDismiss } from "../ui.tsx";
 import { BuzzMd } from "./BuzzMd.tsx";
 import { AskJeff, putDraft, type AskTarget } from "./BuzzJeff.tsx";
-import { CommsToast, Quiet, ago, dayLabel, hhmm, useHeldSend, type Held } from "./shared.tsx";
+import { CommsToast, Quiet, ago, byDay, dayLabel, hhmm, useHeldSend, type Held } from "./shared.tsx";
 
 type Ch = BuzzChannel & { c: string };
 type Sel = { c: string; ch: string };
@@ -388,18 +388,22 @@ function MsgList({ c, where, msgs, error, jump, open, onThread, onAsk, held, age
       {error && <p className="mo-err">Buzz hat geantwortet: {error}</p>}
       {!msgs && !error && <p className="mo-none">Lade Nachrichten …</p>}
       {msgs?.length === 0 && !held && <p className="mo-none">{empty}</p>}
-      {msgs?.map((m, i) => {
-        const prev = msgs[i - 1];
-        const newDay = !prev || dayLabel(sec(prev.at)) !== dayLabel(sec(m.at));
-        const compact = !newDay && !!prev && prev.pubkey === m.pubkey && m.at - prev.at < 300 && !prev.deleted && !(sepAfterFirst && i === 1);
-        return (
-          <Fragment key={m.id}>
-            {newDay && <div className="mo-day">{dayLabel(sec(m.at))}</div>}
-            {!!sepAfterFirst && i === 1 && <div className="mo-sep">{sepAfterFirst === 1 ? "1 Antwort" : `${sepAfterFirst} Antworten`}</div>}
-            <Msg c={c} where={where} m={m} compact={compact} hi={hi === m.id} sel={open === m.id} onThread={onThread} onAsk={onAsk} agent={agent} setNote={setNote} />
-          </Fragment>
-        );
-      })}
+      {msgs &&
+        byDay(msgs, (m) => sec(m.at)).map((g) => (
+          <div key={g.label} className="mo-dayg">
+            <div className="mo-day">{g.label}</div>
+            {g.items.map(({ m, i }, k) => {
+              const prev = msgs[i - 1];
+              const compact = k > 0 && prev.pubkey === m.pubkey && m.at - prev.at < 300 && !prev.deleted && !(sepAfterFirst && i === 1);
+              return (
+                <Fragment key={m.id}>
+                  {!!sepAfterFirst && i === 1 && <div className="mo-sep">{sepAfterFirst === 1 ? "1 Antwort" : `${sepAfterFirst} Antworten`}</div>}
+                  <Msg c={c} where={where} m={m} compact={compact} hi={hi === m.id} sel={open === m.id} onThread={onThread} onAsk={onAsk} agent={agent} setNote={setNote} />
+                </Fragment>
+              );
+            })}
+          </div>
+        ))}
       {held && (
         <div className="mo-msg held" aria-live="polite">
           <span className="mo-left" />

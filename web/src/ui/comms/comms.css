@@ -249,6 +249,13 @@
   padding: 4px 0 16px;
   margin: 0 -12px;
 }
+.rd .mo-dayg {
+  display: flex;
+  flex-direction: column;
+}
+.rd .mo-msgs.wa .mo-dayg {
+  gap: 4px;
+}
 .rd .mo-day {
   position: sticky;
   top: 0;

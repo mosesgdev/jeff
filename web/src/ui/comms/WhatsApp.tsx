@@ -2,13 +2,13 @@
 // on the right in ink). Data from the Jeff server's WhatsApp link (lib/whatsapp.ts), live through the
 // one stream. A send is held 8 s with Rückgängig, then it goes out. A message can carry a reminder,
 // which brings it back into the Eingang when it falls due.
-import { Fragment, useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { inAnHour, remind, tomorrowNine, useReminders } from "../../lib/reminders.ts";
 import { useStickToBottom } from "../../lib/stick.ts";
 import { isOpen, refreshWa, useWa, useWaMessages, waApi, waAvatar, waMedia, type WaChat, type WaMsg } from "../../lib/whatsapp.ts";
 import type { WaFocus } from "../nav.ts";
 import { Composer, Field, Icon, IconButton, LinkButton, Menu, MenuItem, cx, useDismiss } from "../ui.tsx";
-import { CommsToast, Quiet, dayLabel, hhmm, shortTime, useHeldSend, type Held } from "./shared.tsx";
+import { CommsToast, Quiet, byDay, dayLabel, hhmm, shortTime, useHeldSend, type Held } from "./shared.tsx";
 
 const SEL_KEY = "jeff.wa.sel";
 
@@ -185,17 +185,17 @@ function ChatView({ chat, me, jump, hold, held, setNote }: { chat: WaChat; me: s
         {error && <p className="mo-err">WhatsApp hat geantwortet: {error}</p>}
         {!msgs && !error && <p className="mo-none">Lade Nachrichten …</p>}
         {msgs?.length === 0 && !held && <p className="mo-none">Hier gibt es noch keine Nachricht.</p>}
-        {msgs?.map((m, i) => {
-          const prev = msgs[i - 1];
-          const newDay = !prev || dayLabel(prev.at) !== dayLabel(m.at);
-          const showAuthor = chat.group && !m.fromMe && (newDay || prev?.fromMe || prev?.author !== m.author);
-          return (
-            <Fragment key={m.id}>
-              {newDay && <div className="mo-day">{dayLabel(m.at)}</div>}
-              <Bubble m={m} chat={chat} author={showAuthor ? (m.author ?? "") : null} hi={hi === m.id} me={me} setNote={setNote} />
-            </Fragment>
-          );
-        })}
+        {msgs &&
+          byDay(msgs, (m) => m.at).map((g) => (
+            <div key={g.label} className="mo-dayg">
+              <div className="mo-day">{g.label}</div>
+              {g.items.map(({ m, i }, k) => {
+                const prev = msgs[i - 1];
+                const showAuthor = chat.group && !m.fromMe && (k === 0 || prev?.fromMe || prev?.author !== m.author);
+                return <Bubble key={m.id} m={m} chat={chat} author={showAuthor ? (m.author ?? "") : null} hi={hi === m.id} me={me} setNote={setNote} />;
+              })}
+            </div>
+          ))}
         {held && (
           <div className="mo-wb mine held" aria-live="polite">
             {held.text}
