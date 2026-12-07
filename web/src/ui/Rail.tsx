@@ -4,13 +4,23 @@
 // the modules Jeff really has (Buzz, Mail, WhatsApp, Kalender, Browser), then the user menu. A module without a backend is
 // not in the rail ("real data or nothing").
 import { useRef, useState, type ReactNode } from "react";
-import type { JeffConfig } from "../lib/api.ts";
+import { post, type JeffConfig } from "../lib/api.ts";
 import { useContextMenu } from "./ContextMenu.tsx";
 import type { AreaLook } from "./areas.ts";
 import type { View } from "./nav.ts";
 import { Face, Icon, JeffAvatar, Kbd, Logo, ME_PICTURE, Menu, MenuItem, Swatch, useDismiss, type JeffMode } from "./ui.tsx";
 
 const RAIL_KEY = "jeff.rail";
+
+/** A one-time code for the iPhone app (10 minutes). The phone enters it in Einstellungen with the address. */
+async function pairPhone() {
+  try {
+    const r = await post<{ code: string; url: string }>("/api/devices/code");
+    window.alert(`iPhone koppeln\n\nAuf dem iPhone in Jeff → Einstellungen:\nServer: ${r.url}\nCode: ${r.code}\n\nDer Code gilt 10 Minuten. Das iPhone muss im Tailnet sein (Tailscale an).`);
+  } catch (e) {
+    window.alert(`Kopplung nicht möglich: ${e instanceof Error ? e.message : e}`);
+  }
+}
 
 function Item({ c, on, onClick, onMenu, icon, label, aria, right, dot, expanded }: { c: boolean; on?: boolean; onClick: () => void; onMenu?: (e: React.MouseEvent) => void; icon: ReactNode; label: string; aria?: string; right?: ReactNode; dot?: boolean; expanded?: boolean }) {
   if (c)
@@ -151,6 +161,9 @@ export function Rail(p: RailProps) {
             <MenuItem onClick={() => (setUmenu(false), p.onLooks())} data-looks-open>
               <span className="rd-sp">Aussehen …</span>
               <Kbd>⌘,</Kbd>
+            </MenuItem>
+            <MenuItem onClick={() => (setUmenu(false), void pairPhone())}>
+              <span className="rd-sp">iPhone koppeln …</span>
             </MenuItem>
             <MenuItem onClick={() => go("bauteile")}>
               <span className="rd-sp">Bauteile</span>

@@ -1,7 +1,7 @@
 {
   "user": { "name": "Alex" },
   "agent": { "name": "Jeff", "avatar": "/brand/jeff.png" },
-  "server": { "host": "127.0.0.1", "port": 4410 },
+  "server": { "host": "127.0.0.1", "port": 4410, "tailnet": { "host": "my-mini.tailnet-name.ts.net", "owner": "me@example.com", "url": "https://my-mini.tailnet-name.ts.net:4410" } },
   "hermes": { "baseUrl": "http://127.0.0.1:8642", "apiKeyEnv": "JEFF_HERMES_API_KEY" },
   "areas": [
     { "id": "immo", "label": "acme", "logo": "/brand/immo.svg", "mail": ["acme.example", "acme.example"], "t3": { "host": "mac", "folder": "/Users/me/projects/acme/acme-app", "worktree": "origin/dev" }, "vault": "mosesgdev/projekte/acme" },

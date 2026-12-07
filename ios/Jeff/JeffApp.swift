@@ -11,7 +11,7 @@ struct JeffApp: App {
         .environment(store)
         .environment(chat)
         .tint(T.ink)
-        .onAppear { store.start(); Task { await chat.reload() } }
+        .onAppear { Device.installCookie(); store.start(); Task { await chat.reload() } }
     }
   }
 }

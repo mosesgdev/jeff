@@ -2,10 +2,15 @@
 import Foundation
 
 enum Server {
-  /// Simulator: the MacBook's tunnel to mini1. iPhone: the tailnet address, set in Einstellungen.
+  /// Simulator: the MacBook's tunnel to mini1. iPhone: mini1's tailnet address (Tailscale Serve), changeable in Einstellungen.
   static var base: URL {
     if let s = UserDefaults.standard.string(forKey: "serverURL"), let u = URL(string: s), !s.isEmpty { return u }
-    let fallback = Bundle.main.object(forInfoDictionaryKey: "JeffServerURL") as? String ?? "http://127.0.0.1:4410"
+    #if targetEnvironment(simulator)
+    let key = "JeffServerURL"
+    #else
+    let key = "JeffTailnetURL"
+    #endif
+    let fallback = Bundle.main.object(forInfoDictionaryKey: key) as? String ?? "http://127.0.0.1:4410"
     return URL(string: fallback)!
   }
 }
@@ -57,6 +62,8 @@ enum API {
     let code = (res as? HTTPURLResponse)?.statusCode ?? 0
     guard (200..<300).contains(code) else {
       let msg = (try? JSONSerialization.jsonObject(with: data) as? [String: Any])?["error"] as? String
+      if code == 403, msg == "refused (device)" { throw APIError(message: "Dieses iPhone ist noch nicht gekoppelt. Einstellungen → Koppeln.") }
+      if code == 403, msg == "refused (tailnet-user)" { throw APIError(message: "Im Tailnet nicht als Alex angemeldet.") }
       throw APIError(message: msg ?? "Fehler \(code)")
     }
     return data

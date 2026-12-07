@@ -5,7 +5,10 @@
 //  - Fetch metadata cross-site/same-site without our Origin is refused (blind <img>/<a> GETs).
 //  - Requests with a body must be JSON (no preflight-free form or text/plain POSTs).
 // Token routes (agent tools calling in) are checked by their own handler and skip the browser rules.
+// The one exception to "Host must be loopback" is the tailnet door (Tailscale Serve, see devices.ts): it
+// needs the owner's tailnet login and a paired device token, then the same browser rules apply.
 import type { IncomingMessage } from "node:http";
+import { refuseTailnet, viaTailnet } from "./devices.ts";
 
 const LOOPBACK = /^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/;
 
@@ -14,7 +17,10 @@ export const appOrigins = (port: number) =>
 
 /** null = allowed, otherwise the reason. */
 export function refuse(req: IncomingMessage, port: number): string | null {
-  if (!LOOPBACK.test(req.headers.host ?? "")) return "host";
+  if (viaTailnet(req)) {
+    const why = refuseTailnet(req);
+    if (why) return why;
+  } else if (!LOOPBACK.test(req.headers.host ?? "")) return "host";
   const origin = req.headers.origin;
   const ours = !!origin && appOrigins(port).has(origin);
   if (origin && !ours) return "origin";

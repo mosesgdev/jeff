@@ -13,11 +13,15 @@ xcodebuild -project Jeff.xcodeproj -scheme Jeff -sdk iphonesimulator -derivedDat
 
 In the Simulator the app reaches mini1 through the MacBook's tunnel (`http://127.0.0.1:4410`, `scripts/tunnel.sh`).
 
-## On the iPhone (planned)
+## On the iPhone
 
-- **Connection:** Tailscale Serve on mini1 (tailnet only, never Funnel) in front of `127.0.0.1:4410`.
-  The server guard accepts that door only with the owner's Tailscale identity plus a device token,
-  paired once from the Mac app and kept in the iPhone's Keychain. The address goes in Einstellungen.
+- **Connection:** Tailscale Serve on mini1 (tailnet only, never Funnel): `https://my-mini.my-tailnet.ts.net:4410`
+  → `127.0.0.1:4410` (`tailscale serve --bg --https=4410 http://127.0.0.1:4410`). The server's guard
+  (`server/core/devices.ts`, config `server.tailnet`) lets that door in only with the owner's Tailscale login
+  plus a paired device token.
+- **Pairing:** Mac app → user menu → "iPhone koppeln …" shows a 6-digit code (10 min, 5 tries). On the
+  iPhone: Einstellungen → Code → Koppeln. The token lives in the Keychain and goes out as the `jeff_device`
+  cookie. Paired devices: `GET /api/devices`, revoke with `DELETE /api/devices/:id` (Mac only).
 - **Push:** APNs, sent from mini1 when a session turns "Braucht dich" or a person writes. Needs an APNs key
   and the bundle id `dev.mosesgdev.jeff` in Alex's Apple developer account: ask before touching it.
 

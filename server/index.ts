@@ -5,6 +5,7 @@ import { createReadStream, existsSync, statSync } from "node:fs";
 import { extname, join, normalize } from "node:path";
 import { config, ROOT } from "./core/config.ts";
 import { refuse } from "./core/guard.ts";
+import { registerDeviceRoutes, viaTailnet } from "./core/devices.ts";
 import { dispatch, json, route } from "./core/http.ts";
 import { attachLive, watchBuild } from "./core/live.ts";
 import { attachHermesBridge } from "./hermes/bridge.ts";
@@ -52,6 +53,7 @@ contextRoutes();
 opsRoutes();
 activityRoutes();
 termRoutes();
+registerDeviceRoutes();
 
 const DIST = join(ROOT, "web", "dist");
 const TYPES: Record<string, string> = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".png": "image/png", ".jpg": "image/jpeg", ".webp": "image/webp", ".woff2": "font/woff2", ".json": "application/json", ".ico": "image/x-icon" };
@@ -75,7 +77,7 @@ function serveStatic(path: string, res: import("node:http").ServerResponse) {
 const server = createServer(async (req, res) => {
   const path = (req.url ?? "/").split("?")[0];
   // The agent's browser route carries its own token check instead of the browser rules.
-  const tokenRoute = path === "/api/browser/agent";
+  const tokenRoute = path === "/api/browser/agent" && !viaTailnet(req);
   const why = tokenRoute ? null : refuse(req, port);
   if (why) return json(res, 403, { error: `refused (${why})` });
   if (await dispatch(req, res)) return;

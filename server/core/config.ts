@@ -28,7 +28,13 @@ export interface JeffConfig {
   /** buzz: the user's own Buzz pubkey (hex or npub); its profile picture is the user's face in Jeff. */
   user: { name: string; buzz?: string };
   agent: { name: string; avatar?: string };
-  server: { host: string; port: number };
+  server: {
+    host: string;
+    port: number;
+    /** The tailnet door for the iPhone (Tailscale Serve on this machine, tailnet only). host: the node's
+     *  MagicDNS name; owner: the only tailnet login let in; url: what the phone uses (default https://host). */
+    tailnet?: { host: string; owner: string; url?: string };
+  };
   hermes: {
     /** Hermes API server (REST: sessions, models), e.g. http://127.0.0.1:8642. */
     baseUrl: string;

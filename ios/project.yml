@@ -7,7 +7,7 @@ settings:
   base:
     SWIFT_VERSION: "6.0"
     MARKETING_VERSION: "0.1.0"
-    CURRENT_PROJECT_VERSION: "1"
+    CURRENT_PROJECT_VERSION: "2"
 targets:
   Jeff:
     type: application
@@ -25,6 +25,7 @@ targets:
           NSAllowsLocalNetworking: true
         # Jeff's server URL. Simulator: the MacBook's tunnel. iPhone: the tailnet address (Tailscale Serve on mini1).
         JeffServerURL: "http://127.0.0.1:4410"
+        JeffTailnetURL: "https://my-mini.my-tailnet.ts.net:4410"
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: dev.mosesgdev.jeff
