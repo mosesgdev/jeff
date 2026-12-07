@@ -231,6 +231,7 @@ struct MessageRow: View {
   let community: String
   let channel: String
   let inThread: Bool
+  @State private var expanded = false
 
   private static let mediaRE = try! NSRegularExpression(pattern: #"https?://\S+\.(?:png|jpe?g|gif|webp|heic)(?:\?\S*)?"#, options: .caseInsensitive)
 
@@ -263,7 +264,18 @@ struct MessageRow: View {
         }
         let p = parts
         if !p.text.isEmpty {
+          let long = p.text.count > 700 || p.text.split(separator: "\n").count > 16
           MarkdownText(text: p.text).tint(T.ink)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxHeight: long && !expanded ? 300 : nil, alignment: .top)
+            .clipped()
+            .overlay(alignment: .bottom) {
+              if long && !expanded { LinearGradient(colors: [T.ground.opacity(0), T.ground], startPoint: .top, endPoint: .bottom).frame(height: 48) }
+            }
+          if long {
+            Button(expanded ? "Weniger anzeigen" : "Mehr anzeigen") { withAnimation(.snappy) { expanded.toggle() } }
+              .font(.system(size: 13, weight: .semibold)).foregroundStyle(T.ink2)
+          }
         }
         ForEach(p.images, id: \.self) { u in
           AsyncImage(url: buzzMedia(u)) { phase in

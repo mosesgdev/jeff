@@ -150,8 +150,22 @@ struct MarkdownText: View {
     return out
   }
 
+  /// Inline Markdown; links underlined (blue stays for "Braucht dich"), bare URLs made tappable.
   private func inline(_ s: String) -> AttributedString {
-    (try? AttributedString(markdown: s, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace))) ?? AttributedString(s)
+    var a = (try? AttributedString(markdown: s, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace))) ?? AttributedString(s)
+    let plain = String(a.characters)
+    if let det = try? NSDataDetector(types: NSTextCheckingResult.CheckingType.link.rawValue) {
+      for m in det.matches(in: plain, range: NSRange(plain.startIndex..., in: plain)) {
+        guard let url = m.url, let r = Range(m.range, in: plain),
+              let lo = AttributedString.Index(r.lowerBound, within: a), let hi = AttributedString.Index(r.upperBound, within: a) else { continue }
+        if a[lo..<hi].link == nil { a[lo..<hi].link = url }
+      }
+    }
+    for run in a.runs where run.link != nil {
+      a[run.range].underlineStyle = .single
+      a[run.range].foregroundColor = T.ink
+    }
+    return a
   }
 
   @ViewBuilder private func block(_ b: Block) -> some View {
