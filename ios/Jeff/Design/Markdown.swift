@@ -10,14 +10,63 @@ struct MarkdownText: View {
   private func titleOf(_ native: String) -> String? { store.sessions.first { $0.id.hasSuffix("~" + native) }?.title }
 
   var body: some View {
-    VStack(alignment: .leading, spacing: 10) {
+    VStack(alignment: .leading, spacing: 12) {
       ForEach(Array(Self.blocks(named(text)).enumerated()), id: \.offset) { _, b in block(b) }
     }
     .frame(maxWidth: .infinity, alignment: .leading)
   }
 
   enum Block {
-    case para(String), heading(String, Int), bullets([String]), numbers([String]), quote(String), code(String), table([[String]])
+    case para(String), heading(String, Int), list([ListItem]), quote(String), code(String), table([[String]])
+  }
+
+  /// One list entry: its depth, and for numbered lists the number to show (counted on per depth).
+  struct ListItem { var level: Int; var number: Int?; var text: String }
+
+  /// "  2. text" → (indent, number, text); "- text" → (indent, nil, text).
+  static func listLine(_ l: String) -> (indent: Int, number: Int?, ordered: Bool, text: String)? {
+    let indent = l.prefix { $0 == " " || $0 == "\t" }.reduce(0) { $0 + ($1 == "\t" ? 4 : 1) }
+    let t = l.trimmingCharacters(in: .whitespaces)
+    if let r = t.range(of: #"^[-*•+]\s+"#, options: .regularExpression) { return (indent, nil, false, String(t[r.upperBound...])) }
+    if let r = t.range(of: #"^\d{1,3}[.)]\s+"#, options: .regularExpression) {
+      return (indent, Int(t[r].filter(\.isNumber)), true, String(t[r.upperBound...]))
+    }
+    return nil
+  }
+
+  /// A list runs on through nested items, indented continuation lines and blank lines between items.
+  static func parseList(_ lines: [String], _ i: inout Int) -> [ListItem] {
+    var items: [ListItem] = []
+    var indents: [Int] = []
+    var counters: [Int: Int] = [:]
+    while i < lines.count {
+      let l = lines[i]
+      if let m = listLine(l) {
+        while let top = indents.last, m.indent < top { indents.removeLast() }
+        if indents.isEmpty || m.indent > indents.last! + 1 { indents.append(m.indent) }
+        let level = min(indents.count - 1, 4)
+        for k in counters.keys where k > level { counters[k] = nil }
+        var n: Int? = nil
+        if m.ordered {
+          n = counters[level].map { $0 + 1 } ?? (m.number ?? 1)
+          counters[level] = n
+        } else { counters[level] = nil }
+        items.append(ListItem(level: level, number: n, text: m.text))
+        i += 1
+      } else if l.trimmingCharacters(in: .whitespaces).isEmpty {
+        // A blank line ends the list unless the next text is another item or belongs to the last one.
+        var j = i + 1
+        while j < lines.count, lines[j].trimmingCharacters(in: .whitespaces).isEmpty { j += 1 }
+        guard j < lines.count, listLine(lines[j]) != nil || lines[j].hasPrefix("  ") else { return items }
+        i = j
+      } else if !items.isEmpty, l.hasPrefix("  ") || l.hasPrefix("\t") {
+        items[items.count - 1].text += " " + l.trimmingCharacters(in: .whitespaces)
+        i += 1
+      } else {
+        return items
+      }
+    }
+    return items
   }
 
   private func named(_ t: String) -> String {
@@ -72,17 +121,9 @@ struct MarkdownText: View {
       } else if let h = t.range(of: #"^#{1,6}\s+"#, options: .regularExpression) {
         flush()
         out.append(.heading(String(t[h.upperBound...]), t[h].filter { $0 == "#" }.count))
-      } else if item(t, #"^[-*•]\s+"#) != nil {
+      } else if listLine(l) != nil {
         flush()
-        var xs: [String] = []
-        while i < lines.count, let x = item(lines[i].trimmingCharacters(in: .whitespaces), #"^[-*•]\s+"#) { xs.append(x); i += 1 }
-        out.append(.bullets(xs))
-        continue
-      } else if item(t, #"^\d+[.)]\s+"#) != nil {
-        flush()
-        var xs: [String] = []
-        while i < lines.count, let x = item(lines[i].trimmingCharacters(in: .whitespaces), #"^\d+[.)]\s+"#) { xs.append(x); i += 1 }
-        out.append(.numbers(xs))
+        out.append(.list(parseList(lines, &i)))
         continue
       } else if t.hasPrefix(">") {
         flush()
@@ -111,16 +152,19 @@ struct MarkdownText: View {
       Text(inline(s)).font(T.body).foregroundStyle(T.ink).textSelection(.enabled)
     case .heading(let s, let level):
       Text(inline(s)).font(.system(size: level <= 2 ? 17 : 15, weight: .semibold)).foregroundStyle(T.ink).padding(.top, 4)
-    case .bullets(let xs):
-      VStack(alignment: .leading, spacing: 4) {
+    case .list(let xs):
+      VStack(alignment: .leading, spacing: 6) {
         ForEach(Array(xs.enumerated()), id: \.offset) { _, x in
-          HStack(alignment: .firstTextBaseline, spacing: 8) { Text("•").foregroundStyle(T.ink3); Text(inline(x)) }.font(T.body).foregroundStyle(T.ink)
-        }
-      }
-    case .numbers(let xs):
-      VStack(alignment: .leading, spacing: 4) {
-        ForEach(Array(xs.enumerated()), id: \.offset) { n, x in
-          HStack(alignment: .firstTextBaseline, spacing: 8) { Text("\(n + 1).").monospacedDigit().foregroundStyle(T.ink3); Text(inline(x)) }.font(T.body).foregroundStyle(T.ink)
+          HStack(alignment: .firstTextBaseline, spacing: 6) {
+            Group {
+              if let n = x.number { Text("\(n).").monospacedDigit() } else { Text(x.level == 0 ? "•" : "◦") }
+            }
+            .foregroundStyle(T.ink3)
+            .frame(width: 22, alignment: x.number == nil ? .center : .trailing)
+            Text(inline(x.text)).foregroundStyle(T.ink).fixedSize(horizontal: false, vertical: true)
+          }
+          .font(T.body)
+          .padding(.leading, CGFloat(x.level) * 22)
         }
       }
     case .quote(let s):
