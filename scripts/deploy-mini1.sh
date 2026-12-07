@@ -6,4 +6,4 @@
 set -e
 cd "${0:A:h}/.."
 git push -q mini1 main
-ssh -o BatchMode=yes mini1 'cd ~/projects/mosesgdev/jeff && pnpm install --frozen-lockfile --silent && pnpm -s build >/dev/null && ln -sfn ~/projects/mosesgdev/jeff/hermes-plugin/jeff ~/.hermes/plugins/jeff && launchctl kickstart -k gui/$(id -u)/dev.mosesgdev.jeff.server && git log --oneline -1'
+ssh -o BatchMode=yes mini1 'cd ~/projects/mosesgdev/jeff && pnpm install --frozen-lockfile --silent && pnpm --dir services/whatsapp install --frozen-lockfile --silent && pnpm -s build >/dev/null && ln -sfn ~/projects/mosesgdev/jeff/hermes-plugin/jeff ~/.hermes/plugins/jeff && ln -sfn ~/projects/mosesgdev/jeff/hermes-plugin/jeff ~/.hermes/profiles/acme/plugins/jeff && launchctl kickstart -k gui/$(id -u)/dev.mosesgdev.jeff.server && git log --oneline -1'
