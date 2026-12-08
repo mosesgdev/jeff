@@ -134,7 +134,7 @@ struct AreaRow: View {
       if need > 0 {
         Text("\(need)").font(T.micro).foregroundStyle(.white).padding(.horizontal, 7).padding(.vertical, 2).background(T.blue, in: Capsule())
       } else if running > 0 {
-        Text("Läuft").font(T.meta).foregroundStyle(T.ink2)
+        Spinner(label: "arbeitet")
       }
       Image(systemName: "chevron.right").font(.system(size: 12, weight: .semibold)).foregroundStyle(T.ink3)
     }
@@ -287,7 +287,7 @@ struct AgentCard<Content: View>: View {
           Image("JeffMark").resizable().scaledToFit().padding(3).frame(width: 22, height: 22).background(T.field, in: Circle())
         }
         Text(who).font(.system(size: 13, weight: .semibold)).foregroundStyle(T.ink)
-        if working { ProgressView().controlSize(.mini); Text("arbeitet …").font(T.meta).foregroundStyle(T.ink3) }
+        if working { Spinner(label: "arbeitet") }
         Spacer(minLength: 0)
       }
       content()

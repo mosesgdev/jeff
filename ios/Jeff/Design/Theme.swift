@@ -52,11 +52,38 @@ struct Swatch: View {
   var body: some View { RoundedRectangle(cornerRadius: 3).fill(color).frame(width: 10, height: 10) }
 }
 
+/// "arbeitet": a dashed ring in neutral ink that turns (web: Spinner, .rd-spin). Reduce Motion makes it
+/// pulse instead. Blue stays for "Braucht dich".
+struct Spinner: View {
+  var size: CGFloat = 10
+  var label: String?
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
+  var body: some View {
+    HStack(spacing: 6) {
+      TimelineView(.animation(minimumInterval: 1.0 / 30)) { ctx in
+        let t = ctx.date.timeIntervalSinceReferenceDate
+        let k = size / 10
+        Circle()
+          // 8 dashes round the ring (r 4 of 10), butt caps keep the gaps open
+          .stroke(T.ink2, style: StrokeStyle(lineWidth: 1.6 * k, lineCap: .butt, dash: [1.7 * k, 1.44 * k]))
+          .padding(k)
+          .frame(width: size, height: size)
+          .rotationEffect(.degrees(reduceMotion ? 0 : t.truncatingRemainder(dividingBy: 1.1) / 1.1 * 360))
+          .opacity(reduceMotion ? 0.675 + 0.325 * cos(2 * .pi * t / 1.6) : 1)
+      }
+      .frame(width: size, height: size)
+      if let label { Text(label).font(T.meta).foregroundStyle(T.ink2).lineLimit(1) }
+    }
+    .accessibilityElement(children: .ignore)
+    .accessibilityLabel(label ?? "arbeitet")
+  }
+}
+
 struct StateDot: View {
   let state: SessionState
   let area: Color
   var body: some View {
-    Circle().fill(color).frame(width: 8, height: 8)
+    if state == .running { Spinner() } else { Circle().fill(color).frame(width: 8, height: 8) }
   }
   var color: Color {
     switch state {

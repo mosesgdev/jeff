@@ -38,7 +38,7 @@ struct T3SessionView: View {
           }
           if feed.working, feed.runningTool != nil {
             HStack(spacing: 8) {
-              ProgressView().controlSize(.small)
+              Spinner()
               Text(feed.runningTool.map { "\($0.name ?? "Arbeitet") · \(oneLine($0.input, 60))" } ?? "Arbeitet …")
                 .font(T.meta).foregroundStyle(T.ink2).lineLimit(1)
             }
@@ -149,7 +149,7 @@ struct StepsGroup: View {
     VStack(alignment: .leading, spacing: 0) {
       Button { withAnimation(.snappy(duration: 0.2)) { open.toggle() } } label: {
         HStack(spacing: 8) {
-          if running { ProgressView().controlSize(.mini) } else {
+          if running { Spinner().frame(width: 12) } else {
             Image(systemName: tools.isEmpty ? "brain" : "wrench.and.screwdriver").font(.system(size: 11)).foregroundStyle(T.ink3)
           }
           Text(summary).font(T.meta).foregroundStyle(failed > 0 ? T.red : T.ink2).lineLimit(1)
