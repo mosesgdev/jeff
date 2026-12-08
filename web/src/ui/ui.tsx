@@ -11,7 +11,7 @@ import {
   Notification01Icon, PaintBoardIcon, PaperclipIcon, PencilEdit01Icon, PinIcon, PlayIcon, Refresh01Icon, ReplyIcon, Search01Icon,
   Settings01Icon, SidebarLeftIcon, SmileIcon, StopIcon, TerminalIcon, ThumbsDownIcon, ThumbsUpIcon, Tick02Icon, Ticket01Icon,
   UserMultipleIcon, WhatsappIcon, SidebarRightIcon, BrainIcon, Clock01Icon, MagicWand01Icon, UserGroupIcon,
-  MailReplyAll01Icon, ArrowTurnForwardIcon, PencilEdit02Icon, SparklesIcon, Upload01Icon, Image01Icon, MicOff01Icon, CallEnd01Icon,
+  MailReplyAll01Icon, ArrowTurnForwardIcon, PencilEdit02Icon, SparklesIcon, Upload01Icon, Image01Icon, MicOff01Icon, Call02Icon,
 } from "@hugeicons/core-free-icons";
 import { liveStreams, record, startLive, stopLive, useLive } from "../lib/gptlive.ts";
 import { composerOf, dropOffer, editQuote, offerSender, quotesFor, replyToOffer, removeQuote, takeOffer, takeQuotes, useOffer, useQuotes, withQuotes } from "../lib/quotes.ts";
@@ -83,7 +83,8 @@ export const ICON = {
   clipboard: ClipboardIcon,
   wave: AudioWave01Icon,
   micOff: MicOff01Icon,
-  hangup: CallEnd01Icon,
+  /** A plain handset; the hang-up button turns it down (135°). */
+  phone: Call02Icon,
   quote: MessageAdd01Icon,
 } as const;
 export type IconName = keyof typeof ICON;
@@ -687,6 +688,15 @@ function LiveView({ s }: { s: NonNullable<ReturnType<typeof useLive>> }) {
   const over = s.phase === "error" || s.phase === "ended";
   useEffect(() => () => void (liveMuted = false), []);
   const state: VizState = speaking && !over ? "speaking" : s.phase;
+  // env(safe-area-inset-*) is only non-zero with viewport-fit=cover; set it while the fullscreen call is
+  // open (not app-wide, so nothing else moves under the notch) and put the old value back after.
+  useEffect(() => {
+    const m = full ? document.querySelector<HTMLMetaElement>('meta[name="viewport"]') : null;
+    if (!m || /viewport-fit/.test(m.content)) return;
+    const was = m.content;
+    m.content = `${was}, viewport-fit=cover`;
+    return () => void (m.content = was);
+  }, [full]);
   const label = liveLabel(s, speaking, muted);
   if (full) {
     const root = document.querySelector(".rd-root");
@@ -702,7 +712,8 @@ function LiveView({ s }: { s: NonNullable<ReturnType<typeof useLive>> }) {
         <div className="rd-livefs-t">
           {s.lines.slice(-4).map((l, k) => (
             <p key={k} className={l.who}>
-              <b>{l.who === "du" ? "Du" : "Jeff"}</b> {l.text}
+              <b>{l.who === "du" ? "Du" : "Jeff"}</b>
+              <span>{l.text}</span>
             </p>
           ))}
         </div>
@@ -717,7 +728,7 @@ function LiveView({ s }: { s: NonNullable<ReturnType<typeof useLive>> }) {
                 <Icon name={muted ? "micOff" : "mic"} size={24} />
               </button>
               <button type="button" className="rd-livefs-btn end" onClick={() => stopLive()} aria-label="Auflegen">
-                <Icon name="hangup" size={28} />
+                <Icon name="phone" size={28} style={{ transform: "rotate(135deg)" }} />
               </button>
             </>
           )}
