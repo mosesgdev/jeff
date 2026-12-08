@@ -251,11 +251,11 @@ function mediaFile(path: string): { file: string; type: string; size: number } |
 }
 
 /** One look at a thread's transcript: its last words and the question it waits on (snapshot, then off). */
-function digest(native: string): Promise<{ last: string | null; ask: { question: string; options: { label: string; description?: string }[]; multi?: boolean } | null; asks: number; secret: { label: string; reason: string } | null }> {
+function digest(native: string): Promise<{ first: string | null; last: string | null; ask: { question: string; options: { label: string; description?: string }[]; multi?: boolean } | null; asks: number; secret: { label: string; reason: string } | null }> {
   return new Promise((ok) => {
     let off: (() => void) | null = null;
     const done = (v: Awaited<ReturnType<typeof digest>>) => (clearTimeout(t), off?.(), ok(v));
-    const t = setTimeout(() => done({ last: null, ask: null, asks: 0, secret: null }), 15_000);
+    const t = setTimeout(() => done({ first: null, last: null, ask: null, asks: 0, secret: null }), 15_000);
     off = t3.follow(native, (e) => {
       if (e.type !== "snapshot") return;
       const items = e.items;
@@ -263,7 +263,8 @@ function digest(native: string): Promise<{ last: string | null; ask: { question:
       const q = [...items].reverse().find((x): x is Extract<SessionItem, { kind: "question" }> => x.kind === "question" && x.status === "pending");
       const p = q?.prompts?.[0] ?? (q ? { question: q.questions[0] ?? "", options: [] } : null);
       const sec = [...items].reverse().find((x): x is Extract<SessionItem, { kind: "secret" }> => x.kind === "secret" && x.status === "pending");
-      queueMicrotask(() => done({ last: last?.text.trim().slice(0, 2000) ?? null, ask: p, asks: q?.prompts?.length ?? q?.questions.length ?? 0, secret: sec ? { label: sec.label, reason: sec.reason.slice(0, 300) } : null }));
+      const first = items.find((x): x is Extract<SessionItem, { kind: "user" | "assistant" | "thinking" }> => x.kind === "user" && !!x.text.trim());
+      queueMicrotask(() => done({ first: first?.text.trim().slice(0, 300) ?? null, last: last?.text.trim().slice(0, 2000) ?? null, ask: p, asks: q?.prompts?.length ?? q?.questions.length ?? 0, secret: sec ? { label: sec.label, reason: sec.reason.slice(0, 300) } : null }));
     });
   });
 }
@@ -326,6 +327,16 @@ const server = createServer(async (req, res) => {
     }
     if (req.method === "POST" && url.pathname === "/sessions/upload") return reply(200, await saveUpload(req, url.searchParams.get("name") ?? "datei"));
     if (req.method === "GET" && url.pathname === "/sessions/repos") return reply(200, { repos: await repos() });
+    // Whether T3 still has a thread (a thread missing from the list may just be old; this asks T3 itself).
+    if (req.method === "GET" && url.pathname === "/sessions/gone") {
+      const id = url.searchParams.get("id") ?? "";
+      if (splitId(id)[0] !== "t3") return reply(404, { error: "Session nicht gefunden" });
+      const gone = await run(T3, ["thread", "show", splitId(id)[1], "--json"], { timeout: 30_000 }).then(
+        () => false,
+        (e: Error) => /is no longer available/i.test(e.message),
+      );
+      return reply(200, { gone });
+    }
     if (await serveSessions(api, "/sessions", req, res, readJson)) return;
     reply(404, { error: "not found" });
   } catch (e) {

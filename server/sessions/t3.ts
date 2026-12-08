@@ -16,6 +16,9 @@ export function whereOf(path: string | null | undefined): string | undefined {
   return m?.[1] ?? path.replace(/\/$/, "").split("/").pop();
 }
 
+/** T3's placeholder titles, which say nothing about the thread. */
+const GENERIC = /^(side chat|new thread|neuer thread|untitled)$/i;
+
 const STATES = new Set<SessionState>(["idle", "running", "waiting", "done", "failed"]);
 // T3's "done" means the turn ended; in Jeff that is "replied" (closing is Alex's call).
 const inJeff = (s: SessionState): SessionState => (s === "done" ? "replied" : s);
@@ -103,6 +106,7 @@ export class T3Harness implements Harness {
         continue;
       }
       this.pending.set(s.id, s.pending ?? null);
+      if (s.title && GENERIC.test(s.title)) void this.nameSide(s.id);
       // What the card says comes from the transcript (the list has no last line): once per new answer or question.
       const key = `${state}:${s.updatedAt ?? 0}`;
       if ((state === "replied" || state === "waiting") && this.digested.get(s.id) !== key) {
@@ -110,11 +114,34 @@ export class T3Harness implements Harness {
         void this.digest(s.id);
       }
       // The list only carries a shortened last line.
-      this.update(s.id, { state, ...(s.title ? { title: s.title } : {}), where: whereOf(s.project?.path), ...(s.side && s.parent ? { parent: `${this.id}~${s.parent}`, side: true } : {}), ...(s.updatedAt ? { activeAt: s.updatedAt } : {}), ...(s.preview ? { preview: s.preview.slice(0, 200) } : {}), ...(state === "replied" && s.preview ? { lastAnswer: s.preview } : {}) } as Partial<SessionRecord>);
+      this.update(s.id, { state, ...(s.title && !GENERIC.test(s.title) ? { title: s.title } : {}), where: whereOf(s.project?.path), ...(s.side && s.parent ? { parent: `${this.id}~${s.parent}`, side: true } : {}), ...(s.updatedAt ? { activeAt: s.updatedAt } : {}), ...(s.preview ? { preview: s.preview.slice(0, 200) } : {}), ...(state === "replied" && s.preview ? { lastAnswer: s.preview } : {}) } as Partial<SessionRecord>);
     }
+    void this.sweep(new Set(d.sessions.map((x) => x.id)));
   }
 
   private digested = new Map<string, string>();
+  private goneChecked = new Map<string, number>();
+  private named = new Set<string>();
+
+  /** Jeff's T3 sessions whose thread is missing from the list: archived once T3 itself says the thread is
+   *  deleted (missing alone can mean old). Each is asked at most once an hour. */
+  private async sweep(listed: Set<string>) {
+    for (const id of this.known) {
+      if (listed.has(id) || Date.now() - (this.goneChecked.get(id) ?? 0) < 3600_000) continue;
+      this.goneChecked.set(id, Date.now());
+      const d = await this.get(`/gone?id=${encodeURIComponent(id)}`).catch(() => null);
+      if (d?.gone) this.update?.(id, { archived: true } as Partial<SessionRecord>);
+    }
+  }
+
+  /** T3 names a side chat just "Side chat": Jeff names it by what Alex asked in it instead. */
+  private async nameSide(native: string) {
+    if (this.named.has(native)) return;
+    this.named.add(native);
+    const d = await this.get(`/digest?id=${encodeURIComponent(native)}`).catch(() => null);
+    const q = String(d?.first ?? "").replace(/\s+/g, " ").trim();
+    if (q) this.update?.(native, { title: q.length > 70 ? q.slice(0, 70).replace(/\s\S*$/, "") + " …" : q } as Partial<SessionRecord>);
+  }
   private asks = new Map<string, string>();
 
   /** T3's last words, its open question and a status line (PR, checks) into the session record. */
