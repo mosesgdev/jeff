@@ -297,11 +297,15 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
             <span className="rd-i4">/</span>
           </>
         )}
-        <span className="rd-tr" style={{ fontSize: 14, fontWeight: 500 }}>
+        <span className="rd-tr rd-ses-title" title={s?.title}>
           {s?.title ?? "Session"}
         </span>
-        {s && <State s={{ ...s, state: waiting ? "waiting" : running ? "running" : replied ? "replied" : s.state }} />}
-        <span className="rd-sp" />
+        {s && (
+          <span className="rd-ses-st">
+            <State s={{ ...s, state: waiting ? "waiting" : running ? "running" : replied ? "replied" : s.state }} />
+          </span>
+        )}
+        <span className="rd-ses-acts">
         {/* Open a pane; once one is open, its own toolbar switches and closes. */}
         {s && !panes.pane.show && hasShell && <IconButton icon="web" label="Browser neben der Session" onClick={() => panes.open("browser")} />}
         {s && !panes.pane.show && <IconButton icon="term" label="Terminal neben der Session" onClick={() => panes.open("terminal")} />}
@@ -315,6 +319,7 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
             Wieder öffnen
           </Button>
         )}
+        </span>
         {ctx.node}
       </div>
           </div>

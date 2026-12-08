@@ -1582,6 +1582,39 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
   align-items: center;
   gap: 10px;
 }
+/* One line: the title gives way (ellipsis by CSS), the state never wraps, the actions stay one group on the right. */
+.rd .rd-ses-title {
+  flex: 0 1 auto;
+  min-width: 0;
+  font-size: 14px;
+  font-weight: 600;
+}
+.rd .rd-ses-st {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  white-space: nowrap;
+}
+.rd .rd-ses-acts {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: auto;
+}
+/* every action in one style: same height, colour and icon size as "Erledigt" */
+.rd .rd-ses-acts > .rd-ib {
+  width: var(--h);
+  height: var(--h);
+  color: var(--ink2);
+}
+/* the last action's visible edge (text or icon) ends on the reading column's right edge, as the title starts on its left */
+.rd .rd-ses-acts > .rd-btn:last-child {
+  margin-right: calc(-1 * var(--s3));
+}
+.rd .rd-ses-acts > .rd-ib:last-child {
+  margin-right: calc((14px - var(--h)) / 2);
+}
 /* Composers sit on the bottom line: an empty meta row under the pill takes no room; a Bereich's page
    (channel view) has no bottom padding under its composer. */
 .rd .rd-cw > .rd-meta:empty {
