@@ -7,7 +7,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 
 process.env.JEFF_DATA = mkdtempSync(join(tmpdir(), "jeff-test-"));
-const { _testSeed, _testReport, _testNamer, nameSession, renameSession, sessionList, startSession } = await import("./index.ts");
+const { _testSeed, _testReport, _testNamer, backfillTitles, nameSession, renameSession, sessionList, startSession } = await import("./index.ts");
 const { cleanTitle, isPlaceholder, titleSourceOf } = await import("./titles.ts");
 const { gatewayClient } = await import("../hermes/client.ts");
 const { HermesHarness } = await import("./hermes.ts");
@@ -118,4 +118,23 @@ test("Hermes: no placeholder title on session.create, Hermes' own title comes ba
   await new Promise((r) => setTimeout(r, 20));
   assert.equal(get(f.id).title, "Onboarding Müller");
   assert.equal(get(f.id).titleSource, "user");
+});
+
+test("backfill: only a placeholder that is still there is replaced, and a second run changes nothing", () => {
+  seed("b1", "Bitte schau dir den");
+  seed("b2", "Onboarding Müller", "user");
+  seed("b3", "Bitte prüf", "derived");
+  _testReport("fake", "b3", { title: "Inzwischen umbenannt", titleSource: "user" });
+  const plan = [
+    { id: "fake~b1", old: "Bitte schau dir den", title: "Login-Bug auf iOS" },
+    { id: "fake~b2", old: "Onboarding Müller", title: "Org für Müller" },
+    { id: "fake~b3", old: "Bitte prüf", title: "PR prüfen" },
+    { id: "fake~gone", old: "x", title: "y" },
+  ];
+  assert.deepEqual(backfillTitles(plan), { "fake~b1": "set", "fake~b2": "changed", "fake~b3": "changed", "fake~gone": "missing" });
+  assert.equal(get("fake~b1").title, "Login-Bug auf iOS");
+  assert.equal(get("fake~b1").titleSource, "llm");
+  assert.equal(get("fake~b2").title, "Onboarding Müller");
+  assert.equal(get("fake~b3").title, "Inzwischen umbenannt");
+  assert.deepEqual(backfillTitles(plan.slice(0, 1)), { "fake~b1": "done" });
 });

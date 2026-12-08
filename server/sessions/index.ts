@@ -546,6 +546,21 @@ export async function renameSession(id: string, title: string) {
   return file.value.sessions[id];
 }
 
+/** The one-time title backfill (scripts/backfill-titles.ts --apply): each session gets the model's title
+ *  only while it still has the placeholder the plan saw and no title of a model or of Alex. Run twice, the
+ *  second run changes nothing. */
+export function backfillTitles(plan: { id: string; old: string; title: string }[]) {
+  const results: Record<string, "set" | "done" | "changed" | "missing"> = {};
+  for (const x of plan) {
+    const s = file.value.sessions[x.id];
+    if (!s) results[x.id] = "missing";
+    else if (s.title === x.title && s.titleSource === "llm") results[x.id] = "done";
+    else if (s.title !== x.old || rankOf(s.titleSource) > 0 || !x.title?.trim()) results[x.id] = "changed";
+    else update(s.harness, s.native, { title: x.title.trim(), titleSource: "llm" }), (results[x.id] = "set");
+  }
+  return results;
+}
+
 /** A session and its harness (404 when Jeff does not know it). */
 export function byId(id: string) {
   const s = file.value.sessions[id];
@@ -594,6 +609,13 @@ export function sessionRoutes() {
     if (!s) return { ok: false };
     await turnReported(s, !!b.running);
     return { ok: true };
+  });
+
+  /** The one-time title backfill's write step (dry run and plan: scripts/backfill-titles.ts). */
+  route("POST", "/api/sessions/titles/backfill", async (req) => {
+    const b = await req.body();
+    if (!Array.isArray(b.plan)) throw new HttpError(400, "plan: [{ id, old, title }]");
+    return { results: backfillTitles(b.plan.filter((x: any) => typeof x?.id === "string" && typeof x.old === "string" && typeof x.title === "string")) };
   });
 
   /** Alex renames a session. */
