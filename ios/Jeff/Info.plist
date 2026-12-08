@@ -35,6 +35,10 @@
 	<string>Damit du Jeff ein Foto schicken kannst.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Damit du mit GPT Live mit Jeff sprechen kannst.</string>
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>audio</string>
+	</array>
 	<key>UILaunchScreen</key>
 	<dict/>
 	<key>UISupportedInterfaceOrientations</key>
