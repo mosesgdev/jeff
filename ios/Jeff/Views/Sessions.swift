@@ -95,7 +95,7 @@ struct SessionRow: View {
     let area = store.area(session.area)
     let color = areaColor(area, in: store.config?.areas ?? [])
     HStack(alignment: .top, spacing: 10) {
-      StateDot(state: session.state, area: color).padding(.top, 6)
+      StateDot(state: session.state, area: color).frame(width: 10, height: 10).padding(.top, 5).accessibilityHidden(true)
       VStack(alignment: .leading, spacing: 3) {
         HStack {
           Text(session.title).font(T.rowTitle).foregroundStyle(T.ink).lineLimit(1)
@@ -108,7 +108,7 @@ struct SessionRow: View {
         HStack(spacing: 6) {
           if showArea { if let area { Swatch(color: color); Text(area.label) } else { Text("Jeff") }; Text("·") }
           WhoBadge(t3: session.isT3)
-          Text(session.state.word).foregroundStyle(session.needsYou ? T.blue : T.ink2)
+          Text(session.state == .running ? "arbeitet" : session.state.word).foregroundStyle(session.needsYou ? T.blue : T.ink2)
         }
         .font(T.meta).foregroundStyle(T.ink2)
       }
