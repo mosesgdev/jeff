@@ -58,22 +58,24 @@ function vault(copy: VaultCopy, answer: { secret: string } | { values: Record<st
   const notesPlain = [copy.note, `Abgelegt aus Jeff (T3-Secret-Karte), ${new Date().toLocaleString("de-AT")}`].filter(Boolean).join("\n\n");
   const item =
     "secret" in answer
-      ? { title: copy.title, notesPlain, fields: [{ id: "credential", type: "CONCEALED", label: "credential", value: answer.secret }] }
+      ? { title: copy.title, fields: [{ id: "notesPlain", type: "STRING", purpose: "NOTES", label: "notesPlain", value: notesPlain }, { id: "credential", type: "CONCEALED", label: "credential", value: answer.secret }] }
       : {
           title: copy.title,
-          notesPlain,
-          fields: Object.entries(answer.values).map(([name, value]) => {
+          fields: [{ id: "notesPlain", type: "STRING", purpose: "NOTES", label: "notesPlain", value: notesPlain }, ...Object.entries(answer.values).map(([name, value]) => {
             const f = copy.fields?.find((x) => x.name === name);
             const label = f?.label ?? name;
             if (/^(user(name)?|e-?mail|login)$/i.test(name)) return { id: "username", type: "STRING", purpose: "USERNAME", label: "username", value };
             if (/^pass(word)?$/i.test(name)) return { id: "password", type: "CONCEALED", purpose: "PASSWORD", label: "password", value };
             return { id: name, type: f?.secret === false ? "STRING" : "CONCEALED", label, value };
-          }),
+          })],
         };
   const env: NodeJS.ProcessEnv = { ...process.env, PATH };
   delete env.OP_SERVICE_ACCOUNT_TOKEN; // Alex's account via the app, never the service account
   return new Promise((ok, no) => {
-    const p = execFile(OP, ["item", "create", "--account", OP_ACCOUNT, "--vault", OP_VAULT, "--category", "secret" in answer ? "API Credential" : "Login", "--format", "json", "-"], { env, timeout: 120_000, maxBuffer: 4 << 20 }, (err, stdout, stderr) => {
+    // `op` reads a template only from a real pipe; Node gives a child a socket, hence `cat |`. Arguments stay
+    // positional ("$@"); the value only travels on stdin.
+    const args = ["item", "create", "--account", OP_ACCOUNT, "--vault", OP_VAULT, "--category", "secret" in answer ? "API Credential" : "Login", "--format", "json", "-"];
+    const p = execFile("/bin/sh", ["-c", `cat | exec "$0" "$@"`, OP, ...args], { env, timeout: 120_000, maxBuffer: 4 << 20 }, (err, stdout, stderr) => {
       if (err) return no(new Error(`1Password: ${String(stderr).split("\n").filter((l) => l.trim()).slice(-1)[0] ?? err.message}`.slice(0, 300)));
       try {
         ok({ id: String(JSON.parse(stdout).id) });
