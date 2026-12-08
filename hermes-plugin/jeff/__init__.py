@@ -96,6 +96,25 @@ SCHEMAS = {
         "description": "Send a follow-up or an answer to one of this session's sub-sessions (its next turn). Its next answer comes back here by itself.",
         "parameters": {"type": "object", "properties": {"session": {"type": "string"}, "text": {"type": "string", "description": "what to tell it, self-contained"}}, "required": ["session", "text"]},
     },
+    "jeff_publish_artifact": {
+        "name": "jeff_publish_artifact",
+        "description": (
+            "Publish a self-contained HTML file as a real Claude artifact (claude.ai, private to Alex' account) and get its link. "
+            "Write the file to ~/.hermes/cache/artifacts/ first: all CSS/JS inline, a <title> (it names the artifact), a plain file "
+            "name (letters, digits, - _ .), e.g. angebot-muster.html. For a new version of an artifact pass its url "
+            "(updates it in place, same link). Then put ::artifact{url=\"<link>\" title=\"<title>\"} under your answer: Jeff shows it "
+            "as a card that opens in the browser pane. Takes up to three minutes; one publish at a time (busy = try again shortly)."
+        ),
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "path": {"type": "string", "description": "absolute path of the .html file, inside ~/.hermes/cache/artifacts/"},
+                "icon": {"type": "string", "enum": ["document", "chart", "calendar", "map", "code", "image", "table", "slides", "mail", "web"]},
+                "url": {"type": "string", "description": "the artifact's claude.ai link, only to update an existing artifact"},
+            },
+            "required": ["path"],
+        },
+    },
     "jeff_whatsapp_chats": {
         "name": "jeff_whatsapp_chats",
         "description": "Find Alex' WhatsApp chats by name, number or group name (newest first). Read-only; Alex sends from Jeff himself.",
@@ -146,6 +165,11 @@ def jeff_session_send(args: dict, **kwargs) -> str:
     return _out(_call("POST", f"/api/agent/sessions/{sid}/send", {"caller": caller, "text": args.get("text", "")}))
 
 
+def jeff_publish_artifact(args: dict, **kwargs) -> str:
+    body = {k: args.get(k) for k in ("path", "icon", "url") if args.get(k)}
+    return _out(_call("POST", "/api/agent/artifacts/publish", body, timeout=240))
+
+
 def jeff_whatsapp_chats(args: dict, **kwargs) -> str:
     q = {"q": args.get("query") or "", "limit": str(args.get("limit") or 20)}
     return _out(_call("GET", "/api/agent/wa/chats?" + urllib.parse.urlencode(q), timeout=30))
@@ -162,6 +186,7 @@ HANDLERS = {
     "jeff_sessions": jeff_sessions,
     "jeff_session_status": jeff_session_status,
     "jeff_session_send": jeff_session_send,
+    "jeff_publish_artifact": jeff_publish_artifact,
     "jeff_whatsapp_chats": jeff_whatsapp_chats,
     "jeff_whatsapp_read": jeff_whatsapp_read,
 }

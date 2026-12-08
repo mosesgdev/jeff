@@ -9,6 +9,7 @@ import type { IncomingMessage } from "node:http";
 import { config, dataPath } from "../core/config.ts";
 import { HttpError, need, route } from "../core/http.ts";
 import { agentChats, agentMessages } from "../whatsapp/index.ts";
+import { publishArtifact } from "../hermes/publish.ts";
 import { adoptHermes, byId, markRunning, sessionList, startSession } from "./index.ts";
 import { sessionKey, type SessionRecord } from "./types.ts";
 
@@ -42,6 +43,12 @@ function childOf(caller: string, id: string) {
 export function agentRoutes() {
   token();
   const r = (method: string, path: string, fn: Parameters<typeof route>[2]) => route(method, path, async (req, res) => (authorize(req), fn(req, res)));
+
+  /** A Claude artifact from an HTML file the agent wrote (server/hermes/publish.ts); with url, an update in place. */
+  r("POST", "/api/agent/artifacts/publish", async (req) => {
+    const b = await req.body();
+    return publishArtifact({ path: need(b.path, "path"), icon: b.icon, url: typeof b.url === "string" && b.url ? b.url : undefined });
+  });
 
   r("GET", "/api/agent/areas", () => ({ areas: config().areas.map((a) => ({ id: a.id, label: a.label, t3: a.t3 ? { repo: a.t3.folder.split("/").pop(), base: a.t3.worktree ?? null } : null })) }));
 

@@ -2,9 +2,10 @@
 //   ::view{name="buzz" channel="…" thread="…" from="…" text="…"}   a Buzz message or thread
 //   ::view{name="mail" from="…" text="…"}                            a mail
 //   ::browser{url="https://…" title="…"}                             a web page
-//   ::artifact{path="/abs" kind="…" title="…" version="…"}          a file the agent made: a card (Artifact.tsx)
+//   ::artifact{url="https://claude.ai/artifact/…" title="…"}         a Claude artifact: a card (Artifact.tsx)
 //   MEDIA:/abs/path                                                  a file Hermes made (Hermes' convention)
 // Directives become rows under the text, like sources; MEDIA files and artifacts show where they stand.
+// A line that is only a claude.ai artifact link is a card too (lib/answer.ts).
 import { createContext, memo, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import ReactMarkdown, { type Components } from "react-markdown";

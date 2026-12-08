@@ -23,7 +23,7 @@ import { unqueueT3, answerSecretT3, approveT3, respondT3, useT3Session, useT3Wor
 import { useSessionAgents } from "../../lib/context.ts";
 import { SessionSide, T3Side, teamOf, type SessionFile, type TeamRow } from "./Side.tsx";
 import { SessionPane, usePanes } from "./SessionPane.tsx";
-import { ArtifactContext, HERMES_SRC, artifactUrl, t3Src } from "./chat/Artifact.tsx";
+import { ArtifactContext, openArtifactTab } from "./chat/Artifact.tsx";
 import { artifactsIn, type Artifact } from "../../lib/answer.ts";
 
 const WRITES = /^(write_file|create_file|patch|edit_file|str_replace|apply_patch|file_write|write)$/;
@@ -214,13 +214,12 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
     [chat?.msgs, pr?.number, pr?.url],
   );
   const mediaSrc = useMemo(() => (t3 ? (src: string) => `/api/sessions/${encodeURIComponent(id)}/file?path=${encodeURIComponent(src)}` : null), [t3, id]);
-  // Files the agent made (::artifact cards, lib/answer.ts): newest first, for the side column and the pane.
+  // The Claude artifacts of this session (claude.ai links, lib/answer.ts), newest first, for the side column.
   const artifacts = useMemo(() => artifactsIn(ownMsgs.filter((m) => m.role === "assistant").flatMap((m) => [m.text, ...(m.parts ?? []).flatMap((x) => (x.t === "text" ? [x.text] : []))])), [ownMsgs]);
-  const artSrc = useMemo(() => (t3 ? t3Src(id) : HERMES_SRC), [t3, id]);
-  // An artifact opens in the browser pane (as T3 shows its artifacts in a browser); outside the Mac app, a tab.
+  // An artifact opens in the browser pane, as T3 shows artifacts in a browser; outside the Mac app, a tab.
   const openUrl = panes.openUrl;
-  const openArtifact = useMemo(() => (hasShell ? (a: Artifact) => openUrl(artifactUrl(a, artSrc)) : undefined), [hasShell, openUrl, artSrc]);
-  const artCtx = useMemo(() => ({ src: artSrc, open: openArtifact }), [artSrc, openArtifact]);
+  const openArtifact = useMemo(() => (hasShell ? (a: Artifact) => openUrl(a.url) : openArtifactTab), [hasShell, openUrl]);
+  const artCtx = useMemo(() => ({ open: openArtifact }), [openArtifact]);
   // A subagent's first turn is its brief (CONTEXT/TASK); the goal already heads the view.
   const msgs: ChatMsg[] = peek ? (peekChat?.msgs ?? []).filter((m, i) => !(i === 0 && m.role === "user")) : ownMsgs;
   const live = chat ? chat.state : null;
@@ -471,7 +470,7 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
             onSession={(sid) => onSession?.(sid)}
             actions={actions}
             artifacts={artifacts}
-            onArtifact={(a) => (artSrc.reach && !artSrc.reach(a) ? info("Die Datei liegt nur auf dem Mac der Session.") : openArtifact ? openArtifact(a) : window.open(artSrc.file(a.path), "_blank", "noreferrer"))}
+            onArtifact={openArtifact}
           />
         )}
         {hermes && side && (
@@ -487,7 +486,7 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
             onSession={(sid) => onSession?.(sid)}
             actions={actions}
             artifacts={artifacts}
-            onArtifact={(a) => (artSrc.reach && !artSrc.reach(a) ? info("Die Datei liegt nur auf dem Mac der Session.") : openArtifact ? openArtifact(a) : window.open(artSrc.file(a.path), "_blank", "noreferrer"))}
+            onArtifact={openArtifact}
           />
         )}
       </div>

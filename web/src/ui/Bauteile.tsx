@@ -6,9 +6,8 @@ import type { Artifact } from "../lib/answer.ts";
 import { AreaLine, Avatar, Button, Card, CardBody, CardFoot, CardHead, Chip, Composer, Dot, Field, Icon, IconButton, JeffAvatar, JeffStatic, Kbd, LinkButton, Logo, Menu, MenuItem, Range, Row, Segmented, Swatch, Switch, Tabs, Tag, Toast, WorkDot } from "./ui.tsx";
 
 const LAB = ["Ruhe", "Hover", "Gedrückt", "Fokus", "Aus"];
-// Artifact cards with a fixed state (no server call): a PDF, a draft, a spreadsheet, a missing file.
-const ART: Artifact = { path: "/bauteile/angebot-muster-v2.pdf", kind: "document", title: "Angebot Muster Immobilien", version: "v2", draft: false, ext: "pdf" };
-const ART_INFO = { size: 48 * 1024, mtime: new Date(2026, 11, 8, 20, 31).getTime(), type: "application/pdf" };
+// A Claude artifact card (a claude.ai link); the Bauteile page never opens it.
+const ART: Artifact = { url: "https://claude.ai/artifact/bauteile0", id: "bauteile0", kind: "document", title: "Angebot Muster Immobilien" };
 const ST = ["", "is-h", "is-a", "is-f"];
 
 function States({ make }: { make: (cls: string, disabled: boolean) => ReactNode }) {
@@ -133,18 +132,10 @@ function Column({ dark }: { dark: boolean }) {
         <div className="rd-col" style={{ gap: 4, width: "100%" }}>
           {LAB.map((l, i) => (
             <div className="rd-bts" key={l} style={{ alignItems: "stretch" }}>
-              <ArtifactCard a={ART} state={ART_INFO} className={ST[i]} disabled={i === 4} />
+              <ArtifactCard a={i === 1 ? { ...ART, kind: "site", title: "Landingpage Muster" } : ART} className={ST[i]} disabled={i === 4} />
               <span className="rd-btk">{l}</span>
             </div>
           ))}
-          <div className="rd-bts" style={{ alignItems: "stretch" }}>
-            <ArtifactCard a={{ ...ART, draft: true }} state={ART_INFO} />
-            <span className="rd-btk">Entwurf</span>
-          </div>
-          <div className="rd-bts" style={{ alignItems: "stretch" }}>
-            <ArtifactCard a={{ ...ART, path: "/bauteile/seite.html", kind: "site", title: "Landingpage Entwurf", version: "", ext: "html" }} state="missing" />
-            <span className="rd-btk">Nicht erreichbar</span>
-          </div>
         </div>
       </R>
       <R n="Zeile">

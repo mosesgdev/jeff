@@ -1,5 +1,5 @@
-/* Artifacts (views/chat/Artifact.tsx): the card in the chat and the row in the side column; the file
-   itself opens in the browser pane. Tokens only; neutral, a draft in the tint (DESIGN.md §2.4, §6). */
+/* Claude artifacts (views/chat/Artifact.tsx): the card in the chat; the artifact itself opens on claude.ai
+   in the browser pane. Tokens only, neutral (DESIGN.md §6). */
 
 /* ---------- the card ---------- */
 .rd .rd-art {
@@ -87,21 +87,6 @@
 .rd .rd-art-acts .rd-ib:hover {
   color: var(--ink);
 }
-/* Entwurf: proposed, not yet his. */
-.rd .rd-art-draft {
-  flex: none;
-  display: inline-flex;
-  align-items: center;
-  height: 20px;
-  padding: 0 7px;
-  border-radius: var(--r-full);
-  background: var(--tint);
-  box-shadow: inset 0 0 0 1px var(--tint-line);
-  font-size: var(--t-micro);
-  font-weight: 500;
-  color: var(--ink2);
-}
-
 /* The type tile: a sheet with a folded corner, three text lines, the extension in mono. */
 .rd .rd-art-tile {
   position: relative;
@@ -143,30 +128,4 @@
   letter-spacing: 0.02em;
   text-transform: uppercase;
   color: var(--ink2);
-}
-.rd .rd-art-tile.pic > img {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
-.rd .rd-art-tile.pic > b,
-.rd .rd-art-tile.pic::before {
-  display: none;
-}
-
-/* ---------- the side column row ---------- */
-.rd .rd-sc-ext {
-  flex: none;
-  width: 30px;
-  font-size: 10px;
-  text-transform: uppercase;
-  color: var(--ink3);
-}
-.rd .rd-sc-draft {
-  padding: 0 6px;
-  border-radius: var(--r-full);
-  background: var(--tint);
-  box-shadow: inset 0 0 0 1px var(--tint-line);
 }

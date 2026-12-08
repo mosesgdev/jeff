@@ -16,7 +16,7 @@ import type { Item } from "../eingang/model.ts";
 import { info } from "../eingang/store.ts";
 import { cx, Dot, Icon, JeffAvatar, Logo, type IconName, type JeffMode } from "../ui.tsx";
 import type { CtxItem } from "../ContextMenu.tsx";
-import { KIND_LABEL, type Artifact } from "../../lib/answer.ts";
+import { kindLabel, type Artifact } from "../../lib/answer.ts";
 
 const hhmm = (ms: number) => new Date(ms).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" });
 const dur = (s: number) => (s < 60 ? `${Math.round(s)} s` : s < 3600 ? `${Math.round(s / 60)} min` : `${(s / 3600).toFixed(1).replace(".", ",")} h`);
@@ -334,7 +334,7 @@ export function teamOf(stored: StoredAgent[], live: LiveAgent[]): TeamRow[] {
 
 export type SessionFile = { path: string; name: string; how: "geschrieben" | "gelesen" | "angehängt" | "erstellt" };
 
-/** The files the agent made in this session (artifact cards), newest first; a click opens one in the pane. */
+/** The Claude artifacts of this session, newest first; a click opens one in the browser pane. */
 function ArtifactsCard({ list, onOpen }: { list: Artifact[]; onOpen?: (a: Artifact) => void }) {
   if (!list.length) return null;
   return (
@@ -345,19 +345,17 @@ function ArtifactsCard({ list, onOpen }: { list: Artifact[]; onOpen?: (a: Artifa
       max={12}
       open={list.length <= 4}
       render={(a) => (
-        <button key={a.path + a.version} type="button" className="rd-sc-row" data-tip={a.path} onClick={() => onOpen?.(a)}>
-          <span className="rd-sc-ext rd-mono">{(a.ext || "datei").slice(0, 4)}</span>
+        <button key={a.id} type="button" className="rd-sc-row" data-tip={a.url} onClick={() => onOpen?.(a)}>
+          <Icon name="artifact" size={13} />
           <span className="rd-tr rd-sp">{a.title}</span>
-          {a.draft ? <span className="rd-sc-t rd-sc-draft">Entwurf</span> : <span className="rd-sc-t">{a.version || KIND_LABEL[a.kind]}</span>}
+          <span className="rd-sc-t">{kindLabel(a.kind)}</span>
         </button>
       )}
     />
   );
 }
 
-export function SessionSide({ agent, mode, state, team, files: allFiles, earlier, peek, onPeek, onSession, actions = [], artifacts = [], onArtifact }: { agent: string; mode: JeffMode; state: string; team: TeamRow[]; files: SessionFile[]; earlier: Session[]; peek: string | null; onPeek: (r: TeamRow | null) => void; onSession: (id: string) => void; actions?: CtxItem[]; artifacts?: Artifact[]; onArtifact?: (a: Artifact) => void }) {
-  // An artifact shows once, in its own card, not again under Dateien.
-  const files = allFiles.filter((f) => !artifacts.some((a) => a.path === f.path));
+export function SessionSide({ agent, mode, state, team, files, earlier, peek, onPeek, onSession, actions = [], artifacts = [], onArtifact }: { agent: string; mode: JeffMode; state: string; team: TeamRow[]; files: SessionFile[]; earlier: Session[]; peek: string | null; onPeek: (r: TeamRow | null) => void; onSession: (id: string) => void; actions?: CtxItem[]; artifacts?: Artifact[]; onArtifact?: (a: Artifact) => void }) {
   const running = team.filter((t) => t.state === "running").length;
   return (
     <aside className="rd-side" aria-label="Session">

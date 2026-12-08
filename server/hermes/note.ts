@@ -1,9 +1,7 @@
 // The hidden note Jeff adds to every turn the app submits. It tells the agent what this window can
 // render and in which Bereich the session sits. The page strips it from shown messages (same marker).
-import { homedir } from "node:os";
-import { join } from "node:path";
 import { config } from "../core/config.ts";
-import { ARTIFACTS } from "./media.ts";
+import { ARTIFACT_DIR } from "./publish.ts";
 
 export const NOTE_MARKER = "\n\n[Jeff · App]\n";
 
@@ -18,7 +16,7 @@ export function displayNote(area?: string): string {
     `::view{name="buzz" channel="<Kanal>" thread="<64-stellige Root-ID, optional>" from="<Absender>" text="<eine Zeile>"}`,
     `::view{name="mail" from="<Absender>" text="<Betreff>"}`,
     `::browser{url="https://…" title="<Seitentitel>"}`,
-    `Dateien, die du für ${user} erzeugst (Dokument, Präsentation, Tabelle, Webseite, Bild, PDF), legst du in ${area ? join(ARTIFACTS, area.replace(/[^\w-]+/g, "_")) : join(homedir(), ".hermes/cache/artifacts")}/ ab und hängst je eine Zeile an: ::artifact{path="/absoluter/pfad" kind="document|presentation|spreadsheet|site|image|pdf|email" title="<Titel>" version="<v2, optional>"}; eine neue Fassung bekommt einen neuen Dateinamen und die nächste Version.`,
+    `Soll ${user} etwas zum Ansehen bekommen (Dokument, Angebot, Präsentation, Tabelle, Seite, Übersicht), mach daraus ein Claude-Artefakt: schreib eine eigenständige HTML-Datei (alles inline, mit <title>, Dateiname nur aus Buchstaben, Ziffern, - _ .) nach ${ARTIFACT_DIR}/, veröffentliche sie mit dem Tool jeff_publish_artifact (für eine neue Fassung mit url = Link des Artefakts) und setz darunter ::artifact{url="<Link>" title="<Titel>" kind="document|presentation|spreadsheet|site|dashboard"}. Keine selbst gehosteten HTML-Dateien.`,
     `Keine doppelten Anführungszeichen in Werten, nie in Codeblöcken. Nichts in ${user}s Namen senden ohne sein ausdrückliches Ja.`,
     `Diese Session ist privat. Schreib nie selbst in Buzz, Mail oder WhatsApp (kein buzz-CLI, kein Tool), auch nicht als ${c.agent.name || "Jeff"}, ausser ${user} sagt es dir in dieser Session für genau diesen Text. Sonst entwirf die Nachricht, ${user} sendet sie selbst.`,
     `Diese Notiz kommt von der App, nicht von ${user}.`,
