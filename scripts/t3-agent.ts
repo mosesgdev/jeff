@@ -58,10 +58,9 @@ function vault(copy: VaultCopy, answer: { secret: string } | { values: Record<st
   const notesPlain = [copy.note, `Abgelegt aus Jeff (T3-Secret-Karte), ${new Date().toLocaleString("de-AT")}`].filter(Boolean).join("\n\n");
   const item =
     "secret" in answer
-      ? { title: copy.title, category: "API_CREDENTIAL", notesPlain, fields: [{ id: "credential", type: "CONCEALED", label: "credential", value: answer.secret }] }
+      ? { title: copy.title, notesPlain, fields: [{ id: "credential", type: "CONCEALED", label: "credential", value: answer.secret }] }
       : {
           title: copy.title,
-          category: "LOGIN",
           notesPlain,
           fields: Object.entries(answer.values).map(([name, value]) => {
             const f = copy.fields?.find((x) => x.name === name);
@@ -74,7 +73,7 @@ function vault(copy: VaultCopy, answer: { secret: string } | { values: Record<st
   const env: NodeJS.ProcessEnv = { ...process.env, PATH };
   delete env.OP_SERVICE_ACCOUNT_TOKEN; // Alex's account via the app, never the service account
   return new Promise((ok, no) => {
-    const p = execFile(OP, ["item", "create", "--account", OP_ACCOUNT, "--vault", OP_VAULT, "--format", "json", "-"], { env, timeout: 120_000, maxBuffer: 4 << 20 }, (err, stdout, stderr) => {
+    const p = execFile(OP, ["item", "create", "--account", OP_ACCOUNT, "--vault", OP_VAULT, "--category", "secret" in answer ? "API Credential" : "Login", "--format", "json", "-"], { env, timeout: 120_000, maxBuffer: 4 << 20 }, (err, stdout, stderr) => {
       if (err) return no(new Error(`1Password: ${String(stderr).split("\n").filter((l) => l.trim()).slice(-1)[0] ?? err.message}`.slice(0, 300)));
       try {
         ok({ id: String(JSON.parse(stdout).id) });
