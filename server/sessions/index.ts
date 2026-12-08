@@ -195,6 +195,14 @@ function fromHarness(harness: string, native: string, patch: Partial<SessionReco
   // Done in T3 (settled there): done in Jeff too, once. Reopening in Jeff unsettles it in T3.
   const { settled, ...p0 } = patch;
   patch = p0;
+  // Worked on again after Alex closed it (a watcher or a scheduled run woke it): open again, and unsettle it
+  // in T3 so its "settled" does not close it right away. Only a run counts; a visit or an archive in T3 also
+  // moves its time, but never starts one.
+  if (s?.closedAt && s.state === "done" && (patch.state === "running" || patch.state === "waiting") && (patch.activeAt ?? 0) > s.closedAt + 10_000) {
+    update(harness, native, patch);
+    mirror(s, { type: "unsettle" });
+    return;
+  }
   if (settled && s && !s.closedAt && s.state !== "running" && s.state !== "waiting") patch = { ...patch, state: "done", closedAt: Date.now() };
   else if (settled && s?.closedAt) delete patch.state;
   if (s?.state === "done" && s.closedAt) {
