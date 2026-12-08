@@ -12,7 +12,7 @@ import { fileRef, fresh, upload } from "../../lib/attach.ts";
 import { askAndWait, type Attachment } from "../../lib/hermes.ts";
 import { startSession } from "../data.ts";
 import { info } from "../eingang/store.ts";
-import { Button, Composer, Dot, Icon, IconButton, Logo, Menu, MenuItem, Swatch, cx } from "../ui.tsx";
+import { Button, Composer, Dot, Icon, IconButton, Logo, Menu, MenuItem, Spinner, Swatch, cx } from "../ui.tsx";
 
 export const harnessLabel = (s: Session) => hl(s.harness);
 export const isT3 = (s: Session | null | undefined) => !!s?.harness.startsWith("t3");
@@ -141,10 +141,11 @@ export function Bereich({ area, areas, sessions, agent, fromEingang, onSession, 
   const row = (s: Session) => (
           <Fragment key={s.id}>
           <button type="button" className={"rd-run" + (s.id === open ? " on" : "")} aria-current={s.id === open || undefined} onClick={() => onSession(s.id)} onContextMenu={(e) => ctx.show(e, menu(s))}>
-            <Dot kind={s.state === "waiting" || s.state === "replied" ? "b" : "g"} />
+            {s.state === "running" ? <Spinner /> : <Dot kind={s.state === "waiting" || s.state === "replied" ? "b" : undefined} />}
             <span className={"rd-tr" + (narrow ? " rd-sp" : "")} style={narrow ? undefined : { flex: "none", maxWidth: 280 }}>
               {s.title}
             </span>
+            {!narrow && s.state === "running" && <span className="rd-spin-l">arbeitet</span>}
             {!narrow && (
               <span className="rd-tr rd-sp" style={{ color: "var(--ink3)" }}>
                 {cleanPreview(s.preview)}
@@ -381,7 +382,7 @@ function HarnessPick({ areas, scratch, value, onChange }: { areas: AreaLook[]; s
   );
 }
 
-const KID_STATE: Record<Session["state"], string> = { idle: "bereit", running: "läuft", waiting: "wartet auf dich", replied: "fertig, beim Orchestrator", done: "erledigt", failed: "hängt fest" };
+const KID_STATE: Record<Session["state"], string> = { idle: "bereit", running: "arbeitet", waiting: "wartet auf dich", replied: "fertig, beim Orchestrator", done: "erledigt", failed: "hängt fest" };
 
 /** The sessions one session started (its workers), indented under it: state, title, PR or last line. */
 /** `narrow`: the column beside a session, where a child shows only its title and time. */
@@ -392,7 +393,7 @@ function Kids({ kids, open, narrow, onOpen, onMenu }: { kids: Session[]; open?: 
       {kids.map((k) => (
         <button key={k.id} type="button" className={"rd-run rd-kid" + (k.id === open ? " on" : "")} aria-current={k.id === open || undefined} onClick={() => onOpen(k.id)} onContextMenu={(e) => onMenu(e, k)}>
           <span className="rd-kidline" aria-hidden />
-          {k.state === "done" || k.state === "failed" ? <Icon name={k.state === "failed" ? "x" : "check"} size={12} /> : <Dot kind={k.state === "waiting" ? "b" : k.state === "replied" ? undefined : "g"} />}
+          {k.state === "done" || k.state === "failed" ? <Icon name={k.state === "failed" ? "x" : "check"} size={12} /> : k.state === "running" ? <Spinner /> : <Dot kind={k.state === "waiting" ? "b" : undefined} />}
           {isT3(k) && !narrow && <span className="rd-t3b">T3</span>}
           <span className={"rd-tr" + (narrow ? " rd-sp" : "")} style={narrow ? { fontSize: 13 } : { flex: "none", maxWidth: 240 }} title={k.title}>{k.title}</span>
           {!narrow && <span className="rd-tr rd-sp rd-i3" style={{ fontSize: 12.5 }}>

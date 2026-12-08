@@ -1,7 +1,7 @@
 // Bauteile (features.redesign): every component in every state, light and dark side by side.
 // The reference for anyone touching the redesign. Mirrors the Bauteile page of jeff-app-mockup.html v16.
 import { useState, type ReactNode } from "react";
-import { AreaLine, Avatar, Button, Card, CardBody, CardFoot, CardHead, Chip, Composer, Dot, Field, Icon, IconButton, JeffAvatar, JeffStatic, Kbd, LinkButton, Logo, Menu, MenuItem, Range, Row, Segmented, Swatch, Switch, Tabs, Tag, Toast, WorkDot } from "./ui.tsx";
+import { AreaLine, Avatar, Button, Card, CardBody, CardFoot, CardHead, Chip, Composer, Dot, Field, Icon, IconButton, JeffAvatar, JeffStatic, Kbd, LinkButton, Logo, Menu, MenuItem, Range, Row, Segmented, Spinner, Swatch, Switch, Tabs, Tag, Toast, WorkDot } from "./ui.tsx";
 
 const LAB = ["Ruhe", "Hover", "Gedrückt", "Fokus", "Aus"];
 const ST = ["", "is-h", "is-a", "is-f"];
@@ -163,6 +163,11 @@ function Column({ dark }: { dark: boolean }) {
           <WorkDot />
           Arbeitet
         </span>
+        <span className="rd-status">
+          <Spinner />
+          Session arbeitet
+        </span>
+        <Spinner label="arbeitet" />
         <span className="rd-status">
           <Dot kind="b" />
           Braucht dich

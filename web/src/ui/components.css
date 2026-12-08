@@ -1119,6 +1119,50 @@
 .rd .rd-dot.r {
   background: var(--red);
 }
+/* Spinner: "arbeitet". A dashed ring in neutral ink that turns; reduced motion makes it pulse. */
+.rd .rd-spin {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+  color: var(--ink2);
+  line-height: 1;
+}
+.rd .rd-spin > svg {
+  display: block;
+  flex: none;
+  overflow: visible;
+  animation: rd-spin 1.1s linear infinite;
+  will-change: transform;
+}
+.rd .rd-spin circle {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: butt;
+  /* 8 dashes round the ring (2πr ≈ 25.1); butt caps keep the gaps open */
+  stroke-dasharray: 1.7 1.44;
+}
+.rd .rd-spin-l {
+  font-size: var(--t-meta);
+  color: var(--ink2);
+  white-space: nowrap;
+}
+@keyframes rd-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@keyframes rd-spin-pulse {
+  50% {
+    opacity: 0.35;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .rd .rd-spin > svg {
+    animation: rd-spin-pulse 1.6s ease-in-out infinite;
+  }
+}
 .rd .rd-wdot {
   width: 7px;
   height: 7px;

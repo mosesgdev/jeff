@@ -8,7 +8,7 @@ import { post, type JeffConfig } from "../lib/api.ts";
 import { useContextMenu } from "./ContextMenu.tsx";
 import type { AreaLook } from "./areas.ts";
 import type { View } from "./nav.ts";
-import { Face, Icon, JeffAvatar, Kbd, Logo, ME_PICTURE, Menu, MenuItem, Swatch, useDismiss, type JeffMode } from "./ui.tsx";
+import { Face, Icon, JeffAvatar, Kbd, Logo, ME_PICTURE, Menu, MenuItem, Spinner, Swatch, useDismiss, type JeffMode } from "./ui.tsx";
 
 const RAIL_KEY = "jeff.rail";
 
@@ -121,7 +121,7 @@ export function Rail(p: RailProps) {
             label={a.name}
             icon={
               <Swatch color={a.color} logo={a.logo} size={a.logo ? (c ? 22 : 18) : 16} round={c && !!a.logo}>
-                {p.waiting.has(a.id) ? <i className="rd-rdot b" data-tip="Braucht dich" /> : p.running.has(a.id) ? <i className="rd-rdot" data-tip="Läuft" /> : null}
+                {p.waiting.has(a.id) ? <i className="rd-rdot b" data-tip="Braucht dich" /> : p.running.has(a.id) ? <i className="rd-rdot run" data-tip="Läuft"><Spinner size={8} /></i> : null}
               </Swatch>
             }
           />
