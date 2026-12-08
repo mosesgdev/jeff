@@ -351,6 +351,24 @@ body.shell-mac .rd .rd-ses-h :is(button, a, input) {
   background: var(--soft);
   color: var(--ink);
 }
+/* The wide list: a plain row takes the same box and insets as a "Braucht dich" card (.rd-nrow/.rd-nline),
+   so dot, title, chip and the time's right edge line up in both kinds of rows. */
+.rd .rd-pad:not(.rd-narrow) .rd-run {
+  margin: 0;
+  width: 100%;
+  padding: 0 8px 0 14px;
+  gap: 10px;
+}
+.rd .rd-pad:not(.rd-narrow) .rd-run:not(.rd-kid) > .rd-dot {
+  width: 8px;
+  height: 8px;
+}
+.rd .rd-pad:not(.rd-narrow) .rd-run.rd-kid {
+  padding-left: 34px;
+}
+.rd .rd-pad:not(.rd-narrow) .rd-kidline {
+  left: 17.5px;
+}
 /* A Bereich as the narrow list beside an open session. */
 .rd .rd-pad.rd-narrow {
   padding: 22px 18px 0;
@@ -417,7 +435,8 @@ body.shell-mac .rd .rd-ses-h :is(button, a, input) {
 }
 .rd .rd-ntime {
   flex: none;
-  min-width: 44px;
+  /* one fixed column for "jetzt", "59 Min", "13:54", "gestern", "12. Dez.": chip and time never jump */
+  min-width: 8ch;
   text-align: right;
   font: 11.5px var(--f-mono);
   color: var(--ink4);
@@ -591,6 +610,13 @@ body.shell-mac .rd .rd-ses-h :is(button, a, input) {
   font-size: 11px;
   font-weight: 400;
   color: var(--ink4);
+}
+/* the chevron has its own slot in every head, so each count ends on the same right edge */
+.rd .rd-sc-chev {
+  flex: none;
+  display: inline-flex;
+  justify-content: center;
+  width: 11px;
 }
 .rd .rd-sc-row {
   display: flex;
@@ -1500,9 +1526,10 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
 
 /* Side column: what the agents did (search field, hit snippet, session reader) */
 .rd .rd-sc-find {
-  width: 100%;
+  /* flush with the column the entries' text sits in (row padding 6px) */
+  width: calc(100% - 12px);
   min-height: 28px;
-  margin: 2px 0 4px;
+  margin: 2px 6px 4px;
   padding: 3px 8px;
   border: 0;
   border-radius: var(--r-ctl);
@@ -1519,7 +1546,8 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
   outline-offset: 0;
 }
 .rd .rd-sc-act {
-  align-items: flex-start;
+  /* the time label sits on the title's baseline (the column's first line) */
+  align-items: baseline;
 }
 .rd .rd-sc-snip {
   font-size: var(--t-meta);

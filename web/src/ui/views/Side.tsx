@@ -31,7 +31,7 @@ export function SideCard<T>({ icon, label, list, render, empty, max = 8, open: s
         <Icon name={icon} size={13} />
         <span className="rd-sp">{label}</span>
         {(count ?? list.length) ? <span className="rd-mono">{count ?? list.length}</span> : null}
-        {many && <Icon name={open ? "down" : "right"} size={11} />}
+        <span className="rd-sc-chev" aria-hidden>{many && <Icon name={open ? "down" : "right"} size={11} />}</span>
       </button>
       {action}
       {!list.length && empty && <p className="rd-sc-e">{empty}</p>}

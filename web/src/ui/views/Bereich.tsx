@@ -30,6 +30,8 @@ export function since(ms: number, now = Date.now()) {
   return d.toLocaleDateString("de-DE", { day: "numeric", month: "short" });
 }
 const fullTime = (ms: number) => new Date(ms).toLocaleString("de-DE", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+/** A session without a title yet (T3 names it after the first turn): a muted placeholder, so the row keeps its shape. */
+const titleOf = (t: string) => t.trim() || <span className="rd-i3">Neue Session</span>;
 const fail = (e: unknown) => info(`Hat nicht geklappt: ${e instanceof Error ? e.message : String(e)}`);
 
 /** Right-click on a session: everything Alex does with one, in one place (also behind the row's "…"). */
@@ -143,7 +145,7 @@ export function Bereich({ area, areas, sessions, agent, fromEingang, onSession, 
           <button type="button" className={"rd-run" + (s.id === open ? " on" : "")} aria-current={s.id === open || undefined} onClick={() => onSession(s.id)} onContextMenu={(e) => ctx.show(e, menu(s))}>
             <Dot kind={s.state === "waiting" || s.state === "replied" ? "b" : "g"} />
             <span className={"rd-tr" + (narrow ? " rd-sp" : "")} style={narrow ? undefined : { flex: "none", maxWidth: 280 }}>
-              {s.title}
+              {titleOf(s.title)}
             </span>
             {!narrow && (
               <span className="rd-tr rd-sp" style={{ color: "var(--ink3)" }}>
@@ -234,7 +236,7 @@ export function Bereich({ area, areas, sessions, agent, fromEingang, onSession, 
                 <Fragment key={s.id}>
                   <button type="button" className={"rd-run" + (s.id === open ? " on" : "")} aria-current={s.id === open || undefined} style={{ color: "var(--ink3)", height: 34 }} onClick={() => onSession(s.id)} onContextMenu={(e) => ctx.show(e, menu(s))}>
                     <Icon name={s.state === "failed" ? "x" : "check"} size={13} />
-                    <span className="rd-tr">{s.title}</span>
+                    <span className="rd-tr">{titleOf(s.title)}</span>
                   </button>
                   <Kids kids={kidsOf(s.id)} open={open} onOpen={onSession} onMenu={(e, k) => ctx.show(e, menu(k))} />
                 </Fragment>
@@ -254,7 +256,7 @@ export function Bereich({ area, areas, sessions, agent, fromEingang, onSession, 
               {archived.map((s) => (
                 <button key={s.id} type="button" className={"rd-run" + (s.id === open ? " on" : "")} style={{ color: "var(--ink3)", height: 34 }} onClick={() => onSession(s.id)} onContextMenu={(e) => ctx.show(e, menu(s))}>
                   <Icon name="archive" size={13} />
-                  <span className="rd-tr">{s.title}</span>
+                  <span className="rd-tr">{titleOf(s.title)}</span>
                 </button>
               ))}
             </div>
@@ -394,7 +396,7 @@ function Kids({ kids, open, narrow, onOpen, onMenu }: { kids: Session[]; open?: 
           <span className="rd-kidline" aria-hidden />
           {k.state === "done" || k.state === "failed" ? <Icon name={k.state === "failed" ? "x" : "check"} size={12} /> : <Dot kind={k.state === "waiting" ? "b" : k.state === "replied" ? undefined : "g"} />}
           {isT3(k) && !narrow && <span className="rd-t3b">T3</span>}
-          <span className={"rd-tr" + (narrow ? " rd-sp" : "")} style={narrow ? { fontSize: 13 } : { flex: "none", maxWidth: 240 }} title={k.title}>{k.title}</span>
+          <span className={"rd-tr" + (narrow ? " rd-sp" : "")} style={narrow ? { fontSize: 13 } : { flex: "none", maxWidth: 240 }} title={k.title}>{titleOf(k.title)}</span>
           {!narrow && <span className="rd-tr rd-sp rd-i3" style={{ fontSize: 12.5 }}>
             {k.side ? `Side-Chat · ${k.state === "replied" ? "hat geantwortet" : KID_STATE[k.state]}` : KID_STATE[k.state]}
             {k.note ? ` · ${k.note}` : ""}
@@ -420,7 +422,7 @@ function NeedRow({ s, agent, area, onOpen, onMenu }: { s: Session; agent: string
         {/* blue: it asks something (question, approval, secret); grey: it answered and waits for a look */}
         <span className={"rd-ndot" + (s.state === "waiting" ? "" : " seen")} title={s.state === "waiting" ? "Wartet auf eine Entscheidung" : "Hat geantwortet"} />
         <button type="button" className="rd-nmain" onClick={onOpen} title={text}>
-          <span className="rd-tr rd-ntitle">{s.title}</span>
+          <span className="rd-tr rd-ntitle">{titleOf(s.title)}</span>
           <span className="rd-tr rd-ntext">{text}</span>
         </button>
         <Where s={s} area={area} />
