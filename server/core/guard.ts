@@ -32,7 +32,7 @@ export function refuse(req: IncomingMessage, port: number): string | null {
     const hasBody = Number(req.headers["content-length"] ?? 0) > 0 || !!req.headers["transfer-encoding"];
     const type = String(req.headers["content-type"] ?? "").toLowerCase();
     // Uploads stream raw bytes; octet-stream is not a simple type, so a foreign page would need a preflight.
-    const raw = /^\/api\/(uploads|voice\/transcribe)\?/.test(req.url ?? "");
+    const raw = /^\/api\/(uploads|voice\/transcribe|buzz\/[\w-]+\/upload)\?/.test(req.url ?? "");
     const upload = raw && type === "application/octet-stream" && (ours || !origin);
     if (hasBody && !type.startsWith("application/json") && !upload) return "content-type";
   }

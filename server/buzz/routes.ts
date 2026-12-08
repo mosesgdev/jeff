@@ -100,7 +100,9 @@ export function buzzRoutes() {
     }
     if (!size) throw new HttpError(400, "leere Datei");
     const name = (req.query.get("name") ?? "datei").replace(/[\r\n]+/g, " ").slice(0, 120) || "datei";
-    const type = String(req.headers["content-type"] ?? "application/octet-stream").split(";")[0].trim();
+    // The body comes as application/octet-stream (the guard allows raw uploads only so); the real type rides along.
+    const q = req.query.get("type") ?? "";
+    const type = /^[\w.+-]+\/[\w.+-]+$/.test(q) ? q : "application/octet-stream";
     try {
       return await c.upload(Buffer.concat(chunks), type, name);
     } catch (e: any) {

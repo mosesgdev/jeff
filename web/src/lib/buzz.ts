@@ -25,7 +25,8 @@ export type BuzzFile = { url: string; type: string; size: number; sha256: string
 export const buzzSend = (c: string, channel: string, text: string, root?: string, files?: BuzzFile[]) => post<BuzzMsg>(`/api/buzz/${encodeURIComponent(c)}/send`, { channel, text, root, files });
 /** Uploads a file to the relay as Alex; it goes into the next message (buzzSend's files). */
 export async function buzzUpload(c: string, f: Blob, name: string): Promise<BuzzFile> {
-  const r = await fetch(`/api/buzz/${encodeURIComponent(c)}/upload?name=${encodeURIComponent(name || "datei")}`, { method: "POST", body: f, headers: { "Content-Type": f.type || "application/octet-stream" } });
+  const q = new URLSearchParams({ name: name || "datei", type: f.type || "application/octet-stream" });
+  const r = await fetch(`/api/buzz/${encodeURIComponent(c)}/upload?${q}`, { method: "POST", body: f, headers: { "Content-Type": "application/octet-stream" } });
   const d = await r.json().catch(() => ({}));
   if (!r.ok || !d.url) throw new Error(d.error ?? `Upload von ${name} ging nicht (HTTP ${r.status})`);
   return d as BuzzFile;
