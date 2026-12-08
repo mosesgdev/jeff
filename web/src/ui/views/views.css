@@ -427,6 +427,9 @@ body.shell-mac .rd .rd-ses-h :is(button, a, input) {
   background: var(--soft);
   font-size: 11.5px;
   color: var(--ink2);
+  /* optically centred on the row's text (its x-height sits ~1.5px below the line box's middle) */
+  position: relative;
+  top: 1.5px;
 }
 .rd .rd-where-h {
   font: 600 9.5px/1 var(--f-mono);
@@ -615,6 +618,14 @@ body.shell-mac .rd .rd-ses-h :is(button, a, input) {
   font-size: 11px;
   font-weight: 400;
   color: var(--ink4);
+}
+/* every head keeps a chevron slot (empty where nothing folds), so all counts stand on one edge and
+   the chevron ends on the time labels' edge */
+.rd .rd-sc-chev {
+  flex: none;
+  display: inline-flex;
+  justify-content: flex-end;
+  width: 11px;
 }
 .rd .rd-sc-row {
   display: flex;
@@ -1637,6 +1648,26 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
   padding-left: 30px;
   font-size: 13px;
   position: relative;
+}
+/* a sub-session's state (dot, check, cross) and its T3 tag each take a fixed slot, and its title is a
+   fixed column, so the text after it starts at one x in every sub-session row */
+.rd .rd-kst {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 12px;
+}
+.rd .rd-kbadge {
+  flex: none;
+  display: inline-flex;
+  width: 26px;
+}
+.rd .rd-kbadge > .rd-t3b {
+  margin-right: 0;
+}
+.rd .rd-ktcol {
+  flex: 0 0 200px;
 }
 .rd .rd-kidline {
   position: absolute;

@@ -394,9 +394,9 @@ function Kids({ kids, open, narrow, onOpen, onMenu }: { kids: Session[]; open?: 
       {kids.map((k) => (
         <button key={k.id} type="button" className={"rd-run rd-kid" + (k.id === open ? " on" : "")} aria-current={k.id === open || undefined} onClick={() => onOpen(k.id)} onContextMenu={(e) => onMenu(e, k)}>
           <span className="rd-kidline" aria-hidden />
-          {k.state === "done" || k.state === "failed" ? <Icon name={k.state === "failed" ? "x" : "check"} size={12} /> : <Dot kind={k.state === "waiting" ? "b" : k.state === "replied" ? undefined : "g"} />}
-          {isT3(k) && !narrow && <span className="rd-t3b">T3</span>}
-          <span className={"rd-tr" + (narrow ? " rd-sp" : "")} style={narrow ? { fontSize: 13 } : { flex: "none", maxWidth: 240 }} title={k.title}>{titleOf(k.title)}</span>
+          <span className="rd-kst">{k.state === "done" || k.state === "failed" ? <Icon name={k.state === "failed" ? "x" : "check"} size={12} /> : <Dot kind={k.state === "waiting" ? "b" : k.state === "replied" ? undefined : "g"} />}</span>
+          {!narrow && <span className="rd-kbadge">{isT3(k) && <span className="rd-t3b">T3</span>}</span>}
+          <span className={"rd-tr" + (narrow ? " rd-sp" : " rd-ktcol")} style={narrow ? { fontSize: 13 } : undefined} title={k.title}>{titleOf(k.title)}</span>
           {!narrow && <span className="rd-tr rd-sp rd-i3" style={{ fontSize: 12.5 }}>
             {k.side ? `Side-Chat · ${k.state === "replied" ? "hat geantwortet" : KID_STATE[k.state]}` : KID_STATE[k.state]}
             {k.note ? ` · ${k.note}` : ""}
