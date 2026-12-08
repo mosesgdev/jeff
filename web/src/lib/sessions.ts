@@ -25,6 +25,9 @@ export type Session = {
   note?: string | null;
   /** Hermes: background workers running for it now (server/sessions/workers.ts). */
   workers?: { id: string; label: string; startedAt: number }[];
+  /** Where it works, short (repo name, or "Kein Projekt"), and when the agent last did something. */
+  where?: string;
+  activeAt?: number;
   /** When the state last changed (server/sessions/types.ts). */
   stateAt?: number;
   archived?: boolean;

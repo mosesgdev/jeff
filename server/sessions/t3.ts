@@ -8,6 +8,14 @@ import { ROOT, type T3Host } from "../core/config.ts";
 import type { SecretAnswer } from "../../agent/types.ts";
 import type { Harness, SessionRecord, SessionState, StartRequest, Upload } from "./types.ts";
 
+/** A T3 project folder, short: the repository's name; T3's scratch folder is "Kein Projekt". */
+export function whereOf(path: string | null | undefined): string | undefined {
+  if (!path) return undefined;
+  if (/\/\.t3\/scratch(\/|$)/.test(path)) return "Kein Projekt";
+  const m = path.match(/\/projects\/[^/]+\/([^/]+)/) ?? path.match(/\/\.t3\/worktrees\/([^/]+)/);
+  return m?.[1] ?? path.replace(/\/$/, "").split("/").pop();
+}
+
 const STATES = new Set<SessionState>(["idle", "running", "waiting", "done", "failed"]);
 // T3's "done" means the turn ended; in Jeff that is "replied" (closing is Alex's call).
 const inJeff = (s: SessionState): SessionState => (s === "done" ? "replied" : s);
@@ -102,7 +110,7 @@ export class T3Harness implements Harness {
         void this.digest(s.id);
       }
       // The list only carries a shortened last line.
-      this.update(s.id, { state, ...(s.preview ? { preview: s.preview.slice(0, 200) } : {}), ...(state === "replied" && s.preview ? { lastAnswer: s.preview } : {}) } as Partial<SessionRecord>);
+      this.update(s.id, { state, ...(s.title ? { title: s.title } : {}), where: whereOf(s.project?.path), ...(s.updatedAt ? { activeAt: s.updatedAt } : {}), ...(s.preview ? { preview: s.preview.slice(0, 200) } : {}), ...(state === "replied" && s.preview ? { lastAnswer: s.preview } : {}) } as Partial<SessionRecord>);
     }
   }
 

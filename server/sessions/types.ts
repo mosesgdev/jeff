@@ -33,6 +33,10 @@ export type SessionRecord = {
   stateAt?: number;
   /** T3: the open question with the choices T3 offers (the Eingang card shows them). */
   ask?: { question: string; options: { label: string; description?: string; reply?: string }[]; groups?: { label: string; description?: string; reply?: string }[][]; multi?: boolean } | null;
+  /** Where it works, short: the repository's name, or "Kein Projekt" (T3's scratch folder). */
+  where?: string;
+  /** When the agent itself last did something (T3's own time). `updatedAt` moves with every refresh. */
+  activeAt?: number;
   /** T3: one quiet status line for the card (its PR and checks, else its branch). */
   note?: string | null;
   /** Hermes: background workers running for it right now (server/sessions/workers.ts). */

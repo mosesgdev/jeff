@@ -17,6 +17,19 @@ import { Button, Composer, Dot, Icon, IconButton, Logo, Menu, MenuItem, Swatch, 
 export const harnessLabel = (s: Session) => hl(s.harness);
 export const isT3 = (s: Session | null | undefined) => !!s?.harness.startsWith("t3");
 const hhmm = (ms: number) => new Date(ms).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" });
+/** When the agent last did something (T3's own time; else when its state changed). */
+export const activeOf = (s: Session) => s.activeAt ?? s.stateAt ?? s.updatedAt;
+/** "jetzt", "12 Min", today's time, "gestern", else the date: short enough for the row's last column. */
+export function since(ms: number, now = Date.now()) {
+  const m = Math.round((now - ms) / 60_000);
+  if (m < 1) return "jetzt";
+  if (m < 60) return `${m} Min`;
+  const d = new Date(ms), t = new Date(now);
+  if (d.toDateString() === t.toDateString()) return hhmm(ms);
+  if (d.toDateString() === new Date(now - 86_400_000).toDateString()) return "gestern";
+  return d.toLocaleDateString("de-DE", { day: "numeric", month: "short" });
+}
+const fullTime = (ms: number) => new Date(ms).toLocaleString("de-DE", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 const fail = (e: unknown) => info(`Hat nicht geklappt: ${e instanceof Error ? e.message : String(e)}`);
 
 /** Right-click on a session: everything Alex does with one, in one place (also behind the row's "…"). */
@@ -60,10 +73,9 @@ export function Bereich({ area, areas, sessions, agent, fromEingang, onSession, 
   // Jeff's own page is the overview: there everything that waits for Alex shows, from every Bereich.
   const waits = (s: Session) => s.state === "waiting" || s.state === "replied";
   const overview = area.id === "";
-  const need = overview ? sessions.filter((s) => !s.archived && waits(s) && !nested(s)).sort((a, b) => +!!a.area - +!!b.area || b.updatedAt - a.updatedAt) : mine.filter(waits);
+  const need = overview ? sessions.filter((s) => !s.archived && waits(s) && !nested(s)).sort((a, b) => activeOf(b) - activeOf(a)) : mine.filter(waits).sort((a, b) => activeOf(b) - activeOf(a));
   const areaOfS = (s: Session) => (overview && s.area ? areas.find((a) => a.id === s.area) : undefined);
-  const areaName = (s: Session) => areaOfS(s)?.name;
-  const run = mine.filter((s) => s.state === "running" || s.state === "idle");
+  const run = mine.filter((s) => s.state === "running" || s.state === "idle").sort((a, b) => activeOf(b) - activeOf(a));
   const done = mine.filter((s) => s.state === "done" || s.state === "failed");
   const menu = (s: Session) => sessionMenu(s, { areas, onOpen: () => onSession(s.id), onBuzz: onBuzz && (() => onBuzz(s)) });
   const sub = !mine.length && !need.length ? `${agent} · Hier läuft gerade nichts` : `${agent} · ${run.length} ${run.length === 1 ? "Session läuft" : "Sessions laufen"}${need.length ? `, ${need.length} ${need.length === 1 ? "braucht" : "brauchen"} dich` : ""}`;
@@ -133,6 +145,7 @@ export function Bereich({ area, areas, sessions, agent, fromEingang, onSession, 
         <h1 className="rd-h1">{area.name}</h1>
       </div>
       <p style={{ fontSize: 13, color: "var(--ink3)", marginTop: 8 }}>{sub}</p>
+      <div className="rd-bscroll">
       {need.length > 0 && !narrow && (
         <div className="rd-need">
           <span className="rd-lbl" style={{ paddingBottom: 4 }}>
@@ -160,16 +173,6 @@ export function Bereich({ area, areas, sessions, agent, fromEingang, onSession, 
           <button type="button" className={"rd-run" + (s.id === open ? " on" : "")} aria-current={s.id === open || undefined} onClick={() => onSession(s.id)} onContextMenu={(e) => ctx.show(e, menu(s))}>
             <Dot kind={s.state === "waiting" || s.state === "replied" ? "b" : "g"} />
             <span className={"rd-tr" + (narrow ? " rd-sp" : "")} style={narrow ? undefined : { flex: "none", maxWidth: 280 }}>
-              {areaName(s) && (
-                <span style={{ color: "var(--ink3)" }}>
-                  {areaOfS(s)!.logo && (
-                    <span className="rd-inlogo">
-                      <Swatch color={areaOfS(s)!.color} logo={areaOfS(s)!.logo} size={12} />
-                    </span>
-                  )}
-                  {areaName(s)} ·{" "}
-                </span>
-              )}
               {s.title}
             </span>
             {!narrow && (
@@ -183,11 +186,9 @@ export function Bereich({ area, areas, sessions, agent, fromEingang, onSession, 
                 Aus dem Eingang
               </span>
             )}
-            {s.harness.startsWith("t3") ? (
-              <span className="rd-t3b" data-tip="Läuft in T3 Code auf dem MacBook">T3</span>
-            ) : null}
-            <span className="rd-mono rd-i4" style={{ fontSize: 11.5, flex: "none", width: 42, textAlign: "right" }}>
-              {hhmm(s.updatedAt)}
+            {!narrow && <Where s={s} area={areaOfS(s)} />}
+            <span className="rd-ntime" title={fullTime(activeOf(s))}>
+              {since(activeOf(s))}
             </span>
           </button>
           <Kids kids={kidsOf(s.id)} open={open} onOpen={onSession} onMenu={(e, k) => ctx.show(e, menu(k))} />
@@ -233,8 +234,8 @@ export function Bereich({ area, areas, sessions, agent, fromEingang, onSession, 
           )}
         </>
       )}
+      </div>
       {ctx.node}
-      <span className="rd-sp" />
       <input ref={fileIn} type="file" multiple hidden onChange={(e) => (e.target.files && addFiles(Array.from(e.target.files)), (e.target.value = ""))} />
       <Composer
         placeholder={t3 ? `Auftrag für T3 in ${areas.find((a) => a.id === t3)?.repo}` : `Schreib ${agent} in ${area.name}`}
@@ -383,27 +384,22 @@ function Kids({ kids, open, onOpen, onMenu }: { kids: Session[]; open?: string |
 function NeedRow({ s, agent, area, onOpen, onMenu }: { s: Session; agent: string; area?: AreaLook; onOpen: () => void; onMenu: (e: React.MouseEvent) => void }) {
   const q = useQuickAnswer(s);
   const text = cleanPreview(s.preview) || (s.state === "replied" ? `${agent} hat geantwortet.` : "Wartet auf deine Antwort.");
+  // A decision (approve, choices) stays in sight; a plain "Antworten" only shows on hover, in place of the time.
+  const quiet = !q.approval && !q.choices.length && q.reply == null;
   return (
     <div className={"rd-nrow" + (q.reply != null ? " open" : "")} onContextMenu={onMenu}>
       <div className="rd-nline">
-        {area?.logo ? (
-          <span className="rd-ndot lg" title={area.name}>
-            <Swatch color={area.color} logo={area.logo} size={12} />
-          </span>
-        ) : (
-          <span className="rd-ndot" style={{ background: area?.color ?? "var(--blue)" }} title={area?.name} />
-        )}
+        {/* blue: it asks something (question, approval, secret); grey: it answered and waits for a look */}
+        <span className={"rd-ndot" + (s.state === "waiting" ? "" : " seen")} title={s.state === "waiting" ? "Wartet auf eine Entscheidung" : "Hat geantwortet"} />
         <button type="button" className="rd-nmain" onClick={onOpen} title={text}>
-          <span className="rd-tr rd-ntitle">
-            {isT3(s) && <span className="rd-t3b">T3</span>}
-            {s.title}
-          </span>
-          <span className="rd-tr rd-ntext">
-            {area && <span className="rd-narea">{area.name} · </span>}
-            {text}
-          </span>
+          <span className="rd-tr rd-ntitle">{s.title}</span>
+          <span className="rd-tr rd-ntext">{text}</span>
         </button>
-        <span className="rd-nact">
+        <Where s={s} area={area} />
+        <span className={"rd-ntime" + (quiet ? " hov" : "")} title={fullTime(activeOf(s))}>
+          {since(activeOf(s))}
+        </span>
+        <span className={"rd-nact" + (quiet ? " hov" : "")}>
           <QuickButtons q={q} s={s} />
           {s.state === "replied" && <IconButton icon="check" size={13} label="Erledigt" onClick={() => q.go(closeSession(s.id), `„${s.title}“ ist erledigt.`)} />}
           <IconButton icon="right" size={13} label="Session öffnen" onClick={onOpen} />
@@ -411,5 +407,20 @@ function NeedRow({ s, agent, area, onOpen, onMenu }: { s: Session; agent: string
       </div>
       <QuickReply q={q} agent={agent} />
     </div>
+  );
+}
+
+/** Where a session comes from, in one quiet tag at the row's end: the Bereich (logo) and the repo or
+ *  "Kein Projekt", with T3 or Hermes and the full place on hover. */
+function Where({ s, area }: { s: Session; area?: AreaLook }) {
+  const t3 = isT3(s);
+  const place = s.where ?? (t3 ? undefined : "Jeff");
+  const label = [area?.name, place && place !== area?.name ? place : null].filter(Boolean).join(" · ");
+  return (
+    <span className="rd-where" title={`${t3 ? "T3 Code auf dem MacBook" : "Hermes auf Mini 1"}${area ? ` · Bereich ${area.name}` : ""}${s.where ? ` · ${s.where}` : ""}`}>
+      {area?.logo ? <Swatch color={area.color} logo={area.logo} size={12} /> : null}
+      {t3 && <span className="rd-where-h">T3</span>}
+      {label && <span className="rd-tr">{label}</span>}
+    </span>
   );
 }
