@@ -2,7 +2,7 @@
 //   ::view{name="buzz" channel="…" thread="…" from="…" text="…"}   a Buzz message or thread
 //   ::view{name="mail" from="…" text="…"}                            a mail
 //   ::browser{url="https://…" title="…"}                             a web page
-//   ::artifact{url="https://claude.ai/artifact/…" title="…"}         a Claude artifact: a card that opens it
+//   ::artifact{url="https://claude.ai/artifact/…" title="…" kind="…" updated="ISO"}  a Claude artifact: a card
 //   MEDIA:/abs/path                                                  a file Hermes made (Hermes' convention)
 // A line that is only a claude.ai artifact link (bare or [Titel](url)) is an artifact card too.
 // Plain TS (no React), so node --test reads it; the chat renders the blocks in views/chat/Rich.tsx.
@@ -16,18 +16,22 @@ export function parseAttrs(s: string): Attrs {
 }
 
 /** A Claude artifact (published with Claude Code's Artifact tool), as its claude.ai link. */
-export type Artifact = { url: string; id: string; title: string; kind: string };
+/** `updated`: when it was published (ISO, from jeff_publish_artifact), "" when unknown. */
+export type Artifact = { url: string; id: string; title: string; kind: string; updated: string };
+/** The title of a card no one named (a bare link). */
+export const UNTITLED = "Claude-Artefakt";
 
 /** claude.ai/artifact/{id} and claude.ai/code/artifact/{uuid}; nothing else is an artifact link. */
 const ART_URL = /^https:\/\/claude\.ai\/(?:code\/)?artifact\/([A-Za-z0-9_-]{6,64})\/?(?:[?#][^\s)]*)?$/;
 const ART_URL_IN = /https:\/\/claude\.ai\/(?:code\/)?artifact\/[A-Za-z0-9_-]{6,64}\/?(?:[?#][^\s)\]>"']*)?/g;
 
 /** An artifact from a link and an optional title; null for any other URL. */
-export function artifactOf(url: string, title = "", kind = ""): Artifact | null {
+export function artifactOf(url: string, title = "", kind = "", updated = ""): Artifact | null {
   const u = url.trim();
   const m = ART_URL.exec(u);
   if (!m) return null;
-  return { url: u, id: m[1], title: title.trim() || "Artefakt", kind: kind.trim() };
+  const t = Date.parse(updated);
+  return { url: u, id: m[1], title: title.trim() || UNTITLED, kind: kind.trim(), updated: Number.isNaN(t) ? "" : new Date(t).toISOString() };
 }
 
 const DIRECTIVE = /^\s*::(view|browser|artifact)\{(.*)\}\s*$/;
@@ -50,7 +54,7 @@ export function splitAnswer(text: string): Block[] {
     const linked = l ? artifactOf(l[2] ?? l[3] ?? "", l[1] ?? "") : null;
     if (d) {
       const a = parseAttrs(d[2]);
-      const art = d[1] === "artifact" ? artifactOf(a.url ?? "", a.title, a.kind) : null;
+      const art = d[1] === "artifact" ? artifactOf(a.url ?? "", a.title, a.kind, a.updated) : null;
       if (art) flush(), out.push({ k: "artifact", a: art });
       else if (d[1] !== "artifact" && (d[1] === "browser" ? /^https?:\/\//.test(a.url ?? "") : a.name)) (flush(), out.push({ k: "row", kind: d[1] as "view" | "browser", a }));
       else buf.push(line);
@@ -77,7 +81,7 @@ export function artifactsIn(texts: string[]): Artifact[] {
     const old = seen.get(a.id);
     seen.delete(a.id);
     // A later bare link keeps the title an earlier card gave.
-    seen.set(a.id, old && a.title === "Artefakt" ? { ...a, title: old.title, kind: a.kind || old.kind } : a);
+    seen.set(a.id, old && a.title === UNTITLED ? { ...a, title: old.title, kind: a.kind || old.kind, updated: a.updated || old.updated } : a);
   };
   for (const t of texts)
     for (const b of splitAnswer(t)) {
@@ -92,5 +96,29 @@ export function artifactsIn(texts: string[]): Artifact[] {
 }
 
 /** The kinds the note names, in German for the card's meta line; anything else shows as given. */
-const KIND_LABEL: Record<string, string> = { document: "Dokument", presentation: "Präsentation", spreadsheet: "Tabelle", site: "Webseite", image: "Bild", pdf: "PDF", email: "E-Mail", dashboard: "Dashboard", diagram: "Diagramm" };
+const KIND_LABEL: Record<string, string> = { document: "Dokument", presentation: "Präsentation", spreadsheet: "Tabelle", site: "Seite", image: "Bild", pdf: "PDF", email: "E-Mail", dashboard: "Dashboard", diagram: "Diagramm" };
 export const kindLabel = (k: string) => KIND_LABEL[k] ?? (k ? k[0].toUpperCase() + k.slice(1) : "Artefakt");
+
+/** A link to show: the share token (?sk=…) never appears on screen; the link that loads keeps it. */
+export function shownUrl(url: string): string {
+  try {
+    const u = new URL(url);
+    if (!u.searchParams.has("sk")) return url;
+    u.searchParams.delete("sk");
+    return u.href.replace(/\?$/, "");
+  } catch {
+    return url.replace(/([?&])sk=[^&#]*&?/, "$1").replace(/[?&]$/, "");
+  }
+}
+
+/** A claude.ai artifact page (for the browser pane's slim bar). */
+export const isArtifactUrl = (url: string) => /^https:\/\/(?:preview\.)?claude\.ai\/(?:code\/)?artifact\/[A-Za-z0-9_-]{6,64}(?:[/?#]|$)/.test(url);
+
+/** "Stand 21:04" today, else "Stand 8.12., 21:04"; "" without a time. */
+export function standLabel(iso: string, now = new Date()): string {
+  const t = Date.parse(iso);
+  if (Number.isNaN(t)) return "";
+  const d = new Date(t);
+  const hm = d.toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" });
+  return d.toDateString() === now.toDateString() ? `Stand ${hm}` : `Stand ${d.getDate()}.${d.getMonth() + 1}., ${hm}`;
+}

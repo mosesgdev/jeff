@@ -7,7 +7,7 @@ import { AreaLine, Avatar, Button, Card, CardBody, CardFoot, CardHead, Chip, Com
 
 const LAB = ["Ruhe", "Hover", "Gedrückt", "Fokus", "Aus"];
 // A Claude artifact card (a claude.ai link); the Bauteile page never opens it.
-const ART: Artifact = { url: "https://claude.ai/artifact/bauteile0", id: "bauteile0", kind: "document", title: "Angebot Muster Immobilien" };
+const ART: Artifact = { url: "https://claude.ai/artifact/bauteile0", id: "bauteile0", kind: "document", title: "Angebot Muster Immobilien", updated: new Date(2026, 11, 8, 20, 31).toISOString() };
 const ST = ["", "is-h", "is-a", "is-f"];
 
 function States({ make }: { make: (cls: string, disabled: boolean) => ReactNode }) {

@@ -13,6 +13,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react
 import { get, shell, type BrowserTab } from "../../lib/api.ts";
 import { Icon, IconButton, cx } from "../ui.tsx";
 import { DRAG_EVENT, PANE_EVENT, dragDivider, saveWidth, savedWidth } from "../grip.ts";
+import { isArtifactUrl, shownUrl } from "../../lib/answer.ts";
 
 export type PaneKind = "browser" | "terminal";
 export type PaneState = { show: PaneKind | null; url: string | null; term: boolean; n: number };
@@ -153,7 +154,7 @@ function BrowserPane({ url: start, sw, onUrl, onClose, onPopOut }: { url: string
   const sh = shell();
   const [tabs, setTabs] = useState<BrowserTab[]>([]);
   const [active, setActive] = useState<number | null>(null);
-  const [addr, setAddr] = useState(start);
+  const [addr, setAddr] = useState(() => shownUrl(start));
   const [editing, setEditing] = useState(false);
   const stage = useRef<HTMLDivElement>(null);
   // The tabs this pane opened (and any a page in it opened): closed with the pane, unless handed over.
@@ -184,8 +185,9 @@ function BrowserPane({ url: start, sw, onUrl, onClose, onPopOut }: { url: string
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+  // The address shows without a share token (?sk=…); the page keeps it.
   useEffect(() => {
-    if (!editing && cur?.url) setAddr(cur.url);
+    if (!editing && cur?.url) setAddr(shownUrl(cur.url));
   }, [cur?.url, editing]);
   useEffect(() => {
     if (cur?.url && /^https?:/.test(cur.url)) onUrl(cur.url);
@@ -242,6 +244,27 @@ function BrowserPane({ url: start, sw, onUrl, onClose, onPopOut }: { url: string
     if (cur) void sh.browser.activate(cur.id);
     onPopOut();
   };
+  // A Claude artifact: a slim bar (title, reload, open outside, close) instead of the address field, so the
+  // page's own claude.ai header is the only one above the content.
+  if (isArtifactUrl(cur?.url ?? start))
+    return (
+      <>
+        <div className="rd-pane-h rd-pane-art">
+          {sw}
+          <img className="rd-pane-artlogo" src="/brand/claude.png" alt="" width={14} height={14} />
+          <span className="rd-pane-artt rd-tr" data-tip={shownUrl(cur?.url ?? start)}>
+            {(cur?.title || "").replace(/\s+[-|–]\s*Claude\s*$/, "") || "Claude-Artefakt"}
+          </span>
+          <span className="rd-sp" />
+          <IconButton icon="reload" label="Neu laden" disabled={!cur} onClick={() => cur && sh.browser.reload(cur.id)} />
+          <IconButton icon="ext" label="Extern öffnen" onClick={() => window.open(cur?.url ?? start, "_blank", "noreferrer")} />
+          <IconButton icon="x" label="Schließen (Esc)" onClick={onClose} />
+        </div>
+        <div ref={stage} className="rd-pane-body rd-pane-web">
+          {!cur && <p className="rd-i3 rd-pane-wait">Lädt …</p>}
+        </div>
+      </>
+    );
   return (
     <>
       <form className="rd-pane-h" onSubmit={go}>

@@ -7,7 +7,8 @@
   align-items: center;
   gap: var(--s2);
   max-width: 440px;
-  margin: var(--s2) 0;
+  /* space above only: nothing empty under the last card */
+  margin: var(--s2) 0 0;
   padding: var(--s2) 6px var(--s2) 10px;
   border-radius: var(--r-card);
   background: var(--stage);
@@ -87,45 +88,39 @@
 .rd .rd-art-acts .rd-ib:hover {
   color: var(--ink);
 }
-/* The type tile: a sheet with a folded corner, three text lines, the extension in mono. */
-.rd .rd-art-tile {
-  position: relative;
+/* The claude.ai logo tile: grey at rest, its colour when the card is hovered or focused. */
+.rd .rd-art-logo {
   flex: none;
   width: 34px;
-  height: 42px;
-  border-radius: var(--r-tile);
-  background: var(--inset);
-  box-shadow: inset 0 0 0 1px var(--hair);
-  display: flex;
-  align-items: flex-end;
-  justify-content: center;
-  padding-bottom: 5px;
+  height: 34px;
+  border-radius: var(--r-ctl);
   overflow: hidden;
+  box-shadow: inset 0 0 0 1px var(--hair);
 }
-.rd .rd-art-tile::before {
-  content: "";
-  position: absolute;
-  top: 0;
-  right: 0;
-  width: 10px;
-  height: 10px;
-  background: linear-gradient(225deg, var(--stage) 50%, var(--hair) 50%);
-  border-top-right-radius: var(--r-tile);
-  z-index: 1;
+.rd .rd-art-logo > img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  filter: grayscale(1);
+  opacity: 0.75;
+  transition: filter var(--d1) var(--ease), opacity var(--d1) var(--ease);
 }
-.rd .rd-art-tile > i {
-  position: absolute;
-  left: 7px;
-  right: 7px;
-  top: 9px;
-  height: 2px;
-  border-radius: 2px;
-  background: var(--hair);
-  box-shadow: 0 5px 0 var(--hair), 0 10px 0 var(--hair);
+.rd .rd-art:is(:hover, .is-h, :focus-within):not(.gone) .rd-art-logo > img {
+  filter: none;
+  opacity: 1;
 }
-.rd .rd-art-tile > b {
-  font: 500 9px / 1 var(--f-mono);
-  letter-spacing: 0.02em;
-  text-transform: uppercase;
-  color: var(--ink2);
+
+/* ---------- the browser pane's slim bar for an artifact (views/SessionPane.tsx) ---------- */
+.rd .rd-pane-art {
+  gap: 6px;
+}
+.rd .rd-pane-artlogo {
+  flex: none;
+  margin-left: 4px;
+  border-radius: 4px;
+}
+.rd .rd-pane-artt {
+  font-size: var(--t-body);
+  font-weight: 500;
+  color: var(--ink);
 }

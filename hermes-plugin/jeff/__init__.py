@@ -102,7 +102,7 @@ SCHEMAS = {
             "Publish a self-contained HTML file as a real Claude artifact (claude.ai, private to Alex' account) and get its link. "
             "Write the file to ~/.hermes/cache/artifacts/ first: all CSS/JS inline, a <title> (it names the artifact), a plain file "
             "name (letters, digits, - _ .), e.g. angebot-muster.html. For a new version of an artifact pass its url "
-            "(updates it in place, same link). Then put ::artifact{url=\"<link>\" title=\"<title>\"} under your answer: Jeff shows it "
+            "(updates it in place, same link). Returns url and updated. Then put ::artifact{url=\"<url>\" title=\"<title>\" updated=\"<updated>\"} under your answer: Jeff shows it "
             "as a card that opens in the browser pane. Takes up to three minutes; one publish at a time (busy = try again shortly)."
         ),
         "parameters": {

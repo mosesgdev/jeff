@@ -33,9 +33,9 @@ const SAFE_NAME = /^[\w.-]{1,120}\.html$/;
 
 let busy = false;
 
-/** Publishes (or, with `url`, updates) the page; resolves with its claude.ai link. The page's own <title> names
+/** Publishes (or, with `url`, updates) the page; resolves with its claude.ai link and the time (the card's "Stand"). The page's own <title> names
  *  it: nothing the agent writes besides the checked path, the icon and the link reaches the run's instruction. */
-export async function publishArtifact(input: PublishInput): Promise<{ url: string }> {
+export async function publishArtifact(input: PublishInput): Promise<{ url: string; updated: string }> {
   // One at a time, and a caller never waits in a queue past its own timeout: a second call is turned away
   // (checked before anything is awaited, so two calls can never both pass).
   if (busy) throw new HttpError(503, "Gerade wird schon ein Artefakt veröffentlicht. In einer Minute erneut versuchen.");
@@ -47,7 +47,7 @@ export async function publishArtifact(input: PublishInput): Promise<{ url: strin
   }
 }
 
-async function publish(input: PublishInput): Promise<{ url: string }> {
+async function publish(input: PublishInput): Promise<{ url: string; updated: string }> {
   const f = await resolveMedia(String(input.path ?? ""));
   if (!f || !/^text\/html/.test(f.type) || !SAFE_NAME.test(basename(f.path)) || !/^[\w./-]+$/.test(f.path))
     throw new HttpError(403, `Nur .html-Dateien mit einfachem Namen (Buchstaben, Ziffern, - _ .) in ${ARTIFACT_DIR} lassen sich veröffentlichen.`);
@@ -77,6 +77,6 @@ async function publish(input: PublishInput): Promise<{ url: string }> {
     // Only a run without error whose whole answer is one link counts; anything else is a failure, also for updates.
     if (r.is_error || !new RegExp(`^${ART_URL.source}/?$`).test(reply)) throw new HttpError(502, `Nicht veröffentlicht: ${reply.slice(0, 300) || "keine Antwort"}`);
     // An update keeps its link (the tool may answer with the other form of the same artifact's link).
-    return { url: update || reply.replace(/\/$/, "") };
+    return { url: update || reply.replace(/\/$/, ""), updated: new Date().toISOString() };
   }
 }

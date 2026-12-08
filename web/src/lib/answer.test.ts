@@ -2,7 +2,7 @@
 // links become cards; other links, and anything inside a code fence, stay text.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { answerText, artifactsIn, kindLabel, splitAnswer } from "./answer.ts";
+import { answerText, artifactsIn, isArtifactUrl, kindLabel, shownUrl, splitAnswer, standLabel } from "./answer.ts";
 
 const A = "https://claude.ai/artifact/AbCdEfGhIjKlMnOpQrStUv";
 const C = "https://claude.ai/code/artifact/0b1c2d3e-4f50-6172-8394-a5b6c7d8e9f0";
@@ -10,13 +10,16 @@ const C = "https://claude.ai/code/artifact/0b1c2d3e-4f50-6172-8394-a5b6c7d8e9f0"
 test("::artifact{url title kind} becomes an artifact card", () => {
   const b = splitAnswer(`Steht.\n::artifact{url="${A}" title="Angebot Muster" kind="document"}\nMehr Text.`);
   assert.deepEqual(b.map((x) => x.k), ["md", "artifact", "md"]);
-  assert.deepEqual(b[1].k === "artifact" && b[1].a, { url: A, id: "AbCdEfGhIjKlMnOpQrStUv", title: "Angebot Muster", kind: "document" });
+  assert.deepEqual(b[1].k === "artifact" && b[1].a, { url: A, id: "AbCdEfGhIjKlMnOpQrStUv", title: "Angebot Muster", kind: "document", updated: "" });
 });
 
-test("::artifact with a code/artifact URL works, without a title it is named Artefakt", () => {
-  const [b] = splitAnswer(`::artifact{url="${C}"}`);
+test("::artifact with a code/artifact URL works, without a title it is a Claude-Artefakt; updated is kept", () => {
+  const [b] = splitAnswer(`::artifact{url="${C}" updated="2026-12-08T20:04:00Z"}`);
   assert.equal(b.k === "artifact" && b.a.id, "0b1c2d3e-4f50-6172-8394-a5b6c7d8e9f0");
-  assert.equal(b.k === "artifact" && b.a.title, "Artefakt");
+  assert.equal(b.k === "artifact" && b.a.title, "Claude-Artefakt");
+  assert.equal(b.k === "artifact" && b.a.updated, "2026-12-08T20:04:00.000Z");
+  const [c] = splitAnswer(`::artifact{url="${C}" updated="gestern"}`);
+  assert.equal(c.k === "artifact" && c.a.updated, "");
 });
 
 test("::artifact with a foreign or fake URL stays text", () => {
@@ -28,7 +31,7 @@ test("::artifact with a foreign or fake URL stays text", () => {
 
 test("a line that is only a claude.ai artifact link is a card, bare or as [Titel](url)", () => {
   const b = splitAnswer(`Hier:\n${A}\n- [Kalkulation Muster](${C})\n<${A}>\n1. [Plan](${A})`);
-  assert.deepEqual(b.map((x) => (x.k === "artifact" ? x.a.title : x.k)), ["md", "Artefakt", "Kalkulation Muster", "Artefakt", "Plan"]);
+  assert.deepEqual(b.map((x) => (x.k === "artifact" ? x.a.title : x.k)), ["md", "Claude-Artefakt", "Kalkulation Muster", "Claude-Artefakt", "Plan"]);
 });
 
 test("an artifact link inside a sentence stays a link in the text", () => {
@@ -57,10 +60,26 @@ test("answerText keeps the artifact's link", () => {
 
 test("artifactsIn: newest first, once per artifact, links in text too, titles kept", () => {
   const list = artifactsIn([`::artifact{url="${A}" title="Angebot"}`, `Siehe ${C}.`, `Neu: ${A}`]);
-  assert.deepEqual(list.map((a) => [a.id, a.title]), [["AbCdEfGhIjKlMnOpQrStUv", "Angebot"], ["0b1c2d3e-4f50-6172-8394-a5b6c7d8e9f0", "Artefakt"]]);
+  assert.deepEqual(list.map((a) => [a.id, a.title]), [["AbCdEfGhIjKlMnOpQrStUv", "Angebot"], ["0b1c2d3e-4f50-6172-8394-a5b6c7d8e9f0", "Claude-Artefakt"]]);
   assert.deepEqual(artifactsIn([`\`\`\`\n${A}\n\`\`\``]), []);
 });
 
 test("kindLabel: German for known kinds, else as given", () => {
-  assert.deepEqual([kindLabel("document"), kindLabel("site"), kindLabel(""), kindLabel("poster")], ["Dokument", "Webseite", "Artefakt", "Poster"]);
+  assert.deepEqual([kindLabel("document"), kindLabel("site"), kindLabel(""), kindLabel("poster")], ["Dokument", "Seite", "Artefakt", "Poster"]);
+});
+
+test("the share token never shows: shownUrl drops sk, keeps the rest", () => {
+  assert.equal(shownUrl(`${A}?sk=abc123`), A);
+  assert.equal(shownUrl(`${A}?x=1&sk=abc123#t`), `${A}?x=1#t`);
+  assert.equal(shownUrl("https://example.com/a?b=1"), "https://example.com/a?b=1");
+  assert.ok(splitAnswer(`${A}?sk=abc123`)[0].k === "artifact");
+});
+
+test("isArtifactUrl and standLabel", () => {
+  assert.ok(isArtifactUrl(`${A}?sk=x`) && isArtifactUrl(C) && isArtifactUrl("https://preview.claude.ai/artifact/abcdefgh"));
+  assert.ok(!isArtifactUrl("https://claude.ai/new") && !isArtifactUrl("https://claude.ai.evil.com/artifact/abcdefgh"));
+  const now = new Date(2026, 11, 8, 22, 0);
+  assert.equal(standLabel(new Date(2026, 11, 8, 21, 4).toISOString(), now), "Stand 21:04");
+  assert.equal(standLabel(new Date(2026, 11, 7, 9, 5).toISOString(), now), "Stand 7.12., 09:05");
+  assert.equal(standLabel(""), "");
 });

@@ -59,27 +59,27 @@ function filesOf(msgs: ChatMsg[], extra: string[]): SessionFile[] {
 function State({ s }: { s: Session }) {
   if (s.state === "waiting")
     return (
-      <span className="rd-row" style={{ gap: 6, fontSize: 12.5, color: "var(--blue)" }}>
+      <span className="rd-row rd-ses-st" style={{ gap: 6, fontSize: 12.5, color: "var(--blue)" }}>
         <Dot kind="b" />
         Braucht dich
       </span>
     );
   if (s.state === "replied")
     return (
-      <span className="rd-row" style={{ gap: 6, fontSize: 12.5, color: "var(--blue)" }}>
+      <span className="rd-row rd-ses-st" style={{ gap: 6, fontSize: 12.5, color: "var(--blue)" }}>
         <Dot kind="b" />
         Antwort da
       </span>
     );
   if (s.state === "running")
     return (
-      <span className="rd-row" style={{ gap: 6, fontSize: 12.5, color: "var(--green)" }}>
+      <span className="rd-row rd-ses-st" style={{ gap: 6, fontSize: 12.5, color: "var(--green)" }}>
         <Dot kind="g" />
         Läuft
       </span>
     );
   return (
-    <span className="rd-row rd-i3" style={{ gap: 6, fontSize: 12.5 }}>
+    <span className="rd-row rd-i3 rd-ses-st" style={{ gap: 6, fontSize: 12.5 }}>
       <Dot kind={s.state === "failed" ? "r" : undefined} />
       {s.state === "failed" ? "Fehlgeschlagen" : s.state === "done" ? "Erledigt" : "Neu"}
     </span>
@@ -305,7 +305,7 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
             <span className="rd-i4">/</span>
           </>
         )}
-        <span className="rd-tr" style={{ fontSize: 14, fontWeight: 500 }}>
+        <span className="rd-ses-t" data-tip={s?.title}>
           {s?.title ?? "Session"}
         </span>
         {s && <State s={{ ...s, state: waiting ? "waiting" : running ? "running" : replied ? "replied" : s.state }} />}

@@ -39,7 +39,8 @@ const page = join(root, "angebot-muster.html");
 
 test("publishes with only Artifact and Read, in the file's folder, and returns the link", async () => {
   const r = await publishArtifact({ path: page, icon: "document" });
-  assert.deepEqual(r, { url: "https://claude.ai/artifact/AbCdEfGhIjKlMnOpQrStUv" });
+  assert.equal(r.url, "https://claude.ai/artifact/AbCdEfGhIjKlMnOpQrStUv");
+  assert.ok(Math.abs(Date.parse(r.updated) - Date.now()) < 60_000);
   const c = last();
   assert.equal(c.flag, "1");
   assert.equal(c.cwd, root);
