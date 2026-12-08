@@ -36,16 +36,25 @@ let busy = false;
 /** Publishes (or, with `url`, updates) the page; resolves with its claude.ai link. The page's own <title> names
  *  it: nothing the agent writes besides the checked path, the icon and the link reaches the run's instruction. */
 export async function publishArtifact(input: PublishInput): Promise<{ url: string }> {
+  // One at a time, and a caller never waits in a queue past its own timeout: a second call is turned away
+  // (checked before anything is awaited, so two calls can never both pass).
+  if (busy) throw new HttpError(503, "Gerade wird schon ein Artefakt veröffentlicht. In einer Minute erneut versuchen.");
+  busy = true;
+  try {
+    return await publish(input);
+  } finally {
+    busy = false;
+  }
+}
+
+async function publish(input: PublishInput): Promise<{ url: string }> {
   const f = await resolveMedia(String(input.path ?? ""));
   if (!f || !/^text\/html/.test(f.type) || !SAFE_NAME.test(basename(f.path)) || !/^[\w./-]+$/.test(f.path))
     throw new HttpError(403, `Nur .html-Dateien mit einfachem Namen (Buchstaben, Ziffern, - _ .) in ${ARTIFACT_DIR} lassen sich veröffentlichen.`);
   const update = input.url ? String(input.url).trim().replace(/\/$/, "") : "";
   if (update && !new RegExp(`^${ART_URL.source}$`).test(update)) throw new HttpError(400, "url: nur ein claude.ai-Artefakt-Link (https://claude.ai/artifact/…)");
   const icon = ICONS.has(String(input.icon)) ? String(input.icon) : "document";
-  // One at a time, and a caller never waits in a queue past its own timeout: a second call is turned away.
-  if (busy) throw new HttpError(503, "Gerade wird schon ein Artefakt veröffentlicht. In einer Minute erneut versuchen.");
-  busy = true;
-  try {
+  {
     const prompt = update
       ? `Read the file ${f.path}, then update the existing artifact ${update} in place with the Artifact tool (action publish, file_path ${f.path}, url ${update}); if the tool asks you to read the artifact first, do that and publish again. Do not change the file. Reply with only the artifact URL.`
       : `Read the file ${f.path}, then publish it with the Artifact tool (action publish, file_path ${f.path}, icon ${icon}). Do not change the file. Reply with only the artifact URL.`;
@@ -69,7 +78,5 @@ export async function publishArtifact(input: PublishInput): Promise<{ url: strin
     if (r.is_error || !new RegExp(`^${ART_URL.source}/?$`).test(reply)) throw new HttpError(502, `Nicht veröffentlicht: ${reply.slice(0, 300) || "keine Antwort"}`);
     // An update keeps its link (the tool may answer with the other form of the same artifact's link).
     return { url: update || reply.replace(/\/$/, "") };
-  } finally {
-    busy = false;
   }
 }
