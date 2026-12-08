@@ -173,8 +173,9 @@ export class T3Harness implements Harness {
   }
 
   /** A T3 secret card answered from Jeff. The value only passes through (never stored or logged here). */
-  async secret(native: string, item: string, answer: SecretAnswer) {
-    await this.post("/secret", { id: native, item, answer });
+  async secret(native: string, item: string, answer: SecretAnswer, vault?: unknown): Promise<{ vault?: { id: string } | { error: string } }> {
+    const d = await this.post("/secret", { id: native, item, answer, ...(vault ? { vault } : {}) });
+    return d.vault ? { vault: d.vault } : {};
   }
 
   async approve(native: string, request: string, decision: "allow" | "deny") {

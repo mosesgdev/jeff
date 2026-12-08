@@ -23,7 +23,7 @@ import { createServer, type IncomingMessage } from "node:http";
 import { homedir } from "node:os";
 import { basename, join } from "node:path";
 import { WebSocketServer } from "ws";
-import { serveSessions } from "../agent/http.ts";
+import { serveSessions, type VaultCopy } from "../agent/http.ts";
 import { serveTerminal } from "../server/term/pty.ts";
 import { t3Adapter } from "../agent/t3.ts";
 import { sessionId, splitId, type SessionItem } from "../agent/types.ts";
@@ -48,7 +48,45 @@ function run(bin: string, args: string[], o: { input?: string; cwd?: string; tim
 }
 
 const t3 = t3Adapter({ id: "t3", bin: T3, host: "MacBook" });
-const api = { adapters: [t3] };
+// A secret Alex saves in Jeff also goes into 1Password, Hermes vault, as a new entry under his own account
+// (the 1Password app on this MacBook asks for Touch ID), not the agents' read-only service account. The item
+// is a JSON template on stdin: the value never sits in argv, a file or this log. Existing entries are never changed.
+const OP = "/opt/homebrew/bin/op";
+const OP_ACCOUNT = process.env.JEFF_OP_ACCOUNT ?? "my.1password.com";
+const OP_VAULT = process.env.JEFF_OP_VAULT ?? "Hermes";
+function vault(copy: VaultCopy, answer: { secret: string } | { values: Record<string, string> }): Promise<{ id: string }> {
+  const notesPlain = [copy.note, `Abgelegt aus Jeff (T3-Secret-Karte), ${new Date().toLocaleString("de-AT")}`].filter(Boolean).join("\n\n");
+  const item =
+    "secret" in answer
+      ? { title: copy.title, category: "API_CREDENTIAL", notesPlain, fields: [{ id: "credential", type: "CONCEALED", label: "credential", value: answer.secret }] }
+      : {
+          title: copy.title,
+          category: "LOGIN",
+          notesPlain,
+          fields: Object.entries(answer.values).map(([name, value]) => {
+            const f = copy.fields?.find((x) => x.name === name);
+            const label = f?.label ?? name;
+            if (/^(user(name)?|e-?mail|login)$/i.test(name)) return { id: "username", type: "STRING", purpose: "USERNAME", label: "username", value };
+            if (/^pass(word)?$/i.test(name)) return { id: "password", type: "CONCEALED", purpose: "PASSWORD", label: "password", value };
+            return { id: name, type: f?.secret === false ? "STRING" : "CONCEALED", label, value };
+          }),
+        };
+  const env: NodeJS.ProcessEnv = { ...process.env, PATH };
+  delete env.OP_SERVICE_ACCOUNT_TOKEN; // Alex's account via the app, never the service account
+  return new Promise((ok, no) => {
+    const p = execFile(OP, ["item", "create", "--account", OP_ACCOUNT, "--vault", OP_VAULT, "--format", "json", "-"], { env, timeout: 120_000, maxBuffer: 4 << 20 }, (err, stdout, stderr) => {
+      if (err) return no(new Error(`1Password: ${String(stderr).split("\n").filter((l) => l.trim()).slice(-1)[0] ?? err.message}`.slice(0, 300)));
+      try {
+        ok({ id: String(JSON.parse(stdout).id) });
+      } catch {
+        no(new Error("1Password hat keinen Eintrag zurückgegeben"));
+      }
+    });
+    p.stdin?.end(JSON.stringify(item));
+  });
+}
+
+const api = { adapters: [t3], vault };
 
 // ---- start ----
 async function start(b: { folder?: string; worktree?: string; title?: string; prompt?: string }) {

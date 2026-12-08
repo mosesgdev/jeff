@@ -6,7 +6,8 @@
 //   POST <base>/send       { id, text }
 //   POST <base>/approve    { id, request, decision: "allow" | "deny" }
 //   POST <base>/respond    { id, request, answers: { [question]: answer } }
-//   POST <base>/secret     { id, item, answer: { secret } | { values } | { decline: true } }  (never logged)
+//   POST <base>/secret     { id, item, answer: { secret } | { values } | { decline: true }, vault?: { title, note?, fields? } }
+//                          (never logged; with vault the host also files the value in 1Password, see SessionsApi.vault)
 //   POST <base>/stop       { id }
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { splitId, type SecretAnswer, type SessionAdapter, type SessionSummary } from "./types.ts";
@@ -24,8 +25,25 @@ export function secretAnswer(a: unknown): SecretAnswer | null {
   return null;
 }
 
+/** Where a saved secret is also filed: the title of the new entry, a note, and the card's fields (labels and
+ *  which ones are secret) so a several-value answer keeps its shape. */
+export type VaultCopy = { title: string; note?: string; fields?: { name: string; label: string; secret?: boolean }[] };
+
+export function vaultCopy(v: unknown): VaultCopy | null {
+  if (!v || typeof v !== "object" || Array.isArray(v)) return null;
+  const o = v as Record<string, unknown>;
+  const title = typeof o.title === "string" ? o.title.trim().slice(0, 200) : "";
+  if (!title) return null;
+  const fields = Array.isArray(o.fields)
+    ? (o.fields as Record<string, unknown>[]).slice(0, 8).filter((f) => f && typeof f.name === "string").map((f) => ({ name: String(f.name).slice(0, 200), label: String(f.label ?? f.name).slice(0, 200), secret: f.secret === false ? false : undefined }))
+    : undefined;
+  return { title, note: typeof o.note === "string" ? o.note.slice(0, 2000) : undefined, fields };
+}
+
 export interface SessionsApi {
   adapters: SessionAdapter[];
+  /** Files a saved secret in a password manager as well (the T3 agent: Alex's own 1Password, Hermes vault). */
+  vault?: (copy: VaultCopy, answer: Exclude<SecretAnswer, { decline: true }>) => Promise<{ id: string }>;
   /** Applied to every summary on its way out (the app server adds the area). */
   decorate?: (s: SessionSummary) => SessionSummary;
 }
@@ -98,6 +116,13 @@ export async function serveSessions(api: SessionsApi, base: string, req: Incomin
       const answer = secretAnswer(body.answer);
       if (!answer || typeof body.item !== "string" || !body.item) return json(res, 400, { error: "item und answer: { secret } | { values } | { decline: true }" }), true;
       await t.a.secret(t.native, body.item, answer);
+      // T3 has it; the 1Password copy comes second, so a refused Touch ID never costs the agent its secret.
+      const copy = "decline" in answer ? null : vaultCopy(body.vault);
+      if (copy && !api.vault) return json(res, 200, { ok: true, vault: { error: "Dieser Rechner legt nichts in 1Password ab" } }), true;
+      if (copy && api.vault) {
+        const v = await api.vault(copy, answer as Exclude<SecretAnswer, { decline: true }>).then((r) => ({ id: r.id }), (e: Error) => ({ error: e.message.slice(0, 300) }));
+        return json(res, 200, { ok: true, vault: v }), true;
+      }
       return json(res, 200, { ok: true }), true;
     }
     if (req.method === "POST" && (sub === "/send" || sub === "/approve" || sub === "/respond" || sub === "/stop")) {

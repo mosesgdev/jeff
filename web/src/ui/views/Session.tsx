@@ -8,6 +8,7 @@ import { attach, fresh, INLINE_BYTES } from "../../lib/attach.ts";
 import { answer, askAndWait, sendChat, stopChat, useChat, type Attachment, type ChatMsg } from "../../lib/hermes.ts";
 import { askSession, closeSession, reopenSession, sendToSession, stopSession, type Session } from "../../lib/sessions.ts";
 import { useContextMenu } from "../ContextMenu.tsx";
+import { info } from "../eingang/store.ts";
 import { useStickToBottom } from "../../lib/stick.ts";
 import type { AreaLook } from "../areas.ts";
 import type { Item } from "../eingang/model.ts";
@@ -18,7 +19,7 @@ import { AgentTurn, SteerTag } from "./chat/Turn.tsx";
 import "./chat/chat.css";
 import { harnessLabel, isT3, sessionMenu } from "./Bereich.tsx";
 import { choicesIn, withoutChoices, type TextAsk } from "../../lib/choices.ts";
-import { answerSecretT3, approveT3, respondT3, useT3Session, useT3Work, type T3Question, type T3Secret } from "../../lib/t3.ts";
+import { answerSecretT3, approveT3, respondT3, useT3Session, useT3Work, type SecretVault, type T3Question, type T3Secret } from "../../lib/t3.ts";
 import { useSessionAgents } from "../../lib/context.ts";
 import { SessionSide, T3Side, teamOf, type SessionFile, type TeamRow } from "./Side.tsx";
 import { SessionPane, usePanes } from "./SessionPane.tsx";
@@ -361,7 +362,7 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
               {lines}
               {s && !peek && chat?.questions.map((q) => <Ask key={q.id} q={q} sid={s.native} agent={agent} onErr={setErr} />)}
               {t3s?.question && <T3Ask key={t3s.question.request} q={t3s.question} onAnswer={(a) => run(respondT3(id, t3s.question!.request, a))} />}
-              {t3s?.secret && <T3SecretCard key={t3s.secret.id} q={t3s.secret} onAnswer={(a) => answerSecretT3(id, t3s.secret!.id, a)} />}
+              {t3s?.secret && <T3SecretCard key={t3s.secret.id} q={t3s.secret} onAnswer={(a, v) => answerSecretT3(id, t3s.secret!.id, a, v).then((r) => (vaultNote(r.vault, v?.title, setErr), r))} />}
               {t3s?.approval && (
                 <div className="rd-t3ask">
                   <span className="rd-lbl">T3 fragt um Erlaubnis</span>
@@ -530,20 +531,49 @@ function T3Ask({ q, onAnswer }: { q: T3Question; onAnswer: (answers: Record<stri
 
 /** T3 asks for a secret (a key, a password, a login): the value goes from these fields straight to T3's own
  *  secret store. It never becomes a chat message, and nothing in Jeff keeps it. The fields clear once sent. */
-function T3SecretCard({ q, onAnswer }: { q: T3Secret; onAnswer: (a: { secret: string } | { values: Record<string, string> } | { decline: true }) => Promise<unknown> }) {
+const OP_PREF = "jeff.secret.1password";
+/** The card closes as soon as T3 has the secret, so how the 1Password copy went is told here, outside it. */
+function vaultNote(v: { id: string } | { error: string } | undefined, title: string | undefined, setErr: (m: string) => void) {
+  if (!v) return;
+  if ("error" in v) setErr(`Das Secret hat T3, aber nicht 1Password: ${v.error}`);
+  else info(`In 1Password abgelegt (Hermes): ${title ?? ""}`, 6000);
+}
+function T3SecretCard({ q, onAnswer }: { q: T3Secret; onAnswer: (a: { secret: string } | { values: Record<string, string> } | { decline: true }, vault?: SecretVault) => Promise<{ vault?: { id: string } | { error: string } }> }) {
   const fields = q.fields?.length ? q.fields : [{ name: "", label: q.label, placeholder: q.placeholder, secret: true }];
   const multi = !!q.fields?.length;
   const [vals, setVals] = useState<Record<string, string>>({});
   const [show, setShow] = useState(false);
   const [busy, setBusy] = useState<"" | "save" | "decline">("");
   const [err, setErr] = useState("");
-  const ready = fields.every((f) => vals[f.name]?.trim());
+  // Also into 1Password (Hermes vault, Alex's own account: Touch ID on the MacBook). Remembered on this Mac.
+  const [op, setOp] = useState(() => {
+    try {
+      return localStorage.getItem(OP_PREF) === "1";
+    } catch {
+      return false;
+    }
+  });
+  const [title, setTitle] = useState(q.label);
+  const [filed, setFiled] = useState("");
+  const toggleOp = (v: boolean) => {
+    setOp(v);
+    try {
+      localStorage.setItem(OP_PREF, v ? "1" : "0");
+    } catch {
+      /* private window */
+    }
+  };
+  const ready = fields.every((f) => vals[f.name]?.trim()) && (!op || !!title.trim());
   const go = (a: Parameters<typeof onAnswer>[0], kind: "save" | "decline") => {
     if (busy) return;
     setBusy(kind);
     setErr("");
-    onAnswer(a)
-      .then(() => setVals({}))
+    const vault = kind === "save" && op ? { title: title.trim(), note: q.reason || undefined, fields: q.fields } : undefined;
+    onAnswer(a, vault)
+      .then((r) => {
+        setVals({});
+        if (r.vault && !("error" in r.vault)) setFiled(`In 1Password (Hermes) abgelegt: ${title.trim()}`);
+      })
       .catch((e: Error) => (setErr(e.message), setBusy("")));
   };
   const save = () => ready && go(multi ? { values: Object.fromEntries(fields.map((f) => [f.name, vals[f.name].trim()])) } : { secret: vals[""].trim() }, "save");
@@ -576,9 +606,19 @@ function T3SecretCard({ q, onAnswer }: { q: T3Secret; onAnswer: (a: { secret: st
           />
         </label>
       ))}
+      <label className="rd-row" style={{ gap: 8, fontSize: 13, alignItems: "center", cursor: "pointer" }}>
+        <input type="checkbox" checked={op} disabled={!!busy} onChange={(e) => toggleOp(e.target.checked)} />
+        Auch in 1Password ablegen (Hermes)
+      </label>
+      {op && (
+        <label className="rd-t3q-p" style={{ gap: 4 }}>
+          <span className="rd-i3" style={{ fontSize: 12 }}>Titel in 1Password</span>
+          <input className="rd-t3q-t" type="text" autoComplete="off" spellCheck={false} value={title} disabled={!!busy} onChange={(e) => setTitle(e.target.value)} />
+        </label>
+      )}
       <div className="rd-row" style={{ gap: 8, flexWrap: "wrap" }}>
         <Button type="submit" variant="blue" icon="check" disabled={!ready || !!busy}>
-          {busy === "save" ? "Wird gespeichert" : "Speichern"}
+          {busy === "save" ? (op ? "Wird gespeichert · Touch ID am MacBook" : "Wird gespeichert") : "Speichern"}
         </Button>
         <Button icon="x" disabled={!!busy} onClick={() => go({ decline: true }, "decline")}>
           Ablehnen
@@ -590,6 +630,7 @@ function T3SecretCard({ q, onAnswer }: { q: T3Secret; onAnswer: (a: { secret: st
         )}
       </div>
       <span className="rd-i3" style={{ fontSize: 12 }}>Geht direkt in T3s Secret-Speicher, nicht in den Chat. Der Agent bekommt nur einen Verweis.</span>
+      {filed && <span className="rd-i3" style={{ fontSize: 12 }}>{filed}</span>}
       {err && <p className="rd-ses-err" style={{ margin: 0 }}>{err}</p>}
     </form>
   );

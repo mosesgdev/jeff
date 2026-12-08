@@ -149,4 +149,6 @@ export function useT3Work(id: string | null, busy: boolean, tick: unknown): { ho
 export const respondT3 = (id: string, request: string, answers: Record<string, string>) => post(`/api/sessions/${encodeURIComponent(id)}/respond`, { request, answers });
 export const approveT3 = (id: string, request: string, decision: "allow" | "deny") => post(`/api/sessions/${encodeURIComponent(id)}/approve`, { request, decision });
 /** A T3 secret card answered from Jeff: the value goes to T3's own secret store and is not kept anywhere here. */
-export const answerSecretT3 = (id: string, item: string, answer: { secret: string } | { values: Record<string, string> } | { decline: true }) => post(`/api/sessions/${encodeURIComponent(id)}/secret`, { item, answer });
+export type SecretVault = { title: string; note?: string; fields?: { name: string; label: string; secret?: boolean }[] };
+export const answerSecretT3 = (id: string, item: string, answer: { secret: string } | { values: Record<string, string> } | { decline: true }, vault?: SecretVault) =>
+  post<{ ok: true; vault?: { id: string } | { error: string } }>(`/api/sessions/${encodeURIComponent(id)}/secret`, { item, answer, ...(vault ? { vault } : {}) });

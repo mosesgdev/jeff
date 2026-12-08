@@ -16,7 +16,7 @@ import { allCommunities, onBuzzLoaded, onBuzzMessage, type BuzzCommunity } from 
 import type { Msg } from "../buzz/store.ts";
 import { ATTACHMENT_ONLY, HermesHarness, oneLine } from "./hermes.ts";
 import { T3Harness } from "./t3.ts";
-import { secretAnswer } from "../../agent/http.ts";
+import { secretAnswer, vaultCopy } from "../../agent/http.ts";
 import { workerLabel, workersByParent, type Worker } from "./workers.ts";
 import { profileHome } from "../hermes/runtime.ts";
 import { homedir } from "node:os";
@@ -646,9 +646,9 @@ export function sessionRoutes() {
     const b = await req.body();
     const answer = secretAnswer(b.answer);
     if (!answer) throw new HttpError(400, "answer: { secret } | { values } | { decline: true }");
-    await h.secret(s.native, need(b.item, "item"), answer);
+    const r = await h.secret(s.native, need(b.item, "item"), answer, vaultCopy(b.vault) ?? undefined);
     update(s.harness, s.native, { state: "running" });
-    return { ok: true };
+    return { ok: true, ...r };
   });
 
   /** A T3 approval answered from Jeff. */
