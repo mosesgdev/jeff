@@ -5,11 +5,13 @@ import SwiftUI
 struct JeffApp: App {
   @State private var store = Store()
   @State private var chat = Chat()
+  @State private var live = GPTLive()
   var body: some Scene {
     WindowGroup {
       RootView()
         .environment(store)
         .environment(chat)
+        .environment(live)
         .tint(T.ink)
         .onAppear { Device.installCookie(); store.start(); Task { await chat.reload() } }
     }
@@ -19,6 +21,7 @@ struct JeffApp: App {
 /// Jeff first; Eingang, Buzz and Mail one tap away in the glass tab bar.
 struct RootView: View {
   @Environment(Store.self) private var store
+  @Environment(GPTLive.self) private var live
   @State private var tab = 0
   var body: some View {
     TabView(selection: $tab) {
@@ -28,6 +31,8 @@ struct RootView: View {
       Tab("Mail", systemImage: "envelope", value: 3) { MailView() }
     }
     .onReceive(NotificationCenter.default.publisher(for: .jeffAsk)) { _ in tab = 0 }
+    // GPT Live takes the whole screen, like the web app on a phone.
+    .fullScreenCover(isPresented: Binding(get: { live.phase != nil }, set: { if !$0 { live.stop() } })) { LiveFullscreen() }
   }
 }
 

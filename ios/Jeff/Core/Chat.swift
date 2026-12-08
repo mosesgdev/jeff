@@ -84,4 +84,37 @@ final class Chat {
     }
     sending = false
   }
+
+  /// GPT Live hands Alex's words to Jeff here (the same session as this chat) and waits for his answer:
+  /// his last answer in full, his question, or the failure (web: waitAnswer in lib/sessions.ts).
+  func ask(_ text: String, store: Store) async throws -> String {
+    let t0 = Date.now.timeIntervalSince1970 * 1000
+    if let id = sessionId, let s = store.sessions.first(where: { $0.id == id }) {
+      try await store.send(s, text)
+    } else {
+      let data = try await API.post("/api/sessions/start", ["area": NSNull(), "title": "Gespräch mit Jeff", "titleSource": "derived", "prompt": text])
+      let s = try JSONDecoder().decode(Session.self, from: data)
+      store.upsert(s)
+      sessionId = s.id
+      UserDefaults.standard.set(s.id, forKey: "jeffChat")
+    }
+    guard let id = sessionId else { throw APIError(message: "Keine Session für Jeff.") }
+    let end = Date.now.addingTimeInterval(15 * 60)
+    while Date.now < end {
+      try await Task.sleep(for: .milliseconds(800))
+      guard let s = store.sessions.first(where: { $0.id == id }), (s.stateAt ?? s.updatedAt) >= t0 - 1500 else { continue }
+      switch s.state {
+      case .failed: throw APIError(message: s.preview ?? "Die Session ist hängen geblieben.")
+      case .waiting:
+        let opts = s.ask?.options.map(\.label) ?? []
+        return "Jeff fragt: \(s.ask?.question ?? s.preview ?? "eine Rückfrage")" + (opts.isEmpty ? "" : " (Optionen: \(opts.joined(separator: ", ")))")
+      case .replied, .done:
+        await reload()
+        let full = try? await Chat.messages(id)?.last(where: { $0.role == .jeff })?.text
+        return full ?? s.preview ?? "Jeff hat geantwortet."
+      default: continue
+      }
+    }
+    throw APIError(message: "Jeff braucht zu lange.")
+  }
 }
