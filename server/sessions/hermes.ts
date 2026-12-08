@@ -51,6 +51,8 @@ export class HermesHarness implements Harness {
   /** The first prompt of the sessions this server started, to tell Hermes' instant title (its first words)
    *  from the one its title model wrote: the `session.title` event does not say which it is. */
   private prompts = new Map<string, string>();
+  /** The last title Hermes reported per session. */
+  private titles = new Map<string, string>();
   /** Sessions whose turn the server is following right now (message.start seen, not yet complete). */
   private turning = new Set<string>();
   /** A session's stored turns (REST or gateway, whichever this server can use); set by the session list. */
@@ -89,11 +91,14 @@ export class HermesHarness implements Harness {
       case "approval.settled":
         this.open.delete(native);
         return this.update(native, { state: "running" });
-      case "session.title": {
+      case "session.title":
+      case "session.info": {
         // Hermes named the session (first its instant title, then its title model's): Jeff takes it, unless
-        // Alex named the session himself (the registry checks the source).
+        // Alex named the session himself (the registry checks the source). Older Hermes sends session.title,
+        // newer Hermes carries the title in session.info (which comes often: only a changed title counts).
+        if (!("title" in p)) return;
         const title = String(p.title ?? "").trim();
-        if (title) this.update(native, this.titled(native, title));
+        if (title && this.titles.get(native) !== title) this.titles.set(native, title), this.update(native, this.titled(native, title));
         return;
       }
       case "message.complete": {
@@ -124,9 +129,12 @@ export class HermesHarness implements Harness {
   /** After a turn: the title Hermes holds now, in case its event was missed (a reconnect). */
   private async readTitle(native: string, rt: string) {
     if (!this.prompts.has(native)) return;
-    const r = await gatewayClient(this.profile).rpc<any>("session.title", { session_id: rt }, 10_000).catch(() => null);
-    const title = String(r?.title ?? "").trim();
-    if (title && this.update) this.update(native, this.titled(native, title));
+    const gw = gatewayClient(this.profile);
+    // session.title where Hermes has it; else its session list, which carries each session's title.
+    const r = await gw.rpc<any>("session.title", { session_id: rt }, 10_000).catch(() => null);
+    const row = r ? null : ((await gw.rpc<any>("session.list", { limit: 50 }, 10_000).catch(() => null))?.sessions ?? []).find((x: any) => x.id === native);
+    const title = String(r?.title ?? row?.title ?? "").trim();
+    if (title && this.update && this.titles.get(native) !== title) this.titles.set(native, title), this.update(native, this.titled(native, title));
   }
 
   async rename(native: string, title: string) {
