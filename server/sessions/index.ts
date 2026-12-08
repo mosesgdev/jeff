@@ -16,6 +16,7 @@ import { allCommunities, onBuzzLoaded, onBuzzMessage, type BuzzCommunity } from 
 import type { Msg } from "../buzz/store.ts";
 import { ATTACHMENT_ONLY, HermesHarness, oneLine } from "./hermes.ts";
 import { T3Harness } from "./t3.ts";
+import { secretAnswer } from "../../agent/http.ts";
 import { workerLabel, workersByParent, type Worker } from "./workers.ts";
 import { profileHome } from "../hermes/runtime.ts";
 import { homedir } from "node:os";
@@ -633,6 +634,18 @@ export function sessionRoutes() {
     const b = await req.body();
     if (!b.answers || typeof b.answers !== "object") throw new HttpError(400, "answers: { Frage: Antwort }");
     await h.respond(s.native, need(b.request, "request"), b.answers);
+    update(s.harness, s.native, { state: "running" });
+    return { ok: true };
+  });
+
+  /** A T3 secret card answered from Jeff: the value passes through to T3's secret store, never stored or logged. */
+  route("POST", "/api/sessions/:id/secret", async (req) => {
+    const { s, h } = byId(req.params.id);
+    if (!(h instanceof T3Harness)) throw new HttpError(400, "keine T3-Session");
+    const b = await req.body();
+    const answer = secretAnswer(b.answer);
+    if (!answer) throw new HttpError(400, "answer: { secret } | { values } | { decline: true }");
+    await h.secret(s.native, need(b.item, "item"), answer);
     update(s.harness, s.native, { state: "running" });
     return { ok: true };
   });

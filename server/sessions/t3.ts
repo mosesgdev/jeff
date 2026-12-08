@@ -4,6 +4,7 @@
 import { readFileSync } from "node:fs";
 import { isAbsolute, join } from "node:path";
 import { ROOT, type T3Host } from "../core/config.ts";
+import type { SecretAnswer } from "../../agent/types.ts";
 import type { Harness, SessionRecord, SessionState, StartRequest } from "./types.ts";
 
 const STATES = new Set<SessionState>(["idle", "running", "waiting", "done", "failed"]);
@@ -19,7 +20,7 @@ export class T3Harness implements Harness {
   /** A T3 thread Jeff did not start, in a Bereich's repo: Jeff takes it into that Bereich (T3 is where Alex
    *  works, Jeff is where he looks). Returns true when it was taken. */
   private adopt: ((native: string, s: { title: string; state: SessionState; preview?: string; folder: string; updatedAt: number }) => boolean) | null = null;
-  private pending = new Map<string, { request: string; kind: "approval" | "question" } | null>();
+  private pending = new Map<string, { request: string; kind: "approval" | "question" | "secret" } | null>();
 
   constructor(host: T3Host) {
     this.host = host;
@@ -83,7 +84,7 @@ export class T3Harness implements Harness {
     if (!this.update) return;
     const r = await fetch(this.base(), { headers: this.headers(), signal: AbortSignal.timeout(20_000) }).catch(() => null);
     if (!r?.ok) return;
-    const d = (await r.json()) as { sessions: { id: string; state: string; preview?: string; title?: string; updatedAt?: number; project?: { path: string } | null; pending?: { request: string; kind: "approval" | "question" } | null }[] };
+    const d = (await r.json()) as { sessions: { id: string; state: string; preview?: string; title?: string; updatedAt?: number; project?: { path: string } | null; pending?: { request: string; kind: "approval" | "question" | "secret" } | null }[] };
     for (const s of d.sessions) {
       const state = inJeff(STATES.has(s.state as SessionState) ? (s.state as SessionState) : "idle");
       if (!this.known.has(s.id)) {
@@ -110,7 +111,7 @@ export class T3Harness implements Harness {
   /** T3's last words, its open question and a status line (PR, checks) into the session record. */
   private async digest(native: string) {
     try {
-      const d = (await this.get(`/digest?id=${encodeURIComponent(native)}`)) as { last: string | null; ask: SessionRecord["ask"]; asks: number };
+      const d = (await this.get(`/digest?id=${encodeURIComponent(native)}`)) as { last: string | null; ask: SessionRecord["ask"]; asks: number; secret?: { label: string; reason: string } | null };
       let note: string | null = null;
       const w = await this.work(native).catch(() => null);
       const pr = w?.pr;
@@ -118,7 +119,9 @@ export class T3Harness implements Harness {
       else if (w?.branch) note = `Branch ${w.branch}${w.files?.length ? ` · ${w.files.length} Dateien geändert` : ""}`;
       if (d.ask?.question) this.asks.set(native, d.ask.question);
       else this.asks.delete(native);
-      this.update?.(native, { ...(d.last ? { preview: d.last, lastAnswer: d.last } : {}), ask: d.asks === 1 ? d.ask : null, note } as Partial<SessionRecord>);
+      // A secret card: the Eingang says what T3 needs; the value itself is typed only in the session's card.
+      const secret = d.secret ? `Braucht ein Secret: ${d.secret.label}${d.secret.reason ? ` · ${d.secret.reason}` : ""}`.slice(0, 400) : null;
+      this.update?.(native, { ...(secret ? { preview: secret } : d.last ? { preview: d.last, lastAnswer: d.last } : {}), ask: d.asks === 1 && !secret ? d.ask : null, note } as Partial<SessionRecord>);
     } catch (e) {
       console.warn(`[t3] digest ${native}: ${(e as Error).message}`);
     }
@@ -147,14 +150,17 @@ export class T3Harness implements Harness {
     await this.post("/stop", { id: native });
   }
 
+  /** A secret card counts as an approval here: nothing (a Buzz reply, a chat message) may answer it but the card. */
   waitingFor(native: string) {
-    return this.pending.get(native)?.kind ?? null;
+    const k = this.pending.get(native)?.kind ?? null;
+    return k === "secret" ? "approval" : k;
   }
 
   /** An approval: "allow"/"deny" (or Erlauben/Ablehnen); T3's open question gets the choice or the words as
    *  its answer; otherwise the words go in as the next message. */
   async answer(native: string, a: { choice?: string; text?: string }) {
     const p = this.pending.get(native);
+    if (p?.kind === "secret") throw new Error("T3 wartet auf ein Secret: bitte in der Session-Karte eingeben");
     if (p?.kind === "approval" && a.choice) return void (await this.post("/approve", { id: native, request: p.request, decision: /^(allow|erlauben|ja|once|always)/i.test(a.choice) ? "allow" : "deny" }));
     const q = this.asks.get(native);
     if (p?.kind === "question" && q && (a.choice || a.text)) return void (await this.post("/respond", { id: native, request: p.request, answers: { [q]: a.text || a.choice } }));
@@ -164,6 +170,11 @@ export class T3Harness implements Harness {
   /** A T3 question answered from Jeff: question text -> chosen label(s) or own words. */
   async respond(native: string, request: string, answers: Record<string, string>) {
     await this.post("/respond", { id: native, request, answers });
+  }
+
+  /** A T3 secret card answered from Jeff. The value only passes through (never stored or logged here). */
+  async secret(native: string, item: string, answer: SecretAnswer) {
+    await this.post("/secret", { id: native, item, answer });
   }
 
   async approve(native: string, request: string, decision: "allow" | "deny") {

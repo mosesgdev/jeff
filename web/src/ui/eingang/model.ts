@@ -202,13 +202,15 @@ export function fromSession(s: Session): Item | null {
   // Running, done or closed: nothing for Alex to do, so no card (the Eingang is an inbox, not a status board).
   if (s.state !== "waiting") return null;
   const approval = (s.preview ?? "").startsWith("Freigabe:");
+  // A secret is typed only into the session's own card, so this card just opens the session.
+  const secret = (s.preview ?? "").startsWith("Braucht ein Secret:");
   // T3 asks with choices: the card is that question, its choices answer it right here.
   const ask = !approval && s.ask?.question ? s.ask : null;
   const question = ask?.question || cleanPreview(s.preview) || "Die Session wartet auf dich.";
   return {
     id: "ses:" + s.id + (s.stateAt ? ":w" + s.stateAt : ""),
     kind: "decision",
-    title: `${s.title} wartet auf deine Entscheidung`,
+    title: secret ? `${s.title} braucht ein Secret` : `${s.title} wartet auf deine Entscheidung`,
     logo: logoForHarness(s.harness),
     area: s.area ?? undefined,
     where: s.title,

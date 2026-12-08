@@ -10,6 +10,7 @@
 //       orchestration.subscribeShell   every thread and project, then each change
 //       orchestration.subscribeThread  one thread: a snapshot, then its events (messages, tool calls, subagents, requests)
 //       orchestration.dispatchCommand  runtime-request.respond (approval), thread.stop
+//       secrets.answerRequest          a secret card: { threadId, turnItemId, answer: save | decline }
 //   - Send: `t3 thread send <id> -` (queues as the next turn), the documented way and what the bridges use.
 //   - Fallback while the socket is down: `t3 thread list` / `t3 thread show`, polled.
 import { execFile } from "node:child_process";
@@ -245,12 +246,13 @@ export function t3Adapter(opts: T3Options = {}): SessionAdapter {
     if (t.status === "failed") return "failed";
     return t.status === "idle" ? "idle" : "done";
   };
-  const pendingKind = (kind: string) => (kind === "user_input" ? "question" : "approval") as "question" | "approval";
+  // A secret (or link) card is "userOnly": only Alex can answer it, in its own card, never as an approval.
+  const pendingKind = (r: Json) => (r.userOnly ? "secret" : r.kind === "user_input" ? "question" : "approval") as "question" | "approval" | "secret";
 
   function summary(t: Json): SessionSummary {
     const p = projects.get(t.projectId);
     let state = stateOf(t);
-    let pending = t.pendingRuntimeRequest ? { session: sessionId(id, t.id), request: t.pendingRuntimeRequest.id, kind: pendingKind(t.pendingRuntimeRequest.kind) } : null;
+    let pending = t.pendingRuntimeRequest ? { session: sessionId(id, t.id), request: t.pendingRuntimeRequest.id, kind: pendingKind(t.pendingRuntimeRequest) } : null;
     let children = 0;
     // A sub-session that works or waits for an answer shows on the session that started it.
     for (const c of threads.values()) {
@@ -258,7 +260,7 @@ export function t3Adapter(opts: T3Options = {}): SessionAdapter {
       const cs = stateOf(c);
       if (cs === "running" || cs === "waiting") children++;
       if (cs === "waiting" && !pending) {
-        pending = { session: sessionId(id, c.id), request: c.pendingRuntimeRequest.id, kind: pendingKind(c.pendingRuntimeRequest.kind) };
+        pending = { session: sessionId(id, c.id), request: c.pendingRuntimeRequest.id, kind: pendingKind(c.pendingRuntimeRequest) };
         state = "waiting";
       }
     }
@@ -345,6 +347,11 @@ export function t3Adapter(opts: T3Options = {}): SessionAdapter {
         const qs = (i.questions ?? []) as Json[];
         const prompts = qs.map((q) => ({ question: String(q.question ?? q.text ?? q.header ?? ""), header: q.header ? String(q.header) : undefined, multi: !!q.multiSelect, options: ((q.options ?? []) as Json[]).map((o) => ({ label: String(o.label ?? o), description: o.description ? String(o.description) : undefined })) }));
         return { id: i.id, kind: "question", request: i.requestId, questions: prompts.map((p) => p.question), prompts, answers: r?.answers ?? undefined, status: r?.status === "pending" || (!r && status === "running") ? "pending" : "closed", at };
+      }
+      case "secret_request": {
+        const fields = Array.isArray(i.fields) ? (i.fields as Json[]).map((f) => ({ name: String(f.name), label: String(f.label ?? f.name), placeholder: f.placeholder ? String(f.placeholder) : undefined, secret: f.secret === false ? false : undefined })) : undefined;
+        const st = ["pending", "saved", "declined", "cancelled"].includes(i.secretStatus) ? i.secretStatus : "cancelled";
+        return { id: i.id, kind: "secret", label: String(i.label ?? "Secret"), reason: String(i.reason ?? ""), url: typeof i.url === "string" ? i.url : undefined, placeholder: i.placeholder ? String(i.placeholder) : undefined, fields, status: st, at };
       }
       case "error":
         return { id: i.id, kind: "notice", level: "error", text: i.failure?.message ?? i.failure?.detail ?? "Fehler", at };
@@ -480,6 +487,11 @@ export function t3Adapter(opts: T3Options = {}): SessionAdapter {
     },
     async respond(native, request, answers) {
       await call("orchestration.dispatchCommand", { type: "runtime-request.respond", commandId: randomUUID(), threadId: native, requestId: request, answers });
+    },
+    async secret(native, item, answer) {
+      // T3 keeps the value in its own secret store and hands the agent only a one-use reference.
+      const a = "decline" in answer ? { type: "decline" } : "values" in answer ? { type: "save", values: answer.values } : { type: "save", secret: answer.secret };
+      await call("secrets.answerRequest", { threadId: native, turnItemId: item, answer: a });
     },
     async stop(native) {
       await call("orchestration.dispatchCommand", { type: "thread.stop", commandId: randomUUID(), threadId: native });

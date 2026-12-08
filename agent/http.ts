@@ -6,9 +6,23 @@
 //   POST <base>/send       { id, text }
 //   POST <base>/approve    { id, request, decision: "allow" | "deny" }
 //   POST <base>/respond    { id, request, answers: { [question]: answer } }
+//   POST <base>/secret     { id, item, answer: { secret } | { values } | { decline: true } }  (never logged)
 //   POST <base>/stop       { id }
 import type { IncomingMessage, ServerResponse } from "node:http";
-import { splitId, type SessionAdapter, type SessionSummary } from "./types.ts";
+import { splitId, type SecretAnswer, type SessionAdapter, type SessionSummary } from "./types.ts";
+
+/** A secret card's answer from a request body, or null when it is not one. Errors never echo the value. */
+export function secretAnswer(a: unknown): SecretAnswer | null {
+  if (!a || typeof a !== "object" || Array.isArray(a)) return null;
+  const o = a as Record<string, unknown>;
+  if (o.decline === true) return { decline: true };
+  if (typeof o.secret === "string" && o.secret.trim() && o.secret.length <= 64_000) return { secret: o.secret.trim() };
+  if (o.values && typeof o.values === "object" && !Array.isArray(o.values)) {
+    const e = Object.entries(o.values as Record<string, unknown>);
+    if (e.length && e.length <= 8 && e.every(([k, v]) => k.length <= 200 && typeof v === "string" && v.trim() && v.length <= 64_000)) return { values: Object.fromEntries(e.map(([k, v]) => [k, (v as string).trim()])) };
+  }
+  return null;
+}
 
 export interface SessionsApi {
   adapters: SessionAdapter[];
@@ -75,6 +89,16 @@ export async function serveSessions(api: SessionsApi, base: string, req: Incomin
       });
       req.on("close", off);
       return true;
+    }
+    if (req.method === "POST" && sub === "/secret") {
+      const body = await readBody(req);
+      const t = find(body.id);
+      if (!t) return json(res, 404, { error: "Session nicht gefunden" }), true;
+      if (!t.a.secret) return json(res, 400, { error: "Diese Session nimmt keine Secrets an" }), true;
+      const answer = secretAnswer(body.answer);
+      if (!answer || typeof body.item !== "string" || !body.item) return json(res, 400, { error: "item und answer: { secret } | { values } | { decline: true }" }), true;
+      await t.a.secret(t.native, body.item, answer);
+      return json(res, 200, { ok: true }), true;
     }
     if (req.method === "POST" && (sub === "/send" || sub === "/approve" || sub === "/respond" || sub === "/stop")) {
       const body = await readBody(req);

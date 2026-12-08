@@ -7,7 +7,7 @@
 //   GET  /sessions            every T3 thread { sessions, hosts }       (agent/http.ts over agent/t3.ts)
 //   GET  /sessions/watch      SSE "list" when the list may have changed
 //   GET  /sessions/events?id  SSE one thread: snapshot, then items
-//   POST /sessions/send|approve|stop
+//   POST /sessions/send|approve|secret|stop
 //   POST /sessions/start      { folder, worktree?, title, prompt } -> { id, link }
 //   GET  /sessions/work?id    the thread's worktree: branch, changed files, the PR and its checks
 //   GET  /sessions/repos      the git repositories under ~/projects (the repo picker)
@@ -209,18 +209,19 @@ function mediaFile(path: string): { file: string; type: string; size: number } |
 }
 
 /** One look at a thread's transcript: its last words and the question it waits on (snapshot, then off). */
-function digest(native: string): Promise<{ last: string | null; ask: { question: string; options: { label: string; description?: string }[]; multi?: boolean } | null; asks: number }> {
+function digest(native: string): Promise<{ last: string | null; ask: { question: string; options: { label: string; description?: string }[]; multi?: boolean } | null; asks: number; secret: { label: string; reason: string } | null }> {
   return new Promise((ok) => {
     let off: (() => void) | null = null;
     const done = (v: Awaited<ReturnType<typeof digest>>) => (clearTimeout(t), off?.(), ok(v));
-    const t = setTimeout(() => done({ last: null, ask: null, asks: 0 }), 15_000);
+    const t = setTimeout(() => done({ last: null, ask: null, asks: 0, secret: null }), 15_000);
     off = t3.follow(native, (e) => {
       if (e.type !== "snapshot") return;
       const items = e.items;
       const last = [...items].reverse().find((x): x is Extract<SessionItem, { kind: "user" | "assistant" | "thinking" }> => x.kind === "assistant" && !!x.text.trim());
       const q = [...items].reverse().find((x): x is Extract<SessionItem, { kind: "question" }> => x.kind === "question" && x.status === "pending");
       const p = q?.prompts?.[0] ?? (q ? { question: q.questions[0] ?? "", options: [] } : null);
-      queueMicrotask(() => done({ last: last?.text.trim().slice(0, 2000) ?? null, ask: p, asks: q?.prompts?.length ?? q?.questions.length ?? 0 }));
+      const sec = [...items].reverse().find((x): x is Extract<SessionItem, { kind: "secret" }> => x.kind === "secret" && x.status === "pending");
+      queueMicrotask(() => done({ last: last?.text.trim().slice(0, 2000) ?? null, ask: p, asks: q?.prompts?.length ?? q?.questions.length ?? 0, secret: sec ? { label: sec.label, reason: sec.reason.slice(0, 300) } : null }));
     });
   });
 }

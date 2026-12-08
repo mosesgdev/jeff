@@ -9,8 +9,9 @@ export interface SessionPending {
   /** The session to answer in (a sub-session's request surfaces on its parent, but is answered in the child). */
   session: string;
   request: string;
-  /** "approval" can be answered with allow/deny; "question" needs the harness' own UI for now. */
-  kind: "approval" | "question";
+  /** "approval" can be answered with allow/deny; "question" with the answers; "secret" only by Alex typing
+   *  the value into a secret card (never from a chat message or a Buzz reply). */
+  kind: "approval" | "question" | "secret";
 }
 
 export interface SessionSummary {
@@ -53,7 +54,20 @@ export type SessionItem =
   | { id: string; kind: "subagent"; title: string; status: "running" | "done" | "failed"; session?: string; result?: string; at: number }
   | { id: string; kind: "approval"; request: string; prompt: string; reason?: string; status: "pending" | "allowed" | "denied" | "closed"; at: number }
   | { id: string; kind: "question"; request: string; questions: string[]; prompts?: QuestionPrompt[]; answers?: Record<string, string>; status: "pending" | "closed"; at: number }
+  | { id: string; kind: "secret"; label: string; reason: string; url?: string; placeholder?: string; fields?: SecretField[]; status: "pending" | "saved" | "declined" | "cancelled"; at: number }
   | { id: string; kind: "notice"; level: "info" | "error"; text: string; at: number };
+
+/** One input of a secret card with several values. `secret: false` shows what is typed (an email, a user name). */
+export interface SecretField {
+  name: string;
+  label: string;
+  placeholder?: string;
+  secret?: boolean;
+}
+
+/** What Alex typed into a secret card: one value, one per field, or no. The value goes straight to the
+ *  harness's own secret store; it is never logged, stored by Jeff or sent as a message. */
+export type SecretAnswer = { secret: string } | { values: Record<string, string> } | { decline: true };
 
 export type SessionEvent =
   /** The whole transcript as known now. `live: false` = polled, not streamed. `more` = older items exist only in the harness. */
@@ -79,6 +93,8 @@ export interface SessionAdapter {
   approve(id: string, request: string, decision: "allow" | "deny"): Promise<void>;
   /** Answers a pending question: question text -> the chosen label(s) or own words. */
   respond?(id: string, request: string, answers: Record<string, string>): Promise<void>;
+  /** Answers a secret card (item = the card's id in the transcript). */
+  secret?(id: string, item: string, answer: SecretAnswer): Promise<void>;
   /** Stops the running turn. */
   stop(id: string): Promise<void>;
   /** True while the adapter has its live connection (false = polling fallback). */

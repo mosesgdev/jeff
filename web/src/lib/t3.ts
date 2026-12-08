@@ -7,13 +7,14 @@ import type { Chat, ChatMsg, Part } from "./hermes.ts";
 
 export type T3Prompt = { question: string; header?: string; options: { label: string; description?: string }[]; multi?: boolean };
 type T3State = "running" | "waiting" | "failed" | "done" | "idle";
-export type T3Summary = { id: string; host: string; title: string; state: T3State; project: { name: string; path: string } | null; cwd: string | null; branch: string | null; model?: string; link?: string; updatedAt: number; preview?: string; pending?: { session: string; request: string; kind: "approval" | "question" } | null; children?: number };
+export type T3Summary = { id: string; host: string; title: string; state: T3State; project: { name: string; path: string } | null; cwd: string | null; branch: string | null; model?: string; link?: string; updatedAt: number; preview?: string; pending?: { session: string; request: string; kind: "approval" | "question" | "secret" } | null; children?: number };
 export type T3Item =
   | { id: string; kind: "user" | "assistant" | "thinking"; text: string; streaming?: boolean; at: number }
   | { id: string; kind: "tool"; name: string; input?: string; output?: string; status: "running" | "done" | "failed"; at: number }
   | { id: string; kind: "subagent"; title: string; status: "running" | "done" | "failed"; session?: string; result?: string; at: number }
   | { id: string; kind: "approval"; request: string; prompt: string; reason?: string; status: "pending" | "allowed" | "denied" | "closed"; at: number }
   | { id: string; kind: "question"; request: string; questions: string[]; prompts?: T3Prompt[]; answers?: Record<string, string>; status: "pending" | "closed"; at: number }
+  | { id: string; kind: "secret"; label: string; reason: string; url?: string; placeholder?: string; fields?: { name: string; label: string; placeholder?: string; secret?: boolean }[]; status: "pending" | "saved" | "declined" | "cancelled"; at: number }
   | { id: string; kind: "notice"; level: "info" | "error"; text: string; at: number };
 type T3Event = { type: "snapshot"; session: T3Summary | null; items: T3Item[]; live: boolean } | { type: "item"; item: T3Item } | { type: "session"; session: T3Summary } | { type: "live"; live: boolean };
 
@@ -44,8 +45,14 @@ export function toMsgs(items: T3Item[]): ChatMsg[] {
       cur = null;
       for (const [q, ans] of Object.entries(it.answers)) out.push({ role: "note", text: `Entschieden: ${ans}  ·  ${oneLine(q).slice(0, 90)}` });
     }
-    // T3's own question tool is the decision card below, not a step.
-    else if (it.kind === "tool" && /^(AskUserQuestion|request_user_input)$/i.test(it.name)) continue;
+    // A secret card stays in the transcript as what became of it (never the value); an open one is the card below.
+    else if (it.kind === "secret") {
+      if (it.status === "pending") continue;
+      cur = null;
+      out.push({ role: "note", text: `${it.status === "saved" ? "Secret gespeichert" : it.status === "declined" ? "Secret abgelehnt" : "Secret-Anfrage geschlossen"}: ${oneLine(it.label).slice(0, 90)}` });
+    }
+    // T3's own question and secret tools are the cards below, not steps.
+    else if (it.kind === "tool" && /^(AskUserQuestion|request_user_input|(mcp__t3-code__)?request_secret)$/i.test(it.name)) continue;
     else if (it.kind === "tool") turn().parts!.push({ t: "tool", id: it.id, name: it.name, ctx: oneLine(it.input), done: it.status !== "running", failed: it.status === "failed", start: it.at } as Part);
     else if (it.kind === "subagent") turn().parts!.push({ t: "tool", id: it.id, name: "Subagent", ctx: it.title, done: it.status !== "running", failed: it.status === "failed", start: it.at } as Part);
   }
@@ -53,7 +60,8 @@ export function toMsgs(items: T3Item[]): ChatMsg[] {
 }
 
 export type T3Question = Extract<T3Item, { kind: "question" }>;
-export type T3Session = { chat: Chat; summary: T3Summary | null; items: T3Item[]; live: boolean; approval: Extract<T3Item, { kind: "approval" }> | null; question: T3Question | null };
+export type T3Secret = Extract<T3Item, { kind: "secret" }>;
+export type T3Session = { chat: Chat; summary: T3Summary | null; items: T3Item[]; live: boolean; approval: Extract<T3Item, { kind: "approval" }> | null; question: T3Question | null; secret: T3Secret | null };
 
 export function useT3Session(id: string | null): T3Session | null {
   const [snap, setSnap] = useState<{ summary: T3Summary | null; items: T3Item[]; live: boolean; loaded: boolean; error: string | null }>({ summary: null, items: [], live: false, loaded: false, error: null });
@@ -115,7 +123,8 @@ export function useT3Session(id: string | null): T3Session | null {
       agents: [],
     };
     const question = (snap.items.filter((x) => x.kind === "question" && x.status === "pending").pop() as T3Question | undefined) ?? null;
-    return { chat, summary: snap.summary, items: snap.items, live: snap.live, approval, question };
+    const secret = (snap.items.filter((x) => x.kind === "secret" && x.status === "pending").pop() as T3Secret | undefined) ?? null;
+    return { chat, summary: snap.summary, items: snap.items, live: snap.live, approval, question, secret };
   }, [id, snap]);
 }
 
@@ -139,3 +148,5 @@ export function useT3Work(id: string | null, busy: boolean, tick: unknown): { ho
 
 export const respondT3 = (id: string, request: string, answers: Record<string, string>) => post(`/api/sessions/${encodeURIComponent(id)}/respond`, { request, answers });
 export const approveT3 = (id: string, request: string, decision: "allow" | "deny") => post(`/api/sessions/${encodeURIComponent(id)}/approve`, { request, decision });
+/** A T3 secret card answered from Jeff: the value goes to T3's own secret store and is not kept anywhere here. */
+export const answerSecretT3 = (id: string, item: string, answer: { secret: string } | { values: Record<string, string> } | { decline: true }) => post(`/api/sessions/${encodeURIComponent(id)}/secret`, { item, answer });
