@@ -77,7 +77,7 @@ export function useSessions() {
   );
 }
 
-export const startSession = (s: { area: string | null; title: string; prompt: string; item?: string | null; harness?: string; thread?: { community: string; channel: string; root: string } | null }) => post<Session>("/api/sessions/start", s).then((x) => (upsert(x), x));
+export const startSession = (s: { area: string | null; title: string; prompt: string; item?: string | null; harness?: string; scratch?: boolean; thread?: { community: string; channel: string; root: string } | null }) => post<Session>("/api/sessions/start", s).then((x) => (upsert(x), x));
 const act = (id: string, what: string, body?: unknown) => post<Session>(`/api/sessions/${encodeURIComponent(id)}/${what}`, body);
 export const reopenSession = (id: string) => act(id, "reopen").then(upsert);
 /** The session as this window knows it right now (null before the list has loaded). */
@@ -88,7 +88,7 @@ export const deleteSession = (id: string) => post(`/api/sessions/${encodeURIComp
 export const closeSession = (id: string) => act(id, "close").then(upsert);
 /** Putting a session's Eingang card away: closes it only when Jeff's last answer asks nothing. */
 export const stopSession = (id: string) => post(`/api/sessions/${encodeURIComponent(id)}/stop`);
-export const sendToSession = (id: string, text: string) => post(`/api/sessions/${encodeURIComponent(id)}/send`, { text });
+export const sendToSession = (id: string, text: string, files?: { name: string; path: string; size?: number }[]) => post(`/api/sessions/${encodeURIComponent(id)}/send`, { text, ...(files?.length ? { files } : {}) });
 export const answerSession = (id: string, answer: { choice?: "once" | "session" | "always" | "deny"; text?: string }) => post(`/api/sessions/${encodeURIComponent(id)}/answer`, answer);
 export const setSessionParent = (id: string, parent: string | null) => post<Session>(`/api/sessions/${encodeURIComponent(id)}/parent`, { parent }).then(upsert);
 export const linkSession = (id: string, item: string | null) => post<Session>(`/api/sessions/${encodeURIComponent(id)}/link`, { item }).then(upsert);

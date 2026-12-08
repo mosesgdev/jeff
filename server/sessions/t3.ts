@@ -2,10 +2,11 @@
 // reached from mini1 over the reverse tunnel). Its surface: GET <base> (list), GET <base>/watch (SSE
 // "something changed"), POST <base>/start|send|stop. State comes from the list after each change.
 import { readFileSync } from "node:fs";
+import { readFile } from "node:fs/promises";
 import { isAbsolute, join } from "node:path";
 import { ROOT, type T3Host } from "../core/config.ts";
 import type { SecretAnswer } from "../../agent/types.ts";
-import type { Harness, SessionRecord, SessionState, StartRequest } from "./types.ts";
+import type { Harness, SessionRecord, SessionState, StartRequest, Upload } from "./types.ts";
 
 const STATES = new Set<SessionState>(["idle", "running", "waiting", "done", "failed"]);
 // T3's "done" means the turn ended; in Jeff that is "replied" (closing is Alex's call).
@@ -142,8 +143,21 @@ export class T3Harness implements Harness {
     return { native: d.id };
   }
 
-  async send(native: string, text: string) {
-    await this.post("/send", { id: native, text });
+  /** Files go to the MacBook first (T3's CLI takes no attachments); the message then names where they are,
+   *  and T3's agent reads them from there like any file. */
+  async send(native: string, text: string, _area?: string | null, files: Upload[] = []) {
+    const paths: string[] = [];
+    for (const f of files) {
+      const body = f.path ? await readFile(f.path) : Buffer.from(f.data, "base64");
+      const r = await fetch(`${this.base()}/upload?name=${encodeURIComponent(f.name)}`, { method: "POST", headers: { ...this.headers(), "Content-Type": "application/octet-stream" }, body, signal: AbortSignal.timeout(300_000) }).catch(() => null);
+      if (!r) throw new Error(`${this.host.label} ist nicht erreichbar`);
+      const d: any = await r.json().catch(() => ({}));
+      if (!r.ok || typeof d.path !== "string") throw new Error(d.error ?? `Anhang ${f.name}: HTTP ${r.status}`);
+      paths.push(d.path);
+    }
+    const words = text.trim() || "Schau dir die angehängten Dateien an.";
+    const msg = paths.length ? `${words}\n\nAngehängt (auf diesem Mac, lies sie direkt):\n${paths.map((p) => `- ${p}`).join("\n")}` : words;
+    await this.post("/send", { id: native, text: msg });
   }
 
   async stop(native: string) {

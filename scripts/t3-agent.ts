@@ -11,14 +11,15 @@
 //   POST /sessions/start      { folder, worktree?, title, prompt } -> { id, link }
 //   GET  /sessions/work?id    the thread's worktree: branch, changed files, the PR and its checks
 //   GET  /sessions/repos      the git repositories under ~/projects (the repo picker)
+//   POST /sessions/upload?name  raw bytes of a file attached in Jeff -> { path } under ~/.t3/userdata/attachments/jeff
 //   GET  /sessions/digest?id  what an Eingang card says: T3's last words and its open question with choices
 //   GET  /sessions/file?path  an image or video a thread shows (T3 attachments, screenshots, tool results)
 //   WS   /term?id             a login shell on this MacBook in the thread's working folder (server/term/pty.ts)
 //
 // The older Buzz agent of legacy-app-v2 keeps port 4321; this one is Jeff's own.
 import { execFile } from "node:child_process";
-import { timingSafeEqual } from "node:crypto";
-import { createReadStream, existsSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
+import { randomBytes, timingSafeEqual } from "node:crypto";
+import { createReadStream, createWriteStream, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, statSync } from "node:fs";
 import { createServer, type IncomingMessage } from "node:http";
 import { homedir } from "node:os";
 import { basename, join } from "node:path";
@@ -91,6 +92,8 @@ const api = { adapters: [t3], vault };
 
 // ---- start ----
 async function start(b: { folder?: string; worktree?: string; title?: string; prompt?: string }) {
+  // "~/.t3/scratch" = T3's "No project": T3 makes the thread its own folder below it.
+  if (b.folder === "~/.t3/scratch") b.folder = join(homedir(), ".t3/scratch");
   if (!b.folder || !existsSync(b.folder)) throw new Error(`Ordner nicht gefunden: ${b.folder}`);
   if (!b.prompt?.trim()) throw new Error("Ohne Auftrag startet keine T3-Session");
   const title = (b.title || b.prompt.split("\n").find((l) => l.trim()) || "Jeff").slice(0, 80);
@@ -265,6 +268,31 @@ function digest(native: string): Promise<{ last: string | null; ask: { question:
   });
 }
 
+// A file Alex attached in Jeff for a T3 thread: kept where T3 keeps attachments, named so it never collides.
+const UPLOAD_DIR = join(homedir(), ".t3/userdata/attachments/jeff");
+const UPLOAD_MAX = 500 * 1024 * 1024;
+async function saveUpload(req: IncomingMessage, name: string): Promise<{ path: string }> {
+  mkdirSync(UPLOAD_DIR, { recursive: true, mode: 0o700 });
+  const safe = (basename(name).replace(/[^\w.\- ]+/g, "_").replace(/^\.+/, "").slice(0, 120) || "datei").trim();
+  const file = join(UPLOAD_DIR, `${new Date().toISOString().slice(0, 10)}-${randomBytes(4).toString("hex")}-${safe}`);
+  let size = 0;
+  const out = createWriteStream(file, { mode: 0o600 });
+  try {
+    for await (const c of req) {
+      size += (c as Buffer).length;
+      if (size > UPLOAD_MAX) throw new Error("Anhang ist größer als 500 MB");
+      if (!out.write(c)) await new Promise((ok) => out.once("drain", ok));
+    }
+    await new Promise<void>((ok, no) => out.end((e?: Error | null) => (e ? no(e) : ok())));
+  } catch (e) {
+    out.destroy();
+    rmSync(file, { force: true });
+    throw e;
+  }
+  log("upload", file, size);
+  return { path: file };
+}
+
 const authed = (h: string | undefined) => {
   const a = Buffer.from(h ?? ""),
     b = Buffer.from(`Bearer ${TOKEN}`);
@@ -296,6 +324,7 @@ const server = createServer(async (req, res) => {
       res.writeHead(200, { "Content-Type": m.type, "Content-Length": m.size, "Cache-Control": "private, max-age=86400" });
       return void createReadStream(m.file).pipe(res);
     }
+    if (req.method === "POST" && url.pathname === "/sessions/upload") return reply(200, await saveUpload(req, url.searchParams.get("name") ?? "datei"));
     if (req.method === "GET" && url.pathname === "/sessions/repos") return reply(200, { repos: await repos() });
     if (await serveSessions(api, "/sessions", req, res, readJson)) return;
     reply(404, { error: "not found" });

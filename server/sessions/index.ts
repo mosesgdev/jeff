@@ -400,9 +400,17 @@ function threadOf(t: any): StartRequest["thread"] {
 
 /** Which harness and folder a new session uses. Hermes unless T3 is asked for; for T3 the Bereich's own
  *  config says the host and folder (the browser never names a folder). */
-function placeOf(req: StartRequest & { harness?: string }): { harness: Harness; folder?: string; worktree?: string } {
+function placeOf(req: StartRequest & { harness?: string; scratch?: boolean }): { harness: Harness; folder?: string; worktree?: string } {
   if (!req.harness || req.harness === "hermes") return { harness: harnesses.get("hermes")! };
   if (req.harness !== "t3") throw new HttpError(400, `unbekannte Art von Session: ${req.harness}`);
+  // A T3 "No project" thread: T3 gives it its own folder under ~/.t3/scratch on the (first) T3 machine.
+  if (req.scratch) {
+    const host = config().sessions?.t3?.[0];
+    const h = host && harnesses.get(`t3-${host.id}`);
+    if (!h) throw new HttpError(400, "Kein Rechner für T3 eingerichtet.");
+    if (!h.online()) throw new HttpError(503, `T3 auf ${host.id} ist gerade nicht erreichbar.`);
+    return { harness: h, folder: "~/.t3/scratch" };
+  }
   const a = config().areas.find((x) => x.id === req.area);
   if (!a?.t3) throw new HttpError(400, `Für ${a?.label ?? "diesen Bereich"} ist kein Ordner für T3-Sessions eingetragen.`);
   const h = harnesses.get(`t3-${a.t3.host}`);
@@ -456,7 +464,7 @@ export function startSessions() {
 
 export const sessionList = () => Object.values(file.value.sessions).sort((a, b) => b.updatedAt - a.updatedAt);
 
-export async function startSession(req: StartRequest & { harness?: string }) {
+export async function startSession(req: StartRequest & { harness?: string; scratch?: boolean }) {
   if (req.area && !config().areas.some((a) => a.id === req.area)) throw new HttpError(400, `unknown Bereich ${req.area}`);
   if (req.parent && !file.value.sessions[req.parent]) throw new HttpError(404, "unknown parent session");
   const { harness, folder, worktree } = placeOf(req);
@@ -501,14 +509,14 @@ export function sessionRoutes() {
     const files = uploads(b.files);
     if (files.length && b.harness && b.harness !== "hermes") throw new HttpError(400, "Anhänge gehen nur an Hermes.");
     const prompt = files.length ? String(b.prompt ?? "") : need(b.prompt, "prompt");
-    return startSession({ area: b.area ?? null, title: need(b.title, "title"), prompt, files, item: b.item ?? null, harness: files.length ? "hermes" : b.harness, thread: threadOf(b.thread) });
+    return startSession({ area: b.area ?? null, title: need(b.title, "title"), prompt, files, item: b.item ?? null, harness: files.length ? "hermes" : b.harness, scratch: b.scratch === true && !b.area, thread: threadOf(b.thread) });
   });
 
   route("POST", "/api/sessions/:id/send", async (req) => {
     const { s, h } = byId(req.params.id);
     const b = await req.body();
     const files = uploads(b.files);
-    if (files.length && s.harness !== "hermes") throw new HttpError(400, "Anhänge gehen nur an Hermes-Sessions.");
+    if (files.length && s.harness !== "hermes" && !(h instanceof T3Harness)) throw new HttpError(400, "Anhänge gehen nur an Hermes- und T3-Sessions.");
     const text = files.length ? String(b.text ?? "") : need(b.text, "text");
     await h.send(s.native, text, s.area, files);
     update(s.harness, s.native, { state: "running" });

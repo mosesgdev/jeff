@@ -4,7 +4,7 @@
 // MacBook (lib/t3.ts) in the same shape; its side column shows the work: machine, worktree, changes, PR.
 import { useEffect, useMemo, useRef, useState } from "react";
 import { get, shell } from "../../lib/api.ts";
-import { attach, fresh, INLINE_BYTES } from "../../lib/attach.ts";
+import { attach, fresh, INLINE_BYTES, upload } from "../../lib/attach.ts";
 import { answer, askAndWait, sendChat, stopChat, useChat, type Attachment, type ChatMsg } from "../../lib/hermes.ts";
 import { askSession, closeSession, reopenSession, sendToSession, stopSession, type Session } from "../../lib/sessions.ts";
 import { useContextMenu } from "../ContextMenu.tsx";
@@ -194,9 +194,10 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
     const add = fresh(files, atts);
     setErr("");
     for (const f of add) {
-      const inline = /^image\//.test(f.type) && f.size <= INLINE_BYTES;
+      // T3 takes files by path on its Mac: always uploaded (mini1 passes them on), never inline.
+      const inline = !t3 && /^image\//.test(f.type) && f.size <= INLINE_BYTES;
       if (!inline) setUploading((u) => [...u, f.name]);
-      attach(f)
+      (t3 ? upload(f, f.name).then((a) => ({ ...a, image: /^image\//.test(f.type) })) : attach(f))
         .then((a) => setAtts((x) => [...x, a].slice(0, MAX_FILES)))
         .catch((e: Error) => setErr(e.message))
         .finally(() => !inline && setUploading((u) => u.filter((n) => n !== f.name)));
@@ -229,8 +230,8 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
     if (hermes && openClarify && !files.length) return run(answer(s.native, openClarify, v));
     if (hermes) return run(sendChat(s.native, v, files));
     const q = t3s?.question;
-    if (q && (q.prompts?.length ?? q.questions.length) === 1) return run(respondT3(id, q.request, { [q.prompts?.[0]?.question ?? q.questions[0]]: v }));
-    run(sendToSession(id, v));
+    if (q && !files.length && (q.prompts?.length ?? q.questions.length) === 1) return run(respondT3(id, q.request, { [q.prompts?.[0]?.question ?? q.questions[0]]: v }));
+    run(sendToSession(id, v, files.filter((f) => f.path).map((f) => ({ name: f.name, path: f.path!, size: f.size }))));
   };
   const stop = () => (hermes && s ? run(stopChat(s.native)) : run(stopSession(id)));
 
@@ -404,8 +405,8 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
             multiline
             onSend={send}
             className="rd-scomp"
-            attach={hermes ? () => file.current?.click() : undefined}
-            onFiles={hermes ? addFiles : () => setErr("T3 nimmt noch keine Dateien an.")}
+            attach={hermes || t3 ? () => file.current?.click() : undefined}
+            onFiles={hermes || t3 ? addFiles : () => setErr("Diese Session nimmt keine Dateien an.")}
             canSend={atts.length > 0 && !uploading.length}
             disabled={uploading.length > 0}
             stop={running ? stop : undefined}
