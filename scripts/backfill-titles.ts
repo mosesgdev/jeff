@@ -16,7 +16,7 @@ import { DEFAULT_PROFILE, hermesPython } from "../server/hermes/runtime.ts";
 import { isPlaceholder, modelTitle, rankOf } from "../server/sessions/titles.ts";
 import type { SessionRecord } from "../server/sessions/types.ts";
 
-type Item = { id: string; harness: string; old: string; title: string; hermes?: { profile: string; native: string; old: string } | null; why: string; first: string };
+type Item = { id: string; harness: string; profile?: string; hermesSource?: string | null; old: string; title: string; hermes?: { profile: string; native: string; old: string } | null; why: string; first: string };
 
 const args = process.argv.slice(2);
 const PLAN = args.find((a) => a.endsWith(".json")) ?? join(DATA, "title-backfill-plan.json");
@@ -29,6 +29,14 @@ const words = (t: string) =>
     .join("\n")
     .replace(/\n+--- (?:Context Warnings|Attached Context) ---\n[\s\S]*/, "")
     .trim();
+
+const norm = (t: string) => t.toLowerCase().replace(/(…|\.\.\.)\s*$/, "").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+/** A session started from a Buzz thread was named "<channel>: <first 60 characters of the message>". */
+const buzzSnippet = (title: string, first: string) => {
+  const m = title.match(/^[^:\n]{1,60}:\s+(.+)$/s);
+  return !!m && /^Thread aus Buzz\b/.test(first) && norm(m[1]).length > 0 && norm(first).includes(norm(m[1]));
+};
+const placeholder = (title: string, first: string) => isPlaceholder(title, first) || buzzSnippet(title, first);
 
 async function pool<T, R>(xs: T[], n: number, fn: (x: T) => Promise<R>): Promise<R[]> {
   const out: R[] = new Array(xs.length);
@@ -69,35 +77,49 @@ async function dryRun() {
     for (const [k, v] of Object.entries(got)) stored[`${profile}/${k}`] = v;
   }
   const items: Item[] = [];
-  const kept: { id: string; title: string; why: string }[] = [];
+  const kept: { id: string; harness: string; title: string; why: string }[] = [];
+  for (const s of sessions.filter((x) => rankOf(x.titleSource) > 0)) kept.push({ id: s.id, harness: s.harness, title: s.title, why: "schon benannt (Modell oder Alex)" });
   const t3 = open.filter((s) => s.harness.startsWith("t3-"));
   const t3First_ = await pool(t3, 4, (s) => t3First(s.harness, s.native));
   for (const s of hermes) {
     const profile = s.profile || DEFAULT_PROFILE;
     const h = stored[`${profile}/${s.native}`];
-    if (!h) { kept.push({ id: s.id, title: s.title, why: "nicht in Hermes" }); continue; }
+    if (!h) { kept.push({ id: s.id, harness: s.harness, title: s.title, why: "nicht in Hermes" }); continue; }
     const first = words(h.first);
-    if (!first) { kept.push({ id: s.id, title: s.title, why: "keine erste Nachricht" }); continue; }
-    if (!isPlaceholder(s.title, first)) { kept.push({ id: s.id, title: s.title, why: "eigener Titel" }); continue; }
+    if (!first) { kept.push({ id: s.id, harness: s.harness, title: s.title, why: "keine erste Nachricht" }); continue; }
+    if (!placeholder(s.title, first)) { kept.push({ id: s.id, harness: s.harness, title: s.title, why: /^Aus dem Eingang:/.test(first) ? "Fokus-Dialog" : "eigener Titel" }); continue; }
     // Hermes already named it (a session Jeff sent no title for): Jeff takes that one, no model call.
-    const named = h.source === "llm" && h.title ? h.title : "";
-    const hermesFix = h.title && h.source !== "llm" && isPlaceholder(h.title, first) ? { profile, native: s.native, old: h.title } : null;
-    items.push({ id: s.id, harness: s.harness, old: s.title, title: named, hermes: hermesFix, why: named ? "Titel aus Hermes" : "Prompt-Anfang", first });
+    // Hermes already has a real name for it (its model's, or one Alex gave it in Hermes): Jeff takes that.
+    const named = h.title && (h.source === "llm" || (h.source === "user" && !placeholder(h.title, first))) ? h.title : "";
+    const hermesFix = h.title && h.source !== "llm" && placeholder(h.title, first) ? { profile, native: s.native, old: h.title } : null;
+    items.push({ id: s.id, harness: s.harness, profile, hermesSource: h.source, old: s.title, title: named, hermes: hermesFix, why: named ? "Titel aus Hermes" : "Prompt-Anfang", first });
   }
   t3.forEach((s, i) => {
     const first = words(t3First_[i]);
-    if (!first) return kept.push({ id: s.id, title: s.title, why: "T3 nicht erreichbar oder leer" });
-    if (!isPlaceholder(s.title, first)) return kept.push({ id: s.id, title: s.title, why: "eigener Titel" });
+    if (!first) return kept.push({ id: s.id, harness: s.harness, title: s.title, why: "T3 nicht erreichbar oder leer" });
+    if (!placeholder(s.title, first)) return kept.push({ id: s.id, harness: s.harness, title: s.title, why: "eigener Titel" });
     items.push({ id: s.id, harness: s.harness, old: s.title, title: "", hermes: null, why: "Prompt-Anfang/generisch", first });
   });
   await pool(items.filter((x) => !x.title), 3, async (x) => void (x.title = (await modelTitle(x.first)) ?? ""));
   const plan = items.filter((x) => x.title && x.title !== x.old);
   writeFileSync(PLAN, JSON.stringify(plan.map(({ first, ...x }) => x), null, 2));
   const cell = (t: string) => t.replace(/\|/g, "\\|").replace(/\s+/g, " ");
-  console.log(`| Session | alt | neu |\n|---|---|---|`);
-  for (const x of plan) console.log(`| ${x.harness} | ${cell(x.old)} | ${cell(x.title)}${x.hermes ? "" : x.harness === "hermes" ? " (Hermes hat schon einen Modell-Titel)" : ""} |`);
-  const failed = items.filter((x) => !x.title).length;
-  console.log(`\n${plan.length} umbenennen · ${kept.length} bleiben (${[...new Set(kept.map((k) => k.why))].map((w) => `${kept.filter((k) => k.why === w).length} ${w}`).join(", ")})${failed ? ` · ${failed} ohne Modell-Titel (bleiben)` : ""} · Plan: ${PLAN}`);
+  const failed = items.filter((x) => !x.title);
+  const group = (label: string, isIt: (h: string) => boolean) => {
+    const mine = plan.filter((x) => isIt(x.harness));
+    const stay = kept.filter((k) => isIt(k.harness));
+    const why = [...new Set(stay.map((k) => k.why))].map((w) => `${stay.filter((k) => k.why === w).length} ${w}`).join(", ");
+    const noTitle = failed.filter((x) => isIt(x.harness)).length;
+    console.log(`\n### ${label}: ${mine.length} umbenennen, ${stay.length + noTitle} bleiben${why || noTitle ? ` (${[why, noTitle ? `${noTitle} ohne Modell-Titel` : ""].filter(Boolean).join(", ")})` : ""}\n`);
+    if (!mine.length) return;
+    const hermes = label.startsWith("Hermes");
+    console.log(hermes ? "| Profil | alt | neu | state.db |\n|---|---|---|---|" : "| alt | neu |\n|---|---|");
+    for (const x of mine)
+      console.log(hermes ? `| ${x.profile} | ${cell(x.old)} | ${cell(x.title)} | ${x.hermes ? `${x.hermesSource ?? "NULL"} → llm` : `bleibt (${x.hermesSource ?? "NULL"})`} |` : `| ${cell(x.old)} | ${cell(x.title)} |`);
+  };
+  group("Hermes (Jeffs Hermes-Sessions, alle Profile)", (h) => h === "hermes");
+  group("T3", (h) => h.startsWith("t3-"));
+  console.log(`\nGesamt: ${plan.length} umbenennen · Plan: ${PLAN}`);
 }
 
 async function apply() {
