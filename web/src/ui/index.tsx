@@ -8,6 +8,7 @@ import "./bauteile.css";
 import "./eingang/eingang.css";
 import "./fokus/fokus.css";
 import "./views/views.css";
+import "./views/artifact.css";
 import "./comms/comms.css";
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { get, shell, type JeffConfig } from "../lib/api.ts";

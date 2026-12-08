@@ -1,13 +1,15 @@
 // GET /api/media?path=/abs/file: files Hermes stored or made (attached pictures, MEDIA: deliverables),
 // so the chat can show them. Only regular files of preview-safe types inside a Hermes cache folder
-// (~/.hermes/cache, ~/.hermes/profiles/<name>/cache) or a folder named in JEFF_MEDIA_ROOTS; never
+// (~/.hermes/cache, ~/.hermes/profiles/<name>/cache), Jeff's artifact folder (data/artifacts) or a folder
+// named in JEFF_MEDIA_ROOTS; never
 // dotfiles or key material. HTML is served as a download, never as a page on Jeff's origin.
 import { createReadStream, createWriteStream } from "node:fs";
 import { mkdir, realpath, rm, stat, statfs } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
 import { pipeline } from "node:stream/promises";
 import { homedir } from "node:os";
-import { extname, join, sep } from "node:path";
+import { extname, join, resolve, sep } from "node:path";
+import { DATA } from "../core/config.ts";
 import { HttpError, route } from "../core/http.ts";
 
 const HOME = homedir();
@@ -31,16 +33,34 @@ const TYPES: Record<string, string> = {
 const DOWNLOAD_ONLY = /^(text\/html|image\/svg|application\/(zip|vnd\.openxmlformats))/;
 const BLOCKED = /(^|\/)\.(env|ssh|git|aws|gnupg)(\/|$)|\.env(\.|$)|id_rsa|\.pem$|\.key$|auth\.json$/i;
 
-export async function resolveMedia(raw: string): Promise<{ path: string; type: string; size: number } | null> {
-  if (!raw.startsWith("/")) return null;
-  const real = await realpath(raw).catch(() => null);
-  if (!real || BLOCKED.test(real)) return null;
-  const inside = HERMES_CACHE.test(real) || EXTRA.some((r) => real.startsWith(r.endsWith(sep) ? r : r + sep));
-  if (!inside) return null;
+/** Where agents put the files they make for Alex (::artifact cards): one folder per Bereich. Hermes' own
+ *  cache (~/.hermes/cache/artifacts) is a root through HERMES_CACHE already. */
+export const ARTIFACTS = join(DATA, "artifacts");
+const under = (p: string, root: string) => p.startsWith(root.endsWith(sep) ? root : root + sep);
+/** Inside a folder Jeff may serve from: a Hermes cache, the artifact folder, or a JEFF_MEDIA_ROOTS folder. */
+export const insideRoots = (p: string) => HERMES_CACHE.test(p) || under(p, ARTIFACTS) || EXTRA.some((r) => under(p, r));
+
+export type MediaCheck = { ok: true; path: string; type: string; size: number; mtime: number } | { ok: false; status: 403 | 404 };
+
+/** The one check for serving a file by path. 403: outside the roots (also after following links), key
+ *  material, or a type Jeff does not serve; 404: inside, but not there or not a file. The lexical check runs
+ *  first, so "/root/../etc/passwd" is refused before anything on disk is touched. */
+export async function checkMedia(raw: string): Promise<MediaCheck> {
+  if (!raw.startsWith("/") || raw.includes("\0")) return { ok: false, status: 403 };
+  const plain = resolve(raw);
+  if (BLOCKED.test(plain) || !insideRoots(plain)) return { ok: false, status: 403 };
+  const real = await realpath(plain).catch(() => null);
+  if (!real) return { ok: false, status: 404 };
+  if (BLOCKED.test(real) || !insideRoots(real)) return { ok: false, status: 403 };
   const type = TYPES[extname(real).toLowerCase()];
-  if (!type) return null;
+  if (!type) return { ok: false, status: 403 };
   const st = await stat(real);
-  return st.isFile() ? { path: real, type, size: st.size } : null;
+  return st.isFile() ? { ok: true, path: real, type, size: st.size, mtime: st.mtimeMs } : { ok: false, status: 404 };
+}
+
+export async function resolveMedia(raw: string): Promise<{ path: string; type: string; size: number } | null> {
+  const f = await checkMedia(raw);
+  return f.ok ? { path: f.path, type: f.type, size: f.size } : null;
 }
 
 /** Where a file Alex attaches in Jeff lands, any size, streamed to disk: inside Hermes' cache, so Jeff

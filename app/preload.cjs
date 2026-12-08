@@ -29,6 +29,9 @@ if (origin && location.origin === origin) {
       stop: () => ipcRenderer.invoke("hex:stop"),
       cancel: () => ipcRenderer.invoke("hex:cancel"),
     },
+    files: {
+      reveal: (url, name) => ipcRenderer.invoke("files:reveal", String(url ?? ""), String(name ?? "")),
+    },
     browser: {
       list: () => ipcRenderer.invoke("browser:list"),
       open: (url, opts) => ipcRenderer.invoke("browser:open", String(url ?? ""), opts ?? {}),

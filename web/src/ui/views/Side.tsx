@@ -16,6 +16,7 @@ import type { Item } from "../eingang/model.ts";
 import { info } from "../eingang/store.ts";
 import { cx, Dot, Icon, JeffAvatar, Logo, type IconName, type JeffMode } from "../ui.tsx";
 import type { CtxItem } from "../ContextMenu.tsx";
+import { KIND_LABEL, type Artifact } from "../../lib/answer.ts";
 
 const hhmm = (ms: number) => new Date(ms).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" });
 const dur = (s: number) => (s < 60 ? `${Math.round(s)} s` : s < 3600 ? `${Math.round(s / 60)} min` : `${(s / 3600).toFixed(1).replace(".", ",")} h`);
@@ -333,7 +334,30 @@ export function teamOf(stored: StoredAgent[], live: LiveAgent[]): TeamRow[] {
 
 export type SessionFile = { path: string; name: string; how: "geschrieben" | "gelesen" | "angehängt" | "erstellt" };
 
-export function SessionSide({ agent, mode, state, team, files, earlier, peek, onPeek, onSession, actions = [] }: { agent: string; mode: JeffMode; state: string; team: TeamRow[]; files: SessionFile[]; earlier: Session[]; peek: string | null; onPeek: (r: TeamRow | null) => void; onSession: (id: string) => void; actions?: CtxItem[] }) {
+/** The files the agent made in this session (artifact cards), newest first; a click opens one in the pane. */
+function ArtifactsCard({ list, onOpen }: { list: Artifact[]; onOpen?: (a: Artifact) => void }) {
+  if (!list.length) return null;
+  return (
+    <SideCard
+      icon="artifact"
+      label="Artefakte"
+      list={list}
+      max={12}
+      open={list.length <= 4}
+      render={(a) => (
+        <button key={a.path + a.version} type="button" className="rd-sc-row" data-tip={a.path} onClick={() => onOpen?.(a)}>
+          <span className="rd-sc-ext rd-mono">{(a.ext || "datei").slice(0, 4)}</span>
+          <span className="rd-tr rd-sp">{a.title}</span>
+          {a.draft ? <span className="rd-sc-t rd-sc-draft">Entwurf</span> : <span className="rd-sc-t">{a.version || KIND_LABEL[a.kind]}</span>}
+        </button>
+      )}
+    />
+  );
+}
+
+export function SessionSide({ agent, mode, state, team, files: allFiles, earlier, peek, onPeek, onSession, actions = [], artifacts = [], onArtifact }: { agent: string; mode: JeffMode; state: string; team: TeamRow[]; files: SessionFile[]; earlier: Session[]; peek: string | null; onPeek: (r: TeamRow | null) => void; onSession: (id: string) => void; actions?: CtxItem[]; artifacts?: Artifact[]; onArtifact?: (a: Artifact) => void }) {
+  // An artifact shows once, in its own card, not again under Dateien.
+  const files = allFiles.filter((f) => !artifacts.some((a) => a.path === f.path));
   const running = team.filter((t) => t.state === "running").length;
   return (
     <aside className="rd-side" aria-label="Session">
@@ -370,6 +394,7 @@ export function SessionSide({ agent, mode, state, team, files, earlier, peek, on
           {!team.length && <p className="rd-sc-e">{agent} arbeitet allein. Startet er Subagenten oder Hintergrund-Worker, stehen sie hier.</p>}
         </div>
       </section>
+      <ArtifactsCard list={artifacts} onOpen={onArtifact} />
       {files.length > 0 && (
         <SideCard
           icon="files"
@@ -421,7 +446,7 @@ const STATE_T3: Record<string, string> = { running: "arbeitet", waiting: "brauch
 const FILE_ST: Record<string, string> = { A: "neu", D: "gelöscht", R: "umbenannt", M: "" };
 
 /** The work of a T3 session: where it runs, what it does now, what it changed, its PR. */
-export function T3Side({ s, summary, items, status, host, work, workError, earlier, onSession, actions = [] }: { s: Session; summary: T3Summary | null; items: T3Item[]; status: string | null; host: string | null; work: T3Work | null; workError: string | null; earlier: Session[]; onSession: (id: string) => void; actions?: CtxItem[] }) {
+export function T3Side({ s, summary, items, status, host, work, workError, earlier, onSession, actions = [], artifacts = [], onArtifact }: { s: Session; summary: T3Summary | null; items: T3Item[]; status: string | null; host: string | null; work: T3Work | null; workError: string | null; earlier: Session[]; onSession: (id: string) => void; actions?: CtxItem[]; artifacts?: Artifact[]; onArtifact?: (a: Artifact) => void }) {
   const st = summary?.state ?? "idle";
   const subs = items.filter((x): x is Extract<T3Item, { kind: "subagent" }> => x.kind === "subagent");
   const tools = items.filter((x) => x.kind === "tool").length;
@@ -474,6 +499,7 @@ export function T3Side({ s, summary, items, status, host, work, workError, earli
           </a>
         </section>
       )}
+      <ArtifactsCard list={artifacts} onOpen={onArtifact} />
       {work && (
         <SideCard
           icon="files"

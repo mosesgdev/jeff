@@ -76,6 +76,23 @@ function editMenu() {
   };
 }
 
+/** A file from Jeff's server (an artifact on mini1) saved to Downloads and shown in Finder. Only Jeff's own
+ *  file routes, only a plain file name; an existing file is never overwritten ("Name (2).pdf"). */
+async function revealFile(url, name) {
+  if (!/^\/api\/(artifacts\/file|media|sessions\/[^/?]+\/file)\?/.test(url)) return "";
+  const safe = path.basename(String(name)).replace(/[\/\\:\0]/g, "_").replace(/^\.+/, "").slice(0, 160) || "datei";
+  const r = await fetch(APP_URL + url).catch(() => null);
+  if (!r || !r.ok) return "";
+  const dir = app.getPath("downloads");
+  const ext = path.extname(safe);
+  const stem = safe.slice(0, safe.length - ext.length);
+  let file = path.join(dir, safe);
+  for (let i = 2; fs.existsSync(file); i++) file = path.join(dir, `${stem} (${i})${ext}`);
+  fs.writeFileSync(file, Buffer.from(await r.arrayBuffer()), { flag: "wx" });
+  shell.showItemInFolder(file);
+  return file;
+}
+
 function handle(name, fn) {
   ipcMain.handle(name, (e, ...a) => (isApp(e) ? fn(e, ...a) : null));
 }
@@ -86,6 +103,7 @@ app.whenReady().then(() => {
   for (const [name, fn] of Object.entries(hexHandlers())) handle(name, fn);
   startClipboard();
   handle("shell:notify", (_e, title, body) => new Notification({ title: String(title), body: String(body) }).show());
+  handle("files:reveal", (_e, url, name) => revealFile(String(url), String(name)).catch(() => ""));
   handle("shell:theme", (_e, mode) => (nativeTheme.themeSource = mode === "light" ? "light" : mode === "dark" ? "dark" : "system"));
   Menu.setApplicationMenu(
     Menu.buildFromTemplate([

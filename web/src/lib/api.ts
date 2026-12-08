@@ -49,6 +49,11 @@ export type ShellApi = {
     stop(): Promise<boolean>;
     cancel(): Promise<boolean>;
   };
+  /** Files from Jeff's server on this Mac (app/main.cjs). Missing in older app builds. */
+  files?: {
+    /** Saves a Jeff file URL (/api/…) to Downloads and shows it in Finder; resolves with the saved path, "" on failure. */
+    reveal(url: string, name: string): Promise<string>;
+  };
   browser: {
     list(): Promise<{ active: number | null; tabs: BrowserTab[] }>;
     open(url: string, opts?: { background?: boolean }): Promise<number>;

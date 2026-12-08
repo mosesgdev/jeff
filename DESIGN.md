@@ -95,6 +95,15 @@ toolbar row, the header icons only open a pane; Esc closes the pane in front (in
 The terminal opens on the machine the session runs on (T3 → MacBook, Hermes → Mini 1) in the folder it
 works in (`views/SessionPane.tsx`, `server/term`).
 
+**Artifacts (files an agent made):** a `::artifact{…}` line (or a MEDIA: path ending in .html .pdf .docx .pptx
+.xlsx .png .md) is a card in the chat (`views/chat/Artifact.tsx`): radius 12, `--card-shadow`, a type tile with the
+extension in mono, title 13/500, one meta line 12 ink2 (Art · Größe · Uhrzeit · Version), Öffnen, Herunterladen and
+Im Finder (Mac app) on the right. Neutral only; a draft carries an "Entwurf" chip in the tint; the card open in the
+pane has a 1.5px ink ring; a missing file is faded with "nicht erreichbar". Öffnen puts it in the artifact pane, a
+third pane beside the chat (`views/ArtifactPane.tsx`): title, version choice, Herunterladen, Schließen (Esc). HTML runs
+in a sandboxed iframe (no same-origin), PDF and pictures natively, Markdown rendered, Office files as a PDF the server
+converts when LibreOffice is there, else a file card. The side column lists the session's artifacts, newest first.
+
 **Side column (`views/Side.tsx`):** a 264px column on the right holding quiet folding sections: an icon, a
 label and a count; folded it shows the first entry, open the rest (no fill either way). Beside a Bereich list
 it is a floating card on the ground (`--float`, radius 20, the glass rim); beside a session it is a plain area

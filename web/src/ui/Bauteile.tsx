@@ -1,9 +1,14 @@
 // Bauteile (features.redesign): every component in every state, light and dark side by side.
 // The reference for anyone touching the redesign. Mirrors the Bauteile page of jeff-app-mockup.html v16.
 import { useState, type ReactNode } from "react";
+import { ArtifactCard } from "./views/chat/Artifact.tsx";
+import type { Artifact } from "../lib/answer.ts";
 import { AreaLine, Avatar, Button, Card, CardBody, CardFoot, CardHead, Chip, Composer, Dot, Field, Icon, IconButton, JeffAvatar, JeffStatic, Kbd, LinkButton, Logo, Menu, MenuItem, Range, Row, Segmented, Swatch, Switch, Tabs, Tag, Toast, WorkDot } from "./ui.tsx";
 
 const LAB = ["Ruhe", "Hover", "Gedrückt", "Fokus", "Aus"];
+// Artifact cards with a fixed state (no server call): a PDF, a draft, a spreadsheet, a missing file.
+const ART: Artifact = { path: "/bauteile/angebot-muster-v2.pdf", kind: "document", title: "Angebot Muster Immobilien", version: "v2", draft: false, ext: "pdf" };
+const ART_INFO = { size: 48 * 1024, mtime: new Date(2026, 11, 8, 20, 31).getTime(), type: "application/pdf" };
 const ST = ["", "is-h", "is-a", "is-f"];
 
 function States({ make }: { make: (cls: string, disabled: boolean) => ReactNode }) {
@@ -123,6 +128,28 @@ function Column({ dark }: { dark: boolean }) {
             <IconButton icon="check" label="Erledigt" size={13} />
           </CardFoot>
         </Card>
+      </R>
+      <R n="Artefakt">
+        <div className="rd-col" style={{ gap: 4, width: "100%" }}>
+          {LAB.map((l, i) => (
+            <div className="rd-bts" key={l} style={{ alignItems: "stretch" }}>
+              <ArtifactCard a={ART} state={ART_INFO} className={ST[i]} disabled={i === 4} />
+              <span className="rd-btk">{l}</span>
+            </div>
+          ))}
+          <div className="rd-bts" style={{ alignItems: "stretch" }}>
+            <ArtifactCard a={{ ...ART, draft: true }} state={ART_INFO} />
+            <span className="rd-btk">Entwurf</span>
+          </div>
+          <div className="rd-bts" style={{ alignItems: "stretch" }}>
+            <ArtifactCard a={{ ...ART, path: "/bauteile/kalkulation.xlsx", kind: "spreadsheet", title: "Kalkulation Muster", version: "", ext: "xlsx" }} state={{ ...ART_INFO, size: 21 * 1024, mtime: ART_INFO.mtime - 120000 }} className="open" />
+            <span className="rd-btk">Offen in der Pane</span>
+          </div>
+          <div className="rd-bts" style={{ alignItems: "stretch" }}>
+            <ArtifactCard a={{ ...ART, path: "/bauteile/seite.html", kind: "site", title: "Landingpage Entwurf", version: "", ext: "html" }} state="missing" />
+            <span className="rd-btk">Nicht erreichbar</span>
+          </div>
+        </div>
       </R>
       <R n="Zeile">
         <Row isStatic icon={<Logo k="gmail" />} title="Titel der Zeile" line={<AreaLine color="#b08a4f">Kunden · Client</AreaLine>} />

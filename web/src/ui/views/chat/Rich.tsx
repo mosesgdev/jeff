@@ -2,8 +2,9 @@
 //   ::view{name="buzz" channel="…" thread="…" from="…" text="…"}   a Buzz message or thread
 //   ::view{name="mail" from="…" text="…"}                            a mail
 //   ::browser{url="https://…" title="…"}                             a web page
+//   ::artifact{path="/abs" kind="…" title="…" version="…"}          a file the agent made: a card (Artifact.tsx)
 //   MEDIA:/abs/path                                                  a file Hermes made (Hermes' convention)
-// Directives become rows under the text, like sources; MEDIA files show where they stand.
+// Directives become rows under the text, like sources; MEDIA files and artifacts show where they stand.
 import { createContext, memo, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import ReactMarkdown, { type Components } from "react-markdown";
@@ -11,6 +12,8 @@ import remarkGfm from "remark-gfm";
 import { mediaUrl } from "../../../lib/hermes.ts";
 import { sessionRefs } from "../../../lib/preview.ts";
 import { Icon, Logo } from "../../ui.tsx";
+import { splitAnswer, type Block } from "../../../lib/answer.ts";
+import { ArtifactCard } from "./Artifact.tsx";
 
 /** Where a row leads; the page around the chat decides how to get there. */
 export type Jump = { to: "buzz"; channel: string; thread?: string } | { to: "session"; id: string } | { to: "mail"; from?: string; text?: string } | { to: "url"; url: string; title?: string } | { to: "browser" };
@@ -20,45 +23,8 @@ export const JumpContext = createContext<((j: Jump) => void) | null>(null);
 export const MediaSrcContext = createContext<((src: string) => string) | null>(null);
 
 type Attrs = Record<string, string>;
-/** key="value" pairs; a value may hold anything but a double quote. */
-export function parseAttrs(s: string): Attrs {
-  const out: Attrs = {};
-  for (const m of s.matchAll(/([a-zA-Z_][\w-]*)\s*=\s*"([^"]*)"/g)) out[m[1].toLowerCase()] = m[2];
-  return out;
-}
-
-const DIRECTIVE = /^\s*::(view|browser)\{(.*)\}\s*$/;
-const MEDIA = /^\s*MEDIA:\s*(\/\S.*?)\s*$/;
-type Block = { k: "md"; text: string } | { k: "media"; path: string } | { k: "row"; kind: "view" | "browser"; a: Attrs };
-
-/** Splits an answer into Markdown, MEDIA files and directive rows. Code fences are left alone. */
-export function splitAnswer(text: string): Block[] {
-  const out: Block[] = [];
-  let buf: string[] = [];
-  let fence = false;
-  const flush = () => (buf.join("").trim() && out.push({ k: "md", text: buf.join("\n") }), (buf = []));
-  for (const line of text.split("\n")) {
-    if (/^\s*```/.test(line)) fence = !fence;
-    const d = !fence && line.match(DIRECTIVE);
-    const m = !fence && !d && line.match(MEDIA);
-    if (d) {
-      const a = parseAttrs(d[2]);
-      if (d[1] === "browser" ? /^https?:\/\//.test(a.url ?? "") : a.name) (flush(), out.push({ k: "row", kind: d[1] as "view" | "browser", a }));
-      else buf.push(line);
-    } else if (m) flush(), out.push({ k: "media", path: m[1] });
-    else buf.push(line);
-  }
-  flush();
-  return out;
-}
-
-/** Plain text of an answer, without directive lines (for copying). */
-export const answerText = (text: string) =>
-  splitAnswer(text)
-    .map((b) => (b.k === "md" ? b.text : b.k === "media" ? b.path : ""))
-    .filter(Boolean)
-    .join("\n\n")
-    .trim();
+// The parsing lives in lib/answer.ts (plain TS, tested with node --test).
+export { answerText, parseAttrs, splitAnswer } from "../../../lib/answer.ts";
 
 /* ---------- small parts ---------- */
 
@@ -288,7 +254,7 @@ export const Rich = memo(function Rich({ text: raw }: { text: string }) {
   const rows = blocks.filter((b): b is Extract<Block, { k: "row" }> => b.k === "row");
   return (
     <div className="rd-jt md">
-      {blocks.map((b, i) => (b.k === "md" ? <Md key={i} text={b.text} /> : b.k === "media" ? <MediaFile key={i} path={b.path} /> : null))}
+      {blocks.map((b, i) => (b.k === "md" ? <Md key={i} text={b.text} /> : b.k === "media" ? <MediaFile key={i} path={b.path} /> : b.k === "artifact" ? <ArtifactCard key={i} a={b.a} /> : null))}
       {rows.length > 0 && (
         <div className="rd-col rd-rows">
           {rows.map((r, i) => (
