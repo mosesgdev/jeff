@@ -78,7 +78,10 @@ export function Bereich({ area, areas, sessions, agent, fromEingang, onSession, 
   const run = mine.filter((s) => s.state === "running" || s.state === "idle").sort((a, b) => activeOf(b) - activeOf(a));
   const done = mine.filter((s) => s.state === "done" || s.state === "failed");
   const menu = (s: Session) => sessionMenu(s, { areas, onOpen: () => onSession(s.id), onBuzz: onBuzz && (() => onBuzz(s)) });
-  const sub = !mine.length && !need.length ? `${agent} · Hier läuft gerade nichts` : `${agent} · ${run.length} ${run.length === 1 ? "Session läuft" : "Sessions laufen"}${need.length ? `, ${need.length} ${need.length === 1 ? "braucht" : "brauchen"} dich` : ""}`;
+  // Children that work under a session shown here (in "Braucht dich" or "Läuft") count as running too.
+  const busyKids = [...new Set([...need, ...run].flatMap((s) => kidsOf(s.id)))].filter((k) => k.state === "running" && nested(k));
+  const nRun = run.length + busyKids.length;
+  const sub = !mine.length && !need.length && !nRun ? `${agent} · Hier läuft gerade nichts` : `${agent} · ${nRun} ${nRun === 1 ? "Session läuft" : "Sessions laufen"}${need.length ? `, ${need.length} ${need.length === 1 ? "braucht" : "brauchen"} dich` : ""}`;
   // Hermes by default; T3 only where a Bereich has its repository. In a Bereich that is its own repo, on
   // Jeff's page the repo picks the Bereich (one repo belongs to one Bereich, so nothing is offered twice).
   const t3Areas = areas.filter((a) => a.repo);
@@ -142,7 +145,7 @@ export function Bereich({ area, areas, sessions, agent, fromEingang, onSession, 
           <Fragment key={s.id}>
           <button type="button" className={"rd-run" + (s.id === open ? " on" : "")} aria-current={s.id === open || undefined} onClick={() => onSession(s.id)} onContextMenu={(e) => ctx.show(e, menu(s))}>
             {s.state === "running" ? <Spinner /> : <Dot kind={s.state === "waiting" || s.state === "replied" ? "b" : undefined} />}
-            <span className={"rd-tr" + (narrow ? " rd-sp" : "")} style={narrow ? undefined : { flex: "none", maxWidth: 280 }}>
+            <span className={"rd-tr" + (narrow ? " rd-sp" : "")} style={narrow ? undefined : { flex: "0 1 auto", maxWidth: "60%" }}>
               {s.title}
             </span>
             {!narrow && s.state === "running" && <span className="rd-spin-l">arbeitet</span>}
@@ -207,7 +210,7 @@ export function Bereich({ area, areas, sessions, agent, fromEingang, onSession, 
         )}
         {!run.length && !(narrow && need.length) && (
           <p className="rd-i3" style={{ fontSize: 13.5, padding: "8px 0" }}>
-            {need.length ? "Sonst läuft gerade nichts." : `Noch keine Sessions. Schreib ${agent}, womit er anfangen soll.`}
+            {busyKids.length ? `${busyKids.length === 1 ? "Eine Unter-Session arbeitet" : `${busyKids.length} Unter-Sessions arbeiten`}, oben unter ihrer Session.` : need.length ? "Sonst läuft gerade nichts." : `Noch keine Sessions. Schreib ${agent}, womit er anfangen soll.`}
           </p>
         )}
         {narrow
@@ -395,7 +398,7 @@ function Kids({ kids, open, narrow, onOpen, onMenu }: { kids: Session[]; open?: 
           <span className="rd-kidline" aria-hidden />
           {k.state === "done" || k.state === "failed" ? <Icon name={k.state === "failed" ? "x" : "check"} size={12} /> : k.state === "running" ? <Spinner /> : <Dot kind={k.state === "waiting" ? "b" : undefined} />}
           {isT3(k) && !narrow && <span className="rd-t3b">T3</span>}
-          <span className={"rd-tr" + (narrow ? " rd-sp" : "")} style={narrow ? { fontSize: 13 } : { flex: "none", maxWidth: 240 }} title={k.title}>{k.title}</span>
+          <span className={"rd-tr" + (narrow ? " rd-sp" : "")} style={narrow ? { fontSize: 13 } : { flex: "0 1 auto", maxWidth: "60%" }} title={k.title}>{k.title}</span>
           {!narrow && <span className="rd-tr rd-sp rd-i3" style={{ fontSize: 12.5 }}>
             {k.side ? `Side-Chat · ${k.state === "replied" ? "hat geantwortet" : KID_STATE[k.state]}` : KID_STATE[k.state]}
             {k.note ? ` · ${k.note}` : ""}

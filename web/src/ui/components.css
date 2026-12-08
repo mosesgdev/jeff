@@ -1128,6 +1128,12 @@
   color: var(--ink2);
   line-height: 1;
 }
+/* Without a label it takes the Dot's 7px, so rows with a ring and rows with a dot line up; the 10px ring
+   overflows evenly on both sides. */
+.rd .rd-spin:not(.lbl) {
+  width: 7px;
+  justify-content: center;
+}
 .rd .rd-spin > svg {
   display: block;
   flex: none;
@@ -1832,7 +1838,7 @@
   align-items: center;
   background: var(--stage);
   color: var(--ink);
-  padding: calc(env(safe-area-inset-top, 0px) + 16px) calc(env(safe-area-inset-right, 0px) + 24px) calc(env(safe-area-inset-bottom, 0px) + 28px) calc(env(safe-area-inset-left, 0px) + 24px);
+  padding: max(env(safe-area-inset-top, 0px) + 12px, 24px) calc(env(safe-area-inset-right, 0px) + 24px) calc(env(safe-area-inset-bottom, 0px) + 28px) calc(env(safe-area-inset-left, 0px) + 24px);
   animation: rd-livefs-in 0.28s var(--ease-out);
 }
 @keyframes rd-livefs-in {
@@ -1880,9 +1886,13 @@
   line-height: 1.45;
   mask-image: linear-gradient(to bottom, transparent, #000 32px);
 }
+/* Speaker as a fixed column: a wrapped line hangs under its own text, not under "Du"/"Jeff". */
 .rd .rd-livefs-t p {
   margin: 0;
   color: var(--ink2);
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr);
+  align-items: baseline;
 }
 .rd .rd-livefs-t p:last-child {
   color: var(--ink);
@@ -1890,7 +1900,6 @@
 .rd .rd-livefs-t b {
   font-weight: 500;
   color: var(--ink3);
-  margin-right: 4px;
 }
 .rd .rd-livefs-bar {
   display: flex;
