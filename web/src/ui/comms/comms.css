@@ -222,7 +222,8 @@
   min-height: 0;
   display: flex;
   flex-direction: column;
-  padding: 24px 40px 20px;
+  /* the composer ends 12px above the sheet's bottom edge, like every composer (§3) */
+  padding: 24px 40px 12px;
 }
 .rd .mo-rh {
   display: flex;
@@ -1287,7 +1288,7 @@ body.rd-on .rd .mo-text .buzzpill.mention.me {
   top: 100%;
 }
 
-/* Buzz: a thread opens as a panel on the right; the channel stays in view. */
+/* Buzz: a thread opens as an area on the right of the same sheet, behind a hairline; the channel stays in view. */
 .rd .mo-msg.sel {
   background: var(--sel);
 }
@@ -1298,7 +1299,7 @@ body.rd-on .rd .mo-text .buzzpill.mention.me {
   min-height: 0;
   display: flex;
   flex-direction: column;
-  padding: 24px 24px 20px;
+  padding: 24px 24px 12px;
   border-left: 1px solid var(--line);
 }
 .rd .mo-side .mo-rh {

@@ -52,18 +52,21 @@ Three planes, always in this order of attention:
 | :--- | :--- | :--- |
 | **Ground** | `--ground` (tinted per Bereich) | The whole window, edge to edge. Wallpaper lives here and is never boxed in. |
 | **Rail** | `--float` pills, `--railink` | Navigation, floating on the ground in two pills: toggle, Jeff, Eingang and Bereiche in the top one; modules and the user menu in the bottom one. Nothing in the rail floats without a surface. No rail panel. |
-| **Stage** | no sheet, no veil | The one main thing, sitting straight on the ground. Over a background the wallpaper stays sharp; lists, reading panes, an open thread and the Eingang list float as frosted cards (`--gop`, `--fblur`); headings and short lines sit on the wallpaper with a soft halo of the stage colour. |
+| **Stage** | `--sheet` | ONE lifted sheet per view (radius 20, `--float-shadow`): `--float` on a plain ground, frosted `--frost` (`--gop`, `--fblur`) over a background, whose wallpaper stays sharp around it. The Eingang and the Kalender have no sheet: their cards are the surfaces, their headings sit on the ground (with a soft halo of the stage colour over a wallpaper). |
 
-Floating surfaces in the shell (rail pills, the composer, the side column) use `--float` (the raised
-colour at ~85%, see-through) with `--float-shadow`, and blur what is behind them when a background is set.
+Floating surfaces on the ground (rail pills, a side card beside a sheet, Eingang and Kalender cards) use
+`--float` (the raised colour at ~85%, see-through) with `--float-shadow`, and blur what is behind them when a
+background is set. The geometry is the same with and without a background; Aussehen only changes colours.
 
-**No container inside a container (rule; Alex, 6 Dec).** Over a background a view has exactly one frosted
-sheet. The Bereich list, the session, its side column and a browser or terminal beside it are areas of that
-sheet, split by hairlines (the dividers, which also drag), never panels with their own background. Inside the
-sheet, what floats on the bare ground turns flat: the composer becomes a filled field flush at the bottom of
-its area, the side column and the pane plain areas, the terminal's text area the same colour as its area. A card
-that sits beside the sheet (the side column next to a Bereich list) floats directly on the ground, never inside
-another surface.
+**No container inside a container; columns are areas of the one stage (rule; Alex, 6 and 8 Dec).** Every
+view, with or without a background, light or dark, has exactly one sheet. The Bereich list, the session, its
+side column, a browser or terminal beside it, a Buzz channel list, the open channel and its thread are areas of
+that sheet, split by hairlines (the dividers, which also drag), never panels with their own background or radius.
+Inside the sheet nothing floats: a composer is a filled field (`--field`) flush at the bottom of its area, with the
+same inset as the content and 12px above the sheet's bottom edge (the rail's bottom line); the side column and
+the pane are plain areas, the terminal's text area the colour of its area; an open side section has no fill.
+A card that sits beside the sheet (the side column next to a Bereich list) floats directly on the ground, never
+inside another surface.
 Floating layers (Fokus, Jeff panel, menus, Aussehen) sit above with `--pshadow` or `--lift-shadow`. Fokus dims what is behind it to 45%.
 
 **Fixed measures** (change them in one place, never per screen):
@@ -92,9 +95,10 @@ toolbar row, the header icons only open a pane; Esc closes the pane in front (in
 The terminal opens on the machine the session runs on (T3 → MacBook, Hermes → Mini 1) in the folder it
 works in (`views/SessionPane.tsx`, `server/term`).
 
-**Side column (`views/Side.tsx`):** one floating 264px column (`--float`, radius 20, the glass rim) on
-the right of the stage, holding quiet folding cards: an icon, a label and a count; folded it shows the first
-entry, open the rest. Beside Jeff and a Bereich (no session open) it holds the context Jeff works with:
+**Side column (`views/Side.tsx`):** a 264px column on the right holding quiet folding sections: an icon, a
+label and a count; folded it shows the first entry, open the rest (no fill either way). Beside a Bereich list
+it is a floating card on the ground (`--float`, radius 20, the glass rim); beside a session it is a plain area
+of the sheet behind a hairline. Beside Jeff and a Bereich (no session open) it holds the context Jeff works with:
 Eingang, Termine, and the Bereich's Notizen and Memory from the Obsidian vaults (/ops is the source of truth, no
 Hermes profile per Bereich); the Jeff page adds "Offen in /ops", Jeff's own memory, Crons and Skills. A note
 opens read-only in place of the cards, the column widening to 400px; back or Esc returns. Beside a session it holds the team (Jeff and his subagents with a
@@ -188,8 +192,8 @@ the icon package, one glyph per meaning. Real products keep their own logos (`Lo
   when the glyph is 14px.
 - **Depth:** cards use `--card-shadow` (a 1px ring plus soft shadow), not borders. Hover lifts with
   `--sbh`. Floating layers use `--pshadow`. In dark mode depth is the ring; shadows barely show.
-- `backdrop-filter` only on the floating shell surfaces (rail pills, composer, side column) when a
-  background is set, and on the veil, panels and sheets with the Aussehen surface "Glas". Never on cards
+- `backdrop-filter` only on the stage sheet and the surfaces floating on the ground (rail pills, a side
+  card beside the sheet) when a background is set, and on the veil, panels and sheets with the Aussehen surface "Glas". Never on cards
   inside the content.
 
 ## 7. Motion
@@ -273,7 +277,7 @@ middle of the stage. Errors are inline where the action happened, in German, in 
 word that matters.
 
 **Aussehen.** Background (Ohne, Verlauf, Papier, Nacht, own picture or video), halftone, surfaces
-Solide / Glas / Klar, light/dark per place. The surface sets the frosted cards: Solide 72% with 20px blur,
+Solide / Glas / Klar, light/dark per place. The surface sets the frosted sheet and cards: Solide 72% with 20px blur,
 Glas the chosen opacity and blur, Klar none (only what the guard needs). There is never one big frosted
 area over the whole window. Halftone redraws wait until a slider rests and cap the dot count, so the app never stalls. The readability guard keeps secondary text at 4.5:1 by
 raising surface opacity or switching light/dark, and says "Für Lesbarkeit angepasst". New surfaces

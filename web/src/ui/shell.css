@@ -948,12 +948,19 @@ body.shell-mac .rd .rd-rail .rd-rpill::after {
   opacity: 0.18;
 }
 
-/* ---------- frosted cards over a background ----------
-   The wallpaper stays sharp. Lists, reading panes, an open thread and the Eingang list float on it as frosted
-   cards (--gop after the readability guard, --fblur); headings and short lines sit on the wallpaper itself
-   with a soft halo of the stage colour. */
+/* ---------- one sheet per view (DESIGN.md §3) ----------
+   Ground → rail (two pills, no panel) → stage: ONE lifted sheet per view → floating layers (pane menus, Fokus).
+   The same geometry with and without a background; Aussehen only changes the sheet's colour (solid --float on a
+   plain ground, frosted --frost over a wallpaper, which stays sharp around it). Inside the sheet nothing has a
+   surface of its own: a Bereich's list, the session, its side column, a browser or terminal beside it, a Buzz
+   channel list and the open channel are areas split by hairlines (the dividers, which also drag). Never a
+   container inside a container. */
+.rd {
+  --sheet: var(--float);
+}
 .rd.hasbg {
   --frost: color-mix(in srgb, var(--sbg, var(--stage)) calc(var(--gop) * 100%), transparent);
+  --sheet: var(--frost);
 }
 .rd.hasbg .rd-stage {
   /* text on a picture: secondary inks close to the main ink, and a tight plus a wide halo */
@@ -969,63 +976,41 @@ body.shell-mac .rd .rd-rail .rd-rpill::after {
   --ink3: #dcdcdc;
   --ink4: #cacaca;
 }
-.rd.hasbg :is(.mo-list, .mo-read, .rd-split.open, .rd-inb, .rd-withside > .rd-split:not(.open)),
-.rd.hasbg .rd-stage > :first-child:not(.rd-split.open, .mo-page, .rd-empty, .rd-withside) {
-  background: var(--frost);
-  -webkit-backdrop-filter: blur(var(--fblur)) saturate(1.5);
-  backdrop-filter: blur(var(--fblur)) saturate(1.5);
+/* The sheet: a Bereich (list, open session, both), a module page (Buzz, Mail, WhatsApp) and any other page
+   (the home page included) as one full-height sheet. The Eingang and the Kalender have none: their cards are the
+   floating surfaces and their headings sit on the ground beside them, so no card ever sits in a sheet. */
+.rd :is(.mo-page, .rd-split.open, .rd-withside > .rd-split:not(.open)),
+.rd .rd-stage > :first-child:not(.rd-split.open, .mo-page, .rd-empty, .rd-withside, .rd-inb, .kal) {
+  background: var(--sheet);
   box-shadow: var(--float-shadow);
   border-radius: 20px;
   border: 0;
   text-shadow: none;
 }
-.rd.hasbg .mo-page {
-  gap: var(--inset-win);
+.rd.hasbg :is(.mo-page, .rd-split.open, .rd-withside > .rd-split:not(.open)),
+.rd.hasbg .rd-stage > :first-child:not(.rd-split.open, .mo-page, .rd-empty, .rd-withside, .rd-inb, .kal) {
+  -webkit-backdrop-filter: blur(var(--fblur)) saturate(1.5);
+  backdrop-filter: blur(var(--fblur)) saturate(1.5);
 }
-/* One sheet per view, never a container in a container (DESIGN.md §3): the Bereich list, the session, its
-   side column and a browser or terminal beside it are areas of ONE frosted sheet, split by hairlines (the
-   dividers, which also drag). What floats on the bare ground (composer, side card, pane) becomes flat
-   inside a sheet: the composer a filled field, the side column and the pane plain areas. */
-.rd.hasbg .rd-split.open {
+.rd :is(.mo-page, .rd-split.open) {
   gap: 0;
   overflow: clip;
 }
-.rd.hasbg .rd-split.open .rd-grip::after {
-  background: var(--line);
-}
-.rd.hasbg :is(.mo-list, .mo-read, .rd-split, .rd-inb) .rd-pill {
+/* A composer inside the sheet is a filled field flush at the bottom of its area: no shadow, no rim, no blur. */
+.rd .rd-stage :is(.mo-page, .rd-split, .rd-inb, .rd-ses-row) .rd-pill {
   background: var(--field);
   box-shadow: none;
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
 }
-.rd.hasbg :is(.mo-list, .mo-read, .rd-split, .rd-inb) :is(.rd-pill, .rd-side)::after {
+.rd .rd-stage :is(.mo-page, .rd-split, .rd-inb, .rd-ses-row) .rd-pill:is(:focus-within, .is-f) {
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--ink) 16%, transparent);
+}
+.rd .rd-stage :is(.mo-page, .rd-split, .rd-inb, .rd-ses-row) :is(.rd-pill, .rd-side)::after {
   display: none;
 }
-.rd.hasbg .rd-split .rd-ses-b > .rd-side {
-  align-self: stretch;
-  max-height: none;
-  margin: 0;
-  padding: 12px 8px;
-  background: none;
-  box-shadow: none;
-  border-radius: 0;
-  border-left: 1px solid var(--line);
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
-}
-.rd.hasbg .rd-split .rd-pane {
-  border-radius: 0;
-  box-shadow: none;
-  background: none;
-  animation: none;
-}
-.rd.hasbg .rd-split .rd-pane.is-term {
-  background: var(--term);
-}
-/* inside the sheet, content keeps the window's 12px inset from the sheet's edges */
-.rd.hasbg .rd-split.open .rd-ses-c {
+/* inside the sheet, content keeps the window's 12px inset from the sheet's edges; the composer ends 12px
+   above the sheet's bottom edge, which is the rail's bottom line */
+.rd .rd-split.open .rd-ses-c {
   padding: 0 12px 12px;
 }
-/* Over a background the main column (the home page included) is one full-height frosted sheet, like a
-   Bereich's. The rail's pills and the side card hug their content. */

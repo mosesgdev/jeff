@@ -483,10 +483,23 @@ body.shell-mac .rd .rd-ses-h :is(button, a, input) {
   text-shadow: none;
   animation: rd-slide 0.28s cubic-bezier(0.2, 0.8, 0.2, 1);
 }
-.rd .rd-withside > .rd-side,
-.rd .rd-ses-b > .rd-side {
-  /* side cards start on the rail's top line */
+.rd .rd-withside > .rd-side {
+  /* a side card beside the sheet starts on the rail's top line */
   margin-top: var(--rail-top, 4px);
+}
+/* A session's side column is a plain area of the one sheet behind a hairline, never a card in it (§3). */
+.rd .rd-ses-b > .rd-side {
+  align-self: stretch;
+  max-height: none;
+  margin: 0;
+  padding: 12px 8px;
+  background: none;
+  box-shadow: none;
+  border-radius: 0;
+  border-left: 1px solid var(--line);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  animation: none;
 }
 .rd .rd-ses-b {
   container-type: inline-size;
@@ -511,7 +524,8 @@ body.shell-mac .rd .rd-ses-h :is(button, a, input) {
   transition: background-color var(--d1);
 }
 .rd .rd-sc.open {
-  background: var(--soft);
+  /* open, a section stays on its surface: no fill, no card in the card (§3) */
+  background: none;
 }
 .rd .rd-sc-h {
   display: flex;
@@ -1334,16 +1348,13 @@ body.rd-dragging * {
   text-overflow: ellipsis;
 }
 .rd .rd-pane {
+  /* the one sheet's second area, behind the divider (§3): no surface of its own */
   flex: 1 1 auto;
   min-width: 380px;
   min-height: 0;
   display: flex;
   flex-direction: column;
-  border-radius: 20px;
-  background: var(--float);
-  box-shadow: var(--float-shadow);
   overflow: hidden;
-  animation: rd-slide 0.28s cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 .rd .rd-pane.is-term {
   background: var(--term);
@@ -1510,9 +1521,7 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
   display: none;
 }
 .rd .rd-split-l > .rd-pad {
-  padding-bottom: 0;
-}
-.rd.hasbg .rd-split .rd-split-l > .rd-pad {
+  /* the composer ends 12px above the sheet's bottom edge, on the same line as the session's */
   padding-bottom: 12px;
 }
 
