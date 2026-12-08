@@ -31,7 +31,12 @@ export function loadInfo(url: string, fresh = false): Promise<ArtState> {
   let p = fresh ? undefined : infos.get(url);
   if (!p) {
     p = fetch(url).then<ArtState, ArtState>(
-      (r) => (r.ok ? (r.json() as Promise<ArtInfo>) : r.status === 403 || r.status === 404 ? ("missing" as const) : (infos.delete(url), null)),
+      (r) => {
+        if (r.ok) return r.json() as Promise<ArtInfo>;
+        // Not there (yet: the agent may still be writing it): ask again after a while.
+        setTimeout(() => infos.delete(url), 10_000);
+        return r.status === 403 || r.status === 404 ? ("missing" as const) : null;
+      },
       () => (infos.delete(url), null), // offline: ask again next time
     );
     infos.set(url, p);
@@ -102,7 +107,7 @@ export function ArtifactCard({ a, state, className, disabled }: { a: Artifact; s
   return (
     <div className={cx("rd-art", open && "open", a.draft && "draft", gone && "gone", className)} role="group" aria-label={`${KIND_LABEL[a.kind]}: ${a.title}`}>
       <button type="button" className="rd-art-main" onClick={doOpen} disabled={gone} aria-label={`${a.title} öffnen`} title={a.path}>
-        <ArtTile a={a} src={st && st !== "missing" ? ctx.src.file(a.path) : undefined} />
+        <ArtTile a={a} src={st !== "missing" && !disabled ? ctx.src.file(a.path) : undefined} />
         <span className="rd-art-tx">
           <span className="rd-art-n">{a.title}</span>
           <span className="rd-art-m">{metaLine(a, disabled ? "missing" : st)}</span>

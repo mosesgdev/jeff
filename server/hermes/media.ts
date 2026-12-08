@@ -42,14 +42,19 @@ export const insideRoots = (p: string) => HERMES_CACHE.test(p) || under(p, ARTIF
 
 export type MediaCheck = { ok: true; path: string; type: string; size: number; mtime: number } | { ok: false; status: 403 | 404 };
 
+/** A Content-Disposition value: an ASCII fallback name (Node refuses other header bytes) plus the real name. */
+export const disposition = (name: string) => `attachment; filename="${name.replace(/[^\x20-\x7e]/g, "_").replace(/["\\]/g, "") || "datei"}"; filename*=UTF-8''${encodeURIComponent(name)}`;
+
 /** The one check for serving a file by path. 403: outside the roots (also after following links), key
  *  material, or a type Jeff does not serve; 404: inside, but not there or not a file. The lexical check runs
  *  first, so "/root/../etc/passwd" is refused before anything on disk is touched. */
 export async function checkMedia(raw: string): Promise<MediaCheck> {
   if (!raw.startsWith("/") || raw.includes("\0")) return { ok: false, status: 403 };
   const plain = resolve(raw);
-  if (BLOCKED.test(plain) || !insideRoots(plain)) return { ok: false, status: 403 };
+  if (BLOCKED.test(plain)) return { ok: false, status: 403 };
   const real = await realpath(plain).catch(() => null);
+  // Outside as written: refused, unless it is an alias (/tmp → /private/tmp) whose real place is inside.
+  if (!insideRoots(plain) && !(real && insideRoots(real))) return { ok: false, status: 403 };
   if (!real) return { ok: false, status: 404 };
   if (BLOCKED.test(real) || !insideRoots(real)) return { ok: false, status: 403 };
   const type = TYPES[extname(real).toLowerCase()];
@@ -106,7 +111,7 @@ export function mediaRoutes() {
     const f = await resolveMedia(req.query.get("path") ?? "");
     if (!f) throw new HttpError(404, "not available");
     const headers: Record<string, string | number> = { "Content-Type": f.type, "Accept-Ranges": "bytes", "Cache-Control": "private, max-age=3600", "X-Content-Type-Options": "nosniff" };
-    if (req.query.has("download") || DOWNLOAD_ONLY.test(f.type)) headers["Content-Disposition"] = `attachment; filename="${(f.path.split("/").pop() ?? "datei").replace(/"/g, "")}"`;
+    if (req.query.has("download") || DOWNLOAD_ONLY.test(f.type)) headers["Content-Disposition"] = disposition(f.path.split("/").pop() || "datei");
     const range = req.headers.range?.match(/bytes=(\d*)-(\d*)/);
     if (range && f.size) {
       const start = range[1] ? Number(range[1]) : 0;

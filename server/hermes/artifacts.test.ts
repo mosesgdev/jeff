@@ -21,6 +21,8 @@ writeFileSync(join(data, "artifacts", "immo", ".env"), "SECRET=1");
 writeFileSync(join(extra, "bild.png"), "png");
 writeFileSync(join(outside, "geheim.pdf"), "%PDF secret");
 symlinkSync(join(outside, "geheim.pdf"), join(data, "artifacts", "immo", "link.pdf"));
+writeFileSync(join(data, "artifacts", "immo", "Angebot – Müller €.html"), "<p>x</p>");
+symlinkSync(join(data, "artifacts"), join(base, "alias")); // like /tmp → /private/tmp
 
 let server: Server;
 let url = "";
@@ -98,4 +100,17 @@ test("/api/media uses the same roots", async () => {
 test("preview refuses files that are not office documents", async () => {
   assert.equal((await get("preview", join(data, "artifacts", "immo", "angebot.pdf"))).status, 400);
   assert.equal((await get("preview", join(outside, "x.docx"))).status, 403);
+});
+
+test("a file name outside Latin-1 is served (ASCII fallback plus the real name)", async () => {
+  const r = await get("file", join(data, "artifacts", "immo", "Angebot – Müller €.html"));
+  assert.equal(r.status, 200);
+  const d = r.headers.get("content-disposition") ?? "";
+  assert.match(d, /filename="Angebot _ M_ller _\.html"/);
+  assert.match(d, /filename\*=UTF-8''Angebot%20%E2%80%93%20M%C3%BCller%20%E2%82%AC\.html/);
+});
+
+test("a path through an alias whose real place is inside a root is served", async () => {
+  assert.equal((await get("file", join(base, "alias", "immo", "angebot.pdf"))).status, 200);
+  assert.equal((await get("file", join(base, "alias", "immo", "fehlt.pdf"))).status, 403);
 });

@@ -15,7 +15,7 @@ import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import type { ServerResponse } from "node:http";
 import { HttpError, route, type Req } from "../core/http.ts";
-import { ARTIFACTS, checkMedia } from "./media.ts";
+import { ARTIFACTS, checkMedia, disposition } from "./media.ts";
 
 const OFFICE = /\.(docx|pptx|xlsx|doc|ppt|xls|odt|odp|ods)$/i;
 const INLINE_NEVER = /^(text\/html|image\/svg)/;
@@ -38,7 +38,7 @@ async function allowed(req: Req) {
 function send(req: Req, res: ServerResponse, f: { path: string; type: string; size: number }, name = basename(f.path)) {
   const headers: Record<string, string | number> = { "Content-Type": f.type, "Accept-Ranges": "bytes", "Cache-Control": "private, no-cache", "X-Content-Type-Options": "nosniff" };
   const attach = req.query.has("download") || INLINE_NEVER.test(f.type);
-  if (attach) headers["Content-Disposition"] = `attachment; filename="${name.replace(/["\\\r\n]/g, "")}"; filename*=UTF-8''${encodeURIComponent(name)}`;
+  if (attach) headers["Content-Disposition"] = disposition(name);
   if (INLINE_NEVER.test(f.type)) headers["Content-Security-Policy"] = "sandbox; default-src 'none'";
   const range = req.headers.range?.match(/bytes=(\d*)-(\d*)/);
   if (range && f.size) {
@@ -62,6 +62,8 @@ const PREVIEWS = join(ARTIFACTS, ".previews");
 
 function convert(path: string, key: string): Promise<string> {
   const out = join(PREVIEWS, `${key}.pdf`);
+  // Converted before: no waiting behind another file's conversion.
+  if (existsSync(out)) return Promise.resolve(out);
   const job = (queue = queue.catch(() => {}).then(async () => {
     if (existsSync(out)) return out;
     const bin = sofficePath();
