@@ -144,7 +144,7 @@ export function Bereich({ area, areas, sessions, agent, fromEingang, onSession, 
           <Fragment key={s.id}>
           <button type="button" className={"rd-run" + (s.id === open ? " on" : "")} aria-current={s.id === open || undefined} onClick={() => onSession(s.id)} onContextMenu={(e) => ctx.show(e, menu(s))}>
             <Dot kind={s.state === "waiting" || s.state === "replied" ? "b" : "g"} />
-            <span className={"rd-tr" + (narrow ? " rd-sp" : "")} style={narrow ? undefined : { flex: "none", maxWidth: 280 }}>
+            <span className={"rd-tr" + (narrow ? " rd-sp" : " rd-tcol")}>
               {titleOf(s.title)}
             </span>
             {!narrow && (
