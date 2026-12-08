@@ -56,6 +56,8 @@ export interface Held {
   /** Where it shows up in the page while held (a channel, a chat, a mail). */
   place: string;
   text: string;
+  /** Buzz files that go with the text; back in the composer on Rückgängig. */
+  files?: import("../../lib/buzz.ts").BuzzFile[];
   run: () => Promise<unknown>;
   t0: number;
 }

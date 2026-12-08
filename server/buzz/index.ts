@@ -9,7 +9,7 @@
 import type { Event } from "nostr-tools/pure";
 import { finalizeEvent, getPublicKey } from "nostr-tools/pure";
 import * as nip44 from "nostr-tools/nip44";
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { JsonFile } from "../core/state.ts";
 import * as nip19 from "nostr-tools/nip19";
 import { config, type Community } from "../core/config.ts";
@@ -69,6 +69,9 @@ export class NoUserKey extends HttpError {
     super(409, "Nicht gesendet: Jeff hat deinen eigenen Buzz-Schlüssel nicht. Er sendet nie als Jeff an deiner Stelle.");
   }
 }
+
+/** A file in the relay's Blossom store, ready to go into a message. `dim` is "WxH" for pictures. */
+export type BuzzFile = { url: string; type: string; size: number; sha256: string; name: string; dim?: string; blurhash?: string };
 
 export class BuzzCommunity {
   readonly info: Community;
@@ -278,14 +281,47 @@ export class BuzzCommunity {
     return this.userRelay;
   }
 
-  /** Posts as Alex (his own key). `root` makes it a reply in that thread (NIP-10 root + reply markers). */
-  async send(channel: string, text: string, root?: string): Promise<Msg> {
+  /** A file into the relay's Blossom store as Alex (kind-24242 "upload" token, like the Buzz CLI). Returns
+   *  what a message needs to carry it (see send). */
+  async upload(data: Buffer, type: string, name: string): Promise<BuzzFile> {
+    const relay = this.asUser();
+    const hash = createHash("sha256").update(data).digest("hex");
+    const t = now();
+    const auth = relay.sign({ kind: 24242, created_at: t, content: `Upload ${name}`, tags: [["t", "upload"], ["x", hash], ["expiration", String(t + 300)]] });
+    const base = new URL(this.info.relay.replace(/^ws/, "http")).origin;
+    let last = "";
+    for (const path of ["/media/upload", "/upload"]) {
+      const r = await fetch(base + path, {
+        method: "PUT",
+        body: new Uint8Array(data),
+        headers: { Authorization: "Nostr " + Buffer.from(JSON.stringify(auth)).toString("base64"), "Content-Type": type || "application/octet-stream", "X-SHA-256": hash },
+        signal: AbortSignal.timeout(10 * 60_000),
+      });
+      if (r.ok) {
+        const d = (await r.json().catch(() => ({}))) as { url?: string; type?: string; dim?: string; blurhash?: string };
+        if (!d.url) throw new Error("Buzz hat keine Adresse für die Datei geliefert");
+        return { url: d.url, type: d.type || type, size: data.length, sha256: hash, name, dim: /^\d+x\d+$/.test(d.dim ?? "") ? d.dim : undefined, blurhash: d.blurhash || undefined };
+      }
+      last = `${r.status} ${r.headers.get("x-reason") ?? (await r.text().catch(() => "")).slice(0, 160)}`.trim();
+      if (r.status !== 404 && r.status !== 405) break;
+    }
+    throw new Error(`Buzz-Upload ging nicht (${last})`);
+  }
+
+  /** Posts as Alex (his own key). `root` makes it a reply in that thread (NIP-10 root + reply markers).
+   *  Files (uploaded first) go in like Buzz Desktop does it: a Markdown link per file and an imeta tag. */
+  async send(channel: string, text: string, root?: string, files: BuzzFile[] = []): Promise<Msg> {
     const relay = this.asUser();
     const ch = this.store.channels.get(channel);
     if (!ch) throw new Error(`unknown Buzz channel ${channel}`);
     text = text.trim();
-    if (!text) throw new Error("empty message");
+    if (!text && !files.length) throw new Error("empty message");
     const tags: string[][] = [["h", channel]];
+    if (files.length) {
+      const md = files.map((f) => `${/^image\//.test(f.type) ? "!" : ""}[${f.name.replace(/[[\]]/g, "")}](<${f.url}>)`);
+      text = [text, ...md].filter(Boolean).join("\n\n");
+      for (const f of files) tags.push(["imeta", `url ${f.url}`, `m ${f.type}`, `size ${f.size}`, `x ${f.sha256}`, `filename ${f.name}`, ...(f.dim ? [`dim ${f.dim}`] : []), ...(f.blurhash ? [`blurhash ${f.blurhash}`] : [])]);
+    }
     if (root) {
       const top = this.store.get(root)?.root ?? root;
       if (top === root) tags.push(["e", root, "", "root"]);

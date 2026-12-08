@@ -3,13 +3,13 @@
 // (lib/buzz.ts): a channel or thread is fetched once, then buzz.msg / buzz.react events keep it current.
 // Everything Jeff posts goes out as Jeff, held 8 s with Rückgängig.
 import { Fragment, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
-import { buzzMediaSrc, buzzChannel, buzzChannels, buzzDelete, buzzEdit, buzzPeople, buzzReact, buzzRead, buzzSend, buzzStatus, buzzThread, onBuzzMsg, onBuzzReact, type BuzzChannel, type BuzzMsg, type BuzzPerson, type BuzzStatus } from "../../lib/buzz.ts";
+import { buzzMediaSrc, buzzChannel, buzzChannels, buzzDelete, buzzEdit, buzzPeople, buzzReact, buzzRead, buzzSend, buzzStatus, buzzThread, buzzUpload, type BuzzFile, onBuzzMsg, onBuzzReact, type BuzzChannel, type BuzzMsg, type BuzzPerson, type BuzzStatus } from "../../lib/buzz.ts";
 import { onLive } from "../../lib/live.ts";
 import { inAnHour, remind, tomorrowNine, useReminders } from "../../lib/reminders.ts";
 import { startSession, useSessions } from "../../lib/sessions.ts";
 import { useStickToBottom } from "../../lib/stick.ts";
 import type { BuzzFocus } from "../nav.ts";
-import { Button, Composer, Field, IconButton, LinkButton, Menu, MenuItem, cx, useDismiss } from "../ui.tsx";
+import { Button, Composer, Field, Icon, IconButton, LinkButton, Menu, MenuItem, cx, useDismiss } from "../ui.tsx";
 import { BuzzMd } from "./BuzzMd.tsx";
 import { AskJeff, putDraft, type AskTarget } from "./BuzzJeff.tsx";
 import { CommsToast, Quiet, ago, byDay, dayLabel, hhmm, useHeldSend, type Held } from "./shared.tsx";
@@ -536,10 +536,30 @@ function BuzzComposer({ c, ch, root, author, placeholder, hold, label, place }: 
   };
   const people = usePeople(c);
   const [pick, setPick] = useState(0);
+  // Pictures and files: uploaded to the relay as Alex as soon as they are added (paperclip, paste, drop),
+  // sent with the text. A local preview stands in for pictures while they upload.
+  const [files, setFiles] = useState<(BuzzFile & { preview?: string })[]>([]);
+  const [busy, setBusy] = useState<{ name: string; preview?: string }[]>([]);
+  const [err, setErr] = useState<string | null>(null);
+  const fileIn = useRef<HTMLInputElement>(null);
+  useEffect(() => setFiles([]), [key]);
+  const addFiles = (list: File[]) => {
+    setErr(null);
+    for (const f of list) {
+      const name = f.name || (f.type.startsWith("image/") ? `Bild.${f.type.split("/")[1] || "png"}` : "datei");
+      const preview = f.type.startsWith("image/") ? URL.createObjectURL(f) : undefined;
+      const b = { name, preview };
+      setBusy((x) => [...x, b]);
+      buzzUpload(c, f, name)
+        .then((d) => setFiles((x) => [...x, { ...d, preview }]))
+        .catch((e: Error) => setErr(e.message))
+        .finally(() => setBusy((x) => x.filter((y) => y !== b)));
+    }
+  };
   useEffect(() => {
     const f = (e: Event) => {
       const h = (e as CustomEvent<Held>).detail;
-      if (h.place === place) setText(h.text);
+      if (h.place === place) (setText(h.text), h.files?.length && setFiles(h.files));
     };
     window.addEventListener("rd-mo-restore", f);
     return () => window.removeEventListener("rd-mo-restore", f);
@@ -552,10 +572,13 @@ function BuzzComposer({ c, ch, root, author, placeholder, hold, label, place }: 
     setPick(0);
   };
   const send = (v: string) => {
-    if (!author) return;
+    if (!author || busy.length) return;
     if (hits.length) return insert(hits[pick]?.[1].name ?? hits[0][1].name);
+    if (!v.trim() && !files.length) return;
+    const fs = files.map(({ preview: _, ...f }) => f);
     setText("");
-    hold({ label, place, text: v, run: () => buzzSend(c, ch, v, root ?? undefined) });
+    setFiles([]);
+    hold({ label, place, text: v, files: files, run: () => buzzSend(c, ch, v, root ?? undefined, fs) });
   };
   return (
     <div
@@ -582,7 +605,39 @@ function BuzzComposer({ c, ch, root, author, placeholder, hold, label, place }: 
         </Menu>
       )}
       {author ? (
-        <Composer placeholder={placeholder} value={text} onChange={setText} onSend={send} multiline />
+        <>
+          <input ref={fileIn} type="file" multiple hidden onChange={(e) => (e.target.files && addFiles(Array.from(e.target.files)), (e.target.value = ""))} />
+          <Composer
+            placeholder={placeholder}
+            value={text}
+            onChange={setText}
+            onSend={send}
+            multiline
+            attach={() => fileIn.current?.click()}
+            onFiles={addFiles}
+            canSend={files.length > 0 && !busy.length}
+            above={
+              (files.length > 0 || busy.length > 0 || err) && (
+                <div className="rd-achips">
+                  {files.map((f, k) => (
+                    <span key={f.sha256 + k} className={cx("rd-achip", f.type.startsWith("image/") && "img")} title={f.name}>
+                      {f.type.startsWith("image/") ? <img src={f.preview ?? buzzMediaSrc(f.url)} alt={f.name} /> : (<><Icon name="doc" size={13} /><span className="rd-tr">{f.name}</span></>)}
+                      <button type="button" aria-label={`${f.name} entfernen`} onClick={() => setFiles(files.filter((_, j) => j !== k))}>
+                        <Icon name="x" size={11} />
+                      </button>
+                    </span>
+                  ))}
+                  {busy.map((b, k) => (
+                    <span key={"u" + k} className={cx("rd-achip", b.preview && "img")} title={`${b.name} · lädt hoch …`} style={b.preview ? { opacity: 0.5 } : undefined}>
+                      {b.preview ? <img src={b.preview} alt="" /> : (<><Icon name="doc" size={13} /><span className="rd-tr">{b.name} · lädt hoch …</span></>)}
+                    </span>
+                  ))}
+                  {err && <span className="rd-i3" style={{ fontSize: 12, alignSelf: "center", color: "var(--red)" }} role="alert">{err}</span>}
+                </div>
+              )
+            }
+          />
+        </>
       ) : (
         <p className="rd-i3 mo-meta" role="status">
           Senden ist aus: Jeff hat deinen eigenen Buzz-Schlüssel nicht. Er sendet nie als Jeff an deiner Stelle.

@@ -20,7 +20,16 @@ export const buzzInbox = () => get<BuzzInboxEntry[]>("/api/buzz/inbox");
 export const buzzChannels = () => get<{ community: string; label: string; channels: BuzzChannel[] }[]>("/api/buzz/channels");
 export const buzzChannel = (c: string, ch: string) => get<{ channel: BuzzChannel; messages: BuzzMsg[]; threads: BuzzThreadSummary[] }>(`/api/buzz/${encodeURIComponent(c)}/channel/${encodeURIComponent(ch)}`);
 export const buzzThread = (c: string, root: string) => get<{ channel: BuzzChannel; messages: BuzzMsg[] }>(`/api/buzz/${encodeURIComponent(c)}/thread/${encodeURIComponent(root)}`);
-export const buzzSend = (c: string, channel: string, text: string, root?: string) => post<BuzzMsg>(`/api/buzz/${encodeURIComponent(c)}/send`, { channel, text, root });
+/** A file in the relay's Blossom store, ready to go into a message (server/buzz/index.ts BuzzFile). */
+export type BuzzFile = { url: string; type: string; size: number; sha256: string; name: string; dim?: string; blurhash?: string };
+export const buzzSend = (c: string, channel: string, text: string, root?: string, files?: BuzzFile[]) => post<BuzzMsg>(`/api/buzz/${encodeURIComponent(c)}/send`, { channel, text, root, files });
+/** Uploads a file to the relay as Alex; it goes into the next message (buzzSend's files). */
+export async function buzzUpload(c: string, f: Blob, name: string): Promise<BuzzFile> {
+  const r = await fetch(`/api/buzz/${encodeURIComponent(c)}/upload?name=${encodeURIComponent(name || "datei")}`, { method: "POST", body: f, headers: { "Content-Type": f.type || "application/octet-stream" } });
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok || !d.url) throw new Error(d.error ?? `Upload von ${name} ging nicht (HTTP ${r.status})`);
+  return d as BuzzFile;
+}
 /** Read in Jeff = read in Buzz: a channel, a thread or one message. */
 export const buzzRead = (c: string, o: { channel?: string; root?: string; msg?: string }) => post(`/api/buzz/${encodeURIComponent(c)}/read`, o);
 export const buzzReact = (c: string, target: string, emoji: string) => post(`/api/buzz/${encodeURIComponent(c)}/react`, { target, emoji });

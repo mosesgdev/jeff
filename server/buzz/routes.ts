@@ -2,7 +2,7 @@
 // always signed with Alex's own key; never as Jeff, see BuzzCommunity.asUser). Every list is built from the in-memory store, so reads never wait on the relay.
 import { route, need, HttpError } from "../core/http.ts";
 import { config } from "../core/config.ts";
-import { allCommunities, buzzStatus, community } from "./index.ts";
+import { allCommunities, buzzStatus, community, type BuzzFile } from "./index.ts";
 import * as nip19 from "nostr-tools/nip19";
 import { MEDIA_URL, buzzMediaRoutes } from "./media.ts";
 
@@ -78,8 +78,35 @@ export function buzzRoutes() {
   route("POST", "/api/buzz/:community/send", async (req) => {
     const b = await req.body();
     const c = community(req.params.community);
-    const m = await c.send(need(b.channel, "channel"), need(b.text, "text"), typeof b.root === "string" ? b.root : undefined);
+    const files = (Array.isArray(b.files) ? b.files : []).filter(
+      (f: any): f is BuzzFile => f && MEDIA_URL.test(String(f.url)) && typeof f.type === "string" && Number.isFinite(f.size) && /^[0-9a-f]{64}$/.test(String(f.sha256)) && typeof f.name === "string",
+    );
+    const text = typeof b.text === "string" ? b.text : "";
+    if (!text.trim() && !files.length) throw new HttpError(400, "text missing");
+    const m = await c.send(need(b.channel, "channel"), text, typeof b.root === "string" ? b.root : undefined, files.map((f: BuzzFile) => ({ url: f.url, type: f.type, size: f.size, sha256: f.sha256, name: f.name.replace(/[\r\n]+/g, " ").slice(0, 120), dim: /^\d+x\d+$/.test(String(f.dim)) ? f.dim : undefined, blurhash: /^[\w#$%*+,\-.:;=?@[\]^{|}~]{6,100}$/.test(String(f.blurhash)) ? f.blurhash : undefined })));
     return c.view(m);
+  });
+
+  // A file for a message, uploaded to the relay as Alex: raw bytes in, what /send needs back.
+  route("POST", "/api/buzz/:community/upload", async (req) => {
+    const c = community(req.params.community);
+    const max = 100 * 1024 * 1024;
+    const chunks: Buffer[] = [];
+    let size = 0;
+    for await (const ch of req) {
+      size += (ch as Buffer).length;
+      if (size > max) throw new HttpError(413, "Datei zu groß (höchstens 100 MB)");
+      chunks.push(ch as Buffer);
+    }
+    if (!size) throw new HttpError(400, "leere Datei");
+    const name = (req.query.get("name") ?? "datei").replace(/[\r\n]+/g, " ").slice(0, 120) || "datei";
+    const type = String(req.headers["content-type"] ?? "application/octet-stream").split(";")[0].trim();
+    try {
+      return await c.upload(Buffer.concat(chunks), type, name);
+    } catch (e: any) {
+      if (e instanceof HttpError) throw e;
+      throw new HttpError(502, String(e?.message ?? e));
+    }
   });
 
   // Read in Jeff = read in Buzz: a channel, a thread or one message, marked in Alex's read state.
