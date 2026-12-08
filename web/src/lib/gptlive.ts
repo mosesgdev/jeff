@@ -28,6 +28,11 @@ export const useLive = () =>
 
 let stopFn: (() => void) | null = null;
 
+/** The running conversation's audio, read-only for the visualizer: Alex's mic and Jeff's voice (the remote
+ *  WebRTC stream). Null before they exist and after the call ends. Nothing here changes the call. */
+let streams: { mic: MediaStream | null; remote: MediaStream | null } = { mic: null, remote: null };
+export const liveStreams = (): Readonly<typeof streams> => streams;
+
 /** A line of the transcript grows while one side keeps talking. */
 function say(who: LiveLine["who"], delta: string) {
   const lines = (state?.lines ?? []).slice();
@@ -56,12 +61,13 @@ export async function startLive(opts: { ask: (text: string) => Promise<string>; 
       dc.readyState === "open" && dc.send(JSON.stringify({ type: "session.close", event_id: "close" }));
     } catch {}
     mic?.getTracks().forEach((t) => t.stop());
+    streams = { mic: null, remote: null };
     setTimeout(() => pc.close(), 300);
     audio.srcObject = null;
   };
   stopFn = stop;
   const fail = (msg: string) => (stop(), put({ phase: "error", error: msg }));
-  pc.ontrack = (e) => (audio.srcObject = e.streams[0]);
+  pc.ontrack = (e) => ((audio.srcObject = e.streams[0]), (streams = { ...streams, remote: e.streams[0] ?? null }));
   const dc = pc.createDataChannel("oai-events");
   let heard = ""; // what Alex said since the last hand-off to Jeff
   let n = 0;
@@ -109,6 +115,7 @@ export async function startLive(opts: { ask: (text: string) => Promise<string>; 
     return fail("Kein Zugriff auf das Mikrofon.");
   }
   if (closed) return;
+  streams = { ...streams, mic };
   mic.getTracks().forEach((t) => pc.addTrack(t, mic!));
   await pc.setLocalDescription(await pc.createOffer());
   // Send the offer once its candidates are in (no trickle on this path).

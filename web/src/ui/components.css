@@ -1753,29 +1753,179 @@
 .rd .rd-live.error .rd-live-l {
   color: var(--red);
 }
-.rd .rd-live-dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 4px;
-  background: #22c55e;
-  animation: rd-livepulse 1.4s ease-in-out infinite;
+/* The visualizer: five bars (after a voice agent's bar visualizer). Height follows --v (0..1, written per
+   frame from the call's audio); connecting and thinking sweep a highlight across; over = flat. */
+.rd .rd-viz {
+  --bw: 3px;
+  --bh: 16px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  height: var(--bh);
+  flex: none;
 }
-.rd .rd-live.asking .rd-live-dot {
-  background: #f59e0b;
-}
-.rd .rd-live.connecting .rd-live-dot,
-.rd .rd-live.ended .rd-live-dot {
+.rd .rd-viz > i {
+  display: block;
+  width: var(--bw);
+  height: calc(var(--bw) + var(--v, 0) * (var(--bh) - var(--bw)));
+  border-radius: var(--r-full);
   background: var(--ink4);
+  transition:
+    height 90ms linear,
+    background-color 0.25s ease;
 }
-.rd .rd-live.error .rd-live-dot {
+.rd .rd-viz.lg {
+  --bw: 22px;
+  --bh: 148px;
+  gap: 14px;
+}
+.rd .rd-viz[data-state="listening"] > i {
+  background: var(--ink2);
+}
+.rd .rd-viz[data-state="speaking"] > i {
+  background: var(--ink);
+}
+.rd .rd-viz[data-state="connecting"] > i,
+.rd .rd-viz[data-state="asking"] > i {
+  animation: rd-viz-sweep 1.25s var(--ease) infinite;
+  animation-delay: calc(var(--i) * 0.11s);
+}
+.rd .rd-viz[data-state="asking"] > i {
+  animation-duration: 0.9s;
+  animation-direction: alternate;
+}
+.rd .rd-viz[data-state="ended"] > i {
+  opacity: 0.5;
+}
+.rd .rd-viz[data-state="error"] > i {
   background: var(--red);
-  animation: none;
 }
-@keyframes rd-livepulse {
-  50% {
-    transform: scale(1.5);
-    opacity: 0.55;
+@keyframes rd-viz-sweep {
+  0%,
+  60%,
+  100% {
+    background: var(--ink4);
   }
+  25% {
+    background: var(--ink);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .rd .rd-viz > i {
+    transition: none;
+  }
+  .rd .rd-viz[data-state="connecting"] > i,
+  .rd .rd-viz[data-state="asking"] > i {
+    animation: rd-spin-pulse 1.6s ease-in-out infinite;
+    animation-delay: 0s;
+  }
+}
+
+/* Live on a phone or touch screen: the call takes the whole screen. */
+.rd .rd-livefs {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  background: var(--stage);
+  color: var(--ink);
+  padding: calc(env(safe-area-inset-top, 0px) + 16px) calc(env(safe-area-inset-right, 0px) + 24px) calc(env(safe-area-inset-bottom, 0px) + 28px) calc(env(safe-area-inset-left, 0px) + 24px);
+  animation: rd-livefs-in 0.28s var(--ease-out);
+}
+@keyframes rd-livefs-in {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+}
+.rd .rd-livefs-top {
+  font-size: var(--t-meta);
+  font-weight: 500;
+  color: var(--ink3);
+  letter-spacing: 0.02em;
+}
+.rd .rd-livefs-mid {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 28px;
+  min-height: 0;
+}
+.rd .rd-livefs-l {
+  margin: 0;
+  font-size: var(--t-title);
+  font-weight: 500;
+  color: var(--ink2);
+  text-align: center;
+}
+.rd .rd-livefs.error .rd-livefs-l {
+  color: var(--red);
+}
+.rd .rd-livefs-t {
+  width: 100%;
+  max-width: 520px;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  gap: 6px;
+  min-height: 96px;
+  max-height: 30vh;
+  overflow: hidden;
+  font-size: var(--t-ui);
+  line-height: 1.45;
+  mask-image: linear-gradient(to bottom, transparent, #000 32px);
+}
+.rd .rd-livefs-t p {
+  margin: 0;
+  color: var(--ink2);
+}
+.rd .rd-livefs-t p:last-child {
+  color: var(--ink);
+}
+.rd .rd-livefs-t b {
+  font-weight: 500;
+  color: var(--ink3);
+  margin-right: 4px;
+}
+.rd .rd-livefs-bar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 28px;
+  margin-top: 24px;
+}
+.rd .rd-livefs-btn {
+  width: 60px;
+  height: 60px;
+  border: 0;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--field);
+  color: var(--ink);
+  cursor: pointer;
+  transition:
+    background-color var(--d1),
+    scale var(--d1) var(--ease);
+}
+.rd .rd-livefs-btn:active {
+  scale: 0.94;
+}
+.rd .rd-livefs-btn.on {
+  background: var(--ink);
+  color: var(--stage);
+}
+.rd .rd-livefs-btn.end {
+  width: 72px;
+  height: 72px;
+  background: var(--red);
+  color: #fff;
 }
 .rd .rd-live-x {
   border: 0;
