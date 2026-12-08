@@ -1,6 +1,5 @@
 // The work panes beside a session (Bento rule, DESIGN.md): a browser that opens to the right of the chat
-// and narrows it, a terminal that slides in from the right, on the machine the session runs on, and an
-// artifact (a file the agent made, ArtifactPane.tsx) opened from its card in the chat or the side column.
+// and narrows it, and a terminal that slides in from the right, on the machine the session runs on.
 // One pane shows at a time; when both are open, two chips switch between them (the terminal keeps
 // running while the browser shows). Each has a visible close; Esc closes the one in front.
 //
@@ -14,24 +13,17 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react
 import { get, shell, type BrowserTab } from "../../lib/api.ts";
 import { Icon, IconButton, cx } from "../ui.tsx";
 import { DRAG_EVENT, PANE_EVENT, dragDivider, saveWidth, savedWidth } from "../grip.ts";
-import type { Artifact } from "../../lib/answer.ts";
-import { HERMES_SRC, type ArtSrc } from "./chat/Artifact.tsx";
-import { ArtifactPane } from "./ArtifactPane.tsx";
 
-export type PaneKind = "browser" | "terminal" | "artifact";
-export type PaneState = { show: PaneKind | null; url: string | null; term: boolean; n: number; /** The artifact open beside the chat (ArtifactPane.tsx). */ art: Artifact | null };
-const EMPTY: PaneState = { show: null, url: null, term: false, n: 0, art: null };
+export type PaneKind = "browser" | "terminal";
+export type PaneState = { show: PaneKind | null; url: string | null; term: boolean; n: number };
+const EMPTY: PaneState = { show: null, url: null, term: false, n: 0 };
 
 // What was open beside a session comes back when the session opens again.
 const key = (sid: string) => `jeff-pane:${sid}`;
 function load(sid: string): PaneState {
   try {
     const v = JSON.parse(localStorage.getItem(key(sid)) ?? "null");
-    if (v && typeof v === "object") {
-      const art = v.art && typeof v.art.path === "string" ? (v.art as Artifact) : null;
-      const show = v.show === "artifact" && !art ? null : (v.show ?? null);
-      return { ...EMPTY, show, url: typeof v.url === "string" ? v.url : null, term: !!v.term, art };
-    }
+    if (v && typeof v === "object") return { ...EMPTY, show: v.show ?? null, url: typeof v.url === "string" ? v.url : null, term: !!v.term };
   } catch {
     /* storage blocked */
   }
@@ -40,20 +32,11 @@ function load(sid: string): PaneState {
 function save(sid: string, p: PaneState) {
   try {
     if (!p.show) localStorage.removeItem(key(sid));
-    else localStorage.setItem(key(sid), JSON.stringify({ show: p.show, url: p.url, term: p.term, art: p.art }));
+    else localStorage.setItem(key(sid), JSON.stringify({ show: p.show, url: p.url, term: p.term }));
   } catch {
     /* a convenience */
   }
 }
-
-/** After one pane closed: the next one still open comes forward (artifact, browser, terminal). */
-const next = (c: PaneState): PaneKind | null => (c.art ? "artifact" : c.url ? "browser" : c.term ? "terminal" : null);
-const without = (c: PaneState, k: PaneKind): PaneState => {
-  const d = k === "browser" ? { ...c, url: null } : k === "terminal" ? { ...c, term: false } : { ...c, art: null };
-  return { ...d, show: next(d) };
-};
-const front = (c: PaneState, k: PaneKind): PaneState =>
-  k === "terminal" ? { ...c, show: "terminal", term: true } : k === "artifact" ? (c.art ? { ...c, show: "artifact" } : c) : { ...c, show: "browser", url: c.url ?? "https://www.google.com/", n: c.url ? c.n : c.n + 1 };
 
 /** The panes of one session: what is open and the moves on it. */
 export function usePanes(sid: string) {
@@ -67,19 +50,21 @@ export function usePanes(sid: string) {
     pane: p,
     /** A link from the session: it opens in the browser pane (a fresh page each time). */
     openUrl: useCallback((url: string) => set((c) => ({ ...c, show: "browser", url, n: c.n + 1 })), [set]),
-    openBrowser: useCallback(() => set((c) => front(c, "browser")), [set]),
-    openTerminal: useCallback(() => set((c) => front(c, "terminal")), [set]),
-    /** An artifact card's Öffnen, or another version picked in the pane. */
-    openArtifact: useCallback((a: Artifact) => set((c) => ({ ...c, show: "artifact", art: a })), [set]),
+    openBrowser: useCallback(() => set((c) => ({ ...c, show: "browser", url: c.url ?? "https://www.google.com/", n: c.url ? c.n : c.n + 1 })), [set]),
+    openTerminal: useCallback(() => set((c) => ({ ...c, show: "terminal", term: true })), [set]),
     showPane: useCallback((k: PaneKind) => set((c) => ({ ...c, show: k })), [set]),
     /** Brings that pane to the front, opening it if needed. */
-    open: useCallback((k: PaneKind) => set((c) => front(c, k)), [set]),
+    open: useCallback((k: PaneKind) => set((c) => (k === "terminal" ? { ...c, show: "terminal", term: true } : { ...c, show: "browser", url: c.url ?? "https://www.google.com/", n: c.url ? c.n : c.n + 1 })), [set]),
     /** The header buttons: open that pane, or close it when it is the one in front. */
-    toggle: useCallback((k: PaneKind) => set((c) => (c.show === k ? without(c, k) : front(c, k))), [set]),
-    /** Closes that pane; the next one still open comes forward. */
-    close: useCallback((k: PaneKind) => set((c) => without(c, k)), [set]),
+    toggle: useCallback((k: PaneKind) => set((c) => {
+      if (c.show === k) return k === "browser" ? { ...c, url: null, show: c.term ? "terminal" : null } : { ...c, term: false, show: c.url ? "browser" : null };
+      if (k === "terminal") return { ...c, show: "terminal", term: true };
+      return { ...c, show: "browser", url: c.url ?? "https://www.google.com/", n: c.url ? c.n : c.n + 1 };
+    }), [set]),
+    /** Closes the pane in front; the other one (if open) comes forward. */
+    close: useCallback((k: PaneKind) => set((c) => (k === "browser" ? { ...c, url: null, show: c.term ? "terminal" : null } : { ...c, term: false, show: c.url ? "browser" : null })), [set]),
     /** The browser tab went over to the Browser page. */
-    poppedOut: useCallback(() => set((c) => without(c, "browser")), [set]),
+    poppedOut: useCallback(() => set((c) => ({ ...c, url: null, show: c.term ? "terminal" : null })), [set]),
     setUrl: useCallback((url: string) => setP((c) => {
       const next = { ...c, url };
       save(sid, next);
@@ -89,7 +74,7 @@ export function usePanes(sid: string) {
 }
 
 /** The pane column beside the chat. */
-export function SessionPane({ sid, pane, onOpen, onClose, onUrl, onPopOut, artifacts = [], artSrc, onArtifact }: { sid: string; pane: PaneState; onOpen: (k: PaneKind) => void; onClose: (k: PaneKind) => void; onUrl: (u: string) => void; onPopOut: () => void; /** The session's artifacts (for the version choice). */ artifacts?: Artifact[]; artSrc?: ArtSrc; onArtifact?: (a: Artifact) => void }) {
+export function SessionPane({ sid, pane, onOpen, onClose, onUrl, onPopOut }: { sid: string; pane: PaneState; onOpen: (k: PaneKind) => void; onClose: (k: PaneKind) => void; onUrl: (u: string) => void; onPopOut: () => void }) {
   const box = useRef<HTMLDivElement>(null);
   const hasShell = !!shell();
   // Esc closes the pane in front, before the thread pane gets it (which would close the session). In the
@@ -117,7 +102,6 @@ export function SessionPane({ sid, pane, onOpen, onClose, onUrl, onPopOut, artif
   // The one switcher: two small icons at the start of the pane's toolbar (no second row, no header buttons).
   const sw = (
     <span className="rd-pane-seg" role="tablist" aria-label="Neben der Session">
-      {pane.art && <IconButton icon="artifact" label="Artefakt" role="tab" aria-selected={pane.show === "artifact"} on={pane.show === "artifact"} onClick={() => onOpen("artifact")} />}
       {hasShell && <IconButton icon="web" label="Browser" role="tab" aria-selected={pane.show === "browser"} on={pane.show === "browser"} onClick={() => onOpen("browser")} />}
       <IconButton icon="term" label="Terminal" role="tab" aria-selected={pane.show === "terminal"} on={pane.show === "terminal"} onClick={() => onOpen("terminal")} />
     </span>
@@ -125,8 +109,7 @@ export function SessionPane({ sid, pane, onOpen, onClose, onUrl, onPopOut, artif
   return (
     <>
       <Grip />
-      <div ref={box} className={cx("rd-pane", pane.show === "terminal" ? "is-term" : pane.show === "artifact" ? "is-art" : "is-web")}>
-        {pane.art && pane.show === "artifact" && <ArtifactPane a={pane.art} list={artifacts} src={artSrc ?? HERMES_SRC} sw={sw} onPick={(a) => onArtifact?.(a)} onClose={() => onClose("artifact")} />}
+      <div ref={box} className={cx("rd-pane", pane.show === "terminal" ? "is-term" : "is-web")}>
         {pane.url && pane.show === "browser" && <BrowserPane key={pane.n} url={pane.url} sw={sw} onUrl={onUrl} onClose={() => onClose("browser")} onPopOut={onPopOut} />}
         {pane.term && <TerminalPane sid={sid} sw={sw} hidden={pane.show !== "terminal"} onClose={() => onClose("terminal")} />}
       </div>

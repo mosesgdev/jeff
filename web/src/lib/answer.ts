@@ -2,7 +2,7 @@
 //   ::view{name="buzz" channel="…" thread="…" from="…" text="…"}   a Buzz message or thread
 //   ::view{name="mail" from="…" text="…"}                            a mail
 //   ::browser{url="https://…" title="…"}                             a web page
-//   ::artifact{path="/abs" kind="document" title="…" version="v2"}  a file the agent made (a card with a preview)
+//   ::artifact{path="/abs" kind="document" title="…" version="v2"}  a file the agent made (a card; opens in the browser pane)
 //   MEDIA:/abs/path                                                  a file Hermes made (Hermes' convention)
 // Plain TS (no React), so node --test reads it; the chat renders the blocks in views/chat/Rich.tsx.
 
@@ -103,26 +103,9 @@ export function artifactsIn(texts: string[]): Artifact[] {
   return [...seen.values()].reverse();
 }
 
-/** The versions of one artifact in a list: same title (case-insensitive), newest first as in the list. */
-export const versionsOf = (a: Artifact, list: Artifact[]) => {
-  const k = a.title.trim().toLowerCase();
-  const v = list.filter((x) => x.title.trim().toLowerCase() === k);
-  return v.some((x) => x.path === a.path && x.version === a.version) ? v : [a, ...v];
-};
-
 export const KIND_LABEL: Record<ArtifactKind, string> = { document: "Dokument", presentation: "Präsentation", spreadsheet: "Tabelle", site: "Webseite", image: "Bild", pdf: "PDF", email: "E-Mail" };
 
-/** How the pane shows a file: natively, as text, converted to PDF on the server, or only as a download. */
-export type ArtifactView = "html" | "pdf" | "image" | "markdown" | "text" | "office" | "file";
-export function viewOf(a: Pick<Artifact, "ext">): ArtifactView {
-  const e = a.ext;
-  if (e === "html" || e === "htm") return "html";
-  if (e === "pdf") return "pdf";
-  if (/^(png|jpe?g|gif|webp)$/.test(e)) return "image";
-  if (e === "md") return "markdown";
-  if (e === "txt" || e === "csv") return "text";
-  if (/^(docx|pptx|xlsx|doc|ppt|xls|odt|odp|ods)$/.test(e)) return "office";
-  return "file";
-}
+/** A picture the card's tile can show as itself. */
+export const isPicture = (a: Pick<Artifact, "ext">) => /^(png|jpe?g|gif|webp)$/.test(a.ext);
 
 export const sizeLabel = (n: number) => (n < 1024 ? `${n} B` : n < 1024 ** 2 ? `${Math.round(n / 1024)} KB` : `${(n / 1024 ** 2).toFixed(1).replace(".", ",")} MB`);

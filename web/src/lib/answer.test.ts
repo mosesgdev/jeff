@@ -2,7 +2,7 @@
 // extension, and code fences that keep both as text.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { answerText, artifactsIn, splitAnswer, versionsOf, viewOf } from "./answer.ts";
+import { answerText, artifactsIn, isPicture, splitAnswer } from "./answer.ts";
 
 test("::artifact becomes an artifact block with its attributes", () => {
   const b = splitAnswer('Steht.\n::artifact{path="/Users/x/.hermes/cache/artifacts/angebot.pdf" kind="document" title="Angebot Muster" version="2" status="entwurf"}\nMehr Text.');
@@ -50,16 +50,15 @@ test("answerText keeps the artifact's path", () => {
   assert.equal(answerText('Hallo\n::artifact{path="/a/b.pdf"}'), "Hallo\n\n/a/b.pdf");
 });
 
-test("artifactsIn: newest first, each path and version once; versionsOf groups by title", () => {
+test("artifactsIn: newest first, each path and version once", () => {
   const list = artifactsIn([
     '::artifact{path="/a/angebot-v1.pdf" title="Angebot" version="1"}',
     '::artifact{path="/a/kalk.xlsx" title="Kalkulation"}',
     '::artifact{path="/a/angebot-v2.pdf" title="Angebot" version="2"}\n::artifact{path="/a/kalk.xlsx" title="Kalkulation"}',
   ]);
   assert.deepEqual(list.map((a) => a.path), ["/a/kalk.xlsx", "/a/angebot-v2.pdf", "/a/angebot-v1.pdf"]);
-  assert.deepEqual(versionsOf(list[1], list).map((a) => a.version), ["v2", "v1"]);
 });
 
-test("viewOf picks how the pane shows a file", () => {
-  assert.deepEqual(["html", "pdf", "png", "md", "docx", "pptx", "xlsx", "zip"].map((ext) => viewOf({ ext })), ["html", "pdf", "image", "markdown", "office", "office", "office", "file"]);
+test("isPicture: only pictures show themselves in the tile", () => {
+  assert.deepEqual(["png", "jpg", "pdf", "html"].map((ext) => isPicture({ ext })), [true, true, false, false]);
 });

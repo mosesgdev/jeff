@@ -1,5 +1,5 @@
-/* Artifacts (views/chat/Artifact.tsx, views/ArtifactPane.tsx): the card in the chat, the pane beside the
-   session, the row in the side column. Tokens only; neutral, a draft in the tint (DESIGN.md §2.4, §6). */
+/* Artifacts (views/chat/Artifact.tsx): the card in the chat and the row in the side column; the file
+   itself opens in the browser pane. Tokens only; neutral, a draft in the tint (DESIGN.md §2.4, §6). */
 
 /* ---------- the card ---------- */
 .rd .rd-art {
@@ -28,10 +28,6 @@
 .rd .rd-art.is-f {
   outline: 2px solid var(--focus);
   outline-offset: 2px;
-}
-/* Open in the pane beside the chat. */
-.rd .rd-art.open {
-  box-shadow: 0 0 0 1.5px var(--ink);
 }
 .rd .rd-art.gone {
   opacity: 0.6;
@@ -158,130 +154,6 @@
 .rd .rd-art-tile.pic > b,
 .rd .rd-art-tile.pic::before {
   display: none;
-}
-
-/* ---------- the pane ---------- */
-.rd .rd-art-h {
-  gap: 6px;
-}
-.rd .rd-art-pt {
-  min-width: 0;
-  margin-left: 4px;
-  font-size: var(--t-body);
-  font-weight: 500;
-  color: var(--ink);
-}
-.rd .rd-art-ver {
-  flex: none;
-  display: inline-flex;
-  align-items: center;
-  height: 24px;
-  padding: 0 8px;
-  border-radius: var(--r-ctl);
-  background: var(--field);
-  font: 500 var(--t-micro) / 1 var(--f-mono);
-  color: var(--ink2);
-}
-.rd .rd-art-ver select {
-  appearance: none;
-  border: 0;
-  background: transparent url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='10' viewBox='0 0 24 24' fill='none' stroke='%23888' stroke-width='2'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") right center / 10px no-repeat;
-  padding: 0 14px 0 0;
-  font: inherit;
-  color: inherit;
-  cursor: pointer;
-}
-.rd .rd-art-ver:has(select:focus-visible) {
-  outline: 2px solid var(--focus);
-  outline-offset: 2px;
-}
-.rd .rd-art-view {
-  display: flex;
-  flex-direction: column;
-  margin: 0 8px;
-  border-radius: 10px;
-  background: var(--inset);
-  overflow: hidden;
-}
-.rd .rd-art-frame {
-  flex: 1;
-  width: 100%;
-  min-height: 0;
-  border: 0;
-  background: #fff; /* pages and PDFs are made for paper */
-}
-.rd .rd-art-pic {
-  flex: 1;
-  min-height: 0;
-  display: grid;
-  place-items: center;
-  padding: var(--s6);
-  overflow: auto;
-}
-.rd .rd-art-pic > img {
-  max-width: 100%;
-  max-height: 100%;
-  border-radius: var(--r-tile);
-  box-shadow: var(--card-shadow);
-}
-.rd .rd-art-scroll {
-  flex: 1;
-  min-height: 0;
-  overflow: auto;
-  padding: var(--s6);
-}
-.rd .rd-art-page {
-  max-width: 640px;
-  margin: 0 auto;
-  padding: 36px 40px;
-  border-radius: var(--r-tile);
-  background: var(--stage);
-  box-shadow: var(--card-shadow);
-  font-size: var(--t-body);
-  line-height: 1.6;
-  color: var(--ink90, var(--ink));
-}
-.rd .rd-art-page > pre {
-  margin: 0;
-  white-space: pre-wrap;
-  font: 12px / 1.55 var(--f-mono);
-}
-.rd .rd-art-none {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: var(--s2);
-  padding: var(--s6);
-  text-align: center;
-}
-.rd .rd-art-none .rd-art-n {
-  margin-top: var(--s1);
-  max-width: 100%;
-}
-.rd .rd-art-none .rd-art-m {
-  white-space: normal;
-  margin-bottom: var(--s1);
-}
-.rd .rd-art-foot {
-  flex: none;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  height: 36px;
-  padding: 0 14px;
-  font-size: var(--t-meta);
-  color: var(--ink2);
-}
-.rd .rd-art-foot > span + span:not(.rd-sp, .rd-mono)::before {
-  content: "·";
-  margin-right: 10px;
-  color: var(--ink3);
-}
-.rd .rd-art-foot .rd-mono {
-  font-size: var(--t-micro);
-  font-variant-numeric: tabular-nums;
 }
 
 /* ---------- the side column row ---------- */

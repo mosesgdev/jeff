@@ -142,10 +142,6 @@ function Column({ dark }: { dark: boolean }) {
             <span className="rd-btk">Entwurf</span>
           </div>
           <div className="rd-bts" style={{ alignItems: "stretch" }}>
-            <ArtifactCard a={{ ...ART, path: "/bauteile/kalkulation.xlsx", kind: "spreadsheet", title: "Kalkulation Muster", version: "", ext: "xlsx" }} state={{ ...ART_INFO, size: 21 * 1024, mtime: ART_INFO.mtime - 120000 }} className="open" />
-            <span className="rd-btk">Offen in der Pane</span>
-          </div>
-          <div className="rd-bts" style={{ alignItems: "stretch" }}>
             <ArtifactCard a={{ ...ART, path: "/bauteile/seite.html", kind: "site", title: "Landingpage Entwurf", version: "", ext: "html" }} state="missing" />
             <span className="rd-btk">Nicht erreichbar</span>
           </div>

@@ -1,5 +1,5 @@
 // Artifact files are served only from the allowed roots: outside, traversal, links out and key material
-// are 403; a missing file inside is 404; HTML never renders on Jeff's origin.
+// are 403; a missing file inside is 404; HTML renders only in a CSP sandbox, never as Jeff's origin.
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { createServer, type Server } from "node:http";
@@ -84,12 +84,20 @@ test("a missing file inside a root is 404", async () => {
   assert.equal((await get("file", join(data, "artifacts", "immo", "fehlt.pdf"))).status, 404);
 });
 
-test("HTML is a sandboxed download, never a page on Jeff's origin", async () => {
+test("HTML renders inline for the browser pane, but only in a CSP sandbox (opaque origin)", async () => {
   const r = await get("file", join(data, "artifacts", "immo", "seite.html"));
   assert.equal(r.status, 200);
-  assert.match(r.headers.get("content-disposition") ?? "", /^attachment/);
-  assert.match(r.headers.get("content-security-policy") ?? "", /sandbox/);
+  assert.match(r.headers.get("content-type") ?? "", /^text\/html/);
+  assert.equal(r.headers.get("content-disposition"), null);
+  assert.equal(r.headers.get("content-security-policy"), "sandbox allow-scripts");
   assert.equal(r.headers.get("x-content-type-options"), "nosniff");
+  const d = await get("file", join(data, "artifacts", "immo", "seite.html"), "&download=1");
+  assert.match(d.headers.get("content-disposition") ?? "", /^attachment/);
+});
+
+test("a PDF has no sandbox (the browser's viewer needs it unsandboxed)", async () => {
+  const r = await get("file", join(data, "artifacts", "immo", "angebot.pdf"));
+  assert.equal(r.headers.get("content-security-policy"), null);
 });
 
 test("/api/media uses the same roots", async () => {
@@ -97,13 +105,8 @@ test("/api/media uses the same roots", async () => {
   assert.equal((await fetch(`${url}/api/media?path=${encodeURIComponent(join(outside, "geheim.pdf"))}`)).status, 404);
 });
 
-test("preview refuses files that are not office documents", async () => {
-  assert.equal((await get("preview", join(data, "artifacts", "immo", "angebot.pdf"))).status, 400);
-  assert.equal((await get("preview", join(outside, "x.docx"))).status, 403);
-});
-
-test("a file name outside Latin-1 is served (ASCII fallback plus the real name)", async () => {
-  const r = await get("file", join(data, "artifacts", "immo", "Angebot – Müller €.html"));
+test("a file name outside Latin-1 downloads (ASCII fallback plus the real name)", async () => {
+  const r = await get("file", join(data, "artifacts", "immo", "Angebot – Müller €.html"), "&download=1");
   assert.equal(r.status, 200);
   const d = r.headers.get("content-disposition") ?? "";
   assert.match(d, /filename="Angebot _ M_ller _\.html"/);
