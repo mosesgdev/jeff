@@ -368,7 +368,7 @@ function Kids({ kids, open, onOpen, onMenu }: { kids: Session[]; open?: string |
           {isT3(k) && <span className="rd-t3b">T3</span>}
           <span className="rd-tr" style={{ flex: "none", maxWidth: 240 }}>{k.title}</span>
           <span className="rd-tr rd-sp rd-i3" style={{ fontSize: 12.5 }}>
-            {KID_STATE[k.state]}
+            {k.side ? `Side-Chat · ${k.state === "replied" ? "hat geantwortet" : KID_STATE[k.state]}` : KID_STATE[k.state]}
             {k.note ? ` · ${k.note}` : ""}
           </span>
           <span className="rd-mono rd-i4" style={{ fontSize: 11.5, flex: "none", width: 42, textAlign: "right" }}>

@@ -50,6 +50,8 @@ export type SessionRecord = {
   /** The session that started this one (its orchestrator, e.g. the Hermes session that started a T3 run).
    *  A child reports each answer, question or failure back to it (server/sessions/index.ts reportToParent). */
   parent?: string | null;
+  /** A T3 side chat: shown under its parent, and never reports to it (only an orchestrator's children do). */
+  side?: boolean;
   createdAt: number;
   updatedAt: number;
 };

@@ -93,7 +93,7 @@ export class T3Harness implements Harness {
     if (!this.update) return;
     const r = await fetch(this.base(), { headers: this.headers(), signal: AbortSignal.timeout(20_000) }).catch(() => null);
     if (!r?.ok) return;
-    const d = (await r.json()) as { sessions: { id: string; state: string; preview?: string; title?: string; updatedAt?: number; project?: { path: string } | null; pending?: { request: string; kind: "approval" | "question" | "secret" } | null }[] };
+    const d = (await r.json()) as { sessions: { id: string; state: string; preview?: string; title?: string; updatedAt?: number; project?: { path: string } | null; pending?: { request: string; kind: "approval" | "question" | "secret" } | null; parent?: string; side?: boolean }[] };
     for (const s of d.sessions) {
       const state = inJeff(STATES.has(s.state as SessionState) ? (s.state as SessionState) : "idle");
       if (!this.known.has(s.id)) {
@@ -110,7 +110,7 @@ export class T3Harness implements Harness {
         void this.digest(s.id);
       }
       // The list only carries a shortened last line.
-      this.update(s.id, { state, ...(s.title ? { title: s.title } : {}), where: whereOf(s.project?.path), ...(s.updatedAt ? { activeAt: s.updatedAt } : {}), ...(s.preview ? { preview: s.preview.slice(0, 200) } : {}), ...(state === "replied" && s.preview ? { lastAnswer: s.preview } : {}) } as Partial<SessionRecord>);
+      this.update(s.id, { state, ...(s.title ? { title: s.title } : {}), where: whereOf(s.project?.path), ...(s.side && s.parent ? { parent: `${this.id}~${s.parent}`, side: true } : {}), ...(s.updatedAt ? { activeAt: s.updatedAt } : {}), ...(s.preview ? { preview: s.preview.slice(0, 200) } : {}), ...(state === "replied" && s.preview ? { lastAnswer: s.preview } : {}) } as Partial<SessionRecord>);
     }
   }
 

@@ -138,7 +138,7 @@ export function reportText(child: SessionRecord): string {
 
 function reportToParent(id: string) {
   const s = file.value.sessions[id];
-  if (!s?.parent || !STATE_WORD[s.state]) return;
+  if (!s?.parent || s.side || !STATE_WORD[s.state]) return;
   const key = s.stateAt ?? s.updatedAt;
   if (reported.get(id) === key) return;
   reported.set(id, key);

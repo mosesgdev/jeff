@@ -36,6 +36,9 @@ export interface SessionSummary {
   /** Last visible message, shortened. */
   preview?: string;
   pending?: SessionPending | null;
+  /** A side chat (T3: a fork opened beside a thread): the session it belongs to. T3 lists it only there. */
+  parent?: string;
+  side?: boolean;
   /** Number of sub-sessions (subagents) that are working right now. */
   children?: number;
 }

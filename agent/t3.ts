@@ -279,6 +279,7 @@ export function t3Adapter(opts: T3Options = {}): SessionAdapter {
       updatedAt: Math.max(ms(t.updatedAt), ms(t.latestUserMessageAt)),
       preview: t.latestVisibleMessage?.text ? short(String(t.latestVisibleMessage.text).replace(/\s+/g, " ")) : t.lastError ? short(String(t.lastError)) : undefined,
       pending,
+      ...(t.lineage?.sideChat && t.lineage.parentThreadId ? { parent: sessionId(id, t.lineage.parentThreadId), side: true } : {}),
       children: children || undefined,
     };
   }
@@ -456,7 +457,7 @@ export function t3Adapter(opts: T3Options = {}): SessionAdapter {
       // Socket down: ask the CLI, for the projects seen while it was up. Never connected: nothing to show yet.
       if (!open && projects.size) return listByCli();
       return [...threads.values()]
-        .filter((t) => !isSub(t) && !t.deletedAt && !t.archivedAt)
+        .filter((t) => !isSub(t) && !t.lineage?.workflowStep && !t.deletedAt && !t.archivedAt)
         .map(summary)
         .sort((a, b) => b.updatedAt - a.updatedAt);
     },

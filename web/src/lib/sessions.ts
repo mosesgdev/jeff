@@ -33,6 +33,8 @@ export type Session = {
   archived?: boolean;
   /** The session that started this one (its orchestrator); its answers go there, not to the Eingang. */
   parent?: string | null;
+  /** A T3 side chat of its parent. */
+  side?: boolean;
   createdAt: number;
   updatedAt: number;
 };
