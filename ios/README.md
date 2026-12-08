@@ -32,6 +32,11 @@ In the Simulator the app reaches mini1 through the MacBook's tunnel (`http://127
   Erlauben / Ablehnen a Hermes approval, Anhalten, Erledigt. Sessions are private: nothing posts to Buzz.
 - Buzz: communities, channels, messages (read only for now).
 - Mail: threads that need Alex, reading a thread (read only for now).
+- GPT Live (waveform button in the Jeff composer): a spoken call with Jeff, like the web app on a phone.
+  `Core/GPTLive.swift` sends a WebRTC offer to `/api/voice/live` (the OpenAI key stays on mini1), hands
+  every delegation to Jeff's chat session and says his answer; `Views/LiveCall.swift` is the fullscreen
+  view (five bars from WebRTC's audio levels, states, transcript, Stumm, Auflegen). WebRTC comes from the
+  Swift package `stasel/WebRTC`. The call goes on with the screen locked or another app in front (background mode `audio`).
 
 Next: session transcripts (T3 events stream, Hermes history), T3 approvals, Buzz composer and mail replies
 with the 8 s hold, pairing + Tailscale, push.

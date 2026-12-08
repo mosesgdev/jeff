@@ -1,0 +1,267 @@
+// GPT Live on the phone, like web/src/lib/gptlive.ts: OpenAI's live voice model listens and speaks over
+// WebRTC; whenever something needs knowing or doing it delegates, and we hand that to Jeff (his Hermes
+// session, the same one as the Jeff chat) and give the voice his answer to say. The OpenAI key stays on
+// mini1: the phone sends its offer to /api/voice/live and gets OpenAI's answer back (server/voice).
+@preconcurrency import AVFoundation
+import Foundation
+import Observation
+@preconcurrency import WebRTC
+
+struct LiveLine: Identifiable, Hashable, Sendable {
+  enum Who: Sendable { case du, jeff }
+  let id: Int
+  let who: Who
+  var text: String
+}
+
+@MainActor @Observable
+final class GPTLive {
+  enum Phase: Equatable { case connecting, listening, asking, error, ended }
+
+  /// nil = no call; the fullscreen view shows while a call (or its end) is on.
+  private(set) var phase: Phase?
+  private(set) var lines: [LiveLine] = []
+  private(set) var error: String?
+  var muted = false { didSet { mic?.isEnabled = !muted } }
+  /// Levels 0…1 from WebRTC's stats (read-only): Alex's mic and Jeff's voice.
+  private(set) var micLevel: Double = 0
+  private(set) var voiceLevel: Double = 0
+  /// Jeff's voice is audible right now.
+  private(set) var speaking = false
+
+  private var pc: RTCPeerConnection?
+  private var dc: RTCDataChannel?
+  private var mic: RTCAudioTrack?
+  private var bridge: Bridge?
+  private var meter: Task<Void, Never>?
+  private var closed = true
+  private var heard = ""
+  private var n = 0
+  private var lineId = 0
+  private var heardAt = Date.distantPast
+
+  private static let factory: RTCPeerConnectionFactory = {
+    // Voice chat on the loudspeaker (or headset), echo cancellation by the voice-processing unit.
+    let c = RTCAudioSessionConfiguration.webRTC()
+    c.category = AVAudioSession.Category.playAndRecord.rawValue
+    c.mode = AVAudioSession.Mode.voiceChat.rawValue
+    c.categoryOptions = [.defaultToSpeaker, .allowBluetoothHFP]
+    RTCAudioSessionConfiguration.setWebRTC(c)
+    RTCInitializeSSL()
+    return RTCPeerConnectionFactory()
+  }()
+
+  /// Starts a conversation. `ask` gets what Alex said since the last hand-off and returns Jeff's answer.
+  func start(context: String? = nil, ask: @escaping @MainActor (String) async throws -> String) async {
+    stop()
+    closed = false
+    phase = .connecting; lines = []; error = nil; muted = false; heard = ""; speaking = false
+
+    guard await AVAudioApplication.requestRecordPermission() else {
+      return fail("Kein Zugriff auf das Mikrofon. Erlaube es in den iOS-Einstellungen unter Jeff.")
+    }
+    if closed { return }
+
+    let f = Self.factory
+    let config = RTCConfiguration()
+    config.sdpSemantics = .unifiedPlan
+    let none = RTCMediaConstraints(mandatoryConstraints: nil, optionalConstraints: nil)
+    let bridge = Bridge()
+    guard let pc = f.peerConnection(with: config, constraints: none, delegate: bridge) else { return fail("WebRTC ließ sich nicht starten.") }
+    self.pc = pc
+    self.bridge = bridge
+    let track = f.audioTrack(with: f.audioSource(with: none), trackId: "mic")
+    pc.add(track, streamIds: ["mic"])
+    mic = track
+    guard let dc = pc.dataChannel(forLabel: "oai-events", configuration: RTCDataChannelConfiguration()) else { return fail("WebRTC ließ sich nicht starten.") }
+    dc.delegate = bridge
+    self.dc = dc
+
+    bridge.onMessage = { [weak self] data in self?.event(data, ask: ask) }
+    bridge.onConnection = { [weak self] st in
+      guard let self, !self.closed, self.phase != .ended else { return }
+      if st == .failed || st == .disconnected { self.fail("Die Verbindung zu GPT Live ist abgerissen.") }
+    }
+
+    do {
+      let offer = try await pc.offerAsync(none)
+      try await pc.setLocalAsync(offer)
+      // Send the offer once its candidates are in (no trickle on this path), at most 2.5 s.
+      await bridge.gathered(pc, timeout: 2.5)
+      guard !closed, let sdp = pc.localDescription?.sdp else { return }
+      struct R: Decodable { let sdp: String }
+      let data = try await API.post("/api/voice/live", ["sdp": sdp, "context": context ?? "Jeff auf dem iPhone"])
+      let r = try JSONDecoder().decode(R.self, from: data)
+      if closed { return }
+      try await pc.setRemoteAsync(RTCSessionDescription(type: .answer, sdp: r.sdp))
+    } catch {
+      return fail(error.localizedDescription)
+    }
+    meter = Task { [weak self] in
+      while !Task.isCancelled {
+        await self?.measure()
+        try? await Task.sleep(for: .milliseconds(90))
+      }
+    }
+  }
+
+  /// Hangs up (or closes the ended view).
+  func stop() {
+    let wasOpen = !closed
+    closed = true
+    meter?.cancel(); meter = nil
+    if wasOpen, let dc, dc.readyState == .open { send(["type": "session.close", "event_id": "close"]) }
+    mic?.isEnabled = false
+    let pc = self.pc
+    if let pc { DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { pc.close() } }
+    self.pc = nil; dc = nil; mic = nil; bridge = nil
+    micLevel = 0; voiceLevel = 0; speaking = false
+    phase = nil
+  }
+
+  private func fail(_ msg: String) {
+    stop()
+    error = msg
+    phase = .error
+  }
+
+  private func send(_ o: [String: Any]) {
+    guard let dc, let d = try? JSONSerialization.data(withJSONObject: o) else { return }
+    dc.sendData(RTCDataBuffer(data: d, isBinary: false))
+  }
+
+  /// A line of the transcript grows while one side keeps talking.
+  private func say(_ who: LiveLine.Who, _ delta: String) {
+    if let last = lines.last, last.who == who { lines[lines.count - 1].text += delta }
+    else { lineId += 1; lines.append(LiveLine(id: lineId, who: who, text: String(delta.drop { $0.isWhitespace }))) }
+    if lines.count > 30 { lines.removeFirst(lines.count - 30) }
+  }
+
+  private func event(_ data: Data, ask: @escaping @MainActor (String) async throws -> String) {
+    guard !closed, let e = try? JSONSerialization.jsonObject(with: data) as? [String: Any], let type = e["type"] as? String else { return }
+    switch type {
+    case "session.started":
+      phase = .listening
+    case "session.input_transcript.delta":
+      let d = e["delta"] as? String ?? ""
+      heard += d
+      say(.du, d)
+    case "session.output_transcript.delta":
+      say(.jeff, e["delta"] as? String ?? "")
+    case "session.delegation.created":
+      let id = (e["delegation"] as? [String: Any])?["id"] as? String ?? e["delegation_id"] as? String ?? ""
+      let h = heard.trimmingCharacters(in: .whitespacesAndNewlines)
+      let text = h.isEmpty ? (lines.last { $0.who == .du }?.text ?? "") : h
+      heard = ""
+      phase = .asking
+      Task {
+        let answer: String
+        do { answer = try await ask(text) } catch { answer = "Das hat nicht geklappt: \(error.localizedDescription)" }
+        guard !closed else { return }
+        n += 1
+        // At most ~500 tokens go back; the voice summarises anyway.
+        send(["type": "session.commentary.append", "event_id": "jeff_\(n)", "delegation_id": id, "content": String(answer.prefix(1800))])
+        if phase == .asking { phase = .listening }
+      }
+    case "session.closed":
+      stop()
+      phase = .ended
+    case "error":
+      fail(((e["error"] as? [String: Any])?["message"] as? String) ?? "GPT Live hat einen Fehler gemeldet.")
+    default:
+      break
+    }
+  }
+
+  /// Audio levels from WebRTC's stats: media-source (the mic) and inbound-rtp (Jeff's voice).
+  private func measure() async {
+    guard let pc, !closed else { return }
+    let (m, v) = await pc.levels()
+    guard !closed else { return }
+    // Speech sits low on this scale; lift it so normal talking fills the bars.
+    let lift = { (x: Double) in min(1, max(0, pow(x, 0.5) * 1.5 - 0.05)) }
+    micLevel = muted ? 0 : lift(m)
+    voiceLevel = lift(v)
+    if voiceLevel > 0.08 { heardAt = .now; speaking = true }
+    else if speaking, Date.now.timeIntervalSince(heardAt) > 0.45 { speaking = false }
+  }
+}
+
+/// WebRTC calls its delegates on its own threads; this hands everything to the main actor.
+private final class Bridge: NSObject, RTCPeerConnectionDelegate, RTCDataChannelDelegate, @unchecked Sendable {
+  var onMessage: (@MainActor (Data) -> Void)?
+  var onConnection: (@MainActor (RTCPeerConnectionState) -> Void)?
+  private var gatherWaiters: [CheckedContinuation<Void, Never>] = []
+  private let lock = NSLock()
+
+  func gathered(_ pc: RTCPeerConnection, timeout: Double) async {
+    if pc.iceGatheringState == .complete { return }
+    await withCheckedContinuation { (c: CheckedContinuation<Void, Never>) in
+      lock.lock(); gatherWaiters.append(c); lock.unlock()
+      DispatchQueue.global().asyncAfter(deadline: .now() + timeout) { [weak self] in self?.releaseGather() }
+      if pc.iceGatheringState == .complete { releaseGather() }
+    }
+  }
+  private func releaseGather() {
+    lock.lock(); let w = gatherWaiters; gatherWaiters = []; lock.unlock()
+    w.forEach { $0.resume() }
+  }
+
+  func dataChannel(_ dataChannel: RTCDataChannel, didReceiveMessageWith buffer: RTCDataBuffer) {
+    let d = buffer.data
+    Task { @MainActor in self.onMessage?(d) }
+  }
+  func dataChannelDidChangeState(_ dataChannel: RTCDataChannel) {}
+  func peerConnection(_ peerConnection: RTCPeerConnection, didChange newState: RTCIceGatheringState) {
+    if newState == .complete { releaseGather() }
+  }
+  func peerConnection(_ peerConnection: RTCPeerConnection, didChange newState: RTCPeerConnectionState) {
+    Task { @MainActor in self.onConnection?(newState) }
+  }
+  func peerConnection(_ peerConnection: RTCPeerConnection, didChange stateChanged: RTCSignalingState) {}
+  func peerConnection(_ peerConnection: RTCPeerConnection, didAdd stream: RTCMediaStream) {}
+  func peerConnection(_ peerConnection: RTCPeerConnection, didRemove stream: RTCMediaStream) {}
+  func peerConnectionShouldNegotiate(_ peerConnection: RTCPeerConnection) {}
+  func peerConnection(_ peerConnection: RTCPeerConnection, didChange newState: RTCIceConnectionState) {}
+  func peerConnection(_ peerConnection: RTCPeerConnection, didGenerate candidate: RTCIceCandidate) {}
+  func peerConnection(_ peerConnection: RTCPeerConnection, didRemove candidates: [RTCIceCandidate]) {}
+  func peerConnection(_ peerConnection: RTCPeerConnection, didOpen dataChannel: RTCDataChannel) {}
+}
+
+private struct WebRTCError: LocalizedError {
+  let message: String
+  var errorDescription: String? { message }
+}
+
+extension RTCPeerConnection {
+  fileprivate func offerAsync(_ c: RTCMediaConstraints) async throws -> RTCSessionDescription {
+    try await withCheckedThrowingContinuation { cont in
+      offer(for: c) { sdp, err in
+        if let sdp { cont.resume(returning: sdp) } else { cont.resume(throwing: err ?? WebRTCError(message: "Kein Angebot erzeugt.")) }
+      }
+    }
+  }
+  fileprivate func setLocalAsync(_ d: RTCSessionDescription) async throws {
+    try await withCheckedThrowingContinuation { (cont: CheckedContinuation<Void, Error>) in
+      setLocalDescription(d) { err in if let err { cont.resume(throwing: err) } else { cont.resume() } }
+    }
+  }
+  fileprivate func setRemoteAsync(_ d: RTCSessionDescription) async throws {
+    try await withCheckedThrowingContinuation { (cont: CheckedContinuation<Void, Error>) in
+      setRemoteDescription(d) { err in if let err { cont.resume(throwing: err) } else { cont.resume() } }
+    }
+  }
+  /// (mic, voice) audio levels 0…1.
+  fileprivate func levels() async -> (Double, Double) {
+    await withCheckedContinuation { cont in
+      statistics { report in
+        var mic = 0.0, voice = 0.0
+        for s in report.statistics.values {
+          guard (s.values["kind"] as? String) == "audio", let l = (s.values["audioLevel"] as? NSNumber)?.doubleValue else { continue }
+          if s.type == "media-source" { mic = l } else if s.type == "inbound-rtp" { voice = l }
+        }
+        cont.resume(returning: (mic, voice))
+      }
+    }
+  }
+}

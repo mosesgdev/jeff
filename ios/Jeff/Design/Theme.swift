@@ -21,6 +21,7 @@ enum T {
   static let ink = Color.dyn("#1c1c1c", "#f2f2f2")
   static let ink2 = Color.dyn("#666666", "#a8a8a8")
   static let ink3 = Color.dyn("#8c8c8c", "#6c6c6c")
+  static let ink4 = Color.dyn("#a3a3a3", "#5e5e5e")
   /// Braucht dich. Never for focus, primary buttons or decoration.
   static let blue = Color.dyn("#2563eb", "#5fa0ff")
   static let bluebg = Color.dyn("#eef4ff", "#1a2740")

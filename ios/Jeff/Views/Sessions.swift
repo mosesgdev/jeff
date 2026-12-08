@@ -207,6 +207,8 @@ struct Composer: View {
   var focus: FocusState<Bool>.Binding
   /// Pictures and files for the message; nil = this composer sends text only.
   var files: Binding<[Upload]>? = nil
+  /// GPT Live: talk with Jeff (only where the conversation is Jeff's own).
+  var live: (() -> Void)? = nil
   let send: () -> Void
 
   @State private var picking = false
@@ -248,6 +250,15 @@ struct Composer: View {
           .lineLimit(1...5)
           .focused(focus)
           .font(T.ui)
+        if let live, empty {
+          Button(action: live) {
+            Image(systemName: "waveform").font(.system(size: 14, weight: .semibold))
+              .frame(width: 30, height: 30)
+              .background(T.field, in: Circle())
+              .foregroundStyle(T.ink)
+          }
+          .accessibilityLabel("GPT Live: mit Jeff sprechen")
+        }
         Button(action: send) {
           Image(systemName: "arrow.up").font(.system(size: 14, weight: .semibold))
             .frame(width: 30, height: 30)

@@ -4,6 +4,7 @@ import SwiftUI
 struct HomeView: View {
   @Environment(Store.self) private var store
   @Environment(Chat.self) private var chat
+  @Environment(GPTLive.self) private var live
   @State private var text = ""
   @State private var files: [Upload] = []
   @State private var path = NavigationPath()
@@ -23,7 +24,10 @@ struct HomeView: View {
       .background(T.ground)
       .scrollDismissesKeyboard(.interactively)
       .safeAreaInset(edge: .bottom) {
-        Composer(text: $text, placeholder: "Frag Jeff", busy: chat.sending, focus: $typing, files: $files) {
+        Composer(text: $text, placeholder: "Frag Jeff", busy: chat.sending, focus: $typing, files: $files, live: {
+        typing = false
+        Task { await live.start(context: "Jeffs Hauptsession") { t in try await chat.ask(t, store: store) } }
+      }) {
           let t = text, f = files
           text = ""; files = []
           chat.open(nil)
@@ -148,6 +152,7 @@ struct AreaRow: View {
 struct JeffChatView: View {
   @Environment(Store.self) private var store
   @Environment(Chat.self) private var chat
+  @Environment(GPTLive.self) private var live
   @State private var text = ""
   @State private var files: [Upload] = []
   @FocusState private var typing: Bool
@@ -177,7 +182,10 @@ struct JeffChatView: View {
       }
     }
     .safeAreaInset(edge: .bottom) {
-      Composer(text: $text, placeholder: "Frag Jeff", busy: chat.sending, focus: $typing, files: $files) {
+      Composer(text: $text, placeholder: "Frag Jeff", busy: chat.sending, focus: $typing, files: $files, live: {
+        typing = false
+        Task { await live.start(context: "Jeffs Hauptsession") { t in try await chat.ask(t, store: store) } }
+      }) {
         let t = text, f = files
         text = ""; files = []
         Task { await chat.send(t, files: f, store: store) }
