@@ -101,7 +101,7 @@ extension in mono, title 13/500, one meta line 12 ink2 (Art · Größe · Uhrzei
 Im Finder (Mac app) on the right. Neutral only; a draft carries an "Entwurf" chip in the tint; a missing file is faded
 with "nicht erreichbar". Öffnen shows the file in the browser pane beside the session, as T3 shows its artifacts in a
 browser: HTML from `/api/artifacts/file` in a CSP sandbox (opaque origin, never as Jeff), PDF and pictures natively,
-other files download. The side column lists the session's artifacts, newest first.
+text as text, Office files download. In a T3 session only pictures and videos come from its Mac; other cards say so. The side column lists the session's artifacts, newest first.
 
 **Side column (`views/Side.tsx`):** a 264px column on the right holding quiet folding sections: an icon, a
 label and a count; folded it shows the first entry, open the rest (no fill either way). Beside a Bereich list

@@ -4,8 +4,10 @@
 //   GET /api/artifacts/info?path=   size, time and type for the card
 //   GET /api/artifacts/file?path=   the file, inline so the browser pane renders it; &download=1 as a download.
 //     HTML and SVG get "Content-Security-Policy: sandbox allow-scripts": the page runs in an opaque origin,
-//     never as Jeff. Its requests carry Origin: null, which Jeff's guard refuses, and it cannot read Jeff's
-//     storage. /api/media keeps serving HTML only as a download.
+//     never as Jeff: fetch and WebSocket carry Origin: null and subresources Sec-Fetch-Site: cross-site, both
+//     refused by Jeff's guard; it cannot read Jeff's storage (it can only navigate its own tab away, like any
+//     site). /api/media keeps serving HTML only as a download. The Electron app page never navigates to /api/
+//     and gives the shell API only to its real origin (app/main.cjs, app/preload.cjs).
 import { createReadStream } from "node:fs";
 import { basename } from "node:path";
 import type { ServerResponse } from "node:http";

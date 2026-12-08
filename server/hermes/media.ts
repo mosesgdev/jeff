@@ -2,7 +2,7 @@
 // so the chat can show them. Only regular files of preview-safe types inside a Hermes cache folder
 // (~/.hermes/cache, ~/.hermes/profiles/<name>/cache), Jeff's artifact folder (data/artifacts) or a folder
 // named in JEFF_MEDIA_ROOTS; never
-// dotfiles or key material. HTML is served as a download, never as a page on Jeff's origin.
+// dotfiles or key material. HTML is served here only as a download; /api/artifacts/file shows it in a CSP sandbox.
 import { createReadStream, createWriteStream } from "node:fs";
 import { mkdir, realpath, rm, stat, statfs } from "node:fs/promises";
 import { randomUUID } from "node:crypto";

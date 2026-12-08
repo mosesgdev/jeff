@@ -471,7 +471,7 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
             onSession={(sid) => onSession?.(sid)}
             actions={actions}
             artifacts={artifacts}
-            onArtifact={(a) => (openArtifact ? openArtifact(a) : window.open(artSrc.file(a.path), "_blank", "noreferrer"))}
+            onArtifact={(a) => (artSrc.reach && !artSrc.reach(a) ? info("Die Datei liegt nur auf dem Mac der Session.") : openArtifact ? openArtifact(a) : window.open(artSrc.file(a.path), "_blank", "noreferrer"))}
           />
         )}
         {hermes && side && (
@@ -487,7 +487,7 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
             onSession={(sid) => onSession?.(sid)}
             actions={actions}
             artifacts={artifacts}
-            onArtifact={(a) => (openArtifact ? openArtifact(a) : window.open(artSrc.file(a.path), "_blank", "noreferrer"))}
+            onArtifact={(a) => (artSrc.reach && !artSrc.reach(a) ? info("Die Datei liegt nur auf dem Mac der Session.") : openArtifact ? openArtifact(a) : window.open(artSrc.file(a.path), "_blank", "noreferrer"))}
           />
         )}
       </div>

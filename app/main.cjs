@@ -21,7 +21,8 @@ if (!app.requestSingleInstanceLock()) app.quit();
 let win = null;
 let page = null;
 
-const isApp = (e) => !!page && e.sender === page.webContents && new URL(e.senderFrame?.url ?? "about:blank").origin === APP_ORIGIN;
+// The frame's real origin: a sandboxed page (an agent's HTML, CSP sandbox) on Jeff's address reports "null".
+const isApp = (e) => !!page && e.sender === page.webContents && e.senderFrame?.origin === APP_ORIGIN && !new URL(e.senderFrame.url).pathname.startsWith("/api/");
 const send = (channel, payload) => page && !page.webContents.isDestroyed() && page.webContents.send(channel, payload);
 
 function createWindow() {
@@ -35,8 +36,11 @@ function createWindow() {
   win.on("resize", fit);
   fit();
   // The app page never navigates away; links leave to the system browser or a Jeff tab.
+  // Never to a file Jeff serves (/api/…): an agent's page there must not become the app page.
   page.webContents.on("will-navigate", (e, url) => {
-    if (new URL(url).origin !== APP_ORIGIN) e.preventDefault(), shell.openExternal(url);
+    const u = new URL(url);
+    if (u.origin !== APP_ORIGIN) e.preventDefault(), shell.openExternal(url);
+    else if (u.pathname.startsWith("/api/")) e.preventDefault();
   });
   page.webContents.setWindowOpenHandler(({ url }) => (shell.openExternal(url), { action: "deny" }));
   page.webContents.loadURL(APP_URL + "/?shell=mac" + (process.env.JEFF_HASH ? "#" + process.env.JEFF_HASH : "")).catch(() => {});

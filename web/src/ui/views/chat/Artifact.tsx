@@ -11,13 +11,14 @@ import { info as toast } from "../../eingang/store.ts";
 
 /** Where an artifact's bytes come from. Hermes files live on mini1 (/api/artifacts, HTML in a CSP sandbox);
  *  a T3 session's files on its Mac, through the session's file route (no info there). */
-export type ArtSrc = { file: (path: string, download?: boolean) => string; info: ((path: string) => string) | null };
+export type ArtSrc = { file: (path: string, download?: boolean) => string; info: ((path: string) => string) | null; /** What this source can hand out; unset = everything. */ reach?: (a: Artifact) => boolean };
 const q = (p: string) => `path=${encodeURIComponent(p)}`;
 export const HERMES_SRC: ArtSrc = {
   file: (p, dl) => `/api/artifacts/file?${q(p)}${dl ? "&download=1" : ""}`,
   info: (p) => `/api/artifacts/info?${q(p)}`,
 };
-export const t3Src = (sid: string): ArtSrc => ({ file: (p) => `/api/sessions/${encodeURIComponent(sid)}/file?${q(p)}`, info: null });
+// The t3-agent hands out pictures and videos only (scripts/t3-agent.ts mediaFile); other files stay on the Mac.
+export const t3Src = (sid: string): ArtSrc => ({ file: (p) => `/api/sessions/${encodeURIComponent(sid)}/file?${q(p)}`, info: null, reach: (a) => isPicture(a) || /^(mp4|mov|webm)$/.test(a.ext) });
 
 /** `open`: the session puts the file's URL in its browser pane; without it, Öffnen opens a new tab. */
 export type ArtifactCtx = { src: ArtSrc; open?: (a: Artifact) => void };
@@ -106,15 +107,16 @@ export function ArtTile({ a, src }: { a: Artifact; src?: string }) {
 export function ArtifactCard({ a, state, className, disabled }: { a: Artifact; state?: ArtState; className?: string; disabled?: boolean }) {
   const ctx = useContext(ArtifactContext);
   const st = useArtifactInfo(a.path, ctx.src, state);
-  const gone = st === "missing" || !!disabled;
+  const away = !!ctx.src.reach && !ctx.src.reach(a);
+  const gone = st === "missing" || !!disabled || away;
   const doOpen = () => (ctx.open ? ctx.open(a) : window.open(ctx.src.file(a.path), "_blank", "noreferrer"));
   return (
     <div className={cx("rd-art", a.draft && "draft", gone && "gone", className)} role="group" aria-label={`${KIND_LABEL[a.kind]}: ${a.title}`}>
       <button type="button" className="rd-art-main" onClick={doOpen} disabled={gone} aria-label={`${a.title} öffnen`} title={a.path}>
-        <ArtTile a={a} src={st !== "missing" && !disabled ? ctx.src.file(a.path) : undefined} />
+        <ArtTile a={a} src={!gone ? ctx.src.file(a.path) : undefined} />
         <span className="rd-art-tx">
           <span className="rd-art-n">{a.title}</span>
-          <span className="rd-art-m">{metaLine(a, disabled ? "missing" : st)}</span>
+          <span className="rd-art-m">{away ? `${KIND_LABEL[a.kind]} · nur auf dem Mac der Session` : metaLine(a, disabled ? "missing" : st)}</span>
         </span>
       </button>
       {a.draft && <span className="rd-art-draft">Entwurf</span>}

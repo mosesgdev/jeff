@@ -4,7 +4,8 @@ const { contextBridge, ipcRenderer } = require("electron");
 
 const origin = (process.argv.find((a) => a.startsWith("--jeff-origin=")) ?? "").split("=")[1];
 
-if (origin && location.origin === origin) {
+// window.origin is the real origin: "null" for a sandboxed page (an agent's HTML) even on Jeff's address.
+if (origin && location.origin === origin && window.origin === origin && !location.pathname.startsWith("/api/")) {
   const on = (channel) => (fn) => {
     const h = (_e, v) => fn(v);
     ipcRenderer.on(channel, h);
