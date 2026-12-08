@@ -108,6 +108,16 @@ test("Hermes: no placeholder title on session.create, Hermes' own title comes ba
   assert.equal(get(s.id).title, "Login-Bug auf iOS beheben");
   assert.equal(get(s.id).titleSource, "llm");
 
+  // Newer Hermes carries the title in session.info (sent often; other fields alone change nothing).
+  const s2 = await startSession({ area: null, title: "Wie viele Tage hat der", titleSource: "derived", prompt: "Wie viele Tage hat der Februar 2028?" });
+  const rt2 = `rt-${calls.findLastIndex((c) => c.method === "session.create") + 1}`;
+  listener({ type: "session.info", session_id: rt2, payload: { model: "x" } });
+  listener({ type: "session.info", session_id: rt2, payload: { title: "Wie viele Tage hat der…" } });
+  assert.equal(get(s2.id).titleSource, "derived");
+  listener({ type: "session.info", session_id: rt2, payload: { title: "Tage im Februar 2028" } });
+  assert.equal(get(s2.id).title, "Tage im Februar 2028");
+  assert.equal(get(s2.id).titleSource, "llm");
+
   // From the Fokus dialog: Alex's title goes to Hermes as his and stays.
   const f = await startSession({ area: null, title: "Onboarding Müller", titleSource: "user", prompt: "Aus dem Eingang: Org für Müller" });
   const create = calls.filter((c) => c.method === "session.create").at(-1)!;
