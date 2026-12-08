@@ -116,7 +116,9 @@ export function Bereich({ area, areas, sessions, agent, fromEingang, onSession, 
     try {
       if (target && files.length) throw new Error("T3 nimmt noch keine Dateien. Nimm Hermes oder schick sie in der Session.");
       const prompt = files.length ? `${t.trim() || "Schau dir die angehängten Dateien an."}\n\n${files.map(fileRef).join("\n")}` : t;
-      const r = await startSession({ title: (t.split("\n").filter((l) => !l.startsWith(">")).join(" ").trim() || files[0]?.name || "Zitat").split(/\s+/).slice(0, 8).join(" "), area: target ?? (area.id || null), prompt, ...(target ? { harness: "t3" } : {}) });
+      // SCRATCH: a T3 "No project" thread (its own folder under ~/.t3/scratch), on Jeff's page without a Bereich.
+      const scratch = target === SCRATCH;
+      const r = await startSession({ title: (t.split("\n").filter((l) => !l.startsWith(">")).join(" ").trim() || files[0]?.name || "Zitat").split(/\s+/).slice(0, 8).join(" "), area: scratch ? null : (target ?? (area.id || null)), prompt, ...(target ? { harness: "t3" } : {}), ...(scratch ? { scratch: true } : {}) });
       setAtts([]);
       onSession(r.id);
     } catch (e) {
@@ -266,7 +268,7 @@ export function Bereich({ area, areas, sessions, agent, fromEingang, onSession, 
             </div>
           )
         }
-        tool={(overview ? t3Areas.length > 0 : !!area.repo) ? <HarnessPick areas={overview ? t3Areas : [area]} value={t3} onChange={setT3} /> : undefined}
+        tool={overview || area.repo ? <HarnessPick areas={overview ? t3Areas : [area]} scratch={overview} value={t3} onChange={setT3} /> : undefined}
       />
     </div>
   );
@@ -274,7 +276,9 @@ export function Bereich({ area, areas, sessions, agent, fromEingang, onSession, 
 
 /** Hermes or T3 for the next session. One Bereich with a repo: a toggle. Several (Jeff's page): a menu of repos,
  *  each naming its Bereich. */
-function HarnessPick({ areas, value, onChange }: { areas: AreaLook[]; value: string | null; onChange: (v: string | null) => void }) {
+const SCRATCH = "@scratch";
+
+function HarnessPick({ areas, scratch, value, onChange }: { areas: AreaLook[]; scratch?: boolean; value: string | null; onChange: (v: string | null) => void }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLSpanElement>(null);
   const pop = useRef<HTMLDivElement>(null);
@@ -295,8 +299,8 @@ function HarnessPick({ areas, value, onChange }: { areas: AreaLook[]; value: str
   }, [open]);
   const root = typeof document !== "undefined" ? document.querySelector(".rd-root") : null;
   const cur = areas.find((a) => a.id === value);
-  const label = cur ? `T3 · ${cur.repo}` : "Hermes";
-  if (areas.length === 1)
+  const label = value === SCRATCH ? "T3 · No project" : cur ? `T3 · ${cur.repo}` : "Hermes";
+  if (areas.length === 1 && !scratch)
     return (
       <button type="button" className={cx("rd-hpick", value && "t3")} onClick={() => onChange(value ? null : areas[0].id)} data-tip={value ? "Zurück zu Hermes" : `In T3 starten (${areas[0].repo})`} aria-pressed={!!value}>
         {label}
@@ -321,6 +325,16 @@ function HarnessPick({ areas, value, onChange }: { areas: AreaLook[]; value: str
           </MenuItem>
           <div className="rd-sep" role="separator" />
           <div className="rd-lbl">T3 Code · Repo</div>
+          {scratch && (
+            <MenuItem className="rd-hrow" onClick={() => (onChange(SCRATCH), setOpen(false))} aria-checked={value === SCRATCH}>
+              <span className="rd-hlogo">
+                <Logo k="t3" size={18} />
+              </span>
+              <span className="rd-hname">No project</span>
+              <span className="rd-hwhere">eigener Ordner</span>
+              <span className="rd-hcheck">{value === SCRATCH && <Icon name="check" size={13} />}</span>
+            </MenuItem>
+          )}
           {areas.map((a) => (
             <MenuItem key={a.id} className="rd-hrow" onClick={() => (onChange(a.id), setOpen(false))} aria-checked={value === a.id}>
               <span className="rd-hlogo">
