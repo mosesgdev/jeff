@@ -2,6 +2,7 @@
 // today, and a composer that starts a new session in the area. Sessions come from the Session interface.
 // The context column beside it (Eingang, Termine, Memory, Crons, Skills) is views/Side.tsx.
 import { Fragment, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { cleanPreview } from "../../lib/preview.ts";
 import { askSession, waitAnswer, archiveSession, closeSession, deleteSession, harnessLabel as hl, moveSession, reopenSession, type Session } from "../../lib/sessions.ts";
 import { QuickButtons, QuickReply, useQuickAnswer } from "./QuickAnswer.tsx";
@@ -11,7 +12,7 @@ import { fileRef, fresh, upload } from "../../lib/attach.ts";
 import { askAndWait, type Attachment } from "../../lib/hermes.ts";
 import { startSession } from "../data.ts";
 import { info } from "../eingang/store.ts";
-import { Button, Composer, Dot, Icon, IconButton, Logo, Menu, MenuItem, Swatch, cx, useDismiss } from "../ui.tsx";
+import { Button, Composer, Dot, Icon, IconButton, Logo, Menu, MenuItem, Swatch, cx } from "../ui.tsx";
 
 export const harnessLabel = (s: Session) => hl(s.harness);
 export const isT3 = (s: Session | null | undefined) => !!s?.harness.startsWith("t3");
@@ -276,7 +277,23 @@ export function Bereich({ area, areas, sessions, agent, fromEingang, onSession, 
 function HarnessPick({ areas, value, onChange }: { areas: AreaLook[]; value: string | null; onChange: (v: string | null) => void }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLSpanElement>(null);
-  useDismiss(open, () => setOpen(false), ref);
+  const pop = useRef<HTMLDivElement>(null);
+  // The menu sits in the app's root, fixed above the button: inside the narrow session column it was cut off.
+  const [at, setAt] = useState<{ left: number; bottom: number } | null>(null);
+  useEffect(() => {
+    if (!open) return setAt(null);
+    const r = ref.current?.getBoundingClientRect();
+    if (r) setAt({ left: Math.max(8, Math.min(r.left - 8, innerWidth - Math.min(420, innerWidth - 16) - 8)), bottom: innerHeight - r.top + 10 });
+    const down = (e: PointerEvent) => {
+      const t = e.target as Node;
+      if (!ref.current?.contains(t) && !pop.current?.contains(t)) setOpen(false);
+    };
+    const key = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
+    document.addEventListener("pointerdown", down, true);
+    document.addEventListener("keydown", key);
+    return () => (document.removeEventListener("pointerdown", down, true), document.removeEventListener("keydown", key));
+  }, [open]);
+  const root = typeof document !== "undefined" ? document.querySelector(".rd-root") : null;
   const cur = areas.find((a) => a.id === value);
   const label = cur ? `T3 · ${cur.repo}` : "Hermes";
   if (areas.length === 1)
@@ -291,7 +308,8 @@ function HarnessPick({ areas, value, onChange }: { areas: AreaLook[]; value: str
         {label}
         <Icon name="down" size={11} />
       </button>
-      {open && (
+      {open && at && root && createPortal(
+        <div ref={pop} style={{ position: "fixed", left: at.left, bottom: at.bottom, zIndex: 80 }}>
         <Menu label="Wo die Session läuft" className="rd-hmenu">
           <MenuItem className="rd-hrow" onClick={() => (onChange(null), setOpen(false))} aria-checked={!value}>
             <span className="rd-hlogo">
@@ -314,6 +332,8 @@ function HarnessPick({ areas, value, onChange }: { areas: AreaLook[]; value: str
             </MenuItem>
           ))}
         </Menu>
+        </div>,
+        root,
       )}
     </span>
   );
