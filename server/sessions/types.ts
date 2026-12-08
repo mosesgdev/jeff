@@ -6,6 +6,9 @@
  *  failed = the last turn broke. A turn ending is never "done": only closing a session is. */
 export type SessionState = "idle" | "running" | "waiting" | "replied" | "done" | "failed";
 
+/** Where a title came from (as in Hermes): derived < llm < user. See server/sessions/titles.ts. */
+export type TitleSource = "derived" | "llm" | "user";
+
 export type SessionRecord = {
   /** `<harness>~<native id>` */
   id: string;
@@ -13,6 +16,9 @@ export type SessionRecord = {
   native: string;
   area: string | null;
   title: string;
+  /** derived = a placeholder from the prompt, llm = named by a model, user = Alex's own (never overwritten).
+   *  Missing on older records: counts as derived. */
+  titleSource?: TitleSource;
   state: SessionState;
   /** Last answer or question, one line. */
   preview?: string;
@@ -62,7 +68,7 @@ export type SessionRecord = {
 /** base64 `data`, or the `path` of a file already streamed to /api/uploads (any size). */
 export type Upload = { name: string; mime: string; data: string; path?: string; size?: number };
 
-export type StartRequest = { area: string | null; title: string; prompt: string; files?: Upload[]; item?: string | null; folder?: string; worktree?: string; thread?: { community: string; channel: string; root: string } | null; parent?: string | null };
+export type StartRequest = { area: string | null; title: string; prompt: string; files?: Upload[]; item?: string | null; folder?: string; worktree?: string; titleSource?: TitleSource; thread?: { community: string; channel: string; root: string } | null; parent?: string | null };
 
 export interface Harness {
   readonly id: string;
@@ -74,6 +80,8 @@ export interface Harness {
   answer?(native: string, a: { choice?: string; text?: string }): Promise<void>;
   /** What a waiting session waits for, if the harness knows it. */
   waitingFor?(native: string): "question" | "approval" | null;
+  /** Alex renamed the session in Jeff: the harness keeps the name too, if it can. */
+  rename?(native: string, title: string): Promise<void>;
   /** Whether the harness can be reached right now. */
   online(): boolean;
   /** The session's last stored turn, for reconciling turns the server did not see itself (Alex chatting

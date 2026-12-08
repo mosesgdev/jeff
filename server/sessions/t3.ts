@@ -6,6 +6,7 @@ import { readFile } from "node:fs/promises";
 import { isAbsolute, join } from "node:path";
 import { ROOT, type T3Host } from "../core/config.ts";
 import type { SecretAnswer, SessionAct } from "../../agent/types.ts";
+import { isPlaceholder } from "./titles.ts";
 import type { Harness, SessionRecord, SessionState, StartRequest, Upload } from "./types.ts";
 
 /** A T3 project folder, short: the repository's name; T3's scratch folder is "Kein Projekt". */
@@ -102,11 +103,21 @@ export class T3Harness implements Harness {
       if (!this.known.has(s.id)) {
         // Working ones and those of the last 12 hours, so an old T3 history never floods the Bereich.
         const recent = state === "running" || state === "waiting" || (s.updatedAt ?? 0) > Date.now() - 12 * 3600_000;
-        if (recent && s.project?.path && this.adopt?.(s.id, { title: s.title || "T3-Session", state, preview: s.preview, folder: s.project.path, updatedAt: s.updatedAt ?? Date.now() })) this.known.add(s.id);
+        if (recent && s.project?.path && this.adopt?.(s.id, { title: s.title || "T3-Session", state, preview: s.preview, folder: s.project.path, updatedAt: s.updatedAt ?? Date.now() })) {
+          this.known.add(s.id);
+          // A thread named after its first words gets a short name like a generic one.
+          void this.nameSide(s.id, s.title ?? "");
+        }
         continue;
       }
       this.pending.set(s.id, s.pending ?? null);
-      if (s.title && GENERIC.test(s.title)) void this.nameSide(s.id);
+      if (s.title && GENERIC.test(s.title)) void this.nameSide(s.id, s.title);
+      // T3's own title counts once it changes (renamed in T3, or T3 named it): the title Jeff started it
+      // with, or one Jeff has given it since, is never taken back from T3's list.
+      const own = s.title && !GENERIC.test(s.title) ? s.title : null;
+      const seen = this.titles.get(s.id);
+      this.titles.set(s.id, own);
+      const renamed = own && seen !== undefined && own !== seen;
       // What the card says comes from the transcript (the list has no last line): once per new answer or question.
       const key = `${state}:${s.updatedAt ?? 0}`;
       if ((state === "replied" || state === "waiting") && this.digested.get(s.id) !== key) {
@@ -114,7 +125,7 @@ export class T3Harness implements Harness {
         void this.digest(s.id);
       }
       // The list only carries a shortened last line.
-      this.update(s.id, { state, ...(s.title && !GENERIC.test(s.title) ? { title: s.title } : {}), where: whereOf(s.project?.path), ...(s.side && s.parent ? { parent: `${this.id}~${s.parent}`, side: true } : {}), ...(s.settled ? { settled: true } : {}), ...(s.updatedAt ? { activeAt: s.updatedAt } : {}), ...(s.preview ? { preview: s.preview.slice(0, 200) } : {}), ...(state === "replied" && s.preview ? { lastAnswer: s.preview } : {}) } as Partial<SessionRecord>);
+      this.update(s.id, { state, ...(renamed ? { title: own, titleSource: "llm" } : {}), where: whereOf(s.project?.path), ...(s.side && s.parent ? { parent: `${this.id}~${s.parent}`, side: true } : {}), ...(s.settled ? { settled: true } : {}), ...(s.updatedAt ? { activeAt: s.updatedAt } : {}), ...(s.preview ? { preview: s.preview.slice(0, 200) } : {}), ...(state === "replied" && s.preview ? { lastAnswer: s.preview } : {}) } as Partial<SessionRecord>);
     }
     void this.sweep(new Set(d.sessions.map((x) => x.id)));
   }
@@ -122,6 +133,12 @@ export class T3Harness implements Harness {
   private digested = new Map<string, string>();
   private goneChecked = new Map<string, number>();
   private named = new Set<string>();
+  /** T3's title per thread as last seen in its list. */
+  private titles = new Map<string, string | null>();
+  /** A short title for a first message (Hermes' title model, set by the registry). */
+  namer: ((text: string) => Promise<string | null>) | null = null;
+  /** Whether Jeff's record already has a real title (a model's or Alex's): then nothing is renamed. */
+  hasName: (native: string) => boolean = () => false;
 
   /** Jeff's T3 sessions whose thread is missing from the list: archived once T3 itself says the thread is
    *  deleted (missing alone can mean old). Each is asked at most once an hour. */
@@ -135,13 +152,19 @@ export class T3Harness implements Harness {
     }
   }
 
-  /** T3 names a side chat just "Side chat": Jeff names it by what Alex asked in it instead. */
-  private async nameSide(native: string) {
-    if (this.named.has(native)) return;
+  /** T3 names a side chat just "Side chat" (and some threads by their first words): Jeff names it by what
+   *  Alex asked in it instead, first with his words, then with a short model title. Once per thread. */
+  private async nameSide(native: string, title: string) {
+    if (this.named.has(native) || this.hasName(native)) return;
     this.named.add(native);
     const d = await this.get(`/digest?id=${encodeURIComponent(native)}`).catch(() => null);
     const q = String(d?.first ?? "").replace(/\s+/g, " ").trim();
-    if (q) this.update?.(native, { title: q.length > 70 ? q.slice(0, 70).replace(/\s\S*$/, "") + " …" : q } as Partial<SessionRecord>);
+    if (!q) return;
+    const generic = !title || GENERIC.test(title);
+    if (!generic && !isPlaceholder(title, q)) return;
+    if (generic) this.update?.(native, { title: q.length > 70 ? q.slice(0, 70).replace(/\s\S*$/, "") + " …" : q, titleSource: "derived" });
+    const named = await this.namer?.(q);
+    if (named) this.update?.(native, { title: named, titleSource: "llm" });
   }
   private asks = new Map<string, string>();
 

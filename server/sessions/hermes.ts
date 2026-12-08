@@ -7,6 +7,7 @@ import { gatewayClient, type GwEvent } from "../hermes/client.ts";
 import { DEFAULT_PROFILE } from "../hermes/runtime.ts";
 import { stripNote } from "../hermes/note.ts";
 import { fileRef } from "../../web/src/lib/fileref.ts";
+import { isPlaceholder } from "./titles.ts";
 import type { Harness, SessionRecord, StartRequest, Upload } from "./types.ts";
 
 /** One line of at most n characters, cut at a word (with an ellipsis), never mid-word. */
@@ -47,6 +48,9 @@ export class HermesHarness implements Harness {
   private update: ((native: string, patch: Partial<SessionRecord>) => void) | null = null;
   /** The open question or approval per session (answered through answer()). */
   private open = new Map<string, { kind: "clarify" | "approval"; id: string; gen: number }>();
+  /** The first prompt of the sessions this server started, to tell Hermes' instant title (its first words)
+   *  from the one its title model wrote: the `session.title` event does not say which it is. */
+  private prompts = new Map<string, string>();
   /** Sessions whose turn the server is following right now (message.start seen, not yet complete). */
   private turning = new Set<string>();
   /** A session's stored turns (REST or gateway, whichever this server can use); set by the session list. */
@@ -85,8 +89,16 @@ export class HermesHarness implements Harness {
       case "approval.settled":
         this.open.delete(native);
         return this.update(native, { state: "running" });
+      case "session.title": {
+        // Hermes named the session (first its instant title, then its title model's): Jeff takes it, unless
+        // Alex named the session himself (the registry checks the source).
+        const title = String(p.title ?? "").trim();
+        if (title) this.update(native, this.titled(native, title));
+        return;
+      }
       case "message.complete": {
         this.turning.delete(native);
+        void this.readTitle(native, e.session_id!);
         const text = textOf(p.text ?? p.content);
         return this.update(native, { state: "replied", ...(text.trim() ? { preview: oneLine(text) } : {}), lastAnswer: stripNote(text).trim() } as any);
       }
@@ -99,6 +111,26 @@ export class HermesHarness implements Harness {
         this.turning.delete(native);
         return this.update(native, { state: "failed", preview: oneLine(String(p.message ?? p.error ?? "Fehler")) });
     }
+  }
+
+  private titled(native: string, title: string): Partial<SessionRecord> {
+    const prompt = this.prompts.get(native);
+    const derived = prompt !== undefined && isPlaceholder(title, prompt);
+    // Named by the model: Hermes does not rename it again, so the prompt is no longer needed.
+    if (!derived) this.prompts.delete(native);
+    return { title, titleSource: derived ? "derived" : "llm" };
+  }
+
+  /** After a turn: the title Hermes holds now, in case its event was missed (a reconnect). */
+  private async readTitle(native: string, rt: string) {
+    if (!this.prompts.has(native)) return;
+    const r = await gatewayClient(this.profile).rpc<any>("session.title", { session_id: rt }, 10_000).catch(() => null);
+    const title = String(r?.title ?? "").trim();
+    if (title && this.update) this.update(native, this.titled(native, title));
+  }
+
+  async rename(native: string, title: string) {
+    await gatewayClient(this.profile).rpc("session.title", { session_id: await this.runtimeId(native), title }, 10_000);
   }
 
   private async runtimeId(native: string): Promise<string> {
@@ -114,8 +146,12 @@ export class HermesHarness implements Harness {
   async start(req: StartRequest, update: (native: string, patch: Partial<SessionRecord>) => void) {
     this.update = update;
     const gw = gatewayClient(this.profile);
-    const r = await gw.rpc<any>("session.create", { source: "gui", title: req.title, request_id: crypto.randomUUID() });
+    // Only a title Alex (or an agent) chose goes to Hermes: given one, Hermes stores it as the user's and its
+    // title model never names the session. Without one, Hermes names it from the first message.
+    const named = req.titleSource === "user" && req.title.trim();
+    const r = await gw.rpc<any>("session.create", { source: "gui", ...(named ? { title: req.title.trim() } : {}), request_id: crypto.randomUUID() });
     const native = String(r.stored_session_id ?? r.session_id);
+    if (!named) this.prompts.set(native, req.prompt);
     const rt = String(r.session_id ?? native);
     this.runtime.set(rt, native);
     this.stored.set(native, rt);

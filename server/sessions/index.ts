@@ -27,6 +27,7 @@ import { storedMessages, storedRaw } from "../hermes/rest.ts";
 import { gatewayClient } from "../hermes/client.ts";
 import { stripNote } from "../hermes/note.ts";
 import { UPLOADS } from "../hermes/media.ts";
+import { modelTitle, rankOf, titleSourceOf } from "./titles.ts";
 
 /** Pictures and files sent with a message: at most 20, each with a name, a type and base64 data or an upload path. */
 function uploads(v: unknown): Upload[] {
@@ -87,6 +88,12 @@ function update(harness: string, native: string, patch: Partial<SessionRecord> &
   const s = file.value.sessions[id];
   if (!s) return;
   const { lastAnswer, ...rest } = patch;
+  // A title only replaces one of the same or a lower source (derived < llm < user): Alex's own stays.
+  if ("title" in rest || "titleSource" in rest) {
+    const src = rest.titleSource ?? "derived";
+    if (!rest.title?.trim() || rankOf(src) < rankOf(s.titleSource)) delete rest.title, delete rest.titleSource;
+    else rest.titleSource = src;
+  }
   const before = s.state;
   const now = Date.now();
   // Alex opens a closed session again by writing to it or with "Wieder öffnen" (both clear closedAt).
@@ -467,6 +474,8 @@ export function startSessions() {
   }, 4_000).unref?.();
   for (const host of config().sessions?.t3 ?? []) {
     const t3 = new T3Harness(host);
+    t3.namer = (text) => namer(text);
+    t3.hasName = (n) => rankOf(file.value.sessions[sessionKey(t3.id, n)]?.titleSource) > 0;
     const mine = Object.values(file.value.sessions).filter((s) => s.harness === t3.id).map((s) => s.native);
     t3.bind((n, p) => fromHarness(t3.id, n, p), mine, (native, x) => {
       // Threads in a Bereich's repository (config areas[].t3.folder on this host) go to that Bereich; T3's
@@ -486,14 +495,18 @@ export function startSessions() {
 export const sessionList = () => Object.values(file.value.sessions).sort((a, b) => b.updatedAt - a.updatedAt);
 
 export async function startSession(req: StartRequest & { harness?: string; scratch?: boolean }) {
+  req = { ...req, titleSource: titleSourceOf(req.title, req.prompt, req.titleSource) };
   if (req.area && !config().areas.some((a) => a.id === req.area)) throw new HttpError(400, `unknown Bereich ${req.area}`);
   if (req.parent && !file.value.sessions[req.parent]) throw new HttpError(404, "unknown parent session");
   const { harness, folder, worktree } = placeOf(req);
   const { native, profile } = await harness.start({ ...req, folder, worktree }, (n, p) => fromHarness(harness.id, n, p));
   const id = sessionKey(harness.id, native);
   const now = Date.now();
-  file.update((v) => (v.sessions[id] = { id, harness: harness.id, native, area: req.area, title: req.title, state: "running", stateAt: now, item: req.item ?? null, buzz: null, profile, parent: req.parent ?? null, createdAt: now, updatedAt: now }));
+  file.update((v) => (v.sessions[id] = { id, harness: harness.id, native, area: req.area, title: req.title, titleSource: req.titleSource, state: "running", stateAt: now, item: req.item ?? null, buzz: null, profile, parent: req.parent ?? null, createdAt: now, updatedAt: now }));
   publish({ t: "session.changed", session: file.value.sessions[id] });
+  // A placeholder title (the prompt's first words): Hermes names its own sessions (server/sessions/hermes.ts);
+  // any other harness gets a short one from Hermes' title model, once.
+  if (req.titleSource === "derived" && harness.id !== "hermes") void nameSession(id, req.prompt);
   // Started from a Buzz thread: that thread is the session's source. Its replies so far are in the prompt;
   // later replies come in as input. Nothing is posted back.
   if (req.thread) {
@@ -502,6 +515,34 @@ export async function startSession(req: StartRequest & { harness?: string; scrat
     publish({ t: "session.changed", session: file.value.sessions[id] });
     return file.value.sessions[id];
   }
+  return file.value.sessions[id];
+}
+
+/** Names a session by its first message with a small model (Hermes' title model). Kept only while the
+ *  session's title is still a placeholder: a name Alex gave it in the meantime wins. */
+let namer: (text: string) => Promise<string | null> = (text) => modelTitle(text);
+const naming = new Set<string>();
+export async function nameSession(id: string, text: string) {
+  if (naming.has(id)) return;
+  naming.add(id);
+  try {
+    const title = await namer(text);
+    const s = file.value.sessions[id];
+    if (title && s) update(s.harness, s.native, { title, titleSource: "llm" });
+  } finally {
+    naming.delete(id);
+  }
+}
+/** Tests only: the title model. */
+export const _testNamer = (fn: typeof namer) => (namer = fn);
+
+/** Alex names a session: his title is never replaced. The harness keeps it too where it can (Hermes). */
+export async function renameSession(id: string, title: string) {
+  const { s, h } = byId(id);
+  const t = title.replace(/\s+/g, " ").trim().slice(0, 120);
+  if (!t) throw new HttpError(400, "title: leer");
+  update(s.harness, s.native, { title: t, titleSource: "user" });
+  await h.rename?.(s.native, t).catch((e: Error) => console.warn(`[sessions] rename ${id} in ${s.harness}: ${e.message}`));
   return file.value.sessions[id];
 }
 
@@ -530,7 +571,7 @@ export function sessionRoutes() {
     const files = uploads(b.files);
     if (files.length && b.harness && b.harness !== "hermes") throw new HttpError(400, "Anhänge gehen nur an Hermes.");
     const prompt = files.length ? String(b.prompt ?? "") : need(b.prompt, "prompt");
-    return startSession({ area: b.area ?? null, title: need(b.title, "title"), prompt, files, item: b.item ?? null, harness: files.length ? "hermes" : b.harness, scratch: b.scratch === true && !b.area, thread: threadOf(b.thread) });
+    return startSession({ area: b.area ?? null, title: need(b.title, "title"), prompt, files, item: b.item ?? null, titleSource: b.titleSource, harness: files.length ? "hermes" : b.harness, scratch: b.scratch === true && !b.area, thread: threadOf(b.thread) });
   });
 
   route("POST", "/api/sessions/:id/send", async (req) => {
@@ -554,6 +595,9 @@ export function sessionRoutes() {
     await turnReported(s, !!b.running);
     return { ok: true };
   });
+
+  /** Alex renames a session. */
+  route("POST", "/api/sessions/:id/title", async (req) => renameSession(req.params.id, need((await req.body()).title, "title")));
 
   /** "Wieder öffnen": a closed session goes back to waiting for Alex. */
   route("POST", "/api/sessions/:id/reopen", async (req) => {

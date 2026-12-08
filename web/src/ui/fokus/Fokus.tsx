@@ -124,7 +124,7 @@ export function Fokus({ it, areas, user, agent, onClose, onAct, onOpen, onSessio
       .join("\n\n");
     let r;
     try {
-      r = await startSession({ title, area: c.area ?? null, prompt, item: it.id });
+      r = await startSession({ title, titleSource: "user", area: c.area ?? null, prompt, item: it.id });
     } catch (e) {
       return setStarting(e instanceof Error ? e.message : String(e));
     }

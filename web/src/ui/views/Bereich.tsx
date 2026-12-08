@@ -108,7 +108,7 @@ export function Bereich({ area, areas, sessions, agent, fromEingang, onSession, 
       return s.harness === "hermes" ? askAndWait(s.native, t) : askSession(s.id, t);
     }
     const t0 = Date.now();
-    const r = await startSession({ title: "Gespräch mit Jeff", area: null, prompt: t });
+    const r = await startSession({ title: "Gespräch mit Jeff", titleSource: "derived", area: null, prompt: t });
     liveSes.current = r as unknown as Session;
     localStorage.setItem("jeff.live.session", r.id);
     onSession(r.id);
@@ -130,7 +130,7 @@ export function Bereich({ area, areas, sessions, agent, fromEingang, onSession, 
       const prompt = files.length ? `${t.trim() || "Schau dir die angehängten Dateien an."}\n\n${files.map(fileRef).join("\n")}` : t;
       // SCRATCH: a T3 "No project" thread (its own folder under ~/.t3/scratch), on Jeff's page without a Bereich.
       const scratch = target === SCRATCH;
-      const r = await startSession({ title: (t.split("\n").filter((l) => !l.startsWith(">")).join(" ").trim() || files[0]?.name || "Zitat").split(/\s+/).slice(0, 8).join(" "), area: scratch ? null : (target ?? (area.id || null)), prompt, ...(target ? { harness: "t3" } : {}), ...(scratch ? { scratch: true } : {}) });
+      const r = await startSession({ title: (t.split("\n").filter((l) => !l.startsWith(">")).join(" ").trim() || files[0]?.name || "Zitat").split(/\s+/).slice(0, 8).join(" "), titleSource: "derived", area: scratch ? null : (target ?? (area.id || null)), prompt, ...(target ? { harness: "t3" } : {}), ...(scratch ? { scratch: true } : {}) });
       setAtts([]);
       onSession(r.id);
     } catch (e) {

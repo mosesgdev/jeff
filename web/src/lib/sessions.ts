@@ -82,8 +82,11 @@ export function useSessions() {
   );
 }
 
-export const startSession = (s: { area: string | null; title: string; prompt: string; item?: string | null; harness?: string; scratch?: boolean; thread?: { community: string; channel: string; root: string } | null }) => post<Session>("/api/sessions/start", s).then((x) => (upsert(x), x));
+/** titleSource: "user" for a title Alex typed (kept for good), "derived" for a placeholder from the prompt
+ *  (the server names the session with a model). Without it the server tells by whether it is the prompt's start. */
+export const startSession = (s: { area: string | null; title: string; titleSource?: "derived" | "user"; prompt: string; item?: string | null; harness?: string; scratch?: boolean; thread?: { community: string; channel: string; root: string } | null }) => post<Session>("/api/sessions/start", s).then((x) => (upsert(x), x));
 const act = (id: string, what: string, body?: unknown) => post<Session>(`/api/sessions/${encodeURIComponent(id)}/${what}`, body);
+export const renameSession = (id: string, title: string) => act(id, "title", { title }).then(upsert);
 export const reopenSession = (id: string) => act(id, "reopen").then(upsert);
 /** The session as this window knows it right now (null before the list has loaded). */
 export const sessionNow = (id: string) => list.find((x) => x.id === id) ?? null;
