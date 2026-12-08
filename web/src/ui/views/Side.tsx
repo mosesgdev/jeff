@@ -14,7 +14,7 @@ import type { T3Item, T3Summary, T3Work } from "../../lib/t3.ts";
 import type { Session } from "../../lib/sessions.ts";
 import type { Item } from "../eingang/model.ts";
 import { info } from "../eingang/store.ts";
-import { cx, Dot, Icon, JeffAvatar, Logo, type IconName, type JeffMode } from "../ui.tsx";
+import { cx, Dot, Icon, JeffAvatar, Logo, Spinner, type IconName, type JeffMode } from "../ui.tsx";
 import type { CtxItem } from "../ContextMenu.tsx";
 
 const hhmm = (ms: number) => new Date(ms).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" });
@@ -359,7 +359,7 @@ export function SessionSide({ agent, mode, state, team, files, earlier, peek, on
               aria-current={(!!peek && peek === (t.child ?? t.proc)) || undefined}
               data-tip={t.goal.length > 40 ? t.goal : undefined}
             >
-              <Dot kind={t.state === "running" ? "g" : t.state === "failed" ? "r" : undefined} />
+              {t.state === "running" ? <Spinner /> : <Dot kind={t.state === "failed" ? "r" : undefined} />}
               <span className="rd-col rd-sp" style={{ minWidth: 0 }}>
                 <span className="rd-tr">{t.goal}</span>
                 {t.state === "running" && t.tool && <span className="rd-tr rd-sc-t">{t.tool}</span>}
@@ -403,7 +403,7 @@ export function SessionSide({ agent, mode, state, team, files, earlier, peek, on
           max={8}
           render={(s) => (
             <button key={s.id} type="button" className="rd-sc-row" onClick={() => onSession(s.id)}>
-              <Dot kind={s.state === "running" ? "g" : s.state === "waiting" || s.state === "replied" ? "b" : undefined} />
+              {s.state === "running" ? <Spinner /> : <Dot kind={s.state === "waiting" || s.state === "replied" ? "b" : undefined} />}
               <span className="rd-tr rd-sp">{s.title}</span>
               <span className="rd-mono rd-sc-t">{new Date(s.updatedAt).toDateString() === new Date().toDateString() ? hhmm(s.updatedAt) : new Date(s.updatedAt).toLocaleDateString("de-DE", { day: "numeric", month: "numeric" })}</span>
             </button>
@@ -432,7 +432,7 @@ export function T3Side({ s, summary, items, status, host, work, workError, earli
         <div className="rd-sc-h static">
           <Logo k="t3" size={18} />
           <span className="rd-sp">T3 Code · {host ?? "MacBook"}</span>
-          <Dot kind={st === "running" ? "g" : st === "waiting" ? "b" : st === "failed" ? "r" : undefined} />
+          {st === "running" ? <Spinner /> : <Dot kind={st === "waiting" ? "b" : st === "failed" ? "r" : undefined} />}
         </div>
         <p className="rd-sc-e" style={{ color: "var(--ink2)" }}>
           {STATE_T3[st] ?? st}
@@ -504,7 +504,7 @@ export function T3Side({ s, summary, items, status, host, work, workError, earli
           count={subs.some((x) => x.status === "running") ? `${subs.filter((x) => x.status === "running").length} laufen` : subs.length}
           render={(a) => (
             <div key={a.id} className="rd-sc-row static" data-tip={a.result ? a.result.slice(0, 300) : undefined}>
-              <Dot kind={a.status === "running" ? "g" : a.status === "failed" ? "r" : undefined} />
+              {a.status === "running" ? <Spinner /> : <Dot kind={a.status === "failed" ? "r" : undefined} />}
               <span className="rd-tr rd-sp">{a.title}</span>
               <span className="rd-sc-t">{a.status === "running" ? "läuft" : a.status === "failed" ? "Fehler" : "fertig"}</span>
             </div>
@@ -519,7 +519,7 @@ export function T3Side({ s, summary, items, status, host, work, workError, earli
           max={8}
           render={(x) => (
             <button key={x.id} type="button" className="rd-sc-row" onClick={() => onSession(x.id)}>
-              <Dot kind={x.state === "running" ? "g" : x.state === "waiting" || x.state === "replied" ? "b" : undefined} />
+              {x.state === "running" ? <Spinner /> : <Dot kind={x.state === "waiting" || x.state === "replied" ? "b" : undefined} />}
               <span className="rd-tr rd-sp">{x.title}</span>
               {x.harness.startsWith("t3") && <span className="rd-t3b">T3</span>}
             </button>

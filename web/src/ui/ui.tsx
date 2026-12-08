@@ -1,8 +1,9 @@
 // Redesign component set (features.redesign): the Bauteile of design/redesign/jeff-app-mockup.html v16 as
 // React components. Styles in components.css, tokens in tokens.css. Every class is prefixed rd- and lives
 // under the .rd root, so nothing here touches the current app.
-import { useEffect, useLayoutEffect, useRef, useState, type ButtonHTMLAttributes, type CSSProperties, type FormEvent, type InputHTMLAttributes, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ButtonHTMLAttributes, type CSSProperties, type FormEvent, type InputHTMLAttributes, type KeyboardEvent, type ReactNode } from "react";
 import { HugeiconsIcon } from "@hugeicons/react";
+import { createPortal } from "react-dom";
 import {
   Add01Icon, AudioWave01Icon, ClipboardIcon, MessageAdd01Icon, Archive01Icon, ArrowDown01Icon, ArrowLeft01Icon, ArrowRight01Icon, ArrowUp02Icon, BubbleChatIcon, Calendar01Icon,
   CalendarCheckIn01Icon, Cancel01Icon, CheckmarkCircle02Icon, Delete02Icon, Download01Icon, ExternalLinkIcon, File01Icon, GitBranchIcon,
@@ -10,9 +11,9 @@ import {
   Notification01Icon, PaintBoardIcon, PaperclipIcon, PencilEdit01Icon, PinIcon, PlayIcon, Refresh01Icon, ReplyIcon, Search01Icon,
   Settings01Icon, SidebarLeftIcon, SmileIcon, StopIcon, TerminalIcon, ThumbsDownIcon, ThumbsUpIcon, Tick02Icon, Ticket01Icon,
   UserMultipleIcon, WhatsappIcon, SidebarRightIcon, BrainIcon, Clock01Icon, MagicWand01Icon, UserGroupIcon,
-  MailReplyAll01Icon, ArrowTurnForwardIcon, PencilEdit02Icon, SparklesIcon, Upload01Icon, Image01Icon,
+  MailReplyAll01Icon, ArrowTurnForwardIcon, PencilEdit02Icon, SparklesIcon, Upload01Icon, Image01Icon, MicOff01Icon, CallEnd01Icon,
 } from "@hugeicons/core-free-icons";
-import { record, startLive, stopLive, useLive } from "../lib/gptlive.ts";
+import { liveStreams, record, startLive, stopLive, useLive } from "../lib/gptlive.ts";
 import { composerOf, dropOffer, editQuote, offerSender, quotesFor, replyToOffer, removeQuote, takeOffer, takeQuotes, useOffer, useQuotes, withQuotes } from "../lib/quotes.ts";
 import { clipToFile, shell, type ClipEntry, type ShellApi } from "../lib/api.ts";
 import { JAV } from "./jeffAvatar.ts";
@@ -81,6 +82,8 @@ export const ICON = {
   image: Image01Icon,
   clipboard: ClipboardIcon,
   wave: AudioWave01Icon,
+  micOff: MicOff01Icon,
+  hangup: CallEnd01Icon,
   quote: MessageAdd01Icon,
 } as const;
 export type IconName = keyof typeof ICON;
@@ -142,6 +145,16 @@ export function Field({ className, ...rest }: InputHTMLAttributes<HTMLInputEleme
 
 /* ---------- small things ---------- */
 export const Dot = ({ kind, style }: { kind?: "g" | "b" | "r"; style?: CSSProperties }) => <span className={cx("rd-dot", kind)} style={style} />;
+/** "Arbeitet": a small dashed ring that turns (pulses with reduced motion). Neutral ink, never blue (blue
+ *  means "needs you"). Only on the session that itself works; with `label` the word sits beside it. */
+export const Spinner = ({ size = 10, label, style }: { size?: number; label?: ReactNode; style?: CSSProperties }) => (
+  <span className={cx("rd-spin", label != null && "lbl")} style={style} role={label == null ? "img" : undefined} aria-label={label == null ? "arbeitet" : undefined}>
+    <svg width={size} height={size} viewBox="0 0 10 10" aria-hidden>
+      <circle cx="5" cy="5" r="4" />
+    </svg>
+    {label != null && <span className="rd-spin-l">{label}</span>}
+  </span>
+);
 export const WorkDot = ({ color }: { color?: string }) => <span className="rd-wdot" style={color ? ({ "--c": color } as CSSProperties) : undefined} />;
 export const Kbd = ({ children }: { children: ReactNode }) => <span className="rd-kbd">{children}</span>;
 /** A Bereich's mark: its logo when it has one (set in the Bereich's settings), else its colour block. A
@@ -480,7 +493,7 @@ export function Composer({
           ))}
         </div>
       )}
-      {liveHere && liveNow && <LivePanel s={liveNow} />}
+      {liveHere && liveNow && <LiveView s={liveNow} />}
       {above}
       {clip && clipOpen && <ClipPicker api={clip} canFiles={!!onFiles} onClose={() => (setClipOpen(false), ref.current?.focus())} onText={insert} onFiles={takeFiles} />}
       <div className={cx("rd-pill", lift && "lift", dict.rec && "rec", pillClass)}>
@@ -530,17 +543,197 @@ export function Composer({
 /** The composer that started the running GPT Live conversation (its panel shows there). */
 let liveOwner: string | null = null;
 
-/** The running conversation over the composer: what is happening, the last lines, and the way out. */
-function LivePanel({ s }: { s: NonNullable<ReturnType<typeof useLive>> }) {
-  const label = s.phase === "connecting" ? "Verbindet …" : s.phase === "asking" ? "Jeff denkt nach …" : s.phase === "error" ? (s.error ?? "Fehler") : s.phase === "ended" ? "Gespräch beendet" : "Hört zu";
+/* ---------- GPT Live: the look (gptlive.ts drives the call) ---------- */
+type LivePhase = NonNullable<ReturnType<typeof useLive>>["phase"];
+/** What the visualizer shows: the call's phase, or "speaking" while Jeff's voice is audible. */
+type VizState = LivePhase | "speaking";
+
+const media = (q: string) => (typeof window !== "undefined" ? window.matchMedia(q) : null);
+function useMedia(q: string) {
+  return useSyncExternalStore(
+    (f) => {
+      const m = media(q);
+      m?.addEventListener("change", f);
+      return () => m?.removeEventListener("change", f);
+    },
+    () => !!media(q)?.matches,
+  );
+}
+
+/** Mic muted in the running call (the fullscreen view's button); reset when a call ends. */
+let liveMuted = false;
+const BARS = 5;
+/** Bands from low to high, laid out so the strongest (lowest) sits in the middle. */
+const BAR_ORDER = [3, 1, 0, 2, 4];
+
+/**
+ * Levels of the call's audio, read through Web Audio analysers on the mic and on Jeff's voice (read-only:
+ * nothing is connected to the speakers). Writes each bar's level to its `--v`, every frame, without React;
+ * returns whether Jeff is speaking now.
+ */
+function useLiveLevels(phase: LivePhase, muted: boolean) {
+  const ref = useRef<HTMLSpanElement>(null);
+  const [speaking, setSpeaking] = useState(false);
+  const live = phase === "listening" || phase === "asking";
+  const asking = useRef(false);
+  asking.current = phase === "asking";
+  liveMuted = muted;
+  useEffect(() => {
+    if (!live) {
+      setSpeaking(false);
+      return;
+    }
+    const AC = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    if (!AC) return;
+    const ctx = new AC();
+    void ctx.resume().catch(() => {});
+    const taps = new Map<MediaStream, AnalyserNode>();
+    const tap = (st: MediaStream | null) => {
+      if (!st || !st.getAudioTracks().length) return null;
+      let a = taps.get(st);
+      if (!a) {
+        try {
+          a = ctx.createAnalyser();
+          a.fftSize = 256;
+          a.smoothingTimeConstant = 0.72;
+          ctx.createMediaStreamSource(st).connect(a);
+          taps.set(st, a);
+        } catch {
+          return null;
+        }
+      }
+      return a;
+    };
+    const buf = new Uint8Array(128);
+    const zero = new Array<number>(BARS).fill(0);
+    // Speech lives roughly in bins 2..40 (~350 Hz to 7.5 kHz at 48 kHz); five bands across it.
+    const bands = (a: AnalyserNode | null) => {
+      if (!a) return zero;
+      a.getByteFrequencyData(buf);
+      const out: number[] = [];
+      const lo = 2;
+      const w = (40 - lo) / BARS;
+      for (let b = 0; b < BARS; b++) {
+        let sum = 0;
+        const from = Math.floor(lo + b * w);
+        const to = Math.floor(lo + (b + 1) * w);
+        for (let k = from; k < to; k++) sum += buf[k];
+        const v = sum / (to - from) / 255;
+        out.push(Math.min(1, Math.max(0, (v - 0.15) * 1.6)));
+      }
+      return out;
+    };
+    let raf = 0;
+    let said = false;
+    let heardAt = 0;
+    const tick = (t: number) => {
+      raf = requestAnimationFrame(tick);
+      const { mic, remote } = liveStreams();
+      mic?.getAudioTracks().forEach((tr) => tr.enabled === liveMuted && (tr.enabled = !liveMuted));
+      const r = bands(tap(remote));
+      const loud = r.reduce((x, y) => x + y, 0) / BARS;
+      if (loud > 0.05) {
+        heardAt = t;
+        if (!said) (said = true), setSpeaking(true);
+      } else if (said && t - heardAt > 450) (said = false), setSpeaking(false);
+      // Thinking: flat bars under the sweep; listening: Alex's level (none while muted).
+      const show = said ? r : liveMuted || asking.current ? zero : bands(tap(mic));
+      const el = ref.current;
+      if (el) for (let i = 0; i < el.children.length; i++) (el.children[i] as HTMLElement).style.setProperty("--v", show[BAR_ORDER[i % BARS]].toFixed(3));
+    };
+    raf = requestAnimationFrame(tick);
+    return () => {
+      cancelAnimationFrame(raf);
+      const el = ref.current;
+      if (el) for (const c of Array.from(el.children)) (c as HTMLElement).style.removeProperty("--v");
+      void ctx.close().catch(() => {});
+    };
+  }, [live]);
+  return { ref, speaking };
+}
+
+/** Five bars in the manner of a voice agent's visualizer: a sweep while connecting or thinking, the
+ *  live level while listening (Alex) or speaking (Jeff), flat when the call is over. */
+function LiveBars({ state, big, barsRef }: { state: VizState; big?: boolean; barsRef: React.RefObject<HTMLSpanElement | null> }) {
+  return (
+    <span ref={barsRef} className={cx("rd-viz", big && "lg")} data-state={state} aria-hidden="true">
+      {Array.from({ length: BARS }, (_, i) => (
+        <i key={i} style={{ "--i": i } as CSSProperties} />
+      ))}
+    </span>
+  );
+}
+
+const liveLabel = (s: NonNullable<ReturnType<typeof useLive>>, speaking: boolean, muted: boolean) =>
+  s.phase === "connecting"
+    ? "Verbindet …"
+    : s.phase === "error"
+      ? (s.error ?? "Fehler")
+      : s.phase === "ended"
+        ? "Gespräch beendet"
+        : speaking
+          ? "Jeff spricht"
+          : s.phase === "asking"
+            ? "Jeff denkt nach …"
+            : muted
+              ? "Stumm"
+              : "Hört zu";
+
+/** The running conversation: over the composer on a desk, fullscreen on a phone or touch screen. */
+function LiveView({ s }: { s: NonNullable<ReturnType<typeof useLive>> }) {
+  const full = useMedia("(max-width: 640px), (pointer: coarse)");
+  const [muted, setMuted] = useState(false);
+  const { ref, speaking } = useLiveLevels(s.phase, muted);
+  const over = s.phase === "error" || s.phase === "ended";
+  useEffect(() => () => void (liveMuted = false), []);
+  const state: VizState = speaking && !over ? "speaking" : s.phase;
+  const label = liveLabel(s, speaking, muted);
+  if (full) {
+    const root = document.querySelector(".rd-root");
+    const view = (
+      <div className={cx("rd-livefs", s.phase)} role="dialog" aria-modal="true" aria-label="GPT Live">
+        <div className="rd-livefs-top">GPT Live</div>
+        <div className="rd-livefs-mid">
+          <LiveBars state={state} big barsRef={ref} />
+          <p className="rd-livefs-l" role="status" aria-live="polite">
+            {label}
+          </p>
+        </div>
+        <div className="rd-livefs-t">
+          {s.lines.slice(-4).map((l, k) => (
+            <p key={k} className={l.who}>
+              <b>{l.who === "du" ? "Du" : "Jeff"}</b> {l.text}
+            </p>
+          ))}
+        </div>
+        <div className="rd-livefs-bar">
+          {over ? (
+            <button type="button" className="rd-livefs-btn" onClick={() => stopLive()} aria-label="Schließen">
+              <Icon name="x" size={24} />
+            </button>
+          ) : (
+            <>
+              <button type="button" className={cx("rd-livefs-btn", muted && "on")} onClick={() => setMuted(!muted)} aria-pressed={muted} aria-label={muted ? "Mikrofon an" : "Mikrofon stumm"}>
+                <Icon name={muted ? "micOff" : "mic"} size={24} />
+              </button>
+              <button type="button" className="rd-livefs-btn end" onClick={() => stopLive()} aria-label="Auflegen">
+                <Icon name="hangup" size={28} />
+              </button>
+            </>
+          )}
+        </div>
+      </div>
+    );
+    return root ? createPortal(view, root) : view;
+  }
   return (
     <div className={cx("rd-live", s.phase)} role="status" aria-live="polite">
       <div className="rd-live-h">
-        <span className="rd-live-dot" aria-hidden="true" />
+        <LiveBars state={state} barsRef={ref} />
         <span className="rd-live-l">GPT Live · {label}</span>
         <span className="rd-sp" />
         <button type="button" className="rd-live-x" onClick={() => stopLive()}>
-          {s.phase === "error" || s.phase === "ended" ? "Schließen" : "Beenden"}
+          {over ? "Schließen" : "Beenden"}
         </button>
       </div>
       {s.lines.length > 0 && (

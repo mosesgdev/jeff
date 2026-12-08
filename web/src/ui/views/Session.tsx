@@ -12,7 +12,7 @@ import { info } from "../eingang/store.ts";
 import { useStickToBottom } from "../../lib/stick.ts";
 import type { AreaLook } from "../areas.ts";
 import type { Item } from "../eingang/model.ts";
-import { Button, Composer, Dot, Icon, IconButton, JeffAvatar, Logo, Swatch, type JeffMode } from "../ui.tsx";
+import { Button, Composer, Dot, Spinner, Icon, IconButton, JeffAvatar, Logo, Swatch, type JeffMode } from "../ui.tsx";
 import { Ask } from "./chat/Ask.tsx";
 import { JumpContext, MediaSrcContext, ZoomImg, type Jump } from "./chat/Rich.tsx";
 import { AgentTurn, SteerTag } from "./chat/Turn.tsx";
@@ -71,9 +71,8 @@ function State({ s }: { s: Session }) {
     );
   if (s.state === "running")
     return (
-      <span className="rd-row" style={{ gap: 6, fontSize: 12.5, color: "var(--green)" }}>
-        <Dot kind="g" />
-        Läuft
+      <span className="rd-row" style={{ fontSize: 12.5 }}>
+        <Spinner label="Arbeitet" style={{ fontSize: 12.5 }} />
       </span>
     );
   return (

@@ -290,6 +290,21 @@ body.shell-mac .rd .rd-rail .rd-rpill::after {
   height: 7px;
   box-shadow: none;
 }
+/* A working Bereich: the turning ring on a small disc of the rail's colour. */
+.rd .rd-rdot.run,
+.rd .rd-swq.round > .rd-rdot.run {
+  display: grid;
+  place-items: center;
+  width: 10px;
+  height: 10px;
+  top: -4px;
+  right: -4px;
+  background: var(--raise);
+  box-shadow: none;
+}
+.rd .rd-rdot.run .rd-spin {
+  color: var(--ink2);
+}
 .rd .rd-rdot.b {
   background: var(--blue);
 }
