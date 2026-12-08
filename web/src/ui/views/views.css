@@ -1624,3 +1624,25 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
   font-size: 13.5px;
   color: var(--ink2);
 }
+
+/* the narrow list beside a session, by project */
+.rd .rd-pgroup {
+  display: flex;
+  flex-direction: column;
+}
+.rd .rd-pgroup + .rd-pgroup {
+  margin-top: 14px;
+}
+.rd .rd-pgroup-h {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 24px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--ink3);
+}
+.rd .rd-pgroup-n {
+  font: 11px var(--f-mono);
+  color: var(--ink4);
+}

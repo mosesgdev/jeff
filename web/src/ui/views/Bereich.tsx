@@ -138,37 +138,7 @@ export function Bereich({ area, areas, sessions, agent, fromEingang, onSession, 
       info(e instanceof Error ? e.message : String(e));
     }
   };
-  return (
-    <div className={"rd-pad" + (narrow ? " rd-narrow" : "")}>
-      <div className="rd-row" style={{ gap: 12 }}>
-        {area.logo ? <Swatch color={area.color} logo={area.logo} size={24} /> : <span className="rd-swq" style={{ background: area.color, width: 14, height: 14 }} />}
-        <h1 className="rd-h1">{area.name}</h1>
-      </div>
-      <p style={{ fontSize: 13, color: "var(--ink3)", marginTop: 8 }}>{sub}</p>
-      <div className="rd-bscroll">
-      {need.length > 0 && !narrow && (
-        <div className="rd-need">
-          <span className="rd-lbl" style={{ paddingBottom: 4 }}>
-            Braucht dich
-          </span>
-          {need.map((x) => (
-            <Fragment key={x.id}>
-              <NeedRow s={x} agent={agent} area={overview && x.area ? areas.find((a) => a.id === x.area) : undefined} onOpen={() => onSession(x.id)} onMenu={(e) => ctx.show(e, menu(x))} />
-              <Kids kids={kidsOf(x.id)} open={open} onOpen={onSession} onMenu={(e, k) => ctx.show(e, menu(k))} />
-            </Fragment>
-          ))}
-        </div>
-      )}
-      <div className="rd-col" style={{ marginTop: 32 }}>
-        <span className="rd-lbl" style={{ paddingBottom: 4 }}>
-          Läuft
-        </span>
-        {!run.length && !(narrow && need.length) && (
-          <p className="rd-i3" style={{ fontSize: 13.5, padding: "8px 0" }}>
-            {need.length ? "Sonst läuft gerade nichts." : `Noch keine Sessions. Schreib ${agent}, womit er anfangen soll.`}
-          </p>
-        )}
-        {[...(narrow ? need : []), ...run].map((s) => (
+  const row = (s: Session) => (
           <Fragment key={s.id}>
           <button type="button" className={"rd-run" + (s.id === open ? " on" : "")} aria-current={s.id === open || undefined} onClick={() => onSession(s.id)} onContextMenu={(e) => ctx.show(e, menu(s))}>
             <Dot kind={s.state === "waiting" || s.state === "replied" ? "b" : "g"} />
@@ -193,7 +163,64 @@ export function Bereich({ area, areas, sessions, agent, fromEingang, onSession, 
           </button>
           <Kids kids={kidsOf(s.id)} open={open} onOpen={onSession} onMenu={(e, k) => ctx.show(e, menu(k))} />
           </Fragment>
-        ))}
+  );
+  // Beside an open session: everything that runs or waits, by project (repo, "Kein Projekt", else the
+  // Bereich or Jeff), newest work first in each and the most recently active project on top.
+  const projectOf = (s: Session) => s.where ?? (s.area ? areas.find((a) => a.id === s.area)?.name : undefined) ?? agent;
+  const groups = (() => {
+    const by = new Map<string, Session[]>();
+    for (const s of [...need, ...run]) by.set(projectOf(s), [...(by.get(projectOf(s)) ?? []), s]);
+    return [...by.entries()]
+      .map(([name, list]) => {
+        const a = areas.find((x) => x.name === name && x.logo);
+        return { name, list: list.sort((x, y) => activeOf(y) - activeOf(x)), logo: a ? { color: a.color, logo: a.logo! } : null };
+      })
+      .sort((x, y) => activeOf(y.list[0]) - activeOf(x.list[0]));
+  })();
+  return (
+    <div className={"rd-pad" + (narrow ? " rd-narrow" : "")}>
+      <div className="rd-row" style={{ gap: 12 }}>
+        {area.logo ? <Swatch color={area.color} logo={area.logo} size={24} /> : <span className="rd-swq" style={{ background: area.color, width: 14, height: 14 }} />}
+        <h1 className="rd-h1">{area.name}</h1>
+      </div>
+      <p style={{ fontSize: 13, color: "var(--ink3)", marginTop: 8 }}>{sub}</p>
+      <div className="rd-bscroll">
+      {need.length > 0 && !narrow && (
+        <div className="rd-need">
+          <span className="rd-lbl" style={{ paddingBottom: 4 }}>
+            Braucht dich
+          </span>
+          {need.map((x) => (
+            <Fragment key={x.id}>
+              <NeedRow s={x} agent={agent} area={overview && x.area ? areas.find((a) => a.id === x.area) : undefined} onOpen={() => onSession(x.id)} onMenu={(e) => ctx.show(e, menu(x))} />
+              <Kids kids={kidsOf(x.id)} open={open} onOpen={onSession} onMenu={(e, k) => ctx.show(e, menu(k))} />
+            </Fragment>
+          ))}
+        </div>
+      )}
+      <div className="rd-col" style={{ marginTop: 32 }}>
+        {!narrow && (
+          <span className="rd-lbl" style={{ paddingBottom: 4 }}>
+            Läuft
+          </span>
+        )}
+        {!run.length && !(narrow && need.length) && (
+          <p className="rd-i3" style={{ fontSize: 13.5, padding: "8px 0" }}>
+            {need.length ? "Sonst läuft gerade nichts." : `Noch keine Sessions. Schreib ${agent}, womit er anfangen soll.`}
+          </p>
+        )}
+        {narrow
+          ? groups.map((g) => (
+              <div key={g.name} className="rd-pgroup">
+                <span className="rd-pgroup-h" title={g.name}>
+                  {g.logo && <Swatch color={g.logo.color} logo={g.logo.logo} size={12} />}
+                  <span className="rd-tr">{g.name}</span>
+                  <span className="rd-pgroup-n">{g.list.length}</span>
+                </span>
+                {g.list.map(row)}
+              </div>
+            ))
+          : run.map(row)}
       </div>
       {done.length > 0 && (
         <>
