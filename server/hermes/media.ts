@@ -43,11 +43,11 @@ export const insideRoots = (p: string) => HERMES_CACHE.test(p) || under(p, ARTIF
 export type MediaCheck = { ok: true; path: string; type: string; size: number; mtime: number } | { ok: false; status: 403 | 404 };
 
 /** A Content-Disposition value: an ASCII fallback name (Node refuses other header bytes) plus the real name. */
-export const disposition = (name: string) => `attachment; filename="${name.replace(/[^\x20-\x7e]/g, "_").replace(/["\\]/g, "") || "datei"}"; filename*=UTF-8''${encodeURIComponent(name)}`;
+export const disposition = (name: string) => `attachment; filename="${name.replace(/[^\x20-\x7e]/g, "_").replace(/["\\]/g, "") || "datei"}"; filename*=UTF-8''${encodeURIComponent(name).replace(/['()*]/g, (c) => "%" + c.charCodeAt(0).toString(16).toUpperCase())}`;
 
 /** The one check for serving a file by path. 403: outside the roots (also after following links), key
- *  material, or a type Jeff does not serve; 404: inside, but not there or not a file. The lexical check runs
- *  first, so "/root/../etc/passwd" is refused before anything on disk is touched. */
+ *  material, or a type Jeff does not serve; 404: inside, but not there or not a file. The path is resolved
+ *  first ("/root/../etc/passwd" is /etc/passwd), and both it and its real place (after links) are checked. */
 export async function checkMedia(raw: string): Promise<MediaCheck> {
   if (!raw.startsWith("/") || raw.includes("\0")) return { ok: false, status: 403 };
   const plain = resolve(raw);

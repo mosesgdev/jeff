@@ -49,8 +49,16 @@ export function useArtifactInfo(path: string, src: ArtSrc, fixed?: ArtState): Ar
   useEffect(() => {
     if (fixed !== undefined || !url) return;
     let live = true;
-    void loadInfo(url).then((x) => live && setSt(x));
-    return () => void (live = false);
+    let t: number | undefined;
+    // A file not there yet (the agent may still be writing it): ask again every 10 s, a minute long.
+    const ask = (n: number, fresh: boolean) =>
+      void loadInfo(url, fresh).then((x) => {
+        if (!live) return;
+        setSt(x);
+        if (x === "missing" && n < 6) t = window.setTimeout(() => ask(n + 1, true), 10_000);
+      });
+    ask(0, false);
+    return () => void ((live = false), window.clearTimeout(t));
   }, [url, fixed]);
   return fixed !== undefined ? fixed : st;
 }
