@@ -370,6 +370,19 @@ export function t3Adapter(opts: T3Options = {}): SessionAdapter {
   function followLive(native: string, emit: (e: SessionEvent) => void): () => void {
     const requests = new Map<string, Json>();
     const raw = new Map<string, Json>(); // turn items by id, to rebuild one when its request changes
+    // Queued messages: a run waiting its turn (status "queued"), its text in the user message it names.
+    const runs = new Map<string, Json>();
+    const texts = new Map<string, string>();
+    const shown = new Set<string>();
+    const queued = (r: Json): SessionItem | null => {
+      const text = texts.get(r.userMessageId);
+      return r.status === "queued" && text != null ? { id: `queued:${r.id}`, kind: "queued", run: r.id, text, position: r.queuePosition ?? r.ordinal ?? 0, status: "queued", at: ms(r.requestedAt) } : null;
+    };
+    const runChanged = (r: Json) => {
+      const it = queued(r);
+      if (it) (shown.add(r.id), emit({ type: "item", item: it }));
+      else if (shown.delete(r.id)) emit({ type: "item", item: { id: `queued:${r.id}`, kind: "queued", run: r.id, text: "", position: 0, status: "gone", at: 0 } });
+    };
     const self = () => {
       const t = threads.get(native);
       return t ? summary(t) : null;
@@ -379,6 +392,11 @@ export function t3Adapter(opts: T3Options = {}): SessionAdapter {
         const p = v.projection;
         requests.clear();
         raw.clear();
+        runs.clear();
+        texts.clear();
+        shown.clear();
+        for (const m of p.messages ?? []) if (m.role === "user") texts.set(m.id, String(m.text ?? ""));
+        for (const r of p.runs ?? []) runs.set(r.id, r);
         for (const r of p.runtimeRequests ?? []) requests.set(r.id, r);
         const rows = [...(p.visibleTurnItems ?? [])].sort((a: Json, b: Json) => a.position - b.position);
         const items: SessionItem[] = [];
@@ -388,6 +406,10 @@ export function t3Adapter(opts: T3Options = {}): SessionAdapter {
           const it = toItem(row.item, requests);
           if (it) items.push(it);
         }
+        for (const r of runs.values()) {
+          const it = queued(r);
+          if (it) (shown.add(r.id), items.push(it));
+        }
         emit({ type: "snapshot", session: self(), items, live: true, more: !!v.hasMoreHistory });
       } else if (v.kind === "event") {
         const e = v.event;
@@ -395,6 +417,12 @@ export function t3Adapter(opts: T3Options = {}): SessionAdapter {
           raw.set(e.payload.id, e.payload);
           const it = toItem(e.payload, requests);
           if (it) emit({ type: "item", item: it });
+        } else if ((e.type === "run.created" || e.type === "run.updated") && e.payload?.threadId === native) {
+          runs.set(e.payload.id, e.payload);
+          runChanged(e.payload);
+        } else if (e.type === "message.updated" && e.payload?.threadId === native && e.payload.role === "user") {
+          texts.set(e.payload.id, String(e.payload.text ?? ""));
+          for (const r of runs.values()) if (r.userMessageId === e.payload.id) runChanged(r);
         } else if (e.type === "runtime-request.updated") {
           requests.set(e.payload.id, e.payload);
           for (const i of raw.values()) {
@@ -502,6 +530,9 @@ export function t3Adapter(opts: T3Options = {}): SessionAdapter {
         : null;
       if (!cmd) throw new Error("unbekannte Aktion");
       await call("orchestration.dispatchCommand", cmd);
+    },
+    async unqueue(native, run) {
+      await call("orchestration.dispatchCommand", { type: "queued-run.cancel", commandId: randomUUID(), threadId: native, runId: run });
     },
     async secret(native, item, answer) {
       // T3 keeps the value in its own secret store and hands the agent only a one-use reference.

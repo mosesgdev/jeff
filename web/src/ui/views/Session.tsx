@@ -19,7 +19,7 @@ import { AgentTurn, SteerTag } from "./chat/Turn.tsx";
 import "./chat/chat.css";
 import { harnessLabel, isT3, sessionMenu } from "./Bereich.tsx";
 import { choicesIn, withoutChoices, type TextAsk } from "../../lib/choices.ts";
-import { answerSecretT3, approveT3, respondT3, useT3Session, useT3Work, type SecretVault, type T3Question, type T3Secret } from "../../lib/t3.ts";
+import { unqueueT3, answerSecretT3, approveT3, respondT3, useT3Session, useT3Work, type SecretVault, type T3Question, type T3Secret } from "../../lib/t3.ts";
 import { useSessionAgents } from "../../lib/context.ts";
 import { SessionSide, T3Side, teamOf, type SessionFile, type TeamRow } from "./Side.tsx";
 import { SessionPane, usePanes } from "./SessionPane.tsx";
@@ -377,6 +377,20 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
                       Ablehnen
                     </Button>
                   </div>
+                </div>
+              )}
+              {t3s && t3s.queued.length > 0 && (
+                <div className="rd-queue" aria-label="Warteschlange">
+                  <span className="rd-lbl">{t3s.queued.length === 1 ? "Wartet, bis T3 fertig ist" : `${t3s.queued.length} Nachrichten warten, bis T3 fertig ist`}</span>
+                  {t3s.queued.map((q, i) => (
+                    <div key={q.id} className="rd-queue-row">
+                      <span className="rd-queue-n">{i + 1}</span>
+                      <span className="rd-queue-t" title={q.text}>{q.text}</span>
+                      <Button size="sm" variant="quiet" onClick={() => run(unqueueT3(id, q.run))}>
+                        Zurückziehen
+                      </Button>
+                    </div>
+                  ))}
                 </div>
               )}
               {(err || chat?.error) && <p className="rd-ses-err">{err || chat?.error}</p>}

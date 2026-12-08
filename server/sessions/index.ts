@@ -676,6 +676,15 @@ export function sessionRoutes() {
     return { ok: true, ...r };
   });
 
+  /** A queued message withdrawn before T3 got to it. */
+  route("POST", "/api/sessions/:id/unqueue", async (req) => {
+    const { s, h } = byId(req.params.id);
+    if (!(h instanceof T3Harness)) throw new HttpError(400, "keine T3-Session");
+    const b = await req.body();
+    await h.unqueue(s.native, need(b.run, "run"));
+    return { ok: true };
+  });
+
   /** A T3 approval answered from Jeff. */
   route("POST", "/api/sessions/:id/approve", async (req) => {
     const { s, h } = byId(req.params.id);

@@ -222,6 +222,11 @@ export class T3Harness implements Harness {
     await this.post("/respond", { id: native, request, answers });
   }
 
+  /** Withdraws a message still waiting in the thread's queue. */
+  async unqueue(native: string, run: string) {
+    await this.post("/unqueue", { id: native, run });
+  }
+
   /** Keeps T3's own view in step with Jeff's (done = settled, archived, seen). */
   async act(native: string, a: SessionAct) {
     await this.post("/act", { id: native, ...a });

@@ -109,6 +109,14 @@ export async function serveSessions(api: SessionsApi, base: string, req: Incomin
       req.on("close", off);
       return true;
     }
+    if (req.method === "POST" && sub === "/unqueue") {
+      const body = await readBody(req);
+      const t = find(body.id);
+      if (!t) return json(res, 404, { error: "Session nicht gefunden" }), true;
+      if (!t.a.unqueue || typeof body.run !== "string" || !body.run) return json(res, 400, { error: "run fehlt" }), true;
+      await t.a.unqueue(t.native, body.run);
+      return json(res, 200, { ok: true }), true;
+    }
     if (req.method === "POST" && sub === "/act") {
       const body = await readBody(req);
       const t = find(body.id);

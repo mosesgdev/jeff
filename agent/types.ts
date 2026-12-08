@@ -60,7 +60,9 @@ export type SessionItem =
   | { id: string; kind: "approval"; request: string; prompt: string; reason?: string; status: "pending" | "allowed" | "denied" | "closed"; at: number }
   | { id: string; kind: "question"; request: string; questions: string[]; prompts?: QuestionPrompt[]; answers?: Record<string, string>; status: "pending" | "closed"; at: number }
   | { id: string; kind: "secret"; label: string; reason: string; url?: string; placeholder?: string; fields?: SecretField[]; status: "pending" | "saved" | "declined" | "cancelled"; at: number }
-  | { id: string; kind: "notice"; level: "info" | "error"; text: string; at: number };
+  | { id: string; kind: "notice"; level: "info" | "error"; text: string; at: number }
+  /** A message Alex sent while a turn ran: waits for its turn (T3: a queued run). "gone" = started or withdrawn. */
+  | { id: string; kind: "queued"; run: string; text: string; position: number; status: "queued" | "gone"; at: number };
 
 /** One input of a secret card with several values. `secret: false` shows what is typed (an email, a user name). */
 export interface SecretField {
@@ -104,6 +106,8 @@ export interface SessionAdapter {
   act?(id: string, action: SessionAct): Promise<void>;
   /** Answers a secret card (item = the card's id in the transcript). */
   secret?(id: string, item: string, answer: SecretAnswer): Promise<void>;
+  /** Withdraws a message that still waits in the queue. */
+  unqueue?(id: string, run: string): Promise<void>;
   /** Stops the running turn. */
   stop(id: string): Promise<void>;
   /** True while the adapter has its live connection (false = polling fallback). */

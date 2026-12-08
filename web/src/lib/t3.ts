@@ -15,7 +15,8 @@ export type T3Item =
   | { id: string; kind: "approval"; request: string; prompt: string; reason?: string; status: "pending" | "allowed" | "denied" | "closed"; at: number }
   | { id: string; kind: "question"; request: string; questions: string[]; prompts?: T3Prompt[]; answers?: Record<string, string>; status: "pending" | "closed"; at: number }
   | { id: string; kind: "secret"; label: string; reason: string; url?: string; placeholder?: string; fields?: { name: string; label: string; placeholder?: string; secret?: boolean }[]; status: "pending" | "saved" | "declined" | "cancelled"; at: number }
-  | { id: string; kind: "notice"; level: "info" | "error"; text: string; at: number };
+  | { id: string; kind: "notice"; level: "info" | "error"; text: string; at: number }
+  | { id: string; kind: "queued"; run: string; text: string; position: number; status: "queued" | "gone"; at: number };
 type T3Event = { type: "snapshot"; session: T3Summary | null; items: T3Item[]; live: boolean } | { type: "item"; item: T3Item } | { type: "session"; session: T3Summary } | { type: "live"; live: boolean };
 
 export type T3Work = { cwd: string | null; branch: string | null; base: string | null; files: { path: string; add: number; del: number; status: string }[]; add: number; del: number; untracked: number; pr: { number: number; url: string; state: string; draft: boolean; checks: "pass" | "fail" | "pending" | null } | null };
@@ -61,7 +62,8 @@ export function toMsgs(items: T3Item[]): ChatMsg[] {
 
 export type T3Question = Extract<T3Item, { kind: "question" }>;
 export type T3Secret = Extract<T3Item, { kind: "secret" }>;
-export type T3Session = { chat: Chat; summary: T3Summary | null; items: T3Item[]; live: boolean; approval: Extract<T3Item, { kind: "approval" }> | null; question: T3Question | null; secret: T3Secret | null };
+export type T3Queued = Extract<T3Item, { kind: "queued" }>;
+export type T3Session = { queued: T3Queued[]; chat: Chat; summary: T3Summary | null; items: T3Item[]; live: boolean; approval: Extract<T3Item, { kind: "approval" }> | null; question: T3Question | null; secret: T3Secret | null };
 
 export function useT3Session(id: string | null): T3Session | null {
   const [snap, setSnap] = useState<{ summary: T3Summary | null; items: T3Item[]; live: boolean; loaded: boolean; error: string | null }>({ summary: null, items: [], live: false, loaded: false, error: null });
@@ -124,7 +126,8 @@ export function useT3Session(id: string | null): T3Session | null {
     };
     const question = (snap.items.filter((x) => x.kind === "question" && x.status === "pending").pop() as T3Question | undefined) ?? null;
     const secret = (snap.items.filter((x) => x.kind === "secret" && x.status === "pending").pop() as T3Secret | undefined) ?? null;
-    return { chat, summary: snap.summary, items: snap.items, live: snap.live, approval, question, secret };
+    const queued = (snap.items.filter((x) => x.kind === "queued" && x.status === "queued") as T3Queued[]).sort((a, b) => a.position - b.position);
+    return { queued, chat, summary: snap.summary, items: snap.items, live: snap.live, approval, question, secret };
   }, [id, snap]);
 }
 
@@ -152,3 +155,5 @@ export const approveT3 = (id: string, request: string, decision: "allow" | "deny
 export type SecretVault = { title: string; note?: string; fields?: { name: string; label: string; secret?: boolean }[] };
 export const answerSecretT3 = (id: string, item: string, answer: { secret: string } | { values: Record<string, string> } | { decline: true }, vault?: SecretVault) =>
   post<{ ok: true; vault?: { id: string } | { error: string } }>(`/api/sessions/${encodeURIComponent(id)}/secret`, { item, answer, ...(vault ? { vault } : {}) });
+/** Withdraws a message that still waits in a T3 thread's queue. */
+export const unqueueT3 = (id: string, run: string) => post(`/api/sessions/${encodeURIComponent(id)}/unqueue`, { run });
