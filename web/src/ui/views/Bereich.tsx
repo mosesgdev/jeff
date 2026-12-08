@@ -161,7 +161,7 @@ export function Bereich({ area, areas, sessions, agent, fromEingang, onSession, 
               {since(activeOf(s))}
             </span>
           </button>
-          <Kids kids={kidsOf(s.id)} open={open} onOpen={onSession} onMenu={(e, k) => ctx.show(e, menu(k))} />
+          <Kids kids={kidsOf(s.id)} open={open} narrow={narrow} onOpen={onSession} onMenu={(e, k) => ctx.show(e, menu(k))} />
           </Fragment>
   );
   // Beside an open session: everything that runs or waits, by project (repo, "Kein Projekt", else the
@@ -224,7 +224,7 @@ export function Bereich({ area, areas, sessions, agent, fromEingang, onSession, 
       </div>
       {done.length > 0 && (
         <>
-          <button type="button" className="rd-row rd-qlink" style={{ marginTop: 20, gap: 6, fontSize: 12.5, width: "max-content" }} onClick={() => setDoneOpen(!doneOpen)} aria-expanded={doneOpen}>
+          <button type="button" className="rd-row rd-qlink" style={{ display: "flex", marginTop: 20, gap: 6, fontSize: 12.5, width: "max-content" }} onClick={() => setDoneOpen(!doneOpen)} aria-expanded={doneOpen}>
             <span>{done.length} erledigt</span>
             <Icon name={doneOpen ? "down" : "right"} size={12} />
           </button>
@@ -245,7 +245,7 @@ export function Bereich({ area, areas, sessions, agent, fromEingang, onSession, 
       )}
       {archived.length > 0 && (
         <>
-          <button type="button" className="rd-row rd-qlink" style={{ marginTop: 12, gap: 6, fontSize: 12.5, width: "max-content" }} onClick={() => setArchOpen(!archOpen)} aria-expanded={archOpen}>
+          <button type="button" className="rd-row rd-qlink" style={{ display: "flex", marginTop: 12, gap: 6, fontSize: 12.5, width: "max-content" }} onClick={() => setArchOpen(!archOpen)} aria-expanded={archOpen}>
             <span>{archived.length} archiviert</span>
             <Icon name={archOpen ? "down" : "right"} size={12} />
           </button>
@@ -384,7 +384,8 @@ function HarnessPick({ areas, scratch, value, onChange }: { areas: AreaLook[]; s
 const KID_STATE: Record<Session["state"], string> = { idle: "bereit", running: "läuft", waiting: "wartet auf dich", replied: "fertig, beim Orchestrator", done: "erledigt", failed: "hängt fest" };
 
 /** The sessions one session started (its workers), indented under it: state, title, PR or last line. */
-function Kids({ kids, open, onOpen, onMenu }: { kids: Session[]; open?: string | null; onOpen: (id: string) => void; onMenu: (e: React.MouseEvent, s: Session) => void }) {
+/** `narrow`: the column beside a session, where a child shows only its title and time. */
+function Kids({ kids, open, narrow, onOpen, onMenu }: { kids: Session[]; open?: string | null; narrow?: boolean; onOpen: (id: string) => void; onMenu: (e: React.MouseEvent, s: Session) => void }) {
   if (!kids.length) return null;
   return (
     <div className="rd-kids" role="group" aria-label="Unter-Sessions">
@@ -392,14 +393,14 @@ function Kids({ kids, open, onOpen, onMenu }: { kids: Session[]; open?: string |
         <button key={k.id} type="button" className={"rd-run rd-kid" + (k.id === open ? " on" : "")} aria-current={k.id === open || undefined} onClick={() => onOpen(k.id)} onContextMenu={(e) => onMenu(e, k)}>
           <span className="rd-kidline" aria-hidden />
           {k.state === "done" || k.state === "failed" ? <Icon name={k.state === "failed" ? "x" : "check"} size={12} /> : <Dot kind={k.state === "waiting" ? "b" : k.state === "replied" ? undefined : "g"} />}
-          {isT3(k) && <span className="rd-t3b">T3</span>}
-          <span className="rd-tr" style={{ flex: "none", maxWidth: 240 }}>{k.title}</span>
-          <span className="rd-tr rd-sp rd-i3" style={{ fontSize: 12.5 }}>
+          {isT3(k) && !narrow && <span className="rd-t3b">T3</span>}
+          <span className={"rd-tr" + (narrow ? " rd-sp" : "")} style={narrow ? { fontSize: 13 } : { flex: "none", maxWidth: 240 }} title={k.title}>{k.title}</span>
+          {!narrow && <span className="rd-tr rd-sp rd-i3" style={{ fontSize: 12.5 }}>
             {k.side ? `Side-Chat · ${k.state === "replied" ? "hat geantwortet" : KID_STATE[k.state]}` : KID_STATE[k.state]}
             {k.note ? ` · ${k.note}` : ""}
-          </span>
-          <span className="rd-mono rd-i4" style={{ fontSize: 11.5, flex: "none", width: 42, textAlign: "right" }}>
-            {hhmm(k.updatedAt)}
+          </span>}
+          <span className="rd-ntime" title={fullTime(activeOf(k))}>
+            {since(activeOf(k))}
           </span>
         </button>
       ))}
