@@ -440,12 +440,13 @@ export function startSessions() {
     const t3 = new T3Harness(host);
     const mine = Object.values(file.value.sessions).filter((s) => s.harness === t3.id).map((s) => s.native);
     t3.bind((n, p) => fromHarness(t3.id, n, p), mine, (native, x) => {
-      // Only threads in a Bereich's repository (config areas[].t3.folder on this host) come into Jeff.
+      // Threads in a Bereich's repository (config areas[].t3.folder on this host) go to that Bereich; T3's
+      // "No project" threads (its scratch folder, ~/.t3/scratch) come in without one, onto Jeff's own page.
       const a = config().areas.find((y) => y.t3?.host === host.id && y.t3.folder.replace(/\/$/, "") === x.folder.replace(/\/$/, ""));
-      if (!a) return false;
+      if (!a && !/\/\.t3\/scratch\/?$/.test(x.folder)) return false;
       const id = sessionKey(t3.id, native);
       if (file.value.sessions[id]) return true;
-      file.update((v) => (v.sessions[id] = { id, harness: t3.id, native, area: a.id, title: x.title, state: x.state, stateAt: x.updatedAt, preview: x.preview ? cleanLine(x.preview) : undefined, item: null, buzz: null, createdAt: x.updatedAt, updatedAt: x.updatedAt }));
+      file.update((v) => (v.sessions[id] = { id, harness: t3.id, native, area: a?.id ?? null, title: x.title, state: x.state, stateAt: x.updatedAt, preview: x.preview ? cleanLine(x.preview) : undefined, item: null, buzz: null, createdAt: x.updatedAt, updatedAt: x.updatedAt }));
       publish({ t: "session.changed", session: file.value.sessions[id] });
       return true;
     });
