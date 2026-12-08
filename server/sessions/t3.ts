@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { isAbsolute, join } from "node:path";
 import { ROOT, type T3Host } from "../core/config.ts";
-import type { SecretAnswer } from "../../agent/types.ts";
+import type { SecretAnswer, SessionAct } from "../../agent/types.ts";
 import type { Harness, SessionRecord, SessionState, StartRequest, Upload } from "./types.ts";
 
 /** A T3 project folder, short: the repository's name; T3's scratch folder is "Kein Projekt". */
@@ -96,7 +96,7 @@ export class T3Harness implements Harness {
     if (!this.update) return;
     const r = await fetch(this.base(), { headers: this.headers(), signal: AbortSignal.timeout(20_000) }).catch(() => null);
     if (!r?.ok) return;
-    const d = (await r.json()) as { sessions: { id: string; state: string; preview?: string; title?: string; updatedAt?: number; project?: { path: string } | null; pending?: { request: string; kind: "approval" | "question" | "secret" } | null; parent?: string; side?: boolean }[] };
+    const d = (await r.json()) as { sessions: { id: string; state: string; preview?: string; title?: string; updatedAt?: number; project?: { path: string } | null; pending?: { request: string; kind: "approval" | "question" | "secret" } | null; parent?: string; side?: boolean; settled?: boolean }[] };
     for (const s of d.sessions) {
       const state = inJeff(STATES.has(s.state as SessionState) ? (s.state as SessionState) : "idle");
       if (!this.known.has(s.id)) {
@@ -114,7 +114,7 @@ export class T3Harness implements Harness {
         void this.digest(s.id);
       }
       // The list only carries a shortened last line.
-      this.update(s.id, { state, ...(s.title && !GENERIC.test(s.title) ? { title: s.title } : {}), where: whereOf(s.project?.path), ...(s.side && s.parent ? { parent: `${this.id}~${s.parent}`, side: true } : {}), ...(s.updatedAt ? { activeAt: s.updatedAt } : {}), ...(s.preview ? { preview: s.preview.slice(0, 200) } : {}), ...(state === "replied" && s.preview ? { lastAnswer: s.preview } : {}) } as Partial<SessionRecord>);
+      this.update(s.id, { state, ...(s.title && !GENERIC.test(s.title) ? { title: s.title } : {}), where: whereOf(s.project?.path), ...(s.side && s.parent ? { parent: `${this.id}~${s.parent}`, side: true } : {}), ...(s.settled ? { settled: true } : {}), ...(s.updatedAt ? { activeAt: s.updatedAt } : {}), ...(s.preview ? { preview: s.preview.slice(0, 200) } : {}), ...(state === "replied" && s.preview ? { lastAnswer: s.preview } : {}) } as Partial<SessionRecord>);
     }
     void this.sweep(new Set(d.sessions.map((x) => x.id)));
   }
@@ -130,7 +130,8 @@ export class T3Harness implements Harness {
       if (listed.has(id) || Date.now() - (this.goneChecked.get(id) ?? 0) < 3600_000) continue;
       this.goneChecked.set(id, Date.now());
       const d = await this.get(`/gone?id=${encodeURIComponent(id)}`).catch(() => null);
-      if (d?.gone) this.update?.(id, { archived: true } as Partial<SessionRecord>);
+      // Deleted in T3, or archived there (archived threads leave T3's list too): archived in Jeff as well.
+      if (d?.gone || d?.archived) this.update?.(id, { archived: true } as Partial<SessionRecord>);
     }
   }
 
@@ -219,6 +220,11 @@ export class T3Harness implements Harness {
   /** A T3 question answered from Jeff: question text -> chosen label(s) or own words. */
   async respond(native: string, request: string, answers: Record<string, string>) {
     await this.post("/respond", { id: native, request, answers });
+  }
+
+  /** Keeps T3's own view in step with Jeff's (done = settled, archived, seen). */
+  async act(native: string, a: SessionAct) {
+    await this.post("/act", { id: native, ...a });
   }
 
   /** A T3 secret card answered from Jeff. The value only passes through (never stored or logged here). */

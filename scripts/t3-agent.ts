@@ -331,11 +331,14 @@ const server = createServer(async (req, res) => {
     if (req.method === "GET" && url.pathname === "/sessions/gone") {
       const id = url.searchParams.get("id") ?? "";
       if (splitId(id)[0] !== "t3") return reply(404, { error: "Session nicht gefunden" });
-      const gone = await run(T3, ["thread", "show", splitId(id)[1], "--json"], { timeout: 30_000 }).then(
-        () => false,
-        (e: Error) => /is no longer available/i.test(e.message),
+      const r = await run(T3, ["thread", "show", splitId(id)[1], "--json"], { timeout: 30_000 }).then(
+        (out) => {
+          const d = JSON.parse(out.slice(Math.max(0, out.indexOf("{"))));
+          return { gone: false, archived: !!(d.thread ?? d).archived };
+        },
+        (e: Error) => ({ gone: /is no longer available/i.test(e.message), archived: false }),
       );
-      return reply(200, { gone });
+      return reply(200, r);
     }
     if (await serveSessions(api, "/sessions", req, res, readJson)) return;
     reply(404, { error: "not found" });

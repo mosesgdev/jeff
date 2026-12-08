@@ -8,6 +8,7 @@
 //   POST <base>/respond    { id, request, answers: { [question]: answer } }
 //   POST <base>/secret     { id, item, answer: { secret } | { values } | { decline: true }, vault?: { title, note?, fields? } }
 //                          (never logged; with vault the host also files the value in 1Password, see SessionsApi.vault)
+//   POST <base>/act        { id, type: settle | unsettle | archive | unarchive | visit | snooze, until? }
 //   POST <base>/stop       { id }
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { splitId, type SecretAnswer, type SessionAdapter, type SessionSummary } from "./types.ts";
@@ -107,6 +108,20 @@ export async function serveSessions(api: SessionsApi, base: string, req: Incomin
       });
       req.on("close", off);
       return true;
+    }
+    if (req.method === "POST" && sub === "/act") {
+      const body = await readBody(req);
+      const t = find(body.id);
+      if (!t) return json(res, 404, { error: "Session nicht gefunden" }), true;
+      if (!t.a.act) return json(res, 400, { error: "Diese Session kennt das nicht" }), true;
+      const type = String(body.type ?? "");
+      if (type === "snooze") {
+        const until = Number(body.until);
+        if (!Number.isFinite(until) || until < Date.now()) return json(res, 400, { error: "until: Zeitpunkt in der Zukunft (ms)" }), true;
+        await t.a.act(t.native, { type, until });
+      } else if (["settle", "unsettle", "archive", "unarchive", "visit"].includes(type)) await t.a.act(t.native, { type: type as "settle" });
+      else return json(res, 400, { error: "type: settle | unsettle | archive | unarchive | visit | snooze" }), true;
+      return json(res, 200, { ok: true }), true;
     }
     if (req.method === "POST" && sub === "/secret") {
       const body = await readBody(req);

@@ -17,6 +17,7 @@ import type { Msg } from "../buzz/store.ts";
 import { ATTACHMENT_ONLY, HermesHarness, oneLine } from "./hermes.ts";
 import { T3Harness } from "./t3.ts";
 import { secretAnswer, vaultCopy } from "../../agent/http.ts";
+import type { SessionAct } from "../../agent/types.ts";
 import { workerLabel, workersByParent, type Worker } from "./workers.ts";
 import { profileHome } from "../hermes/runtime.ts";
 import { homedir } from "node:os";
@@ -189,8 +190,13 @@ export function markRunning(id: string) {
 
 /** What a harness reports (a turn ended, a question, an error). A session Alex closed stays closed: a late
  *  "turn ended" after the stop, or T3 re-reporting its list, must not bring it back into the Eingang. */
-function fromHarness(harness: string, native: string, patch: Partial<SessionRecord> & { lastAnswer?: string }) {
+function fromHarness(harness: string, native: string, patch: Partial<SessionRecord> & { lastAnswer?: string; settled?: boolean }) {
   const s = file.value.sessions[sessionKey(harness, native)];
+  // Done in T3 (settled there): done in Jeff too, once. Reopening in Jeff unsettles it in T3.
+  const { settled, ...p0 } = patch;
+  patch = p0;
+  if (settled && s && !s.closedAt && s.state !== "running" && s.state !== "waiting") patch = { ...patch, state: "done", closedAt: Date.now() };
+  else if (settled && s?.closedAt) delete patch.state;
   if (s?.state === "done" && s.closedAt) {
     const { state, lastAnswer, ...rest } = patch;
     if (Object.keys(rest).length) update(harness, native, rest);
@@ -277,6 +283,13 @@ export function asksAlex(text: string) {
 }
 
 /** Closing as a side effect (unlessAsking) leaves a session open while its answer asks Alex something. */
+/** What Alex does with a T3 session in Jeff happens in T3 too (done = settled, reopened, archived, seen), so
+ *  both show the same. Best effort: T3 may be asleep; Jeff's own state is already set. */
+function mirror(s: SessionRecord, a: SessionAct) {
+  const h = harnesses.get(s.harness);
+  if (h instanceof T3Harness) void h.act(s.native, a).catch((e) => console.warn(`[t3] ${a.type} ${s.id}: ${(e as Error).message}`));
+}
+
 export const staysOpen = (s: SessionRecord, unlessAsking: boolean) => unlessAsking && s.state === "replied" && !!s.asks;
 
 export function reconcilePatch(s: SessionRecord, last: { role: "user" | "assistant"; text: string } | null): (Partial<SessionRecord> & { lastAnswer?: string }) | null {
@@ -538,6 +551,7 @@ export function sessionRoutes() {
   route("POST", "/api/sessions/:id/reopen", async (req) => {
     const { s } = byId(req.params.id);
     update(s.harness, s.native, { state: "replied", closedAt: undefined });
+    mirror(s, { type: "unsettle" });
     return file.value.sessions[s.id];
   });
 
@@ -555,6 +569,7 @@ export function sessionRoutes() {
     const { s } = byId(req.params.id);
     const b = await req.body();
     update(s.harness, s.native, { archived: b.archived !== false });
+    mirror(s, { type: b.archived !== false ? "archive" : "unarchive" });
     return file.value.sessions[s.id];
   });
 
@@ -577,6 +592,7 @@ export function sessionRoutes() {
     if (staysOpen(s, !!req.query.get("unlessAsking"))) return s;
     if (s.state === "running") await h.stop(s.native).catch(() => {});
     update(s.harness, s.native, { state: "done", closedAt: Date.now() });
+    mirror(s, { type: "settle" });
     return file.value.sessions[s.id];
   });
 
@@ -619,6 +635,7 @@ export function sessionRoutes() {
   route("GET", "/api/sessions/:id/t3/events", async (req, res) => {
     const { s, h } = byId(req.params.id);
     if (!(h instanceof T3Harness)) throw new HttpError(400, "keine T3-Session");
+    mirror(s, { type: "visit" });
     await h.pipeEvents(s.native, req, res);
   });
 

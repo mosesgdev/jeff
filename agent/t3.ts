@@ -280,6 +280,7 @@ export function t3Adapter(opts: T3Options = {}): SessionAdapter {
       preview: t.latestVisibleMessage?.text ? short(String(t.latestVisibleMessage.text).replace(/\s+/g, " ")) : t.lastError ? short(String(t.lastError)) : undefined,
       pending,
       ...(t.lineage?.sideChat && t.lineage.parentThreadId ? { parent: sessionId(id, t.lineage.parentThreadId), side: true } : {}),
+      ...(t.settledOverride === "settled" || (t.settledOverride !== "active" && t.settledAt) ? { settled: true } : {}),
       children: children || undefined,
     };
   }
@@ -488,6 +489,19 @@ export function t3Adapter(opts: T3Options = {}): SessionAdapter {
     },
     async respond(native, request, answers) {
       await call("orchestration.dispatchCommand", { type: "runtime-request.respond", commandId: randomUUID(), threadId: native, requestId: request, answers });
+    },
+    async act(native, a) {
+      const base = { commandId: randomUUID(), threadId: native };
+      const cmd =
+        a.type === "settle" ? { type: "thread.settle", ...base }
+        : a.type === "unsettle" ? { type: "thread.unsettle", ...base, reason: "user" }
+        : a.type === "archive" ? { type: "thread.archive", ...base }
+        : a.type === "unarchive" ? { type: "thread.unarchive", ...base }
+        : a.type === "visit" ? { type: "thread.visit", ...base, visitedAt: new Date().toISOString(), opened: true }
+        : "until" in a ? { type: "thread.snooze", ...base, snoozedUntil: new Date(a.until).toISOString() }
+        : null;
+      if (!cmd) throw new Error("unbekannte Aktion");
+      await call("orchestration.dispatchCommand", cmd);
     },
     async secret(native, item, answer) {
       // T3 keeps the value in its own secret store and hands the agent only a one-use reference.

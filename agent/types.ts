@@ -39,6 +39,8 @@ export interface SessionSummary {
   /** A side chat (T3: a fork opened beside a thread): the session it belongs to. T3 lists it only there. */
   parent?: string;
   side?: boolean;
+  /** Done in the harness (T3: settled), so it no longer needs Alex. */
+  settled?: boolean;
   /** Number of sub-sessions (subagents) that are working right now. */
   children?: number;
 }
@@ -70,6 +72,8 @@ export interface SecretField {
 
 /** What Alex typed into a secret card: one value, one per field, or no. The value goes straight to the
  *  harness's own secret store; it is never logged, stored by Jeff or sent as a message. */
+export type SessionAct = { type: "settle" | "unsettle" | "archive" | "unarchive" | "visit" } | { type: "snooze"; until: number };
+
 export type SecretAnswer = { secret: string } | { values: Record<string, string> } | { decline: true };
 
 export type SessionEvent =
@@ -96,6 +100,8 @@ export interface SessionAdapter {
   approve(id: string, request: string, decision: "allow" | "deny"): Promise<void>;
   /** Answers a pending question: question text -> the chosen label(s) or own words. */
   respond?(id: string, request: string, answers: Record<string, string>): Promise<void>;
+  /** Keeps the harness's own view in step with Jeff's: done (settle), reopened, archived, seen, snoozed. */
+  act?(id: string, action: SessionAct): Promise<void>;
   /** Answers a secret card (item = the card's id in the transcript). */
   secret?(id: string, item: string, answer: SecretAnswer): Promise<void>;
   /** Stops the running turn. */
