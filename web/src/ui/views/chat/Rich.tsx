@@ -13,7 +13,7 @@ import remarkGfm from "remark-gfm";
 import { mediaUrl } from "../../../lib/hermes.ts";
 import { sessionRefs } from "../../../lib/preview.ts";
 import { Icon, Logo } from "../../ui.tsx";
-import { splitAnswer, type Block } from "../../../lib/answer.ts";
+import { shownUrl, splitAnswer, type Block } from "../../../lib/answer.ts";
 import { ArtifactCard } from "./Artifact.tsx";
 
 /** Where a row leads; the page around the chat decides how to get there. */
@@ -138,7 +138,8 @@ const MD: Components = {
       <SessionChip id={decodeURIComponent(href.slice(5))}>{children}</SessionChip>
     ) : (
       <a href={href} target="_blank" rel="noreferrer">
-        {children}
+        {/* An artifact link written out shows without its share token. */}
+        {href && nodeText(children) === href ? shownUrl(href) : children}
       </a>
     ),
   pre: ({ children }) => <CodeBlock>{children}</CodeBlock>,

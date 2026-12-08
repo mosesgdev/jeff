@@ -234,10 +234,11 @@ function BrowserPane({ url: start, sw, onUrl, onClose, onPopOut }: { url: string
     );
   const go = (e: React.FormEvent) => {
     e.preventDefault();
-    const u = addr.trim();
-    if (!u || !cur) return;
+    const t = addr.trim();
+    if (!t || !cur) return;
     setEditing(false);
-    void sh.browser.navigate(cur.id, u);
+    // Unchanged (shown without its share token): go to the real address, token included.
+    void sh.browser.navigate(cur.id, t === shownUrl(cur.url) ? cur.url : t);
   };
   const popOut = () => {
     keep.current = true;
@@ -246,18 +247,18 @@ function BrowserPane({ url: start, sw, onUrl, onClose, onPopOut }: { url: string
   };
   // A Claude artifact: a slim bar (title, reload, open outside, close) instead of the address field, so the
   // page's own claude.ai header is the only one above the content.
-  if (isArtifactUrl(cur?.url ?? start))
+  if (isArtifactUrl(cur?.url || start))
     return (
       <>
         <div className="rd-pane-h rd-pane-art">
           {sw}
           <img className="rd-pane-artlogo" src="/brand/claude.png" alt="" width={14} height={14} />
-          <span className="rd-pane-artt rd-tr" data-tip={shownUrl(cur?.url ?? start)}>
+          <span className="rd-pane-artt rd-tr" data-tip={shownUrl(cur?.url || start)}>
             {(cur?.title || "").replace(/\s+[-|–]\s*Claude\s*$/, "") || "Claude-Artefakt"}
           </span>
           <span className="rd-sp" />
           <IconButton icon="reload" label="Neu laden" disabled={!cur} onClick={() => cur && sh.browser.reload(cur.id)} />
-          <IconButton icon="ext" label="Extern öffnen" onClick={() => window.open(cur?.url ?? start, "_blank", "noreferrer")} />
+          <IconButton icon="ext" label="Extern öffnen" onClick={() => window.open(cur?.url || start, "_blank", "noreferrer")} />
           <IconButton icon="x" label="Schließen (Esc)" onClick={onClose} />
         </div>
         <div ref={stage} className="rd-pane-body rd-pane-web">

@@ -12,7 +12,7 @@ export type ArtifactCtx = { open?: (a: Artifact) => void };
 export const ArtifactContext = createContext<ArtifactCtx>({});
 
 export const openArtifactTab = (a: Artifact) => void window.open(a.url, "_blank", "noreferrer");
-const copyLink = (a: Artifact) => void navigator.clipboard.writeText(a.url).then(() => toast("Link kopiert."), () => toast(a.url));
+const copyLink = (a: Artifact) => void navigator.clipboard.writeText(a.url).then(() => toast("Link kopiert."), () => toast("Kopieren fehlgeschlagen."));
 
 /** The claude.ai logo on a tile: grey at rest, its own colour on hover (DESIGN.md §2.5). */
 function ClaudeTile() {

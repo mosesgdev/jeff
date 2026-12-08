@@ -16,7 +16,7 @@ import type { Item } from "../eingang/model.ts";
 import { info } from "../eingang/store.ts";
 import { cx, Dot, Icon, JeffAvatar, Logo, type IconName, type JeffMode } from "../ui.tsx";
 import type { CtxItem } from "../ContextMenu.tsx";
-import { kindLabel, type Artifact } from "../../lib/answer.ts";
+import { kindLabel, shownUrl, type Artifact } from "../../lib/answer.ts";
 
 const hhmm = (ms: number) => new Date(ms).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" });
 const dur = (s: number) => (s < 60 ? `${Math.round(s)} s` : s < 3600 ? `${Math.round(s / 60)} min` : `${(s / 3600).toFixed(1).replace(".", ",")} h`);
@@ -345,7 +345,7 @@ function ArtifactsCard({ list, onOpen }: { list: Artifact[]; onOpen?: (a: Artifa
       max={12}
       open={list.length <= 4}
       render={(a) => (
-        <button key={a.id} type="button" className="rd-sc-row" data-tip={a.url} onClick={() => onOpen?.(a)}>
+        <button key={a.id} type="button" className="rd-sc-row" data-tip={shownUrl(a.url)} onClick={() => onOpen?.(a)}>
           <Icon name="artifact" size={13} />
           <span className="rd-tr rd-sp">{a.title}</span>
           <span className="rd-sc-t">{kindLabel(a.kind)}</span>

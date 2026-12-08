@@ -71,7 +71,8 @@ test("kindLabel: German for known kinds, else as given", () => {
 test("the share token never shows: shownUrl drops sk, keeps the rest", () => {
   assert.equal(shownUrl(`${A}?sk=abc123`), A);
   assert.equal(shownUrl(`${A}?x=1&sk=abc123#t`), `${A}?x=1#t`);
-  assert.equal(shownUrl("https://example.com/a?b=1"), "https://example.com/a?b=1");
+  assert.equal(shownUrl(`${A}?sk=abc123&x=1`), `${A}?x=1`);
+  assert.equal(shownUrl("https://example.com/a?sk=1&b=x y"), "https://example.com/a?sk=1&b=x y");
   assert.ok(splitAnswer(`${A}?sk=abc123`)[0].k === "artifact");
 });
 
@@ -81,5 +82,8 @@ test("isArtifactUrl and standLabel", () => {
   const now = new Date(2026, 11, 8, 22, 0);
   assert.equal(standLabel(new Date(2026, 11, 8, 21, 4).toISOString(), now), "Stand 21:04");
   assert.equal(standLabel(new Date(2026, 11, 7, 9, 5).toISOString(), now), "Stand 7.12., 09:05");
+  assert.equal(standLabel(new Date(2025, 11, 7, 9, 5).toISOString(), now), "Stand 7.12.2025, 09:05");
   assert.equal(standLabel(""), "");
+  const [b] = splitAnswer(`::artifact{url="${A}" updated="1"}`);
+  assert.equal(b.k === "artifact" && b.a.updated, "");
 });

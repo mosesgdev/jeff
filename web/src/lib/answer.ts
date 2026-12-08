@@ -30,7 +30,8 @@ export function artifactOf(url: string, title = "", kind = "", updated = ""): Ar
   const u = url.trim();
   const m = ART_URL.exec(u);
   if (!m) return null;
-  const t = Date.parse(updated);
+  // Only an ISO time counts (Date.parse alone takes "1" as a date).
+  const t = /^\d{4}-\d{2}-\d{2}T/.test(updated) ? Date.parse(updated) : NaN;
   return { url: u, id: m[1], title: title.trim() || UNTITLED, kind: kind.trim(), updated: Number.isNaN(t) ? "" : new Date(t).toISOString() };
 }
 
@@ -99,20 +100,18 @@ export function artifactsIn(texts: string[]): Artifact[] {
 const KIND_LABEL: Record<string, string> = { document: "Dokument", presentation: "Präsentation", spreadsheet: "Tabelle", site: "Seite", image: "Bild", pdf: "PDF", email: "E-Mail", dashboard: "Dashboard", diagram: "Diagramm" };
 export const kindLabel = (k: string) => KIND_LABEL[k] ?? (k ? k[0].toUpperCase() + k.slice(1) : "Artefakt");
 
-/** A link to show: the share token (?sk=…) never appears on screen; the link that loads keeps it. */
+/** A link to show: a claude.ai artifact's share token (?sk=…) never appears on screen; the link that loads
+ *  keeps it. Other sites' links show as they are. */
 export function shownUrl(url: string): string {
-  try {
-    const u = new URL(url);
-    if (!u.searchParams.has("sk")) return url;
-    u.searchParams.delete("sk");
-    return u.href.replace(/\?$/, "");
-  } catch {
-    return url.replace(/([?&])sk=[^&#]*&?/, "$1").replace(/[?&]$/, "");
-  }
+  if (!isArtifactUrl(url)) return url;
+  return url.replace(/([?&])sk=[^&#]*(&?)/, (_m, pre: string, amp: string) => (amp ? pre : "")).replace(/\?(?=#|$)/, "");
 }
 
 /** A claude.ai artifact page (for the browser pane's slim bar). */
-export const isArtifactUrl = (url: string) => /^https:\/\/(?:preview\.)?claude\.ai\/(?:code\/)?artifact\/[A-Za-z0-9_-]{6,64}(?:[/?#]|$)/.test(url);
+export function isArtifactUrl(url: string): boolean {
+  return ART_PAGE.test(url);
+}
+const ART_PAGE = /^https:\/\/(?:preview\.)?claude\.ai\/(?:code\/)?artifact\/[A-Za-z0-9_-]{6,64}(?:[/?#]|$)/;
 
 /** "Stand 21:04" today, else "Stand 8.12., 21:04"; "" without a time. */
 export function standLabel(iso: string, now = new Date()): string {
@@ -120,5 +119,6 @@ export function standLabel(iso: string, now = new Date()): string {
   if (Number.isNaN(t)) return "";
   const d = new Date(t);
   const hm = d.toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" });
-  return d.toDateString() === now.toDateString() ? `Stand ${hm}` : `Stand ${d.getDate()}.${d.getMonth() + 1}., ${hm}`;
+  if (d.toDateString() === now.toDateString()) return `Stand ${hm}`;
+  return `Stand ${d.getDate()}.${d.getMonth() + 1}.${d.getFullYear() === now.getFullYear() ? "" : d.getFullYear()}, ${hm}`;
 }

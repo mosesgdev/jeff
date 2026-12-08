@@ -5,6 +5,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { post, shell, type BrowserTab } from "../../lib/api.ts";
 import { onLive } from "../../lib/live.ts";
 import { Icon, IconButton, cx } from "../ui.tsx";
+import { shownUrl } from "../../lib/answer.ts";
 
 type State = { active: number | null; tabs: BrowserTab[] };
 
@@ -40,7 +41,7 @@ export function BrowserPage({ onNotice }: { onNotice: (t: string) => void }) {
     return () => offs.forEach((f) => f());
   }, []);
   useEffect(() => {
-    if (!editing) setUrl(cur?.url ?? "");
+    if (!editing) setUrl(shownUrl(cur?.url ?? ""));
   }, [cur?.url, editing]);
 
   // Report where the page area is; hide the views when the page leaves.
@@ -71,9 +72,11 @@ export function BrowserPage({ onNotice }: { onNotice: (t: string) => void }) {
 
   const go = (e: React.FormEvent) => {
     e.preventDefault();
-    const u = url.trim();
-    if (!u) return;
+    const t = url.trim();
+    if (!t) return;
     setEditing(false);
+    // Unchanged (shown without an artifact's share token): go to the real address, token included.
+    const u = cur && t === shownUrl(cur.url) ? cur.url : t;
     if (cur) sh.browser.navigate(cur.id, u);
     else sh.browser.open(u);
   };
@@ -82,9 +85,9 @@ export function BrowserPage({ onNotice }: { onNotice: (t: string) => void }) {
       <div className="rd-btabs" role="tablist" aria-label="Tabs">
         {st.tabs.map((t) => (
           <div key={t.id} className={cx("rd-btab", t.id === st.active && "on")} role="tab" aria-selected={t.id === st.active}>
-            <button type="button" className="rd-btab-b" onClick={() => sh.browser.activate(t.id)} title={t.url}>
+            <button type="button" className="rd-btab-b" onClick={() => sh.browser.activate(t.id)} title={shownUrl(t.url)}>
               {t.favicon ? <img src={t.favicon} alt="" width={14} height={14} /> : <Icon name="web" size={14} />}
-              <span className="rd-tr">{t.loading ? "Lädt …" : t.title || t.url}</span>
+              <span className="rd-tr">{t.loading ? "Lädt …" : t.title || shownUrl(t.url)}</span>
             </button>
             <button type="button" className="rd-btab-x" aria-label="Tab schließen" onClick={() => sh.browser.close(t.id)}>
               <Icon name="x" size={11} />
