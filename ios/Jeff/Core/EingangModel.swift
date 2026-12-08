@@ -13,6 +13,9 @@ struct EinMark: Decodable, Sendable {
       let question: String?
       let text: String?
       let history: [Line]?
+      let channel: String?
+      let dm: Bool?
+      let context: String?
     }
     struct Open: Decodable, Sendable { let to: String; let id: String?; let box: String?; let thread: String?; let c: String?; let ch: String?; let root: String? }
     let id: String
@@ -98,6 +101,26 @@ struct EinItem: Identifiable, Sendable {
   let open: EinOpen
   /// Handed to a session that now needs Alex: "Braucht dich in der Session".
   var inSession: String?
+  /// The card's body, like the Mac's CardBody: a line saying what it is, the messages (with faces), or
+  /// Jeff's/T3's answer as Markdown.
+  var context = ""
+  var history: [EinMsg] = []
+  var answer: String?
+  var session: String?
+  /// Who it is from (the Mac's "person"), kept in the snapshot.
+  var person = ""
+}
+
+/// One message on a card: who wrote it (with picture when the source has one), when, what.
+struct EinMsg: Sendable, Identifiable {
+  let id: String
+  let author: String
+  let text: String
+  /// ms
+  let at: Double
+  var picture: String?
+  var mine = false
+  var bot = false
 }
 
 /// JS prints whole numbers without ".0"; ids must match the Mac's byte for byte.
@@ -112,50 +135,76 @@ enum Eingang {
     let who = s.isT3 ? "T3" : "Jeff"
     let at = s.stateAt ?? s.updatedAt
     let text = (s.answer?.trimmingCharacters(in: .whitespacesAndNewlines)).flatMap { $0.isEmpty ? nil : $0 } ?? s.preview ?? ""
+    func card(_ x: EinItem, _ ctx: String, _ answer: String?) -> EinItem {
+      var x = x
+      x.context = ctx; x.answer = answer; x.session = s.id; x.person = "Du"
+      return x
+    }
     switch s.state {
     case .replied:
       let asks = s.ask?.options.isEmpty == false && s.ask?.groups == nil
-      return EinItem(id: "ses:\(s.id):r\(n(at))", title: asks ? "\(s.title): \(who) fragt" : "\(s.title): Antwort von \(who)",
-                     preview: asks ? s.ask!.question : (text.isEmpty ? "\(who) hat geantwortet." : text), logo: logo, area: s.area, since: s.updatedAt, open: .session(s.id))
+      return card(EinItem(id: "ses:\(s.id):r\(n(at))", title: asks ? "\(s.title): \(who) fragt" : "\(s.title): Antwort von \(who)",
+                     preview: asks ? s.ask!.question : (text.isEmpty ? "\(who) hat geantwortet." : text), logo: logo, area: s.area, since: s.updatedAt, open: .session(s.id)),
+                  asks ? "\(who) fragt" : "Antwort von \(who)", asks ? s.ask!.question : (text.isEmpty ? nil : text))
     case .failed:
       guard s.closedAt == nil, now - at < 2 * 86_400_000 else { return nil }
-      return EinItem(id: "ses:\(s.id):f\(n(at))", title: "\(s.title): hängt fest", preview: clip(s.preview ?? "", 320),
-                     logo: logo, area: s.area, since: s.updatedAt, open: .session(s.id))
+      return card(EinItem(id: "ses:\(s.id):f\(n(at))", title: "\(s.title): hängt fest", preview: clip(s.preview ?? "", 320),
+                     logo: logo, area: s.area, since: s.updatedAt, open: .session(s.id)), "Hängt fest", s.preview)
     case .waiting:
-      return EinItem(id: "ses:\(s.id)" + (s.stateAt.map { ":w\(n($0))" } ?? ""), title: "\(s.title) wartet auf deine Entscheidung",
-                     preview: s.ask?.question ?? s.preview ?? "Die Session wartet auf dich.", logo: logo, area: s.area, since: s.updatedAt, open: .session(s.id))
+      return card(EinItem(id: "ses:\(s.id)" + (s.stateAt.map { ":w\(n($0))" } ?? ""), title: "\(s.title) wartet auf deine Entscheidung",
+                     preview: s.ask?.question ?? s.preview ?? "Die Session wartet auf dich.", logo: logo, area: s.area, since: s.updatedAt, open: .session(s.id)),
+                  "Wartet auf deine Entscheidung", s.ask?.question ?? s.preview)
     default: return nil
     }
   }
 
   static func fromMail(_ t: MailThread) -> EinItem {
-    EinItem(id: "mail:\(t.box):\(t.id)", title: t.subject.isEmpty ? "(ohne Betreff)" : t.subject, preview: "\(t.last_from): \(t.snippet)",
+    var x = EinItem(id: "mail:\(t.box):\(t.id)", title: t.subject.isEmpty ? "(ohne Betreff)" : t.subject, preview: "\(t.last_from): \(t.snippet)",
             logo: "gmail", area: t.area, since: t.last_at, open: .mail(box: t.box, thread: t.id))
+    x.context = "Mail"; x.person = t.last_from
+    x.history = [EinMsg(id: t.id, author: t.last_from, text: t.snippet, at: t.last_at)]
+    return x
   }
 
   static func fromBuzz(_ e: BuzzInboxEntry) -> EinItem? {
     guard let last = e.msgs.last else { return nil }
     let dm = e.kind == "dm"
     let title = dm ? (e.count > 1 ? "\(e.count) Nachrichten von \(e.channel)" : "Nachricht von \(e.channel)") : "\(last.from ?? "Jemand") erwähnt dich in #\(e.channel)"
-    return EinItem(id: "buzz:\(e.ch):\(last.id)", title: title, preview: last.text, logo: "buzz", area: e.area, since: last.at * 1000,
+    var x = EinItem(id: "buzz:\(e.ch):\(last.id)", title: title, preview: last.text, logo: "buzz", area: e.area, since: last.at * 1000,
                    open: .buzz(community: e.community, channel: e.ch, root: last.root))
+    x.context = dm ? "Direktnachricht" : "#" + e.channel
+    x.person = dm ? e.channel : (last.from ?? "")
+    x.history = e.msgs.map { m in
+      EinMsg(id: m.id, author: m.mine == true ? "Du" : (m.from ?? "Jemand"), text: m.text, at: m.at * 1000, picture: m.mine == true ? "/api/user/avatar" : m.picture,
+             mine: m.mine == true, bot: m.bot == true)
+    }
+    return x
   }
 
   static func fromWa(_ c: WaChat) -> EinItem? {
     if c.group {
       guard let m = c.mention else { return nil }
       let who = m.author ?? c.name
-      return EinItem(id: "wa:\(c.id):m\(m.id)", title: "\(who) erwähnt dich in \(c.name)", preview: m.body ?? "", logo: "wa", area: nil, since: m.at, open: .none)
+      var x = EinItem(id: "wa:\(c.id):m\(m.id)", title: "\(who) erwähnt dich in \(c.name)", preview: m.body ?? "", logo: "wa", area: nil, since: m.at, open: .none)
+      x.context = c.name; x.person = who
+      x.history = [EinMsg(id: m.id, author: who, text: m.body ?? "", at: m.at)]
+      return x
     }
     let text = c.last?.body?.trimmingCharacters(in: .whitespaces) ?? ""
-    return EinItem(id: "wa:\(c.id):\(n(c.at))", title: c.unread > 1 ? "\(c.unread) Nachrichten von \(c.name)" : "Nachricht von \(c.name)",
+    var x = EinItem(id: "wa:\(c.id):\(n(c.at))", title: c.unread > 1 ? "\(c.unread) Nachrichten von \(c.name)" : "Nachricht von \(c.name)",
                    preview: text.isEmpty && c.last != nil ? "Anhang" : text, logo: "wa", area: nil, since: c.at, open: .none)
+    x.context = "Direktnachricht"; x.person = c.name
+    x.history = [EinMsg(id: c.id, author: c.last?.fromMe == true ? "Du" : c.name, text: x.preview, at: c.at, picture: c.last?.fromMe == true ? "/api/user/avatar" : nil, mine: c.last?.fromMe == true)]
+    return x
   }
 
   static func fromReminder(_ r: Reminder) -> EinItem {
-    EinItem(id: "remind:\(r.id):\(n(r.due))", title: r.who == r.where || r.where.isEmpty ? "Erinnerung: Nachricht von \(r.who)" : "Erinnerung: \(r.who) in \(r.where)",
+    var x = EinItem(id: "remind:\(r.id):\(n(r.due))", title: r.who == r.where || r.where.isEmpty ? "Erinnerung: Nachricht von \(r.who)" : "Erinnerung: \(r.who) in \(r.where)",
             preview: r.text, logo: r.source == "buzz" ? "buzz" : "wa", area: nil, since: r.due,
             open: r.source == "buzz" ? .buzz(community: r.c ?? "", channel: r.ch, root: r.root) : .none)
+    x.context = "Erinnerung" + (r.where.isEmpty ? "" : " · \(r.where)"); x.person = r.who
+    x.history = [EinMsg(id: r.msg, author: r.who, text: r.text, at: r.due)]
+    return x
   }
 
   static func fromSnap(_ s: EinMark.Snap) -> EinItem {
@@ -167,7 +216,14 @@ enum Eingang {
     default: open = .none
     }
     let preview = s.body?.question ?? s.body?.history?.last?.text ?? s.body?.text ?? ""
-    return EinItem(id: s.id, title: s.title, preview: preview, logo: s.logo ?? "jeff", area: s.area, since: s.since ?? 0, open: open)
+    var x = EinItem(id: s.id, title: s.title, preview: preview, logo: s.logo ?? "jeff", area: s.area, since: s.since ?? 0, open: open)
+    x.session = s.session
+    if let ch = s.body?.channel, !ch.isEmpty { x.context = s.body?.dm == true || ch.hasPrefix("#") ? ch : "#" + ch }
+    else if let c = s.body?.context { x.context = c }
+    if let h = s.body?.history, !h.isEmpty {
+      x.history = h.enumerated().map { i, l in EinMsg(id: "\(i)", author: l.author ?? "", text: l.text ?? "", at: 0) }
+    } else { x.answer = s.body?.question ?? s.body?.text }
+    return x
   }
 
   /// The items that need Alex, newest first (the Mac's "need" rows).
@@ -181,10 +237,14 @@ enum Eingang {
     all += buzz.compactMap(fromBuzz)
     if let ops {
       all += ops.days.map { d in
-        EinItem(id: "ops:learned:\(d.day):\(d.facts.count)", title: "Gemerkt: \(d.facts.count == 1 ? "ein Fakt" : "\(d.facts.count) Fakten")", preview: "", logo: "jeff", area: nil, since: d.at, open: .none)
+        var x = EinItem(id: "ops:learned:\(d.day):\(d.facts.count)", title: "Gemerkt: \(d.facts.count == 1 ? "ein Fakt" : "\(d.facts.count) Fakten")", preview: "", logo: "jeff", area: nil, since: d.at, open: .none)
+        x.context = "Neu im Gedächtnis · /ops"
+        return x
       }
       all += ops.proposals.map { p in
-        EinItem(id: "ops:proposal:\(p.path)", title: "Vorschlag für /ops: \(p.title)", preview: p.text ?? p.description ?? "", logo: "jeff", area: p.area, since: p.at, open: .none)
+        var x = EinItem(id: "ops:proposal:\(p.path)", title: "Vorschlag für /ops: \(p.title)", preview: p.text ?? p.description ?? "", logo: "jeff", area: p.area, since: p.at, open: .none)
+        x.context = "Vorschlag für /ops"; x.answer = p.text ?? p.description
+        return x
       }
     }
     all.sort { $0.since > $1.since }

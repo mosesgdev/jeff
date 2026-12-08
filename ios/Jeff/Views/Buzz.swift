@@ -101,7 +101,7 @@ struct Avatar: View {
     let fallback = Circle().fill(Color(hex: T.palette[name.unicodeScalars.reduce(0) { $0 &+ Int($1.value) } % T.palette.count]).opacity(0.85))
       .overlay(Text(initials.isEmpty ? "?" : initials).font(.system(size: size * 0.38, weight: .semibold)).foregroundStyle(.white))
     Group {
-      if let u = buzzMedia(url) {
+      if let u = url?.hasPrefix("/") == true ? API.url(url!) : buzzMedia(url) {
         AsyncImage(url: u) { phase in
           if let img = phase.image { img.resizable().scaledToFill() } else { fallback }
         }

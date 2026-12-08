@@ -16,6 +16,8 @@ final class Store {
   var wa: [WaChat] = []
   var reminders: [Reminder] = []
   var ops: OpsLearned?
+  /// Buzz people's pictures by name, for faces on Eingang cards whose message carries none.
+  var faces: [String: String] = [:]
   /// Ticks every 30 s so due reminders and fresh failures come and go like on the Mac.
   var clock = Date().timeIntervalSince1970 * 1000
   var online = false
@@ -70,7 +72,21 @@ final class Store {
     if let rr { reminders = rr }
     if let oo { ops = oo }
     clock = Date().timeIntervalSince1970 * 1000
+    Task { await loadFaces() }
     error = cc == nil ? "Jeff ist gerade nicht erreichbar." : nil
+  }
+
+  private func loadFaces() async {
+    struct Person: Decodable { let name: String; let picture: String? }
+    guard let cs = try? await API.get("/api/buzz/channels", as: [BuzzCommunity].self) else { return }
+    var f: [String: String] = [:]
+    for c in cs {
+      for ch in c.channels where ch.dm { if let p = ch.picture { f[ch.label] = p } }
+      if let ps = try? await API.get("/api/buzz/\(API.esc(c.community))/people", as: [String: Person].self) {
+        for p in ps.values { if let pic = p.picture, !pic.isEmpty, f[p.name] == nil { f[p.name] = pic } }
+      }
+    }
+    faces = f
   }
 
   private func handle(_ e: LiveEvent) async {
@@ -100,6 +116,78 @@ final class Store {
     case "config.changed": config = (try? await API.get("/api/config", as: AppConfig.self)) ?? config
     default: break
     }
+  }
+
+  // Eingang marks, written exactly like the Mac (web/src/ui/eingang/store.ts act()): "done" with a snapshot
+  // the Mac can show, "later" until tomorrow 08:00. Held 8 s with undo; the server tells every window.
+  struct Held: Equatable { let id: String; let text: String; let t0: Date }
+  var held: Held?
+  @ObservationIgnored private var heldPrev: (id: String, value: Any?)?
+
+  func mark(_ it: EinItem, later: Bool) async {
+    let raw = try? await API.raw(URLRequest(url: API.url("/api/eingang/state")))
+    let all = raw.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }?["items"] as? [String: Any] ?? [:]
+    let prev = all[it.id]
+    var v = prev as? [String: Any] ?? [:]
+    let now = Date()
+    if later {
+      var c = Calendar.current.dateComponents([.year, .month, .day], from: now.addingTimeInterval(86_400))
+      c.hour = 8
+      v["later"] = (Calendar.current.date(from: c) ?? now).timeIntervalSince1970 * 1000
+    } else {
+      let f = DateFormatter(); f.dateFormat = "HH:mm"
+      v["done"] = ["kind": "done", "at": f.string(from: now)]
+      v["doneAt"] = now.timeIntervalSince1970 * 1000
+      v["snap"] = snap(it)
+    }
+    // The phone shows the change at once; the live echo brings the server's copy.
+    ein[it.id] = (try? JSONSerialization.data(withJSONObject: v)).flatMap { try? JSONDecoder().decode(EinMark.self, from: $0) } ?? ein[it.id]
+    heldPrev = (it.id, prev)
+    held = Held(id: it.id, text: later ? "Morgen um 8 wieder da" : "Erledigt", t0: now)
+    do { try await API.post("/api/eingang/state", json: try JSONSerialization.data(withJSONObject: ["from": "ios", "items": [it.id: v]])) }
+    catch { self.error = "Hat nicht geklappt: \(error.localizedDescription)"; await reloadMarks() }
+    let t0 = now
+    Task { [weak self] in
+      try? await Task.sleep(nanoseconds: 8_000_000_000)
+      if self?.held?.t0 == t0 { self?.held = nil }
+    }
+  }
+
+  func undoHeld() async {
+    guard let p = heldPrev else { return }
+    held = nil; heldPrev = nil
+    if let d = try? JSONSerialization.data(withJSONObject: ["from": "ios", "items": [p.id: p.value ?? NSNull()]]) {
+      _ = try? await API.post("/api/eingang/state", json: d)
+    }
+    await reloadMarks()
+  }
+
+  private func reloadMarks() async {
+    ein = (try? await API.get("/api/eingang/state", as: EinState.self))?.items ?? ein
+    marks = (try? await API.get("/api/eingang/state", as: EingangState.self)) ?? marks
+  }
+
+  /// The item as the Mac's Item, so a done card still shows there after its source moved on.
+  private func snap(_ it: EinItem) -> [String: Any] {
+    var o: [String: Any] = ["id": it.id, "kind": "note", "title": it.title, "logo": it.logo, "person": it.person.isEmpty ? "Du" : it.person,
+                            "since": it.since, "action": "Öffnen", "sends": false, "opens": true]
+    if let a = it.area { o["area"] = a }
+    if let s = it.session { o["session"] = s }
+    if !it.history.isEmpty, it.logo == "buzz" {
+      let f = DateFormatter(); f.dateFormat = "HH:mm"
+      o["kind"] = "thread"
+      o["body"] = ["k": "thread", "channel": it.context, "network": "Buzz",
+                   "history": it.history.map { ["author": $0.author, "at": f.string(from: Date(timeIntervalSince1970: $0.at / 1000)), "text": $0.text, "mine": $0.mine] }]
+    } else {
+      o["body"] = ["k": "note", "text": it.answer ?? it.preview]
+    }
+    switch it.open {
+    case .session(let id): o["open"] = ["to": "session", "id": id]
+    case .mail(let box, let thread): o["open"] = ["to": "mail", "box": box, "thread": thread]
+    case .buzz(let c, let ch, let root): o["open"] = root.map { ["to": "buzz", "c": c, "ch": ch, "root": $0] } ?? ["to": "buzz", "c": c, "ch": ch]
+    case .none: break
+    }
+    return o
   }
 
   func upsert(_ s: Session) {

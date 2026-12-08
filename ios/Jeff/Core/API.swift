@@ -50,6 +50,16 @@ enum API {
     return try await raw(r)
   }
 
+  /// A body already turned into JSON (nested dictionaries that are not Sendable).
+  @discardableResult
+  static func post(_ path: String, json: Data) async throws -> Data {
+    var r = URLRequest(url: url(path))
+    r.httpMethod = "POST"
+    r.setValue("application/json", forHTTPHeaderField: "Content-Type")
+    r.httpBody = json
+    return try await raw(r)
+  }
+
   static func run<T: Decodable>(_ r: URLRequest) async throws -> T {
     try JSONDecoder().decode(T.self, from: try await raw(r))
   }
