@@ -30,6 +30,10 @@ git push origin main && scripts/deploy-mini1.sh
 This pushes to mini1, builds and restarts the server. Open Jeff windows reload by themselves when the
 build changes. A change to the Electron shell (`app/`) needs `scripts/make-app.sh` and an app restart.
 
+A change to the iPhone app (`ios/`): bump `CURRENT_PROJECT_VERSION` in `ios/project.yml`, merge to `main`, push,
+and upload that build to TestFlight (internal only, never App Store review) until the script reports
+`TestFlight ok: build N` (runbook in `ios/README.md`). Alex wants the newest version in TestFlight after every change.
+
 ## Rules
 
 - Secrets only through `agent-op` into a child process env. Never in files, argv or logs.
