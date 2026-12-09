@@ -56,6 +56,10 @@ export interface JeffConfig {
   sessions?: { t3?: T3Host[] };
   /** Google calendars (through Composio) whose next appointments show beside Jeff and their Bereich. */
   calendar?: { calendars: { id: string; account?: string; area?: string }[] };
+  /** Meetings: the Recall transcripts in a vault's calls/ folder (read-only). vault: its folder under ~/vaults;
+   *  area: the Bereich a meeting goes to when no project and no Bereich name matches; me: the names that are the
+   *  user in transcripts (besides user.name). */
+  meetings?: { vault: string; area?: string; me?: string[] };
   /** Env var -> secret reference the server loads at startup with agent-op (server/core/secrets.ts), e.g.
    *  { "JEFF_BUZZ_KEY": "op://<vault>/<item>/credential" }. A var already in the environment wins. */
   secrets?: Record<string, string>;

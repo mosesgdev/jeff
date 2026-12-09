@@ -174,6 +174,17 @@ works in all of them. The /ops Obsidian repo (`~/vaults/mosesgdev`, with `ops/` 
 Jeff reads it, never a per-Bereich Hermes memory. A Bereich's folder is `areas[].vault`, or by default
 `mosesgdev/projekte/<id or label>`; without one the side column names where it would go.
 
+**Projekte, Meetings, Dokumente (Alex, 8/9 Dec).** A Bereich holds projects: folders with a context.md in its vault
+folder (`projekte/<bereich>/<projekt>/`), made with "+" through the /ops write path; Jeff keeps no list of its own. A
+session carries an optional project (chosen at start, changed in its menu). The Bereich's middle lists the projects,
+each folding open to its sessions and meetings, with a blue dot when something in it waits for Alex; a click on a
+project narrows the whole Bereich (list and side column) to it. Meetings are the Recall transcripts of the team vault
+(`calls/`, read-only, ported from legacy-app) plus the coming calendar events; a meeting finds its project by title,
+invite or people, and Alex's correction is kept. It opens in the Bereich where a session would: summary, promises
+(tickable), questions, moments, the transcript, and for a coming one the prep. Colour as in legacy-app: blue for his
+own open promises, orange for a deadline, green for ticked. Dokumente are the files in the Bereich's or project's
+folder that are not notes.
+
 **Kalender.** A module page: the Google calendars of `calendar.calendars` as Tag, Woche (Monday to Friday,
 the weekend when something is on it or it is today) or Monat, each event in its Bereich's colour. Beside it the
 chosen event (time, Beitreten, In Google öffnen, Teilnehmer, description) or the day's agenda. Read-only for
@@ -237,7 +248,7 @@ via the Session interface, Bereich and Session views, Aussehen. See `PROGRESS.md
 Known gaps that new UI must not paper over:
 - Sending from the Eingang is inert ("Senden ist hier noch aus"). Path to be decided.
 - No source yet for: the people ledger, due updates, meeting preparation, proposed ticket changes,
-  "Jeff hat N Dinge allein erledigt", a Bereich's meetings/skills/memory/crons.
+  "Jeff hat N Dinge allein erledigt", a Bereich's skills/crons.
 - Buzz and Mail pages are the predecessor app's surfaces restyled, not Jeff surfaces. They still carry
   English text and their own structure. They are to be rebuilt to `DESIGN.md` section 9.
 - Server code still holds built-in default mailboxes and calendars.

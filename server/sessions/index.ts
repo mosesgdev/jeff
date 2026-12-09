@@ -29,6 +29,7 @@ import { stripNote } from "../hermes/note.ts";
 import { UPLOADS } from "../hermes/media.ts";
 import { splitFileRefs } from "../../web/src/lib/fileref.ts";
 import { modelTitle, rankOf, titleSourceOf } from "./titles.ts";
+import { projectOf } from "../projects/index.ts";
 
 /** Pictures and files sent with a message: at most 20, each with a name, a type and base64 data or an upload path. */
 function uploads(v: unknown): Upload[] {
@@ -502,15 +503,34 @@ export function startSessions() {
 
 export const sessionList = () => Object.values(file.value.sessions).sort((a, b) => b.updatedAt - a.updatedAt);
 
+/** Another Bereich (null = Jeff's own list). A project belongs to one Bereich, so the session leaves it. */
+export function moveSession(id: string, area: string | null) {
+  const { s } = byId(id);
+  if (area && !config().areas.some((a) => a.id === area)) throw new HttpError(400, "Diesen Bereich gibt es nicht.");
+  update(s.harness, s.native, area === s.area ? { area } : { area, project: null });
+  return file.value.sessions[s.id];
+}
+
+/** The session's project inside its Bereich (null = "Ohne Projekt"). */
+export function setSessionProject(id: string, project: string | null) {
+  const { s } = byId(id);
+  if (project && !projectOf(s.area, project)) throw new HttpError(400, "Dieses Projekt gibt es in dem Bereich nicht.");
+  update(s.harness, s.native, { project });
+  return file.value.sessions[s.id];
+}
+
 export async function startSession(req: StartRequest & { harness?: string; scratch?: boolean }) {
   req = { ...req, titleSource: titleSourceOf(req.title, req.prompt, req.titleSource) };
   if (req.area && !config().areas.some((a) => a.id === req.area)) throw new HttpError(400, `unknown Bereich ${req.area}`);
   if (req.parent && !file.value.sessions[req.parent]) throw new HttpError(404, "unknown parent session");
+  // A child works in its parent's project unless it names its own.
+  if (req.parent && req.project === undefined) req = { ...req, project: file.value.sessions[req.parent].project ?? null };
+  if (req.project && !projectOf(req.area, req.project)) throw new HttpError(400, "Dieses Projekt gibt es in dem Bereich nicht.");
   const { harness, folder, worktree } = placeOf(req);
   const { native, profile } = await harness.start({ ...req, folder, worktree }, (n, p) => fromHarness(harness.id, n, p));
   const id = sessionKey(harness.id, native);
   const now = Date.now();
-  file.update((v) => (v.sessions[id] = { id, harness: harness.id, native, area: req.area, title: req.title, titleSource: req.titleSource, state: "running", stateAt: now, item: req.item ?? null, buzz: null, profile, parent: req.parent ?? null, createdAt: now, updatedAt: now }));
+  file.update((v) => (v.sessions[id] = { id, harness: harness.id, native, area: req.area, title: req.title, titleSource: req.titleSource, state: "running", stateAt: now, item: req.item ?? null, buzz: null, profile, parent: req.parent ?? null, project: req.project ?? null, meeting: req.meeting ?? null, createdAt: now, updatedAt: now }));
   publish({ t: "session.changed", session: file.value.sessions[id] });
   // A placeholder title (the prompt's first words): Hermes names its own sessions (server/sessions/hermes.ts);
   // any other harness gets a short one from Hermes' title model, once.
@@ -594,7 +614,7 @@ export function sessionRoutes() {
     const files = uploads(b.files);
     if (files.length && b.harness && b.harness !== "hermes") throw new HttpError(400, "Anhänge gehen nur an Hermes.");
     const prompt = files.length ? String(b.prompt ?? "") : need(b.prompt, "prompt");
-    return startSession({ area: b.area ?? null, title: need(b.title, "title"), prompt, files, item: b.item ?? null, titleSource: b.titleSource, harness: files.length ? "hermes" : b.harness, scratch: b.scratch === true && !b.area, thread: threadOf(b.thread) });
+    return startSession({ area: b.area ?? null, title: need(b.title, "title"), prompt, files, item: b.item ?? null, titleSource: b.titleSource, harness: files.length ? "hermes" : b.harness, scratch: b.scratch === true && !b.area, thread: threadOf(b.thread), project: typeof b.project === "string" && b.project ? b.project : null, meeting: typeof b.meeting === "string" && /^[\w-]{1,80}$/.test(b.meeting) ? b.meeting : null });
   });
 
   route("POST", "/api/sessions/:id/send", async (req) => {
@@ -641,10 +661,13 @@ export function sessionRoutes() {
   route("POST", "/api/sessions/:id/move", async (req) => {
     const { s } = byId(req.params.id);
     const b = await req.body();
-    const area = typeof b.area === "string" && b.area ? b.area : null;
-    if (area && !config().areas.some((a) => a.id === area)) throw new HttpError(400, "Diesen Bereich gibt es nicht.");
-    update(s.harness, s.native, { area });
-    return file.value.sessions[s.id];
+    return moveSession(s.id, typeof b.area === "string" && b.area ? b.area : null);
+  });
+
+  /** The session's project in its Bereich (null = "Ohne Projekt"). */
+  route("POST", "/api/sessions/:id/project", async (req) => {
+    const b = await req.body();
+    return setSessionProject(req.params.id, typeof b.project === "string" && b.project ? b.project : null);
   });
 
   route("POST", "/api/sessions/:id/archive", async (req) => {

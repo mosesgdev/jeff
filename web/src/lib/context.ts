@@ -18,21 +18,23 @@ export type StoredAgent = { id: string; goal: string; started: number; ended: nu
 
 const ctxCache = new Map<string, AreaContext>();
 
-export function useAreaContext(area: string): AreaContext | null {
-  const [c, setC] = useState<AreaContext | null>(() => ctxCache.get(area) ?? null);
+/** `project`: the Bereich narrowed to one project (its folder's notes and memory). */
+export function useAreaContext(area: string, project?: string | null): AreaContext | null {
+  const key = project ? `${area}/${project}` : area;
+  const [c, setC] = useState<AreaContext | null>(() => ctxCache.get(key) ?? null);
   useEffect(() => {
     let live = true;
-    setC(ctxCache.get(area) ?? null);
+    setC(ctxCache.get(key) ?? null);
     const load = () =>
-      get<AreaContext>(`/api/context?area=${encodeURIComponent(area)}`).then(
-        (d) => (ctxCache.set(area, d), live && setC(d)),
+      get<AreaContext>(`/api/context?area=${encodeURIComponent(area)}${project ? `&project=${encodeURIComponent(project)}` : ""}`).then(
+        (d) => (ctxCache.set(key, d), live && setC(d)),
         () => {},
       );
     load();
     const t = setInterval(load, 5 * 60_000);
     const off = onLive("live.open", load);
     return () => ((live = false), clearInterval(t), off());
-  }, [area]);
+  }, [area, project, key]);
   return c;
 }
 

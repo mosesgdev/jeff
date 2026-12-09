@@ -42,6 +42,7 @@ import { Dot, JeffAvatar, Logo, QuoteLayer, Tooltips, type JeffMode } from "./ui
 import { Bereich } from "./views/Bereich.tsx";
 import { BrowserPage, useBrowserAgent } from "./views/Browser.tsx";
 import { SessionView } from "./views/Session.tsx";
+import { MeetingView } from "./views/Meeting.tsx";
 import type { Jump } from "./views/chat/Rich.tsx";
 import { ThreadSplit } from "./Split.tsx";
 import { KontextSide } from "./views/Side.tsx";
@@ -198,10 +199,16 @@ function Frame({ ws }: { ws: JeffConfig }) {
   // `bereich:<id>|<session>` / `jeff|<session>`: the Bereich stays as a narrow list, the session opens beside it.
   const bar = view.indexOf("|");
   const base = (bar < 0 ? view : view.slice(0, bar)) as View;
-  const paneId = bar < 0 ? null : view.slice(bar + 1);
+  const rawPane = bar < 0 ? null : view.slice(bar + 1);
+  // `…|meeting:<id>`: a meeting opens where a session would (Alex, 8 Dec).
+  const meetingId = rawPane?.startsWith("meeting:") ? rawPane.slice(8) : null;
+  const paneId = meetingId ? null : rawPane;
   const sessionId = view.startsWith("session:") ? view.slice(8) : paneId;
+  // `bereich:<id>/<project>`: the Bereich narrowed to one project (list and side column).
+  const projectFilter = base.startsWith("bereich:") && base.includes("/") ? decodeURIComponent(base.slice(base.indexOf("/") + 1)) : null;
+  const areaBase = (projectFilter ? base.slice(0, base.indexOf("/")) : base) as View;
   const session = sessionId ? sessions.find((s) => s.id === sessionId) : undefined;
-  const curArea = base.startsWith("bereich:") ? base.slice(8) : (session?.area ?? null);
+  const curArea = areaBase.startsWith("bereich:") ? areaBase.slice(8) : (session?.area ?? null);
   const area = areas.find((a) => a.id === curArea);
   const settingsArea = settingsFor ? areas.find((a) => a.id === settingsFor) : undefined;
   const key = area ? area.id : "global";
@@ -425,22 +432,42 @@ function Frame({ ws }: { ws: JeffConfig }) {
     if (view.startsWith("session:") && session) toSession(session.id);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [view, session?.id]);
-  const pane = paneId ? (
+  const pane = meetingId && area ? (
+    <MeetingView key={meetingId} id={meetingId} area={area} sessions={sessions} agent={ws.agent.name} onClose={() => setView(base)} onSession={(id) => setView(`${base}|${id}` as View)} onMeeting={(id) => setView(`${base}|meeting:${id}` as View)} onProject={(p) => setView(`${areaBase}${p ? `/${encodeURIComponent(p)}` : ""}` as View)} />
+  ) : paneId ? (
     <SessionView all={sessions} onSession={toSession} key={paneId} id={paneId} known={session} areas={areas} menuAreas={[jeffArea, ...areas]} onBuzz={openThreadInBuzz} onJump={jump} agent={ws.agent.name} origin={originOf(paneId)} onArea={(id) => setView(`bereich:${id}`)} onOrigin={() => setView("eingang")} onClose={() => setView(base)} backTo={base === "jeff" ? jeffArea : area} />
   ) : null;
   // Beside Jeff and a Bereich (no session open): the context column. With a session open, the session has its own.
   const inArea = (a: AreaLook) => (
-    <div className={"rd-withside" + (paneId ? "" : " side")}>
+    <div className={"rd-withside" + (pane ? "" : " side")}>
     <ThreadSplit
       pane={pane}
       onClose={() => setView(base)}
-      list={<Bereich key={a.id} area={a} areas={[jeffArea, ...areas]} onBuzz={openThreadInBuzz} sessions={sessions} agent={ws.agent.name} fromEingang={fromEingang} open={paneId} onSession={(id) => setView(`${base}|${id}` as View)} />}
+      list={
+        <Bereich
+          key={a.id}
+          area={a}
+          areas={[jeffArea, ...areas]}
+          onBuzz={openThreadInBuzz}
+          sessions={sessions}
+          agent={ws.agent.name}
+          fromEingang={fromEingang}
+          open={paneId}
+          openMeeting={meetingId}
+          project={projectFilter}
+          onProject={(p) => setView(`${areaBase}${p ? `/${encodeURIComponent(p)}` : ""}${rawPane ? `|${rawPane}` : ""}` as View)}
+          onSession={(id) => setView(`${base}|${id}` as View)}
+          onMeeting={(id) => setView(`${base}|meeting:${id}` as View)}
+        />
+      }
     />
-      {!paneId && (
+      {!pane && (
         <KontextSide
           key={"ctx-" + a.id}
           area={a.id}
           areaName={a.name}
+          project={projectFilter}
+          onMeeting={(id) => setView(`${base}|meeting:${id}` as View)}
           need={needItems.filter((x) => !a.id || x.area === a.id)}
           onItem={(it) => (setView("eingang"), openFocus(it.id))}
           onEingang={() => setView("eingang")}

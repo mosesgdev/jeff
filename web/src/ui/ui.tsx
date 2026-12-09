@@ -5,7 +5,7 @@ import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, typ
 import { HugeiconsIcon } from "@hugeicons/react";
 import { createPortal } from "react-dom";
 import {
-  Add01Icon, AudioWave01Icon, ClipboardIcon, MessageAdd01Icon, Archive01Icon, ArrowDown01Icon, ArrowLeft01Icon, ArrowRight01Icon, ArrowUp02Icon, BubbleChatIcon, Calendar01Icon,
+  Add01Icon, Folder01Icon, BulbIcon, CheckListIcon, TickDouble02Icon, AudioWave01Icon, ClipboardIcon, MessageAdd01Icon, Archive01Icon, ArrowDown01Icon, ArrowLeft01Icon, ArrowRight01Icon, ArrowUp02Icon, BubbleChatIcon, Calendar01Icon,
   CalendarCheckIn01Icon, Cancel01Icon, CheckmarkCircle02Icon, Delete02Icon, Download01Icon, ExternalLinkIcon, File01Icon, GitBranchIcon,
   GlobeIcon, GridViewIcon, InboxIcon, InboxUnreadIcon, Mail01Icon, Message01Icon, Mic01Icon, MoreHorizontalIcon, Note01Icon,
   Notification01Icon, PaintBoardIcon, PaperclipIcon, PencilEdit01Icon, PinIcon, PlayIcon, Refresh01Icon, ReplyIcon, Search01Icon,
@@ -30,6 +30,10 @@ export const ICON = {
   mail: Mail01Icon,
   wa: WhatsappIcon,
   cal: Calendar01Icon,
+  folder: Folder01Icon,
+  bulb: BulbIcon,
+  tasks: CheckListIcon,
+  checks: TickDouble02Icon,
   web: GlobeIcon,
   plus: Add01Icon,
   mic: Mic01Icon,

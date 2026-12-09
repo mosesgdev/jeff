@@ -219,6 +219,18 @@ session (the orchestrator) starts a T3 run (the worker) with the plugin tool `je
   agent's `WS /term?id=` (bearer token, over the reverse tunnel), which opens the shell in the thread's
   working folder. Frames: binary = terminal bytes, text = JSON control (`resize`, `info`, `exit`).
 
+## Projekte and meetings
+
+- `server/projects`: a project is a folder with a context.md inside the Bereich's vault folder; `POST /api/projects`
+  writes one through `addToOps` (the /ops writer lock, one commit, push). Sessions store `project` (and `meeting`, the
+  meeting they came from) in `data/sessions.json`; a child inherits its parent's project, a move to another Bereich
+  drops it. `GET /api/documents` lists the non-note files of a Bereich or project, `GET /api/vault/file` serves one.
+- `server/meetings` (ported from legacy-app, read-only on the vault): `parse.ts` reads a Recall note, `assign.ts` places
+  it (Alex's correction, title, calendar invite, listed or learned people, Bereich name, config fallback), `index.ts`
+  lists, summarizes with one `hermes chat --oneshot --source tool` run (cached in `data/meetings-cache/`), keeps ticked
+  promises and corrections in `data/meetings.json`, and adds the coming calendar events with their prep. Config:
+  `meetings: { vault, area, me }`.
+
 ## What was left behind
 
 The predecessor's sales, ads, fleet, X replies, clips, Cloudflare, live view, moves, changes, Slack, plugins,
