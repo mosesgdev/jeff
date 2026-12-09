@@ -1,6 +1,6 @@
 // Jeff waits for Alex: a question (clarify) or an approval for a risky command, answered in place.
 // Blue, because this is the one thing that needs him (DESIGN.md: colour means "needs you").
-import { useState } from "react";
+import { useRef, useState, type KeyboardEvent } from "react";
 import { answer, type Question } from "../../../lib/hermes.ts";
 import { Button } from "../../ui.tsx";
 
@@ -69,46 +69,118 @@ function Approval({ q, go, busy, agent }: { q: Question; go: (v: string) => void
   );
 }
 
+// "(empfohlen)" / "(recommended)" at the end of a choice: shown as a quiet tag, the choice is sent as written.
+const REC = /\s*[([](empfohlen|recommended)[)\]]\s*$/i;
+// `code` spans in the question as inline code (the question is plain text otherwise).
+const Ticks = ({ text }: { text: string }) => (
+  <>{text.split(/(`[^`\n]+`)/).map((part, i) => (/^`[^`]+`$/.test(part) ? <code key={i}>{part.slice(1, -1)}</code> : part))}</>
+);
+
 function Clarify({ q, go, busy, agent }: { q: Question; go: (v: string) => void; busy: boolean; agent: string }) {
   const [picked, setPicked] = useState<string[]>([]);
   const [other, setOther] = useState("");
+  const opts = useRef<(HTMLButtonElement | null)[]>([]);
   const choices = q.choices ?? [];
-  const pick = (c: string) => {
-    if (!q.multi) return go(c);
-    setPicked((p) => (p.includes(c) ? p.filter((x) => x !== c) : [...p, c]));
+  const multi = !!q.multi;
+  const note = other.trim();
+  const value = picked.length ? picked.join(", ") + (note ? "\n\n" + note : "") : note;
+  const pick = (c: string) => setPicked((p) => (multi ? (p.includes(c) ? p.filter((x) => x !== c) : [...p, c]) : [c]));
+  const send = () => value && !busy && go(value);
+  const nth = (i: number) => {
+    const c = choices[(i + choices.length) % choices.length];
+    opts.current[(i + choices.length) % choices.length]?.focus();
+    if (!multi) setPicked([c]);
   };
-  const value = other.trim() || picked.join(", ");
+  const onKey = (e: KeyboardEvent) => {
+    const typing = (e.target as HTMLElement).tagName === "TEXTAREA";
+    if (typing || e.metaKey || e.ctrlKey || e.altKey) return;
+    const n = Number(e.key);
+    if (n >= 1 && n <= Math.min(9, choices.length)) {
+      e.preventDefault();
+      opts.current[n - 1]?.focus();
+      pick(choices[n - 1]);
+    }
+  };
+  const optKey = (e: KeyboardEvent, i: number) => {
+    if (e.key === "ArrowDown" || e.key === "ArrowRight") (e.preventDefault(), nth(i + 1));
+    else if (e.key === "ArrowUp" || e.key === "ArrowLeft") (e.preventDefault(), nth(i - 1));
+    else if (e.key === "Enter" && value) (e.preventDefault(), send());
+  };
+  const short = (c: string) => `„${c.length > 40 ? c.slice(0, 38) + "…" : c}“`;
+  const what = !value
+    ? choices.length ? "Wähle eine Option oder schreib eine Antwort" : ""
+    : picked.length
+      ? `Sendet ${picked.length > 1 ? `${picked.length} Optionen` : short(picked[0].replace(REC, ""))}${note ? " und deinen Zusatz" : ""}`
+      : "Sendet deinen Text";
+  const focusIdx = Math.max(0, choices.findIndex((c) => picked.includes(c)));
   return (
-    <div className="rd-dec">
+    <div className="rd-dec rd-ask" onKeyDown={onKey}>
       <span className="rd-dec-l">{agent} hat eine Frage</span>
-      <p className="rd-dec-t" style={{ whiteSpace: "pre-wrap" }}>
-        {q.text}
+      <p className="rd-ask-q" id={`ask-${q.id}`}>
+        <Ticks text={q.text ?? ""} />
       </p>
       {choices.length > 0 && (
-        <div className="rd-row" style={{ gap: 8, marginTop: 12, flexWrap: "wrap" }}>
-          {choices.map((c) => (
-            <Button key={c} disabled={busy} variant={picked.includes(c) ? "primary" : undefined} onClick={() => pick(c)}>
-              {c}
-            </Button>
-          ))}
+        <div className="rd-ask-o" role={multi ? "group" : "radiogroup"} aria-labelledby={`ask-${q.id}`}>
+          {choices.map((c, i) => {
+            const on = picked.includes(c);
+            const rec = REC.test(c);
+            return (
+              <button
+                key={c}
+                ref={(el) => {
+                  opts.current[i] = el;
+                }}
+                type="button"
+                role={multi ? "checkbox" : "radio"}
+                aria-checked={on}
+                tabIndex={multi || i === focusIdx ? 0 : -1}
+                disabled={busy}
+                className={"rd-ask-b" + (on ? " on" : "") + (multi ? " multi" : "")}
+                onClick={() => pick(c)}
+                onKeyDown={(e) => optKey(e, i)}
+              >
+                <span className="rd-ask-m" aria-hidden />
+                <span className="rd-ask-l">
+                  {c.replace(REC, "")}
+                  {rec && (
+                    <>
+                      {" "}
+                      <span className="rd-ask-rec">Empfohlen</span>
+                    </>
+                  )}
+                </span>
+                {choices.length > 1 && i < 9 && <span className="rd-ask-k" aria-hidden>{i + 1}</span>}
+              </button>
+            );
+          })}
         </div>
       )}
       {choices.length > 0 ? (
-        <input className="rd-dec-o" placeholder="Andere Antwort …" value={other} onChange={(e) => setOther(e.target.value)} onKeyDown={(e) => e.key === "Enter" && value && go(value)} />
+        <textarea
+          className="rd-ask-t"
+          rows={1}
+          aria-label={picked.length ? "Zusatz zur gewählten Option" : "Eigene Antwort"}
+          placeholder={picked.length ? "Zusatz zur Option (optional) …" : "Oder eigene Antwort …"}
+          value={other}
+          disabled={busy}
+          onChange={(e) => setOther(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) (e.preventDefault(), send());
+          }}
+        />
       ) : (
-        <p className="rd-i2" style={{ fontSize: 12.5, marginTop: 8 }}>
-          Antworte unten im Feld.
-        </p>
+        <p className="rd-ask-h">Antworte unten im Feld.</p>
       )}
-      <div className="rd-row" style={{ gap: 8, marginTop: 12 }}>
-        {(q.multi || choices.length > 0) && (
-          <Button variant="primary" disabled={busy || !value} onClick={() => go(value)}>
+      <div className="rd-ask-a">
+        {choices.length > 0 && (
+          <Button variant="blue" disabled={busy || !value} onClick={send}>
             Antworten
           </Button>
         )}
         <Button variant="quiet" disabled={busy} onClick={() => go("")}>
           Überspringen
         </Button>
+        {what && <span className="rd-ask-w" aria-live="polite">{what}</span>}
       </div>
     </div>
   );
