@@ -124,6 +124,25 @@ function Frame({ ws }: { ws: JeffConfig }) {
     window.addEventListener("keydown", key);
     return () => (offShell?.(), window.removeEventListener("keydown", key));
   }, []);
+  // Back and forward through Jeff's views: ⌘[ / ⌘] and the mouse's side buttons. In a plain browser tab the
+  // browser does this itself (the views are history entries); in the Mac app the page does it. A browser tab
+  // in the app keeps its own history: its keys go to that tab, not here.
+  useEffect(() => {
+    if (!shell()) return;
+    const key = (e: KeyboardEvent) => {
+      if (!e.metaKey || e.altKey || e.shiftKey || (e.key !== "[" && e.key !== "]")) return;
+      e.preventDefault();
+      e.key === "[" ? history.back() : history.forward();
+    };
+    const mouse = (e: MouseEvent) => {
+      if (e.button !== 3 && e.button !== 4) return;
+      e.preventDefault();
+      e.button === 3 ? history.back() : history.forward();
+    };
+    window.addEventListener("keydown", key);
+    window.addEventListener("mouseup", mouse);
+    return () => (window.removeEventListener("keydown", key), window.removeEventListener("mouseup", mouse));
+  }, []);
   // ⌘, opens or closes Aussehen for the place on screen (it is the app's only setting).
   useEffect(() => {
     const key = (e: KeyboardEvent) => (e.metaKey || e.ctrlKey) && e.key === "," && (e.preventDefault(), setLooksOpen((o) => !o));
@@ -407,7 +426,7 @@ function Frame({ ws }: { ws: JeffConfig }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [view, session?.id]);
   const pane = paneId ? (
-    <SessionView all={sessions} onSession={toSession} key={paneId} id={paneId} known={session} areas={areas} menuAreas={[jeffArea, ...areas]} onBuzz={openThreadInBuzz} onJump={jump} agent={ws.agent.name} origin={originOf(paneId)} onArea={(id) => setView(`bereich:${id}`)} onOrigin={() => setView("eingang")} onClose={() => setView(base)} />
+    <SessionView all={sessions} onSession={toSession} key={paneId} id={paneId} known={session} areas={areas} menuAreas={[jeffArea, ...areas]} onBuzz={openThreadInBuzz} onJump={jump} agent={ws.agent.name} origin={originOf(paneId)} onArea={(id) => setView(`bereich:${id}`)} onOrigin={() => setView("eingang")} onClose={() => setView(base)} backTo={base === "jeff" ? jeffArea : area} />
   ) : null;
   // Beside Jeff and a Bereich (no session open): the context column. With a session open, the session has its own.
   const inArea = (a: AreaLook) => (
@@ -465,7 +484,7 @@ function Frame({ ws }: { ws: JeffConfig }) {
     if (view === "buzz") return <BuzzPage
           focus={buzzFocus}
           agent={ws.agent.name}
-          session={(id, close) => <SessionView all={sessions} onSession={toSession} key={id} id={id} known={sessions.find((x) => x.id === id)} areas={areas} onJump={jump} agent={ws.agent.name} origin={originOf(id)} onArea={(a) => setView(`bereich:${a}`)} onOrigin={() => setView("eingang")} onClose={close} />}
+          session={(id, close) => <SessionView all={sessions} onSession={toSession} key={id} id={id} known={sessions.find((x) => x.id === id)} areas={areas} onJump={jump} agent={ws.agent.name} origin={originOf(id)} onArea={(a) => setView(`bereich:${a}`)} onOrigin={() => setView("eingang")} onClose={close} backTo={{ name: "Buzz" }} />}
         />;
     if (view === "mail") return <MailPage focus={mailFocus} />;
     if (view === "whatsapp") return <WhatsAppPage focus={waFocus} />;

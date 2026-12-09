@@ -24,6 +24,7 @@ import { unqueueT3, answerSecretT3, approveT3, respondT3, useT3Session, useT3Wor
 import { useSessionAgents } from "../../lib/context.ts";
 import { SessionSide, T3Side, teamOf, type SessionFile, type TeamRow } from "./Side.tsx";
 import { SessionPane, usePanes } from "./SessionPane.tsx";
+import { useSplit } from "../Split.tsx";
 
 const WRITES = /^(write_file|create_file|patch|edit_file|str_replace|apply_patch|file_write|write)$/;
 const READS = /^(read_file|file_read|view_file)$/;
@@ -102,8 +103,10 @@ function UserText({ text }: { text: string }) {
   );
 }
 
-/** `onClose`: the session sits in the thread pane beside its Bereich, so it gets a close instead of the way back. */
-export function SessionView({ id, known, all, areas, menuAreas, agent, origin, onArea, onOrigin, onClose, onBuzz, onJump, onSession }: { id: string; known?: Session; all?: Session[]; areas: AreaLook[]; menuAreas?: AreaLook[]; agent: string; origin?: Item; onArea: (id: string) => void; onOrigin: () => void; onClose?: () => void; onBuzz?: (s: Session) => void; onJump?: (j: Jump) => void; onSession?: (id: string) => void }) {
+/** The way back sits left in the header, always (DESIGN.md, "Navigation"). `onClose`: the session sits in a
+ *  thread pane (beside its Bereich, in Buzz), so going back closes it and shows `backTo` (default: its Bereich).
+ *  Without `onClose` (the session alone on the stage) it goes to its Bereich, else to the Eingang (`onOrigin`). */
+export function SessionView({ id, known, all, areas, menuAreas, agent, origin, onArea, onOrigin, onClose, backTo, onBuzz, onJump, onSession }: { id: string; known?: Session; all?: Session[]; areas: AreaLook[]; menuAreas?: AreaLook[]; agent: string; origin?: Item; onArea: (id: string) => void; onOrigin: () => void; onClose?: () => void; backTo?: { name: string; color?: string; logo?: string | null }; onBuzz?: (s: Session) => void; onJump?: (j: Jump) => void; onSession?: (id: string) => void }) {
   const ctx = useContextMenu();
   const s = known ?? null;
   const hermes = s?.harness === "hermes";
@@ -149,6 +152,12 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
   useEffect(() => setPeek(null), [id]);
   const peekChat = useChat(peek?.child ?? null, s?.profile);
   const area = areas.find((a) => a.id === s?.area);
+  const split = useSplit();
+  const back = onClose
+    ? { name: backTo?.name ?? area?.name ?? "Zurück", color: backTo ? backTo.color : area?.color, logo: backTo ? backTo.logo : area?.logo, run: onClose }
+    : area
+      ? { name: area.name, color: area.color, logo: area.logo, run: () => onArea(area.id) }
+      : { name: "Eingang", color: undefined, logo: undefined, run: onOrigin };
   const [text, setTextState] = useState(() => loadDraft(id));
   const setText = (v: string) => (setTextState(v), saveDraft(id, v));
   const [atts, setAtts] = useState<Attachment[]>([]);
@@ -272,16 +281,14 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
           {/* The title row sits on the reading column, so title, messages and composer share one left edge. */}
           <div className="rd-ses-h">
           <div className="rd-ses-hi">
-        {!onClose && (
-          <>
-            <button type="button" className="rd-back" onClick={() => (area ? onArea(area.id) : history.back())}>
-              <Icon name="left" size={14} />
-              {area && <Swatch color={area.color} logo={area.logo} size={area.logo ? 16 : 10} />}
-              {area?.name ?? "Zurück"}
-            </button>
-            <span className="rd-i4">/</span>
-          </>
-        )}
+        {split?.folded && <IconButton icon="rail" label="Liste zeigen" onClick={split.unfold} />}
+        {/* Beside a browser or terminal the column is narrow: arrow and swatch only, so the title keeps its room. */}
+        <button type="button" className="rd-back" onClick={back.run} aria-label={`Zurück zu ${back.name}`} data-tip={`Zurück zu ${back.name} (⌘[)`}>
+          <Icon name="left" size={14} />
+          {back.color && <Swatch color={back.color} logo={back.logo} size={back.logo ? 16 : 10} />}
+          {(!panes.pane.show || !back.color) && <span className="rd-tr">{back.name}</span>}
+        </button>
+        <span className="rd-i4">/</span>
         <span className="rd-tr" style={{ fontSize: 14, fontWeight: 500 }}>
           {s?.title ?? "Session"}
         </span>

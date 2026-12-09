@@ -1,11 +1,15 @@
 // The thread pane: one pattern for every list that opens a thread (a Bereich's sessions, a Buzz channel's
 // threads). The list stays on the left and narrows to a column, the thread opens on the right with its own
 // close. Esc closes the thread. On a narrow window the thread takes the whole stage. See DESIGN.md, "Thread pane".
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { cx } from "./ui.tsx";
 import { PANE_EVENT, dragDivider, saveWidth, savedWidth } from "./grip.ts";
 
 const LIST_W = "jeff-split-list";
+
+/** For the thread in the pane: is the list folded away, and how to pull it open again (the session's "Liste" button). */
+const SplitCtx = createContext<{ folded: boolean; unfold: () => void } | null>(null);
+export const useSplit = () => useContext(SplitCtx);
 
 export function ThreadSplit({ list, pane, onClose, className }: { list: ReactNode; pane: ReactNode | null; onClose: () => void; className?: string }) {
   const open = !!pane;
@@ -57,7 +61,11 @@ export function ThreadSplit({ list, pane, onClose, className }: { list: ReactNod
     <div ref={row} className={cx("rd-split", open && "open", folded && "folded", className)}>
       <div className="rd-split-l">{list}</div>
       {open && <div className="rd-grip rd-split-grip" role="separator" aria-orientation="vertical" aria-label={folded ? "Liste aufziehen" : "Breite ziehen (Doppelklick: Standard)"} data-tip={folded ? "Liste aufziehen" : undefined} onPointerDown={down} onDoubleClick={reset} />}
-      {open && <section className="rd-split-r">{pane}</section>}
+      {open && (
+        <section className="rd-split-r">
+          <SplitCtx.Provider value={{ folded, unfold: () => setKeep(true) }}>{pane}</SplitCtx.Provider>
+        </section>
+      )}
     </div>
   );
 }
