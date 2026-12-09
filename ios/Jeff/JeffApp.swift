@@ -6,6 +6,7 @@ struct JeffApp: App {
   @State private var store = Store()
   @State private var chat = Chat()
   @State private var live = GPTLive()
+  @Environment(\.scenePhase) private var phase
   var body: some Scene {
     WindowGroup {
       RootView()
@@ -14,6 +15,8 @@ struct JeffApp: App {
         .environment(live)
         .tint(T.ink)
         .onAppear { Device.installCookie(); store.start(); Task { await chat.reload() } }
+        // Back in front: catch up at once, the live stream may not notice it was cut for a while.
+        .onChange(of: phase) { _, p in if p == .active { Task { await store.refresh() } } }
     }
   }
 }
