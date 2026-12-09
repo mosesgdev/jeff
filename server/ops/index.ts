@@ -182,6 +182,27 @@ async function commitAndPush(message: string, why: string) {
   // Committed here; scripts/ops-sync pushes it on its next round.
 }
 
+/** Writes new files into the /ops repo in one commit (pull first, then push), under the clone's writer lock.
+ *  Only for files that do not exist yet: `rel` is relative to the repo (e.g. projekte/<bereich>/<projekt>/context.md). */
+export function addToOps(files: { rel: string; text: string }[], message: string, why: string): Promise<void> {
+  return queued(() =>
+    locked(async () => {
+      if (!existsSync(join(REPO(), ".git"))) throw new HttpError(503, "/ops ist auf diesem Rechner kein Git-Repo.");
+      await pull();
+      for (const f of files) {
+        if (f.rel.split("/").includes("..") || f.rel.startsWith("/")) throw new HttpError(400, "bad path");
+        const abs = join(REPO(), f.rel);
+        if (existsSync(abs)) throw new HttpError(409, "Das gibt es schon.");
+        mkdirSync(join(abs, ".."), { recursive: true });
+        writeFileSync(abs, f.text);
+        await git(["add", "--", f.rel]);
+      }
+      await commitAndPush(message, why);
+      changed();
+    }),
+  );
+}
+
 /** Drops the line that links a fact file from its MEMORY.md. */
 async function unlist(dirRel: string, name: string) {
   const idx = join(REPO(), dirRel, "MEMORY.md");

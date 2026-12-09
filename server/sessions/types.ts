@@ -58,6 +58,10 @@ export type SessionRecord = {
   parent?: string | null;
   /** A T3 side chat: shown under its parent, and never reports to it (only an orchestrator's children do). */
   side?: boolean;
+  /** The project inside its Bereich (the project folder's name, server/projects). null/missing = "Ohne Projekt". */
+  project?: string | null;
+  /** The meeting it was started from (server/meetings): "Daraus entstanden" in that meeting. */
+  meeting?: string | null;
   createdAt: number;
   updatedAt: number;
 };
@@ -68,7 +72,7 @@ export type SessionRecord = {
 /** base64 `data`, or the `path` of a file already streamed to /api/uploads (any size). */
 export type Upload = { name: string; mime: string; data: string; path?: string; size?: number };
 
-export type StartRequest = { area: string | null; title: string; prompt: string; files?: Upload[]; item?: string | null; folder?: string; worktree?: string; titleSource?: TitleSource; thread?: { community: string; channel: string; root: string } | null; parent?: string | null };
+export type StartRequest = { area: string | null; title: string; prompt: string; files?: Upload[]; item?: string | null; folder?: string; worktree?: string; titleSource?: TitleSource; thread?: { community: string; channel: string; root: string } | null; parent?: string | null; project?: string | null; meeting?: string | null };
 
 export interface Harness {
   readonly id: string;

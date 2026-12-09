@@ -27,6 +27,8 @@ import { reminderRoutes } from "./reminders/index.ts";
 import { contextRoutes } from "./context/index.ts";
 import { areaRoutes, areasForApp } from "./areas/index.ts";
 import { opsRoutes } from "./ops/index.ts";
+import { projectRoutes } from "./projects/index.ts";
+import { meetingRoutes } from "./meetings/index.ts";
 import { activityRoutes } from "./activity/index.ts";
 import { attachTerminal, termRoutes } from "./term/index.ts";
 
@@ -36,6 +38,8 @@ const { host, port } = c.server;
 route("GET", "/api/live", (_req, res) => void attachLive(res));
 route("GET", "/api/config", () => ({ user: c.user, agent: c.agent, areas: areasForApp() }));
 areaRoutes();
+projectRoutes();
+meetingRoutes();
 route("GET", "/api/health", async () => ({ hermes: await hermesHealth(), buzz: buzzStatus(), mail: mailStatus(), whatsapp: whatsappStatus() }));
 buzzRoutes();
 mailRoutes();

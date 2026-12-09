@@ -24,6 +24,7 @@
     ]
   },
   "calendar": { "calendars": [{ "id": "primary", "account": "<composio googlecalendar account>", "area": "acme" }] },
+  "meetings": { "vault": "<team vault folder under ~/vaults, with calls/>", "area": "acme", "me": ["<your name as it shows in transcripts>"] },
   "sessions": { "t3": [{ "id": "mac", "label": "MacBook", "url": "http://127.0.0.1:4322/sessions", "tokenFile": "data/t3-agent-token" }] },
   "whatsapp": { "url": "http://127.0.0.1:4320", "tokenFile": "~/.local/share/jeff-whatsapp/token" }
 }

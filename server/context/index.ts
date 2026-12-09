@@ -256,6 +256,20 @@ async function meetings(area: string): Promise<{ list: Meeting[]; error?: string
   return { list: out.slice(0, 8), ...(error ? { error } : {}) };
 }
 
+/** Every calendar event the server fetched lately (the coming week, the Kalender page's ranges), one per id. */
+export function knownEvents(): CalEvent[] {
+  const by = new Map<string, CalEvent>();
+  for (const h of [...calCache.values(), ...rangeCache.values()]) for (const e of h.list as CalEvent[]) by.set(e.id, e);
+  return [...by.values()];
+}
+/** The coming week of every calendar (cached for 5 minutes, like the side column's Termine). */
+export async function weekAhead(): Promise<CalEvent[]> {
+  await meetings("").catch(() => null);
+  const by = new Map<string, CalEvent>();
+  for (const h of calCache.values()) for (const e of h.list as CalEvent[]) by.set(e.id, e);
+  return [...by.values()];
+}
+
 // ---- subagents of a Hermes session (state.db: sessions with source "subagent" whose parent is it) ----
 export type SubAgent = { id: string; goal: string; started: number; ended: number | null; tools: number; messages: number; depth: number };
 const dbs = new Map<string, DatabaseSync>();
@@ -308,6 +322,9 @@ export function contextRoutes() {
   route("GET", "/api/context", async (req) => {
     const area = req.query.get("area") ?? "";
     const v = vaultOf(area);
+    // A project filter (the Bereich narrowed to one project): its folder's notes and memory.
+    const proj = req.query.get("project") ?? "";
+    if (proj && v.dir && relOk(proj) && !proj.includes("/") && existsSync(join(VAULTS(), v.dir, proj))) v.dir = join(v.dir, proj);
     const jeff = area ? null : HERMES(); // Jeff's own memory, crons and skills belong to the Jeff page only
     const cal = await meetings(area).catch(() => null);
     const own: MemoryEntry[] | null = jeff ? memory(jeff).map((t) => ({ title: t })) : null;
