@@ -8,6 +8,8 @@ import { useEffect, useState, type ReactNode } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { nextRun, readNote, useAreaContext, when, type NoteText, type StoredAgent } from "../../lib/context.ts";
+import { dayLabel, names, startMs, titleOf, useMeetings, whenOf } from "../../lib/meetings.ts";
+import { fileUrl, useDocuments } from "../../lib/projects.ts";
 import { actWhere, readActivity, useActivity, type ActDetail, type ActHit } from "../../lib/activity.ts";
 import type { LiveAgent } from "../../lib/hermes.ts";
 import type { T3Item, T3Summary, T3Work } from "../../lib/t3.ts";
@@ -162,8 +164,14 @@ function ActivityCard({ area, onOpen }: { area: string; onOpen: (key: string) =>
 }
 
 /** `area` "" = the Jeff page (/ops, Jeff's own memory, crons and skills, every calendar). `need`: Eingang items for this place. */
-export function KontextSide({ area, areaName, need, onItem, onEingang }: { area: string; areaName: string; need: Item[]; onItem: (it: Item) => void; onEingang: () => void }) {
-  const c = useAreaContext(area);
+export function KontextSide({ area, areaName, project, need, onItem, onEingang, onMeeting }: { area: string; areaName: string; project?: string | null; need: Item[]; onItem: (it: Item) => void; onEingang: () => void; onMeeting?: (id: string) => void }) {
+  const c = useAreaContext(area, project);
+  const ml = useMeetings(area);
+  const docs = useDocuments(area, project ?? null);
+  const [allM, setAllM] = useState(false);
+  const [allD, setAllD] = useState(false);
+  // Meetings of the Bereich (or the project): the coming ones first, then the newest; "Alle" opens the rest.
+  const mlist = (ml?.list ?? []).filter((m) => !project || m.project === project).filter((m) => !m.empty || m.upcoming).sort((a, b) => (a.upcoming === b.upcoming ? (a.upcoming ? startMs(a.start) - startMs(b.start) : startMs(b.start) - startMs(a.start)) : a.upcoming ? -1 : 1));
   const [note, setNote] = useState<string | null>(null);
   const [act, setAct] = useState<string | null>(null);
   useEffect(() => (setNote(null), setAct(null)), [area]);
@@ -219,6 +227,56 @@ export function KontextSide({ area, areaName, need, onItem, onEingang }: { area:
               <span className="rd-mono rd-sc-t">{when(m)}</span>
               <span className="rd-tr rd-sp">{m.title}</span>
               {m.link && <Icon name="ext" size={11} />}
+            </a>
+          )}
+        />
+      )}
+      {area && ml && (
+        <SideCard
+          icon="cal"
+          label="Meetings"
+          list={allM ? mlist.slice(0, 40) : mlist.slice(0, 3)}
+          count={mlist.length}
+          folded={allM ? 40 : 3}
+          max={40}
+          empty={ml.error ?? (ml.configured ? "Noch keine Meetings." : "Für Meetings ist kein Vault eingetragen.")}
+          foot={
+            mlist.length > 3 ? (
+              <button type="button" className="rd-sc-more" onClick={() => setAllM(!allM)}>
+                {allM ? "Weniger" : "Alle Meetings"}
+              </button>
+            ) : null
+          }
+          render={(m) => (
+            <button key={m.id} type="button" className="rd-sc-row" onClick={() => onMeeting?.(m.id)} data-tip={m.people.length ? names(m.people, 4) : undefined}>
+              <span className="rd-mono rd-sc-t">{m.upcoming ? whenOf(m) : dayLabel(m.start)}</span>
+              <span className="rd-tr rd-sp">{titleOf(m)}</span>
+              {m.summary.mineOpen > 0 && <Dot kind="b" />}
+            </button>
+          )}
+        />
+      )}
+      {area && docs && (
+        <SideCard
+          icon="files"
+          label="Dokumente"
+          list={allD ? docs.slice(0, 40) : docs.slice(0, 3)}
+          count={docs.length}
+          folded={allD ? 40 : 3}
+          max={40}
+          empty="Noch keine Dokumente."
+          foot={
+            docs.length > 3 ? (
+              <button type="button" className="rd-sc-more" onClick={() => setAllD(!allD)}>
+                {allD ? "Weniger" : "Alle Dokumente"}
+              </button>
+            ) : null
+          }
+          render={(d) => (
+            <a key={d.path} className="rd-sc-row" href={fileUrl(d.path)} target="_blank" rel="noreferrer" data-tip={d.path}>
+              <Icon name="doc" size={13} />
+              <span className="rd-tr rd-sp">{d.name}</span>
+              <span className="rd-mono rd-sc-t">{ago(d.updated)}</span>
             </a>
           )}
         />

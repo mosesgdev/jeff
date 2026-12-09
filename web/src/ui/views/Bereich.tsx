@@ -1,10 +1,12 @@
 // Bereich (an area page, features.redesign): what runs in this area, what needs Alex there, what finished
 // today, and a composer that starts a new session in the area. Sessions come from the Session interface.
 // The context column beside it (Eingang, Termine, Memory, Crons, Skills) is views/Side.tsx.
-import { Fragment, useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { cleanPreview } from "../../lib/preview.ts";
-import { askSession, waitAnswer, archiveSession, closeSession, deleteSession, harnessLabel as hl, moveSession, reopenSession, type Session } from "../../lib/sessions.ts";
+import { askSession, waitAnswer, archiveSession, closeSession, deleteSession, harnessLabel as hl, moveSession, reopenSession, setSessionProject, type Session } from "../../lib/sessions.ts";
+import { createProject, useDocuments, useProjects, type Project } from "../../lib/projects.ts";
+import { dayLabel, generic, hm, names, shortDay, startMs, titleOf, useMeetings, whenOf, type MeetingRow } from "../../lib/meetings.ts";
 import { QuickButtons, QuickReply, useQuickAnswer } from "./QuickAnswer.tsx";
 import { useContextMenu, type CtxItem } from "../ContextMenu.tsx";
 import type { AreaLook } from "../areas.ts";
@@ -12,7 +14,7 @@ import { fileRef, fresh, upload } from "../../lib/attach.ts";
 import { askAndWait, type Attachment } from "../../lib/hermes.ts";
 import { startSession } from "../data.ts";
 import { info } from "../eingang/store.ts";
-import { Button, Composer, Icon, IconButton, Logo, Menu, MenuItem, StatusLabel, Swatch, cx } from "../ui.tsx";
+import { type IconName, Button, Composer, Dot, Field, Icon, IconButton, Logo, Menu, MenuItem, StatusLabel, Swatch, cx } from "../ui.tsx";
 
 export const harnessLabel = (s: Session) => hl(s.harness);
 export const isT3 = (s: Session | null | undefined) => !!s?.harness.startsWith("t3");
@@ -33,7 +35,7 @@ const fullTime = (ms: number) => new Date(ms).toLocaleString("de-DE", { weekday:
 const fail = (e: unknown) => info(`Hat nicht geklappt: ${e instanceof Error ? e.message : String(e)}`);
 
 /** Right-click on a session: everything Alex does with one, in one place (also behind the row's "…"). */
-export function sessionMenu(s: Session, o: { areas: AreaLook[]; onOpen: () => void; onBuzz?: () => void }): CtxItem[] {
+export function sessionMenu(s: Session, o: { areas: AreaLook[]; projects?: Project[]; onOpen: () => void; onBuzz?: () => void }): CtxItem[] {
   const closed = s.state === "done";
   const others = o.areas.filter((a) => a.id !== (s.area ?? ""));
   return [
@@ -46,6 +48,13 @@ export function sessionMenu(s: Session, o: { areas: AreaLook[]; onOpen: () => vo
     s.archived
       ? { label: "Aus dem Archiv holen", icon: "archive", run: () => void archiveSession(s.id, false).catch(fail) }
       : { label: "Archivieren", icon: "archive", run: () => void archiveSession(s.id).then(() => info(`„${s.title}“ ist archiviert.`)).catch(fail) },
+    ...(o.projects?.length
+      ? [
+          { heading: "Projekt" } as CtxItem,
+          ...o.projects.map((p) => ({ label: p.name, icon: (s.project === p.id ? "check" : "folder") as IconName, run: () => void setSessionProject(s.id, p.id).then(() => info(`In ${p.name}.`)).catch(fail) })),
+          { label: "Ohne Projekt", icon: (!s.project ? "check" : undefined) as IconName | undefined, run: () => void setSessionProject(s.id, null).catch(fail) },
+        ]
+      : []),
     ...(others.length ? [{ heading: "Verschieben nach" } as CtxItem, ...others.map((a) => ({ label: a.name, run: () => void moveSession(s.id, a.id || null).then(() => info(`Verschoben nach ${a.name}.`)).catch(fail) }))] : []),
     { sep: true },
     { label: "Session-ID kopieren", icon: "clip", run: () => void navigator.clipboard.writeText(s.id).then(() => info("Session-ID kopiert.")).catch(fail) },
@@ -54,38 +63,108 @@ export function sessionMenu(s: Session, o: { areas: AreaLook[]; onOpen: () => vo
   ];
 }
 
-/** `open` = the session shown in the thread pane beside the list: the list is then a narrow column. */
-export function Bereich({ area, areas, sessions, agent, fromEingang, onSession, onBuzz, open }: { area: AreaLook; areas: AreaLook[]; sessions: Session[]; agent: string; fromEingang: Set<string>; onSession: (id: string) => void; onBuzz?: (s: Session) => void; open?: string | null }) {
-  const narrow = !!open;
+/** One project of the Bereich in the list: its sessions and meetings (and how many documents it has). */
+type Group = { id: string | null; name: string; sessions: Session[]; meetings: MeetingRow[]; allMeetings: number; docs: number; waits: boolean; last: number; repo?: string };
+const RECENT = 14 * 86_400_000;
+const recent = (m: MeetingRow, now = Date.now()) => !!m.upcoming || startMs(m.start) > now - RECENT;
+/** Coming ones first (soonest on top), then the past (newest on top). */
+const meetingOrder = (a: MeetingRow, b: MeetingRow) => (a.upcoming === b.upcoming ? (a.upcoming ? startMs(a.start) - startMs(b.start) : startMs(b.start) - startMs(a.start)) : a.upcoming ? -1 : 1);
+const counts = (g: Group) => [g.sessions.length && `${g.sessions.length} ${g.sessions.length === 1 ? "Session" : "Sessions"}`, g.allMeetings && `${g.allMeetings} ${g.allMeetings === 1 ? "Meeting" : "Meetings"}`, g.docs && `${g.docs} ${g.docs === 1 ? "Dokument" : "Dokumente"}`].filter(Boolean).join(" · ");
+
+/** `open` = the session shown in the thread pane beside the list, `openMeeting` the meeting: the list is then a
+ *  narrow column. `project` narrows the whole Bereich (this list and the side column) to one project. */
+export function Bereich({ area, areas, sessions, agent, fromEingang, onSession, onBuzz, open, openMeeting, project, onProject, onMeeting }: { area: AreaLook; areas: AreaLook[]; sessions: Session[]; agent: string; fromEingang: Set<string>; onSession: (id: string) => void; onBuzz?: (s: Session) => void; open?: string | null; openMeeting?: string | null; project?: string | null; onProject?: (id: string | null) => void; onMeeting?: (id: string) => void }) {
+  const narrow = !!open || !!openMeeting;
+  const overview = area.id === "";
   const [doneOpen, setDoneOpen] = useState(false);
   const [archOpen, setArchOpen] = useState(false);
   const [text, setText] = useState("");
   const ctx = useContextMenu();
+  const pj = useProjects(area.id);
+  const projects = pj?.projects ?? [];
+  const meetings = useMeetings(area.id)?.list ?? [];
+  const docs = useDocuments(overview ? "" : area.id, null) ?? [];
+  const filter = overview ? null : (project ?? null);
+  const fp = projects.find((p) => p.id === filter);
+  const projectName = (id: string | null | undefined) => (id ? (projects.find((p) => p.id === id)?.name ?? null) : null);
   // Main session → orchestrator → worker: a session another one started (a T3 run) sits under its parent,
   // not in the lists itself. Only a child that waits for a decision also shows up top, since that is Alex's.
   const byId = new Map(sessions.map((s) => [s.id, s]));
   const nested = (s: Session) => !!s.parent && !!byId.get(s.parent) && !byId.get(s.parent)!.archived && s.state !== "waiting";
   const kidsOf = (id: string) => sessions.filter((k) => k.parent === id && !k.archived).sort((a, b) => a.createdAt - b.createdAt);
-  const all = sessions.filter((s) => (s.area ?? "") === area.id && !nested(s));
+  const known = new Set(projects.map((p) => p.id));
+  const projOf = (s: Session) => (s.project && (known.has(s.project) || !pj) ? s.project : null);
+  const inScope = (s: Session) => !filter || s.project === filter;
+  const all = sessions.filter((s) => (s.area ?? "") === area.id && !nested(s) && inScope(s));
   const mine = all.filter((s) => !s.archived);
   const archived = all.filter((s) => s.archived);
   // A session that answered waits for Alex just like one that asks: it stays up top until he closes it.
   // Jeff's own page is the overview: there everything that waits for Alex shows, from every Bereich.
   const waits = (s: Session) => s.state === "waiting" || s.state === "replied";
-  const overview = area.id === "";
   const need = overview ? sessions.filter((s) => !s.archived && waits(s) && !nested(s)).sort((a, b) => activeOf(b) - activeOf(a)) : mine.filter(waits).sort((a, b) => activeOf(b) - activeOf(a));
   const areaOfS = (s: Session) => (overview && s.area ? areas.find((a) => a.id === s.area) : undefined);
   const run = mine.filter((s) => s.state === "running" || s.state === "idle").sort((a, b) => activeOf(b) - activeOf(a));
   const done = mine.filter((s) => s.state === "done" || s.state === "failed");
-  const menu = (s: Session) => sessionMenu(s, { areas, onOpen: () => onSession(s.id), onBuzz: onBuzz && (() => onBuzz(s)) });
+  const menu = (s: Session) => sessionMenu(s, { areas, projects: s.area === area.id ? projects : undefined, onOpen: () => onSession(s.id), onBuzz: onBuzz && (() => onBuzz(s)) });
   // Children that work under a session shown here (in "Braucht dich" or "Läuft") count as running too.
   const busyKids = [...new Set([...need, ...run].flatMap((s) => kidsOf(s.id)))].filter((k) => k.state === "running" && nested(k));
   const nRun = run.length + busyKids.length;
   const sub = !mine.length && !need.length && !nRun ? `${agent} · Hier läuft gerade nichts` : `${agent} · ${nRun} ${nRun === 1 ? "Session läuft" : "Sessions laufen"}${need.length ? `, ${need.length} ${need.length === 1 ? "braucht" : "brauchen"} dich` : ""}`;
+  const now = Date.now();
+  const scoped = meetings.filter((m) => !filter || m.project === filter).sort(meetingOrder);
+  // The project list: every project of the Bereich, then "Ohne Projekt"; the most recently active first.
+  const groups: Group[] = (() => {
+    if (overview) return [];
+    const active = [...need, ...run];
+    const of = (id: string | null) => {
+      const ss = active.filter((s) => projOf(s) === id).sort((a, b) => activeOf(b) - activeOf(a));
+      const ms = meetings.filter((m) => (m.project ?? null) === id).sort(meetingOrder);
+      const last = Math.max(0, ...ss.map(activeOf), ...ms.filter((m) => !m.upcoming).map((m) => startMs(m.start)));
+      return { sessions: ss, meetings: ms.filter((m) => recent(m, now) || m.id === openMeeting), allMeetings: ms.length, docs: docs.filter((d) => d.project === id).length, waits: ss.some(waits) || ms.some((m) => m.summary.mineOpen > 0), last };
+    };
+    const list: Group[] = projects.map((p) => {
+      const g = of(p.id);
+      return { id: p.id, name: p.name, ...g, last: Math.max(g.last, p.updated) };
+    });
+    list.sort((a, b) => b.last - a.last);
+    const rest = of(null);
+    if (rest.sessions.length || rest.meetings.length || !list.length) list.push({ id: null, name: "Ohne Projekt", ...rest, docs: 0 });
+    return list;
+  })();
+  // Folded or open: open by default when something runs or a meeting is near; Alex's own choice is kept.
+  const [fold, setFold] = useState<Record<string, boolean>>(() => {
+    try {
+      return JSON.parse(localStorage.getItem(`jeff.fold.${area.id}`) ?? "{}");
+    } catch {
+      return {};
+    }
+  });
+  const gkey = (g: Group) => g.id ?? "-";
+  const isOpen = (g: Group) => fold[gkey(g)] ?? (g.sessions.length > 0 || g.meetings.length > 0);
+  const toggle = (g: Group) => {
+    const next = { ...fold, [gkey(g)]: !isOpen(g) };
+    setFold(next);
+    try {
+      localStorage.setItem(`jeff.fold.${area.id}`, JSON.stringify(next));
+    } catch {
+      /* private window */
+    }
+  };
+  const [moreOf, setMoreOf] = useState<string | null>(null);
+  // "+": a new project (a folder with context.md in the Bereich's vault folder).
+  const [adding, setAdding] = useState<string | null>(null);
+  const addProject = (name: string) => {
+    if (!name.trim()) return setAdding(null);
+    createProject(area.id, name.trim())
+      .then((p) => (setAdding(null), info(`Projekt „${p.name}“ angelegt.`), onProject?.(p.id)))
+      .catch((e: Error) => info(e.message));
+  };
   // Hermes by default; T3 only where a Bereich has its repository. In a Bereich that is its own repo, on
   // Jeff's page the repo picks the Bereich (one repo belongs to one Bereich, so nothing is offered twice).
   const t3Areas = areas.filter((a) => a.repo);
   const [t3, setT3] = useState<string | null>(null); // the Bereich whose repo a T3 session works in
+  const [pick, setPick] = useState<string | null>(null); // the project of the next session
+  useEffect(() => setPick(filter), [filter, area.id]);
   // Files for the new session: uploaded to mini1 right away (any size), named by path in the first message.
   const [atts, setAtts] = useState<Attachment[]>([]);
   const [uploading, setUploading] = useState<string[]>([]);
@@ -133,7 +212,8 @@ export function Bereich({ area, areas, sessions, agent, fromEingang, onSession, 
       const prompt = files.length ? `${t.trim() || "Schau dir die angehängten Dateien an."}\n\n${files.map(fileRef).join("\n")}` : t;
       // SCRATCH: a T3 "No project" thread (its own folder under ~/.t3/scratch), on Jeff's page without a Bereich.
       const scratch = target === SCRATCH;
-      const r = await startSession({ title: (t.split("\n").filter((l) => !l.startsWith(">")).join(" ").trim() || files[0]?.name || "Zitat").split(/\s+/).slice(0, 8).join(" "), titleSource: "derived", area: scratch ? null : (target ?? (area.id || null)), prompt, ...(target ? { harness: "t3" } : {}), ...(scratch ? { scratch: true } : {}) });
+      const inArea = scratch ? null : (target ?? (area.id || null));
+      const r = await startSession({ title: (t.split("\n").filter((l) => !l.startsWith(">")).join(" ").trim() || files[0]?.name || "Zitat").split(/\s+/).slice(0, 8).join(" "), titleSource: "derived", area: inArea, prompt, ...(target ? { harness: "t3" } : {}), ...(scratch ? { scratch: true } : {}), ...(inArea === area.id && pick ? { project: pick } : {}) });
       setAtts([]);
       onSession(r.id);
     } catch (e) {
@@ -141,51 +221,100 @@ export function Bereich({ area, areas, sessions, agent, fromEingang, onSession, 
       info(e instanceof Error ? e.message : String(e));
     }
   };
-  const row = (s: Session) => (
+  const row = (s: Session, compact = narrow) => (
           <Fragment key={s.id}>
-          <button type="button" className={"rd-run" + (s.id === open ? " on" : "")} aria-current={s.id === open || undefined} onClick={() => onSession(s.id)} onContextMenu={(e) => ctx.show(e, menu(s))}>
-            <span className={"rd-tr" + (narrow ? " rd-sp" : "")} style={narrow ? undefined : { flex: "0 1 auto", maxWidth: "60%" }}>
+          <button type="button" className={"rd-run" + (s.id === open ? " on" : "")} aria-current={s.id === open || undefined} onClick={() => onSession(s.id)} onContextMenu={(e) => ctx.show(e, menu(s))} data-tip={compact && s.where ? `${isT3(s) ? "T3" : "Hermes"} · ${s.where}` : undefined}>
+            <span className={"rd-tr" + (compact ? " rd-sp" : "")} style={compact ? undefined : { flex: "0 1 auto", maxWidth: "60%" }}>
               {s.title}
             </span>
-            {!narrow && (
+            {!compact && (
               <span className="rd-tr rd-sp" style={{ color: "var(--ink3)" }}>
                 {cleanPreview(s.preview)}
               </span>
             )}
-            {!narrow && fromEingang.has(s.id) && (
+            {!compact && fromEingang.has(s.id) && (
               <span className="rd-omark">
                 <Icon name="inbox" size={12} />
                 Aus dem Eingang
               </span>
             )}
-            {!narrow && <Where s={s} area={areaOfS(s)} />}
-            <StatusLabel state={s.state} compact={narrow} />
+            {!compact && overview && <Where s={s} area={areaOfS(s)} />}
+            {!compact && !overview && isT3(s) && <span className="rd-t3b" data-tip={s.where ? `T3 Code · ${s.where}` : "T3 Code"}>T3</span>}
+            <StatusLabel state={s.state} compact={compact} />
             <span className="rd-ntime" title={fullTime(activeOf(s))}>
               {since(activeOf(s))}
             </span>
           </button>
-          <Kids kids={kidsOf(s.id)} open={open} narrow={narrow} onOpen={onSession} onMenu={(e, k) => ctx.show(e, menu(k))} />
+          <Kids kids={kidsOf(s.id)} open={open} narrow={compact} onOpen={onSession} onMenu={(e, k) => ctx.show(e, menu(k))} />
           </Fragment>
   );
-  // Beside an open session: everything that runs or waits, by project (repo, "Kein Projekt", else the
-  // Bereich or Jeff), newest work first in each and the most recently active project on top.
-  const projectOf = (s: Session) => s.where ?? (s.area ? areas.find((a) => a.id === s.area)?.name : undefined) ?? agent;
-  const groups = (() => {
-    const by = new Map<string, Session[]>();
-    for (const s of [...need, ...run]) by.set(projectOf(s), [...(by.get(projectOf(s)) ?? []), s]);
-    return [...by.entries()]
-      .map(([name, list]) => {
-        const a = areas.find((x) => x.name === name && x.logo);
-        return { name, list: list.sort((x, y) => activeOf(y) - activeOf(x)), logo: a ? { color: a.color, logo: a.logo! } : null };
-      })
-      .sort((x, y) => activeOf(y.list[0]) - activeOf(x.list[0]));
-  })();
+  const mrow = (m: MeetingRow) => <MeetingLine key={m.id} m={m} on={m.id === openMeeting} narrow={narrow} onOpen={() => onMeeting?.(m.id)} />;
+  // One project with its sessions and meetings, folded or open, under the shared tree line.
+  const group = (g: Group) => {
+    const opened = isOpen(g);
+    const cut = g.meetings.slice(0, narrow ? 3 : 4);
+    // The open meeting always shows under its project, even when it is not among the newest.
+    const openM = g.meetings.find((m) => m.id === openMeeting);
+    const shown = moreOf === gkey(g) ? g.meetings : openM && !cut.includes(openM) ? [...cut, openM] : cut;
+    const sesList = narrow ? g.sessions : g.sessions.filter((s) => !waits(s));
+    return (
+      <div key={gkey(g)} className="rd-pgroup">
+        <div className="rd-pg-h">
+          <button type="button" className="rd-pg-fold" onClick={() => toggle(g)} aria-expanded={opened} aria-label={opened ? `${g.name} zuklappen` : `${g.name} aufklappen`}>
+            <Icon name={opened ? "down" : "right"} size={12} />
+          </button>
+          {g.id ? (
+            <button type="button" className="rd-pg-name" onClick={() => onProject?.(g.id)} data-tip={`Nur ${g.name} zeigen`}>
+              <Icon name="folder" size={13} />
+              <span className="rd-tr">{g.name}</span>
+            </button>
+          ) : (
+            <span className="rd-pg-name static">
+              <span className="rd-tr">{g.name}</span>
+            </span>
+          )}
+          {g.waits && <Dot kind="b" style={{ flex: "none" }} />}
+          {!narrow && <span className="rd-pg-n">{counts(g)}</span>}
+          {narrow && <span className="rd-pgroup-n">{g.sessions.length + g.meetings.length || ""}</span>}
+        </div>
+        {opened && (
+          <div className="rd-pg-b">
+            {sesList.map((s) => row(s))}
+            {shown.map(mrow)}
+            {g.meetings.length > shown.length && (
+              <button type="button" className="rd-run rd-pg-more" onClick={() => setMoreOf(gkey(g))}>
+                {g.meetings.length - shown.length} weitere Meetings
+              </button>
+            )}
+            {!sesList.length && !shown.length && !narrow && <p className="rd-pg-e">{g.sessions.length ? "Wartet oben auf dich." : g.id ? "Gerade nichts offen." : "Nichts."}</p>}
+          </div>
+        )}
+      </div>
+    );
+  };
+  const [allMeetings, setAllMeetings] = useState(false);
   return (
     <div className={"rd-pad" + (narrow ? " rd-narrow" : "")}>
-      <div className="rd-row" style={{ gap: 12 }}>
-        {area.logo ? <Swatch color={area.color} logo={area.logo} size={24} /> : <span className="rd-swq" style={{ background: area.color, width: 14, height: 14 }} />}
-        <h1 className="rd-h1">{area.name}</h1>
-      </div>
+      {fp || filter ? (
+        <>
+          <div className="rd-row" style={{ gap: 8 }}>
+            <button type="button" className="rd-back" onClick={() => onProject?.(null)} aria-label={`Zurück zu ${area.name}`} data-tip={`Alle Projekte in ${area.name}`}>
+              <Icon name="left" size={14} />
+              {area.logo ? <Swatch color={area.color} logo={area.logo} size={16} /> : <span className="rd-swq" style={{ background: area.color, width: 10, height: 10 }} />}
+              <span className="rd-tr">{area.name}</span>
+            </button>
+          </div>
+          <div className="rd-row" style={{ gap: 10, marginTop: 6 }}>
+            <Icon name="folder" size={narrow ? 16 : 20} />
+            <h1 className="rd-h1 rd-tr">{fp?.name ?? filter}</h1>
+          </div>
+        </>
+      ) : (
+        <div className="rd-row" style={{ gap: 12 }}>
+          {area.logo ? <Swatch color={area.color} logo={area.logo} size={24} /> : <span className="rd-swq" style={{ background: area.color, width: 14, height: 14 }} />}
+          <h1 className="rd-h1">{area.name}</h1>
+        </div>
+      )}
       <p style={{ fontSize: 13, color: "var(--ink3)", marginTop: 8 }}>{sub}</p>
       <div className="rd-bscroll">
       {need.length > 0 && !narrow && (
@@ -195,36 +324,73 @@ export function Bereich({ area, areas, sessions, agent, fromEingang, onSession, 
           </span>
           {need.map((x) => (
             <Fragment key={x.id}>
-              <NeedRow s={x} agent={agent} area={overview && x.area ? areas.find((a) => a.id === x.area) : undefined} onOpen={() => onSession(x.id)} onMenu={(e) => ctx.show(e, menu(x))} />
+              <NeedRow s={x} agent={agent} area={overview && x.area ? areas.find((a) => a.id === x.area) : undefined} project={filter ? null : projectName(projOf(x))} onOpen={() => onSession(x.id)} onMenu={(e) => ctx.show(e, menu(x))} />
               <Kids kids={kidsOf(x.id)} open={open} onOpen={onSession} onMenu={(e, k) => ctx.show(e, menu(k))} />
             </Fragment>
           ))}
         </div>
       )}
-      <div className="rd-col" style={{ marginTop: 32 }}>
-        {!narrow && (
-          <span className="rd-lbl" style={{ paddingBottom: 4 }}>
-            Läuft
-          </span>
-        )}
-        {!run.length && !(narrow && need.length) && (
-          <p className="rd-i3" style={{ fontSize: 13.5, padding: "8px 0" }}>
-            {busyKids.length ? `${busyKids.length === 1 ? "Eine Unter-Session arbeitet" : `${busyKids.length} Unter-Sessions arbeiten`}, oben unter ihrer Session.` : need.length ? "Sonst läuft gerade nichts." : `Noch keine Sessions. Schreib ${agent}, womit er anfangen soll.`}
-          </p>
-        )}
-        {narrow
-          ? groups.map((g) => (
-              <div key={g.name} className="rd-pgroup">
-                <span className="rd-pgroup-h" title={g.name}>
-                  {g.logo && <Swatch color={g.logo.color} logo={g.logo.logo} size={12} />}
-                  <span className="rd-tr">{g.name}</span>
-                  <span className="rd-pgroup-n">{g.list.length}</span>
-                </span>
-                {g.list.map(row)}
-              </div>
-            ))
-          : run.map(row)}
-      </div>
+      {overview ? (
+        <div className="rd-col" style={{ marginTop: 32 }}>
+          {!narrow && (
+            <span className="rd-lbl" style={{ paddingBottom: 4 }}>
+              Läuft
+            </span>
+          )}
+          {!run.length && !(narrow && need.length) && (
+            <p className="rd-i3" style={{ fontSize: 13.5, padding: "8px 0" }}>
+              {busyKids.length ? `${busyKids.length === 1 ? "Eine Unter-Session arbeitet" : `${busyKids.length} Unter-Sessions arbeiten`}, oben unter ihrer Session.` : need.length ? "Sonst läuft gerade nichts." : `Noch keine Sessions. Schreib ${agent}, womit er anfangen soll.`}
+            </p>
+          )}
+          {(narrow ? [...need, ...run] : run).map((s) => row(s))}
+        </div>
+      ) : filter ? (
+        <>
+          <div className="rd-col" style={{ marginTop: 32 }}>
+            <span className="rd-lbl" style={{ paddingBottom: 4 }}>
+              Sessions
+            </span>
+            {(narrow ? [...need, ...run] : run).map((s) => row(s))}
+            {!run.length && !(narrow && need.length) && <p className="rd-i3" style={{ fontSize: 13.5, padding: "8px 0" }}>{need.length ? "Sonst läuft gerade nichts." : `Noch keine Session in ${fp?.name ?? "diesem Projekt"}.`}</p>}
+          </div>
+          <div className="rd-col" style={{ marginTop: 24 }}>
+            <span className="rd-lbl" style={{ paddingBottom: 4 }}>
+              Meetings
+            </span>
+            {(allMeetings ? scoped : scoped.slice(0, 8)).map(mrow)}
+            {scoped.length > 8 && !allMeetings && (
+              <button type="button" className="rd-run rd-pg-more" onClick={() => setAllMeetings(true)}>
+                Alle {scoped.length} Meetings
+              </button>
+            )}
+            {!scoped.length && <p className="rd-i3" style={{ fontSize: 13.5, padding: "8px 0" }}>Noch kein Meeting zu {fp?.name ?? "diesem Projekt"}.</p>}
+          </div>
+        </>
+      ) : (
+        <div className="rd-col" style={{ marginTop: 32 }}>
+          <div className="rd-row rd-pg-top">
+            <span className="rd-lbl">Projekte</span>
+            <span className="rd-sp" />
+            {!narrow && pj?.vault && <IconButton icon="plus" size={13} label="Neues Projekt" onClick={() => setAdding("")} />}
+          </div>
+          {adding !== null && (
+            <form className="rd-pg-add" onSubmit={(e) => (e.preventDefault(), addProject(adding))}>
+              <Field autoFocus value={adding} onChange={(e) => setAdding(e.target.value)} onKeyDown={(e) => e.key === "Escape" && (e.stopPropagation(), setAdding(null))} placeholder="Name des Projekts" aria-label="Name des Projekts" />
+              <Button type="submit" size="sm" variant="primary" disabled={!adding.trim()}>
+                Anlegen
+              </Button>
+              <Button size="sm" variant="quiet" onClick={() => setAdding(null)}>
+                Abbrechen
+              </Button>
+            </form>
+          )}
+          {adding !== null && <p className="rd-pg-e">Legt den Ordner {pj?.vault}/… mit einer context.md an.</p>}
+          {(narrow ? groups.filter((g) => g.sessions.length || g.meetings.length || g.id === projOf(byId.get(open ?? "") ?? ({} as Session))) : groups).map(group)}
+          {!projects.length && pj && !narrow && (
+            <p className="rd-pg-e">{pj.vault ? "Noch keine Projekte. Mit + legst du eins an." : `Für ${area.name} gibt es in /ops noch keinen Ordner (${pj.vaultWant}).`}</p>
+          )}
+        </div>
+      )}
       {done.length > 0 && (
         <>
           <button type="button" className="rd-row rd-qlink" style={{ display: "flex", marginTop: 20, gap: 6, fontSize: 12.5, width: "max-content" }} onClick={() => setDoneOpen(!doneOpen)} aria-expanded={doneOpen}>
@@ -237,6 +403,7 @@ export function Bereich({ area, areas, sessions, agent, fromEingang, onSession, 
                 <Fragment key={s.id}>
                   <button type="button" className={"rd-run" + (s.id === open ? " on" : "")} aria-current={s.id === open || undefined} style={{ color: "var(--ink3)", height: 34 }} onClick={() => onSession(s.id)} onContextMenu={(e) => ctx.show(e, menu(s))}>
                     <span className="rd-tr rd-sp">{s.title}</span>
+                    {!narrow && !filter && projectName(projOf(s)) && <span className="rd-pg-tag">{projectName(projOf(s))}</span>}
                     <StatusLabel state={s.state} compact={narrow} />
                   </button>
                   <Kids kids={kidsOf(s.id)} open={open} onOpen={onSession} onMenu={(e, k) => ctx.show(e, menu(k))} />
@@ -268,7 +435,7 @@ export function Bereich({ area, areas, sessions, agent, fromEingang, onSession, 
       {ctx.node}
       <input ref={fileIn} type="file" multiple hidden onChange={(e) => (e.target.files && addFiles(Array.from(e.target.files)), (e.target.value = ""))} />
       <Composer
-        placeholder={t3 ? `Auftrag für T3 in ${areas.find((a) => a.id === t3)?.repo}` : `Schreib ${agent} in ${area.name}`}
+        placeholder={t3 ? `Auftrag für T3 in ${areas.find((a) => a.id === t3)?.repo}` : `Schreib ${agent} in ${fp?.name ?? area.name}`}
         value={text}
         onChange={(v) => (setText(v), !t3 && /^\/t3\s/i.test(v) && (overview ? t3Areas.length === 1 : !!area.repo) && (setT3(overview ? t3Areas[0].id : area.id), setText(v.replace(/^\/t3\s/i, ""))))}
         multiline
@@ -299,9 +466,38 @@ export function Bereich({ area, areas, sessions, agent, fromEingang, onSession, 
             </div>
           )
         }
-        tool={overview || area.repo ? <HarnessPick areas={overview ? t3Areas : [area]} scratch={overview} value={t3} onChange={setT3} /> : undefined}
+        tool={
+          overview || area.repo || projects.length ? (
+            <>
+              {!overview && projects.length > 0 && <ProjectPick projects={projects} value={pick} onChange={setPick} />}
+              {(overview || area.repo) && <HarnessPick areas={overview ? t3Areas : [area]} scratch={overview} value={t3} onChange={setT3} />}
+            </>
+          ) : undefined
+        }
       />
     </div>
+  );
+}
+
+/** A meeting in a project's list: calendar mark, title, the people, when; the blue dot when promises of Alex's
+ *  are open (the only colour, as in legacy-app). */
+export function MeetingLine({ m, on, narrow, onOpen }: { m: MeetingRow; on?: boolean; narrow?: boolean; onOpen: () => void }) {
+  const open = m.summary.mineOpen;
+  const sub = generic(m) && m.people.length ? m.title : names(m.people, 3);
+  return (
+    <button type="button" className={cx("rd-run rd-mrow", on && "on", m.empty && !m.upcoming && "dim")} aria-current={on || undefined} onClick={onOpen} data-tip={narrow && sub ? sub : undefined}>
+      <Icon name="cal" size={13} />
+      <span className={"rd-tr" + (narrow ? " rd-sp" : "")} style={narrow ? undefined : { flex: "0 1 auto", maxWidth: "60%" }}>
+        {titleOf(m)}
+      </span>
+      {!narrow && <span className="rd-tr rd-sp rd-mrow-sub">{sub}</span>}
+      {open > 0 && <Dot kind="b" style={{ flex: "none" }} />}
+      {open > 0 && !narrow && <span className="rd-mrow-w">{open === 1 ? "Eine Zusage offen" : `${open} Zusagen offen`}</span>}
+      {m.upcoming && !narrow && <span className="rd-mrow-w">kommt</span>}
+      <span className="rd-ntime rd-mrow-t" title={`${shortDay(m.start)} ${hm(m.start)}`}>
+        {narrow ? (m.upcoming && dayLabel(m.start) === "Heute" ? hm(m.start) || "Heute" : dayLabel(m.start)) : whenOf(m)}
+      </span>
+    </button>
   );
 }
 
@@ -309,11 +505,11 @@ export function Bereich({ area, areas, sessions, agent, fromEingang, onSession, 
  *  each naming its Bereich. */
 const SCRATCH = "@scratch";
 
-function HarnessPick({ areas, scratch, value, onChange }: { areas: AreaLook[]; scratch?: boolean; value: string | null; onChange: (v: string | null) => void }) {
+/** A menu that opens above its button, in the app's root (inside the narrow session column it was cut off). */
+function usePop() {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLSpanElement>(null);
   const pop = useRef<HTMLDivElement>(null);
-  // The menu sits in the app's root, fixed above the button: inside the narrow session column it was cut off.
   const [at, setAt] = useState<{ left: number; bottom: number } | null>(null);
   useEffect(() => {
     if (!open) return setAt(null);
@@ -329,6 +525,20 @@ function HarnessPick({ areas, scratch, value, onChange }: { areas: AreaLook[]; s
     return () => (document.removeEventListener("pointerdown", down, true), document.removeEventListener("keydown", key));
   }, [open]);
   const root = typeof document !== "undefined" ? document.querySelector(".rd-root") : null;
+  const node = (children: ReactNode) =>
+    open && at && root
+      ? createPortal(
+          <div ref={pop} style={{ position: "fixed", left: at.left, bottom: at.bottom, zIndex: 80 }}>
+            {children}
+          </div>,
+          root,
+        )
+      : null;
+  return { open, setOpen, ref, node };
+}
+
+function HarnessPick({ areas, scratch, value, onChange }: { areas: AreaLook[]; scratch?: boolean; value: string | null; onChange: (v: string | null) => void }) {
+  const p = usePop();
   const cur = areas.find((a) => a.id === value);
   const label = value === SCRATCH ? "T3 · No project" : cur ? `T3 · ${cur.repo}` : "Hermes";
   if (areas.length === 1 && !scratch)
@@ -337,16 +547,16 @@ function HarnessPick({ areas, scratch, value, onChange }: { areas: AreaLook[]; s
         {label}
       </button>
     );
+  const pick = (v: string | null) => (onChange(v), p.setOpen(false));
   return (
-    <span ref={ref} style={{ position: "relative" }}>
-      <button type="button" className={cx("rd-hpick", value && "t3")} onClick={() => setOpen(!open)} aria-expanded={open}>
+    <span ref={p.ref} style={{ position: "relative" }}>
+      <button type="button" className={cx("rd-hpick", value && "t3")} onClick={() => p.setOpen(!p.open)} aria-expanded={p.open}>
         {label}
         <Icon name="down" size={11} />
       </button>
-      {open && at && root && createPortal(
-        <div ref={pop} style={{ position: "fixed", left: at.left, bottom: at.bottom, zIndex: 80 }}>
+      {p.node(
         <Menu label="Wo die Session läuft" className="rd-hmenu">
-          <MenuItem className="rd-hrow" onClick={() => (onChange(null), setOpen(false))} aria-checked={!value}>
+          <MenuItem className="rd-hrow" onClick={() => pick(null)} aria-checked={!value}>
             <span className="rd-hlogo">
               <Logo k="jeff" size={18} />
             </span>
@@ -357,7 +567,7 @@ function HarnessPick({ areas, scratch, value, onChange }: { areas: AreaLook[]; s
           <div className="rd-sep" role="separator" />
           <div className="rd-lbl">T3 Code · Repo</div>
           {scratch && (
-            <MenuItem className="rd-hrow" onClick={() => (onChange(SCRATCH), setOpen(false))} aria-checked={value === SCRATCH}>
+            <MenuItem className="rd-hrow" onClick={() => pick(SCRATCH)} aria-checked={value === SCRATCH}>
               <span className="rd-hlogo">
                 <Logo k="t3" size={18} />
               </span>
@@ -367,7 +577,7 @@ function HarnessPick({ areas, scratch, value, onChange }: { areas: AreaLook[]; s
             </MenuItem>
           )}
           {areas.map((a) => (
-            <MenuItem key={a.id} className="rd-hrow" onClick={() => (onChange(a.id), setOpen(false))} aria-checked={value === a.id}>
+            <MenuItem key={a.id} className="rd-hrow" onClick={() => pick(a.id)} aria-checked={value === a.id}>
               <span className="rd-hlogo">
                 <Swatch color={a.color} logo={a.logo} size={a.logo ? 16 : 10} />
               </span>
@@ -376,9 +586,45 @@ function HarnessPick({ areas, scratch, value, onChange }: { areas: AreaLook[]; s
               <span className="rd-hcheck">{value === a.id && <Icon name="check" size={13} />}</span>
             </MenuItem>
           ))}
-        </Menu>
-        </div>,
-        root,
+        </Menu>,
+      )}
+    </span>
+  );
+}
+
+/** The project the next session works in (beside Hermes/T3 in the composer). */
+function ProjectPick({ projects, value, onChange }: { projects: Project[]; value: string | null; onChange: (v: string | null) => void }) {
+  const p = usePop();
+  const cur = projects.find((x) => x.id === value);
+  const pick = (v: string | null) => (onChange(v), p.setOpen(false));
+  return (
+    <span ref={p.ref} style={{ position: "relative" }}>
+      <button type="button" className="rd-hpick" onClick={() => p.setOpen(!p.open)} aria-expanded={p.open} data-tip="Projekt der neuen Session">
+        <Icon name="folder" size={12} />
+        <span className="rd-tr" style={{ maxWidth: 140 }}>{cur ? cur.name : "Ohne Projekt"}</span>
+        <Icon name="down" size={11} />
+      </button>
+      {p.node(
+        <Menu label="Projekt der Session" className="rd-hmenu">
+          <div className="rd-lbl">Projekt</div>
+          {projects.map((x) => (
+            <MenuItem key={x.id} className="rd-hrow" onClick={() => pick(x.id)} aria-checked={value === x.id}>
+              <span className="rd-hlogo">
+                <Icon name="folder" size={14} />
+              </span>
+              <span className="rd-hname">{x.name}</span>
+              <span className="rd-hwhere" />
+              <span className="rd-hcheck">{value === x.id && <Icon name="check" size={13} />}</span>
+            </MenuItem>
+          ))}
+          <div className="rd-sep" role="separator" />
+          <MenuItem className="rd-hrow" onClick={() => pick(null)} aria-checked={!value}>
+            <span className="rd-hlogo" />
+            <span className="rd-hname">Ohne Projekt</span>
+            <span className="rd-hwhere" />
+            <span className="rd-hcheck">{!value && <Icon name="check" size={13} />}</span>
+          </MenuItem>
+        </Menu>,
       )}
     </span>
   );
@@ -409,7 +655,7 @@ function Kids({ kids, open, narrow, onOpen, onMenu }: { kids: Session[]; open?: 
 }
 
 /** One session that waits for Alex, in one dense row: dot, title, what it wants, and the quick actions. */
-function NeedRow({ s, agent, area, onOpen, onMenu }: { s: Session; agent: string; area?: AreaLook; onOpen: () => void; onMenu: (e: React.MouseEvent) => void }) {
+function NeedRow({ s, agent, area, project, onOpen, onMenu }: { s: Session; agent: string; area?: AreaLook; project?: string | null; onOpen: () => void; onMenu: (e: React.MouseEvent) => void }) {
   const q = useQuickAnswer(s);
   const text = cleanPreview(s.preview) || (s.state === "replied" ? `${agent} hat geantwortet.` : "Wartet auf deine Antwort.");
   // A decision (approve, choices) stays in sight; a plain "Antworten" only shows on hover, in place of the time.
@@ -421,7 +667,7 @@ function NeedRow({ s, agent, area, onOpen, onMenu }: { s: Session; agent: string
           <span className="rd-tr rd-ntitle">{s.title}</span>
           <span className="rd-tr rd-ntext">{text}</span>
         </button>
-        <Where s={s} area={area} />
+        <Where s={s} area={area} project={project} />
         <StatusLabel state={s.state} approval={!!q.approval} />
         <span className={"rd-ntime" + (quiet ? " hov" : "")} title={fullTime(activeOf(s))}>
           {since(activeOf(s))}
@@ -437,15 +683,15 @@ function NeedRow({ s, agent, area, onOpen, onMenu }: { s: Session; agent: string
   );
 }
 
-/** Where a session comes from, in one quiet tag at the row's end: the Bereich (logo) and the repo or
- *  "Kein Projekt", with T3 or Hermes and the full place on hover. */
-function Where({ s, area }: { s: Session; area?: AreaLook }) {
+/** Where a session comes from, in one quiet tag at the row's end: its project (in a Bereich), else the Bereich
+ *  (logo) and the repo or "Kein Projekt"; T3 as a mark. The harness and the repo show on hover. */
+function Where({ s, area, project }: { s: Session; area?: AreaLook; project?: string | null }) {
   const t3 = isT3(s);
   const place = s.where ?? (t3 ? undefined : "Jeff");
-  const label = [area?.name, place && place !== area?.name ? place : null].filter(Boolean).join(" · ");
+  const label = project ?? [area?.name, place && place !== area?.name ? place : null].filter(Boolean).join(" · ");
   return (
-    <span className="rd-where" title={`${t3 ? "T3 Code auf dem MacBook" : "Hermes auf Mini 1"}${area ? ` · Bereich ${area.name}` : ""}${s.where ? ` · ${s.where}` : ""}`}>
-      {area?.logo ? <Swatch color={area.color} logo={area.logo} size={12} /> : null}
+    <span className="rd-where" data-tip={`${t3 ? "T3 Code auf dem MacBook" : "Hermes auf Mini 1"}${area ? ` · Bereich ${area.name}` : ""}${s.where ? ` · ${s.where}` : ""}`}>
+      {project ? <Icon name="folder" size={11} /> : area?.logo ? <Swatch color={area.color} logo={area.logo} size={12} /> : null}
       {t3 && <span className="rd-where-h">T3</span>}
       {label && <span className="rd-tr">{label}</span>}
     </span>

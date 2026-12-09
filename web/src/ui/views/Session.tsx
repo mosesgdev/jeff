@@ -25,6 +25,7 @@ import { useSessionAgents } from "../../lib/context.ts";
 import { SessionSide, T3Side, teamOf, type SessionFile, type TeamRow } from "./Side.tsx";
 import { SessionPane, usePanes } from "./SessionPane.tsx";
 import { useSplit } from "../Split.tsx";
+import { useProjects } from "../../lib/projects.ts";
 
 const WRITES = /^(write_file|create_file|patch|edit_file|str_replace|apply_patch|file_write|write)$/;
 const READS = /^(read_file|file_read|view_file)$/;
@@ -143,7 +144,8 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
     { label: panes.pane.term ? "Terminal zeigen" : "Terminal öffnen", icon: "term" as const, run: () => panes.openTerminal() },
     { sep: true as const },
   ];
-  const actions = s ? [...paneActions, ...sessionMenu(s, { areas: menuAreas ?? areas, onOpen: () => {}, onBuzz: onBuzz && (() => onBuzz(s)) }).filter((x) => !("label" in x && /^(Öffnen|Erledigt|Wieder öffnen)$/.test(x.label)))] : [];
+  const projects = useProjects(s?.area ?? "");
+  const actions = s ? [...paneActions, ...sessionMenu(s, { areas: menuAreas ?? areas, projects: projects?.projects, onOpen: () => {}, onBuzz: onBuzz && (() => onBuzz(s)) }).filter((x) => !("label" in x && /^(Öffnen|Erledigt|Wieder öffnen)$/.test(x.label)))] : [];
   const liveAgents = chat?.agents ?? [];
   const stored = useSessionAgents(hermes ? id : null, liveAgents.map((a) => a.status).join() + (chat?.state === "running" ? "r" : ""));
   // Subagents, then the background workers Hermes started for this session (tracked processes).
