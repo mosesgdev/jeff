@@ -1782,7 +1782,7 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
   min-width: 0;
 }
 
-/* ---------- a meeting in the channel (Meeting.tsx): reading column like legacy-app' Reading/SummaryPane ----------
+/* ---------- a meeting in the channel (Meeting.tsx): reading column like legacy-app's Reading/SummaryPane ----------
    Colour only for what waits on Alex: blue = his open promises (ring, name), orange = a deadline, green = ticked.
    Everything else is neutral: grey icon tiles in the heads, no colour fills, no project colours. */
 .rd .rd-mt {

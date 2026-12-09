@@ -1,5 +1,5 @@
 // A meeting, opened in its Bereich where a session would open (Alex, 8 Dec): the narrow list stays on the left
-// (the meeting under its project), the middle reads like legacy-app' Reading/SummaryPane, the composer below starts
+// (the meeting under its project), the middle reads like legacy-app's Reading/SummaryPane, the composer below starts
 // a session with the meeting as context, and the right column holds the recording, the project, what came out
 // of it and the series. A coming meeting shows its prep instead of a summary.
 // Colour exactly as in legacy-app: only what waits for Alex. Blue = his own open promises (dot, name, ring), orange =

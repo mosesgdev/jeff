@@ -47,7 +47,7 @@ test("guests learned from placed meetings; team members who are everywhere are n
     { people: ["Eva"], key: "impact/crm" }, // once only: not enough
   ];
   const l = learnPeople(placed);
-  assert.equal(l.get("bot sell"), "immo/onoffice");
+  assert.equal(l.get("ben bauer"), "immo/onoffice");
   assert.equal(l.has("anna"), false);
   assert.equal(l.has("eva"), false);
   assert.deepEqual(place({ title: "Kurzer Call", people: ["Ben Bauer", "Anna"] }, P, { learned: l }), { area: "immo", project: "onoffice", by: "teilnehmer" });
