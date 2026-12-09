@@ -1,7 +1,7 @@
 // Shared parts of the module pages Buzz, Mail and WhatsApp (DESIGN.md section 9, "Module surfaces"):
-// German time labels, the held send (8 s with Rückgängig, then it really goes out) and the quiet
-// connection line.
-import { useEffect, useRef, useState, type ReactNode } from "react";
+// German time labels, the send (goes out at once; on failure the text goes back into the composer)
+// and the quiet connection line.
+import { useEffect, useState, type ReactNode } from "react";
 import { Button, Toast } from "../ui.tsx";
 
 const two = (n: number) => String(n).padStart(2, "0");
@@ -49,69 +49,52 @@ export const ago = (ms: number) => {
   return d === 1 ? "vor einem Tag" : `vor ${d} Tagen`;
 };
 
-export interface Held {
+export interface Sending {
   id: string;
-  /** What the toast says while it waits, e.g. "Wird an #bugs gesendet". */
-  label: string;
-  /** Where it shows up in the page while held (a channel, a chat, a mail). */
+  /** Where it shows up in the page while it goes out (a channel, a chat, a mail). */
   place: string;
   text: string;
-  /** Buzz files that go with the text; back in the composer on Rückgängig. */
+  /** Buzz files that go with the text; back in the composer if the send fails. */
   files?: import("../../lib/buzz.ts").BuzzFile[];
-  run: () => Promise<unknown>;
-  t0: number;
 }
+export type SendSpec = Omit<Sending, "id"> & {
+  run: () => Promise<unknown>;
+  /** Called after a failed send, besides the restore event (e.g. Mail puts its draft back). */
+  onFail?: () => void;
+};
 
-/** A send is held 8 s with Rückgängig, then it goes out. One at a time: a second send makes the first final. */
-export function useHeldSend(onError: (text: string, err: string) => void) {
-  const [held, setHeld] = useState<Held | null>(null);
+/** Sends go out at once (Alex, 9 Dec 2026: "einfach sofort abschicken"), no hold and no Rückgängig.
+ *  While the call runs the message shows in the page as "sendet …"; the real one replaces it when it
+ *  arrives. On failure the text (and Buzz files) go back into the composer through `restoreEvent`
+ *  ({ place, text, files }) and a short note says "Nicht gesendet – nochmal?". */
+export function useSend(restoreEvent: string) {
+  const [sending, setSending] = useState<Sending[]>([]);
   const [note, setNote] = useState<string | null>(null);
-  const ref = useRef<Held | null>(null);
-  const timer = useRef(0);
-  const fire = () => {
-    const h = ref.current;
-    ref.current = null;
-    clearTimeout(timer.current);
-    setHeld(null);
-    if (!h) return;
-    h.run().then(
-      () => {},
-      (e) => onError(h.text, String(e?.message ?? e)),
+  const send = ({ run, onFail, ...s }: SendSpec) => {
+    const x: Sending = { ...s, id: Math.random().toString(36).slice(2) };
+    setSending((l) => [...l, x]);
+    setNote(null);
+    run().then(
+      () => setSending((l) => l.filter((y) => y.id !== x.id)),
+      (e) => {
+        setSending((l) => l.filter((y) => y.id !== x.id));
+        window.dispatchEvent(new CustomEvent(restoreEvent, { detail: x }));
+        onFail?.();
+        const why = String(e?.message ?? e ?? "").trim();
+        setNote(`Nicht gesendet – nochmal?${why ? ` (${why.slice(0, 80)})` : ""}`);
+      },
     );
   };
-  const hold = (h: Omit<Held, "id" | "t0">) => {
-    if (ref.current) fire();
-    const x = { ...h, id: Math.random().toString(36).slice(2), t0: Date.now() };
-    ref.current = x;
-    setHeld(x);
-    setNote(null);
-    timer.current = window.setTimeout(fire, 8000);
-  };
-  const undo = () => {
-    const h = ref.current;
-    clearTimeout(timer.current);
-    ref.current = null;
-    setHeld(null);
-    return h;
-  };
-  // Leaving the page sends what was held, like the 8 s would have.
-  useEffect(() => () => void (ref.current && fire()), []);
   useEffect(() => {
     if (!note) return;
-    const t = setTimeout(() => setNote(null), 4000);
+    const t = setTimeout(() => setNote(null), 5000);
     return () => clearTimeout(t);
   }, [note]);
-  return { held, hold, undo, note, setNote };
+  return { sending, send, note, setNote };
 }
 
-/** The one toast of a module page: the held send with its bar, or a short note. */
-export function CommsToast({ held, note, onUndo }: { held: Held | null; note: string | null; onUndo: () => void }) {
-  if (held)
-    return (
-      <Toast key={held.id} float bar action="Rückgängig" onAction={onUndo}>
-        {held.label}
-      </Toast>
-    );
+/** The one toast of a module page: a short note (sends have no toast while they go out). */
+export function CommsToast({ note }: { note: string | null }) {
   if (note) return <Toast float>{note}</Toast>;
   return null;
 }

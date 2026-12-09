@@ -39,7 +39,7 @@ In the Simulator the app reaches mini1 through the MacBook's tunnel (`http://127
   Swift package `stasel/WebRTC`. The call goes on with the screen locked or another app in front (background mode `audio`).
 
 Next: session transcripts (T3 events stream, Hermes history), T3 approvals, Buzz composer and mail replies
-with the 8 s hold, pairing + Tailscale, push.
+(sent at once, no hold), pairing + Tailscale, push.
 
 ## TestFlight
 

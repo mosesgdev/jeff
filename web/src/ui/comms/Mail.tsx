@@ -1,8 +1,8 @@
 // Mail as a Jeff surface (DESIGN.md section 9): one list column (all mailboxes or one, folder, Bereich,
 // search) and one reading area (Jeff's summary, the thread, then the composer). Everything reads the
 // server's local copy (lib/mail.ts); the list refreshes on mail.changed. Archive, Ungelesen and Markieren
-// change Gmail labels. New mail, reply, reply all and forward are held 8 s with Rückgängig, then sent from
-// that mailbox. Jeff only writes text (summary, draft); sending is always Alex's click.
+// change Gmail labels. New mail, reply, reply all and forward go out at once from that mailbox (no hold,
+// no Rückgängig); a failed send reopens the composer with the draft. Jeff only writes text (summary, draft); sending is always Alex's click.
 import { useEffect, useMemo, useRef, useState } from "react";
 import { watchFrame } from "../../lib/quotes.ts";
 import { onLive } from "../../lib/live.ts";
@@ -12,7 +12,7 @@ import { mailAttUrl, mailHtmlUrl, mailJeff, mailJeffDrop, mailSend, mailStatus, 
 import { areaLooks, type AreaLook } from "../areas.ts";
 import type { MailFocus } from "../nav.ts";
 import { Button, Icon, IconButton, LinkButton, Menu, MenuItem, Tabs, cx, useDismiss } from "../ui.tsx";
-import { CommsToast, Quiet, hhmm, shortTime, useHeldSend } from "./shared.tsx";
+import { CommsToast, Quiet, hhmm, shortTime, useSend } from "./shared.tsx";
 
 type Folder = "inbox" | "sent" | "starred" | "all";
 const FOLDERS: [Folder, string][] = [
@@ -54,7 +54,7 @@ export function MailPage({ focus }: { focus: MailFocus | null }) {
   const [undoAct, setUndoAct] = useState<{ t: MailThread; label: string; add: string[]; remove: string[] } | null>(null);
   const want = useRef<string | null>(null);
   const search = useRef<HTMLInputElement>(null);
-  const { held, hold, undo, note, setNote } = useHeldSend((_t, err) => setNote(`Antwort nicht gesendet: ${err}`));
+  const { sending, send, note, setNote } = useSend("jeff-mail-restore");
 
   const reloadBoxes = () => mailStatus().then(setBoxes, () => setBoxes([]));
   useEffect(() => void reloadBoxes(), []);
@@ -230,14 +230,14 @@ export function MailPage({ focus }: { focus: MailFocus | null }) {
       <section className="mo-read">
         {composing ? (
           <div className="mo-dock new">
-            <Composer boxes={shown} box={box !== "all" ? box : shown[0]?.id ?? ""} place="new" mode="new" to="" cc="" onClose={() => setComposing(false)} hold={hold} />
+            <Composer boxes={shown} box={box !== "all" ? box : shown[0]?.id ?? ""} place="new" mode="new" to="" cc="" onClose={() => setComposing(false)} onReopen={() => setComposing(true)} send={send} />
           </div>
         ) : selected ? (
-          <MailRead key={keyOf(selected)} t={selected} boxes={shown} looks={looks} inInbox={folder === "inbox"} onArchive={() => archive(selected)} onUnread={() => toggleUnread(selected)} onStar={() => toggleStar(selected)} hold={hold} held={held} setNote={setNote} />
+          <MailRead key={keyOf(selected)} t={selected} boxes={shown} looks={looks} inInbox={folder === "inbox"} onArchive={() => archive(selected)} onUnread={() => toggleUnread(selected)} onStar={() => toggleStar(selected)} send={send} sending={sending} setNote={setNote} />
         ) : (
           <Quiet>{failed ? "Keine Mail geladen." : "Wähle links eine Mail."}</Quiet>
         )}
-        {undoAct && !held ? (
+        {undoAct && !note ? (
           <div className="rd-toast float" role="status">
             <span>{undoAct.label}</span>
             <button type="button" onClick={revert}>
@@ -245,14 +245,7 @@ export function MailPage({ focus }: { focus: MailFocus | null }) {
             </button>
           </div>
         ) : (
-          <CommsToast
-            held={held}
-            note={note}
-            onUndo={() => {
-              const h = undo();
-              if (h) (window.dispatchEvent(new CustomEvent("rd-mo-restore", { detail: h })), setNote("Nicht gesendet. Der Text steht wieder im Entwurf."));
-            }}
-          />
+          <CommsToast note={note} />
         )}
       </section>
     </div>
@@ -310,8 +303,8 @@ function FolderMenu({ folder, onPick }: { folder: Folder; onPick: (f: Folder) =>
   );
 }
 
-type HoldFn = ReturnType<typeof useHeldSend>["hold"];
-type HeldT = ReturnType<typeof useHeldSend>["held"];
+type SendFn = ReturnType<typeof useSend>["send"];
+type SendingT = ReturnType<typeof useSend>["sending"];
 type Mode = "reply" | "all" | "forward";
 
 /** Bare addresses of a header ("Name <a@b>, c@d"). */
@@ -322,7 +315,7 @@ const bare = (s: string) =>
     .filter(okAddr);
 const uniq = (l: string[]) => [...new Set(l)];
 
-function MailRead({ t, boxes, looks, inInbox, onArchive, onUnread, onStar, hold, held, setNote }: { t: MailThread; boxes: MailBox[]; looks: AreaLook[]; inInbox: boolean; onArchive: () => void; onUnread: () => void; onStar: () => void; hold: HoldFn; held: HeldT; setNote: (s: string) => void }) {
+function MailRead({ t, boxes, looks, inInbox, onArchive, onUnread, onStar, send, sending, setNote }: { t: MailThread; boxes: MailBox[]; looks: AreaLook[]; inInbox: boolean; onArchive: () => void; onUnread: () => void; onStar: () => void; send: SendFn; sending: SendingT; setNote: (s: string) => void }) {
   const [msgs, setMsgs] = useState<MailMessage[] | null | "error">(null);
   const [jeff, setJeff] = useState<JeffNotes>({ working: [] });
   const [area, setArea] = useState<string | null>(t.area ?? null);
@@ -385,7 +378,7 @@ function MailRead({ t, boxes, looks, inInbox, onArchive, onUnread, onStar, hold,
   const replyTo = lastIn ? (lastIn.reply_to && bare(lastIn.reply_to)[0] ? bare(lastIn.reply_to)[0] : lastIn.is_me ? bare(lastIn.to_addrs)[0] ?? "" : lastIn.from_addr) : "";
   const allCc = lastIn ? uniq([...bare(lastIn.to_addrs), ...bare(lastIn.cc_addrs)]).filter((a) => !own.has(a) && a !== replyTo) : [];
   const place = keyOf(t);
-  const myHeld = held?.place === place ? held : null;
+  const mySending = sending.some((s) => s.place === place);
   const fwdMsg = mode?.m === "forward" ? list.find((m) => m.id === mode.msg) ?? list.at(-1) : undefined;
 
   return (
@@ -416,7 +409,8 @@ function MailRead({ t, boxes, looks, inInbox, onArchive, onUnread, onStar, hold,
           return <MailMsg key={m.id} box={t.box} m={m} open={isOpen} onForward={() => setMode({ m: "forward", msg: m.id })} onToggle={() => setOpen((s) => (s.has(m.id) ? new Set([...s].filter((x) => x !== m.id)) : new Set(s).add(m.id)))} />;
         })}
       </div>
-      {list.length > 0 && from && !myHeld && (
+      {list.length > 0 && from && mySending && <p className="mo-none">Wird gesendet …</p>}
+      {list.length > 0 && from && !mySending && (
         <div className="mo-dock">
           {mode ? (
             <Composer
@@ -437,7 +431,8 @@ function MailRead({ t, boxes, looks, inInbox, onArchive, onUnread, onStar, hold,
               onJeff={(hint) => askJeff("draft", { hint, mode: mode.m === "all" ? "all" : "one" })}
               onDropDraft={() => mailJeffDrop(t.box, t.id, "draft").then(setJeff, () => {})}
               onClose={() => setMode(null)}
-              hold={hold}
+              onReopen={() => setMode(mode)}
+              send={send}
             />
           ) : (
             <div className="mo-dpill">
@@ -666,12 +661,12 @@ const readFile = (f: File) =>
 /**
  * Alex's mail: new, reply, reply all or forward, as one floating card docked at the bottom of the
  * reading pane (like Jeff's session composer), so the mail stays readable above it. Jeff can fill the
- * text (a draft he writes on the server); nothing goes out without Alex's click, held 8 s.
+ * text (a draft he writes on the server); nothing goes out without Alex's click; then it goes out at once.
  */
 export function Composer(p: {
   boxes: MailBox[]; box: string; place: string; mode: Mode | "new"; modes?: Mode[]; onMode?: (m: Mode) => void;
   subject?: string; to: string; cc: string; thread?: string; fwd?: MailMessage; draft?: JeffNote; drafting?: boolean;
-  onJeff?: (hint: string) => Promise<JeffNotes | null>; onDropDraft?: () => void; onClose: () => void; hold: HoldFn;
+  onJeff?: (hint: string) => Promise<JeffNotes | null>; onDropDraft?: () => void; onClose: () => void; onReopen?: () => void; send: SendFn;
 }) {
   const key = `jeff.compose.${p.place}.${p.mode}`;
   const saved = (() => {
@@ -707,14 +702,6 @@ export function Composer(p: {
   useEffect(() => {
     if (p.draft && !p.draft.stale && p.draft.at !== usedDraft && !body.trim()) (setBody(p.draft.text), setUsedDraft(p.draft.at));
   }, [p.draft?.at]);
-  useEffect(() => {
-    const f = (e: Event) => {
-      const h = (e as CustomEvent<{ place: string; text: string }>).detail;
-      if (h.place === p.place) setBody(h.text);
-    };
-    window.addEventListener("rd-mo-restore", f);
-    return () => window.removeEventListener("rd-mo-restore", f);
-  }, [p.place]);
 
   const list = (s: string) => s.split(",").map((x) => x.trim()).filter(Boolean);
   const valid = (s: string) => list(s).every(okAddr);
@@ -735,8 +722,10 @@ export function Composer(p: {
       ...(p.mode === "reply" || p.mode === "all" ? { reply: { thread: p.thread!, all: p.mode === "all" } } : {}),
       ...(p.mode === "forward" && p.fwd ? { forward: { thread: p.thread!, message: p.fwd.id, files: fwdFiles } } : {}),
     };
+    const draft = JSON.stringify({ to, cc, bcc, subject, body });
     localStorage.removeItem(key);
-    p.hold({ label: `${p.mode === "forward" ? "Weiterleitung" : p.mode === "new" ? "Mail" : "Antwort"} an ${list(to).join(", ")} wird gesendet`, place: p.place, text: text || "(nur weitergeleitet)", run: () => mailSend(box, m) });
+    // Goes out at once. If it fails, the draft goes back and the composer opens again with it.
+    p.send({ place: p.place, text: text || "(nur weitergeleitet)", run: () => mailSend(box, m), onFail: () => (localStorage.setItem(key, draft), p.onReopen?.()) });
     p.onClose();
   };
   const discard = () => (localStorage.removeItem(key), p.onClose());

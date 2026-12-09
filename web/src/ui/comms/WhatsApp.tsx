@@ -1,6 +1,6 @@
 // WhatsApp as a Jeff surface (DESIGN.md section 9): the chat list and one chat with bubbles (Alex's own
 // on the right in ink). Data from the Jeff server's WhatsApp link (lib/whatsapp.ts), live through the
-// one stream. A send is held 8 s with Rückgängig, then it goes out. A message can carry a reminder,
+// one stream. A send goes out at once (no hold, no Rückgängig); if it fails, the text goes back into the field. A message can carry a reminder,
 // which brings it back into the Eingang when it falls due.
 import { useEffect, useMemo, useRef, useState } from "react";
 import { inAnHour, remind, tomorrowNine, useReminders } from "../../lib/reminders.ts";
@@ -8,7 +8,7 @@ import { useStickToBottom } from "../../lib/stick.ts";
 import { isOpen, refreshWa, useWa, useWaMessages, waApi, waAvatar, waMedia, type WaChat, type WaMsg } from "../../lib/whatsapp.ts";
 import type { WaFocus } from "../nav.ts";
 import { Composer, Field, Icon, IconButton, LinkButton, Menu, MenuItem, cx, useDismiss } from "../ui.tsx";
-import { CommsToast, Quiet, byDay, dayLabel, hhmm, shortTime, useHeldSend, type Held } from "./shared.tsx";
+import { CommsToast, Quiet, byDay, dayLabel, hhmm, shortTime, useSend, type SendSpec, type Sending } from "./shared.tsx";
 
 const SEL_KEY = "jeff.wa.sel";
 
@@ -36,7 +36,7 @@ export function WhatsAppPage({ focus }: { focus: WaFocus | null }) {
   const [q, setQ] = useState("");
   const [found, setFound] = useState<WaChat[] | null>(null);
   const [all, setAll] = useState(false);
-  const { held, hold, undo, note, setNote } = useHeldSend((_t, err) => setNote(`Nicht gesendet: ${err}`));
+  const { sending, send, note, setNote } = useSend("jeff-wa-restore");
   const applied = useRef(0);
   useEffect(() => {
     if (!focus || focus.n === applied.current) return;
@@ -131,21 +131,14 @@ export function WhatsAppPage({ focus }: { focus: WaFocus | null }) {
         </div>
       </aside>
       <section className="mo-read">
-        {chat ? <ChatView key={chat.id} chat={chat} me={st.me?.name ?? ""} jump={jump} hold={hold} held={held?.place === chat.id ? held : null} setNote={setNote} /> : <Quiet>Wähle links einen Chat.</Quiet>}
-        <CommsToast
-          held={held}
-          note={note}
-          onUndo={() => {
-            const h = undo();
-            if (h) (window.dispatchEvent(new CustomEvent("jeff-wa-restore", { detail: h })), setNote("Nicht gesendet. Der Text steht wieder im Feld."));
-          }}
-        />
+        {chat ? <ChatView key={chat.id} chat={chat} me={st.me?.name ?? ""} jump={jump} send={send} sending={sending.filter((s) => s.place === chat.id)} setNote={setNote} /> : <Quiet>Wähle links einen Chat.</Quiet>}
+        <CommsToast note={note} />
       </section>
     </div>
   );
 }
 
-function ChatView({ chat, me, jump, hold, held, setNote }: { chat: WaChat; me: string; jump: string | null; hold: (h: Omit<Held, "id" | "t0">) => void; held: Held | null; setNote: (t: string) => void }) {
+function ChatView({ chat, me, jump, send, sending, setNote }: { chat: WaChat; me: string; jump: string | null; send: (s: SendSpec) => void; sending: Sending[]; setNote: (t: string) => void }) {
   const { msgs, error } = useWaMessages(chat.id);
   const { box, onScroll } = useStickToBottom({ reset: `${chat.id}:${msgs ? 1 : 0}`, threshold: 80, skip: () => !!jump });
   const [text, setText] = useState("");
@@ -168,8 +161,8 @@ function ChatView({ chat, me, jump, hold, held, setNote }: { chat: WaChat; me: s
   }, [jump, !!msgs]);
   useEffect(() => {
     const f = (e: Event) => {
-      const h = (e as CustomEvent<Held>).detail;
-      if (h.place === chat.id) setText(h.text);
+      const h = (e as CustomEvent<Sending>).detail;
+      if (h.place === chat.id) setText((t) => (t.trim() ? t : h.text));
     };
     window.addEventListener("jeff-wa-restore", f);
     return () => window.removeEventListener("jeff-wa-restore", f);
@@ -184,7 +177,7 @@ function ChatView({ chat, me, jump, hold, held, setNote }: { chat: WaChat; me: s
       <div className="mo-msgs wa" ref={box} onScroll={onScroll}>
         {error && <p className="mo-err">WhatsApp hat geantwortet: {error}</p>}
         {!msgs && !error && <p className="mo-none">Lade Nachrichten …</p>}
-        {msgs?.length === 0 && !held && <p className="mo-none">Hier gibt es noch keine Nachricht.</p>}
+        {msgs?.length === 0 && !sending.length && <p className="mo-none">Hier gibt es noch keine Nachricht.</p>}
         {msgs &&
           byDay(msgs, (m) => m.at).map((g) => (
             <div key={g.label} className="mo-dayg">
@@ -196,14 +189,14 @@ function ChatView({ chat, me, jump, hold, held, setNote }: { chat: WaChat; me: s
               })}
             </div>
           ))}
-        {held && (
-          <div className="mo-wb mine held" aria-live="polite">
-            {held.text}
-            <span className="mo-wt">Wird gleich gesendet</span>
+        {sending.map((s) => (
+          <div key={s.id} className="mo-wb mine held" aria-live="polite">
+            {s.text}
+            <span className="mo-wt">sendet …</span>
           </div>
-        )}
+        ))}
       </div>
-      <Composer placeholder={`Nachricht an ${chat.name}`} value={text} onChange={setText} multiline onSend={(v) => (setText(""), hold({ label: `Wird an ${chat.name} gesendet`, place: chat.id, text: v, run: () => waApi.send(chat.id, v) }))} className="mo-wacomp" />
+      <Composer placeholder={`Nachricht an ${chat.name}`} value={text} onChange={setText} multiline onSend={(v) => (setText(""), send({ place: chat.id, text: v, run: () => waApi.send(chat.id, v) }))} className="mo-wacomp" />
     </>
   );
 }

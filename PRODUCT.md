@@ -72,7 +72,9 @@ the UI until it has one. Sending from the Eingang is inert for now. See section 
 3. **Prepared, not presented.** Jeff does the reading. A card arrives with the draft, the options or
    the proposed change already in it. Alex's job is yes, edit or no.
 4. **Nothing leaves without him.** Every outward send in his name needs his explicit action, then
-   waits 8 seconds with "Rückgängig". The only exception the product plans is internal status that
+   goes out at once: sends from WhatsApp, Buzz and Mail have no hold and no "Rückgängig" (Alex,
+   9 Dec 2026: "einfach sofort abschicken"); a failed send puts the text back into the composer with
+   "Nicht gesendet – nochmal?". Eingang actions keep their undo. The only exception the product plans is internal status that
    Jeff posts under his own name, per the ledger, once Alex has switched it on.
 5. **Work happens on the item.** Answering, deciding or digging deeper happens in Fokus on that item,
    not in a separate agent panel. If it grows into real work, it becomes a session in the right

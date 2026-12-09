@@ -325,7 +325,8 @@ struct MessageRow: View {
   }
 }
 
-/// Writes as Alex. After "Senden" the text waits 8 seconds and can be taken back; then it goes out.
+/// Writes as Alex. Goes out at once on Senden (no hold, no Rückgängig); if it fails, the text comes back
+/// into the field with "Nicht gesendet – nochmal?".
 struct BuzzComposer: View {
   let community: String
   let channel: String
@@ -333,49 +334,36 @@ struct BuzzComposer: View {
   let placeholder: String
   let sent: () async -> Void
   @State private var text = ""
-  @State private var holding: String?
-  @State private var left = 8
+  @State private var sending: String?
   @State private var error: String?
-  @State private var hold: Task<Void, Never>?
   @FocusState private var typing: Bool
 
   var body: some View {
     VStack(spacing: 6) {
-      if let holding {
-        HStack(spacing: 10) {
-          Text("Geht in \(left) s raus: „\(oneLine(holding, 40))“").font(T.meta).foregroundStyle(T.ink2).lineLimit(1)
-          Spacer()
-          Button("Rückgängig") { hold?.cancel(); text = holding; self.holding = nil }
-            .font(.system(size: 13, weight: .semibold)).foregroundStyle(T.ink)
-        }
-        .padding(.horizontal, 16).padding(.vertical, 8)
-        .glassEffect(.regular, in: Capsule())
-        .padding(.horizontal, 12)
+      if let sending {
+        Text("Sendet: „\(oneLine(sending, 40))“ …").font(T.meta).foregroundStyle(T.ink2).lineLimit(1)
+          .padding(.horizontal, 16)
       }
       if let error { Text(error).font(T.meta).foregroundStyle(T.red).padding(.horizontal, 16) }
-      Composer(text: $text, placeholder: placeholder, busy: holding != nil, focus: $typing) { start() }
+      Composer(text: $text, placeholder: placeholder, busy: sending != nil, focus: $typing) { start() }
     }
   }
 
   private func start() {
     let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
-    guard !t.isEmpty else { return }
-    holding = t; text = ""; left = 8; error = nil
-    hold = Task {
-      for i in stride(from: 8, to: 0, by: -1) {
-        left = i
-        try? await Task.sleep(nanoseconds: 1_000_000_000)
-        if Task.isCancelled { return }
-      }
-      var body: [String: any Sendable] = ["channel": channel, "text": t]
-      if let root { body["root"] = root }
+    guard !t.isEmpty, sending == nil else { return }
+    sending = t; text = ""; error = nil
+    var body: [String: any Sendable] = ["channel": channel, "text": t]
+    if let root { body["root"] = root }
+    Task {
       do {
         try await API.post("/api/buzz/\(API.esc(community))/send", body)
-        holding = nil
+        sending = nil
         await sent()
       } catch {
-        self.error = error.localizedDescription
-        text = t; holding = nil
+        self.error = "Nicht gesendet – nochmal? (\(error.localizedDescription))"
+        if text.isEmpty { text = t }
+        sending = nil
       }
     }
   }

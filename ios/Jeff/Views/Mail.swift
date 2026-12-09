@@ -297,56 +297,44 @@ struct MessageCard: View {
   }
 }
 
-/// The reply field: "Antworten an …", then 8 seconds to take it back before it goes out.
+/// The reply field: "Antworten an …". Goes out at once on Senden (no hold, no Rückgängig); if it fails,
+/// the text comes back into the field with "Nicht gesendet – nochmal?".
 struct MailReply: View {
   let box: String
   let thread: String
   let to: String
   @Binding var text: String
   let sent: () async -> Void
-  @State private var holding: String?
-  @State private var left = 8
+  @State private var sending: String?
   @State private var error: String?
   @State private var done = false
-  @State private var hold: Task<Void, Never>?
   @FocusState private var typing: Bool
 
   var body: some View {
     VStack(spacing: 6) {
-      if let holding {
-        HStack(spacing: 10) {
-          Text("Geht in \(left) s an \(to): „\(oneLine(holding, 24))“").font(T.meta).foregroundStyle(T.ink2).lineLimit(1)
-          Spacer()
-          Button("Rückgängig") { hold?.cancel(); text = holding; self.holding = nil }
-            .font(.system(size: 13, weight: .semibold)).foregroundStyle(T.ink)
-        }
-        .padding(.horizontal, 16).padding(.vertical, 8)
-        .glassEffect(.regular, in: Capsule())
-        .padding(.horizontal, 12)
+      if let sending {
+        Text("Sendet an \(to): „\(oneLine(sending, 24))“ …").font(T.meta).foregroundStyle(T.ink2).lineLimit(1)
+          .padding(.horizontal, 16)
       }
       if done { Text("Gesendet.").font(T.meta).foregroundStyle(T.ink2) }
       if let error { Text(error).font(T.meta).foregroundStyle(T.red).padding(.horizontal, 16) }
-      Composer(text: $text, placeholder: "Antworten an \(to)", busy: holding != nil, focus: $typing) { start() }
+      Composer(text: $text, placeholder: "Antworten an \(to)", busy: sending != nil, focus: $typing) { start() }
     }
   }
 
   private func start() {
     let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
-    guard !t.isEmpty else { return }
-    holding = t; text = ""; left = 8; error = nil; done = false
-    hold = Task {
-      for i in stride(from: 8, to: 0, by: -1) {
-        left = i
-        try? await Task.sleep(nanoseconds: 1_000_000_000)
-        if Task.isCancelled { return }
-      }
+    guard !t.isEmpty, sending == nil else { return }
+    sending = t; text = ""; error = nil; done = false
+    Task {
       do {
         try await API.post("/api/mail/\(API.esc(box))/send", ["to": to, "body": t, "reply": ["thread": thread, "quote": true] as [String: any Sendable]])
-        holding = nil; done = true
+        sending = nil; done = true
         await sent()
       } catch {
-        self.error = error.localizedDescription
-        text = t; holding = nil
+        self.error = "Nicht gesendet – nochmal? (\(error.localizedDescription))"
+        if text.isEmpty { text = t }
+        sending = nil
       }
     }
   }

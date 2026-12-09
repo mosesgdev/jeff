@@ -1,7 +1,8 @@
 // Buzz as a Jeff surface (DESIGN.md section 9): one list column (Angeheftet, Kanäle, Direkt) and one
 // reading area (a channel, or a thread in its place). Data comes from the server's live Buzz store
 // (lib/buzz.ts): a channel or thread is fetched once, then buzz.msg / buzz.react events keep it current.
-// Everything Jeff posts goes out as Jeff, held 8 s with Rückgängig.
+// Everything Jeff posts goes out as Jeff, at once (no hold, no Rückgängig); a failed send puts the text
+// and files back into the composer.
 import { Fragment, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { buzzMediaSrc, buzzChannel, buzzChannels, buzzDelete, buzzEdit, buzzPeople, buzzReact, buzzRead, buzzSend, buzzStatus, buzzThread, buzzUpload, type BuzzFile, onBuzzMsg, onBuzzReact, type BuzzChannel, type BuzzMsg, type BuzzPerson, type BuzzStatus } from "../../lib/buzz.ts";
 import { onLive } from "../../lib/live.ts";
@@ -12,7 +13,7 @@ import type { BuzzFocus } from "../nav.ts";
 import { Button, Composer, Field, Icon, IconButton, LinkButton, Menu, MenuItem, cx, useDismiss } from "../ui.tsx";
 import { BuzzMd } from "./BuzzMd.tsx";
 import { AskJeff, putDraft, type AskTarget } from "./BuzzJeff.tsx";
-import { CommsToast, Quiet, ago, byDay, dayLabel, hhmm, useHeldSend, type Held } from "./shared.tsx";
+import { CommsToast, Quiet, ago, byDay, dayLabel, hhmm, useSend, type SendSpec, type Sending } from "./shared.tsx";
 
 type Ch = BuzzChannel & { c: string };
 type Sel = { c: string; ch: string };
@@ -62,7 +63,7 @@ export function BuzzPage({ focus, agent, session }: { focus: BuzzFocus | null; a
   const [pins, setPins] = useState<string[]>(() => readJson<string[]>(PIN_KEY, []));
   const [q, setQ] = useState("");
   const [allDms, setAllDms] = useState(false);
-  const { held, hold, undo, note, setNote } = useHeldSend((text, err) => setNote(`Nicht gesendet: ${err}. Dein Text: „${text.slice(0, 60)}“`));
+  const { sending, send, note, setNote } = useSend("rd-mo-restore");
 
   const load = () => {
     buzzStatus().then(setStatus).catch(() => {});
@@ -199,22 +200,13 @@ export function BuzzPage({ focus, agent, session }: { focus: BuzzFocus | null; a
         {!open ? (
           <Quiet>Hier gibt es noch keinen Kanal.</Quiet>
         ) : (
-          <ChannelView key={keyOf(open)} ch={open} comm={multi ? comm(open.c) : null} jump={thread ? null : jump} thread={thread} onThread={(root) => (setThread(root), setJump(null))} hold={hold} held={held} agent={agent} author={author(open.c)} setNote={setNote} />
+          <ChannelView key={keyOf(open)} ch={open} comm={multi ? comm(open.c) : null} jump={thread ? null : jump} thread={thread} onThread={(root) => (setThread(root), setJump(null))} send={send} sending={sending} agent={agent} author={author(open.c)} setNote={setNote} />
         )}
-        <CommsToast
-          held={held}
-          note={note}
-          onUndo={() => {
-            const h = undo();
-            if (!h) return;
-            setNote("Nicht gesendet. Der Text steht wieder im Feld.");
-            window.dispatchEvent(new CustomEvent("rd-mo-restore", { detail: h }));
-          }}
-        />
+        <CommsToast note={note} />
       </section>
       {open && thread && (
         <aside className={cx("mo-side", sess && "sess")} aria-label={sess ? "Session" : "Thread"}>
-          {sess ? session(sess, () => setSess(null)) : <ThreadView key={thread} ch={open} root={thread} jump={jump} onClose={() => setThread(null)} hold={hold} held={held} agent={agent} author={author(open.c)} setNote={setNote} onSession={setSess} />}
+          {sess ? session(sess, () => setSess(null)) : <ThreadView key={thread} ch={open} root={thread} jump={jump} onClose={() => setThread(null)} send={send} sending={sending} agent={agent} author={author(open.c)} setNote={setNote} onSession={setSess} />}
         </aside>
       )}
     </div>
@@ -282,9 +274,9 @@ function useReadMark(c: string, o: { channel?: string; root?: string }, msgs: Bu
   }, [c, key, newest, !msgs]);
 }
 
-type ViewProps = { ch: Ch; jump: string | null; hold: (h: Omit<Held, "id" | "t0">) => void; held: Held | null; agent: string; author: string | null; setNote: (t: string) => void };
+type ViewProps = { ch: Ch; jump: string | null; send: (s: SendSpec) => void; sending: Sending[]; agent: string; author: string | null; setNote: (t: string) => void };
 
-function ChannelView({ ch, comm, jump, thread, onThread, hold, held, agent, author, setNote }: ViewProps & { comm: string | null; thread: string | null; onThread: (root: string) => void }) {
+function ChannelView({ ch, comm, jump, thread, onThread, send, sending, agent, author, setNote }: ViewProps & { comm: string | null; thread: string | null; onThread: (root: string) => void }) {
   const { msgs, error } = useMsgs("channel", ch.c, ch.id, ch.id);
   useReadMark(ch.c, { channel: ch.id }, msgs);
   const place = `${ch.c}|${ch.id}|`;
@@ -303,7 +295,7 @@ function ChannelView({ ch, comm, jump, thread, onThread, hold, held, agent, auth
           {agent} fragen
         </Button>
       </header>
-      <MsgList c={ch.c} where={title} msgs={msgs} error={error} jump={jump} open={thread} onThread={onThread} onAsk={onAsk} held={held?.place === place ? held : null} agent={agent} setNote={setNote} empty="Hier hat noch niemand geschrieben." />
+      <MsgList c={ch.c} where={title} msgs={msgs} error={error} jump={jump} open={thread} onThread={onThread} onAsk={onAsk} sending={sending.filter((s) => s.place === place)} agent={agent} setNote={setNote} empty="Hier hat noch niemand geschrieben." />
       {ask && msgs && (
         <AskJeff
           place={place}
@@ -317,12 +309,12 @@ function ChannelView({ ch, comm, jump, thread, onThread, hold, held, agent, auth
           onClose={() => setAsk(null)}
         />
       )}
-      <BuzzComposer c={ch.c} ch={ch.id} root={null} author={author} placeholder={`Nachricht an ${title}, als ${author}`} hold={hold} label={`Wird an ${title} gesendet`} place={place} />
+      <BuzzComposer c={ch.c} ch={ch.id} root={null} author={author} placeholder={`Nachricht an ${title}, als ${author}`} send={send} place={place} />
     </>
   );
 }
 
-function ThreadView({ ch, root, jump, onClose, hold, held, agent, author, setNote, onSession }: ViewProps & { root: string; onClose: () => void; onSession: (id: string) => void }) {
+function ThreadView({ ch, root, jump, onClose, send, sending, agent, author, setNote, onSession }: ViewProps & { root: string; onClose: () => void; onSession: (id: string) => void }) {
   const { msgs, error } = useMsgs("thread", ch.c, root, ch.id);
   useReadMark(ch.c, { root }, msgs);
   const place = `${ch.c}|${ch.id}|${root}`;
@@ -364,14 +356,14 @@ function ThreadView({ ch, root, jump, onClose, hold, held, agent, author, setNot
         )}
         <IconButton icon="x" label="Thread schließen (Esc)" onClick={onClose} />
       </header>
-      <MsgList c={ch.c} where={title} msgs={msgs} error={error} jump={jump} onAsk={(focus) => setAsk({ focus, n: Date.now() })} held={held?.place === place ? held : null} agent={agent} setNote={setNote} sepAfterFirst={msgs ? msgs.length - 1 : 0} empty="Diesen Thread gibt es nicht mehr." />
+      <MsgList c={ch.c} where={title} msgs={msgs} error={error} jump={jump} onAsk={(focus) => setAsk({ focus, n: Date.now() })} sending={sending.filter((s) => s.place === place)} agent={agent} setNote={setNote} sepAfterFirst={msgs ? msgs.length - 1 : 0} empty="Diesen Thread gibt es nicht mehr." />
       {ask && msgs && <AskJeff place={place} target={ask} where={`Thread in ${title}`} comm={null} msgs={msgs} agent={agent} draft={author ? { label: "In Antwort übernehmen", put: (t) => putDraft(ch.c, ch.id, root, t) } : null} onClose={() => setAsk(null)} />}
-      <BuzzComposer c={ch.c} ch={ch.id} root={root} author={author} placeholder={`Im Thread antworten, als ${author}`} hold={hold} label={`Wird im Thread in ${title} gesendet`} place={place} />
+      <BuzzComposer c={ch.c} ch={ch.id} root={root} author={author} placeholder={`Im Thread antworten, als ${author}`} send={send} place={place} />
     </>
   );
 }
 
-function MsgList({ c, where, msgs, error, jump, open, onThread, onAsk, held, agent, setNote, sepAfterFirst, empty }: { c: string; where: string; msgs: BuzzMsg[] | null; error: string | null; jump: string | null; open?: string | null; onThread?: (root: string) => void; onAsk?: (m: BuzzMsg) => void; held: Held | null; agent: string; setNote: (t: string) => void; sepAfterFirst?: number; empty: string }) {
+function MsgList({ c, where, msgs, error, jump, open, onThread, onAsk, sending, agent, setNote, sepAfterFirst, empty }: { c: string; where: string; msgs: BuzzMsg[] | null; error: string | null; jump: string | null; open?: string | null; onThread?: (root: string) => void; onAsk?: (m: BuzzMsg) => void; sending: Sending[]; agent: string; setNote: (t: string) => void; sepAfterFirst?: number; empty: string }) {
   const { box, onScroll } = useStickToBottom<HTMLDivElement>({ reset: `${c}:${msgs ? 1 : 0}`, threshold: 80, skip: () => !!jump });
   const [hi, setHi] = useState<string | null>(null);
   useEffect(() => {
@@ -387,7 +379,7 @@ function MsgList({ c, where, msgs, error, jump, open, onThread, onAsk, held, age
     <div className="mo-msgs" ref={box} onScroll={onScroll}>
       {error && <p className="mo-err">Buzz hat geantwortet: {error}</p>}
       {!msgs && !error && <p className="mo-none">Lade Nachrichten …</p>}
-      {msgs?.length === 0 && !held && <p className="mo-none">{empty}</p>}
+      {msgs?.length === 0 && !sending.length && <p className="mo-none">{empty}</p>}
       {msgs &&
         byDay(msgs, (m) => sec(m.at)).map((g) => (
           <div key={g.label} className="mo-dayg">
@@ -404,15 +396,16 @@ function MsgList({ c, where, msgs, error, jump, open, onThread, onAsk, held, age
             })}
           </div>
         ))}
-      {held && (
-        <div className="mo-msg held" aria-live="polite">
+      {sending.map((s) => (
+        <div key={s.id} className="mo-msg held" aria-live="polite">
           <span className="mo-left" />
           <div className="mo-body">
-            <p className="mo-text">{held.text}</p>
-            <span className="rd-i3 mo-meta">Wird gleich gesendet</span>
+            {s.text && <p className="mo-text">{s.text}</p>}
+            {!!s.files?.length && <span className="rd-i3 mo-meta">{s.files.length === 1 ? "1 Anhang" : `${s.files.length} Anhänge`}</span>}
+            <span className="rd-i3 mo-meta">sendet …</span>
           </div>
         </div>
-      )}
+      ))}
     </div>
   );
 }
@@ -526,7 +519,7 @@ function Msg({ c, where, m, compact, hi, sel, onThread, onAsk, agent, setNote }:
 }
 
 /** The Composer with @-mentions from the community's people and a draft kept per place. */
-function BuzzComposer({ c, ch, root, author, placeholder, hold, label, place }: { c: string; ch: string; root: string | null; author: string | null; placeholder: string; hold: (h: Omit<Held, "id" | "t0">) => void; label: string; place: string }) {
+function BuzzComposer({ c, ch, root, author, placeholder, send: go, place }: { c: string; ch: string; root: string | null; author: string | null; placeholder: string; send: (s: SendSpec) => void; place: string }) {
   const key = `jeff.buzz.draft:${c}:${ch}:${root ?? ""}`;
   const [text, setTextState] = useState(() => localStorage.getItem(key) ?? "");
   const setText = (v: string) => {
@@ -558,8 +551,8 @@ function BuzzComposer({ c, ch, root, author, placeholder, hold, label, place }: 
   };
   useEffect(() => {
     const f = (e: Event) => {
-      const h = (e as CustomEvent<Held>).detail;
-      if (h.place === place) (setText(h.text), h.files?.length && setFiles(h.files));
+      const h = (e as CustomEvent<Sending>).detail;
+      if (h.place === place) (setTextState((t) => (t.trim() ? t : h.text)), h.text && localStorage.setItem(key, h.text), h.files?.length && setFiles((f) => [...f, ...h.files!]));
     };
     window.addEventListener("rd-mo-restore", f);
     return () => window.removeEventListener("rd-mo-restore", f);
@@ -578,7 +571,7 @@ function BuzzComposer({ c, ch, root, author, placeholder, hold, label, place }: 
     const fs = files.map(({ preview: _, ...f }) => f);
     setText("");
     setFiles([]);
-    hold({ label, place, text: v, files: files, run: () => buzzSend(c, ch, v, root ?? undefined, fs) });
+    go({ place, text: v, files: files, run: () => buzzSend(c, ch, v, root ?? undefined, fs) });
   };
   return (
     <div

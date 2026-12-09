@@ -237,7 +237,7 @@ Use only what `ui.tsx` exports. Their rules:
 | **Status** | `Dot` grey Ruhe · `WorkDot` in Bereich colour, pulsing, Läuft · blue Braucht dich · green Fertig. |
 | **Segmented / Tabs** | Segmented for a setting (Solide / Glas / Klar), Tabs for a view switch (Nach Dingen / Nach Personen). |
 | **Menu** | Popovers with swatches, check for current, shortcut on the right. |
-| **Toast** | One line, one action, usually Rückgängig. Sends show the 8s bar. |
+| **Toast** | One line, one action, usually Rückgängig (Eingang actions). Sends go out at once: no toast while they go out, only "Nicht gesendet – nochmal?" when one fails. |
 | **Kbd** | Shortcut hints, mono. |
 | **LinkButton** | Text action; `↗` when it leaves the current view or the app. |
 | **Logo** | The real layer logo, grey at rest. |

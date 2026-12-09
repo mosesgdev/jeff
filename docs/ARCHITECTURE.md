@@ -137,7 +137,7 @@ and the transport is one file.
   are dropped. The frame is light paper and scales mails wider than the column down to fit.
 - One send route (`POST /api/mail/:box/send`, `mail/compose.ts`) for new mail, reply, reply all and
   forward (with the original's attachments), plus files from the page. Only Alex's click calls it,
-  after the page's 8 s hold.
+  at once (no hold).
 - Jeff in mail (`mail/jeff.ts`): a short summary and a reply draft per thread, written on the
   server's Hermes gateway client and kept in the local copy (table `jeff_note`, with the thread's
   historyId, so every device sees them and a newer mail marks them as old). Jeff writes text only; a
