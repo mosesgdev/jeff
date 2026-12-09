@@ -88,7 +88,7 @@ the chat and narrows it. Subagents appear in the side column's team card. Every 
 terminal names the machine it runs on. Both open from the session header (globe, terminal icon) and the side column's actions;
 every link in a session opens in the browser pane, never the Browser page ("Im Browser öffnen" hands the tab
 over). One pane in front at a time (two chips switch when both are open, the shell keeps running); the side
-column gives way while a pane is open, the Bereich list folds away (drag its divider to bring it back) and the chat
+column gives way while a pane is open, the Bereich list folds away ("Liste zeigen" in the session header or its divider bring it back) and the chat
 slims to a 380px column so the pane gets the rest (Alex, 6 Dec: "the browser takes up most of the page"); every
 divider drags, widths are kept, a double click resets; the pane's switcher (globe, terminal) sits at the start of its one
 toolbar row, the header icons only open a pane; Esc closes the pane in front (in the terminal Esc stays the shell's).
@@ -112,6 +112,16 @@ on the left, with the open row marked; the thread opens on the right with a visi
 (Esc)") and Esc closes it. A thread never replaces its list as a full page. The address keeps both
 (`bereich:<id>|<session>`), so reload and back return to the same pair. Under 980px the thread takes the
 whole stage and its close leads back to the list.
+
+**Navigation (rule, Alex 9 Dec: "Ich komm von hier nicht zurück"):** every sub-view has one visible way one
+level up, at the left of its header, and nothing more: no tabs, no full-width breadcrumb bar. An open session's
+header always starts with the back button (arrow + swatch + Bereich name, "Jeff" for Jeff's own, "Buzz" in Buzz,
+"Eingang" for a session with no Bereich), also in the thread pane and also while a browser or terminal is open
+beside it; a click closes the session and shows the place it names. A session in the pane gets no extra ×: the
+back button is its close. While the list is folded away, a "Liste zeigen" button (sidebar icon) sits before the back
+button. ⌘[ / ⌘] and the mouse's side buttons go back and forward through Jeff's views (the URL hash is the history);
+the browser pane keeps its own arrows and its own history, the two never mix. Don't remove the back button "to save
+room" when a pane opens.
 
 **Sessions are private (rule).** A session's transcript shows only in Jeff. A session started from a
 Buzz thread shows that thread as its source ("Thread in Buzz öffnen"), but nothing in the session view

@@ -63,6 +63,15 @@ body.shell-mac .rd .rd-ses-h :is(button, a, input) {
     color var(--d1),
     scale var(--d1) var(--ease);
 }
+/* In a session's header the way back keeps its name; only a very long one ellipsizes (past 40%). */
+.rd .rd-ses-hi .rd-back {
+  flex: none;
+  min-width: 0;
+  max-width: 40%;
+}
+.rd .rd-ses-hi .rd-back > :not(.rd-tr) {
+  flex: none;
+}
 .rd .rd-back::before {
   content: "";
   position: absolute;
