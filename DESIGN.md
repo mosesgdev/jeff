@@ -41,6 +41,9 @@ glassmorphism soup, coloured calendar blocks, chat apps with five toolbars.
    the layer underneath. Logos are grey at rest and take colour on hover or when active.
 6. **Keyboard first, neutral focus.** Every interactive element has a visible `:focus-visible` ring:
    2px in the ink colour, 2px offset. Never blue, because blue means "needs you" (decided 03.12.2026).
+   Exception: inside the question cards (Jeff's Frage-Karte `.rd-ask`, T3's `.rd-t3ask`), which are blue
+   "needs you" surfaces already, options and the answer field show focus as a blue box-shadow ring
+   (1.5px inset + 3px soft halo) without layout shift (Alex, 9 Dec).
 7. **Jeff is present, not loud.** One animated Jeff per context: the rail, the greeting, the newest
    Jeff message. Older ones are still.
 
