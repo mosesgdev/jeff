@@ -52,6 +52,8 @@ export type MeetingDetail = {
   prep?: { last: MeetingRow | null; open: { index: number; wer: string; text: string; bis: string | null; mine: boolean }[] } | null;
   /** The calendar invite's description (coming meetings). */
   desc?: string | null;
+  /** The names that are Alex (config user.name and meetings.me): the page marks his promises with them. */
+  me: string[];
 };
 
 type Entry = { row: MeetingRow; file: string; mtime: number; vault: MeetingSummary | null; people: string[]; emails: string[]; allPeople: string[] };
@@ -159,9 +161,11 @@ function placeAll(entries: Entry[]) {
   }
 }
 
+const meNames = () => [config().user.name, ...(cfg()?.me ?? [])].filter(Boolean);
+
 async function scan(): Promise<Entry[]> {
   const root = callsDir();
-  setMe([config().user.name, ...(cfg()?.me ?? [])]);
+  setMe(meNames());
   if (!root) return [];
   const prev = new Map((list?.entries ?? []).map((e) => [e.file, e]));
   const out: Entry[] = [];
@@ -279,7 +283,7 @@ async function detail(id: string): Promise<MeetingDetail> {
   const e = notes.find((x) => x.row.id === id);
   if (e) {
     const transcript = parseTranscript(await readFile(e.file, "utf8"));
-    return { meeting: e.row, transcript, summary: e.vault ?? (await cached(id)), done: state.value.done[id] ?? [] };
+    return { meeting: e.row, transcript, summary: e.vault ?? (await cached(id)), done: state.value.done[id] ?? [], me: meNames() };
   }
   const c = await comingRows(notes);
   const m = c.rows.find((x) => x.id === id);
@@ -293,7 +297,7 @@ async function detail(id: string): Promise<MeetingDetail> {
     const done = new Set(state.value.done[last.row.id] ?? []);
     open = (s?.zusagen ?? []).map((z, index) => ({ index, wer: z.wer, text: z.text, bis: z.bis, mine: mine(z) })).filter((z) => !done.has(z.index));
   }
-  return { meeting: m, transcript: [], summary: null, done: [], prep: { last: last?.row ?? null, open }, desc: c.desc.get(id) ?? null };
+  return { meeting: m, transcript: [], summary: null, done: [], prep: { last: last?.row ?? null, open }, desc: c.desc.get(id) ?? null, me: meNames() };
 }
 
 /** One headless Hermes run. `--source tool` keeps it out of the session lists. */
