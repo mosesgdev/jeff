@@ -45,7 +45,12 @@ final class Store {
       }
     }
     liveTask = Task { [weak self] in
-      for await e in Live.events(online: { ok in Task { @MainActor in self?.online = ok } }) {
+      // Each (re)connect loads everything again: what changed while the stream was down (the phone asleep,
+      // the app in the background) never comes as an event, and the list would keep the old states.
+      for await e in Live.events(online: { ok in Task { @MainActor in
+        self?.online = ok
+        if ok { await self?.refresh() }
+      } }) {
         await self?.handle(e)
       }
     }
