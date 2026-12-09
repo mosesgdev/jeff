@@ -60,7 +60,9 @@ function notes(dir: string): Note[] {
       }
       if (st.isDirectory()) {
         if (depth < 3 && !SKIP.has(n.toLowerCase())) walk(p, depth + 1);
-      } else if (/\.md$/i.test(n) && !/^(AGENTS|CLAUDE)\.md$/.test(n)) out.push({ path: relative(VAULTS(), p), title: titleOf(n), updated: st.mtimeMs });
+      } else if (/\.md$/i.test(n) && !/^(AGENTS|CLAUDE)\.md$/.test(n))
+        // A project's context.md is named after its folder ("kunden-onboarding", not "context" three times).
+        out.push({ path: relative(VAULTS(), p), title: /^context\.md$/i.test(n) ? basename(d) : titleOf(n), updated: st.mtimeMs });
     }
   };
   walk(root, 1);
