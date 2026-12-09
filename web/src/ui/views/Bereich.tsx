@@ -12,7 +12,7 @@ import { fileRef, fresh, upload } from "../../lib/attach.ts";
 import { askAndWait, type Attachment } from "../../lib/hermes.ts";
 import { startSession } from "../data.ts";
 import { info } from "../eingang/store.ts";
-import { Button, Composer, Dot, Icon, IconButton, Logo, Menu, MenuItem, Spinner, Swatch, cx } from "../ui.tsx";
+import { Button, Composer, Dot, Icon, IconButton, Logo, Menu, MenuItem, Spinner, StatusLabel, Swatch, cx } from "../ui.tsx";
 
 export const harnessLabel = (s: Session) => hl(s.harness);
 export const isT3 = (s: Session | null | undefined) => !!s?.harness.startsWith("t3");
@@ -144,11 +144,11 @@ export function Bereich({ area, areas, sessions, agent, fromEingang, onSession, 
   const row = (s: Session) => (
           <Fragment key={s.id}>
           <button type="button" className={"rd-run" + (s.id === open ? " on" : "")} aria-current={s.id === open || undefined} onClick={() => onSession(s.id)} onContextMenu={(e) => ctx.show(e, menu(s))}>
-            {s.state === "running" ? <Spinner /> : <Dot kind={s.state === "waiting" || s.state === "replied" ? "b" : undefined} />}
+            {/* narrow: the state as a dot or ring in front; wide: as icon + word at the end (StatusLabel) */}
+            {narrow && (s.state === "running" ? <Spinner /> : <Dot kind={s.state === "waiting" || s.state === "replied" ? "b" : undefined} />)}
             <span className={"rd-tr" + (narrow ? " rd-sp" : "")} style={narrow ? undefined : { flex: "0 1 auto", maxWidth: "60%" }}>
               {s.title}
             </span>
-            {!narrow && s.state === "running" && <span className="rd-spin-l">arbeitet</span>}
             {!narrow && (
               <span className="rd-tr rd-sp" style={{ color: "var(--ink3)" }}>
                 {cleanPreview(s.preview)}
@@ -161,6 +161,7 @@ export function Bereich({ area, areas, sessions, agent, fromEingang, onSession, 
               </span>
             )}
             {!narrow && <Where s={s} area={areaOfS(s)} />}
+            {!narrow && <StatusLabel state={s.state} />}
             <span className="rd-ntime" title={fullTime(activeOf(s))}>
               {since(activeOf(s))}
             </span>
@@ -237,8 +238,9 @@ export function Bereich({ area, areas, sessions, agent, fromEingang, onSession, 
               {done.map((s) => (
                 <Fragment key={s.id}>
                   <button type="button" className={"rd-run" + (s.id === open ? " on" : "")} aria-current={s.id === open || undefined} style={{ color: "var(--ink3)", height: 34 }} onClick={() => onSession(s.id)} onContextMenu={(e) => ctx.show(e, menu(s))}>
-                    <Icon name={s.state === "failed" ? "x" : "check"} size={13} />
-                    <span className="rd-tr">{s.title}</span>
+                    {narrow && <Icon name={s.state === "failed" ? "x" : "check"} size={13} />}
+                    <span className="rd-tr rd-sp">{s.title}</span>
+                    {!narrow && <StatusLabel state={s.state} />}
                   </button>
                   <Kids kids={kidsOf(s.id)} open={open} onOpen={onSession} onMenu={(e, k) => ctx.show(e, menu(k))} />
                 </Fragment>
@@ -385,8 +387,6 @@ function HarnessPick({ areas, scratch, value, onChange }: { areas: AreaLook[]; s
   );
 }
 
-const KID_STATE: Record<Session["state"], string> = { idle: "bereit", running: "arbeitet", waiting: "wartet auf dich", replied: "fertig, beim Orchestrator", done: "erledigt", failed: "hängt fest" };
-
 /** The sessions one session started (its workers), indented under it: state, title, PR or last line. */
 /** `narrow`: the column beside a session, where a child shows only its title and time. */
 function Kids({ kids, open, narrow, onOpen, onMenu }: { kids: Session[]; open?: string | null; narrow?: boolean; onOpen: (id: string) => void; onMenu: (e: React.MouseEvent, s: Session) => void }) {
@@ -396,13 +396,13 @@ function Kids({ kids, open, narrow, onOpen, onMenu }: { kids: Session[]; open?: 
       {kids.map((k) => (
         <button key={k.id} type="button" className={"rd-run rd-kid" + (k.id === open ? " on" : "")} aria-current={k.id === open || undefined} onClick={() => onOpen(k.id)} onContextMenu={(e) => onMenu(e, k)}>
           <span className="rd-kidline" aria-hidden />
-          {k.state === "done" || k.state === "failed" ? <Icon name={k.state === "failed" ? "x" : "check"} size={12} /> : k.state === "running" ? <Spinner /> : <Dot kind={k.state === "waiting" ? "b" : undefined} />}
+          {narrow && (k.state === "done" || k.state === "failed" ? <Icon name={k.state === "failed" ? "x" : "check"} size={12} /> : k.state === "running" ? <Spinner /> : <Dot kind={k.state === "waiting" ? "b" : undefined} />)}
           {isT3(k) && !narrow && <span className="rd-t3b">T3</span>}
           <span className={"rd-tr" + (narrow ? " rd-sp" : "")} style={narrow ? { fontSize: 13 } : { flex: "0 1 auto", maxWidth: "60%" }} title={k.title}>{k.title}</span>
           {!narrow && <span className="rd-tr rd-sp rd-i3" style={{ fontSize: 12.5 }}>
-            {k.side ? `Side-Chat · ${k.state === "replied" ? "hat geantwortet" : KID_STATE[k.state]}` : KID_STATE[k.state]}
-            {k.note ? ` · ${k.note}` : ""}
+            {[k.side ? "Side-Chat" : null, k.note].filter(Boolean).join(" · ")}
           </span>}
+          {!narrow && <StatusLabel state={k.state} />}
           <span className="rd-ntime" title={fullTime(activeOf(k))}>
             {since(activeOf(k))}
           </span>
@@ -421,13 +421,12 @@ function NeedRow({ s, agent, area, onOpen, onMenu }: { s: Session; agent: string
   return (
     <div className={"rd-nrow" + (q.reply != null ? " open" : "")} onContextMenu={onMenu}>
       <div className="rd-nline">
-        {/* blue: it asks something (question, approval, secret); grey: it answered and waits for a look */}
-        <span className={"rd-ndot" + (s.state === "waiting" ? "" : " seen")} title={s.state === "waiting" ? "Wartet auf eine Entscheidung" : "Hat geantwortet"} />
         <button type="button" className="rd-nmain" onClick={onOpen} title={text}>
           <span className="rd-tr rd-ntitle">{s.title}</span>
           <span className="rd-tr rd-ntext">{text}</span>
         </button>
         <Where s={s} area={area} />
+        <StatusLabel state={s.state} approval={!!q.approval} />
         <span className={"rd-ntime" + (quiet ? " hov" : "")} title={fullTime(activeOf(s))}>
           {since(activeOf(s))}
         </span>

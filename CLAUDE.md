@@ -38,3 +38,5 @@ and upload that build to TestFlight (internal only, never App Store review) unti
 
 - Secrets only through `agent-op` into a child process env. Never in files, argv or logs.
 - Mail and Buzz never send in Alex's name without his OK on the exact text.
+- Web and iOS in step (Alex, 9 Dec): a UI change that makes sense on both is built for both, the web app
+  (`web/`) and the iPhone app (`ios/`), in the same task. Say so when one side does not apply and why.

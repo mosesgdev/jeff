@@ -1119,6 +1119,39 @@
 .rd .rd-dot.r {
   background: var(--red);
 }
+/* StatusLabel: a session's state as icon + word at its row's end. Blue only for "braucht dich". */
+.rd .rd-stl {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex: none;
+  font-size: 12.5px;
+  font-weight: 500;
+  white-space: nowrap;
+  color: var(--ink3);
+}
+/* In a list the labels form one right-aligned column before the time. */
+.rd .rd-run .rd-stl,
+.rd .rd-nline .rd-stl {
+  min-width: 96px;
+  justify-content: flex-end;
+}
+.rd .rd-stl.run {
+  color: var(--ink2);
+}
+.rd .rd-stl.ok {
+  color: var(--green);
+}
+.rd .rd-stl.need {
+  color: var(--blue);
+}
+.rd .rd-stl.err {
+  color: var(--red);
+}
+.rd .rd-stl .rd-spin {
+  width: auto;
+  color: inherit;
+}
 /* Spinner: "arbeitet". A dashed ring in neutral ink that turns; reduced motion makes it pulse. */
 .rd .rd-spin {
   display: inline-flex;

@@ -12,7 +12,7 @@ import { info } from "../eingang/store.ts";
 import { useStickToBottom } from "../../lib/stick.ts";
 import type { AreaLook } from "../areas.ts";
 import type { Item } from "../eingang/model.ts";
-import { Button, Composer, Dot, Spinner, Icon, IconButton, JeffAvatar, Logo, Swatch, type JeffMode } from "../ui.tsx";
+import { Button, Composer, StatusLabel, Icon, IconButton, JeffAvatar, Logo, Swatch, type JeffMode } from "../ui.tsx";
 import { Ask } from "./chat/Ask.tsx";
 import { JumpContext, MediaSrcContext, ZoomImg, type Jump } from "./chat/Rich.tsx";
 import { AgentTurn, SteerTag } from "./chat/Turn.tsx";
@@ -55,32 +55,8 @@ function filesOf(msgs: ChatMsg[], extra: string[]): SessionFile[] {
 
 
 function State({ s }: { s: Session }) {
-  if (s.state === "waiting")
-    return (
-      <span className="rd-row" style={{ gap: 6, fontSize: 12.5, color: "var(--blue)" }}>
-        <Dot kind="b" />
-        Braucht dich
-      </span>
-    );
-  if (s.state === "replied")
-    return (
-      <span className="rd-row" style={{ gap: 6, fontSize: 12.5, color: "var(--blue)" }}>
-        <Dot kind="b" />
-        Antwort da
-      </span>
-    );
-  if (s.state === "running")
-    return (
-      <span className="rd-row" style={{ fontSize: 12.5 }}>
-        <Spinner label="Arbeitet" style={{ fontSize: 12.5 }} />
-      </span>
-    );
-  return (
-    <span className="rd-row rd-i3" style={{ gap: 6, fontSize: 12.5 }}>
-      <Dot kind={s.state === "failed" ? "r" : undefined} />
-      {s.state === "failed" ? "Fehlgeschlagen" : s.state === "done" ? "Erledigt" : "Neu"}
-    </span>
-  );
+  // The same icon + word as the session lists (StatusLabel), so a row and its open session agree.
+  return <StatusLabel state={s.state} approval={s.state === "waiting" && (s.preview ?? "").startsWith("Freigabe:")} />;
 }
 
 // Unsent text survives a reload (a new build reloads open windows) and switching sessions.

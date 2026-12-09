@@ -11,7 +11,7 @@ import {
   Notification01Icon, PaintBoardIcon, PaperclipIcon, PencilEdit01Icon, PinIcon, PlayIcon, Refresh01Icon, ReplyIcon, Search01Icon,
   Settings01Icon, SidebarLeftIcon, SmileIcon, StopIcon, TerminalIcon, ThumbsDownIcon, ThumbsUpIcon, Tick02Icon, Ticket01Icon,
   UserMultipleIcon, WhatsappIcon, SidebarRightIcon, BrainIcon, Clock01Icon, MagicWand01Icon, UserGroupIcon,
-  MailReplyAll01Icon, ArrowTurnForwardIcon, PencilEdit02Icon, SparklesIcon, Upload01Icon, Image01Icon, MicOff01Icon, Call02Icon,
+  MailReplyAll01Icon, ArrowTurnForwardIcon, PencilEdit02Icon, SparklesIcon, Upload01Icon, Image01Icon, MicOff01Icon, Call02Icon, HelpCircleIcon, CancelCircleIcon, CircleIcon, HandIcon,
 } from "@hugeicons/core-free-icons";
 import { liveStreams, record, startLive, stopLive, useLive } from "../lib/gptlive.ts";
 import { composerOf, dropOffer, editQuote, offerSender, quotesFor, replyToOffer, removeQuote, takeOffer, takeQuotes, useOffer, useQuotes, withQuotes } from "../lib/quotes.ts";
@@ -83,6 +83,10 @@ export const ICON = {
   clipboard: ClipboardIcon,
   wave: AudioWave01Icon,
   micOff: MicOff01Icon,
+  help: HelpCircleIcon,
+  xCircle: CancelCircleIcon,
+  circle: CircleIcon,
+  hand: HandIcon,
   /** A plain handset; the hang-up button turns it down (135°). */
   phone: Call02Icon,
   quote: MessageAdd01Icon,
@@ -156,6 +160,27 @@ export const Spinner = ({ size = 10, label, style }: { size?: number; label?: Re
     {label != null && <span className="rd-spin-l">{label}</span>}
   </span>
 );
+/** A session's state as icon + word at the end of its row (like T3's "Done", and iOS's StatusLabel):
+ *  readable at a glance. Blue only for what needs Alex; green for "Fertig" (answered, waits for a look). */
+export type RowState = "idle" | "running" | "waiting" | "replied" | "done" | "failed";
+const STATUS: Record<RowState, { word: string; icon: IconName; cls: string }> = {
+  running: { word: "arbeitet", icon: "circle", cls: "run" },
+  replied: { word: "Fertig", icon: "test", cls: "ok" },
+  waiting: { word: "Braucht dich", icon: "help", cls: "need" },
+  done: { word: "Erledigt", icon: "test", cls: "" },
+  failed: { word: "Fehlgeschlagen", icon: "xCircle", cls: "err" },
+  idle: { word: "Bereit", icon: "circle", cls: "" },
+};
+export function StatusLabel({ state, approval }: { state: RowState; approval?: boolean }) {
+  const st = STATUS[state] ?? STATUS.idle;
+  const word = state === "waiting" && approval ? "Freigabe" : st.word;
+  return (
+    <span className={cx("rd-stl", st.cls)} title={word}>
+      {state === "running" ? <Spinner size={12} /> : <Icon name={state === "waiting" && approval ? "hand" : st.icon} size={14} stroke={1.8} />}
+      {word}
+    </span>
+  );
+}
 export const WorkDot = ({ color }: { color?: string }) => <span className="rd-wdot" style={color ? ({ "--c": color } as CSSProperties) : undefined} />;
 export const Kbd = ({ children }: { children: ReactNode }) => <span className="rd-kbd">{children}</span>;
 /** A Bereich's mark: its logo when it has one (set in the Bereich's settings), else its colour block. A
