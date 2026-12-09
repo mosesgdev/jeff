@@ -97,6 +97,51 @@ struct StateDot: View {
   }
 }
 
+/// A session's state as icon + word at the end of its row, like T3's "Done": readable at a glance instead
+/// of a dot. Blue stays for what needs Alex (a question or approval).
+struct StatusLabel: View {
+  let session: Session
+  var body: some View {
+    HStack(spacing: 5) {
+      if session.state == .running { Spinner(size: 12) }
+      else { Image(systemName: symbol).font(.system(size: 13, weight: .semibold)) }
+      Text(word).lineLimit(1)
+    }
+    .font(.system(size: 13, weight: .medium))
+    .foregroundStyle(color)
+    .fixedSize()
+    .accessibilityElement(children: .ignore)
+    .accessibilityLabel(word)
+  }
+  private var word: String {
+    switch session.state {
+    case .running: "arbeitet"
+    case .replied: "Fertig"
+    case .waiting: session.isApproval ? "Freigabe" : "Braucht dich"
+    case .done: "Erledigt"
+    case .failed: "Fehlgeschlagen"
+    case .idle: "Bereit"
+    }
+  }
+  private var symbol: String {
+    switch session.state {
+    case .replied, .done: "checkmark.circle"
+    case .waiting: session.isApproval ? "hand.raised.circle" : "questionmark.circle"
+    case .failed: "xmark.circle"
+    case .idle, .running: "circle"
+    }
+  }
+  private var color: Color {
+    switch session.state {
+    case .replied: T.green
+    case .waiting: T.blue
+    case .failed: T.red
+    case .running: T.ink2
+    case .done, .idle: T.ink3
+    }
+  }
+}
+
 extension SessionState {
   /// The fixed status words (PRODUCT.md section 9).
   var word: String {

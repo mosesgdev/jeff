@@ -94,24 +94,21 @@ struct SessionRow: View {
   var body: some View {
     let area = store.area(session.area)
     let color = areaColor(area, in: store.config?.areas ?? [])
-    HStack(alignment: .top, spacing: 10) {
-      StateDot(state: session.state, area: color).frame(width: 10, height: 10).padding(.top, 5).accessibilityHidden(true)
-      VStack(alignment: .leading, spacing: 3) {
-        HStack {
-          Text(session.title).font(T.rowTitle).foregroundStyle(T.ink).lineLimit(1)
-          Spacer()
-          Text(shortTime(session.updated)).font(T.micro).foregroundStyle(T.ink3)
-        }
-        if showPreview, let p = session.preview, !p.isEmpty {
-          Text(p).font(T.meta).foregroundStyle(T.ink2).lineLimit(2)
-        }
-        HStack(spacing: 6) {
-          if showArea { if let area { Swatch(color: color); Text(area.label) } else { Text("Jeff") }; Text("·") }
-          WhoBadge(t3: session.isT3)
-          Text(session.state == .running ? "arbeitet" : session.state.word).foregroundStyle(session.needsYou ? T.blue : T.ink2)
-        }
-        .font(T.meta).foregroundStyle(T.ink2)
+    VStack(alignment: .leading, spacing: 3) {
+      HStack(alignment: .firstTextBaseline, spacing: 10) {
+        Text(session.title).font(T.rowTitle).foregroundStyle(T.ink).lineLimit(1)
+        Spacer(minLength: 0)
+        StatusLabel(session: session)
       }
+      if showPreview, let p = session.preview, !p.isEmpty {
+        Text(p).font(T.meta).foregroundStyle(T.ink2).lineLimit(2)
+      }
+      HStack(spacing: 6) {
+        if showArea { if let area { Swatch(color: color); Text(area.label) } else { Text("Jeff") }; Text("·") }
+        WhoBadge(t3: session.isT3)
+        Text(shortTime(session.updated)).font(T.micro).foregroundStyle(T.ink3)
+      }
+      .font(T.meta).foregroundStyle(T.ink2)
     }
     .padding(.vertical, 2)
   }
