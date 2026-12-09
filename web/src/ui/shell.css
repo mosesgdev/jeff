@@ -611,7 +611,6 @@ body.shell-mac .rd .rd-rail .rd-rpill::after {
   overflow-y: auto;
   overscroll-behavior: contain;
   padding: 16px 16px 18px;
-  scrollbar-width: thin;
   z-index: 45;
   border-radius: var(--r-win);
   --sbg: var(--stage);
@@ -888,7 +887,8 @@ body.shell-mac .rd .rd-rail .rd-rpill::after {
   min-width: 0;
   display: flex;
   flex-direction: column;
-  overflow: auto;
+  /* not a scroller itself: the list inside (.rd-bscroll) scrolls, so there is never a second scrollbar */
+  overflow: hidden;
 }
 .rd .rd-split.open .rd-split-l {
   flex: 0 0 var(--split-list, 340px);

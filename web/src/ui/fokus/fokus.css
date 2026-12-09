@@ -63,7 +63,6 @@
   flex: 1;
   min-height: 0;
   overflow-y: auto;
-  scrollbar-width: thin;
   padding: 16px 18px 12px;
 }
 .rd .rd-fpin {
@@ -86,7 +85,6 @@
   flex: 1;
   min-height: 0;
   overflow-y: auto;
-  scrollbar-width: thin;
   padding: 16px 16px 18px;
   display: flex;
   flex-direction: column;

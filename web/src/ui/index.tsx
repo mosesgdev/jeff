@@ -9,6 +9,7 @@ import "./eingang/eingang.css";
 import "./fokus/fokus.css";
 import "./views/views.css";
 import "./comms/comms.css";
+import "./scroll.css";
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { get, shell, type JeffConfig } from "../lib/api.ts";
 import { onLive, onLiveStatus, liveOnline } from "../lib/live.ts";

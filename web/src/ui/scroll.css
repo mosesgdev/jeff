@@ -1,0 +1,149 @@
+/* Scrolling: the one place for scrollbars and scroll behaviour in the whole app.
+
+   - The window itself never scrolls: html and body are fixed, the root fills them. Every area (rail list,
+     session list, chat, Eingang, mail, Buzz, WhatsApp, side cards, sheets, menus) has exactly one scroll
+     container of its own.
+   - Scrollbars are thin and quiet: no track, no separator line, a thumb that shows when the pointer is
+     over the area (scrolling with a trackpad or wheel means it is) and darkens under the pointer.
+   - Styled scrollbars take their own lane beside the content (never an overlay on top of it), so no text
+     or image is ever covered. Where a lane appearing would shift the layout, `scrollbar-gutter: stable`
+     keeps it reserved.
+   - Inner scrollers contain their overscroll, so reaching the end of one list neither scrolls its parent
+     nor rubber-bands the whole app.
+
+   Note: `scrollbar-width` / `scrollbar-color` switch Chromium back to native scrollbars and ignore the
+   ::-webkit-scrollbar rules below. Use them only to hide a scrollbar (`scrollbar-width: none`). */
+
+html,
+body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+
+.rd,
+body.rd-on {
+  --sb-size: 10px;
+  --sb-thumb: color-mix(in srgb, var(--ink) 18%, transparent);
+  --sb-thumb-hover: color-mix(in srgb, var(--ink) 34%, transparent);
+  --sb-thumb-active: color-mix(in srgb, var(--ink) 46%, transparent);
+}
+
+:is(.rd, body.rd-on) ::-webkit-scrollbar {
+  width: var(--sb-size);
+  height: var(--sb-size);
+  background: transparent;
+}
+:is(.rd, body.rd-on) ::-webkit-scrollbar-track,
+:is(.rd, body.rd-on) ::-webkit-scrollbar-corner {
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+}
+:is(.rd, body.rd-on) ::-webkit-scrollbar-button {
+  display: none;
+}
+/* A 4px pill in a 10px lane, hidden until the pointer is over its area.
+   Chromium does not repaint a scrollbar when only a `:hover::-webkit-scrollbar-thumb` rule starts to
+   match, but it does when a value the thumb reads changes. So each element carries its own thumb colour
+   (--sb-now, set on every element so a hovered ancestor never lights a scroller it contains) and hover
+   switches it. */
+:is(.rd, body.rd-on) * {
+  --sb-now: transparent;
+}
+:is(.rd, body.rd-on) *:hover {
+  --sb-now: var(--sb-thumb);
+}
+:is(.rd, body.rd-on) ::-webkit-scrollbar-thumb {
+  background-color: var(--sb-now, transparent);
+  background-clip: padding-box;
+  border: 3px solid transparent;
+  border-radius: var(--sb-size);
+  min-height: 36px;
+  min-width: 36px;
+}
+:is(.rd, body.rd-on) ::-webkit-scrollbar-thumb:hover {
+  background-color: var(--sb-thumb-hover);
+  border-width: 2px;
+}
+:is(.rd, body.rd-on) ::-webkit-scrollbar-thumb:active {
+  background-color: var(--sb-thumb-active);
+  border-width: 2px;
+}
+
+/* Every inner scroller keeps its scroll to itself (no chaining into the parent, no app-wide bounce). */
+.rd
+  :is(
+    .rd-rgrp,
+    .rd-aside,
+    .rd-sheet,
+    .rd-split-l,
+    .rd-scr,
+    .rd-bscroll,
+    .rd-side,
+    .rd-inb,
+    .rd-inb-l,
+    .rd-bt,
+    .rd-fdraft,
+    .rd-fthl,
+    .rd-clip-l,
+    .rd-live-t,
+    .rd-pre,
+    .rd-wout,
+    .kal-tg-all,
+    .kal-tg-scroll,
+    .mo-scroll,
+    .mo-msgs,
+    .mo-mailbody,
+    .mo-pop,
+    .mo-askt,
+    .mo-cbody
+  ) {
+  overscroll-behavior: contain;
+}
+/* Sideways scrollers (code, tables, tab rows) stop at their edge instead of swiping the page back. */
+.rd :is(.rd-jt table, .rd-code pre, .rd-note-md pre, .rd-note-md table, .mo-text pre, .mo-text table, .rd-quotes, .rd-btabs) {
+  overscroll-behavior-x: contain;
+}
+
+/* ---------- areas ---------- */
+
+/* The chat: its lane is reserved (a growing answer never shifts the column) and sits in the column's
+   12px inset, so messages keep exactly the composer's and the title's edges. */
+.rd .rd-scr {
+  scrollbar-gutter: stable;
+}
+.rd .rd-split.open .rd-ses-c > .rd-scr {
+  margin-right: -12px;
+  padding-right: calc(12px - var(--sb-size));
+}
+
+/* The session list (Bereich / Jeff): the lane sits in the page's right padding, so rows keep their edge. */
+.rd .rd-bscroll {
+  scrollbar-gutter: stable;
+  margin-right: -18px;
+  padding-right: calc(18px - var(--sb-size));
+}
+
+/* The Eingang cards and the mail / chat lists: reserve the lane so the content does not jump sideways. */
+.rd :is(.rd-inb, .mo-scroll, .mo-msgs, .mo-mailbody) {
+  scrollbar-gutter: stable;
+}
+
+/* ---------- media in messages: never wider than the message column ---------- */
+.rd :is(.rd-chat, .mo-msgs, .mo-mailbody, .rd-fthl) :is(.rd-col, .rd-jt, .rd-uatt, p, li, figure) {
+  min-width: 0;
+}
+.rd :is(.rd-chat, .mo-msgs, .mo-mailbody, .rd-fthl) :is(img, video, iframe, canvas, object, embed) {
+  max-width: 100%;
+}
+.rd :is(.rd-chat, .mo-msgs, .rd-fthl) :is(img, video) {
+  height: auto;
+}
+.rd .rd-uatt .rd-uimg {
+  max-width: min(260px, 100%);
+}
+.rd .mo-wb .wimg {
+  max-width: min(320px, 100%);
+}
