@@ -1,4 +1,4 @@
-// The live backend: a WhatsApp linked device through Baileys 7 (same version line as legacy-app' apps/whatsapp).
+// The live backend: a WhatsApp linked device through Baileys 7.
 //
 // Rules this file keeps:
 //  - markOnlineOnConnect is false and no presence is ever sent: the phone keeps showing notifications.
@@ -167,7 +167,7 @@ export class BaileysBackend implements Backend {
       auth: this.auth!,
       version: this.version,
       logger: this.logger,
-      browser: Browsers.macOS("the predecessor"),
+      browser: Browsers.macOS("Jeff"),
       markOnlineOnConnect: false, // stay "offline" so the phone keeps showing notifications
       syncFullHistory: false,
       generateHighQualityLinkPreview: false,

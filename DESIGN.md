@@ -180,8 +180,8 @@ one-line ellipsis in rows; never let a title wrap a row taller.
 
 ### Icons
 
-Hugeicons, Stroke Rounded (`@hugeicons/core-free-icons` with `@hugeicons/react`), the same set as the predecessor and
-legacy-app. 16px, stroke 1.5, `currentColor`, through `<Icon name>` in `ui.tsx`; that map is the only import of
+Hugeicons, Stroke Rounded (`@hugeicons/core-free-icons` with `@hugeicons/react`), the same set as the earlier
+apps. 16px, stroke 1.5, `currentColor`, through `<Icon name>` in `ui.tsx`; that map is the only import of
 the icon package, one glyph per meaning. Real products keep their own logos (`Logo`), never a Hugeicon.
 
 ## 6. Shape and depth
@@ -258,7 +258,7 @@ expand. Approvals and questions are blue cards with their two actions. For chat 
 thread), show the last three messages and fold the rest behind "N frühere …".
 
 **Module surfaces (Buzz, Mail, WhatsApp, Kalender, Browser, Terminal, Downloads).** These are Jeff
-surfaces built from the component set, not the the predecessor pages with new colours. Anatomy:
+surfaces built from the component set, not the predecessor's pages with new colours. Anatomy:
 - The stage shows one list column (Rows: logo or avatar, title, area line, time) and one reading
   area. No third column unless the Bento rule calls for it.
 - Messages and mails read like threads above: no boxes around messages, avatars 26–28, meta in ink3.
@@ -321,13 +321,9 @@ shape of the rail or stage, so every Bereich has the identical shell.
 
 ## Appendix: the legacy theme layer (flag off)
 
-With `features.redesign` off the app is the the predecessor app with an optional legacy-app theme layer. That layer
-stays until the redesign is the default, and gets no new design work.
-
-- `web/src/styles.css` is the predecessor's own CSS; `data-theme="predecessor"` (or unset) renders it unchanged.
-- `web/src/themes/legacy-app.css` scopes overrides to `legacy-app-midnight` / `legacy-app-daylight`. It still
-  draws the old blue focus ring; it follows this file when the redesign becomes the default.
-- `web/src/theme.ts` picks the theme from `localStorage["predecessor.theme"]`, then `config/workspace.json`
-  `"theme"`, then `"predecessor"`. `config/custom.css` is served at `/api/theme/custom.css` and loaded last.
+With `features.redesign` off the app is the predecessor's layout with an optional legacy theme layer.
+That layer stays until the redesign is the default, and gets no new design work. It still draws the old
+blue focus ring; it follows this file when the redesign becomes the default. `config/custom.css` is
+served at `/api/theme/custom.css` and loaded last.
 - macOS shell: native vibrancy from Electron; `html, body, #root` stay transparent; never add CSS blur
   on top of the OS blur.

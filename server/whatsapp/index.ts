@@ -54,7 +54,7 @@ async function call(path: string, init?: RequestInit & { ms?: number }) {
 const send = (path: string, body: unknown, ms = 60_000) => call(path, { method: "POST", body: JSON.stringify(body), ms });
 
 /** Unread group messages that @-mention Alex. The service writes a mention as "@Name" when it knows the
- *  name (Alex is "Alex" there) and as "@<number>" otherwise. Cached per chat and newest message. */
+ *  name (the user's WhatsApp profile name) and as "@<number>" otherwise. Cached per chat and newest message. */
 const mentionCache = new Map<string, WaMention | null>();
 function mentionsMe(body: string): boolean {
   const name = me?.name?.trim().toLowerCase();

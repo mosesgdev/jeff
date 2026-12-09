@@ -96,7 +96,8 @@ function rowEdits(it: Item, l: string): [string, string][] {
   const has = (lab: string) => rows.some((r) => r[0] === lab);
   const out: [string, string][] = [];
   if (b.k === "ticket") {
-    const nm = l.match(/\b(ben|anna|bot|alex|mich|jana)\b/)?.[1];
+    const lead = l.match(/^\s*([a-zäöüß]+)\s*,/)?.[1];
+    const nm = lead && !(lead in WD) && !/^(hoch|normal|niedrig|dringend|offen|erledigt)$/.test(lead) ? lead : l.match(/\b(mich)\b/)?.[1];
     if (nm && has("Zuständig")) out.push(["Zuständig", nm === "mich" ? "Alex" : cap(nm)]);
     const wd = Object.keys(WD).find((d) => l.includes(d));
     if (wd && has("Fällig")) out.push(["Fällig", nextDay(wd)]);

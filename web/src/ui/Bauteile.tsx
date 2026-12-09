@@ -57,7 +57,7 @@ function Column({ dark }: { dark: boolean }) {
         </div>
       </R>
       <R n="Tag">
-        <Tag color="#64748b" onClick={() => {}}>acme</Tag>
+        <Tag color="#64748b" onClick={() => {}}>Acme</Tag>
         <Tag mono>Claude</Tag>
       </R>
       <R n="Feld">
@@ -81,7 +81,7 @@ function Column({ dark }: { dark: boolean }) {
         <Menu className="still" style={{ width: 220 }} label="Bereich">
           <MenuItem>
             <Swatch color="#64748b" size={12} />
-            <span className="rd-sp">acme</span>
+            <span className="rd-sp">Acme</span>
             <Icon name="check" size={13} />
           </MenuItem>
           <MenuItem className="is-h">
@@ -125,8 +125,8 @@ function Column({ dark }: { dark: boolean }) {
         </Card>
       </R>
       <R n="Zeile">
-        <Row isStatic icon={<Logo k="gmail" />} title="Titel der Zeile" line={<AreaLine color="#b08a4f">Kunden · Client</AreaLine>} />
-        <Row isStatic on icon={<Logo k="jeff" />} title="Ausgewählte Zeile" line={<AreaLine color="#64748b">acme</AreaLine>} />
+        <Row isStatic icon={<Logo k="gmail" />} title="Titel der Zeile" line={<AreaLine color="#b08a4f">Kunden · Beispiel GmbH</AreaLine>} />
+        <Row isStatic on icon={<Logo k="jeff" />} title="Ausgewählte Zeile" line={<AreaLine color="#64748b">Acme</AreaLine>} />
         <Row isStatic done icon={<Logo k="wa" grey />} title="Erledigte Zeile" line={<AreaLine>Geantwortet · 09:12</AreaLine>} />
       </R>
       <R n="Kachel">

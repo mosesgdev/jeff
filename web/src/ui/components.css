@@ -51,7 +51,7 @@
 .rd :focus-visible,
 .rd .is-f,
 :root body.rd-on .rd :focus-visible:not(input, textarea, select, [contenteditable]) {
-  /* the last selector outranks the old theme's blue ring (:root[data-theme^="legacy-app-"] :focus-visible) */
+  /* the last selector outranks the old theme's blue ring (its :focus-visible) */
   outline: 2px solid var(--focus);
   outline-offset: 2px;
 }

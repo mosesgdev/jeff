@@ -6,14 +6,14 @@
 
 ## Summary
 
-Alex started a Jeff session from a Buzz thread in **#general** ("@Anna Update zum Onboarding-Prototyp"),
+Alex started a Jeff session from a Buzz thread in **#general** (a teammate asking for an update on a prototype),
 so that Jeff could read the thread and help him with it. The server then posted the session's finished
 answers back into that thread, signed by Jeff. Two answers went out that were meant only for Alex: a
-summary with open points, and a reply to Anna's request that included a draft for Anna and the
+summary with open points, and a reply to the teammate's request that included a draft for that teammate and the
 prompt for Alex's Claude session. Everyone in #general could read them for between half an hour and
 three hours.
 
-This was not T3. T3 sessions (for example "Regular Onboarding Status") only stream their transcript
+This was not T3. T3 sessions only stream their transcript
 into Jeff's own window and never had a Buzz thread. The leak came from one Hermes session.
 
 ## Timeline
@@ -23,24 +23,24 @@ into Jeff's own window and never had a Buzz thread. The leak came from one Herme
 | 15:23 | `22be5b9` fresh start of Jeff: session registry with `openThread` / `postToThread` / `mirror`. The design is "each session is a thread in its Bereich's Buzz channel". |
 | 15:44 | `9144a65` replies in a session's Buzz thread are forwarded to the session as its next message. |
 | 16:14 | `d650302` "Session starten" on any Buzz thread: the session takes over that thread. The posting path now works for **any** channel, including #general. |
-| 16:23 | Alex starts a session from the #general thread. The first turn ends and its answer, "Worum es geht …", is posted into the thread as Jeff (`351331da…`). **Leak 1.** |
-| 18:47 | Anna replies in the thread: "lass das mal umsetzen …". Jeff forwards it into the session as input, and a new turn starts. |
-| 18:48 | That turn's answer is posted into the thread (`482eb96f…`): two ways forward, a draft for Anna ("geht nur mit deinem Ja raus") and the full prompt for Alex's Claude session. **Leak 2.** |
+| 16:23 | Alex starts a session from the #general thread. The first turn ends and its answer, "Worum es geht …", is posted into the thread as Jeff (post 1). **Leak 1.** |
+| 18:47 | The teammate replies in the thread: "lass das mal umsetzen …". Jeff forwards it into the session as input, and a new turn starts. |
+| 18:48 | That turn's answer is posted into the thread (post 2): two ways forward, a draft for the teammate ("geht nur mit deinem Ja raus") and the full prompt for Alex's Claude session. **Leak 2.** |
 | ~19:05 | Alex notices and reports it. |
 | 19:07 | `9bdd57f` deployed to Mini 1: sessions no longer post to Buzz at all. |
 | 19:15 | With Alex's OK, both posts are deleted (Buzz deletion event, kind 5, signed by Jeff). The thread now holds only the 11 messages people wrote. |
 
 ## What was exposed
 
-Visible to the members of #general (16 accounts, people and agents ):
+Visible to the members of #general (16 accounts, people and agents):
 
-1. **351331da… (16:23):** Jeff's summary for Alex: what the prototype is, the corrected numbers from the
-   prod DB (already posted in the thread by an agent), Anna's decision, five open points, and Jeff
+1. **Post 1 (16:23):** Jeff's summary for Alex: what the prototype is, the corrected numbers from the
+   prod DB (already posted in the thread by an agent), the teammate's decision, five open points, and Jeff
    offering Alex to draft replies or create Multica tickets.
-2. **482eb96f… (18:48):** Jeff's answer to Anna's request, addressed to Alex: where the artifact lives
+2. **Post 2 (18:48):** Jeff's answer to the teammate's request, addressed to Alex: where the artifact lives
    (Alex's claude.ai account, a Claude session on the MacBook), two options (Jeff does it, or Alex
-   does), a draft reply to Anna, and the full build prompt for the Claude session, ending with "Soll ich
-   Weg 1 starten und den Entwurf an Anna senden?"
+   does), a draft reply to the teammate, and the full build prompt for the Claude session, ending with "Soll ich
+   Weg 1 starten und den Entwurf senden?"
 
 Not exposed: anything from other sessions, mail or WhatsApp, secrets, or Alex's messages to Jeff. The
 code that mirrors Alex's messages into the thread existed, but Alex did not write to this session
@@ -58,7 +58,7 @@ posts, or a client or notification that cached them, may still have the text.
 2. **Thread takeover widened it to any channel.** `d650302` let a session take over any thread Alex
    opened in Jeff's Buzz page. The posting code did not tell "my Bereich channel" apart from #general. To
    Alex, "Session starten" meant "let Jeff read this". The server treated it as "Jeff answers here".
-3. **Inbound forwarding closed the loop.** Anna's reply went into the session as its next message.
+3. **Inbound forwarding closed the loop.** The teammate's reply went into the session as its next message.
    So a teammate could start a turn in Alex's private session, and the answer to it went straight
    back to the team.
 
@@ -70,7 +70,7 @@ posts, or a client or notification that cached them, may still have the text.
   path that actually sent.
 - **Tests covered only the inbound side.** `buzzThread.test.ts` checked that replies reach the session
   and that Jeff's own posts are not forwarded back. Nothing checked what goes out.
-- **The Bereich-channel path never ran.** The immo channel in the config was still a placeholder
+- **The Bereich-channel path never ran.** The Bereich channel in the config was still a placeholder
   (`<channel id>`), so every automatic `openThread` failed silently ("no Buzz thread" in the log). The
   first time anything was posted was the takeover path, in a real team channel.
 - **No sign in the UI.** The session view did not say "answers go to #general". The button said

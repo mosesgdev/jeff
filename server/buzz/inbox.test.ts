@@ -31,7 +31,7 @@ test("a channel message that mentions Alex waits until he answers in that thread
   const s = store();
   const tagged = ev(RAF, "gen", 100, "kannst du schauen", [["p", ALEX]]);
   const named = ev(RAF, "gen", 101, "@Alex bitte");
-  const other = ev(RAF, "gen", 102, "@Mosesx nicht gemeint");
+  const other = ev(RAF, "gen", 102, "@Alexx nicht gemeint");
   [tagged, named, other].forEach((e) => s.message(e));
   assert.deepEqual(s.inboxFor(ALEX, 0).mentions.map((m) => m.id), [tagged.id, named.id]);
   s.message(ev(ALEX, "gen", 120, "mach ich", [["e", tagged.id, "", "root"]]));

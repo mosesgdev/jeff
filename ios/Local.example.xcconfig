@@ -1,0 +1,16 @@
+// Copy to ios/Local.xcconfig (gitignored) and fill in. Included by Config/Base.xcconfig.
+// `//` starts a comment in xcconfig, so write URLs as https:/$()/host.
+
+// The iPhone's default server URL: the server host's Tailscale Serve address (tailnet only).
+JEFF_TAILNET_URL = https:/$()/my-mini.my-tailnet.ts.net:4410
+// Apple developer team that signs device and TestFlight builds.
+DEVELOPMENT_TEAM = ABCDE12345
+
+// TestFlight runbook values (read by whoever uploads; not used by the build itself).
+JEFF_ASC_APP_ID = 0000000000
+JEFF_ASC_KEY_ID = ABC123DEFG
+JEFF_ASC_KEY_OP_ITEM = <1Password item of the App Store Connect API key>
+JEFF_DIST_CERT_ID = ABC123DEFG
+JEFF_DIST_CERT_OP_ITEM = <1Password item with distribution key + cert as PEM>
+JEFF_PROFILE_NAME = Jeff App Store
+JEFF_PROFILE_UUID = 00000000-0000-0000-0000-000000000000

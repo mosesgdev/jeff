@@ -7,3 +7,10 @@ config/jeff.json
 .DS_Store
 app/out/
 .claude/settings.local.json
+
+# Local-only setup (see README "Local configuration")
+ios/Local.xcconfig
+deploy/local.env
+# Area/community logos are local: only Jeff's own avatar is in the repo
+web/public/brand/*
+!web/public/brand/jeff.png

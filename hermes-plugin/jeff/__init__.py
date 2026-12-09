@@ -57,7 +57,7 @@ NO_SESSION = _out({"error": "This tool needs a Hermes session (Hermes did not na
 SCHEMAS = {
     "jeff_areas": {
         "name": "jeff_areas",
-        "description": "Jeff's Bereiche and which repo a T3 session works in for each (acme-app for acme, client, …). Use the id as `area` in jeff_start_session.",
+        "description": "Jeff's Bereiche and which repo a T3 session works in for each (e.g. one repo per Bereich, as set in areas[].t3). Use the id as `area` in jeff_start_session.",
         "parameters": {"type": "object", "properties": {}},
     },
     "jeff_start_session": {

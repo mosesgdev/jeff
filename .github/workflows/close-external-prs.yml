@@ -1,0 +1,25 @@
+# Closes pull requests from anyone but the owner, with a friendly pointer to CONTRIBUTING.md.
+# pull_request_target runs in the base repo's context: this workflow never checks out or runs PR code,
+# and passes nothing from the PR into a shell except through env vars.
+name: Close external pull requests
+
+on:
+  pull_request_target:
+    types: [opened, reopened]
+
+permissions:
+  pull-requests: write
+
+jobs:
+  close:
+    if: github.event.pull_request.user.login != 'mosesgdev'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Comment and close
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          gh pr close "$PR" --repo "$REPO" --comment "Thank you for taking the time to open this pull request! Jeff is a personal project and does not accept outside pull requests, so this one is closed automatically. Issues are very welcome, though: please open one for bugs, questions or ideas. Details: https://github.com/$REPO/blob/main/CONTRIBUTING.md"

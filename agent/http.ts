@@ -43,7 +43,7 @@ export function vaultCopy(v: unknown): VaultCopy | null {
 
 export interface SessionsApi {
   adapters: SessionAdapter[];
-  /** Files a saved secret in a password manager as well (the T3 agent: Alex's own 1Password, Hermes vault). */
+  /** Files a saved secret in a password manager as well (the T3 agent: the user's own 1Password account). */
   vault?: (copy: VaultCopy, answer: Exclude<SecretAnswer, { decline: true }>) => Promise<{ id: string }>;
   /** Applied to every summary on its way out (the app server adds the area). */
   decorate?: (s: SessionSummary) => SessionSummary;

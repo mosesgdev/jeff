@@ -21,7 +21,7 @@ import { LOGO_NAME, LOGO_SVG } from "./logos.ts";
 
 const cx = (...c: (string | false | null | undefined)[]) => c.filter(Boolean).join(" ");
 
-/* ---------- icons: Hugeicons, Stroke Rounded (hugeicons.com, MIT), as in the predecessor and legacy-app ----------
+/* ---------- icons: Hugeicons, Stroke Rounded (hugeicons.com, MIT), as in the earlier apps ----------
    One glyph per meaning. This map is the only place that imports from @hugeicons/core-free-icons. */
 export const ICON = {
   rail: SidebarLeftIcon,

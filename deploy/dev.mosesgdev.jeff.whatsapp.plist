@@ -3,16 +3,17 @@
 <plist version="1.0"><dict>
   <key>Label</key><string>dev.mosesgdev.jeff.whatsapp</string>
   <key>ProgramArguments</key><array>
-    <string>/Users/me/.local/bin/node</string>
-    <string>/Users/me/projects/mosesgdev/jeff/services/whatsapp/index.ts</string>
+    <string>__NODE__</string>
+    <string>__REPO__/services/whatsapp/index.ts</string>
   </array>
-  <key>WorkingDirectory</key><string>/Users/me/projects/mosesgdev/jeff/services/whatsapp</string>
+  <key>WorkingDirectory</key><string>__REPO__/services/whatsapp</string>
   <key>EnvironmentVariables</key><dict>
-    <key>HOME</key><string>/Users/me</string>
-    <key>PATH</key><string>/Users/me/.local/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin</string>
+    <key>HOME</key><string>__HOME__</string>
+    <key>WA_DATA</key><string>__WA_DATA__</string>
+    <key>PATH</key><string>__HOME__/.local/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin</string>
   </dict>
   <key>RunAtLoad</key><true/>
   <key>KeepAlive</key><true/>
-  <key>StandardOutPath</key><string>/Users/me/projects/mosesgdev/jeff/data/whatsapp.log</string>
-  <key>StandardErrorPath</key><string>/Users/me/projects/mosesgdev/jeff/data/whatsapp.log</string>
+  <key>StandardOutPath</key><string>__REPO__/data/whatsapp.log</string>
+  <key>StandardErrorPath</key><string>__REPO__/data/whatsapp.log</string>
 </dict></plist>

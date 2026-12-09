@@ -56,6 +56,9 @@ export interface JeffConfig {
   sessions?: { t3?: T3Host[] };
   /** Google calendars (through Composio) whose next appointments show beside Jeff and their Bereich. */
   calendar?: { calendars: { id: string; account?: string; area?: string }[] };
+  /** Env var -> secret reference the server loads at startup with agent-op (server/core/secrets.ts), e.g.
+   *  { "JEFF_BUZZ_KEY": "op://<vault>/<item>/credential" }. A var already in the environment wins. */
+  secrets?: Record<string, string>;
   /** The WhatsApp service on this machine (Alex's own number). Off with enabled: false. */
   whatsapp?: { url?: string; tokenFile?: string; enabled?: boolean };
 }

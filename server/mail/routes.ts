@@ -124,7 +124,7 @@ async function send(boxId: string, b: SendBody) {
     subject = subject || reSubject(t.subject || "");
     inReplyTo = last?.message_id ?? null;
     refs = last?.refs ?? null;
-    // Reply from the address the mail went to (info@ instead of me@), when it is one of this
+    // Reply from the address the mail went to (info@ instead of the personal address), when it is one of this
     // mailbox's domain; Gmail sends it under the account's own address if that alias is not set up.
     const dom = box.email.split("@")[1]?.toLowerCase();
     const lastIn = [...msgs].reverse().find((m) => !m.is_me);

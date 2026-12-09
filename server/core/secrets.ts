@@ -1,17 +1,17 @@
-// The keys Jeff needs, read from 1Password (agent-op, the Hermes vault) by this process itself, all at once
+// The keys Jeff needs, read from 1Password (agent-op) by this process itself, all at once
 // and in the background: the server answers right away, and a slow 1Password (it can take half a minute)
 // no longer keeps the app on "server antwortet nicht". The values live only in this process's env; never
 // in a file, argv or a log. A key that is already in the env (tests, a manual start) is kept.
 import { execFile } from "node:child_process";
 import { homedir } from "node:os";
 import { join } from "node:path";
+import { config } from "./config.ts";
 
-const KEYS: Record<string, string> = {
-  JEFF_BUZZ_KEY: "op://Hermes/<item>/credential", // Jeff's Buzz key (reads)
-  JEFF_BUZZ_USER_KEY: "op://Hermes/<item>/credential", // Alex's own key (signs what he writes)
-  JEFF_OPENAI_KEY: "op://Hermes/<item>/credential", // GPT Live ("OpenAI API Key")
-};
-const AGENT_OP = join(homedir(), ".local/bin/agent-op");
+/** Env var -> secret reference (op://vault/item/field), from `secrets` in config/jeff.json, e.g.
+ *  JEFF_BUZZ_KEY (Jeff's Buzz key, reads), JEFF_BUZZ_USER_KEY (the user's own key, signs what they write),
+ *  JEFF_OPENAI_KEY (GPT Live). The references are not secrets, but they stay out of the repo. */
+const KEYS = (): Record<string, string> => config().secrets ?? {};
+const AGENT_OP = process.env.JEFF_AGENT_OP ?? join(homedir(), ".local/bin/agent-op");
 
 const read = (ref: string) =>
   new Promise<string>((ok) =>
@@ -42,7 +42,7 @@ export const RETRY_MS = [15_000, 30_000, 60_000, 120_000, 300_000];
 /** Loads every missing key; resolves after the first pass (a failed key stays empty for now). Keys still
  *  missing are retried in the background until they load; `onLoaded` gets the names of each later success. */
 export async function loadSecrets(opts: { onLoaded?: (names: string[]) => void; read?: (ref: string) => Promise<string>; keys?: Record<string, string>; retryMs?: number[] } = {}) {
-  const { onLoaded, read: reader = read, keys = KEYS, retryMs = RETRY_MS } = opts;
+  const { onLoaded, read: reader = read, keys = KEYS(), retryMs = RETRY_MS } = opts;
   const first = await loadOnce(keys, reader);
   if (!first.missing.length) return;
   console.warn(`[secrets] not loaded from 1Password: ${first.missing.join(", ")}; retrying in the background`);
