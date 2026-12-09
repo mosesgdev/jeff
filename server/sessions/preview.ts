@@ -3,6 +3,7 @@
 export function cleanLine(t: string, n = 200): string {
   return t
     .replace(/::(view|browser)\{[^}]*(\}|$)/g, " ")
+    .replace(/\[Angehängte (?:Audio)?[Dd]atei: [^\]\n]*\]/g, " ")
     .replace(/MEDIA:\s*\S+/g, " ")
     .replace(/```\w*/g, " ")
     .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")
