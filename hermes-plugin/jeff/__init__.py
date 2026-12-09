@@ -57,14 +57,14 @@ NO_SESSION = _out({"error": "This tool needs a Hermes session (Hermes did not na
 SCHEMAS = {
     "jeff_areas": {
         "name": "jeff_areas",
-        "description": "Jeff's Bereiche and which repo a T3 session works in for each (acme-app for acme, client, …). Use the id as `area` in jeff_start_session.",
+        "description": "Jeff's Bereiche and which repo a T3 session works in for each (e.g. one repo per Bereich, as set in areas[].t3). Use the id as `area` in jeff_start_session.",
         "parameters": {"type": "object", "properties": {}},
     },
     "jeff_start_session": {
         "name": "jeff_start_session",
         "description": (
             "Start a sub-session that works for this session. runner 't3' (default): a T3 Code coding session on Alex' MacBook "
-            "in the Bereich's repo, in its own worktree (acme-app: branch from dev, PR to dev, never merges). runner 'hermes': a "
+            "in the Bereich's repo, in its own worktree (per that repo's rules, e.g. branch from dev, PR to dev, never merges). runner 'hermes': a "
             "separate Hermes session in Jeff. Use this for all code work in a Bereich's repo instead of coding yourself. "
             "The result comes back into THIS session by itself as a message '[Rückmeldung aus Unter-Session] …' when the run "
             "answers, asks or fails: don't poll, don't ask Alex where to report, nothing goes to Buzz. Alex sees the run in "

@@ -97,7 +97,7 @@ export class FakeBackend implements Backend {
     names.setSaved(FAKE.ben, "Ben Test");
     names.setPush(FAKE.chris, "Chris");
     names.setSaved(FAKE.clara, "Clara Kontakt");
-    names.setSubject(FAKE.group, "Projekt the predecessor");
+    names.setSubject(FAKE.group, "Projekt Jeff");
     names.pair("98765432101234@lid", FAKE.ben);
     if (store.chat(FAKE.anna)) return; // seeded before (same fixed ids anyway)
     const now = Date.now();

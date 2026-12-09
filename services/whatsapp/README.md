@@ -1,13 +1,12 @@
-# jeff-whatsapp-baileys
+# Jeff WhatsApp service
 
-A WhatsApp linked device (Baileys 7, plain WebSocket, no browser) that speaks the `WAB_URL` contract the predecessor's
-`server/wab.ts` proxies: HTTP + SSE on `127.0.0.1:4320`, bearer token in `~/.local/share/jeff-whatsapp/token`.
-It replaces the old `jeff-whatsapp` PM2 service; nothing in `server/` or `web/` has to change.
+A WhatsApp linked device (Baileys 7, plain WebSocket, no browser) that Jeff's server (`server/whatsapp/`) talks to:
+HTTP + SSE on `127.0.0.1:4320`, bearer token in `$WA_DATA/token`.
 
 Node 24+ (native TypeScript type stripping, `node:sqlite`), no build step.
 
 ```
-cd services/wa-baileys
+cd services/whatsapp
 pnpm install
 node index.ts --pair          # once: QR in the terminal
 node index.ts                 # the service
@@ -15,13 +14,13 @@ node index.ts                 # the service
 
 ## State
 
-Everything lives in `WA_DATA` (default `~/.local/share/jeff-whatsapp`, mode `0700`), which is where `server/wab.ts` already
-looks for the token.
+Everything lives in `WA_DATA` (default `~/.local/share/jeff-whatsapp`, mode `0700`). Jeff's server reads the token
+from `whatsapp.tokenFile` in `config/jeff.json` (default `~/.local/share/jeff-whatsapp/token`).
 
 | Path | What |
 |---|---|
 | `auth/` | Baileys `useMultiFileAuthState` (the session keys: full access to the WhatsApp account) |
-| `token` | 32 random bytes as hex, mode `0600`, generated on first start. `server/wab.ts` reads it per request |
+| `token` | 32 random bytes as hex, mode `0600`, generated on first start. Jeff's server reads it per request |
 | `wa.db` | SQLite (`node:sqlite`): `chats`, `messages`, `reactions`, `names` (saved / push / group names and the LID to phone pairing), `uploads`, `raw` (the original WhatsApp messages: media keys, retry payloads) |
 | `media/` | Decrypted media cache: at most 64 MB per file, least recently used pruned above 2 GB |
 | `avatars/` | Profile picture cache (3 days; "no picture" is remembered for a day) |
@@ -48,58 +47,19 @@ shows as "needs linking". It notices a session appearing in `auth/` within 10 s.
 If the linked device is removed on the phone, the service reports `needs_link` again and stops reconnecting: move
 `auth/` aside and pair again.
 
-## Reusing the legacy-app session (`~/.legacy-app/whatsapp/auth`)
-
-legacy-app' sidecar (`apps/whatsapp`) uses Baileys `7.0.0-rc14` with the same `useMultiFileAuthState` layout, so its
-session can be copied instead of paired again:
-
-```
-launchctl bootout gui/$(id -u)/<legacy-app whatsapp job>     # stop it first: one session, one process
-mkdir -p ~/.local/share/jeff-whatsapp && chmod 700 ~/.local/share/jeff-whatsapp
-cp -R ~/.legacy-app/whatsapp/auth ~/.local/share/jeff-whatsapp/auth
-node index.ts --import-names ~/.legacy-app/whatsapp/names.json   # optional: contact names legacy-app collected
-node index.ts
-```
-
-Two things to know:
-
-- The history sync only happens at pairing. A copied session starts with an empty chat list that fills as messages
-  arrive. For the full picture pair the predecessor as its own linked device instead (WhatsApp allows several) and keep legacy-app' session
-  where it is.
-- Two processes on one session kick each other off (`connectionReplaced`); the service waits 30 s before it retries
-  after that, but do not run both.
-
 ## Running under launchd
 
-`~/Library/LaunchAgents/com.mosesgdev.jeff-whatsapp.plist` (adjust the node path, `which node`, and the repo path):
-
-```xml
-<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0"><dict>
-  <key>Label</key><string>com.mosesgdev.jeff-whatsapp</string>
-  <key>ProgramArguments</key><array>
-    <string>/opt/homebrew/bin/node</string>
-    <string>index.ts</string>
-  </array>
-  <key>WorkingDirectory</key><string>/Users/me/projects/mosesgdev/legacy-app-v2/services/wa-baileys</string>
-  <key>EnvironmentVariables</key><dict>
-    <key>WA_PORT</key><string>4320</string>
-  </dict>
-  <key>RunAtLoad</key><true/>
-  <key>KeepAlive</key><true/>
-  <key>ThrottleInterval</key><integer>10</integer>
-  <key>StandardOutPath</key><string>/Users/me/Library/Logs/jeff-whatsapp.log</string>
-  <key>StandardErrorPath</key><string>/Users/me/Library/Logs/jeff-whatsapp.log</string>
-</dict></plist>
-```
+The template is `deploy/dev.mosesgdev.jeff.whatsapp.plist`; `scripts/install-launchd.sh` fills in the paths
+(`JEFF_WA_DATA` in `deploy/local.env` sets `WA_DATA`) and loads it.
 
 ```
-launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.mosesgdev.jeff-whatsapp.plist
-launchctl kickstart -k gui/$(id -u)/com.mosesgdev.jeff-whatsapp     # restart
-tail -f ~/Library/Logs/jeff-whatsapp.log
+scripts/install-launchd.sh dev.mosesgdev.jeff.whatsapp
+launchctl kickstart -k gui/$(id -u)/dev.mosesgdev.jeff.whatsapp     # restart
 curl -s -H "Authorization: Bearer $(cat ~/.local/share/jeff-whatsapp/token)" http://127.0.0.1:4320/health
 ```
+
+Two processes on one session kick each other off (`connectionReplaced`); the service waits 30 s before it retries
+after that, but never run two.
 
 The service exits cleanly on SIGTERM/SIGINT. An unpaired service idles instead of exiting, so launchd's restart loop
 does not spin.
@@ -163,7 +123,7 @@ node --test test.mjs                          # boots --fake on an ephemeral por
 
 ## Not done yet
 
-- Older history of a single chat on demand (`fetchMessageHistory`, legacy-app' `POST /history`): the chat list and messages
+- Older history of a single chat on demand (`fetchMessageHistory`): the chat list and messages
   come from the first history sync and live traffic only.
 - Link previews, polls' votes and group events (joins, subject changes) are not shown.
 - `sharp` (an optional Baileys peer, installed automatically by pnpm) makes picture and video thumbnails for outgoing

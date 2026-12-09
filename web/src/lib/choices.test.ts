@@ -12,7 +12,7 @@ B) Backend komplett behalten, nur neue UI
 \`\`\`
 \`\`\`
 1) Ich speichere die ZIP selbst aus WhatsApp in ~/Downloads
-2) Hebe die 64-MB-Grenze in legacy-app an
+2) Hebe die 64-MB-Grenze im Dienst an
 \`\`\``;
 
 test("two decision groups in code fences become two groups under one question", () => {

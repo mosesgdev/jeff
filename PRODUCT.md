@@ -104,7 +104,7 @@ code.
 | **Jeff** | `agent` | The agent. One identity across all rooms. |
 | **Eingang** | `eingang`, `Item` | The list of things that need Alex. Not "Inbox", not "Today". |
 | **Ding** (pl. Dinge) | `Item` | One thing in the Eingang: a mail, a chat, a decision, an approval. |
-| **Bereich** | `area` | A room: one area of life or work (acme, Kunden, Persönlich). Alex sometimes says "Channel" or "Raum"; the UI says Bereich. |
+| **Bereich** | `area` | A room: one area of life or work (Firma, Kunden, Persönlich). Alex sometimes says "Channel" or "Raum"; the UI says Bereich. |
 | **Session** | `Session` | A unit of agent work in a Bereich. A Hermes session by default, a T3 Code session only when the work needs a repository. |
 | **Fokus** | `fokus` | Working on one Ding: the card grows to the middle, the margin thread beside it. |
 | **In Arbeit** | `inWork` | A Ding that became a session and is being worked on. |
@@ -153,7 +153,7 @@ Empty: "Nichts wartet mehr auf dich."
 
 **Fokus.** The card grows to the centre; the list dims. Left: the draft or decision with its actions.
 Right: the margin thread with Jeff, who first says why he prepared it like this. Replies are typed to
-the Ding's kind: a ticket understands "Ben, Freitag", a calendar change understands a time, a
+the Ding's kind: a ticket understands "Anna, Freitag", a calendar change understands a time, a
 mail understands "förmlicher". Quick asks only where they fit the kind (no "Kürzer" on a ticket).
 Esc closes.
 
@@ -215,7 +215,7 @@ and offers the next step; he does not explain the app or cheer.
   Rückgängig. Never "OK", "Submit", "Los geht's".
 - **Counts are exact and singular-aware:** "Ein Ding wartet auf dich.", "3 Dinge warten auf dich."
 - **Outcome lines are past tense and specific:** "Beantwortet · 14:02", "Ticket IM-1599 angelegt",
-  "Session gestartet in acme".
+  "Session gestartet in Firma".
 - **Errors say what happened and what to do,** in his words: "Für diesen Bereich ist noch kein Ordner
   für Sessions eingetragen." Not codes, not "Something went wrong".
 - **Empty states state the fact,** with at most one way on: "Hier läuft gerade nichts."
@@ -238,7 +238,7 @@ Known gaps that new UI must not paper over:
 - Sending from the Eingang is inert ("Senden ist hier noch aus"). Path to be decided.
 - No source yet for: the people ledger, due updates, meeting preparation, proposed ticket changes,
   "Jeff hat N Dinge allein erledigt", a Bereich's meetings/skills/memory/crons.
-- Buzz and Mail pages are the the predecessor app's surfaces restyled, not Jeff surfaces. They still carry
+- Buzz and Mail pages are the predecessor app's surfaces restyled, not Jeff surfaces. They still carry
   English text and their own structure. They are to be rebuilt to `DESIGN.md` section 9.
 - Server code still holds built-in default mailboxes and calendars.
 - The Session interface has only a T3 adapter today, so every started session is a T3 session. A
@@ -253,7 +253,7 @@ Open decisions for Alex:
 ## 11. What Jeff is not
 
 - Not a dashboard, not an analytics view, not a control room.
-- Not a the predecessor theme. Jeff has its own surfaces; it does not wear the predecessor's layout with new colours.
+- Not a theme of the predecessor. Jeff has its own surfaces; it does not wear the predecessor's layout with new colours.
 - Not tied to one vendor: no Claude-, T3-, Hermes- or Gmail-shaped screens.
 - Not a demo: nothing fake in the running app, ever.
 - Not a place to configure agents; agent profiles are reachable under Mehr, not promoted.

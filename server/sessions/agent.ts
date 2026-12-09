@@ -1,5 +1,5 @@
 // Routes for Jeff's own agents: the Hermes plugin `jeff` (hermes-plugin/jeff) calls these from mini1. They
-// replace the legacy-app MCP servers (t3, legacy-app_whatsapp). Bearer token in data/agent-token (0600, made on
+// replace older MCP servers (T3, WhatsApp). Bearer token in data/agent-token (0600, made on
 // first start). The caller is the Hermes session the plugin runs in, as Hermes names it to the tool, never a
 // value the model chose. Every session started here becomes that caller's child: its answers, questions
 // and failures go back to the caller (reportToParent), never to Buzz.

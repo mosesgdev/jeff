@@ -4,7 +4,7 @@
 // returns its runtime id; prompt.submit starts a turn; events stream the turn (message.*, tool.*,
 // reasoning.*, clarify/approval.*). Each chat is a little state machine:
 //   idle → running (a turn streams) → idle | needs-you (a question waits) | error
-// the predecessor kept a 1,300-line store with named chats, snapshots and watchdogs; Jeff's sessions are created
+// The predecessor kept a 1,300-line store with named chats, snapshots and watchdogs; Jeff's sessions are created
 // by the server, so the page only resumes, follows and answers.
 import { useSyncExternalStore } from "react";
 import { fileRef, isImageName, splitFileRefs } from "./fileref.ts";

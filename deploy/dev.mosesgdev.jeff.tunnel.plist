@@ -11,14 +11,14 @@
 	<key>ProgramArguments</key>
 	<array>
 		<string>/bin/sh</string>
-		<string>/Users/me/projects/mosesgdev/jeff/scripts/tunnel.sh</string>
+		<string>__REPO__/scripts/tunnel.sh</string>
 	</array>
 	<key>RunAtLoad</key>
 	<true/>
 	<key>StandardErrorPath</key>
-	<string>/Users/me/Library/Logs/jeff-tunnel.log</string>
+	<string>__HOME__/Library/Logs/jeff-tunnel.log</string>
 	<key>StandardOutPath</key>
-	<string>/Users/me/Library/Logs/jeff-tunnel.log</string>
+	<string>__HOME__/Library/Logs/jeff-tunnel.log</string>
 	<key>ThrottleInterval</key>
 	<integer>3</integer>
 </dict>

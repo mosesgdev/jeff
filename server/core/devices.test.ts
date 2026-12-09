@@ -25,7 +25,7 @@ test("loopback stays as before", () => {
 
 test("tailnet needs the owner and a paired device", () => {
   _reset();
-  assert.equal(refuse(req({ ...tn, "tailscale-user-login": "ben@example.com" }), 4410), "tailnet-user");
+  assert.equal(refuse(req({ ...tn, "tailscale-user-login": "someone-else@example.com" }), 4410), "tailnet-user");
   assert.equal(refuse(req({ host: tn.host }), 4410), "tailnet-user");
   assert.equal(refuse(req(tn), 4410), "device");
   assert.equal(refuse(req({ ...tn, authorization: "Bearer nope" }), 4410), "device");

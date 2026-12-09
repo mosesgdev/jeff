@@ -1,13 +1,12 @@
-// Jeff's WhatsApp service (moved from legacy-app-v2/services/wa-baileys on 2026-12-07, code unchanged; launchd
-// dev.mosesgdev.jeff.whatsapp on mini1, state stays in ~/.local/share/jeff-whatsapp so the pairing is kept).
-// Originally the predecessor's WhatsApp sidecar: a linked device (WhatsApp Web multi-device protocol via Baileys, plain WebSocket, no browser)
-// that speaks the WAB_URL contract server/wab.ts proxies (127.0.0.1:4320, bearer token).
+// Jeff's WhatsApp service (launchd dev.mosesgdev.jeff.whatsapp on the server host, state in WA_DATA).
+// A linked device (WhatsApp Web multi-device protocol via Baileys, plain WebSocket, no browser)
+// that Jeff's server/whatsapp talks to (127.0.0.1:4320, bearer token).
 //
 //   node index.ts                         daemon (launchd): never prints a QR; /health says needs_link when not linked
 //   node index.ts --pair                  first run: link as a device (QR in the terminal), then exits
 //   node index.ts --pair --phone 43660…   same with an 8-character pairing code instead of a QR
 //   node index.ts --fake                  no WhatsApp: sample chats, echoes every action (tests, UI work)
-//   node index.ts --import-names f.json   seed names from legacy-app' $LOS_HOME/whatsapp/names.json ({ jid: name })
+//   node index.ts --import-names f.json   seed contact names from a JSON file ({ jid: name })
 //
 // Env: WA_DATA, WA_HOST, WA_PORT, WA_HISTORY_DAYS, WA_LOG (see src/config.ts). Design notes: README.md.
 import { existsSync, readFileSync } from "node:fs";

@@ -16,7 +16,7 @@
 //   GET  /sessions/file?path  an image or video a thread shows (T3 attachments, screenshots, tool results)
 //   WS   /term?id             a login shell on this MacBook in the thread's working folder (server/term/pty.ts)
 //
-// The older Buzz agent of legacy-app-v2 keeps port 4321; this one is Jeff's own.
+// Port 4322 is Jeff's own (4321 stays free for an older agent).
 import { execFile } from "node:child_process";
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import { createReadStream, createWriteStream, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, statSync } from "node:fs";
@@ -53,7 +53,13 @@ const t3 = t3Adapter({ id: "t3", bin: T3, host: "MacBook" });
 // (the 1Password app on this MacBook asks for Touch ID), not the agents' read-only service account. The item
 // is a JSON template on stdin: the value never sits in argv, a file or this log. Existing entries are never changed.
 const OP = "/opt/homebrew/bin/op";
-const OP_ACCOUNT = process.env.JEFF_OP_ACCOUNT ?? "my.1password.com";
+// Account and vault come from the environment or ~/.config/t3-agent/jeff.env (KEY=VALUE lines, not in the repo).
+// Without JEFF_OP_ACCOUNT, `op` uses its default account.
+for (const line of (() => { try { return readFileSync(join(homedir(), ".config/t3-agent/jeff.env"), "utf8").split("\n"); } catch { return []; } })()) {
+  const m = line.match(/^\s*(JEFF_[A-Z0-9_]+)\s*=\s*(.*?)\s*$/);
+  if (m && process.env[m[1]] === undefined) process.env[m[1]] = m[2].replace(/^["']|["']$/g, "");
+}
+const OP_ACCOUNT = process.env.JEFF_OP_ACCOUNT ?? "";
 const OP_VAULT = process.env.JEFF_OP_VAULT ?? "Hermes";
 function vault(copy: VaultCopy, answer: { secret: string } | { values: Record<string, string> }): Promise<{ id: string }> {
   const notesPlain = [copy.note, `Abgelegt aus Jeff (T3-Secret-Karte), ${new Date().toLocaleString("de-AT")}`].filter(Boolean).join("\n\n");
@@ -75,7 +81,7 @@ function vault(copy: VaultCopy, answer: { secret: string } | { values: Record<st
   return new Promise((ok, no) => {
     // `op` reads a template only from a real pipe; Node gives a child a socket, hence `cat |`. Arguments stay
     // positional ("$@"); the value only travels on stdin.
-    const args = ["item", "create", "--account", OP_ACCOUNT, "--vault", OP_VAULT, "--category", "secret" in answer ? "API Credential" : "Login", "--format", "json", "-"];
+    const args = ["item", "create", ...(OP_ACCOUNT ? ["--account", OP_ACCOUNT] : []), "--vault", OP_VAULT, "--category", "secret" in answer ? "API Credential" : "Login", "--format", "json", "-"];
     const p = execFile("/bin/sh", ["-c", `cat | exec "$0" "$@"`, OP, ...args], { env, timeout: 120_000, maxBuffer: 4 << 20 }, (err, stdout, stderr) => {
       if (err) return no(new Error(`1Password: ${String(stderr).split("\n").filter((l) => l.trim()).slice(-1)[0] ?? err.message}`.slice(0, 300)));
       try {

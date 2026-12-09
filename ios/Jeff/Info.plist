@@ -25,7 +25,7 @@
 	<key>JeffServerURL</key>
 	<string>http://127.0.0.1:4410</string>
 	<key>JeffTailnetURL</key>
-	<string>https://my-mini.my-tailnet.ts.net:4410</string>
+	<string>$(JEFF_TAILNET_URL)</string>
 	<key>NSAppTransportSecurity</key>
 	<dict>
 		<key>NSAllowsLocalNetworking</key>

@@ -21,7 +21,7 @@ let token;
 let logs = "";
 
 before(async () => {
-  data = mkdtempSync(join(tmpdir(), "jeff-whatsapp-test-"));
+  data = mkdtempSync(join(tmpdir(), "jeff-wa-test-"));
   proc = spawn(process.execPath, ["index.ts", "--fake"], {
     cwd: here,
     env: { ...process.env, WA_DATA: data, WA_PORT: "0", WA_HOST: "127.0.0.1" },
@@ -194,7 +194,7 @@ describe("reads", () => {
     assert.equal(anna.last.fromMe, false);
     const group = json.chats.find((c) => c.id === GROUP);
     assert.equal(group.group, true);
-    assert.equal(group.name, "Projekt the predecessor");
+    assert.equal(group.name, "Projekt Jeff");
     assert.equal(group.markedUnread, true);
     assert.equal(group.last.fromMe, true);
     assert.equal((await get("/chats?fresh=1")).status, 200);
@@ -767,7 +767,7 @@ describe("daemon mode without a session", () => {
   }
 
   test("unpaired: needs_link (status pending), 503 + state on reads, never a QR", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "jeff-whatsapp-unpaired-"));
+    const dir = mkdtempSync(join(tmpdir(), "jeff-wa-unpaired-"));
     const b = await boot([], dir);
     try {
       const url = await listening(b);
@@ -799,7 +799,7 @@ describe("daemon mode without a session", () => {
   });
 
   test("--fake refuses a directory that holds a real session", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "jeff-whatsapp-real-"));
+    const dir = mkdtempSync(join(tmpdir(), "jeff-wa-real-"));
     const { mkdirSync, writeFileSync } = await import("node:fs");
     mkdirSync(join(dir, "auth"), { recursive: true });
     writeFileSync(join(dir, "auth", "creds.json"), "{}");
@@ -812,8 +812,8 @@ describe("daemon mode without a session", () => {
     }
   });
 
-  test("--import-names seeds the name book from legacy-app' names.json", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "jeff-whatsapp-import-"));
+  test("--import-names seeds the name book from a names.json", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "jeff-wa-import-"));
     const { writeFileSync } = await import("node:fs");
     const file = join(dir, "names.json");
     writeFileSync(file, JSON.stringify({ "4915100000009@s.whatsapp.net": "Importiert", "120363000000000099@g.us": "Gruppe X", "junk": "x" }));

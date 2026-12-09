@@ -1,6 +1,6 @@
 // One turn of Jeff's: while it works, a timeline of steps (tools, thoughts, remarks) with a timer; once
 // the answer is there, the steps fold into one line ("4 Schritte · 1:20") above it and only the answer
-// stays big. the predecessor's AgentTurn, in Jeff's look.
+// stays big. The predecessor's AgentTurn, in Jeff's look.
 import { useEffect, useState } from "react";
 import type { ChatMsg, Part, Steer, ToolPart } from "../../../lib/hermes.ts";
 import { Icon, type IconName } from "../../ui.tsx";

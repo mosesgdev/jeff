@@ -3,21 +3,27 @@
   "agent": { "name": "Jeff", "avatar": "/brand/jeff.png" },
   "server": { "host": "127.0.0.1", "port": 4410, "tailnet": { "host": "my-mini.tailnet-name.ts.net", "owner": "me@example.com", "url": "https://my-mini.tailnet-name.ts.net:4410" } },
   "hermes": { "baseUrl": "http://127.0.0.1:8642", "apiKeyEnv": "JEFF_HERMES_API_KEY" },
+  "secrets": {
+    "JEFF_BUZZ_KEY": "op://<vault>/<item>/credential",
+    "JEFF_BUZZ_USER_KEY": "op://<vault>/<item>/credential",
+    "JEFF_OPENAI_KEY": "op://<vault>/<item>/credential"
+  },
   "areas": [
-    { "id": "immo", "label": "acme", "logo": "/brand/immo.svg", "mail": ["acme.example", "acme.example"], "t3": { "host": "mac", "folder": "/Users/me/projects/acme/acme-app", "worktree": "origin/dev" }, "vault": "mosesgdev/projekte/acme" },
-    { "id": "client", "label": "Client", "t3": { "host": "mac", "folder": "/Users/me/projects/client", "worktree": "origin/develop" }, "mail": ["client.example"] },
+    { "id": "acme", "label": "Acme", "logo": "/brand/acme.svg", "mail": ["acme.example"], "t3": { "host": "mac", "folder": "/Users/me/projects/acme/app", "worktree": "origin/dev" }, "vault": "mosesgdev/projekte/acme" },
+    { "id": "client", "label": "Kunde", "t3": { "host": "mac", "folder": "/Users/me/projects/client-app", "worktree": "origin/develop" }, "mail": ["client.example"] },
     { "id": "hv", "label": "HV" },
     { "id": "personal", "label": "Persönlich" }
   ],
   "buzz": {
     "keyEnv": "JEFF_BUZZ_KEY",
-    "communities": [{ "id": "immo", "label": "acme", "relay": "wss://buzz.example.com", "logo": "/brand/immo.svg" }]
+    "communities": [{ "id": "acme", "label": "Acme", "relay": "wss://buzz.example.com", "logo": "/brand/acme.svg" }]
   },
   "mail": {
     "mailboxes": [
-      { "id": "business", "label": "me@", "email": "<address>", "account": "<composio connected account>", "area": "immo", "mode": "live" }
+      { "id": "business", "label": "me@", "email": "<address>", "account": "<composio connected account>", "area": "acme", "mode": "live" }
     ]
   },
-  "calendar": { "calendars": [{ "id": "primary", "account": "<composio googlecalendar account>", "area": "immo" }] },
-  "sessions": { "t3": [{ "id": "mac", "label": "MacBook", "url": "http://127.0.0.1:4322/sessions", "tokenFile": "data/t3-agent-token" }] }
+  "calendar": { "calendars": [{ "id": "primary", "account": "<composio googlecalendar account>", "area": "acme" }] },
+  "sessions": { "t3": [{ "id": "mac", "label": "MacBook", "url": "http://127.0.0.1:4322/sessions", "tokenFile": "data/t3-agent-token" }] },
+  "whatsapp": { "url": "http://127.0.0.1:4320", "tokenFile": "~/.local/share/jeff-whatsapp/token" }
 }

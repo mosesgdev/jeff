@@ -1,8 +1,8 @@
 # Jeff — architecture
 
-Jeff started from the predecessor (a private repo). Nothing was
-copied over file by file. For the four parts the predecessor did better than legacy-app (Hermes, Buzz, mail and
-the browser), this file writes down **how the predecessor built them** and **what Jeff does differently**, and
+Jeff started from an earlier, private app (called "the predecessor" below). Nothing was copied over
+file by file. For the four parts the predecessor did well (Hermes, Buzz, mail and the browser), this
+file writes down **how the predecessor built them** and **what Jeff does differently**, and
 the code in this repo was written fresh from that. `PRODUCT.md` says what Jeff is, `DESIGN.md` how it
 looks. This file says how it works.
 
@@ -30,7 +30,7 @@ Rules that hold for every part:
 - **Loopback by default.** The server binds `127.0.0.1`. Every request passes the guard (Host header
   and Origin must be the app's own; fetch-metadata `cross-site` is refused). No user login, so the
   server must never be exposed publicly.
-- **One live stream.** the predecessor had a separate SSE stream per feature. Jeff has one, `GET /api/live`, with
+- **One live stream.** The predecessor had a separate SSE stream per feature. Jeff has one, `GET /api/live`, with
   typed events (`buzz.*`, `mail.*`, `session.*`, `browser.*`). One reconnect, one place to debug.
 - **Adapters, not screens.** Hermes and T3 are session harnesses; Gmail is a mail transport; Buzz is
   the channel carrier. Each sits behind a small interface so a new harness or provider is a new
@@ -43,7 +43,7 @@ Rules that hold for every part:
 **How the predecessor did it.** Two channels to Hermes:
 
 1. *Gateway (live).* Hermes Desktop and the mobile app talk JSON-RPC over a WebSocket to the Hermes
-   gateway. the predecessor's server opens one upstream gateway socket per browser socket on `/api/gw`. To dial
+   gateway. The predecessor's server opens one upstream gateway socket per browser socket on `/api/gw`. To dial
    it, it runs a tiny Python script **with Hermes' own Python** (`hermes --print-runtime-command`,
    with the module call swapped for the script), which uses `hermes_cli.gateway_client` to find the
    live gateway and mint a single-use 30-second ticket. Frames then pass through untouched; the page
@@ -67,7 +67,7 @@ without the server re-implementing it.
   module with a typed `HermesHarness` adapter beside it, so a session in a Bereich does not care
   whether Hermes or T3 runs it.
 - The display note is Jeff's own and short: German, first person, the `::view` rows Jeff renders, and
-  the Bereich the session belongs to. the predecessor's long catalogue (ads, Slack, cashtags, A2UI tables) is
+  the Bereich the session belongs to. The predecessor's long catalogue (ads, Slack, cashtags, A2UI tables) is
   gone.
 - The chat store on the page is a small state machine per session (`idle → submitting → running →
   done | needs-you | error`) instead of the predecessor's 1,300-line store with named chats, snapshots and
@@ -96,11 +96,11 @@ is shared with Buzz's own clients.
   `thread(root)`), not a generic chat client.
 - Two keys, both from 1Password via `scripts/serve.sh`. Jeff's own (`JEFF_BUZZ_KEY`) reads Buzz.
   Everything Alex types or clicks on Jeff's Buzz pages (send, edit, delete, react) is signed with
-  **his own** Alex key (`JEFF_BUZZ_USER_KEY`, must match config `user.buzz`). Without it the
-  composers are off; there is never a fallback to Jeff's key (incident 2026-12-05, a reply to Anna
-  went out as Jeff).
+  **his own** key (`JEFF_BUZZ_USER_KEY`, must match config `user.buzz`). Without it the
+  composers are off; there is never a fallback to Jeff's key (incident 2026-12-05, a reply to a
+  teammate went out as Jeff).
 - Communities come from `jeff.json`, not from a hard-coded list.
-- the predecessor's "For you", sections, favourites and reminders are left out: the Eingang replaces them.
+- The predecessor's "For you", sections, favourites and reminders are left out: the Eingang replaces them.
   Read state (NIP-RS), presence and media upload stay possible but are added only when a page needs
   them.
 - The relay client (`buzz/relay.ts`) is separate from the store (`buzz/store.ts`): the client knows
@@ -178,7 +178,7 @@ needs no new port and keeps a human in the loop.
     first cut.
   - *Chrome sync* (bookmarks, history, passwords from Google): not available; logins live in Jeff's
     own persistent session.
-- the predecessor's extras (Keeper vault, Dia import, picture-in-picture, call pop-outs, region capture) are not
+- The predecessor's extras (Keeper vault, Dia import, picture-in-picture, call pop-outs, region capture) are not
   in the first cut. Each can come back as its own module if Alex wants it.
 
 ## Sessions (T3)
@@ -203,7 +203,7 @@ session (the orchestrator) starts a T3 run (the worker) with the plugin tool `je
   decision a child waits for does, because that is Alex's.
 - **UI:** children sit indented under their parent in the Bereich; the session view shows "Gestartet von"
   and the "Unter-Session" rows.
-- Replaces the legacy-app MCP servers (`t3`, `legacy-app_whatsapp`), whose `t3_start` could only report into a
+- Replaces older MCP servers for T3 and WhatsApp, whose `t3_start` could only report into a
   Buzz thread.
 
 ## Browser and terminal beside a session
@@ -221,7 +221,7 @@ session (the orchestrator) starts a T3 run (the worker) with the plugin tool `je
 
 ## What was left behind
 
-the predecessor's sales, ads, fleet, X replies, clips, Cloudflare, live view, moves, changes, Slack, plugins,
+The predecessor's sales, ads, fleet, X replies, clips, Cloudflare, live view, moves, changes, Slack, plugins,
 Vercel board, iOS/mobile/capture/Tauri apps, the old app frame and sidebar, and the legacy CSS.
 
 ## Browser: decisions from Alex (5 Dec 2026)

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { fileRef, sizeLabel, splitFileRefs } from "../../web/src/lib/fileref.ts";
 import { cleanLine } from "./preview.ts";
 
-const UP = "/Users/me/.hermes/cache/jeff-uploads";
+const UP = "/Users/alex/.hermes/cache/jeff-uploads";
 
 test("an old message: the annotation goes, the picture stays as a link", () => {
   const raw = `wieso dauert es immer ewigkeiten bis eine nachricht versendet ist?\n\n[Angehängte Datei: image.png · 0.1 MB → ${UP}/2026-12-09-0dd54cbb-image.png]`;
@@ -35,7 +35,7 @@ test("files only: the filler words go too", () => {
 });
 
 test("no link outside the upload folder or with ..", () => {
-  const out = splitFileRefs("[Angehängte Datei: id_rsa → /Users/me/.ssh/id_rsa]");
+  const out = splitFileRefs("[Angehängte Datei: id_rsa → /Users/alex/.ssh/id_rsa]");
   assert.equal(out.text, "");
   assert.equal(out.files[0].url, undefined);
   assert.equal(splitFileRefs(`[Angehängte Datei: x → ${UP}/../../../.ssh/id_rsa]`).files[0].url, undefined);

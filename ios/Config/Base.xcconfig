@@ -1,0 +1,10 @@
+// Shared build settings for Jeff (iOS). Values that belong to one person's setup (team, tailnet host)
+// live in ios/Local.xcconfig, which is gitignored; copy Local.example.xcconfig to start.
+// In xcconfig files `//` starts a comment, so URLs are written as https:/$()/host.
+
+// Placeholder: the iPhone's default server URL (Tailscale Serve on the server host).
+JEFF_TAILNET_URL = https:/$()/jeff-server.your-tailnet.ts.net:4410
+// No team by default: Simulator builds need none. Set DEVELOPMENT_TEAM in Local.xcconfig for device/TestFlight.
+DEVELOPMENT_TEAM =
+
+#include? "../Local.xcconfig"
