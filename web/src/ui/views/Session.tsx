@@ -5,6 +5,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { get, shell } from "../../lib/api.ts";
 import { attach, fresh, INLINE_BYTES, upload } from "../../lib/attach.ts";
+import { sizeLabel } from "../../lib/fileref.ts";
 import { answer, askAndWait, sendChat, stopChat, useChat, type Attachment, type ChatMsg } from "../../lib/hermes.ts";
 import { askSession, closeSession, reopenSession, sendToSession, stopSession, type Session } from "../../lib/sessions.ts";
 import { useContextMenu } from "../ContextMenu.tsx";
@@ -38,7 +39,7 @@ function filesOf(msgs: ChatMsg[], extra: string[]): SessionFile[] {
     out.set(p + how, { path: p, name: p.split("/").pop() || p, how });
   };
   for (const m of msgs) {
-    if (m.role === "user") m.files?.forEach((f) => add(f, "angehängt"));
+    if (m.role === "user") m.files?.forEach((f) => add(f.path ?? f.name, "angehängt"));
     for (const x of m.parts ?? []) {
       if (x.t === "tool" && looksLikePath(x.ctx)) {
         if (WRITES.test(x.name)) add(x.ctx!, "geschrieben");
@@ -224,12 +225,21 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
           {(m.images?.length || m.files?.length) ? (
             <div className="rd-uatt">
               {m.images?.map((src, k) => <ZoomImg key={k} src={src} className="rd-uimg" />)}
-              {m.files?.map((f, k) => (
-                <span key={"f" + k} className="rd-fchip">
-                  <Icon name="doc" size={13} />
-                  {f}
-                </span>
-              ))}
+              {m.files?.map((f, k) =>
+                f.url ? (
+                  <a key={"f" + k} className="rd-fchip" href={f.url} target="_blank" rel="noreferrer" title={`${f.name} öffnen`}>
+                    <Icon name="files" size={13} />
+                    <span className="rd-fname">{f.name}</span>
+                    {f.size ? <span className="rd-fsize">{sizeLabel(f.size)}</span> : null}
+                  </a>
+                ) : (
+                  <span key={"f" + k} className="rd-fchip">
+                    <Icon name="files" size={13} />
+                    <span className="rd-fname">{f.name}</span>
+                    {f.size ? <span className="rd-fsize">{sizeLabel(f.size)}</span> : null}
+                  </span>
+                ),
+              )}
             </div>
           ) : null}
           {m.text && <div className="rd-up" data-quote={`Du · ${s?.title ?? "Session"}`}><UserText text={m.text} /></div>}

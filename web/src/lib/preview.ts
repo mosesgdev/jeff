@@ -5,6 +5,7 @@ export function cleanPreview(t?: string | null): string {
   return sessionRefs(t, (title) => `„${title}“`)
     .replace(/::(view|browser)\{[^}]*\}?/g, "")
     .replace(/::(view|browser)\{.*$/g, "")
+    .replace(/\[Angehängte (?:Audio)?[Dd]atei: [^\]\n]*\]/g, " ")
     .replace(/MEDIA:\s*\S+/g, "")
     .replace(/```\w*/g, "")
     // tables: no rule rows, cells separated by a dot

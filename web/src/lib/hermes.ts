@@ -7,7 +7,7 @@
 // the predecessor kept a 1,300-line store with named chats, snapshots and watchdogs; Jeff's sessions are created
 // by the server, so the page only resumes, follows and answers.
 import { useSyncExternalStore } from "react";
-import { fileRef } from "./fileref.ts";
+import { fileRef, isImageName, splitFileRefs } from "./fileref.ts";
 
 const NOTE_MARKER = "\n\n[Jeff · App]\n";
 const stripNote = (t: string) => t.split(NOTE_MARKER)[0];
@@ -105,13 +105,14 @@ export type ToolPart = { t: "tool"; id: string; name: string; ctx?: string; done
 export type Part = { t: "text"; text: string } | { t: "think"; text: string } | ToolPart;
 /** What Hermes did with a message sent while a turn ran. */
 export type Steer = "sending" | "steered" | "redirected" | "queued" | "sent" | "failed";
+export type ChatFile = { name: string; url?: string; size?: number; path?: string };
 export type ChatMsg = {
   role: "user" | "assistant" | "note";
   text: string;
   parts?: Part[];
-  /** User turn: attached pictures (URLs) and file names. */
+  /** User turn: attached pictures (URLs) and files (a chip; `url` opens it). */
   images?: string[];
-  files?: string[];
+  files?: ChatFile[];
   /** Seconds the turn took. */
   took?: number;
   steer?: Steer;
@@ -193,17 +194,23 @@ export const mediaUrl = (path: string, download = false) => `/api/media?path=${e
 const unquote = (s: string) => s.trim().replace(/^[`"']|[`"']$/g, "");
 const ATTACHMENT_ONLY = "(siehe Anhang)";
 
-/** A stored user turn: the note stripped, `@image:` lines as pictures, trailing `@file:` refs as file names. */
-function userMsg(raw: string): ChatMsg {
+/** A stored user turn: the note stripped, `@image:` lines as pictures, trailing `@file:` refs as file names,
+ *  `[Angehängte Datei: … → path]` lines (uploads, for the model only) as pictures or file chips. */
+export function userMsg(raw: string): ChatMsg {
   const lines = stripNote(raw).split(/\n+--- Attached Context ---/)[0].trimEnd().split("\n");
   const images: string[] = [];
   while (lines.length && /^@image:/.test(lines[0].trim())) images.push(mediaUrl(unquote(lines.shift()!.trim().slice(7))));
-  const files: string[] = [];
+  const files: ChatFile[] = [];
   while (lines.length && /^@file:/.test(lines[lines.length - 1].trim())) {
     const ref = unquote(lines.pop()!.trim().slice(6));
-    files.unshift(ref.split("/").pop() || ref);
+    files.unshift({ name: ref.split("/").pop() || ref });
   }
-  const text = lines.join("\n").trim();
+  const up = splitFileRefs(lines.join("\n"));
+  for (const f of up.files) {
+    if (f.image && f.url) images.push(f.url);
+    else files.push({ name: f.name, url: f.url, size: f.size, path: f.path });
+  }
+  const text = up.text.trim();
   return { role: "user", text: text === ATTACHMENT_ONLY ? "" : text, ...(images.length ? { images } : {}), ...(files.length ? { files } : {}) };
 }
 
@@ -324,7 +331,8 @@ async function stage(sid: string, rt: string, atts: Attachment[]) {
 export async function sendChat(sid: string, text: string, atts: Attachment[] = []) {
   const c = chat(sid);
   const busy = c.state === "running";
-  const shown: ChatMsg = { role: "user", text, ...(atts.length ? { images: atts.filter((a) => a.image).map((a) => a.url), files: atts.filter((a) => !a.image).map((a) => a.name) } : {}), ...(busy ? { steer: "sending" as const } : {}) };
+  const pic = (a: Attachment) => a.image || (!!a.path && isImageName(a.name));
+  const shown: ChatMsg = { role: "user", text, ...(atts.length ? { images: atts.filter(pic).map((a) => a.url), files: atts.filter((a) => !pic(a)).map((a) => ({ name: a.name, url: a.path ? a.url : undefined, size: a.size, path: a.path })) } : {}), ...(busy ? { steer: "sending" as const } : {}) };
   set(sid, (x) => ({ msgs: [...x.msgs, shown], ...(busy ? {} : { state: "running", status: "denkt nach", startedAt: Date.now() }), error: null }));
   const mark = (steer: Steer) => set(sid, (x) => ({ msgs: x.msgs.map((m) => (m === shown || (m.role === "user" && m.steer === "sending" && m.text === text) ? { ...m, steer } : m)) }));
   try {

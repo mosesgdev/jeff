@@ -12,11 +12,26 @@ struct ChatLine: Identifiable, Hashable, Sendable {
   /// Pictures sent with the message: server paths (/api/media?…) once stored, local bytes while pending.
   var images: [String] = []
   var local: [Data] = []
-  var files: [String] = []
+  var files: [ChatFile] = []
 
   /// What Alex just sent, shown until Hermes has it stored.
   static func pending(_ text: String, _ files: [Upload]) -> ChatLine {
-    ChatLine(id: "pending:\(UUID().uuidString)", role: .me, text: text, local: files.filter(\.isImage).map(\.data), files: files.filter { !$0.isImage }.map(\.name))
+    ChatLine(id: "pending:\(UUID().uuidString)", role: .me, text: text, local: files.filter(\.isImage).map(\.data), files: files.filter { !$0.isImage }.map { ChatFile(name: $0.name, size: $0.size) })
+  }
+}
+
+/// A file sent with a message (not a picture): its name, and once stored its link on mini1 and size.
+struct ChatFile: Decodable, Hashable, Sendable {
+  let name: String
+  var url: String? = nil
+  var size: Int? = nil
+
+  /// "84 KB", "1,2 MB".
+  var sizeLabel: String? {
+    guard let size, size > 0 else { return nil }
+    if size < 1_048_576 { return "\(max(1, size / 1024)) KB" }
+    let mb = Double(size) / 1_048_576
+    return (mb >= 10 ? String(format: "%.0f MB", mb) : String(format: "%.1f MB", mb)).replacingOccurrences(of: ".", with: ",")
   }
 }
 
@@ -56,11 +71,11 @@ final class Chat {
 
   /// A session's turns (Hermes); nil when the harness has no transcript for the phone yet (T3).
   static func messages(_ id: String) async throws -> [ChatLine]? {
-    struct M: Decodable { let role: String; let text: String; let images: [String]?; let files: [String]? }
+    struct M: Decodable { let role: String; let text: String; let images: [String]?; let files: [String]?; let fileInfo: [ChatFile]? }
     struct R: Decodable { let messages: [M]? }
     let r = try await API.get("/api/sessions/\(API.esc(id))/messages", as: R.self)
     return r.messages?.enumerated().map { i, m in
-      ChatLine(id: "\(id)#\(i)", role: m.role == "user" ? .me : .jeff, text: m.text, images: m.images ?? [], files: m.files ?? [])
+      ChatLine(id: "\(id)#\(i)", role: m.role == "user" ? .me : .jeff, text: m.text, images: m.images ?? [], files: m.fileInfo ?? (m.files ?? []).map { ChatFile(name: $0) })
     }
   }
 

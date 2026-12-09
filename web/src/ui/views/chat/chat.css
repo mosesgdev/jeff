@@ -292,11 +292,27 @@
   align-items: center;
   gap: 6px;
   height: var(--h-sm);
+  max-width: 100%;
   padding: 0 10px;
   border-radius: var(--r-ctl);
   background: var(--soft);
   font-size: var(--t-meta);
   color: var(--ink2);
+  text-decoration: none;
+}
+.rd a.rd-fchip:hover {
+  color: var(--ink);
+}
+.rd .rd-fchip .rd-fname {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.rd .rd-fchip .rd-fsize {
+  flex: none;
+  color: var(--ink3);
+  font-variant-numeric: tabular-nums;
 }
 .rd .rd-steer {
   display: inline-flex;

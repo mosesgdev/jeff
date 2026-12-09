@@ -27,6 +27,7 @@ import { storedMessages, storedRaw } from "../hermes/rest.ts";
 import { gatewayClient } from "../hermes/client.ts";
 import { stripNote } from "../hermes/note.ts";
 import { UPLOADS } from "../hermes/media.ts";
+import { splitFileRefs } from "../../web/src/lib/fileref.ts";
 import { modelTitle, rankOf, titleSourceOf } from "./titles.ts";
 
 /** Pictures and files sent with a message: at most 20, each with a name, a type and base64 data or an upload path. */
@@ -45,20 +46,27 @@ function uploads(v: unknown): Upload[] {
 }
 
 /** A stored user turn as the phone shows it: the note stripped, `@image:` lines as picture links,
- *  trailing `@file:` refs as file names (the page does the same in web/src/lib/hermes.ts userMsg). */
+ *  trailing `@file:` refs as file names, `[Angehängte Datei: … → path]` lines (uploads, for the model only)
+ *  as pictures or files (the page does the same in web/src/lib/hermes.ts userMsg). `files` stays a list
+ *  of names for older phone builds; `fileInfo` carries the same files with a link and size. */
 const unquote = (s: string) => s.trim().replace(/^[`"']|[`"']$/g, "");
-function userTurn(raw: string) {
+export function userTurn(raw: string) {
   const lines = stripNote(raw).split(/\n+--- Attached Context ---/)[0].trimEnd().split("\n");
   const images: string[] = [];
   while (lines.length && /^@image:/.test(lines[0].trim())) images.push(`/api/media?path=${encodeURIComponent(unquote(lines.shift()!.trim().slice(7)))}`);
   while (lines.length && !lines[0].trim() && images.length) lines.shift();
-  const files: string[] = [];
+  const info: { name: string; url?: string; size?: number }[] = [];
   while (lines.length && /^@file:/.test(lines[lines.length - 1].trim())) {
     const ref = unquote(lines.pop()!.trim().slice(6));
-    files.unshift(ref.split("/").pop() || ref);
+    info.unshift({ name: ref.split("/").pop() || ref });
   }
-  const text = lines.join("\n").trim();
-  return { role: "user" as const, text: text === ATTACHMENT_ONLY ? "" : text, ...(images.length ? { images } : {}), ...(files.length ? { files } : {}) };
+  const up = splitFileRefs(lines.join("\n"));
+  for (const f of up.files) {
+    if (f.image && f.url) images.push(f.url);
+    else info.push({ name: f.name, ...(f.url ? { url: f.url } : {}), ...(f.size ? { size: f.size } : {}) });
+  }
+  const text = up.text.trim();
+  return { role: "user" as const, text: text === ATTACHMENT_ONLY ? "" : text, ...(images.length ? { images } : {}), ...(info.length ? { files: info.map((f) => f.name), fileInfo: info } : {}) };
 }
 
 const textOf = (c: unknown): string => (typeof c === "string" ? c : Array.isArray(c) ? c.map((p: any) => p?.text ?? "").join("") : "");

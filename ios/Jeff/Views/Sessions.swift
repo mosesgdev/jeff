@@ -178,7 +178,16 @@ struct SessionView: View {
         Composer(text: $text, placeholder: s.state == .waiting && !s.isApproval ? "Antworten" : "Nachricht an Jeff", busy: busy, focus: $typing, files: s.isT3 ? nil : $files) {
           let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
           let f = files
-          run { try await store.send(s, t, files: f); text = ""; files = []; lines = (lines ?? []) + [.pending(t, f)] }
+          // Shown at once; the server stages the files and hands the message on meanwhile. On failure
+          // the line goes and the words and files come back into the composer.
+          let p = ChatLine.pending(t, f)
+          lines = (lines ?? []) + [p]; text = ""; files = []
+          run {
+            do { try await store.send(s, t, files: f) } catch {
+              lines?.removeAll { $0.id == p.id }; text = t; files = f
+              throw error
+            }
+          }
         }
       }
       .task(id: s.stateAt) { lines = (try? await Chat.messages(id)) ?? lines }

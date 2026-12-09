@@ -1,4 +1,5 @@
 // The first tab: Jeff on top (the main agent, one tap to talk), the Bereiche beneath for quick access.
+import QuickLook
 import SwiftUI
 
 struct HomeView: View {
@@ -243,9 +244,25 @@ struct Transcript<Empty: View>: View {
   }
 }
 
-/// Alex's message: dark bubble on the right, pictures and files above it.
+/// Alex's message: dark bubble on the right, pictures and files above it. A tap on a picture or a stored
+/// file loads it from mini1 and opens it in Quick Look (zoom, share, save).
 struct MyBubble: View {
   let line: ChatLine
+  @State private var preview: URL?
+
+  private func open(_ path: String, name: String) {
+    Task {
+      guard let src = URL(string: path, relativeTo: Server.base)?.absoluteURL,
+        let (tmp, res) = try? await API.uploads.download(from: src),
+        ((res as? HTTPURLResponse)?.statusCode ?? 0) == 200 else { return }
+      let dir = FileManager.default.temporaryDirectory.appendingPathComponent("anhang-\(UUID().uuidString)")
+      try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+      let dest = dir.appendingPathComponent(name.isEmpty ? "Anhang" : name)
+      guard (try? FileManager.default.moveItem(at: tmp, to: dest)) != nil else { return }
+      preview = dest
+    }
+  }
+
   var body: some View {
     HStack {
       Spacer(minLength: 56)
@@ -258,15 +275,25 @@ struct MyBubble: View {
             img.resizable().scaledToFit()
           } placeholder: { RoundedRectangle(cornerRadius: 14).fill(T.field).frame(width: 160, height: 120) }
           .frame(maxWidth: 220, maxHeight: 260).clipShape(RoundedRectangle(cornerRadius: 14))
+          .contentShape(Rectangle())
+          .onTapGesture { open(path, name: URL(string: path)?.lastPathComponent ?? "Bild") }
         }
-        ForEach(line.files, id: \.self) { name in
-          Label(name, systemImage: "doc").font(T.meta).foregroundStyle(T.ink).lineLimit(1)
-            .padding(.horizontal, 12).padding(.vertical, 8)
-            .background(T.field, in: RoundedRectangle(cornerRadius: 12))
+        ForEach(line.files, id: \.self) { f in
+          HStack(spacing: 6) {
+            Image(systemName: "doc").font(.system(size: 12))
+            Text(f.name).lineLimit(1).truncationMode(.middle)
+            if let s = f.sizeLabel { Text(s).foregroundStyle(T.ink3).monospacedDigit() }
+          }
+          .font(T.meta).foregroundStyle(T.ink)
+          .padding(.horizontal, 12).padding(.vertical, 8)
+          .background(T.field, in: RoundedRectangle(cornerRadius: 12))
+          .contentShape(Rectangle())
+          .onTapGesture { if let u = f.url { open(u, name: f.name) } }
         }
         if !line.text.isEmpty { MeText(text: line.text) }
       }
     }
+    .quickLookPreview($preview)
   }
 }
 
