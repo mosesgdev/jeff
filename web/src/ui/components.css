@@ -1136,6 +1136,15 @@
   min-width: 96px;
   justify-content: flex-end;
 }
+/* Kid rows have a 10px gap instead of 12: 2px each side keeps the column straight. */
+.rd .rd-run.rd-kid .rd-stl {
+  margin: 0 2px;
+}
+/* Icon only (narrow list): a 16px column before the time. */
+.rd .rd-run .rd-stl.c {
+  min-width: 16px;
+  justify-content: center;
+}
 .rd .rd-stl.run {
   color: var(--ink2);
 }

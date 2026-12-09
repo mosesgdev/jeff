@@ -404,7 +404,7 @@ body.shell-mac .rd .rd-ses-h :is(button, a, input) {
 }
 .rd .rd-ntime {
   flex: none;
-  min-width: 44px;
+  min-width: 52px; /* fits "gestern", so the status column before it stays straight */
   text-align: right;
   font: 11.5px var(--f-mono);
   color: var(--ink4);

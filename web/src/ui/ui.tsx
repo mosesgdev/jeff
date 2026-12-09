@@ -171,13 +171,14 @@ const STATUS: Record<RowState, { word: string; icon: IconName; cls: string }> = 
   failed: { word: "Fehlgeschlagen", icon: "xCircle", cls: "err" },
   idle: { word: "Bereit", icon: "circle", cls: "" },
 };
-export function StatusLabel({ state, approval }: { state: RowState; approval?: boolean }) {
+/** `compact`: only the icon (the narrow list beside a session); the word is its tooltip and label. */
+export function StatusLabel({ state, approval, compact }: { state: RowState; approval?: boolean; compact?: boolean }) {
   const st = STATUS[state] ?? STATUS.idle;
   const word = state === "waiting" && approval ? "Freigabe" : st.word;
   return (
-    <span className={cx("rd-stl", st.cls)} title={word}>
+    <span className={cx("rd-stl", st.cls, compact && "c")} title={word} role={compact ? "img" : undefined} aria-label={compact ? word : undefined}>
       {state === "running" ? <Spinner size={12} /> : <Icon name={state === "waiting" && approval ? "hand" : st.icon} size={14} stroke={1.8} />}
-      {word}
+      {!compact && word}
     </span>
   );
 }
