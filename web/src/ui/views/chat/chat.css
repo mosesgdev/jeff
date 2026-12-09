@@ -390,8 +390,8 @@
    One left and right edge for every control, radius 12 outside / 8 inside, 16 padding, 12 between groups.
    Control edges use --ask-ln (>= 3:1 against the card and the control surface, light and dark). */
 .rd .rd-dec.rd-ask {
-  --ask-ln: color-mix(in srgb, var(--ink) 55%, var(--raise));
-  --ask-focus: inset 0 0 0 1.5px var(--blue), 0 0 0 3px color-mix(in srgb, var(--blue) 22%, transparent);
+  --ask-surf: var(--raise);
+  --ask-ln: color-mix(in srgb, var(--ink) 55%, var(--ask-surf));
   display: flex;
   flex-direction: column;
   gap: var(--s3);
@@ -420,6 +420,10 @@
   border-radius: 4px;
   background: color-mix(in srgb, var(--ink) 7%, transparent);
 }
+/* dark: option and field surfaces from the card's blue-tinted scale, not neutral grey */
+:is(.rd.dark, .rd .rd-dark, body.rd-on.rd-dark) .rd-dec.rd-ask {
+  --ask-surf: color-mix(in srgb, var(--blue) 9%, var(--raise));
+}
 .rd .rd-ask-o {
   display: flex;
   flex-direction: column;
@@ -435,7 +439,7 @@
   min-width: 0;
   padding: 8px 10px 8px 12px;
   border-radius: var(--r-ctl);
-  background: var(--raise);
+  background: var(--ask-surf);
   box-shadow: inset 0 0 0 1px var(--ask-ln);
   color: var(--ink);
   font-size: var(--t-body);
@@ -447,21 +451,31 @@
     box-shadow var(--d1);
 }
 .rd .rd-ask-b:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--blue) 4%, var(--raise));
+  background: color-mix(in srgb, var(--blue) 4%, var(--ask-surf));
 }
-.rd .rd-ask-b.on {
-  background: color-mix(in srgb, var(--blue) 8%, var(--raise));
+/* chosen: the same surface as the others, a blue edge drawn inside (no size change) */
+.rd .rd-ask-b.on,
+.rd .rd-ask-b.on:hover:not(:disabled) {
+  background: var(--ask-surf);
   box-shadow: inset 0 0 0 1.5px var(--blue);
 }
 .rd .rd-ask-b:disabled {
   cursor: default;
   opacity: 0.6;
 }
-.rd .rd-ask-b:focus-visible,
+/* focus stays inside the shared edge: a blue-tinted 1px edge plus a soft inner ring */
 .rd .rd-ask-t:focus,
-.rd .rd-ask-t:focus-visible {
+.rd .rd-ask-t:focus-visible,
+.rd .rd-ask-b:focus-visible {
   outline: none;
-  box-shadow: var(--ask-focus);
+  box-shadow:
+    inset 0 0 0 1px color-mix(in srgb, var(--blue) 75%, var(--ask-ln)),
+    inset 0 0 0 3px color-mix(in srgb, var(--blue) 14%, transparent);
+}
+.rd .rd-ask-b.on:focus-visible {
+  box-shadow:
+    inset 0 0 0 1.5px var(--blue),
+    inset 0 0 0 4px color-mix(in srgb, var(--blue) 14%, transparent);
 }
 /* the radio dot (a box for multi choice), aligned to the first line */
 .rd .rd-ask-m {
@@ -479,7 +493,7 @@
 .rd .rd-ask-b.on .rd-ask-m {
   box-shadow:
     inset 0 0 0 1.5px var(--blue),
-    inset 0 0 0 4px var(--raise),
+    inset 0 0 0 4px var(--ask-surf),
     inset 0 0 0 7px var(--blue);
 }
 .rd .rd-ask-b.multi.on .rd-ask-m {
@@ -521,7 +535,7 @@
   padding: 8px 12px;
   border: 0;
   border-radius: var(--r-ctl);
-  background: var(--raise);
+  background: var(--ask-surf);
   box-shadow: inset 0 0 0 1px var(--ask-ln);
   color: var(--ink);
   font: inherit;
@@ -559,16 +573,20 @@
   box-shadow: inset 0 0 0 1px var(--ask-ln);
 }
 .rd .rd-ask .rd-btn.q {
-  color: var(--ink90);
+  color: var(--ink2);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 16%, transparent);
+}
+.rd .rd-ask .rd-btn.q:hover:not(:disabled) {
+  color: var(--ink);
+  background: color-mix(in srgb, var(--ink) 6%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 22%, transparent);
 }
 .rd .rd-ask-w {
-  flex: 1 1 160px;
+  flex: 1 1 120px;
   min-width: 0;
   font-size: var(--t-meta);
+  line-height: 1.4;
   color: var(--ink2);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 /* ---------- composer: attachments, jump ---------- */

@@ -106,12 +106,12 @@ function Clarify({ q, go, busy, agent }: { q: Question; go: (v: string) => void;
     else if (e.key === "ArrowUp" || e.key === "ArrowLeft") (e.preventDefault(), nth(i - 1));
     else if (e.key === "Enter" && value) (e.preventDefault(), send());
   };
-  const short = (c: string) => `„${c.length > 40 ? c.slice(0, 38) + "…" : c}“`;
+  const nums = choices.map((c, i) => (picked.includes(c) ? i + 1 : 0)).filter(Boolean);
   const what = !value
     ? choices.length ? "Wähle eine Option oder schreib eine Antwort" : ""
     : picked.length
-      ? `Sendet ${picked.length > 1 ? `${picked.length} Optionen` : short(picked[0].replace(REC, ""))}${note ? " und deinen Zusatz" : ""}`
-      : "Sendet deinen Text";
+      ? `Sendet ${nums.length > 1 ? "Optionen " + nums.join(", ") : "Option " + nums[0]}${note ? " + Zusatz" : ""}`
+      : "Sendet deine Antwort";
   const focusIdx = Math.max(0, choices.findIndex((c) => picked.includes(c)));
   return (
     <div className="rd-dec rd-ask" onKeyDown={onKey}>
