@@ -203,6 +203,27 @@ export function addToOps(files: { rel: string; text: string }[], message: string
   );
 }
 
+/** Changes one existing file in the /ops repo in one commit (pull first, then push), under the clone's writer lock.
+ *  `edit` gets the current text and returns the new one; the same text means nothing to commit. */
+export function editInOps(rel: string, edit: (text: string) => string, message: string, why: string): Promise<void> {
+  return queued(() =>
+    locked(async () => {
+      if (!existsSync(join(REPO(), ".git"))) throw new HttpError(503, "/ops ist auf diesem Rechner kein Git-Repo.");
+      if (rel.split("/").includes("..") || rel.startsWith("/")) throw new HttpError(400, "bad path");
+      await pull();
+      const abs = join(REPO(), rel);
+      if (!existsSync(abs)) throw new HttpError(404, "Die Datei gibt es nicht mehr.");
+      const before = readFileSync(abs, "utf8");
+      const after = edit(before);
+      if (after === before) return;
+      writeFileSync(abs, after);
+      await git(["add", "--", rel]);
+      await commitAndPush(message, why);
+      changed();
+    }),
+  );
+}
+
 /** Drops the line that links a fact file from its MEMORY.md. */
 async function unlist(dirRel: string, name: string) {
   const idx = join(REPO(), dirRel, "MEMORY.md");

@@ -1745,6 +1745,53 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
   flex: 1;
   min-width: 0;
 }
+/* "…" of a project row: only on hover or keyboard focus, so the list stays calm */
+.rd .rd-pg-dots {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  opacity: 0;
+  transition: opacity var(--d1);
+}
+.rd .rd-pg-h:hover .rd-pg-dots,
+.rd .rd-pg-dots:focus-visible {
+  opacity: 1;
+}
+@media (hover: none) {
+  .rd .rd-pg-dots {
+    opacity: 1;
+  }
+}
+/* Abgeschlossen (N): one grey line at the bottom of the project list, folded; its projects muted, no colour */
+.rd .rd-pg-closed {
+  margin-top: 14px;
+}
+.rd .rd-pg-closed-h {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  margin-left: -4px;
+  padding: 0 8px 0 4px;
+  border-radius: var(--r-ctl);
+  font-size: var(--t-meta);
+  color: var(--ink3);
+  transition:
+    background-color var(--d1),
+    color var(--d1);
+}
+.rd .rd-pg-closed-h:hover {
+  background: var(--hover);
+  color: var(--ink2);
+}
+.rd .rd-pgroup.closed .rd-pg-name {
+  color: var(--ink3);
+  font-weight: 400;
+}
+.rd .rd-pgroup.closed .rd-pg-name > svg,
+.rd .rd-pgroup.closed .rd-pg-n {
+  color: var(--ink4);
+}
 .rd .rd-pg-tag {
   flex: none;
   max-width: 160px;

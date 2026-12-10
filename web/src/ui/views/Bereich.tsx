@@ -5,7 +5,7 @@ import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { cleanPreview } from "../../lib/preview.ts";
 import { askSession, waitAnswer, archiveSession, closeSession, deleteSession, harnessLabel as hl, moveSession, reopenSession, setSessionProject, type Session } from "../../lib/sessions.ts";
-import { createProject, useDocuments, useProjects, type Project } from "../../lib/projects.ts";
+import { closeProject, createProject, pickable, useDocuments, useProjects, type Project } from "../../lib/projects.ts";
 import { dayLabel, generic, hm, names, shortDay, startMs, titleOf, useMeetings, whenOf, type MeetingRow } from "../../lib/meetings.ts";
 import { QuickButtons, QuickReply, useQuickAnswer } from "./QuickAnswer.tsx";
 import { AskField, useContextMenu, type CtxItem } from "../ContextMenu.tsx";
@@ -14,7 +14,7 @@ import { fileRef, fresh, upload } from "../../lib/attach.ts";
 import { askAndWait, type Attachment } from "../../lib/hermes.ts";
 import { startSession } from "../data.ts";
 import { info } from "../eingang/store.ts";
-import { type IconName, Button, Composer, Dot, Field, Icon, IconButton, Logo, Menu, MenuItem, StatusLabel, Swatch, cx } from "../ui.tsx";
+import { type IconName, Button, Composer, Dot, Field, Icon, IconButton, Logo, Menu, MenuItem, StatusLabel, Swatch, Toast, cx } from "../ui.tsx";
 
 export const harnessLabel = (s: Session) => hl(s.harness);
 export const isT3 = (s: Session | null | undefined) => !!s?.harness.startsWith("t3");
@@ -61,7 +61,8 @@ export function sessionMenu(s: Session, o: { areas: AreaLook[]; projects?: Proje
     ...(o.projects?.length || o.canAdd
       ? [
           { heading: "Projekt" } as CtxItem,
-          ...(o.projects ?? []).map((p) => ({ label: p.name, icon: (s.project === p.id ? "check" : "folder") as IconName, run: () => void setSessionProject(s.id, p.id).then(() => info(`In ${p.name}.`)).catch(fail) })),
+          // Closed projects are not offered, unless this session is already in one (then it says so).
+          ...pickable(o.projects ?? [], s.project).map((p) => ({ label: p.closed ? `${p.name} · abgeschlossen` : p.name, icon: (s.project === p.id ? "check" : "folder") as IconName, run: () => void setSessionProject(s.id, p.id).then(() => info(`In ${p.name}.`)).catch(fail) })),
           { label: "Ohne Projekt", icon: (!s.project ? "check" : undefined) as IconName | undefined, run: () => void setSessionProject(s.id, null).catch(fail) },
           ...(o.canAdd
             ? [
@@ -84,7 +85,8 @@ export function sessionMenu(s: Session, o: { areas: AreaLook[]; projects?: Proje
 }
 
 /** One project of the Bereich in the list: its sessions and meetings (and how many documents it has). */
-type Group = { id: string | null; name: string; sessions: Session[]; meetings: MeetingRow[]; allMeetings: number; docs: number; waits: boolean; last: number; repo?: string };
+type Group = { id: string | null; name: string; sessions: Session[]; meetings: MeetingRow[]; allMeetings: number; docs: number; waits: boolean; last: number; repo?: string; closed?: number | null };
+const dayOf = (ms: number) => new Date(ms).toLocaleDateString("de-DE", { day: "numeric", month: "short", year: "numeric" });
 const RECENT = 14 * 86_400_000;
 const recent = (m: MeetingRow, now = Date.now()) => !!m.upcoming || startMs(m.start) > now - RECENT;
 /** Coming ones first (soonest on top), then the past (newest on top). */
@@ -132,9 +134,10 @@ export function Bereich({ area, areas, sessions, agent, fromEingang, onSession, 
   const sub = !mine.length && !need.length && !nRun ? `${agent} · Hier läuft gerade nichts` : `${agent} · ${nRun} ${nRun === 1 ? "Session läuft" : "Sessions laufen"}${need.length ? `, ${need.length} ${need.length === 1 ? "braucht" : "brauchen"} dich` : ""}`;
   const now = Date.now();
   const scoped = meetings.filter((m) => !filter || m.project === filter).sort(meetingOrder);
-  // The project list: every project of the Bereich, then "Ohne Projekt"; the most recently active first.
-  const groups: Group[] = (() => {
-    if (overview) return [];
+  // The project list: every open project of the Bereich, then "Ohne Projekt"; the most recently active first.
+  // Closed ones (Abschließen) leave it and sit folded under "Abgeschlossen (N)" at the bottom, most recently closed first.
+  const [groups, closedGroups]: [Group[], Group[]] = (() => {
+    if (overview) return [[], []];
     const active = [...need, ...run];
     const of = (id: string | null) => {
       const ss = active.filter((s) => projOf(s) === id).sort((a, b) => activeOf(b) - activeOf(a));
@@ -142,14 +145,14 @@ export function Bereich({ area, areas, sessions, agent, fromEingang, onSession, 
       const last = Math.max(0, ...ss.map(activeOf), ...ms.filter((m) => !m.upcoming).map((m) => startMs(m.start)));
       return { sessions: ss, meetings: ms.filter((m) => recent(m, now) || m.id === openMeeting), allMeetings: ms.length, docs: docs.filter((d) => d.project === id).length, waits: ss.some(waits) || ms.some((m) => m.summary.mineOpen > 0), last };
     };
-    const list: Group[] = projects.map((p) => {
+    const all: Group[] = projects.map((p) => {
       const g = of(p.id);
-      return { id: p.id, name: p.name, ...g, last: Math.max(g.last, p.updated) };
+      return { id: p.id, name: p.name, ...g, last: Math.max(g.last, p.updated), closed: p.closed };
     });
-    list.sort((a, b) => b.last - a.last);
+    const list = all.filter((g) => !g.closed).sort((a, b) => b.last - a.last);
     const rest = of(null);
     if (rest.sessions.length || rest.meetings.length || !list.length) list.push({ id: null, name: "Ohne Projekt", ...rest, docs: 0 });
-    return list;
+    return [list, all.filter((g) => g.closed).sort((a, b) => b.closed! - a.closed!)];
   })();
   // Folded or open: open by default when something runs or a meeting is near; Alex's own choice is kept.
   const [fold, setFold] = useState<Record<string, boolean>>(() => {
@@ -160,9 +163,13 @@ export function Bereich({ area, areas, sessions, agent, fromEingang, onSession, 
     }
   });
   const gkey = (g: Group) => g.id ?? "-";
-  const isOpen = (g: Group) => fold[gkey(g)] ?? (g.sessions.length > 0 || g.meetings.length > 0);
-  const toggle = (g: Group) => {
-    const next = { ...fold, [gkey(g)]: !isOpen(g) };
+  // A closed project stays folded until Alex opens it; so does the "Abgeschlossen" block itself.
+  const isOpen = (g: Group) => fold[gkey(g)] ?? (!g.closed && (g.sessions.length > 0 || g.meetings.length > 0));
+  const CLOSED = "~abgeschlossen";
+  const closedOpen = fold[CLOSED] ?? false;
+  const toggle = (g: Group | typeof CLOSED) => {
+    const k = g === CLOSED ? g : gkey(g);
+    const next = { ...fold, [k]: g === CLOSED ? !closedOpen : !isOpen(g) };
     setFold(next);
     try {
       localStorage.setItem(`jeff.fold.${area.id}`, JSON.stringify(next));
@@ -171,6 +178,31 @@ export function Bereich({ area, areas, sessions, agent, fromEingang, onSession, 
     }
   };
   const [moreOf, setMoreOf] = useState<string | null>(null);
+  // Abschließen / Wieder öffnen: right away, no question; the toast says it (and how many sessions still run in
+  // it, since closing does not stop them) and takes it back for 8 s.
+  const [undoP, setUndoP] = useState<{ p: Project; closed: boolean; text: string; t0: number } | null>(null);
+  useEffect(() => {
+    if (!undoP) return;
+    const t = setTimeout(() => setUndoP(null), 8000);
+    return () => clearTimeout(t);
+  }, [undoP]);
+  const setClosed = (p: Project, closed: boolean) =>
+    void closeProject(area.id, p.id, closed).then(() => {
+      const busy = sessions.filter((s) => s.area === area.id && s.project === p.id && !s.archived && (s.state === "running" || s.state === "waiting")).length;
+      const still = closed && busy ? ` ${busy === 1 ? "Eine Session läuft" : `${busy} Sessions laufen`} noch.` : "";
+      setUndoP({ p, closed, text: `„${p.name}“ ${closed ? "abgeschlossen" : "wieder geöffnet"}.${still}`, t0: Date.now() });
+    }, fail);
+  const undoClose = () => {
+    const u = undoP;
+    setUndoP(null);
+    if (u) void closeProject(area.id, u.p.id, !u.closed).catch(fail);
+  };
+  /** The project's own menu (right-click on its row, its "…", or the "…" beside its name when the Bereich is narrowed to it). */
+  const projectMenu = (p: Project): CtxItem[] => [
+    ...(filter === p.id ? [] : [{ label: `Nur ${p.name} zeigen`, icon: "right" as IconName, run: () => onProject?.(p.id) }, { sep: true } as CtxItem]),
+    p.closed ? { label: "Wieder öffnen", icon: "reload", run: () => setClosed(p, false) } : { label: "Projekt abschließen", icon: "check", run: () => setClosed(p, true) },
+  ];
+  const projectById = (id: string | null) => (id ? (projects.find((p) => p.id === id) ?? null) : null);
   // "+": a new project (a folder with context.md in the Bereich's vault folder).
   const [adding, setAdding] = useState<string | null>(null);
   const addProject = (name: string) => {
@@ -276,8 +308,8 @@ export function Bereich({ area, areas, sessions, agent, fromEingang, onSession, 
     const shown = moreOf === gkey(g) ? g.meetings : openM && !cut.includes(openM) ? [...cut, openM] : cut;
     const sesList = narrow ? g.sessions : g.sessions.filter((s) => !waits(s));
     return (
-      <div key={gkey(g)} className="rd-pgroup">
-        <div className="rd-pg-h">
+      <div key={gkey(g)} className={cx("rd-pgroup", !!g.closed && "closed")}>
+        <div className="rd-pg-h" onContextMenu={(e) => { const p = projectById(g.id); if (p) ctx.show(e, projectMenu(p)); }}>
           <button type="button" className="rd-pg-fold" onClick={() => toggle(g)} aria-expanded={opened} aria-label={opened ? `${g.name} zuklappen` : `${g.name} aufklappen`}>
             <Icon name={opened ? "down" : "right"} size={12} />
           </button>
@@ -292,8 +324,9 @@ export function Bereich({ area, areas, sessions, agent, fromEingang, onSession, 
             </span>
           )}
           {g.waits && <Dot kind="b" style={{ flex: "none" }} />}
-          {!narrow && <span className="rd-pg-n">{counts(g)}</span>}
+          {!narrow && <span className="rd-pg-n">{g.closed ? [counts(g), `abgeschlossen ${dayOf(g.closed)}`].filter(Boolean).join(" · ") : counts(g)}</span>}
           {narrow && <span className="rd-pgroup-n">{g.sessions.length + g.meetings.length || ""}</span>}
+          {g.id && !narrow && <IconButton className="rd-pg-dots" icon="dots" size={13} label={`Mehr zu ${g.name}`} onClick={(e) => { const p = projectById(g.id); if (p) ctx.showAt(e.currentTarget, projectMenu(p)); }} />}
         </div>
         {opened && (
           <div className="rd-pg-b">
@@ -325,7 +358,9 @@ export function Bereich({ area, areas, sessions, agent, fromEingang, onSession, 
           <div className="rd-row" style={{ gap: 10, marginTop: 6 }}>
             <Icon name="folder" size={narrow ? 16 : 20} />
             <h1 className="rd-h1 rd-tr">{fp?.name ?? filter}</h1>
+            {fp && <IconButton icon="dots" size={14} label={`Mehr zu ${fp.name}`} onClick={(e) => ctx.showAt(e.currentTarget, projectMenu(fp))} />}
           </div>
+          {fp?.closed && <p className="rd-pg-e" style={{ paddingBottom: 0 }}>Abgeschlossen am {dayOf(fp.closed)}. Sessions, Meetings und Dokumente bleiben hier.</p>}
         </>
       ) : (
         <div className="rd-row" style={{ gap: 12 }}>
@@ -407,6 +442,16 @@ export function Bereich({ area, areas, sessions, agent, fromEingang, onSession, 
           {!projects.length && pj && !narrow && (
             <p className="rd-pg-e">{pj.vault ? "Noch keine Projekte. Mit + legst du eins an." : `Für ${area.name} gibt es in /ops noch keinen Ordner (${pj.vaultWant}).`}</p>
           )}
+          {projects.length > 0 && !projects.some((p) => !p.closed) && !narrow && <p className="rd-pg-e">Keine offenen Projekte. Mit + legst du ein neues an.</p>}
+          {closedGroups.length > 0 && (
+            <div className="rd-pg-closed">
+              <button type="button" className="rd-pg-closed-h" onClick={() => toggle(CLOSED)} aria-expanded={closedOpen}>
+                <Icon name={closedOpen ? "down" : "right"} size={12} />
+                <span>Abgeschlossen ({closedGroups.length})</span>
+              </button>
+              {closedOpen && closedGroups.map(group)}
+            </div>
+          )}
         </div>
       )}
       {done.length > 0 && (
@@ -451,6 +496,11 @@ export function Bereich({ area, areas, sessions, agent, fromEingang, onSession, 
       )}
       </div>
       {ctx.node}
+      {undoP && (
+        <Toast float bar action="Rückgängig" onAction={undoClose} key={undoP.t0}>
+          {undoP.text}
+        </Toast>
+      )}
       <input ref={fileIn} type="file" multiple hidden onChange={(e) => (e.target.files && addFiles(Array.from(e.target.files)), (e.target.value = ""))} />
       <Composer
         placeholder={t3 ? `Auftrag für T3 in ${areas.find((a) => a.id === t3)?.repo}` : `Schreib ${agent} in ${fp?.name ?? area.name}`}
@@ -487,7 +537,7 @@ export function Bereich({ area, areas, sessions, agent, fromEingang, onSession, 
         tool={
           overview || area.repo || projects.length || pj?.vault ? (
             <>
-              {!overview && (projects.length > 0 || !!pj?.vault) && <ProjectPick projects={projects} value={pick} onChange={setPick} onCreate={pj?.vault ? (t) => newProject(area.id, t) : undefined} />}
+              {!overview && (projects.length > 0 || !!pj?.vault) && <ProjectPick projects={pickable(projects, pick)} value={pick} onChange={setPick} onCreate={pj?.vault ? (t) => newProject(area.id, t) : undefined} />}
               {(overview || area.repo) && <HarnessPick areas={overview ? t3Areas : [area]} scratch={overview} value={t3} onChange={setT3} />}
             </>
           ) : undefined
@@ -636,7 +686,7 @@ function ProjectPick({ projects, value, onChange, onCreate }: { projects: Projec
                   <Icon name="folder" size={14} />
                 </span>
                 <span className="rd-hname">{x.name}</span>
-                <span className="rd-hwhere" />
+                <span className="rd-hwhere">{x.closed ? "abgeschlossen" : ""}</span>
                 <span className="rd-hcheck">{value === x.id && <Icon name="check" size={13} />}</span>
               </MenuItem>
             ))}

@@ -1,6 +1,7 @@
 // Projekte are folders with a context.md inside a Bereich's vault folder; a session carries one, a child inherits
 // its parent's, and moving a session to another Bereich drops it.
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -18,11 +19,20 @@ writeFileSync(join(bereich, "crm-app", "context.md"), "# CRM App\n");
 writeFileSync(join(bereich, "memory", "context.md"), "# not a project\n");
 writeFileSync(join(bereich, "plan.xlsx"), "x");
 writeFileSync(join(root, "jeff.json"), JSON.stringify({ user: { name: "Alex" }, agent: { name: "Jeff" }, hermes: { baseUrl: "http://127.0.0.1:1", apiKeyEnv: "X" }, areas: [{ id: "acme", label: "Acme" }, { id: "other", label: "Other" }] }));
+// /ops is a Git repo (no remote here: pull and push fail quietly, the commit stays local).
+const ops = join(vaults, "mosesgdev");
+const g = (...a: string[]) => execFileSync("git", ["-C", ops, ...a], { encoding: "utf8" });
+g("init", "-q", "-b", "main");
+g("config", "user.email", "t@t");
+g("config", "user.name", "t");
+g("add", "-A");
+g("commit", "-q", "-m", "start");
 process.env.JEFF_VAULTS = vaults;
 process.env.JEFF_CONFIG = join(root, "jeff.json");
 process.env.JEFF_DATA = join(root, "data");
 
-const { projectsOf, documentsOf, folderOf, listOf } = await import("./index.ts");
+const { projectsOf, documentsOf, folderOf, listOf, setClosed, withClosed } = await import("./index.ts");
+const { place } = await import("../meetings/assign.ts");
 const { _testSeed, startSession, setSessionProject, moveSession, sessionList } = await import("../sessions/index.ts");
 
 test("a project is a folder with a context.md; memory, archive and empty folders are not", () => {
@@ -33,6 +43,41 @@ test("a project is a folder with a context.md; memory, archive and empty folders
   assert.deepEqual(o.people, ["Max Muster", "max@x.at"]);
   assert.equal(o.path, "mosesgdev/projekte/acme/onboarding");
   assert.deepEqual(projectsOf("other"), []);
+});
+
+test("closing writes status and day into the front matter (one commit); reopening takes both out again", async () => {
+  const ctx = join(bereich, "onboarding", "context.md");
+  const before = readFileSync(ctx, "utf8");
+  assert.equal(projectsOf("acme").find((x) => x.id === "onboarding")!.closed, null);
+  const p = await setClosed("acme", "onboarding", true);
+  const day = new Date().toISOString().slice(0, 10);
+  assert.equal(p.closed, Date.parse(day));
+  assert.match(readFileSync(ctx, "utf8"), new RegExp(`^---\ntitle: Onboarding Kunde X\n[\\s\\S]*status: abgeschlossen\nclosed: ${day}\n---\n# egal\n$`));
+  assert.match(g("log", "-1", "--format=%s"), /^acme: Projekt Onboarding Kunde X abgeschlossen/);
+  assert.equal(projectsOf("acme").find((x) => x.id === "onboarding")!.closed, Date.parse(day));
+  assert.equal((await setClosed("acme", "onboarding", false)).closed, null);
+  assert.equal(readFileSync(ctx, "utf8"), before);
+  assert.match(g("log", "-1", "--format=%s"), /wieder geöffnet/);
+  await assert.rejects(setClosed("acme", "gibts-nicht", true), /gibt es in dem Bereich nicht/);
+});
+
+test("front matter: added when missing, removed again when it only held the closing", () => {
+  const c = withClosed("# CRM App\n", "2026-12-10");
+  assert.equal(c, "---\nstatus: abgeschlossen\nclosed: 2026-12-10\n---\n\n# CRM App\n");
+  assert.equal(withClosed(c, null), "# CRM App\n");
+  assert.equal(withClosed("---\nstatus: aktiv\ntitle: X\n---\nText", "2026-12-10"), "---\ntitle: X\nstatus: abgeschlossen\nclosed: 2026-12-10\n---\nText");
+  assert.equal(withClosed("---\ntitle: X\nstatus: aktiv\n---\nText", null), "---\ntitle: X\nstatus: aktiv\n---\nText");
+});
+
+test("meetings: a closed project takes none on its own; Alex's own choice still holds", () => {
+  const ps = [
+    { id: "onboarding", area: "acme", name: "Onboarding Kunde X", aliases: ["Kunde X"], people: ["Max Muster"], closed: Date.now() },
+    { id: "crm-app", area: "acme", name: "CRM App" },
+  ];
+  assert.equal(place({ title: "Kunde X Abstimmung", people: ["Max Muster"] }, ps), null);
+  assert.equal(place({ title: "CRM App Review", people: [] }, ps)?.project, "crm-app");
+  assert.equal(place({ title: "Kunde X", people: [] }, ps.map((p) => ({ ...p, closed: null })))?.project, "onboarding");
+  assert.equal(place({ title: "x", people: [] }, ps, { manual: { area: "acme", project: "onboarding" } })?.project, "onboarding");
 });
 
 test("documents: files that are not notes, in the Bereich or one project", () => {

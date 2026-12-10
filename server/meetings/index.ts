@@ -139,7 +139,7 @@ function inviteOf(start: string, events: CalEvent[]) {
   return e ? { text: `${e.title}\n${e.desc ?? ""}`, people: e.attendees.filter((a) => !a.self).map((a) => a.name || a.email) } : null;
 }
 
-const candidates = (): Candidate[] => allProjects().map((p) => ({ id: p.id, area: p.area, name: p.name, aliases: p.aliases, people: p.people }));
+const candidates = (): Candidate[] => allProjects().map((p) => ({ id: p.id, area: p.area, name: p.name, aliases: p.aliases, people: p.people, closed: p.closed }));
 const areaNames = () => config().areas.map((a) => ({ id: a.id, name: a.label }));
 
 /** Projects for every entry: first by title, invite and listed people; then by the guests that taught. */

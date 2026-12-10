@@ -6,7 +6,7 @@
 // a deadline "bis …", green = the ticked-off check. Everything else is neutral, with grey icons in the heads.
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { meetingContext, dayLabel, generic, hm, kindLabel, minutes, setMeetingProject, setPromiseDone, shortDay, startMs, summarize, titleOf, useMeeting, useMeetings, type MeetingDetail, type MeetingLine, type MeetingRow } from "../../lib/meetings.ts";
-import { useProjects } from "../../lib/projects.ts";
+import { pickable, useProjects, type Project } from "../../lib/projects.ts";
 import { startSession, type Session } from "../../lib/sessions.ts";
 import type { AreaLook } from "../areas.ts";
 import { info } from "../eingang/store.ts";
@@ -463,8 +463,9 @@ function Transcript({ lines, open, setOpen, jump, me }: { lines: MeetingLine[]; 
   );
 }
 
-/** The meeting's project and how Jeff found it; "Ändern" lists the Bereich's projects (Alex's choice is kept). */
-function ProjectCard({ m, projects, area, onProject }: { m: MeetingRow; projects: { id: string; name: string }[]; area: string; onProject: (p: string | null) => void }) {
+/** The meeting's project and how Jeff found it; "Ändern" lists the Bereich's open projects (Alex's choice is kept;
+ *  a closed one shows only when the meeting is already in it). */
+function ProjectCard({ m, projects, area, onProject }: { m: MeetingRow; projects: Project[]; area: string; onProject: (p: string | null) => void }) {
   const [open, setOpen] = useState(false);
   const cur = projects.find((p) => p.id === m.project);
   const pick = (p: string | null) => {
@@ -497,10 +498,11 @@ function ProjectCard({ m, projects, area, onProject }: { m: MeetingRow; projects
       {!projects.length && <p className="rd-sc-e">In diesem Bereich gibt es noch keine Projekte.</p>}
       {open && (
         <div className="rd-col">
-          {projects.map((p) => (
+          {pickable(projects, m.project).map((p) => (
             <button key={p.id} type="button" className={cx("rd-sc-row", p.id === m.project && "on")} onClick={() => pick(p.id)} aria-current={p.id === m.project || undefined}>
               <Icon name={p.id === m.project ? "check" : "folder"} size={13} />
               <span className="rd-tr rd-sp">{p.name}</span>
+              {!!p.closed && <span className="rd-i3">abgeschlossen</span>}
             </button>
           ))}
           <button type="button" className={cx("rd-sc-row", !m.project && "on")} onClick={() => pick(null)}>

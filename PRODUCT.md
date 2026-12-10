@@ -184,6 +184,14 @@ invite or people, and Alex's correction is kept. It opens in the Bereich where a
 (tickable), questions, moments, the transcript, and for a coming one the prep. Colour as in legacy-app: blue for his
 own open promises, orange for a deadline, green for ticked. Dokumente are the files in the Bereich's or project's
 folder that are not notes.
+A project is closed ("Projekt abschließen" in its row's or header's menu; "Wieder öffnen" takes it back) by writing
+`status: abgeschlossen` and `closed: <YYYY-MM-DD>` into its context.md front matter through the /ops write path, one
+commit; the folder stays where it is, so sessions, meetings and paths keep pointing at it. No question first, an 8-second
+undo toast instead, which also says how many of its sessions still run (closing does not stop them). A closed project
+leaves the Bereich's list for one grey, folded line at the bottom, "Abgeschlossen (N)", its entries muted, no colour; the
+project pickers (composer, session menu, meeting) only show it for what is already in it, marked "abgeschlossen", and
+meetings no longer land in it on their own (Alex's own correction still does). Its sessions, meetings and documents stay
+and open from the folded project. The iPhone app has no projects yet.
 
 **Kalender.** A module page: the Google calendars of `calendar.calendars` as Tag, Woche (Monday to Friday,
 the weekend when something is on it or it is today) or Monat, each event in its Bereich's colour. Beside it the

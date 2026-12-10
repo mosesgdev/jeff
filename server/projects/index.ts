@@ -3,6 +3,11 @@
 // list of its own: the folders are the list. "+" in the Bereich makes the folder through the /ops write path.
 //   GET  /api/projects?area=<id>         the Bereich's projects
 //   POST /api/projects { area, name }    a new project folder with its context.md (one commit in /ops)
+//   POST /api/projects/close  { area, id }  closes it: `status: abgeschlossen` + `closed: <YYYY-MM-DD>` in its
+//   POST /api/projects/reopen { area, id }  context.md's front matter (one commit); reopening removes both.
+// Abschließen (Alex, 10 Dec): the folder stays where it is, so paths, sessions and meetings keep pointing at it. A
+// closed project leaves the Bereich's list (it sits folded under "Abgeschlossen"), the project pickers and the
+// meeting auto-assignment; its sessions, meetings and documents stay as they are.
 //   GET  /api/documents?area=&project=   files in the Bereich's (or the project's) folder that are not notes
 //   GET  /api/vault/file?path=           one of those files, read-only
 // A session's project lives on the session (data/sessions.json, `project`), a meeting's in data/meetings.json.
@@ -12,7 +17,7 @@ import { config } from "../core/config.ts";
 import { HttpError, need, route } from "../core/http.ts";
 import { publish } from "../core/live.ts";
 import { VAULTS, vaultOf } from "../context/index.ts";
-import { addToOps, frontMatter } from "../ops/index.ts";
+import { addToOps, editInOps, frontMatter } from "../ops/index.ts";
 
 export type Project = {
   /** The folder's name, unique inside its Bereich. */
@@ -26,6 +31,8 @@ export type Project = {
   /** People who belong to it (front matter `teilnehmer` or `people`): their meetings land here. */
   people: string[];
   updated: number;
+  /** When it was closed (front matter `status: abgeschlossen`, `closed: <day>`), else null: open. */
+  closed: number | null;
 };
 
 /** Folders inside a Bereich's folder that are never projects. */
@@ -70,7 +77,7 @@ export function projectsOf(area: string): Project[] {
         if (!statSync(join(root, n)).isDirectory() || !existsSync(ctx)) continue;
         const text = readFileSync(ctx, "utf8");
         const fm = frontMatter(text);
-        out.push({ id: n, area, name: nameOf(n, text), path: join(dir, n), aliases: listOf(fm.aliases), people: listOf(fm.teilnehmer ?? fm.people), updated: latest(join(root, n)) });
+        out.push({ id: n, area, name: nameOf(n, text), path: join(dir, n), aliases: listOf(fm.aliases), people: listOf(fm.teilnehmer ?? fm.people), updated: latest(join(root, n)), closed: closedOf(fm, ctx) });
       } catch {
         /* unreadable: left out */
       }
@@ -85,6 +92,46 @@ export function projectsOf(area: string): Project[] {
 export const allProjects = () => config().areas.flatMap((a) => projectsOf(a.id));
 
 export const projectOf = (area: string | null | undefined, id: string | null | undefined) => (area && id ? (projectsOf(area).find((p) => p.id === id) ?? null) : null);
+
+/** Closed: `status: abgeschlossen`; when, from `closed:` (else the file's own time). */
+function closedOf(fm: Record<string, string>, file: string): number | null {
+  if ((fm.status ?? "").toLowerCase() !== "abgeschlossen") return null;
+  const t = Date.parse(fm.closed ?? "");
+  if (Number.isFinite(t)) return t;
+  try {
+    return statSync(file).mtimeMs;
+  } catch {
+    return Date.now();
+  }
+}
+
+/** The context.md with the project closed on `day` (YYYY-MM-DD) or, with null, open again: sets or removes
+ *  `status: abgeschlossen` and `closed:` in the front matter and leaves every other line as it was. */
+export function withClosed(text: string, day: string | null): string {
+  const m = text.match(/^---\n(?:([\s\S]*?)\n)?---(?:\n|$)/);
+  const drop = (l: string) => /^closed:/.test(l) || /^status:\s*["']?abgeschlossen["']?\s*$/i.test(l);
+  const lines = m && m[1] ? m[1].split("\n") : [];
+  const keep = lines.filter((l) => !drop(l) && !(day && /^status:/.test(l)));
+  const body = m ? text.slice(m[0].length) : text;
+  const next = day ? [...keep, "status: abgeschlossen", `closed: ${day}`] : keep;
+  if (!next.length) return body.replace(/^\n/, "");
+  return `---\n${next.join("\n")}\n---\n${m ? body : `\n${body}`}`;
+}
+
+/** Closes a project (a day) or opens it again (null): one commit in /ops, then everyone gets the new list. */
+export async function setClosed(area: string, id: string, closed: boolean): Promise<Project> {
+  const a = config().areas.find((x) => x.id === area);
+  if (!a) throw new HttpError(400, "Diesen Bereich gibt es nicht.");
+  const p = projectsOf(area).find((x) => x.id === id);
+  if (!p) throw new HttpError(404, "Das Projekt gibt es in dem Bereich nicht.");
+  if (!p.path.startsWith("mosesgdev/")) throw new HttpError(400, `Der Ordner von ${a.label} liegt nicht in /ops.`);
+  const day = new Date().toISOString().slice(0, 10);
+  const rel = `${p.path.slice("mosesgdev/".length)}/context.md`;
+  await editInOps(rel, (t) => withClosed(t, closed ? day : null), `${basename(vaultOf(area).dir ?? a.id)}: Projekt ${p.name} ${closed ? "abgeschlossen" : "wieder geöffnet"}`, `Alex in Jeff (Projekt ${closed ? "abschließen" : "wieder öffnen"})`);
+  cache.delete(area);
+  publish({ t: "projects.changed", area });
+  return projectsOf(area).find((x) => x.id === id)!;
+}
 
 /** When anything in the folder last changed (two levels, enough for "recently active"). */
 function latest(dir: string, depth = 0): number {
@@ -184,6 +231,14 @@ export function projectRoutes() {
   route("POST", "/api/projects", async (req) => {
     const b = await req.body();
     return create(need(b.area, "area"), need(b.name, "name"));
+  });
+  route("POST", "/api/projects/close", async (req) => {
+    const b = await req.body();
+    return setClosed(need(b.area, "area"), need(b.id, "id"), true);
+  });
+  route("POST", "/api/projects/reopen", async (req) => {
+    const b = await req.body();
+    return setClosed(need(b.area, "area"), need(b.id, "id"), false);
   });
   route("GET", "/api/documents", (req) => ({ documents: documentsOf(req.query.get("area") ?? "", req.query.get("project") || null) }));
   route("GET", "/api/vault/file", (req, res) => {

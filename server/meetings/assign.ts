@@ -1,8 +1,9 @@
 // Which project a meeting belongs to (Alex, 8 Dec): Alex's own correction first, then the project's name in the
 // title (as legacy-app projectsOf did), then the calendar invite (its title and description), then the people: a
 // project's listed people, or guests who so far met Alex only about that one project. Pure, no I/O.
+// A closed project (Abschließen, 10 Dec) takes no new meetings on its own; Alex's own correction still holds.
 
-export type Candidate = { id: string; area: string; name: string; aliases?: string[]; people?: string[] };
+export type Candidate = { id: string; area: string; name: string; aliases?: string[]; people?: string[]; closed?: number | null };
 export type Placed = { area: string; project: string | null; by: "manuell" | "titel" | "einladung" | "teilnehmer" | "bereich" };
 export type MeetingFacts = {
   title: string;
@@ -61,6 +62,7 @@ export const keyOf = (p: { area: string; id: string }) => `${p.area}/${p.id}`;
 /** Where a meeting goes. `areas`: Bereich names, for a meeting that names a Bereich but none of its projects. */
 export function place(m: MeetingFacts, projects: Candidate[], o: { manual?: { area: string; project: string | null } | null; learned?: Map<string, string>; areas?: { id: string; name: string }[]; fallback?: string | null } = {}): Placed | null {
   if (o.manual) return { ...o.manual, by: "manuell" };
+  projects = projects.filter((p) => !p.closed);
   const t = named(m.title, projects)[0];
   if (t) return { area: t.area, project: t.id, by: "titel" };
   if (m.invite) {

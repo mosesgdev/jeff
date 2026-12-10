@@ -4,7 +4,9 @@ import { useEffect, useState } from "react";
 import { get, post } from "./api.ts";
 import { onLive } from "./live.ts";
 
-export type Project = { id: string; area: string; name: string; path: string; aliases: string[]; people: string[]; updated: number };
+/** `closed`: when Alex closed it (Abschließen), else null. A closed project keeps its folder, sessions and meetings;
+ *  it only leaves the Bereich's list (folded under "Abgeschlossen") and the project pickers. */
+export type Project = { id: string; area: string; name: string; path: string; aliases: string[]; people: string[]; updated: number; closed: number | null };
 export type Doc = { path: string; name: string; updated: number; size: number; project: string | null };
 
 type List = { projects: Project[]; vault: string | null; vaultWant: string };
@@ -43,6 +45,12 @@ export function useProjects(area: string) {
 }
 
 export const createProject = (area: string, name: string) => post<Project>("/api/projects", { area, name }).then((p) => (lists.delete(area), bump(), p));
+
+/** Closes a project (front matter in its context.md, one commit in /ops) or, with false, opens it again. */
+export const closeProject = (area: string, id: string, closed = true) => post<Project>(`/api/projects/${closed ? "close" : "reopen"}`, { area, id }).then((p) => (lists.delete(area), bump(), p));
+
+/** What a picker offers: the open projects, plus a closed one that is already chosen (so it still shows). */
+export const pickable = (projects: Project[], current?: string | null) => projects.filter((p) => !p.closed || p.id === current);
 
 /** Files in the Bereich's folder (or one project's) that are not notes, newest first. */
 export function useDocuments(area: string, project: string | null) {
