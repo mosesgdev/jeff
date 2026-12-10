@@ -27,7 +27,7 @@ struct T3SessionView: View {
           ForEach(turns, id: \.id) { t in
             if let me = t.me { block(me) }
             else {
-              AgentCard(who: "T3") {
+              AgentCard(who: "T3", named: false) {
                 ForEach(t.rest) { b in block(b) }
               }
             }

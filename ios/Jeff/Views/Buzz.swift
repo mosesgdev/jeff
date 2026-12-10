@@ -131,7 +131,7 @@ struct ChannelRow: View {
   var body: some View {
     PlainRow(title: channel.label, strong: unread > 0) {
       if channel.dm { Avatar(url: channel.picture, name: channel.label, size: 22) }
-      else { RowSymbol(name: "number") }
+      else { BuzzBee(size: 20) }
     } trailing: {
       if let community { Text(community).font(T.meta).foregroundStyle(T.ink2).lineLimit(1) }
     }
@@ -171,7 +171,7 @@ struct ChannelView: View {
 
   var body: some View {
     MessageList(messages: messages, loaded: loaded, error: error, community: pick.community, channel: pick.channel.id, label: pick.channel.label, inThread: false)
-      .safeAreaInset(edge: .top, spacing: 0) {
+      .chatHead {
         ChatHeader(title: pick.channel.label, avatar: AnyView(face))
       }
       .safeAreaInset(edge: .bottom) {
@@ -184,7 +184,7 @@ struct ChannelView: View {
 
   @ViewBuilder private var face: some View {
     if pick.channel.dm { Avatar(url: pick.channel.picture, name: pick.channel.label, size: T.headerAvatar) }
-    else { GlyphAvatar(symbol: "number") }
+    else { GlyphAvatar(image: "Logo-buzz") }
   }
 
   private func load() async {
@@ -210,7 +210,7 @@ struct ThreadView: View {
 
   var body: some View {
     MessageList(messages: messages.isEmpty ? [pick.root] : messages, loaded: loaded, error: error, community: pick.community, channel: pick.channel, label: pick.label, inThread: true)
-      .safeAreaInset(edge: .top, spacing: 0) {
+      .chatHead {
         ChatHeader(title: "Thread", subtitle: pick.label ?? pick.root.from)
       }
       .safeAreaInset(edge: .bottom) {

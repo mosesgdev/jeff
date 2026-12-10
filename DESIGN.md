@@ -373,6 +373,13 @@ only in `ios/Jeff/Design/Theme.swift`, the shared chrome in `ios/Jeff/Design/Chr
   the iPhone as `session.activity`). It replaces spinners and empty "arbeitet" bubbles and fades out when the
   answer comes.
 
+- **Faces and logos (Alex, 10 Dec):** Jeff is always the 3D Jeff (`jeffAvatar.js`): live in the head and in the
+  working line, as a snapshot of the same figure (`JeffFace`, light and dark) in lists, chips, tabs and beside
+  bubbles. T3 is T3's own logo, Buzz is the bee (`Logo-buzz`, with a dark variant). A Bereich shows the logo set
+  in Jeff (`/api/areas/:id/logo`), its colour with the initial only without one. A Jeff session without a
+  Bereich opens as Jeff's chat from every way in (one view, `JeffChatView`). `MEDIA:/path` lines show as the
+  file (picture, video, file card via `/api/media`), never as text.
+
 Deliberate departures from the rest of this file on the iPhone: the own bubble is Buzz blue (`#3451d1`), not
 ink; primary buttons are white-on-black capsules; the source colour band on Eingang cards is gone (the logo stays).
 Departures from Buzz: an own tab capsule with a plus instead of Buzz's search / Neu / agent bar, because Jeff has

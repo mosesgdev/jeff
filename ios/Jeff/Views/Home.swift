@@ -32,6 +32,12 @@ struct HomeView: View {
       }
       .navigationDestination(for: String.self) { SessionView(id: $0) }
     }
+    .task {
+      // Debug builds only: open one session the way "Zuletzt" does (to compare the ways in on screenshots).
+      #if DEBUG
+      if let id = UserDefaults.standard.string(forKey: "JeffOpenSession"), !id.isEmpty { path.append(id) }
+      #endif
+    }
     // The plus: in a Bereich a new session there, on the overview a new question to Jeff.
     .onChange(of: nav.plus) {
       guard nav.tab == 0 else { return }
@@ -113,7 +119,8 @@ struct HomeView: View {
       SectionTitle(text: "Zuletzt")
       ForEach(recent) { s in
         Button {
-          if s.area == nil && !s.isT3 { chat.open(s.id); path.append(Dest.jeff) } else { path.append(s.id) }
+          // Every session opens through SessionView, which shows Jeff's own sessions as Jeff's chat.
+          path.append(s.id)
         } label: { SessionRow(session: s, showArea: true, showPreview: false) }
           .buttonStyle(.plain)
       }
@@ -179,16 +186,25 @@ struct ProfileFace: View {
   }
 }
 
-/// A Bereich's 22pt identity tile (its colour, its initial). Never state.
+/// A Bereich's identity tile: its logo as set in Jeff (like the web's rail), else its colour with the initial.
 struct AreaTile: View {
   @Environment(Store.self) private var store
   let area: Area
   var size: CGFloat = 22
   var body: some View {
-    RoundedRectangle(cornerRadius: size * 0.3, style: .continuous).fill(areaColor(area, in: store.config?.areas ?? []))
-      .frame(width: size, height: size)
+    let shape = RoundedRectangle(cornerRadius: size * 0.26, style: .continuous)
+    let letter = shape.fill(areaColor(area, in: store.config?.areas ?? []))
       .overlay(Text(String(area.label.prefix(1))).font(.system(size: size * 0.5, weight: .semibold)).foregroundStyle(.white))
-      .accessibilityHidden(true)
+    Group {
+      if let l = area.logo, l.hasPrefix("/api/") {
+        AsyncImage(url: API.url(l)) { phase in
+          if let img = phase.image { img.resizable().scaledToFit().background(Color.white) } else { letter }
+        }
+      } else { letter }
+    }
+    .frame(width: size, height: size)
+    .clipShape(shape)
+    .accessibilityHidden(true)
   }
 }
 
@@ -227,24 +243,26 @@ struct JeffChatView: View {
 
   /// Opened by the plus or "Jeff fragen": the keyboard comes up at once.
   var focus = false
+  /// A Jeff session without a Bereich opened from anywhere (Eingang, lists, Zuletzt): this chat shows it.
+  var open: String? = nil
   @State private var actions = false
   @State private var justDone = false
   @State private var mockStep = 0
 
   var body: some View {
-    Transcript(lines: chat.lines, working: working, waiting: session?.state == .waiting ? session : nil, error: chat.error, activity: mockStatus ?? chat.sessionId.flatMap { store.activity[$0] }) {
+    Transcript(lines: chat.lines + mockLines, working: working, waiting: session?.state == .waiting ? session : nil, error: chat.error, activity: mockStatus ?? chat.sessionId.flatMap { store.activity[$0] }) {
       // The live Jeff sits in the head (one web view per screen); the empty chat only asks.
       Text("Was kann ich für dich tun?").font(T.title()).foregroundStyle(T.ink)
         .frame(maxWidth: .infinity).padding(.top, 80)
     }
-    .safeAreaInset(edge: .top, spacing: 0) {
+    .chatHead {
       // The live Jeff (as on Home), in the floating head so it never scrolls; a tap makes him react.
       ChatHeader(title: session?.title ?? "Jeff", avatar: AnyView(JeffAvatar(size: T.headerAvatar, mode: mode)), avatarRound: false) {
         RoundButton(icon: "ellipsis", label: "Gespräche") { actions = true }
       }
     }
     .safeAreaInset(edge: .bottom) {
-      Composer(text: $text, placeholder: "Frag Jeff", busy: chat.sending, focus: $typing, files: $files, live: {
+      Composer(text: $text, placeholder: open != nil ? "Nachricht an Jeff" : "Frag Jeff", busy: chat.sending, focus: $typing, files: $files, live: {
         typing = false
         Task { await live.start(context: "Jeffs Hauptsession") { t in try await chat.ask(t, store: store) } }
       }) {
@@ -256,12 +274,14 @@ struct JeffChatView: View {
     .buzzChat()
     .sheet(isPresented: $actions) {
       ActionSheet(
-        tiles: [SheetAction(icon: "square.and.pencil", label: "Neues Gespräch") { chat.open(nil); typing = true }],
+        title: session?.harnessLabel,
+        tiles: [SheetAction(icon: "square.and.pencil", label: "Neues Gespräch") { chat.open(nil); typing = true }] + sessionTiles,
         groups: earlier.isEmpty ? [] : [earlier.prefix(25).map { s in SheetAction(icon: "clock", label: s.title) { chat.open(s.id) } }]
       )
     }
     .onChange(of: session?.stateAt) { Task { await chat.reload() } }
     .task {
+      if let open, chat.sessionId != open { chat.open(open) }
       if focus { try? await Task.sleep(for: .milliseconds(350)); typing = true }
       #if DEBUG
       while UserDefaults.standard.bool(forKey: "JeffMockWorking") && !Task.isCancelled {
@@ -278,6 +298,26 @@ struct JeffChatView: View {
   }
 
   private var working: Bool { chat.sending || session?.state == .running || mockStatus != nil }
+
+  /// Debug builds only: `defaults write dev.mosesgdev.jeff JeffMockMedia -bool YES` adds an answer with a MEDIA
+  /// video, a MEDIA file and inline code, to check how they render without asking Jeff for one.
+  private var mockLines: [ChatLine] {
+    #if DEBUG
+    guard UserDefaults.standard.bool(forKey: "JeffMockMedia") else { return [] }
+    return [ChatLine(id: "mock-media", role: .jeff, text: "Das Video liegt jetzt unter `~/Downloads/jeff-demo.mp4`, die Notizen daneben.\n\nMEDIA:/Users/me/Downloads/jeff-demo.mp4\nMEDIA:/Users/me/Downloads/notizen.pdf\n\nSag Bescheid, wenn ich es kürzen soll.")]
+    #else
+    return []
+    #endif
+  }
+
+  /// What a session already offers (Anhalten, Erledigt), as in every session's ••• sheet.
+  private var sessionTiles: [SheetAction] {
+    guard let s = session else { return [] }
+    var out: [SheetAction] = []
+    if s.state == .running { out.append(SheetAction(icon: "stop.circle", label: "Anhalten") { Task { try? await store.stop(s) } }) }
+    if s.state != .done { out.append(SheetAction(icon: "checkmark.circle", label: "Erledigt") { Task { try? await store.close(s) } }) }
+    return out
+  }
 
   /// Debug builds only: `defaults write dev.mosesgdev.jeff JeffMockWorking -bool YES` shows a running turn with
   /// changing steps, so the head and the working line can be checked without sending Jeff anything.
@@ -327,7 +367,7 @@ struct Transcript<Empty: View>: View {
           ForEach(turns, id: \.id) { t in
             if let me = t.me { MyBubble(line: me) }
             else {
-              AgentCard(who: "Jeff") {
+              AgentCard(who: "Jeff", named: false) {
                 ForEach(t.jeff) { l in MarkdownText(text: l.text) }
               }
             }
@@ -417,16 +457,20 @@ struct MeText: View {
 struct AgentCard<Content: View>: View {
   let who: String
   var working = false
+  /// The name above the bubble; off in a 1:1 chat with Jeff or T3 (only where several speak).
+  var named = true
   @ViewBuilder var content: () -> Content
   var body: some View {
     HStack(alignment: .bottom, spacing: 8) {
       AgentFace(who: who)
       VStack(alignment: .leading, spacing: 4) {
-        HStack(spacing: 6) {
-          Text(who)
-          if working && Content.self != EmptyView.self { Spinner(size: 9) }
+        if named {
+          HStack(spacing: 6) {
+            Text(who)
+            if working && Content.self != EmptyView.self { Spinner(size: 9) }
+          }
+          .font(T.meta).foregroundStyle(T.ink2).padding(.leading, 4)
         }
-        .font(T.meta).foregroundStyle(T.ink2).padding(.leading, 4)
         OtherBubble {
           if Content.self == EmptyView.self { Spinner(label: "arbeitet") } else { content() }
         }

@@ -68,10 +68,7 @@ struct RootGlow: View {
 struct AllTile: View {
   var size: CGFloat = 22
   var body: some View {
-    RoundedRectangle(cornerRadius: size * 0.3, style: .continuous).fill(T.chip)
-      .frame(width: size, height: size)
-      .overlay(Image("JeffMark").resizable().scaledToFit().foregroundStyle(T.ink).padding(size * 0.18))
-      .accessibilityHidden(true)
+    JeffFace(size: size * 1.15).frame(width: size, height: size)
   }
 }
 
@@ -144,7 +141,7 @@ struct BottomBar: View {
   @Environment(Store.self) private var store
   @Environment(AppNav.self) private var nav
   private let tabs: [(label: String, icon: String?, asset: String?)] = [
-    ("Jeff", nil, "JeffMark"), ("Eingang", "tray", nil), ("Buzz", "number", nil), ("Mail", "envelope", nil),
+    ("Jeff", nil, "JeffFace"), ("Eingang", "tray", nil), ("Buzz", nil, "Logo-buzz"), ("Mail", "envelope", nil),
   ]
   var body: some View {
     HStack(spacing: 12) {
@@ -154,7 +151,8 @@ struct BottomBar: View {
           Button { withAnimation(.snappy(duration: 0.25)) { nav.tab = i; nav.menu = false } } label: {
             HStack(spacing: 7) {
               Group {
-                if let a = t.asset { Image(a).resizable().scaledToFit().frame(width: 20, height: 20) }
+                if t.asset == "JeffFace" { JeffFace(size: 24).opacity(on ? 1 : 0.7) }
+                else if let a = t.asset { Image(a).resizable().scaledToFit().frame(width: 22, height: 22).opacity(on ? 1 : 0.7) }
                 else { Image(systemName: t.icon!).font(.system(size: 17, weight: .medium)) }
               }
               .overlay(alignment: .topTrailing) {

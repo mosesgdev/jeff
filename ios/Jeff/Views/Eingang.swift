@@ -3,6 +3,7 @@ import SwiftUI
 
 struct EingangView: View {
   @Environment(Store.self) private var store
+  @Environment(AppNav.self) private var nav
   @State private var path = NavigationPath()
 
   var body: some View {
@@ -35,6 +36,12 @@ struct EingangView: View {
       .navigationDestination(for: BuzzView.ThreadPick.self) { ThreadView(pick: $0) }
       .navigationDestination(for: MailFolderLink.self) { _ in MailView(embedded: true) }
       .refreshable { await store.refresh() }
+    }
+    .task {
+      // Debug builds only: open one session the way an Eingang card does (to compare the ways in).
+      #if DEBUG
+      if let id = UserDefaults.standard.string(forKey: "JeffOpenSessionEingang"), !id.isEmpty { nav.tab = 1; path.append(id) }
+      #endif
     }
   }
 
@@ -276,9 +283,10 @@ struct SourceLogo: View {
   var body: some View {
     Group {
       if logo == "jeff" {
-        Image("JeffMark").resizable().scaledToFit().foregroundStyle(.black).padding(size * 0.18)
+        Image("JeffFace").resizable().scaledToFit().environment(\.colorScheme, .light).padding(size * 0.06)
       } else if UIImage(named: "Logo-\(logo)") != nil {
-        Image("Logo-\(logo)").resizable().scaledToFit().padding(logo == "t3" ? 0 : size * 0.2)
+        // On the white tile, always the light variant (the bee's dark one is white).
+        Image("Logo-\(logo)").resizable().scaledToFit().padding(logo == "t3" ? 0 : size * 0.2).environment(\.colorScheme, .light)
       } else {
         Text(String(logo.prefix(1)).uppercased()).font(.system(size: size * 0.45, weight: .semibold)).foregroundStyle(T.ink3)
       }

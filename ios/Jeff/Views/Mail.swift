@@ -163,7 +163,7 @@ struct MailThreadView: View {
       .frame(maxWidth: .infinity, alignment: .leading)
     }
     .scrollDismissesKeyboard(.interactively)
-    .safeAreaInset(edge: .top, spacing: 0) {
+    .chatHead {
       ChatHeader(title: thread.last_from, avatar: AnyView(Avatar(url: nil, name: thread.last_from, size: T.headerAvatar))) {
         RoundButton(icon: "ellipsis", label: "Mehr") { actions = true }
       }

@@ -47,12 +47,8 @@ struct WorkingLine: View {
   var body: some View {
     let word = Working.word(status)
     HStack(spacing: 12) {
-      if who == "T3" {
-        Image(systemName: "chevron.left.forwardslash.chevron.right").font(.system(size: 11, weight: .bold)).foregroundStyle(T.ink)
-          .frame(width: 26, height: 26).background(T.surface, in: Circle())
-      } else {
-        MiniJeff(size: 26)
-      }
+      // The live Jeff (the same figure as in the head, at 26pt), T3's logo for T3.
+      if who == "T3" { T3Logo(size: 26) } else { JeffAvatar(size: 26, mode: .work).frame(width: 26, height: 26) }
       Shimmer(text: word)
         .id(word)
         .transition(.opacity)
@@ -62,30 +58,6 @@ struct WorkingLine: View {
     .frame(maxWidth: .infinity, alignment: .leading)
     .accessibilityElement(children: .ignore)
     .accessibilityLabel("\(who): \(word)")
-  }
-}
-
-/// A light, native stand-in for the live Jeff at 26pt (one web view per screen is the head's): Jeff's mark,
-/// bobbing and blinking while he works. Still with Reduce Motion.
-struct MiniJeff: View {
-  var size: CGFloat = 26
-  @Environment(\.accessibilityReduceMotion) private var still
-  var body: some View {
-    TimelineView(.animation(minimumInterval: 1.0 / 30, paused: still)) { ctx in
-      let t = ctx.date.timeIntervalSinceReferenceDate
-      let bob = still ? 0 : sin(t * 2 * .pi / 1.2) * size * 0.06
-      let tilt = still ? 0 : sin(t * 2 * .pi / 2.4) * 4
-      // A blink: the mark squeezes for a moment every 3 s.
-      let phase = t.truncatingRemainder(dividingBy: 3)
-      let blink = !still && phase < 0.12 ? 0.88 : 1
-      Image("JeffMark").resizable().scaledToFit().foregroundStyle(T.ink)
-        .frame(width: size, height: size)
-        .scaleEffect(x: 1, y: blink, anchor: .bottom)
-        .rotationEffect(.degrees(tilt))
-        .offset(y: bob)
-    }
-    .frame(width: size, height: size)
-    .accessibilityHidden(true)
   }
 }
 

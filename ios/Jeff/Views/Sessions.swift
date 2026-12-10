@@ -136,7 +136,7 @@ struct NewSessionView: View {
     }
     .padding(.horizontal, 32)
     .frame(maxWidth: .infinity)
-    .safeAreaInset(edge: .top, spacing: 0) {
+    .chatHead {
       ChatHeader(title: "Neue Session", subtitle: area?.label,
                  avatar: area.map { a in AnyView(GlyphAvatar(letter: String(a.label.prefix(1)), color: areaColor(a, in: store.config?.areas ?? []))) })
     }
@@ -160,8 +160,7 @@ struct SessionRow: View {
     let line = showPreview ? (session.preview.flatMap { $0.isEmpty ? nil : oneLine($0, 120) }) : nil
     let meta = [place, session.isT3 ? "T3" : nil, shortTime(session.updated)].compactMap { $0 }.joined(separator: " · ")
     PlainRow(title: session.title, subtitle: line ?? meta, strong: session.needsYou || session.state == .running) {
-      RowSymbol(name: session.isT3 ? "chevron.left.forwardslash.chevron.right" : "bubble.left")
-        .font(.system(size: 15))
+      Group { if session.isT3 { T3Logo(size: 22) } else { JeffFace(size: 26) } }
         .accessibilityLabel(session.isT3 ? "T3 Code" : "Jeff")
     } trailing: {
       StatusLabel(session: session)
@@ -198,9 +197,13 @@ struct SessionView: View {
   @State private var actions = false
 
   var body: some View {
-    if let s = store.sessions.first(where: { $0.id == id }) {
+    // One rule for every way in: a Jeff session without a Bereich is Jeff's chat (live Jeff in the head, the
+    // working line, "Nachricht an Jeff"), never a second look.
+    if let s = store.sessions.first(where: { $0.id == id }), s.area == nil, !s.isT3 {
+      JeffChatView(open: s.id)
+    } else if let s = store.sessions.first(where: { $0.id == id }) {
       content(s)
-        .safeAreaInset(edge: .top, spacing: 0) {
+        .chatHead {
           ChatHeader(title: s.title, subtitle: store.area(s.area)?.label ?? (s.isT3 ? "T3 Code" : "Jeff"), avatar: AnyView(face(s))) {
             RoundButton(icon: "ellipsis", label: "Mehr") { actions = true }
           }
@@ -212,15 +215,15 @@ struct SessionView: View {
     } else {
       VStack { Text("Diese Session gibt es nicht mehr.").font(T.ui).foregroundStyle(T.ink2) }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .safeAreaInset(edge: .top, spacing: 0) { ChatHeader(title: "Session") }
+        .chatHead { ChatHeader(title: "Session") }
         .buzzChat()
     }
   }
 
   /// The session's face in its head: T3's code mark, else the Bereich's tile, else Jeff.
   @ViewBuilder private func face(_ s: Session) -> some View {
-    if s.isT3 { GlyphAvatar(symbol: "chevron.left.forwardslash.chevron.right") }
-    else if let a = store.area(s.area) { GlyphAvatar(letter: String(a.label.prefix(1)), color: areaColor(a, in: store.config?.areas ?? [])) }
+    if s.isT3 { GlyphAvatar(image: "Logo-t3") }
+    else if let a = store.area(s.area) { AreaTile(area: a, size: T.headerAvatar) }
     else { GlyphAvatar(jeff: true) }
   }
 

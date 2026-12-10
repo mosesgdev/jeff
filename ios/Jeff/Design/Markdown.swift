@@ -1,6 +1,8 @@
 // Jeff's answers as Markdown, like the web's session view (web/src/ui/views/chat/Rich.tsx): paragraphs,
 // headings, lists, quotes, code blocks and tables as blocks; bold, italics, code and links inline. Never raw
 // syntax. Other sessions named as `@session:<profile>/<id>` show as their title.
+import AVKit
+import QuickLook
 import SwiftUI
 
 struct MarkdownText: View {
@@ -22,6 +24,8 @@ struct MarkdownText: View {
 
   enum Block {
     case para(String), heading(String, Int), list([ListItem]), quote(String), code(String), table([[String]])
+    /// `MEDIA:/abs/path`: a file Hermes made (Hermes' convention, like the web's Rich.tsx). Never shown as text.
+    case media(String)
   }
 
   /// One list entry: its depth, and for numbered lists the number to show (counted on per depth).
@@ -121,6 +125,12 @@ struct MarkdownText: View {
     while i < lines.count {
       let l = lines[i]
       let t = l.trimmingCharacters(in: .whitespaces)
+      if t.hasPrefix("MEDIA:"), let path = Optional(t.dropFirst(6).trimmingCharacters(in: .whitespaces)), path.hasPrefix("/") {
+        flush()
+        out.append(.media(path))
+        i += 1
+        continue
+      }
       if t.hasPrefix("```") || t.hasPrefix("~~~") {
         // A fence closes only on a line of at least as many of the same marks (CommonMark), so a
         // ````markdown block may hold ``` blocks.
@@ -183,6 +193,11 @@ struct MarkdownText: View {
       a[run.range].underlineStyle = .single
       a[run.range].foregroundColor = T.ink
     }
+    // Inline code (`~/Downloads/…`): monospaced on a light surface, so paths read as paths.
+    for run in a.runs where run.inlinePresentationIntent?.contains(.code) == true {
+      a[run.range].font = .system(.body, design: .monospaced)
+      a[run.range].backgroundColor = T.chip
+    }
     return a
   }
 
@@ -210,6 +225,8 @@ struct MarkdownText: View {
     case .quote(let s):
       Text(inline(s)).font(T.body).foregroundStyle(T.ink2).padding(.leading, 10)
         .overlay(alignment: .leading) { Rectangle().fill(T.ink3.opacity(0.4)).frame(width: 2) }
+    case .media(let path):
+      MediaFile(path: path)
     case .code(let s):
       ScrollView(.horizontal, showsIndicators: false) {
         Text(s).font(.system(size: 13, design: .monospaced)).foregroundStyle(T.ink).selectable(selectable).padding(10)
@@ -242,5 +259,80 @@ extension EnvironmentValues {
 extension View {
   @ViewBuilder func selectable(_ on: Bool) -> some View {
     if on { textSelection(.enabled) } else { textSelection(.disabled) }
+  }
+}
+
+/// A file Hermes made, loaded through the server's /api/media (as the web does): a picture inline, a video as a
+/// player, anything else as a card with its name that opens in Quick Look.
+struct MediaFile: View {
+  let path: String
+  @State private var preview: URL?
+  private var name: String { (path as NSString).lastPathComponent }
+  private var url: URL { API.url("/api/media?path=\(path.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? path)") }
+  private var ext: String { (path as NSString).pathExtension.lowercased() }
+
+  var body: some View {
+    Group {
+      if ["png", "jpg", "jpeg", "gif", "webp", "heic"].contains(ext) {
+        AsyncImage(url: url) { phase in
+          if let img = phase.image { img.resizable().scaledToFit() }
+          else if phase.error != nil { card }
+          else { RoundedRectangle(cornerRadius: 14).fill(T.chip).frame(height: 160) }
+        }
+        .frame(maxWidth: 280, maxHeight: 320, alignment: .leading)
+        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .onTapGesture { open() }
+      } else if ["mp4", "mov", "m4v", "webm"].contains(ext) {
+        MediaVideo(url: url)
+          .frame(maxWidth: 280).frame(height: 180)
+          .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+      } else {
+        card.onTapGesture { open() }
+      }
+    }
+    .quickLookPreview($preview)
+    .accessibilityLabel(name)
+  }
+
+  private var card: some View {
+    HStack(spacing: 10) {
+      Image(systemName: "doc").font(.system(size: 16)).foregroundStyle(T.ink2)
+      Text(name).font(T.ui).foregroundStyle(T.ink).lineLimit(1).truncationMode(.middle)
+      Spacer(minLength: 0)
+      Image(systemName: "arrow.down.circle").foregroundStyle(T.ink2)
+    }
+    .padding(.horizontal, 12).frame(height: 48)
+    .frame(maxWidth: 280)
+    .background(T.chip, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+    .contentShape(Rectangle())
+  }
+
+  private func open() {
+    Task {
+      guard let (tmp, res) = try? await API.uploads.download(from: url), ((res as? HTTPURLResponse)?.statusCode ?? 0) == 200 else { return }
+      let dir = FileManager.default.temporaryDirectory.appendingPathComponent("media-\(UUID().uuidString)")
+      try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+      let dest = dir.appendingPathComponent(name)
+      guard (try? FileManager.default.moveItem(at: tmp, to: dest)) != nil else { return }
+      preview = dest
+    }
+  }
+}
+
+/// A video from the server, with the device cookie (AVPlayer does not read the shared cookie store by itself).
+struct MediaVideo: View {
+  let url: URL
+  @State private var player: AVPlayer?
+  var body: some View {
+    ZStack {
+      T.chip
+      if let player { VideoPlayer(player: player) } else { Image(systemName: "play.circle").font(.system(size: 34)).foregroundStyle(T.ink2) }
+    }
+    .onAppear {
+      guard player == nil else { return }
+      let cookies = HTTPCookieStorage.shared.cookies(for: url) ?? []
+      player = AVPlayer(playerItem: AVPlayerItem(asset: AVURLAsset(url: url, options: ["AVURLAssetHTTPCookiesKey": cookies])))
+    }
+    .onDisappear { player?.pause() }
   }
 }

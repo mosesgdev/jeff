@@ -52,7 +52,9 @@ struct TopFade: View {
         Rectangle().fill(.ultraThinMaterial)
           .mask(LinearGradient(stops: [.init(color: .black, location: 0), .init(color: .black, location: solid), .init(color: .clear, location: 1)], startPoint: .top, endPoint: .bottom))
       }
-      LinearGradient(stops: [.init(color: T.ground, location: 0), .init(color: T.ground.opacity(0.96), location: solid), .init(color: T.ground.opacity(0), location: 1)], startPoint: .top, endPoint: .bottom)
+      // The ground colour itself, faded by a mask (a gradient of the dynamic colour with opacity rendered see-through).
+      Rectangle().fill(T.ground)
+        .mask(LinearGradient(stops: [.init(color: .black, location: 0), .init(color: .black, location: solid), .init(color: .clear, location: 1)], startPoint: .top, endPoint: .bottom))
     }
     .frame(height: height)
     .allowsHitTesting(false)
@@ -241,7 +243,7 @@ struct ChatHeader<Trailing: View>: View {
       .padding(.horizontal, 72)
     }
     .padding(.top, 2).padding(.bottom, 8)
-    .background(alignment: .top) { TopFade(height: 200, solid: 0.7).ignoresSafeArea(edges: .top).offset(y: -50) }
+    .background(alignment: .top) { TopFade(height: 240, solid: 0.84).ignoresSafeArea(edges: .top).offset(y: -50) }
   }
 
   private var pill: some View {
@@ -267,15 +269,69 @@ extension ChatHeader where Trailing == EmptyView {
 struct GlyphAvatar: View {
   var symbol: String? = nil
   var jeff = false
+  /// An image asset drawn whole (T3's logo) or as a template (Buzz's bee).
+  var image: String? = nil
   var letter: String? = nil
   var color: Color? = nil
   var body: some View {
     ZStack {
       Rectangle().fill(color ?? T.surface)
-      if jeff { Image("JeffMark").resizable().scaledToFit().foregroundStyle(T.ink).padding(14) }
+      if jeff { JeffFace(size: 46) }
+      else if image == "Logo-t3" { Image("Logo-t3").resizable().scaledToFill() }
+      else if let image { Image(image).resizable().scaledToFit().padding(14) }
       else if let symbol { Image(systemName: symbol).font(.system(size: 20, weight: .semibold)).foregroundStyle(color == nil ? T.ink : .white) }
       else if let letter { Text(letter).font(.system(size: 22, weight: .semibold)).foregroundStyle(color == nil ? T.ink : .white) }
     }
+  }
+}
+
+/// A chat's head floats over the transcript as an overlay (drawn above the text, so its fade really covers what
+/// scrolls under it; a top safe-area inset is drawn below scroll content on iOS 26), and the transcript starts
+/// under it by the head's measured height.
+struct ChatHeadFrame<H: View>: ViewModifier {
+  let head: H
+  @State private var height: CGFloat = 120
+  func body(content: Content) -> some View {
+    content
+      .safeAreaPadding(.top, height)
+      .overlay(alignment: .top) {
+        head.onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
+      }
+  }
+}
+
+extension View {
+  func chatHead<H: View>(@ViewBuilder _ head: () -> H) -> some View { modifier(ChatHeadFrame(head: head())) }
+}
+
+// MARK: - Faces
+
+/// Jeff's face as a still: a snapshot of the 3D Jeff (the same figure as the live one, light and dark). For
+/// lists, chips and message avatars, where many figures would be too much; the head and the working line use
+/// the live JeffAvatar.
+struct JeffFace: View {
+  var size: CGFloat = 24
+  var body: some View {
+    Image("JeffFace").resizable().scaledToFit().frame(width: size, height: size).accessibilityHidden(true)
+  }
+}
+
+/// T3 Code's real logo.
+struct T3Logo: View {
+  var size: CGFloat = 24
+  var body: some View {
+    Image("Logo-t3").resizable().scaledToFit().frame(width: size, height: size)
+      .clipShape(RoundedRectangle(cornerRadius: size * 0.24, style: .continuous))
+      .accessibilityHidden(true)
+  }
+}
+
+/// Buzz's bee, in the ink colour.
+struct BuzzBee: View {
+  var size: CGFloat = 22
+  var body: some View {
+    // The bee in its own colours (a dark variant for dark mode keeps its eyes and stripes).
+    Image("Logo-buzz").resizable().scaledToFit().frame(width: size, height: size).accessibilityHidden(true)
   }
 }
 
@@ -298,11 +354,7 @@ struct AgentFace: View {
     MessageAvatar {
       ZStack {
         T.surface
-        if who == "T3" {
-          Image(systemName: "chevron.left.forwardslash.chevron.right").font(.system(size: 13, weight: .bold)).foregroundStyle(T.ink)
-        } else {
-          Image("JeffMark").resizable().scaledToFit().foregroundStyle(T.ink).padding(7)
-        }
+        if who == "T3" { Image("Logo-t3").resizable().scaledToFill() } else { JeffFace(size: 30) }
       }
     }
   }
