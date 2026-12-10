@@ -137,6 +137,13 @@ export function buzzRoutes() {
     return { ok: true };
   });
 
+  route("POST", "/api/buzz/:community/follow", async (req) => {
+    const b = await req.body();
+    return community(req.params.community).follow(need(b.id, "id"), b.on !== false);
+  });
+
+  route("GET", "/api/buzz/:community/link/:id", (req) => ({ link: community(req.params.community).link(req.params.id) }));
+
   route("GET", "/api/buzz/:community/people", (req) => {
     const c = community(req.params.community);
     return Object.fromEntries([...c.store.people].map(([pk, p]) => [pk, p]));

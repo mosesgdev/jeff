@@ -41,8 +41,13 @@ export const remind = (r: ReminderInput, due: number | null) => {
 };
 export const reminderDone = (id: string) => (set(list.filter((x) => x.id !== id)), post(`/api/reminders/${encodeURIComponent(id)}/done`));
 
-/** "In einer Stunde" and "Morgen 9:00". */
+/** "In einer Stunde", "Heute Abend" (18:00, or in an hour when that has passed) and "Morgen 9:00". */
 export const inAnHour = () => Date.now() + 3600_000;
+export const tonight = () => {
+  const d = new Date();
+  d.setHours(18, 0, 0, 0);
+  return d.getTime() > Date.now() + 15 * 60_000 ? d.getTime() : inAnHour();
+};
 export const tomorrowNine = () => {
   const d = new Date();
   d.setDate(d.getDate() + 1);

@@ -29,6 +29,8 @@ export class BuzzStore {
   private reactions = new Map<string, Map<string, Set<string>>>(); // target → emoji → pubkeys
   private reactionIds = new Map<string, [string, string, string]>(); // reaction event → target, emoji, author
   bots = new Set<string>();
+  /** Threads Alex follows in Jeff (roots): a new reply from someone else waits in the Eingang like a mention. */
+  follows = new Set<string>();
   /** Buzz's read state for Alex, max-merged over all his clients' slots (NIP-RS, kind 30078): keys are a
    *  channel id, "thread:<root>" or "msg:<id>", values the time (s) up to which it counts as read. */
   read: Record<string, number> = {};
@@ -95,6 +97,12 @@ export class BuzzStore {
     if (list.length > KEEP_PER_CHANNEL) for (const old of list.splice(0, list.length - KEEP_PER_CHANNEL)) this.byId.delete(old.id);
     this.msgs.set(ch, list);
     return m;
+  }
+
+  /** The id of `author`'s reaction `emoji` on `target`, if there is one (to take it back). */
+  reactionOf(target: string, emoji: string, author: string): string | undefined {
+    for (const [id, [t, e, a]] of this.reactionIds) if (t === target && e === emoji && a === author) return id;
+    return undefined;
   }
 
   /** Reactions, edits, deletions. Returns the message (or reaction target) that changed. */
@@ -189,7 +197,7 @@ export class BuzzStore {
    *  - each DM `me` is in whose newest messages are someone else's (all of them after his own last word);
    *  - each channel message that @-mentions `me` (p tag, or "@Name" in the text) to which he has not
    *    written anything since in that thread. */
-  inboxFor(me: string, since: number): { dms: { ch: string; msgs: Msg[] }[]; mentions: Msg[] } {
+  inboxFor(me: string, since: number): { dms: { ch: string; msgs: Msg[] }[]; mentions: Msg[]; threads: Msg[] } {
     const name = this.people.get(me)?.name?.trim().toLowerCase();
     const named = (t: string) => {
       if (!name) return false;
@@ -199,6 +207,7 @@ export class BuzzStore {
     };
     const dms: { ch: string; msgs: Msg[] }[] = [];
     const mentions: Msg[] = [];
+    const threads: Msg[] = [];
     for (const [id, list] of this.msgs) {
       const ch = this.channels.get(id);
       if (!ch) continue;
@@ -218,7 +227,17 @@ export class BuzzStore {
         mentions.push(m);
       }
     }
-    return { dms, mentions };
+    // A followed thread: its newest reply from someone else that Alex has neither read nor answered.
+    for (const root of this.follows) {
+      const r = this.byId.get(root);
+      if (!r || r.deleted) continue;
+      const replies = this.thread(root).slice(1);
+      const last = replies.filter((m) => m.at > since && m.pubkey !== me && !this.isRead(m)).at(-1);
+      if (!last || mentions.some((m) => m.id === last.id)) continue;
+      if (replies.some((x) => x.pubkey === me && x.at >= last.at)) continue;
+      threads.push(last);
+    }
+    return { dms, mentions, threads };
   }
 
   /** Messages mentioning `me` (or replying in a thread I started) after `since`. */

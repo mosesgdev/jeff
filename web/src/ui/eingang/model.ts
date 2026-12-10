@@ -360,7 +360,7 @@ export function fromBuzz(e: BuzzInboxEntry): Item | null {
   return {
     id: `buzz:${e.ch}:${last.id}`,
     kind: "chat",
-    title: dm ? (e.count > 1 ? `${e.count} Nachrichten von ${e.channel}` : `Nachricht von ${e.channel}`) : `${last.from} erwähnt dich in #${e.channel}`,
+    title: dm ? (e.count > 1 ? `${e.count} Nachrichten von ${e.channel}` : `Nachricht von ${e.channel}`) : e.kind === "thread" ? `${last.from} antwortet im Thread in #${e.channel}` : `${last.from} erwähnt dich in #${e.channel}`,
     logo: "buzz",
     area: e.area ?? undefined,
     where: dm ? e.channel : `#${e.channel}`,

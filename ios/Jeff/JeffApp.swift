@@ -34,6 +34,7 @@ struct RootView: View {
       Tab("Mail", systemImage: "envelope", value: 3) { MailView() }
     }
     .onReceive(NotificationCenter.default.publisher(for: .jeffAsk)) { _ in tab = 0 }
+    .onReceive(NotificationCenter.default.publisher(for: .jeffSolo)) { _ in tab = 0 }
     // GPT Live takes the whole screen, like the web app on a phone.
     .fullScreenCover(isPresented: Binding(get: { live.phase != nil }, set: { if !$0 { live.stop() } })) { LiveFullscreen() }
   }

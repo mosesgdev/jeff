@@ -8,6 +8,8 @@ export type BuzzMsg = {
   id: string; ch: string; pubkey: string; at: number; text: string; root: string | null; mentions: string[];
   edited?: number; deleted?: boolean; from: string; picture?: string; bot: boolean; mine: boolean; jeff?: boolean;
   reactions: Record<string, string[]>; replies?: number;
+  /** A thread root Alex follows in Jeff (new replies wait in the Eingang). */
+  followed?: boolean;
 };
 export type BuzzChannel = { id: string; name: string; dm: boolean; picture?: string; priv: boolean; member: boolean; lastAt: number; area: string | null; /** Someone else's messages not read yet (Buzz read state, all of Alex's clients). */ unread?: number };
 export type BuzzThreadSummary = { root: BuzzMsg; replies: number; lastAt: number; lastBy: string; people: string[] };
@@ -15,7 +17,7 @@ export type BuzzStatus = { keyMissing: boolean; communities: { id: string; label
 
 export const buzzStatus = () => get<BuzzStatus>("/api/buzz/status");
 /** What waits for Alex in Buzz: DMs whose newest messages are someone else's, and @-mentions he has not answered. */
-export type BuzzInboxEntry = { kind: "dm" | "mention"; community: string; ch: string; channel: string; area: string | null; msgs: BuzzMsg[]; count: number };
+export type BuzzInboxEntry = { kind: "dm" | "mention" | "thread"; community: string; ch: string; channel: string; area: string | null; msgs: BuzzMsg[]; count: number };
 export const buzzInbox = () => get<BuzzInboxEntry[]>("/api/buzz/inbox");
 export const buzzChannels = () => get<{ community: string; label: string; channels: BuzzChannel[] }[]>("/api/buzz/channels");
 export const buzzChannel = (c: string, ch: string) => get<{ channel: BuzzChannel; messages: BuzzMsg[]; threads: BuzzThreadSummary[] }>(`/api/buzz/${encodeURIComponent(c)}/channel/${encodeURIComponent(ch)}`);
@@ -38,6 +40,9 @@ export const buzzReact = (c: string, target: string, emoji: string) => post(`/ap
 export const onBuzzMsg = (fn: (community: string, m: BuzzMsg) => void) => onLive("buzz.msg", (e: LiveEvent) => fn(e.community, e.msg));
 export const onBuzzReact = (fn: (community: string, target: string, r: Record<string, string[]>) => void) => onLive("buzz.react", (e: LiveEvent) => fn(e.community, e.target, e.reactions));
 export const buzzEdit = (c: string, id: string, text: string) => post(`/api/buzz/${encodeURIComponent(c)}/edit`, { id, text });
+export const buzzFollow = (c: string, id: string, on: boolean) => post<{ root: string; followed: boolean }>(`/api/buzz/${encodeURIComponent(c)}/follow`, { id, on });
+/** A nostr:nevent link to one message (any Nostr client opens it). */
+export const buzzLink = (c: string, id: string) => get<{ link: string }>(`/api/buzz/${encodeURIComponent(c)}/link/${encodeURIComponent(id)}`).then((r) => r.link);
 export const buzzDelete = (c: string, id: string) => post(`/api/buzz/${encodeURIComponent(c)}/delete`, { id });
 export const buzzMore = (c: string, channel: string, before: number) => post<{ added: number }>(`/api/buzz/${encodeURIComponent(c)}/more`, { channel, before });
 export type BuzzPerson = { name: string; picture?: string; bot: boolean };

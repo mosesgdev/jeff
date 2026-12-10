@@ -38,15 +38,21 @@ struct BackButton: View {
 
 // MARK: - Top fade
 
-/// Content scrolls under the floating header: a progressive blur and a fade to the ground colour.
+/// Content scrolls under the floating header: solid ground behind the buttons and the title pill, then a
+/// short fade with a light blur, so text under the head never stays readable enough to compete with it.
 struct TopFade: View {
   var height: CGFloat
+  /// The part (from the top) that is fully covered.
+  var solid: CGFloat = 0.62
+  /// Off in overviews: on a black ground with nothing under it the material reads as a grey band.
+  var blur = true
   var body: some View {
     ZStack {
-      // A light blur at the very top only: on a black ground a full material would read as a grey band.
-      Rectangle().fill(.ultraThinMaterial).opacity(0.6)
-        .mask(LinearGradient(stops: [.init(color: .black, location: 0), .init(color: .clear, location: 0.55)], startPoint: .top, endPoint: .bottom))
-      LinearGradient(stops: [.init(color: T.ground, location: 0), .init(color: T.ground.opacity(0.85), location: 0.5), .init(color: T.ground.opacity(0), location: 1)], startPoint: .top, endPoint: .bottom)
+      if blur {
+        Rectangle().fill(.ultraThinMaterial)
+          .mask(LinearGradient(stops: [.init(color: .black, location: 0), .init(color: .black, location: solid), .init(color: .clear, location: 1)], startPoint: .top, endPoint: .bottom))
+      }
+      LinearGradient(stops: [.init(color: T.ground, location: 0), .init(color: T.ground.opacity(0.96), location: solid), .init(color: T.ground.opacity(0), location: 1)], startPoint: .top, endPoint: .bottom)
     }
     .frame(height: height)
     .allowsHitTesting(false)
@@ -68,7 +74,7 @@ struct OverviewBar<Leading: View, Trailing: View>: View {
     .frame(height: T.round)
     .padding(.horizontal, T.pad)
     .padding(.top, 4).padding(.bottom, 6)
-    .background(alignment: .top) { TopFade(height: 120).ignoresSafeArea(edges: .top).offset(y: -50) }
+    .background(alignment: .top) { TopFade(height: 130, solid: 0.55, blur: false).ignoresSafeArea(edges: .top).offset(y: -50) }
   }
 }
 
@@ -166,6 +172,32 @@ struct SeeAllRow: View {
   }
 }
 
+/// A search field on the ground (where the bar's search would sit).
+struct SearchField: View {
+  let prompt: String
+  @Binding var text: String
+  var submit: (() -> Void)? = nil
+  var body: some View {
+    HStack(spacing: 8) {
+      Image(systemName: "magnifyingglass").foregroundStyle(T.ink2)
+      TextField(prompt, text: $text)
+        .submitLabel(.search)
+        .onSubmit { submit?() }
+        .textInputAutocapitalization(.never)
+        .autocorrectionDisabled()
+        .tint(T.ink)
+      if !text.isEmpty {
+        Button { text = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(T.ink2) }
+          .buttonStyle(.plain).accessibilityLabel("Suche leeren")
+      }
+    }
+    .font(T.body)
+    .padding(.horizontal, 14).frame(height: 40)
+    .background(T.surface, in: Capsule())
+    .padding(.bottom, 12)
+  }
+}
+
 /// The quiet empty line under a section heading.
 struct EmptyLine: View {
   let text: String
@@ -203,7 +235,7 @@ struct ChatHeader<Trailing: View>: View {
       .padding(.horizontal, 72)
     }
     .padding(.top, 2).padding(.bottom, 8)
-    .background(alignment: .top) { TopFade(height: 170).ignoresSafeArea(edges: .top).offset(y: -50) }
+    .background(alignment: .top) { TopFade(height: 200, solid: 0.7).ignoresSafeArea(edges: .top).offset(y: -50) }
   }
 
   private var pill: some View {
@@ -409,71 +441,116 @@ struct SheetAction: Identifiable {
   let run: () -> Void
 }
 
-/// The long-press sheet: a row of equal tiles on top, inset groups below (separators only inside a group,
-/// flush with the label), destructive in red. Only actions Jeff already has.
+/// The long-press sheet (Buzz): an optional row of quick reactions with a plus, a row of equal tiles, inset
+/// groups below (separators only inside a group, flush with the label), destructive in red. Its height is
+/// the height of what it holds.
 struct ActionSheet: View {
   var title: String? = nil
+  var reactions: [String] = []
+  /// Emojis this person already reacted with (drawn as chosen).
+  var reacted: Set<String> = []
+  var react: ((String) -> Void)? = nil
+  var moreReactions: (() -> Void)? = nil
   var tiles: [SheetAction] = []
   var groups: [[SheetAction]] = []
   @Environment(\.dismiss) private var dismiss
-
-  private var height: CGFloat {
-    var parts: [CGFloat] = []
-    if title != nil { parts.append(20) }
-    if !tiles.isEmpty { parts.append(96) }
-    for g in groups where !g.isEmpty { parts.append(CGFloat(g.count) * 58) }
-    let h = 28 + 8 + parts.reduce(0, +) + CGFloat(max(parts.count - 1, 0)) * 16
-    return min(h, 640)
-  }
+  @State private var height: CGFloat = 300
 
   var body: some View {
-    ScrollView {
-      VStack(spacing: 16) {
-        if let title {
-          Text(title).font(T.meta).foregroundStyle(T.ink2).lineLimit(2).multilineTextAlignment(.center)
+    let content = VStack(spacing: 16) {
+      if let title {
+        Text(title).font(T.meta).foregroundStyle(T.ink2).lineLimit(2).multilineTextAlignment(.center)
+          .frame(maxWidth: .infinity)
+      }
+      if !reactions.isEmpty, let react {
+        HStack(spacing: 0) {
+          ForEach(reactions, id: \.self) { e in
+            Button { dismiss(); react(e) } label: {
+              Text(e).font(.system(size: 28))
+                .frame(width: 50, height: 50)
+                .background(reacted.contains(e) ? T.ink.opacity(0.25) : T.chip, in: Circle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Mit \(e) reagieren")
             .frame(maxWidth: .infinity)
-        }
-        if !tiles.isEmpty {
-          HStack(spacing: 12) {
-            ForEach(tiles) { a in
-              Button { dismiss(); a.run() } label: {
-                VStack(spacing: 8) {
-                  Image(systemName: a.icon).font(.system(size: 22, weight: .regular)).frame(height: 26)
-                  Text(a.label).font(.system(size: 16, weight: .medium)).lineLimit(1).minimumScaleFactor(0.8)
-                }
-                .foregroundStyle(a.destructive ? T.red : T.ink)
-                .frame(maxWidth: .infinity).frame(height: 96)
-                .background(T.chip, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
-                .contentShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
-              }
-              .buttonStyle(.plain)
-            }
           }
-        }
-        ForEach(Array(groups.enumerated()), id: \.offset) { _, g in
-          VStack(spacing: 0) {
-            ForEach(Array(g.enumerated()), id: \.element.id) { i, a in
-              Button { dismiss(); a.run() } label: {
-                HStack(spacing: 18) {
-                  Image(systemName: a.icon).font(.system(size: 20, weight: .regular)).frame(width: 28)
-                  Text(a.label).font(.body).lineLimit(1)
-                  Spacer(minLength: 0)
-                }
-                .foregroundStyle(a.destructive ? T.red : T.ink)
-                .padding(.horizontal, 20).frame(height: 58)
-                .contentShape(Rectangle())
-              }
-              .buttonStyle(.plain)
-              if i < g.count - 1 { Rectangle().fill(T.hair).frame(height: 1).padding(.leading, 66).padding(.trailing, 20) }
+          if let moreReactions {
+            Button { dismiss(); moreReactions() } label: {
+              Image(systemName: "plus").font(.system(size: 22)).foregroundStyle(T.ink)
+                .frame(width: 50, height: 50).background(T.chip, in: Circle())
             }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Andere Reaktion")
+            .frame(maxWidth: .infinity)
           }
-          .background(T.chip, in: RoundedRectangle(cornerRadius: 28, style: .continuous))
         }
       }
-      .padding(.horizontal, 20).padding(.top, 28).padding(.bottom, 16)
+      if !tiles.isEmpty {
+        HStack(spacing: 12) {
+          ForEach(tiles) { a in
+            Button { dismiss(); a.run() } label: {
+              VStack(spacing: 8) {
+                Image(systemName: a.icon).font(.system(size: 22, weight: .regular)).frame(height: 26)
+                Text(a.label).font(.system(size: 16, weight: .medium)).lineLimit(1).minimumScaleFactor(0.75)
+              }
+              .foregroundStyle(a.destructive ? T.red : T.ink)
+              .frame(maxWidth: .infinity).frame(height: 88)
+              .background(T.chip, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+              .contentShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+            }
+            .buttonStyle(.plain)
+          }
+        }
+      }
+      ForEach(Array(groups.filter { !$0.isEmpty }.enumerated()), id: \.offset) { _, g in
+        VStack(spacing: 0) {
+          ForEach(Array(g.enumerated()), id: \.element.id) { i, a in
+            Button { dismiss(); a.run() } label: {
+              HStack(spacing: 18) {
+                Image(systemName: a.icon).font(.system(size: 20, weight: .regular)).frame(width: 28)
+                Text(a.label).font(.body).lineLimit(1)
+                Spacer(minLength: 0)
+              }
+              .foregroundStyle(a.destructive ? T.red : T.ink)
+              .padding(.horizontal, 20).frame(height: 56)
+              .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            if i < g.count - 1 { Rectangle().fill(T.hair).frame(height: 1).padding(.leading, 66).padding(.trailing, 20) }
+          }
+        }
+        .background(T.chip, in: RoundedRectangle(cornerRadius: 28, style: .continuous))
+      }
     }
-    .scrollBounceBehavior(.basedOnSize)
-    .presentationDetents([.height(height)])
+    .padding(.horizontal, 20).padding(.top, 28).padding(.bottom, 12)
+
+    ScrollView { content.onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 } }
+      .scrollBounceBehavior(.basedOnSize)
+      .presentationDetents([.height(min(height, 680))])
+      .presentationDragIndicator(.visible)
+      .presentationCornerRadius(42)
+      .presentationBackground(T.surface)
+  }
+}
+
+/// "+": every other reaction, as a grid of emoji.
+struct EmojiPicker: View {
+  let pick: (String) -> Void
+  @Environment(\.dismiss) private var dismiss
+  static let all = "😀 😂 🥲 😊 😍 🤔 😮 😅 😬 😢 😡 🥳 😎 🤯 🙄 😴 👍 👎 👏 🙌 🙏 💪 🤝 👀 👋 🫡 ✌️ 👌 ❤️ 🔥 ✨ 🎉 💯 ✅ ❌ ⚠️ ❓ 💡 🚀 🐛 📌 📎 ⏰ 💬 🤖 🧠 💻 🏠"
+    .split(separator: " ").map(String.init)
+  var body: some View {
+    ScrollView {
+      LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 6), spacing: 14) {
+        ForEach(Self.all, id: \.self) { e in
+          Button { dismiss(); pick(e) } label: { Text(e).font(.system(size: 32)).frame(width: 48, height: 48) }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Mit \(e) reagieren")
+        }
+      }
+      .padding(20).padding(.top, 12)
+    }
+    .presentationDetents([.medium, .large])
     .presentationDragIndicator(.visible)
     .presentationCornerRadius(42)
     .presentationBackground(T.surface)

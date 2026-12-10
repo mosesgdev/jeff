@@ -169,7 +169,8 @@ enum Eingang {
   static func fromBuzz(_ e: BuzzInboxEntry) -> EinItem? {
     guard let last = e.msgs.last else { return nil }
     let dm = e.kind == "dm"
-    let title = dm ? (e.count > 1 ? "\(e.count) Nachrichten von \(e.channel)" : "Nachricht von \(e.channel)") : "\(last.from ?? "Jemand") erwähnt dich in #\(e.channel)"
+    let title = dm ? (e.count > 1 ? "\(e.count) Nachrichten von \(e.channel)" : "Nachricht von \(e.channel)")
+      : e.kind == "thread" ? "\(last.from ?? "Jemand") antwortet im Thread in #\(e.channel)" : "\(last.from ?? "Jemand") erwähnt dich in #\(e.channel)"
     var x = EinItem(id: "buzz:\(e.ch):\(last.id)", title: title, preview: last.text, logo: "buzz", area: e.area, since: last.at * 1000,
                    open: .buzz(community: e.community, channel: e.ch, root: last.root))
     x.context = dm ? "Direktnachricht" : "#" + e.channel

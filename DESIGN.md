@@ -348,14 +348,22 @@ only in `ios/Jeff/Design/Theme.swift`, the shared chrome in `ios/Jeff/Design/Chr
   of the bubble, "Name 14:02" above, bubble radius 20. Alex's: right, Buzz blue. Day line with a calendar glyph.
   Replies: a bent line and "N Antworten". Composer: a floating 46pt capsule, 36pt from the edges. The tab bar
   hides inside a chat.
-- **Action sheet:** long press on a message or Eingang card, or the head's •••: tiles on top, inset groups below,
-  destructive in red. Only actions Jeff already has.
+- **Overview size:** at most five rows per section (unread / waiting first, then the most recent), then
+  "→ Alle anzeigen" pushes the full list with a search field. Buzz mixes all communities into Kanäle and
+  Direktnachrichten; the community shows as a small grey label only when two names collide. The overview fits
+  on one screen without scrolling.
+- **Action sheet:** long press on a message or Eingang card, or the head's •••: a reaction row (five emoji and
+  +), tiles on top, inset groups below, destructive in red; its height is its content. On a Buzz message the full
+  Buzz set: Antworten, Link kopieren, Erinnern; Thread folgen; Text kopieren, Solo-Chat mit Jeff; Bearbeiten and
+  Löschen (own messages, Löschen asks first). The chosen message is lifted above the sheet, the rest of the chat
+  dims. Reactions under a bubble are chips; a tap toggles Alex's own.
 
 Deliberate departures from the rest of this file on the iPhone: the own bubble is Buzz blue (`#3451d1`), not
 ink; primary buttons are white-on-black capsules; the source colour band on Eingang cards is gone (the logo stays).
 Departures from Buzz: the tab bar stays (iOS glass tab bar) instead of Buzz's search / Neu / agent bar, because
-Jeff has four places, not one list; no emoji button in the composer and no reactions or "remind me" tiles in the
-sheet (Jeff has no such features); the mic opens GPT Live; Jeff's transcripts have no day lines and no time
+Jeff has four places, not one list; no emoji button in the composer; the mic opens GPT Live; "Link kopieren"
+copies a `nostr:nevent` link (any Nostr client opens it) and "Thread folgen" is Jeff's own (new replies wait in
+the Eingang), since neither is a Buzz relay feature; Jeff's transcripts have no day lines and no time
 above Alex's bubble (the lines carry no timestamps); the thread hint has no reply faces (the API sends only a count);
 Mail keeps its own search field and folder switch, since the bar search goes with the bar.
 

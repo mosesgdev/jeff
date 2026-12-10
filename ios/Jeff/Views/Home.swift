@@ -50,15 +50,24 @@ struct HomeView: View {
         switch d {
         case .jeff: JeffChatView()
         case .area(let id): BereichView(areaId: id)
+        case .areas: AreasView()
         }
       }
       .navigationDestination(for: String.self) { SessionView(id: $0) }
       .refreshable { await store.refresh() }
     }
     .onReceive(NotificationCenter.default.publisher(for: .jeffAsk)) { _ in path = NavigationPath(); typing = true }
+    // "Solo-Chat mit Jeff" from a Buzz message: a fresh conversation that starts with the message as material.
+    .onReceive(NotificationCenter.default.publisher(for: .jeffSolo)) { n in
+      guard let t = n.object as? String else { return }
+      path = NavigationPath()
+      chat.open(nil)
+      path.append(Dest.jeff)
+      Task { await chat.send(t, files: [], store: store) }
+    }
   }
 
-  enum Dest: Hashable { case jeff, area(String) }
+  enum Dest: Hashable { case jeff, area(String), areas }
 
   var jeffSession: Session? { chat.sessionId.flatMap { id in store.sessions.first { $0.id == id } } }
   var mode: JeffMode {
@@ -70,11 +79,11 @@ struct HomeView: View {
   private var jeff: some View {
     NavigationLink(value: Dest.jeff) {
       VStack(spacing: 10) {
-        JeffAvatar(size: 128, mode: mode).frame(width: 128, height: 128).allowsHitTesting(false)
+        JeffAvatar(size: 84, mode: mode).frame(width: 84, height: 84).allowsHitTesting(false)
         status
       }
       .frame(maxWidth: .infinity)
-      .padding(.vertical, 8)
+      .padding(.bottom, 4)
       .contentShape(Rectangle())
     }
     .buttonStyle(.plain)
@@ -96,7 +105,7 @@ struct HomeView: View {
   }
 
   /// The last sessions you touched, so one you just started is always one tap away.
-  var recent: [Session] { Array(store.sessions.filter { $0.archived != true }.sorted { $0.updatedAt > $1.updatedAt }.prefix(3)) }
+  var recent: [Session] { Array(store.sessions.filter { $0.archived != true }.sorted { $0.updatedAt > $1.updatedAt }.prefix(2)) }
 
   @ViewBuilder private var zuletzt: some View {
     if !recent.isEmpty {
@@ -110,14 +119,46 @@ struct HomeView: View {
     }
   }
 
+  /// Bereiche that need Alex or work first, then the rest in config order; at most five on Home.
+  private var areasOrdered: [Area] {
+    let all = store.config?.areas ?? []
+    func rank(_ a: Area) -> Int {
+      let l = store.sessions.filter { $0.area == a.id && $0.archived != true }
+      return l.contains(where: \.needsYou) ? 0 : l.contains { $0.state == .running } ? 1 : 2
+    }
+    return all.enumerated().sorted { (rank($0.element), $0.offset) < (rank($1.element), $1.offset) }.map(\.element)
+  }
+
   @ViewBuilder private var bereiche: some View {
     SectionTitle(text: "Bereiche")
-    let areas = store.config?.areas ?? []
+    let areas = areasOrdered
     if areas.isEmpty { EmptyLine(text: store.online ? "Noch keine Bereiche." : "Verbinde …") }
-    ForEach(areas) { a in
+    ForEach(areas.prefix(BuzzView.compact)) { a in
       NavigationLink(value: Dest.area(a.id)) { AreaRow(area: a) }
         .buttonStyle(.plain)
     }
+    if areas.count > BuzzView.compact {
+      NavigationLink(value: Dest.areas) { PlainRow(title: "Alle anzeigen") { RowSymbol(name: "arrow.right") } }
+        .buttonStyle(.plain)
+    }
+  }
+}
+
+/// Every Bereich, pushed from "Alle anzeigen" on Home.
+struct AreasView: View {
+  @Environment(Store.self) private var store
+  var body: some View {
+    ScrollView {
+      LazyVStack(alignment: .leading, spacing: 0) {
+        LargeTitle(text: "Bereiche")
+        ForEach(store.config?.areas ?? []) { a in
+          NavigationLink(value: HomeView.Dest.area(a.id)) { AreaRow(area: a) }.buttonStyle(.plain)
+        }
+      }
+      .padding(.horizontal, T.pad).padding(.bottom, 32)
+    }
+    .safeAreaInset(edge: .top, spacing: 0) { OverviewBar { BackButton() } trailing: { EmptyView() } }
+    .buzzPage()
   }
 }
 

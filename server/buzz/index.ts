@@ -27,6 +27,8 @@ const readSlot = new JsonFile<{ slot: string; client: string; ctx: Record<string
   ctx: {},
   last: {},
 });
+/** Threads Alex follows in Jeff, per community (roots). */
+const followSlot = new JsonFile<Record<string, string[]>>("buzz-follows.json", {});
 const SIDE_KINDS = [7, 5, 9005, 40003];
 
 function loadKey(env: string): Uint8Array | null {
@@ -129,6 +131,7 @@ export class BuzzCommunity {
       rs.forEach((ev) => this.mergeReadState(ev));
       this.store.mergeRead(readSlot.value.ctx[this.info.id] ?? {});
     }
+    this.store.follows = new Set(followSlot.value[this.info.id] ?? []);
     this.loaded = true;
     for (const f of loadedFns) f(this);
     // Everything new from here on, in every channel we can see.
@@ -246,7 +249,7 @@ export class BuzzCommunity {
   inbox(days = 14) {
     const u = this.user ?? userPubkey();
     if (!u) return [];
-    const { dms, mentions } = this.store.inboxFor(u, now() - days * 86_400);
+    const { dms, mentions, threads } = this.store.inboxFor(u, now() - days * 86_400);
     const chName = (id: string) => {
       const ch = this.store.channels.get(id);
       if (!ch) return id.slice(0, 8);
@@ -256,6 +259,7 @@ export class BuzzCommunity {
     return [
       ...dms.map((d) => ({ kind: "dm" as const, community: this.info.id, ch: d.ch, channel: chName(d.ch), area: area(d.ch), msgs: d.msgs.slice(-3).map((m) => this.view(m)), count: d.msgs.length })),
       ...mentions.map((m) => ({ kind: "mention" as const, community: this.info.id, ch: m.ch, channel: chName(m.ch), area: area(m.ch), msgs: [this.view(m)], count: 1 })),
+      ...threads.map((m) => ({ kind: "thread" as const, community: this.info.id, ch: m.ch, channel: chName(m.ch), area: area(m.ch), msgs: [this.view(m)], count: 1 })),
     ];
   }
 
@@ -272,7 +276,7 @@ export class BuzzCommunity {
 
   view(m: Msg) {
     const p = this.store.people.get(m.pubkey);
-    return { ...m, from: p?.name ?? m.pubkey.slice(0, 8), picture: p?.picture, bot: p?.bot ?? false, mine: !!this.user && m.pubkey === this.user, jeff: m.pubkey === this.me, reactions: this.store.reactionsOf(m.id) };
+    return { ...m, from: p?.name ?? m.pubkey.slice(0, 8), picture: p?.picture, bot: p?.bot ?? false, mine: !!this.user && m.pubkey === this.user, jeff: m.pubkey === this.me, reactions: this.store.reactionsOf(m.id), followed: this.store.follows.has(m.id) || undefined };
   }
 
   /** Alex's connection, or NoUserKey. Never Jeff's: what Alex writes goes out under his own name or not at all. */
@@ -358,10 +362,33 @@ export class BuzzCommunity {
     await relay.publish({ kind: 5, created_at: now(), tags: [["h", m.ch], ["e", id]], content: "" });
   }
 
+  /** Alex's reaction: a toggle. The same emoji again takes his reaction back (kind 5 on the reaction). */
   async react(target: string, emoji: string) {
     const m = this.store.get(target);
     if (!m) throw new Error("unknown message");
-    await this.asUser().publish({ kind: 7, created_at: now(), tags: [["h", m.ch], ["e", target], ["p", m.pubkey]], content: emoji });
+    const relay = this.asUser();
+    const mine = this.user ? this.store.reactionOf(target, emoji, this.user) : undefined;
+    if (mine) await relay.publish({ kind: 5, created_at: now(), tags: [["h", m.ch], ["e", mine]], content: "" });
+    else await relay.publish({ kind: 7, created_at: now(), tags: [["h", m.ch], ["e", target], ["p", m.pubkey]], content: emoji });
+  }
+
+  /** Follow a thread in Jeff (local to Jeff, not a Buzz setting): its new replies wait in the Eingang. */
+  follow(root: string, on: boolean) {
+    const m = this.store.get(root);
+    if (!m) throw new HttpError(404, "unknown message");
+    const id = m.root ?? m.id;
+    if (on) this.store.follows.add(id);
+    else this.store.follows.delete(id);
+    followSlot.update((v) => (v[this.info.id] = [...this.store.follows]));
+    publish({ t: "buzz.read", community: this.info.id });
+    return { root: id, followed: on };
+  }
+
+  /** A link to one message that any Nostr client resolves: nostr:nevent with the relay as hint. */
+  link(id: string) {
+    const m = this.store.get(id);
+    if (!m) throw new HttpError(404, "unknown message");
+    return "nostr:" + nip19.neventEncode({ id, relays: [this.info.relay], author: m.pubkey, kind: 9 });
   }
 
   /** Older history of one channel (the initial load keeps the most recent part only). */

@@ -64,24 +64,8 @@ struct MailView: View {
       .refreshable { await store.refresh(); await load() }
   }
 
-  /// The search field (in place of the bar's search, which goes with the bar).
   private var search: some View {
-    HStack(spacing: 8) {
-      Image(systemName: "magnifyingglass").foregroundStyle(T.ink2)
-      TextField("Mail durchsuchen", text: $query)
-        .submitLabel(.search)
-        .onSubmit { Task { await load() } }
-        .textInputAutocapitalization(.never)
-        .tint(T.ink)
-      if !query.isEmpty {
-        Button { query = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(T.ink2) }
-          .buttonStyle(.plain).accessibilityLabel("Suche leeren")
-      }
-    }
-    .font(T.body)
-    .padding(.horizontal, 14).frame(height: 40)
-    .background(T.surface, in: Capsule())
-    .padding(.bottom, 12)
+    SearchField(prompt: "Mail durchsuchen", text: $query) { Task { await load() } }
   }
 
   private func load(append: Bool = false) async {
@@ -145,6 +129,8 @@ struct MailThreadView: View {
   @State private var starred = false
   @State private var reply = ""
   @State private var actions = false
+  @State private var acting: MailMessage?
+  @State private var pendingOriginal: MailMessage?
 
   var body: some View {
     ScrollView {
@@ -164,6 +150,8 @@ struct MailThreadView: View {
           MessageCard(message: m, open: open.contains(m.id), box: thread.box) {
             if open.contains(m.id) { open.remove(m.id) } else { open.insert(m.id) }
           } original: { html = m }
+            .onLongPressGesture(minimumDuration: 0.35) { acting = m }
+            .accessibilityAction(named: "Aktionen") { acting = m }
         }
         if let d = detail?.jeff?.draft {
           AgentCard(who: "Jeff") {
@@ -197,6 +185,12 @@ struct MailThreadView: View {
       if let to = replyTo {
         MailReply(box: thread.box, thread: thread.id, to: to, text: $reply) { await load() }
       }
+    }
+    .sensoryFeedback(.impact(weight: .medium), trigger: acting?.id)
+    .sheet(item: $acting, onDismiss: { if let m = pendingOriginal { pendingOriginal = nil; html = m } }) { m in
+      ActionSheet(title: m.is_me == 1 ? "Du" : m.sender, tiles: [
+        SheetAction(icon: "doc.on.doc", label: "Text kopieren") { UIPasteboard.general.string = m.body_text ?? "" },
+      ] + (m.has_html == 1 ? [SheetAction(icon: "doc.richtext", label: "Original") { pendingOriginal = m }] : []))
     }
     .sheet(item: $html) { m in
       NavigationStack {

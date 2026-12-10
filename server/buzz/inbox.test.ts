@@ -45,6 +45,34 @@ test("what Alex read (in Buzz or Jeff) leaves the Eingang", () => {
   [dm, men].forEach((e) => s.message(e));
   assert.equal(s.inboxFor(ALEX, 0).dms.length, 1);
   s.mergeRead({ dm1: 100, ["thread:" + men.id]: 100 });
-  assert.deepEqual(s.inboxFor(ALEX, 0), { dms: [], mentions: [] });
+  assert.deepEqual(s.inboxFor(ALEX, 0), { dms: [], mentions: [], threads: [] });
   assert.equal(s.unreadIn("dm1", ALEX), 0);
+});
+
+test("a followed thread waits with its newest reply until Alex reads or answers it", () => {
+  const s = store();
+  const root = ev(RAF, "gen", 100, "Plan für morgen");
+  const r1 = ev(JEFF, "gen", 110, "Ich übernehme A", [["e", root.id, "", "root"]]);
+  const r2 = ev(RAF, "gen", 120, "Und B?", [["e", root.id, "", "root"]]);
+  [root, r1, r2].forEach((e) => s.message(e));
+  assert.deepEqual(s.inboxFor(ALEX, 0).threads, []);
+  s.follows.add(root.id);
+  assert.deepEqual(s.inboxFor(ALEX, 0).threads.map((m) => m.id), [r2.id]);
+  s.message(ev(ALEX, "gen", 130, "B mache ich", [["e", root.id, "", "root"]]));
+  assert.deepEqual(s.inboxFor(ALEX, 0).threads, []);
+  const r3 = ev(RAF, "gen", 140, "Danke", [["e", root.id, "", "root"]]);
+  s.message(r3);
+  assert.deepEqual(s.inboxFor(ALEX, 0).threads.map((m) => m.id), [r3.id]);
+  s.mergeRead({ ["thread:" + root.id]: 140 });
+  assert.deepEqual(s.inboxFor(ALEX, 0).threads, []);
+});
+
+test("a reaction can be found again to take it back", () => {
+  const s = store();
+  const m = ev(RAF, "gen", 100, "hi");
+  s.message(m);
+  const rx = { id: "f".repeat(64), pubkey: ALEX, created_at: 101, kind: 7, content: "👍", sig: "", tags: [["h", "gen"], ["e", m.id]] } as any;
+  s.side(rx);
+  assert.equal(s.reactionOf(m.id, "👍", ALEX), rx.id);
+  assert.equal(s.reactionOf(m.id, "👀", ALEX), undefined);
 });

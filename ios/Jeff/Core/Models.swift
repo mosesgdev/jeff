@@ -152,6 +152,8 @@ struct BuzzMessage: Decodable, Identifiable, Hashable, Sendable {
   let replies: Int?
   let edited: Double?
   let reactions: [String: [String]]?
+  /// A thread root Alex follows in Jeff.
+  var followed: Bool? = nil
   var date: Date { Date(timeIntervalSince1970: at) }
 }
 

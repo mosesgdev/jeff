@@ -4,9 +4,9 @@
 // Everything Jeff posts goes out as Jeff, at once (no hold, no Rückgängig); a failed send puts the text
 // and files back into the composer.
 import { Fragment, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
-import { buzzMediaSrc, buzzChannel, buzzChannels, buzzDelete, buzzEdit, buzzPeople, buzzReact, buzzRead, buzzSend, buzzStatus, buzzThread, buzzUpload, type BuzzFile, onBuzzMsg, onBuzzReact, type BuzzChannel, type BuzzMsg, type BuzzPerson, type BuzzStatus } from "../../lib/buzz.ts";
+import { buzzMediaSrc, buzzChannel, buzzChannels, buzzDelete, buzzEdit, buzzFollow, buzzLink, buzzPeople, buzzReact, buzzRead, buzzSend, buzzStatus, buzzThread, buzzUpload, type BuzzFile, onBuzzMsg, onBuzzReact, type BuzzChannel, type BuzzMsg, type BuzzPerson, type BuzzStatus } from "../../lib/buzz.ts";
 import { onLive } from "../../lib/live.ts";
-import { inAnHour, remind, tomorrowNine, useReminders } from "../../lib/reminders.ts";
+import { inAnHour, remind, tomorrowNine, tonight, useReminders } from "../../lib/reminders.ts";
 import { startSession, useSessions } from "../../lib/sessions.ts";
 import { useStickToBottom } from "../../lib/stick.ts";
 import type { BuzzFocus } from "../nav.ts";
@@ -433,6 +433,21 @@ function Msg({ c, where, m, compact, hi, sel, onThread, onAsk, agent, setNote }:
     );
   };
   const rx = Object.entries(m.reactions ?? {});
+  const [followed, setFollowed] = useState(!!m.followed);
+  useEffect(() => setFollowed(!!m.followed), [m.followed]);
+  const follow = () => {
+    setMenu(false);
+    const on = !followed;
+    setFollowed(on);
+    buzzFollow(c, m.root ?? m.id, on).then(
+      () => setNote(on ? "Du folgst dem Thread. Neue Antworten kommen in den Eingang." : "Du folgst dem Thread nicht mehr."),
+      (x) => (setFollowed(!on), setNote(`Ging nicht: ${x.message ?? x}`)),
+    );
+  };
+  const copyLink = () => {
+    setMenu(false);
+    buzzLink(c, m.id).then((l) => navigator.clipboard.writeText(l)).then(() => setNote("Link kopiert."), (x) => setNote(`Link ging nicht: ${x.message ?? x}`));
+  };
   return (
     <div className={cx("mo-msg", compact && "compact", hi && "hi", sel && "sel", menu && "menu")} data-mid={m.id} ref={ref}>
       <span className="mo-left">{compact ? <span className="mo-t rd-mono">{hhmm(sec(m.at))}</span> : <Face name={name} picture={m.picture} bot={m.bot} />}</span>
@@ -496,9 +511,12 @@ function Msg({ c, where, m, compact, hi, sel, onThread, onAsk, agent, setNote }:
           {menu && (
             <Menu className="mo-pop right" label="Mehr">
               <MenuItem onClick={() => setDue(inAnHour())}>In einer Stunde erinnern</MenuItem>
+              <MenuItem onClick={() => setDue(tonight())}>Heute Abend erinnern</MenuItem>
               <MenuItem onClick={() => setDue(tomorrowNine())}>Morgen um 9:00 erinnern</MenuItem>
               {due && <MenuItem onClick={() => setDue(null)}>Erinnerung entfernen</MenuItem>}
               <MenuItem onClick={() => (setMenu(false), navigator.clipboard.writeText(m.text).then(() => setNote("Text kopiert.")))}>Text kopieren</MenuItem>
+              <MenuItem onClick={copyLink}>Link kopieren</MenuItem>
+              <MenuItem onClick={follow}>{followed ? "Thread nicht mehr folgen" : "Thread folgen"}</MenuItem>
               {m.mine && <MenuItem onClick={() => (setMenu(false), setEdit(m.text))}>Bearbeiten</MenuItem>}
               {(m.mine || m.jeff) &&
                 (sure ? (
