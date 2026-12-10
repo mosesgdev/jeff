@@ -1,7 +1,7 @@
 // /api/media serves attachments only from Hermes' cache: no way out by "..", symlinks or key files.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, mkdirSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
+import { mkdtempSync, mkdirSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -29,4 +29,53 @@ test("nothing outside the cache: .., symlinks, relative paths, key files", async
   assert.equal(await resolveMedia(join(up, "link.pdf")), null);
   assert.equal(await resolveMedia("secret.pdf"), null);
   assert.equal(await resolveMedia(join(up, "missing.pdf")), null);
+});
+
+/* Files Jeff names in an answer outside the cache (MEDIA: or a Markdown image): copied into
+ * ~/.hermes/cache/jeff-media only when the session's own answers name exactly that path. */
+const { setAnswerSource, COPIES, namedPaths } = await import("./media.ts");
+const proj = join(home, "projects/jeff/web/public/brand");
+mkdirSync(proj, { recursive: true });
+mkdirSync(join(home, "projects/jeff/.git"), { recursive: true });
+writeFileSync(join(proj, "jeff.png"), "png-bytes");
+writeFileSync(join(proj, "shot one.jpg"), "jpg");
+writeFileSync(join(proj, "notes.exe"), "exe");
+writeFileSync(join(home, "projects/jeff/.git/x.png"), "git");
+const outside = realpathSync(mkdtempSync(join(tmpdir(), "jeff-out-")));
+writeFileSync(join(outside, "o.png"), "o");
+const answers: Record<string, string[]> = {
+  "hermes:s1": [
+    `Hier ist es:\nMEDIA:${proj}/jeff.png`,
+    `![Shot](<${proj}/shot one.jpg>) und MEDIA:${proj}/notes.exe\nMEDIA:${proj}/notes.exe\nMEDIA:${home}/projects/jeff/.git/x.png\nMEDIA:${outside}/o.png`,
+  ],
+};
+setAnswerSource(async (id) => answers[id] ?? []);
+
+test("namedPaths finds MEDIA lines and Markdown images with absolute paths", () => {
+  assert.deepEqual([...namedPaths(`a\nMEDIA: /x/a b.png \n![b](/y/b.jpg) ![c](rel.png) ![d](</z/d e.png> "t")`)], ["/x/a b.png", "/y/b.jpg", "/z/d e.png"]);
+});
+
+test("a file a session's answer names is copied into jeff-media and served from there", async () => {
+  const f = await resolveMedia(join(proj, "jeff.png"), "hermes:s1");
+  assert.ok(f);
+  assert.equal(f.type, "image/png");
+  assert.ok(f.path.startsWith(COPIES + "/") && f.path.endsWith("-jeff.png"), f.path);
+  assert.equal(readFileSync(f.path, "utf8"), "png-bytes");
+  assert.equal((await resolveMedia(join(proj, "jeff.png"), "hermes:s1"))?.path, f.path); // same copy again
+  assert.equal((await resolveMedia(join(proj, "shot one.jpg"), "hermes:s1"))?.type, "image/jpeg"); // Markdown image
+});
+
+test("not named in that session, or no session: nothing", async () => {
+  assert.equal(await resolveMedia(join(proj, "jeff.png")), null);
+  assert.equal(await resolveMedia(join(proj, "jeff.png"), "hermes:other"), null);
+  writeFileSync(join(proj, "other.png"), "o");
+  assert.equal(await resolveMedia(join(proj, "other.png"), "hermes:s1"), null);
+});
+
+test("named but blocked, wrong type, outside $HOME or missing: nothing", async () => {
+  assert.equal(await resolveMedia(join(home, "projects/jeff/.git/x.png"), "hermes:s1"), null);
+  assert.equal(await resolveMedia(join(proj, "notes.exe"), "hermes:s1"), null);
+  assert.equal(await resolveMedia(join(outside, "o.png"), "hermes:s1"), null);
+  answers["hermes:s1"].push(`MEDIA:${proj}/gone.png`);
+  assert.equal(await resolveMedia(join(proj, "gone.png"), "hermes:s1"), null);
 });

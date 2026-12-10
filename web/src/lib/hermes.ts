@@ -189,8 +189,10 @@ export function argsContext(args: unknown): string | undefined {
   return undefined;
 }
 
-/** Files served by the server's /api/media (things Hermes stored or made). */
-export const mediaUrl = (path: string, download = false) => `/api/media?path=${encodeURIComponent(path)}${download ? "&download=1" : ""}`;
+/** Files served by the server's /api/media (things Hermes stored or made). With the session, also a file
+ *  outside Hermes' cache that this session's answer names (MEDIA: or a Markdown image; see server/hermes/media.ts). */
+export const mediaUrl = (path: string, download = false, session?: string) =>
+  `/api/media?path=${encodeURIComponent(path)}${download ? "&download=1" : ""}${session ? `&session=${encodeURIComponent(session)}` : ""}`;
 const unquote = (s: string) => s.trim().replace(/^[`"']|[`"']$/g, "");
 const ATTACHMENT_ONLY = "(siehe Anhang)";
 

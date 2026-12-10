@@ -26,7 +26,7 @@ import { cleanLine } from "./preview.ts";
 import { storedMessages, storedRaw } from "../hermes/rest.ts";
 import { gatewayClient } from "../hermes/client.ts";
 import { stripNote } from "../hermes/note.ts";
-import { UPLOADS } from "../hermes/media.ts";
+import { setAnswerSource, UPLOADS } from "../hermes/media.ts";
 import { splitFileRefs } from "../../web/src/lib/fileref.ts";
 import { modelTitle, rankOf, titleSourceOf } from "./titles.ts";
 import { projectOf } from "../projects/index.ts";
@@ -599,6 +599,15 @@ export function byId(id: string) {
 }
 
 export function sessionRoutes() {
+  // /api/media serves a file outside Hermes' cache only when this session's answers name it (hermes/media.ts).
+  setAnswerSource(async (id) => {
+    const s = file.value.sessions[id];
+    if (!s || s.harness !== "hermes") return [];
+    const profile = (s as { profile?: string }).profile;
+    const msgs = !process.env[config().hermes.apiKeyEnv] ? await gatewayMessages(s.native, profile) : await storedMessages(s.native);
+    return msgs.filter((m) => m.role === "assistant").map((m) => m.text);
+  });
+
   route("POST", "/api/sessions/reconcile", async () => ({ changed: await reconcileSessions() }));
 
   /** A background worker's output (its last lines), for the side panel. */

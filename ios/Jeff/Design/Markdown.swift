@@ -131,6 +131,13 @@ struct MarkdownText: View {
         i += 1
         continue
       }
+      // A Markdown image of a local file on its own line (![alt](/abs/path)) shows like a MEDIA file.
+      if let m = t.firstMatch(of: #/^!\[[^\]]*\]\(\s*(?:<(\/[^>]+)>|(\/[^\s)]+))(?:\s+"[^"]*")?\s*\)$/#) {
+        flush()
+        out.append(.media(String(m.output.1 ?? m.output.2 ?? "")))
+        i += 1
+        continue
+      }
       if t.hasPrefix("```") || t.hasPrefix("~~~") {
         // A fence closes only on a line of at least as many of the same marks (CommonMark), so a
         // ````markdown block may hold ``` blocks.
@@ -254,6 +261,9 @@ struct MarkdownText: View {
 extension EnvironmentValues {
   @Entry var markdownSelectable = true
   @Entry var markdownHug = false
+  /// The Hermes session whose answer is shown: /api/media then also serves a file outside Hermes' cache that
+  /// this session's answer names (server/hermes/media.ts).
+  @Entry var mediaSession: String? = nil
 }
 
 extension View {
@@ -266,17 +276,27 @@ extension View {
 /// player, anything else as a card with its name that opens in Quick Look.
 struct MediaFile: View {
   let path: String
+  @Environment(\.mediaSession) private var session
   @State private var preview: URL?
+  /// The server could not deliver the file (gone, moved, or a place it does not serve).
+  @State private var bad = false
   private var name: String { (path as NSString).lastPathComponent }
-  private var url: URL { API.url("/api/media?path=\(path.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? path)") }
+  private static let q = CharacterSet.alphanumerics.union(CharacterSet(charactersIn: "-._~/"))
+  private var url: URL {
+    let s = session.map { "&session=\($0.addingPercentEncoding(withAllowedCharacters: Self.q) ?? $0)" } ?? ""
+    return API.url("/api/media?path=\(path.addingPercentEncoding(withAllowedCharacters: Self.q) ?? path)\(s)")
+  }
   private var ext: String { (path as NSString).pathExtension.lowercased() }
+  private var isImage: Bool { ["png", "jpg", "jpeg", "gif", "webp", "heic"].contains(ext) }
 
   var body: some View {
     Group {
-      if ["png", "jpg", "jpeg", "gif", "webp", "heic"].contains(ext) {
+      if bad {
+        unreachable
+      } else if isImage {
         AsyncImage(url: url) { phase in
           if let img = phase.image { img.resizable().scaledToFit() }
-          else if phase.error != nil { card }
+          else if phase.error != nil { unreachable }
           else { RoundedRectangle(cornerRadius: 14).fill(T.chip).frame(height: 160) }
         }
         .frame(maxWidth: 280, maxHeight: 320, alignment: .leading)
@@ -291,7 +311,25 @@ struct MediaFile: View {
       }
     }
     .quickLookPreview($preview)
-    .accessibilityLabel(name)
+    .accessibilityLabel(bad ? "\(name), nicht erreichbar" : name)
+    // A video or file cannot fail visibly by itself: ask for its first byte once.
+    .task(id: url) {
+      guard !isImage else { return }
+      var req = URLRequest(url: url)
+      req.setValue("bytes=0-0", forHTTPHeaderField: "Range")
+      let code = ((try? await API.uploads.data(for: req))?.1 as? HTTPURLResponse)?.statusCode ?? 0
+      bad = !(200..<300).contains(code)
+    }
+  }
+
+  /// Like the web's "nicht erreichbar" line: the name, the path on a long press.
+  private var unreachable: some View {
+    HStack(spacing: 6) {
+      Image(systemName: "doc").font(.system(size: 13)).foregroundStyle(T.ink3)
+      Text("\(name) · nicht erreichbar").font(T.meta).foregroundStyle(T.ink3).lineLimit(1).truncationMode(.middle)
+    }
+    .help(path)
+    .contextMenu { Text(path) }
   }
 
   private var card: some View {

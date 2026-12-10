@@ -251,7 +251,7 @@ struct JeffChatView: View {
   @State private var mockStep = 0
 
   var body: some View {
-    Transcript(lines: chat.lines + mockLines, working: working, waiting: session?.state == .waiting ? session : nil, error: chat.error, activity: mockStatus ?? chat.sessionId.flatMap { store.activity[$0] }) {
+    Transcript(lines: chat.lines + mockLines, working: working, waiting: session?.state == .waiting ? session : nil, error: chat.error, activity: mockStatus ?? chat.sessionId.flatMap { store.activity[$0] }, sessionId: chat.sessionId) {
       // The live Jeff sits in the head (one web view per screen); the empty chat only asks.
       Text("Was kann ich für dich tun?").font(T.title()).foregroundStyle(T.ink)
         .frame(maxWidth: .infinity).padding(.top, 80)
@@ -347,6 +347,8 @@ struct Transcript<Empty: View>: View {
   var error: String?
   /// What the running turn does right now (Store.activity), for the working line.
   var activity: String? = nil
+  /// The session shown (Hermes), so files its answers name outside Hermes' cache load (MediaFile).
+  var sessionId: String? = nil
   @ViewBuilder var empty: () -> Empty
 
   /// Alex's lines one by one; Jeff's consecutive lines as one card.
@@ -371,6 +373,7 @@ struct Transcript<Empty: View>: View {
               AgentCard(who: "Jeff", named: false) {
                 ForEach(t.jeff) { l in MarkdownText(text: l.text) }
               }
+              .environment(\.mediaSession, sessionId)
             }
           }
           // One working line at the end replaces spinners and empty bubbles (DESIGN.md "Working line").

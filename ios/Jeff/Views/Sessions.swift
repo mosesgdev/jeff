@@ -239,7 +239,7 @@ struct SessionView: View {
     if s.isT3 {
       T3SessionView(session: s)
     } else {
-      Transcript(lines: lines ?? [], working: busy || s.state == .running, waiting: s.state == .waiting ? s : nil, error: error, activity: store.activity[s.id]) {
+      Transcript(lines: lines ?? [], working: busy || s.state == .running, waiting: s.state == .waiting ? s : nil, error: error, activity: store.activity[s.id], sessionId: s.id) {
         VStack(alignment: .leading, spacing: 8) {
           if lines == nil, let p = s.preview, !p.isEmpty { MarkdownText(text: p) }
         }

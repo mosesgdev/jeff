@@ -16,8 +16,9 @@ import { Icon, Logo } from "../../ui.tsx";
 export type Jump = { to: "buzz"; channel: string; thread?: string } | { to: "session"; id: string } | { to: "mail"; from?: string; text?: string } | { to: "url"; url: string; title?: string } | { to: "browser" };
 export const JumpContext = createContext<((j: Jump) => void) | null>(null);
 
-/** How a Markdown image's src is fetched: a T3 session's local paths (/Users/…) come from its machine. */
-export const MediaSrcContext = createContext<((src: string) => string) | null>(null);
+/** How a local path (/Users/…) in an answer is fetched: a T3 session's from its machine, a Hermes session's
+ *  through /api/media with the session (so files outside Hermes' cache it names are served too). */
+export const MediaSrcContext = createContext<((src: string, download?: boolean) => string) | null>(null);
 
 type Attrs = Record<string, string>;
 /** key="value" pairs; a value may hold anything but a double quote. */
@@ -179,18 +180,21 @@ const MD: Components = {
 };
 
 const VIDEO = /\.(mp4|mov|webm)$/i;
+/** A file the chat cannot load (moved, deleted, not allowed): its name, the path on hover. */
+function Unreachable({ path, name }: { path: string; name: string }) {
+  return (
+    <span className="rd-mbad" title={path}>
+      <Icon name="doc" size={13} />
+      {name} · nicht erreichbar
+    </span>
+  );
+}
 /** An image or video in Markdown; a path on another machine goes through MediaSrcContext. */
 function MdMedia({ src, alt }: { src: string; alt: string }) {
   const resolve = useContext(MediaSrcContext);
   const [bad, setBad] = useState(false);
   const url = src.startsWith("/") && resolve ? resolve(src) : src;
-  if (bad)
-    return (
-      <span className="rd-mbad" title={src}>
-        <Icon name="doc" size={13} />
-        {alt || src.split("/").pop()} · nicht erreichbar
-      </span>
-    );
+  if (bad) return <Unreachable path={src} name={alt || src.split("/").pop() || src} />;
   if (VIDEO.test(src)) return <video className="rd-zimg rd-mimg rd-mvid" src={url} controls preload="metadata" onError={() => setBad(true)} />;
   return <ZoomImg className="rd-mimg" src={url} alt={alt} onError={() => setBad(true)} />;
 }
@@ -205,11 +209,29 @@ export const Md = memo(function Md({ text }: { text: string }) {
 });
 
 const IMG = /\.(png|jpe?g|gif|webp|svg)$/i;
+/** A MEDIA file: a picture inline, a video as a player, anything else as a download row. One that does not
+ *  load (gone, or a place the server does not serve) becomes the same "nicht erreichbar" line as in MdMedia. */
 function MediaFile({ path }: { path: string }) {
+  const resolve = useContext(MediaSrcContext);
   const name = path.split("/").pop() ?? path;
-  if (IMG.test(path)) return <ZoomImg className="rd-mimg" src={mediaUrl(path)} alt={name} />;
+  const url = (download = false) => (resolve ? resolve(path, download) : mediaUrl(path, download));
+  const [bad, setBad] = useState(false);
+  const plain = !IMG.test(path) && !VIDEO.test(path);
+  // A download row cannot fail visibly by itself: ask for its first byte once.
+  useEffect(() => {
+    if (!plain) return;
+    const c = new AbortController();
+    fetch(url(), { headers: { Range: "bytes=0-0" }, signal: c.signal })
+      .then((r) => (void r.body?.cancel(), !r.ok && setBad(true)))
+      .catch(() => !c.signal.aborted && setBad(true));
+    return () => c.abort();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [path, plain, resolve]);
+  if (bad) return <Unreachable path={path} name={name} />;
+  if (IMG.test(path)) return <ZoomImg className="rd-mimg" src={url()} alt={name} onError={() => setBad(true)} />;
+  if (VIDEO.test(path)) return <video className="rd-zimg rd-mimg rd-mvid" src={url()} controls preload="metadata" onError={() => setBad(true)} />;
   return (
-    <a className="rd-rc" href={mediaUrl(path, true)} title={path}>
+    <a className="rd-rc" href={url(true)} title={path}>
       <Icon name="doc" />
       <span className="rd-col rd-sp">
         <span className="rd-tr" style={{ fontSize: 14 }}>

@@ -1,10 +1,11 @@
 // GET /api/media?path=/abs/file: files Hermes stored or made (attached pictures, MEDIA: deliverables),
 // so the chat can show them. Only regular files of preview-safe types inside a Hermes cache folder
 // (~/.hermes/cache, ~/.hermes/profiles/<name>/cache) or a folder named in JEFF_MEDIA_ROOTS; never
-// dotfiles or key material. HTML is served as a download, never as a page on Jeff's origin.
+// dotfiles or key material. A file elsewhere under $HOME only when a Hermes session's answer names it
+// (&session=, see mentionedCopy). HTML is served as a download, never as a page on Jeff's origin.
 import { createReadStream, createWriteStream } from "node:fs";
-import { mkdir, realpath, rm, stat, statfs } from "node:fs/promises";
-import { randomUUID } from "node:crypto";
+import { copyFile, mkdir, realpath, rename, rm, stat, statfs } from "node:fs/promises";
+import { createHash, randomUUID } from "node:crypto";
 import { pipeline } from "node:stream/promises";
 import { homedir } from "node:os";
 import { extname, join, sep } from "node:path";
@@ -31,16 +32,86 @@ const TYPES: Record<string, string> = {
 const DOWNLOAD_ONLY = /^(text\/html|image\/svg|application\/(zip|vnd\.openxmlformats))/;
 const BLOCKED = /(^|\/)\.(env|ssh|git|aws|gnupg)(\/|$)|\.env(\.|$)|id_rsa|\.pem$|\.key$|auth\.json$/i;
 
-export async function resolveMedia(raw: string): Promise<{ path: string; type: string; size: number } | null> {
+type Media = { path: string; type: string; size: number };
+
+export async function resolveMedia(raw: string, session?: string | null): Promise<Media | null> {
   if (!raw.startsWith("/")) return null;
   const real = await realpath(raw).catch(() => null);
-  if (!real || BLOCKED.test(real)) return null;
-  const inside = HERMES_CACHE.test(real) || EXTRA.some((r) => real.startsWith(r.endsWith(sep) ? r : r + sep));
-  if (!inside) return null;
+  if (!real || BLOCKED.test(real) || BLOCKED.test(raw)) return null;
   const type = TYPES[extname(real).toLowerCase()];
   if (!type) return null;
+  const inside = HERMES_CACHE.test(real) || EXTRA.some((r) => real.startsWith(r.endsWith(sep) ? r : r + sep));
+  if (!inside) return session ? mentionedCopy(raw, real, type, session) : null;
   const st = await stat(real);
   return st.isFile() ? { path: real, type, size: st.size } : null;
+}
+
+/* ---------- files Jeff names in an answer, outside the cache ----------
+ * Jeff (Hermes) sometimes delivers a file where it lies (MEDIA:/Users/…/repo/x.png, ![x](/Users/…/x.png)),
+ * not in its cache. Opening ~/projects (or $HOME) to /api/media would make Jeff's origin a file proxy for
+ * anything a page asks for, so (Alex, Variante 1) the server serves such a file only when the request names
+ * a Hermes session and that session's own assistant turns name exactly this path. Then the file is copied
+ * once into ~/.hermes/cache/jeff-media/<hash>-<name> and served from there: the copy sits in a root
+ * /api/media serves anyway, a later edit of the source makes a new copy (hash over path, size and mtime),
+ * and the source is read once instead of on every range request. Checked lazily on the first request (not
+ * when a turn is stored), because the page reads turns live from the gateway and never through the server.
+ * The rules of the cache still hold: under $HOME, no dotfolders or key material (BLOCKED), a known type,
+ * a regular file, at most MAX_COPY. */
+export const COPIES = join(HOME, ".hermes/cache/jeff-media");
+const MAX_COPY = 200 * 1024 ** 2;
+
+/** A session's assistant turns (text), set by the session registry; [] for an unknown or non-Hermes one. */
+let answersOf: (session: string) => Promise<string[]> = async () => [];
+export function setAnswerSource(fn: (session: string) => Promise<string[]>) {
+  answersOf = fn;
+}
+
+/** Paths an answer names as a file: `MEDIA:/abs/path` lines and Markdown images with an absolute path. */
+export function namedPaths(text: string): Set<string> {
+  const out = new Set<string>();
+  for (const m of text.matchAll(/^\s*MEDIA:\s*(\/\S.*?)\s*$/gm)) out.add(m[1]);
+  for (const m of text.matchAll(/!\[[^\]]*\]\(\s*(?:<(\/[^>]+)>|(\/[^\s)]+))(?:\s+"[^"]*")?\s*\)/g)) out.add(m[1] ?? m[2]);
+  return out;
+}
+
+/** Whether a session's answers name the path; remembered a few minutes (a video asks many ranges). */
+const seen = new Map<string, number>();
+async function named(session: string, raw: string, real: string) {
+  const key = `${session}\n${real}`;
+  if ((seen.get(key) ?? 0) > Date.now()) return true;
+  const texts = await answersOf(session).catch(() => [] as string[]);
+  for (const t of texts) {
+    for (const p of namedPaths(t)) {
+      if (p !== raw && p !== real && (await realpath(p).catch(() => null)) !== real) continue;
+      if (seen.size > 2000) seen.clear();
+      seen.set(key, Date.now() + 5 * 60_000);
+      return true;
+    }
+  }
+  return false;
+}
+
+async function mentionedCopy(raw: string, real: string, type: string, session: string): Promise<Media | null> {
+  if (!real.startsWith(HOME + sep)) return null;
+  const st = await stat(real);
+  if (!st.isFile() || st.size > MAX_COPY) return null;
+  if (!(await named(session, raw, real))) return null;
+  const name = (real.split("/").pop() ?? "datei").replace(/[^\w.\- äöüÄÖÜß()]+/g, "_").slice(-120);
+  const hash = createHash("sha256").update(`${real}\0${st.size}\0${st.mtimeMs}`).digest("hex").slice(0, 16);
+  const path = join(COPIES, `${hash}-${name}`);
+  const have = await stat(path).catch(() => null);
+  if (!have || have.size !== st.size) {
+    await mkdir(COPIES, { recursive: true });
+    const tmp = `${path}.${randomUUID().slice(0, 8)}.part`;
+    try {
+      await copyFile(real, tmp);
+      await rename(tmp, path);
+    } catch {
+      await rm(tmp, { force: true });
+      return null;
+    }
+  }
+  return { path, type, size: st.size };
 }
 
 /** Where a file Alex attaches in Jeff lands, any size, streamed to disk: inside Hermes' cache, so Jeff
@@ -83,10 +154,10 @@ export function mediaRoutes() {
   });
 
   route("GET", "/api/media", async (req, res) => {
-    const f = await resolveMedia(req.query.get("path") ?? "");
+    const f = await resolveMedia(req.query.get("path") ?? "", req.query.get("session"));
     if (!f) throw new HttpError(404, "not available");
     const headers: Record<string, string | number> = { "Content-Type": f.type, "Accept-Ranges": "bytes", "Cache-Control": "private, max-age=3600", "X-Content-Type-Options": "nosniff" };
-    if (req.query.has("download") || DOWNLOAD_ONLY.test(f.type)) headers["Content-Disposition"] = `attachment; filename="${(f.path.split("/").pop() ?? "datei").replace(/"/g, "")}"`;
+    if (req.query.has("download") || DOWNLOAD_ONLY.test(f.type)) headers["Content-Disposition"] = `attachment; filename="${(f.path.split("/").pop() ?? "datei").replace(f.path.startsWith(COPIES + sep) ? /^[0-9a-f]{16}-/ : /^$/, "").replace(/"/g, "")}"`;
     const range = req.headers.range?.match(/bytes=(\d*)-(\d*)/);
     if (range && f.size) {
       const start = range[1] ? Number(range[1]) : 0;

@@ -6,7 +6,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { get, shell } from "../../lib/api.ts";
 import { attach, fresh, INLINE_BYTES, upload } from "../../lib/attach.ts";
 import { sizeLabel } from "../../lib/fileref.ts";
-import { answer, askAndWait, sendChat, stopChat, useChat, type Attachment, type ChatMsg } from "../../lib/hermes.ts";
+import { answer, askAndWait, mediaUrl, sendChat, stopChat, useChat, type Attachment, type ChatMsg } from "../../lib/hermes.ts";
 import { askSession, closeSession, reopenSession, sendToSession, stopSession, type Session } from "../../lib/sessions.ts";
 import { useContextMenu } from "../ContextMenu.tsx";
 import { info } from "../eingang/store.ts";
@@ -198,7 +198,12 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [chat?.msgs, pr?.number, pr?.url],
   );
-  const mediaSrc = useMemo(() => (t3 ? (src: string) => `/api/sessions/${encodeURIComponent(id)}/file?path=${encodeURIComponent(src)}` : null), [t3, id]);
+  // Local paths in answers: a T3 session's from its machine, a Hermes session's through /api/media with the
+  // session, so a file outside Hermes' cache that Jeff names in this session's answer is served too.
+  const mediaSrc = useMemo(
+    () => (t3 ? (src: string) => `/api/sessions/${encodeURIComponent(id)}/file?path=${encodeURIComponent(src)}` : (src: string, download?: boolean) => mediaUrl(src, download, id)),
+    [t3, id],
+  );
   // A subagent's first turn is its brief (CONTEXT/TASK); the goal already heads the view.
   const msgs: ChatMsg[] = peek ? (peekChat?.msgs ?? []).filter((m, i) => !(i === 0 && m.role === "user")) : ownMsgs;
   const live = chat ? chat.state : null;
