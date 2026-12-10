@@ -606,7 +606,8 @@ function HarnessPick({ areas, scratch, value, onChange }: { areas: AreaLook[]; s
   const pick = (v: string | null) => (onChange(v), p.setOpen(false));
   return (
     <span ref={p.ref} className="rd-hpick-w">
-      <button type="button" className={cx("rd-hpick", value && "t3")} onClick={() => p.setOpen(!p.open)} aria-haspopup="menu" aria-expanded={p.open} data-tip="Wo die Session läuft">
+      <button type="button" className={cx("rd-hpick", value && "t3")} onClick={() => p.setOpen(!p.open)} aria-haspopup="menu" aria-expanded={p.open} aria-label={`Läuft in: ${label}`} data-tip={`Läuft in: ${label}`}>
+        <Icon name={value ? "term" : "brain"} size={13} />
         <span className="rd-hpick-t">{label}</span>
         <Icon name="down" size={11} />
       </button>
@@ -659,8 +660,8 @@ function ProjectPick({ projects, value, onChange, onCreate }: { projects: Projec
   const pick = (v: string | null) => (onChange(v), p.setOpen(false));
   return (
     <span ref={p.ref} className="rd-hpick-w shrink">
-      <button type="button" className="rd-hpick" onClick={() => p.setOpen(!p.open)} aria-haspopup="menu" aria-expanded={p.open} aria-label={`Projekt: ${cur ? cur.name : "Ohne Projekt"}`} data-tip="Projekt der neuen Session">
-        <Icon name="folder" size={12} />
+      <button type="button" className="rd-hpick" onClick={() => p.setOpen(!p.open)} aria-haspopup="menu" aria-expanded={p.open} aria-label={`Projekt der neuen Session: ${cur ? cur.name : "Ohne Projekt"}`} title={cur ? cur.name : "Ohne Projekt"} data-empty={cur ? undefined : ""}>
+        <Icon name="folder" size={13} />
         <span className="rd-hpick-t">{cur ? cur.name : "Ohne Projekt"}</span>
         <Icon name="down" size={11} />
       </button>

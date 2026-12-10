@@ -446,6 +446,9 @@ export function Composer({
   // The quote popover answers through this composer (quotes first, then the reply).
   useEffect(() => offerSender(cid, (t) => sendRef.current(withQuotes(t, takeQuotes(cid)))), [cid]);
   const [clipOpen, setClipOpen] = useState(false);
+  const [plusOpen, setPlusOpen] = useState(false);
+  const plusRef = useRef<HTMLSpanElement>(null);
+  useDismiss(plusOpen, () => setPlusOpen(false), plusRef);
   const insert = (t: string) => {
     const el = ref.current;
     const v = valRef.current;
@@ -508,10 +511,34 @@ export function Composer({
   const empty = !value.trim() && !canSend && !quotes.length;
   const stopping = !!stop && empty;
   const stacked = !!(lead || tool);
+  const barRef = useRef<HTMLDivElement>(null);
+  useComposerFit(barRef, stacked);
   const left = (
     <>
-      {attach && <IconButton icon="plus" label="Datei anhängen" round onClick={attach} />}
-      {clip && !dict.rec && <IconButton icon="clipboard" label="Zwischenablage-Verlauf (⌘⇧V)" round on={clipOpen} data-cliptoggle="" onClick={() => ((lastComposer = me.current), setClipOpen((o) => !o))} />}
+      {/* In the Mac app attach and clipboard history are both ways to add something: one + with a small menu
+          (the clipboard keeps ⌘⇧V). Without attach the clipboard keeps its own labelled button. */}
+      {attach && clip ? (
+        <span className="rd-plusw" ref={plusRef}>
+          <IconButton icon="plus" label="Anhängen" round on={plusOpen || clipOpen} aria-haspopup="menu" aria-expanded={plusOpen} data-cliptoggle="" onClick={() => setPlusOpen((o) => !o)} />
+          {plusOpen && (
+            <Menu label="Anhängen" className="rd-plusmenu">
+              <MenuItem onClick={() => (setPlusOpen(false), attach())}>
+                <Icon name="upload" size={14} />
+                <span className="rd-sp">Datei anhängen …</span>
+              </MenuItem>
+              <MenuItem onClick={() => (setPlusOpen(false), (lastComposer = me.current), setClipOpen(true))}>
+                <Icon name="clipboard" size={14} />
+                <span className="rd-sp">Zwischenablage-Verlauf</span>
+                <span className="rd-kbd">⌘⇧V</span>
+              </MenuItem>
+            </Menu>
+          )}
+        </span>
+      ) : attach ? (
+        <IconButton icon="plus" label="Datei anhängen" round onClick={attach} />
+      ) : (
+        clip && !dict.rec && <IconButton icon="clipboard" label="Zwischenablage-Verlauf (⌘⇧V)" round on={clipOpen} data-cliptoggle="" onClick={() => ((lastComposer = me.current), setClipOpen((o) => !o))} />
+      )}
       {lead && !dict.rec && lead}
     </>
   );
@@ -585,7 +612,7 @@ export function Composer({
         {stacked ? (
           <>
             {field}
-            <div className="rd-cbar">
+            <div className="rd-cbar" ref={barRef}>
               <div className="rd-cbar-l">{left}</div>
               <div className="rd-cbar-r">{right}</div>
             </div>
@@ -601,6 +628,47 @@ export function Composer({
       <div className="rd-meta">{dict.note ?? meta}</div>
     </form>
   );
+}
+
+/** Fits the composer's toolbar into its width without wrapping, one step at a time (classes on `.rd-cbar`):
+ *  1 `fit-m` the model pill keeps only its icon and chevron; 2 `fit-p` the project pill's name ends in … (never
+ *  under about 12 characters, "Ohne Projekt" never); 3 `fit-pi` the project pill keeps only folder and chevron.
+ *  Measured, not guessed: the pills' text depends on the project, the harness and the Mac app's clipboard button. */
+function useComposerFit(ref: { current: HTMLDivElement | null }, on: boolean) {
+  useLayoutEffect(() => {
+    const bar = ref.current;
+    if (!on || !bar) return;
+    const steps = ["fit-m", "fit-p", "fit-pi"];
+    const l = bar.firstElementChild as HTMLElement | null;
+    const r = bar.lastElementChild as HTMLElement | null;
+    let busy = false;
+    const fit = () => {
+      if (busy || !l || !r) return;
+      busy = true;
+      bar.classList.remove(...steps);
+      // The left group shrinks to the room the right group (fixed size) leaves; it fits when its controls side by
+      // side (with their gaps) are no wider. Measured on the controls, not scrollWidth: the round buttons' hit areas
+      // and the + menu (absolute) reach past them.
+      const fits = () => {
+        const kids = Array.from(l.children) as HTMLElement[];
+        const gap = parseFloat(getComputedStyle(l).columnGap) || 0;
+        const need = kids.reduce((n, k) => n + k.getBoundingClientRect().width, 0) + gap * Math.max(0, kids.length - 1);
+        return need <= l.getBoundingClientRect().width + 0.5;
+      };
+      for (const st of steps) {
+        if (fits()) break;
+        bar.classList.add(st);
+      }
+      busy = false;
+    };
+    fit();
+    const ro = new ResizeObserver(fit);
+    ro.observe(bar);
+    // a picked project or harness changes a pill's text: fit again (our own class changes are attributes, not watched)
+    const mo = new MutationObserver(fit);
+    mo.observe(bar, { childList: true, subtree: true, characterData: true });
+    return () => (ro.disconnect(), mo.disconnect());
+  }, [on]);
 }
 
 /** The composer that started the running GPT Live conversation (its panel shows there). */

@@ -1130,9 +1130,9 @@ body.shell-mac .rd .rd-ses-h :is(button, a, input) {
 .rd .rd-sc-row .rd-t3b {
   margin-right: 0;
 }
-/* Every picker pill in a composer (project, Hermes/T3, Fokus' recipient): one style. 28 high (smaller than the
-   round 30px buttons, so the text field keeps the weight), 12px text in --ink2 on a quiet fill, a chevron where a
-   menu opens. A long name ends in … (the left group shrinks it, see components.css .rd-cbar). */
+/* Every picker pill in a composer (project, Hermes/T3, Fokus' recipient): one style. 30 high like every control
+   beside it, 12px text in --ink2 on a quiet fill, icon first, a chevron where a menu opens. A long name ends in …
+   (see components.css .rd-cbar and useComposerFit). */
 .rd .rd-hpick-w {
   position: relative;
   display: inline-flex;
@@ -1145,12 +1145,12 @@ body.shell-mac .rd .rd-ses-h :is(button, a, input) {
 .rd .rd-hpick {
   display: inline-flex;
   align-items: center;
-  gap: var(--s1);
+  gap: 6px;
   flex: none;
   max-width: 100%;
   min-width: 0;
-  height: var(--h-sm);
-  padding: 0 10px;
+  height: var(--h);
+  padding: 0 var(--s2);
   border-radius: var(--r-full);
   font-size: var(--t-meta);
   color: var(--ink2);
