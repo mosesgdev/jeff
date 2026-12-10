@@ -244,7 +244,7 @@ Use only what `ui.tsx` exports. Their rules:
 | **Chip** | Filters and quick asks. Only where they fit the item's kind. |
 | **Tag** | Bereich or meta label with swatch; harness and model only inside a session. |
 | **Field** | Labels above or as placeholder; focus draws a 1px ink ring on the container. |
-| **Composer** | One shape everywhere: 40px pill, field, mic (voice input), round send. No other composer. |
+| **Composer** | One shape everywhere: 40px pill, field, mic (voice input), round send. No other composer. With pickers it takes two rows: the field on top, below one toolbar in two groups. Left: `+` (attach), clipboard, project pill. Right: model pill (Hermes/T3), mic, send. Send always sits bottom right. The toolbar never wraps. The right group keeps its size. The left group shrinks: the project name ends in …, and under 260px only the folder and chevron stay. Every picker is the same pill (28px, 12px `--ink2` on 6% ink, chevron when a menu opens). Icon, placeholder and first control share one left edge. Icons and placeholder use `--ink2` (icons ≥ 3:1, text ≥ 4.5:1). Send is a dimmed grey disc and not clickable while there is no text, attachment or quote. The placeholder names the recipient ("Nachricht an Jeff", "· Projekt" only when one is picked). Styles: `components.css` (`.rd-pill`, `.rd-cbar`) and `views.css` (`.rd-hpick`). |
 | **Card** | Head (layer logo, title, area line, time), body (the prepared content), foot (main action, then Später, Erledigt as icons). Done cards fold into one line with the outcome. |
 | **Row** | Logo or avatar tile, title, area line under it, optional right meta. Selected = `--sel`. |
 | **Status** | `Dot` grey Ruhe · `WorkDot` in Bereich colour, pulsing, Läuft · blue Braucht dich · green Fertig. |

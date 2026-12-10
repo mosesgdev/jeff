@@ -1209,6 +1209,10 @@ body.rd-on .rd .mo-text .buzzpill.mention.me {
   padding: 4px 2px 0;
   border-top: 1px solid var(--hair);
 }
+/* the mail composer's icons (attach, Jeff draft, discard) read as controls: --ink2, ≥ 3:1 like every composer */
+.rd .mo-cfoot > .rd-ib {
+  color: var(--ink2);
+}
 .rd .mo-cfoot > .rd-btn {
   margin-right: 6px;
 }

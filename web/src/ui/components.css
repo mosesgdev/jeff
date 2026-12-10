@@ -381,23 +381,6 @@
   width: 100%;
   container: composer / inline-size;
 }
-/* Narrow (a sidebar beside an open session): the text gets its own row, the controls sit below it, so a
-   picker never covers the placeholder. */
-@container composer (max-width: 440px) {
-  .rd .rd-pill {
-    flex-wrap: wrap;
-    row-gap: 2px;
-  }
-  .rd .rd-cw .rd-pill > :is(input, textarea) {
-    order: -1;
-    flex: 1 1 100%;
-    padding-right: 9px;
-  }
-  /* what follows the text (picker, mic, send) moves right; plus and clipboard stay left */
-  .rd .rd-cw .rd-pill > :is(input, textarea) + * {
-    margin-left: auto;
-  }
-}
 .rd .rd-pill {
   min-height: var(--h-comp);
   /* concentric with the round 30px buttons inside: 15px + 5px padding */
@@ -437,6 +420,53 @@
 }
 .rd .rd-pill > .rd-ib {
   margin-right: 0;
+}
+/* Icons in the composer read as controls: --ink2 (≥ 3:1 on the field in light and dark), the placeholder too
+   (≥ 4.5:1); --ink3 fell under 3:1 on the grey field. */
+.rd .rd-pill :is(.rd-ib, .rd-mic) {
+  color: var(--ink2);
+}
+.rd .rd-pill :is(input, textarea)::placeholder {
+  color: var(--ink2);
+}
+/* With pickers: two rows, the field on top, one toolbar below in two groups. The toolbar never wraps: the left
+   group (attach, clipboard, project) shrinks (project name in …, then icon only), the right group (model, mic,
+   send) keeps its size, so send stays bottom right. Icon, text and first pill share one left edge (14px). */
+.rd .rd-pill.stack {
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--s1);
+  padding: 6px;
+}
+.rd .rd-pill.stack > :is(input, textarea, .rd-vrec) {
+  flex: none;
+  padding: 5px 8px;
+}
+.rd .rd-cbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s2);
+  min-width: 0;
+}
+.rd .rd-cbar-l,
+.rd .rd-cbar-r {
+  display: flex;
+  align-items: center;
+  gap: var(--s1);
+  min-width: 0;
+}
+.rd .rd-cbar-l {
+  flex: 0 1 auto;
+}
+.rd .rd-cbar-r {
+  flex: none;
+}
+@container composer (max-width: 260px) {
+  /* little room: the project pill drops its name and keeps folder and chevron */
+  .rd .rd-cbar-l .rd-hpick-w.shrink .rd-hpick-t {
+    display: none;
+  }
 }
 .rd .rd-pill .rd-tag.mono {
   align-self: center;
@@ -480,8 +510,10 @@
 .rd .rd-send:active:not(:disabled) {
   scale: 0.96;
 }
+/* nothing to send: a quiet grey disc, not the black one, and no pointer */
 .rd .rd-send:disabled {
-  opacity: 0.35;
+  background: color-mix(in srgb, var(--ink) 10%, transparent);
+  color: var(--ink3);
   cursor: default;
 }
 .rd .rd-mic {

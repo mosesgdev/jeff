@@ -503,7 +503,7 @@ export function Bereich({ area, areas, sessions, agent, fromEingang, onSession, 
       )}
       <input ref={fileIn} type="file" multiple hidden onChange={(e) => (e.target.files && addFiles(Array.from(e.target.files)), (e.target.value = ""))} />
       <Composer
-        placeholder={t3 ? `Auftrag für T3 in ${areas.find((a) => a.id === t3)?.repo}` : `Schreib ${agent} in ${fp?.name ?? area.name}`}
+        placeholder={t3 ? `Auftrag für T3 in ${areas.find((a) => a.id === t3)?.repo ?? "eigenem Ordner"}` : `Nachricht an ${agent}${!overview && projectName(pick) ? ` · ${projectName(pick)}` : ""}`}
         value={text}
         onChange={(v) => (setText(v), !t3 && /^\/t3\s/i.test(v) && (overview ? t3Areas.length === 1 : !!area.repo) && (setT3(overview ? t3Areas[0].id : area.id), setText(v.replace(/^\/t3\s/i, ""))))}
         multiline
@@ -534,14 +534,8 @@ export function Bereich({ area, areas, sessions, agent, fromEingang, onSession, 
             </div>
           )
         }
-        tool={
-          overview || area.repo || projects.length || pj?.vault ? (
-            <>
-              {!overview && (projects.length > 0 || !!pj?.vault) && <ProjectPick projects={pickable(projects, pick)} value={pick} onChange={setPick} onCreate={pj?.vault ? (t) => newProject(area.id, t) : undefined} />}
-              {(overview || area.repo) && <HarnessPick areas={overview ? t3Areas : [area]} scratch={overview} value={t3} onChange={setT3} />}
-            </>
-          ) : undefined
-        }
+        lead={!overview && (projects.length > 0 || !!pj?.vault) ? <ProjectPick projects={pickable(projects, pick)} value={pick} onChange={setPick} onCreate={pj?.vault ? (t) => newProject(area.id, t) : undefined} /> : undefined}
+        tool={overview || area.repo ? <HarnessPick areas={overview ? t3Areas : [area]} scratch={overview} value={t3} onChange={setT3} /> : undefined}
       />
     </div>
   );
@@ -609,17 +603,11 @@ function HarnessPick({ areas, scratch, value, onChange }: { areas: AreaLook[]; s
   const p = usePop();
   const cur = areas.find((a) => a.id === value);
   const label = value === SCRATCH ? "T3 · No project" : cur ? `T3 · ${cur.repo}` : "Hermes";
-  if (areas.length === 1 && !scratch)
-    return (
-      <button type="button" className={cx("rd-hpick", value && "t3")} onClick={() => onChange(value ? null : areas[0].id)} data-tip={value ? "Zurück zu Hermes" : `In T3 starten (${areas[0].repo})`} aria-pressed={!!value}>
-        {label}
-      </button>
-    );
   const pick = (v: string | null) => (onChange(v), p.setOpen(false));
   return (
-    <span ref={p.ref} style={{ position: "relative" }}>
-      <button type="button" className={cx("rd-hpick", value && "t3")} onClick={() => p.setOpen(!p.open)} aria-expanded={p.open}>
-        {label}
+    <span ref={p.ref} className="rd-hpick-w">
+      <button type="button" className={cx("rd-hpick", value && "t3")} onClick={() => p.setOpen(!p.open)} aria-haspopup="menu" aria-expanded={p.open} data-tip="Wo die Session läuft">
+        <span className="rd-hpick-t">{label}</span>
         <Icon name="down" size={11} />
       </button>
       {p.node(
@@ -670,10 +658,10 @@ function ProjectPick({ projects, value, onChange, onCreate }: { projects: Projec
   const cur = projects.find((x) => x.id === value) ?? (made?.id === value ? made : undefined);
   const pick = (v: string | null) => (onChange(v), p.setOpen(false));
   return (
-    <span ref={p.ref} style={{ position: "relative" }}>
-      <button type="button" className="rd-hpick" onClick={() => p.setOpen(!p.open)} aria-expanded={p.open} data-tip="Projekt der neuen Session">
+    <span ref={p.ref} className="rd-hpick-w shrink">
+      <button type="button" className="rd-hpick" onClick={() => p.setOpen(!p.open)} aria-haspopup="menu" aria-expanded={p.open} aria-label={`Projekt: ${cur ? cur.name : "Ohne Projekt"}`} data-tip="Projekt der neuen Session">
         <Icon name="folder" size={12} />
-        <span className="rd-tr" style={{ maxWidth: 140 }}>{cur ? cur.name : "Ohne Projekt"}</span>
+        <span className="rd-hpick-t">{cur ? cur.name : "Ohne Projekt"}</span>
         <Icon name="down" size={11} />
       </button>
       {p.node(

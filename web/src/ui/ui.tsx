@@ -374,7 +374,9 @@ function RecTime({ t0 }: { t0: number }) {
   );
 }
 
-/** Every composer: field, voice input, send. Same shape everywhere (40 high, radius 20). */
+/** Every composer: field, voice input, send. Same shape everywhere (40 high, radius 20). With pickers (`lead`,
+ *  `tool`) it takes two rows: the field on top, below one toolbar in two groups (left: attach, clipboard, `lead`;
+ *  right: `tool`, mic, send), never wrapping; send always sits bottom right. DESIGN.md "Composer". */
 export function Composer({
   placeholder,
   value,
@@ -396,6 +398,7 @@ export function Composer({
   canSend,
   stop,
   tool,
+  lead,
   live,
 }: {
   placeholder: string;
@@ -421,8 +424,10 @@ export function Composer({
   canSend?: boolean;
   /** While the agent works and the field is empty: the send button stops it. */
   stop?: () => void;
-  /** A control inside the pill, before the mic (the Hermes/T3 switch). */
+  /** A control inside the pill, before the mic (the Hermes/T3 switch): the toolbar's right group. */
   tool?: ReactNode;
+  /** Pickers in the toolbar's left group, after attach (the project). They shrink first (ellipsis, then icon only). */
+  lead?: ReactNode;
   /** GPT Live from this composer: what Alex says goes to Jeff through `ask` (lib/gptlive.ts). */
   live?: { ask: (text: string) => Promise<string>; session?: string | null; context?: string };
 }) {
@@ -500,7 +505,56 @@ export function Composer({
         }
       : undefined,
   };
-  const stopping = !!stop && !value.trim() && !canSend && !quotes.length;
+  const empty = !value.trim() && !canSend && !quotes.length;
+  const stopping = !!stop && empty;
+  const stacked = !!(lead || tool);
+  const left = (
+    <>
+      {attach && <IconButton icon="plus" label="Datei anhängen" round onClick={attach} />}
+      {clip && !dict.rec && <IconButton icon="clipboard" label="Zwischenablage-Verlauf (⌘⇧V)" round on={clipOpen} data-cliptoggle="" onClick={() => ((lastComposer = me.current), setClipOpen((o) => !o))} />}
+      {lead && !dict.rec && lead}
+    </>
+  );
+  const field = dict.rec ? (
+    <span className="rd-vrec" role="status">
+      <span className="rd-vmeter" aria-hidden="true">
+        <i />
+        <i />
+        <i />
+        <i />
+        <i />
+      </span>
+      <RecTime t0={dict.rec.t0} />
+    </span>
+  ) : multiline ? (
+    <textarea rows={1} {...common} />
+  ) : (
+    <input {...common} />
+  );
+  const right = (
+    <>
+      {chip && !dict.rec && <span className="rd-tag mono">{chip}</span>}
+      {tool && !dict.rec && tool}
+      {live && !dict.rec && (
+        <button
+          type="button"
+          className={cx("rd-mic", "rd-livebtn", liveHere && "on")}
+          aria-label={liveHere ? "GPT Live beenden" : "GPT Live: mit Jeff sprechen"}
+          data-tip={liveHere ? "GPT Live beenden" : "GPT Live: mit Jeff sprechen"}
+          onClick={() => (liveHere ? stopLive() : ((liveOwner = cid), void startLive(live)))}
+        >
+          <Icon name="wave" size={15} />
+        </button>
+      )}
+      <button type="button" className="rd-mic" aria-label={dict.rec ? "Aufnahme beenden" : "Diktieren"} data-tip={dict.rec ? "Aufnahme beenden" : "Diktieren"} onClick={() => (dict.rec ? dict.stop(true) : dict.start())}>
+        <IconSwap on={!!dict.rec} a={<Icon name="stop" size={14} />} b={<Icon name="mic" size={14} />} />
+      </button>
+      {/* dimmed and not clickable while there is nothing to send (no text, attachment or quote) */}
+      <button type="submit" className="rd-send" aria-label={stopping ? "Stoppen" : "Senden"} data-tip={stopping ? "Stoppen" : undefined} disabled={disabled || (empty && !stopping && !dict.rec)}>
+        {stopping ? <Icon name="stop" size={12} /> : <Icon name="up" size={14} stroke={1.8} />}
+      </button>
+    </>
+  );
   return (
     <form
       className={cx("rd-cw", className)}
@@ -527,44 +581,22 @@ export function Composer({
       {liveHere && liveNow && <LiveView s={liveNow} />}
       {above}
       {clip && clipOpen && <ClipPicker api={clip} canFiles={!!onFiles} onClose={() => (setClipOpen(false), ref.current?.focus())} onText={insert} onFiles={takeFiles} />}
-      <div className={cx("rd-pill", lift && "lift", dict.rec && "rec", pillClass)}>
-        {attach && <IconButton icon="plus" label="Anhängen" round onClick={attach} />}
-        {clip && !dict.rec && <IconButton icon="clipboard" label="Zwischenablage (⌘⇧V)" round on={clipOpen} data-cliptoggle="" onClick={() => ((lastComposer = me.current), setClipOpen((o) => !o))} />}
-        {dict.rec ? (
-          <span className="rd-vrec" role="status">
-            <span className="rd-vmeter" aria-hidden="true">
-              <i />
-              <i />
-              <i />
-              <i />
-              <i />
-            </span>
-            <RecTime t0={dict.rec.t0} />
-          </span>
-        ) : multiline ? (
-          <textarea rows={1} {...common} />
+      <div className={cx("rd-pill", lift && "lift", dict.rec && "rec", stacked && "stack", pillClass)}>
+        {stacked ? (
+          <>
+            {field}
+            <div className="rd-cbar">
+              <div className="rd-cbar-l">{left}</div>
+              <div className="rd-cbar-r">{right}</div>
+            </div>
+          </>
         ) : (
-          <input {...common} />
+          <>
+            {left}
+            {field}
+            {right}
+          </>
         )}
-        {chip && !dict.rec && <span className="rd-tag mono">{chip}</span>}
-        {tool && !dict.rec && tool}
-        {live && !dict.rec && (
-          <button
-            type="button"
-            className={cx("rd-mic", "rd-livebtn", liveHere && "on")}
-            aria-label={liveHere ? "GPT Live beenden" : "GPT Live: mit Jeff sprechen"}
-            data-tip={liveHere ? "GPT Live beenden" : "GPT Live: mit Jeff sprechen"}
-            onClick={() => (liveHere ? stopLive() : ((liveOwner = cid), void startLive(live)))}
-          >
-            <Icon name="wave" size={15} />
-          </button>
-        )}
-        <button type="button" className="rd-mic" aria-label={dict.rec ? "Aufnahme beenden" : "Diktieren"} data-tip={dict.rec ? "Aufnahme beenden" : "Diktieren"} onClick={() => (dict.rec ? dict.stop(true) : dict.start())}>
-          <IconSwap on={!!dict.rec} a={<Icon name="stop" size={14} />} b={<Icon name="mic" size={14} />} />
-        </button>
-        <button type="submit" className="rd-send" aria-label={stopping ? "Stoppen" : "Senden"} data-tip={stopping ? "Stoppen" : undefined} disabled={disabled}>
-          {stopping ? <Icon name="stop" size={12} /> : <Icon name="up" size={14} stroke={1.8} />}
-        </button>
       </div>
       <div className="rd-meta">{dict.note ?? meta}</div>
     </form>

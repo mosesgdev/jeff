@@ -1130,22 +1130,45 @@ body.shell-mac .rd .rd-ses-h :is(button, a, input) {
 .rd .rd-sc-row .rd-t3b {
   margin-right: 0;
 }
+/* Every picker pill in a composer (project, Hermes/T3, Fokus' recipient): one style. 28 high (smaller than the
+   round 30px buttons, so the text field keeps the weight), 12px text in --ink2 on a quiet fill, a chevron where a
+   menu opens. A long name ends in … (the left group shrinks it, see components.css .rd-cbar). */
+.rd .rd-hpick-w {
+  position: relative;
+  display: inline-flex;
+  min-width: 0;
+  flex: none;
+}
+.rd .rd-hpick-w.shrink {
+  flex: 0 1 auto;
+}
 .rd .rd-hpick {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: var(--s1);
   flex: none;
-  /* same height and shape as the round mic/send buttons beside it; a quiet fill instead of a ring */
-  height: var(--h);
-  padding: 0 11px;
-  border-radius: 999px;
-  font-size: 12.5px;
+  max-width: 100%;
+  min-width: 0;
+  height: var(--h-sm);
+  padding: 0 10px;
+  border-radius: var(--r-full);
+  font-size: var(--t-meta);
   color: var(--ink2);
-  background: color-mix(in srgb, var(--ink) 5%, transparent);
+  background: color-mix(in srgb, var(--ink) 6%, transparent);
   transition:
     background-color var(--d1),
     color var(--d1),
     scale var(--d1) var(--ease);
+}
+.rd .rd-hpick > .rd-ico {
+  flex: none;
+}
+.rd .rd-hpick-t {
+  min-width: 0;
+  max-width: 180px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .rd .rd-hpick:active {
   scale: 0.96;
