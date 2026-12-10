@@ -57,10 +57,11 @@ export function sessionMenu(s: Session, o: { areas: AreaLook[]; projects?: Proje
     s.archived
       ? { label: "Aus dem Archiv holen", icon: "archive", run: () => void archiveSession(s.id, false).catch(fail) }
       : { label: "Archivieren", icon: "archive", run: () => void archiveSession(s.id).then(() => info(`„${s.title}“ ist archiviert.`)).catch(fail) },
-    ...(o.projects?.length
+    // With a vault folder the block shows even before the first project: "Ohne Projekt" and "Neues Projekt …".
+    ...(o.projects?.length || o.canAdd
       ? [
           { heading: "Projekt" } as CtxItem,
-          ...o.projects.map((p) => ({ label: p.name, icon: (s.project === p.id ? "check" : "folder") as IconName, run: () => void setSessionProject(s.id, p.id).then(() => info(`In ${p.name}.`)).catch(fail) })),
+          ...(o.projects ?? []).map((p) => ({ label: p.name, icon: (s.project === p.id ? "check" : "folder") as IconName, run: () => void setSessionProject(s.id, p.id).then(() => info(`In ${p.name}.`)).catch(fail) })),
           { label: "Ohne Projekt", icon: (!s.project ? "check" : undefined) as IconName | undefined, run: () => void setSessionProject(s.id, null).catch(fail) },
           ...(o.canAdd
             ? [
@@ -484,9 +485,9 @@ export function Bereich({ area, areas, sessions, agent, fromEingang, onSession, 
           )
         }
         tool={
-          overview || area.repo || projects.length ? (
+          overview || area.repo || projects.length || pj?.vault ? (
             <>
-              {!overview && projects.length > 0 && <ProjectPick projects={projects} value={pick} onChange={setPick} onCreate={pj?.vault ? (t) => newProject(area.id, t) : undefined} />}
+              {!overview && (projects.length > 0 || !!pj?.vault) && <ProjectPick projects={projects} value={pick} onChange={setPick} onCreate={pj?.vault ? (t) => newProject(area.id, t) : undefined} />}
               {(overview || area.repo) && <HarnessPick areas={overview ? t3Areas : [area]} scratch={overview} value={t3} onChange={setT3} />}
             </>
           ) : undefined
@@ -639,7 +640,7 @@ function ProjectPick({ projects, value, onChange, onCreate }: { projects: Projec
                 <span className="rd-hcheck">{value === x.id && <Icon name="check" size={13} />}</span>
               </MenuItem>
             ))}
-            <div className="rd-sep" role="separator" />
+            {projects.length > 0 && <div className="rd-sep" role="separator" />}
             <MenuItem className="rd-hrow" onClick={() => pick(null)} aria-checked={!value}>
               <span className="rd-hlogo" />
               <span className="rd-hname">Ohne Projekt</span>
