@@ -199,6 +199,11 @@ session (the orchestrator) starts a T3 run (the worker) with the plugin tool `je
   the parent as its next message (`reportToParent`, after a short wait so T3's full last words are there).
   The orchestrator checks it against its brief and tells Alex what stands. Nothing goes to Buzz; there is
   no channel to choose, so agents never ask where to report.
+- **The orchestrator closes its own children.** After checking a child's result against its brief, the
+  orchestrator calls `jeff_session_close` (`POST /api/agent/sessions/:id/close`, optional `note`). It goes
+  through the same `closeSession` as Alex's "Erledigt": done + `closedAt`, and a T3 child is settled in T3
+  (`T3Harness.act`). A child still running or waiting for a decision is refused (409) unless `force: true`,
+  which stops it first. A follow-up with `jeff_session_send` opens a closed child again and unsettles it in T3.
 - **Eingang:** a child's answers and failures don't make cards (they belong to the orchestrator). A
   decision a child waits for does, because that is Alex's.
 - **UI:** children sit indented under their parent in the Bereich; the session view shows "Gestartet von"

@@ -195,6 +195,12 @@ The Bento rule: by default only chat and composer. The terminal slides in from t
 quarter; the browser opens beside the chat and narrows it; subagents, files and earlier sessions show in the side column. Each pane
 can be closed, and the terminal says which machine it runs on.
 
+**Unter-Sessions.** A session can hand work to sub-sessions it starts (its orchestrator role); their
+results come back to it, not to Alex. Once the orchestrator has checked a result against its task and
+nothing is left to do or for Alex to decide, it closes the sub-session itself, the same as Alex's
+"Erledigt"; a T3 sub-session is then settled in T3 too. It never closes one that is still working or
+waiting on Alex.
+
 **New room (planned).** Alex tells Jeff "wir arbeiten an etwas Neuem", and the whole Bereich is set
 up: name, colour, folder, agent context, the team's Buzz channel to read from. One conversation, not
 a settings form. The channel is for reading; sessions never post there (see "Sessions are private").

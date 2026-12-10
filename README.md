@@ -29,6 +29,9 @@ Everything that belongs to one person's setup lives outside the repo, in gitigno
 | `~/.config/t3-agent/jeff.env` | Optional, on the T3 machine: `JEFF_OP_ACCOUNT` / `JEFF_OP_VAULT` for filing secrets in 1Password. |
 | `web/public/brand/*` | Logos for areas and communities (only `jeff.png` is in the repo). |
 
+Hermes gets Jeff's tools (start, follow, answer and close sub-sessions; read WhatsApp) from the plugin
+`hermes-plugin/jeff`; see "Sub-sessions" in `docs/ARCHITECTURE.md`.
+
 launchd jobs: `deploy/*.plist` are templates (`__HOME__`, `__REPO__`, `__NODE__`, `__WA_DATA__`);
 `scripts/install-launchd.sh` renders and loads them.
 

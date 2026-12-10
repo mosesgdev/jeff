@@ -96,6 +96,24 @@ SCHEMAS = {
         "description": "Send a follow-up or an answer to one of this session's sub-sessions (its next turn). Its next answer comes back here by itself.",
         "parameters": {"type": "object", "properties": {"session": {"type": "string"}, "text": {"type": "string", "description": "what to tell it, self-contained"}}, "required": ["session", "text"]},
     },
+    "jeff_session_close": {
+        "name": "jeff_session_close",
+        "description": (
+            "Close one of this session's sub-sessions yourself once you have checked its result against the task "
+            "and it is complete. A T3 sub-session is then also settled in T3 (same as Alex clicking 'Erledigt' in Jeff). "
+            "Do NOT close while follow-up work is open or Alex still has to decide something (approval, PR, merge, deploy). "
+            "A running or waiting sub-session is refused unless force is true (force stops a running turn)."
+        ),
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "session": {"type": "string", "description": "the sub-session id (e.g. t3-mac~…)"},
+                "note": {"type": "string", "description": "optional short closing reason, German, one line"},
+                "force": {"type": "boolean", "description": "close even while running or waiting (stops it); default false"},
+            },
+            "required": ["session"],
+        },
+    },
     "jeff_whatsapp_chats": {
         "name": "jeff_whatsapp_chats",
         "description": "Find Alex' WhatsApp chats by name, number or group name (newest first). Read-only; Alex sends from Jeff himself.",
@@ -146,6 +164,17 @@ def jeff_session_send(args: dict, **kwargs) -> str:
     return _out(_call("POST", f"/api/agent/sessions/{sid}/send", {"caller": caller, "text": args.get("text", "")}))
 
 
+def jeff_session_close(args: dict, **kwargs) -> str:
+    caller = _caller(kwargs)
+    if not caller:
+        return NO_SESSION
+    sid = urllib.parse.quote(str(args.get("session", "")), safe="")
+    body = {"caller": caller, "force": args.get("force") is True}
+    if args.get("note"):
+        body["note"] = str(args["note"])
+    return _out(_call("POST", f"/api/agent/sessions/{sid}/close", body))
+
+
 def jeff_whatsapp_chats(args: dict, **kwargs) -> str:
     q = {"q": args.get("query") or "", "limit": str(args.get("limit") or 20)}
     return _out(_call("GET", "/api/agent/wa/chats?" + urllib.parse.urlencode(q), timeout=30))
@@ -162,6 +191,7 @@ HANDLERS = {
     "jeff_sessions": jeff_sessions,
     "jeff_session_status": jeff_session_status,
     "jeff_session_send": jeff_session_send,
+    "jeff_session_close": jeff_session_close,
     "jeff_whatsapp_chats": jeff_whatsapp_chats,
     "jeff_whatsapp_read": jeff_whatsapp_read,
 }

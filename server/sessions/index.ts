@@ -201,7 +201,12 @@ export function setParent(id: string, parent: string | null) {
 /** A turn was handed to a session from outside the page (an agent's follow-up). */
 export function markRunning(id: string) {
   const s = file.value.sessions[id];
-  if (s) update(s.harness, s.native, { state: "running" });
+  if (!s) return;
+  const closed = s.state === "done" && !!s.closedAt;
+  update(s.harness, s.native, { state: "running" });
+  // A follow-up to a closed child opens it again, in T3 too (as "Wieder öffnen"), so T3's "settled" does not
+  // close it again at the end of the turn.
+  if (closed) mirror(s, { type: "unsettle" });
 }
 
 /** What a harness reports (a turn ended, a question, an error). A session Alex closed stays closed: a late
@@ -589,6 +594,20 @@ export function backfillTitles(plan: { id: string; old: string; title: string }[
   return results;
 }
 
+/** Closes a session: a running turn is stopped, it becomes done (closedAt), and a T3 thread is settled in T3
+ *  too. Alex's "Erledigt" and an orchestrator closing its own child (agent.ts) both go through here. With
+ *  unlessAsking it stays open while its last answer asks Alex something. `note`: a short reason, shown as the
+ *  session's status line (a later T3 status refresh may replace it with the PR line again). */
+export async function closeSession(id: string, o: { unlessAsking?: boolean; note?: string } = {}) {
+  const { s, h } = byId(id);
+  if (staysOpen(s, !!o.unlessAsking)) return s;
+  if (s.state === "running") await h.stop(s.native).catch(() => {});
+  const note = o.note?.trim().replace(/\s+/g, " ").slice(0, 200);
+  update(s.harness, s.native, { state: "done", closedAt: Date.now(), ...(note ? { note } : {}) });
+  mirror(s, { type: "settle" });
+  return file.value.sessions[s.id];
+}
+
 /** A session and its harness (404 when Jeff does not know it). */
 export function byId(id: string) {
   const s = file.value.sessions[id];
@@ -701,14 +720,7 @@ export function sessionRoutes() {
 
   /** Alex closes a session ("Erledigt"): only now is it done. A new message opens it again. With
    *  ?unlessAsking=1 (putting its Eingang card away) it stays open while Jeff's last answer asks Alex something. */
-  route("POST", "/api/sessions/:id/close", async (req) => {
-    const { s, h } = byId(req.params.id);
-    if (staysOpen(s, !!req.query.get("unlessAsking"))) return s;
-    if (s.state === "running") await h.stop(s.native).catch(() => {});
-    update(s.harness, s.native, { state: "done", closedAt: Date.now() });
-    mirror(s, { type: "settle" });
-    return file.value.sessions[s.id];
-  });
+  route("POST", "/api/sessions/:id/close", async (req) => closeSession(req.params.id, { unlessAsking: !!req.query.get("unlessAsking") }));
 
   route("POST", "/api/sessions/:id/stop", async (req) => {
     const { s, h } = byId(req.params.id);

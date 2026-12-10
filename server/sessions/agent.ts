@@ -9,7 +9,7 @@ import type { IncomingMessage } from "node:http";
 import { config, dataPath } from "../core/config.ts";
 import { HttpError, need, route } from "../core/http.ts";
 import { agentChats, agentMessages } from "../whatsapp/index.ts";
-import { adoptHermes, byId, markRunning, sessionList, startSession } from "./index.ts";
+import { adoptHermes, byId, closeSession, markRunning, sessionList, startSession } from "./index.ts";
 import { sessionKey, type SessionRecord } from "./types.ts";
 
 const TOKEN = dataPath("agent-token");
@@ -69,6 +69,17 @@ export function agentRoutes() {
     await h.send(s.native, need(b.text, "text"), s.area);
     markRunning(s.id);
     return { ok: true, id: s.id };
+  });
+
+  /** The orchestrator closes its own child after checking the result against its task (T3: settled in T3 too).
+   *  A child still working (running) or waiting for a decision is not closed unless force: true (then the
+   *  turn is stopped first). */
+  r("POST", "/api/agent/sessions/:id/close", async (req) => {
+    const b = await req.body();
+    const { s } = childOf(callerOf(b.caller), req.params.id);
+    if ((s.state === "running" || s.state === "waiting") && b.force !== true)
+      throw new HttpError(409, s.state === "running" ? "Die Unter-Session arbeitet noch. Erst das Ergebnis abwarten (oder force: true, dann wird sie gestoppt)." : "Die Unter-Session wartet auf eine Frage oder Freigabe. Erst beantworten (oder force: true).");
+    return brief(await closeSession(s.id, { note: typeof b.note === "string" ? b.note : undefined }));
   });
 
   r("GET", "/api/agent/wa/chats", (req) => agentChats(req.query.get("q") ?? "", Number(req.query.get("limit") ?? 20) || 20));
