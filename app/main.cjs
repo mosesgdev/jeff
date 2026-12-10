@@ -76,6 +76,34 @@ function editMenu() {
   };
 }
 
+// The app menu in German (macOS' own texts). "Jeff neu starten" restarts the whole process through the normal
+// quit path (before-quit/will-quit run, windows close as on ⌘Q); "Jeff neu laden" (Ansicht) only reloads the page.
+function appMenu() {
+  return {
+    label: app.name,
+    submenu: [
+      { role: "about", label: "Über Jeff" },
+      { type: "separator" },
+      {
+        label: "Jeff neu starten",
+        accelerator: "Alt+CmdOrCtrl+R",
+        click: () => {
+          app.relaunch();
+          app.quit();
+        },
+      },
+      { type: "separator" },
+      { role: "services", label: "Dienste" },
+      { type: "separator" },
+      { role: "hide", label: "Jeff ausblenden" },
+      { role: "hideOthers", label: "Andere ausblenden" },
+      { role: "unhide", label: "Alle einblenden" },
+      { type: "separator" },
+      { role: "quit", label: "Jeff beenden" },
+    ],
+  };
+}
+
 function handle(name, fn) {
   ipcMain.handle(name, (e, ...a) => (isApp(e) ? fn(e, ...a) : null));
 }
@@ -89,7 +117,7 @@ app.whenReady().then(() => {
   handle("shell:theme", (_e, mode) => (nativeTheme.themeSource = mode === "light" ? "light" : mode === "dark" ? "dark" : "system"));
   Menu.setApplicationMenu(
     Menu.buildFromTemplate([
-      { role: "appMenu" },
+      appMenu(),
       editMenu(),
       {
         label: "Ansicht",
