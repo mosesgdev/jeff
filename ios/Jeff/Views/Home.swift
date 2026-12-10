@@ -31,11 +31,17 @@ struct HomeView: View {
         }
       }
       .navigationDestination(for: String.self) { SessionView(id: $0) }
+      .navigationDestination(for: MeetingRow.self) { MeetingView(meeting: $0) }
     }
     .task {
       // Debug builds only: open one session the way "Zuletzt" does (to compare the ways in on screenshots).
       #if DEBUG
       if let id = UserDefaults.standard.string(forKey: "JeffOpenSession"), !id.isEmpty { path.append(id) }
+      // A Bereich (and one of its projects) as the pill would choose it.
+      if let a = UserDefaults.standard.string(forKey: "JeffOpenArea"), !a.isEmpty {
+        nav.area = a
+        nav.project = UserDefaults.standard.string(forKey: "JeffOpenProject").flatMap { $0.isEmpty ? nil : $0 }
+      }
       #endif
     }
     // The plus: in a Bereich a new session there, on the overview a new question to Jeff.

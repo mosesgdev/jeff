@@ -8,7 +8,9 @@ import SwiftUI
 /// Where the app stands: the tab, the chosen Bereich (nil = Alle), the open menu, the settings sheet.
 @MainActor @Observable final class AppNav {
   var tab = 0
-  var area: String?
+  var area: String? { didSet { if area != oldValue { project = nil } } }
+  /// The project the shown Bereich is narrowed to (nil = the whole Bereich); the plus starts the session there.
+  var project: String?
   var menu = false
   var settings = false
   /// Bumped by the plus (Home and a Bereich listen and open the composer they own).

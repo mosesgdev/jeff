@@ -1,83 +1,11 @@
-// A Bereich (its sessions, a composer that starts a new one there) and one session with its transcript.
+// Starting a session in a Bereich (composer with the project pick) and one session with its transcript.
+// The Bereich itself is Views/Bereich.swift.
 // Sessions are private: nothing here posts to Buzz.
 import PhotosUI
 import SwiftUI
 
-struct BereichView: View {
-  @Environment(Store.self) private var store
-  let areaId: String
-  /// Shown in place of Home's overview (the Bereich pill chose it): no back button, no title, no composer; the
-  /// frame's head and plus ("Neue Session in …") take their place.
-  var embedded = false
-  @State private var error: String?
-
-  @State private var showDone = false
-  @State private var showArchived = false
-
-  var area: Area? { store.area(areaId) }
-  private var all: [Session] { store.sessions.filter { $0.area == areaId } }
-  /// Like the Mac's Bereich: a session another one started sits under its parent, unless it waits for Alex.
-  private func nested(_ s: Session) -> Bool {
-    guard let p = s.parent, let parent = store.sessions.first(where: { $0.id == p }) else { return false }
-    return parent.archived != true && s.state != .waiting
-  }
-  var sessions: [Session] {
-    all.filter { $0.archived != true && !$0.finished && !nested($0) }
-      .sorted { ($0.needsYou ? 0 : $0.state == .running ? 1 : 2, -$0.updatedAt) < ($1.needsYou ? 0 : $1.state == .running ? 1 : 2, -$1.updatedAt) }
-  }
-  func kids(_ id: String) -> [Session] {
-    store.sessions.filter { $0.parent == id && $0.archived != true && $0.state != .waiting }.sorted { $0.updatedAt > $1.updatedAt }
-  }
-  var done: [Session] { all.filter { $0.archived != true && $0.finished && !nested($0) }.sorted { $0.updatedAt > $1.updatedAt } }
-  var archived: [Session] { all.filter { $0.archived == true }.sorted { $0.updatedAt > $1.updatedAt } }
-
-  var body: some View {
-    if embedded { list.refreshable { await store.refresh() } } else {
-      list
-        .safeAreaInset(edge: .top, spacing: 0) {
-          OverviewBar { BackButton() } trailing: { EmptyView() }
-        }
-        .buzzPage()
-        .safeAreaInset(edge: .bottom) {
-          NewSessionComposer(areaId: areaId) { self.error = $0 }
-        }
-    }
-  }
-
-  private var list: some View {
-    ScrollView {
-      LazyVStack(alignment: .leading, spacing: 0) {
-        if !embedded {
-          HStack(spacing: 12) {
-            if let area { AreaTile(area: area, size: 30) }
-            LargeTitle(text: area?.label ?? "Bereich")
-          }
-        }
-        if sessions.isEmpty { EmptyLine(text: "Hier läuft gerade nichts.") }
-        ForEach(sessions) { s in
-          NavigationLink(value: s.id) { SessionRow(session: s) }.buttonStyle(.plain)
-          ForEach(kids(s.id)) { k in
-            NavigationLink(value: k.id) { SessionRow(session: k, showPreview: false).padding(.leading, 24) }.buttonStyle(.plain)
-          }
-        }
-        if !done.isEmpty {
-          FoldTitle(text: "\(done.count) erledigt", open: $showDone)
-          if showDone { ForEach(done.prefix(60)) { s in NavigationLink(value: s.id) { SessionRow(session: s, showPreview: false) }.buttonStyle(.plain) } }
-        }
-        if !archived.isEmpty {
-          FoldTitle(text: "\(archived.count) archiviert", open: $showArchived)
-          if showArchived { ForEach(archived.prefix(60)) { s in NavigationLink(value: s.id) { SessionRow(session: s, showPreview: false) }.buttonStyle(.plain) } }
-        }
-        if let error { Text(error).font(T.meta).foregroundStyle(T.red).padding(.top, 12) }
-      }
-      .padding(.horizontal, T.pad).padding(.bottom, 24)
-    }
-    .scrollDismissesKeyboard(.interactively)
-  }
-}
-
-/// "Neue Session in <Bereich>": the composer that starts a session there (below a pushed Bereich, or in the
-/// plus's sheet when the Bereich is chosen in the pill).
+/// "Neue Session in <Bereich>": the composer that starts a session there (below a pushed Bereich, or on the
+/// plus's "Neue Session" screen), with the project pick above it once the Bereich has a vault folder or projects.
 struct NewSessionComposer: View {
   @Environment(Store.self) private var store
   let areaId: String
@@ -86,34 +14,101 @@ struct NewSessionComposer: View {
   var failed: (String?) -> Void = { _ in }
   /// Called with the new session's id (to open it).
   var opened: ((String) -> Void)? = nil
+  /// The project the pick starts on (the project the Bereich is narrowed to).
+  var project: String? = nil
   @State private var text = ""
   @State private var files: [Upload] = []
   @State private var busy = false
+  @State private var pick: String?
   @FocusState private var typing: Bool
 
-  init(areaId: String, autofocus: Bool = false, started: @escaping () -> Void = {}, failed: @escaping (String?) -> Void = { _ in }, opened: ((String) -> Void)? = nil) {
-    self.areaId = areaId; self.autofocus = autofocus; self.started = started; self.failed = failed; self.opened = opened
+  init(areaId: String, project: String? = nil, autofocus: Bool = false, started: @escaping () -> Void = {}, failed: @escaping (String?) -> Void = { _ in }, opened: ((String) -> Void)? = nil) {
+    self.areaId = areaId; self.project = project; self.autofocus = autofocus; self.started = started; self.failed = failed; self.opened = opened
+    _pick = State(initialValue: project)
   }
-  init(areaId: String, failed: @escaping (String?) -> Void) { self.init(areaId: areaId, autofocus: false, started: {}, failed: failed) }
+  init(areaId: String, project: String? = nil, failed: @escaping (String?) -> Void) { self.init(areaId: areaId, project: project, autofocus: false, started: {}, failed: failed) }
 
   var body: some View {
-    Composer(text: $text, placeholder: opened != nil ? "Aufgabe beschreiben" : "Neue Session in \(store.area(areaId)?.label ?? "diesem Bereich")", busy: busy, focus: $typing, files: $files) {
-      let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
-      let f = files
-      busy = true; failed(nil)
-      Task {
-        do {
-          let data = try await API.post("/api/sessions/start", ["area": areaId, "title": Chat.title(t, f), "prompt": t, "files": f.map(\.json)])
-          let made = try JSONDecoder().decode(Session.self, from: data)
-          store.upsert(made)
-          text = ""; files = []
-          started()
-          opened?(made.id)
-        } catch { failed(error.localizedDescription) }
-        busy = false
+    VStack(alignment: .leading, spacing: 0) {
+      ProjectPick(areaId: areaId, value: $pick, failed: failed)
+        .padding(.horizontal, T.composerSide + 4).padding(.bottom, 6)
+      Composer(text: $text, placeholder: opened != nil ? "Aufgabe beschreiben" : "Neue Session in \(store.project(areaId, pick)?.name ?? store.area(areaId)?.label ?? "diesem Bereich")", busy: busy, focus: $typing, files: $files) {
+        let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        let f = files
+        busy = true; failed(nil)
+        Task {
+          do {
+            var body: [String: any Sendable] = ["area": areaId, "title": Chat.title(t, f), "prompt": t, "files": f.map(\.json)]
+            if let pick { body["project"] = pick }
+            let data = try await API.post("/api/sessions/start", body)
+            let made = try JSONDecoder().decode(Session.self, from: data)
+            store.upsert(made)
+            text = ""; files = []
+            started()
+            opened?(made.id)
+          } catch { failed(error.localizedDescription) }
+          busy = false
+        }
       }
     }
+    .task { await store.loadProjects(areaId) }
     .task { if autofocus { try? await Task.sleep(for: .milliseconds(300)); typing = true } }
+    .onChange(of: project) { pick = project }
+  }
+}
+
+/// The project of the next session, a quiet capsule above the composer: the open projects, "Ohne Projekt" and,
+/// once the Bereich has a vault folder, "Neues Projekt" (also with 0 projects). Hidden without either.
+struct ProjectPick: View {
+  @Environment(Store.self) private var store
+  let areaId: String
+  @Binding var value: String?
+  var failed: (String?) -> Void = { _ in }
+  @State private var adding = false
+  @State private var name = ""
+  var body: some View {
+    if let pj = store.projects[areaId], pj.vault != nil || !pj.projects.isEmpty {
+      let cur = store.project(areaId, value)
+      Menu {
+        let ps = pj.pickable(value)
+        Section("Projekt") {
+          ForEach(ps) { p in
+            Button { value = p.id } label: {
+              if value == p.id { Label(p.closed != nil ? "\(p.name) · abgeschlossen" : p.name, systemImage: "checkmark") } else { Text(p.closed != nil ? "\(p.name) · abgeschlossen" : p.name) }
+            }
+          }
+          Button { value = nil } label: { if value == nil { Label("Ohne Projekt", systemImage: "checkmark") } else { Text("Ohne Projekt") } }
+        }
+        if pj.vault != nil {
+          Section { Button { name = ""; adding = true } label: { Label("Neues Projekt", systemImage: "plus") } }
+        }
+      } label: {
+        HStack(spacing: 5) {
+          Image(systemName: "folder").font(.system(size: 12, weight: .semibold))
+          Text(cur?.name ?? "Ohne Projekt").lineLimit(1)
+          Image(systemName: "chevron.up.chevron.down").font(.system(size: 9, weight: .semibold))
+        }
+        .font(.footnote.weight(.medium))
+        .foregroundStyle(T.ink)
+        .padding(.horizontal, 12).frame(height: 30)
+        .background(T.surface, in: Capsule())
+        .overlay(Capsule().stroke(T.ink.opacity(0.08), lineWidth: 1))
+      }
+      .accessibilityLabel("Projekt der neuen Session: \(cur?.name ?? "Ohne Projekt")")
+      .alert("Neues Projekt", isPresented: $adding) {
+        TextField("Name des Projekts", text: $name)
+        Button("Abbrechen", role: .cancel) {}
+        Button("Anlegen") {
+          let n = name.trimmingCharacters(in: .whitespacesAndNewlines)
+          guard !n.isEmpty else { return }
+          Task {
+            do { value = try await store.createProject(areaId, n).id } catch { failed(error.localizedDescription) }
+          }
+        }
+      } message: {
+        if let v = pj.vault { Text("Legt den Ordner \(v)/… mit einer context.md an.") }
+      }
+    }
   }
 }
 
@@ -121,14 +116,17 @@ struct NewSessionComposer: View {
 /// keyboard up); sending starts the session there and opens it in place of this screen.
 struct NewSessionView: View {
   @Environment(Store.self) private var store
+  @Environment(AppNav.self) private var nav
   let areaId: String
   let opened: (String) -> Void
   @State private var error: String?
   var body: some View {
     let area = store.area(areaId)
+    // The plus inside a project: the session starts there.
+    let project = nav.area == areaId ? nav.project : nil
     VStack(spacing: 10) {
       Spacer()
-      Text("Was soll in \(area?.label ?? "diesem Bereich") passieren?").font(T.title()).foregroundStyle(T.ink)
+      Text("Was soll in \(store.project(areaId, project)?.name ?? area?.label ?? "diesem Bereich") passieren?").font(T.title()).foregroundStyle(T.ink)
         .multilineTextAlignment(.center)
       Text("Jeff startet dafür eine neue Session.").font(T.ui).foregroundStyle(T.ink2)
       if let error { Text(error).font(T.meta).foregroundStyle(T.red) }
@@ -141,7 +139,7 @@ struct NewSessionView: View {
                  avatar: area.map { a in AnyView(GlyphAvatar(letter: String(a.label.prefix(1)), color: areaColor(a, in: store.config?.areas ?? []))) })
     }
     .safeAreaInset(edge: .bottom) {
-      NewSessionComposer(areaId: areaId, autofocus: true, started: {}, failed: { error = $0 }, opened: opened)
+      NewSessionComposer(areaId: areaId, project: project, autofocus: true, started: {}, failed: { error = $0 }, opened: opened)
     }
     .buzzChat()
   }
@@ -154,12 +152,15 @@ struct SessionRow: View {
   let session: Session
   var showArea = false
   var showPreview = true
+  /// The project chip (off where the list already is the project).
+  var showProject = true
   var body: some View {
     let area = store.area(session.area)
+    let project = showProject ? store.project(session.area, session.project)?.name : nil
     let place = showArea ? (area?.label ?? "Jeff") : nil
     let line = showPreview ? (session.preview.flatMap { $0.isEmpty ? nil : oneLine($0, 120) }) : nil
     let meta = [place, session.isT3 ? "T3" : nil, shortTime(session.updated)].compactMap { $0 }.joined(separator: " · ")
-    PlainRow(title: session.title, subtitle: line ?? meta, strong: session.needsYou || session.state == .running) {
+    PlainRow(title: session.title, subtitle: line ?? meta, strong: session.needsYou || session.state == .running, tag: project) {
       Group { if session.isT3 { T3Logo(size: 22) } else { JeffFace(size: 26) } }
         .accessibilityLabel(session.isT3 ? "T3 Code" : "Jeff")
     } trailing: {
@@ -195,6 +196,8 @@ struct SessionView: View {
   @FocusState private var typing: Bool
 
   @State private var actions = false
+  @State private var adding = false
+  @State private var newName = ""
 
   var body: some View {
     // One rule for every way in: a Jeff session without a Bereich is Jeff's chat (live Jeff in the head, the
@@ -204,13 +207,26 @@ struct SessionView: View {
     } else if let s = store.sessions.first(where: { $0.id == id }) {
       content(s)
         .chatHead {
-          ChatHeader(title: s.title, subtitle: store.area(s.area)?.label ?? (s.isT3 ? "T3 Code" : "Jeff"), avatar: AnyView(face(s))) {
+          ChatHeader(title: s.title, subtitle: subtitle(s), avatar: AnyView(face(s))) {
             RoundButton(icon: "ellipsis", label: "Mehr") { actions = true }
           }
         }
         .buzzChat()
         .sheet(isPresented: $actions) {
-          ActionSheet(title: s.harnessLabel, tiles: tiles(s))
+          let p = projectActions(s)
+          ActionSheet(title: s.harnessLabel, tiles: tiles(s), groups: [p], groupTitles: [p.isEmpty ? nil : "Projekt"])
+        }
+        .task(id: s.area) { if let a = s.area { await store.loadProjects(a) } }
+        .alert("Neues Projekt", isPresented: $adding) {
+          TextField("Name des Projekts", text: $newName)
+          Button("Abbrechen", role: .cancel) {}
+          Button("Anlegen") {
+            let n = newName.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !n.isEmpty, let a = s.area else { return }
+            run { let p = try await store.createProject(a, n); try await store.setProject(s, p.id) }
+          }
+        } message: {
+          if let v = s.area.flatMap({ store.projects[$0]?.vault }) { Text("Legt den Ordner \(v)/… mit einer context.md an und ordnet die Session zu.") }
         }
     } else {
       VStack { Text("Diese Session gibt es nicht mehr.").font(T.ui).foregroundStyle(T.ink2) }
@@ -225,6 +241,30 @@ struct SessionView: View {
     if s.isT3 { GlyphAvatar(image: "Logo-t3") }
     else if let a = store.area(s.area) { AreaTile(area: a, size: T.headerAvatar) }
     else { GlyphAvatar(jeff: true) }
+  }
+
+  /// "Bereich · Projekt" under the title.
+  private func subtitle(_ s: Session) -> String {
+    let place = store.area(s.area)?.label ?? (s.isT3 ? "T3 Code" : "Jeff")
+    return [place, store.project(s.area, s.project)?.name].compactMap { $0 }.joined(separator: " · ")
+  }
+
+  /// The session's project in the ••• sheet (as on the web's session menu): the open projects, "Ohne Projekt",
+  /// "Neues Projekt …"; shown once the Bereich has a vault folder, also with 0 projects.
+  private func projectActions(_ s: Session) -> [SheetAction] {
+    guard let a = s.area, let pj = store.projects[a], pj.vault != nil || !pj.projects.isEmpty else { return [] }
+    var out = pj.pickable(s.project).map { p in
+      SheetAction(icon: s.project == p.id ? "checkmark" : "folder", label: p.closed != nil ? "\(p.name) · abgeschlossen" : p.name) { run { try await store.setProject(s, p.id) } }
+    }
+    out.append(SheetAction(icon: s.project == nil ? "checkmark" : "tray", label: "Ohne Projekt") { run { try await store.setProject(s, nil) } })
+    if pj.vault != nil {
+      out.append(SheetAction(icon: "plus", label: "Neues Projekt …") {
+        newName = ""
+        // After the sheet is gone, so the alert has somewhere to show.
+        Task { try? await Task.sleep(for: .milliseconds(450)); adding = true }
+      })
+    }
+    return out
   }
 
   /// What the ••• sheet offers: only what a session already has (Anhalten, Erledigt).

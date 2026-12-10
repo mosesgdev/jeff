@@ -30,6 +30,8 @@ struct Session: Decodable, Identifiable, Hashable, Sendable {
   let preview: String?
   let archived: Bool?
   let parent: String?
+  /// The project inside its Bereich (the folder's name, server/projects); nil = "Ohne Projekt".
+  var project: String? = nil
   let answer: String?
   let closedAt: Double?
   let ask: SessionAsk?
@@ -53,6 +55,109 @@ struct SessionAsk: Decodable, Hashable, Sendable {
 }
 
 struct SessionList: Decodable, Sendable { let sessions: [Session] }
+
+/// A project inside a Bereich (server/projects): a folder with a context.md in the Bereich's vault folder.
+/// `closed`: when Alex closed it (Abschließen); it then leaves the list and the pickers, its sessions stay.
+struct Project: Decodable, Identifiable, Hashable, Sendable {
+  let id: String
+  let area: String
+  let name: String
+  let path: String
+  let updated: Double
+  var closed: Double? = nil
+  var closedDate: Date? { closed.map { Date(timeIntervalSince1970: $0 / 1000) } }
+}
+
+/// GET /api/projects?area=: the projects and the Bereich's vault folder (nil = none, so no "Neues Projekt").
+struct ProjectList: Decodable, Sendable {
+  var projects: [Project]
+  let vault: String?
+  let vaultWant: String?
+  /// What a picker offers: the open projects, plus a closed one that is already chosen.
+  func pickable(_ current: String?) -> [Project] { projects.filter { $0.closed == nil || $0.id == current } }
+}
+
+/// A meeting of a Bereich (server/meetings MeetingRow). Only what the phone shows.
+struct MeetingRow: Decodable, Identifiable, Hashable, Sendable {
+  struct Summary: Decodable, Hashable, Sendable { let ready: Bool; let promises: Int; let mineOpen: Int }
+  let id: String
+  let title: String
+  let start: String
+  let end: String?
+  let people: [String]
+  let empty: Bool
+  let area: String?
+  let project: String?
+  var upcoming: Bool? = nil
+  let summary: Summary
+
+  /// A date-only note ("2026-10-05") has no time of day: a local date, no UTC shift.
+  var startDate: Date {
+    if start.count == 10 {
+      let f = DateFormatter(); f.dateFormat = "yyyy-MM-dd"; f.timeZone = .current
+      return f.date(from: start) ?? .distantPast
+    }
+    let f = ISO8601DateFormatter()
+    f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+    if let d = f.date(from: start) { return d }
+    f.formatOptions = [.withInternetDateTime]
+    return f.date(from: start) ?? .distantPast
+  }
+  var timed: Bool { start.count > 10 }
+  /// The title, or the people when the title names nothing (web/src/lib/meetings.ts titleOf).
+  var label: String {
+    let t = title.trimmingCharacters(in: .whitespaces)
+    let generic = t.range(of: #"^(manueller meeting[- ]?call|meeting|call|austausch|besprechung|termin|test)$"#, options: [.regularExpression, .caseInsensitive]) != nil
+      || t.range(of: #"^[\p{L}\d-]+\.[\p{L}\d.-]+$"#, options: .regularExpression) != nil
+    return generic && !people.isEmpty ? Self.names(people) : title
+  }
+  static func names(_ p: [String], max: Int = 2) -> String {
+    let shown = p.prefix(max).joined(separator: ", ")
+    return p.count > max ? "\(shown) +\(p.count - max)" : shown
+  }
+  /// "Heute 14:00", "Gestern", "Mo 8.12. 09:30".
+  var when: String {
+    let cal = Calendar.current
+    let d = startDate
+    let day: String
+    if cal.isDateInToday(d) { day = "Heute" } else if cal.isDateInYesterday(d) { day = "Gestern" } else if cal.isDateInTomorrow(d) { day = "Morgen" } else {
+      let f = DateFormatter(); f.locale = Locale(identifier: "de_DE")
+      f.dateFormat = cal.component(.year, from: d) == cal.component(.year, from: .now) ? "EE d.M." : "EE d.M.yy"
+      day = f.string(from: d).replacingOccurrences(of: ".,", with: "")
+    }
+    guard timed else { return day }
+    let h = DateFormatter(); h.dateFormat = "HH:mm"
+    return "\(day) \(h.string(from: d))"
+  }
+}
+
+struct MeetingPromise: Decodable, Hashable, Sendable { let wer: String; let text: String; let bis: String? }
+struct MeetingSummaryFull: Decodable, Sendable {
+  let kernpunkte: [String]
+  let entscheidungen: [String]
+  let zusagen: [MeetingPromise]
+  let fragen: [Question]
+  struct Question: Decodable, Hashable, Sendable { let text: String }
+}
+struct MeetingDetail: Decodable, Sendable {
+  struct Line: Decodable, Hashable, Sendable { let who: String?; let text: String; let ts: String? }
+  let meeting: MeetingRow
+  let transcript: [Line]
+  let summary: MeetingSummaryFull?
+  let done: [Int]
+  let desc: String?
+}
+
+/// A file in the Bereich's (or a project's) folder that is not a note (GET /api/documents).
+struct VaultDoc: Decodable, Identifiable, Hashable, Sendable {
+  let path: String
+  let name: String
+  let updated: Double
+  let size: Double
+  let project: String?
+  var id: String { path }
+  var date: Date { Date(timeIntervalSince1970: updated / 1000) }
+}
 
 struct MailThread: Decodable, Identifiable, Hashable, Sendable {
   let box: String

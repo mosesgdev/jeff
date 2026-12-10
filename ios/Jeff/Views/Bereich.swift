@@ -1,0 +1,571 @@
+// A Bereich on the phone, like the web's (web/src/ui/views/Bereich.tsx): "Braucht dich" on top, then the projects
+// (folded, a count, a blue dot only when something waits for Alex) with their sessions and meetings as child rows,
+// "Ohne Projekt" for the rest, closed ones folded at the bottom as "Abgeschlossen (N)". A tap on a project narrows
+// this same view to it (its sessions, meetings, documents); "‹ Bereich" widens it again. Long press: abschließen /
+// wieder öffnen, with Rückgängig. At most five rows per section, then "Alle anzeigen".
+import QuickLook
+import SwiftUI
+
+struct BereichView: View {
+  @Environment(Store.self) private var store
+  @Environment(AppNav.self) private var nav
+  let areaId: String
+  /// Shown in place of Home's overview (the Bereich pill chose it): no back button, no composer; the frame's head
+  /// and plus ("Neue Session in …") take their place.
+  var embedded = false
+
+  @State private var filter: String?
+  @State private var error: String?
+  @State private var showDone = false
+  @State private var showArchived = false
+  @State private var closedOpen = false
+  @State private var fold: [String: Bool] = [:]
+  /// Sections and groups that show everything ("Alle anzeigen").
+  @State private var all: Set<String> = []
+  @State private var adding = false
+  @State private var newName = ""
+  /// The session "Neues Projekt …" (long press) puts into the new project.
+  @State private var newFor: Session?
+  @State private var undo: Undo?
+
+  struct Undo: Equatable { let project: Project; let closed: Bool; let text: String; let t0: Date }
+  static let compact = 5
+
+  var area: Area? { store.area(areaId) }
+  private var pj: ProjectList? { store.projects[areaId] }
+  private var projects: [Project] { pj?.projects ?? [] }
+  private var fp: Project? { projects.first { $0.id == filter } }
+  /// A project the list does not know (yet) counts as none, unless the list is still loading.
+  private func projOf(_ s: Session) -> String? {
+    guard let p = s.project else { return nil }
+    return pj == nil || projects.contains(where: { $0.id == p }) ? p : nil
+  }
+  private func inScope(_ s: Session) -> Bool { filter == nil || s.project == filter }
+  /// Like the web: a session another one started sits under its parent, unless it waits for Alex.
+  private func nested(_ s: Session) -> Bool {
+    guard let p = s.parent, let parent = store.sessions.first(where: { $0.id == p }) else { return false }
+    return parent.archived != true && s.state != .waiting
+  }
+  private func kids(_ id: String) -> [Session] {
+    store.sessions.filter { $0.parent == id && $0.archived != true && $0.state != .waiting }.sorted { $0.updatedAt > $1.updatedAt }
+  }
+  private var mine: [Session] { store.sessions.filter { $0.area == areaId && !nested($0) && inScope($0) } }
+  private var live: [Session] { mine.filter { $0.archived != true } }
+  private var need: [Session] { live.filter(\.needsYou).sorted { $0.updatedAt > $1.updatedAt } }
+  private var run: [Session] { live.filter { !$0.needsYou && !$0.finished }.sorted { ($0.state == .running ? 0 : 1, -$0.updatedAt) < ($1.state == .running ? 0 : 1, -$1.updatedAt) } }
+  private var done: [Session] { live.filter(\.finished).sorted { $0.updatedAt > $1.updatedAt } }
+  private var archived: [Session] { mine.filter { $0.archived == true }.sorted { $0.updatedAt > $1.updatedAt } }
+  private var meetings: [MeetingRow] { store.meetings[areaId] ?? [] }
+  /// Coming ones first (soonest on top), then the past (newest on top).
+  private func ordered(_ ms: [MeetingRow]) -> [MeetingRow] {
+    ms.sorted { a, b in
+      let ua = a.upcoming == true, ub = b.upcoming == true
+      if ua != ub { return ua }
+      return ua ? a.startDate < b.startDate : a.startDate > b.startDate
+    }
+  }
+  private func recent(_ m: MeetingRow) -> Bool { m.upcoming == true || m.startDate > Date().addingTimeInterval(-14 * 86_400) }
+  /// Projects only where the Bereich has a vault folder or projects; else the plain list of what runs.
+  private var hasProjects: Bool { pj?.vault != nil || !projects.isEmpty }
+
+  // MARK: Groups
+
+  struct PGroup: Identifiable {
+    let id: String?
+    let name: String
+    let sessions: [Session]
+    let waits: Bool
+    /// Its sessions that wait for Alex (they show up top, but count here too).
+    var waiting = 0
+    let meetings: [MeetingRow]
+    let last: Double
+    var closed: Date? = nil
+    var key: String { id ?? "-" }
+    var count: Int { waiting + sessions.count + meetings.count }
+  }
+
+  private func group(_ id: String?, name: String, updated: Double = 0, closed: Date? = nil) -> PGroup {
+    let ss = run.filter { projOf($0) == id }
+    let ms = ordered(meetings.filter { $0.project == id })
+    let waiting = need.filter { projOf($0) == id }.count
+    let waits = waiting > 0 || ms.contains { $0.summary.mineOpen > 0 }
+    let last = max(updated, ss.map(\.updatedAt).max() ?? 0, ms.filter { $0.upcoming != true }.map { $0.startDate.timeIntervalSince1970 * 1000 }.max() ?? 0)
+    return PGroup(id: id, name: name, sessions: ss, waits: waits, waiting: waiting, meetings: ms.filter(recent), last: last, closed: closed)
+  }
+
+  /// Open projects (most recently active first), then "Ohne Projekt"; and the closed ones, most recently closed first.
+  private var groups: (open: [PGroup], closed: [PGroup]) {
+    var open = projects.filter { $0.closed == nil }.map { group($0.id, name: $0.name, updated: $0.updated) }.sorted { $0.last > $1.last }
+    let rest = group(nil, name: "Ohne Projekt")
+    if !rest.sessions.isEmpty || !rest.meetings.isEmpty || open.isEmpty { open.append(rest) }
+    let closed = projects.filter { $0.closed != nil }.sorted { ($0.closed ?? 0) > ($1.closed ?? 0) }
+      .map { group($0.id, name: $0.name, updated: $0.updated, closed: $0.closedDate) }
+    return (open, closed)
+  }
+
+  private func isOpen(_ g: PGroup, only: Bool) -> Bool { fold[g.key] ?? (g.closed == nil && only) }
+  private func toggle(_ key: String, _ now: Bool) {
+    withAnimation(.snappy(duration: 0.22)) { fold[key] = !now }
+    if let d = try? JSONEncoder().encode(fold) { UserDefaults.standard.set(d, forKey: "jeff.fold.\(areaId)") }
+  }
+
+  // MARK: Body
+
+  var body: some View {
+    Group {
+      if embedded { list.refreshable { await reload() } } else {
+        list
+          .safeAreaInset(edge: .top, spacing: 0) { OverviewBar { BackButton() } trailing: { EmptyView() } }
+          .buzzPage()
+          .safeAreaInset(edge: .bottom) { NewSessionComposer(areaId: areaId, project: filter) { self.error = $0 } }
+      }
+    }
+    .overlay(alignment: .bottom) { undoToast }
+    .task(id: areaId) { await store.loadBereich(areaId) }
+    .task(id: filter) { if let filter { await store.loadDocs(areaId, filter) } }
+    .onAppear {
+      if let d = UserDefaults.standard.data(forKey: "jeff.fold.\(areaId)"), let f = try? JSONDecoder().decode([String: Bool].self, from: d) { fold = f }
+      if embedded, filter == nil { filter = nav.project }
+      #if DEBUG
+      if UserDefaults.standard.bool(forKey: "JeffOpenClosed") { closedOpen = true }
+      #endif
+    }
+    .onChange(of: areaId) {
+      filter = nil; all = []
+      fold = (UserDefaults.standard.data(forKey: "jeff.fold.\(areaId)")).flatMap { try? JSONDecoder().decode([String: Bool].self, from: $0) } ?? [:]
+    }
+    .onChange(of: filter) { if embedded { nav.project = filter } }
+    .alert(newFor == nil ? "Neues Projekt" : "Neues Projekt für die Session", isPresented: $adding) {
+      TextField("Name des Projekts", text: $newName)
+      Button("Abbrechen", role: .cancel) { newName = ""; newFor = nil }
+      Button("Anlegen") { create() }
+    } message: {
+      if let v = pj?.vault { Text("Legt den Ordner \(v)/… mit einer context.md an.") }
+    }
+  }
+
+  private func reload() async {
+    await store.refresh()
+    await store.loadBereich(areaId)
+    if let filter { await store.loadDocs(areaId, filter) }
+  }
+
+  private var list: some View {
+    ScrollView {
+      LazyVStack(alignment: .leading, spacing: 0) {
+        if let filter { projectHead(filter) } else if !embedded {
+          HStack(spacing: 12) {
+            if let area { AreaTile(area: area, size: 30) }
+            LargeTitle(text: area?.label ?? "Bereich")
+          }
+        }
+        needSection
+        if filter != nil { projectBody } else if hasProjects { projectsSection } else { plainRun }
+        if !done.isEmpty {
+          FoldTitle(text: "\(done.count) erledigt", open: $showDone)
+          if showDone { ForEach(done.prefix(60)) { s in sessionLink(s, preview: false, tag: filter == nil) } }
+        }
+        if !archived.isEmpty {
+          FoldTitle(text: "\(archived.count) archiviert", open: $showArchived)
+          if showArchived { ForEach(archived.prefix(60)) { s in sessionLink(s, preview: false, tag: filter == nil) } }
+        }
+        if let error { Text(error).font(T.meta).foregroundStyle(T.red).padding(.top, 12) }
+      }
+      .padding(.horizontal, T.pad).padding(.bottom, 24)
+    }
+    .scrollDismissesKeyboard(.interactively)
+  }
+
+  // MARK: Sections
+
+  @ViewBuilder private var needSection: some View {
+    let list = need
+    if !list.isEmpty {
+      SectionTitle(text: "Braucht dich")
+      ForEach(capped(list, "need")) { s in
+        sessionLink(s, tag: filter == nil)
+        ForEach(kids(s.id)) { k in sessionLink(k, preview: false, tag: false, indent: 1) }
+      }
+      more(list.count, "need")
+    }
+  }
+
+  /// A Bereich without a vault folder and without projects: what runs, as before.
+  @ViewBuilder private var plainRun: some View {
+    SectionTitle(text: "Läuft")
+    if run.isEmpty { EmptyLine(text: need.isEmpty ? "Hier läuft gerade nichts." : "Sonst läuft gerade nichts.") }
+    ForEach(capped(run, "run")) { s in
+      sessionLink(s)
+      ForEach(kids(s.id)) { k in sessionLink(k, preview: false, indent: 1) }
+    }
+    more(run.count, "run")
+  }
+
+  @ViewBuilder private var projectsSection: some View {
+    let (open, closed) = groups
+    // A single group (only "Ohne Projekt", or one project) opens by itself.
+    let only = open.count == 1
+    SectionTitle(text: "Projekte")
+    if pj == nil { EmptyLine(text: "Lädt …") }
+    ForEach(capped(open, "groups")) { g in groupView(g, open: isOpen(g, only: only)) }
+    more(open.count, "groups")
+    if pj?.vault != nil {
+      Button { newFor = nil; newName = ""; adding = true } label: {
+        HStack(spacing: 14) {
+          Image(systemName: "plus").font(.system(size: 17, weight: .regular)).frame(width: 24, height: 24)
+          Text("Neues Projekt").font(.body)
+          Spacer(minLength: 0)
+        }
+        .foregroundStyle(T.ink2)
+        .padding(.leading, 4).frame(minHeight: T.rowHeight)
+        .contentShape(Rectangle())
+      }
+      .buttonStyle(.plain)
+    } else if let pj, projects.isEmpty {
+      EmptyLine(text: "Für \(area?.label ?? "diesen Bereich") gibt es in /ops noch keinen Ordner (\(pj.vaultWant ?? "")).")
+    }
+    if !closed.isEmpty {
+      FoldTitle(text: "Abgeschlossen (\(closed.count))", open: $closedOpen)
+      if closedOpen {
+        ForEach(closed) { g in groupView(g, open: isOpen(g, only: false)).opacity(0.55) }
+      }
+    }
+  }
+
+  /// One project: its row (fold chevron, name, blue dot, count) and, open, its sessions and recent meetings.
+  @ViewBuilder private func groupView(_ g: PGroup, open: Bool) -> some View {
+    let p = projects.first { $0.id == g.id }
+    HStack(spacing: 0) {
+      Button { toggle(g.key, open) } label: {
+        Image(systemName: "chevron.right").font(.system(size: 12, weight: .semibold)).foregroundStyle(T.ink2)
+          .rotationEffect(.degrees(open ? 90 : 0))
+          .frame(width: 28, height: T.rowHeight)
+          .contentShape(Rectangle())
+      }
+      .buttonStyle(.plain)
+      .accessibilityLabel(open ? "\(g.name) zuklappen" : "\(g.name) aufklappen")
+      Button { if let id = g.id { withAnimation(.snappy(duration: 0.22)) { filter = id } } else { toggle(g.key, open) } } label: {
+        HStack(spacing: 10) {
+          Image(systemName: g.id == nil ? "tray" : "folder").font(.system(size: 16)).foregroundStyle(T.ink2).frame(width: 22)
+          Text(g.name).font(.body.weight(g.waits || g.sessions.contains { $0.state == .running } ? .semibold : .regular))
+            .foregroundStyle(g.waits || !g.sessions.isEmpty ? T.ink : T.read).lineLimit(1)
+          if g.waits { Circle().fill(T.blue).frame(width: 8, height: 8).accessibilityLabel("braucht dich") }
+          Spacer(minLength: 8)
+          if let c = g.closed { Text("abgeschlossen \(c.formatted(.dateTime.day().month(.abbreviated).locale(Locale(identifier: "de_DE"))))").font(T.meta).foregroundStyle(T.ink3).lineLimit(1) }
+          else if g.count > 0 { Text("\(g.count)").font(T.meta).monospacedDigit().foregroundStyle(T.ink2) }
+        }
+        .frame(minHeight: T.rowHeight)
+        .contentShape(Rectangle())
+      }
+      .buttonStyle(.plain)
+      .accessibilityHint(g.id == nil ? "" : "Zeigt nur \(g.name)")
+    }
+    .contextMenu { if let p { projectMenu(p) } }
+    if open {
+      let rows = capped(g.sessions, "g:" + g.key)
+      ForEach(rows) { s in
+        sessionLink(s, preview: false, tag: false, indent: 1)
+        ForEach(kids(s.id)) { k in sessionLink(k, preview: false, tag: false, indent: 2) }
+      }
+      more(g.sessions.count, "g:" + g.key, indent: 1)
+      ForEach(g.meetings.prefix(3)) { m in meetingLink(m, indent: 1) }
+      if g.sessions.isEmpty && g.meetings.isEmpty {
+        Text(need.contains { projOf($0) == g.id } ? "Wartet oben auf dich." : "Gerade nichts offen.")
+          .font(T.meta).foregroundStyle(T.ink3).padding(.leading, 66).padding(.vertical, 6)
+      }
+    }
+  }
+
+  /// The project's long-press menu (and the ••• beside its name when the view is narrowed to it).
+  @ViewBuilder private func projectMenu(_ p: Project) -> some View {
+    if filter != p.id { Button { withAnimation(.snappy(duration: 0.22)) { filter = p.id } } label: { Label("Nur \(p.name) zeigen", systemImage: "line.3.horizontal.decrease") } }
+    if p.closed != nil { Button { setClosed(p, false) } label: { Label("Wieder öffnen", systemImage: "arrow.uturn.backward") } }
+    else { Button { setClosed(p, true) } label: { Label("Projekt abschließen", systemImage: "checkmark.circle") } }
+  }
+
+  // MARK: One project
+
+  @ViewBuilder private func projectHead(_ id: String) -> some View {
+    Button { withAnimation(.snappy(duration: 0.22)) { filter = nil } } label: {
+      HStack(spacing: 6) {
+        Image(systemName: "chevron.left").font(.system(size: 13, weight: .semibold))
+        if let area { AreaTile(area: area, size: 18) }
+        Text(area?.label ?? "Bereich").font(.subheadline.weight(.medium)).lineLimit(1)
+      }
+      .foregroundStyle(T.ink2)
+      .padding(.horizontal, 12).frame(height: 32)
+      .background(T.surface, in: Capsule())
+    }
+    .buttonStyle(.plain)
+    .padding(.top, 4)
+    .accessibilityLabel("Alle Projekte in \(area?.label ?? "diesem Bereich")")
+    HStack(spacing: 10) {
+      Image(systemName: "folder").font(.system(size: 24, weight: .regular)).foregroundStyle(T.ink)
+      Text(fp?.name ?? id).font(T.largeTitle).foregroundStyle(T.ink).lineLimit(2).minimumScaleFactor(0.7)
+        .accessibilityAddTraits(.isHeader)
+      Spacer(minLength: 0)
+      if let fp {
+        Menu { projectMenu(fp) } label: { RoundIcon(icon: "ellipsis") }
+          .accessibilityLabel("Mehr zu \(fp.name)")
+      }
+    }
+    .padding(.top, 10).padding(.bottom, 4)
+    if let c = fp?.closedDate {
+      Text("Abgeschlossen am \(c.formatted(.dateTime.day().month(.wide).year().locale(Locale(identifier: "de_DE")))). Sessions, Meetings und Dokumente bleiben hier.")
+        .font(T.meta).foregroundStyle(T.ink2).padding(.leading, 4)
+    }
+  }
+
+  @ViewBuilder private var projectBody: some View {
+    SectionTitle(text: "Sessions")
+    if run.isEmpty { EmptyLine(text: need.isEmpty ? "Noch keine Session in \(fp?.name ?? "diesem Projekt")." : "Sonst läuft gerade nichts.") }
+    ForEach(capped(run, "run")) { s in
+      sessionLink(s, tag: false)
+      ForEach(kids(s.id)) { k in sessionLink(k, preview: false, tag: false, indent: 1) }
+    }
+    more(run.count, "run")
+    let ms = ordered(meetings.filter { $0.project == filter })
+    SectionTitle(text: "Meetings")
+    if ms.isEmpty { EmptyLine(text: store.meetings[areaId] == nil ? "Lädt …" : "Noch kein Meeting zu \(fp?.name ?? "diesem Projekt").") }
+    ForEach(capped(ms, "meetings")) { m in meetingLink(m) }
+    more(ms.count, "meetings")
+    let ds = store.docs[Store.docKey(areaId, filter)]
+    SectionTitle(text: "Dokumente")
+    if (ds ?? []).isEmpty { EmptyLine(text: ds == nil ? "Lädt …" : "Keine Dokumente im Ordner.") }
+    ForEach(capped(ds ?? [], "docs")) { d in DocRow(doc: d) }
+    more(ds?.count ?? 0, "docs")
+  }
+
+  // MARK: Rows
+
+  private func capped<X: Identifiable>(_ xs: [X], _ key: String) -> [X] { all.contains(key) ? xs : Array(xs.prefix(Self.compact)) }
+
+  @ViewBuilder private func more(_ n: Int, _ key: String, indent: Int = 0) -> some View {
+    if n > Self.compact && !all.contains(key) {
+      Button { withAnimation(.snappy(duration: 0.22)) { _ = all.insert(key) } } label: {
+        PlainRow(title: "Alle anzeigen (\(n))") { RowSymbol(name: "arrow.down") }
+      }
+      .buttonStyle(.plain)
+      .padding(.leading, CGFloat(indent) * 24)
+    }
+  }
+
+  private func sessionLink(_ s: Session, preview: Bool = true, tag: Bool = true, indent: Int = 0) -> some View {
+    NavigationLink(value: s.id) {
+      SessionRow(session: s, showPreview: preview, showProject: tag).padding(.leading, CGFloat(indent) * 24)
+    }
+    .buttonStyle(.plain)
+    .contextMenu {
+      SessionProjectMenu(session: s) { newFor = s; newName = ""; adding = true }
+      if s.state != .done { Button { Task { try? await store.close(s) } } label: { Label("Erledigt", systemImage: "checkmark.circle") } }
+    }
+  }
+
+  private func meetingLink(_ m: MeetingRow, indent: Int = 0) -> some View {
+    NavigationLink(value: m) { MeetingRowView(meeting: m).padding(.leading, CGFloat(indent) * 24) }.buttonStyle(.plain)
+  }
+
+  // MARK: Actions
+
+  private func create() {
+    let name = newName.trimmingCharacters(in: .whitespacesAndNewlines)
+    let s = newFor
+    newName = ""; newFor = nil
+    guard !name.isEmpty else { return }
+    Task {
+      do {
+        let p = try await store.createProject(areaId, name)
+        if let s { try await store.setProject(s, p.id) } else { withAnimation(.snappy(duration: 0.22)) { filter = p.id } }
+        error = nil
+      } catch { self.error = error.localizedDescription }
+    }
+  }
+
+  /// Abschließen / Wieder öffnen at once, no question; the toast says it (and how many sessions still run in
+  /// it, since closing does not stop them) and takes it back for 8 s.
+  private func setClosed(_ p: Project, _ closed: Bool) {
+    Task {
+      do {
+        try await store.setProjectClosed(p, closed)
+        let busy = store.sessions.filter { $0.area == areaId && $0.project == p.id && $0.archived != true && ($0.state == .running || $0.state == .waiting) }.count
+        let still = closed && busy > 0 ? (busy == 1 ? " Eine Session läuft noch." : " \(busy) Sessions laufen noch.") : ""
+        let u = Undo(project: p, closed: closed, text: "„\(p.name)“ \(closed ? "abgeschlossen" : "wieder geöffnet").\(still)", t0: Date())
+        withAnimation(.snappy(duration: 0.25)) { undo = u }
+        try? await Task.sleep(for: .seconds(8))
+        if undo == u { withAnimation(.snappy(duration: 0.25)) { undo = nil } }
+      } catch { self.error = "Hat nicht geklappt: \(error.localizedDescription)" }
+    }
+  }
+
+  @ViewBuilder private var undoToast: some View {
+    if let u = undo {
+      HStack(spacing: 12) {
+        Image(systemName: u.closed ? "checkmark" : "arrow.uturn.backward").font(.system(size: 13, weight: .semibold))
+        Text(u.text).font(.system(size: 14, weight: .medium)).lineLimit(2)
+        Spacer(minLength: 8)
+        Button("Rückgängig") {
+          withAnimation(.snappy(duration: 0.25)) { undo = nil }
+          Task { try? await store.setProjectClosed(u.project, !u.closed) }
+        }
+        .font(.system(size: 14, weight: .semibold))
+      }
+      .foregroundStyle(T.onInk)
+      .padding(.horizontal, 16).frame(minHeight: 46)
+      .background(T.ink, in: Capsule())
+      .padding(.horizontal, 16).padding(.bottom, 12)
+      .transition(.move(edge: .bottom).combined(with: .opacity))
+      .id(u.t0)
+    }
+  }
+}
+
+/// A session's project, for its long-press menu and its ••• sheet: the open projects (a closed one only when
+/// it is already the session's), "Ohne Projekt", and "Neues Projekt …" once the Bereich has a vault folder.
+struct SessionProjectMenu: View {
+  @Environment(Store.self) private var store
+  let session: Session
+  let newProject: () -> Void
+  var body: some View {
+    if let a = session.area, let pj = store.projects[a], pj.vault != nil || !pj.projects.isEmpty {
+      Menu {
+        ForEach(pj.pickable(session.project)) { p in
+          Button { Task { try? await store.setProject(session, p.id) } } label: {
+            Label(p.closed != nil ? "\(p.name) · abgeschlossen" : p.name, systemImage: session.project == p.id ? "checkmark" : "folder")
+          }
+        }
+        Button { Task { try? await store.setProject(session, nil) } } label: {
+          if session.project == nil { Label("Ohne Projekt", systemImage: "checkmark") } else { Text("Ohne Projekt") }
+        }
+        if pj.vault != nil {
+          Divider()
+          Button(action: newProject) { Label("Neues Projekt …", systemImage: "plus") }
+        }
+      } label: {
+        Label(store.project(a, session.project)?.name ?? "Projekt", systemImage: "folder")
+      }
+    }
+  }
+}
+
+/// A meeting in a list: the calendar mark, the title (or the people), when; a blue dot when promises of Alex's are open.
+struct MeetingRowView: View {
+  let meeting: MeetingRow
+  var body: some View {
+    let open = meeting.summary.mineOpen
+    let sub = [meeting.upcoming == true ? "kommt" : nil, meeting.label == meeting.title ? MeetingRow.names(meeting.people, max: 3) : meeting.title,
+               open > 0 ? (open == 1 ? "Eine Zusage offen" : "\(open) Zusagen offen") : nil].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
+    PlainRow(title: meeting.label, subtitle: sub.isEmpty ? nil : sub, strong: open > 0) {
+      Image(systemName: "calendar").font(.system(size: 17)).foregroundStyle(T.ink2)
+    } trailing: {
+      HStack(spacing: 6) {
+        if open > 0 { Circle().fill(T.blue).frame(width: 8, height: 8).accessibilityLabel("Zusagen offen") }
+        Text(meeting.when).font(T.meta).monospacedDigit().foregroundStyle(T.ink2).lineLimit(1)
+      }
+    }
+    .opacity(meeting.empty && meeting.upcoming != true ? 0.6 : 1)
+  }
+}
+
+/// One meeting, read only: when and who, then Jeff's summary (Kernpunkte, Entscheidungen, Zusagen, offene Fragen).
+struct MeetingView: View {
+  let meeting: MeetingRow
+  @State private var detail: MeetingDetail?
+  @State private var error: String?
+  var body: some View {
+    ScrollView {
+      VStack(alignment: .leading, spacing: 0) {
+        LargeTitle(text: meeting.label)
+        Text([meeting.when, MeetingRow.names(meeting.people, max: 4)].filter { !$0.isEmpty }.joined(separator: " · "))
+          .font(T.ui).foregroundStyle(T.ink2).padding(.leading, 4)
+        if let error { Text(error).font(T.meta).foregroundStyle(T.red).padding(.top, 12) }
+        if let d = detail {
+          if let s = d.summary {
+            list("Kernpunkte", s.kernpunkte)
+            list("Entscheidungen", s.entscheidungen)
+            if !s.zusagen.isEmpty {
+              SectionTitle(text: "Zusagen")
+              ForEach(Array(s.zusagen.enumerated()), id: \.offset) { i, z in
+                let done = d.done.contains(i)
+                HStack(alignment: .firstTextBaseline, spacing: 10) {
+                  Image(systemName: done ? "checkmark.circle.fill" : "circle").foregroundStyle(done ? T.ink3 : T.ink2)
+                  Text([z.wer.isEmpty ? nil : "\(z.wer):", z.text, z.bis.map { "(bis \($0))" }].compactMap { $0 }.joined(separator: " "))
+                    .font(T.body).foregroundStyle(done ? T.ink3 : T.ink).strikethrough(done)
+                }
+                .padding(.leading, 4).padding(.vertical, 4)
+              }
+            }
+            list("Offene Fragen", s.fragen.map(\.text))
+          } else if let desc = d.desc, !desc.isEmpty {
+            SectionTitle(text: "Einladung")
+            Text(desc).font(T.body).foregroundStyle(T.read).padding(.leading, 4)
+          } else {
+            EmptyLine(text: meeting.empty ? "Keine Aufnahme." : "Noch keine Zusammenfassung. Am Mac lässt sie sich erstellen.").padding(.top, 16)
+          }
+        } else if error == nil {
+          EmptyLine(text: "Lädt …").padding(.top, 16)
+        }
+      }
+      .padding(.horizontal, T.pad).padding(.bottom, 32)
+    }
+    .safeAreaInset(edge: .top, spacing: 0) { OverviewBar { BackButton() } trailing: { EmptyView() } }
+    .buzzPage()
+    .task {
+      do { detail = try await API.get("/api/meetings/\(API.esc(meeting.id))", as: MeetingDetail.self) } catch { self.error = error.localizedDescription }
+    }
+  }
+
+  @ViewBuilder private func list(_ title: String, _ items: [String]) -> some View {
+    if !items.isEmpty {
+      SectionTitle(text: title)
+      ForEach(Array(items.enumerated()), id: \.offset) { _, t in
+        HStack(alignment: .firstTextBaseline, spacing: 10) {
+          Text("•").foregroundStyle(T.ink3)
+          Text(t).font(T.body).foregroundStyle(T.ink)
+        }
+        .padding(.leading, 4).padding(.vertical, 3)
+      }
+    }
+  }
+}
+
+/// A file in the project's folder: a tap loads it from mini1 and opens it in Quick Look.
+struct DocRow: View {
+  let doc: VaultDoc
+  @State private var preview: URL?
+  @State private var loading = false
+  var body: some View {
+    Button(action: open) {
+      PlainRow(title: doc.name, subtitle: [shortTime(doc.date), ByteCountFormatter.string(fromByteCount: Int64(doc.size), countStyle: .file)].joined(separator: " · ")) {
+        Image(systemName: icon).font(.system(size: 17)).foregroundStyle(T.ink2)
+      } trailing: {
+        if loading { Spinner(size: 12) }
+      }
+    }
+    .buttonStyle(.plain)
+    .quickLookPreview($preview)
+  }
+  private var icon: String {
+    switch (doc.name as NSString).pathExtension.lowercased() {
+    case "pdf": "doc.richtext"
+    case "png", "jpg", "jpeg", "gif", "webp", "heic": "photo"
+    case "csv", "xlsx", "numbers": "tablecells"
+    default: "doc"
+    }
+  }
+  private func open() {
+    guard !loading else { return }
+    loading = true
+    Task {
+      defer { loading = false }
+      var c = URLComponents(url: API.url("/api/vault/file"), resolvingAgainstBaseURL: false)!
+      c.queryItems = [URLQueryItem(name: "path", value: doc.path)]
+      guard let src = c.url, let (tmp, res) = try? await API.uploads.download(from: src),
+        ((res as? HTTPURLResponse)?.statusCode ?? 0) == 200 else { return }
+      let dir = FileManager.default.temporaryDirectory.appendingPathComponent("doc-\(UUID().uuidString)")
+      try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+      let dest = dir.appendingPathComponent(doc.name)
+      guard (try? FileManager.default.moveItem(at: tmp, to: dest)) != nil else { return }
+      preview = dest
+    }
+  }
+}

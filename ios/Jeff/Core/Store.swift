@@ -26,6 +26,11 @@ final class Store {
   /// What a running Hermes turn does right now (session.activity: a tool name, "denkt nach", "schreibt"), by session id.
   var activity: [String: String] = [:]
   var error: String?
+  /// Projects, meetings and documents per Bereich (and per "area|project" for documents), loaded when a Bereich
+  /// is shown and again on every reconnect, return to the front and live change.
+  var projects: [String: ProjectList] = [:]
+  var meetings: [String: [MeetingRow]] = [:]
+  var docs: [String: [VaultDoc]] = [:]
   private var liveTask: Task<Void, Never>?
 
   func area(_ id: String?) -> Area? { config?.areas.first { $0.id == id } }
@@ -80,7 +85,69 @@ final class Store {
     if let oo { ops = oo }
     clock = Date().timeIntervalSince1970 * 1000
     Task { await loadFaces() }
+    Task { await reloadBereiche() }
     error = cc == nil ? "Jeff ist gerade nicht erreichbar." : nil
+  }
+
+  // MARK: Projekte, Meetings, Dokumente (server/projects, server/meetings)
+
+  func loadProjects(_ area: String) async {
+    guard var l = try? await API.get("/api/projects?area=\(API.q(area))", as: ProjectList.self) else { return }
+    #if DEBUG
+    // Debug builds only: `JeffMockClosed <project id>` shows that project as closed (screenshots without closing one).
+    if let m = UserDefaults.standard.string(forKey: "JeffMockClosed"), !m.isEmpty {
+      for i in l.projects.indices where l.projects[i].id == m && l.projects[i].closed == nil { l.projects[i].closed = Date().timeIntervalSince1970 * 1000 }
+    }
+    #endif
+    projects[area] = l
+  }
+  func loadMeetings(_ area: String) async {
+    struct L: Decodable { let meetings: [MeetingRow] }
+    if let l = try? await API.get("/api/meetings?area=\(API.q(area))", as: L.self) { meetings[area] = l.meetings }
+  }
+  func loadDocs(_ area: String, _ project: String?) async {
+    struct L: Decodable { let documents: [VaultDoc] }
+    let q = "/api/documents?area=\(API.q(area))" + (project.map { "&project=\(API.q($0))" } ?? "")
+    if let l = try? await API.get(q, as: L.self) { docs[Self.docKey(area, project)] = l.documents }
+  }
+  static func docKey(_ area: String, _ project: String?) -> String { "\(area)|\(project ?? "")" }
+
+  /// Everything for one Bereich at once (when it is shown).
+  func loadBereich(_ area: String) async {
+    async let p: Void = loadProjects(area)
+    async let m: Void = loadMeetings(area)
+    async let d: Void = loadDocs(area, nil)
+    _ = await (p, m, d)
+  }
+
+  /// What is already loaded, again (reconnect, back in front, a live change).
+  private func reloadBereiche() async {
+    for a in projects.keys { await loadProjects(a) }
+    for a in meetings.keys { await loadMeetings(a) }
+    for k in docs.keys {
+      let parts = k.split(separator: "|", maxSplits: 1, omittingEmptySubsequences: false).map(String.init)
+      await loadDocs(parts[0], parts.count > 1 && !parts[1].isEmpty ? parts[1] : nil)
+    }
+  }
+
+  func createProject(_ area: String, _ name: String) async throws -> Project {
+    let data = try await API.post("/api/projects", ["area": area, "name": name])
+    let p = try JSONDecoder().decode(Project.self, from: data)
+    await loadProjects(area)
+    return p
+  }
+  func setProjectClosed(_ p: Project, _ closed: Bool) async throws {
+    try await API.post("/api/projects/\(closed ? "close" : "reopen")", ["area": p.area, "id": p.id])
+    await loadProjects(p.area)
+  }
+  func setProject(_ s: Session, _ project: String?) async throws {
+    try await API.post("/api/sessions/\(API.esc(s.id))/project", ["project": project ?? ""])
+    // At once here; the live echo brings the server's copy.
+    if var c = sessions.first(where: { $0.id == s.id }) { c.project = project; replace(c) }
+  }
+  func project(_ area: String?, _ id: String?) -> Project? {
+    guard let area, let id else { return nil }
+    return projects[area]?.projects.first { $0.id == id }
   }
 
   private func loadFaces() async {
@@ -123,6 +190,13 @@ final class Store {
     case "buzz.msg", "buzz.react", "buzz.read", "buzz.channels":
       buzzTick += 1
       buzzInbox = (try? await API.get("/api/buzz/inbox", as: [BuzzInboxEntry].self)) ?? buzzInbox
+    case "projects.changed":
+      struct P: Decodable { let area: String? }
+      let a = (try? JSONDecoder().decode(P.self, from: e.data))?.area
+      if let a, !a.isEmpty { await loadProjects(a); await loadMeetings(a); for k in docs.keys where k.hasPrefix(a + "|") { let pr = String(k.dropFirst(a.count + 1)); await loadDocs(a, pr.isEmpty ? nil : pr) } }
+      else { await reloadBereiche() }
+    case "meetings.changed":
+      for a in meetings.keys { await loadMeetings(a) }
     case "config.changed": config = (try? await API.get("/api/config", as: AppConfig.self)) ?? config
     default: break
     }
@@ -198,6 +272,11 @@ final class Store {
     case .none: break
     }
     return o
+  }
+
+  /// A changed session in its place (the list's order stays).
+  func replace(_ s: Session) {
+    if let i = sessions.firstIndex(where: { $0.id == s.id }) { sessions[i] = s } else { sessions.insert(s, at: 0) }
   }
 
   func upsert(_ s: Session) {

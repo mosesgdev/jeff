@@ -131,21 +131,29 @@ struct PlainRow<Icon: View, Trailing: View>: View {
   let title: String
   var subtitle: String? = nil
   var strong = false
+  /// A quiet chip before the subtitle (a session's project).
+  var tag: String? = nil
   @ViewBuilder var icon: Icon
   @ViewBuilder var trailing: Trailing
   var body: some View {
+    let sub = subtitle.flatMap { $0.isEmpty ? nil : $0 }
     HStack(spacing: 14) {
       icon.frame(width: 24, height: 24)
       VStack(alignment: .leading, spacing: 1) {
         Text(title).font(.body.weight(strong ? .semibold : .regular)).foregroundStyle(strong ? T.ink : T.read).lineLimit(1)
-        if let subtitle, !subtitle.isEmpty { Text(subtitle).font(T.meta).foregroundStyle(T.ink2).lineLimit(1) }
+        if tag != nil || sub != nil {
+          HStack(spacing: 6) {
+            if let tag { ProjectChip(name: tag).layoutPriority(1) }
+            if let sub { Text(sub).font(T.meta).foregroundStyle(T.ink2).lineLimit(1) }
+          }
+        }
       }
       Spacer(minLength: 8)
       trailing
     }
     .padding(.leading, 4)
     .frame(minHeight: T.rowHeight)
-    .padding(.vertical, subtitle == nil ? 0 : 3)
+    .padding(.vertical, sub == nil && tag == nil ? 0 : 3)
     .contentShape(Rectangle())
   }
 }
@@ -153,6 +161,23 @@ struct PlainRow<Icon: View, Trailing: View>: View {
 extension PlainRow where Trailing == EmptyView {
   init(title: String, subtitle: String? = nil, strong: Bool = false, @ViewBuilder icon: () -> Icon) {
     self.title = title; self.subtitle = subtitle; self.strong = strong; self.icon = icon(); self.trailing = EmptyView()
+  }
+}
+
+/// A project as a quiet chip (folder and name), neutral, never blue.
+struct ProjectChip: View {
+  let name: String
+  var body: some View {
+    HStack(spacing: 3) {
+      Image(systemName: "folder").font(.system(size: 9, weight: .semibold))
+      Text(name).lineLimit(1)
+    }
+    .font(.caption.weight(.medium))
+    .foregroundStyle(T.ink2)
+    .padding(.horizontal, 6).padding(.vertical, 1.5)
+    .background(T.chip, in: Capsule())
+    .frame(maxWidth: 190, alignment: .leading)
+    .accessibilityLabel("Projekt \(name)")
   }
 }
 
@@ -509,6 +534,8 @@ struct ActionSheet: View {
   var moreReactions: (() -> Void)? = nil
   var tiles: [SheetAction] = []
   var groups: [[SheetAction]] = []
+  /// A quiet heading over a group (same index as `groups`; nil = none).
+  var groupTitles: [String?] = []
   @Environment(\.dismiss) private var dismiss
   @State private var height: CGFloat = 300
 
@@ -558,7 +585,10 @@ struct ActionSheet: View {
           }
         }
       }
-      ForEach(Array(groups.filter { !$0.isEmpty }.enumerated()), id: \.offset) { _, g in
+      ForEach(Array(groups.enumerated()).filter { !$0.element.isEmpty }, id: \.offset) { gi, g in
+        if gi < groupTitles.count, let t = groupTitles[gi] {
+          Text(t).font(T.meta).foregroundStyle(T.ink2).frame(maxWidth: .infinity, alignment: .leading).padding(.leading, 20).padding(.bottom, -8)
+        }
         VStack(spacing: 0) {
           ForEach(Array(g.enumerated()), id: \.element.id) { i, a in
             Button { dismiss(); a.run() } label: {

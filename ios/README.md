@@ -31,6 +31,14 @@ In the Simulator the app reaches mini1 through the MacBook's tunnel (`http://127
 - Eingang: greeting with the exact count, "Braucht dich" (waiting and answered sessions), mail from people.
 - Sessions (Hermes and T3): grouped by Braucht dich / Läuft / Fertig, live; reply, answer a question,
   Erlauben / Ablehnen a Hermes approval, Anhalten, Erledigt. Sessions are private: nothing posts to Buzz.
+- Bereich (pill → Bereich, `Views/Bereich.swift`): Braucht dich on top, then the projects (folded, a count, a blue
+  dot only when something waits), their sessions and recent meetings as child rows, Ohne Projekt, closed ones
+  folded as Abgeschlossen (N). A tap on a project narrows the same view to it (Sessions, Meetings, Dokumente);
+  long press: Projekt abschließen / Wieder öffnen with Rückgängig. Five rows per section, then Alle anzeigen.
+  Project chip on session rows, the project pick above the new-session composer and in a session's ••• sheet
+  (Ohne Projekt, Neues Projekt, shown once the Bereich has a vault folder). Meetings open read only (summary,
+  promises); documents open in Quick Look. Lists reload on reconnect, back in front and on `projects.changed`.
+  Debug-only screenshot switches: `JeffOpenArea`, `JeffOpenProject`, `JeffOpenClosed`, `JeffMockClosed <id>`.
 - Buzz: communities, channels, messages (read only for now).
 - Mail: threads that need Alex, reading a thread (read only for now).
 - GPT Live (waveform button in the Jeff composer): a spoken call with Jeff, like the web app on a phone.

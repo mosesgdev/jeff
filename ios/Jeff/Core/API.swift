@@ -79,5 +79,8 @@ enum API {
     return data
   }
 
+  /// A query value.
+  static func q(_ s: String) -> String { s.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? s }
+
   static func esc(_ s: String) -> String { s.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed.subtracting(CharacterSet(charactersIn: "/~"))) ?? s }
 }
