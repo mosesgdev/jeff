@@ -249,7 +249,7 @@ Use only what `ui.tsx` exports. Their rules:
 | **Row** | Logo or avatar tile, title, area line under it, optional right meta. Selected = `--sel`. |
 | **Status** | `Dot` grey Ruhe · `WorkDot` in Bereich colour, pulsing, Läuft · blue Braucht dich · green Fertig. |
 | **Segmented / Tabs** | Segmented for a setting (Solide / Glas / Klar), Tabs for a view switch (Nach Dingen / Nach Personen). |
-| **Menu** | Popovers with swatches, check for current, shortcut on the right. |
+| **Menu** | Popovers with swatches, check for current, shortcut on the right. An action row in a choice menu ("Neues Projekt") sits in its own foot under a separator: `plus` in the icon column, label in ink2, no check; a click turns it into a `Field` in place (Enter makes, Esc cancels only the field). A long list scrolls above the foot, which stays. |
 | **Toast** | One line, one action, usually Rückgängig (Eingang actions). Sends go out at once: no toast while they go out, only "Nicht gesendet – nochmal?" when one fails. |
 | **Kbd** | Shortcut hints, mono. |
 | **LinkButton** | Text action; `↗` when it leaves the current view or the app. |
@@ -258,6 +258,11 @@ Use only what `ui.tsx` exports. Their rules:
 
 Every component has five states: Ruhe, Hover, Gedrückt, Fokus, Aus. A new component is not done
 until Bauteile shows all five in light and dark.
+
+**Known deviations (Dec 10, project menu "Neues Projekt").** The action row's label is ink2, not ink3: ink3
+on the menu stays under 4.5:1. The session menu says "Neues Projekt …" (space before the ellipsis, like
+"Aussehen …"). The in-place field (`AskField` in `ContextMenu.tsx`, a `ContextMenu` item with `ask`) is not on
+the Bauteile page yet.
 
 ## 9. Patterns
 

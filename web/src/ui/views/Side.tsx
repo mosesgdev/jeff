@@ -17,7 +17,7 @@ import type { Session } from "../../lib/sessions.ts";
 import type { Item } from "../eingang/model.ts";
 import { info } from "../eingang/store.ts";
 import { cx, Dot, Icon, JeffAvatar, Logo, Spinner, type IconName, type JeffMode } from "../ui.tsx";
-import type { CtxItem } from "../ContextMenu.tsx";
+import { AskField, type CtxItem } from "../ContextMenu.tsx";
 
 const hhmm = (ms: number) => new Date(ms).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" });
 const dur = (s: number) => (s < 60 ? `${Math.round(s)} s` : s < 3600 ? `${Math.round(s / 60)} min` : `${(s / 3600).toFixed(1).replace(".", ",")} h`);
@@ -592,6 +592,7 @@ export function T3Side({ s, summary, items, status, host, work, workError, earli
 /** The session's own actions (archive, move, copy the id, delete) at the foot of its side column. */
 function SideActions({ items }: { items: CtxItem[] }) {
   const [asking, setAsking] = useState<number | null>(null);
+  const [typing, setTyping] = useState<number | null>(null);
   const [open, setOpen] = useState(false);
   if (!items.length) return null;
   return (
@@ -606,6 +607,15 @@ function SideActions({ items }: { items: CtxItem[] }) {
           {items.map((it, i) => {
             if ("sep" in it) return i === 0 || "sep" in (items[i - 1] ?? {}) ? null : <div key={i} className="rd-sep" />;
             if ("heading" in it) return <p key={i} className="rd-sc-e" style={{ margin: "6px 0 2px" }}>{it.heading}</p>;
+            if ("ask" in it)
+              return typing === i ? (
+                <AskField key={i} placeholder={it.ask} submit={(t) => it.submit(t).then((r) => r !== null && setTyping(null))} onCancel={() => setTyping(null)} />
+              ) : (
+                <button key={i} type="button" className="rd-sc-row" onClick={() => (setAsking(null), setTyping(i))}>
+                  {it.icon ? <Icon name={it.icon} size={13} /> : <span style={{ width: 13 }} />}
+                  <span className="rd-tr rd-sp">{it.label}</span>
+                </button>
+              );
             const ask = asking === i;
             return (
               <button

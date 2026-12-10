@@ -8,7 +8,7 @@ import { askSession, waitAnswer, archiveSession, closeSession, deleteSession, ha
 import { createProject, useDocuments, useProjects, type Project } from "../../lib/projects.ts";
 import { dayLabel, generic, hm, names, shortDay, startMs, titleOf, useMeetings, whenOf, type MeetingRow } from "../../lib/meetings.ts";
 import { QuickButtons, QuickReply, useQuickAnswer } from "./QuickAnswer.tsx";
-import { useContextMenu, type CtxItem } from "../ContextMenu.tsx";
+import { AskField, useContextMenu, type CtxItem } from "../ContextMenu.tsx";
 import type { AreaLook } from "../areas.ts";
 import { fileRef, fresh, upload } from "../../lib/attach.ts";
 import { askAndWait, type Attachment } from "../../lib/hermes.ts";
@@ -33,9 +33,18 @@ export function since(ms: number, now = Date.now()) {
 }
 const fullTime = (ms: number) => new Date(ms).toLocaleString("de-DE", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 const fail = (e: unknown) => info(`Hat nicht geklappt: ${e instanceof Error ? e.message : String(e)}`);
+/** A new project (a folder with context.md in the Bereich's vault folder) from what Alex typed: says so, or shows
+ *  the server's error and gives null. The one way for the "+" over the project list, the composer's project menu
+ *  and a session's "Neues Projekt …". */
+const newProject = (area: string, name: string) =>
+  createProject(area, name.trim()).then(
+    (p) => (info(`Projekt „${p.name}“ angelegt.`), p),
+    (e: Error) => (info(e.message), null),
+  );
 
 /** Right-click on a session: everything Alex does with one, in one place (also behind the row's "…"). */
-export function sessionMenu(s: Session, o: { areas: AreaLook[]; projects?: Project[]; onOpen: () => void; onBuzz?: () => void }): CtxItem[] {
+/** `canAdd`: the Bereich has a vault folder, so "Neues Projekt …" can make one and put the session in it. */
+export function sessionMenu(s: Session, o: { areas: AreaLook[]; projects?: Project[]; canAdd?: boolean; onOpen: () => void; onBuzz?: () => void }): CtxItem[] {
   const closed = s.state === "done";
   const others = o.areas.filter((a) => a.id !== (s.area ?? ""));
   return [
@@ -53,6 +62,16 @@ export function sessionMenu(s: Session, o: { areas: AreaLook[]; projects?: Proje
           { heading: "Projekt" } as CtxItem,
           ...o.projects.map((p) => ({ label: p.name, icon: (s.project === p.id ? "check" : "folder") as IconName, run: () => void setSessionProject(s.id, p.id).then(() => info(`In ${p.name}.`)).catch(fail) })),
           { label: "Ohne Projekt", icon: (!s.project ? "check" : undefined) as IconName | undefined, run: () => void setSessionProject(s.id, null).catch(fail) },
+          ...(o.canAdd
+            ? [
+                {
+                  label: "Neues Projekt …",
+                  icon: "plus" as IconName,
+                  ask: "Name des Projekts",
+                  submit: (t: string) => newProject(s.area ?? "", t).then((p) => p && setSessionProject(s.id, p.id).then(() => p, (e) => (fail(e), null))),
+                },
+              ]
+            : []),
         ]
       : []),
     ...(others.length ? [{ heading: "Verschieben nach" } as CtxItem, ...others.map((a) => ({ label: a.name, run: () => void moveSession(s.id, a.id || null).then(() => info(`Verschoben nach ${a.name}.`)).catch(fail) }))] : []),
@@ -105,7 +124,7 @@ export function Bereich({ area, areas, sessions, agent, fromEingang, onSession, 
   const areaOfS = (s: Session) => (overview && s.area ? areas.find((a) => a.id === s.area) : undefined);
   const run = mine.filter((s) => s.state === "running" || s.state === "idle").sort((a, b) => activeOf(b) - activeOf(a));
   const done = mine.filter((s) => s.state === "done" || s.state === "failed");
-  const menu = (s: Session) => sessionMenu(s, { areas, projects: s.area === area.id ? projects : undefined, onOpen: () => onSession(s.id), onBuzz: onBuzz && (() => onBuzz(s)) });
+  const menu = (s: Session) => sessionMenu(s, { areas, projects: s.area === area.id ? projects : undefined, canAdd: s.area === area.id && !!pj?.vault, onOpen: () => onSession(s.id), onBuzz: onBuzz && (() => onBuzz(s)) });
   // Children that work under a session shown here (in "Braucht dich" or "Läuft") count as running too.
   const busyKids = [...new Set([...need, ...run].flatMap((s) => kidsOf(s.id)))].filter((k) => k.state === "running" && nested(k));
   const nRun = run.length + busyKids.length;
@@ -155,9 +174,7 @@ export function Bereich({ area, areas, sessions, agent, fromEingang, onSession, 
   const [adding, setAdding] = useState<string | null>(null);
   const addProject = (name: string) => {
     if (!name.trim()) return setAdding(null);
-    createProject(area.id, name.trim())
-      .then((p) => (setAdding(null), info(`Projekt „${p.name}“ angelegt.`), onProject?.(p.id)))
-      .catch((e: Error) => info(e.message));
+    void newProject(area.id, name).then((p) => p && (setAdding(null), onProject?.(p.id)));
   };
   // Hermes by default; T3 only where a Bereich has its repository. In a Bereich that is its own repo, on
   // Jeff's page the repo picks the Bereich (one repo belongs to one Bereich, so nothing is offered twice).
@@ -469,7 +486,7 @@ export function Bereich({ area, areas, sessions, agent, fromEingang, onSession, 
         tool={
           overview || area.repo || projects.length ? (
             <>
-              {!overview && projects.length > 0 && <ProjectPick projects={projects} value={pick} onChange={setPick} />}
+              {!overview && projects.length > 0 && <ProjectPick projects={projects} value={pick} onChange={setPick} onCreate={pj?.vault ? (t) => newProject(area.id, t) : undefined} />}
               {(overview || area.repo) && <HarnessPick areas={overview ? t3Areas : [area]} scratch={overview} value={t3} onChange={setT3} />}
             </>
           ) : undefined
@@ -592,10 +609,14 @@ function HarnessPick({ areas, scratch, value, onChange }: { areas: AreaLook[]; s
   );
 }
 
-/** The project the next session works in (beside Hermes/T3 in the composer). */
-function ProjectPick({ projects, value, onChange }: { projects: Project[]; value: string | null; onChange: (v: string | null) => void }) {
+/** The project the next session works in (beside Hermes/T3 in the composer). `onCreate` (only where the Bereich has a
+ *  vault folder): a foot row "Neues Projekt" that turns into a field; the new project is then the pick. */
+function ProjectPick({ projects, value, onChange, onCreate }: { projects: Project[]; value: string | null; onChange: (v: string | null) => void; onCreate?: (name: string) => Promise<Project | null> }) {
   const p = usePop();
-  const cur = projects.find((x) => x.id === value);
+  const [adding, setAdding] = useState(false);
+  const [made, setMade] = useState<Project | null>(null); // shown in the pill until the list has it
+  useEffect(() => void (p.open || setAdding(false)), [p.open]);
+  const cur = projects.find((x) => x.id === value) ?? (made?.id === value ? made : undefined);
   const pick = (v: string | null) => (onChange(v), p.setOpen(false));
   return (
     <span ref={p.ref} style={{ position: "relative" }}>
@@ -605,25 +626,49 @@ function ProjectPick({ projects, value, onChange }: { projects: Project[]; value
         <Icon name="down" size={11} />
       </button>
       {p.node(
-        <Menu label="Projekt der Session" className="rd-hmenu">
+        <Menu label="Projekt der Session" className="rd-hmenu rd-pmenu">
           <div className="rd-lbl">Projekt</div>
-          {projects.map((x) => (
-            <MenuItem key={x.id} className="rd-hrow" onClick={() => pick(x.id)} aria-checked={value === x.id}>
-              <span className="rd-hlogo">
-                <Icon name="folder" size={14} />
-              </span>
-              <span className="rd-hname">{x.name}</span>
+          <div className="rd-pmenu-list">
+            {projects.map((x) => (
+              <MenuItem key={x.id} className="rd-hrow" onClick={() => pick(x.id)} aria-checked={value === x.id}>
+                <span className="rd-hlogo">
+                  <Icon name="folder" size={14} />
+                </span>
+                <span className="rd-hname">{x.name}</span>
+                <span className="rd-hwhere" />
+                <span className="rd-hcheck">{value === x.id && <Icon name="check" size={13} />}</span>
+              </MenuItem>
+            ))}
+            <div className="rd-sep" role="separator" />
+            <MenuItem className="rd-hrow" onClick={() => pick(null)} aria-checked={!value}>
+              <span className="rd-hlogo" />
+              <span className="rd-hname">Ohne Projekt</span>
               <span className="rd-hwhere" />
-              <span className="rd-hcheck">{value === x.id && <Icon name="check" size={13} />}</span>
+              <span className="rd-hcheck">{!value && <Icon name="check" size={13} />}</span>
             </MenuItem>
-          ))}
-          <div className="rd-sep" role="separator" />
-          <MenuItem className="rd-hrow" onClick={() => pick(null)} aria-checked={!value}>
-            <span className="rd-hlogo" />
-            <span className="rd-hname">Ohne Projekt</span>
-            <span className="rd-hwhere" />
-            <span className="rd-hcheck">{!value && <Icon name="check" size={13} />}</span>
-          </MenuItem>
+          </div>
+          {onCreate && (
+            <div className="rd-pmenu-foot">
+              <div className="rd-sep" role="separator" />
+              {adding ? (
+                <AskField
+                  className="rd-ask rd-pmenu-ask"
+                  placeholder="Name des Projekts"
+                  onCancel={() => setAdding(false)}
+                  submit={(t) => onCreate(t).then((n) => n && (setMade(n), pick(n.id)))}
+                />
+              ) : (
+                <MenuItem className="rd-hrow rd-pmenu-new" onClick={() => setAdding(true)}>
+                  <span className="rd-hlogo">
+                    <Icon name="plus" size={14} />
+                  </span>
+                  <span className="rd-hname">Neues Projekt</span>
+                  <span className="rd-hwhere" />
+                  <span className="rd-hcheck" />
+                </MenuItem>
+              )}
+            </div>
+          )}
         </Menu>,
       )}
     </span>

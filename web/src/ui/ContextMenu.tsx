@@ -3,20 +3,52 @@
 // keyboard through the row's "…" button (same menu). An item marked `danger` asks once more before it runs.
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { Icon, Menu, MenuItem, useDismiss, type IconName } from "./ui.tsx";
+import { Field, Icon, Menu, MenuItem, useDismiss, type IconName } from "./ui.tsx";
 
+/** `ask`: the item turns into a one-line field in place (its value is the placeholder); Enter hands the text to
+ *  `submit` (the menu closes once it resolves to something other than null), Esc goes back to the item. */
 export type CtxItem =
   | { label: string; icon?: IconName; run: () => void; danger?: string; disabled?: boolean }
+  | { label: string; icon?: IconName; ask: string; submit: (text: string) => Promise<unknown> }
   | { sep: true }
   | { heading: string };
+
+/** The field an `ask` item (or a menu row like "Neues Projekt") turns into: Enter submits, Esc cancels only the field. */
+export function AskField({ placeholder, submit, onCancel, className }: { placeholder: string; submit: (text: string) => Promise<unknown>; onCancel: () => void; className?: string }) {
+  const [v, setV] = useState("");
+  const [busy, setBusy] = useState(false);
+  return (
+    <form
+      className={className ?? "rd-ask"}
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (!v.trim()) return onCancel();
+        if (busy) return;
+        setBusy(true);
+        void submit(v.trim()).finally(() => setBusy(false));
+      }}
+    >
+      <Field
+        autoFocus
+        value={v}
+        disabled={busy}
+        onChange={(e) => setV(e.target.value)}
+        onKeyDown={(e) => e.key === "Escape" && (e.preventDefault(), e.stopPropagation(), onCancel())}
+        placeholder={placeholder}
+        aria-label={placeholder}
+      />
+    </form>
+  );
+}
 
 type Open = { x: number; y: number; items: CtxItem[] };
 
 export function useContextMenu() {
   const [open, setOpen] = useState<Open | null>(null);
   const [confirm, setConfirm] = useState<number | null>(null);
+  const [asking, setAsking] = useState<number | null>(null);
   const ref = useRef<HTMLDivElement>(null);
-  const close = () => (setOpen(null), setConfirm(null));
+  const close = () => (setOpen(null), setConfirm(null), setAsking(null));
   useDismiss(!!open, close, ref);
   // Keep the menu inside the window.
   const [pos, setPos] = useState<{ left: number; top: number } | null>(null);
@@ -29,12 +61,14 @@ export function useContextMenu() {
   const show = (e: { clientX: number; clientY: number; preventDefault: () => void }, items: CtxItem[]) => {
     e.preventDefault();
     setConfirm(null);
+    setAsking(null);
     setOpen({ x: e.clientX, y: e.clientY, items });
   };
   /** For a "…" button: opens below the button. */
   const showAt = (el: HTMLElement, items: CtxItem[]) => {
     const r = el.getBoundingClientRect();
     setConfirm(null);
+    setAsking(null);
     setOpen({ x: r.left, y: r.bottom + 4, items });
   };
 
@@ -49,7 +83,16 @@ export function useContextMenu() {
                 {it.heading}
               </div>
             );
-          const asking = confirm === i;
+          if ("ask" in it)
+            return asking === i ? (
+              <AskField key={i} placeholder={it.ask} submit={(t) => it.submit(t).then((r) => r !== null && close())} onCancel={() => setAsking(null)} />
+            ) : (
+              <MenuItem key={i} onClick={() => setAsking(i)}>
+                {it.icon && <Icon name={it.icon} size={14} />}
+                <span>{it.label}</span>
+              </MenuItem>
+            );
+          const sure = confirm === i;
           return (
             <MenuItem
               key={i}
@@ -57,13 +100,13 @@ export function useContextMenu() {
               className={it.danger ? "rd-mi-danger" : undefined}
               autoFocus={i === open.items.findIndex((x) => "run" in x && !x.disabled)}
               onClick={() => {
-                if (it.danger && !asking) return setConfirm(i);
+                if (it.danger && !sure) return setConfirm(i);
                 close();
                 it.run();
               }}
             >
               {it.icon && <Icon name={it.icon} size={14} />}
-              <span>{asking ? it.danger : it.label}</span>
+              <span>{sure ? it.danger : it.label}</span>
             </MenuItem>
           );
         })}

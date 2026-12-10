@@ -7,7 +7,10 @@ import { onLive } from "./live.ts";
 export type Project = { id: string; area: string; name: string; path: string; aliases: string[]; people: string[]; updated: number };
 export type Doc = { path: string; name: string; updated: number; size: number; project: string | null };
 
-const lists = new Map<string, { projects: Project[]; vault: string | null; vaultWant: string }>();
+type List = { projects: Project[]; vault: string | null; vaultWant: string };
+const lists = new Map<string, List>();
+// The last list per Bereich, shown while a changed one loads again (so nothing built on it blinks away).
+const last = new Map<string, List>();
 const fns = new Set<() => void>();
 const bump = () => fns.forEach((f) => f());
 let wired = false;
@@ -32,11 +35,11 @@ export function useProjects(area: string) {
     if (!area || lists.has(area)) return;
     let live = true;
     get<{ projects: Project[]; vault: string | null; vaultWant: string }>(`/api/projects?area=${encodeURIComponent(area)}`)
-      .then((d) => live && (lists.set(area, d), bump()))
+      .then((d) => live && (lists.set(area, d), last.set(area, d), bump()))
       .catch(() => live && (lists.set(area, { projects: [], vault: null, vaultWant: "" }), bump()));
     return () => void (live = false);
   }, [area, hit]);
-  return area ? (hit ?? null) : { projects: [] as Project[], vault: null, vaultWant: "" };
+  return area ? (hit ?? last.get(area) ?? null) : { projects: [] as Project[], vault: null, vaultWant: "" };
 }
 
 export const createProject = (area: string, name: string) => post<Project>("/api/projects", { area, name }).then((p) => (lists.delete(area), bump(), p));

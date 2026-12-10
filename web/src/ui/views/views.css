@@ -2173,3 +2173,44 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
   color: var(--ink90);
   text-wrap: pretty;
 }
+
+/* The composer's project menu: the list scrolls, "Neues Projekt" stays at the foot. */
+.rd .rd-pmenu {
+  max-height: min(440px, calc(100vh - 120px));
+}
+.rd .rd-pmenu-list {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.rd .rd-pmenu-list > *,
+.rd .rd-pmenu-foot {
+  flex: none;
+}
+/* An action, not a choice: muted ink (ink2 keeps 4.5:1 on the menu; ink3 would not), no check. */
+.rd .rd-pmenu-new .rd-hname {
+  color: var(--ink2);
+}
+.rd .rd-pmenu-new .rd-hlogo {
+  color: var(--ink3);
+}
+.rd .rd-pmenu-new:is(:hover, :focus-visible) .rd-hname {
+  color: var(--ink);
+}
+/* A menu row turned into a field (ContextMenu `ask`, the project menu's "Neues Projekt"). */
+.rd .rd-ask {
+  display: flex;
+  padding: 2px 0;
+}
+.rd .rd-ask .rd-fld {
+  flex: 1;
+  min-width: 0;
+}
+.rd .rd-pmenu-ask {
+  height: 34px;
+  align-items: center;
+  padding: 0;
+}

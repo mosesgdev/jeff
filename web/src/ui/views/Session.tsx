@@ -145,7 +145,7 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
     { sep: true as const },
   ];
   const projects = useProjects(s?.area ?? "");
-  const actions = s ? [...paneActions, ...sessionMenu(s, { areas: menuAreas ?? areas, projects: projects?.projects, onOpen: () => {}, onBuzz: onBuzz && (() => onBuzz(s)) }).filter((x) => !("label" in x && /^(Öffnen|Erledigt|Wieder öffnen)$/.test(x.label)))] : [];
+  const actions = s ? [...paneActions, ...sessionMenu(s, { areas: menuAreas ?? areas, projects: projects?.projects, canAdd: !!projects?.vault, onOpen: () => {}, onBuzz: onBuzz && (() => onBuzz(s)) }).filter((x) => !("label" in x && /^(Öffnen|Erledigt|Wieder öffnen)$/.test(x.label)))] : [];
   const liveAgents = chat?.agents ?? [];
   const stored = useSessionAgents(hermes ? id : null, liveAgents.map((a) => a.status).join() + (chat?.state === "running" ? "r" : ""));
   // Subagents, then the background workers Hermes started for this session (tracked processes).
