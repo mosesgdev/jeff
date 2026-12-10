@@ -34,38 +34,54 @@ struct MailView: View {
   private var content: some View {
       ScrollView {
         LazyVStack(alignment: .leading, spacing: 0) {
+          LargeTitle(text: "Mail")
+          search
           Picker("Ordner", selection: $folder) {
             ForEach(Folder.allCases) { Text($0.label).tag($0) }
           }
           .pickerStyle(.segmented)
-          .padding(.bottom, 14)
+          .padding(.bottom, 10)
           if let error { Text(error).font(T.meta).foregroundStyle(T.red).padding(.bottom, 8) }
-          VStack(spacing: 0) {
-            ForEach(Array(shown.enumerated()), id: \.element.key) { i, t in
-              NavigationLink(value: t) { MailListRow(thread: t, sent: folder == .sent) }.buttonStyle(.plain)
-              if i < shown.count - 1 { Divider().padding(.leading, 60) }
-            }
+          ForEach(shown, id: \.key) { t in
+            NavigationLink(value: t) { MailListRow(thread: t, sent: folder == .sent) }.buttonStyle(.plain)
           }
-          .background(T.stage, in: RoundedRectangle(cornerRadius: 16))
           if shown.isEmpty && !loading {
-            Text(folder == .waiting ? "Keine Mail wartet auf dich." : "Hier ist nichts.").font(T.ui).foregroundStyle(T.ink2)
-              .frame(maxWidth: .infinity).padding(.top, 40)
+            EmptyLine(text: folder == .waiting ? "Keine Mail wartet auf dich." : "Hier ist nichts.")
           }
           if loading { ProgressView().frame(maxWidth: .infinity).padding(.top, 20) }
           if (folder != .waiting || !query.isEmpty) && more && !threads.isEmpty && !loading {
-            Button("Ältere laden") { Task { await load(append: true) } }
-              .font(T.meta).foregroundStyle(T.ink2).frame(maxWidth: .infinity).padding(.top, 16)
+            SeeAllRow(title: "Ältere laden") { Task { await load(append: true) } }
           }
         }
-        .padding(.horizontal, 16).padding(.bottom, 100)
+        .padding(.horizontal, T.pad).padding(.bottom, 100)
       }
-      .background(T.ground)
-      .navigationTitle("Mail")
-      .searchable(text: $query, prompt: "Mail durchsuchen")
-      .onSubmit(of: .search) { Task { await load() } }
+      .safeAreaInset(edge: .top, spacing: 0) {
+        if embedded { OverviewBar { BackButton() } trailing: { EmptyView() } }
+      }
+      .buzzPage()
       .onChange(of: query) { if query.isEmpty { Task { await load() } } }
       .onChange(of: folder) { Task { await load() } }
       .refreshable { await store.refresh(); await load() }
+  }
+
+  /// The search field (in place of the bar's search, which goes with the bar).
+  private var search: some View {
+    HStack(spacing: 8) {
+      Image(systemName: "magnifyingglass").foregroundStyle(T.ink2)
+      TextField("Mail durchsuchen", text: $query)
+        .submitLabel(.search)
+        .onSubmit { Task { await load() } }
+        .textInputAutocapitalization(.never)
+        .tint(T.ink)
+      if !query.isEmpty {
+        Button { query = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(T.ink2) }
+          .buttonStyle(.plain).accessibilityLabel("Suche leeren")
+      }
+    }
+    .font(T.body)
+    .padding(.horizontal, 14).frame(height: 40)
+    .background(T.surface, in: Capsule())
+    .padding(.bottom, 12)
   }
 
   private func load(append: Bool = false) async {
@@ -84,6 +100,8 @@ struct MailView: View {
   }
 }
 
+/// One thread as a plain row: the sender's face, sender and time, subject, a two-line snippet. Unread is
+/// semibold ink, read is quiet. No background, no separator.
 struct MailListRow: View {
   @Environment(Store.self) private var store
   let thread: MailThread
@@ -92,27 +110,27 @@ struct MailListRow: View {
   var body: some View {
     HStack(alignment: .top, spacing: 12) {
       Avatar(url: nil, name: thread.last_from, size: 36)
-      VStack(alignment: .leading, spacing: 3) {
+      VStack(alignment: .leading, spacing: 2) {
         HStack(spacing: 6) {
-          if unread { Circle().fill(T.ink).frame(width: 7, height: 7) }
-          Text(thread.last_from).font(.system(size: 15, weight: unread ? .semibold : .regular)).foregroundStyle(T.ink).lineLimit(1)
-          if let n = thread.msg_count, n > 1 { Text("\(n)").font(T.micro).foregroundStyle(T.ink3) }
+          Text(thread.last_from).font(.body.weight(unread ? .semibold : .regular)).foregroundStyle(unread ? T.ink : T.read).lineLimit(1)
+          if let n = thread.msg_count, n > 1 { Text("\(n)").font(T.micro).foregroundStyle(T.ink2) }
           Spacer(minLength: 6)
-          if thread.has_attach == 1 { Image(systemName: "paperclip").font(.system(size: 11)).foregroundStyle(T.ink3) }
-          if thread.starred == 1 { Image(systemName: "star.fill").font(.system(size: 11)).foregroundStyle(T.ink2) }
-          Text(shortTime(thread.date)).font(T.micro).foregroundStyle(T.ink3)
+          if thread.has_attach == 1 { Image(systemName: "paperclip").font(.system(size: 12)).foregroundStyle(T.ink2) }
+          if thread.starred == 1 { Image(systemName: "star.fill").font(.system(size: 12)).foregroundStyle(T.ink2) }
+          Text(shortTime(thread.date)).font(T.meta).foregroundStyle(T.ink2)
         }
         Text(thread.subject.isEmpty ? "(ohne Betreff)" : thread.subject)
-          .font(.system(size: 14, weight: unread ? .semibold : .regular)).foregroundStyle(T.ink).lineLimit(1)
+          .font(.subheadline.weight(unread ? .semibold : .regular)).foregroundStyle(unread ? T.ink : T.read).lineLimit(1)
         Text(thread.snippet).font(T.meta).foregroundStyle(T.ink2).lineLimit(2)
         if let area = store.area(thread.area) {
           HStack(spacing: 5) { Swatch(color: areaColor(area, in: store.config?.areas ?? [])); Text(area.label) }
-            .font(.system(size: 12)).foregroundStyle(T.ink3).padding(.top, 1)
+            .font(T.meta).foregroundStyle(T.ink2).padding(.top, 1)
         }
       }
     }
-    .padding(.horizontal, 12).padding(.vertical, 11)
+    .padding(.leading, 4).padding(.vertical, 10)
     .contentShape(Rectangle())
+    .accessibilityElement(children: .combine)
   }
 }
 
@@ -126,12 +144,14 @@ struct MailThreadView: View {
   @State private var html: MailMessage?
   @State private var starred = false
   @State private var reply = ""
+  @State private var actions = false
 
   var body: some View {
     ScrollView {
       VStack(alignment: .leading, spacing: 12) {
         Text(thread.subject.isEmpty ? "(ohne Betreff)" : thread.subject).font(T.title()).foregroundStyle(T.ink)
-          .padding(.bottom, 4)
+          .frame(maxWidth: .infinity, alignment: .center).multilineTextAlignment(.center)
+          .padding(.horizontal, 8).padding(.bottom, 4)
         if let error { Text(error).font(T.meta).foregroundStyle(T.red) }
         if let s = detail?.jeff?.summary {
           AgentCard(who: "Jeff") {
@@ -150,29 +170,28 @@ struct MailThreadView: View {
             Text("Antwortentwurf").font(.system(size: 12, weight: .semibold)).foregroundStyle(T.ink3)
             MarkdownText(text: d.text)
             Button("Entwurf übernehmen") { reply = d.text }
-              .font(.system(size: 13, weight: .semibold)).foregroundStyle(T.ink)
-              .padding(.horizontal, 12).padding(.vertical, 7).background(T.field, in: Capsule())
+              .buttonStyle(PillButtonStyle(primary: false))
           }
         }
       }
-      .padding(16).padding(.bottom, 20)
+      .padding(.horizontal, 12).padding(.vertical, 8).padding(.bottom, 20)
       .frame(maxWidth: .infinity, alignment: .leading)
     }
-    .background(T.ground)
     .scrollDismissesKeyboard(.interactively)
-    .navigationBarTitleDisplayMode(.inline)
-    .toolbar {
-      ToolbarItemGroup(placement: .topBarTrailing) {
-        Button { label(starred ? [] : ["STARRED"], starred ? ["STARRED"] : []); starred.toggle() } label: {
-          Image(systemName: starred ? "star.fill" : "star")
-        }
-        .accessibilityLabel(starred ? "Markierung entfernen" : "Markieren")
-        Menu {
-          Button { label([], ["INBOX"]); dismiss() } label: { Label("Archivieren", systemImage: "archivebox") }
-          Button { label(["UNREAD"], []); dismiss() } label: { Label("Als ungelesen markieren", systemImage: "envelope.badge") }
-        } label: { Image(systemName: "ellipsis") }
-          .accessibilityLabel("Mehr")
+    .safeAreaInset(edge: .top, spacing: 0) {
+      ChatHeader(title: thread.last_from, avatar: AnyView(Avatar(url: nil, name: thread.last_from, size: T.headerAvatar))) {
+        RoundButton(icon: "ellipsis", label: "Mehr") { actions = true }
       }
+    }
+    .buzzChat()
+    .sheet(isPresented: $actions) {
+      ActionSheet(tiles: [
+        SheetAction(icon: starred ? "star.slash" : "star", label: starred ? "Entmarkieren" : "Markieren") {
+          label(starred ? [] : ["STARRED"], starred ? ["STARRED"] : []); starred.toggle()
+        },
+        SheetAction(icon: "archivebox", label: "Archivieren") { label([], ["INBOX"]); dismiss() },
+        SheetAction(icon: "envelope.badge", label: "Ungelesen") { label(["UNREAD"], []); dismiss() },
+      ])
     }
     .safeAreaInset(edge: .bottom) {
       if let to = replyTo {
@@ -231,7 +250,7 @@ struct MessageCard: View {
           Avatar(url: nil, name: message.is_me == 1 ? "Du" : message.sender, size: 32)
           VStack(alignment: .leading, spacing: 2) {
             HStack {
-              Text(message.is_me == 1 ? "Du" : message.sender).font(.system(size: 15, weight: .semibold)).foregroundStyle(T.ink).lineLimit(1)
+              Text(message.is_me == 1 ? "Du" : message.sender).font(.body.weight(.semibold)).foregroundStyle(T.ink).lineLimit(1)
               Spacer()
               Text(shortTime(message.date)).font(T.micro).foregroundStyle(T.ink3)
             }
@@ -263,9 +282,9 @@ struct MessageCard: View {
         }
       }
     }
-    .padding(14)
+    .padding(.horizontal, 14).padding(.vertical, 12)
     .frame(maxWidth: .infinity, alignment: .leading)
-    .background(T.stage, in: RoundedRectangle(cornerRadius: 16))
+    .background(T.bubble, in: RoundedRectangle(cornerRadius: T.bubbleRadius, style: .continuous))
   }
 
   /// Links tappable; a long URL (tracking links) shows as "↗ domain".

@@ -1,5 +1,5 @@
-// DESIGN.md in SwiftUI: neutral ink on neutral surfaces, blue only where Alex is needed, the type scale
-// 11/12/13/14/20/30, spacing 4/8/12/16/24/32. Values mirror web/src/ui/tokens.css.
+// DESIGN.md in SwiftUI (section "iPhone"): Buzz's monochrome look on pure black/white, blue only where Alex is
+// needed and for his own bubble, the system type scale (Dynamic Type), spacing 4/8/12/16/24/32.
 import SwiftUI
 
 extension Color {
@@ -14,30 +14,59 @@ extension Color {
 }
 
 enum T {
-  static let ground = Color.dyn("#f3f3f3", "#141414")
-  static let stage = Color.dyn("#ffffff", "#191919")
-  static let raise = Color.dyn("#ffffff", "#222222")
-  static let field = Color.dyn("#f3f3f3", "#262626")
-  static let ink = Color.dyn("#1c1c1c", "#f2f2f2")
-  static let ink2 = Color.dyn("#666666", "#a8a8a8")
-  static let ink3 = Color.dyn("#8c8c8c", "#6c6c6c")
-  static let ink4 = Color.dyn("#a3a3a3", "#5e5e5e")
+  // Buzz-like ground (Alex, 10 Dec): pure black / pure white, monochrome surfaces, SF Pro with Dynamic Type.
+  // Colour stays meaning: blue for what waits on Alex, the own bubble in Buzz blue, red for destructive.
+  static let ground = Color.dyn("#ffffff", "#000000")
+  /// Buttons, composer, cards, sheets, initial avatars.
+  static let surface = Color.dyn("#f2f2f7", "#1c1c1e")
+  /// A message bubble from someone else (Jeff, T3, a person).
+  static let bubble = Color.dyn("#e9e9eb", "#262628")
+  /// Tiles and groups in the action sheet, chips.
+  static let chip = Color.dyn("#e5e5ea", "#2c2c2e")
+  static let hair = Color.dyn("#e5e5ea", "#2c2c2e")
+  static let stage = surface
+  static let raise = surface
+  static let field = chip
+  static let ink = Color.dyn("#000000", "#ffffff")
+  static let ink2 = Color.dyn("#6c6c70", "#8e8e93")
+  static let ink3 = Color.dyn("#8e8e93", "#8e8e93")
+  static let ink4 = Color.dyn("#aeaeb2", "#48484a")
+  /// A list row that is read / quiet (an unread one is ink, semibold).
+  static let read = Color.dyn("#3c3c43", "#c7c7cc")
+  /// Text on an ink-filled button.
+  static let onInk = Color.dyn("#ffffff", "#000000")
+  /// Alex's own message bubble (text on it is white).
+  static let mine = Color(hex: "#3451d1")
   /// Braucht dich. Never for focus, primary buttons or decoration.
   static let blue = Color.dyn("#2563eb", "#5fa0ff")
-  static let bluebg = Color.dyn("#eef4ff", "#1a2740")
+  static let bluebg = Color.dyn("#eef4ff", "#14203a")
   static let green = Color(hex: "#16a34a")
-  static let red = Color(hex: "#dc2626")
+  static let red = Color.dyn("#d93f3f", "#f28482")
   /// Proposed, not yet his (Jeff's drafts).
   static let tint = Color.dyn("#f6f0e4", "#3a342a")
   static let palette = ["#64748b", "#b08a4f", "#5f8f6b", "#8a6fb0", "#b0763d", "#4f7d8f", "#a35f6f"]
 
-  static func hero() -> Font { .system(size: 30, weight: .semibold) }
-  static func title() -> Font { .system(size: 20, weight: .semibold) }
-  static let ui = Font.system(size: 15)
-  static let body = Font.system(size: 15)
-  static let rowTitle = Font.system(size: 15, weight: .medium)
-  static let meta = Font.system(size: 13)
-  static let micro = Font.system(size: 12, weight: .medium).monospacedDigit()
+  static func hero() -> Font { .largeTitle.bold() }
+  static func title() -> Font { .title3.weight(.semibold) }
+  /// 34 bold, the overview's large title.
+  static let largeTitle = Font.largeTitle.bold()
+  /// 17 semibold, a section heading in an overview.
+  static let section = Font.headline
+  static let ui = Font.subheadline
+  static let body = Font.body
+  static let rowTitle = Font.body
+  static let meta = Font.footnote
+  static let micro = Font.caption.weight(.medium).monospacedDigit()
+
+  // Fixed measures (DESIGN.md "iPhone"). Change them here, never per view.
+  static let pad: CGFloat = 16
+  static let round: CGFloat = 44
+  static let rowHeight: CGFloat = 44
+  static let chatAvatar: CGFloat = 36
+  static let headerAvatar: CGFloat = 62
+  static let bubbleRadius: CGFloat = 20
+  static let composerHeight: CGFloat = 46
+  static let composerSide: CGFloat = 36
 }
 
 /// A Bereich's identity colour: config colour, else the palette by position. Never state.

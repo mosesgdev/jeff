@@ -9,31 +9,26 @@ struct EingangView: View {
     NavigationStack(path: $path) {
       ScrollView {
         LazyVStack(alignment: .leading, spacing: 14) {
+          LargeTitle(text: "Eingang")
           Greeting()
-          // One card per item, like the Mac's right column: the source's colour and logo on top, the
-          // messages with faces (or Jeff's/T3's answer) in the body, the actions at the foot.
+          // One card per item, like the Mac's right column: the source's logo on top, the messages with faces
+          // (or Jeff's/T3's answer) in the body, the actions at the foot; a long press offers the same actions.
           ForEach(store.eingang) { it in
             EinCard(item: it, open: { open(it) }, later: { Task { await store.mark(it, later: true) } }, done: { Task { await store.mark(it, later: false) } })
               .transition(.asymmetric(insertion: .opacity, removal: .opacity.combined(with: .offset(y: -12))))
           }
           if store.quiet > 0 {
             NavigationLink(value: MailFolderLink()) {
-              HStack(spacing: 6) {
-                Image(systemName: "tray").font(.system(size: 12))
-                Text(store.quiet == 1 ? "Eine weitere ohne Handlungsbedarf" : "\(store.quiet) weitere ohne Handlungsbedarf")
-                Image(systemName: "chevron.right").font(.system(size: 10, weight: .semibold))
-              }
-              .font(T.meta).foregroundStyle(T.ink2).padding(.leading, 4).padding(.top, 4)
+              PlainRow(title: store.quiet == 1 ? "Eine weitere ohne Handlungsbedarf" : "\(store.quiet) weitere ohne Handlungsbedarf") { RowSymbol(name: "arrow.right") }
             }
             .buttonStyle(.plain)
           }
         }
         .animation(.snappy(duration: 0.25), value: store.eingang.map(\.id))
-        .padding(.horizontal, 16).padding(.bottom, 100)
+        .padding(.horizontal, T.pad).padding(.bottom, 100)
       }
-      .background(T.ground)
       .overlay(alignment: .bottom) { HeldToast() }
-      .navigationTitle("Eingang")
+      .buzzPage()
       .navigationDestination(for: String.self) { SessionView(id: $0) }
       .navigationDestination(for: MailThread.self) { MailThreadView(thread: $0) }
       .navigationDestination(for: BuzzView.Pick.self) { ChannelView(pick: $0) }
@@ -61,7 +56,7 @@ struct EingangView: View {
       if let root {
         Task {
           if let d = try? await API.get("/api/buzz/\(API.esc(c))/thread/\(API.esc(root))", as: BuzzThreadDetail.self), let r = d.messages.first {
-            path.append(BuzzView.ThreadPick(community: c, channel: ch, root: r))
+            path.append(BuzzView.ThreadPick(community: c, channel: ch, root: r, label: chan.label))
           } else { path.append(BuzzView.Pick(community: c, channel: chan)) }
         }
       } else { path.append(BuzzView.Pick(community: c, channel: chan)) }
@@ -84,6 +79,7 @@ struct EinCard: View {
   let open: () -> Void
   let later: () -> Void
   let done: () -> Void
+  @State private var acting = false
 
   var body: some View {
     VStack(alignment: .leading, spacing: 0) {
@@ -94,9 +90,9 @@ struct EinCard: View {
           // The Bereich sits here on the phone (the Mac has room for it in the header).
           if let area = store.area(item.area) {
             HStack(spacing: 5) { Swatch(color: areaColor(area, in: store.config?.areas ?? [])); Text(area.label).lineLimit(1) }
-              .font(.system(size: 12, weight: .medium)).foregroundStyle(T.ink2)
+              .font(T.micro).foregroundStyle(T.ink2)
               .padding(.horizontal, 8).padding(.vertical, 3)
-              .background(T.field, in: Capsule())
+              .background(T.chip, in: Capsule())
               .fixedSize()
           }
           Spacer(minLength: 8)
@@ -117,20 +113,27 @@ struct EinCard: View {
       .padding(.horizontal, 16).padding(.top, 12).padding(.bottom, 4)
       footer
     }
-    .background(T.stage, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-    .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(T.ink.opacity(0.06), lineWidth: 1))
-    .shadow(color: .black.opacity(0.04), radius: 8, y: 2)
+    .background(T.surface, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+    .contentShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+    .onLongPressGesture(minimumDuration: 0.35) { acting = true }
+    .accessibilityAction(named: "Aktionen") { acting = true }
+    .sensoryFeedback(.impact(weight: .medium), trigger: acting)
+    .sheet(isPresented: $acting) {
+      ActionSheet(title: item.title, tiles: (mainLabel.map { [SheetAction(icon: "arrow.up.right", label: $0, run: open)] } ?? []) + [
+        SheetAction(icon: "bell", label: "Später", run: later),
+        SheetAction(icon: "checkmark", label: "Erledigt", run: done),
+      ])
+    }
   }
 
   private var header: some View {
     HStack(alignment: .center, spacing: 10) {
       SourceLogo(logo: item.logo)
-      Text(item.title).font(.system(size: 15, weight: .semibold)).foregroundStyle(T.ink).lineLimit(2)
+      Text(item.title).font(.headline).foregroundStyle(T.ink).lineLimit(2)
         .frame(maxWidth: .infinity, alignment: .leading)
     }
-    .padding(.horizontal, 14).padding(.vertical, 11)
+    .padding(.horizontal, 14).padding(.top, 14).padding(.bottom, 2)
     .frame(minHeight: 48)
-    .background(layerColor(item.logo).opacity(0.09))
   }
 
   /// Answer where it lives (a reply composer is there), or just open it; WhatsApp and /ops have no page here yet.
@@ -147,11 +150,9 @@ struct EinCard: View {
     HStack(spacing: 8) {
       if let l = mainLabel {
         Button(action: open) {
-          Text(l).font(.system(size: 14, weight: .semibold)).foregroundStyle(T.stage)
-            .padding(.horizontal, 14).frame(height: 34)
-            .background(T.ink, in: Capsule())
+          Text(l)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PillButtonStyle())
       }
       Spacer(minLength: 0)
       IconAction(icon: "bell", label: "Später (morgen 8 Uhr)", run: later)
@@ -167,8 +168,8 @@ private struct IconAction: View {
   let run: () -> Void
   var body: some View {
     Button(action: run) {
-      Image(systemName: icon).font(.system(size: 14, weight: .medium)).foregroundStyle(T.ink2)
-        .frame(width: 38, height: 34).background(T.field, in: Capsule())
+      Image(systemName: icon).font(.system(size: 15, weight: .medium)).foregroundStyle(T.ink)
+        .frame(width: 44, height: 36).background(T.chip, in: Capsule())
     }
     .buttonStyle(.plain)
     .accessibilityLabel(label)
@@ -206,7 +207,7 @@ struct EinMsgRow: View {
       Avatar(url: m.mine ? "/api/user/avatar" : (m.picture ?? store.faces[m.author]), name: m.mine ? "Du" : m.author, size: 30)
       VStack(alignment: .leading, spacing: 3) {
         HStack(alignment: .firstTextBaseline, spacing: 6) {
-          Text(m.author).font(.system(size: 14, weight: .semibold)).foregroundStyle(T.ink).lineLimit(1)
+          Text(m.author).font(.subheadline.weight(.semibold)).foregroundStyle(T.ink).lineLimit(1)
           if m.bot {
             Text("Bot").font(.system(size: 10, weight: .semibold)).foregroundStyle(T.ink2)
               .padding(.horizontal, 5).padding(.vertical, 1).background(T.field, in: Capsule())
@@ -258,7 +259,7 @@ struct HeldToast: View {
         Spacer(minLength: 8)
         Button("Rückgängig") { Task { await store.undoHeld() } }.font(.system(size: 14, weight: .semibold))
       }
-      .foregroundStyle(T.stage)
+      .foregroundStyle(T.onInk)
       .padding(.horizontal, 16).frame(height: 46)
       .background(T.ink, in: Capsule())
       .padding(.horizontal, 16).padding(.bottom, 12)
@@ -275,7 +276,7 @@ struct SourceLogo: View {
   var body: some View {
     Group {
       if logo == "jeff" {
-        Image("JeffMark").resizable().scaledToFit().foregroundStyle(T.ink).padding(size * 0.18)
+        Image("JeffMark").resizable().scaledToFit().foregroundStyle(.black).padding(size * 0.18)
       } else if UIImage(named: "Logo-\(logo)") != nil {
         Image("Logo-\(logo)").resizable().scaledToFit().padding(logo == "t3" ? 0 : size * 0.2)
       } else {

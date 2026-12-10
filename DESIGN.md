@@ -330,6 +330,35 @@ shape of the rail or stage, so every Bereich has the identical shell.
 - [ ] Reduced motion checked if anything moves.
 - [ ] Polished with `make-interfaces-feel-better` and the `better-*` skills (not `impeccable`).
 
+## 12. iPhone (Buzz look, Alex 10 Dec)
+
+The native app (`ios/`) follows the Buzz iOS app, not the desktop sheet layout. Tokens and fixed measures live
+only in `ios/Jeff/Design/Theme.swift`, the shared chrome in `ios/Jeff/Design/Chrome.swift`.
+
+- **Ground:** pure black `#000` (dark) / white (light), monochrome. Surfaces `#1c1c1e` (buttons, composer, cards,
+  sheet), someone else's bubble `#262628`, tiles and groups `#2c2c2e`, hairline `#2c2c2e`, text white, secondary
+  `#8e8e93`, a quiet (read) row `#c7c7cc`. System font with Dynamic Type (34 bold title, 17 semibold section, 17 row, 13 meta).
+- **Overview** (Jeff, Bereich, Eingang, Buzz, Mail): no navigation bar; floating round 44pt glass buttons on top, a
+  34pt large title under them, sections with a 17pt heading, plain 44pt rows with a 24pt icon column and no
+  background, chevron or separator. Unread/waiting/working is semibold ink, the rest regular and quiet. No count
+  badges in rows ("→ Ältere anzeigen" closes a section).
+- **Chat** (Jeff, sessions, Buzz channel and thread, a mail thread): no navigation bar; round back button, the
+  62pt avatar centred with a glass title pill over its foot (a thread: two-line pill "Thread" + channel), an
+  optional round ••• on the right, a fade under the head. Someone else's message: 36pt squircle face at the foot
+  of the bubble, "Name 14:02" above, bubble radius 20. Alex's: right, Buzz blue. Day line with a calendar glyph.
+  Replies: a bent line and "N Antworten". Composer: a floating 46pt capsule, 36pt from the edges. The tab bar
+  hides inside a chat.
+- **Action sheet:** long press on a message or Eingang card, or the head's •••: tiles on top, inset groups below,
+  destructive in red. Only actions Jeff already has.
+
+Deliberate departures from the rest of this file on the iPhone: the own bubble is Buzz blue (`#3451d1`), not
+ink; primary buttons are white-on-black capsules; the source colour band on Eingang cards is gone (the logo stays).
+Departures from Buzz: the tab bar stays (iOS glass tab bar) instead of Buzz's search / Neu / agent bar, because
+Jeff has four places, not one list; no emoji button in the composer and no reactions or "remind me" tiles in the
+sheet (Jeff has no such features); the mic opens GPT Live; Jeff's transcripts have no day lines and no time
+above Alex's bubble (the lines carry no timestamps); the thread hint has no reply faces (the API sends only a count);
+Mail keeps its own search field and folder switch, since the bar search goes with the bar.
+
 ---
 
 ## Appendix: the legacy theme layer (flag off)

@@ -5,6 +5,10 @@ import SwiftUI
 
 struct MarkdownText: View {
   @Environment(Store.self) private var store
+  /// Off where a long press opens the action sheet (it would start a text selection instead).
+  @Environment(\.markdownSelectable) private var selectable
+  /// In a bubble the text hugs its words instead of taking the whole width.
+  @Environment(\.markdownHug) private var hug
   let text: String
 
   private func titleOf(_ native: String) -> String? { store.sessions.first { $0.id.hasSuffix("~" + native) }?.title }
@@ -13,7 +17,7 @@ struct MarkdownText: View {
     VStack(alignment: .leading, spacing: 12) {
       ForEach(Array(Self.blocks(named(text)).enumerated()), id: \.offset) { _, b in block(b) }
     }
-    .frame(maxWidth: .infinity, alignment: .leading)
+    .frame(maxWidth: hug ? nil : .infinity, alignment: .leading)
   }
 
   enum Block {
@@ -185,9 +189,9 @@ struct MarkdownText: View {
   @ViewBuilder private func block(_ b: Block) -> some View {
     switch b {
     case .para(let s):
-      Text(inline(s)).font(T.body).foregroundStyle(T.ink).textSelection(.enabled)
+      Text(inline(s)).font(T.body).foregroundStyle(T.ink).selectable(selectable)
     case .heading(let s, let level):
-      Text(inline(s)).font(.system(size: level <= 2 ? 17 : 15, weight: .semibold)).foregroundStyle(T.ink).padding(.top, 4)
+      Text(inline(s)).font(level <= 2 ? .headline : .subheadline.weight(.semibold)).foregroundStyle(T.ink).padding(.top, 4)
     case .list(let xs):
       VStack(alignment: .leading, spacing: 6) {
         ForEach(Array(xs.enumerated()), id: \.offset) { _, x in
@@ -208,7 +212,7 @@ struct MarkdownText: View {
         .overlay(alignment: .leading) { Rectangle().fill(T.ink3.opacity(0.4)).frame(width: 2) }
     case .code(let s):
       ScrollView(.horizontal, showsIndicators: false) {
-        Text(s).font(.system(size: 13, design: .monospaced)).foregroundStyle(T.ink).textSelection(.enabled).padding(10)
+        Text(s).font(.system(size: 13, design: .monospaced)).foregroundStyle(T.ink).selectable(selectable).padding(10)
       }
       .background(T.field, in: RoundedRectangle(cornerRadius: 10))
     case .table(let rows):
@@ -217,7 +221,7 @@ struct MarkdownText: View {
           ForEach(Array(rows.enumerated()), id: \.offset) { r, row in
             GridRow {
               ForEach(Array(row.enumerated()), id: \.offset) { _, c in
-                Text(inline(c)).font(.system(size: 13, weight: r == 0 ? .semibold : .regular)).foregroundStyle(r == 0 ? T.ink2 : T.ink)
+                Text(inline(c)).font(.footnote.weight(r == 0 ? .semibold : .regular)).foregroundStyle(r == 0 ? T.ink2 : T.ink)
                   .frame(maxWidth: 220, alignment: .leading)
               }
             }
@@ -227,5 +231,16 @@ struct MarkdownText: View {
         .padding(.vertical, 2)
       }
     }
+  }
+}
+
+extension EnvironmentValues {
+  @Entry var markdownSelectable = true
+  @Entry var markdownHug = false
+}
+
+extension View {
+  @ViewBuilder func selectable(_ on: Bool) -> some View {
+    if on { textSelection(.enabled) } else { textSelection(.disabled) }
   }
 }

@@ -21,7 +21,7 @@ struct JeffApp: App {
   }
 }
 
-/// Jeff first; Eingang, Buzz and Mail one tap away in the glass tab bar.
+/// Jeff first; Eingang, Buzz and Mail one tap away in the glass tab bar (kept instead of Buzz's floating bar, DESIGN.md 12).
 struct RootView: View {
   @Environment(Store.self) private var store
   @Environment(GPTLive.self) private var live

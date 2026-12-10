@@ -33,29 +33,36 @@ struct BereichView: View {
   var archived: [Session] { all.filter { $0.archived == true }.sorted { $0.updatedAt > $1.updatedAt } }
 
   var body: some View {
-    List {
-      ForEach(sessions) { s in
-        NavigationLink(value: s.id) { SessionRow(session: s) }
-        ForEach(kids(s.id)) { k in
-          NavigationLink(value: k.id) { SessionRow(session: k, showPreview: false).padding(.leading, 18) }
+    ScrollView {
+      LazyVStack(alignment: .leading, spacing: 0) {
+        HStack(spacing: 12) {
+          if let area { AreaTile(area: area, size: 30) }
+          LargeTitle(text: area?.label ?? "Bereich")
         }
+        if sessions.isEmpty { EmptyLine(text: "Hier läuft gerade nichts.") }
+        ForEach(sessions) { s in
+          NavigationLink(value: s.id) { SessionRow(session: s) }.buttonStyle(.plain)
+          ForEach(kids(s.id)) { k in
+            NavigationLink(value: k.id) { SessionRow(session: k, showPreview: false).padding(.leading, 24) }.buttonStyle(.plain)
+          }
+        }
+        if !done.isEmpty {
+          FoldTitle(text: "\(done.count) erledigt", open: $showDone)
+          if showDone { ForEach(done.prefix(60)) { s in NavigationLink(value: s.id) { SessionRow(session: s, showPreview: false) }.buttonStyle(.plain) } }
+        }
+        if !archived.isEmpty {
+          FoldTitle(text: "\(archived.count) archiviert", open: $showArchived)
+          if showArchived { ForEach(archived.prefix(60)) { s in NavigationLink(value: s.id) { SessionRow(session: s, showPreview: false) }.buttonStyle(.plain) } }
+        }
+        if let error { Text(error).font(T.meta).foregroundStyle(T.red).padding(.top, 12) }
       }
-      if !done.isEmpty {
-        Section {
-          if showDone { ForEach(done.prefix(60)) { s in NavigationLink(value: s.id) { SessionRow(session: s, showPreview: false) } } }
-        } header: { fold("\(done.count) erledigt", $showDone) }
-      }
-      if !archived.isEmpty {
-        Section {
-          if showArchived { ForEach(archived.prefix(60)) { s in NavigationLink(value: s.id) { SessionRow(session: s, showPreview: false) } } }
-        } header: { fold("\(archived.count) archiviert", $showArchived) }
-      }
-      if let error { Text(error).font(T.meta).foregroundStyle(T.red) }
+      .padding(.horizontal, T.pad).padding(.bottom, 24)
     }
-    .overlay { if sessions.isEmpty { Text("Hier läuft gerade nichts.").font(T.ui).foregroundStyle(T.ink2) } }
-    .scrollContentBackground(.hidden)
-    .background(T.ground)
-    .navigationTitle(area?.label ?? "Bereich")
+    .scrollDismissesKeyboard(.interactively)
+    .safeAreaInset(edge: .top, spacing: 0) {
+      OverviewBar { BackButton() } trailing: { EmptyView() }
+    }
+    .buzzPage()
     .safeAreaInset(edge: .bottom) {
       Composer(text: $text, placeholder: "Neue Session in \(area?.label ?? "diesem Bereich")", busy: busy, focus: $typing, files: $files) {
         let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -74,18 +81,8 @@ struct BereichView: View {
   }
 }
 
-private func fold(_ title: String, _ open: Binding<Bool>) -> some View {
-  Button { withAnimation(.snappy) { open.wrappedValue.toggle() } } label: {
-    HStack(spacing: 6) {
-      Text(title).font(.system(size: 13, weight: .semibold))
-      Image(systemName: "chevron.right").font(.system(size: 10, weight: .semibold)).rotationEffect(.degrees(open.wrappedValue ? 90 : 0))
-    }
-    .foregroundStyle(T.ink2)
-  }
-  .buttonStyle(.plain)
-  .textCase(nil)
-}
-
+/// One session as an overview row: who works in it (Jeff or T3) in the icon column, the title (semibold while it
+/// waits or works), one quiet line below, the state as icon + word at the end.
 struct SessionRow: View {
   @Environment(Store.self) private var store
   let session: Session
@@ -93,24 +90,16 @@ struct SessionRow: View {
   var showPreview = true
   var body: some View {
     let area = store.area(session.area)
-    let color = areaColor(area, in: store.config?.areas ?? [])
-    VStack(alignment: .leading, spacing: 3) {
-      HStack(alignment: .firstTextBaseline, spacing: 10) {
-        Text(session.title).font(T.rowTitle).foregroundStyle(T.ink).lineLimit(1)
-        Spacer(minLength: 0)
-        StatusLabel(session: session)
-      }
-      if showPreview, let p = session.preview, !p.isEmpty {
-        Text(p).font(T.meta).foregroundStyle(T.ink2).lineLimit(2)
-      }
-      HStack(spacing: 6) {
-        if showArea { if let area { Swatch(color: color); Text(area.label) } else { Text("Jeff") }; Text("·") }
-        WhoBadge(t3: session.isT3)
-        Text(shortTime(session.updated)).font(T.micro).foregroundStyle(T.ink3)
-      }
-      .font(T.meta).foregroundStyle(T.ink2)
+    let place = showArea ? (area?.label ?? "Jeff") : nil
+    let line = showPreview ? (session.preview.flatMap { $0.isEmpty ? nil : oneLine($0, 120) }) : nil
+    let meta = [place, session.isT3 ? "T3" : nil, shortTime(session.updated)].compactMap { $0 }.joined(separator: " · ")
+    PlainRow(title: session.title, subtitle: line ?? meta, strong: session.needsYou || session.state == .running) {
+      RowSymbol(name: session.isT3 ? "chevron.left.forwardslash.chevron.right" : "bubble.left")
+        .font(.system(size: 15))
+        .accessibilityLabel(session.isT3 ? "T3 Code" : "Jeff")
+    } trailing: {
+      StatusLabel(session: session)
     }
-    .padding(.vertical, 2)
   }
 }
 
@@ -140,38 +129,50 @@ struct SessionView: View {
   @State private var lines: [ChatLine]?
   @FocusState private var typing: Bool
 
+  @State private var actions = false
+
   var body: some View {
-    if let s = store.sessions.first(where: { $0.id == id }), s.isT3 {
-      T3SessionView(session: s)
-        .navigationTitle(s.title)
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-          ToolbarItem(placement: .topBarTrailing) {
-            Menu {
-              Text(s.harnessLabel)
-              if s.state == .running { Button("Anhalten") { run { try await store.stop(s) } } }
-              if s.state != .done { Button("Erledigt") { run { try await store.close(s) } } }
-            } label: { Image(systemName: "ellipsis") }
-              .accessibilityLabel("Mehr")
+    if let s = store.sessions.first(where: { $0.id == id }) {
+      content(s)
+        .safeAreaInset(edge: .top, spacing: 0) {
+          ChatHeader(title: s.title, subtitle: store.area(s.area)?.label ?? (s.isT3 ? "T3 Code" : "Jeff"), avatar: AnyView(face(s))) {
+            RoundButton(icon: "ellipsis", label: "Mehr") { actions = true }
           }
         }
-    } else if let s = store.sessions.first(where: { $0.id == id }) {
+        .buzzChat()
+        .sheet(isPresented: $actions) {
+          ActionSheet(title: s.harnessLabel, tiles: tiles(s))
+        }
+    } else {
+      VStack { Text("Diese Session gibt es nicht mehr.").font(T.ui).foregroundStyle(T.ink2) }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .safeAreaInset(edge: .top, spacing: 0) { ChatHeader(title: "Session") }
+        .buzzChat()
+    }
+  }
+
+  /// The session's face in its head: T3's code mark, else the Bereich's tile, else Jeff.
+  @ViewBuilder private func face(_ s: Session) -> some View {
+    if s.isT3 { GlyphAvatar(symbol: "chevron.left.forwardslash.chevron.right") }
+    else if let a = store.area(s.area) { GlyphAvatar(letter: String(a.label.prefix(1)), color: areaColor(a, in: store.config?.areas ?? [])) }
+    else { GlyphAvatar(jeff: true) }
+  }
+
+  /// What the ••• sheet offers: only what a session already has (Anhalten, Erledigt).
+  private func tiles(_ s: Session) -> [SheetAction] {
+    var out: [SheetAction] = []
+    if s.state == .running { out.append(SheetAction(icon: "stop.circle", label: "Anhalten") { run { try await store.stop(s) } }) }
+    if s.state != .done { out.append(SheetAction(icon: "checkmark.circle", label: "Erledigt") { run { try await store.close(s) } }) }
+    return out
+  }
+
+  @ViewBuilder private func content(_ s: Session) -> some View {
+    if s.isT3 {
+      T3SessionView(session: s)
+    } else {
       Transcript(lines: lines ?? [], working: busy || s.state == .running, waiting: s.state == .waiting ? s : nil, error: error) {
         VStack(alignment: .leading, spacing: 8) {
           if lines == nil, let p = s.preview, !p.isEmpty { MarkdownText(text: p) }
-        }
-      }
-      .background(T.ground)
-      .navigationTitle(s.title)
-      .navigationBarTitleDisplayMode(.inline)
-      .toolbar {
-        ToolbarItem(placement: .topBarTrailing) {
-          Menu {
-            Text(s.harnessLabel)
-            if s.state == .running { Button("Anhalten") { run { try await store.stop(s) } } }
-            if s.state != .done { Button("Erledigt") { run { try await store.close(s) } } }
-          } label: { Image(systemName: "ellipsis") }
-            .accessibilityLabel("Mehr")
         }
       }
       .safeAreaInset(edge: .bottom) {
@@ -191,8 +192,6 @@ struct SessionView: View {
         }
       }
       .task(id: s.stateAt) { lines = (try? await Chat.messages(id)) ?? lines }
-    } else {
-      Text("Diese Session gibt es nicht mehr.").font(T.ui).foregroundStyle(T.ink2)
     }
   }
 
@@ -205,7 +204,8 @@ struct SessionView: View {
   }
 }
 
-/// One shape everywhere: a pill with the field and a round send (DESIGN.md "Composer").
+/// One shape everywhere: a floating glass capsule, plus on the left, the mic (GPT Live) or the send arrow on the
+/// right; grows to five lines and follows the keyboard (DESIGN.md "iPhone").
 struct Composer: View {
   @Binding var text: String
   let placeholder: String
@@ -236,7 +236,7 @@ struct Composer: View {
           .padding(.top, 4)
         }
       }
-      HStack(spacing: 8) {
+      HStack(alignment: .bottom, spacing: 2) {
         if files != nil {
           Menu {
             Button { picking = true } label: { Label("Fotos", systemImage: "photo.on.rectangle") }
@@ -245,39 +245,49 @@ struct Composer: View {
             }
             Button { importing = true } label: { Label("Datei", systemImage: "doc") }
           } label: {
-            Image(systemName: "plus").font(.system(size: 15, weight: .semibold))
-              .frame(width: 30, height: 30)
-              .background(T.field, in: Circle())
+            Image(systemName: "plus").font(.system(size: 20, weight: .regular))
+              .frame(width: 40, height: 40)
               .foregroundStyle(T.ink)
+              .contentShape(Circle())
           }
           .accessibilityLabel("Anhang")
         }
         TextField(placeholder, text: $text, axis: .vertical)
           .lineLimit(1...5)
           .focused(focus)
-          .font(T.ui)
+          .font(T.body)
+          .tint(T.ink)
+          .padding(.vertical, 10)
+          .padding(.leading, files != nil ? 2 : 12)
         if let live, empty {
           Button(action: live) {
-            Image(systemName: "waveform").font(.system(size: 14, weight: .semibold))
-              .frame(width: 30, height: 30)
-              .background(T.field, in: Circle())
+            Image(systemName: "mic").font(.system(size: 19, weight: .regular))
+              .frame(width: 40, height: 40)
               .foregroundStyle(T.ink)
+              .contentShape(Circle())
           }
           .accessibilityLabel("GPT Live: mit Jeff sprechen")
+        } else {
+          Button(action: send) {
+            Image(systemName: "arrow.up").font(.system(size: 15, weight: .semibold))
+              .frame(width: 32, height: 32)
+              .background(T.ink, in: Circle())
+              .foregroundStyle(T.onInk)
+              .frame(width: 40, height: 40)
+          }
+          .disabled(busy || empty)
+          .opacity(busy || empty ? 0.3 : 1)
+          .accessibilityLabel("Senden")
         }
-        Button(action: send) {
-          Image(systemName: "arrow.up").font(.system(size: 14, weight: .semibold))
-            .frame(width: 30, height: 30)
-            .background(T.ink, in: Circle())
-            .foregroundStyle(T.stage)
-        }
-        .disabled(busy || empty)
-        .accessibilityLabel("Senden")
       }
+      .padding(.horizontal, 3).padding(.vertical, 3)
+      .frame(minHeight: T.composerHeight)
+      // Solid like Buzz's composer (glass let the list read through behind the words).
+      .background(T.surface, in: RoundedRectangle(cornerRadius: T.composerHeight / 2, style: .continuous))
+      .overlay(RoundedRectangle(cornerRadius: T.composerHeight / 2, style: .continuous).stroke(T.ink.opacity(0.08), lineWidth: 1))
+      .shadow(color: .black.opacity(0.25), radius: 12, y: 4)
     }
-    .padding(.leading, files != nil ? 6 : 16).padding(.trailing, 6).padding(.vertical, 6)
-    .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 22))
-    .padding(.horizontal, 12).padding(.bottom, 8)
+    .padding(.horizontal, T.composerSide).padding(.bottom, 8)
     .photosPicker(isPresented: $picking, selection: $photos, maxSelectionCount: 20, matching: .images)
     .onChange(of: photos) {
       let items = photos

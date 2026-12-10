@@ -48,13 +48,12 @@ struct T3SessionView: View {
           if let e = error ?? feed.error { Text(e).font(T.meta).foregroundStyle(T.red) }
           Color.clear.frame(height: 1).id("end")
         }
-        .padding(16)
+        .padding(.horizontal, 12).padding(.vertical, 8)
       }
       .scrollDismissesKeyboard(.interactively)
       .onChange(of: feed.items.count) { withAnimation { proxy.scrollTo("end", anchor: .bottom) } }
       .onChange(of: feed.loaded) { proxy.scrollTo("end", anchor: .bottom) }
     }
-    .background(T.ground)
     .safeAreaInset(edge: .bottom) {
       Composer(text: $text, placeholder: feed.question != nil ? "Eigene Antwort" : "Nachricht an T3", busy: busy, focus: $typing) {
         let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -85,7 +84,8 @@ struct T3SessionView: View {
   @ViewBuilder private var header: some View {
     let bits = [feed.info?.project?.name, feed.info?.branch, feed.info?.host].compactMap { $0 }.filter { !$0.isEmpty }
     if !bits.isEmpty {
-      Text(bits.joined(separator: " · ")).font(T.micro).foregroundStyle(T.ink3).lineLimit(1)
+      Text(bits.joined(separator: " · ")).font(T.meta).foregroundStyle(T.ink2).lineLimit(1)
+        .frame(maxWidth: .infinity)
     }
   }
 
@@ -122,7 +122,7 @@ struct Bubble: View {
   let text: String
   var body: some View {
     HStack {
-      Spacer(minLength: 48)
+      Spacer(minLength: 72)
       MeText(text: text)
     }
   }
@@ -228,8 +228,8 @@ struct T3QuestionCard: View {
                 if let d = o.description, !d.isEmpty { Text(d).font(T.meta).foregroundStyle(T.ink2) }
               }
               .padding(12).frame(maxWidth: .infinity, alignment: .leading)
-              .background(picked[p.question] == o.label ? T.bluebg : T.stage, in: RoundedRectangle(cornerRadius: 10))
-              .overlay(RoundedRectangle(cornerRadius: 10).stroke(picked[p.question] == o.label ? T.blue : .clear, lineWidth: 1.5))
+              .background(picked[p.question] == o.label ? T.bluebg : T.surface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+              .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(picked[p.question] == o.label ? T.blue : .clear, lineWidth: 1.5))
             }
             .buttonStyle(.plain)
           }
@@ -238,7 +238,7 @@ struct T3QuestionCard: View {
       if prompts.allSatisfy({ $0.options.isEmpty }) { Text("Antwort unten eingeben.").font(T.meta).foregroundStyle(T.ink2) }
     }
     .padding(16).frame(maxWidth: .infinity, alignment: .leading)
-    .background(T.bluebg, in: RoundedRectangle(cornerRadius: 14))
+    .background(T.bluebg, in: RoundedRectangle(cornerRadius: T.bubbleRadius, style: .continuous))
   }
 }
 
@@ -251,11 +251,11 @@ struct T3ApprovalCard: View {
       Text(item.prompt ?? "").font(.system(size: 13, design: .monospaced)).foregroundStyle(T.ink).lineLimit(12)
       if let r = item.reason, !r.isEmpty { Text(r).font(T.meta).foregroundStyle(T.ink2) }
       HStack {
-        Button("Erlauben") { decide(true) }.buttonStyle(.borderedProminent).tint(T.ink)
-        Button("Ablehnen") { decide(false) }.buttonStyle(.bordered).tint(T.ink)
+        Button("Erlauben") { decide(true) }.buttonStyle(PillButtonStyle())
+        Button("Ablehnen") { decide(false) }.buttonStyle(PillButtonStyle(primary: false))
       }
     }
     .padding(16).frame(maxWidth: .infinity, alignment: .leading)
-    .background(T.bluebg, in: RoundedRectangle(cornerRadius: 14))
+    .background(T.bluebg, in: RoundedRectangle(cornerRadius: T.bubbleRadius, style: .continuous))
   }
 }

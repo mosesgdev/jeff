@@ -38,6 +38,9 @@ struct SettingsView: View {
           LabeledContent("Sessions", value: "\(store.sessions.count)")
         }
       }
+      .scrollContentBackground(.hidden)
+      .background(T.ground)
+      .listRowBackground(T.surface)
       .navigationTitle("Einstellungen")
       .navigationBarTitleDisplayMode(.inline)
       .toolbar {

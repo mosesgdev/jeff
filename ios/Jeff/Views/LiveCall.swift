@@ -40,7 +40,7 @@ struct LiveFullscreen: View {
     }
     .padding(.horizontal, 24)
     .frame(maxWidth: .infinity, maxHeight: .infinity)
-    .background(T.stage.ignoresSafeArea())
+    .background(T.ground.ignoresSafeArea())
     .sensoryFeedback(.impact(weight: .light), trigger: live.phase)
   }
 
@@ -74,8 +74,8 @@ private struct CallButton: View {
     Button(action: action) {
       Image(systemName: symbol).font(.system(size: end ? 28 : 24, weight: .medium))
         .frame(width: size, height: size)
-        .foregroundStyle(end ? .white : on ? T.stage : T.ink)
-        .background(end ? T.red : on ? T.ink : T.field, in: Circle())
+        .foregroundStyle(end ? .white : on ? T.onInk : T.ink)
+        .background(end ? Color(hex: "#d93f3f") : on ? T.ink : T.surface, in: Circle())
     }
     .buttonStyle(PressScale())
     .accessibilityLabel(label)

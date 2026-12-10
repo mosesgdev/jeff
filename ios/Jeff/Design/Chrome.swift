@@ -1,0 +1,506 @@
+// The Buzz-like chrome every view shares (DESIGN.md "iPhone"): no navigation bar, floating round glass
+// buttons, a large title in overviews, a centred avatar with a glass title pill in chats, plain 44pt rows,
+// the day line with its calendar glyph and the long-press action sheet. Values come from Theme.swift.
+import SwiftUI
+import UIKit
+
+// MARK: - Round buttons
+
+/// A 44pt round glass button face (use as a Button or Menu label).
+struct RoundIcon: View {
+  let icon: String
+  var body: some View {
+    Image(systemName: icon)
+      .font(.system(size: 17, weight: .semibold))
+      .foregroundStyle(T.ink)
+      .frame(width: T.round, height: T.round)
+      .glassEffect(.regular.interactive(), in: Circle())
+      .contentShape(Circle())
+  }
+}
+
+struct RoundButton: View {
+  let icon: String
+  let label: String
+  let action: () -> Void
+  var body: some View {
+    Button(action: action) { RoundIcon(icon: icon) }
+      .buttonStyle(.plain)
+      .accessibilityLabel(label)
+  }
+}
+
+/// The way one level up: a round chevron that pops the navigation stack.
+struct BackButton: View {
+  @Environment(\.dismiss) private var dismiss
+  var body: some View { RoundButton(icon: "chevron.left", label: "Zurück") { dismiss() } }
+}
+
+// MARK: - Top fade
+
+/// Content scrolls under the floating header: a progressive blur and a fade to the ground colour.
+struct TopFade: View {
+  var height: CGFloat
+  var body: some View {
+    ZStack {
+      // A light blur at the very top only: on a black ground a full material would read as a grey band.
+      Rectangle().fill(.ultraThinMaterial).opacity(0.6)
+        .mask(LinearGradient(stops: [.init(color: .black, location: 0), .init(color: .clear, location: 0.55)], startPoint: .top, endPoint: .bottom))
+      LinearGradient(stops: [.init(color: T.ground, location: 0), .init(color: T.ground.opacity(0.85), location: 0.5), .init(color: T.ground.opacity(0), location: 1)], startPoint: .top, endPoint: .bottom)
+    }
+    .frame(height: height)
+    .allowsHitTesting(false)
+  }
+}
+
+// MARK: - Overview
+
+/// The overview's floating top row: round buttons left and right, no bar. The large title scrolls with the list.
+struct OverviewBar<Leading: View, Trailing: View>: View {
+  @ViewBuilder var leading: Leading
+  @ViewBuilder var trailing: Trailing
+  var body: some View {
+    HStack(spacing: 12) {
+      leading
+      Spacer(minLength: 0)
+      trailing
+    }
+    .frame(height: T.round)
+    .padding(.horizontal, T.pad)
+    .padding(.top, 4).padding(.bottom, 6)
+    .background(alignment: .top) { TopFade(height: 120).ignoresSafeArea(edges: .top).offset(y: -50) }
+  }
+}
+
+extension OverviewBar where Leading == EmptyView {
+  init(@ViewBuilder trailing: () -> Trailing) { self.leading = EmptyView(); self.trailing = trailing() }
+}
+
+/// 34pt bold, left-aligned under the floating buttons.
+struct LargeTitle: View {
+  let text: String
+  var body: some View {
+    Text(text).font(T.largeTitle).foregroundStyle(T.ink)
+      .frame(maxWidth: .infinity, alignment: .leading)
+      .padding(.top, 4).padding(.bottom, 8)
+      .accessibilityAddTraits(.isHeader)
+  }
+}
+
+/// A section heading in an overview (17 semibold), indented like the rows' icons.
+struct SectionTitle: View {
+  let text: String
+  var body: some View {
+    Text(text).font(T.section).foregroundStyle(T.ink)
+      .padding(.leading, 4).padding(.top, 20).padding(.bottom, 4)
+      .accessibilityAddTraits(.isHeader)
+  }
+}
+
+/// A section heading that folds its rows ("3 erledigt ›").
+struct FoldTitle: View {
+  let text: String
+  @Binding var open: Bool
+  var body: some View {
+    Button { withAnimation(.snappy) { open.toggle() } } label: {
+      HStack(spacing: 6) {
+        Text(text).font(T.section)
+        Image(systemName: "chevron.right").font(.system(size: 12, weight: .semibold)).foregroundStyle(T.ink2)
+          .rotationEffect(.degrees(open ? 90 : 0))
+      }
+      .foregroundStyle(T.ink)
+      .padding(.leading, 4).padding(.top, 20).padding(.bottom, 4)
+      .contentShape(Rectangle())
+    }
+    .buttonStyle(.plain)
+    .accessibilityValue(open ? "offen" : "zu")
+  }
+}
+
+/// One overview row: a fixed icon column, the name in 17pt, no background, no chevron, no separator.
+/// `strong` (unread, waits, works) is semibold ink; a quiet row is regular and dimmed.
+struct PlainRow<Icon: View, Trailing: View>: View {
+  let title: String
+  var subtitle: String? = nil
+  var strong = false
+  @ViewBuilder var icon: Icon
+  @ViewBuilder var trailing: Trailing
+  var body: some View {
+    HStack(spacing: 14) {
+      icon.frame(width: 24, height: 24)
+      VStack(alignment: .leading, spacing: 1) {
+        Text(title).font(.body.weight(strong ? .semibold : .regular)).foregroundStyle(strong ? T.ink : T.read).lineLimit(1)
+        if let subtitle, !subtitle.isEmpty { Text(subtitle).font(T.meta).foregroundStyle(T.ink2).lineLimit(1) }
+      }
+      Spacer(minLength: 8)
+      trailing
+    }
+    .padding(.leading, 4)
+    .frame(minHeight: T.rowHeight)
+    .padding(.vertical, subtitle == nil ? 0 : 3)
+    .contentShape(Rectangle())
+  }
+}
+
+extension PlainRow where Trailing == EmptyView {
+  init(title: String, subtitle: String? = nil, strong: Bool = false, @ViewBuilder icon: () -> Icon) {
+    self.title = title; self.subtitle = subtitle; self.strong = strong; self.icon = icon(); self.trailing = EmptyView()
+  }
+}
+
+/// A monochrome 20pt row icon (SF Symbol).
+struct RowSymbol: View {
+  let name: String
+  var body: some View { Image(systemName: name).font(.system(size: 19, weight: .regular)).foregroundStyle(T.ink) }
+}
+
+/// "→ Alle anzeigen" at the end of a section.
+struct SeeAllRow: View {
+  let title: String
+  let action: () -> Void
+  var body: some View {
+    Button(action: action) {
+      PlainRow(title: title) { RowSymbol(name: "arrow.right") }
+    }
+    .buttonStyle(.plain)
+  }
+}
+
+/// The quiet empty line under a section heading.
+struct EmptyLine: View {
+  let text: String
+  var body: some View {
+    Text(text).font(T.ui).foregroundStyle(T.ink2).padding(.leading, 4).padding(.vertical, 6)
+  }
+}
+
+// MARK: - Chat header
+
+/// A chat's floating head: round back button, the avatar centred with a glass title pill over its foot
+/// (or a two-line pill without avatar, as in a thread), an optional round action on the right.
+struct ChatHeader<Trailing: View>: View {
+  let title: String
+  var subtitle: String? = nil
+  var avatar: AnyView? = nil
+  @ViewBuilder var trailing: Trailing
+
+  var body: some View {
+    ZStack(alignment: .top) {
+      HStack {
+        BackButton()
+        Spacer(minLength: 0)
+        trailing
+      }
+      .padding(.horizontal, T.pad)
+      VStack(spacing: -16) {
+        if let avatar {
+          avatar.frame(width: T.headerAvatar, height: T.headerAvatar).clipShape(Circle())
+            .overlay(Circle().stroke(T.ground, lineWidth: 2))
+            .accessibilityHidden(true)
+        }
+        pill
+      }
+      .padding(.horizontal, 72)
+    }
+    .padding(.top, 2).padding(.bottom, 8)
+    .background(alignment: .top) { TopFade(height: 170).ignoresSafeArea(edges: .top).offset(y: -50) }
+  }
+
+  private var pill: some View {
+    VStack(spacing: 0) {
+      Text(title).font(.headline).foregroundStyle(T.ink).lineLimit(1)
+      if let subtitle, !subtitle.isEmpty { Text(subtitle).font(T.ui).foregroundStyle(T.ink2).lineLimit(1) }
+    }
+    .padding(.horizontal, 16).padding(.vertical, subtitle == nil ? 8 : 6)
+    .frame(minHeight: T.round)
+    .glassEffect(.regular, in: Capsule())
+    .accessibilityElement(children: .combine)
+    .accessibilityAddTraits(.isHeader)
+  }
+}
+
+extension ChatHeader where Trailing == EmptyView {
+  init(title: String, subtitle: String? = nil, avatar: AnyView? = nil) {
+    self.title = title; self.subtitle = subtitle; self.avatar = avatar; self.trailing = EmptyView()
+  }
+}
+
+/// A round face with a symbol or Jeff's mark, for chat heads and message avatars.
+struct GlyphAvatar: View {
+  var symbol: String? = nil
+  var jeff = false
+  var letter: String? = nil
+  var color: Color? = nil
+  var body: some View {
+    ZStack {
+      Rectangle().fill(color ?? T.surface)
+      if jeff { Image("JeffMark").resizable().scaledToFit().foregroundStyle(T.ink).padding(14) }
+      else if let symbol { Image(systemName: symbol).font(.system(size: 20, weight: .semibold)).foregroundStyle(color == nil ? T.ink : .white) }
+      else if let letter { Text(letter).font(.system(size: 22, weight: .semibold)).foregroundStyle(color == nil ? T.ink : .white) }
+    }
+  }
+}
+
+// MARK: - Messages
+
+/// The 36pt squircle beside someone else's message (radius 10).
+struct MessageAvatar<Content: View>: View {
+  @ViewBuilder var content: Content
+  var body: some View {
+    content.frame(width: T.chatAvatar, height: T.chatAvatar)
+      .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+      .accessibilityHidden(true)
+  }
+}
+
+/// Jeff's or T3's face in a transcript.
+struct AgentFace: View {
+  let who: String
+  var body: some View {
+    MessageAvatar {
+      ZStack {
+        T.surface
+        if who == "T3" {
+          Image(systemName: "chevron.left.forwardslash.chevron.right").font(.system(size: 13, weight: .bold)).foregroundStyle(T.ink)
+        } else {
+          Image("JeffMark").resizable().scaledToFit().foregroundStyle(T.ink).padding(7)
+        }
+      }
+    }
+  }
+}
+
+/// Someone else's bubble: #262628, radius 20, padding 14/12, no tail.
+struct OtherBubble<Content: View>: View {
+  @ViewBuilder var content: Content
+  var body: some View {
+    VStack(alignment: .leading, spacing: 10) { content }
+      .padding(.horizontal, 14).padding(.vertical, 12)
+      .background(T.bubble, in: RoundedRectangle(cornerRadius: T.bubbleRadius, style: .continuous))
+      .environment(\.markdownHug, true)
+  }
+}
+
+/// Alex's bubble: Buzz blue, white text and white underlined links.
+struct MineBubble<Content: View>: View {
+  @ViewBuilder var content: Content
+  var body: some View {
+    VStack(alignment: .leading, spacing: 10) { content }
+      .padding(.horizontal, 14).padding(.vertical, 12)
+      .background(T.mine, in: RoundedRectangle(cornerRadius: T.bubbleRadius, style: .continuous))
+      .environment(\.markdownHug, true)
+      // Ink resolves to white on the blue in both modes.
+      .environment(\.colorScheme, .dark)
+  }
+}
+
+/// Plain text with tappable, underlined links.
+func linkified(_ s: String) -> AttributedString {
+  var a = AttributedString(s)
+  guard let det = try? NSDataDetector(types: NSTextCheckingResult.CheckingType.link.rawValue) else { return a }
+  for m in det.matches(in: s, range: NSRange(s.startIndex..., in: s)) {
+    guard let r = Range(m.range, in: s), let url = m.url,
+      let lo = AttributedString.Index(r.lowerBound, within: a), let hi = AttributedString.Index(r.upperBound, within: a) else { continue }
+    a[lo..<hi].link = url
+    a[lo..<hi].underlineStyle = .single
+  }
+  return a
+}
+
+/// Hairline – calendar glyph with the day – "Heute" / "Gestern" / the date – hairline.
+struct DayLine: View {
+  let date: Date
+  var body: some View {
+    let cal = Calendar.current
+    let word = cal.isDateInToday(date) ? "Heute" : cal.isDateInYesterday(date) ? "Gestern"
+      : date.formatted(Date.FormatStyle(locale: Locale(identifier: "de_DE")).weekday(.wide).day().month(.wide))
+    HStack(spacing: 10) {
+      Rectangle().fill(T.hair).frame(height: 1)
+      HStack(spacing: 8) {
+        CalendarGlyph(day: cal.component(.day, from: date))
+        Text(word).font(T.meta).foregroundStyle(T.ink2)
+      }
+      .fixedSize()
+      Rectangle().fill(T.hair).frame(height: 1)
+    }
+    .padding(.top, 24).padding(.bottom, 8)
+    .accessibilityElement(children: .ignore)
+    .accessibilityLabel(word)
+  }
+}
+
+struct CalendarGlyph: View {
+  let day: Int
+  var body: some View {
+    VStack(spacing: 0) {
+      Rectangle().fill(Color(hex: "#e5484d")).frame(height: 5)
+      Text("\(day)").font(.system(size: 11, weight: .medium)).monospacedDigit().foregroundStyle(.black)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+    .frame(width: 20, height: 20)
+    .background(Color.white)
+    .clipShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
+  }
+}
+
+/// Under a message with replies: a bent line from the bubble, then "N Antworten".
+struct ThreadHint: View {
+  let count: Int
+  let open: () -> Void
+  var body: some View {
+    Button(action: open) {
+      HStack(alignment: .center, spacing: 8) {
+        ThreadCurve().stroke(T.hair, style: StrokeStyle(lineWidth: 2, lineCap: .round))
+          .frame(width: 14, height: 16).offset(y: -6)
+        Text(count == 1 ? "1 Antwort" : "\(count) Antworten").font(T.ui).foregroundStyle(T.ink2)
+      }
+      .padding(.leading, 18)
+      .contentShape(Rectangle())
+    }
+    .buttonStyle(.plain)
+  }
+}
+
+struct ThreadCurve: Shape {
+  func path(in r: CGRect) -> Path {
+    var p = Path()
+    p.move(to: CGPoint(x: r.minX, y: r.minY))
+    p.addLine(to: CGPoint(x: r.minX, y: r.maxY - 8))
+    p.addQuadCurve(to: CGPoint(x: r.minX + 8, y: r.maxY), control: CGPoint(x: r.minX, y: r.maxY))
+    p.addLine(to: CGPoint(x: r.maxX, y: r.maxY))
+    return p
+  }
+}
+
+/// "0 Antworten" and a hairline under the root of a thread.
+struct RepliesLine: View {
+  let count: Int
+  var body: some View {
+    HStack(spacing: 12) {
+      Text(count == 1 ? "1 Antwort" : "\(count) Antworten").font(T.ui.weight(.semibold)).foregroundStyle(T.ink).fixedSize()
+      Rectangle().fill(T.hair).frame(height: 1)
+    }
+    .padding(.top, 16).padding(.bottom, 4)
+  }
+}
+
+// MARK: - Buttons
+
+/// Primary action: ink capsule (never blue). Secondary: chip capsule.
+struct PillButtonStyle: ButtonStyle {
+  var primary = true
+  func makeBody(configuration: Configuration) -> some View {
+    configuration.label
+      .font(.subheadline.weight(.semibold))
+      .foregroundStyle(primary ? T.onInk : T.ink)
+      .padding(.horizontal, 16).frame(minHeight: 36)
+      .background(primary ? T.ink : T.chip, in: Capsule())
+      .opacity(configuration.isPressed ? 0.7 : 1)
+  }
+}
+
+// MARK: - Action sheet
+
+struct SheetAction: Identifiable {
+  let id = UUID()
+  let icon: String
+  let label: String
+  var destructive = false
+  let run: () -> Void
+}
+
+/// The long-press sheet: a row of equal tiles on top, inset groups below (separators only inside a group,
+/// flush with the label), destructive in red. Only actions Jeff already has.
+struct ActionSheet: View {
+  var title: String? = nil
+  var tiles: [SheetAction] = []
+  var groups: [[SheetAction]] = []
+  @Environment(\.dismiss) private var dismiss
+
+  private var height: CGFloat {
+    var parts: [CGFloat] = []
+    if title != nil { parts.append(20) }
+    if !tiles.isEmpty { parts.append(96) }
+    for g in groups where !g.isEmpty { parts.append(CGFloat(g.count) * 58) }
+    let h = 28 + 8 + parts.reduce(0, +) + CGFloat(max(parts.count - 1, 0)) * 16
+    return min(h, 640)
+  }
+
+  var body: some View {
+    ScrollView {
+      VStack(spacing: 16) {
+        if let title {
+          Text(title).font(T.meta).foregroundStyle(T.ink2).lineLimit(2).multilineTextAlignment(.center)
+            .frame(maxWidth: .infinity)
+        }
+        if !tiles.isEmpty {
+          HStack(spacing: 12) {
+            ForEach(tiles) { a in
+              Button { dismiss(); a.run() } label: {
+                VStack(spacing: 8) {
+                  Image(systemName: a.icon).font(.system(size: 22, weight: .regular)).frame(height: 26)
+                  Text(a.label).font(.system(size: 16, weight: .medium)).lineLimit(1).minimumScaleFactor(0.8)
+                }
+                .foregroundStyle(a.destructive ? T.red : T.ink)
+                .frame(maxWidth: .infinity).frame(height: 96)
+                .background(T.chip, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+                .contentShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+              }
+              .buttonStyle(.plain)
+            }
+          }
+        }
+        ForEach(Array(groups.enumerated()), id: \.offset) { _, g in
+          VStack(spacing: 0) {
+            ForEach(Array(g.enumerated()), id: \.element.id) { i, a in
+              Button { dismiss(); a.run() } label: {
+                HStack(spacing: 18) {
+                  Image(systemName: a.icon).font(.system(size: 20, weight: .regular)).frame(width: 28)
+                  Text(a.label).font(.body).lineLimit(1)
+                  Spacer(minLength: 0)
+                }
+                .foregroundStyle(a.destructive ? T.red : T.ink)
+                .padding(.horizontal, 20).frame(height: 58)
+                .contentShape(Rectangle())
+              }
+              .buttonStyle(.plain)
+              if i < g.count - 1 { Rectangle().fill(T.hair).frame(height: 1).padding(.leading, 66).padding(.trailing, 20) }
+            }
+          }
+          .background(T.chip, in: RoundedRectangle(cornerRadius: 28, style: .continuous))
+        }
+      }
+      .padding(.horizontal, 20).padding(.top, 28).padding(.bottom, 16)
+    }
+    .scrollBounceBehavior(.basedOnSize)
+    .presentationDetents([.height(height)])
+    .presentationDragIndicator(.visible)
+    .presentationCornerRadius(42)
+    .presentationBackground(T.surface)
+  }
+}
+
+// MARK: - Navigation
+
+/// With the navigation bar hidden, the edge swipe back still works.
+extension UINavigationController: @retroactive UIGestureRecognizerDelegate {
+  override open func viewDidLoad() {
+    super.viewDidLoad()
+    interactivePopGestureRecognizer?.delegate = self
+  }
+  public func gestureRecognizerShouldBegin(_ g: UIGestureRecognizer) -> Bool {
+    g == interactivePopGestureRecognizer ? viewControllers.count > 1 : true
+  }
+}
+
+extension View {
+  /// The Buzz page: no navigation bar, the ground edge to edge.
+  func buzzPage() -> some View {
+    self.toolbar(.hidden, for: .navigationBar)
+      .background(T.ground.ignoresSafeArea())
+  }
+  /// A chat: like a page, and the tab bar goes away while it is open.
+  func buzzChat() -> some View {
+    self.buzzPage().toolbar(.hidden, for: .tabBar)
+  }
+}
