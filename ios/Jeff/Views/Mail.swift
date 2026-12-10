@@ -55,10 +55,7 @@ struct MailView: View {
         }
         .padding(.horizontal, T.pad).padding(.bottom, 100)
       }
-      .safeAreaInset(edge: .top, spacing: 0) {
-        if embedded { OverviewBar { BackButton() } trailing: { EmptyView() } }
-      }
-      .buzzPage()
+      .modifier(MailFrame(embedded: embedded))
       .onChange(of: query) { if query.isEmpty { Task { await load() } } }
       .onChange(of: folder) { Task { await load() } }
       .refreshable { await store.refresh(); await load() }
@@ -368,4 +365,13 @@ struct MailHTML: UIViewRepresentable {
     return web
   }
   func updateUIView(_ web: WKWebView, context: Context) {}
+}
+
+/// Inside the Eingang a back button; as a tab the app frame (Bereich pill, tabs, plus).
+private struct MailFrame: ViewModifier {
+  let embedded: Bool
+  func body(content: Content) -> some View {
+    if embedded { content.safeAreaInset(edge: .top, spacing: 0) { OverviewBar { BackButton() } trailing: { EmptyView() } }.buzzPage() }
+    else { content.rootFrame() }
+  }
 }

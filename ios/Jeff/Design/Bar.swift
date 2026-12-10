@@ -1,0 +1,199 @@
+// The app's frame on the four overviews (DESIGN.md "iPhone"): on top the Bereich pill (logo, name, ⌃⌄; "Alle" by
+// default) with a quiet menu of the Bereiche, the bell (blue dot = something waits for Alex) and his face;
+// a soft glow from the top in the chosen Bereich's colour; at the bottom a Liquid Glass tab capsule (the active
+// tab a pill with icon and word, the rest icons only, a blue dot on Eingang) and a round glass plus beside it.
+// Pushed screens (chats, lists) have neither: their own head and composer take the place.
+import SwiftUI
+
+/// Where the app stands: the tab, the chosen Bereich (nil = Alle), the open menu, the settings sheet.
+@MainActor @Observable final class AppNav {
+  var tab = 0
+  var area: String?
+  var menu = false
+  var settings = false
+  /// Bumped by the plus (Home and a Bereich listen and open the composer they own).
+  var plus = 0
+}
+
+// MARK: - Head
+
+/// Bereich pill left, bell and face right; the glow behind.
+struct RootHeader: View {
+  @Environment(Store.self) private var store
+  @Environment(AppNav.self) private var nav
+  var body: some View {
+    let area = store.area(nav.area)
+    HStack(spacing: 12) {
+      Button { withAnimation(.snappy(duration: 0.22)) { nav.menu.toggle() } } label: {
+        HStack(spacing: 8) {
+          if let area { AreaTile(area: area, size: 22) } else { AllTile(size: 22) }
+          Text(area?.label ?? "Alle").font(.subheadline.weight(.semibold)).foregroundStyle(T.ink).lineLimit(1)
+          Image(systemName: "chevron.up.chevron.down").font(.system(size: 11, weight: .semibold)).foregroundStyle(T.ink2)
+        }
+        .padding(.leading, 8).padding(.trailing, 12).frame(height: 40)
+        .glassEffect(.regular.interactive(), in: Capsule())
+      }
+      .buttonStyle(.plain)
+      .accessibilityLabel("Bereich: \(area?.label ?? "Alle")")
+      .accessibilityHint("Öffnet die Bereiche")
+      Spacer(minLength: 0)
+      Button { nav.menu = false; nav.tab = 1 } label: {
+        Image(systemName: "bell").font(.system(size: 16, weight: .semibold)).foregroundStyle(T.ink)
+          .frame(width: 40, height: 40)
+          .glassEffect(.regular.interactive(), in: Circle())
+          .overlay(alignment: .topTrailing) {
+            if store.count > 0 { Circle().fill(T.blue).frame(width: 9, height: 9).offset(x: -8, y: 8) }
+          }
+      }
+      .buttonStyle(.plain)
+      .accessibilityLabel(store.count > 0 ? "Braucht dich: \(store.count)" : "Eingang")
+      Button { nav.menu = false; nav.settings = true } label: { ProfileFace(size: 40) }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Einstellungen")
+    }
+    .padding(.horizontal, T.pad).padding(.top, 4).padding(.bottom, 8)
+  }
+}
+
+/// The chosen Bereich's glow (neutral for "Alle").
+struct RootGlow: View {
+  @Environment(Store.self) private var store
+  @Environment(AppNav.self) private var nav
+  var body: some View {
+    AreaGlow(color: store.area(nav.area).map { areaColor($0, in: store.config?.areas ?? []) })
+  }
+}
+
+/// "Alle": Jeff's mark on a neutral tile.
+struct AllTile: View {
+  var size: CGFloat = 22
+  var body: some View {
+    RoundedRectangle(cornerRadius: size * 0.3, style: .continuous).fill(T.chip)
+      .frame(width: size, height: size)
+      .overlay(Image("JeffMark").resizable().scaledToFit().foregroundStyle(T.ink).padding(size * 0.18))
+      .accessibilityHidden(true)
+  }
+}
+
+/// A soft glow from the top in the Bereich's colour; neutral (barely there) for "Alle".
+struct AreaGlow: View {
+  let color: Color?
+  var height: CGFloat = 380
+  var body: some View {
+    LinearGradient(colors: [(color ?? T.ink).opacity(color == nil ? 0.05 : 0.42), .clear], startPoint: .top, endPoint: .bottom)
+      .frame(height: height)
+      .allowsHitTesting(false)
+      .animation(.easeInOut(duration: 0.35), value: color)
+  }
+}
+
+/// The Bereich menu under the pill: Alle and every Bereich from the config, a blue dot where something waits
+/// for Alex (nothing else: no spinners), a check on the current one. The rest of the screen dims.
+struct AreaMenu: View {
+  @Environment(Store.self) private var store
+  @Environment(AppNav.self) private var nav
+  var body: some View {
+    let areas = store.config?.areas ?? []
+    ZStack(alignment: .topLeading) {
+      Rectangle().fill(.black.opacity(0.35)).background(.ultraThinMaterial.opacity(0.6))
+        .ignoresSafeArea()
+        .onTapGesture { withAnimation(.snappy(duration: 0.2)) { nav.menu = false } }
+        .accessibilityLabel("Schließen")
+        .accessibilityAddTraits(.isButton)
+      VStack(spacing: 0) {
+        row(nil, label: "Alle", tile: AnyView(AllTile(size: 26)), waits: false)
+        Rectangle().fill(T.hair).frame(height: 1).padding(.horizontal, 12).padding(.vertical, 4)
+        ForEach(areas) { a in
+          let waits = store.sessions.contains { $0.area == a.id && $0.archived != true && $0.needsYou }
+          row(a.id, label: a.label, tile: AnyView(AreaTile(area: a, size: 26)), waits: waits)
+        }
+      }
+      .padding(6)
+      .frame(width: 260)
+      .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+      .padding(.leading, T.pad).padding(.top, 52)
+      .transition(.opacity.combined(with: .scale(scale: 0.96, anchor: .topLeading)))
+    }
+  }
+
+  private func row(_ id: String?, label: String, tile: AnyView, waits: Bool) -> some View {
+    let on = nav.area == id
+    return Button {
+      withAnimation(.snappy(duration: 0.22)) { nav.area = id; nav.menu = false; nav.tab = 0 }
+    } label: {
+      HStack(spacing: 12) {
+        tile
+        Text(label).font(.body).foregroundStyle(T.ink).lineLimit(1)
+        if waits { Circle().fill(T.blue).frame(width: 8, height: 8).accessibilityLabel("braucht dich") }
+        Spacer(minLength: 0)
+        if on { Image(systemName: "checkmark").font(.system(size: 14, weight: .semibold)).foregroundStyle(T.ink) }
+      }
+      .padding(.horizontal, 10).frame(height: 44)
+      .background(on ? T.chip.opacity(0.8) : .clear, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+      .contentShape(Rectangle())
+    }
+    .buttonStyle(.plain)
+    .accessibilityAddTraits(on ? .isSelected : [])
+  }
+}
+
+// MARK: - Bottom
+
+/// The tab capsule and the plus, floating over the overview.
+struct BottomBar: View {
+  @Environment(Store.self) private var store
+  @Environment(AppNav.self) private var nav
+  private let tabs: [(label: String, icon: String?, asset: String?)] = [
+    ("Jeff", nil, "JeffMark"), ("Eingang", "tray", nil), ("Buzz", "number", nil), ("Mail", "envelope", nil),
+  ]
+  var body: some View {
+    HStack(spacing: 12) {
+      HStack(spacing: 2) {
+        ForEach(Array(tabs.enumerated()), id: \.offset) { i, t in
+          let on = nav.tab == i
+          Button { withAnimation(.snappy(duration: 0.25)) { nav.tab = i; nav.menu = false } } label: {
+            HStack(spacing: 7) {
+              Group {
+                if let a = t.asset { Image(a).resizable().scaledToFit().frame(width: 20, height: 20) }
+                else { Image(systemName: t.icon!).font(.system(size: 17, weight: .medium)) }
+              }
+              .overlay(alignment: .topTrailing) {
+                if i == 1 && store.count > 0 { Circle().fill(T.blue).frame(width: 8, height: 8).offset(x: 5, y: -3) }
+              }
+              if on { Text(t.label).font(.subheadline.weight(.semibold)).lineLimit(1).fixedSize() }
+            }
+            .foregroundStyle(on ? T.ink : T.ink2)
+            .padding(.horizontal, on ? 14 : 12).frame(height: 44)
+            .background(on ? T.chip : .clear, in: Capsule())
+            .contentShape(Capsule())
+          }
+          .buttonStyle(.plain)
+          .accessibilityLabel(i == 1 && store.count > 0 ? "\(t.label), braucht dich" : t.label)
+          .accessibilityAddTraits(on ? .isSelected : [])
+        }
+      }
+      .padding(5)
+      .glassEffect(.regular.interactive(), in: Capsule())
+      Spacer(minLength: 0)
+      Button { nav.menu = false; nav.plus += 1 } label: {
+        Image(systemName: "plus").font(.system(size: 22, weight: .regular)).foregroundStyle(T.ink)
+          .frame(width: 54, height: 54)
+          .glassEffect(.regular.interactive(), in: Circle())
+      }
+      .buttonStyle(.plain)
+      .accessibilityLabel(nav.tab == 0 && nav.area != nil ? "Neue Session in \(store.area(nav.area)?.label ?? "diesem Bereich")" : "Frag Jeff")
+    }
+    .padding(.horizontal, T.pad).padding(.bottom, 4)
+  }
+}
+
+extension View {
+  /// An overview of the app frame: the head with the Bereich pill on top, the tab capsule and plus below.
+  /// The glow sits behind the content (it never tints text); the glass buttons float over what scrolls.
+  func rootFrame() -> some View {
+    self.safeAreaInset(edge: .top, spacing: 0) { RootHeader() }
+      .safeAreaInset(edge: .bottom, spacing: 0) { BottomBar() }
+      .background(alignment: .top) { RootGlow().ignoresSafeArea() }
+      .buzzPage()
+  }
+}

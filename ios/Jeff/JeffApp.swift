@@ -21,22 +21,36 @@ struct JeffApp: App {
   }
 }
 
-/// Jeff first; Eingang, Buzz and Mail one tap away in the glass tab bar (kept instead of Buzz's floating bar, DESIGN.md 12).
+/// Jeff first; Eingang, Buzz and Mail one tap away in the app's own glass tab capsule (DESIGN.md 12). The four
+/// stacks stay alive side by side (each keeps its place); only the chosen one is shown and reachable.
 struct RootView: View {
   @Environment(Store.self) private var store
   @Environment(GPTLive.self) private var live
-  @State private var tab = 0
+  @State private var nav = AppNav()
   var body: some View {
-    TabView(selection: $tab) {
-      Tab("Jeff", image: "JeffMark", value: 0) { HomeView() }
-      Tab("Eingang", systemImage: "tray", value: 1) { EingangView() }.badge(store.count)
-      Tab("Buzz", systemImage: "number", value: 2) { BuzzView() }
-      Tab("Mail", systemImage: "envelope", value: 3) { MailView() }
+    ZStack {
+      tab(0) { HomeView() }
+      tab(1) { EingangView() }
+      tab(2) { BuzzView() }
+      tab(3) { MailView() }
+      if nav.menu { AreaMenu().zIndex(2) }
     }
-    .onReceive(NotificationCenter.default.publisher(for: .jeffAsk)) { _ in tab = 0 }
-    .onReceive(NotificationCenter.default.publisher(for: .jeffSolo)) { _ in tab = 0 }
+    .environment(nav)
+    .onReceive(NotificationCenter.default.publisher(for: .jeffAsk)) { _ in nav.tab = 0 }
+    .onReceive(NotificationCenter.default.publisher(for: .jeffSolo)) { _ in nav.tab = 0 }
+    // The plus away from Home asks Jeff (Home opens the chat with the keyboard up).
+    .onChange(of: nav.plus) { if nav.tab != 0 { nav.tab = 0; NotificationCenter.default.post(name: .jeffAsk, object: nil) } }
+    .sheet(isPresented: $nav.settings) { SettingsView() }
     // GPT Live takes the whole screen, like the web app on a phone.
     .fullScreenCover(isPresented: Binding(get: { live.phase != nil }, set: { if !$0 { live.stop() } })) { LiveFullscreen() }
+  }
+
+  private func tab<V: View>(_ i: Int, @ViewBuilder _ v: () -> V) -> some View {
+    v()
+      .opacity(nav.tab == i ? 1 : 0)
+      .allowsHitTesting(nav.tab == i)
+      .accessibilityHidden(nav.tab != i)
+      .zIndex(nav.tab == i ? 1 : 0)
   }
 }
 

@@ -28,7 +28,7 @@ struct EingangView: View {
         .padding(.horizontal, T.pad).padding(.bottom, 100)
       }
       .overlay(alignment: .bottom) { HeldToast() }
-      .buzzPage()
+      .rootFrame()
       .navigationDestination(for: String.self) { SessionView(id: $0) }
       .navigationDestination(for: MailThread.self) { MailThreadView(thread: $0) }
       .navigationDestination(for: BuzzView.Pick.self) { ChannelView(pick: $0) }

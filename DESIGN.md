@@ -338,16 +338,18 @@ only in `ios/Jeff/Design/Theme.swift`, the shared chrome in `ios/Jeff/Design/Chr
 - **Ground:** pure black `#000` (dark) / white (light), monochrome. Surfaces `#1c1c1e` (buttons, composer, cards,
   sheet), someone else's bubble `#262628`, tiles and groups `#2c2c2e`, hairline `#2c2c2e`, text white, secondary
   `#8e8e93`, a quiet (read) row `#c7c7cc`. System font with Dynamic Type (34 bold title, 17 semibold section, 17 row, 13 meta).
-- **Overview** (Jeff, Bereich, Eingang, Buzz, Mail): no navigation bar; floating round 44pt glass buttons on top, a
-  34pt large title under them, sections with a 17pt heading, plain 44pt rows with a 24pt icon column and no
-  background, chevron or separator. Unread/waiting/working is semibold ink, the rest regular and quiet. No count
-  badges in rows ("→ Ältere anzeigen" closes a section).
-- **Chat** (Jeff, sessions, Buzz channel and thread, a mail thread): no navigation bar; round back button, the
-  62pt avatar centred with a glass title pill over its foot (a thread: two-line pill "Thread" + channel), an
-  optional round ••• on the right, a fade under the head. Someone else's message: 36pt squircle face at the foot
-  of the bubble, "Name 14:02" above, bubble radius 20. Alex's: right, Buzz blue. Day line with a calendar glyph.
-  Replies: a bent line and "N Antworten". Composer: a floating 46pt capsule, 36pt from the edges. The tab bar
-  hides inside a chat.
+- **App frame on the four overviews** (Jeff, Eingang, Buzz, Mail; Alex, 10 Dec, from a day planner video): on top the
+  Bereich pill (logo, name, ⌃⌄; "Alle" by default), the bell (blue dot when something waits; opens the Eingang) and
+  his face (Einstellungen). The pill opens a quiet menu of Alle and every Bereich from the config, a blue dot where
+  something waits, nothing else. Choosing a Bereich shows its list in place of the overview (no back button; "Alle"
+  returns) and tints a soft glow from the top in the Bereich's colour (neutral for Alle). At the bottom a Liquid
+  Glass tab capsule: the active tab a pill with icon and word, the others icons only, a blue dot on Eingang instead
+  of a count; beside it a round glass plus that replaces the fixed composer: on the overview it opens Jeff's chat
+  with the keyboard up, in a Bereich a "Neue Session" screen (the Bereich in the head, composer at the foot), which
+  turns into the session once sent. Pushed screens (chats, full lists) have neither frame.
+- **Overview content:** a 34pt large title under the head, sections with a 17pt heading, plain 44pt rows with a 24pt
+  icon column and no background, chevron or separator. Unread/waiting/working is semibold ink, the rest regular and
+  quiet. No count badges in rows.
 - **Overview size:** at most five rows per section (unread / waiting first, then the most recent), then
   "→ Alle anzeigen" pushes the full list with a search field. Buzz mixes all communities into Kanäle and
   Direktnachrichten; the community shows as a small grey label only when two names collide. The overview fits
@@ -373,8 +375,8 @@ only in `ios/Jeff/Design/Theme.swift`, the shared chrome in `ios/Jeff/Design/Chr
 
 Deliberate departures from the rest of this file on the iPhone: the own bubble is Buzz blue (`#3451d1`), not
 ink; primary buttons are white-on-black capsules; the source colour band on Eingang cards is gone (the logo stays).
-Departures from Buzz: the tab bar stays (iOS glass tab bar) instead of Buzz's search / Neu / agent bar, because
-Jeff has four places, not one list; no emoji button in the composer; the mic opens GPT Live; "Link kopieren"
+Departures from Buzz: an own tab capsule with a plus instead of Buzz's search / Neu / agent bar, because Jeff has
+four places, not one list; no emoji button in the composer; the mic opens GPT Live; "Link kopieren"
 copies a `nostr:nevent` link (any Nostr client opens it) and "Thread folgen" is Jeff's own (new replies wait in
 the Eingang), since neither is a Buzz relay feature; Jeff's transcripts have no day lines and no time
 above Alex's bubble (the lines carry no timestamps); the thread hint has no reply faces (the API sends only a count);

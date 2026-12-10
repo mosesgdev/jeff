@@ -6,57 +6,38 @@ import SwiftUI
 struct HomeView: View {
   @Environment(Store.self) private var store
   @Environment(Chat.self) private var chat
-  @Environment(GPTLive.self) private var live
-  @State private var text = ""
-  @State private var files: [Upload] = []
+  @Environment(AppNav.self) private var nav
   @State private var path = NavigationPath()
-  @State private var settings = false
-  @FocusState private var typing: Bool
 
   var body: some View {
     NavigationStack(path: $path) {
-      ScrollView {
-        VStack(alignment: .leading, spacing: 0) {
-          LargeTitle(text: "Jeff")
-          jeff
-          bereiche
-          zuletzt
-        }
-        .padding(.horizontal, T.pad).padding(.bottom, 24)
+      Group {
+        // A Bereich chosen in the pill replaces the overview in place (no back button; "Alle" returns).
+        if let id = nav.area, store.area(id) != nil { BereichView(areaId: id, embedded: true) }
+        else { overview }
       }
-      .scrollDismissesKeyboard(.interactively)
-      .safeAreaInset(edge: .top, spacing: 0) {
-        OverviewBar {
-          Button { settings = true } label: { ProfileFace() }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Einstellungen")
-        }
-      }
-      .safeAreaInset(edge: .bottom) {
-        Composer(text: $text, placeholder: "Frag Jeff", busy: chat.sending, focus: $typing, files: $files, live: {
-        typing = false
-        Task { await live.start(context: "Jeffs Hauptsession") { t in try await chat.ask(t, store: store) } }
-      }) {
-          let t = text, f = files
-          text = ""; files = []
-          chat.open(nil)
-          path.append(Dest.jeff)
-          Task { await chat.send(t, files: f, store: store) }
-        }
-      }
-      .buzzPage()
-      .sheet(isPresented: $settings) { SettingsView() }
+      .rootFrame()
       .navigationDestination(for: Dest.self) { d in
         switch d {
         case .jeff: JeffChatView()
+        case .jeffAsk: JeffChatView(focus: true)
         case .area(let id): BereichView(areaId: id)
         case .areas: AreasView()
+        case .newSession(let id):
+          NewSessionView(areaId: id) { sid in
+            // The new session takes this screen's place: back leads to the Bereich, not to an empty form.
+            path = NavigationPath(); path.append(sid)
+          }
         }
       }
       .navigationDestination(for: String.self) { SessionView(id: $0) }
-      .refreshable { await store.refresh() }
     }
-    .onReceive(NotificationCenter.default.publisher(for: .jeffAsk)) { _ in path = NavigationPath(); typing = true }
+    // The plus: in a Bereich a new session there, on the overview a new question to Jeff.
+    .onChange(of: nav.plus) {
+      guard nav.tab == 0 else { return }
+      if let id = nav.area, store.area(id) != nil { path = NavigationPath(); path.append(Dest.newSession(id)) } else { ask() }
+    }
+    .onReceive(NotificationCenter.default.publisher(for: .jeffAsk)) { _ in ask() }
     // "Solo-Chat mit Jeff" from a Buzz message: a fresh conversation that starts with the message as material.
     .onReceive(NotificationCenter.default.publisher(for: .jeffSolo)) { n in
       guard let t = n.object as? String else { return }
@@ -67,7 +48,27 @@ struct HomeView: View {
     }
   }
 
-  enum Dest: Hashable { case jeff, area(String), areas }
+  /// A new question to Jeff: a fresh conversation with the keyboard up (what the "Frag Jeff" field did).
+  private func ask() {
+    path = NavigationPath()
+    chat.open(nil)
+    path.append(Dest.jeffAsk)
+  }
+
+  private var overview: some View {
+    ScrollView {
+      VStack(alignment: .leading, spacing: 0) {
+        LargeTitle(text: "Jeff")
+        jeff
+        bereiche
+        zuletzt
+      }
+      .padding(.horizontal, T.pad).padding(.bottom, 24)
+    }
+    .refreshable { await store.refresh() }
+  }
+
+  enum Dest: Hashable { case jeff, jeffAsk, area(String), areas, newSession(String) }
 
   var jeffSession: Session? { chat.sessionId.flatMap { id in store.sessions.first { $0.id == id } } }
   var mode: JeffMode {
@@ -134,7 +135,7 @@ struct HomeView: View {
     let areas = areasOrdered
     if areas.isEmpty { EmptyLine(text: store.online ? "Noch keine Bereiche." : "Verbinde …") }
     ForEach(areas.prefix(BuzzView.compact)) { a in
-      NavigationLink(value: Dest.area(a.id)) { AreaRow(area: a) }
+      Button { withAnimation(.snappy(duration: 0.22)) { nav.area = a.id } } label: { AreaRow(area: a) }
         .buttonStyle(.plain)
     }
     if areas.count > BuzzView.compact {
@@ -147,12 +148,14 @@ struct HomeView: View {
 /// Every Bereich, pushed from "Alle anzeigen" on Home.
 struct AreasView: View {
   @Environment(Store.self) private var store
+  @Environment(AppNav.self) private var nav
+  @Environment(\.dismiss) private var dismiss
   var body: some View {
     ScrollView {
       LazyVStack(alignment: .leading, spacing: 0) {
         LargeTitle(text: "Bereiche")
         ForEach(store.config?.areas ?? []) { a in
-          NavigationLink(value: HomeView.Dest.area(a.id)) { AreaRow(area: a) }.buttonStyle(.plain)
+          Button { nav.area = a.id; dismiss() } label: { AreaRow(area: a) }.buttonStyle(.plain)
         }
       }
       .padding(.horizontal, T.pad).padding(.bottom, 32)
@@ -164,12 +167,13 @@ struct AreasView: View {
 
 /// The owner's face from the server (the profile button top right), a person symbol until it loads.
 struct ProfileFace: View {
+  var size: CGFloat = T.round
   var body: some View {
     AsyncImage(url: API.url("/api/user/avatar")) { phase in
       if let img = phase.image { img.resizable().scaledToFill() }
       else { Image(systemName: "person.fill").font(.system(size: 17, weight: .semibold)).foregroundStyle(T.ink) }
     }
-    .frame(width: T.round, height: T.round)
+    .frame(width: size, height: size)
     .glassEffect(.regular.interactive(), in: Circle())
     .clipShape(Circle())
   }
@@ -221,6 +225,8 @@ struct JeffChatView: View {
   var session: Session? { chat.sessionId.flatMap { id in store.sessions.first { $0.id == id } } }
   var earlier: [Session] { store.sessions.filter { $0.area == nil && $0.harness == "hermes" && $0.archived != true }.sorted { $0.updatedAt > $1.updatedAt } }
 
+  /// Opened by the plus or "Jeff fragen": the keyboard comes up at once.
+  var focus = false
   @State private var actions = false
   @State private var justDone = false
   @State private var mockStep = 0
@@ -256,6 +262,7 @@ struct JeffChatView: View {
     }
     .onChange(of: session?.stateAt) { Task { await chat.reload() } }
     .task {
+      if focus { try? await Task.sleep(for: .milliseconds(350)); typing = true }
       #if DEBUG
       while UserDefaults.standard.bool(forKey: "JeffMockWorking") && !Task.isCancelled {
         try? await Task.sleep(for: .seconds(2.5)); mockStep += 1

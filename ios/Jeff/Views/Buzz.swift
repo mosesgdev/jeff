@@ -52,7 +52,7 @@ struct BuzzView: View {
         }
         .padding(.horizontal, T.pad).padding(.bottom, 32)
       }
-      .buzzPage()
+      .rootFrame()
       .navigationDestination(for: Pick.self) { ChannelView(pick: $0) }
       .navigationDestination(for: ThreadPick.self) { ThreadView(pick: $0) }
       .navigationDestination(for: AllList.self) { kind in

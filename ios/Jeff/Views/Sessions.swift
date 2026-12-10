@@ -6,11 +6,10 @@ import SwiftUI
 struct BereichView: View {
   @Environment(Store.self) private var store
   let areaId: String
-  @State private var text = ""
-  @State private var files: [Upload] = []
-  @State private var busy = false
+  /// Shown in place of Home's overview (the Bereich pill chose it): no back button, no title, no composer; the
+  /// frame's head and plus ("Neue Session in …") take their place.
+  var embedded = false
   @State private var error: String?
-  @FocusState private var typing: Bool
 
   @State private var showDone = false
   @State private var showArchived = false
@@ -33,11 +32,26 @@ struct BereichView: View {
   var archived: [Session] { all.filter { $0.archived == true }.sorted { $0.updatedAt > $1.updatedAt } }
 
   var body: some View {
+    if embedded { list.refreshable { await store.refresh() } } else {
+      list
+        .safeAreaInset(edge: .top, spacing: 0) {
+          OverviewBar { BackButton() } trailing: { EmptyView() }
+        }
+        .buzzPage()
+        .safeAreaInset(edge: .bottom) {
+          NewSessionComposer(areaId: areaId) { self.error = $0 }
+        }
+    }
+  }
+
+  private var list: some View {
     ScrollView {
       LazyVStack(alignment: .leading, spacing: 0) {
-        HStack(spacing: 12) {
-          if let area { AreaTile(area: area, size: 30) }
-          LargeTitle(text: area?.label ?? "Bereich")
+        if !embedded {
+          HStack(spacing: 12) {
+            if let area { AreaTile(area: area, size: 30) }
+            LargeTitle(text: area?.label ?? "Bereich")
+          }
         }
         if sessions.isEmpty { EmptyLine(text: "Hier läuft gerade nichts.") }
         ForEach(sessions) { s in
@@ -59,25 +73,77 @@ struct BereichView: View {
       .padding(.horizontal, T.pad).padding(.bottom, 24)
     }
     .scrollDismissesKeyboard(.interactively)
-    .safeAreaInset(edge: .top, spacing: 0) {
-      OverviewBar { BackButton() } trailing: { EmptyView() }
-    }
-    .buzzPage()
-    .safeAreaInset(edge: .bottom) {
-      Composer(text: $text, placeholder: "Neue Session in \(area?.label ?? "diesem Bereich")", busy: busy, focus: $typing, files: $files) {
-        let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        let f = files
-        busy = true; error = nil
-        Task {
-          do {
-            let data = try await API.post("/api/sessions/start", ["area": areaId, "title": Chat.title(t, f), "prompt": t, "files": f.map(\.json)])
-            store.upsert(try JSONDecoder().decode(Session.self, from: data))
-            text = ""; files = []
-          } catch { self.error = error.localizedDescription }
-          busy = false
-        }
+  }
+}
+
+/// "Neue Session in <Bereich>": the composer that starts a session there (below a pushed Bereich, or in the
+/// plus's sheet when the Bereich is chosen in the pill).
+struct NewSessionComposer: View {
+  @Environment(Store.self) private var store
+  let areaId: String
+  var autofocus = false
+  var started: () -> Void = {}
+  var failed: (String?) -> Void = { _ in }
+  /// Called with the new session's id (to open it).
+  var opened: ((String) -> Void)? = nil
+  @State private var text = ""
+  @State private var files: [Upload] = []
+  @State private var busy = false
+  @FocusState private var typing: Bool
+
+  init(areaId: String, autofocus: Bool = false, started: @escaping () -> Void = {}, failed: @escaping (String?) -> Void = { _ in }, opened: ((String) -> Void)? = nil) {
+    self.areaId = areaId; self.autofocus = autofocus; self.started = started; self.failed = failed; self.opened = opened
+  }
+  init(areaId: String, failed: @escaping (String?) -> Void) { self.init(areaId: areaId, autofocus: false, started: {}, failed: failed) }
+
+  var body: some View {
+    Composer(text: $text, placeholder: opened != nil ? "Aufgabe beschreiben" : "Neue Session in \(store.area(areaId)?.label ?? "diesem Bereich")", busy: busy, focus: $typing, files: $files) {
+      let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
+      let f = files
+      busy = true; failed(nil)
+      Task {
+        do {
+          let data = try await API.post("/api/sessions/start", ["area": areaId, "title": Chat.title(t, f), "prompt": t, "files": f.map(\.json)])
+          let made = try JSONDecoder().decode(Session.self, from: data)
+          store.upsert(made)
+          text = ""; files = []
+          started()
+          opened?(made.id)
+        } catch { failed(error.localizedDescription) }
+        busy = false
       }
     }
+    .task { if autofocus { try? await Task.sleep(for: .milliseconds(300)); typing = true } }
+  }
+}
+
+/// The plus in a Bereich: a chat screen like Jeff's (the Bereich in the head, the composer at the foot with the
+/// keyboard up); sending starts the session there and opens it in place of this screen.
+struct NewSessionView: View {
+  @Environment(Store.self) private var store
+  let areaId: String
+  let opened: (String) -> Void
+  @State private var error: String?
+  var body: some View {
+    let area = store.area(areaId)
+    VStack(spacing: 10) {
+      Spacer()
+      Text("Was soll in \(area?.label ?? "diesem Bereich") passieren?").font(T.title()).foregroundStyle(T.ink)
+        .multilineTextAlignment(.center)
+      Text("Jeff startet dafür eine neue Session.").font(T.ui).foregroundStyle(T.ink2)
+      if let error { Text(error).font(T.meta).foregroundStyle(T.red) }
+      Spacer()
+    }
+    .padding(.horizontal, 32)
+    .frame(maxWidth: .infinity)
+    .safeAreaInset(edge: .top, spacing: 0) {
+      ChatHeader(title: "Neue Session", subtitle: area?.label,
+                 avatar: area.map { a in AnyView(GlyphAvatar(letter: String(a.label.prefix(1)), color: areaColor(a, in: store.config?.areas ?? []))) })
+    }
+    .safeAreaInset(edge: .bottom) {
+      NewSessionComposer(areaId: areaId, autofocus: true, started: {}, failed: { error = $0 }, opened: opened)
+    }
+    .buzzChat()
   }
 }
 
