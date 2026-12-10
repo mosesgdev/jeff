@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import type { ChatMsg, Part, Steer, ToolPart } from "../../../lib/hermes.ts";
 import { Icon, type IconName } from "../../ui.tsx";
 import { CopyButton, Rich, answerText } from "./Rich.tsx";
+import { activityWord } from "../../../lib/working.ts";
 
 const TOOLS: Record<string, [IconName, string]> = {
   terminal: ["term", "Terminal"],
@@ -143,9 +144,10 @@ export function AgentTurn({ m, live, status, since }: { m: ChatMsg; live: boolea
       <>
         {way.length > 0 && <Steps items={way} live thinking={parts.at(-1)?.t === "think"} />}
         {answer.trim() && <Rich text={answer} />}
-        <div className="rd-working">
-          <span className="rd-wdot" />
-          <span>{statusLabel(status)}</span>
+        {/* The working line (DESIGN.md "Working line"): what Jeff does right now, shimmering, in message size.
+            The animated Jeff beside the turn is the face; time and steps stay quiet after it. */}
+        <div className="rd-working" aria-live="polite">
+          <span key={activityWord(status)} className="rd-shimmer">{activityWord(status)}</span>
           {since ? <span className="rd-i3">{dur((now - since) / 1000)}</span> : null}
           {tools.length > 0 && (
             <span className="rd-i3">

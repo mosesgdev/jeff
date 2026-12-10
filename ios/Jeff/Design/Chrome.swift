@@ -44,8 +44,8 @@ struct TopFade: View {
   var height: CGFloat
   /// The part (from the top) that is fully covered.
   var solid: CGFloat = 0.62
-  /// Off in overviews: on a black ground with nothing under it the material reads as a grey band.
-  var blur = true
+  /// Off by default: on a black ground the material reads as a grey band, and the solid part already hides text.
+  var blur = false
   var body: some View {
     ZStack {
       if blur {
@@ -214,6 +214,8 @@ struct ChatHeader<Trailing: View>: View {
   let title: String
   var subtitle: String? = nil
   var avatar: AnyView? = nil
+  /// false for a figure that stands free (the live Jeff): no round crop, no ring, and it takes touches.
+  var avatarRound = true
   @ViewBuilder var trailing: Trailing
 
   var body: some View {
@@ -224,11 +226,15 @@ struct ChatHeader<Trailing: View>: View {
         trailing
       }
       .padding(.horizontal, T.pad)
-      VStack(spacing: -16) {
+      VStack(spacing: avatarRound ? -16 : -4) {
         if let avatar {
-          avatar.frame(width: T.headerAvatar, height: T.headerAvatar).clipShape(Circle())
-            .overlay(Circle().stroke(T.ground, lineWidth: 2))
-            .accessibilityHidden(true)
+          if avatarRound {
+            avatar.frame(width: T.headerAvatar, height: T.headerAvatar).clipShape(Circle())
+              .overlay(Circle().stroke(T.ground, lineWidth: 2))
+              .accessibilityHidden(true)
+          } else {
+            avatar.frame(width: T.headerAvatar, height: T.headerAvatar).accessibilityHidden(true)
+          }
         }
         pill
       }

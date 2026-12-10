@@ -23,6 +23,8 @@ final class Store {
   var online = false
   /// Bumped on every new or changed Buzz message (live), so open Buzz pages reload.
   var buzzTick = 0
+  /// What a running Hermes turn does right now (session.activity: a tool name, "denkt nach", "schreibt"), by session id.
+  var activity: [String: String] = [:]
   var error: String?
   private var liveTask: Task<Void, Never>?
 
@@ -113,6 +115,9 @@ final class Store {
       guard t - waAt > 5 else { break }
       waAt = t
       wa = (try? await API.get("/api/wa/chats", as: WaState.self))?.chats ?? wa
+    case "session.activity":
+      struct A: Decodable { let id: String; let status: String? }
+      if let a = try? JSONDecoder().decode(A.self, from: e.data) { activity[a.id] = a.status }
     case "reminders.changed": reminders = (try? await API.get("/api/reminders", as: [Reminder].self)) ?? reminders
     case "ops.changed": ops = (try? await API.get("/api/ops/learned", as: OpsLearned.self)) ?? ops
     case "buzz.msg", "buzz.react", "buzz.read", "buzz.channels":

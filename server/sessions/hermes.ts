@@ -8,7 +8,8 @@ import { DEFAULT_PROFILE } from "../hermes/runtime.ts";
 import { stripNote } from "../hermes/note.ts";
 import { fileRef } from "../../web/src/lib/fileref.ts";
 import { isPlaceholder } from "./titles.ts";
-import type { Harness, SessionRecord, StartRequest, Upload } from "./types.ts";
+import { sessionKey, type Harness, type SessionRecord, type StartRequest, type Upload } from "./types.ts";
+import { publish } from "../core/live.ts";
 
 /** One line of at most n characters, cut at a word (with an ellipsis), never mid-word. */
 export const oneLine = (s: string, n = 200) => {
@@ -55,6 +56,22 @@ export class HermesHarness implements Harness {
   private titles = new Map<string, string>();
   /** Sessions whose turn the server is following right now (message.start seen, not yet complete). */
   private turning = new Set<string>();
+  /** What a running turn is doing (Hermes' status: a tool name, "denkt nach", "schreibt") and its steps so far. */
+  private doing = new Map<string, { status: string; steps: number }>();
+
+  /** The working line under a turn: live only, never stored (session.activity; status null = done). */
+  private activity(native: string, status: string | null, step = false) {
+    const was = this.doing.get(native);
+    if (status === null) {
+      if (!was) return;
+      this.doing.delete(native);
+      return publish({ t: "session.activity", id: sessionKey("hermes", native), status: null, steps: 0 });
+    }
+    const now = { status, steps: (was?.steps ?? 0) + (step ? 1 : 0) };
+    if (was && was.status === now.status && was.steps === now.steps) return;
+    this.doing.set(native, now);
+    publish({ t: "session.activity", id: sessionKey("hermes", native), ...now });
+  }
   /** A session's stored turns (REST or gateway, whichever this server can use); set by the session list. */
   messages: (native: string, profile?: string) => Promise<{ role: "user" | "assistant"; text: string }[]> = async () => [];
 
@@ -80,11 +97,20 @@ export class HermesHarness implements Harness {
     switch (e.type) {
       case "message.start":
         this.turning.add(native);
+        this.activity(native, "denkt nach");
         return this.update(native, { state: "running" });
+      case "tool.start":
+        return this.activity(native, String(p.name ?? p.tool_name ?? "tool"), true);
+      case "tool.complete":
+        return this.activity(native, "denkt nach");
+      case "message.delta":
+        return this.activity(native, "schreibt");
       case "clarify.request":
+        this.activity(native, null);
         if (p.prompt_id) this.open.set(native, { kind: "clarify", id: p.prompt_id, gen: Number(p.execution_generation ?? 0) });
         return this.update(native, { state: "waiting", preview: oneLine(String(p.question ?? "Frage")) });
       case "approval.request":
+        this.activity(native, null);
         if (p.prompt_id) this.open.set(native, { kind: "approval", id: p.prompt_id, gen: Number(p.execution_generation ?? 0) });
         return this.update(native, { state: "waiting", preview: oneLine(`Freigabe: ${p.description ?? p.command ?? ""}`) });
       case "clarify.settled":
@@ -103,6 +129,7 @@ export class HermesHarness implements Harness {
       }
       case "message.complete": {
         this.turning.delete(native);
+        this.activity(native, null);
         void this.readTitle(native, e.session_id!);
         const text = textOf(p.text ?? p.content);
         return this.update(native, { state: "replied", ...(text.trim() ? { preview: oneLine(text) } : {}), lastAnswer: stripNote(text).trim() } as any);
@@ -114,6 +141,7 @@ export class HermesHarness implements Harness {
       case "error":
       case "turn.error":
         this.turning.delete(native);
+        this.activity(native, null);
         return this.update(native, { state: "failed", preview: oneLine(String(p.message ?? p.error ?? "Fehler")) });
     }
   }

@@ -27,7 +27,7 @@ struct T3SessionView: View {
           ForEach(turns, id: \.id) { t in
             if let me = t.me { block(me) }
             else {
-              AgentCard(who: "T3", working: feed.working && t.id == turns.last?.id) {
+              AgentCard(who: "T3") {
                 ForEach(t.rest) { b in block(b) }
               }
             }
@@ -36,12 +36,10 @@ struct T3SessionView: View {
           ForEach(sent.filter { l in !feed.items.contains { $0.kind == "user" && ($0.text ?? "") == l.text } }) { l in
             Bubble(text: l.text)
           }
-          if feed.working, feed.runningTool != nil {
-            HStack(spacing: 8) {
-              Spinner()
-              Text(feed.runningTool.map { "\($0.name ?? "Arbeitet") · \(oneLine($0.input, 60))" } ?? "Arbeitet …")
-                .font(T.meta).foregroundStyle(T.ink2).lineLimit(1)
-            }
+          // The working line (DESIGN.md "Working line"): the running step, or "Fasse zusammen" while T3 writes.
+          if feed.working && feed.question == nil && feed.approval == nil {
+            WorkingLine(who: "T3", status: feed.runningTool?.name ?? (feed.blocks.last.map { if case .text = $0 { return "schreibt" } else { return nil } } ?? nil))
+              .transition(.opacity)
           }
           if let q = feed.question { T3QuestionCard(item: q) { a in act { try await feed.respond(a) } } }
           if let a = feed.approval { T3ApprovalCard(item: a) { allow in act { try await feed.approve(allow) } } }

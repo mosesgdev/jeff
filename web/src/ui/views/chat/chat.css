@@ -94,12 +94,34 @@
 }
 .rd .rd-working {
   display: flex;
-  align-items: center;
+  align-items: baseline;
   gap: 8px;
   font-size: var(--t-meta);
-  color: var(--ink2);
+  color: var(--ink3);
   font-variant-numeric: tabular-nums;
   padding-left: 2px;
+}
+/* What Jeff does right now: grey text with a light band running over it (1.5 s); a change fades in. */
+.rd .rd-shimmer {
+  font-size: var(--t-body, 15px);
+  color: var(--ink2);
+  background: linear-gradient(100deg, var(--ink2) 0%, var(--ink2) 40%, var(--ink) 50%, var(--ink2) 60%, var(--ink2) 100%);
+  background-size: 250% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  animation: rd-shimmer 1.5s linear infinite, rd-fadein 0.25s ease-out;
+}
+@keyframes rd-shimmer {
+  from { background-position: 100% 0; }
+  to { background-position: 0% 0; }
+}
+@keyframes rd-fadein {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .rd .rd-shimmer { animation: none; -webkit-text-fill-color: currentColor; background: none; }
 }
 .rd .rd-tsum {
   align-self: flex-start;

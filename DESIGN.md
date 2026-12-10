@@ -358,6 +358,19 @@ only in `ios/Jeff/Design/Theme.swift`, the shared chrome in `ios/Jeff/Design/Chr
   Löschen (own messages, Löschen asks first). The chosen message is lifted above the sheet, the rest of the chat
   dims. Reactions under a bubble are chips; a tap toggles Alex's own.
 
+- **Jeff's head in his own chat:** the live Jeff (the same figure as on Home, `JeffAvatar`, 62pt) stands free
+  above the title pill, in the floating head so it never scrolls; its mode follows the chat (work while he
+  answers, done for a moment after, need while something waits for Alex, else idle); a tap makes him react.
+  One web view per screen: the empty chat has no second figure. Sessions with a Bereich keep their tile.
+- **Working line** (Jeff chat, Hermes and T3 sessions; web: under the running turn): while the agent works, one
+  free line at the end of the transcript on its side, 20pt above the composer, no bubble: a small Jeff (26pt,
+  native stand-in on the iPhone, the turn's own animated Jeff on the web; T3 shows its code mark) and, 12pt
+  beside it, what happens now in message size, grey with a light band running over it every 1.5 s (static grey
+  with Reduce Motion), crossfading when it changes: "Denkt nach", "Lese Mails", "Suche im Code", "Fasse zusammen"
+  (table in `web/src/lib/working.ts`, mirrored in `ios/Jeff/Design/Working.swift`; Hermes' live status reaches
+  the iPhone as `session.activity`). It replaces spinners and empty "arbeitet" bubbles and fades out when the
+  answer comes.
+
 Deliberate departures from the rest of this file on the iPhone: the own bubble is Buzz blue (`#3451d1`), not
 ink; primary buttons are white-on-black capsules; the source colour band on Eingang cards is gone (the logo stays).
 Departures from Buzz: the tab bar stays (iOS glass tab bar) instead of Buzz's search / Neu / agent bar, because

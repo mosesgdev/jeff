@@ -222,17 +222,18 @@ struct JeffChatView: View {
   var earlier: [Session] { store.sessions.filter { $0.area == nil && $0.harness == "hermes" && $0.archived != true }.sorted { $0.updatedAt > $1.updatedAt } }
 
   @State private var actions = false
+  @State private var justDone = false
+  @State private var mockStep = 0
 
   var body: some View {
-    Transcript(lines: chat.lines, working: chat.sending || session?.state == .running, waiting: session?.state == .waiting ? session : nil, error: chat.error) {
-      VStack(spacing: 12) {
-        JeffAvatar(size: 120, mode: chat.sending ? .work : .idle).frame(width: 120, height: 120)
-        Text("Was kann ich für dich tun?").font(T.title()).foregroundStyle(T.ink)
-      }
-      .frame(maxWidth: .infinity).padding(.top, 40)
+    Transcript(lines: chat.lines, working: working, waiting: session?.state == .waiting ? session : nil, error: chat.error, activity: mockStatus ?? chat.sessionId.flatMap { store.activity[$0] }) {
+      // The live Jeff sits in the head (one web view per screen); the empty chat only asks.
+      Text("Was kann ich für dich tun?").font(T.title()).foregroundStyle(T.ink)
+        .frame(maxWidth: .infinity).padding(.top, 80)
     }
     .safeAreaInset(edge: .top, spacing: 0) {
-      ChatHeader(title: session?.title ?? "Jeff", avatar: AnyView(GlyphAvatar(jeff: true))) {
+      // The live Jeff (as on Home), in the floating head so it never scrolls; a tap makes him react.
+      ChatHeader(title: session?.title ?? "Jeff", avatar: AnyView(JeffAvatar(size: T.headerAvatar, mode: mode)), avatarRound: false) {
         RoundButton(icon: "ellipsis", label: "Gespräche") { actions = true }
       }
     }
@@ -254,6 +255,39 @@ struct JeffChatView: View {
       )
     }
     .onChange(of: session?.stateAt) { Task { await chat.reload() } }
+    .task {
+      #if DEBUG
+      while UserDefaults.standard.bool(forKey: "JeffMockWorking") && !Task.isCancelled {
+        try? await Task.sleep(for: .seconds(2.5)); mockStep += 1
+      }
+      #endif
+    }
+    // "done" for a moment after an answer, then back to idle or need.
+    .onChange(of: working) { was, now in
+      guard was, !now else { return }
+      justDone = true
+      Task { try? await Task.sleep(for: .seconds(3)); justDone = false }
+    }
+  }
+
+  private var working: Bool { chat.sending || session?.state == .running || mockStatus != nil }
+
+  /// Debug builds only: `defaults write dev.mosesgdev.jeff JeffMockWorking -bool YES` shows a running turn with
+  /// changing steps, so the head and the working line can be checked without sending Jeff anything.
+  private var mockStatus: String? {
+    #if DEBUG
+    guard UserDefaults.standard.bool(forKey: "JeffMockWorking") else { return nil }
+    return ["denkt nach", "mcp__gmail__search_threads", "search_files", "schreibt"][mockStep % 4]
+    #else
+    return nil
+    #endif
+  }
+  /// The same state as on Home: works while Jeff answers, needs while something waits for Alex.
+  private var mode: JeffMode {
+    if working { return .work }
+    if justDone { return .done }
+    if store.count > 0 { return .need }
+    return .idle
   }
 }
 
@@ -263,6 +297,8 @@ struct Transcript<Empty: View>: View {
   var working = false
   var waiting: Session?
   var error: String?
+  /// What the running turn does right now (Store.activity), for the working line.
+  var activity: String? = nil
   @ViewBuilder var empty: () -> Empty
 
   /// Alex's lines one by one; Jeff's consecutive lines as one card.
@@ -284,14 +320,13 @@ struct Transcript<Empty: View>: View {
           ForEach(turns, id: \.id) { t in
             if let me = t.me { MyBubble(line: me) }
             else {
-              AgentCard(who: "Jeff", working: working && t.id == turns.last?.id) {
+              AgentCard(who: "Jeff") {
                 ForEach(t.jeff) { l in MarkdownText(text: l.text) }
               }
             }
           }
-          if working && turns.last?.me != nil {
-            AgentCard(who: "Jeff", working: true) { EmptyView() }
-          }
+          // One working line at the end replaces spinners and empty bubbles (DESIGN.md "Working line").
+          if working && waiting == nil { WorkingLine(who: "Jeff", status: activity).transition(.opacity) }
           if let w = waiting { WaitingCard(session: w) }
           if let error { Text(error).font(T.meta).foregroundStyle(T.red) }
           Color.clear.frame(height: 1).id("end")
@@ -299,7 +334,9 @@ struct Transcript<Empty: View>: View {
         .padding(.horizontal, 12).padding(.vertical, 8)
       }
       .scrollDismissesKeyboard(.interactively)
+      .animation(.easeOut(duration: 0.25), value: working)
       .onChange(of: lines.count) { withAnimation { proxy.scrollTo("end") } }
+      .onChange(of: working) { withAnimation { proxy.scrollTo("end") } }
       .onAppear { proxy.scrollTo("end") }
     }
   }

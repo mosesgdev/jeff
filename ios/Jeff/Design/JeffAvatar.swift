@@ -24,8 +24,18 @@ struct JeffAvatar: UIViewRepresentable {
   }
 
   func updateUIView(_ v: WKWebView, context: Context) {
-    context.coordinator.state = (mode.rawValue, scheme == .dark, Int(size))
+    let next = (mode.rawValue, scheme == .dark, Int(size))
+    // Only talk to the page when something changed (SwiftUI updates often, e.g. while a list scrolls).
+    guard next != context.coordinator.state || !context.coordinator.applied else { return }
+    context.coordinator.state = next
     context.coordinator.apply(v)
+  }
+
+  /// Leaving the screen frees the page (its WebGL context and timers) at once.
+  static func dismantleUIView(_ v: WKWebView, coordinator: Coordinator) {
+    v.stopLoading()
+    v.navigationDelegate = nil
+    v.loadHTMLString("", baseURL: nil)
   }
 
   func makeCoordinator() -> Coordinator { Coordinator() }
@@ -33,8 +43,10 @@ struct JeffAvatar: UIViewRepresentable {
   final class Coordinator: NSObject, WKNavigationDelegate {
     var state: (String, Bool, Int) = ("idle", false, 100)
     var loaded = false
+    var applied = false
     func apply(_ v: WKWebView) {
       guard loaded else { return }
+      applied = true
       v.evaluateJavaScript("jeff('\(state.0)', \(state.1), \(state.2))")
     }
     func webView(_ v: WKWebView, didFinish _: WKNavigation!) { loaded = true; apply(v) }
