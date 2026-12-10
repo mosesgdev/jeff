@@ -228,7 +228,7 @@ struct ChatHeader<Trailing: View>: View {
         trailing
       }
       .padding(.horizontal, T.pad)
-      VStack(spacing: avatarRound ? -16 : -4) {
+      VStack(spacing: avatarRound ? -8 : -4) {
         if let avatar {
           if avatarRound {
             avatar.frame(width: T.headerAvatar, height: T.headerAvatar).clipShape(Circle())
@@ -275,8 +275,9 @@ struct GlyphAvatar: View {
   var color: Color? = nil
   var body: some View {
     ZStack {
-      Rectangle().fill(color ?? T.surface)
-      if jeff { JeffFace(size: 46) }
+      // Jeff stands free (no plate); everything else on its surface or colour.
+      Rectangle().fill(jeff ? Color.clear : (color ?? T.surface))
+      if jeff { JeffFace(size: 62) }
       else if image == "Logo-t3" { Image("Logo-t3").resizable().scaledToFill() }
       else if let image { Image(image).resizable().scaledToFit().padding(14) }
       else if let symbol { Image(systemName: symbol).font(.system(size: 20, weight: .semibold)).foregroundStyle(color == nil ? T.ink : .white) }
@@ -351,12 +352,9 @@ struct MessageAvatar<Content: View>: View {
 struct AgentFace: View {
   let who: String
   var body: some View {
-    MessageAvatar {
-      ZStack {
-        T.surface
-        if who == "T3" { Image("Logo-t3").resizable().scaledToFill() } else { JeffFace(size: 30) }
-      }
-    }
+    // Jeff: his face alone, round, no grey plate behind it; T3: its logo in the squircle.
+    if who == "T3" { MessageAvatar { Image("Logo-t3").resizable().scaledToFill() } }
+    else { JeffFace(size: T.chatAvatar + 4).frame(width: T.chatAvatar, height: T.chatAvatar) }
   }
 }
 

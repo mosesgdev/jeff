@@ -198,7 +198,8 @@ struct AreaTile: View {
     Group {
       if let l = area.logo, l.hasPrefix("/api/") {
         AsyncImage(url: API.url(l)) { phase in
-          if let img = phase.image { img.resizable().scaledToFit().background(Color.white) } else { letter }
+          // A little white margin, so a round crop (the session head) never cuts the logo.
+          if let img = phase.image { img.resizable().scaledToFit().padding(size * 0.14).background(Color.white) } else { letter }
         }
       } else { letter }
     }
