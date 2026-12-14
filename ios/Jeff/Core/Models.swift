@@ -89,6 +89,8 @@ struct MeetingRow: Decodable, Identifiable, Hashable, Sendable {
   let area: String?
   let project: String?
   var upcoming: Bool? = nil
+  /// The series it belongs to ("" or missing: none), server/meetings/parse.ts seriesOf.
+  var series: String? = nil
   let summary: Summary
 
   /// A date-only note ("2026-10-05") has no time of day: a local date, no UTC shift.

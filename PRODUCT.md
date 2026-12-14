@@ -177,8 +177,14 @@ Jeff reads it, never a per-Bereich Hermes memory. A Bereich's folder is `areas[]
 **Projekte, Meetings, Dokumente (Alex, 8/9 Dec).** A Bereich holds projects: folders with a context.md in its vault
 folder (`projekte/<bereich>/<projekt>/`), made with "+" through the /ops write path; Jeff keeps no list of its own. A
 session carries an optional project (chosen at start, changed in its menu). The Bereich's middle lists the projects,
-each folding open to its sessions and meetings, with a blue dot when something in it waits for Alex; a click on a
-project narrows the whole Bereich (list and side column) to it. Meetings are the Recall transcripts of the team vault
+each folding open to its sessions, with a blue dot when something in it waits for Alex; a click on a
+project narrows the whole Bereich (list and side column) to it.
+**Projektliste im Bereich = nur Sessions; Meetings leben in der rechten Spalte und in der Meeting-Ansicht (Alex,
+14 Dec).** No meeting rows, no "N weitere Meetings", and a group's count, blue dot, auto-open and "zuletzt aktiv"
+order go by its sessions only; "Ohne Projekt" shows when sessions have no project (or the Bereich has none yet).
+The side column's "Meetings" card (narrowed to the chosen project) shows five rows, a series as one row, then "Alle
+Meetings"; the meeting view lists the rest of a series. A project's own view keeps its "Meetings" section. On the
+iPhone, without a side column, the same card is a "Meetings" section below the projects. Meetings are the Recall transcripts of the team vault
 (`calls/`, read-only, ported from legacy-app) plus the coming calendar events; a meeting finds its project by title,
 invite or people, and Alex's correction is kept. It opens in the Bereich where a session would: summary, promises
 (tickable), questions, moments, the transcript, and for a coming one the prep. Colour as in legacy-app: blue for his
@@ -190,8 +196,8 @@ commit; the folder stays where it is, so sessions, meetings and paths keep point
 undo toast instead, which also says how many of its sessions still run (closing does not stop them). A closed project
 leaves the Bereich's list for one grey, folded line at the bottom, "Abgeschlossen (N)", its entries muted, no colour; the
 project pickers (composer, session menu, meeting) only show it for what is already in it, marked "abgeschlossen", and
-meetings no longer land in it on their own (Alex's own correction still does). Its sessions, meetings and documents stay
-and open from the folded project. The iPhone app has no projects yet.
+meetings no longer land in it on their own (Alex's own correction still does). Its sessions stay and open from the
+folded project; its meetings and documents from its own view. The iPhone app has no projects yet.
 
 **Kalender.** A module page: the Google calendars of `calendar.calendars` as Tag, Woche (Monday to Friday,
 the weekend when something is on it or it is today) or Monat, each event in its Bereich's colour. Beside it the

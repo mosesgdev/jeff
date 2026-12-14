@@ -32,8 +32,8 @@ In the Simulator the app reaches mini1 through the MacBook's tunnel (`http://127
 - Sessions (Hermes and T3): grouped by Braucht dich / Läuft / Fertig, live; reply, answer a question,
   Erlauben / Ablehnen a Hermes approval, Anhalten, Erledigt. Sessions are private: nothing posts to Buzz.
 - Bereich (pill → Bereich, `Views/Bereich.swift`): Braucht dich on top, then the projects (folded, a count, a blue
-  dot only when something waits), their sessions and recent meetings as child rows, Ohne Projekt, closed ones
-  folded as Abgeschlossen (N). A tap on a project narrows the same view to it (Sessions, Meetings, Dokumente);
+  dot only when something waits), their sessions as child rows (only sessions), Ohne Projekt, closed ones
+  folded as Abgeschlossen (N), then Meetings (a series as one row; Alle anzeigen lists every meeting). A tap on a project narrows the same view to it (Sessions, Meetings, Dokumente);
   long press: Projekt abschließen / Wieder öffnen with Rückgängig. Five rows per section, then Alle anzeigen.
   Project chip on session rows, the project pick above the new-session composer and in a session's ••• sheet
   (Ohne Projekt, Neues Projekt, shown once the Bereich has a vault folder). Meetings open read only (summary,

@@ -1,6 +1,7 @@
 // A Bereich on the phone, like the web's (web/src/ui/views/Bereich.tsx): "Braucht dich" on top, then the projects
-// (folded, a count, a blue dot only when something waits for Alex) with their sessions and meetings as child rows,
-// "Ohne Projekt" for the rest, closed ones folded at the bottom as "Abgeschlossen (N)". A tap on a project narrows
+// (folded, a count, a blue dot only when something waits for Alex) with their sessions as child rows (only sessions:
+// meetings sit in their own "Meetings" section below, the phone's place for the web's context column, a series as
+// one row), "Ohne Projekt" for the rest, closed ones folded at the bottom as "Abgeschlossen (N)". A tap on a project narrows
 // this same view to it (its sessions, meetings, documents); "‹ Bereich" widens it again. Long press: abschließen /
 // wieder öffnen, with Rückgängig. At most five rows per section, then "Alle anzeigen".
 import QuickLook
@@ -64,7 +65,18 @@ struct BereichView: View {
       return ua ? a.startDate < b.startDate : a.startDate > b.startDate
     }
   }
-  private func recent(_ m: MeetingRow) -> Bool { m.upcoming == true || m.startDate > Date().addingTimeInterval(-14 * 86_400) }
+  /// The Bereich's meetings for the "Meetings" section, without the empty past ones. Folded, a series is one row (its
+  /// next, else newest meeting); "Alle anzeigen" lists every meeting, since the phone's meeting view has no series list.
+  private var meetingsAll: [MeetingRow] { ordered(meetings.filter { !$0.empty || $0.upcoming == true }) }
+  private var meetingRows: [MeetingRow] {
+    let ms = meetingsAll
+    if all.contains("bmeetings") { return ms }
+    var seen = Set<String>()
+    return ms.filter { m in
+      guard let k = m.series, !k.isEmpty else { return true }
+      return seen.insert(k).inserted
+    }
+  }
   /// Projects only where the Bereich has a vault folder or projects; else the plain list of what runs.
   private var hasProjects: Bool { pj?.vault != nil || !projects.isEmpty }
 
@@ -77,27 +89,24 @@ struct BereichView: View {
     let waits: Bool
     /// Its sessions that wait for Alex (they show up top, but count here too).
     var waiting = 0
-    let meetings: [MeetingRow]
     let last: Double
     var closed: Date? = nil
     var key: String { id ?? "-" }
-    var count: Int { waiting + sessions.count + meetings.count }
+    var count: Int { waiting + sessions.count }
   }
 
   private func group(_ id: String?, name: String, updated: Double = 0, closed: Date? = nil) -> PGroup {
     let ss = run.filter { projOf($0) == id }
-    let ms = ordered(meetings.filter { $0.project == id })
     let waiting = need.filter { projOf($0) == id }.count
-    let waits = waiting > 0 || ms.contains { $0.summary.mineOpen > 0 }
-    let last = max(updated, ss.map(\.updatedAt).max() ?? 0, ms.filter { $0.upcoming != true }.map { $0.startDate.timeIntervalSince1970 * 1000 }.max() ?? 0)
-    return PGroup(id: id, name: name, sessions: ss, waits: waits, waiting: waiting, meetings: ms.filter(recent), last: last, closed: closed)
+    let last = max(updated, ss.map(\.updatedAt).max() ?? 0)
+    return PGroup(id: id, name: name, sessions: ss, waits: waiting > 0, waiting: waiting, last: last, closed: closed)
   }
 
   /// Open projects (most recently active first), then "Ohne Projekt"; and the closed ones, most recently closed first.
   private var groups: (open: [PGroup], closed: [PGroup]) {
     var open = projects.filter { $0.closed == nil }.map { group($0.id, name: $0.name, updated: $0.updated) }.sorted { $0.last > $1.last }
     let rest = group(nil, name: "Ohne Projekt")
-    if !rest.sessions.isEmpty || !rest.meetings.isEmpty || open.isEmpty { open.append(rest) }
+    if !rest.sessions.isEmpty || rest.waiting > 0 || open.isEmpty { open.append(rest) }
     let closed = projects.filter { $0.closed != nil }.sorted { ($0.closed ?? 0) > ($1.closed ?? 0) }
       .map { group($0.id, name: $0.name, updated: $0.updated, closed: $0.closedDate) }
     return (open, closed)
@@ -230,9 +239,22 @@ struct BereichView: View {
         ForEach(closed) { g in groupView(g, open: isOpen(g, only: false)).opacity(0.55) }
       }
     }
+    let ms = meetingRows
+    if !ms.isEmpty {
+      let shown = capped(ms, "bmeetings")
+      let total = meetingsAll.count
+      SectionTitle(text: "Meetings")
+      ForEach(shown) { m in meetingLink(m) }
+      if total > shown.count && !all.contains("bmeetings") {
+        Button { withAnimation(.snappy(duration: 0.22)) { _ = all.insert("bmeetings") } } label: {
+          PlainRow(title: "Alle anzeigen (\(total))") { RowSymbol(name: "arrow.down") }
+        }
+        .buttonStyle(.plain)
+      }
+    }
   }
 
-  /// One project: its row (fold chevron, name, blue dot, count) and, open, its sessions and recent meetings.
+  /// One project: its row (fold chevron, name, blue dot, count) and, open, its sessions.
   @ViewBuilder private func groupView(_ g: PGroup, open: Bool) -> some View {
     let p = projects.first { $0.id == g.id }
     HStack(spacing: 0) {
@@ -268,8 +290,7 @@ struct BereichView: View {
         ForEach(kids(s.id)) { k in sessionLink(k, preview: false, tag: false, indent: 2) }
       }
       more(g.sessions.count, "g:" + g.key, indent: 1)
-      ForEach(g.meetings.prefix(3)) { m in meetingLink(m, indent: 1) }
-      if g.sessions.isEmpty && g.meetings.isEmpty {
+      if g.sessions.isEmpty {
         Text(need.contains { projOf($0) == g.id } ? "Wartet oben auf dich." : "Gerade nichts offen.")
           .font(T.meta).foregroundStyle(T.ink3).padding(.leading, 66).padding(.vertical, 6)
       }
