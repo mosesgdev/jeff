@@ -5,11 +5,25 @@
 // (with its source one click away), text and code in monospace, CSV as a table, PDF in Chromium's own viewer,
 // HTML in a sandboxed frame (no scripts, no same-origin), pictures and videos as they are, anything else a
 // quiet page with the download.
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Children, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import ReactMarkdown, { type Components } from "react-markdown";
 import { createPortal } from "react-dom";
 import { docKind, extOf, frontMatter, isText, parseCsv, TEXT_MAX } from "../../lib/doc.ts";
 import { Icon, IconButton, Segmented } from "../ui.tsx";
-import { Md, MediaSrcContext } from "./chat/Rich.tsx";
+import { MD, MediaSrcContext, PLUGINS } from "./chat/Rich.tsx";
+
+/** Ticket ids and the like (IM-1429, PR-12) never break at their hyphen: each one is kept on one line. */
+const TOKEN = /([A-Za-z][\w]*-[\w*#.]+(?:-[\w*#.]+)*)/;
+const keepTokens = (children: ReactNode): ReactNode =>
+  Children.map(children, (c) =>
+    typeof c !== "string" ? c : c.split(TOKEN).map((part, i) => (i % 2 ? <span key={i} className="rd-nobr">{part}</span> : part)),
+  );
+/** The chat's Markdown parts, with table cells that keep tokens whole (the table scrolls sideways instead). */
+const DOC_MD: Components = {
+  ...MD,
+  td: ({ children, style }) => <td style={style}>{keepTokens(children)}</td>,
+  th: ({ children, style }) => <th style={style}>{keepTokens(children)}</th>,
+};
 
 type Text = { s: "loading" } | { s: "ok"; text: string } | { s: "big"; size: number } | { s: "bad" };
 
@@ -116,7 +130,9 @@ function MdDoc({ text, resolve }: { text: string; resolve?: DocProps["resolve"] 
           ))}
         </dl>
       )}
-      <Md text={body} />
+      <ReactMarkdown remarkPlugins={PLUGINS} components={DOC_MD}>
+        {body}
+      </ReactMarkdown>
     </MediaSrcContext.Provider>
   );
 }

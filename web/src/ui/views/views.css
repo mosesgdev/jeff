@@ -1546,7 +1546,6 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
 }
 .rd .rd-doc-b.is-frame {
   overflow: hidden;
-  display: flex;
 }
 .rd .rd-doc-read {
   max-width: 72ch;
@@ -1555,6 +1554,18 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
   font-size: 14.5px;
   line-height: 1.65;
   color: var(--ink);
+}
+.rd .rd-doc-read :not(pre) > code,
+.rd .rd-doc-read .rd-nobr {
+  white-space: nowrap;
+}
+.rd .rd-doc-read :is(td, th) {
+  hyphens: none;
+  overflow-wrap: normal;
+  word-break: normal;
+}
+.rd .rd-doc-read table {
+  max-width: 100%;
 }
 .rd .rd-doc-read > :first-child > :first-child {
   margin-top: 0;
@@ -1586,7 +1597,7 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
 }
 .rd .rd-doc-pre {
   margin: 0;
-  padding: 20px 24px 40px;
+  padding: 20px 24px 48px;
   font: 12.5px/1.6 var(--f-mono);
   color: var(--ink);
   white-space: pre-wrap;
@@ -1594,7 +1605,7 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
   tab-size: 2;
 }
 .rd .rd-doc-csv {
-  padding: 16px 20px 40px;
+  padding: 16px 20px 48px;
 }
 .rd .rd-doc-csv table {
   border-collapse: collapse;
@@ -1624,11 +1635,15 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
   font-size: var(--t-meta);
   color: var(--ink2);
 }
+/* The frame fills the pane body exactly and grows with it (the body is position: relative). */
 .rd .rd-doc-frame {
-  flex: 1;
+  position: absolute;
+  inset: 0;
   width: 100%;
+  height: 100%;
   min-height: 0;
   border: 0;
+  display: block;
   background: var(--stage);
 }
 /* An HTML file is a page of its own: always on white, as its author saw it. */

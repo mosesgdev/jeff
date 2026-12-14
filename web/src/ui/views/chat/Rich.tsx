@@ -171,7 +171,7 @@ function SessionChip({ id, children }: { id: string; children: ReactNode }) {
   );
 }
 
-const MD: Components = {
+export const MD: Components = {
   a: ({ href, children }) =>
     href?.startsWith("#ses:") ? (
       <SessionChip id={decodeURIComponent(href.slice(5))}>{children}</SessionChip>
@@ -203,7 +203,7 @@ function MdMedia({ src, alt }: { src: string; alt: string }) {
   if (VIDEO.test(src)) return <video className="rd-zimg rd-mimg rd-mvid" src={url} controls preload="metadata" onError={() => setBad(true)} />;
   return <ZoomImg className="rd-mimg" src={url} alt={alt} onError={() => setBad(true)} />;
 }
-const PLUGINS = [remarkGfm];
+export const PLUGINS = [remarkGfm];
 
 export const Md = memo(function Md({ text }: { text: string }) {
   return (
