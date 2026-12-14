@@ -66,6 +66,13 @@ function loadUserKey(): Uint8Array | null {
 }
 
 /** Thrown when Alex writes but his own key is not loaded. The page shows the message; nothing is sent as Jeff. */
+/** Buzz refused the file's codec or container (415): the message is for Alex, routes.ts may remux and retry. */
+export class UnsupportedMedia extends HttpError {
+  constructor(msg: string) {
+    super(415, msg);
+  }
+}
+
 export class NoUserKey extends HttpError {
   constructor() {
     super(409, "Nicht gesendet: Jeff hat deinen eigenen Buzz-Schlüssel nicht. Er sendet nie als Jeff an deiner Stelle.");
@@ -294,6 +301,7 @@ export class BuzzCommunity {
     const auth = relay.sign({ kind: 24242, created_at: t, content: `Upload ${name}`, tags: [["t", "upload"], ["x", hash], ["expiration", String(t + 300)]] });
     const base = new URL(this.info.relay.replace(/^ws/, "http")).origin;
     let last = "";
+    let status = 0;
     for (const path of ["/media/upload", "/upload"]) {
       const r = await fetch(base + path, {
         method: "PUT",
@@ -306,9 +314,11 @@ export class BuzzCommunity {
         if (!d.url) throw new Error("Buzz hat keine Adresse für die Datei geliefert");
         return { url: d.url, type: d.type || type, size: data.length, sha256: hash, name, dim: /^\d+x\d+$/.test(d.dim ?? "") ? d.dim : undefined, blurhash: d.blurhash || undefined };
       }
+      status = r.status;
       last = `${r.status} ${r.headers.get("x-reason") ?? (await r.text().catch(() => "")).slice(0, 160)}`.trim();
       if (r.status !== 404 && r.status !== 405) break;
     }
+    if (status === 415) throw new UnsupportedMedia(`Buzz nimmt ${name} nicht an: nur H.264-Video und AAC-Audio gehen.`);
     throw new Error(`Buzz-Upload ging nicht (${last})`);
   }
 
