@@ -264,6 +264,8 @@ extension EnvironmentValues {
   /// The Hermes session whose answer is shown: /api/media then also serves a file outside Hermes' cache that
   /// this session's answer names (server/hermes/media.ts).
   @Entry var mediaSession: String? = nil
+  /// A T3 session whose transcript is shown: its files come from its machine (/api/sessions/<id>/file).
+  @Entry var mediaT3: String? = nil
 }
 
 extension View {
@@ -277,12 +279,15 @@ extension View {
 struct MediaFile: View {
   let path: String
   @Environment(\.mediaSession) private var session
+  @Environment(\.mediaT3) private var t3
   @State private var preview: URL?
   /// The server could not deliver the file (gone, moved, or a place it does not serve).
   @State private var bad = false
   private var name: String { (path as NSString).lastPathComponent }
   private static let q = CharacterSet.alphanumerics.union(CharacterSet(charactersIn: "-._~/"))
   private var url: URL {
+    let p = path.addingPercentEncoding(withAllowedCharacters: Self.q) ?? path
+    if let t3 { return API.url("/api/sessions/\(API.esc(t3))/file?path=\(p)") }
     let s = session.map { "&session=\($0.addingPercentEncoding(withAllowedCharacters: Self.q) ?? $0)" } ?? ""
     return API.url("/api/media?path=\(path.addingPercentEncoding(withAllowedCharacters: Self.q) ?? path)\(s)")
   }
@@ -310,7 +315,7 @@ struct MediaFile: View {
         card.onTapGesture { open() }
       }
     }
-    .quickLookPreview($preview)
+    .docPreview($preview)
     .accessibilityLabel(bad ? "\(name), nicht erreichbar" : name)
     // A video or file cannot fail visibly by itself: ask for its first byte once.
     .task(id: url) {
@@ -337,7 +342,8 @@ struct MediaFile: View {
       Image(systemName: "doc").font(.system(size: 16)).foregroundStyle(T.ink2)
       Text(name).font(T.ui).foregroundStyle(T.ink).lineLimit(1).truncationMode(.middle)
       Spacer(minLength: 0)
-      Image(systemName: "arrow.down.circle").foregroundStyle(T.ink2)
+      // A tap reads it (Quick Look, Markdown rendered); sharing and saving sit in the viewer.
+      Image(systemName: "chevron.right").font(.system(size: 12, weight: .semibold)).foregroundStyle(T.ink3)
     }
     .padding(.horizontal, 12).frame(height: 48)
     .frame(maxWidth: 280)
@@ -372,5 +378,93 @@ struct MediaVideo: View {
       player = AVPlayer(playerItem: AVPlayerItem(asset: AVURLAsset(url: url, options: ["AVURLAssetHTTPCookiesKey": cookies])))
     }
     .onDisappear { player?.pause() }
+  }
+}
+
+// ---- Reading a file (DESIGN.md "Dokumenten-Viewer") ----------------------------------------------------------
+// Quick Look shows Markdown only as plain text: a .md file opens in a sheet that renders it like Jeff's answers
+// (front matter as a quiet key/value block), with Teilen for the file itself. Everything else: Quick Look.
+
+extension View {
+  /// Shows the downloaded file: Markdown rendered in a sheet, anything else in Quick Look.
+  func docPreview(_ file: Binding<URL?>) -> some View { modifier(DocPreview(file: file)) }
+}
+
+private struct DocPreview: ViewModifier {
+  @Binding var file: URL?
+  private static func isMarkdown(_ u: URL?) -> Bool { ["md", "markdown"].contains(u?.pathExtension.lowercased() ?? "") }
+  private var md: Binding<URL?> {
+    Binding(get: { Self.isMarkdown(file) ? file : nil }, set: { if $0 == nil { file = nil } })
+  }
+  private var ql: Binding<URL?> {
+    Binding(get: { Self.isMarkdown(file) ? nil : file }, set: { file = $0 })
+  }
+  func body(content: Content) -> some View {
+    content
+      .quickLookPreview(ql)
+      .sheet(item: md) { u in MarkdownDocSheet(file: u) }
+  }
+}
+
+extension URL: @retroactive Identifiable {
+  public var id: String { absoluteString }
+}
+
+struct MarkdownDocSheet: View {
+  let file: URL
+  @Environment(\.dismiss) private var dismiss
+  @State private var raw = false
+  private var parts: (meta: [(String, String)], body: String) { Self.frontMatter((try? String(contentsOf: file, encoding: .utf8)) ?? "") }
+
+  var body: some View {
+    let p = parts
+    NavigationStack {
+      ScrollView {
+        VStack(alignment: .leading, spacing: 16) {
+          if raw {
+            Text((try? String(contentsOf: file, encoding: .utf8)) ?? "").font(.system(.footnote, design: .monospaced)).foregroundStyle(T.ink).textSelection(.enabled)
+          } else {
+            if !p.meta.isEmpty {
+              VStack(alignment: .leading, spacing: 3) {
+                ForEach(Array(p.meta.enumerated()), id: \.offset) { _, kv in
+                  HStack(alignment: .firstTextBaseline, spacing: 10) {
+                    Text(kv.0).font(T.meta).foregroundStyle(T.ink2).frame(width: 72, alignment: .leading)
+                    Text(kv.1).font(T.meta).foregroundStyle(T.ink)
+                  }
+                }
+              }
+              Divider()
+            }
+            MarkdownText(text: p.body)
+          }
+        }
+        .padding(.horizontal, T.pad).padding(.vertical, 16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+      }
+      .navigationTitle(file.lastPathComponent)
+      .navigationBarTitleDisplayMode(.inline)
+      .toolbar {
+        ToolbarItem(placement: .topBarLeading) { Button("Fertig") { dismiss() } }
+        ToolbarItemGroup(placement: .topBarTrailing) {
+          Button(raw ? "Vorschau" : "Quelltext") { raw.toggle() }
+          ShareLink(item: file) { Image(systemName: "square.and.arrow.up") }
+        }
+      }
+    }
+  }
+
+  /// YAML front matter (`---` … `---` at the top) as pairs, and the Markdown after it (like web/src/lib/doc.ts).
+  static func frontMatter(_ md: String) -> (meta: [(String, String)], body: String) {
+    let lines = md.components(separatedBy: "\n")
+    guard lines.first?.trimmingCharacters(in: .whitespaces) == "---", let end = lines.dropFirst().firstIndex(where: { $0.trimmingCharacters(in: .whitespaces) == "---" }) else { return ([], md) }
+    var meta: [(String, String)] = []
+    for l in lines[1..<end] {
+      if let c = l.firstIndex(of: ":"), !l.hasPrefix(" "), !l.hasPrefix("-") {
+        meta.append((String(l[..<c]), l[l.index(after: c)...].trimmingCharacters(in: .whitespaces).trimmingCharacters(in: CharacterSet(charactersIn: "\"'"))))
+      } else if !meta.isEmpty, !l.trimmingCharacters(in: .whitespaces).isEmpty {
+        meta[meta.count - 1].1 += " " + l.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: "^-\\s*", with: "", options: .regularExpression)
+      }
+    }
+    return (meta, lines[(end + 1)...].joined(separator: "\n"))
   }
 }

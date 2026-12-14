@@ -20,6 +20,11 @@ export const JumpContext = createContext<((j: Jump) => void) | null>(null);
  *  through /api/media with the session (so files outside Hermes' cache it names are served too). */
 export const MediaSrcContext = createContext<((src: string, download?: boolean) => string) | null>(null);
 
+/** A file to read in the viewer (DocView.tsx): its path, the inline and the download URL. */
+export type DocRef = { path: string; src: string; download: string };
+/** Opens a file in the document viewer of the page around it (the pane beside a session, else over the page). */
+export const DocContext = createContext<((d: DocRef) => void) | null>(null);
+
 type Attrs = Record<string, string>;
 /** key="value" pairs; a value may hold anything but a double quote. */
 export function parseAttrs(s: string): Attrs {
@@ -213,6 +218,7 @@ const IMG = /\.(png|jpe?g|gif|webp|svg)$/i;
  *  load (gone, or a place the server does not serve) becomes the same "nicht erreichbar" line as in MdMedia. */
 function MediaFile({ path }: { path: string }) {
   const resolve = useContext(MediaSrcContext);
+  const openDoc = useContext(DocContext);
   const name = path.split("/").pop() ?? path;
   const url = (download = false) => (resolve ? resolve(path, download) : mediaUrl(path, download));
   const [bad, setBad] = useState(false);
@@ -230,19 +236,25 @@ function MediaFile({ path }: { path: string }) {
   if (bad) return <Unreachable path={path} name={name} />;
   if (IMG.test(path)) return <ZoomImg className="rd-mimg" src={url()} alt={name} onError={() => setBad(true)} />;
   if (VIDEO.test(path)) return <video className="rd-zimg rd-mimg rd-mvid" src={url()} controls preload="metadata" onError={() => setBad(true)} />;
+  // The card reads the file in Jeff (the viewer); only the arrow downloads.
+  const read = () => (openDoc ? openDoc({ path, src: url(), download: url(true) }) : window.open(url(), "_blank", "noreferrer"));
   return (
-    <a className="rd-rc" href={url(true)} title={path}>
-      <Icon name="doc" />
-      <span className="rd-col rd-sp">
-        <span className="rd-tr" style={{ fontSize: 14 }}>
-          {name}
+    <div className="rd-rc rd-mfile">
+      <button type="button" className="rd-mfile-open" onClick={read} title={path}>
+        <Icon name="doc" />
+        <span className="rd-col rd-sp">
+          <span className="rd-tr" style={{ fontSize: 14 }}>
+            {name}
+          </span>
+          <span className="rd-i3" style={{ fontSize: 12 }}>
+            Datei von Jeff
+          </span>
         </span>
-        <span className="rd-i3" style={{ fontSize: 12 }}>
-          Datei von Jeff
-        </span>
-      </span>
-      <Icon name="download" size={14} />
-    </a>
+      </button>
+      <a className="rd-ib rd-mfile-dl" href={url(true)} download={name} aria-label={`${name} herunterladen`} data-tip="Herunterladen">
+        <Icon name="download" size={14} />
+      </a>
+    </div>
   );
 }
 

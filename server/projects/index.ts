@@ -220,7 +220,7 @@ export function documentsOf(area: string, project?: string | null): Doc[] {
   return out.sort((a, b) => b.updated - a.updated).slice(0, 200);
 }
 
-const TYPES: Record<string, string> = { ".pdf": "application/pdf", ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".gif": "image/gif", ".webp": "image/webp", ".svg": "image/svg+xml", ".txt": "text/plain; charset=utf-8", ".csv": "text/csv; charset=utf-8", ".json": "application/json", ".html": "text/plain; charset=utf-8" };
+const TYPES: Record<string, string> = { ".pdf": "application/pdf", ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".gif": "image/gif", ".webp": "image/webp", ".svg": "image/svg+xml", ".txt": "text/plain; charset=utf-8", ".csv": "text/csv; charset=utf-8", ".json": "application/json", ".html": "text/plain; charset=utf-8", ".md": "text/markdown; charset=utf-8", ".markdown": "text/markdown; charset=utf-8", ".yaml": "text/plain; charset=utf-8", ".yml": "text/plain; charset=utf-8", ".log": "text/plain; charset=utf-8", ".mp4": "video/mp4", ".mov": "video/quicktime", ".webm": "video/webm" };
 
 export function projectRoutes() {
   route("GET", "/api/projects", (req) => {
@@ -256,9 +256,11 @@ export function projectRoutes() {
     res.writeHead(200, {
       "Content-Type": type,
       "Content-Length": statSync(f).size,
-      "Content-Disposition": `${type === "application/octet-stream" ? "attachment" : "inline"}; filename*=UTF-8''${encodeURIComponent(basename(f))}`,
+      // Inline for the document viewer; `download=1` (its arrow) or an unknown type saves it.
+      "Content-Disposition": `${type === "application/octet-stream" || req.query.has("download") ? "attachment" : "inline"}; filename*=UTF-8''${encodeURIComponent(basename(f))}`,
       "X-Content-Type-Options": "nosniff",
-      "Content-Security-Policy": "sandbox",
+      // A PDF's viewer does not run in a sandboxed document; everything else stays sandboxed.
+      ...(type === "application/pdf" ? {} : { "Content-Security-Policy": "sandbox" }),
     });
     createReadStream(f).pipe(res);
   });

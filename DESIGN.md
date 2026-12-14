@@ -315,6 +315,19 @@ screen) and with ⌘, .
 Aussehen changes colours and surfaces only. It never changes positions, sizes, paddings or the
 shape of the rail or stage, so every Bereich has the identical shell.
 
+**Dokumenten-Viewer.** A file is read in Jeff, never pushed into a save dialog. A click on a file card
+in the chat, a row under "Dateien" or a Bereich's "Dokumente" opens it in the pane beside the session
+(the same pane as browser and terminal, a doc icon in its switcher) or as the Bereich's thread pane;
+where neither exists it slides over the page. Click = ansehen, the arrow on the card = laden (its own
+hit area, tip "Herunterladen"). One quiet header row behind a hairline: file name (ellipsis, full path
+on hover), Vorschau/Quelltext for Markdown, CSV and HTML, then equal icon buttons Kopieren (text only),
+Herunterladen, Schließen; Esc closes. Markdown in the chat's type at 14.5px, max 72ch, front matter as a
+small key/value block; text and code in monospace, wrapped; CSV as a plain table; PDF in Chromium's own
+viewer; HTML in a sandboxed frame (no scripts, no same origin); pictures and videos as they are. No
+preview (docx, xlsx, zip): "Keine Vorschau für .docx" and Herunterladen. Text over 2 MB is not rendered.
+iPhone: a tap opens Quick Look; Markdown opens in a sheet rendered like Jeff's answers (Quelltext,
+Teilen).
+
 ## 10. Accessibility
 
 - Contrast: body and meta at least 4.5:1, large text 3:1, in both modes and on wallpapers.

@@ -289,15 +289,25 @@ export class T3Harness implements Harness {
     return d;
   }
 
-  /** An image or video a thread shows, read on that machine (the agent allows media from T3's folders only). */
-  async pipeFile(path: string, res: import("node:http").ServerResponse) {
+  /** A file a thread shows, read on that machine (the agent serves known types from T3's folders only). */
+  async pipeFile(path: string, res: import("node:http").ServerResponse, download = false) {
     const r = await fetch(this.base() + `/file?path=${encodeURIComponent(path)}`, { headers: this.headers(), signal: AbortSignal.timeout(60_000) }).catch(() => null);
     if (!r) throw new Error(`${this.host.label} ist nicht erreichbar`);
     if (!r.ok || !r.body) {
       res.writeHead(r.status === 404 ? 404 : 502, { "Content-Type": "text/plain; charset=utf-8" });
       return void res.end("nicht gefunden");
     }
-    const h: Record<string, string> = { "Content-Type": r.headers.get("content-type") ?? "application/octet-stream", "Cache-Control": "private, max-age=86400" };
+    const type = r.headers.get("content-type") ?? "application/octet-stream";
+    const name = path.split("/").pop() || "datei";
+    // Never a page on Jeff's origin: HTML and SVG only as downloads, everything inline sandboxed and unsniffed.
+    const dl = download || /^(text\/html|image\/svg)/.test(type);
+    const h: Record<string, string> = {
+      "Content-Type": type,
+      "Cache-Control": "private, max-age=86400",
+      "X-Content-Type-Options": "nosniff",
+      "Content-Disposition": `${dl ? "attachment" : "inline"}; filename="${name.replace(/[^\x20-\x7e]|"/g, "_")}"; filename*=UTF-8''${encodeURIComponent(name)}`,
+    };
+    if (!dl && type !== "application/pdf") h["Content-Security-Policy"] = "sandbox";
     const len = r.headers.get("content-length");
     if (len) h["Content-Length"] = len;
     res.writeHead(200, h);

@@ -15,7 +15,7 @@ import type { AreaLook } from "../areas.ts";
 import type { Item } from "../eingang/model.ts";
 import { Button, Composer, StatusLabel, Icon, IconButton, JeffAvatar, Logo, Swatch, type JeffMode } from "../ui.tsx";
 import { Ask } from "./chat/Ask.tsx";
-import { JumpContext, MediaSrcContext, ZoomImg, type Jump } from "./chat/Rich.tsx";
+import { DocContext, JumpContext, MediaSrcContext, ZoomImg, type Jump } from "./chat/Rich.tsx";
 import { AgentTurn, SteerTag } from "./chat/Turn.tsx";
 import "./chat/chat.css";
 import { harnessLabel, isT3, sessionMenu } from "./Bereich.tsx";
@@ -201,7 +201,7 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
   // Local paths in answers: a T3 session's from its machine, a Hermes session's through /api/media with the
   // session, so a file outside Hermes' cache that Jeff names in this session's answer is served too.
   const mediaSrc = useMemo(
-    () => (t3 ? (src: string) => `/api/sessions/${encodeURIComponent(id)}/file?path=${encodeURIComponent(src)}` : (src: string, download?: boolean) => mediaUrl(src, download, id)),
+    () => (t3 ? (src: string, download?: boolean) => `/api/sessions/${encodeURIComponent(id)}/file?path=${encodeURIComponent(src)}${download ? "&download=1" : ""}` : (src: string, download?: boolean) => mediaUrl(src, download, id)),
     [t3, id],
   );
   // A subagent's first turn is its brief (CONTEXT/TASK); the goal already heads the view.
@@ -320,6 +320,7 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
           <div className="rd-scr" ref={box} onScroll={onScroll}>
             <JumpContext.Provider value={onJump || hasShell ? jumpHere : null}>
             <MediaSrcContext.Provider value={mediaSrc}>
+            <DocContext.Provider value={panes.openDoc}>
             <div className="rd-chat" onClick={onLinkClick}>
               {peek && (
                 <div className="rd-peek">
@@ -394,6 +395,7 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
               )}
               {(err || chat?.error) && <p className="rd-ses-err">{err || chat?.error}</p>}
             </div>
+            </DocContext.Provider>
             </MediaSrcContext.Provider>
             </JumpContext.Provider>
           </div>
@@ -471,6 +473,7 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
             peek={peek?.child ?? peek?.proc ?? null}
             onPeek={setPeek}
             onSession={(sid) => onSession?.(sid)}
+            onFile={(path) => panes.openDoc({ path, src: mediaSrc(path), download: mediaSrc(path, true) })}
             actions={actions}
           />
         )}
@@ -484,6 +487,8 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
             onClose={panes.close}
             onUrl={panes.setUrl}
             onPopOut={() => (panes.poppedOut(), onJump?.({ to: "browser" }))}
+            onLink={hasShell ? panes.openUrl : undefined}
+            resolve={mediaSrc}
           />
         )}
     </div>

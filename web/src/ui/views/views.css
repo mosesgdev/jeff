@@ -1517,6 +1517,183 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
   color: #8a8a8a;
 }
 
+/* Document viewer (DocView.tsx): a file read in Jeff. One quiet header row behind a hairline, then the file:
+   Markdown in the chat's type at reading width, text in monospace, PDF and HTML filling the pane. */
+.rd .rd-doc {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.rd .rd-doc-h {
+  gap: 4px;
+  border-bottom: 1px solid var(--hair);
+}
+.rd .rd-doc-name {
+  flex: 1;
+  min-width: 0;
+  margin: 0 6px 0 4px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--ink);
+}
+.rd .rd-doc-h .rd-seg {
+  margin-right: 4px;
+}
+.rd .rd-doc-b {
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.rd .rd-doc-b.is-frame {
+  overflow: hidden;
+  display: flex;
+}
+.rd .rd-doc-read {
+  max-width: 72ch;
+  margin: 0 auto;
+  padding: 24px 28px 48px;
+  font-size: 14.5px;
+  line-height: 1.65;
+  color: var(--ink);
+}
+.rd .rd-doc-read > :first-child > :first-child {
+  margin-top: 0;
+}
+.rd .rd-doc-read :is(p, ul, ol, blockquote) {
+  margin: 0 0 12px;
+}
+.rd .rd-doc-meta {
+  margin: 0 0 20px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--hair);
+  display: grid;
+  gap: 3px;
+  font-size: var(--t-meta);
+  line-height: 1.5;
+}
+.rd .rd-doc-meta > div {
+  display: flex;
+  gap: 12px;
+}
+.rd .rd-doc-meta dt {
+  flex: 0 0 9ch;
+  color: var(--ink2);
+}
+.rd .rd-doc-meta dd {
+  margin: 0;
+  color: var(--ink);
+  min-width: 0;
+}
+.rd .rd-doc-pre {
+  margin: 0;
+  padding: 20px 24px 40px;
+  font: 12.5px/1.6 var(--f-mono);
+  color: var(--ink);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  tab-size: 2;
+}
+.rd .rd-doc-csv {
+  padding: 16px 20px 40px;
+}
+.rd .rd-doc-csv table {
+  border-collapse: collapse;
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+}
+.rd .rd-doc-csv :is(th, td) {
+  text-align: left;
+  vertical-align: top;
+  padding: 5px 12px 5px 0;
+  border-bottom: 1px solid var(--hair);
+  white-space: nowrap;
+  max-width: 40ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.rd .rd-doc-csv th {
+  position: sticky;
+  top: 0;
+  background: var(--stage);
+  font-weight: 500;
+  color: var(--ink2);
+}
+.rd .rd-doc-note {
+  margin: 12px 0 0;
+  font-size: var(--t-meta);
+  color: var(--ink2);
+}
+.rd .rd-doc-frame {
+  flex: 1;
+  width: 100%;
+  min-height: 0;
+  border: 0;
+  background: var(--stage);
+}
+/* An HTML file is a page of its own: always on white, as its author saw it. */
+.rd .rd-doc-html {
+  background: #fff;
+}
+.rd .rd-doc-media {
+  padding: 20px;
+  display: flex;
+  justify-content: center;
+}
+.rd .rd-doc-media :is(img, video) {
+  max-width: 100%;
+  max-height: calc(100vh - 140px);
+  border-radius: 10px;
+  box-shadow: 0 0 0 1px var(--imgo);
+}
+.rd .rd-doc-wait {
+  padding: 20px 24px;
+  font-size: 12.5px;
+  color: var(--ink2);
+}
+.rd .rd-doc-empty {
+  height: 100%;
+  padding: 24px;
+  color: var(--ink2);
+}
+.rd .rd-doc-empty p {
+  margin: 0;
+  max-width: 40ch;
+}
+.rd .rd-doc-empty .rd-btn {
+  text-decoration: none;
+}
+/* As the thread pane of a Bereich (its documents) */
+.rd .rd-doc-pane {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+/* Over the page, where no pane holds it (Fokus, a meeting) */
+.rd.rd-doc-over {
+  position: fixed;
+  inset: 0;
+  z-index: 900;
+  display: flex;
+  justify-content: flex-end;
+  background: rgba(0, 0, 0, 0.32);
+}
+.rd.rd-doc-over .rd-doc-sheet {
+  width: min(760px, 100vw);
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  background: var(--stage);
+  box-shadow: var(--shadow);
+  animation: rd-slide 0.28s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+@media (prefers-reduced-motion: reduce) {
+  .rd.rd-doc-over .rd-doc-sheet {
+    animation: none;
+  }
+}
+
 /* Side column: what the agents did (search field, hit snippet, session reader) */
 .rd .rd-sc-find {
   width: 100%;

@@ -257,6 +257,36 @@
   color: inherit;
   margin-bottom: 6px;
 }
+/* A file from Jeff: the card reads it in the viewer, the arrow (its own hit area) downloads it. */
+.rd .rd-mfile {
+  padding: 0 8px 0 0;
+  gap: 4px;
+  margin-bottom: 6px;
+}
+.rd .rd-mfile:has(.rd-mfile-open:hover) {
+  box-shadow: 0 0 0 1px var(--ink4);
+}
+.rd .rd-mfile-open {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 11px 4px 11px 15px;
+  text-align: left;
+  border-radius: var(--r-card);
+}
+.rd .rd-mfile-open > .rd-ico {
+  color: var(--ink3);
+  flex: none;
+}
+.rd .rd-jt a.rd-mfile-dl {
+  text-decoration: none;
+  color: var(--ink3);
+}
+.rd .rd-jt a.rd-mfile-dl:hover {
+  color: var(--ink);
+}
 .rd .rd-zimg {
   cursor: zoom-in;
   border-radius: 10px;

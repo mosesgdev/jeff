@@ -209,6 +209,10 @@ nothing is left to do or for Alex to decide, it closes the sub-session itself, t
 "Erledigt"; a T3 sub-session is then settled in T3 too. It never closes one that is still working or
 waiting on Alex.
 
+**Dateien lesen.** A file Jeff made or a Bereich holds opens in Jeff's document viewer beside the
+session (Markdown rendered, PDF, text, CSV, HTML sandboxed), not as a download. Click = ansehen, the
+arrow = laden. On the iPhone a tap opens Quick Look, Markdown rendered in a sheet.
+
 **New room (planned).** Alex tells Jeff "wir arbeiten an etwas Neuem", and the whole Bereich is set
 up: name, colour, folder, agent context, the team's Buzz channel to read from. One conversation, not
 a settings form. The channel is for reading; sessions never post there (see "Sessions are private").

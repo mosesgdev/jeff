@@ -13,7 +13,7 @@
 //   GET  /sessions/repos      the git repositories under ~/projects (the repo picker)
 //   POST /sessions/upload?name  raw bytes of a file attached in Jeff -> { path } under ~/.t3/userdata/attachments/jeff
 //   GET  /sessions/digest?id  what an Eingang card says: T3's last words and its open question with choices
-//   GET  /sessions/file?path  an image or video a thread shows (T3 attachments, screenshots, tool results)
+//   GET  /sessions/file?path  a file a thread shows (T3 attachments, screenshots, documents for the viewer)
 //   WS   /term?id             a login shell on this MacBook in the thread's working folder (server/term/pty.ts)
 //
 // Port 4322 is Jeff's own (4321 stays free for an older agent).
@@ -239,8 +239,17 @@ const readJson = async (req: IncomingMessage) => {
   for await (const c of req) raw += c;
   return raw ? JSON.parse(raw) : {};
 };
-// The media a thread may show: images and videos only, and only from where T3 and its agents put them.
-const MEDIA: Record<string, string> = { png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", gif: "image/gif", webp: "image/webp", mp4: "video/mp4", mov: "video/quicktime", webm: "video/webm" };
+// The files a thread may show (pictures, videos, documents for Jeff's viewer), and only from where T3 and its
+// agents put them. HTML goes out as plain text: Jeff renders it sandboxed, never as a page on its origin.
+const TEXT = "text/plain; charset=utf-8";
+const MEDIA: Record<string, string> = {
+  png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", gif: "image/gif", webp: "image/webp", mp4: "video/mp4", mov: "video/quicktime", webm: "video/webm",
+  pdf: "application/pdf", md: "text/markdown; charset=utf-8", markdown: "text/markdown; charset=utf-8", csv: "text/csv; charset=utf-8", html: TEXT, htm: TEXT,
+  ...Object.fromEntries(["txt", "log", "json", "jsonl", "yaml", "yml", "toml", "xml", "tsv", "sql", "sh", "py", "ts", "tsx", "js", "jsx", "swift", "css"].map((e) => [e, TEXT])),
+  docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document", xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  pptx: "application/vnd.openxmlformats-officedocument.presentationml.presentation", zip: "application/zip",
+};
+const BLOCKED = /(^|\/)\.(env|ssh|git|aws|gnupg)(\/|$)|\.env(\.|$)|id_rsa|\.pem$|\.key$|auth\.json$|credentials/i;
 const MEDIA_ROOTS = [join(homedir(), ".t3/"), join(homedir(), ".claude-accounts/"), join(homedir(), ".claude/projects/"), join(homedir(), "projects/")];
 function mediaFile(path: string): { file: string; type: string; size: number } | null {
   if (!path.startsWith("/")) return null;
@@ -251,7 +260,7 @@ function mediaFile(path: string): { file: string; type: string; size: number } |
     return null;
   }
   const type = MEDIA[file.split(".").pop()?.toLowerCase() ?? ""];
-  if (!type || !MEDIA_ROOTS.some((r) => file.startsWith(r))) return null;
+  if (!type || BLOCKED.test(file) || !MEDIA_ROOTS.some((r) => file.startsWith(r))) return null;
   const st = statSync(file);
   return st.isFile() ? { file, type, size: st.size } : null;
 }

@@ -542,7 +542,7 @@ struct DocRow: View {
       }
     }
     .buttonStyle(.plain)
-    .quickLookPreview($preview)
+    .docPreview($preview)
   }
   private var icon: String {
     switch (doc.name as NSString).pathExtension.lowercased() {

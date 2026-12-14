@@ -10,7 +10,7 @@ import "./fokus/fokus.css";
 import "./views/views.css";
 import "./comms/comms.css";
 import "./scroll.css";
-import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { get, shell, type JeffConfig } from "../lib/api.ts";
 import { onLive, onLiveStatus, liveOnline } from "../lib/live.ts";
 import { buzzChannels, buzzRead, buzzStatus, useBuzzInbox, type BuzzStatus } from "../lib/buzz.ts";
@@ -43,7 +43,9 @@ import { Bereich } from "./views/Bereich.tsx";
 import { BrowserPage, useBrowserAgent } from "./views/Browser.tsx";
 import { SessionView } from "./views/Session.tsx";
 import { MeetingView } from "./views/Meeting.tsx";
-import type { Jump } from "./views/chat/Rich.tsx";
+import { DocContext, type DocRef, type Jump } from "./views/chat/Rich.tsx";
+import { DocOverlay, DocView } from "./views/DocView.tsx";
+import { fileUrl } from "../lib/projects.ts";
 import { ThreadSplit } from "./Split.tsx";
 import { KontextSide } from "./views/Side.tsx";
 import { KalenderPage } from "./views/Kalender.tsx";
@@ -194,6 +196,8 @@ function Frame({ ws }: { ws: JeffConfig }) {
   const buzzIn = useBuzzInbox();
   const due = useDueReminders();
   const ops = useLearned();
+  const [docOver, setDocOver] = useState<DocRef | null>(null);
+  const closeDocOver = useCallback(() => setDocOver(null), []);
 
   // Where we are: an area page, a session (in its area), or a global page.
   // `bereich:<id>|<session>` / `jeff|<session>`: the Bereich stays as a narrow list, the session opens beside it.
@@ -202,7 +206,9 @@ function Frame({ ws }: { ws: JeffConfig }) {
   const rawPane = bar < 0 ? null : view.slice(bar + 1);
   // `…|meeting:<id>`: a meeting opens where a session would (Alex, 8 Dec).
   const meetingId = rawPane?.startsWith("meeting:") ? rawPane.slice(8) : null;
-  const paneId = meetingId ? null : rawPane;
+  // `…|doc:<vault path>`: a document of the Bereich (its "Dokumente") opens in the viewer there.
+  const docPath = rawPane?.startsWith("doc:") ? decodeURIComponent(rawPane.slice(4)) : null;
+  const paneId = meetingId || docPath ? null : rawPane;
   const sessionId = view.startsWith("session:") ? view.slice(8) : paneId;
   // `bereich:<id>/<project>`: the Bereich narrowed to one project (list and side column).
   const projectFilter = base.startsWith("bereich:") && base.includes("/") ? decodeURIComponent(base.slice(base.indexOf("/") + 1)) : null;
@@ -432,7 +438,11 @@ function Frame({ ws }: { ws: JeffConfig }) {
     if (view.startsWith("session:") && session) toSession(session.id);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [view, session?.id]);
-  const pane = meetingId && area ? (
+  const pane = docPath ? (
+    <div className="rd-doc-pane">
+      <DocView key={docPath} path={docPath} src={fileUrl(docPath)} download={`${fileUrl(docPath)}&download=1`} onClose={() => setView(base)} onLink={(url) => jump({ to: "url", url })} />
+    </div>
+  ) : meetingId && area ? (
     <MeetingView key={meetingId} id={meetingId} area={area} sessions={sessions} agent={ws.agent.name} onClose={() => setView(base)} onSession={(id) => setView(`${base}|${id}` as View)} onMeeting={(id) => setView(`${base}|meeting:${id}` as View)} onProject={(p) => setView(`${areaBase}${p ? `/${encodeURIComponent(p)}` : ""}` as View)} />
   ) : paneId ? (
     <SessionView all={sessions} onSession={toSession} key={paneId} id={paneId} known={session} areas={areas} menuAreas={[jeffArea, ...areas]} onBuzz={openThreadInBuzz} onJump={jump} agent={ws.agent.name} origin={originOf(paneId)} onArea={(id) => setView(`bereich:${id}`)} onOrigin={() => setView("eingang")} onClose={() => setView(base)} backTo={base === "jeff" ? jeffArea : area} />
@@ -468,6 +478,7 @@ function Frame({ ws }: { ws: JeffConfig }) {
           areaName={a.name}
           project={projectFilter}
           onMeeting={(id) => setView(`${base}|meeting:${id}` as View)}
+          onDoc={(path) => setView(`${base}|doc:${encodeURIComponent(path)}` as View)}
           need={needItems.filter((x) => !a.id || x.area === a.id)}
           onItem={(it) => (setView("eingang"), openFocus(it.id))}
           onEingang={() => setView("eingang")}
@@ -557,7 +568,9 @@ function Frame({ ws }: { ws: JeffConfig }) {
           waCount={!wa || wa.state === "off" ? null : wa.chats.filter((x) => isOpen(x) && !x.archived && !x.muted).length}
         />
         <main ref={stageRef} className={"rd-stage" + (view === "eingang" ? " warm" : "")} data-looks={looksOpen ? "1" : undefined} data-arrive={arrive ? "1" : undefined}>
-          {page}
+          {/* A file opened where no pane holds the viewer (Fokus, a meeting) reads over the page. */}
+          <DocContext.Provider value={setDocOver}>{page}</DocContext.Provider>
+          {docOver && <DocOverlay {...docOver} onClose={closeDocOver} onLink={(url) => (setDocOver(null), jump({ to: "url", url }))} />}
           {looksOpen && <Aussehen key={key} k={key} area={area} areas={areas} onClose={() => setLooksOpen(false)} />}
           {settingsArea && !looksOpen && <BereichSettings key={settingsArea.id} area={settingsArea} onClose={() => setSettingsFor(null)} onLooks={() => (setSettingsFor(null), setLooksOpen(true))} />}
         </main>

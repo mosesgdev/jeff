@@ -90,7 +90,7 @@ struct T3SessionView: View {
   @ViewBuilder private func block(_ b: T3Block) -> some View {
     switch b {
     case .me(let it): Bubble(text: it.text ?? "")
-    case .text(let it): MarkdownText(text: it.text ?? "")
+    case .text(let it): MarkdownText(text: it.text ?? "").environment(\.mediaT3, session.id)
     case .thinking(let it): StepsGroup(items: [it])
     case .steps(_, let items): StepsGroup(items: items)
     case .note(_, let t, let bad):

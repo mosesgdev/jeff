@@ -765,11 +765,12 @@ export function sessionRoutes() {
     await h.pipeEvents(s.native, req, res);
   });
 
-  /** An image or video from a T3 session's transcript (screenshots, attachments), fetched from its machine. */
+  /** A file from a T3 session's transcript (screenshots, attachments, documents for the viewer), fetched from
+   *  its machine; inline, or with `download=1` as a download. */
   route("GET", "/api/sessions/:id/file", async (req, res) => {
     const { h } = byId(req.params.id);
     if (!(h instanceof T3Harness)) throw new HttpError(400, "keine T3-Session");
-    await h.pipeFile(need(req.query.get("path"), "path"), res);
+    await h.pipeFile(need(req.query.get("path"), "path"), res, req.query.has("download"));
   });
 
   /** A T3 session's work: the worktree's branch and changed files, its PR and checks. */

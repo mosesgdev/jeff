@@ -448,7 +448,7 @@ struct MyBubble: View {
         if !line.text.isEmpty { MeText(text: line.text) }
       }
     }
-    .quickLookPreview($preview)
+    .docPreview($preview)
   }
 }
 

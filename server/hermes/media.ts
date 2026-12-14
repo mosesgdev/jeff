@@ -22,7 +22,9 @@ const TYPES: Record<string, string> = {
   ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".gif": "image/gif", ".webp": "image/webp",
   ".mp4": "video/mp4", ".mov": "video/quicktime", ".webm": "video/webm",
   ".mp3": "audio/mpeg", ".m4a": "audio/mp4", ".wav": "audio/wav", ".ogg": "audio/ogg",
-  ".pdf": "application/pdf", ".txt": "text/plain; charset=utf-8", ".md": "text/plain; charset=utf-8", ".csv": "text/plain; charset=utf-8",
+  ".pdf": "application/pdf", ".txt": "text/plain; charset=utf-8", ".md": "text/markdown; charset=utf-8", ".markdown": "text/markdown; charset=utf-8", ".csv": "text/csv; charset=utf-8",
+  // Text the document viewer reads (web/src/lib/doc.ts); served as plain text with nosniff, never run.
+  ...Object.fromEntries(["json", "jsonl", "yaml", "yml", "toml", "log", "xml", "tsv", "sql", "sh", "py", "ts", "tsx", "js", "jsx", "swift", "css"].map((e) => [`.${e}`, "text/plain; charset=utf-8"])),
   ".zip": "application/zip", ".html": "text/html; charset=utf-8", ".svg": "image/svg+xml",
   ".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
   ".xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
@@ -157,7 +159,12 @@ export function mediaRoutes() {
     const f = await resolveMedia(req.query.get("path") ?? "", req.query.get("session"));
     if (!f) throw new HttpError(404, "not available");
     const headers: Record<string, string | number> = { "Content-Type": f.type, "Accept-Ranges": "bytes", "Cache-Control": "private, max-age=3600", "X-Content-Type-Options": "nosniff" };
-    if (req.query.has("download") || DOWNLOAD_ONLY.test(f.type)) headers["Content-Disposition"] = `attachment; filename="${(f.path.split("/").pop() ?? "datei").replace(f.path.startsWith(COPIES + sep) ? /^[0-9a-f]{16}-/ : /^$/, "").replace(/"/g, "")}"`;
+    // Inline (the document viewer reads it in place) unless asked for the download or never safe inline.
+    const name = (f.path.split("/").pop() ?? "datei").replace(f.path.startsWith(COPIES + sep) ? /^[0-9a-f]{16}-/ : /^$/, "");
+    const dl = req.query.has("download") || DOWNLOAD_ONLY.test(f.type);
+    headers["Content-Disposition"] = `${dl ? "attachment" : "inline"}; filename="${name.replace(/[^\x20-\x7e]|"/g, "_")}"; filename*=UTF-8''${encodeURIComponent(name)}`;
+    // Sandboxed like a foreign page; not a PDF, whose viewer Chromium refuses in a sandboxed document.
+    if (!dl && f.type !== "application/pdf") headers["Content-Security-Policy"] = "sandbox";
     const range = req.headers.range?.match(/bytes=(\d*)-(\d*)/);
     if (range && f.size) {
       const start = range[1] ? Number(range[1]) : 0;

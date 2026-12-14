@@ -164,7 +164,7 @@ function ActivityCard({ area, onOpen }: { area: string; onOpen: (key: string) =>
 }
 
 /** `area` "" = the Jeff page (/ops, Jeff's own memory, crons and skills, every calendar). `need`: Eingang items for this place. */
-export function KontextSide({ area, areaName, project, need, onItem, onEingang, onMeeting }: { area: string; areaName: string; project?: string | null; need: Item[]; onItem: (it: Item) => void; onEingang: () => void; onMeeting?: (id: string) => void }) {
+export function KontextSide({ area, areaName, project, need, onItem, onEingang, onMeeting, onDoc }: { area: string; areaName: string; project?: string | null; need: Item[]; onItem: (it: Item) => void; onEingang: () => void; onMeeting?: (id: string) => void; onDoc?: (path: string) => void }) {
   const c = useAreaContext(area, project);
   const ml = useMeetings(area);
   const docs = useDocuments(area, project ?? null);
@@ -273,11 +273,19 @@ export function KontextSide({ area, areaName, project, need, onItem, onEingang, 
             ) : null
           }
           render={(d) => (
-            <a key={d.path} className="rd-sc-row" href={fileUrl(d.path)} target="_blank" rel="noreferrer" data-tip={d.path}>
-              <Icon name="doc" size={13} />
-              <span className="rd-tr rd-sp">{d.name}</span>
-              <span className="rd-mono rd-sc-t">{ago(d.updated)}</span>
-            </a>
+            onDoc ? (
+              <button key={d.path} type="button" className="rd-sc-row" onClick={() => onDoc(d.path)} data-tip={d.path}>
+                <Icon name="doc" size={13} />
+                <span className="rd-tr rd-sp">{d.name}</span>
+                <span className="rd-mono rd-sc-t">{ago(d.updated)}</span>
+              </button>
+            ) : (
+              <a key={d.path} className="rd-sc-row" href={fileUrl(d.path)} target="_blank" rel="noreferrer" data-tip={d.path}>
+                <Icon name="doc" size={13} />
+                <span className="rd-tr rd-sp">{d.name}</span>
+                <span className="rd-mono rd-sc-t">{ago(d.updated)}</span>
+              </a>
+            )
           )}
         />
       )}
@@ -391,7 +399,7 @@ export function teamOf(stored: StoredAgent[], live: LiveAgent[]): TeamRow[] {
 
 export type SessionFile = { path: string; name: string; how: "geschrieben" | "gelesen" | "angehängt" | "erstellt" };
 
-export function SessionSide({ agent, mode, state, team, files, earlier, peek, onPeek, onSession, actions = [] }: { agent: string; mode: JeffMode; state: string; team: TeamRow[]; files: SessionFile[]; earlier: Session[]; peek: string | null; onPeek: (r: TeamRow | null) => void; onSession: (id: string) => void; actions?: CtxItem[] }) {
+export function SessionSide({ agent, mode, state, team, files, earlier, peek, onPeek, onSession, onFile, actions = [] }: { agent: string; mode: JeffMode; state: string; team: TeamRow[]; files: SessionFile[]; earlier: Session[]; peek: string | null; onPeek: (r: TeamRow | null) => void; onSession: (id: string) => void; onFile?: (path: string) => void; actions?: CtxItem[] }) {
   const running = team.filter((t) => t.state === "running").length;
   return (
     <aside className="rd-side" aria-label="Session">
@@ -442,7 +450,10 @@ export function SessionSide({ agent, mode, state, team, files, earlier, peek, on
               className="rd-sc-row"
               data-tip={f.path}
               onClick={() => {
-                if (/\/\.hermes\/(profiles\/[^/]+\/)?cache\//.test(f.path)) window.open(`/api/media?path=${encodeURIComponent(f.path)}`, "_blank", "noreferrer");
+                // What Jeff made or stored opens in the viewer beside the chat; a file it only read or wrote
+                // elsewhere is not served (media.ts), so its path is copied instead.
+                const served = /\/\.hermes\/(profiles\/[^/]+\/)?cache\//.test(f.path) || f.how === "erstellt";
+                if (served && onFile) onFile(f.path);
                 else void navigator.clipboard.writeText(f.path).then(() => info("Pfad kopiert."), () => info(f.path));
               }}
             >
