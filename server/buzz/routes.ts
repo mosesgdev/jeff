@@ -2,7 +2,8 @@
 // always signed with Alex's own key; never as Jeff, see BuzzCommunity.asUser). Every list is built from the in-memory store, so reads never wait on the relay.
 import { route, need, HttpError } from "../core/http.ts";
 import { config } from "../core/config.ts";
-import { allCommunities, buzzStatus, community, type BuzzFile } from "./index.ts";
+import { allCommunities, buzzStatus, community, UnsupportedMedia, type BuzzFile } from "./index.ts";
+import { findTool, forBuzz, isAV, MediaError, type Media } from "./transcode.ts";
 import * as nip19 from "nostr-tools/nip19";
 import { MEDIA_URL, buzzMediaRoutes } from "./media.ts";
 
@@ -13,6 +14,11 @@ const dmName = (c: ReturnType<typeof allCommunities>[number], members: string[])
 /** A DM's face: the first other person in it who has a profile picture. */
 const dmPicture = (c: ReturnType<typeof allCommunities>[number], members: string[]) =>
   members.filter((p) => p !== c.reader).map((p) => c.store.people.get(p)?.picture).find(Boolean);
+
+const AV_EXT: Record<string, string> = {
+  mp4: "video/mp4", m4v: "video/mp4", mov: "video/quicktime", webm: "video/webm", mkv: "video/x-matroska", avi: "video/x-msvideo",
+  m4a: "audio/mp4", aac: "audio/aac", mp3: "audio/mpeg", ogg: "audio/ogg", opus: "audio/ogg", oga: "audio/ogg", wav: "audio/wav", flac: "audio/flac", caf: "audio/x-caf",
+};
 
 export function buzzRoutes() {
   buzzMediaRoutes();
@@ -102,9 +108,29 @@ export function buzzRoutes() {
     const name = (req.query.get("name") ?? "datei").replace(/[\r\n]+/g, " ").slice(0, 120) || "datei";
     // The body comes as application/octet-stream (the guard allows raw uploads only so); the real type rides along.
     const q = req.query.get("type") ?? "";
-    const type = /^[\w.+-]+\/[\w.+-]+$/.test(q) ? q : "application/octet-stream";
+    const ext = name.match(/\.([a-z0-9]{1,5})$/i)?.[1].toLowerCase() ?? "";
+    // A browser sometimes sends no type for .opus/.mkv/.caf; known video/audio endings still get checked.
+    const type = /^[\w.+-]+\/[\w.+-]+$/.test(q) && q !== "application/octet-stream" ? q : (AV_EXT[ext] ?? "application/octet-stream");
+    // Buzz takes H.264 video and AAC audio only: anything else is converted first (transcode.ts).
+    const prepare = async (m: Media, remux = false) => {
+      try {
+        return await forBuzz(m, { remux });
+      } catch (e: any) {
+        throw e instanceof MediaError ? new HttpError(422, e.message) : e;
+      }
+    };
     try {
-      return await c.upload(Buffer.concat(chunks), type, name);
+      const m = await prepare({ data: Buffer.concat(chunks), type, name });
+      try {
+        return await c.upload(m.data, m.type, m.name);
+      } catch (e) {
+        if (!(e instanceof UnsupportedMedia) || !isAV(m.type)) throw e;
+        if (!findTool("ffmpeg") || !findTool("ffprobe")) throw new HttpError(415, `${e.message} Jeff konnte sie nicht umwandeln: ffmpeg fehlt auf dem Server.`);
+        // Codecs fit but Buzz still says no (e.g. a .mov container): once more, remuxed into .mp4.
+        if (/\/mp4$/.test(m.type)) throw e;
+        const r = await prepare(m, true);
+        return await c.upload(r.data, r.type, r.name);
+      }
     } catch (e: any) {
       if (e instanceof HttpError) throw e;
       throw new HttpError(502, String(e?.message ?? e));

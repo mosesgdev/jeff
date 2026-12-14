@@ -25,13 +25,27 @@ export const buzzThread = (c: string, root: string) => get<{ channel: BuzzChanne
 /** A file in the relay's Blossom store, ready to go into a message (server/buzz/index.ts BuzzFile). */
 export type BuzzFile = { url: string; type: string; size: number; sha256: string; name: string; dim?: string; blurhash?: string };
 export const buzzSend = (c: string, channel: string, text: string, root?: string, files?: BuzzFile[]) => post<BuzzMsg>(`/api/buzz/${encodeURIComponent(c)}/send`, { channel, text, root, files });
-/** Uploads a file to the relay as Alex; it goes into the next message (buzzSend's files). */
-export async function buzzUpload(c: string, f: Blob, name: string): Promise<BuzzFile> {
+/** Uploads a file to the relay as Alex; it goes into the next message (buzzSend's files). `onSent` fires once
+ *  Jeff has all the bytes: from then on the server checks the codecs, converts video/audio Buzz does not take,
+ *  and hands it on to Buzz. XHR rather than fetch, because only XHR reports the end of the request body. */
+export function buzzUpload(c: string, f: Blob, name: string, onSent?: () => void): Promise<BuzzFile> {
   const q = new URLSearchParams({ name: name || "datei", type: f.type || "application/octet-stream" });
-  const r = await fetch(`/api/buzz/${encodeURIComponent(c)}/upload?${q}`, { method: "POST", body: f, headers: { "Content-Type": "application/octet-stream" } });
-  const d = await r.json().catch(() => ({}));
-  if (!r.ok || !d.url) throw new Error(d.error ?? `Upload von ${name} ging nicht (HTTP ${r.status})`);
-  return d as BuzzFile;
+  return new Promise((resolve, reject) => {
+    const x = new XMLHttpRequest();
+    x.open("POST", `/api/buzz/${encodeURIComponent(c)}/upload?${q}`);
+    x.setRequestHeader("Content-Type", "application/octet-stream");
+    if (onSent) x.upload.onload = () => onSent();
+    x.onload = () => {
+      let d: any = {};
+      try {
+        d = JSON.parse(x.responseText);
+      } catch {}
+      if (x.status >= 200 && x.status < 300 && d.url) resolve(d as BuzzFile);
+      else reject(new Error(d.error ?? `Upload von ${name} ging nicht (HTTP ${x.status})`));
+    };
+    x.onerror = () => reject(new Error(`Upload von ${name} ging nicht (keine Verbindung)`));
+    x.send(f);
+  });
 }
 /** Read in Jeff = read in Buzz: a channel, a thread or one message. */
 export const buzzRead = (c: string, o: { channel?: string; root?: string; msg?: string }) => post(`/api/buzz/${encodeURIComponent(c)}/read`, o);
