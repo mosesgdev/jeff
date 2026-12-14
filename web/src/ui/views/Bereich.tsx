@@ -84,14 +84,13 @@ export function sessionMenu(s: Session, o: { areas: AreaLook[]; projects?: Proje
   ];
 }
 
-/** One project of the Bereich in the list: its sessions and meetings (and how many documents it has). */
-type Group = { id: string | null; name: string; sessions: Session[]; meetings: MeetingRow[]; allMeetings: number; docs: number; waits: boolean; last: number; repo?: string; closed?: number | null };
+/** One project of the Bereich in the list: its sessions (and how many documents it has). Only sessions: meetings
+ *  live in the context column (Side.tsx) and the meeting view, not as rows here (Alex, 14 Dec). */
+type Group = { id: string | null; name: string; sessions: Session[]; docs: number; waits: boolean; last: number; repo?: string; closed?: number | null };
 const dayOf = (ms: number) => new Date(ms).toLocaleDateString("de-DE", { day: "numeric", month: "short", year: "numeric" });
-const RECENT = 14 * 86_400_000;
-const recent = (m: MeetingRow, now = Date.now()) => !!m.upcoming || startMs(m.start) > now - RECENT;
 /** Coming ones first (soonest on top), then the past (newest on top). */
 const meetingOrder = (a: MeetingRow, b: MeetingRow) => (a.upcoming === b.upcoming ? (a.upcoming ? startMs(a.start) - startMs(b.start) : startMs(b.start) - startMs(a.start)) : a.upcoming ? -1 : 1);
-const counts = (g: Group) => [g.sessions.length && `${g.sessions.length} ${g.sessions.length === 1 ? "Session" : "Sessions"}`, g.allMeetings && `${g.allMeetings} ${g.allMeetings === 1 ? "Meeting" : "Meetings"}`, g.docs && `${g.docs} ${g.docs === 1 ? "Dokument" : "Dokumente"}`].filter(Boolean).join(" · ");
+const counts = (g: Group) => [g.sessions.length && `${g.sessions.length} ${g.sessions.length === 1 ? "Session" : "Sessions"}`, g.docs && `${g.docs} ${g.docs === 1 ? "Dokument" : "Dokumente"}`].filter(Boolean).join(" · ");
 
 /** `open` = the session shown in the thread pane beside the list, `openMeeting` the meeting: the list is then a
  *  narrow column. `project` narrows the whole Bereich (this list and the side column) to one project. */
@@ -132,18 +131,16 @@ export function Bereich({ area, areas, sessions, agent, fromEingang, onSession, 
   const busyKids = [...new Set([...need, ...run].flatMap((s) => kidsOf(s.id)))].filter((k) => k.state === "running" && nested(k));
   const nRun = run.length + busyKids.length;
   const sub = !mine.length && !need.length && !nRun ? `${agent} · Hier läuft gerade nichts` : `${agent} · ${nRun} ${nRun === 1 ? "Session läuft" : "Sessions laufen"}${need.length ? `, ${need.length} ${need.length === 1 ? "braucht" : "brauchen"} dich` : ""}`;
-  const now = Date.now();
   const scoped = meetings.filter((m) => !filter || m.project === filter).sort(meetingOrder);
   // The project list: every open project of the Bereich, then "Ohne Projekt"; the most recently active first.
+  // Sessions only: meetings sit in the context column and the meeting view, never as rows or in counts here.
   // Closed ones (Abschließen) leave it and sit folded under "Abgeschlossen (N)" at the bottom, most recently closed first.
   const [groups, closedGroups]: [Group[], Group[]] = (() => {
     if (overview) return [[], []];
     const active = [...need, ...run];
     const of = (id: string | null) => {
       const ss = active.filter((s) => projOf(s) === id).sort((a, b) => activeOf(b) - activeOf(a));
-      const ms = meetings.filter((m) => (m.project ?? null) === id).sort(meetingOrder);
-      const last = Math.max(0, ...ss.map(activeOf), ...ms.filter((m) => !m.upcoming).map((m) => startMs(m.start)));
-      return { sessions: ss, meetings: ms.filter((m) => recent(m, now) || m.id === openMeeting), allMeetings: ms.length, docs: docs.filter((d) => d.project === id).length, waits: ss.some(waits) || ms.some((m) => m.summary.mineOpen > 0), last };
+      return { sessions: ss, docs: docs.filter((d) => d.project === id).length, waits: ss.some(waits), last: Math.max(0, ...ss.map(activeOf)) };
     };
     const all: Group[] = projects.map((p) => {
       const g = of(p.id);
@@ -151,10 +148,10 @@ export function Bereich({ area, areas, sessions, agent, fromEingang, onSession, 
     });
     const list = all.filter((g) => !g.closed).sort((a, b) => b.last - a.last);
     const rest = of(null);
-    if (rest.sessions.length || rest.meetings.length || !list.length) list.push({ id: null, name: "Ohne Projekt", ...rest, docs: 0 });
+    if (rest.sessions.length || !list.length) list.push({ id: null, name: "Ohne Projekt", ...rest, docs: 0 });
     return [list, all.filter((g) => g.closed).sort((a, b) => b.closed! - a.closed!)];
   })();
-  // Folded or open: open by default when something runs or a meeting is near; Alex's own choice is kept.
+  // Folded or open: open by default when a session is in it; Alex's own choice is kept.
   const [fold, setFold] = useState<Record<string, boolean>>(() => {
     try {
       return JSON.parse(localStorage.getItem(`jeff.fold.${area.id}`) ?? "{}");
@@ -164,7 +161,7 @@ export function Bereich({ area, areas, sessions, agent, fromEingang, onSession, 
   });
   const gkey = (g: Group) => g.id ?? "-";
   // A closed project stays folded until Alex opens it; so does the "Abgeschlossen" block itself.
-  const isOpen = (g: Group) => fold[gkey(g)] ?? (!g.closed && (g.sessions.length > 0 || g.meetings.length > 0));
+  const isOpen = (g: Group) => fold[gkey(g)] ?? (!g.closed && g.sessions.length > 0);
   const CLOSED = "~abgeschlossen";
   const closedOpen = fold[CLOSED] ?? false;
   const toggle = (g: Group | typeof CLOSED) => {
@@ -177,7 +174,6 @@ export function Bereich({ area, areas, sessions, agent, fromEingang, onSession, 
       /* private window */
     }
   };
-  const [moreOf, setMoreOf] = useState<string | null>(null);
   // Abschließen / Wieder öffnen: right away, no question; the toast says it (and how many sessions still run in
   // it, since closing does not stop them) and takes it back for 8 s.
   const [undoP, setUndoP] = useState<{ p: Project; closed: boolean; text: string; t0: number } | null>(null);
@@ -299,13 +295,9 @@ export function Bereich({ area, areas, sessions, agent, fromEingang, onSession, 
           </Fragment>
   );
   const mrow = (m: MeetingRow) => <MeetingLine key={m.id} m={m} on={m.id === openMeeting} narrow={narrow} onOpen={() => onMeeting?.(m.id)} />;
-  // One project with its sessions and meetings, folded or open, under the shared tree line.
+  // One project with its sessions, folded or open, under the shared tree line.
   const group = (g: Group) => {
     const opened = isOpen(g);
-    const cut = g.meetings.slice(0, narrow ? 3 : 4);
-    // The open meeting always shows under its project, even when it is not among the newest.
-    const openM = g.meetings.find((m) => m.id === openMeeting);
-    const shown = moreOf === gkey(g) ? g.meetings : openM && !cut.includes(openM) ? [...cut, openM] : cut;
     const sesList = narrow ? g.sessions : g.sessions.filter((s) => !waits(s));
     return (
       <div key={gkey(g)} className={cx("rd-pgroup", !!g.closed && "closed")}>
@@ -325,19 +317,13 @@ export function Bereich({ area, areas, sessions, agent, fromEingang, onSession, 
           )}
           {g.waits && <Dot kind="b" style={{ flex: "none" }} />}
           {!narrow && <span className="rd-pg-n">{g.closed ? [counts(g), `abgeschlossen ${dayOf(g.closed)}`].filter(Boolean).join(" · ") : counts(g)}</span>}
-          {narrow && <span className="rd-pgroup-n">{g.sessions.length + g.meetings.length || ""}</span>}
+          {narrow && <span className="rd-pgroup-n">{g.sessions.length || ""}</span>}
           {g.id && !narrow && <IconButton className="rd-pg-dots" icon="dots" size={13} label={`Mehr zu ${g.name}`} onClick={(e) => { const p = projectById(g.id); if (p) ctx.showAt(e.currentTarget, projectMenu(p)); }} />}
         </div>
         {opened && (
           <div className="rd-pg-b">
             {sesList.map((s) => row(s))}
-            {shown.map(mrow)}
-            {g.meetings.length > shown.length && (
-              <button type="button" className="rd-run rd-pg-more" onClick={() => setMoreOf(gkey(g))}>
-                {g.meetings.length - shown.length} weitere Meetings
-              </button>
-            )}
-            {!sesList.length && !shown.length && !narrow && <p className="rd-pg-e">{g.sessions.length ? "Wartet oben auf dich." : g.id ? "Gerade nichts offen." : "Nichts."}</p>}
+            {!sesList.length && !narrow && <p className="rd-pg-e">{g.sessions.length ? "Wartet oben auf dich." : g.id ? "Gerade nichts offen." : "Nichts."}</p>}
           </div>
         )}
       </div>
@@ -438,7 +424,7 @@ export function Bereich({ area, areas, sessions, agent, fromEingang, onSession, 
             </form>
           )}
           {adding !== null && <p className="rd-pg-e">Legt den Ordner {pj?.vault}/… mit einer context.md an.</p>}
-          {(narrow ? groups.filter((g) => g.sessions.length || g.meetings.length || g.id === projOf(byId.get(open ?? "") ?? ({} as Session))) : groups).map(group)}
+          {(narrow ? groups.filter((g) => g.sessions.length || g.id === projOf(byId.get(open ?? "") ?? ({} as Session))) : groups).map(group)}
           {!projects.length && pj && !narrow && (
             <p className="rd-pg-e">{pj.vault ? "Noch keine Projekte. Mit + legst du eins an." : `Für ${area.name} gibt es in /ops noch keinen Ordner (${pj.vaultWant}).`}</p>
           )}
@@ -541,7 +527,8 @@ export function Bereich({ area, areas, sessions, agent, fromEingang, onSession, 
   );
 }
 
-/** A meeting in a project's list: calendar mark, title, the people, when; the blue dot when promises of Alex's
+/** A meeting in a project's own view (the Bereich narrowed to it; never in the Bereich's project list): calendar
+ *  mark, title, the people, when; the blue dot when promises of Alex's
  *  are open (the only colour, as in legacy-app). */
 export function MeetingLine({ m, on, narrow, onOpen }: { m: MeetingRow; on?: boolean; narrow?: boolean; onOpen: () => void }) {
   const open = m.summary.mineOpen;

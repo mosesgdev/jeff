@@ -171,7 +171,12 @@ export function KontextSide({ area, areaName, project, need, onItem, onEingang, 
   const [allM, setAllM] = useState(false);
   const [allD, setAllD] = useState(false);
   // Meetings of the Bereich (or the project): the coming ones first, then the newest; "Alle" opens the rest.
-  const mlist = (ml?.list ?? []).filter((m) => !project || m.project === project).filter((m) => !m.empty || m.upcoming).sort((a, b) => (a.upcoming === b.upcoming ? (a.upcoming ? startMs(a.start) - startMs(b.start) : startMs(b.start) - startMs(a.start)) : a.upcoming ? -1 : 1));
+  // This card (and the meeting view) is where meetings live: the Bereich's project list shows only sessions.
+  // A series is one row, its next (else newest) meeting; the meeting view lists the rest of the series.
+  const sorted = (ml?.list ?? []).filter((m) => !project || m.project === project).filter((m) => !m.empty || m.upcoming).sort((a, b) => (a.upcoming === b.upcoming ? (a.upcoming ? startMs(a.start) - startMs(b.start) : startMs(b.start) - startMs(a.start)) : a.upcoming ? -1 : 1));
+  const inSeries = new Map<string, number>();
+  for (const m of sorted) if (m.series) inSeries.set(m.series, (inSeries.get(m.series) ?? 0) + 1);
+  const mlist = sorted.filter((m, i) => !m.series || sorted.findIndex((o) => o.series === m.series) === i);
   const [note, setNote] = useState<string | null>(null);
   const [act, setAct] = useState<string | null>(null);
   useEffect(() => (setNote(null), setAct(null)), [area]);
@@ -235,20 +240,20 @@ export function KontextSide({ area, areaName, project, need, onItem, onEingang, 
         <SideCard
           icon="cal"
           label="Meetings"
-          list={allM ? mlist.slice(0, 40) : mlist.slice(0, 3)}
-          count={mlist.length}
-          folded={allM ? 40 : 3}
+          list={allM ? mlist.slice(0, 40) : mlist.slice(0, 5)}
+          count={sorted.length}
+          folded={allM ? 40 : 5}
           max={40}
           empty={ml.error ?? (ml.configured ? "Noch keine Meetings." : "Für Meetings ist kein Vault eingetragen.")}
           foot={
-            mlist.length > 3 ? (
+            mlist.length > 5 ? (
               <button type="button" className="rd-sc-more" onClick={() => setAllM(!allM)}>
                 {allM ? "Weniger" : "Alle Meetings"}
               </button>
             ) : null
           }
           render={(m) => (
-            <button key={m.id} type="button" className="rd-sc-row" onClick={() => onMeeting?.(m.id)} data-tip={m.people.length ? names(m.people, 4) : undefined}>
+            <button key={m.id} type="button" className="rd-sc-row" onClick={() => onMeeting?.(m.id)} data-tip={[(inSeries.get(m.series) ?? 0) > 1 && `Serie · ${inSeries.get(m.series)} Termine`, m.people.length && names(m.people, 4)].filter(Boolean).join(" · ") || undefined}>
               <span className="rd-mono rd-sc-t">{m.upcoming ? whenOf(m) : dayLabel(m.start)}</span>
               <span className="rd-tr rd-sp">{titleOf(m)}</span>
               {m.summary.mineOpen > 0 && <Dot kind="b" />}
