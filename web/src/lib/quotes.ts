@@ -50,7 +50,15 @@ export function withQuotes(text: string, qs: Quote[]) {
 export type Offer = { x: number; y: number; text: string; source: string; to: string; edit?: string; note?: string; below?: boolean } | null;
 let offer: Offer = null;
 const osubs = new Set<() => void>();
-const setOffer = (o: Offer) => ((offer = o), osubs.forEach((f) => f()));
+/** What Alex has typed into the popover's field so far (QuoteLayer reports it). */
+let draft = "";
+export const setDraft = (t: string) => void (draft = t);
+const setOffer = (o: Offer) => ((offer = o), (draft = o?.note ?? ""), osubs.forEach((f) => f()));
+const inPop = () => !!(document.activeElement as HTMLElement | null)?.closest?.(".rd-qpop");
+/** While Alex is in the popover or its field holds text, only Escape, Sammeln/Senden or a click outside
+ *  close it: selection changes (his own typing, a session streaming into the message, a composer taking
+ *  the focus) neither close nor replace it, so his text is never lost. */
+const holding = () => !!offer && (inPop() || !!draft.trim());
 export const useOffer = () =>
   useSyncExternalStore(
     (f) => (osubs.add(f), () => osubs.delete(f)),
@@ -90,6 +98,7 @@ export const composerOf = (cid: string) => document.querySelector<HTMLElement>(`
 
 /** Looks at a document's selection: inside one quotable message, it offers the button above it. */
 function look(doc: Document, frame?: { el: HTMLIFrameElement; source: string }) {
+  if (holding()) return;
   const sel = doc.getSelection();
   const text = sel?.toString() ?? "";
   if (!sel || sel.isCollapsed || !text.trim()) return dropOffer();
@@ -125,14 +134,17 @@ export function watchSelections() {
     if ((e.target as HTMLElement)?.closest?.(".rd-qpop, .rd-quote")) return;
     setTimeout(() => look(document), 0);
   });
-  document.addEventListener("keyup", (e) => e.shiftKey && look(document));
+  // Shift+arrows extend a selection in a message. Shift while typing in a field (capitals, ? ! :) is not
+  // selecting: looking then found no selection and closed the popover after a few German words.
+  document.addEventListener("keyup", (e) => e.shiftKey && !typing(e.target) && !typing(document.activeElement) && look(document));
   // Typing in the popover's field moves the selection away: that must not close it.
-  const inPop = () => !!(document.activeElement as HTMLElement | null)?.closest?.(".rd-qpop");
-  document.addEventListener("selectionchange", () => document.getSelection()?.isCollapsed && !offerInFrame && !inPop() && !offer?.edit && dropOffer());
+  document.addEventListener("selectionchange", () => document.getSelection()?.isCollapsed && !offerInFrame && !holding() && !offer?.edit && dropOffer());
   // A click elsewhere closes it (scrolling does not: a running session scrolls by itself).
   document.addEventListener("mousedown", (e) => !(e.target as HTMLElement)?.closest?.(".rd-qpop, .rd-quote") && dropOffer(), true);
 }
 let offerInFrame = false;
+/** A field Alex types into (or the popover itself): its keys never select message text. */
+const typing = (t: EventTarget | null) => t instanceof Element && !!t.closest(".rd-qpop, input, textarea, select, [contenteditable]:not([contenteditable=false])");
 
 /** A mail frame (same origin, no scripts): its selections can be quoted too. */
 export function watchFrame(el: HTMLIFrameElement, source: string) {
