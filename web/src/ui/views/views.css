@@ -16,9 +16,11 @@
   gap: 12px;
   font-size: var(--t-ui);
   border-radius: var(--r-ctl);
-  padding: 0 8px;
-  margin: 0 -8px;
-  width: calc(100% + 16px);
+  /* the text starts 8px left of the list (titles line up with the headings); the row ends on the list's right
+     edge with the card's inner padding, so status, time and the selection end where the cards do */
+  padding: 0 var(--row-pad-r) 0 8px;
+  margin: 0 0 0 -8px;
+  width: calc(100% + 8px);
   text-align: left;
   transition: background-color var(--d1);
 }
@@ -390,7 +392,7 @@ body.shell-mac .rd .rd-ses-h :is(button, a, input) {
   align-items: center;
   gap: 10px;
   min-height: 48px;
-  padding: 0 8px 0 14px;
+  padding: 0 var(--row-pad-r) 0 14px;
 }
 /* where a session comes from: one quiet tag before the time */
 .rd .rd-where {
@@ -412,8 +414,12 @@ body.shell-mac .rd .rd-ses-h :is(button, a, input) {
   color: var(--ink3);
 }
 .rd .rd-ntime {
-  flex: none;
-  min-width: 52px; /* fits "gestern", so the status column before it stays straight */
+  /* a fixed column (fits "gestern" and "10.12."), so the status column before it never moves */
+  flex: 0 0 var(--col-time);
+  width: var(--col-time);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
   text-align: right;
   font: 11.5px var(--f-mono);
   color: var(--ink4);
@@ -584,9 +590,16 @@ body.shell-mac .rd .rd-ses-h :is(button, a, input) {
   color: var(--ink);
 }
 .rd .rd-sc-h .rd-mono {
+  flex: none;
   font-size: 11px;
   font-weight: 400;
   color: var(--ink4);
+}
+/* the chevron's slot stays when there is nothing to open, so every count in the column shares one edge */
+.rd .rd-sc-chev {
+  flex: 0 0 var(--col-chev);
+  display: flex;
+  justify-content: flex-end;
 }
 .rd .rd-sc-row {
   display: flex;
@@ -618,6 +631,7 @@ body.shell-mac .rd .rd-ses-h :is(button, a, input) {
 }
 .rd .rd-sc-t {
   flex: none;
+  white-space: nowrap;
   font-size: 11.5px;
   color: var(--ink3);
   font-variant-numeric: tabular-nums;
@@ -640,6 +654,8 @@ body.shell-mac .rd .rd-ses-h :is(button, a, input) {
   -webkit-line-clamp: 3;
   -webkit-box-orient: vertical;
   overflow: hidden;
+  text-overflow: ellipsis;
+  overflow-wrap: anywhere; /* a long path or token wraps and ends in …, never cut off at the edge */
 }
 .rd .rd-sc.open .rd-sc-mem + .rd-sc-mem {
   border-top: 1px solid var(--hair);
@@ -1127,8 +1143,15 @@ body.shell-mac .rd .rd-ses-h :is(button, a, input) {
   box-shadow: var(--ring);
   vertical-align: 1px;
 }
-.rd .rd-sc-row .rd-t3b {
+.rd .rd-sc-row .rd-t3b,
+.rd .rd-t3slot .rd-t3b {
   margin-right: 0;
+}
+/* the T3 mark's own slot before the status, empty for a Hermes session, so rows with and without it line up */
+.rd .rd-t3slot {
+  flex: 0 0 var(--col-t3);
+  display: flex;
+  align-items: center;
 }
 /* Every picker pill in a composer (project, Hermes/T3, Fokus' recipient): one style. 30 high like every control
    beside it, 12px text in --ink2 on a quiet fill, icon first, a chevron where a menu opens. A long name ends in …
@@ -1853,9 +1876,14 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
   font-weight: 500;
   color: var(--ink3);
 }
+/* the narrow list's count: on the time column's right edge, like the wide list's */
 .rd .rd-pgroup-n {
+  flex: 1;
+  min-width: 0;
+  text-align: right;
+  padding-right: var(--row-pad-r);
   font: 11px var(--f-mono);
-  color: var(--ink4);
+  color: var(--ink2); /* >= 4.5:1 on the stage, light and dark */
 }
 
 /* ---------- Projekte in a Bereich (Bereich.tsx): one group per project, its sessions and meetings under a tree line ---------- */
@@ -1864,6 +1892,7 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
   padding-bottom: 4px;
 }
 .rd .rd-pg-h {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 6px;
@@ -1897,15 +1926,26 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
   padding: 0 8px 0 4px;
   border-radius: var(--r-ctl);
   font-size: var(--t-ui);
-  font-weight: 500;
+  font-weight: 600;
   color: var(--ink);
   transition:
     background-color var(--d1),
     scale var(--d1) var(--ease);
 }
-.rd .rd-pg-name > svg {
+/* a 16px icon slot: the 13px folder sits centred in it; "Ohne Projekt" keeps the slot empty, so every name starts
+   at the same indent */
+.rd .rd-pg-name > svg,
+.rd .rd-pg-ico {
   flex: none;
   color: var(--ink3);
+}
+.rd .rd-pg-name > svg {
+  box-sizing: content-box;
+  padding-inline: 1.5px;
+}
+.rd .rd-pg-ico {
+  width: 16px;
+  height: 16px;
 }
 .rd button.rd-pg-name:hover {
   background: var(--hover);
@@ -1914,18 +1954,20 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
   scale: 0.98;
 }
 .rd .rd-pg-name.static {
-  color: var(--ink2);
+  color: var(--ink);
 }
 .rd .rd-pg-n {
   flex: 1;
   min-width: 0;
   text-align: right;
   font-size: var(--t-meta);
-  color: var(--ink3);
+  color: var(--ink2); /* >= 4.5:1 on the stage, light and dark */
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  padding-right: var(--row-pad-r); /* ends on the time column's edge below */
+  transition: opacity var(--d1);
 }
 .rd .rd-pg-b {
   display: flex;
@@ -1948,7 +1990,7 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
 .rd .rd-pg-e {
   padding: 6px 0;
   font-size: 12.5px;
-  color: var(--ink3);
+  color: var(--ink2); /* >= 4.5:1 on the stage, light and dark */
 }
 .rd .rd-pg-add {
   display: flex;
@@ -1960,13 +2002,19 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
   flex: 1;
   min-width: 0;
 }
-/* "…" of a project row: only on hover or keyboard focus, so the list stays calm */
+/* "…" of a project row: only on hover or keyboard focus, so the list stays calm. It takes the count's place
+   (like a card's actions take its time's), so the count keeps the time column's edge whether "…" exists or not. */
 .rd .rd-pg-dots {
-  flex: none;
+  position: absolute;
+  top: 4px;
+  right: calc(var(--row-pad-r) - 6px);
   width: 24px;
   height: 24px;
   opacity: 0;
   transition: opacity var(--d1);
+}
+.rd .rd-pg-h:is(:hover, :focus-within):has(.rd-pg-dots) .rd-pg-n {
+  opacity: 0;
 }
 .rd .rd-pg-h:hover .rd-pg-dots,
 .rd .rd-pg-dots:focus-visible {
@@ -1974,6 +2022,8 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
 }
 @media (hover: none) {
   .rd .rd-pg-dots {
+    position: static;
+    flex: none;
     opacity: 1;
   }
 }
@@ -2036,12 +2086,13 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
 .rd .rd-mrow .rd-dot.b + .rd-mrow-w {
   color: var(--blue);
 }
+/* a meeting's day and hour ("Fr 18.12. 09:30") is longer than a session's time: the column grows to the left,
+   its right edge stays the time column's */
 .rd .rd-mrow-t {
-  min-width: 52px;
-  white-space: nowrap;
-}
-.rd-narrow .rd-mrow-t {
-  min-width: 0;
+  flex: none;
+  width: auto;
+  min-width: var(--col-time);
+  overflow: visible;
 }
 
 /* ---------- a meeting in the channel (Meeting.tsx): reading column like legacy-app's Reading/SummaryPane ----------

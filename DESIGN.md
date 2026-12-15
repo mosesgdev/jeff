@@ -112,6 +112,25 @@ the Bereich's earlier sessions; the header's side icon hides it, and it hides it
 Bereich's project groups hold session rows only (count, dot and order too); the "Meetings" card shows five rows, a
 series as one row, then "Alle Meetings".
 
+**One right edge for status, time and count in every row kind (rule; Alex, 15 Dec).** In a list (Braucht-dich
+card, its child rows, project group head, session in a group, child row, erledigt, archiviert, the selected and the
+hovered row; wide, narrow beside a session and in a narrow window) every row ends on the card's edge and keeps
+the card's inner padding (`--row-pad-r`); flat rows get it as padding, never by running wider than the cards, so
+the selection and hover fill are exactly as wide as a card. The time is a fixed column (`--col-time`, mono,
+tabular, right-aligned), the status a fixed 92px column before it (`--col-stat`, left-aligned in its slot so the
+icon and word of Frage, Freigabe, Fertig and a red state start at one x; `--col-stat-c` icon only; `--col-gap`
+apart), both `flex: none`: never shrunk or cut, the title gives way with an ellipsis. Before the status, flat rows
+and kid rows keep a fixed T3 slot (`--col-t3`, 30px), empty for a Hermes session; a kid row's T3 mark sits in that
+slot on the right, not before its title. A row without a
+status (archiviert) still has the time column; a row with a status always has the time after it. A group head's
+name is `--ink` 600, its count and empty line ("Wartet oben auf dich.") `--ink2` (at least 4.5:1); the count ends
+on the time column's edge; its "…" takes the count's place on hover, and every name has a 16px icon slot (the
+folder centred in it, empty for "Ohne Projekt") so all names start at one indent. In the side column every section head keeps a chevron slot
+(`--col-chev`), filled or not, so all counts share one edge, and the times of all sections end on one edge. Text
+that does not fit ends in "…", never cut at the edge. One short date app-wide in lists and time columns:
+`08.12.` (`lib/dates.ts`, `shortDate`; another year `08.12.25`), as on the iPhone. Check it headless at 1600 and
+1100 wide, with a session open (narrow list), light and dark, measuring the edges, not by eye at one width.
+
 **Thread pane (one pattern for lists that open threads):** a Bereich's sessions and a Buzz channel's
 threads open the same way (`ui/Split.tsx`, `ThreadSplit`). The list stays and narrows to a 340px column
 on the left, with the open row marked; the thread opens on the right with a visible close (×, "Schließen
