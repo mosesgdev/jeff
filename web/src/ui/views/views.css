@@ -3009,6 +3009,20 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
   height: 5px;
   background: var(--ink3);
 }
+/* A status that changes in place (the row keeps its place, DESIGN.md "Sessionliste: Ordnung"): the new mark
+   comes in small and soft instead of popping. */
+@media (prefers-reduced-motion: no-preference) {
+  .rd .nl-mark > * {
+    animation: nl-mark-in 0.2s cubic-bezier(0.2, 0, 0, 1);
+  }
+}
+@keyframes nl-mark-in {
+  from {
+    opacity: 0;
+    scale: 0.25;
+    filter: blur(4px);
+  }
+}
 .rd .nl-mark .rd-spin {
   color: inherit;
 }

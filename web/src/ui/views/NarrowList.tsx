@@ -4,8 +4,11 @@
 // a mark: blue dot = braucht dich, ring = läuft, small grey dot = neu, nothing for an opened one, no words. Children: only waiting or running
 // ones show (indented, 13px); finished ones fold into "+N" at their parent. The open session always shows, with
 // all its children. What is done (Erledigt, archived, old) is one line "N erledigt" at the end; opening alone never moves a session there. DESIGN.md "Sessionliste
-// schmal".
+// schmal". The order freezes while the list is open (lib/stableOrder.ts, "Sessionliste: Ordnung"): opening a
+// session, its "neu" going away and live updates change marks in place, never places; a new session comes in at
+// the top of its group. It sorts again the next time the split view opens.
 import { Fragment, useState } from "react";
+import { useHeldOrder } from "../../lib/stableOrder.ts";
 import { kindOf, ownKind, rank, wordOf, type HomeKind } from "../../lib/homeStatus.ts";
 import { activeOf, btwTitle } from "../../lib/sessionOrder.ts";
 import type { Session } from "../../lib/sessions.ts";
@@ -18,7 +21,8 @@ function Mark({ kind }: { kind: HomeKind }) {
   if (kind.k === "off" || kind.k === "rest" || kind.k === "seen") return <span className="nl-mark" aria-hidden />;
   const word = kind.k === "neu" ? "neu" : wordOf(kind);
   return (
-    <span className={"nl-mark " + kind.k} role="img" aria-label={word}>
+    // keyed by the kind: a status change in place swaps the mark with a short fade (views.css .nl-mark > *)
+    <span key={kind.k} className={"nl-mark " + kind.k} role="img" aria-label={word}>
       {kind.k === "run" ? <Spinner size={12} /> : <i />}
     </span>
   );
@@ -28,6 +32,8 @@ function Mark({ kind }: { kind: HomeKind }) {
 export function NarrowList({ groups, all, open, onOpen, onMenu, tip }: { groups: NarrowGroup[]; all: Session[]; open?: string | null; onOpen: (id: string) => void; onMenu: (e: React.MouseEvent, s: Session) => void; tip: (title: string, ms: number) => string }) {
   const [unfold, setUnfold] = useState<Record<string, boolean>>({});
   const [showDone, setShowDone] = useState(false);
+  // Mounted for as long as the split view is open (Bereich keeps it across sessions): the whole time is one hold.
+  const arrange = useHeldOrder(true);
   const now = Date.now();
   const kidsOf = (id: string) => all.filter((k) => k.parent === id && !k.branch && !k.archived).sort((a, b) => a.createdAt - b.createdAt);
   // The open session's parent (it shows under it, unfolded).
@@ -43,16 +49,17 @@ export function NarrowList({ groups, all, open, onOpen, onMenu, tip }: { groups:
           return keep;
         })
         .sort((a, b) => rank(a.kind) - rank(b.kind) || activeOf(b.s) - activeOf(a.s));
-      return { ...g, rows, waits: rows.some((r) => r.kind.k === "need"), last: Math.max(0, ...rows.map((r) => activeOf(r.s))) };
+      return { ...g, rows: arrange(`r:${g.key}`, rows, (r) => r.s.id), waits: rows.some((r) => r.kind.k === "need"), last: Math.max(0, ...rows.map((r) => activeOf(r.s))) };
     })
     .filter((g) => g.rows.length)
     // as on the main view: groups with something waiting first, then by last activity
     .sort((a, b) => Number(b.waits) - Number(a.waits) || b.last - a.last);
-  done = done.sort((a, b) => activeOf(b) - activeOf(a));
+  const shownHeld = arrange("groups", shown, (g) => g.key);
+  done = arrange("done", done.sort((a, b) => activeOf(b) - activeOf(a)), (s) => s.id);
   const row = (s: Session, kind: HomeKind, kid = false, extra?: React.ReactNode) => {
     const t = btwTitle(s);
     return (
-      <div key={s.id} className={"nl-row" + (kid ? " kid" : "") + (kind.k === "need" ? " w" : "") + (s.id === open ? " on" : "")}>
+      <div key={s.id} data-id={s.id} className={"nl-row" + (kid ? " kid" : "") + (kind.k === "need" ? " w" : "") + (s.id === open ? " on" : "")}>
         <button type="button" className="nl-main" aria-current={s.id === open || undefined} onClick={() => onOpen(s.id)} onContextMenu={(e) => onMenu(e, s)} title={tip(t.title, activeOf(s))}>
           {t.btw && <span className="rd-btw-tag">btw</span>}
           <Clip className="nl-t" text={t.title} />
@@ -83,13 +90,13 @@ export function NarrowList({ groups, all, open, onOpen, onMenu, tip }: { groups:
   };
   return (
     <div className="nl">
-      {shown.map((g) => (
+      {shownHeld.map((g) => (
         <section key={g.key} className="nl-g" aria-label={g.name ?? undefined}>
           {g.name && <h3 className="nl-h">{g.name}</h3>}
           {g.rows.map((r) => tree(r.s, r.kind))}
         </section>
       ))}
-      {!shown.length && <p className="nl-empty">Hier wartet gerade nichts.</p>}
+      {!shownHeld.length && <p className="nl-empty">Hier wartet gerade nichts.</p>}
       {done.length > 0 && (
         <>
           <button type="button" className="nl-done" aria-expanded={showDone} onClick={() => setShowDone(!showDone)}>

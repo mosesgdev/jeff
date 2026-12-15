@@ -28,6 +28,11 @@ struct BereichView: View {
   /// The session "Neues Projekt …" (long press) puts into the new project.
   @State private var newFor: Session?
   @State private var undo: Undo?
+  /// DESIGN.md "Sessionliste: Ordnung": once a session opens over this list, its order holds (status changes in
+  /// place), so Alex comes back to the list he left; pull to refresh or the app going to the background sorts again.
+  @State private var order = HeldOrder()
+  @State private var hold = false
+  @Environment(\.scenePhase) private var phase
 
   struct Undo: Equatable { let project: Project; let closed: Bool; let text: String; let t0: Date }
   static let compact = 5
@@ -56,8 +61,8 @@ struct BereichView: View {
   private func newest(_ ss: [Session]) -> [Session] { ss.map { ($0, lastOf($0)) }.sorted { $0.1 > $1.1 }.map(\.0) }
   private var mine: [Session] { store.sessions.filter { $0.area == areaId && !nested($0) && inScope($0) } }
   private var live: [Session] { mine.filter { $0.archived != true } }
-  private var need: [Session] { newest(live.filter(\.needsYou)) }
-  private var run: [Session] { newest(live.filter { !$0.needsYou && !$0.finished }) }
+  private var need: [Session] { order.arrange("need", newest(live.filter(\.needsYou)), hold: hold, id: \.id) }
+  private var run: [Session] { order.arrange("run", newest(live.filter { !$0.needsYou && !$0.finished }), hold: hold, id: \.id) }
   private var done: [Session] { newest(live.filter(\.finished)) }
   private var archived: [Session] { mine.filter { $0.archived == true }.sorted { HomeStatus.activeOf($0) > HomeStatus.activeOf($1) } }
   private var meetings: [MeetingRow] { store.meetings[areaId] ?? [] }
@@ -114,6 +119,7 @@ struct BereichView: View {
     let rest = group(nil, name: "Ohne Projekt")
     if !rest.sessions.isEmpty || rest.waiting > 0 || open.isEmpty { open.append(rest) }
     open.sort { a, b in a.sessions.isEmpty != b.sessions.isEmpty ? !a.sessions.isEmpty : a.last > b.last }
+    open = order.arrange("projects", open, hold: hold, id: \.key)
     let closed = projects.filter { $0.closed != nil }.sorted { ($0.closed ?? 0) > ($1.closed ?? 0) }
       .map { group($0.id, name: $0.name, updated: $0.updated, closed: $0.closedDate) }
     return (open, closed)
@@ -129,7 +135,7 @@ struct BereichView: View {
 
   var body: some View {
     Group {
-      if embedded { list.refreshable { await reload() } } else {
+      if embedded { list.refreshable { hold = false; await reload() } } else {
         list
           .safeAreaInset(edge: .top, spacing: 0) { OverviewBar { BackButton() } trailing: { EmptyView() } }
           .buzzPage()
@@ -138,6 +144,8 @@ struct BereichView: View {
     }
     .overlay(alignment: .bottom) { undoToast }
     .task(id: areaId) { await store.loadBereich(areaId) }
+    .onDisappear { hold = true }
+    .onChange(of: phase) { if phase == .background { hold = false } }
     .task(id: filter) { if let filter { await store.loadDocs(areaId, filter) } }
     .onAppear {
       if let d = UserDefaults.standard.data(forKey: "jeff.fold.\(areaId)"), let f = try? JSONDecoder().decode([String: Bool].self, from: d) { fold = f }
@@ -147,7 +155,7 @@ struct BereichView: View {
       #endif
     }
     .onChange(of: areaId) {
-      filter = nil; all = []
+      filter = nil; all = []; hold = false
       fold = (UserDefaults.standard.data(forKey: "jeff.fold.\(areaId)")).flatMap { try? JSONDecoder().decode([String: Bool].self, from: $0) } ?? [:]
     }
     .onChange(of: filter) { if embedded { nav.project = filter } }

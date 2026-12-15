@@ -8,6 +8,25 @@ import Foundation
 
 enum NeedKind: String, Sendable { case freigabe, frage, blockiert, wartet }
 
+/// A list's order holds still while Alex works in it (web/src/lib/stableOrder.ts, DESIGN.md "Sessionliste:
+/// Ordnung"): while `hold`, every list keeps the order it last showed under its key; a new entry comes in at the
+/// top, a gone one leaves without moving the rest; status changes in place. Without `hold` the order given, which
+/// is remembered for the next hold. Idempotent (a second render changes nothing). Not observed: keep it in @State.
+@MainActor final class HeldOrder {
+  private var mem: [String: [String]] = [:]
+  func arrange<T>(_ key: String, _ items: [T], hold: Bool, id: (T) -> String) -> [T] {
+    var out = items
+    if hold, let prev = mem[key] {
+      let at = Dictionary(prev.enumerated().map { ($1, $0) }, uniquingKeysWith: { a, _ in a })
+      let fresh = items.filter { at[id($0)] == nil }
+      let kept = items.filter { at[id($0)] != nil }.sorted { at[id($0)]! < at[id($1)]! }
+      out = fresh + kept
+    }
+    mem[key] = out.map(id)
+    return out
+  }
+}
+
 enum HomeKind: Equatable, Sendable {
   case need(NeedKind), run, neu, seen, rest, off
   var rank: Int {

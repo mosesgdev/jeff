@@ -7,7 +7,13 @@ struct HomeView: View {
   @Environment(Store.self) private var store
   @Environment(Chat.self) private var chat
   @Environment(AppNav.self) private var nav
+  @Environment(\.scenePhase) private var phase
   @State private var path = NavigationPath()
+  /// DESIGN.md "Sessionliste: Ordnung": once Alex opens something from Home, its order holds (opening only takes
+  /// "neu" away, a live update only changes the mark), so he comes back to the list he left. It sorts again on
+  /// pull to refresh, after the app was in the background, or when he leaves the tab from Home itself.
+  @State private var order = HeldOrder()
+  @State private var hold = false
 
   var body: some View {
     NavigationStack(path: $path) {
@@ -50,6 +56,9 @@ struct HomeView: View {
       if let id = nav.area, store.area(id) != nil { path = NavigationPath(); path.append(Dest.newSession(id)) } else { ask() }
     }
     .onReceive(NotificationCenter.default.publisher(for: .jeffAsk)) { _ in ask() }
+    .onChange(of: path.count) { if path.count > 0 { hold = true } }
+    .onChange(of: phase) { if phase == .background { hold = false } }
+    .onChange(of: nav.tab) { if nav.tab != 0 && path.isEmpty { hold = false } }
     // "Solo-Chat mit Jeff" from a Buzz message: a fresh conversation that starts with the message as material.
     .onReceive(NotificationCenter.default.publisher(for: .jeffSolo)) { n in
       guard let t = n.object as? String else { return }
@@ -81,7 +90,7 @@ struct HomeView: View {
     .contentMargins(.bottom, 120, for: .scrollContent)
     // the scroll indicator ends where the content does, above the tab bar
     .contentMargins(.bottom, 120, for: .scrollIndicators)
-    .refreshable { await store.refresh() }
+    .refreshable { hold = false; await store.refresh() }
   }
 
   enum Dest: Hashable { case jeff, jeffAsk, area(String), areas, newSession(String) }
@@ -121,7 +130,16 @@ struct HomeView: View {
 
   /// Home grouped by Bereich (web: views/Home.tsx, DESIGN.md "Jeff-Hauptansicht"): what needs Alex, runs or is
   /// new; never a "Fertig" row as "braucht dich".
-  private var groups: [HomeGroup] { HomeStatus.groups(store.sessions, areas: store.config?.areas ?? [], now: store.clock) }
+  private var groups: [HomeGroup] {
+    let gs = HomeStatus.groups(store.sessions, areas: store.config?.areas ?? [], now: store.clock)
+    return order.arrange("groups", gs, hold: hold, id: \.id).map { g in
+      var g = g
+      g.rows = order.arrange("rows:\(g.id)", g.rows, hold: hold, id: \.id).map { r in
+        HomeRow(session: r.session, kind: r.kind, kids: order.arrange("kids:\(r.id)", r.kids, hold: hold, id: \.id))
+      }
+      return g
+    }
+  }
   @State private var allLoose = false
 
   @ViewBuilder private var groupsView: some View {
