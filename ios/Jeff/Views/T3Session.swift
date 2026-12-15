@@ -31,8 +31,9 @@ struct T3SessionView: View {
           header
           if !feed.loaded { ProgressView().frame(maxWidth: .infinity).padding(.top, 40) }
           ForEach(Array(shownTurns.enumerated()), id: \.element.id) { i, t in
-            if let me = t.me { block(me) }
-            else {
+            if let me = t.me {
+              if btw != nil, case .me(let it) = me { Bubble(text: BtwFrame.question(it.text ?? "")) } else { block(me) }
+            } else {
               AgentCard(who: "T3", named: false) {
                 ForEach(t.rest) { b in block(b) }
               }
@@ -40,6 +41,10 @@ struct T3SessionView: View {
                 BtwButtons(take: { btw.take(answerText(t.rest)) }, drop: btw.drop)
               }
             }
+          }
+          if forkPending, let q = btw?.question, !q.isEmpty {
+            Bubble(text: q)
+            WorkingLine(who: "T3", status: nil)
           }
           // What Alex just sent, until T3 has it.
           ForEach(sent.filter { l in !feed.items.contains { $0.kind == "user" && ($0.text ?? "") == l.text } }) { l in
@@ -83,13 +88,16 @@ struct T3SessionView: View {
   }
 
   /// In a side question's sheet: from its own question on (before it: the copied history).
+  /// Never anything of the session it came from: until the side question's first turn is there, nothing (its
+  /// question shows as a bubble above the working line).
   private var shownTurns: [(id: String, me: T3Block?, rest: [T3Block])] {
-    guard let btw, let q = btw.question, !q.isEmpty else { return turns }
-    let head = String(q.trimmingCharacters(in: .whitespacesAndNewlines).prefix(60))
+    guard let btw else { return turns }
     let all = turns
-    guard let i = all.firstIndex(where: { t in if case .me(let it)? = t.me { return (it.text ?? "").hasPrefix(head) } else { return false } }) else { return all }
+    let texts = all.map { t -> (me: Bool, text: String) in if case .me(let it)? = t.me { return (true, it.text ?? "") } else { return (false, "") } }
+    guard let i = BtwFrame.start(texts, btw.question) else { return [] }
     return Array(all[i...])
   }
+  private var forkPending: Bool { btw != nil && shownTurns.isEmpty }
 
   /// T3's words in one answer (its text blocks), for the quote.
   private func answerText(_ blocks: [T3Block]) -> String {

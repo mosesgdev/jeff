@@ -6,10 +6,10 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { get, shell } from "../../lib/api.ts";
 import { attach, fresh, INLINE_BYTES, upload } from "../../lib/attach.ts";
 import { sizeLabel } from "../../lib/fileref.ts";
-import { answer, askAndWait, mediaUrl, sendChat, stopChat, useChat, useCommands, type Attachment, type ChatMsg } from "../../lib/hermes.ts";
+import { answer, askAndWait, mediaUrl, reloadChat, sendChat, stopChat, useChat, useCommands, type Attachment, type ChatMsg } from "../../lib/hermes.ts";
 import { askSession, branchSession, closeSession, markSeen, reopenSession, sendToSession, stopSession, type Session } from "../../lib/sessions.ts";
 import { isNew } from "../../lib/homeStatus.ts";
-import { btwQuestion, sideTitle } from "../../lib/btw.ts";
+import { forkSlice, sideTitle } from "../../lib/btw.ts";
 import { addQuote, composerOf } from "../../lib/quotes.ts";
 import { useContextMenu } from "../ContextMenu.tsx";
 import { info } from "../eingang/store.ts";
@@ -95,17 +95,14 @@ const SLASH_RE = /^\/(btw|branch)(?=\s|$)\s*([\s\S]*)$/;
 /** A side question shown in its pane: no header or side column of its own (the pane has them), the chat from
  *  its question on, and under each finished answer "In Hauptsession übernehmen" and "Verwerfen". Links and
  *  files open in the parent's panes. */
-export type BtwMode = { onTake: (text: string) => void; onDrop: () => void; openUrl: (url: string) => void; openDoc: (d: DocRef) => void };
+export type BtwMode = { hint: string; onTake: (text: string) => void; onDrop: () => void; openUrl: (url: string) => void; openDoc: (d: DocRef) => void };
 
 /** From the side question's own first message on (before it: the history copied from the parent). */
-function fromFork(msgs: ChatMsg[], q: string | undefined): ChatMsg[] {
-  const out = msgs.map((m) => (m.role === "user" && m.text !== btwQuestion(m.text) ? { ...m, text: btwQuestion(m.text) } : m));
-  if (!q) return out;
-  const head = q.trim().slice(0, 60);
-  const i = out.findIndex((m, k) => m.role === "user" && (m.text.trim().startsWith(head) || msgs[k].text !== m.text));
-  if (i >= 0) return out.slice(i);
-  // Opened while its first turn ran: the stored question is not in the live view yet, so it heads the chat.
-  return out.some((m) => m.role === "user") ? out : [{ role: "user", text: q }, ...out];
+/** Never anything of the parent: until its first turn is stored (it was opened while that turn ran), only the
+ *  question shows, and the chat is read again once the turn ends (lib/btw.ts forkSlice). */
+function fromFork(msgs: ChatMsg[], q: string | undefined): { msgs: ChatMsg[]; pending: boolean } {
+  const cut = forkSlice(msgs, q);
+  return cut ? { msgs: cut, pending: false } : { msgs: q?.trim() ? [{ role: "user", text: q.trim() }] : [], pending: true };
 }
 
 /** Jeff's whole answer ending at message n (the run of his messages since Alex's last one). */
@@ -242,7 +239,7 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
   const prLink = (t: string) => (pr ? t.replace(new RegExp(`(?<!\\[)\\bPR #${pr.number}\\b`, "g"), `[PR #${pr.number}](${pr.url})`) : t);
   const ownMsgs: ChatMsg[] = useMemo(
     () => {
-      const all = btw ? fromFork(chat?.msgs ?? [], s?.forkQuestion) : (chat?.msgs ?? []);
+      const all = btw ? fromFork(chat?.msgs ?? [], s?.forkQuestion).msgs : (chat?.msgs ?? []);
       return pr ? all.map((m) => (m.role !== "assistant" ? m : { ...m, text: prLink(m.text), parts: m.parts?.map((x) => (x.t === "text" ? { ...x, text: prLink(x.text) } : x)) })) : all;
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -256,6 +253,12 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
   );
   // A subagent's first turn is its brief (CONTEXT/TASK); the goal already heads the view.
   const msgs: ChatMsg[] = peek ? (peekChat?.msgs ?? []).filter((m, i) => !(i === 0 && m.role === "user")) : ownMsgs;
+  // A side question opened while its first turn ran: its chat is read again when the turn ends.
+  const forkPending = !!btw && fromFork(chat?.msgs ?? [], s?.forkQuestion).pending;
+  useEffect(() => {
+    if (forkPending && hermes && s && s.state !== "running") reloadChat(s.native);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [forkPending, hermes, s?.native, s?.state, s?.stateAt]);
   const live = chat ? chat.state : null;
   const waiting = live === "needs-you" || s?.state === "waiting";
   const running = live === "running" || (!chat && s?.state === "running") || !!s?.workers?.length;
@@ -291,7 +294,7 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
   const col = useRef<HTMLDivElement>(null);
   const takeBtw = (text: string, title: string) => {
     const cid = col.current?.querySelector<HTMLElement>(".rd-scomp[data-cid]")?.dataset.cid ?? "";
-    addQuote(text, `Aus Nebenfrage „${title}“`, cid);
+    addQuote(text, `Aus Nebenfrage „${title}“`, cid, "", true);
     panes.close("session");
     requestAnimationFrame(() => composerOf(cid)?.focus());
   };
@@ -451,9 +454,10 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
                   <Icon name="right" size={14} />
                 </button>
               )}
+              {btw && <p className="rd-btw-hint">{btw.hint}</p>}
               {s && !peek && !btw && <Family s={s} all={all ?? []} onSession={onSession} />}
               {!s && <p className="rd-i3">Diese Session kennt Jeff nicht.</p>}
-              {(hermes || t3) && !peek && live === "loading" && <p className="rd-i3">Lädt</p>}
+              {(hermes || t3) && !peek && !btw && live === "loading" && <p className="rd-i3">Lädt</p>}
               {(hermes || t3) && !peek && live !== "loading" && !msgs.length && <p className="rd-i3">{btw ? "Die Nebenfrage startet …" : "Noch nichts in dieser Session."}</p>}
               {!hermes && !t3 && s && (
                 <p className="rd-i2" style={{ fontSize: 13.5 }}>
@@ -461,6 +465,7 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
                 </p>
               )}
               {lines}
+              {btw && msgs[msgs.length - 1]?.role === "user" && (running || forkPending || live === "loading") && <p className="rd-btw-wait">Denkt nach …</p>}
               {s && !peek && chat?.questions.map((q) => <Ask key={q.id} q={q} sid={s.native} agent={agent} onErr={setErr} />)}
               {t3s?.question && <T3Ask key={t3s.question.request} q={t3s.question} onAnswer={(a) => run(respondT3(id, t3s.question!.request, a))} />}
               {t3s?.secret && <T3SecretCard key={t3s.secret.id} q={t3s.secret} onAnswer={(a, v) => answerSecretT3(id, t3s.secret!.id, a, v).then((r) => (vaultNote(r.vault, v?.title, setErr), r))} />}
@@ -601,7 +606,7 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
                       onArea={onArea}
                       onOrigin={onOrigin}
                       onJump={onJump}
-                      btw={{ onTake: (t) => takeBtw(t, all?.find((x) => x.id === bid)?.title ?? "Nebenfrage"), onDrop: () => panes.close("session"), openUrl: panes.openUrl, openDoc: panes.openDoc }}
+                      btw={{ hint: btwHint(s), onTake: (t) => takeBtw(t, all?.find((x) => x.id === bid)?.title ?? "Nebenfrage"), onDrop: () => panes.close("session"), openUrl: panes.openUrl, openDoc: panes.openDoc }}
                     />
                   )}
                 />
@@ -624,6 +629,8 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
 /** The side question's pane body: one grey line what it knows, then its chat (the same SessionView). A new one
  *  (no question yet, or still starting, or refused) shows a composer of its own; a refusal says why, and the
  *  question stays in the field to try again. */
+const btwHint = (parent: Session) => `Kennt den Verlauf von „${parent.title}“ bis hier. Schreibt nicht hinein.`;
+
 function BtwPane({ id, parent, start, onAsk, view }: { id: string | null; parent: Session; start: { q: string; err?: string } | null; onAsk: (q: string) => void; view: (id: string) => React.ReactNode }) {
   const [q, setQ] = useState(start?.err ? start.q : "");
   useEffect(() => {
@@ -631,7 +638,6 @@ function BtwPane({ id, parent, start, onAsk, view }: { id: string | null; parent
   }, [start?.err, start?.q]);
   return (
     <div className="rd-btw-body">
-      <p className="rd-btw-hint">Kennt den Verlauf von „{parent.title}“ bis hier. Schreibt nicht hinein.</p>
       {id ? (
         view(id)
       ) : (
@@ -639,12 +645,13 @@ function BtwPane({ id, parent, start, onAsk, view }: { id: string | null; parent
           <div className="rd-ses-col">
             <div className="rd-scr">
               <div className="rd-chat">
+                <p className="rd-btw-hint">{btwHint(parent)}</p>
                 {start && !start.err && (
                   <>
                     <div className="rd-col" style={{ gap: 4, alignItems: "flex-end" }}>
                       <div className="rd-up">{start.q}</div>
                     </div>
-                    <p className="rd-i3">Die Nebenfrage startet …</p>
+                    <p className="rd-btw-wait">Denkt nach …</p>
                   </>
                 )}
                 {start?.err && <p className="rd-ses-err">{start.err}</p>}
