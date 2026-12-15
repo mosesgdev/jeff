@@ -37,8 +37,11 @@ struct T3SessionView: View {
               AgentCard(who: "T3", named: false) {
                 ForEach(t.rest) { b in block(b) }
               }
-              if let btw, !(feed.working && i == shownTurns.count - 1) {
-                BtwButtons(take: { btw.take(answerText(t.rest)) }, drop: btw.drop)
+              if let btw {
+                CopyAnswer(text: answerText(t.rest))
+                if i == shownTurns.count - 1 && !feed.working {
+                  BtwButtons(take: { btw.take(answerText(t.rest)) }, drop: btw.drop)
+                }
               }
             }
           }

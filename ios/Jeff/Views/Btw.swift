@@ -154,9 +154,10 @@ struct BtwSheet: View {
     let fork = fromFork(lines ?? [], s.forkQuestion)
     let shown = fork.lines
     Transcript(lines: shown, working: busy || s.state == .running || fork.pending, waiting: s.state == .waiting ? s : nil, error: error, activity: store.activity[s.id], sessionId: s.id, after: { i, text in
-      // Under each finished answer (not the one still being written).
-      AnyView(Group {
-        if !(s.state == .running && i == shown.count - 1) {
+      // Kopieren under every answer; the one pair only under the last answer, once it is finished.
+      AnyView(VStack(alignment: .leading, spacing: 8) {
+        CopyAnswer(text: text)
+        if i == shown.count - 1 && !(busy || s.state == .running || fork.pending) {
           BtwButtons(take: { take(btwQuote(text, title: s.title)); dismiss() }, drop: { dismiss() })
         }
       })
@@ -214,7 +215,26 @@ struct BtwActions {
   let question: String?
 }
 
-/// "In Hauptsession übernehmen" (primary, ink) and "Verwerfen" (outlined).
+/// "Kopieren" under an answer of a side question (the same under every answer).
+struct CopyAnswer: View {
+  let text: String
+  @State private var done = false
+  var body: some View {
+    Button {
+      UIPasteboard.general.string = text
+      done = true
+      Task { try? await Task.sleep(for: .seconds(1.5)); done = false }
+    } label: {
+      Label(done ? "Kopiert" : "Kopieren", systemImage: done ? "checkmark" : "doc.on.doc")
+        .font(T.meta).foregroundStyle(T.ink2)
+    }
+    .buttonStyle(.plain)
+    .padding(.leading, 4)
+  }
+}
+
+/// "In Hauptsession übernehmen" (primary, ink) and "Verwerfen" (outlined): one pair per side question, under
+/// its last finished answer.
 struct BtwButtons: View {
   let take: () -> Void
   let drop: () -> Void
