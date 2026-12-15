@@ -397,7 +397,11 @@ struct Composer: View {
           }
           .accessibilityLabel("GPT Live: mit Jeff sprechen")
         } else {
-          Button(action: send) {
+          Button {
+            // Only the start of a command ("/", "/b"): send takes the command instead (as Enter in the web's menu).
+            if let slash, text.hasPrefix("/"), !text.contains(where: \.isWhitespace), let c = slash.first(where: { $0.cmd.hasPrefix(text.lowercased()) }) { text = c.cmd + " " }
+            else { send() }
+          } label: {
             Image(systemName: "arrow.up").font(.system(size: 15, weight: .semibold))
               .frame(width: 32, height: 32)
               .background(T.ink, in: Circle())
