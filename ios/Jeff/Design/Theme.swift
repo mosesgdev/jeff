@@ -130,9 +130,13 @@ struct StateDot: View {
 /// of a dot. Blue stays for what needs Alex (a question or approval).
 struct StatusLabel: View {
   let session: Session
+  /// What it means for Alex (Core/HomeStatus.swift); by default the session on its own. Home passes the
+  /// aggregate (a parent whose child waits shows the child's need).
+  var kind: HomeKind? = nil
   var body: some View {
     HStack(spacing: 5) {
-      if session.state == .running { Spinner(size: 12) }
+      if k == .run { Spinner(size: 12) }
+      else if case .need = k { Circle().fill(T.blue).frame(width: 7, height: 7).frame(width: 13, height: 13) }
       else { Image(systemName: symbol).font(.system(size: 13, weight: .semibold)) }
       Text(word).lineLimit(1)
     }
@@ -142,31 +146,26 @@ struct StatusLabel: View {
     .accessibilityElement(children: .ignore)
     .accessibilityLabel(word)
   }
-  private var word: String {
-    switch session.state {
-    case .running: "arbeitet"
-    case .replied: "Fertig"
-    case .waiting: session.isApproval ? "Freigabe" : "Braucht dich"
-    case .done: "Erledigt"
-    case .failed: "Fehlgeschlagen"
-    case .idle: "Bereit"
-    }
+  private var k: HomeKind {
+    if let kind { return kind }
+    let o = HomeStatus.own(session)
+    // A seen answer is still "Fertig", a closed one "Erledigt", an old failure "Fehlgeschlagen".
+    if o == .off { return session.state == .replied ? .neu : .off }
+    return o
   }
+  private var word: String { k == .off && session.state == .failed ? "Fehlgeschlagen" : k.word }
   private var symbol: String {
-    switch session.state {
-    case .replied, .done: "checkmark.circle"
-    case .waiting: session.isApproval ? "hand.raised.circle" : "questionmark.circle"
-    case .failed: "xmark.circle"
-    case .idle, .running: "circle"
+    switch k {
+    case .neu, .off: session.state == .failed ? "xmark.circle" : "checkmark.circle"
+    default: "circle"
     }
   }
+  /// Blue only for what waits for Alex; "Fertig" is grey (a new answer, not a task).
   private var color: Color {
-    switch session.state {
-    case .replied: T.green
-    case .waiting: T.blue
-    case .failed: T.red
-    case .running: T.ink2
-    case .done, .idle: T.ink3
+    switch k {
+    case .need: T.blue
+    case .run, .neu: T.ink2
+    case .rest, .off: session.state == .failed ? T.red : T.ink3
     }
   }
 }

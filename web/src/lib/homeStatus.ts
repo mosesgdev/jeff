@@ -1,6 +1,6 @@
 // What a session means for Alex, from its data alone (no guessing): the one place that decides "braucht dich",
 // "läuft" and "neu" for Jeff's main view, the Bereich pages and the narrow list. The iPhone mirrors these rules
-// in ios/Jeff/Views/Home.swift (HomeStatus). DESIGN.md "Jeff-Hauptansicht" and PRODUCT.md §8 describe them.
+// in ios/Jeff/Core/HomeStatus.swift. DESIGN.md "Jeff-Hauptansicht" and PRODUCT.md §8 describe them.
 //
 // - Braucht dich: only what really waits for Alex. `waiting` (an approval, a T3 question, a secret, or a plain
 //   wait), an answer that ends in a question with choices (`ask.options`, the Eingang shows it as a decision

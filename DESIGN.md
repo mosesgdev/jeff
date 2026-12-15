@@ -391,6 +391,12 @@ Teilen).
 
 ## 12. iPhone (Buzz look, Alex 10 Dec)
 
+**Home (Alex, 15 Dec):** the same grouping and status words as the Mac's main view (`Views/Home.swift`
+`HomeGroupView`, rules in `Core/HomeStatus.swift`): Jeff's face, the numbers line, then one card per Bereich with
+hairlines between rows, five rows and "N weitere in …" (opens the Bereich). Never a ✓ Fertig row under "braucht
+dich". Jeff is always his real face, a black circle with two white eyes (`JeffFace` still, `JeffAvatar` live,
+drawn in SwiftUI); the chef's hat figure is gone from the iPhone.
+
 The native app (`ios/`) follows the Buzz iOS app, not the desktop sheet layout. Tokens and fixed measures live
 only in `ios/Jeff/Design/Theme.swift`, the shared chrome in `ios/Jeff/Design/Chrome.swift`.
 

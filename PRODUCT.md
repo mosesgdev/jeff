@@ -230,7 +230,7 @@ a settings form. The channel is for reading; sessions never post there (see "Ses
 - **One session interface.** `list / watch / follow / send / approve / stop / start`. The UI never
   calls a harness directly. The browser names a Bereich, never a folder.
 - **One "needs you" rule**, owned by the model layer, used by every count. For sessions it is
-  `web/src/lib/homeStatus.ts` (iPhone: `HomeStatus` in `ios/Jeff/Views/Home.swift`), Alex 15 Dec:
+  `web/src/lib/homeStatus.ts` (iPhone: `ios/Jeff/Core/HomeStatus.swift`), Alex 15 Dec:
   **"Braucht dich" only for what really waits for Alex**: `waiting` (Freigabe, T3 question, secret), an
   answer that ends in a question with choices (Frage), a fresh failure (Blockiert, two days, as in the
   Eingang). **`replied` is "neu", never "braucht dich"**: a grey ✓ Fertig until Alex opens the session

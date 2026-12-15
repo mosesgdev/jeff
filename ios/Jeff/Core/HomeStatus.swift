@@ -1,0 +1,114 @@
+// What a session means for Alex, from its data alone: the iPhone's copy of web/src/lib/homeStatus.ts (same rules,
+// same words; PRODUCT.md §8). "Braucht dich" only for what really waits (Freigabe, Frage, Blockiert, else
+// "Braucht dich"); replied = "neu" until Alex opens it (seenAt); a waiting child makes its parent "braucht dich",
+// a running child makes it "läuft".
+import Foundation
+
+enum NeedKind: String, Sendable { case freigabe, frage, blockiert, wartet }
+
+enum HomeKind: Equatable, Sendable {
+  case need(NeedKind), run, neu, rest, off
+  var rank: Int {
+    switch self { case .need: 0; case .run: 1; case .neu: 2; case .rest: 3; case .off: 4 }
+  }
+  var word: String {
+    switch self {
+    case .need(let k): ["freigabe": "Freigabe", "frage": "Frage", "blockiert": "Blockiert", "wartet": "Braucht dich"][k.rawValue]!
+    case .run: "arbeitet"
+    case .neu: "Fertig"
+    case .rest: "Bereit"
+    case .off: "Erledigt"
+    }
+  }
+}
+
+struct HomeRow: Identifiable, Sendable { let session: Session; let kind: HomeKind; let kids: [Session]; var id: String { session.id } }
+
+struct HomeGroup: Identifiable, Sendable {
+  /// The Bereich's id; "" = sessions without one.
+  let id: String
+  let name: String
+  var rows: [HomeRow] = []
+  var need = 0, blocked = 0, run = 0, neu = 0
+  var last: Double = 0
+  /// "1 braucht dich · 1 blockiert · 3 laufen · 6 neu" (blue: the first two).
+  var parts: [(text: String, blue: Bool)] { HomeStatus.parts(need: need, blocked: blocked, run: run, neu: neu) }
+}
+
+enum HomeStatus {
+  /// A failure counts as "blockiert" for two days (the Eingang's rule).
+  static let failFresh: Double = 2 * 86_400_000
+  static func now() -> Double { Date().timeIntervalSince1970 * 1000 }
+  static func changedAt(_ s: Session) -> Double { s.stateAt ?? s.updatedAt }
+  static func activeOf(_ s: Session) -> Double { s.activeAt ?? s.stateAt ?? s.updatedAt }
+  static func isNew(_ s: Session) -> Bool { s.state == .replied && (s.seenAt ?? 0) < changedAt(s) }
+
+  static func own(_ s: Session, now: Double = now()) -> HomeKind {
+    if s.archived == true { return .off }
+    switch s.state {
+    case .waiting:
+      if (s.preview ?? "").hasPrefix("Freigabe:") { return .need(.freigabe) }
+      if !(s.ask?.question ?? "").isEmpty { return .need(.frage) }
+      return .need(.wartet)
+    case .replied:
+      if !(s.ask?.options ?? []).isEmpty { return .need(.frage) }
+      return isNew(s) ? .neu : .off
+    case .failed:
+      return s.closedAt == nil && now - changedAt(s) < failFresh ? .need(.blockiert) : .off
+    case .running: return .run
+    case .idle: return .rest
+    case .done: return .off
+    }
+  }
+
+  static func kind(_ s: Session, kids: [Session], now: Double = now()) -> HomeKind {
+    let o = own(s, now: now)
+    if case .need = o { return o }
+    let kn = kids.map { own($0, now: now) }
+    if let k = kn.first(where: { if case .need(let n) = $0 { n != .blockiert } else { false } }) { return k }
+    if o == .run || kn.contains(.run) { return .run }
+    return o
+  }
+
+  static func parts(need: Int, blocked: Int, run: Int, neu: Int) -> [(text: String, blue: Bool)] {
+    var out: [(text: String, blue: Bool)] = []
+    if need > 0 { out.append(("\(need) \(need == 1 ? "braucht" : "brauchen") dich", true)) }
+    if blocked > 0 { out.append(("\(blocked) blockiert", true)) }
+    if run > 0 { out.append(("\(run) \(run == 1 ? "läuft" : "laufen")", false)) }
+    if neu > 0 { out.append(("\(neu) neu", false)) }
+    return out
+  }
+
+  /// One group per Bereich with what needs Alex, runs or is new; children under their parent (only waiting or
+  /// running ones). Groups with something waiting first, then by last activity.
+  static func groups(_ sessions: [Session], areas: [Area], now: Double = now()) -> [HomeGroup] {
+    let byId = Dictionary(sessions.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+    func nested(_ s: Session) -> Bool { guard let p = s.parent, let ps = byId[p] else { return false }; return ps.archived != true }
+    var kidsOf: [String: [Session]] = [:]
+    for s in sessions where s.archived != true && nested(s) { kidsOf[s.parent!, default: []].append(s) }
+    var groups: [String: HomeGroup] = [:]
+    for s in sessions where s.archived != true && !nested(s) {
+      let kids = (kidsOf[s.id] ?? []).sorted { ($0.createdAt ?? 0) < ($1.createdAt ?? 0) }
+      let k = kind(s, kids: kids, now: now)
+      if k == .off { continue }
+      let area = areas.first { $0.id == s.area }
+      let id = area?.id ?? ""
+      var g = groups[id] ?? HomeGroup(id: id, name: area?.label ?? "Ohne Bereich")
+      g.rows.append(HomeRow(session: s, kind: k, kids: kids.filter { own($0, now: now).rank <= 1 }))
+      switch k {
+      case .need(let n): if n == .blockiert { g.blocked += 1 } else { g.need += 1 }
+      case .run: g.run += 1
+      case .neu: g.neu += 1
+      default: break
+      }
+      g.last = max(g.last, activeOf(s), kids.map(activeOf).max() ?? 0)
+      groups[id] = g
+    }
+    var list = groups.values.filter { $0.need + $0.blocked + $0.run + $0.neu > 0 }
+    for i in list.indices { list[i].rows.sort { ($0.kind.rank, -activeOf($0.session)) < ($1.kind.rank, -activeOf($1.session)) } }
+    return list.sorted { a, b in
+      let wa = a.need + a.blocked > 0, wb = b.need + b.blocked > 0
+      return wa != wb ? wa : a.last > b.last
+    }
+  }
+}

@@ -283,7 +283,7 @@ struct SourceLogo: View {
   var body: some View {
     Group {
       if logo == "jeff" {
-        Image("JeffFace").resizable().scaledToFit().environment(\.colorScheme, .light).padding(size * 0.06)
+        JeffFace(size: size * 0.9).environment(\.colorScheme, .light)
       } else if UIImage(named: "Logo-\(logo)") != nil {
         // On the white tile, always the light variant (the bee's dark one is white).
         Image("Logo-\(logo)").resizable().scaledToFit().padding(logo == "t3" ? 0 : size * 0.2).environment(\.colorScheme, .light)
