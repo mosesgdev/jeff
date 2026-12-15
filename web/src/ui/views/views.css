@@ -3143,3 +3143,22 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
 .rd .rd-sc-date.wide {
   grid-template-columns: 9ch 5ch;
 }
+/* a product logo in the icon box (Eingang): the box's 16px, like every head icon, its tile scaled with it */
+.rd .rd-side.ctx .rd-sc-ico > .rd-lg {
+  width: var(--sc-ico);
+  height: var(--sc-ico);
+  border-radius: 4px;
+}
+.rd .rd-side.ctx .rd-sc-ico > .rd-lg > svg {
+  width: 100%;
+  height: 100%;
+}
+/* the narrow list ends like the main view: the composer's height free, a fade toward it and under the title */
+.rd .rd-pad.rd-narrow .rd-bscroll.nl-scroll {
+  padding-bottom: calc(var(--comp-h, 96px) + 16px);
+  -webkit-mask-image: linear-gradient(to bottom, transparent, #000 10px, #000 calc(100% - 48px), transparent);
+  mask-image: linear-gradient(to bottom, transparent, #000 10px, #000 calc(100% - 48px), transparent);
+}
+.rd .rd-pad.rd-narrow .nl-scroll > .nl {
+  padding-top: 4px;
+}

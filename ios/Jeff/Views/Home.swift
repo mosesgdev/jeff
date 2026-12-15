@@ -79,6 +79,8 @@ struct HomeView: View {
     }
     // The last row stands clear above the glass tab bar and the plus (they float over the list).
     .contentMargins(.bottom, 120, for: .scrollContent)
+    // the scroll indicator ends where the content does, above the tab bar
+    .contentMargins(.bottom, 120, for: .scrollIndicators)
     .refreshable { await store.refresh() }
   }
 
