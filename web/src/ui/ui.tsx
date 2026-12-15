@@ -658,6 +658,7 @@ export function Composer({
         </div>
       )}
       {liveHere && liveNow && <LiveView s={liveNow} />}
+      {above}
       {slashOpen && <SlashMenu id={`${cid}-slash`} rows={slashRows} sel={slashSel} onHover={setSlashAt} onPick={pickSlash} />}
       {clip && clipOpen && <ClipPicker api={clip} canFiles={!!onFiles} onClose={() => (setClipOpen(false), ref.current?.focus())} onText={insert} onFiles={takeFiles} />}
       <div className={cx("rd-pill", lift && "lift", dict.rec && "rec", stacked && "stack", pillClass)}>

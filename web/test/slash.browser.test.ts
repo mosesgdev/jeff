@@ -30,10 +30,10 @@ const rows = () => page.locator(".rd-slash-i");
 const selected = () => page.locator(".rd-slash-i.on .rd-slash-n");
 const field = () => page.locator("textarea");
 
-async function fresh() {
+async function fresh(query = "") {
   await page?.close();
   page = await browser.newPage();
-  await page.goto(url);
+  await page.goto(url + query);
   await field().waitFor();
   await field().click();
 }
@@ -117,4 +117,20 @@ test("about eight rows show, the rest scrolls; long descriptions end in an ellip
     return r.top >= l.top - 1 && r.bottom <= l.bottom + 1;
   });
   assert.ok(inView, "selected row visible");
+});
+
+test("`above` shows inside the composer, over the field; the slash menu opens over it", async () => {
+  // Regression: the merge of the slash menu (b27702b) dropped `{above}`, so attachment chips vanished.
+  await fresh("?chips");
+  const chips = page.locator("form .rd-achips");
+  assert.deepEqual(await chips.locator(".rd-achip").allTextContents(), ["bericht.pdf · lädt hoch …", "notiz.txt"]);
+  const c = (await chips.boundingBox())!;
+  const f = (await page.locator(".rd-pill").boundingBox())!;
+  assert.ok(c.y + c.height <= f.y, `chips (${c.y}+${c.height}) above the field (${f.y})`);
+  await page.keyboard.type("/");
+  await menu().waitFor();
+  const m = (await menu().boundingBox())!;
+  assert.ok(m.y + m.height <= c.y + 1, `menu (${m.y}+${m.height}) above the chips (${c.y})`);
+  await page.keyboard.press("Enter");
+  assert.equal(await field().inputValue(), "/compress ");
 });
