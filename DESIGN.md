@@ -143,16 +143,17 @@ the Bereich's earlier sessions; the header's side icon hides it, and it hides it
 Bereich's project groups hold session rows only (count, dot and order too); the "Meetings" card shows five rows, a
 series as one row, then "Alle Meetings".
 
-**Sessionliste schmal (the Bereich beside an open session, `.rd-split-l`; Alex, 15 Dec).** The title gets the width:
-no time column (the row's tooltip says "Zuletzt aktiv vor 4 Min · <date, time>"), no status word, and a title wraps to
-two lines (`.rd-t2`, line-clamp 2) instead of cutting after a dozen letters. A mark (`RowMark`, ui.tsx; Bauteile
-"Schmale Liste: Zeichen") stands at the row's end only for what is not settled: **arbeitet** = the turning ring,
-**braucht dich** (Frage, Freigabe, wartet, a waiting child) = the blue dot, **fehlgeschlagen** (also a fresh failure,
-"Blockiert" in the wide list) = a red "!" circle. Fertig, Erledigt and Bereit show nothing (no green tick in the
-narrow list). The list is never narrower than `--list-min` (280px; the grip stops there, an older saved width is
-lifted to it), so a title keeps at least 24 letters a line. The list's end keeps the composer's height free
-(`--comp-h`), so the last row never sits flush under the composer. The wide list keeps its columns ("One right
-edge" below).
+**Sessionliste schmal (beside an open session, `.rd-split-l`, `views/NarrowList.tsx`; Alex, 15 Dec, replaces the
+two-line titles of the morning).** The same order and status logic as Jeff's main view (`lib/homeStatus.ts`), dense:
+groups with a small head (12px/600 `--ink3`): Bereiche on Jeff's page, projects in a Bereich; waiting first, then by
+activity. In a group: braucht dich → läuft → neu. **Every row one line**, 32px, CSS ellipsis "…", the full title and
+"Zuletzt aktiv …" in its tooltip. At the end only a mark, no words: blue dot = braucht dich (Frage, Freigabe,
+Blockiert, a waiting child), turning ring = läuft, small grey dot = neu. Children: only waiting or running ones show,
+indented, 13px `--ink2`; finished ones fold into "+N" at their parent (a click unfolds, "−" folds). The open session
+always shows, with all its children. Done or already read sessions are not in the list: one line "N erledigt" at the
+end unfolds them. Selected row `--sel`, radius 8. The list is never narrower than `--list-min` (280px) and its end
+keeps the composer's height free (`--comp-h`). The iPhone has no such list (no split view: a session takes the
+whole screen). The wide list keeps its columns ("One right edge" below).
 
 **Sessionliste: Ordnung (web `lib/sessionOrder.ts`, iPhone `HomeStatus.lastActive`; Alex, 15 Dec).** A session's
 activity is when its agent last did something (`activeAt`), else when its state changed (`stateAt`), never a sync's
