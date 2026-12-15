@@ -133,7 +133,9 @@ export function fromSession(s: Session): Item | null {
   if (s.archived) return null;
   // A worker's answer or failure goes to the session that started it (its orchestrator reports to Alex);
   // only a decision it waits for is Alex's own.
-  if (s.parent && s.state !== "waiting") return null;
+  if (s.parent && !s.branch && s.state !== "waiting") return null;
+  // A side question (/btw) never needs Alex: he asked it beside a session and reads it there.
+  if (s.side) return null;
   // A session is in the Eingang only while it needs Alex: an answer handed back to him, a question or
   // approval, or a failure. Its card always shows the current state (the server reconciles sessions with
   // what Hermes stored, server/sessions/index.ts reconcileSessions); once Alex replies it leaves.

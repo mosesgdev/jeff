@@ -16,12 +16,14 @@ import { DRAG_EVENT, PANE_EVENT, dragDivider, saveWidth, savedWidth } from "../g
 import type { DocRef } from "./chat/Rich.tsx";
 import { DocView } from "./DocView.tsx";
 
-export type PaneKind = "browser" | "terminal" | "doc";
-export type PaneState = { show: PaneKind | null; url: string | null; term: boolean; doc: DocRef | null; n: number };
-const EMPTY: PaneState = { show: null, url: null, term: false, doc: null, n: 0 };
+export type PaneKind = "browser" | "terminal" | "doc" | "session";
+/** `btw`: the side question open beside the session (/btw): its session id, "" = a new one not asked yet. */
+export type PaneState = { show: PaneKind | null; url: string | null; term: boolean; doc: DocRef | null; btw: string | null; n: number };
+const EMPTY: PaneState = { show: null, url: null, term: false, doc: null, btw: null, n: 0 };
 const isDoc = (d: unknown): d is DocRef => !!d && typeof d === "object" && ["path", "src", "download"].every((k) => typeof (d as Record<string, unknown>)[k] === "string");
-/** What comes forward when the pane in front closes: the document, the browser, the terminal, or nothing. */
-const next = (c: PaneState): PaneKind | null => (c.doc ? "doc" : c.url ? "browser" : c.term ? "terminal" : null);
+/** What comes forward when the pane in front closes: the side question, the document, the browser, the
+ *  terminal, or nothing. */
+const next = (c: PaneState): PaneKind | null => (c.btw !== null ? "session" : c.doc ? "doc" : c.url ? "browser" : c.term ? "terminal" : null);
 
 // What was open beside a session comes back when the session opens again.
 const key = (sid: string) => `jeff-pane:${sid}`;
@@ -29,8 +31,8 @@ function load(sid: string): PaneState {
   try {
     const v = JSON.parse(localStorage.getItem(key(sid)) ?? "null");
     if (v && typeof v === "object") {
-      const p = { ...EMPTY, show: v.show ?? null, url: typeof v.url === "string" ? v.url : null, term: !!v.term, doc: isDoc(v.doc) ? v.doc : null };
-      return p.show === "doc" && !p.doc ? { ...p, show: next(p) } : p;
+      const p = { ...EMPTY, show: v.show ?? null, url: typeof v.url === "string" ? v.url : null, term: !!v.term, doc: isDoc(v.doc) ? v.doc : null, btw: typeof v.btw === "string" ? v.btw : null };
+      return (p.show === "doc" && !p.doc) || (p.show === "session" && p.btw === null) ? { ...p, show: next(p) } : p;
     }
   } catch {
     /* storage blocked */
@@ -40,7 +42,7 @@ function load(sid: string): PaneState {
 function save(sid: string, p: PaneState) {
   try {
     if (!p.show) localStorage.removeItem(key(sid));
-    else localStorage.setItem(key(sid), JSON.stringify({ show: p.show, url: p.url, term: p.term, doc: p.doc }));
+    else localStorage.setItem(key(sid), JSON.stringify({ show: p.show, url: p.url, term: p.term, doc: p.doc, btw: p.btw }));
   } catch {
     /* a convenience */
   }
@@ -48,8 +50,16 @@ function save(sid: string, p: PaneState) {
 
 /** That pane closed; the one next in line (document, browser, terminal) comes forward. */
 function shut(c: PaneState, k: PaneKind): PaneState {
-  const o = k === "browser" ? { ...c, url: null } : k === "terminal" ? { ...c, term: false } : { ...c, doc: null };
+  const o = k === "browser" ? { ...c, url: null } : k === "terminal" ? { ...c, term: false } : k === "session" ? { ...c, btw: null } : { ...c, doc: null };
   return { ...o, show: next(o) };
+}
+
+/** Opening a side question from elsewhere (its row under the session in a list): its parent shows it in the
+ *  pane, now if it is open, else when it opens. */
+const BTW_EVENT = "jeff:btw";
+export function openBtwOf(parent: string, btw: string) {
+  save(parent, { ...load(parent), show: "session", btw });
+  window.dispatchEvent(new CustomEvent(BTW_EVENT, { detail: { parent, btw } }));
 }
 
 /** The panes of one session: what is open and the moves on it. */
@@ -60,8 +70,18 @@ export function usePanes(sid: string) {
     save(sid, next);
     return next;
   }), [sid]);
+  useEffect(() => {
+    const on = (e: Event) => {
+      const d = (e as CustomEvent<{ parent: string; btw: string }>).detail;
+      if (d.parent === sid) set((c) => ({ ...c, show: "session", btw: d.btw }));
+    };
+    window.addEventListener(BTW_EVENT, on);
+    return () => window.removeEventListener(BTW_EVENT, on);
+  }, [sid, set]);
   return {
     pane: p,
+    /** The side question beside the session: an existing one (its id) or a new one ("", not asked yet). */
+    openBtw: useCallback((btw: string) => set((c) => ({ ...c, show: "session", btw })), [set]),
     /** A link from the session: it opens in the browser pane (a fresh page each time). */
     openUrl: useCallback((url: string) => set((c) => ({ ...c, show: "browser", url, n: c.n + 1 })), [set]),
     openBrowser: useCallback(() => set((c) => ({ ...c, show: "browser", url: c.url ?? "https://www.google.com/", n: c.url ? c.n : c.n + 1 })), [set]),
@@ -70,11 +90,12 @@ export function usePanes(sid: string) {
     openDoc: useCallback((doc: DocRef) => set((c) => ({ ...c, show: "doc", doc })), [set]),
     showPane: useCallback((k: PaneKind) => set((c) => ({ ...c, show: k })), [set]),
     /** Brings that pane to the front, opening it if needed. */
-    open: useCallback((k: PaneKind) => set((c) => (k === "doc" ? (c.doc ? { ...c, show: "doc" } : c) : k === "terminal" ? { ...c, show: "terminal", term: true } : { ...c, show: "browser", url: c.url ?? "https://www.google.com/", n: c.url ? c.n : c.n + 1 })), [set]),
+    open: useCallback((k: PaneKind) => set((c) => (k === "session" ? (c.btw !== null ? { ...c, show: "session" } : c) : k === "doc" ? (c.doc ? { ...c, show: "doc" } : c) : k === "terminal" ? { ...c, show: "terminal", term: true } : { ...c, show: "browser", url: c.url ?? "https://www.google.com/", n: c.url ? c.n : c.n + 1 })), [set]),
     /** The header buttons: open that pane, or close it when it is the one in front. */
     toggle: useCallback((k: PaneKind) => set((c) => {
       if (c.show === k) return shut(c, k);
       if (k === "doc") return c.doc ? { ...c, show: "doc" } : c;
+      if (k === "session") return c.btw !== null ? { ...c, show: "session" } : c;
       if (k === "terminal") return { ...c, show: "terminal", term: true };
       return { ...c, show: "browser", url: c.url ?? "https://www.google.com/", n: c.url ? c.n : c.n + 1 };
     }), [set]),
@@ -91,7 +112,7 @@ export function usePanes(sid: string) {
 }
 
 /** The pane column beside the chat. */
-export function SessionPane({ sid, pane, onOpen, onClose, onUrl, onPopOut, onLink, resolve }: { sid: string; pane: PaneState; onOpen: (k: PaneKind) => void; onClose: (k: PaneKind) => void; onUrl: (u: string) => void; onPopOut: () => void; onLink?: (url: string) => void; resolve?: ((src: string, download?: boolean) => string) | null }) {
+export function SessionPane({ sid, pane, onOpen, onClose, onUrl, onPopOut, onLink, resolve, btw }: { sid: string; pane: PaneState; onOpen: (k: PaneKind) => void; onClose: (k: PaneKind) => void; onUrl: (u: string) => void; onPopOut: () => void; onLink?: (url: string) => void; resolve?: ((src: string, download?: boolean) => string) | null; btw?: { title: string; body: React.ReactNode } | null }) {
   const box = useRef<HTMLDivElement>(null);
   const hasShell = !!shell();
   // Esc closes the pane in front, before the thread pane gets it (which would close the session). In the
@@ -119,6 +140,7 @@ export function SessionPane({ sid, pane, onOpen, onClose, onUrl, onPopOut, onLin
   // The one switcher: small icons at the start of the pane's toolbar (no second row, no header buttons).
   const sw = (
     <span className="rd-pane-seg" role="tablist" aria-label="Neben der Session">
+      {pane.btw !== null && btw && <IconButton icon="branch" label={`Nebenfrage: ${btw.title}`} role="tab" aria-selected={pane.show === "session"} on={pane.show === "session"} onClick={() => onOpen("session")} />}
       {pane.doc && <IconButton icon="doc" label={pane.doc.path.split("/").pop() ?? "Dokument"} role="tab" aria-selected={pane.show === "doc"} on={pane.show === "doc"} onClick={() => onOpen("doc")} />}
       {hasShell && <IconButton icon="web" label="Browser" role="tab" aria-selected={pane.show === "browser"} on={pane.show === "browser"} onClick={() => onOpen("browser")} />}
       <IconButton icon="term" label="Terminal" role="tab" aria-selected={pane.show === "terminal"} on={pane.show === "terminal"} onClick={() => onOpen("terminal")} />
@@ -127,7 +149,18 @@ export function SessionPane({ sid, pane, onOpen, onClose, onUrl, onPopOut, onLin
   return (
     <>
       <Grip />
-      <div ref={box} className={cx("rd-pane", pane.show === "terminal" ? "is-term" : pane.show === "doc" ? "is-doc" : "is-web")}>
+      <div ref={box} className={cx("rd-pane", pane.show === "terminal" ? "is-term" : pane.show === "doc" ? "is-doc" : pane.show === "session" ? "is-btw" : "is-web")}>
+        {pane.btw !== null && btw && pane.show === "session" && (
+          <>
+            <div className="rd-pane-h">
+              {sw}
+              <span className="rd-btw-tag">btw</span>
+              <span className="rd-btw-title rd-tr" title={btw.title}>{btw.title}</span>
+              <IconButton icon="x" label="Nebenfrage schließen (Esc)" onClick={() => onClose("session")} />
+            </div>
+            {btw.body}
+          </>
+        )}
         {pane.doc && pane.show === "doc" && <DocView key={pane.doc.src} {...pane.doc} head={sw} onClose={() => onClose("doc")} onLink={onLink} resolve={resolve} />}
         {pane.url && pane.show === "browser" && <BrowserPane key={pane.n} url={pane.url} sw={sw} onUrl={onUrl} onClose={() => onClose("browser")} onPopOut={onPopOut} />}
         {pane.term && <TerminalPane sid={sid} sw={sw} hidden={pane.show !== "terminal"} onClose={() => onClose("terminal")} />}

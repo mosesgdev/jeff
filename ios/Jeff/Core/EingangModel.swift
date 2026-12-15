@@ -130,7 +130,9 @@ private func clip(_ t: String, _ max: Int) -> String { t.count > max ? String(t.
 enum Eingang {
   static func fromSession(_ s: Session, now: Double) -> EinItem? {
     if s.archived == true { return nil }
-    if s.parent != nil && s.state != .waiting { return nil }
+    if s.parent != nil && s.branch != true && s.state != .waiting { return nil }
+    // A side question (/btw) never needs Alex: he asked it beside a session and reads it there.
+    if s.side == true { return nil }
     let logo = s.isT3 ? "t3" : "jeff"
     let who = s.isT3 ? "T3" : "Jeff"
     let at = s.stateAt ?? s.updatedAt

@@ -111,8 +111,10 @@ export function Bereich({ area, areas, sessions, agent, fromEingang, onSession, 
   // Main session → orchestrator → worker: a session another one started (a T3 run) sits under its parent,
   // not in the lists itself. Only a child that waits for a decision also shows up top, since that is Alex's.
   const byId = new Map(sessions.map((s) => [s.id, s]));
-  const nested = (s: Session) => !!s.parent && !!byId.get(s.parent) && !byId.get(s.parent)!.archived && s.state !== "waiting";
-  const kidsOf = (id: string) => sessions.filter((k) => k.parent === id && !k.archived).sort((a, b) => a.createdAt - b.createdAt);
+  // A side question (/btw, a T3 side chat) always sits under its session and never "needs" Alex; a /branch copy is
+  // a session of its own.
+  const nested = (s: Session) => !!s.parent && !s.branch && !!byId.get(s.parent) && !byId.get(s.parent)!.archived && (s.side || s.state !== "waiting");
+  const kidsOf = (id: string) => sessions.filter((k) => k.parent === id && !k.branch && !k.archived).sort((a, b) => a.createdAt - b.createdAt);
   const known = new Set(projects.map((p) => p.id));
   const projOf = (s: Session) => (s.project && (known.has(s.project) || !pj) ? s.project : null);
   const inScope = (s: Session) => !filter || s.project === filter;
@@ -711,10 +713,11 @@ function Kids({ kids, open, narrow, onOpen, onMenu }: { kids: Session[]; open?: 
       {kids.map((k) => (
         <button key={k.id} type="button" className={"rd-run rd-kid" + (k.id === open ? " on" : "")} aria-current={k.id === open || undefined} onClick={() => onOpen(k.id)} onContextMenu={(e) => onMenu(e, k)}>
           <span className="rd-kidline" aria-hidden />
-          {isT3(k) && !narrow && <span className="rd-t3b">T3</span>}
+          {k.side && <span className="rd-btw-tag">btw</span>}
+          {isT3(k) && !narrow && !k.side && <span className="rd-t3b">T3</span>}
           <span className={"rd-tr" + (narrow ? " rd-sp" : "")} style={narrow ? { fontSize: 13 } : { flex: "0 1 auto", maxWidth: "60%" }} title={k.title}>{k.title}</span>
           {!narrow && <span className="rd-tr rd-sp rd-i3" style={{ fontSize: 12.5 }}>
-            {[k.side ? "Side-Chat" : null, k.note].filter(Boolean).join(" · ")}
+            {[k.side && isT3(k) ? "T3" : null, k.note].filter(Boolean).join(" · ")}
           </span>}
           <StatusLabel state={k.state} compact={narrow} />
           <span className="rd-ntime" title={fullTime(activeOf(k))}>
