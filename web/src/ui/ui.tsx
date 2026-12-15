@@ -661,9 +661,9 @@ export function Composer({
       onDragOver={onFiles ? (e) => e.preventDefault() : undefined}
       onDrop={onFiles ? (e) => (e.preventDefault(), e.dataTransfer.files.length && onFiles(Array.from(e.dataTransfer.files))) : undefined}
     >
-      {quotes.length > 0 && (
+      {quotes.some((q) => !q.chip) && (
         <div className="rd-quotes" aria-label="Zitate für die nächste Nachricht">
-          {quotes.map((q) => (
+          {quotes.filter((q) => !q.chip).map((q) => (
             <div key={q.id} className="rd-quote" role="button" tabIndex={0} title="Notiz ändern oder Zitat löschen" onClick={(e) => editQuote(q, e.currentTarget.getBoundingClientRect())} onKeyDown={(e) => e.key === "Enter" && editQuote(q, e.currentTarget.getBoundingClientRect())}>
               <span className="rd-quote-t">{q.text.replace(/\s+/g, " ")}</span>
               {q.note ? <span className="rd-quote-n">{q.note}</span> : <span className="rd-quote-add">Notiz</span>}
@@ -680,6 +680,20 @@ export function Composer({
       {slashOpen && <SlashMenu id={`${cid}-slash`} rows={slashRows} sel={slashSel} onHover={setSlashAt} onPick={pickSlash} />}
       {clip && clipOpen && <ClipPicker api={clip} canFiles={!!onFiles} onClose={() => (setClipOpen(false), ref.current?.focus())} onText={insert} onFiles={takeFiles} />}
       <div className={cx("rd-pill", lift && "lift", dict.rec && "rec", stacked && "stack", pillClass)}>
+        {quotes.some((q) => q.chip) && (
+          <div className="rd-qchips" aria-label="Übernommen in die nächste Nachricht">
+            {quotes.filter((q) => q.chip).map((q) => (
+              <span key={q.id} className="rd-qchip" title={`${q.source}\n\n${q.text}`}>
+                <Icon name="quote" size={12} />
+                <span className="rd-qchip-s">{q.source}</span>
+                <span className="rd-qchip-t">{q.text.replace(/\s+/g, " ")}</span>
+                <button type="button" aria-label="Zitat entfernen" onClick={() => removeQuote(q.id)}>
+                  <Icon name="x" size={10} />
+                </button>
+              </span>
+            ))}
+          </div>
+        )}
         {stacked ? (
           <>
             {field}

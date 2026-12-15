@@ -298,6 +298,12 @@ async function load(sid: string, profile: string) {
   set(sid, (c) => ({ profile, msgs: withNotes(shown, notes, hidden) as ChatMsg[], state: questions.length ? "needs-you" : r.running ? "running" : "idle", status: r.running ? "denkt nach" : null, error: null, questions, startedAt: r.running ? (c.startedAt ?? Date.now()) : null }));
 }
 
+/** Reads an open chat's stored turns again (a side question whose first turn was not stored yet when it opened). */
+export function reloadChat(sid: string) {
+  const c = chats.get(sid);
+  if (c) load(sid, c.profile).catch(() => {});
+}
+
 /** Opens a session's chat (once); the hook re-renders on every change. */
 export function useChat(sid: string | null, profile = "default"): Chat | null {
   const v = useSyncExternalStore(

@@ -7,7 +7,7 @@ import { gatewayClient, type GwEvent } from "../hermes/client.ts";
 import { DEFAULT_PROFILE } from "../hermes/runtime.ts";
 import { stripNote } from "../hermes/note.ts";
 import { fileRef } from "../../web/src/lib/fileref.ts";
-import { BTW_ASK, BTW_MARK } from "../../web/src/lib/btw.ts";
+import { btwFrame } from "../../web/src/lib/btw.ts";
 import { isPlaceholder } from "./titles.ts";
 import { sessionKey, type Harness, type SessionRecord, type StartRequest, type Upload } from "./types.ts";
 import { publish } from "../core/live.ts";
@@ -56,13 +56,7 @@ export function historyPrompt(msgs: { role: "user" | "assistant"; text: string }
     lines.unshift(t.length > max - size ? "… " + t.slice(-(max - size)) : t);
     size += t.length;
   }
-  return [
-    `${BTW_MARK} „${title}“, Jeff-App] Die Hauptsession arbeitet gerade weiter. Hier ist ihr Verlauf bis jetzt. Beantworte nur die Frage am Ende; diese Nebenfrage schreibt nichts in die Hauptsession.`,
-    "--- Verlauf ---",
-    lines.join("\n\n") || "(noch kein Verlauf)",
-    BTW_ASK,
-    question,
-  ].join("\n\n");
+  return btwFrame(title, question, lines.join("\n\n"));
 }
 
 export class HermesHarness implements Harness {
@@ -270,7 +264,9 @@ export class HermesHarness implements Harness {
     // A /branch is a full copy to keep working in: only Hermes' own copy will do.
     if (busy && !o.side) throw new Error("Die Session arbeitet gerade. Abzweigen geht, sobald sie fertig ist.");
     let rt: string;
-    let text = o.prompt ?? "";
+    // Branched or not, the first turn says what it is (the agent is not the main session) and marks where the
+    // side question's own chat starts (web/src/lib/btw.ts forkSlice).
+    let text = o.prompt?.trim() ? (o.side ? btwFrame(o.from ?? o.title, o.prompt.trim()) : o.prompt) : "";
     if (child) {
       const c = await gw.rpc<any>("session.resume", { session_id: child });
       rt = String(c.session_id ?? child);

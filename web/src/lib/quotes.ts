@@ -6,16 +6,17 @@ import { useSyncExternalStore } from "react";
 
 /** `to`: the composer it belongs to (the one nearest the message, data-cid), "" = any. */
 /** `note`: what Alex says about this quote (goes right under it). */
-export type Quote = { id: string; text: string; source: string; to: string; note?: string };
+/** `chip`: taken over whole (a side question's answer): a small chip inside the composer, not a card above it. */
+export type Quote = { id: string; text: string; source: string; to: string; note?: string; chip?: boolean };
 
 let quotes: Quote[] = [];
 const subs = new Set<() => void>();
 const emit = () => subs.forEach((f) => f());
 
-export function addQuote(text: string, source: string, to = "", note = "") {
+export function addQuote(text: string, source: string, to = "", note = "", chip = false) {
   const t = text.replace(/ /g, " ").replace(/[ \t]+\n/g, "\n").replace(/\n{3,}/g, "\n\n").trim();
   if (!t || quotes.some((q) => q.text === t && q.source === source)) return;
-  quotes = [...quotes, { id: Math.random().toString(36).slice(2, 10), text: t.slice(0, 8000), source, to, ...(note.trim() ? { note: note.trim() } : {}) }];
+  quotes = [...quotes, { id: Math.random().toString(36).slice(2, 10), text: t.slice(0, 8000), source, to, ...(note.trim() ? { note: note.trim() } : {}), ...(chip ? { chip: true } : {}) }];
   emit();
 }
 export const removeQuote = (id: string) => ((quotes = quotes.filter((q) => q.id !== id)), emit());

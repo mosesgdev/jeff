@@ -65,18 +65,37 @@ func btwQuote(_ answer: String, title: String) -> String {
   "Aus Nebenfrage „\(title)“:\n" + answer.trimmingCharacters(in: .whitespacesAndNewlines).split(separator: "\n", omittingEmptySubsequences: false).map { "> " + $0 }.joined(separator: "\n") + "\n\n"
 }
 
-/// From the side question's own first message on (before it: the history copied from the session); a first
-/// message that carries the history as text shows only the question.
-func fromFork(_ lines: [ChatLine], _ q: String?) -> [ChatLine] {
-  let mark = "[Nebenfrage aus der Session", ask = "--- Frage ---"
-  let out = lines.map { l -> ChatLine in
-    guard l.role == .me, l.text.hasPrefix(mark), let r = l.text.range(of: ask, options: .backwards) else { return l }
-    return ChatLine(id: l.id, role: l.role, text: String(l.text[r.upperBound...]).trimmingCharacters(in: .whitespacesAndNewlines))
+/// The side question's first turn carries a fixed frame (web/src/lib/btw.ts): the mark first, the question after
+/// "--- Frage ---". Shown is only the question.
+enum BtwFrame {
+  static let mark = "[Nebenfrage aus der Session"
+  static let ask = "--- Frage ---"
+  static let note = "\n\n[Jeff · App]\n"
+  static func question(_ text: String) -> String {
+    let t = text.components(separatedBy: note)[0]
+    guard t.hasPrefix(mark), let r = t.range(of: ask, options: .backwards) else { return t }
+    return String(t[r.upperBound...]).trimmingCharacters(in: .whitespacesAndNewlines)
   }
-  guard let q, !q.isEmpty else { return out }
-  let head = String(q.trimmingCharacters(in: .whitespacesAndNewlines).prefix(60))
-  if let i = out.indices.first(where: { out[$0].role == .me && (out[$0].text.hasPrefix(head) || lines[$0].text.hasPrefix(mark)) }) { return Array(out[i...]) }
-  return out
+  /// Index of the side question's first turn: the last framed user turn; for side questions from before the
+  /// frame, the last user turn that is exactly the question. nil = not stored yet.
+  static func start(_ texts: [(me: Bool, text: String)], _ q: String?) -> Int? {
+    if let i = texts.lastIndex(where: { $0.me && $0.text.hasPrefix(mark) }) { return i }
+    let q = q?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+    guard !q.isEmpty else { return nil }
+    return texts.lastIndex(where: { $0.me && $0.text.components(separatedBy: note)[0].trimmingCharacters(in: .whitespacesAndNewlines) == q })
+  }
+}
+
+/// The side question's own chat, never anything of the session it came from. Until its first turn is stored,
+/// only the question (pending: the caller shows "Denkt nach").
+func fromFork(_ lines: [ChatLine], _ q: String?) -> (lines: [ChatLine], pending: Bool) {
+  guard let i = BtwFrame.start(lines.map { ($0.role == .me, $0.text) }, q) else {
+    let t = q?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+    return (t.isEmpty ? [] : [ChatLine(id: "btw-question", role: .me, text: t)], true)
+  }
+  var out = Array(lines[i...])
+  out[0] = ChatLine(id: out[0].id, role: .me, text: BtwFrame.question(out[0].text), images: out[0].images, files: out[0].files)
+  return (out, false)
 }
 
 /// The side question's sheet: head (btw, title, close), one grey line what it knows, then its chat with the
@@ -132,8 +151,9 @@ struct BtwSheet: View {
 
   /// A Hermes side question: the same transcript as every session, from its question on.
   @ViewBuilder private func hermes(_ s: Session) -> some View {
-    let shown = fromFork(lines ?? [], s.forkQuestion)
-    Transcript(lines: shown, working: busy || s.state == .running, waiting: s.state == .waiting ? s : nil, error: error, activity: store.activity[s.id], sessionId: s.id, after: { i, text in
+    let fork = fromFork(lines ?? [], s.forkQuestion)
+    let shown = fork.lines
+    Transcript(lines: shown, working: busy || s.state == .running || fork.pending, waiting: s.state == .waiting ? s : nil, error: error, activity: store.activity[s.id], sessionId: s.id, after: { i, text in
       // Under each finished answer (not the one still being written).
       AnyView(Group {
         if !(s.state == .running && i == shown.count - 1) {

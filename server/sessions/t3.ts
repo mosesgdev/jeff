@@ -7,6 +7,7 @@ import { isAbsolute, join } from "node:path";
 import { ROOT, type T3Host } from "../core/config.ts";
 import type { SecretAnswer, SessionAct } from "../../agent/types.ts";
 import { isPlaceholder } from "./titles.ts";
+import { btwFrame } from "../../web/src/lib/btw.ts";
 import type { Harness, SessionRecord, SessionState, StartRequest, Upload } from "./types.ts";
 
 /** A T3 project folder, short: the repository's name; T3's scratch folder is "Kein Projekt". */
@@ -205,7 +206,7 @@ export class T3Harness implements Harness {
   /** /btw and /branch through T3's own fork (the agent dispatches `thread.fork`; `side` = a side chat, as T3's
    *  "Side chat" button makes it), then `prompt` as the new thread's first message. T3 copies the thread
    *  itself; the original gets nothing. */
-  async branch(native: string, o: { title: string; prompt?: string; side: boolean; area: string | null }, update: (native: string, patch: Partial<SessionRecord>) => void) {
+  async branch(native: string, o: { title: string; prompt?: string; side: boolean; area: string | null; from?: string }, update: (native: string, patch: Partial<SessionRecord>) => void) {
     this.update = update;
     const d = await this.post("/fork", { id: native, side: o.side, title: o.title });
     const id = typeof d.id === "string" ? d.id : "";
@@ -213,7 +214,7 @@ export class T3Harness implements Harness {
     this.known.add(id);
     // Jeff named it already (from the question): no "Side chat" renaming.
     this.named.add(id);
-    if (o.prompt?.trim()) await this.post("/send", { id, text: o.prompt });
+    if (o.prompt?.trim()) await this.post("/send", { id, text: o.side ? btwFrame(o.from ?? o.title, o.prompt.trim()) : o.prompt });
     return { native: id, copied: true };
   }
 
