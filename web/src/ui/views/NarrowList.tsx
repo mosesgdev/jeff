@@ -10,6 +10,7 @@ import { kindOf, ownKind, rank, wordOf, type HomeKind } from "../../lib/homeStat
 import { activeOf, btwTitle } from "../../lib/sessionOrder.ts";
 import type { Session } from "../../lib/sessions.ts";
 import { Spinner } from "../ui.tsx";
+import { Clip } from "../Clip.tsx";
 
 export type NarrowGroup = { key: string; name: string | null; sessions: Session[] };
 
@@ -54,7 +55,7 @@ export function NarrowList({ groups, all, open, onOpen, onMenu, tip }: { groups:
       <div key={s.id} className={"nl-row" + (kid ? " kid" : "") + (kind.k === "need" ? " w" : "") + (s.id === open ? " on" : "")}>
         <button type="button" className="nl-main" aria-current={s.id === open || undefined} onClick={() => onOpen(s.id)} onContextMenu={(e) => onMenu(e, s)} title={tip(t.title, activeOf(s))}>
           {t.btw && <span className="rd-btw-tag">btw</span>}
-          <span className="nl-t">{t.title}</span>
+          <Clip className="nl-t" text={t.title} />
         </button>
         {extra}
         <Mark kind={kind} />

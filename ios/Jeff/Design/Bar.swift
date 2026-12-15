@@ -54,6 +54,9 @@ struct RootHeader: View {
         .accessibilityLabel("Einstellungen")
     }
     .padding(.horizontal, T.pad).padding(.top, 4).padding(.bottom, 8)
+    // What scrolls under the floating head fades into the ground (status bar and buttons stay readable), as on
+    // every overview (OverviewBar).
+    .background(alignment: .top) { TopFade(height: 156, solid: 0.72, blur: false).ignoresSafeArea(edges: .top).offset(y: -56) }
   }
 }
 
@@ -184,6 +187,10 @@ struct BottomBar: View {
       .accessibilityLabel(nav.tab == 0 && nav.area != nil ? "Neue Session in \(store.area(nav.area)?.label ?? "diesem Bereich")" : "Frag Jeff")
     }
     .padding(.horizontal, T.pad).padding(.bottom, 4)
+    // What scrolls under the floating tab bar fades into the ground, so no line shows half-readable through the glass.
+    .background(alignment: .bottom) {
+      TopFade(height: 130, solid: 0.55, blur: false).rotationEffect(.degrees(180)).ignoresSafeArea(edges: .bottom).offset(y: 34)
+    }
   }
 }
 

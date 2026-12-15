@@ -441,7 +441,7 @@ export function Bereich({ area, areas, sessions, agent, fromEingang, onSession, 
       )}
       <p className={overview && !narrow ? "jh-sub" : undefined} style={{ fontSize: 13, color: "var(--ink3)", marginTop: 8 }}>{sub}</p>
       {narrow ? (
-        <div className="rd-bscroll">
+        <div className="rd-bscroll nl-scroll">
           <NarrowList groups={narrowGroups} all={sessions} open={open} onOpen={onSession} onMenu={(e, s) => ctx.show(e, menu(s))} tip={activeTip} />
         </div>
       ) : (

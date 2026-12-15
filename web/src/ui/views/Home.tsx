@@ -5,6 +5,7 @@ import { Fragment, useState } from "react";
 import { countParts, ownKind, visibleRows, wordOf, type HomeGroup, type HomeKind, type HomeRow } from "../../lib/homeStatus.ts";
 import type { Session } from "../../lib/sessions.ts";
 import { Icon } from "../ui.tsx";
+import { Clip } from "../Clip.tsx";
 import { activeOf, isT3, since } from "./Bereich.tsx";
 import { btwTitle } from "../../lib/sessionOrder.ts";
 
@@ -35,9 +36,7 @@ function Row({ r, open, onOpen, onMenu }: { r: HomeRow; open?: string | null; on
   return (
     <Fragment>
       <button type="button" className={"jh-row" + (kind.k === "need" ? " w" : "") + (s.id === open ? " on" : "")} aria-current={s.id === open || undefined} onClick={() => onOpen(s.id)} onContextMenu={(e) => onMenu(e, s)}>
-        <span className="jh-t" title={s.title}>
-          {s.title}
-        </span>
+        <Clip className="jh-t" title={s.title} text={s.title} />
         <HomeStatus kind={kind} />
         <Time ms={activeOf(s)} />
       </button>
