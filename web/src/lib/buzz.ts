@@ -28,6 +28,9 @@ export const buzzSend = (c: string, channel: string, text: string, root?: string
 /** Uploads a file to the relay as Alex; it goes into the next message (buzzSend's files). `onSent` fires once
  *  Jeff has all the bytes: from then on the server checks the codecs, converts video/audio Buzz does not take,
  *  and hands it on to Buzz. XHR rather than fetch, because only XHR reports the end of the request body. */
+/** Videos above this are made smaller on the server before they go to Buzz (server/buzz/transcode.ts BUZZ_TARGET_BYTES). */
+export const BUZZ_SHRINK_ABOVE = Math.floor(100 * 1024 * 1024 * 0.95);
+export const buzzWillShrink = (f: Blob, name = "") => (f.type.startsWith("video/") || /\.(mp4|m4v|mov|webm|mkv|avi)$/i.test(name)) && f.size > BUZZ_SHRINK_ABOVE;
 export function buzzUpload(c: string, f: Blob, name: string, onSent?: () => void): Promise<BuzzFile> {
   const q = new URLSearchParams({ name: name || "datei", type: f.type || "application/octet-stream" });
   return new Promise((resolve, reject) => {
