@@ -247,13 +247,16 @@ a settings form. The channel is for reading; sessions never post there (see "Ses
   `web/src/lib/homeStatus.ts` (iPhone: `ios/Jeff/Core/HomeStatus.swift`), Alex 15 Dec:
   **"Braucht dich" only for what really waits for Alex**: `waiting` (Freigabe, T3 question, secret), an
   answer that ends in a question with choices (Frage), a fresh failure (Blockiert, two days, as in the
-  Eingang). **`replied` is "neu", never "braucht dich"**: a grey ✓ Fertig until Alex opens the session
-  (`seenAt`, `POST /api/sessions/:id/seen`) or closes it. A child that waits makes its parent "braucht dich",
+  Eingang). **`replied` is "neu", never "braucht dich"**: a grey ✓ Fertig, counted in "N neu", until Alex opens
+  the session (`seenAt`, `POST /api/sessions/:id/seen`). **Opening only takes away "neu"; only Erledigt removes**
+  (Alex, 15 Dec): an opened session stays in its group as "gesehen" (grey ✓ Fertig, quieter title, after the new
+  ones, not in "N neu") until Erledigt (`closedAt`), Archivieren, or seven days without activity (`SEEN_MAX_MS`).
+  Sessions that vanished after a visit read as done; never build that back. A child that waits makes its parent "braucht dich",
   a running child makes it "läuft". No guessing from text (a "?" in the last paragraph is not a question).
   A session is never left as "Hermes-Session": one Jeff adopts without a title is named from its first user line,
   else "zu „<first child>“", else its failure in short with the start date (`fillTitle`, server/sessions).
 - **Jeff's main view (⌘J, `#jeff`) is grouped by Bereich** (Alex, 15 Dec, "Variante C"): per Bereich only
-  what needs him, runs or is new, at most five rows, then "N weitere in …" (the Bereich page). Its context
+  what needs him, runs, is new or was opened and not closed, at most five rows, then "N weitere in …" (the Bereich page). Its context
   column keeps Eingang, Termine and Crons in sight; Offen in /ops, Notizen, Jeff merkt sich, Zuletzt getan
   and Skills fold into "Mehr".
 - **Nothing leaves Jeff by itself.** No session content, summary or answer is published to a shared

@@ -150,13 +150,13 @@ struct StatusLabel: View {
     if let kind { return kind }
     let o = HomeStatus.own(session)
     // A seen answer is still "Fertig", a closed one "Erledigt", an old failure "Fehlgeschlagen".
-    if o == .off { return session.state == .replied ? .neu : .off }
+    if o == .off { return session.state == .replied ? .seen : .off }
     return o
   }
   private var word: String { k == .off && session.state == .failed ? "Fehlgeschlagen" : k.word }
   private var symbol: String {
     switch k {
-    case .neu, .off: session.state == .failed ? "xmark.circle" : "checkmark.circle"
+    case .neu, .seen, .off: session.state == .failed ? "xmark.circle" : "checkmark.circle"
     default: "circle"
     }
   }
@@ -164,7 +164,7 @@ struct StatusLabel: View {
   private var color: Color {
     switch k {
     case .need: T.blue
-    case .run, .neu: T.ink2
+    case .run, .neu, .seen: T.ink2
     case .rest, .off: session.state == .failed ? T.red : T.ink3
     }
   }

@@ -1,21 +1,23 @@
 // What a session means for Alex, from its data alone: the iPhone's copy of web/src/lib/homeStatus.ts (same rules,
 // same words; PRODUCT.md §8). "Braucht dich" only for what really waits (Freigabe, Frage, Blockiert, else
-// "Braucht dich"); replied = "neu" until Alex opens it (seenAt); a waiting child makes its parent "braucht dich",
-// a running child makes it "läuft".
+// "Braucht dich"); replied = "neu" until Alex opens it (seenAt), then "gesehen"; a waiting child makes its parent
+// "braucht dich", a running child makes it "läuft".
+// RULE (Alex, 15 Dec): opening only takes away "neu"; only Erledigt (closedAt), Archivieren or age (seenMax) take a
+// session off Home. Opened ≠ done: sessions that vanished after a visit read as "erledigt". Don't build it back.
 import Foundation
 
 enum NeedKind: String, Sendable { case freigabe, frage, blockiert, wartet }
 
 enum HomeKind: Equatable, Sendable {
-  case need(NeedKind), run, neu, rest, off
+  case need(NeedKind), run, neu, seen, rest, off
   var rank: Int {
-    switch self { case .need: 0; case .run: 1; case .neu: 2; case .rest: 3; case .off: 4 }
+    switch self { case .need: 0; case .run: 1; case .neu: 2; case .seen: 3; case .rest: 4; case .off: 5 }
   }
   var word: String {
     switch self {
     case .need(let k): ["freigabe": "Freigabe", "frage": "Frage", "blockiert": "Blockiert", "wartet": "Braucht dich"][k.rawValue]!
     case .run: "arbeitet"
-    case .neu: "Fertig"
+    case .neu, .seen: "Fertig"
     case .rest: "Bereit"
     case .off: "Erledigt"
     }
@@ -30,6 +32,8 @@ struct HomeGroup: Identifiable, Sendable {
   let name: String
   var rows: [HomeRow] = []
   var need = 0, blocked = 0, run = 0, neu = 0
+  /// Seen answers: rows of the group (they count for the five rows and "N weitere"), never in "N neu".
+  var seen = 0
   var last: Double = 0
   /// "1 braucht dich · 1 blockiert · 3 laufen · 6 neu" (blue: the first two).
   var parts: [(text: String, blue: Bool)] { HomeStatus.parts(need: need, blocked: blocked, run: run, neu: neu) }
@@ -38,6 +42,9 @@ struct HomeGroup: Identifiable, Sendable {
 enum HomeStatus {
   /// A failure counts as "blockiert" for two days (the Eingang's rule).
   static let failFresh: Double = 2 * 86_400_000
+  /// A seen answer with no activity for seven days leaves Home (age is the only way out besides Erledigt and
+  /// Archivieren; opening never is). Same value as the web's SEEN_MAX_MS.
+  static let seenMax: Double = 7 * 86_400_000
   static func now() -> Double { Date().timeIntervalSince1970 * 1000 }
   static func changedAt(_ s: Session) -> Double { s.stateAt ?? s.updatedAt }
   static func activeOf(_ s: Session) -> Double { s.activeAt ?? s.stateAt ?? s.updatedAt }
@@ -63,7 +70,10 @@ enum HomeStatus {
       return .need(.wartet)
     case .replied:
       if !(s.ask?.options ?? []).isEmpty { return .need(.frage) }
-      return isNew(s) ? .neu : .off
+      if s.closedAt != nil { return .off }
+      if isNew(s) { return .neu }
+      // Opened: it stays (grey, after the new ones) until Erledigt, Archivieren or a week without activity.
+      return now - activeOf(s) < seenMax ? .seen : .off
     case .failed:
       return s.closedAt == nil && now - changedAt(s) < failFresh ? .need(.blockiert) : .off
     case .running: return .run
@@ -90,7 +100,7 @@ enum HomeStatus {
     return out
   }
 
-  /// One group per Bereich with what needs Alex, runs or is new; children under their parent (only waiting or
+  /// One group per Bereich with what needs Alex, runs, is new or was opened and not closed (after neu); children under their parent (only waiting or
   /// running ones). Groups with something waiting first, then by last activity.
   static func groups(_ sessions: [Session], areas: [Area], now: Double = now()) -> [HomeGroup] {
     let byId = Dictionary(sessions.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
@@ -113,13 +123,14 @@ enum HomeStatus {
         case .need(let n): if n == .blockiert { g.blocked += 1 } else { g.need += 1 }
         case .run: g.run += 1
         case .neu: g.neu += 1
+        case .seen: g.seen += 1
         default: break
         }
       }
       g.last = max(g.last, activeOf(s), kids.map(activeOf).max() ?? 0)
       groups[id] = g
     }
-    var list = groups.values.filter { $0.need + $0.blocked + $0.run + $0.neu > 0 }
+    var list = groups.values.filter { $0.need + $0.blocked + $0.run + $0.neu + $0.seen > 0 }
     let lastOf = { (s: Session) in lastActive(s, kids: kidsOf[s.id] ?? []) }
     for i in list.indices { list[i].rows.sort { ($0.kind.rank, -lastOf($0.session)) < ($1.kind.rank, -lastOf($1.session)) } }
     return list.sorted { a, b in

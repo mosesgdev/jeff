@@ -2762,6 +2762,13 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
 .rd .jh-row.w .jh-t {
   font-weight: 600;
 }
+/* opened and not closed: stays, quieter than a new answer (homeStatus.ts "Gesehen") */
+.rd .jh-row.seen .jh-t {
+  color: var(--ink2);
+}
+.rd .jh-row .jh-t {
+  transition: color var(--d1) var(--ease);
+}
 .rd .jh-s {
   flex: none;
   display: flex;

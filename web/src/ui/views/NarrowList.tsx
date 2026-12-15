@@ -1,9 +1,9 @@
 // The narrow session list beside an open session (Split.tsx, .rd-split-l), Alex 15 Dec: the same order and status
 // logic as Jeff's main view (lib/homeStatus.ts), but dense. Groups (Bereiche on Jeff's page, projects in a
 // Bereich) with a small head; every row one line (CSS ellipsis, full title in the tooltip), 32px; at the end only
-// a mark: blue dot = braucht dich, ring = läuft, small grey dot = neu, no words. Children: only waiting or running
+// a mark: blue dot = braucht dich, ring = läuft, small grey dot = neu, nothing for an opened one, no words. Children: only waiting or running
 // ones show (indented, 13px); finished ones fold into "+N" at their parent. The open session always shows, with
-// all its children. What is done (or already read) is one line "N erledigt" at the end. DESIGN.md "Sessionliste
+// all its children. What is done (Erledigt, archived, old) is one line "N erledigt" at the end; opening alone never moves a session there. DESIGN.md "Sessionliste
 // schmal".
 import { Fragment, useState } from "react";
 import { kindOf, ownKind, rank, wordOf, type HomeKind } from "../../lib/homeStatus.ts";
@@ -15,7 +15,7 @@ import { Clip } from "../Clip.tsx";
 export type NarrowGroup = { key: string; name: string | null; sessions: Session[] };
 
 function Mark({ kind }: { kind: HomeKind }) {
-  if (kind.k === "off" || kind.k === "rest") return <span className="nl-mark" aria-hidden />;
+  if (kind.k === "off" || kind.k === "rest" || kind.k === "seen") return <span className="nl-mark" aria-hidden />;
   const word = kind.k === "neu" ? "neu" : wordOf(kind);
   return (
     <span className={"nl-mark " + kind.k} role="img" aria-label={word}>

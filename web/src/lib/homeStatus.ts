@@ -6,8 +6,11 @@
 //   wait), an answer that ends in a question with choices (`ask.options`, the Eingang shows it as a decision
 //   card), or a fresh failure (Blockiert, as in the Eingang: not closed, at most two days old).
 // - Läuft: `running`.
-// - Neu: `replied` that Alex has not opened since it answered (`seenAt` < `stateAt`). Opening or "Erledigt"
-//   takes it out. A replied session is never "braucht dich" by itself.
+// - Neu: `replied` that Alex has not opened since it answered (`seenAt` < `stateAt`). A replied session is never
+//   "braucht dich" by itself.
+// - Gesehen: `replied` that Alex has opened. RULE (Alex, 15 Dec): opening only takes away "neu"; only Erledigt
+//   (closedAt), Archivieren or age (SEEN_MAX_MS) take a session off the main view, the narrow list and the
+//   iPhone. Opened ≠ done: Alex read sessions that vanished after a visit as "erledigt". Don't build it back.
 // - Orchestrator rule: a child that waits makes its parent "braucht dich", a child that runs makes it "läuft".
 // - Counts ("3 laufen") are the rows that show that word, child rows included.
 import type { Session } from "./sessions.ts";
@@ -15,17 +18,23 @@ import { byActivity, lastActive } from "./sessionOrder.ts";
 
 /** Which kind of "braucht dich": the word the row shows. `wartet` when the data says no more. */
 export type NeedKind = "freigabe" | "frage" | "blockiert" | "wartet";
-export type HomeKind = { k: "need"; need: NeedKind } | { k: "run" } | { k: "neu" } | { k: "rest" } | { k: "off" };
+export type HomeKind = { k: "need"; need: NeedKind } | { k: "run" } | { k: "neu" } | { k: "seen" } | { k: "rest" } | { k: "off" };
 
 /** A failure counts as "blockiert" for two days (the Eingang's rule, web/src/ui/eingang/model.ts). */
 export const FAIL_FRESH_MS = 2 * 86_400_000;
 
+/** A seen answer with no activity for seven days leaves the main view (age is the only way out besides Erledigt
+ *  and Archivieren; opening never is). The iPhone uses the same value (HomeStatus.seenMax). */
+export const SEEN_MAX_MS = 7 * 86_400_000;
+
 const changedAt = (s: Session) => s.stateAt ?? s.updatedAt;
+const activeOf = (s: Session) => s.activeAt ?? s.stateAt ?? s.updatedAt;
 
 /** Replied and not opened since. */
 export const isNew = (s: Session) => s.state === "replied" && (s.seenAt ?? 0) < changedAt(s);
 
-/** The session on its own (no children). `off`: not on the main view (closed, seen, old failure, archived). */
+/** The session on its own (no children). `off`: not on the main view (closed, archived, old failure, a seen
+ *  answer without activity for SEEN_MAX_MS). Opening alone never makes it `off`. */
 export function ownKind(s: Session, now = Date.now()): HomeKind {
   if (s.archived) return { k: "off" };
   // A side question (/btw, a T3 side chat) never needs Alex: it only shows while it runs.
@@ -40,7 +49,10 @@ export function ownKind(s: Session, now = Date.now()): HomeKind {
     case "replied":
       // An answer that ends with lettered choices is a question Alex answers (the Eingang's decision card).
       if (s.ask?.options?.length) return { k: "need", need: "frage" };
-      return isNew(s) ? { k: "neu" } : { k: "off" };
+      if (s.closedAt) return { k: "off" };
+      if (isNew(s)) return { k: "neu" };
+      // Opened: it stays (grey, after the new ones) until Erledigt, Archivieren or a week without activity.
+      return now - activeOf(s) < SEEN_MAX_MS ? { k: "seen" } : { k: "off" };
     case "failed":
       return !s.closedAt && now - changedAt(s) < FAIL_FRESH_MS ? { k: "need", need: "blockiert" } : { k: "off" };
     case "running":
@@ -64,14 +76,14 @@ export function kindOf(s: Session, kids: Session[] = [], now = Date.now()): Home
   return own;
 }
 
-export const rank = (k: HomeKind) => ({ need: 0, run: 1, neu: 2, rest: 3, off: 4 })[k.k];
+export const rank = (k: HomeKind) => ({ need: 0, run: 1, neu: 2, seen: 3, rest: 4, off: 5 })[k.k];
 export const isNeed = (k: HomeKind) => k.k === "need";
 
 /** The status word in a row. */
 export function wordOf(k: HomeKind): string {
   if (k.k === "need") return { freigabe: "Freigabe", frage: "Frage", blockiert: "Blockiert", wartet: "Braucht dich" }[k.need];
   if (k.k === "run") return "arbeitet";
-  if (k.k === "neu") return "Fertig";
+  if (k.k === "neu" || k.k === "seen") return "Fertig";
   if (k.k === "rest") return "Bereit";
   return "Erledigt";
 }
@@ -86,14 +98,14 @@ export type HomeGroup = {
   blocked: number;
   run: number;
   neu: number;
+  /** Seen answers: rows of the group (they count for the five rows and "N weitere"), never in "N neu". */
+  seen: number;
   last: number;
 };
 
-const activeOf = (s: Session) => s.activeAt ?? s.stateAt ?? s.updatedAt;
-
-/** Jeff's main view: one group per Bereich with what needs Alex, runs or is new. Children sit under their parent
+/** Jeff's main view: one group per Bereich with what needs Alex, runs, is new or was opened and not closed. Children sit under their parent
  *  (not as rows of their own); a group without such a session is left out. Groups with something waiting first,
- *  then by last activity. Rows: braucht dich → läuft → neu → rest, each newest first. */
+ *  then by last activity. Rows: braucht dich → läuft → neu → gesehen → rest, each newest first. */
 export function homeGroups(sessions: Session[], areas: { id: string; name: string }[], now = Date.now()): HomeGroup[] {
   const byId = new Map(sessions.map((s) => [s.id, s]));
   const known = new Set(areas.map((a) => a.id));
@@ -108,7 +120,7 @@ export function homeGroups(sessions: Session[], areas: { id: string; name: strin
     const kind = kindOf(s, kids, now);
     if (kind.k === "off") continue;
     const id = s.area && known.has(s.area) ? s.area : "";
-    const g = groups.get(id) ?? { id, name: id ? areas.find((a) => a.id === id)!.name : "Ohne Bereich", rows: [], need: 0, blocked: 0, run: 0, neu: 0, last: 0 };
+    const g = groups.get(id) ?? { id, name: id ? areas.find((a) => a.id === id)!.name : "Ohne Bereich", rows: [], need: 0, blocked: 0, run: 0, neu: 0, seen: 0, last: 0 };
     // Under a row: its children that wait or run. A child's answer already went to its parent (the orchestrator
     // reports it), so finished children stay on the Bereich page.
     const shown = kids.filter((k) => ["need", "run"].includes(ownKind(k, now).k));
@@ -119,11 +131,12 @@ export function homeGroups(sessions: Session[], areas: { id: string; name: strin
       if (k.k === "need") k.need === "blockiert" ? g.blocked++ : g.need++;
       else if (k.k === "run") g.run++;
       else if (k.k === "neu") g.neu++;
+      else if (k.k === "seen") g.seen++;
     }
     g.last = Math.max(g.last, activeOf(s), ...kids.map(activeOf));
     groups.set(id, g);
   }
-  const list = [...groups.values()].filter((g) => g.need + g.blocked + g.run + g.neu > 0);
+  const list = [...groups.values()].filter((g) => g.need + g.blocked + g.run + g.neu + g.seen > 0);
   // Within a rank newest activity first, a child's activity counting for its parent (lib/sessionOrder.ts).
   for (const g of list) g.rows.sort((a, b) => rank(a.kind) - rank(b.kind) || lastActive(b.s, kidsOf.get(b.s.id)) - lastActive(a.s, kidsOf.get(a.s.id)));
   return list.sort((a, b) => Number(b.need + b.blocked > 0) - Number(a.need + a.blocked > 0) || b.last - a.last);
