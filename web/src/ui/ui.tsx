@@ -14,7 +14,7 @@ import {
   MailReplyAll01Icon, ArrowTurnForwardIcon, PencilEdit02Icon, SparklesIcon, Upload01Icon, Image01Icon, MicOff01Icon, Call02Icon, HelpCircleIcon, CancelCircleIcon, CircleIcon, HandIcon,
 } from "@hugeicons/core-free-icons";
 import { liveStreams, record, startLive, stopLive, useLive } from "../lib/gptlive.ts";
-import { composerOf, dropOffer, editQuote, offerSender, quotesFor, replyToOffer, removeQuote, takeOffer, takeQuotes, useOffer, useQuotes, withQuotes } from "../lib/quotes.ts";
+import { composerOf, dropOffer, editQuote, offerSender, quotesFor, replyToOffer, removeQuote, setDraft, takeOffer, takeQuotes, useOffer, useQuotes, withQuotes } from "../lib/quotes.ts";
 import { clipToFile, shell, type ClipEntry, type ShellApi } from "../lib/api.ts";
 import { JAV } from "./jeffAvatar.ts";
 import { LOGO_NAME, LOGO_SVG } from "./logos.ts";
@@ -1184,7 +1184,16 @@ export function QuoteLayer() {
         <input
           ref={field}
           value={t}
-          onChange={(e) => setT(e.target.value)}
+          onChange={(e) => (setT(e.target.value), setDraft(e.target.value))}
+          // Something else taking the focus while Alex writes (a running session's composer or prompt
+          // mounting with autofocus) gets it back here, so his next keys still land in this field. A click
+          // outside closes the popover before this runs; leaving the window or tabbing within it does not count.
+          onBlur={(e) => {
+            const to = e.relatedTarget as HTMLElement | null;
+            if (!e.target.value.trim() || to?.closest(".rd-qpop") || !document.hasFocus()) return;
+            const el = e.target;
+            requestAnimationFrame(() => el.isConnected && document.activeElement !== el && !document.activeElement?.closest(".rd-qpop") && el.focus());
+          }}
           onKeyDown={(e) => {
             if (e.key === "Enter" && !e.nativeEvent.isComposing) (e.preventDefault(), e.metaKey || e.ctrlKey ? sendNow() : add());
             if (e.key === "Escape") (e.preventDefault(), dropOffer());
