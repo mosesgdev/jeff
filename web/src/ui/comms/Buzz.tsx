@@ -4,7 +4,7 @@
 // Everything Jeff posts goes out as Jeff, at once (no hold, no Rückgängig); a failed send puts the text
 // and files back into the composer.
 import { Fragment, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
-import { buzzMediaSrc, buzzChannel, buzzChannels, buzzDelete, buzzEdit, buzzFollow, buzzLink, buzzPeople, buzzReact, buzzRead, buzzSend, buzzStatus, buzzThread, buzzUpload, type BuzzFile, onBuzzMsg, onBuzzReact, type BuzzChannel, type BuzzMsg, type BuzzPerson, type BuzzStatus } from "../../lib/buzz.ts";
+import { buzzMediaSrc, buzzChannel, buzzChannels, buzzDelete, buzzEdit, buzzFollow, buzzLink, buzzPeople, buzzReact, buzzRead, buzzSend, buzzStatus, buzzThread, buzzUpload, buzzWillShrink, type BuzzFile, onBuzzMsg, onBuzzReact, type BuzzChannel, type BuzzMsg, type BuzzPerson, type BuzzStatus } from "../../lib/buzz.ts";
 import { onLive } from "../../lib/live.ts";
 import { inAnHour, remind, tomorrowNine, tonight, useReminders } from "../../lib/reminders.ts";
 import { startSession, useSessions } from "../../lib/sessions.ts";
@@ -550,7 +550,7 @@ function BuzzComposer({ c, ch, root, author, placeholder, send: go, place }: { c
   // Pictures and files: uploaded to the relay as Alex as soon as they are added (paperclip, paste, drop),
   // sent with the text. A local preview stands in for pictures while they upload.
   const [files, setFiles] = useState<(BuzzFile & { preview?: string })[]>([]);
-  const [busy, setBusy] = useState<{ name: string; preview?: string; av?: boolean; sent?: boolean }[]>([]);
+  const [busy, setBusy] = useState<{ name: string; preview?: string; av?: boolean; big?: boolean; sent?: boolean }[]>([]);
   const [err, setErr] = useState<string | null>(null);
   const fileIn = useRef<HTMLInputElement>(null);
   useEffect(() => setFiles([]), [key]);
@@ -559,7 +559,7 @@ function BuzzComposer({ c, ch, root, author, placeholder, send: go, place }: { c
     for (const f of list) {
       const name = f.name || (f.type.startsWith("image/") ? `Bild.${f.type.split("/")[1] || "png"}` : "datei");
       const preview = f.type.startsWith("image/") ? URL.createObjectURL(f) : undefined;
-      const b: { name: string; preview?: string; av?: boolean; sent?: boolean } = { name, preview, av: /^(video|audio)\//.test(f.type) };
+      const b: { name: string; preview?: string; av?: boolean; big?: boolean; sent?: boolean } = { name, preview, av: /^(video|audio)\//.test(f.type), big: buzzWillShrink(f, name) };
       setBusy((x) => [...x, b]);
       // Video and audio: once the bytes are on the server it may convert them to H.264/AAC (Buzz takes nothing else).
       buzzUpload(c, f, name, () => b.av && ((b.sent = true), setBusy((x) => [...x])))
@@ -640,7 +640,7 @@ function BuzzComposer({ c, ch, root, author, placeholder, send: go, place }: { c
                     </span>
                   ))}
                   {busy.map((b, k) => {
-                    const state = b.sent ? "wird umgewandelt, falls nötig …" : "lädt hoch …";
+                    const state = b.sent ? (b.big ? "wird verkleinert …" : "wird umgewandelt, falls nötig …") : "lädt hoch …";
                     return (
                       <span key={"u" + k} className={cx("rd-achip", b.preview && "img")} title={`${b.name} · ${state}`} style={b.preview ? { opacity: 0.5 } : undefined}>
                         {b.preview ? <img src={b.preview} alt="" /> : (<><Icon name="doc" size={13} /><span className="rd-tr">{b.name} · {state}</span></>)}

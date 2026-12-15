@@ -3,7 +3,13 @@
 import { route, need, HttpError } from "../core/http.ts";
 import { config } from "../core/config.ts";
 import { allCommunities, buzzStatus, community, UnsupportedMedia, type BuzzFile } from "./index.ts";
-import { findTool, forBuzz, isAV, MediaError, type Media } from "./transcode.ts";
+import { BUZZ_MAX_BYTES, findTool, isAV, MediaError, prepareFile, type MediaFile } from "./transcode.ts";
+import { createWriteStream } from "node:fs";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { once } from "node:events";
+import { finished } from "node:stream/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import * as nip19 from "nostr-tools/nip19";
 import { MEDIA_URL, buzzMediaRoutes } from "./media.ts";
 
@@ -19,6 +25,26 @@ const AV_EXT: Record<string, string> = {
   mp4: "video/mp4", m4v: "video/mp4", mov: "video/quicktime", webm: "video/webm", mkv: "video/x-matroska", avi: "video/x-msvideo",
   m4a: "audio/mp4", aac: "audio/aac", mp3: "audio/mpeg", ogg: "audio/ogg", opus: "audio/ogg", oga: "audio/ogg", wav: "audio/wav", flac: "audio/flac", caf: "audio/x-caf",
 };
+
+/** Hard cap for a video Jeff takes in (it gets made smaller before it goes to Buzz). */
+const MAX_VIDEO = 4 * 1024 * 1024 * 1024;
+
+/** A request body into `file`, chunk by chunk (never all in memory). 413 once it passes `max`. */
+export async function saveBody(body: AsyncIterable<Buffer>, file: string, max: number, tooBig: string): Promise<number> {
+  const out = createWriteStream(file);
+  let size = 0;
+  try {
+    for await (const ch of body) {
+      size += ch.length;
+      if (size > max) throw new HttpError(413, tooBig);
+      if (!out.write(ch)) await once(out, "drain");
+    }
+  } finally {
+    out.end();
+    await finished(out).catch(() => {});
+  }
+  return size;
+}
 
 export function buzzRoutes() {
   buzzMediaRoutes();
@@ -93,47 +119,46 @@ export function buzzRoutes() {
     return c.view(m);
   });
 
-  // A file for a message, uploaded to the relay as Alex: raw bytes in, what /send needs back.
+  // A file for a message, uploaded to the relay as Alex: raw bytes in, what /send needs back. The body is
+  // streamed into a temp file (a video may be gigabytes); a video over Buzz's limit is made smaller first.
   route("POST", "/api/buzz/:community/upload", async (req) => {
     const c = community(req.params.community);
-    const max = 100 * 1024 * 1024;
-    const chunks: Buffer[] = [];
-    let size = 0;
-    for await (const ch of req) {
-      size += (ch as Buffer).length;
-      if (size > max) throw new HttpError(413, "Datei zu groß (höchstens 100 MB)");
-      chunks.push(ch as Buffer);
-    }
-    if (!size) throw new HttpError(400, "leere Datei");
     const name = (req.query.get("name") ?? "datei").replace(/[\r\n]+/g, " ").slice(0, 120) || "datei";
     // The body comes as application/octet-stream (the guard allows raw uploads only so); the real type rides along.
     const q = req.query.get("type") ?? "";
     const ext = name.match(/\.([a-z0-9]{1,5})$/i)?.[1].toLowerCase() ?? "";
     // A browser sometimes sends no type for .opus/.mkv/.caf; known video/audio endings still get checked.
     const type = /^[\w.+-]+\/[\w.+-]+$/.test(q) && q !== "application/octet-stream" ? q : (AV_EXT[ext] ?? "application/octet-stream");
-    // Buzz takes H.264 video and AAC audio only: anything else is converted first (transcode.ts).
-    const prepare = async (m: Media, remux = false) => {
-      try {
-        return await forBuzz(m, { remux });
-      } catch (e: any) {
-        throw e instanceof MediaError ? new HttpError(422, e.message) : e;
-      }
-    };
+    const video = /^video\//i.test(type);
+    const dir = await mkdtemp(join(tmpdir(), "jeff-buzz-upload-"));
     try {
-      const m = await prepare({ data: Buffer.concat(chunks), type, name });
+      const src = join(dir, "in");
+      const size = await saveBody(req, src, video ? MAX_VIDEO : BUZZ_MAX_BYTES, video ? "Video zu groß (höchstens 4 GB)" : "Datei zu groß (höchstens 100 MB)");
+      if (!size) throw new HttpError(400, "leere Datei");
+      // Buzz takes H.264 video and AAC audio only, up to 100 MiB: anything else is converted first (transcode.ts).
+      const prepare = async (m: MediaFile, remux = false) => {
+        try {
+          return await prepareFile(m, dir, { remux });
+        } catch (e: any) {
+          throw e instanceof MediaError ? new HttpError(422, e.message) : e;
+        }
+      };
+      const send = async (m: MediaFile) => c.upload(await readFile(m.path), m.type, m.name);
+      const m = await prepare({ path: src, type, name });
       try {
-        return await c.upload(m.data, m.type, m.name);
+        return await send(m);
       } catch (e) {
         if (!(e instanceof UnsupportedMedia) || !isAV(m.type)) throw e;
         if (!findTool("ffmpeg") || !findTool("ffprobe")) throw new HttpError(415, `${e.message} Jeff konnte sie nicht umwandeln: ffmpeg fehlt auf dem Server.`);
         // Codecs fit but Buzz still says no (e.g. a .mov container): once more, remuxed into .mp4.
         if (/\/mp4$/.test(m.type)) throw e;
-        const r = await prepare(m, true);
-        return await c.upload(r.data, r.type, r.name);
+        return await send(await prepare(m, true));
       }
     } catch (e: any) {
       if (e instanceof HttpError) throw e;
       throw new HttpError(502, String(e?.message ?? e));
+    } finally {
+      await rm(dir, { recursive: true, force: true }).catch(() => {});
     }
   });
 
