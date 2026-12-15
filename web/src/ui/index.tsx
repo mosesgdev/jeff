@@ -60,6 +60,10 @@ const viewOfHash = (): View => {
   return (VIEWS.test(h) ? h : "eingang") as View;
 };
 
+// A fresh page shows no browser surface yet: no tab may stand over it. The shell hides them on every load
+// too; this covers a shell from before that rule. At load, so it is sent before any pane reports bounds.
+void shell()?.browser.setBounds(null);
+
 export default function App() {
   const [ws, setWs] = useState<JeffConfig | null>(null);
   const [err, setErr] = useState<string | null>(null);
