@@ -231,7 +231,6 @@ function BrowserPane({ url: start, sw, onUrl, onClose, onPopOut }: { url: string
     return () => {
       live = false;
       off();
-      sh.browser.setBounds(null);
       if (!keep.current) for (const id of own.current) void sh.browser.close(id);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -273,7 +272,15 @@ function BrowserPane({ url: start, sw, onUrl, onClose, onPopOut }: { url: string
       else send();
     };
     window.addEventListener(DRAG_EVENT, drag);
-    return () => (ro.disconnect(), t.forEach(clearTimeout), window.removeEventListener("resize", send), window.removeEventListener(DRAG_EVENT, drag));
+    // Hide here, in the layout cleanup, after the last send is impossible: before a page mounted in the same
+    // commit (the Browser page on "Im Browser öffnen") reports its own bounds in its layout effect.
+    return () => {
+      ro.disconnect();
+      t.forEach(clearTimeout);
+      window.removeEventListener("resize", send);
+      window.removeEventListener(DRAG_EVENT, drag);
+      sh.browser.setBounds(null);
+    };
   }, [!!sh]);
 
   if (!sh)

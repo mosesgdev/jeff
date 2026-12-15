@@ -4,7 +4,7 @@
 const { app, BaseWindow, WebContentsView, ipcMain, Menu, shell, Notification, nativeTheme, nativeImage, webContents } = require("electron");
 const fs = require("node:fs");
 const path = require("node:path");
-const { initBrowser, browserHandlers } = require("./browser.cjs");
+const { initBrowser, browserHandlers, watchAppPage } = require("./browser.cjs");
 const { startClipboard, clipboardHandlers, copiedFiles } = require("./clipboard.cjs");
 const { hexHandlers } = require("./hex.cjs");
 
@@ -41,6 +41,9 @@ function createWindow() {
   page.webContents.setWindowOpenHandler(({ url }) => (shell.openExternal(url), { action: "deny" }));
   page.webContents.loadURL(APP_URL + "/?shell=mac" + (process.env.JEFF_HASH ? "#" + process.env.JEFF_HASH : "")).catch(() => {});
   page.webContents.on("did-fail-load", () => setTimeout(() => page.webContents.loadURL(APP_URL + "/?shell=mac").catch(() => {}), 3000));
+  // A new app page (reload, deploy reload, ⌘R, crash) starts without any browser pane: hide the tabs, or the
+  // native view stays over the new page and takes its clicks. The old page never ran its cleanup.
+  watchAppPage(page.webContents);
   // A crashed or killed page leaves only the black window behind: load it again.
   page.webContents.on("render-process-gone", (_e, d) => {
     console.error("[jeff] page gone:", d.reason);

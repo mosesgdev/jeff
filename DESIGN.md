@@ -98,6 +98,10 @@ column gives way while a pane is open, the Bereich list folds away ("Liste zeige
 slims to a 380px column so the pane gets the rest (Alex, 6 Dec: "the browser takes up most of the page"); every
 divider drags, widths are kept, a double click resets; the pane's switcher (globe, terminal) sits at the start of its one
 toolbar row, the header icons only open a pane; Esc closes the pane in front (in the terminal Esc stays the shell's).
+The browser page itself is a native Chromium view laid over the app, not DOM: it is visible only while a
+BrowserPane (or the Browser page) is mounted and reports its box. Every load of the app page (reload, deploy,
+⌘R, crash) hides it in the shell; the tabs stay open (Alex, 15 Dec: a leftover view sat over the Eingang and
+could not be closed).
 The terminal opens on the machine the session runs on (T3 → MacBook, Hermes → Mini 1) in the folder it
 works in (`views/SessionPane.tsx`, `server/term`).
 

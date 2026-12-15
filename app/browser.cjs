@@ -8,7 +8,11 @@
 //  - restored tabs stay unloaded until opened,
 //  - hidden tabs move out of the window but keep their size (on macOS a hidden view still takes
 //    clicks inside its old bounds; a 0×0 size makes sites re-lay out on every return),
-//  - a plain Chrome user agent (Google and WhatsApp degrade "Electron").
+//  - a plain Chrome user agent (Google and WhatsApp degrade "Electron"),
+//  - RULE: a tab is visible only while a browser surface on the app page (the session's BrowserPane or the
+//    Browser page) is mounted and reporting bounds. Every load of the app page (reload, deploy reload, ⌘R,
+//    crash) calls hideAll() from main.cjs: an unmounted page never sends its cleanup, and a view left
+//    standing would cover the new page and take every click. Tabs stay open, they are only hidden.
 // Agent steps arrive from the server (browser.cmd) and run here; risky steps ask Alex first.
 const { WebContentsView, session, shell, dialog, app } = require("electron");
 const fs = require("node:fs");
@@ -139,6 +143,20 @@ function layout() {
   }
 }
 
+/** The app page (re)loads or crashed: nothing on it shows a tab any more. Tabs stay, only hidden. */
+function hideAll() {
+  bounds = null;
+  layout();
+}
+
+/** Wires the rule above to the app page: every new document and every crash hides the tabs. At the start of a
+ *  load (pre-commit) and again at the commit, in case the old page still reported bounds in between. */
+function watchAppPage(wc) {
+  wc.on("did-start-navigation", (d) => d.isMainFrame && !d.isSameDocument && hideAll());
+  wc.on("did-navigate", hideAll);
+  wc.on("render-process-gone", hideAll);
+}
+
 function load(t) {
   if (!t.view) makeView(t).webContents.loadURL(t.url).catch(() => {});
 }
@@ -265,4 +283,4 @@ function initBrowser(mainWin, send) {
   restore();
 }
 
-module.exports = { initBrowser, browserHandlers, toUrl, UA };
+module.exports = { initBrowser, browserHandlers, hideAll, watchAppPage, toUrl, UA, _test: { tabs: () => tabs, bounds: () => bounds } };
