@@ -10,8 +10,9 @@
 //                          (never logged; with vault the host also files the value in 1Password, see SessionsApi.vault)
 //   POST <base>/act        { id, type: settle | unsettle | archive | unarchive | visit | snooze, until? }
 //   POST <base>/stop       { id }
+//   POST <base>/fork       { id, side?, title? } -> { id } (a copy of the session; side = a side chat under it)
 import type { IncomingMessage, ServerResponse } from "node:http";
-import { splitId, type SecretAnswer, type SessionAdapter, type SessionSummary } from "./types.ts";
+import { sessionId, splitId, type SecretAnswer, type SessionAdapter, type SessionSummary } from "./types.ts";
 
 /** A secret card's answer from a request body, or null when it is not one. Errors never echo the value. */
 export function secretAnswer(a: unknown): SecretAnswer | null {
@@ -116,6 +117,14 @@ export async function serveSessions(api: SessionsApi, base: string, req: Incomin
       if (!t.a.unqueue || typeof body.run !== "string" || !body.run) return json(res, 400, { error: "run fehlt" }), true;
       await t.a.unqueue(t.native, body.run);
       return json(res, 200, { ok: true }), true;
+    }
+    if (req.method === "POST" && sub === "/fork") {
+      const body = await readBody(req);
+      const t = find(body.id);
+      if (!t) return json(res, 404, { error: "Session nicht gefunden" }), true;
+      if (!t.a.fork) return json(res, 400, { error: "Diese Session lässt sich nicht kopieren" }), true;
+      const native = await t.a.fork(t.native, { side: body.side === true, title: typeof body.title === "string" ? body.title : undefined });
+      return json(res, 200, { id: sessionId(t.a.id, native) }), true;
     }
     if (req.method === "POST" && sub === "/act") {
       const body = await readBody(req);

@@ -58,8 +58,15 @@ export type SessionRecord = {
   /** The session that started this one (its orchestrator, e.g. the Hermes session that started a T3 run).
    *  A child reports each answer, question or failure back to it (server/sessions/index.ts reportToParent). */
   parent?: string | null;
-  /** A T3 side chat: shown under its parent, and never reports to it (only an orchestrator's children do). */
+  /** A side question (/btw, or a T3 side chat): shown under its parent, never "Braucht dich", and never reports
+   *  to it (only an orchestrator's children do). */
   side?: boolean;
+  /** A full copy Alex made with /branch: its own session. `parent` only says where it came from: it is not
+   *  nested under it, counts like any session and never reports back. */
+  branch?: boolean;
+  /** /btw: the question it started with. The pane shows the side question from there (the copied history
+   *  before it is the parent's). */
+  forkQuestion?: string;
   /** The project inside its Bereich (the project folder's name, server/projects). null/missing = "Ohne Projekt". */
   project?: string | null;
   /** The meeting it was started from (server/meetings): "Daraus entstanden" in that meeting. */
@@ -93,6 +100,10 @@ export interface Harness {
   /** The session's last stored turn, for reconciling turns the server did not see itself (Alex chatting
    *  in the page's live connection). null = the harness is following a live turn, or cannot tell. */
   lastTurn?(native: string, profile?: string): Promise<{ role: "user" | "assistant"; text: string } | null>;
+  /** Copies the session (its visible history) into a new one and hands it `prompt` as its first turn, without
+   *  writing anything into the original. `copied`: false when the harness could not copy now and the new
+   *  session got the history inside its first message instead. */
+  branch?(native: string, o: { title: string; prompt?: string; side: boolean; area: string | null; from?: string }, update: (native: string, patch: Partial<SessionRecord>) => void): Promise<{ native: string; profile?: string; copied: boolean }>;
   /** A background worker's last output lines and progress (Hermes' tracked processes). */
   workerOutput?(native: string, proc: string): Promise<{ running: boolean; output: string; progress: { done: number; total: number } | null }>;
 }

@@ -26,6 +26,8 @@ export const isNew = (s: Session) => s.state === "replied" && (s.seenAt ?? 0) < 
 /** The session on its own (no children). `off`: not on the main view (closed, seen, old failure, archived). */
 export function ownKind(s: Session, now = Date.now()): HomeKind {
   if (s.archived) return { k: "off" };
+  // A side question (/btw, a T3 side chat) never needs Alex: it only shows while it runs.
+  if (s.side && s.parent) return s.state === "running" ? { k: "run" } : { k: "off" };
   switch (s.state) {
     case "waiting": {
       const p = s.preview ?? "";
@@ -93,7 +95,8 @@ const activeOf = (s: Session) => s.activeAt ?? s.stateAt ?? s.updatedAt;
 export function homeGroups(sessions: Session[], areas: { id: string; name: string }[], now = Date.now()): HomeGroup[] {
   const byId = new Map(sessions.map((s) => [s.id, s]));
   const known = new Set(areas.map((a) => a.id));
-  const nested = (s: Session) => !!s.parent && !!byId.get(s.parent) && !byId.get(s.parent)!.archived;
+  // A /branch copy is a session of its own; workers and side questions sit under their parent.
+  const nested = (s: Session) => !!s.parent && !s.branch && !!byId.get(s.parent) && !byId.get(s.parent)!.archived;
   const kidsOf = new Map<string, Session[]>();
   for (const s of sessions) if (!s.archived && nested(s)) kidsOf.set(s.parent!, [...(kidsOf.get(s.parent!) ?? []), s]);
   const groups = new Map<string, HomeGroup>();

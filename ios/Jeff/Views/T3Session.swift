@@ -6,6 +6,10 @@ import SwiftUI
 struct T3SessionView: View {
   @Environment(Store.self) private var store
   let session: Session
+  /// The session view's side questions (/btw, /branch from this composer); nil = none here.
+  var host: BtwHost? = nil
+  /// This view shows a side question (in its sheet): from its question on, Übernehmen / Verwerfen under answers.
+  var btw: BtwActions? = nil
   @State private var feed: T3Feed
   @State private var text = ""
   @State private var busy = false
@@ -13,8 +17,10 @@ struct T3SessionView: View {
   @State private var sent: [ChatLine] = []
   @FocusState private var typing: Bool
 
-  init(session: Session) {
+  init(session: Session, host: BtwHost? = nil, btw: BtwActions? = nil) {
     self.session = session
+    self.host = host
+    self.btw = btw
     _feed = State(initialValue: T3Feed(id: session.id))
   }
 
@@ -24,11 +30,14 @@ struct T3SessionView: View {
         LazyVStack(alignment: .leading, spacing: 16) {
           header
           if !feed.loaded { ProgressView().frame(maxWidth: .infinity).padding(.top, 40) }
-          ForEach(turns, id: \.id) { t in
+          ForEach(Array(shownTurns.enumerated()), id: \.element.id) { i, t in
             if let me = t.me { block(me) }
             else {
               AgentCard(who: "T3", named: false) {
                 ForEach(t.rest) { b in block(b) }
+              }
+              if let btw, !(feed.working && i == shownTurns.count - 1) {
+                BtwButtons(take: { btw.take(answerText(t.rest)) }, drop: btw.drop)
               }
             }
           }
@@ -53,9 +62,10 @@ struct T3SessionView: View {
       .onChange(of: feed.loaded) { proxy.scrollTo("end", anchor: .bottom) }
     }
     .safeAreaInset(edge: .bottom) {
-      Composer(text: $text, placeholder: feed.question != nil ? "Eigene Antwort" : "Nachricht an T3", busy: busy, focus: $typing) {
+      Composer(text: $text, placeholder: feed.question != nil ? "Eigene Antwort" : btw != nil ? "Nebenfrage weiterführen" : "Nachricht an T3", busy: busy, focus: $typing, slash: host != nil ? SlashCommand.session : nil) {
         let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !t.isEmpty else { return }
+        if let host, host.handle(t, parent: session, store: store) { text = ""; return }
         if let q = feed.question {
           let key = q.prompts?.first?.question ?? q.questions?.first ?? "Antwort"
           act { try await feed.respond([key: t]); text = "" }
@@ -66,6 +76,24 @@ struct T3SessionView: View {
     }
     .onAppear { feed.start() }
     .onDisappear { feed.stop() }
+    .onReceive(NotificationCenter.default.publisher(for: .jeffBtwTake)) { n in
+      guard btw == nil, let a = n.object as? [String], a.count == 2, a[0] == session.id else { return }
+      text = a[1] + text; typing = true
+    }
+  }
+
+  /// In a side question's sheet: from its own question on (before it: the copied history).
+  private var shownTurns: [(id: String, me: T3Block?, rest: [T3Block])] {
+    guard let btw, let q = btw.question, !q.isEmpty else { return turns }
+    let head = String(q.trimmingCharacters(in: .whitespacesAndNewlines).prefix(60))
+    let all = turns
+    guard let i = all.firstIndex(where: { t in if case .me(let it)? = t.me { return (it.text ?? "").hasPrefix(head) } else { return false } }) else { return all }
+    return Array(all[i...])
+  }
+
+  /// T3's words in one answer (its text blocks), for the quote.
+  private func answerText(_ blocks: [T3Block]) -> String {
+    blocks.compactMap { b -> String? in if case .text(let it) = b { return it.text } else { return nil } }.joined(separator: "\n\n")
   }
 
   /// Alex's lines alone, everything T3 did until the next one as one card.

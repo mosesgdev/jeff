@@ -35,8 +35,12 @@ export type Session = {
   archived?: boolean;
   /** The session that started this one (its orchestrator); its answers go there, not to the Eingang. */
   parent?: string | null;
-  /** A T3 side chat of its parent. */
+  /** A side question of its parent (/btw, or a T3 side chat): under it, never "Braucht dich", never reports. */
   side?: boolean;
+  /** A full copy made with /branch: its own session; `parent` only says where it came from. */
+  branch?: boolean;
+  /** /btw: the question it started with (the pane shows the side question from there). */
+  forkQuestion?: string;
   /** Its project inside the Bereich (the folder's name); missing = "Ohne Projekt". */
   project?: string | null;
   /** The meeting it was started from. */
@@ -109,6 +113,11 @@ export const sendToSession = (id: string, text: string, files?: { name: string; 
 export const answerSession = (id: string, answer: { choice?: "once" | "session" | "always" | "deny"; text?: string }) => post(`/api/sessions/${encodeURIComponent(id)}/answer`, answer);
 export const setSessionParent = (id: string, parent: string | null) => post<Session>(`/api/sessions/${encodeURIComponent(id)}/parent`, { parent }).then(upsert);
 export const linkSession = (id: string, item: string | null) => post<Session>(`/api/sessions/${encodeURIComponent(id)}/link`, { item }).then(upsert);
+/** /btw (side, with the question) and /branch (a full copy) from a session's composer. The original session
+ *  gets nothing. */
+export const branchSession = (id: string, o: { side: boolean; prompt?: string }) => post<Session & { copied?: boolean }>(`/api/sessions/${encodeURIComponent(id)}/branch`, o).then((x) => (upsert(x), x));
+/** Nested under its parent (a worker it started, or a side question) rather than a session of its own. */
+export const nestedKind = (s: Session) => !!s.parent && !s.branch;
 export const harnessLabel = (h: string) => (h.startsWith("t3") ? "T3 Code" : "Hermes");
 
 /** Waits until a session has answered something that came in after `t0` (GPT Live waits for Jeff this way):

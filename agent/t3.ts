@@ -531,6 +531,13 @@ export function t3Adapter(opts: T3Options = {}): SessionAdapter {
       if (!cmd) throw new Error("unbekannte Aktion");
       await call("orchestration.dispatchCommand", cmd);
     },
+    async fork(native, o) {
+      // As T3's own "Side chat" button (EnvironmentCommands.forkSideChat) and "Fork": a new thread id, copied
+      // from the source's latest stable point.
+      const target = randomUUID();
+      await call("orchestration.dispatchCommand", { type: "thread.fork", commandId: randomUUID(), createdBy: "user", creationSource: "web", sourceThreadId: native, targetThreadId: target, sourcePoint: { type: "latest_stable" }, ...(o.side ? { sideChat: true } : {}), ...(o.title ? { title: o.title.slice(0, 120) } : {}) });
+      return target;
+    },
     async unqueue(native, run) {
       await call("orchestration.dispatchCommand", { type: "queued-run.cancel", commandId: randomUUID(), threadId: native, runId: run });
     },

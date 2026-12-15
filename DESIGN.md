@@ -98,6 +98,28 @@ toolbar row, the header icons only open a pane; Esc closes the pane in front (in
 The terminal opens on the machine the session runs on (T3 → MacBook, Hermes → Mini 1) in the folder it
 works in (`views/SessionPane.tsx`, `server/term`).
 
+**Nebenfrage (/btw) und Abzweigen (/branch) (Alex, 15 Dec).** Typing `/` (or `/b`) at the start of a session's
+composer opens the slash menu above the field (`Composer` `slash`, `ui.tsx`; Bauteile "Slash-Menü"): `/btw` "Nebenfrage:
+eigene Session daneben, kennt diesen Verlauf, schreibt nicht hinein" and `/branch` "Abzweigen: ganze Session kopieren und
+dort dauerhaft weiterarbeiten". A card on `--raise`, 1px `--line`, radius 12, `--card-shadow`; the command in
+`var(--f-mono)` `--ink`, the hint in `--ink2`; the active row on `--sel`. Arrows choose, Enter or Tab takes one, Esc
+closes; it filters while typing and closes once a space follows the command. `/btw <Frage>` + Enter opens the side
+question **to the right of the session** as the pane kind `"session"` (`views/SessionPane.tsx`), like the browser: the
+chat slims to its column, the side column gives way, the grip drags. Its head: a small grey `btw` (mono, `--soft`), the
+title (the question, cut at a word, then a model title), ✕ (Esc closes it too). Under it one grey line (`--soft`, `--ink2`):
+"Kennt den Verlauf von „<Titel>“ bis hier. Schreibt nicht hinein." Then the normal chat, the same `SessionView` (never a
+copy), from the side question's own first message on, with its own composer ("Nebenfrage weiterführen", no slash menu).
+Under each finished answer: "In Hauptsession übernehmen" (primary, ink) and "Verwerfen" (outlined). Übernehmen puts the
+answer as a quote into the session's composer (the quote cards of the "Zitieren" function, source "Aus Nebenfrage
+„<Titel>“") and closes the pane; Alex adds words and sends himself, nothing goes out by itself. Verwerfen only closes the
+pane. `/btw` without words opens the pane empty with the focus in its composer; a refusal (Hermes or T3 not reachable)
+is said in the pane and the question stays in its field. The side question stays a child row under its session
+(`rd-kid` with the `btw` mark, as T3's side chats), and a click opens it again in the pane. `/branch` makes a full copy
+as a session of its own and opens it on the stage. **iPhone:** the same slash menu over the composer (a tap takes a
+command); `/btw` opens the side question as a sheet (head `btw`, title, ✕; the grey line; the chat; the same two
+buttons), Übernehmen puts "Aus Nebenfrage „<Titel>“:" and the answer as a `> ` quote into the session's composer; its
+row in the lists carries `btw`, and opening that row shows its session with the sheet.
+
 **Side column (`views/Side.tsx`):** a 264px column on the right holding quiet folding sections: an icon, a
 label and a count; folded it shows the first entry, open the rest (no fill either way). Beside a Bereich list
 it is a floating card on the ground (`--float`, radius 20, the glass rim); beside a session it is a plain area

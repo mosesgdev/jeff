@@ -81,3 +81,13 @@ test("rows: braucht dich → läuft → neu; running ones never fall into 'weite
   assert.deepEqual(shown.slice(0, 3).map((r) => r.kind.k), ["need", "run", "run"]);
   assert.equal(g.rows.length - shown.length, 4);
 });
+
+test("a side question never needs Alex; a /branch copy is a row of its own", () => {
+  const parent = ses({ state: "replied", seenAt: NOW });
+  const side = ses({ state: "waiting", side: true, parent: parent.id });
+  assert.equal(ownKind(side, NOW).k, "off");
+  assert.equal(kindOf(parent, [side], NOW).k, "off");
+  const branch = ses({ state: "replied", branch: true, parent: parent.id });
+  const [g] = homeGroups([parent, branch], AREAS, NOW);
+  assert.deepEqual(g.rows.map((r) => r.s.id), [branch.id]);
+});

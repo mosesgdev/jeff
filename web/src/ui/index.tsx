@@ -42,6 +42,7 @@ import { Dot, JeffAvatar, Logo, QuoteLayer, Tooltips, type JeffMode } from "./ui
 import { Bereich } from "./views/Bereich.tsx";
 import { BrowserPage, useBrowserAgent } from "./views/Browser.tsx";
 import { SessionView } from "./views/Session.tsx";
+import { openBtwOf } from "./views/SessionPane.tsx";
 import { MeetingView } from "./views/Meeting.tsx";
 import { DocContext, type DocRef, type Jump } from "./views/chat/Rich.tsx";
 import { DocOverlay, DocView } from "./views/DocView.tsx";
@@ -351,7 +352,7 @@ function Frame({ ws }: { ws: JeffConfig }) {
   };
 
   const running = new Set(sessions.filter((s) => s.state === "running" && s.area).map((s) => s.area!));
-  const waiting = new Set(sessions.filter((s) => (s.state === "waiting" || s.state === "replied") && !s.archived && s.area).map((s) => s.area!));
+  const waiting = new Set(sessions.filter((s) => (s.state === "waiting" || s.state === "replied") && !s.archived && !s.side && s.area).map((s) => s.area!));
   // The one count (rail badge, greeting): open items that need Alex, the same rule as the Eingang's list.
   const needItems = items.filter((x) => {
     const s = ein.items[x.id];
@@ -362,7 +363,7 @@ function Frame({ ws }: { ws: JeffConfig }) {
   const works = Object.values(ein.items).filter((x) => x.work && !x.done);
   const [hop, setHop] = useState(0);
   const lastNeed = useRef(-1);
-  const baseMode: JeffMode = works.some((x) => x.work!.need) || sessions.some((s) => (s.state === "waiting" || s.state === "replied") && !s.archived) ? "need" : works.length || sessions.some((s) => s.state === "running") ? "work" : "idle";
+  const baseMode: JeffMode = works.some((x) => x.work!.need) || sessions.some((s) => (s.state === "waiting" || s.state === "replied") && !s.archived && !s.side) ? "need" : works.length || sessions.some((s) => s.state === "running") ? "work" : "idle";
   const jeffMode: JeffMode = Date.now() - hop < 2600 && baseMode === "idle" ? "done" : baseMode;
   useEffect(() => {
     if (lastNeed.current >= 0 && need < lastNeed.current) {
@@ -429,7 +430,12 @@ function Frame({ ws }: { ws: JeffConfig }) {
   };
   // A session always opens in its Bereich, beside the list; only a session Jeff does not know opens alone.
   const toSession = (id: string) => {
-    const s = sessions.find((x) => x.id === id);
+    const s0 = sessions.find((x) => x.id === id);
+    // A side question opens in the pane beside its session (SessionPane.tsx), not on its own.
+    const up = s0?.side && s0.parent ? sessions.find((x) => x.id === s0.parent) : undefined;
+    if (up) openBtwOf(up.id, s0!.id);
+    const s = up ?? s0;
+    if (up) id = up.id;
     if (s?.area && areas.some((a) => a.id === s.area)) return setView(`bereich:${s.area}|${id}`);
     setView(s ? `jeff|${id}` : `session:${id}`);
   };

@@ -27,6 +27,7 @@ const R = ({ n, children }: { n: string; children: ReactNode }) => (
 
 function Column({ dark }: { dark: boolean }) {
   const [text, setText] = useState("");
+  const [slash, setSlash] = useState("/");
   const [sw, setSw] = useState(true);
   const [seg, setSeg] = useState<"solid" | "glass" | "clear">("solid");
   const [tab, setTab] = useState<"ding" | "person">("ding");
@@ -76,6 +77,11 @@ function Column({ dark }: { dark: boolean }) {
       </R>
       <R n="Composer">
         <Composer multiline placeholder="Frag Jeff" value={text} onChange={setText} onSend={() => setText("")} label={"Nachricht " + k} />
+      </R>
+      <R n="Slash-Menü (Session: / tippen)">
+        <div style={{ paddingTop: 110, width: "100%" }}>
+          <Composer multiline placeholder="Antworte Jeff" value={slash} onChange={setSlash} onSend={() => setSlash("/")} label={"Slash " + k} slash={[{ cmd: "/btw", hint: "Nebenfrage: eigene Session daneben, kennt diesen Verlauf, schreibt nicht hinein" }, { cmd: "/branch", hint: "Abzweigen: ganze Session kopieren und dort dauerhaft weiterarbeiten" }]} />
+        </div>
       </R>
       <R n="Menü">
         <Menu className="still" style={{ width: 220 }} label="Bereich">

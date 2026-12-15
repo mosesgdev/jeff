@@ -133,6 +133,8 @@ struct PlainRow<Icon: View, Trailing: View>: View {
   var strong = false
   /// A quiet chip before the subtitle (a session's project).
   var tag: String? = nil
+  /// A small grey mark before the title (a side question's "btw").
+  var badge: String? = nil
   @ViewBuilder var icon: Icon
   @ViewBuilder var trailing: Trailing
   var body: some View {
@@ -140,7 +142,10 @@ struct PlainRow<Icon: View, Trailing: View>: View {
     HStack(spacing: 14) {
       icon.frame(width: 24, height: 24)
       VStack(alignment: .leading, spacing: 1) {
-        Text(title).font(.body.weight(strong ? .semibold : .regular)).foregroundStyle(strong ? T.ink : T.read).lineLimit(1)
+        HStack(spacing: 6) {
+          if let badge { BtwTag(text: badge) }
+          Text(title).font(.body.weight(strong ? .semibold : .regular)).foregroundStyle(strong ? T.ink : T.read).lineLimit(1)
+        }
         if tag != nil || sub != nil {
           HStack(spacing: 6) {
             if let tag { ProjectChip(name: tag).layoutPriority(1) }
@@ -165,6 +170,17 @@ extension PlainRow where Trailing == EmptyView {
 }
 
 /// A project as a quiet chip (folder and name), neutral, never blue.
+/// The grey "btw" mark of a side question (rows, its sheet's head). Neutral, never blue.
+struct BtwTag: View {
+  var text = "btw"
+  var body: some View {
+    Text(text).font(.system(size: 11, weight: .medium, design: .monospaced)).foregroundStyle(T.ink2)
+      .padding(.horizontal, 6).padding(.vertical, 1.5)
+      .background(T.chip, in: RoundedRectangle(cornerRadius: 5, style: .continuous))
+      .accessibilityLabel("Nebenfrage")
+  }
+}
+
 struct ProjectChip: View {
   let name: String
   var body: some View {

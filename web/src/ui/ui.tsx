@@ -383,6 +383,9 @@ function RecTime({ t0 }: { t0: number }) {
 /** Every composer: field, voice input, send. Same shape everywhere (40 high, radius 20). With pickers (`lead`,
  *  `tool`) it takes two rows: the field on top, below one toolbar in two groups (left: attach, clipboard, `lead`;
  *  right: `tool`, mic, send), never wrapping; send always sits bottom right. DESIGN.md "Composer". */
+/** One command of a composer's slash menu: `/btw` and what it does. */
+export type SlashCommand = { cmd: string; hint: string };
+
 export function Composer({
   placeholder,
   value,
@@ -406,6 +409,7 @@ export function Composer({
   tool,
   lead,
   live,
+  slash,
 }: {
   placeholder: string;
   value: string;
@@ -436,6 +440,9 @@ export function Composer({
   lead?: ReactNode;
   /** GPT Live from this composer: what Alex says goes to Jeff through `ask` (lib/gptlive.ts). */
   live?: { ask: (text: string) => Promise<string>; session?: string | null; context?: string };
+  /** Commands for a "/" at the start of the field (a session's /btw, /branch): a menu over the field that filters
+   *  while typing; arrows choose, Enter or Tab takes one, Esc closes; a space after the command closes it. */
+  slash?: SlashCommand[];
 }) {
   const ref = useRef<HTMLTextAreaElement & HTMLInputElement>(null);
   const valRef = useRef(value);
@@ -478,6 +485,35 @@ export function Composer({
     onChange((v ? v + " " : "") + t);
     requestAnimationFrame(() => ref.current?.focus());
   });
+  // The slash menu: open while the field holds only "/" and the start of a command, until Esc.
+  const [slashSel, setSlashSel] = useState(0);
+  const [slashOff, setSlashOff] = useState(false);
+  const slashHits = slash && /^\/\S*$/.test(value) ? slash.filter((c) => c.cmd.startsWith(value.toLowerCase())) : [];
+  const slashOpen = slashHits.length > 0 && !slashOff;
+  useEffect(() => {
+    setSlashSel(0);
+    if (!value.startsWith("/")) setSlashOff(false);
+  }, [value]);
+  const takeSlash = (c: SlashCommand) => {
+    onChange(c.cmd + " ");
+    requestAnimationFrame(() => {
+      const el = ref.current;
+      el?.focus();
+      el?.setSelectionRange(c.cmd.length + 1, c.cmd.length + 1);
+    });
+  };
+  const slashKey = (e: KeyboardEvent) => {
+    if (!slashOpen) return false;
+    const n = slashHits.length;
+    const cur = slashHits[Math.min(slashSel, n - 1)];
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") setSlashSel((i) => (i + (e.key === "ArrowDown" ? 1 : n - 1)) % n);
+    else if (e.key === "Tab" || (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing && value.trim().toLowerCase() !== cur.cmd)) takeSlash(cur);
+    else if (e.key === "Escape") setSlashOff(true);
+    else return false;
+    e.preventDefault();
+    e.stopPropagation();
+    return true;
+  };
   const submit = (e?: FormEvent) => {
     e?.preventDefault();
     if (dict.rec) dict.stop(true);
@@ -488,6 +524,7 @@ export function Composer({
     onSend(withQuotes(v, quoted ? takeQuotes(cid) : []));
   };
   const onKey = (e: KeyboardEvent) => {
+    if (slashKey(e)) return;
     if (e.key === "Escape" && dict.rec) {
       e.preventDefault();
       e.stopPropagation();
@@ -504,6 +541,7 @@ export function Composer({
     "aria-label": label ?? placeholder,
     autoFocus,
     autoComplete: "off",
+    ...(slashOpen ? { "aria-controls": `slash-${cid}`, "aria-activedescendant": `slash-${cid}-${Math.min(slashSel, slashHits.length - 1)}`, "aria-autocomplete": "list" as const, "aria-expanded": true } : {}),
     onChange: (e: any) => onChange(e.target.value),
     onKeyDown: onKey,
     onFocus: () => (lastComposer = me.current),
@@ -612,6 +650,16 @@ export function Composer({
         </div>
       )}
       {liveHere && liveNow && <LiveView s={liveNow} />}
+      {slashOpen && (
+        <div className="rd-slash" role="listbox" id={`slash-${cid}`} aria-label="Befehle">
+          {slashHits.map((c, i) => (
+            <div key={c.cmd} id={`slash-${cid}-${i}`} role="option" aria-selected={i === slashSel} className={cx("rd-slash-i", i === slashSel && "on")} onMouseEnter={() => setSlashSel(i)} onMouseDown={(e) => (e.preventDefault(), takeSlash(c))}>
+              <span className="rd-slash-c">{c.cmd}</span>
+              <span className="rd-slash-h">{c.hint}</span>
+            </div>
+          ))}
+        </div>
+      )}
       {above}
       {clip && clipOpen && <ClipPicker api={clip} canFiles={!!onFiles} onClose={() => (setClipOpen(false), ref.current?.focus())} onText={insert} onFiles={takeFiles} />}
       <div className={cx("rd-pill", lift && "lift", dict.rec && "rec", stacked && "stack", pillClass)}>

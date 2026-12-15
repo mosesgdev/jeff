@@ -45,6 +45,8 @@ enum HomeStatus {
 
   static func own(_ s: Session, now: Double = now()) -> HomeKind {
     if s.archived == true { return .off }
+    // A side question (/btw, a T3 side chat) never needs Alex: it only shows while it runs.
+    if s.side == true && s.parent != nil { return s.state == .running ? .run : .off }
     switch s.state {
     case .waiting:
       if (s.preview ?? "").hasPrefix("Freigabe:") { return .need(.freigabe) }
@@ -83,7 +85,7 @@ enum HomeStatus {
   /// running ones). Groups with something waiting first, then by last activity.
   static func groups(_ sessions: [Session], areas: [Area], now: Double = now()) -> [HomeGroup] {
     let byId = Dictionary(sessions.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
-    func nested(_ s: Session) -> Bool { guard let p = s.parent, let ps = byId[p] else { return false }; return ps.archived != true }
+    func nested(_ s: Session) -> Bool { guard s.branch != true, let p = s.parent, let ps = byId[p] else { return false }; return ps.archived != true }
     var kidsOf: [String: [Session]] = [:]
     for s in sessions where s.archived != true && nested(s) { kidsOf[s.parent!, default: []].append(s) }
     var groups: [String: HomeGroup] = [:]
