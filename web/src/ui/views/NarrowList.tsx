@@ -1,0 +1,102 @@
+// The narrow session list beside an open session (Split.tsx, .rd-split-l), Alex 15 Dec: the same order and status
+// logic as Jeff's main view (lib/homeStatus.ts), but dense. Groups (Bereiche on Jeff's page, projects in a
+// Bereich) with a small head; every row one line (CSS ellipsis, full title in the tooltip), 32px; at the end only
+// a mark: blue dot = braucht dich, ring = läuft, small grey dot = neu, no words. Children: only waiting or running
+// ones show (indented, 13px); finished ones fold into "+N" at their parent. The open session always shows, with
+// all its children. What is done (or already read) is one line "N erledigt" at the end. DESIGN.md "Sessionliste
+// schmal".
+import { Fragment, useState } from "react";
+import { kindOf, ownKind, rank, wordOf, type HomeKind } from "../../lib/homeStatus.ts";
+import { activeOf, btwTitle } from "../../lib/sessionOrder.ts";
+import type { Session } from "../../lib/sessions.ts";
+import { Spinner } from "../ui.tsx";
+
+export type NarrowGroup = { key: string; name: string | null; sessions: Session[] };
+
+function Mark({ kind }: { kind: HomeKind }) {
+  if (kind.k === "off" || kind.k === "rest") return <span className="nl-mark" aria-hidden />;
+  const word = kind.k === "neu" ? "neu" : wordOf(kind);
+  return (
+    <span className={"nl-mark " + kind.k} role="img" aria-label={word}>
+      {kind.k === "run" ? <Spinner size={12} /> : <i />}
+    </span>
+  );
+}
+
+/** `tip`: the row's tooltip (title and when it was last active). */
+export function NarrowList({ groups, all, open, onOpen, onMenu, tip }: { groups: NarrowGroup[]; all: Session[]; open?: string | null; onOpen: (id: string) => void; onMenu: (e: React.MouseEvent, s: Session) => void; tip: (title: string, ms: number) => string }) {
+  const [unfold, setUnfold] = useState<Record<string, boolean>>({});
+  const [showDone, setShowDone] = useState(false);
+  const now = Date.now();
+  const kidsOf = (id: string) => all.filter((k) => k.parent === id && !k.branch && !k.archived).sort((a, b) => a.createdAt - b.createdAt);
+  // The open session's parent (it shows under it, unfolded).
+  const openParent = all.find((s) => s.id === open)?.parent ?? null;
+  let done: Session[] = [];
+  const shown = groups
+    .map((g) => {
+      const rows = g.sessions
+        .map((s) => ({ s, kind: kindOf(s, kidsOf(s.id), now) }))
+        .filter((r) => {
+          const keep = r.kind.k !== "off" || r.s.id === open || r.s.id === openParent;
+          if (!keep) done.push(r.s);
+          return keep;
+        })
+        .sort((a, b) => rank(a.kind) - rank(b.kind) || activeOf(b.s) - activeOf(a.s));
+      return { ...g, rows, waits: rows.some((r) => r.kind.k === "need"), last: Math.max(0, ...rows.map((r) => activeOf(r.s))) };
+    })
+    .filter((g) => g.rows.length)
+    // as on the main view: groups with something waiting first, then by last activity
+    .sort((a, b) => Number(b.waits) - Number(a.waits) || b.last - a.last);
+  done = done.sort((a, b) => activeOf(b) - activeOf(a));
+  const row = (s: Session, kind: HomeKind, kid = false, extra?: React.ReactNode) => {
+    const t = btwTitle(s);
+    return (
+      <div key={s.id} className={"nl-row" + (kid ? " kid" : "") + (kind.k === "need" ? " w" : "") + (s.id === open ? " on" : "")}>
+        <button type="button" className="nl-main" aria-current={s.id === open || undefined} onClick={() => onOpen(s.id)} onContextMenu={(e) => onMenu(e, s)} title={tip(t.title, activeOf(s))}>
+          {t.btw && <span className="rd-btw-tag">btw</span>}
+          <span className="nl-t">{t.title}</span>
+        </button>
+        {extra}
+        <Mark kind={kind} />
+      </div>
+    );
+  };
+  const tree = (s: Session, kind: HomeKind) => {
+    const kids = kidsOf(s.id);
+    const always = (k: Session) => k.id === open || ["need", "run"].includes(ownKind(k, now).k);
+    const isOpen = unfold[s.id] || s.id === open || s.id === openParent;
+    const visible = isOpen ? kids : kids.filter(always);
+    const folded = kids.length - kids.filter(always).length;
+    const more =
+      folded > 0 ? (
+        <button type="button" className="nl-fold" aria-expanded={isOpen} title={isOpen ? "Fertige Unter-Sessions zuklappen" : `${folded} fertige Unter-Session${folded === 1 ? "" : "s"} zeigen`} onClick={() => setUnfold((u) => ({ ...u, [s.id]: !isOpen }))}>
+          {isOpen ? "−" : `+${folded}`}
+        </button>
+      ) : null;
+    return (
+      <Fragment key={s.id}>
+        {row(s, kind, false, more)}
+        {visible.map((k) => row(k, ownKind(k, now), true))}
+      </Fragment>
+    );
+  };
+  return (
+    <div className="nl">
+      {shown.map((g) => (
+        <section key={g.key} className="nl-g" aria-label={g.name ?? undefined}>
+          {g.name && <h3 className="nl-h">{g.name}</h3>}
+          {g.rows.map((r) => tree(r.s, r.kind))}
+        </section>
+      ))}
+      {!shown.length && <p className="nl-empty">Hier wartet gerade nichts.</p>}
+      {done.length > 0 && (
+        <>
+          <button type="button" className="nl-done" aria-expanded={showDone} onClick={() => setShowDone(!showDone)}>
+            {done.length} erledigt
+          </button>
+          {showDone && done.map((s) => row(s, ownKind(s, now)))}
+        </>
+      )}
+    </div>
+  );
+}

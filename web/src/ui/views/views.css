@@ -2895,3 +2895,148 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
   font-size: 13.5px;
   color: var(--ink2);
 }
+
+/* ---------- Sessionliste schmal (NarrowList.tsx; DESIGN.md "Sessionliste schmal", Alex 15 Dec) ----------
+   Groups with a small head, one line per row (32px, CSS ellipsis), a mark at the end and no words. Children are
+   indented, 13px --ink2; finished ones fold into "+N". The selected row: --sel, radius 8 (the column's 16px stage
+   corner minus its 8px inset). */
+.rd .nl {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-top: 14px;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+.rd .nl-g {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.rd .nl-g + .nl-g {
+  margin-top: 12px;
+}
+.rd .nl-h {
+  margin: 0;
+  padding: 4px 8px 4px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font: 600 12px/16px var(--f-ui);
+  color: var(--ink3);
+  text-wrap: balance;
+}
+.rd .nl-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 var(--row-pad-r) 0 0;
+  border-radius: var(--r-ctl);
+  transition: background-color var(--d1) var(--ease);
+}
+.rd .nl-row:hover {
+  background: var(--hover);
+}
+.rd .nl-row.on {
+  background: var(--sel);
+}
+.rd .nl-main {
+  flex: 1;
+  min-width: 0;
+  align-self: stretch;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding-left: 8px;
+  border-radius: inherit;
+  text-align: left;
+  color: var(--ink);
+}
+/* the whole row is the target; the ring sits inside it, so nothing shifts */
+.rd .nl-main:focus-visible,
+:root body.rd-on .rd .nl-main:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+.rd .nl-t {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font: 500 13.5px/18px var(--f-ui);
+}
+.rd .nl-row.w .nl-t {
+  font-weight: 600;
+}
+.rd .nl-row.kid .nl-main {
+  padding-left: 24px;
+}
+.rd .nl-row.kid .nl-t {
+  font: 400 13px/18px var(--f-ui);
+  color: var(--ink2);
+}
+.rd .nl-mark {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  color: var(--ink2);
+}
+.rd .nl-mark i {
+  display: block;
+  border-radius: 50%;
+}
+.rd .nl-mark.need i {
+  width: 7px;
+  height: 7px;
+  background: var(--blue);
+}
+.rd .nl-mark.neu i {
+  width: 5px;
+  height: 5px;
+  background: var(--ink3);
+}
+.rd .nl-mark .rd-spin {
+  color: inherit;
+}
+/* "+N": finished children, folded; a click shows them */
+.rd .nl-fold {
+  flex: none;
+  min-width: 28px;
+  height: 24px;
+  padding: 0 5px;
+  border-radius: 6px;
+  font: 500 11px/24px var(--f-ui);
+  font-variant-numeric: tabular-nums;
+  color: var(--ink2);
+  background: var(--soft);
+  transition: background-color var(--d1) var(--ease);
+}
+.rd .nl-fold:hover {
+  background: var(--sel);
+  color: var(--ink);
+}
+.rd .nl-done {
+  align-self: flex-start;
+  margin-top: 14px;
+  height: 28px;
+  padding: 0 8px;
+  border-radius: var(--r-ctl);
+  font-size: 12.5px;
+  color: var(--ink2);
+  font-variant-numeric: tabular-nums;
+  transition: background-color var(--d1) var(--ease);
+}
+.rd .nl-done:hover {
+  background: var(--hover);
+}
+.rd .nl-empty {
+  padding: 8px;
+  font-size: 13px;
+  color: var(--ink2);
+}

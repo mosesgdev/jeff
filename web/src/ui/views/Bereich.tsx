@@ -7,6 +7,7 @@ import { createPortal } from "react-dom";
 import { cleanPreview } from "../../lib/preview.ts";
 import { countParts, homeGroups, kindOf, totals, type NeedKind } from "../../lib/homeStatus.ts";
 import { HomeGroups } from "./Home.tsx";
+import { NarrowList, type NarrowGroup } from "./NarrowList.tsx";
 import { askSession, waitAnswer, archiveSession, closeSession, deleteSession, harnessLabel as hl, moveSession, reopenSession, setSessionProject, type Session } from "../../lib/sessions.ts";
 import { closeProject, createProject, pickable, useDocuments, useProjects, type Project } from "../../lib/projects.ts";
 import { dayLabel, generic, hm, names, shortDay, startMs, titleOf, useMeetings, whenOf, type MeetingRow } from "../../lib/meetings.ts";
@@ -149,10 +150,12 @@ export function Bereich({ area, areas, sessions, agent, fromEingang, onSession, 
   const menu = (s: Session) => sessionMenu(s, { areas, projects: s.area === area.id ? projects : undefined, canAdd: s.area === area.id && !!pj?.vault, onOpen: () => onSession(s.id), onBuzz: onBuzz && (() => onBuzz(s)) });
   // Children that work under a session shown here (in "Braucht dich" or "Läuft") count as running too.
   const busyKids = [...new Set([...need, ...run].flatMap((s) => kidsOf(s.id)))].filter((k) => k.state === "running" && nested(k));
-  const nRun = run.length + busyKids.length;
   const tot = totals(home);
   const homeSub = countParts({ ...tot, need: tot.need + tot.blocked, blocked: 0 }).map((p) => p.text).join(" · ") || "Alles ruhig";
-  const sub = overview ? homeSub : !mine.length && !need.length && !nRun ? `${agent} · Hier läuft gerade nichts` : `${agent} · ${nRun} ${nRun === 1 ? "Session läuft" : "Sessions laufen"}${need.length ? `, ${need.length} ${need.length === 1 ? "braucht" : "brauchen"} dich` : ""}`;
+  // A Bereich counts like Jeff's page (lib/homeStatus.ts): rows that show the word, child rows included.
+  const here = overview ? tot : totals(homeGroups(sessions.filter((s) => (s.area ?? "") === area.id && inScope(s)), areas.filter((a) => a.id === area.id)));
+  const hereSub = countParts({ ...here, need: here.need + here.blocked, blocked: 0 }).map((p) => p.text).join(" · ");
+  const sub = overview ? homeSub : `${agent} · ${hereSub || "Hier läuft gerade nichts"}`;
   const scoped = meetings.filter((m) => !filter || m.project === filter).sort(meetingOrder);
   // The project list: every open project of the Bereich, then "Ohne Projekt"; the most recently active first.
   // Sessions only: meetings sit in the context column and the meeting view, never as rows or in counts here.
@@ -297,6 +300,31 @@ export function Bereich({ area, areas, sessions, agent, fromEingang, onSession, 
       info(e instanceof Error ? e.message : String(e));
     }
   };
+  // The narrow list beside an open session (NarrowList.tsx): Bereiche on Jeff's page, projects in a Bereich.
+  const narrowGroups: NarrowGroup[] = (() => {
+    if (!narrow) return [];
+    const top = sessions.filter((s) => !s.archived && !nested(s));
+    if (overview) {
+      const by = new Map<string, NarrowGroup>();
+      for (const s of top) {
+        const a = s.area ? areas.find((x) => x.id === s.area && x.id !== "") : undefined;
+        const key = a?.id ?? "";
+        if (!by.has(key)) by.set(key, { key: key || "-", name: a?.name ?? "Ohne Bereich", sessions: [] });
+        by.get(key)!.sessions.push(s);
+      }
+      return [...by.values()];
+    }
+    const mineTop = top.filter((s) => (s.area ?? "") === area.id && inScope(s));
+    if (filter) return [{ key: filter, name: null, sessions: mineTop }];
+    const by = new Map<string, NarrowGroup>();
+    for (const s of mineTop) {
+      const p = projOf(s);
+      const key = p ?? "-";
+      if (!by.has(key)) by.set(key, { key, name: p ? (projectName(p) ?? p) : "Ohne Projekt", sessions: [] });
+      by.get(key)!.sessions.push(s);
+    }
+    return [...by.values()];
+  })();
   const row = (s: Session, compact = narrow) => (
           <Fragment key={s.id}>
           <button type="button" className={"rd-run" + (s.id === open ? " on" : "")} aria-current={s.id === open || undefined} onClick={() => onSession(s.id)} onContextMenu={(e) => ctx.show(e, menu(s))} title={compact ? activeTip([s.title, s.where && `${isT3(s) ? "T3" : "Hermes"} · ${s.where}`].filter(Boolean).join("\n"), lastOf(s)) : undefined}>
@@ -412,6 +440,11 @@ export function Bereich({ area, areas, sessions, agent, fromEingang, onSession, 
         </div>
       )}
       <p className={overview && !narrow ? "jh-sub" : undefined} style={{ fontSize: 13, color: "var(--ink3)", marginTop: 8 }}>{sub}</p>
+      {narrow ? (
+        <div className="rd-bscroll">
+          <NarrowList groups={narrowGroups} all={sessions} open={open} onOpen={onSession} onMenu={(e, s) => ctx.show(e, menu(s))} tip={activeTip} />
+        </div>
+      ) : (
       <div className={"rd-bscroll" + (overview && !narrow ? " jh-scroll" : "")}>
       {need.length > 0 && !narrow && !overview && (
         <div className="rd-need">
@@ -554,6 +587,7 @@ export function Bereich({ area, areas, sessions, agent, fromEingang, onSession, 
         </>
       )}
       </div>
+      )}
       {ctx.node}
       {undoP && (
         <Toast float bar action="Rückgängig" onAction={undoClose} key={undoP.t0}>
