@@ -42,7 +42,8 @@ export function menuFromCatalog(raw: any): SlashCommand[] {
   const seen = new Set<string>();
   const cmds: SlashCommand[] = [];
   const sk: SlashCommand[] = [];
-  const pairs: [string, string][] = Array.isArray(raw?.categories) && raw.categories.length ? raw.categories.flatMap((c: any) => c?.pairs ?? []) : (raw?.pairs ?? []);
+  // The categories give the order of Hermes' own commands; the skills are only in `pairs`.
+  const pairs: [string, string][] = [...(Array.isArray(raw?.categories) ? raw.categories.flatMap((c: any) => c?.pairs ?? []) : []), ...(Array.isArray(raw?.pairs) ? raw.pairs : [])];
   for (const [key, desc] of pairs) {
     if (typeof key !== "string" || !key.startsWith("/")) continue;
     const name = key.slice(1).toLowerCase();
