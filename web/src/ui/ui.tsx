@@ -1,6 +1,7 @@
 // Redesign component set (features.redesign): the Bauteile of design/redesign/jeff-app-mockup.html v16 as
 // React components. Styles in components.css, tokens in tokens.css. Every class is prefixed rd- and lives
 // under the .rd root, so nothing here touches the current app.
+import { shortDate } from "../lib/dates.ts";
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ButtonHTMLAttributes, type CSSProperties, type FormEvent, type InputHTMLAttributes, type KeyboardEvent, type ReactNode } from "react";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { createPortal } from "react-dom";
@@ -1063,7 +1064,7 @@ export { cx };
 /* ---------- clipboard history ---------- */
 const ago = (t: number) => {
   const m = Math.round((Date.now() - t) / 60000);
-  return m < 1 ? "gerade" : m < 60 ? `vor ${m} Min.` : m < 1440 ? `vor ${Math.round(m / 60)} Std.` : new Date(t).toLocaleDateString("de-DE", { day: "numeric", month: "short" });
+  return m < 1 ? "gerade" : m < 60 ? `vor ${m} Min.` : m < 1440 ? `vor ${Math.round(m / 60)} Std.` : shortDate(t);
 };
 const base = (p: string) => p.split("/").pop() || p;
 
