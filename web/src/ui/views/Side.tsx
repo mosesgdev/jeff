@@ -4,6 +4,7 @@
 // memory, crons and skills. A Bereich is a #channel, not a Hermes profile.
 // beside a session it holds that session's team (the agent and its subagents), its files and the earlier
 // sessions of the same Bereich. Every card comes from a real source; a card without one is left out.
+import { shortDate } from "../../lib/dates.ts";
 import { useEffect, useState, type ReactNode } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
@@ -33,7 +34,7 @@ export function SideCard<T>({ icon, label, list, render, empty, max = 8, open: s
         <Icon name={icon} size={13} />
         <span className="rd-sp">{label}</span>
         {(count ?? list.length) ? <span className="rd-mono">{count ?? list.length}</span> : null}
-        {many && <Icon name={open ? "down" : "right"} size={11} />}
+        <span className="rd-sc-chev" aria-hidden>{many && <Icon name={open ? "down" : "right"} size={11} />}</span>
       </button>
       {action}
       {!list.length && empty && <p className="rd-sc-e">{empty}</p>}
@@ -48,7 +49,7 @@ export function SideCard<T>({ icon, label, list, render, empty, max = 8, open: s
 
 const ago = (ms: number) => {
   const d = Math.floor((Date.now() - ms) / 864e5);
-  return d < 1 ? "heute" : d === 1 ? "gestern" : d < 7 ? `vor ${d} T.` : new Date(ms).toLocaleDateString("de-DE", { day: "numeric", month: "numeric" });
+  return d < 1 ? "heute" : d === 1 ? "gestern" : d < 7 ? `vor ${d} T.` : shortDate(ms);
 };
 
 /** A vault note, read-only, in place of the cards. Wikilinks show as plain text. */
@@ -413,6 +414,7 @@ export function SessionSide({ agent, mode, state, team, files, earlier, peek, on
           <Icon name="team" size={13} />
           <span className="rd-sp">Agenten</span>
           {team.length > 0 && <span className="rd-mono">{running ? `${running} laufen` : team.length}</span>}
+          <span className="rd-sc-chev" aria-hidden />
         </div>
         <div className="rd-col">
           <button type="button" className={cx("rd-sc-row", "rd-sc-agent", !peek && "on")} onClick={() => onPeek(null)} aria-current={!peek || undefined}>
@@ -479,7 +481,7 @@ export function SessionSide({ agent, mode, state, team, files, earlier, peek, on
             <button key={s.id} type="button" className="rd-sc-row" onClick={() => onSession(s.id)}>
               {s.state === "running" ? <Spinner /> : <Dot kind={s.state === "waiting" || s.state === "replied" ? "b" : undefined} />}
               <span className="rd-tr rd-sp">{s.title}</span>
-              <span className="rd-mono rd-sc-t">{new Date(s.updatedAt).toDateString() === new Date().toDateString() ? hhmm(s.updatedAt) : new Date(s.updatedAt).toLocaleDateString("de-DE", { day: "numeric", month: "numeric" })}</span>
+              <span className="rd-mono rd-sc-t">{new Date(s.updatedAt).toDateString() === new Date().toDateString() ? hhmm(s.updatedAt) : shortDate(s.updatedAt)}</span>
             </button>
           )}
         />

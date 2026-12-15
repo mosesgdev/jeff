@@ -1,6 +1,7 @@
 // Bereich (an area page, features.redesign): what runs in this area, what needs Alex there, what finished
 // today, and a composer that starts a new session in the area. Sessions come from the Session interface.
 // The context column beside it (Eingang, Termine, Memory, Crons, Skills) is views/Side.tsx.
+import { shortDate } from "../../lib/dates.ts";
 import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { cleanPreview } from "../../lib/preview.ts";
@@ -29,7 +30,7 @@ export function since(ms: number, now = Date.now()) {
   const d = new Date(ms), t = new Date(now);
   if (d.toDateString() === t.toDateString()) return hhmm(ms);
   if (d.toDateString() === new Date(now - 86_400_000).toDateString()) return "gestern";
-  return d.toLocaleDateString("de-DE", { day: "numeric", month: "short" });
+  return shortDate(ms, now);
 }
 const fullTime = (ms: number) => new Date(ms).toLocaleString("de-DE", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 const fail = (e: unknown) => info(`Hat nicht geklappt: ${e instanceof Error ? e.message : String(e)}`);
@@ -111,8 +112,10 @@ export function Bereich({ area, areas, sessions, agent, fromEingang, onSession, 
   // Main session → orchestrator → worker: a session another one started (a T3 run) sits under its parent,
   // not in the lists itself. Only a child that waits for a decision also shows up top, since that is Alex's.
   const byId = new Map(sessions.map((s) => [s.id, s]));
-  const nested = (s: Session) => !!s.parent && !!byId.get(s.parent) && !byId.get(s.parent)!.archived && s.state !== "waiting";
-  const kidsOf = (id: string) => sessions.filter((k) => k.parent === id && !k.archived).sort((a, b) => a.createdAt - b.createdAt);
+  // A side question (/btw, a T3 side chat) always sits under its session and never "needs" Alex; a /branch copy is
+  // a session of its own.
+  const nested = (s: Session) => !!s.parent && !s.branch && !!byId.get(s.parent) && !byId.get(s.parent)!.archived && (s.side || s.state !== "waiting");
+  const kidsOf = (id: string) => sessions.filter((k) => k.parent === id && !k.branch && !k.archived).sort((a, b) => a.createdAt - b.createdAt);
   const known = new Set(projects.map((p) => p.id));
   const projOf = (s: Session) => (s.project && (known.has(s.project) || !pj) ? s.project : null);
   const inScope = (s: Session) => !filter || s.project === filter;
@@ -290,7 +293,7 @@ export function Bereich({ area, areas, sessions, agent, fromEingang, onSession, 
               </span>
             )}
             {!compact && overview && <Where s={s} area={areaOfS(s)} />}
-            {!compact && !overview && isT3(s) && <span className="rd-t3b" data-tip={s.where ? `T3 Code · ${s.where}` : "T3 Code"}>T3</span>}
+            {!compact && !overview && <span className="rd-t3slot">{isT3(s) && <span className="rd-t3b" data-tip={s.where ? `T3 Code · ${s.where}` : "T3 Code"}>T3</span>}</span>}
             <StatusLabel state={s.state} compact={compact} />
             <span className="rd-ntime" title={fullTime(activeOf(s))}>
               {since(activeOf(s))}
@@ -317,6 +320,7 @@ export function Bereich({ area, areas, sessions, agent, fromEingang, onSession, 
             </button>
           ) : (
             <span className="rd-pg-name static">
+              <span className="rd-pg-ico" aria-hidden />
               <span className="rd-tr">{g.name}</span>
             </span>
           )}
@@ -459,8 +463,11 @@ export function Bereich({ area, areas, sessions, agent, fromEingang, onSession, 
                     <span className="rd-tr rd-sp">{s.title}</span>
                     {!narrow && !filter && projectName(projOf(s)) && <span className="rd-pg-tag">{projectName(projOf(s))}</span>}
                     <StatusLabel state={s.state} compact={narrow} />
+                    <span className="rd-ntime" title={fullTime(activeOf(s))}>
+                      {since(activeOf(s))}
+                    </span>
                   </button>
-                  <Kids kids={kidsOf(s.id)} open={open} onOpen={onSession} onMenu={(e, k) => ctx.show(e, menu(k))} />
+                  <Kids kids={kidsOf(s.id)} open={open} narrow={narrow} onOpen={onSession} onMenu={(e, k) => ctx.show(e, menu(k))} />
                 </Fragment>
               ))}
             </div>
@@ -478,7 +485,10 @@ export function Bereich({ area, areas, sessions, agent, fromEingang, onSession, 
               {archived.map((s) => (
                 <button key={s.id} type="button" className={"rd-run" + (s.id === open ? " on" : "")} style={{ color: "var(--ink3)", height: 34 }} onClick={() => onSession(s.id)} onContextMenu={(e) => ctx.show(e, menu(s))}>
                   <Icon name="archive" size={13} />
-                  <span className="rd-tr">{s.title}</span>
+                  <span className="rd-tr rd-sp">{s.title}</span>
+                  <span className="rd-ntime" title={fullTime(activeOf(s))}>
+                    {since(activeOf(s))}
+                  </span>
                 </button>
               ))}
             </div>
@@ -717,11 +727,12 @@ function Kids({ kids, open, narrow, onOpen, onMenu }: { kids: Session[]; open?: 
       {kids.map((k) => (
         <button key={k.id} type="button" className={"rd-run rd-kid" + (k.id === open ? " on" : "")} aria-current={k.id === open || undefined} onClick={() => onOpen(k.id)} onContextMenu={(e) => onMenu(e, k)}>
           <span className="rd-kidline" aria-hidden />
-          {isT3(k) && !narrow && <span className="rd-t3b">T3</span>}
+          {k.side && <span className="rd-btw-tag">btw</span>}
           <span className={"rd-tr" + (narrow ? " rd-sp" : "")} style={narrow ? { fontSize: 13 } : { flex: "0 1 auto", maxWidth: "60%" }} title={k.title}>{k.title}</span>
           {!narrow && <span className="rd-tr rd-sp rd-i3" style={{ fontSize: 12.5 }}>
-            {[k.side ? "Side-Chat" : null, k.note].filter(Boolean).join(" · ")}
+            {k.note ?? ""}
           </span>}
+          {!narrow && <span className="rd-t3slot">{isT3(k) && <span className="rd-t3b">T3</span>}</span>}
           <StatusLabel state={k.state} compact={narrow} />
           <span className="rd-ntime" title={fullTime(activeOf(k))}>
             {since(activeOf(k))}

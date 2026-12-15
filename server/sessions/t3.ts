@@ -202,6 +202,21 @@ export class T3Harness implements Harness {
     return { native: d.id };
   }
 
+  /** /btw and /branch through T3's own fork (the agent dispatches `thread.fork`; `side` = a side chat, as T3's
+   *  "Side chat" button makes it), then `prompt` as the new thread's first message. T3 copies the thread
+   *  itself; the original gets nothing. */
+  async branch(native: string, o: { title: string; prompt?: string; side: boolean; area: string | null }, update: (native: string, patch: Partial<SessionRecord>) => void) {
+    this.update = update;
+    const d = await this.post("/fork", { id: native, side: o.side, title: o.title });
+    const id = typeof d.id === "string" ? d.id : "";
+    if (!id) throw new Error(`${this.host.label} hat keine Session-Id zurückgegeben`);
+    this.known.add(id);
+    // Jeff named it already (from the question): no "Side chat" renaming.
+    this.named.add(id);
+    if (o.prompt?.trim()) await this.post("/send", { id, text: o.prompt });
+    return { native: id, copied: true };
+  }
+
   /** Files go to the MacBook first (T3's CLI takes no attachments); the message then names where they are,
    *  and T3's agent reads them from there like any file. */
   async send(native: string, text: string, _area?: string | null, files: Upload[] = []) {

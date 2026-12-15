@@ -7,15 +7,17 @@ import { get, shell } from "../../lib/api.ts";
 import { attach, fresh, INLINE_BYTES, upload } from "../../lib/attach.ts";
 import { sizeLabel } from "../../lib/fileref.ts";
 import { answer, askAndWait, mediaUrl, sendChat, stopChat, useChat, useCommands, type Attachment, type ChatMsg } from "../../lib/hermes.ts";
-import { askSession, closeSession, reopenSession, sendToSession, stopSession, type Session } from "../../lib/sessions.ts";
+import { askSession, branchSession, closeSession, reopenSession, sendToSession, stopSession, type Session } from "../../lib/sessions.ts";
+import { btwQuestion, sideTitle } from "../../lib/btw.ts";
+import { addQuote, composerOf } from "../../lib/quotes.ts";
 import { useContextMenu } from "../ContextMenu.tsx";
 import { info } from "../eingang/store.ts";
 import { useStickToBottom } from "../../lib/stick.ts";
 import type { AreaLook } from "../areas.ts";
 import type { Item } from "../eingang/model.ts";
-import { Button, Composer, StatusLabel, Icon, IconButton, JeffAvatar, Logo, Swatch, type JeffMode } from "../ui.tsx";
+import { Button, Composer, StatusLabel, Icon, IconButton, JeffAvatar, Logo, Swatch, type JeffMode, type SlashCommand } from "../ui.tsx";
 import { Ask } from "./chat/Ask.tsx";
-import { DocContext, JumpContext, MediaSrcContext, ZoomImg, type Jump } from "./chat/Rich.tsx";
+import { DocContext, JumpContext, MediaSrcContext, ZoomImg, type DocRef, type Jump } from "./chat/Rich.tsx";
 import { AgentTurn, SteerTag } from "./chat/Turn.tsx";
 import "./chat/chat.css";
 import { harnessLabel, isT3, sessionMenu } from "./Bereich.tsx";
@@ -82,6 +84,34 @@ const saveDraft = (id: string, v: string) => {
 
 const MAX_FILES = 20;
 
+/** The session composer's commands (DESIGN.md "Nebenfrage (/btw) und Abzweigen (/branch)"). */
+const SLASH: SlashCommand[] = [
+  { name: "btw", desc: "Nebenfrage: eigene Session daneben, kennt diesen Verlauf, schreibt nicht hinein" },
+  { name: "branch", desc: "Abzweigen: ganze Session kopieren und dort dauerhaft weiterarbeiten" },
+];
+const SLASH_RE = /^\/(btw|branch)(?=\s|$)\s*([\s\S]*)$/;
+
+/** A side question shown in its pane: no header or side column of its own (the pane has them), the chat from
+ *  its question on, and under each finished answer "In Hauptsession übernehmen" and "Verwerfen". Links and
+ *  files open in the parent's panes. */
+export type BtwMode = { onTake: (text: string) => void; onDrop: () => void; openUrl: (url: string) => void; openDoc: (d: DocRef) => void };
+
+/** From the side question's own first message on (before it: the history copied from the parent). */
+function fromFork(msgs: ChatMsg[], q: string | undefined): ChatMsg[] {
+  const out = msgs.map((m) => (m.role === "user" && m.text !== btwQuestion(m.text) ? { ...m, text: btwQuestion(m.text) } : m));
+  if (!q) return out;
+  const head = q.trim().slice(0, 60);
+  const i = out.findIndex((m, k) => m.role === "user" && (m.text.trim().startsWith(head) || msgs[k].text !== m.text));
+  return i < 0 ? out : out.slice(i);
+}
+
+/** Jeff's whole answer ending at message n (the run of his messages since Alex's last one). */
+function answerRun(msgs: ChatMsg[], n: number) {
+  let i = n;
+  while (i > 0 && msgs[i - 1].role === "assistant") i--;
+  return msgs.slice(i, n + 1).map((m) => m.text.trim()).filter(Boolean).join("\n\n");
+}
+
 /** Alex's message: quotes he sent with it (lib/quotes.ts, "> text" + "> — source") as quote blocks. */
 function UserText({ text }: { text: string }) {
   const blocks = text.split(/\n{2,}/);
@@ -107,13 +137,13 @@ function UserText({ text }: { text: string }) {
 /** The way back sits left in the header, always (DESIGN.md, "Navigation"). `onClose`: the session sits in a
  *  thread pane (beside its Bereich, in Buzz), so going back closes it and shows `backTo` (default: its Bereich).
  *  Without `onClose` (the session alone on the stage) it goes to its Bereich, else to the Eingang (`onOrigin`). */
-export function SessionView({ id, known, all, areas, menuAreas, agent, origin, onArea, onOrigin, onClose, backTo, onBuzz, onJump, onSession }: { id: string; known?: Session; all?: Session[]; areas: AreaLook[]; menuAreas?: AreaLook[]; agent: string; origin?: Item; onArea: (id: string) => void; onOrigin: () => void; onClose?: () => void; backTo?: { name: string; color?: string; logo?: string | null }; onBuzz?: (s: Session) => void; onJump?: (j: Jump) => void; onSession?: (id: string) => void }) {
+export function SessionView({ id, known, all, areas, menuAreas, agent, origin, onArea, onOrigin, onClose, backTo, onBuzz, onJump, onSession, btw }: { id: string; known?: Session; all?: Session[]; areas: AreaLook[]; menuAreas?: AreaLook[]; agent: string; origin?: Item; onArea: (id: string) => void; onOrigin: () => void; onClose?: () => void; backTo?: { name: string; color?: string; logo?: string | null }; onBuzz?: (s: Session) => void; onJump?: (j: Jump) => void; onSession?: (id: string) => void; btw?: BtwMode }) {
   const ctx = useContextMenu();
   const s = known ?? null;
   const hermes = s?.harness === "hermes";
   const t3 = isT3(s);
   const hermesChat = useChat(hermes ? s!.native : null, s?.profile);
-  // The slash menu: Hermes' commands of this session's profile. T3 offers none, so its composer has no menu.
+  // Hermes' slash commands of this session's profile (T3 offers none of its own).
   const commands = useCommands(hermes ? (s?.profile ?? "default") : null);
   const t3s = useT3Session(t3 ? id : null);
   const chat = hermes ? hermesChat : (t3s?.chat ?? null);
@@ -123,7 +153,10 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
   // Browser page; the terminal opens on the session's machine in its folder.
   const panes = usePanes(id);
   const hasShell = !!shell();
-  const jumpHere = (j: Jump) => (j.to === "url" && hasShell ? panes.openUrl(j.url) : onJump?.(j));
+  // A side question opens links and files in its parent's panes (it has none of its own).
+  const openUrl = btw?.openUrl ?? panes.openUrl;
+  const openDoc = btw?.openDoc ?? panes.openDoc;
+  const jumpHere = (j: Jump) => (j.to === "url" && hasShell ? openUrl(j.url) : onJump?.(j));
   const onLinkClick = (e: React.MouseEvent) => {
     if (!hasShell || e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey) return;
     const a = (e.target as Element).closest?.("a[href]") as HTMLAnchorElement | null;
@@ -136,11 +169,11 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
     }
     if (!/^https?:$/.test(u.protocol) || u.origin === location.origin) return;
     e.preventDefault();
-    panes.openUrl(u.href);
+    openUrl(u.href);
   };
   // The side column (team or work, earlier sessions, the session's actions) shows wherever there is room,
   // and gives way while a browser or terminal is open beside the chat.
-  const side = !panes.pane.show;
+  const side = !panes.pane.show && !btw;
   const paneActions = [
     ...(hasShell ? [{ label: panes.pane.url ? "Browser zeigen" : "Browser öffnen", icon: "web" as const, run: () => (panes.pane.url ? panes.showPane("browser") : panes.openBrowser()) }] : []),
     { label: panes.pane.term ? "Terminal zeigen" : "Terminal öffnen", icon: "term" as const, run: () => panes.openTerminal() },
@@ -196,9 +229,12 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
   const pr = t3 ? t3Work.work?.pr : null;
   const prLink = (t: string) => (pr ? t.replace(new RegExp(`(?<!\\[)\\bPR #${pr.number}\\b`, "g"), `[PR #${pr.number}](${pr.url})`) : t);
   const ownMsgs: ChatMsg[] = useMemo(
-    () => (pr ? (chat?.msgs ?? []).map((m) => (m.role !== "assistant" ? m : { ...m, text: prLink(m.text), parts: m.parts?.map((x) => (x.t === "text" ? { ...x, text: prLink(x.text) } : x)) })) : (chat?.msgs ?? [])),
+    () => {
+      const all = btw ? fromFork(chat?.msgs ?? [], s?.forkQuestion) : (chat?.msgs ?? []);
+      return pr ? all.map((m) => (m.role !== "assistant" ? m : { ...m, text: prLink(m.text), parts: m.parts?.map((x) => (x.t === "text" ? { ...x, text: prLink(x.text) } : x)) })) : all;
+    },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [chat?.msgs, pr?.number, pr?.url],
+    [chat?.msgs, pr?.number, pr?.url, !!btw, s?.forkQuestion],
   );
   // Local paths in answers: a T3 session's from its machine, a Hermes session's through /api/media with the
   // session, so a file outside Hermes' cache that Jeff names in this session's answer is served too.
@@ -215,9 +251,42 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
   const mode: JeffMode = waiting || replied ? "need" : running ? "work" : s?.state === "done" ? "done" : "idle";
   const run = (p: Promise<unknown>) => p.then(() => setErr("")).catch((e: Error) => setErr(e.message));
   const openClarify = chat?.questions.find((q) => q.kind === "clarify" && !q.choices?.length);
+  // One menu: Jeff's own /btw and /branch (Hermes and T3, not inside a side question), then Hermes' commands.
+  // None while a question waits for a typed answer.
+  const menuRows = [...(!btw && (hermes || t3) ? SLASH : []), ...(commands ?? [])];
+  const menu = openClarify || !menuRows.length ? null : menuRows;
+
+  // /btw and /branch (the slash menu): a side question in the pane beside, or a full copy opened here.
+  const [btwStart, setBtwStart] = useState<{ q: string; err?: string } | null>(null);
+  const startBtw = (q: string) => {
+    if (!s) return;
+    panes.openBtw("");
+    if (!q.trim()) return setBtwStart(null);
+    setBtwStart({ q });
+    branchSession(s.id, { side: true, prompt: q })
+      .then((x) => (setBtwStart(null), panes.openBtw(x.id)))
+      .catch((e: Error) => setBtwStart({ q, err: e.message }));
+  };
+  const slashCmd = (v: string) => {
+    const m = !btw && s ? v.match(SLASH_RE) : null;
+    if (!m) return false;
+    setText("");
+    if (m[1] === "btw") startBtw(m[2]);
+    else run(branchSession(s!.id, { side: false, ...(m[2].trim() ? { prompt: m[2].trim() } : {}) }).then((x) => onSession?.(x.id)));
+    return true;
+  };
+  // "In Hauptsession übernehmen": the answer as a quote in this composer (Alex adds words and sends himself).
+  const col = useRef<HTMLDivElement>(null);
+  const takeBtw = (text: string, title: string) => {
+    const cid = col.current?.querySelector<HTMLElement>(".rd-scomp[data-cid]")?.dataset.cid ?? "";
+    addQuote(text, `Aus Nebenfrage „${title}“`, cid);
+    panes.close("session");
+    requestAnimationFrame(() => composerOf(cid)?.focus());
+  };
 
   const send = (v: string) => {
     if (!s) return;
+    if (slashCmd(v)) return;
     const files = atts;
     setText("");
     setAtts([]);
@@ -284,6 +353,16 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
         {n === msgs.length - 1 && (() => {
           return lastAsk ? <TextChoices key={m.text.length} ask={lastAsk} who={who} onPick={send} /> : null;
         })()}
+        {btw && !peek && (n === msgs.length - 1 || msgs[n + 1].role !== "assistant") && !(running && n === lastJ) && (
+          <div className="rd-btw-acts">
+            <Button variant="primary" size="sm" icon="check" onClick={() => btw.onTake(answerRun(msgs, n))}>
+              In Hauptsession übernehmen
+            </Button>
+            <Button size="sm" onClick={btw.onDrop}>
+              Verwerfen
+            </Button>
+          </div>
+        )}
       </div>
     );
   });
@@ -293,9 +372,9 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
     <div className="rd-ses-row">
       <div className="rd-ses-col">
       <div className="rd-ses-b">
-        <div className="rd-ses-c">
+        <div className="rd-ses-c" ref={col}>
           {/* The title row sits on the reading column, so title, messages and composer share one left edge. */}
-          <div className="rd-ses-h">
+          {!btw && <div className="rd-ses-h">
           <div className="rd-ses-hi">
         {split?.folded && <IconButton icon="rail" label="Liste zeigen" onClick={split.unfold} />}
         {/* Beside a browser or terminal the column is narrow: arrow and swatch only, so the title keeps its room. */}
@@ -325,11 +404,11 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
         )}
         {ctx.node}
       </div>
-          </div>
+          </div>}
           <div className="rd-scr" ref={box} onScroll={onScroll}>
             <JumpContext.Provider value={onJump || hasShell ? jumpHere : null}>
             <MediaSrcContext.Provider value={mediaSrc}>
-            <DocContext.Provider value={panes.openDoc}>
+            <DocContext.Provider value={openDoc}>
             <div className="rd-chat" onClick={onLinkClick}>
               {peek && (
                 <div className="rd-peek">
@@ -346,7 +425,7 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
               )}
               {peek?.proc && s && <WorkerOutput sid={s.id} proc={peek.proc} />}
               {peek && !peek.proc && peekChat?.state === "loading" && <p className="rd-i3">Lädt</p>}
-              {origin && !peek && (
+              {origin && !peek && !btw && (
                 <button type="button" className="rd-rc" onClick={onOrigin} style={{ textAlign: "left" }}>
                   <Logo k={origin.logo} />
                   <span className="rd-col rd-sp">
@@ -360,10 +439,10 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
                   <Icon name="right" size={14} />
                 </button>
               )}
-              {s && !peek && <Family s={s} all={all ?? []} onSession={onSession} />}
+              {s && !peek && !btw && <Family s={s} all={all ?? []} onSession={onSession} />}
               {!s && <p className="rd-i3">Diese Session kennt Jeff nicht.</p>}
               {(hermes || t3) && !peek && live === "loading" && <p className="rd-i3">Lädt</p>}
-              {(hermes || t3) && !peek && live !== "loading" && !msgs.length && <p className="rd-i3">Noch nichts in dieser Session.</p>}
+              {(hermes || t3) && !peek && live !== "loading" && !msgs.length && <p className="rd-i3">{btw ? "Die Nebenfrage startet …" : "Noch nichts in dieser Session."}</p>}
               {!hermes && !t3 && s && (
                 <p className="rd-i2" style={{ fontSize: 13.5 }}>
                   {s.preview || "Die Session läuft in T3 Code. Den ganzen Verlauf zeigt T3."}
@@ -422,13 +501,13 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
             </div>
           ) : (
           <Composer
-            placeholder={openClarify || t3s?.question ? "Deine Antwort" : t3 ? (running ? "T3 eine Nachricht für den nächsten Schritt" : "Antworte T3") : running ? `${agent} unterbrechen und lenken` : `Antworte ${agent}`}
+            placeholder={openClarify || t3s?.question ? "Deine Antwort" : btw ? "Nebenfrage weiterführen" : t3 ? (running ? "T3 eine Nachricht für den nächsten Schritt" : "Antworte T3") : running ? `${agent} unterbrechen und lenken` : `Antworte ${agent}`}
             value={text}
             onChange={setText}
             lift
             multiline
             onSend={send}
-            commands={openClarify ? null : commands}
+            commands={menu}
             className="rd-scomp"
             attach={hermes || t3 ? () => file.current?.click() : undefined}
             onFiles={hermes || t3 ? addFiles : () => setErr("Diese Session nimmt keine Dateien an.")}
@@ -467,7 +546,7 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
             host={t3Work.host}
             work={t3Work.work}
             workError={t3Work.error}
-            earlier={(all ?? []).filter((x) => x.id !== id && !x.archived && (x.area ?? "") === (s.area ?? "")).slice(0, 20)}
+            earlier={(all ?? []).filter((x) => x.id !== id && !x.archived && !x.side && (x.area ?? "") === (s.area ?? "")).slice(0, 20)}
             onSession={(sid) => onSession?.(sid)}
             actions={actions}
           />
@@ -479,7 +558,7 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
             state={waiting ? "braucht dich" : running ? "läuft" : replied ? "Antwort da" : s?.state === "done" ? "erledigt" : "bereit"}
             team={team}
             files={filesOf(ownMsgs, liveAgents.flatMap((a) => a.files ?? []))}
-            earlier={(all ?? []).filter((x) => x.id !== id && !x.archived && (x.area ?? "") === (s?.area ?? "")).slice(0, 20)}
+            earlier={(all ?? []).filter((x) => x.id !== id && !x.archived && !x.side && (x.area ?? "") === (s?.area ?? "")).slice(0, 20)}
             peek={peek?.child ?? peek?.proc ?? null}
             onPeek={setPeek}
             onSession={(sid) => onSession?.(sid)}
@@ -489,8 +568,33 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
         )}
       </div>
       </div>
-      {s && (
+      {s && !btw && (
           <SessionPane
+            btw={panes.pane.btw === null ? null : {
+              title: panes.pane.btw ? (all?.find((x) => x.id === panes.pane.btw)?.title ?? "Nebenfrage") : btwStart?.q.trim() ? sideTitle(btwStart.q) : "Neue Nebenfrage",
+              body: (
+                <BtwPane
+                  key={panes.pane.btw || "new"}
+                  id={panes.pane.btw}
+                  parent={s}
+                  start={btwStart}
+                  onAsk={startBtw}
+                  view={(bid) => (
+                    <SessionView
+                      id={bid}
+                      known={all?.find((x) => x.id === bid)}
+                      all={all}
+                      areas={areas}
+                      agent={agent}
+                      onArea={onArea}
+                      onOrigin={onOrigin}
+                      onJump={onJump}
+                      btw={{ onTake: (t) => takeBtw(t, all?.find((x) => x.id === bid)?.title ?? "Nebenfrage"), onDrop: () => panes.close("session"), openUrl: panes.openUrl, openDoc: panes.openDoc }}
+                    />
+                  )}
+                />
+              ),
+            }}
             sid={id}
             pane={panes.pane}
             onOpen={panes.open}
@@ -501,6 +605,43 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
             resolve={mediaSrc}
           />
         )}
+    </div>
+  );
+}
+
+/** The side question's pane body: one grey line what it knows, then its chat (the same SessionView). A new one
+ *  (no question yet, or still starting, or refused) shows a composer of its own; a refusal says why, and the
+ *  question stays in the field to try again. */
+function BtwPane({ id, parent, start, onAsk, view }: { id: string | null; parent: Session; start: { q: string; err?: string } | null; onAsk: (q: string) => void; view: (id: string) => React.ReactNode }) {
+  const [q, setQ] = useState(start?.err ? start.q : "");
+  useEffect(() => {
+    if (start?.err) setQ(start.q);
+  }, [start?.err, start?.q]);
+  return (
+    <div className="rd-btw-body">
+      <p className="rd-btw-hint">Kennt den Verlauf von „{parent.title}“ bis hier. Schreibt nicht hinein.</p>
+      {id ? (
+        view(id)
+      ) : (
+        <div className="rd-ses-row">
+          <div className="rd-ses-col">
+            <div className="rd-scr">
+              <div className="rd-chat">
+                {start && !start.err && (
+                  <>
+                    <div className="rd-col" style={{ gap: 4, alignItems: "flex-end" }}>
+                      <div className="rd-up">{start.q}</div>
+                    </div>
+                    <p className="rd-i3">Die Nebenfrage startet …</p>
+                  </>
+                )}
+                {start?.err && <p className="rd-ses-err">{start.err}</p>}
+              </div>
+            </div>
+            <Composer placeholder="Deine Nebenfrage" value={q} onChange={setQ} lift multiline autoFocus disabled={!!start && !start.err} onSend={(v) => (setQ(""), onAsk(v))} className="rd-scomp" />
+          </div>
+        </div>
+      )}
     </div>
   );
 }

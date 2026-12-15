@@ -1,6 +1,7 @@
 // Redesign component set (features.redesign): the Bauteile of design/redesign/jeff-app-mockup.html v16 as
 // React components. Styles in components.css, tokens in tokens.css. Every class is prefixed rd- and lives
 // under the .rd root, so nothing here touches the current app.
+import { shortDate } from "../lib/dates.ts";
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ButtonHTMLAttributes, type CSSProperties, type FormEvent, type InputHTMLAttributes, type KeyboardEvent, type ReactNode } from "react";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { createPortal } from "react-dom";
@@ -375,6 +376,9 @@ function RecTime({ t0 }: { t0: number }) {
   );
 }
 
+/** One row of a composer's slash menu (lib/slash.ts). */
+export type { SlashCommand };
+
 /** Every composer: field, voice input, send. Same shape everywhere (40 high, radius 20). With pickers (`lead`,
  *  `tool`) it takes two rows: the field on top, below one toolbar in two groups (left: attach, clipboard, `lead`;
  *  right: `tool`, mic, send), never wrapping; send always sits bottom right. DESIGN.md "Composer". */
@@ -489,7 +493,13 @@ export function Composer({
     if (!c) return;
     const t = `/${c.name} `;
     onChange(t);
-    requestAnimationFrame(() => (ref.current?.focus(), ref.current?.setSelectionRange(t.length, t.length)));
+    // Cursor to the end once React shows the text; not if Alex already typed on (that would move his cursor back).
+    requestAnimationFrame(() => {
+      const el = ref.current;
+      if (!el) return;
+      el.focus();
+      if (el.value === t) el.setSelectionRange(t.length, t.length);
+    });
   };
   const submit = (e?: FormEvent) => {
     e?.preventDefault();
@@ -507,7 +517,8 @@ export function Composer({
         e.preventDefault();
         return setSlashAt((slashSel + (e.key === "ArrowDown" ? 1 : n - 1)) % n);
       }
-      if ((e.key === "Enter" && !e.shiftKey) || e.key === "Tab") {
+      // Enter takes the row, unless the field already holds exactly that command: then it sends.
+      if ((e.key === "Enter" && !e.shiftKey && value.trim().toLowerCase() !== `/${slashRows[slashSel].name}`) || e.key === "Tab") {
         e.preventDefault();
         return pickSlash(slashRows[slashSel]);
       }
@@ -642,7 +653,6 @@ export function Composer({
         </div>
       )}
       {liveHere && liveNow && <LiveView s={liveNow} />}
-      {above}
       {slashOpen && <SlashMenu id={`${cid}-slash`} rows={slashRows} sel={slashSel} onHover={setSlashAt} onPick={pickSlash} />}
       {clip && clipOpen && <ClipPicker api={clip} canFiles={!!onFiles} onClose={() => (setClipOpen(false), ref.current?.focus())} onText={insert} onFiles={takeFiles} />}
       <div className={cx("rd-pill", lift && "lift", dict.rec && "rec", stacked && "stack", pillClass)}>
@@ -1100,7 +1110,7 @@ export { cx };
 /* ---------- clipboard history ---------- */
 const ago = (t: number) => {
   const m = Math.round((Date.now() - t) / 60000);
-  return m < 1 ? "gerade" : m < 60 ? `vor ${m} Min.` : m < 1440 ? `vor ${Math.round(m / 60)} Std.` : new Date(t).toLocaleDateString("de-DE", { day: "numeric", month: "short" });
+  return m < 1 ? "gerade" : m < 60 ? `vor ${m} Min.` : m < 1440 ? `vor ${Math.round(m / 60)} Std.` : shortDate(t);
 };
 const base = (p: string) => p.split("/").pop() || p;
 
@@ -1115,7 +1125,7 @@ function SlashMenu({ id, rows, sel, onHover, onPick }: { id: string; rows: Slash
     el?.scrollIntoView({ block: "nearest" });
   }, [sel, rows]);
   return (
-    <div className="rd-pop rd-slash" role="presentation">
+    <div className="rd-slash" role="presentation">
       <div ref={list} className="rd-slash-l" id={id} role="listbox" aria-label="Befehle">
         {rows.map((c, i) => (
           <div

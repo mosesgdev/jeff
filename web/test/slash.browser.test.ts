@@ -13,7 +13,8 @@ let page: Page;
 let url = "";
 
 before(async () => {
-  vite = await createServer({ configFile: false, root: import.meta.dirname + "/slash", plugins: [react()], logLevel: "error", server: { host: "127.0.0.1", port: 0 } });
+  // Its own dependency cache: beside the quote test, a shared one re-optimises mid-run and reloads the page.
+  vite = await createServer({ configFile: false, root: import.meta.dirname + "/slash", cacheDir: import.meta.dirname + "/../../node_modules/.vite-slash-test", plugins: [react()], logLevel: "error", server: { host: "127.0.0.1", port: 0 }, optimizeDeps: { include: ["react", "react-dom/client", "react/jsx-dev-runtime"] } });
   await vite.listen();
   const a = vite.httpServer!.address() as { port: number };
   url = `http://127.0.0.1:${a.port}/`;

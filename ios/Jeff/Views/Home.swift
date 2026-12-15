@@ -356,6 +356,8 @@ struct Transcript<Empty: View>: View {
   var activity: String? = nil
   /// The session shown (Hermes), so files its answers name outside Hermes' cache load (MediaFile).
   var sessionId: String? = nil
+  /// Under each of Jeff's answers (a side question's Übernehmen / Verwerfen): the index of its last line and its text.
+  var after: ((Int, String) -> AnyView)? = nil
   @ViewBuilder var empty: () -> Empty
 
   /// Alex's lines one by one; Jeff's consecutive lines as one card.
@@ -383,6 +385,9 @@ struct Transcript<Empty: View>: View {
                 ForEach(t.jeff) { l in MarkdownText(text: l.text) }
               }
               .environment(\.mediaSession, sessionId)
+              if let after, let last = t.jeff.last, let i = lines.firstIndex(where: { $0.id == last.id }) {
+                after(i, t.jeff.map(\.text).joined(separator: "\n\n"))
+              }
             }
           }
           // One working line at the end replaces spinners and empty bubbles (DESIGN.md "Working line").
@@ -532,4 +537,8 @@ struct WaitingCard: View {
   }
 }
 
-extension Notification.Name { static let jeffAsk = Notification.Name("jeffAsk") }
+extension Notification.Name {
+  static let jeffAsk = Notification.Name("jeffAsk")
+  /// A side question's answer for its session's composer (object: [session id, quote]).
+  static let jeffBtwTake = Notification.Name("jeffBtwTake")
+}

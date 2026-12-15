@@ -209,6 +209,20 @@ The Bento rule: by default only chat and composer. The terminal slides in from t
 quarter; the browser opens beside the chat and narrows it; subagents, files and earlier sessions show in the side column. Each pane
 can be closed, and the terminal says which machine it runs on.
 
+**Nebenfrage (/btw) und Abzweigen (/branch) (Alex, 15 Dec).** From an open session Alex asks something on the side
+without disturbing it: `/btw <Frage>` starts a side question in its own session beside the session. It knows the
+session's history up to that moment and never writes into it; the session keeps working meanwhile and gets no message
+from it, ever (no report back, unlike an orchestrator's Unter-Session). A side question never counts as "Braucht dich"
+and never shows in the Eingang. Its answer reaches the session only when Alex takes it over ("In Hauptsession übernehmen":
+a quote in the session's composer, which he completes and sends himself); "Verwerfen" just closes it. Either way it stays
+under its session as a `btw` row and opens again from there. `/branch` copies the whole session into a new one of equal
+rank (it remembers where it came from, `parent`, but is not nested, counts like any session and never reports back) to
+keep working there. How: Hermes copies through its own branch (`session.mutate` "branch"); Hermes copies only an idle
+session, so while the session still works the side question starts fresh with the history so far in its first message
+(the page shows only the question), and `/branch` waits until the session is done. T3 copies through its own side chat
+(`thread.fork` with `sideChat`, the same command as T3's "Side chat" button; `/branch` the same fork without it). Hermes'
+own `prompt.btw` (a one-off answer without a session) is not used.
+
 **Unter-Sessions.** A session can hand work to sub-sessions it starts (its orchestrator role); their
 results come back to it, not to Alex. Once the orchestrator has checked a result against its task and
 nothing is left to do or for Alex to decide, it closes the sub-session itself, the same as Alex's

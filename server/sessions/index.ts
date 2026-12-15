@@ -31,6 +31,7 @@ import { stripNote } from "../hermes/note.ts";
 import { setAnswerSource, UPLOADS } from "../hermes/media.ts";
 import { splitFileRefs } from "../../web/src/lib/fileref.ts";
 import { modelTitle, rankOf, titleSourceOf } from "./titles.ts";
+import { sideTitle } from "../../web/src/lib/btw.ts";
 import { projectOf } from "../projects/index.ts";
 
 /** Pictures and files sent with a message: at most 20, each with a name, a type and base64 data or an upload path. */
@@ -158,7 +159,7 @@ export function reportText(child: SessionRecord): string {
 
 function reportToParent(id: string) {
   const s = file.value.sessions[id];
-  if (!s?.parent || s.side || !STATE_WORD[s.state]) return;
+  if (!s?.parent || s.side || s.branch || !STATE_WORD[s.state]) return;
   const key = s.stateAt ?? s.updatedAt;
   if (reported.get(id) === key) return;
   reported.set(id, key);
@@ -556,6 +557,39 @@ export async function startSession(req: StartRequest & { harness?: string; scrat
   return file.value.sessions[id];
 }
 
+export { sideTitle } from "../../web/src/lib/btw.ts";
+
+/* ---------- /btw and /branch ----------
+ * /btw: a side question beside a session. The harness copies the session (Hermes' own branch, T3's side chat)
+ * and the question goes to the copy; the original gets nothing, now or later (side: never reports back, never
+ * "Braucht dich"). /branch: a full copy as Alex's own new session (branch: not nested, no reports). */
+export async function branchSession(id: string, o: { side: boolean; prompt?: string; title?: string }) {
+  const { s, h } = byId(id);
+  const t3 = s.harness.startsWith("t3");
+  const who = t3 ? "T3" : "Hermes";
+  if (!h.branch) throw new HttpError(400, "Diese Session lässt sich nicht kopieren.");
+  const what = o.side ? "Die Nebenfrage" : "Der Abzweig";
+  if (!h.online()) throw new HttpError(503, `${who} ist gerade nicht erreichbar. ${what} konnte nicht starten.`);
+  const prompt = o.prompt?.trim() || undefined;
+  if (o.side && !prompt) throw new HttpError(400, "prompt: die Nebenfrage fehlt");
+  const title = (o.title?.trim() || (o.side ? sideTitle(prompt!) : `${s.title} (Abzweig)`)).slice(0, 120);
+  let r: { native: string; profile?: string; copied: boolean };
+  try {
+    r = await h.branch(s.native, { title, prompt, side: o.side, area: s.area, from: s.title }, (n, p) => fromHarness(h.id, n, p));
+  } catch (e) {
+    const m = (e as Error).message;
+    const down = /not connected|disconnected|cannot reach|nicht erreichbar|ECONNREFUSED|timed out/i.test(m);
+    throw new HttpError(down ? 503 : 502, down ? `${who} ist gerade nicht erreichbar. ${what} konnte nicht starten.` : `${what} konnte nicht starten: ${m}`);
+  }
+  const nid = sessionKey(h.id, r.native);
+  const now = Date.now();
+  const rec: SessionRecord = { id: nid, harness: h.id, native: r.native, area: s.area, title, titleSource: o.side ? "derived" : "user", state: prompt ? "running" : "replied", stateAt: now, item: null, buzz: null, profile: r.profile ?? s.profile, parent: s.id, project: s.project ?? null, createdAt: now, updatedAt: now, ...(o.side ? { side: true, forkQuestion: prompt } : { branch: true }) };
+  file.update((v) => (v.sessions[nid] = { ...rec, ...v.sessions[nid], ...rec }));
+  publish({ t: "session.changed", session: file.value.sessions[nid] });
+  if (o.side) void nameSession(nid, prompt!);
+  return { ...file.value.sessions[nid], copied: r.copied };
+}
+
 /** Names a session by its first message with a small model (Hermes' title model). Kept only while the
  *  session's title is still a placeholder: a name Alex gave it in the meantime wins. */
 let namer: (text: string) => Promise<string | null> = (text) => modelTitle(text);
@@ -651,6 +685,12 @@ export function sessionRoutes() {
     // Typed in a composer: a slash command is run, not sent as text (Hermes only; T3 has no commands).
     const slash = !files.length && (!harness || harness === "hermes") && isSlash(prompt.trim());
     return startSession({ area: b.area ?? null, title: need(b.title, "title"), prompt, files, slash, item: b.item ?? null, titleSource: b.titleSource, harness, scratch: b.scratch === true && !b.area, thread: threadOf(b.thread), project: typeof b.project === "string" && b.project ? b.project : null, meeting: typeof b.meeting === "string" && /^[\w-]{1,80}$/.test(b.meeting) ? b.meeting : null });
+  });
+
+  /** /btw (side: true, prompt = the question) and /branch (side: false) from a session's composer. */
+  route("POST", "/api/sessions/:id/branch", async (req) => {
+    const b = await req.body();
+    return branchSession(req.params.id, { side: b.side === true, prompt: typeof b.prompt === "string" ? b.prompt : undefined, title: typeof b.title === "string" ? b.title : undefined });
   });
 
   route("POST", "/api/sessions/:id/send", async (req) => {

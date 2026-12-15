@@ -298,6 +298,16 @@ final class Store {
     else if files.isEmpty { try await act(s.id, "send", ["text": text]) }
     else { try await act(s.id, "send", ["text": text, "files": files.map(\.json)]) }
   }
+  /// /btw (side, with the question) and /branch (a full copy) from a session's composer. The session itself
+  /// gets nothing.
+  func branch(_ s: Session, side: Bool, prompt: String?) async throws -> Session {
+    var body: [String: any Sendable] = ["side": side]
+    if let prompt, !prompt.isEmpty { body["prompt"] = prompt }
+    let data = try await API.post("/api/sessions/\(API.esc(s.id))/branch", body)
+    let n = try JSONDecoder().decode(Session.self, from: data)
+    upsert(n)
+    return n
+  }
   func decide(_ s: Session, allow: Bool) async throws { try await act(s.id, "answer", ["choice": allow ? "once" : "deny"]) }
   func close(_ s: Session) async throws { try await act(s.id, "close") }
   func stop(_ s: Session) async throws { try await act(s.id, "stop") }

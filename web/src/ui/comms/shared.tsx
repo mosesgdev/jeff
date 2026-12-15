@@ -1,6 +1,7 @@
 // Shared parts of the module pages Buzz, Mail and WhatsApp (DESIGN.md section 9, "Module surfaces"):
 // German time labels, the send (goes out at once; on failure the text goes back into the composer)
 // and the quiet connection line.
+import { shortDate } from "../../lib/dates.ts";
 import { useEffect, useState, type ReactNode } from "react";
 import { Button, Toast } from "../ui.tsx";
 
@@ -30,14 +31,14 @@ export function byDay<T>(list: T[], ms: (x: T) => number) {
   });
   return out;
 }
-/** Short time in a list: "14:02" today, "Gestern", "Mo" this week, else "2. Dez". */
+/** Short time in a list: "14:02" today, "Gestern", "Mo" this week, else "02.12." (the app's one short date). */
 export const shortTime = (ms: number) => {
   const d = new Date(ms);
   const now = new Date();
   if (sameDay(d, now)) return hhmm(ms);
   if (sameDay(d, new Date(Date.now() - 864e5))) return "Gestern";
   if (Date.now() - ms < 6 * 864e5) return d.toLocaleDateString("de-DE", { weekday: "short" }).replace(/\.$/, "");
-  return d.toLocaleDateString("de-DE", { day: "numeric", month: "short" }).replace(/\.$/, "");
+  return shortDate(ms);
 };
 /** "vor 5 Min.", "vor 3 Std.", "vor 2 Tagen" */
 export const ago = (ms: number) => {

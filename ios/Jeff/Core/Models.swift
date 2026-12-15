@@ -30,6 +30,12 @@ struct Session: Decodable, Identifiable, Hashable, Sendable {
   let preview: String?
   let archived: Bool?
   let parent: String?
+  /// A side question (/btw, or a T3 side chat): under its parent, never "Braucht dich", never reports back.
+  var side: Bool? = nil
+  /// A full copy made with /branch: a session of its own; `parent` only says where it came from.
+  var branch: Bool? = nil
+  /// /btw: the question it started with (the sheet shows the side question from there).
+  var forkQuestion: String? = nil
   /// The project inside its Bereich (the folder's name, server/projects); nil = "Ohne Projekt".
   var project: String? = nil
   /// The Hermes profile the session runs on (nil = default).
@@ -43,7 +49,8 @@ struct Session: Decodable, Identifiable, Hashable, Sendable {
   var isT3: Bool { harness.hasPrefix("t3") }
   var harnessLabel: String { isT3 ? "T3 Code" : "Hermes" }
   /// The one "needs you" rule for sessions (web/src/ui/eingang/model.ts fromSession).
-  var needsYou: Bool { archived != true && (state == .waiting || state == .replied) }
+  var needsYou: Bool { archived != true && side != true && (state == .waiting || state == .replied) }
+  var isSide: Bool { side == true && parent != nil }
   var finished: Bool { state == .done || state == .failed }
   var isApproval: Bool { state == .waiting && (preview ?? "").hasPrefix("Freigabe:") }
   var updated: Date { Date(timeIntervalSince1970: updatedAt / 1000) }
