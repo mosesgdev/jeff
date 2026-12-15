@@ -1,7 +1,8 @@
-// Jeff's main view: "braucht dich" only for what really waits, replied = "neu", the orchestrator rule.
+// Jeff's main view: "braucht dich" only for what really waits, replied = "neu", opened = "gesehen" (stays), the
+// orchestrator rule.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { homeGroups, kindOf, ownKind, totals, visibleRows } from "./homeStatus.ts";
+import { SEEN_MAX_MS, homeGroups, kindOf, ownKind, rank, totals, visibleRows, wordOf } from "./homeStatus.ts";
 import type { Session } from "./sessions.ts";
 
 const NOW = 1_800_000_000_000;
@@ -20,17 +21,46 @@ test("replied is neu, never braucht dich", () => {
   assert.equal(g.neu, 1);
 });
 
-test("opening a replied session takes it out of neu", () => {
+test("opening a replied session only takes away neu: it stays (gesehen), never off", () => {
   const s = ses({ state: "replied", stateAt: NOW - 5_000, seenAt: NOW - 1_000 });
-  assert.equal(ownKind(s, NOW).k, "off");
-  assert.deepEqual(homeGroups([s], AREAS, NOW), []);
+  assert.deepEqual(ownKind(s, NOW), { k: "seen" });
+  assert.notEqual(ownKind(s, NOW).k, "off");
+  assert.equal(wordOf(ownKind(s, NOW)), "Fertig");
+  const [g] = homeGroups([s], AREAS, NOW);
+  assert.deepEqual(g.rows.map((r) => r.s.id), [s.id]);
   // a newer answer after the visit is new again
   assert.equal(ownKind({ ...s, stateAt: NOW }, NOW + 1).k, "neu");
 });
 
 test("closed (Erledigt) and archived ones are off", () => {
-  assert.equal(ownKind(ses({ state: "done" }), NOW).k, "off");
+  assert.equal(ownKind(ses({ state: "done", closedAt: NOW - 1 }), NOW).k, "off");
+  assert.equal(ownKind(ses({ state: "replied", closedAt: NOW - 1, seenAt: NOW }), NOW).k, "off");
   assert.equal(ownKind(ses({ state: "replied", archived: true }), NOW).k, "off");
+  assert.equal(ownKind(ses({ state: "replied", seenAt: NOW, archived: true }), NOW).k, "off");
+});
+
+test("a seen session without activity for seven days is off", () => {
+  const old = NOW - SEEN_MAX_MS - 1;
+  assert.equal(SEEN_MAX_MS, 7 * 86_400_000);
+  assert.equal(ownKind(ses({ state: "replied", stateAt: old, activeAt: old, seenAt: old + 1 }), NOW).k, "off");
+  assert.equal(ownKind(ses({ state: "replied", stateAt: old, activeAt: NOW - 86_400_000, seenAt: old + 1 }), NOW).k, "seen");
+});
+
+test("seen ones: after neu, not in 'N neu', but they count for the five rows and 'N weitere'", () => {
+  const seen = Array.from({ length: 4 }, (_, i) => ses({ state: "replied", seenAt: NOW, activeAt: NOW - i }));
+  const neu = [ses({ state: "replied", activeAt: NOW - 500_000 }), ses({ state: "replied", activeAt: NOW - 600_000 })];
+  const run = ses({ state: "running", activeAt: NOW - 900_000 });
+  const [g] = homeGroups([...seen, ...neu, run], AREAS, NOW);
+  assert.deepEqual(g.rows.map((r) => r.kind.k), ["run", "neu", "neu", "seen", "seen", "seen", "seen"]);
+  assert.equal(g.neu, 2);
+  assert.equal(g.seen, 4);
+  assert.deepEqual(totals([g]), { need: 0, blocked: 0, run: 1, neu: 2 });
+  assert.equal(g.rows.length - visibleRows(g, 5).length, 2);
+  assert.ok(rank({ k: "neu" }) < rank({ k: "seen" }));
+  // a group with only seen sessions still shows, with no count
+  const [only] = homeGroups([ses({ state: "replied", seenAt: NOW })], AREAS, NOW);
+  assert.equal(only.neu, 0);
+  assert.equal(only.rows.length, 1);
 });
 
 test("the kind of need comes from the data: Freigabe, Frage, Blockiert, else Braucht dich", () => {
@@ -84,7 +114,7 @@ test("rows: braucht dich → läuft → neu; running ones never fall into 'weite
 });
 
 test("a side question never needs Alex; a /branch copy is a row of its own", () => {
-  const parent = ses({ state: "replied", seenAt: NOW });
+  const parent = ses({ state: "done", closedAt: NOW });
   const side = ses({ state: "waiting", side: true, parent: parent.id });
   assert.equal(ownKind(side, NOW).k, "off");
   assert.equal(kindOf(parent, [side], NOW).k, "off");

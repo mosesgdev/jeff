@@ -217,7 +217,8 @@ struct HomeRowView: View {
       if named.btw { BtwTag(text: "btw") }
       Text(named.title)
         .font(kid ? .subheadline : .body.weight(kind.rank == 0 ? .semibold : .medium))
-        .foregroundStyle(kid ? T.read : T.ink).lineLimit(1)
+        // A seen answer stays, quieter than a new one (HomeStatus "gesehen").
+        .foregroundStyle(kid ? T.read : kind == .seen ? T.ink2 : T.ink).lineLimit(1)
         .frame(maxWidth: .infinity, alignment: .leading)
       StatusLabel(session: session, kind: kind).frame(width: 92, alignment: .leading)
       Text(shortTime(Date(timeIntervalSince1970: HomeStatus.activeOf(session) / 1000)))

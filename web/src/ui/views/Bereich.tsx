@@ -141,7 +141,7 @@ export function Bereich({ area, areas, sessions, agent, fromEingang, onSession, 
   const kindHere = (s: Session) => kindOf(s, kidsOf(s.id));
   const needOf = (s: Session) => { const k = kindHere(s); return k.k === "need" ? k.need : undefined; };
   const waits = (s: Session) => kindHere(s).k === "need";
-  const lively = (s: Session) => ["neu", "run"].includes(kindOf(s, kidsOf(s.id)).k);
+  const lively = (s: Session) => ["neu", "seen", "run"].includes(kindOf(s, kidsOf(s.id)).k);
   const need = (overview ? sessions.filter((s) => !s.archived && waits(s) && !nested(s)) : mine.filter(waits)).sort(newest);
   const areaOfS = (s: Session) => (overview && s.area ? areas.find((a) => a.id === s.area) : undefined);
   const run = (overview ? sessions.filter((s) => !s.archived && !nested(s) && !waits(s) && lively(s)) : mine.filter((s) => !waits(s) && (s.state === "running" || s.state === "idle" || s.state === "replied"))).sort(newest);

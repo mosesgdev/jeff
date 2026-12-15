@@ -12,12 +12,13 @@ import { btwTitle } from "../../lib/sessionOrder.ts";
 const fullTime = (ms: number) => new Date(ms).toLocaleString("de-DE", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 const MAX = 5;
 
-/** Icon box (14px) + word: a blue dot for "braucht dich", a ring for "arbeitet", a grey check for "Fertig". */
+/** Icon box (14px) + word: a blue dot for "braucht dich", a ring for "arbeitet", a grey check for "Fertig" (new or
+ *  already opened: the row's title tells them apart). */
 function HomeStatus({ kind }: { kind: HomeKind }) {
   const cls = kind.k === "need" ? "need" : kind.k === "run" ? "run" : "ok";
   return (
     <span className={"jh-s " + cls}>
-      <i aria-hidden>{kind.k === "neu" && <Icon name="test" size={14} stroke={1.8} />}</i>
+      <i aria-hidden>{(kind.k === "neu" || kind.k === "seen") && <Icon name="test" size={14} stroke={1.8} />}</i>
       {wordOf(kind)}
     </span>
   );
@@ -35,7 +36,7 @@ function Row({ r, open, onOpen, onMenu }: { r: HomeRow; open?: string | null; on
   const { s, kind } = r;
   return (
     <Fragment>
-      <button type="button" className={"jh-row" + (kind.k === "need" ? " w" : "") + (s.id === open ? " on" : "")} aria-current={s.id === open || undefined} onClick={() => onOpen(s.id)} onContextMenu={(e) => onMenu(e, s)}>
+      <button type="button" className={"jh-row" + (kind.k === "need" ? " w" : kind.k === "seen" ? " seen" : "") + (s.id === open ? " on" : "")} aria-current={s.id === open || undefined} onClick={() => onOpen(s.id)} onContextMenu={(e) => onMenu(e, s)}>
         <Clip className="jh-t" title={s.title} text={s.title} />
         <HomeStatus kind={kind} />
         <Time ms={activeOf(s)} />
