@@ -2628,7 +2628,8 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
 :root body.rd-on .rd .jh-row:focus-visible {
   outline: 2px solid var(--focus);
   outline-offset: -2px;
-  border-radius: var(--r-card);
+  /* concentric with the card: the ring sits 2px inside its 12px corner */
+  border-radius: calc(var(--r-card) - 2px);
 }
 .rd .jh-t {
   flex: 1;
@@ -2742,7 +2743,8 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
   flex: 1;
 }
 .rd .jh-more {
-  min-height: 36px;
+  /* a full-width target of at least 40px */
+  min-height: 40px;
 }
 .rd .jh-more .jh-t {
   font: 400 13px/18px var(--f-ui);
