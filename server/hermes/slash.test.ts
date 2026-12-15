@@ -115,8 +115,9 @@ const catalog = {
     { name: "Session", pairs: [["/new", "Start a new session"], ["/compress", "Compress conversation context (usage: /compress [here [N]])"], ["/goal", "Set a standing goal"]] },
     { name: "Info", pairs: [["/usage", "Show token usage"], ["/status", "Show session info"]] },
     { name: "TUI", pairs: [["/redraw", "Force a full UI repaint"]] },
-    { name: "Tools & Skills", pairs: [["/agent-activity", "Find what another agent did"], ["/pdf", "Read PDFs"]] },
   ],
+  // Hermes lists skills only here, not in a category.
+  pairs: [["/usage", "Show token usage"], ["/agent-activity", "Find what another agent did"], ["/pdf", "Read PDFs"]],
   commands: { "/redraw": { desktop: "terminal" }, "/new": { desktop: null }, "/usage": { desktop: null } },
   skills: { "/agent-activity": { usage: 14 }, "/pdf": { usage: 300 } },
 };
