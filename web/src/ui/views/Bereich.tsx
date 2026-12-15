@@ -17,13 +17,14 @@ import { fileRef, fresh, upload } from "../../lib/attach.ts";
 import { askAndWait, useCommands, type Attachment } from "../../lib/hermes.ts";
 import { startSession } from "../data.ts";
 import { info } from "../eingang/store.ts";
-import { type IconName, Button, Composer, Dot, Field, Icon, IconButton, Logo, Menu, MenuItem, StatusLabel, Swatch, Toast, cx } from "../ui.tsx";
+import { type IconName, Button, Composer, Dot, Field, Icon, IconButton, Logo, Menu, MenuItem, RowMark, StatusLabel, Swatch, Toast, cx } from "../ui.tsx";
+import { activeOf, btwTitle, byActivity, lastActive } from "../../lib/sessionOrder.ts";
 
 export const harnessLabel = (s: Session) => hl(s.harness);
 export const isT3 = (s: Session | null | undefined) => !!s?.harness.startsWith("t3");
 const hhmm = (ms: number) => new Date(ms).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" });
 /** When the agent last did something (T3's own time; else when its state changed). */
-export const activeOf = (s: Session) => s.activeAt ?? s.stateAt ?? s.updatedAt;
+export { activeOf };
 /** "jetzt", "12 Min", today's time, "gestern", else the date: short enough for the row's last column. */
 export function since(ms: number, now = Date.now()) {
   const m = Math.round((now - ms) / 60_000);
@@ -35,6 +36,11 @@ export function since(ms: number, now = Date.now()) {
   return shortDate(ms, now);
 }
 const fullTime = (ms: number) => new Date(ms).toLocaleString("de-DE", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+/** The narrow list has no time column: the title's tooltip says it ("Zuletzt aktiv vor 4 Min · Di., 15. Dez., 10:12"). */
+const activeTip = (title: string, ms: number) => {
+  const w = since(ms);
+  return `${title}\nZuletzt aktiv ${w === "jetzt" ? "gerade eben" : w.endsWith("Min") ? `vor ${w}` : w} · ${fullTime(ms)}`;
+};
 const fail = (e: unknown) => info(`Hat nicht geklappt: ${e instanceof Error ? e.message : String(e)}`);
 /** A new project (a folder with context.md in the Bereich's vault folder) from what Alex typed: says so, or shows
  *  the server's error and gives null. The one way for the "+" over the project list, the composer's project menu
@@ -118,7 +124,10 @@ export function Bereich({ area, areas, sessions, agent, fromEingang, onSession, 
   // A side question (/btw, a T3 side chat) and a worker always sit under their session; a /branch copy is a
   // session of its own. A waiting worker makes its parent "braucht dich" (lib/homeStatus.ts).
   const nested = (s: Session) => !!s.parent && !s.branch && !!byId.get(s.parent) && !byId.get(s.parent)!.archived;
-  const kidsOf = (id: string) => sessions.filter((k) => k.parent === id && !k.branch && !k.archived).sort((a, b) => a.createdAt - b.createdAt);
+  // Children newest activity first; a parent counts its children's activity (lib/sessionOrder.ts, DESIGN.md).
+  const kidsOf = (id: string) => sessions.filter((k) => k.parent === id && !k.branch && !k.archived).sort(byActivity());
+  const lastOf = (s: Session) => lastActive(s, kidsOf(s.id));
+  const newest = byActivity(lastOf);
   const known = new Set(projects.map((p) => p.id));
   const projOf = (s: Session) => (s.project && (known.has(s.project) || !pj) ? s.project : null);
   const inScope = (s: Session) => !filter || s.project === filter;
@@ -132,10 +141,10 @@ export function Bereich({ area, areas, sessions, agent, fromEingang, onSession, 
   const needOf = (s: Session) => { const k = kindHere(s); return k.k === "need" ? k.need : undefined; };
   const waits = (s: Session) => kindHere(s).k === "need";
   const lively = (s: Session) => ["neu", "run"].includes(kindOf(s, kidsOf(s.id)).k);
-  const need = overview ? sessions.filter((s) => !s.archived && waits(s) && !nested(s)).sort((a, b) => activeOf(b) - activeOf(a)) : mine.filter(waits).sort((a, b) => activeOf(b) - activeOf(a));
+  const need = (overview ? sessions.filter((s) => !s.archived && waits(s) && !nested(s)) : mine.filter(waits)).sort(newest);
   const areaOfS = (s: Session) => (overview && s.area ? areas.find((a) => a.id === s.area) : undefined);
-  const run = (overview ? sessions.filter((s) => !s.archived && !nested(s) && !waits(s) && lively(s)) : mine.filter((s) => !waits(s) && (s.state === "running" || s.state === "idle" || s.state === "replied"))).sort((a, b) => activeOf(b) - activeOf(a));
-  const done = mine.filter((s) => !waits(s) && (s.state === "done" || s.state === "failed"));
+  const run = (overview ? sessions.filter((s) => !s.archived && !nested(s) && !waits(s) && lively(s)) : mine.filter((s) => !waits(s) && (s.state === "running" || s.state === "idle" || s.state === "replied"))).sort(newest);
+  const done = mine.filter((s) => !waits(s) && (s.state === "done" || s.state === "failed")).sort(newest);
   const home = overview ? homeGroups(sessions, areas.filter((a) => a.id !== "")) : [];
   const menu = (s: Session) => sessionMenu(s, { areas, projects: s.area === area.id ? projects : undefined, canAdd: s.area === area.id && !!pj?.vault, onOpen: () => onSession(s.id), onBuzz: onBuzz && (() => onBuzz(s)) });
   // Children that work under a session shown here (in "Braucht dich" or "Läuft") count as running too.
@@ -152,16 +161,19 @@ export function Bereich({ area, areas, sessions, agent, fromEingang, onSession, 
     if (overview) return [[], []];
     const active = [...need, ...run];
     const of = (id: string | null) => {
-      const ss = active.filter((s) => projOf(s) === id).sort((a, b) => activeOf(b) - activeOf(a));
-      return { sessions: ss, docs: docs.filter((d) => d.project === id).length, waits: ss.some(waits), last: Math.max(0, ...ss.map(activeOf)) };
+      const ss = active.filter((s) => projOf(s) === id).sort(newest);
+      return { sessions: ss, docs: docs.filter((d) => d.project === id).length, waits: ss.some(waits), last: Math.max(0, ...ss.map(lastOf)) };
     };
+    // A project with sessions sorts by their newest activity (a child's counts), never by its folder's date; "Ohne
+    // Projekt" takes its place among them. Projects without a session follow, most recently changed first.
     const all: Group[] = projects.map((p) => {
       const g = of(p.id);
-      return { id: p.id, name: p.name, ...g, last: Math.max(g.last, p.updated), closed: p.closed };
+      return { id: p.id, name: p.name, ...g, last: g.sessions.length ? g.last : p.updated, closed: p.closed };
     });
-    const list = all.filter((g) => !g.closed).sort((a, b) => b.last - a.last);
     const rest = of(null);
-    if (rest.sessions.length || !list.length) list.push({ id: null, name: "Ohne Projekt", ...rest, docs: 0 });
+    const open = all.filter((g) => !g.closed);
+    if (rest.sessions.length || !open.length) open.push({ id: null, name: "Ohne Projekt", ...rest, docs: 0 });
+    const list = open.sort((a, b) => Number(!b.sessions.length) - Number(!a.sessions.length) || b.last - a.last);
     return [list, all.filter((g) => g.closed).sort((a, b) => b.closed! - a.closed!)];
   })();
   // Folded or open: open by default when a session is in it; Alex's own choice is kept.
@@ -287,10 +299,15 @@ export function Bereich({ area, areas, sessions, agent, fromEingang, onSession, 
   };
   const row = (s: Session, compact = narrow) => (
           <Fragment key={s.id}>
-          <button type="button" className={"rd-run" + (s.id === open ? " on" : "")} aria-current={s.id === open || undefined} onClick={() => onSession(s.id)} onContextMenu={(e) => ctx.show(e, menu(s))} data-tip={compact && s.where ? `${isT3(s) ? "T3" : "Hermes"} · ${s.where}` : undefined}>
-            <span className={"rd-tr" + (compact ? " rd-sp" : "")} style={compact ? undefined : { flex: "0 1 auto", maxWidth: "60%" }}>
-              {s.title}
-            </span>
+          <button type="button" className={"rd-run" + (s.id === open ? " on" : "")} aria-current={s.id === open || undefined} onClick={() => onSession(s.id)} onContextMenu={(e) => ctx.show(e, menu(s))} title={compact ? activeTip([s.title, s.where && `${isT3(s) ? "T3" : "Hermes"} · ${s.where}`].filter(Boolean).join("\n"), lastOf(s)) : undefined}>
+            {btwTitle(s).btw && <span className="rd-btw-tag">btw</span>}
+            {compact ? (
+              <span className="rd-t2">{btwTitle(s).title}</span>
+            ) : (
+              <span className="rd-tr" style={{ flex: "0 1 auto", maxWidth: "60%" }}>
+                {btwTitle(s).title}
+              </span>
+            )}
             {!compact && (
               <span className="rd-tr rd-sp" style={{ color: "var(--ink3)" }}>
                 {cleanPreview(s.preview)}
@@ -304,10 +321,16 @@ export function Bereich({ area, areas, sessions, agent, fromEingang, onSession, 
             )}
             {!compact && overview && <Where s={s} area={areaOfS(s)} />}
             {!compact && !overview && <span className="rd-t3slot">{isT3(s) && <span className="rd-t3b" data-tip={s.where ? `T3 Code · ${s.where}` : "T3 Code"}>T3</span>}</span>}
-            <StatusLabel state={s.state} compact={compact} need={needOf(s)} />
-            <span className="rd-ntime" title={fullTime(activeOf(s))}>
-              {since(activeOf(s))}
-            </span>
+            {compact ? (
+              <RowMark state={s.state} need={needOf(s)} />
+            ) : (
+              <>
+                <StatusLabel state={s.state} need={needOf(s)} />
+                <span className="rd-ntime" title={fullTime(activeOf(s))}>
+                  {since(activeOf(s))}
+                </span>
+              </>
+            )}
           </button>
           <Kids kids={kidsOf(s.id)} open={open} narrow={compact} onOpen={onSession} onMenu={(e, k) => ctx.show(e, menu(k))} />
           </Fragment>
@@ -349,8 +372,23 @@ export function Bereich({ area, areas, sessions, agent, fromEingang, onSession, 
     );
   };
   const [allMeetings, setAllMeetings] = useState(false);
+  // Narrow: the list's end keeps the composer's height free (--comp-h), so the last row is never flush under it.
+  const pad = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = pad.current;
+    const cw = el?.querySelector<HTMLElement>(":scope > .rd-cw");
+    if (!narrow || !el || !cw) return;
+    const set = () => el.style.setProperty("--comp-h", `${Math.ceil(cw.getBoundingClientRect().height)}px`);
+    set();
+    const ro = new ResizeObserver(set);
+    ro.observe(cw);
+    return () => {
+      ro.disconnect();
+      el.style.removeProperty("--comp-h");
+    };
+  }, [narrow]);
   return (
-    <div className={"rd-pad" + (narrow ? " rd-narrow" : "")}>
+    <div ref={pad} className={"rd-pad" + (narrow ? " rd-narrow" : "")}>
       {fp || filter ? (
         <>
           <div className="rd-row" style={{ gap: 8 }}>
@@ -471,13 +509,19 @@ export function Bereich({ area, areas, sessions, agent, fromEingang, onSession, 
             <div className="rd-col" style={{ marginTop: 6 }}>
               {done.map((s) => (
                 <Fragment key={s.id}>
-                  <button type="button" className={"rd-run" + (s.id === open ? " on" : "")} aria-current={s.id === open || undefined} style={{ color: "var(--ink3)", height: 34 }} onClick={() => onSession(s.id)} onContextMenu={(e) => ctx.show(e, menu(s))}>
-                    <span className="rd-tr rd-sp">{s.title}</span>
+                  <button type="button" className={"rd-run" + (s.id === open ? " on" : "")} aria-current={s.id === open || undefined} style={narrow ? { color: "var(--ink3)" } : { color: "var(--ink3)", height: 34 }} onClick={() => onSession(s.id)} onContextMenu={(e) => ctx.show(e, menu(s))} title={narrow ? activeTip(s.title, lastOf(s)) : undefined}>
+                    <span className={narrow ? "rd-t2" : "rd-tr rd-sp"}>{s.title}</span>
                     {!narrow && !filter && projectName(projOf(s)) && <span className="rd-pg-tag">{projectName(projOf(s))}</span>}
-                    <StatusLabel state={s.state} compact={narrow} />
-                    <span className="rd-ntime" title={fullTime(activeOf(s))}>
-                      {since(activeOf(s))}
-                    </span>
+                    {narrow ? (
+                      <RowMark state={s.state} />
+                    ) : (
+                      <>
+                        <StatusLabel state={s.state} />
+                        <span className="rd-ntime" title={fullTime(activeOf(s))}>
+                          {since(activeOf(s))}
+                        </span>
+                      </>
+                    )}
                   </button>
                   <Kids kids={kidsOf(s.id)} open={open} narrow={narrow} onOpen={onSession} onMenu={(e, k) => ctx.show(e, menu(k))} />
                 </Fragment>
@@ -495,12 +539,14 @@ export function Bereich({ area, areas, sessions, agent, fromEingang, onSession, 
           {archOpen && (
             <div className="rd-col" style={{ marginTop: 6 }}>
               {archived.map((s) => (
-                <button key={s.id} type="button" className={"rd-run" + (s.id === open ? " on" : "")} style={{ color: "var(--ink3)", height: 34 }} onClick={() => onSession(s.id)} onContextMenu={(e) => ctx.show(e, menu(s))}>
+                <button key={s.id} type="button" className={"rd-run" + (s.id === open ? " on" : "")} style={narrow ? { color: "var(--ink3)" } : { color: "var(--ink3)", height: 34 }} onClick={() => onSession(s.id)} onContextMenu={(e) => ctx.show(e, menu(s))} title={narrow ? activeTip(s.title, activeOf(s)) : undefined}>
                   <Icon name="archive" size={13} />
-                  <span className="rd-tr rd-sp">{s.title}</span>
-                  <span className="rd-ntime" title={fullTime(activeOf(s))}>
-                    {since(activeOf(s))}
-                  </span>
+                  <span className={narrow ? "rd-t2" : "rd-tr rd-sp"}>{s.title}</span>
+                  {!narrow && (
+                    <span className="rd-ntime" title={fullTime(activeOf(s))}>
+                      {since(activeOf(s))}
+                    </span>
+                  )}
                 </button>
               ))}
             </div>
@@ -736,21 +782,30 @@ function Kids({ kids, open, narrow, onOpen, onMenu }: { kids: Session[]; open?: 
   if (!kids.length) return null;
   return (
     <div className="rd-kids" role="group" aria-label="Unter-Sessions">
-      {kids.map((k) => (
-        <button key={k.id} type="button" className={"rd-run rd-kid" + (k.id === open ? " on" : "")} aria-current={k.id === open || undefined} onClick={() => onOpen(k.id)} onContextMenu={(e) => onMenu(e, k)}>
+      {kids.map((k) => {
+        const t = btwTitle(k);
+        return (
+        <button key={k.id} type="button" className={"rd-run rd-kid" + (k.id === open ? " on" : "")} aria-current={k.id === open || undefined} onClick={() => onOpen(k.id)} onContextMenu={(e) => onMenu(e, k)} title={narrow ? activeTip(t.title, activeOf(k)) : undefined}>
           <span className="rd-kidline" aria-hidden />
-          {k.side && <span className="rd-btw-tag">btw</span>}
-          <span className={"rd-tr" + (narrow ? " rd-sp" : "")} style={narrow ? { fontSize: 13 } : { flex: "0 1 auto", maxWidth: "60%" }} title={k.title}>{k.title}</span>
+          {t.btw && <span className="rd-btw-tag">btw</span>}
+          {narrow ? <span className="rd-t2">{t.title}</span> : <span className="rd-tr" style={{ flex: "0 1 auto", maxWidth: "60%" }} title={t.title}>{t.title}</span>}
           {!narrow && <span className="rd-tr rd-sp rd-i3" style={{ fontSize: 12.5 }}>
             {k.note ?? ""}
           </span>}
           {!narrow && <span className="rd-t3slot">{isT3(k) && <span className="rd-t3b">T3</span>}</span>}
-          <StatusLabel state={k.state} compact={narrow} />
-          <span className="rd-ntime" title={fullTime(activeOf(k))}>
-            {since(activeOf(k))}
-          </span>
+          {narrow ? (
+            <RowMark state={k.state} />
+          ) : (
+            <>
+              <StatusLabel state={k.state} />
+              <span className="rd-ntime" title={fullTime(activeOf(k))}>
+                {since(activeOf(k))}
+              </span>
+            </>
+          )}
         </button>
-      ))}
+        );
+      })}
     </div>
   );
 }

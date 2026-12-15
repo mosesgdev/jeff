@@ -6,6 +6,7 @@ import { countParts, ownKind, visibleRows, wordOf, type HomeGroup, type HomeKind
 import type { Session } from "../../lib/sessions.ts";
 import { Icon } from "../ui.tsx";
 import { activeOf, isT3, since } from "./Bereich.tsx";
+import { btwTitle } from "../../lib/sessionOrder.ts";
 
 const fullTime = (ms: number) => new Date(ms).toLocaleString("de-DE", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 const MAX = 5;
@@ -42,14 +43,16 @@ function Row({ r, open, onOpen, onMenu }: { r: HomeRow; open?: string | null; on
       </button>
       {r.kids.map((k) => {
         const kk = ownKind(k);
-        const meta = [k.side ? "Side-Chat" : null, k.note].filter(Boolean).join(" · ");
+        const meta = k.note ?? "";
+        const t = btwTitle(k);
         // Narrow card: only the first part ("PR #1990"); narrower still the meta goes (CSS container query).
         const short = meta.split(" · ")[0];
         return (
           <button key={k.id} type="button" className={"jh-row jh-kid" + (k.id === open ? " on" : "")} aria-current={k.id === open || undefined} onClick={() => onOpen(k.id)} onContextMenu={(e) => onMenu(e, k)}>
             {isT3(k) && <span className="jh-t3">T3</span>}
-            <span className="jh-t" title={k.title}>
-              {k.title}
+            {t.btw && <span className="rd-btw-tag">btw</span>}
+            <span className="jh-t" title={t.title}>
+              {t.title}
             </span>
             {meta && (
               <span className="jh-m" title={meta}>

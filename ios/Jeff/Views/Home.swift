@@ -211,7 +211,9 @@ struct HomeRowView: View {
           .background(T.chip, in: RoundedRectangle(cornerRadius: 4, style: .continuous))
           .opacity(session.isT3 ? 1 : 0)
       }
-      Text(session.title)
+      let named = HomeStatus.btwTitle(session)
+      if named.btw { BtwTag(text: "btw") }
+      Text(named.title)
         .font(kid ? .subheadline : .body.weight(kind.rank == 0 ? .semibold : .medium))
         .foregroundStyle(kid ? T.read : T.ink).lineLimit(1)
         .frame(maxWidth: .infinity, alignment: .leading)

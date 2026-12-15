@@ -143,6 +143,28 @@ the Bereich's earlier sessions; the header's side icon hides it, and it hides it
 Bereich's project groups hold session rows only (count, dot and order too); the "Meetings" card shows five rows, a
 series as one row, then "Alle Meetings".
 
+**Sessionliste schmal (the Bereich beside an open session, `.rd-split-l`; Alex, 15 Dec).** The title gets the width:
+no time column (the row's tooltip says "Zuletzt aktiv vor 4 Min · <date, time>"), no status word, and a title wraps to
+two lines (`.rd-t2`, line-clamp 2) instead of cutting after a dozen letters. A mark (`RowMark`, ui.tsx; Bauteile
+"Schmale Liste: Zeichen") stands at the row's end only for what is not settled: **arbeitet** = the turning ring,
+**braucht dich** (Frage, Freigabe, wartet, a waiting child) = the blue dot, **fehlgeschlagen** (also a fresh failure,
+"Blockiert" in the wide list) = a red "!" circle. Fertig, Erledigt and Bereit show nothing (no green tick in the
+narrow list). The list is never narrower than `--list-min` (280px; the grip stops there, an older saved width is
+lifted to it), so a title keeps at least 24 letters a line. The list's end keeps the composer's height free
+(`--comp-h`), so the last row never sits flush under the composer. The wide list keeps its columns ("One right
+edge" below).
+
+**Sessionliste: Ordnung (web `lib/sessionOrder.ts`, iPhone `HomeStatus.lastActive`; Alex, 15 Dec).** A session's
+activity is when its agent last did something (`activeAt`), else when its state changed (`stateAt`), never a sync's
+`updatedAt` first. A main session counts its children: a parent whose worker just did something moves up. Main
+sessions newest activity first, their children newest first too. Project groups sort by the newest activity of
+their sessions ("Ohne Projekt" takes its place among them); projects without a session follow, most recently
+changed first. In Jeff's main view the same holds within a rank (braucht dich → läuft → neu).
+
+**btw einheitlich.** A side question always carries the grey `btw` badge before its title and never "/btw" in the
+title, whichever way it came in (Jeff's `/btw` sets `side`; a T3 child started with "/btw …" only has it in its
+title, which is cut off: `btwTitle`). Web and iPhone, in every list.
+
 **Jeff-Hauptansicht (⌘J, `#jeff`; `views/Home.tsx`, Alex 15 Dec, Variante C).** Title "Jeff", the subtitle only
 numbers (`N brauchen dich · N laufen · N neu`). One group per Bereich (something waiting first, then by last
 activity; sessions without a Bereich under "Ohne Bereich"; a Bereich with nothing waiting, running or new is not
