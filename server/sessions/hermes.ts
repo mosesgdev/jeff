@@ -10,6 +10,8 @@ import { fileRef } from "../../web/src/lib/fileref.ts";
 import { isPlaceholder } from "./titles.ts";
 import { sessionKey, type Harness, type SessionRecord, type StartRequest, type Upload } from "./types.ts";
 import { publish } from "../core/live.ts";
+import { isSlash, plainOutput, runSlash, type SlashResult } from "../../web/src/lib/slash.ts";
+import { addNote } from "../hermes/commands.ts";
 
 /** One line of at most n characters, cut at a word (with an ellipsis), never mid-word. */
 export const oneLine = (s: string, n = 200) => {
@@ -191,8 +193,28 @@ export class HermesHarness implements Harness {
     const rt = String(r.session_id ?? native);
     this.runtime.set(rt, native);
     this.stored.set(native, rt);
+    if (req.slash && isSlash(req.prompt.trim()) && !req.files?.length) return { native, profile: this.profile, slash: await this.runCommand(native, rt, req.prompt.trim(), req.area ?? null) };
     await gw.submit(rt, await withFiles(this.profile, rt, req.prompt, req.files), req.area ?? undefined);
     return { native, profile: this.profile };
+  }
+
+  async command(native: string, text: string, area: string | null): Promise<SlashResult> {
+    return this.runCommand(native, await this.runtimeId(native), text.trim(), area);
+  }
+
+  /** A slash command, the way Hermes Desktop runs it (web/src/lib/slash.ts). A turn-starting one is submitted
+   *  with its expanded message; any other answer is kept as a note in the transcript (server/hermes/commands.ts). */
+  private async runCommand(native: string, rt: string, text: string, area: string | null): Promise<SlashResult> {
+    const gw = gatewayClient(this.profile);
+    const r = await runSlash((m, p, t) => gw.rpc(m, p, t), rt, text);
+    const turns = async () => (await this.messages(native, this.profile).catch(() => [])).filter((m) => m.role === "user").length;
+    const cmd = text.split("\n")[0].slice(0, 120);
+    if (r.kind === "send") {
+      if (r.notice) addNote(native, { text: plainOutput(r.notice), cmd, turns: await turns() });
+      await gw.submit(rt, r.message, area ?? undefined);
+    } else if (r.kind === "note") addNote(native, { text: plainOutput(r.text), bad: r.bad, cmd, turns: await turns() });
+    else addNote(native, { text: [r.notice, r.message].filter(Boolean).join("\n"), cmd, turns: await turns() });
+    return r;
   }
 
   /** The update callback is shared by every session of this harness. `active` = sessions that were running

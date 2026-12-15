@@ -32,7 +32,7 @@ struct NewSessionComposer: View {
     VStack(alignment: .leading, spacing: 0) {
       ProjectPick(areaId: areaId, value: $pick, failed: failed)
         .padding(.horizontal, T.composerSide + 4).padding(.bottom, 6)
-      Composer(text: $text, placeholder: opened != nil ? "Aufgabe beschreiben" : "Neue Session in \(store.project(areaId, pick)?.name ?? store.area(areaId)?.label ?? "diesem Bereich")", busy: busy, focus: $typing, files: $files) {
+      Composer(text: $text, placeholder: opened != nil ? "Aufgabe beschreiben" : "Neue Session in \(store.project(areaId, pick)?.name ?? store.area(areaId)?.label ?? "diesem Bereich")", busy: busy, focus: $typing, files: $files, commands: store.commands["default"]) {
         let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
         let f = files
         busy = true; failed(nil)
@@ -52,6 +52,7 @@ struct NewSessionComposer: View {
       }
     }
     .task { await store.loadProjects(areaId) }
+    .task { await store.loadCommands() }
     .task { if autofocus { try? await Task.sleep(for: .milliseconds(300)); typing = true } }
     .onChange(of: project) { pick = project }
   }
@@ -285,9 +286,18 @@ struct SessionView: View {
         }
       }
       .safeAreaInset(edge: .bottom) {
-        Composer(text: $text, placeholder: s.state == .waiting && !s.isApproval ? "Antworten" : "Nachricht an Jeff", busy: busy, focus: $typing, files: s.isT3 ? nil : $files) {
+        Composer(text: $text, placeholder: s.state == .waiting && !s.isApproval ? "Antworten" : "Nachricht an Jeff", busy: busy, focus: $typing, files: s.isT3 ? nil : $files, commands: store.commands[s.profile ?? "default"]) {
           let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
           let f = files
+          // A slash command: its answer comes back as a note in the transcript (or it starts a turn), so no bubble.
+          if f.isEmpty && Slash.isCommand(t) {
+            text = ""
+            run {
+              do { try await store.send(s, t) } catch { text = t; throw error }
+              lines = (try? await Chat.messages(id)) ?? lines
+            }
+            return
+          }
           // Shown at once; the server stages the files and hands the message on meanwhile. On failure
           // the line goes and the words and files come back into the composer.
           let p = ChatLine.pending(t, f)
@@ -301,6 +311,7 @@ struct SessionView: View {
         }
       }
       .task(id: s.stateAt) { lines = (try? await Chat.messages(id)) ?? lines }
+      .task { await store.loadCommands(s.profile ?? "default") }
     }
   }
 
@@ -322,6 +333,8 @@ struct Composer: View {
   var focus: FocusState<Bool>.Binding
   /// Pictures and files for the message; nil = this composer sends text only.
   var files: Binding<[Upload]>? = nil
+  /// Hermes' slash commands: `/` at the start opens a menu above the field. nil = no menu (T3, Buzz, mail).
+  var commands: [SlashCommand]? = nil
   /// GPT Live: talk with Jeff (only where the conversation is Jeff's own).
   var live: (() -> Void)? = nil
   let send: () -> Void
@@ -333,9 +346,15 @@ struct Composer: View {
   @State private var problem: String?
 
   private var empty: Bool { text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && (files?.wrappedValue.isEmpty ?? true) }
+  /// The menu's rows while the field holds `/word`.
+  private var slashRows: [SlashCommand] {
+    guard let commands, !commands.isEmpty, let q = Slash.query(text) else { return [] }
+    return Slash.filter(commands, q)
+  }
 
   var body: some View {
     VStack(alignment: .leading, spacing: 8) {
+      if !slashRows.isEmpty { SlashMenu(rows: slashRows) { c in text = "/\(c.name) " } }
       if let problem { Text(problem).font(T.meta).foregroundStyle(T.red).padding(.horizontal, 6) }
       if let files, !files.wrappedValue.isEmpty {
         ScrollView(.horizontal, showsIndicators: false) {
@@ -458,6 +477,43 @@ struct Composer: View {
         .accessibilityLabel("\(upload.name) entfernen")
       }
     }
+  }
+}
+
+/// The slash menu over a composer: name and one line of what it does, about eight rows, the rest scrolls. A tap
+/// takes the command into the field (web: SlashMenu in ui.tsx).
+struct SlashMenu: View {
+  let rows: [SlashCommand]
+  let pick: (SlashCommand) -> Void
+  private let rowHeight: CGFloat = 44
+
+  var body: some View {
+    ScrollView {
+      LazyVStack(alignment: .leading, spacing: 0) {
+        ForEach(rows) { c in
+          Button { pick(c) } label: {
+            HStack(spacing: 10) {
+              Text("/\(c.name)").font(.subheadline.monospaced()).foregroundStyle(T.ink).lineLimit(1).truncationMode(.tail)
+                .layoutPriority(1)
+              Text(c.desc).font(T.meta).foregroundStyle(T.ink3).lineLimit(1).truncationMode(.tail)
+              Spacer(minLength: 0)
+              if c.skill == true { Text("Skill").font(.caption2).foregroundStyle(T.ink4) }
+            }
+            .padding(.horizontal, 12)
+            .frame(height: rowHeight)
+            .contentShape(Rectangle())
+          }
+          .buttonStyle(.plain)
+          .accessibilityLabel("/\(c.name), \(c.desc)")
+        }
+      }
+    }
+    .scrollBounceBehavior(.basedOnSize)
+    .frame(height: CGFloat(min(rows.count, 8)) * rowHeight - (rows.count > 8 ? rowHeight / 2 : 0))
+    .background(T.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+    .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(T.ink.opacity(0.08), lineWidth: 1))
+    .shadow(color: .black.opacity(0.18), radius: 12, y: 4)
+    .accessibilityLabel("Befehle")
   }
 }
 

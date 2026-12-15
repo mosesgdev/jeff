@@ -6,7 +6,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { get, shell } from "../../lib/api.ts";
 import { attach, fresh, INLINE_BYTES, upload } from "../../lib/attach.ts";
 import { sizeLabel } from "../../lib/fileref.ts";
-import { answer, askAndWait, mediaUrl, sendChat, stopChat, useChat, type Attachment, type ChatMsg } from "../../lib/hermes.ts";
+import { answer, askAndWait, mediaUrl, sendChat, stopChat, useChat, useCommands, type Attachment, type ChatMsg } from "../../lib/hermes.ts";
 import { askSession, closeSession, reopenSession, sendToSession, stopSession, type Session } from "../../lib/sessions.ts";
 import { useContextMenu } from "../ContextMenu.tsx";
 import { info } from "../eingang/store.ts";
@@ -113,6 +113,8 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
   const hermes = s?.harness === "hermes";
   const t3 = isT3(s);
   const hermesChat = useChat(hermes ? s!.native : null, s?.profile);
+  // The slash menu: Hermes' commands of this session's profile. T3 offers none, so its composer has no menu.
+  const commands = useCommands(hermes ? (s?.profile ?? "default") : null);
   const t3s = useT3Session(t3 ? id : null);
   const chat = hermes ? hermesChat : (t3s?.chat ?? null);
   const t3Busy = t3 && (s?.state === "running" || t3s?.chat.state === "running");
@@ -220,7 +222,7 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
     setText("");
     setAtts([]);
     if (hermes && openClarify && !files.length) return run(answer(s.native, openClarify, v));
-    if (hermes) return run(sendChat(s.native, v, files));
+    if (hermes) return run(sendChat(s.native, v, files).then((back) => typeof back === "string" && setText(back)));
     const q = t3s?.question;
     if (q && !files.length && (q.prompts?.length ?? q.questions.length) === 1) return run(respondT3(id, q.request, { [q.prompts?.[0]?.question ?? q.questions[0]]: v }));
     run(sendToSession(id, v, files.filter((f) => f.path).map((f) => ({ name: f.name, path: f.path!, size: f.size }))));
@@ -234,6 +236,13 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
   const lastMsg = msgs[msgs.length - 1];
   const lastAsk = lastMsg?.role === "assistant" && !peek && !running && !waiting && !t3s?.question ? choicesIn(lastMsg.text) : null;
   const lines = msgs.map((m, n) => {
+    if (m.role === "note" && m.cmd)
+      return (
+        <div key={n} className={"rd-cmdnote" + (m.bad ? " bad" : "") + (m.pending ? " pending" : "")} role="status">
+          <span className="rd-cmdnote-c">{m.cmd}</span>
+          <span className="rd-cmdnote-t">{m.pending ? "läuft …" : m.text}</span>
+        </div>
+      );
     if (m.role === "note") return <div key={n} className={"rd-note" + (m.bad ? " bad" : "")}>{m.text}</div>;
     if (m.role === "user")
       return (
@@ -419,6 +428,7 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
             lift
             multiline
             onSend={send}
+            commands={openClarify ? null : commands}
             className="rd-scomp"
             attach={hermes || t3 ? () => file.current?.click() : undefined}
             onFiles={hermes || t3 ? addFiles : () => setErr("Diese Session nimmt keine Dateien an.")}

@@ -17,6 +17,7 @@ import { liveStreams, record, startLive, stopLive, useLive } from "../lib/gptliv
 import { composerOf, dropOffer, editQuote, offerSender, quotesFor, replyToOffer, removeQuote, setDraft, takeOffer, takeQuotes, useOffer, useQuotes, withQuotes } from "../lib/quotes.ts";
 import { clipToFile, shell, type ClipEntry, type ShellApi } from "../lib/api.ts";
 import { JAV } from "./jeffAvatar.ts";
+import { filterCommands, menuQuery, type SlashCommand } from "../lib/slash.ts";
 import { LOGO_NAME, LOGO_SVG } from "./logos.ts";
 
 const cx = (...c: (string | false | null | undefined)[]) => c.filter(Boolean).join(" ");
@@ -400,6 +401,7 @@ export function Composer({
   tool,
   lead,
   live,
+  commands,
 }: {
   placeholder: string;
   value: string;
@@ -430,6 +432,9 @@ export function Composer({
   lead?: ReactNode;
   /** GPT Live from this composer: what Alex says goes to Jeff through `ask` (lib/gptlive.ts). */
   live?: { ask: (text: string) => Promise<string>; session?: string | null; context?: string };
+  /** Slash commands of the session's harness: `/` at the start opens a menu over the field. Leave it out
+   *  where there are none (Buzz, mail, WhatsApp, T3 without commands). */
+  commands?: SlashCommand[] | null;
 }) {
   const ref = useRef<HTMLTextAreaElement & HTMLInputElement>(null);
   const valRef = useRef(value);
@@ -472,6 +477,20 @@ export function Composer({
     onChange((v ? v + " " : "") + t);
     requestAnimationFrame(() => ref.current?.focus());
   });
+  // The slash menu: open while the field holds `/word` at its start; Esc closes it for that text.
+  const slashQ = commands?.length ? menuQuery(value) : null;
+  const [slashOff, setSlashOff] = useState<string | null>(null);
+  const [slashAt, setSlashAt] = useState(0);
+  const slashRows = slashQ !== null && slashOff !== value ? filterCommands(commands!, slashQ) : [];
+  const slashOpen = slashRows.length > 0 && !dict.rec;
+  const slashSel = Math.min(slashAt, slashRows.length - 1);
+  useEffect(() => setSlashAt(0), [slashQ]);
+  const pickSlash = (c: SlashCommand | undefined) => {
+    if (!c) return;
+    const t = `/${c.name} `;
+    onChange(t);
+    requestAnimationFrame(() => (ref.current?.focus(), ref.current?.setSelectionRange(t.length, t.length)));
+  };
   const submit = (e?: FormEvent) => {
     e?.preventDefault();
     if (dict.rec) dict.stop(true);
@@ -482,6 +501,22 @@ export function Composer({
     onSend(withQuotes(v, quoted ? takeQuotes(cid) : []));
   };
   const onKey = (e: KeyboardEvent) => {
+    if (slashOpen && !e.nativeEvent.isComposing) {
+      const n = slashRows.length;
+      if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+        e.preventDefault();
+        return setSlashAt((slashSel + (e.key === "ArrowDown" ? 1 : n - 1)) % n);
+      }
+      if ((e.key === "Enter" && !e.shiftKey) || e.key === "Tab") {
+        e.preventDefault();
+        return pickSlash(slashRows[slashSel]);
+      }
+      if (e.key === "Escape") {
+        e.preventDefault();
+        e.stopPropagation();
+        return setSlashOff(value);
+      }
+    }
     if (e.key === "Escape" && dict.rec) {
       e.preventDefault();
       e.stopPropagation();
@@ -501,6 +536,7 @@ export function Composer({
     onChange: (e: any) => onChange(e.target.value),
     onKeyDown: onKey,
     onFocus: () => (lastComposer = me.current),
+    ...(slashOpen ? { "aria-controls": `${cid}-slash`, "aria-activedescendant": `${cid}-slash-${slashSel}`, "aria-autocomplete": "list" as const, "aria-expanded": true } : {}),
     onPaste: onFiles
       ? (e: React.ClipboardEvent) => {
           const files = Array.from(e.clipboardData.files);
@@ -607,6 +643,7 @@ export function Composer({
       )}
       {liveHere && liveNow && <LiveView s={liveNow} />}
       {above}
+      {slashOpen && <SlashMenu id={`${cid}-slash`} rows={slashRows} sel={slashSel} onHover={setSlashAt} onPick={pickSlash} />}
       {clip && clipOpen && <ClipPicker api={clip} canFiles={!!onFiles} onClose={() => (setClipOpen(false), ref.current?.focus())} onText={insert} onFiles={takeFiles} />}
       <div className={cx("rd-pill", lift && "lift", dict.rec && "rec", stacked && "stack", pillClass)}>
         {stacked ? (
@@ -1069,6 +1106,39 @@ const base = (p: string) => p.split("/").pop() || p;
 
 /** What was copied on this Mac, newest first: type to filter, ↑↓ and Enter or a click to insert. Text goes
  *  in at the cursor; pictures and files are attached (where the composer takes files). */
+/** The slash menu over a composer: the commands matching what follows `/`, name and one line of what it does.
+ *  The field keeps focus (arrows move, Enter or Tab takes, Esc closes); about eight rows show, the rest scroll. */
+function SlashMenu({ id, rows, sel, onHover, onPick }: { id: string; rows: SlashCommand[]; sel: number; onHover: (i: number) => void; onPick: (c: SlashCommand) => void }) {
+  const list = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const el = list.current?.children[sel] as HTMLElement | undefined;
+    el?.scrollIntoView({ block: "nearest" });
+  }, [sel, rows]);
+  return (
+    <div className="rd-pop rd-slash" role="presentation">
+      <div ref={list} className="rd-slash-l" id={id} role="listbox" aria-label="Befehle">
+        {rows.map((c, i) => (
+          <div
+            key={c.name}
+            id={`${id}-${i}`}
+            role="option"
+            aria-selected={i === sel}
+            className={cx("rd-slash-i", i === sel && "on")}
+            onMouseMove={() => i !== sel && onHover(i)}
+            onPointerDown={(e) => e.preventDefault()}
+            onClick={() => onPick(c)}
+            title={c.desc || undefined}
+          >
+            <span className="rd-slash-n">/{c.name}</span>
+            <span className="rd-slash-d">{c.desc}</span>
+            {c.skill && <span className="rd-slash-k">Skill</span>}
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 function ClipPicker({ api, canFiles, onClose, onText, onFiles }: { api: NonNullable<ShellApi["clipboard"]>; canFiles: boolean; onClose: () => void; onText: (t: string) => void; onFiles: (f: File[]) => void }) {
   const [all, setAll] = useState<ClipEntry[] | null>(null);
   const [q, setQ] = useState("");

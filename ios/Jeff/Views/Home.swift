@@ -269,7 +269,7 @@ struct JeffChatView: View {
       }
     }
     .safeAreaInset(edge: .bottom) {
-      Composer(text: $text, placeholder: open != nil ? "Nachricht an Jeff" : "Frag Jeff", busy: chat.sending, focus: $typing, files: $files, live: {
+      Composer(text: $text, placeholder: open != nil ? "Nachricht an Jeff" : "Frag Jeff", busy: chat.sending, focus: $typing, files: $files, commands: store.commands[session?.profile ?? "default"], live: {
         typing = false
         Task { await live.start(context: "Jeffs Hauptsession") { t in try await chat.ask(t, store: store) } }
       }) {
@@ -287,6 +287,7 @@ struct JeffChatView: View {
       )
     }
     .onChange(of: session?.stateAt) { Task { await chat.reload() } }
+    .task { await store.loadCommands(session?.profile ?? "default") }
     .task {
       if let open, chat.sessionId != open { chat.open(open) }
       if focus { try? await Task.sleep(for: .milliseconds(350)); typing = true }
@@ -362,7 +363,8 @@ struct Transcript<Empty: View>: View {
     var out: [(id: String, me: ChatLine?, jeff: [ChatLine])] = []
     for l in lines {
       if l.role == .me { out.append((l.id, l, [])) }
-      else if let last = out.last, last.me == nil { out[out.count - 1].jeff.append(l) }
+      // A command's answer stands on its own line; Jeff's prose never joins it.
+      else if l.role != .note, let last = out.last, last.me == nil, last.jeff.first?.role != .note { out[out.count - 1].jeff.append(l) }
       else { out.append((l.id, nil, [l])) }
     }
     return out
@@ -375,6 +377,7 @@ struct Transcript<Empty: View>: View {
           if lines.isEmpty && !working { empty() }
           ForEach(turns, id: \.id) { t in
             if let me = t.me { MyBubble(line: me) }
+            else if let n = t.jeff.first, n.role == .note { CommandNote(line: n) }
             else {
               AgentCard(who: "Jeff", named: false) {
                 ForEach(t.jeff) { l in MarkdownText(text: l.text) }
@@ -396,6 +399,22 @@ struct Transcript<Empty: View>: View {
       .onChange(of: working) { withAnimation { proxy.scrollTo("end") } }
       .onAppear { proxy.scrollTo("end") }
     }
+  }
+}
+
+/// A slash command's answer (/usage, /compact …): a calm block across the transcript, the command above the
+/// text; red when it was refused or failed (web: .rd-cmdnote).
+struct CommandNote: View {
+  let line: ChatLine
+  var body: some View {
+    VStack(alignment: .leading, spacing: 3) {
+      if let c = line.cmd { Text(c).font(.caption.monospaced()).foregroundStyle(T.ink3).lineLimit(1).truncationMode(.tail) }
+      Text(line.text).font(T.meta).foregroundStyle(line.bad ? T.red : T.ink2).textSelection(.enabled)
+    }
+    .frame(maxWidth: .infinity, alignment: .leading)
+    .padding(.horizontal, 12).padding(.vertical, 8)
+    .background(T.surface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+    .accessibilityElement(children: .combine)
   }
 }
 

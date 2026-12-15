@@ -25,6 +25,8 @@ import { join } from "node:path";
 import { cleanLine } from "./preview.ts";
 import { storedMessages, storedRaw } from "../hermes/rest.ts";
 import { gatewayClient } from "../hermes/client.ts";
+import { notesOf, withNotes } from "../hermes/commands.ts";
+import { isSlash } from "../../web/src/lib/slash.ts";
 import { stripNote } from "../hermes/note.ts";
 import { setAnswerSource, UPLOADS } from "../hermes/media.ts";
 import { splitFileRefs } from "../../web/src/lib/fileref.ts";
@@ -78,7 +80,8 @@ async function gatewayMessages(native: string, profile?: string): Promise<{ role
   const r = await gatewayClient(profile || undefined).rpc<any>("session.resume", { session_id: native });
   const out: { role: "user" | "assistant"; text: string }[] = [];
   for (const m of (r.messages ?? []) as any[]) {
-    if (m.display_kind) continue;
+    // Timeline rows (model switches, delegations) are not turns; a skill invocation is (shown as typed).
+    if (m.display_kind && m.display_kind !== "skill_invocation") continue;
     const t = stripNote(textOf(m.content)).trim();
     if (!t || (m.role !== "user" && m.role !== "assistant")) continue;
     const last = out[out.length - 1];
@@ -532,10 +535,12 @@ export async function startSession(req: StartRequest & { harness?: string; scrat
   if (req.parent && req.project === undefined) req = { ...req, project: file.value.sessions[req.parent].project ?? null };
   if (req.project && !projectOf(req.area, req.project)) throw new HttpError(400, "Dieses Projekt gibt es in dem Bereich nicht.");
   const { harness, folder, worktree } = placeOf(req);
-  const { native, profile } = await harness.start({ ...req, folder, worktree }, (n, p) => fromHarness(harness.id, n, p));
+  const { native, profile, slash } = await harness.start({ ...req, folder, worktree }, (n, p) => fromHarness(harness.id, n, p));
   const id = sessionKey(harness.id, native);
   const now = Date.now();
-  file.update((v) => (v.sessions[id] = { id, harness: harness.id, native, area: req.area, title: req.title, titleSource: req.titleSource, state: "running", stateAt: now, item: req.item ?? null, buzz: null, profile, parent: req.parent ?? null, project: req.project ?? null, meeting: req.meeting ?? null, createdAt: now, updatedAt: now }));
+  // A pure command as the first message (/usage) started no turn: the session waits for Alex, its answer is a note.
+  const idle = !!slash && slash.kind !== "send";
+  file.update((v) => (v.sessions[id] = { id, harness: harness.id, native, area: req.area, title: req.title, titleSource: req.titleSource, state: idle ? "replied" : "running", ...(idle && slash.kind === "note" ? { preview: oneLine(slash.text, 160) } : {}), stateAt: now, item: req.item ?? null, buzz: null, profile, parent: req.parent ?? null, project: req.project ?? null, meeting: req.meeting ?? null, createdAt: now, updatedAt: now }));
   publish({ t: "session.changed", session: file.value.sessions[id] });
   // A placeholder title (the prompt's first words): Hermes names its own sessions (server/sessions/hermes.ts);
   // any other harness gets a short one from Hermes' title model, once.
@@ -642,7 +647,10 @@ export function sessionRoutes() {
     const files = uploads(b.files);
     if (files.length && b.harness && b.harness !== "hermes") throw new HttpError(400, "Anhänge gehen nur an Hermes.");
     const prompt = files.length ? String(b.prompt ?? "") : need(b.prompt, "prompt");
-    return startSession({ area: b.area ?? null, title: need(b.title, "title"), prompt, files, item: b.item ?? null, titleSource: b.titleSource, harness: files.length ? "hermes" : b.harness, scratch: b.scratch === true && !b.area, thread: threadOf(b.thread), project: typeof b.project === "string" && b.project ? b.project : null, meeting: typeof b.meeting === "string" && /^[\w-]{1,80}$/.test(b.meeting) ? b.meeting : null });
+    const harness = files.length ? "hermes" : b.harness;
+    // Typed in a composer: a slash command is run, not sent as text (Hermes only; T3 has no commands).
+    const slash = !files.length && (!harness || harness === "hermes") && isSlash(prompt.trim());
+    return startSession({ area: b.area ?? null, title: need(b.title, "title"), prompt, files, slash, item: b.item ?? null, titleSource: b.titleSource, harness, scratch: b.scratch === true && !b.area, thread: threadOf(b.thread), project: typeof b.project === "string" && b.project ? b.project : null, meeting: typeof b.meeting === "string" && /^[\w-]{1,80}$/.test(b.meeting) ? b.meeting : null });
   });
 
   route("POST", "/api/sessions/:id/send", async (req) => {
@@ -651,6 +659,13 @@ export function sessionRoutes() {
     const files = uploads(b.files);
     if (files.length && s.harness !== "hermes" && !(h instanceof T3Harness)) throw new HttpError(400, "Anhänge gehen nur an Hermes- und T3-Sessions.");
     const text = files.length ? String(b.text ?? "") : need(b.text, "text");
+    // A slash command Alex typed runs as a command; only one that starts a turn makes the session run.
+    const command = (h as Harness).command?.bind(h);
+    if (!files.length && command && isSlash(text.trim())) {
+      const r = await command(s.native, text, s.area);
+      if (r.kind === "send") update(s.harness, s.native, { state: "running" });
+      return { ok: true, slash: r.kind === "send" ? { kind: "send", display: r.display } : r };
+    }
     await h.send(s.native, text, s.area, files);
     update(s.harness, s.native, { state: "running" });
     return { ok: true };
@@ -754,7 +769,7 @@ export function sessionRoutes() {
     if (s.harness !== "hermes") return { messages: null };
     // The gateway (as the Mac's chat does) when there is no REST key; same turns, Jeff's note removed.
     const msgs = !process.env[config().hermes.apiKeyEnv] ? await gatewayMessages(s.native, (s as { profile?: string }).profile) : await storedMessages(s.native);
-    return { messages: msgs.map((m) => (m.role === "user" ? userTurn(m.text) : m)) };
+    return { messages: withNotes(msgs.map((m) => (m.role === "user" ? userTurn(m.text) : m)), notesOf(s.native)) };
   });
 
   /** A T3 session's transcript, live (snapshot, then items), streamed from the machine it runs on. */
