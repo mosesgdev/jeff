@@ -102,7 +102,9 @@ function fromFork(msgs: ChatMsg[], q: string | undefined): ChatMsg[] {
   if (!q) return out;
   const head = q.trim().slice(0, 60);
   const i = out.findIndex((m, k) => m.role === "user" && (m.text.trim().startsWith(head) || msgs[k].text !== m.text));
-  return i < 0 ? out : out.slice(i);
+  if (i >= 0) return out.slice(i);
+  // Opened while its first turn ran: the stored question is not in the live view yet, so it heads the chat.
+  return out.some((m) => m.role === "user") ? out : [{ role: "user", text: q }, ...out];
 }
 
 /** Jeff's whole answer ending at message n (the run of his messages since Alex's last one). */
