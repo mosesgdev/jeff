@@ -368,7 +368,8 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
         {n === msgs.length - 1 && (() => {
           return lastAsk ? <TextChoices key={m.text.length} ask={lastAsk} who={who} onPick={send} /> : null;
         })()}
-        {btw && !peek && (n === msgs.length - 1 || msgs[n + 1].role !== "assistant") && !(running && n === lastJ) && (
+        {/* One pair per side question: under its last answer, once that is finished; it moves with a new one. */}
+        {btw && !peek && n === lastJ && n === msgs.length - 1 && !running && !forkPending && (
           <div className="rd-btw-acts">
             <Button variant="primary" size="sm" icon="check" onClick={() => btw.onTake(answerRun(msgs, n))}>
               In Hauptsession übernehmen

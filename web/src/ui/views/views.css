@@ -3183,3 +3183,8 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
 .rd .rd-pad.rd-narrow .nl-scroll > .nl {
   padding-top: 4px;
 }
+/* In a side question "Kopieren" stands under every answer alike (not only on hover); the one pair Übernehmen /
+   Verwerfen follows only the last finished answer. */
+.rd .rd-pane.is-btw .rd-cpybar {
+  opacity: 1;
+}
