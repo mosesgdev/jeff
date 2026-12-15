@@ -42,13 +42,14 @@ struct BereichView: View {
     return pj == nil || projects.contains(where: { $0.id == p }) ? p : nil
   }
   private func inScope(_ s: Session) -> Bool { filter == nil || s.project == filter }
-  /// Like the web: a session another one started sits under its parent, unless it waits for Alex.
+  /// Like the web: a session another one started sits under its parent, unless it waits for Alex; a side
+  /// question (/btw) always sits there; a /branch copy is a session of its own.
   private func nested(_ s: Session) -> Bool {
-    guard let p = s.parent, let parent = store.sessions.first(where: { $0.id == p }) else { return false }
-    return parent.archived != true && s.state != .waiting
+    guard let p = s.parent, s.branch != true, let parent = store.sessions.first(where: { $0.id == p }) else { return false }
+    return parent.archived != true && (s.side == true || s.state != .waiting)
   }
   private func kids(_ id: String) -> [Session] {
-    store.sessions.filter { $0.parent == id && $0.archived != true && $0.state != .waiting }.sorted { $0.updatedAt > $1.updatedAt }
+    store.sessions.filter { $0.parent == id && $0.branch != true && $0.archived != true && ($0.side == true || $0.state != .waiting) }.sorted { $0.updatedAt > $1.updatedAt }
   }
   private var mine: [Session] { store.sessions.filter { $0.area == areaId && !nested($0) && inScope($0) } }
   private var live: [Session] { mine.filter { $0.archived != true } }

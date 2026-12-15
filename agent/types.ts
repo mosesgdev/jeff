@@ -106,6 +106,9 @@ export interface SessionAdapter {
   act?(id: string, action: SessionAct): Promise<void>;
   /** Answers a secret card (item = the card's id in the transcript). */
   secret?(id: string, item: string, answer: SecretAnswer): Promise<void>;
+  /** Copies a session into a new one (T3: `thread.fork` from its latest stable point). `side` = a side chat that
+   *  lives under the original. Returns the new session's own id. Nothing is written into the original. */
+  fork?(id: string, o: { side: boolean; title?: string }): Promise<string>;
   /** Withdraws a message that still waits in the queue. */
   unqueue?(id: string, run: string): Promise<void>;
   /** Stops the running turn. */

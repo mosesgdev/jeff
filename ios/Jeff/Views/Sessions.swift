@@ -160,7 +160,7 @@ struct SessionRow: View {
     let place = showArea ? (area?.label ?? "Jeff") : nil
     let line = showPreview ? (session.preview.flatMap { $0.isEmpty ? nil : oneLine($0, 120) }) : nil
     let meta = [place, session.isT3 ? "T3" : nil, shortTime(session.updated)].compactMap { $0 }.joined(separator: " · ")
-    PlainRow(title: session.title, subtitle: line ?? meta, strong: session.needsYou || session.state == .running, tag: project) {
+    PlainRow(title: session.title, subtitle: line ?? meta, strong: session.needsYou || session.state == .running, tag: project, badge: session.isSide ? "btw" : nil) {
       Group { if session.isT3 { T3Logo(size: 22) } else { JeffFace(size: 26) } }
         .accessibilityLabel(session.isT3 ? "T3 Code" : "Jeff")
     } trailing: {
@@ -188,6 +188,9 @@ struct WhoBadge: View {
 struct SessionView: View {
   @Environment(Store.self) private var store
   let id: String
+  /// A side question to show at once in its sheet (its row under this session was tapped).
+  var openBtw: String? = nil
+  @State private var btw = BtwHost()
   @State private var text = ""
   @State private var files: [Upload] = []
   @State private var busy = false
@@ -202,8 +205,13 @@ struct SessionView: View {
   var body: some View {
     // One rule for every way in: a Jeff session without a Bereich is Jeff's chat (live Jeff in the head, the
     // working line, "Nachricht an Jeff"), never a second look.
-    if let s = store.sessions.first(where: { $0.id == id }), s.area == nil, !s.isT3 {
+    if let s = store.sessions.first(where: { $0.id == id }), s.isSide, let p = s.parent, store.sessions.contains(where: { $0.id == p }) {
+      // A side question is never a screen of its own: its session, with the side question in the sheet.
+      SessionView(id: p, openBtw: s.id)
+    } else if let s = store.sessions.first(where: { $0.id == id }), s.area == nil, !s.isT3 {
       JeffChatView(open: s.id)
+        .btwSheet(btw, parent: s) { _ in }
+        .onAppear { if let openBtw { btw.open = openBtw } }
     } else if let s = store.sessions.first(where: { $0.id == id }) {
       content(s)
         .chatHead {
@@ -217,6 +225,8 @@ struct SessionView: View {
           ActionSheet(title: s.harnessLabel, tiles: tiles(s), groups: [p], groupTitles: [p.isEmpty ? nil : "Projekt"])
         }
         .task(id: s.area) { if let a = s.area { await store.loadProjects(a) } }
+        .btwSheet(btw, parent: s) { q in NotificationCenter.default.post(name: .jeffBtwTake, object: [s.id, q]) }
+        .onAppear { if let openBtw { btw.open = openBtw } }
         .alert("Neues Projekt", isPresented: $adding) {
           TextField("Name des Projekts", text: $newName)
           Button("Abbrechen", role: .cancel) {}
@@ -277,7 +287,7 @@ struct SessionView: View {
 
   @ViewBuilder private func content(_ s: Session) -> some View {
     if s.isT3 {
-      T3SessionView(session: s)
+      T3SessionView(session: s, host: btw)
     } else {
       Transcript(lines: lines ?? [], working: busy || s.state == .running, waiting: s.state == .waiting ? s : nil, error: error, activity: store.activity[s.id], sessionId: s.id) {
         VStack(alignment: .leading, spacing: 8) {
@@ -285,8 +295,9 @@ struct SessionView: View {
         }
       }
       .safeAreaInset(edge: .bottom) {
-        Composer(text: $text, placeholder: s.state == .waiting && !s.isApproval ? "Antworten" : "Nachricht an Jeff", busy: busy, focus: $typing, files: s.isT3 ? nil : $files) {
+        Composer(text: $text, placeholder: s.state == .waiting && !s.isApproval ? "Antworten" : "Nachricht an Jeff", busy: busy, focus: $typing, files: s.isT3 ? nil : $files, slash: SlashCommand.session) {
           let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
+          if btw.handle(t, parent: s, store: store) { text = ""; return }
           let f = files
           // Shown at once; the server stages the files and hands the message on meanwhile. On failure
           // the line goes and the words and files come back into the composer.
@@ -301,6 +312,11 @@ struct SessionView: View {
         }
       }
       .task(id: s.stateAt) { lines = (try? await Chat.messages(id)) ?? lines }
+      .onReceive(NotificationCenter.default.publisher(for: .jeffBtwTake)) { n in
+        guard let a = n.object as? [String], a.count == 2, a[0] == s.id else { return }
+        text = a[1] + text; typing = true
+      }
+      .onChange(of: btw.error) { if btw.open == nil, let e = btw.error { error = e } }
     }
   }
 
@@ -324,6 +340,9 @@ struct Composer: View {
   var files: Binding<[Upload]>? = nil
   /// GPT Live: talk with Jeff (only where the conversation is Jeff's own).
   var live: (() -> Void)? = nil
+  /// Commands for a "/" at the start (a session's /btw, /branch): a menu over the field that filters while
+  /// typing; a tap takes one; a space after the command closes it.
+  var slash: [SlashCommand]? = nil
   let send: () -> Void
 
   @State private var picking = false
@@ -336,6 +355,7 @@ struct Composer: View {
 
   var body: some View {
     VStack(alignment: .leading, spacing: 8) {
+      if let slash { SlashMenu(commands: slash, text: $text) }
       if let problem { Text(problem).font(T.meta).foregroundStyle(T.red).padding(.horizontal, 6) }
       if let files, !files.wrappedValue.isEmpty {
         ScrollView(.horizontal, showsIndicators: false) {

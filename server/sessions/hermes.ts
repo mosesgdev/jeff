@@ -7,6 +7,7 @@ import { gatewayClient, type GwEvent } from "../hermes/client.ts";
 import { DEFAULT_PROFILE } from "../hermes/runtime.ts";
 import { stripNote } from "../hermes/note.ts";
 import { fileRef } from "../../web/src/lib/fileref.ts";
+import { BTW_ASK, BTW_MARK } from "../../web/src/lib/btw.ts";
 import { isPlaceholder } from "./titles.ts";
 import { sessionKey, type Harness, type SessionRecord, type StartRequest, type Upload } from "./types.ts";
 import { publish } from "../core/live.ts";
@@ -38,6 +39,28 @@ async function withFiles(profile: string, rt: string, text: string, files: Uploa
   }
   const words = text.trim() || ATTACHMENT_ONLY;
   return [imgs.join("\n"), refs.length ? `${words}\n\n${refs.join("\n")}` : words].filter(Boolean).join("\n\n");
+}
+
+/** The first message of a side question that could not be branched (the original was mid-turn): the
+ *  visible history so far (newest kept when it is long), then the question. The page shows only the question
+ *  (BTW_MARK, web/src/ui/views/Session.tsx). */
+export { BTW_MARK, BTW_ASK } from "../../web/src/lib/btw.ts";
+export function historyPrompt(msgs: { role: "user" | "assistant"; text: string }[], title: string, question: string, max = 60_000) {
+  const lines: string[] = [];
+  let size = 0;
+  for (let i = msgs.length - 1; i >= 0 && size < max; i--) {
+    const t = `${msgs[i].role === "user" ? "Alex" : "Jeff"}: ${stripNote(msgs[i].text).trim()}`;
+    if (!msgs[i].text.trim()) continue;
+    lines.unshift(t.length > max - size ? "… " + t.slice(-(max - size)) : t);
+    size += t.length;
+  }
+  return [
+    `${BTW_MARK} „${title}“, Jeff-App] Die Hauptsession arbeitet gerade weiter. Hier ist ihr Verlauf bis jetzt. Beantworte nur die Frage am Ende; diese Nebenfrage schreibt nichts in die Hauptsession.`,
+    "--- Verlauf ---",
+    lines.join("\n\n") || "(noch kein Verlauf)",
+    BTW_ASK,
+    question,
+  ].join("\n\n");
 }
 
 export class HermesHarness implements Harness {
@@ -122,7 +145,7 @@ export class HermesHarness implements Harness {
         // Hermes named the session (first its instant title, then its title model's): Jeff takes it, unless
         // Alex named the session himself (the registry checks the source). Older Hermes sends session.title,
         // newer Hermes carries the title in session.info (which comes often: only a changed title counts).
-        if (!("title" in p)) return;
+        if (!("title" in p) || this.ownTitle.has(native)) return;
         const title = String(p.title ?? "").trim();
         if (title && this.titles.get(native) !== title) this.titles.set(native, title), this.update(native, this.titled(native, title));
         return;
@@ -194,6 +217,56 @@ export class HermesHarness implements Harness {
     await gw.submit(rt, await withFiles(this.profile, rt, req.prompt, req.files), req.area ?? undefined);
     return { native, profile: this.profile };
   }
+
+  /** /btw and /branch: a copy of the session through Hermes' own branch (`session.mutate` operation "branch":
+   *  the visible history into a new stored session, the original untouched), then `prompt` as its first turn.
+   *  Hermes branches only an idle session; while the original still works (session_busy) the new session
+   *  starts fresh with the history so far inside its first message, so the side question never waits. */
+  async branch(native: string, o: { title: string; prompt?: string; side: boolean; area: string | null; from?: string }, update: (native: string, patch: Partial<SessionRecord>) => void) {
+    this.update = update;
+    const gw = gatewayClient(this.profile);
+    let child: string | null = null;
+    let busy = false;
+    for (let i = 0; i < 3 && !child && !busy; i++) {
+      // The fences (revision, generation) come with resume; a turn in between moves them: read again.
+      const r = await gw.rpc<any>("session.resume", { session_id: native });
+      const rt = String(r.session_id ?? native);
+      this.runtime.set(rt, native);
+      this.stored.set(native, rt);
+      if (r.running) {
+        busy = true;
+        break;
+      }
+      const m = await gw
+        .rpc<any>("session.mutate", { session_id: rt, request_id: crypto.randomUUID(), expected_revision: r.revision, expected_generation: r.execution_generation, operation: "branch", payload: { title: o.title } }, 60_000)
+        .catch((e: Error) => ({ err: e.message }));
+      if (m?.branched_session_id) child = String(m.branched_session_id);
+      else if (/session_busy/.test(m?.err ?? "")) busy = true;
+      else if (!/revision_conflict|stale_generation/.test(m?.err ?? "")) throw new Error(m?.err || "Hermes hat die Session nicht kopiert");
+    }
+    if (!child && !busy) throw new Error("Hermes hat die Session nicht kopiert (sie ändert sich gerade)");
+    // A /branch is a full copy to keep working in: only Hermes' own copy will do.
+    if (busy && !o.side) throw new Error("Die Session arbeitet gerade. Abzweigen geht, sobald sie fertig ist.");
+    let rt: string;
+    let text = o.prompt ?? "";
+    if (child) {
+      const c = await gw.rpc<any>("session.resume", { session_id: child });
+      rt = String(c.session_id ?? child);
+    } else {
+      const c = await gw.rpc<any>("session.create", { source: "gui", request_id: crypto.randomUUID() });
+      child = String(c.stored_session_id ?? c.session_id);
+      rt = String(c.session_id ?? child);
+      text = historyPrompt(await this.messages(native).catch(() => []), o.from ?? o.title, o.prompt ?? "");
+    }
+    // Jeff names it (from the question): Hermes' own titles for it are not taken over.
+    this.ownTitle.add(child);
+    this.runtime.set(rt, child);
+    this.stored.set(child, rt);
+    if (text.trim()) await gw.submit(rt, text, o.area ?? undefined);
+    return { native: child, profile: this.profile, copied: !busy };
+  }
+  /** Sessions whose title Jeff keeps (side questions, branches): Hermes' title events are ignored for them. */
+  private ownTitle = new Set<string>();
 
   /** The update callback is shared by every session of this harness. `active` = sessions that were running
    *  or waiting when the server stopped: they are resumed once the gateway is up, so their events reach us
