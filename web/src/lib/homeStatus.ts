@@ -9,6 +9,7 @@
 // - Neu: `replied` that Alex has not opened since it answered (`seenAt` < `stateAt`). Opening or "Erledigt"
 //   takes it out. A replied session is never "braucht dich" by itself.
 // - Orchestrator rule: a child that waits makes its parent "braucht dich", a child that runs makes it "läuft".
+// - Counts ("3 laufen") are the rows that show that word, child rows included.
 import type { Session } from "./sessions.ts";
 
 /** Which kind of "braucht dich": the word the row shows. `wartet` when the data says no more. */
@@ -109,10 +110,15 @@ export function homeGroups(sessions: Session[], areas: { id: string; name: strin
     const g = groups.get(id) ?? { id, name: id ? areas.find((a) => a.id === id)!.name : "Ohne Bereich", rows: [], need: 0, blocked: 0, run: 0, neu: 0, last: 0 };
     // Under a row: its children that wait or run. A child's answer already went to its parent (the orchestrator
     // reports it), so finished children stay on the Bereich page.
-    g.rows.push({ s, kind, kids: kids.filter((k) => ["need", "run"].includes(ownKind(k, now).k)) });
-    if (kind.k === "need") kind.need === "blockiert" ? g.blocked++ : g.need++;
-    else if (kind.k === "run") g.run++;
-    else if (kind.k === "neu") g.neu++;
+    const shown = kids.filter((k) => ["need", "run"].includes(ownKind(k, now).k));
+    g.rows.push({ s, kind, kids: shown });
+    // The counts are the rows that show the word, child rows included (Alex, 15 Dec: "4 laufen" must match the
+    // "arbeitet" rows he sees). The same on the iPhone (Core/HomeStatus.swift).
+    for (const k of [kind, ...shown.map((x) => ownKind(x, now))]) {
+      if (k.k === "need") k.need === "blockiert" ? g.blocked++ : g.need++;
+      else if (k.k === "run") g.run++;
+      else if (k.k === "neu") g.neu++;
+    }
     g.last = Math.max(g.last, activeOf(s), ...kids.map(activeOf));
     groups.set(id, g);
   }

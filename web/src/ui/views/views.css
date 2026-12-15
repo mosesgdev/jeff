@@ -2591,10 +2591,11 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
    a border per row: separate row cards touched and overlapped (Alex, 15 Dec). Status 96px and time 72px are
    fixed columns, so they line up across every group. Text that sits on the stage is --ink2 (≥ 4.5:1). */
 .rd .jh-scroll {
-  /* 32px between the last card and the composer, and a soft fade over the composer while the list scrolls */
-  padding-bottom: 32px;
-  -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 28px), transparent);
-  mask-image: linear-gradient(to bottom, #000 calc(100% - 28px), transparent);
+  /* Room the height of the composer below the last card, so it scrolls up whole (with its lower corners), and a
+     soft fade toward the composer (and a short one under the title) while the list scrolls. */
+  padding-bottom: 80px;
+  -webkit-mask-image: linear-gradient(to bottom, transparent, #000 12px, #000 calc(100% - 48px), transparent);
+  mask-image: linear-gradient(to bottom, transparent, #000 12px, #000 calc(100% - 48px), transparent);
 }
 .rd .jh-sub {
   font-variant-numeric: tabular-nums;
@@ -2603,9 +2604,9 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
   display: flex;
   flex-direction: column;
   gap: 26px;
-  margin-top: 24px;
-  /* room for the cards' shadow inside the scroller */
-  padding-top: 2px;
+  margin-top: 12px;
+  /* room for the top fade and the cards' shadow inside the scroller */
+  padding-top: 14px;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }
@@ -2642,6 +2643,7 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
   color: var(--blue);
 }
 .rd .jh-card {
+  container-type: inline-size;
   display: flex;
   flex-direction: column;
   background: var(--stage);
@@ -2770,6 +2772,7 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
   padding-left: 54px;
 }
 .rd .jh-kid .jh-t {
+  /* the title has priority: it keeps its width while the meta beside it shrinks (1000:1) */
   flex: 0 1 auto;
   font: 400 13px/18px var(--f-ui);
   color: var(--ink90);
@@ -2787,7 +2790,7 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
 }
 /* PR or branch: gives way first (shrinks ten times faster than the title), at least 12px (the gap) before the status */
 .rd .jh-m {
-  flex: 0 10 auto;
+  flex: 0 1000 auto;
   min-width: 0;
   margin-left: auto;
   overflow: hidden;
@@ -2796,6 +2799,26 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
   text-align: right;
   font-size: 12px;
   color: var(--ink2);
+}
+.rd .jh-m-short {
+  display: none;
+}
+/* a narrow card: the meta keeps only its first part ("PR #1990"); narrower still it goes */
+@container (max-width: 680px) {
+  .rd .jh-m-full {
+    display: none;
+  }
+  .rd .jh-m-short {
+    display: inline;
+  }
+}
+@container (max-width: 460px) {
+  .rd .jh-m {
+    display: none;
+  }
+  .rd .jh-kid .jh-s {
+    margin-left: auto;
+  }
 }
 .rd .jh-kid:not(:has(.jh-m)) .jh-t {
   flex: 1;

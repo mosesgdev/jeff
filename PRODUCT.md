@@ -250,6 +250,8 @@ a settings form. The channel is for reading; sessions never post there (see "Ses
   Eingang). **`replied` is "neu", never "braucht dich"**: a grey ✓ Fertig until Alex opens the session
   (`seenAt`, `POST /api/sessions/:id/seen`) or closes it. A child that waits makes its parent "braucht dich",
   a running child makes it "läuft". No guessing from text (a "?" in the last paragraph is not a question).
+  A session is never left as "Hermes-Session": one Jeff adopts without a title is named from its first user line,
+  else "zu „<first child>“", else its failure in short with the start date (`fillTitle`, server/sessions).
 - **Jeff's main view (⌘J, `#jeff`) is grouped by Bereich** (Alex, 15 Dec, "Variante C"): per Bereich only
   what needs him, runs or is new, at most five rows, then "N weitere in …" (the Bereich page). Its context
   column keeps Eingang, Termine and Crons in sight; Offen in /ops, Notizen, Jeff merkt sich, Zuletzt getan

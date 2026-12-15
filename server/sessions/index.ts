@@ -30,7 +30,7 @@ import { isSlash } from "../../web/src/lib/slash.ts";
 import { stripNote } from "../hermes/note.ts";
 import { setAnswerSource, UPLOADS } from "../hermes/media.ts";
 import { splitFileRefs } from "../../web/src/lib/fileref.ts";
-import { modelTitle, rankOf, titleSourceOf } from "./titles.ts";
+import { isPlaceholder, modelTitle, rankOf, titleSourceOf } from "./titles.ts";
 import { sideTitle } from "../../web/src/lib/btw.ts";
 import { projectOf } from "../projects/index.ts";
 
@@ -188,7 +188,30 @@ export function adoptHermes(native: string, o: { area: string | null; title?: st
   const now = Date.now();
   file.update((v) => (v.sessions[id] = { id, harness: "hermes", native, area: o.area, title: o.title || "Hermes-Session", state: "running", stateAt: now, item: null, buzz: null, profile: o.profile, createdAt: now, updatedAt: now }));
   publish({ t: "session.changed", session: file.value.sessions[id] });
+  // Without a title it would stay "Hermes-Session" for good (two looked alike, Alex 15 Dec): name it once its
+  // child is recorded.
+  if (!o.title) setTimeout(() => void fillTitle(id), 5_000).unref?.();
   return file.value.sessions[id];
+}
+
+/** A session that still has a stock placeholder ("Hermes-Session") gets a telling one: its first user line, else
+ *  "zu „<its first child>“", else its failure in short with the start date. A model may name it better afterwards.
+ *  Never touches a title Alex or a model gave. */
+export async function fillTitle(id: string) {
+  const s = file.value.sessions[id];
+  if (!s || rankOf(s.titleSource) > 0 || !isPlaceholder(s.title, "")) return;
+  const h = harnesses.get(s.harness) as (Harness & { messages?: (n: string, profile?: string) => Promise<{ role: string; text: string }[]> }) | undefined;
+  const msgs = (await h?.messages?.(s.native, s.profile).catch(() => [])) ?? [];
+  const first = msgs.find((m) => m.role === "user")?.text ?? "";
+  const line = stripNote(first).split("\n").map((l) => l.trim()).find((l) => l && !l.startsWith(">") && !l.startsWith("@")) ?? "";
+  const clip = (t: string, n: number) => (t.length > n ? t.slice(0, n).replace(/\s+\S*$/, "") + " …" : t);
+  const kid = Object.values(file.value.sessions).filter((k) => k.parent === id).sort((a, b) => a.createdAt - b.createdAt)[0];
+  const day = new Date(s.createdAt).toLocaleDateString("de-DE", { day: "2-digit", month: "2-digit" });
+  const failed = s.state === "failed" ? (/Neustart/.test(s.preview ?? "") ? "Nach Neustart abgebrochen" : clip(s.preview || "Fehlgeschlagen", 40)) : null;
+  const title = line ? clip(line, 70) : kid && !isPlaceholder(kid.title, "") ? `zu „${clip(kid.title, 60)}“` : failed ? `${failed} · ${day}` : null;
+  if (!title || !file.value.sessions[id] || rankOf(file.value.sessions[id].titleSource) > 0) return;
+  update(s.harness, s.native, { title, titleSource: "derived" });
+  if (first.trim()) void nameSession(id, first);
 }
 
 /** Links a session to its parent afterwards (or unlinks it with null). */
@@ -482,6 +505,10 @@ export function startSessions() {
   hermes.raw = async (n, profile) => (!process.env[config().hermes.apiKeyEnv] ? ((await gatewayClient(profile || undefined).rpc<any>("session.resume", { session_id: n })).messages ?? []) : storedRaw(n));
   harnesses.set("hermes", hermes);
   setTimeout(() => void reconcileSessions(), 5_000).unref?.();
+  // Sessions adopted before they were named on adoption still say "Hermes-Session": name them once.
+  setTimeout(() => {
+    for (const s of Object.values(file.value.sessions)) if (!s.archived && /^hermes-session$/i.test(s.title.trim())) void fillTitle(s.id);
+  }, 8_000).unref?.();
   setInterval(() => void reconcileSessions(), 60_000).unref?.();
   setInterval(() => {
     try {

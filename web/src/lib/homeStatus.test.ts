@@ -59,7 +59,8 @@ test("orchestrator: a waiting child makes the parent braucht dich, a running chi
   assert.equal(g.rows.length, 1);
   assert.equal(g.rows[0].s.id, done.id);
   assert.deepEqual(g.rows[0].kids.map((k) => k.id), [kid.id]);
-  assert.equal(g.need, 1);
+  // counts are rows that show the word: the parent and its waiting child
+  assert.equal(g.need, 2);
 });
 
 test("groups: Bereiche with something waiting first, then by activity; empty ones left out; no Bereich = Ohne Bereich", () => {
@@ -90,4 +91,14 @@ test("a side question never needs Alex; a /branch copy is a row of its own", () 
   const branch = ses({ state: "replied", branch: true, parent: parent.id });
   const [g] = homeGroups([parent, branch], AREAS, NOW);
   assert.deepEqual(g.rows.map((r) => r.s.id), [branch.id]);
+});
+
+test("'N laufen' matches the 'arbeitet' rows, child rows included", () => {
+  const p1 = ses({ state: "replied", seenAt: NOW });
+  const k1 = ses({ state: "running", parent: p1.id });
+  const p2 = ses({ state: "running" });
+  const [g] = homeGroups([p1, k1, p2], AREAS, NOW);
+  const rows = g.rows.flatMap((r) => [r.kind, ...r.kids.map((k) => ownKind(k, NOW))]).filter((k) => k.k === "run").length;
+  assert.equal(g.run, 3);
+  assert.equal(rows, 3);
 });

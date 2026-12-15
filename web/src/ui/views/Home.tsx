@@ -43,6 +43,8 @@ function Row({ r, open, onOpen, onMenu }: { r: HomeRow; open?: string | null; on
       {r.kids.map((k) => {
         const kk = ownKind(k);
         const meta = [k.side ? "Side-Chat" : null, k.note].filter(Boolean).join(" · ");
+        // Narrow card: only the first part ("PR #1990"); narrower still the meta goes (CSS container query).
+        const short = meta.split(" · ")[0];
         return (
           <button key={k.id} type="button" className={"jh-row jh-kid" + (k.id === open ? " on" : "")} aria-current={k.id === open || undefined} onClick={() => onOpen(k.id)} onContextMenu={(e) => onMenu(e, k)}>
             {isT3(k) && <span className="jh-t3">T3</span>}
@@ -51,7 +53,8 @@ function Row({ r, open, onOpen, onMenu }: { r: HomeRow; open?: string | null; on
             </span>
             {meta && (
               <span className="jh-m" title={meta}>
-                {meta}
+                <span className="jh-m-full">{meta}</span>
+                <span className="jh-m-short">{short}</span>
               </span>
             )}
             <HomeStatus kind={kk} />
