@@ -418,7 +418,7 @@ struct Composer: View {
         } else {
           Button {
             // Only the start of a command ("/", "/b"): send takes the command instead (as Enter in the web's menu).
-            if let slash, text.hasPrefix("/"), !text.contains(where: \.isWhitespace), let c = slash.first(where: { $0.cmd.hasPrefix(text.lowercased()) }) { text = c.cmd + " " }
+            if let q = Slash.query(text), let c = slashRows.first, !slashRows.contains(where: { $0.name.lowercased() == q.lowercased() }) { text = "/\(c.name) " }
             else { send() }
           } label: {
             Image(systemName: "arrow.up").font(.system(size: 15, weight: .semibold))
