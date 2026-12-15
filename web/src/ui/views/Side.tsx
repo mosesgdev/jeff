@@ -8,8 +8,8 @@ import { shortDate } from "../../lib/dates.ts";
 import { useEffect, useState, type ReactNode } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
-import { nextRun, readNote, useAreaContext, when, type NoteText, type StoredAgent } from "../../lib/context.ts";
-import { dayLabel, names, startMs, titleOf, useMeetings, whenOf } from "../../lib/meetings.ts";
+import { nextRun, readNote, useAreaContext, when, whenParts, type NoteText, type StoredAgent } from "../../lib/context.ts";
+import { dayLabel, hm, names, startMs, titleOf, useMeetings, whenOf } from "../../lib/meetings.ts";
 import { fileUrl, useDocuments } from "../../lib/projects.ts";
 import { actWhere, readActivity, useActivity, type ActDetail, type ActHit } from "../../lib/activity.ts";
 import type { LiveAgent } from "../../lib/hermes.ts";
@@ -31,7 +31,9 @@ export function SideCard<T>({ icon, label, list, render, empty, max = 8, open: s
   return (
     <section className={cx("rd-sc", open && many && "open")}>
       <button type="button" className="rd-sc-h" onClick={() => many && setOpen(!open)} aria-expanded={many ? open : undefined} disabled={!many}>
-        <Icon name={icon} size={13} />
+        <span className="rd-sc-ico">
+          <Icon name={icon} size={13} />
+        </span>
         <span className="rd-sp">{label}</span>
         {(count ?? list.length) ? <span className="rd-mono">{count ?? list.length}</span> : null}
         <span className="rd-sc-chev" aria-hidden>{many && <Icon name={open ? "down" : "right"} size={11} />}</span>
@@ -69,7 +71,9 @@ function MoreCard({ children }: { children: ReactNode }) {
     <>
       <section className={cx("rd-sc", open && "open")}>
         <button type="button" className="rd-sc-h" onClick={toggle} aria-expanded={open}>
-          <Icon name="dots" size={13} />
+          <span className="rd-sc-ico">
+            <Icon name="dots" size={13} />
+          </span>
           <span className="rd-sp">Mehr</span>
           <span className="rd-sc-chev" aria-hidden>
             <Icon name={open ? "down" : "right"} size={11} />
@@ -228,7 +232,7 @@ export function KontextSide({ area, areaName, project, need, onItem, onEingang, 
       </aside>
     );
   return (
-    <aside className="rd-side" aria-label={`Kontext ${areaName}`}>
+    <aside className="rd-side ctx" aria-label={`Kontext ${areaName}`}>
       <SideCard
         icon="inbox"
         label="Eingang"
@@ -244,7 +248,9 @@ export function KontextSide({ area, areaName, project, need, onItem, onEingang, 
         }
         render={(it) => (
           <button key={it.id} type="button" className="rd-sc-row" onClick={() => onItem(it)}>
-            <Logo k={it.logo} size={18} grey />
+            <span className="rd-sc-ico">
+              <Logo k={it.logo} size={18} grey />
+            </span>
             <span className="rd-tr rd-sp">{it.title}</span>
           </button>
         )}
@@ -263,8 +269,16 @@ export function KontextSide({ area, areaName, project, need, onItem, onEingang, 
             </button>
           }
           render={(m) => (
-            <a key={m.id} className="rd-sc-row" href={m.link ?? undefined} target="_blank" rel="noreferrer" onClick={(e) => !m.link && e.preventDefault()} data-tip={m.where ?? undefined}>
-              <span className="rd-mono rd-sc-t">{when(m)}</span>
+            <a key={m.id} className="rd-sc-row" href={m.link ?? undefined} target="_blank" rel="noreferrer" onClick={(e) => !m.link && e.preventDefault()} data-tip={[when(m), m.where].filter(Boolean).join(" · ")}>
+              {(() => {
+                const w = whenParts(m);
+                return (
+                  <span className="rd-sc-date" aria-label={when(m)}>
+                    <span>{w.day}</span>
+                    <span>{w.time ?? ""}</span>
+                  </span>
+                );
+              })()}
               <span className="rd-tr rd-sp">{m.title}</span>
               {m.link && <Icon name="ext" size={11} />}
             </a>
@@ -289,7 +303,10 @@ export function KontextSide({ area, areaName, project, need, onItem, onEingang, 
           }
           render={(m) => (
             <button key={m.id} type="button" className="rd-sc-row" onClick={() => onMeeting?.(m.id)} data-tip={[(inSeries.get(m.series) ?? 0) > 1 && `Serie · ${inSeries.get(m.series)} Termine`, m.people.length && names(m.people, 4)].filter(Boolean).join(" · ") || undefined}>
-              <span className="rd-mono rd-sc-t">{m.upcoming ? whenOf(m) : dayLabel(m.start)}</span>
+              <span className="rd-sc-date wide" aria-label={m.upcoming ? whenOf(m) : dayLabel(m.start)}>
+                <span>{dayLabel(m.start)}</span>
+                <span>{m.upcoming ? hm(m.start) : ""}</span>
+              </span>
               <span className="rd-tr rd-sp">{titleOf(m)}</span>
               {m.summary.mineOpen > 0 && <Dot kind="b" />}
             </button>
@@ -315,13 +332,17 @@ export function KontextSide({ area, areaName, project, need, onItem, onEingang, 
           render={(d) => (
             onDoc ? (
               <button key={d.path} type="button" className="rd-sc-row" onClick={() => onDoc(d.path)} data-tip={d.path}>
-                <Icon name="doc" size={13} />
+                <span className="rd-sc-ico">
+                  <Icon name="doc" size={13} />
+                </span>
                 <span className="rd-tr rd-sp">{d.name}</span>
                 <span className="rd-mono rd-sc-t">{ago(d.updated)}</span>
               </button>
             ) : (
               <a key={d.path} className="rd-sc-row" href={fileUrl(d.path)} target="_blank" rel="noreferrer" data-tip={d.path}>
-                <Icon name="doc" size={13} />
+                <span className="rd-sc-ico">
+                  <Icon name="doc" size={13} />
+                </span>
                 <span className="rd-tr rd-sp">{d.name}</span>
                 <span className="rd-mono rd-sc-t">{ago(d.updated)}</span>
               </a>
@@ -398,7 +419,9 @@ export function KontextSide({ area, areaName, project, need, onItem, onEingang, 
           foot={c.crons.some((x) => !x.on) ? <p className="rd-sc-e">{c.crons.filter((x) => !x.on).length} pausiert</p> : null}
           render={(j, i) => (
             <div key={i} className={cx("rd-sc-row", "static", !j.on && "off")}>
-              <Dot kind={j.on ? (j.lastOk === false ? "r" : "g") : undefined} />
+              <span className="rd-sc-ico">
+                <Dot kind={j.on ? (j.lastOk === false ? "r" : "g") : undefined} />
+              </span>
               <span className="rd-tr rd-sp">{j.name}</span>
               <span className="rd-mono rd-sc-t">{j.on ? nextRun(j.next) : "pausiert"}</span>
             </div>
@@ -433,7 +456,9 @@ export function KontextSide({ area, areaName, project, need, onItem, onEingang, 
           foot={c.crons.some((x) => !x.on) ? <p className="rd-sc-e">{c.crons.filter((x) => !x.on).length} pausiert</p> : null}
           render={(j, i) => (
             <div key={i} className={cx("rd-sc-row", "static", !j.on && "off")}>
-              <Dot kind={j.on ? (j.lastOk === false ? "r" : "g") : undefined} />
+              <span className="rd-sc-ico">
+                <Dot kind={j.on ? (j.lastOk === false ? "r" : "g") : undefined} />
+              </span>
               <span className="rd-tr rd-sp">{j.name}</span>
               <span className="rd-mono rd-sc-t">{j.on ? nextRun(j.next) : "pausiert"}</span>
             </div>

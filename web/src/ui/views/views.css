@@ -633,10 +633,9 @@ body.shell-mac .rd .rd-ses-h :is(button, a, input) {
 .rd .rd-sc-h {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--sc-gap, 8px);
   height: 28px;
-  padding: 0 6px;
-  margin: 0 -2px;
+  padding: 0 var(--sc-pad, 6px);
   border-radius: var(--r-ctl);
   font-size: var(--t-meta);
   font-weight: 500;
@@ -3039,4 +3038,108 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
   padding: 8px;
   font-size: 13px;
   color: var(--ink2);
+}
+
+/* ---------- The context column (KontextSide, aside.rd-side.ctx), one grid for every section (Alex, 15 Dec) ----------
+   Every head and every row: [icon box 16px][text from the label's edge][meta right-aligned on one right edge].
+   Heads put their icon in the box; rows with a mark (a logo, a cron's dot, a document) hang it in the same box,
+   rows without one start their text on the label's edge all the same. One row height, one gap between sections. */
+.rd .rd-side {
+  --sc-pad: 6px;
+  --sc-ico: 16px;
+  --sc-gap: 8px;
+  --sc-text: calc(var(--sc-pad) + var(--sc-ico) + var(--sc-gap));
+  --sc-row: 30px;
+}
+.rd .rd-sc-ico {
+  flex: 0 0 var(--sc-ico);
+  width: var(--sc-ico);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.rd .rd-side.ctx {
+  gap: 4px;
+}
+.rd .rd-side.ctx .rd-sc {
+  gap: 0;
+}
+.rd .rd-side.ctx :is(.rd-sc-row, .rd-sc-more, .rd-sc-e, .rd-sc-mem) {
+  padding-left: var(--sc-text);
+  padding-right: var(--sc-pad);
+}
+.rd .rd-side.ctx :is(.rd-sc-row, .rd-sc-more) {
+  min-height: var(--sc-row);
+  height: var(--sc-row);
+  padding-top: 0;
+  padding-bottom: 0;
+  gap: var(--sc-gap);
+}
+/* a link under a section is a row like the others: full width, the same height, text on the edge */
+.rd .rd-side.ctx .rd-sc-more {
+  align-self: stretch;
+  display: flex;
+  align-items: center;
+  text-align: left;
+  font-size: var(--t-meta);
+  transition: background-color var(--d1), color var(--d1);
+}
+/* a quiet line ("und 3 weitere", "7 pausiert"): the row height for one line, wraps if it must */
+.rd .rd-side.ctx .rd-sc-e {
+  min-height: var(--sc-row);
+  display: flex;
+  align-items: center;
+  padding-top: 4px;
+  padding-bottom: 4px;
+}
+/* the mark of a row hangs in the head's icon box */
+.rd .rd-side.ctx .rd-sc-row > .rd-sc-ico {
+  margin-left: calc(-1 * (var(--sc-ico) + var(--sc-gap)));
+}
+/* the activity row holds a title and a snippet: it may grow, its text still starts on the edge */
+.rd .rd-side.ctx .rd-sc-row.rd-sc-act {
+  height: auto;
+  padding-top: 5px;
+  padding-bottom: 5px;
+}
+.rd .rd-side.ctx .rd-sc-find {
+  margin-left: var(--sc-text);
+  width: calc(100% - var(--sc-text) - var(--sc-pad));
+}
+.rd .rd-side.ctx .rd-sc:not(.open) .rd-sc-skill,
+.rd .rd-side.ctx .rd-sc.open .rd-col:has(.rd-sc-skill) {
+  margin-left: var(--sc-text);
+}
+.rd .rd-side.ctx .rd-sc.open .rd-col:has(.rd-sc-skill) {
+  padding-left: 0;
+}
+/* Termine: a date column (day | time, mono, tabular) as wide as "Morgen 09:00", so every title starts on one edge;
+   an all-day entry leaves the time empty ("ganztägig" is in the tooltip) */
+.rd .rd-sc-date {
+  flex: none;
+  display: grid;
+  grid-template-columns: 6ch 5ch;
+  column-gap: 1ch;
+  font: 11.5px var(--f-mono);
+  color: var(--ink2);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+/* date and title share one baseline (the mono date sat a pixel low when both were centred) */
+.rd .rd-side.ctx .rd-sc-row:has(> .rd-sc-date) {
+  align-items: baseline;
+  line-height: var(--sc-row);
+}
+.rd .rd-side.ctx .rd-sc-row:has(> .rd-sc-date) > svg {
+  align-self: center;
+}
+/* clamped notes: the space goes outside the box, so no part of a fourth line shows under the "…" */
+.rd .rd-side.ctx .rd-sc-mem {
+  padding-top: 0;
+  padding-bottom: 0;
+  margin: 5px 0;
+}
+/* Meetings: the day can be "Fr 18.12.", so its cell is wider; titles still start on one edge */
+.rd .rd-sc-date.wide {
+  grid-template-columns: 9ch 5ch;
 }
