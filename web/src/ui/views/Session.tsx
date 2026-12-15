@@ -913,7 +913,7 @@ function Family({ s, all, onSession }: { s: Session; all: Session[]; onSession?:
   return (
     <>
       {parent && row(parent, "Gestartet von")}
-      {kids.map((k) => row(k, "Unter-Session"))}
+      {kids.map((k) => row(k, k.side ? "Nebenfrage" : k.branch ? "Abzweig" : "Unter-Session"))}
     </>
   );
 }
