@@ -29,6 +29,8 @@ final class Store {
   /// Projects, meetings and documents per Bereich (and per "area|project" for documents), loaded when a Bereich
   /// is shown and again on every reconnect, return to the front and live change.
   var projects: [String: ProjectList] = [:]
+  /// Hermes' slash commands per profile (Core/Slash.swift).
+  var commands: [String: [SlashCommand]] = [:]
   var meetings: [String: [MeetingRow]] = [:]
   var docs: [String: [VaultDoc]] = [:]
   private var liveTask: Task<Void, Never>?
@@ -289,8 +291,10 @@ final class Store {
     try await API.post("/api/sessions/\(API.esc(id))/\(what)", body)
   }
   func send(_ s: Session, _ text: String, files: [Upload] = []) async throws {
+    // A slash command runs as a command (the server answers a note or starts a turn), also while a question waits.
     // A waiting question is answered; anything else is the next message. Attachments always go as a message.
-    if files.isEmpty && s.state == .waiting && !s.isApproval && !s.isT3 { try await act(s.id, "answer", ["text": text]) }
+    if files.isEmpty && !s.isT3 && Slash.isCommand(text) { try await act(s.id, "send", ["text": text]) }
+    else if files.isEmpty && s.state == .waiting && !s.isApproval && !s.isT3 { try await act(s.id, "answer", ["text": text]) }
     else if files.isEmpty { try await act(s.id, "send", ["text": text]) }
     else { try await act(s.id, "send", ["text": text, "files": files.map(\.json)]) }
   }

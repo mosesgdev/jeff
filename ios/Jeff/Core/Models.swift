@@ -38,6 +38,8 @@ struct Session: Decodable, Identifiable, Hashable, Sendable {
   var forkQuestion: String? = nil
   /// The project inside its Bereich (the folder's name, server/projects); nil = "Ohne Projekt".
   var project: String? = nil
+  /// The Hermes profile the session runs on (nil = default).
+  var profile: String? = nil
   let answer: String?
   let closedAt: Double?
   let ask: SessionAsk?

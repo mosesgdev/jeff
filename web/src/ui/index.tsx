@@ -472,7 +472,12 @@ function Frame({ ws }: { ws: JeffConfig }) {
           openMeeting={meetingId}
           project={projectFilter}
           onProject={(p) => setView(`${areaBase}${p ? `/${encodeURIComponent(p)}` : ""}${rawPane ? `|${rawPane}` : ""}` as View)}
-          onSession={(id) => setView(`${base}|${id}` as View)}
+          onSession={(id) => {
+            // A side question opens in the pane beside its session (SessionPane.tsx), not on its own.
+            const k = sessions.find((x) => x.id === id);
+            if (k?.side && k.parent && sessions.some((x) => x.id === k.parent)) return openBtwOf(k.parent, k.id), setView(`${base}|${k.parent}` as View);
+            setView(`${base}|${id}` as View);
+          }}
           onMeeting={(id) => setView(`${base}|meeting:${id}` as View)}
         />
       }
