@@ -10,6 +10,7 @@
 //   takes it out. A replied session is never "braucht dich" by itself.
 // - Orchestrator rule: a child that waits makes its parent "braucht dich", a child that runs makes it "läuft".
 import type { Session } from "./sessions.ts";
+import { byActivity, lastActive } from "./sessionOrder.ts";
 
 /** Which kind of "braucht dich": the word the row shows. `wartet` when the data says no more. */
 export type NeedKind = "freigabe" | "frage" | "blockiert" | "wartet";
@@ -102,7 +103,7 @@ export function homeGroups(sessions: Session[], areas: { id: string; name: strin
   const groups = new Map<string, HomeGroup>();
   for (const s of sessions) {
     if (s.archived || nested(s)) continue;
-    const kids = (kidsOf.get(s.id) ?? []).sort((a, b) => a.createdAt - b.createdAt);
+    const kids = (kidsOf.get(s.id) ?? []).sort(byActivity());
     const kind = kindOf(s, kids, now);
     if (kind.k === "off") continue;
     const id = s.area && known.has(s.area) ? s.area : "";
@@ -117,7 +118,8 @@ export function homeGroups(sessions: Session[], areas: { id: string; name: strin
     groups.set(id, g);
   }
   const list = [...groups.values()].filter((g) => g.need + g.blocked + g.run + g.neu > 0);
-  for (const g of list) g.rows.sort((a, b) => rank(a.kind) - rank(b.kind) || activeOf(b.s) - activeOf(a.s));
+  // Within a rank newest activity first, a child's activity counting for its parent (lib/sessionOrder.ts).
+  for (const g of list) g.rows.sort((a, b) => rank(a.kind) - rank(b.kind) || lastActive(b.s, kidsOf.get(b.s.id)) - lastActive(a.s, kidsOf.get(a.s.id)));
   return list.sort((a, b) => Number(b.need + b.blocked > 0) - Number(a.need + a.blocked > 0) || b.last - a.last);
 }
 

@@ -369,6 +369,65 @@ body.shell-mac .rd .rd-ses-h :is(button, a, input) {
 .rd .rd-narrow .rd-h1 {
   font-size: 20px;
 }
+/* The narrow list's rows (DESIGN.md "Sessionliste schmal"): the title gets the width. No time column (the time is
+   in the row's tooltip), no status word; a mark only for what is not settled (ui.tsx RowMark). A title wraps to
+   two lines instead of cutting after a dozen letters, so the row grows with it. */
+.rd .rd-pad.rd-narrow .rd-run {
+  height: auto;
+  min-height: 34px;
+  padding-top: 7px;
+  padding-bottom: 7px;
+  gap: 10px;
+}
+.rd .rd-pad.rd-narrow .rd-run.rd-kid {
+  min-height: 30px;
+  padding-top: 5px;
+  padding-bottom: 5px;
+}
+.rd .rd-t2 {
+  flex: 1;
+  min-width: 0;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+  line-height: 1.3;
+  overflow-wrap: break-word;
+}
+.rd .rd-run.rd-kid .rd-t2 {
+  font-size: 13px;
+}
+.rd .rd-rmark {
+  flex: 0 0 var(--col-stat-c);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--ink2);
+}
+.rd .rd-rmark.err {
+  color: var(--red);
+}
+.rd .rd-rmark .rd-spin {
+  color: inherit;
+}
+/* Rows of any height: each child draws its own elbow, and the line runs on to the next child below it. */
+.rd .rd-pad.rd-narrow .rd-kid + .rd-kid .rd-kidline {
+  top: 0;
+  height: 50%;
+}
+.rd .rd-pad.rd-narrow .rd-kid:not(:last-child) .rd-kidline::after {
+  content: "";
+  position: absolute;
+  left: -1px;
+  top: 100%;
+  height: 100%;
+  border-left: 1px solid var(--line);
+}
+/* The last row never ends flush under the composer: the list's end keeps the composer's height free. */
+.rd .rd-pad.rd-narrow .rd-bscroll {
+  padding-bottom: var(--comp-h, 96px);
+}
 
 /* Braucht dich: dense rows, quiet surface; the dot carries the Bereich's colour (blue in its own Bereich). */
 .rd .rd-need {
