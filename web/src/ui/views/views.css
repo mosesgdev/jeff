@@ -572,8 +572,9 @@ body.shell-mac .rd .rd-ses-h :is(button, a, input) {
 .rd .rd-side {
   flex: 0 0 264px;
   width: 264px;
-  align-self: flex-start;
-  max-height: 100%;
+  /* full height of its row: a side card ends where the sheet ends, however short its content */
+  align-self: stretch;
+  min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
   display: flex;
@@ -586,9 +587,11 @@ body.shell-mac .rd .rd-ses-h :is(button, a, input) {
   text-shadow: none;
   animation: rd-slide 0.28s cubic-bezier(0.2, 0.8, 0.2, 1);
 }
+/* Eine Seitenkarte neben dem Sheet teilt Ober- und Unterkante mit dem Sheet (Alex, 15 Dec): no margin, no
+   max-height, the same radius; longer content scrolls inside. Its first row keeps the sheet title's centre line. */
 .rd .rd-withside > .rd-side {
-  /* a side card beside the sheet starts on the rail's top line */
-  margin-top: var(--rail-top, 4px);
+  /* the sheet title (.rd-pad top 40px, h1 36px) centres 58px below the top; a head row (6px + 28px) at 38px matches */
+  padding-top: 38px;
 }
 /* A session's side column is a plain area of the one sheet behind a hairline, never a card in it (§3). */
 .rd .rd-ses-b > .rd-side {
@@ -828,15 +831,15 @@ body.shell-mac .rd .rd-ses-h :is(button, a, input) {
   flex: 1;
   min-width: 0;
   min-height: 0;
-  /* the title on the same line as a Bereich's (.rd-pad top 40px) */
-  padding: 40px 0 0 32px;
+  /* the title on the same line as a Bereich's (.rd-pad top 40px); the cards keep the window's 12px gaps */
+  padding: 40px 0 0;
   gap: 16px;
 }
 .rd .kal-h {
   display: flex;
   align-items: flex-end;
   gap: 12px;
-  padding-right: 8px;
+  padding: 0 8px 0 32px;
 }
 .rd .kal-nav {
   display: flex;
@@ -865,7 +868,6 @@ body.shell-mac .rd .rd-ses-h :is(button, a, input) {
   background: var(--float);
   box-shadow: var(--float-shadow);
   overflow: hidden;
-  margin-bottom: 16px;
   transition: opacity var(--d1);
 }
 .rd .kal-main.loading {

@@ -38,7 +38,10 @@ export function MeetingView({ id, area, sessions, agent, onClose, onSession, onM
   const [trOpen, setTrOpen] = useState(false);
   const [jump, setJump] = useState<{ ts: string; n: number } | null>(null);
   const scroller = useRef<HTMLDivElement>(null);
-  useEffect(() => (setTrOpen(false), setJump(null), setErr(null), setBusy(false), scroller.current?.scrollTo({ top: 0 })), [id]);
+  // Braces: Chrome's scrollTo now returns a Promise, which React would take for a clean-up and crash on.
+  useEffect(() => {
+    setTrOpen(false), setJump(null), setErr(null), setBusy(false), void scroller.current?.scrollTo({ top: 0 });
+  }, [id]);
   const m = data?.meeting;
   const project = m?.project ? projects.find((p) => p.id === m.project) : undefined;
   const born = sessions.filter((s) => s.meeting === id && !s.archived).sort((a, b) => b.createdAt - a.createdAt);

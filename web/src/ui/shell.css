@@ -130,7 +130,7 @@
   backdrop-filter: blur(20px) saturate(1.4);
 }
 body.shell-mac .rd {
-  /* the rail's first pill starts here (clear of the traffic lights); side cards share this top line */
+  /* the rail's first pill starts here (clear of the traffic lights); side cards share the sheet's top, not this line */
   --rail-top: 36px;
 }
 body.shell-mac .rd .rd-rail {

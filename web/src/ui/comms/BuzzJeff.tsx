@@ -89,7 +89,7 @@ export function AskJeff(p: {
     if (st.focusId !== id) setSt({ chat: "", turns: [], focusId: id });
   }, [p.target.n]);
   useEffect(() => void kept.set(p.place, st), [st]);
-  useEffect(() => end.current?.scrollIntoView({ block: "nearest" }), [st.turns.length, busy]);
+  useEffect(() => void end.current?.scrollIntoView({ block: "nearest" }), [st.turns.length, busy]);
 
   const ask = async (q: string) => {
     q = q.trim();

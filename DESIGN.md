@@ -70,6 +70,9 @@ same inset as the content and 12px above the sheet's bottom edge (the rail's bot
 the pane are plain areas, the terminal's text area the colour of its area; an open side section has no fill.
 A card that sits beside the sheet (the side column next to a Bereich list) floats directly on the ground, never
 inside another surface.
+Eine Seitenkarte neben dem Sheet teilt Ober- und Unterkante mit dem Sheet (Alex, 15 Dec): full height, same radius,
+12px from the sheet and from the window's edge, longer content scrolls inside; its first row sits on the sheet
+title's centre line. It never starts on the rail's top line and never ends where its content ends.
 Floating layers (Fokus, Jeff panel, menus, Aussehen) sit above with `--pshadow` or `--lift-shadow`. Fokus dims what is behind it to 45%.
 
 **Fixed measures** (change them in one place, never per screen):
