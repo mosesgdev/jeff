@@ -195,7 +195,7 @@ export function adoptHermes(native: string, o: { area: string | null; title?: st
 }
 
 /** A session that still has a stock placeholder ("Hermes-Session") gets a telling one: its first user line, else
- *  "zu „<its first child>“", else its failure in short with the start date. A model may name it better afterwards.
+ *  "zu „<its first child>“", else its last line (the failure) in short with the start date. A model may name it better afterwards.
  *  Never touches a title Alex or a model gave. */
 export async function fillTitle(id: string) {
   const s = file.value.sessions[id];
@@ -207,8 +207,9 @@ export async function fillTitle(id: string) {
   const clip = (t: string, n: number) => (t.length > n ? t.slice(0, n).replace(/\s+\S*$/, "") + " …" : t);
   const kid = Object.values(file.value.sessions).filter((k) => k.parent === id).sort((a, b) => a.createdAt - b.createdAt)[0];
   const day = new Date(s.createdAt).toLocaleDateString("de-DE", { day: "2-digit", month: "2-digit" });
-  const failed = s.state === "failed" ? (/Neustart/.test(s.preview ?? "") ? "Nach Neustart abgebrochen" : clip(s.preview || "Fehlgeschlagen", 40)) : null;
-  const title = line ? clip(line, 70) : kid && !isPlaceholder(kid.title, "") ? `zu „${clip(kid.title, 60)}“` : failed ? `${failed} · ${day}` : null;
+  // Last resort in any state (a failed session may be closed meanwhile): its last line in short, with the date.
+  const short = /Neustart/.test(s.preview ?? "") ? "Nach Neustart abgebrochen" : s.preview ? clip(s.preview, 40) : s.state === "failed" ? "Fehlgeschlagen" : "Hermes";
+  const title = line ? clip(line, 70) : kid && !isPlaceholder(kid.title, "") ? `zu „${clip(kid.title, 60)}“` : `${short} · ${day}`;
   if (!title || !file.value.sessions[id] || rankOf(file.value.sessions[id].titleSource) > 0) return;
   update(s.harness, s.native, { title, titleSource: "derived" });
   if (first.trim()) void nameSession(id, first);
