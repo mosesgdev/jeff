@@ -173,6 +173,17 @@ activity is when its agent last did something (`activeAt`), else when its state 
 sessions newest activity first, their children newest first too. Project groups sort by the newest activity of
 their sessions ("Ohne Projekt" takes its place among them); projects without a session follow, most recently
 changed first. In Jeff's main view the same holds within a rank (braucht dich → läuft → neu → gesehen).
+**Reihenfolge friert ein, solange die Liste offen ist; Status ändert sich an Ort und Stelle** (Alex, 15 Dec: "the
+left view reloads every time and the sessions change places"; `lib/stableOrder.ts`). The narrow list keeps its order
+from the moment the split view opens until it closes (back to Jeff's main view or the Bereich): opening a session,
+its "neu" going away and live updates (`activeAt`, a running child) change dot, ring and state in place, never a
+row's place. A new session comes in at the top of its group; a closed or archived one leaves without moving the
+rest. Switching sessions only changes the right side: the list stays mounted (scroll, unfolded "+N", hover stay)
+and never replays the page's arrival (`data-arrive` only when the page changes, not the pane). Jeff's main view and
+a Bereich's wide list hold their order while the pointer is over the list or it scrolls, and sort again a moment
+after the pointer leaves. iPhone (`HeldOrder`): once Alex opens something from Home or a Bereich, its order holds,
+so he comes back to the list he left; pull to refresh or the app going to the background sorts again. Measured by
+`web/test/narrow.browser.test.ts`.
 
 **btw einheitlich.** A side question always carries the grey `btw` badge before its title and never "/btw" in the
 title, whichever way it came in (Jeff's `/btw` sets `side`; a T3 child started with "/btw …" only has it in its

@@ -20,6 +20,7 @@ import { startSession } from "../data.ts";
 import { info } from "../eingang/store.ts";
 import { type IconName, Button, Composer, Dot, Field, Icon, IconButton, Logo, Menu, MenuItem, RowMark, StatusLabel, Swatch, Toast, cx } from "../ui.tsx";
 import { activeOf, btwTitle, byActivity, lastActive } from "../../lib/sessionOrder.ts";
+import { useHeldOrder, useHover } from "../../lib/stableOrder.ts";
 
 export const harnessLabel = (s: Session) => hl(s.harness);
 export const isT3 = (s: Session | null | undefined) => !!s?.harness.startsWith("t3");
@@ -146,7 +147,17 @@ export function Bereich({ area, areas, sessions, agent, fromEingang, onSession, 
   const areaOfS = (s: Session) => (overview && s.area ? areas.find((a) => a.id === s.area) : undefined);
   const run = (overview ? sessions.filter((s) => !s.archived && !nested(s) && !waits(s) && lively(s)) : mine.filter((s) => !waits(s) && (s.state === "running" || s.state === "idle" || s.state === "replied"))).sort(newest);
   const done = mine.filter((s) => !waits(s) && (s.state === "done" || s.state === "failed")).sort(newest);
-  const home = overview ? homeGroups(sessions, areas.filter((a) => a.id !== "")) : [];
+  // The wide list holds its order while the pointer is over it or it scrolls (lib/stableOrder.ts, DESIGN.md
+  // "Sessionliste: Ordnung"): live status changes in place; it sorts again a moment after the pointer leaves.
+  const [wideEl, setWideEl] = useState<HTMLDivElement | null>(null);
+  const arrange = useHeldOrder(useHover(wideEl));
+  const kidsHeld = (id: string) => arrange(`k:${id}`, kidsOf(id), (k) => k.id);
+  const home = overview
+    ? arrange("home", homeGroups(sessions, areas.filter((a) => a.id !== "")), (g) => g.id).map((g) => ({
+        ...g,
+        rows: arrange(`home:${g.id}`, g.rows, (r) => r.s.id).map((r) => ({ ...r, kids: arrange(`k:${r.s.id}`, r.kids, (k) => k.id) })),
+      }))
+    : [];
   const menu = (s: Session) => sessionMenu(s, { areas, projects: s.area === area.id ? projects : undefined, canAdd: s.area === area.id && !!pj?.vault, onOpen: () => onSession(s.id), onBuzz: onBuzz && (() => onBuzz(s)) });
   // Children that work under a session shown here (in "Braucht dich" or "Läuft") count as running too.
   const busyKids = [...new Set([...need, ...run].flatMap((s) => kidsOf(s.id)))].filter((k) => k.state === "running" && nested(k));
@@ -177,7 +188,8 @@ export function Bereich({ area, areas, sessions, agent, fromEingang, onSession, 
     const open = all.filter((g) => !g.closed);
     if (rest.sessions.length || !open.length) open.push({ id: null, name: "Ohne Projekt", ...rest, docs: 0 });
     const list = open.sort((a, b) => Number(!b.sessions.length) - Number(!a.sessions.length) || b.last - a.last);
-    return [list, all.filter((g) => g.closed).sort((a, b) => b.closed! - a.closed!)];
+    const held = arrange("projects", list, (g) => g.id ?? "-").map((g) => ({ ...g, sessions: arrange(`p:${g.id ?? "-"}`, g.sessions, (s) => s.id) }));
+    return [held, all.filter((g) => g.closed).sort((a, b) => b.closed! - a.closed!)];
   })();
   // Folded or open: open by default when a session is in it; Alex's own choice is kept.
   const [fold, setFold] = useState<Record<string, boolean>>(() => {
@@ -360,7 +372,7 @@ export function Bereich({ area, areas, sessions, agent, fromEingang, onSession, 
               </>
             )}
           </button>
-          <Kids kids={kidsOf(s.id)} open={open} narrow={compact} onOpen={onSession} onMenu={(e, k) => ctx.show(e, menu(k))} />
+          <Kids kids={kidsHeld(s.id)} open={open} narrow={compact} onOpen={onSession} onMenu={(e, k) => ctx.show(e, menu(k))} />
           </Fragment>
   );
   const mrow = (m: MeetingRow) => <MeetingLine key={m.id} m={m} on={m.id === openMeeting} narrow={narrow} onOpen={() => onMeeting?.(m.id)} />;
@@ -445,16 +457,16 @@ export function Bereich({ area, areas, sessions, agent, fromEingang, onSession, 
           <NarrowList groups={narrowGroups} all={sessions} open={open} onOpen={onSession} onMenu={(e, s) => ctx.show(e, menu(s))} tip={activeTip} />
         </div>
       ) : (
-      <div className={"rd-bscroll" + (overview && !narrow ? " jh-scroll" : "")}>
+      <div ref={setWideEl} className={"rd-bscroll" + (overview && !narrow ? " jh-scroll" : "")}>
       {need.length > 0 && !narrow && !overview && (
         <div className="rd-need">
           <span className="rd-lbl" style={{ paddingBottom: 4 }}>
             Braucht dich
           </span>
-          {need.map((x) => (
+          {arrange("need", need, (x) => x.id).map((x) => (
             <Fragment key={x.id}>
               <NeedRow s={x} need={needOf(x)} agent={agent} area={overview && x.area ? areas.find((a) => a.id === x.area) : undefined} project={filter ? null : projectName(projOf(x))} onOpen={() => onSession(x.id)} onMenu={(e) => ctx.show(e, menu(x))} />
-              <Kids kids={kidsOf(x.id)} open={open} onOpen={onSession} onMenu={(e, k) => ctx.show(e, menu(k))} />
+              <Kids kids={kidsHeld(x.id)} open={open} onOpen={onSession} onMenu={(e, k) => ctx.show(e, menu(k))} />
             </Fragment>
           ))}
         </div>
@@ -473,7 +485,7 @@ export function Bereich({ area, areas, sessions, agent, fromEingang, onSession, 
               {busyKids.length ? `${busyKids.length === 1 ? "Eine Unter-Session arbeitet" : `${busyKids.length} Unter-Sessions arbeiten`}, oben unter ihrer Session.` : need.length ? "Sonst läuft gerade nichts." : `Noch keine Sessions. Schreib ${agent}, womit er anfangen soll.`}
             </p>
           )}
-          {(narrow ? [...need, ...run] : run).map((s) => row(s))}
+          {arrange("run", narrow ? [...need, ...run] : run, (x) => x.id).map((s) => row(s))}
         </div>
       ) : filter ? (
         <>
@@ -481,7 +493,7 @@ export function Bereich({ area, areas, sessions, agent, fromEingang, onSession, 
             <span className="rd-lbl" style={{ paddingBottom: 4 }}>
               Sessions
             </span>
-            {(narrow ? [...need, ...run] : run).map((s) => row(s))}
+            {arrange("run", narrow ? [...need, ...run] : run, (x) => x.id).map((s) => row(s))}
             {!run.length && !(narrow && need.length) && <p className="rd-i3" style={{ fontSize: 13.5, padding: "8px 0" }}>{need.length ? "Sonst läuft gerade nichts." : `Noch keine Session in ${fp?.name ?? "diesem Projekt"}.`}</p>}
           </div>
           <div className="rd-col" style={{ marginTop: 24 }}>
@@ -540,7 +552,7 @@ export function Bereich({ area, areas, sessions, agent, fromEingang, onSession, 
           </button>
           {doneOpen && (
             <div className="rd-col" style={{ marginTop: 6 }}>
-              {done.map((s) => (
+              {arrange("done", done, (x) => x.id).map((s) => (
                 <Fragment key={s.id}>
                   <button type="button" className={"rd-run" + (s.id === open ? " on" : "")} aria-current={s.id === open || undefined} style={narrow ? { color: "var(--ink3)" } : { color: "var(--ink3)", height: 34 }} onClick={() => onSession(s.id)} onContextMenu={(e) => ctx.show(e, menu(s))} title={narrow ? activeTip(s.title, lastOf(s)) : undefined}>
                     <span className={narrow ? "rd-t2" : "rd-tr rd-sp"}>{s.title}</span>
@@ -556,7 +568,7 @@ export function Bereich({ area, areas, sessions, agent, fromEingang, onSession, 
                       </>
                     )}
                   </button>
-                  <Kids kids={kidsOf(s.id)} open={open} narrow={narrow} onOpen={onSession} onMenu={(e, k) => ctx.show(e, menu(k))} />
+                  <Kids kids={kidsHeld(s.id)} open={open} narrow={narrow} onOpen={onSession} onMenu={(e, k) => ctx.show(e, menu(k))} />
                 </Fragment>
               ))}
             </div>

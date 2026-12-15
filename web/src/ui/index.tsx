@@ -48,6 +48,7 @@ import { DocContext, type DocRef, type Jump } from "./views/chat/Rich.tsx";
 import { DocOverlay, DocView } from "./views/DocView.tsx";
 import { fileUrl } from "../lib/projects.ts";
 import { ThreadSplit } from "./Split.tsx";
+import { useArrive } from "../lib/stableOrder.ts";
 import { KontextSide } from "./views/Side.tsx";
 import { KalenderPage } from "./views/Kalender.tsx";
 
@@ -159,12 +160,6 @@ function Frame({ ws }: { ws: JeffConfig }) {
   const [settingsFor, setSettingsFor] = useState<string | null>(null);
   // Arrival animations play once when the page on screen changes, never on an in-page toggle: the stage
   // carries data-arrive for the length of the animation, and the CSS animates only under it.
-  const [arrive, setArrive] = useState(true);
-  useEffect(() => {
-    setArrive(true);
-    const t = setTimeout(() => setArrive(false), 900);
-    return () => clearTimeout(t);
-  }, [view]);
   useEffect(() => void loadLooks(), []);
   const lookState = useLookState();
   const areas = useMemo(() => areaLooks(ws), [ws]);
@@ -205,6 +200,10 @@ function Frame({ ws }: { ws: JeffConfig }) {
   const bar = view.indexOf("|");
   const base = (bar < 0 ? view : view.slice(0, bar)) as View;
   const rawPane = bar < 0 ? null : view.slice(bar + 1);
+  // Arrival animations play once when the page on screen changes, never on an in-page toggle and never when a
+  // session opens or changes beside the list: the stage carries data-arrive for the length of the animation,
+  // and the CSS animates only under it (lib/stableOrder.ts useArrive).
+  const arrive = useArrive(base);
   // `…|meeting:<id>`: a meeting opens where a session would (Alex, 8 Dec).
   const meetingId = rawPane?.startsWith("meeting:") ? rawPane.slice(8) : null;
   // `…|doc:<vault path>`: a document of the Bereich (its "Dokumente") opens in the viewer there.
