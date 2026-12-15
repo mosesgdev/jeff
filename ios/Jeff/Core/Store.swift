@@ -310,5 +310,7 @@ final class Store {
   }
   func decide(_ s: Session, allow: Bool) async throws { try await act(s.id, "answer", ["choice": allow ? "once" : "deny"]) }
   func close(_ s: Session) async throws { try await act(s.id, "close") }
+  /// Alex opened it: a replied session is no longer "neu" on Home (only when it is new; best effort).
+  func seen(_ s: Session) async { if HomeStatus.isNew(s) { try? await act(s.id, "seen") } }
   func stop(_ s: Session) async throws { try await act(s.id, "stop") }
 }

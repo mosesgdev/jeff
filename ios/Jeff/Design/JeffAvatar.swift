@@ -1,54 +1,50 @@
-// The approved 3D Jeff (web/src/ui/jeffAvatar.ts), the same figure as in the Mac app, drawn in a small
-// transparent web view. Modes: idle, work (a session runs), need (something waits for Alex), done.
+// Jeff, live: his real face (a black circle with two white eyes, no chef's hat; standing iOS rule), drawn in
+// SwiftUI so it shows at once and costs no web view. Modes: idle (blinks now and then), work (the eyes look
+// from side to side while a session runs), need (a blue dot: something waits for Alex), done (happy, squinting
+// eyes for a moment). The still JeffFace (Chrome.swift) is the same face for lists and chips.
 import SwiftUI
-import WebKit
 
 enum JeffMode: String { case idle, work, need, done }
 
-struct JeffAvatar: UIViewRepresentable {
+struct JeffAvatar: View {
   var size: CGFloat
   var mode: JeffMode = .idle
   @Environment(\.colorScheme) private var scheme
+  @Environment(\.accessibilityReduceMotion) private var still
 
-  func makeUIView(context: Context) -> WKWebView {
-    let v = WKWebView(frame: .zero, configuration: WKWebViewConfiguration())
-    v.isOpaque = false
-    v.backgroundColor = .clear
-    v.scrollView.backgroundColor = .clear
-    v.scrollView.isScrollEnabled = false
-    v.navigationDelegate = context.coordinator
-    if let url = Bundle.main.url(forResource: "avatar", withExtension: "html") {
-      v.loadFileURL(url, allowingReadAccessTo: url.deletingLastPathComponent())
+  var body: some View {
+    TimelineView(.animation(minimumInterval: 1 / 30, paused: still)) { tl in
+      let t = tl.date.timeIntervalSinceReferenceDate
+      face(t: still ? 0 : t)
     }
-    return v
+    .frame(width: size, height: size)
+    .accessibilityHidden(true)
   }
 
-  func updateUIView(_ v: WKWebView, context: Context) {
-    let next = (mode.rawValue, scheme == .dark, Int(size))
-    // Only talk to the page when something changed (SwiftUI updates often, e.g. while a list scrolls).
-    guard next != context.coordinator.state || !context.coordinator.applied else { return }
-    context.coordinator.state = next
-    context.coordinator.apply(v)
-  }
-
-  /// Leaving the screen frees the page (its WebGL context and timers) at once.
-  static func dismantleUIView(_ v: WKWebView, coordinator: Coordinator) {
-    v.stopLoading()
-    v.navigationDelegate = nil
-    v.loadHTMLString("", baseURL: nil)
-  }
-
-  func makeCoordinator() -> Coordinator { Coordinator() }
-
-  final class Coordinator: NSObject, WKNavigationDelegate {
-    var state: (String, Bool, Int) = ("idle", false, 100)
-    var loaded = false
-    var applied = false
-    func apply(_ v: WKWebView) {
-      guard loaded else { return }
-      applied = true
-      v.evaluateJavaScript("jeff('\(state.0)', \(state.1), \(state.2))")
+  private func face(t: Double) -> some View {
+    let d = size * 0.82
+    // Blink: a short close every ~4 s (not while working: then the eyes wander).
+    let blink = mode != .work && t.truncatingRemainder(dividingBy: 4.2) < 0.12
+    let look = mode == .work ? sin(t * 2.2) * d * 0.07 : 0
+    let eyeH = mode == .done ? d * 0.12 : blink ? d * 0.04 : d * 0.3
+    return ZStack(alignment: .topTrailing) {
+      Circle().fill(Color(hex: "#111111"))
+        .overlay(Circle().strokeBorder(Color.white.opacity(scheme == .dark ? 0.22 : 0), lineWidth: max(1, d * 0.03)))
+        .overlay {
+          HStack(spacing: d * 0.16) {
+            Capsule().fill(.white).frame(width: d * 0.13, height: eyeH)
+            Capsule().fill(.white).frame(width: d * 0.13, height: eyeH)
+          }
+          .offset(x: look, y: mode == .done ? -d * 0.04 : 0)
+        }
+        .frame(width: d, height: d)
+        .frame(width: size, height: size)
+      if mode == .need {
+        Circle().fill(T.blue)
+          .overlay(Circle().strokeBorder(T.ground, lineWidth: max(1.5, size * 0.03)))
+          .frame(width: size * 0.2, height: size * 0.2)
+          .offset(x: -size * 0.04, y: size * 0.06)
+      }
     }
-    func webView(_ v: WKWebView, didFinish _: WKNavigation!) { loaded = true; apply(v) }
   }
 }

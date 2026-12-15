@@ -19,6 +19,7 @@ import { composerOf, dropOffer, editQuote, offerSender, quotesFor, replyToOffer,
 import { clipToFile, shell, type ClipEntry, type ShellApi } from "../lib/api.ts";
 import { JAV } from "./jeffAvatar.ts";
 import { filterCommands, menuQuery, type SlashCommand } from "../lib/slash.ts";
+import type { NeedKind } from "../lib/homeStatus.ts";
 import { LOGO_NAME, LOGO_SVG } from "./logos.ts";
 
 const cx = (...c: (string | false | null | undefined)[]) => c.filter(Boolean).join(" ");
@@ -169,6 +170,7 @@ export const Spinner = ({ size = 10, label, style }: { size?: number; label?: Re
 /** A session's state as icon + word at the end of its row (like T3's "Done", and iOS's StatusLabel):
  *  readable at a glance. Blue only for what needs Alex; green for "Fertig" (answered, waits for a look). */
 export type RowState = "idle" | "running" | "waiting" | "replied" | "done" | "failed";
+const NEED_WORD: Record<NeedKind, string> = { freigabe: "Freigabe", frage: "Frage", blockiert: "Blockiert", wartet: "Braucht dich" };
 const STATUS: Record<RowState, { word: string; icon: IconName; cls: string }> = {
   running: { word: "arbeitet", icon: "circle", cls: "run" },
   replied: { word: "Fertig", icon: "test", cls: "ok" },
@@ -178,12 +180,15 @@ const STATUS: Record<RowState, { word: string; icon: IconName; cls: string }> = 
   idle: { word: "Bereit", icon: "circle", cls: "" },
 };
 /** `compact`: only the icon (the narrow list beside a session); the word is its tooltip and label. */
-export function StatusLabel({ state, approval, compact }: { state: RowState; approval?: boolean; compact?: boolean }) {
-  const st = STATUS[state] ?? STATUS.idle;
-  const word = state === "waiting" && approval ? "Freigabe" : st.word;
+/** `need`: what the session waits for (lib/homeStatus.ts), which wins over its own state: a parent whose child
+ *  waits, an answer with choices ("Frage"), a fresh failure ("Blockiert"). */
+export function StatusLabel({ state, approval, compact, need }: { state: RowState; approval?: boolean; compact?: boolean; need?: NeedKind }) {
+  const st = need ? STATUS.waiting : (STATUS[state] ?? STATUS.idle);
+  const word = need ? NEED_WORD[need] : state === "waiting" && approval ? "Freigabe" : st.word;
+  const hand = need ? need === "freigabe" : state === "waiting" && approval;
   return (
     <span className={cx("rd-stl", st.cls, compact && "c")} title={word} role={compact ? "img" : undefined} aria-label={compact ? word : undefined}>
-      {state === "running" ? <Spinner size={12} /> : <Icon name={state === "waiting" && approval ? "hand" : st.icon} size={14} stroke={1.8} />}
+      {state === "running" && !need ? <Spinner size={12} /> : <Icon name={hand ? "hand" : need === "blockiert" ? "xCircle" : st.icon} size={14} stroke={1.8} />}
       {!compact && word}
     </span>
   );

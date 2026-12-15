@@ -72,8 +72,8 @@ struct HomeView: View {
       VStack(alignment: .leading, spacing: 0) {
         LargeTitle(text: "Jeff")
         jeff
-        bereiche
-        zuletzt
+        groupsView
+        allAreas
       }
       .padding(.horizontal, T.pad).padding(.bottom, 24)
     }
@@ -103,58 +103,132 @@ struct HomeView: View {
     .accessibilityLabel("Mit Jeff sprechen")
   }
 
+  /// Only numbers, as on the Mac: "N brauchen dich · N laufen · N neu" (blue: what waits for Alex).
   @ViewBuilder private var status: some View {
     if let e = store.error {
       Text(e).font(T.meta).foregroundStyle(T.red)
-    } else if store.count > 0 {
-      HStack(spacing: 6) {
-        Circle().fill(T.blue).frame(width: 7, height: 7)
-        Text(store.count == 1 ? "Ein Ding wartet auf dich." : "\(store.count) Dinge warten auf dich.")
-      }
-      .font(T.ui).foregroundStyle(T.blue)
     } else {
-      Text("Nichts wartet auf dich.").font(T.ui).foregroundStyle(T.ink2)
+      let t = groups.reduce(into: (need: 0, run: 0, neu: 0)) { $0.need += $1.need + $1.blocked; $0.run += $1.run; $0.neu += $1.neu }
+      let parts = HomeStatus.parts(need: t.need, blocked: 0, run: t.run, neu: t.neu)
+      if parts.isEmpty { Text("Alles ruhig").font(T.ui).foregroundStyle(T.ink2) }
+      else { CountLine(parts: parts).font(T.ui).monospacedDigit() }
     }
   }
 
-  /// The last sessions you touched, so one you just started is always one tap away.
-  var recent: [Session] { Array(store.sessions.filter { $0.archived != true }.sorted { $0.updatedAt > $1.updatedAt }.prefix(2)) }
+  /// Home grouped by Bereich (web: views/Home.tsx, DESIGN.md "Jeff-Hauptansicht"): what needs Alex, runs or is
+  /// new; never a "Fertig" row as "braucht dich".
+  private var groups: [HomeGroup] { HomeStatus.groups(store.sessions, areas: store.config?.areas ?? [], now: store.clock) }
+  @State private var allLoose = false
 
-  @ViewBuilder private var zuletzt: some View {
-    if !recent.isEmpty {
-      SectionTitle(text: "Zuletzt")
-      ForEach(recent) { s in
-        Button {
-          // Every session opens through SessionView, which shows Jeff's own sessions as Jeff's chat.
-          path.append(s.id)
-        } label: { SessionRow(session: s, showArea: true, showPreview: false) }
-          .buttonStyle(.plain)
+  @ViewBuilder private var groupsView: some View {
+    let gs = groups
+    if gs.isEmpty {
+      EmptyLine(text: store.online || !store.sessions.isEmpty ? "Hier wartet gerade nichts." : "Verbinde …").padding(.top, 20)
+    }
+    ForEach(gs) { g in
+      HomeGroupView(group: g, all: g.id.isEmpty && allLoose, open: { path.append($0) }) {
+        if g.id.isEmpty { allLoose = true } else { withAnimation(.snappy(duration: 0.22)) { nav.area = g.id } }
       }
     }
   }
 
-  /// Bereiche that need Alex or work first, then the rest in config order; at most five on Home.
-  private var areasOrdered: [Area] {
-    let all = store.config?.areas ?? []
-    func rank(_ a: Area) -> Int {
-      let l = store.sessions.filter { $0.area == a.id && $0.archived != true }
-      return l.contains(where: \.needsYou) ? 0 : l.contains { $0.state == .running } ? 1 : 2
+  /// Every Bereich stays one tap away (the pill above does the same).
+  @ViewBuilder private var allAreas: some View {
+    if !(store.config?.areas ?? []).isEmpty {
+      NavigationLink(value: Dest.areas) { PlainRow(title: "Alle Bereiche") { RowSymbol(name: "square.grid.2x2") } }
+        .buttonStyle(.plain).padding(.top, 20)
     }
-    return all.enumerated().sorted { (rank($0.element), $0.offset) < (rank($1.element), $1.offset) }.map(\.element)
   }
+}
 
-  @ViewBuilder private var bereiche: some View {
-    SectionTitle(text: "Bereiche")
-    let areas = areasOrdered
-    if areas.isEmpty { EmptyLine(text: store.online ? "Noch keine Bereiche." : "Verbinde …") }
-    ForEach(areas.prefix(BuzzView.compact)) { a in
-      Button { withAnimation(.snappy(duration: 0.22)) { nav.area = a.id } } label: { AreaRow(area: a) }
-        .buttonStyle(.plain)
+/// "1 braucht dich · 3 laufen · 6 neu": the parts that wait for Alex in blue.
+struct CountLine: View {
+  let parts: [(text: String, blue: Bool)]
+  var body: some View {
+    parts.enumerated().reduce(Text("")) { acc, e in
+      let t = Text(e.element.text).foregroundColor(e.element.blue ? T.blue : T.ink2)
+      return e.offset == 0 ? t : acc + Text(" · ").foregroundColor(T.ink2) + t
     }
-    if areas.count > BuzzView.compact {
-      NavigationLink(value: Dest.areas) { PlainRow(title: "Alle anzeigen") { RowSymbol(name: "arrow.right") } }
-        .buttonStyle(.plain)
+    .lineLimit(1)
+  }
+}
+
+/// One Bereich on Home: its name and counts, then one card with its rows (hairlines between them, never a card
+/// per row). Five rows, then "N weitere in …", which opens the Bereich (`more`).
+struct HomeGroupView: View {
+  let group: HomeGroup
+  var all = false
+  let open: (String) -> Void
+  let more: () -> Void
+  static let max = 5
+  var body: some View {
+    let rows = all ? group.rows : Array(group.rows.prefix(Self.max))
+    let rest = group.rows.count - rows.count
+    VStack(alignment: .leading, spacing: 8) {
+      HStack(alignment: .firstTextBaseline, spacing: 8) {
+        Text(group.name).font(.system(size: 17, weight: .semibold)).foregroundStyle(T.ink).lineLimit(1)
+        CountLine(parts: group.parts).font(T.meta).monospacedDigit()
+      }
+      .padding(.leading, 4)
+      .accessibilityElement(children: .combine).accessibilityAddTraits(.isHeader)
+      VStack(spacing: 0) {
+        ForEach(Array(rows.enumerated()), id: \.element.id) { i, r in
+          if i > 0 { Divider().overlay(T.hair).padding(.leading, 14) }
+          Button { open(r.session.id) } label: { HomeRowView(session: r.session, kind: r.kind) }.buttonStyle(HomeRowStyle())
+          ForEach(r.kids) { k in
+            Divider().overlay(T.hair).padding(.leading, 14)
+            Button { open(k.id) } label: { HomeRowView(session: k, kind: HomeStatus.own(k), kid: true) }.buttonStyle(HomeRowStyle())
+          }
+        }
+        if rest > 0 {
+          Divider().overlay(T.hair).padding(.leading, 14)
+          Button(action: more) {
+            Text("\(rest) weitere in \(group.name)").font(T.meta).foregroundStyle(T.ink2)
+              .frame(maxWidth: .infinity, minHeight: 40, alignment: .leading).padding(.horizontal, 14).contentShape(Rectangle())
+          }
+          .buttonStyle(HomeRowStyle())
+        }
+      }
+      .background(T.surface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+      .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
     }
+    .padding(.top, 22)
+  }
+}
+
+/// A row on Home: title (no preview, no Bereich chip), then the status and the time in fixed columns.
+struct HomeRowView: View {
+  let session: Session
+  let kind: HomeKind
+  var kid = false
+  var body: some View {
+    HStack(spacing: 10) {
+      if kid {
+        Text("T3").font(.system(size: 10, weight: .semibold, design: .monospaced)).foregroundStyle(T.ink2)
+          .padding(.horizontal, 4).padding(.vertical, 1)
+          .background(T.chip, in: RoundedRectangle(cornerRadius: 4, style: .continuous))
+          .opacity(session.isT3 ? 1 : 0)
+      }
+      Text(session.title)
+        .font(kid ? .subheadline : .body.weight(kind.rank == 0 ? .semibold : .medium))
+        .foregroundStyle(kid ? T.read : T.ink).lineLimit(1)
+        .frame(maxWidth: .infinity, alignment: .leading)
+      StatusLabel(session: session, kind: kind).frame(width: 92, alignment: .leading)
+      Text(shortTime(Date(timeIntervalSince1970: HomeStatus.activeOf(session) / 1000)))
+        .font(.system(size: 12, design: .monospaced)).monospacedDigit().foregroundStyle(T.ink2)
+        .lineLimit(1).fixedSize().frame(width: 52, alignment: .trailing)
+    }
+    .padding(.leading, kid ? 30 : 14).padding(.trailing, 14)
+    .frame(minHeight: kid ? 38 : 48)
+    .contentShape(Rectangle())
+    .accessibilityElement(children: .combine)
+  }
+}
+
+/// Pressed: the row's background darkens a little (the whole row is the hit area).
+struct HomeRowStyle: ButtonStyle {
+  func makeBody(configuration: Configuration) -> some View {
+    configuration.label.background(configuration.isPressed ? T.chip : Color.clear)
   }
 }
 
@@ -288,6 +362,7 @@ struct JeffChatView: View {
     }
     .onChange(of: session?.stateAt) { Task { await chat.reload() } }
     .task { await store.loadCommands(session?.profile ?? "default") }
+    .task(id: session?.stateAt) { if let s = session { await store.seen(s) } }
     .task {
       if let open, chat.sessionId != open { chat.open(open) }
       if focus { try? await Task.sleep(for: .milliseconds(350)); typing = true }

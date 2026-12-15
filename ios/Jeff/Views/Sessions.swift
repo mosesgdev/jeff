@@ -228,6 +228,8 @@ struct SessionView: View {
         .task(id: s.area) { if let a = s.area { await store.loadProjects(a) } }
         .btwSheet(btw, parent: s) { q in NotificationCenter.default.post(name: .jeffBtwTake, object: [s.id, q]) }
         .onAppear { if let openBtw { btw.open = openBtw } }
+        // Open: a new answer is no longer "neu" on Home (Core/HomeStatus.swift).
+        .task(id: s.stateAt) { await store.seen(s) }
         .alert("Neues Projekt", isPresented: $adding) {
           TextField("Name des Projekts", text: $newName)
           Button("Abbrechen", role: .cancel) {}

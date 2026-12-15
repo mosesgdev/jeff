@@ -133,7 +133,8 @@ label and a count; folded it shows the first entry, open the rest (no fill eithe
 it is a floating card on the ground (`--float`, radius 20, the glass rim); beside a session it is a plain area
 of the sheet behind a hairline. Beside Jeff and a Bereich (no session open) it holds the context Jeff works with:
 Eingang, Termine, Meetings, Dokumente, and the Bereich's Notizen and Memory from the Obsidian vaults (/ops is the source of truth, no
-Hermes profile per Bereich); the Jeff page adds "Offen in /ops", Jeff's own memory, Crons and Skills. A note
+Hermes profile per Bereich); the Jeff page shows Eingang, Termine and Crons, and folds "Offen in /ops", Notizen,
+Jeff's own memory, "Zuletzt getan" and Skills into one "Mehr" line at the foot (open state kept per device). A note
 opens read-only in place of the cards, the column widening to 400px; back or Esc returns. Beside a session it holds the team (Jeff and his subagents with a
 status dot; a click shows a subagent's transcript read-only in place of the chat), the session's files and
 the Bereich's earlier sessions; the header's side icon hides it, and it hides itself when the pane is under
@@ -141,6 +142,24 @@ the Bereich's earlier sessions; the header's side icon hides it, and it hides it
 **Projektliste im Bereich = nur Sessions; Meetings leben in der rechten Spalte und in der Meeting-Ansicht.** The
 Bereich's project groups hold session rows only (count, dot and order too); the "Meetings" card shows five rows, a
 series as one row, then "Alle Meetings".
+
+**Jeff-Hauptansicht (⌘J, `#jeff`; `views/Home.tsx`, Alex 15 Dec, Variante C).** Title "Jeff", the subtitle only
+numbers (`N brauchen dich · N laufen · N neu`). One group per Bereich (something waiting first, then by last
+activity; sessions without a Bereich under "Ohne Bereich"; a Bereich with nothing waiting, running or new is not
+shown). Group head: name 14/600 `--ink`, then the count line 12px (only "braucht dich"/"blockiert" in `--blue`).
+**One card per group** (radius 12, `--card-shadow`, `overflow:hidden`), the rows inside divided by a 1px `--hair`
+drawn with `::before`, indented 14px. **Never a card per row**: separate row cards with `--ring` and a 6px gap
+touched and showed notches at the corners (Variante C, Alex 15 Dec). 26px between groups, 8px head to card. Row:
+min 44px, padding 0 14px, title `flex:1` with ellipsis (600 when it waits, else 500), **no preview text, no
+Bereich chip**. Status 96px (14px icon box + word) and time 72px (mono, tabular, right, `nowrap`) are fixed, so
+they line up across all groups. Order: braucht dich → läuft → neu; five rows, then "N weitere in <Bereich>"
+(13px, opens the Bereich page); a running row never hides in "weitere" while there is room. T3 children of a
+row (only waiting or running ones) sit under it, 36px, T3 mark at 30px, text from 54px, PR/branch meta 12px
+that gives way first, 12px from the status. Status words: blue dot + Freigabe / Frage / Blockiert / Braucht dich
+(only what really waits, PRODUCT.md §8), ring + "arbeitet" in `--ink2`, grey ✓ "Fertig" for a new answer. Text
+on the stage (time, counts, "weitere", Fertig) is `--ink2`: `--ink3` is under 4.5:1. Cards and composer share
+both edges; 32px below the last card and a soft fade over the composer. Hover `--hover` (background-color
+150ms), focus ring inset (`outline-offset:-2px`) because the card clips. Empty: "Hier wartet gerade nichts."
 
 **One right edge for status, time and count in every row kind (rule; Alex, 15 Dec).** In a list (Braucht-dich
 card, its child rows, project group head, session in a group, child row, erledigt, archiviert, the selected and the
@@ -401,6 +420,12 @@ Teilen).
 - [ ] Polished with `make-interfaces-feel-better` and the `better-*` skills (not `impeccable`).
 
 ## 12. iPhone (Buzz look, Alex 10 Dec)
+
+**Home (Alex, 15 Dec):** the same grouping and status words as the Mac's main view (`Views/Home.swift`
+`HomeGroupView`, rules in `Core/HomeStatus.swift`): Jeff's face, the numbers line, then one card per Bereich with
+hairlines between rows, five rows and "N weitere in …" (opens the Bereich). Never a ✓ Fertig row under "braucht
+dich". Jeff is always his real face, a black circle with two white eyes (`JeffFace` still, `JeffAvatar` live,
+drawn in SwiftUI); the chef's hat figure is gone from the iPhone.
 
 The native app (`ios/`) follows the Buzz iOS app, not the desktop sheet layout. Tokens and fixed measures live
 only in `ios/Jeff/Design/Theme.swift`, the shared chrome in `ios/Jeff/Design/Chrome.swift`.

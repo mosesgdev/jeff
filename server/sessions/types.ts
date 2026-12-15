@@ -50,6 +50,8 @@ export type SessionRecord = {
   workers?: { id: string; label: string; startedAt: number }[];
   /** It answered, but counts as running while its workers run (back to replied when they end). */
   heldByWorkers?: boolean;
+  /** When Alex last opened it (the page or the iPhone). A replied session is "neu" until then (seenAt < stateAt). */
+  seenAt?: number;
   /** When Alex closed it ("Erledigt"). */
   closedAt?: number;
   /** Archived: out of every list, still in the registry. */
