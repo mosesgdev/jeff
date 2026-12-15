@@ -722,6 +722,13 @@ export function sessionRoutes() {
    *  ?unlessAsking=1 (putting its Eingang card away) it stays open while Jeff's last answer asks Alex something. */
   route("POST", "/api/sessions/:id/close", async (req) => closeSession(req.params.id, { unlessAsking: !!req.query.get("unlessAsking") }));
 
+  /** Alex opened the session (page or iPhone): a replied one is no longer "neu" on Jeff's main view. */
+  route("POST", "/api/sessions/:id/seen", async (req) => {
+    const { s } = byId(req.params.id);
+    update(s.harness, s.native, { seenAt: Date.now() });
+    return file.value.sessions[s.id];
+  });
+
   route("POST", "/api/sessions/:id/stop", async (req) => {
     const { s, h } = byId(req.params.id);
     await h.stop(s.native);

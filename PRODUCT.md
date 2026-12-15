@@ -229,7 +229,17 @@ a settings form. The channel is for reading; sessions never post there (see "Ses
   prepared body, main action). The UI never branches on vendor names, only on `kind`.
 - **One session interface.** `list / watch / follow / send / approve / stop / start`. The UI never
   calls a harness directly. The browser names a Bereich, never a folder.
-- **One "needs you" rule**, owned by the model layer, used by every count.
+- **One "needs you" rule**, owned by the model layer, used by every count. For sessions it is
+  `web/src/lib/homeStatus.ts` (iPhone: `HomeStatus` in `ios/Jeff/Views/Home.swift`), Alex 15 Dec:
+  **"Braucht dich" only for what really waits for Alex**: `waiting` (Freigabe, T3 question, secret), an
+  answer that ends in a question with choices (Frage), a fresh failure (Blockiert, two days, as in the
+  Eingang). **`replied` is "neu", never "braucht dich"**: a grey ✓ Fertig until Alex opens the session
+  (`seenAt`, `POST /api/sessions/:id/seen`) or closes it. A child that waits makes its parent "braucht dich",
+  a running child makes it "läuft". No guessing from text (a "?" in the last paragraph is not a question).
+- **Jeff's main view (⌘J, `#jeff`) is grouped by Bereich** (Alex, 15 Dec, "Variante C"): per Bereich only
+  what needs him, runs or is new, at most five rows, then "N weitere in …" (the Bereich page). Its context
+  column keeps Eingang, Termine and Crons in sight; Offen in /ops, Notizen, Jeff merkt sich, Zuletzt getan
+  and Skills fold into "Mehr".
 - **Nothing leaves Jeff by itself.** No session content, summary or answer is published to a shared
   place (Buzz channel or thread, mail, WhatsApp) without Alex sending that one message himself. A
   session's link to a Buzz thread means "started from here", never "answers here".

@@ -2527,3 +2527,229 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
   align-items: center;
   padding: 0;
 }
+
+/* ---------- Jeff-Hauptansicht (#jeff, views/Home.tsx; DESIGN.md "Jeff-Hauptansicht") ----------
+   One card per Bereich; its rows are divided by hairlines drawn with ::before (indented 14px), never by a card or
+   a border per row: separate row cards touched and overlapped (Alex, 15 Dec). Status 96px and time 72px are
+   fixed columns, so they line up across every group. Text that sits on the stage is --ink2 (≥ 4.5:1). */
+.rd .jh-scroll {
+  /* 32px between the last card and the composer, and a soft fade over the composer while the list scrolls */
+  padding-bottom: 32px;
+  -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 28px), transparent);
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 28px), transparent);
+}
+.rd .jh-sub {
+  font-variant-numeric: tabular-nums;
+}
+.rd .jh-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 26px;
+  margin-top: 24px;
+  /* room for the cards' shadow inside the scroller */
+  padding-top: 2px;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+.rd .jh-h {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  min-width: 0;
+  padding: 0 2px 8px;
+}
+.rd .jh-h h2 {
+  flex: none;
+  max-width: 60%;
+  margin: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font: 600 14px/20px var(--f-ui);
+  color: var(--ink);
+  text-wrap: balance;
+}
+.rd .jh-h span {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 12px;
+  line-height: 20px;
+  color: var(--ink2);
+  font-variant-numeric: tabular-nums;
+}
+.rd .jh-h em {
+  font-style: normal;
+  color: var(--blue);
+}
+.rd .jh-card {
+  display: flex;
+  flex-direction: column;
+  background: var(--stage);
+  border-radius: var(--r-card);
+  box-shadow: var(--card-shadow);
+  overflow: hidden;
+}
+.rd .jh-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 44px;
+  padding: 0 14px;
+  text-align: left;
+  color: var(--ink);
+  cursor: pointer;
+  transition: background-color var(--d1) var(--ease);
+}
+.rd .jh-row + .jh-row::before {
+  content: "";
+  position: absolute;
+  left: 14px;
+  right: 0;
+  top: 0;
+  height: 1px;
+  background: var(--hair);
+  pointer-events: none;
+}
+.rd .jh-row:hover {
+  background: var(--hover);
+}
+.rd .jh-row.on {
+  background: var(--soft);
+}
+.rd .jh-row:active {
+  background: var(--sel);
+}
+/* inside a clipping card: the neutral ring sits inside the row, so nothing shifts or gets cut */
+.rd .jh-row:focus-visible,
+:root body.rd-on .rd .jh-row:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+  border-radius: var(--r-card);
+}
+.rd .jh-t {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font: 500 14px/20px var(--f-ui);
+}
+.rd .jh-row.w .jh-t {
+  font-weight: 600;
+}
+.rd .jh-s {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 96px;
+  height: 20px;
+  font-size: 12.5px;
+  font-weight: 500;
+  line-height: 20px;
+  white-space: nowrap;
+  color: var(--ink2);
+}
+.rd .jh-s i {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  height: 14px;
+}
+.rd .jh-s.need {
+  color: var(--blue);
+}
+.rd .jh-s.need i::after {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--blue);
+}
+.rd .jh-s.run i::after {
+  content: "";
+  box-sizing: border-box;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  border: 1.5px solid var(--ink3);
+  border-top-color: transparent;
+  animation: jh-turn 1s linear infinite;
+}
+@keyframes jh-turn {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .rd .jh-s.run i::after {
+    animation: none;
+  }
+}
+.rd .jh-s.ok i {
+  color: var(--ink3);
+}
+.rd .jh-time {
+  flex: none;
+  width: 72px;
+  height: 20px;
+  white-space: nowrap;
+  text-align: right;
+  font: 12px/20px var(--f-mono);
+  color: var(--ink2);
+  font-variant-numeric: tabular-nums;
+}
+/* T3 child rows: under their session, the T3 mark at 30px, the text from 54px */
+.rd .jh-kid {
+  min-height: 36px;
+  padding-left: 54px;
+}
+.rd .jh-kid .jh-t {
+  flex: 0 1 auto;
+  font: 400 13px/18px var(--f-ui);
+  color: var(--ink90);
+}
+.rd .jh-kid .jh-t3 {
+  position: absolute;
+  left: 30px;
+  top: 50%;
+  transform: translateY(-50%);
+  padding: 0 4px;
+  border-radius: 4px;
+  background: var(--soft);
+  font: 600 10px/16px var(--f-mono);
+  color: var(--ink2);
+}
+/* PR or branch: gives way first (shrinks ten times faster than the title), at least 12px (the gap) before the status */
+.rd .jh-m {
+  flex: 0 10 auto;
+  min-width: 0;
+  margin-left: auto;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  text-align: right;
+  font-size: 12px;
+  color: var(--ink2);
+}
+.rd .jh-kid:not(:has(.jh-m)) .jh-t {
+  flex: 1;
+}
+.rd .jh-more {
+  min-height: 36px;
+}
+.rd .jh-more .jh-t {
+  font: 400 13px/18px var(--f-ui);
+  color: var(--ink2);
+}
+.rd .jh-empty {
+  margin-top: 32px;
+  font-size: 13.5px;
+  color: var(--ink2);
+}

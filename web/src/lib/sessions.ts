@@ -30,6 +30,8 @@ export type Session = {
   activeAt?: number;
   /** When the state last changed (server/sessions/types.ts). */
   stateAt?: number;
+  /** When Alex last opened it: replied and not seen since = "neu" (lib/homeStatus.ts). */
+  seenAt?: number;
   archived?: boolean;
   /** The session that started this one (its orchestrator); its answers go there, not to the Eingang. */
   parent?: string | null;
@@ -99,6 +101,8 @@ export const setSessionProject = (id: string, project: string | null) => act(id,
 export const archiveSession = (id: string, archived = true) => act(id, "archive", { archived }).then(upsert);
 export const deleteSession = (id: string) => post(`/api/sessions/${encodeURIComponent(id)}/delete`).then(() => ((list = list.filter((x) => x.id !== id)), changed()));
 export const closeSession = (id: string) => act(id, "close").then(upsert);
+/** Alex looked at it: a replied session is no longer "neu" on Jeff's main view. */
+export const markSeen = (id: string) => act(id, "seen").then(upsert);
 /** Putting a session's Eingang card away: closes it only when Jeff's last answer asks nothing. */
 export const stopSession = (id: string) => post(`/api/sessions/${encodeURIComponent(id)}/stop`);
 export const sendToSession = (id: string, text: string, files?: { name: string; path: string; size?: number }[]) => post(`/api/sessions/${encodeURIComponent(id)}/send`, { text, ...(files?.length ? { files } : {}) });

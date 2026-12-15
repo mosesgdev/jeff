@@ -1,0 +1,105 @@
+// Jeff's main view (⌘J, #jeff): one group per Bereich with what needs Alex, what runs and what is new. One card
+// per group, rows divided by hairlines (never a card per row: those touched and overlapped, Alex 15 Dec). The
+// status logic is lib/homeStatus.ts; the rules are in DESIGN.md "Jeff-Hauptansicht".
+import { Fragment, useState } from "react";
+import { countParts, ownKind, visibleRows, wordOf, type HomeGroup, type HomeKind, type HomeRow } from "../../lib/homeStatus.ts";
+import type { Session } from "../../lib/sessions.ts";
+import { Icon } from "../ui.tsx";
+import { activeOf, isT3, since } from "./Bereich.tsx";
+
+const fullTime = (ms: number) => new Date(ms).toLocaleString("de-DE", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+const MAX = 5;
+
+/** Icon box (14px) + word: a blue dot for "braucht dich", a ring for "arbeitet", a grey check for "Fertig". */
+function HomeStatus({ kind }: { kind: HomeKind }) {
+  const cls = kind.k === "need" ? "need" : kind.k === "run" ? "run" : "ok";
+  return (
+    <span className={"jh-s " + cls}>
+      <i aria-hidden>{kind.k === "neu" && <Icon name="test" size={14} stroke={1.8} />}</i>
+      {wordOf(kind)}
+    </span>
+  );
+}
+
+function Time({ ms }: { ms: number }) {
+  return (
+    <span className="jh-time" title={fullTime(ms)}>
+      {since(ms)}
+    </span>
+  );
+}
+
+function Row({ r, open, onOpen, onMenu }: { r: HomeRow; open?: string | null; onOpen: (id: string) => void; onMenu: (e: React.MouseEvent, s: Session) => void }) {
+  const { s, kind } = r;
+  return (
+    <Fragment>
+      <button type="button" className={"jh-row" + (kind.k === "need" ? " w" : "") + (s.id === open ? " on" : "")} aria-current={s.id === open || undefined} onClick={() => onOpen(s.id)} onContextMenu={(e) => onMenu(e, s)}>
+        <span className="jh-t" title={s.title}>
+          {s.title}
+        </span>
+        <HomeStatus kind={kind} />
+        <Time ms={activeOf(s)} />
+      </button>
+      {r.kids.map((k) => {
+        const kk = ownKind(k);
+        const meta = [k.side ? "Side-Chat" : null, k.note].filter(Boolean).join(" · ");
+        return (
+          <button key={k.id} type="button" className={"jh-row jh-kid" + (k.id === open ? " on" : "")} aria-current={k.id === open || undefined} onClick={() => onOpen(k.id)} onContextMenu={(e) => onMenu(e, k)}>
+            {isT3(k) && <span className="jh-t3">T3</span>}
+            <span className="jh-t" title={k.title}>
+              {k.title}
+            </span>
+            {meta && (
+              <span className="jh-m" title={meta}>
+                {meta}
+              </span>
+            )}
+            <HomeStatus kind={kk} />
+            <Time ms={activeOf(k)} />
+          </button>
+        );
+      })}
+    </Fragment>
+  );
+}
+
+/** The groups. `onArea`: "N weitere in …" opens that Bereich's page (sessions without a Bereich unfold in place). */
+export function HomeGroups({ groups, open, onOpen, onMenu, onArea }: { groups: HomeGroup[]; open?: string | null; onOpen: (id: string) => void; onMenu: (e: React.MouseEvent, s: Session) => void; onArea: (id: string) => void }) {
+  const [all, setAll] = useState(false);
+  if (!groups.length) return <p className="jh-empty">Hier wartet gerade nichts.</p>;
+  return (
+    <div className="jh-wrap">
+      {groups.map((g) => {
+        const rows = g.id === "" && all ? g.rows : visibleRows(g, MAX);
+        const more = g.rows.length - rows.length;
+        return (
+          <section key={g.id || "-"} className="jh-g" aria-label={g.name}>
+            <div className="jh-h">
+              <h2>{g.name}</h2>
+              <span>
+                {countParts(g).map((p, i) => (
+                  <Fragment key={i}>
+                    {i > 0 && " · "}
+                    {p.blue ? <em>{p.text}</em> : p.text}
+                  </Fragment>
+                ))}
+              </span>
+            </div>
+            <div className="jh-card">
+              {rows.map((r) => (
+                <Row key={r.s.id} r={r} open={open} onOpen={onOpen} onMenu={onMenu} />
+              ))}
+              {more > 0 && (
+                <button type="button" className="jh-row jh-more" onClick={() => (g.id ? onArea(g.id) : setAll(true))}>
+                  <span className="jh-t">
+                    {more} weitere in {g.name}
+                  </span>
+                </button>
+              )}
+            </div>
+          </section>
+        );
+      })}
+    </div>
+  );
+}

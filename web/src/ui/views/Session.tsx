@@ -7,7 +7,8 @@ import { get, shell } from "../../lib/api.ts";
 import { attach, fresh, INLINE_BYTES, upload } from "../../lib/attach.ts";
 import { sizeLabel } from "../../lib/fileref.ts";
 import { answer, askAndWait, mediaUrl, sendChat, stopChat, useChat, type Attachment, type ChatMsg } from "../../lib/hermes.ts";
-import { askSession, closeSession, reopenSession, sendToSession, stopSession, type Session } from "../../lib/sessions.ts";
+import { askSession, closeSession, markSeen, reopenSession, sendToSession, stopSession, type Session } from "../../lib/sessions.ts";
+import { isNew } from "../../lib/homeStatus.ts";
 import { useContextMenu } from "../ContextMenu.tsx";
 import { info } from "../eingang/store.ts";
 import { useStickToBottom } from "../../lib/stick.ts";
@@ -120,6 +121,15 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
   // Browser and terminal beside the chat (SessionPane.tsx). Links in the session open there, not in the
   // Browser page; the terminal opens on the session's machine in its folder.
   const panes = usePanes(id);
+  // Open and in sight: a new answer is no longer "neu" on Jeff's main view (lib/homeStatus.ts).
+  const unseen = !!s && isNew(s);
+  useEffect(() => {
+    if (!unseen) return;
+    const go = () => document.visibilityState === "visible" && void markSeen(id).catch(() => {});
+    go();
+    document.addEventListener("visibilitychange", go);
+    return () => document.removeEventListener("visibilitychange", go);
+  }, [id, unseen, s?.stateAt]);
   const hasShell = !!shell();
   const jumpHere = (j: Jump) => (j.to === "url" && hasShell ? panes.openUrl(j.url) : onJump?.(j));
   const onLinkClick = (e: React.MouseEvent) => {
