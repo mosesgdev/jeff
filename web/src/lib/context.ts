@@ -64,6 +64,16 @@ export function when(m: Meeting): string {
   return m.allDay ? `${day} · ganztägig` : `${day} ${d.toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" })}`;
 }
 
+/** The same as `when`, in two cells for the side column's date column: the day, and the time (null all day). */
+export function whenParts(m: Meeting): { day: string; time: string | null } {
+  const d = new Date(m.allDay ? m.start + "T00:00:00" : m.start);
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  const diff = Math.floor((d.getTime() - today.getTime()) / DAY);
+  const day = diff <= 0 ? "Heute" : diff === 1 ? "Morgen" : d.toLocaleDateString("de-DE", { weekday: "short" }).replace(".", "");
+  return { day, time: m.allDay ? null : d.toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" }) };
+}
+
 /** "in 12 min", "morgen 03:30", "So 07:00" for a cron's next run. */
 export function nextRun(iso: string | null): string {
   if (!iso) return "pausiert";

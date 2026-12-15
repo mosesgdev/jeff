@@ -139,6 +139,15 @@ opens read-only in place of the cards, the column widening to 400px; back or Esc
 status dot; a click shows a subagent's transcript read-only in place of the chat), the session's files and
 the Bereich's earlier sessions; the header's side icon hides it, and it hides itself when the pane is under
 700px. Only cards with a real source appear; a Bereich without a vault folder names where it would go in one line.
+**Context column grid (aside.rd-side.ctx, one CSS place in views.css "The context column"; Alex, 15 Dec).** Every
+head and every row of every section (Mehr and those under it too): [icon box 16px] [text from the label's edge]
+[meta right-aligned on one right edge]. A head's icon sits in the box; a row's mark (Eingang logo, a cron's dot, a
+document) hangs in the same box on the same centre line; a row without a mark starts its text on the label's edge
+all the same. Links ("Alle im Eingang", "Kalender öffnen") and quiet lines ("und 3 weitere", "7 pausiert") are rows
+too. One row height (30px; clamped notes excepted), 4px between sections, every head keeps its chevron slot so the
+counts end on one edge. Termine and Meetings have a date column (mono, tabular: day | time, 6ch+5ch, Meetings
+9ch+5ch) so their titles start on one edge; an all-day Termin leaves the time empty ("ganztägig" in the tooltip).
+
 **Projektliste im Bereich = nur Sessions; Meetings leben in der rechten Spalte und in der Meeting-Ansicht.** The
 Bereich's project groups hold session rows only (count, dot and order too); the "Meetings" card shows five rows, a
 series as one row, then "Alle Meetings".
