@@ -155,12 +155,12 @@ series as one row, then "Alle Meetings".
 **Sessionliste schmal (beside an open session, `.rd-split-l`, `views/NarrowList.tsx`; Alex, 15 Dec, replaces the
 two-line titles of the morning).** The same order and status logic as Jeff's main view (`lib/homeStatus.ts`), dense:
 groups with a small head (12px/600 `--ink3`): Bereiche on Jeff's page, projects in a Bereich; waiting first, then by
-activity. In a group: braucht dich → läuft → neu. **Every row one line**, 32px, CSS ellipsis "…", the full title and
+activity. In a group: braucht dich → läuft → neu → gesehen. **Every row one line**, 32px, CSS ellipsis "…", the full title and
 "Zuletzt aktiv …" in its tooltip. At the end only a mark, no words: blue dot = braucht dich (Frage, Freigabe,
-Blockiert, a waiting child), turning ring = läuft, small grey dot = neu. Children: only waiting or running ones show,
+Blockiert, a waiting child), turning ring = läuft, small grey dot = neu, no mark for an opened one (gesehen). Children: only waiting or running ones show,
 indented, 13px `--ink2`; finished ones fold into "+N" at their parent (a click unfolds, "−" folds). The open session
-always shows, with all its children. Done or already read sessions are not in the list: one line "N erledigt" at the
-end unfolds them. Selected row `--sel`, radius 8. The list is never narrower than `--list-min` (280px) and its end
+always shows, with all its children. Done sessions (Erledigt, archived, a week old) are not in the list: one line "N erledigt" at
+the end unfolds them. Opening alone never moves a session there. Selected row `--sel`, radius 8. The list is never narrower than `--list-min` (280px) and its end
 keeps the composer's height free (`--comp-h`). The iPhone has no such list (no split view: a session takes the
 whole screen). The wide list keeps its columns ("One right edge" below).
 
@@ -169,7 +169,7 @@ activity is when its agent last did something (`activeAt`), else when its state 
 `updatedAt` first. A main session counts its children: a parent whose worker just did something moves up. Main
 sessions newest activity first, their children newest first too. Project groups sort by the newest activity of
 their sessions ("Ohne Projekt" takes its place among them); projects without a session follow, most recently
-changed first. In Jeff's main view the same holds within a rank (braucht dich → läuft → neu).
+changed first. In Jeff's main view the same holds within a rank (braucht dich → läuft → neu → gesehen).
 
 **btw einheitlich.** A side question always carries the grey `btw` badge before its title and never "/btw" in the
 title, whichever way it came in (Jeff's `/btw` sets `side`; a T3 child started with "/btw …" only has it in its
@@ -177,20 +177,21 @@ title, which is cut off: `btwTitle`). Web and iPhone, in every list.
 
 **Jeff-Hauptansicht (⌘J, `#jeff`; `views/Home.tsx`, Alex 15 Dec, Variante C).** Title "Jeff", the subtitle only
 numbers (`N brauchen dich · N laufen · N neu`). One group per Bereich (something waiting first, then by last
-activity; sessions without a Bereich under "Ohne Bereich"; a Bereich with nothing waiting, running or new is not
-shown). Group head: name 14/600 `--ink`, then the count line 12px (only "braucht dich"/"blockiert" in `--blue`).
+activity; sessions without a Bereich under "Ohne Bereich"; a Bereich with nothing waiting, running, new or opened is not
+shown). **Opening only takes away "neu"; only Erledigt removes** (PRODUCT.md §8): an opened answer stays as
+"gesehen" until Erledigt, Archivieren or seven days without activity. Group head: name 14/600 `--ink`, then the count line 12px (only "braucht dich"/"blockiert" in `--blue`).
 **One card per group** (radius 12, `--card-shadow`, `overflow:hidden`), the rows inside divided by a 1px `--hair`
 drawn with `::before`, indented 14px. **Never a card per row**: separate row cards with `--ring` and a 6px gap
 touched and showed notches at the corners (Variante C, Alex 15 Dec). 26px between groups, 8px head to card. Row:
 min 44px, padding 0 14px, title `flex:1` with ellipsis (600 when it waits, else 500), **no preview text, no
 Bereich chip**. Status 96px (14px icon box + word) and time 72px (mono, tabular, right, `nowrap`) are fixed, so
 they line up across all groups. The counts ("3 laufen") are the rows that show that word, child rows included, so they match what Alex sees (web and
-iPhone). Order: braucht dich → läuft → neu; five rows, then "N weitere in <Bereich>"
+iPhone). Order: braucht dich → läuft → neu → gesehen (gesehen counts for the five rows, never in "N neu"); five rows, then "N weitere in <Bereich>"
 (13px, opens the Bereich page); a running row never hides in "weitere" while there is room. T3 children of a
 row (only waiting or running ones) sit under it, 36px, T3 mark at 30px, text from 54px. The title has priority:
 the PR/branch meta 12px gives way first (shrinks 1000:1), in a card under 680px only its first part ("PR #1990"),
 under 460px none; at least 12px from the status. Every cut is CSS ellipsis "…", never "..." built in code. Status words: blue dot + Freigabe / Frage / Blockiert / Braucht dich
-(only what really waits, PRODUCT.md §8), ring + "arbeitet" in `--ink2`, grey ✓ "Fertig" for a new answer. Text
+(only what really waits, PRODUCT.md §8), ring + "arbeitet" in `--ink2`, grey ✓ "Fertig" for an answer (new: title `--ink`; gesehen: title 500 `--ink2`, the same ✓, no dot). Text
 on the stage (time, counts, "weitere", Fertig) is `--ink2`: `--ink3` is under 4.5:1. Cards and composer share
 both edges; below the last card room the height of the composer (80px), so it scrolls up whole with its lower
 corners, a 48px fade toward the composer and a 12px one under the title. On the iPhone the list keeps 120pt
