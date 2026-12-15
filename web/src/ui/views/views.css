@@ -1881,7 +1881,7 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
   flex: 1;
   min-width: 0;
   text-align: right;
-  padding-right: var(--row-pad-r);
+  margin-right: var(--row-pad-r); /* margin, not padding: the box itself ends on the time column's edge */
   font: 11px var(--f-mono);
   color: var(--ink2); /* >= 4.5:1 on the stage, light and dark */
 }
@@ -1966,7 +1966,7 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  padding-right: var(--row-pad-r); /* ends on the time column's edge below */
+  margin-right: var(--row-pad-r); /* margin, not padding: the box itself ends on the time column's edge below */
   transition: opacity var(--d1);
 }
 .rd .rd-pg-b {
