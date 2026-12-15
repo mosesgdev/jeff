@@ -62,7 +62,7 @@ struct T3SessionView: View {
       .onChange(of: feed.loaded) { proxy.scrollTo("end", anchor: .bottom) }
     }
     .safeAreaInset(edge: .bottom) {
-      Composer(text: $text, placeholder: feed.question != nil ? "Eigene Antwort" : btw != nil ? "Nebenfrage weiterführen" : "Nachricht an T3", busy: busy, focus: $typing, slash: host != nil ? SlashCommand.session : nil) {
+      Composer(text: $text, placeholder: feed.question != nil ? "Eigene Antwort" : btw != nil ? "Nebenfrage weiterführen" : "Nachricht an T3", busy: busy, focus: $typing, commands: host != nil ? SlashCommand.session : nil) {
         let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !t.isEmpty else { return }
         if let host, host.handle(t, parent: session, store: store) { text = ""; return }

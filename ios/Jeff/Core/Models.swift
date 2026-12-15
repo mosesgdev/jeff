@@ -38,16 +38,26 @@ struct Session: Decodable, Identifiable, Hashable, Sendable {
   var forkQuestion: String? = nil
   /// The project inside its Bereich (the folder's name, server/projects); nil = "Ohne Projekt".
   var project: String? = nil
+  /// The Hermes profile the session runs on (nil = default).
+  var profile: String? = nil
   let answer: String?
   let closedAt: Double?
   let ask: SessionAsk?
   let stateAt: Double?
   let updatedAt: Double
+  /// When Alex last opened it: a replied session is "neu" until then (Core/HomeStatus.swift).
+  var seenAt: Double? = nil
+  /// When the agent itself last did something (T3's own time).
+  var activeAt: Double? = nil
+  /// T3: one quiet status line (its PR and checks, else its branch).
+  var note: String? = nil
+  var createdAt: Double? = nil
 
   var isT3: Bool { harness.hasPrefix("t3") }
   var harnessLabel: String { isT3 ? "T3 Code" : "Hermes" }
-  /// The one "needs you" rule for sessions (web/src/ui/eingang/model.ts fromSession).
-  var needsYou: Bool { archived != true && side != true && (state == .waiting || state == .replied) }
+  /// The one "needs you" rule for sessions (web/src/lib/homeStatus.ts): only what really waits for Alex
+  /// (a question, an approval, a fresh failure). A plain answer (replied) is "neu", a side question never needs him.
+  var needsYou: Bool { if case .need = HomeStatus.own(self) { true } else { false } }
   var isSide: Bool { side == true && parent != nil }
   var finished: Bool { state == .done || state == .failed }
   var isApproval: Bool { state == .waiting && (preview ?? "").hasPrefix("Freigabe:") }

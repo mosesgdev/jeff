@@ -18,6 +18,8 @@ import { liveStreams, record, startLive, stopLive, useLive } from "../lib/gptliv
 import { composerOf, dropOffer, editQuote, offerSender, quotesFor, replyToOffer, removeQuote, setDraft, takeOffer, takeQuotes, useOffer, useQuotes, withQuotes } from "../lib/quotes.ts";
 import { clipToFile, shell, type ClipEntry, type ShellApi } from "../lib/api.ts";
 import { JAV } from "./jeffAvatar.ts";
+import { filterCommands, menuQuery, type SlashCommand } from "../lib/slash.ts";
+import type { NeedKind } from "../lib/homeStatus.ts";
 import { LOGO_NAME, LOGO_SVG } from "./logos.ts";
 
 const cx = (...c: (string | false | null | undefined)[]) => c.filter(Boolean).join(" ");
@@ -168,6 +170,7 @@ export const Spinner = ({ size = 10, label, style }: { size?: number; label?: Re
 /** A session's state as icon + word at the end of its row (like T3's "Done", and iOS's StatusLabel):
  *  readable at a glance. Blue only for what needs Alex; green for "Fertig" (answered, waits for a look). */
 export type RowState = "idle" | "running" | "waiting" | "replied" | "done" | "failed";
+const NEED_WORD: Record<NeedKind, string> = { freigabe: "Freigabe", frage: "Frage", blockiert: "Blockiert", wartet: "Braucht dich" };
 const STATUS: Record<RowState, { word: string; icon: IconName; cls: string }> = {
   running: { word: "arbeitet", icon: "circle", cls: "run" },
   replied: { word: "Fertig", icon: "test", cls: "ok" },
@@ -177,12 +180,15 @@ const STATUS: Record<RowState, { word: string; icon: IconName; cls: string }> = 
   idle: { word: "Bereit", icon: "circle", cls: "" },
 };
 /** `compact`: only the icon (the narrow list beside a session); the word is its tooltip and label. */
-export function StatusLabel({ state, approval, compact }: { state: RowState; approval?: boolean; compact?: boolean }) {
-  const st = STATUS[state] ?? STATUS.idle;
-  const word = state === "waiting" && approval ? "Freigabe" : st.word;
+/** `need`: what the session waits for (lib/homeStatus.ts), which wins over its own state: a parent whose child
+ *  waits, an answer with choices ("Frage"), a fresh failure ("Blockiert"). */
+export function StatusLabel({ state, approval, compact, need }: { state: RowState; approval?: boolean; compact?: boolean; need?: NeedKind }) {
+  const st = need ? STATUS.waiting : (STATUS[state] ?? STATUS.idle);
+  const word = need ? NEED_WORD[need] : state === "waiting" && approval ? "Freigabe" : st.word;
+  const hand = need ? need === "freigabe" : state === "waiting" && approval;
   return (
     <span className={cx("rd-stl", st.cls, compact && "c")} title={word} role={compact ? "img" : undefined} aria-label={compact ? word : undefined}>
-      {state === "running" ? <Spinner size={12} /> : <Icon name={state === "waiting" && approval ? "hand" : st.icon} size={14} stroke={1.8} />}
+      {state === "running" && !need ? <Spinner size={12} /> : <Icon name={hand ? "hand" : need === "blockiert" ? "xCircle" : st.icon} size={14} stroke={1.8} />}
       {!compact && word}
     </span>
   );
@@ -375,12 +381,12 @@ function RecTime({ t0 }: { t0: number }) {
   );
 }
 
+/** One row of a composer's slash menu (lib/slash.ts). */
+export type { SlashCommand };
+
 /** Every composer: field, voice input, send. Same shape everywhere (40 high, radius 20). With pickers (`lead`,
  *  `tool`) it takes two rows: the field on top, below one toolbar in two groups (left: attach, clipboard, `lead`;
  *  right: `tool`, mic, send), never wrapping; send always sits bottom right. DESIGN.md "Composer". */
-/** One command of a composer's slash menu: `/btw` and what it does. */
-export type SlashCommand = { cmd: string; hint: string };
-
 export function Composer({
   placeholder,
   value,
@@ -404,7 +410,7 @@ export function Composer({
   tool,
   lead,
   live,
-  slash,
+  commands,
 }: {
   placeholder: string;
   value: string;
@@ -435,9 +441,9 @@ export function Composer({
   lead?: ReactNode;
   /** GPT Live from this composer: what Alex says goes to Jeff through `ask` (lib/gptlive.ts). */
   live?: { ask: (text: string) => Promise<string>; session?: string | null; context?: string };
-  /** Commands for a "/" at the start of the field (a session's /btw, /branch): a menu over the field that filters
-   *  while typing; arrows choose, Enter or Tab takes one, Esc closes; a space after the command closes it. */
-  slash?: SlashCommand[];
+  /** Slash commands of the session's harness: `/` at the start opens a menu over the field. Leave it out
+   *  where there are none (Buzz, mail, WhatsApp, T3 without commands). */
+  commands?: SlashCommand[] | null;
 }) {
   const ref = useRef<HTMLTextAreaElement & HTMLInputElement>(null);
   const valRef = useRef(value);
@@ -480,34 +486,25 @@ export function Composer({
     onChange((v ? v + " " : "") + t);
     requestAnimationFrame(() => ref.current?.focus());
   });
-  // The slash menu: open while the field holds only "/" and the start of a command, until Esc.
-  const [slashSel, setSlashSel] = useState(0);
-  const [slashOff, setSlashOff] = useState(false);
-  const slashHits = slash && /^\/\S*$/.test(value) ? slash.filter((c) => c.cmd.startsWith(value.toLowerCase())) : [];
-  const slashOpen = slashHits.length > 0 && !slashOff;
-  useEffect(() => {
-    setSlashSel(0);
-    if (!value.startsWith("/")) setSlashOff(false);
-  }, [value]);
-  const takeSlash = (c: SlashCommand) => {
-    onChange(c.cmd + " ");
+  // The slash menu: open while the field holds `/word` at its start; Esc closes it for that text.
+  const slashQ = commands?.length ? menuQuery(value) : null;
+  const [slashOff, setSlashOff] = useState<string | null>(null);
+  const [slashAt, setSlashAt] = useState(0);
+  const slashRows = slashQ !== null && slashOff !== value ? filterCommands(commands!, slashQ) : [];
+  const slashOpen = slashRows.length > 0 && !dict.rec;
+  const slashSel = Math.min(slashAt, slashRows.length - 1);
+  useEffect(() => setSlashAt(0), [slashQ]);
+  const pickSlash = (c: SlashCommand | undefined) => {
+    if (!c) return;
+    const t = `/${c.name} `;
+    onChange(t);
+    // Cursor to the end once React shows the text; not if Alex already typed on (that would move his cursor back).
     requestAnimationFrame(() => {
       const el = ref.current;
-      el?.focus();
-      el?.setSelectionRange(c.cmd.length + 1, c.cmd.length + 1);
+      if (!el) return;
+      el.focus();
+      if (el.value === t) el.setSelectionRange(t.length, t.length);
     });
-  };
-  const slashKey = (e: KeyboardEvent) => {
-    if (!slashOpen) return false;
-    const n = slashHits.length;
-    const cur = slashHits[Math.min(slashSel, n - 1)];
-    if (e.key === "ArrowDown" || e.key === "ArrowUp") setSlashSel((i) => (i + (e.key === "ArrowDown" ? 1 : n - 1)) % n);
-    else if (e.key === "Tab" || (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing && value.trim().toLowerCase() !== cur.cmd)) takeSlash(cur);
-    else if (e.key === "Escape") setSlashOff(true);
-    else return false;
-    e.preventDefault();
-    e.stopPropagation();
-    return true;
   };
   const submit = (e?: FormEvent) => {
     e?.preventDefault();
@@ -519,7 +516,23 @@ export function Composer({
     onSend(withQuotes(v, quoted ? takeQuotes(cid) : []));
   };
   const onKey = (e: KeyboardEvent) => {
-    if (slashKey(e)) return;
+    if (slashOpen && !e.nativeEvent.isComposing) {
+      const n = slashRows.length;
+      if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+        e.preventDefault();
+        return setSlashAt((slashSel + (e.key === "ArrowDown" ? 1 : n - 1)) % n);
+      }
+      // Enter takes the row, unless the field already holds exactly that command: then it sends.
+      if ((e.key === "Enter" && !e.shiftKey && value.trim().toLowerCase() !== `/${slashRows[slashSel].name}`) || e.key === "Tab") {
+        e.preventDefault();
+        return pickSlash(slashRows[slashSel]);
+      }
+      if (e.key === "Escape") {
+        e.preventDefault();
+        e.stopPropagation();
+        return setSlashOff(value);
+      }
+    }
     if (e.key === "Escape" && dict.rec) {
       e.preventDefault();
       e.stopPropagation();
@@ -536,10 +549,10 @@ export function Composer({
     "aria-label": label ?? placeholder,
     autoFocus,
     autoComplete: "off",
-    ...(slashOpen ? { "aria-controls": `slash-${cid}`, "aria-activedescendant": `slash-${cid}-${Math.min(slashSel, slashHits.length - 1)}`, "aria-autocomplete": "list" as const, "aria-expanded": true } : {}),
     onChange: (e: any) => onChange(e.target.value),
     onKeyDown: onKey,
     onFocus: () => (lastComposer = me.current),
+    ...(slashOpen ? { "aria-controls": `${cid}-slash`, "aria-activedescendant": `${cid}-slash-${slashSel}`, "aria-autocomplete": "list" as const, "aria-expanded": true } : {}),
     onPaste: onFiles
       ? (e: React.ClipboardEvent) => {
           const files = Array.from(e.clipboardData.files);
@@ -645,17 +658,7 @@ export function Composer({
         </div>
       )}
       {liveHere && liveNow && <LiveView s={liveNow} />}
-      {slashOpen && (
-        <div className="rd-slash" role="listbox" id={`slash-${cid}`} aria-label="Befehle">
-          {slashHits.map((c, i) => (
-            <div key={c.cmd} id={`slash-${cid}-${i}`} role="option" aria-selected={i === slashSel} className={cx("rd-slash-i", i === slashSel && "on")} onMouseEnter={() => setSlashSel(i)} onMouseDown={(e) => (e.preventDefault(), takeSlash(c))}>
-              <span className="rd-slash-c">{c.cmd}</span>
-              <span className="rd-slash-h">{c.hint}</span>
-            </div>
-          ))}
-        </div>
-      )}
-      {above}
+      {slashOpen && <SlashMenu id={`${cid}-slash`} rows={slashRows} sel={slashSel} onHover={setSlashAt} onPick={pickSlash} />}
       {clip && clipOpen && <ClipPicker api={clip} canFiles={!!onFiles} onClose={() => (setClipOpen(false), ref.current?.focus())} onText={insert} onFiles={takeFiles} />}
       <div className={cx("rd-pill", lift && "lift", dict.rec && "rec", stacked && "stack", pillClass)}>
         {stacked ? (
@@ -1118,6 +1121,39 @@ const base = (p: string) => p.split("/").pop() || p;
 
 /** What was copied on this Mac, newest first: type to filter, ↑↓ and Enter or a click to insert. Text goes
  *  in at the cursor; pictures and files are attached (where the composer takes files). */
+/** The slash menu over a composer: the commands matching what follows `/`, name and one line of what it does.
+ *  The field keeps focus (arrows move, Enter or Tab takes, Esc closes); about eight rows show, the rest scroll. */
+function SlashMenu({ id, rows, sel, onHover, onPick }: { id: string; rows: SlashCommand[]; sel: number; onHover: (i: number) => void; onPick: (c: SlashCommand) => void }) {
+  const list = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const el = list.current?.children[sel] as HTMLElement | undefined;
+    el?.scrollIntoView({ block: "nearest" });
+  }, [sel, rows]);
+  return (
+    <div className="rd-slash" role="presentation">
+      <div ref={list} className="rd-slash-l" id={id} role="listbox" aria-label="Befehle">
+        {rows.map((c, i) => (
+          <div
+            key={c.name}
+            id={`${id}-${i}`}
+            role="option"
+            aria-selected={i === sel}
+            className={cx("rd-slash-i", i === sel && "on")}
+            onMouseMove={() => i !== sel && onHover(i)}
+            onPointerDown={(e) => e.preventDefault()}
+            onClick={() => onPick(c)}
+            title={c.desc || undefined}
+          >
+            <span className="rd-slash-n">/{c.name}</span>
+            <span className="rd-slash-d">{c.desc}</span>
+            {c.skill && <span className="rd-slash-k">Skill</span>}
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 function ClipPicker({ api, canFiles, onClose, onText, onFiles }: { api: NonNullable<ShellApi["clipboard"]>; canFiles: boolean; onClose: () => void; onText: (t: string) => void; onFiles: (f: File[]) => void }) {
   const [all, setAll] = useState<ClipEntry[] | null>(null);
   const [q, setQ] = useState("");

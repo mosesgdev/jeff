@@ -2099,8 +2099,9 @@
   inset: -8px;
 }
 
-/* Slash menu over a composer (Composer `slash`: a session's /btw and /branch). A raised card above the field:
-   command in mono ink, what it does in ink2; the active row on --sel. */
+/* ---------- Slash menu over a composer (Composer `commands`: Jeff's /btw, /branch and Hermes' commands) ----------
+   A raised card above the field (DESIGN.md "Slash-Menü"): about eight rows, the rest scrolls; command in mono ink,
+   what it does in ink2 with an ellipsis; the active row on --sel. */
 .rd .rd-slash {
   position: absolute;
   left: 0;
@@ -2108,37 +2109,55 @@
   bottom: calc(100% + 6px);
   max-width: 560px;
   z-index: 5;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
   padding: 6px;
   background: var(--raise);
   border: 1px solid var(--line);
   border-radius: 12px;
   box-shadow: var(--card-shadow);
 }
+.rd .rd-slash-l {
+  max-height: calc(8 * 34px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  display: flex;
+  flex-direction: column;
+}
 .rd .rd-slash-i {
   display: flex;
-  align-items: baseline;
-  gap: 12px;
-  padding: 7px 10px;
-  border-radius: var(--r-ctl);
+  align-items: center;
+  gap: 10px;
+  flex: none;
+  height: 34px;
+  padding: 0 8px;
+  border-radius: 8px;
   cursor: pointer;
-  min-width: 0;
+  font-size: var(--t-body);
+  color: var(--ink2);
 }
 .rd .rd-slash-i.on {
   background: var(--sel);
-}
-.rd .rd-slash-c {
-  flex: none;
-  min-width: 64px;
-  font-family: var(--f-mono);
-  font-size: var(--t-body);
   color: var(--ink);
 }
-.rd .rd-slash-h {
+.rd .rd-slash-n {
+  flex: none;
+  max-width: 45%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--f-mono);
+  font-size: 12.5px;
+  color: var(--ink);
+}
+.rd .rd-slash-d {
   flex: 1;
   min-width: 0;
-  font-size: var(--t-body);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   color: var(--ink2);
+}
+.rd .rd-slash-k {
+  flex: none;
+  font-size: 11px;
+  color: var(--ink4);
 }

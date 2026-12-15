@@ -8,6 +8,7 @@
 // by the server, so the page only resumes, follows and answers.
 import { useSyncExternalStore } from "react";
 import { fileRef, isImageName, splitFileRefs } from "./fileref.ts";
+import { isSlash, plainOutput, runSlash, withNotes, type SlashCommand, type SlashNote } from "./slash.ts";
 
 const NOTE_MARKER = "\n\n[Jeff · App]\n";
 const stripNote = (t: string) => t.split(NOTE_MARKER)[0];
@@ -116,8 +117,11 @@ export type ChatMsg = {
   /** Seconds the turn took. */
   took?: number;
   steer?: Steer;
-  /** note: a background process that failed. */
+  /** note: a background process that failed, or a command that was refused or failed. */
   bad?: boolean;
+  /** note: the slash command it answers (`/usage`); `pending` while it runs. */
+  cmd?: string;
+  pending?: boolean;
 };
 export type Question = { kind: "clarify" | "approval"; id: string; gen: number; text: string; choices?: string[]; multi?: boolean; command?: string; description?: string };
 /** A subagent this session spawned, as the live events tell it (the stored list comes from /api/sessions/:id/agents). */
@@ -128,6 +132,7 @@ const chats = new Map<string, Chat>();
 const runtimeOf = new Map<string, string>(); // stored id → runtime id
 const storedOf = new Map<string, string>(); // runtime id → stored id
 const generation = new Map<string, number>(); // stored id → execution generation of the running turn
+const usersBefore = new Map<string, number>(); // stored id → Alex's turns older than the shown transcript
 const fns = new Set<() => void>();
 let version = 0;
 
@@ -282,7 +287,15 @@ async function load(sid: string, profile: string) {
       if (live.length) set(sid, (c) => ({ agents: [...c.agents.filter((x) => !live.some((y) => y.id === x.id)), ...live] }));
     })
     .catch(() => {});
-  set(sid, (c) => ({ profile, msgs: toMsgs(r.messages).slice(-80), state: questions.length ? "needs-you" : r.running ? "running" : "idle", status: r.running ? "denkt nach" : null, error: null, questions, startedAt: r.running ? (c.startedAt ?? Date.now()) : null }));
+  const all = toMsgs(r.messages);
+  const shown = all.slice(-80);
+  const hidden = all.length - shown.length ? all.slice(0, -80).filter((m) => m.role === "user").length : 0;
+  usersBefore.set(sid, hidden);
+  const notes = await fetch(`/api/hermes/notes?session=${encodeURIComponent(sid)}`)
+    .then((x) => (x.ok ? x.json() : { notes: [] }))
+    .then((j) => (j.notes ?? []) as SlashNote[])
+    .catch(() => [] as SlashNote[]);
+  set(sid, (c) => ({ profile, msgs: withNotes(shown, notes, hidden) as ChatMsg[], state: questions.length ? "needs-you" : r.running ? "running" : "idle", status: r.running ? "denkt nach" : null, error: null, questions, startedAt: r.running ? (c.startedAt ?? Date.now()) : null }));
 }
 
 /** Opens a session's chat (once); the hook re-renders on every change. */
@@ -330,7 +343,51 @@ async function stage(sid: string, rt: string, atts: Attachment[]) {
   return { imgs, refs };
 }
 
-export async function sendChat(sid: string, text: string, atts: Attachment[] = []) {
+/** Sends what Alex typed. A slash command (`/usage`, `/goal …`, a skill) runs as a command, never as text for
+ *  the model. Returns text for the composer when a command hands one back (/undo). */
+export async function sendChat(sid: string, text: string, atts: Attachment[] = []): Promise<string | void> {
+  if (!atts.length && isSlash(text.trim())) return runCommand(sid, text.trim());
+  return submit(sid, text, atts);
+}
+
+/** A note for the transcript, kept on the server too (the page's notes are not in Hermes' history). */
+function keepNote(sid: string, n: { text: string; bad?: boolean; cmd: string }) {
+  const turns = (usersBefore.get(sid) ?? 0) + chat(sid).msgs.filter((m) => m.role === "user").length;
+  void fetch("/api/hermes/notes", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ session: sid, ...n, turns }) }).catch(() => {});
+}
+
+/** Hermes Desktop's route (lib/slash.ts): slash.exec, command.dispatch, or the command's own RPC. A turn-starting
+ *  command runs like a message (its expanded text to the model, the typed line in the transcript); any other
+ *  answer is a calm note; an unknown command is a note and nothing is sent. */
+async function runCommand(sid: string, typed: string): Promise<string | void> {
+  const cmd = typed.split("\n")[0].slice(0, 120);
+  const pending: ChatMsg = { role: "note", text: "", cmd, pending: true };
+  set(sid, (x) => ({ msgs: [...x.msgs, pending], error: null }));
+  const put = (m: ChatMsg | null) => set(sid, (x) => ({ msgs: m ? x.msgs.map((y) => (y === pending ? m : y)) : x.msgs.filter((y) => y !== pending) }));
+  let r;
+  try {
+    const rt = await runtime(sid);
+    const g = gatewayFor(chat(sid).profile);
+    r = await runSlash((m, p, t) => g.rpc(m, p, t), rt, typed);
+  } catch (e: any) {
+    r = { kind: "note" as const, text: plainError(String(e.message ?? e)), bad: true };
+  }
+  if (r.kind === "send") {
+    put(r.notice ? { role: "note", text: plainOutput(r.notice), cmd } : null);
+    if (r.notice) keepNote(sid, { text: plainOutput(r.notice), cmd });
+    return submit(sid, r.display, [], r.message);
+  }
+  const text = r.kind === "note" ? plainOutput(r.text) : [r.notice, "Der Text liegt im Eingabefeld."].filter(Boolean).join("\n");
+  const bad = r.kind === "note" && !!r.bad;
+  put({ role: "note", text, cmd, ...(bad ? { bad } : {}) });
+  keepNote(sid, { text, cmd, ...(bad ? { bad } : {}) });
+  // /compact rewrote the history: show what Hermes keeps now.
+  if (r.kind === "note" && r.refresh) void load(sid, chat(sid).profile).catch(() => {});
+  if (r.kind === "prefill") return r.message;
+}
+
+/** `model`: what Hermes gets instead of `text` (a command's expanded message); the transcript shows `text`. */
+async function submit(sid: string, text: string, atts: Attachment[] = [], model?: string) {
   const c = chat(sid);
   const busy = c.state === "running";
   const pic = (a: Attachment) => a.image || (!!a.path && isImageName(a.name));
@@ -345,7 +402,7 @@ export async function sendChat(sid: string, text: string, atts: Attachment[] = [
     const gen = generation.get(sid);
     if (busy && !atts.length && typeof gen === "number") {
       try {
-        const r = await g.rpc<any>("session.steer", { session_id: rt, text, execution_generation: gen }, 30_000);
+        const r = await g.rpc<any>("session.steer", { session_id: rt, text: model ?? text, execution_generation: gen }, 30_000);
         // session.steer answers "queued" when it took the text into the running turn (Jeff reads it after
         // the current step), so it is a steer, not a message waiting for the next turn. "rejected": nothing
         // live could take it; only with delivered: false may it go in again as the next prompt below (a
@@ -357,7 +414,7 @@ export async function sendChat(sid: string, text: string, atts: Attachment[] = [
       }
     }
     const { imgs, refs } = atts.length ? await stage(sid, rt, atts) : { imgs: [], refs: [] };
-    const words = text.trim() || ATTACHMENT_ONLY;
+    const words = (model ?? text).trim() || ATTACHMENT_ONLY;
     const body = [imgs.join("\n"), refs.length ? `${words}\n\n${refs.join("\n")}` : words].filter(Boolean).join("\n\n");
     const r = await g.rpc<any>("prompt.submit", { session_id: rt, submission_id: crypto.randomUUID(), text: body });
     if (busy) mark(r?.status === "steered" || r?.status === "redirected" || r?.status === "queued" ? r.status : "sent");
@@ -541,4 +598,37 @@ export function askAndWait(sid: string, text: string, timeoutMs = 15 * 60_000): 
     fns.add(check);
     sendChat(sid, text).catch((e) => (done(), bad(e)));
   });
+}
+
+// ---- slash commands: the menu -------------------------------------------------------------------
+const menus = new Map<string, { list: SlashCommand[] | null; at: number; loading?: Promise<void> }>();
+const menuFns = new Set<() => void>();
+let menuVersion = 0;
+
+/** The slash menu of a Hermes profile (`/api/hermes/commands`, from the gateway's commands.catalog). null while
+ *  it loads, when Hermes cannot be reached, or when `profile` is null (no menu: T3, Buzz, mail …). */
+export function useCommands(profile: string | null): SlashCommand[] | null {
+  useSyncExternalStore(
+    (f) => (menuFns.add(f), () => void menuFns.delete(f)),
+    () => menuVersion,
+  );
+  if (!profile) return null;
+  const m = menus.get(profile);
+  if (!m || (!m.loading && Date.now() - m.at > 5 * 60_000)) {
+    const entry = { list: m?.list ?? null, at: Date.now(), loading: undefined as Promise<void> | undefined };
+    menus.set(profile, entry);
+    entry.loading = fetch(`/api/hermes/commands?profile=${encodeURIComponent(profile)}`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((j) => {
+        if (Array.isArray(j?.commands)) entry.list = j.commands;
+      })
+      .catch(() => {})
+      .finally(() => {
+        entry.loading = undefined;
+        entry.at = Date.now();
+        menuVersion++;
+        menuFns.forEach((f) => f());
+      });
+  }
+  return menus.get(profile)?.list ?? null;
 }

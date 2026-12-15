@@ -47,6 +47,40 @@ export function SideCard<T>({ icon, label, list, render, empty, max = 8, open: s
 
 // ---------------------------------------------------------------- beside Jeff and a Bereich
 
+/** "Mehr" at the foot of Jeff's own context column: Offen in /ops, Jeff merkt sich, Zuletzt getan, Skills, folded
+ *  into one line until Alex opens it (Alex, 15 Dec: the main view keeps only Eingang, Termine and Crons in sight). */
+function MoreCard({ children }: { children: ReactNode }) {
+  const [open, setOpen] = useState(() => {
+    try {
+      return localStorage.getItem("jeff.side.more") === "1";
+    } catch {
+      return false;
+    }
+  });
+  const toggle = () => {
+    setOpen(!open);
+    try {
+      localStorage.setItem("jeff.side.more", open ? "0" : "1");
+    } catch {
+      /* private window */
+    }
+  };
+  return (
+    <>
+      <section className={cx("rd-sc", open && "open")}>
+        <button type="button" className="rd-sc-h" onClick={toggle} aria-expanded={open}>
+          <Icon name="dots" size={13} />
+          <span className="rd-sp">Mehr</span>
+          <span className="rd-sc-chev" aria-hidden>
+            <Icon name={open ? "down" : "right"} size={11} />
+          </span>
+        </button>
+      </section>
+      {open && children}
+    </>
+  );
+}
+
 const ago = (ms: number) => {
   const d = Math.floor((Date.now() - ms) / 864e5);
   return d < 1 ? "heute" : d === 1 ? "gestern" : d < 7 ? `vor ${d} T.` : shortDate(ms);
@@ -295,6 +329,8 @@ export function KontextSide({ area, areaName, project, need, onItem, onEingang, 
           )}
         />
       )}
+      {area ? (
+        <>
       {c?.offen && (
         <SideCard
           icon="ticket"
@@ -382,6 +418,102 @@ export function KontextSide({ area, areaName, project, need, onItem, onEingang, 
             </span>
           )}
         />
+      )}
+        </>
+      ) : (
+        <>
+      {c?.crons && (
+        <SideCard
+          icon="clock"
+          label="Crons"
+          list={c.crons.filter((x) => x.on)}
+          folded={3}
+          count={c.crons.filter((x) => x.on).length}
+          empty="Kein Cron aktiv."
+          foot={c.crons.some((x) => !x.on) ? <p className="rd-sc-e">{c.crons.filter((x) => !x.on).length} pausiert</p> : null}
+          render={(j, i) => (
+            <div key={i} className={cx("rd-sc-row", "static", !j.on && "off")}>
+              <Dot kind={j.on ? (j.lastOk === false ? "r" : "g") : undefined} />
+              <span className="rd-tr rd-sp">{j.name}</span>
+              <span className="rd-mono rd-sc-t">{j.on ? nextRun(j.next) : "pausiert"}</span>
+            </div>
+          )}
+        />
+      )}
+          {/* Jeff's page: only Eingang, Termine and Crons stay open; the rest folds into "Mehr" (one line when closed). */}
+          <MoreCard>
+      {c?.offen && (
+        <SideCard
+          icon="ticket"
+          label="Offen in /ops"
+          list={c.offen}
+          folded={3}
+          empty="Nichts offen."
+          action={
+            <button type="button" className="rd-sc-more" onClick={() => setNote(`${c.vault}/offen.md`)}>
+              offen.md lesen
+            </button>
+          }
+          render={(t, i) => (
+            <p key={i} className="rd-sc-mem" title={t}>
+              {t}
+            </p>
+          )}
+        />
+      )}
+      {c?.notes && (
+        <SideCard
+          icon="doc"
+          label="Notizen"
+          list={c.notes}
+          folded={3}
+          max={12}
+          empty="Noch keine Notizen."
+          render={(n) => (
+            <button key={n.path} type="button" className="rd-sc-row" onClick={() => setNote(n.path)} data-tip={n.path}>
+              <span className="rd-tr rd-sp">{n.title}</span>
+              <span className="rd-mono rd-sc-t">{ago(n.updated)}</span>
+            </button>
+          )}
+        />
+      )}
+      {c?.memory && (
+        <SideCard
+          icon="brain"
+          label={area ? "Memory" : "Jeff merkt sich"}
+          list={c.memory}
+          max={20}
+          empty="Noch nichts gemerkt."
+          render={(m, i) =>
+            m.path ? (
+              <button key={m.path} type="button" className="rd-sc-row" onClick={() => setNote(m.path!)} data-tip={m.hook ?? undefined}>
+                <span className="rd-tr rd-sp">{m.title}</span>
+              </button>
+            ) : (
+              <p key={i} className="rd-sc-mem" title={m.title}>
+                {m.title}
+              </p>
+            )
+          }
+        />
+      )}
+      <ActivityCard area={area} onOpen={setAct} />
+      {c?.skills && (
+        <SideCard
+          icon="wand"
+          label="Skills"
+          list={c.skills}
+          max={60}
+          folded={0}
+          render={(s) => (
+            <span key={s} className="rd-sc-skill rd-mono">
+              {s}
+            </span>
+          )}
+        />
+      )}
+          </MoreCard>
+        </>
       )}
       {c && area && !c.vault && <p className="rd-sc-e">Für {areaName} gibt es in /ops noch keinen Ordner ({c.vaultWant}).</p>}
     </aside>

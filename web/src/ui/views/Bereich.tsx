@@ -5,6 +5,8 @@ import { shortDate } from "../../lib/dates.ts";
 import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { cleanPreview } from "../../lib/preview.ts";
+import { countParts, homeGroups, kindOf, totals, type NeedKind } from "../../lib/homeStatus.ts";
+import { HomeGroups } from "./Home.tsx";
 import { askSession, waitAnswer, archiveSession, closeSession, deleteSession, harnessLabel as hl, moveSession, reopenSession, setSessionProject, type Session } from "../../lib/sessions.ts";
 import { closeProject, createProject, pickable, useDocuments, useProjects, type Project } from "../../lib/projects.ts";
 import { dayLabel, generic, hm, names, shortDay, startMs, titleOf, useMeetings, whenOf, type MeetingRow } from "../../lib/meetings.ts";
@@ -12,7 +14,7 @@ import { QuickButtons, QuickReply, useQuickAnswer } from "./QuickAnswer.tsx";
 import { AskField, useContextMenu, type CtxItem } from "../ContextMenu.tsx";
 import type { AreaLook } from "../areas.ts";
 import { fileRef, fresh, upload } from "../../lib/attach.ts";
-import { askAndWait, type Attachment } from "../../lib/hermes.ts";
+import { askAndWait, useCommands, type Attachment } from "../../lib/hermes.ts";
 import { startSession } from "../data.ts";
 import { info } from "../eingang/store.ts";
 import { type IconName, Button, Composer, Dot, Field, Icon, IconButton, Logo, Menu, MenuItem, StatusLabel, Swatch, Toast, cx } from "../ui.tsx";
@@ -110,11 +112,12 @@ export function Bereich({ area, areas, sessions, agent, fromEingang, onSession, 
   const fp = projects.find((p) => p.id === filter);
   const projectName = (id: string | null | undefined) => (id ? (projects.find((p) => p.id === id)?.name ?? null) : null);
   // Main session → orchestrator → worker: a session another one started (a T3 run) sits under its parent,
-  // not in the lists itself. Only a child that waits for a decision also shows up top, since that is Alex's.
+  // not in the lists itself. A child that waits makes its parent "braucht dich" (lib/homeStatus.ts), so the
+  // decision shows up top under that parent.
   const byId = new Map(sessions.map((s) => [s.id, s]));
-  // A side question (/btw, a T3 side chat) always sits under its session and never "needs" Alex; a /branch copy is
-  // a session of its own.
-  const nested = (s: Session) => !!s.parent && !s.branch && !!byId.get(s.parent) && !byId.get(s.parent)!.archived && (s.side || s.state !== "waiting");
+  // A side question (/btw, a T3 side chat) and a worker always sit under their session; a /branch copy is a
+  // session of its own. A waiting worker makes its parent "braucht dich" (lib/homeStatus.ts).
+  const nested = (s: Session) => !!s.parent && !s.branch && !!byId.get(s.parent) && !byId.get(s.parent)!.archived;
   const kidsOf = (id: string) => sessions.filter((k) => k.parent === id && !k.branch && !k.archived).sort((a, b) => a.createdAt - b.createdAt);
   const known = new Set(projects.map((p) => p.id));
   const projOf = (s: Session) => (s.project && (known.has(s.project) || !pj) ? s.project : null);
@@ -122,18 +125,25 @@ export function Bereich({ area, areas, sessions, agent, fromEingang, onSession, 
   const all = sessions.filter((s) => (s.area ?? "") === area.id && !nested(s) && inScope(s));
   const mine = all.filter((s) => !s.archived);
   const archived = all.filter((s) => s.archived);
-  // A session that answered waits for Alex just like one that asks: it stays up top until he closes it.
-  // Jeff's own page is the overview: there everything that waits for Alex shows, from every Bereich.
-  const waits = (s: Session) => s.state === "waiting" || s.state === "replied";
+  // "Braucht dich" only for what really waits for Alex (lib/homeStatus.ts): a question, an approval, a fresh
+  // failure, or a child that waits. A plain answer (replied) is "neu", never "braucht dich": it sits with the
+  // running ones in its project. Jeff's own page groups everything by Bereich (Home.tsx).
+  const kindHere = (s: Session) => kindOf(s, kidsOf(s.id));
+  const needOf = (s: Session) => { const k = kindHere(s); return k.k === "need" ? k.need : undefined; };
+  const waits = (s: Session) => kindHere(s).k === "need";
+  const lively = (s: Session) => ["neu", "run"].includes(kindOf(s, kidsOf(s.id)).k);
   const need = overview ? sessions.filter((s) => !s.archived && waits(s) && !nested(s)).sort((a, b) => activeOf(b) - activeOf(a)) : mine.filter(waits).sort((a, b) => activeOf(b) - activeOf(a));
   const areaOfS = (s: Session) => (overview && s.area ? areas.find((a) => a.id === s.area) : undefined);
-  const run = mine.filter((s) => s.state === "running" || s.state === "idle").sort((a, b) => activeOf(b) - activeOf(a));
-  const done = mine.filter((s) => s.state === "done" || s.state === "failed");
+  const run = (overview ? sessions.filter((s) => !s.archived && !nested(s) && !waits(s) && lively(s)) : mine.filter((s) => !waits(s) && (s.state === "running" || s.state === "idle" || s.state === "replied"))).sort((a, b) => activeOf(b) - activeOf(a));
+  const done = mine.filter((s) => !waits(s) && (s.state === "done" || s.state === "failed"));
+  const home = overview ? homeGroups(sessions, areas.filter((a) => a.id !== "")) : [];
   const menu = (s: Session) => sessionMenu(s, { areas, projects: s.area === area.id ? projects : undefined, canAdd: s.area === area.id && !!pj?.vault, onOpen: () => onSession(s.id), onBuzz: onBuzz && (() => onBuzz(s)) });
   // Children that work under a session shown here (in "Braucht dich" or "Läuft") count as running too.
   const busyKids = [...new Set([...need, ...run].flatMap((s) => kidsOf(s.id)))].filter((k) => k.state === "running" && nested(k));
   const nRun = run.length + busyKids.length;
-  const sub = !mine.length && !need.length && !nRun ? `${agent} · Hier läuft gerade nichts` : `${agent} · ${nRun} ${nRun === 1 ? "Session läuft" : "Sessions laufen"}${need.length ? `, ${need.length} ${need.length === 1 ? "braucht" : "brauchen"} dich` : ""}`;
+  const tot = totals(home);
+  const homeSub = countParts({ ...tot, need: tot.need + tot.blocked, blocked: 0 }).map((p) => p.text).join(" · ") || "Alles ruhig";
+  const sub = overview ? homeSub : !mine.length && !need.length && !nRun ? `${agent} · Hier läuft gerade nichts` : `${agent} · ${nRun} ${nRun === 1 ? "Session läuft" : "Sessions laufen"}${need.length ? `, ${need.length} ${need.length === 1 ? "braucht" : "brauchen"} dich` : ""}`;
   const scoped = meetings.filter((m) => !filter || m.project === filter).sort(meetingOrder);
   // The project list: every open project of the Bereich, then "Ohne Projekt"; the most recently active first.
   // Sessions only: meetings sit in the context column and the meeting view, never as rows or in counts here.
@@ -212,6 +222,11 @@ export function Bereich({ area, areas, sessions, agent, fromEingang, onSession, 
   // Jeff's page the repo picks the Bereich (one repo belongs to one Bereich, so nothing is offered twice).
   const t3Areas = areas.filter((a) => a.repo);
   const [t3, setT3] = useState<string | null>(null); // the Bereich whose repo a T3 session works in
+  // The slash menu of the start composer: Hermes' commands (a new session starts on the default profile), and
+  // Jeff's own /t3 where a repo is there for it. With T3 picked there is no menu: T3 offers no commands.
+  const hermesCommands = useCommands("default");
+  const canT3 = overview ? t3Areas.length === 1 : !!area.repo;
+  const startCommands = hermesCommands && canT3 ? [{ name: "t3", desc: "Den Auftrag in T3 Code starten" }, ...hermesCommands] : hermesCommands;
   const [pick, setPick] = useState<string | null>(null); // the project of the next session
   useEffect(() => setPick(filter), [filter, area.id]);
   // Files for the new session: uploaded to mini1 right away (any size), named by path in the first message.
@@ -289,7 +304,7 @@ export function Bereich({ area, areas, sessions, agent, fromEingang, onSession, 
             )}
             {!compact && overview && <Where s={s} area={areaOfS(s)} />}
             {!compact && !overview && <span className="rd-t3slot">{isT3(s) && <span className="rd-t3b" data-tip={s.where ? `T3 Code · ${s.where}` : "T3 Code"}>T3</span>}</span>}
-            <StatusLabel state={s.state} compact={compact} />
+            <StatusLabel state={s.state} compact={compact} need={needOf(s)} />
             <span className="rd-ntime" title={fullTime(activeOf(s))}>
               {since(activeOf(s))}
             </span>
@@ -358,22 +373,24 @@ export function Bereich({ area, areas, sessions, agent, fromEingang, onSession, 
           <h1 className="rd-h1">{area.name}</h1>
         </div>
       )}
-      <p style={{ fontSize: 13, color: "var(--ink3)", marginTop: 8 }}>{sub}</p>
-      <div className="rd-bscroll">
-      {need.length > 0 && !narrow && (
+      <p className={overview && !narrow ? "jh-sub" : undefined} style={{ fontSize: 13, color: "var(--ink3)", marginTop: 8 }}>{sub}</p>
+      <div className={"rd-bscroll" + (overview && !narrow ? " jh-scroll" : "")}>
+      {need.length > 0 && !narrow && !overview && (
         <div className="rd-need">
           <span className="rd-lbl" style={{ paddingBottom: 4 }}>
             Braucht dich
           </span>
           {need.map((x) => (
             <Fragment key={x.id}>
-              <NeedRow s={x} agent={agent} area={overview && x.area ? areas.find((a) => a.id === x.area) : undefined} project={filter ? null : projectName(projOf(x))} onOpen={() => onSession(x.id)} onMenu={(e) => ctx.show(e, menu(x))} />
+              <NeedRow s={x} need={needOf(x)} agent={agent} area={overview && x.area ? areas.find((a) => a.id === x.area) : undefined} project={filter ? null : projectName(projOf(x))} onOpen={() => onSession(x.id)} onMenu={(e) => ctx.show(e, menu(x))} />
               <Kids kids={kidsOf(x.id)} open={open} onOpen={onSession} onMenu={(e, k) => ctx.show(e, menu(k))} />
             </Fragment>
           ))}
         </div>
       )}
-      {overview ? (
+      {overview && !narrow ? (
+        <HomeGroups groups={home} open={open} onOpen={onSession} onMenu={(e, s) => ctx.show(e, menu(s))} onArea={(id) => (location.hash = `bereich:${id}`)} />
+      ) : overview ? (
         <div className="rd-col" style={{ marginTop: 32 }}>
           {!narrow && (
             <span className="rd-lbl" style={{ paddingBottom: 4 }}>
@@ -504,6 +521,7 @@ export function Bereich({ area, areas, sessions, agent, fromEingang, onSession, 
         onChange={(v) => (setText(v), !t3 && /^\/t3\s/i.test(v) && (overview ? t3Areas.length === 1 : !!area.repo) && (setT3(overview ? t3Areas[0].id : area.id), setText(v.replace(/^\/t3\s/i, ""))))}
         multiline
         onSend={(t) => void start(t)}
+        commands={t3 ? null : startCommands}
         live={overview ? { ask: liveAsk, context: "Jeffs Hauptsession" } : undefined}
         attach={() => fileIn.current?.click()}
         onFiles={addFiles}
@@ -738,7 +756,7 @@ function Kids({ kids, open, narrow, onOpen, onMenu }: { kids: Session[]; open?: 
 }
 
 /** One session that waits for Alex, in one dense row: dot, title, what it wants, and the quick actions. */
-function NeedRow({ s, agent, area, project, onOpen, onMenu }: { s: Session; agent: string; area?: AreaLook; project?: string | null; onOpen: () => void; onMenu: (e: React.MouseEvent) => void }) {
+function NeedRow({ s, need, agent, area, project, onOpen, onMenu }: { s: Session; need?: NeedKind; agent: string; area?: AreaLook; project?: string | null; onOpen: () => void; onMenu: (e: React.MouseEvent) => void }) {
   const q = useQuickAnswer(s);
   const text = cleanPreview(s.preview) || (s.state === "replied" ? `${agent} hat geantwortet.` : "Wartet auf deine Antwort.");
   // A decision (approve, choices) stays in sight; a plain "Antworten" only shows on hover, in place of the time.
@@ -751,7 +769,7 @@ function NeedRow({ s, agent, area, project, onOpen, onMenu }: { s: Session; agen
           <span className="rd-tr rd-ntext">{text}</span>
         </button>
         <Where s={s} area={area} project={project} />
-        <StatusLabel state={s.state} approval={!!q.approval} />
+        <StatusLabel state={s.state} approval={!!q.approval} need={need} />
         <span className={"rd-ntime" + (quiet ? " hov" : "")} title={fullTime(activeOf(s))}>
           {since(activeOf(s))}
         </span>

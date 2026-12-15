@@ -348,13 +348,25 @@ extension View {
 
 // MARK: - Faces
 
-/// Jeff's face as a still: a snapshot of the 3D Jeff (the same figure as the live one, light and dark). For
-/// lists, chips and message avatars, where many figures would be too much; the head and the working line use
-/// the live JeffAvatar.
+/// Jeff's real face as a still: a black circle with two white eyes (no chef's hat; standing iOS rule). For the
+/// tab, the pill, lists, chips and message avatars; the head and the working line use the live JeffAvatar.
+/// In dark mode a faint ring keeps the black circle off the black ground.
 struct JeffFace: View {
   var size: CGFloat = 24
+  @Environment(\.colorScheme) private var scheme
   var body: some View {
-    Image("JeffFace").resizable().scaledToFit().frame(width: size, height: size).accessibilityHidden(true)
+    let d = size * 0.78
+    Circle().fill(Color(hex: "#111111"))
+      .overlay(Circle().strokeBorder(Color.white.opacity(scheme == .dark ? 0.22 : 0), lineWidth: max(1, d * 0.04)))
+      .overlay {
+        HStack(spacing: d * 0.16) {
+          Capsule().fill(.white).frame(width: d * 0.13, height: d * 0.3)
+          Capsule().fill(.white).frame(width: d * 0.13, height: d * 0.3)
+        }
+      }
+      .frame(width: d, height: d)
+      .frame(width: size, height: size)
+      .accessibilityHidden(true)
   }
 }
 
