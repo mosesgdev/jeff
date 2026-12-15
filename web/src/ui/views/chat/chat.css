@@ -768,3 +768,35 @@
   position: absolute;
   inset: -9px;
 }
+
+/* a slash command's answer (/usage, /compact …): a calm block in the transcript, the command above it */
+.rd .rd-cmdnote {
+  align-self: stretch;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 12px;
+  border-radius: var(--r-card);
+  background: var(--soft);
+  font-size: var(--t-meta);
+  line-height: 1.5;
+  color: var(--ink2);
+  overflow-wrap: anywhere;
+}
+.rd .rd-cmdnote-c {
+  font-family: var(--f-mono);
+  font-size: 11.5px;
+  color: var(--ink3);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.rd .rd-cmdnote-t {
+  white-space: pre-wrap;
+}
+.rd .rd-cmdnote.pending .rd-cmdnote-t {
+  color: var(--ink4);
+}
+.rd .rd-cmdnote.bad .rd-cmdnote-t {
+  color: var(--red);
+}

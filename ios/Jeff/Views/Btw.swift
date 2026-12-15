@@ -5,12 +5,11 @@
 // side question stays as a row under its session ("btw") and opens from there again, as this sheet.
 import SwiftUI
 
-struct SlashCommand: Hashable, Sendable {
-  let cmd: String
-  let hint: String
+extension SlashCommand {
+  /// Jeff's own commands in a session's composer (Core/Slash.swift has the menu).
   static let session = [
-    SlashCommand(cmd: "/btw", hint: "Nebenfrage: eigene Session daneben, kennt diesen Verlauf, schreibt nicht hinein"),
-    SlashCommand(cmd: "/branch", hint: "Abzweigen: ganze Session kopieren und dort dauerhaft weiterarbeiten"),
+    SlashCommand(name: "btw", desc: "Nebenfrage: eigene Session daneben, kennt diesen Verlauf, schreibt nicht hinein"),
+    SlashCommand(name: "branch", desc: "Abzweigen: ganze Session kopieren und dort dauerhaft weiterarbeiten"),
   ]
   /// "/btw Frage" → ("btw", "Frage"); nil for anything else.
   static func parse(_ text: String) -> (cmd: String, rest: String)? {
@@ -23,40 +22,6 @@ struct SlashCommand: Hashable, Sendable {
       }
     }
     return nil
-  }
-}
-
-/// The menu over a composer while its text is "/" and the start of a command.
-struct SlashMenu: View {
-  let commands: [SlashCommand]
-  @Binding var text: String
-  private var hits: [SlashCommand] {
-    guard text.hasPrefix("/"), !text.contains(where: \.isWhitespace) else { return [] }
-    return commands.filter { $0.cmd.hasPrefix(text.lowercased()) }
-  }
-  var body: some View {
-    if !hits.isEmpty {
-      VStack(alignment: .leading, spacing: 2) {
-        ForEach(Array(hits.enumerated()), id: \.element) { i, c in
-          Button { text = c.cmd + " " } label: {
-            HStack(alignment: .firstTextBaseline, spacing: 12) {
-              Text(c.cmd).font(.system(.subheadline, design: .monospaced)).foregroundStyle(T.ink).frame(minWidth: 64, alignment: .leading)
-              Text(c.hint).font(T.meta).foregroundStyle(T.ink2).multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading)
-            }
-            .padding(.horizontal, 10).padding(.vertical, 8)
-            .background(i == 0 ? T.chip.opacity(0.7) : .clear, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-            .contentShape(Rectangle())
-          }
-          .buttonStyle(.plain)
-          .accessibilityLabel("\(c.cmd): \(c.hint)")
-        }
-      }
-      .padding(6)
-      .background(T.surface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-      .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(T.ink.opacity(0.08), lineWidth: 1))
-      .shadow(color: .black.opacity(0.12), radius: 10, y: 3)
-      .transition(.opacity)
-    }
   }
 }
 

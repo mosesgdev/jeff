@@ -99,7 +99,7 @@ The terminal opens on the machine the session runs on (T3 → MacBook, Hermes �
 works in (`views/SessionPane.tsx`, `server/term`).
 
 **Nebenfrage (/btw) und Abzweigen (/branch) (Alex, 15 Dec).** Typing `/` (or `/b`) at the start of a session's
-composer opens the slash menu above the field (`Composer` `slash`, `ui.tsx`; Bauteile "Slash-Menü"): `/btw` "Nebenfrage:
+composer opens the slash menu above the field (`Composer` `commands`, `ui.tsx`; Bauteile "Slash-Menü"): `/btw` "Nebenfrage:
 eigene Session daneben, kennt diesen Verlauf, schreibt nicht hinein" and `/branch` "Abzweigen: ganze Session kopieren und
 dort dauerhaft weiterarbeiten". A card on `--raise`, 1px `--line`, radius 12, `--card-shadow`; the command in
 `var(--f-mono)` `--ink`, the hint in `--ink2`; the active row on `--sel`. Arrows choose, Enter or Tab takes one, Esc
@@ -115,7 +115,15 @@ answer as a quote into the session's composer (the quote cards of the "Zitieren"
 pane. `/btw` without words opens the pane empty with the focus in its composer; a refusal (Hermes or T3 not reachable)
 is said in the pane and the question stays in its field. The side question stays a child row under its session
 (`rd-kid` with the `btw` mark, as T3's side chats), and a click opens it again in the pane. `/branch` makes a full copy
-as a session of its own and opens it on the stage. **iPhone:** the same slash menu over the composer (a tap takes a
+as a session of its own and opens it on the stage. **Hermes' own commands (Alex, 15 Dec)** follow in the same menu,
+from the session profile's gateway (`commands.catalog` through `GET /api/hermes/commands`, filtered to what works in
+Jeff: no terminal, messenger or Desktop-only commands), skills last with a quiet `Skill` mark; about eight rows show,
+the rest scroll, a long description ends in an ellipsis. The Bereich's start composer offers them too (and Jeff's `/t3`
+where a repo is set); T3 sessions get only `/btw` and `/branch`; Buzz, mail and WhatsApp have no menu. A sent command
+runs like in Hermes Desktop (`lib/slash.ts`): a skill or `/goal` starts a normal turn (the transcript shows the typed
+line), a pure command (`/usage`, `/compact`, `/model`) answers a calm block in the transcript (`.rd-cmdnote`: the
+command in mono `--ink3`, the answer in `--ink2` on `--soft`, radius 12; red when refused), an unknown command says
+so there and nothing goes to the model. **iPhone:** the same slash menu over the composer (a tap takes a
 command); `/btw` opens the side question as a sheet (head `btw`, title, ✕; the grey line; the chat; the same two
 buttons), Übernehmen puts "Aus Nebenfrage „<Titel>“:" and the answer as a `> ` quote into the session's composer; its
 row in the lists carries `btw`, and opening that row shows its session with the sheet.

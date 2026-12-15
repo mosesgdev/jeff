@@ -6,7 +6,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { get, shell } from "../../lib/api.ts";
 import { attach, fresh, INLINE_BYTES, upload } from "../../lib/attach.ts";
 import { sizeLabel } from "../../lib/fileref.ts";
-import { answer, askAndWait, mediaUrl, sendChat, stopChat, useChat, type Attachment, type ChatMsg } from "../../lib/hermes.ts";
+import { answer, askAndWait, mediaUrl, sendChat, stopChat, useChat, useCommands, type Attachment, type ChatMsg } from "../../lib/hermes.ts";
 import { askSession, branchSession, closeSession, reopenSession, sendToSession, stopSession, type Session } from "../../lib/sessions.ts";
 import { btwQuestion, sideTitle } from "../../lib/btw.ts";
 import { addQuote, composerOf } from "../../lib/quotes.ts";
@@ -86,8 +86,8 @@ const MAX_FILES = 20;
 
 /** The session composer's commands (DESIGN.md "Nebenfrage (/btw) und Abzweigen (/branch)"). */
 const SLASH: SlashCommand[] = [
-  { cmd: "/btw", hint: "Nebenfrage: eigene Session daneben, kennt diesen Verlauf, schreibt nicht hinein" },
-  { cmd: "/branch", hint: "Abzweigen: ganze Session kopieren und dort dauerhaft weiterarbeiten" },
+  { name: "btw", desc: "Nebenfrage: eigene Session daneben, kennt diesen Verlauf, schreibt nicht hinein" },
+  { name: "branch", desc: "Abzweigen: ganze Session kopieren und dort dauerhaft weiterarbeiten" },
 ];
 const SLASH_RE = /^\/(btw|branch)(?=\s|$)\s*([\s\S]*)$/;
 
@@ -145,6 +145,8 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
   const hermes = s?.harness === "hermes";
   const t3 = isT3(s);
   const hermesChat = useChat(hermes ? s!.native : null, s?.profile);
+  // Hermes' slash commands of this session's profile (T3 offers none of its own).
+  const commands = useCommands(hermes ? (s?.profile ?? "default") : null);
   const t3s = useT3Session(t3 ? id : null);
   const chat = hermes ? hermesChat : (t3s?.chat ?? null);
   const t3Busy = t3 && (s?.state === "running" || t3s?.chat.state === "running");
@@ -251,6 +253,10 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
   const mode: JeffMode = waiting || replied ? "need" : running ? "work" : s?.state === "done" ? "done" : "idle";
   const run = (p: Promise<unknown>) => p.then(() => setErr("")).catch((e: Error) => setErr(e.message));
   const openClarify = chat?.questions.find((q) => q.kind === "clarify" && !q.choices?.length);
+  // One menu: Jeff's own /btw and /branch (Hermes and T3, not inside a side question), then Hermes' commands.
+  // None while a question waits for a typed answer.
+  const menuRows = [...(!btw && (hermes || t3) ? SLASH : []), ...(commands ?? [])];
+  const menu = openClarify || !menuRows.length ? null : menuRows;
 
   // /btw and /branch (the slash menu): a side question in the pane beside, or a full copy opened here.
   const [btwStart, setBtwStart] = useState<{ q: string; err?: string } | null>(null);
@@ -287,7 +293,7 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
     setText("");
     setAtts([]);
     if (hermes && openClarify && !files.length) return run(answer(s.native, openClarify, v));
-    if (hermes) return run(sendChat(s.native, v, files));
+    if (hermes) return run(sendChat(s.native, v, files).then((back) => typeof back === "string" && setText(back)));
     const q = t3s?.question;
     if (q && !files.length && (q.prompts?.length ?? q.questions.length) === 1) return run(respondT3(id, q.request, { [q.prompts?.[0]?.question ?? q.questions[0]]: v }));
     run(sendToSession(id, v, files.filter((f) => f.path).map((f) => ({ name: f.name, path: f.path!, size: f.size }))));
@@ -301,6 +307,13 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
   const lastMsg = msgs[msgs.length - 1];
   const lastAsk = lastMsg?.role === "assistant" && !peek && !running && !waiting && !t3s?.question ? choicesIn(lastMsg.text) : null;
   const lines = msgs.map((m, n) => {
+    if (m.role === "note" && m.cmd)
+      return (
+        <div key={n} className={"rd-cmdnote" + (m.bad ? " bad" : "") + (m.pending ? " pending" : "")} role="status">
+          <span className="rd-cmdnote-c">{m.cmd}</span>
+          <span className="rd-cmdnote-t">{m.pending ? "läuft …" : m.text}</span>
+        </div>
+      );
     if (m.role === "note") return <div key={n} className={"rd-note" + (m.bad ? " bad" : "")}>{m.text}</div>;
     if (m.role === "user")
       return (
@@ -496,7 +509,7 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
             lift
             multiline
             onSend={send}
-            slash={!btw && (hermes || t3) ? SLASH : undefined}
+            commands={menu}
             className="rd-scomp"
             attach={hermes || t3 ? () => file.current?.click() : undefined}
             onFiles={hermes || t3 ? addFiles : () => setErr("Diese Session nimmt keine Dateien an.")}

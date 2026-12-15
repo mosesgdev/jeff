@@ -1,5 +1,6 @@
 // Sessions are harness-neutral: a Hermes session and a T3 Code session look the same to the pages.
 // A harness is an adapter; nothing outside server/sessions/<harness>.ts may name harness types.
+import type { SlashResult } from "../../web/src/lib/slash.ts";
 
 /** running = works without Alex; waiting = needs him (question, approval); replied = a turn ended with an
  *  answer and the session waits for his next word; done = closed (by Alex, or the harness ended it);
@@ -79,12 +80,12 @@ export type SessionRecord = {
 /** base64 `data`, or the `path` of a file already streamed to /api/uploads (any size). */
 export type Upload = { name: string; mime: string; data: string; path?: string; size?: number };
 
-export type StartRequest = { area: string | null; title: string; prompt: string; files?: Upload[]; item?: string | null; folder?: string; worktree?: string; titleSource?: TitleSource; thread?: { community: string; channel: string; root: string } | null; parent?: string | null; project?: string | null; meeting?: string | null };
+export type StartRequest = { area: string | null; title: string; prompt: string; /** Alex typed a slash command as the first message (run it, do not send it as text). */ slash?: boolean; files?: Upload[]; item?: string | null; folder?: string; worktree?: string; titleSource?: TitleSource; thread?: { community: string; channel: string; root: string } | null; parent?: string | null; project?: string | null; meeting?: string | null };
 
 export interface Harness {
   readonly id: string;
   /** Starts a session and its first turn; returns the native id. */
-  start(req: StartRequest, update: (native: string, patch: Partial<SessionRecord>) => void): Promise<{ native: string; profile?: string }>;
+  start(req: StartRequest, update: (native: string, patch: Partial<SessionRecord>) => void): Promise<{ native: string; profile?: string; slash?: SlashResult }>;
   send(native: string, text: string, area: string | null, files?: Upload[]): Promise<void>;
   stop(native: string): Promise<void>;
   /** Answers a waiting session: an approval (choice) or a question (text). */
@@ -93,6 +94,9 @@ export interface Harness {
   waitingFor?(native: string): "question" | "approval" | null;
   /** Alex renamed the session in Jeff: the harness keeps the name too, if it can. */
   rename?(native: string, title: string): Promise<void>;
+  /** Runs a slash command Alex typed (`/usage`, `/goal …`, a skill). A command that starts a turn runs like
+   *  a message; a pure command answers a line for the transcript and starts nothing. Hermes only. */
+  command?(native: string, text: string, area: string | null): Promise<SlashResult>;
   /** Whether the harness can be reached right now. */
   online(): boolean;
   /** The session's last stored turn, for reconciling turns the server did not see itself (Alex chatting

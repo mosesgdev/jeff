@@ -5,10 +5,13 @@ import Foundation
 import Observation
 
 struct ChatLine: Identifiable, Hashable, Sendable {
-  enum Role: String, Sendable { case me, jeff }
+  enum Role: String, Sendable { case me, jeff, note }
   let id: String
   let role: Role
   let text: String
+  /// note: the slash command it answers (`/usage`), and whether it was refused or failed.
+  var cmd: String? = nil
+  var bad = false
   /// Pictures sent with the message: server paths (/api/media?…) once stored, local bytes while pending.
   var images: [String] = []
   var local: [Data] = []
@@ -71,11 +74,11 @@ final class Chat {
 
   /// A session's turns (Hermes); nil when the harness has no transcript for the phone yet (T3).
   static func messages(_ id: String) async throws -> [ChatLine]? {
-    struct M: Decodable { let role: String; let text: String; let images: [String]?; let files: [String]?; let fileInfo: [ChatFile]? }
+    struct M: Decodable { let role: String; let text: String; let images: [String]?; let files: [String]?; let fileInfo: [ChatFile]?; let cmd: String?; let bad: Bool? }
     struct R: Decodable { let messages: [M]? }
     let r = try await API.get("/api/sessions/\(API.esc(id))/messages", as: R.self)
     return r.messages?.enumerated().map { i, m in
-      ChatLine(id: "\(id)#\(i)", role: m.role == "user" ? .me : .jeff, text: m.text, images: m.images ?? [], files: m.fileInfo ?? (m.files ?? []).map { ChatFile(name: $0) })
+      ChatLine(id: "\(id)#\(i)", role: m.role == "user" ? .me : m.role == "note" ? .note : .jeff, text: m.text, cmd: m.cmd, bad: m.bad ?? false, images: m.images ?? [], files: m.fileInfo ?? (m.files ?? []).map { ChatFile(name: $0) })
     }
   }
 
@@ -83,7 +86,9 @@ final class Chat {
     let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
     guard !t.isEmpty || !files.isEmpty else { return }
     sending = true; error = nil
-    lines.append(.pending(t, files))
+    // A slash command shows as its answer (a note from the server), not as a message of Alex's.
+    let command = files.isEmpty && Slash.isCommand(t)
+    if !command { lines.append(.pending(t, files)) }
     do {
       if let id = sessionId, let s = store.sessions.first(where: { $0.id == id }) {
         try await store.send(s, t, files: files)
@@ -97,6 +102,7 @@ final class Chat {
     } catch {
       self.error = error.localizedDescription
     }
+    if command { await reload() }
     sending = false
   }
 

@@ -12,7 +12,7 @@ import { QuickButtons, QuickReply, useQuickAnswer } from "./QuickAnswer.tsx";
 import { AskField, useContextMenu, type CtxItem } from "../ContextMenu.tsx";
 import type { AreaLook } from "../areas.ts";
 import { fileRef, fresh, upload } from "../../lib/attach.ts";
-import { askAndWait, type Attachment } from "../../lib/hermes.ts";
+import { askAndWait, useCommands, type Attachment } from "../../lib/hermes.ts";
 import { startSession } from "../data.ts";
 import { info } from "../eingang/store.ts";
 import { type IconName, Button, Composer, Dot, Field, Icon, IconButton, Logo, Menu, MenuItem, StatusLabel, Swatch, Toast, cx } from "../ui.tsx";
@@ -212,6 +212,11 @@ export function Bereich({ area, areas, sessions, agent, fromEingang, onSession, 
   // Jeff's page the repo picks the Bereich (one repo belongs to one Bereich, so nothing is offered twice).
   const t3Areas = areas.filter((a) => a.repo);
   const [t3, setT3] = useState<string | null>(null); // the Bereich whose repo a T3 session works in
+  // The slash menu of the start composer: Hermes' commands (a new session starts on the default profile), and
+  // Jeff's own /t3 where a repo is there for it. With T3 picked there is no menu: T3 offers no commands.
+  const hermesCommands = useCommands("default");
+  const canT3 = overview ? t3Areas.length === 1 : !!area.repo;
+  const startCommands = hermesCommands && canT3 ? [{ name: "t3", desc: "Den Auftrag in T3 Code starten" }, ...hermesCommands] : hermesCommands;
   const [pick, setPick] = useState<string | null>(null); // the project of the next session
   useEffect(() => setPick(filter), [filter, area.id]);
   // Files for the new session: uploaded to mini1 right away (any size), named by path in the first message.
@@ -504,6 +509,7 @@ export function Bereich({ area, areas, sessions, agent, fromEingang, onSession, 
         onChange={(v) => (setText(v), !t3 && /^\/t3\s/i.test(v) && (overview ? t3Areas.length === 1 : !!area.repo) && (setT3(overview ? t3Areas[0].id : area.id), setText(v.replace(/^\/t3\s/i, ""))))}
         multiline
         onSend={(t) => void start(t)}
+        commands={t3 ? null : startCommands}
         live={overview ? { ask: liveAsk, context: "Jeffs Hauptsession" } : undefined}
         attach={() => fileIn.current?.click()}
         onFiles={addFiles}
