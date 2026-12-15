@@ -160,8 +160,9 @@ struct SessionRow: View {
     let project = showProject ? store.project(session.area, session.project)?.name : nil
     let place = showArea ? (area?.label ?? "Jeff") : nil
     let line = showPreview ? (session.preview.flatMap { $0.isEmpty ? nil : oneLine($0, 120) }) : nil
-    let meta = [place, session.isT3 ? "T3" : nil, shortTime(session.updated)].compactMap { $0 }.joined(separator: " · ")
-    PlainRow(title: session.title, subtitle: line ?? meta, strong: session.needsYou || session.state == .running, tag: project, badge: session.isSide ? "btw" : nil) {
+    let meta = [place, session.isT3 ? "T3" : nil, shortTime(Date(timeIntervalSince1970: HomeStatus.activeOf(session) / 1000))].compactMap { $0 }.joined(separator: " · ")
+    let named = HomeStatus.btwTitle(session)
+    PlainRow(title: named.title, subtitle: line ?? meta, strong: session.needsYou || session.state == .running, tag: project, badge: named.btw ? "btw" : nil) {
       Group { if session.isT3 { T3Logo(size: 22) } else { JeffFace(size: 26) } }
         .accessibilityLabel(session.isT3 ? "T3 Code" : "Jeff")
     } trailing: {

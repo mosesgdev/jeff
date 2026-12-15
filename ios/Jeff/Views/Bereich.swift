@@ -49,14 +49,17 @@ struct BereichView: View {
     return parent.archived != true && (s.side == true || s.state != .waiting)
   }
   private func kids(_ id: String) -> [Session] {
-    store.sessions.filter { $0.parent == id && $0.branch != true && $0.archived != true && ($0.side == true || $0.state != .waiting) }.sorted { $0.updatedAt > $1.updatedAt }
+    store.sessions.filter { $0.parent == id && $0.branch != true && $0.archived != true && ($0.side == true || $0.state != .waiting) }.sorted { HomeStatus.activeOf($0) > HomeStatus.activeOf($1) }
   }
+  /// Newest activity first, a parent counting its children (DESIGN.md "Sessionliste: Ordnung").
+  private func lastOf(_ s: Session) -> Double { HomeStatus.lastActive(s, kids: kids(s.id)) }
+  private func newest(_ ss: [Session]) -> [Session] { ss.map { ($0, lastOf($0)) }.sorted { $0.1 > $1.1 }.map(\.0) }
   private var mine: [Session] { store.sessions.filter { $0.area == areaId && !nested($0) && inScope($0) } }
   private var live: [Session] { mine.filter { $0.archived != true } }
-  private var need: [Session] { live.filter(\.needsYou).sorted { $0.updatedAt > $1.updatedAt } }
-  private var run: [Session] { live.filter { !$0.needsYou && !$0.finished }.sorted { ($0.state == .running ? 0 : 1, -$0.updatedAt) < ($1.state == .running ? 0 : 1, -$1.updatedAt) } }
-  private var done: [Session] { live.filter(\.finished).sorted { $0.updatedAt > $1.updatedAt } }
-  private var archived: [Session] { mine.filter { $0.archived == true }.sorted { $0.updatedAt > $1.updatedAt } }
+  private var need: [Session] { newest(live.filter(\.needsYou)) }
+  private var run: [Session] { newest(live.filter { !$0.needsYou && !$0.finished }) }
+  private var done: [Session] { newest(live.filter(\.finished)) }
+  private var archived: [Session] { mine.filter { $0.archived == true }.sorted { HomeStatus.activeOf($0) > HomeStatus.activeOf($1) } }
   private var meetings: [MeetingRow] { store.meetings[areaId] ?? [] }
   /// Coming ones first (soonest on top), then the past (newest on top).
   private func ordered(_ ms: [MeetingRow]) -> [MeetingRow] {
@@ -99,15 +102,18 @@ struct BereichView: View {
   private func group(_ id: String?, name: String, updated: Double = 0, closed: Date? = nil) -> PGroup {
     let ss = run.filter { projOf($0) == id }
     let waiting = need.filter { projOf($0) == id }.count
-    let last = max(updated, ss.map(\.updatedAt).max() ?? 0)
+    // With sessions: their newest activity (a child's counts), never the folder's date; else the folder's date.
+    let last = ss.isEmpty ? updated : (ss.map(lastOf).max() ?? 0)
     return PGroup(id: id, name: name, sessions: ss, waits: waiting > 0, waiting: waiting, last: last, closed: closed)
   }
 
-  /// Open projects (most recently active first), then "Ohne Projekt"; and the closed ones, most recently closed first.
+  /// Open projects with sessions by their newest activity ("Ohne Projekt" among them), then those without a session
+  /// (most recently changed first); and the closed ones, most recently closed first.
   private var groups: (open: [PGroup], closed: [PGroup]) {
-    var open = projects.filter { $0.closed == nil }.map { group($0.id, name: $0.name, updated: $0.updated) }.sorted { $0.last > $1.last }
+    var open = projects.filter { $0.closed == nil }.map { group($0.id, name: $0.name, updated: $0.updated) }
     let rest = group(nil, name: "Ohne Projekt")
     if !rest.sessions.isEmpty || rest.waiting > 0 || open.isEmpty { open.append(rest) }
+    open.sort { a, b in a.sessions.isEmpty != b.sessions.isEmpty ? !a.sessions.isEmpty : a.last > b.last }
     let closed = projects.filter { $0.closed != nil }.sorted { ($0.closed ?? 0) > ($1.closed ?? 0) }
       .map { group($0.id, name: $0.name, updated: $0.updated, closed: $0.closedDate) }
     return (open, closed)

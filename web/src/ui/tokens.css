@@ -105,6 +105,7 @@ body.rd-on {
   --col-stat: 92px; /* status icon + word, left-aligned in its slot so every icon starts at one x */
   --col-t3: 30px; /* the T3 mark before the status, an empty slot for a Hermes session */
   --col-stat-c: 16px; /* status icon only (narrow list) */
+  --list-min: 280px; /* the narrow session list at its narrowest: titles keep >= 24 letters a line (Split.tsx) */
   --col-time: 52px; /* "gestern", "12 Min", "10.12." */
   --col-chev: 11px; /* side column: chevron slot after a count, also when empty */
 }

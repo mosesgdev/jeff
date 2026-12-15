@@ -6,6 +6,8 @@ import { cx } from "./ui.tsx";
 import { PANE_EVENT, dragDivider, saveWidth, savedWidth } from "./grip.ts";
 
 const LIST_W = "jeff-split-list";
+/** The list's narrowest width (tokens.css --list-min): titles keep at least 24 letters a line. */
+const LIST_MIN = 280;
 
 /** For the thread in the pane: is the list folded away, and how to pull it open again (the session's "Liste" button). */
 const SplitCtx = createContext<{ folded: boolean; unfold: () => void } | null>(null);
@@ -50,7 +52,7 @@ export function ThreadSplit({ list, pane, onClose, className }: { list: ReactNod
       (x) => {
         const raw = x - left;
         if (folded && raw > 120) setKeep(true);
-        w = Math.round(Math.max(240, Math.min(560, raw)));
+        w = Math.round(Math.max(LIST_MIN, Math.min(560, raw)));
         el.style.setProperty("--split-list", `${w}px`);
       },
       () => w && saveWidth(LIST_W, w),

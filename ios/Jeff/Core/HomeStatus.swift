@@ -41,6 +41,15 @@ enum HomeStatus {
   static func now() -> Double { Date().timeIntervalSince1970 * 1000 }
   static func changedAt(_ s: Session) -> Double { s.stateAt ?? s.updatedAt }
   static func activeOf(_ s: Session) -> Double { s.activeAt ?? s.stateAt ?? s.updatedAt }
+  /// The list order (web lib/sessionOrder.ts, DESIGN.md "Sessionliste: Ordnung"): a parent counts its children's
+  /// activity; main sessions and children newest first.
+  static func lastActive(_ s: Session, kids: [Session]) -> Double { max(activeOf(s), kids.map(activeOf).max() ?? 0) }
+  /// A side question: always the `btw` badge, never "/btw" in its title (a T3 child started with "/btw …").
+  static func btwTitle(_ s: Session) -> (btw: Bool, title: String) {
+    guard let r = s.title.range(of: #"^\s*/btw\b[:\s]*"#, options: [.regularExpression, .caseInsensitive]) else { return (s.isSide, s.title) }
+    let t = s.title[r.upperBound...].trimmingCharacters(in: .whitespaces)
+    return (true, t.isEmpty ? "Nebenfrage" : t)
+  }
   static func isNew(_ s: Session) -> Bool { s.state == .replied && (s.seenAt ?? 0) < changedAt(s) }
 
   static func own(_ s: Session, now: Double = now()) -> HomeKind {
@@ -90,7 +99,7 @@ enum HomeStatus {
     for s in sessions where s.archived != true && nested(s) { kidsOf[s.parent!, default: []].append(s) }
     var groups: [String: HomeGroup] = [:]
     for s in sessions where s.archived != true && !nested(s) {
-      let kids = (kidsOf[s.id] ?? []).sorted { ($0.createdAt ?? 0) < ($1.createdAt ?? 0) }
+      let kids = (kidsOf[s.id] ?? []).sorted { activeOf($0) > activeOf($1) }
       let k = kind(s, kids: kids, now: now)
       if k == .off { continue }
       let area = areas.first { $0.id == s.area }
@@ -107,7 +116,8 @@ enum HomeStatus {
       groups[id] = g
     }
     var list = groups.values.filter { $0.need + $0.blocked + $0.run + $0.neu > 0 }
-    for i in list.indices { list[i].rows.sort { ($0.kind.rank, -activeOf($0.session)) < ($1.kind.rank, -activeOf($1.session)) } }
+    let lastOf = { (s: Session) in lastActive(s, kids: kidsOf[s.id] ?? []) }
+    for i in list.indices { list[i].rows.sort { ($0.kind.rank, -lastOf($0.session)) < ($1.kind.rank, -lastOf($1.session)) } }
     return list.sorted { a, b in
       let wa = a.need + a.blocked > 0, wb = b.need + b.blocked > 0
       return wa != wb ? wa : a.last > b.last

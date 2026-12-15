@@ -12,7 +12,7 @@ import {
   Notification01Icon, PaintBoardIcon, PaperclipIcon, PencilEdit01Icon, PinIcon, PlayIcon, Refresh01Icon, ReplyIcon, Search01Icon,
   Settings01Icon, SidebarLeftIcon, SmileIcon, StopIcon, TerminalIcon, ThumbsDownIcon, ThumbsUpIcon, Tick02Icon, Ticket01Icon,
   UserMultipleIcon, WhatsappIcon, SidebarRightIcon, BrainIcon, Clock01Icon, MagicWand01Icon, UserGroupIcon,
-  MailReplyAll01Icon, ArrowTurnForwardIcon, PencilEdit02Icon, SparklesIcon, Upload01Icon, Image01Icon, MicOff01Icon, Call02Icon, HelpCircleIcon, CancelCircleIcon, CircleIcon, HandIcon,
+  MailReplyAll01Icon, ArrowTurnForwardIcon, PencilEdit02Icon, SparklesIcon, Upload01Icon, Image01Icon, MicOff01Icon, Call02Icon, HelpCircleIcon, CancelCircleIcon, CircleIcon, HandIcon, AlertCircleIcon,
 } from "@hugeicons/core-free-icons";
 import { liveStreams, record, startLive, stopLive, useLive } from "../lib/gptlive.ts";
 import { composerOf, dropOffer, editQuote, offerSender, quotesFor, replyToOffer, removeQuote, setDraft, takeOffer, takeQuotes, useOffer, useQuotes, withQuotes } from "../lib/quotes.ts";
@@ -92,6 +92,8 @@ export const ICON = {
   micOff: MicOff01Icon,
   help: HelpCircleIcon,
   xCircle: CancelCircleIcon,
+  /** Something broke (a failed session in the narrow list). */
+  alert: AlertCircleIcon,
   circle: CircleIcon,
   hand: HandIcon,
   /** A plain handset; the hang-up button turns it down (135°). */
@@ -190,6 +192,22 @@ export function StatusLabel({ state, approval, compact, need }: { state: RowStat
     <span className={cx("rd-stl", st.cls, compact && "c")} title={word} role={compact ? "img" : undefined} aria-label={compact ? word : undefined}>
       {state === "running" && !need ? <Spinner size={12} /> : <Icon name={hand ? "hand" : need === "blockiert" ? "xCircle" : st.icon} size={14} stroke={1.8} />}
       {!compact && word}
+    </span>
+  );
+}
+/** The narrow list's status mark beside a session (DESIGN.md "Sessionliste schmal"): only what is not settled.
+ *  Arbeitet = the turning ring, braucht dich (Frage, Freigabe, wartet, a waiting child) = the blue dot, failed
+ *  (also a fresh failure, "Blockiert") = a red "!". Fertig, Erledigt and Bereit show nothing: the row is quiet.
+ *  The word is its label and tooltip. Null when there is nothing to say. */
+export function RowMark({ state, need }: { state: RowState; need?: NeedKind }) {
+  const failed = need === "blockiert" || (!need && state === "failed");
+  const waits = !failed && (!!need || state === "waiting");
+  const runs = !failed && !waits && state === "running";
+  if (!failed && !waits && !runs) return null;
+  const word = failed ? "Fehlgeschlagen" : waits ? (need ? NEED_WORD[need] : "Braucht dich") : "arbeitet";
+  return (
+    <span className={cx("rd-rmark", failed && "err", waits && "need")} role="img" aria-label={word} title={word}>
+      {runs ? <Spinner size={12} /> : waits ? <Dot kind="b" /> : <Icon name="alert" size={14} stroke={1.8} />}
     </span>
   );
 }

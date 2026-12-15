@@ -891,7 +891,8 @@ body.shell-mac .rd .rd-rail .rd-rpill::after {
   overflow: hidden;
 }
 .rd .rd-split.open .rd-split-l {
-  flex: 0 0 var(--split-list, 340px);
+  /* never below --list-min, also for a width saved before that limit existed */
+  flex: 0 0 max(var(--list-min), var(--split-list, 340px));
 }
 .rd .rd-split-r {
   flex: 1;
