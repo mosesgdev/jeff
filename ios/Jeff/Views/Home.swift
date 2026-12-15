@@ -75,8 +75,10 @@ struct HomeView: View {
         groupsView
         allAreas
       }
-      .padding(.horizontal, T.pad).padding(.bottom, 24)
+      .padding(.horizontal, T.pad)
     }
+    // The last row stands clear above the glass tab bar and the plus (they float over the list).
+    .contentMargins(.bottom, 120, for: .scrollContent)
     .refreshable { await store.refresh() }
   }
 

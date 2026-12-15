@@ -174,13 +174,17 @@ drawn with `::before`, indented 14px. **Never a card per row**: separate row car
 touched and showed notches at the corners (Variante C, Alex 15 Dec). 26px between groups, 8px head to card. Row:
 min 44px, padding 0 14px, title `flex:1` with ellipsis (600 when it waits, else 500), **no preview text, no
 Bereich chip**. Status 96px (14px icon box + word) and time 72px (mono, tabular, right, `nowrap`) are fixed, so
-they line up across all groups. Order: braucht dich → läuft → neu; five rows, then "N weitere in <Bereich>"
+they line up across all groups. The counts ("3 laufen") are the rows that show that word, child rows included, so they match what Alex sees (web and
+iPhone). Order: braucht dich → läuft → neu; five rows, then "N weitere in <Bereich>"
 (13px, opens the Bereich page); a running row never hides in "weitere" while there is room. T3 children of a
-row (only waiting or running ones) sit under it, 36px, T3 mark at 30px, text from 54px, PR/branch meta 12px
-that gives way first, 12px from the status. Status words: blue dot + Freigabe / Frage / Blockiert / Braucht dich
+row (only waiting or running ones) sit under it, 36px, T3 mark at 30px, text from 54px. The title has priority:
+the PR/branch meta 12px gives way first (shrinks 1000:1), in a card under 680px only its first part ("PR #1990"),
+under 460px none; at least 12px from the status. Every cut is CSS ellipsis "…", never "..." built in code. Status words: blue dot + Freigabe / Frage / Blockiert / Braucht dich
 (only what really waits, PRODUCT.md §8), ring + "arbeitet" in `--ink2`, grey ✓ "Fertig" for a new answer. Text
 on the stage (time, counts, "weitere", Fertig) is `--ink2`: `--ink3` is under 4.5:1. Cards and composer share
-both edges; 32px below the last card and a soft fade over the composer. Hover `--hover` (background-color
+both edges; below the last card room the height of the composer (80px), so it scrolls up whole with its lower
+corners, a 48px fade toward the composer and a 12px one under the title. On the iPhone the list keeps 120pt
+below its last row, clear of the glass tab bar and the plus. Hover `--hover` (background-color
 150ms), focus ring inset (`outline-offset:-2px`) because the card clips. Empty: "Hier wartet gerade nichts."
 
 **One right edge for status, time and count in every row kind (rule; Alex, 15 Dec).** In a list (Braucht-dich

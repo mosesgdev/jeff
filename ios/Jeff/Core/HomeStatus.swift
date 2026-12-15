@@ -105,12 +105,16 @@ enum HomeStatus {
       let area = areas.first { $0.id == s.area }
       let id = area?.id ?? ""
       var g = groups[id] ?? HomeGroup(id: id, name: area?.label ?? "Ohne Bereich")
-      g.rows.append(HomeRow(session: s, kind: k, kids: kids.filter { own($0, now: now).rank <= 1 }))
-      switch k {
-      case .need(let n): if n == .blockiert { g.blocked += 1 } else { g.need += 1 }
-      case .run: g.run += 1
-      case .neu: g.neu += 1
-      default: break
+      let shown = kids.filter { own($0, now: now).rank <= 1 }
+      g.rows.append(HomeRow(session: s, kind: k, kids: shown))
+      // The counts are the rows that show the word, child rows included (as on the Mac).
+      for x in [k] + shown.map({ own($0, now: now) }) {
+        switch x {
+        case .need(let n): if n == .blockiert { g.blocked += 1 } else { g.need += 1 }
+        case .run: g.run += 1
+        case .neu: g.neu += 1
+        default: break
+        }
       }
       g.last = max(g.last, activeOf(s), kids.map(activeOf).max() ?? 0)
       groups[id] = g
