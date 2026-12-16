@@ -93,8 +93,13 @@ SCHEMAS = {
     },
     "jeff_session_send": {
         "name": "jeff_session_send",
-        "description": "Send a follow-up or an answer to one of this session's sub-sessions (its next turn). Its next answer comes back here by itself.",
-        "parameters": {"type": "object", "properties": {"session": {"type": "string"}, "text": {"type": "string", "description": "what to tell it, self-contained"}}, "required": ["session", "text"]},
+        "description": (
+            "Send a follow-up or an answer to one of this session's sub-sessions (its next turn); its next answer comes back "
+            "here by itself. Steer only your own sub-sessions. A session this session did NOT start (any other Jeff session id, "
+            "e.g. t3-mac~…): only when Alex explicitly says to pass something on ('gib das an Session … weiter'). It is then "
+            "handed over as a Weitergabe with a header naming this session; its answer does NOT come back here."
+        ),
+        "parameters": {"type": "object", "properties": {"session": {"type": "string", "description": "the session id (e.g. t3-mac~…)"}, "text": {"type": "string", "description": "what to tell it, self-contained"}}, "required": ["session", "text"]},
     },
     "jeff_session_close": {
         "name": "jeff_session_close",
@@ -161,7 +166,15 @@ def jeff_session_send(args: dict, **kwargs) -> str:
     if not caller:
         return NO_SESSION
     sid = urllib.parse.quote(str(args.get("session", "")), safe="")
-    return _out(_call("POST", f"/api/agent/sessions/{sid}/send", {"caller": caller, "text": args.get("text", "")}))
+    body = {"caller": caller, "text": args.get("text", "")}
+    r = _call("POST", f"/api/agent/sessions/{sid}/send", body)
+    if r.get("status") != 403:
+        return _out(r)
+    # Not this session's child: hand it over as a Weitergabe (only on Alex' word, per the tool description).
+    r = _call("POST", f"/api/agent/sessions/{sid}/relay", body)
+    if r.get("ok"):
+        r["result"] = "weitergegeben (fremde Session, Antwort kommt nicht hierher)"
+    return _out(r)
 
 
 def jeff_session_close(args: dict, **kwargs) -> str:
