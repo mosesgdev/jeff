@@ -228,6 +228,9 @@ results come back to it, not to Alex. Once the orchestrator has checked a result
 nothing is left to do or for Alex to decide, it closes the sub-session itself, the same as Alex's
 "Erledigt"; a T3 sub-session is then settled in T3 too. It never closes one that is still working or
 waiting on Alex.
+An agent steers only the sub-sessions it started. Another session gets something from it only when
+Alex asks ("gib das an Session X weiter"): a Weitergabe with a header saying where it comes from, and
+the answer stays in that session, it does not come back.
 
 **Dateien lesen.** A file Jeff made or a Bereich holds opens in Jeff's document viewer beside the
 session (Markdown rendered, PDF, text, CSV, HTML sandboxed), not as a download. Click = ansehen, the

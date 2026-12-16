@@ -39,6 +39,12 @@ function childOf(caller: string, id: string) {
   return { s, h };
 }
 
+/** What a relayed message looks like in the target session: a header with where it comes from, then the text. */
+export function relayText(callerTitle: string | undefined, text: string): string {
+  const from = callerTitle?.trim() ? `„${callerTitle.trim()}“` : "einer anderen Session";
+  return `[Weitergabe von Jeff aus ${from}]\n\n${text}`;
+}
+
 export function agentRoutes() {
   token();
   const r = (method: string, path: string, fn: Parameters<typeof route>[2]) => route(method, path, async (req, res) => (authorize(req), fn(req, res)));
@@ -80,6 +86,26 @@ export function agentRoutes() {
     if ((s.state === "running" || s.state === "waiting") && b.force !== true)
       throw new HttpError(409, s.state === "running" ? "Die Unter-Session arbeitet noch. Erst das Ergebnis abwarten (oder force: true, dann wird sie gestoppt)." : "Die Unter-Session wartet auf eine Frage oder Freigabe. Erst beantworten (oder force: true).");
     return brief(await closeSession(s.id, { note: typeof b.note === "string" ? b.note : undefined }));
+  });
+
+  /** Weitergabe: hand a message to a session the caller did not start, when Alex asks for it ("gib das an
+   *  Session X weiter"). Any existing, not archived session. The text arrives with a header naming the source;
+   *  no parent change, no report back: the target's answers never come to the caller. Steering (status,
+   *  close) stays with the parent. */
+  r("POST", "/api/agent/sessions/:id/relay", async (req) => {
+    const b = await req.body();
+    const caller = callerOf(b.caller);
+    const text = need(b.text, "text").trim();
+    if (!text) throw new HttpError(400, "text: empty");
+    const id = req.params.id;
+    const target = sessionList().find((x) => x.id === id);
+    if (!target) throw new HttpError(404, `Session ${id} gibt es in Jeff nicht. Die Session-Id prüfen (z. B. t3-mac~…).`);
+    if (target.archived) throw new HttpError(409, `Session „${target.title}“ ist archiviert; Weitergabe nicht möglich.`);
+    if (target.id === caller) throw new HttpError(400, "Das ist diese Session selbst.");
+    const { s, h } = byId(id);
+    await h.send(s.native, relayText(sessionList().find((x) => x.id === caller)?.title, text), s.area);
+    markRunning(s.id);
+    return { ok: true, relayed: true, id: s.id, title: s.title };
   });
 
   r("GET", "/api/agent/wa/chats", (req) => agentChats(req.query.get("q") ?? "", Number(req.query.get("limit") ?? 20) || 20));
