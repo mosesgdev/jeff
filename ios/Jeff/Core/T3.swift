@@ -6,10 +6,19 @@ import Observation
 
 struct T3Prompt: Decodable, Hashable, Sendable {
   struct Option: Decodable, Hashable, Sendable { let label: String; let description: String? }
+  /// T3's id for the question ("0", "1", …): since T3 0.0.45 answers are keyed by it. Older agents send none.
+  var id: String? = nil
   let question: String
   let header: String?
   let options: [Option]
   let multi: Bool?
+  /// The key T3 wants for this question's answer: its id, else its text.
+  var key: String { id ?? question }
+}
+
+/// T3's refusals in Jeff's words (web/src/lib/t3answer.ts is the twin).
+func t3ErrorText(_ m: String) -> String {
+  m.range(of: "answer each question", options: .caseInsensitive) != nil ? "Bitte jede Frage beantworten" : m
 }
 
 struct T3Item: Decodable, Identifiable, Hashable, Sendable {
@@ -178,9 +187,15 @@ final class T3Feed {
 
   func respond(_ answers: [String: String]) async throws {
     guard let q = question, let req = q.request else { return }
-    try await API.post("/api/sessions/\(API.esc(id))/respond", ["request": req, "answers": answers])
+    do {
+      try await API.post("/api/sessions/\(API.esc(id))/respond", ["request": req, "answers": answers])
+    } catch {
+      throw T3AnswerError(message: t3ErrorText(error.localizedDescription))
+    }
   }
 }
+
+struct T3AnswerError: LocalizedError { let message: String; var errorDescription: String? { message } }
 
 func oneLine(_ s: String?, _ max: Int = 140) -> String {
   String((s ?? "").split(whereSeparator: \.isWhitespace).joined(separator: " ").prefix(max))

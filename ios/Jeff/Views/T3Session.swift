@@ -58,7 +58,7 @@ struct T3SessionView: View {
             WorkingLine(who: "T3", status: feed.runningTool?.name ?? (feed.blocks.last.map { if case .text = $0 { return "schreibt" } else { return nil } } ?? nil))
               .transition(.opacity)
           }
-          if let q = feed.question { T3QuestionCard(item: q) { a in act { try await feed.respond(a) } } }
+          if let q = feed.question { T3QuestionCard(item: q) { a in try await feed.respond(a) } }
           if let a = feed.approval { T3ApprovalCard(item: a) { allow in act { try await feed.approve(allow) } } }
           if let e = error ?? feed.error { Text(e).font(T.meta).foregroundStyle(T.red) }
           Color.clear.frame(height: 1).id("end")
@@ -75,7 +75,7 @@ struct T3SessionView: View {
         guard !t.isEmpty else { return }
         if let host, host.handle(t, parent: session, store: store) { text = ""; return }
         if let q = feed.question {
-          let key = q.prompts?.first?.question ?? q.questions?.first ?? "Antwort"
+          let key = q.prompts?.first?.key ?? q.questions?.first ?? "Antwort"
           act { try await feed.respond([key: t]); text = "" }
         } else {
           act { try await store.send(session, t); text = ""; sent.append(.pending(t, [])) }
@@ -238,11 +238,15 @@ struct StepRow: View {
   }
 }
 
-/// T3 asks: each question with its choices; a tap answers, the composer gives an own answer.
+/// T3 asks: each question with its choices; a tap answers (with several questions: once each has a pick), the
+/// composer gives an own answer. After sending the picks stay marked until the card goes; a refusal shows
+/// under the card in German and clears the picks, so a new tap sends again.
 struct T3QuestionCard: View {
   let item: T3Item
-  let answer: ([String: String]) -> Void
+  let answer: ([String: String]) async throws -> Void
   @State private var picked: [String: String] = [:]
+  @State private var sending = false
+  @State private var failure: String?
 
   private var prompts: [T3Prompt] {
     if let p = item.prompts, !p.isEmpty { return p }
@@ -252,30 +256,46 @@ struct T3QuestionCard: View {
   var body: some View {
     VStack(alignment: .leading, spacing: 14) {
       Text("Frage").font(T.rowTitle).foregroundStyle(T.blue)
-      ForEach(prompts, id: \.question) { p in
+      ForEach(prompts, id: \.key) { p in
         VStack(alignment: .leading, spacing: 8) {
           Text(p.question).font(T.body).foregroundStyle(T.ink)
           ForEach(p.options, id: \.label) { o in
             Button {
-              picked[p.question] = o.label
-              if picked.count == prompts.count { answer(picked) }
+              guard !sending else { return }
+              failure = nil
+              picked[p.key] = o.label
+              if prompts.allSatisfy({ picked[$0.key] != nil }) { send() }
             } label: {
               VStack(alignment: .leading, spacing: 2) {
                 Text(o.label).font(T.rowTitle).foregroundStyle(T.ink)
                 if let d = o.description, !d.isEmpty { Text(d).font(T.meta).foregroundStyle(T.ink2) }
               }
               .padding(12).frame(maxWidth: .infinity, alignment: .leading)
-              .background(picked[p.question] == o.label ? T.bluebg : T.surface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-              .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(picked[p.question] == o.label ? T.blue : .clear, lineWidth: 1.5))
+              .background(picked[p.key] == o.label ? T.bluebg : T.surface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+              .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(picked[p.key] == o.label ? T.blue : .clear, lineWidth: 1.5))
             }
             .buttonStyle(.plain)
           }
         }
       }
       if prompts.allSatisfy({ $0.options.isEmpty }) { Text("Antwort unten eingeben.").font(T.meta).foregroundStyle(T.ink2) }
+      else if prompts.count > 1 && !sending && failure == nil && picked.count < prompts.count { Text("Beantworte jede Frage").font(T.meta).foregroundStyle(T.ink2) }
+      if let failure { Text(failure).font(T.meta).foregroundStyle(T.red) }
     }
     .padding(16).frame(maxWidth: .infinity, alignment: .leading)
     .background(T.bluebg, in: RoundedRectangle(cornerRadius: T.bubbleRadius, style: .continuous))
+  }
+
+  private func send() {
+    let answers = picked
+    sending = true
+    Task {
+      do { try await answer(answers) } catch {
+        failure = error.localizedDescription
+        picked = [:]
+      }
+      sending = false
+    }
   }
 }
 

@@ -23,7 +23,7 @@ import { AgentTurn, SteerTag } from "./chat/Turn.tsx";
 import "./chat/chat.css";
 import { harnessLabel, isT3, sessionMenu } from "./Bereich.tsx";
 import { choicesIn, withoutChoices, type TextAsk } from "../../lib/choices.ts";
-import { unqueueT3, answerSecretT3, approveT3, respondT3, useT3Session, useT3Work, type SecretVault, type T3Question, type T3Secret } from "../../lib/t3.ts";
+import { unqueueT3, answerKey, answersFor, answerSecretT3, approveT3, respondT3, useT3Session, useT3Work, type SecretVault, type T3Question, type T3Secret } from "../../lib/t3.ts";
 import { useSessionAgents } from "../../lib/context.ts";
 import { SessionSide, T3Side, teamOf, type SessionFile, type TeamRow } from "./Side.tsx";
 import { SessionPane, usePanes } from "./SessionPane.tsx";
@@ -308,7 +308,7 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
     if (hermes && openClarify && !files.length) return run(answer(s.native, openClarify, v));
     if (hermes) return run(sendChat(s.native, v, files).then((back) => typeof back === "string" && setText(back)));
     const q = t3s?.question;
-    if (q && !files.length && (q.prompts?.length ?? q.questions.length) === 1) return run(respondT3(id, q.request, { [q.prompts?.[0]?.question ?? q.questions[0]]: v }));
+    if (q && !files.length && (q.prompts?.length ?? q.questions.length) === 1) return run(respondT3(id, q.request, { [answerKey(q.prompts?.[0], q.questions[0])]: v }));
     run(sendToSession(id, v, files.filter((f) => f.path).map((f) => ({ name: f.name, path: f.path!, size: f.size }))));
   };
   const stop = () => (hermes && s ? run(stopChat(s.native)) : run(stopSession(id)));
@@ -468,7 +468,7 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
               {lines}
               {btw && msgs[msgs.length - 1]?.role === "user" && (running || forkPending || live === "loading") && <p className="rd-btw-wait">Denkt nach …</p>}
               {s && !peek && chat?.questions.map((q) => <Ask key={q.id} q={q} sid={s.native} agent={agent} onErr={setErr} />)}
-              {t3s?.question && <T3Ask key={t3s.question.request} q={t3s.question} onAnswer={(a) => run(respondT3(id, t3s.question!.request, a))} />}
+              {t3s?.question && <T3Ask key={t3s.question.request} q={t3s.question} onAnswer={(a) => respondT3(id, t3s.question!.request, a).then(() => setErr(""))} />}
               {t3s?.secret && <T3SecretCard key={t3s.secret.id} q={t3s.secret} onAnswer={(a, v) => answerSecretT3(id, t3s.secret!.id, a, v).then((r) => (vaultNote(r.vault, v?.title, setErr), r))} />}
               {t3s?.approval && (
                 <div className="rd-t3ask">
@@ -668,11 +668,12 @@ function BtwPane({ id, parent, start, onAsk, view }: { id: string | null; parent
 }
 
 /** T3 asks Alex to decide: each question with the choices T3 offers, or his own words. */
-function T3Ask({ q, onAnswer }: { q: T3Question; onAnswer: (answers: Record<string, string>) => void }) {
+function T3Ask({ q, onAnswer }: { q: T3Question; onAnswer: (answers: Record<string, string>) => Promise<unknown> }) {
   const prompts = q.prompts?.length ? q.prompts : q.questions.map((question) => ({ question, options: [] as { label: string; description?: string }[], multi: false, header: undefined as string | undefined }));
   const [pick, setPick] = useState<Record<number, string[]>>({});
   const [own, setOwn] = useState<Record<number, string>>({});
   const [sent, setSent] = useState(false);
+  const [fail, setFail] = useState("");
   const answerOf = (i: number) => (own[i]?.trim() ? own[i].trim() : (pick[i] ?? []).join(", "));
   const ready = prompts.every((_, i) => answerOf(i));
   const toggle = (i: number, label: string, multi?: boolean) => {
@@ -683,9 +684,12 @@ function T3Ask({ q, onAnswer }: { q: T3Question; onAnswer: (answers: Record<stri
     });
   };
   const submit = () => {
-    if (!ready || sent) return;
+    const answers = answersFor(prompts, answerOf);
+    if (!answers || sent) return;
     setSent(true);
-    onAnswer(Object.fromEntries(prompts.map((p, i) => [p.question, answerOf(i)])));
+    setFail("");
+    // On a refusal the card opens again (the picks stay, so one tap more sends).
+    onAnswer(answers).catch((e: Error) => (setSent(false), setFail(e.message)));
   };
   return (
     <div className="rd-t3ask rd-t3q">
@@ -714,7 +718,8 @@ function T3Ask({ q, onAnswer }: { q: T3Question; onAnswer: (answers: Record<stri
         <Button variant="blue" icon="check" onClick={submit}>
           {sent ? "Gesendet" : "Antworten"}
         </Button>
-        {!ready && <span className="rd-i3" style={{ fontSize: 12 }}>{prompts.length > 1 ? "Beantworte jede Frage" : "Wähle eine Option oder schreib eine Antwort"}</span>}
+        {!ready && !fail && <span className="rd-i3" style={{ fontSize: 12 }}>{prompts.length > 1 ? "Beantworte jede Frage" : "Wähle eine Option oder schreib eine Antwort"}</span>}
+        {fail && <span role="alert" style={{ fontSize: 12, color: "var(--red)" }}>{fail}</span>}
       </div>
     </div>
   );

@@ -47,6 +47,8 @@ export interface SessionSummary {
 
 /** One question an agent asks, with the choices it offers (free text is always allowed). */
 export interface QuestionPrompt {
+  /** T3's id for the question: answers are keyed by it ("0", "1", …). */
+  id?: string;
   question: string;
   header?: string;
   options: { label: string; description?: string }[];

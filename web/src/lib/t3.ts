@@ -4,8 +4,10 @@
 import { useEffect, useMemo, useState } from "react";
 import { get, post } from "./api.ts";
 import type { Chat, ChatMsg, Part } from "./hermes.ts";
+import { t3ErrorText } from "./t3answer.ts";
+export { answerKey, answersFor, t3ErrorText } from "./t3answer.ts";
 
-export type T3Prompt = { question: string; header?: string; options: { label: string; description?: string }[]; multi?: boolean };
+export type T3Prompt = { id?: string; question: string; header?: string; options: { label: string; description?: string }[]; multi?: boolean };
 type T3State = "running" | "waiting" | "failed" | "done" | "idle";
 export type T3Summary = { id: string; host: string; title: string; state: T3State; project: { name: string; path: string } | null; cwd: string | null; branch: string | null; model?: string; link?: string; updatedAt: number; preview?: string; pending?: { session: string; request: string; kind: "approval" | "question" | "secret" } | null; children?: number };
 export type T3Item =
@@ -149,7 +151,9 @@ export function useT3Work(id: string | null, busy: boolean, tick: unknown): { ho
   return w;
 }
 
-export const respondT3 = (id: string, request: string, answers: Record<string, string>) => post(`/api/sessions/${encodeURIComponent(id)}/respond`, { request, answers });
+export const respondT3 = (id: string, request: string, answers: Record<string, string>) => post(`/api/sessions/${encodeURIComponent(id)}/respond`, { request, answers }).catch((e: Error) => {
+    throw new Error(t3ErrorText(e.message));
+  });
 export const approveT3 = (id: string, request: string, decision: "allow" | "deny") => post(`/api/sessions/${encodeURIComponent(id)}/approve`, { request, decision });
 /** A T3 secret card answered from Jeff: the value goes to T3's own secret store and is not kept anywhere here. */
 export type SecretVault = { title: string; note?: string; fields?: { name: string; label: string; secret?: boolean }[] };

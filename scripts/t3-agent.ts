@@ -266,7 +266,7 @@ function mediaFile(path: string): { file: string; type: string; size: number } |
 }
 
 /** One look at a thread's transcript: its last words and the question it waits on (snapshot, then off). */
-function digest(native: string): Promise<{ first: string | null; last: string | null; ask: { question: string; options: { label: string; description?: string }[]; multi?: boolean } | null; asks: number; secret: { label: string; reason: string } | null }> {
+function digest(native: string): Promise<{ first: string | null; last: string | null; ask: { id?: string; question: string; options: { label: string; description?: string }[]; multi?: boolean } | null; asks: number; secret: { label: string; reason: string } | null }> {
   return new Promise((ok) => {
     let off: (() => void) | null = null;
     const done = (v: Awaited<ReturnType<typeof digest>>) => (clearTimeout(t), off?.(), ok(v));

@@ -39,7 +39,7 @@ export type SessionRecord = {
    *  question (done, thumbs) stays with that one, and the next one comes in fresh. */
   stateAt?: number;
   /** T3: the open question with the choices T3 offers (the Eingang card shows them). */
-  ask?: { question: string; options: { label: string; description?: string; reply?: string }[]; groups?: { label: string; description?: string; reply?: string }[][]; multi?: boolean } | null;
+  ask?: { id?: string; question: string; options: { label: string; description?: string; reply?: string }[]; groups?: { label: string; description?: string; reply?: string }[][]; multi?: boolean } | null;
   /** Where it works, short: the repository's name, or "Kein Projekt" (T3's scratch folder). */
   where?: string;
   /** When the agent itself last did something (T3's own time). `updatedAt` moves with every refresh. */

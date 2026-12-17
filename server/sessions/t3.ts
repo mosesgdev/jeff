@@ -8,6 +8,7 @@ import { ROOT, type T3Host } from "../core/config.ts";
 import type { SecretAnswer, SessionAct } from "../../agent/types.ts";
 import { isPlaceholder } from "./titles.ts";
 import { btwFrame } from "../../web/src/lib/btw.ts";
+import { t3ErrorText } from "../../web/src/lib/t3answer.ts";
 import type { Harness, SessionRecord, SessionState, StartRequest, Upload } from "./types.ts";
 
 /** A T3 project folder, short: the repository's name; T3's scratch folder is "Kein Projekt". */
@@ -188,7 +189,8 @@ export class T3Harness implements Harness {
       const pr = w?.pr;
       if (pr) note = `PR #${pr.number} · ${pr.draft ? "Entwurf" : pr.state === "MERGED" ? "gemergt" : pr.state === "CLOSED" ? "geschlossen" : "offen"}${pr.checks ? ` · ${pr.checks === "pass" ? "Checks grün" : pr.checks === "fail" ? "Checks rot" : "Checks laufen"}` : ""}`;
       else if (w?.branch) note = `Branch ${w.branch}${w.files?.length ? ` · ${w.files.length} Dateien geändert` : ""}`;
-      if (d.ask?.question) this.asks.set(native, d.ask.question);
+      // T3 keys an answer by the question's id; an older agent sends none, then its text.
+      if (d.ask?.question) this.asks.set(native, d.ask.id ?? d.ask.question);
       else this.asks.delete(native);
       // A secret card: the Eingang says what T3 needs; the value itself is typed only in the session's card.
       const secret = d.secret ? `Braucht ein Secret: ${d.secret.label}${d.secret.reason ? ` · ${d.secret.reason}` : ""}`.slice(0, 400) : null;
@@ -262,13 +264,16 @@ export class T3Harness implements Harness {
     if (p?.kind === "secret") throw new Error("T3 wartet auf ein Secret: bitte in der Session-Karte eingeben");
     if (p?.kind === "approval" && a.choice) return void (await this.post("/approve", { id: native, request: p.request, decision: /^(allow|erlauben|ja|once|always)/i.test(a.choice) ? "allow" : "deny" }));
     const q = this.asks.get(native);
-    if (p?.kind === "question" && q && (a.choice || a.text)) return void (await this.post("/respond", { id: native, request: p.request, answers: { [q]: a.text || a.choice } }));
+    if (p?.kind === "question" && q && (a.choice || a.text)) return void (await this.respond(native, p.request, { [q]: (a.text || a.choice)! }));
     await this.post("/send", { id: native, text: a.text ?? a.choice ?? "" });
   }
 
-  /** A T3 question answered from Jeff: question text -> chosen label(s) or own words. */
+  /** A T3 question answered from Jeff: question id (or, from older clients, its text) -> chosen label(s) or
+   *  own words. The agent maps a text key to the id. */
   async respond(native: string, request: string, answers: Record<string, string>) {
-    await this.post("/respond", { id: native, request, answers });
+    await this.post("/respond", { id: native, request, answers }).catch((e: Error) => {
+      throw new Error(t3ErrorText(e.message));
+    });
   }
 
   /** Withdraws a message still waiting in the thread's queue. */

@@ -38,6 +38,37 @@ const POLL_MS = 5000;
 const ms = (iso: unknown) => (typeof iso === "string" ? Date.parse(iso) || 0 : 0);
 const short = (s: string, n = 160) => (s.length > n ? s.slice(0, n - 1).trimEnd() + "…" : s);
 
+/** T3's questions as Jeff shows them. Each keeps T3's own id (since T3 0.0.45 answers are keyed by it,
+ *  e.g. "0"); a question without one gets its position, as T3 numbers them. */
+export function questionPrompts(qs: Json[]) {
+  return (qs ?? []).map((q: Json, index: number) => ({
+    id: String(q?.id ?? index),
+    question: String(q?.question ?? q?.text ?? q?.header ?? ""),
+    header: q?.header ? String(q.header) : undefined,
+    multi: !!q?.multiSelect,
+    options: ((q?.options ?? []) as Json[]).map((o) => ({ label: String(o?.label ?? o), description: o?.description ? String(o.description) : undefined })),
+  }));
+}
+
+/** Answers keyed the way T3 wants them: by question id. A key that is a question's text (older Jeff clients,
+ *  installed iPhone builds) becomes that question's id. Questions unknown: keys go by position ("0", "1", …). */
+export function keyAnswers(qs: Json[] | null | undefined, answers: Record<string, string>): Record<string, string> {
+  const ps = questionPrompts(qs ?? []);
+  const out: Record<string, string> = {};
+  Object.entries(answers).forEach(([k, v], i) => {
+    const hit = ps.find((p) => p.id === k) ?? ps.find((p) => p.question === k) ?? ps.find((p) => p.question.trim() === k.trim() || p.header === k);
+    out[hit ? hit.id : ps.length ? k : /^\d+$/.test(k) ? k : String(i)] = v;
+  });
+  return out;
+}
+
+/** T3's refusals in Jeff's words. */
+export function t3Error(e: unknown): Error {
+  const m = (e as Error)?.message ?? String(e);
+  if (/answer each question/i.test(m)) return new Error("Bitte jede Frage beantworten");
+  return e instanceof Error ? e : new Error(m);
+}
+
 export function t3Adapter(opts: T3Options = {}): SessionAdapter {
   const id = opts.id ?? "t3";
   const host = opts.host ?? hostname().replace(/\.local$/, "");
@@ -312,6 +343,38 @@ export function t3Adapter(opts: T3Options = {}): SessionAdapter {
     return rows;
   }
 
+  // ---- the questions behind each request (to key answers by T3's question ids) ----
+  const asked = new Map<string, Json[]>();
+  function remember(request: string, qs: Json[]) {
+    asked.delete(request);
+    asked.set(request, qs);
+    if (asked.size > 200) asked.delete(asked.keys().next().value!);
+  }
+  /** One look at the thread for a request's questions, when no follow has seen them yet. */
+  function questionsOf(native: string, request: string): Promise<Json[] | null> {
+    if (!open) return Promise.resolve(null);
+    return new Promise((ok) => {
+      let off: (() => void) | null = null;
+      let fin = false;
+      const done = (v: Json[] | null) => {
+        if (fin) return;
+        fin = true;
+        clearTimeout(t);
+        queueMicrotask(() => off?.());
+        ok(v);
+      };
+      const t = setTimeout(() => done(null), 5000);
+      off = stream("orchestration.subscribeThread", { threadId: native, acceptBoundedSnapshot: true }, (v) => {
+        if (v.kind !== "snapshot") return;
+        const p = v.projection;
+        const it = (p.visibleTurnItems ?? []).map((r: Json) => r.item).find((i: Json) => i?.type === "user_input_request" && i.requestId === request);
+        const qs = (it?.questions ?? (p.runtimeRequests ?? []).find((r: Json) => r.id === request)?.questions ?? null) as Json[] | null;
+        if (qs?.length) remember(request, qs);
+        done(qs?.length ? qs : null);
+      });
+    });
+  }
+
   // ---- one thread's transcript ----
   function toItem(i: Json, requests: Map<string, Json>): SessionItem | null {
     const at = ms(i.startedAt) || ms(i.updatedAt);
@@ -347,7 +410,8 @@ export function t3Adapter(opts: T3Options = {}): SessionAdapter {
       case "user_input_request": {
         const r = requests.get(i.requestId);
         const qs = (i.questions ?? []) as Json[];
-        const prompts = qs.map((q) => ({ question: String(q.question ?? q.text ?? q.header ?? ""), header: q.header ? String(q.header) : undefined, multi: !!q.multiSelect, options: ((q.options ?? []) as Json[]).map((o) => ({ label: String(o.label ?? o), description: o.description ? String(o.description) : undefined })) }));
+        if (i.requestId && qs.length) remember(i.requestId, qs);
+        const prompts = questionPrompts(qs);
         return { id: i.id, kind: "question", request: i.requestId, questions: prompts.map((p) => p.question), prompts, answers: r?.answers ?? undefined, status: r?.status === "pending" || (!r && status === "running") ? "pending" : "closed", at };
       }
       case "secret_request": {
@@ -516,7 +580,10 @@ export function t3Adapter(opts: T3Options = {}): SessionAdapter {
       await call("orchestration.dispatchCommand", { type: "runtime-request.respond", commandId: randomUUID(), threadId: native, requestId: request, decision: decision === "allow" ? "accept" : "decline" });
     },
     async respond(native, request, answers) {
-      await call("orchestration.dispatchCommand", { type: "runtime-request.respond", commandId: randomUUID(), threadId: native, requestId: request, answers });
+      const qs = asked.get(request) ?? (await questionsOf(native, request));
+      await call("orchestration.dispatchCommand", { type: "runtime-request.respond", commandId: randomUUID(), threadId: native, requestId: request, answers: keyAnswers(qs, answers) }).catch((e) => {
+        throw t3Error(e);
+      });
     },
     async act(native, a) {
       const base = { commandId: randomUUID(), threadId: native };
