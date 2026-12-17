@@ -81,7 +81,7 @@ export function SteerRow({ it, user, agent }: { it: Item; user: string; agent: s
     <div className="rd-card-f rd-sfoot" ref={box}>
       <Composer
         variant="inline"
-        avatar={<Avatar name={user} me />}
+        avatar={<Avatar name={user} me size={26} />}
         token={s.token ? `@${agent}` : null}
         onUntoken={() => steerDo(it.id, { t: "untoken" })}
         onEscape={close}

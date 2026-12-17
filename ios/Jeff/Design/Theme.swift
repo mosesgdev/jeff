@@ -55,6 +55,8 @@ enum T {
   /// 17 semibold, a section heading in an overview.
   static let section = Font.headline
   static let ui = Font.subheadline
+  /// Drafts and steer comments in a card: the Mac's body size (13–14), one step under the card's text.
+  static let draft = Font.subheadline
   static let body = Font.body
   static let rowTitle = Font.body
   static let meta = Font.footnote

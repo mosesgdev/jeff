@@ -194,12 +194,21 @@ struct BottomBar: View {
   }
 }
 
+/// While a card's steer field is open the keyboard is up: the tab bar steps aside so the field and the card above it
+/// stay in view (it would float over them otherwise).
+private struct BottomBarUnlessSteering: View {
+  @Environment(Store.self) private var store
+  var body: some View {
+    if store.steerOpen == nil { BottomBar().transition(.opacity) }
+  }
+}
+
 extension View {
   /// An overview of the app frame: the head with the Bereich pill on top, the tab capsule and plus below.
   /// The glow sits behind the content (it never tints text); the glass buttons float over what scrolls.
   func rootFrame() -> some View {
     self.safeAreaInset(edge: .top, spacing: 0) { RootHeader() }
-      .safeAreaInset(edge: .bottom, spacing: 0) { BottomBar() }
+      .safeAreaInset(edge: .bottom, spacing: 0) { BottomBarUnlessSteering() }
       .background(alignment: .top) { RootGlow().ignoresSafeArea() }
       .buzzPage()
   }

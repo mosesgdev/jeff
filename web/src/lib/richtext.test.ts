@@ -33,6 +33,8 @@ test("Markdown from Jeff back into the draft", () => {
   assert.equal(fromMarkdown("a < b & c"), "a &lt; b &amp; c");
   // a list after a line of text
   assert.equal(fromMarkdown("Punkte:\n- a\n- b\nEnde"), "Punkte:<ul><li>a</li><li>b</li></ul>Ende");
+  // a blank line next to a list is the list's own margin, not one more empty line
+  assert.equal(fromMarkdown("Hallo,\n\nPunkte:\n\n- a\n- b\n\nEnde\n\nGruß"), "Hallo,<br><br>Punkte:<ul><li>a</li><li>b</li></ul>Ende<br><br>Gruß");
 });
 
 test("toolbar per network: what it cannot carry is hidden", () => {

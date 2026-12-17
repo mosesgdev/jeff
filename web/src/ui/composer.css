@@ -4,17 +4,19 @@
    components.css (.rd-cw, .rd-pill, .rd-send). */
 
 /* ---------- Inline pill (Composer variant="inline") ---------- */
+/* avatar 26 + gap 9 = the card's text column (message and draft text start 35px in), so the pill's left edge
+   sits on the same line as the draft above it */
 .rd .rd-cinl {
   display: flex;
   align-items: flex-end;
-  gap: 10px;
+  gap: 9px;
   width: 100%;
   min-width: 0;
 }
 /* the avatar sits on the pill's middle while it is one line, and stays at the bottom as it grows */
 .rd .rd-cinl > .rd-av {
   flex: none;
-  margin-bottom: 6px;
+  margin-bottom: 7px;
 }
 .rd .rd-cw.inline {
   flex: 1;
@@ -178,17 +180,17 @@
 .rd .rd-ftbw {
   position: relative;
 }
-/* quiet at rest, full while the draft has focus or the pointer */
+/* Quiet at rest but readable (--ink3, at least 3:1 on the card in light and dark), --ink2 while the draft has
+   focus or the pointer (4.5:1), full ink on the hovered button. No opacity: faded icons fell under 2:1 in dark. */
 .rd .rd-ftb {
   display: flex;
   align-items: center;
   gap: 2px;
   margin-left: -4px;
-  opacity: 0.45;
-  transition: opacity var(--d1) var(--ease);
+  --ftb-ink: var(--ink3);
 }
 .rd .rd-edw:is(:hover, :focus-within) .rd-ftb {
-  opacity: 1;
+  --ftb-ink: var(--ink2);
 }
 .rd .rd-ftb-b {
   width: 24px;
@@ -197,7 +199,7 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  color: var(--ink3);
+  color: var(--ftb-ink);
   position: relative;
   transition:
     background-color var(--d1),

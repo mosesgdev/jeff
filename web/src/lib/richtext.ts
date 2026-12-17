@@ -117,7 +117,10 @@ export function fromMarkdown(md: string): string {
   const out: string[] = [];
   let text: string[] = [];
   let list: { tag: "ul" | "ol"; items: string[] } | null = null;
-  const flushText = () => {
+  // A blank line next to a list is the list's own margin: dropped, or it would show as one more empty line.
+  const flushText = (beforeList = false) => {
+    if (out.length && /<\/(ul|ol)>$/.test(out[out.length - 1])) while (text.length && !text[0].trim()) text.shift();
+    if (beforeList) while (text.length && !text[text.length - 1].trim()) text.pop();
     if (text.length) out.push(text.map(inline).join("<br>"));
     text = [];
   };
@@ -129,10 +132,11 @@ export function fromMarkdown(md: string): string {
     const m = line.match(/^\s*(?:([-*•])|(\d+)[.)])\s+(.*)$/);
     if (m) {
       const tag = m[1] ? "ul" : "ol";
-      flushText();
+      flushText(true);
       if (list && list.tag !== tag) flushList();
       (list ??= { tag, items: [] }).items.push(m[3]);
     } else {
+      if (list && !line.trim()) continue; // a blank line inside or right after a list
       flushList();
       text.push(line);
     }
