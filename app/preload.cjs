@@ -12,7 +12,10 @@ if (origin && location.origin === origin) {
   };
   contextBridge.exposeInMainWorld("jeffShell", {
     kind: "electron",
-    notify: (title, body) => ipcRenderer.invoke("shell:notify", String(title ?? ""), String(body ?? "")),
+    // opts: { subtitle, target: { session, item } }; a click on it arrives at onNotifyOpen(target).
+    notify: (title, body, opts) => ipcRenderer.invoke("shell:notify", String(title ?? ""), String(body ?? ""), opts && typeof opts === "object" ? { subtitle: String(opts.subtitle ?? ""), target: { session: opts.target?.session ? String(opts.target.session) : undefined, item: opts.target?.item ? String(opts.target.item) : undefined } } : {}),
+    onNotifyOpen: on("shell:notify-open"),
+    setBadge: (n) => ipcRenderer.invoke("shell:badge", Number(n) || 0),
     setTheme: (mode) => ipcRenderer.invoke("shell:theme", String(mode)),
     onKey: on("shell:key"),
     clipboard: {

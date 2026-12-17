@@ -23,8 +23,11 @@ In the Simulator the app reaches mini1 through the MacBook's tunnel (`http://127
 - **Pairing:** Mac app → user menu → "iPhone koppeln …" shows a 6-digit code (10 min, 5 tries). On the
   iPhone: Einstellungen → Code → Koppeln. The token lives in the Keychain and goes out as the `jeff_device`
   cookie. Paired devices: `GET /api/devices`, revoke with `DELETE /api/devices/:id` (Mac only).
-- **Push:** APNs, sent from mini1 when a session turns "Braucht dich" or a person writes. Needs an APNs key
-  and the bundle id `dev.mosesgdev.jeff` in Alex's Apple developer account: ask before touching it.
+- **Push:** APNs (`Core/Push.swift`, entitlement `aps-environment` in `Jeff/Jeff.entitlements`). The app registers
+  and hands its token to `POST /api/push/register`; mini1 sends what `server/notify` decides (PRODUCT.md
+  "Benachrichtigungen") with `sessionId`/`itemId`, sound and badge. A tap opens the shared session view or the
+  Eingang item. Server config `push.apns` (keyId, teamId, topic) plus the .p8 key in 1Password (`secrets`).
+  Simulator test: `xcrun simctl push <udid> dev.mosesgdev.jeff payload.apns`. Unit tests: `JeffTests`.
 
 ## What is in it
 

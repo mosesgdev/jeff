@@ -32,6 +32,7 @@ import { projectRoutes } from "./projects/index.ts";
 import { meetingRoutes } from "./meetings/index.ts";
 import { activityRoutes } from "./activity/index.ts";
 import { attachTerminal, termRoutes } from "./term/index.ts";
+import { notifyRoutes, startNotify } from "./notify/index.ts";
 
 const c = config();
 const { host, port } = c.server;
@@ -60,6 +61,7 @@ opsRoutes();
 activityRoutes();
 termRoutes();
 registerDeviceRoutes();
+notifyRoutes();
 
 const DIST = join(ROOT, "web", "dist");
 const TYPES: Record<string, string> = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".png": "image/png", ".jpg": "image/jpeg", ".webp": "image/webp", ".woff2": "font/woff2", ".json": "application/json", ".ico": "image/x-icon" };
@@ -102,6 +104,7 @@ server.listen(port, host, () => {
   void loadSecrets({ onLoaded: (names) => names.some((n) => n.startsWith("JEFF_BUZZ")) && restartBuzz() }).then(startBuzz);
   startMailSync();
   startSessions();
+  startNotify();
   startWhatsApp();
 });
 

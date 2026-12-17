@@ -3,6 +3,7 @@ import SwiftUI
 
 @main
 struct JeffApp: App {
+  @UIApplicationDelegateAdaptor(PushDelegate.self) private var push
   @State private var store = Store()
   @State private var chat = Chat()
   @State private var live = GPTLive()
@@ -16,7 +17,15 @@ struct JeffApp: App {
         .tint(T.ink)
         .onAppear { Device.installCookie(); store.start(); Task { await chat.reload() } }
         // Back in front: catch up at once, the live stream may not notice it was cut for a while.
-        .onChange(of: phase) { _, p in if p == .active { Task { await store.refresh() } } }
+        .onChange(of: phase) { _, p in
+          PushRouter.shared.foreground = p == .active
+          if p == .active { Task { await store.refresh(); Push.badge(store.count); Push.presence(need: store.count) } }
+          else if p == .background { Push.badge(store.count); Push.presence(need: nil) }
+        }
+        // The app badge is the Eingang's count (the Mac's rail and Dock show the same number); reconnects reload
+        // the lists, and the count follows.
+        .onChange(of: store.count) { _, n in Push.badge(n); Push.presence(need: n) }
+        .onChange(of: store.online) { _, on in if on { Push.badge(store.count); Push.presence(need: store.count) } }
     }
   }
 }
@@ -27,6 +36,7 @@ struct RootView: View {
   @Environment(Store.self) private var store
   @Environment(GPTLive.self) private var live
   @State private var nav = AppNav()
+  private var router = PushRouter.shared
   var body: some View {
     ZStack {
       tab(0) { HomeView() }
@@ -38,6 +48,14 @@ struct RootView: View {
     .environment(nav)
     .onReceive(NotificationCenter.default.publisher(for: .jeffAsk)) { _ in nav.tab = 0 }
     .onReceive(NotificationCenter.default.publisher(for: .jeffSolo)) { _ in nav.tab = 0 }
+    // A tapped notice: its tab in front; Home opens the session, the Eingang the item (they take `pending`).
+    .onChange(of: router.pending, initial: true) { _, t in
+      guard let t else { return }
+      nav.menu = false
+      nav.settings = false
+      nav.tab = t.tab
+      if t == .home { router.pending = nil }
+    }
     // The plus away from Home asks Jeff (Home opens the chat with the keyboard up).
     .onChange(of: nav.plus) { if nav.tab != 0 { nav.tab = 0; NotificationCenter.default.post(name: .jeffAsk, object: nil) } }
     .sheet(isPresented: $nav.settings) { SettingsView() }

@@ -5,6 +5,7 @@ struct EingangView: View {
   @Environment(Store.self) private var store
   @Environment(AppNav.self) private var nav
   @State private var path = NavigationPath()
+  private var router = PushRouter.shared
 
   var body: some View {
     NavigationStack(path: $path) {
@@ -58,6 +59,9 @@ struct EingangView: View {
       .navigationDestination(for: MailFolderLink.self) { _ in MailView(embedded: true) }
       .refreshable { await store.refresh() }
     }
+    // A tapped notice about an Eingang item: open it as its card would (once the lists are there).
+    .onChange(of: router.pending, initial: true) { _, t in openPending(t) }
+    .onChange(of: store.eingang.map(\.id)) { openPending(router.pending) }
     .task {
       // Debug builds only: open one session the way an Eingang card does (to compare the ways in).
       #if DEBUG
@@ -67,6 +71,19 @@ struct EingangView: View {
   }
 
   struct MailFolderLink: Hashable {}
+
+  private func openPending(_ t: PushTarget?) {
+    guard case .item(let id) = t else { return }
+    nav.tab = 1
+    guard let it = store.eingang.first(where: { $0.id == id }) else {
+      // Not (or no longer) in the list: the Eingang itself is the answer once the lists are loaded.
+      if !store.sessions.isEmpty || !store.mail.isEmpty { router.pending = nil }
+      return
+    }
+    router.pending = nil
+    path = NavigationPath()
+    open(it)
+  }
 
   private func open(_ it: EinItem) {
     if let s = it.inSession { path.append(s); return }

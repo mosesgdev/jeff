@@ -107,6 +107,40 @@ function appMenu() {
   };
 }
 
+// A native notification with the standard macOS sound. Its subtitle is the Bereich; a click brings the window to
+// the front and tells the page where to go (the session or Eingang item, shell:notify-open). Shown notifications
+// are kept until clicked or closed: a garbage-collected Notification loses its click handler.
+const shown = new Set();
+function notify(title, body, opts) {
+  if (!Notification.isSupported()) return false;
+  const o = opts && typeof opts === "object" ? opts : {};
+  const target = o.target && typeof o.target === "object" ? { session: typeof o.target.session === "string" ? o.target.session : undefined, item: typeof o.target.item === "string" ? o.target.item : undefined } : {};
+  const n = new Notification({ title, body, subtitle: typeof o.subtitle === "string" && o.subtitle ? o.subtitle : undefined, silent: false });
+  shown.add(n);
+  const drop = () => shown.delete(n);
+  n.on("click", () => {
+    drop();
+    if (!win) createWindow();
+    win.show();
+    win.focus();
+    app.focus({ steal: true });
+    page?.webContents.focus();
+    send("shell:notify-open", target);
+  });
+  n.on("close", drop);
+  n.show();
+  // macOS keeps old ones in the Notification Center; the handler set must not grow without end.
+  if (shown.size > 50) shown.delete(shown.values().next().value);
+  return true;
+}
+
+// The Dock badge: the same "Braucht dich" count as the rail badge; 0 = no badge.
+function setBadge(n) {
+  const k = Math.max(0, Math.floor(Number(n) || 0));
+  if (process.platform === "darwin") app.dock?.setBadge(k ? String(k) : "");
+  else app.setBadgeCount(k);
+}
+
 function handle(name, fn) {
   ipcMain.handle(name, (e, ...a) => (isApp(e) ? fn(e, ...a) : null));
 }
@@ -116,7 +150,8 @@ app.whenReady().then(() => {
   for (const [name, fn] of Object.entries(clipboardHandlers())) handle(name, fn);
   for (const [name, fn] of Object.entries(hexHandlers())) handle(name, fn);
   startClipboard();
-  handle("shell:notify", (_e, title, body) => new Notification({ title: String(title), body: String(body) }).show());
+  handle("shell:notify", (_e, title, body, opts) => notify(String(title), String(body), opts));
+  handle("shell:badge", (_e, n) => setBadge(n));
   handle("shell:theme", (_e, mode) => (nativeTheme.themeSource = mode === "light" ? "light" : mode === "dark" ? "dark" : "system"));
   Menu.setApplicationMenu(
     Menu.buildFromTemplate([
