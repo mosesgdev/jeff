@@ -96,6 +96,12 @@ import { sessionKey, type Harness, type SessionRecord, type StartRequest, type U
 const file = new JsonFile<{ sessions: Record<string, SessionRecord> }>("sessions.json", { sessions: {} });
 const harnesses = new Map<string, Harness>();
 
+/** Whether applying `patch` to `s` changes anything (a missing field and `undefined` are the same). */
+export function changes(s: object, patch: object) {
+  const cur = s as Record<string, unknown>;
+  return Object.entries(patch).some(([k, v]) => (v === undefined ? cur[k] !== undefined : JSON.stringify(v) !== JSON.stringify(cur[k])));
+}
+
 function update(harness: string, native: string, patch: Partial<SessionRecord> & { lastAnswer?: string }) {
   const id = sessionKey(harness, native);
   const s = file.value.sessions[id];
@@ -125,6 +131,9 @@ function update(harness: string, native: string, patch: Partial<SessionRecord> &
   // The answer itself (its start, cut at a word) for the Eingang card, which shows it in full on "Mehr".
   if (lastAnswer) rest.answer = answerText(lastAnswer);
   else if (rest.state === "running") rest.asks = false;
+  // Nothing new (T3 re-reads its whole list on every change anywhere): no write, no new updatedAt, no event.
+  // Each of these used to reach every open page and the iPhone, many times a second.
+  if (!changes(s, rest)) return;
   file.update((v) => Object.assign(v.sessions[id], rest, { updatedAt: now }));
   publish({ t: "session.changed", session: file.value.sessions[id] });
   void lastAnswer; // never posted anywhere: sessions are private (see top of file)

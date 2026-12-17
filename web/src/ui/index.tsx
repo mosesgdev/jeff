@@ -37,9 +37,9 @@ import { setConf } from "./fokus/ops.ts";
 import { WorkCard } from "./fokus/WorkCard.tsx";
 import { bgSource, guardOf, loadLooks, lookOf, SOLID_VEIL, useLookState } from "./look.ts";
 import type { BuzzFocus, MailFocus, View, WaFocus } from "./nav.ts";
-import { Rail } from "./Rail.tsx";
+import { Rail as RailView } from "./Rail.tsx";
 import { Dot, JeffAvatar, Logo, QuoteLayer, Tooltips, type JeffMode } from "./ui.tsx";
-import { Bereich } from "./views/Bereich.tsx";
+import { Bereich as BereichView } from "./views/Bereich.tsx";
 import { BrowserPage, useBrowserAgent } from "./views/Browser.tsx";
 import { SessionView } from "./views/Session.tsx";
 import { openBtwOf } from "./views/SessionPane.tsx";
@@ -49,7 +49,13 @@ import { DocOverlay, DocView } from "./views/DocView.tsx";
 import { fileUrl } from "../lib/projects.ts";
 import { ThreadSplit } from "./Split.tsx";
 import { useArrive } from "../lib/stableOrder.ts";
-import { KontextSide } from "./views/Side.tsx";
+import { KontextSide as KontextSideView } from "./views/Side.tsx";
+import { quiet } from "./quiet.tsx";
+
+// The big parts render again only when their data changes (quiet.tsx), not on every Frame render.
+const Rail = quiet(RailView);
+const Bereich = quiet(BereichView);
+const KontextSide = quiet(KontextSideView);
 import { KalenderPage } from "./views/Kalender.tsx";
 
 const LIGHT_TINTS = ["#f1f2f4", "#f5f2ec", "#f2f1f5", "#eef3ef", "#f3f3f3"];
@@ -167,7 +173,7 @@ function Frame({ ws }: { ws: JeffConfig }) {
   useEffect(() => void loadLooks(), []);
   const lookState = useLookState();
   const areas = useMemo(() => areaLooks(ws), [ws]);
-  const jeffArea: AreaLook = { id: "", name: ws.agent.name, color: "#56677f", ground: GLOBAL_GROUND, groundDark: DARK_GROUND };
+  const jeffArea = useMemo<AreaLook>(() => ({ id: "", name: ws.agent.name, color: "#56677f", ground: GLOBAL_GROUND, groundDark: DARK_GROUND }), [ws.agent.name]);
   const { sessions } = useSessions();
   const [online, setOnline] = useState(liveOnline());
   useEffect(() => onLiveStatus(setOnline), []);

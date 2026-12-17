@@ -16,7 +16,15 @@ export function onHello(fn: () => LiveEvent | null) {
   helloFns.push(fn);
 }
 
+const taps = new Set<(ev: LiveEvent) => void>();
+/** Tests: hear every published event. */
+export function _tapLive(fn: (ev: LiveEvent) => void) {
+  taps.add(fn);
+  return () => void taps.delete(fn);
+}
+
 export function publish(ev: LiveEvent) {
+  taps.forEach((f) => f(ev));
   const line = `data: ${JSON.stringify(ev)}\n\n`;
   for (const c of clients) c.write(line);
 }

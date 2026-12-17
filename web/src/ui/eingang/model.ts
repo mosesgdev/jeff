@@ -70,14 +70,16 @@ export type Open =
 
 export const WORDS = ["Null", "Ein", "Zwei", "Drei", "Vier", "Fünf", "Sechs", "Sieben", "Acht", "Neun", "Zehn", "Elf", "Zwölf"];
 
+const WEEKDAY = new Intl.DateTimeFormat("de-DE", { weekday: "short" });
+const dayKey = (d: Date) => d.getFullYear() * 10000 + d.getMonth() * 100 + d.getDate();
 const hhmm = (ms: number) => {
   const d = new Date(ms);
   const today = new Date();
-  if (d.toDateString() === today.toDateString()) return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+  if (dayKey(d) === dayKey(today)) return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
   const y = new Date(today);
   y.setDate(y.getDate() - 1);
-  if (d.toDateString() === y.toDateString()) return "Gestern";
-  return d.toLocaleDateString("de-DE", { weekday: "short" }).replace(".", "");
+  if (dayKey(d) === dayKey(y)) return "Gestern";
+  return WEEKDAY.format(d).replace(".", "");
 };
 export const clock = () => {
   const d = new Date();

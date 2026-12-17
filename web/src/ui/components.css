@@ -1261,8 +1261,14 @@
   display: block;
   flex: none;
   overflow: visible;
-  animation: rd-spin 1.1s linear infinite;
+  /* 24 steps a turn (15°, a third of the dash spacing, so it still reads as turning forward): the compositor
+     draws ~22 frames a second for it instead of one per display refresh (60/120) */
+  animation: rd-spin 1.1s steps(24) infinite;
   will-change: transform;
+}
+.rd .rd-spin.still > svg {
+  animation: none;
+  will-change: auto;
 }
 .rd .rd-spin circle {
   fill: none;

@@ -122,6 +122,82 @@ export function htColors(ap: Look, areaColor: string | undefined, areaDark: bool
   return ["#1d1d1b", "#f3efe6"];
 }
 
+/* ---------- the background blurred once, for the large surfaces ----------
+ * Over a still background the sheet and the side card show this copy (CSS --bgb-sheet / --bgb-card, as a fixed
+ * background under their own veil colour) instead of a live backdrop-filter. The live one is recomputed by the
+ * GPU on every frame anything on screen moves; this one is drawn when the picture or the look changes. The
+ * small floating bars (rail pills, composer, Mail's dock) keep the live blur: content scrolls under some of them.
+ * Same blur and saturation as the CSS it replaces (shell.css "large surfaces"). A video keeps the live blur. */
+let bgbKey = "";
+let bgbUrls: string[] = [];
+let bgbRun = 0;
+function clearBgb() {
+  bgbKey = "";
+  bgbRun++;
+  const r = document.documentElement;
+  r.removeAttribute("data-bgb");
+  r.style.removeProperty("--bgb-sheet");
+  r.style.removeProperty("--bgb-card");
+  bgbUrls.forEach((u) => URL.revokeObjectURL(u));
+  bgbUrls = [];
+}
+/** `src` drawn with `filter`, then blurred by `blur` CSS px and saturated, at half the CSS size (a blur of 12px
+ *  and more hides the difference). The picture's edges are stretched outward first, so the blur does not fade
+ *  to transparent at the window's edge. */
+function blurred(src: HTMLCanvasElement, W: number, H: number, pre: string, preScale: number, blur: number, sat: number, dim: number): HTMLCanvasElement {
+  const q = 0.5;
+  const w = Math.max(1, Math.round(W * q));
+  const h = Math.max(1, Math.round(H * q));
+  const m = Math.ceil(blur * q * 3) + 2;
+  const base = mk(w, h);
+  const bx = base.getContext("2d")!;
+  bx.filter = pre;
+  bx.translate(w / 2, h / 2);
+  bx.scale(preScale, preScale);
+  bx.drawImage(src, -w / 2, -h / 2, w, h);
+  const pad = mk(w + 2 * m, h + 2 * m);
+  const px = pad.getContext("2d")!;
+  px.drawImage(base, m, m);
+  px.drawImage(base, 0, 0, 1, h, 0, m, m, h);
+  px.drawImage(base, w - 1, 0, 1, h, m + w, m, m, h);
+  px.drawImage(pad, m, m, w, 1, m, 0, w, m);
+  px.drawImage(pad, m, m + h - 1, w, 1, m, m + h, w, m);
+  px.drawImage(pad, m, 0, 1, m, 0, 0, m, m);
+  px.drawImage(pad, m + w - 1, 0, 1, m, m + w, 0, m, m);
+  px.drawImage(pad, m, m + h - 1, 1, m, 0, m + h, m, m);
+  px.drawImage(pad, m + w - 1, m + h - 1, 1, m, m + w, m + h, m, m);
+  const out = mk(w, h);
+  const ox = out.getContext("2d")!;
+  ox.filter = `blur(${blur * q}px) saturate(${sat})`;
+  ox.drawImage(pad, -m, -m);
+  ox.filter = "none";
+  if (dim > 0) {
+    ox.fillStyle = `rgba(0,0,0,${dim})`;
+    ox.fillRect(0, 0, w, h);
+  }
+  return out;
+}
+function preblur(key: string, c: HTMLCanvasElement, l: Look, W: number, H: number) {
+  if (key === bgbKey) return;
+  clearBgb();
+  bgbKey = key;
+  const run = bgbRun;
+  const fblur = l.surf === "glass" ? Math.max(12, l.gblur) : 20;
+  // The picture's own blur (a CSS filter and a slight zoom on the canvas; a halftone has it drawn in).
+  const own = l.blur && !l.ht;
+  const pre = own ? `blur(${l.blur * 0.5}px)` : "none";
+  const ps = own ? 1.06 : 1;
+  const url = (cv: HTMLCanvasElement) => new Promise<string>((res) => cv.toBlob((b) => res(b ? URL.createObjectURL(b) : ""), "image/png"));
+  void Promise.all([url(blurred(c, W, H, pre, ps, fblur, 1.5, l.dim / 100)), url(blurred(c, W, H, pre, ps, 20, 1.4, l.dim / 100))]).then(([a, b]) => {
+    if (run !== bgbRun || !a || !b) return [a, b].forEach((u) => u && URL.revokeObjectURL(u));
+    bgbUrls = [a, b];
+    const r = document.documentElement;
+    r.style.setProperty("--bgb-sheet", `url(${a})`);
+    r.style.setProperty("--bgb-card", `url(${b})`);
+    r.setAttribute("data-bgb", "1");
+  });
+}
+
 /** `k` = the place ("global" or an area id). `sig` changes whenever anything that affects the picture changes. */
 export function Background({ k, ground, areaColor, stage, sig }: { k: string; ground: string; areaColor?: string; stage: () => HTMLElement | null; sig: string }) {
   const cv = useRef<HTMLCanvasElement>(null);
@@ -145,6 +221,7 @@ export function Background({ k, ground, areaColor, stage, sig }: { k: string; gr
       const s = bgSource(k);
       const l = lookOf(k);
       if (!s) {
+        clearBgb();
         if (v.dataset.u && !v.paused) v.pause();
         last.current = "";
         return;
@@ -176,6 +253,7 @@ export function Background({ k, ground, areaColor, stage, sig }: { k: string; gr
         v.style.transform = sc;
         c.style.opacity = "0";
         last.current = "";
+        clearBgb();
         measure(null, v, dpr);
         return;
       }
@@ -185,7 +263,14 @@ export function Background({ k, ground, areaColor, stage, sig }: { k: string; gr
       const { dim: _d, op: _o, gblur: _g, surf: _s, rail: _r, ...rest } = l;
       const sg = JSON.stringify([k, rest, s.url, W, H, dpr, ground]);
       if (isV && l.ht && !v.paused) vt = window.setTimeout(() => requestAnimationFrame(() => render(true)), 200);
-      if (!force && sg === last.current) return;
+      // A moving picture keeps the live blur; a still one gets its blurred copy (once per look and size).
+      const still = !isV || v.paused;
+      if (!still) clearBgb();
+      const bk = JSON.stringify([k, l, s.url, W, H, ground, areaColor]);
+      if (!force && sg === last.current) {
+        if (still && bgbKey !== bk) preblur(bk, c, l, W, H);
+        return;
+      }
       if (!dims(el)[0]) return;
       last.current = sg;
       const w = Math.round(W * dpr);
@@ -205,6 +290,7 @@ export function Background({ k, ground, areaColor, stage, sig }: { k: string; gr
         const b2 = yl(rgbOf(p));
         lums.current[k] = [Math.min(a2, b2), Math.max(a2, b2)];
         guardCalc(k, lums.current[k], lookOf(k).dark);
+        if (still) preblur(bk, c, l, W, H);
         return;
       } else {
         x.fillStyle = ground || "#f3f3f3";
@@ -213,6 +299,7 @@ export function Background({ k, ground, areaColor, stage, sig }: { k: string; gr
         c.style.filter = bl;
         c.style.transform = sc;
       }
+      if (still) preblur(bk, c, l, W, H);
       measure(c, null, dpr);
     };
     const measure = (c: HTMLCanvasElement | null, v: HTMLVideoElement | null, dpr: number) => {
