@@ -7,6 +7,7 @@ const path = require("node:path");
 const { initBrowser, browserHandlers, watchAppPage } = require("./browser.cjs");
 const { startClipboard, clipboardHandlers, copiedFiles } = require("./clipboard.cjs");
 const { hexHandlers } = require("./hex.cjs");
+const { initSpotlight, stopSpotlight, spotlightFocused, spotlightKey } = require("./spotlight.cjs");
 
 const APP_URL = (process.env.JEFF_URL ?? "http://127.0.0.1:4410").replace(/\/$/, "");
 const APP_ORIGIN = new URL(APP_URL).origin;
@@ -24,7 +25,7 @@ let page = null;
 const isApp = (e) => !!page && e.sender === page.webContents && new URL(e.senderFrame?.url ?? "about:blank").origin === APP_ORIGIN;
 const send = (channel, payload) => page && !page.webContents.isDestroyed() && page.webContents.send(channel, payload);
 
-function createWindow() {
+function createWindow(view) {
   win = new BaseWindow({ width: 1440, height: 920, minWidth: 900, minHeight: 600, titleBarStyle: "hiddenInset", trafficLightPosition: { x: 16, y: 16 }, backgroundColor: "#111113", title: "Jeff" });
   page = new WebContentsView({ webPreferences: { preload: path.join(__dirname, "preload.cjs"), contextIsolation: true, sandbox: true, nodeIntegration: false, additionalArguments: [`--jeff-origin=${APP_ORIGIN}`] } });
   win.contentView.addChildView(page);
@@ -39,7 +40,8 @@ function createWindow() {
     if (new URL(url).origin !== APP_ORIGIN) e.preventDefault(), shell.openExternal(url);
   });
   page.webContents.setWindowOpenHandler(({ url }) => (shell.openExternal(url), { action: "deny" }));
-  page.webContents.loadURL(APP_URL + "/?shell=mac" + (process.env.JEFF_HASH ? "#" + process.env.JEFF_HASH : "")).catch(() => {});
+  const hash = view ? encodeURIComponent(view) : process.env.JEFF_HASH;
+  page.webContents.loadURL(APP_URL + "/?shell=mac" + (hash ? "#" + hash : "")).catch(() => {});
   page.webContents.on("did-fail-load", () => setTimeout(() => page.webContents.loadURL(APP_URL + "/?shell=mac").catch(() => {}), 3000));
   // A new app page (reload, deploy reload, ⌘R, crash) starts without any browser pane: hide the tabs, or the
   // native view stays over the new page and takes its clicks. The old page never ran its cleanup.
@@ -51,6 +53,16 @@ function createWindow() {
   });
   initBrowser(win, send);
   win.on("closed", () => ((win = null), (page = null)));
+}
+
+// The Spotlight panel hands a view to the main window: it comes forward (opened again if it was closed) and shows it.
+function openMain(view) {
+  if (!win) return createWindow(view), app.focus({ steal: true });
+  if (win.isMinimized()) win.restore();
+  win.show();
+  win.focus();
+  app.focus({ steal: true });
+  send("shell:open", view);
 }
 
 // The Edit menu acts on whichever view has focus (the Jeff page or a browser tab). A BaseWindow has no
@@ -125,7 +137,8 @@ app.whenReady().then(() => {
       {
         label: "Ansicht",
         submenu: [
-          { label: "Jeff", accelerator: "CmdOrCtrl+J", click: () => send("shell:key", "j") },
+          // ⌘J in the Spotlight panel hands its session to this window (Spotlight.tsx), elsewhere it opens Jeff.
+          { label: "Jeff", accelerator: "CmdOrCtrl+J", click: () => (spotlightFocused() ? spotlightKey("j") : send("shell:key", "j")) },
           { label: "Eingang", accelerator: "CmdOrCtrl+K", click: () => send("shell:key", "k") },
           { label: "Browser", accelerator: "CmdOrCtrl+L", click: () => send("shell:key", "l") },
           { type: "separator" },
@@ -140,6 +153,9 @@ app.whenReady().then(() => {
   const icon = path.join(__dirname, "icon.png");
   if (process.platform === "darwin" && fs.existsSync(icon)) app.dock?.setIcon(nativeImage.createFromPath(icon));
   createWindow();
+  // ⌥J from any app: the floating quick panel (app/spotlight.cjs). Not in a check run (JEFF_SHOT), which runs beside
+  // the open Jeff that holds the shortcut.
+  if (!process.env.JEFF_SHOT) initSpotlight({ appUrl: APP_URL, origin: APP_ORIGIN, openMain });
   // JEFF_SHOT=<file.png>: capture the window after it settled, then quit (checks and the icon render).
   if (process.env.JEFF_SHOT)
     setTimeout(async () => {
@@ -153,4 +169,5 @@ app.whenReady().then(() => {
 });
 
 app.on("second-instance", () => win?.focus());
+app.on("will-quit", () => stopSpotlight());
 app.on("window-all-closed", () => process.platform !== "darwin" && app.quit());

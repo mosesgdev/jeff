@@ -14,7 +14,7 @@ const MAX = 5;
 
 /** Icon box (14px) + word: a blue dot for "braucht dich", a ring for "arbeitet", a grey check for "Fertig" (new or
  *  already opened: the row's title tells them apart). */
-function HomeStatus({ kind }: { kind: HomeKind }) {
+export function HomeStatus({ kind }: { kind: HomeKind }) {
   const cls = kind.k === "need" ? "need" : kind.k === "run" ? "run" : "ok";
   return (
     <span className={"jh-s " + cls}>
