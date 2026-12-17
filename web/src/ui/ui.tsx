@@ -334,17 +334,19 @@ export function Logo({ k, grey, size = 20 }: { k: string; grey?: boolean; size?:
 }
 
 /* ---------- Jeff ---------- */
+/** Jeff's face, still: the black head (82% of the box, as on the iPhone) and two white eyes. The 3D figure
+ *  (jeffAvatar.ts) is the same face moving; this is its fallback and the mark for small places. */
 export function JeffStatic({ size }: { size: number }) {
   return (
     <svg className="rd-jst" width={size} height={size} viewBox="0 0 20 20" aria-hidden="true">
-      <circle cx="10" cy="13" r="6" fill="currentColor" />
-      <rect x="7.2" y="10.7" width="1.9" height="3.8" rx=".95" fill="var(--jbg)" />
-      <rect x="10.9" y="10.7" width="1.9" height="3.8" rx=".95" fill="var(--jbg)" />
-      <path d="M6.2 7.3C3.4 7.4 2.5 4 5 3.5 5.4 1.6 8.1 1.2 9.3 2.4 10.4 1.1 13.4 1.4 13.9 3.3 16.5 3.5 17 6.9 13.8 7.3Z" fill="var(--jbg)" stroke="currentColor" strokeWidth="1.1" strokeLinejoin="round" />
-      <rect x="6.2" y="6.6" width="7.6" height="1.9" rx=".6" fill="var(--jbg)" stroke="currentColor" strokeWidth="1.1" />
+      <circle cx="10" cy="10" r="8.2" fill="#111" />
+      <rect x="6.85" y="7.3" width="1.6" height="4.9" rx=".8" fill="#fff" />
+      <rect x="11.55" y="7.3" width="1.6" height="4.9" rx=".8" fill="#fff" />
     </svg>
   );
 }
+/** The same face, by its own name for marks (Spotlight rows and header). */
+export const JeffFace = JeffStatic;
 export type JeffMode = "idle" | "work" | "need" | "done";
 /** The 3D Jeff. `k` names one figure (its pose survives re-renders), `frozen` paints it once without motion
  *  (older Jeff messages in a thread), `badge` shows the blue "needs you" dot in need mode. */

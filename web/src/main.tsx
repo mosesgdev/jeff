@@ -12,24 +12,36 @@ if (shellKind === "mac") document.body.classList.add("shell-mac");
 const spotlight = shellKind === "spotlight";
 if (spotlight) document.body.classList.add("shell-spotlight");
 
-// #icon-render: the Jeff figure alone, large and still, for the app icon (scripts/app-icon.sh captures it).
+// #icon-render: the Jeff figure alone, large and still, for the icons (scripts/app-icon.ts captures them headless).
 const iconOnly = location.hash === "#icon-render";
 if (iconOnly) {
   document.body.style.cssText = "margin:0;background:#ebe8e1";
-  // The 1024px icon as a PNG data URL: Apple's grid (824px body, 185px corners), Jeff's 3D render inside.
-  (window as unknown as { __icon: () => string }).__icon = () => {
+  // A 1024px icon as a PNG data URL, Jeff's face (the 3D render) on the warm light ground:
+  // "mac" Apple's grid (824px body, 185px corners, transparent margin), "ios" full bleed without alpha (the system
+  // rounds it), "fav" the face alone on transparent (favicon, brand mark).
+  (window as unknown as { __icon: (kind?: "mac" | "ios" | "fav") => string }).__icon = (kind = "mac") => {
     const jeff = document.querySelector<HTMLCanvasElement>(".rd-jav canvas");
     const c = document.createElement("canvas");
     c.width = c.height = 1024;
     const g = c.getContext("2d")!;
-    g.beginPath();
-    g.roundRect(100, 100, 824, 824, 185);
-    const bg = g.createLinearGradient(0, 100, 0, 924);
-    bg.addColorStop(0, "#f4f1ea");
-    bg.addColorStop(1, "#e3dfd5");
-    g.fillStyle = bg;
-    g.fill();
-    if (jeff) g.drawImage(jeff, 512 - 330, 512 - 330 + 10, 660, 660);
+    const ground = (y0: number, y1: number) => {
+      const bg = g.createLinearGradient(0, y0, 0, y1);
+      bg.addColorStop(0, "#f4f1ea");
+      bg.addColorStop(1, "#e3dfd5");
+      return bg;
+    };
+    if (kind === "mac") {
+      g.beginPath();
+      g.roundRect(100, 100, 824, 824, 185);
+      g.fillStyle = ground(100, 924);
+      g.fill();
+    } else if (kind === "ios") {
+      g.fillStyle = ground(0, 1024);
+      g.fillRect(0, 0, 1024, 1024);
+    }
+    // The figure's box: the face fills 82% of it (jeffAvatar.ts FILL).
+    const box = kind === "mac" ? 680 : kind === "ios" ? 840 : 1120;
+    if (jeff) g.drawImage(jeff, 512 - box / 2, 512 - box / 2, box, box);
     return c.toDataURL("image/png");
   };
 }

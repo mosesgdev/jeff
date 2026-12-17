@@ -3,7 +3,7 @@
 // Run: pnpm test:web (needs Google Chrome; set CHROME_PATH otherwise).
 import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdirSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { createServer, type ViteDevServer } from "vite";
 import react from "@vitejs/plugin-react";
 import { chromium, type Browser, type Page } from "playwright-core";
@@ -93,6 +93,83 @@ test("⌘J hands the session to the main window", async () => {
   await fresh("?answer=1");
   await page.keyboard.press("Meta+j");
   assert.deepEqual(await log(), [{ open: "session:s7" }]);
+});
+
+// Parses rgb()/rgba()/color(srgb …) into 0..255 channels plus alpha.
+function rgba(c: string): [number, number, number, number] {
+  const m = c.match(/color\(srgb ([\d.]+) ([\d.]+) ([\d.]+)(?: \/ ([\d.]+))?\)/);
+  if (m) return [+m[1] * 255, +m[2] * 255, +m[3] * 255, m[4] ? +m[4] : 1];
+  const n = c.match(/[\d.]+/g)!.map(Number);
+  return [n[0], n[1], n[2], n[3] ?? 1];
+}
+const over = (f: number[], b: number[]) => [0, 1, 2].map((i) => f[i] * f[3] + b[i] * (1 - f[3]));
+const lum = (c: number[]) => {
+  const l = c.map((v) => ((v /= 255) <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
+  return 0.2126 * l[0] + 0.7152 * l[1] + 0.0722 * l[2];
+};
+const ratio = (a: number[], b: number[]) => {
+  const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p);
+  return (x + 0.05) / (y + 0.05);
+};
+
+test("measured: header icon on the content edge, one status centre line, no gap under the answer, contrast ≥ 4.5", async () => {
+  const lines: string[] = ["| Messung | hell | dunkel |", "| --- | --- | --- |"];
+  const rows: Record<string, string[]> = {};
+  const put = (k: string, v: string) => (rows[k] ??= []).push(v);
+  for (const dark of [false, true]) {
+    await fresh("?answer=1" + (dark ? "&dark=1" : ""));
+    await page.waitForTimeout(500);
+    const a = await page.evaluate(() => {
+      const x = (sel: string) => document.querySelector(sel)!.getBoundingClientRect();
+      const text = [...document.querySelectorAll(".sp-a p")][0]!.getBoundingClientRect();
+      const ans = x(".sp-ans"), last = x(".sp-a"), foot = x(".sp-foot"), bar = x(".sp-bar"), card = x(".sp");
+      return { icon: x(".sp-lead svg").left - card.left, chip: x(".rd-tsum").left - card.left, text: text.left - card.left, gapBelow: ans.bottom - last.bottom, gapAbove: x(".sp-q").top - bar.bottom, foot: foot.top - ans.bottom, kbdR: card.right - x(".sp-hand .rd-kbd").right, leadL: x(".sp-lead").left - card.left };
+    });
+    assert.equal(a.icon, a.text, "header icon on the text's edge");
+    assert.equal(a.chip, a.text, "chip on the text's edge");
+    assert.ok(a.gapBelow <= a.gapAbove + 0.5, `no extra room under the answer (${a.gapBelow} vs ${a.gapAbove})`);
+    assert.equal(a.kbdR, a.leadL, "footer inset = input line inset");
+    put("Antwort: linke Kante Header-Icon / Chip / Text", `${a.icon} / ${a.chip} / ${a.text} px`);
+    put("Antwort: Abstand oben (Eingabe→Frage) / unten (Antwort→Fußzeile)", `${a.gapAbove} / ${a.gapBelow + a.foot} px`);
+    put("Fußzeile: Abstand rechts ⌘J / Eingabezeile links", `${a.kbdR} / ${a.leadL} px`);
+    // contrast of the quiet texts on the card (and the chip, keycap) and the status centre line
+    const c = await page.evaluate(() => ({
+      card: getComputedStyle(document.querySelector(".sp")!).backgroundColor,
+      page: getComputedStyle(document.body).backgroundColor,
+      chip: getComputedStyle(document.querySelector(".rd-tsum")!).color,
+      kbd: getComputedStyle(document.querySelector(".sp-hand .rd-kbd")!).color,
+    }));
+    await fresh(dark ? "?dark=1" : "");
+    await page.waitForTimeout(300);
+    const l = await page.evaluate(() => {
+      const card = document.querySelector(".sp")!.getBoundingClientRect();
+      const col = (sel: string) => getComputedStyle(document.querySelector(sel)!).color;
+      return {
+        centres: [...document.querySelectorAll(".sp-st i")].map((i) => { const r = i.getBoundingClientRect(); return Math.round((r.left + r.width / 2 - card.left) * 10) / 10; }),
+        words: [...document.querySelectorAll(".sp-st")].map((x) => x.textContent),
+        sub: col(".sp-sub"), head: col(".sp-h"), time: col(".sp-time"), stat: col(".sp-st.ok") , sel: getComputedStyle(document.querySelector(".sp-row.on")!).backgroundColor,
+        btnTop: document.querySelector(".sp-acts .rd-btn")!.getBoundingClientRect().top - document.querySelector(".sp-row.on")!.getBoundingClientRect().top,
+        btnW: [...document.querySelectorAll(".sp-acts .rd-btn")].map((b) => Math.round(b.getBoundingClientRect().width)),
+      };
+    });
+    assert.equal(new Set(l.centres).size, 1, `status icons on one centre line: ${l.centres}`);
+    assert.ok(l.btnTop >= 8, `button air ${l.btnTop}`);
+    assert.equal(new Set(l.btnW).size, 1, `buttons equal width: ${l.btnW}`);
+    put("Statusspalte: Icon-Mitte je Zeile (" + l.words.join(", ") + ")", l.centres.join(" · ") + " px");
+    put("Buttons: Luft oben / Breiten", `${l.btnTop} px / ${l.btnW.join(", ")} px`);
+    const bg = over(rgba(c.card), rgba(c.page));
+    const selBg = over(rgba(l.sel), bg);
+    for (const [k, v, on] of [["Tag (Bereich)", l.sub, bg], ["Abschnittstitel", l.head, bg], ["Zeit", l.time, bg], ["Status Fertig", l.stat, bg], ["Zeit auf Auswahl", l.time, selBg], ["Schritt-Chip", c.chip, bg], ["⌘J-Keycap", c.kbd, bg]] as const) {
+      const r = ratio(over(rgba(v), on), on);
+      assert.ok(r >= 4.5, `${k} ${r.toFixed(2)}:1`);
+      put(`Kontrast ${k}`, r.toFixed(1) + ":1");
+    }
+    put("Auswahl vs. Karte", ratio(selBg, bg).toFixed(2) + ":1");
+  }
+  for (const [k, v] of Object.entries(rows)) lines.push(`| ${k} | ${v[0]} | ${v[1]} |`);
+  const table = lines.join("\n");
+  console.log(table);
+  if (process.env.SPOT_SHOTS) (mkdirSync(process.env.SPOT_SHOTS, { recursive: true }), writeFileSync(`${process.env.SPOT_SHOTS}/messung.md`, table + "\n"));
 });
 
 test("pictures: empty, matches, answer in light and dark", async (t) => {

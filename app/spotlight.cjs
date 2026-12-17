@@ -4,9 +4,28 @@
 // It hides on Esc at the top, on a click elsewhere (focus lost) and when it hands something to the main window.
 // It is hidden, not closed: reopened within a minute the page shows what it showed (lib/spotlight.ts).
 const { app, BaseWindow, BrowserWindow, globalShortcut, ipcMain, screen, shell } = require("electron");
+const fs = require("node:fs");
 const path = require("node:path");
 
-const KEY = "Alt+J";
+// The shortcut is chosen in the app menu (Jeff → Spotlight-Kürzel) and kept in the profile (spotlight.json).
+// ⌥J is the default; who wants to type ∆ again picks another one or "Aus".
+const KEYS = [
+  { key: "Alt+J", label: "⌥J" },
+  { key: "Control+Alt+J", label: "⌃⌥J" },
+  { key: "Alt+Space", label: "⌥ Leertaste" },
+  { key: "Shift+Command+Space", label: "⇧⌘ Leertaste" },
+  { key: "", label: "Aus" },
+];
+const prefsFile = () => path.join(app.getPath("userData"), "spotlight.json");
+const readKey = () => {
+  try {
+    const k = JSON.parse(fs.readFileSync(prefsFile(), "utf8")).key;
+    return KEYS.some((x) => x.key === k) ? k : "Alt+J";
+  } catch {
+    return "Alt+J";
+  }
+};
+let KEY = "Alt+J";
 const WIDTH = 680;
 const MIN_H = 54;
 const MAX_H = 560;
@@ -104,15 +123,41 @@ function initSpotlight(o) {
     if (b.height !== height) panel.setBounds({ ...b, height });
   });
   create();
-  const ok = globalShortcut.register(KEY, toggle);
-  if (!ok) console.error(`[jeff] spotlight: ${KEY} is taken by another app`);
-  return { key: KEY, registered: ok };
+  return setKey(readKey(), false);
+}
+
+/** Registers `key` (or none for ""), drops the old one, keeps the choice. False when another app holds it. */
+function setKey(key, keep = true) {
+  if (KEY) globalShortcut.unregister(KEY);
+  KEY = key;
+  if (keep) {
+    try {
+      fs.writeFileSync(prefsFile(), JSON.stringify({ key }));
+    } catch {}
+  }
+  if (!key) return true;
+  const ok = globalShortcut.register(key, toggle);
+  if (!ok) console.error(`[jeff] spotlight: ${key} is taken by another app`);
+  return ok;
+}
+
+/** The app menu's choice of shortcut: one radio item per key. */
+function spotlightMenu(onTaken) {
+  return {
+    label: "Spotlight-Kürzel",
+    submenu: KEYS.map((k) => ({
+      label: k.label,
+      type: "radio",
+      checked: k.key === KEY,
+      click: () => !setKey(k.key) && onTaken?.(k.label),
+    })),
+  };
 }
 
 /** ⌘J while the panel has the keyboard: the app menu's accelerator catches it before the page, so it is handed on. */
 const spotlightFocused = () => alive() && panel.isVisible() && panel.isFocused();
 const spotlightKey = (k) => tell("spotlight:key", k);
 
-const stopSpotlight = () => globalShortcut.unregister(KEY);
+const stopSpotlight = () => KEY && globalShortcut.unregister(KEY);
 
-module.exports = { initSpotlight, stopSpotlight, spotlightFocused, spotlightKey, toggleSpotlight: toggle, hideSpotlight: hide };
+module.exports = { spotlightMenu, initSpotlight, stopSpotlight, spotlightFocused, spotlightKey, toggleSpotlight: toggle, hideSpotlight: hide };
