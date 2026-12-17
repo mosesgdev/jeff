@@ -311,7 +311,7 @@ export function Fokus({ it, areas, user, agent, onClose, onAct, onOpen, onSessio
               </div>
               </JumpContext.Provider>
               </DraftContext.Provider>
-              <div className="rd-fpin">{f.conf ? bottom : <Composer placeholder={toSes ? `Antwort an ${sesWho}` : toPlace ? direct!.placeholder : `Frag ${agent}`} value={text} onChange={setText} onSend={send} multiline autoFocus className="rd-fcomp" label={toSes ? `Antwort an ${sesWho}` : toPlace ? direct!.placeholder : `Nachricht an ${agent}`} disabled={f.busy || q.busy} tool={direct ? <button type="button" className={"rd-hpick" + (askJeff ? "" : " t3")} onClick={() => setAskJeff(!askJeff)} aria-pressed={!askJeff} data-tip={askJeff ? `Zurück zur Antwort an ${direct.who}` : `Stattdessen ${agent} fragen`}>{askJeff ? agent : direct.network}</button> : undefined} />}</div>
+              <div className={"rd-fpin" + (f.conf ? "" : " rd-ffloat")}>{f.conf ? bottom : <Composer placeholder={toSes ? `Antwort an ${sesWho}` : toPlace ? direct!.placeholder : `Antworte, um ${agent} zu steuern …`} value={text} onChange={setText} onSend={send} multiline autoFocus className="rd-fcomp" label={toSes ? `Antwort an ${sesWho}` : toPlace ? direct!.placeholder : `Nachricht an ${agent}`} disabled={f.busy || q.busy} tool={direct ? <button type="button" className={"rd-hpick" + (askJeff ? "" : " t3")} onClick={() => setAskJeff(!askJeff)} aria-pressed={!askJeff} data-tip={askJeff ? `Zurück zur Antwort an ${direct.who}` : `Stattdessen ${agent} fragen`}>{askJeff ? agent : direct.network}</button> : undefined} />}</div>
             </div>
           </div>
         </article>

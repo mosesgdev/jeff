@@ -11,6 +11,7 @@ import { dataPath, config } from "../core/config.ts";
 import { publish } from "../core/live.ts";
 import { gmail, mailbox, mailboxes } from "./transport.ts";
 import { attachmentRow, attachmentsOf, listThreads, messageRow, patchLabels, search, threadMessages, threadRow, type Folder } from "./store.ts";
+import { toMailHtml } from "../../web/src/lib/richtext.ts";
 import { inboxSplit } from "./needsYou.ts";
 import { mailStatus, syncNow } from "./sync.ts";
 import { frameStyle, isDesigned, safeMailHtml } from "./html.ts";
@@ -98,7 +99,7 @@ function sniff(b: Buffer) {
   return "";
 }
 
-type SendBody = { to?: string; cc?: string; bcc?: string; subject?: string; body?: string; reply?: { thread: string; all?: boolean; quote?: boolean }; forward?: { thread: string; message: string; files?: boolean }; files?: { name: string; mime: string; data: string }[] };
+type SendBody = { to?: string; cc?: string; bcc?: string; subject?: string; body?: string; /** A formatted draft's HTML; cleaned again here, sent beside the plain body. */ html?: string; reply?: { thread: string; all?: boolean; quote?: boolean }; forward?: { thread: string; message: string; files?: boolean }; files?: { name: string; mime: string; data: string }[] };
 
 /** Alex's mail (only on his click, after the page's 8 s hold): new, reply, reply all or forward. */
 async function send(boxId: string, b: SendBody) {
@@ -141,7 +142,14 @@ async function send(boxId: string, b: SendBody) {
   if (!subject.trim()) throw new HttpError(400, "Betreff fehlt");
   if (!text.trim()) throw new HttpError(400, "Die Mail ist leer");
   if (files.reduce((n, f) => n + f.data.length, 0) > 24e6) throw new HttpError(413, "Anhänge zusammen über 24 MB");
-  const raw = rawMail({ from, to, cc, bcc, subject, body: text, inReplyTo, refs, files });
+  // A formatted draft: the HTML part says the same as the plain one, the quoted original or forward under it.
+  let html: string | undefined;
+  if (typeof b.html === "string" && b.html.trim()) {
+    const tail = text.slice(body.trimEnd().length).trim();
+    const esc = (t: string) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/\n/g, "<br>");
+    html = toMailHtml(b.html) + (tail ? `<br><br><blockquote style="margin:0 0 0 .8ex;border-left:1px solid #ccc;padding-left:1ex">${esc(tail)}</blockquote>` : "");
+  }
+  const raw = rawMail({ from, to, cc, bcc, subject, body: text, inReplyTo, refs, files, html });
   const sent = await gmail(box.id, "messages/send", { method: "POST", body: threadId ? { raw, threadId } : { raw } });
   if (threadId) dropNote(box.id, threadId, "draft");
   void syncNow(box.id).catch(() => {});

@@ -9,6 +9,8 @@ import { patch, stOf } from "./store.ts";
 import { useSessions } from "../../lib/sessions.ts";
 import { QuickButtons, useQuickAnswer } from "../views/QuickAnswer.tsx";
 import { Rich } from "../views/chat/Rich.tsx";
+import { FormatBar } from "./Format.tsx";
+import { formatsFor, type Format } from "../../lib/richtext.ts";
 import "../views/chat/chat.css";
 
 /** A session's question on its Eingang card: Jeff's choices, a short reply, or Erlauben/Ablehnen. */
@@ -74,15 +76,23 @@ function Clamp({ text }: { text: string }) {
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 const textHtml = (t: string) => esc(t).replace(/\n/g, "<br>");
 
-/** Only our own structure survives a stored edit: lists, paragraphs, line breaks, the source refs. */
+/** Only our own structure survives a stored edit: lists, paragraphs, line breaks, the source refs, and the marks
+ *  of the formatting bar (bold, italic, strikethrough, code, links to http(s) and mailto). */
 function clean(html: string): string {
   const d = new DOMParser().parseFromString(`<div>${html}</div>`, "text/html").body.firstElementChild!;
-  const ok = new Set(["UL", "OL", "LI", "P", "BR", "DIV", "SPAN", "B", "I", "S"]);
+  const ok = new Set(["UL", "OL", "LI", "P", "BR", "DIV", "SPAN", "B", "I", "S", "CODE", "A"]);
+  const SAME: Record<string, string> = { STRONG: "b", EM: "i", STRIKE: "s", DEL: "s" };
   const walk = (n: Element) => {
-    for (const c of [...n.children]) {
-      if (!ok.has(c.tagName)) c.replaceWith(document.createTextNode(c.textContent ?? ""));
+    for (let c of [...n.children]) {
+      if (SAME[c.tagName]) {
+        const r = document.createElement(SAME[c.tagName]);
+        r.append(...c.childNodes);
+        c.replaceWith(r);
+        c = r;
+      }
+      if (!ok.has(c.tagName) || (c.tagName === "A" && !/^(https?:|mailto:)/i.test(c.getAttribute("href") ?? ""))) c.replaceWith(document.createTextNode(c.textContent ?? ""));
       else {
-        for (const a of [...c.attributes]) if (!(c.tagName === "SPAN" && a.name === "class" && /^(rd-sref|rd-mono)( rd-mono| rd-sref)*$/.test(a.value)) && a.name !== "contenteditable") c.removeAttribute(a.name);
+        for (const a of [...c.attributes]) if (!(c.tagName === "SPAN" && a.name === "class" && /^(rd-sref|rd-mono)( rd-mono| rd-sref)*$/.test(a.value)) && !(c.tagName === "A" && a.name === "href") && a.name !== "contenteditable") c.removeAttribute(a.name);
         walk(c);
       }
     }
@@ -94,25 +104,54 @@ function clean(html: string): string {
 /** Text Jeff prepared, editable in place. Plain text only (no pasted markup); kept per item on this device. */
 export { clean, esc, textHtml };
 
-export function Editable({ id, html, as = "div", style, readOnly }: { id: string; html: string; as?: "div" | "ul"; style?: React.CSSProperties; readOnly?: boolean }) {
+/** With `formats` (what the draft's network can carry) the draft takes marks through the formatting bar under it;
+ *  pasted text always comes in plain. */
+export function Editable({ id, html, as = "div", style, readOnly, formats = [] }: { id: string; html: string; as?: "div" | "ul"; style?: React.CSSProperties; readOnly?: boolean; formats?: Format[] }) {
   const ref = useRef<HTMLElement>(null);
   const saved = stOf(id).text;
-  // Fokus changes and their undo replace the draft from outside: re-read it when they change.
+  const rich = !readOnly && formats.length > 0;
+  // Fokus changes, a steer and their undo replace the draft from outside: re-read it when they change, and let
+  // the new text glow once in the draft tint so the eye finds what changed.
   const rev = (stOf(id).fx?.ch ?? []).map((c) => (c.undone ? "u" : "c")).join("");
+  const seen = useRef(rev);
   useLayoutEffect(() => {
-    if (ref.current) ref.current.innerHTML = saved != null ? clean(saved) : html;
+    const el = ref.current;
+    if (!el) return;
+    el.innerHTML = saved != null ? clean(saved) : html;
+    if (seen.current !== rev) {
+      seen.current = rev;
+      el.classList.remove("rd-edflash");
+      void el.offsetWidth;
+      el.classList.add("rd-edflash");
+    }
   }, [id, readOnly, rev]);
   const Tag = as as any;
-  return (
+  const ed = (
     <Tag
       ref={ref}
       className="rd-ed"
-      contentEditable={readOnly ? false : ("plaintext-only" as any)}
+      contentEditable={readOnly ? false : rich ? true : ("plaintext-only" as any)}
       suppressContentEditableWarning
       spellCheck={false}
-      style={style}
+      style={rich ? undefined : style}
       onInput={() => ref.current && patch(id, { text: ref.current.innerHTML })}
+      onPaste={
+        rich
+          ? (e: React.ClipboardEvent) => {
+              e.preventDefault();
+              document.execCommand("insertText", false, e.clipboardData.getData("text/plain"));
+            }
+          : undefined
+      }
+      onAnimationEnd={(e: React.AnimationEvent) => e.currentTarget.classList.remove("rd-edflash")}
     />
+  );
+  if (!rich) return ed;
+  return (
+    <div className="rd-edw" style={style}>
+      {ed}
+      <FormatBar ed={ref} formats={formats} />
+    </div>
   );
 }
 
@@ -234,7 +273,7 @@ export function CardBody({ it, user, agent, status, readOnly, onOpen, onSession,
   const ro = readOnly;
   // A mail without a prepared reply: no empty form, only the mail itself. The card's actions open the
   // original, put it on later or away, or start working on it with the agent.
-  if (b.k === "mail" && !b.text)
+  if (b.k === "mail" && !b.text && stOf(it.id).text == null)
     return (
       <>
         <TopLine left={<span className="rd-el">Mail</span>} link="Original" onLink={onOpen} />
@@ -259,7 +298,7 @@ export function CardBody({ it, user, agent, status, readOnly, onOpen, onSession,
         </div>
         <div className="rd-el">Betreff</div>
         <div style={{ margin: "3px 0 16px" }}>{b.subject}</div>
-        <Editable id={it.id} html={textHtml(b.text)} readOnly={ro} />
+        <Editable id={it.id} html={textHtml(b.text)} readOnly={ro} formats={formatsFor("mail")} />
         {status && <p className="rd-i4" style={{ fontSize: 12, marginTop: 10 }}>{status}</p>}
       </>
     );
@@ -281,7 +320,7 @@ export function CardBody({ it, user, agent, status, readOnly, onOpen, onSession,
         <div style={{ marginTop: 4 }}>
           <DraftHead who={jeff ? agent : user} jeff={jeff} status={status ?? (jeff ? "Entwurf, nicht gepostet" : "Entwurf, nicht gesendet")} />
         </div>
-        <Editable id={it.id} html={html} style={{ margin: "0 0 0 35px" }} readOnly={ro} />
+        <Editable id={it.id} html={html} style={{ margin: "0 0 0 35px" }} readOnly={ro} formats={formatsFor(b.network)} />
       </>
     );
   }
@@ -313,7 +352,7 @@ export function CardBody({ it, user, agent, status, readOnly, onOpen, onSession,
             <div className="rd-el" style={{ marginTop: 16 }}>
               Neuer Kommentar
             </div>
-            <Editable id={it.id} html={textHtml(b.comment)} style={{ marginTop: 4 }} readOnly={ro} />
+            <Editable id={it.id} html={textHtml(b.comment)} style={{ marginTop: 4 }} readOnly={ro} formats={formatsFor("ticket")} />
           </>
         )}
       </>
@@ -380,9 +419,9 @@ export function CardBody({ it, user, agent, status, readOnly, onOpen, onSession,
           <div className="rd-dsep">
             <DraftHead who={user} status={status ?? "Entwurf, nicht gesendet"} />
             {Array.isArray(draft) ? (
-              <Editable id={it.id} as="ul" html={draft.map((x) => `<li>${esc(x)}</li>`).join("")} style={{ margin: "6px 0 0 35px" }} readOnly={ro} />
+              <Editable id={it.id} as="ul" html={draft.map((x) => `<li>${esc(x)}</li>`).join("")} style={{ margin: "6px 0 0 35px" }} readOnly={ro} formats={formatsFor(b.network)} />
             ) : (
-              <Editable id={it.id} html={textHtml(draft)} style={{ margin: "4px 0 0 35px" }} readOnly={ro} />
+              <Editable id={it.id} html={textHtml(draft)} style={{ margin: "4px 0 0 35px" }} readOnly={ro} formats={formatsFor(b.network)} />
             )}
           </div>
         )}
@@ -422,7 +461,7 @@ export function CardBody({ it, user, agent, status, readOnly, onOpen, onSession,
             {b.from}
           </p>
         )}
-        <Editable id={it.id} html={b.groups.map(([h, l]) => `<p style="margin-top:12px">${esc(h)}</p><ul>${l.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>`).join("")} style={{ marginTop: 2 }} readOnly={ro} />
+        <Editable id={it.id} html={b.groups.map(([h, l]) => `<p style="margin-top:12px">${esc(h)}</p><ul>${l.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>`).join("")} style={{ marginTop: 2 }} readOnly={ro} formats={formatsFor("meeting")} />
       </>
     );
   if (b.k === "event")

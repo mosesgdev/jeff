@@ -403,6 +403,38 @@ Use only what `ui.tsx` exports. Their rules:
 Every component has five states: Ruhe, Hover, Gedrückt, Fokus, Aus. A new component is not done
 until Bauteile shows all five in light and dark.
 
+**Composer variants (17 Dec, parity with the Glass reference).** The main composers (Übersicht, Bereich, Session)
+always take the two-row shape (`stack`), also without pickers: field on top, toolbar below (`+` left; mic and send
+right), as in the reference's home composer. `variant="inline"` is the compact pill inside a card (Steuern): 40px,
+`--raise` with a 1px hairline instead of the float shadow, fully round, Alex's 28px avatar left of it, no mic and
+no status line, send inside on the right (faint disc when empty, ink when there is text). A `token` ("@Jeff") stands
+in front of the text in `--mention` as text colour only, never a chip; Backspace at the very start removes it as a
+whole. Fokus' composer floats over the margin thread: centred, at most 560px, `--raise` with a soft shadow, the
+thread fading out under it, growing to about six lines; asking Jeff it says "Antworte, um Jeff zu steuern …". All
+variant styles live in `composer.css`.
+
+**Steuern (17 Dec).** Every Eingang card with a draft (Jeff's or one taken over in Fokus) has "Steuern" (pencil)
+in its foot after the main action. It turns the buttons into the inline composer with "@Jeff" and "Sag Jeff, was er
+ändern soll …", focused. Enter sends, Shift+Enter breaks the line, Esc or a click outside closes; typed text is
+never lost (kept per item, also over a reload), only a send empties it. A send goes the Fokus way (`focSay`,
+POST /api/ask, one chat per item, the same thread Fokus shows). While Jeff works the card shows one quiet line
+("Jeff schreibt um …", the fading pulse, no spinner). Each round stays under the draft as a comment ("Du · jetzt",
+the text with the token); a rewrite replaces the draft in place, glows once in `--tint` and puts Jeff's line on
+top of the card (his note, "Rückgängig"); an answer without a draft is Jeff's comment and the draft stays.
+`--mention` is Jeff's own slate (`#4f6283` / `#9fb1cf`): identity, not "needs you", so the token is not blue.
+
+**Formatierungsleiste (17 Dec).** An editable draft whose network carries formatting gets a toolbar under it:
+Fett, Kursiv, Durchgestrichen, Link (⌘K, small popover), Liste, Code; ⌘B ⌘I ⌘⇧X ⌘K ⌘⇧8 ⌘E. 24px surfaces in a
+28px hit area, icons `--ink3`, hover `--hover`, pressed `--sel` with `aria-pressed`, `role="toolbar"`. At 45% at
+rest, full while the draft has focus or the pointer. Mail, Buzz, tickets and notes get all six, WhatsApp no Link
+(it has none), everything else no bar (`formatsFor`). Pasted text comes in plain. On the way out `draftOut` keeps
+the marks: mail as plain + HTML part (`server/mail/compose.ts`, multipart/alternative), Buzz and tickets as
+Markdown, WhatsApp in its own marks. The iPhone shows the marks but does not edit them (no clean list model in
+SwiftUI's rich TextEditor; changes go through Steuern there).
+
+**Done cards (checked 17 Dec).** A done card leaves the card column and stays as a grey row with its outcome in
+the past tense ("Geantwortet an …", "Erledigt"), not as a folded card in place as in the reference; kept.
+
 **Known deviations (Dec 10, project menu "Neues Projekt").** The action row's label is ink2, not ink3: ink3
 on the menu stays under 4.5:1. The session menu says "Neues Projekt …" (space before the ellipsis, like
 "Aussehen …"). The in-place field (`AskField` in `ContextMenu.tsx`, a `ContextMenu` item with `ask`) is not on

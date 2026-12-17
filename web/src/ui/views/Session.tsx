@@ -524,6 +524,7 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
             onChange={setText}
             lift
             multiline
+            stack
             onSend={send}
             commands={menu}
             className="rd-scomp"

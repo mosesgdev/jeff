@@ -5,6 +5,8 @@ import { post } from "../../lib/api.ts";
 import { clean, esc } from "../eingang/Cards.tsx";
 import type { Item } from "../eingang/model.ts";
 import { patch, stOf, type Change, type FMsg, type Fx } from "../eingang/store.ts";
+import { readSteer, undoFrom } from "../../lib/steer.ts";
+import { fromMarkdown, toMarkdown } from "../../lib/richtext.ts";
 
 const fxOf = (id: string): Fx => stOf(id).fx ?? { msgs: [], ch: [] };
 const setFx = (id: string, f: Partial<Fx>) => patch(id, { fx: { ...fxOf(id), ...f } });
@@ -27,16 +29,6 @@ export function draftHtml(it: Item, fallback: () => string | null): string | nul
   const s = stOf(it.id).text;
   return s != null ? clean(s) : fallback();
 }
-const plain = (html: string) => {
-  const d = document.createElement("div");
-  d.innerHTML = html.replace(/<br\s*\/?>/gi, "\n").replace(/<\/(p|li|div)>/gi, "\n");
-  return (d.textContent ?? "").replace(/\n{3,}/g, "\n\n").trim();
-};
-const asHtml = (t: string) => {
-  const lines = t.trim().split("\n");
-  if (lines.every((l) => /^\s*[-•*]\s+/.test(l) || !l.trim())) return lines.filter((l) => l.trim()).map((l) => `<li>${esc(l.replace(/^\s*[-•*]\s+/, ""))}</li>`).join("");
-  return esc(t.trim()).replace(/\n/g, "<br>");
-};
 /** Replace text in the draft's text nodes only (never inside the source refs). */
 function walk(html: string, fn: (t: string) => string | null): string | null {
   const d = document.createElement("div");
@@ -124,14 +116,15 @@ export interface FokusCtx {
   draft: () => string | null;
 }
 
-/** Alex said something in the margin. */
-export async function focSay(c: FokusCtx, text: string) {
+/** Alex said something in the margin, or steered the draft right on the card (`steer`: no session offer there,
+ *  and the card shows the line as a comment with the @Jeff token). Both share one thread and one chat per item. */
+export async function focSay(c: FokusCtx, text: string, o: { steer?: boolean } = {}) {
   const { it } = c;
   const f = fxOf(it.id);
   if (f.busy) return;
-  say(it.id, { r: "u", t: text });
+  say(it.id, { r: "u", t: text, at: Date.now(), ...(o.steer ? { steer: true } : {}) });
   const l = text.toLowerCase();
-  const reply = (t: string, o: Partial<FMsg> = {}) => say(it.id, { r: "j", t, ...o });
+  const reply = (t: string, x: Partial<FMsg> = {}) => say(it.id, { r: "j", t, at: Date.now(), ...x });
   const change = (ch: Change, t: string) => {
     const i = fxOf(it.id).ch.length;
     setFx(it.id, { ch: [...fxOf(it.id).ch, ch] });
@@ -139,7 +132,7 @@ export async function focSay(c: FokusCtx, text: string) {
   };
 
   // Bigger than an edit: offer a session.
-  if (/\b(kontext|prüf|finde|bau|teste|untersuch|recherch|repariere|fix)/.test(l) && !/\?$/.test(l)) return reply("Das ist mehr als eine Änderung. Soll ich daraus eine Session machen?", { offer: true });
+  if (!o.steer && /\b(kontext|prüf|finde|bau|teste|untersuch|recherch|repariere|fix)/.test(l) && !/\?$/.test(l)) return reply("Das ist mehr als eine Änderung. Soll ich daraus eine Session machen?", { offer: true });
 
   const b = it.body;
   // Decision: pick the option named in the sentence.
@@ -190,30 +183,29 @@ export async function focSay(c: FokusCtx, text: string) {
     const ctx = [
       `Eingang-Ding: ${it.title}`,
       `Art: ${it.kind}`,
-      html != null ? `Entwurf (in ${c.user}s Namen, noch nicht gesendet):\n${plain(html)}` : "",
+      html != null ? `Entwurf (in ${c.user}s Namen, noch nicht gesendet, Markdown):\n${toMarkdown(html)}` : "",
       b.k === "decision" ? `Frage: ${b.question}\nOptionen: ${b.options.map((o) => o.label).join(", ")}` : "",
       b.k === "chat" || b.k === "thread" ? `Verlauf:\n${b.history.map((m) => `${m.author}: ${m.text}`).join("\n")}` : "",
       b.k === "mail" ? `Mail:\n${b.history.map((m) => `${m.author}: ${m.text}`).join("\n")}` : "",
       "",
       `Du arbeitest mit ${c.user} an diesem Ding im Eingang der App. Antworte kurz, auf Deutsch, ohne Ausrufezeichen.`,
       "Schreib Markdown. Einen Vorschlag für eine Nachricht setzt du allein in einen Block zwischen zwei Zeilen ``` (ohne Sprache); die App zeigt ihn als Entwurf zum Übernehmen.",
-      html != null ? "Wenn du den Entwurf änderst: ein kurzer Satz, was du geändert hast, dann der ganze neue Entwurf zwischen <entwurf> und </entwurf>." : "",
+      html != null ? "Wenn du den Entwurf änderst: ein kurzer Satz, was du geändert hast, dann der ganze neue Entwurf zwischen <entwurf> und </entwurf> (Formatierung als Markdown: **fett**, *kursiv*, Listen mit -)." : "",
+      o.steer && html != null ? `${c.user} steuert den Entwurf direkt in der Karte: was er schreibt, ist meist eine Änderung am Entwurf.` : "",
       "Sende, poste oder ändere nichts außerhalb dieses Gesprächs. Das erledigt die App erst nach Alex' Ja.",
     ]
       .filter(Boolean)
       .join("\n");
     const r = await post<{ chat: string; text: string }>("/api/ask", { text, context: ctx, chat: fxOf(it.id).chat, title: it.title });
     if (!fxOf(it.id).chat) setFx(it.id, { chat: r.chat });
-    const out = r.text;
     setFx(it.id, { busy: false });
-    const m = out.match(/<entwurf>([\s\S]*?)<\/entwurf>/i);
-    const note = out.replace(/<entwurf>[\s\S]*?<\/entwurf>/i, "").trim() || "Entwurf geändert.";
-    if (m && html != null) {
-      const after = `<span class="rd-vtint">${asHtml(m[1])}</span>`;
+    const got = readSteer(r.text, html != null);
+    if (got.draft != null) {
+      const after = fromMarkdown(got.draft);
       patch(it.id, { text: after });
-      return change({ label: "Entwurf", before: prevText, after }, note);
+      return change({ label: "Entwurf", before: prevText, after }, got.note);
     }
-    reply(out.trim() || "Dazu habe ich nichts weiter.");
+    reply(got.note);
   } catch {
     setFx(it.id, { busy: false });
     reply(`${c.agent} ist gerade nicht erreichbar. Kleine Änderungen wie förmlicher, ein anderes Datum oder Ticket-Felder gehen auch ohne.`, { err: true });
@@ -222,29 +214,18 @@ export async function focSay(c: FokusCtx, text: string) {
 
 /** Undo change i and every later one. */
 export function focUndo(it: Item, i: number) {
-  const f = fxOf(it.id);
-  const ch = f.ch.map((c) => ({ ...c }));
-  let text = stOf(it.id).text;
-  const rows = { ...(stOf(it.id).rows ?? {}) };
-  let opt = stOf(it.id).opt ?? null;
-  for (let k = ch.length - 1; k >= i; k--) {
-    const c = ch[k];
-    if (c.undone) continue;
-    if (c.rows) for (const [lab, before] of c.rows) before === undefined ? delete rows[lab] : (rows[lab] = before);
-    else if (c.opt) opt = c.opt[0];
-    else if (c.before !== undefined) text = c.before ?? undefined;
-    c.undone = true;
-  }
-  patch(it.id, { text, rows, opt, fx: { ...f, ch } });
+  const s = stOf(it.id);
+  const u = undoFrom(fxOf(it.id).ch, i, { text: s.text, rows: s.rows, opt: s.opt });
+  patch(it.id, { text: u.text, rows: u.rows, opt: u.opt, fx: { ...fxOf(it.id), ch: u.ch } });
 }
 
 /** "Übernehmen" on a draft in Jeff's answer: it becomes the item's draft (left), with undo. */
 export function focUse(it: Item, text: string) {
   const before = stOf(it.id).text ?? null;
-  const after = asHtml(text);
+  const after = fromMarkdown(text);
   const i = fxOf(it.id).ch.length;
   patch(it.id, { text: after, fx: { ...fxOf(it.id), ch: [...fxOf(it.id).ch, { label: "Entwurf", before, after }] } });
-  say(it.id, { r: "j", t: "Übernommen. Der Entwurf steht links.", chg: i });
+  say(it.id, { r: "j", t: "Übernommen. Der Entwurf steht links.", chg: i, at: Date.now() });
 }
 
 export const changeCount = (id: string) => (stOf(id).fx?.ch ?? []).filter((c) => !c.undone).length;

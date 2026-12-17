@@ -7,6 +7,7 @@ import "./shell.css";
 import "./bauteile.css";
 import "./eingang/eingang.css";
 import "./fokus/fokus.css";
+import "./composer.css";
 import "./views/views.css";
 import "./comms/comms.css";
 import "./scroll.css";

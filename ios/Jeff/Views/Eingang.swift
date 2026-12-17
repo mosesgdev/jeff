@@ -28,6 +28,8 @@ struct EingangView: View {
         .animation(.snappy(duration: 0.25), value: store.eingang.map(\.id))
         .padding(.horizontal, T.pad).padding(.bottom, 100)
       }
+      // Dragging the list puts the keyboard away; an open steer field then closes and keeps its text.
+      .scrollDismissesKeyboard(.interactively)
       .overlay(alignment: .bottom) { HeldToast() }
       .rootFrame()
       .navigationDestination(for: String.self) { SessionView(id: $0) }
@@ -88,10 +90,39 @@ struct EinCard: View {
   let done: () -> Void
   @State private var acting = false
 
+  private var mark: EinMark? { store.ein[item.id] }
+  /// The card's draft (edited on the Mac or rewritten by Jeff), small HTML.
+  private var draft: String? {
+    if let t = mark?.text, !t.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return t }
+    #if DEBUG
+    // Debug builds only: `JeffSteerDemo 1` shows a draft on the first card, on this device only (screenshots of
+    // Steuern without writing a draft into the real Eingang state).
+    if UserDefaults.standard.string(forKey: "JeffSteerDemo") == "1", store.eingang.first?.id == item.id {
+      return "Hi Maya,<br><br>Umsatz, Burn und Runway sind fertig, den Einstellungsplan für H1 ergänze ich heute. Den ganzen Entwurf hast du <b>Mittwochabend</b>.<br><br>Viele Grüße<br>Alex"
+    }
+    #endif
+    return nil
+  }
+  private var fx: Fx? { mark?.fx }
+  /// Jeff works on it (from here or from the Mac); a busy flag minutes old is a leftover, not work.
+  private var busy: Bool {
+    if store.steering.contains(item.id) { return true }
+    guard let fx, fx.busy else { return false }
+    if let at = fx.msgs.last?.at, store.clock - at > Steer.staleBusy { return false }
+    return true
+  }
+  private var steering: Bool { store.steerOpen == item.id && draft != nil }
+
   var body: some View {
     VStack(alignment: .leading, spacing: 0) {
       header
       VStack(alignment: .leading, spacing: 12) {
+        // Jeff's last change to the draft heads the body, with undo.
+        if let fx, let m = fx.msgs.last(where: { $0.chg != nil }), let i = m.chg {
+          SteerChange(note: m.t, undone: fx.ch.indices.contains(i) && fx.ch[i].undone == true) {
+            Task { await store.steerUndo(item, i) }
+          }
+        }
         HStack(spacing: 6) {
           Text(item.context.isEmpty ? " " : item.context).font(T.meta).foregroundStyle(T.ink3).lineLimit(1)
           // The Bereich sits here on the phone (the Mac has room for it in the header).
@@ -116,6 +147,16 @@ struct EinCard: View {
         } else if !item.preview.isEmpty {
           Text(item.preview).font(T.body).foregroundStyle(T.ink).lineLimit(6)
         }
+        if let draft { DraftBlock(html: draft) }
+        if let fx {
+          let comments = fx.msgs.filter { $0.chg == nil }
+          if !comments.isEmpty {
+            VStack(alignment: .leading, spacing: 12) {
+              ForEach(Array(comments.enumerated()), id: \.offset) { _, m in SteerComment(m: m, now: store.clock) }
+            }
+          }
+        }
+        if busy { SteerWorking() }
       }
       .padding(.horizontal, 16).padding(.top, 12).padding(.bottom, 4)
       footer
@@ -126,7 +167,8 @@ struct EinCard: View {
     .accessibilityAction(named: "Aktionen") { acting = true }
     .sensoryFeedback(.impact(weight: .medium), trigger: acting)
     .sheet(isPresented: $acting) {
-      ActionSheet(title: item.title, tiles: (mainLabel.map { [SheetAction(icon: "arrow.up.right", label: $0, run: open)] } ?? []) + [
+      ActionSheet(title: item.title, tiles: (mainLabel.map { [SheetAction(icon: "arrow.up.right", label: $0, run: open)] } ?? [])
+        + (draft != nil ? [SheetAction(icon: "square.and.pencil", label: "Steuern", run: openSteer)] : []) + [
         SheetAction(icon: "bell", label: "Später", run: later),
         SheetAction(icon: "checkmark", label: "Erledigt", run: done),
       ])
@@ -153,7 +195,19 @@ struct EinCard: View {
     }
   }
 
-  private var footer: some View {
+  private func openSteer() { withAnimation(.snappy(duration: 0.2)) { store.steerOpen = item.id } }
+
+  @ViewBuilder private var footer: some View {
+    if steering {
+      SteerField(item: item, busy: busy)
+        .padding(.horizontal, 12).padding(.vertical, 12)
+        .transition(.opacity)
+    } else {
+      actions.transition(.opacity)
+    }
+  }
+
+  private var actions: some View {
     HStack(spacing: 8) {
       if let l = mainLabel {
         Button(action: open) {
@@ -162,6 +216,7 @@ struct EinCard: View {
         .buttonStyle(PillButtonStyle())
       }
       Spacer(minLength: 0)
+      if draft != nil { IconAction(icon: "square.and.pencil", label: "Steuern", run: openSteer) }
       IconAction(icon: "bell", label: "Später (morgen 8 Uhr)", run: later)
       IconAction(icon: "checkmark", label: "Erledigt", run: done)
     }
@@ -340,5 +395,166 @@ struct MailRow: View {
       .font(T.meta).foregroundStyle(T.ink2)
     }
     .padding(.vertical, 2)
+  }
+}
+
+// MARK: - Steuern (Core/Steer.swift, DESIGN.md "Steuern")
+
+/// The card's draft, formatted and read only (it is edited on the Mac; here Alex steers Jeff instead).
+struct DraftBlock: View {
+  let html: String
+  var body: some View {
+    VStack(alignment: .leading, spacing: 6) {
+      Text("Entwurf").font(T.micro).foregroundStyle(T.ink3)
+      Clamp(lines: 220) {
+        Text(RichText.attributed(html)).font(T.body).foregroundStyle(T.ink).tint(T.ink)
+          .frame(maxWidth: .infinity, alignment: .leading)
+      }
+    }
+    .padding(12)
+    .frame(maxWidth: .infinity, alignment: .leading)
+    .background(T.ground, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+  }
+}
+
+/// Jeff's line on top of the card after he changed the draft: his note and Rückgängig (or that it was undone).
+struct SteerChange: View {
+  let note: String
+  let undone: Bool
+  let undo: () -> Void
+  var body: some View {
+    HStack(alignment: .top, spacing: 8) {
+      JeffFace(size: 20)
+      Group {
+        if undone {
+          Text("Rückgängig gemacht").foregroundStyle(T.ink3)
+        } else {
+          Text(note).foregroundStyle(T.ink2).lineLimit(3)
+        }
+      }
+      .font(T.meta)
+      .frame(maxWidth: .infinity, alignment: .leading)
+      if !undone {
+        Button("Rückgängig", action: undo)
+          .font(T.meta.weight(.semibold)).foregroundStyle(T.ink).buttonStyle(.plain)
+      }
+    }
+  }
+}
+
+/// One comment under the draft: Alex's steer (with the @Jeff token) or Jeff's answer that changed nothing.
+struct SteerComment: View {
+  @Environment(Store.self) private var store
+  let m: FMsg
+  let now: Double
+  var body: some View {
+    let mine = m.r == "u"
+    let time = Steer.when(m.at, now: max(now, m.at ?? 0))
+    HStack(alignment: .top, spacing: 10) {
+      if mine { Avatar(url: "/api/user/avatar", name: store.config?.user.name ?? "Du", size: 24) } else { JeffFace(size: 24) }
+      VStack(alignment: .leading, spacing: 2) {
+        HStack(alignment: .firstTextBaseline, spacing: 4) {
+          Text(mine ? "Du" : "Jeff").font(.subheadline.weight(.semibold)).foregroundStyle(T.ink)
+          if !time.isEmpty { Text("· \(time)").font(T.micro).foregroundStyle(T.ink3) }
+        }
+        if mine {
+          Text("\(Text("@Jeff").fontWeight(.semibold).foregroundStyle(T.mention)) \(m.t)").font(T.body).foregroundStyle(T.ink)
+        } else if m.err == true {
+          Text(m.t).font(T.body).foregroundStyle(T.ink2)
+        } else {
+          MarkdownText(text: m.t)
+        }
+      }
+      Spacer(minLength: 0)
+    }
+  }
+}
+
+/// While Jeff rewrites: one quiet line in the card (the working line's face and shimmer, no spinner).
+struct SteerWorking: View {
+  var body: some View {
+    HStack(spacing: 10) {
+      JeffAvatar(size: 22, mode: .work).frame(width: 22, height: 22)
+      Shimmer(text: "Jeff schreibt um …")
+    }
+    .accessibilityElement(children: .ignore)
+    .accessibilityLabel("Jeff schreibt um")
+  }
+}
+
+/// The inline steer field in place of the card's actions: Alex's face, then a capsule with the "@Jeff" token,
+/// the text and the send button. Closing (the keyboard put away) keeps the text in the Store until it is sent.
+/// Backspace at the very start takes the token away as a whole: a zero-width space in front of the text stands
+/// for the token, so the on-screen keyboard's backspace (which sends no key press) removes it too.
+struct SteerField: View {
+  @Environment(Store.self) private var store
+  let item: EinItem
+  let busy: Bool
+  @State private var raw = ""
+  @FocusState private var focus: Bool
+  private static let mark = "\u{200B}"
+
+  private var token: Bool { !store.steerUntoken.contains(item.id) }
+  private var typed: String { raw.replacingOccurrences(of: Self.mark, with: "") }
+  private var ready: Bool { !busy && !typed.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+
+  var body: some View {
+    HStack(alignment: .bottom, spacing: 8) {
+      Avatar(url: "/api/user/avatar", name: store.config?.user.name ?? "Du", size: T.steerAvatar)
+        .padding(.bottom, (T.steerHeight - T.steerAvatar) / 2)
+      HStack(alignment: .bottom, spacing: 6) {
+        HStack(alignment: .firstTextBaseline, spacing: 5) {
+          if token { Text("@Jeff").fontWeight(.semibold).foregroundStyle(T.mention) }
+          ZStack(alignment: .topLeading) {
+            if typed.isEmpty {
+              Text(Steer.placeholder).foregroundStyle(T.ink3).lineLimit(1).allowsHitTesting(false)
+            }
+            TextField("", text: $raw, axis: .vertical)
+              .lineLimit(1...6)
+              .focused($focus)
+              .foregroundStyle(T.ink)
+              .accessibilityLabel(Steer.placeholder)
+          }
+        }
+        .font(T.ui)
+        .padding(.vertical, 11)
+        Button(action: send) {
+          Image(systemName: "arrow.up").font(.system(size: 14, weight: .semibold))
+            .foregroundStyle(ready ? T.onInk : T.ink3)
+            .frame(width: 30, height: 30)
+            .background(ready ? T.ink : T.chip, in: Circle())
+        }
+        .buttonStyle(.plain)
+        .disabled(!ready)
+        .padding(.bottom, (T.steerHeight - 30) / 2)
+        .accessibilityLabel("An Jeff senden")
+      }
+      .padding(.leading, 14).padding(.trailing, (T.steerHeight - 30) / 2)
+      .frame(minHeight: T.steerHeight)
+      .background(T.surface, in: RoundedRectangle(cornerRadius: T.steerHeight / 2, style: .continuous))
+      .overlay(RoundedRectangle(cornerRadius: T.steerHeight / 2, style: .continuous).strokeBorder(T.hair, lineWidth: 1))
+    }
+    .onAppear {
+      raw = (token ? Self.mark : "") + (store.steerText[item.id] ?? "")
+      Task { @MainActor in focus = true }
+    }
+    .onChange(of: raw) { _, new in
+      if token && !new.hasPrefix(Self.mark) {
+        // Typed in front of the token: keep the token in front. Otherwise backspace took it away.
+        if new.contains(Self.mark) { raw = Self.mark + new.replacingOccurrences(of: Self.mark, with: ""); return }
+        store.steerUntoken.insert(item.id)
+      }
+      store.steerText[item.id] = new.replacingOccurrences(of: Self.mark, with: "")
+    }
+    .onChange(of: focus) { _, now in
+      // The keyboard went away (a drag on the list, a tap elsewhere): close, the text stays for later.
+      if !now, store.steerOpen == item.id { withAnimation(.snappy(duration: 0.2)) { store.steerOpen = nil } }
+    }
+  }
+
+  private func send() {
+    guard ready else { return }
+    let t = typed
+    Task { await store.steer(item, t) }
   }
 }
