@@ -227,7 +227,7 @@ export function startDrafts() {
       }
     }, ms);
   };
-  const WAKE = new Set(["buzz.msg", "buzz.read", "buzz.channels", "mail.changed", "wa.chats", "eingang.changed"]);
+  const WAKE = new Set(["buzz.status", "buzz.msg", "buzz.read", "buzz.channels", "mail.changed", "wa.chats", "eingang.changed"]);
   onPublish((ev) => WAKE.has(ev.t) && soon());
   soon(20_000); // after Buzz, mail and WhatsApp have loaded
   setInterval(() => soon(0), 120_000).unref();
