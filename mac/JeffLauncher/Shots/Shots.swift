@@ -1,0 +1,152 @@
+// `Jeff Launcher --shots <dir>`: the real panel views rendered offscreen into PNGs, light and dark, with example
+// data (no server, no real clipboard, nothing written into Jeff). The window is never ordered on screen: the
+// hosting view draws into a bitmap (cacheDisplay). For the report and DESIGN.md checks.
+import AppKit
+import SwiftUI
+
+@MainActor
+enum Shots {
+  static func run(into dir: URL) {
+    try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    let tmp = FileManager.default.temporaryDirectory.appendingPathComponent("jeff-launcher-shots-\(UUID().uuidString)")
+    let clips = ClipboardStore(dir: tmp)
+    seed(clips)
+    let jeff = JeffStore()
+    jeff.config = try? JSONDecoder().decode(AppConfig.self, from: Data(config.utf8))
+    jeff.sessions = (try? JSONDecoder().decode([Session].self, from: Data(sessions(now: HomeStatus.now()).utf8))) ?? []
+    jeff.online = true
+    let l = Launcher(jeff: jeff, clipStore: clips)
+    l.trusted = true
+    l.hintDismissed = true
+    l.apps = Apps.installed()
+    l.running = running
+    l.windows = windows
+    l.reloadClips()
+
+    func shot(_ name: String, _ setup: () -> Void) {
+      setup()
+      for (look, app) in [("light", NSAppearance.Name.aqua), ("dark", .darkAqua)] {
+        render(LauncherView(launcher: l), appearance: app, to: dir.appendingPathComponent("\(name)-\(look).png"))
+      }
+    }
+
+    shot("1-braucht-dich") { l.st = PanelState() }
+    shot("2-treffer") { l.st = PanelLogic.typed(PanelState(), "ter") }
+    shot("3-antwort") {
+      l.st = PanelState(stack: [.launcher, .answer], query: "", sel: 0, session: "s-answer")
+      jeff.turns = [
+        Turn(id: "1", role: .me, text: "Wann ist der Termin mit dem Steuerberater und was muss ich mitbringen?"),
+        Turn(id: "2", role: .jeff, text: answer),
+      ]
+    }
+    shot("4-switcher") { l.st = .root(.switcher); l.st.sel = 1 }
+    shot("5-zwischenablage") { l.st = .root(.clipboard); l.reloadClips(); l.st.sel = 1 }
+    shot("6-bedienungshilfen") { l.trusted = false; l.hintDismissed = false; jeff.turns = []; l.st = PanelState() }
+    try? FileManager.default.removeItem(at: tmp)
+    print(dir.path)
+  }
+
+  /// Draws a view into a PNG without showing a window.
+  static func render<V: View>(_ view: V, appearance: NSAppearance.Name, to url: URL) {
+    // A backdrop like a desktop, so the card's edge and shadow read in the picture.
+    let ground = appearance == .darkAqua ? Color(white: 0.1) : Color(white: 0.86)
+    let host = NSHostingView(rootView: ZStack { ground; view }.environment(\.colorScheme, appearance == .darkAqua ? .dark : .light))
+    let size = PanelController.size
+    let w = NSWindow(contentRect: NSRect(origin: NSPoint(x: -20000, y: -20000), size: size), styleMask: [.borderless], backing: .buffered, defer: false)
+    w.appearance = NSAppearance(named: appearance)
+    w.backgroundColor = .clear
+    w.isOpaque = false
+    w.contentView = host
+    host.frame = NSRect(origin: .zero, size: size)
+    // Let SwiftUI lay out and measure (list heights come from geometry changes) before drawing.
+    for _ in 0..<4 {
+      host.layoutSubtreeIfNeeded()
+      RunLoop.main.run(until: Date().addingTimeInterval(0.15))
+    }
+    guard let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) else { return }
+    host.cacheDisplay(in: host.bounds, to: rep)
+    try? rep.representation(using: .png, properties: [:])?.write(to: url)
+    w.contentView = nil
+  }
+
+  // MARK: Example data
+
+  static let config = """
+    {"user":{"name":"Alex"},"agent":{"name":"Jeff"},"areas":[
+      {"id":"immo","label":"Immoautomation","color":"#4f7d8f"},
+      {"id":"privat","label":"Privat","color":"#b08a4f"},
+      {"id":"jeff","label":"Jeff","color":"#8a6fb0"}]}
+    """
+
+  static func sessions(now: Double) -> String {
+    let m = 60_000.0
+    func s(_ id: String, _ area: String?, _ title: String, _ state: String, _ ago: Double, preview: String? = nil, ask: String? = nil, harness: String = "hermes", seen: Bool = false) -> String {
+      let t = now - ago * m
+      let a = area.map { "\"\($0)\"" } ?? "null"
+      let p = preview.map { "\"\($0)\"" } ?? "null"
+      let k = ask ?? "null"
+      return """
+        {"id":"\(id)","harness":"\(harness)","area":\(a),"title":"\(title)","state":"\(state)","preview":\(p),"archived":false,"parent":null,
+         "answer":null,"closedAt":null,"ask":\(k),"stateAt":\(t),"updatedAt":\(t),"activeAt":\(t)\(seen ? ",\"seenAt\":\(t + 1)" : "")}
+        """
+    }
+    let list = [
+      s("s-approve", "immo", "Exposé-Export nach Propstack", "waiting", 4, preview: "Freigabe: Dateien in sma-saas/exports überschreiben"),
+      s("s-ask", "privat", "Termin Steuerberater vorbereiten", "waiting", 12, preview: "Soll ich den Termin am Dienstag oder Donnerstag vorschlagen?",
+        ask: #"{"question":"Soll ich den Termin am Dienstag oder Donnerstag vorschlagen?","options":[{"label":"Dienstag","description":null,"reply":null},{"label":"Donnerstag","description":null,"reply":null}],"groups":null}"#),
+      s("s-run", "immo", "Release-Notizen für die Beta", "running", 2),
+      s("s-answer", nil, "Wann ist der Termin mit dem Steuerberater", "replied", 25, preview: "Am Donnerstag um 10:00."),
+      s("s-t3", "jeff", "Mac-Launcher: Zwischenablage", "replied", 48, preview: "Fertig.", harness: "t3", seen: true),
+      s("s-idle", "privat", "Urlaub im März planen", "idle", 180),
+    ]
+    return "[" + list.joined(separator: ",") + "]"
+  }
+
+  static let answer = """
+    Der Termin ist am **Donnerstag, 19. Dezember, um 10:00** bei Kanzlei Weber (Video-Call, Link im Kalender).
+
+    Mitbringen solltest du:
+    1. Belege für Arbeitszimmer und Fahrtkosten 2026
+    2. Die Nebenkostenabrechnung der Wohnung
+    3. Den Bescheid vom letzten Jahr
+
+    Soll ich dir die Belege aus Drive in einem Ordner sammeln?
+    """
+
+  static let running: [RunningApp] = [
+    RunningApp(pid: 101, name: "Safari", path: "/Applications/Safari.app"),
+    RunningApp(pid: 102, name: "Mail", path: "/System/Applications/Mail.app"),
+    RunningApp(pid: 103, name: "Notizen", path: "/System/Applications/Notes.app"),
+    RunningApp(pid: 104, name: "Terminal", path: "/System/Applications/Utilities/Terminal.app"),
+    RunningApp(pid: 105, name: "Kalender", path: "/System/Applications/Calendar.app"),
+  ]
+
+  static let windows: [WindowEntry] = [
+    WindowEntry(pid: 101, app: "Safari", title: "Propstack – Objekte", index: 0),
+    WindowEntry(pid: 101, app: "Safari", title: "Tinycast – GitHub", index: 1),
+    WindowEntry(pid: 102, app: "Mail", title: "Posteingang – 3 ungelesen", index: 0),
+    WindowEntry(pid: 103, app: "Notizen", title: "Einkauf", index: 0, minimized: true),
+    WindowEntry(pid: 104, app: "Terminal", title: "jeff — zsh — 120×40", index: 0),
+  ]
+
+  static func seed(_ s: ClipboardStore) {
+    let t = Date().addingTimeInterval(-3600)
+    s.add(ClipCapture(kind: .text, text: "Mo–Fr 9–18 Uhr, Sa nach Vereinbarung", app: "Notizen"), at: t)
+    s.add(ClipCapture(kind: .file, text: "/System/Applications/Calendar.app", app: "Finder"), at: t.addingTimeInterval(300))
+    s.add(ClipCapture(kind: .color, text: "#4f7d8f", app: "Figma"), at: t.addingTimeInterval(600))
+    if let png = swatchPNG() { s.add(ClipCapture(kind: .image, text: "", png: png, app: "Vorschau"), at: t.addingTimeInterval(900)) }
+    s.add(ClipCapture(kind: .text, text: "Hallo Frau Weber,\n\nanbei die Belege für 2026. Den Bescheid bringe ich am Donnerstag mit.\n\nViele Grüße\nAlex", app: "Mail"), at: t.addingTimeInterval(1200))
+    if let pin = s.add(ClipCapture(kind: .text, text: "DE89 3704 0044 0532 0130 00", app: "Notizen"), at: t.addingTimeInterval(60)) { s.setPinned(pin.id, true) }
+  }
+
+  /// A small picture for the image entry: the Jeff still on a soft ground.
+  static func swatchPNG() -> Data? {
+    let img = NSImage(size: NSSize(width: 320, height: 200))
+    img.lockFocus()
+    NSColor(srgbRed: 0.93, green: 0.95, blue: 0.97, alpha: 1).setFill()
+    NSRect(x: 0, y: 0, width: 320, height: 200).fill()
+    NSImage(named: "JeffStill")?.draw(in: NSRect(x: 110, y: 50, width: 100, height: 100))
+    img.unlockFocus()
+    return img.tiffRepresentation.flatMap { NSBitmapImageRep(data: $0)?.representation(using: .png, properties: [:]) }
+  }
+}

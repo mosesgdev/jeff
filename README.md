@@ -38,5 +38,7 @@ launchd jobs: `deploy/*.plist` are templates (`__HOME__`, `__REPO__`, `__NODE__`
 ## Status / Contributing
 
 Jeff is a personal project, built for one person's setup and published as is under the MIT license
-(`LICENSE`). External pull requests are not accepted and are closed automatically; issues (bugs,
+(`LICENSE`). Exception: `mac/` (the native Mac launcher) contains AGPL-3.0 code adapted from Tinycast and is
+licensed under the AGPL-3.0 as a whole; see `mac/NOTICE.md`.
+External pull requests are not accepted and are closed automatically; issues (bugs,
 questions, ideas) are welcome. See `CONTRIBUTING.md`. Security problems: `SECURITY.md`.

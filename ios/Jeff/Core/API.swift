@@ -5,7 +5,8 @@ enum Server {
   /// Simulator: the MacBook's tunnel to mini1. iPhone: mini1's tailnet address (Tailscale Serve), changeable in Einstellungen.
   static var base: URL {
     if let s = UserDefaults.standard.string(forKey: "serverURL"), let u = URL(string: s), !s.isEmpty { return u }
-    #if targetEnvironment(simulator)
+    // The Mac launcher (mac/) uses the MacBook's tunnel like the Electron app; the Simulator too.
+    #if targetEnvironment(simulator) || os(macOS)
     let key = "JeffServerURL"
     #else
     let key = "JeffTailnetURL"

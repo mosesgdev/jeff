@@ -628,6 +628,29 @@ content (at most 560px). It hides on a click elsewhere.
   The question and the answer rise 4px and fade in, 60ms apart; nothing else moves.
 - iPhone: no Spotlight; its counterpart is a widget / Control (separate).
 
+## Mac-Launcher (nativ, Swift, `mac/`)
+
+The native launcher (`mac/JeffLauncher`, PRODUCT.md "Mac-Launcher") looks like the Spotlight above: same card, rows,
+columns and keys, drawn in SwiftUI with the Mac tokens of §4 (`mac/JeffLauncher/UI/Tokens.swift`, colours resolved
+per appearance through the shared `Color.dyn` of `ios/Jeff/Design/Theme.swift`).
+
+- **Panel:** non-activating `NSPanel` on every Space and over full-screen apps, centred in the upper third of the
+  screen with the pointer; the card is 680px (740 for the clipboard's list + preview), radius 12, 1px hairline ring,
+  a soft two-layer shadow, pure `--raise` ground (no glass). One 14px inset; rows radius 6 inside the 6px list padding.
+- **Rows:** mark (app icon, Bereich swatch, Jeff's still, SF symbol for commands) · title 13/500 + quiet sub ·
+  status as icon + word in the fixed 92px column (`StatusLabel`, the iPhone's) · time 52px, tabular. While typing the
+  matches are grouped (Apps, Fenster, Befehle, Sessions, Bereiche), groups in the order of their best match.
+- **Blue** only for what waits: the "Braucht dich" count, Freigabe/Frage, the reply mark. Apps, windows and
+  commands show a quiet word ("Läuft", "Fenster", "Befehl"), never blue. The primary quick answer is ink-filled.
+- **Jeff** is always the 3D figure with the white hat: the still (`JeffStill` asset = `web/src/ui/jeff-still-*.png`,
+  light/dark) in the input line, his own sessions, the answer and the menu bar; never a drawing of its own.
+- **Footer:** at most three hints for keys that work right now (word + key cap), a notice on the left ("Gesendet.").
+- **Motion:** the answer's question and turn rise 4px and fade in, 60ms apart; buttons scale to 0.96 on press; the
+  pin icon comes and goes with scale 0.25→1, opacity and blur 4→0. Nothing else moves.
+- **Clipboard preview:** text as text, pictures with a 10% black/white outline, files with their icons and folder,
+  colours as a swatch with hex and rgb; a meta line ("Aus Mail · 15:50 · 106 Zeichen", tabular).
+- Screenshots: `Jeff Launcher --shots <dir>` renders every screen offscreen, light and dark, with example data.
+
 ## Appendix: the legacy theme layer (flag off)
 
 With `features.redesign` off the app is the predecessor's layout with an optional legacy theme layer.

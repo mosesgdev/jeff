@@ -24,6 +24,8 @@ enum SessionState: String, Decodable, Sendable {
 struct Session: Decodable, Identifiable, Hashable, Sendable {
   let id: String
   let harness: String
+  /// The harness's own id (Hermes' stored session id): the Mac launcher follows a turn live with it (/api/gw).
+  var native: String? = nil
   let area: String?
   let title: String
   let state: SessionState

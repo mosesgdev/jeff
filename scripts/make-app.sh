@@ -22,6 +22,13 @@ P="$DEST/Contents/Info.plist"
 /usr/libexec/PlistBuddy -c "Set :CFBundleName $NAME" "$P"
 /usr/libexec/PlistBuddy -c "Set :CFBundleDisplayName $NAME" "$P" 2>/dev/null || /usr/libexec/PlistBuddy -c "Add :CFBundleDisplayName string $NAME" "$P"
 /usr/libexec/PlistBuddy -c "Set :CFBundleIdentifier com.mosesgdev.jeff" "$P"
+# jeff:// links (the native Mac launcher in mac/ opens sessions and Bereiche in this window, app/main.cjs).
+/usr/libexec/PlistBuddy -c "Delete :CFBundleURLTypes" "$P" 2>/dev/null || true
+/usr/libexec/PlistBuddy -c "Add :CFBundleURLTypes array" "$P"
+/usr/libexec/PlistBuddy -c "Add :CFBundleURLTypes:0 dict" "$P"
+/usr/libexec/PlistBuddy -c "Add :CFBundleURLTypes:0:CFBundleURLName string Jeff" "$P"
+/usr/libexec/PlistBuddy -c "Add :CFBundleURLTypes:0:CFBundleURLSchemes array" "$P"
+/usr/libexec/PlistBuddy -c "Add :CFBundleURLTypes:0:CFBundleURLSchemes:0 string jeff" "$P"
 
 # The bundle changed, so Electron's signature no longer matches: sign it again, ad hoc, for this Mac.
 codesign --force --deep --sign - "$DEST" >/dev/null 2>&1

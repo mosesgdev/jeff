@@ -56,14 +56,47 @@ function createWindow(view) {
 }
 
 // The Spotlight panel hands a view to the main window: it comes forward (opened again if it was closed) and shows it.
+// No view: it only comes forward.
 function openMain(view) {
-  if (!win) return createWindow(view), app.focus({ steal: true });
+  if (!win) return createWindow(view || undefined), app.focus({ steal: true });
   if (win.isMinimized()) win.restore();
   win.show();
   win.focus();
   app.focus({ steal: true });
-  send("shell:open", view);
+  if (view) send("shell:open", view);
 }
+
+// jeff:// links from the native Mac launcher (mac/): jeff://session/<id>, jeff://bereich/<id>, jeff://view/<view>,
+// plain jeff:// brings the window forward. Anything else is ignored (null).
+function viewOfLink(link) {
+  let u;
+  try {
+    u = new URL(link);
+  } catch {
+    return null;
+  }
+  if (u.protocol !== "jeff:") return null;
+  let rest;
+  try {
+    rest = decodeURIComponent(u.pathname.replace(/^\/+/, ""));
+  } catch {
+    return null;
+  }
+  const ok = /^[\w~:.@-]{1,200}$/.test(rest);
+  if ((u.hostname === "session" || u.hostname === "bereich") && ok) return `${u.hostname}:${rest}`;
+  if (u.hostname === "view" && ok) return rest;
+  return u.hostname || rest ? null : "";
+}
+let pendingLink = null;
+const openLink = (link) => {
+  const view = viewOfLink(link);
+  if (view == null) return;
+  if (app.isReady()) openMain(view);
+  else pendingLink = view;
+};
+// macOS hands the link here (also before ready, when the link started the app).
+app.on("open-url", (e, link) => (e.preventDefault(), openLink(link)));
+if (!process.env.JEFF_SHOT) app.setAsDefaultProtocolClient("jeff");
 
 // The Edit menu acts on whichever view has focus (the Jeff page or a browser tab). A BaseWindow has no
 // webContents of its own, so the stock roles are not relied on. Paste with copied Finder files hands them
@@ -238,7 +271,8 @@ app.whenReady().then(() => {
   // Jeff is the app's icon (icon.png, made by scripts/app-icon.sh); a packaged app uses icon.icns.
   const icon = path.join(__dirname, "icon.png");
   if (process.platform === "darwin" && fs.existsSync(icon)) app.dock?.setIcon(nativeImage.createFromPath(icon));
-  createWindow();
+  createWindow(pendingLink || undefined);
+  pendingLink = null;
   // JEFF_SHOT=<file.png>: capture the window after it settled, then quit (checks and the icon render).
   if (process.env.JEFF_SHOT)
     setTimeout(async () => {

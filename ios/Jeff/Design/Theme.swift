@@ -9,7 +9,12 @@ extension Color {
     self.init(red: Double((v >> 16) & 0xff) / 255, green: Double((v >> 8) & 0xff) / 255, blue: Double(v & 0xff) / 255)
   }
   static func dyn(_ light: String, _ dark: String) -> Color {
+    #if canImport(UIKit)
     Color(UIColor { $0.userInterfaceStyle == .dark ? UIColor(Color(hex: dark)) : UIColor(Color(hex: light)) })
+    #else
+    // The Mac launcher (mac/) shares these tokens: the same pair, resolved by the view's appearance.
+    Color(NSColor(name: nil) { $0.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? NSColor(Color(hex: dark)) : NSColor(Color(hex: light)) })
+    #endif
   }
 }
 

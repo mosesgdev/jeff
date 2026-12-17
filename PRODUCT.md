@@ -311,6 +311,23 @@ Mac and the iPhone tell Alex the same things:
   in the Eingang and the badge (it is not told later). Set in Jeff (Mac: Aussehen → Mitteilungen, iPhone:
   Einstellungen), kept and applied on the server for both.
 
+### Mac-Launcher (nativ, Swift, `mac/`)
+
+Ein eigener Launcher wie Raycast/Tinycast, aber Jeff ist die App: Menüleisten-App „Jeff Launcher“, ein schwebendes
+Panel. Runde 1 (Dez 2026): Launcher mit Jeff-Teil, App-Start und App-/Fenster-Wechsel, Zwischenablage-Verlauf.
+Runde 2: Quick Actions auf markiertem Text, Color Picker. Das Electron-Spotlight (⌥J) bleibt vorerst daneben.
+
+- **⌥Space:** ohne Eingabe „Braucht dich“ (höchstens 5, direkt beantwortbar: Optionen, Erlauben/Ablehnen,
+  Antworten) und „Zuletzt“ (höchstens 5), gleiche Regeln wie Home. Mit Eingabe: Apps (starten, laufende wechseln),
+  offene Fenster, Sessions, Bereiche, Befehle. ↵ führt aus; Sessions und Bereiche öffnen im Jeff-Hauptfenster.
+- **⇥ = Jeff fragen:** neue Hermes-Session ohne Bereich, die Antwort streamt im Panel, Nachfragen in derselben
+  Session, ⌘J öffnet sie im Hauptfenster. Nichts wird gesendet oder gepostet.
+- **⌥⇥ Fenster wechseln**, **⌥⌘V Zwischenablage** (Text, Bilder, Dateien, Farben; Suche, Anheften, Vorschau).
+  Der Verlauf bleibt auf diesem Mac; was Passwort-Manager als geheim markieren, wird nie gespeichert.
+- **Esc:** Eingabe leeren, dann zurück, dann schließen. Kürzel sind in den Einstellungen änderbar.
+- **Bedienungshilfen** braucht es nur zum Einfügen in die vorherige App und für einzelne Fenster; ohne sie kopiert ↵
+  und der Switcher zeigt Apps. Alex erlaubt sie selbst (Hinweis mit Knopf zu den Systemeinstellungen).
+
 ## 9. Voice and copy
 
 Jeff speaks German, in the first person, to Alex with "du". Calm, short, concrete. He reports state

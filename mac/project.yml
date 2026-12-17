@@ -1,0 +1,78 @@
+name: JeffLauncher
+options:
+  bundleIdPrefix: dev.mosesgdev
+  deploymentTarget:
+    macOS: "26.0"
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    MARKETING_VERSION: "1.0"
+    CURRENT_PROJECT_VERSION: "1"
+    MACOSX_DEPLOYMENT_TARGET: "26.0"
+targets:
+  JeffLauncher:
+    type: application
+    platform: macOS
+    sources:
+      - JeffLauncher
+      # The Swift core shared with the iPhone app (not copied): server, models, status rules, live stream,
+      # Markdown blocks and the design tokens. iOS builds them from the same files (ios/project.yml).
+      - path: ../ios/Jeff/Core/API.swift
+        group: Shared
+      - path: ../ios/Jeff/Core/Models.swift
+        group: Shared
+      - path: ../ios/Jeff/Core/HomeStatus.swift
+        group: Shared
+      - path: ../ios/Jeff/Core/Live.swift
+        group: Shared
+      - path: ../ios/Jeff/Core/MarkdownParse.swift
+        group: Shared
+      - path: ../ios/Jeff/Design/Theme.swift
+        group: Shared
+    info:
+      path: JeffLauncher/Info.plist
+      properties:
+        CFBundleDisplayName: Jeff Launcher
+        CFBundleName: Jeff Launcher
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        # A menu bar agent: no Dock icon, no main menu.
+        LSUIElement: true
+        LSApplicationCategoryType: public.app-category.productivity
+        NSHumanReadableCopyright: Jeff Launcher. Contains AGPL-3.0 code from Tinycast, see NOTICE.md.
+        # The MacBook's tunnel to Jeff's server on mini1, like the Electron app (scripts/tunnel.sh).
+        JeffServerURL: "http://127.0.0.1:4410"
+        NSAppTransportSecurity:
+          NSAllowsLocalNetworking: true
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: dev.mosesgdev.jeff.mac
+        PRODUCT_NAME: Jeff Launcher
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        GENERATE_INFOPLIST_FILE: NO
+        ENABLE_HARDENED_RUNTIME: NO
+        # Signed after the build by scripts/make-mac.sh (a stable local identity keeps the Accessibility grant).
+        CODE_SIGNING_ALLOWED: NO
+        SWIFT_STRICT_CONCURRENCY: complete
+  # Unit tests: xcodebuild test -project mac/JeffLauncher.xcodeproj -scheme JeffLauncher
+  JeffLauncherTests:
+    type: bundle.unit-test
+    platform: macOS
+    sources: [JeffLauncherTests]
+    dependencies:
+      - target: JeffLauncher
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: dev.mosesgdev.jeff.mac.tests
+        GENERATE_INFOPLIST_FILE: YES
+        CODE_SIGNING_ALLOWED: NO
+        TEST_HOST: $(BUILT_PRODUCTS_DIR)/Jeff Launcher.app/Contents/MacOS/Jeff Launcher
+        BUNDLE_LOADER: $(TEST_HOST)
+schemes:
+  JeffLauncher:
+    build:
+      targets:
+        JeffLauncher: all
+        JeffLauncherTests: [test]
+    test:
+      targets: [JeffLauncherTests]
