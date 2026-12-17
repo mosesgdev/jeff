@@ -452,7 +452,7 @@ export function CardBody({ it, user, agent, status, readOnly, onOpen, onSession,
         {draft == null && !ro && <DraftPending it={it} agent={agent} />}
         {draft != null && (
           <div className="rd-dsep">
-            <DraftHead who={user} status={status ?? "Entwurf, nicht gesendet"} />
+            <DraftHead who={user} status={status ?? (b.k === "chat" && b.draft && stOf(it.id).text == null ? `Entwurf von ${agent}, nicht gesendet` : "Entwurf, nicht gesendet")} />
             {Array.isArray(draft) ? (
               <Editable id={it.id} as="ul" html={draft.map((x) => `<li>${esc(x)}</li>`).join("")} style={{ margin: "6px 0 0 35px" }} readOnly={ro} formats={formatsFor(b.network)} />
             ) : (
