@@ -123,7 +123,7 @@ test("measured: header icon on the content edge, one status centre line, no gap 
       const x = (sel: string) => document.querySelector(sel)!.getBoundingClientRect();
       const text = [...document.querySelectorAll(".sp-a p")][0]!.getBoundingClientRect();
       const ans = x(".sp-ans"), last = x(".sp-a"), foot = x(".sp-foot"), bar = x(".sp-bar"), card = x(".sp");
-      return { icon: x(".sp-lead svg").left - card.left, chip: x(".rd-tsum").left - card.left, text: text.left - card.left, gapBelow: ans.bottom - last.bottom, gapAbove: x(".sp-q").top - bar.bottom, foot: foot.top - ans.bottom, kbdR: card.right - x(".sp-hand .rd-kbd").right, leadL: x(".sp-lead").left - card.left };
+      return { icon: x(".sp-lead > *").left - card.left, chip: x(".rd-tsum").left - card.left, text: text.left - card.left, gapBelow: ans.bottom - last.bottom, gapAbove: x(".sp-q").top - bar.bottom, foot: foot.top - ans.bottom, kbdR: card.right - x(".sp-hand .rd-kbd").right, leadL: x(".sp-lead").left - card.left };
     });
     assert.equal(a.icon, a.text, "header icon on the text's edge");
     assert.equal(a.chip, a.text, "chip on the text's edge");

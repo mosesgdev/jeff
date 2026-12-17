@@ -2,6 +2,8 @@
 // React components. Styles in components.css, tokens in tokens.css. Every class is prefixed rd- and lives
 // under the .rd root, so nothing here touches the current app.
 import { shortDate } from "../lib/dates.ts";
+import jeffStillLight from "./jeff-still-light.png";
+import jeffStillDark from "./jeff-still-dark.png";
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ButtonHTMLAttributes, type CSSProperties, type FormEvent, type InputHTMLAttributes, type KeyboardEvent, type ReactNode } from "react";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { createPortal } from "react-dom";
@@ -334,19 +336,17 @@ export function Logo({ k, grey, size = 20 }: { k: string; grey?: boolean; size?:
 }
 
 /* ---------- Jeff ---------- */
-/** Jeff's face, still: the black head (82% of the box, as on the iPhone) and two white eyes. The 3D figure
- *  (jeffAvatar.ts) is the same face moving; this is its fallback and the mark for small places. */
+/** Jeff, still: a picture of the real 3D figure (jeffAvatar.ts, white hat) in its resting pose, light and dark,
+ *  rendered by scripts/jeff-still.ts. For small places (Spotlight rows, 16px marks) and as the 3D figure's stand-in
+ *  until it draws. Never a hand-drawn mark (DESIGN.md "Jeff avatar"). */
 export function JeffStatic({ size }: { size: number }) {
   return (
-    <svg className="rd-jst" width={size} height={size} viewBox="0 0 20 20" aria-hidden="true">
-      <circle cx="10" cy="10" r="8.2" fill="#111" />
-      <rect x="6.85" y="7.3" width="1.6" height="4.9" rx=".8" fill="#fff" />
-      <rect x="11.55" y="7.3" width="1.6" height="4.9" rx=".8" fill="#fff" />
-    </svg>
+    <span className="rd-jst" style={{ width: size, height: size }} aria-hidden="true">
+      <img className="l" src={jeffStillLight} alt="" width={size} height={size} draggable={false} />
+      <img className="d" src={jeffStillDark} alt="" width={size} height={size} draggable={false} />
+    </span>
   );
 }
-/** The same face, by its own name for marks (Spotlight rows and header). */
-export const JeffFace = JeffStatic;
 export type JeffMode = "idle" | "work" | "need" | "done";
 /** The 3D Jeff. `k` names one figure (its pose survives re-renders), `frozen` paints it once without motion
  *  (older Jeff messages in a thread), `badge` shows the blue "needs you" dot in need mode. */

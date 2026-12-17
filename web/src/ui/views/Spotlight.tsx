@@ -17,7 +17,7 @@ import { sendToSession, startSession, useSessions, type Session } from "../../li
 import { EMPTY, hits as hitsOf, needRows, onKey, recentRows, reopened, tabAsks, typed, type Hit, type SpotState } from "../../lib/spotlight.ts";
 import { areaLooks, type AreaLook } from "../areas.ts";
 import { useEin } from "../eingang/store.ts";
-import { Icon, JeffFace, Kbd, Spinner, Swatch } from "../ui.tsx";
+import { Icon, JeffStatic, Kbd, Spinner, Swatch } from "../ui.tsx";
 import { activeOf, since } from "./Bereich.tsx";
 import { AgentTurn } from "./chat/Turn.tsx";
 import { QuickButtons, QuickReply, useQuickAnswer } from "./QuickAnswer.tsx";
@@ -197,7 +197,7 @@ export function SpotlightPanel(p: PanelProps) {
     const on = i === sel;
     const s = r.s;
     const a = s ? areaOf(s.area) : r.hit?.kind === "area" ? areaOf(r.hit.id) : undefined;
-    const mark = r.hit?.kind === "eingang" ? <Icon name="inbox" size={14} /> : a && a.id ? <Swatch color={a.color} logo={a.logo} size={16} /> : <JeffFace size={16} />;
+    const mark = r.hit?.kind === "eingang" ? <Icon name="inbox" size={14} /> : a && a.id ? <Swatch color={a.color} logo={a.logo} size={16} /> : <JeffStatic size={16} />;
     const title = r.hit?.title ?? s!.title;
     const sub = r.hit?.kind === "area" ? "Bereich" : r.hit?.kind === "eingang" ? r.hit.sub : (r.hit?.sub ?? (s && a?.id ? a.name : undefined));
     const props = { id: `sp-o-${i}`, role: "option", "aria-selected": on, className: "sp-row" + (on ? " on" : "") + (r.need ? " w" : ""), onMouseMove: () => !on && setSt((x) => ({ ...x, sel: i })), onClick: () => p.onOpen(viewOf(r)) } as const;
@@ -253,7 +253,7 @@ export function SpotlightPanel(p: PanelProps) {
       <div className="sp" ref={box}>
         <div className="sp-bar">
           <span className="sp-lead" aria-hidden>
-            {answer ? <JeffFace size={18} /> : <Icon name="search" size={18} />}
+            {answer ? <JeffStatic size={18} /> : <Icon name="search" size={18} />}
           </span>
           <input
             ref={input}

@@ -125,11 +125,12 @@ body.shell-spotlight {
   height: 16px;
   color: var(--sp-muted);
 }
-.rd .sp-mark img {
+/* Bereich logos get the image rim; Jeff's still (a figure on transparent) does not */
+.rd .sp-mark img:not(.rd-jst img) {
   outline: 1px solid rgba(0, 0, 0, 0.1);
   outline-offset: -1px;
 }
-.rd.dark .sp-mark img {
+.rd.dark .sp-mark img:not(.rd-jst img) {
   outline-color: rgba(255, 255, 255, 0.1);
 }
 .rd .sp-t {
