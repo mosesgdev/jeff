@@ -35,6 +35,8 @@ export type ShellApi = {
   setBadge?(n: number): Promise<void>;
   setTheme(mode: "light" | "dark" | "system"): Promise<void>;
   onKey(fn: (k: string) => void): () => void;
+  /** The Spotlight panel asks the main window to show a view (index.tsx View). Missing in older app builds. */
+  onOpen?(fn: (view: string) => void): () => void;
   /** Clipboard history, kept on this Mac only (app/clipboard.cjs). Missing in older app builds. */
   clipboard?: {
     list(): Promise<ClipEntry[]>;

@@ -70,7 +70,7 @@ const viewOfHash = (): View => {
 
 // A fresh page shows no browser surface yet: no tab may stand over it. The shell hides them on every load
 // too; this covers a shell from before that rule. At load, so it is sent before any pane reports bounds.
-void shell()?.browser.setBounds(null);
+void shell()?.browser?.setBounds(null);
 
 export default function App() {
   const [ws, setWs] = useState<JeffConfig | null>(null);
@@ -123,6 +123,8 @@ function Frame({ ws }: { ws: JeffConfig }) {
     window.addEventListener("hashchange", f);
     return () => (window.removeEventListener("popstate", f), window.removeEventListener("hashchange", f));
   }, []);
+  // The Spotlight panel (⌥J) opens a session, Bereich or the Eingang here: the hash takes it like any link.
+  useEffect(() => shell()?.onOpen?.((v) => void (location.hash = "#" + encodeURIComponent(v))), []);
   // Select text in a message → "Zitieren" (lib/quotes.ts).
   useEffect(() => watchSelections(), []);
   // Back in front (or loaded): the Eingang's session cards catch up with what happened in the sessions.

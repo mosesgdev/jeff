@@ -240,6 +240,12 @@ arrow = laden. On the iPhone a tap opens Quick Look, Markdown rendered in a shee
 up: name, colour, folder, agent context, the team's Buzz channel to read from. One conversation, not
 a settings form. The channel is for reading; sessions never post there (see "Sessions are private").
 
+**Spotlight (Mac).** ⌥J from any app opens a small floating panel over everything: type to find a session, a
+Bereich or an Eingang item and open it with ↵ in the main window, or press ⇥ to ask Jeff right there (a new
+session; the answer streams in the panel, follow-ups stay in it, ⌘J moves it to the main window). Without text it
+shows what needs Alex (answerable in the row) and the last sessions. Esc steps back, then closes; the app that was
+in front stays in front. Design rules: DESIGN.md "Spotlight".
+
 ## 8. Rules for data and behaviour
 
 - **One item shape.** Every source maps into the same neutral `Item` (kind, layer, area, person,

@@ -592,6 +592,30 @@ Mail keeps its own search field and folder switch, since the bar search goes wit
 
 ---
 
+## Spotlight (Mac, ⌥J)
+
+The floating quick panel (`app/spotlight.cjs`, `web/src/ui/views/Spotlight.tsx`, logic `web/src/lib/spotlight.ts`).
+⌥J from any app toggles it (fixed key for now); a macOS panel that does not activate Jeff, on every Space and over
+full-screen apps, 680px wide, centred in the upper third of the screen with the pointer. Its height follows the
+content (at most 560px). It hides on a click elsewhere.
+
+- **Calm:** one input line, no tabs, no dashboard. Without text: "Braucht dich" (at most 5) and "Zuletzt" (at most
+  5). With text: matches in Sessions (title), Bereiche and Eingang (mail that needs Alex), best first, grouped.
+- **Rows** are the session rows of the main view: mark (Bereich swatch, Jeff, Eingang icon), title 13/500 with the
+  Bereich after it in ink3, status as icon + word in the fixed 92px column, time 52px mono. Blue only for what
+  waits. The selected row (↑/↓, pointer) is `--sel`, radius 6 inside the 12px card (concentric).
+- **Quick answer** (QuickAnswer.tsx) shows on the selected "Braucht dich" row: choices, Erlauben/Ablehnen,
+  Antworten, in the row; the reply field opens under it.
+- **Keys:** ↵ opens the selected row in the main window (it comes forward, the panel goes). ⇥ asks Jeff: the text
+  starts a new Hermes session and the answer streams in the panel; follow-ups (⇥ or ↵) go into the same session.
+  The hint "Jeff fragen ⇥" shows only when ⇥ really asks. ⌘J hands the session (or the selected row) to the main
+  window. Esc: clear the text, then back (answer → list), then close.
+- **Memory:** hidden, not closed. Reopened within 60 s it shows what it showed; later it starts fresh. Nothing is
+  lost: the session lives in Jeff.
+- **Surface:** the system's popover blur behind a 92% `--raise` card, a 1px ring, light and dark with the system.
+  The question and the answer rise 4px and fade in, 60ms apart; nothing else moves.
+- iPhone: no Spotlight; its counterpart is a widget / Control (separate).
+
 ## Appendix: the legacy theme layer (flag off)
 
 With `features.redesign` off the app is the predecessor's layout with an optional legacy theme layer.

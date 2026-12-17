@@ -1,0 +1,306 @@
+/* Jeff Spotlight (Spotlight.tsx): the floating quick panel. One card filling the panel window (app/spotlight.cjs
+   gives it the system's blur behind and rounds the window's corners); the window follows the card's height.
+   DESIGN.md "Spotlight". */
+html:has(body.shell-spotlight),
+body.shell-spotlight {
+  margin: 0;
+  background: transparent;
+  overflow: hidden;
+}
+.rd.sp-root {
+  --sp-pad: 14px;
+  --sp-row: 36px;
+  padding: 0;
+}
+.rd .sp {
+  display: flex;
+  flex-direction: column;
+  max-height: 520px;
+  border-radius: var(--r-card);
+  background: color-mix(in srgb, var(--raise) 92%, transparent);
+  box-shadow: inset 0 0 0 1px var(--line);
+  overflow: hidden;
+  color: var(--ink);
+}
+
+/* the input line */
+.rd .sp-bar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 52px;
+  padding: 0 var(--sp-pad);
+  border-bottom: 1px solid var(--hair);
+}
+.rd .sp-lead {
+  flex: none;
+  display: inline-flex;
+  width: 20px;
+  justify-content: center;
+  color: var(--ink3);
+}
+.rd .sp-in {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  border: 0;
+  outline: none;
+  background: transparent;
+  font: 400 16px/1 var(--f-ui);
+  letter-spacing: -0.01em;
+  color: var(--ink);
+}
+.rd .sp-in::placeholder {
+  color: var(--ink3);
+}
+.rd .sp-hint {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--t-meta);
+  font-weight: 500;
+  color: var(--ink2);
+  animation: sp-in var(--d1) var(--ease);
+}
+@keyframes sp-in {
+  from {
+    opacity: 0;
+    transform: translateX(-2px);
+  }
+}
+
+/* the list */
+.rd .sp-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 6px;
+  scrollbar-width: thin;
+}
+.rd .sp-sec + .sp-sec {
+  margin-top: 6px;
+}
+.rd .sp-h {
+  padding: 6px 8px 4px;
+  font-size: var(--t-micro);
+  font-weight: 500;
+  color: var(--ink3);
+}
+.rd .sp-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: var(--sp-row);
+  padding: 0 var(--row-pad-r) 0 8px;
+  /* concentric: the card's 12 = this 6 + the list's 6 padding */
+  border-radius: var(--r-tile);
+  cursor: default;
+  user-select: none;
+}
+.rd .sp-row.on {
+  background: var(--sel);
+}
+.rd .sp-mark {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  color: var(--ink3);
+}
+.rd .sp-mark img {
+  outline: 1px solid rgba(0, 0, 0, 0.1);
+  outline-offset: -1px;
+}
+.rd.dark .sp-mark img {
+  outline-color: rgba(255, 255, 255, 0.1);
+}
+.rd .sp-t {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  white-space: nowrap;
+}
+.rd .sp-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: var(--t-body);
+  font-weight: 500;
+  color: var(--ink);
+}
+.rd .sp-row.w .sp-title {
+  font-weight: 600;
+}
+.rd .sp-sub {
+  flex: none;
+  max-width: 40%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: var(--t-meta);
+  color: var(--ink3);
+}
+.rd .sp-row .jh-s {
+  width: 92px;
+}
+.rd .sp-time {
+  flex: none;
+  width: 52px;
+  text-align: right;
+  font: 12px/20px var(--f-mono);
+  font-variant-numeric: tabular-nums;
+  color: var(--ink3);
+}
+.rd .sp-acts {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 46%;
+  overflow: hidden;
+  animation: sp-in var(--d1) var(--ease);
+}
+.rd .sp-acts .rd-btn {
+  flex: none;
+}
+.rd .sp-reply {
+  padding: 4px 8px 8px 34px;
+}
+.rd .sp-empty {
+  margin: 0;
+  padding: 18px 10px;
+  font-size: var(--t-body);
+  color: var(--ink3);
+}
+.rd .sp-empty .rd-kbd {
+  margin: 0 2px;
+}
+
+/* the answer */
+.rd .sp-ans {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-height: 400px;
+  overflow-y: auto;
+  padding: 8px 8px 10px;
+}
+.rd .sp-body:has(.sp-ans) {
+  overflow: visible;
+  display: flex;
+  flex-direction: column;
+}
+.rd .sp-q {
+  margin: 0;
+  align-self: flex-end;
+  max-width: 80%;
+  padding: 6px 10px;
+  border-radius: var(--r-card);
+  background: var(--soft);
+  font-size: var(--t-body);
+  color: var(--ink90);
+  white-space: pre-wrap;
+  text-wrap: pretty;
+}
+.rd .sp-a {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  align-items: stretch;
+  font-size: var(--t-body);
+  color: var(--ink90);
+  text-wrap: pretty;
+}
+.rd .sp-a > .rd-col {
+  align-self: flex-start;
+}
+/* the question, then the answer: each rises 4px and fades in, 60ms apart (a change of place, DESIGN.md Motion) */
+.rd .sp-q,
+.rd .sp-a {
+  animation: sp-rise var(--d2) var(--ease-out) both;
+}
+.rd .sp-a {
+  animation-delay: 60ms;
+}
+@keyframes sp-rise {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+.rd .sp-wait {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--t-meta);
+  color: var(--ink2);
+}
+
+/* the footer: a notice, and in the answer view the hand-off */
+.rd .sp-foot {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 36px;
+  padding: 0 8px 0 var(--sp-pad);
+  border-top: 1px solid var(--hair);
+}
+.rd .sp-note {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--t-meta);
+  color: var(--ink2);
+}
+.rd .sp-hand {
+  position: relative;
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 6px 0 8px;
+  border: 0;
+  border-radius: var(--r-ctl);
+  background: transparent;
+  font: 500 var(--t-meta) / 1 var(--f-ui);
+  color: var(--ink2);
+  transition:
+    background-color var(--d1) var(--ease),
+    color var(--d1) var(--ease);
+}
+/* the hit area reaches the footer's full height (36px) and a little sideways */
+.rd .sp-hand::before {
+  content: "";
+  position: absolute;
+  inset: -4px -6px;
+}
+.rd .sp-hand:hover {
+  background: var(--hover);
+  color: var(--ink);
+}
+.rd .sp-hand:active {
+  transform: scale(0.96);
+}
+.rd .sp-hand:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .rd .sp-hint,
+  .rd .sp-acts,
+  .rd .sp-q,
+  .rd .sp-a {
+    animation: none;
+  }
+}

@@ -3,13 +3,28 @@
 const { contextBridge, ipcRenderer } = require("electron");
 
 const origin = (process.argv.find((a) => a.startsWith("--jeff-origin=")) ?? "").split("=")[1];
+// The Spotlight panel (app/spotlight.cjs) gets only its own few calls, not the main window's shell.
+const spotlight = process.argv.includes("--jeff-spotlight");
 
-if (origin && location.origin === origin) {
-  const on = (channel) => (fn) => {
-    const h = (_e, v) => fn(v);
-    ipcRenderer.on(channel, h);
-    return () => ipcRenderer.off(channel, h);
-  };
+const on = (channel) => (fn) => {
+  const h = (_e, v) => fn(v);
+  ipcRenderer.on(channel, h);
+  return () => ipcRenderer.off(channel, h);
+};
+
+if (origin && location.origin === origin && spotlight) {
+  contextBridge.exposeInMainWorld("jeffShell", {
+    kind: "electron",
+    spotlight: {
+      hide: () => ipcRenderer.invoke("spotlight:hide"),
+      open: (view) => ipcRenderer.invoke("spotlight:open", String(view ?? "")),
+      size: (h) => ipcRenderer.invoke("spotlight:size", Number(h) || 0),
+      onShown: on("spotlight:shown"),
+      onHidden: on("spotlight:hidden"),
+      onKey: on("spotlight:key"),
+    },
+  });
+} else if (origin && location.origin === origin) {
   contextBridge.exposeInMainWorld("jeffShell", {
     kind: "electron",
     // opts: { subtitle, target: { session, item } }; a click on it arrives at onNotifyOpen(target).
@@ -18,6 +33,7 @@ if (origin && location.origin === origin) {
     setBadge: (n) => ipcRenderer.invoke("shell:badge", Number(n) || 0),
     setTheme: (mode) => ipcRenderer.invoke("shell:theme", String(mode)),
     onKey: on("shell:key"),
+    onOpen: on("shell:open"),
     clipboard: {
       list: () => ipcRenderer.invoke("clipboard:list"),
       get: (id) => ipcRenderer.invoke("clipboard:get", String(id)),
