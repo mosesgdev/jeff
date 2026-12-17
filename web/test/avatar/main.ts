@@ -49,8 +49,10 @@ W.show = (dark: boolean, size: number) => {
     `<span class="${cls}" data-jk="${k}" data-jm="${m}" data-sz="${size}" style="position:relative;display:inline-flex;width:${size}px;height:${size}px"></span>`;
   root.innerHTML =
     `<style>.rd-javo>canvas,.rd-jav>canvas{position:absolute;inset:0;width:100%;height:100%}.lab{font:13px system-ui;color:${ink};opacity:.6}</style>` +
-    `<table style="border-spacing:24px 12px"><tr><td></td><td class="lab">vorher</td><td class="lab">nachher</td></tr>` +
-    ["idle", "work", "need"].map((m) => `<tr><td class="lab">${m}</td><td>${fig("rd-javo", "o-" + m, m)}</td><td>${fig("rd-jav", "n-" + m, m)}</td></tr>`).join("") +
+    `<table style="border-spacing:24px 10px"><tr><td></td>` +
+    ["idle", "work", "need"].map((m) => `<td class="lab">${m}</td>`).join("") +
+    `</tr>` +
+    [["vorher", "rd-javo", "o-"], ["nachher", "rd-jav", "n-"]].map(([l, cls, k]) => `<tr><td class="lab">${l}</td>` + ["idle", "work", "need"].map((m) => `<td>${fig(cls, k + m, m)}</td>`).join("") + `</tr>`).join("") +
     `</table>`;
   OLD.req();
   NEW.req();
