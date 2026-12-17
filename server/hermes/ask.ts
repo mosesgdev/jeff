@@ -28,11 +28,15 @@ export function askRoutes() {
 }
 
 /** One turn with Jeff on the server's own gateway client; the whole reply comes back at once. */
-export async function askJeff(o: { text: string; chat?: string; title: string; context?: string; marker?: string }): Promise<{ chat: string; text: string }> {
+/** `model` (and `effort`) pin a cheaper model for this one chat (Hermes' per-session override, never a config
+ *  write); without them the chat runs on Jeff's own model. */
+export async function askJeff(o: { text: string; chat?: string; title: string; context?: string; marker?: string; model?: string; effort?: string }): Promise<{ chat: string; text: string }> {
   const gw = gatewayClient();
   let chat = o.chat ?? "";
   if (!chat) {
-    const r = await gw.rpc<any>("session.create", { source: "gui", title: `Jeff · ${o.title.slice(0, 60)} · ${new Date().toISOString().slice(0, 16)}`, request_id: crypto.randomUUID() });
+    // Hermes treats a title as the chat's identity: two asks with the same title in the same minute landed in one
+    // chat (and on its model). The short random tail keeps every new chat its own.
+    const r = await gw.rpc<any>("session.create", { source: "gui", title: `Jeff · ${o.title.slice(0, 60)} · ${new Date().toISOString().slice(0, 16)} · ${crypto.randomUUID().slice(0, 4)}`, request_id: crypto.randomUUID(), ...(o.model ? { model: o.model } : {}), ...(o.effort ? { reasoning_effort: o.effort } : {}) });
     chat = String(r.stored_session_id ?? r.session_id);
     runtimes.set(chat, String(r.session_id ?? chat));
   }

@@ -48,6 +48,9 @@ struct BuzzInboxEntry: Decodable, Sendable {
   let area: String?
   let msgs: [BuzzMessage]
   let count: Int
+  /// Jeff's reply draft (server/eingang/replies.ts).
+  var draft: String? = nil
+  var reply: DraftReply? = nil
 }
 
 struct WaChat: Decodable, Sendable {
@@ -63,6 +66,9 @@ struct WaChat: Decodable, Sendable {
   let at: Double
   let last: Last?
   let mention: Mention?
+  /// Jeff's reply draft (server/eingang/replies.ts).
+  var draft: String? = nil
+  var reply: DraftReply? = nil
 }
 struct WaState: Decodable, Sendable { let chats: [WaChat] }
 
@@ -113,6 +119,9 @@ struct EinItem: Identifiable, Sendable {
   var session: String?
   /// Who it is from (the Mac's "person"), kept in the snapshot.
   var person = ""
+  /// The card waits for Alex's answer: Jeff's reply draft (plain text, once it is there) and where it stands.
+  var draft: String?
+  var reply: DraftReply?
 }
 
 /// One message on a card: who wrote it (with picture when the source has one), when, what.
@@ -169,6 +178,7 @@ enum Eingang {
             logo: "gmail", area: t.area, since: t.last_at, open: .mail(box: t.box, thread: t.id))
     x.context = "Mail"; x.person = t.last_from
     x.history = [EinMsg(id: t.id, author: t.last_from, text: t.snippet, at: t.last_at)]
+    x.draft = t.draft; x.reply = t.reply
     return x
   }
 
@@ -185,6 +195,7 @@ enum Eingang {
       EinMsg(id: m.id, author: m.mine == true ? "Du" : (m.from ?? "Jemand"), text: m.text, at: m.at * 1000, picture: m.mine == true ? "/api/user/avatar" : m.picture,
              mine: m.mine == true, bot: m.bot == true)
     }
+    x.draft = e.draft; x.reply = e.reply
     return x
   }
 
@@ -195,6 +206,7 @@ enum Eingang {
       var x = EinItem(id: "wa:\(c.id):m\(m.id)", title: "\(who) erwähnt dich in \(c.name)", preview: m.body ?? "", logo: "wa", area: nil, since: m.at, open: .none)
       x.context = c.name; x.person = who
       x.history = [EinMsg(id: m.id, author: who, text: m.body ?? "", at: m.at)]
+      x.draft = c.draft; x.reply = c.reply
       return x
     }
     let text = c.last?.body?.trimmingCharacters(in: .whitespaces) ?? ""
@@ -202,6 +214,7 @@ enum Eingang {
                    preview: text.isEmpty && c.last != nil ? "Anhang" : text, logo: "wa", area: nil, since: c.at, open: .none)
     x.context = "Direktnachricht"; x.person = c.name
     x.history = [EinMsg(id: c.id, author: c.last?.fromMe == true ? "Du" : c.name, text: x.preview, at: c.at, picture: c.last?.fromMe == true ? "/api/user/avatar" : nil, mine: c.last?.fromMe == true)]
+    x.draft = c.draft; x.reply = c.reply
     return x
   }
 

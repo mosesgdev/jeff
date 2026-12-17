@@ -1,5 +1,6 @@
 // Mail from the server's local copy (server/mail). The Eingang list (needs-you) stays fresh through
 // the live stream (mail.changed).
+import type { Reply } from "./drafts.ts";
 import { useEffect, useState } from "react";
 import { get, post } from "./api.ts";
 import { onLive } from "./live.ts";
@@ -9,6 +10,8 @@ export type MailThread = {
   /** The Bereich, from who wrote (area mail domains), else the mailbox. */
   area?: string | null;
   msg_count: number; unread: number; starred: number; in_inbox: number; has_attach: number; labels: string; last_is_me: number;
+  /** Eingang only: Jeff's reply draft (lib/drafts.ts). */
+  draft?: string; reply?: Reply;
 };
 export type MailMessage = {
   id: string; at: number; from_name: string; from_addr: string; to_addrs: string; cc_addrs: string; reply_to: string | null; subject: string;
@@ -34,7 +37,7 @@ export function useMailEingang() {
     let alive = true;
     const load = () => get<{ items: MailThread[]; quiet: number }>("/api/mail/eingang").then((d) => alive && setState({ ...d, loaded: true })).catch(() => alive && setState((s) => ({ ...s, loaded: true })));
     load();
-    const off = [onLive("mail.changed", load), onLive("live.open", load)];
+    const off = [onLive("mail.changed", load), onLive("live.open", load), onLive("eingang.draft", load)];
     return () => ((alive = false), off.forEach((f) => f()));
   }, []);
   return state;

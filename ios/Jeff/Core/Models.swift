@@ -192,9 +192,20 @@ struct MailThread: Decodable, Identifiable, Hashable, Sendable {
   let has_attach: Int?
   let msg_count: Int?
   let area: String?
+  /// Eingang only: Jeff's reply draft (server/eingang/replies.ts).
+  var draft: String? = nil
+  var reply: DraftReply? = nil
 
   var key: String { "mail:\(box):\(id)" }
   var date: Date { Date(timeIntervalSince1970: last_at / 1000) }
+}
+
+/// Where Jeff's reply draft for an Eingang card stands (server/eingang/replies.ts, web/src/lib/drafts.ts):
+/// ready (the text is in `draft`), working, failed (with the reason) or none (none yet, none coming).
+struct DraftReply: Decodable, Hashable, Sendable {
+  let key: String
+  let state: String
+  let error: String?
 }
 
 struct MailEingang: Decodable, Sendable { let items: [MailThread]; let quiet: Int? }

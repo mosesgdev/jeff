@@ -1,6 +1,7 @@
 // /api/mail/*: lists and threads from the local copy; writes (read, archive, star, send) only on an
 // explicit click, each sent to Gmail first and then mirrored locally. Jeff's summaries and drafts
 // are text only: nothing here lets Jeff send.
+import { withMailDraft } from "../eingang/replies.ts";
 import type { ServerResponse } from "node:http";
 import { existsSync } from "node:fs";
 import { readFile, writeFile } from "node:fs/promises";
@@ -161,7 +162,8 @@ export function mailRoutes() {
 
   route("GET", "/api/mail/eingang", (req) => {
     const { items, quiet } = inboxSplit(boxesOf(req.query), Number(req.query.get("days") ?? 14));
-    return { items: withArea(items), quiet };
+    // Mail from a real person carries Jeff's reply draft (`draft`, `reply`; server/eingang/replies.ts).
+    return { items: withArea(items).map(withMailDraft), quiet };
   });
 
   route("GET", "/api/mail/threads", (req) => {

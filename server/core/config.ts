@@ -65,6 +65,9 @@ export interface JeffConfig {
   secrets?: Record<string, string>;
   /** The WhatsApp service on this machine (Alex's own number). Off with enabled: false. */
   whatsapp?: { url?: string; tokenFile?: string; enabled?: boolean };
+  /** Jeff's reply drafts for Eingang cards (server/eingang/replies.ts). model: the Hermes model they are written
+   *  with (default the cheap one in replies.ts); enabled: false switches them off. */
+  drafts?: { enabled?: boolean; model?: string };
   /** Push to the iPhone (server/notify/apns.ts): APNs token auth. keyId/teamId from the Apple developer account,
    *  topic = the app's bundle id; the .p8 key's PEM only in env `keyEnv` (default JEFF_APNS_KEY, via `secrets`).
    *  enabled: false switches it off. Without the key push stays off. */

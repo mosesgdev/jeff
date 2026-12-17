@@ -418,8 +418,14 @@ whole. Fokus' composer floats over the margin thread: centred, at most 560px, `-
 thread fading out under it, growing to about six lines; asking Jeff it says "Antworte, um Jeff zu steuern …". All
 variant styles live in `composer.css`.
 
-**Steuern (17 Dec).** Every Eingang card with a draft (Jeff's or one taken over in Fokus) has "Steuern" (pencil)
-in its foot after the main action. It turns the buttons into the inline composer with "@Jeff" and "Sag Jeff, was er
+**Steuern (17 Dec).** Jeff drafts, Alex steers: every Eingang card that waits for Alex's answer (PRODUCT.md §7
+"Antwortentwürfe") carries Jeff's reply draft under the dashed line, and every card with a draft (Jeff's or one taken
+over in Fokus) or waiting for one has "Steuern" (pencil)
+in its foot after the main action. Until the draft is there, its place under the dashed line holds one quiet line, Jeff's
+face and "Jeff entwirft eine Antwort …" in the fading pulse (no spinner); after a failure a secondary "Entwurf schreiben"
+button with "Ging nicht: …" in `--ink4` beside it. Steuern on a card without a draft asks Jeff for one and opens the field
+at once: Alex can type, the placeholder says "Jeff entwirft zuerst eine Antwort …", and a send waits for the draft.
+Senden stays off (PRODUCT.md §10): there is no send button for a draft. It turns the buttons into the inline composer with "@Jeff" and "Sag Jeff, was er
 ändern soll …", focused. Enter sends, Shift+Enter breaks the line, Esc or a click outside closes; typed text is
 never lost (kept per item, also over a reload), only a send empties it. A send goes the Fokus way (`focSay`,
 POST /api/ask, one chat per item, the same thread Fokus shows). While Jeff works the card shows one quiet line

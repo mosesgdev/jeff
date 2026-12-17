@@ -23,6 +23,7 @@ import { browserRoutes } from "./browser/agent.ts";
 import { sessionRoutes, startSessions } from "./sessions/index.ts";
 import { agentRoutes } from "./sessions/agent.ts";
 import { eingangRoutes } from "./eingang/state.ts";
+import { draftRoutes, startDrafts } from "./eingang/replies.ts";
 import { startWhatsApp, whatsappRoutes, whatsappStatus } from "./whatsapp/index.ts";
 import { reminderRoutes } from "./reminders/index.ts";
 import { contextRoutes } from "./context/index.ts";
@@ -53,6 +54,7 @@ commandRoutes();
 mediaRoutes();
 voiceRoutes();
 eingangRoutes();
+draftRoutes();
 watchBuild();
 whatsappRoutes();
 reminderRoutes();
@@ -106,6 +108,7 @@ server.listen(port, host, () => {
   startSessions();
   startNotify();
   startWhatsApp();
+  startDrafts();
 });
 
 for (const sig of ["SIGINT", "SIGTERM"] as const) process.on(sig, () => server.close(() => process.exit(0)));

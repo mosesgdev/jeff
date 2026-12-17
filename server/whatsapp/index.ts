@@ -17,7 +17,7 @@ import { JsonFile } from "../core/state.ts";
 export type WaLast = { body: string; fromMe: boolean; type: string; author: string | null };
 /** The newest unread message in a group that @-mentions Alex (the Eingang shows a group only then). */
 export type WaMention = { id: string; at: number; author: string | null; body: string };
-export type WaChat = { id: string; name: string; group: boolean; pinned: boolean; archived?: boolean; muted?: boolean; unread: number; markedUnread?: boolean; at: number; last: WaLast | null; mention?: WaMention | null };
+export type WaChat = { id: string; name: string; group: boolean; pinned: boolean; archived?: boolean; muted?: boolean; unread: number; markedUnread?: boolean; at: number; last: WaLast | null; mention?: WaMention | null; /** Jeff's reply draft (server/eingang/replies.ts). */ draft?: string; reply?: { key: string; state: string; error?: string } };
 type State = "ready" | "starting" | "needs_link" | "disconnected" | "down" | "off";
 
 const cfg = () => config().whatsapp;
@@ -37,7 +37,14 @@ let me: { id: string; name: string } | null = null;
 let chats: WaChat[] = [];
 const pins = new JsonFile<{ pins: string[] | null }>("wa-pins.json", { pins: null });
 
-const view = () => ({ state, me, chats, pins: pins.value.pins ?? [] });
+/** The Eingang adds Jeff's reply draft to the chats that wait for an answer (server/eingang/replies.ts). */
+let decorate: (c: WaChat) => WaChat = (c) => c;
+export const decorateWaChats = (fn: (c: WaChat) => WaChat) => void (decorate = fn);
+/** The chats as the service last reported them (no drafts added). */
+export const waChatsNow = () => chats;
+const view = () => ({ state, me, chats: chats.map((c) => decorate(c)), pins: pins.value.pins ?? [] });
+/** A chat's draft changed: every window gets the list again. */
+export const republishWa = () => state !== "off" && publish({ t: "wa.chats", ...view() });
 function setState(s: State) {
   if (s === state) return;
   state = s;

@@ -9,6 +9,7 @@ import type { WaChat } from "../../lib/whatsapp.ts";
 import type { BuzzInboxEntry } from "../../lib/buzz.ts";
 import type { LearnedDay, LearnedFact, OpsProposal } from "../../lib/ops.ts";
 import { cleanPreview } from "../../lib/preview.ts";
+import type { Reply } from "../../lib/drafts.ts";
 
 export type Kind = "mail" | "chat" | "update" | "ticket" | "decision" | "meeting" | "thread" | "event" | "note";
 
@@ -58,6 +59,8 @@ export interface Item {
   open?: Open;
   /** Jeff already did it on his own (the "Jeff hat … allein erledigt" list). */
   auto?: { outcome: string; at: string };
+  /** The card waits for Alex's answer: where Jeff's reply draft stands (the text is in the body). */
+  reply?: Reply;
 }
 
 export type Open =
@@ -108,7 +111,8 @@ export const logoForHarness = (h: string) => (h.startsWith("t3") ? "t3" : "jeff"
 /** Mail snippets can carry HTML entities ("&agrave;"): shown as the characters they stand for. */
 const plain = (s: string) => (/&[#\w]+;/.test(s) ? (new DOMParser().parseFromString(s, "text/html").documentElement.textContent ?? s) : s);
 
-/** One mail thread that needs Alex. There is no prepared reply yet, so the action opens the mail. */
+/** One mail thread that needs Alex, with Jeff's reply draft once it is there (server/eingang/replies.ts). Sending
+ *  stays off, so the action opens the mail. */
 export function fromMail(t: MailThread, area?: string): Item {
   const since = t.last_at || Date.now();
   return {
@@ -123,8 +127,9 @@ export function fromMail(t: MailThread, area?: string): Item {
     action: "Original öffnen",
     sends: false,
     opens: true,
-    body: { k: "mail", to: t.last_from, addr: t.last_addr, subject: /^(re|aw):/i.test(t.subject) ? t.subject : `Re: ${t.subject}`, text: "", history: [{ author: t.last_from, at: hhmm(since), text: plain(t.snippet) }] },
+    body: { k: "mail", to: t.last_from, addr: t.last_addr, subject: /^(re|aw):/i.test(t.subject) ? t.subject : `Re: ${t.subject}`, text: t.draft ?? "", history: [{ author: t.last_from, at: hhmm(since), text: plain(t.snippet) }] },
     open: { to: "mail", box: t.box, thread: t.id },
+    reply: t.reply,
   };
 }
 
@@ -333,8 +338,9 @@ export function fromWaChat(c: WaChat): Item | null {
       action: "In WhatsApp öffnen",
       sends: false,
       opens: true,
-      body: { k: "chat", channel: c.name, network: "WhatsApp", history: [{ author: who, at: hhmm(m.at), text: m.body }] },
+      body: { k: "chat", channel: c.name, network: "WhatsApp", history: [{ author: who, at: hhmm(m.at), text: m.body }], draft: c.draft },
       open: { to: "chat", wa: c.id, id: m.id },
+      reply: c.reply,
     };
   }
   const text = c.last?.body?.trim() || (c.last ? "Anhang" : "");
@@ -349,8 +355,9 @@ export function fromWaChat(c: WaChat): Item | null {
     action: "In WhatsApp öffnen",
     sends: false,
     opens: true,
-    body: { k: "chat", channel: c.name, network: "WhatsApp", history: text ? [{ author: c.last?.fromMe ? "Du" : c.name, at: hhmm(c.at), text, mine: c.last?.fromMe }] : [] },
+    body: { k: "chat", channel: c.name, network: "WhatsApp", history: text ? [{ author: c.last?.fromMe ? "Du" : c.name, at: hhmm(c.at), text, mine: c.last?.fromMe }] : [], draft: c.draft },
     open: { to: "chat", wa: c.id },
+    reply: c.reply,
   };
 }
 
@@ -373,8 +380,9 @@ export function fromBuzz(e: BuzzInboxEntry): Item | null {
     action: "In Buzz öffnen",
     sends: false,
     opens: true,
-    body: { k: "chat", channel: dm ? e.channel : `#${e.channel}`, network: "Buzz", dm, history: e.msgs.map((m) => ({ author: m.mine ? "Du" : m.from, at: hhmm(m.at * 1000), text: m.text, mine: m.mine })) },
+    body: { k: "chat", channel: dm ? e.channel : `#${e.channel}`, network: "Buzz", dm, history: e.msgs.map((m) => ({ author: m.mine ? "Du" : m.from, at: hhmm(m.at * 1000), text: m.text, mine: m.mine })), draft: e.draft },
     open: { to: "buzz", c: e.community, ch: e.ch, root: last.root ?? undefined, id: last.id },
+    reply: e.reply,
   };
 }
 

@@ -31,3 +31,6 @@ export function eingangRoutes() {
     return { ok: true };
   });
 }
+
+/** What Alex did with one item (done, later …), for the server's own passes (reply drafts skip done cards). */
+export const eingangItem = (id: string) => items[id] as { done?: unknown; later?: number } | undefined;
