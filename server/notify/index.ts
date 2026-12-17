@@ -21,7 +21,8 @@ import { ownKind } from "../../web/src/lib/homeStatus.ts";
 import type { Session } from "../../web/src/lib/sessions.ts";
 import { Apns, deadToken, payload, type ApnsConfig, type ApnsEnv } from "./apns.ts";
 import { Notifier } from "./engine.ts";
-import { itemEvent, sessionEvent, type Notice, type NotifyEvent, type ReportedItem } from "./rules.ts";
+import { itemEvent, loudAtNight, sessionEvent, type Notice, type NotifyEvent, type ReportedItem } from "./rules.ts";
+import { inQuiet, QUIET_DEFAULT, quietPatch, type Quiet } from "./quiet.ts";
 
 type Token = { token: string; env: ApnsEnv; name: string; at: number };
 type Presence = { fg: boolean; session: string | null; need: number | null; at: number };
@@ -31,7 +32,8 @@ const ITEM_FRESH_MS = 30 * 60_000;
 /** A device that has not said anything for this long no longer counts as "in front". */
 const PRESENCE_MS = 3 * 60_000;
 
-const store = new JsonFile<{ sent: Record<string, number>; tokens: Token[]; itemsSeen: boolean }>("notify.json", { sent: {}, tokens: [], itemsSeen: false });
+const store = new JsonFile<{ sent: Record<string, number>; tokens: Token[]; itemsSeen: boolean; quiet: Quiet }>("notify.json", { sent: {}, tokens: [], itemsSeen: false, quiet: QUIET_DEFAULT });
+export const quietNow = (now = Date.now()) => inQuiet(store.value.quiet ?? QUIET_DEFAULT, now);
 const presence = new Map<string, Presence>();
 const apnsConfig = (): ApnsConfig | undefined => config().push?.apns;
 let apns: Apns | null = null;
@@ -81,6 +83,8 @@ export const notifier = new Notifier({
   onSent: () => store.update(() => {}),
   isOpen: (ev) => openInFront(ev.target.session),
   stillValid,
+  // Ruhezeiten: at night only Freigaben and failures (the rest waits in the Eingang and the badge).
+  allow: (ev) => !quietNow() || loudAtNight(ev),
   agent: config().agent?.name ?? "Jeff",
   deliver: (n) => {
     const need = badgeCount();
@@ -179,6 +183,15 @@ export function notifyRoutes() {
     const name = str(b.name, 80) || "iPhone";
     store.update((v) => (v.tokens = [...v.tokens.filter((t) => t.token !== token), { token, env, name, at: Date.now() }]));
     return { ok: true, push: !!push()?.ready() };
+  });
+  /** Ruhezeiten (web: Aussehen → Mitteilungen, iPhone: Einstellungen). */
+  route("GET", "/api/notify/settings", () => ({ quiet: store.value.quiet ?? QUIET_DEFAULT, quietNow: quietNow() }));
+  route("POST", "/api/notify/settings", async (req) => {
+    const b = await req.body();
+    const q = quietPatch(store.value.quiet ?? QUIET_DEFAULT, (b?.quiet ?? {}) as Record<string, unknown>);
+    store.update((v) => (v.quiet = q));
+    publish({ t: "notify.settings", quiet: q });
+    return { quiet: q, quietNow: quietNow() };
   });
   route("GET", "/api/notify/status", () => ({
     push: !!push()?.ready(),

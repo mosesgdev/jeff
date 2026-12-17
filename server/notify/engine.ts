@@ -17,6 +17,8 @@ export type NotifierOpts = {
   now?: () => number;
   /** Alex has this event's session open in front on some device: no notification. */
   isOpen?: (ev: NotifyEvent) => boolean;
+  /** Whether the event may notify now (quiet hours). A held-back event is not told later. */
+  allow?: (ev: NotifyEvent) => boolean;
   /** The event still describes the current state (checked right before delivery). */
   stillValid?: (ev: NotifyEvent) => boolean;
   /** Ids already told (id → time), e.g. from data/notify.json. Mutated in place. */
@@ -81,7 +83,7 @@ export class Notifier {
     if (this.timer) this.o.clearTimer(this.timer);
     this.timer = null;
     const now = this.o.now();
-    const evs = this.pending.filter((e) => (this.o.stillValid?.(e) ?? true) && !(this.o.isOpen?.(e) ?? false));
+    const evs = this.pending.filter((e) => (this.o.stillValid?.(e) ?? true) && !(this.o.isOpen?.(e) ?? false) && (this.o.allow?.(e) ?? true));
     // Every waiting id counts as handled, told or not: a dropped one must not come back later.
     for (const e of this.pending) this.sent[e.id] = now;
     this.pending = [];

@@ -28,7 +28,7 @@ export type JeffConfig = { user: { name: string }; agent: { name: string; avatar
 export type ShellApi = {
   kind: "electron";
   /** A native notification with sound; `target` comes back through onNotifyOpen when Alex clicks it. */
-  notify(title: string, body: string, opts?: { subtitle?: string; target?: { session?: string; item?: string } }): Promise<void>;
+  notify(title: string, body: string, opts?: { subtitle?: string; target?: { session?: string; item?: string }; id?: string; sound?: boolean; act?: { session: string; reply?: "answer" | "send"; approve?: boolean } }): Promise<void>;
   /** A click on a notification (the window is already in front). Missing in older app builds. */
   onNotifyOpen?(fn: (target: { session?: string; item?: string }) => void): () => void;
   /** The Dock badge (0 = none). Missing in older app builds. */

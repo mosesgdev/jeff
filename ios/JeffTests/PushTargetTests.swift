@@ -23,3 +23,25 @@ final class PushTargetTests: XCTestCase {
     XCTAssertEqual(PushTarget.home.tab, 0)
   }
 }
+
+final class PushActionTests: XCTestCase {
+  func testApproval() {
+    let a = PushAction.request(session: "t3~a/b", action: PushAction.allow)
+    XCTAssertEqual(a?.path, "/api/sessions/t3~a%2Fb/answer")
+    XCTAssertEqual(a?.body, ["choice": "once"])
+    XCTAssertEqual(PushAction.request(session: "s", action: PushAction.deny)?.body, ["choice": "deny"])
+  }
+
+  func testReplyUsesAnswerOrSend() {
+    XCTAssertEqual(PushAction.request(session: "s", action: PushAction.reply, text: " Ja ", via: "answer")?.path, "/api/sessions/s/answer")
+    let r = PushAction.request(session: "s", action: PushAction.reply, text: "Weiter", via: "send")
+    XCTAssertEqual(r?.path, "/api/sessions/s/send")
+    XCTAssertEqual(r?.body, ["text": "Weiter"])
+    XCTAssertNil(PushAction.request(session: "s", action: PushAction.reply, text: "  "))
+  }
+
+  func testCategories() {
+    let ids = Set(PushAction.categories.map(\.identifier))
+    XCTAssertEqual(ids, ["JEFF_REPLY", "JEFF_APPROVAL"])
+  }
+}

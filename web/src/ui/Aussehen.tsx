@@ -7,6 +7,8 @@ import { useEffect, useRef, useState, type CSSProperties } from "react";
 import type { AreaLook } from "./areas.ts";
 import { copyLook, guardOf, HALFTONE_PRESETS, lookOf, MEDIA_ACCEPT, MEDIA_TYPES, mediaOf, removeMedia, resetLook, setLook, setMedia, useLookState, WALLPAPER_NAME, wallpaperThumb, type Look } from "./look.ts";
 import { Chip, Icon, IconButton, LinkButton, Range, Segmented, Switch, cx } from "./ui.tsx";
+import { get, post } from "../lib/api.ts";
+import type { Quiet } from "../lib/notify.ts";
 
 export const LIGHT_TINTS = ["#f1f2f4", "#f5f2ec", "#f2f1f5", "#eef3ef", "#f3f3f3"];
 export const DARK_TINTS = ["#141414", "#15171b", "#1a1714", "#131714", "#18161b"];
@@ -295,6 +297,8 @@ export function Aussehen({ k, area, areas, onClose }: { k: string; area?: AreaLo
         {has && gd?.adj && <p className="rd-apnote">Für Lesbarkeit angepasst</p>}
       </section>
 
+      <Mitteilungen />
+
       <div className="rd-row" style={{ gap: 16, paddingTop: 12, borderTop: "1px solid var(--hair)" }}>
         {area && (
           <button type="button" className="rd-qlink" onClick={() => (copyLook(k, areas.map((a) => a.id)), setAll(true))}>
@@ -307,5 +311,47 @@ export function Aussehen({ k, area, areas, onClose }: { k: string; area?: AreaLo
         </button>
       </div>
     </div>
+  );
+}
+
+/** Ruhezeiten for notifications (server/notify/quiet.ts): at night only Freigaben and failures come through, on
+ *  the Mac and the iPhone alike. Kept on the server, the same setting as in the iPhone's Einstellungen. */
+function Mitteilungen() {
+  const [q, setQ] = useState<Quiet | null>(null);
+  const [err, setErr] = useState("");
+  useEffect(() => void get<{ quiet: Quiet }>("/api/notify/settings").then((d) => setQ(d.quiet), () => setErr("Einstellung nicht erreichbar.")), []);
+  const save = (p: Partial<Quiet>) => {
+    if (!q) return;
+    setQ({ ...q, ...p });
+    post<{ quiet: Quiet }>("/api/notify/settings", { quiet: p }).then(
+      (d) => (setQ(d.quiet), setErr("")),
+      () => setErr("Nicht gespeichert."),
+    );
+  };
+  return (
+    <section className="rd-apsec">
+      <p className="rd-lbl">Mitteilungen</p>
+      {q && (
+        <>
+          <Switch on={q.on} onChange={(v) => save({ on: v })} label="Ruhezeiten" className="rd-apsw" />
+          {q.on && (
+            <div className="rd-row" style={{ gap: 8, marginTop: 4, fontSize: 12.5 }}>
+              <label className="rd-row rd-apcl">
+                Von
+                <input type="time" value={q.from} onChange={(e) => e.target.value && save({ from: e.target.value })} aria-label="Ruhezeit ab" />
+              </label>
+              <label className="rd-row rd-apcl">
+                bis
+                <input type="time" value={q.to} onChange={(e) => e.target.value && save({ to: e.target.value })} aria-label="Ruhezeit bis" />
+              </label>
+            </div>
+          )}
+          <p className="rd-i4" style={{ fontSize: 11.5, marginTop: 8 }}>
+            {q.on ? "In der Ruhezeit nur Freigaben und Fehler, auf Mac und iPhone." : "Mitteilungen kommen rund um die Uhr."}
+          </p>
+        </>
+      )}
+      {err && <p className="rd-apnote">{err}</p>}
+    </section>
   );
 }

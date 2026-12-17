@@ -29,3 +29,12 @@ test("reported items: sessions left out, one line what to do", () => {
   assert.equal(reportItem({ id: "ses:hermes~1:r5", title: "x" }), null);
   assert.deepEqual(reportItem({ id: "mail:b:1", title: "Angebot", area: "acme", action: "Antworten", person: "Anna", since: 5 }), { id: "mail:b:1", title: "Angebot", area: "acme", body: "Antworten · Anna", since: 5 });
 });
+
+import { actionRequest } from "./notify.ts";
+
+test("actions in the notice use the session endpoints", () => {
+  assert.deepEqual(actionRequest({ session: "t3~a/b", approve: true }, "allow"), { path: "/api/sessions/t3~a%2Fb/answer", body: { choice: "once" } });
+  assert.deepEqual(actionRequest({ session: "s", approve: true }, "deny"), { path: "/api/sessions/s/answer", body: { choice: "deny" } });
+  assert.deepEqual(actionRequest({ session: "s", reply: "answer" }, "reply", "Ja"), { path: "/api/sessions/s/answer", body: { text: "Ja" } });
+  assert.deepEqual(actionRequest({ session: "s", reply: "send" }, "reply", "Weiter"), { path: "/api/sessions/s/send", body: { text: "Weiter" } });
+});
