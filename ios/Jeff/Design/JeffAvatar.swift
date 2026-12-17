@@ -1,83 +1,125 @@
-// Jeff, live: his real face (a black circle with two white eyes, no chef's hat; standing iOS rule), drawn in
-// SwiftUI so it shows at once and costs no web view. Modes: idle (blinks now and then), work (the eyes look
-// from side to side while a session runs), need (a blue dot: something waits for Alex), done (happy, squinting
-// eyes for a moment). The still JeffFace (Chrome.swift) is the same face for lists and chips.
+// Jeff, live: the approved 3D figure with the white chef's hat (web/src/ui/jeffAvatar.ts, the same code as on the
+// Mac, copied by ios/scripts/sync-avatar.sh), drawn in a small transparent web view (Resources/Avatar/avatar.html).
+// Modes: idle (looks around now and then, stands still in between), work (a session runs: keeps moving at 30 fps),
+// need (something waits for Alex: a nod every 4 s and the blue dot), done (a short hop). Cheap at rest like the web
+// (DESIGN.md "Jeff avatar"): once the motion has died down the page paints one last frame and stops until the next
+// gesture; it pauses off screen, in the background and with Reduce Motion. All web views share one web process.
+// Until the figure has drawn (and if WebGL is missing) the still JeffFace (Chrome.swift) stands in its place.
 import SwiftUI
+import WebKit
 
 enum JeffMode: String { case idle, work, need, done }
 
 struct JeffAvatar: View {
   var size: CGFloat
   var mode: JeffMode = .idle
-  @Environment(\.colorScheme) private var scheme
-  @Environment(\.accessibilityReduceMotion) private var still
+  @State private var drawn = false
 
   var body: some View {
-    TimelineView(FaceSchedule(moving: mode == .work && !still, still: still)) { tl in
-      let t = tl.date.timeIntervalSinceReferenceDate
-      face(t: still ? 0 : t)
-    }
-    .frame(width: size, height: size)
-    .accessibilityHidden(true)
-  }
-
-  private func face(t: Double) -> some View {
-    let d = size * 0.82
-    // Blink: a short close every ~4 s (not while working: then the eyes wander).
-    let blink = mode != .work && t.truncatingRemainder(dividingBy: 4.2) < 0.12
-    let look = mode == .work ? sin(t * 2.2) * d * 0.07 : 0
-    let eyeH = mode == .done ? d * 0.12 : blink ? d * 0.04 : d * 0.3
-    return ZStack(alignment: .topTrailing) {
-      Circle().fill(Color(hex: "#111111"))
-        .overlay(Circle().strokeBorder(Color.white.opacity(scheme == .dark ? 0.22 : 0), lineWidth: max(1, d * 0.03)))
-        .overlay {
-          HStack(spacing: d * 0.16) {
-            Capsule().fill(.white).frame(width: d * 0.13, height: eyeH)
-            Capsule().fill(.white).frame(width: d * 0.13, height: eyeH)
-          }
-          .offset(x: look, y: mode == .done ? -d * 0.04 : 0)
-        }
-        .frame(width: d, height: d)
+    ZStack(alignment: .bottomTrailing) {
+      JeffFace(size: size).opacity(drawn ? 0 : 1)
+      JeffFigure(size: size, mode: mode, drawn: $drawn)
         .frame(width: size, height: size)
+        .opacity(drawn ? 1 : 0)
       if mode == .need {
         Circle().fill(T.blue)
           .overlay(Circle().strokeBorder(T.ground, lineWidth: max(1.5, size * 0.03)))
-          .frame(width: size * 0.2, height: size * 0.2)
-          .offset(x: -size * 0.04, y: size * 0.06)
+          // bottom right of the head, as on the web (.rd-jbd), clear of the hat
+          .frame(width: max(8, size * 0.14), height: max(8, size * 0.14))
+          .offset(x: -size * 0.17, y: -size * 0.15)
+          .transition(.modifier(active: BadgeIn(on: false), identity: BadgeIn(on: true)))
       }
     }
+    .frame(width: size, height: size)
+    .animation(.easeOut(duration: 0.18), value: drawn)
+    .animation(.spring(duration: 0.3, bounce: 0), value: mode == .need)
+    .allowsHitTesting(false)
+    .accessibilityHidden(true)
   }
 }
 
-/// When the face changes, and only then: every 1/30 s while it works (the eyes wander); otherwise at a blink's
-/// start and end (every 4.2 s, see `face`), standing still in between. Reduce Motion: once.
-private struct FaceSchedule: TimelineSchedule {
-  var moving: Bool
-  var still: Bool
-  static let period = 4.2
-  static let blink = 0.12
+/// The blue dot comes and goes like a contextual icon: scale 0.25 → 1, opacity 0 → 1, blur 4 → 0.
+private struct BadgeIn: ViewModifier {
+  var on: Bool
+  func body(content: Content) -> some View {
+    content.scaleEffect(on ? 1 : 0.25).opacity(on ? 1 : 0).blur(radius: on ? 0 : 4)
+  }
+}
 
-  func entries(from start: Date, mode: TimelineScheduleMode) -> AnyIterator<Date> {
-    if still {
-      var done = false
-      return AnyIterator { defer { done = true }; return done ? nil : start }
+/// The web view with the figure. Talks to the page only when mode, look or size change.
+private struct JeffFigure: UIViewRepresentable {
+  var size: CGFloat
+  var mode: JeffMode
+  @Binding var drawn: Bool
+  @Environment(\.colorScheme) private var scheme
+
+  /// One configuration for every figure: one web content process, no data store on disk.
+  @MainActor static let config: WKWebViewConfiguration = {
+    let c = WKWebViewConfiguration()
+    c.websiteDataStore = .nonPersistent()
+    c.suppressesIncrementalRendering = true
+    return c
+  }()
+
+  func makeUIView(context: Context) -> WKWebView {
+    let v = WKWebView(frame: CGRect(x: 0, y: 0, width: size, height: size), configuration: Self.config)
+    v.isOpaque = false
+    v.backgroundColor = .clear
+    v.scrollView.backgroundColor = .clear
+    v.scrollView.isScrollEnabled = false
+    v.scrollView.contentInsetAdjustmentBehavior = .never
+    v.isUserInteractionEnabled = false
+    v.navigationDelegate = context.coordinator
+    if let url = Bundle.main.url(forResource: "avatar", withExtension: "html") {
+      v.loadFileURL(url, allowingReadAccessTo: url.deletingLastPathComponent())
     }
-    if moving {
-      var d = start
-      return AnyIterator { defer { d = d.addingTimeInterval(1.0 / 30) }; return d }
-    }
-    let t0 = start.timeIntervalSinceReferenceDate
-    var k = floor(t0 / Self.period)
-    var edges: [Double] = []
-    var first = true
-    return AnyIterator {
-      if first { first = false; return start }
-      while edges.isEmpty {
-        let a = k * Self.period
-        edges = [a, a + Self.blink].filter { $0 > t0 }
-        k += 1
+    return v
+  }
+
+  func updateUIView(_ v: WKWebView, context: Context) {
+    let c = context.coordinator
+    c.onDrawn = { ok in if drawn != ok { drawn = ok } }
+    let next = Look(mode: mode.rawValue, dark: scheme == .dark, size: Int(size.rounded()))
+    // SwiftUI updates often (a list scrolling); only a real change reaches the page.
+    guard next != c.state else { return }
+    c.state = next
+    c.apply(v)
+  }
+
+  /// Leaving the screen frees the page (its WebGL context and timers) at once.
+  static func dismantleUIView(_ v: WKWebView, coordinator: Coordinator) {
+    v.stopLoading()
+    v.navigationDelegate = nil
+    v.loadHTMLString("", baseURL: nil)
+  }
+
+  func makeCoordinator() -> Coordinator { Coordinator() }
+
+  struct Look: Equatable { var mode: String; var dark: Bool; var size: Int }
+
+  @MainActor final class Coordinator: NSObject, WKNavigationDelegate {
+    var state: Look?
+    var loaded = false
+    var onDrawn: (Bool) -> Void = { _ in }
+
+    func apply(_ v: WKWebView) {
+      guard loaded, let s = state else { return }
+      v.callAsyncJavaScript("return await jeff(mode, dark, size)", arguments: ["mode": s.mode, "dark": s.dark, "size": s.size], in: nil, in: .page) { [weak self] r in
+        if case .success(let ok) = r { self?.onDrawn((ok as? Bool) ?? false) }
       }
-      return Date(timeIntervalSinceReferenceDate: edges.removeFirst())
+    }
+
+    func webView(_ v: WKWebView, didFinish _: WKNavigation!) {
+      guard v.url?.lastPathComponent == "avatar.html" else { return }
+      loaded = true
+      apply(v)
+    }
+
+    /// The web process went away (memory pressure): show the still and load the page again.
+    func webViewWebContentProcessDidTerminate(_ v: WKWebView) {
+      loaded = false
+      onDrawn(false)
+      v.reload()
     }
   }
 }

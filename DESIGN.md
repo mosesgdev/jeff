@@ -380,6 +380,15 @@ moving at 30 fps. It pauses while the page is hidden, the window has no focus, t
 reduced motion is on. An animated figure under 100px draws into its own WebGL canvas; the pixels are those of
 the old code (web/test/avatar.browser.test.ts).
 
+**iPhone (Alex, 17 Dec 2026):** the same figure, no drawing of its own. Live places (Home's head 84pt, the chat
+head, the Eingang greeting, the working line) use `JeffAvatar` (`ios/Jeff/Design/JeffAvatar.swift`): `jeffAvatar.ts`
+itself, copied by `ios/scripts/sync-avatar.sh` to `Resources/Avatar/jeffAvatar.js`, in a small transparent web
+view (`avatar.html`), modes idle/work/need/done and the blue dot for need; all such views share one web process,
+rest is stillness as above, paused off screen, in the background and with Reduce Motion. Small places (tab,
+pill, lists, message avatars, source tiles) use `JeffFace`: the still as asset `JeffStill` (64pt @2x/@3x, light
+and dark, rendered by `scripts/jeff-still.ts`), which also stands in until the live figure has drawn. After
+changing the figure run both scripts.
+
 ## 8. Components
 
 Use only what `ui.tsx` exports. Their rules:
@@ -540,8 +549,7 @@ Teilen).
 **Home (Alex, 15 Dec):** the same grouping and status words as the Mac's main view (`Views/Home.swift`
 `HomeGroupView`, rules in `Core/HomeStatus.swift`): Jeff's face, the numbers line, then one card per Bereich with
 hairlines between rows, five rows and "N weitere in …" (opens the Bereich). Never a ✓ Fertig row under "braucht
-dich". Jeff is always his real face, a black circle with two white eyes (`JeffFace` still, `JeffAvatar` live,
-drawn in SwiftUI); the chef's hat figure is gone from the iPhone.
+dich". Jeff is the 3D figure with the white hat here too (see "Jeff avatar").
 
 The native app (`ios/`) follows the Buzz iOS app, not the desktop sheet layout. Tokens and fixed measures live
 only in `ios/Jeff/Design/Theme.swift`, the shared chrome in `ios/Jeff/Design/Chrome.swift`.

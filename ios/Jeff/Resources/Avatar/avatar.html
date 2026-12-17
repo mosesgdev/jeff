@@ -1,0 +1,36 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<style>
+html,body{margin:0;height:100%;background:transparent;overflow:hidden;-webkit-user-select:none;-webkit-tap-highlight-color:transparent}
+body{display:flex;align-items:center;justify-content:center}
+.rd-jav{position:relative;display:inline-flex}
+.rd-jav>canvas{position:absolute;inset:0;width:100%;height:100%}
+</style>
+<script>
+// The figure pauses while its window has no focus (on the Mac). A web view in the app never holds focus, so
+// it counts as focused; what pauses it here is the app: hidden (off screen, app in the background) or reduced motion.
+document.hasFocus = function () { return true; };
+addEventListener('blur', function (e) { e.stopImmediatePropagation(); }, true);
+</script>
+</head>
+<body>
+<span class="rd-jav" id="j" data-jk="jeff" data-jm="idle"></span>
+<script src="jeffAvatar.js"></script>
+<script>
+// Swift calls jeff(mode, dark, size) (JeffAvatar.swift). The figure fills the view. Resolves true once the
+// figure has drawn (Swift then hides its still), false when WebGL is not there (the still stays).
+window.jeff = function (mode, dark, size) {
+  var el = document.getElementById('j');
+  document.body.className = dark ? 'dark' : '';
+  if (String(size) !== el.dataset.sz) {
+    el.dataset.sz = size; el.style.width = el.style.height = size + 'px';
+    var c = el.querySelector('canvas'); if (c) c.remove();
+  }
+  el.dataset.jm = mode;
+  JAV.req();
+  return new Promise(function (done) {
+    requestAnimationFrame(function () { requestAnimationFrame(function () { done(!!el.querySelector('canvas')); }); });
+  });
+};
+</script>
+</body></html>
