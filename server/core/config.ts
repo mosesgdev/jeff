@@ -65,6 +65,10 @@ export interface JeffConfig {
   secrets?: Record<string, string>;
   /** The WhatsApp service on this machine (Alex's own number). Off with enabled: false. */
   whatsapp?: { url?: string; tokenFile?: string; enabled?: boolean };
+  /** Push to the iPhone (server/notify/apns.ts): APNs token auth. keyId/teamId from the Apple developer account,
+   *  topic = the app's bundle id; the .p8 key's PEM only in env `keyEnv` (default JEFF_APNS_KEY, via `secrets`).
+   *  enabled: false switches it off. Without the key push stays off. */
+  push?: { apns?: { enabled?: boolean; keyId: string; teamId: string; topic: string; keyEnv?: string } };
 }
 
 /** .env next to the repo root, without overriding what the environment already has. */

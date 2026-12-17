@@ -17,11 +17,12 @@ export function onHello(fn: () => LiveEvent | null) {
 }
 
 const taps = new Set<(ev: LiveEvent) => void>();
-/** Tests: hear every published event. */
-export function _tapLive(fn: (ev: LiveEvent) => void) {
+/** Hear every published event (server modules that react to others, e.g. notifications; tests). */
+export function onPublish(fn: (ev: LiveEvent) => void) {
   taps.add(fn);
   return () => void taps.delete(fn);
 }
+export const _tapLive = onPublish;
 
 export function publish(ev: LiveEvent) {
   taps.forEach((f) => f(ev));

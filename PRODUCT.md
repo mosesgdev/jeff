@@ -270,6 +270,29 @@ a settings form. The channel is for reading; sessions never post there (see "Ses
 - **No built-in personal defaults in server code.** Mailboxes, calendars and accounts come from
   config. A missing config gives an honest empty state, not someone's address.
 
+### Benachrichtigungen (Mac und iPhone)
+
+One source on the server (`server/notify`), the same rules as "Braucht dich" (`web/src/lib/homeStatus.ts`), so the
+Mac and the iPhone tell Alex the same things:
+
+- **Braucht dich**: a session waits (Freigabe, Frage, a plain wait) or answers with choices. A worker's decision
+  counts too (it is Alex's).
+- **Fertig**: a session Alex started answered. Workers report to their orchestrator, side questions (/btw) are
+  read beside their session: neither notifies.
+- **Fehlgeschlagen**: a session Alex started broke (fresh, not closed).
+- **Neu im Eingang**: a new item that is not a session (mail from a person, Buzz, WhatsApp, a reminder). The Mac
+  page reports the open items; an item older than 30 minutes when first seen is not news.
+- Never for a session Alex has open in front on any device. Each event once (its id: kind, session, state time).
+  A burst waits 2.5 s and comes as one notice, then at most one notice per 30 s: "3 Sessions brauchen dich"
+  instead of a flood.
+- Look: title = the session or item, subtitle = the Bereich, body = one line what to do. The standard system
+  sound. A click or tap opens exactly that session (the shared session view, wherever it came from) or the
+  Eingang item; a summary opens Jeff's main view (or the Eingang for items only).
+- Mac: in front only notices about other sessions show (no Eingang items, he sees the rail). Dock badge = the
+  rail badge's count; 0 = none.
+- iPhone: APNs push with sound and badge = the same count; the app sets the badge again when it comes to the
+  front and on reconnect. Push needs the APNs key (config `push.apns`, key from 1Password); without it, push is off.
+
 ## 9. Voice and copy
 
 Jeff speaks German, in the first person, to Alex with "du". Calm, short, concrete. He reports state

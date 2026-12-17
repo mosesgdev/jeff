@@ -7,7 +7,7 @@ settings:
   base:
     SWIFT_VERSION: "6.0"
     MARKETING_VERSION: "1.0"
-    CURRENT_PROJECT_VERSION: "37"
+    CURRENT_PROJECT_VERSION: "38"
 packages:
   WebRTC:
     url: https://github.com/stasel/WebRTC
@@ -46,7 +46,29 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: dev.mosesgdev.jeff
         CODE_SIGN_STYLE: Automatic
+        # Push Notifications (APNs): aps-environment; the App Store export sets it to production.
+        CODE_SIGN_ENTITLEMENTS: Jeff/Jeff.entitlements
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         TARGETED_DEVICE_FAMILY: "1"
         GENERATE_INFOPLIST_FILE: NO
         CODE_SIGNING_ALLOWED: NO
+  # Unit tests (Simulator): xcodebuild test -scheme Jeff -destination 'platform=iOS Simulator,name=…'
+  JeffTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources: [JeffTests]
+    dependencies:
+      - target: Jeff
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: dev.mosesgdev.jeff.tests
+        GENERATE_INFOPLIST_FILE: YES
+        CODE_SIGNING_ALLOWED: NO
+schemes:
+  Jeff:
+    build:
+      targets:
+        Jeff: all
+        JeffTests: [test]
+    test:
+      targets: [JeffTests]

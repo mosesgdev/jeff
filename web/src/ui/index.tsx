@@ -12,7 +12,8 @@ import "./views/views.css";
 import "./comms/comms.css";
 import "./scroll.css";
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
-import { get, shell, type JeffConfig } from "../lib/api.ts";
+import { get, post, shell, type JeffConfig } from "../lib/api.ts";
+import { reportItem, routeOf, shouldShow, type Notice } from "../lib/notify.ts";
 import { onLive, onLiveStatus, liveOnline } from "../lib/live.ts";
 import { buzzChannels, buzzRead, buzzStatus, useBuzzInbox, type BuzzStatus } from "../lib/buzz.ts";
 import { mailStatus, useMailEingang, type MailBox } from "../lib/mail.ts";
@@ -384,13 +385,55 @@ function Frame({ ws }: { ws: JeffConfig }) {
     }
     lastNeed.current = need;
   }, [need]);
-  // A new thing that needs Alex while the app is in the background: one system notification.
-  const seen = useRef<Set<string> | null>(null);
+  // Notifications (PRODUCT.md "Benachrichtigungen"): the server decides what to tell, for the Mac and the iPhone
+  // alike (server/notify). The page reports the open Eingang items that are not sessions (new ones become
+  // notices), where Alex is (in front, which session open, the count for the badges), and shows the notices.
+  const needKey = needItems.map((x) => x.id).join("|");
   useEffect(() => {
-    const ids = new Set(items.filter((x) => !ein.items[x.id]?.done).map((x) => x.id));
-    if (seen.current && document.hidden) for (const it of items) if (!seen.current.has(it.id) && ids.has(it.id)) void shell()?.notify(ws.agent.name, it.title);
-    seen.current = ids;
-  }, [items]);
+    const t = setTimeout(() => void post("/api/notify/items", { items: needItems.map(reportItem).filter(Boolean) }).catch(() => {}), 1500);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [needKey]);
+  const here = useRef({ session: sessionId, need });
+  here.current = { session: sessionId, need };
+  useEffect(() => {
+    const device = shell() ? "mac" : "web";
+    const say = () => void post("/api/notify/presence", { device, fg: document.visibilityState === "visible" && document.hasFocus(), session: here.current.session ?? null, need: here.current.need }).catch(() => {});
+    say();
+    const tick = setInterval(say, 60_000);
+    const evs = ["focus", "blur"] as const;
+    evs.forEach((e) => window.addEventListener(e, say));
+    document.addEventListener("visibilitychange", say);
+    const off = onLive("live.open", say);
+    return () => (clearInterval(tick), evs.forEach((e) => window.removeEventListener(e, say)), document.removeEventListener("visibilitychange", say), off());
+  }, [sessionId, need]);
+  // The Dock badge is the rail badge's number (0 = none).
+  useEffect(() => void shell()?.setBadge?.(need), [need]);
+  // A click on a notice: the window is in front already (the shell did that); go to the session or the item.
+  const openNotice = useRef<(t: Notice["target"], kinds?: Notice["kinds"]) => void>(() => {});
+  openNotice.current = (t, kinds) => {
+    const r = routeOf(t, kinds);
+    if (r.to === "session") return toSession(r.id);
+    if (r.to === "item") {
+      setView("eingang");
+      if (items.some((x) => x.id === r.id)) openFocus(r.id);
+      return;
+    }
+    setView(r.view);
+  };
+  useEffect(() => {
+    const sh = shell();
+    if (!sh) return;
+    const kindsOf = new Map<string, Notice["kinds"]>();
+    const off = onLive("notify", (e) => {
+      const n = e.notice as Notice;
+      if (!n || !shouldShow(n, { focused: document.visibilityState === "visible" && document.hasFocus(), openSession: here.current.session ?? null })) return;
+      kindsOf.set(JSON.stringify(n.target), n.kinds);
+      void sh.notify(n.title, n.body, { subtitle: n.subtitle, target: n.target });
+    });
+    const offOpen = sh.onNotifyOpen?.((t) => openNotice.current(t ?? {}, kindsOf.get(JSON.stringify(t ?? {}))));
+    return () => (off(), offOpen?.());
+  }, []);
 
   // What Jeff checked for the Eingang, so an empty Eingang says why it is empty.
   const mailLine = !mailKnown ? "wird geladen" : mailKnown === "down" && !boxes.length ? "nicht erreichbar" : !boxes.length ? "kein Postfach eingerichtet" : boxes.some((b) => b.error) ? "Fehler beim Abrufen" : boxes.every((b) => b.ready) ? `${boxes.length === 1 ? "1 Postfach" : `${boxes.length} Postfächer`} aktuell` : "wird gerade abgerufen";

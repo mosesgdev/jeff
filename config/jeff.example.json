@@ -6,8 +6,10 @@
   "secrets": {
     "JEFF_BUZZ_KEY": "op://<vault>/<item>/credential",
     "JEFF_BUZZ_USER_KEY": "op://<vault>/<item>/credential",
-    "JEFF_OPENAI_KEY": "op://<vault>/<item>/credential"
+    "JEFF_OPENAI_KEY": "op://<vault>/<item>/credential",
+    "JEFF_APNS_KEY": "op://<vault>/<item with the .p8 key's PEM>/credential"
   },
+  "push": { "apns": { "keyId": "<APNs key id>", "teamId": "<team id>", "topic": "<the iOS app's bundle id>" } },
   "areas": [
     { "id": "acme", "label": "Acme", "logo": "/brand/acme.svg", "mail": ["acme.example"], "t3": { "host": "mac", "folder": "/Users/me/projects/acme/app", "worktree": "origin/dev" }, "vault": "mosesgdev/projekte/acme" },
     { "id": "client", "label": "Kunde", "t3": { "host": "mac", "folder": "/Users/me/projects/client-app", "worktree": "origin/develop" }, "mail": ["client.example"] },

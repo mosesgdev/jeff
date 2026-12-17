@@ -214,6 +214,8 @@ struct SessionView: View {
       JeffChatView(open: s.id)
         .btwSheet(btw, parent: s) { _ in }
         .onAppear { if let openBtw { btw.open = openBtw } }
+        .onAppear { PushRouter.shared.openSession = s.id; Push.presence(need: store.count) }
+        .onDisappear { if PushRouter.shared.openSession == s.id { PushRouter.shared.openSession = nil; Push.presence(need: store.count) } }
     } else if let s = store.sessions.first(where: { $0.id == id }) {
       content(s)
         .chatHead {
@@ -231,6 +233,9 @@ struct SessionView: View {
         .onAppear { if let openBtw { btw.open = openBtw } }
         // Open: a new answer is no longer "neu" on Home (Core/HomeStatus.swift).
         .task(id: s.stateAt) { await store.seen(s) }
+        // On screen: no notice about it while Alex reads it (here and on the Mac).
+        .onAppear { PushRouter.shared.openSession = s.id; Push.presence(need: store.count) }
+        .onDisappear { if PushRouter.shared.openSession == s.id { PushRouter.shared.openSession = nil; Push.presence(need: store.count) } }
         .alert("Neues Projekt", isPresented: $adding) {
           TextField("Name des Projekts", text: $newName)
           Button("Abbrechen", role: .cancel) {}

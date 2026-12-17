@@ -14,6 +14,7 @@ struct HomeView: View {
   /// pull to refresh, after the app was in the background, or when he leaves the tab from Home itself.
   @State private var order = HeldOrder()
   @State private var hold = false
+  private var router = PushRouter.shared
 
   var body: some View {
     NavigationStack(path: $path) {
@@ -56,6 +57,15 @@ struct HomeView: View {
       if let id = nav.area, store.area(id) != nil { path = NavigationPath(); path.append(Dest.newSession(id)) } else { ask() }
     }
     .onReceive(NotificationCenter.default.publisher(for: .jeffAsk)) { _ in ask() }
+    // A tapped notice about a session: the shared session view, on top of the overview (back leads there).
+    .onChange(of: router.pending, initial: true) { _, t in
+      guard let id = t?.session else { return }
+      router.pending = nil
+      nav.tab = 0
+      nav.area = nil
+      path = NavigationPath()
+      path.append(id)
+    }
     .onChange(of: path.count) { if path.count > 0 { hold = true } }
     .onChange(of: phase) { if phase == .background { hold = false } }
     .onChange(of: nav.tab) { if nav.tab != 0 && path.isEmpty { hold = false } }

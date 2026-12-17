@@ -27,7 +27,12 @@ export type JeffConfig = { user: { name: string }; agent: { name: string; avatar
 
 export type ShellApi = {
   kind: "electron";
-  notify(title: string, body: string): Promise<void>;
+  /** A native notification with sound; `target` comes back through onNotifyOpen when Alex clicks it. */
+  notify(title: string, body: string, opts?: { subtitle?: string; target?: { session?: string; item?: string } }): Promise<void>;
+  /** A click on a notification (the window is already in front). Missing in older app builds. */
+  onNotifyOpen?(fn: (target: { session?: string; item?: string }) => void): () => void;
+  /** The Dock badge (0 = none). Missing in older app builds. */
+  setBadge?(n: number): Promise<void>;
   setTheme(mode: "light" | "dark" | "system"): Promise<void>;
   onKey(fn: (k: string) => void): () => void;
   /** Clipboard history, kept on this Mac only (app/clipboard.cjs). Missing in older app builds. */
