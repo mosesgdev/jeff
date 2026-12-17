@@ -406,8 +406,9 @@ until Bauteile shows all five in light and dark.
 **Composer variants (17 Dec, parity with the Glass reference).** The main composers (Übersicht, Bereich, Session)
 always take the two-row shape (`stack`), also without pickers: field on top, toolbar below (`+` left; mic and send
 right), as in the reference's home composer. `variant="inline"` is the compact pill inside a card (Steuern): 40px,
-`--raise` with a 1px hairline instead of the float shadow, fully round, Alex's 28px avatar left of it, no mic and
-no status line, send inside on the right (faint disc when empty, ink when there is text). A `token` ("@Jeff") stands
+`--raise` with a 1px hairline instead of the float shadow, fully round, Alex's avatar left of it, no mic and
+no status line, send inside on the right; Alex's avatar is 26px with a 9px gap, so the pill starts on the card's
+text column (faint disc when empty, ink when there is text). A `token` ("@Jeff") stands
 in front of the text in `--mention` as text colour only, never a chip; Backspace at the very start removes it as a
 whole. Fokus' composer floats over the margin thread: centred, at most 560px, `--raise` with a soft shadow, the
 thread fading out under it, growing to about six lines; asking Jeff it says "Antworte, um Jeff zu steuern …". All
@@ -425,8 +426,8 @@ top of the card (his note, "Rückgängig"); an answer without a draft is Jeff's 
 
 **Formatierungsleiste (17 Dec).** An editable draft whose network carries formatting gets a toolbar under it:
 Fett, Kursiv, Durchgestrichen, Link (⌘K, small popover), Liste, Code; ⌘B ⌘I ⌘⇧X ⌘K ⌘⇧8 ⌘E. 24px surfaces in a
-28px hit area, icons `--ink3`, hover `--hover`, pressed `--sel` with `aria-pressed`, `role="toolbar"`. At 45% at
-rest, full while the draft has focus or the pointer. Mail, Buzz, tickets and notes get all six, WhatsApp no Link
+40px-tall hit area, `--hover`, pressed `--sel` with `aria-pressed`, `role="toolbar"`. Icons `--ink3` at rest (≥ 3:1 in
+light and dark, no opacity), `--ink2` while the draft has focus or the pointer, `--ink` on the hovered button. Mail, Buzz, tickets and notes get all six, WhatsApp no Link
 (it has none), everything else no bar (`formatsFor`). Pasted text comes in plain. On the way out `draftOut` keeps
 the marks: mail as plain + HTML part (`server/mail/compose.ts`, multipart/alternative), Buzz and tickets as
 Markdown, WhatsApp in its own marks. The iPhone shows the marks but does not edit them (no clean list model in

@@ -8,6 +8,7 @@ struct EingangView: View {
 
   var body: some View {
     NavigationStack(path: $path) {
+      ScrollViewReader { scroller in
       ScrollView {
         LazyVStack(alignment: .leading, spacing: 14) {
           LargeTitle(text: "Eingang")
@@ -30,6 +31,24 @@ struct EingangView: View {
       }
       // Dragging the list puts the keyboard away; an open steer field then closes and keeps its text.
       .scrollDismissesKeyboard(.interactively)
+      // Steuern open or Jeff done rewriting: the whole card with its field or comment stays in view above the
+      // keyboard and the tab bar.
+      .onChange(of: store.steerOpen) { _, id in
+        guard let id else { return }
+        Task { @MainActor in
+          try? await Task.sleep(for: .milliseconds(650))
+          withAnimation(.snappy(duration: 0.3)) { scroller.scrollTo(id, anchor: .bottom) }
+        }
+      }
+      // A send and Jeff's rewrite: the card's end (the new comment and the buttons) stays in view.
+      .onChange(of: store.steering) { old, now in
+        guard let id = old.subtracting(now).first ?? now.subtracting(old).first else { return }
+        Task { @MainActor in
+          try? await Task.sleep(for: .milliseconds(450))
+          withAnimation(.snappy(duration: 0.3)) { scroller.scrollTo(id, anchor: .bottom) }
+        }
+      }
+      }
       .overlay(alignment: .bottom) { HeldToast() }
       .rootFrame()
       .navigationDestination(for: String.self) { SessionView(id: $0) }
@@ -90,16 +109,18 @@ struct EinCard: View {
   let done: () -> Void
   @State private var acting = false
 
-  private var mark: EinMark? { store.ein[item.id] }
+  private var mark: EinMark? {
+    #if DEBUG
+    if let d = store.demo[item.id] { return d }
+    #endif
+    return store.ein[item.id]
+  }
   /// The card's draft (edited on the Mac or rewritten by Jeff), small HTML.
   private var draft: String? {
     if let t = mark?.text, !t.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return t }
     #if DEBUG
-    // Debug builds only: `JeffSteerDemo 1` shows a draft on the first card, on this device only (screenshots of
-    // Steuern without writing a draft into the real Eingang state).
-    if UserDefaults.standard.string(forKey: "JeffSteerDemo") == "1", store.eingang.first?.id == item.id {
-      return "Hi Maya,<br><br>Umsatz, Burn und Runway sind fertig, den Einstellungsplan für H1 ergänze ich heute. Den ganzen Entwurf hast du <b>Mittwochabend</b>.<br><br>Viele Grüße<br>Alex"
-    }
+    // Debug builds only: `JeffSteerDemo 1` (Store.steerDemo) shows a draft on the first card, on this device only.
+    if Store.steerDemo, store.eingang.first?.id == item.id { return Store.demoDraft }
     #endif
     return nil
   }
@@ -407,7 +428,7 @@ struct DraftBlock: View {
     VStack(alignment: .leading, spacing: 6) {
       Text("Entwurf").font(T.micro).foregroundStyle(T.ink3)
       Clamp(lines: 220) {
-        Text(RichText.attributed(html)).font(T.body).foregroundStyle(T.ink).tint(T.ink)
+        Text(RichText.attributed(html)).font(T.draft).foregroundStyle(T.ink).tint(T.ink)
           .frame(maxWidth: .infinity, alignment: .leading)
       }
     }
@@ -458,9 +479,9 @@ struct SteerComment: View {
           if !time.isEmpty { Text("· \(time)").font(T.micro).foregroundStyle(T.ink3) }
         }
         if mine {
-          Text("\(Text("@Jeff").fontWeight(.semibold).foregroundStyle(T.mention)) \(m.t)").font(T.body).foregroundStyle(T.ink)
+          Text("\(Text("@Jeff").fontWeight(.semibold).foregroundStyle(T.mention)) \(m.t)").font(T.draft).foregroundStyle(T.ink)
         } else if m.err == true {
-          Text(m.t).font(T.body).foregroundStyle(T.ink2)
+          Text(m.t).font(T.draft).foregroundStyle(T.ink2)
         } else {
           MarkdownText(text: m.t)
         }

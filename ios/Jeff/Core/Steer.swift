@@ -294,7 +294,10 @@ enum RichText {
     var out: [String] = []
     var text: [String] = []
     var list: (tag: String, items: [String])?
-    func flushText() {
+    // A blank line next to a list is the list's own margin: dropped, or it would show as one more empty line.
+    func flushText(beforeList: Bool = false) {
+      if let last = out.last, last.hasSuffix("</ul>") || last.hasSuffix("</ol>") { while let f = text.first, f.trimmingCharacters(in: .whitespaces).isEmpty { text.removeFirst() } }
+      if beforeList { while let l = text.last, l.trimmingCharacters(in: .whitespaces).isEmpty { text.removeLast() } }
       if !text.isEmpty { out.append(text.map(inline).joined(separator: "<br>")) }
       text = []
     }
@@ -307,11 +310,12 @@ enum RichText {
       let ns = line as NSString
       if let m = lineRe?.firstMatch(in: line, range: NSRange(location: 0, length: ns.length)) {
         let tag = m.range(at: 1).location != NSNotFound ? "ul" : "ol"
-        flushText()
+        flushText(beforeList: true)
         if let l = list, l.tag != tag { flushList() }
         if list == nil { list = (tag, []) }
         list?.items.append(ns.substring(with: m.range(at: 3)))
       } else {
+        if list != nil && line.trimmingCharacters(in: .whitespaces).isEmpty { continue }
         flushList()
         text.append(line)
       }

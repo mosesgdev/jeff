@@ -266,10 +266,28 @@ final class Store {
   /// Sends from this phone that wait for Jeff.
   var steering: Set<String> = []
 
+  #if DEBUG
+  /// Debug builds only, `JeffSteerDemo 1`: the first card shows a draft and Steuern runs on this device only
+  /// (state kept here, Jeff's answer canned), so screenshots never write into the real Eingang or ask Jeff.
+  static var steerDemo: Bool { UserDefaults.standard.string(forKey: "JeffSteerDemo") == "1" }
+  static let demoDraft = "Hi Maya,<br><br>Umsatz, Burn und Runway sind fertig, den Einstellungsplan für H1 ergänze ich heute. Den ganzen Entwurf hast du Mittwochabend.<br><br>Viele Grüße<br>Alex"
+  var demoRaw: [String: [String: Any]] = [:]
+  var demo: [String: EinMark] = [:]
+  #endif
+
   /// Read-modify-write one item's whole state, like `mark` (the server replaces the item). Shows it at once;
   /// nil when the state could not be read or written (then nothing was clobbered).
   @discardableResult
   private func editItem(_ id: String, _ change: (inout [String: Any]) -> Void) async -> [String: Any]? {
+    #if DEBUG
+    if Self.steerDemo {
+      var v = demoRaw[id] ?? ["text": Self.demoDraft]
+      change(&v)
+      demoRaw[id] = v
+      demo[id] = (try? JSONSerialization.data(withJSONObject: v)).flatMap { try? JSONDecoder().decode(EinMark.self, from: $0) }
+      return v
+    }
+    #endif
     guard let raw = try? await API.raw(URLRequest(url: API.url("/api/eingang/state"))),
           let top = (try? JSONSerialization.jsonObject(with: raw)) as? [String: Any] else {
       error = "Jeff ist gerade nicht erreichbar."
@@ -324,7 +342,7 @@ final class Store {
         let cur = v["text"] as? String
         let r = Steer.read(out, hasDraft: cur != nil)
         if let d = r.draft {
-          let after = "<span class=\"rd-vtint\">" + RichText.fromMarkdown(d) + "</span>"
+          let after = RichText.fromMarkdown(d)  // like the Mac: the new text is plain, not tinted for good
           ch.append(["label": "Entwurf", "before": cur.map { $0 as Any } ?? NSNull(), "after": after] as [String: Any])
           v["text"] = after
           msgs.append(["r": "j", "t": r.note, "chg": ch.count - 1, "at": at] as [String: Any])
@@ -349,6 +367,12 @@ final class Store {
   /// One turn with Jeff (server/hermes/ask.ts; it waits up to 180 s for his answer, longer than API's 20 s).
   private func ask(_ body: [String: any Sendable]) async throws -> (chat: String, text: String) {
     struct A: Decodable { let chat: String; let text: String }
+    #if DEBUG
+    if Self.steerDemo {
+      try await Task.sleep(for: .seconds(2.5))
+      return ("s:demo", "Ich habe den Stand pro Teil ausgeführt.\n<entwurf>Hi Maya,\n\nhier der Stand der CFO-Zusammenfassung:\n- **Umsatz**: fertig, mit Vergleich zum Plan\n- **Burn und Runway**: fertig, Runway 19 Monate\n- **Einstellungsplan H1**: ergänze ich heute\n\nDen ganzen Entwurf hast du Mittwochabend.\n\nViele Grüße\nAlex</entwurf>")
+    }
+    #endif
     var r = URLRequest(url: API.url("/api/ask"), timeoutInterval: 200)
     r.httpMethod = "POST"
     r.setValue("application/json", forHTTPHeaderField: "Content-Type")
