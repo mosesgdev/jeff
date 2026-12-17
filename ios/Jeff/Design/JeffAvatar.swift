@@ -13,7 +13,7 @@ struct JeffAvatar: View {
   @Environment(\.accessibilityReduceMotion) private var still
 
   var body: some View {
-    TimelineView(.animation(minimumInterval: 1 / 30, paused: still)) { tl in
+    TimelineView(FaceSchedule(moving: mode == .work && !still, still: still)) { tl in
       let t = tl.date.timeIntervalSinceReferenceDate
       face(t: still ? 0 : t)
     }
@@ -45,6 +45,39 @@ struct JeffAvatar: View {
           .frame(width: size * 0.2, height: size * 0.2)
           .offset(x: -size * 0.04, y: size * 0.06)
       }
+    }
+  }
+}
+
+/// When the face changes, and only then: every 1/30 s while it works (the eyes wander); otherwise at a blink's
+/// start and end (every 4.2 s, see `face`), standing still in between. Reduce Motion: once.
+private struct FaceSchedule: TimelineSchedule {
+  var moving: Bool
+  var still: Bool
+  static let period = 4.2
+  static let blink = 0.12
+
+  func entries(from start: Date, mode: TimelineScheduleMode) -> AnyIterator<Date> {
+    if still {
+      var done = false
+      return AnyIterator { defer { done = true }; return done ? nil : start }
+    }
+    if moving {
+      var d = start
+      return AnyIterator { defer { d = d.addingTimeInterval(1.0 / 30) }; return d }
+    }
+    let t0 = start.timeIntervalSinceReferenceDate
+    var k = floor(t0 / Self.period)
+    var edges: [Double] = []
+    var first = true
+    return AnyIterator {
+      if first { first = false; return start }
+      while edges.isEmpty {
+        let a = k * Self.period
+        edges = [a, a + Self.blink].filter { $0 > t0 }
+        k += 1
+      }
+      return Date(timeIntervalSinceReferenceDate: edges.removeFirst())
     }
   }
 }

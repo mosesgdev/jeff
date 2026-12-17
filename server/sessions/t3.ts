@@ -126,12 +126,22 @@ export class T3Harness implements Harness {
         void this.digest(s.id);
       }
       // The list only carries a shortened last line.
-      this.update(s.id, { state, ...(renamed ? { title: own, titleSource: "llm" } : {}), where: whereOf(s.project?.path), ...(s.side && s.parent ? { parent: `${this.id}~${s.parent}`, side: true } : {}), ...(s.settled ? { settled: true } : {}), ...(s.updatedAt ? { activeAt: s.updatedAt } : {}), ...(s.preview ? { preview: s.preview.slice(0, 200) } : {}), ...(state === "replied" && s.preview ? { lastAnswer: s.preview } : {}) } as Partial<SessionRecord>);
+      const patch = { state, ...(renamed ? { title: own, titleSource: "llm" } : {}), where: whereOf(s.project?.path), ...(s.side && s.parent ? { parent: `${this.id}~${s.parent}`, side: true } : {}), ...(s.settled ? { settled: true } : {}), ...(s.updatedAt ? { activeAt: s.updatedAt } : {}), ...(s.preview ? { preview: s.preview.slice(0, 200) } : {}), ...(state === "replied" && s.preview ? { lastAnswer: s.preview } : {}) } as Partial<SessionRecord>;
+      // T3 sends its whole list on every change anywhere: only a thread whose line differs goes on. An
+      // unchanged line still goes once a minute, so a record Jeff changed meanwhile (markRunning) settles
+      // back to what T3 says; update() drops it when nothing differs.
+      const sig = JSON.stringify(patch);
+      const last = this.sent.get(s.id);
+      if (last?.sig === sig && Date.now() - last.at < 60_000) continue;
+      this.sent.set(s.id, { sig, at: Date.now() });
+      this.update(s.id, patch);
     }
     void this.sweep(new Set(d.sessions.map((x) => x.id)));
   }
 
   private digested = new Map<string, string>();
+  /** What refresh() last reported per thread (the patch as JSON). */
+  private sent = new Map<string, { sig: string; at: number }>();
   private goneChecked = new Map<string, number>();
   private named = new Set<string>();
   /** T3's title per thread as last seen in its list. */

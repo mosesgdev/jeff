@@ -1008,6 +1008,22 @@ body.shell-mac .rd .rd-rail .rd-rpill::after {
   -webkit-backdrop-filter: blur(var(--fblur)) saturate(1.5);
   backdrop-filter: blur(var(--fblur)) saturate(1.5);
 }
+/* Large surfaces over a still background: the background blurred once (Background.tsx, --bgb-sheet/--bgb-card)
+   as a fixed layer under the surface's own veil, instead of a live backdrop-filter the GPU redoes on every frame.
+   The same picture: the veil colour over the blurred, saturated background. The rail's pills sit on the ground
+   too and take the same copy; bars with content scrolling under them (composer, Mail's dock) keep the live blur. */
+:root[data-bgb] .rd.hasbg :is(.mo-page, .rd-split.open, .rd-withside > .rd-split:not(.open)),
+:root[data-bgb] .rd.hasbg .rd-stage > :first-child:not(.rd-split.open, .mo-page, .rd-empty, .rd-withside, .rd-inb, .kal) {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  background: linear-gradient(var(--sheet), var(--sheet)), var(--bgb-sheet) 0 0 / 100% 100% fixed;
+}
+:root[data-bgb] .rd.hasbg .rd-withside > .rd-side,
+:root[data-bgb] .rd.hasbg .rd-rail .rd-rpill {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  background: linear-gradient(var(--float), var(--float)), var(--bgb-card) 0 0 / 100% 100% fixed;
+}
 .rd :is(.mo-page, .rd-split.open) {
   gap: 0;
   overflow: clip;

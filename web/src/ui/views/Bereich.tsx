@@ -24,7 +24,11 @@ import { useHeldOrder, useHover } from "../../lib/stableOrder.ts";
 
 export const harnessLabel = (s: Session) => hl(s.harness);
 export const isT3 = (s: Session | null | undefined) => !!s?.harness.startsWith("t3");
-const hhmm = (ms: number) => new Date(ms).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" });
+// One formatter each (toLocale…String builds a new one per call, many times per render).
+const HHMM = new Intl.DateTimeFormat("de-DE", { hour: "2-digit", minute: "2-digit" });
+const FULL = new Intl.DateTimeFormat("de-DE", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+const DAY = new Intl.DateTimeFormat("de-DE", { day: "numeric", month: "short", year: "numeric" });
+const hhmm = (ms: number) => HHMM.format(ms);
 /** When the agent last did something (T3's own time; else when its state changed). */
 export { activeOf };
 /** "jetzt", "12 Min", today's time, "gestern", else the date: short enough for the row's last column. */
@@ -37,7 +41,7 @@ export function since(ms: number, now = Date.now()) {
   if (d.toDateString() === new Date(now - 86_400_000).toDateString()) return "gestern";
   return shortDate(ms, now);
 }
-const fullTime = (ms: number) => new Date(ms).toLocaleString("de-DE", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+const fullTime = (ms: number) => FULL.format(ms);
 /** The narrow list has no time column: the title's tooltip says it ("Zuletzt aktiv vor 4 Min · Di., 15. Dez., 10:12"). */
 const activeTip = (title: string, ms: number) => {
   const w = since(ms);
@@ -98,7 +102,7 @@ export function sessionMenu(s: Session, o: { areas: AreaLook[]; projects?: Proje
 /** One project of the Bereich in the list: its sessions (and how many documents it has). Only sessions: meetings
  *  live in the context column (Side.tsx) and the meeting view, not as rows here (Alex, 14 Dec). */
 type Group = { id: string | null; name: string; sessions: Session[]; docs: number; waits: boolean; last: number; repo?: string; closed?: number | null };
-const dayOf = (ms: number) => new Date(ms).toLocaleDateString("de-DE", { day: "numeric", month: "short", year: "numeric" });
+const dayOf = (ms: number) => DAY.format(ms);
 /** Coming ones first (soonest on top), then the past (newest on top). */
 const meetingOrder = (a: MeetingRow, b: MeetingRow) => (a.upcoming === b.upcoming ? (a.upcoming ? startMs(a.start) - startMs(b.start) : startMs(b.start) - startMs(a.start)) : a.upcoming ? -1 : 1);
 const counts = (g: Group) => [g.sessions.length && `${g.sessions.length} ${g.sessions.length === 1 ? "Session" : "Sessions"}`, g.docs && `${g.docs} ${g.docs === 1 ? "Dokument" : "Dokumente"}`].filter(Boolean).join(" · ");
@@ -127,8 +131,14 @@ export function Bereich({ area, areas, sessions, agent, fromEingang, onSession, 
   // session of its own. A waiting worker makes its parent "braucht dich" (lib/homeStatus.ts).
   const nested = (s: Session) => !!s.parent && !s.branch && !!byId.get(s.parent) && !byId.get(s.parent)!.archived;
   // Children newest activity first; a parent counts its children's activity (lib/sessionOrder.ts, DESIGN.md).
-  const kidsOf = (id: string) => sessions.filter((k) => k.parent === id && !k.branch && !k.archived).sort(byActivity());
-  const lastOf = (s: Session) => lastActive(s, kidsOf(s.id));
+  // Children per parent and each session's last activity, worked out once per render (a sort used to
+  // filter the whole list again on every comparison).
+  const kidsBy = new Map<string, Session[]>();
+  for (const k of sessions) if (k.parent && !k.branch && !k.archived) kidsBy.set(k.parent, [...(kidsBy.get(k.parent) ?? []), k]);
+  for (const ks of kidsBy.values()) ks.sort(byActivity());
+  const kidsOf = (id: string) => kidsBy.get(id) ?? [];
+  const lastBy = new Map(sessions.map((s) => [s.id, lastActive(s, kidsOf(s.id))]));
+  const lastOf = (s: Session) => lastBy.get(s.id) ?? lastActive(s, kidsOf(s.id));
   const newest = byActivity(lastOf);
   const known = new Set(projects.map((p) => p.id));
   const projOf = (s: Session) => (s.project && (known.has(s.project) || !pj) ? s.project : null);

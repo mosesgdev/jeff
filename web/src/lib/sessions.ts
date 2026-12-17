@@ -59,6 +59,9 @@ const changed = () => {
 };
 
 function upsert(s: Session) {
+  // The same session again (a reconnect, a repeated event): nothing to render.
+  const old = list.find((x) => x.id === s.id);
+  if (old && JSON.stringify(old) === JSON.stringify(s)) return;
   list = [s, ...list.filter((x) => x.id !== s.id)].sort((a, b) => b.updatedAt - a.updatedAt);
   changed();
 }

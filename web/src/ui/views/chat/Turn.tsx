@@ -147,7 +147,13 @@ export function AgentTurn({ m, live, status, since }: { m: ChatMsg; live: boolea
         {/* The working line (DESIGN.md "Working line"): what Jeff does right now, shimmering, in message size.
             The animated Jeff beside the turn is the face; time and steps stay quiet after it. */}
         <div className="rd-working" aria-live="polite">
-          <span key={activityWord(status)} className="rd-shimmer">{activityWord(status)}</span>
+          <span key={activityWord(status)} className="rd-shimmer">
+            {activityWord(status)}
+            {/* the light band: a masked copy of the word that moves (transform only, no repaint per frame) */}
+            <span className="rd-shim-w" aria-hidden="true">
+              <span>{activityWord(status)}</span>
+            </span>
+          </span>
           {since ? <span className="rd-i3">{dur((now - since) / 1000)}</span> : null}
           {tools.length > 0 && (
             <span className="rd-i3">

@@ -334,6 +334,11 @@ the icon package, one glyph per meaning. Real products keep their own logos (`Lo
 - `backdrop-filter` only on the stage sheet and the surfaces floating on the ground (rail pills, a side
   card beside the sheet) when a background is set, and on the veil, panels and sheets with the Aussehen surface "Glas". Never on cards
   inside the content.
+- Over a still background (picture, wallpaper, halftone; not a video) the sheet, the side card beside it and the
+  rail pills show the background **blurred once** (Background.tsx → `--bgb-sheet`/`--bgb-card`, a fixed layer
+  under their own veil) instead of a live `backdrop-filter`, which the GPU redoes on every frame anything moves.
+  Same blur, saturation and veil; screenshots differ by under 1/255 on average. Bars with content scrolling under
+  them (the composer, Mail's dock) and opened panels keep the live blur.
 
 ## 7. Motion
 
@@ -341,6 +346,10 @@ the icon package, one glyph per meaning. Real products keep their own logos (`Lo
   moves). One easing: `--ease` `cubic-bezier(.2,0,0,1)`.
 - Motion explains a change of place: a card growing into Fokus, an item moving to In Arbeit, a panel
   sliding in. It never decorates.
+- Endless motion (spinner, working line, Jeff) only while it shows something, and cheap: the "arbeitet" ring
+  turns in 24 steps a turn (~22 frames a second, 15° steps so it still reads as turning forward); a session
+  that already turns in its list row and working line shows the ring standing still elsewhere (`Spinner still`,
+  one spinner per session); the working line's light band moves by transform only.
 - Pressed controls scale to 0.96. Toasts rise and fade.
 - Arrival (taken from the Ribbon site): when a page opens it rises 8px and fades in (400ms); the pieces of
   its column rise 10px from a 4px blur, 60ms apart, at most six (`--ease-out` `cubic-bezier(.2,.9,.2,1)`).
@@ -357,6 +366,15 @@ head, hat not tall, head opaque. Sizes: 76/56 in the rail, 28 in threads, larger
 Modes: idle, work (a session runs), need (something waits for Alex), done (a short hop when the count
 goes down). At most four figures animate at once; in a thread only the newest Jeff group is animated.
 Where a small static mark is needed (logos, 16px tiles), use `JeffStatic`.
+
+Cheap at rest (Alex, 17 Dec 2026; the figure used to keep the GPU busy all the time): same look, same
+springs, but at most 30 frames a second (like the iPhone), and **rest is stillness**: once the motion has died
+down (under a quarter of a device pixel) the figure paints one last frame and stops until its next gesture.
+Idle looks around every 3.5–6 s (was 1.3–2.5 s) and no longer "breathes" (a 1% squash, invisible at rail
+size); "braucht dich" nods every 4 s (was 2.4 s) and stands still in between, the blue dot stays; "work" keeps
+moving at 30 fps. It pauses while the page is hidden, the window has no focus, the figure is off screen, or
+reduced motion is on. An animated figure under 100px draws into its own WebGL canvas; the pixels are those of
+the old code (web/test/avatar.browser.test.ts).
 
 ## 8. Components
 

@@ -160,9 +160,11 @@ export function Field({ className, ...rest }: InputHTMLAttributes<HTMLInputEleme
 /* ---------- small things ---------- */
 export const Dot = ({ kind, style }: { kind?: "g" | "b" | "r"; style?: CSSProperties }) => <span className={cx("rd-dot", kind)} style={style} />;
 /** "Arbeitet": a small dashed ring that turns (pulses with reduced motion). Neutral ink, never blue (blue
- *  means "needs you"). Only on the session that itself works; with `label` the word sits beside it. */
-export const Spinner = ({ size = 10, label, style }: { size?: number; label?: ReactNode; style?: CSSProperties }) => (
-  <span className={cx("rd-spin", label != null && "lbl")} style={style} role={label == null ? "img" : undefined} aria-label={label == null ? "arbeitet" : undefined}>
+ *  means "needs you"). Only on the session that itself works; with `label` the word sits beside it.
+ *  `still`: the same ring standing still, where the session already turns elsewhere on screen (one spinner
+ *  per session). */
+export const Spinner = ({ size = 10, label, style, still }: { size?: number; label?: ReactNode; style?: CSSProperties; still?: boolean }) => (
+  <span className={cx("rd-spin", label != null && "lbl", still && "still")} style={style} role={label == null ? "img" : undefined} aria-label={label == null ? "arbeitet" : undefined}>
     <svg width={size} height={size} viewBox="0 0 10 10" aria-hidden>
       <circle cx="5" cy="5" r="4" />
     </svg>
