@@ -17,7 +17,11 @@ enum M {
   static let sel = Color(NSColor(name: nil) { $0.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? NSColor(white: 1, alpha: 0.10) : NSColor(white: 0, alpha: 0.08) })
   /// Picture edges: pure black 10% / pure white 10%, never a tinted neutral.
   static let outline = Color(NSColor(name: nil) { $0.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? NSColor(white: 1, alpha: 0.10) : NSColor(white: 0, alpha: 0.10) })
-  static let blue = T.blue
+  /// Braucht dich, a step darker than the shared T.blue so the word stays ≥ 4.5:1 on the selected row too
+  /// (#2152e0 on #ebebeb 5.3:1, #74adff on #383838 5.1:1).
+  static let blue = Color.dyn("#2152e0", "#74adff")
+  /// The edge of a secondary button, so it stands off the selection (≥ 3:1 there, non-text).
+  static let edge = Color.dyn("#767676", "#8a8a8a")
   static let bluebg = Color.dyn("#eef4ff", "#14203a")
   static let red = T.red
 
@@ -39,6 +43,10 @@ enum M {
   static let statusColumn: CGFloat = 92
   static let timeColumn: CGFloat = 52
   static let listMax: CGFloat = 400
+  /// Every mark (Jeff, app icon, swatch, clipboard kind) sits centred in one slot, header included.
+  static let markSlot: CGFloat = 24
+  /// The status column's icon slot: every icon centred in it, so every word starts on one edge.
+  static let statusSlot: CGFloat = 16
   /// Small controls (DESIGN.md §6: 28, hit areas at least 28).
   static let control: CGFloat = 28
 }
@@ -52,29 +60,52 @@ struct JeffStill: View {
   }
 }
 
-/// A key cap: "⌘J", "⇥", "esc".
+/// A key cap: "⌘J", "⇥", "esc". The primary one is ink-filled (the action ↵ runs).
 struct KeyCap: View {
   let text: String
+  var primary = false
   var body: some View {
     Text(text)
-      .font(.system(size: 11, weight: .medium))
-      .foregroundStyle(M.muted)
+      .font(.system(size: 11, weight: .semibold))
+      .foregroundStyle(primary ? M.card : M.muted)
       .padding(.horizontal, 5)
       .frame(minWidth: 18, minHeight: 18)
-      .background(M.field, in: RoundedRectangle(cornerRadius: 4, style: .continuous))
+      .background(primary ? M.ink : M.field, in: RoundedRectangle(cornerRadius: 4, style: .continuous))
   }
 }
 
-/// A hint in the footer: a word and its key.
+/// A hint in the footer: a word and its key. The primary hint (what ↵ does) reads first: ink, medium.
 struct Hint: View {
   let label: String
   let key: String
+  var primary = false
   var body: some View {
     HStack(spacing: 6) {
-      Text(label).font(M.meta).foregroundStyle(M.muted)
-      KeyCap(text: key)
+      Text(label).font(primary ? M.meta.weight(.medium) : M.meta).foregroundStyle(primary ? M.ink : M.muted)
+      KeyCap(text: key, primary: primary)
     }
   }
+}
+
+/// Layout probes for the screenshot run (Shots.swift): frames in the panel's coordinates, recorded only then.
+@MainActor enum Measure {
+  static var on = false
+  static var frames: [String: CGRect] = [:]
+}
+
+private struct MeasureMod: ViewModifier {
+  let key: String
+  func body(content: Content) -> some View {
+    if Measure.on {
+      content.onGeometryChange(for: CGRect.self) { $0.frame(in: .named("panel")) } action: { Measure.frames[key] = $0 }
+    } else {
+      content
+    }
+  }
+}
+
+extension View {
+  func measure(_ key: String) -> some View { modifier(MeasureMod(key: key)) }
 }
 
 /// A Bereich's colour tile (identity, never state).
@@ -87,7 +118,7 @@ struct AreaSwatch: View {
 /// An app's own icon at row size.
 struct AppIcon: View {
   let path: String?
-  var size: CGFloat = 18
+  var size: CGFloat = 20
   var body: some View {
     Group {
       if let path { Image(nsImage: NSWorkspace.shared.icon(forFile: path)).resizable().interpolation(.high) }

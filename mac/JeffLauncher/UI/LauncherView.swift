@@ -16,6 +16,7 @@ struct LauncherView: View {
       Spacer(minLength: 0)
     }
     .padding(.top, 20)
+    .coordinateSpace(.named("panel"))
     .frame(width: PanelController.size.width, height: PanelController.size.height, alignment: .top)
     .onChange(of: launcher.focusToken) { focused = true }
     .onAppear { focused = true }
@@ -40,7 +41,7 @@ struct LauncherView: View {
 
   private var header: some View {
     HStack(spacing: 10) {
-      mark.frame(width: 22, height: 22)
+      mark.frame(width: M.markSlot, height: M.markSlot).measure("header.mark")
       if let back = backLabel {
         Text(back)
           .font(M.meta).foregroundStyle(M.muted)
@@ -65,10 +66,11 @@ struct LauncherView: View {
 
   @ViewBuilder private var mark: some View {
     switch st.screen {
-    case .launcher, .answer: JeffStill(size: 22)
+    // The figure larger than the slot (hat and eyes readable), centred on the marks' axis.
+    case .launcher, .answer: JeffStill(size: 32)
     case .reply: Image(systemName: "arrowshape.turn.up.left").font(.system(size: 15, weight: .medium)).foregroundStyle(M.blue)
     case .switcher: Image(systemName: "rectangle.on.rectangle").font(.system(size: 15, weight: .medium)).foregroundStyle(M.ink2)
-    case .clipboard: Image(systemName: "list.clipboard").font(.system(size: 15, weight: .medium)).foregroundStyle(M.ink2)
+    case .clipboard: Image(systemName: "magnifyingglass").font(.system(size: 15, weight: .medium)).foregroundStyle(M.ink2)
     }
   }
 
@@ -145,7 +147,8 @@ struct LauncherView: View {
         }
       }
       Spacer(minLength: 8)
-      ForEach(hints, id: \.0) { h in Hint(label: h.0, key: h.1) }
+      // The last hint is what ↵ does: the primary one.
+      ForEach(Array(hints.enumerated()), id: \.offset) { i, h in Hint(label: h.0, key: h.1, primary: h.1 == "↵" && i == hints.count - 1) }
     }
     .padding(.horizontal, M.inset)
     .frame(height: 38)
@@ -158,12 +161,12 @@ struct LauncherView: View {
     case .launcher:
       if st.query.trimmingCharacters(in: .whitespaces).isEmpty {
         if case .need = launcher.selected { return [("Antworten", "⌘R"), ("Öffnen", "↵")] }
-        return [("Öffnen", "↵"), ("Zwischenablage", "⌥⌘V")]
+        return [("Zwischenablage", "⌥⌘V"), ("Öffnen", "↵")]
       }
       return launcher.rows.isEmpty ? [("\(jeff.agent) fragen", "↵")] : [("Öffnen", "↵")]
-    case .answer: return [("In \(jeff.agent) öffnen", "⌘J"), ("Zurück", "esc")]
-    case .reply: return [("Senden", "↵"), ("Zurück", "esc")]
-    case .switcher: return [("Wechseln", "↵"), ("Weiter", "⇥")]
+    case .answer: return [("Zurück", "esc"), ("In \(jeff.agent) öffnen", "⌘J"), ("Nachfragen", "↵")]
+    case .reply: return [("Zurück", "esc"), ("Senden", "↵")]
+    case .switcher: return [("Weiter", "⇥"), ("Wechseln", "↵")]
     case .clipboard:
       return launcher.trusted ? [("Anheften", "⌘P"), ("Kopieren", "⌘↵"), ("Einfügen", "↵")] : [("Anheften", "⌘P"), ("Kopieren", "↵")]
     }
@@ -204,7 +207,7 @@ struct RowList<H: View>: View {
         LazyVStack(alignment: .leading, spacing: 0) {
           ForEach(Array(rows.enumerated()), id: \.element.id) { i, row in
             header(i, row)
-            RowView(row: row, on: i == sel, launcher: launcher)
+            RowView(row: row, index: i, on: i == sel, launcher: launcher)
               .id(row.id)
               .contentShape(Rectangle())
               .onTapGesture { launcher.click(i) }
@@ -247,26 +250,27 @@ struct Empty: View {
 /// One row: mark · title (+ quiet sub) · status column · time.
 struct RowView: View {
   let row: Row
+  var index = 0
   let on: Bool
   let launcher: Launcher
 
   var body: some View {
     VStack(alignment: .leading, spacing: 0) {
       HStack(spacing: 10) {
-        mark.frame(width: 18, height: 18)
+        mark.frame(width: M.markSlot, height: M.markSlot).measure("row\(index).mark")
         HStack(spacing: 6) {
-          Text(title).font(M.title).foregroundStyle(M.ink).lineLimit(1).truncationMode(.tail).layoutPriority(1)
+          Text(title).font(M.title).foregroundStyle(M.ink).lineLimit(1).truncationMode(.tail).layoutPriority(1).measure("row\(index).title")
           if let sub { Text(sub).font(M.meta).foregroundStyle(M.muted).lineLimit(1).truncationMode(.tail) }
         }
-        Spacer(minLength: 8)
-        status.frame(width: M.statusColumn, alignment: .leading)
-        Text(time).font(M.mono).foregroundStyle(M.muted).frame(width: M.timeColumn, alignment: .trailing)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        status.frame(width: M.statusColumn, alignment: .leading).measure("row\(index).status")
+        Text(time).font(M.mono).foregroundStyle(M.muted).frame(width: M.timeColumn, alignment: .trailing).measure("row\(index).time")
       }
       .frame(height: isNeed ? M.needRow : M.row)
       if case .need(let s) = row, on { QuickAnswerBar(session: s, launcher: launcher) }
     }
-    .padding(.leading, 8)
-    .padding(.trailing, 10)
+    // Content on the header's and footer's 14px edge both sides (list padding 6 + 8).
+    .padding(.horizontal, 8)
     .background(on ? M.sel : .clear, in: RoundedRectangle(cornerRadius: M.rowRadius, style: .continuous))
     .accessibilityElement(children: .combine)
     .accessibilityAddTraits(on ? .isSelected : [])
@@ -313,16 +317,16 @@ struct RowView: View {
 
   @ViewBuilder private var status: some View {
     switch row {
-    case .need(let s), .recent(let s): StatusLabel(session: s, kind: HomeStatus.kind(s, kids: kids(s), now: launcher.now ?? HomeStatus.now()))
+    case .need(let s), .recent(let s): MacStatus(session: s, kind: HomeStatus.kind(s, kids: kids(s), now: launcher.now ?? HomeStatus.now()), key: "row\(index)")
     case .hit(let h):
       switch h.target {
-      case .session(let s): StatusLabel(session: s)
-      case .app(_, let running): Quiet(text: running ? "Läuft" : "App", symbol: running ? "circle.fill" : nil)
-      case .window(let w): Quiet(text: w.minimized ? "Minimiert" : "Fenster")
-      case .command: Quiet(text: "Befehl")
-      case .area: Quiet(text: "Bereich")
+      case .session(let s): MacStatus(session: s, kind: nil, key: "row\(index)")
+      case .app(_, let running): Quiet(text: running ? "Läuft" : "App", dot: running, key: "row\(index)")
+      case .window(let w): Quiet(text: w.minimized ? "Minimiert" : "Fenster", key: "row\(index)")
+      case .command: Quiet(text: "Befehl", key: "row\(index)")
+      case .area: Quiet(text: "Bereich", key: "row\(index)")
       }
-    case .running(_, let w): Quiet(text: w?.minimized == true ? "Minimiert" : w == nil ? "App" : "Fenster")
+    case .running(_, let w): Quiet(text: w?.minimized == true ? "Minimiert" : w == nil ? "App" : "Fenster", key: "row\(index)")
     case .clip: EmptyView()
     }
   }
@@ -338,17 +342,65 @@ struct RowView: View {
   }
 }
 
-/// A quiet word in the status column (apps, windows, commands): never blue.
-struct Quiet: View {
-  let text: String
-  var symbol: String? = nil
+/// The status column: one icon slot (every icon centred in it, or empty), then the word on one edge. One size and
+/// weight for every word; blue only for what waits, the rest muted (≥ 4.5:1 on the card and the selection).
+struct StatusCell<Icon: View>: View {
+  let word: String
+  let color: Color
+  var key = ""
+  @ViewBuilder let icon: () -> Icon
   var body: some View {
     HStack(spacing: 5) {
-      if let symbol { Image(systemName: symbol).font(.system(size: 5)).frame(width: 13) }
-      Text(text)
+      icon().frame(width: M.statusSlot, height: M.statusSlot).measure("\(key).slot")
+      Text(word).lineLimit(1).measure("\(key).word")
     }
     .font(.system(size: 12, weight: .medium))
-    .foregroundStyle(M.muted)
+    .foregroundStyle(color)
+    .fixedSize()
+    .accessibilityElement(children: .ignore)
+    .accessibilityLabel(word)
+  }
+}
+
+/// A session's status for Alex (HomeStatus, the iPhone's words), drawn in the Mac's status cell.
+struct MacStatus: View {
+  let session: Session
+  let kind: HomeKind?
+  var key = ""
+  var body: some View {
+    StatusCell(word: word, color: color, key: key) {
+      switch k {
+      case .run: Spinner(size: 12)
+      case .need: Circle().fill(M.blue).frame(width: 7, height: 7)
+      default: Image(systemName: symbol).font(.system(size: 12, weight: .semibold))
+      }
+    }
+  }
+  private var k: HomeKind {
+    if let kind { return kind }
+    let o = HomeStatus.own(session)
+    if o == .off { return session.state == .replied ? .seen : .off }
+    return o
+  }
+  private var word: String { k == .off && session.state == .failed ? "Fehlgeschlagen" : k.word }
+  private var symbol: String {
+    switch k {
+    case .rest: "circle"
+    default: session.state == .failed ? "xmark.circle" : "checkmark.circle"
+    }
+  }
+  private var color: Color { if case .need = k { M.blue } else { M.muted } }
+}
+
+/// A quiet word in the status column (apps, windows, commands): never blue; "Läuft" gets a dot in the slot.
+struct Quiet: View {
+  let text: String
+  var dot = false
+  var key = ""
+  var body: some View {
+    StatusCell(word: text, color: M.muted, key: key) {
+      if dot { Circle().fill(M.muted).frame(width: 6, height: 6) } else { Color.clear }
+    }
   }
 }
 
@@ -362,7 +414,7 @@ struct SessionMark: View {
     } else if session.isT3 {
       Image(systemName: "chevron.left.forwardslash.chevron.right").font(.system(size: 11, weight: .semibold)).foregroundStyle(M.ink2)
     } else {
-      JeffStill(size: 18)
+      JeffStill(size: 22)
     }
   }
 }
@@ -389,7 +441,7 @@ struct QuickAnswerBar: View {
         }
       }
     }
-    .padding(.leading, 28)
+    .padding(.leading, M.markSlot + 10)
     .padding(.bottom, 10)
   }
 
@@ -418,12 +470,15 @@ struct QuickButton: View {
     Button(action: action) {
       HStack(spacing: 6) {
         Text(label).font(.system(size: 12, weight: .medium)).lineLimit(1)
-        Text(key).font(.system(size: 10, weight: .medium)).opacity(0.6)
+        // The key in a quiet colour that still keeps 4.5:1 on the button.
+        Text(key).font(.system(size: 11, weight: .medium)).foregroundStyle(primary ? M.card.opacity(0.78) : M.muted)
       }
       .padding(.horizontal, 10)
       .frame(minWidth: 84, minHeight: M.control)
       .foregroundStyle(primary ? M.card : M.ink)
-      .background(primary ? AnyShapeStyle(M.ink) : AnyShapeStyle(hover ? M.sel : M.field), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+      .background(primary ? AnyShapeStyle(M.ink) : AnyShapeStyle(hover ? M.field : M.card), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+      // A secondary button keeps an edge, so it stands off the selected row.
+      .overlay { if !primary { RoundedRectangle(cornerRadius: 7, style: .continuous).strokeBorder(M.edge, lineWidth: 1) } }
       .contentShape(Rectangle())
     }
     .buttonStyle(PressScale())
@@ -460,7 +515,7 @@ struct AccessHint: View {
   var onDismiss: (() -> Void)? = nil
   var body: some View {
     HStack(alignment: .center, spacing: 10) {
-      Image(systemName: "hand.raised").font(.system(size: 13, weight: .medium)).foregroundStyle(M.ink2).frame(width: 18)
+      Image(systemName: "hand.raised").font(.system(size: 13, weight: .medium)).foregroundStyle(M.ink2).frame(width: M.markSlot)
       Text("Zum Einfügen und für einzelne Fenster braucht Jeff Launcher die Bedienungshilfen.")
         .font(M.meta).foregroundStyle(M.ink2).fixedSize(horizontal: false, vertical: true)
       Spacer(minLength: 8)

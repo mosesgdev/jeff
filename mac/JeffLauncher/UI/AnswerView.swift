@@ -23,7 +23,7 @@ struct AnswerView: View {
             HStack(spacing: 8) {
               Spinner(size: 11, label: status)
             }
-            .padding(.leading, 28)
+            .padding(.leading, M.markSlot + 10)
           } else if let s = session, s.state == .waiting || !(s.ask?.options ?? []).isEmpty {
             WaitingNote(session: s, launcher: launcher)
           }
@@ -52,17 +52,17 @@ struct TurnView: View {
     switch turn.role {
     case .me:
       HStack(alignment: .firstTextBaseline, spacing: 10) {
-        Text("Du").font(M.label).foregroundStyle(M.muted).frame(width: 18, alignment: .leading)
+        Text("Du").font(M.label).foregroundStyle(M.muted).frame(width: M.markSlot)
         Text(turn.text).font(M.body.weight(.medium)).foregroundStyle(M.ink).textSelection(.enabled)
           .fixedSize(horizontal: false, vertical: true)
       }
     case .jeff:
       HStack(alignment: .top, spacing: 10) {
-        JeffStill(size: 18).padding(.top, -1)
+        JeffStill(size: 22).frame(width: M.markSlot).padding(.top, -3)
         MarkdownBlocks(text: turn.text) { native in jeff.sessions.first { $0.id.hasSuffix("~" + native) }?.title }
       }
     case .note:
-      Text(turn.text).font(M.meta).foregroundStyle(M.muted).padding(.leading, 28)
+      Text(turn.text).font(M.meta).foregroundStyle(M.muted).padding(.leading, M.markSlot + 10)
     }
   }
 }
@@ -80,6 +80,6 @@ struct WaitingNote: View {
       if let q = session.ask?.question { Text(q).font(M.body).foregroundStyle(M.ink) }
       Text("Antworte im Feld oben, ↵ schickt es.").font(M.meta).foregroundStyle(M.muted)
     }
-    .padding(.leading, 28)
+    .padding(.leading, M.markSlot + 10)
   }
 }

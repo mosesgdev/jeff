@@ -23,10 +23,14 @@ enum Shots {
     l.windows = windows
     l.reloadClips()
 
+    Measure.on = true
+    var table = "| Bild | Zeile | Status-Slot Mitte | Wort-Kante | Titel-Ende | Statusspalte / Zeit ab | Luft |\n| --- | --- | --- | --- | --- | --- | --- |\n"
     func shot(_ name: String, _ setup: () -> Void) {
       setup()
       for (look, app) in [("light", NSAppearance.Name.aqua), ("dark", .darkAqua)] {
+        Measure.frames = [:]
         render(LauncherView(launcher: l), appearance: app, to: dir.appendingPathComponent("\(name)-\(look).png"))
+        table += measured("\(name)-\(look)")
       }
     }
 
@@ -43,7 +47,28 @@ enum Shots {
     shot("5-zwischenablage") { l.st = .root(.clipboard); l.reloadClips(); l.st.sel = 1 }
     shot("6-bedienungshilfen") { l.trusted = false; l.hintDismissed = false; jeff.turns = []; l.st = PanelState() }
     try? FileManager.default.removeItem(at: tmp)
+    try? table.write(to: dir.appendingPathComponent("messung.md"), atomically: true, encoding: .utf8)
     print(dir.path)
+  }
+
+  /// The probes of one picture as table rows (points; the PNGs are @2x). Header mark first, then each list row.
+  static func measured(_ shot: String) -> String {
+    let f = Measure.frames
+    func n(_ v: CGFloat) -> String { String(format: "%.1f", v) }
+    var out = ""
+    if let h = f["header.mark"] { out += "| \(shot) | Kopf-Marke | – | – | – | Mitte x \(n(h.midX)) | – |\n" }
+    for i in 0..<20 {
+      if let t = f["row\(i).title"], let st = f["row\(i).status"] {
+        let slot = f["row\(i).slot"].map { n($0.midX) } ?? "–"
+        let word = f["row\(i).word"].map { n($0.minX) } ?? "–"
+        let mark = f["row\(i).mark"].map { " (Marke \(n($0.midX)))" } ?? ""
+        out += "| \(shot) | \(i)\(mark) | \(slot) | \(word) | \(n(t.maxX)) | \(n(st.minX)) | \(n(st.minX - t.maxX)) |\n"
+      }
+      if let t = f["clip\(i).title"], let tm = f["clip\(i).time"] {
+        out += "| \(shot) | Clip \(i) | – | – | \(n(t.maxX)) | Zeit \(n(tm.minX)) | \(n(tm.minX - t.maxX)) |\n"
+      }
+    }
+    return out
   }
 
   /// Draws a view into a PNG without showing a window.

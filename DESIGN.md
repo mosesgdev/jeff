@@ -643,17 +643,24 @@ per appearance through the shared `Color.dyn` of `ios/Jeff/Design/Theme.swift`).
 - **Panel:** non-activating `NSPanel` on every Space and over full-screen apps, centred in the upper third of the
   screen with the pointer; the card is 680px (740 for the clipboard's list + preview), radius 12, 1px hairline ring,
   a soft two-layer shadow, pure `--raise` ground (no glass). One 14px inset; rows radius 6 inside the 6px list padding.
-- **Rows:** mark (app icon, Bereich swatch, Jeff's still, SF symbol for commands) · title 13/500 + quiet sub ·
-  status as icon + word in the fixed 92px column (`StatusLabel`, the iPhone's) · time 52px, tabular. While typing the
+- **Rows:** mark centred in one 24px slot (app icon 20, Bereich swatch, Jeff's still 22, SF symbol; the input
+  line's Jeff is 32 on the same axis) · title 13/500 + quiet sub · status in the fixed 92px column: one 16px icon
+  slot, then the word 12/500 on one edge, blue and grey alike (`StatusCell`) · time 52px, tabular. Row content sits
+  on the header's and footer's 14px edge on both sides; the selection is inset 6px both sides.
+- **Contrast ≥ 4.5:1** light and dark, also on the selection: quiet words `--sp-muted`, blue a step darker on the Mac
+  (#2152e0 / #74adff), key hints in buttons muted; a secondary button has a 1px edge (#767676 / #8a8a8a). While typing the
   matches are grouped (Apps, Fenster, Befehle, Sessions, Bereiche), groups in the order of their best match.
 - **Blue** only for what waits: the "Braucht dich" count, Freigabe/Frage, the reply mark. Apps, windows and
   commands show a quiet word ("Läuft", "Fenster", "Befehl"), never blue. The primary quick answer is ink-filled.
 - **Jeff** is always the 3D figure with the white hat: the still (`JeffStill` asset = `web/src/ui/jeff-still-*.png`,
   light/dark) in the input line, his own sessions, the answer and the menu bar; never a drawing of its own.
-- **Footer:** at most three hints for keys that work right now (word + key cap), a notice on the left ("Gesendet.").
+- **Footer:** at most three hints for keys that work right now (word + key cap), the action ↵ runs last and
+  primary (ink word, ink-filled cap), a notice on the left ("Gesendet.").
 - **Motion:** the answer's question and turn rise 4px and fade in, 60ms apart; buttons scale to 0.96 on press; the
-  pin icon comes and goes with scale 0.25→1, opacity and blur 4→0. Nothing else moves.
-- **Clipboard preview:** text as text, pictures with a 10% black/white outline, files with their icons and folder,
+  nothing else moves.
+- **Clipboard:** a magnifier in the input line; titles run to the time column (system ellipsis …), no pin glyph
+  (the section says it); pictures as a 24px thumbnail and "Bild 640 × 400". **Preview:** the meta line right under
+  the content, no dead space; text as text, pictures with a 10% black/white outline, files with their icons and folder,
   colours as a swatch with hex and rgb; a meta line ("Aus Mail · 15:50 · 106 Zeichen", tabular).
 - Screenshots: `Jeff Launcher --shots <dir>` renders every screen offscreen, light and dark, with example data.
 
