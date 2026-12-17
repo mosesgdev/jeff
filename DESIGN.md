@@ -361,11 +361,15 @@ the icon package, one glyph per meaning. Real products keep their own logos (`Lo
 
 ### Jeff avatar
 
-The approved 3D Jeff (`jeffAvatar.ts`): white hat, slim band high on the head, crown wider than the
-head, hat not tall, head opaque. Sizes: 76/56 in the rail, 28 in threads, larger in the greeting.
-Modes: idle, work (a session runs), need (something waits for Alex), done (a short hop when the count
-goes down). At most four figures animate at once; in a thread only the newest Jeff group is animated.
-Where a small static mark is needed (logos, 16px tiles), use `JeffStatic`.
+**Jeff hat nie eine Kochmütze, überall das gleiche Gesicht** (Alex, 17 Dec 2026): a black head with two white
+eyes, nothing on his head, on the Mac, the web, the iPhone and every icon. The 3D Jeff (`jeffAvatar.ts`) is that
+face as a ball (it fills 82% of its box, centred, as `ios/Jeff/Design/JeffAvatar.swift`), black in light and dark
+with a faint white rim on a dark ground; it turns, looks, blinks and nods. The still `JeffStatic` (alias
+`JeffFace`) is the same face for small marks and the fallback. The icons (Mac, iOS, favicon) are rendered from
+the live figure by `scripts/app-icon.ts`. Sizes: 76/56 in the rail, 28 in threads, larger in the greeting.
+Modes: idle, work (a session runs), need (something waits for Alex), done (a short happy squint and nod when the
+count goes down). At most four figures animate at once; in a thread only the newest Jeff group is animated.
+Where a small static mark is needed (logos, 16px tiles), use `JeffStatic`/`JeffFace`.
 
 Cheap at rest (Alex, 17 Dec 2026; the figure used to keep the GPU busy all the time): same look, same
 springs, but at most 30 frames a second (like the iPhone), and **rest is stillness**: once the motion has died
@@ -531,7 +535,7 @@ Teilen).
 `HomeGroupView`, rules in `Core/HomeStatus.swift`): Jeff's face, the numbers line, then one card per Bereich with
 hairlines between rows, five rows and "N weitere in …" (opens the Bereich). Never a ✓ Fertig row under "braucht
 dich". Jeff is always his real face, a black circle with two white eyes (`JeffFace` still, `JeffAvatar` live,
-drawn in SwiftUI); the chef's hat figure is gone from the iPhone.
+drawn in SwiftUI), the same face as everywhere (§7 "Jeff avatar").
 
 The native app (`ios/`) follows the Buzz iOS app, not the desktop sheet layout. Tokens and fixed measures live
 only in `ios/Jeff/Design/Theme.swift`, the shared chrome in `ios/Jeff/Design/Chrome.swift`.
@@ -595,15 +599,23 @@ Mail keeps its own search field and folder switch, since the bar search goes wit
 ## Spotlight (Mac, ⌥J)
 
 The floating quick panel (`app/spotlight.cjs`, `web/src/ui/views/Spotlight.tsx`, logic `web/src/lib/spotlight.ts`).
-⌥J from any app toggles it (fixed key for now); a macOS panel that does not activate Jeff, on every Space and over
+⌥J from any app toggles it (the app menu Jeff → Spotlight-Kürzel offers ⌃⌥J, ⌥ Leertaste, ⇧⌘ Leertaste or Aus,
+kept in the profile; ⌥J costs the ∆ character); a macOS panel that does not activate Jeff, on every Space and over
 full-screen apps, 680px wide, centred in the upper third of the screen with the pointer. Its height follows the
 content (at most 560px). It hides on a click elsewhere.
 
 - **Calm:** one input line, no tabs, no dashboard. Without text: "Braucht dich" (at most 5) and "Zuletzt" (at most
   5). With text: matches in Sessions (title), Bereiche and Eingang (mail that needs Alex), best first, grouped.
-- **Rows** are the session rows of the main view: mark (Bereich swatch, Jeff, Eingang icon), title 13/500 with the
-  Bereich after it in ink3, status as icon + word in the fixed 92px column, time 52px mono. Blue only for what
-  waits. The selected row (↑/↓, pointer) is `--sel`, radius 6 inside the 12px card (concentric).
+- **Rows** are the session rows of the main view: mark (Bereich swatch, Jeff's face `JeffFace`: black head, two
+  white eyes, never the hat mark, Eingang icon), title 13/500 with the Bereich after it (both cut with an ellipsis,
+  the Bereich first), status as icon + word in the fixed 92px column with every icon in one 16px slot ("Bereit" a
+  quiet ring), time the Home list's column (`jh-time`, 72px mono, `since()`). Blue only for what waits. The selected
+  row (↑/↓, pointer) is 8% ink (10% white in dark), radius 6 inside the 12px card (concentric). "Braucht dich" rows
+  are 44px so their buttons (equal width, 84px) have 8px air.
+- **Contrast:** every quiet text (Bereich, times, section titles, status words, the step chip, keycaps) ≥ 4.5:1
+  on the card and on the selection, light and dark (`--sp-muted`); measured in web/test/spotlight.browser.test.ts.
+- **Edges:** one 14px inset everywhere: the input line's icon, the list marks, the answer's chip and text, the
+  footer's ⌘J on the right; the answer ends 14px above the footer, as it starts 14px under the input line.
 - **Quick answer** (QuickAnswer.tsx) shows on the selected "Braucht dich" row: choices, Erlauben/Ablehnen,
   Antworten, in the row; the reply field opens under it.
 - **Keys:** ↵ opens the selected row in the main window (it comes forward, the panel goes). ⇥ asks Jeff: the text

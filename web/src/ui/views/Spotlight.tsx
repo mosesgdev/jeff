@@ -11,16 +11,15 @@ import "./spotlight.css";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { get, shell, type JeffConfig } from "../../lib/api.ts";
 import { sendChat, useChat, type ChatMsg } from "../../lib/hermes.ts";
-import { kindOf, type HomeKind } from "../../lib/homeStatus.ts";
+import { kindOf, wordOf, type HomeKind } from "../../lib/homeStatus.ts";
 import { useMailEingang } from "../../lib/mail.ts";
 import { sendToSession, startSession, useSessions, type Session } from "../../lib/sessions.ts";
 import { EMPTY, hits as hitsOf, needRows, onKey, recentRows, reopened, tabAsks, typed, type Hit, type SpotState } from "../../lib/spotlight.ts";
 import { areaLooks, type AreaLook } from "../areas.ts";
 import { useEin } from "../eingang/store.ts";
-import { Icon, JeffStatic, Kbd, Spinner, Swatch } from "../ui.tsx";
+import { Icon, JeffFace, Kbd, Spinner, Swatch } from "../ui.tsx";
 import { activeOf, since } from "./Bereich.tsx";
 import { AgentTurn } from "./chat/Turn.tsx";
-import { HomeStatus } from "./Home.tsx";
 import { QuickButtons, QuickReply, useQuickAnswer } from "./QuickAnswer.tsx";
 
 /** The Electron side of the panel (preload.cjs, only in the panel's page). */
@@ -198,7 +197,7 @@ export function SpotlightPanel(p: PanelProps) {
     const on = i === sel;
     const s = r.s;
     const a = s ? areaOf(s.area) : r.hit?.kind === "area" ? areaOf(r.hit.id) : undefined;
-    const mark = r.hit?.kind === "eingang" ? <Icon name="inbox" size={14} /> : a && a.id ? <Swatch color={a.color} logo={a.logo} size={16} /> : <JeffStatic size={16} />;
+    const mark = r.hit?.kind === "eingang" ? <Icon name="inbox" size={14} /> : a && a.id ? <Swatch color={a.color} logo={a.logo} size={16} /> : <JeffFace size={16} />;
     const title = r.hit?.title ?? s!.title;
     const sub = r.hit?.kind === "area" ? "Bereich" : r.hit?.kind === "eingang" ? r.hit.sub : (r.hit?.sub ?? (s && a?.id ? a.name : undefined));
     const props = { id: `sp-o-${i}`, role: "option", "aria-selected": on, className: "sp-row" + (on ? " on" : "") + (r.need ? " w" : ""), onMouseMove: () => !on && setSt((x) => ({ ...x, sel: i })), onClick: () => p.onOpen(viewOf(r)) } as const;
@@ -210,8 +209,8 @@ export function SpotlightPanel(p: PanelProps) {
           <span className="sp-title">{title}</span>
           {sub && <span className="sp-sub">{sub}</span>}
         </span>
-        {s ? <HomeStatus kind={kind(s)} /> : <span className="jh-s" />}
-        <span className="sp-time">{s ? since(activeOf(s), now) : ""}</span>
+        <SpStatus kind={s ? kind(s) : null} />
+        <span className="jh-time sp-time">{s ? since(activeOf(s), now) : ""}</span>
       </div>
     );
   };
@@ -254,7 +253,7 @@ export function SpotlightPanel(p: PanelProps) {
       <div className="sp" ref={box}>
         <div className="sp-bar">
           <span className="sp-lead" aria-hidden>
-            {answer ? <JeffStatic size={18} /> : <Icon name="search" size={18} />}
+            {answer ? <JeffFace size={18} /> : <Icon name="search" size={18} />}
           </span>
           <input
             ref={input}
@@ -297,6 +296,20 @@ export function SpotlightPanel(p: PanelProps) {
   );
 }
 
+/** Status as icon + word in one fixed column: every icon in the same 16px slot (one centre line), "Bereit" too (a
+ *  quiet ring). Blue only for what waits for Alex. Rows without a session (Bereich, Eingang) keep the column empty. */
+function SpStatus({ kind }: { kind: HomeKind | null }) {
+  if (!kind) return <span className="sp-st" />;
+  const k = kind.k;
+  const cls = k === "need" ? "need" : k === "run" ? "run" : k === "rest" ? "rest" : "ok";
+  return (
+    <span className={"sp-st " + cls}>
+      <i aria-hidden>{k === "run" ? <Spinner size={12} /> : k === "need" ? null : <Icon name={k === "rest" ? "circle" : "test"} size={14} stroke={1.8} />}</i>
+      {wordOf(kind)}
+    </span>
+  );
+}
+
 /** A "Braucht dich" row: the quick answer (choices, Erlauben/Ablehnen, Antworten) shows on the selected row. */
 function NeedRow({ s, on, props, mark, sub, kind, agent, now }: { s: Session; on: boolean; props: Record<string, unknown>; mark: ReactNode; sub?: string; kind: HomeKind; agent: string; now: number }) {
   const q = useQuickAnswer(s);
@@ -314,8 +327,8 @@ function NeedRow({ s, on, props, mark, sub, kind, agent, now }: { s: Session; on
             <QuickButtons q={q} s={s} />
           </span>
         )}
-        <HomeStatus kind={kind} />
-        <span className="sp-time">{since(activeOf(s), now)}</span>
+        <SpStatus kind={kind} />
+        <span className="jh-time sp-time">{since(activeOf(s), now)}</span>
       </div>
       <QuickReply q={q} agent={agent} className="rd-nreply sp-reply" />
     </div>

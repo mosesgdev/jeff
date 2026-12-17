@@ -1,6 +1,6 @@
-// The Jeff figure looks the same after the Dec 2026 rewrite (mesh laid out once, nothing allocated per frame):
-// for random poses, sizes and both colour schemes the new code paints the same pixels as the old one
-// (web/test/avatar/jeffAvatar.old.ts). Headless Chrome, never a window on screen.
+// The Jeff figure is his face and nothing else (DESIGN.md "Jeff avatar": a black head with two white eyes, as
+// on the iPhone, nothing on his head): for random poses and sizes the pixels form one round head, centred and
+// filling about 82% of the box, with the eyes' white inside it. Headless Chrome, never a window on screen.
 // Run: pnpm test:web (needs Google Chrome; set CHROME_PATH otherwise).
 import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
@@ -23,26 +23,28 @@ after(async () => {
   await vite?.close();
 });
 
-// A small fixed-seed generator, so a failure can be reproduced.
 function rng(seed: number) {
   return () => ((seed = (seed * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff);
 }
 
-test("same pixels as the old figure for 120 poses", async () => {
+test("only the face: one round, centred head with white eyes, for 60 poses", async () => {
   const page = await browser.newPage({ deviceScaleFactor: 2 });
   await page.goto(url);
-  await page.waitForFunction(() => typeof (window as any).cmp === "function");
+  await page.waitForFunction(() => typeof (window as any).probe === "function");
   const r = rng(7);
   const span = (a: number) => (r() * 2 - 1) * a;
-  let worst = { diff: 0, max: 0, of: 1, i: -1 };
-  for (let i = 0; i < 120; i++) {
-    const size = [28, 44, 56, 72, 96, 140, 330][i % 7];
-    const dark = i % 2 === 1;
-    const S = { yaw: span(0.9), pitch: span(0.3), roll: span(0.1), sq: span(0.15), open: r(), gx: span(0.6), gy: span(0.8), hx: -0.2 + span(0.35), hz: span(0.3), hy: span(0.8), ht: r() * 0.1 };
-    const res = await page.evaluate(([size, S, dark, t, work]) => (window as any).cmp(size, S, dark ? "#f2f2f2" : "#111", dark ? "#141414" : "#fff", t, work), [size, S, dark, r() * 100, i % 3 === 0] as const);
-    if (res.diff > worst.diff) worst = { ...res, i };
+  for (let i = 0; i < 60; i++) {
+    const size = [16, 28, 44, 56, 72, 96, 140, 330][i % 8];
+    const S = { yaw: span(0.9), pitch: span(0.3), roll: span(0.1), sq: 0, open: 0.3 + r() * 0.7, gx: span(0.6), gy: span(0.8) };
+    const p = await page.evaluate(([size, S, work]) => (window as any).probe(size, S, work), [size, S, i % 3 === 0] as const);
+    const w = p.x1 - p.x0 + 1, h = p.y1 - p.y0 + 1;
+    const what = `pose ${i} (${size}px): box ${p.x0},${p.y0}–${p.x1},${p.y1} of ${p.n}`;
+    // nothing above the head (where a hat would be): the top stays under 14% of the box, the head fills ~82%
+    assert.ok(p.y0 > p.n * 0.05, what);
+    assert.ok(w / p.n > 0.7 && w / p.n < 0.9 && h / p.n > 0.7 && h / p.n < 0.95, what);
+    assert.ok(Math.abs(w - h) / p.n < 0.12, `round: ${what}`);
+    assert.ok(Math.abs((p.x0 + p.x1) / 2 - p.n / 2) < p.n * 0.06 && Math.abs((p.y0 + p.y1) / 2 - p.n / 2) < p.n * 0.08, `centred: ${what}`);
+    assert.ok(p.white > 0 && p.white < p.dark, `eyes: ${what}`);
   }
-  // Same triangles in the same order: identical, up to the odd anti-aliased edge pixel.
-  assert.ok(worst.diff / worst.of < 0.0005 && worst.max <= 2, `pose ${worst.i}: ${worst.diff} of ${worst.of / 4} pixels differ, by up to ${worst.max}`);
   await page.close();
 });

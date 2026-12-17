@@ -10,14 +10,23 @@ body.shell-spotlight {
 .rd.sp-root {
   --sp-pad: 14px;
   --sp-row: 36px;
+  /* everything quiet but readable: ≥ 4.5:1 on the card in light and dark (ink3 was ~3:1) */
+  --sp-muted: #5c5c5c; /* ink2 (#666) would drop under 4.5:1 on the selection */
+  --sp-sel: rgba(0, 0, 0, 0.08);
+  --sp-edge: rgba(0, 0, 0, 0.2);
   padding: 0;
+}
+.rd.sp-root.dark {
+  --sp-muted: var(--ink2);
+  --sp-sel: rgba(255, 255, 255, 0.1);
+  --sp-edge: rgba(255, 255, 255, 0.22);
 }
 .rd .sp {
   display: flex;
   flex-direction: column;
   max-height: 520px;
   border-radius: var(--r-card);
-  background: color-mix(in srgb, var(--raise) 92%, transparent);
+  background: color-mix(in srgb, var(--raise) 96%, transparent);
   box-shadow: inset 0 0 0 1px var(--line);
   overflow: hidden;
   color: var(--ink);
@@ -33,12 +42,12 @@ body.shell-spotlight {
   padding: 0 var(--sp-pad);
   border-bottom: 1px solid var(--hair);
 }
+/* the icon starts on the content's left edge (14px: list marks, the answer's chip and text) */
 .rd .sp-lead {
   flex: none;
   display: inline-flex;
-  width: 20px;
-  justify-content: center;
-  color: var(--ink3);
+  width: 18px;
+  color: var(--sp-muted);
 }
 .rd .sp-in {
   flex: 1;
@@ -52,7 +61,7 @@ body.shell-spotlight {
   color: var(--ink);
 }
 .rd .sp-in::placeholder {
-  color: var(--ink3);
+  color: var(--sp-muted);
 }
 .rd .sp-hint {
   flex: none;
@@ -61,7 +70,7 @@ body.shell-spotlight {
   gap: 6px;
   font-size: var(--t-meta);
   font-weight: 500;
-  color: var(--ink2);
+  color: var(--sp-muted);
   animation: sp-in var(--d1) var(--ease);
 }
 @keyframes sp-in {
@@ -87,7 +96,7 @@ body.shell-spotlight {
   padding: 6px 8px 4px;
   font-size: var(--t-micro);
   font-weight: 500;
-  color: var(--ink3);
+  color: var(--sp-muted);
 }
 .rd .sp-row {
   display: flex;
@@ -101,7 +110,11 @@ body.shell-spotlight {
   user-select: none;
 }
 .rd .sp-row.on {
-  background: var(--sel);
+  background: var(--sp-sel);
+}
+/* "Braucht dich" rows are taller: their buttons get 8px air above and below */
+.rd .sp-need .sp-row {
+  min-height: 44px;
 }
 .rd .sp-mark {
   flex: none;
@@ -110,7 +123,7 @@ body.shell-spotlight {
   justify-content: center;
   width: 16px;
   height: 16px;
-  color: var(--ink3);
+  color: var(--sp-muted);
 }
 .rd .sp-mark img {
   outline: 1px solid rgba(0, 0, 0, 0.1);
@@ -128,6 +141,7 @@ body.shell-spotlight {
   white-space: nowrap;
 }
 .rd .sp-title {
+  flex: 0 1 auto;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -139,44 +153,72 @@ body.shell-spotlight {
   font-weight: 600;
 }
 .rd .sp-sub {
-  flex: none;
-  max-width: 40%;
+  flex: 0 100 auto;
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   font-size: var(--t-meta);
-  color: var(--ink3);
+  color: var(--sp-muted);
 }
-.rd .sp-row .jh-s {
-  width: 92px;
-}
-.rd .sp-time {
+/* status: icon in a 16px slot + word, one fixed column (92px), so every icon sits on one centre line */
+.rd .sp-st {
   flex: none;
-  width: 52px;
-  text-align: right;
-  font: 12px/20px var(--f-mono);
-  font-variant-numeric: tabular-nums;
-  color: var(--ink3);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 92px;
+  height: 20px;
+  font-size: 12.5px;
+  font-weight: 500;
+  white-space: nowrap;
+  color: var(--sp-muted);
+}
+.rd .sp-st i {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+}
+.rd .sp-st.need {
+  color: var(--blue);
+}
+.rd .sp-st.need i::after {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--blue);
+}
+/* the time: the Home list's column (jh-time: 72px, mono 12, since()) */
+.rd .sp-time {
+  color: var(--sp-muted);
 }
 .rd .sp-acts {
   flex: none;
   display: flex;
   align-items: center;
-  gap: 4px;
-  max-width: 46%;
-  overflow: hidden;
+  gap: 6px;
   animation: sp-in var(--d1) var(--ease);
 }
 .rd .sp-acts .rd-btn {
   flex: none;
+  min-width: 84px;
+  justify-content: center;
+}
+/* the secondary button keeps a visible edge on the selection */
+.rd .sp-acts .rd-btn:not(.p) {
+  box-shadow: inset 0 0 0 1px var(--sp-edge);
 }
 .rd .sp-reply {
   padding: 4px 8px 8px 34px;
 }
 .rd .sp-empty {
   margin: 0;
-  padding: 18px 10px;
+  padding: 18px 8px;
   font-size: var(--t-body);
-  color: var(--ink3);
+  color: var(--sp-muted);
 }
 .rd .sp-empty .rd-kbd {
   margin: 0 2px;
@@ -189,7 +231,8 @@ body.shell-spotlight {
   gap: 10px;
   max-height: 400px;
   overflow-y: auto;
-  padding: 8px 8px 10px;
+  /* 6 (list) + 8 = 14: the same edge as the input line, top, left and bottom */
+  padding: 8px;
 }
 .rd .sp-body:has(.sp-ans) {
   overflow: visible;
@@ -220,6 +263,17 @@ body.shell-spotlight {
 .rd .sp-a > .rd-col {
   align-self: flex-start;
 }
+.rd .sp-a .rd-tsum {
+  color: var(--sp-muted);
+}
+/* no hidden copy row under the answer: the panel ends where the text ends */
+.rd .sp-a .rd-cpybar {
+  display: none;
+}
+.rd .sp .rd-kbd {
+  color: var(--sp-muted);
+  box-shadow: inset 0 0 0 1px var(--sp-edge);
+}
 /* the question, then the answer: each rises 4px and fades in, 60ms apart (a change of place, DESIGN.md Motion) */
 .rd .sp-q,
 .rd .sp-a {
@@ -249,8 +303,8 @@ body.shell-spotlight {
   display: flex;
   align-items: center;
   gap: 10px;
-  height: 36px;
-  padding: 0 8px 0 var(--sp-pad);
+  height: 40px;
+  padding: 0 var(--sp-pad);
   border-top: 1px solid var(--hair);
 }
 .rd .sp-note {
@@ -260,7 +314,7 @@ body.shell-spotlight {
   text-overflow: ellipsis;
   white-space: nowrap;
   font-size: var(--t-meta);
-  color: var(--ink2);
+  color: var(--sp-muted);
 }
 .rd .sp-hand {
   position: relative;
@@ -269,12 +323,13 @@ body.shell-spotlight {
   align-items: center;
   gap: 6px;
   height: 28px;
+  margin-right: -6px;
   padding: 0 6px 0 8px;
   border: 0;
   border-radius: var(--r-ctl);
   background: transparent;
   font: 500 var(--t-meta) / 1 var(--f-ui);
-  color: var(--ink2);
+  color: var(--sp-muted);
   transition:
     background-color var(--d1) var(--ease),
     color var(--d1) var(--ease);

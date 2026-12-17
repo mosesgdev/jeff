@@ -7,7 +7,7 @@ const path = require("node:path");
 const { initBrowser, browserHandlers, watchAppPage } = require("./browser.cjs");
 const { startClipboard, clipboardHandlers, copiedFiles } = require("./clipboard.cjs");
 const { hexHandlers } = require("./hex.cjs");
-const { initSpotlight, stopSpotlight, spotlightFocused, spotlightKey } = require("./spotlight.cjs");
+const { initSpotlight, stopSpotlight, spotlightFocused, spotlightKey, spotlightMenu } = require("./spotlight.cjs");
 
 const APP_URL = (process.env.JEFF_URL ?? "http://127.0.0.1:4410").replace(/\/$/, "");
 const APP_ORIGIN = new URL(APP_URL).origin;
@@ -107,6 +107,8 @@ function appMenu() {
           app.quit();
         },
       },
+      // ⌥J or another shortcut for the Spotlight panel (app/spotlight.cjs), kept in the profile.
+      ...(process.env.JEFF_SHOT ? [] : [spotlightMenu((label) => new Notification({ title: "Jeff", body: `${label} ist schon von einer anderen App belegt.` }).show())]),
       { type: "separator" },
       { role: "services", label: "Dienste" },
       { type: "separator" },
@@ -165,6 +167,9 @@ app.whenReady().then(() => {
   handle("shell:notify", (_e, title, body, opts) => notify(String(title), String(body), opts));
   handle("shell:badge", (_e, n) => setBadge(n));
   handle("shell:theme", (_e, mode) => (nativeTheme.themeSource = mode === "light" ? "light" : mode === "dark" ? "dark" : "system"));
+  // ⌥J from any app: the floating quick panel (app/spotlight.cjs), before the menu, which shows the chosen key.
+  // Not in a check run (JEFF_SHOT), which runs beside the open Jeff that holds the shortcut.
+  if (!process.env.JEFF_SHOT) initSpotlight({ appUrl: APP_URL, origin: APP_ORIGIN, openMain });
   Menu.setApplicationMenu(
     Menu.buildFromTemplate([
       appMenu(),
@@ -184,13 +189,10 @@ app.whenReady().then(() => {
       { role: "windowMenu" },
     ]),
   );
-  // Jeff is the app's icon (icon.png, made by scripts/app-icon.sh); a packaged app uses icon.icns.
+  // Jeff is the app's icon (icon.png, rendered from the live figure by scripts/app-icon.ts); a packaged app uses icon.icns.
   const icon = path.join(__dirname, "icon.png");
   if (process.platform === "darwin" && fs.existsSync(icon)) app.dock?.setIcon(nativeImage.createFromPath(icon));
   createWindow();
-  // ⌥J from any app: the floating quick panel (app/spotlight.cjs). Not in a check run (JEFF_SHOT), which runs beside
-  // the open Jeff that holds the shortcut.
-  if (!process.env.JEFF_SHOT) initSpotlight({ appUrl: APP_URL, origin: APP_ORIGIN, openMain });
   // JEFF_SHOT=<file.png>: capture the window after it settled, then quit (checks and the icon render).
   if (process.env.JEFF_SHOT)
     setTimeout(async () => {

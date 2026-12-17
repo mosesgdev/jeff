@@ -1520,14 +1520,23 @@
 .rd .rd-jst {
   display: block;
   flex: none;
-  color: #111;
-  --jbg: #fff;
 }
-.rd.dark .rd-jst,
-.rd .rd-dark .rd-jst,
-.rd .dark .rd-jst {
-  color: #f2f2f2;
-  --jbg: #141414;
+/* Jeff's face is black in light and dark (DESIGN.md "Jeff avatar"); on a dark ground a faint rim keeps its edge */
+.rd.dark .rd-jst circle,
+.rd .rd-dark .rd-jst circle,
+.rd .dark .rd-jst circle {
+  stroke: rgba(255, 255, 255, 0.22);
+  stroke-width: 0.6;
+}
+.rd.dark .rd-jav.anim::after,
+.rd .rd-dark .rd-jav.anim::after,
+.rd .dark .rd-jav.anim::after {
+  content: "";
+  position: absolute;
+  inset: 9%;
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.22);
+  pointer-events: none;
 }
 .rd .rd-jbd {
   position: absolute;
