@@ -622,6 +622,7 @@ export function Bereich({ area, areas, sessions, agent, fromEingang, onSession, 
         value={text}
         onChange={(v) => (setText(v), !t3 && /^\/t3\s/i.test(v) && (overview ? t3Areas.length === 1 : !!area.repo) && (setT3(overview ? t3Areas[0].id : area.id), setText(v.replace(/^\/t3\s/i, ""))))}
         multiline
+        stack
         onSend={(t) => void start(t)}
         commands={t3 ? null : startCommands}
         live={overview ? { ask: liveAsk, context: "Jeffs Hauptsession" } : undefined}

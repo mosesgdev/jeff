@@ -43,6 +43,8 @@ body.rd-on {
   --term: #1c1c1c;
   --imgo: rgba(0, 0, 0, 0.1);
   --focus: var(--ink);
+  /* Jeff's own colour (his layer slate) for an @Jeff token: identity, not "needs you" */
+  --mention: #4f6283;
 
   /* depth */
   --sb: 0 0 0 1px rgba(0, 0, 0, 0.06), 0 1px 2px -1px rgba(0, 0, 0, 0.06), 0 2px 4px 0 rgba(0, 0, 0, 0.04);
@@ -145,6 +147,7 @@ body.rd-on.rd-dark {
   --term: #0e0e0e;
   --imgo: rgba(255, 255, 255, 0.1);
   --focus: var(--ink);
+  --mention: #9fb1cf;
   --sb: 0 0 0 1px rgba(255, 255, 255, 0.08);
   --sbh: 0 0 0 1px rgba(255, 255, 255, 0.13);
   --ring: 0 0 0 1px rgba(255, 255, 255, 0.08);

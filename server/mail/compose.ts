@@ -6,6 +6,8 @@ export type OutFile = { name: string; mime: string; data: Buffer };
 export type Out = {
   from: string; to: string[]; cc: string[]; bcc: string[]; subject: string; body: string;
   inReplyTo?: string | null; refs?: string | null; files?: OutFile[];
+  /** A formatted draft's HTML (already cleaned, web/src/lib/richtext.ts toMailHtml): sent beside the plain body. */
+  html?: string;
 };
 
 /** RFC 2047 for a header with non-ASCII text. */
@@ -34,7 +36,14 @@ export function rawMail(o: Out): string {
     ...(o.inReplyTo ? [`In-Reply-To: ${noBreak(o.inReplyTo)}`, `References: ${noBreak([o.refs, o.inReplyTo].filter(Boolean).join(" "))}`] : []),
     "MIME-Version: 1.0",
   ];
-  const text = ["Content-Type: text/plain; charset=UTF-8", "Content-Transfer-Encoding: base64", "", b64(Buffer.from(crlf(o.body)))];
+  const plain = ["Content-Type: text/plain; charset=UTF-8", "Content-Transfer-Encoding: base64", "", b64(Buffer.from(crlf(o.body)))];
+  // With formatting: plain and HTML as alternatives (plain first, the preferred HTML last, RFC 2046).
+  let text = plain;
+  if (o.html) {
+    const alt = "jeff-alt-" + crypto.randomUUID();
+    const html = `<!doctype html><html><head><meta charset="utf-8"></head><body>${o.html}</body></html>`;
+    text = [`Content-Type: multipart/alternative; boundary="${alt}"`, "", `--${alt}`, ...plain, `--${alt}`, "Content-Type: text/html; charset=UTF-8", "Content-Transfer-Encoding: base64", "", b64(Buffer.from(crlf(html))), `--${alt}--`, ""];
+  }
   let lines: string[];
   if (!o.files?.length) lines = [...head, ...text];
   else {

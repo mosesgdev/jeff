@@ -28,6 +28,7 @@ const R = ({ n, children }: { n: string; children: ReactNode }) => (
 function Column({ dark }: { dark: boolean }) {
   const [text, setText] = useState("");
   const [slash, setSlash] = useState("/");
+  const [steer, setSteer] = useState("");
   const [sw, setSw] = useState(true);
   const [seg, setSeg] = useState<"solid" | "glass" | "clear">("solid");
   const [tab, setTab] = useState<"ding" | "person">("ding");
@@ -77,6 +78,9 @@ function Column({ dark }: { dark: boolean }) {
       </R>
       <R n="Composer">
         <Composer multiline placeholder="Frag Jeff" value={text} onChange={setText} onSend={() => setText("")} label={"Nachricht " + k} />
+      </R>
+      <R n="Composer inline (Steuern)">
+        <Composer variant="inline" avatar={<Avatar name="Alex" me />} token="@Jeff" placeholder="Sag Jeff, was er ändern soll …" value={steer} onChange={setSteer} onSend={() => setSteer("")} multiline label={"Steuern " + k} />
       </R>
       <R n="Slash-Menü (Session: / tippen)">
         <div style={{ paddingTop: 110, width: "100%" }}>

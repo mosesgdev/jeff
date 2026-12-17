@@ -26,16 +26,13 @@ export interface FMsg {
   chg?: number;
   offer?: boolean;
   err?: boolean;
+  /** When it was said (ms), for the card's comment line ("Du · jetzt"). */
+  at?: number;
+  /** Said through Steuern on the card (shown there as a comment with the @Jeff token). */
+  steer?: boolean;
 }
-export interface Change {
-  label: string;
-  /** Draft html before/after, or the field values before/after for tickets and calendar changes. */
-  before?: string | null;
-  after?: string;
-  rows?: [string, string | undefined, string][];
-  opt?: [number | null, number];
-  undone?: boolean;
-}
+export type { Change } from "../../lib/steer.ts";
+import type { Change } from "../../lib/steer.ts";
 export interface Fx {
   /** Jeff's side chat for this item (a Hermes session, "s:<id>"). */
   chat?: string;

@@ -6,6 +6,7 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react"
 import type { AreaLook } from "../areas.ts";
 import { AreaLine, Avatar, Button, Chip, Icon, IconButton, IconSwap, JeffAvatar, LinkButton, Logo, Tabs, Tag, Toast, WorkDot, type JeffMode } from "../ui.tsx";
 import { CardBody, SessionActions } from "./Cards.tsx";
+import { SteerButton, SteerRow, SteerThread, SteerTop, steerable, steerOpen, useSteers } from "./Steer.tsx";
 import { replyTarget } from "./reply.ts";
 import { age, doneStatus, outcome, outcomeText, shelfTip, WORDS, type Item, type Outcome } from "./model.ts";
 import { act, patch, reopen, undo, unsnoozeAll, useEin, type ItemState } from "./store.ts";
@@ -59,6 +60,7 @@ function OutcomeLine({ o, onLink }: { o: Outcome; onLink?: () => void }) {
 }
 
 export function Eingang(p: EingangProps) {
+  useSteers();
   const ein = useEin();
   const [by, setBy] = useState<"ding" | "person">("ding");
   const [person, setPerson] = useState<string | null>(null);
@@ -406,9 +408,14 @@ export function Eingang(p: EingangProps) {
         </header>
         <div className="rd-card-b">
           {s.wdone && <p className="rd-fdone">{p.agent} hat geantwortet · Antwort in der Session</p>}
+          <SteerTop it={x} agent={p.agent} />
           <CardBody it={x} user={p.user} agent={p.agent} opt={opt} onOpt={(i) => patch(x.id, { opt: i })} onOpen={() => p.onOpen(x)} onSession={x.session ? () => p.onSession(x.session!) : undefined} />
+          <SteerThread it={x} user={p.user} agent={p.agent} />
         </div>
         {(() => {
+          // Steuern open: one inline field instead of the buttons (Steer.tsx).
+          if (steerOpen(x.id)) return <SteerRow it={x} user={p.user} agent={p.agent} />;
+          const steerBtn = steerable(x) ? <SteerButton id={x.id} /> : null;
           const main = (
             <Button size="sm" onClick={() => doAct(x, "act")} disabled={dis} title={dis ? "Wähle zuerst eine Option" : undefined}>
               {x.action}
@@ -424,6 +431,7 @@ export function Eingang(p: EingangProps) {
           const plain = (
             <footer className="rd-card-f">
               {main}
+              {steerBtn}
               {icons}
             </footer>
           );
@@ -435,6 +443,7 @@ export function Eingang(p: EingangProps) {
                   Antworten
                 </Button>
                 {main}
+                {steerBtn}
                 {icons}
               </footer>
             );

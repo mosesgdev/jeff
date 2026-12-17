@@ -253,6 +253,141 @@ final class Store {
     marks = (try? await API.get("/api/eingang/state", as: EingangState.self)) ?? marks
   }
 
+  // MARK: Steuern (Core/Steer.swift): Alex tells Jeff in a card what to change about its draft. Sent the Mac's
+  // Fokus way (web/src/ui/fokus/ops.ts focSay → POST /api/ask, one Jeff chat per item); the conversation and the
+  // draft live in the item's state, so the Mac shows the same.
+
+  /// What Alex typed per item, kept until it is sent: closing the field never loses it.
+  var steerText: [String: String] = [:]
+  /// Items whose "@Jeff" token Alex took away (backspace on the empty field). A send brings it back.
+  var steerUntoken: Set<String> = []
+  /// The card whose steer field is open (one at a time).
+  var steerOpen: String?
+  /// Sends from this phone that wait for Jeff.
+  var steering: Set<String> = []
+
+  /// Read-modify-write one item's whole state, like `mark` (the server replaces the item). Shows it at once;
+  /// nil when the state could not be read or written (then nothing was clobbered).
+  @discardableResult
+  private func editItem(_ id: String, _ change: (inout [String: Any]) -> Void) async -> [String: Any]? {
+    guard let raw = try? await API.raw(URLRequest(url: API.url("/api/eingang/state"))),
+          let top = (try? JSONSerialization.jsonObject(with: raw)) as? [String: Any] else {
+      error = "Jeff ist gerade nicht erreichbar."
+      return nil
+    }
+    var v = (top["items"] as? [String: Any])?[id] as? [String: Any] ?? [:]
+    change(&v)
+    ein[id] = (try? JSONSerialization.data(withJSONObject: v)).flatMap { try? JSONDecoder().decode(EinMark.self, from: $0) } ?? ein[id]
+    do {
+      try await API.post("/api/eingang/state", json: try JSONSerialization.data(withJSONObject: ["from": "ios", "items": [id: v]]))
+      return v
+    } catch {
+      self.error = "Hat nicht geklappt: \(error.localizedDescription)"
+      await reloadMarks()
+      return nil
+    }
+  }
+
+  func steer(_ it: EinItem, _ text: String) async {
+    let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !t.isEmpty, !steering.contains(it.id) else { return }
+    steering.insert(it.id)
+    defer { steering.remove(it.id) }
+    let kept = steerText[it.id]
+    steerText[it.id] = nil
+    steerUntoken.remove(it.id)
+    steerOpen = nil
+    var draft: String?
+    var chat: String?
+    let wrote = await editItem(it.id) { v in
+      draft = v["text"] as? String
+      var fx = v["fx"] as? [String: Any] ?? ["msgs": [Any](), "ch": [Any]()]
+      chat = fx["chat"] as? String
+      fx["msgs"] = (fx["msgs"] as? [Any] ?? []) + [["r": "u", "t": t, "at": Date().timeIntervalSince1970 * 1000, "steer": true] as [String: Any]]
+      if fx["ch"] == nil { fx["ch"] = [Any]() }
+      fx["busy"] = true
+      v["fx"] = fx
+    }
+    // Not written: the text stays in the field for another try.
+    guard wrote != nil else { steerText[it.id] = kept ?? t; return }
+
+    var body: [String: any Sendable] = ["text": t, "context": steerContext(it, draft: draft), "title": it.title]
+    if let chat { body["chat"] = chat }
+    let answer = try? await ask(body)
+    await editItem(it.id) { v in
+      var fx = v["fx"] as? [String: Any] ?? [:]
+      var msgs = fx["msgs"] as? [Any] ?? []
+      var ch = fx["ch"] as? [Any] ?? []
+      if fx["chat"] as? String == nil, let c = answer?.chat { fx["chat"] = c }
+      let at = Date().timeIntervalSince1970 * 1000
+      if let out = answer?.text {
+        let cur = v["text"] as? String
+        let r = Steer.read(out, hasDraft: cur != nil)
+        if let d = r.draft {
+          let after = "<span class=\"rd-vtint\">" + RichText.fromMarkdown(d) + "</span>"
+          ch.append(["label": "Entwurf", "before": cur.map { $0 as Any } ?? NSNull(), "after": after] as [String: Any])
+          v["text"] = after
+          msgs.append(["r": "j", "t": r.note, "chg": ch.count - 1, "at": at] as [String: Any])
+        } else {
+          msgs.append(["r": "j", "t": r.note, "at": at] as [String: Any])
+        }
+      } else {
+        msgs.append(["r": "j", "t": "Jeff ist gerade nicht erreichbar.", "err": true, "at": at] as [String: Any])
+      }
+      fx["msgs"] = msgs
+      fx["ch"] = ch
+      fx["busy"] = false
+      v["fx"] = fx
+    }
+  }
+
+  /// "Rückgängig" on Jeff's change i: the draft as before, that change and every later one undone.
+  func steerUndo(_ it: EinItem, _ i: Int) async {
+    await editItem(it.id) { Steer.undo(&$0, from: i) }
+  }
+
+  /// One turn with Jeff (server/hermes/ask.ts; it waits up to 180 s for his answer, longer than API's 20 s).
+  private func ask(_ body: [String: any Sendable]) async throws -> (chat: String, text: String) {
+    struct A: Decodable { let chat: String; let text: String }
+    var r = URLRequest(url: API.url("/api/ask"), timeoutInterval: 200)
+    r.httpMethod = "POST"
+    r.setValue("application/json", forHTTPHeaderField: "Content-Type")
+    r.httpBody = try JSONSerialization.data(withJSONObject: body)
+    let (data, res) = try await API.uploads.data(for: r)
+    guard let code = (res as? HTTPURLResponse)?.statusCode, (200..<300).contains(code) else { throw APIError(message: "Jeff ist gerade nicht erreichbar.") }
+    let a = try JSONDecoder().decode(A.self, from: data)
+    return (a.chat, a.text)
+  }
+
+  /// The item as context for Jeff, line for line like the Mac's Fokus (focSay, the "ask Jeff" branch).
+  private func steerContext(_ it: EinItem, draft: String?) -> String {
+    let user = config?.user.name ?? "Alex"
+    let kind = Self.kind(it)
+    let hist = it.history.map { "\($0.author): \($0.text)" }.joined(separator: "\n")
+    return [
+      "Eingang-Ding: \(it.title)",
+      "Art: \(kind)",
+      draft.map { "Entwurf (in \(user)s Namen, noch nicht gesendet):\n\(RichText.toPlain($0))" } ?? "",
+      kind == "chat" ? "Verlauf:\n\(hist)" : "",
+      kind == "mail" ? "Mail:\n\(hist)" : "",
+      "",
+      "Du arbeitest mit \(user) an diesem Ding im Eingang der App. Antworte kurz, auf Deutsch, ohne Ausrufezeichen.",
+      "Schreib Markdown. Einen Vorschlag für eine Nachricht setzt du allein in einen Block zwischen zwei Zeilen ``` (ohne Sprache); die App zeigt ihn als Entwurf zum Übernehmen.",
+      draft != nil ? "Wenn du den Entwurf änderst: ein kurzer Satz, was du geändert hast, dann der ganze neue Entwurf zwischen <entwurf> und </entwurf>." : "",
+      "Sende, poste oder ändere nichts außerhalb dieses Gesprächs. Das erledigt die App erst nach Alex' Ja.",
+    ].filter { !$0.isEmpty }.joined(separator: "\n")
+  }
+
+  /// The Mac's item kind (web/src/ui/eingang/model.ts) for the phone's item.
+  static func kind(_ it: EinItem) -> String {
+    if it.id.hasPrefix("ses:") || it.id.hasPrefix("ops:proposal:") { return "decision" }
+    switch it.logo {
+    case "gmail": return "mail"
+    case "buzz", "wa": return "chat"
+    default: return "note"
+    }
+  }
+
   /// The item as the Mac's Item, so a done card still shows there after its source moved on.
   private func snap(_ it: EinItem) -> [String: Any] {
     var o: [String: Any] = ["id": it.id, "kind": "note", "title": it.title, "logo": it.logo, "person": it.person.isEmpty ? "Du" : it.person,

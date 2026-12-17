@@ -44,6 +44,8 @@ enum T {
   static let red = Color.dyn("#d93f3f", "#f28482")
   /// Proposed, not yet his (Jeff's drafts).
   static let tint = Color.dyn("#f6f0e4", "#3a342a")
+  /// The "@Jeff" token in the steer field and in Alex's steer comments (text colour only, never a chip).
+  static let mention = Color.dyn("#4f6283", "#9fb1cf")
   static let palette = ["#64748b", "#b08a4f", "#5f8f6b", "#8a6fb0", "#b0763d", "#4f7d8f", "#a35f6f"]
 
   static func hero() -> Font { .largeTitle.bold() }
@@ -67,6 +69,9 @@ enum T {
   static let bubbleRadius: CGFloat = 20
   static let composerHeight: CGFloat = 46
   static let composerSide: CGFloat = 36
+  /// Steuern (Eingang card): the inline field's capsule and Alex's face beside it.
+  static let steerHeight: CGFloat = 42
+  static let steerAvatar: CGFloat = 28
 }
 
 /// A Bereich's identity colour: config colour, else the palette by position. Never state.

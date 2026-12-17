@@ -13,12 +13,14 @@ import {
   Settings01Icon, SidebarLeftIcon, SmileIcon, StopIcon, TerminalIcon, ThumbsDownIcon, ThumbsUpIcon, Tick02Icon, Ticket01Icon,
   UserMultipleIcon, WhatsappIcon, SidebarRightIcon, BrainIcon, Clock01Icon, MagicWand01Icon, UserGroupIcon,
   MailReplyAll01Icon, ArrowTurnForwardIcon, PencilEdit02Icon, SparklesIcon, Upload01Icon, Image01Icon, MicOff01Icon, Call02Icon, HelpCircleIcon, CancelCircleIcon, CircleIcon, HandIcon, AlertCircleIcon,
+  TextBoldIcon, TextItalicIcon, TextStrikethroughIcon, Link01Icon, LeftToRightListBulletIcon, SourceCodeIcon,
 } from "@hugeicons/core-free-icons";
 import { liveStreams, record, startLive, stopLive, useLive } from "../lib/gptlive.ts";
 import { composerOf, dropOffer, editQuote, offerSender, quotesFor, replyToOffer, removeQuote, setDraft, takeOffer, takeQuotes, useOffer, useQuotes, withQuotes } from "../lib/quotes.ts";
 import { clipToFile, shell, type ClipEntry, type ShellApi } from "../lib/api.ts";
 import { JAV } from "./jeffAvatar.ts";
 import { filterCommands, menuQuery, type SlashCommand } from "../lib/slash.ts";
+import { keyFor } from "../lib/steer.ts";
 import type { NeedKind } from "../lib/homeStatus.ts";
 import { LOGO_NAME, LOGO_SVG } from "./logos.ts";
 
@@ -99,6 +101,12 @@ export const ICON = {
   /** A plain handset; the hang-up button turns it down (135°). */
   phone: Call02Icon,
   quote: MessageAdd01Icon,
+  bold: TextBoldIcon,
+  italic: TextItalicIcon,
+  strike: TextStrikethroughIcon,
+  link: Link01Icon,
+  list: LeftToRightListBulletIcon,
+  code: SourceCodeIcon,
 } as const;
 export type IconName = keyof typeof ICON;
 
@@ -431,6 +439,12 @@ export function Composer({
   lead,
   live,
   commands,
+  variant,
+  stack,
+  avatar,
+  token,
+  onUntoken,
+  onEscape,
 }: {
   placeholder: string;
   value: string;
@@ -464,7 +478,20 @@ export function Composer({
   /** Slash commands of the session's harness: `/` at the start opens a menu over the field. Leave it out
    *  where there are none (Buzz, mail, WhatsApp, T3 without commands). */
   commands?: SlashCommand[] | null;
+  /** Two rows even without pickers (the main composers: field on top, toolbar below, DESIGN.md "Composer"). */
+  stack?: boolean;
+  /** "inline": the compact pill inside a card (Steuern): no mic, no status line, optional avatar and token. */
+  variant?: "inline";
+  /** Inline only: who writes, left of the pill (28px). */
+  avatar?: ReactNode;
+  /** A prefilled addressee in front of the text ("@Jeff"), accent as text colour only. Backspace at the very start
+   *  removes it as a whole (`onUntoken`); it is never part of `value`. */
+  token?: string | null;
+  onUntoken?: () => void;
+  /** Esc in the field (after the slash menu and dictation had theirs): close without losing the text. */
+  onEscape?: () => void;
 }) {
+  const inline = variant === "inline";
   const ref = useRef<HTMLTextAreaElement & HTMLInputElement>(null);
   const valRef = useRef(value);
   valRef.current = value;
@@ -536,6 +563,12 @@ export function Composer({
     onSend(withQuotes(v, quoted ? takeQuotes(cid) : []));
   };
   const onKey = (e: KeyboardEvent) => {
+    if ((token || onEscape) && !slashOpen && !dict.rec) {
+      const el = e.currentTarget as HTMLTextAreaElement;
+      const k = keyFor({ key: e.key, shift: e.shiftKey, composing: e.nativeEvent.isComposing, atStart: el.selectionStart === 0 && el.selectionEnd === 0, token: !!token && !!onUntoken });
+      if (k === "untoken") return (e.preventDefault(), onUntoken!());
+      if (k === "close" && onEscape) return (e.preventDefault(), e.stopPropagation(), onEscape());
+    }
     if (slashOpen && !e.nativeEvent.isComposing) {
       const n = slashRows.length;
       if (e.key === "ArrowDown" || e.key === "ArrowUp") {
@@ -566,7 +599,7 @@ export function Composer({
     ref,
     value,
     placeholder,
-    "aria-label": label ?? placeholder,
+    "aria-label": (token ? token + " " : "") + (label ?? placeholder),
     autoFocus,
     autoComplete: "off",
     onChange: (e: any) => onChange(e.target.value),
@@ -582,7 +615,7 @@ export function Composer({
   };
   const empty = !value.trim() && !canSend && !quotes.length;
   const stopping = !!stop && empty;
-  const stacked = !!(lead || tool);
+  const stacked = !inline && !!(lead || tool || stack);
   const barRef = useRef<HTMLDivElement>(null);
   useComposerFit(barRef, stacked);
   const left = (
@@ -645,18 +678,18 @@ export function Composer({
           <Icon name="wave" size={15} />
         </button>
       )}
-      <button type="button" className="rd-mic" aria-label={dict.rec ? "Aufnahme beenden" : "Diktieren"} data-tip={dict.rec ? "Aufnahme beenden" : "Diktieren"} onClick={() => (dict.rec ? dict.stop(true) : dict.start())}>
+      {!inline && <button type="button" className="rd-mic" aria-label={dict.rec ? "Aufnahme beenden" : "Diktieren"} data-tip={dict.rec ? "Aufnahme beenden" : "Diktieren"} onClick={() => (dict.rec ? dict.stop(true) : dict.start())}>
         <IconSwap on={!!dict.rec} a={<Icon name="stop" size={14} />} b={<Icon name="mic" size={14} />} />
-      </button>
+      </button>}
       {/* dimmed and not clickable while there is nothing to send (no text, attachment or quote) */}
       <button type="submit" className="rd-send" aria-label={stopping ? "Stoppen" : "Senden"} data-tip={stopping ? "Stoppen" : undefined} disabled={disabled || (empty && !stopping && !dict.rec)}>
         {stopping ? <Icon name="stop" size={12} /> : <Icon name="up" size={14} stroke={1.8} />}
       </button>
     </>
   );
-  return (
+  const form = (
     <form
-      className={cx("rd-cw", className)}
+      className={cx("rd-cw", !inline && className, inline && "inline")}
       data-cid={cid}
       style={style}
       onSubmit={submit}
@@ -681,7 +714,7 @@ export function Composer({
       {above}
       {slashOpen && <SlashMenu id={`${cid}-slash`} rows={slashRows} sel={slashSel} onHover={setSlashAt} onPick={pickSlash} />}
       {clip && clipOpen && <ClipPicker api={clip} canFiles={!!onFiles} onClose={() => (setClipOpen(false), ref.current?.focus())} onText={insert} onFiles={takeFiles} />}
-      <div className={cx("rd-pill", lift && "lift", dict.rec && "rec", stacked && "stack", pillClass)}>
+      <div className={cx("rd-pill", lift && "lift", dict.rec && "rec", stacked && "stack", inline && "inline", pillClass)}>
         {quotes.some((q) => q.chip) && (
           <div className="rd-qchips" aria-label="Übernommen in die nächste Nachricht">
             {quotes.filter((q) => q.chip).map((q) => (
@@ -706,14 +739,27 @@ export function Composer({
           </>
         ) : (
           <>
-            {left}
+            {!inline && left}
+            {token && !dict.rec && (
+              <span className="rd-ctok" aria-hidden="true">
+                {token}
+              </span>
+            )}
             {field}
             {right}
           </>
         )}
       </div>
-      <div className="rd-meta">{dict.note ?? meta}</div>
+      {!inline && <div className="rd-meta">{dict.note ?? meta}</div>}
     </form>
+  );
+  return inline ? (
+    <div className={cx("rd-cinl", className)}>
+      {avatar}
+      {form}
+    </div>
+  ) : (
+    form
   );
 }
 

@@ -32,6 +32,10 @@ struct EinMark: Decodable, Sendable {
   let work: Work?
   let lastSession: String?
   let snap: Snap?
+  /// The edited draft as small HTML (web/src/lib/richtext.ts); present = the card has a draft.
+  let text: String?
+  /// The item's conversation with Jeff (Steuern here, Fokus on the Mac).
+  let fx: Fx?
 }
 
 struct EinState: Decodable, Sendable { let items: [String: EinMark] }

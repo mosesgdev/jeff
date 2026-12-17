@@ -20,6 +20,8 @@ export type JeffNotes = { summary?: JeffNote; draft?: JeffNote; working: ("summa
 export type OutFile = { name: string; mime: string; data: string };
 export type SendMail = {
   to: string; cc?: string; bcc?: string; subject?: string; body: string; files?: OutFile[];
+  /** A formatted draft as HTML (richtext.ts draftOut); the server sends it beside the plain body. */
+  html?: string;
   reply?: { thread: string; all?: boolean; quote?: boolean };
   forward?: { thread: string; message: string; files?: boolean };
 };
