@@ -31,7 +31,9 @@ In the Simulator the app reaches mini1 through the MacBook's tunnel (`http://127
 
 ## What is in it
 
-- Eingang: greeting with the exact count, "Braucht dich" (waiting and answered sessions), mail from people.
+- Eingang: greeting with the exact count, "Braucht dich" (waiting and answered sessions), mail from people. Cards that
+  wait for Alex's answer carry Jeff's reply draft ("Jeff entwirft eine Antwort …" while he writes, "Entwurf schreiben"
+  after a failure) and Steuern; sending stays off.
 - Sessions (Hermes and T3): grouped by Braucht dich / Läuft / Fertig, live; reply, answer a question,
   Erlauben / Ablehnen a Hermes approval, Anhalten, Erledigt. Sessions are private: nothing posts to Buzz.
 - Bereich (pill → Bereich, `Views/Bereich.swift`): Braucht dich on top, then the projects (folded, a count, a blue

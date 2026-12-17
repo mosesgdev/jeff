@@ -126,6 +126,8 @@ enum RichText {
       return entities[e.lowercased()] ?? g[0]!
     }
   }
+  /// Plain text (Jeff's reply draft as the server keeps it) as the draft's small HTML, like the Mac's textHtml.
+  static func fromText(_ t: String) -> String { escText(t).replacingOccurrences(of: "\n", with: "<br>") }
   static func escText(_ s: String) -> String {
     s.replacingOccurrences(of: "&", with: "&amp;").replacingOccurrences(of: "<", with: "&lt;").replacingOccurrences(of: ">", with: "&gt;")
   }

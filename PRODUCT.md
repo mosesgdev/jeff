@@ -55,7 +55,9 @@ Every feature should serve one of these. If it serves neither, it probably does 
 
 **Inbound: one list of who is waiting.** Mentions, real-person mail, chats, approvals and questions
 from sessions are collected into the Eingang, each prepared so Alex can answer, approve, edit or put
-it away in one step. Grouped by thing or by person. Oldest waiting first among people.
+it away in one step. Grouped by thing or by person. Oldest waiting first among people. **Jeff drafts, Alex
+steers (17 Dec):** every card Alex should answer (a Buzz DM or mention, mail from a real person, a WhatsApp chat)
+comes with Jeff's reply draft; Alex changes it with Steuern in the card. Sending it stays off for now (section 10).
 
 **Outbound: updates leave without him.** A people ledger says who gets which update, how often and
 where. Routine internal status posts as Jeff, marked as agent-written. Anything to a customer or in
@@ -150,6 +152,18 @@ Overlays         Fokus (on a Ding), Aussehen sheet, Jeff panel, menus, toasts
 six Dinge, then "Alle N zeigen". Per Ding: the prepared card, its main action, Später, Ablegen,
 Fokus (C). Nach Dingen / Nach Personen. Done Dinge fold into a quiet done card with the outcome line.
 Empty: "Nichts wartet mehr auf dich."
+
+**Antwortentwürfe: Jeff entwirft, Alex steuert (Alex, 17 Dec).** Every card that waits for Alex's answer gets one
+reply draft from Jeff: Buzz DMs and @-mentions (Jeff's own DMs too, although his account is a bot), mail from real
+people (not codes, alerts, no-reply or automation senders) and WhatsApp direct chats and group mentions. Cards without
+an answer get none: approvals and session questions, followed threads, bots, newsletters. The server makes the draft
+once per card in the background and keeps it with the source's stand (the newest message); a new message makes it old
+and a new one is made. It is never made while a list is shown, and never for a card Alex put away or moved to later.
+Mail reuses Jeff's mail draft (the same one the Mail page shows). Drafts are written on a cheaper model than Jeff's
+own (`drafts.model`, default Haiku: 6–11 s, about $0.002 a draft). While Jeff writes, the card says "Jeff entwirft
+eine Antwort …"; if it fails, "Entwurf schreiben" asks again (with the reason). Steuern is on every such card; on a
+card without a draft it asks Jeff for one first. Card → Steuern → Senden, but Senden is still off: nothing goes to
+Buzz, Mail or WhatsApp from a draft, also not as Jeff.
 
 **Fokus.** The card grows to the centre; the list dims. Left: the draft or decision with its actions.
 Right: the margin thread with Jeff, who first says why he prepared it like this. Replies are typed to
@@ -360,7 +374,8 @@ Real today: Eingang from `/api/inbox` and waiting sessions, Fokus with typed rep
 via the Session interface, Bereich and Session views, Aussehen. See `PROGRESS.md` for detail.
 
 Known gaps that new UI must not paper over:
-- Sending from the Eingang is inert ("Senden ist hier noch aus"). Path to be decided.
+- Sending from the Eingang is inert ("Senden ist hier noch aus"). Path to be decided. Jeff's reply drafts (§7
+  "Antwortentwürfe") are there to steer, not to send: no draft leaves the app until Alex decides the path.
 - No source yet for: the people ledger, due updates, meeting preparation, proposed ticket changes,
   "Jeff hat N Dinge allein erledigt", a Bereich's skills/crons.
 - Buzz and Mail pages are the predecessor app's surfaces restyled, not Jeff surfaces. They still carry
@@ -370,7 +385,8 @@ Known gaps that new UI must not paper over:
   Hermes adapter is needed before Hermes can be the default.
 
 Open decisions for Alex:
-1. Which path a "Senden" from the Eingang takes once it is allowed.
+1. Which path a "Senden" from the Eingang takes once it is allowed (the drafts Jeff writes and Alex steers are ready
+   for it; until then they stay in the card).
 2. Whether Ablegen and Später also archive and snooze at the source (Gmail), or stay local.
 3. Whether Jeff may post internal status under his own name without approval (the operating map's
    one requested decision).

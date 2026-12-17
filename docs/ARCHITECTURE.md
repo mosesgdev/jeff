@@ -142,6 +142,11 @@ and the transport is one file.
   server's Hermes gateway client and kept in the local copy (table `jeff_note`, with the thread's
   historyId, so every device sees them and a newer mail marks them as old). Jeff writes text only; a
   draft fills the composer and nothing more.
+- Reply drafts for the Eingang (`eingang/drafts.ts` pure, `eingang/replies.ts` wired): a background pass (start,
+  source changes, every 2 min) asks for one draft per card that needs an answer and has none for its newest
+  message, one queue, two at a time, a failure waits for Alex. Buzz and WhatsApp drafts in `data/eingang-drafts.json`,
+  mail through `runJeff("draft")`. The routes only read: `/api/buzz/inbox`, `/api/mail/eingang` and `/api/wa/chats`
+  items carry `draft` and `reply`; changes go out as `eingang.draft`. `POST /api/eingang/draft` makes one now.
 - Bereich by sender only (`mail/areas.ts`): Alex's assignments from the page (table `sender_area`,
   a company domain or a free-mail address) first, then `areas[].mail` in the config. Never by mailbox.
 

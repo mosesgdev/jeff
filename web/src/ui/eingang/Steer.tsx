@@ -7,6 +7,7 @@ import { Avatar, Button, Composer, JeffStatic, useDismiss } from "../ui.tsx";
 import { closed, steer, when, type SteerAct, type SteerState } from "../../lib/steer.ts";
 import { focSay, focUndo, fxOf } from "../fokus/ops.ts";
 import { preparedHtml } from "./Cards.tsx";
+import { requestDraft } from "../../lib/drafts.ts";
 import { stOf, useEin } from "./store.ts";
 import type { Item } from "./model.ts";
 
@@ -52,13 +53,20 @@ export const useSteer = (id: string) =>
     () => read(id),
   );
 
-/** A card can be steered when it shows a draft: Jeff's own, or one taken over in Fokus (mail and chat show that). */
-export const steerable = (it: Item) => preparedHtml(it) != null || (stOf(it.id).text != null && (it.body.k === "mail" || it.body.k === "chat"));
+/** The card shows a draft: Jeff's own, or one taken over in Fokus (mail and chat show that). */
+const hasDraft = (it: Item) => preparedHtml(it) != null || (stOf(it.id).text != null && (it.body.k === "mail" || it.body.k === "chat"));
+/** A card can be steered when it shows a draft, or when it waits for Alex's answer (Jeff drafts one first). */
+export const steerable = (it: Item) => hasDraft(it) || !!it.reply;
 
-/** "Steuern" in a card's foot. */
-export function SteerButton({ id }: { id: string }) {
+/** "Steuern" in a card's foot. On a card without a draft it asks Jeff for one first (the field opens at once). */
+export function SteerButton({ it }: { it: Item }) {
+  const open = () => {
+    const r = it.reply;
+    if (!hasDraft(it) && r && r.state !== "working" && r.state !== "ready") void requestDraft(r.key).catch(() => {});
+    steerDo(it.id, { t: "open" });
+  };
   return (
-    <Button size="sm" icon="edit" onClick={() => steerDo(id, { t: "open" })}>
+    <Button size="sm" icon="edit" onClick={open}>
       Steuern
     </Button>
   );
@@ -72,8 +80,10 @@ export function SteerRow({ it, user, agent }: { it: Item; user: string; agent: s
   const box = useRef<HTMLDivElement>(null);
   const close = () => steerDo(it.id, { t: "close" });
   useDismiss(s.open, close, box);
+  // Until Jeff's draft is there, Alex can type but not send: a steer changes a draft.
+  const ready = hasDraft(it);
   const send = (t: string) => {
-    if (busy) return;
+    if (busy || !ready) return;
     steerDo(it.id, { t: "sent" });
     void focSay({ it, user, agent, draft: () => preparedHtml(it) }, t, { steer: true });
   };
@@ -85,7 +95,7 @@ export function SteerRow({ it, user, agent }: { it: Item; user: string; agent: s
         token={s.token ? `@${agent}` : null}
         onUntoken={() => steerDo(it.id, { t: "untoken" })}
         onEscape={close}
-        placeholder={`Sag ${agent}, was er ändern soll …`}
+        placeholder={ready ? `Sag ${agent}, was er ändern soll …` : `${agent} entwirft zuerst eine Antwort …`}
         label={`${agent} steuern`}
         value={s.text}
         onChange={(v) => steerDo(it.id, { t: "type", text: v })}

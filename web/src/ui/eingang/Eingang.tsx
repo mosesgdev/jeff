@@ -415,7 +415,7 @@ export function Eingang(p: EingangProps) {
         {(() => {
           // Steuern open: one inline field instead of the buttons (Steer.tsx).
           if (steerOpen(x.id)) return <SteerRow it={x} user={p.user} agent={p.agent} />;
-          const steerBtn = steerable(x) ? <SteerButton id={x.id} /> : null;
+          const steerBtn = steerable(x) ? <SteerButton it={x} /> : null;
           const main = (
             <Button size="sm" onClick={() => doAct(x, "act")} disabled={dis} title={dis ? "Wähle zuerst eine Option" : undefined}>
               {x.action}

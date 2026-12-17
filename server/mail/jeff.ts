@@ -29,13 +29,29 @@ export function notesOf(box: string, thread: string) {
   return { ...out, working: working.get(key(box, thread)) ?? [] };
 }
 
+/** A message's text for Jeff: its plain part, or for an HTML-only mail the HTML's text (tags, styles and
+ *  scripts dropped, the common entities decoded). */
+export function readableBody(box: string, m: { id: string; body_text?: string | null; has_html?: number }) {
+  const text = String(m.body_text ?? "").trim();
+  if (text || !m.has_html) return text;
+  const row = mailDb().prepare("select body_html from message where box=? and id=?").get(box, m.id) as { body_html: string | null } | undefined;
+  return String(row?.body_html ?? "")
+    .replace(/<(style|script|head)[\s\S]*?<\/\1>/gi, " ")
+    .replace(/<br\s*\/?>|<\/(p|div|li|tr|h\d)>/gi, "\n")
+    .replace(/<[^>]+>/g, " ")
+    .replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'")
+    .replace(/[ \t]+/g, " ")
+    .replace(/\s*\n\s*/g, "\n")
+    .trim();
+}
+
 /** The thread as Jeff reads it: newest messages last, long bodies cut. */
 function threadText(box: string, thread: string) {
   const msgs = threadMessages(box, thread).slice(-10) as any[];
   const parts = msgs.map((m) => {
     const who = m.is_me ? `Alex (${m.from_addr})` : `${m.from_name || m.from_addr} <${m.from_addr}>`;
     const when = new Date(m.at).toLocaleString("de-DE", { timeZone: "Europe/Vienna" });
-    const body = String(m.body_text ?? "").replace(/\r/g, "").replace(/\n{3,}/g, "\n\n").trim().slice(0, 5000);
+    const body = readableBody(box, m).replace(/\r/g, "").replace(/\n{3,}/g, "\n\n").trim().slice(0, 5000);
     const files = (m.attachments ?? []).map((a: any) => a.name).filter(Boolean);
     return `--- Von: ${who} · ${when}\nAn: ${m.to_addrs}${m.cc_addrs ? `\nCc: ${m.cc_addrs}` : ""}${files.length ? `\nAnhänge: ${files.join(", ")}` : ""}\n\n${body}`;
   });
@@ -61,7 +77,7 @@ function prompt(kind: Kind, o: { box: string; thread: string; hint?: string; mod
     .join("\n");
 }
 
-export async function runJeff(kind: Kind, o: { box: string; thread: string; hint?: string; mode?: string }) {
+export async function runJeff(kind: Kind, o: { box: string; thread: string; hint?: string; mode?: string; model?: string }) {
   const t = threadRow(o.box, o.thread);
   if (!t) throw new HttpError(404, "unknown thread");
   const k = key(o.box, o.thread);
@@ -70,7 +86,7 @@ export async function runJeff(kind: Kind, o: { box: string; thread: string; hint
   working.set(k, [...now, kind]);
   publish({ t: "mail.jeff", box: o.box, thread: o.thread });
   try {
-    const r = await askJeff({ text: prompt(kind, o), title: `Mail · ${t.subject || "ohne Betreff"}`, context: threadText(o.box, o.thread), marker: "\n\n[Der Mail-Thread]\n" });
+    const r = await askJeff({ text: prompt(kind, o), title: `Mail · ${t.subject || "ohne Betreff"}`, context: threadText(o.box, o.thread), marker: "\n\n[Der Mail-Thread]\n", model: o.model });
     // Jeff's display directives ("::view{…}") are for his chat, not for a mail or a summary.
     const text = r.text.replace(/^```[a-z]*\n?|\n?```$/g, "").trim();
     const clean = noDirectives(text);
