@@ -12,6 +12,15 @@ const on = (channel) => (fn) => {
   return () => ipcRenderer.off(channel, h);
 };
 
+// Only plain values cross into the main process: subtitle, where a click leads, the notice's id, sound, and the
+// actions it offers (a reply to the session, or Freigeben / Ablehnen).
+const text = (v) => (v == null ? undefined : String(v));
+function notifyOpts(o) {
+  if (!o || typeof o !== "object") return {};
+  const act = o.act && typeof o.act === "object" ? { session: text(o.act.session), reply: o.act.reply === "answer" || o.act.reply === "send" ? o.act.reply : undefined, approve: !!o.act.approve } : undefined;
+  return { subtitle: String(o.subtitle ?? ""), id: text(o.id), sound: o.sound !== false, target: { session: o.target?.session ? String(o.target.session) : undefined, item: o.target?.item ? String(o.target.item) : undefined }, act };
+}
+
 if (origin && location.origin === origin && spotlight) {
   contextBridge.exposeInMainWorld("jeffShell", {
     kind: "electron",
@@ -28,7 +37,7 @@ if (origin && location.origin === origin && spotlight) {
   contextBridge.exposeInMainWorld("jeffShell", {
     kind: "electron",
     // opts: { subtitle, target: { session, item } }; a click on it arrives at onNotifyOpen(target).
-    notify: (title, body, opts) => ipcRenderer.invoke("shell:notify", String(title ?? ""), String(body ?? ""), opts && typeof opts === "object" ? { subtitle: String(opts.subtitle ?? ""), target: { session: opts.target?.session ? String(opts.target.session) : undefined, item: opts.target?.item ? String(opts.target.item) : undefined } } : {}),
+    notify: (title, body, opts) => ipcRenderer.invoke("shell:notify", String(title ?? ""), String(body ?? ""), notifyOpts(opts)),
     onNotifyOpen: on("shell:notify-open"),
     setBadge: (n) => ipcRenderer.invoke("shell:badge", Number(n) || 0),
     setTheme: (mode) => ipcRenderer.invoke("shell:theme", String(mode)),

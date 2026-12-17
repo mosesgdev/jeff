@@ -35,6 +35,58 @@ enum PushTarget: Equatable, Sendable {
   }
 }
 
+/// An action taken right in the notice, without opening the app: a text reply into the session, or Freigeben /
+/// Ablehnen. The same calls as the Mac (web/src/lib/notify.ts actionRequest): the existing session endpoints.
+enum PushAction {
+  static let reply = "JEFF_REPLY_TEXT"
+  static let allow = "JEFF_ALLOW"
+  static let deny = "JEFF_DENY"
+
+  /// Path and body for the server. `via`: the push's `reply` ("answer" for an open question, else "send").
+  static func request(session: String, action: String, text: String = "", via: String? = nil) -> (path: String, body: [String: String])? {
+    let id = session.addingPercentEncoding(withAllowedCharacters: .alphanumerics.union(CharacterSet(charactersIn: "-._~"))) ?? session
+    let base = "/api/sessions/\(id)"
+    switch action {
+    case allow: return ("\(base)/answer", ["choice": "once"])
+    case deny: return ("\(base)/answer", ["choice": "deny"])
+    case reply:
+      let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
+      guard !t.isEmpty else { return nil }
+      return ("\(base)/\(via == "answer" ? "answer" : "send")", ["text": t])
+    default: return nil
+    }
+  }
+
+  /// The categories the server's pushes name (server/notify/apns.ts): reply with text, or Freigeben / Ablehnen.
+  /// The actions run in the background (no .foreground): Alex answers without opening Jeff.
+  static var categories: Set<UNNotificationCategory> {
+    let text = UNTextInputNotificationAction(identifier: reply, title: "Antworten", options: [], textInputButtonTitle: "Senden", textInputPlaceholder: "Antwort an die Session")
+    let ok = UNNotificationAction(identifier: allow, title: "Freigeben", options: [.authenticationRequired])
+    let no = UNNotificationAction(identifier: deny, title: "Ablehnen", options: [.destructive, .authenticationRequired])
+    return [
+      UNNotificationCategory(identifier: "JEFF_REPLY", actions: [text], intentIdentifiers: [], options: []),
+      UNNotificationCategory(identifier: "JEFF_APPROVAL", actions: [ok, no], intentIdentifiers: [], options: []),
+    ]
+  }
+
+  /// Runs the action (authenticated like the app: the device cookie). A failure says so in a local notice.
+  static func run(session: String, action: String, text: String, via: String?) async {
+    guard let r = request(session: session, action: action, text: text, via: via) else { return }
+    do {
+      try await API.post(r.path, r.body)
+    } catch {
+      // An open question gone meanwhile (a restart): the words go in as the next message.
+      if action == reply, via == "answer", let s = request(session: session, action: action, text: text, via: "send"), (try? await API.post(s.path, s.body)) != nil { return }
+      let c = UNMutableNotificationContent()
+      c.title = "Nicht angekommen"
+      c.body = "\(action == reply ? "Deine Antwort" : action == allow ? "Die Freigabe" : "Die Ablehnung") ging nicht an die Session: \(error.localizedDescription)"
+      c.sound = .default
+      c.threadIdentifier = session
+      try? await UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: "fail-\(UUID())", content: c, trigger: nil))
+    }
+  }
+}
+
 @MainActor @Observable final class PushRouter {
   static let shared = PushRouter()
   /// A tapped notice the views have not opened yet (set before the views exist on a cold start).
@@ -73,6 +125,9 @@ final class PushDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCen
   func application(_ app: UIApplication, didFinishLaunchingWithOptions _: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
     let center = UNUserNotificationCenter.current()
     center.delegate = self
+    center.setNotificationCategories(PushAction.categories)
+    // A reply from the lock screen launches the app in the background: it must be paired before the first call.
+    Device.installCookie()
     Task { @MainActor in
       guard (try? await center.requestAuthorization(options: [.alert, .sound, .badge])) == true else { return }
       // The Simulator has no real APNs: `xcrun simctl push` delivers there without a token.
@@ -101,7 +156,19 @@ final class PushDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCen
   }
 
   nonisolated func userNotificationCenter(_: UNUserNotificationCenter, didReceive r: UNNotificationResponse, withCompletionHandler done: @escaping @Sendable () -> Void) {
-    let target = PushTarget.of(r.notification.request.content.userInfo)
+    let info = r.notification.request.content.userInfo
+    let target = PushTarget.of(info)
+    let action = r.actionIdentifier
+    if [PushAction.reply, PushAction.allow, PushAction.deny].contains(action), let session = target.session {
+      let text = (r as? UNTextInputNotificationResponse)?.userText ?? ""
+      let via = info["reply"] as? String
+      pushLog.notice("action \(action, privacy: .public)")
+      Task {
+        await PushAction.run(session: session, action: action, text: text, via: via)
+        done()
+      }
+      return
+    }
     pushLog.notice("tap: \(String(describing: target), privacy: .public)")
     Task { @MainActor in
       PushRouter.shared.pending = target

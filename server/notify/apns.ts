@@ -23,8 +23,19 @@ export function providerToken(keyPem: string, keyId: string, teamId: string, now
 /** The push body: alert with Bereich as subtitle, the default sound, the badge, and where a tap leads. */
 export function payload(n: Notice | null, badge: number): Record<string, unknown> {
   if (!n) return { aps: { badge } };
+  // Category: what the notice offers (ios/Jeff/Core/Push.swift registers them): text reply, or Freigeben/Ablehnen.
+  const category = n.act?.approve ? "JEFF_APPROVAL" : n.act?.reply ? "JEFF_REPLY" : undefined;
   return {
-    aps: { alert: { title: n.title, ...(n.subtitle ? { subtitle: n.subtitle } : {}), body: n.body }, sound: "default", badge, "thread-id": n.target.session ?? (n.target.item ? "eingang" : "jeff") },
+    aps: {
+      alert: { title: n.title, ...(n.subtitle ? { subtitle: n.subtitle } : {}), body: n.body },
+      ...(n.sound ? { sound: "default" } : {}),
+      badge,
+      // One group per session in the Notification Center.
+      "thread-id": n.target.session ?? (n.target.item ? "eingang" : "jeff"),
+      "interruption-level": n.level,
+      ...(category ? { category } : {}),
+    },
+    ...(n.act?.reply ? { reply: n.act.reply } : {}),
     ...(n.target.session ? { sessionId: n.target.session } : {}),
     ...(n.target.item ? { itemId: n.target.item } : {}),
   };

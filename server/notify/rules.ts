@@ -10,11 +10,19 @@
 // - item:   a new Eingang item that is not a session (mail from a person, Buzz, WhatsApp, a reminder ...).
 //
 // Every event has a stable id (kind, session, the state's time), so the same state never notifies twice.
-import { ownKind } from "../../web/src/lib/homeStatus.ts";
+//
+// Urgency: Braucht dich and Fehlgeschlagen are time-sensitive (they break through a Focus), Fertig is passive
+// (no sound, no lighting up), new Eingang items are normal. Actions in the notice: a Freigabe gets Freigeben /
+// Ablehnen (POST /api/sessions/:id/answer with choice), everything else about one session gets a text reply
+// (an open question through /answer, otherwise /send as the session's next message).
+import { ownKind, type NeedKind } from "../../web/src/lib/homeStatus.ts";
 import type { Session } from "../../web/src/lib/sessions.ts";
 import type { SessionRecord } from "../sessions/types.ts";
 
 export type NotifyKind = "need" | "done" | "failed" | "item";
+export type Level = "time-sensitive" | "active" | "passive";
+/** What Alex can do right in the notice: reply with text (through which endpoint), or Freigeben / Ablehnen. */
+export type NoticeAct = { session: string; reply?: "answer" | "send"; approve?: boolean };
 
 /** Where a tap or click leads: a session (the shared session view) or an Eingang item. Neither = the overview. */
 export type NotifyTarget = { session?: string; item?: string };
@@ -22,6 +30,8 @@ export type NotifyTarget = { session?: string; item?: string };
 export type NotifyEvent = {
   id: string;
   kind: NotifyKind;
+  /** For "need": which kind (Freigabe, Frage, wartet). */
+  need?: NeedKind;
   /** The session's or item's title. */
   title: string;
   /** The Bereich's name (the notification's subtitle), if any. */
@@ -33,7 +43,21 @@ export type NotifyEvent = {
 };
 
 /** One delivery: a single event, or a summary of several ("3 Sessions brauchen dich"). */
-export type Notice = { id: string; title: string; subtitle?: string; body: string; target: NotifyTarget; kinds: NotifyKind[]; count: number };
+export type Notice = { id: string; title: string; subtitle?: string; body: string; target: NotifyTarget; kinds: NotifyKind[]; count: number; level: Level; sound: boolean; act?: NoticeAct };
+
+export const levelOf = (e: Pick<NotifyEvent, "kind">): Level => (e.kind === "need" || e.kind === "failed" ? "time-sensitive" : e.kind === "done" ? "passive" : "active");
+
+/** The actions for one event (none for Eingang items: they open where they live). */
+export function actOf(e: NotifyEvent): NoticeAct | undefined {
+  const session = e.target.session;
+  if (!session || e.kind === "item") return undefined;
+  if (e.kind === "need" && e.need === "freigabe") return { session, approve: true };
+  // A question or a plain wait takes the answer as its answer; an answer or a failure takes the next message.
+  return { session, reply: e.kind === "need" ? "answer" : "send" };
+}
+
+/** Quiet hours (Ruhezeiten): which events still come at night. Only Freigaben and failures. */
+export const loudAtNight = (e: Pick<NotifyEvent, "kind" | "need">) => e.kind === "failed" || (e.kind === "need" && e.need === "freigabe");
 
 const cut = (s: string, n = 140) => {
   const t = s.replace(/\s+/g, " ").trim();
@@ -56,7 +80,7 @@ export function sessionEvent(s: SessionRecord, areaName: (id: string) => string 
     const what = s.preview ? cut(s.preview.replace(/^Freigabe:\s*/, "")) : "";
     const body =
       k.need === "freigabe" ? `Freigabe nötig${what ? `: ${what}` : "."}` : k.need === "frage" ? `Beantworte die Frage${q || what ? `: ${q || what}` : "."}` : `Wartet auf dich${what ? `: ${what}` : "."}`;
-    return { ...base, id: `need:${s.id}:${at}`, kind: "need", body };
+    return { ...base, id: `need:${s.id}:${at}`, kind: "need", need: k.need, body };
   }
   if (isChild(s)) return null;
   if (k.k === "need" && k.need === "blockiert") return { ...base, id: `failed:${s.id}:${at}`, kind: "failed", body: `Fehlgeschlagen. Sieh nach, was hängt${s.preview ? `: ${cut(s.preview)}` : "."}` };
@@ -77,7 +101,8 @@ export function summarize(evs: NotifyEvent[], agent = "Jeff"): Notice | null {
   const kinds = [...new Set(evs.map((e) => e.kind))];
   if (evs.length === 1) {
     const e = evs[0];
-    return { id: e.id, title: e.title, subtitle: e.area, body: e.body, target: e.target, kinds, count: 1 };
+    const level = levelOf(e);
+    return { id: e.id, title: e.title, subtitle: e.area, body: e.body, target: e.target, kinds, count: 1, level, sound: level !== "passive", act: actOf(e) };
   }
   const n = (k: NotifyKind) => evs.filter((e) => e.kind === k).length;
   const sessions = [...new Set(evs.map((e) => e.target.session).filter(Boolean))];
@@ -99,5 +124,7 @@ export function summarize(evs: NotifyEvent[], agent = "Jeff"): Notice | null {
           ? `${evs.length} Sessions sind fertig`
           : `${agent}: ${parts.join(" · ")}`;
   const body = cut(evs.map((e) => e.title).join(", "), 160);
-  return { id: `sum:${evs.map((e) => e.id).join("|")}`, title, subtitle: areas.length === 1 ? areas[0] : undefined, body, target, kinds, count: evs.length };
+  const levels = evs.map(levelOf);
+  const level: Level = levels.includes("time-sensitive") ? "time-sensitive" : levels.includes("active") ? "active" : "passive";
+  return { id: `sum:${evs.map((e) => e.id).join("|")}`, title, subtitle: areas.length === 1 ? areas[0] : undefined, body, target, kinds, count: evs.length, level, sound: level !== "passive" };
 }

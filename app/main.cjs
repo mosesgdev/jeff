@@ -121,17 +121,53 @@ function appMenu() {
   };
 }
 
-// A native notification with the standard macOS sound. Its subtitle is the Bereich; a click brings the window to
-// the front and tells the page where to go (the session or Eingang item, shell:notify-open). Shown notifications
-// are kept until clicked or closed: a garbage-collected Notification loses its click handler.
-const shown = new Set();
+// A native notification. Its subtitle is the Bereich; sound unless the notice is passive (Fertig). One per session:
+// a newer notice about the same session replaces the older one (same id) and they group by session. A click brings
+// the window to the front and tells the page where to go (shell:notify-open). In the notice itself: a text reply
+// (hasReply) or Freigeben / Ablehnen, sent straight to the server's session endpoints (the page may be reloading).
+// Shown notifications are kept until clicked or closed: a garbage-collected Notification loses its handlers.
+const shown = new Map();
+const str = (v) => (typeof v === "string" && v ? v : undefined);
+
+/** The server call for an action (web/src/lib/notify.ts actionRequest is the same rule, with tests). */
+function actionRequest(act, action, text) {
+  const base = `/api/sessions/${encodeURIComponent(act.session)}`;
+  if (action === "allow" || action === "deny") return { path: `${base}/answer`, body: { choice: action === "allow" ? "once" : "deny" } };
+  return { path: `${base}/${act.reply === "answer" ? "answer" : "send"}`, body: { text } };
+}
+
+async function runAction(act, action, text) {
+  const post = (r) => fetch(APP_URL + r.path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(r.body) });
+  try {
+    let res = await post(actionRequest(act, action, text));
+    // An open question that is gone meanwhile (a restart): the words go in as the next message.
+    if (!res.ok && action === "reply" && act.reply === "answer") res = await post(actionRequest({ ...act, reply: "send" }, action, text));
+    if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error ?? `HTTP ${res.status}`);
+  } catch (e) {
+    new Notification({ title: "Nicht angekommen", body: `${action === "reply" ? "Deine Antwort" : action === "allow" ? "Die Freigabe" : "Die Ablehnung"} ging nicht an die Session: ${e.message}`, silent: false }).show();
+  }
+}
+
 function notify(title, body, opts) {
   if (!Notification.isSupported()) return false;
   const o = opts && typeof opts === "object" ? opts : {};
-  const target = o.target && typeof o.target === "object" ? { session: typeof o.target.session === "string" ? o.target.session : undefined, item: typeof o.target.item === "string" ? o.target.item : undefined } : {};
-  const n = new Notification({ title, body, subtitle: typeof o.subtitle === "string" && o.subtitle ? o.subtitle : undefined, silent: false });
-  shown.add(n);
-  const drop = () => shown.delete(n);
+  const target = o.target && typeof o.target === "object" ? { session: str(o.target.session), item: str(o.target.item) } : {};
+  const a = o.act && typeof o.act === "object" && str(o.act.session) ? { session: o.act.session, reply: o.act.reply === "answer" || o.act.reply === "send" ? o.act.reply : undefined, approve: !!o.act.approve } : null;
+  const key = target.session ? `jeff-s-${target.session}` : `jeff-${str(o.id) ?? Date.now()}`;
+  shown.get(key)?.removeAllListeners();
+  const n = new Notification({
+    id: key,
+    groupId: target.session ?? (target.item ? "eingang" : "jeff"),
+    title,
+    body,
+    subtitle: str(o.subtitle),
+    silent: o.sound === false,
+    hasReply: !!a?.reply,
+    replyPlaceholder: "Antwort an die Session",
+    actions: a?.approve ? [{ type: "button", text: "Freigeben" }, { type: "button", text: "Ablehnen" }] : [],
+  });
+  shown.set(key, n);
+  const drop = () => shown.get(key) === n && shown.delete(key);
   n.on("click", () => {
     drop();
     if (!win) createWindow();
@@ -141,10 +177,20 @@ function notify(title, body, opts) {
     page?.webContents.focus();
     send("shell:notify-open", target);
   });
+  n.on("reply", (e, legacy) => {
+    drop();
+    const text = String(e?.reply ?? legacy ?? "").trim();
+    if (a?.reply && text) void runAction(a, "reply", text);
+  });
+  n.on("action", (e, legacy) => {
+    drop();
+    const i = typeof e?.actionIndex === "number" ? e.actionIndex : legacy;
+    if (a?.approve && (i === 0 || i === 1)) void runAction(a, i === 0 ? "allow" : "deny");
+  });
   n.on("close", drop);
   n.show();
-  // macOS keeps old ones in the Notification Center; the handler set must not grow without end.
-  if (shown.size > 50) shown.delete(shown.values().next().value);
+  // macOS keeps old ones in the Notification Center; the handler map must not grow without end.
+  if (shown.size > 50) shown.delete(shown.keys().next().value);
   return true;
 }
 

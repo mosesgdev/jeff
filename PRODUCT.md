@@ -298,6 +298,18 @@ Mac and the iPhone tell Alex the same things:
   rail badge's count; 0 = none.
 - iPhone: APNs push with sound and badge = the same count; the app sets the badge again when it comes to the
   front and on reconnect. Push needs the APNs key (config `push.apns`, key from 1Password); without it, push is off.
+- Urgency: Braucht dich and Fehlgeschlagen are time-sensitive (they break through a Focus on the iPhone), Fertig
+  is passive (no sound, no lighting up), new Eingang items are normal.
+- Answer in the notice, without opening Jeff: a Freigabe offers Freigeben / Ablehnen (`/api/sessions/:id/answer`
+  with a choice); every other notice about one session offers a text reply that goes into exactly that session
+  (an open question through `/answer`, otherwise `/send` as its next message). Eingang items and summaries offer
+  none. On the iPhone the action runs in the background, signed in like the app; on the Mac the shell sends it.
+  A reply that does not arrive says so in a notice of its own.
+- One group per session: on the iPhone the session is the thread, on the Mac a newer notice about a session
+  replaces the older one.
+- Ruhezeiten: default 22:00–07:00 Europe/Berlin; at night only Freigaben and failures come through, the rest waits
+  in the Eingang and the badge (it is not told later). Set in Jeff (Mac: Aussehen → Mitteilungen, iPhone:
+  Einstellungen), kept and applied on the server for both.
 
 ## 9. Voice and copy
 

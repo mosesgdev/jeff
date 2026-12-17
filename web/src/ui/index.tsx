@@ -431,7 +431,7 @@ function Frame({ ws }: { ws: JeffConfig }) {
       const n = e.notice as Notice;
       if (!n || !shouldShow(n, { focused: document.visibilityState === "visible" && document.hasFocus(), openSession: here.current.session ?? null })) return;
       kindsOf.set(JSON.stringify(n.target), n.kinds);
-      void sh.notify(n.title, n.body, { subtitle: n.subtitle, target: n.target });
+      void sh.notify(n.title, n.body, { subtitle: n.subtitle, target: n.target, id: n.id, sound: n.sound, act: n.act });
     });
     const offOpen = sh.onNotifyOpen?.((t) => openNotice.current(t ?? {}, kindsOf.get(JSON.stringify(t ?? {}))));
     return () => (off(), offOpen?.());

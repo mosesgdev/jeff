@@ -106,7 +106,7 @@ test("a single event keeps its own text and target", () => {
   const { n, out, advance } = harness();
   n.offer(ev("a"));
   advance(2500);
-  assert.deepEqual(out[0], { id: "a", title: "T a", subtitle: "Acme", body: "b", target: { session: "a" }, kinds: ["need"], count: 1 });
+  assert.deepEqual(out[0], { id: "a", title: "T a", subtitle: "Acme", body: "b", target: { session: "a" }, kinds: ["need"], count: 1, level: "time-sensitive", sound: true, act: { session: "a", reply: "answer" } });
 });
 
 test("a newer event of the same session replaces the waiting one", () => {
@@ -159,7 +159,15 @@ test("APNs: ES256 provider token verifies, payload carries ids, sound and badge"
   assert.deepEqual(JSON.parse(Buffer.from(h, "base64url").toString()), { alg: "ES256", kid: "KEY123" });
   assert.deepEqual(JSON.parse(Buffer.from(c, "base64url").toString()), { iss: "TEAM", iat: NOW / 1000 });
   assert.ok(verify("sha256", Buffer.from(`${h}.${c}`), { key: publicKey, dsaEncoding: "ieee-p1363" }, Buffer.from(sig, "base64url")));
-  const p = payload({ id: "a", title: "Release", subtitle: "Acme", body: "Freigabe nötig", target: { session: "hermes~a" }, kinds: ["need"], count: 1 }, 3) as any;
+  const p = payload({ id: "a", title: "Release", subtitle: "Acme", body: "Freigabe nötig", target: { session: "hermes~a" }, kinds: ["need"], count: 1, level: "time-sensitive", sound: true, act: { session: "hermes~a", approve: true } }, 3) as any;
+  assert.equal(p.aps["interruption-level"], "time-sensitive");
+  assert.equal(p.aps.category, "JEFF_APPROVAL");
+  assert.equal(p.aps["thread-id"], "hermes~a");
+  const done = payload({ id: "d", title: "R", body: "Fertig", target: { session: "s" }, kinds: ["done"], count: 1, level: "passive", sound: false, act: { session: "s", reply: "send" } }, 1) as any;
+  assert.equal(done.aps.sound, undefined, "Fertig: no sound");
+  assert.equal(done.aps["interruption-level"], "passive");
+  assert.equal(done.aps.category, "JEFF_REPLY");
+  assert.equal(done.reply, "send");
   assert.deepEqual(p.aps.alert, { title: "Release", subtitle: "Acme", body: "Freigabe nötig" });
   assert.equal(p.aps.sound, "default");
   assert.equal(p.aps.badge, 3);
@@ -168,4 +176,58 @@ test("APNs: ES256 provider token verifies, payload carries ids, sound and badge"
   assert.deepEqual(payload(null, 0), { aps: { badge: 0 } });
   assert.ok(deadToken({ token: "x", status: 410 }));
   assert.ok(!deadToken({ token: "x", status: 429 }));
+});
+
+import { actOf, levelOf, loudAtNight } from "./rules.ts";
+import { clockIn, inQuiet, quietPatch, QUIET_DEFAULT } from "./quiet.ts";
+
+test("urgency: need and failed time-sensitive, done passive without sound, items normal", () => {
+  assert.equal(levelOf({ kind: "need" }), "time-sensitive");
+  assert.equal(levelOf({ kind: "failed" }), "time-sensitive");
+  assert.equal(levelOf({ kind: "done" }), "passive");
+  assert.equal(levelOf({ kind: "item" }), "active");
+  const s = summarize([ev("a", "done"), ev("b", "done")])!;
+  assert.equal(s.level, "passive");
+  assert.equal(s.sound, false);
+  assert.equal(s.act, undefined, "a summary offers no actions");
+  assert.equal(summarize([ev("a", "done"), ev("b", "need")])!.level, "time-sensitive");
+});
+
+test("actions: Freigabe → Freigeben/Ablehnen, question → answer, done/failed → next message, item → none", () => {
+  const free = sessionEvent(ses({ state: "waiting", preview: "Freigabe: deploy" }), area, NOW)!;
+  assert.deepEqual(actOf(free), { session: "hermes~a", approve: true });
+  assert.deepEqual(actOf(sessionEvent(ses({ state: "waiting", ask: { question: "Wohin?", options: [] } }), area, NOW)!), { session: "hermes~a", reply: "answer" });
+  assert.deepEqual(actOf(sessionEvent(ses({ state: "replied" }), area, NOW)!), { session: "hermes~a", reply: "send" });
+  assert.deepEqual(actOf(sessionEvent(ses({ state: "failed" }), area, NOW)!), { session: "hermes~a", reply: "send" });
+  assert.equal(actOf(itemEvent({ id: "m", title: "x" })), undefined);
+});
+
+test("quiet hours: 22–07 Berlin over midnight, only Freigaben and failures get through", () => {
+  // 2026-12-17 is winter time (UTC+1): 22:30 Berlin = 21:30 UTC.
+  const at = (h: number, m = 0) => Date.UTC(2026, 11, 17, h - 1, m);
+  assert.equal(clockIn("Europe/Berlin", at(22, 30)), 22 * 60 + 30);
+  assert.equal(inQuiet(QUIET_DEFAULT, at(22, 30)), true);
+  assert.equal(inQuiet(QUIET_DEFAULT, at(3)), true);
+  assert.equal(inQuiet(QUIET_DEFAULT, at(7)), false);
+  assert.equal(inQuiet(QUIET_DEFAULT, at(21, 59)), false);
+  assert.equal(inQuiet({ ...QUIET_DEFAULT, on: false }, at(23)), false);
+  assert.equal(inQuiet({ ...QUIET_DEFAULT, from: "13:00", to: "14:00" }, at(13, 30)), true);
+  assert.ok(loudAtNight({ kind: "failed" }));
+  assert.ok(loudAtNight({ kind: "need", need: "freigabe" }));
+  assert.ok(!loudAtNight({ kind: "need", need: "frage" }));
+  assert.ok(!loudAtNight({ kind: "done" }));
+  assert.ok(!loudAtNight({ kind: "item" }));
+  assert.deepEqual(quietPatch(QUIET_DEFAULT, { on: false, from: "25:00", to: "06:30", tz: "Mars/Base" }), { ...QUIET_DEFAULT, on: false, to: "06:30" });
+});
+
+test("quiet hours in the engine: held back, not told later", () => {
+  let night = true;
+  const { n, out, advance } = harness({ allow: (e) => !night || loudAtNight(e) });
+  n.offer({ ...ev("q"), need: "frage" });
+  n.offer({ ...ev("f"), need: "freigabe" });
+  advance(2500);
+  assert.equal(out.length, 1);
+  assert.equal(out[0]!.id, "f");
+  night = false;
+  assert.equal(n.offer({ ...ev("q"), need: "frage" }), "dup");
 });

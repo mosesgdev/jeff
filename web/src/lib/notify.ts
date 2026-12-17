@@ -3,7 +3,20 @@
 
 export type NotifyTarget = { session?: string; item?: string };
 export type NotifyKind = "need" | "done" | "failed" | "item";
-export type Notice = { id: string; title: string; subtitle?: string; body: string; target: NotifyTarget; kinds: NotifyKind[]; count: number };
+/** What the notice offers in place: a text reply (through /answer for an open question, else /send), or
+ *  Freigeben / Ablehnen (/answer with a choice). The Mac shell (app/main.cjs) and the iPhone (Core/Push.swift)
+ *  follow actionRequest below. */
+export type NoticeAct = { session: string; reply?: "answer" | "send"; approve?: boolean };
+export type Notice = { id: string; title: string; subtitle?: string; body: string; target: NotifyTarget; kinds: NotifyKind[]; count: number; level?: "time-sensitive" | "active" | "passive"; sound?: boolean; act?: NoticeAct };
+
+/** The server call for an action taken right in the notice (the existing session endpoints). */
+export function actionRequest(act: NoticeAct, action: "reply" | "allow" | "deny", text = ""): { path: string; body: Record<string, string> } {
+  const base = `/api/sessions/${encodeURIComponent(act.session)}`;
+  if (action === "allow" || action === "deny") return { path: `${base}/answer`, body: { choice: action === "allow" ? "once" : "deny" } };
+  return { path: `${base}/${act.reply === "answer" ? "answer" : "send"}`, body: { text } };
+}
+
+export type Quiet = { on: boolean; from: string; to: string; tz: string };
 
 /** Whether the Mac shows the notice. In front, the session Alex has open is never notified, and Eingang items
  *  are not either (he sees the rail badge). Not in front (another app, hidden, minimized): everything. */
