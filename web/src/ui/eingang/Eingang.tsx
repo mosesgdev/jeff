@@ -180,7 +180,7 @@ export function Eingang(p: EingangProps) {
     pick(id);
   };
 
-  const jeffHero = <JeffAvatar k="ein" size={72} mode={p.jeffMode} style={{ display: "flex", margin: "0 0 16px" }} />;
+  const jeffHero = <JeffAvatar k="ein" size={72} mode={p.jeffMode} style={{ display: "flex", margin: "0 0 16px -9px" }} />;
   const head = (
     <h1 className="rd-eh">
       {greeting()} <span>{p.user}</span>

@@ -361,15 +361,15 @@ the icon package, one glyph per meaning. Real products keep their own logos (`Lo
 
 ### Jeff avatar
 
-**Jeff hat nie eine Kochmütze, überall das gleiche Gesicht** (Alex, 17 Dec 2026): a black head with two white
-eyes, nothing on his head, on the Mac, the web, the iPhone and every icon. The 3D Jeff (`jeffAvatar.ts`) is that
-face as a ball (it fills 82% of its box, centred, as `ios/Jeff/Design/JeffAvatar.swift`), black in light and dark
-with a faint white rim on a dark ground; it turns, looks, blinks and nods. The still `JeffStatic` (alias
-`JeffFace`) is the same face for small marks and the fallback. The icons (Mac, iOS, favicon) are rendered from
-the live figure by `scripts/app-icon.ts`. Sizes: 76/56 in the rail, 28 in threads, larger in the greeting.
-Modes: idle, work (a session runs), need (something waits for Alex), done (a short happy squint and nod when the
-count goes down). At most four figures animate at once; in a thread only the newest Jeff group is animated.
-Where a small static mark is needed (logos, 16px tiles), use `JeffStatic`/`JeffFace`.
+The approved 3D Jeff (`jeffAvatar.ts`): white hat, slim band high on the head, crown wider than the
+head, hat not tall, head opaque. Sizes: 76/56 in the rail, 28 in threads, larger in the greeting.
+Modes: idle, work (a session runs), need (something waits for Alex), done (a short hop when the count
+goes down). At most four figures animate at once; in a thread only the newest Jeff group is animated.
+**Jeff ist immer die 3D-Figur (mit weißer Mütze); kleine Stellen zeigen ein Standbild davon, nie eine eigene
+2D-Zeichnung** (Alex, 17 Dec 2026). Where a small static mark is needed (Spotlight rows, 16px tiles) and while the
+figure has not drawn, `JeffStatic` shows a picture of the figure in its resting pose, light and dark
+(`web/src/ui/jeff-still-*.png`, rendered from `jeffAvatar.ts` by `scripts/jeff-still.ts`; render it again after
+changing the figure).
 
 Cheap at rest (Alex, 17 Dec 2026; the figure used to keep the GPU busy all the time): same look, same
 springs, but at most 30 frames a second (like the iPhone), and **rest is stillness**: once the motion has died
@@ -535,7 +535,7 @@ Teilen).
 `HomeGroupView`, rules in `Core/HomeStatus.swift`): Jeff's face, the numbers line, then one card per Bereich with
 hairlines between rows, five rows and "N weitere in …" (opens the Bereich). Never a ✓ Fertig row under "braucht
 dich". Jeff is always his real face, a black circle with two white eyes (`JeffFace` still, `JeffAvatar` live,
-drawn in SwiftUI), the same face as everywhere (§7 "Jeff avatar").
+drawn in SwiftUI); the chef's hat figure is gone from the iPhone.
 
 The native app (`ios/`) follows the Buzz iOS app, not the desktop sheet layout. Tokens and fixed measures live
 only in `ios/Jeff/Design/Theme.swift`, the shared chrome in `ios/Jeff/Design/Chrome.swift`.
@@ -606,8 +606,8 @@ content (at most 560px). It hides on a click elsewhere.
 
 - **Calm:** one input line, no tabs, no dashboard. Without text: "Braucht dich" (at most 5) and "Zuletzt" (at most
   5). With text: matches in Sessions (title), Bereiche and Eingang (mail that needs Alex), best first, grouped.
-- **Rows** are the session rows of the main view: mark (Bereich swatch, Jeff's face `JeffFace`: black head, two
-  white eyes, never the hat mark, Eingang icon), title 13/500 with the Bereich after it (both cut with an ellipsis,
+- **Rows** are the session rows of the main view: mark (Bereich swatch, Jeff's still `JeffStatic`: a picture of the
+  3D figure with its white hat, Eingang icon), title 13/500 with the Bereich after it (both cut with an ellipsis,
   the Bereich first), status as icon + word in the fixed 92px column with every icon in one 16px slot ("Bereit" a
   quiet ring), time the Home list's column (`jh-time`, 72px mono, `since()`). Blue only for what waits. The selected
   row (↑/↓, pointer) is 8% ink (10% white in dark), radius 6 inside the 12px card (concentric). "Braucht dich" rows

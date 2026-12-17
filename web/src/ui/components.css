@@ -1517,26 +1517,26 @@
 .rd .rd-jav.anim > .rd-jst {
   visibility: hidden;
 }
+/* the still of the 3D figure (JeffStatic): the light picture, the dark one on a dark ground */
 .rd .rd-jst {
   display: block;
   flex: none;
 }
-/* Jeff's face is black in light and dark (DESIGN.md "Jeff avatar"); on a dark ground a faint rim keeps its edge */
-.rd.dark .rd-jst circle,
-.rd .rd-dark .rd-jst circle,
-.rd .dark .rd-jst circle {
-  stroke: rgba(255, 255, 255, 0.22);
-  stroke-width: 0.6;
+.rd .rd-jst img {
+  display: block;
+  width: 100%;
+  height: 100%;
 }
-.rd.dark .rd-jav.anim::after,
-.rd .rd-dark .rd-jav.anim::after,
-.rd .dark .rd-jav.anim::after {
-  content: "";
-  position: absolute;
-  inset: 9%;
-  border-radius: 50%;
-  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.22);
-  pointer-events: none;
+.rd .rd-jst .d,
+.rd.dark .rd-jst .l,
+.rd .rd-dark .rd-jst .l,
+.rd .dark .rd-jst .l {
+  display: none;
+}
+.rd.dark .rd-jst .d,
+.rd .rd-dark .rd-jst .d,
+.rd .dark .rd-jst .d {
+  display: block;
 }
 .rd .rd-jbd {
   position: absolute;

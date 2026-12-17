@@ -189,7 +189,7 @@ app.whenReady().then(() => {
       { role: "windowMenu" },
     ]),
   );
-  // Jeff is the app's icon (icon.png, rendered from the live figure by scripts/app-icon.ts); a packaged app uses icon.icns.
+  // Jeff is the app's icon (icon.png, made by scripts/app-icon.sh); a packaged app uses icon.icns.
   const icon = path.join(__dirname, "icon.png");
   if (process.platform === "darwin" && fs.existsSync(icon)) app.dock?.setIcon(nativeImage.createFromPath(icon));
   createWindow();
