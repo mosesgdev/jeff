@@ -1,6 +1,7 @@
 // The body of an Eingang card, per kind: what Jeff prepared, with the thread it answers.
-import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { Avatar, Button, Icon, LinkButton, type IconName } from "../ui.tsx";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { Avatar, Button, Icon, JeffStatic, LinkButton, type IconName } from "../ui.tsx";
+import { requestDraft } from "../../lib/drafts.ts";
 import { writerName, type Item, type Msg } from "./model.ts";
 import { revertFact, type LearnedFact } from "../../lib/ops.ts";
 import { readNote } from "../../lib/context.ts";
@@ -216,6 +217,38 @@ export function History({ list, one, many, showLast }: { list: Msg[]; one: strin
   );
 }
 
+/** Where Jeff's reply draft stands on a card that has none yet: one quiet line while he writes it, otherwise
+ *  "Entwurf schreiben" (after a failure with the reason). The draft itself replaces this once it is there. */
+export function DraftPending({ it, agent }: { it: Item; agent: string }) {
+  const r = it.reply;
+  const [asked, setAsked] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  // Asked: the line shows at once and stays until the server's next word on this card.
+  useEffect(() => setAsked(false), [r?.state, r?.key]);
+  if (!r || r.state === "ready" || preparedHtml(it) != null || stOf(it.id).text != null) return null;
+  if (r.state === "working" || asked)
+    return (
+      <p className="rd-dpend" role="status">
+        <JeffStatic size={16} />
+        <span className="rd-fbusy">{agent} entwirft eine Antwort …</span>
+      </p>
+    );
+  const write = () => {
+    setAsked(true);
+    setErr(null);
+    requestDraft(r.key).catch((e) => (setAsked(false), setErr(String(e?.message ?? e))));
+  };
+  const why = err ?? (r.state === "failed" ? r.error : null);
+  return (
+    <div className="rd-dpend">
+      <Button size="sm" icon="edit" onClick={write}>
+        Entwurf schreiben
+      </Button>
+      {why && <span className="rd-i4 rd-dpend-x">Ging nicht: {why}</span>}
+    </div>
+  );
+}
+
 const DraftHead = ({ who, status, jeff }: { who: string; status: string; jeff?: boolean }) => (
   <div className="rd-row" style={{ gap: 9 }}>
     <span className={"rd-av s26" + (jeff ? " j" : "")}>{who[0]}</span>
@@ -278,6 +311,7 @@ export function CardBody({ it, user, agent, status, readOnly, onOpen, onSession,
       <>
         <TopLine left={<span className="rd-el">Mail</span>} link="Original" onLink={onOpen} />
         {b.history.length > 0 && <History list={b.history} one="Mail" many="Mails" showLast />}
+        {!ro && <DraftPending it={it} agent={agent} />}
         {status && <p className="rd-i4" style={{ fontSize: 12, marginTop: 10 }}>{status}</p>}
       </>
     );
@@ -415,6 +449,7 @@ export function CardBody({ it, user, agent, status, readOnly, onOpen, onSession,
       <>
         <TopLine left={chan} link={`In ${b.network} öffnen`} onLink={onOpen} />
         <History list={b.history} one="Nachricht" many="Nachrichten" showLast />
+        {draft == null && !ro && <DraftPending it={it} agent={agent} />}
         {draft != null && (
           <div className="rd-dsep">
             <DraftHead who={user} status={status ?? "Entwurf, nicht gesendet"} />

@@ -375,3 +375,24 @@
 .rd .rd-clamp-t .rd-jt > :first-child {
   margin-top: 0;
 }
+
+/* Jeff's reply draft on its way (Cards.tsx DraftPending): where the draft will stand, under the dashed line. */
+.rd .rd-dpend {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 9px;
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px dashed var(--hair);
+  font-size: 12.5px;
+  color: var(--ink3);
+}
+.rd .rd-dpend .rd-jst {
+  flex: none;
+}
+.rd .rd-dpend-x {
+  font-size: 12px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}

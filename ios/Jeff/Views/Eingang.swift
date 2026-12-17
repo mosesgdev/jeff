@@ -132,9 +132,10 @@ struct EinCard: View {
     #endif
     return store.ein[item.id]
   }
-  /// The card's draft (edited on the Mac or rewritten by Jeff), small HTML.
+  /// The card's draft, small HTML: edited on the Mac or rewritten by Jeff, else Jeff's reply draft from the source.
   private var draft: String? {
     if let t = mark?.text, !t.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return t }
+    if let d = item.draft, !d.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return RichText.fromText(d) }
     #if DEBUG
     // Debug builds only: `JeffSteerDemo 1` (Store.steerDemo) shows a draft on the first card, on this device only.
     if Store.steerDemo, store.eingang.first?.id == item.id { return Store.demoDraft }
@@ -149,7 +150,14 @@ struct EinCard: View {
     if let at = fx.msgs.last?.at, store.clock - at > Steer.staleBusy { return false }
     return true
   }
-  private var steering: Bool { store.steerOpen == item.id && draft != nil }
+  /// The card waits for Alex's answer: Steuern is there, with or without a draft yet (it asks Jeff for one first).
+  private var steerable: Bool { draft != nil || item.reply != nil }
+  private var steering: Bool { store.steerOpen == item.id && steerable }
+  /// Jeff writes the reply draft right now (the server says so, or this phone just asked).
+  private var drafting: Bool {
+    guard draft == nil, let r = item.reply else { return false }
+    return r.state == "working" || store.drafting.contains(r.key)
+  }
 
   var body: some View {
     VStack(alignment: .leading, spacing: 0) {
@@ -186,6 +194,8 @@ struct EinCard: View {
           Text(item.preview).font(T.body).foregroundStyle(T.ink).lineLimit(6)
         }
         if let draft { DraftBlock(html: draft) }
+        else if drafting { DraftWorking() }
+        else if let r = item.reply { DraftMissing(reply: r) { Task { await store.requestDraft(r.key) } } }
         if let fx {
           let comments = fx.msgs.filter { $0.chg == nil }
           if !comments.isEmpty {
@@ -206,7 +216,7 @@ struct EinCard: View {
     .sensoryFeedback(.impact(weight: .medium), trigger: acting)
     .sheet(isPresented: $acting) {
       ActionSheet(title: item.title, tiles: (mainLabel.map { [SheetAction(icon: "arrow.up.right", label: $0, run: open)] } ?? [])
-        + (draft != nil ? [SheetAction(icon: "square.and.pencil", label: "Steuern", run: openSteer)] : []) + [
+        + (steerable ? [SheetAction(icon: "square.and.pencil", label: "Steuern", run: openSteer)] : []) + [
         SheetAction(icon: "bell", label: "Später", run: later),
         SheetAction(icon: "checkmark", label: "Erledigt", run: done),
       ])
@@ -233,11 +243,15 @@ struct EinCard: View {
     }
   }
 
-  private func openSteer() { withAnimation(.snappy(duration: 0.2)) { store.steerOpen = item.id } }
+  private func openSteer() {
+    // No draft yet: Jeff writes one first; the field opens at once and takes text, sending waits for the draft.
+    if draft == nil, let r = item.reply, !drafting { Task { await store.requestDraft(r.key) } }
+    withAnimation(.snappy(duration: 0.2)) { store.steerOpen = item.id }
+  }
 
   @ViewBuilder private var footer: some View {
     if steering {
-      SteerField(item: item, busy: busy)
+      SteerField(item: item, busy: busy, hasDraft: draft != nil)
         .padding(.horizontal, 12).padding(.vertical, 12)
         .transition(.opacity)
     } else {
@@ -254,7 +268,7 @@ struct EinCard: View {
         .buttonStyle(PillButtonStyle())
       }
       Spacer(minLength: 0)
-      if draft != nil { IconAction(icon: "square.and.pencil", label: "Steuern", run: openSteer) }
+      if steerable { IconAction(icon: "square.and.pencil", label: "Steuern", run: openSteer) }
       IconAction(icon: "bell", label: "Später (morgen 8 Uhr)", run: later)
       IconAction(icon: "checkmark", label: "Erledigt", run: done)
     }
@@ -508,6 +522,37 @@ struct SteerComment: View {
   }
 }
 
+/// While Jeff writes the card's reply draft: one quiet line where the draft will stand (his face, the shimmer).
+struct DraftWorking: View {
+  var body: some View {
+    HStack(spacing: 10) {
+      JeffAvatar(size: 22, mode: .work).frame(width: 22, height: 22)
+      Shimmer(text: "Jeff entwirft eine Antwort …")
+    }
+    .padding(.top, 4)
+    .accessibilityElement(children: .ignore)
+    .accessibilityLabel("Jeff entwirft eine Antwort")
+  }
+}
+
+/// No draft and none coming (it failed, or the card was put away before): "Entwurf schreiben" asks Jeff now.
+struct DraftMissing: View {
+  let reply: DraftReply
+  let write: () -> Void
+  var body: some View {
+    VStack(alignment: .leading, spacing: 6) {
+      Button(action: write) {
+        Label("Entwurf schreiben", systemImage: "square.and.pencil")
+      }
+      .buttonStyle(PillButtonStyle(primary: false))
+      if reply.state == "failed", let e = reply.error, !e.isEmpty {
+        Text("Ging nicht: \(e)").font(T.micro).foregroundStyle(T.ink3).fixedSize(horizontal: false, vertical: true)
+      }
+    }
+    .padding(.top, 4)
+  }
+}
+
 /// While Jeff rewrites: one quiet line in the card (the working line's face and shimmer, no spinner).
 struct SteerWorking: View {
   var body: some View {
@@ -528,13 +573,16 @@ struct SteerField: View {
   @Environment(Store.self) private var store
   let item: EinItem
   let busy: Bool
+  /// Until Jeff's draft is there, Alex can type but not send: a steer changes a draft.
+  var hasDraft = true
   @State private var raw = ""
   @FocusState private var focus: Bool
   private static let mark = "\u{200B}"
 
   private var token: Bool { !store.steerUntoken.contains(item.id) }
   private var typed: String { raw.replacingOccurrences(of: Self.mark, with: "") }
-  private var ready: Bool { !busy && !typed.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+  private var ready: Bool { !busy && hasDraft && !typed.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+  private var placeholder: String { hasDraft ? Steer.placeholder : "Jeff entwirft zuerst eine Antwort …" }
 
   var body: some View {
     HStack(alignment: .bottom, spacing: 8) {
@@ -545,13 +593,13 @@ struct SteerField: View {
           if token { Text("@Jeff").fontWeight(.semibold).foregroundStyle(T.mention) }
           ZStack(alignment: .topLeading) {
             if typed.isEmpty {
-              Text(Steer.placeholder).foregroundStyle(T.ink3).lineLimit(1).allowsHitTesting(false)
+              Text(placeholder).foregroundStyle(T.ink3).lineLimit(1).allowsHitTesting(false)
             }
             TextField("", text: $raw, axis: .vertical)
               .lineLimit(1...6)
               .focused($focus)
               .foregroundStyle(T.ink)
-              .accessibilityLabel(Steer.placeholder)
+              .accessibilityLabel(placeholder)
           }
         }
         .font(T.ui)

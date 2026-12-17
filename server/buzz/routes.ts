@@ -1,5 +1,6 @@
 // /api/buzz/*: what the pages read and the few writes they may make (always on Alex's explicit click,
 // always signed with Alex's own key; never as Jeff, see BuzzCommunity.asUser). Every list is built from the in-memory store, so reads never wait on the relay.
+import { withBuzzDraft } from "../eingang/replies.ts";
 import { route, need, HttpError } from "../core/http.ts";
 import { config } from "../core/config.ts";
 import { allCommunities, buzzStatus, community, UnsupportedMedia, type BuzzFile } from "./index.ts";
@@ -70,7 +71,8 @@ export function buzzRoutes() {
   });
   route("GET", "/api/buzz/status", () => buzzStatus());
   // What waits for Alex: his DMs and the channel messages that @-mention him (read with his own key).
-  route("GET", "/api/buzz/inbox", () => allCommunities().flatMap((c) => c.inbox()));
+  // Each entry that needs an answer carries Jeff's reply draft (`draft`, `reply`; server/eingang/replies.ts).
+  route("GET", "/api/buzz/inbox", () => allCommunities().flatMap((c) => c.inbox().map(withBuzzDraft)));
 
   route("GET", "/api/buzz/channels", () =>
     allCommunities().map((c) => ({

@@ -175,6 +175,14 @@ final class Store {
     case "session.removed": if let v = try? JSONDecoder().decode(Gone.self, from: e.data) { sessions.removeAll { $0.id == v.id } }
     case "mail.changed":
       if let m = try? await API.get("/api/mail/eingang", as: MailEingang.self) { mail = m.items; quiet = m.quiet ?? 0 }
+    case "eingang.draft":
+      // A card's reply draft moved (Jeff started, finished or failed): Buzz and mail carry it (WhatsApp comes as wa.chats).
+      struct D: Decodable { let key: String }
+      let key = (try? JSONDecoder().decode(D.self, from: e.data))?.key ?? ""
+      if key.hasPrefix("mail:"), let m = try? await API.get("/api/mail/eingang", as: MailEingang.self) { mail = m.items; quiet = m.quiet ?? 0 }
+      if key.hasPrefix("buzz:") { buzzInbox = (try? await API.get("/api/buzz/inbox", as: [BuzzInboxEntry].self)) ?? buzzInbox }
+      if key.hasPrefix("wa:") { wa = (try? await API.get("/api/wa/chats", as: WaState.self))?.chats ?? wa }
+      drafting.remove(key)
     case "eingang.changed":
       marks = (try? await API.get("/api/eingang/state", as: EingangState.self)) ?? marks
       ein = (try? await API.get("/api/eingang/state", as: EinState.self))?.items ?? ein
@@ -265,6 +273,21 @@ final class Store {
   var steerOpen: String?
   /// Sends from this phone that wait for Jeff.
   var steering: Set<String> = []
+  /// Draft keys this phone asked Jeff for ("Entwurf schreiben", or Steuern on a card without a draft), until the
+  /// server's next word on them.
+  var drafting: Set<String> = []
+
+  /// Jeff writes the card's reply draft now (server/eingang/replies.ts), also after a failure. Text only.
+  func requestDraft(_ key: String) async {
+    guard !drafting.contains(key) else { return }
+    drafting.insert(key)
+    do {
+      try await API.post("/api/eingang/draft", json: try JSONSerialization.data(withJSONObject: ["key": key]))
+    } catch {
+      drafting.remove(key)
+      self.error = "Entwurf ging nicht: \(error.localizedDescription)"
+    }
+  }
 
   #if DEBUG
   /// Debug builds only, `JeffSteerDemo 1`: the first card shows a draft and Steuern runs on this device only
@@ -315,10 +338,12 @@ final class Store {
     steerText[it.id] = nil
     steerUntoken.remove(it.id)
     steerOpen = nil
+    // The card's draft: Alex's or Jeff's edit in the item's state, else Jeff's reply draft from the source.
+    let source = it.draft.map(RichText.fromText)
     var draft: String?
     var chat: String?
     let wrote = await editItem(it.id) { v in
-      draft = v["text"] as? String
+      draft = v["text"] as? String ?? source
       var fx = v["fx"] as? [String: Any] ?? ["msgs": [Any](), "ch": [Any]()]
       chat = fx["chat"] as? String
       fx["msgs"] = (fx["msgs"] as? [Any] ?? []) + [["r": "u", "t": t, "at": Date().timeIntervalSince1970 * 1000, "steer": true] as [String: Any]]
@@ -339,7 +364,7 @@ final class Store {
       if fx["chat"] as? String == nil, let c = answer?.chat { fx["chat"] = c }
       let at = Date().timeIntervalSince1970 * 1000
       if let out = answer?.text {
-        let cur = v["text"] as? String
+        let cur = v["text"] as? String ?? source
         let r = Steer.read(out, hasDraft: cur != nil)
         if let d = r.draft {
           let after = RichText.fromMarkdown(d)  // like the Mac: the new text is plain, not tinted for good
