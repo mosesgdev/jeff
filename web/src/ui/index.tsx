@@ -429,7 +429,8 @@ function Frame({ ws }: { ws: JeffConfig }) {
     const kindsOf = new Map<string, Notice["kinds"]>();
     const off = onLive("notify", (e) => {
       const n = e.notice as Notice;
-      if (!n || !shouldShow(n, { focused: document.visibilityState === "visible" && document.hasFocus(), openSession: here.current.session ?? null })) return;
+      // A test notice (POST /api/notify/test) shows even in front: it is how macOS first asks for permission.
+      if (!n || (!e.test && !shouldShow(n, { focused: document.visibilityState === "visible" && document.hasFocus(), openSession: here.current.session ?? null }))) return;
       kindsOf.set(JSON.stringify(n.target), n.kinds);
       void sh.notify(n.title, n.body, { subtitle: n.subtitle, target: n.target, id: n.id, sound: n.sound, act: n.act });
     });
