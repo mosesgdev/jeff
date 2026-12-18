@@ -1,0 +1,45 @@
+{
+  "name": "Jeff",
+  "files": {
+    "include": [
+      "design",
+      "index.elyx",
+      "web/src"
+    ]
+  },
+  "assets": {
+    "include": [
+      "design/images"
+    ]
+  },
+  "fonts": {
+    "include": [
+      "design/fonts"
+    ]
+  },
+  "canvasColor": {
+    "file": "design/tokens/colors.elyx",
+    "token": "colors.ground"
+  },
+  "color": {
+    "space": "sRGB",
+    "depth": "RGBA8",
+    "encoding": "hex"
+  },
+  "defaults": {
+    "text": {
+      "font": {
+        "family": "Inter",
+        "style": "Regular"
+      },
+      "fontSize": 13,
+      "fontWeight": 400
+    }
+  },
+  "code": {
+    "include": [
+      "web/src/ui",
+      "web/src/ui/views"
+    ]
+  }
+}

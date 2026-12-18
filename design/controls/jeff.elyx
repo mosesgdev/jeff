@@ -1,0 +1,25 @@
+import "web/src/ui/jeff-still-light.png" as stillLight
+import "web/src/ui/jeff-still-dark.png" as stillDark
+
+// Jeff is always the 3D figure with the white hat (DESIGN.md "Jeff avatar"). In a design he is its still
+// (web/src/ui/jeff-still-*.png, rendered from jeffAvatar.ts by scripts/jeff-still.ts): never draw him anew.
+// The dark variants switch in by themselves on a dark canvas (@context appearance=dark).
+file {}
+
+// The rail (76 open, 44 collapsed), the greeting, a thread (28), the side column's team (20), small tiles (16).
+@variants(jeffDark)
+export jeff = frame {
+  left: 0px,
+  top: 0px,
+  width: 76px,
+  height: 76px,
+  fill: {image: {ref: stillLight, sizing: .fit}},
+  doc: "Jeff's still, light. Size it per place: 76 rail, 28 thread, 20 team, 16 tile."
+}
+
+@context(appearance=dark)
+export jeffDark = frame : jeff {
+  left: 96px,
+  top: 0px,
+  fill: {image: {ref: stillDark, sizing: .fit}}
+}

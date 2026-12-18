@@ -69,13 +69,13 @@ const CEN=new Float64Array(PF.length*3);
 
 function build(S,W,big,wt,work){
   Wc=W;SCc=W*.39;CXc=W/2;CYc=W*.455;pose(S);
-  const ow=big?.035:.06;
+  const ow=big? .035:.06;
   // head
   ZB=0;let v=V_HEAD;
   for(let i=0;i<HD.length;i++){const r=HD[i].r,y=HD[i].y;for(let j=0;j<SG;j++){head(r*RCOS[j],y,r*RSIN[j],false);emit(v++);}}
   // eyes
   v=V_EYES;
-  for(let s=-1;s<=1;s+=2){const th0=Math.PI/2-s*.36-S.gx*.32,el0=-.1+S.gy*(S.gy>0?.08:.14),ea=big?.065:.1,eb=.16*Math.max(S.open,.02)+ea,ce=Math.cos(el0);
+  for(let s=-1;s<=1;s+=2){const th0=Math.PI/2-s*.36-S.gx*.32,el0=-.1+S.gy*(S.gy>0? .08:.14),ea=big? .065:.1,eb=.16*Math.max(S.open,.02)+ea,ce=Math.cos(el0);
     for(let n=0;n<220;n++){const yy=EYY[n],q4=EQ4[n],el=el0+eb*yy/HR,th=th0-ea*q4*ENX[n]/HR/ce,R=HR+.04*ENZ[n]*q4;
       head(R*Math.cos(el)*Math.cos(th),RC+R*Math.sin(el),R*Math.cos(el)*Math.sin(th),false);emit(v++);}}
   // hat, then its outline hull (pushed back by .9)
@@ -135,7 +135,7 @@ function brain(o){const T=o.T,V=o.V,t=o.t,mode=o.mode;
   if(mode==='done'&&t>o.doneEnd)setMode(o,'idle');
   if(mode==='work'){T.yaw=.65*Math.sin(t*2.2);T.pitch=.1*Math.sin(t*4.4);T.sq=.04*Math.sin(t*6.5);T.roll=0;T.gx=.6*Math.sin(t*2.2+.5);T.gy=0;}
   // "braucht dich": a nod every 2.4 s, standing still in between
-  else if(mode==='need'){T.yaw=.5;T.roll=.07;T.gx=.5;T.gy=.8;T.sq=0;const ph=t%NOD;T.pitch=ph<.18?.14:-.26;}
+  else if(mode==='need'){T.yaw=.5;T.roll=.07;T.gx=.5;T.gy=.8;T.sq=0;const ph=t%NOD;T.pitch=ph<.18? .14:-.26;}
   else if(mode==='done'){T.pitch=0;T.gx=0;T.gy=.3;T.sq=0;T.roll=-.08;}
   // idle: looks around now and then; between looks it rests (no breathing, so it can stand still)
   else{T.sq=0;if(t>o.nextAct){const seq=[[.6,0,0,.5,0],[-.5,0,0,-.5,0],[.15,-.24,.04,0,.8],[.2,0,0,0,0],[.45,.12,-.05,.4,-.6],[.2,0,0,0,0]];const a=seq[o.step++%seq.length];T.yaw=a[0];T.pitch=a[1];T.roll=a[2];T.gx=a[3];T.gy=a[4];o.nextAct=t+LOOK+Math.random()*LOOKR;}}

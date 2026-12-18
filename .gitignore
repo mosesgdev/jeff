@@ -14,3 +14,4 @@ deploy/local.env
 # Area/community logos are local: only Jeff's own avatar is in the repo
 web/public/brand/*
 !web/public/brand/jeff.png
+/elyx_deps/

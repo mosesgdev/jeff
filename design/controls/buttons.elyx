@@ -1,0 +1,148 @@
+import "design/tokens/colors.elyx" as colors
+import "design/tokens/radius.elyx" as radius
+import "design/tokens/spacing.elyx" as spacing
+import "design/icons/plus.svg" as plusIcon
+import "design/icons/mic.svg" as micIcon
+import "design/icons/up.svg" as upIcon
+import "design/icons/wave.svg" as waveIcon
+import "design/icons/down.svg" as downIcon
+import "design/icons/folder.svg" as folderIcon
+import "design/icons/brain.svg" as brainIcon
+import "design/icons/left.svg" as leftIcon
+import "design/icons/check.svg" as checkIcon
+import "design/icons/term.svg" as termIcon
+
+// Buttons (ui.tsx Button, IconButton; composer controls in components.css .rd-ib, .rd-mic, .rd-send, views.css
+// .rd-hpick). Primary actions are ink, never blue. Every control is 30 high in the composer, hit area >= 28.
+file {}
+
+// ---- IconButton (.rd-ib): 28px, radius 8, glyph 14 in --ink3 ----------------------------------------------------
+
+export iconButton = frame {
+  left: 0px,
+  top: 0px,
+  width: 28px,
+  height: 28px,
+  layout: {stack: {justify-content: .center, align-items: .center}},
+  corner-radius: radius.radius.ctl,
+  children: [glyph],
+  doc: "Always with a label (tooltip and aria). The terminal icon from the session header here.",
+
+  glyph = asset {width: 14px, height: 14px, contents: termIcon, fill: colors.colors.ink3}
+}
+
+// ---- Round composer control (.rd-ib.round, .rd-mic): 30px circle, glyph 14 --ink2 -------------------------------
+
+@variants(micButton, liveButton)
+export roundButton = frame {
+  left: 48px,
+  top: 0px,
+  width: 30px,
+  height: 30px,
+  layout: {stack: {justify-content: .center, align-items: .center}},
+  corner-radius: radius.radius.full,
+  children: [glyph],
+  doc: "+ (attach). Variants: mic (voice input), live (the wave).",
+
+  glyph = asset {width: 14px, height: 14px, contents: plusIcon, fill: colors.colors.ink2}
+}
+
+export micButton = frame : roundButton {
+  left: 88px,
+  top: 0px,
+  glyph {contents: micIcon}
+}
+
+export liveButton = frame : roundButton {
+  left: 128px,
+  top: 0px,
+  glyph {width: 15px, height: 15px, contents: waveIcon}
+}
+
+// ---- Send (.rd-send): full --ink when there is something to send; a faint disc with an --ink4 arrow otherwise --------
+
+@variants(sendButtonReady)
+export sendButton = frame {
+  left: 168px,
+  top: 0px,
+  width: 30px,
+  height: 30px,
+  layout: {stack: {justify-content: .center, align-items: .center}},
+  corner-radius: radius.radius.full,
+  fill: opacity(colors.colors.ink, 7%),
+  children: [glyph],
+  doc: "Empty field: faint disc, not clickable. Variant: ready (ink disc).",
+
+  glyph = asset {width: 14px, height: 14px, contents: upIcon, fill: colors.colors.ink4}
+}
+
+export sendButtonReady = frame : sendButton {
+  left: 208px,
+  top: 0px,
+  fill[0].color: colors.colors.prim,
+  glyph {fill: colors.colors.primi}
+}
+
+// ---- Picker pill (.rd-hpick): one button, 12px --ink2 on 6% ink, 8px sides, icon + label + chevron 6px apart -------
+
+@variants(projectPicker, modelPickerCompact)
+export picker = frame {
+  left: 0px,
+  top: 48px,
+  height: 30px,
+  layout: {stack: {align-items: .center, item-gap: 6px}},
+  padding: [0px, 8px],
+  corner-radius: radius.radius.full,
+  fill: opacity(colors.colors.ink, 6%),
+  children: [glyph, label, chevron],
+  doc: "The model pill (Hermes / T3). Variants: project pill, model pill reduced to icon + chevron.",
+
+  glyph = asset {width: 13px, height: 13px, contents: brainIcon, fill: colors.colors.ink2}
+  label = text {contents: "Hermes", fill: colors.colors.ink2, font-size: 12, line-height: 1.5, letter-spacing: -1.2%}
+  chevron = asset {width: 11px, height: 11px, contents: downIcon, fill: colors.colors.ink2}
+}
+
+export projectPicker = frame : picker {
+  left: 112px,
+  top: 48px,
+  glyph {contents: folderIcon}
+  label {contents: "Ohne Projekt"}
+}
+
+export modelPickerCompact = frame : picker {
+  left: 256px,
+  top: 48px,
+  overrides: [remove(picker.label)]
+}
+
+// ---- Quiet button (.rd-btn.q): 30 high, radius 8, 13/500 --ink2, icon 14 ---------------------------------------
+
+export quietButton = frame {
+  left: 0px,
+  top: 96px,
+  height: 30px,
+  layout: {stack: {justify-content: .center, align-items: .center, item-gap: 6px}},
+  padding: [0px, 12px, 0px, 10px],
+  corner-radius: radius.radius.ctl,
+  children: [glyph, label],
+  doc: "Abbrechen, Erledigt, Zusammenfassen: a text action without a surface.",
+
+  glyph = asset {width: 14px, height: 14px, contents: checkIcon, fill: colors.colors.ink2}
+  label = text {contents: "Erledigt", fill: colors.colors.ink2, font-size: 13, font-style: "Medium", line-height: 1.5, letter-spacing: -1.1%}
+}
+
+// ---- Back (.rd-back): arrow + swatch + Bereich name, one level up (DESIGN.md "Navigation") ------------------------
+
+export backButton = frame {
+  left: 120px,
+  top: 96px,
+  height: 30px,
+  layout: {stack: {align-items: .center, item-gap: 6px}},
+  padding: [5px, 8px, 5px, 4px],
+  corner-radius: radius.radius.ctl,
+  children: [arrow, mark, label],
+
+  arrow = asset {width: 14px, height: 14px, contents: leftIcon, fill: colors.colors.ink3}
+  mark = frame {width: 10px, height: 10px, corner-radius: 3px, fill: colors.area.area-1}
+  label = text {contents: "immoautomation", fill: colors.colors.ink3, font-size: 13, line-height: 1.5, letter-spacing: -1.1%}
+}

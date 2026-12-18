@@ -10,6 +10,10 @@ looks and moves.
 3. The in-app **Bauteile** page (user menu): every component in every state, light and dark.
 4. The approved mockup `design/redesign/jeff-app-mockup.html` v16 (layout and behaviour reference).
 
+**Elyx (design files):** the repo root is an Elyx project (`elyx.json`, `design/`, see `design/README.md`). Its tokens
+in `design/tokens/` are generated from `web/src/ui/tokens.css` by `node scripts/elyx-tokens.ts`; `tokens.css` stays the
+one source, so run the script after changing it. Elyx screens place the real components from `web/src/ui/`.
+
 If you need a value that is not a token, or a component that is not in `ui.tsx`, add it there and to
 Bauteile first, then use it. Never inline a colour, radius, size or shadow in a feature.
 

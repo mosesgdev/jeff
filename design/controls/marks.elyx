@@ -1,0 +1,157 @@
+import "design/tokens/colors.elyx" as colors
+import "design/tokens/radius.elyx" as radius
+import "design/tokens/typography.elyx" as typography
+
+// Small marks: the Bereich swatch (identity, never state), dots, and the quiet badges in rows
+// (ui.tsx Swatch, Dot, Kbd; views.css .jh-t3, .rd-t3b, .rd-btw-tag, .nl-fold, .rd-mt-tag).
+file {}
+
+// ---- Bereich swatch (.rd-swq): its colour block, radius 5; a logo replaces it when the Bereich has one ------------
+
+@variants(swatchTitle, swatchSmall, swatchNeed)
+export swatch = frame {
+  left: 0px,
+  top: 0px,
+  width: 16px,
+  height: 16px,
+  fill: colors.area.area-1,
+  corner-radius: 5px,
+  doc: "16px in rows and the rail. Variants: 14 (page title), 10 (back button, radius 3), with the blue 'needs you' dot (rail)."
+}
+
+export swatchTitle = frame : swatch {left: 32px, top: 0px, width: 14px, height: 14px}
+
+export swatchSmall = frame : swatch {left: 64px, top: 0px, width: 10px, height: 10px, corner-radius: 3px}
+
+// In the rail: a 6px blue dot at the top right, ringed in the pill's colour (.rd-rdot).
+export swatchNeed = frame : swatch {
+  left: 96px,
+  top: 0px,
+  overrides: [insert(needDot)],
+
+  needDot = shape {
+    left: 13px,
+    top: -3px,
+    width: 6px,
+    height: 6px,
+    type: .ellipse,
+    fill: colors.colors.blue,
+    border: {color: colors.colors.raise, width: 2px, position: .outside}
+  }
+}
+
+// ---- Dot (.rd-dot): 7px; green = connected / cron on, blue = needs you, red = failed -----------------------------
+
+@variants(dotBlue, dotRed, dotGrey)
+export dot = shape {left: 0px, top: 40px, width: 7px, height: 7px, type: .ellipse, fill: colors.colors.green}
+
+export dotBlue = shape : dot {left: 16px, top: 40px, fill: colors.colors.blue}
+
+export dotRed = shape : dot {left: 32px, top: 40px, fill: colors.colors.red}
+
+export dotGrey = shape : dot {left: 48px, top: 40px, fill: colors.colors.ink4}
+
+// ---- Shortcut hint (.rd-kbd): mono 10/500 --ink4 in a 1px inset ring -----------------------------------------
+
+export kbd = frame {
+  left: 0px,
+  top: 64px,
+  height: 14px,
+  layout: {stack: {align-items: .center}},
+  padding: [0px, 4px],
+  corner-radius: 4px,
+  border: {color: colors.colors.hair, width: 1px, position: .inside},
+  children: [label],
+
+  label = text {contents: "⌘J", fill: colors.colors.ink4, font-family: typography.fontFamily.mono, font-size: 10, font-style: "Medium"}
+}
+
+// ---- T3 mark in Jeff's main view (.jh-kid .jh-t3): mono 10/600 --ink2 on --soft, radius 4 -------------------------
+
+export t3Mark = frame {
+  left: 48px,
+  top: 64px,
+  height: 16px,
+  layout: {stack: {align-items: .center}},
+  padding: [0px, 4px],
+  corner-radius: 4px,
+  fill: colors.colors.soft,
+  children: [label],
+
+  label = text {
+    contents: "T3",
+    fill: colors.colors.ink2,
+    font-family: typography.fontFamily.mono,
+    font-size: 10,
+    font-style: "SemiBold",
+    line-height: 1.6,
+    letter-spacing: -1.4%
+  }
+}
+
+// ---- T3 badge in list rows (.rd-t3b): mono 10.5/500 --ink2, 1px ring, radius 5, in the 30px --col-t3 slot ----------
+
+export t3Badge = frame {
+  left: 96px,
+  top: 64px,
+  height: 17px,
+  layout: {stack: {align-items: .center}},
+  padding: [0px, 5px],
+  corner-radius: 5px,
+  border: {color: colors.colors.hair, width: 1px, position: .outside},
+  children: [label],
+
+  label = text {
+    contents: "T3",
+    fill: colors.colors.ink2,
+    font-family: typography.fontFamily.mono,
+    font-size: 10.5,
+    font-style: "Medium",
+    line-height: 1.5
+  }
+}
+
+// ---- btw (a side question, DESIGN.md "btw einheitlich"): mono 11 --ink3 on --soft, radius 5 ---------------------
+
+export btwTag = frame {
+  left: 144px,
+  top: 64px,
+  height: 19px,
+  layout: {stack: {align-items: .center}},
+  padding: [1px, 6px],
+  corner-radius: 5px,
+  fill: colors.colors.soft,
+  children: [label],
+
+  label = text {contents: "btw", fill: colors.colors.ink3, font-family: typography.fontFamily.mono, font-size: 11, line-height: 1.5}
+}
+
+// ---- "+2" folded children at a narrow-list row (.nl-fold): 11/500 --ink2 on --soft, radius 6 ---------------------
+
+export countPill = frame {
+  left: 192px,
+  top: 64px,
+  width: 28px,
+  height: 24px,
+  layout: {stack: {justify-content: .center, align-items: .center}},
+  corner-radius: 6px,
+  fill: colors.colors.soft,
+  children: [label],
+
+  label = text {contents: "+2", fill: colors.colors.ink2, font-size: 11, font-style: "Medium", letter-spacing: -1.3%}
+}
+
+// ---- Meeting tag (.rd-mt-tag): 11/500 --ink2 on --soft, radius 6, 22 high -----------------------------------------
+
+export meetingTag = frame {
+  left: 240px,
+  top: 64px,
+  height: 22px,
+  layout: {stack: {align-items: .center}},
+  padding: [0px, 8px],
+  corner-radius: radius.radius.tile,
+  fill: colors.colors.soft,
+  children: [label],
+
+  label = text {contents: "Team", fill: colors.colors.ink2, font-size: 11, font-style: "Medium", letter-spacing: -1.3%}
+}
