@@ -62,3 +62,24 @@ test("the report names the open question and its options", () => {
   assert.match(text, /Frage: Migration anwenden\? \(Optionen: Ja, Nein\)/);
   assert.match(text, /von der Jeff-App, nicht von Alex/);
 });
+
+test("a rate-limit failure the agent moved to team-make: the parent gets the short note, not 'hängt fest'", async () => {
+  sent.length = 0;
+  setParent("t3-mac~c1", "hermes~p1");
+  _testReport("t3-mac", "c1", { state: "running" });
+  await wait();
+  sent.length = 0;
+  const at = Date.now();
+  _testReport("t3-mac", "c1", { state: "failed", preview: "Claude API rate limit reached. Try again later.", fallback: { at, text: "Rate-Limit auf team-immo: auf team-make umgestellt und fortgesetzt." } });
+  _testReport("t3-mac", "c1", { state: "running", fallback: { at, text: "Rate-Limit auf team-immo: auf team-make umgestellt und fortgesetzt." } });
+  await wait();
+  assert.equal(sent.length, 1);
+  assert.match(sent[0].text, /auf team-make umgestellt/);
+  assert.doesNotMatch(sent[0].text, /hängt fest/);
+  // team-make at the limit too: the agent drops the note, the failure reports honestly.
+  sent.length = 0;
+  _testReport("t3-mac", "c1", { state: "failed", preview: "Claude API rate limit reached. Try again later.", fallback: undefined });
+  await wait();
+  assert.equal(sent.length, 1);
+  assert.match(sent[0].text, /hängt fest/);
+});

@@ -114,6 +114,7 @@ function update(harness: string, native: string, patch: Partial<SessionRecord> &
     else rest.titleSource = src;
   }
   const before = s.state;
+  const movedBefore = s.fallback?.at;
   const now = Date.now();
   // Alex opens a closed session again by writing to it or with "Wieder öffnen" (both clear closedAt).
   if (rest.state && rest.state !== "done" && s.closedAt && !("closedAt" in rest)) rest.closedAt = undefined;
@@ -139,6 +140,9 @@ function update(harness: string, native: string, patch: Partial<SessionRecord> &
   void lastAnswer; // never posted anywhere: sessions are private (see top of file)
   // A child (a T3 run an orchestrator started) reports a new answer, question or failure to its parent.
   if (file.value.sessions[id].parent && rest.stateAt) reportToParent(id);
+  // Moved to another account after a rate limit (agent/fallback.ts): the parent hears that, once, in short.
+  const moved = file.value.sessions[id].fallback;
+  if (moved && moved.at !== movedBefore && file.value.sessions[id].parent) noteToParent(id, moved.text);
 }
 
 /* ---------- Child → parent ----------
@@ -166,6 +170,16 @@ export function reportText(child: SessionRecord): string {
     .join("\n");
 }
 
+/** A short line to the parent (no review request): the child goes on by itself. */
+function noteToParent(id: string, text: string) {
+  const child = file.value.sessions[id];
+  const parent = child?.parent ? file.value.sessions[child.parent] : undefined;
+  const h = parent && harnesses.get(parent.harness);
+  if (!child || !parent || !h || child.side || child.branch) return;
+  const msg = `[Hinweis aus Unter-Session] ${child.harness.startsWith("t3") ? "T3" : "Hermes"} „${child.title}“: ${text}\nSession-Id: ${child.id}. Nichts zu tun; die nächste Rückmeldung kommt von selbst. Diese Nachricht kommt von der Jeff-App, nicht von Alex.`;
+  h.send(parent.native, msg, parent.area).catch((e: Error) => console.warn(`[sessions] note ${id} → ${parent.id} failed: ${e.message}`));
+}
+
 function reportToParent(id: string) {
   const s = file.value.sessions[id];
   if (!s?.parent || s.side || s.branch || !STATE_WORD[s.state]) return;
@@ -176,6 +190,8 @@ function reportToParent(id: string) {
     const child = file.value.sessions[id];
     // Moved on meanwhile (a newer state reports itself), or the child is gone.
     if (!child?.parent || (child.stateAt ?? child.updatedAt) !== key || !STATE_WORD[child.state]) return;
+    // A rate-limit failure the agent moved to another account: its note went instead (noteToParent).
+    if (child.state === "failed" && child.fallback) return;
     const parent = file.value.sessions[child.parent];
     const h = parent && harnesses.get(parent.harness);
     if (!parent || !h) return console.warn(`[sessions] ${id}: parent ${child.parent} unknown, report skipped`);

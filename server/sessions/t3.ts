@@ -99,7 +99,7 @@ export class T3Harness implements Harness {
     if (!this.update) return;
     const r = await fetch(this.base(), { headers: this.headers(), signal: AbortSignal.timeout(20_000) }).catch(() => null);
     if (!r?.ok) return;
-    const d = (await r.json()) as { sessions: { id: string; state: string; preview?: string; title?: string; updatedAt?: number; project?: { path: string } | null; pending?: { request: string; kind: "approval" | "question" | "secret" } | null; parent?: string; side?: boolean; settled?: boolean }[] };
+    const d = (await r.json()) as { sessions: { id: string; state: string; preview?: string; title?: string; updatedAt?: number; project?: { path: string } | null; pending?: { request: string; kind: "approval" | "question" | "secret" } | null; parent?: string; side?: boolean; settled?: boolean; fallback?: { at: number; text: string } }[] };
     for (const s of d.sessions) {
       const state = inJeff(STATES.has(s.state as SessionState) ? (s.state as SessionState) : "idle");
       if (!this.known.has(s.id)) {
@@ -127,7 +127,7 @@ export class T3Harness implements Harness {
         void this.digest(s.id);
       }
       // The list only carries a shortened last line.
-      const patch = { state, ...(renamed ? { title: own, titleSource: "llm" } : {}), where: whereOf(s.project?.path), ...(s.side && s.parent ? { parent: `${this.id}~${s.parent}`, side: true } : {}), ...(s.settled ? { settled: true } : {}), ...(s.updatedAt ? { activeAt: s.updatedAt } : {}), ...(s.preview ? { preview: s.preview.slice(0, 200) } : {}), ...(state === "replied" && s.preview ? { lastAnswer: s.preview } : {}) } as Partial<SessionRecord>;
+      const patch = { state, ...(renamed ? { title: own, titleSource: "llm" } : {}), where: whereOf(s.project?.path), ...(s.side && s.parent ? { parent: `${this.id}~${s.parent}`, side: true } : {}), ...(s.settled ? { settled: true } : {}), ...(s.updatedAt ? { activeAt: s.updatedAt } : {}), ...(s.preview ? { preview: s.preview.slice(0, 200) } : {}), ...(state === "replied" && s.preview ? { lastAnswer: s.preview } : {}), fallback: s.fallback ?? undefined } as Partial<SessionRecord>;
       // T3 sends its whole list on every change anywhere: only a thread whose line differs goes on. An
       // unchanged line still goes once a minute, so a record Jeff changed meanwhile (markRunning) settles
       // back to what T3 says; update() drops it when nothing differs.

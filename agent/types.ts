@@ -43,6 +43,11 @@ export interface SessionSummary {
   settled?: boolean;
   /** Number of sub-sessions (subagents) that are working right now. */
   children?: number;
+  /** A failed session: why (T3's error, its class and code), which run failed and on which provider. */
+  failure?: { error?: string; cls?: string; code?: string; run?: string; runStartedAt?: number; at: number; provider?: string };
+  /** The agent moved it to another account after a rate limit and resumed it (agent/fallback.ts): what the
+   *  session that started it hears instead of "hängt fest". */
+  fallback?: { at: number; text: string };
 }
 
 /** One question an agent asks, with the choices it offers (free text is always allowed). */

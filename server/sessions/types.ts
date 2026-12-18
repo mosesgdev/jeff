@@ -44,6 +44,9 @@ export type SessionRecord = {
   where?: string;
   /** When the agent itself last did something (T3's own time). `updatedAt` moves with every refresh. */
   activeAt?: number;
+  /** T3: moved to another Claude account after a rate limit and resumed (agent/fallback.ts). Its parent hears
+   *  this short note once instead of "hängt fest". */
+  fallback?: { at: number; text: string } | null;
   /** T3: one quiet status line for the card (its PR and checks, else its branch). */
   note?: string | null;
   /** Hermes: background workers running for it right now (server/sessions/workers.ts). */

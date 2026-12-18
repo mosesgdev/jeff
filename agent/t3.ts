@@ -313,6 +313,19 @@ export function t3Adapter(opts: T3Options = {}): SessionAdapter {
       ...(t.lineage?.sideChat && t.lineage.parentThreadId ? { parent: sessionId(id, t.lineage.parentThreadId), side: true } : {}),
       ...(t.settledOverride === "settled" || (t.settledOverride !== "active" && t.settledAt) ? { settled: true } : {}),
       children: children || undefined,
+      ...(state === "failed"
+        ? {
+            failure: {
+              error: t.lastError ? short(String(t.lastError)) : undefined,
+              cls: t.lastErrorClass ?? undefined,
+              code: t.lastErrorCode ?? undefined,
+              run: t.latestRunId ?? undefined,
+              runStartedAt: ms(t.latestRunStartedAt) || undefined,
+              at: ms(t.latestRunCompletedAt) || ms(t.updatedAt),
+              provider: t.modelSelection?.instanceId ?? t.providerInstanceId ?? undefined,
+            },
+          }
+        : {}),
     };
   }
 

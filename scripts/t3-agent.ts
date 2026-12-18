@@ -14,6 +14,8 @@
 //   POST /sessions/upload?name  raw bytes of a file attached in Jeff -> { path } under ~/.t3/userdata/attachments/jeff
 //   GET  /sessions/digest?id  what an Eingang card says: T3's last words and its open question with choices
 //   GET  /sessions/file?path  a file a thread shows (T3 attachments, screenshots, documents for the viewer)
+//
+// A thread it started that fails on team-immo's rate limit is moved to team-make and resumed once (agent/fallback.ts).
 //   WS   /term?id             a login shell on this MacBook in the thread's working folder (server/term/pty.ts)
 //
 // Port 4322 is Jeff's own (4321 stays free for an older agent).
@@ -27,6 +29,7 @@ import { WebSocketServer } from "ws";
 import { serveSessions, type VaultCopy } from "../agent/http.ts";
 import { serveTerminal } from "../server/term/pty.ts";
 import { t3Adapter } from "../agent/t3.ts";
+import { Fallback, withFallback } from "../agent/fallback.ts";
 import { sessionId, splitId, type SessionItem } from "../agent/types.ts";
 
 const PORT = Number(process.env.JEFF_T3_AGENT_PORT ?? 4322);
@@ -94,7 +97,15 @@ function vault(copy: VaultCopy, answer: { secret: string } | { values: Record<st
   });
 }
 
-const api = { adapters: [t3], vault };
+// Rate limit on team-immo: switch the provider wrapper to team-make and resume the thread once (agent/fallback.ts).
+const fallback = new Fallback({ flag: join(homedir(), ".t3-immo-fallback"), state: join(DIR, "fallback.json"), provider: PROVIDER, log });
+const guarded = withFallback(t3, fallback, log);
+fallback.expire();
+// Besides every list change: a failure seen while the socket was down, and the 5-h expiry while all is quiet.
+setTimeout(() => void guarded.check(), 10_000).unref();
+setInterval(() => void guarded.check(), 5 * 60_000).unref();
+
+const api = { adapters: [guarded.adapter], vault };
 
 // ---- start ----
 async function start(b: { folder?: string; worktree?: string; title?: string; prompt?: string }) {
@@ -103,11 +114,13 @@ async function start(b: { folder?: string; worktree?: string; title?: string; pr
   if (!b.folder || !existsSync(b.folder)) throw new Error(`Ordner nicht gefunden: ${b.folder}`);
   if (!b.prompt?.trim()) throw new Error("Ohne Auftrag startet keine T3-Session");
   const title = (b.title || b.prompt.split("\n").find((l) => l.trim()) || "Jeff").slice(0, 80);
+  fallback.expire();
   const prompt = `${b.prompt}\n\n---\nStarted from the Jeff app. Alex reads this thread there and answers there; end each run with a short result or one clear question.`;
   const out = await run(T3, ["thread", "start", b.folder, "-", ...(b.worktree ? ["--worktree", b.worktree] : []), "--title", title, "--provider", PROVIDER, "--model", MODEL, "--json"], { input: prompt, timeout: 180_000 });
   const d = JSON.parse(out.slice(Math.max(0, out.indexOf("{"))));
   const native = d.threadId ?? d.thread?.threadId ?? d.id;
   if (!native) throw new Error("T3 hat keine Thread-Id zurückgegeben");
+  fallback.markStarted(native);
   log("started", native, b.folder, b.worktree ?? "");
   return { id: sessionId("t3", native), link: d.link ?? d.thread?.link ?? null };
 }
