@@ -9,7 +9,9 @@ Screens place the app's **real React components** as Elyx code components, with 
 
 - `web/src/elyx/Root.tsx` – the render root (`package.json` → `elyx.root`): loads `tokens.css`, `components.css`, …,
   wraps in `.rd` (dark: `.rd-dark`), answers `fetch` from `fixture.json`, German dates in Europe/Berlin.
-- `web/src/elyx/Screens.tsx` – whole screens assembled like `web/src/ui/index.tsx` does (e.g. `BereichScreen`).
+- `web/src/elyx/Screens.tsx` – whole screens assembled like `web/src/ui/index.tsx` does (`HomeScreen`,
+  `BereichScreen`, `SessionScreen`, `MeetingScreen`); `Blocks.tsx` – parts of them (`RailBlock`, `SessionList`,
+  `ContextColumn`). Root also answers Hermes' gateway (the session transcript) from the recorded data.
 - `web/src/elyx/fixture.json` – anonymized data recorded from mini1 (`scripts/elyx/app-shots.ts` → `fixture.ts`).
   The repo is public: names, titles and texts are placeholders, links are gone.
 - `web/src/elyx/longhand.css` – generated (`node scripts/elyx/css-longhand.ts`): Elyx does not read the `font:`
@@ -24,9 +26,21 @@ Light and dark: `@with-context(appearance=dark)` on a top-level frame (screens a
 | --- | --- |
 | `design/tokens/` | Generated from `web/src/ui/tokens.css` by `node scripts/elyx-tokens.ts`. Never edit by hand. |
 | `design/icons/` | The Hugeicons of `ui.tsx`'s `ICON` map and the layer logos (`node scripts/elyx/icons.ts`). |
-| `design/controls/`, `design/blocks/` | Static Elyx parts for sketching; the real thing is the code component. |
-| `design/screens/` | One file per screen, light + dark. |
-| `design/flows/` | Screens connected into journeys. |
+| `design/controls/bauteile.elyx` | The in-app Bauteile page (every control, every state, light + dark) and single live controls. |
+| `design/blocks/blocks.elyx` | Rail, session list, context column (Meetings card), live. |
+| `design/screens/` | `home`, `bereich-immo`, `session-immo`, `meeting-immo`: one file each, light + dark. |
+| `design/flows/jeff.elyx` | The screens connected (Bereich, Session öffnen, Meeting, Zurück). `index.elyx` is the start. |
+
+## Fidelity check
+
+`node scripts/elyx/app-shots.ts docs/screenshots/elyx web/src/elyx/fixture.json` shoots the real app headless on the
+same data (needs the Jeff server on 127.0.0.1:4410, writes nothing to it); `elyx render` each screen to
+`elyx-<screen>-<mode>.png`; `compare-*.png` put both side by side. To refresh the data: record a new snapshot
+(`app-shots.ts <dir> <new snapshot.json>`, kept out of the repo), then `node scripts/elyx/fixture.ts <snapshot>`.
+
+Known differences (Elyx's renderer, not the design): a scroll position is the first paint (a session starts at
+its top, the app at its end), the Eingang items of the context column are empty (the Eingang store is not in the
+fixture), titles in a flex header are not cut with "…", masks and the glass rim are not drawn.
 
 ## From a draft to the app
 

@@ -1,0 +1,45 @@
+import "web/src/ui/Bauteile.tsx" as bauteile
+import "web/src/ui/ui.tsx" as ui
+
+// Jeff's controls are the app's own components (web/src/ui/ui.tsx), live: Elyx renders the current code with the
+// app's CSS (render root web/src/elyx/Root.tsx). Place them in any design with `frame : ui.<Name> {props: {…}}`.
+file {}
+
+// The in-app Bauteile page: every component in every state, light and dark side by side (DESIGN.md §8).
+bauteilePage = frame : bauteile.Bauteile {
+  left: 0px,
+  top: 0px,
+  width: 1200px,
+  height: 2280px,
+  doc: "The Bauteile page from the user menu, rendered from web/src/ui/Bauteile.tsx."
+}
+
+// ---- single controls, live -----------------------------------------------------------------------------------
+
+primary = frame : ui.Button {left: 1300px, top: 0px, width: 80px, height: 30px, props: {variant: "primary", children: "Senden"}}
+
+secondary = frame : ui.Button {left: 1400px, top: 0px, width: 80px, height: 30px, props: {variant: "secondary", children: "Öffnen"}}
+
+quiet = frame : ui.Button {left: 1500px, top: 0px, width: 100px, height: 30px, props: {variant: "quiet", children: "Abbrechen"}}
+
+statusRunning = frame : ui.StatusLabel {left: 1300px, top: 60px, width: 92px, height: 20px, props: {state: "running"}}
+
+statusReplied = frame : ui.StatusLabel {left: 1400px, top: 60px, width: 92px, height: 20px, props: {state: "replied"}}
+
+statusWaiting = frame : ui.StatusLabel {left: 1500px, top: 60px, width: 110px, height: 20px, props: {state: "waiting"}}
+
+statusFailed = frame : ui.StatusLabel {left: 1620px, top: 60px, width: 130px, height: 20px, props: {state: "failed"}}
+
+statusDone = frame : ui.StatusLabel {left: 1760px, top: 60px, width: 92px, height: 20px, props: {state: "done"}}
+
+shortcut = frame : ui.Kbd {left: 1300px, top: 120px, width: 30px, height: 20px, props: {children: "⌘J"}}
+
+jeffStill = frame : ui.JeffStatic {left: 1400px, top: 110px, width: 28px, height: 28px, props: {size: 28}}
+
+composer = frame : ui.Composer {
+  left: 1300px,
+  top: 180px,
+  width: 560px,
+  height: 80px,
+  props: {placeholder: "Nachricht an Jeff", stack: .true}
+}

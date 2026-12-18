@@ -324,3 +324,6 @@ body.rd-on .rd .mo-text .buzzpill {
   line-height: inherit;
   font-family: inherit;
 }
+
+/* values Elyx does not compute: max() over custom properties (shell.css, the narrow list's 340px default) */
+.rd .rd-split.open .rd-split-l { flex: 0 0 340px; width: 340px; }

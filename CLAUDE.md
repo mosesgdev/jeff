@@ -34,6 +34,14 @@ A change to the iPhone app (`ios/`): bump `CURRENT_PROJECT_VERSION` in `ios/proj
 and upload that build to TestFlight (internal only, never App Store review) until the script reports
 `TestFlight ok: build N` (runbook in `ios/README.md`). Alex wants the newest version in TestFlight after every change.
 
+## Design in Elyx
+
+The repo root is an Elyx project (`elyx.json`, `design/`); start with `design/README.md`. Screens and controls are the
+app's real React components rendered live (render root `web/src/elyx/Root.tsx`, data `web/src/elyx/fixture.json`,
+anonymized: the repo is public). Draft new UI as TSX beside the real components, iterate in Elyx, then move it into
+`web/src/ui/` and wire it in `index.tsx`. After changing `tokens.css` run `node scripts/elyx-tokens.ts`; after changing
+app CSS run `node scripts/elyx/css-longhand.ts`. Nothing under `web/src/elyx/` or `design/` goes into the web build.
+
 ## Rules
 
 - Secrets only through `agent-op` into a child process env. Never in files, argv or logs.

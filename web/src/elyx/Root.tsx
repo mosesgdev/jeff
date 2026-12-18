@@ -33,6 +33,30 @@ if (!g.__jeffElyx) {
       text: async () => JSON.stringify(body ?? {}),
     };
   };
+  // Hermes' gateway (JSON-RPC over a WebSocket, lib/hermes.ts): answers recorded per method and session.
+  const rpc = (fixture as unknown as { rpc: Record<string, unknown> }).rpc ?? {};
+  class Gateway {
+    static CONNECTING = 0;
+    static OPEN = 1;
+    static CLOSING = 2;
+    static CLOSED = 3;
+    onopen: (() => void) | null = null;
+    onmessage: ((m: { data: string }) => void) | null = null;
+    onclose: (() => void) | null = null;
+    readyState = 1;
+    constructor() {
+      queueMicrotask(() => this.onopen?.());
+    }
+    send(raw: string) {
+      const f = JSON.parse(raw);
+      if (f.id == null) return;
+      const r = rpc[`${f.method}|${f.params?.session_id ?? f.params?.id ?? ""}`];
+      const reply = r === undefined ? { jsonrpc: "2.0", id: f.id, error: { code: -1, message: "nicht aufgezeichnet" } } : { jsonrpc: "2.0", id: f.id, result: r };
+      queueMicrotask(() => this.onmessage?.({ data: JSON.stringify(reply) }));
+    }
+    close() {}
+  }
+  (globalThis as unknown as { WebSocket: unknown }).WebSocket = Gateway;
   // The app's clock ("4 Min", "gestern", "Heute") is the moment the data was recorded, and dates read as in
   // Alex's app: German, Europe/Berlin. Elyx itself renders English in UTC with its clock on 1 Jan 2026.
   // The runtime's Date constructor cannot be replaced, so its methods are patched in place.

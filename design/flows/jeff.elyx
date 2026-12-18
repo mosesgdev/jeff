@@ -1,0 +1,32 @@
+import "design/screens/home.elyx" as home
+import "design/screens/bereich-immo.elyx" as bereich
+import "design/screens/session-immo.elyx" as session
+import "design/screens/meeting-immo.elyx" as meeting
+
+// Jeff's main journeys on one canvas: from the overview (⌘J) into a Bereich, from its list into a session,
+// from its context column into a meeting, and back one level each time (DESIGN.md "Navigation").
+file {draw-connections: .true}
+
+overview = frame : home.home {
+  left: 0px,
+  top: 0px,
+  connections: [{target: bereichPage, label: "Bereich in der Rail"}]
+}
+
+bereichPage = frame : bereich.bereichImmo {
+  left: 1800px,
+  top: 0px,
+  connections: [{target: sessionOpen, label: "Session öffnen"}, {target: meetingOpen, label: "Meeting in der Seitenleiste"}]
+}
+
+sessionOpen = frame : session.sessionImmo {
+  left: 1800px,
+  top: 1200px,
+  connections: [{target: bereichPage, label: "Zurück (immoautomation)"}]
+}
+
+meetingOpen = frame : meeting.meetingImmo {
+  left: 3600px,
+  top: 0px,
+  connections: [{target: bereichPage, label: "Zurück"}]
+}

@@ -1,0 +1,28 @@
+import "design/screens/home.elyx" as home
+import "design/screens/bereich-immo.elyx" as bereich
+import "design/screens/session-immo.elyx" as session
+import "design/screens/meeting-immo.elyx" as meeting
+
+// Jeff in Elyx: start here. Every screen is the app's real React components with its real CSS (live), on
+// anonymized data from mini1. Parts: design/controls/bauteile.elyx (every control, the Bauteile page),
+// design/blocks/blocks.elyx (rail, session list, context column). Journeys: design/flows/jeff.elyx.
+// How to work here and how a draft becomes app code: design/README.md.
+file {}
+
+welcome = text {
+  left: 0px,
+  top: -120px,
+  width: 1512px,
+  contents: "Jeff – Übersicht, Bereich, Session, Meeting (hell). Dunkel und die Wege dazwischen: design/flows/jeff.elyx.",
+  font-size: 20,
+  font-style: "SemiBold",
+  fill: #1c1c1c
+}
+
+overview = frame : home.home {left: 0px, top: 0px}
+
+bereichImmo = frame : bereich.bereichImmo {left: 1612px, top: 0px}
+
+sessionImmo = frame : session.sessionImmo {left: 0px, top: 1000px}
+
+meetingImmo = frame : meeting.meetingImmo {left: 1612px, top: 1000px}

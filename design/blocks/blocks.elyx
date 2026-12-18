@@ -1,0 +1,14 @@
+import "web/src/elyx/Blocks.tsx" as blocks
+
+// Larger parts of Jeff's screens, live from the app's components with anonymized mini1 data
+// (web/src/elyx/Blocks.tsx): the rail, a Bereich's session list, its context column (with the Meetings card).
+file {}
+
+rail = frame : blocks.RailBlock {left: 0px, top: 0px, width: 224px, height: 900px, props: {area: "immo"}}
+
+sessionList = frame : blocks.SessionList {left: 300px, top: 0px, width: 1000px, height: 900px, props: {area: "immo"}}
+
+contextColumn = frame : blocks.ContextColumn {left: 1380px, top: 0px, width: 280px, height: 900px, props: {area: "immo"}}
+
+@with-context(appearance=dark)
+contextColumnDark = frame : blocks.ContextColumn {left: 1720px, top: 0px, width: 280px, height: 900px, props: {area: "immo", dark: .true}}

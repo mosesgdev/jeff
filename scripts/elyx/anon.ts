@@ -46,7 +46,7 @@ function word(w: string): string {
 
 /** Placeholder text with the same shape: punctuation, numbers, markdown and short words stay. */
 export function anonText(s: string): string {
-  if (/^(https?:|data:|#)/.test(s) || /^[a-z0-9_]{1,14}$/.test(s) || /^\d{4}-\d\d-\d\d/.test(s)) return s;
+  if (/^(https?:|data:)/.test(s) || /^#[0-9a-f]{3,8}$/i.test(s) || /^[a-z0-9_]{1,14}$/.test(s) || /^\d{4}-\d\d-\d\d/.test(s)) return s;
   // a slug (a note's file name such as "kunde-2026-10-29"): every part counts, short ones too
   if (!/\s/.test(s) && /-/.test(s)) return s.replace(/\p{L}[\p{L}'’]*/gu, (w) => (w.length <= 3 && !KEEP_WORDS.has(w) ? word(w + "xx") : word(w)));
   return s.replace(/\p{L}[\p{L}'’]*/gu, word);

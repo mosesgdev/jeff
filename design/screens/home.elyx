@@ -1,0 +1,23 @@
+import "web/src/elyx/Screens.tsx" as screens
+
+// Jeff's main view (⌘J): one card per Bereich (waiting first), the context column beside it. Live code
+// components (web/src/elyx/Screens.tsx → Bereich with Jeff's own area, KontextSide), anonymized mini1 data.
+file {}
+
+export home = frame : screens.HomeScreen {
+  left: 0px,
+  top: 0px,
+  width: 1512px,
+  height: 900px,
+  doc: "Jeff (Übersicht), light. 1512 x 900."
+}
+
+@with-context(appearance=dark)
+export homeDark = frame : screens.HomeScreen {
+  left: 1612px,
+  top: 0px,
+  width: 1512px,
+  height: 900px,
+  props: {dark: .true},
+  doc: "Jeff (Übersicht), dark."
+}

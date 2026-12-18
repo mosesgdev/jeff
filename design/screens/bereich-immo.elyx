@@ -5,7 +5,7 @@ import "web/src/elyx/Screens.tsx" as screens
 // (web/src/elyx/Screens.tsx) with its real CSS, on anonymized data recorded from mini1 (web/src/elyx/fixture.json).
 file {}
 
-bereichImmo = frame : screens.BereichScreen {
+export bereichImmo = frame : screens.BereichScreen {
   left: 0px,
   top: 0px,
   width: 1512px,
@@ -15,7 +15,7 @@ bereichImmo = frame : screens.BereichScreen {
 }
 
 @with-context(appearance=dark)
-bereichImmoDark = frame : screens.BereichScreen {
+export bereichImmoDark = frame : screens.BereichScreen {
   left: 1612px,
   top: 0px,
   width: 1512px,

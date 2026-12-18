@@ -69,7 +69,8 @@ const text =
   `.rd p, .rd h1, .rd h2, .rd h3 { margin: 0; }\n` +
   `.rd button, .rd input, .rd textarea, .rd select { ${KEYS.map((k) => `${k}: inherit;`).join(" ")} }\n\n` +
   rules.map(block).join("\n") +
-  "\n";
+  `\n\n/* values Elyx does not compute: max() over custom properties (shell.css, the narrow list's 340px default) */\n` +
+  `.rd .rd-split.open .rd-split-l { flex: 0 0 340px; width: 340px; }\n`;
 const out = join(root, "web/src/elyx/longhand.css");
 if (process.argv.includes("--check")) {
   if (!existsSync(out) || readFileSync(out, "utf8") !== text) (console.error("stale: web/src/elyx/longhand.css"), process.exit(1));

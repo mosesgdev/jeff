@@ -1,0 +1,24 @@
+import "web/src/elyx/Screens.tsx" as screens
+
+// A meeting open in Bereich immo: the narrow session list on the left (340px), the meeting on the right. Live code
+// components (web/src/elyx/Screens.tsx → ThreadSplit, NarrowList, MeetingView), anonymized mini1 data.
+file {}
+
+export meetingImmo = frame : screens.MeetingScreen {
+  left: 0px,
+  top: 0px,
+  width: 1512px,
+  height: 900px,
+  props: {area: "immo"},
+  doc: "Meeting in immo, light. 1512 x 900."
+}
+
+@with-context(appearance=dark)
+export meetingImmoDark = frame : screens.MeetingScreen {
+  left: 1612px,
+  top: 0px,
+  width: 1512px,
+  height: 900px,
+  props: {area: "immo", dark: .true},
+  doc: "Meeting in immo, dark."
+}
