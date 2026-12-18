@@ -1086,6 +1086,15 @@
 .rd .rd-lg .bzm {
   fill: #1c1c1c;
 }
+/* the bee's eyes and stripes: the tile's own colour (drawn on top, no mask, so every renderer shows them) */
+.rd .rd-lg .bzh {
+  fill: #ffffff;
+}
+.rd.dark .rd-lg .bzh,
+.rd .rd-dark .rd-lg .bzh,
+.rd :is(.dark, .rd-dark) .rd-lg .bzh {
+  fill: #262626;
+}
 .rd.dark .rd-lg .bzm,
 .rd .rd-dark .rd-lg .bzm {
   fill: #d7d72e;

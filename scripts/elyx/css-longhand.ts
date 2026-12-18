@@ -29,6 +29,37 @@ function longhand(v: string): string[] {
 }
 
 type Rule = { at: string[]; sel: string; decls: string[] };
+
+/** Top-level comma split (not inside parentheses). */
+function split(v: string) {
+  const out: string[] = [];
+  let depth = 0;
+  let cur = "";
+  for (const ch of v) {
+    if (ch === "(") depth++;
+    if (ch === ")") depth--;
+    if (ch === "," && depth === 0) (out.push(cur.trim()), (cur = ""));
+    else cur += ch;
+  }
+  if (cur.trim()) out.push(cur.trim());
+  return out;
+}
+/** `a :is(b, c) d` → `a b d`, `a c d` (also :where), recursively. */
+function expand(sel: string): string[] {
+  const m = sel.match(/:(is|where)\(/);
+  if (!m) return [sel];
+  const start = m.index!;
+  let depth = 0;
+  let k = start + m[0].length - 1;
+  for (; k < sel.length; k++) {
+    if (sel[k] === "(") depth++;
+    if (sel[k] === ")" && --depth === 0) break;
+  }
+  const inner = sel.slice(start + m[0].length, k);
+  return split(inner).flatMap((alt) => expand(sel.slice(0, start) + alt + sel.slice(k + 1)));
+}
+// interactive states have no place on a canvas
+const STATE = /:(hover|active|focus|focus-visible|focus-within)\b|\.is-[haf]\b/;
 function scan(css: string, at: string[], rules: Rule[]) {
   let i = 0;
   while (i < css.length) {
@@ -47,7 +78,16 @@ function scan(css: string, at: string[], rules: Rule[]) {
       if (/^@(media|supports|container)/.test(head)) scan(body, [...at, head], rules);
     } else {
       const fonts = [...body.matchAll(/(?:^|;)\s*font\s*:\s*([^;]+)/g)].map((x) => x[1]);
-      if (fonts.length) rules.push({ at, sel: head, decls: fonts.flatMap(longhand) });
+      if (/:(is|where)\(/.test(head)) {
+        // a rule Elyx skips: every declaration again under the written-out selectors, fonts as longhands
+        const sels = split(head).flatMap(expand).filter((x) => !STATE.test(x));
+        const decls = body
+          .split(";")
+          .map((d) => d.trim().replace(/\s+/g, " "))
+          .filter(Boolean)
+          .flatMap((d) => (/^font\s*:/.test(d) ? longhand(d.replace(/^font\s*:\s*/, "")) : [d]));
+        if (sels.length && decls.length) rules.push({ at, sel: sels.join(",\n"), decls });
+      } else if (fonts.length) rules.push({ at, sel: head, decls: fonts.flatMap(longhand) });
     }
     i = j;
   }
@@ -70,7 +110,13 @@ const text =
   `.rd button, .rd input, .rd textarea, .rd select { ${KEYS.map((k) => `${k}: inherit;`).join(" ")} }\n\n` +
   rules.map(block).join("\n") +
   `\n\n/* values Elyx does not compute: max() over custom properties (shell.css, the narrow list's 340px default) */\n` +
-  `.rd .rd-split.open .rd-split-l { flex: 0 0 var(--split-list, 340px); width: var(--split-list, 340px); }\n`;
+  `.rd .rd-split.open .rd-split-l { flex: 0 0 var(--split-list, 340px); width: var(--split-list, 340px); }\n` +
+  `\n/* the glass rim (shell.css ::after) is a gradient cut to 1px by a CSS mask; Elyx draws no masks, so the gradient\n` +
+  `   would veil the whole rail pill, composer and side card. Left out on the canvas. */\n` +
+  `.rd .rd-rpill::after, .rd .rd-pill::after, .rd .rd-aside::after, .rd .rd-side::after, .rd .rd-dl .rb::after { content: none; display: none; }\n` +
+  `\n/* filter: grayscale() is not drawn: a grey layer logo (rail at rest, .gs) gets grey paint instead */\n` +
+  `.rd .rd-nv:not(.on) .rd-lg svg [fill]:not([fill="none"]), .rd .rd-ri:not(.on) .rd-lg svg [fill]:not([fill="none"]), .rd .rd-lg.gs svg [fill]:not([fill="none"]),\n` +
+  `.rd .rd-nv:not(.on) .rd-lg .bzm, .rd .rd-ri:not(.on) .rd-lg .bzm, .rd .rd-lg.gs .bzm { fill: #8c8c8c; }\n`;
 const out = join(root, "web/src/elyx/longhand.css");
 if (process.argv.includes("--check")) {
   if (!existsSync(out) || readFileSync(out, "utf8") !== text) (console.error("stale: web/src/elyx/longhand.css"), process.exit(1));

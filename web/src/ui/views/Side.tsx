@@ -204,8 +204,10 @@ function ActivityCard({ area, onOpen }: { area: string; onOpen: (key: string) =>
 }
 
 /** `area` "" = the Jeff page (/ops, Jeff's own memory, crons and skills, every calendar). `need`: Eingang items for this place. */
-/** `moreOpen`: start with "Mehr" (Jeff's own column) open or folded; unset = as last time on this device. For Elyx. */
-export function KontextSide({ area, areaName, project, need, onItem, onEingang, onMeeting, onDoc, moreOpen }: { area: string; areaName: string; project?: string | null; need: Item[]; onItem: (it: Item) => void; onEingang: () => void; onMeeting?: (id: string) => void; onDoc?: (path: string) => void; moreOpen?: boolean }) {
+/** `moreOpen`: start with "Mehr" (Jeff's own column) open or folded; unset = as last time on this device.
+ *  `eingangOpen`: start with the Eingang card open or folded; unset = open for one to three items when they are there
+ *  at the first render (in the app they come a moment later, so it starts folded). For Elyx. */
+export function KontextSide({ area, areaName, project, need, onItem, onEingang, onMeeting, onDoc, moreOpen, eingangOpen }: { area: string; areaName: string; project?: string | null; need: Item[]; onItem: (it: Item) => void; onEingang: () => void; onMeeting?: (id: string) => void; onDoc?: (path: string) => void; moreOpen?: boolean; eingangOpen?: boolean }) {
   const c = useAreaContext(area, project);
   const ml = useMeetings(area);
   const docs = useDocuments(area, project ?? null);
@@ -239,7 +241,7 @@ export function KontextSide({ area, areaName, project, need, onItem, onEingang, 
         icon="inbox"
         label="Eingang"
         list={need}
-        open={need.length > 0 && need.length <= 3}
+        open={eingangOpen ?? (need.length > 0 && need.length <= 3)}
         empty="Im Eingang wartet nichts."
         action={
           need.length > 3 ? (

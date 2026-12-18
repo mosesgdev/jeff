@@ -41,7 +41,7 @@ export function ContextColumn({ area = "immo", dark = false, moreOpen }: { area?
   const a = areas.find((x) => x.id === area) ?? jeffArea;
   return (
     <Ground area={area} dark={dark} row>
-      <KontextSide area={a.id} areaName={a.name} project={null} need={needItems.filter((x) => !a.id || x.area === a.id)} onItem={nop} onEingang={nop} onMeeting={nop} onDoc={nop} moreOpen={moreOpen} />
+      <KontextSide area={a.id} areaName={a.name} project={null} need={needItems.filter((x) => !a.id || x.area === a.id)} onItem={nop} onEingang={nop} onMeeting={nop} onDoc={nop} moreOpen={moreOpen} eingangOpen={false} />
     </Ground>
   );
 }

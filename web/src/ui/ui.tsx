@@ -179,7 +179,7 @@ const SPIN_D = "M9.000 5.000A4 4 0 0 1 8.644 6.649M7.828 7.828A4 4 0 0 1 6.411 8
 export const Spinner = ({ size = 10, label, style, still }: { size?: number; label?: ReactNode; style?: CSSProperties; still?: boolean }) => (
   <span className={cx("rd-spin", label != null && "lbl", still && "still")} style={style} role={label == null ? "img" : undefined} aria-label={label == null ? "arbeitet" : undefined}>
     <svg width={size} height={size} viewBox="0 0 10 10" aria-hidden>
-      <path d={SPIN_D} />
+      <path d={SPIN_D} fill="none" stroke="currentColor" strokeWidth={1.6} />
     </svg>
     {label != null && <span className="rd-spin-l">{label}</span>}
   </span>

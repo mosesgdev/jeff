@@ -11,19 +11,98 @@
   line-height: 1.5;
   font-family: var(--f-ui);
 }
-:where(.rd) :where(button) {
+.rd button {
   font-style: inherit;
   font-weight: inherit;
   font-size: inherit;
   line-height: inherit;
   font-family: inherit;
+  letter-spacing: inherit;
+  color: inherit;
+  border: 0;
+  background: none;
+  padding: 0;
+  margin: 0;
+  cursor: pointer;
+  text-align: left;
 }
-:where(.rd) :where(input, textarea, select) {
+.rd input,
+.rd textarea,
+.rd select {
   font-style: inherit;
   font-weight: inherit;
   font-size: inherit;
   line-height: inherit;
   font-family: inherit;
+  letter-spacing: inherit;
+  color: var(--ink);
+  background: transparent;
+  border: 0;
+  outline: 0;
+  margin: 0;
+}
+.rd p,
+.rd h1,
+.rd h2,
+.rd h3 {
+  margin: 0;
+}
+.rd p,
+.rd li {
+  text-wrap: pretty;
+}
+.rd h1,
+.rd h2 {
+  text-wrap: balance;
+}
+.rd .rd-chip.on,
+.rd .rd-chip[aria-pressed="true"] {
+  color: var(--ink);
+  background: var(--sel);
+  box-shadow: none;
+}
+.rd .rd-pill input,
+.rd .rd-pill textarea {
+  flex: 1;
+  min-width: 0;
+  min-height: var(--h);
+  padding: 5px 0 5px 9px;
+  line-height: 20px;
+  font-size: var(--t-body);
+  resize: none;
+  field-sizing: content;
+  max-height: 120px;
+}
+.rd .rd-pill .rd-ib,
+.rd .rd-pill .rd-mic {
+  color: var(--ink2);
+}
+.rd .rd-pill input::placeholder,
+.rd .rd-pill textarea::placeholder {
+  color: var(--ink2);
+}
+.rd .rd-pill.stack > input,
+.rd .rd-pill.stack > textarea,
+.rd .rd-pill.stack > .rd-vrec {
+  flex: none;
+  padding: 5px 8px;
+}
+.rd .rd-card-b ol,
+.rd .rd-card-b ul {
+  margin: 4px 0 8px;
+  padding-left: 20px;
+}
+.rd .dark .rd-lg,
+.rd .rd-dark .rd-lg,
+.rd.dark .rd-lg {
+  background: #262626;
+  outline-color: rgba(255, 255, 255, 0.1);
+}
+.rd.dark .rd-lg .bzh,
+.rd .rd-dark .rd-lg .bzh,
+.rd .dark .rd-lg .bzh,
+.rd .rd-dark .rd-lg .bzh {
+  fill: #262626;
 }
 .rd .rd-kbd {
   font-weight: 500;
@@ -65,11 +144,142 @@
   line-height: inherit;
   font-family: inherit;
 }
+.rd.hasbg .rd-rpill,
+.rd.hasbg .rd-pill,
+.rd.hasbg .rd-aside,
+.rd.hasbg .rd-side {
+  -webkit-backdrop-filter: blur(20px) saturate(1.4);
+  backdrop-filter: blur(20px) saturate(1.4);
+}
+body.shell-mac .rd .rd-rail button,
+body.shell-mac .rd .rd-rail a,
+body.shell-mac .rd .rd-rail input,
+body.shell-mac .rd .rd-rail .rd-rgrp,
+body.shell-mac .rd .rd-rail .rd-rpill,
+body.shell-mac .rd .rd-rail .rd-rpill *,
+body.shell-mac .rd .rd-rail .rd-rpill::after {
+  -webkit-app-region: no-drag;
+}
+.rd .rd-ri .rd-lg,
+.rd .rd-nv .rd-lg {
+  filter: grayscale(1);
+  opacity: 0.6;
+  transition: filter 0.2s var(--ease), opacity 0.2s var(--ease);
+}
+.rd .rd-ri.on .rd-lg,
+.rd .rd-nv.on .rd-lg {
+  filter: none;
+  opacity: 1;
+}
+.rd .rd-rpill,
+.rd .rd-pill,
+.rd .rd-aside,
+.rd .rd-side {
+  position: relative;
+}
+.rd .rd-rpill::after,
+.rd .rd-pill::after,
+.rd .rd-aside::after,
+.rd .rd-side::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  padding: 1px;
+  background: linear-gradient(165deg, rgba(255, 255, 255, 0.95), rgba(255, 255, 255, 0) 30%, rgba(255, 255, 255, 0) 72%, rgba(255, 255, 255, 0.4));
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  pointer-events: none;
+  opacity: 0.7;
+}
+.rd.dark .rd-rpill::after,
+.rd.dark .rd-pill::after,
+.rd.dark .rd-aside::after,
+.rd.dark .rd-side::after {
+  opacity: 0.18;
+}
+.rd .mo-page,
+.rd .rd-split.open,
+.rd .rd-withside > .rd-split:not(.open),
+.rd .rd-stage > :first-child:not(.rd-split.open, .mo-page, .rd-empty, .rd-withside, .rd-inb, .kal) {
+  background: var(--sheet);
+  box-shadow: var(--float-shadow);
+  border-radius: 20px;
+  border: 0;
+  text-shadow: none;
+}
+.rd.hasbg .mo-page,
+.rd.hasbg .rd-split.open,
+.rd.hasbg .rd-withside > .rd-split:not(.open),
+.rd.hasbg .rd-stage > :first-child:not(.rd-split.open, .mo-page, .rd-empty, .rd-withside, .rd-inb, .kal) {
+  -webkit-backdrop-filter: blur(var(--fblur)) saturate(1.5);
+  backdrop-filter: blur(var(--fblur)) saturate(1.5);
+}
+:root[data-bgb] .rd.hasbg .mo-page,
+:root[data-bgb] .rd.hasbg .rd-split.open,
+:root[data-bgb] .rd.hasbg .rd-withside > .rd-split:not(.open),
+:root[data-bgb] .rd.hasbg .rd-stage > :first-child:not(.rd-split.open, .mo-page, .rd-empty, .rd-withside, .rd-inb, .kal) {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  background: linear-gradient(var(--sheet), var(--sheet)), var(--bgb-sheet) 0 0 / 100% 100% fixed;
+}
+.rd .mo-page,
+.rd .rd-split.open {
+  gap: 0;
+  overflow: clip;
+}
+.rd .rd-stage .mo-page .rd-pill,
+.rd .rd-stage .rd-split .rd-pill,
+.rd .rd-stage .rd-inb .rd-pill,
+.rd .rd-stage .rd-ses-row .rd-pill {
+  background: var(--field);
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+.rd .rd-stage .mo-page .rd-pill::after,
+.rd .rd-stage .mo-page .rd-side::after,
+.rd .rd-stage .rd-split .rd-pill::after,
+.rd .rd-stage .rd-split .rd-side::after,
+.rd .rd-stage .rd-inb .rd-pill::after,
+.rd .rd-stage .rd-inb .rd-side::after,
+.rd .rd-stage .rd-ses-row .rd-pill::after,
+.rd .rd-stage .rd-ses-row .rd-side::after {
+  display: none;
+}
 .rd .rd-btp h2 {
   font-weight: 600;
   font-size: var(--t-ui);
   line-height: 1.3;
   font-family: var(--f-head);
+}
+.rd .rd-ed ul,
+.rd .rd-ed ol {
+  margin: 4px 0 8px;
+  padding-left: 20px;
+}
+.rd .rd-pill.inline input,
+.rd .rd-pill.inline textarea {
+  padding-left: 11px;
+}
+.rd .rd-pill.inline input::placeholder,
+.rd .rd-pill.inline textarea::placeholder {
+  color: var(--ink3);
+}
+.rd .rd-pill > .rd-ctok + input,
+.rd .rd-pill > .rd-ctok + textarea {
+  padding-left: 5px;
+}
+body.shell-mac .rd .rd-ses-h button,
+body.shell-mac .rd .rd-ses-h a,
+body.shell-mac .rd .rd-ses-h input {
+  -webkit-app-region: no-drag;
+}
+.rd .rd-jt pre,
+.rd .rd-jt code {
+  font-family: var(--f-mono);
+  font-size: 12px;
 }
 .rd .rd-pre {
   font-size: 11.5px;
@@ -93,12 +303,57 @@
   font-size: 11.5px;
   font-family: var(--f-mono);
 }
+.rd .rd-nrow.open .rd-ntime.hov {
+  display: none;
+}
 .rd .rd-nin {
   font-style: inherit;
   font-weight: inherit;
   font-size: inherit;
   line-height: inherit;
   font-family: inherit;
+}
+.rd .rd-note-md h1,
+.rd .rd-note-md h2,
+.rd .rd-note-md h3,
+.rd .rd-note-md h4 {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink);
+  margin: 12px 0 4px;
+}
+.rd .rd-note-md p,
+.rd .rd-note-md ul,
+.rd .rd-note-md ol,
+.rd .rd-note-md table,
+.rd .rd-note-md pre {
+  margin: 0 0 8px;
+}
+.rd .rd-note-md ul,
+.rd .rd-note-md ol {
+  padding-left: 18px;
+}
+.rd .rd-note-md td,
+.rd .rd-note-md th {
+  padding: 2px 6px;
+  border-bottom: 1px solid var(--hair);
+  text-align: left;
+}
+.rd .kal-chip.on,
+.rd .kal-ev.on,
+.rd .kal-mo-e.on {
+  background: var(--c);
+  color: #fff;
+  opacity: 1;
+}
+.rd .kal-ev.on .kal-ev-m,
+.rd .kal-mo-e.on .kal-ev-m,
+.rd .kal-mo-e.on .rd-mono {
+  color: rgba(255, 255, 255, 0.85);
+}
+.rd .rd-note-md img,
+.rd .rd-note-md table {
+  max-width: 100%;
 }
 .rd .rd-t3q-b {
   font-style: inherit;
@@ -119,10 +374,52 @@
   line-height: 1.5;
   font-family: var(--f-mono);
 }
+@container (max-width: 760px) {
+  .rd .rd-ses-row:has(> .rd-pane) > .rd-ses-col,
+  .rd .rd-ses-row:has(> .rd-pane) > .rd-pane-grip {
+    display: none;
+  }
+}
+body.shell-mac .rd .rd-pane-h button,
+body.shell-mac .rd .rd-pane-h a,
+body.shell-mac .rd .rd-pane-h input,
+body.shell-mac .rd .rd-pane-h label {
+  -webkit-app-region: no-drag;
+}
+.rd .rd-doc-read td,
+.rd .rd-doc-read th {
+  hyphens: none;
+  overflow-wrap: normal;
+  word-break: normal;
+}
+.rd .rd-doc-read p,
+.rd .rd-doc-read ul,
+.rd .rd-doc-read ol,
+.rd .rd-doc-read blockquote {
+  margin: 0 0 12px;
+}
 .rd .rd-doc-pre {
   font-size: 12.5px;
   line-height: 1.6;
   font-family: var(--f-mono);
+}
+.rd .rd-doc-csv th,
+.rd .rd-doc-csv td {
+  text-align: left;
+  vertical-align: top;
+  padding: 5px 12px 5px 0;
+  border-bottom: 1px solid var(--hair);
+  white-space: nowrap;
+  max-width: 40ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.rd .rd-doc-media img,
+.rd .rd-doc-media video {
+  max-width: 100%;
+  max-height: calc(100vh - 140px);
+  border-radius: 10px;
+  box-shadow: 0 0 0 1px var(--imgo);
 }
 .rd .rd-sc-find {
   font-style: inherit;
@@ -144,6 +441,10 @@
   font-size: var(--t-title);
   line-height: 1.3;
   font-family: var(--f-head);
+}
+.rd .rd-mt-pr.ok .rd-mt-who,
+.rd .rd-mt-pr.ok .rd-mt-prt {
+  color: var(--ink3);
 }
 .rd .rd-mt-ts {
   font-size: var(--t-micro);
@@ -220,9 +521,34 @@
   line-height: 24px;
   font-family: var(--f-ui);
 }
+.rd .rd-side.ctx .rd-sc-row,
+.rd .rd-side.ctx .rd-sc-more,
+.rd .rd-side.ctx .rd-sc-e,
+.rd .rd-side.ctx .rd-sc-mem {
+  padding-left: var(--sc-text);
+  padding-right: var(--sc-pad);
+}
+.rd .rd-side.ctx .rd-sc-row,
+.rd .rd-side.ctx .rd-sc-more {
+  min-height: var(--sc-row);
+  height: var(--sc-row);
+  padding-top: 0;
+  padding-bottom: 0;
+  gap: var(--sc-gap);
+}
 .rd .rd-sc-date {
   font-size: 11.5px;
   font-family: var(--f-mono);
+}
+.rd .mo-text p,
+.rd .mo-text ul,
+.rd .mo-text ol {
+  margin: 0;
+}
+.rd .mo-text pre,
+.rd .mo-text table {
+  max-width: 100%;
+  overflow-x: auto;
 }
 body.rd-on .rd .mo-text .buzzpill {
   font-style: inherit;
@@ -252,12 +578,48 @@ body.rd-on .rd .mo-text .buzzpill {
   line-height: inherit;
   font-family: inherit;
 }
-.rd .mo-cf :is(input, select) {
+.rd .mo-jsumt p,
+.rd .mo-jsumt ul,
+.rd .mo-jsumt ol {
+  margin: 0 0 6px;
+}
+.rd .mo-jsumt ul,
+.rd .mo-jsumt ol {
+  padding-left: 18px;
+}
+.rd .mo-askturn p,
+.rd .mo-askturn ul,
+.rd .mo-askturn ol {
+  margin: 0 0 6px;
+}
+.rd .mo-askturn ul,
+.rd .mo-askturn ol {
+  padding-left: 18px;
+}
+.rd:not(.hasbg) .mo-dpill,
+.rd:not(.hasbg) .mo-card {
+  background: var(--raise);
+}
+.rd.hasbg .mo-dpill,
+.rd.hasbg .mo-card {
+  background: color-mix(in srgb, var(--raise) 94%, transparent);
+  -webkit-backdrop-filter: blur(20px) saturate(1.4);
+  backdrop-filter: blur(20px) saturate(1.4);
+}
+.rd .mo-cf input,
+.rd .mo-cf select {
+  flex: 1;
+  min-width: 0;
+  height: 30px;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
   font-style: inherit;
   font-weight: inherit;
   font-size: inherit;
   line-height: inherit;
   font-family: inherit;
+  outline: none;
 }
 .rd .mo-cbody {
   font-style: inherit;
@@ -273,6 +635,163 @@ body.rd-on .rd .mo-text .buzzpill {
   line-height: inherit;
   font-family: inherit;
 }
+.rd ::-webkit-scrollbar,
+body.rd-on ::-webkit-scrollbar {
+  width: var(--sb-size);
+  height: var(--sb-size);
+  background: transparent;
+}
+.rd ::-webkit-scrollbar-track,
+body.rd-on ::-webkit-scrollbar-track,
+.rd ::-webkit-scrollbar-corner,
+body.rd-on ::-webkit-scrollbar-corner {
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+}
+.rd ::-webkit-scrollbar-button,
+body.rd-on ::-webkit-scrollbar-button {
+  display: none;
+}
+.rd *,
+body.rd-on * {
+  --sb-now: transparent;
+}
+.rd ::-webkit-scrollbar-thumb,
+body.rd-on ::-webkit-scrollbar-thumb {
+  background-color: var(--sb-now, transparent);
+  background-clip: padding-box;
+  border: 3px solid transparent;
+  border-radius: var(--sb-size);
+  min-height: 36px;
+  min-width: 36px;
+}
+.rd
+  .rd-rgrp,
+.rd
+  .rd-aside,
+.rd
+  .rd-sheet,
+.rd
+  .rd-split-l,
+.rd
+  .rd-scr,
+.rd
+  .rd-bscroll,
+.rd
+  .rd-side,
+.rd
+  .rd-inb,
+.rd
+  .rd-inb-l,
+.rd
+  .rd-bt,
+.rd
+  .rd-fdraft,
+.rd
+  .rd-fthl,
+.rd
+  .rd-clip-l,
+.rd
+  .rd-live-t,
+.rd
+  .rd-pre,
+.rd
+  .rd-wout,
+.rd
+  .kal-tg-all,
+.rd
+  .kal-tg-scroll,
+.rd
+  .mo-scroll,
+.rd
+  .mo-msgs,
+.rd
+  .mo-mailbody,
+.rd
+  .mo-pop,
+.rd
+  .mo-askt,
+.rd
+  .mo-cbody {
+  overscroll-behavior: contain;
+}
+.rd .rd-jt table,
+.rd .rd-code pre,
+.rd .rd-note-md pre,
+.rd .rd-note-md table,
+.rd .mo-text pre,
+.rd .mo-text table,
+.rd .rd-quotes,
+.rd .rd-btabs {
+  overscroll-behavior-x: contain;
+}
+.rd .rd-inb,
+.rd .mo-scroll,
+.rd .mo-msgs,
+.rd .mo-mailbody {
+  scrollbar-gutter: stable;
+}
+.rd .rd-chat .rd-col,
+.rd .rd-chat .rd-jt,
+.rd .rd-chat .rd-uatt,
+.rd .rd-chat p,
+.rd .rd-chat li,
+.rd .rd-chat figure,
+.rd .mo-msgs .rd-col,
+.rd .mo-msgs .rd-jt,
+.rd .mo-msgs .rd-uatt,
+.rd .mo-msgs p,
+.rd .mo-msgs li,
+.rd .mo-msgs figure,
+.rd .mo-mailbody .rd-col,
+.rd .mo-mailbody .rd-jt,
+.rd .mo-mailbody .rd-uatt,
+.rd .mo-mailbody p,
+.rd .mo-mailbody li,
+.rd .mo-mailbody figure,
+.rd .rd-fthl .rd-col,
+.rd .rd-fthl .rd-jt,
+.rd .rd-fthl .rd-uatt,
+.rd .rd-fthl p,
+.rd .rd-fthl li,
+.rd .rd-fthl figure {
+  min-width: 0;
+}
+.rd .rd-chat img,
+.rd .rd-chat video,
+.rd .rd-chat iframe,
+.rd .rd-chat canvas,
+.rd .rd-chat object,
+.rd .rd-chat embed,
+.rd .mo-msgs img,
+.rd .mo-msgs video,
+.rd .mo-msgs iframe,
+.rd .mo-msgs canvas,
+.rd .mo-msgs object,
+.rd .mo-msgs embed,
+.rd .mo-mailbody img,
+.rd .mo-mailbody video,
+.rd .mo-mailbody iframe,
+.rd .mo-mailbody canvas,
+.rd .mo-mailbody object,
+.rd .mo-mailbody embed,
+.rd .rd-fthl img,
+.rd .rd-fthl video,
+.rd .rd-fthl iframe,
+.rd .rd-fthl canvas,
+.rd .rd-fthl object,
+.rd .rd-fthl embed {
+  max-width: 100%;
+}
+.rd .rd-chat img,
+.rd .rd-chat video,
+.rd .mo-msgs img,
+.rd .mo-msgs video,
+.rd .rd-fthl img,
+.rd .rd-fthl video {
+  height: auto;
+}
 .rd .rd-st-d {
   font-size: var(--t-micro);
   line-height: 22px;
@@ -282,6 +801,17 @@ body.rd-on .rd .mo-text .buzzpill {
   font-size: 11.5px;
   line-height: 1.5;
   font-family: var(--f-mono);
+}
+.rd .rd-jt ul,
+.rd .rd-jt ol {
+  margin: 0 0 8px;
+  padding-left: 20px;
+}
+.rd .rd-jt th,
+.rd .rd-jt td {
+  text-align: left;
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--hair);
 }
 .rd .rd-code-h {
   font-size: var(--t-micro);
@@ -296,6 +826,11 @@ body.rd-on .rd .mo-text .buzzpill {
   font-size: 0.9em;
   line-height: 1;
   font-family: var(--f-mono);
+}
+.rd.dark .rd-dec.rd-ask,
+.rd .rd-dark .rd-dec.rd-ask,
+body.rd-on.rd-dark .rd-dec.rd-ask {
+  --ask-surf: color-mix(in srgb, var(--blue) 9%, var(--raise));
 }
 .rd .rd-ask-k {
   font-weight: 500;
@@ -327,3 +862,11 @@ body.rd-on .rd .mo-text .buzzpill {
 
 /* values Elyx does not compute: max() over custom properties (shell.css, the narrow list's 340px default) */
 .rd .rd-split.open .rd-split-l { flex: 0 0 var(--split-list, 340px); width: var(--split-list, 340px); }
+
+/* the glass rim (shell.css ::after) is a gradient cut to 1px by a CSS mask; Elyx draws no masks, so the gradient
+   would veil the whole rail pill, composer and side card. Left out on the canvas. */
+.rd .rd-rpill::after, .rd .rd-pill::after, .rd .rd-aside::after, .rd .rd-side::after, .rd .rd-dl .rb::after { content: none; display: none; }
+
+/* filter: grayscale() is not drawn: a grey layer logo (rail at rest, .gs) gets grey paint instead */
+.rd .rd-nv:not(.on) .rd-lg svg [fill]:not([fill="none"]), .rd .rd-ri:not(.on) .rd-lg svg [fill]:not([fill="none"]), .rd .rd-lg.gs svg [fill]:not([fill="none"]),
+.rd .rd-nv:not(.on) .rd-lg .bzm, .rd .rd-ri:not(.on) .rd-lg .bzm, .rd .rd-lg.gs .bzm { fill: #8c8c8c; }
