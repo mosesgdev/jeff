@@ -17,6 +17,11 @@ Screens place the app's **real React components** as Elyx code components, with 
 - `web/src/elyx/longhand.css` – generated (`node scripts/elyx/css-longhand.ts`): Elyx does not read the `font:`
   shorthand nor `:where()`, so they are restated as longhands. Run again after changing the app CSS.
 
+States the app keeps per device (localStorage) are optional props, unset = the app's own behaviour:
+`Rail collapsed`, `ThreadSplit listWidth`, `Bereich groupsOpen`, `KontextSide moreOpen`, `KalenderPage view`. The screens
+pass them on (`railCollapsed`, `listWidth`, `groupsOpen`, `moreOpen`), so the inspector switches them; every screen file
+also has the variants "rail folded" (64px), light and dark.
+
 Place a component: `import "web/src/ui/ui.tsx" as ui`, then `save = frame : ui.Button { props: {…} }`.
 Light and dark: `@with-context(appearance=dark)` on a top-level frame (screens also take `dark: .true`).
 
@@ -40,7 +45,7 @@ same data (needs the Jeff server on 127.0.0.1:4410, writes nothing to it); `elyx
 
 Known differences (Elyx's renderer, not the design): a scroll position is the first paint (a session starts at
 its top, the app at its end), the Eingang items of the context column are empty (the Eingang store is not in the
-fixture), titles in a flex header are not cut with "…", masks and the glass rim are not drawn.
+fixture; the Eingang card can open where the app shows it folded), titles in a flex header are not cut with "…", masks and the glass rim are not drawn.
 
 ## From a draft to the app
 
