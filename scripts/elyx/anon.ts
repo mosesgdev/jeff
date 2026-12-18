@@ -4,7 +4,7 @@
 // pictures become grey and custom Bereich logos fall back to the swatch.
 
 const KEEP_KEYS = new Set([
-  "id", "native", "harness", "area", "state", "where", "category", "by", "kind", "type", "status", "role",
+  "id", "native", "harness", "area", "state", "category", "by", "kind", "type", "status", "role",
   "start", "end", "link", "url", "color", "parent", "item", "meeting", "model", "provider", "mime",
   "icon", "profile", "method", "jsonrpc", "repo", "event", "titleSource", "origin",
 ]);

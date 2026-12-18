@@ -72,8 +72,9 @@ const eventsOn = (list: CalEvent[], day: number) =>
     return s < addDays(day, 1) && en > day;
   });
 
-export function KalenderPage() {
-  const [view, setViewState] = useState<CalView>(() => (localStorage.getItem(VIEW_KEY) as CalView) || "week");
+/** `view`: start in this view; unset = the one last chosen on this device (localStorage), else the week. For Elyx. */
+export function KalenderPage({ view: start }: { view?: CalView } = {}) {
+  const [view, setViewState] = useState<CalView>(() => start ?? ((localStorage.getItem(VIEW_KEY) as CalView) || "week"));
   const setView = (v: CalView) => (setViewState(v), localStorage.setItem(VIEW_KEY, v));
   const [anchor, setAnchor] = useState(() => dayStart(Date.now()));
   const [sel, setSel] = useState<CalEvent | null>(null);

@@ -169,6 +169,9 @@ export function Field({ className, ...rest }: InputHTMLAttributes<HTMLInputEleme
 
 /* ---------- small things ---------- */
 export const Dot = ({ kind, style }: { kind?: "g" | "b" | "r"; style?: CSSProperties }) => <span className={cx("rd-dot", kind)} style={style} />;
+/** The spinner's 8 dashes (r 4, 1.7 long, 1.44 apart, from 3 o'clock clockwise) as arcs: the same picture as a
+ *  dashed circle, also where stroke-dasharray is not drawn (the Elyx canvas). */
+const SPIN_D = "M9.000 5.000A4 4 0 0 1 8.644 6.649M7.828 7.828A4 4 0 0 1 6.411 8.743M5.000 9.000A4 4 0 0 1 3.351 8.644M2.172 7.828A4 4 0 0 1 1.257 6.411M1.000 5.000A4 4 0 0 1 1.356 3.351M2.172 2.172A4 4 0 0 1 3.589 1.257M5.000 1.000A4 4 0 0 1 6.649 1.356M7.828 2.172A4 4 0 0 1 8.743 3.589";
 /** "Arbeitet": a small dashed ring that turns (pulses with reduced motion). Neutral ink, never blue (blue
  *  means "needs you"). Only on the session that itself works; with `label` the word sits beside it.
  *  `still`: the same ring standing still, where the session already turns elsewhere on screen (one spinner
@@ -176,7 +179,7 @@ export const Dot = ({ kind, style }: { kind?: "g" | "b" | "r"; style?: CSSProper
 export const Spinner = ({ size = 10, label, style, still }: { size?: number; label?: ReactNode; style?: CSSProperties; still?: boolean }) => (
   <span className={cx("rd-spin", label != null && "lbl", still && "still")} style={style} role={label == null ? "img" : undefined} aria-label={label == null ? "arbeitet" : undefined}>
     <svg width={size} height={size} viewBox="0 0 10 10" aria-hidden>
-      <circle cx="5" cy="5" r="4" />
+      <path d={SPIN_D} />
     </svg>
     {label != null && <span className="rd-spin-l">{label}</span>}
   </span>

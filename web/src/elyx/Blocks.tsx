@@ -8,6 +8,7 @@ import { areaLooks, DARK_GROUND, GLOBAL_GROUND } from "../ui/areas.ts";
 import type { JeffConfig } from "../lib/api.ts";
 import type { Session } from "../lib/sessions.ts";
 import fixture from "./fixture.json";
+import { needItems } from "./Screens.tsx";
 
 const ws = fixture.api["/api/config"] as unknown as JeffConfig;
 const sessions = (fixture.api["/api/sessions"] as unknown as { sessions: Session[] }).sessions;
@@ -27,32 +28,32 @@ function Ground({ area, dark, children, row }: { area: string; dark?: boolean; c
 }
 
 /** The rail: Jeff, Eingang and the Bereiche in the top pill, the modules and the user in the bottom one. */
-export function RailBlock({ area = "immo", dark = false }: { area?: string; dark?: boolean }) {
+export function RailBlock({ area = "immo", dark = false, collapsed = false }: { area?: string; dark?: boolean; /** folded to 64px */ collapsed?: boolean }) {
   return (
     <Ground area={area} dark={dark} row>
-      <Rail ws={ws} view={area ? `bereich:${area}` : "jeff"} go={nop} areas={areas} curArea={area || null} running={on((s) => s.state === "running")} waiting={on((s) => s.state === "waiting" || s.state === "replied")} need={18} jeffMode="idle" online onLooks={nop} onSettings={nop} mailCount={2} waCount={0} />
+      <Rail ws={ws} view={area ? `bereich:${area}` : "jeff"} go={nop} areas={areas} curArea={area || null} running={on((s) => s.state === "running")} waiting={on((s) => s.state === "waiting" || s.state === "replied")} need={needItems.length} jeffMode="idle" online onLooks={nop} onSettings={nop} mailCount={0} waCount={0} collapsed={collapsed} />
     </Ground>
   );
 }
 
 /** A Bereich's context column (the side card beside the sheet): Eingang, Termine, Meetings, Dokumente, Notizen, Memory. */
-export function ContextColumn({ area = "immo", dark = false }: { area?: string; dark?: boolean }) {
+export function ContextColumn({ area = "immo", dark = false, moreOpen }: { area?: string; dark?: boolean; /** "Mehr" open (Jeff's own column, area "") */ moreOpen?: boolean }) {
   const a = areas.find((x) => x.id === area) ?? jeffArea;
   return (
     <Ground area={area} dark={dark} row>
-      <KontextSide area={a.id} areaName={a.name} project={null} need={[]} onItem={nop} onEingang={nop} onMeeting={nop} onDoc={nop} />
+      <KontextSide area={a.id} areaName={a.name} project={null} need={needItems.filter((x) => !a.id || x.area === a.id)} onItem={nop} onEingang={nop} onMeeting={nop} onDoc={nop} moreOpen={moreOpen} />
     </Ground>
   );
 }
 
 /** A Bereich's sheet: title, project groups with their session rows (status, T3, btw, time), composer. */
-export function SessionList({ area = "immo", dark = false }: { area?: string; dark?: boolean }) {
+export function SessionList({ area = "immo", dark = false, groupsOpen }: { area?: string; dark?: boolean; /** all project groups open / folded */ groupsOpen?: boolean }) {
   const a = areas.find((x) => x.id === area) ?? jeffArea;
   return (
     <Ground area={area} dark={dark}>
       <div className="rd-split" style={{ height: "100%" }}>
         <div className="rd-split-l">
-          <Bereich area={a} areas={[jeffArea, ...areas]} sessions={sessions} agent={ws.agent.name} fromEingang={new Set()} onSession={nop} open={null} openMeeting={null} project={null} onProject={nop} onMeeting={nop} />
+          <Bereich area={a} areas={[jeffArea, ...areas]} sessions={sessions} agent={ws.agent.name} fromEingang={new Set()} onSession={nop} open={null} openMeeting={null} project={null} onProject={nop} onMeeting={nop} groupsOpen={groupsOpen} />
         </div>
       </div>
     </Ground>

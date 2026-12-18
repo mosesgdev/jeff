@@ -4,7 +4,9 @@ import "web/src/elyx/Blocks.tsx" as blocks
 // (web/src/elyx/Blocks.tsx): the rail, a Bereich's session list, its context column (with the Meetings card).
 file {}
 
-rail = frame : blocks.RailBlock {left: 0px, top: 0px, width: 224px, height: 900px, props: {area: "immo"}}
+rail = frame : blocks.RailBlock {left: 0px, top: 0px, width: 224px, height: 900px, props: {area: "immo", collapsed: .false}}
+
+railFolded = frame : blocks.RailBlock {left: 0px, top: 1000px, width: 88px, height: 900px, props: {area: "immo", collapsed: .true}}
 
 sessionList = frame : blocks.SessionList {left: 300px, top: 0px, width: 1000px, height: 900px, props: {area: "immo"}}
 

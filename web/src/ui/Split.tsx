@@ -1,7 +1,7 @@
 // The thread pane: one pattern for every list that opens a thread (a Bereich's sessions, a Buzz channel's
 // threads). The list stays on the left and narrows to a column, the thread opens on the right with its own
 // close. Esc closes the thread. On a narrow window the thread takes the whole stage. See DESIGN.md, "Thread pane".
-import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { cx } from "./ui.tsx";
 import { PANE_EVENT, dragDivider, saveWidth, savedWidth } from "./grip.ts";
 
@@ -13,7 +13,8 @@ const LIST_MIN = 280;
 const SplitCtx = createContext<{ folded: boolean; unfold: () => void } | null>(null);
 export const useSplit = () => useContext(SplitCtx);
 
-export function ThreadSplit({ list, pane, onClose, className }: { list: ReactNode; pane: ReactNode | null; onClose: () => void; className?: string }) {
+/** `listWidth`: the narrow list's start width in px; unset = as last dragged on this device (localStorage), else 340. */
+export function ThreadSplit({ list, pane, onClose, className, listWidth }: { list: ReactNode; pane: ReactNode | null; onClose: () => void; className?: string; listWidth?: number }) {
   const open = !!pane;
   useEffect(() => {
     if (!open) return;
@@ -38,6 +39,7 @@ export function ThreadSplit({ list, pane, onClose, className }: { list: ReactNod
   useEffect(() => void (!fold && setKeep(false)), [fold]);
   const row = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
+    if (listWidth) return;
     const w = savedWidth(LIST_W);
     if (w) row.current?.style.setProperty("--split-list", `${w}px`);
   }, []);
@@ -60,7 +62,7 @@ export function ThreadSplit({ list, pane, onClose, className }: { list: ReactNod
   };
   const reset = () => (saveWidth(LIST_W, null), row.current?.style.removeProperty("--split-list"), setKeep(false));
   return (
-    <div ref={row} className={cx("rd-split", open && "open", folded && "folded", className)}>
+    <div ref={row} className={cx("rd-split", open && "open", folded && "folded", className)} style={listWidth ? ({ "--split-list": `${listWidth}px` } as CSSProperties) : undefined}>
       <div className="rd-split-l">{list}</div>
       {open && <div className="rd-grip rd-split-grip" role="separator" aria-orientation="vertical" aria-label={folded ? "Liste aufziehen" : "Breite ziehen (Doppelklick: Standard)"} data-tip={folded ? "Liste aufziehen" : undefined} onPointerDown={down} onDoubleClick={reset} />}
       {open && (

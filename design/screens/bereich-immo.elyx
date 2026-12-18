@@ -1,25 +1,43 @@
 import "web/src/elyx/Screens.tsx" as screens
 
-// Bereich immo: the project list on the sheet, the context column beside it (Eingang, Termine, Meetings,
-// Dokumente, Notizen). Live code components: the app's own Rail, Bereich, KontextSide and ThreadSplit
-// (web/src/elyx/Screens.tsx) with its real CSS, on anonymized data recorded from mini1 (web/src/elyx/fixture.json).
+// Bereich immo: the project list on the sheet, the context column beside it (Eingang, Termine, Meetings, Dokumente, Notizen).
+// Live code components (web/src/elyx/Screens.tsx), the app's real CSS, anonymized mini1 data. The inspector switches
+// the states the app keeps per device: railCollapsed (64px rail), listWidth, groupsOpen, moreOpen.
+// Variants: the same screen with the rail folded, light and dark.
 file {}
 
+@variants(bereichImmoRailFolded)
 export bereichImmo = frame : screens.BereichScreen {
   left: 0px,
   top: 0px,
   width: 1512px,
   height: 900px,
-  props: {area: "immo"},
-  doc: "Bereich immo, light. Real components, 1512 x 900 (MacBook window)."
+  props: {area: "immo", railCollapsed: .false},
+  doc: "Bereich immo, light. 1512 x 900 (MacBook window)."
 }
 
+export bereichImmoRailFolded = frame : bereichImmo {
+  left: 0px,
+  top: 1000px,
+  props: {area: "immo", railCollapsed: .true},
+  doc: "Bereich immo, light, rail folded (64px)."
+}
+
+@variants(bereichImmoDarkRailFolded)
 @with-context(appearance=dark)
 export bereichImmoDark = frame : screens.BereichScreen {
   left: 1612px,
   top: 0px,
   width: 1512px,
   height: 900px,
-  props: {area: "immo", dark: .true},
+  props: {area: "immo", dark: .true, railCollapsed: .false},
   doc: "Bereich immo, dark."
+}
+
+@with-context(appearance=dark)
+export bereichImmoDarkRailFolded = frame : bereichImmoDark {
+  left: 1612px,
+  top: 1000px,
+  props: {area: "immo", dark: .true, railCollapsed: .true},
+  doc: "Bereich immo, dark, rail folded (64px)."
 }

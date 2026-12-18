@@ -1,23 +1,43 @@
 import "web/src/elyx/Screens.tsx" as screens
 
-// Jeff's main view (⌘J): one card per Bereich (waiting first), the context column beside it. Live code
-// components (web/src/elyx/Screens.tsx → Bereich with Jeff's own area, KontextSide), anonymized mini1 data.
+// Jeff's main view (⌘J): one card per Bereich (waiting first), the context column beside it.
+// Live code components (web/src/elyx/Screens.tsx), the app's real CSS, anonymized mini1 data. The inspector switches
+// the states the app keeps per device: railCollapsed (64px rail), listWidth, groupsOpen, moreOpen.
+// Variants: the same screen with the rail folded, light and dark.
 file {}
 
+@variants(homeRailFolded)
 export home = frame : screens.HomeScreen {
   left: 0px,
   top: 0px,
   width: 1512px,
   height: 900px,
-  doc: "Jeff (Übersicht), light. 1512 x 900."
+  props: {railCollapsed: .false},
+  doc: "Jeff (Übersicht), light. 1512 x 900 (MacBook window)."
 }
 
+export homeRailFolded = frame : home {
+  left: 0px,
+  top: 1000px,
+  props: {railCollapsed: .true},
+  doc: "Jeff (Übersicht), light, rail folded (64px)."
+}
+
+@variants(homeDarkRailFolded)
 @with-context(appearance=dark)
 export homeDark = frame : screens.HomeScreen {
   left: 1612px,
   top: 0px,
   width: 1512px,
   height: 900px,
-  props: {dark: .true},
+  props: {dark: .true, railCollapsed: .false},
   doc: "Jeff (Übersicht), dark."
+}
+
+@with-context(appearance=dark)
+export homeDarkRailFolded = frame : homeDark {
+  left: 1612px,
+  top: 1000px,
+  props: {dark: .true, railCollapsed: .true},
+  doc: "Jeff (Übersicht), dark, rail folded (64px)."
 }

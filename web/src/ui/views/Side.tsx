@@ -51,8 +51,9 @@ export function SideCard<T>({ icon, label, list, render, empty, max = 8, open: s
 
 /** "Mehr" at the foot of Jeff's own context column: Offen in /ops, Jeff merkt sich, Zuletzt getan, Skills, folded
  *  into one line until Alex opens it (Alex, 15 Dec: the main view keeps only Eingang, Termine and Crons in sight). */
-function MoreCard({ children }: { children: ReactNode }) {
+function MoreCard({ children, start }: { children: ReactNode; start?: boolean }) {
   const [open, setOpen] = useState(() => {
+    if (start !== undefined) return start;
     try {
       return localStorage.getItem("jeff.side.more") === "1";
     } catch {
@@ -203,7 +204,8 @@ function ActivityCard({ area, onOpen }: { area: string; onOpen: (key: string) =>
 }
 
 /** `area` "" = the Jeff page (/ops, Jeff's own memory, crons and skills, every calendar). `need`: Eingang items for this place. */
-export function KontextSide({ area, areaName, project, need, onItem, onEingang, onMeeting, onDoc }: { area: string; areaName: string; project?: string | null; need: Item[]; onItem: (it: Item) => void; onEingang: () => void; onMeeting?: (id: string) => void; onDoc?: (path: string) => void }) {
+/** `moreOpen`: start with "Mehr" (Jeff's own column) open or folded; unset = as last time on this device. For Elyx. */
+export function KontextSide({ area, areaName, project, need, onItem, onEingang, onMeeting, onDoc, moreOpen }: { area: string; areaName: string; project?: string | null; need: Item[]; onItem: (it: Item) => void; onEingang: () => void; onMeeting?: (id: string) => void; onDoc?: (path: string) => void; moreOpen?: boolean }) {
   const c = useAreaContext(area, project);
   const ml = useMeetings(area);
   const docs = useDocuments(area, project ?? null);
@@ -466,7 +468,7 @@ export function KontextSide({ area, areaName, project, need, onItem, onEingang, 
         />
       )}
           {/* Jeff's page: only Eingang, Termine and Crons stay open; the rest folds into "Mehr" (one line when closed). */}
-          <MoreCard>
+          <MoreCard start={moreOpen}>
       {c?.offen && (
         <SideCard
           icon="ticket"

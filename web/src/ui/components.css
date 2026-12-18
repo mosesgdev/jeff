@@ -1270,13 +1270,12 @@
   animation: none;
   will-change: auto;
 }
-.rd .rd-spin circle {
+/* 8 dashes round the ring (2πr ≈ 25.1), drawn as arcs (ui.tsx SPIN_D); butt caps keep the gaps open */
+.rd .rd-spin path {
   fill: none;
   stroke: currentColor;
   stroke-width: 1.6;
   stroke-linecap: butt;
-  /* 8 dashes round the ring (2πr ≈ 25.1); butt caps keep the gaps open */
-  stroke-dasharray: 1.7 1.44;
 }
 .rd .rd-spin-l {
   font-size: var(--t-meta);

@@ -1,24 +1,43 @@
 import "web/src/elyx/Screens.tsx" as screens
 
-// A meeting open in Bereich immo: the narrow session list on the left (340px), the meeting on the right. Live code
-// components (web/src/elyx/Screens.tsx → ThreadSplit, NarrowList, MeetingView), anonymized mini1 data.
+// A meeting open in Bereich immo: the narrow session list on the left, the meeting and its series on the right.
+// Live code components (web/src/elyx/Screens.tsx), the app's real CSS, anonymized mini1 data. The inspector switches
+// the states the app keeps per device: railCollapsed (64px rail), listWidth, groupsOpen, moreOpen.
+// Variants: the same screen with the rail folded, light and dark.
 file {}
 
+@variants(meetingImmoRailFolded)
 export meetingImmo = frame : screens.MeetingScreen {
   left: 0px,
   top: 0px,
   width: 1512px,
   height: 900px,
-  props: {area: "immo"},
-  doc: "Meeting in immo, light. 1512 x 900."
+  props: {area: "immo", railCollapsed: .false},
+  doc: "Meeting in immo, light. 1512 x 900 (MacBook window)."
 }
 
+export meetingImmoRailFolded = frame : meetingImmo {
+  left: 0px,
+  top: 1000px,
+  props: {area: "immo", railCollapsed: .true},
+  doc: "Meeting in immo, light, rail folded (64px)."
+}
+
+@variants(meetingImmoDarkRailFolded)
 @with-context(appearance=dark)
 export meetingImmoDark = frame : screens.MeetingScreen {
   left: 1612px,
   top: 0px,
   width: 1512px,
   height: 900px,
-  props: {area: "immo", dark: .true},
+  props: {area: "immo", dark: .true, railCollapsed: .false},
   doc: "Meeting in immo, dark."
+}
+
+@with-context(appearance=dark)
+export meetingImmoDarkRailFolded = frame : meetingImmoDark {
+  left: 1612px,
+  top: 1000px,
+  props: {area: "immo", dark: .true, railCollapsed: .true},
+  doc: "Meeting in immo, dark, rail folded (64px)."
 }

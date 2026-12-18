@@ -61,10 +61,13 @@ export interface RailProps {
   mailCount: number;
   /** WhatsApp chats with unread messages; null = WhatsApp is not set up here, no entry. */
   waCount: number | null;
+  /** Start folded (64px) or open (200px); unset = as last time on this device (localStorage). For Elyx and previews. */
+  collapsed?: boolean;
 }
 
 export function Rail(p: RailProps) {
   const [c, setC] = useState(() => {
+    if (p.collapsed !== undefined) return p.collapsed;
     try {
       return (localStorage.getItem(RAIL_KEY) ?? "o") === "c";
     } catch {

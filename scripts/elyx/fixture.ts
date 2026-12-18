@@ -29,6 +29,15 @@ const pick: Record<string, unknown> = {
   "/api/activity?area=immo&days=14&limit=30": api["/api/activity?area=immo&days=14&limit=30"],
   "/api/context?area=": api["/api/context?area="],
   "/api/ops/learned": api["/api/ops/learned"],
+  // the Eingang's per-item state, flags only (done, later, work): which session items still wait in the side column
+  "/api/eingang/state": {
+    items: Object.fromEntries(
+      Object.entries(api["/api/eingang/state"]?.items ?? {}).map(([id, v]: [string, any]) => [
+        id,
+        { done: v?.done ? { kind: v.done.kind } : undefined, later: v?.later ? true : undefined, work: v?.work ? { session: v.work.session, need: v.work.need, finished: v.work.finished } : undefined, lastSession: v?.lastSession },
+      ]),
+    ),
+  },
   [`/api/meetings/${snap.meeting}`]: api[`/api/meetings/${snap.meeting}`],
   [`/api/sessions/${snap.session}/agents`]: api[`/api/sessions/${snap.session}/agents`],
 };

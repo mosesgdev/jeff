@@ -109,7 +109,9 @@ const counts = (g: Group) => [g.sessions.length && `${g.sessions.length} ${g.ses
 
 /** `open` = the session shown in the thread pane beside the list, `openMeeting` the meeting: the list is then a
  *  narrow column. `project` narrows the whole Bereich (this list and the side column) to one project. */
-export function Bereich({ area, areas, sessions, agent, fromEingang, onSession, onBuzz, open, openMeeting, project, onProject, onMeeting }: { area: AreaLook; areas: AreaLook[]; sessions: Session[]; agent: string; fromEingang: Set<string>; onSession: (id: string) => void; onBuzz?: (s: Session) => void; open?: string | null; openMeeting?: string | null; project?: string | null; onProject?: (id: string | null) => void; onMeeting?: (id: string) => void }) {
+/** `groupsOpen`: start with every project group open (true) or folded (false); unset = as Alex left them on this device
+ *  (localStorage), else open when a session is in it. For Elyx and previews. */
+export function Bereich({ area, areas, sessions, agent, fromEingang, onSession, onBuzz, open, openMeeting, project, onProject, onMeeting, groupsOpen }: { area: AreaLook; areas: AreaLook[]; sessions: Session[]; agent: string; fromEingang: Set<string>; onSession: (id: string) => void; onBuzz?: (s: Session) => void; open?: string | null; openMeeting?: string | null; project?: string | null; onProject?: (id: string | null) => void; onMeeting?: (id: string) => void; groupsOpen?: boolean }) {
   const narrow = !!open || !!openMeeting;
   const overview = area.id === "";
   const [doneOpen, setDoneOpen] = useState(false);
@@ -203,6 +205,7 @@ export function Bereich({ area, areas, sessions, agent, fromEingang, onSession, 
   })();
   // Folded or open: open by default when a session is in it; Alex's own choice is kept.
   const [fold, setFold] = useState<Record<string, boolean>>(() => {
+    if (groupsOpen !== undefined) return {};
     try {
       return JSON.parse(localStorage.getItem(`jeff.fold.${area.id}`) ?? "{}");
     } catch {
@@ -211,7 +214,7 @@ export function Bereich({ area, areas, sessions, agent, fromEingang, onSession, 
   });
   const gkey = (g: Group) => g.id ?? "-";
   // A closed project stays folded until Alex opens it; so does the "Abgeschlossen" block itself.
-  const isOpen = (g: Group) => fold[gkey(g)] ?? (!g.closed && g.sessions.length > 0);
+  const isOpen = (g: Group) => fold[gkey(g)] ?? groupsOpen ?? (!g.closed && g.sessions.length > 0);
   const CLOSED = "~abgeschlossen";
   const closedOpen = fold[CLOSED] ?? false;
   const toggle = (g: Group | typeof CLOSED) => {

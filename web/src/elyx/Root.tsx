@@ -62,6 +62,7 @@ if (!g.__jeffElyx) {
   // The runtime's Date constructor cannot be replaced, so its methods are patched in place.
   const now = fixture.time;
   Date.now = () => now;
+  const RealDate = Date;
   const P = Date.prototype;
   const utc = { y: P.getUTCFullYear, mo: P.getUTCMonth, d: P.getUTCDate, wd: P.getUTCDay, h: P.getUTCHours, mi: P.getUTCMinutes };
   const lastSun = (y: number, m: number) => {
@@ -121,6 +122,55 @@ if (!g.__jeffElyx) {
   P.getMinutes = function (this: Date) {
     return utc.mi.call(berlin(this));
   };
+  // setHours as on a Berlin wall clock (the day boundaries of "Heute", "Morgen")
+  const offOf = (d: Date) => berlin(d).getTime() - d.getTime();
+  const setUTCHours = P.setUTCHours;
+  P.setHours = function (this: Date, h: number, m?: number, s?: number, ms?: number) {
+    const off = offOf(this);
+    const b = new RealDate(this.getTime() + off);
+    const args = [h, m ?? utc.mi.call(b), s ?? b.getUTCSeconds(), ms ?? b.getUTCMilliseconds()] as [number, number, number, number];
+    setUTCHours.apply(b, args);
+    return this.setTime(b.getTime() - off);
+  };
+  // "now" without arguments is the moment the data was recorded: `new Date()` too, not only Date.now()
+  const JeffDate = function (this: unknown, ...a: unknown[]) {
+    if (!new.target) return new RealDate(now).toString();
+    return a.length ? new (RealDate as unknown as new (...x: unknown[]) => Date)(...a) : new RealDate(now);
+  } as unknown as DateConstructor;
+  Object.setPrototypeOf(JeffDate, RealDate);
+  (JeffDate as unknown as { prototype: Date }).prototype = P;
+  JeffDate.now = () => now;
+  (globalThis as unknown as { Date: DateConstructor }).Date = JeffDate;
+  // Intl.DateTimeFormat (module-level formatters such as Bereich.tsx's) in German, Europe/Vienna, like the app on the Mac
+  const MON = ["Jan.", "Feb.", "März", "Apr.", "Mai", "Juni", "Juli", "Aug.", "Sept.", "Okt.", "Nov.", "Dez."];
+  class JeffFormat {
+    o: Intl.DateTimeFormatOptions;
+    constructor(_l?: unknown, o: Intl.DateTimeFormatOptions = {}) {
+      this.o = o;
+    }
+    format(v?: Date | number) {
+      const d = v === undefined ? new RealDate(now) : new RealDate(typeof v === "number" ? v : v.getTime());
+      const o = this.o;
+      const b = berlin(d);
+      const bits: string[] = [];
+      if (o.weekday) bits.push(DAY[utc.wd.call(b)] + ".");
+      if (o.day || o.month || o.year) {
+        const day = o.day ? `${o.day === "2-digit" ? p2(utc.d.call(b)) : utc.d.call(b)}.` : "";
+        const mon = o.month === "short" || o.month === "long" ? ` ${MON[utc.mo.call(b)]}` : o.month ? `${o.month === "2-digit" ? p2(utc.mo.call(b) + 1) : utc.mo.call(b) + 1}.` : "";
+        bits.push(`${day}${mon}${o.year ? (o.month === "short" || o.month === "long" ? " " : "") + utc.y.call(b) : ""}`.trim());
+      }
+      const dateText = bits.join(", ");
+      const timeText = o.hour ? time(d) : "";
+      return [dateText, timeText].filter(Boolean).join(", ");
+    }
+    formatToParts(v?: Date | number) {
+      return [{ type: "literal", value: this.format(v) }];
+    }
+    resolvedOptions() {
+      return { locale: "de-DE", timeZone: "Europe/Vienna", ...this.o };
+    }
+  }
+  (Intl as unknown as { DateTimeFormat: unknown }).DateTimeFormat = JeffFormat;
 }
 
 export function Root({ children, colorScheme }: { children: ReactNode; colorScheme?: "light" | "dark" }) {

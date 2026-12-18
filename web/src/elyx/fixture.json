@@ -8116,6 +8116,731 @@
    ],
    "proposals": []
   },
+  "/api/eingang/state": {
+   "items": {
+    "mail:business:1a18cc1199af4bd9": {
+     "done": {
+      "kind": "done"
+     }
+    },
+    "wa:120363197790076773@g.us:1796465730000": {
+     "done": {
+      "kind": "done"
+     },
+     "work": {
+      "session": "termin~thema-9plan8ff58073ab1e98f5351b4686383af37290b3idee91a743e6b277b96a397",
+      "need": true
+     },
+     "lastSession": "termin~thema-9plan8ff58073ab1e98f5351b4686383af37290b3idee91a743e6b277b96a397"
+    },
+    "in:resend:in:59a5f99b-add0-446e-83b6-5c80faaf973f": {
+     "done": {
+      "kind": "done"
+     }
+    },
+    "in:resend:in:4bac6e55-77d5-4c9e-a855-0621ef7ed6ae": {
+     "done": {
+      "kind": "done"
+     }
+    },
+    "in:resend:in:afe043ff-62ee-40b9-a602-d090297e0c2b": {
+     "done": {
+      "kind": "done"
+     }
+    },
+    "in:resend:in:9a97e668-8920-45fb-8a58-a1486799d568": {
+     "done": {
+      "kind": "done"
+     }
+    },
+    "in:resend:in:ff4549f1-5e95-4cf5-9db7-90d556a85fc1": {
+     "done": {
+      "kind": "done"
+     }
+    },
+    "in:resend:in:4e459289-0088-474b-a0ba-a7907780f674": {
+     "done": {
+      "kind": "done"
+     }
+    },
+    "in:resend:in:cbdc424f-6c00-4648-8809-493ff1fa5129": {
+     "done": {
+      "kind": "done"
+     }
+    },
+    "in:resend:in:2bacdbe6-3ab8-4ac7-afd7-c7253cfa504a": {
+     "done": {
+      "kind": "done"
+     }
+    },
+    "in:resend:in:9e502e08-b2b1-4de3-8dab-46deb0c91e9c": {
+     "done": {
+      "kind": "done"
+     }
+    },
+    "in:resend:in:bff7a689-7005-47fb-9d75-2baf731de6ab": {
+     "done": {
+      "kind": "done"
+     }
+    },
+    "in:resend:in:bab1366d-f92b-4fee-9036-7ba6618f106c": {
+     "done": {
+      "kind": "done"
+     }
+    },
+    "in:resend:in:247267ab-fe0e-4b30-b4e5-d684d11caef1": {
+     "done": {
+      "kind": "done"
+     }
+    },
+    "in:resend:in:5be9f659-ca6a-4cc6-8437-1620e954acca": {
+     "done": {
+      "kind": "done"
+     }
+    },
+    "in:resend:in:85438e67-0fcb-4691-818d-cc0d457f8753": {
+     "done": {
+      "kind": "done"
+     }
+    },
+    "in:resend:in:bde1a8ec-e0a0-4e00-9b1e-b8c6a426df7d": {
+     "done": {
+      "kind": "done"
+     }
+    },
+    "in:resend:in:ddd883de-dcf5-4327-8d93-fd5b778e2add": {
+     "done": {
+      "kind": "done"
+     }
+    },
+    "in:resend:in:e8ed9966-5587-447d-9804-620e49d2fe68": {
+     "done": {
+      "kind": "done"
+     }
+    },
+    "in:resend:in:81bfc122-fc3b-40d0-b0d8-b7b398c59d22": {
+     "done": {
+      "kind": "done"
+     }
+    },
+    "in:resend:in:7cdf0df5-1170-4f79-ad30-975a4fe7ed3c": {
+     "done": {
+      "kind": "done"
+     }
+    },
+    "in:resend:in:9cdc9d89-1dcf-4e65-92f6-ee36bec511b4": {
+     "done": {
+      "kind": "done"
+     }
+    },
+    "in:resend:in:ce89374e-bfd7-4c6c-8aa3-e3bfa5d46687": {
+     "done": {
+      "kind": "done"
+     }
+    },
+    "in:resend:in:cccf7c3c-1bac-4774-84ad-2faef240a880": {
+     "done": {
+      "kind": "done"
+     }
+    },
+    "in:resend:in:e9601e42-c718-47e9-8d6b-d657fc89205e": {
+     "done": {
+      "kind": "done"
+     }
+    },
+    "in:resend:in:bfdc072e-8b77-428f-bf8e-7ba934dce3d2": {
+     "done": {
+      "kind": "done"
+     }
+    },
+    "in:resend:in:40e4b15f-2285-4dbf-8e1b-2b38f12763b4": {
+     "done": {
+      "kind": "done"
+     }
+    },
+    "in:resend:in:914c3583-b11a-4c61-b4bd-5cd1436c0c2c": {
+     "done": {
+      "kind": "done"
+     }
+    },
+    "in:resend:in:a40a10f5-a6e0-44b3-a3bf-6a0ab7069f01": {
+     "done": {
+      "kind": "done"
+     }
+    },
+    "in:resend:in:8d1446c8-0f01-4a36-9731-7633d0692174": {
+     "done": {
+      "kind": "done"
+     }
+    },
+    "in:resend:in:c9d8ade3-fdf2-462a-b419-e38a361f74fb": {
+     "done": {
+      "kind": "done"
+     }
+    },
+    "in:resend:in:367ec399-6353-46ed-a469-20d880da2628": {
+     "done": {
+      "kind": "done"
+     }
+    },
+    "in:resend:in:4751220f-531e-48c6-9920-584a7966c67e": {
+     "done": {
+      "kind": "done"
+     }
+    },
+    "in:resend:in:8da3bc57-a3a9-4f36-b476-41e198cd1ca1": {
+     "done": {
+      "kind": "done"
+     }
+    },
+    "in:resend:in:e5092da4-53be-47b0-b36b-15181dd7b2f0": {
+     "done": {
+      "kind": "done"
+     }
+    },
+    "in:resend:in:9795652c-ee20-488a-80a4-5cc32bf8c93c": {
+     "done": {
+      "kind": "done"
+     }
+    },
+    "in:resend:in:e5dbfe29-c87e-449c-b09d-386bb4b84839": {
+     "done": {
+      "kind": "done"
+     }
+    },
+    "in:resend:in:6ca91530-81f7-4337-a0e9-9b2c1fb391f0": {
+     "done": {
+      "kind": "done"
+     }
+    },
+    "in:resend:in:0805cc1f-aa4d-4575-bbee-09f089ebdcdd": {
+     "done": {
+      "kind": "done"
+     }
+    },
+    "in:resend:in:bb5680a7-43e3-4484-8ace-2c4ad57d53d1": {
+     "done": {
+      "kind": "done"
+     }
+    },
+    "in:resend:in:7b6c733c-6501-4a03-a983-1ab145667c35": {
+     "done": {
+      "kind": "done"
+     }
+    },
+    "in:resend:in:91ba80f6-cc69-476a-ade4-f20bbc1be053": {
+     "done": {
+      "kind": "done"
+     }
+    },
+    "in:resend:in:c77f2899-66db-4c50-a253-27c7a668c8ff": {
+     "done": {
+      "kind": "done"
+     }
+    },
+    "in:resend:in:63d44226-d36d-48d6-87e1-e2a12f53eab8": {
+     "done": {
+      "kind": "done"
+     }
+    },
+    "in:resend:in:63601cdd-e38e-4977-817b-0a0b31fd95b7": {
+     "done": {
+      "kind": "done"
+     }
+    },
+    "in:resend:in:5b2d31e4-96d3-4094-b132-5c7013e3556e": {
+     "done": {
+      "kind": "done"
+     }
+    },
+    "in:resend:in:3a6a1ee2-e0b7-4ccd-ac72-bd3eeccf3158": {
+     "done": {
+      "kind": "done"
+     }
+    },
+    "in:resend:in:a9a287ef-d6cb-46b9-8265-fea0518c214c": {
+     "done": {
+      "kind": "done"
+     }
+    },
+    "in:resend:in:e0819cf1-570e-43ce-b51f-fb06f8d2d993": {
+     "done": {
+      "kind": "done"
+     }
+    },
+    "in:resend:in:5c8d636b-9c1b-453c-bf81-08652bbee504": {
+     "done": {
+      "kind": "done"
+     }
+    },
+    "in:resend:in:35a5bd20-d6a4-4007-92a5-cd2a592c044d": {
+     "done": {
+      "kind": "done"
+     }
+    },
+    "in:resend:in:2eb91d94-92f5-4d16-a12b-34b7827b34a6": {
+     "done": {
+      "kind": "done"
+     }
+    },
+    "in:resend:in:a65b89af-66ba-4fcb-94ed-fa6268d4c35d": {
+     "done": {
+      "kind": "done"
+     }
+    },
+    "in:resend:in:32823754-ca0f-440e-acb3-90053d95e66e": {
+     "done": {
+      "kind": "done"
+     }
+    },
+    "in:resend:in:e1e8afdf-f14b-464b-8cb7-3fdd8b42c13f": {
+     "done": {
+      "kind": "done"
+     }
+    },
+    "in:resend:in:d88ebde4-08c5-4a7c-ab07-b0a96afc40a1": {
+     "done": {
+      "kind": "done"
+     }
+    },
+    "in:resend:in:996a797d-4304-4312-a83e-a278c4c6c3a7": {
+     "done": {
+      "kind": "done"
+     }
+    },
+    "in:resend:in:cd0f44b3-2b7d-4d28-aa4d-f7a584c3f8d0": {
+     "done": {
+      "kind": "done"
+     }
+    },
+    "in:resend:in:3a46aa44-58bd-4a55-9771-4ed578261e1d": {
+     "done": {
+      "kind": "done"
+     }
+    },
+    "in:resend:in:dae90f15-cf4e-45f3-82e7-79418938f706": {
+     "done": {
+      "kind": "done"
+     }
+    },
+    "in:resend:in:3ebc8b27-7432-4779-9e45-ada2460cbc23": {
+     "done": {
+      "kind": "done"
+     }
+    },
+    "in:resend:in:3b39da60-7cf2-41b8-ad5c-23d6dcde8624": {
+     "done": {
+      "kind": "done"
+     }
+    },
+    "in:resend:in:82f36ed9-80a1-42b5-bec4-037ee978c038": {
+     "done": {
+      "kind": "done"
+     }
+    },
+    "in:resend:in:a9e45b97-1ea9-4df5-ad31-8007f3b4c89f": {
+     "done": {
+      "kind": "done"
+     }
+    },
+    "in:resend:in:bcc9b78b-f9db-4f27-822e-aab23ef1c967": {
+     "done": {
+      "kind": "done"
+     }
+    },
+    "in:resend:in:e4b0fd86-8258-4aa2-a2a0-c3319365c38f": {
+     "done": {
+      "kind": "done"
+     }
+    },
+    "in:resend:in:484c0c52-20a5-401e-aaab-b092a206406a": {
+     "done": {
+      "kind": "done"
+     }
+    },
+    "in:resend:in:4bff2c11-7fb2-42ec-bea9-aebcfa14f655": {
+     "done": {
+      "kind": "done"
+     }
+    },
+    "in:resend:in:97af4912-7544-447b-b92f-2d354d7be01c": {
+     "done": {
+      "kind": "done"
+     }
+    },
+    "in:resend:in:5c178b54-ffae-4ebd-9c54-1bb625d660f4": {
+     "done": {
+      "kind": "done"
+     }
+    },
+    "in:resend:in:fd24acdc-a90e-487d-b6bf-1e7df90d246d": {
+     "done": {
+      "kind": "done"
+     }
+    },
+    "in:resend:in:8f267509-52e5-4c3b-8710-ab58a8ee1c2d": {
+     "done": {
+      "kind": "done"
+     }
+    },
+    "in:resend:in:e54ed22d-7aa4-4023-874c-b29e7d1ab38b": {
+     "done": {
+      "kind": "done"
+     }
+    },
+    "in:resend:in:50fefca2-030a-4299-90e4-53e73dad6c27": {
+     "done": {
+      "kind": "done"
+     }
+    },
+    "in:resend:in:79f146bd-c94e-49b5-994e-52d79c9bacee": {
+     "done": {
+      "kind": "done"
+     }
+    },
+    "in:resend:in:7fa89faa-eec1-4b5c-80a7-6ea98ea9cfc9": {
+     "done": {
+      "kind": "done"
+     }
+    },
+    "in:resend:in:1e961a0f-b1f7-4d0b-a6c2-2f9bfab7ea58": {
+     "done": {
+      "kind": "done"
+     }
+    },
+    "in:resend:in:3ea615fc-14e6-44bd-a2ae-c5c4ed353ed7": {
+     "done": {
+      "kind": "done"
+     }
+    },
+    "in:resend:in:5621de55-658e-404d-b3b3-a23f91276a5f": {
+     "done": {
+      "kind": "done"
+     }
+    },
+    "in:resend:in:b53ef1ff-6b65-4fe3-b20f-7d8a320f0ecb": {
+     "done": {
+      "kind": "done"
+     }
+    },
+    "in:resend:in:8ee97301-7b3b-41bf-a869-ae402f828851": {
+     "done": {
+      "kind": "done"
+     }
+    },
+    "in:resend:in:51d5f2ba-ec67-45f8-8be3-2290881fff29": {
+     "done": {
+      "kind": "done"
+     }
+    },
+    "in:resend:in:1d39771e-80ee-420e-bfc5-5086f2f0c139": {
+     "done": {
+      "kind": "done"
+     }
+    },
+    "in:resend:in:9f3f1d68-7e9b-4061-9c72-55ad7a1e1bac": {
+     "done": {
+      "kind": "done"
+     }
+    },
+    "in:resend:in:d0d93e80-8ec5-4d62-a3e7-4a00e4897745": {
+     "done": {
+      "kind": "done"
+     }
+    },
+    "in:resend:in:8d353e54-2c07-49e6-9e11-67980649a689": {
+     "done": {
+      "kind": "done"
+     }
+    },
+    "in:resend:in:740f89dd-b599-47c2-b587-0efa537f0186": {
+     "done": {
+      "kind": "done"
+     }
+    },
+    "in:resend:in:6278f433-2225-4d6f-af5f-025900c205ca": {
+     "done": {
+      "kind": "done"
+     }
+    },
+    "in:resend:in:9a4f730b-4c86-47c4-81ac-94b7eb3ea833": {
+     "done": {
+      "kind": "done"
+     }
+    },
+    "in:resend:in:4d56204c-da61-4f64-92d0-d595e50863fe": {
+     "done": {
+      "kind": "done"
+     }
+    },
+    "in:resend:in:73f0d565-1073-4b97-9160-68b2e4b619b4": {
+     "done": {
+      "kind": "done"
+     }
+    },
+    "in:resend:in:126595b1-b3c9-41e2-be87-b04a7e571738": {
+     "done": {
+      "kind": "done"
+     }
+    },
+    "in:resend:in:26e6d2bb-320b-412d-add8-c0cce79f491b": {
+     "done": {
+      "kind": "done"
+     }
+    },
+    "in:resend:in:5cf79122-7895-4819-b661-09dfc571ad23": {
+     "done": {
+      "kind": "done"
+     }
+    },
+    "in:resend:in:3ed39709-5f32-4832-8e5d-2cffa894ee4d": {
+     "done": {
+      "kind": "done"
+     }
+    },
+    "in:resend:in:c3ce1777-501f-4979-a2b9-bf5ed1a482d3": {
+     "done": {
+      "kind": "done"
+     }
+    },
+    "in:resend:in:76aea187-6f22-46df-af5e-5d439c251f96": {
+     "done": {
+      "kind": "done"
+     }
+    },
+    "in:resend:in:a46c74f4-9489-4e54-b817-2df351a6ef34": {
+     "done": {
+      "kind": "done"
+     }
+    },
+    "in:resend:in:36537421-2d42-4af0-9b53-2605210c6d1a": {
+     "done": {
+      "kind": "done"
+     }
+    },
+    "in:resend:in:25c66433-7a80-4375-981c-629dab8b5478": {
+     "done": {
+      "kind": "done"
+     }
+    },
+    "in:resend:in:10dd720b-9f2f-477f-8899-e0f02e9b4e93": {
+     "done": {
+      "kind": "done"
+     }
+    },
+    "in:resend:in:5f3174de-ea22-4a29-a5d9-19d89b4257df": {
+     "done": {
+      "kind": "done"
+     }
+    },
+    "buzz:d314e73e-a38b-4531-8760-14de4df767bd:0a49b857c9e69fc8aa7f696f52dbc72082e8ad51d98a219448ef73e91462906d": {},
+    "ses:hermes~local-14273b4497fc58fe85c8d4b0fca910b5f0dfa50748ca482aa0be49619e5b23c5:r1796633915242": {},
+    "buzz:560f8323-dac0-41c5-8854-616da76fa579:0a34d61ae8aca74f31603fd7d2cc1a7a45999a71585c8339470bac43a83439b4": {
+     "lastSession": "termin~thema-207773f3299d37a32964ec2b51b97f649f1b3entwurf4c87a10ae897cd7161c11"
+    },
+    "buzz:afa1d53e-367d-429e-8716-0893e2d5fa81:04ee3f5f86019ec3eef61126576e4754d217a6a77195ed390e4974e37c61075a": {
+     "done": {
+      "kind": "done"
+     },
+     "work": {
+      "session": "termin~thema-cc4bdc7e5d27d11stand77eeb76297eaa74a50448satz667fb679c2693840e65",
+      "need": true
+     }
+    },
+    "buzz:d41dc1b7-7c8d-4751-be85-31da7509e34b:58448f182a7f06c443f7127667d7826a0bb33f930b11f73de5907bc30617ce63": {
+     "lastSession": "termin~thema-fd50c9f24aa522e92cc13eeb5d4c9c45101548d3149b69f1bf7874783f40d10c"
+    },
+    "ses:t3-mac~t3~7e8eaf64-66fe-4d78-b7b8-5db3e8d9b54c:r1796745087887": {
+     "later": true
+    },
+    "buzz:bed5925d-fab5-49a0-bd43-38daf42185d5:94953de9795528879944e17261ada0916f47bfa87e5db11acf43a987a0c47d32": {},
+    "ses:hermes~local-7da86c7db14937b92e5bf0181f96fe93a889c9b1dc5e143aaeaa96ea255ae0cd:r1796645651642": {
+     "later": true
+    },
+    "ses:t3-mac~t3~mcp:8e4a1390-e5da-4a11-9b4a-9f97e1b35019:r1797256778847": {
+     "later": true
+    },
+    "ses:hermes~local-42baed106bb6722246c3d327d5cc4e63f5be2ad2d50b1d1fd3e400f52ca79132:r1797428475217": {
+     "done": {
+      "kind": "done"
+     }
+    },
+    "ses:hermes~local-4bb196c1e40a8391bf964f39850b5545bc3154be9f2c77d94d9041f411431d08:r1797461744822": {
+     "done": {
+      "kind": "done"
+     }
+    },
+    "ses:hermes~local-42baed106bb6722246c3d327d5cc4e63f5be2ad2d50b1d1fd3e400f52ca79132:r1797459132265": {
+     "done": {
+      "kind": "done"
+     }
+    },
+    "ops:learned:2026-12-16:2": {
+     "done": {
+      "kind": "done"
+     }
+    },
+    "ses:hermes~local-7da86c7db14937b92e5bf0181f96fe93a889c9b1dc5e143aaeaa96ea255ae0cd:r1797428979141": {
+     "done": {
+      "kind": "done"
+     }
+    },
+    "ses:hermes~local-e3a47e2142f190ad83ea256fb1bd92ea61a87c99c7edf4a82a9b899037f1378f:r1797428913259": {
+     "done": {
+      "kind": "done"
+     }
+    },
+    "ses:hermes~local-6603043595d6eed92cea9cf11a862a137ee600d80846f2acb9ff0bf27141af3c:r1797428445208": {
+     "done": {
+      "kind": "done"
+     }
+    },
+    "ses:hermes~local-b67b35d4f968bc143e5889a66cf8e31e2de0d195f9ff82d6cf7c17623da65c0f:r1797426341315": {
+     "done": {
+      "kind": "done"
+     }
+    },
+    "ses:hermes~local-0653a7bd6dd67eea95fe73854e69fea89885390ecf6536f29f52c4ddb4b1f129:r1797424662311": {
+     "done": {
+      "kind": "done"
+     }
+    },
+    "buzz:d41dc1b7-7c8d-4751-be85-31da7509e34b:c82a4a4eee9510259f9699c8cac4b193ed6ba6e4999641805c124bf9e9567ded": {
+     "done": {
+      "kind": "done"
+     }
+    },
+    "ses:hermes~local-25ff819f82e2e1c15dbdd50c1a27b46ff87b917c764071c8160bbe61be688880:r1797421024315": {
+     "done": {
+      "kind": "done"
+     }
+    },
+    "ses:hermes~local-5a758e2a135ededde9f84f5df126a1f9d55d1723da8d20ea80617262834dc1ce:r1797415952520": {
+     "done": {
+      "kind": "done"
+     }
+    },
+    "ses:hermes~local-98d344b5dc0b1a1b6b89b2c0f3853251751c1a12a8f421aab23f3ec68d982d51:r1797416961555": {
+     "done": {
+      "kind": "done"
+     }
+    },
+    "ses:hermes~local-d652db3a96cd60ed7fd07d7331190b49858ec70e17a89a5051a47830d1d8546b:r1797415481156": {
+     "done": {
+      "kind": "done"
+     }
+    },
+    "ses:hermes~local-a6050d09c96c69c57cc6c648fa6fe412bed36ca8e8498274f67c6876bc7618d2:r1797415038456": {
+     "done": {
+      "kind": "done"
+     }
+    },
+    "mail:business:1a27e3842eef460f": {
+     "later": true
+    },
+    "buzz:d314e73e-a38b-4531-8760-14de4df767bd:4dda48076848bf7a930f39db717f6f777616709fe901a72e2b69921807a937da": {
+     "done": {
+      "kind": "done"
+     }
+    },
+    "buzz:d314e73e-a38b-4531-8760-14de4df767bd:6b93bd9d94322951a5be3b9ad1c4852b2d96a2acc69bc90ce38286f2d1cd0574": {
+     "done": {
+      "kind": "done"
+     }
+    },
+    "mail:business:1a27dde94155bb69": {
+     "done": {
+      "kind": "done"
+     }
+    },
+    "mail:business:1a27dd86de9e2976": {
+     "done": {
+      "kind": "done"
+     }
+    },
+    "mail:business:1a27dd78a0193c42": {
+     "done": {
+      "kind": "done"
+     }
+    },
+    "mail:business:1a27da6f7c00cf90": {
+     "done": {
+      "kind": "done"
+     }
+    },
+    "ses:hermes~local-9b83f139bd706666ea11fc21e359bd339a9efe429faa92ca820a7dc2ae9e5edd:r1797462957081": {
+     "done": {
+      "kind": "done"
+     }
+    },
+    "ses:t3-mac~t3~mcp:8e4a1390-e5da-4a11-9b4a-9f97e1b35019:r1797493733862": {
+     "done": {
+      "kind": "done"
+     }
+    },
+    "mail:business:1a26f07acf748a48": {
+     "done": {
+      "kind": "done"
+     }
+    },
+    "mail:business:1a26f1d980f3df6d": {
+     "done": {
+      "kind": "done"
+     }
+    },
+    "ses:hermes~local-0fd612c8e288265fec7bfdb65dc6b6af8288e07fe7e907468c177f8d7bfc10d4:r1797467107535": {
+     "done": {
+      "kind": "done"
+     }
+    },
+    "ses:hermes~local-24d4aa6e906c5c1e5d1c78f03a1bc667be8047b65bc8dc27f4b26debc615e083:r1797496770421": {
+     "done": {
+      "kind": "done"
+     }
+    },
+    "ses:hermes~local-1103f229a68e6a66254a1b0f5b75dde99820608af39233fc836517c29dae1034:r1797513165634": {
+     "done": {
+      "kind": "done"
+     }
+    },
+    "ses:t3-mac~t3~mcp:8e4a1390-e5da-4a11-9b4a-9f97e1b35019:r1797518921590": {
+     "done": {
+      "kind": "done"
+     }
+    },
+    "buzz:d41dc1b7-7c8d-4751-be85-31da7509e34b:76f07441d3347ef0ef1bd1d0d2d54166940fd6e5eb2e1d7d93ace0a148c6c6d0": {},
+    "ses:hermes~local-cfcb623d61ed0aadcfa00237634c6f489e5b9a084a2a3c5df728d79b9fbb4ccc:r1797525962788": {
+     "done": {
+      "kind": "done"
+     }
+    },
+    "ses:hermes~local-88fe3cf4b6eaae487a301982596d9ecda27d8166ed9a9e16a2cf94e918a13948:r1797525868719": {
+     "done": {
+      "kind": "done"
+     }
+    },
+    "ses:hermes~local-fd60f995b52f014fc91c2b24f400f6603f105425d7a17d06cec4cb37f7fedd46:r1797522150284": {
+     "done": {
+      "kind": "done"
+     }
+    },
+    "ses:hermes~local-a67dab65ddfb51ba5c487d8745d9760d67a36bd0941a3bbba25a5fc60ee45ed3:r1797525911204": {
+     "done": {
+      "kind": "done"
+     }
+    },
+    "ses:hermes~local-0acaaa98e13f122a45525726fa0bd50b29c485ba599b3512882484747e4d5989:r1797524534650": {
+     "done": {
+      "kind": "done"
+     }
+    },
+    "buzz:2278f79b-7891-4ad0-98b9-4a3fecc934c1:01792ddfefc0e710bac271c37a9923d9bff11bf1fe262aaf010427bf8ba0145b": {
+     "done": {
+      "kind": "done"
+     }
+    }
+   }
+  },
   "/api/meetings/4fe982fd": {
    "meeting": {
     "id": "4fe982fd",

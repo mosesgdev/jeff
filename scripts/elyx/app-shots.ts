@@ -6,7 +6,7 @@
 // page read into a snapshot (and the clock); later runs replay it, so the app shots and the Elyx screens show
 // the same rows, times and states. Keep the snapshot out of the repo (it still holds ids and links).
 //
-// Run: node scripts/elyx/app-shots.ts <out dir> <snapshot.json>   (writes app-<screen>-<light|dark>.png)
+// Run: node scripts/elyx/app-shots.ts <out dir> <snapshot.json>   (writes app-<screen>-<light|dark>[-railfolded].png)
 //      SHOT_SESSION=<id> SHOT_MEETING=<id> pick the open session and meeting on the first run.
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { chromium, type BrowserContext, type Page } from "playwright-core";
@@ -127,10 +127,12 @@ async function pickIds(page: Page) {
 
 const browser = await chromium.launch({ headless: true, ...(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : { channel: "chrome" }) });
 try {
-  for (const mode of ["light", "dark"] as const) {
+  for (const [mode, rail] of [["light", "open"], ["dark", "open"], ["light", "folded"], ["dark", "folded"]] as const) {
     const ctx = await browser.newContext({ viewport: { width: W, height: H }, deviceScaleFactor: 1, colorScheme: mode, reducedMotion: "reduce" });
     await ctx.clock.setFixedTime(snap.time);
     await neutral(ctx);
+    // the rail as the app keeps it on this device (Rail.tsx RAIL_KEY): open, or folded to 64px
+    await ctx.addInitScript((c) => localStorage.setItem("jeff.rail", c), rail === "folded" ? "c" : "o");
     const page = await ctx.newPage();
     await page.goto(WEB + "#jeff");
     await setDark(page, mode === "dark");
@@ -146,8 +148,9 @@ try {
       await page.reload();
       await page.waitForTimeout(2500);
       await page.mouse.move(W - 2, H - 2);
-      await page.screenshot({ path: `${out}/app-${name}-${mode}.png` });
-      console.log(`${out}/app-${name}-${mode}.png`);
+      const file = `${out}/app-${name}-${mode}${rail === "folded" ? "-railfolded" : ""}.png`;
+      await page.screenshot({ path: file });
+      console.log(file);
     }
     await ctx.close();
   }
