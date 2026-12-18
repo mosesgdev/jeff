@@ -184,6 +184,15 @@ export function notifyRoutes() {
     store.update((v) => (v.tokens = [...v.tokens.filter((t) => t.token !== token), { token, env, name, at: Date.now() }]));
     return { ok: true, push: !!push()?.ready() };
   });
+  /** One test notice to the Mac app (the open Jeff windows show it, in front too): macOS asks for permission at an
+   *  app's first notification. Nothing goes to the iPhone. Optional `session`: where a click leads. */
+  route("POST", "/api/notify/test", async (req) => {
+    const b = await req.body();
+    const session = str(b?.session, 300) || undefined;
+    const notice: Notice = { id: `test:${Date.now()}`, title: "Jeff Test", body: "Test-Mitteilung aus Jeff. So sehen Meldungen auf dem Mac aus.", target: session ? { session } : {}, kinds: ["done"], count: 1, level: "active", sound: true };
+    publish({ t: "notify", notice, need: badgeCount(), test: true });
+    return { ok: true, sent: notice.id };
+  });
   /** Ruhezeiten (web: Aussehen → Mitteilungen, iPhone: Einstellungen). */
   route("GET", "/api/notify/settings", () => ({ quiet: store.value.quiet ?? QUIET_DEFAULT, quietNow: quietNow() }));
   route("POST", "/api/notify/settings", async (req) => {
