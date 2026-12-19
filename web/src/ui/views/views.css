@@ -3199,8 +3199,9 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
   opacity: 1;
 }
 
-/* ---------- Session tree beside an open session (SessionTree.tsx, DESIGN.md "Hierarchie", Alex 19 Dec) ----------
-   Bereich → Projekt → Session → Unter-Session, each with its own mark; the same tree on every way in. */
+/* ---------- Session tree beside an open session (SessionTree.tsx, DESIGN.md "Hierarchie", Alex 19 Dec after
+   Monocode v2): an accordion. Every Bereich one line; the open one a quiet bordered card; in it every project one line,
+   the open one with its sessions indented, smaller, quieter, a status glyph in front. Actions only on hover. ---------- */
 .rd .st-pad {
   display: flex;
   flex-direction: column;
@@ -3209,146 +3210,173 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
 .rd .st-top {
   display: flex;
   align-items: center;
-  height: 32px;
-  padding: 0 2px 0 8px;
+  height: 30px;
+  padding: 0 2px 0 10px;
 }
 .rd .st-top-t {
   flex: 1;
-  font: 600 var(--t-ui) / 1 var(--f-ui);
-  color: var(--ink);
-  letter-spacing: -0.005em;
+  font: 600 11.5px/1 var(--f-ui);
+  letter-spacing: 0.02em;
+  color: var(--ink3);
 }
 .rd .st-new {
   display: grid;
   place-items: center;
-  width: 28px;
-  height: 28px;
+  width: 26px;
+  height: 26px;
   border-radius: var(--r-ctl);
-  color: var(--ink2);
-  transition: background-color var(--d1) var(--ease), scale var(--d1) var(--ease);
+  color: var(--ink3);
+  opacity: 0;
+  transition: opacity var(--d1) var(--ease), background-color var(--d1) var(--ease);
+}
+.rd .st-pad:hover .st-new,
+.rd .st-new:focus-visible {
+  opacity: 1;
 }
 .rd .st-new:hover {
   background: var(--hover);
   color: var(--ink);
 }
-.rd .st-new:active {
-  scale: 0.96;
-}
 .rd .st {
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  margin-top: 6px;
+  gap: 2px;
+  margin-top: 4px;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }
-/* Bereich: its swatch and name; a thin line in its colour holds the whole block together */
 .rd .st-a {
-  position: relative;
   display: flex;
   flex-direction: column;
 }
-.rd .st-ab {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  margin-left: 15px;
-  padding-left: 6px;
-  border-left: 2px solid color-mix(in oklab, var(--a) 45%, transparent);
+/* the open Bereich: a quiet bordered card around it and its projects */
+.rd .st-card {
+  margin: 4px 0;
+  padding: 3px;
+  border-radius: 12px;
+  box-shadow: inset 0 0 0 1px var(--line);
+  background: color-mix(in oklab, var(--ink) 2.5%, transparent);
 }
-.rd .st-ah {
+.rd .st-ah,
+.rd .st-ph {
+  position: relative;
   display: flex;
   align-items: center;
-  gap: 8px;
-  height: 32px;
-  padding: 0 8px;
-  border-radius: var(--r-ctl);
-  text-align: left;
-  color: var(--ink);
+  border-radius: 9px;
   transition: background-color var(--d1) var(--ease);
 }
-.rd .st-ah:hover {
+.rd .st-ah:hover,
+.rd .st-ph:hover {
   background: var(--hover);
 }
-.rd .st-a.here > .st-ah {
-  background: color-mix(in oklab, var(--a) 12%, transparent);
+.rd .st-hb {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 36px;
+  padding: 0 8px;
+  border-radius: inherit;
+  text-align: left;
+  color: var(--ink);
+}
+.rd .st-hb:focus-visible,
+.rd .st-main:focus-visible,
+.rd .st-act:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+.rd .st-ai {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
 }
 .rd .st-sw {
-  width: 12px;
-  height: 12px;
-  border-radius: 4px;
-  background: var(--a);
-  flex: none;
-  margin: 2px;
+  width: 18px;
+  height: 18px;
+  border-radius: 5px;
 }
-.rd .st-an {
+.rd .st-an,
+.rd .st-pn {
   flex: 1;
   min-width: 0;
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
-  font: 600 13.5px/18px var(--f-ui);
+  font: 500 14px/18px var(--f-ui);
 }
-.rd .st-ac {
+.rd .st-card > .st-ah .st-an {
+  font-weight: 600;
+}
+.rd .st-ab {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+/* project: a coloured app icon with its initial */
+.rd .st-ph .st-hb {
+  height: 32px;
+  gap: 9px;
+}
+.rd .st-pi {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  margin-left: 1px;
+  border-radius: 6px;
+  font: 600 11px/1 var(--f-ui);
+  color: #fff;
+  background: var(--p);
+  box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.08);
+}
+.rd .st-pi.none {
+  color: var(--ink3);
+  background: var(--soft);
+}
+.rd .st-pn {
+  font-size: 13.5px;
+}
+.rd .st-p.open > .st-ph .st-pn {
+  font-weight: 600;
+}
+/* what waits under a folded line */
+.rd .st-sum {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
   min-width: 18px;
   height: 18px;
   padding: 0 5px;
   border-radius: var(--r-full);
   font: 600 11px/18px var(--f-ui);
   font-variant-numeric: tabular-nums;
-  text-align: center;
+}
+.rd .st-sum.w {
   color: #fff;
   background: var(--blue);
 }
-.rd .st-chev {
-  flex: none;
-  display: grid;
-  place-items: center;
-  width: 16px;
+.rd .st-sum.run {
   color: var(--ink3);
 }
-/* Projekt: a folder in the project's own colour and its name, a small head above its sessions */
-.rd .st-p {
+/* sessions of the open project: indented, smaller, quieter, a status glyph in front */
+.rd .st-ss {
   display: flex;
   flex-direction: column;
   gap: 1px;
+  padding: 1px 0 4px;
 }
-.rd .st-p + .st-p {
-  margin-top: 6px;
-}
-.rd .st-ph {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  height: 26px;
-  padding: 0 8px 0 6px;
-  font: 600 12.5px/16px var(--f-ui);
-  color: var(--ink);
-}
-.rd .st-ph > svg {
-  flex: none;
-  color: var(--p, var(--ink3));
-}
-.rd .st-pi {
-  flex: none;
-  width: 14px;
-}
-.rd .st-pn {
-  min-width: 0;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-/* Session: one line; status at the end as icon and word */
 .rd .st-row {
   position: relative;
   display: flex;
   align-items: center;
-  gap: 6px;
-  height: 32px;
-  padding: 0 6px 0 0;
-  border-radius: var(--r-ctl);
+  height: 30px;
+  padding-right: 4px;
+  border-radius: 8px;
   transition: background-color var(--d1) var(--ease);
 }
 .rd .st-row:hover {
@@ -3357,31 +3385,21 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
 .rd .st-row.on {
   background: var(--sel);
 }
-.rd .st-row.has-open::before {
-  content: "";
-  position: absolute;
-  left: -8px;
-  top: 9px;
-  bottom: 9px;
-  width: 2px;
-  border-radius: 1px;
-  background: var(--ink3);
-}
 .rd .st-main {
   flex: 1;
   min-width: 0;
   align-self: stretch;
   display: flex;
   align-items: center;
-  gap: 6px;
-  padding-left: 8px;
+  gap: 8px;
+  padding-left: 15px;
   border-radius: inherit;
   text-align: left;
-  color: var(--ink);
+  color: var(--ink2);
 }
-.rd .st-main:focus-visible {
-  outline: 2px solid var(--focus);
-  outline-offset: -2px;
+.rd .st-row.on .st-main,
+.rd .st-row.w .st-main {
+  color: var(--ink);
 }
 .rd .st-t {
   flex: 1;
@@ -3389,24 +3407,74 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
-  font: 500 13.5px/18px var(--f-ui);
+  font: 400 13px/18px var(--f-ui);
 }
+.rd .st-row.on .st-t,
 .rd .st-row.w .st-t {
-  font-weight: 600;
+  font-weight: 500;
 }
-/* Unter-Session: indented with a tree line from its parent, runner badge, smaller and quieter */
+.rd .st-g {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 14px;
+  height: 14px;
+  color: var(--ink3);
+}
+.rd .st-g i {
+  display: block;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1.25px var(--ink4);
+}
+.rd .st-g.need i {
+  width: 7px;
+  height: 7px;
+  background: var(--blue);
+  box-shadow: none;
+}
+.rd .st-g.need.blockiert i {
+  background: var(--red);
+}
+.rd .st-g.neu i {
+  background: var(--ink3);
+  box-shadow: none;
+}
+.rd .st-g.run .rd-spin {
+  color: var(--ink2);
+}
+.rd .st-word {
+  flex: none;
+  font: 500 11.5px/16px var(--f-ui);
+  color: var(--blue);
+}
+.rd .st-word.blockiert {
+  color: var(--red);
+}
+.rd .st-row.has-open::before {
+  content: "";
+  position: absolute;
+  left: 4px;
+  top: 9px;
+  bottom: 9px;
+  width: 2px;
+  border-radius: 1px;
+  background: var(--ink3);
+}
+/* Unter-Session: further in, a tree line from its parent, the runner badge */
 .rd .st-row.kid {
-  height: 30px;
+  height: 28px;
 }
 .rd .st-row.kid .st-main {
-  padding-left: 30px;
+  padding-left: 37px;
 }
 .rd .st-line {
   position: absolute;
-  left: 16px;
-  top: -2px;
+  left: 22px;
+  top: -3px;
   width: 9px;
-  height: calc(50% + 2px);
+  height: calc(50% + 3px);
   border-left: 1.5px solid var(--ink4);
   border-bottom: 1.5px solid var(--ink4);
   border-bottom-left-radius: 5px;
@@ -3416,73 +3484,64 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
   position: absolute;
   left: -1.5px;
   top: 100%;
-  height: 17px;
+  height: 16px;
   border-left: 1.5px solid var(--ink4);
 }
 .rd .st-row.kid .st-t {
-  font: 400 13px/18px var(--f-ui);
-  color: var(--ink2);
+  font-size: 12.5px;
 }
 .rd .st-run {
   flex: none;
-  height: 16px;
+  height: 15px;
   padding: 0 4px;
   border-radius: 4px;
-  font: 500 10px/16px var(--f-mono);
+  font: 500 9.5px/15px var(--f-mono);
   color: var(--ink2);
   box-shadow: inset 0 0 0 1px var(--line);
 }
 .rd .st-run.t3 {
   color: var(--ink);
 }
-/* Status: icon + word (never colour alone) */
-.rd .st-s {
+/* actions only on hover */
+.rd .st-act {
   flex: none;
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  min-width: 0;
-  font: 500 11.5px/16px var(--f-ui);
-  color: var(--ink2);
-  white-space: nowrap;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  margin-right: 4px;
+  border-radius: 6px;
+  color: var(--ink3);
+  opacity: 0;
+  transition: opacity var(--d1) var(--ease), background-color var(--d1) var(--ease);
 }
-.rd .st-s i {
-  display: block;
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
+.rd :is(.st-row, .st-ah, .st-ph):hover > .st-act,
+.rd .st-act:focus-visible {
+  opacity: 1;
 }
-.rd .st-s.need {
-  color: var(--blue);
+.rd .st-act:hover {
+  background: var(--hover);
+  color: var(--ink);
 }
-.rd .st-s.need i {
-  background: var(--blue);
+.rd .st-row .st-act {
+  width: 0;
+  margin: 0;
+  overflow: hidden;
 }
-.rd .st-s.need.blockiert {
-  color: var(--red);
-}
-.rd .st-s.need.blockiert i {
-  background: var(--red);
-}
-.rd .st-s.neu i {
-  width: 6px;
-  height: 6px;
-  background: var(--ink3);
-}
-.rd .st-s.run .rd-spin {
-  color: inherit;
+.rd .st-row:hover .st-act,
+.rd .st-row .st-act:focus-visible {
+  width: 24px;
 }
 .rd .st-fold {
   flex: none;
-  min-width: 26px;
-  height: 22px;
+  min-width: 24px;
+  height: 20px;
   padding: 0 5px;
   border-radius: 6px;
-  font: 500 11px/22px var(--f-ui);
+  font: 500 10.5px/20px var(--f-ui);
   font-variant-numeric: tabular-nums;
-  color: var(--ink2);
+  color: var(--ink3);
   background: var(--soft);
-  transition: background-color var(--d1) var(--ease);
 }
 .rd .st-fold:hover {
   background: var(--sel);
@@ -3491,23 +3550,34 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
 .rd .st-done {
   align-self: flex-start;
   height: 26px;
-  margin-top: 2px;
-  padding: 0 8px;
+  margin: 2px 0 2px 8px;
+  padding: 0 7px;
   border-radius: var(--r-ctl);
   font-size: 12px;
   color: var(--ink3);
   font-variant-numeric: tabular-nums;
-  transition: background-color var(--d1) var(--ease);
 }
 .rd .st-done:hover {
   background: var(--hover);
   color: var(--ink2);
 }
 .rd .st-e {
-  padding: 4px 8px;
+  padding: 4px 12px;
   font-size: 12.5px;
   color: var(--ink3);
 }
+/* the content sits in an inset, rounded panel beside the tree */
+.rd .rd-split.open.with-tree > .rd-split-r {
+  margin: 8px 8px 8px 0;
+  border-radius: 14px;
+  background: var(--stage);
+  box-shadow: inset 0 0 0 1px var(--line);
+  overflow: hidden;
+}
+.rd .rd-split.open.with-tree.folded > .rd-split-r {
+  margin-left: 8px;
+}
+
 /* The same marks on the wide lists (Bereich, Jeff's page): a project's folder and tree line in its colour; every
    Unter-Session with its runner badge and a clear tree line (DESIGN.md "Hierarchie"). */
 .rd .rd-pgroup[style*="--p"] .rd-pg-name > svg {

@@ -1,13 +1,13 @@
-// The side list beside an open session (DESIGN.md "Hierarchie", Alex 19 Dec): ONE tree, the same on every way in
-// (a Bereich, Jeff's page, the Eingang, a notice) and after every switch. Bereich → Projekt → Session → Unter-Session,
-// each with its own mark:
-//   - Bereich: its swatch or logo and name, a thin line in its colour along the whole block; config order, fixed.
-//   - Projekt: a folder in the project's own colour (lib/projectColor.ts) and its name; only when the Bereich has
-//     sessions in a project (else the sessions sit right under the Bereich).
-//   - Session: one line, title; status as icon AND word at the end (Frage, Freigabe, Braucht dich, läuft, neu).
-//   - Unter-Session: indented under its parent with a tree line, a runner badge (T3 / Hermes), 13px.
-// Opening a session changes only the highlight, never the structure: nothing unfolds or moves in because it is open.
-// A session that is not in sight (folded, erledigt) marks the nearest row that is (its parent, else the Bereich).
+// The side list beside an open session (DESIGN.md "Hierarchie", Alex 19 Dec, after Monocode v2): one accordion, the
+// same skeleton on every way in (a Bereich, Jeff's page, the Eingang, a notice).
+//   - Every Bereich is one line in config order (app icon = its logo or swatch, name, what waits there). The line
+//     never moves; only the Bereich of the open session is open, as a quiet bordered card.
+//   - In that card every project is one line (a coloured app icon with its initial, lib/projectColor.ts); only the
+//     project of the open session is open: its sessions indented, smaller and quieter, a status glyph in front.
+//   - Unter-Sessions: further in, a tree line and a runner badge (T3 / Hermes).
+//   - Status: a glyph (blue dot = braucht dich, ring = läuft, grey dot = neu); an open decision also says its word
+//     (Frage, Freigabe, Braucht dich, Blockiert). A folded line carries the count of what waits inside it.
+//   - Actions (+, ⋯) only on hover. A click on a folded line opens it for a look (peek) until another session opens.
 // Order freezes while the split view is open (lib/stableOrder.ts); a new session comes in at the top of its group.
 import { Fragment, useEffect, useRef, useState } from "react";
 import { useHeldOrder } from "../../lib/stableOrder.ts";
@@ -20,124 +20,90 @@ import type { AreaLook } from "../areas.ts";
 import { Clip } from "../Clip.tsx";
 import { Icon, Spinner, Swatch, cx } from "../ui.tsx";
 
-const FOLD_KEY = "jeff.tree.fold";
-const loadFold = (): Record<string, boolean> => {
-  try {
-    return JSON.parse(localStorage.getItem(FOLD_KEY) ?? "{}");
-  } catch {
-    return {};
-  }
-};
-
-/** Status: icon and word, so it reads without colour (DESIGN.md "Hierarchie"). Opened answers show nothing. */
-export function StatusMark({ kind }: { kind: HomeKind }) {
-  if (kind.k === "off" || kind.k === "rest" || kind.k === "seen") return <span className="st-s" aria-hidden />;
-  const word = kind.k === "neu" ? "neu" : kind.k === "run" ? "läuft" : wordOf(kind);
+/** The status glyph in front of a session; an open decision also gets its word at the end. */
+function Glyph({ kind }: { kind: HomeKind }) {
+  const label = kind.k === "neu" ? "neu" : kind.k === "run" ? "läuft" : kind.k === "need" ? wordOf(kind) : "";
   return (
-    <span key={kind.k} className={"st-s " + kind.k + (kind.k === "need" ? " " + kind.need : "")}>
-      {kind.k === "run" ? <Spinner size={11} /> : <i aria-hidden />}
-      <span>{word}</span>
+    <span className={"st-g " + kind.k + (kind.k === "need" ? " " + kind.need : "")} role={label ? "img" : undefined} aria-label={label || undefined}>
+      {kind.k === "run" ? <Spinner size={10} /> : <i aria-hidden />}
     </span>
   );
 }
 
+/** What waits or runs under a folded line: "2" in blue when something needs Alex, else a ring when one runs. */
+function Sum({ need, run }: { need: number; run: number }) {
+  if (need) return <span className="st-sum w" aria-label={`${need} brauchen dich`}>{need}</span>;
+  if (run) return <span className="st-sum run" aria-label={`${run} laufen`}><Spinner size={10} /></span>;
+  return null;
+}
+
 const runner = (s: Session) => (s.harness.startsWith("t3") ? "T3" : "Hermes");
 
-type Props = { all: Session[]; areas: AreaLook[]; open?: string | null; onOpen: (id: string) => void; onMenu: (e: React.MouseEvent, s: Session) => void; tip: (title: string, ms: number) => string };
+type Props = { all: Session[]; areas: AreaLook[]; open?: string | null; onOpen: (id: string) => void; onMenu: (e: React.MouseEvent, s: Session) => void; onNew: (area: string, project?: string | null) => void; tip: (title: string, ms: number) => string };
 
-export function SessionTree({ all, areas, open, onOpen, onMenu, tip }: Props) {
-  const [fold, setFold] = useState<Record<string, boolean>>(loadFold);
-  const toggle = (k: string, def: boolean) => {
-    const next = { ...fold, [k]: !(fold[k] ?? def) };
-    setFold(next);
-    try {
-      localStorage.setItem(FOLD_KEY, JSON.stringify(next));
-    } catch {
-      /* private window */
-    }
-  };
+export function SessionTree({ all, areas, open, onOpen, onMenu, onNew, tip }: Props) {
   // Mounted for as long as the split view is open, across Bereiche: the whole time is one hold.
   const arrange = useHeldOrder(true);
+  const now = Date.now();
   const byId = new Map(all.map((s) => [s.id, s]));
   const nested = (s: Session) => !!s.parent && !s.branch && !!byId.get(s.parent) && !byId.get(s.parent)!.archived;
   const kidsBy = new Map<string, Session[]>();
   for (const k of all) if (k.parent && !k.branch && !k.archived) kidsBy.set(k.parent, [...(kidsBy.get(k.parent) ?? []), k]);
   const kidsOf = (id: string) => (kidsBy.get(id) ?? []).sort((a, b) => a.createdAt - b.createdAt);
   const top = all.filter((s) => !s.archived && !nested(s));
-  const blocks = [...areas.filter((a) => a.id), { id: "", name: "Ohne Bereich", color: "#8a8f98", ground: "", groundDark: "" } as AreaLook];
-  // Where the open session sits: itself, its parent, its Bereich (for the mark when it is not in sight).
+  const known = new Set(areas.map((a) => a.id));
+  const areaOf = (s: Session) => (s.area && known.has(s.area) ? s.area : "");
   const openS = open ? byId.get(open) : undefined;
   const openTop = openS && nested(openS) ? byId.get(openS.parent!) : openS;
-  // A session opened from elsewhere (the Eingang, a notice, another Bereich) whose row is out of sight scrolls into
-  // view; a row already in sight never moves the list (a click in it keeps the scroll, "Sessionliste: Ordnung").
+  const activeArea = openTop ? areaOf(openTop) : null;
+  const activeProject = openTop ? (openTop.project ?? "") : null;
+  // A look into a folded Bereich or project, until another session opens.
+  const [peek, setPeek] = useState<{ area: string; project?: string } | null>(null);
+  useEffect(() => setPeek(null), [open]);
+  const blocks = [...areas.filter((a) => a.id), { id: "", name: "Ohne Bereich", color: "#8a8f98", ground: "", groundDark: "" } as AreaLook];
+  // A session opened from elsewhere whose row is out of sight scrolls into view; a row in sight never moves the list.
   const nav = useRef<HTMLElement>(null);
   useEffect(() => {
     const box = nav.current?.closest(".nl-scroll");
-    const el = nav.current?.querySelector<HTMLElement>(".st-row.on, .st-row.has-open, .st-a.here > .st-ah");
+    const el = nav.current?.querySelector<HTMLElement>(".st-row.on, .st-row.has-open, .st-card");
     if (!box || !el) return;
     const b = box.getBoundingClientRect();
     const r = el.getBoundingClientRect();
-    if (r.top < b.top || r.bottom > b.bottom) el.scrollIntoView({ block: "center" });
+    if (r.top < b.top || r.bottom > b.bottom) el.scrollIntoView({ block: "nearest" });
   }, [open]);
-  return (
-    <nav ref={nav} className="st" aria-label="Sessions" data-side>
-      {blocks.map((a) => (
-        <AreaBlock key={a.id || "-"} area={a} sessions={top.filter((s) => (s.area ?? "") === a.id || (!a.id && !!s.area && !areas.some((x) => x.id === s.area)))} kidsOf={kidsOf} open={open ?? null} openTop={openTop?.id ?? null} openArea={openTop ? (openTop.area ?? "") : null} arrange={arrange} fold={fold} toggle={toggle} onOpen={onOpen} onMenu={onMenu} tip={tip} />
-      ))}
-    </nav>
-  );
-}
+  const live = (ss: Session[]) => ss.map((s) => ({ s, kind: kindOf(s, kidsOf(s.id), now) }));
+  const sum = (rs: { kind: HomeKind }[]) => ({ need: rs.filter((r) => r.kind.k === "need").length, run: rs.filter((r) => r.kind.k === "run").length });
 
-type Arrange = ReturnType<typeof useHeldOrder>;
-
-function AreaBlock({ area, sessions, kidsOf, open, openTop, openArea, arrange, fold, toggle, onOpen, onMenu, tip }: { area: AreaLook; sessions: Session[]; kidsOf: (id: string) => Session[]; open: string | null; openTop: string | null; openArea: string | null; arrange: Arrange; fold: Record<string, boolean>; toggle: (k: string, def: boolean) => void; onOpen: (id: string) => void; onMenu: Props["onMenu"]; tip: Props["tip"] }) {
-  const pj = useProjects(area.id);
-  const now = Date.now();
-  const key = area.id || "-";
-  const rows = sessions.map((s) => ({ s, kind: kindOf(s, kidsOf(s.id), now) }));
-  const live = rows.filter((r) => r.kind.k !== "off").sort((a, b) => rank(a.kind) - rank(b.kind) || activeOf(b.s) - activeOf(a.s));
-  const done = arrange(`done:${key}`, rows.filter((r) => r.kind.k === "off").sort((a, b) => activeOf(b.s) - activeOf(a.s)), (r) => r.s.id);
-  if (!area.id && !rows.length) return null;
-  const name = (id: string) => pj?.projects.find((p) => p.id === id)?.name ?? id.replace(/[-_]+/g, " ");
-  // Groups: one per project with live sessions (newest activity first), then the sessions without a project.
-  const byP = new Map<string, typeof live>();
-  for (const r of live) byP.set(r.s.project ?? "", [...(byP.get(r.s.project ?? "") ?? []), r]);
-  const groups = arrange(
-    `p:${key}`,
-    [...byP.entries()].map(([id, rs]) => ({ id, rs })).sort((a, b) => Number(!a.id) - Number(!b.id) || Math.max(...b.rs.map((r) => activeOf(r.s))) - Math.max(...a.rs.map((r) => activeOf(r.s)))),
-    (g) => g.id || "-",
-  );
-  const withHeads = groups.some((g) => g.id);
-  const shut = fold[`a:${key}`] ?? false;
-  const showDone = fold[`d:${key}`] ?? false;
-  const waits = live.filter((r) => r.kind.k === "need").length;
-  const shown = new Set<string>();
   const row = (s: Session, kind: HomeKind, kid?: { last: boolean }, extra?: React.ReactNode) => {
     const t = btwTitle(s);
-    shown.add(s.id);
     return (
-      <div key={s.id} data-id={s.id} data-side-row="" data-kid={kid ? "" : undefined} className={cx("st-row", kid && "kid", kid?.last && "last", kind.k === "need" && "w", s.id === open && "on", s.id === openTop && s.id !== open && "has-open")}>
+      <div key={s.id} data-id={s.id} data-side-row="" data-kid={kid ? "" : undefined} className={cx("st-row", kid && "kid", kid?.last && "last", kind.k === "need" && "w", s.id === open && "on", s.id === openTop?.id && s.id !== open && "has-open")}>
         <button type="button" className="st-main" aria-current={s.id === open || undefined} onClick={() => onOpen(s.id)} onContextMenu={(e) => onMenu(e, s)} title={tip(t.title, activeOf(s))}>
           {kid && <span className="st-line" aria-hidden />}
+          <Glyph kind={kind} />
           {kid && <span className={"st-run " + runner(s).toLowerCase()}>{runner(s)}</span>}
           {t.btw && <span className="rd-btw-tag">btw</span>}
           <Clip className="st-t" text={t.title} />
+          {kind.k === "need" && <span className={"st-word " + kind.need}>{wordOf(kind)}</span>}
         </button>
         {extra}
-        <StatusMark kind={kind} />
+        <button type="button" className="st-act" aria-label={`Mehr zu ${t.title}`} onClick={(e) => onMenu(e, s)}>
+          <Icon name="dots" size={13} />
+        </button>
       </div>
     );
   };
+  const [unfold, setUnfold] = useState<Record<string, boolean>>({});
   const tree = (s: Session, kind: HomeKind) => {
     const kids = kidsOf(s.id).filter((k) => !k.side || ["need", "run"].includes(ownKind(k, now).k));
     // Waiting and running children always show; finished ones fold into "+N" (only Alex unfolds them).
     const always = (k: Session) => ["need", "run"].includes(ownKind(k, now).k);
-    const unfolded = fold[`k:${s.id}`] ?? false;
+    const unfolded = !!unfold[s.id];
     const visible = arrange(`k:${s.id}`, unfolded ? kids : kids.filter(always), (k) => k.id);
     const folded = kids.length - kids.filter(always).length;
     const more =
       folded > 0 ? (
-        <button type="button" className="st-fold" aria-expanded={unfolded} title={unfolded ? "Fertige Unter-Sessions zuklappen" : `${folded} fertige Unter-Session${folded === 1 ? "" : "s"} zeigen`} onClick={() => toggle(`k:${s.id}`, false)}>
+        <button type="button" className="st-fold" aria-expanded={unfolded} title={unfolded ? "Fertige Unter-Sessions zuklappen" : `${folded} fertige Unter-Session${folded === 1 ? "" : "s"} zeigen`} onClick={() => setUnfold((u) => ({ ...u, [s.id]: !unfolded }))}>
           {unfolded ? "−" : `+${folded}`}
         </button>
       ) : null;
@@ -148,43 +114,90 @@ function AreaBlock({ area, sessions, kidsOf, open, openTop, openArea, arrange, f
       </Fragment>
     );
   };
-  const body = !shut && (
-        <div className="st-ab">
-          {groups.map((g) => (
-            <div key={g.id || "-"} className="st-p" style={g.id ? ({ "--p": projectColor(g.id) } as React.CSSProperties) : undefined}>
-              {withHeads && (
-                <div className="st-ph" data-side-head={`p:${key}/${g.id || "-"}`}>
-                  {g.id ? <Icon name="folder" size={14} /> : <span className="st-pi" aria-hidden />}
-                  <span className="st-pn">{g.id ? name(g.id) : "Ohne Projekt"}</span>
-                </div>
-              )}
-              {arrange(`r:${key}/${g.id || "-"}`, g.rs, (r) => r.s.id).map((r) => tree(r.s, r.kind))}
-            </div>
-          ))}
-          {!live.length && <p className="st-e">Gerade nichts offen.</p>}
-          {done.length > 0 && (
-            <>
-              <button type="button" className="st-done" data-side-head={`d:${key}`} aria-expanded={showDone} onClick={() => toggle(`d:${key}`, false)}>
-                {done.length} erledigt
-              </button>
-              {showDone && done.map((r) => row(r.s, ownKind(r.s, now)))}
-            </>
-          )}
-        </div>
-  );
-  // The open session is here but not in sight (folded, erledigt): the Bereich's head carries the mark.
-  const here = openArea === area.id && !(open && shown.has(open)) && !(openTop && shown.has(openTop));
+
   return (
-    <section className={cx("st-a", here && "here")} style={{ "--a": area.color } as React.CSSProperties} aria-label={area.name}>
-      <button type="button" className="st-ah" data-side-head={`a:${key}`} aria-expanded={!shut} onClick={() => toggle(`a:${key}`, false)}>
-        {area.id ? <Swatch color={area.color} logo={area.logo} size={16} /> : <span className="st-sw" aria-hidden />}
-        <span className="st-an">{area.name}</span>
-        {waits > 0 && <span className="st-ac w">{waits}</span>}
-        <span className="st-chev" aria-hidden>
-          <Icon name={shut ? "right" : "down"} size={11} />
-        </span>
-      </button>
-      {body}
-    </section>
+    <nav ref={nav} className="st" aria-label="Sessions" data-side>
+      {blocks.map((a) => {
+        const key = a.id || "-";
+        const mine = live(top.filter((s) => areaOf(s) === a.id));
+        if (!a.id && !mine.length) return null;
+        // The open session always shows in its project, also when it is erledigt (else nobody sees where it is).
+        const act = mine.filter((r) => r.kind.k !== "off" || r.s.id === openTop?.id).sort((x, y) => rank(x.kind) - rank(y.kind) || activeOf(y.s) - activeOf(x.s));
+        const isOpen = peek ? peek.area === a.id : activeArea === a.id;
+        const head = (
+          <div className="st-ah" data-side-head={`a:${key}`}>
+            <button type="button" className="st-hb" aria-expanded={isOpen} onClick={() => setPeek(isOpen ? { area: "\u0000" } : { area: a.id })}>
+              <span className="st-ai">{a.id ? <Swatch color={a.color} logo={a.logo} size={18} /> : <span className="st-sw" style={{ background: a.color }} aria-hidden />}</span>
+              <span className="st-an">{a.name}</span>
+              {!isOpen && <Sum {...sum(act)} />}
+            </button>
+            {a.id && (
+              <button type="button" className="st-act" aria-label={`Neue Session in ${a.name}`} onClick={() => onNew(a.id)}>
+                <Icon name="plus" size={13} />
+              </button>
+            )}
+          </div>
+        );
+        if (!isOpen) return <section key={key} className="st-a" aria-label={a.name}>{head}</section>;
+        return (
+          <section key={key} className="st-a st-card" aria-label={a.name} data-active="">
+            {head}
+            <AreaBody area={a} rows={act} done={mine.length - act.length} activeProject={peek?.project ?? (activeArea === a.id ? activeProject : null)} onPeek={(p) => setPeek({ area: a.id, project: p })} arrange={arrange} tree={tree} sum={sum} onNew={onNew} />
+          </section>
+        );
+      })}
+    </nav>
+  );
+}
+
+type Arrange = ReturnType<typeof useHeldOrder>;
+type Row = { s: Session; kind: HomeKind };
+
+function AreaBody({ area, rows, done, activeProject, onPeek, arrange, tree, sum, onNew }: { area: AreaLook; rows: Row[]; done: number; activeProject: string | null; onPeek: (p: string) => void; arrange: Arrange; tree: (s: Session, k: HomeKind) => React.ReactNode; sum: (rs: Row[]) => { need: number; run: number }; onNew: Props["onNew"] }) {
+  const pj = useProjects(area.id);
+  const key = area.id || "-";
+  const name = (id: string) => pj?.projects.find((p) => p.id === id)?.name ?? id.replace(/[-_]+/g, " ");
+  const byP = new Map<string, Row[]>();
+  for (const r of rows) byP.set(r.s.project ?? "", [...(byP.get(r.s.project ?? "") ?? []), r]);
+  const groups = arrange(
+    `p:${key}`,
+    [...byP.entries()].map(([id, rs]) => ({ id, rs })).sort((a, b) => Number(!a.id) - Number(!b.id) || Math.max(...b.rs.map((r) => activeOf(r.s))) - Math.max(...a.rs.map((r) => activeOf(r.s)))),
+    (g) => g.id || "-",
+  );
+  // Without any project the sessions sit right under the Bereich.
+  const flat = !groups.some((g) => g.id);
+  const openP = activeProject ?? (groups[0]?.id ?? "");
+  return (
+    <div className="st-ab">
+      {groups.map((g) => {
+        const on = flat || g.id === openP;
+        const rs = arrange(`r:${key}/${g.id || "-"}`, g.rs, (r) => r.s.id);
+        return (
+          <div key={g.id || "-"} className={cx("st-p", on && "open")} style={g.id ? ({ "--p": projectColor(g.id) } as React.CSSProperties) : undefined}>
+            {!flat && (
+              <div className="st-ph" data-side-head={`p:${key}/${g.id || "-"}`}>
+                <button type="button" className="st-hb" aria-expanded={on} onClick={() => onPeek(g.id)}>
+                  <span className={cx("st-pi", !g.id && "none")} aria-hidden>{g.id ? name(g.id).trim().charAt(0).toUpperCase() : "–"}</span>
+                  <span className="st-pn">{g.id ? name(g.id) : "Ohne Projekt"}</span>
+                  {!on && <Sum {...sum(g.rs)} />}
+                </button>
+                {area.id && (
+                  <button type="button" className="st-act" aria-label={`Neue Session in ${g.id ? name(g.id) : area.name}`} onClick={() => onNew(area.id, g.id || null)}>
+                    <Icon name="plus" size={13} />
+                  </button>
+                )}
+              </div>
+            )}
+            {on && <div className="st-ss">{rs.map((r) => tree(r.s, r.kind))}</div>}
+          </div>
+        );
+      })}
+      {!rows.length && <p className="st-e">Gerade nichts offen.</p>}
+      {done > 0 && (
+        <button type="button" className="st-done" onClick={() => onNew(area.id)}>
+          {done} erledigt
+        </button>
+      )}
+    </div>
   );
 }

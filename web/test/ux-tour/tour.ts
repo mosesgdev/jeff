@@ -94,6 +94,10 @@ const sideSnap = (page: Page) =>
     const root = document.querySelector(".rd-split.open .rd-split-l");
     if (!root || root.closest(".folded")) return null;
     const out: string[] = [];
+    // The accordion (SessionTree): which Bereich is open is part of the snapshot, first.
+    const card = root.querySelector<HTMLElement>("[data-active] > [data-side-head]");
+    const proj = root.querySelector<HTMLElement>("[data-active] .st-p.open > [data-side-head]");
+    if (card) out.push(`ACTIVE:${card.dataset.sideHead}${proj ? "|" + proj.dataset.sideHead : ""}`);
     for (const el of root.querySelectorAll<HTMLElement>("[data-side-head], .rd-h1, .nl-h, .nl-row, .nl-done, [data-side-row]")) {
       if (el.matches(".nl-row, [data-side-row]")) out.push(`${el.matches(".kid, [data-kid]") ? "K" : "R"}:${el.dataset.id}`);
       else out.push(`H:${el.dataset.sideHead ?? (el.textContent ?? "").replace(/\d+/g, "#").trim()}`);
@@ -157,11 +161,14 @@ const parentsMap = Object.fromEntries(all.map((s) => [s.id, s.parent && !s.branc
 async function run() {
   const browser: Browser = await chromium.launch({ headless: true, ...(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : { channel: "chrome" }) });
   try {
-    for (const theme of THEMES)
-      for (const w of WIDTHS) {
-        const combo = `${w}-${theme}`;
+    // The collapsed rail is the main case (Alex, 19 Dec: he never uses the open one); one run with the open rail.
+    const combos = [...THEMES.flatMap((theme) => WIDTHS.map((w) => ({ theme, w, rail: "c" }))), ...(process.env.UX_TOUR_OPEN_RAIL === "0" ? [] : [{ theme: THEMES[0], w: WIDTHS.includes(1440) ? 1440 : WIDTHS[0], rail: "o" }])];
+    for (const { theme, w, rail } of combos) {
+      {
+        const combo = `${w}-${theme}${rail === "o" ? "-leiste-offen" : ""}`;
         const ctx = await browser.newContext({ viewport: { width: w, height: 900 }, colorScheme: theme, deviceScaleFactor: 1 });
         await ctx.addInitScript(SHELL_STUB);
+        await ctx.addInitScript((r: string) => { try { localStorage.setItem("jeff.rail", r); } catch {} }, rail);
         const page = await ctx.newPage();
         // Read-only: a POST on a session answers with the session as it is (the page takes that answer over).
         await page.route("**/api/**", (r) => {
@@ -224,10 +231,31 @@ async function run() {
         // 2. Switching sessions, across Bereiche: the side list keeps its structure
         let base: string[] | null = null;
         let baseStep = "";
+        // The accordion opens the Bereich of the open session: its skeleton (every Bereich, in order) is the same
+        // everywhere, and everything is the same compared with the last time the same Bereich was open.
+        let skel: string[] | null = null;
+        const byArea = new Map<string, { snap: string[]; step: string }>();
         let prevOpen = "";
+        const seenOpen = new Set<string>();
         const compare = async (step: string, opened: string) => {
           const snap = await sideSnap(page);
           if (!snap) return notes.push({ combo, step, detail: "keine Seitenliste sichtbar" });
+          const os = byId.get(opened);
+          if (os && !os.archived && snap.some((e) => e.startsWith("ACTIVE:"))) {
+            const marked = await page.evaluate((id) => !!document.querySelector(`.rd-split-l .st-row.on[data-id="${CSS.escape(id)}"]`), opened);
+            if (!marked) fails.push({ combo, step, check: "offene Session sichtbar und markiert", detail: `${os.title.slice(0, 60)} nicht in der Seitenliste markiert` });
+          }
+          const active = snap.find((e) => e.startsWith("ACTIVE:"));
+          if (active) {
+            const sk = snap.filter((e) => e.startsWith("H:a:"));
+            if (!skel) skel = sk;
+            else if (JSON.stringify(skel) !== JSON.stringify(sk)) fails.push({ combo, step, check: "Gerüst der Seitenliste gleich", detail: `${JSON.stringify(skel)} → ${JSON.stringify(sk)}` });
+            const prev = byArea.get(active);
+            byArea.set(active, { snap, step });
+            if (!prev) return void (prevOpen = opened);
+            base = prev.snap;
+            baseStep = prev.step;
+          }
           if (!base) return ((base = snap), (baseStep = step), (prevOpen = opened));
           const heads = (x: string[]) => x.filter((e) => e.startsWith("H:"));
           const ids = (x: string[]) => x.filter((e) => !e.startsWith("H:")).map((e) => e.slice(2));
@@ -239,9 +267,13 @@ async function run() {
           const gone = ids(base).filter((i) => !ids(snap).includes(i));
           const added = ids(snap).filter((i) => !ids(base!).includes(i));
           // rows that come or go because of the switch itself: the opened session, the one before, their children
+          const prevOpen0 = prevOpen;
           const near = new Set([opened, prevOpen, ...all.filter((k) => k.parent === opened || k.parent === prevOpen).map((k) => k.id)]);
           prevOpen = opened;
-          const self = [...gone, ...added].filter((i) => near.has(i) || pick.some((p) => p.id === i));
+          // In the accordion the open session itself always shows (also an erledigte one): only others count.
+          const own = snap.some((e) => e.startsWith("ACTIVE:")) ? new Set([opened, prevOpen0, ...seenOpen]) : new Set<string>();
+          seenOpen.add(opened);
+          const self = [...gone, ...added].filter((i) => !own.has(i) && (near.has(i) || pick.some((p) => p.id === i)));
           if (self.length) diff.push(`Zeilen kommen/gehen beim Öffnen: ${self.join(", ")}`);
           if (gone.length + added.length > self.length) notes.push({ combo, step, detail: `live: ${added.length} neu, ${gone.length} weg (zählt nicht)` });
           if (diff.length) fails.push({ combo, step, check: `Seitenliste gleich wie nach „${baseStep}“`, detail: `${diff.join("; ")} (${base.length} → ${snap.length} Einträge)` });
@@ -256,7 +288,7 @@ async function run() {
           if (i === 0) {
             // and one switch by a click in the side list itself
             const other = await page.evaluate(() => {
-              const r = [...document.querySelectorAll<HTMLElement>(".rd-split-l .nl-row:not(.on):not(.kid), .rd-split-l [data-side-row]:not(.on):not([data-kid])")][2];
+              const r = [...document.querySelectorAll<HTMLElement>(".rd-split-l .nl-row:not(.on):not(.kid), .rd-split-l [data-side-row]:not(.on):not([data-kid])")].at(-1);
               return r?.dataset.id ?? null;
             });
             if (other) {
@@ -288,6 +320,7 @@ async function run() {
         await page.waitForTimeout(300);
         await ctx.close();
       }
+    }
   } finally {
     await browser.close();
   }

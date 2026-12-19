@@ -39,7 +39,8 @@ and upload that build to TestFlight (internal only, never App Store review) unti
 The repo root is an Elyx project (`elyx.json`, `design/`); start with `design/README.md`. Screens and controls are the
 app's real React components rendered live (render root `web/src/elyx/Root.tsx`, data `web/src/elyx/fixture.json`,
 anonymized: the repo is public). Draft new UI as TSX beside the real components, iterate in Elyx, then move it into
-`web/src/ui/` and wire it in `index.tsx`. After changing `tokens.css` run `node scripts/elyx-tokens.ts`; after changing
+`web/src/ui/` and wire it in `index.tsx`. Mockups, screenshots and the UX-Rundgang always start from the **collapsed rail** (Alex never
+uses the open one; DESIGN.md "Eingeklappte Leiste ist die Hauptansicht"). After changing `tokens.css` run `node scripts/elyx-tokens.ts`; after changing
 app CSS run `node scripts/elyx/css-longhand.ts`. Nothing under `web/src/elyx/` or `design/` goes into the web build.
 
 ## Rules

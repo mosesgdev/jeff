@@ -53,6 +53,7 @@ import { DocOverlay, DocView } from "./views/DocView.tsx";
 import { fileUrl } from "../lib/projects.ts";
 import { ThreadSplit } from "./Split.tsx";
 import { useArrive } from "../lib/stableOrder.ts";
+import { ownKind } from "../lib/homeStatus.ts";
 import { KontextSide as KontextSideView } from "./views/Side.tsx";
 import { quiet } from "./quiet.tsx";
 
@@ -367,7 +368,8 @@ function Frame({ ws }: { ws: JeffConfig }) {
   };
 
   const running = new Set(sessions.filter((s) => s.state === "running" && s.area).map((s) => s.area!));
-  const waiting = new Set(sessions.filter((s) => (s.state === "waiting" || s.state === "replied") && !s.archived && !s.side && s.area).map((s) => s.area!));
+  // The rail's blue dot is the same "braucht dich" as the session tree's (lib/homeStatus.ts), not every new answer.
+  const waiting = new Set(sessions.filter((s) => !s.archived && !s.side && s.area && ownKind(s).k === "need").map((s) => s.area!));
   // The one count (rail badge, greeting): open items that need Alex, the same rule as the Eingang's list.
   const needItems = items.filter((x) => {
     const s = ein.items[x.id];
@@ -534,7 +536,7 @@ function Frame({ ws }: { ws: JeffConfig }) {
         </button>
       </div>
       <div className="rd-bscroll nl-scroll">
-        <SessionTree all={sessions} areas={areas} open={paneId} onOpen={openInTree} onMenu={(e, s) => treeMenu.show(e, sessionMenu(s, { areas: [jeffArea, ...areas], onOpen: () => openInTree(s.id) }))} tip={activeTip} />
+        <SessionTree all={sessions} areas={areas} open={paneId} onOpen={openInTree} onMenu={(e, s) => treeMenu.show(e, sessionMenu(s, { areas: [jeffArea, ...areas], onOpen: () => openInTree(s.id) }))} onNew={(a, p) => setView(`bereich:${a}${p ? `/${encodeURIComponent(p)}` : ""}` as View)} tip={activeTip} />
       </div>
       {treeMenu.node}
     </div>
@@ -544,6 +546,7 @@ function Frame({ ws }: { ws: JeffConfig }) {
     <div className={"rd-withside" + (pane ? "" : " side")}>
     <ThreadSplit
       pane={pane}
+      className={pane ? "with-tree" : undefined}
       onClose={() => setView(base)}
       list={
         pane ? tree : <Bereich
