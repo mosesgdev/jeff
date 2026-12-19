@@ -85,7 +85,8 @@ export function wordOf(k: HomeKind): string {
   if (k.k === "run") return "arbeitet";
   if (k.k === "neu" || k.k === "seen") return "Fertig";
   if (k.k === "rest") return "Bereit";
-  return "Erledigt";
+  // One word for finished (Alex, 19 Dec): "Fertig"; "Erledigt" is only the action that closes a session.
+  return "Fertig";
 }
 
 export type HomeRow = { s: Session; kind: HomeKind; kids: Session[] };

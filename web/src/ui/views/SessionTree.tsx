@@ -23,7 +23,7 @@ import { Clip } from "../Clip.tsx";
 import { Icon, Spinner, Swatch, cx } from "../ui.tsx";
 
 /** The status glyph in front of a session; an open decision also gets its word at the end. */
-function Glyph({ kind }: { kind: HomeKind }) {
+export function Glyph({ kind }: { kind: HomeKind }) {
   const label = kind.k === "neu" ? "neu" : kind.k === "run" ? "läuft" : kind.k === "need" ? wordOf(kind) : "";
   return (
     <span className={"st-g " + kind.k + (kind.k === "need" ? " " + kind.need : "")} role={label ? "img" : undefined} aria-label={label || undefined}>

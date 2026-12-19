@@ -164,13 +164,18 @@ async function run() {
   const browser: Browser = await chromium.launch({ headless: true, ...(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : { channel: "chrome" }) });
   try {
     // The collapsed rail is the main case (Alex, 19 Dec: he never uses the open one); one run with the open rail.
-    const combos = [...THEMES.flatMap((theme) => WIDTHS.map((w) => ({ theme, w, rail: "c" }))), ...(process.env.UX_TOUR_OPEN_RAIL === "0" ? [] : [{ theme: THEMES[0], w: WIDTHS.includes(1440) ? 1440 : WIDTHS[0], rail: "o" }])];
-    for (const { theme, w, rail } of combos) {
+    // Both navigation forms (Alex, 19 Dec, ⌘⇧S): the navbar on top in every width, alternating light and dark.
+    const combos: { theme: "light" | "dark"; w: number; rail: string; nav?: "top" }[] = [
+      ...THEMES.flatMap((theme) => WIDTHS.map((w) => ({ theme, w, rail: "c" }))),
+      ...(process.env.UX_TOUR_OPEN_RAIL === "0" ? [] : [{ theme: THEMES[0], w: WIDTHS.includes(1440) ? 1440 : WIDTHS[0], rail: "o" }]),
+      ...(process.env.UX_TOUR_NAVBAR === "0" ? [] : WIDTHS.map((w, i) => ({ theme: THEMES[i % THEMES.length], w, rail: "c", nav: "top" as const }))),
+    ];
+    for (const { theme, w, rail, nav } of combos) {
       {
-        const combo = `${w}-${theme}${rail === "o" ? "-leiste-offen" : ""}`;
+        const combo = `${w}-${theme}${rail === "o" ? "-leiste-offen" : ""}${nav ? "-navbar" : ""}`;
         const ctx = await browser.newContext({ viewport: { width: w, height: 900 }, colorScheme: theme, deviceScaleFactor: 1 });
         await ctx.addInitScript(SHELL_STUB);
-        await ctx.addInitScript((r: string) => { try { localStorage.setItem("jeff.rail", r); } catch {} }, rail);
+        await ctx.addInitScript(([r, n]: string[]) => { try { localStorage.setItem("jeff.rail", r); localStorage.setItem("jeff.nav", n); } catch {} }, [rail, nav ?? "left"]);
         const page = await ctx.newPage();
         // Read-only: a POST on a session answers with the session as it is (the page takes that answer over).
         await page.route("**/api/**", (r) => {
@@ -210,16 +215,40 @@ async function run() {
           if (h.length) fails.push({ combo, step, check: "seitliches Scrollen", detail: h.join("; ") });
           const k = await kidCheck(page, parentsMap);
           if (k.length) fails.push({ combo, step, check: "Unter-Session unter Eltern", detail: k.slice(0, 6).join("; ") + (k.length > 6 ? ` (+${k.length - 6})` : "") });
+          // One status word for finished (Alex, 19 Dec): "Fertig"; "Erledigt" only names the action.
+          const old = await page.evaluate(() => [...document.querySelectorAll(".rd-stl, .jh-s, .st-g, .st-word")].filter((e) => /Erledigt/.test((e.textContent ?? "") + (e.getAttribute("aria-label") ?? ""))).length);
+          if (old) fails.push({ combo, step, check: "ein Status-Wort „Fertig“", detail: `${old}× „Erledigt“ als Status` });
+          // The navigation form: exactly one of rail and navbar.
+          const navs = await page.evaluate(() => ({ rail: !!document.querySelector(".rd-rail"), top: !!document.querySelector(".tb") }));
+          if (navs.rail === navs.top || navs.top !== !!nav) fails.push({ combo, step, check: "Navigationsform", detail: `Leiste ${navs.rail}, Navbar ${navs.top}, erwartet ${nav ? "Navbar" : "Leiste"}` });
+        };
+        // The Bereich dashboard (Alex, 19 Dec): the state at a glance, no empty fillers, the side list's marks.
+        const dashCheck = async (step: string) => {
+          const d = await page.evaluate(() => {
+            const stage = document.querySelector(".rd-stage")!;
+            const text = (stage as HTMLElement).innerText;
+            return {
+              dash: !!document.querySelector(".bd-wrap"),
+              fillers: ["Gerade nichts offen", "Noch keine Dokumente", "Noch keine Meetings", "Im Eingang wartet nichts"].filter((t) => text.includes(t)),
+              tilesNoIcon: [...document.querySelectorAll(".bd-tile")].filter((t) => !t.querySelector(".st-pi")).length,
+              projectHeads: document.querySelectorAll(".rd-pgroup").length,
+            };
+          });
+          if (!d.dash) fails.push({ combo, step, check: "Bereich-Dashboard", detail: "kein Dashboard" });
+          if (d.fillers.length) fails.push({ combo, step, check: "Bereich-Dashboard ohne Leer-Zeilen", detail: d.fillers.join(", ") });
+          if (d.tilesNoIcon) fails.push({ combo, step, check: "Projektkacheln mit Icon", detail: `${d.tilesNoIcon} ohne Icon` });
+          if (d.projectHeads) fails.push({ combo, step, check: "Dashboard wiederholt keinen Baum", detail: `${d.projectHeads} Projektgruppen` });
         };
         await page.reload();
-        await page.waitForSelector(".rd-rail", { timeout: 30_000 });
+        await page.waitForSelector(".rd-rail, .tb", { timeout: 30_000 });
         await page.waitForTimeout(1500);
 
         // 1. Bereich pages (wide) and a project
         for (const a of areasRanked.slice(0, 2)) {
           await go(`bereich:${a}`);
           await checks(`bereich-${a}`);
-          await shot(`bereich-${a}`, `Bereich ${a}, Liste breit`);
+          await dashCheck(`bereich-${a}`);
+          await shot(`bereich-${a}`, `Bereich ${a}, Dashboard`);
         }
         if (projectView) {
           await go(projectView);
@@ -229,6 +258,17 @@ async function run() {
         await go("jeff");
         await checks("jeff");
         await shot("jeff", "Jeffs Seite (alle Bereiche)");
+        if (nav) {
+          // the Bereich dropdown in the navbar, with what waits and runs per Bereich
+          await go(`bereich:${areasRanked[0]}`);
+          await page.locator(".tb-sel").click();
+          await page.waitForTimeout(300);
+          const items = await page.locator(".tb-menu .tb-mi").count();
+          if (items !== cfg.areas.length) fails.push({ combo, step: "dropdown", check: "Bereichswechsel per Dropdown", detail: `${items} von ${cfg.areas.length} Bereichen` });
+          await shot("dropdown", "Navbar: Bereich-Dropdown offen");
+          await page.keyboard.press("Escape");
+          if (await page.locator(".tb-menu").count()) await page.locator(".tb-sel").click();
+        }
 
         // 2. Switching sessions, across Bereiche: the side list keeps its structure
         let base: string[] | null = null;
@@ -250,9 +290,12 @@ async function run() {
           const active = snap.find((e) => e.startsWith("ACTIVE:"));
           if (active) {
             // In a Bereich the list is that Bereich (its projects are the skeleton); on Jeff's page every Bereich.
-            const sk = snap.filter((e) => e.startsWith("H:a:") || e.startsWith("H:p:"));
+            // The open session always shows, so an erledigte one brings its project line along while it is open:
+            // that one line (of the session opened now or just before) may come and go, nothing else.
+            const own = new Set([opened, prevOpen].map((id) => byId.get(id)).filter(Boolean).map((x) => `H:p:${x!.area ?? "-"}/${x!.project ?? "-"}`));
+            const sk = snap.filter((e) => (e.startsWith("H:a:") || e.startsWith("H:p:")) && !own.has(e));
             const scope = sk.some((e) => e.startsWith("H:a:")) ? "*" : (/^ACTIVE:(?:a:|p:)([^/|]+)/.exec(active)?.[1] ?? "-");
-            const want = skel.get(scope);
+            const want = skel.get(scope)?.filter((e) => !own.has(e));
             if (!want) skel.set(scope, sk);
             else if (JSON.stringify(want) !== JSON.stringify(sk)) fails.push({ combo, step, check: "Gerüst der Seitenliste gleich", detail: `${JSON.stringify(want).slice(0, 200)} → ${JSON.stringify(sk).slice(0, 200)}` });
             const prev = byArea.get(active);

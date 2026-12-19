@@ -48,6 +48,7 @@ if (origin && location.origin === origin && spotlight) {
     syncNotify: (open) => ipcRenderer.invoke("shell:notify-sync", Array.isArray(open) ? open.map(String) : []),
     setBadge: (n) => ipcRenderer.invoke("shell:badge", Number(n) || 0),
     setTheme: (mode) => ipcRenderer.invoke("shell:theme", String(mode)),
+    setNav: (mode) => ipcRenderer.invoke("shell:nav", mode === "top" ? "top" : "left"),
     onKey: on("shell:key"),
     onOpen: on("shell:open"),
     clipboard: {

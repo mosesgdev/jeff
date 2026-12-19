@@ -207,7 +207,7 @@ function ActivityCard({ area, onOpen }: { area: string; onOpen: (key: string) =>
 /** `moreOpen`: start with "Mehr" (Jeff's own column) open or folded; unset = as last time on this device.
  *  `eingangOpen`: start with the Eingang card open or folded; unset = open for one to three items when they are there
  *  at the first render (in the app they come a moment later, so it starts folded). For Elyx. */
-export function KontextSide({ area, areaName, project, need, onItem, onEingang, onMeeting, onDoc, moreOpen, eingangOpen }: { area: string; areaName: string; project?: string | null; need: Item[]; onItem: (it: Item) => void; onEingang: () => void; onMeeting?: (id: string) => void; onDoc?: (path: string) => void; moreOpen?: boolean; eingangOpen?: boolean }) {
+export function KontextSide({ area, areaName, project, need, onItem, onEingang, onMeeting, onDoc, moreOpen, eingangOpen, lean }: { area: string; areaName: string; project?: string | null; need: Item[]; onItem: (it: Item) => void; onEingang: () => void; onMeeting?: (id: string) => void; onDoc?: (path: string) => void; moreOpen?: boolean; eingangOpen?: boolean; /** The Bereich dashboard's column: only what belongs to the Bereich, empty cards left out. */ lean?: boolean }) {
   const c = useAreaContext(area, project);
   const ml = useMeetings(area);
   const docs = useDocuments(area, project ?? null);
@@ -235,6 +235,72 @@ export function KontextSide({ area, areaName, project, need, onItem, onEingang, 
         <NoteReader path={note} onBack={() => setNote(null)} />
       </aside>
     );
+  if (lean) {
+    const upcoming = mlist.filter((m) => m.upcoming);
+    const row = (it: Item) => (
+      <button key={it.id} type="button" className="rd-sc-row" onClick={() => onItem(it)}>
+        <span className="rd-sc-ico">
+          <Logo k={it.logo} size={18} grey />
+        </span>
+        <span className="rd-tr rd-sp">{it.title}</span>
+      </button>
+    );
+    return (
+      <aside className="rd-side ctx lean" aria-label={`Kontext ${areaName}`}>
+        {need.length > 0 && <SideCard icon="inbox" label="Eingang" list={need} open max={5} render={row} />}
+        {!!c?.meetings?.length && (
+          <SideCard
+            icon="meet"
+            label="Termine"
+            list={c.meetings}
+            open
+            max={5}
+            render={(m) => (
+              <a key={m.id} className="rd-sc-row" href={m.link ?? undefined} target="_blank" rel="noreferrer" onClick={(e) => !m.link && e.preventDefault()} data-tip={[when(m), m.where].filter(Boolean).join(" · ")}>
+                <span className="rd-sc-date" aria-label={when(m)}>
+                  <span>{whenParts(m).day}</span>
+                  <span>{whenParts(m).time ?? ""}</span>
+                </span>
+                <span className="rd-tr rd-sp">{m.title}</span>
+              </a>
+            )}
+          />
+        )}
+        {upcoming.length > 0 && (
+          <SideCard
+            icon="cal"
+            label="Meetings"
+            list={upcoming.slice(0, 5)}
+            open
+            render={(m) => (
+              <button key={m.id} type="button" className="rd-sc-row" onClick={() => onMeeting?.(m.id)}>
+                <span className="rd-sc-date wide">
+                  <span>{dayLabel(m.start)}</span>
+                  <span>{hm(m.start)}</span>
+                </span>
+                <span className="rd-tr rd-sp">{titleOf(m)}</span>
+              </button>
+            )}
+          />
+        )}
+        {!!c?.notes?.length && (
+          <SideCard
+            icon="doc"
+            label="Notizen"
+            list={c.notes}
+            folded={4}
+            max={12}
+            render={(n) => (
+              <button key={n.path} type="button" className="rd-sc-row" onClick={() => setNote(n.path)} data-tip={n.path}>
+                <span className="rd-tr rd-sp">{n.title}</span>
+                <span className="rd-mono rd-sc-t">{ago(n.updated)}</span>
+              </button>
+            )}
+          />
+        )}
+      </aside>
+    );
+  }
   return (
     <aside className="rd-side ctx" aria-label={`Kontext ${areaName}`}>
       <SideCard

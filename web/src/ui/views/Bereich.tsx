@@ -5,7 +5,7 @@ import { shortDate } from "../../lib/dates.ts";
 import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { cleanPreview } from "../../lib/preview.ts";
-import { countParts, homeGroups, kindOf, totals, type NeedKind } from "../../lib/homeStatus.ts";
+import { countParts, homeGroups, kindOf, ownKind, totals, type NeedKind } from "../../lib/homeStatus.ts";
 import { HomeGroups } from "./Home.tsx";
 import { NarrowList, type NarrowGroup } from "./NarrowList.tsx";
 import { askSession, waitAnswer, archiveSession, closeSession, deleteSession, harnessLabel as hl, moveSession, reopenSession, setConversation, setSessionProject, type Session } from "../../lib/sessions.ts";
@@ -21,6 +21,7 @@ import { info } from "../eingang/store.ts";
 import { type IconName, Button, Composer, Dot, Field, Icon, IconButton, Logo, Menu, MenuItem, RowMark, StatusLabel, Swatch, Toast, cx } from "../ui.tsx";
 import { activeOf, btwTitle, byActivity, lastActive } from "../../lib/sessionOrder.ts";
 import { projectColor } from "../../lib/projectColor.ts";
+import { Glyph } from "./SessionTree.tsx";
 import { useHeldOrder, useHover } from "../../lib/stableOrder.ts";
 
 export const harnessLabel = (s: Session) => hl(s.harness);
@@ -120,7 +121,7 @@ const counts = (g: Group) => [g.sessions.length && `${g.sessions.length} ${g.ses
  *  narrow column. `project` narrows the whole Bereich (this list and the side column) to one project. */
 /** `groupsOpen`: start with every project group open (true) or folded (false); unset = as Alex left them on this device
  *  (localStorage), else open when a session is in it. For Elyx and previews. */
-export function Bereich({ area, areas, sessions, agent, fromEingang, onSession, onBuzz, open, openMeeting, project, onProject, onMeeting, groupsOpen }: { area: AreaLook; areas: AreaLook[]; sessions: Session[]; agent: string; fromEingang: Set<string>; onSession: (id: string) => void; onBuzz?: (s: Session) => void; open?: string | null; openMeeting?: string | null; project?: string | null; onProject?: (id: string | null) => void; onMeeting?: (id: string) => void; groupsOpen?: boolean }) {
+export function Bereich({ area, areas, sessions, agent, fromEingang, onSession, onBuzz, open, openMeeting, project, onProject, onMeeting, groupsOpen, dash }: { area: AreaLook; areas: AreaLook[]; sessions: Session[]; agent: string; fromEingang: Set<string>; onSession: (id: string) => void; onBuzz?: (s: Session) => void; open?: string | null; openMeeting?: string | null; project?: string | null; onProject?: (id: string | null) => void; onMeeting?: (id: string) => void; groupsOpen?: boolean; /** The Bereich as its dashboard (Alex, 19 Dec). */ dash?: boolean }) {
   const narrow = !!open || !!openMeeting;
   const overview = area.id === "";
   const [doneOpen, setDoneOpen] = useState(false);
@@ -187,7 +188,11 @@ export function Bereich({ area, areas, sessions, agent, fromEingang, onSession, 
   // A Bereich counts like Jeff's page (lib/homeStatus.ts): rows that show the word, child rows included.
   const here = overview ? tot : totals(homeGroups(sessions.filter((s) => (s.area ?? "") === area.id && inScope(s)), areas.filter((a) => a.id === area.id)));
   const hereSub = countParts({ ...here, need: here.need + here.blocked, blocked: 0 }).map((p) => p.text).join(" · ");
-  const sub = overview ? homeSub : `${agent} · ${hereSub || "Hier läuft gerade nichts"}`;
+  const asDash = !!dash && !overview && !filter;
+  const dayStart = new Date().setHours(0, 0, 0, 0);
+  const doneToday = mine.filter((s) => (s.state === "replied" || s.state === "done") && !waits(s) && activeOf(s) >= dayStart).length;
+  const dashSub = [need.length && `${need.length} ${need.length === 1 ? "braucht" : "brauchen"} dich`, run.filter((s) => s.state === "running").length && `${run.filter((s) => s.state === "running").length} läuft`, doneToday && `${doneToday} heute fertig`].filter(Boolean).join(" · ") || "Alles ruhig";
+  const sub = overview ? homeSub : asDash ? dashSub : `${agent} · ${hereSub || "Hier läuft gerade nichts"}`;
   const scoped = meetings.filter((m) => !filter || m.project === filter).sort(meetingOrder);
   // The project list: every open project of the Bereich, then "Ohne Projekt"; the most recently active first.
   // Sessions only: meetings sit in the context column and the meeting view, never as rows or in counts here.
@@ -477,6 +482,22 @@ export function Bereich({ area, areas, sessions, agent, fromEingang, onSession, 
       {narrow ? (
         <div className="rd-bscroll nl-scroll">
           <NarrowList groups={narrowGroups} all={sessions} open={open} onOpen={onSession} onMenu={(e, s) => ctx.show(e, menu(s))} tip={activeTip} />
+        </div>
+      ) : asDash ? (
+        <div ref={setWideEl} className="rd-bscroll bd">
+          <BereichDash area={area} agent={agent} sessions={sessions} mine={mine} need={need} projects={projects} kidsOf={kidsOf} lastOf={lastOf} needOf={needOf} onSession={onSession} onProject={onProject} onMenu={(e, s) => ctx.show(e, menu(s))} onAdd={pj?.vault ? () => setAdding("") : undefined}
+            addForm={adding !== null && (
+              <form className="rd-pg-add" onSubmit={(e) => (e.preventDefault(), addProject(adding))}>
+                <Field autoFocus value={adding} onChange={(e) => setAdding(e.target.value)} onKeyDown={(e) => e.key === "Escape" && (e.stopPropagation(), setAdding(null))} placeholder="Name des Projekts" aria-label="Name des Projekts" />
+                <Button type="submit" size="sm" variant="primary" disabled={!adding.trim()}>
+                  Anlegen
+                </Button>
+                <Button size="sm" variant="quiet" onClick={() => setAdding(null)}>
+                  Abbrechen
+                </Button>
+              </form>
+            )}
+          />
         </div>
       ) : (
       <div ref={setWideEl} className={"rd-bscroll" + (overview && !narrow ? " jh-scroll" : "")}>
@@ -921,5 +942,156 @@ function Where({ s, area, project }: { s: Session; area?: AreaLook; project?: st
       {t3 && <span className="rd-where-h">T3</span>}
       {label && <span className="rd-tr">{label}</span>}
     </span>
+  );
+}
+
+// ---------------------------------------------------------------- Bereich-Dashboard (Alex, 19 Dec)
+// The side list navigates; the Bereich page shows the state at a glance: Braucht dich (answerable cards), Läuft (with
+// its last step, Unter-Sessions under it), the projects as tiles, Zuletzt fertig (7 days). The same marks as the
+// session tree: project app icons, status glyphs, runner badges. DESIGN.md "Bereich-Dashboard".
+const WEEK = 7 * 86_400_000;
+function BereichDash({ area, agent, sessions, mine, need, projects, kidsOf, lastOf, needOf, onSession, onProject, onMenu, onAdd, addForm }: { area: AreaLook; agent: string; sessions: Session[]; mine: Session[]; need: Session[]; projects: Project[]; kidsOf: (id: string) => Session[]; lastOf: (s: Session) => number; needOf: (s: Session) => NeedKind | undefined; onSession: (id: string) => void; onProject?: (id: string | null) => void; onMenu: (e: React.MouseEvent, s: Session) => void; onAdd?: () => void; addForm?: ReactNode }) {
+  const now = Date.now();
+  const [allDone, setAllDone] = useState(false);
+  const pname = (id: string | null | undefined) => (id ? (projects.find((p) => p.id === id)?.name ?? id) : null);
+  const pIcon = (id: string | null | undefined, size = 18) => (
+    <span className={cx("st-pi", !id && "none")} style={id ? ({ "--p": projectColor(id), width: size, height: size } as React.CSSProperties) : { width: size, height: size }} aria-hidden>
+      {id ? (pname(id) ?? "?").trim().charAt(0).toUpperCase() : "–"}
+    </span>
+  );
+  const badge = (s: Session) => <span className={"st-run " + (isT3(s) ? "t3" : "hermes")}>{isT3(s) ? "T3" : "Hermes"}</span>;
+  const running = mine.filter((s) => !need.includes(s) && (s.state === "running" || kidsOf(s.id).some((k) => k.state === "running"))).sort((a, b) => lastOf(b) - lastOf(a));
+  const fertig = mine.filter((s) => !need.includes(s) && !running.includes(s) && (s.state === "replied" || s.state === "done" || s.state === "idle")).sort((a, b) => activeOf(b) - activeOf(a));
+  const recent = fertig.filter((s) => now - activeOf(s) < WEEK);
+  const older = fertig.length - recent.length;
+  // Projects: open sessions, last activity, next step. Empty ones small and grey at the end.
+  const tiles = projects
+    .filter((p) => !p.closed)
+    .map((p) => {
+      const ss = mine.filter((s) => s.project === p.id);
+      const open = ss.filter((s) => kindOf(s, kidsOf(s.id), now).k !== "off");
+      const last = Math.max(0, ...ss.map(lastOf));
+      const w = ss.find((s) => need.includes(s));
+      const r = ss.find((s) => running.includes(s));
+      const n = ss.filter((s) => kindOf(s, kidsOf(s.id), now).k === "neu").sort((a, b) => activeOf(b) - activeOf(a))[0];
+      const next = w ? { k: "need" as const, t: `Wartet auf dich: ${w.title}`, s: w } : r ? { k: "run" as const, t: `Läuft: ${r.title}`, s: r } : n ? { k: "neu" as const, t: `Antwort lesen: ${n.title}`, s: n } : null;
+      return { p, open: open.length, last, next };
+    })
+    .sort((a, b) => Number(!a.open) - Number(!b.open) || b.last - a.last);
+  const full = tiles.filter((t) => t.open);
+  const empty = tiles.filter((t) => !t.open);
+  const closed = projects.filter((p) => p.closed).sort((a, b) => b.closed! - a.closed!);
+  const kidRows = (s: Session) =>
+    kidsOf(s.id)
+      .filter((k) => !k.side || k.state === "running")
+      .slice(0, 4)
+      .map((k, i, all) => (
+        <button key={k.id} type="button" className={cx("bd-kid", i === all.length - 1 && "last")} onClick={() => onSession(k.id)} onContextMenu={(e) => onMenu(e, k)}>
+          <span className="st-line" aria-hidden />
+          <Glyph kind={ownKind(k, now)} />
+          {badge(k)}
+          <span className="bd-t">{btwTitle(k).title}</span>
+          <span className="bd-time">{since(activeOf(k))}</span>
+        </button>
+      ));
+  return (
+    <div className="bd-wrap">
+      {need.length > 0 && (
+        <section className="bd-sec" aria-label="Braucht dich">
+          <h2 className="bd-h">Braucht dich</h2>
+          <div className="bd-cards">
+            {need.map((s) => (
+              <div key={s.id} className="bd-card w">
+                <NeedRow s={s} need={needOf(s)} agent={agent} project={pname(s.project)} onOpen={() => onSession(s.id)} onMenu={(e) => onMenu(e, s)} />
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+      {running.length > 0 && (
+        <section className="bd-sec" aria-label="Läuft">
+          <h2 className="bd-h">Läuft</h2>
+          <div className="bd-list">
+            {running.map((s) => (
+              <div key={s.id} className="bd-item">
+                <button type="button" className="bd-row" onClick={() => onSession(s.id)} onContextMenu={(e) => onMenu(e, s)}>
+                  <Glyph kind={kindOf(s, kidsOf(s.id), now)} />
+                  {s.project && pIcon(s.project, 16)}
+                  <span className="bd-t strong">{s.title}</span>
+                  <span className="bd-time">{since(activeOf(s))}</span>
+                </button>
+                {cleanPreview(s.preview) && <p className="bd-step">{cleanPreview(s.preview)}</p>}
+                {kidRows(s)}
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+      {(tiles.length > 0 || closed.length > 0 || onAdd) && (
+        <section className="bd-sec" aria-label="Projekte">
+          <div className="bd-hrow">
+            <h2 className="bd-h">Projekte</h2>
+            {onAdd && <IconButton className="bd-add" icon="plus" size={13} label="Neues Projekt" onClick={onAdd} />}
+          </div>
+          {addForm}
+          <div className="bd-tiles">
+            {full.map(({ p, open, last, next }) => (
+              <button key={p.id} type="button" className="bd-tile" onClick={() => onProject?.(p.id)} style={{ "--p": projectColor(p.id) } as React.CSSProperties}>
+                <span className="bd-tile-h">
+                  {pIcon(p.id, 22)}
+                  <span className="bd-tile-n">{p.name}</span>
+                </span>
+                <span className="bd-tile-m">
+                  {open} offen · {since(last)}
+                </span>
+                {next && (
+                  <span className="bd-next">
+                    <Glyph kind={next.k === "need" ? { k: "need", need: "wartet" } : { k: next.k }} />
+                    <span>{next.t}</span>
+                  </span>
+                )}
+              </button>
+            ))}
+          </div>
+          {empty.length + closed.length > 0 && (
+            <div className="bd-empties">
+              {empty.map(({ p }) => (
+                <button key={p.id} type="button" className="bd-chip" onClick={() => onProject?.(p.id)}>
+                  {pIcon(p.id, 14)}
+                  <span>{p.name}</span>
+                </button>
+              ))}
+              {closed.map((p) => (
+                <button key={p.id} type="button" className="bd-chip closed" onClick={() => onProject?.(p.id)} data-tip={`Abgeschlossen am ${dayOf(p.closed!)}`}>
+                  <Icon name="check" size={12} />
+                  <span>{p.name}</span>
+                </button>
+              ))}
+            </div>
+          )}
+        </section>
+      )}
+      {fertig.length > 0 && (
+        <section className="bd-sec" aria-label="Zuletzt fertig">
+          <h2 className="bd-h">Zuletzt fertig</h2>
+          <div className="bd-list compact">
+            {(allDone ? fertig : recent).slice(0, allDone ? 60 : 12).map((s) => (
+              <button key={s.id} type="button" className="bd-row" onClick={() => onSession(s.id)} onContextMenu={(e) => onMenu(e, s)}>
+                <Glyph kind={kindOf(s, kidsOf(s.id), now)} />
+                {s.project ? pIcon(s.project, 16) : <span className="bd-noicon" aria-hidden />}
+                <span className="bd-t">{s.title}</span>
+                {kidsOf(s.id).length > 0 && <span className="bd-kids">+{kidsOf(s.id).length}</span>}
+                <span className="bd-time">{since(activeOf(s))}</span>
+              </button>
+            ))}
+          </div>
+          {(older > 0 || recent.length > 12) && (
+            <button type="button" className="bd-more" onClick={() => setAllDone(!allDone)} aria-expanded={allDone}>
+              {allDone ? "Weniger" : `${fertig.length - Math.min(12, recent.length)} weitere fertig`}
+            </button>
+          )}
+        </section>
+      )}
+    </div>
   );
 }

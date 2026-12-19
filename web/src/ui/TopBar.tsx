@@ -1,0 +1,105 @@
+// The navbar (Alex, 19 Dec, after Elyx Desktop and Jeff's topbar-v2 of 18 Dec): the second navigation form beside the
+// collapsed rail, switched with ⌘⇧S (lib/navMode.ts). Three islands float at the top:
+//   left:   the macOS traffic lights inside the island (the Mac app places the real ones there; in a browser tab three
+//           quiet dots keep the place), Jeff, Eingang with its count, the Bereich switch "… ▾"
+//   middle: back, forward, "Suchen oder Jeff fragen" (Jeff's page, ⌘J)
+//   right:  the modules as icons, the side column switch, the avatar
+// The Bereich dropdown shows, per Bereich, what waits there (blue count) or runs (ring), as Version 3's list does.
+import { useRef, useState } from "react";
+import { shell } from "../lib/api.ts";
+import type { AreaLook } from "./areas.ts";
+import type { View } from "./nav.ts";
+import { Face, Icon, JeffAvatar, Kbd, Menu, MenuItem, ME_PICTURE, Spinner, Swatch, cx, useDismiss, type IconName, type JeffMode } from "./ui.tsx";
+
+export type AreaSum = { need: number; run: number };
+
+function Sum({ s }: { s?: AreaSum }) {
+  if (s?.need) return <span className="tb-sum w" aria-label={`${s.need} brauchen dich`}>{s.need}</span>;
+  if (s?.run) return <span className="tb-sum run" aria-label={`${s.run} laufen`}><Spinner size={10} /></span>;
+  return null;
+}
+
+export function TopBar({ view, go, areas, curArea, sums, need, jeffMode, user, agent, menuOpen, side, onSide }: { view: string; go: (v: View) => void; areas: AreaLook[]; curArea: string | null; sums: Record<string, AreaSum>; need: number; jeffMode: JeffMode; user: string; agent: string; menuOpen?: boolean; side: boolean; onSide: () => void }) {
+  const native = !!shell();
+  const [open, setOpen] = useState(!!menuOpen);
+  const box = useRef<HTMLDivElement>(null);
+  useDismiss(open, () => setOpen(false), box);
+  const cur = areas.find((a) => a.id === curArea);
+  // What waits elsewhere: the switch carries it, so nothing is missed while another Bereich is open.
+  const elsewhere = areas.filter((a) => a.id !== curArea).reduce((n, a) => n + (sums[a.id]?.need ?? 0), 0);
+  const mod = (k: View, icon: IconName, label: string) => (
+    <button type="button" className={cx("tb-ib", view === k && "on")} onClick={() => go(k)} aria-label={label} data-tip={label} aria-current={view === k ? "page" : undefined}>
+      <Icon name={icon} size={17} />
+    </button>
+  );
+  return (
+    <header className="tb" aria-label="Navigation">
+      <div className="tb-isl tb-l">
+        <span className={cx("tb-lights", native && "native")} aria-hidden>
+          {!native && (
+            <>
+              <i />
+              <i />
+              <i />
+            </>
+          )}
+        </span>
+        <button type="button" className={cx("tb-b", view === "jeff" && "on")} onClick={() => go("jeff")} aria-current={view === "jeff" ? "page" : undefined}>
+          <JeffAvatar k="tb" size={22} mode={jeffMode} />
+          <span>{agent}</span>
+        </button>
+        <button type="button" className={cx("tb-b", view === "eingang" && "on")} onClick={() => go("eingang")} aria-label={`Eingang, ${need} warten`}>
+          <span>Eingang</span>
+          {need > 0 && <span className="tb-count">{need}</span>}
+        </button>
+        <div ref={box} className="tb-area">
+          <button type="button" className={cx("tb-b tb-sel", open && "on")} onClick={() => setOpen(!open)} aria-haspopup="menu" aria-expanded={open}>
+            {cur ? <Swatch color={cur.color} logo={cur.logo} size={18} /> : <Icon name="grid" size={16} />}
+            <span className="tb-an">{cur?.name ?? "Bereich wählen"}</span>
+            {elsewhere > 0 && <span className="tb-sum w" aria-label={`${elsewhere} warten in anderen Bereichen`}>{elsewhere}</span>}
+            <Icon name="down" size={12} />
+          </button>
+          {open && (
+            <Menu className="tb-menu" label="Bereiche">
+              {areas.map((a) => (
+                <MenuItem key={a.id} className={cx("tb-mi", a.id === curArea && "on")} onClick={() => (setOpen(false), go(`bereich:${a.id}` as View))}>
+                  <Swatch color={a.color} logo={a.logo} size={18} />
+                  <span className="tb-an">{a.name}</span>
+                  <Sum s={sums[a.id]} />
+                  {a.id === curArea && <Icon name="check" size={13} />}
+                </MenuItem>
+              ))}
+            </Menu>
+          )}
+        </div>
+      </div>
+      <div className="tb-isl tb-m">
+        <button type="button" className="tb-ib" onClick={() => history.back()} aria-label="Zurück (⌘[)" data-tip="Zurück · ⌘[">
+          <Icon name="left" size={16} />
+        </button>
+        <button type="button" className="tb-ib" onClick={() => history.forward()} aria-label="Vor (⌘])" data-tip="Vor · ⌘]">
+          <Icon name="right" size={16} />
+        </button>
+        <button type="button" className="tb-search" onClick={() => go("jeff")}>
+          <Icon name="search" size={15} />
+          <span className="tb-ph">Suchen oder {agent} fragen</span>
+          <Kbd>⌘J</Kbd>
+        </button>
+      </div>
+      <div className="tb-isl tb-r">
+        {mod("buzz", "buzz", "Buzz")}
+        {mod("mail", "mail", "Mail")}
+        {mod("whatsapp", "wa", "WhatsApp")}
+        {mod("kalender", "cal", "Kalender")}
+        {mod("browser", "web", "Browser")}
+        <span className="tb-div" aria-hidden />
+        <button type="button" className={cx("tb-ib", side && "on")} onClick={onSide} aria-label="Seitenspalte" aria-pressed={side} data-tip="Seitenspalte">
+          <Icon name="side" size={17} />
+        </button>
+        <span className="rd-me tb-me" aria-label={user}>
+          <Face name={user} src={ME_PICTURE} />
+        </span>
+      </div>
+    </header>
+  );
+}
