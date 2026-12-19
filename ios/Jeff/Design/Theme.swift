@@ -169,7 +169,7 @@ struct StatusLabel: View {
   private var k: HomeKind {
     if let kind { return kind }
     let o = HomeStatus.own(session)
-    // A seen answer is still "Fertig", a closed one "Erledigt", an old failure "Fehlgeschlagen".
+    // A seen answer and a closed one are both "Fertig" (one word, the same check), an old failure "Fehlgeschlagen".
     if o == .off { return session.state == .replied ? .seen : .off }
     return o
   }
@@ -185,6 +185,7 @@ struct StatusLabel: View {
     switch k {
     case .need: T.blue
     case .run, .neu, .seen: T.ink2
+    case .off where session.state != .failed: T.ink2
     case .rest, .off: session.state == .failed ? T.red : T.ink3
     }
   }

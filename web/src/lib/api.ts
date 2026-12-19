@@ -36,6 +36,8 @@ export type ShellApi = {
   /** The Dock badge (0 = none). Missing in older app builds. */
   setBadge?(n: number): Promise<void>;
   setTheme(mode: "light" | "dark" | "system"): Promise<void>;
+  /** The navigation form: the shell moves the traffic lights into the navbar ("top") or the corner. Missing in older builds. */
+  setNav?(mode: "left" | "top"): Promise<void>;
   onKey(fn: (k: string) => void): () => void;
   /** The Spotlight panel asks the main window to show a view (index.tsx View). Missing in older app builds. */
   onOpen?(fn: (view: string) => void): () => void;

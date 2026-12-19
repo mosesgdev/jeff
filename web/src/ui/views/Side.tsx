@@ -207,7 +207,7 @@ function ActivityCard({ area, onOpen }: { area: string; onOpen: (key: string) =>
 /** `moreOpen`: start with "Mehr" (Jeff's own column) open or folded; unset = as last time on this device.
  *  `eingangOpen`: start with the Eingang card open or folded; unset = open for one to three items when they are there
  *  at the first render (in the app they come a moment later, so it starts folded). For Elyx. */
-export function KontextSide({ area, areaName, project, need, onItem, onEingang, onMeeting, onDoc, moreOpen, eingangOpen, lean }: { area: string; areaName: string; project?: string | null; need: Item[]; onItem: (it: Item) => void; onEingang: () => void; onMeeting?: (id: string) => void; onDoc?: (path: string) => void; moreOpen?: boolean; eingangOpen?: boolean; /** MOCKUP (Bereich-Dashboard): only what belongs to the Bereich, empty cards left out. */ lean?: boolean }) {
+export function KontextSide({ area, areaName, project, need, onItem, onEingang, onMeeting, onDoc, moreOpen, eingangOpen, lean }: { area: string; areaName: string; project?: string | null; need: Item[]; onItem: (it: Item) => void; onEingang: () => void; onMeeting?: (id: string) => void; onDoc?: (path: string) => void; moreOpen?: boolean; eingangOpen?: boolean; /** The Bereich dashboard's column: only what belongs to the Bereich, empty cards left out. */ lean?: boolean }) {
   const c = useAreaContext(area, project);
   const ml = useMeetings(area);
   const docs = useDocuments(area, project ?? null);

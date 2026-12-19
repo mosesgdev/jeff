@@ -198,6 +198,29 @@ deploy) checks it: the skeleton (the Bereich's projects, or every Bereich on Jef
 project open everything is the same; the open session is visible and marked; no sideways scroll; every Unter-Session
 under its parent.
 
+**Zwei Navigationsformen (Alex, 19 Dec).** The collapsed rail on the left (default) or the navbar on top, switched with
+⌘⇧S (Ansicht → "Navigation oben/links"), kept per device (`lib/navMode.ts`, localStorage `jeff.nav`). The navbar is three
+floating islands (`TopBar.tsx`, after Elyx Desktop and topbar-v2): left the macOS traffic lights inside the island (the Mac
+app moves the real ones there, `shell:nav`), Jeff, Eingang with a quiet count, the Bereich switch "Name ▾" whose dropdown
+shows per Bereich the blue count or the ring (and the switch itself the count waiting elsewhere); middle back, forward
+and "Suchen oder Jeff fragen" (⌘J); right the modules as icons, the side column switch (per device) and the avatar.
+Islands radius 14 around 9px buttons (5px padding), icon buttons 36px with a 40px hit area. Both forms do the same and
+the session tree is identical in both. The change of form cross-fades the window (View Transitions, 220ms), nothing
+jumps; with reduced motion it changes at once. The iPhone has neither (no hotkey, its own tab capsule).
+
+**Bereich-Dashboard (Alex, 19 Dec).** The side list navigates; a Bereich's page shows its state at a glance and never
+repeats the tree. Head: logo and name as in the list, one line "2 brauchen dich · 1 läuft · 3 heute fertig" (else
+"Alles ruhig"). Then, each only when it has something: **Braucht dich** (answerable cards: Freigeben, Antworten, choices),
+**Läuft** (each running session with its last step in two lines, Unter-Sessions under it with line and badge),
+**Projekte** as tiles (the project's app icon, "N offen · time", the next step: wartet / läuft / Antwort lesen; projects
+without an open session as small grey chips at the end, closed ones after them; "+" on hover), **Zuletzt fertig** (seven
+days, compact, the rest behind "N weitere fertig"). The side column holds only the Bereich's Eingang, coming Termine and
+Meetings and Notizen; an empty card is left out, never "Noch keine …". The composer stays at the bottom. Same on the
+iPhone's Bereich page (tiles in a grid, chips in a row).
+
+**Ein Wort für fertig (Alex, 19 Dec): „Fertig“.** An answered and a closed session both show "Fertig" with the same check;
+"Erledigt" is only the name of the action that closes a session. The UX-Rundgang fails on "Erledigt" as a status.
+
 **Sessionliste: Ordnung (web `lib/sessionOrder.ts`, iPhone `HomeStatus.lastActive`; Alex, 15 Dec).** A session's
 activity is when its agent last did something (`activeAt`), else when its state changed (`stateAt`), never a sync's
 `updatedAt` first. A main session counts its children: a parent whose worker just did something moves up. Main

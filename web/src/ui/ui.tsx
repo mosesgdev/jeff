@@ -193,7 +193,8 @@ const STATUS: Record<RowState, { word: string; icon: IconName; cls: string }> = 
   running: { word: "arbeitet", icon: "circle", cls: "run" },
   replied: { word: "Fertig", icon: "test", cls: "ok" },
   waiting: { word: "Braucht dich", icon: "help", cls: "need" },
-  done: { word: "Erledigt", icon: "test", cls: "" },
+  // One word for finished (Alex, 19 Dec): a closed session is "Fertig" with the same check; "Erledigt" is the action.
+  done: { word: "Fertig", icon: "test", cls: "ok" },
   failed: { word: "Fehlgeschlagen", icon: "xCircle", cls: "err" },
   idle: { word: "Bereit", icon: "circle", cls: "" },
 };
@@ -213,7 +214,7 @@ export function StatusLabel({ state, approval, compact, need }: { state: RowStat
 }
 /** The narrow list's status mark beside a session (DESIGN.md "Sessionliste schmal"): only what is not settled.
  *  Arbeitet = the turning ring, braucht dich (Frage, Freigabe, wartet, a waiting child) = the blue dot, failed
- *  (also a fresh failure, "Blockiert") = a red "!". Fertig, Erledigt and Bereit show nothing: the row is quiet.
+ *  (also a fresh failure, "Blockiert") = a red "!". Fertig and Bereit show nothing: the row is quiet.
  *  The word is its label and tooltip. Null when there is nothing to say. */
 export function RowMark({ state, need }: { state: RowState; need?: NeedKind }) {
   const failed = need === "blockiert" || (!need && state === "failed");

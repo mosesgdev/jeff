@@ -1047,7 +1047,7 @@ body.shell-mac .rd .rd-rail .rd-rpill::after {
   padding: 0 12px 12px;
 }
 
-/* ---------- MOCKUP ONLY: three-island navbar in place of the rail (TopBar.tsx, ?topbar=1, branch t3/topbar-mockup) ---------- */
+/* ---------- The navbar: three islands in place of the rail (TopBar.tsx, ⌘⇧S, lib/navMode.ts) ---------- */
 .rd.rd-root.with-tb {
   flex-direction: column;
 }
@@ -1253,4 +1253,22 @@ body.shell-mac .rd .rd-rail .rd-rpill::after {
 }
 .rd.dark .tb-me img {
   outline-color: rgba(255, 255, 255, 0.1);
+}
+/* in the Mac app the real traffic lights sit here (app/main.cjs shell:nav places them at x 26, y 28) */
+.rd .tb-lights.native {
+  width: 52px;
+  height: 14px;
+  box-sizing: content-box;
+}
+/* the change of navigation form: a short cross-fade of the whole window (lib/navMode.ts, View Transitions) */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: 0.22s;
+  animation-timing-function: cubic-bezier(0.2, 0, 0, 1);
+}
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-old(root),
+  ::view-transition-new(root) {
+    animation: none;
+  }
 }

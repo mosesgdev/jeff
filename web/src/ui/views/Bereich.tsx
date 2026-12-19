@@ -121,7 +121,7 @@ const counts = (g: Group) => [g.sessions.length && `${g.sessions.length} ${g.ses
  *  narrow column. `project` narrows the whole Bereich (this list and the side column) to one project. */
 /** `groupsOpen`: start with every project group open (true) or folded (false); unset = as Alex left them on this device
  *  (localStorage), else open when a session is in it. For Elyx and previews. */
-export function Bereich({ area, areas, sessions, agent, fromEingang, onSession, onBuzz, open, openMeeting, project, onProject, onMeeting, groupsOpen, dash }: { area: AreaLook; areas: AreaLook[]; sessions: Session[]; agent: string; fromEingang: Set<string>; onSession: (id: string) => void; onBuzz?: (s: Session) => void; open?: string | null; openMeeting?: string | null; project?: string | null; onProject?: (id: string | null) => void; onMeeting?: (id: string) => void; groupsOpen?: boolean; /** MOCKUP: the Bereich as a dashboard (branch t3/dashboard-mockup, ?dash=1). */ dash?: boolean }) {
+export function Bereich({ area, areas, sessions, agent, fromEingang, onSession, onBuzz, open, openMeeting, project, onProject, onMeeting, groupsOpen, dash }: { area: AreaLook; areas: AreaLook[]; sessions: Session[]; agent: string; fromEingang: Set<string>; onSession: (id: string) => void; onBuzz?: (s: Session) => void; open?: string | null; openMeeting?: string | null; project?: string | null; onProject?: (id: string | null) => void; onMeeting?: (id: string) => void; groupsOpen?: boolean; /** The Bereich as its dashboard (Alex, 19 Dec). */ dash?: boolean }) {
   const narrow = !!open || !!openMeeting;
   const overview = area.id === "";
   const [doneOpen, setDoneOpen] = useState(false);
@@ -485,7 +485,19 @@ export function Bereich({ area, areas, sessions, agent, fromEingang, onSession, 
         </div>
       ) : asDash ? (
         <div ref={setWideEl} className="rd-bscroll bd">
-          <BereichDash area={area} agent={agent} sessions={sessions} mine={mine} need={need} projects={projects} kidsOf={kidsOf} lastOf={lastOf} needOf={needOf} onSession={onSession} onProject={onProject} onMenu={(e, s) => ctx.show(e, menu(s))} />
+          <BereichDash area={area} agent={agent} sessions={sessions} mine={mine} need={need} projects={projects} kidsOf={kidsOf} lastOf={lastOf} needOf={needOf} onSession={onSession} onProject={onProject} onMenu={(e, s) => ctx.show(e, menu(s))} onAdd={pj?.vault ? () => setAdding("") : undefined}
+            addForm={adding !== null && (
+              <form className="rd-pg-add" onSubmit={(e) => (e.preventDefault(), addProject(adding))}>
+                <Field autoFocus value={adding} onChange={(e) => setAdding(e.target.value)} onKeyDown={(e) => e.key === "Escape" && (e.stopPropagation(), setAdding(null))} placeholder="Name des Projekts" aria-label="Name des Projekts" />
+                <Button type="submit" size="sm" variant="primary" disabled={!adding.trim()}>
+                  Anlegen
+                </Button>
+                <Button size="sm" variant="quiet" onClick={() => setAdding(null)}>
+                  Abbrechen
+                </Button>
+              </form>
+            )}
+          />
         </div>
       ) : (
       <div ref={setWideEl} className={"rd-bscroll" + (overview && !narrow ? " jh-scroll" : "")}>
@@ -933,12 +945,12 @@ function Where({ s, area, project }: { s: Session; area?: AreaLook; project?: st
   );
 }
 
-// ---------------------------------------------------------------- MOCKUP: Bereich-Dashboard (Alex, 19 Dec)
+// ---------------------------------------------------------------- Bereich-Dashboard (Alex, 19 Dec)
 // The side list navigates; the Bereich page shows the state at a glance: Braucht dich (answerable cards), Läuft (with
 // its last step, Unter-Sessions under it), the projects as tiles, Zuletzt fertig (7 days). The same marks as the
-// session tree: project app icons, status glyphs, runner badges. Only on the branch t3/dashboard-mockup, ?dash=1.
+// session tree: project app icons, status glyphs, runner badges. DESIGN.md "Bereich-Dashboard".
 const WEEK = 7 * 86_400_000;
-function BereichDash({ area, agent, sessions, mine, need, projects, kidsOf, lastOf, needOf, onSession, onProject, onMenu }: { area: AreaLook; agent: string; sessions: Session[]; mine: Session[]; need: Session[]; projects: Project[]; kidsOf: (id: string) => Session[]; lastOf: (s: Session) => number; needOf: (s: Session) => NeedKind | undefined; onSession: (id: string) => void; onProject?: (id: string | null) => void; onMenu: (e: React.MouseEvent, s: Session) => void }) {
+function BereichDash({ area, agent, sessions, mine, need, projects, kidsOf, lastOf, needOf, onSession, onProject, onMenu, onAdd, addForm }: { area: AreaLook; agent: string; sessions: Session[]; mine: Session[]; need: Session[]; projects: Project[]; kidsOf: (id: string) => Session[]; lastOf: (s: Session) => number; needOf: (s: Session) => NeedKind | undefined; onSession: (id: string) => void; onProject?: (id: string | null) => void; onMenu: (e: React.MouseEvent, s: Session) => void; onAdd?: () => void; addForm?: ReactNode }) {
   const now = Date.now();
   const [allDone, setAllDone] = useState(false);
   const pname = (id: string | null | undefined) => (id ? (projects.find((p) => p.id === id)?.name ?? id) : null);
@@ -968,6 +980,7 @@ function BereichDash({ area, agent, sessions, mine, need, projects, kidsOf, last
     .sort((a, b) => Number(!a.open) - Number(!b.open) || b.last - a.last);
   const full = tiles.filter((t) => t.open);
   const empty = tiles.filter((t) => !t.open);
+  const closed = projects.filter((p) => p.closed).sort((a, b) => b.closed! - a.closed!);
   const kidRows = (s: Session) =>
     kidsOf(s.id)
       .filter((k) => !k.side || k.state === "running")
@@ -1014,9 +1027,13 @@ function BereichDash({ area, agent, sessions, mine, need, projects, kidsOf, last
           </div>
         </section>
       )}
-      {tiles.length > 0 && (
+      {(tiles.length > 0 || closed.length > 0 || onAdd) && (
         <section className="bd-sec" aria-label="Projekte">
-          <h2 className="bd-h">Projekte</h2>
+          <div className="bd-hrow">
+            <h2 className="bd-h">Projekte</h2>
+            {onAdd && <IconButton className="bd-add" icon="plus" size={13} label="Neues Projekt" onClick={onAdd} />}
+          </div>
+          {addForm}
           <div className="bd-tiles">
             {full.map(({ p, open, last, next }) => (
               <button key={p.id} type="button" className="bd-tile" onClick={() => onProject?.(p.id)} style={{ "--p": projectColor(p.id) } as React.CSSProperties}>
@@ -1036,11 +1053,17 @@ function BereichDash({ area, agent, sessions, mine, need, projects, kidsOf, last
               </button>
             ))}
           </div>
-          {empty.length > 0 && (
+          {empty.length + closed.length > 0 && (
             <div className="bd-empties">
               {empty.map(({ p }) => (
                 <button key={p.id} type="button" className="bd-chip" onClick={() => onProject?.(p.id)}>
                   {pIcon(p.id, 14)}
+                  <span>{p.name}</span>
+                </button>
+              ))}
+              {closed.map((p) => (
+                <button key={p.id} type="button" className="bd-chip closed" onClick={() => onProject?.(p.id)} data-tip={`Abgeschlossen am ${dayOf(p.closed!)}`}>
+                  <Icon name="check" size={12} />
                   <span>{p.name}</span>
                 </button>
               ))}

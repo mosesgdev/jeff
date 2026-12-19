@@ -200,7 +200,7 @@ function Column({ dark }: { dark: boolean }) {
           <RowMark state="failed" need="blockiert" />
           Fehlgeschlagen
         </span>
-        <span className="rd-status">Fertig, Erledigt, Bereit: kein Zeichen</span>
+        <span className="rd-status">Fertig, Bereit: kein Zeichen</span>
       </R>
       <R n="Taste">
         <Kbd>esc</Kbd>

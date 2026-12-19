@@ -41,6 +41,7 @@ import { bgSource, guardOf, loadLooks, lookOf, SOLID_VEIL, useLookState } from "
 import type { BuzzFocus, MailFocus, View, WaFocus } from "./nav.ts";
 import { Rail as RailView } from "./Rail.tsx";
 import { TopBar, type AreaSum } from "./TopBar.tsx";
+import { toggleNavMode, useNavMode } from "../lib/navMode.ts";
 import { Dot, Icon, JeffAvatar, Logo, QuoteLayer, Tooltips, type JeffMode } from "./ui.tsx";
 import { Bereich as BereichView, activeTip, sessionMenu } from "./views/Bereich.tsx";
 import { SessionTree } from "./views/SessionTree.tsx";
@@ -139,11 +140,15 @@ function Frame({ ws }: { ws: JeffConfig }) {
     document.addEventListener("visibilitychange", f);
     return () => (window.removeEventListener("focus", f), document.removeEventListener("visibilitychange", f));
   }, []);
-  // ⌘J Jeff, ⌘L Browser, ⌘K Eingang: from the shell's menu, or the keyboard in a plain tab.
+  // ⌘J Jeff, ⌘L Browser, ⌘K Eingang, ⌘⇧S navigation on top / left: from the shell's menu, or the keyboard in a plain tab.
   useEffect(() => {
-    const go = (k: string) => (k === "j" ? setView("jeff") : k === "l" ? setView("browser") : k === "k" ? setView("eingang") : undefined);
+    const go = (k: string) => (k === "j" ? setView("jeff") : k === "l" ? setView("browser") : k === "k" ? setView("eingang") : k === "nav" ? toggleNavMode() : undefined);
     const offShell = shell()?.onKey(go);
-    const key = (e: KeyboardEvent) => (e.metaKey || e.ctrlKey) && ["j", "l", "k"].includes(e.key) && !shell() && (e.preventDefault(), go(e.key));
+    const key = (e: KeyboardEvent) => {
+      if (shell() || !(e.metaKey || e.ctrlKey)) return;
+      if (e.shiftKey && e.key.toLowerCase() === "s") return e.preventDefault(), go("nav");
+      if (!e.shiftKey && ["j", "l", "k"].includes(e.key)) e.preventDefault(), go(e.key);
+    };
     window.addEventListener("keydown", key);
     return () => (offShell?.(), window.removeEventListener("keydown", key));
   }, []);
@@ -520,8 +525,9 @@ function Frame({ ws }: { ws: JeffConfig }) {
   ) : paneId ? (
     <SessionView all={sessions} onSession={toSession} key={paneId} id={paneId} known={session} areas={areas} menuAreas={[jeffArea, ...areas]} onBuzz={openThreadInBuzz} onJump={jump} agent={ws.agent.name} origin={originOf(paneId)} onArea={(id) => setView(`bereich:${id}`)} onOrigin={() => setView("eingang")} onClose={() => setView(base)} backTo={base === "jeff" ? jeffArea : area} />
   ) : null;
-  // MOCKUP (branch t3/dashboard-mockup): ?dash=1 shows a Bereich as a dashboard, its side column lean.
-  const dash = new URLSearchParams(location.search).has("dash");
+  // A Bereich's page is its dashboard (Alex, 19 Dec): the state at a glance; the side list navigates. Its side
+  // column holds only what belongs to the Bereich.
+  const dash = true;
   // With something open beside it, the list is the one session tree (DESIGN.md "Hierarchie"): the same on every
   // way in and after every switch, kept mounted across Bereiche (one key), so its held order stays.
   const treeMenu = useContextMenu();
@@ -637,10 +643,27 @@ function Frame({ ws }: { ws: JeffConfig }) {
     return null;
   })();
 
-  // MOCKUP ONLY (t3/topbar-mockup): ?topbar=1 puts the three-island navbar in place of the rail; ?topbar=menu opens
-  // its Bereich dropdown for the screenshot.
-  const topbar = new URLSearchParams(location.search).get("topbar");
-  const [sideOff, setSideOff] = useState(false);
+  // The navigation form, per device (lib/navMode.ts): the collapsed rail on the left or the navbar on top.
+  const topbar = useNavMode() === "top";
+  useEffect(() => void shell()?.setNav?.(topbar ? "top" : "left"), [topbar]);
+  // The navbar's switch for the side column, per device.
+  const [sideOff, setSideOffState] = useState(() => {
+    try {
+      return localStorage.getItem("jeff.side.off") === "1";
+    } catch {
+      return false;
+    }
+  });
+  const setSideOff = (f: (x: boolean) => boolean) =>
+    setSideOffState((x) => {
+      const n = f(x);
+      try {
+        localStorage.setItem("jeff.side.off", n ? "1" : "0");
+      } catch {
+        /* not remembered */
+      }
+      return n;
+    });
   const sums: Record<string, AreaSum> = {};
   for (const s of sessions) {
     if (s.archived || s.side || !s.area) continue;
@@ -659,7 +682,7 @@ function Frame({ ws }: { ws: JeffConfig }) {
       <Background k={key} ground={ground} areaColor={area?.color} stage={() => stageRef.current} sig={JSON.stringify(lookState.looks[key] ?? null) + (lookState.media[key]?.url ?? "")} />
       <div className={cls} style={style}>
         <QuoteLayer />
-        {topbar && <TopBar view={base} go={setView} areas={areas} curArea={curArea} sums={sums} need={need} jeffMode={jeffMode} user={ws.user.name} agent={ws.agent.name} menuOpen={topbar === "menu"} side={!sideOff} onSide={() => setSideOff((x) => !x)} />}
+        {topbar && <TopBar view={base} go={setView} areas={areas} curArea={curArea} sums={sums} need={need} jeffMode={jeffMode} user={ws.user.name} agent={ws.agent.name} side={!sideOff} onSide={() => setSideOff((x) => !x)} />}
         {!topbar && <Rail
           ws={ws}
           view={base}

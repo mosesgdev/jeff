@@ -38,7 +38,8 @@ enum HomeKind: Equatable, Sendable {
     case .run: "arbeitet"
     case .neu, .seen: "Fertig"
     case .rest: "Bereit"
-    case .off: "Erledigt"
+    // One word for finished (Alex, 19 Dec): "Fertig"; "Erledigt" is only the action that closes a session.
+    case .off: "Fertig"
     }
   }
 }

@@ -1,11 +1,12 @@
-// MOCKUP ONLY (Alex, 19 Dec: "Version 3 + horizontale Navbar", after Elyx Desktop and Jeff's topbar-v2 of 18 Dec).
-// Not built into the app: it shows only with ?topbar=1 and lives on the branch t3/topbar-mockup. In place of the
-// collapsed rail, three islands float at the top:
-//   left:   the macOS traffic lights inside the island, Jeff, Eingang with its count, the Bereich switch "… ▾"
-//   middle: back, forward, "Suchen oder Jeff fragen" with ⌘K
+// The navbar (Alex, 19 Dec, after Elyx Desktop and Jeff's topbar-v2 of 18 Dec): the second navigation form beside the
+// collapsed rail, switched with ⌘⇧S (lib/navMode.ts). Three islands float at the top:
+//   left:   the macOS traffic lights inside the island (the Mac app places the real ones there; in a browser tab three
+//           quiet dots keep the place), Jeff, Eingang with its count, the Bereich switch "… ▾"
+//   middle: back, forward, "Suchen oder Jeff fragen" (Jeff's page, ⌘J)
 //   right:  the modules as icons, the side column switch, the avatar
 // The Bereich dropdown shows, per Bereich, what waits there (blue count) or runs (ring), as Version 3's list does.
 import { useRef, useState } from "react";
+import { shell } from "../lib/api.ts";
 import type { AreaLook } from "./areas.ts";
 import type { View } from "./nav.ts";
 import { Face, Icon, JeffAvatar, Kbd, Menu, MenuItem, ME_PICTURE, Spinner, Swatch, cx, useDismiss, type IconName, type JeffMode } from "./ui.tsx";
@@ -19,6 +20,7 @@ function Sum({ s }: { s?: AreaSum }) {
 }
 
 export function TopBar({ view, go, areas, curArea, sums, need, jeffMode, user, agent, menuOpen, side, onSide }: { view: string; go: (v: View) => void; areas: AreaLook[]; curArea: string | null; sums: Record<string, AreaSum>; need: number; jeffMode: JeffMode; user: string; agent: string; menuOpen?: boolean; side: boolean; onSide: () => void }) {
+  const native = !!shell();
   const [open, setOpen] = useState(!!menuOpen);
   const box = useRef<HTMLDivElement>(null);
   useDismiss(open, () => setOpen(false), box);
@@ -33,10 +35,14 @@ export function TopBar({ view, go, areas, curArea, sums, need, jeffMode, user, a
   return (
     <header className="tb" aria-label="Navigation">
       <div className="tb-isl tb-l">
-        <span className="tb-lights" aria-hidden title="macOS-Ampel (in der App nativ)">
-          <i />
-          <i />
-          <i />
+        <span className={cx("tb-lights", native && "native")} aria-hidden>
+          {!native && (
+            <>
+              <i />
+              <i />
+              <i />
+            </>
+          )}
         </span>
         <button type="button" className={cx("tb-b", view === "jeff" && "on")} onClick={() => go("jeff")} aria-current={view === "jeff" ? "page" : undefined}>
           <JeffAvatar k="tb" size={22} mode={jeffMode} />
@@ -77,7 +83,7 @@ export function TopBar({ view, go, areas, curArea, sums, need, jeffMode, user, a
         <button type="button" className="tb-search" onClick={() => go("jeff")}>
           <Icon name="search" size={15} />
           <span className="tb-ph">Suchen oder {agent} fragen</span>
-          <Kbd>⌘K</Kbd>
+          <Kbd>⌘J</Kbd>
         </button>
       </div>
       <div className="tb-isl tb-r">

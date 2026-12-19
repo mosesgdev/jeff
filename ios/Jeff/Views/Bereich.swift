@@ -1,4 +1,7 @@
-// A Bereich on the phone, like the web's (web/src/ui/views/Bereich.tsx): "Braucht dich" on top, then the projects
+// A Bereich on the phone, like the web's (web/src/ui/views/Bereich.tsx). Its dashboard (Alex, 19 Dec): a line with
+// the state, "Braucht dich", "Läuft" (last step, Unter-Sessions), the projects as tiles, Meetings, "Zuletzt fertig".
+// A tap on a tile narrows to the project. Earlier, the project list:
+// "Braucht dich" on top, then the projects
 // (folded, a count, a blue dot only when something waits for Alex) with their sessions as child rows (only sessions:
 // meetings sit in their own "Meetings" section below, the phone's place for the web's context column, a series as
 // one row), "Ohne Projekt" for the rest, closed ones folded at the bottom as "Abgeschlossen (N)". A tap on a project narrows
@@ -183,12 +186,15 @@ struct BereichView: View {
             LargeTitle(text: area?.label ?? "Bereich")
           }
         }
+        if filter == nil { Text(dashLine).font(T.meta).foregroundStyle(T.ink2).padding(.leading, 4).padding(.top, 2) }
         needSection
-        if filter != nil { projectBody } else if hasProjects { projectsSection } else { plainRun }
-        if !done.isEmpty {
-          FoldTitle(text: "\(done.count) erledigt", open: $showDone)
-          if showDone { ForEach(done.prefix(60)) { s in sessionLink(s, preview: false, tag: filter == nil) } }
-        }
+        if filter != nil {
+          projectBody
+          if !done.isEmpty {
+            FoldTitle(text: "\(done.count) fertig", open: $showDone)
+            if showDone { ForEach(done.prefix(60)) { s in sessionLink(s, preview: false, tag: false) } }
+          }
+        } else { dashboard }
         if !archived.isEmpty {
           FoldTitle(text: "\(archived.count) archiviert", open: $showArchived)
           if showArchived { ForEach(archived.prefix(60)) { s in sessionLink(s, preview: false, tag: filter == nil) } }
@@ -212,6 +218,125 @@ struct BereichView: View {
       }
       more(list.count, "need")
     }
+  }
+
+  // MARK: Dashboard (Alex, 19 Dec; as the web's Bereich-Dashboard, DESIGN.md "Bereich-Dashboard")
+
+  private var running: [Session] { run.filter { $0.state == .running || kids($0.id).contains { $0.state == .running } } }
+  private var fertig: [Session] { newest(live.filter { s in !s.needsYou && !running.contains(where: { $0.id == s.id }) && (s.finished || s.state == .replied || s.state == .idle) }) }
+  private var dashLine: String {
+    let today = Calendar.current.startOfDay(for: Date()).timeIntervalSince1970 * 1000
+    let n = need.count, r = running.count, d = fertig.filter { HomeStatus.activeOf($0) >= today }.count
+    let parts = [n > 0 ? "\(n) \(n == 1 ? "braucht" : "brauchen") dich" : nil, r > 0 ? "\(r) läuft" : nil, d > 0 ? "\(d) heute fertig" : nil].compactMap { $0 }
+    return parts.isEmpty ? "Alles ruhig" : parts.joined(separator: " · ")
+  }
+
+  @ViewBuilder private var dashboard: some View {
+    let rs = running
+    if !rs.isEmpty {
+      SectionTitle(text: "Läuft")
+      // Each with its last step (the row's preview line), Unter-Sessions under it with line and badge.
+      ForEach(rs) { s in
+        sessionLink(s)
+        ForEach(kids(s.id).prefix(4)) { k in sessionLink(k, preview: false, tag: false, indent: 1, kid: true) }
+      }
+    }
+    projectTiles
+    let ms = meetingRows.filter { $0.upcoming == true }
+    if !ms.isEmpty {
+      SectionTitle(text: "Meetings")
+      ForEach(ms.prefix(5)) { m in meetingLink(m) }
+    }
+    let week = Date().timeIntervalSince1970 * 1000 - 7 * 86_400_000
+    let all = fertig
+    let recent = all.filter { HomeStatus.activeOf($0) >= week }
+    if !all.isEmpty {
+      SectionTitle(text: "Zuletzt fertig")
+      ForEach((showDone ? all : Array(recent.prefix(12))).prefix(60)) { s in sessionLink(s, preview: false) }
+      if all.count > min(12, recent.count) {
+        Button { withAnimation(.snappy(duration: 0.22)) { showDone.toggle() } } label: {
+          Text(showDone ? "Weniger" : "\(all.count - min(12, recent.count)) weitere fertig").font(T.meta).foregroundStyle(T.ink2)
+            .padding(.leading, 4).frame(minHeight: 40).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+      }
+    }
+  }
+
+  /// The projects as tiles: the same coloured icon as the web's side list, open sessions, last activity, next step.
+  /// Projects without an open session are small grey chips at the end; closed ones after them.
+  @ViewBuilder private var projectTiles: some View {
+    let open = projects.filter { $0.closed == nil }.map { p -> (p: Project, open: Int, last: Double, next: (String, Color)?) in
+      let ss = live.filter { $0.project == p.id }
+      let n = ss.filter { HomeStatus.own($0) != .off }.count
+      let last = ss.map(lastOf).max() ?? p.updated
+      let w = ss.first(where: \.needsYou), r = ss.first(where: { s in running.contains(where: { $0.id == s.id }) }), u = ss.first(where: { HomeStatus.own($0) == .neu })
+      let next: (String, Color)? = w.map { ("Wartet auf dich: \($0.title)", T.blue) } ?? r.map { ("Läuft: \($0.title)", T.ink2) } ?? u.map { ("Antwort lesen: \($0.title)", T.ink2) }
+      return (p, n, last, next)
+    }
+    let full = open.filter { $0.open > 0 }.sorted { $0.last > $1.last }
+    let empty = open.filter { $0.open == 0 }
+    let closed = projects.filter { $0.closed != nil }
+    if !open.isEmpty || !closed.isEmpty || pj?.vault != nil {
+      HStack {
+        SectionTitle(text: "Projekte")
+        Spacer()
+        if pj?.vault != nil {
+          Button { newFor = nil; newName = ""; adding = true } label: {
+            Image(systemName: "plus").font(.system(size: 15, weight: .medium)).foregroundStyle(T.ink2).frame(width: 40, height: 40).contentShape(Rectangle())
+          }
+          .buttonStyle(.plain).padding(.top, 16).accessibilityLabel("Neues Projekt")
+        }
+      }
+      LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 10)], spacing: 10) {
+        ForEach(full, id: \.p.id) { t in
+          Button { withAnimation(.snappy(duration: 0.22)) { filter = t.p.id } } label: {
+            VStack(alignment: .leading, spacing: 6) {
+              HStack(spacing: 8) {
+                ProjectIcon(id: t.p.id, name: t.p.name, size: 22)
+                Text(t.p.name).font(.subheadline.weight(.semibold)).foregroundStyle(T.ink).lineLimit(1)
+              }
+              Text("\(t.open) offen · \(shortTime(Date(timeIntervalSince1970: t.last / 1000)))").font(T.meta).monospacedDigit().foregroundStyle(T.ink3)
+              if let n = t.next {
+                HStack(spacing: 6) {
+                  Circle().fill(n.1).frame(width: 6, height: 6)
+                  Text(n.0).font(T.meta).foregroundStyle(T.ink2).lineLimit(1)
+                }
+              }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(12)
+            .background(T.surface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+          }
+          .buttonStyle(.plain)
+        }
+      }
+      if !empty.isEmpty || !closed.isEmpty {
+        ScrollView(.horizontal, showsIndicators: false) {
+          HStack(spacing: 6) {
+            ForEach(empty, id: \.p.id) { t in chip(t.p, closed: false) }
+            ForEach(closed) { p in chip(p, closed: true) }
+          }
+          .padding(.vertical, 6)
+        }
+      }
+    }
+  }
+
+  private func chip(_ p: Project, closed: Bool) -> some View {
+    Button { withAnimation(.snappy(duration: 0.22)) { filter = p.id } } label: {
+      HStack(spacing: 6) {
+        if closed { Image(systemName: "checkmark").font(.system(size: 10, weight: .semibold)) } else { ProjectIcon(id: p.id, name: p.name, size: 14).grayscale(1).opacity(0.6) }
+        Text(p.name).font(T.meta).lineLimit(1)
+      }
+      .foregroundStyle(T.ink3)
+      .padding(.horizontal, 10).frame(height: 30)
+      .overlay(Capsule().stroke(T.ink4.opacity(0.5), lineWidth: 1))
+      .contentShape(Capsule())
+    }
+    .buttonStyle(.plain)
+    .accessibilityLabel(closed ? "\(p.name), abgeschlossen" : p.name)
   }
 
   /// A Bereich without a vault folder and without projects: what runs, as before.

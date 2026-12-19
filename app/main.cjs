@@ -286,6 +286,12 @@ app.whenReady().then(() => {
     return p && Date.now() - p.at < 30_000 ? p.target : null;
   });
   handle("shell:badge", (_e, n) => setBadge(n));
+  // The traffic lights follow the navigation form: in the navbar's left island (on its middle line), else the corner.
+  handle("shell:nav", (_e, mode) => {
+    const pos = mode === "top" ? { x: 26, y: 28 } : { x: 16, y: 16 };
+    if (win?.setWindowButtonPosition) win.setWindowButtonPosition(pos);
+    else win?.setTrafficLightPosition?.(pos);
+  });
   handle("shell:theme", (_e, mode) => (nativeTheme.themeSource = mode === "light" ? "light" : mode === "dark" ? "dark" : "system"));
   // ⌥J from any app: the floating quick panel (app/spotlight.cjs), before the menu, which shows the chosen key.
   // Not in a check run (JEFF_SHOT), which runs beside the open Jeff that holds the shortcut.
@@ -301,6 +307,9 @@ app.whenReady().then(() => {
           { label: "Jeff", accelerator: "CmdOrCtrl+J", click: () => (spotlightFocused() ? spotlightKey("j") : send("shell:key", "j")) },
           { label: "Eingang", accelerator: "CmdOrCtrl+K", click: () => send("shell:key", "k") },
           { label: "Browser", accelerator: "CmdOrCtrl+L", click: () => send("shell:key", "l") },
+          { type: "separator" },
+          // The navigation form (web/src/lib/navMode.ts): collapsed rail on the left or the navbar on top, per device.
+          { label: "Navigation oben/links", accelerator: "CmdOrCtrl+Shift+S", click: () => send("shell:key", "nav") },
           { type: "separator" },
           { role: "reload", label: "Jeff neu laden" },
           { role: "toggleDevTools" },

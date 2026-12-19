@@ -3683,7 +3683,7 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
   overflow: visible;
 }
 
-/* ---------- MOCKUP: Bereich-Dashboard (Bereich.tsx BereichDash, ?dash=1, branch t3/dashboard-mockup) ----------
+/* ---------- Bereich-Dashboard (Bereich.tsx BereichDash, DESIGN.md "Bereich-Dashboard") ----------
    The same marks as the session tree: .st-g status glyphs, .st-pi project icons, .st-run badges. */
 .rd .bd-wrap {
   display: flex;
@@ -3917,4 +3917,24 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
 .rd .bd-noicon {
   flex: none;
   width: 16px;
+}
+.rd .bd-hrow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 24px;
+}
+/* the "+" only on hover or focus, like the side list's actions */
+.rd .bd-add {
+  opacity: 0;
+  transition-property: opacity, background-color;
+  transition-duration: var(--d1);
+}
+.rd .bd-sec:hover .bd-add,
+.rd .bd-add:focus-visible {
+  opacity: 1;
+}
+.rd .bd-chip.closed {
+  border-style: dashed;
+  opacity: 0.75;
 }
