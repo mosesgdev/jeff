@@ -19,13 +19,13 @@ struct JeffApp: App {
         // Back in front: catch up at once, the live stream may not notice it was cut for a while.
         .onChange(of: phase) { _, p in
           PushRouter.shared.foreground = p == .active
-          if p == .active { Task { await store.refresh(); Push.badge(store.count); Push.presence(need: store.count) } }
+          if p == .active { Task { await store.refresh(); Push.badge(store.count); Push.presence(need: store.count); await Push.tidy() } }
           else if p == .background { Push.badge(store.count); Push.presence(need: nil) }
         }
         // The app badge is the Eingang's count (the Mac's rail and Dock show the same number); reconnects reload
         // the lists, and the count follows.
         .onChange(of: store.count) { _, n in Push.badge(n); Push.presence(need: n) }
-        .onChange(of: store.online) { _, on in if on { Push.badge(store.count); Push.presence(need: store.count) } }
+        .onChange(of: store.online) { _, on in if on { Push.badge(store.count); Push.presence(need: store.count); Task { await Push.tidy() } } }
     }
   }
 }

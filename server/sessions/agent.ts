@@ -39,10 +39,26 @@ function childOf(caller: string, id: string) {
   return { s, h };
 }
 
-/** What a relayed message looks like in the target session: a header with where it comes from, then the text. */
+/** What a message from another session looks like in the target: a header naming the sender, then the text. */
 export function relayText(callerTitle: string | undefined, text: string): string {
-  const from = callerTitle?.trim() ? `„${callerTitle.trim()}“` : "einer anderen Session";
-  return `[Weitergabe von Jeff aus ${from}]\n\n${text}`;
+  const from = callerTitle?.trim() ? `von Session „${callerTitle.trim()}“` : "von einer anderen Session";
+  return `[${from}]\n\n${text}`;
+}
+
+/** A message into a session the caller did not start (Alex, 19 Dec: any session an agent can find). It arrives
+ *  with the header, the target runs; no parent change and no report back (its answers never come to the caller).
+ *  Unknown 404, archived 409, the caller itself 400. */
+async function relay(caller: string, id: string, raw: unknown) {
+  const text = need(raw, "text").trim();
+  if (!text) throw new HttpError(400, "text: empty");
+  const target = sessionList().find((x) => x.id === id);
+  if (!target) throw new HttpError(404, `Session ${id} gibt es in Jeff nicht. Die Session-Id prüfen (jeff_sessions mit query).`);
+  if (target.archived) throw new HttpError(409, `Session „${target.title}“ ist archiviert; keine Nachricht möglich.`);
+  if (target.id === caller) throw new HttpError(400, "Das ist diese Session selbst.");
+  const { s, h } = byId(id);
+  await h.send(s.native, relayText(sessionList().find((x) => x.id === caller)?.title, text), s.area);
+  markRunning(s.id);
+  return { ok: true, relayed: true, id: s.id, title: s.title, note: "Nachricht mit Kopf zugestellt; die Antwort kommt nicht hierher." };
 }
 
 export function agentRoutes() {
@@ -62,16 +78,30 @@ export function agentRoutes() {
     return brief(s);
   });
 
+  /** The caller's own children; with `q` (or all=1) every session it can write to (not archived, no side
+   *  question), newest first, at most 40, each with `own`. */
   r("GET", "/api/agent/sessions", (req) => {
     const caller = callerOf(req.query.get("caller"));
-    return { sessions: sessionList().filter((s) => s.parent === caller && !s.archived).map(brief) };
+    const q = (req.query.get("q") ?? "").trim().toLowerCase();
+    if (!q && req.query.get("all") !== "1") return { sessions: sessionList().filter((s) => s.parent === caller && !s.archived).map(brief) };
+    const hit = (s: SessionRecord) => !q || s.title.toLowerCase().includes(q) || s.id.toLowerCase().includes(q) || (s.area ?? "").toLowerCase() === q;
+    const list = sessionList()
+      .filter((s) => !s.archived && !s.side && s.id !== caller && hit(s))
+      .sort((a, b) => b.updatedAt - a.updatedAt)
+      .slice(0, 40);
+    return { sessions: list.map((s) => ({ ...brief(s), own: s.parent === caller })) };
   });
 
   r("GET", "/api/agent/sessions/:id", (req) => brief(childOf(callerOf(req.query.get("caller")), req.params.id).s));
 
+  /** Its own child: the child's next turn, the answer comes back (reportToParent). Any other session: a message
+   *  with the header "von Session <Titel>", no answer back (relay). */
   r("POST", "/api/agent/sessions/:id/send", async (req) => {
     const b = await req.body();
-    const { s, h } = childOf(callerOf(b.caller), req.params.id);
+    const caller = callerOf(b.caller);
+    const own = sessionList().find((x) => x.id === req.params.id)?.parent === caller;
+    if (!own) return relay(caller, req.params.id, b.text);
+    const { s, h } = childOf(caller, req.params.id);
     await h.send(s.native, need(b.text, "text"), s.area);
     markRunning(s.id);
     return { ok: true, id: s.id };
@@ -88,24 +118,11 @@ export function agentRoutes() {
     return brief(await closeSession(s.id, { note: typeof b.note === "string" ? b.note : undefined }));
   });
 
-  /** Weitergabe: hand a message to a session the caller did not start, when Alex asks for it ("gib das an
-   *  Session X weiter"). Any existing, not archived session. The text arrives with a header naming the source;
-   *  no parent change, no report back: the target's answers never come to the caller. Steering (status,
-   *  close) stays with the parent. */
+  /** The same message to a session the caller did not start, explicitly (older plugins call this after a 403).
+   *  Status and close stay with the parent. */
   r("POST", "/api/agent/sessions/:id/relay", async (req) => {
     const b = await req.body();
-    const caller = callerOf(b.caller);
-    const text = need(b.text, "text").trim();
-    if (!text) throw new HttpError(400, "text: empty");
-    const id = req.params.id;
-    const target = sessionList().find((x) => x.id === id);
-    if (!target) throw new HttpError(404, `Session ${id} gibt es in Jeff nicht. Die Session-Id prüfen (z. B. t3-mac~…).`);
-    if (target.archived) throw new HttpError(409, `Session „${target.title}“ ist archiviert; Weitergabe nicht möglich.`);
-    if (target.id === caller) throw new HttpError(400, "Das ist diese Session selbst.");
-    const { s, h } = byId(id);
-    await h.send(s.native, relayText(sessionList().find((x) => x.id === caller)?.title, text), s.area);
-    markRunning(s.id);
-    return { ok: true, relayed: true, id: s.id, title: s.title };
+    return relay(callerOf(b.caller), req.params.id, b.text);
   });
 
   r("GET", "/api/agent/wa/chats", (req) => agentChats(req.query.get("q") ?? "", Number(req.query.get("limit") ?? 20) || 20));

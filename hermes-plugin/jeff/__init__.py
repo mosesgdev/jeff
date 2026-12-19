@@ -83,8 +83,12 @@ SCHEMAS = {
     },
     "jeff_sessions": {
         "name": "jeff_sessions",
-        "description": "The sub-sessions this session started, with their state (running, waiting, replied, failed, done), PR/branch line and last answer.",
-        "parameters": {"type": "object", "properties": {}},
+        "description": (
+            "Without query: the sub-sessions this session started, with their state (running, waiting, replied, failed, done), "
+            "PR/branch line and last answer. With query (a word of the title, a Bereich id, or '*' for all): every Jeff session "
+            "you can send a message to (not archived), newest first, each with `own` (true = your sub-session)."
+        ),
+        "parameters": {"type": "object", "properties": {"query": {"type": "string", "description": "optional: find any session by title word or Bereich id; '*' = all"}}},
     },
     "jeff_session_status": {
         "name": "jeff_session_status",
@@ -94,10 +98,10 @@ SCHEMAS = {
     "jeff_session_send": {
         "name": "jeff_session_send",
         "description": (
-            "Send a follow-up or an answer to one of this session's sub-sessions (its next turn); its next answer comes back "
-            "here by itself. Steer only your own sub-sessions. A session this session did NOT start (any other Jeff session id, "
-            "e.g. t3-mac~…): only when Alex explicitly says to pass something on ('gib das an Session … weiter'). It is then "
-            "handed over as a Weitergabe with a header naming this session; its answer does NOT come back here."
+            "Send a message to a Jeff session. Your own sub-session: a follow-up or an answer (its next turn); its next answer "
+            "comes back here by itself. Any other session you found with jeff_sessions(query): the message arrives there with "
+            "the header '[von Session <this session's title>]'; its answer does NOT come back here, and status/close stay with "
+            "that session's own parent."
         ),
         "parameters": {"type": "object", "properties": {"session": {"type": "string", "description": "the session id (e.g. t3-mac~…)"}, "text": {"type": "string", "description": "what to tell it, self-contained"}}, "required": ["session", "text"]},
     },
@@ -150,7 +154,13 @@ def jeff_sessions(args: dict, **kwargs) -> str:
     caller = _caller(kwargs)
     if not caller:
         return NO_SESSION
-    return _out(_call("GET", "/api/agent/sessions?" + urllib.parse.urlencode({"caller": caller})))
+    q = {"caller": caller}
+    query = str(args.get("query") or "").strip()
+    if query == "*":
+        q["all"] = "1"
+    elif query:
+        q["q"] = query
+    return _out(_call("GET", "/api/agent/sessions?" + urllib.parse.urlencode(q)))
 
 
 def jeff_session_status(args: dict, **kwargs) -> str:
@@ -167,13 +177,13 @@ def jeff_session_send(args: dict, **kwargs) -> str:
         return NO_SESSION
     sid = urllib.parse.quote(str(args.get("session", "")), safe="")
     body = {"caller": caller, "text": args.get("text", "")}
+    # The server decides: own sub-session = follow-up (answer comes back), any other = message with header.
     r = _call("POST", f"/api/agent/sessions/{sid}/send", body)
-    if r.get("status") != 403:
-        return _out(r)
-    # Not this session's child: hand it over as a Weitergabe (only on Alex' word, per the tool description).
-    r = _call("POST", f"/api/agent/sessions/{sid}/relay", body)
-    if r.get("ok"):
-        r["result"] = "weitergegeben (fremde Session, Antwort kommt nicht hierher)"
+    if r.get("status") == 403:
+        # An older Jeff server: the explicit route.
+        r = _call("POST", f"/api/agent/sessions/{sid}/relay", body)
+    if r.get("relayed"):
+        r["result"] = "zugestellt mit Kopf 'von Session …' (fremde Session, Antwort kommt nicht hierher)"
     return _out(r)
 
 

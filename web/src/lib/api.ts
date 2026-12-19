@@ -31,6 +31,8 @@ export type ShellApi = {
   notify(title: string, body: string, opts?: { subtitle?: string; target?: { session?: string; item?: string }; id?: string; sound?: boolean; act?: { session: string; reply?: "answer" | "send"; approve?: boolean } }): Promise<void>;
   /** A click on a notification (the window is already in front). Missing in older app builds. */
   onNotifyOpen?(fn: (target: { session?: string; item?: string }) => void): () => void;
+  /** The server's notices still open (GET /api/notify/open, live `notify.open`): the shell closes every other one. */
+  syncNotify?(open: string[]): Promise<void>;
   /** The Dock badge (0 = none). Missing in older app builds. */
   setBadge?(n: number): Promise<void>;
   setTheme(mode: "light" | "dark" | "system"): Promise<void>;

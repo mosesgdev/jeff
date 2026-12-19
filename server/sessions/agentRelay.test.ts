@@ -1,5 +1,5 @@
-// Weitergabe: an agent hands a message to a session it did not start, when Alex asks. Steering (send,
-// status, close) stays with the parent.
+// Session-übergreifend: an agent may send a message to any session it can find (header "von Session <Titel>",
+// no report back). Steering (status, close) stays with the parent.
 import { mkdtempSync, readFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
@@ -50,7 +50,7 @@ test("relay to a session the caller did not start: delivered with a header, runn
   const r = await call("POST", `/api/agent/sessions/${id("t3-mac~foreign")}/relay`, { caller: "orch", text: "PR #42 ist offen." });
   assert.equal(r.status, 200);
   assert.equal(r.body.relayed, true);
-  assert.deepEqual(sent, [{ native: "foreign", text: "[Weitergabe von Jeff aus „PR-Planung“]\n\nPR #42 ist offen." }]);
+  assert.deepEqual(sent, [{ native: "foreign", text: "[von Session „PR-Planung“]\n\nPR #42 ist offen." }]);
   assert.equal(get("t3-mac~foreign").state, "running");
   assert.equal(get("t3-mac~foreign").parent, undefined);
 });
@@ -62,7 +62,7 @@ test("relay to another session's child leaves its parent alone", async () => {
 });
 
 test("relay from an unknown caller session names no title", () => {
-  assert.equal(relayText(undefined, "x"), "[Weitergabe von Jeff aus einer anderen Session]\n\nx");
+  assert.equal(relayText(undefined, "x"), "[von einer anderen Session]\n\nx");
 });
 
 test("relay: unknown id 404, archived 409, itself 400, empty text 400", async () => {
@@ -76,14 +76,36 @@ test("relay: unknown id 404, archived 409, itself 400, empty text 400", async ()
   assert.equal(sent.length, 0);
 });
 
-test("send, status and close to a session the caller did not start stay 403", async () => {
+test("send to a session the caller did not start: a message with the header, no parent change", async () => {
   sent.length = 0;
   for (const target of ["t3-mac~foreign", "t3-mac~theirs"]) {
-    assert.equal((await call("POST", `/api/agent/sessions/${id(target)}/send`, { caller: "orch", text: "x" })).status, 403);
+    const r = await call("POST", `/api/agent/sessions/${id(target)}/send`, { caller: "orch", text: "Bitte PR prüfen." });
+    assert.equal(r.status, 200);
+    assert.equal(r.body.relayed, true);
+  }
+  assert.deepEqual(sent.map((x) => x.text), ["[von Session „PR-Planung“]\n\nBitte PR prüfen.", "[von Session „PR-Planung“]\n\nBitte PR prüfen."]);
+  assert.equal(get("t3-mac~foreign").parent, undefined);
+  assert.equal(get("t3-mac~theirs").parent, "hermes~someone-else");
+  assert.equal((await call("POST", `/api/agent/sessions/${id("t3-mac~old")}/send`, { caller: "orch", text: "x" })).status, 409);
+  assert.equal((await call("POST", `/api/agent/sessions/${id("t3-mac~nope")}/send`, { caller: "orch", text: "x" })).status, 404);
+});
+
+test("status and close of a session the caller did not start stay 403", async () => {
+  sent.length = 0;
+  for (const target of ["t3-mac~foreign", "t3-mac~theirs"]) {
     assert.equal((await call("GET", `/api/agent/sessions/${id(target)}?caller=orch`)).status, 403);
     assert.equal((await call("POST", `/api/agent/sessions/${id(target)}/close`, { caller: "orch", force: true })).status, 403);
   }
   assert.equal(sent.length, 0);
+});
+
+test("finding sessions: q searches every session the caller can write to, own children marked", async () => {
+  const r = await call("GET", `/api/agent/sessions?caller=orch&q=${encodeURIComponent("fremde")}`);
+  assert.equal(r.status, 200);
+  assert.deepEqual(r.body.sessions.map((s: { id: string; own: boolean }) => [s.id, s.own]), [["t3-mac~foreign", false]]);
+  const all = await call("GET", `/api/agent/sessions?caller=orch&all=1`);
+  const ids = all.body.sessions.map((s: { id: string }) => s.id);
+  assert.ok(ids.includes("t3-mac~theirs") && !ids.includes("t3-mac~old") && !ids.includes("hermes~orch"));
 });
 
 test("relay needs the agent token (401)", async () => {

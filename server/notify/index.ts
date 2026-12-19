@@ -19,12 +19,14 @@ import { sessionList } from "../sessions/index.ts";
 import type { SessionRecord } from "../sessions/types.ts";
 import { ownKind } from "../../web/src/lib/homeStatus.ts";
 import type { Session } from "../../web/src/lib/sessions.ts";
-import { Apns, deadToken, payload, type ApnsConfig, type ApnsEnv } from "./apns.ts";
+import { Apns, clearPayload, deadToken, payload, type ApnsConfig, type ApnsEnv } from "./apns.ts";
 import { Notifier } from "./engine.ts";
 import { itemEvent, loudAtNight, sessionEvent, type Notice, type NotifyEvent, type ReportedItem } from "./rules.ts";
 import { inQuiet, QUIET_DEFAULT, quietPatch, type Quiet } from "./quiet.ts";
 
 type Token = { token: string; env: ApnsEnv; name: string; at: number };
+/** A notice that went out, with the events it told: it stays "open" while one of them still holds. */
+type Shown = { events: string[]; at: number };
 type Presence = { fg: boolean; session: string | null; need: number | null; at: number };
 
 /** An Eingang item older than this when first reported is not news (a source that was down, a fresh page). */
@@ -32,7 +34,7 @@ const ITEM_FRESH_MS = 30 * 60_000;
 /** A device that has not said anything for this long no longer counts as "in front". */
 const PRESENCE_MS = 3 * 60_000;
 
-const store = new JsonFile<{ sent: Record<string, number>; tokens: Token[]; itemsSeen: boolean; quiet: Quiet }>("notify.json", { sent: {}, tokens: [], itemsSeen: false, quiet: QUIET_DEFAULT });
+const store = new JsonFile<{ sent: Record<string, number>; tokens: Token[]; itemsSeen: boolean; quiet: Quiet; shown?: Record<string, Shown> }>("notify.json", { sent: {}, tokens: [], itemsSeen: false, quiet: QUIET_DEFAULT, shown: {} });
 export const quietNow = (now = Date.now()) => inQuiet(store.value.quiet ?? QUIET_DEFAULT, now);
 const presence = new Map<string, Presence>();
 const apnsConfig = (): ApnsConfig | undefined => config().push?.apns;
@@ -72,6 +74,64 @@ async function pushAll(n: Notice | null, badge: number) {
   if (dead.size) store.update((v) => (v.tokens = v.tokens.filter((t) => !dead.has(t.token))));
 }
 
+// ------------------------------------------------------------------ notices that are done go away (Alex, 19 Dec)
+// Every delivered notice is kept with its events. When none of them holds any more (answered here or on the other
+// device, seen, closed, the Eingang item done), the notice is over: the Mac closes it (live `notify.open`, the
+// list of notices still open) and the iPhone removes it (a background push with the same list, and the list again
+// when the app comes to the front, GET /api/notify/open).
+const SHOWN_KEEP_MS = 7 * 86_400_000;
+/** The Eingang items the page reported open last (`item:<id>`); null until the first report after a start. */
+let openItems: Set<string> | null = null;
+
+/** Whether this event still describes the current state. */
+export function eventHolds(id: string, sessions: SessionRecord[] = sessionList()): boolean {
+  if (id.startsWith("item:")) return !openItems || openItems.has(id);
+  const m = /^(?:need|done|failed):(.+):\d+$/.exec(id);
+  if (!m) return false;
+  const s = sessions.find((x) => x.id === m[1]);
+  return !!s && sessionEvent(s, areaName)?.id === id;
+}
+
+/** The notices still open (newest first, at most 60). */
+export function openNotices(now = Date.now()): string[] {
+  const shown = store.value.shown ?? {};
+  const sessions = sessionList();
+  return Object.entries(shown)
+    .filter(([, s]) => now - s.at < SHOWN_KEEP_MS && s.events.some((e) => eventHolds(e, sessions)))
+    .sort((a, b) => b[1].at - a[1].at)
+    .slice(0, 60)
+    .map(([id]) => id);
+}
+
+let lastOpen = "";
+let clearTimer: ReturnType<typeof setTimeout> | null = null;
+/** Something changed: a moment later, the notices that are over are dropped and every device hears the open list. */
+export function checkOpen(delay = 2_000) {
+  if (clearTimer) return;
+  clearTimer = setTimeout(() => {
+    clearTimer = null;
+    const open = openNotices();
+    const keep = new Set(open);
+    const before = Object.keys(store.value.shown ?? {});
+    if (before.some((id) => !keep.has(id))) store.update((v) => (v.shown = Object.fromEntries(Object.entries(v.shown ?? {}).filter(([id]) => keep.has(id)))));
+    const key = open.join("|");
+    if (key === lastOpen) return;
+    const shrank = before.some((id) => !keep.has(id));
+    lastOpen = key;
+    if (!shrank) return;
+    publish({ t: "notify.open", ids: open });
+    void pushClear(open);
+  }, delay);
+  clearTimer.unref?.();
+}
+
+async function pushClear(open: string[]) {
+  const p = push();
+  if (!p?.ready() || !store.value.tokens.length) return;
+  const res = await Promise.all(store.value.tokens.map((t) => p.send(t.token, t.env, clearPayload(open), undefined, "background")));
+  for (const r of res) if (r.status !== 200) console.warn(`[notify] apns clear ${r.status} ${r.reason ?? ""}`);
+}
+
 const stillValid = (ev: NotifyEvent) => {
   if (!ev.target.session || ev.kind === "item") return true;
   const s = sessionList().find((x) => x.id === ev.target.session);
@@ -86,7 +146,8 @@ export const notifier = new Notifier({
   // Ruhezeiten: at night only Freigaben and failures (the rest waits in the Eingang and the badge).
   allow: (ev) => !quietNow() || loudAtNight(ev),
   agent: config().agent?.name ?? "Jeff",
-  deliver: (n) => {
+  deliver: (n, evs) => {
+    store.update((v) => ((v.shown ??= {})[n.id] = { events: evs.map((e) => e.id), at: Date.now() }));
     const need = badgeCount();
     publish({ t: "notify", notice: n, need });
     void pushAll(n, need);
@@ -118,6 +179,8 @@ export function onSession(s: SessionRecord, now = Date.now()) {
 /** The page's open Eingang items (not sessions). The first report ever only learns what is there. */
 export function onItems(items: (ReportedItem & { since?: number })[], now = Date.now()) {
   const ids = items.map((i) => `item:${i.id}`);
+  openItems = new Set(ids);
+  checkOpen();
   if (!store.value.itemsSeen) {
     notifier.remember(ids);
     store.update((v) => (v.itemsSeen = true));
@@ -151,8 +214,10 @@ export function startNotify() {
   // What is there at start is not news (states from before a restart were told then, or are old).
   notifier.remember(sessionList().map((s) => sessionEvent(s, areaName)?.id).filter((x): x is string => !!x));
   onPublish((e) => {
-    if (e.t === "session.changed" && e.session) onSession(e.session as SessionRecord);
+    if (e.t === "session.changed" && e.session) (onSession(e.session as SessionRecord), checkOpen());
   });
+  // What happened while the server was down: drop what is over (the next notice or report tells the devices).
+  checkOpen(30_000);
 }
 
 const str = (v: unknown, max = 200) => (typeof v === "string" ? v.slice(0, max) : "");
@@ -202,6 +267,8 @@ export function notifyRoutes() {
     publish({ t: "notify.settings", quiet: q });
     return { quiet: q, quietNow: quietNow() };
   });
+  /** The notices still open: a device removes every notice of Jeff's that is not in this list. */
+  route("GET", "/api/notify/open", () => ({ ids: openNotices() }));
   route("GET", "/api/notify/status", () => ({
     push: !!push()?.ready(),
     configured: !!apnsConfig(),

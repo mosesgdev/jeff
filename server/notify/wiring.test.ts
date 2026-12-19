@@ -6,7 +6,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 
 process.env.JEFF_DATA = mkdtempSync(join(tmpdir(), "jeff-notify-"));
-const { onItems, setPresence, openInFront, badgeCount, onSession, notifier } = await import("./index.ts");
+const { onItems, setPresence, openInFront, badgeCount, onSession, notifier, eventHolds } = await import("./index.ts");
 
 test("items: first report is a baseline, then new and fresh ones are queued once", () => {
   const now = Date.now();
@@ -35,4 +35,18 @@ test("a session state from long ago is remembered, not told", () => {
   const s = { id: "hermes~old", harness: "hermes", native: "old", area: null, title: "Alt", state: "waiting" as const, stateAt: now - 3_600_000, createdAt: 0, updatedAt: now };
   onSession(s, now);
   assert.equal(notifier.offer({ id: `need:hermes~old:${now - 3_600_000}`, kind: "need", title: "", body: "", target: { session: "hermes~old" }, at: 0 }), "dup");
+});
+
+test("a notice holds while its state does: answered, seen or closed elsewhere it is over", () => {
+  const now = Date.now();
+  const s = { id: "hermes~q", harness: "hermes", native: "q", area: null, title: "Frage", state: "waiting" as const, stateAt: now, createdAt: 0, updatedAt: now };
+  assert.equal(eventHolds(`need:hermes~q:${now}`, [s]), true);
+  assert.equal(eventHolds(`need:hermes~q:${now}`, [{ ...s, state: "running" as const, stateAt: now + 1 }]), false, "answered");
+  assert.equal(eventHolds(`need:hermes~q:${now}`, [{ ...s, archived: true }]), false, "archived");
+  assert.equal(eventHolds(`need:hermes~q:${now}`, []), false, "gone");
+  // Eingang items: open while the page reports them
+  onItems([{ id: "mail:b", title: "B", since: now }], now);
+  assert.equal(eventHolds("item:mail:b"), true);
+  assert.equal(eventHolds("item:mail:a"), false);
+  notifier.flush();
 });

@@ -30,6 +30,10 @@ P="$DEST/Contents/Info.plist"
 /usr/libexec/PlistBuddy -c "Add :CFBundleURLTypes:0:CFBundleURLSchemes array" "$P"
 /usr/libexec/PlistBuddy -c "Add :CFBundleURLTypes:0:CFBundleURLSchemes:0 string jeff" "$P"
 
+# Notices are banners: they go away by themselves (Alex, 19 Dec); one that is over is closed by the app.
+/usr/libexec/PlistBuddy -c "Delete :NSUserNotificationAlertStyle" "$P" 2>/dev/null || true
+/usr/libexec/PlistBuddy -c "Add :NSUserNotificationAlertStyle string banner" "$P"
+
 # The bundle changed, so Electron's signature no longer matches: sign it again, ad hoc, for this Mac.
 codesign --force --deep --sign - "$DEST" >/dev/null 2>&1
 touch "$DEST"

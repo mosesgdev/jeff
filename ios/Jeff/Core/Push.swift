@@ -110,6 +110,29 @@ enum PushAction {
     Task { try? await API.post("/api/notify/presence", body) }
   }
 
+  /// Notices that are over go away by themselves (Alex, 19 Dec): every delivered notice of Jeff's that the server
+  /// no longer lists as open (answered here or on the Mac, seen, done) is removed. From a silent push (`open`), on
+  /// coming to the front and on reconnect. Notices from before `noticeId` existed are old: they go too. The local
+  /// "Nicht angekommen" notes (fail-…) stay.
+  static func tidy(open: [String]) async {
+    let keep = Set(open)
+    let center = UNUserNotificationCenter.current()
+    let gone = await center.deliveredNotifications().filter { n in
+      if n.request.identifier.hasPrefix("fail-") { return false }
+      guard let id = n.request.content.userInfo["noticeId"] as? String else { return true }
+      return !keep.contains(id)
+    }.map(\.request.identifier)
+    if !gone.isEmpty {
+      center.removeDeliveredNotifications(withIdentifiers: gone)
+      pushLog.notice("tidy: \(gone.count) removed")
+    }
+  }
+
+  static func tidy() async {
+    struct Open: Decodable { let ids: [String] }
+    if let r = try? await API.get("/api/notify/open", as: Open.self) { await tidy(open: r.ids) }
+  }
+
   static func register(_ token: Data) {
     let hex = token.map { String(format: "%02x", $0) }.joined()
     #if DEBUG
@@ -140,6 +163,13 @@ final class PushDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCen
 
   func application(_: UIApplication, didRegisterForRemoteNotificationsWithDeviceToken token: Data) {
     Push.register(token)
+  }
+
+  /// The server's silent push when notices are over: the list still open; the rest is removed.
+  func application(_: UIApplication, didReceiveRemoteNotification info: [AnyHashable: Any]) async -> UIBackgroundFetchResult {
+    guard let open = info["open"] as? [String] else { return .noData }
+    await Push.tidy(open: open)
+    return .newData
   }
 
   func application(_: UIApplication, didFailToRegisterForRemoteNotificationsWithError error: Error) {

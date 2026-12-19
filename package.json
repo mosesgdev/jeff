@@ -17,6 +17,7 @@
     "test": "node --test 'server/**/*.test.ts' 'agent/**/*.test.ts' 'web/src/lib/*.test.ts'",
     "app": "pnpm --dir app start",
     "test:web": "node --test web/test/*.browser.test.ts",
+    "ux-tour": "node web/test/ux-tour/tour.ts",
     "test:app": "app/node_modules/.bin/electron app/test/ghost-pane.test.cjs"
   },
   "dependencies": {
