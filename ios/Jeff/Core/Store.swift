@@ -21,6 +21,8 @@ final class Store {
   /// Ticks every 30 s so due reminders and fresh failures come and go like on the Mac.
   var clock = Date().timeIntervalSince1970 * 1000
   var online = false
+  /// The session list has come in at least once (a tapped notice on a cold start waits for it).
+  var sessionsLoaded = false
   /// Bumped on every new or changed Buzz message (live), so open Buzz pages reload.
   var buzzTick = 0
   /// What a running Hermes turn does right now (session.activity: a tool name, "denkt nach", "schreibt"), by session id.
@@ -77,7 +79,7 @@ final class Store {
     async let o = try? API.get("/api/ops/learned", as: OpsLearned.self)
     let (cc, ss, mm, kk, ee, bb, ww, rr, oo) = await (c, s, m, k, e, b, w, r, o)
     if let cc { config = cc }
-    if let ss { sessions = ss.sessions }
+    if let ss { sessions = ss.sessions; sessionsLoaded = true }
     if let mm { mail = mm.items; quiet = mm.quiet ?? 0 }
     if let kk { marks = kk }
     if let ee { ein = ee.items }

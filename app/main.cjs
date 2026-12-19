@@ -160,7 +160,40 @@ function appMenu() {
 // (hasReply) or Freigeben / Ablehnen, sent straight to the server's session endpoints (the page may be reloading).
 // Shown notifications are kept until clicked or closed: a garbage-collected Notification loses its handlers.
 const shown = new Map();
+/** The server's notice id of each shown notification (key → id), so a notice that is over can be closed. */
+const noticeOf = new Map();
 const str = (v) => (typeof v === "string" && v ? v : undefined);
+/** A click the page has not taken yet (it was closed, loading or reloading): it asks for it once ready. */
+let pendingOpen = null;
+
+/** A click on a notice: the window in front and the page at the session (or item). A closed window opens right on
+ *  the session; a page that is still loading asks for the click itself (shell:notify-pending). */
+function openFromNotice(target) {
+  pendingOpen = { target, at: Date.now() };
+  if (!win) {
+    createWindow(target.session ? `session:${target.session}` : undefined);
+  } else {
+    if (win.isMinimized()) win.restore();
+    win.show();
+  }
+  win.focus();
+  app.focus({ steal: true });
+  page?.webContents.focus();
+  if (page && !page.webContents.isLoading()) send("shell:notify-open", target);
+}
+
+/** The server's list of notices still open: every other one of Jeff's is closed (it is answered or done). */
+function syncNotices(open) {
+  const keep = new Set((Array.isArray(open) ? open : []).map(String));
+  for (const [key, id] of noticeOf) {
+    if (keep.has(id)) continue;
+    noticeOf.delete(key);
+    const n = shown.get(key);
+    shown.delete(key);
+    n?.removeAllListeners();
+    n?.close();
+  }
+}
 
 /** The server call for an action (web/src/lib/notify.ts actionRequest is the same rule, with tests). */
 function actionRequest(act, action, text) {
@@ -200,15 +233,12 @@ function notify(title, body, opts) {
     actions: a?.approve ? [{ type: "button", text: "Freigeben" }, { type: "button", text: "Ablehnen" }] : [],
   });
   shown.set(key, n);
-  const drop = () => shown.get(key) === n && shown.delete(key);
+  if (str(o.id)) noticeOf.set(key, o.id);
+  else noticeOf.delete(key);
+  const drop = () => shown.get(key) === n && (shown.delete(key), noticeOf.delete(key));
   n.on("click", () => {
     drop();
-    if (!win) createWindow();
-    win.show();
-    win.focus();
-    app.focus({ steal: true });
-    page?.webContents.focus();
-    send("shell:notify-open", target);
+    openFromNotice(target);
   });
   n.on("reply", (e, legacy) => {
     drop();
@@ -223,7 +253,11 @@ function notify(title, body, opts) {
   n.on("close", drop);
   n.show();
   // macOS keeps old ones in the Notification Center; the handler map must not grow without end.
-  if (shown.size > 50) shown.delete(shown.keys().next().value);
+  if (shown.size > 50) {
+    const k = shown.keys().next().value;
+    shown.delete(k);
+    noticeOf.delete(k);
+  }
   return true;
 }
 
@@ -244,6 +278,13 @@ app.whenReady().then(() => {
   for (const [name, fn] of Object.entries(hexHandlers())) handle(name, fn);
   startClipboard();
   handle("shell:notify", (_e, title, body, opts) => notify(String(title), String(body), opts));
+  handle("shell:notify-sync", (_e, open) => syncNotices(open));
+  // A page that just came up takes a click that arrived while it loaded (at most 30 s old), once.
+  handle("shell:notify-pending", () => {
+    const p = pendingOpen;
+    pendingOpen = null;
+    return p && Date.now() - p.at < 30_000 ? p.target : null;
+  });
   handle("shell:badge", (_e, n) => setBadge(n));
   handle("shell:theme", (_e, mode) => (nativeTheme.themeSource = mode === "light" ? "light" : mode === "dark" ? "dark" : "system"));
   // ⌥J from any app: the floating quick panel (app/spotlight.cjs), before the menu, which shows the chosen key.
@@ -287,4 +328,6 @@ app.whenReady().then(() => {
 
 app.on("second-instance", () => win?.focus());
 app.on("will-quit", () => stopSpotlight());
+// Quitting closes Jeff's notices: one clicked after a restart would only bring the app up, not its session.
+app.on("before-quit", () => syncNotices([]));
 app.on("window-all-closed", () => process.platform !== "darwin" && app.quit());

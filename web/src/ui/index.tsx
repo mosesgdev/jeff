@@ -435,7 +435,13 @@ function Frame({ ws }: { ws: JeffConfig }) {
       void sh.notify(n.title, n.body, { subtitle: n.subtitle, target: n.target, id: n.id, sound: n.sound, act: n.act });
     });
     const offOpen = sh.onNotifyOpen?.((t) => openNotice.current(t ?? {}, kindsOf.get(JSON.stringify(t ?? {}))));
-    return () => (off(), offOpen?.());
+    // A notice that is over (answered here or on the iPhone, seen, done) goes away by itself: the server lists the
+    // ones still open, the shell closes the rest. Again after a reconnect, which may have missed a list.
+    const sync = () => void get<{ ids: string[] }>("/api/notify/open").then((r) => sh.syncNotify?.(r.ids), () => {});
+    const offSync = onLive("notify.open", (e) => void sh.syncNotify?.((e.ids as string[]) ?? []));
+    const offRe = onLive("live.open", sync);
+    sync();
+    return () => (off(), offOpen?.(), offSync(), offRe());
   }, []);
 
   // What Jeff checked for the Eingang, so an empty Eingang says why it is empty.

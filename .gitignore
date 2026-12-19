@@ -15,3 +15,6 @@ deploy/local.env
 web/public/brand/*
 !web/public/brand/jeff.png
 /elyx_deps/
+
+# UX-Rundgang output (pnpm ux-tour)
+/.ux-tour/

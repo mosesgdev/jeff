@@ -201,6 +201,8 @@ struct SessionView: View {
   @FocusState private var typing: Bool
 
   @State private var actions = false
+  /// Not in the list: looked again (SessionView's fallback).
+  @State private var looked = false
   @State private var adding = false
   @State private var newName = ""
 
@@ -248,10 +250,19 @@ struct SessionView: View {
           if let v = s.area.flatMap({ store.projects[$0]?.vault }) { Text("Legt den Ordner \(v)/… mit einer context.md an und ordnet die Session zu.") }
         }
     } else {
-      VStack { Text("Diese Session gibt es nicht mehr.").font(T.ui).foregroundStyle(T.ink2) }
+      // A tapped notice can come before the list (cold start) or name a session newer than it (the app was in the
+      // background): load once more before saying it is gone.
+      VStack {
+        if looked { Text("Diese Session gibt es nicht mehr.").font(T.ui).foregroundStyle(T.ink2) } else { ProgressView("Lädt …").font(T.ui) }
+      }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .chatHead { ChatHeader(title: "Session") }
         .buzzChat()
+        .task(id: store.sessionsLoaded) {
+          guard store.sessionsLoaded, !looked else { return }
+          await store.refresh()
+          looked = true
+        }
     }
   }
 

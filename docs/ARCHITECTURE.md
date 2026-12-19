@@ -209,12 +209,13 @@ session (the orchestrator) starts a T3 run (the worker) with the plugin tool `je
   through the same `closeSession` as Alex's "Erledigt": done + `closedAt`, and a T3 child is settled in T3
   (`T3Harness.act`). A child still running or waiting for a decision is refused (409) unless `force: true`,
   which stops it first. A follow-up with `jeff_session_send` opens a closed child again and unsettles it in T3.
-- **Steuern nur eigene Kinder; fremde Sessions nur Weitergabe.** Status, follow-up and close work on the
-  caller's own children only (403 otherwise). When Alex says "gib das an Session X weiter", the agent may hand
-  a message to any other existing, not archived session: `jeff_session_send` gets 403 and falls back to
-  `POST /api/agent/sessions/:id/relay`. The text arrives with the header `[Weitergabe von Jeff aus „<caller
-  title>“]` as a normal message in the target's chat (web and iOS), the target is marked running. No parent
-  change and no report back: the target's answers never go to the caller. Unknown id 404, archived 409.
+- **Steuern nur eigene Kinder; schreiben an jede Session** (Alex, 19 Dec). Status and close work on the caller's
+  own children only (403 otherwise). `jeff_session_send` (`POST /api/agent/sessions/:id/send`) reaches every
+  session the agent can find (`jeff_sessions` with `query`, `GET /api/agent/sessions?q=…|all=1`, not archived):
+  its own child gets a follow-up whose answer comes back; any other session gets the text with the header
+  `[von Session „<caller title>“]` as a normal message (web and iOS), the target is marked running. No parent
+  change and no report back. Unknown id 404, archived 409, the caller itself 400. `/relay` stays as the explicit
+  route for older plugins.
 - **Eingang:** a child's answers and failures don't make cards (they belong to the orchestrator). A
   decision a child waits for does, because that is Alex's.
 - **UI:** children sit indented under their parent in the Bereich; the session view shows "Gestartet von"

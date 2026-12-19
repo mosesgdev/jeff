@@ -1,0 +1,330 @@
+// UX-Rundgang: walks fixed paths through the RUNNING Jeff app (headless Chrome, never a window on screen) and
+// checks what Alex sees, in every width (1100, 1440, 1600) and in light and dark:
+//   - the side list (the list beside an open session) has the same structure after every switch, also across
+//     Bereiche (DOM snapshot compare; only the highlight and the status marks may change),
+//   - nothing scrolls sideways (scrollWidth <= clientWidth on html, body and the main containers),
+//   - every Unter-Session renders under its parent session (side list, Bereich page, Jeff page).
+// It writes a screenshot per step, report.json and report.md (with the checklist for the visual review:
+// Wo bin ich? Was ist was? Welcher Status?). Exit code 1 when a hard check fails.
+//
+// Read-only: every non-GET request of the page is answered locally (no "gesehen", no presence, no browser
+// results reach the server), the Electron shell is a stub so the browser pane opens without a real tab.
+//
+// Run:  pnpm ux-tour                      (against http://127.0.0.1:4410, the tunnel to mini1)
+//       JEFF_URL=http://host:4410 UX_TOUR_OUT=dir UX_TOUR_WIDTHS=1440 UX_TOUR_THEMES=dark pnpm ux-tour
+// Needs Google Chrome (or CHROME_PATH). Design rules it checks: DESIGN.md "Hierarchie".
+import { chromium, type Browser, type Page } from "playwright-core";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { join, resolve } from "node:path";
+
+type S = { id: string; harness: string; area: string | null; title: string; state: string; parent: string | null; project: string | null; archived?: boolean; side?: boolean; branch?: boolean; activeAt?: number; updatedAt: number; createdAt: number };
+type Area = { id: string; label: string };
+
+const BASE = (process.env.JEFF_URL ?? "http://127.0.0.1:4410").replace(/\/$/, "") + "/";
+const WIDTHS = (process.env.UX_TOUR_WIDTHS ?? "1100,1440,1600").split(",").map(Number);
+const THEMES = (process.env.UX_TOUR_THEMES ?? "light,dark").split(",") as ("light" | "dark")[];
+const stamp = new Date().toISOString().slice(0, 16).replace(/[:T]/g, "-");
+const OUT = resolve(process.env.UX_TOUR_OUT ?? join(import.meta.dirname, "../../../.ux-tour", stamp));
+mkdirSync(OUT, { recursive: true });
+
+const fails: { combo: string; step: string; check: string; detail: string }[] = [];
+const notes: { combo: string; step: string; detail: string }[] = [];
+const shots: { combo: string; step: string; file: string; what: string }[] = [];
+const metrics: Record<string, unknown>[] = [];
+
+async function api<T>(path: string): Promise<T> {
+  // The server restarts on a deploy: wait for it (up to 90 s).
+  for (let i = 0; ; i++) {
+    try {
+      const r = await fetch(BASE + path.replace(/^\//, ""));
+      if (r.ok) return (await r.json()) as T;
+      throw new Error(`HTTP ${r.status}`);
+    } catch (e) {
+      if (i > 45) throw e;
+      await new Promise((r) => setTimeout(r, 2000));
+    }
+  }
+}
+
+// ------------------------------------------------------------------ what to open (from the real data)
+const cfg = await api<{ areas: Area[] }>("/api/config");
+const { sessions: all } = await api<{ sessions: S[] }>("/api/sessions");
+const byId = new Map(all.map((s) => [s.id, s]));
+const act = (s: S) => s.activeAt ?? s.updatedAt;
+const live = all.filter((s) => !s.archived);
+const top = live.filter((s) => !s.side && (!s.parent || s.branch || !byId.get(s.parent) || byId.get(s.parent)!.archived));
+const kidsOf = (id: string) => live.filter((k) => k.parent === id && !k.branch);
+const areaIds = new Set(cfg.areas.map((a) => a.id));
+const areasRanked = [...areaIds].map((id) => ({ id, n: top.filter((s) => s.area === id).length })).filter((a) => a.n > 0).sort((a, b) => b.n - a.n).map((a) => a.id);
+if (areasRanked.length < 2) throw new Error("Zu wenig Sessions in Bereichen für den Rundgang.");
+const newest = (xs: S[]) => [...xs].sort((a, b) => act(b) - act(a))[0];
+const notDone = (s: S) => s.state !== "done";
+const pick: { id: string; why: string }[] = [];
+for (const a of areasRanked.slice(0, 3)) {
+  const s = newest(top.filter((x) => x.area === a && notDone(x) && !kidsOf(x.id).length)) ?? newest(top.filter((x) => x.area === a));
+  if (s) pick.push({ id: s.id, why: `Session in ${a}` });
+}
+const parent = newest(top.filter((s) => s.area && areaIds.has(s.area) && kidsOf(s.id).filter((k) => !k.side).length > 0));
+if (parent) pick.splice(2, 0, { id: parent.id, why: `Session mit ${kidsOf(parent.id).length} Unter-Sessions` });
+const doneOne = newest(top.filter((s) => s.area === areasRanked[0] && s.state === "done" && !pick.some((p) => p.id === s.id)));
+if (doneOne) pick.push({ id: doneOne.id, why: "erledigte Session" });
+pick.push({ id: pick[0].id, why: "zurück zur ersten" });
+const withProject = newest(top.filter((s) => s.project && s.area));
+const projectView = withProject ? `bereich:${withProject.area}/${encodeURIComponent(withProject.project!)}` : null;
+
+// ------------------------------------------------------------------ in the page
+const SHELL_STUB = () => {
+  const off = () => () => {};
+  const never = () => new Promise(() => {});
+  (window as unknown as { jeffShell: unknown }).jeffShell = {
+    kind: "electron",
+    notify: async () => {},
+    onNotifyOpen: off,
+    setBadge: async () => {},
+    setTheme: async () => {},
+    onKey: off,
+    onOpen: off,
+    browser: { list: async () => ({ active: null, tabs: [] }), open: async () => 1, activate: async () => {}, close: async () => {}, navigate: async () => {}, back: async () => {}, forward: async () => {}, reload: async () => {}, setBounds: async () => {}, agent: never, onState: off, onNotice: off },
+  };
+};
+
+/** The side list's structure: Bereich title, group heads and rows (R = session, K = Unter-Session), in order. */
+const sideSnap = (page: Page) =>
+  page.evaluate(() => {
+    const root = document.querySelector(".rd-split.open .rd-split-l");
+    if (!root || root.closest(".folded")) return null;
+    const out: string[] = [];
+    for (const el of root.querySelectorAll<HTMLElement>("[data-side-head], .rd-h1, .nl-h, .nl-row, .nl-done, [data-side-row]")) {
+      if (el.matches(".nl-row, [data-side-row]")) out.push(`${el.matches(".kid, [data-kid]") ? "K" : "R"}:${el.dataset.id}`);
+      else out.push(`H:${(el.textContent ?? "").replace(/\d+/g, "#").trim()}`);
+    }
+    return out;
+  });
+
+/** Elements that scroll sideways (scrollWidth > clientWidth), html and body included. */
+const hscroll = (page: Page) =>
+  page.evaluate(() => {
+    const sel = ["html", "body", ".rd-root", ".rd-stage", ".rd-withside", ".rd-split", ".rd-split-l", ".rd-split-r", ".rd-ses-row", ".rd-ses-col", ".rd-ses-c", ".rd-pane", ".rd-side", ".rd-pad", ".rd-bscroll", ".nl-scroll"];
+    const bad: string[] = [];
+    for (const s of sel)
+      for (const el of document.querySelectorAll<HTMLElement>(s)) {
+        if (el.scrollWidth > el.clientWidth + 1 && getComputedStyle(el).overflowX !== "clip") bad.push(`${s} ${el.scrollWidth}>${el.clientWidth} (overflow-x ${getComputedStyle(el).overflowX})`);
+      }
+    // Anything else the user can scroll sideways with the trackpad (code blocks and tables may: they scroll on purpose).
+    for (const el of document.querySelectorAll<HTMLElement>(".rd-stage *")) {
+      const ox = getComputedStyle(el).overflowX;
+      if ((ox === "auto" || ox === "scroll") && el.scrollWidth > el.clientWidth + 1 && !el.closest("pre, code, table, textarea, input, .xterm, [data-hscroll]"))
+        bad.push(`.${[...el.classList].join(".") || el.tagName.toLowerCase()} ${el.scrollWidth}>${el.clientWidth} (overflow-x ${ox})`);
+    }
+    const d = document.documentElement;
+    if (d.scrollWidth > window.innerWidth + 1) bad.push(`Seite ${d.scrollWidth}>${window.innerWidth}`);
+    // Try it the way a trackpad does: nothing may move.
+    window.scrollTo(400, window.scrollY);
+    if (window.scrollX) bad.push(`window.scrollX=${window.scrollX}`);
+    window.scrollTo(0, window.scrollY);
+    return [...new Set(bad)];
+  });
+
+/** Every Unter-Session row sits right under its parent (side list, Bereich page, Jeff page). */
+const kidCheck = (page: Page, parents: Record<string, string | null>) =>
+  page.evaluate((parents) => {
+    const bad: string[] = [];
+    const isKid = (el: Element) => el.matches(".kid, .rd-kid, .jh-kid, [data-kid]");
+    const rows = [...document.querySelectorAll<HTMLElement>(".nl-row, .rd-run, .jh-row, [data-side-row]")].filter((r) => !r.matches(".jh-more, .rd-pg-more"));
+    let lastTop: HTMLElement | null = null;
+    const shown = new Set(rows.map((r) => r.dataset.id).filter(Boolean));
+    for (const r of rows) {
+      if (!isKid(r)) {
+        lastTop = r;
+        const p = r.dataset.id ? parents[r.dataset.id] : null;
+        if (p && shown.has(p)) bad.push(`${r.dataset.id} steht oben, obwohl die Eltern-Session ${p} in derselben Liste ist`);
+        continue;
+      }
+      // A kid row: in the same list as a parent row before it, with nothing but kid rows between
+      const list = r.closest(".nl, .rd-pg-b, .rd-need, .jh-card, .rd-col, [data-side]");
+      if (!lastTop || !list?.contains(lastTop)) {
+        bad.push(`Unter-Session ${r.dataset.id ?? r.textContent?.slice(0, 30)} ohne Eltern-Zeile davor`);
+        continue;
+      }
+      const want = r.dataset.id ? parents[r.dataset.id] : undefined;
+      if (want !== undefined && lastTop.dataset.id && want !== lastTop.dataset.id) bad.push(`Unter-Session ${r.dataset.id} steht unter ${lastTop.dataset.id}, gehört zu ${want}`);
+    }
+    return bad;
+  }, parents);
+
+const parentsMap = Object.fromEntries(all.map((s) => [s.id, s.parent && !s.branch ? s.parent : null]));
+
+async function run() {
+  const browser: Browser = await chromium.launch({ headless: true, ...(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : { channel: "chrome" }) });
+  try {
+    for (const theme of THEMES)
+      for (const w of WIDTHS) {
+        const combo = `${w}-${theme}`;
+        const ctx = await browser.newContext({ viewport: { width: w, height: 900 }, colorScheme: theme, deviceScaleFactor: 1 });
+        await ctx.addInitScript(SHELL_STUB);
+        const page = await ctx.newPage();
+        // Read-only: a POST on a session answers with the session as it is (the page takes that answer over).
+        await page.route("**/api/**", (r) => {
+          if (r.request().method() === "GET") return r.continue();
+          const m = /\/api\/sessions\/([^/]+)\/[a-z]+$/.exec(new URL(r.request().url()).pathname);
+          const s = m ? byId.get(decodeURIComponent(m[1])) : undefined;
+          return r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(s ?? {}) });
+        });
+        page.on("pageerror", (e) => notes.push({ combo, step: "Seite", detail: `JS-Fehler: ${(e.stack ?? e.message).split("\n").slice(0, 4).join(" ")}` }));
+        // light/dark for every place (Aussehen lives in IndexedDB on the device)
+        await page.goto(BASE + "#eingang");
+        await page.evaluate(
+          ([dark, keys]) =>
+            new Promise<void>((res) => {
+              const r = indexedDB.open("jeff-app", 1);
+              r.onupgradeneeded = () => r.result.createObjectStore("kv");
+              r.onsuccess = () => {
+                const base = { dark, bg: "none", fit: "cover", fx: 0.5, fy: 0.5, dim: 0, blur: 0, ht: false, dot: 6, ang: 45, con: 120, shape: "dot", col: "paper", ink: "#1d1d1b", paper: "#f3efe6", surf: "solid", op: 75, gblur: 20, rail: false };
+                const tx = r.result.transaction("kv", "readwrite");
+                tx.objectStore("kv").put(JSON.stringify(Object.fromEntries((keys as string[]).map((k) => [k, base]))), "settings");
+                tx.oncomplete = () => res();
+              };
+            }),
+          [theme === "dark", ["global", ...areaIds]] as [boolean, string[]],
+        );
+        const go = async (hash: string) => {
+          await page.evaluate((h) => (location.hash = h), hash);
+          await page.waitForTimeout(900);
+        };
+        const shot = async (step: string, what: string) => {
+          const file = join(OUT, `${combo}-${String(shots.filter((s) => s.combo === combo).length + 1).padStart(2, "0")}-${step}.png`);
+          await page.screenshot({ path: file });
+          shots.push({ combo, step, file, what });
+        };
+        const checks = async (step: string) => {
+          const h = await hscroll(page);
+          if (h.length) fails.push({ combo, step, check: "seitliches Scrollen", detail: h.join("; ") });
+          const k = await kidCheck(page, parentsMap);
+          if (k.length) fails.push({ combo, step, check: "Unter-Session unter Eltern", detail: k.slice(0, 6).join("; ") + (k.length > 6 ? ` (+${k.length - 6})` : "") });
+        };
+        await page.reload();
+        await page.waitForSelector(".rd-rail", { timeout: 30_000 });
+        await page.waitForTimeout(1500);
+
+        // 1. Bereich pages (wide) and a project
+        for (const a of areasRanked.slice(0, 2)) {
+          await go(`bereich:${a}`);
+          await checks(`bereich-${a}`);
+          await shot(`bereich-${a}`, `Bereich ${a}, Liste breit`);
+        }
+        if (projectView) {
+          await go(projectView);
+          await checks("projekt");
+          await shot("projekt", `Projektansicht ${decodeURIComponent(projectView)}`);
+        }
+        await go("jeff");
+        await checks("jeff");
+        await shot("jeff", "Jeffs Seite (alle Bereiche)");
+
+        // 2. Switching sessions, across Bereiche: the side list keeps its structure
+        let base: string[] | null = null;
+        let baseStep = "";
+        let prevOpen = "";
+        const compare = async (step: string, opened: string) => {
+          const snap = await sideSnap(page);
+          if (!snap) return notes.push({ combo, step, detail: "keine Seitenliste sichtbar" });
+          if (!base) return ((base = snap), (baseStep = step), (prevOpen = opened));
+          const heads = (x: string[]) => x.filter((e) => e.startsWith("H:"));
+          const ids = (x: string[]) => x.filter((e) => !e.startsWith("H:")).map((e) => e.slice(2));
+          const both = ids(base).filter((i) => ids(snap).includes(i));
+          const ord = (x: string[]) => x.filter((e) => e.startsWith("H:") || both.includes(e.slice(2)));
+          const diff: string[] = [];
+          if (JSON.stringify(heads(base)) !== JSON.stringify(heads(snap))) diff.push(`Köpfe ${JSON.stringify(heads(base)).slice(0, 160)} → ${JSON.stringify(heads(snap)).slice(0, 160)}`);
+          else if (JSON.stringify(ord(base)) !== JSON.stringify(ord(snap))) diff.push("Reihenfolge/Einrückung der gemeinsamen Zeilen anders");
+          const gone = ids(base).filter((i) => !ids(snap).includes(i));
+          const added = ids(snap).filter((i) => !ids(base!).includes(i));
+          // rows that come or go because of the switch itself: the opened session, the one before, their children
+          const near = new Set([opened, prevOpen, ...all.filter((k) => k.parent === opened || k.parent === prevOpen).map((k) => k.id)]);
+          prevOpen = opened;
+          const self = [...gone, ...added].filter((i) => near.has(i) || pick.some((p) => p.id === i));
+          if (self.length) diff.push(`Zeilen kommen/gehen beim Öffnen: ${self.join(", ")}`);
+          if (gone.length + added.length > self.length) notes.push({ combo, step, detail: `live: ${added.length} neu, ${gone.length} weg (zählt nicht)` });
+          if (diff.length) fails.push({ combo, step, check: `Seitenliste gleich wie nach „${baseStep}“`, detail: `${diff.join("; ")} (${base.length} → ${snap.length} Einträge)` });
+        };
+        for (const [i, p] of pick.entries()) {
+          await go(`session:${p.id}`);
+          await page.waitForTimeout(400);
+          const step = `wechsel-${i + 1}`;
+          await compare(step, p.id);
+          await checks(step);
+          await shot(step, `${p.why}: ${byId.get(p.id)?.title.slice(0, 60)} (über Eingang/Benachrichtigung geöffnet)`);
+          if (i === 0) {
+            // and one switch by a click in the side list itself
+            const other = await page.evaluate(() => {
+              const r = [...document.querySelectorAll<HTMLElement>(".rd-split-l .nl-row:not(.on):not(.kid), .rd-split-l [data-side-row]:not([aria-current]):not([data-kid])")][2];
+              return r?.dataset.id ?? null;
+            });
+            if (other) {
+              await page.locator(`.rd-split-l [data-id="${other}"] button, .rd-split-l button[data-id="${other}"]`).first().click();
+              await page.waitForTimeout(900);
+              await compare("klick-in-liste", other);
+              await checks("klick-in-liste");
+              await shot("klick-in-liste", "Session per Klick in der Seitenliste");
+            }
+          }
+        }
+        // from Jeff's page into a session
+        await go("jeff");
+        const first = await page.evaluate(() => (document.querySelector<HTMLElement>(".jh-row:not(.jh-kid):not(.jh-more), [data-side-row]")?.dataset.id ?? null));
+        await page.locator(".jh-row:not(.jh-kid):not(.jh-more)").first().click().catch(() => {});
+        await page.waitForTimeout(900);
+        await compare("von-jeff", first ?? "");
+        await checks("von-jeff");
+        await shot("von-jeff", "Session von Jeffs Seite aus geöffnet");
+
+        // 3. Browser pane beside a session (list folds away)
+        await go(`session:${(parent ?? byId.get(pick[0].id)!).id}`);
+        await page.locator('button[aria-label="Browser neben der Session"]').click({ timeout: 5000 }).catch(() => notes.push({ combo, step: "browser", detail: "Browser-Knopf nicht gefunden" }));
+        await page.waitForTimeout(900);
+        await checks("browser");
+        await shot("browser", "Browser-Bereich offen, links nur die Session");
+        metrics.push({ combo, browserPane: await page.evaluate(() => ({ pane: document.querySelector(".rd-pane")?.getBoundingClientRect().width ?? 0, html: document.documentElement.scrollWidth, vw: innerWidth })) });
+        await page.keyboard.press("Escape");
+        await page.waitForTimeout(300);
+        await ctx.close();
+      }
+  } finally {
+    await browser.close();
+  }
+}
+
+await run();
+
+// ------------------------------------------------------------------ report
+const ok = !fails.length;
+const report = { at: new Date().toISOString(), base: BASE, ok, picks: pick.map((p) => ({ ...p, title: byId.get(p.id)?.title, area: byId.get(p.id)?.area })), fails, notes, shots, metrics };
+writeFileSync(join(OUT, "report.json"), JSON.stringify(report, null, 2));
+const md = [
+  `# UX-Rundgang ${report.at}`,
+  "",
+  `Gegen ${BASE} · ${WIDTHS.join(", ")} px · ${THEMES.join(", ")} · ${ok ? "**grün**" : `**rot: ${fails.length} Befunde**`}`,
+  "",
+  "## Harte Prüfungen",
+  "",
+  ...(ok ? ["Alle bestanden: Seitenliste stabil, kein seitliches Scrollen, Unter-Sessions unter ihren Eltern."] : ["| Breite/Theme | Schritt | Prüfung | Befund |", "| --- | --- | --- | --- |", ...fails.map((f) => `| ${f.combo} | ${f.step} | ${f.check} | ${f.detail.replace(/\|/g, "/")} |`)]),
+  "",
+  "## Hinweise",
+  "",
+  ...(notes.length ? notes.map((n) => `- ${n.combo} ${n.step}: ${n.detail}`) : ["Keine."]),
+  "",
+  "## Checkliste visuelle Bewertung (je Screenshot)",
+  "",
+  "1. **Wo bin ich?** Bereich, Projekt und offene Session sind ohne Suchen zu erkennen (Kopf, Markierung in der Seitenliste).",
+  "2. **Was ist was?** Bereich, Projekt, Session und Unter-Session haben je ihr Merkmal (Farbe/Logo, Ordner, Einrückung mit Linie + Runner-Badge).",
+  "3. **Welcher Status?** Jede Zeile mit Status zeigt Icon und Wort (braucht dich, läuft, neu), nicht nur Farbe.",
+  "4. **Ruhe:** nichts springt, nichts ragt über den Rand, keine doppelten Leisten.",
+  "",
+  "| Screenshot | Was | Wo bin ich? | Was ist was? | Status? |",
+  "| --- | --- | --- | --- | --- |",
+  ...shots.map((s) => `| ${s.file} | ${s.what} |  |  |  |`),
+  "",
+].join("\n");
+writeFileSync(join(OUT, "report.md"), md);
+console.log(md.split("## Checkliste")[0]);
+console.log(`Bericht: ${join(OUT, "report.md")}`);
+process.exit(ok ? 0 : 1);

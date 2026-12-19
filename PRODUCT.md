@@ -321,6 +321,14 @@ Mac and the iPhone tell Alex the same things:
   A reply that does not arrive says so in a notice of its own.
 - One group per session: on the iPhone the session is the thread, on the Mac a newer notice about a session
   replaces the older one.
+- **Over is gone** (Alex, 19 Dec): a notice whose state no longer holds (answered here or on the other device, seen,
+  closed, the Eingang item done) disappears by itself. The server keeps what it delivered and lists what is still
+  open (`GET /api/notify/open`, live `notify.open`, a silent push to the iPhone); the Mac app closes the rest, the
+  iPhone removes the rest (also when it comes to the front). Mac notices are banners; quitting Jeff closes them, so
+  no notice is left that could only bring the app up.
+- **A click always lands**: the Mac app keeps the click until the page is ready (closed window, loading, a deploy
+  reload) and opens exactly that session there, with its open decision at the end of the chat. On the iPhone a tap
+  on a cold start waits for the session list (and loads it once more) instead of saying the session is gone.
 - Ruhezeiten: default 22:00–07:00 Europe/Berlin; at night only Freigaben and failures come through, the rest waits
   in the Eingang and the badge (it is not told later). Set in Jeff (Mac: Aussehen → Mitteilungen, iPhone:
   Einstellungen), kept and applied on the server for both.

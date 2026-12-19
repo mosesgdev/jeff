@@ -37,8 +37,15 @@ export function payload(n: Notice | null, badge: number): Record<string, unknown
     },
     ...(n.act?.reply ? { reply: n.act.reply } : {}),
     ...(n.target.session ? { sessionId: n.target.session } : {}),
+    // The device removes it once the server no longer lists it as open (clearPayload, GET /api/notify/open).
+    noticeId: n.id,
     ...(n.target.item ? { itemId: n.target.item } : {}),
   };
+}
+
+/** A silent push: the notices still open; the iPhone removes every other notice of Jeff's (ios Core/Push.swift). */
+export function clearPayload(open: string[]): Record<string, unknown> {
+  return { aps: { "content-available": 1 }, open };
 }
 
 export type SendResult = { token: string; status: number; reason?: string };
@@ -79,7 +86,7 @@ export class Apns {
     return s;
   }
 
-  send(token: string, env: ApnsEnv, body: Record<string, unknown>, collapse?: string): Promise<SendResult> {
+  send(token: string, env: ApnsEnv, body: Record<string, unknown>, collapse?: string, type: "alert" | "background" = "alert"): Promise<SendResult> {
     return new Promise((ok) => {
       let req;
       try {
@@ -88,8 +95,8 @@ export class Apns {
           ":path": `/3/device/${token}`,
           authorization: `bearer ${this.auth()}`,
           "apns-topic": this.c.topic,
-          "apns-push-type": "alert",
-          "apns-priority": (body.aps as { alert?: unknown })?.alert ? "10" : "5",
+          "apns-push-type": type,
+          "apns-priority": type === "alert" && (body.aps as { alert?: unknown })?.alert ? "10" : "5",
           ...(collapse ? { "apns-collapse-id": collapse.slice(0, 64) } : {}),
         });
       } catch (e) {

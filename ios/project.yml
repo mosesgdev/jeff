@@ -34,7 +34,7 @@ targets:
         NSCameraUsageDescription: Damit du Jeff ein Foto schicken kannst.
         NSMicrophoneUsageDescription: Damit du mit GPT Live mit Jeff sprechen kannst.
         # GPT Live keeps talking with the screen locked or another app in front.
-        UIBackgroundModes: [audio]
+        UIBackgroundModes: [audio, remote-notification]
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
         NSAppTransportSecurity:
           NSAllowsLocalNetworking: true

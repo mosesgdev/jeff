@@ -38,7 +38,14 @@ if (origin && location.origin === origin && spotlight) {
     kind: "electron",
     // opts: { subtitle, target: { session, item } }; a click on it arrives at onNotifyOpen(target).
     notify: (title, body, opts) => ipcRenderer.invoke("shell:notify", String(title ?? ""), String(body ?? ""), notifyOpts(opts)),
-    onNotifyOpen: on("shell:notify-open"),
+    // A click that came while the page was closed or loading is handed over once the page listens.
+    onNotifyOpen: (fn) => {
+      const off = on("shell:notify-open")((t) => (ipcRenderer.invoke("shell:notify-pending"), fn(t)));
+      void ipcRenderer.invoke("shell:notify-pending").then((t) => t && fn(t));
+      return off;
+    },
+    /** The notices still open on the server: the others are closed. */
+    syncNotify: (open) => ipcRenderer.invoke("shell:notify-sync", Array.isArray(open) ? open.map(String) : []),
     setBadge: (n) => ipcRenderer.invoke("shell:badge", Number(n) || 0),
     setTheme: (mode) => ipcRenderer.invoke("shell:theme", String(mode)),
     onKey: on("shell:key"),
