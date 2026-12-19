@@ -109,19 +109,13 @@ export function sessionMenu(s: Session, o: { areas: AreaLook[]; projects?: Proje
   ];
 }
 
-/** One project of the Bereich in the list: its sessions (and how many documents it has). Only sessions: meetings
- *  live in the context column (Side.tsx) and the meeting view, not as rows here (Alex, 14 Dec). */
-type Group = { id: string | null; name: string; sessions: Session[]; docs: number; waits: boolean; last: number; repo?: string; closed?: number | null };
 const dayOf = (ms: number) => DAY.format(ms);
 /** Coming ones first (soonest on top), then the past (newest on top). */
 const meetingOrder = (a: MeetingRow, b: MeetingRow) => (a.upcoming === b.upcoming ? (a.upcoming ? startMs(a.start) - startMs(b.start) : startMs(b.start) - startMs(a.start)) : a.upcoming ? -1 : 1);
-const counts = (g: Group) => [g.sessions.length && `${g.sessions.length} ${g.sessions.length === 1 ? "Session" : "Sessions"}`, g.docs && `${g.docs} ${g.docs === 1 ? "Dokument" : "Dokumente"}`].filter(Boolean).join(" · ");
 
 /** `open` = the session shown in the thread pane beside the list, `openMeeting` the meeting: the list is then a
  *  narrow column. `project` narrows the whole Bereich (this list and the side column) to one project. */
-/** `groupsOpen`: start with every project group open (true) or folded (false); unset = as Alex left them on this device
- *  (localStorage), else open when a session is in it. For Elyx and previews. */
-export function Bereich({ area, areas, sessions, agent, fromEingang, onSession, onBuzz, open, openMeeting, project, onProject, onMeeting, groupsOpen, dash }: { area: AreaLook; areas: AreaLook[]; sessions: Session[]; agent: string; fromEingang: Set<string>; onSession: (id: string) => void; onBuzz?: (s: Session) => void; open?: string | null; openMeeting?: string | null; project?: string | null; onProject?: (id: string | null) => void; onMeeting?: (id: string) => void; groupsOpen?: boolean; /** The Bereich as its dashboard (Alex, 19 Dec). */ dash?: boolean }) {
+export function Bereich({ area, areas, sessions, agent, fromEingang, onSession, onBuzz, open, openMeeting, project, onProject, onMeeting }: { area: AreaLook; areas: AreaLook[]; sessions: Session[]; agent: string; fromEingang: Set<string>; onSession: (id: string) => void; onBuzz?: (s: Session) => void; open?: string | null; openMeeting?: string | null; project?: string | null; onProject?: (id: string | null) => void; onMeeting?: (id: string) => void }) {
   const narrow = !!open || !!openMeeting;
   const overview = area.id === "";
   const [doneOpen, setDoneOpen] = useState(false);
@@ -188,59 +182,13 @@ export function Bereich({ area, areas, sessions, agent, fromEingang, onSession, 
   // A Bereich counts like Jeff's page (lib/homeStatus.ts): rows that show the word, child rows included.
   const here = overview ? tot : totals(homeGroups(sessions.filter((s) => (s.area ?? "") === area.id && inScope(s)), areas.filter((a) => a.id === area.id)));
   const hereSub = countParts({ ...here, need: here.need + here.blocked, blocked: 0 }).map((p) => p.text).join(" · ");
-  const asDash = !!dash && !overview && !filter;
+  // A Bereich's own page is its dashboard (Alex, 19 Dec); the project view and Jeff's overview keep their lists.
+  const asDash = !overview && !filter;
   const dayStart = new Date().setHours(0, 0, 0, 0);
   const doneToday = mine.filter((s) => (s.state === "replied" || s.state === "done") && !waits(s) && activeOf(s) >= dayStart).length;
   const dashSub = [need.length && `${need.length} ${need.length === 1 ? "braucht" : "brauchen"} dich`, run.filter((s) => s.state === "running").length && `${run.filter((s) => s.state === "running").length} läuft`, doneToday && `${doneToday} heute fertig`].filter(Boolean).join(" · ") || "Alles ruhig";
   const sub = overview ? homeSub : asDash ? dashSub : `${agent} · ${hereSub || "Hier läuft gerade nichts"}`;
   const scoped = meetings.filter((m) => !filter || m.project === filter).sort(meetingOrder);
-  // The project list: every open project of the Bereich, then "Ohne Projekt"; the most recently active first.
-  // Sessions only: meetings sit in the context column and the meeting view, never as rows or in counts here.
-  // Closed ones (Abschließen) leave it and sit folded under "Abgeschlossen (N)" at the bottom, most recently closed first.
-  const [groups, closedGroups]: [Group[], Group[]] = (() => {
-    if (overview) return [[], []];
-    const active = [...need, ...run];
-    const of = (id: string | null) => {
-      const ss = active.filter((s) => projOf(s) === id).sort(newest);
-      return { sessions: ss, docs: docs.filter((d) => d.project === id).length, waits: ss.some(waits), last: Math.max(0, ...ss.map(lastOf)) };
-    };
-    // A project with sessions sorts by their newest activity (a child's counts), never by its folder's date; "Ohne
-    // Projekt" takes its place among them. Projects without a session follow, most recently changed first.
-    const all: Group[] = projects.map((p) => {
-      const g = of(p.id);
-      return { id: p.id, name: p.name, ...g, last: g.sessions.length ? g.last : p.updated, closed: p.closed };
-    });
-    const rest = of(null);
-    const open = all.filter((g) => !g.closed);
-    if (rest.sessions.length || !open.length) open.push({ id: null, name: "Ohne Projekt", ...rest, docs: 0 });
-    const list = open.sort((a, b) => Number(!b.sessions.length) - Number(!a.sessions.length) || b.last - a.last);
-    const held = arrange("projects", list, (g) => g.id ?? "-").map((g) => ({ ...g, sessions: arrange(`p:${g.id ?? "-"}`, g.sessions, (s) => s.id) }));
-    return [held, all.filter((g) => g.closed).sort((a, b) => b.closed! - a.closed!)];
-  })();
-  // Folded or open: open by default when a session is in it; Alex's own choice is kept.
-  const [fold, setFold] = useState<Record<string, boolean>>(() => {
-    if (groupsOpen !== undefined) return {};
-    try {
-      return JSON.parse(localStorage.getItem(`jeff.fold.${area.id}`) ?? "{}");
-    } catch {
-      return {};
-    }
-  });
-  const gkey = (g: Group) => g.id ?? "-";
-  // A closed project stays folded until Alex opens it; so does the "Abgeschlossen" block itself.
-  const isOpen = (g: Group) => fold[gkey(g)] ?? groupsOpen ?? (!g.closed && g.sessions.length > 0);
-  const CLOSED = "~abgeschlossen";
-  const closedOpen = fold[CLOSED] ?? false;
-  const toggle = (g: Group | typeof CLOSED) => {
-    const k = g === CLOSED ? g : gkey(g);
-    const next = { ...fold, [k]: g === CLOSED ? !closedOpen : !isOpen(g) };
-    setFold(next);
-    try {
-      localStorage.setItem(`jeff.fold.${area.id}`, JSON.stringify(next));
-    } catch {
-      /* private window */
-    }
-  };
   // Abschließen / Wieder öffnen: right away, no question; the toast says it (and how many sessions still run in
   // it, since closing does not stop them) and takes it back for 8 s.
   const [undoP, setUndoP] = useState<{ p: Project; closed: boolean; text: string; t0: number } | null>(null);
@@ -403,41 +351,6 @@ export function Bereich({ area, areas, sessions, agent, fromEingang, onSession, 
           </Fragment>
   );
   const mrow = (m: MeetingRow) => <MeetingLine key={m.id} m={m} on={m.id === openMeeting} narrow={narrow} onOpen={() => onMeeting?.(m.id)} />;
-  // One project with its sessions, folded or open, under the shared tree line.
-  const group = (g: Group) => {
-    const opened = isOpen(g);
-    const sesList = narrow ? g.sessions : g.sessions.filter((s) => !waits(s));
-    return (
-      <div key={gkey(g)} className={cx("rd-pgroup", !!g.closed && "closed")} style={g.id ? ({ "--p": projectColor(g.id) } as React.CSSProperties) : undefined}>
-        <div className="rd-pg-h" onContextMenu={(e) => { const p = projectById(g.id); if (p) ctx.show(e, projectMenu(p)); }}>
-          <button type="button" className="rd-pg-fold" onClick={() => toggle(g)} aria-expanded={opened} aria-label={opened ? `${g.name} zuklappen` : `${g.name} aufklappen`}>
-            <Icon name={opened ? "down" : "right"} size={12} />
-          </button>
-          {g.id ? (
-            <button type="button" className="rd-pg-name" onClick={() => onProject?.(g.id)} data-tip={`Nur ${g.name} zeigen`}>
-              <Icon name="folder" size={13} />
-              <span className="rd-tr">{g.name}</span>
-            </button>
-          ) : (
-            <span className="rd-pg-name static">
-              <span className="rd-pg-ico" aria-hidden />
-              <span className="rd-tr">{g.name}</span>
-            </span>
-          )}
-          {g.waits && <Dot kind="b" style={{ flex: "none" }} />}
-          {!narrow && <span className="rd-pg-n">{g.closed ? [counts(g), `abgeschlossen ${dayOf(g.closed)}`].filter(Boolean).join(" · ") : counts(g)}</span>}
-          {narrow && <span className="rd-pgroup-n">{g.sessions.length || ""}</span>}
-          {g.id && !narrow && <IconButton className="rd-pg-dots" icon="dots" size={13} label={`Mehr zu ${g.name}`} onClick={(e) => { const p = projectById(g.id); if (p) ctx.showAt(e.currentTarget, projectMenu(p)); }} />}
-        </div>
-        {opened && (
-          <div className="rd-pg-b">
-            {sesList.map((s) => row(s))}
-            {!sesList.length && !narrow && <p className="rd-pg-e">{g.sessions.length ? "Wartet oben auf dich." : g.id ? "Gerade nichts offen." : "Nichts."}</p>}
-          </div>
-        )}
-      </div>
-    );
-  };
   const [allMeetings, setAllMeetings] = useState(false);
   // Narrow: the list's end keeps the composer's height free (--comp-h), so the last row is never flush under it.
   const pad = useRef<HTMLDivElement>(null);
@@ -552,41 +465,7 @@ export function Bereich({ area, areas, sessions, agent, fromEingang, onSession, 
             {!scoped.length && <p className="rd-i3" style={{ fontSize: 13.5, padding: "8px 0" }}>Noch kein Meeting zu {fp?.name ?? "diesem Projekt"}.</p>}
           </div>
         </>
-      ) : (
-        <div className="rd-col" style={{ marginTop: 32 }}>
-          <div className="rd-row rd-pg-top">
-            <span className="rd-lbl">Projekte</span>
-            <span className="rd-sp" />
-            {!narrow && pj?.vault && <IconButton icon="plus" size={13} label="Neues Projekt" onClick={() => setAdding("")} />}
-          </div>
-          {adding !== null && (
-            <form className="rd-pg-add" onSubmit={(e) => (e.preventDefault(), addProject(adding))}>
-              <Field autoFocus value={adding} onChange={(e) => setAdding(e.target.value)} onKeyDown={(e) => e.key === "Escape" && (e.stopPropagation(), setAdding(null))} placeholder="Name des Projekts" aria-label="Name des Projekts" />
-              <Button type="submit" size="sm" variant="primary" disabled={!adding.trim()}>
-                Anlegen
-              </Button>
-              <Button size="sm" variant="quiet" onClick={() => setAdding(null)}>
-                Abbrechen
-              </Button>
-            </form>
-          )}
-          {adding !== null && <p className="rd-pg-e">Legt den Ordner {pj?.vault}/… mit einer context.md an.</p>}
-          {(narrow ? groups.filter((g) => g.sessions.length || g.id === projOf(byId.get(open ?? "") ?? ({} as Session))) : groups).map(group)}
-          {!projects.length && pj && !narrow && (
-            <p className="rd-pg-e">{pj.vault ? "Noch keine Projekte. Mit + legst du eins an." : `Für ${area.name} gibt es in /ops noch keinen Ordner (${pj.vaultWant}).`}</p>
-          )}
-          {projects.length > 0 && !projects.some((p) => !p.closed) && !narrow && <p className="rd-pg-e">Keine offenen Projekte. Mit + legst du ein neues an.</p>}
-          {closedGroups.length > 0 && (
-            <div className="rd-pg-closed">
-              <button type="button" className="rd-pg-closed-h" onClick={() => toggle(CLOSED)} aria-expanded={closedOpen}>
-                <Icon name={closedOpen ? "down" : "right"} size={12} />
-                <span>Abgeschlossen ({closedGroups.length})</span>
-              </button>
-              {closedOpen && closedGroups.map(group)}
-            </div>
-          )}
-        </div>
-      )}
+      ) : null}
       {done.length > 0 && (
         <>
           <button type="button" className="rd-row rd-qlink" style={{ display: "flex", marginTop: 20, gap: 6, fontSize: 12.5, width: "max-content" }} onClick={() => setDoneOpen(!doneOpen)} aria-expanded={doneOpen}>

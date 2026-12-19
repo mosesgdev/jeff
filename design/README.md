@@ -18,8 +18,8 @@ Screens place the app's **real React components** as Elyx code components, with 
   shorthand nor `:where()`, so they are restated as longhands. Run again after changing the app CSS.
 
 States the app keeps per device (localStorage) are optional props, unset = the app's own behaviour:
-`Rail collapsed`, `ThreadSplit listWidth`, `Bereich groupsOpen`, `KontextSide moreOpen`, `KalenderPage view`. The screens
-pass them on (`railCollapsed`, `listWidth`, `groupsOpen`, `moreOpen`), so the inspector switches them; every screen file
+`Rail collapsed`, `ThreadSplit listWidth`, `KontextSide moreOpen`, `KalenderPage view`. The screens
+pass them on (`railCollapsed`, `listWidth`, `moreOpen`), so the inspector switches them; every screen file
 also has the variants "rail folded" (64px), light and dark.
 
 Place a component: `import "web/src/ui/ui.tsx" as ui`, then `save = frame : ui.Button { props: {…} }`.

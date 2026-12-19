@@ -47,7 +47,6 @@ type Look = {
   /** The narrow list's width beside an open session or meeting, px (280–560; the app's default 340). */
   listWidth?: number;
   /** Project groups all open (true) or all folded (false); unset = open where a session is. */
-  groupsOpen?: boolean;
   /** "Mehr" at the foot of Jeff's own context column open. */
   moreOpen?: boolean;
   /** The context column's Eingang card open; unset = folded, as the app shows it (its items arrive after the first paint). */
@@ -70,7 +69,7 @@ function Shell({ area, dark, railCollapsed, children }: { area: string | null; d
 
 /** One place as the app lays it out (index.tsx `inArea`): the list on the sheet, and either the context column beside
  *  it or, with a session or meeting open, the pane (the list narrows to its column). */
-function Place({ area, dark = false, railCollapsed, listWidth, groupsOpen, moreOpen, eingangOpen = false, open }: Look & { area: string; open?: { session?: string; meeting?: string } }) {
+function Place({ area, dark = false, railCollapsed, listWidth, moreOpen, eingangOpen = false, open }: Look & { area: string; open?: { session?: string; meeting?: string } }) {
   const a = area ? (areas.find((x) => x.id === area) ?? areas[0]) : jeffArea;
   const base = a.id ? `bereich:${a.id}` : "jeff";
   const pane = open?.meeting ? (
@@ -85,7 +84,7 @@ function Place({ area, dark = false, railCollapsed, listWidth, groupsOpen, moreO
           pane={pane}
           onClose={nop}
           listWidth={listWidth}
-          list={<Bereich area={a} areas={[jeffArea, ...areas]} sessions={sessions} agent={ws.agent.name} fromEingang={linked as Set<string>} onSession={nop} open={open?.session ?? null} openMeeting={open?.meeting ?? null} project={null} onProject={nop} onMeeting={nop} groupsOpen={groupsOpen} />}
+          list={<Bereich area={a} areas={[jeffArea, ...areas]} sessions={sessions} agent={ws.agent.name} fromEingang={linked as Set<string>} onSession={nop} open={open?.session ?? null} openMeeting={open?.meeting ?? null} project={null} onProject={nop} onMeeting={nop} />}
         />
         {!pane && <KontextSide area={a.id} areaName={a.name} project={null} need={needItems.filter((x) => !a.id || x.area === a.id)} onItem={nop} onEingang={nop} onMeeting={nop} onDoc={nop} moreOpen={moreOpen} eingangOpen={eingangOpen} />}
       </div>

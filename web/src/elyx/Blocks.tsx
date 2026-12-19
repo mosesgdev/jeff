@@ -47,13 +47,13 @@ export function ContextColumn({ area = "immo", dark = false, moreOpen }: { area?
 }
 
 /** A Bereich's sheet: title, project groups with their session rows (status, T3, btw, time), composer. */
-export function SessionList({ area = "immo", dark = false, groupsOpen }: { area?: string; dark?: boolean; /** all project groups open / folded */ groupsOpen?: boolean }) {
+export function SessionList({ area = "immo", dark = false }: { area?: string; dark?: boolean }) {
   const a = areas.find((x) => x.id === area) ?? jeffArea;
   return (
     <Ground area={area} dark={dark}>
       <div className="rd-split" style={{ height: "100%" }}>
         <div className="rd-split-l">
-          <Bereich area={a} areas={[jeffArea, ...areas]} sessions={sessions} agent={ws.agent.name} fromEingang={new Set()} onSession={nop} open={null} openMeeting={null} project={null} onProject={nop} onMeeting={nop} groupsOpen={groupsOpen} />
+          <Bereich area={a} areas={[jeffArea, ...areas]} sessions={sessions} agent={ws.agent.name} fromEingang={new Set()} onSession={nop} open={null} openMeeting={null} project={null} onProject={nop} onMeeting={nop} />
         </div>
       </div>
     </Ground>
