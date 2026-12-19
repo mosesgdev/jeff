@@ -31,7 +31,7 @@ test("turns: Alex and Jeff only, no tools, no thoughts, no app note, Jeff's piec
     { role: "assistant", content: "", tool_calls: "[…]", timestamp: 1797699240 },
     { role: "tool", content: "{\"output\": \"secret tool output\"}", timestamp: 1797699241 },
     { role: "assistant", content: "Ich lese gerade die Session.", timestamp: 1797699242 },
-    { role: "assistant", content: "Hier der Stand.\n::view{name=\"buzz\" channel=\"x\" text=\"y\"}", timestamp: 1797699250 },
+    { role: "assistant", content: "Hier der Stand.\n::view{name=\"buzz\" channel=\"x\" text=\"y\"}\nMEDIA:/Users/x/bild.jpg", timestamp: 1797699250 },
     { role: "user", content: "model switched", display_kind: "model_switch", timestamp: 1797699260 },
     { role: "user", content: [{ type: "text", text: "Danke" }], timestamp: "2026-12-19T17:30:00Z" },
   ];
