@@ -3682,3 +3682,239 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
 .rd .st-row .st-act:focus-visible {
   overflow: visible;
 }
+
+/* ---------- MOCKUP: Bereich-Dashboard (Bereich.tsx BereichDash, ?dash=1, branch t3/dashboard-mockup) ----------
+   The same marks as the session tree: .st-g status glyphs, .st-pi project icons, .st-run badges. */
+.rd .bd-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+  padding: 24px 0 28px;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+.rd .bd-sec {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+.rd .bd-h {
+  margin: 0;
+  font: 600 12px/16px var(--f-ui);
+  letter-spacing: 0.02em;
+  color: var(--ink3);
+  text-wrap: balance;
+}
+/* Braucht dich: answerable cards; radius 12 around the row's own 9 (3px inset) */
+.rd .bd-cards {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.rd .bd-card {
+  padding: 3px 3px 3px 8px;
+  border-radius: 12px;
+  background: var(--stage);
+  box-shadow: inset 0 0 0 1px var(--line), 0 1px 2px rgb(0 0 0 / 0.04);
+}
+.rd .bd-card.w {
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--blue) 35%, transparent), 0 1px 2px rgb(0 0 0 / 0.04);
+}
+/* Läuft and Zuletzt fertig: rows with the tree's glyph in front */
+.rd .bd-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.rd .bd-item {
+  display: flex;
+  flex-direction: column;
+  padding: 2px 0 6px;
+}
+.rd :is(.bd-row, .bd-kid) {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 34px;
+  padding: 0 8px;
+  border-radius: 9px;
+  text-align: left;
+  color: var(--ink2);
+  transition-property: background-color, scale;
+  transition-duration: var(--d1);
+  transition-timing-function: var(--ease);
+}
+.rd :is(.bd-row, .bd-kid):hover {
+  background: var(--hover);
+}
+.rd :is(.bd-row, .bd-kid, .bd-tile, .bd-chip, .bd-more):active {
+  scale: 0.99;
+}
+.rd :is(.bd-row, .bd-kid, .bd-tile, .bd-chip, .bd-more):focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+.rd .bd-list.compact .bd-row {
+  min-height: 32px;
+}
+.rd .bd-t {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font: 400 13.5px/18px var(--f-ui);
+}
+.rd .bd-t.strong {
+  font-weight: 500;
+  color: var(--ink);
+}
+.rd .bd-time {
+  flex: none;
+  font: 400 11.5px/16px var(--f-mono);
+  font-variant-numeric: tabular-nums;
+  color: var(--ink3);
+}
+.rd .bd-kids {
+  flex: none;
+  font: 500 11px/16px var(--f-ui);
+  font-variant-numeric: tabular-nums;
+  color: var(--ink3);
+}
+/* the last step under a running session, two lines at most */
+.rd .bd-step {
+  margin: 0 8px 2px 31px;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+  font-size: 12.5px;
+  line-height: 18px;
+  color: var(--ink3);
+  text-wrap: pretty;
+}
+.rd .bd-kid {
+  min-height: 30px;
+  padding-left: 37px;
+}
+.rd .bd-kid .st-line {
+  left: 22px;
+}
+.rd .bd-kid:not(.last) .st-line::after {
+  content: "";
+  position: absolute;
+  left: -1.5px;
+  top: 100%;
+  height: 16px;
+  border-left: 1.5px solid var(--ink4);
+}
+.rd .bd-kid .bd-t {
+  font-size: 12.5px;
+}
+/* Projects as tiles: the same coloured icon as in the side list */
+.rd .bd-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 10px;
+}
+.rd .bd-tile {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  padding: 12px 14px 13px;
+  border-radius: 12px;
+  text-align: left;
+  background: var(--stage);
+  box-shadow: inset 0 0 0 1px var(--line), 0 1px 2px rgb(0 0 0 / 0.04);
+  transition-property: box-shadow, scale;
+  transition-duration: var(--d1);
+  transition-timing-function: var(--ease);
+}
+.rd .bd-tile:hover {
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--p) 45%, var(--line)), 0 2px 6px rgb(0 0 0 / 0.06);
+}
+.rd .bd-tile-h {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+}
+.rd .bd-tile-n {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font: 600 14px/18px var(--f-ui);
+  color: var(--ink);
+}
+.rd .bd-tile-m {
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink3);
+}
+.rd .bd-next {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  font-size: 12.5px;
+  color: var(--ink2);
+}
+.rd .bd-next > span:last-child {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+/* empty projects: small, grey, at the end */
+.rd .bd-empties {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 2px;
+}
+.rd .bd-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 10px 0 7px;
+  border-radius: var(--r-full);
+  font-size: 12px;
+  color: var(--ink3);
+  box-shadow: inset 0 0 0 1px var(--line);
+  transition-property: background-color, color, scale;
+  transition-duration: var(--d1);
+  transition-timing-function: var(--ease);
+}
+.rd .bd-chip .st-pi {
+  font-size: 8.5px;
+  border-radius: 4px;
+  filter: grayscale(1);
+  opacity: 0.6;
+}
+.rd .bd-chip:hover {
+  background: var(--hover);
+  color: var(--ink2);
+}
+.rd .bd-more {
+  align-self: flex-start;
+  height: 28px;
+  padding: 0 8px;
+  border-radius: var(--r-ctl);
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink3);
+}
+.rd .bd-more:hover {
+  background: var(--hover);
+  color: var(--ink2);
+}
+.rd .bd-noicon {
+  flex: none;
+  width: 16px;
+}

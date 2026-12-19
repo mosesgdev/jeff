@@ -520,6 +520,8 @@ function Frame({ ws }: { ws: JeffConfig }) {
   ) : paneId ? (
     <SessionView all={sessions} onSession={toSession} key={paneId} id={paneId} known={session} areas={areas} menuAreas={[jeffArea, ...areas]} onBuzz={openThreadInBuzz} onJump={jump} agent={ws.agent.name} origin={originOf(paneId)} onArea={(id) => setView(`bereich:${id}`)} onOrigin={() => setView("eingang")} onClose={() => setView(base)} backTo={base === "jeff" ? jeffArea : area} />
   ) : null;
+  // MOCKUP (branch t3/dashboard-mockup): ?dash=1 shows a Bereich as a dashboard, its side column lean.
+  const dash = new URLSearchParams(location.search).has("dash");
   // With something open beside it, the list is the one session tree (DESIGN.md "Hierarchie"): the same on every
   // way in and after every switch, kept mounted across Bereiche (one key), so its held order stays.
   const treeMenu = useContextMenu();
@@ -562,6 +564,7 @@ function Frame({ ws }: { ws: JeffConfig }) {
           open={paneId}
           openMeeting={meetingId}
           project={projectFilter}
+          dash={dash}
           onProject={(p) => setView(`${areaBase}${p ? `/${encodeURIComponent(p)}` : ""}${rawPane ? `|${rawPane}` : ""}` as View)}
           onSession={(id) => {
             // A side question opens in the pane beside its session (SessionPane.tsx), not on its own.
@@ -582,6 +585,7 @@ function Frame({ ws }: { ws: JeffConfig }) {
           onMeeting={(id) => setView(`${base}|meeting:${id}` as View)}
           onDoc={(path) => setView(`${base}|doc:${encodeURIComponent(path)}` as View)}
           need={needItems.filter((x) => !a.id || x.area === a.id)}
+          lean={dash && !!a.id}
           onItem={(it) => (setView("eingang"), openFocus(it.id))}
           onEingang={() => setView("eingang")}
         />
