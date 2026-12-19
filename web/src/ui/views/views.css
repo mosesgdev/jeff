@@ -3938,3 +3938,19 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
   border-style: dashed;
   opacity: 0.75;
 }
+/* A narrow session column (the navbar at 1100px, a pane beside it): the Bereich's name and the title give way first,
+   the actions keep their size; the row never runs past the column (UX-Rundgang, 19 Dec). */
+.rd .rd-ses-hi > .rd-back {
+  flex: 0 1 auto;
+  min-width: 34px;
+}
+.rd .rd-ses-hi > .rd-back > .rd-tr {
+  min-width: 0;
+}
+.rd .rd-ses-hi > .rd-tr {
+  flex: 0 1 auto;
+  min-width: 48px;
+}
+.rd .rd-ses-hi > :is(.rd-btn, button):not(.rd-back) {
+  flex: none;
+}

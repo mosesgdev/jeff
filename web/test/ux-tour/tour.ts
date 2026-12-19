@@ -275,7 +275,7 @@ async function run() {
         let baseStep = "";
         // The accordion opens the Bereich of the open session: its skeleton (every Bereich, in order) is the same
         // everywhere, and everything is the same compared with the last time the same Bereich was open.
-        const skel = new Map<string, string[]>();
+        const skel = new Map<string, { sk: string[]; own: Set<string> }>();
         const byArea = new Map<string, { snap: string[]; step: string }>();
         let prevOpen = "";
         const seenOpen = new Set<string>();
@@ -295,9 +295,14 @@ async function run() {
             const own = new Set([opened, prevOpen].map((id) => byId.get(id)).filter(Boolean).map((x) => `H:p:${x!.area ?? "-"}/${x!.project ?? "-"}`));
             const sk = snap.filter((e) => (e.startsWith("H:a:") || e.startsWith("H:p:")) && !own.has(e));
             const scope = sk.some((e) => e.startsWith("H:a:")) ? "*" : (/^ACTIVE:(?:a:|p:)([^/|]+)/.exec(active)?.[1] ?? "-");
-            const want = skel.get(scope)?.filter((e) => !own.has(e));
-            if (!want) skel.set(scope, sk);
-            else if (JSON.stringify(want) !== JSON.stringify(sk)) fails.push({ combo, step, check: "Gerüst der Seitenliste gleich", detail: `${JSON.stringify(want).slice(0, 200)} → ${JSON.stringify(sk).slice(0, 200)}` });
+            // compare without the lines of the open sessions then and now
+            const prior = skel.get(scope);
+            const both = new Set([...own, ...(prior?.own ?? [])]);
+            const all = snap.filter((e) => e.startsWith("H:a:") || e.startsWith("H:p:"));
+            const want = prior?.sk.filter((e) => !both.has(e));
+            const got = all.filter((e) => !both.has(e));
+            if (!prior) skel.set(scope, { sk: all, own });
+            else if (JSON.stringify(want) !== JSON.stringify(got)) fails.push({ combo, step, check: "Gerüst der Seitenliste gleich", detail: `${JSON.stringify(want).slice(0, 200)} → ${JSON.stringify(got).slice(0, 200)}` });
             const prev = byArea.get(active);
             byArea.set(active, { snap, step });
             if (!prev) return void (prevOpen = opened);
