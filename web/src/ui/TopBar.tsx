@@ -19,9 +19,9 @@ function Sum({ s }: { s?: AreaSum }) {
   return null;
 }
 
-export function TopBar({ view, go, areas, curArea, sums, need, jeffMode, user, agent, menuOpen, side, onSide }: { view: string; go: (v: View) => void; areas: AreaLook[]; curArea: string | null; sums: Record<string, AreaSum>; need: number; jeffMode: JeffMode; user: string; agent: string; menuOpen?: boolean; side: boolean; onSide: () => void }) {
+export function TopBar({ view, go, areas, curArea, sums, need, jeffMode, user, agent, side, onSide }: { view: string; go: (v: View) => void; areas: AreaLook[]; curArea: string | null; sums: Record<string, AreaSum>; need: number; jeffMode: JeffMode; user: string; agent: string; side: boolean; onSide: () => void }) {
   const native = !!shell();
-  const [open, setOpen] = useState(!!menuOpen);
+  const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
   useDismiss(open, () => setOpen(false), box);
   const cur = areas.find((a) => a.id === curArea);
