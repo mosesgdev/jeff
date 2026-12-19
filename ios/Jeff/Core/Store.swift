@@ -476,12 +476,13 @@ final class Store {
   private func act(_ id: String, _ what: String, _ body: [String: any Sendable] = [:]) async throws {
     try await API.post("/api/sessions/\(API.esc(id))/\(what)", body)
   }
-  func send(_ s: Session, _ text: String, files: [Upload] = []) async throws {
+  /// `voice`: Alex spoke it (GPT Live): counts toward "Gespräch mit Jeff" (server/meetings/talk.ts).
+  func send(_ s: Session, _ text: String, files: [Upload] = [], voice: Bool = false) async throws {
     // A slash command runs as a command (the server answers a note or starts a turn), also while a question waits.
     // A waiting question is answered; anything else is the next message. Attachments always go as a message.
     if files.isEmpty && !s.isT3 && Slash.isCommand(text) { try await act(s.id, "send", ["text": text]) }
-    else if files.isEmpty && s.state == .waiting && !s.isApproval && !s.isT3 { try await act(s.id, "answer", ["text": text]) }
-    else if files.isEmpty { try await act(s.id, "send", ["text": text]) }
+    else if files.isEmpty && s.state == .waiting && !s.isApproval && !s.isT3 { try await act(s.id, "answer", ["text": text, "voice": voice]) }
+    else if files.isEmpty { try await act(s.id, "send", ["text": text, "voice": voice]) }
     else { try await act(s.id, "send", ["text": text, "files": files.map(\.json)]) }
   }
   /// /btw (side, with the question) and /branch (a full copy) from a session's composer. The session itself
@@ -496,6 +497,15 @@ final class Store {
   }
   func decide(_ s: Session, allow: Bool) async throws { try await act(s.id, "answer", ["choice": allow ? "once" : "deny"]) }
   func close(_ s: Session) async throws { try await act(s.id, "close") }
+  /// "Als Gespräch speichern" (true), never one (false); the list follows on the live stream.
+  func setConversation(_ s: Session, _ on: Bool) async throws { try await act(s.id, "conversation", ["on": on]) }
+  /// A meeting's promise ticked off (or open again), and a conversation put into another Bereich.
+  func setPromiseDone(_ meeting: String, _ index: Int, _ done: Bool) async throws {
+    try await API.post("/api/meetings/\(API.esc(meeting))/done", ["index": index, "done": done])
+  }
+  func setMeetingArea(_ meeting: String, _ area: String) async throws {
+    try await API.post("/api/meetings/\(API.esc(meeting))/project", ["area": area, "project": NSNull()])
+  }
   /// Alex opened it: a replied session is no longer "neu" on Home (only when it is new; best effort).
   func seen(_ s: Session) async { if HomeStatus.isNew(s) { try? await act(s.id, "seen") } }
   func stop(_ s: Session) async throws { try await act(s.id, "stop") }

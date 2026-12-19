@@ -182,7 +182,13 @@ Session → Unter-Session, the same on the web and the iPhone:
 
 Chrome stays low: "+" (new session in that Bereich or project) and "⋯" (the session's menu) appear only on hover or
 focus. A click on a folded Bereich or project line opens it for a look until another session opens. The content
-beside the tree sits in an inset, rounded panel (margin 8, radius 14, `--stage`, 1px `--line`).
+beside the tree sits in an inset, rounded panel (margin 8, radius 12 = the sheet's 20 minus the gap, `--stage`, 1px `--line`). Polish: rows inside the card are
+radius 9 (12 − 3 padding); +, ⋯ and "+N" press to 0.96 and reach 40px wide; a status change cross-fades its glyph and a
+project opening staggers its rows, both only after the first paint and never with reduced motion.
+
+**iPhone:** the same marks on the Bereich page and on Home: project app icons in the project colour, Unter-Sessions
+with the tree line and the runner badge, status as icon and word. The accordion has no counterpart there: the
+iPhone has no list beside an open session (a session takes the whole screen).
 
 **Session tree (beside an open session, `.rd-split-l`, `views/SessionTree.tsx`).** One tree on every way in (a
 Bereich, Jeff's page, the Eingang, a notice); it stays mounted across Bereiche, its order holds while the split view is

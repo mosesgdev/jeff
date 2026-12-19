@@ -1,18 +1,21 @@
 // A meeting, opened in its Bereich where a session would open (Alex, 8 Dec): the narrow list stays on the left
 // (the meeting under its project), the middle reads like legacy-app's Reading/SummaryPane, the composer below starts
 // a session with the meeting as context, and the right column holds the recording, the project, what came out
-// of it and the series. A coming meeting shows its prep instead of a summary.
+// of it and the series. A coming meeting shows its prep instead of a summary. A conversation with Jeff (a session
+// Alex mostly spoke, or saved as one) reads the same way; its column links back to the session, the sessions
+// started from it, and lets Alex put it in another Bereich.
 // Colour exactly as in legacy-app: only what waits for Alex. Blue = his own open promises (dot, name, ring), orange =
 // a deadline "bis …", green = the ticked-off check. Everything else is neutral, with grey icons in the heads.
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { meetingContext, dayLabel, generic, hm, kindLabel, minutes, setMeetingProject, setPromiseDone, shortDay, startMs, summarize, titleOf, useMeeting, useMeetings, type MeetingDetail, type MeetingLine, type MeetingRow } from "../../lib/meetings.ts";
+import { meetingContext, dayLabel, generic, hm, isTalk, kindLabel, minutes, setMeetingProject, setPromiseDone, shortDay, startMs, summarize, titleOf, useMeeting, useMeetings, type MeetingDetail, type MeetingLine, type MeetingRow } from "../../lib/meetings.ts";
 import { pickable, useProjects, type Project } from "../../lib/projects.ts";
-import { startSession, type Session } from "../../lib/sessions.ts";
+import { setConversation, startSession, type Session } from "../../lib/sessions.ts";
 import type { AreaLook } from "../areas.ts";
 import { info } from "../eingang/store.ts";
 import { useSplit } from "../Split.tsx";
 import { Button, Composer, Dot, Icon, IconButton, Spinner, StatusLabel, Swatch, cx, type IconName } from "../ui.tsx";
 import { activeOf, since } from "./Bereich.tsx";
+import { Md } from "../../lib/md.tsx";
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 const secs = (ts: string) => ts.split(":").reduce((a, p) => a * 60 + Number(p), 0);
@@ -22,11 +25,11 @@ const meOf = (d: MeetingDetail | undefined): Me => {
   const names = new Set((d?.me ?? []).map((n) => n.toLowerCase()));
   return (w) => names.has(w.trim().toLowerCase()) || /^(ich|du)$/i.test(w.trim());
 };
-const BY: Record<string, string> = { manuell: "von dir gesetzt", titel: "aus dem Titel", einladung: "aus der Einladung", teilnehmer: "über die Teilnehmer", bereich: "" };
+const BY: Record<string, string> = { manuell: "von dir gesetzt", titel: "aus dem Titel", einladung: "aus der Einladung", teilnehmer: "über die Teilnehmer", bereich: "", inhalt: "aus dem Inhalt" };
 /** A session's title from a few words. */
 const titleFrom = (t: string) => t.replace(/\s+/g, " ").trim().split(" ").slice(0, 8).join(" ");
 
-export function MeetingView({ id, area, sessions, agent, onClose, onSession, onMeeting, onProject }: { id: string; area: AreaLook; sessions: Session[]; agent: string; onClose: () => void; onSession: (id: string) => void; onMeeting: (id: string) => void; onProject: (p: string | null) => void }) {
+export function MeetingView({ id, area, areas, sessions, agent, onClose, onSession, onMeeting, onProject, onArea }: { id: string; area: AreaLook; areas?: AreaLook[]; sessions: Session[]; agent: string; onClose: () => void; onSession: (id: string) => void; onMeeting: (id: string) => void; onProject: (p: string | null) => void; onArea?: (area: string) => void }) {
   const { data, error, set } = useMeeting(id);
   const me = meOf(data);
   const list = useMeetings(area.id)?.list ?? [];
@@ -44,7 +47,13 @@ export function MeetingView({ id, area, sessions, agent, onClose, onSession, onM
   }, [id]);
   const m = data?.meeting;
   const project = m?.project ? projects.find((p) => p.id === m.project) : undefined;
-  const born = sessions.filter((s) => s.meeting === id && !s.archived).sort((a, b) => b.createdAt - a.createdAt);
+  const talk = !!m && isTalk(m);
+  // A conversation: the sessions started from it (parent), with their state as this window knows it now, and
+  // those started from the meeting view (meeting) as for every meeting.
+  const live = (x: { id: string }) => sessions.find((s) => s.id === x.id);
+  const kids = (data?.talk?.children ?? []).map((c) => live(c) ?? ({ ...c, native: "", createdAt: 0, updatedAt: 0 } as Session)).filter((s) => !s.archived);
+  const born = [...kids, ...sessions.filter((s) => s.meeting === id && !s.archived && !kids.some((k) => k.id === s.id)).sort((a, b) => b.createdAt - a.createdAt)];
+  const own = data?.talk ? (live(data.talk.session) ?? data.talk.session) : null;
   const series = m?.series ? list.filter((x) => x.series === m.series).sort((a, b) => startMs(b.start) - startMs(a.start)) : [];
 
   const toTs = (ts: string) => (setTrOpen(true), setJump((j) => ({ ts, n: (j?.n ?? 0) + 1 })));
@@ -93,7 +102,7 @@ export function MeetingView({ id, area, sessions, agent, onClose, onSession, onM
                 {split?.folded && <IconButton icon="rail" label="Liste zeigen" onClick={split.unfold} />}
                 {back}
                 <span className="rd-i4">/</span>
-                <Icon name="cal" size={14} />
+                <Icon name={talk ? "talk" : "cal"} size={14} />
                 <span className="rd-tr" style={{ fontSize: 14, fontWeight: 500 }}>
                   {m ? titleOf(m) : "Meeting"}
                 </span>
@@ -126,16 +135,37 @@ export function MeetingView({ id, area, sessions, agent, onClose, onSession, onM
                       {project && <span className="rd-mt-tag">{project.name}</span>}
                     </div>
                     {err && <p className="rd-ses-err">Zusammenfassung fehlgeschlagen: {err}</p>}
-                    {m.upcoming ? <Prep d={data} sessions={sessions} projectName={project?.name} onMeeting={onMeeting} me={me} onSession={onSession} onTick={tick} /> : <Summary d={data} agent={agent} me={me} onTs={toTs} onTick={(i, v) => tick(m.id, i, v)} onStart={fromPromise} />}
-                    {!m.empty && !m.upcoming && <Transcript lines={data.transcript} open={trOpen} setOpen={setTrOpen} jump={jump} me={me} />}
+                    {m.upcoming ? <Prep d={data} sessions={sessions} projectName={project?.name} onMeeting={onMeeting} me={me} onSession={onSession} onTick={tick} /> : <Summary d={data} agent={agent} me={me} talk={talk} onTs={toTs} onTick={(i, v) => tick(m.id, i, v)} onStart={fromPromise} />}
+                    {!m.empty && !m.upcoming && <Transcript lines={data.transcript} open={trOpen} setOpen={setTrOpen} jump={jump} me={me} unit={talk ? ["Nachricht", "Nachrichten"] : undefined} md={talk} />}
                   </>
                 )}
               </div>
             </div>
-            <Composer placeholder={m?.upcoming ? `Mit ${agent} das Meeting vorbereiten` : `Schreib ${agent} zu diesem Meeting`} value={text} onChange={setText} lift multiline onSend={send} className="rd-scomp" disabled={!data} />
+            <Composer placeholder={m?.upcoming ? `Mit ${agent} das Meeting vorbereiten` : `Schreib ${agent} zu diesem ${talk ? "Gespräch" : "Meeting"}`} value={text} onChange={setText} lift multiline onSend={send} className="rd-scomp" disabled={!data} />
           </div>
           {m && (
-            <aside className="rd-side" aria-label="Meeting">
+            <aside className="rd-side" aria-label={talk ? "Gespräch" : "Meeting"}>
+              {talk && own && data?.talk ? (
+                <>
+                  <section className="rd-sc">
+                    <div className="rd-sc-h static">
+                      <Icon name="talk" size={13} />
+                      <span className="rd-sp">Session</span>
+                    </div>
+                    <button type="button" className="rd-sc-row" onClick={() => onSession(own.id)} data-tip="Session öffnen">
+                      <span className="rd-tr rd-sp">{own.title}</span>
+                      <StatusLabel state={own.state} compact />
+                    </button>
+                    <p className="rd-sc-e">
+                      {plural(m.lines, "Nachricht", "Nachrichten")} · {data.talk.saved ? "von dir gespeichert" : "überwiegend gesprochen"}
+                    </p>
+                    <button type="button" className="rd-sc-more" onClick={() => void setConversation(own.id, false).then(() => (info("Nicht mehr unter Meetings."), onClose()), (e: Error) => info(`Hat nicht geklappt: ${e.message}`))}>
+                      Kein Gespräch
+                    </button>
+                  </section>
+                  <AreaCard m={m} areas={areas ?? [area]} onArea={onArea} />
+                </>
+              ) : (
               <section className="rd-sc">
                 <div className="rd-sc-h static">
                   <Icon name={m.empty ? "micOff" : "wave"} size={13} />
@@ -150,11 +180,12 @@ export function MeetingView({ id, area, sessions, agent, onClose, onSession, onM
                   </a>
                 )}
               </section>
+              )}
               <ProjectCard m={m} projects={projects} area={area.id} onProject={onProject} />
               <section className="rd-sc">
                 <div className="rd-sc-h static">
                   <Icon name="branch" size={13} />
-                  <span className="rd-sp">Daraus entstanden</span>
+                  <span className="rd-sp">{talk ? "Daraus gestartet" : "Daraus entstanden"}</span>
                   {born.length > 0 && <span className="rd-mono">{born.length}</span>}
                 </div>
                 {born.map((s) => (
@@ -163,7 +194,7 @@ export function MeetingView({ id, area, sessions, agent, onClose, onSession, onM
                     <StatusLabel state={s.state} compact />
                   </button>
                 ))}
-                {!born.length && <p className="rd-sc-e">Noch keine Session. Schreib unten oder starte eine aus einer Zusage.</p>}
+                {!born.length && <p className="rd-sc-e">{talk ? `${agent} hat aus diesem Gespräch keine Session gestartet.` : "Noch keine Session. Schreib unten oder starte eine aus einer Zusage."}</p>}
               </section>
               {series.length > 1 && (
                 <section className="rd-sc">
@@ -266,11 +297,16 @@ function PromiseRow({ z, me, done, onTick, onTs, onStart }: { z: { wer: string; 
   );
 }
 
-function Summary({ d, agent, me, onTs, onTick, onStart }: { d: MeetingDetail; agent: string; me: Me; onTs: (ts: string) => void; onTick: (i: number, v: boolean) => void; onStart: (z: { wer: string; text: string; bis: string | null }) => void }) {
+function Summary({ d, agent, me, talk, onTs, onTick, onStart }: { d: MeetingDetail; agent: string; me: Me; talk?: boolean; onTs: (ts: string) => void; onTick: (i: number, v: boolean) => void; onStart: (z: { wer: string; text: string; bis: string | null }) => void }) {
   const m = d.meeting;
   const s = d.summary;
   if (m.empty) return <p className="rd-i3 rd-mt-note">Keine Aufnahme, nichts zusammenzufassen.</p>;
-  if (!s) return <p className="rd-i3 rd-mt-note">Noch keine Zusammenfassung. „Zusammenfassen“ oben lässt {agent} sie schreiben (etwa eine halbe Minute).</p>;
+  if (!s)
+    return (
+      <p className="rd-i3 rd-mt-note">
+        {talk ? `Noch keine Zusammenfassung. ${agent} schreibt sie von selbst, sobald das Gespräch ruht; „Zusammenfassen“ oben macht es sofort.` : `Noch keine Zusammenfassung. „Zusammenfassen“ oben lässt ${agent} sie schreiben (etwa eine halbe Minute).`}
+      </p>
+    );
   const done = new Set(d.done);
   const left = s.zusagen.filter((_, i) => !done.has(i)).length;
   return (
@@ -279,6 +315,7 @@ function Summary({ d, agent, me, onTs, onTick, onStart }: { d: MeetingDetail; ag
         <Icon name={s.origin === "vault" ? "doc" : "spark"} size={13} />
         {s.origin === "vault" ? "Aus der Notiz" : `Von ${agent} zusammengefasst`}
         {s.generatedAt && s.origin !== "vault" ? ` · ${shortDay(s.generatedAt)}` : ""}
+        {d.talk?.stale ? " · seitdem weitergeredet" : ""}
       </p>
       {s.kernpunkte.length > 0 && (
         <section>
@@ -305,7 +342,7 @@ function Summary({ d, agent, me, onTs, onTick, onStart }: { d: MeetingDetail; ag
       )}
       {s.zusagen.length > 0 && (
         <section>
-          <Head icon="tasks" label="Zusagen" aside={left > 0 ? <span className="rd-mt-shn">{left} offen</span> : <span className="rd-mt-shn">alle erledigt</span>} />
+          <Head icon="tasks" label={talk ? "Offene Punkte" : "Zusagen"} aside={left > 0 ? <span className="rd-mt-shn">{left} offen</span> : <span className="rd-mt-shn">alle erledigt</span>} />
           <div className="rd-mt-prs">
             {s.zusagen.map((z, i) => (
               <PromiseRow key={i} z={z} me={me} done={done.has(i)} onTick={(v) => onTick(i, v)} onTs={onTs} onStart={() => onStart(z)} />
@@ -411,7 +448,7 @@ function Prep({ d, sessions, projectName, me, onMeeting, onSession, onTick }: { 
 }
 
 /** The transcript, folded; searchable; a time stamp elsewhere opens it at that line. */
-function Transcript({ lines, open, setOpen, jump, me }: { lines: MeetingLine[]; open: boolean; setOpen: (v: boolean) => void; jump: { ts: string; n: number } | null; me: Me }) {
+function Transcript({ lines, open, setOpen, jump, me, unit = ["Zeile", "Zeilen"], md }: { lines: MeetingLine[]; open: boolean; setOpen: (v: boolean) => void; jump: { ts: string; n: number } | null; me: Me; unit?: [string, string]; md?: boolean }) {
   const [q, setQ] = useState("");
   const root = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -434,7 +471,7 @@ function Transcript({ lines, open, setOpen, jump, me }: { lines: MeetingLine[]; 
           <Icon name="doc" size={13} />
         </span>
         <h3>Transkript</h3>
-        <span className="rd-mt-shn">{plural(lines.length, "Zeile", "Zeilen")}</span>
+        <span className="rd-mt-shn">{plural(lines.length, unit[0], unit[1])}</span>
         <span className="rd-sp" />
         <Icon name={open ? "down" : "right"} size={13} />
       </button>
@@ -452,7 +489,13 @@ function Transcript({ lines, open, setOpen, jump, me }: { lines: MeetingLine[]; 
                   {timed && <span className="rd-mt-lts">{l.ts}</span>}
                   <div>
                     {!cont && l.who && <div className="rd-mt-lwho">{me(l.who) ? "Du" : l.who}</div>}
-                    <p>{l.text}</p>
+                    {md ? (
+                      <div className="rd-mt-md">
+                        <Md text={l.text} />
+                      </div>
+                    ) : (
+                      <p>{l.text}</p>
+                    )}
                   </div>
                 </div>
               );
@@ -460,6 +503,47 @@ function Transcript({ lines, open, setOpen, jump, me }: { lines: MeetingLine[]; 
           ) : (
             <p className="rd-i3 rd-mt-note">Keine Treffer im Transkript.</p>
           )}
+        </div>
+      )}
+    </section>
+  );
+}
+
+/** A conversation's Bereich and how Jeff found it (what it is about; several Bereiche: Persönlich). "Ändern" moves
+ *  it (kept, like a meeting's project). */
+function AreaCard({ m, areas, onArea }: { m: MeetingRow; areas: AreaLook[]; onArea?: (area: string) => void }) {
+  const [open, setOpen] = useState(false);
+  const cur = areas.find((a) => a.id === m.area);
+  const pick = (a: AreaLook) => {
+    setOpen(false);
+    if (a.id === m.area) return;
+    setMeetingProject(m.id, a.id, null)
+      .then(() => (info(`Gespräch in ${a.name}.`), onArea?.(a.id)))
+      .catch((e: Error) => info(`Hat nicht geklappt: ${e.message}`));
+  };
+  return (
+    <section className={cx("rd-sc", open && "open")}>
+      <div className="rd-sc-h static">
+        <Icon name="grid" size={13} />
+        <span className="rd-sp">Bereich</span>
+      </div>
+      <p className="rd-sc-e" style={{ color: "var(--ink2)" }}>
+        {cur?.name ?? "Ohne Bereich"}
+      </p>
+      {m.by && BY[m.by] && <p className="rd-sc-e">{BY[m.by]}</p>}
+      {areas.length > 1 && (
+        <button type="button" className="rd-sc-more" onClick={() => setOpen(!open)} aria-expanded={open}>
+          {open ? "Abbrechen" : "Ändern"}
+        </button>
+      )}
+      {open && (
+        <div className="rd-col">
+          {areas.map((a) => (
+            <button key={a.id} type="button" className={cx("rd-sc-row", a.id === m.area && "on")} onClick={() => pick(a)} aria-current={a.id === m.area || undefined}>
+              <span className="rd-mt-swq">{a.id === m.area ? <Icon name="check" size={13} /> : <span className="rd-swq" style={{ background: a.color, width: 10, height: 10 }} />}</span>
+              <span className="rd-tr rd-sp">{a.name}</span>
+            </button>
+          ))}
         </div>
       )}
     </section>
@@ -492,7 +576,7 @@ function ProjectCard({ m, projects, area, onProject }: { m: MeetingRow; projects
           Ohne Projekt
         </p>
       )}
-      {m.by && BY[m.by] && <p className="rd-sc-e">{BY[m.by]}</p>}
+      {m.by && BY[m.by] && !isTalk(m) && <p className="rd-sc-e">{BY[m.by]}</p>}
       {projects.length > 0 && (
         <button type="button" className="rd-sc-more" onClick={() => setOpen(!open)} aria-expanded={open}>
           {open ? "Abbrechen" : "Ändern"}

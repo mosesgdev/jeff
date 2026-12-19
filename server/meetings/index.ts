@@ -8,6 +8,9 @@
 //   POST /api/meetings/:id/summary        summarize again
 //   POST /api/meetings/:id/project        { area, project | null }: Alex's correction, kept
 //   POST /api/meetings/:id/done           { index, done }: a promise ticked off (or open again)
+// Conversations with Jeff (talk.ts, Alex 19 Dec): a Hermes session Alex mostly spoke, or saved as one, is a meeting
+// too ("gespraech"): its turns are the transcript, the same headless run summarizes it, its Bereich comes from what
+// it is about (several: Persönlich), and it links back to the session and the sessions started from it.
 import { execFile } from "node:child_process";
 import { readdir, readFile, stat, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
@@ -18,6 +21,12 @@ import { publish } from "../core/live.ts";
 import { JsonFile } from "../core/state.ts";
 import { knownEvents, VAULTS, weekAhead, type CalEvent } from "../context/index.ts";
 import { allProjects, projectOf } from "../projects/index.ts";
+import { sessionList, userTurn } from "../sessions/index.ts";
+import type { SessionRecord, SessionState } from "../sessions/types.ts";
+import { storedRaw } from "../hermes/rest.ts";
+import { gatewayClient } from "../hermes/client.ts";
+import { stripNote } from "../hermes/note.ts";
+import { bereicheIn, carryDone, dropAppNote, dropViewRows, isTalk, isTalkId, maybeTalk, needsSummary, talkArea, talkId, talkLines, talkMarkdown, talkPrompt, TALK, turnsFrom, type Turn } from "./talk.ts";
 import { learnPeople, place, type Candidate, type Placed } from "./assign.ts";
 import { cleanName, dedupePeople, emailOf, idOf, isMe, mine, nameOf, parseFrontmatter, parseSummary, parseTranscript, parseVaultSummary, seriesOf, setMe, summaryPrompt, type MeetingLine, type MeetingSummary } from "./parse.ts";
 
@@ -41,6 +50,8 @@ export type MeetingRow = {
   /** A coming meeting from the calendar (no note yet): opens with the prep instead of a summary. */
   upcoming?: boolean;
   link?: string | null;
+  /** A conversation with Jeff: the session it is. */
+  session?: string | null;
   summary: { ready: boolean; origin: "vault" | "hermes" | null; promises: number; mineOpen: number };
 };
 export type MeetingDetail = {
@@ -54,7 +65,10 @@ export type MeetingDetail = {
   desc?: string | null;
   /** The names that are Alex (config user.name and meetings.me): the page marks his promises with them. */
   me: string[];
+  /** A conversation with Jeff: the session itself and the sessions started from it (their state now). */
+  talk?: { session: TalkSession; children: TalkSession[]; voice: number; saved: boolean | null; stale: boolean } | null;
 };
+export type TalkSession = { id: string; title: string; state: SessionState; harness: string; area: string | null; archived?: boolean };
 
 type Entry = { row: MeetingRow; file: string; mtime: number; vault: MeetingSummary | null; people: string[]; emails: string[]; allPeople: string[] };
 type State = { done: Record<string, number[]>; place: Record<string, { area: string; project: string | null }> };
@@ -273,12 +287,146 @@ async function comingRows(notes: Entry[]) {
 
 /** The Bereich's meetings: every one with a project there, Alex's own without one, and the coming ones. */
 export async function meetingsOf(area: string): Promise<MeetingRow[]> {
-  const notes = await entries();
-  const up = (await comingRows(notes)).rows;
-  return [...up, ...notes.map((e) => e.row)].filter((m) => m.area === area && (m.project || m.mine || m.upcoming));
+  const notes = cfg() ? await entries() : [];
+  const up = cfg() ? (await comingRows(notes)).rows : [];
+  const talks = (await talkEntries()).map((t) => t.row);
+  return [...up, ...notes.map((e) => e.row), ...talks].filter((m) => m.area === area && (m.project || m.mine || m.upcoming));
+}
+
+/* ---------- conversations with Jeff (talk.ts) ---------- */
+
+type TalkEntry = { row: MeetingRow; s: SessionRecord; turns: Turn[] };
+const turnCache = new Map<string, { at: number; turns: Turn[] }>();
+let talks: { at: number; entries: TalkEntry[] } | null = null;
+let talkBuilding: Promise<TalkEntry[]> | null = null;
+const tried = new Map<string, number>();
+const PERSONAL = () => config().areas.find((a) => a.id === "personal")?.id ?? cfg()?.area ?? config().areas[0]?.id ?? "personal";
+const agentName = () => config().agent.name || "Jeff";
+const userName = () => config().user.name || "Alex";
+
+/** A session's turns as Hermes keeps them (REST with its key, else the gateway, as the session view does). */
+async function readTurns(s: SessionRecord): Promise<Turn[]> {
+  const raw = process.env[config().hermes.apiKeyEnv] ? await storedRaw(s.native) : (((await gatewayClient(s.profile || undefined).rpc<any>("session.resume", { session_id: s.native })).messages ?? []) as any[]);
+  return turnsFrom(raw, { user: (t) => dropAppNote(userTurn(t).text), jeff: (t) => dropViewRows(dropAppNote(stripNote(t))) });
+}
+let readTurnsFn = readTurns;
+export const _testTalks = (fn: typeof readTurns) => ((readTurnsFn = fn), (talks = null), turnCache.clear());
+
+async function turnsOf(s: SessionRecord): Promise<Turn[]> {
+  const c = turnCache.get(s.id);
+  if (c && c.at === s.updatedAt) return c.turns;
+  const turns = await readTurnsFn(s);
+  turnCache.set(s.id, { at: s.updatedAt, turns });
+  return turns;
+}
+
+const asTalkSession = (s: SessionRecord): TalkSession => ({ id: s.id, title: s.title, state: s.state, harness: s.harness, area: s.area, ...(s.archived ? { archived: true } : {}) });
+
+async function buildTalks(): Promise<TalkEntry[]> {
+  setMe(meNames());
+  const out: TalkEntry[] = [];
+  for (const s of sessionList().filter(maybeTalk)) {
+    let turns: Turn[];
+    try {
+      turns = await turnsOf(s);
+    } catch {
+      continue;
+    }
+    if (!isTalk(s, turns.filter((t) => t.role === "user").length) || !turns.length) continue;
+    const id = talkId(s.id);
+    const summary = await cached(id);
+    const p = talkArea({ manual: state.value.place[id], bereiche: summary?.bereiche, session: s.area, personal: PERSONAL() });
+    const first = turns.find((t) => t.at)?.at ?? s.createdAt;
+    const last = [...turns].reverse().find((t) => t.at)?.at ?? s.updatedAt;
+    out.push({
+      s,
+      turns,
+      row: {
+        id,
+        title: s.title,
+        start: new Date(first).toISOString(),
+        end: new Date(Math.max(last, first)).toISOString(),
+        category: TALK,
+        people: [],
+        mine: true,
+        lines: turns.length,
+        empty: false,
+        series: "",
+        area: p.area,
+        project: p.project,
+        by: p.by,
+        session: s.id,
+        summary: summaryState(id, summary),
+      },
+    });
+  }
+  out.sort((a, b) => b.row.start.localeCompare(a.row.start));
+  talks = { at: Date.now(), entries: out };
+  autoSummarize(out);
+  return out;
+}
+
+async function talkEntries(): Promise<TalkEntry[]> {
+  if (talks && Date.now() - talks.at < 20_000) return talks.entries;
+  talkBuilding ??= buildTalks().finally(() => (talkBuilding = null));
+  return talkBuilding;
+}
+
+/** Each conversation gets its summary by itself (one run at a time), and a new one once it grew and went quiet. */
+let autoQ: Promise<unknown> = Promise.resolve();
+function autoSummarize(list: TalkEntry[]) {
+  for (const t of list) {
+    const lastAt = Date.parse(t.row.end ?? t.row.start);
+    const summary = summaries.get(t.row.id) ?? null;
+    if (!needsSummary({ summary, turns: t.turns.length, running: t.s.state === "running", lastAt, now: Date.now(), tried: tried.get(t.row.id) })) continue;
+    tried.set(t.row.id, t.turns.length);
+    autoQ = autoQ.then(() => summarize(t.row.id).catch(() => {}));
+  }
+}
+
+async function talkDetail(id: string): Promise<MeetingDetail> {
+  const t = (await talkEntries()).find((x) => x.row.id === id);
+  if (!t) throw new HttpError(404, "Dieses Gespräch gibt es nicht (mehr).");
+  const all = sessionList();
+  const s = all.find((x) => x.id === t.s.id) ?? t.s;
+  const children = all.filter((x) => x.parent === s.id && !x.branch).sort((a, b) => a.createdAt - b.createdAt).map(asTalkSession);
+  const summary = await cached(id);
+  return {
+    meeting: t.row,
+    transcript: talkLines(t.turns, userName(), agentName()),
+    summary,
+    done: state.value.done[id] ?? [],
+    me: meNames(),
+    talk: { session: asTalkSession(s), children, voice: s.voice ?? 0, saved: s.conversation ?? null, stale: !!summary && (summary.turns ?? 0) < t.turns.length },
+  };
+}
+
+function summarizeTalk(id: string): Promise<MeetingSummary> {
+  const running = pending.get(id);
+  if (running) return running;
+  const p = (async () => {
+    const t = (await talkEntries()).find((x) => x.row.id === id);
+    if (!t) throw new HttpError(404, "Dieses Gespräch gibt es nicht (mehr).");
+    const file = dataPath("meetings-cache", `${id}.gespraech.md`);
+    await writeFile(file, talkMarkdown(t.row.title, talkLines(t.turns, userName(), agentName())), { mode: 0o600 });
+    const areas = areaNames();
+    const out = await hermes(talkPrompt(file, userName(), agentName(), areas));
+    const summary: MeetingSummary = { ...parseSummary(out), bereiche: bereicheIn(out, areas.map((a) => a.id)), turns: t.turns.length };
+    const old = await cached(id);
+    const done = carryDone(old, summary, state.value.done[id] ?? []);
+    await writeFile(cacheFile(id), JSON.stringify(summary, null, 1), { mode: 0o600 });
+    summaries.set(id, summary);
+    state.update((v) => void (done.length ? (v.done[id] = done) : delete v.done[id]));
+    talks = null;
+    publish({ t: "meetings.changed" });
+    return summary;
+  })().finally(() => pending.delete(id));
+  pending.set(id, p);
+  return p;
 }
 
 async function detail(id: string): Promise<MeetingDetail> {
+  if (isTalkId(id)) return talkDetail(id);
   const notes = await entries();
   const e = notes.find((x) => x.row.id === id);
   if (e) {
@@ -313,6 +461,7 @@ let hermes = runHermes;
 export const _testHermes = (fn: typeof runHermes) => (hermes = fn);
 
 export function summarize(id: string): Promise<MeetingSummary> {
+  if (isTalkId(id)) return summarizeTalk(id);
   const running = pending.get(id);
   if (running) return running;
   const p = (async () => {
@@ -334,8 +483,8 @@ export function summarize(id: string): Promise<MeetingSummary> {
 
 export function meetingRoutes() {
   route("GET", "/api/meetings", async (req) => {
-    if (!cfg()) return { meetings: [], configured: false };
     const area = req.query.get("area") ?? "";
+    if (!cfg()) return { meetings: await meetingsOf(area).catch(() => []), configured: false };
     try {
       return { meetings: await meetingsOf(area), configured: true };
     } catch (e) {
@@ -354,6 +503,7 @@ export function meetingRoutes() {
     state.update((v) => void (v.place[id] = { area, project }));
     list = null;
     comingCache = null;
+    talks = null;
     publish({ t: "meetings.changed" });
     return { ok: true };
   });
@@ -368,8 +518,8 @@ export function meetingRoutes() {
       else cur.add(i);
       v.done[id] = [...cur].sort((x, y) => x - y);
     });
-    const e = list?.entries.find((x) => x.row.id === id);
-    if (e) e.row.summary = summaryState(id, e.vault ?? (await cached(id)));
+    const e = list?.entries.find((x) => x.row.id === id) ?? talks?.entries.find((x) => x.row.id === id);
+    if (e) e.row.summary = summaryState(id, ("vault" in e ? e.vault : null) ?? (await cached(id)));
     publish({ t: "meetings.changed" });
     return { done: state.value.done[id] };
   });

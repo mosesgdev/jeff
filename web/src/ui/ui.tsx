@@ -1,6 +1,7 @@
 // Redesign component set (features.redesign): the Bauteile of design/redesign/jeff-app-mockup.html v16 as
 // React components. Styles in components.css, tokens in tokens.css. Every class is prefixed rd- and lives
 // under the .rd root, so nothing here touches the current app.
+import { noteSpoken } from "../lib/voice.ts";
 import { shortDate } from "../lib/dates.ts";
 import jeffStillLight from "./jeff-still-light.png";
 import jeffStillDark from "./jeff-still-dark.png";
@@ -387,7 +388,7 @@ export function useDictation(onText: (t: string) => void) {
     if (!x) return;
     if (keep) setNote("Schreibt mit …");
     x.stop(keep).then(
-      (t) => (setNote(null), t.trim() && onText(t.trim())),
+      (t) => (setNote(null), noteSpoken(t), t.trim() && onText(t.trim())),
       (e: Error) => setNote(e.message || "Diktieren hat nicht geklappt."),
     );
   };

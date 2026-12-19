@@ -8,9 +8,9 @@ import { cleanPreview } from "../../lib/preview.ts";
 import { countParts, homeGroups, kindOf, totals, type NeedKind } from "../../lib/homeStatus.ts";
 import { HomeGroups } from "./Home.tsx";
 import { NarrowList, type NarrowGroup } from "./NarrowList.tsx";
-import { askSession, waitAnswer, archiveSession, closeSession, deleteSession, harnessLabel as hl, moveSession, reopenSession, setSessionProject, type Session } from "../../lib/sessions.ts";
+import { askSession, waitAnswer, archiveSession, closeSession, deleteSession, harnessLabel as hl, moveSession, reopenSession, setConversation, setSessionProject, type Session } from "../../lib/sessions.ts";
 import { closeProject, createProject, pickable, useDocuments, useProjects, type Project } from "../../lib/projects.ts";
-import { dayLabel, generic, hm, names, shortDay, startMs, titleOf, useMeetings, whenOf, type MeetingRow } from "../../lib/meetings.ts";
+import { dayLabel, generic, hm, isTalk, names, shortDay, startMs, titleOf, useMeetings, whenOf, type MeetingRow } from "../../lib/meetings.ts";
 import { QuickButtons, QuickReply, useQuickAnswer } from "./QuickAnswer.tsx";
 import { AskField, useContextMenu, type CtxItem } from "../ContextMenu.tsx";
 import type { AreaLook } from "../areas.ts";
@@ -73,6 +73,14 @@ export function sessionMenu(s: Session, o: { areas: AreaLook[]; projects?: Proje
     s.archived
       ? { label: "Aus dem Archiv holen", icon: "archive", run: () => void archiveSession(s.id, false).catch(fail) }
       : { label: "Archivieren", icon: "archive", run: () => void archiveSession(s.id).then(() => info(`„${s.title}“ ist archiviert.`)).catch(fail) },
+    // Gespräch mit Jeff (server/meetings/talk.ts): a Hermes session as a meeting to read again; off again here.
+    ...(s.harness === "hermes" && !s.side
+      ? [
+          s.conversation === true || (s.conversation == null && (s.voice ?? 0) > 0)
+            ? { label: "Nicht mehr als Gespräch", icon: "talk" as IconName, run: () => void setConversation(s.id, false).then(() => info("Nicht mehr unter Meetings.")).catch(fail) }
+            : { label: "Als Gespräch speichern", icon: "talk" as IconName, run: () => void setConversation(s.id, true).then(() => info("Gespeichert. Das Gespräch steht unter Meetings.")).catch(fail) },
+        ]
+      : []),
     // With a vault folder the block shows even before the first project: "Ohne Projekt" and "Neues Projekt …".
     ...(o.projects?.length || o.canAdd
       ? [
@@ -670,7 +678,7 @@ export function MeetingLine({ m, on, narrow, onOpen }: { m: MeetingRow; on?: boo
   const sub = generic(m) && m.people.length ? m.title : names(m.people, 3);
   return (
     <button type="button" className={cx("rd-run rd-mrow", on && "on", m.empty && !m.upcoming && "dim")} aria-current={on || undefined} onClick={onOpen} data-tip={narrow && sub ? sub : undefined}>
-      <Icon name="cal" size={13} />
+      <Icon name={isTalk(m) ? "talk" : "cal"} size={13} />
       <span className={"rd-tr" + (narrow ? " rd-sp" : "")} style={narrow ? undefined : { flex: "0 1 auto", maxWidth: "60%" }}>
         {titleOf(m)}
       </span>

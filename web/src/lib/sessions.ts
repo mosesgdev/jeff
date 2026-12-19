@@ -3,6 +3,7 @@ import { useSyncExternalStore } from "react";
 import { get, post } from "./api.ts";
 import { onLive } from "./live.ts";
 import { setSessionNamer } from "./preview.ts";
+import { spoken } from "./voice.ts";
 
 /** See server/sessions/types.ts: replied = Jeff answered and waits for Alex; done = closed. */
 export type SessionState = "idle" | "running" | "waiting" | "replied" | "done" | "failed";
@@ -45,6 +46,9 @@ export type Session = {
   project?: string | null;
   /** The meeting it was started from. */
   meeting?: string | null;
+  /** Messages Alex spoke, and "Als Gespräch speichern" (true/false; missing = by voice). server/meetings/talk.ts */
+  voice?: number;
+  conversation?: boolean | null;
   createdAt: number;
   updatedAt: number;
 };
@@ -97,7 +101,7 @@ export function useSessions() {
 
 /** titleSource: "user" for a title Alex typed (kept for good), "derived" for a placeholder from the prompt
  *  (the server names the session with a model). Without it the server tells by whether it is the prompt's start. */
-export const startSession = (s: { project?: string | null; meeting?: string | null; area: string | null; title: string; titleSource?: "derived" | "user"; prompt: string; item?: string | null; harness?: string; scratch?: boolean; thread?: { community: string; channel: string; root: string } | null }) => post<Session>("/api/sessions/start", s).then((x) => (upsert(x), x));
+export const startSession = (s: { project?: string | null; meeting?: string | null; area: string | null; title: string; titleSource?: "derived" | "user"; prompt: string; item?: string | null; harness?: string; scratch?: boolean; thread?: { community: string; channel: string; root: string } | null }) => post<Session>("/api/sessions/start", { ...s, ...(spoken(s.prompt) ? { voice: true } : {}) }).then((x) => (upsert(x), x));
 const act = (id: string, what: string, body?: unknown) => post<Session>(`/api/sessions/${encodeURIComponent(id)}/${what}`, body);
 export const renameSession = (id: string, title: string) => act(id, "title", { title }).then(upsert);
 export const reopenSession = (id: string) => act(id, "reopen").then(upsert);
@@ -112,8 +116,10 @@ export const closeSession = (id: string) => act(id, "close").then(upsert);
 export const markSeen = (id: string) => act(id, "seen").then(upsert);
 /** Putting a session's Eingang card away: closes it only when Jeff's last answer asks nothing. */
 export const stopSession = (id: string) => post(`/api/sessions/${encodeURIComponent(id)}/stop`);
-export const sendToSession = (id: string, text: string, files?: { name: string; path: string; size?: number }[]) => post(`/api/sessions/${encodeURIComponent(id)}/send`, { text, ...(files?.length ? { files } : {}) });
-export const answerSession = (id: string, answer: { choice?: "once" | "session" | "always" | "deny"; text?: string }) => post(`/api/sessions/${encodeURIComponent(id)}/answer`, answer);
+export const sendToSession = (id: string, text: string, files?: { name: string; path: string; size?: number }[]) => post(`/api/sessions/${encodeURIComponent(id)}/send`, { text, ...(files?.length ? { files } : {}), ...(spoken(text) ? { voice: true } : {}) });
+export const answerSession = (id: string, answer: { choice?: "once" | "session" | "always" | "deny"; text?: string }) => post(`/api/sessions/${encodeURIComponent(id)}/answer`, { ...answer, ...(answer.text && spoken(answer.text) ? { voice: true } : {}) });
+/** "Als Gespräch speichern" (true), never one (false), or back to by voice (null). */
+export const setConversation = (id: string, on: boolean | null) => act(id, "conversation", { on }).then(upsert);
 export const setSessionParent = (id: string, parent: string | null) => post<Session>(`/api/sessions/${encodeURIComponent(id)}/parent`, { parent }).then(upsert);
 export const linkSession = (id: string, item: string | null) => post<Session>(`/api/sessions/${encodeURIComponent(id)}/link`, { item }).then(upsert);
 /** /btw (side, with the question) and /branch (a full copy) from a session's composer. The original session
