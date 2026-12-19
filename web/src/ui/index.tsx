@@ -40,8 +40,10 @@ import { WorkCard } from "./fokus/WorkCard.tsx";
 import { bgSource, guardOf, loadLooks, lookOf, SOLID_VEIL, useLookState } from "./look.ts";
 import type { BuzzFocus, MailFocus, View, WaFocus } from "./nav.ts";
 import { Rail as RailView } from "./Rail.tsx";
-import { Dot, JeffAvatar, Logo, QuoteLayer, Tooltips, type JeffMode } from "./ui.tsx";
-import { Bereich as BereichView } from "./views/Bereich.tsx";
+import { Dot, Icon, JeffAvatar, Logo, QuoteLayer, Tooltips, type JeffMode } from "./ui.tsx";
+import { Bereich as BereichView, activeTip, sessionMenu } from "./views/Bereich.tsx";
+import { SessionTree } from "./views/SessionTree.tsx";
+import { useContextMenu } from "./ContextMenu.tsx";
 import { BrowserPage, useBrowserAgent } from "./views/Browser.tsx";
 import { SessionView } from "./views/Session.tsx";
 import { openBtwOf } from "./views/SessionPane.tsx";
@@ -515,6 +517,28 @@ function Frame({ ws }: { ws: JeffConfig }) {
   ) : paneId ? (
     <SessionView all={sessions} onSession={toSession} key={paneId} id={paneId} known={session} areas={areas} menuAreas={[jeffArea, ...areas]} onBuzz={openThreadInBuzz} onJump={jump} agent={ws.agent.name} origin={originOf(paneId)} onArea={(id) => setView(`bereich:${id}`)} onOrigin={() => setView("eingang")} onClose={() => setView(base)} backTo={base === "jeff" ? jeffArea : area} />
   ) : null;
+  // With something open beside it, the list is the one session tree (DESIGN.md "Hierarchie"): the same on every
+  // way in and after every switch, kept mounted across Bereiche (one key), so its held order stays.
+  const treeMenu = useContextMenu();
+  const openInTree = (id: string) => {
+    const k = sessions.find((x) => x.id === id);
+    if (k?.side && k.parent && sessions.some((x) => x.id === k.parent)) return openBtwOf(k.parent, k.id), toSession(k.parent);
+    toSession(id);
+  };
+  const tree = (
+    <div key="tree" className="rd-pad rd-narrow st-pad">
+      <div className="st-top">
+        <span className="st-top-t">Sessions</span>
+        <button type="button" className="st-new" onClick={() => setView(base)} data-tip="Neue Session (im Bereich)" aria-label="Neue Session">
+          <Icon name="plus" size={14} />
+        </button>
+      </div>
+      <div className="rd-bscroll nl-scroll">
+        <SessionTree all={sessions} areas={areas} open={paneId} onOpen={openInTree} onMenu={(e, s) => treeMenu.show(e, sessionMenu(s, { areas: [jeffArea, ...areas], onOpen: () => openInTree(s.id) }))} tip={activeTip} />
+      </div>
+      {treeMenu.node}
+    </div>
+  );
   // Beside Jeff and a Bereich (no session open): the context column. With a session open, the session has its own.
   const inArea = (a: AreaLook) => (
     <div className={"rd-withside" + (pane ? "" : " side")}>
@@ -522,7 +546,7 @@ function Frame({ ws }: { ws: JeffConfig }) {
       pane={pane}
       onClose={() => setView(base)}
       list={
-        <Bereich
+        pane ? tree : <Bereich
           key={a.id}
           area={a}
           areas={[jeffArea, ...areas]}

@@ -163,17 +163,24 @@ counts end on one edge. Termine and Meetings have a date column (mono, tabular: 
 Bereich's project groups hold session rows only (count, dot and order too); the "Meetings" card shows five rows, a
 series as one row, then "Alle Meetings".
 
-**Sessionliste schmal (beside an open session, `.rd-split-l`, `views/NarrowList.tsx`; Alex, 15 Dec, replaces the
-two-line titles of the morning).** The same order and status logic as Jeff's main view (`lib/homeStatus.ts`), dense:
-groups with a small head (12px/600 `--ink3`): Bereiche on Jeff's page, projects in a Bereich; waiting first, then by
-activity. In a group: braucht dich → läuft → neu → gesehen. **Every row one line**, 32px, CSS ellipsis "…", the full title and
-"Zuletzt aktiv …" in its tooltip. At the end only a mark, no words: blue dot = braucht dich (Frage, Freigabe,
-Blockiert, a waiting child), turning ring = läuft, small grey dot = neu, no mark for an opened one (gesehen). Children: only waiting or running ones show,
-indented, 13px `--ink2`; finished ones fold into "+N" at their parent (a click unfolds, "−" folds). The open session
-always shows, with all its children. Done sessions (Erledigt, archived, a week old) are not in the list: one line "N erledigt" at
-the end unfolds them. Opening alone never moves a session there. Selected row `--sel`, radius 8. The list is never narrower than `--list-min` (280px) and its end
-keeps the composer's height free (`--comp-h`). The iPhone has no such list (no split view: a session takes the
-whole screen). The wide list keeps its columns ("One right edge" below).
+**Hierarchie (Alex, 19 Dec; replaces "Sessionliste schmal" of 15 Dec).** Four levels, each with its own mark, the same
+on the web and the iPhone:
+
+| Level | Mark | Behaviour |
+| --- | --- | --- |
+| Bereich | Logo or colour swatch and name (13.5px/600); a 2px line in the Bereich colour (45%) holds the whole block. | Always every Bereich, in config order (as the rail). Folded only by Alex. When the open session is out of sight, its Bereich's head is tinted. |
+| Projekt | A folder in the project's own colour (`lib/projectColor.ts`: FNV-1a of the id over 8 muted hues; iPhone `T.projectColor`) and its name (12.5px/600). The same colour on the wide Bereich page (folder and tree line). | Only projects with open sessions, newest activity first, then "Ohne Projekt". A Bereich without projects shows its sessions right under it. |
+| Session | One line, 32px, title 13.5px/500 (600 when it needs Alex), CSS ellipsis; full title and "Zuletzt aktiv" in the tooltip. | Opening changes only the highlight (`--sel`): nothing unfolds, moves in or out because it is open. |
+| Unter-Session | Indented under its parent with a tree line (1.5px `--ink4`, rounded elbow), a runner badge (`T3` / `Hermes`, mono 10px), 13px `--ink2`. | Waiting and running ones always show; finished ones fold into "+N" that only Alex unfolds. The same on the wide Bereich page and Jeff's page. |
+| Status | Icon and word, never colour alone: Frage / Freigabe / Braucht dich (blue dot), Blockiert (red), läuft (ring), neu (grey dot). | An opened answer shows nothing. |
+
+**Session tree (beside an open session, `.rd-split-l`, `views/SessionTree.tsx`).** One tree, the same on every way in
+(a Bereich, Jeff's page, the Eingang, a notice) and after every switch: it stays mounted across Bereiche, its order
+holds while the split view is open (`lib/stableOrder.ts`), a new session comes in at the top of its group. Head:
+"Sessions" and a "+" to the Bereich page (where the composer is). Done sessions are one line "N erledigt" per Bereich.
+A session opened from elsewhere whose row is out of sight scrolls into view; a row in sight never moves the list.
+The UX-Rundgang (`pnpm ux-tour`, after every deploy) checks it: same structure after every switch, no sideways
+scroll, every Unter-Session under its parent.
 
 **Sessionliste: Ordnung (web `lib/sessionOrder.ts`, iPhone `HomeStatus.lastActive`; Alex, 15 Dec).** A session's
 activity is when its agent last did something (`activeAt`), else when its state changed (`stateAt`), never a sync's

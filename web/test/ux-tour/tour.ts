@@ -96,7 +96,7 @@ const sideSnap = (page: Page) =>
     const out: string[] = [];
     for (const el of root.querySelectorAll<HTMLElement>("[data-side-head], .rd-h1, .nl-h, .nl-row, .nl-done, [data-side-row]")) {
       if (el.matches(".nl-row, [data-side-row]")) out.push(`${el.matches(".kid, [data-kid]") ? "K" : "R"}:${el.dataset.id}`);
-      else out.push(`H:${(el.textContent ?? "").replace(/\d+/g, "#").trim()}`);
+      else out.push(`H:${el.dataset.sideHead ?? (el.textContent ?? "").replace(/\d+/g, "#").trim()}`);
     }
     return out;
   });
@@ -256,7 +256,7 @@ async function run() {
           if (i === 0) {
             // and one switch by a click in the side list itself
             const other = await page.evaluate(() => {
-              const r = [...document.querySelectorAll<HTMLElement>(".rd-split-l .nl-row:not(.on):not(.kid), .rd-split-l [data-side-row]:not([aria-current]):not([data-kid])")][2];
+              const r = [...document.querySelectorAll<HTMLElement>(".rd-split-l .nl-row:not(.on):not(.kid), .rd-split-l [data-side-row]:not(.on):not([data-kid])")][2];
               return r?.dataset.id ?? null;
             });
             if (other) {

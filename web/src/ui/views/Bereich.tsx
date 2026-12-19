@@ -20,6 +20,7 @@ import { startSession } from "../data.ts";
 import { info } from "../eingang/store.ts";
 import { type IconName, Button, Composer, Dot, Field, Icon, IconButton, Logo, Menu, MenuItem, RowMark, StatusLabel, Swatch, Toast, cx } from "../ui.tsx";
 import { activeOf, btwTitle, byActivity, lastActive } from "../../lib/sessionOrder.ts";
+import { projectColor } from "../../lib/projectColor.ts";
 import { useHeldOrder, useHover } from "../../lib/stableOrder.ts";
 
 export const harnessLabel = (s: Session) => hl(s.harness);
@@ -43,7 +44,7 @@ export function since(ms: number, now = Date.now()) {
 }
 const fullTime = (ms: number) => FULL.format(ms);
 /** The narrow list has no time column: the title's tooltip says it ("Zuletzt aktiv vor 4 Min · Di., 15. Dez., 10:12"). */
-const activeTip = (title: string, ms: number) => {
+export const activeTip = (title: string, ms: number) => {
   const w = since(ms);
   return `${title}\nZuletzt aktiv ${w === "jetzt" ? "gerade eben" : w.endsWith("Min") ? `vor ${w}` : w} · ${fullTime(ms)}`;
 };
@@ -352,7 +353,7 @@ export function Bereich({ area, areas, sessions, agent, fromEingang, onSession, 
   })();
   const row = (s: Session, compact = narrow) => (
           <Fragment key={s.id}>
-          <button type="button" className={"rd-run" + (s.id === open ? " on" : "")} aria-current={s.id === open || undefined} onClick={() => onSession(s.id)} onContextMenu={(e) => ctx.show(e, menu(s))} title={compact ? activeTip([s.title, s.where && `${isT3(s) ? "T3" : "Hermes"} · ${s.where}`].filter(Boolean).join("\n"), lastOf(s)) : undefined}>
+          <button type="button" data-id={s.id} className={"rd-run" + (s.id === open ? " on" : "")} aria-current={s.id === open || undefined} onClick={() => onSession(s.id)} onContextMenu={(e) => ctx.show(e, menu(s))} title={compact ? activeTip([s.title, s.where && `${isT3(s) ? "T3" : "Hermes"} · ${s.where}`].filter(Boolean).join("\n"), lastOf(s)) : undefined}>
             {btwTitle(s).btw && <span className="rd-btw-tag">btw</span>}
             {compact ? (
               <span className="rd-t2">{btwTitle(s).title}</span>
@@ -394,7 +395,7 @@ export function Bereich({ area, areas, sessions, agent, fromEingang, onSession, 
     const opened = isOpen(g);
     const sesList = narrow ? g.sessions : g.sessions.filter((s) => !waits(s));
     return (
-      <div key={gkey(g)} className={cx("rd-pgroup", !!g.closed && "closed")}>
+      <div key={gkey(g)} className={cx("rd-pgroup", !!g.closed && "closed")} style={g.id ? ({ "--p": projectColor(g.id) } as React.CSSProperties) : undefined}>
         <div className="rd-pg-h" onContextMenu={(e) => { const p = projectById(g.id); if (p) ctx.show(e, projectMenu(p)); }}>
           <button type="button" className="rd-pg-fold" onClick={() => toggle(g)} aria-expanded={opened} aria-label={opened ? `${g.name} zuklappen` : `${g.name} aufklappen`}>
             <Icon name={opened ? "down" : "right"} size={12} />
@@ -845,14 +846,15 @@ function Kids({ kids, open, narrow, onOpen, onMenu }: { kids: Session[]; open?: 
       {kids.map((k) => {
         const t = btwTitle(k);
         return (
-        <button key={k.id} type="button" className={"rd-run rd-kid" + (k.id === open ? " on" : "")} aria-current={k.id === open || undefined} onClick={() => onOpen(k.id)} onContextMenu={(e) => onMenu(e, k)} title={narrow ? activeTip(t.title, activeOf(k)) : undefined}>
+        <button key={k.id} type="button" data-id={k.id} className={"rd-run rd-kid" + (k.id === open ? " on" : "")} aria-current={k.id === open || undefined} onClick={() => onOpen(k.id)} onContextMenu={(e) => onMenu(e, k)} title={narrow ? activeTip(t.title, activeOf(k)) : undefined}>
           <span className="rd-kidline" aria-hidden />
+          <span className={"st-run " + (isT3(k) ? "t3" : "hermes")}>{isT3(k) ? "T3" : "Hermes"}</span>
           {t.btw && <span className="rd-btw-tag">btw</span>}
           {narrow ? <span className="rd-t2">{t.title}</span> : <span className="rd-tr" style={{ flex: "0 1 auto", maxWidth: "60%" }} title={t.title}>{t.title}</span>}
           {!narrow && <span className="rd-tr rd-sp rd-i3" style={{ fontSize: 12.5 }}>
             {k.note ?? ""}
           </span>}
-          {!narrow && <span className="rd-t3slot">{isT3(k) && <span className="rd-t3b">T3</span>}</span>}
+          {!narrow && <span className="rd-t3slot" />}
           {narrow ? (
             <RowMark state={k.state} />
           ) : (

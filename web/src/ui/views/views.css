@@ -3198,3 +3198,336 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
 .rd .rd-pane.is-btw .rd-cpybar {
   opacity: 1;
 }
+
+/* ---------- Session tree beside an open session (SessionTree.tsx, DESIGN.md "Hierarchie", Alex 19 Dec) ----------
+   Bereich → Projekt → Session → Unter-Session, each with its own mark; the same tree on every way in. */
+.rd .st-pad {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.rd .st-top {
+  display: flex;
+  align-items: center;
+  height: 32px;
+  padding: 0 2px 0 8px;
+}
+.rd .st-top-t {
+  flex: 1;
+  font: 600 var(--t-ui) / 1 var(--f-ui);
+  color: var(--ink);
+  letter-spacing: -0.005em;
+}
+.rd .st-new {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: var(--r-ctl);
+  color: var(--ink2);
+  transition: background-color var(--d1) var(--ease), scale var(--d1) var(--ease);
+}
+.rd .st-new:hover {
+  background: var(--hover);
+  color: var(--ink);
+}
+.rd .st-new:active {
+  scale: 0.96;
+}
+.rd .st {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 6px;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+/* Bereich: its swatch and name; a thin line in its colour holds the whole block together */
+.rd .st-a {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+}
+.rd .st-ab {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-left: 15px;
+  padding-left: 6px;
+  border-left: 2px solid color-mix(in oklab, var(--a) 45%, transparent);
+}
+.rd .st-ah {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 32px;
+  padding: 0 8px;
+  border-radius: var(--r-ctl);
+  text-align: left;
+  color: var(--ink);
+  transition: background-color var(--d1) var(--ease);
+}
+.rd .st-ah:hover {
+  background: var(--hover);
+}
+.rd .st-a.here > .st-ah {
+  background: color-mix(in oklab, var(--a) 12%, transparent);
+}
+.rd .st-sw {
+  width: 12px;
+  height: 12px;
+  border-radius: 4px;
+  background: var(--a);
+  flex: none;
+  margin: 2px;
+}
+.rd .st-an {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font: 600 13.5px/18px var(--f-ui);
+}
+.rd .st-ac {
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: var(--r-full);
+  font: 600 11px/18px var(--f-ui);
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  color: #fff;
+  background: var(--blue);
+}
+.rd .st-chev {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 16px;
+  color: var(--ink3);
+}
+/* Projekt: a folder in the project's own colour and its name, a small head above its sessions */
+.rd .st-p {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.rd .st-p + .st-p {
+  margin-top: 6px;
+}
+.rd .st-ph {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 26px;
+  padding: 0 8px 0 6px;
+  font: 600 12.5px/16px var(--f-ui);
+  color: var(--ink);
+}
+.rd .st-ph > svg {
+  flex: none;
+  color: var(--p, var(--ink3));
+}
+.rd .st-pi {
+  flex: none;
+  width: 14px;
+}
+.rd .st-pn {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+/* Session: one line; status at the end as icon and word */
+.rd .st-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 6px 0 0;
+  border-radius: var(--r-ctl);
+  transition: background-color var(--d1) var(--ease);
+}
+.rd .st-row:hover {
+  background: var(--hover);
+}
+.rd .st-row.on {
+  background: var(--sel);
+}
+.rd .st-row.has-open::before {
+  content: "";
+  position: absolute;
+  left: -8px;
+  top: 9px;
+  bottom: 9px;
+  width: 2px;
+  border-radius: 1px;
+  background: var(--ink3);
+}
+.rd .st-main {
+  flex: 1;
+  min-width: 0;
+  align-self: stretch;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding-left: 8px;
+  border-radius: inherit;
+  text-align: left;
+  color: var(--ink);
+}
+.rd .st-main:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+.rd .st-t {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font: 500 13.5px/18px var(--f-ui);
+}
+.rd .st-row.w .st-t {
+  font-weight: 600;
+}
+/* Unter-Session: indented with a tree line from its parent, runner badge, smaller and quieter */
+.rd .st-row.kid {
+  height: 30px;
+}
+.rd .st-row.kid .st-main {
+  padding-left: 30px;
+}
+.rd .st-line {
+  position: absolute;
+  left: 16px;
+  top: -2px;
+  width: 9px;
+  height: calc(50% + 2px);
+  border-left: 1.5px solid var(--ink4);
+  border-bottom: 1.5px solid var(--ink4);
+  border-bottom-left-radius: 5px;
+}
+.rd .st-row.kid:not(.last) .st-line::after {
+  content: "";
+  position: absolute;
+  left: -1.5px;
+  top: 100%;
+  height: 17px;
+  border-left: 1.5px solid var(--ink4);
+}
+.rd .st-row.kid .st-t {
+  font: 400 13px/18px var(--f-ui);
+  color: var(--ink2);
+}
+.rd .st-run {
+  flex: none;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 4px;
+  font: 500 10px/16px var(--f-mono);
+  color: var(--ink2);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.rd .st-run.t3 {
+  color: var(--ink);
+}
+/* Status: icon + word (never colour alone) */
+.rd .st-s {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  font: 500 11.5px/16px var(--f-ui);
+  color: var(--ink2);
+  white-space: nowrap;
+}
+.rd .st-s i {
+  display: block;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+}
+.rd .st-s.need {
+  color: var(--blue);
+}
+.rd .st-s.need i {
+  background: var(--blue);
+}
+.rd .st-s.need.blockiert {
+  color: var(--red);
+}
+.rd .st-s.need.blockiert i {
+  background: var(--red);
+}
+.rd .st-s.neu i {
+  width: 6px;
+  height: 6px;
+  background: var(--ink3);
+}
+.rd .st-s.run .rd-spin {
+  color: inherit;
+}
+.rd .st-fold {
+  flex: none;
+  min-width: 26px;
+  height: 22px;
+  padding: 0 5px;
+  border-radius: 6px;
+  font: 500 11px/22px var(--f-ui);
+  font-variant-numeric: tabular-nums;
+  color: var(--ink2);
+  background: var(--soft);
+  transition: background-color var(--d1) var(--ease);
+}
+.rd .st-fold:hover {
+  background: var(--sel);
+  color: var(--ink);
+}
+.rd .st-done {
+  align-self: flex-start;
+  height: 26px;
+  margin-top: 2px;
+  padding: 0 8px;
+  border-radius: var(--r-ctl);
+  font-size: 12px;
+  color: var(--ink3);
+  font-variant-numeric: tabular-nums;
+  transition: background-color var(--d1) var(--ease);
+}
+.rd .st-done:hover {
+  background: var(--hover);
+  color: var(--ink2);
+}
+.rd .st-e {
+  padding: 4px 8px;
+  font-size: 12.5px;
+  color: var(--ink3);
+}
+/* The same marks on the wide lists (Bereich, Jeff's page): a project's folder and tree line in its colour; every
+   Unter-Session with its runner badge and a clear tree line (DESIGN.md "Hierarchie"). */
+.rd .rd-pgroup[style*="--p"] .rd-pg-name > svg {
+  color: var(--p);
+}
+.rd .rd-pgroup[style*="--p"] > .rd-pg-b {
+  border-left-color: color-mix(in oklab, var(--p) 45%, transparent);
+}
+.rd .rd-kidline {
+  border-left-width: 1.5px;
+  border-bottom-width: 1.5px;
+  border-color: var(--ink4);
+}
+.rd .rd-run.rd-kid .st-run,
+.rd .jh-kid .st-run {
+  margin-right: -2px;
+}
+.rd .jh-row.jh-kid {
+  position: relative;
+}
+.rd .jh-kid .rd-kidline {
+  left: 30px;
+}
