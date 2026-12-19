@@ -236,10 +236,11 @@ struct HomeRowView: View {
   var body: some View {
     HStack(spacing: 10) {
       if kid {
-        Text("T3").font(.system(size: 10, weight: .semibold, design: .monospaced)).foregroundStyle(T.ink2)
+        // An Unter-Session: tree line from its parent and the runner badge, T3 or Hermes (DESIGN.md "Hierarchie").
+        TreeLine().padding(.top, -14)
+        Text(session.isT3 ? "T3" : "Hermes").font(.system(size: 10, weight: .semibold, design: .monospaced)).foregroundStyle(session.isT3 ? T.ink : T.ink2)
           .padding(.horizontal, 4).padding(.vertical, 1)
           .background(T.chip, in: RoundedRectangle(cornerRadius: 4, style: .continuous))
-          .opacity(session.isT3 ? 1 : 0)
       }
       let named = HomeStatus.btwTitle(session)
       if named.btw { BtwTag(text: "btw") }

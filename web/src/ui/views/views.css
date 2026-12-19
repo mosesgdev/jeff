@@ -3376,7 +3376,8 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
   align-items: center;
   height: 30px;
   padding-right: 4px;
-  border-radius: 8px;
+  /* concentric with the card: 12px outside, 3px padding */
+  border-radius: 9px;
   transition: background-color var(--d1) var(--ease);
 }
 .rd .st-row:hover {
@@ -3569,7 +3570,8 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
 /* the content sits in an inset, rounded panel beside the tree */
 .rd .rd-split.open.with-tree > .rd-split-r {
   margin: 8px 8px 8px 0;
-  border-radius: 14px;
+  /* concentric with the sheet: 20px outside, 8px gap */
+  border-radius: 12px;
   background: var(--stage);
   box-shadow: inset 0 0 0 1px var(--line);
   overflow: hidden;
@@ -3600,4 +3602,62 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
 }
 .rd .jh-kid .rd-kidline {
   left: 30px;
+}
+
+/* Polish (make-interfaces-feel-better, 19 Dec) */
+.rd .st-ai img {
+  outline: 1px solid rgba(0, 0, 0, 0.1);
+  outline-offset: -1px;
+}
+.rd.dark .st-ai img {
+  outline-color: rgba(255, 255, 255, 0.1);
+}
+.rd :is(.st-act, .st-new, .st-fold) {
+  position: relative;
+  transition-property: opacity, background-color, color, scale;
+  transition-duration: var(--d1);
+  transition-timing-function: var(--ease);
+}
+.rd :is(.st-act, .st-new, .st-fold):active {
+  scale: 0.96;
+}
+/* hit area 40px wide without growing the row; never past the row's own height */
+.rd :is(.st-act, .st-new, .st-fold)::after {
+  content: "";
+  position: absolute;
+  inset: -3px -8px;
+}
+/* a status change cross-fades its glyph (scale 0.25 → 1, blur 4px → 0), never on the first paint */
+.rd .st[data-ready] .st-g > * {
+  animation: st-icon 0.3s cubic-bezier(0.2, 0, 0, 1);
+}
+@keyframes st-icon {
+  from {
+    opacity: 0;
+    scale: 0.25;
+    filter: blur(4px);
+  }
+}
+/* a project opening: its sessions come in split and staggered, a small rise */
+.rd .st[data-ready] .st-ss > .st-row {
+  animation: st-rise 0.24s cubic-bezier(0.2, 0, 0, 1) backwards;
+}
+.rd .st[data-ready] .st-ss > .st-row:nth-child(2) { animation-delay: 40ms; }
+.rd .st[data-ready] .st-ss > .st-row:nth-child(3) { animation-delay: 80ms; }
+.rd .st[data-ready] .st-ss > .st-row:nth-child(4) { animation-delay: 120ms; }
+.rd .st[data-ready] .st-ss > .st-row:nth-child(n + 5) { animation-delay: 160ms; }
+@keyframes st-rise {
+  from {
+    opacity: 0;
+    translate: 0 4px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .rd .st[data-ready] :is(.st-g > *, .st-ss > .st-row) {
+    animation: none;
+  }
+}
+.rd .st-row:hover .st-act,
+.rd .st-row .st-act:focus-visible {
+  overflow: visible;
 }

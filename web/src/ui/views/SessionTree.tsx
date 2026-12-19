@@ -27,7 +27,7 @@ function Glyph({ kind }: { kind: HomeKind }) {
   const label = kind.k === "neu" ? "neu" : kind.k === "run" ? "läuft" : kind.k === "need" ? wordOf(kind) : "";
   return (
     <span className={"st-g " + kind.k + (kind.k === "need" ? " " + kind.need : "")} role={label ? "img" : undefined} aria-label={label || undefined}>
-      {kind.k === "run" ? <Spinner size={10} /> : <i aria-hidden />}
+      {kind.k === "run" ? <Spinner key="run" size={10} /> : <i key={kind.k} aria-hidden />}
     </span>
   );
 }
@@ -65,6 +65,9 @@ export function SessionTree({ all, areas, scope, open, onOpen, onMenu, onNew, ti
   const blocks = scope ? areas.filter((a) => a.id === scope) : [...areas.filter((a) => a.id), { id: "", name: "Ohne Bereich", color: "#8a8f98", ground: "", groundDark: "" } as AreaLook];
   // A session opened from elsewhere whose row is out of sight scrolls into view; a row in sight never moves the list.
   const nav = useRef<HTMLElement>(null);
+  // Motion only for changes after the first paint (no entrance on load): status swaps, a project opening.
+  const [ready, setReady] = useState(false);
+  useEffect(() => void requestAnimationFrame(() => setReady(true)), []);
   useEffect(() => {
     const box = nav.current?.closest(".nl-scroll");
     const el = nav.current?.querySelector<HTMLElement>(".st-row.on, .st-row.has-open, .st-card");
@@ -118,7 +121,7 @@ export function SessionTree({ all, areas, scope, open, onOpen, onMenu, onNew, ti
   };
 
   return (
-    <nav ref={nav} className="st" aria-label="Sessions" data-side>
+    <nav ref={nav} className="st" aria-label="Sessions" data-side data-ready={ready ? "" : undefined}>
       {blocks.map((a) => {
         const key = a.id || "-";
         const mine = live(top.filter((s) => areaOf(s) === a.id));

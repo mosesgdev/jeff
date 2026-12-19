@@ -155,6 +155,8 @@ struct SessionRow: View {
   var showPreview = true
   /// The project chip (off where the list already is the project).
   var showProject = true
+  /// An Unter-Session: the runner badge (T3 / Hermes) in front of the title (DESIGN.md "Hierarchie").
+  var runner = false
   var body: some View {
     let area = store.area(session.area)
     let project = showProject ? store.project(session.area, session.project)?.name : nil
@@ -162,7 +164,7 @@ struct SessionRow: View {
     let line = showPreview ? (session.preview.flatMap { $0.isEmpty ? nil : oneLine($0, 120) }) : nil
     let meta = [place, session.isT3 ? "T3" : nil, shortTime(Date(timeIntervalSince1970: HomeStatus.activeOf(session) / 1000))].compactMap { $0 }.joined(separator: " · ")
     let named = HomeStatus.btwTitle(session)
-    PlainRow(title: named.title, subtitle: line ?? meta, strong: session.needsYou || session.state == .running, tag: project, badge: named.btw ? "btw" : nil) {
+    PlainRow(title: named.title, subtitle: line ?? meta, strong: session.needsYou || session.state == .running, tag: project, badge: named.btw ? "btw" : runner ? (session.isT3 ? "T3" : "Hermes") : nil) {
       Group { if session.isT3 { T3Logo(size: 22) } else { JeffFace(size: 26) } }
         .accessibilityLabel(session.isT3 ? "T3 Code" : "Jeff")
     } trailing: {
