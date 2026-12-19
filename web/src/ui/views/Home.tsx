@@ -36,7 +36,7 @@ function Row({ r, open, onOpen, onMenu }: { r: HomeRow; open?: string | null; on
   const { s, kind } = r;
   return (
     <Fragment>
-      <button type="button" className={"jh-row" + (kind.k === "need" ? " w" : kind.k === "seen" ? " seen" : "") + (s.id === open ? " on" : "")} aria-current={s.id === open || undefined} onClick={() => onOpen(s.id)} onContextMenu={(e) => onMenu(e, s)}>
+      <button type="button" data-id={s.id} className={"jh-row" + (kind.k === "need" ? " w" : kind.k === "seen" ? " seen" : "") + (s.id === open ? " on" : "")} aria-current={s.id === open || undefined} onClick={() => onOpen(s.id)} onContextMenu={(e) => onMenu(e, s)}>
         <Clip className="jh-t" title={s.title} text={s.title} />
         <HomeStatus kind={kind} />
         <Time ms={activeOf(s)} />
@@ -48,8 +48,9 @@ function Row({ r, open, onOpen, onMenu }: { r: HomeRow; open?: string | null; on
         // Narrow card: only the first part ("PR #1990"); narrower still the meta goes (CSS container query).
         const short = meta.split(" · ")[0];
         return (
-          <button key={k.id} type="button" className={"jh-row jh-kid" + (k.id === open ? " on" : "")} aria-current={k.id === open || undefined} onClick={() => onOpen(k.id)} onContextMenu={(e) => onMenu(e, k)}>
-            {isT3(k) && <span className="jh-t3">T3</span>}
+          <button key={k.id} type="button" data-id={k.id} className={"jh-row jh-kid" + (k.id === open ? " on" : "")} aria-current={k.id === open || undefined} onClick={() => onOpen(k.id)} onContextMenu={(e) => onMenu(e, k)}>
+            <span className="rd-kidline" aria-hidden />
+            <span className={"st-run " + (isT3(k) ? "t3" : "hermes")}>{isT3(k) ? "T3" : "Hermes"}</span>
             {t.btw && <span className="rd-btw-tag">btw</span>}
             <span className="jh-t" title={t.title}>
               {t.title}

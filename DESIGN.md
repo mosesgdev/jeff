@@ -166,19 +166,37 @@ series as one row, then "Alle Meetings".
 **Eingeklappte Leiste ist die Hauptansicht (Alex, 19 Dec, gilt dauerhaft).** Alex never uses the open rail (200px);
 the collapsed rail (64px icons) is how Jeff looks. Every design, mockup and screenshot starts from the collapsed rail,
 and in that form hierarchy, Unter-Sessions, status and open decisions must read cleanly. The UX-Rundgang runs every
-width and theme with the collapsed rail and adds one run with the open rail.
+width and theme with the collapsed rail and adds one run with the open rail. The rail's dot follows the same rule
+as the session tree: blue only for "braucht dich" (`ownKind` need), a ring for "läuft".
 
-**Sessionliste schmal (beside an open session, `.rd-split-l`, `views/NarrowList.tsx`; Alex, 15 Dec, replaces the
-two-line titles of the morning).** The same order and status logic as Jeff's main view (`lib/homeStatus.ts`), dense:
-groups with a small head (12px/600 `--ink3`): Bereiche on Jeff's page, projects in a Bereich; waiting first, then by
-activity. In a group: braucht dich → läuft → neu → gesehen. **Every row one line**, 32px, CSS ellipsis "…", the full title and
-"Zuletzt aktiv …" in its tooltip. At the end only a mark, no words: blue dot = braucht dich (Frage, Freigabe,
-Blockiert, a waiting child), turning ring = läuft, small grey dot = neu, no mark for an opened one (gesehen). Children: only waiting or running ones show,
-indented, 13px `--ink2`; finished ones fold into "+N" at their parent (a click unfolds, "−" folds). The open session
-always shows, with all its children. Done sessions (Erledigt, archived, a week old) are not in the list: one line "N erledigt" at
-the end unfolds them. Opening alone never moves a session there. Selected row `--sel`, radius 8. The list is never narrower than `--list-min` (280px) and its end
-keeps the composer's height free (`--comp-h`). The iPhone has no such list (no split view: a session takes the
-whole screen). The wide list keeps its columns ("One right edge" below).
+**Hierarchie (Alex, 19 Dec, after Monocode v2; replaces "Sessionliste schmal" of 15 Dec).** Bereich → Projekt →
+Session → Unter-Session, the same on the web and the iPhone:
+
+| Level | Mark | Behaviour |
+| --- | --- | --- |
+| Bereich | In a Bereich the list is that Bereich only (Alex, 19 Dec: in the immoautomation channel the other channels have no business there): its name heads the list, its projects are the lines; the rail switches Bereiche. On Jeff's own page (no Bereich) every Bereich is one line (logo as app icon, name 14px/500) in config order, and only the Bereich of the open session is open, as the card. | A folded line shows what waits inside: a blue count for "braucht dich", else a ring when something runs. |
+| Projekt | One line, 32px: a coloured app icon (20px, radius 6) with the project's initial in white, colour from `lib/projectColor.ts` (FNV-1a of the id over 8 muted hues; iPhone `T.projectColor`), name 13.5px. The same colour on the wide Bereich page (folder and tree line). | Every project with open sessions is one line, in a fixed held order; only the project of the open session is open, as a quiet bordered group card (radius 12, 1px `--line`, a 2.5% ink tint) holding its sessions. "Ohne Projekt" has a neutral icon. A Bereich without projects shows its sessions right under its name. |
+| Session | 30px, indented under its project, 13px `--ink2` (`--ink`/500 when open or waiting), a status glyph in front. | Opening changes the highlight (`--sel`) and, across Bereiche or projects, which card is open; nothing else moves. The open session always shows, also an erledigte one. |
+| Unter-Session | Further in (37px), a tree line from its parent (1.5px `--ink4`, rounded elbow), runner badge `T3` / `Hermes` (mono 9.5px), 12.5px. | Waiting and running ones always show; finished ones fold into "+N" that only Alex unfolds. The same on the wide Bereich page and Jeff's page. |
+| Status | Glyph: blue dot = braucht dich, red = blockiert, ring = läuft, grey dot = neu, an empty ring = quiet. An open decision also says its word at the end (Frage, Freigabe, Braucht dich, Blockiert). | Never colour alone: the words for decisions, an aria-label for every glyph. |
+
+Chrome stays low: "+" (new session in that Bereich or project) and "⋯" (the session's menu) appear only on hover or
+focus. A click on a folded Bereich or project line opens it for a look until another session opens. The content
+beside the tree sits in an inset, rounded panel (margin 8, radius 12 = the sheet's 20 minus the gap, `--stage`, 1px `--line`). Polish: rows inside the card are
+radius 9 (12 − 3 padding); +, ⋯ and "+N" press to 0.96 and reach 40px wide; a status change cross-fades its glyph and a
+project opening staggers its rows, both only after the first paint and never with reduced motion.
+
+**iPhone:** the same marks on the Bereich page and on Home: project app icons in the project colour, Unter-Sessions
+with the tree line and the runner badge, status as icon and word. The accordion has no counterpart there: the
+iPhone has no list beside an open session (a session takes the whole screen).
+
+**Session tree (beside an open session, `.rd-split-l`, `views/SessionTree.tsx`).** One tree on every way in (a
+Bereich, Jeff's page, the Eingang, a notice); it stays mounted across Bereiche, its order holds while the split view is
+open (`lib/stableOrder.ts`), a new session comes in at the top of its group. A session opened from elsewhere whose row
+is out of sight scrolls into view; a row in sight never moves the list. The UX-Rundgang (`pnpm ux-tour`, after every
+deploy) checks it: the skeleton (the Bereich's projects, or every Bereich on Jeff's page) is the same after every switch; with the same Bereich and
+project open everything is the same; the open session is visible and marked; no sideways scroll; every Unter-Session
+under its parent.
 
 **Sessionliste: Ordnung (web `lib/sessionOrder.ts`, iPhone `HomeStatus.lastActive`; Alex, 15 Dec).** A session's
 activity is when its agent last did something (`activeAt`), else when its state changed (`stateAt`), never a sync's

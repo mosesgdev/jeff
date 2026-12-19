@@ -42,6 +42,14 @@ enum T {
   static let onInk = Color.dyn("#ffffff", "#000000")
   /// Alex's own message bubble (text on it is white).
   static let mine = Color(hex: "#3451d1")
+  /// A project's own colour (DESIGN.md "Hierarchie"): the same palette and hash as the web (web/src/lib/projectColor.ts),
+  /// so a project has the same colour on every device.
+  static let projectColors = ["#5b7fbf", "#3f9484", "#b0783a", "#9064b0", "#bf5d78", "#6b8f3a", "#3b8db0", "#a2694a"]
+  static func projectColor(_ id: String) -> Color {
+    var h: UInt32 = 0x811c9dc5
+    for u in id.utf16 { h ^= UInt32(u); h = h &* 0x01000193 }
+    return Color(hex: projectColors[Int(h % UInt32(projectColors.count))])
+  }
   /// Braucht dich. Never for focus, primary buttons or decoration.
   static let blue = Color.dyn("#2563eb", "#5fa0ff")
   static let bluebg = Color.dyn("#eef4ff", "#14203a")

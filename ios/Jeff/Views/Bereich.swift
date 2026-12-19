@@ -208,7 +208,7 @@ struct BereichView: View {
       SectionTitle(text: "Braucht dich")
       ForEach(capped(list, "need")) { s in
         sessionLink(s, tag: filter == nil)
-        ForEach(kids(s.id)) { k in sessionLink(k, preview: false, tag: false, indent: 1) }
+        ForEach(kids(s.id)) { k in sessionLink(k, preview: false, tag: false, indent: 1, kid: true) }
       }
       more(list.count, "need")
     }
@@ -220,7 +220,7 @@ struct BereichView: View {
     if run.isEmpty { EmptyLine(text: need.isEmpty ? "Hier läuft gerade nichts." : "Sonst läuft gerade nichts.") }
     ForEach(capped(run, "run")) { s in
       sessionLink(s)
-      ForEach(kids(s.id)) { k in sessionLink(k, preview: false, indent: 1) }
+      ForEach(kids(s.id)) { k in sessionLink(k, preview: false, indent: 1, kid: true) }
     }
     more(run.count, "run")
   }
@@ -283,7 +283,7 @@ struct BereichView: View {
       .accessibilityLabel(open ? "\(g.name) zuklappen" : "\(g.name) aufklappen")
       Button { if let id = g.id { withAnimation(.snappy(duration: 0.22)) { filter = id } } else { toggle(g.key, open) } } label: {
         HStack(spacing: 10) {
-          Image(systemName: g.id == nil ? "tray" : "folder").font(.system(size: 16)).foregroundStyle(T.ink2).frame(width: 22)
+          ProjectIcon(id: g.id, name: g.name)
           Text(g.name).font(.body.weight(g.waits || g.sessions.contains { $0.state == .running } ? .semibold : .regular))
             .foregroundStyle(g.waits || !g.sessions.isEmpty ? T.ink : T.read).lineLimit(1)
           if g.waits { Circle().fill(T.blue).frame(width: 8, height: 8).accessibilityLabel("braucht dich") }
@@ -302,7 +302,7 @@ struct BereichView: View {
       let rows = capped(g.sessions, "g:" + g.key)
       ForEach(rows) { s in
         sessionLink(s, preview: false, tag: false, indent: 1)
-        ForEach(kids(s.id)) { k in sessionLink(k, preview: false, tag: false, indent: 2) }
+        ForEach(kids(s.id)) { k in sessionLink(k, preview: false, tag: false, indent: 2, kid: true) }
       }
       more(g.sessions.count, "g:" + g.key, indent: 1)
       if g.sessions.isEmpty {
@@ -357,7 +357,7 @@ struct BereichView: View {
     if run.isEmpty { EmptyLine(text: need.isEmpty ? "Noch keine Session in \(fp?.name ?? "diesem Projekt")." : "Sonst läuft gerade nichts.") }
     ForEach(capped(run, "run")) { s in
       sessionLink(s, tag: false)
-      ForEach(kids(s.id)) { k in sessionLink(k, preview: false, tag: false, indent: 1) }
+      ForEach(kids(s.id)) { k in sessionLink(k, preview: false, tag: false, indent: 1, kid: true) }
     }
     more(run.count, "run")
     let ms = ordered(meetings.filter { $0.project == filter })
@@ -386,9 +386,12 @@ struct BereichView: View {
     }
   }
 
-  private func sessionLink(_ s: Session, preview: Bool = true, tag: Bool = true, indent: Int = 0) -> some View {
+  private func sessionLink(_ s: Session, preview: Bool = true, tag: Bool = true, indent: Int = 0, kid: Bool = false) -> some View {
     NavigationLink(value: s.id) {
-      SessionRow(session: s, showPreview: preview, showProject: tag).padding(.leading, CGFloat(indent) * 24)
+      SessionRow(session: s, showPreview: preview, showProject: tag, runner: kid)
+        .padding(.leading, CGFloat(indent) * 24)
+        // An Unter-Session hangs under its parent with a tree line (DESIGN.md "Hierarchie").
+        .overlay(alignment: .topLeading) { if kid { TreeLine().offset(x: CGFloat(indent) * 24 - 14) } }
     }
     .buttonStyle(.plain)
     .contextMenu {
@@ -723,5 +726,37 @@ struct DocRow: View {
       guard (try? FileManager.default.moveItem(at: tmp, to: dest)) != nil else { return }
       preview = dest
     }
+  }
+}
+
+/// A project's app icon (DESIGN.md "Hierarchie", as the web's session tree): its initial in white on the project's
+/// own colour; "Ohne Projekt" neutral.
+struct ProjectIcon: View {
+  let id: String?
+  let name: String
+  var size: CGFloat = 22
+  var body: some View {
+    let letter = id == nil ? "–" : String(name.trimmingCharacters(in: .whitespaces).prefix(1)).uppercased()
+    Text(letter)
+      .font(.system(size: size * 0.52, weight: .semibold))
+      .foregroundStyle(id == nil ? T.ink3 : .white)
+      .frame(width: size, height: size)
+      .background(id.map { T.projectColor($0) } ?? T.chip, in: RoundedRectangle(cornerRadius: size * 0.3, style: .continuous))
+      .accessibilityHidden(true)
+  }
+}
+
+/// The elbow from a parent session down into one of its Unter-Sessions.
+struct TreeLine: View {
+  var body: some View {
+    Path { p in
+      p.move(to: CGPoint(x: 0, y: 0))
+      p.addLine(to: CGPoint(x: 0, y: 18))
+      p.addQuadCurve(to: CGPoint(x: 6, y: 24), control: CGPoint(x: 0, y: 24))
+      p.addLine(to: CGPoint(x: 10, y: 24))
+    }
+    .stroke(T.ink4, style: StrokeStyle(lineWidth: 1.5, lineCap: .round))
+    .frame(width: 10, height: 26)
+    .accessibilityHidden(true)
   }
 }
