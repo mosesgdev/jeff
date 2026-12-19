@@ -40,6 +40,7 @@ import { WorkCard } from "./fokus/WorkCard.tsx";
 import { bgSource, guardOf, loadLooks, lookOf, SOLID_VEIL, useLookState } from "./look.ts";
 import type { BuzzFocus, MailFocus, View, WaFocus } from "./nav.ts";
 import { Rail as RailView } from "./Rail.tsx";
+import { TopBar, type AreaSum } from "./TopBar.tsx";
 import { Dot, Icon, JeffAvatar, Logo, QuoteLayer, Tooltips, type JeffMode } from "./ui.tsx";
 import { Bereich as BereichView, activeTip, sessionMenu } from "./views/Bereich.tsx";
 import { SessionTree } from "./views/SessionTree.tsx";
@@ -632,7 +633,19 @@ function Frame({ ws }: { ws: JeffConfig }) {
     return null;
   })();
 
-  const cls = ["rd", "rd-root", dark && "dark", has && "hasbg", surf === "glass" && "surf-glass", surf === "clear" && "surf-clear"].filter(Boolean).join(" ");
+  // MOCKUP ONLY (t3/topbar-mockup): ?topbar=1 puts the three-island navbar in place of the rail; ?topbar=menu opens
+  // its Bereich dropdown for the screenshot.
+  const topbar = new URLSearchParams(location.search).get("topbar");
+  const [sideOff, setSideOff] = useState(false);
+  const sums: Record<string, AreaSum> = {};
+  for (const s of sessions) {
+    if (s.archived || s.side || !s.area) continue;
+    const k = ownKind(s).k;
+    const x = (sums[s.area] ??= { need: 0, run: 0 });
+    if (k === "need") x.need++;
+    else if (k === "run") x.run++;
+  }
+  const cls = ["rd", "rd-root", topbar && "with-tb", topbar && sideOff && "no-side", dark && "dark", has && "hasbg", surf === "glass" && "surf-glass", surf === "clear" && "surf-clear"].filter(Boolean).join(" ");
   const style = { "--ground": ground, "--gop": String(gd ? Math.max(op0, gd.op) : op0), "--gblur": (surf === "glass" ? look.gblur : 0) + "px", "--fblur": (surf === "glass" ? Math.max(12, look.gblur) : 20) + "px" } as CSSProperties;
   const slots = useMemo<RedesignSlots>(() => ({ on: true, jeff: (z, k) => <JeffAvatar k={"slot-" + k} size={z} mode={jeffMode} /> }), [jeffMode]);
   const mailCount = mail.items.filter((t) => t.unread).length;
@@ -642,7 +655,8 @@ function Frame({ ws }: { ws: JeffConfig }) {
       <Background k={key} ground={ground} areaColor={area?.color} stage={() => stageRef.current} sig={JSON.stringify(lookState.looks[key] ?? null) + (lookState.media[key]?.url ?? "")} />
       <div className={cls} style={style}>
         <QuoteLayer />
-        <Rail
+        {topbar && <TopBar view={base} go={setView} areas={areas} curArea={curArea} sums={sums} need={need} jeffMode={jeffMode} user={ws.user.name} agent={ws.agent.name} menuOpen={topbar === "menu"} side={!sideOff} onSide={() => setSideOff((x) => !x)} />}
+        {!topbar && <Rail
           ws={ws}
           view={base}
           go={setView}
@@ -667,7 +681,7 @@ function Frame({ ws }: { ws: JeffConfig }) {
           }}
           mailCount={mailCount}
           waCount={!wa || wa.state === "off" ? null : wa.chats.filter((x) => isOpen(x) && !x.archived && !x.muted).length}
-        />
+        />}
         <main ref={stageRef} className={"rd-stage" + (view === "eingang" ? " warm" : "")} data-looks={looksOpen ? "1" : undefined} data-arrive={arrive ? "1" : undefined}>
           {/* A file opened where no pane holds the viewer (Fokus, a meeting) reads over the page. */}
           <DocContext.Provider value={setDocOver}>{page}</DocContext.Provider>

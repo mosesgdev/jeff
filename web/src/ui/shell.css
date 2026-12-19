@@ -1046,3 +1046,211 @@ body.shell-mac .rd .rd-rail .rd-rpill::after {
 .rd .rd-split.open .rd-ses-c {
   padding: 0 12px 12px;
 }
+
+/* ---------- MOCKUP ONLY: three-island navbar in place of the rail (TopBar.tsx, ?topbar=1, branch t3/topbar-mockup) ---------- */
+.rd.rd-root.with-tb {
+  flex-direction: column;
+}
+.rd.with-tb > .rd-stage {
+  min-height: 0;
+}
+.rd.with-tb.no-side .rd-side {
+  display: none;
+}
+.rd .tb {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--inset-win);
+  min-width: 0;
+}
+/* an island: 46px tall, radius 14 = 9 (its buttons) + 5 (padding) */
+.rd .tb-isl {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+  height: 46px;
+  padding: 5px;
+  border-radius: 14px;
+  background: var(--float);
+  box-shadow: var(--float-shadow);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+.rd :is(.tb-l, .tb-r) {
+  flex: none;
+}
+/* the middle island takes the room between, centred, at most 560px */
+.rd .tb-m {
+  flex: 0 1 560px;
+  min-width: 240px;
+  margin-inline: auto;
+}
+/* the traffic lights sit inside the island, on its middle line (in the app: the native ones, placed there) */
+.rd .tb-lights {
+  display: flex;
+  gap: 8px;
+  padding: 0 12px 0 9px;
+}
+.rd .tb-lights i {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 0.5px rgb(0 0 0 / 0.12);
+}
+.rd .tb-lights i:nth-child(1) { background: #ff5f57; }
+.rd .tb-lights i:nth-child(2) { background: #febc2e; }
+.rd .tb-lights i:nth-child(3) { background: #28c840; }
+.rd :is(.tb-b, .tb-ib, .tb-search) {
+  position: relative;
+  border-radius: 9px;
+  color: var(--ink);
+  transition-property: background-color, color, scale;
+  transition-duration: var(--d1);
+  transition-timing-function: var(--ease);
+}
+.rd :is(.tb-b, .tb-ib, .tb-search):hover {
+  background: var(--hover);
+}
+.rd :is(.tb-b, .tb-ib).on {
+  background: var(--sel);
+}
+.rd :is(.tb-b, .tb-ib, .tb-search):active {
+  scale: 0.96;
+}
+.rd :is(.tb-b, .tb-ib, .tb-search):focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+.rd .tb-b {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  height: 36px;
+  padding: 0 10px;
+  font: 500 14px/1 var(--f-ui);
+  white-space: nowrap;
+}
+.rd .tb-b .rd-ico {
+  color: var(--ink3);
+}
+.rd .tb-count {
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 6px;
+  font: 600 12px/20px var(--f-ui);
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  color: var(--blue);
+  background: var(--bluebg);
+}
+.rd .tb-area {
+  position: relative;
+  min-width: 0;
+  margin-left: 4px;
+  padding-left: 6px;
+  box-shadow: inset 1px 0 0 var(--line);
+}
+.rd .tb-an {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.rd .tb-sel {
+  max-width: 260px;
+}
+.rd .tb-sum {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: var(--r-full);
+  font: 600 11px/18px var(--f-ui);
+  font-variant-numeric: tabular-nums;
+}
+.rd .tb-sum.w {
+  color: #fff;
+  background: var(--blue);
+}
+.rd .tb-sum.run {
+  color: var(--ink3);
+}
+.rd .tb-menu {
+  position: absolute;
+  top: calc(100% + 10px);
+  left: 0;
+  min-width: 260px;
+}
+.rd .tb-menu .tb-mi {
+  height: 36px;
+  gap: 10px;
+}
+.rd .tb-mi .tb-an {
+  flex: 1;
+}
+.rd .tb-mi.on {
+  font-weight: 600;
+}
+.rd .tb-ib {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  color: var(--ink2);
+}
+.rd .tb-ib.on {
+  color: var(--ink);
+}
+/* 40px hit area around a 36px icon button, without overlapping its neighbours' visible boxes */
+.rd .tb-ib::after {
+  content: "";
+  position: absolute;
+  inset: -2px;
+}
+.rd .tb-search {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  height: 36px;
+  margin-left: 4px;
+  padding: 0 8px 0 11px;
+  background: var(--field);
+  color: var(--ink3);
+  font: 400 14px/1 var(--f-ui);
+  text-align: left;
+}
+.rd .tb-search > .tb-ph {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.rd .tb-div {
+  width: 1px;
+  height: 20px;
+  margin: 0 5px;
+  background: var(--line);
+}
+.rd .tb-me {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+}
+.rd .tb-me img {
+  outline: 1px solid rgba(0, 0, 0, 0.1);
+  outline-offset: -1px;
+}
+.rd.dark .tb-me img {
+  outline-color: rgba(255, 255, 255, 0.1);
+}
