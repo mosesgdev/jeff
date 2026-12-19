@@ -174,8 +174,8 @@ Session → Unter-Session, the same on the web and the iPhone:
 
 | Level | Mark | Behaviour |
 | --- | --- | --- |
-| Bereich | One line, 36px: its logo or swatch as app icon (18px), name 14px/500. | Every Bereich in config order, always one line; the line never moves. Only the Bereich of the open session is open, as a quiet bordered group card (radius 12, 1px `--line`, a 2.5% ink tint). A folded line shows what waits inside: a blue count for "braucht dich", else a ring when something runs. |
-| Projekt | One line, 32px: a coloured app icon (20px, radius 6) with the project's initial in white, colour from `lib/projectColor.ts` (FNV-1a of the id over 8 muted hues; iPhone `T.projectColor`), name 13.5px. The same colour on the wide Bereich page (folder and tree line). | Inside the open card. Only the project of the open session is open (600 weight); the others are one line with their count. "Ohne Projekt" has a neutral icon. A Bereich without projects shows its sessions right under it. |
+| Bereich | In a Bereich the list is that Bereich only (Alex, 19 Dec: in the immoautomation channel the other channels have no business there): its name heads the list, its projects are the lines; the rail switches Bereiche. On Jeff's own page (no Bereich) every Bereich is one line (logo as app icon, name 14px/500) in config order, and only the Bereich of the open session is open, as the card. | A folded line shows what waits inside: a blue count for "braucht dich", else a ring when something runs. |
+| Projekt | One line, 32px: a coloured app icon (20px, radius 6) with the project's initial in white, colour from `lib/projectColor.ts` (FNV-1a of the id over 8 muted hues; iPhone `T.projectColor`), name 13.5px. The same colour on the wide Bereich page (folder and tree line). | Every project with open sessions is one line, in a fixed held order; only the project of the open session is open, as a quiet bordered group card (radius 12, 1px `--line`, a 2.5% ink tint) holding its sessions. "Ohne Projekt" has a neutral icon. A Bereich without projects shows its sessions right under its name. |
 | Session | 30px, indented under its project, 13px `--ink2` (`--ink`/500 when open or waiting), a status glyph in front. | Opening changes the highlight (`--sel`) and, across Bereiche or projects, which card is open; nothing else moves. The open session always shows, also an erledigte one. |
 | Unter-Session | Further in (37px), a tree line from its parent (1.5px `--ink4`, rounded elbow), runner badge `T3` / `Hermes` (mono 9.5px), 12.5px. | Waiting and running ones always show; finished ones fold into "+N" that only Alex unfolds. The same on the wide Bereich page and Jeff's page. |
 | Status | Glyph: blue dot = braucht dich, red = blockiert, ring = läuft, grey dot = neu, an empty ring = quiet. An open decision also says its word at the end (Frage, Freigabe, Braucht dich, Blockiert). | Never colour alone: the words for decisions, an aria-label for every glyph. |
@@ -188,7 +188,7 @@ beside the tree sits in an inset, rounded panel (margin 8, radius 14, `--stage`,
 Bereich, Jeff's page, the Eingang, a notice); it stays mounted across Bereiche, its order holds while the split view is
 open (`lib/stableOrder.ts`), a new session comes in at the top of its group. A session opened from elsewhere whose row
 is out of sight scrolls into view; a row in sight never moves the list. The UX-Rundgang (`pnpm ux-tour`, after every
-deploy) checks it: the skeleton (every Bereich, in order) is the same after every switch; with the same Bereich and
+deploy) checks it: the skeleton (the Bereich's projects, or every Bereich on Jeff's page) is the same after every switch; with the same Bereich and
 project open everything is the same; the open session is visible and marked; no sideways scroll; every Unter-Session
 under its parent.
 

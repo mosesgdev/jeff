@@ -527,16 +527,17 @@ function Frame({ ws }: { ws: JeffConfig }) {
     if (k?.side && k.parent && sessions.some((x) => x.id === k.parent)) return openBtwOf(k.parent, k.id), toSession(k.parent);
     toSession(id);
   };
-  const tree = (
+  // In a Bereich only that Bereich (its projects are the lines); on Jeff's page every Bereich.
+  const tree = (a: AreaLook) => (
     <div key="tree" className="rd-pad rd-narrow st-pad">
       <div className="st-top">
-        <span className="st-top-t">Sessions</span>
+        <span className="st-top-t">{a.id ? a.name : "Alle Bereiche"}</span>
         <button type="button" className="st-new" onClick={() => setView(base)} data-tip="Neue Session (im Bereich)" aria-label="Neue Session">
           <Icon name="plus" size={14} />
         </button>
       </div>
       <div className="rd-bscroll nl-scroll">
-        <SessionTree all={sessions} areas={areas} open={paneId} onOpen={openInTree} onMenu={(e, s) => treeMenu.show(e, sessionMenu(s, { areas: [jeffArea, ...areas], onOpen: () => openInTree(s.id) }))} onNew={(a, p) => setView(`bereich:${a}${p ? `/${encodeURIComponent(p)}` : ""}` as View)} tip={activeTip} />
+        <SessionTree all={sessions} areas={areas} scope={a.id || null} open={paneId} onOpen={openInTree} onMenu={(e, s) => treeMenu.show(e, sessionMenu(s, { areas: [jeffArea, ...areas], onOpen: () => openInTree(s.id) }))} onNew={(a, p) => setView(`bereich:${a}${p ? `/${encodeURIComponent(p)}` : ""}` as View)} tip={activeTip} />
       </div>
       {treeMenu.node}
     </div>
@@ -549,7 +550,7 @@ function Frame({ ws }: { ws: JeffConfig }) {
       className={pane ? "with-tree" : undefined}
       onClose={() => setView(base)}
       list={
-        pane ? tree : <Bereich
+        pane ? tree(a) : <Bereich
           key={a.id}
           area={a}
           areas={[jeffArea, ...areas]}

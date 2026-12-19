@@ -1,5 +1,7 @@
-// The side list beside an open session (DESIGN.md "Hierarchie", Alex 19 Dec, after Monocode v2): one accordion, the
-// same skeleton on every way in (a Bereich, Jeff's page, the Eingang, a notice).
+// The side list beside an open session (DESIGN.md "Hierarchie", Alex 19 Dec, after Monocode v2): an accordion.
+// In a Bereich (`scope`) it is that Bereich only: its projects are the lines, the project of the open session is open
+// as a quiet bordered card (Alex: in the immoautomation channel the other channels have no business there; the rail
+// switches Bereiche). On Jeff's own page (no scope) every Bereich is a line and the open one is the card.
 //   - Every Bereich is one line in config order (app icon = its logo or swatch, name, what waits there). The line
 //     never moves; only the Bereich of the open session is open, as a quiet bordered card.
 //   - In that card every project is one line (a coloured app icon with its initial, lib/projectColor.ts); only the
@@ -39,9 +41,9 @@ function Sum({ need, run }: { need: number; run: number }) {
 
 const runner = (s: Session) => (s.harness.startsWith("t3") ? "T3" : "Hermes");
 
-type Props = { all: Session[]; areas: AreaLook[]; open?: string | null; onOpen: (id: string) => void; onMenu: (e: React.MouseEvent, s: Session) => void; onNew: (area: string, project?: string | null) => void; tip: (title: string, ms: number) => string };
+type Props = { all: Session[]; areas: AreaLook[]; scope?: string | null; open?: string | null; onOpen: (id: string) => void; onMenu: (e: React.MouseEvent, s: Session) => void; onNew: (area: string, project?: string | null) => void; tip: (title: string, ms: number) => string };
 
-export function SessionTree({ all, areas, open, onOpen, onMenu, onNew, tip }: Props) {
+export function SessionTree({ all, areas, scope, open, onOpen, onMenu, onNew, tip }: Props) {
   // Mounted for as long as the split view is open, across Bereiche: the whole time is one hold.
   const arrange = useHeldOrder(true);
   const now = Date.now();
@@ -60,7 +62,7 @@ export function SessionTree({ all, areas, open, onOpen, onMenu, onNew, tip }: Pr
   // A look into a folded Bereich or project, until another session opens.
   const [peek, setPeek] = useState<{ area: string; project?: string } | null>(null);
   useEffect(() => setPeek(null), [open]);
-  const blocks = [...areas.filter((a) => a.id), { id: "", name: "Ohne Bereich", color: "#8a8f98", ground: "", groundDark: "" } as AreaLook];
+  const blocks = scope ? areas.filter((a) => a.id === scope) : [...areas.filter((a) => a.id), { id: "", name: "Ohne Bereich", color: "#8a8f98", ground: "", groundDark: "" } as AreaLook];
   // A session opened from elsewhere whose row is out of sight scrolls into view; a row in sight never moves the list.
   const nav = useRef<HTMLElement>(null);
   useEffect(() => {
@@ -123,6 +125,12 @@ export function SessionTree({ all, areas, open, onOpen, onMenu, onNew, tip }: Pr
         if (!a.id && !mine.length) return null;
         // The open session always shows in its project, also when it is erledigt (else nobody sees where it is).
         const act = mine.filter((r) => r.kind.k !== "off" || r.s.id === openTop?.id).sort((x, y) => rank(x.kind) - rank(y.kind) || activeOf(y.s) - activeOf(x.s));
+        if (scope)
+          return (
+            <section key={key} className="st-a st-scoped" aria-label={a.name} data-scope={key}>
+              <AreaBody scoped area={a} rows={act} done={mine.length - act.length} activeProject={peek?.project ?? (activeArea === a.id ? activeProject : null)} onPeek={(p) => setPeek({ area: a.id, project: p })} arrange={arrange} tree={tree} sum={sum} onNew={onNew} />
+            </section>
+          );
         const isOpen = peek ? peek.area === a.id : activeArea === a.id;
         const head = (
           <div className="st-ah" data-side-head={`a:${key}`}>
@@ -153,7 +161,7 @@ export function SessionTree({ all, areas, open, onOpen, onMenu, onNew, tip }: Pr
 type Arrange = ReturnType<typeof useHeldOrder>;
 type Row = { s: Session; kind: HomeKind };
 
-function AreaBody({ area, rows, done, activeProject, onPeek, arrange, tree, sum, onNew }: { area: AreaLook; rows: Row[]; done: number; activeProject: string | null; onPeek: (p: string) => void; arrange: Arrange; tree: (s: Session, k: HomeKind) => React.ReactNode; sum: (rs: Row[]) => { need: number; run: number }; onNew: Props["onNew"] }) {
+function AreaBody({ scoped, area, rows, done, activeProject, onPeek, arrange, tree, sum, onNew }: { scoped?: boolean; area: AreaLook; rows: Row[]; done: number; activeProject: string | null; onPeek: (p: string) => void; arrange: Arrange; tree: (s: Session, k: HomeKind) => React.ReactNode; sum: (rs: Row[]) => { need: number; run: number }; onNew: Props["onNew"] }) {
   const pj = useProjects(area.id);
   const key = area.id || "-";
   const name = (id: string) => pj?.projects.find((p) => p.id === id)?.name ?? id.replace(/[-_]+/g, " ");
@@ -173,7 +181,7 @@ function AreaBody({ area, rows, done, activeProject, onPeek, arrange, tree, sum,
         const on = flat || g.id === openP;
         const rs = arrange(`r:${key}/${g.id || "-"}`, g.rs, (r) => r.s.id);
         return (
-          <div key={g.id || "-"} className={cx("st-p", on && "open")} style={g.id ? ({ "--p": projectColor(g.id) } as React.CSSProperties) : undefined}>
+          <div key={g.id || "-"} className={cx("st-p", on && "open", scoped && on && !flat && "st-card")} data-active={scoped && on && !flat ? "" : undefined} style={g.id ? ({ "--p": projectColor(g.id) } as React.CSSProperties) : undefined}>
             {!flat && (
               <div className="st-ph" data-side-head={`p:${key}/${g.id || "-"}`}>
                 <button type="button" className="st-hb" aria-expanded={on} onClick={() => onPeek(g.id)}>

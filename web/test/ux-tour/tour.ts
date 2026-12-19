@@ -97,7 +97,9 @@ const sideSnap = (page: Page) =>
     // The accordion (SessionTree): which Bereich is open is part of the snapshot, first.
     const card = root.querySelector<HTMLElement>("[data-active] > [data-side-head]");
     const proj = root.querySelector<HTMLElement>("[data-active] .st-p.open > [data-side-head]");
+    const scoped = root.querySelector<HTMLElement>("[data-scope]");
     if (card) out.push(`ACTIVE:${card.dataset.sideHead}${proj ? "|" + proj.dataset.sideHead : ""}`);
+    else if (scoped) out.push(`ACTIVE:a:${scoped.dataset.scope}`);
     for (const el of root.querySelectorAll<HTMLElement>("[data-side-head], .rd-h1, .nl-h, .nl-row, .nl-done, [data-side-row]")) {
       if (el.matches(".nl-row, [data-side-row]")) out.push(`${el.matches(".kid, [data-kid]") ? "K" : "R"}:${el.dataset.id}`);
       else out.push(`H:${el.dataset.sideHead ?? (el.textContent ?? "").replace(/\d+/g, "#").trim()}`);
@@ -233,7 +235,7 @@ async function run() {
         let baseStep = "";
         // The accordion opens the Bereich of the open session: its skeleton (every Bereich, in order) is the same
         // everywhere, and everything is the same compared with the last time the same Bereich was open.
-        let skel: string[] | null = null;
+        const skel = new Map<string, string[]>();
         const byArea = new Map<string, { snap: string[]; step: string }>();
         let prevOpen = "";
         const seenOpen = new Set<string>();
@@ -247,9 +249,12 @@ async function run() {
           }
           const active = snap.find((e) => e.startsWith("ACTIVE:"));
           if (active) {
-            const sk = snap.filter((e) => e.startsWith("H:a:"));
-            if (!skel) skel = sk;
-            else if (JSON.stringify(skel) !== JSON.stringify(sk)) fails.push({ combo, step, check: "Gerüst der Seitenliste gleich", detail: `${JSON.stringify(skel)} → ${JSON.stringify(sk)}` });
+            // In a Bereich the list is that Bereich (its projects are the skeleton); on Jeff's page every Bereich.
+            const sk = snap.filter((e) => e.startsWith("H:a:") || e.startsWith("H:p:"));
+            const scope = sk.some((e) => e.startsWith("H:a:")) ? "*" : (/^ACTIVE:(?:a:|p:)([^/|]+)/.exec(active)?.[1] ?? "-");
+            const want = skel.get(scope);
+            if (!want) skel.set(scope, sk);
+            else if (JSON.stringify(want) !== JSON.stringify(sk)) fails.push({ combo, step, check: "Gerüst der Seitenliste gleich", detail: `${JSON.stringify(want).slice(0, 200)} → ${JSON.stringify(sk).slice(0, 200)}` });
             const prev = byArea.get(active);
             byArea.set(active, { snap, step });
             if (!prev) return void (prevOpen = opened);
