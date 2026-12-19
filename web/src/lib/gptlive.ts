@@ -2,6 +2,7 @@
 // over WebRTC; whenever something needs knowing or doing it delegates, and we hand that to Jeff (his Hermes
 // session) and give the voice his answer to say. The key stays on mini1 (server/voice). Also dictation:
 // record, send to the server, get the text back.
+import { noteSpoken } from "./voice.ts";
 import { useSyncExternalStore } from "react";
 import { post, shell } from "./api.ts";
 
@@ -90,6 +91,7 @@ export async function startLive(opts: { ask: (text: string) => Promise<string>; 
         const id = e.delegation?.id ?? e.delegation_id;
         const text = heard.trim() || (state?.lines.filter((l) => l.who === "du").slice(-1)[0]?.text ?? "");
         heard = "";
+        noteSpoken(text);
         put({ phase: "asking" });
         opts
           .ask(text)

@@ -6,6 +6,7 @@
 //   idle → running (a turn streams) → idle | needs-you (a question waits) | error
 // The predecessor kept a 1,300-line store with named chats, snapshots and watchdogs; Jeff's sessions are created
 // by the server, so the page only resumes, follows and answers.
+import { reportSpoken } from "./voice.ts";
 import { useSyncExternalStore } from "react";
 import { fileRef, isImageName, splitFileRefs } from "./fileref.ts";
 import { isSlash, plainOutput, runSlash, withNotes, type SlashCommand, type SlashNote } from "./slash.ts";
@@ -395,6 +396,7 @@ async function runCommand(sid: string, typed: string): Promise<string | void> {
 /** `model`: what Hermes gets instead of `text` (a command's expanded message); the transcript shows `text`. */
 async function submit(sid: string, text: string, atts: Attachment[] = [], model?: string) {
   const c = chat(sid);
+  reportSpoken(sid, text);
   const busy = c.state === "running";
   const pic = (a: Attachment) => a.image || (!!a.path && isImageName(a.name));
   const shown: ChatMsg = { role: "user", text, ...(atts.length ? { images: atts.filter(pic).map((a) => a.url), files: atts.filter((a) => !pic(a)).map((a) => ({ name: a.name, url: a.path ? a.url : undefined, size: a.size, path: a.path })) } : {}), ...(busy ? { steer: "sending" as const } : {}) };

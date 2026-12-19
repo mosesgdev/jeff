@@ -491,7 +491,7 @@ struct MeetingRowView: View {
     let sub = [meeting.upcoming == true ? "kommt" : nil, meeting.label == meeting.title ? MeetingRow.names(meeting.people, max: 3) : meeting.title,
                open > 0 ? (open == 1 ? "Eine Zusage offen" : "\(open) Zusagen offen") : nil].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
     PlainRow(title: meeting.label, subtitle: sub.isEmpty ? nil : sub, strong: open > 0) {
-      Image(systemName: "calendar").font(.system(size: 17)).foregroundStyle(T.ink2)
+      Image(systemName: meeting.isTalk ? "waveform" : "calendar").font(.system(size: 17)).foregroundStyle(T.ink2)
     } trailing: {
       HStack(spacing: 6) {
         if open > 0 { Circle().fill(T.blue).frame(width: 8, height: 8).accessibilityLabel("Zusagen offen") }
@@ -502,51 +502,161 @@ struct MeetingRowView: View {
   }
 }
 
-/// One meeting, read only: when and who, then Jeff's summary (Kernpunkte, Entscheidungen, Zusagen, offene Fragen).
+/// One meeting: when and who, then Jeff's summary (Kernpunkte, Entscheidungen, Zusagen to tick off, offene Fragen).
+/// A conversation with Jeff (server/meetings/talk.ts) also links back to its session, lists the sessions started
+/// from it with their state now, shows the transcript (Alex and Jeff, no tools) and lets Alex change its Bereich.
 struct MeetingView: View {
+  @Environment(Store.self) private var store
   let meeting: MeetingRow
   @State private var detail: MeetingDetail?
   @State private var error: String?
+  @State private var transcript = false
+  private var row: MeetingRow { detail?.meeting ?? meeting }
+  /// The list's copy of this meeting: when it changes (summary, ticks, live), the detail loads again.
+  private var listed: MeetingRow? { store.meetings.values.lazy.compactMap { $0.first { $0.id == meeting.id } }.first }
+
   var body: some View {
     ScrollView {
       VStack(alignment: .leading, spacing: 0) {
-        LargeTitle(text: meeting.label)
-        Text([meeting.when, MeetingRow.names(meeting.people, max: 4)].filter { !$0.isEmpty }.joined(separator: " · "))
-          .font(T.ui).foregroundStyle(T.ink2).padding(.leading, 4)
+        LargeTitle(text: row.label)
+        Text(subtitle).font(T.ui).foregroundStyle(T.ink2).padding(.leading, 4)
         if let error { Text(error).font(T.meta).foregroundStyle(T.red).padding(.top, 12) }
         if let d = detail {
           if let s = d.summary {
+            if d.talk?.stale == true {
+              Text("Seit der Zusammenfassung weitergeredet.").font(T.meta).foregroundStyle(T.ink2).padding(.leading, 4).padding(.top, 8)
+            }
             list("Kernpunkte", s.kernpunkte)
             list("Entscheidungen", s.entscheidungen)
             if !s.zusagen.isEmpty {
-              SectionTitle(text: "Zusagen")
-              ForEach(Array(s.zusagen.enumerated()), id: \.offset) { i, z in
-                let done = d.done.contains(i)
-                HStack(alignment: .firstTextBaseline, spacing: 10) {
-                  Image(systemName: done ? "checkmark.circle.fill" : "circle").foregroundStyle(done ? T.ink3 : T.ink2)
-                  Text([z.wer.isEmpty ? nil : "\(z.wer):", z.text, z.bis.map { "(bis \($0))" }].compactMap { $0 }.joined(separator: " "))
-                    .font(T.body).foregroundStyle(done ? T.ink3 : T.ink).strikethrough(done)
-                }
-                .padding(.leading, 4).padding(.vertical, 4)
-              }
+              SectionTitle(text: row.isTalk ? "Offene Punkte" : "Zusagen")
+              ForEach(Array(s.zusagen.enumerated()), id: \.offset) { i, z in promise(d, i, z) }
             }
             list("Offene Fragen", s.fragen.map(\.text))
           } else if let desc = d.desc, !desc.isEmpty {
             SectionTitle(text: "Einladung")
             Text(desc).font(T.body).foregroundStyle(T.read).padding(.leading, 4)
           } else {
-            EmptyLine(text: meeting.empty ? "Keine Aufnahme." : "Noch keine Zusammenfassung. Am Mac lässt sie sich erstellen.").padding(.top, 16)
+            EmptyLine(text: row.empty ? "Keine Aufnahme." : row.isTalk ? "Noch keine Zusammenfassung. Jeff schreibt sie, sobald das Gespräch ruht." : "Noch keine Zusammenfassung. Am Mac lässt sie sich erstellen.").padding(.top, 16)
           }
+          if let t = d.talk { talk(t) }
+          if row.isTalk && !d.transcript.isEmpty { lines(d) }
         } else if error == nil {
           EmptyLine(text: "Lädt …").padding(.top, 16)
         }
       }
       .padding(.horizontal, T.pad).padding(.bottom, 32)
     }
-    .safeAreaInset(edge: .top, spacing: 0) { OverviewBar { BackButton() } trailing: { EmptyView() } }
+    .safeAreaInset(edge: .top, spacing: 0) {
+      OverviewBar { BackButton() } trailing: {
+        if row.isTalk, let areas = store.config?.areas, !areas.isEmpty {
+          Menu {
+            Section("Bereich") {
+              ForEach(areas) { a in
+                Button { move(a.id) } label: { if a.id == row.area { Label(a.label, systemImage: "checkmark") } else { Text(a.label) } }
+              }
+            }
+          } label: {
+            Image(systemName: "ellipsis").font(.system(size: 17, weight: .semibold)).foregroundStyle(T.ink)
+              .frame(width: T.round, height: T.round).contentShape(Rectangle())
+          }
+          .accessibilityLabel("Bereich ändern")
+        }
+      }
+    }
     .buzzPage()
-    .task {
-      do { detail = try await API.get("/api/meetings/\(API.esc(meeting.id))", as: MeetingDetail.self) } catch { self.error = error.localizedDescription }
+    .task(id: listed) { await load() }
+  }
+
+  private var subtitle: String {
+    if row.isTalk {
+      let area = store.area(row.area)?.label
+      return ["Gespräch mit Jeff", row.when, area].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
+    }
+    return [row.when, MeetingRow.names(row.people, max: 4)].filter { !$0.isEmpty }.joined(separator: " · ")
+  }
+
+  private func load() async {
+    do { detail = try await API.get("/api/meetings/\(API.esc(meeting.id))", as: MeetingDetail.self); error = nil } catch { self.error = error.localizedDescription }
+  }
+
+  private func isMe(_ who: String) -> Bool {
+    let me = Set((detail?.me ?? []).map { $0.lowercased() })
+    return who.split(separator: ",").contains { me.contains($0.trimmingCharacters(in: .whitespaces).lowercased()) }
+  }
+
+  /// One promise: tap ticks it off (or opens it again); the server keeps it for every device.
+  private func promise(_ d: MeetingDetail, _ i: Int, _ z: MeetingPromise) -> some View {
+    let done = d.done.contains(i)
+    let who = z.wer.isEmpty ? nil : (isMe(z.wer) ? "Du:" : "\(z.wer):")
+    return Button {
+      detail?.done = done ? d.done.filter { $0 != i } : d.done + [i]
+      Task { try? await store.setPromiseDone(meeting.id, i, !done) }
+    } label: {
+      HStack(alignment: .firstTextBaseline, spacing: 10) {
+        Image(systemName: done ? "checkmark.circle.fill" : "circle").foregroundStyle(done ? T.green : isMe(z.wer) ? T.blue : T.ink2)
+        Text([who, z.text, z.bis.map { "(bis \($0))" }].compactMap { $0 }.joined(separator: " "))
+          .font(T.body).foregroundStyle(done ? T.ink3 : T.ink).strikethrough(done).multilineTextAlignment(.leading)
+        Spacer(minLength: 0)
+      }
+      .padding(.leading, 4).padding(.vertical, 6).frame(minHeight: 44).contentShape(Rectangle())
+    }
+    .buttonStyle(.plain)
+    .accessibilityAddTraits(done ? .isSelected : [])
+    .accessibilityHint(done ? "Wieder offen" : "Erledigt")
+  }
+
+  /// The session itself and the sessions started from it, each with its state now.
+  @ViewBuilder private func talk(_ t: MeetingDetail.Talk) -> some View {
+    SectionTitle(text: "Session")
+    ref(t.session, sub: t.saved == true ? "von dir gespeichert" : "überwiegend gesprochen")
+    SectionTitle(text: "Daraus gestartet")
+    if t.children.isEmpty { EmptyLine(text: "Jeff hat aus diesem Gespräch keine Session gestartet.") }
+    ForEach(t.children, id: \.id) { c in ref(c, sub: nil) }
+  }
+
+  @ViewBuilder private func ref(_ r: MeetingDetail.Talk.Ref, sub: String?) -> some View {
+    if let s = store.sessions.first(where: { $0.id == r.id }) {
+      NavigationLink(value: s.id) {
+        PlainRow(title: s.title, subtitle: sub ?? [store.area(s.area)?.label, s.isT3 ? "T3" : nil].compactMap { $0 }.joined(separator: " · ")) {
+          Group { if s.isT3 { T3Logo(size: 22) } else { JeffFace(size: 26) } }
+        } trailing: { StatusLabel(session: s) }
+      }
+      .buttonStyle(.plain)
+    } else {
+      PlainRow(title: r.title, subtitle: sub) { Image(systemName: "bubble.left").font(.system(size: 17)).foregroundStyle(T.ink2) } trailing: { EmptyView() }
+        .opacity(0.6)
+    }
+  }
+
+  /// Alex's messages and Jeff's answers, folded.
+  @ViewBuilder private func lines(_ d: MeetingDetail) -> some View {
+    FoldTitle(text: "Transkript · \(d.transcript.count) Nachrichten", open: $transcript)
+    if transcript {
+      ForEach(Array(d.transcript.enumerated()), id: \.offset) { _, l in
+        VStack(alignment: .leading, spacing: 2) {
+          HStack(spacing: 6) {
+            Text(isMe(l.who ?? "") ? "Du" : (l.who ?? "")).font(T.meta.weight(.semibold)).foregroundStyle(T.ink)
+            if let ts = l.ts, !ts.isEmpty { Text(ts).font(T.micro).foregroundStyle(T.ink3) }
+          }
+          // Jeff answers in Markdown: bold and links inline, his line breaks kept.
+          Text((try? AttributedString(markdown: l.text, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace))) ?? AttributedString(l.text))
+            .font(T.body).foregroundStyle(T.read).textSelection(.enabled)
+        }
+        .padding(.leading, 4).padding(.vertical, 6)
+      }
+    }
+  }
+
+  private func move(_ area: String) {
+    guard area != row.area else { return }
+    Task {
+      do {
+        try await store.setMeetingArea(meeting.id, area)
+        await store.loadMeetings(area)
+        if let a = row.area { await store.loadMeetings(a) }
+        await load()
+      } catch { self.error = error.localizedDescription }
     }
   }
 
@@ -561,6 +671,16 @@ struct MeetingView: View {
         .padding(.leading, 4).padding(.vertical, 3)
       }
     }
+  }
+}
+
+/// "Als Gespräch speichern" in a Hermes session's ••• sheet (server/meetings/talk.ts); off again when it is one.
+extension SheetAction {
+  @MainActor static func conversation(_ s: Session, _ store: Store) -> [SheetAction] {
+    guard !s.isT3, s.side != true else { return [] }
+    return [s.isTalk
+      ? SheetAction(icon: "waveform.slash", label: "Kein Gespräch") { Task { try? await store.setConversation(s, false) } }
+      : SheetAction(icon: "waveform", label: "Als Gespräch speichern") { Task { try? await store.setConversation(s, true) } }]
   }
 }
 

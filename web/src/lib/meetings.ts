@@ -83,8 +83,10 @@ export const generic = (m: MeetingRow) => GENERIC_TITLE.test(m.title.trim()) || 
 /** The title, or the people when the title names nothing. */
 export const titleOf = (m: MeetingRow) => (generic(m) && m.people.length ? names(m.people) : m.title);
 
-const KIND: Record<string, string> = { alex: "Alex", clients: "Kunden", sales: "Vertrieb", team: "Team", extern: "Extern", _inbox: "Eingang", inbox: "Eingang", kalender: "Kalender" };
+const KIND: Record<string, string> = { alex: "Alex", clients: "Kunden", sales: "Vertrieb", team: "Team", extern: "Extern", _inbox: "Eingang", inbox: "Eingang", kalender: "Kalender", gespraech: "Gespräch mit Jeff" };
 export const kindLabel = (k: string) => KIND[k] ?? k;
+/** A conversation with Jeff (a session Alex mostly spoke, or saved as one): server/meetings/talk.ts. */
+export const isTalk = (m: Pick<MeetingRow, "category">) => m.category === "gespraech";
 
 /** A date-only note ("2026-10-05") has no time of day; a local date avoids the UTC shift. */
 const parse = (iso: string) => {

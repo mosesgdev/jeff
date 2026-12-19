@@ -505,7 +505,7 @@ function Frame({ ws }: { ws: JeffConfig }) {
       <DocView key={docPath} path={docPath} src={fileUrl(docPath)} download={`${fileUrl(docPath)}&download=1`} onClose={() => setView(base)} onLink={(url) => jump({ to: "url", url })} />
     </div>
   ) : meetingId && area ? (
-    <MeetingView key={meetingId} id={meetingId} area={area} sessions={sessions} agent={ws.agent.name} onClose={() => setView(base)} onSession={(id) => setView(`${base}|${id}` as View)} onMeeting={(id) => setView(`${base}|meeting:${id}` as View)} onProject={(p) => setView(`${areaBase}${p ? `/${encodeURIComponent(p)}` : ""}` as View)} />
+    <MeetingView key={meetingId} id={meetingId} area={area} areas={areas} onArea={(a) => setView(`bereich:${a}|meeting:${meetingId}` as View)} sessions={sessions} agent={ws.agent.name} onClose={() => setView(base)} onSession={(id) => setView(`${base}|${id}` as View)} onMeeting={(id) => setView(`${base}|meeting:${id}` as View)} onProject={(p) => setView(`${areaBase}${p ? `/${encodeURIComponent(p)}` : ""}` as View)} />
   ) : paneId ? (
     <SessionView all={sessions} onSession={toSession} key={paneId} id={paneId} known={session} areas={areas} menuAreas={[jeffArea, ...areas]} onBuzz={openThreadInBuzz} onJump={jump} agent={ws.agent.name} origin={originOf(paneId)} onArea={(id) => setView(`bereich:${id}`)} onOrigin={() => setView("eingang")} onClose={() => setView(base)} backTo={base === "jeff" ? jeffArea : area} />
   ) : null;

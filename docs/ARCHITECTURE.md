@@ -246,6 +246,15 @@ session (the orchestrator) starts a T3 run (the worker) with the plugin tool `je
   lists, summarizes with one `hermes chat --oneshot --source tool` run (cached in `data/meetings-cache/`), keeps ticked
   promises and corrections in `data/meetings.json`, and adds the coming calendar events with their prep. Config:
   `meetings: { vault, area, me }`.
+- Gespräche mit Jeff (`server/meetings/talk.ts`): a Hermes session Alex mostly spoke, or switched on with "Als
+  Gespräch speichern" (`conversation` in `data/sessions.json`, `POST /api/sessions/:id/conversation`), is a meeting of
+  category `gespraech` (id `gs-<hash>`). Spoken messages are counted per session (`voice`): the phone sends
+  `voice: true` with GPT Live; the page remembers what dictation and GPT Live produced (`web/src/lib/voice.ts`) and
+  marks a message that is mostly that (`/send`, `/start`, `/answer`, or `POST /api/sessions/voice` for its own Hermes
+  line). Its turns (no tools, no `[Jeff · App]` note) are the transcript; the same headless run summarizes it on its
+  own once it is quiet (again after it grew), also naming the Bereiche it is about: one → that Bereich, several →
+  Persönlich; Alex's correction goes through the meeting's project endpoint. The detail lists the session and its
+  children (`parent`) with their state.
 
 ## What was left behind
 

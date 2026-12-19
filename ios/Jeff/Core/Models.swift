@@ -54,6 +54,11 @@ struct Session: Decodable, Identifiable, Hashable, Sendable {
   /// T3: one quiet status line (its PR and checks, else its branch).
   var note: String? = nil
   var createdAt: Double? = nil
+  /// Messages Alex spoke, and "Als Gespräch speichern" (true/false; nil = by voice): server/meetings/talk.ts.
+  var voice: Int? = nil
+  var conversation: Bool? = nil
+  /// Shown in Meetings as a conversation (Alex's switch, else spoken). The server decides on "mostly" spoken.
+  var isTalk: Bool { conversation == true || (conversation == nil && (voice ?? 0) > 0) }
 
   var isT3: Bool { harness.hasPrefix("t3") }
   var harnessLabel: String { isT3 ? "T3 Code" : "Hermes" }
@@ -110,7 +115,13 @@ struct MeetingRow: Decodable, Identifiable, Hashable, Sendable {
   var upcoming: Bool? = nil
   /// The series it belongs to ("" or missing: none), server/meetings/parse.ts seriesOf.
   var series: String? = nil
+  /// "gespraech": a conversation with Jeff (server/meetings/talk.ts); `session` is that session.
+  var category: String? = nil
+  var session: String? = nil
+  /// How it got its Bereich or project (manuell, inhalt, titel, …).
+  var by: String? = nil
   let summary: Summary
+  var isTalk: Bool { category == "gespraech" }
 
   /// A date-only note ("2026-10-05") has no time of day: a local date, no UTC shift.
   var startDate: Date {
@@ -162,11 +173,22 @@ struct MeetingSummaryFull: Decodable, Sendable {
 }
 struct MeetingDetail: Decodable, Sendable {
   struct Line: Decodable, Hashable, Sendable { let who: String?; let text: String; let ts: String? }
+  /// A conversation with Jeff: its session and the sessions started from it (server/meetings MeetingDetail.talk).
+  struct Talk: Decodable, Sendable {
+    struct Ref: Decodable, Hashable, Sendable { let id: String; let title: String; let state: SessionState; let harness: String; let area: String? }
+    let session: Ref
+    let children: [Ref]
+    let voice: Int
+    let saved: Bool?
+    let stale: Bool
+  }
   let meeting: MeetingRow
   let transcript: [Line]
   let summary: MeetingSummaryFull?
-  let done: [Int]
+  var done: [Int]
   let desc: String?
+  let me: [String]?
+  let talk: Talk?
 }
 
 /// A file in the Bereich's (or a project's) folder that is not a note (GET /api/documents).

@@ -13,6 +13,9 @@ export type MeetingSummary = {
   generatedAt: string;
   /** "vault": written into the note already (Gemini notes, Google Meet, Close); "hermes": made by Jeff. */
   origin?: "vault" | "hermes";
+  /** A conversation with Jeff (talk.ts): the Bereiche it is about, and how many turns the summary read. */
+  bereiche?: string[];
+  turns?: number;
 };
 
 // ---- who is Alex ----

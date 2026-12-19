@@ -291,6 +291,7 @@ struct SessionView: View {
     var out: [SheetAction] = []
     if s.state == .running { out.append(SheetAction(icon: "stop.circle", label: "Anhalten") { run { try await store.stop(s) } }) }
     if s.state != .done { out.append(SheetAction(icon: "checkmark.circle", label: "Erledigt") { run { try await store.close(s) } }) }
+    out += SheetAction.conversation(s, store)
     return out
   }
 
