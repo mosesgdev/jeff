@@ -163,6 +163,11 @@ counts end on one edge. Termine and Meetings have a date column (mono, tabular: 
 Bereich's project groups hold session rows only (count, dot and order too); the "Meetings" card shows five rows, a
 series as one row, then "Alle Meetings".
 
+**Eingeklappte Leiste ist die Hauptansicht (Alex, 19 Dec, gilt dauerhaft).** Alex never uses the open rail (200px);
+the collapsed rail (64px icons) is how Jeff looks. Every design, mockup and screenshot starts from the collapsed rail,
+and in that form hierarchy, Unter-Sessions, status and open decisions must read cleanly. The UX-Rundgang runs every
+width and theme with the collapsed rail and adds one run with the open rail.
+
 **Sessionliste schmal (beside an open session, `.rd-split-l`, `views/NarrowList.tsx`; Alex, 15 Dec, replaces the
 two-line titles of the morning).** The same order and status logic as Jeff's main view (`lib/homeStatus.ts`), dense:
 groups with a small head (12px/600 `--ink3`): Bereiche on Jeff's page, projects in a Bereich; waiting first, then by
