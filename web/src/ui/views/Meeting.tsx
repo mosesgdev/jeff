@@ -576,7 +576,7 @@ function ProjectCard({ m, projects, area, onProject }: { m: MeetingRow; projects
           Ohne Projekt
         </p>
       )}
-      {m.by && BY[m.by] && <p className="rd-sc-e">{BY[m.by]}</p>}
+      {m.by && BY[m.by] && !isTalk(m) && <p className="rd-sc-e">{BY[m.by]}</p>}
       {projects.length > 0 && (
         <button type="button" className="rd-sc-more" onClick={() => setOpen(!open)} aria-expanded={open}>
           {open ? "Abbrechen" : "Ändern"}
