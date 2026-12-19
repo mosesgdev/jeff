@@ -56,7 +56,7 @@ export function turnsFrom(raw: any[], clean: { user: (t: string) => string; jeff
 
 /** The App's hint block ("[Jeff · App] …") in any form it was stored in, and Jeff's ::view rows. */
 export const dropAppNote = (t: string) => t.split(/\n*\[Jeff · App\]\n/)[0];
-export const dropViewRows = (t: string) => t.replace(/^::(view|browser)\{[^\n]*\}\s*$/gm, "").trimEnd();
+export const dropViewRows = (t: string) => t.replace(/^::(view|browser)\{[^\n]*\}\s*$/gm, "").replace(/^MEDIA:\S+\s*$/gm, "").trimEnd();
 
 const hm = (ms: number | null) => (ms ? new Date(ms).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" }) : "");
 /** The conversation as meeting lines: who (Alex's name or Jeff's), the time of day, the text. */
