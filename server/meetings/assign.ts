@@ -4,7 +4,7 @@
 // A closed project (Abschließen, 10 Dec) takes no new meetings on its own; Alex's own correction still holds.
 
 export type Candidate = { id: string; area: string; name: string; aliases?: string[]; people?: string[]; closed?: number | null };
-export type Placed = { area: string; project: string | null; by: "manuell" | "titel" | "einladung" | "teilnehmer" | "bereich" };
+export type Placed = { area: string; project: string | null; by: "manuell" | "titel" | "einladung" | "teilnehmer" | "bereich" | "inhalt" };
 export type MeetingFacts = {
   title: string;
   /** Names of the people in it (not Alex). */

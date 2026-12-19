@@ -434,6 +434,7 @@ struct JeffChatView: View {
     var out: [SheetAction] = []
     if s.state == .running { out.append(SheetAction(icon: "stop.circle", label: "Anhalten") { Task { try? await store.stop(s) } }) }
     if s.state != .done { out.append(SheetAction(icon: "checkmark.circle", label: "Erledigt") { Task { try? await store.close(s) } }) }
+    out += SheetAction.conversation(s, store)
     return out
   }
 

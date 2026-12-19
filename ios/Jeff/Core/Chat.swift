@@ -110,10 +110,11 @@ final class Chat {
   /// his last answer in full, his question, or the failure (web: waitAnswer in lib/sessions.ts).
   func ask(_ text: String, store: Store) async throws -> String {
     let t0 = Date.now.timeIntervalSince1970 * 1000
+    // Spoken: the server counts it, and a session Alex mostly spoke shows up in Meetings (server/meetings/talk.ts).
     if let id = sessionId, let s = store.sessions.first(where: { $0.id == id }) {
-      try await store.send(s, text)
+      try await store.send(s, text, voice: true)
     } else {
-      let data = try await API.post("/api/sessions/start", ["area": NSNull(), "title": "Gespräch mit Jeff", "titleSource": "derived", "prompt": text])
+      let data = try await API.post("/api/sessions/start", ["area": NSNull(), "title": "Gespräch mit Jeff", "titleSource": "derived", "prompt": text, "voice": true])
       let s = try JSONDecoder().decode(Session.self, from: data)
       store.upsert(s)
       sessionId = s.id

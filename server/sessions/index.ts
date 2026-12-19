@@ -581,6 +581,23 @@ export function setSessionProject(id: string, project: string | null) {
   return file.value.sessions[s.id];
 }
 
+/** One more message Alex spoke (GPT Live, dictation): counts toward "Gespräch mit Jeff" (server/meetings/talk.ts). */
+export function markVoice(id: string) {
+  const s = file.value.sessions[id];
+  if (!s) return null;
+  update(s.harness, s.native, { voice: (s.voice ?? 0) + 1 });
+  publish({ t: "meetings.changed" });
+  return file.value.sessions[id];
+}
+
+/** "Als Gespräch speichern": true shows the session as a conversation in Meetings, false never, null by voice. */
+export function setConversation(id: string, on: boolean | null) {
+  const { s } = byId(id);
+  update(s.harness, s.native, { conversation: on ?? undefined });
+  publish({ t: "meetings.changed" });
+  return file.value.sessions[s.id];
+}
+
 export async function startSession(req: StartRequest & { harness?: string; scratch?: boolean }) {
   req = { ...req, titleSource: titleSourceOf(req.title, req.prompt, req.titleSource) };
   if (req.area && !config().areas.some((a) => a.id === req.area)) throw new HttpError(400, `unknown Bereich ${req.area}`);
@@ -737,7 +754,9 @@ export function sessionRoutes() {
     const harness = files.length ? "hermes" : b.harness;
     // Typed in a composer: a slash command is run, not sent as text (Hermes only; T3 has no commands).
     const slash = !files.length && (!harness || harness === "hermes") && isSlash(prompt.trim());
-    return startSession({ area: b.area ?? null, title: need(b.title, "title"), prompt, files, slash, item: b.item ?? null, titleSource: b.titleSource, harness, scratch: b.scratch === true && !b.area, thread: threadOf(b.thread), project: typeof b.project === "string" && b.project ? b.project : null, meeting: typeof b.meeting === "string" && /^[\w-]{1,80}$/.test(b.meeting) ? b.meeting : null });
+    const started = await startSession({ area: b.area ?? null, title: need(b.title, "title"), prompt, files, slash, item: b.item ?? null, titleSource: b.titleSource, harness, scratch: b.scratch === true && !b.area, thread: threadOf(b.thread), project: typeof b.project === "string" && b.project ? b.project : null, meeting: typeof b.meeting === "string" && /^[\w-]{1,80}$/.test(b.meeting) ? b.meeting : null });
+    // Spoken (GPT Live, dictation): the phone says so here; the page marks it through /api/sessions/voice.
+    return b.voice === true ? (markVoice(started.id) ?? started) : started;
   });
 
   /** /btw (side: true, prompt = the question) and /branch (side: false) from a session's composer. */
@@ -761,7 +780,24 @@ export function sessionRoutes() {
     }
     await h.send(s.native, text, s.area, files);
     update(s.harness, s.native, { state: "running" });
+    if (b.voice === true) markVoice(s.id);
     return { ok: true };
+  });
+
+  /** A message Alex spoke went to a session (the page's own Hermes line, dictation or GPT Live): { id } or { native }. */
+  route("POST", "/api/sessions/voice", async (req) => {
+    const b = await req.body();
+    const key = String(b.id ?? b.native ?? "");
+    const s = file.value.sessions[key] ?? Object.values(file.value.sessions).find((x) => x.native === key && x.harness === (b.harness ?? "hermes"));
+    if (!s) return { ok: false };
+    markVoice(s.id);
+    return { ok: true };
+  });
+
+  /** "Als Gespräch speichern" ({ on: true }), "Kein Gespräch" ({ on: false }), back to by voice ({ on: null }). */
+  route("POST", "/api/sessions/:id/conversation", async (req) => {
+    const b = await req.body();
+    return setConversation(req.params.id, b.on === true ? true : b.on === false ? false : null);
   });
 
   /** The page's own live connection (a Hermes session open in Jeff) reports a turn starting or ending, so
@@ -859,6 +895,7 @@ export function sessionRoutes() {
     if (s.state === "replied" && text && !choice) await h.send(s.native, text, s.area);
     else await h.answer(s.native, { choice, text });
     update(s.harness, s.native, { state: "running" });
+    if (b.voice === true && text) markVoice(s.id);
     return { ok: true };
   });
 

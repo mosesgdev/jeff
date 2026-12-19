@@ -2347,10 +2347,10 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
 .rd .rd-mt-check::after {
   content: "";
   position: absolute;
-  inset: -6px;
+  inset: -11px; /* 18px ring → 40px hit area */
 }
 .rd .rd-mt-check:active {
-  scale: 0.9;
+  scale: 0.96;
 }
 .rd .rd-mt-pr.mine .rd-mt-check {
   box-shadow: inset 0 0 0 1.5px var(--blue);
@@ -2545,6 +2545,27 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
   line-height: 20px;
   color: var(--ink90);
   text-wrap: pretty;
+}
+/* A conversation with Jeff: his answers keep their paragraphs, lists and bold (Markdown), compact. */
+.rd .rd-mt-md :is(p, ul, ol) + :is(p, ul, ol) {
+  margin-top: 6px;
+}
+.rd .rd-mt-md :is(ul, ol) {
+  padding-left: 18px;
+  font-size: var(--t-body);
+  line-height: 20px;
+  color: var(--ink90);
+}
+.rd .rd-mt-md strong {
+  font-weight: 600;
+  color: var(--ink);
+}
+.rd .rd-mt-swq {
+  display: grid;
+  place-items: center;
+  width: 13px;
+  height: 13px;
+  flex: none;
 }
 
 /* The composer's project menu: the list scrolls, "Neues Projekt" stays at the foot. */

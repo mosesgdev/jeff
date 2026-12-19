@@ -75,6 +75,11 @@ export type SessionRecord = {
   project?: string | null;
   /** The meeting it was started from (server/meetings): "Daraus entstanden" in that meeting. */
   meeting?: string | null;
+  /** How many of Alex's messages he spoke (GPT Live, dictation). A Hermes session he mostly spoke is a
+   *  "Gespräch mit Jeff" in Meetings (server/meetings/talk.ts). */
+  voice?: number;
+  /** "Als Gespräch speichern": true = shown as a conversation in Meetings, false = never, missing = by voice. */
+  conversation?: boolean | null;
   createdAt: number;
   updatedAt: number;
 };
