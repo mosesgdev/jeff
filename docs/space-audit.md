@@ -32,6 +32,8 @@ oder wenn eine Fläche in voller Höhe nur einen Satz trägt. Kurze Listen mit W
 | Bereich (`views/Bereich.tsx`) | wie Jeff; leer: Seitenkarte 264 px in voller Höhe ohne Inhalt | `.rd-phead`; leere Seitenkarte entfällt | erledigt |
 | Projekt (`bereich:<id>/<projekt>`) | Kopf dreizeilig (Zurück, Titel, Unterzeile): ~150 px; leer: leere Seitenkarte | eine Zeile: Zurück · Ordner · Titel · ⋯ · Unterzeile; leere Seitenkarte entfällt | erledigt |
 | Bereich + Session (`NarrowList`, `SessionTree`, `SessionPane`, `Side`) | keiner; schmale Liste: Titel 18 px, Unterzeile darunter | Kopf 16 px statt 22 px Luft | erledigt |
+| Session/Meeting neben der Liste (`rd-split.with-tree`, Jeff, Bereich, `session:`) | Panel im Panel: das Session-Panel saß 8 px eingerückt mit eigenem Rand und Radius 12 im Sheet, oben, rechts und unten zwei Kanten und ein grauer Streifen | eine Ebene: Panel bis zum Sheet-Rand, Ecken des Sheets, nur eine Haarlinie links zur Liste (eingeklappt: keine) | erledigt |
+| Weitere Flächen nach demselben Muster geprüft: Session in Buzz/Mail (`.mo-side`), Browser/Terminal in der Session (`.rd-pane`), Session-Seitenspalte (`.rd-ses-b > .rd-side`) | keiner: schon eine Ebene mit Haarlinie | – | in Ordnung |
 | Session (`views/Session.tsx`) | keiner (Lesebreite 560 px ist festgelegt) | – | in Ordnung |
 | Meeting (`views/Meeting.tsx`) | keiner; "Keine Zusammenfassung" bietet "Zusammenfassen" an | – | in Ordnung |
 | Dokument (`views/DocView.tsx`) | Text in 72ch-Lesespalte, gewollt | – | in Ordnung |
@@ -58,6 +60,7 @@ oder wenn eine Fläche in voller Höhe nur einen Satz trägt. Kurze Listen mit W
 | Einstellungen (`Settings.swift`) | keiner | – | in Ordnung |
 | Sessions, T3-Session (`Sessions.swift`, `T3Session.swift`) | nicht eigens aufgenommen; Zeilen nutzen dieselbe Statusmarke wie vorher (Wort bleibt dort, die Zeilen haben eine zweite Zeile) | – | nicht aufgenommen |
 | Kalender | gibt es auf dem iPhone nicht | – | entfällt |
+| Session neben einer Liste (Panel im Panel) | gibt es auf dem iPhone nicht (Sessions öffnen bildschirmfüllend) | – | entfällt |
 
 ## Offen (Alex entscheidet)
 
