@@ -2,7 +2,7 @@
 // page's own gateway connection (lib/hermes.ts): the transcript streams, tool steps fold, questions and
 // approvals are answered in place, text mid-turn steers. A T3 Code session streams its transcript from the
 // MacBook (lib/t3.ts) in the same shape; its side column shows the work: machine, worktree, changes, PR.
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { get, shell } from "../../lib/api.ts";
 import { attach, fresh, INLINE_BYTES, readFile, upload } from "../../lib/attach.ts";
 import { sizeLabel } from "../../lib/fileref.ts";
@@ -17,7 +17,7 @@ import { info } from "../eingang/store.ts";
 import { useStickToBottom } from "../../lib/stick.ts";
 import type { AreaLook } from "../areas.ts";
 import type { Item } from "../eingang/model.ts";
-import { Button, Composer, StatusLabel, Icon, IconButton, JeffAvatar, Logo, Swatch, type JeffMode, type RowState, type SlashCommand } from "../ui.tsx";
+import { Button, Composer, StatusLabel, StatusMark, Icon, IconButton, JeffAvatar, Logo, Swatch, type JeffMode, type RowState, type SlashCommand } from "../ui.tsx";
 import { Ask } from "./chat/Ask.tsx";
 import { DocContext, JumpContext, MediaSrcContext, RunContext, ZoomImg, type DocRef, type Jump, type RunTarget } from "./chat/Rich.tsx";
 import { AgentTurn, SteerTag } from "./chat/Turn.tsx";
@@ -62,8 +62,9 @@ function filesOf(msgs: ChatMsg[], extra: string[]): SessionFile[] {
 
 
 function State({ s, compact }: { s: Session; compact?: boolean }) {
-  // The same icon + word as the session lists (StatusLabel), so a row and its open session agree.
-  return <StatusLabel state={s.state} approval={s.state === "waiting" && (s.preview ?? "").startsWith("Freigabe:")} compact={compact} tip={compact} />;
+  // The same icon + word as the session lists (StatusLabel), so a row and its open session agree; narrow: the mark only.
+  const approval = s.state === "waiting" && (s.preview ?? "").startsWith("Freigabe:");
+  return compact ? <StatusMark state={s.state} approval={approval} /> : <StatusLabel state={s.state} approval={approval} />;
 }
 
 // Unsent text survives a reload (a new build reloads open windows) and switching sessions.
@@ -231,13 +232,25 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
   // Jump-to-latest: shows once the reader is well above the newest message.
   const [away, setAway] = useState(false);
   useEffect(() => setAway(false), [id]);
-  // Text scrolled under the header fades out at its top edge instead of being cut (only once there is something above).
+  // A title cut short shows in full as the tooltip (only then: a whole title needs none).
+  const titleEl = useRef<HTMLSpanElement>(null);
+  const [titleCut, setTitleCut] = useState(false);
+  useLayoutEffect(() => {
+    const el = titleEl.current;
+    if (!el) return;
+    const check = () => setTitleCut(el.scrollWidth > el.clientWidth + 1);
+    check();
+    const ro = new ResizeObserver(check);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [s?.title, !!btw]);
+  // A hairline under the header while text is scrolled under it (scrollTop > 0), none at the top.
   const [scrolled, setScrolled] = useState(false);
   useEffect(() => setScrolled(false), [id]);
   const onScroll = (e: React.UIEvent<HTMLDivElement>) => {
     stickScroll(e);
     const el = e.currentTarget;
-    if (el.scrollTop > 2 !== scrolled) setScrolled(el.scrollTop > 2);
+    if (el.scrollTop > 0 !== scrolled) setScrolled(el.scrollTop > 0);
     const far = el.scrollHeight - el.scrollTop - el.clientHeight > 240;
     if (far !== away) setAway(far);
   };
@@ -442,7 +455,9 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
           {(!panes.pane.show || !back.color) && <span className="rd-tr">{back.name}</span>}
         </button>
         <span className="rd-i4">/</span>
-        <span className="rd-tr rd-ses-t">{s?.title ?? "Session"}</span>
+        <span ref={titleEl} className="rd-tr rd-ses-t" data-tip={titleCut ? (s?.title ?? undefined) : undefined}>
+          {s?.title ?? "Session"}
+        </span>
         {/* Narrow (a pane beside it): the status is only its mark in a 30px slot, the word in the tooltip. */}
         {s && <State s={{ ...s, state: phase }} compact={!!panes.pane.show} />}
         <span className="rd-sp" />

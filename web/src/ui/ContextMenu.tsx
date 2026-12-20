@@ -50,15 +50,26 @@ export function useContextMenu() {
   const ref = useRef<HTMLDivElement>(null);
   // The "…" button that opened the menu gets the focus back when it closes (Esc, a pick), unless the click went elsewhere.
   const opener = useRef<HTMLElement | null>(null);
+  // A closing menu stays 100ms as it was and fades (softer than its 120ms entrance), then goes.
+  const [leaving, setLeaving] = useState<{ open: Open; pos: { left: number; top: number } } | null>(null);
+  const leaveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const close = () => {
+    const { open, pos } = now.current; // useDismiss keeps the close of the render that opened the menu
+    if (open && pos) {
+      setLeaving({ open, pos });
+      if (leaveTimer.current) clearTimeout(leaveTimer.current);
+      leaveTimer.current = setTimeout(() => setLeaving(null), 100);
+    }
     setOpen(null), setConfirm(null), setAsking(null);
     const a = document.activeElement;
     if (opener.current && (!a || a === document.body || ref.current?.contains(a))) opener.current.focus();
     opener.current = null;
   };
-  useDismiss(!!open, close, ref);
   // Keep the menu inside the window.
   const [pos, setPos] = useState<{ left: number; top: number } | null>(null);
+  const now = useRef({ open, pos });
+  now.current = { open, pos };
+  useDismiss(!!open, close, ref);
   useLayoutEffect(() => {
     if (!open || !ref.current) return setPos(null);
     const r = ref.current.getBoundingClientRect();
@@ -75,6 +86,7 @@ export function useContextMenu() {
     opener.current = null;
     setConfirm(null);
     setAsking(null);
+    setLeaving(null);
     setOpen({ x: e.clientX, y: e.clientY, items });
   };
   /** For a "…" button: opens below the button (`end`: its right edge on the button's, for a button at the right edge). */
@@ -83,14 +95,28 @@ export function useContextMenu() {
     opener.current = el;
     setConfirm(null);
     setAsking(null);
+    setLeaving(null);
     setOpen({ x: end ? r.right : r.left, y: r.bottom + 4, items, end });
   };
 
-  const node: ReactNode = open ? (
-    <div ref={ref} style={{ position: "fixed", left: pos?.left ?? open.x, top: pos?.top ?? open.y, visibility: pos ? "visible" : "hidden", zIndex: 80, minWidth: 220 }}>
-      <Menu label="Aktionen">
-        {open.items.map((it, i) => {
-          if ("sep" in it) return i === 0 || "sep" in (open.items[i - 1] ?? {}) ? null : <div key={i} className="rd-sep" />;
+  // Arrow keys move between the usable items (wrapping), Home/End jump to the first/last.
+  const onKey = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(e.key) || (e.target as Element).closest("input, textarea")) return;
+    const items = [...(ref.current?.querySelectorAll<HTMLElement>(".rd-mi:not(:disabled)") ?? [])];
+    if (!items.length) return;
+    e.preventDefault();
+    const i = items.indexOf(document.activeElement as HTMLElement);
+    const n = e.key === "Home" ? 0 : e.key === "End" ? items.length - 1 : e.key === "ArrowDown" ? (i + 1) % items.length : (i - 1 + items.length) % items.length;
+    items[n].focus();
+  };
+
+  const shown = open ?? leaving?.open ?? null;
+  const at = open ? pos : (leaving?.pos ?? null);
+  const node: ReactNode = shown ? (
+    <div ref={open ? ref : undefined} onKeyDown={onKey} style={{ position: "fixed", left: at?.left ?? shown.x, top: at?.top ?? shown.y, visibility: at ? "visible" : "hidden", zIndex: 80, minWidth: 220 }}>
+      <Menu label="Aktionen" className={open ? "rd-ctxm" : "rd-ctxm out"}>
+        {shown.items.map((it, i) => {
+          if ("sep" in it) return i === 0 || "sep" in (shown.items[i - 1] ?? {}) ? null : <div key={i} className="rd-sep" />;
           if ("heading" in it)
             return (
               <div key={i} className="rd-lbl">
@@ -112,7 +138,7 @@ export function useContextMenu() {
               key={i}
               disabled={it.disabled}
               className={it.danger ? "rd-mi-danger" : undefined}
-              autoFocus={i === open.items.findIndex((x) => "run" in x && !x.disabled)}
+              autoFocus={i === shown.items.findIndex((x) => "run" in x && !x.disabled)}
               onClick={() => {
                 if (it.danger && !sure) return setConfirm(i);
                 close();

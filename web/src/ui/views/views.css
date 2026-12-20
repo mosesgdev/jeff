@@ -613,7 +613,8 @@ body.shell-mac .rd .rd-ses-h :is(button, a, input) {
   align-self: stretch;
   max-height: none;
   margin: 0;
-  padding: 12px 8px;
+  /* its first head row (6px section padding + 28px) centres on the session header's 26px line (52px head) */
+  padding: calc((52px - 28px) / 2 - 6px) 8px 12px;
   background: none;
   box-shadow: none;
   border-radius: 0;
@@ -1555,11 +1556,13 @@ body.rd-dragging * {
 .rd .rd-pane.is-term .rd-pane-seg {
   border-right-color: rgba(255, 255, 255, 0.1);
 }
+/* The same 52px head as the session's header beside it, so both share one centre line. */
 .rd .rd-pane-h {
   display: flex;
   align-items: center;
   gap: 4px;
-  padding: 8px 8px 8px 10px;
+  height: 52px;
+  padding: 0 8px 0 10px;
   flex: none;
   min-width: 0;
 }
@@ -1888,6 +1891,14 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
 .rd .rd-ses-c > .rd-ses-h {
   height: 52px;
   padding: 0 16px;
+  /* a hairline only while the chat is scrolled under it (class "scrolled"), so nothing looks cut off */
+  position: relative;
+  z-index: 1;
+  box-shadow: 0 1px 0 transparent;
+  transition: box-shadow var(--d1) ease-out;
+}
+.rd .rd-ses-c > .rd-ses-h.scrolled {
+  box-shadow: 0 1px 0 var(--hair);
 }
 .rd .rd-split.open .rd-ses-c > .rd-ses-h {
   margin: 0 -12px;
@@ -1899,13 +1910,21 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
   align-items: center;
   gap: 8px;
 }
-.rd .rd-ses-hi .rd-ib {
-  width: var(--h);
-  height: var(--h);
+/* Icon buttons keep --h-sm (28px) with their 40px hit area (::before -6px); 12px between two of them, so the
+   areas meet but never overlap. */
+.rd .rd-ses-hi > .rd-ib + .rd-ib {
+  margin-left: 4px;
 }
-/* 40px tall hit area; sideways only 4px, so neighbours 8px apart never share a pixel. */
-.rd .rd-ses-hi .rd-ib::before {
-  inset: -5px -4px;
+/* The way back reads in dark mode too: --ink2, --ink on hover. The "/" sits with 8px on each side, --ink4. */
+.rd .rd-ses-hi > .rd-back {
+  color: var(--ink2);
+}
+.rd .rd-ses-hi > .rd-back:hover {
+  color: var(--ink);
+}
+.rd .rd-ses-hi > .rd-i4 {
+  flex: none;
+  color: var(--ink4);
 }
 /* The status is quiet text beside the title (the spinner stays); only its icon keeps the state's colour. */
 .rd .rd-ses-hi .rd-stl {
@@ -1922,11 +1941,6 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
 }
 .rd .rd-ses-hi .rd-stl.err > svg {
   color: var(--red);
-}
-/* What scrolls under the header fades out over 16px instead of being cut at a hard line; at the top there is none. */
-.rd .rd-ses-h.scrolled + .rd-scr {
-  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 16px);
-  mask-image: linear-gradient(to bottom, transparent 0, #000 16px);
 }
 /* Composers sit on the bottom line: an empty meta row under the pill takes no room; a Bereich's page
    (channel view) has no bottom padding under its composer. */
@@ -4041,8 +4055,8 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
   display: none;
 }
 .rd .rd-ses-hi.narrow > .rd-stl.c {
-  width: var(--h);
-  height: var(--h);
+  width: var(--h-sm);
+  height: var(--h-sm);
   margin: 0;
   justify-content: center;
 }
