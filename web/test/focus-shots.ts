@@ -19,8 +19,14 @@ for (const theme of ["light", "dark"] as const)
     const ctx = await browser.newContext({ viewport: { width: w, height: 900 }, colorScheme: theme });
     await ctx.addInitScript(() => { try { localStorage.setItem("jeff.rail", "c"); localStorage.setItem("jeff.nav", "left"); } catch {} });
     const page = await ctx.newPage();
-    await page.route("**/api/**", (r) => (r.request().method() === "GET" ? r.continue() : r.fulfill({ status: 200, contentType: "application/json", body: "{}" })));
-    page.on("pageerror", (e) => fails.push(`${theme}-${w}: ${e.message}`));
+    // a POST on a session answers with the session as it is (the page takes that answer over), as in the UX-Rundgang
+    await page.route("**/api/**", (r) => {
+      if (r.request().method() === "GET") return r.continue();
+      const m = /\/api\/sessions\/([^/]+)\/[a-z]+$/.exec(new URL(r.request().url()).pathname);
+      const x = m ? sessions.find((y) => y.id === decodeURIComponent(m[1])) : undefined;
+      return r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(x ?? {}) });
+    });
+    page.on("pageerror", (e) => fails.push(`${theme}-${w}: ${(e.stack ?? e.message).split("\n").slice(0, 4).join(" | ")}`));
     await page.goto(BASE + "#eingang");
     await page.evaluate(
       ([dark, keys]) =>

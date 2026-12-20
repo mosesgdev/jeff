@@ -1304,7 +1304,23 @@ body.shell-mac .rd .rd-rail .rd-rpill::after {
 .rd.focus .rd-split.open.with-tree > .rd-split-r {
   margin: 0;
   border-radius: 0;
+  border-left: none;
   box-shadow: none;
+}
+/* The session's head: the full Bereich name and title (no "Jeff A…" with room on both sides). It is the reading
+   column's width and edges as long as that suffices, and grows evenly beyond it only for what it holds. Its first and
+   last glyphs (back arrow, last icon) sit on the column's edges, not on their buttons' padding. */
+.rd.focus .rd-ses-hi {
+  flex: 0 1 auto;
+  width: max-content;
+  min-width: min(560px, 100%);
+  max-width: calc(100% - 48px);
+}
+.rd.focus .rd-ses-hi > .rd-back {
+  margin-left: -7px;
+}
+.rd.focus .rd-ses-hi > :last-child:is(button, .rd-btn) {
+  margin-right: -7px;
 }
 /* the edge that calls the navigation back */
 .rd .rd-focus-edge {
@@ -1353,17 +1369,29 @@ body.shell-mac .rd.focus > .rd-rail {
     translate 140ms var(--ease) 120ms,
     opacity 140ms var(--ease) 120ms;
 }
+/* over the content the overlay's pills carry a clear rim and a lifted shadow, so they read as laid over the page,
+   not as a layout fault */
+.rd.focus > .rd-rail .rd-rpill,
+.rd.focus > .tb .tb-isl {
+  background: var(--raise);
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--ink) 14%, transparent),
+    0 12px 32px -6px rgb(0 0 0 / 0.28),
+    0 2px 6px rgb(0 0 0 / 0.12);
+}
+.rd.dark.focus > .rd-rail .rd-rpill,
+.rd.dark.focus > .tb .tb-isl {
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--ink) 22%, transparent),
+    0 12px 32px -6px rgb(0 0 0 / 0.6),
+    0 2px 6px rgb(0 0 0 / 0.35);
+}
 .rd.focus > .rd-focus-edge:hover ~ :is(.rd-rail, .tb),
 .rd.focus > :is(.rd-rail, .tb):is(:hover, :focus-within, :has([aria-expanded="true"])) {
   translate: 0 0;
   opacity: 1;
   pointer-events: auto;
   transition-delay: 0s;
-}
-/* over the content the pills and islands need their own ground */
-.rd.focus > .tb .tb-isl {
-  background: var(--float);
-  box-shadow: var(--float-shadow);
 }
 /* the Mac app hides its traffic lights (app/main.cjs "shell:focus"); the window's top edge still drags it */
 .rd .rd-focus-drag {
@@ -1379,12 +1407,14 @@ body.shell-mac .rd .rd-focus-drag {
   z-index: 78;
   -webkit-app-region: drag;
 }
-/* the one-time hint: small, at the left edge it explains (clear of headers and the composer), it fades by itself */
+/* the one-time hint: small, bottom centre just above the composer (which ends 12px above the window edge and is about
+   80px tall), so it covers neither a list row nor the composer; solid ground and the main ink (>= 4.5:1 in both themes);
+   it fades by itself */
 .rd .rd-focus-hint {
   position: fixed;
-  left: 16px;
-  top: 50%;
-  translate: 0 -50%;
+  left: 50%;
+  bottom: 104px;
+  translate: -50% 0;
   z-index: 90;
   display: flex;
   align-items: center;
@@ -1392,17 +1422,22 @@ body.shell-mac .rd .rd-focus-drag {
   padding: 7px 12px;
   border-radius: 999px;
   background: var(--raise);
-  box-shadow: var(--float-shadow);
-  color: var(--ink3);
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--ink) 14%, transparent),
+    0 8px 24px -6px rgb(0 0 0 / 0.3);
+  color: var(--ink);
   font-size: var(--t-meta);
   white-space: nowrap;
   pointer-events: none;
   animation: rd-focus-hint 5s var(--ease) both;
 }
+.rd .rd-focus-hint .rd-kbd {
+  color: var(--ink2);
+}
 @keyframes rd-focus-hint {
-  0% { opacity: 0; translate: -6px -50%; }
-  6%, 85% { opacity: 1; translate: 0 -50%; }
-  100% { opacity: 0; translate: 0 -50%; }
+  0% { opacity: 0; translate: -50% 6px; }
+  6%, 85% { opacity: 1; translate: -50% 0; }
+  100% { opacity: 0; translate: -50% 0; }
 }
 /* switching the mode: a short cross-fade (≤150 ms) instead of the navMode's 220 ms */
 :root.vt-focus::view-transition-old(root),
