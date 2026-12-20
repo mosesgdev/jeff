@@ -6,11 +6,12 @@
 // HTML in a sandboxed frame (no scripts, no same-origin), pictures and videos as they are, anything else a
 // quiet page with the download.
 import { Children, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import ReactMarkdown, { type Components } from "react-markdown";
+import type { Components } from "streamdown/core";
+import { Markdown } from "../../lib/sd.ts";
 import { createPortal } from "react-dom";
 import { docKind, extOf, frontMatter, isText, parseCsv, TEXT_MAX } from "../../lib/doc.ts";
 import { Icon, IconButton, Segmented } from "../ui.tsx";
-import { MD, MediaSrcContext, PLUGINS } from "./chat/Rich.tsx";
+import { MD, MediaSrcContext } from "./chat/Rich.tsx";
 
 /** Ticket ids and the like (IM-1429, PR-12) never break at their hyphen: each one is kept on one line. */
 const TOKEN = /([A-Za-z][\w]*-[\w*#.]+(?:-[\w*#.]+)*)/;
@@ -130,9 +131,7 @@ function MdDoc({ text, resolve }: { text: string; resolve?: DocProps["resolve"] 
           ))}
         </dl>
       )}
-      <ReactMarkdown remarkPlugins={PLUGINS} components={DOC_MD}>
-        {body}
-      </ReactMarkdown>
+      <Markdown text={body} components={DOC_MD} />
     </MediaSrcContext.Provider>
   );
 }

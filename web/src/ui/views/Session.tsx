@@ -14,7 +14,7 @@ import { addQuote, composerOf, quoteImages, type Quote } from "../../lib/quotes.
 import { citeOf, imagesIn, PAGE_BLOCK, splitAttached } from "../../lib/pick.ts";
 import { useContextMenu } from "../ContextMenu.tsx";
 import { info } from "../eingang/store.ts";
-import { useStickToBottom } from "../../lib/stick.ts";
+import { ChatContent, ChatItem, ChatScroll, type ChatScrollApi } from "./chat/Scroller.tsx";
 import type { AreaLook } from "../areas.ts";
 import type { Item } from "../eingang/model.ts";
 import { Button, Composer, StatusLabel, StatusMark, Icon, IconButton, JeffAvatar, Logo, Swatch, type JeffMode, type RowState, type SlashCommand } from "../ui.tsx";
@@ -227,7 +227,7 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
   const setText = (v: string) => (setTextState(v), saveDraft(id, v));
   const [atts, setAtts] = useState<Attachment[]>([]);
   const [err, setErr] = useState("");
-  const { box, onScroll: stickScroll, stuck } = useStickToBottom<HTMLDivElement>({ reset: id });
+  const scroller = useRef<ChatScrollApi | null>(null);
   const file = useRef<HTMLInputElement>(null);
   // Jump-to-latest: shows once the reader is well above the newest message.
   const [away, setAway] = useState(false);
@@ -248,7 +248,6 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
   const [scrolled, setScrolled] = useState(false);
   useEffect(() => setScrolled(false), [id]);
   const onScroll = (e: React.UIEvent<HTMLDivElement>) => {
-    stickScroll(e);
     const el = e.currentTarget;
     if (el.scrollTop > 0 !== scrolled) setScrolled(el.scrollTop > 0);
     const far = el.scrollHeight - el.scrollTop - el.clientHeight > 240;
@@ -369,12 +368,12 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
   const lines = msgs.map((m, n) => {
     if (m.role === "note" && m.cmd)
       return (
-        <div key={n} className={"rd-cmdnote" + (m.bad ? " bad" : "") + (m.pending ? " pending" : "")} role="status">
+        <ChatItem key={n} messageId={String(n)} className={"rd-cmdnote" + (m.bad ? " bad" : "") + (m.pending ? " pending" : "")} role="status">
           <span className="rd-cmdnote-c">{m.cmd}</span>
           <span className="rd-cmdnote-t">{m.pending ? "läuft …" : m.text}</span>
-        </div>
+        </ChatItem>
       );
-    if (m.role === "note") return <div key={n} className={"rd-note" + (m.bad ? " bad" : "")}>{m.text}</div>;
+    if (m.role === "note") return <ChatItem key={n} messageId={String(n)} className={"rd-note" + (m.bad ? " bad" : "")}>{m.text}</ChatItem>;
     if (m.role === "user") {
       // Pictures of picks (Hermes): the last ones of the message's pictures, in the order of its quotes; they show
       // in their quotes, not again above the message.
@@ -383,7 +382,7 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
       const pics = new Map(own.map((src, k) => [picNames[k], src] as const));
       const images = own.length ? m.images!.slice(0, -own.length) : m.images;
       return (
-        <div key={n} className="rd-col" style={{ gap: 4, alignItems: "flex-end" }}>
+        <ChatItem key={n} messageId={String(n)} className="rd-col" style={{ gap: 4, alignItems: "flex-end" }}>
           {(images?.length || m.files?.length) ? (
             <div className="rd-uatt">
               {images?.map((src, k) => <ZoomImg key={k} src={src} className="rd-uimg" />)}
@@ -406,12 +405,12 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
           ) : null}
           {m.text && <div className="rd-up" data-quote={`Du · ${s?.title ?? "Session"}`}><UserText text={m.text} pics={pics} fileSrc={t3 ? (p) => mediaSrc(p) : undefined} /></div>}
           {m.steer && <SteerTag state={m.steer} />}
-        </div>
+        </ChatItem>
       );
     }
     const head = n === 0 || msgs[n - 1].role !== "assistant";
     return (
-      <div key={n} className="rd-col" style={{ gap: 8 }} data-quote={`${who} · ${s?.title ?? "Session"}`}>
+      <ChatItem key={n} messageId={String(n)} className="rd-col" style={{ gap: 8 }} data-quote={`${who} · ${s?.title ?? "Session"}`}>
         {head && (
           <div className="rd-jwho">
             {t3 ? <span className="rd-t3av"><Logo k="t3" /></span> : n === lastJ && !peek ? <JeffAvatar k={"ses" + id} size={28} mode={mode} /> : <JeffAvatar k="frz" size={28} frozen />}
@@ -433,7 +432,7 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
             </Button>
           </div>
         )}
-      </div>
+      </ChatItem>
     );
   });
 
@@ -478,12 +477,12 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
         {ctx.node}
       </div>
           </div>}
-          <div className="rd-scr" ref={box} onScroll={onScroll}>
+          <ChatScroll key={id} sid={id} ready={msgs.length > 0 && live !== "loading"} api={scroller} className="rd-scr" onScroll={onScroll}>
             <JumpContext.Provider value={onJump || hasShell ? jumpHere : null}>
             <MediaSrcContext.Provider value={mediaSrc}>
             <DocContext.Provider value={openDoc}>
             <RunContext.Provider value={runTarget}>
-            <div className="rd-chat" onClick={onLinkClick}>
+            <ChatContent className="rd-chat" role="none" onClick={onLinkClick}>
               {peek && (
                 <div className="rd-peek">
                   <span className="rd-col rd-sp" style={{ minWidth: 0 }}>
@@ -558,15 +557,15 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
                 </div>
               )}
               {(err || chat?.error) && <p className="rd-ses-err">{err || chat?.error}</p>}
-            </div>
+            </ChatContent>
             </RunContext.Provider>
             </DocContext.Provider>
             </MediaSrcContext.Provider>
             </JumpContext.Provider>
-          </div>
+          </ChatScroll>
           {away && (
             <div className="rd-jump-a">
-              <IconButton icon="down" label="Zur neuesten Nachricht" round onClick={() => { stuck.current = true; setAway(false); box.current?.scrollTo({ top: box.current.scrollHeight, behavior: "smooth" }); }} />
+              <IconButton icon="down" label="Zur neuesten Nachricht" round onClick={() => { setAway(false); scroller.current?.toEnd(true); }} />
             </div>
           )}
           <input ref={file} type="file" multiple hidden onChange={(e) => (e.target.files && addFiles(Array.from(e.target.files)), (e.target.value = ""))} />

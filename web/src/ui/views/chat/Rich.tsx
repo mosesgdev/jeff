@@ -6,8 +6,10 @@
 // Directives become rows under the text, like sources; MEDIA files show where they stand.
 import { createContext, memo, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import ReactMarkdown, { type Components } from "react-markdown";
-import remarkGfm from "remark-gfm";
+import { useIsCodeFenceIncomplete, type Components } from "streamdown/core";
+import type { CodeHighlighterPlugin, HighlightResult } from "@streamdown/code";
+import { CODE_LIGHT, CODE_DARK } from "../../../lib/codeTheme.ts";
+import { Markdown, withPlain } from "../../../lib/sd.ts";
 import { mediaUrl } from "../../../lib/hermes.ts";
 import { sessionRefs } from "../../../lib/preview.ts";
 import { shellCommand } from "../../../lib/shellcmd.ts";
@@ -31,46 +33,8 @@ export const DocContext = createContext<((d: DocRef) => void) | null>(null);
 export type RunTarget = { run: (cmd: string) => void; where: () => Promise<{ machine: string; cwd: string | null }> };
 export const RunContext = createContext<RunTarget | null>(null);
 
-type Attrs = Record<string, string>;
-/** key="value" pairs; a value may hold anything but a double quote. */
-export function parseAttrs(s: string): Attrs {
-  const out: Attrs = {};
-  for (const m of s.matchAll(/([a-zA-Z_][\w-]*)\s*=\s*"([^"]*)"/g)) out[m[1].toLowerCase()] = m[2];
-  return out;
-}
-
-const DIRECTIVE = /^\s*::(view|browser)\{(.*)\}\s*$/;
-const MEDIA = /^\s*MEDIA:\s*(\/\S.*?)\s*$/;
-type Block = { k: "md"; text: string } | { k: "media"; path: string } | { k: "row"; kind: "view" | "browser"; a: Attrs };
-
-/** Splits an answer into Markdown, MEDIA files and directive rows. Code fences are left alone. */
-export function splitAnswer(text: string): Block[] {
-  const out: Block[] = [];
-  let buf: string[] = [];
-  let fence = false;
-  const flush = () => (buf.join("").trim() && out.push({ k: "md", text: buf.join("\n") }), (buf = []));
-  for (const line of text.split("\n")) {
-    if (/^\s*```/.test(line)) fence = !fence;
-    const d = !fence && line.match(DIRECTIVE);
-    const m = !fence && !d && line.match(MEDIA);
-    if (d) {
-      const a = parseAttrs(d[2]);
-      if (d[1] === "browser" ? /^https?:\/\//.test(a.url ?? "") : a.name) (flush(), out.push({ k: "row", kind: d[1] as "view" | "browser", a }));
-      else buf.push(line);
-    } else if (m) flush(), out.push({ k: "media", path: m[1] });
-    else buf.push(line);
-  }
-  flush();
-  return out;
-}
-
-/** Plain text of an answer, without directive lines (for copying). */
-export const answerText = (text: string) =>
-  splitAnswer(text)
-    .map((b) => (b.k === "md" ? b.text : b.k === "media" ? b.path : ""))
-    .filter(Boolean)
-    .join("\n\n")
-    .trim();
+import { answerText, holdPartial, parseAttrs, splitAnswer, type Attrs, type Block } from "../../../lib/answer.ts";
+export { answerText, parseAttrs, splitAnswer };
 
 /* ---------- small parts ---------- */
 
@@ -182,8 +146,54 @@ function PlayButton({ cmd, target }: { cmd: string; target: RunTarget }) {
   );
 }
 
+/* Syntax colours: Shiki through Streamdown's code plugin, loaded with the first code block (not in the main
+   bundle), each language on first use. The themes are Jeff's tokens (lib/codeTheme.ts). */
+let shiki: Promise<CodeHighlighterPlugin> | null = null;
+const loadShiki = () => (shiki ??= import("@streamdown/code").then((m) => m.createCodePlugin({ themes: [CODE_LIGHT as never, CODE_DARK as never] })));
+
+/** Coloured lines for a code block, or null until Shiki has them. While the block streams the last result
+ *  stays up and the new tail shows plain beside it, so nothing flickers between token updates. */
+function useHighlight(code: string, lang: string, partial: boolean) {
+  const [hl, setHl] = useState<{ code: string; tokens: HighlightResult["tokens"] } | null>(null);
+  useEffect(() => {
+    if (!lang) return;
+    let on = true;
+    loadShiki()
+      .then((p) => {
+        if (!on || !p.supportsLanguage(lang as never)) return;
+        const done = (r: HighlightResult) => on && setHl({ code, tokens: r.tokens });
+        const r = p.highlight({ code, language: lang as never, themes: p.getThemes(), isIncomplete: partial }, done);
+        if (r) done(r);
+      })
+      .catch(() => {});
+    return () => void (on = false);
+  }, [code, lang, partial]);
+  return hl && code.startsWith(hl.code) ? hl : null;
+}
+
+function Highlighted({ code, lang, partial }: { code: string; lang: string; partial: boolean }) {
+  const hl = useHighlight(code, lang, partial);
+  if (!hl) return <code>{code}</code>;
+  return (
+    <code className="rd-code-hl">
+      {hl.tokens.map((line, i) => (
+        <span key={i}>
+          {i > 0 && "\n"}
+          {line.map((t, j) => (
+            <span key={j} style={(t.htmlStyle as React.CSSProperties) ?? (t.color ? { color: t.color } : undefined)}>
+              {t.content}
+            </span>
+          ))}
+        </span>
+      ))}
+      {code.slice(hl.code.length)}
+    </code>
+  );
+}
+
 function CodeBlock({ children }: { children?: ReactNode }) {
   const target = useContext(RunContext);
+  const partial = useIsCodeFenceIncomplete();
   const child = Array.isArray(children) ? children[0] : children;
   const cls = (child && typeof child === "object" && "props" in child ? (child.props as { className?: string }).className : "") ?? "";
   const lang = /language-([\w+#.-]+)/.exec(cls)?.[1] ?? "";
@@ -195,11 +205,13 @@ function CodeBlock({ children }: { children?: ReactNode }) {
       <div className="rd-code-h">
         <span>{lang || (cmd ? "Befehl" : "Text")}</span>
         <span className="rd-code-acts">
-          {cmd && target && <PlayButton cmd={cmd} target={target} />}
+          {cmd && target && !partial && <PlayButton cmd={cmd} target={target} />}
           <CopyButton text={() => text} tip="Code kopieren" />
         </span>
       </div>
-      <pre>{children}</pre>
+      <pre>
+        <Highlighted code={text} lang={lang.toLowerCase()} partial={partial} />
+      </pre>
     </div>
   );
 }
@@ -214,7 +226,7 @@ function SessionChip({ id, children }: { id: string; children: ReactNode }) {
   );
 }
 
-export const MD: Components = {
+export const MD: Components = withPlain({
   a: ({ href, children }) =>
     href?.startsWith("#ses:") ? (
       <SessionChip id={decodeURIComponent(href.slice(5))}>{children}</SessionChip>
@@ -225,7 +237,7 @@ export const MD: Components = {
     ),
   pre: ({ children }) => <CodeBlock>{children}</CodeBlock>,
   img: ({ src, alt }) => (typeof src === "string" ? <MdMedia src={src} alt={alt ?? ""} /> : null),
-};
+});
 
 const VIDEO = /\.(mp4|mov|webm)$/i;
 /** A file the chat cannot load (moved, deleted, not allowed): its name, the path on hover. */
@@ -246,14 +258,8 @@ function MdMedia({ src, alt }: { src: string; alt: string }) {
   if (VIDEO.test(src)) return <video className="rd-zimg rd-mimg rd-mvid" src={url} controls preload="metadata" onError={() => setBad(true)} />;
   return <ZoomImg className="rd-mimg" src={url} alt={alt} onError={() => setBad(true)} />;
 }
-export const PLUGINS = [remarkGfm];
-
-export const Md = memo(function Md({ text }: { text: string }) {
-  return (
-    <ReactMarkdown remarkPlugins={PLUGINS} components={MD}>
-      {text}
-    </ReactMarkdown>
-  );
+export const Md = memo(function Md({ text, streaming = false }: { text: string; streaming?: boolean }) {
+  return <Markdown text={text} streaming={streaming} components={MD} />;
 });
 
 const IMG = /\.(png|jpe?g|gif|webp|svg)$/i;
@@ -359,13 +365,13 @@ function Row({ kind, a }: { kind: "view" | "browser"; a: Attrs }) {
 }
 
 /** One answer: text and files in order, then the rows (sources) together at the end. */
-export const Rich = memo(function Rich({ text: raw }: { text: string }) {
+export const Rich = memo(function Rich({ text: raw, streaming = false }: { text: string; streaming?: boolean }) {
   const text = sessionRefs(raw, (title, id) => (id ? `[${title.replace(/[[\]]/g, "")}](#ses:${encodeURIComponent(id)})` : `„${title}“`));
-  const blocks = splitAnswer(text);
+  const blocks = splitAnswer(streaming ? holdPartial(text) : text);
   const rows = blocks.filter((b): b is Extract<Block, { k: "row" }> => b.k === "row");
   return (
     <div className="rd-jt md">
-      {blocks.map((b, i) => (b.k === "md" ? <Md key={i} text={b.text} /> : b.k === "media" ? <MediaFile key={i} path={b.path} /> : null))}
+      {blocks.map((b, i) => (b.k === "md" ? <Md key={i} text={b.text} streaming={streaming && i === blocks.length - 1} /> : b.k === "media" ? <MediaFile key={i} path={b.path} /> : null))}
       {rows.length > 0 && (
         <div className="rd-col rd-rows">
           {rows.map((r, i) => (

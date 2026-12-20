@@ -112,6 +112,7 @@
   text-wrap: pretty;
 }
 .rd .rd-fmd .rd-jt > :last-child,
+.rd .rd-fmd .rd-jt > .rd-sd:last-child > :last-child,
 .rd .rd-fmd .rd-jt p:last-child {
   margin-bottom: 0;
 }

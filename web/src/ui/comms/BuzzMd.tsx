@@ -7,8 +7,8 @@
 //   audio (mp3, m4a, ogg, wav, opus)     → a player
 //   anything else (pdf, html, zip …)     → a file card; pdf opens, the rest downloads (never rendered)
 import { memo, type ReactNode } from "react";
-import ReactMarkdown, { type Components } from "react-markdown";
-import remarkGfm from "remark-gfm";
+import type { Components } from "streamdown/core";
+import { Markdown, withPlain } from "../../lib/sd.ts";
 import { BUZZ_MEDIA, buzzMediaSrc } from "../../lib/buzz.ts";
 import { ZoomImg } from "../views/chat/Rich.tsx";
 import { Icon } from "../ui.tsx";
@@ -58,7 +58,7 @@ export function BuzzMedia({ url, label }: { url: string; label: string }) {
   return <FileCard url={url} name={name} />;
 }
 
-const MD: Components = {
+const MD: Components = withPlain({
   img: ({ src, alt }) => (typeof src === "string" ? <BuzzMedia url={src} label={alt ?? ""} /> : null),
   a: ({ href, children }) => {
     if (href && BUZZ_MEDIA.test(href)) return <BuzzMedia url={href} label={text(children)} />;
@@ -68,13 +68,8 @@ const MD: Components = {
       </a>
     );
   },
-};
-const PLUGINS = [remarkGfm];
+});
 
 export const BuzzMd = memo(function BuzzMd({ text: t }: { text: string }) {
-  return (
-    <ReactMarkdown remarkPlugins={PLUGINS} components={MD}>
-      {t}
-    </ReactMarkdown>
-  );
+  return <Markdown text={t} components={MD} />;
 });

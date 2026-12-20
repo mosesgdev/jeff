@@ -6,8 +6,7 @@
 // sessions of the same Bereich. Every card comes from a real source; a card without one is left out.
 import { shortDate } from "../../lib/dates.ts";
 import { useEffect, useState, type ReactNode } from "react";
-import ReactMarkdown from "react-markdown";
-import remarkGfm from "remark-gfm";
+import { Markdown } from "../../lib/sd.ts";
 import { nextRun, readNote, useAreaContext, when, whenParts, type NoteText, type StoredAgent } from "../../lib/context.ts";
 import { dayLabel, hm, names, startMs, titleOf, useMeetings, whenOf } from "../../lib/meetings.ts";
 import { fileUrl, useDocuments } from "../../lib/projects.ts";
@@ -119,9 +118,7 @@ function NoteReader({ path, onBack }: { path: string; onBack: () => void }) {
       {n === false && <p className="rd-sc-e">Notiz nicht lesbar.</p>}
       {n && (
         <div className="rd-note-md">
-          <ReactMarkdown remarkPlugins={[remarkGfm]} components={{ a: ({ href, children }) => <a href={href} target="_blank" rel="noreferrer">{children}</a> }}>
-            {n.text.replace(/\[\[([^\]|]+\|)?([^\]]+)\]\]/g, "$2")}
-          </ReactMarkdown>
+          <Markdown text={n.text.replace(/\[\[([^\]|]+\|)?([^\]]+)\]\]/g, "$2")} />
         </div>
       )}
     </section>
@@ -164,9 +161,7 @@ function ActivityReader({ id, onBack }: { id: string; onBack: () => void }) {
               <p className="rd-sc-e">
                 {m.role === "user" ? "Auftrag" : "Antwort"} · {new Date(m.ts).toLocaleString("de-DE", { day: "numeric", month: "numeric", hour: "2-digit", minute: "2-digit" })}
               </p>
-              <ReactMarkdown remarkPlugins={[remarkGfm]} components={{ a: ({ href, children }) => <a href={href} target="_blank" rel="noreferrer">{children}</a> }}>
-                {m.text}
-              </ReactMarkdown>
+              <Markdown text={m.text} />
             </div>
           ))}
         </div>

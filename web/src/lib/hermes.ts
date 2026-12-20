@@ -103,8 +103,11 @@ function gatewayFor(profile = "default") {
 }
 
 // ---- chats ---------------------------------------------------------------------------------
-export type ToolPart = { t: "tool"; id: string; name: string; ctx?: string; done?: boolean; failed?: boolean; start?: number; dur?: number };
-export type Part = { t: "text"; text: string } | { t: "think"; text: string } | ToolPart;
+/** A tool call: `args` and `out` are what opens under its row (indented JSON or text, capped by `detail`). */
+export type ToolPart = { t: "tool"; id: string; name: string; ctx?: string; done?: boolean; failed?: boolean; start?: number; dur?: number; args?: string; out?: string };
+/** Reasoning; `start`/`end` (first and last delta, live only) give its "N s nachgedacht". */
+export type ThinkPart = { t: "think"; text: string; start?: number; end?: number };
+export type Part = { t: "text"; text: string } | ThinkPart | ToolPart;
 /** What Hermes did with a message sent while a turn ran. */
 export type Steer = "sending" | "steered" | "redirected" | "queued" | "sent" | "failed";
 export type ChatFile = { name: string; url?: string; size?: number; path?: string };
@@ -175,6 +178,27 @@ export function plainError(raw: string): string {
   return raw;
 }
 
+const DETAIL_MAX = 8000;
+/** A tool's arguments or result for its open row: JSON indented by two, other text as it is, both capped.
+ *  Empty ({} / "" / null) gives undefined, so the row offers nothing to open. */
+export function detail(v: unknown): string | undefined {
+  let x = v;
+  if (typeof x === "string") {
+    const t = x.trim();
+    if (!t) return undefined;
+    if (/^[[{]/.test(t)) {
+      try {
+        x = JSON.parse(t);
+      } catch {
+        return t.length > DETAIL_MAX ? t.slice(0, DETAIL_MAX) + "\n…" : t;
+      }
+    } else return t.length > DETAIL_MAX ? t.slice(0, DETAIL_MAX) + "\n…" : t;
+  }
+  if (x == null || (typeof x === "object" && !Array.isArray(x) && !Object.keys(x as object).length)) return undefined;
+  const out = typeof x === "object" ? JSON.stringify(x, null, 2) : String(x);
+  return out.length > DETAIL_MAX ? out.slice(0, DETAIL_MAX) + "\n…" : out;
+}
+
 /** One line of what a tool call works on (command, path, query …). */
 export function argsContext(args: unknown): string | undefined {
   let a: any = args;
@@ -243,7 +267,13 @@ function toMsgs(list: any[]): ChatMsg[] {
       userAt = Number(m.timestamp) || 0;
       continue;
     }
-    if (m.role !== "assistant") continue; // tool results: their call is already a step
+    // A tool's result: under its call's row (opened on click), not a message of its own.
+    if (m.role === "tool") {
+      const call = cur?.parts?.find((x): x is ToolPart => x.t === "tool" && x.id === m.tool_call_id);
+      if (call) call.out = detail(textOf(m.content));
+      continue;
+    }
+    if (m.role !== "assistant") continue;
     const calls: any[] = Array.isArray(m.tool_calls) ? m.tool_calls : [];
     const think = typeof m.reasoning === "string" ? m.reasoning.trim() : typeof m.reasoning_content === "string" ? m.reasoning_content.trim() : "";
     const said = stripNote(text);
@@ -257,7 +287,7 @@ function toMsgs(list: any[]): ChatMsg[] {
     if (userAt && Number(m.timestamp) > userAt) cur.took = Number(m.timestamp) - userAt;
     for (const tc of calls) {
       const name = tc.function?.name ?? tc.name;
-      if (name) cur.parts!.push({ t: "tool", id: tc.id ?? crypto.randomUUID(), name, ctx: argsContext(tc.function?.arguments ?? tc.arguments), done: true });
+      if (name) cur.parts!.push({ t: "tool", id: tc.id ?? crypto.randomUUID(), name, ctx: argsContext(tc.function?.arguments ?? tc.arguments), args: detail(tc.function?.arguments ?? tc.arguments), done: true });
     }
   }
   return out;
@@ -509,8 +539,8 @@ function onEvent(e: GwEvent) {
         lastAssistant(sid, (m) => {
           const parts = (m.parts ?? []).slice();
           const last = parts.at(-1);
-          if (last?.t === "think") parts[parts.length - 1] = { t: "think", text: last.text + p.text };
-          else parts.push({ t: "think", text: p.text });
+          if (last?.t === "think") parts[parts.length - 1] = { ...last, text: last.text + p.text, end: Date.now() };
+          else parts.push({ t: "think", text: p.text, start: Date.now(), end: Date.now() });
           return { ...m, parts };
         });
       break;
@@ -525,7 +555,7 @@ function onEvent(e: GwEvent) {
     case "tool.start": {
       const name = p.name ?? p.tool_name ?? "tool";
       set(sid, { status: name });
-      lastAssistant(sid, (m) => ({ ...m, parts: [...(m.parts ?? []), { t: "tool", id: p.tool_id ?? crypto.randomUUID(), name, ctx: p.context || p.preview || argsContext(p.args ?? p.args_text), start: Date.now() }] }));
+      lastAssistant(sid, (m) => ({ ...m, parts: [...(m.parts ?? []), { t: "tool", id: p.tool_id ?? crypto.randomUUID(), name, ctx: p.context || p.preview || argsContext(p.args ?? p.args_text), args: detail(p.args ?? p.args_text), start: Date.now() }] }));
       break;
     }
     case "tool.complete": {
@@ -534,7 +564,7 @@ function onEvent(e: GwEvent) {
       lastAssistant(sid, (m) => ({
         ...m,
         parts: (m.parts ?? []).map((x) =>
-          x.t === "tool" && !x.done && (x.id === p.tool_id || (!p.tool_id && x.name === (p.name ?? x.name))) ? { ...x, done: true, dur: typeof p.duration_s === "number" ? p.duration_s : x.start ? (Date.now() - x.start) / 1000 : undefined, failed: /error|fail/i.test(summary) && !/no error/i.test(summary) } : x,
+          x.t === "tool" && !x.done && (x.id === p.tool_id || (!p.tool_id && x.name === (p.name ?? x.name))) ? { ...x, args: x.args ?? detail(p.args), out: detail(p.result ?? p.result_text ?? p.summary), done: true, dur: typeof p.duration_s === "number" ? p.duration_s : x.start ? (Date.now() - x.start) / 1000 : undefined, failed: /error|fail/i.test(summary) && !/no error/i.test(summary) } : x,
         ),
       }));
       break;

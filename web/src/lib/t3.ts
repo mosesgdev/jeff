@@ -3,7 +3,7 @@
 // Its work (worktree, changed files, PR) comes from /api/sessions/:id/work.
 import { useEffect, useMemo, useState } from "react";
 import { get, post } from "./api.ts";
-import type { Chat, ChatMsg, Part } from "./hermes.ts";
+import { detail, type Chat, type ChatMsg, type Part } from "./hermes.ts";
 import { t3ErrorText } from "./t3answer.ts";
 export { answerKey, answersFor, t3ErrorText } from "./t3answer.ts";
 
@@ -56,8 +56,8 @@ export function toMsgs(items: T3Item[]): ChatMsg[] {
     }
     // T3's own question and secret tools are the cards below, not steps.
     else if (it.kind === "tool" && /^(AskUserQuestion|request_user_input|(mcp__t3-code__)?request_secret)$/i.test(it.name)) continue;
-    else if (it.kind === "tool") turn().parts!.push({ t: "tool", id: it.id, name: it.name, ctx: oneLine(it.input), done: it.status !== "running", failed: it.status === "failed", start: it.at } as Part);
-    else if (it.kind === "subagent") turn().parts!.push({ t: "tool", id: it.id, name: "Subagent", ctx: it.title, done: it.status !== "running", failed: it.status === "failed", start: it.at } as Part);
+    else if (it.kind === "tool") turn().parts!.push({ t: "tool", id: it.id, name: it.name, ctx: oneLine(it.input), args: detail(it.input), out: detail(it.output), done: it.status !== "running", failed: it.status === "failed", start: it.at } as Part);
+    else if (it.kind === "subagent") turn().parts!.push({ t: "tool", id: it.id, name: "Subagent", ctx: it.title, out: detail(it.result), done: it.status !== "running", failed: it.status === "failed", start: it.at } as Part);
   }
   return out;
 }

@@ -1,28 +1,40 @@
 /* The session chat: Jeff's turns (timeline, answer, copy), rich answers, question cards, attachments.
    Tokens only (tokens.css); blue only where Alex is needed. */
 
-/* ---------- turn timeline ---------- */
-.rd .rd-steps {
+/* ---------- the trace: tools, reasoning, subagents (Turn.tsx) ----------
+   One shape for every step: a 22px icon tile · the name in words · what it worked on (mono, cut with …) · status
+   · time · chevron; closed by default. Grey throughout: red only for "Fehler", no blue (nothing here needs Alex). */
+.rd .rd-trace {
   display: flex;
   flex-direction: column;
-  gap: 2px;
-  padding-left: 2px;
+  gap: 1px;
+  min-width: 0;
 }
-.rd .rd-st {
+.rd .rd-tr8 {
   display: flex;
-  align-items: flex-start;
-  gap: 10px;
-  padding: 5px 8px;
+  flex-direction: column;
+  min-width: 0;
+  border-radius: var(--r-ctl);
+}
+.rd .rd-tr8-h {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  width: 100%;
+  min-height: 30px;
+  padding: 4px 6px 4px 2px;
   border-radius: var(--r-ctl);
   text-align: left;
-  width: 100%;
-  min-width: 0;
   color: var(--ink2);
+  font-size: var(--t-body);
+  transition: background var(--d1), color var(--d1);
 }
-.rd button.rd-st:hover {
+.rd button.rd-tr8-h:hover {
   background: var(--hover);
+  color: var(--ink);
 }
-.rd .rd-st-i {
+.rd .rd-tr8-i {
   flex: none;
   width: 22px;
   height: 22px;
@@ -32,65 +44,146 @@
   background: var(--soft);
   color: var(--ink3);
 }
-.rd .rd-st.run .rd-st-i {
+.rd .rd-tr8.run .rd-tr8-i {
   color: var(--ink);
 }
-.rd .rd-st.bad .rd-st-i {
+.rd .rd-tr8.bad > .rd-tr8-h .rd-tr8-i {
   color: var(--red);
 }
-.rd .rd-st-l {
-  font-size: var(--t-body);
+.rd .rd-tr8-n {
+  flex: none;
+  max-width: 60%;
   color: var(--ink90);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
   line-height: 22px;
 }
-.rd .rd-st-bad {
-  font-size: var(--t-micro);
-  color: var(--red);
-}
-.rd .rd-st-d {
-  font: var(--t-micro) / 22px var(--f-mono);
-  color: var(--ink4);
-  font-variant-numeric: tabular-nums;
-}
-.rd .rd-st-c {
-  font: 11.5px/1.5 var(--f-mono);
+.rd .rd-tr8-c {
+  flex: 0 1 auto;
+  min-width: 0;
+  font: 11.5px/22px var(--f-mono);
   color: var(--ink3);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  max-width: 100%;
+}
+.rd .rd-tr8-s,
+.rd .rd-tr8-d {
+  flex: none;
+  font: var(--t-micro) / 22px var(--f-mono);
+  color: var(--ink4);
+  font-variant-numeric: tabular-nums;
+}
+.rd .rd-tr8-s {
+  font-family: var(--f-ui);
+  color: var(--ink3);
+}
+.rd .rd-tr8-bad {
+  flex: none;
+  font-size: var(--t-micro);
+  color: var(--red);
+}
+.rd .rd-tr8-ok {
+  flex: none;
+  display: grid;
+  color: var(--ink4);
+}
+.rd .rd-tr8-chev {
+  flex: none;
+  width: 12px;
+  display: grid;
+  color: var(--ink4);
+}
+.rd .rd-tr8-shim.rd-shimmer {
+  font-size: inherit;
+  vertical-align: top;
+}
+/* the open part: indented under the name, quiet, JSON as it is (indented by two), scrolling inside itself */
+.rd .rd-tr8-b {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 2px 0 8px 32px;
+  min-width: 0;
+}
+.rd .rd-tr8-b > .rd-trace {
+  border-left: 1px solid var(--hair);
+  margin-left: -21px;
+  padding-left: 20px;
+}
+.rd .rd-tr8-dt {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+.rd .rd-tr8-dl {
+  font-size: var(--t-micro);
+  color: var(--ink3);
+}
+.rd .rd-tr8-pre {
+  margin: 0;
+  padding: 8px 10px;
+  max-height: 280px;
+  overflow: auto;
+  border-radius: var(--r-ctl);
+  background: var(--inset);
+  font: 11.5px/1.55 var(--f-mono);
+  color: var(--ink90);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  overscroll-behavior: contain;
+}
+.rd .rd-tr8-t {
+  font-size: var(--t-meta);
+  line-height: 1.55;
+  color: var(--ink3);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 320px;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+/* A remark between steps: text, not a step, so no tile; it starts where the names start. */
+.rd .rd-tr8-say {
   display: block;
+  width: 100%;
+  min-width: 0;
+  padding: 3px 6px 3px 32px;
+  border-radius: var(--r-ctl);
+  text-align: left;
+  color: var(--ink3);
 }
-.rd .rd-st.say {
-  padding-left: 40px;
-}
-.rd .rd-st.say .rd-st-c {
+.rd .rd-tr8-say .rd-tr8-c {
+  display: block;
   font-family: var(--f-ui);
   font-size: var(--t-meta);
 }
-.rd .rd-st.say.open {
-  display: block;
+.rd .rd-tr8-say:hover {
+  background: var(--hover);
 }
-.rd .rd-st-t {
-  font-size: var(--t-meta);
-  line-height: 1.5;
-  color: var(--ink3);
-  white-space: pre-wrap;
-}
-.rd .rd-st-t.clip {
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-}
-.rd .rd-st-more {
+/* the finished turn's one row above its answer */
+.rd .rd-tr8.sum > .rd-tr8-h {
   align-self: flex-start;
-  font-size: var(--t-meta);
-  color: var(--ink3);
-  padding: 2px 8px 2px 40px;
+  width: auto;
+  max-width: 100%;
+  padding-right: 8px;
 }
-.rd .rd-st-more:hover {
-  color: var(--ink);
+.rd .rd-tr8.sum > .rd-tr8-h .rd-tr8-n {
+  max-width: none;
+  color: var(--ink2);
+}
+.rd .rd-tr8.sum > .rd-tr8-b {
+  margin-left: 0;
+}
+
+/* Code in answers: Shiki's tokens carry the light colour inline and the dark one as --shiki-dark. */
+.rd.dark .rd-code-hl span[style],
+.rd .rd-dark .rd-code-hl span[style],
+body.rd-on.rd-dark .rd-code-hl span[style] {
+  color: var(--shiki-dark) !important;
+  font-style: var(--shiki-dark-font-style, inherit) !important;
 }
 .rd .rd-working {
   display: flex;
@@ -154,28 +247,6 @@
 @media (prefers-reduced-motion: reduce) {
   .rd .rd-shim-w { display: none; }
 }
-.rd .rd-tsum {
-  align-self: flex-start;
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  height: var(--h-chip);
-  padding: 0 10px 0 8px;
-  border-radius: var(--r-full);
-  font-size: var(--t-meta);
-  color: var(--ink3);
-  box-shadow: var(--ring);
-  transition: color var(--d1), box-shadow var(--d1);
-}
-.rd .rd-tsum:hover,
-.rd .rd-tsum.open {
-  color: var(--ink);
-  box-shadow: var(--sbh);
-}
-.rd .rd-tsum + .rd-steps {
-  margin-top: 8px;
-}
-
 /* ---------- answers ---------- */
 .rd .rd-jt h1,
 .rd .rd-jt h2,

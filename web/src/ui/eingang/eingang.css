@@ -374,7 +374,8 @@
 .rd .rd-clamp-m:hover {
   color: var(--ink);
 }
-.rd .rd-clamp-t .rd-jt > :first-child {
+.rd .rd-clamp-t .rd-jt > :first-child,
+.rd .rd-clamp-t .rd-jt > .rd-sd:first-child > :first-child {
   margin-top: 0;
 }
 

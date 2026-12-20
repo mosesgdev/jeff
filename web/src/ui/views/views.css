@@ -1527,7 +1527,7 @@ body.rd-dragging * {
 .rd .rd-ses-row:has(> .rd-pane) .rd-ses-b {
   gap: 0;
 }
-.rd .rd-ses-row:has(> .rd-pane) .rd-st-c {
+.rd .rd-ses-row:has(> .rd-pane) .rd-tr8-c {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;

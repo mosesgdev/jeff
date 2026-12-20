@@ -64,9 +64,10 @@ struct WorkingLine: View {
 /// Grey text with a lighter band running over it every 1.5 s.
 struct Shimmer: View {
   let text: String
+  var font: Font = T.body
   @Environment(\.accessibilityReduceMotion) private var still
   var body: some View {
-    let base = Text(text).font(T.body).foregroundStyle(T.ink2).lineLimit(1)
+    let base = Text(text).font(font).foregroundStyle(T.ink2).lineLimit(1)
     if still { base } else {
       base.overlay {
         TimelineView(.animation(minimumInterval: 1.0 / 30)) { ctx in
@@ -76,7 +77,7 @@ struct Shimmer: View {
               .frame(width: g.size.width * 0.45)
               .offset(x: -g.size.width * 0.45 + p * g.size.width * 1.45)
           }
-          .mask(Text(text).font(T.body).lineLimit(1))
+          .mask(Text(text).font(font).lineLimit(1))
         }
       }
     }

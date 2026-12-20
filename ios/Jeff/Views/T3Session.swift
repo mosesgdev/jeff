@@ -166,76 +166,107 @@ struct Bubble: View {
   }
 }
 
-/// A run of steps (tools, thoughts, subagents) as one quiet line; tap shows each step.
+/// A run of steps (tools, thoughts, subagents): the trace of the web chat (Turn.tsx, chat.css "trace"). Every
+/// step is one row of the same shape, icon · name in words · what it worked on · status, closed by default;
+/// several tools fold into "N Tools", a thought into "Nachgedacht" ("Denkt nach…" shimmering while it runs).
 struct StepsGroup: View {
   let items: [T3Item]
   @State private var open = false
 
   private var tools: [T3Item] { items.filter { $0.kind != "thinking" } }
-  private var running: Bool { items.contains { $0.running } }
-  private var failed: Int { items.filter(\.failed).count }
-
-  private var summary: String {
-    if tools.isEmpty { return "Gedacht" }
-    let n = tools.count
-    var s = n == 1 ? toolName(tools[0].name) + " · " + oneLine(tools[0].input ?? tools[0].title, 50) : "\(n) Schritte"
-    if failed > 0 { s += " · \(failed) fehlgeschlagen" }
-    return s
-  }
 
   var body: some View {
-    VStack(alignment: .leading, spacing: 0) {
-      Button { withAnimation(.snappy(duration: 0.2)) { open.toggle() } } label: {
-        HStack(spacing: 8) {
-          if running { Spinner().frame(width: 12) } else {
-            Image(systemName: tools.isEmpty ? "brain" : "wrench.and.screwdriver").font(.system(size: 11)).foregroundStyle(T.ink3)
-          }
-          Text(summary).font(T.meta).foregroundStyle(failed > 0 ? T.red : T.ink2).lineLimit(1)
-          Spacer(minLength: 0)
-          Image(systemName: "chevron.right").font(.system(size: 10, weight: .semibold)).foregroundStyle(T.ink3)
-            .rotationEffect(.degrees(open ? 90 : 0))
+    if tools.count < 2 {
+      VStack(alignment: .leading, spacing: 2) { ForEach(items) { StepRow(item: $0) } }
+    } else {
+      VStack(alignment: .leading, spacing: 2) {
+        let thoughts = items.count - tools.count
+        TraceRow(icon: "checklist", name: "\(tools.count) Tools" + (thoughts > 0 ? " · nachgedacht" : ""), state: tools.contains(where: \.running) ? .run : tools.contains(where: \.failed) ? .bad : .ok, canOpen: true, open: $open)
+        if open {
+          VStack(alignment: .leading, spacing: 2) { ForEach(items) { StepRow(item: $0) } }
+            .padding(.leading, 12)
+            .overlay(alignment: .leading) { Rectangle().fill(T.hair).frame(width: 1).padding(.leading, 11) }
         }
-        .contentShape(Rectangle())
-      }
-      .buttonStyle(.plain)
-      if open {
-        VStack(alignment: .leading, spacing: 10) {
-          ForEach(items) { StepRow(item: $0) }
-        }
-        .padding(.leading, 10).padding(.top, 10)
-        .overlay(alignment: .leading) { Rectangle().fill(T.field).frame(width: 2) }
-        .padding(.leading, 4)
       }
     }
+  }
+}
+
+enum TraceState { case run, ok, bad }
+
+/// One trace row: a 22pt icon tile, the name, what it worked on (mono, cut), the status at the end, a chevron
+/// when it opens. Grey throughout; red only for "Fehler", never blue.
+struct TraceRow: View {
+  let icon: String
+  var name: String
+  var shimmer = false
+  var ctx: String? = nil
+  var state: TraceState? = nil
+  var canOpen = false
+  @Binding var open: Bool
+
+  var body: some View {
+    Button { if canOpen { withAnimation(.snappy(duration: 0.2)) { open.toggle() } } } label: {
+      HStack(spacing: 8) {
+        Image(systemName: icon).font(.system(size: 11)).foregroundStyle(state == .bad ? T.red : state == .run ? T.ink : T.ink3)
+          .frame(width: 22, height: 22).background(T.field, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+        if shimmer { Shimmer(text: name, font: T.meta) } else { Text(name).font(T.meta).foregroundStyle(T.ink).lineLimit(1) }
+        if let ctx, !ctx.isEmpty { Text(ctx).font(.system(size: 11.5, design: .monospaced)).foregroundStyle(T.ink3).lineLimit(1) }
+        Spacer(minLength: 4)
+        switch state {
+        case .bad: Text("Fehler").font(T.micro).foregroundStyle(T.red)
+        case .ok: Image(systemName: "checkmark").font(.system(size: 9, weight: .semibold)).foregroundStyle(T.ink4).accessibilityLabel("fertig")
+        case .run: Text("läuft").font(T.micro).foregroundStyle(T.ink3)
+        case nil: EmptyView()
+        }
+        Image(systemName: "chevron.right").font(.system(size: 10, weight: .semibold)).foregroundStyle(T.ink4)
+          .rotationEffect(.degrees(open ? 90 : 0)).opacity(canOpen ? 1 : 0)
+      }
+      .frame(minHeight: 30).contentShape(Rectangle())
+    }
+    .buttonStyle(.plain)
   }
 }
 
 struct StepRow: View {
   let item: T3Item
   @State private var open = false
+
+  /// JSON indented by two, other text as it is (capped).
+  private func pretty(_ s: String?) -> String? {
+    guard let s, !s.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
+    if let d = s.data(using: .utf8), let o = try? JSONSerialization.jsonObject(with: d), let p = try? JSONSerialization.data(withJSONObject: o, options: [.prettyPrinted, .withoutEscapingSlashes]), let t = String(data: p, encoding: .utf8) { return String(t.prefix(4000)) }
+    return String(s.prefix(4000))
+  }
+
   var body: some View {
-    VStack(alignment: .leading, spacing: 4) {
+    VStack(alignment: .leading, spacing: 6) {
       if item.kind == "thinking" {
-        Text(item.text ?? "").font(T.meta).foregroundStyle(T.ink3).italic().lineLimit(open ? nil : 3)
-          .onTapGesture { open.toggle() }
+        TraceRow(icon: "brain", name: item.streaming == true ? "Denkt nach…" : "Nachgedacht", shimmer: item.streaming == true, canOpen: !(item.text ?? "").isEmpty, open: $open)
+        if open { Text(item.text ?? "").font(T.meta).foregroundStyle(T.ink3).padding(.leading, 30).textSelection(.enabled) }
       } else {
-        HStack(alignment: .firstTextBaseline, spacing: 6) {
-          Image(systemName: item.running ? "circle.dotted" : item.failed ? "xmark.circle" : "checkmark.circle")
-            .font(.system(size: 11)).foregroundStyle(item.failed ? T.red : T.ink3)
-          Text(item.kind == "subagent" ? "Subagent" : toolName(item.name)).font(T.micro).foregroundStyle(T.ink).lineLimit(1).fixedSize()
-          Text(oneLine(item.input ?? item.title, 200)).font(T.meta).foregroundStyle(T.ink2).lineLimit(open ? nil : 1)
-            .frame(maxWidth: .infinity, alignment: .leading)
-        }
-        if open, let out = item.output ?? item.result, !out.isEmpty {
-          Text(String(out.prefix(2000))).font(.system(size: 11, design: .monospaced)).foregroundStyle(T.ink2)
-            .padding(8).frame(maxWidth: .infinity, alignment: .leading)
-            .background(T.field, in: RoundedRectangle(cornerRadius: 8))
-            .textSelection(.enabled)
+        let input = pretty(item.input), out = pretty(item.output ?? item.result)
+        TraceRow(icon: item.kind == "subagent" ? "arrow.triangle.branch" : "wrench.and.screwdriver", name: item.kind == "subagent" ? "Subagent" : toolName(item.name), ctx: oneLine(item.input ?? item.title, 120),
+                 state: item.running ? .run : item.failed ? .bad : .ok, canOpen: input != nil || out != nil, open: $open)
+        if open {
+          VStack(alignment: .leading, spacing: 8) {
+            if let input { detail("Eingabe", input) }
+            if let out { detail("Ergebnis", out) }
+          }
+          .padding(.leading, 30)
         }
       }
     }
-    .contentShape(Rectangle())
-    .onTapGesture { open.toggle() }
+  }
+
+  private func detail(_ label: String, _ text: String) -> some View {
+    VStack(alignment: .leading, spacing: 4) {
+      Text(label).font(T.micro).foregroundStyle(T.ink3)
+      Text(text).font(.system(size: 11, design: .monospaced)).foregroundStyle(T.ink2)
+        .padding(8).frame(maxWidth: .infinity, alignment: .leading)
+        .background(T.field, in: RoundedRectangle(cornerRadius: 8))
+        .textSelection(.enabled)
+    }
   }
 }
 
