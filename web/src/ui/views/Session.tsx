@@ -538,6 +538,17 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
                 </p>
               )}
               {lines}
+              {/* Alex's message is the last line and Jeff has not said anything of this turn yet (a session just
+                  started, a message just sent): the working line right under it, never an empty space. */}
+              {hermes && !btw && !peek && turnLive && msgs.at(-1)?.role === "user" && !msgs.at(-1)?.steer && !chat?.questions.length && (
+                <ChatItem key="wait" messageId="wait" className="rd-col" style={{ gap: 8 }}>
+                  <div className="rd-jwho">
+                    <JeffAvatar k={"ses" + id} size={22} mode={mode} />
+                    <span>{who}</span>
+                  </div>
+                  <AgentTurn m={NO_WORDS} live status={turnStatus} since={turnSince} />
+                </ChatItem>
+              )}
               {btw && msgs[msgs.length - 1]?.role === "user" && (running || forkPending || live === "loading") && <p className="rd-btw-wait">Denkt nach …</p>}
               {s && !peek && chat?.questions.map((q) => <Ask key={q.id} q={q} sid={s.native} agent={agent} onErr={setErr} />)}
               {t3s?.question && <T3Ask key={t3s.question.request} q={t3s.question} onAnswer={(a) => respondT3(id, t3s.question!.request, a).then(() => setErr(""))} />}
@@ -969,6 +980,8 @@ function WorkerOutput({ sid, proc }: { sid: string; proc: string }) {
   );
 }
 
+/** The turn before Jeff's first word: only the working line. */
+const NO_WORDS: ChatMsg = { role: "assistant", text: "", parts: [] };
 const FAMILY_STATE: Record<Session["state"], string> = { idle: "bereit", running: "läuft", waiting: "wartet auf dich", replied: "hat geantwortet", done: "erledigt", failed: "hängt fest" };
 
 /** Main session → orchestrator → worker: the session that started this one, and the ones it started. Their
