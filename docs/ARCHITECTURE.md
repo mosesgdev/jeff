@@ -227,7 +227,20 @@ session (the orchestrator) starts a T3 run (the worker) with the plugin tool `je
 
 - **Browser pane** (`web/src/ui/views/SessionPane.tsx`): the same `browser:*` IPC as the Browser page. The
   pane opens its own tab, reports its page area with `setBounds` and closes its tabs when it closes; "Im
-  Browser öffnen" keeps the tab and switches to the Browser page. No change to the Electron shell.
+  Browser öffnen" keeps the tab and switches to the Browser page.
+- **Annotate mode** (pick icon in the pane's toolbar, ⌘D, Esc ends it; idea and parts from Gui, see NOTICE):
+  `app/annotate.cjs` injects a picker into the tab's top frame in an isolated world
+  (`executeJavaScriptInIsolatedWorld`). The page gets no API, global or message channel; main *pulls* the
+  picker's next event (hover, element click, area drag, Esc) through its own call. React component names are
+  read once per hover/pick by a read-only function in the page's world (no `_debugSource` in React 19: name
+  only, never a guessed line); Astro's `data-astro-source-*` are read from the DOM. Everything is checked in
+  main (`checkEvent`, `checkReact`, `checkArgs`, tests in `app/annotate.test.cjs`), then sent as
+  `browser:annotate` with a JPEG crop (< 100 KB) and a still of the view. The pane shows the still while the
+  quote popover is open (the native view would cover it) and offers the pick there (`offerPick`). An element
+  or area quote (`web/src/lib/pick.ts`) carries picture, label and page data; in the message the page data is
+  fenced with a random tag and marked untrusted, Alex's note stays outside it, and the picture goes as a real
+  attachment (Hermes inline, T3 uploaded to its Mac like any file). Composers without attachments send the
+  text and say the picture did not go along. `pnpm test:app` runs `app/test/annotate.e2e.cjs` in Electron.
 - **Terminal pane**: xterm.js in the page, a WebSocket `/api/term?session=<id>` on the Jeff server (app
   origin only, like `/api/gw`). A shell is a login shell on a pty (`server/term/shell.py`, python3 `pty`, no
   native Node module) with a clean environment (never the server's keys). Hermes sessions get a shell on

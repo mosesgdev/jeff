@@ -5,12 +5,17 @@
 //
 // The browser is Jeff's own Chromium (app/browser.cjs): the pane opens a tab there and reports where its
 // page area is, exactly like the Browser page does. "Im Browser öffnen" hands the tab over to the Browser
-// page. The terminal is a real shell over /api/term (server/term): xterm.js here, a pty there.
+// page. Annotate mode (⌘D, the pick icon; app/annotate.cjs): Alex points at an element or drags out an area in
+// the page, writes a note in the quote popover, and it goes into the session's composer as a quote with a
+// picture (lib/pick.ts). While the note is written the page shows as a still picture: the native view would
+// cover the popover. The terminal is a real shell over /api/term (server/term): xterm.js here, a pty there.
 import { FitAddon } from "@xterm/addon-fit";
 import { Terminal } from "@xterm/xterm";
 import "@xterm/xterm/css/xterm.css";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { get, shell, type BrowserTab } from "../../lib/api.ts";
+import { get, shell, type BrowserTab, type RawPick } from "../../lib/api.ts";
+import { pickQuote } from "../../lib/pick.ts";
+import { offerPick, useOffer } from "../../lib/quotes.ts";
 import { Icon, IconButton, cx } from "../ui.tsx";
 import { DRAG_EVENT, PANE_EVENT, dragDivider, saveWidth, savedWidth } from "../grip.ts";
 import { terminalInput } from "../../lib/shellcmd.ts";
@@ -124,6 +129,8 @@ export function SessionPane({ sid, pane, onOpen, onClose, onUrl, onPopOut, onLin
     const k = (e: KeyboardEvent) => {
       if (e.key !== "Escape" || !pane.show) return;
       const t = e.target as Element | null;
+      // Esc ends annotate mode first (the popover's own Esc closes only the popover).
+      if (pane.show === "browser" && endAnnotate && !t?.closest?.(".rd-qpop")) return void (e.preventDefault(), endAnnotate());
       if (t?.closest?.(".rd-pane-term")) return e.preventDefault();
       if (e.defaultPrevented || t?.closest?.("[role=menu], [role=dialog]")) return;
       if (t?.closest?.("input, textarea") && !t.closest(".rd-pane")) return;
@@ -204,6 +211,17 @@ function Grip() {
 
 // ---- browser ---------------------------------------------------------------------------------
 
+/** The browser pane's annotate mode, while it is on: Esc in the app page ends it (not the pane). */
+let endAnnotate: (() => void) | null = null;
+/** The composer a pick belongs to: the session's, nearest the pane. */
+function composerNear(el: HTMLElement | null) {
+  for (let n = el; n; n = n.parentElement) {
+    const c = n.querySelector<HTMLElement>(".rd-scomp[data-cid]") ?? n.querySelector<HTMLElement>("[data-cid]");
+    if (c) return c.dataset.cid ?? "";
+  }
+  return "";
+}
+
 function BrowserPane({ url: start, sw, onUrl, onClose, onPopOut }: { url: string; sw: React.ReactNode; onUrl: (u: string) => void; onClose: () => void; onPopOut: () => void }) {
   const sh = shell();
   const [tabs, setTabs] = useState<BrowserTab[]>([]);
@@ -215,6 +233,13 @@ function BrowserPane({ url: start, sw, onUrl, onClose, onPopOut }: { url: string
   const own = useRef(new Set<number>());
   const keep = useRef(false);
   const cur = tabs.find((t) => t.id === active && own.current.has(t.id)) ?? null;
+  // Annotate mode: on for this tab; `still` is the page as a picture while a pick's popover is open.
+  const [ann, setAnn] = useState<number | null>(null);
+  const [still, setStill] = useState<string | null>(null);
+  const stillRef = useRef<string | null>(null);
+  stillRef.current = still;
+  const resend = useRef<() => void>(() => {});
+  const offer = useOffer();
 
   useEffect(() => {
     if (!sh) return;
@@ -254,6 +279,8 @@ function BrowserPane({ url: start, sw, onUrl, onClose, onPopOut }: { url: string
     let dragging = false;
     const send = () => {
       if (dragging) return;
+      // A still picture stands in for the page: the view hides until the popover closes.
+      if (stillRef.current) return void ((last = ""), sh.browser.setBounds(null));
       const r = el.getBoundingClientRect();
       const b = { x: Math.round(r.left), y: Math.round(r.top), width: Math.round(r.width), height: Math.round(r.height) };
       const k = JSON.stringify(b);
@@ -262,6 +289,7 @@ function BrowserPane({ url: start, sw, onUrl, onClose, onPopOut }: { url: string
       sh.browser.setBounds(b.width > 20 && b.height > 20 ? b : null);
     };
     send();
+    resend.current = () => ((last = ""), send());
     const ro = new ResizeObserver(send);
     ro.observe(el);
     ro.observe(document.body);
@@ -285,6 +313,57 @@ function BrowserPane({ url: start, sw, onUrl, onClose, onPopOut }: { url: string
       sh.browser.setBounds(null);
     };
   }, [!!sh]);
+
+  // Picks and the mode's state from the shell (only this pane's tabs).
+  const curId = cur?.id ?? null;
+  useEffect(() => {
+    if (!sh?.browser.onAnnotate) return;
+    return sh.browser.onAnnotate((e) => {
+      if (!own.current.has(e.tab)) return;
+      setAnn((a) => (e.on ? e.tab : a === e.tab ? null : a));
+      if (!e.pick || !stage.current) return;
+      const p: RawPick = e.pick;
+      const r = stage.current.getBoundingClientRect();
+      const top = r.top + Math.max(0, p.rect.y);
+      const bottom = r.top + Math.min(r.height, p.rect.y + p.rect.height);
+      if (p.frame) {
+        stillRef.current = p.frame;
+        setStill(p.frame);
+        resend.current();
+      }
+      offerPick(pickQuote(p), { x: r.left + Math.max(0, Math.min(r.width, p.rect.x + p.rect.width / 2)), y: top, yb: bottom }, composerNear(stage.current));
+    });
+  }, [sh]);
+  // The popover closed (collected, sent or dropped): the live page comes back; the mode stays on.
+  useEffect(() => {
+    if (offer?.pick || !still) return;
+    stillRef.current = null;
+    setStill(null);
+    resend.current();
+  }, [offer, still]);
+  // Another tab in front, or the pane goes: the mode ends.
+  useEffect(() => {
+    if (ann !== null && ann !== curId) void sh?.browser.annotate?.(ann, false);
+  }, [curId, ann]);
+  useEffect(() => () => void (endAnnotate = null), []);
+  const toggleAnn = () => {
+    if (!cur || !sh?.browser.annotate) return;
+    void sh.browser.annotate(cur.id, ann !== cur.id);
+  };
+  const toggleRef = useRef(toggleAnn);
+  toggleRef.current = toggleAnn;
+  endAnnotate = ann !== null && sh?.browser.annotate ? () => void sh.browser.annotate!(ann, false) : null;
+  // ⌘D: from the page (the shell forwards it from the tab) or here in the app page.
+  useEffect(() => {
+    const offKey = sh?.onKey((k) => k === "annotate" && toggleRef.current());
+    const key = (e: KeyboardEvent) => {
+      if (!e.metaKey || e.shiftKey || e.altKey || e.ctrlKey || e.key.toLowerCase() !== "d") return;
+      e.preventDefault();
+      toggleRef.current();
+    };
+    window.addEventListener("keydown", key);
+    return () => (offKey?.(), window.removeEventListener("keydown", key));
+  }, [sh]);
 
   if (!sh)
     return (
@@ -315,11 +394,13 @@ function BrowserPane({ url: start, sw, onUrl, onClose, onPopOut }: { url: string
           {cur?.favicon ? <img src={cur.favicon} alt="" width={12} height={12} /> : <Icon name="web" size={12} />}
           <input value={addr} onFocus={(e) => (setEditing(true), e.currentTarget.select())} onBlur={() => setEditing(false)} onChange={(e) => setAddr(e.target.value)} placeholder="Adresse oder Suche" aria-label="Adresse" spellCheck={false} />
         </label>
+        {sh.browser.annotate && <IconButton icon="pick" label={ann === cur?.id ? "Annotieren beenden (Esc)" : "Annotieren: Element oder Bereich wählen (⌘D)"} on={!!cur && ann === cur.id} disabled={!cur} onClick={toggleAnn} />}
         <IconButton icon="ext" label="Im Browser öffnen" disabled={!cur} onClick={popOut} />
         <IconButton icon="x" label="Schließen (Esc)" onClick={onClose} />
       </form>
       <div ref={stage} className="rd-pane-body rd-pane-web">
         {!cur && <p className="rd-i3 rd-pane-wait">Lädt …</p>}
+        {still && <img className="rd-pane-still" src={still} alt="" />}
       </div>
     </>
   );

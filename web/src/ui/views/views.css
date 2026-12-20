@@ -1614,6 +1614,18 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
   background: var(--stage);
   overflow: hidden;
 }
+/* While a pick's note is written the live page is a still picture (the native view would cover the popover) */
+.rd .rd-pane-web {
+  position: relative;
+}
+.rd .rd-pane-still {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: left top;
+}
 .rd .rd-pane-wait {
   padding: 16px;
   font-size: 12.5px;

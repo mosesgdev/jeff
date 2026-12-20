@@ -17,6 +17,7 @@
 const { WebContentsView, session, shell, dialog, app } = require("electron");
 const fs = require("node:fs");
 const path = require("node:path");
+const { createAnnotate } = require("./annotate.cjs");
 
 const PARTITION = "persist:jeff-browser";
 const UA = `Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${process.versions.chrome} Safari/537.36`;
@@ -32,6 +33,7 @@ let activeId = null;
 let bounds = null; // page area on the app page; null = browser page not shown
 let lastSize = { width: 1200, height: 800 };
 let seq = 1;
+let annotate = null; // annotate mode (annotate.cjs), made in initBrowser
 
 const stateFile = () => path.join(app.getPath("userData"), "tabs.json");
 const find = (id) => tabs.find((t) => t.id === id);
@@ -118,6 +120,8 @@ function makeView(t) {
     if (k === "[" && wc.navigationHistory.canGoBack()) e.preventDefault(), wc.navigationHistory.goBack();
     else if (k === "]" && wc.navigationHistory.canGoForward()) e.preventDefault(), wc.navigationHistory.goForward();
     else if (!input.shift && ["k", "l", "t", "w"].includes(k)) e.preventDefault(), toPage("shell:key", k);
+    // ⌘D: annotate mode on or off (the pane showing this tab decides).
+    else if (!input.shift && k === "d") e.preventDefault(), toPage("shell:key", "annotate");
   });
   wc.on("render-process-gone", () => ((t.title = "Abgestürzt, neu laden"), changed()));
   win.contentView.addChildView(view);
@@ -145,6 +149,7 @@ function layout() {
 
 /** The app page (re)loads or crashed: nothing on it shows a tab any more. Tabs stay, only hidden. */
 function hideAll() {
+  annotate?.stopAll();
   bounds = null;
   layout();
 }
@@ -185,6 +190,7 @@ function close(id) {
   const i = tabs.findIndex((t) => t.id === id);
   if (i < 0) return;
   const [t] = tabs.splice(i, 1);
+  annotate?.stop(id);
   if (t.view) win.contentView.removeChildView(t.view), t.view.webContents.close();
   if (activeId === id) activeId = (tabs[i] ?? tabs[i - 1])?.id ?? null;
   if (activeId) load(find(activeId));
@@ -272,13 +278,17 @@ function browserHandlers() {
       if (bounds && activeId) load(active());
       layout();
     },
+    /** Annotate mode in that tab (annotate.cjs checks the arguments); its picks arrive as browser:annotate. */
+    "browser:annotate": (_e, id, on) => annotate?.set(id, on) ?? false,
     "browser:agent": (_e, action, args) => agentStep(String(action), args ?? {}).catch((err) => ({ ok: false, error: String(err?.message ?? err) })),
   };
 }
 
-function initBrowser(mainWin, send) {
+/** `focusPage`: gives the keyboard to the app page (after a pick, for the note). */
+function initBrowser(mainWin, send, focusPage) {
   win = mainWin;
   toPage = send;
+  annotate = createAnnotate({ find, toPage: (c, v) => toPage(c, v), focusPage });
   setupSession();
   restore();
 }

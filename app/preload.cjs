@@ -62,6 +62,9 @@ if (origin && location.origin === origin) {
       reload: (id) => ipcRenderer.invoke("browser:reload", Number(id)),
       setBounds: (b) => ipcRenderer.invoke("browser:bounds", b ? { x: b.x, y: b.y, width: b.width, height: b.height } : null),
       agent: (action, args) => ipcRenderer.invoke("browser:agent", String(action), args ?? {}),
+      /** Annotate mode in a tab: picks arrive at onAnnotate({ tab, on, pick? }). */
+      annotate: (id, on) => ipcRenderer.invoke("browser:annotate", Number(id), !!on),
+      onAnnotate: on("browser:annotate"),
       onState: on("browser:state"),
       onNotice: on("browser:notice"),
     },
