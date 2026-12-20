@@ -739,10 +739,41 @@ p.rd-phead-sub {
   font-size: var(--t-body);
   color: var(--ink);
   text-align: left;
-  transition: background-color var(--d1);
+  transition:
+    background-color var(--d1),
+    scale var(--d1) var(--ease);
 }
 .rd .rd-mi:is(:hover, .is-h) {
   background: var(--hover);
+}
+.rd .rd-mi:active:not(:disabled) {
+  scale: 0.96;
+}
+/* The "···" menus (ContextMenu.tsx): in 120ms (fade and 4px down), out softer (fade, 100ms). Radius 12 = item 8 +
+   padding 4 (concentric). Only on open, so nothing animates on first load. */
+.rd .rd-pop.rd-ctxm {
+  animation: rd-ctxm-in 120ms ease-out;
+}
+.rd .rd-pop.rd-ctxm.out {
+  opacity: 0;
+  transition: opacity 100ms ease-out;
+  pointer-events: none;
+}
+@keyframes rd-ctxm-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .rd .rd-pop.rd-ctxm {
+    animation-name: rd-ctxm-fade;
+  }
+  @keyframes rd-ctxm-fade {
+    from {
+      opacity: 0;
+    }
+  }
 }
 .rd .rd-mi .rd-ico {
   color: var(--ink3);
@@ -2133,7 +2164,7 @@ p.rd-phead-sub {
     scale var(--d1) var(--ease);
 }
 .rd .rd-livefs-btn:active {
-  scale: 0.94;
+  scale: 0.96;
 }
 .rd .rd-livefs-btn.on {
   background: var(--ink);

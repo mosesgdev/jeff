@@ -36,6 +36,20 @@ const measure = (page: Page) =>
       erledigtVisible: done,
       dotsDisabled: dots?.disabled ?? null,
       overflow: last.right > document.querySelector(".rd-ses-hi")!.getBoundingClientRect().right + 0.5,
+      // review finding 1: icon buttons 28px, 12px apart; finding 2: hairline only while scrolled
+      ibGaps: (() => { const ib = [...document.querySelectorAll(".rd-ses-hi > .rd-ib")].map((e) => e.getBoundingClientRect()); return ib.slice(1).map((r, i) => Math.round(r.left - ib[i].right)); })(),
+      ibSize: [...document.querySelectorAll(".rd-ses-hi > .rd-ib")].map((e) => Math.round(e.getBoundingClientRect().width)),
+      hairline: getComputedStyle(document.querySelector(".rd-ses-c > .rd-ses-h")!).boxShadow,
+      // finding 6: one centre line for the session header, the pane's head and the side column's first head row
+      mids: Object.fromEntries(
+        ([["kopf", ".rd-ses-c > .rd-ses-h"], ["pane", ".rd-pane-h"], ["seite", ".rd-side .rd-sc-h"]] as const).map(([k, sel]) => {
+          const e = document.querySelector(sel);
+          if (!e) return [k, null];
+          const r = e.getBoundingClientRect();
+          return [k, Math.round(r.top + r.height / 2)];
+        }),
+      ),
+      menuEdge: (() => { const m = document.querySelector(".rd-menu"); const d = document.querySelector('.rd-ses-hi > button[aria-haspopup="menu"]'); return m && d ? Math.round(d.getBoundingClientRect().right - m.getBoundingClientRect().right) : null; })(),
     };
   });
 
@@ -78,6 +92,11 @@ for (const theme of ["light", "dark"] as const) {
     const m1 = await measure(page);
     out[`${theme}-${name}`] = m1;
     await page.screenshot({ path: join(OUT, `${theme}-${name}-1-ohne-pane.png`) });
+    // the chat at its top: no hairline (the shot above is scrolled to the newest message: hairline)
+    await page.evaluate(() => { const b = document.querySelector(".rd-ses-c > .rd-scr")!; b.scrollTop = 0; b.dispatchEvent(new Event("scroll")); });
+    await page.waitForTimeout(400);
+    out[`${theme}-${name}-oben`] = { hairline: await page.evaluate(() => getComputedStyle(document.querySelector(".rd-ses-c > .rd-ses-h")!).boxShadow) };
+    await page.screenshot({ path: join(OUT, `${theme}-${name}-0-ungescrollt.png`) });
     if (!m1.dotsDisabled) {
       await page.click('.rd-ses-hi > button[aria-haspopup="menu"]');
       await page.waitForTimeout(300);
