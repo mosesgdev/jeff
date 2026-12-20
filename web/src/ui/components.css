@@ -6,6 +6,8 @@
   font: var(--t-ui) / 1.5 var(--f-ui);
   letter-spacing: -0.01em;
   color: var(--ink);
+  /* counts and times that change in place never shift their neighbours; prose and headings keep proportional digits */
+  font-variant-numeric: tabular-nums;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }
@@ -44,8 +46,12 @@
 .rd :where(p, li) {
   text-wrap: pretty;
 }
-.rd :where(h1, h2) {
+.rd :where(h1, h2, h3, .rd-h1, .rd-h2) {
   text-wrap: balance;
+  font-variant-numeric: normal;
+}
+.rd :where(.rd-jt, .rd-note-md, .mo-text, .rd-ed) {
+  font-variant-numeric: normal;
 }
 /* Focus: one neutral ring for every control. Fields draw it on their container. */
 .rd :focus-visible,
@@ -190,7 +196,7 @@ p.rd-phead-sub {
 .rd .rd-btn::before {
   content: "";
   position: absolute;
-  inset: -5px -3px;
+  inset: -5px var(--hit-x, -3px);
 }
 .rd .rd-btn.sm {
   height: var(--h-sm);
@@ -226,7 +232,7 @@ p.rd-phead-sub {
   box-shadow: none;
 }
 .rd .rd-btn:is(:active, .is-a):not(:disabled) {
-  scale: 0.96;
+  scale: var(--press);
 }
 .rd .rd-btn:disabled {
   opacity: 1;
@@ -255,7 +261,8 @@ p.rd-phead-sub {
 .rd .rd-ib::before {
   content: "";
   position: absolute;
-  inset: -6px;
+  /* --hit-x: a row with a gap under 12px sets it to half its gap, so two hit areas never overlap */
+  inset: -6px var(--hit-x, -6px);
 }
 .rd .rd-ib:is(:hover, .is-h):not(:disabled) {
   background: var(--hover);
@@ -266,7 +273,7 @@ p.rd-phead-sub {
   color: var(--ink);
 }
 .rd .rd-ib:is(:active, .is-a):not(:disabled) {
-  scale: 0.96;
+  scale: var(--press);
 }
 .rd .rd-ib:disabled {
   color: var(--ink4);
@@ -325,7 +332,7 @@ p.rd-phead-sub {
   box-shadow: none;
 }
 .rd .rd-chip:is(:active, .is-a):not(:disabled) {
-  scale: 0.96;
+  scale: var(--press);
 }
 .rd .rd-chip:disabled {
   color: var(--ink4);
@@ -576,7 +583,7 @@ p.rd-phead-sub {
   opacity: 0.88;
 }
 .rd .rd-send:active:not(:disabled) {
-  scale: 0.96;
+  scale: var(--press);
 }
 /* Send: full ink while there is something to send; nothing to send: a faint disc with a faint arrow, no pointer
    (clearly apart in light and dark) */
@@ -614,7 +621,7 @@ p.rd-phead-sub {
   color: var(--ink);
 }
 .rd .rd-mic:active {
-  scale: 0.96;
+  scale: var(--press);
 }
 .rd .rd-pill.rec .rd-mic {
   color: var(--ink);
@@ -860,7 +867,7 @@ p.rd-phead-sub {
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
 }
 .rd .rd-seg button:active {
-  scale: 0.96;
+  scale: var(--press);
 }
 .rd .rd-seg button:disabled {
   cursor: default;
@@ -921,7 +928,7 @@ p.rd-phead-sub {
   transition: scale var(--d1) ease-out;
 }
 .rd .rd-rng:active::-webkit-slider-thumb {
-  scale: 0.96;
+  scale: var(--press);
 }
 .rd .rd-rng::-moz-range-track {
   height: 4px;
@@ -991,6 +998,7 @@ p.rd-phead-sub {
   display: flex;
   align-items: center;
   gap: var(--s1);
+  --hit-x: -2px;
   padding: var(--s3) var(--s4) var(--s4);
 }
 .rd .rd-card-f > .rd-btn {
@@ -1487,7 +1495,7 @@ p.rd-phead-sub {
   inset: -10px -6px;
 }
 .rd .rd-toast button:active {
-  scale: 0.96;
+  scale: var(--press);
 }
 .rd .rd-toast.float {
   position: absolute;
@@ -2164,7 +2172,7 @@ p.rd-phead-sub {
     scale var(--d1) var(--ease);
 }
 .rd .rd-livefs-btn:active {
-  scale: 0.96;
+  scale: var(--press);
 }
 .rd .rd-livefs-btn.on {
   background: var(--ink);
@@ -2344,4 +2352,17 @@ p.rd-phead-sub {
 .rd .rd-qchip button:hover {
   color: var(--ink);
   background: var(--hover);
+}
+
+/* Polish (make-interfaces-feel-better, 20 Dec): in dark a menu or popover is the raised surface with a firmer ring,
+   so it never melts into a card of the same grey under it */
+.rd.dark .rd-pop,
+.rd .rd-dark .rd-pop,
+body.rd-on.rd-dark .rd-pop {
+  background: var(--raise);
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.12), var(--pshadow);
+}
+/* in a menu where items carry a 14px icon, an item without one starts its label on the same text edge (icon + gap) */
+.rd .rd-menu:has(> .rd-mi > svg) > .rd-mi:not(:has(> svg)) {
+  padding-left: calc(var(--s2) + 14px + 8px);
 }

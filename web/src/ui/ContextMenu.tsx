@@ -113,7 +113,7 @@ export function useContextMenu() {
   const shown = open ?? leaving?.open ?? null;
   const at = open ? pos : (leaving?.pos ?? null);
   const node: ReactNode = shown ? (
-    <div ref={open ? ref : undefined} onKeyDown={onKey} style={{ position: "fixed", left: at?.left ?? shown.x, top: at?.top ?? shown.y, visibility: at ? "visible" : "hidden", zIndex: 80, minWidth: 220 }}>
+    <div ref={open ? ref : undefined} onKeyDown={onKey} style={{ position: "fixed", left: at?.left ?? shown.x, top: at?.top ?? shown.y, visibility: at ? "visible" : "hidden", zIndex: 80, minWidth: 180 }}>
       <Menu label="Aktionen" className={open ? "rd-ctxm" : "rd-ctxm out"}>
         {shown.items.map((it, i) => {
           if ("sep" in it) return i === 0 || "sep" in (shown.items[i - 1] ?? {}) ? null : <div key={i} className="rd-sep" />;

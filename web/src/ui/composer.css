@@ -217,7 +217,7 @@
   color: var(--ink);
 }
 .rd .rd-ftb-b:active {
-  scale: 0.96;
+  scale: var(--press);
 }
 .rd .rd-ftb-b[aria-pressed="true"] {
   background: var(--sel);

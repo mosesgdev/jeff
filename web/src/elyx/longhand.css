@@ -52,8 +52,18 @@
   text-wrap: pretty;
 }
 .rd h1,
-.rd h2 {
+.rd h2,
+.rd h3,
+.rd .rd-h1,
+.rd .rd-h2 {
   text-wrap: balance;
+  font-variant-numeric: normal;
+}
+.rd .rd-jt,
+.rd .rd-note-md,
+.rd .mo-text,
+.rd .rd-ed {
+  font-variant-numeric: normal;
 }
 .rd .rd-chip.on,
 .rd .rd-chip[aria-pressed="true"] {
@@ -709,7 +719,7 @@ body.shell-mac .rd .rd-pane-h label {
 .rd .st-fold::after {
   content: "";
   position: absolute;
-  inset: -3px -8px;
+  inset: -3px -8px -3px 0;
 }
 @media (prefers-reduced-motion: reduce) {
   .rd .st[data-ready] .st-g > *,
@@ -1027,6 +1037,16 @@ body.rd-on ::-webkit-scrollbar-thumb {
 .rd .rd-fthl img,
 .rd .rd-fthl video {
   height: auto;
+}
+.rd .mo-scroll,
+.rd .mo-mailbody,
+.rd .rd-bscroll:not(.nl-scroll),
+.rd .rd-ses-b > .rd-side.rd-side {
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 var(--scroll-fade), #000 100%);
+  mask-image: linear-gradient(to bottom, transparent 0, #000 var(--scroll-fade), #000 100%);
+  animation: rd-scroll-fade linear both;
+  animation-timeline: scroll(self);
+  animation-range: 0 24px;
 }
 .rd .rd-st-d {
   font-size: var(--t-micro);
