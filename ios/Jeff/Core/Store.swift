@@ -27,6 +27,11 @@ final class Store {
   var buzzTick = 0
   /// What a running Hermes turn does right now (session.activity: a tool name, "denkt nach", "schreibt"), by session id.
   var activity: [String: String] = [:]
+  /// A session just started here: Alex's first message, shown at once in its transcript until the server's
+  /// history has it (server/hermes/openers.ts covers every other way in). By session id.
+  var openers: [String: ChatLine] = [:]
+  /// Bumped on every full reload (reconnect, back in front), so open transcripts read their history again.
+  var reloads = 0
   var error: String?
   /// Projects, meetings and documents per Bereich (and per "area|project" for documents), loaded when a Bereich
   /// is shown and again on every reconnect, return to the front and live change.
@@ -38,6 +43,13 @@ final class Store {
   private var liveTask: Task<Void, Never>?
 
   func area(_ id: String?) -> Area? { config?.areas.first { $0.id == id } }
+
+  /// A started session's transcript: its stored turns, with Alex's first message in front while they hold none of his.
+  func withOpener(_ id: String, _ stored: [ChatLine]?) -> [ChatLine]? {
+    guard let o = openers[id] else { return stored }
+    if let stored, stored.contains(where: { $0.role == .me }) { openers[id] = nil; return stored }
+    return [o] + (stored ?? [])
+  }
 
   /// The Eingang exactly as the Mac counts it (Core/Eingang.swift).
   var eingang: [EinItem] {
@@ -88,6 +100,7 @@ final class Store {
     if let rr { reminders = rr }
     if let oo { ops = oo }
     clock = Date().timeIntervalSince1970 * 1000
+    reloads += 1
     Task { await loadFaces() }
     Task { await reloadBereiche() }
     error = cc == nil ? "Jeff ist gerade nicht erreichbar." : nil

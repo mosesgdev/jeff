@@ -42,6 +42,8 @@ struct NewSessionComposer: View {
             if let pick { body["project"] = pick }
             let data = try await API.post("/api/sessions/start", body)
             let made = try JSONDecoder().decode(Session.self, from: data)
+            // Opened next: Alex's message and the working line at once, never an empty transcript.
+            if made.state == .running, !(f.isEmpty && Slash.isCommand(t)) { store.openers[made.id] = .pending(t, f) }
             store.upsert(made)
             text = ""; files = []
             started()
@@ -312,7 +314,7 @@ struct SessionView: View {
     if s.isT3 {
       T3SessionView(session: s, host: btw)
     } else {
-      Transcript(lines: lines ?? [], working: busy || s.state == .running, waiting: s.state == .waiting ? s : nil, error: error, activity: store.activity[s.id], sessionId: s.id) {
+      Transcript(lines: lines ?? store.withOpener(s.id, nil) ?? [], working: busy || s.state == .running, waiting: s.state == .waiting ? s : nil, error: error, activity: store.activity[s.id], sessionId: s.id) {
         VStack(alignment: .leading, spacing: 8) {
           if lines == nil, let p = s.preview, !p.isEmpty { MarkdownText(text: p) }
         }
@@ -344,7 +346,8 @@ struct SessionView: View {
           }
         }
       }
-      .task(id: s.stateAt) { lines = (try? await Chat.messages(id)) ?? lines }
+      // Read again on every state change and every full reload (reconnect, back in front).
+      .task(id: "\(s.stateAt ?? 0)|\(store.reloads)") { if let got = try? await Chat.messages(id) { lines = store.withOpener(id, got) } }
       .task { await store.loadCommands(s.profile ?? "default") }
       .onReceive(NotificationCenter.default.publisher(for: .jeffBtwTake)) { n in
         guard let a = n.object as? [String], a.count == 2, a[0] == s.id else { return }

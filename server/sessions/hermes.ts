@@ -1,6 +1,7 @@
 // Hermes as a session harness, through the server's own gateway client. Turns' events become the
 // session's state: a question or approval = waiting, the end of a turn = done, an error = failed.
 // The page can still open the same session live through /api/gw (same gateway, same session id).
+import { setOpener } from "../hermes/openers.ts";
 import { stateTurn, type RawMsg } from "./final.ts";
 import { progressIn } from "./workers.ts";
 import { gatewayClient, type GwEvent } from "../hermes/client.ts";
@@ -211,7 +212,10 @@ export class HermesHarness implements Harness {
     this.runtime.set(rt, native);
     this.stored.set(native, rt);
     if (req.slash && isSlash(req.prompt.trim()) && !req.files?.length) return { native, profile: this.profile, slash: await this.runCommand(native, rt, req.prompt.trim(), req.area ?? null) };
-    await gw.submit(rt, await withFiles(this.profile, rt, req.prompt, req.files), req.area ?? undefined);
+    const text = await withFiles(this.profile, rt, req.prompt, req.files);
+    // Shown as the first turn at once, before Hermes has stored it (server/hermes/openers.ts).
+    setOpener(native, text);
+    await gw.submit(rt, text, req.area ?? undefined);
     return { native, profile: this.profile };
   }
 

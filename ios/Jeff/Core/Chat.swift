@@ -114,6 +114,8 @@ final class Chat {
     if let id = sessionId, let s = store.sessions.first(where: { $0.id == id }) {
       try await store.send(s, text, voice: true)
     } else {
+      // Starting the chat: the spoken words show at once (as a typed first message does in send).
+      lines.append(.pending(text, []))
       let data = try await API.post("/api/sessions/start", ["area": NSNull(), "title": "Gespräch mit Jeff", "titleSource": "derived", "prompt": text, "voice": true])
       let s = try JSONDecoder().decode(Session.self, from: data)
       store.upsert(s)

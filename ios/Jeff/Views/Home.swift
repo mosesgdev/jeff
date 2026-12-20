@@ -403,6 +403,7 @@ struct JeffChatView: View {
       )
     }
     .onChange(of: session?.stateAt) { Task { await chat.reload() } }
+    .onChange(of: store.reloads) { Task { await chat.reload() } }
     .task { await store.loadCommands(session?.profile ?? "default") }
     .task(id: session?.stateAt) { if let s = session { await store.seen(s) } }
     .task {
