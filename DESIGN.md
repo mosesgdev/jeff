@@ -241,7 +241,9 @@ in from both edges: way back, Bereich (at most 180px) and title on the left, the
 "···" on the right; messages and composer keep the 560px reading column. The status is quiet text (12px `--ink3`, the
 spinner stays). Als erledigt markieren / Wieder öffnen live in the "···" menu, never as a visible button; status and
 menu come from one derived state, so "arbeitet" never shows beside Erledigt (while it runs, "···" is disabled). Text
-scrolled under the header fades out over 16px. iPhone: the same quiet status in the header pill, the ••• sheet
+scrolled under the header fades out over 16px. Narrow (a browser or terminal pane beside it, ~380px): arrow and
+swatch only, the status only as its mark in a 30px slot (the word in the tooltip), the title (`--ink` 14/500) takes all
+the rest and ellipsizes at its end, "···" stays fixed on the right; 16px in on both sides. iPhone: the same quiet status in the header pill, the ••• sheet
 offers Anhalten (running), Wieder öffnen (closed) or Als erledigt markieren (`SheetAction.lifecycle`).
 
 **Sessionliste: Ordnung (web `lib/sessionOrder.ts`, iPhone `HomeStatus.lastActive`; Alex, 15 Dec).** A session's

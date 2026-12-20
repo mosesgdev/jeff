@@ -204,12 +204,13 @@ const STATUS: Record<RowState, { word: string; icon: IconName; cls: string }> = 
 /** `compact`: only the icon (the narrow list beside a session); the word is its tooltip and label. */
 /** `need`: what the session waits for (lib/homeStatus.ts), which wins over its own state: a parent whose child
  *  waits, an answer with choices ("Frage"), a fresh failure ("Blockiert"). */
-export function StatusLabel({ state, approval, compact, need }: { state: RowState; approval?: boolean; compact?: boolean; need?: NeedKind }) {
+/** `tip`: the word as the app's tooltip (data-tip) instead of the native title (a session's narrow header). */
+export function StatusLabel({ state, approval, compact, need, tip }: { state: RowState; approval?: boolean; compact?: boolean; need?: NeedKind; tip?: boolean }) {
   const st = need ? STATUS.waiting : (STATUS[state] ?? STATUS.idle);
   const word = need ? NEED_WORD[need] : state === "waiting" && approval ? "Freigabe" : st.word;
   const hand = need ? need === "freigabe" : state === "waiting" && approval;
   return (
-    <span className={cx("rd-stl", st.cls, compact && "c")} title={word} role={compact ? "img" : undefined} aria-label={compact ? word : undefined}>
+    <span className={cx("rd-stl", st.cls, compact && "c")} title={tip ? undefined : word} data-tip={tip ? word : undefined} role={compact ? "img" : undefined} aria-label={compact ? word : undefined}>
       {state === "running" && !need ? <Spinner size={12} /> : <Icon name={hand ? "hand" : need === "blockiert" ? "xCircle" : st.icon} size={14} stroke={1.8} />}
       {!compact && word}
     </span>
