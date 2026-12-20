@@ -25,7 +25,9 @@ if (app.dock) {
 
 class HiddenBaseWindow extends real.BaseWindow {
   constructor(opts = {}) {
-    super({ ...opts, show: false });
+    // JEFF_E2E_SIZE=<w>x<h>: the window's size for explore runs (the engine cannot resize an Electron window).
+    const [w, h] = (process.env.JEFF_E2E_SIZE ?? "").split("x").map(Number);
+    super({ ...opts, ...(w && h ? { width: w, height: h, minWidth: Math.min(w, opts.minWidth ?? w), minHeight: Math.min(h, opts.minHeight ?? h) } : {}), show: false });
   }
   show() {
     note("win.show");

@@ -5,9 +5,10 @@
   "type": "module",
   "description": "Pilot: e2e (e2e.com) against Jeff's Electron app and web UI. Separate from the existing tests.",
   "scripts": {
-    "test": "./run.sh",
-    "test:electron": "./run.sh --target electron",
-    "test:web": "./run.sh --target web",
+    "test": "./run.sh --exclude-tag bugbash",
+    "test:electron": "./run.sh --target electron --exclude-tag bugbash",
+    "test:web": "./run.sh --target web --exclude-tag bugbash",
+    "test:bugbash": "./run.sh --tag bugbash",
     "doctor": "E2E_TELEMETRY_DISABLED=1 DO_NOT_TRACK=1 e2e doctor"
   },
   "devDependencies": {
