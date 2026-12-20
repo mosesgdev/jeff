@@ -1,0 +1,2 @@
+# Runs: reports, screenshots and the replay cache hold real Jeff data (session titles, inbox). Never commit.
+.e2e/
