@@ -5,7 +5,7 @@ import { noteSpoken } from "../lib/voice.ts";
 import { shortDate } from "../lib/dates.ts";
 import jeffStillLight from "./jeff-still-light.png";
 import jeffStillDark from "./jeff-still-dark.png";
-import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ButtonHTMLAttributes, type CSSProperties, type FormEvent, type InputHTMLAttributes, type KeyboardEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ButtonHTMLAttributes, type CSSProperties, type FormEvent, type InputHTMLAttributes, type KeyboardEvent, type ReactNode } from "react";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { createPortal } from "react-dom";
 import {
@@ -26,7 +26,7 @@ import { filterCommands, menuQuery, type SlashCommand } from "../lib/slash.ts";
 import { keyFor } from "../lib/steer.ts";
 import type { NeedKind } from "../lib/homeStatus.ts";
 import { LOGO_NAME, LOGO_SVG } from "./logos.ts";
-import { runGlow, type GlowMode } from "./voiceGlow.ts";
+import { VoiceBeam, type VoiceBeamMotion } from "../vendor/voice-glow/index.js";
 
 const cx = (...c: (string | false | null | undefined)[]) => c.filter(Boolean).join(" ");
 
@@ -861,8 +861,6 @@ function useMedia(q: string) {
 
 /** Mic muted in the running call (the fullscreen view's button); reset when a call ends. */
 let liveMuted = false;
-/** The level the fullscreen glow follows (0..1): Jeff's voice while he speaks, else Alex's mic; written per frame. */
-let liveGlowLevel = 0;
 const BARS = 5;
 /** Bands from low to high, laid out so the strongest (lowest) sits in the middle. */
 const BAR_ORDER = [3, 1, 0, 2, 4];
@@ -939,14 +937,12 @@ function useLiveLevels(phase: LivePhase, muted: boolean) {
       } else if (said && t - heardAt > 450) (said = false), setSpeaking(false);
       // Thinking: flat bars under the sweep; listening: Alex's level (none while muted).
       const show = said ? r : liveMuted || asking.current ? zero : bands(tap(mic));
-      liveGlowLevel = Math.min(1, (show.reduce((x, y) => x + y, 0) / BARS) * 1.8);
       const el = ref.current;
       if (el) for (let i = 0; i < el.children.length; i++) (el.children[i] as HTMLElement).style.setProperty("--v", show[BAR_ORDER[i % BARS]].toFixed(3));
     };
     raf = requestAnimationFrame(tick);
     return () => {
       cancelAnimationFrame(raf);
-      liveGlowLevel = 0;
       const el = ref.current;
       if (el) for (const c of Array.from(el.children)) (c as HTMLElement).style.removeProperty("--v");
       void ctx.close().catch(() => {});
@@ -967,14 +963,54 @@ function LiveBars({ state, barsRef }: { state: VizState; barsRef: React.RefObjec
   );
 }
 
-/** The fullscreen call's voice glow (voiceGlow.ts), behind the transcript and the buttons at the bottom edge. */
+/** Error glow: clearly red (the light theme's tuning washes red out to pink, so it always uses the dark one). */
+const GLOW_RED = ["#ff3b30", "#ff453a", "#e0262f", "#ff5c4d", "#d91f26", "#ff4f45", "#c81d25"];
+
+/**
+ * The fullscreen call's voice glow: the original voice-glow (vendored, type mobile, colorful) behind the transcript
+ * and the buttons. It reads the call's own streams (Alex's mic, or Jeff's voice while he speaks) through its own
+ * read-only analyser, exactly as the original does with a microphone; nothing here changes the call. Thinking is our
+ * own driver of its `motion` input (the original's is Pro): the lobes gather into one soft beam that sways gently
+ * round the middle, as on the iPhone (ios/Jeff/Views/LiveCall.swift). Reduced motion: no beam, a still glow.
+ */
 function LiveGlow({ state, muted }: { state: VizState; muted: boolean }) {
-  const ref = useRef<HTMLCanvasElement>(null);
-  const mode = useRef<GlowMode>("off");
-  mode.current =
-    state === "speaking" ? "live" : state === "connecting" || state === "asking" ? "thinking" : state === "error" ? "error" : state === "ended" ? "off" : muted ? "muted" : "live";
-  useEffect(() => (ref.current ? runGlow(ref.current, () => ({ mode: mode.current, level: liveGlowLevel })) : undefined), []);
-  return <canvas ref={ref} className="rd-livefs-glow" aria-hidden="true" />;
+  const still = useMedia("(prefers-reduced-motion: reduce)");
+  const thinking = (state === "connecting" || state === "asking") && !still;
+  const on = useRef(thinking);
+  on.current = thinking;
+  const beam = useRef({ gather: 0, t: 0, last: 0 });
+  const motion = useCallback((): VoiceBeamMotion | null => {
+    const b = beam.current;
+    const now = performance.now();
+    const dt = b.last ? Math.min(0.05, (now - b.last) / 1000) : 1 / 60;
+    b.last = now;
+    const target = on.current ? 1 : 0;
+    b.gather += (target - b.gather) * (1 - Math.exp(-dt / (target ? 0.45 : 0.35)));
+    if (b.gather < 0.002) return (b.t = 0), null;
+    b.t += dt;
+    const ph = (2 * Math.PI * b.t) / 3.2;
+    return { gather: b.gather, offset: 0.3 * Math.sin(ph), stretch: 0.25 * Math.abs(Math.cos(ph)), heldLevel: 0.45 };
+  }, []);
+  const error = state === "error";
+  const { mic, remote } = liveStreams();
+  const stream = state === "speaking" ? remote : state === "listening" && !muted ? mic : null;
+  const dark = document.body.classList.contains("rd-dark");
+  return (
+    <VoiceBeam
+      type="mobile"
+      className="rd-livefs-glow"
+      theme={error || dark ? "dark" : "light"}
+      stream={stream}
+      level={error ? 0.42 : (state === "connecting" || state === "asking") && still ? 0.35 : 0}
+      motion={motion}
+      active={state !== "ended"}
+      idle={error ? 0 : muted && state === "listening" ? 0.22 : undefined}
+      {...(error ? { colors: GLOW_RED, hueRange: 0, bandStrength: 0, coreLight: 0, saturation: 2, strength: 1 } : {})}
+      aria-hidden="true"
+    >
+      <div className="rd-livefs-glow-host" />
+    </VoiceBeam>
+  );
 }
 
 const liveLabel = (s: NonNullable<ReturnType<typeof useLive>>, speaking: boolean, muted: boolean) =>
