@@ -248,6 +248,48 @@ body.shell-mac .rd .rd-rail .rd-rpill::after {
 .rd .rd-stage .rd-ses-row .rd-side::after {
   display: none;
 }
+.rd .tb-l,
+.rd .tb-r {
+  flex: none;
+}
+.rd .tb-b,
+.rd .tb-ib,
+.rd .tb-search {
+  position: relative;
+  border-radius: 9px;
+  color: var(--ink);
+  transition-property: background-color, color, scale;
+  transition-duration: var(--d1);
+  transition-timing-function: var(--ease);
+}
+.rd .tb-b.on,
+.rd .tb-ib.on {
+  background: var(--sel);
+}
+.rd .tb-b {
+  font-weight: 500;
+  font-size: 14px;
+  line-height: 1;
+  font-family: var(--f-ui);
+}
+.rd .tb-count {
+  font-weight: 600;
+  font-size: 12px;
+  line-height: 20px;
+  font-family: var(--f-ui);
+}
+.rd .tb-sum {
+  font-weight: 600;
+  font-size: 11px;
+  line-height: 18px;
+  font-family: var(--f-ui);
+}
+.rd .tb-search {
+  font-weight: 400;
+  font-size: 14px;
+  line-height: 1;
+  font-family: var(--f-ui);
+}
 .rd .rd-btp h2 {
   font-weight: 600;
   font-size: var(--t-ui);
@@ -275,6 +317,18 @@ body.shell-mac .rd .rd-ses-h button,
 body.shell-mac .rd .rd-ses-h a,
 body.shell-mac .rd .rd-ses-h input {
   -webkit-app-region: no-drag;
+}
+.rd .rd-chat p,
+.rd .rd-chat li,
+.rd .rd-chat a,
+.rd .rd-chat h1,
+.rd .rd-chat h2,
+.rd .rd-chat h3,
+.rd .rd-chat h4,
+.rd .rd-chat blockquote,
+.rd .rd-chat dd,
+.rd .rd-chat dt {
+  overflow-wrap: anywhere;
 }
 .rd .rd-jt pre,
 .rd .rd-jt code {
@@ -462,6 +516,24 @@ body.shell-mac .rd .rd-pane-h label {
   line-height: 20px;
   font-family: var(--f-mono);
 }
+.rd .rd-mt-md p + p,
+.rd .rd-mt-md p + ul,
+.rd .rd-mt-md p + ol,
+.rd .rd-mt-md ul + p,
+.rd .rd-mt-md ul + ul,
+.rd .rd-mt-md ul + ol,
+.rd .rd-mt-md ol + p,
+.rd .rd-mt-md ol + ul,
+.rd .rd-mt-md ol + ol {
+  margin-top: 6px;
+}
+.rd .rd-mt-md ul,
+.rd .rd-mt-md ol {
+  padding-left: 18px;
+  font-size: var(--t-body);
+  line-height: 20px;
+  color: var(--ink90);
+}
 .rd .jh-h h2 {
   font-weight: 600;
   font-size: 14px;
@@ -539,6 +611,125 @@ body.shell-mac .rd .rd-pane-h label {
 .rd .rd-sc-date {
   font-size: 11.5px;
   font-family: var(--f-mono);
+}
+.rd .st-top-t {
+  font-weight: 600;
+  font-size: 11.5px;
+  line-height: 1;
+  font-family: var(--f-ui);
+}
+.rd .st-an,
+.rd .st-pn {
+  font-weight: 500;
+  font-size: 14px;
+  line-height: 18px;
+  font-family: var(--f-ui);
+}
+.rd .st-pi {
+  font-weight: 600;
+  font-size: 11px;
+  line-height: 1;
+  font-family: var(--f-ui);
+}
+.rd .st-sum {
+  font-weight: 600;
+  font-size: 11px;
+  line-height: 18px;
+  font-family: var(--f-ui);
+}
+.rd .st-t {
+  font-weight: 400;
+  font-size: 13px;
+  line-height: 18px;
+  font-family: var(--f-ui);
+}
+.rd .st-word {
+  font-weight: 500;
+  font-size: 11.5px;
+  line-height: 16px;
+  font-family: var(--f-ui);
+}
+.rd .st-run {
+  font-weight: 500;
+  font-size: 9.5px;
+  line-height: 15px;
+  font-family: var(--f-mono);
+}
+.rd .st-fold {
+  font-weight: 500;
+  font-size: 10.5px;
+  line-height: 20px;
+  font-family: var(--f-ui);
+}
+.rd .st-act,
+.rd .st-new,
+.rd .st-fold {
+  position: relative;
+  transition-property: opacity, background-color, color, scale;
+  transition-duration: var(--d1);
+  transition-timing-function: var(--ease);
+}
+.rd .st-act::after,
+.rd .st-new::after,
+.rd .st-fold::after {
+  content: "";
+  position: absolute;
+  inset: -3px -8px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .rd .st[data-ready] .st-g > *,
+  .rd .st[data-ready] .st-ss > .st-row {
+    animation: none;
+  }
+}
+.rd .bd-h {
+  font-weight: 600;
+  font-size: 12px;
+  line-height: 16px;
+  font-family: var(--f-ui);
+}
+.rd .bd-row,
+.rd .bd-kid {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 34px;
+  padding: 0 8px;
+  border-radius: 9px;
+  text-align: left;
+  color: var(--ink2);
+  transition-property: background-color, scale;
+  transition-duration: var(--d1);
+  transition-timing-function: var(--ease);
+}
+.rd .bd-t {
+  font-weight: 400;
+  font-size: 13.5px;
+  line-height: 18px;
+  font-family: var(--f-ui);
+}
+.rd .bd-time {
+  font-weight: 400;
+  font-size: 11.5px;
+  line-height: 16px;
+  font-family: var(--f-mono);
+}
+.rd .bd-kids {
+  font-weight: 500;
+  font-size: 11px;
+  line-height: 16px;
+  font-family: var(--f-ui);
+}
+.rd .bd-tile-n {
+  font-weight: 600;
+  font-size: 14px;
+  line-height: 18px;
+  font-family: var(--f-ui);
+}
+.rd .rd-ses-hi > .rd-btn:not(.rd-back),
+.rd .rd-ses-hi > button:not(.rd-back) {
+  flex: none;
 }
 .rd .mo-text p,
 .rd .mo-text ul,

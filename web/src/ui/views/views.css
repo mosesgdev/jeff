@@ -841,15 +841,23 @@ body.shell-mac .rd .rd-ses-h :is(button, a, input) {
   flex: 1;
   min-width: 0;
   min-height: 0;
-  /* the title on the same line as a Bereich's (.rd-pad top 40px); the cards keep the window's 12px gaps */
-  padding: 40px 0 0;
-  gap: 16px;
+  /* one compact head line, so the grid gets the height; the cards keep the window's 12px gaps */
+  padding: 14px 0 0;
+  gap: 10px;
 }
 .rd .kal-h {
   display: flex;
-  align-items: flex-end;
+  align-items: center;
   gap: 12px;
-  padding: 0 8px 0 32px;
+  min-height: 36px;
+  padding: 0 8px 0 24px;
+}
+.rd .kal-h .rd-h1 {
+  font-size: 22px;
+  flex: none;
+}
+.rd .kal-h .rd-sub {
+  flex: 0 1 auto;
 }
 .rd .kal-nav {
   display: flex;
@@ -884,8 +892,17 @@ body.shell-mac .rd .rd-ses-h :is(button, a, input) {
   opacity: 0.6;
 }
 .rd .kal-insp {
-  flex-basis: 300px;
-  width: 300px;
+  flex-basis: 280px;
+  width: 280px;
+  flex-shrink: 0;
+}
+/* nothing today and nothing coming: the agenda is a one-liner, so the column narrows */
+.rd .kal-insp.slim {
+  flex-basis: 220px;
+  width: 220px;
+}
+.rd .kal-next {
+  padding: 10px 6px 2px;
 }
 @media (max-width: 1100px) {
   .rd .kal-insp {
@@ -966,6 +983,9 @@ body.shell-mac .rd .rd-ses-h :is(button, a, input) {
   right: 8px;
   transform: translateY(-50%);
 }
+.rd .kal-tg-body .kal-gut span.first {
+  transform: translateY(2px);
+}
 .rd .kal-tg-scroll {
   flex: 1;
   min-height: 0;
@@ -975,7 +995,7 @@ body.shell-mac .rd .rd-ses-h :is(button, a, input) {
 .rd .kal-col {
   position: relative;
   border-left: 1px solid var(--hair);
-  background-image: repeating-linear-gradient(to bottom, transparent 0, transparent calc(44px - 1px), var(--hair) calc(44px - 1px), var(--hair) 44px);
+  background-image: repeating-linear-gradient(to bottom, transparent 0, transparent calc(var(--hour, 44px) - 1px), var(--hair) calc(var(--hour, 44px) - 1px), var(--hair) var(--hour, 44px));
 }
 .rd .kal-col.today {
   background-color: color-mix(in srgb, var(--blue) 4%, transparent);
@@ -1013,6 +1033,17 @@ body.shell-mac .rd .rd-ses-h :is(button, a, input) {
 }
 .rd .kal-ev-t {
   font-weight: 500;
+  flex: 0 1 auto;
+}
+/* a short event: the time yields first, so the title keeps its letters ("Erdmann x Makeautomation") */
+.rd .kal-ev.short .kal-ev-m {
+  flex: 0 100 auto;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+}
+.rd .kal-insp .kal-when {
+  min-width: 84px;
 }
 .rd .kal-ev-m {
   font-size: 10.5px;
