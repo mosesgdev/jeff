@@ -3,7 +3,8 @@
 A native launcher in the style of Raycast/Tinycast, but Jeff is the app: a menu bar agent with one floating panel.
 Contains AGPL-3.0 code from Tinycast, see `NOTICE.md`.
 
-- **⌥Space** Launcher: without text "Braucht dich" (≤5, answer in the row: options, Erlauben/Ablehnen, ⌘R Antworten)
+- **⌘Space** Launcher (calculator on top while typing: `12*7`, `15% von 80`, `5 km in mi`, `100 EUR in USD` with
+  ECB rates cached daily; ↵ copies, ⌘↵ pastes): without text "Braucht dich" (≤5, answer in the row: options, Erlauben/Ablehnen, ⌘R Antworten)
   and "Zuletzt" (≤5); with text apps (start, or switch when running), open windows, sessions, Bereiche, commands.
   ↵ runs; a session or Bereich opens in Jeff's main window (`jeff://session/<id>`, `jeff://bereich/<id>`,
   handled by `app/main.cjs`). **⇥** asks Jeff: a new Hermes session, the answer streams in the panel (`/api/gw`),
@@ -13,6 +14,10 @@ Contains AGPL-3.0 code from Tinycast, see `NOTICE.md`.
   search, pins (⌘P), preview, ↵ pastes into the previous app (needs Accessibility; without it ↵ copies), ⌘↵ copies,
   ⌘⌫ deletes. Kept on this Mac only (`~/Library/Application Support/dev.mosesgdev.jeff.mac/`). Copies marked as
   concealed/transient (password managers) are never stored.
+- **⌥⌘J** Quick actions on selected text in any app (Umschreiben, Förmlicher, Kürzer, Übersetzen DE/EN,
+  Zusammenfassen, Grammatik, or an instruction of your own) through a Hermes session on Jeff's server; preview with
+  ↵ Annehmen (replaces the selection) / Esc Verwerfen.
+- **⌃⌥C** Colour picker (also the command "Farbe aufnehmen"): system loupe, then Hex / RGB / HSL; kept in the history.
 - Shortcuts are changeable in Einstellungen (menu bar → Einstellungen …).
 
 The panel talks to Jeff's server like the iPhone app (the shared Swift core `ios/Jeff/Core/{API,Models,HomeStatus,

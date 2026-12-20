@@ -7,7 +7,6 @@ const path = require("node:path");
 const { initBrowser, browserHandlers, watchAppPage } = require("./browser.cjs");
 const { startClipboard, clipboardHandlers, copiedFiles } = require("./clipboard.cjs");
 const { hexHandlers } = require("./hex.cjs");
-const { initSpotlight, stopSpotlight, spotlightFocused, spotlightKey, spotlightMenu } = require("./spotlight.cjs");
 
 const APP_URL = (process.env.JEFF_URL ?? "http://127.0.0.1:4410").replace(/\/$/, "");
 const APP_ORIGIN = new URL(APP_URL).origin;
@@ -55,7 +54,8 @@ function createWindow(view) {
   win.on("closed", () => ((win = null), (page = null)));
 }
 
-// The Spotlight panel hands a view to the main window: it comes forward (opened again if it was closed) and shows it.
+// A jeff:// link (the native Mac launcher, mac/) hands a view to the main window: it comes forward (opened again
+// if it was closed) and shows it.
 // No view: it only comes forward.
 function openMain(view) {
   if (!win) return createWindow(view || undefined), app.focus({ steal: true });
@@ -140,8 +140,6 @@ function appMenu() {
           app.quit();
         },
       },
-      // ⌥J or another shortcut for the Spotlight panel (app/spotlight.cjs), kept in the profile.
-      ...(process.env.JEFF_SHOT ? [] : [spotlightMenu((label) => new Notification({ title: "Jeff", body: `${label} ist schon von einer anderen App belegt.` }).show())]),
       { type: "separator" },
       { role: "services", label: "Dienste" },
       { type: "separator" },
@@ -293,9 +291,6 @@ app.whenReady().then(() => {
     else win?.setTrafficLightPosition?.(pos);
   });
   handle("shell:theme", (_e, mode) => (nativeTheme.themeSource = mode === "light" ? "light" : mode === "dark" ? "dark" : "system"));
-  // ⌥J from any app: the floating quick panel (app/spotlight.cjs), before the menu, which shows the chosen key.
-  // Not in a check run (JEFF_SHOT), which runs beside the open Jeff that holds the shortcut.
-  if (!process.env.JEFF_SHOT) initSpotlight({ appUrl: APP_URL, origin: APP_ORIGIN, openMain });
   Menu.setApplicationMenu(
     Menu.buildFromTemplate([
       appMenu(),
@@ -303,8 +298,7 @@ app.whenReady().then(() => {
       {
         label: "Ansicht",
         submenu: [
-          // ⌘J in the Spotlight panel hands its session to this window (Spotlight.tsx), elsewhere it opens Jeff.
-          { label: "Jeff", accelerator: "CmdOrCtrl+J", click: () => (spotlightFocused() ? spotlightKey("j") : send("shell:key", "j")) },
+          { label: "Jeff", accelerator: "CmdOrCtrl+J", click: () => send("shell:key", "j") },
           { label: "Eingang", accelerator: "CmdOrCtrl+K", click: () => send("shell:key", "k") },
           { label: "Browser", accelerator: "CmdOrCtrl+L", click: () => send("shell:key", "l") },
           { type: "separator" },
@@ -336,7 +330,6 @@ app.whenReady().then(() => {
 });
 
 app.on("second-instance", () => win?.focus());
-app.on("will-quit", () => stopSpotlight());
 // Quitting closes Jeff's notices: one clicked after a restart would only bring the app up, not its session.
 app.on("before-quit", () => syncNotices([]));
 app.on("window-all-closed", () => process.platform !== "darwin" && app.quit());

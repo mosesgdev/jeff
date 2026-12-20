@@ -28,6 +28,7 @@ final class JeffStore {
   var notice: String?
   @ObservationIgnored private var liveTask: Task<Void, Never>?
   @ObservationIgnored private var followed: String?
+  var followedId: String? { followed }
   @ObservationIgnored private var gateway: Gateway?
   @ObservationIgnored private var noticeTask: Task<Void, Never>?
 
@@ -89,12 +90,13 @@ final class JeffStore {
   // MARK: Asking Jeff (⇥)
 
   /// A new Hermes session without a Bereich, like the web Spotlight (POST /api/sessions/start). Returns its id.
-  func ask(_ text: String) async -> String? {
+  func ask(_ text: String, title given: String? = nil) async -> String? {
     asking = text
+    follow(nil)
     turns = [Turn(id: "ask", role: .me, text: text)]
     defer { asking = nil }
     do {
-      let title = String(text.replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression).prefix(60))
+      let title = given ?? String(text.replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression).prefix(60))
       let data = try await API.post("/api/sessions/start", ["area": NSNull(), "title": title, "titleSource": "derived", "prompt": text])
       let s = try JSONDecoder().decode(Session.self, from: data)
       sessions.removeAll { $0.id == s.id }
@@ -157,6 +159,11 @@ final class JeffStore {
     // Before Hermes stored the first message, keep the question on screen.
     if stored.isEmpty, let first = turns.first, first.id == "ask" { return }
     turns = stored + tail
+  }
+
+  /// Off Jeff's lists (Archivieren): a quick action's session once its text was taken or dropped.
+  func archive(_ id: String) async {
+    _ = try? await API.post("/api/sessions/\(API.esc(id))/archive", ["archived": true])
   }
 
   // MARK: Quick answers (web QuickAnswer.tsx: the same routes)

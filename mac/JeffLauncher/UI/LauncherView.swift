@@ -67,7 +67,8 @@ struct LauncherView: View {
   @ViewBuilder private var mark: some View {
     switch st.screen {
     // The figure larger than the slot (hat and eyes readable), centred on the marks' axis.
-    case .launcher, .answer: JeffStill(size: 32)
+    case .launcher, .answer, .actions, .actionResult: JeffStill(size: 32)
+    case .color: Image(systemName: "eyedropper").font(.system(size: 15, weight: .medium)).foregroundStyle(M.ink2)
     case .reply: Image(systemName: "arrowshape.turn.up.left").font(.system(size: 15, weight: .medium)).foregroundStyle(M.blue)
     case .switcher: Image(systemName: "rectangle.on.rectangle").font(.system(size: 15, weight: .medium)).foregroundStyle(M.ink2)
     case .clipboard: Image(systemName: "magnifyingglass").font(.system(size: 15, weight: .medium)).foregroundStyle(M.ink2)
@@ -82,7 +83,7 @@ struct LauncherView: View {
     case .reply: return "Antwort"
     case .switcher: return "Fenster"
     case .clipboard: return "Zwischenablage"
-    case .launcher: return nil
+    case .launcher, .actions, .actionResult, .color: return nil
     }
   }
 
@@ -93,6 +94,9 @@ struct LauncherView: View {
     case .reply: "Antwort an \(jeff.agent)"
     case .switcher: "Fenster suchen"
     case .clipboard: "Zwischenablage durchsuchen"
+    case .actions: launcher.textJob == nil ? "Markierten Text bearbeiten" : "Was soll \(jeff.agent) damit tun?"
+    case .actionResult: "Anders haben wollen? Hier sagen"
+    case .color: "Farbe kopieren"
     }
   }
 
@@ -105,6 +109,9 @@ struct LauncherView: View {
     case .reply(let id): ReplyContext(session: jeff.session(id), agent: jeff.agent)
     case .switcher: plainList(empty: "Keine Fenster.")
     case .clipboard: ClipboardScreen(launcher: launcher)
+    case .actions: ActionsScreen(launcher: launcher)
+    case .actionResult: ActionResultView(launcher: launcher)
+    case .color: ColorScreen(launcher: launcher)
     }
   }
 
@@ -119,7 +126,7 @@ struct LauncherView: View {
         RowList(launcher: launcher) { i, row in
           if !typed, i == 0, needCount > 0 { SectionLabel(text: "Braucht dich", count: needCount) }
           if !typed, i == needCount { SectionLabel(text: "Zuletzt") }
-          if typed, i == 0 || rows[i - 1].groupWord != row.groupWord { SectionLabel(text: row.groupWord) }
+          if typed, !row.groupWord.isEmpty, i == 0 || rows[i - 1].groupWord != row.groupWord { SectionLabel(text: row.groupWord) }
         }
       }
       if !launcher.trusted, !launcher.hintDismissed, !typed {
@@ -163,12 +170,19 @@ struct LauncherView: View {
         if case .need = launcher.selected { return [("Antworten", "⌘R"), ("Öffnen", "↵")] }
         return [("Zwischenablage", "⌥⌘V"), ("Öffnen", "↵")]
       }
+      if case .calc = launcher.selected { return launcher.trusted ? [("Einfügen", "⌘↵"), ("Kopieren", "↵")] : [("Kopieren", "↵")] }
       return launcher.rows.isEmpty ? [("\(jeff.agent) fragen", "↵")] : [("Öffnen", "↵")]
     case .answer: return [("Zurück", "esc"), ("In \(jeff.agent) öffnen", "⌘J"), ("Nachfragen", "↵")]
     case .reply: return [("Zurück", "esc"), ("Senden", "↵")]
     case .switcher: return [("Weiter", "⇥"), ("Wechseln", "↵")]
     case .clipboard:
       return launcher.trusted ? [("Anheften", "⌘P"), ("Kopieren", "⌘↵"), ("Einfügen", "↵")] : [("Anheften", "⌘P"), ("Kopieren", "↵")]
+    case .actions: return launcher.textJob == nil ? [("Schließen", "esc")] : [("\(jeff.agent) machen lassen", "↵")]
+    case .actionResult:
+      if launcher.textRunning { return [("Verwerfen", "esc")] }
+      if !st.query.isEmpty { return [("Verwerfen", "esc"), ("Ändern lassen", "↵")] }
+      return [("Verwerfen", "esc"), ("In \(jeff.agent) öffnen", "⌘J"), (launcher.trusted ? "Annehmen" : "Kopieren", "↵")]
+    case .color: return [("Einfügen", "⌘↵"), ("Kopieren", "↵")]
     }
   }
 }
@@ -255,6 +269,10 @@ struct RowView: View {
   let launcher: Launcher
 
   var body: some View {
+    if case .calc(let r) = row { CalcRow(result: r, on: on) } else { plain }
+  }
+
+  private var plain: some View {
     VStack(alignment: .leading, spacing: 0) {
       HStack(spacing: 10) {
         mark.frame(width: M.markSlot, height: M.markSlot).measure("row\(index).mark")
@@ -290,7 +308,9 @@ struct RowView: View {
       case .area(let a): AreaSwatch(color: areaColor(a, in: launcher.jeff.config?.areas ?? []), size: 12)
       }
     case .running(let a, _): AppIcon(path: a.path)
-    case .clip: EmptyView()
+    case .clip, .calc: EmptyView()
+    case .action(let a): Image(systemName: a.symbol).font(.system(size: 13, weight: .medium)).foregroundStyle(M.ink2)
+    case .colorFormat(_, let c): Circle().fill(Color(nsColor: c.nsColor)).frame(width: 14, height: 14).overlay(Circle().strokeBorder(M.outline))
     }
   }
 
@@ -300,6 +320,9 @@ struct RowView: View {
     case .hit(let h): h.title
     case .running(let a, let w): w.map { $0.title.isEmpty ? a.name : $0.title } ?? a.name
     case .clip(let c): c.text
+    case .calc(let r): r.display
+    case .action(let a): a.title
+    case .colorFormat(let f, let c): f.text(c)
     }
   }
 
@@ -311,7 +334,7 @@ struct RowView: View {
       if case .area = h.target { return nil }
       return h.sub
     case .running(let a, let w): return w.map { $0.title.isEmpty ? nil : a.name } ?? nil
-    case .clip: return nil
+    case .clip, .calc, .action, .colorFormat: return nil
     }
   }
 
@@ -327,7 +350,9 @@ struct RowView: View {
       case .area: Quiet(text: "Bereich", key: "row\(index)")
       }
     case .running(_, let w): Quiet(text: w?.minimized == true ? "Minimiert" : w == nil ? "App" : "Fenster", key: "row\(index)")
-    case .clip: EmptyView()
+    case .clip, .calc: EmptyView()
+    case .action: Quiet(text: "mit \(launcher.jeff.agent)", key: "row\(index)")
+    case .colorFormat(let f, _): Quiet(text: f.label, key: "row\(index)")
     }
   }
 

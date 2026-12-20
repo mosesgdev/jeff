@@ -17,6 +17,7 @@ Files with adapted code (each names its source in its header):
 | `JeffLauncher/Clipboard/ClipboardStore.swift` | `Tinycast/Features/Clipboard/Model/ClipboardStore.swift` (shape: SQLite rows, image files, move-to-top) |
 | `JeffLauncher/Platform/System.swift` | `Tinycast/Features/WindowManagement/Service/AXWindowAccess.swift` (raising a window) |
 | `JeffLauncher/Panel/PanelController.swift` | `Tinycast/Palette/PalettePanel.swift` (non-activating panel setup) |
+| `JeffLauncher/Calc/Calc.swift` | `Tinycast/Features/Calculator/Model/` (pipeline and percent semantics: CalcTokenizer, CalcExpressionParser, CalcPercent, CalcUnits, CalcCurrency) |
 | `JeffLauncher/Model/PanelState.swift` | `Tinycast/Palette/PaletteEscapeAction.swift` (the Escape ladder) |
 
 Only what the launcher needs was taken: no Raycast extension runtime, no AI provider code.

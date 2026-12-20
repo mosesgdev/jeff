@@ -39,7 +39,7 @@ export type ShellApi = {
   /** The navigation form: the shell moves the traffic lights into the navbar ("top") or the corner. Missing in older builds. */
   setNav?(mode: "left" | "top"): Promise<void>;
   onKey(fn: (k: string) => void): () => void;
-  /** The Spotlight panel asks the main window to show a view (index.tsx View). Missing in older app builds. */
+  /** A jeff:// link (the Mac launcher, mac/) asks the main window to show a view (index.tsx View). Missing in older app builds. */
   onOpen?(fn: (view: string) => void): () => void;
   /** Clipboard history, kept on this Mac only (app/clipboard.cjs). Missing in older app builds. */
   clipboard?: {

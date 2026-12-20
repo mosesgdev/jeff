@@ -3,8 +3,6 @@
 const { contextBridge, ipcRenderer } = require("electron");
 
 const origin = (process.argv.find((a) => a.startsWith("--jeff-origin=")) ?? "").split("=")[1];
-// The Spotlight panel (app/spotlight.cjs) gets only its own few calls, not the main window's shell.
-const spotlight = process.argv.includes("--jeff-spotlight");
 
 const on = (channel) => (fn) => {
   const h = (_e, v) => fn(v);
@@ -21,19 +19,7 @@ function notifyOpts(o) {
   return { subtitle: String(o.subtitle ?? ""), id: text(o.id), sound: o.sound !== false, target: { session: o.target?.session ? String(o.target.session) : undefined, item: o.target?.item ? String(o.target.item) : undefined }, act };
 }
 
-if (origin && location.origin === origin && spotlight) {
-  contextBridge.exposeInMainWorld("jeffShell", {
-    kind: "electron",
-    spotlight: {
-      hide: () => ipcRenderer.invoke("spotlight:hide"),
-      open: (view) => ipcRenderer.invoke("spotlight:open", String(view ?? "")),
-      size: (h) => ipcRenderer.invoke("spotlight:size", Number(h) || 0),
-      onShown: on("spotlight:shown"),
-      onHidden: on("spotlight:hidden"),
-      onKey: on("spotlight:key"),
-    },
-  });
-} else if (origin && location.origin === origin) {
+if (origin && location.origin === origin) {
   contextBridge.exposeInMainWorld("jeffShell", {
     kind: "electron",
     // opts: { subtitle, target: { session, item } }; a click on it arrives at onNotifyOpen(target).

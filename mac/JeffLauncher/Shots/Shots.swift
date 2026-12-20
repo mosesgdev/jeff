@@ -22,6 +22,7 @@ enum Shots {
     l.running = running
     l.windows = windows
     l.reloadClips()
+    l.rates = CurrencyRates(date: Date(timeIntervalSince1970: 1_797_638_400), fetched: .now, rates: ["EUR": 1, "USD": 1.0432, "GBP": 0.8291, "CHF": 0.9378])
 
     Measure.on = true
     var table = "| Bild | Zeile | Status-Slot Mitte | Wort-Kante | Titel-Ende | Statusspalte / Zeit ab | Luft |\n| --- | --- | --- | --- | --- | --- | --- |\n"
@@ -46,6 +47,19 @@ enum Shots {
     shot("4-switcher") { l.st = .root(.switcher); l.st.sel = 1 }
     shot("5-zwischenablage") { l.st = .root(.clipboard); l.reloadClips(); l.st.sel = 1 }
     shot("6-bedienungshilfen") { l.trusted = false; l.hintDismissed = false; jeff.turns = []; l.st = PanelState() }
+    l.trusted = true
+    l.hintDismissed = true
+    shot("7-rechner-zahl") { l.st = PanelLogic.typed(PanelState(), "(1200-300)/4") }
+    shot("8-rechner-waehrung") { l.st = PanelLogic.typed(PanelState(), "100 EUR in USD") }
+    shot("9-rechner-einheit") { l.st = PanelLogic.typed(PanelState(), "5 km in mi") }
+    shot("10-quick-action-vorschau") {
+      l.textJob = TextJob(action: .formal, original: "hey, schick mir bitte bis morgen die zahlen fürs Q4, brauch die für den termin mit der bank")
+      l.st = PanelState(stack: [.actions, .actionResult], query: "", sel: 0, session: "s-text")
+      jeff.turns = [Turn(id: "t1", role: .me, text: "…"), Turn(id: "t2", role: .jeff, text: "<text>Hallo, könnten Sie mir bitte bis morgen die Zahlen für das vierte Quartal schicken? Ich benötige sie für den Termin mit der Bank. Vielen Dank!</text>")]
+    }
+    shot("11-quick-actions") { l.st = PanelState(stack: [.actions]); jeff.turns = [] }
+    shot("12-farbe") { l.picked = ColorValue("#4f7d8f"); l.st = PanelState(stack: [.color]) }
+    shot("13-bild-vorschau") { l.st = .root(.clipboard); l.reloadClips(); l.st.sel = l.clips.firstIndex { $0.kind == .image } ?? 0 }
     try? FileManager.default.removeItem(at: tmp)
     try? table.write(to: dir.appendingPathComponent("messung.md"), atomically: true, encoding: .utf8)
     print(dir.path)
@@ -123,6 +137,7 @@ enum Shots {
       s("s-answer", nil, "Wann ist der Termin mit dem Steuerberater", "replied", 25, preview: "Am Donnerstag um 10:00."),
       s("s-t3", "jeff", "Mac-Launcher: Zwischenablage", "replied", 48, preview: "Fertig.", harness: "t3", seen: true),
       s("s-idle", "privat", "Urlaub im März planen", "idle", 180),
+      s("s-text", nil, "Text: Förmlicher", "replied", 1).replacingOccurrences(of: "\"archived\":false", with: "\"archived\":true"),
     ]
     return "[" + list.joined(separator: ",") + "]"
   }
@@ -164,13 +179,22 @@ enum Shots {
     if let pin = s.add(ClipCapture(kind: .text, text: "DE89 3704 0044 0532 0130 00", app: "Notizen"), at: t.addingTimeInterval(60)) { s.setPinned(pin.id, true) }
   }
 
-  /// A small picture for the image entry: the Jeff still on a soft ground.
+  /// A photo-like picture for the image entry (sky, sun, hills), so the list's tile shows a real thumbnail.
   static func swatchPNG() -> Data? {
-    let img = NSImage(size: NSSize(width: 320, height: 200))
+    let size = NSSize(width: 640, height: 400)
+    let img = NSImage(size: size)
     img.lockFocus()
-    NSColor(srgbRed: 0.93, green: 0.95, blue: 0.97, alpha: 1).setFill()
-    NSRect(x: 0, y: 0, width: 320, height: 200).fill()
-    NSImage(named: "JeffStill")?.draw(in: NSRect(x: 110, y: 50, width: 100, height: 100))
+    NSGradient(starting: NSColor(srgbRed: 0.98, green: 0.72, blue: 0.45, alpha: 1), ending: NSColor(srgbRed: 0.36, green: 0.55, blue: 0.86, alpha: 1))?
+      .draw(in: NSRect(origin: .zero, size: size), angle: 90)
+    NSColor(srgbRed: 1, green: 0.93, blue: 0.7, alpha: 1).setFill()
+    NSBezierPath(ovalIn: NSRect(x: 420, y: 190, width: 110, height: 110)).fill()
+    for (y, c) in [(170.0, NSColor(srgbRed: 0.33, green: 0.5, blue: 0.4, alpha: 1)), (110.0, NSColor(srgbRed: 0.2, green: 0.36, blue: 0.29, alpha: 1))] {
+      let p = NSBezierPath()
+      p.move(to: NSPoint(x: 0, y: 0)); p.line(to: NSPoint(x: 0, y: y))
+      p.curve(to: NSPoint(x: 640, y: y - 30), controlPoint1: NSPoint(x: 200, y: y + 90), controlPoint2: NSPoint(x: 420, y: y - 100))
+      p.line(to: NSPoint(x: 640, y: 0)); p.close()
+      c.setFill(); p.fill()
+    }
     img.unlockFocus()
     return img.tiffRepresentation.flatMap { NSBitmapImageRep(data: $0)?.representation(using: .png, properties: [:]) }
   }

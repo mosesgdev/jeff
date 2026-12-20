@@ -92,9 +92,11 @@ struct ClipMark: View {
   var body: some View {
     switch item.kind {
     case .image:
-      if let url = store.imageURL(item), let img = NSImage(contentsOf: url) {
-        Image(nsImage: img).resizable().scaledToFill().frame(width: 24, height: 24).clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
-          .overlay(RoundedRectangle(cornerRadius: 4, style: .continuous).strokeBorder(M.outline))
+      // A real picture of the entry filling the whole tile (ImageIO thumbnail, cached), not a symbol.
+      if let url = store.imageURL(item), let img = Thumbs.image(url) {
+        Image(nsImage: img).resizable().interpolation(.high).scaledToFill().frame(width: M.markSlot, height: M.markSlot)
+          .clipShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
+          .overlay(RoundedRectangle(cornerRadius: 5, style: .continuous).strokeBorder(M.outline))
       } else { Image(systemName: "photo").foregroundStyle(M.ink2) }
     case .file: AppIcon(path: item.files.first, size: 20)
     case .color, .text:

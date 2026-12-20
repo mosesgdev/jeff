@@ -17,7 +17,7 @@ enum Main {
 
 /// The three shortcuts, kept in UserDefaults.
 enum Shortcuts {
-  enum Id: String, CaseIterable { case launcher, switcher, clipboard }
+  enum Id: String, CaseIterable { case launcher, switcher, clipboard, textActions, colorPicker }
 
   static func get(_ id: Id) -> KeyShortcut {
     if let d = UserDefaults.standard.data(forKey: "shortcut.\(id.rawValue)"), let k = try? JSONDecoder().decode(KeyShortcut.self, from: d) { return k }
@@ -25,6 +25,8 @@ enum Shortcuts {
     case .launcher: return .launcher
     case .switcher: return .switcher
     case .clipboard: return .clipboard
+    case .textActions: return .textActions
+    case .colorPicker: return .colorPicker
     }
   }
 
@@ -60,6 +62,8 @@ final class AppCore: NSObject, NSMenuDelegate {
   let panel: PanelController
   let hotKeys = HotKeyCenter()
   let monitor: ClipboardMonitor
+  let rates = RatesStore()
+  private var sampler: NSColorSampler?
   private var statusItem: NSStatusItem?
   private var settingsWindow: NSWindow?
 
@@ -69,6 +73,16 @@ final class AppCore: NSObject, NSMenuDelegate {
     monitor = ClipboardMonitor(store: clipStore)
     super.init()
     launcher.onSettings = { [weak self] in self?.showSettings() }
+    launcher.onPickColor = { [weak self] in self?.pickColor() }
+    launcher.onTextActions = { [weak self] in Task { await self?.textActions() } }
+    launcher.monitor = monitor
+    launcher.rates = rates.current
+    rates.refreshIfStale()
+    panel.onShow = { [weak self] in
+      guard let self else { return }
+      self.rates.refreshIfStale()
+      self.launcher.rates = self.rates.current
+    }
     monitor.onChange = { [weak self] in
       guard let self, self.panel.isVisible, self.launcher.st.screen == .clipboard else { return }
       self.launcher.reloadClips()
@@ -83,6 +97,50 @@ final class AppCore: NSObject, NSMenuDelegate {
     hotKeys.register(id: Shortcuts.Id.launcher.rawValue, shortcut: Shortcuts.get(.launcher)) { [weak self] in self?.panel.toggleLauncher() }
     hotKeys.register(id: Shortcuts.Id.switcher.rawValue, shortcut: Shortcuts.get(.switcher)) { [weak self] in self?.panel.toggle(.switcher) }
     hotKeys.register(id: Shortcuts.Id.clipboard.rawValue, shortcut: Shortcuts.get(.clipboard)) { [weak self] in self?.panel.toggle(.clipboard) }
+    hotKeys.register(id: Shortcuts.Id.textActions.rawValue, shortcut: Shortcuts.get(.textActions)) { [weak self] in Task { await self?.textActions() } }
+    hotKeys.register(id: Shortcuts.Id.colorPicker.rawValue, shortcut: Shortcuts.get(.colorPicker)) { [weak self] in self?.pickColor() }
+  }
+
+  // MARK: Quick actions and colour picker
+
+  /// The selected text of the app in front, then the panel with what Jeff can do with it.
+  func textActions() async {
+    if panel.isVisible { panel.hide() }
+    let front = NSWorkspace.shared.frontmostApplication
+    guard Access.trusted else {
+      launcher.textJob = nil
+      panel.toggle(.actions)
+      return
+    }
+    guard let text = await Selection.read(monitor: monitor) else {
+      launcher.textJob = nil
+      launcher.jeff.say("Kein Text markiert.")
+      panel.toggle(.actions)
+      return
+    }
+    launcher.textJob = TextJob(action: .rewrite, original: text)
+    panel.toggle(.actions)
+    // The selection belongs to the app that was in front before the panel.
+    if let front, front.processIdentifier != getpid() { launcher.previousApp = front }
+  }
+
+  /// The system's colour loupe; the picked colour opens in the panel (Hex, RGB, HSL).
+  func pickColor() {
+    if panel.isVisible { panel.hide() }
+    let s = NSColorSampler()
+    sampler = s
+    s.show { [weak self] color in
+      Task { @MainActor in
+        guard let self else { return }
+        self.sampler = nil
+        guard let color else { return }
+        let c = ColorValue(nsColor: color)
+        self.launcher.picked = c
+        // In the history at once, with its swatch.
+        self.clipStore.add(ClipCapture(kind: .color, text: c.hex, app: "Farbe aufnehmen"))
+        self.panel.toggle(.color)
+      }
+    }
   }
 
   // MARK: Menu bar
@@ -112,7 +170,13 @@ final class AppCore: NSObject, NSMenuDelegate {
     add("Launcher öffnen", Shortcuts.get(.launcher)) { [weak self] in self?.panel.toggleLauncher() }
     add("Fenster wechseln", Shortcuts.get(.switcher)) { [weak self] in self?.panel.toggle(.switcher) }
     add("Zwischenablage", Shortcuts.get(.clipboard)) { [weak self] in self?.panel.toggle(.clipboard) }
+    add("Markierten Text bearbeiten", Shortcuts.get(.textActions)) { [weak self] in Task { await self?.textActions() } }
+    add("Farbe aufnehmen", Shortcuts.get(.colorPicker)) { [weak self] in self?.pickColor() }
     menu.addItem(.separator())
+    let l = Shortcuts.get(.launcher)
+    if l.systemReserved || hotKeys.refused.contains(Shortcuts.Id.launcher.rawValue) {
+      add("\(l.label) ist belegt – in den Einstellungen ändern …", nil) { [weak self] in self?.showSettings() }
+    }
     if !Access.trusted {
       add("Bedienungshilfen erlauben …", nil) { Access.prompt(); Access.openSettings() }
     }

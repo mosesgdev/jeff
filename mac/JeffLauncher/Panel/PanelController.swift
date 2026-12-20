@@ -21,6 +21,8 @@ final class PanelController: NSObject, NSWindowDelegate {
   let launcher: Launcher
   private var monitor: Any?
   private var hiddenAt: Date?
+  /// Before every show (fresh exchange rates).
+  var onShow: (() -> Void)?
   /// The switcher was opened with ⌥ held: letting go of ⌥ switches (like ⌘⇥).
   private var holdToCommit = false
 
@@ -74,7 +76,11 @@ final class PanelController: NSObject, NSWindowDelegate {
   }
 
   private func show() {
+    onShow?()
+    let keep = launcher.previousApp
     launcher.prepare()
+    // Quick actions: the selection's app was found before the panel (the panel is never the front app).
+    if launcher.st.screen == .actions, launcher.previousApp == nil { launcher.previousApp = keep }
     if !panel.isVisible { position() }
     panel.orderFrontRegardless()
     panel.makeKey()

@@ -10,6 +10,12 @@ enum Row: Identifiable, Equatable {
   case hit(Hit)
   case running(RunningApp, WindowEntry?)
   case clip(ClipItem)
+  /// The calculator's answer for what is typed (always the top row).
+  case calc(Calc.Result)
+  /// A quick action on the selected text.
+  case action(TextAction)
+  /// The picked colour in one format.
+  case colorFormat(ColorFormat, ColorValue)
 
   var id: String {
     switch self {
@@ -18,6 +24,9 @@ enum Row: Identifiable, Equatable {
     case .hit(let h): h.id
     case .running(let a, let w): w.map { "win:\($0.key)" } ?? "run:\(a.pid)"
     case .clip(let c): "clip:\(c.id)"
+    case .calc: "calc"
+    case .action(let a): "action:\(a.title)"
+    case .colorFormat(let f, _): "color:\(f.rawValue)"
     }
   }
 
@@ -28,6 +37,13 @@ enum Row: Identifiable, Equatable {
     default: nil
     }
   }
+}
+
+/// The formats a picked colour is copied in.
+enum ColorFormat: String, CaseIterable, Sendable {
+  case hex, rgb, hsl
+  var label: String { switch self { case .hex: "Hex"; case .rgb: "RGB"; case .hsl: "HSL" } }
+  func text(_ c: ColorValue) -> String { switch self { case .hex: c.hex; case .rgb: c.rgb; case .hsl: c.hsl } }
 }
 
 /// A running app, as the switcher lists it.
@@ -55,6 +71,16 @@ final class Launcher {
   @ObservationIgnored var previousApp: NSRunningApplication?
   @ObservationIgnored var onClose: () -> Void = {}
   @ObservationIgnored var onSettings: () -> Void = {}
+  /// The colour picker (NSColorSampler) and the quick actions start outside the panel (AppCore).
+  @ObservationIgnored var onPickColor: () -> Void = {}
+  @ObservationIgnored var onTextActions: () -> Void = {}
+  @ObservationIgnored var monitor: ClipboardMonitor?
+  /// Exchange rates for the calculator (RatesStore; fixed ones in tests and screenshots).
+  var rates: CurrencyRates?
+  /// The selected text and what Jeff does with it (screens .actions and .actionResult).
+  var textJob: TextJob?
+  /// The colour last picked from the screen (screen .color).
+  var picked: ColorValue?
   @ObservationIgnored private var appsLoadedAt: Date?
   /// Fixed time for screenshots (nil = now).
   @ObservationIgnored var now: Double?
@@ -76,10 +102,13 @@ final class Launcher {
         let n = need
         return n.map(Row.need) + Home.recent(jeff.sessions, skip: n).map(Row.recent)
       }
-      return Ranking.hits(st.query, rankingData).map(Row.hit)
+      let calc = Calc.evaluate(st.query, rates: rates).map { [Row.calc($0)] } ?? []
+      return calc + Ranking.hits(st.query, rankingData).map(Row.hit)
     case .switcher: return switcherRows
     case .clipboard: return clips.map(Row.clip)
-    case .answer, .reply: return []
+    case .actions: return textJob == nil ? [] : TextAction.matching(st.query).map(Row.action)
+    case .color: return picked.map { c in ColorFormat.allCases.map { Row.colorFormat($0, c) } } ?? []
+    case .answer, .reply, .actionResult: return []
     }
   }
 
@@ -150,6 +179,8 @@ final class Launcher {
     st = step.state
     if st.screen != before, st.screen == .clipboard || before == .clipboard { reloadClips() }
     if st.screen == .launcher, before == .answer { jeff.follow(nil) }
+    // Left Jeff's new text without taking it: dropped (the session leaves his lists).
+    if before == .actionResult, st.screen != .actionResult { dropTextSession() }
     perform(step.effect)
     return true
   }
@@ -210,6 +241,7 @@ final class Launcher {
       reloadClips()
       // The entry moved (pins first): keep it selected.
       if let j = clips.firstIndex(where: { $0.id == c.id }) { st.sel = j }
+    case .accept: acceptText()
     case .delete(let i):
       guard i < rows.count, case .clip(let c) = rows[i] else { return }
       clipStore.delete(c.id)
@@ -245,12 +277,31 @@ final class Launcher {
         case .clipboard: open(.clipboard)
         case .switcher: open(.switcher)
         case .mainWindow: openInJeff("")
+        case .colorPicker: onClose(); onPickColor()
+        case .textActions: onClose(); onTextActions()
         case .settings: onClose(); onSettings()
         }
       }
     case .running(let a, let w):
       onClose()
       if let w { Apps.focus(w) } else if let app = NSRunningApplication(processIdentifier: a.pid) { Apps.open(app) }
+    case .calc(let r):
+      guard !r.copy.isEmpty else { return }
+      // ↵ copies the number, ⌘↵ puts it into the app in front.
+      copyText(r.copy, paste: alternate)
+    case .action(let a):
+      guard let job = textJob else { return }
+      textJob = TextJob(action: a, original: job.original)
+      st = PanelLogic.push(st, .actionResult)
+      st.session = nil
+      Task {
+        let id = await jeff.ask(a.prompt(job.original), title: "Text: \(a.title)")
+        if st.screen == .actionResult { st.session = id }
+        if id == nil, st.screen == .actionResult { st.stack.removeLast() }
+      }
+    case .colorFormat(let f, let c):
+      clipStore.add(ClipCapture(kind: .color, text: c.hex, app: "Farbe aufnehmen"))
+      copyText(f.text(c), paste: alternate, record: false)
     case .clip(let c):
       ClipboardCapture.write(c, store: clipStore)
       clipStore.add(ClipCapture(kind: c.kind, text: c.text, png: c.image.flatMap { _ in clipStore.imageURL(c).flatMap { try? Data(contentsOf: $0) } }, app: c.app))
@@ -263,6 +314,54 @@ final class Launcher {
         Task { _ = await Paster.paste(into: target) }
       }
     }
+  }
+
+  /// Copies a text (marked as ours), keeps it in the history and, with `paste`, puts it into the app in front.
+  private func copyText(_ text: String, paste: Bool, record: Bool = true) {
+    let pb = NSPasteboard.general
+    pb.clearContents()
+    pb.setString(text, forType: .string)
+    pb.setData(Data(), forType: ClipboardCapture.internalType)
+    if record { clipStore.add(ClipCapture(kind: .text, text: text, app: "Jeff Launcher")) }
+    let target = previousApp
+    onClose()
+    if paste && trusted { Task { _ = await Paster.paste(into: target) } }
+    else { jeff.say("Kopiert: \(text.prefix(40))") }
+  }
+
+  /// Jeff's new text, as far as it has come (between <text> and </text>).
+  var newText: String {
+    guard let t = jeff.turns.last(where: { $0.role == .jeff }) else { return "" }
+    return TextAction.extract(t.text)
+  }
+
+  /// Whether Jeff still writes the new text.
+  var textRunning: Bool { jeff.asking != nil || st.session == nil || jeff.session(st.session)?.state == .running }
+
+  /// ↵ on the preview: the new text replaces the selection in the app in front (copied without Accessibility).
+  private func acceptText() {
+    let text = newText
+    guard !text.isEmpty, !textRunning else { return }
+    let target = previousApp
+    let session = st.session
+    onClose()
+    st = PanelState()
+    textJob = nil
+    Task {
+      if !(await Selection.replace(with: text, in: target, monitor: monitor)) {
+        let pb = NSPasteboard.general
+        pb.clearContents()
+        pb.setString(text, forType: .string)
+        jeff.say("Kopiert. Zum Ersetzen Bedienungshilfen erlauben.")
+      }
+      if let session { await jeff.archive(session) }
+    }
+    jeff.follow(nil)
+  }
+
+  private func dropTextSession() {
+    if let id = st.session ?? jeff.followedId { Task { await jeff.archive(id) } }
+    jeff.follow(nil)
   }
 
   /// Jeff's main window (the Electron app) shows this: jeff://session/<id>, jeff://bereich/<id>, jeff:// alone.

@@ -254,11 +254,9 @@ arrow = laden. On the iPhone a tap opens Quick Look, Markdown rendered in a shee
 up: name, colour, folder, agent context, the team's Buzz channel to read from. One conversation, not
 a settings form. The channel is for reading; sessions never post there (see "Sessions are private").
 
-**Spotlight (Mac).** ⌥J from any app opens a small floating panel over everything: type to find a session, a
-Bereich or an Eingang item and open it with ↵ in the main window, or press ⇥ to ask Jeff right there (a new
-session; the answer streams in the panel, follow-ups stay in it, ⌘J moves it to the main window). Without text it
-shows what needs Alex (answerable in the row) and the last sessions. Esc steps back, then closes; the app that was
-in front stays in front. Design rules: DESIGN.md "Spotlight".
+**Jeff Launcher (Mac).** ⌘Space from any app opens Jeff's native launcher (see "Mac-Launcher" below): find and
+start apps, switch windows, open sessions and Bereiche in the main window, ask Jeff with ⇥, calculate, work on
+selected text, pick a colour, paste from the clipboard history. Design rules: DESIGN.md "Mac-Launcher".
 
 ## 8. Rules for data and behaviour
 
@@ -337,18 +335,29 @@ Mac and the iPhone tell Alex the same things:
 
 Ein eigener Launcher wie Raycast/Tinycast, aber Jeff ist die App: Menüleisten-App „Jeff Launcher“, ein schwebendes
 Panel. Runde 1 (Dez 2026): Launcher mit Jeff-Teil, App-Start und App-/Fenster-Wechsel, Zwischenablage-Verlauf.
-Runde 2: Quick Actions auf markiertem Text, Color Picker. Das Electron-Spotlight (⌥J) bleibt vorerst daneben.
+Runde 2 (Dez 2026): Rechner, Quick Actions auf markiertem Text, Color Picker; das Electron-Spotlight (⌥J) ist weg.
 
-- **⌥Space:** ohne Eingabe „Braucht dich“ (höchstens 5, direkt beantwortbar: Optionen, Erlauben/Ablehnen,
+- **⌘Space:** ohne Eingabe „Braucht dich“ (höchstens 5, direkt beantwortbar: Optionen, Erlauben/Ablehnen,
   Antworten) und „Zuletzt“ (höchstens 5), gleiche Regeln wie Home. Mit Eingabe: Apps (starten, laufende wechseln),
   offene Fenster, Sessions, Bereiche, Befehle. ↵ führt aus; Sessions und Bereiche öffnen im Jeff-Hauptfenster.
+  Ist ⌘Space noch von Apples Spotlight belegt, sagen es die Einstellungen und das Menüleisten-Menü.
+- **Rechner:** `12*7`, `(1200-300)/4`, `15% von 80`, `100+10%`, `2^10`, `sqrt(16)`, `1,5*2`, `1.200*2`, Einheiten
+  (`5 km in mi`, `3 Tage in Stunden`, `100 c in f`) und Währungen (`100 EUR in USD`, Kurse der EZB, einmal am Tag
+  geholt, offline der letzte Stand). Das Ergebnis steht groß oben; ↵ kopiert, ⌘↵ fügt ein.
 - **⇥ = Jeff fragen:** neue Hermes-Session ohne Bereich, die Antwort streamt im Panel, Nachfragen in derselben
   Session, ⌘J öffnet sie im Hauptfenster. Nichts wird gesendet oder gepostet.
-- **⌥⇥ Fenster wechseln**, **⌥⌘V Zwischenablage** (Text, Bilder, Dateien, Farben; Suche, Anheften, Vorschau).
+- **⌥⌘J Markierten Text bearbeiten** (in jeder App): Umschreiben, Förmlicher, Kürzer, Übersetzen DE/EN,
+  Zusammenfassen, Grammatik, oder eine eigene Anweisung. Jeff macht es in einer eigenen Hermes-Session (über
+  Jeffs Server, kein eigener KI-Anbieter); die Vorschau zeigt alt und neu, ↵ ersetzt die Auswahl, Esc verwirft.
+  Danach wird die Session archiviert. Die Zwischenablage bleibt, wie sie war.
+- **⌃⌥C Farbe aufnehmen** (auch als Befehl): die System-Pipette, dann Hex / RGB / HSL zum Kopieren; die Farbe landet
+  mit Swatch in der Zwischenablage-Historie.
+- **⌥⇥ Fenster wechseln**, **⌥⌘V Zwischenablage** (Text, Bilder mit Vorschau, Dateien, Farben; Suche, Anheften).
   Der Verlauf bleibt auf diesem Mac; was Passwort-Manager als geheim markieren, wird nie gespeichert.
-- **Esc:** Eingabe leeren, dann zurück, dann schließen. Kürzel sind in den Einstellungen änderbar.
-- **Bedienungshilfen** braucht es nur zum Einfügen in die vorherige App und für einzelne Fenster; ohne sie kopiert ↵
-  und der Switcher zeigt Apps. Alex erlaubt sie selbst (Hinweis mit Knopf zu den Systemeinstellungen).
+- **Esc:** Eingabe leeren, dann zurück, dann schließen. Alle Kürzel sind in den Einstellungen änderbar.
+- **Bedienungshilfen** braucht es zum Einfügen, zum Lesen und Ersetzen markierten Texts und für einzelne Fenster;
+  ohne sie kopiert ↵ und der Switcher zeigt Apps. Alex erlaubt sie selbst (Hinweis mit Knopf zu den
+  Systemeinstellungen).
 
 ## 9. Voice and copy
 

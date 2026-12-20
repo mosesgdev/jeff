@@ -18,6 +18,8 @@ struct SettingsView: View {
         ShortcutRow(title: "Launcher", id: .launcher, core: core)
         ShortcutRow(title: "Fenster wechseln", id: .switcher, core: core)
         ShortcutRow(title: "Zwischenablage", id: .clipboard, core: core)
+        ShortcutRow(title: "Markierten Text bearbeiten", id: .textActions, core: core)
+        ShortcutRow(title: "Farbe aufnehmen", id: .colorPicker, core: core)
       }
       Section("Bedienungshilfen") {
         HStack {
@@ -66,12 +68,10 @@ struct ShortcutRow: View {
   @State private var monitor: Any?
 
   var body: some View {
+    VStack(alignment: .leading, spacing: 4) {
     HStack {
       Text(title)
       Spacer()
-      if core.hotKeys.refused.contains(id.rawValue), !recording {
-        Text("von einer anderen App belegt").font(.caption).foregroundStyle(M.red)
-      }
       Button(recording ? "Kürzel drücken …" : current.label) { recording ? stop() : start() }
         .frame(minWidth: 120)
       Button("Standard") {
@@ -82,8 +82,23 @@ struct ShortcutRow: View {
       .buttonStyle(.borderless)
       .foregroundStyle(.secondary)
     }
+    if !recording, let problem {
+      Text(problem).font(.caption).foregroundStyle(M.red).fixedSize(horizontal: false, vertical: true)
+    }
+    }
     .onAppear { current = Shortcuts.get(id) }
     .onDisappear { stop() }
+  }
+
+  /// Why the shortcut may not fire: macOS keeps it (Spotlight on ⌘Space), or another app holds it.
+  private var problem: String? {
+    if current.systemReserved {
+      return current == KeyShortcut(keyCode: 49, carbonModifiers: 256)
+        ? "macOS nutzt ⌘Space noch für Spotlight. Systemeinstellungen → Tastatur → Tastaturkurzbefehle → Spotlight: „Spotlight-Suche einblenden“ ausschalten, oder hier ein anderes Kürzel wählen."
+        : "macOS nutzt \(current.label) selbst (Systemeinstellungen → Tastatur → Tastaturkurzbefehle). Dort ausschalten oder hier ein anderes Kürzel wählen."
+    }
+    if core.hotKeys.refused.contains(id.rawValue) { return "\(current.label) ist von einer anderen App belegt. Bitte ein anderes Kürzel wählen." }
+    return nil
   }
 
   private func start() {

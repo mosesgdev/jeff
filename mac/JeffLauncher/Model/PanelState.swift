@@ -15,6 +15,12 @@ enum Screen: Equatable, Sendable {
   case switcher
   /// The clipboard history with a preview.
   case clipboard
+  /// What Jeff should do with the selected text (Umschreiben, Kürzer, …).
+  case actions
+  /// Jeff's new text as a preview: ↵ takes it (replaces the selection), Esc drops it; typing asks for a change.
+  case actionResult
+  /// A colour picked from the screen, in Hex, RGB and HSL.
+  case color
 }
 
 struct PanelState: Equatable, Sendable {
@@ -72,6 +78,8 @@ enum Effect: Equatable, Sendable {
   case quick(index: Int, option: Int)
   /// Send the field's text as the answer to a waiting session.
   case reply(session: String, text: String)
+  /// Take Jeff's new text: it replaces the selection in the app in front.
+  case accept
   /// ⌘R on a waiting row: the field becomes the answer to it (screen .reply).
   case startReply(index: Int)
   case pin(index: Int)
@@ -161,13 +169,19 @@ enum PanelLogic {
         s = push(st, .answer)
         s.session = nil
         return Step(state: s, effect: .ask(text))
-      case .switcher, .clipboard:
+      case .switcher, .clipboard, .actions, .color:
         return rows > 0 ? Step(state: s, effect: .activate(index: sel)) : Step(state: s)
+      case .actionResult:
+        // Empty: take the text. Typed: a change for Jeff in the same session.
+        if text.isEmpty { return Step(state: s, effect: .accept) }
+        guard let id = st.session else { return Step(state: s) }
+        s.query = ""
+        return Step(state: s, effect: .follow(session: id, text: text))
       }
     case .cmdEnter:
-      return rows > 0 && st.screen != .answer ? Step(state: s, effect: .alternate(index: sel)) : Step(state: s)
+      return rows > 0 && st.screen != .answer && st.screen != .actionResult ? Step(state: s, effect: .alternate(index: sel)) : Step(state: s)
     case .cmdJ:
-      if st.screen == .answer { return Step(state: s, effect: .handoff(session: st.session, index: nil)) }
+      if st.screen == .answer || st.screen == .actionResult { return Step(state: s, effect: .handoff(session: st.session, index: nil)) }
       if case .reply(let id) = st.screen { return Step(state: s, effect: .handoff(session: id, index: nil)) }
       return Step(state: s, effect: .handoff(session: nil, index: st.screen == .launcher && rows > 0 ? sel : nil))
     case .cmdNumber(let n):

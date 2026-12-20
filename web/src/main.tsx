@@ -3,14 +3,10 @@ import { createRoot } from "react-dom/client";
 import "./ui/tokens.css";
 import App from "./ui/index.tsx";
 import { JeffAvatar } from "./ui/ui.tsx";
-import { Spotlight } from "./ui/views/Spotlight.tsx";
 
 // In the Mac window the traffic lights sit over the rail: the rail makes room and is the drag area.
 const shellKind = new URLSearchParams(location.search).get("shell");
 if (shellKind === "mac") document.body.classList.add("shell-mac");
-// The floating quick panel (⌥J, app/spotlight.cjs): its own slim page, not the app frame.
-const spotlight = shellKind === "spotlight";
-if (spotlight) document.body.classList.add("shell-spotlight");
 
 // #icon-render: the Jeff figure alone, large and still, for the app icon (scripts/app-icon.sh captures it).
 const iconOnly = location.hash === "#icon-render";
@@ -54,8 +50,6 @@ createRoot(document.getElementById("root")!).render(
       <div className="rd" style={{ width: 512, height: 512, display: "grid", placeItems: "center", background: "#ebe8e1", color: "#111", ["--jbg" as string]: "#fff" }}>
         <JeffAvatar k="icon" size={330} frozen />
       </div>
-    ) : spotlight ? (
-      <Spotlight />
     ) : (
       <App />
     )}

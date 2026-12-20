@@ -31,6 +31,18 @@ struct ColorValue: Equatable, Sendable {
     let s = c.usingColorSpace(.sRGB) ?? c
     r = Double(s.redComponent); g = Double(s.greenComponent); b = Double(s.blueComponent)
   }
+  /// "hsl(197, 29%, 44%)".
+  var hsl: String {
+    let mx = max(r, g, b), mn = min(r, g, b), l = (mx + mn) / 2
+    var h = 0.0, s = 0.0
+    if mx != mn {
+      let d = mx - mn
+      s = l > 0.5 ? d / (2 - mx - mn) : d / (mx + mn)
+      if mx == r { h = (g - b) / d + (g < b ? 6 : 0) } else if mx == g { h = (b - r) / d + 2 } else { h = (r - g) / d + 4 }
+      h /= 6
+    }
+    return "hsl(\(Int((h * 360).rounded())), \(Int((s * 100).rounded()))%, \(Int((l * 100).rounded()))%)"
+  }
   var hex: String { String(format: "#%02x%02x%02x", Int((r * 255).rounded()), Int((g * 255).rounded()), Int((b * 255).rounded())) }
   var rgb: String { "rgb(\(Int((r * 255).rounded())), \(Int((g * 255).rounded())), \(Int((b * 255).rounded())))" }
   var nsColor: NSColor { NSColor(srgbRed: r, green: g, blue: b, alpha: 1) }
@@ -110,6 +122,14 @@ final class ClipboardMonitor {
   private var last = NSPasteboard.general.changeCount
   /// Called after a new entry was recorded.
   var onChange: (() -> Void)?
+  /// While Jeff borrows the clipboard (reading a selection, putting a new text in place) nothing is recorded.
+  var paused = false
+
+  /// Recording again, from the clipboard as it is now (the borrow and its restore are never recorded).
+  func resume() {
+    last = NSPasteboard.general.changeCount
+    paused = false
+  }
 
   init(store: ClipboardStore) { self.store = store }
 
@@ -128,8 +148,26 @@ final class ClipboardMonitor {
     let pb = NSPasteboard.general
     guard pb.changeCount != last else { return }
     last = pb.changeCount
+    guard !paused else { return }
     let app = NSWorkspace.shared.frontmostApplication?.localizedName
     guard let c = ClipboardCapture.read(pb, app: app) else { return }
     if store.add(c) != nil { onChange?() }
+  }
+}
+
+/// Small pictures for the clipboard list, read once (ImageIO thumbnails, not the full image per frame).
+@MainActor
+enum Thumbs {
+  private static let cache = NSCache<NSURL, NSImage>()
+
+  static func image(_ url: URL, side: CGFloat = 96) -> NSImage? {
+    if let i = cache.object(forKey: url as NSURL) { return i }
+    guard let src = CGImageSourceCreateWithURL(url as CFURL, nil),
+          let cg = CGImageSourceCreateThumbnailAtIndex(src, 0, [kCGImageSourceCreateThumbnailFromImageAlways: true,
+                                                                 kCGImageSourceThumbnailMaxPixelSize: side,
+                                                                 kCGImageSourceCreateThumbnailWithTransform: true] as CFDictionary) else { return nil }
+    let img = NSImage(cgImage: cg, size: NSSize(width: cg.width, height: cg.height))
+    cache.setObject(img, forKey: url as NSURL)
+    return img
   }
 }

@@ -416,7 +416,7 @@ head, hat not tall, head opaque. Sizes: 76/56 in the rail, 28 in threads, larger
 Modes: idle, work (a session runs), need (something waits for Alex), done (a short hop when the count
 goes down). At most four figures animate at once; in a thread only the newest Jeff group is animated.
 **Jeff ist immer die 3D-Figur (mit weißer Mütze); kleine Stellen zeigen ein Standbild davon, nie eine eigene
-2D-Zeichnung** (Alex, 17 Dec 2026). Where a small static mark is needed (Spotlight rows, 16px tiles) and while the
+2D-Zeichnung** (Alex, 17 Dec 2026). Where a small static mark is needed (launcher rows, 16px tiles) and while the
 figure has not drawn, `JeffStatic` shows a picture of the figure in its resting pose, light and dark
 (`web/src/ui/jeff-still-*.png`, rendered from `jeffAvatar.ts` by `scripts/jeff-still.ts`; render it again after
 changing the figure).
@@ -660,67 +660,51 @@ Mail keeps its own search field and folder switch, since the bar search goes wit
 
 ---
 
-## Spotlight (Mac, ⌥J)
-
-The floating quick panel (`app/spotlight.cjs`, `web/src/ui/views/Spotlight.tsx`, logic `web/src/lib/spotlight.ts`).
-⌥J from any app toggles it (the app menu Jeff → Spotlight-Kürzel offers ⌃⌥J, ⌥ Leertaste, ⇧⌘ Leertaste or Aus,
-kept in the profile; ⌥J costs the ∆ character); a macOS panel that does not activate Jeff, on every Space and over
-full-screen apps, 680px wide, centred in the upper third of the screen with the pointer. Its height follows the
-content (at most 560px). It hides on a click elsewhere.
-
-- **Calm:** one input line, no tabs, no dashboard. Without text: "Braucht dich" (at most 5) and "Zuletzt" (at most
-  5). With text: matches in Sessions (title), Bereiche and Eingang (mail that needs Alex), best first, grouped.
-- **Rows** are the session rows of the main view: mark (Bereich swatch, Jeff's still `JeffStatic`: a picture of the
-  3D figure with its white hat, Eingang icon), title 13/500 with the Bereich after it (both cut with an ellipsis,
-  the Bereich first), status as icon + word in the fixed 92px column with every icon in one 16px slot ("Bereit" a
-  quiet ring), time the Home list's column (`jh-time`, 72px mono, `since()`). Blue only for what waits. The selected
-  row (↑/↓, pointer) is 8% ink (10% white in dark), radius 6 inside the 12px card (concentric). "Braucht dich" rows
-  are 44px so their buttons (equal width, 84px) have 8px air.
-- **Contrast:** every quiet text (Bereich, times, section titles, status words, the step chip, keycaps) ≥ 4.5:1
-  on the card and on the selection, light and dark (`--sp-muted`); measured in web/test/spotlight.browser.test.ts.
-- **Edges:** one 14px inset everywhere: the input line's icon, the list marks, the answer's chip and text, the
-  footer's ⌘J on the right; the answer ends 14px above the footer, as it starts 14px under the input line.
-- **Quick answer** (QuickAnswer.tsx) shows on the selected "Braucht dich" row: choices, Erlauben/Ablehnen,
-  Antworten, in the row; the reply field opens under it.
-- **Keys:** ↵ opens the selected row in the main window (it comes forward, the panel goes). ⇥ asks Jeff: the text
-  starts a new Hermes session and the answer streams in the panel; follow-ups (⇥ or ↵) go into the same session.
-  The hint "Jeff fragen ⇥" shows only when ⇥ really asks. ⌘J hands the session (or the selected row) to the main
-  window. Esc: clear the text, then back (answer → list), then close.
-- **Memory:** hidden, not closed. Reopened within 60 s it shows what it showed; later it starts fresh. Nothing is
-  lost: the session lives in Jeff.
-- **Surface:** the system's popover blur behind a 92% `--raise` card, a 1px ring, light and dark with the system.
-  The question and the answer rise 4px and fade in, 60ms apart; nothing else moves.
-- iPhone: no Spotlight; its counterpart is a widget / Control (separate).
-
 ## Mac-Launcher (nativ, Swift, `mac/`)
 
-The native launcher (`mac/JeffLauncher`, PRODUCT.md "Mac-Launcher") looks like the Spotlight above: same card, rows,
-columns and keys, drawn in SwiftUI with the Mac tokens of §4 (`mac/JeffLauncher/UI/Tokens.swift`, colours resolved
-per appearance through the shared `Color.dyn` of `ios/Jeff/Design/Theme.swift`).
+Jeff's quick panel on the Mac is the native launcher (`mac/JeffLauncher`, PRODUCT.md "Mac-Launcher"); it replaced the
+Electron Spotlight (⌥J, removed Dec 2026). SwiftUI with the Mac tokens of §4 (`mac/JeffLauncher/UI/Tokens.swift`,
+colours resolved per appearance through the shared `Color.dyn` of `ios/Jeff/Design/Theme.swift`).
 
-- **Panel:** non-activating `NSPanel` on every Space and over full-screen apps, centred in the upper third of the
-  screen with the pointer; the card is 680px (740 for the clipboard's list + preview), radius 12, 1px hairline ring,
-  a soft two-layer shadow, pure `--raise` ground (no glass). One 14px inset; rows radius 6 inside the 6px list padding.
+- **Panel:** non-activating `NSPanel` (the app in front stays in front and gets the paste) on every Space and over
+  full-screen apps, centred in the upper third of the screen with the pointer; hides on a click elsewhere. The card
+  is 680px (740 for the clipboard's list + preview), radius 12, 1px hairline ring, a soft two-layer shadow, pure
+  `--raise` ground (no glass). One 14px inset; rows radius 6 inside the 6px list padding (concentric).
+- **Calm:** one input line, no tabs, no dashboard. Without text: "Braucht dich" (at most 5, answerable in the row:
+  choices, Erlauben/Ablehnen, ⌘R Antworten; "Braucht dich" rows 44px) and "Zuletzt" (at most 5). With text: the
+  calculator's answer on top, then matches grouped (Apps, Fenster, Befehle, Sessions, Bereiche), groups in the order
+  of their best match.
 - **Rows:** mark centred in one 24px slot (app icon 20, Bereich swatch, Jeff's still 22, SF symbol; the input
   line's Jeff is 32 on the same axis) · title 13/500 + quiet sub · status in the fixed 92px column: one 16px icon
   slot, then the word 12/500 on one edge, blue and grey alike (`StatusCell`) · time 52px, tabular. Row content sits
-  on the header's and footer's 14px edge on both sides; the selection is inset 6px both sides.
+  on the header's and footer's 14px edge on both sides; the selection (8% ink, 10% white in dark) is inset 6px.
 - **Contrast ≥ 4.5:1** light and dark, also on the selection: quiet words `--sp-muted`, blue a step darker on the Mac
-  (#2152e0 / #74adff), key hints in buttons muted; a secondary button has a 1px edge (#767676 / #8a8a8a). While typing the
-  matches are grouped (Apps, Fenster, Befehle, Sessions, Bereiche), groups in the order of their best match.
+  (#2152e0 / #74adff), key hints in buttons muted; a secondary button has a 1px edge (#767676 / #8a8a8a).
+  Measured by `Jeff Launcher --shots <dir>` (messung.md beside the screenshots).
 - **Blue** only for what waits: the "Braucht dich" count, Freigabe/Frage, the reply mark. Apps, windows and
   commands show a quiet word ("Läuft", "Fenster", "Befehl"), never blue. The primary quick answer is ink-filled.
 - **Jeff** is always the 3D figure with the white hat: the still (`JeffStill` asset = `web/src/ui/jeff-still-*.png`,
   light/dark) in the input line, his own sessions, the answer and the menu bar; never a drawing of its own.
+- **Keys:** ↵ runs the row (opens a session or Bereich in the main window via `jeff://`), ⇥ asks Jeff (the answer
+  streams in the panel; follow-ups ⇥ or ↵ in the same session; the hint "Jeff fragen ⇥" only when ⇥ really asks),
+  ⌘J hands the session to the main window. Esc: clear the text, then back one screen, then close. Reopened within
+  60 s the panel shows what it showed.
 - **Footer:** at most three hints for keys that work right now (word + key cap), the action ↵ runs last and
-  primary (ink word, ink-filled cap), a notice on the left ("Gesendet.").
-- **Motion:** the answer's question and turn rise 4px and fade in, 60ms apart; buttons scale to 0.96 on press; the
-  nothing else moves.
+  primary (ink word, ink-filled cap), a notice on the left ("Gesendet.", "Kopiert: …").
+- **Calculator:** the result as the top row, 24/600 tabular, what it came from quiet under it ("100 EUR · Kurs der
+  EZB vom 19.12."); German numbers both ways (comma decimal, dot thousands). ↵ copies, ⌘↵ pastes.
+- **Quick actions** (selected text): the selection as a quiet quote on top, the actions as rows ("mit Jeff" in the
+  status column), typed text becomes an instruction of its own. The preview shows the action, the original quiet
+  (struck through once the new text is done) and Jeff's text in ink as it streams; ↵ Annehmen (replaces the
+  selection), Esc Verwerfen, typing asks for a change.
+- **Colour:** a 64px swatch with the hex, then Hex / RGB / HSL as rows with the colour's dot.
 - **Clipboard:** a magnifier in the input line; titles run to the time column (system ellipsis …), no pin glyph
-  (the section says it); pictures as a 24px thumbnail and "Bild 640 × 400". **Preview:** the meta line right under
-  the content, no dead space; text as text, pictures with a 10% black/white outline, files with their icons and folder,
-  colours as a swatch with hex and rgb; a meta line ("Aus Mail · 15:50 · 106 Zeichen", tabular).
-- Screenshots: `Jeff Launcher --shots <dir>` renders every screen offscreen, light and dark, with example data.
+  (the section says it); pictures as a real 24px thumbnail (ImageIO, cached) and "Bild 640 × 400". **Preview:** the
+  meta line right under the content, no dead space; pictures with a 10% black/white outline, files with their icons
+  and folder, colours as a swatch with hex and rgb; a meta line ("Aus Mail · 15:50 · 106 Zeichen", tabular).
+- **Motion:** the answer's question and turn rise 4px and fade in, 60ms apart; buttons scale to 0.96 on press;
+  nothing else moves.
+- iPhone: no launcher; its counterpart is a widget / Control (separate).
 
 ## Appendix: the legacy theme layer (flag off)
 

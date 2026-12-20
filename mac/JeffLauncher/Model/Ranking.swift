@@ -63,10 +63,12 @@ struct WindowEntry: Hashable, Sendable {
 
 /// The launcher's own commands.
 enum Command: String, CaseIterable, Sendable {
-  case clipboard, switcher, mainWindow, settings
+  case clipboard, switcher, textActions, colorPicker, mainWindow, settings
   var title: String {
     switch self {
     case .clipboard: "Zwischenablage-Verlauf"
+    case .textActions: "Markierten Text bearbeiten"
+    case .colorPicker: "Farbe aufnehmen"
     case .switcher: "Fenster wechseln"
     case .mainWindow: "Jeff öffnen"
     case .settings: "Jeff Launcher Einstellungen"
@@ -76,6 +78,8 @@ enum Command: String, CaseIterable, Sendable {
   var keywords: [String] {
     switch self {
     case .clipboard: ["Clipboard", "Kopiert", "Einfügen"]
+    case .textActions: ["Umschreiben", "Übersetzen", "Kürzer", "Zusammenfassen", "Grammatik", "Quick Actions"]
+    case .colorPicker: ["Color Picker", "Pipette", "Farbwähler", "Hex"]
     case .switcher: ["App-Switcher", "Apps wechseln", "Windows"]
     case .mainWindow: ["Hauptfenster", "Eingang"]
     case .settings: ["Einstellungen", "Kürzel", "Preferences"]
@@ -84,6 +88,8 @@ enum Command: String, CaseIterable, Sendable {
   var symbol: String {
     switch self {
     case .clipboard: "list.clipboard"
+    case .textActions: "text.quote"
+    case .colorPicker: "eyedropper"
     case .switcher: "rectangle.on.rectangle"
     case .mainWindow: "macwindow"
     case .settings: "gearshape"

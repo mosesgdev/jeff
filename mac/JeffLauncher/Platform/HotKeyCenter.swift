@@ -22,9 +22,23 @@ struct KeyShortcut: Codable, Hashable, Sendable {
   var keyCode: Int
   var carbonModifiers: Int
 
-  static let launcher = KeyShortcut(keyCode: kVK_Space, carbonModifiers: optionKey)
+  /// ⌘Space (Alex turned Spotlight's own shortcut off).
+  static let launcher = KeyShortcut(keyCode: kVK_Space, carbonModifiers: cmdKey)
   static let switcher = KeyShortcut(keyCode: kVK_Tab, carbonModifiers: optionKey)
   static let clipboard = KeyShortcut(keyCode: kVK_ANSI_V, carbonModifiers: optionKey | cmdKey)
+  static let textActions = KeyShortcut(keyCode: kVK_ANSI_J, carbonModifiers: optionKey | cmdKey)
+  static let colorPicker = KeyShortcut(keyCode: kVK_ANSI_C, carbonModifiers: optionKey | controlKey)
+
+  /// macOS itself uses this combination (Spotlight's ⌘Space, input sources, Mission Control …) and it is switched
+  /// on in System Settings: macOS then gets the key first. (Tinycast's HotKeyCenter.isReservedOutsideApp.)
+  var systemReserved: Bool {
+    var list: Unmanaged<CFArray>?
+    guard CopySymbolicHotKeys(&list) == noErr, let keys = list?.takeRetainedValue() as? [[String: Any]] else { return false }
+    return keys.contains {
+      $0[kHISymbolicHotKeyEnabled] as? Bool == true && $0[kHISymbolicHotKeyCode] as? Int == keyCode
+        && $0[kHISymbolicHotKeyModifiers] as? Int == carbonModifiers
+    }
+  }
 
   init(keyCode: Int, carbonModifiers: Int) {
     self.keyCode = keyCode

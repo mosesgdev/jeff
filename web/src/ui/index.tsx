@@ -128,7 +128,7 @@ function Frame({ ws }: { ws: JeffConfig }) {
     window.addEventListener("hashchange", f);
     return () => (window.removeEventListener("popstate", f), window.removeEventListener("hashchange", f));
   }, []);
-  // The Spotlight panel (⌥J) opens a session, Bereich or the Eingang here: the hash takes it like any link.
+  // A jeff:// link from the Mac launcher (mac/) opens a session, Bereich or the Eingang here: the hash takes it like any link.
   useEffect(() => shell()?.onOpen?.((v) => void (location.hash = "#" + encodeURIComponent(v))), []);
   // Select text in a message → "Zitieren" (lib/quotes.ts).
   useEffect(() => watchSelections(), []);
