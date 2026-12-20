@@ -26,6 +26,7 @@ import { cleanLine } from "./preview.ts";
 import { storedMessages, storedRaw } from "../hermes/rest.ts";
 import { gatewayClient } from "../hermes/client.ts";
 import { notesOf, withNotes } from "../hermes/commands.ts";
+import { openerFor } from "../hermes/openers.ts";
 import { isSlash } from "../../web/src/lib/slash.ts";
 import { stripNote } from "../hermes/note.ts";
 import { setAnswerSource, UPLOADS } from "../hermes/media.ts";
@@ -917,7 +918,10 @@ export function sessionRoutes() {
     if (s.harness !== "hermes") return { messages: null };
     // The gateway (as the Mac's chat does) when there is no REST key; same turns, Jeff's note removed.
     const msgs = !process.env[config().hermes.apiKeyEnv] ? await gatewayMessages(s.native, (s as { profile?: string }).profile) : await storedMessages(s.native);
-    return { messages: withNotes(msgs.map((m) => (m.role === "user" ? userTurn(m.text) : m)), notesOf(s.native)) };
+    // A session just started: its first message before Hermes has stored it (server/hermes/openers.ts).
+    const opener = openerFor(s.native, msgs.some((m) => m.role === "user"));
+    const turns = opener ? [{ role: "user" as const, text: opener }, ...msgs] : msgs;
+    return { messages: withNotes(turns.map((m) => (m.role === "user" ? userTurn(m.text) : m)), notesOf(s.native)) };
   });
 
   /** A T3 session's transcript, live (snapshot, then items), streamed from the machine it runs on. */
