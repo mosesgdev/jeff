@@ -4,10 +4,13 @@
 /* ---------- the trace: tools, reasoning, subagents (Turn.tsx) ----------
    One shape for every step: a 22px icon tile · the name in words · what it worked on (mono, cut with …) · status
    · time · chevron; closed by default. Grey throughout: red only for "Fehler", no blue (nothing here needs Alex). */
+/* One rhythm for a turn (Alex, 20 Dec): head, step rows and the working line are each one 30px row (--h), 8px (--s2)
+   apart, the same gap as between the turn's parts. Every row starts on the column's left edge (tile = avatar =
+   composer) and ends on its right edge (chevron = message = composer). */
 .rd .rd-trace {
   display: flex;
   flex-direction: column;
-  gap: 1px;
+  gap: var(--s2);
   min-width: 0;
 }
 .rd .rd-tr8 {
@@ -22,8 +25,8 @@
   gap: 8px;
   min-width: 0;
   width: 100%;
-  min-height: 30px;
-  padding: 4px 6px 4px 2px;
+  min-height: var(--h);
+  padding: 4px 0;
   border-radius: var(--r-ctl);
   text-align: left;
   color: var(--ink2);
@@ -60,7 +63,7 @@
   line-height: 22px;
 }
 .rd .rd-tr8-c {
-  flex: 0 1 auto;
+  flex: 1 1 0;
   min-width: 0;
   font: 11.5px/22px var(--f-mono);
   color: var(--ink3);
@@ -68,16 +71,26 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
+/* the status column (✓, läuft, Fehler) and the time column: fixed widths, right-aligned, the UI font with tabular
+   figures (no mono beside the sans) */
+.rd .rd-tr8-st {
+  flex: none;
+  /* "läuft" (the widest common state); "Fehler" may widen it */
+  min-width: 24px;
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+}
 .rd .rd-tr8-s,
 .rd .rd-tr8-d {
   flex: none;
-  font: var(--t-micro) / 22px var(--f-mono);
-  color: var(--ink4);
+  font: var(--t-micro) / 22px var(--f-ui);
+  color: var(--ink3);
   font-variant-numeric: tabular-nums;
 }
-.rd .rd-tr8-s {
-  font-family: var(--f-ui);
-  color: var(--ink3);
+.rd .rd-tr8-d {
+  min-width: 4ch;
+  text-align: right;
 }
 .rd .rd-tr8-bad {
   flex: none;
@@ -104,13 +117,13 @@
   display: flex;
   flex-direction: column;
   gap: 8px;
-  margin: 2px 0 8px 32px;
+  margin: 0 0 0 30px;
   min-width: 0;
 }
 .rd .rd-tr8-b > .rd-trace {
   border-left: 1px solid var(--hair);
-  margin-left: -21px;
-  padding-left: 20px;
+  margin-left: -19px;
+  padding-left: 19px;
 }
 .rd .rd-tr8-dt {
   display: flex;
@@ -150,7 +163,7 @@
   display: block;
   width: 100%;
   min-width: 0;
-  padding: 3px 6px 3px 32px;
+  padding: 3px 0 3px 30px;
   border-radius: var(--r-ctl);
   text-align: left;
   color: var(--ink3);
@@ -168,7 +181,13 @@
   align-self: flex-start;
   width: auto;
   max-width: 100%;
-  padding-right: 8px;
+}
+/* the finished turn's row is as wide as its content: no empty status or time column */
+.rd .rd-tr8.sum > .rd-tr8-h .rd-tr8-st:empty {
+  display: none;
+}
+.rd .rd-tr8.sum > .rd-tr8-h .rd-tr8-d {
+  min-width: 0;
 }
 .rd .rd-tr8.sum > .rd-tr8-h .rd-tr8-n {
   max-width: none;
@@ -187,13 +206,13 @@ body.rd-on.rd-dark .rd-code-hl span[style] {
 }
 .rd .rd-working {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   gap: 8px;
   min-width: 0;
-  font-size: var(--t-meta);
+  min-height: var(--h);
+  font-size: var(--t-body);
   color: var(--ink3);
   font-variant-numeric: tabular-nums;
-  padding-left: 2px;
 }
 /* What Jeff does right now: grey text with a light band running over it (1.5 s); a change fades in.
    The band is a copy of the word in --ink inside a window that slides across (its mask is the band's soft
@@ -928,6 +947,8 @@ body.rd-on.rd-dark .rd-code-hl span[style] {
 .rd .rd-working > .rd-i3 {
   flex: none;
   white-space: nowrap;
+  /* one size with the activity word: "Sehe mir ein Bild an 40 s · 3 Tools" is one line of one font */
+  font-size: inherit;
 }
 /* the jump-to-newest button sits in the chat's bottom fade (views.css), with a ring of the stage around it, so it
    never lies on legible text */

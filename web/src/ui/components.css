@@ -479,6 +479,13 @@ p.rd-phead-sub {
 .rd .rd-pill :is(input, textarea)::placeholder {
   color: var(--ink2);
 }
+/* Focus on a composer control: a ring drawn as box-shadow (no layout shift), 1.5px of the field then 1.5px ink
+   (DESIGN.md: focus is neutral), 36px across, so it stays concentric with the corner (18 + 5 = 23) and never
+   reaches the edge. The plain outline (2px + 2px offset) made the stop button look 38px wide and stuck in the corner. */
+.rd .rd-pill :is(.rd-send, .rd-mic, .rd-ib):focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 1.5px var(--field), 0 0 0 3px var(--focus);
+}
 /* With pickers: two rows, the field on top, one toolbar below in two groups. The same padding on all four sides
    (--s2), and the corner is concentric with the round 30px controls: radius = 15 + 8. Every control is 30 high
    (pills, +, clipboard, live, mic, send) with one fixed gap (--s1). The toolbar never wraps; when it is short of
@@ -1632,14 +1639,15 @@ p.rd-phead-sub {
 .rd.dark .rd-lg.jeff {
   background: #141414;
 }
+/* the turn's head: a 22px avatar on the step tiles' axis, the name where the step names start (22 + 8), one 30px row */
 .rd .rd-jwho {
   display: flex;
   align-items: center;
-  gap: 7px;
+  gap: var(--s2);
   font-size: var(--t-body);
   font-weight: 500;
   color: var(--ink);
-  min-height: 28px;
+  min-height: var(--h);
 }
 
 /* ---------- motion: split and staggered enter ---------- */

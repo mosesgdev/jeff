@@ -428,7 +428,7 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
           <ChatItem key={n} messageId={String(n)} className="rd-col" style={{ gap: 8 }} data-quote={`${who} · ${title}`}>
             {head && (
               <div className="rd-jwho">
-                {t3 ? <span className="rd-t3av"><Logo k="t3" /></span> : n === lastJ && !peek ? <JeffAvatar k={"ses" + id} size={28} mode={mode} /> : <JeffAvatar k="frz" size={28} frozen />}
+                {t3 ? <span className="rd-t3av"><Logo k="t3" /></span> : n === lastJ && !peek ? <JeffAvatar k={"ses" + id} size={22} mode={mode} /> : <JeffAvatar k="frz" size={22} frozen />}
                 <span>{who}</span>
               </div>
             )}

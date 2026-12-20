@@ -1057,7 +1057,7 @@ body.rd-on ::-webkit-scrollbar-thumb {
 .rd .rd-tr8-d {
   font-size: var(--t-micro);
   line-height: 22px;
-  font-family: var(--f-mono);
+  font-family: var(--f-ui);
 }
 .rd .rd-tr8-pre {
   font-size: 11.5px;

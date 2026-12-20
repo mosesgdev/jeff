@@ -48,6 +48,8 @@ glassmorphism soup, coloured calendar blocks, chat apps with five toolbars.
    Exception: inside the question cards (Jeff's Frage-Karte `.rd-ask`, T3's `.rd-t3ask`), which are blue
    "needs you" surfaces already, options and the answer field show focus as a blue box-shadow ring
    (1.5px inset + 3px soft halo) without layout shift (Alex, 9 Dec).
+   The composer's round controls (`+`, mic, send/stop) draw the same ink ring as box-shadow (1.5px field gap + 1.5px
+   ink, 36px across), so it stays concentric with the pill's corner and never touches its edge (Alex, 20 Dec).
 7. **Jeff is present, not loud.** One animated Jeff per context: the rail, the greeting, the newest
    Jeff message. Older ones are still.
 
