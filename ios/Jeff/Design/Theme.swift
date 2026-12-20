@@ -153,12 +153,14 @@ struct StatusLabel: View {
   /// What it means for Alex (Core/HomeStatus.swift); by default the session on its own. Home passes the
   /// aggregate (a parent whose child waits shows the child's need).
   var kind: HomeKind? = nil
+  /// Only the mark, no word (Home rows: the title gets the width; the word stays for VoiceOver).
+  var compact = false
   var body: some View {
     HStack(spacing: 5) {
       if k == .run { Spinner(size: 12) }
       else if case .need = k { Circle().fill(T.blue).frame(width: 7, height: 7).frame(width: 13, height: 13) }
       else { Image(systemName: symbol).font(.system(size: 13, weight: .semibold)) }
-      Text(word).lineLimit(1)
+      if !compact { Text(word).lineLimit(1) }
     }
     .font(.system(size: 13, weight: .medium))
     .foregroundStyle(color)
