@@ -13,8 +13,12 @@
 //    Browser page) is mounted and reporting bounds. Every load of the app page (reload, deploy reload, ⌘R,
 //    crash) calls hideAll() from main.cjs: an unmounted page never sends its cleanup, and a view left
 //    standing would cover the new page and take every click. Tabs stay open, they are only hidden.
+//  - device sizes (the session's browser pane): a tab can render as Laptop, Tablet or Mobil, emulated through the
+//    tab's own DevTools protocol client (Emulation.*), scaled down to the box the pane gives it. The page lays out
+//    at device size; Chromium maps input back. Screenshots of such a tab come from Page.captureScreenshot
+//    (capturePage cuts wrong under emulation). The normal Browser page never sees it: the pane resets it.
 // Agent steps arrive from the server (browser.cmd) and run here; risky steps ask Alex first.
-const { WebContentsView, session, shell, dialog, app } = require("electron");
+const { WebContentsView, session, shell, dialog, app, Menu, nativeImage } = require("electron");
 const fs = require("node:fs");
 const path = require("node:path");
 const { createAnnotate } = require("./annotate.cjs");
@@ -25,6 +29,14 @@ const EXTERNAL = /^(mailto|tel|zoommtg|msteams|slack|tg|whatsapp|facetime):/i;
 // Google refuses OAuth in embedded browsers ("This browser may not be secure"): that step goes to
 // the system browser instead of failing inside the tab.
 const GOOGLE_SIGNIN = /^https:\/\/accounts\.google\.com\/(o\/oauth2|signin\/oauth|v3\/signin|ServiceLogin|AccountChooser)/;
+
+// Device sizes; the same as web/src/lib/viewport.ts (the app page names one, the sizes live here).
+const DEVICES = {
+  laptop: { label: "Laptop", width: 1440, height: 900, mobile: false, touch: false },
+  tablet: { label: "Tablet", width: 820, height: 1180, mobile: true, touch: true },
+  mobile: { label: "Mobil", width: 390, height: 844, mobile: true, touch: true, ua: "Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1" },
+};
+const DEVICE_MENU = [["desktop", "Desktop"], ["laptop", "Laptop 1440×900"], ["tablet", "Tablet 820×1180"], ["mobile", "Mobil 390×844"]];
 
 let win = null;
 let toPage = () => {};
@@ -123,6 +135,12 @@ function makeView(t) {
     // ⌘D: annotate mode on or off (the pane showing this tab decides).
     else if (!input.shift && k === "d") e.preventDefault(), toPage("shell:key", "annotate");
   });
+  // ⌃1–⌃4: device size (the pane showing this tab decides).
+  wc.on("before-input-event", (e, input) => {
+    if (input.type !== "keyDown" || !input.control || input.meta || input.alt || input.shift) return;
+    const n = (String(input.code ?? "").match(/^Digit([1-4])$/) ?? String(input.key).match(/^([1-4])$/))?.[1];
+    if (n) e.preventDefault(), toPage("shell:key", "device:" + DEVICE_MENU[Number(n) - 1][0]);
+  });
   wc.on("render-process-gone", () => ((t.title = "Abgestürzt, neu laden"), changed()));
   win.contentView.addChildView(view);
   view.setBounds(away());
@@ -160,6 +178,86 @@ function watchAppPage(wc) {
   wc.on("did-start-navigation", (d) => d.isMainFrame && !d.isSameDocument && hideAll());
   wc.on("did-navigate", hideAll);
   wc.on("render-process-gone", hideAll);
+}
+
+// ---- device sizes ------------------------------------------------------------------------
+/** The app page's call: (tab id, { name, scale } | null). Only known names, a sane scale. */
+function checkDevice(id, d) {
+  const tab = Number(id);
+  if (!Number.isSafeInteger(tab) || tab <= 0) return null;
+  if (d === null || d === undefined || d === "desktop") return { tab, device: null };
+  if (typeof d !== "object" || !Object.hasOwn(DEVICES, d.name)) return null;
+  const scale = typeof d.scale === "number" && Number.isFinite(d.scale) ? Math.max(0.05, Math.min(1, d.scale)) : null;
+  return scale === null ? null : { tab, device: { name: d.name, scale } };
+}
+
+const cdp = (wc, method, params) => wc.debugger.sendCommand(method, params);
+/** Mouse becomes touch on a phone or tablet, except while annotate mode is on (it needs hover). */
+const touchMouse = (t) => {
+  const d = t.device && DEVICES[t.device.name];
+  const wc = t.view?.webContents;
+  if (!wc || wc.isDestroyed() || !wc.debugger.isAttached()) return Promise.resolve();
+  return cdp(wc, "Emulation.setEmitTouchEventsForMouse", { enabled: !!d?.touch && !annotate?.on(t.id), configuration: "mobile" }).catch(() => {});
+};
+
+/** Puts the tab into that device size (or back to normal). Serialised per tab: the pane may resend quickly. */
+function emulate(t, device) {
+  t.device = device;
+  t.emu = (t.emu ?? Promise.resolve()).then(async () => {
+    const wc = t.view?.webContents;
+    if (!wc || wc.isDestroyed() || t.device !== device) return;
+    if (!device) {
+      if (!wc.debugger.isAttached()) return;
+      for (const [m, p] of [["Emulation.clearDeviceMetricsOverride", {}], ["Emulation.setTouchEmulationEnabled", { enabled: false }], ["Emulation.setEmitTouchEventsForMouse", { enabled: false }], ["Emulation.setUserAgentOverride", { userAgent: UA }]])
+        await cdp(wc, m, p).catch(() => {});
+      try {
+        wc.debugger.detach();
+      } catch {}
+      t.emuName = null;
+      return;
+    }
+    const d = DEVICES[device.name];
+    if (!wc.debugger.isAttached()) {
+      wc.debugger.attach("1.3");
+      t.emuName = null;
+    }
+    await cdp(wc, "Emulation.setDeviceMetricsOverride", { width: d.width, height: d.height, deviceScaleFactor: 0, mobile: d.mobile, scale: device.scale, screenWidth: d.width, screenHeight: d.height });
+    if (t.emuName === device.name) return;
+    t.emuName = device.name;
+    await cdp(wc, "Emulation.setTouchEmulationEnabled", d.touch ? { enabled: true, maxTouchPoints: 5 } : { enabled: false });
+    await cdp(wc, "Emulation.setUserAgentOverride", d.ua ? { userAgent: d.ua, platform: "iPhone" } : { userAgent: UA });
+    await touchMouse(t);
+  }).catch((err) => console.error("[jeff] device:", err?.message ?? err));
+  return t.emu;
+}
+
+/** A screenshot of the tab (or of a rect in CSS px of its viewport). Under emulation through the protocol, at device
+ *  size; else capturePage. */
+async function capture(wc, rect) {
+  const t = tabs.find((x) => x.view?.webContents === wc);
+  if (t?.device) await t.emu;
+  if (!t?.device || !wc.debugger.isAttached()) return rect ? wc.capturePage(rect) : wc.capturePage();
+  let clip;
+  if (rect) {
+    // The protocol's clip is in document coordinates: add the scroll offset.
+    const m = await cdp(wc, "Page.getLayoutMetrics");
+    const v = m.cssVisualViewport ?? {};
+    clip = { x: rect.x + (v.pageX ?? 0), y: rect.y + (v.pageY ?? 0), width: rect.width, height: rect.height, scale: 1 };
+  }
+  const r = await cdp(wc, "Page.captureScreenshot", { format: "png", ...(clip ? { clip } : {}) });
+  return nativeImage.createFromBuffer(Buffer.from(r.data, "base64"));
+}
+
+/** The device menu, native (a page menu would sit under the tab's view). Resolves with the choice or null. */
+function deviceMenu(current, at) {
+  return new Promise((resolve) => {
+    let picked = null;
+    const menu = Menu.buildFromTemplate(
+      DEVICE_MENU.map(([id, label], i) => ({ label, type: "radio", checked: id === current, accelerator: `Ctrl+${i + 1}`, registerAccelerator: false, click: () => (picked = id) })),
+    );
+    const x = Number(at?.x), y = Number(at?.y);
+    menu.popup({ window: win, ...(Number.isFinite(x) && Number.isFinite(y) ? { x: Math.round(x), y: Math.round(y) } : {}), callback: () => setImmediate(() => resolve(picked)) });
+  });
 }
 
 function load(t) {
@@ -218,12 +316,17 @@ async function agentStep(action, a = {}) {
   load(t);
   const wc = t.view.webContents;
   switch (action) {
+    case "device": {
+      const d = t.device ? DEVICES[t.device.name] : null;
+      return { ok: true, device: d ? { name: t.device.name, label: d.label, width: d.width, height: d.height } : null };
+    }
     case "read": {
       const text = await js(wc, "document.body ? document.body.innerText : ''");
       return { ok: true, url: wc.getURL(), title: wc.getTitle(), text: String(text).slice(0, 60_000) };
     }
     case "shot": {
-      const img = await wc.capturePage();
+      // In the pane's device size when one is set (the page then lays out as that device).
+      const img = await capture(wc);
       return { ok: true, png: img.resize({ width: Math.min(1280, img.getSize().width) }).toPNG().toString("base64") };
     }
     case "navigate":
@@ -280,6 +383,16 @@ function browserHandlers() {
     },
     /** Annotate mode in that tab (annotate.cjs checks the arguments); its picks arrive as browser:annotate. */
     "browser:annotate": (_e, id, on) => annotate?.set(id, on) ?? false,
+    /** Device size of that tab (checkDevice); the pane sends it again when its scale changes. */
+    "browser:device": (_e, id, d) => {
+      const a = checkDevice(id, d);
+      const t = a && find(a.tab);
+      if (!t?.view) return false;
+      const same = a.device && t.device && a.device.name === t.device.name && Math.abs(a.device.scale - t.device.scale) < 1e-4;
+      if (!same && (a.device || t.device)) void emulate(t, a.device);
+      return true;
+    },
+    "browser:deviceMenu": (_e, current, at) => deviceMenu(String(current ?? ""), at),
     "browser:agent": (_e, action, args) => agentStep(String(action), args ?? {}).catch((err) => ({ ok: false, error: String(err?.message ?? err) })),
   };
 }
@@ -288,9 +401,19 @@ function browserHandlers() {
 function initBrowser(mainWin, send, focusPage) {
   win = mainWin;
   toPage = send;
-  annotate = createAnnotate({ find, toPage: (c, v) => toPage(c, v), focusPage });
+  annotate = createAnnotate({
+    find,
+    // The mode switching on or off changes whether the mouse acts as touch in a phone or tablet view.
+    toPage: (c, v) => (c === "browser:annotate" && !v.pick && find(v.tab) && void touchMouse(find(v.tab)), toPage(c, v)),
+    focusPage,
+    capture,
+    deviceOf: (id) => {
+      const d = find(id)?.device;
+      return d ? { name: d.name, label: DEVICES[d.name].label } : null;
+    },
+  });
   setupSession();
   restore();
 }
 
-module.exports = { initBrowser, browserHandlers, hideAll, watchAppPage, toUrl, UA, _test: { tabs: () => tabs, bounds: () => bounds } };
+module.exports = { initBrowser, browserHandlers, hideAll, watchAppPage, toUrl, UA, checkDevice, DEVICES, _test: { tabs: () => tabs, bounds: () => bounds } };

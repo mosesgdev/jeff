@@ -8,13 +8,15 @@
 // page. Annotate mode (⌘D, the pick icon; app/annotate.cjs): Alex points at an element or drags out an area in
 // the page, writes a note in the quote popover, and it goes into the session's composer as a quote with a
 // picture (lib/pick.ts). While the note is written the page shows as a still picture: the native view would
-// cover the popover. The terminal is a real shell over /api/term (server/term): xterm.js here, a pty there.
+// cover the popover. Device sizes (lib/viewport.ts, ⌃1–⌃4, native menu): Laptop, Tablet or Mobil render at that CSS
+// size, scaled down to the pane under a label; the choice is kept per session and reset when the tab leaves the pane. The terminal is a real shell over /api/term (server/term): xterm.js here, a pty there.
 import { FitAddon } from "@xterm/addon-fit";
 import { Terminal } from "@xterm/xterm";
 import "@xterm/xterm/css/xterm.css";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { get, shell, type BrowserTab, type RawPick } from "../../lib/api.ts";
 import { pickQuote } from "../../lib/pick.ts";
+import { DEVICE_ORDER, deviceKey, deviceName, fitDevice, isDevice, toStage, type DeviceId, type Fit } from "../../lib/viewport.ts";
 import { offerPick, useOffer } from "../../lib/quotes.ts";
 import { Icon, IconButton, cx } from "../ui.tsx";
 import { DRAG_EVENT, PANE_EVENT, dragDivider, saveWidth, savedWidth } from "../grip.ts";
@@ -24,8 +26,9 @@ import { DocView } from "./DocView.tsx";
 
 export type PaneKind = "browser" | "terminal" | "doc" | "session";
 /** `btw`: the side question open beside the session (/btw): its session id, "" = a new one not asked yet. */
-export type PaneState = { show: PaneKind | null; url: string | null; term: boolean; doc: DocRef | null; btw: string | null; n: number };
-const EMPTY: PaneState = { show: null, url: null, term: false, doc: null, btw: null, n: 0 };
+/** `vp`: the browser pane's device size (lib/viewport.ts), kept per session. */
+export type PaneState = { show: PaneKind | null; url: string | null; term: boolean; doc: DocRef | null; btw: string | null; n: number; vp: DeviceId };
+const EMPTY: PaneState = { show: null, url: null, term: false, doc: null, btw: null, n: 0, vp: "desktop" };
 const isDoc = (d: unknown): d is DocRef => !!d && typeof d === "object" && ["path", "src", "download"].every((k) => typeof (d as Record<string, unknown>)[k] === "string");
 /** What comes forward when the pane in front closes: the side question, the document, the browser, the
  *  terminal, or nothing. */
@@ -37,7 +40,7 @@ function load(sid: string): PaneState {
   try {
     const v = JSON.parse(localStorage.getItem(key(sid)) ?? "null");
     if (v && typeof v === "object") {
-      const p = { ...EMPTY, show: v.show ?? null, url: typeof v.url === "string" ? v.url : null, term: !!v.term, doc: isDoc(v.doc) ? v.doc : null, btw: typeof v.btw === "string" ? v.btw : null };
+      const p = { ...EMPTY, show: v.show ?? null, url: typeof v.url === "string" ? v.url : null, term: !!v.term, doc: isDoc(v.doc) ? v.doc : null, btw: typeof v.btw === "string" ? v.btw : null, vp: isDevice(v.vp) ? v.vp : "desktop" };
       return (p.show === "doc" && !p.doc) || (p.show === "session" && p.btw === null) ? { ...p, show: next(p) } : p;
     }
   } catch {
@@ -47,8 +50,9 @@ function load(sid: string): PaneState {
 }
 function save(sid: string, p: PaneState) {
   try {
-    if (!p.show) localStorage.removeItem(key(sid));
-    else localStorage.setItem(key(sid), JSON.stringify({ show: p.show, url: p.url, term: p.term, doc: p.doc, btw: p.btw }));
+    // The device size outlives a closed pane: the next browser beside this session opens in it again.
+    if (!p.show && p.vp === "desktop") localStorage.removeItem(key(sid));
+    else localStorage.setItem(key(sid), JSON.stringify({ show: p.show, url: p.url, term: p.term, doc: p.doc, btw: p.btw, vp: p.vp }));
   } catch {
     /* a convenience */
   }
@@ -109,6 +113,8 @@ export function usePanes(sid: string) {
     }), [set]),
     /** Closes the pane in front; the other one (if open) comes forward. */
     close: useCallback((k: PaneKind) => set((c) => shut(c, k)), [set]),
+    /** The browser pane's device size. */
+    setDevice: useCallback((vp: DeviceId) => set((c) => ({ ...c, vp })), [set]),
     /** The browser tab went over to the Browser page. */
     poppedOut: useCallback(() => set((c) => shut(c, "browser")), [set]),
     setUrl: useCallback((url: string) => setP((c) => {
@@ -120,7 +126,7 @@ export function usePanes(sid: string) {
 }
 
 /** The pane column beside the chat. */
-export function SessionPane({ sid, pane, onOpen, onClose, onUrl, onPopOut, onLink, resolve, btw }: { sid: string; pane: PaneState; onOpen: (k: PaneKind) => void; onClose: (k: PaneKind) => void; onUrl: (u: string) => void; onPopOut: () => void; onLink?: (url: string) => void; resolve?: ((src: string, download?: boolean) => string) | null; btw?: { title: string; body: React.ReactNode } | null }) {
+export function SessionPane({ sid, pane, onOpen, onClose, onUrl, onPopOut, onDevice, onLink, resolve, btw }: { sid: string; pane: PaneState; onOpen: (k: PaneKind) => void; onClose: (k: PaneKind) => void; onUrl: (u: string) => void; onPopOut: () => void; onDevice?: (d: DeviceId) => void; onLink?: (url: string) => void; resolve?: ((src: string, download?: boolean) => string) | null; btw?: { title: string; body: React.ReactNode } | null }) {
   const box = useRef<HTMLDivElement>(null);
   const hasShell = !!shell();
   // Esc closes the pane in front, before the thread pane gets it (which would close the session). In the
@@ -172,7 +178,7 @@ export function SessionPane({ sid, pane, onOpen, onClose, onUrl, onPopOut, onLin
           </>
         )}
         {pane.doc && pane.show === "doc" && <DocView key={pane.doc.src} {...pane.doc} head={sw} onClose={() => onClose("doc")} onLink={onLink} resolve={resolve} />}
-        {pane.url && pane.show === "browser" && <BrowserPane key={pane.n} url={pane.url} sw={sw} onUrl={onUrl} onClose={() => onClose("browser")} onPopOut={onPopOut} />}
+        {pane.url && pane.show === "browser" && <BrowserPane key={pane.n} url={pane.url} sw={sw} device={pane.vp} onDevice={onDevice} onUrl={onUrl} onClose={() => onClose("browser")} onPopOut={onPopOut} />}
         {pane.term && <TerminalPane sid={sid} sw={sw} hidden={pane.show !== "terminal"} onClose={() => onClose("terminal")} />}
       </div>
     </>
@@ -222,8 +228,16 @@ function composerNear(el: HTMLElement | null) {
   return "";
 }
 
-function BrowserPane({ url: start, sw, onUrl, onClose, onPopOut }: { url: string; sw: React.ReactNode; onUrl: (u: string) => void; onClose: () => void; onPopOut: () => void }) {
+function BrowserPane({ url: start, sw, device: wanted, onDevice, onUrl, onClose, onPopOut }: { url: string; sw: React.ReactNode; device: DeviceId; onDevice?: (d: DeviceId) => void; onUrl: (u: string) => void; onClose: () => void; onPopOut: () => void }) {
   const sh = shell();
+  // Device size: only where the shell can emulate one (older shells: always Desktop).
+  const canDevice = !!sh?.browser.device && !!onDevice;
+  const device: DeviceId = canDevice ? wanted : "desktop";
+  const deviceRef = useRef(device);
+  deviceRef.current = device;
+  // Where the page sits in the stage and its scale (lib/viewport.ts), from the stage's size.
+  const [fit, setFit] = useState<Fit | null>(null);
+  const fitRef = useRef<Fit | null>(null);
   const [tabs, setTabs] = useState<BrowserTab[]>([]);
   const [active, setActive] = useState<number | null>(null);
   const [addr, setAddr] = useState(start);
@@ -279,14 +293,17 @@ function BrowserPane({ url: start, sw, onUrl, onClose, onPopOut }: { url: string
     let dragging = false;
     const send = () => {
       if (dragging) return;
+      const r = el.getBoundingClientRect();
+      // The device's box in the stage: all of it on Desktop, else centred and scaled under the label.
+      const f = fitDevice(r, deviceRef.current);
+      if (JSON.stringify(f) !== JSON.stringify(fitRef.current)) ((fitRef.current = f), setFit(f));
       // A still picture stands in for the page: the view hides until the popover closes.
       if (stillRef.current) return void ((last = ""), sh.browser.setBounds(null));
-      const r = el.getBoundingClientRect();
-      const b = { x: Math.round(r.left), y: Math.round(r.top), width: Math.round(r.width), height: Math.round(r.height) };
+      const b = f ? { x: Math.round(r.left) + f.view.x, y: Math.round(r.top) + f.view.y, width: f.view.width, height: f.view.height } : null;
       const k = JSON.stringify(b);
       if (k === last) return;
       last = k;
-      sh.browser.setBounds(b.width > 20 && b.height > 20 ? b : null);
+      sh.browser.setBounds(b);
     };
     send();
     resend.current = () => ((last = ""), send());
@@ -314,8 +331,18 @@ function BrowserPane({ url: start, sw, onUrl, onClose, onPopOut }: { url: string
     };
   }, [!!sh]);
 
-  // Picks and the mode's state from the shell (only this pane's tabs).
+  // Another device size: the view takes its new box.
+  useLayoutEffect(() => resend.current(), [device]);
+  // The tab in front renders in the device size at the pane's scale (sent again when the scale changes).
   const curId = cur?.id ?? null;
+  const fitScale = fit?.device === device ? fit.scale : null;
+  useEffect(() => {
+    if (!sh?.browser.device || curId === null) return;
+    if (device === "desktop") void sh.browser.device(curId, null);
+    else if (fitScale !== null) void sh.browser.device(curId, { name: device, scale: fitScale });
+  }, [curId, device, fitScale]);
+
+  // Picks and the mode's state from the shell (only this pane's tabs).
   useEffect(() => {
     if (!sh?.browser.onAnnotate) return;
     return sh.browser.onAnnotate((e) => {
@@ -324,14 +351,15 @@ function BrowserPane({ url: start, sw, onUrl, onClose, onPopOut }: { url: string
       if (!e.pick || !stage.current) return;
       const p: RawPick = e.pick;
       const r = stage.current.getBoundingClientRect();
-      const top = r.top + Math.max(0, p.rect.y);
-      const bottom = r.top + Math.min(r.height, p.rect.y + p.rect.height);
+      // The pick's rect is in the page's CSS px: in a scaled device view it lands scaled and offset.
+      const f = fitRef.current ?? fitDevice(r, "desktop");
+      const s = f ? toStage(f, p.rect) : p.rect;
       if (p.frame) {
         stillRef.current = p.frame;
         setStill(p.frame);
         resend.current();
       }
-      offerPick(pickQuote(p), { x: r.left + Math.max(0, Math.min(r.width, p.rect.x + p.rect.width / 2)), y: top, yb: bottom }, composerNear(stage.current));
+      offerPick(pickQuote(p), { x: r.left + s.x + s.width / 2, y: r.top + s.y, yb: r.top + s.y + s.height }, composerNear(stage.current));
     });
   }, [sh]);
   // The popover closed (collected, sent or dropped): the live page comes back; the mode stays on.
@@ -353,10 +381,18 @@ function BrowserPane({ url: start, sw, onUrl, onClose, onPopOut }: { url: string
   const toggleRef = useRef(toggleAnn);
   toggleRef.current = toggleAnn;
   endAnnotate = ann !== null && sh?.browser.annotate ? () => void sh.browser.annotate!(ann, false) : null;
-  // ⌘D: from the page (the shell forwards it from the tab) or here in the app page.
+  const onDeviceRef = useRef(onDevice);
+  onDeviceRef.current = canDevice ? onDevice : undefined;
+  // ⌘D: from the page (the shell forwards it from the tab) or here in the app page. ⌃1–⌃4 alike: device size.
   useEffect(() => {
-    const offKey = sh?.onKey((k) => k === "annotate" && toggleRef.current());
+    const offKey = sh?.onKey((k) => {
+      if (k === "annotate") return void toggleRef.current();
+      const d = k.startsWith("device:") ? k.slice(7) : null;
+      if (isDevice(d)) onDeviceRef.current?.(d);
+    });
     const key = (e: KeyboardEvent) => {
+      const d = deviceKey(e);
+      if (d && onDeviceRef.current) return void (e.preventDefault(), onDeviceRef.current(d));
       if (!e.metaKey || e.shiftKey || e.altKey || e.ctrlKey || e.key.toLowerCase() !== "d") return;
       e.preventDefault();
       toggleRef.current();
@@ -380,8 +416,18 @@ function BrowserPane({ url: start, sw, onUrl, onClose, onPopOut }: { url: string
   };
   const popOut = () => {
     keep.current = true;
+    // The Browser page shows the tab as it is: no device size there.
+    for (const id of own.current) void sh.browser.device?.(id, null);
     if (cur) void sh.browser.activate(cur.id);
     onPopOut();
+  };
+  // The native menu (a page menu would sit under the tab's view); without it a click steps to the next size.
+  const pickDevice = async (e: React.MouseEvent<HTMLButtonElement>) => {
+    if (!onDevice) return;
+    const b = e.currentTarget.getBoundingClientRect();
+    if (!sh.browser.deviceMenu) return onDevice(DEVICE_ORDER[(DEVICE_ORDER.indexOf(device) + 1) % DEVICE_ORDER.length]);
+    const d = await sh.browser.deviceMenu(device, { x: b.left, y: b.bottom + 4 });
+    if (isDevice(d)) onDevice(d);
   };
   return (
     <>
@@ -394,13 +440,20 @@ function BrowserPane({ url: start, sw, onUrl, onClose, onPopOut }: { url: string
           {cur?.favicon ? <img src={cur.favicon} alt="" width={12} height={12} /> : <Icon name="web" size={12} />}
           <input value={addr} onFocus={(e) => (setEditing(true), e.currentTarget.select())} onBlur={() => setEditing(false)} onChange={(e) => setAddr(e.target.value)} placeholder="Adresse oder Suche" aria-label="Adresse" spellCheck={false} />
         </label>
+        {canDevice && <IconButton icon="device" label={`Gerätegröße: ${deviceName(device)} (⌃1–⌃4)`} aria-haspopup="menu" on={device !== "desktop"} disabled={!cur} onClick={pickDevice} />}
         {sh.browser.annotate && <IconButton icon="pick" label={ann === cur?.id ? "Annotieren beenden (Esc)" : "Annotieren: Element oder Bereich wählen (⌘D)"} on={!!cur && ann === cur.id} disabled={!cur} onClick={toggleAnn} />}
         <IconButton icon="ext" label="Im Browser öffnen" disabled={!cur} onClick={popOut} />
         <IconButton icon="x" label="Schließen (Esc)" onClick={onClose} />
       </form>
-      <div ref={stage} className="rd-pane-body rd-pane-web">
+      <div ref={stage} className={cx("rd-pane-body rd-pane-web", device !== "desktop" && "is-dev")}>
         {!cur && <p className="rd-i3 rd-pane-wait">Lädt …</p>}
-        {still && <img className="rd-pane-still" src={still} alt="" />}
+        {fit?.label && (
+          <>
+            <p className="rd-pane-devl" style={{ top: 0, height: fit.view.y }}>{fit.label}</p>
+            <div className="rd-pane-dev" style={{ left: fit.view.x - 1, top: fit.view.y - 1, width: fit.view.width + 2, height: fit.view.height + 2 }} aria-hidden />
+          </>
+        )}
+        {still && fit && <img className="rd-pane-still" src={still} alt="" style={{ left: fit.view.x, top: fit.view.y, width: fit.view.width, height: fit.view.height }} />}
       </div>
     </>
   );

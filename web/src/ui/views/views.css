@@ -1625,11 +1625,32 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
 }
 .rd .rd-pane-still {
   position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  object-position: left top;
+  object-fit: fill;
+}
+/* Device size (Laptop, Tablet, Mobil): the page sits centred in a plain frame under a one-line label */
+.rd .rd-pane-web.is-dev {
+  background: var(--stage-warm);
+}
+.rd .rd-pane-devl {
+  position: absolute;
+  left: 0;
+  right: 0;
+  margin: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: var(--t-micro);
+  color: var(--ink3);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.rd .rd-pane-dev {
+  position: absolute;
+  box-sizing: border-box;
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  pointer-events: none;
 }
 .rd .rd-pane-wait {
   padding: 16px;

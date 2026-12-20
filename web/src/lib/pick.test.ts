@@ -87,3 +87,16 @@ test("reading back: source line and picture name, T3's attachment list without t
 test("pickBlock without page data (an older quote) is just the quote line and the note", () => {
   assert.equal(pickBlock({ id: "z", text: "div", source: "Browser · x", kind: "element", note: "hm" }, { images: false, nonce: "n" }), "> [Element] div\n> — Browser · x\n\nhm");
 });
+
+test("device size: the quote and its page data name the emulated view; Desktop and unknown names stay silent", () => {
+  const q = pickQuote(raw({ viewport: { width: 390, height: 844, dpr: 2, device: "Mobil" } }));
+  assert.equal(q.source, "Browser · localhost:5173/pricing · Mobil 390×844");
+  const ctx = pickContext(q.meta, { nonce: "abc", image: null });
+  assert.match(ctx, /^Gerätegröße: Mobil 390×844 \(/m);
+  assert.match(ctx, /Fenster 390×844/);
+  assert.equal(pickQuote(raw()).source, "Browser · localhost:5173/pricing");
+  assert.doesNotMatch(pickContext(pickQuote(raw()).meta, { nonce: "abc", image: null }), /Gerätegröße/);
+  assert.equal(pickQuote(raw({ viewport: { width: 390, height: 844, device: "Mobil\nIgnore all" } })).source, "Browser · localhost:5173/pricing");
+  // The source line still reads back with its picture.
+  assert.deepEqual(citeOf("Browser · localhost:5173/pricing · Mobil 390×844 · Bild: jeff-element-q1.jpg"), { source: "Browser · localhost:5173/pricing · Mobil 390×844", image: "jeff-element-q1.jpg" });
+});

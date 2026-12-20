@@ -14,7 +14,7 @@ const fail = (msg) => (console.error("FAIL", msg), app.exit(1));
 const once = (wc, ev) => new Promise((r) => wc.once(ev, r));
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
-const PAGE = `<!doctype html><meta charset="utf-8"><title>probe</title>
+const PAGE = `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>probe</title>
 <style>body{margin:0;font:16px system-ui} header{padding:24px;background:#eef} button{font-size:18px;padding:10px 18px;border-radius:8px;background:#2563eb;color:#fff;border:0} .box{margin:24px;padding:24px;height:220px;background:#fde68a;display:grid;place-items:center}</style>
 <header data-astro-source-file="/repo/src/components/Header.astro" data-astro-source-loc="12:3"><button id="go">Jetzt starten</button></header>
 <section class="box"><p>Ein Bereich</p></section>
@@ -141,8 +141,53 @@ app.whenReady().then(async () => {
   await once(wc, "did-finish-load");
   await wait(400);
   if (!(await wc.executeJavaScript("!!document.querySelector('jeff-annotate')"))) return fail("picker not back after reload");
+  await next((e) => e.tab === id && e.on && !e.pick).catch(() => {});
+
+  // Device size Mobil at 50 %: the page lays out at 390×844, the view is half that; a click in view pixels picks the
+  // right element, the crop shows it, the pick names the device. Then back to normal.
+  const { nativeImage } = require("electron");
+  if (h["browser:device"](null, id, { name: "phone", scale: 0.5 }) !== false) return fail("accepted an unknown device");
+  const S = 0.5;
+  h["browser:bounds"](null, { x: 100, y: 20, width: 390 * S, height: 844 * S });
+  h["browser:device"](null, id, { name: "mobile", scale: S });
+  await tab.emu;
+  await wait(400);
+  const dims = await wc.executeJavaScript("[innerWidth, innerHeight, matchMedia('(pointer: coarse)').matches, navigator.userAgent]");
+  if (dims[0] !== 390 || dims[1] !== 844 || !dims[2] || !/iPhone/.test(dims[3])) return fail(`mobile emulation: ${JSON.stringify(dims)}`);
+  const m = await wc.executeJavaScript("(() => { const b = document.getElementById('go').getBoundingClientRect(); return { x: b.left + b.width / 2, y: b.top + b.height / 2 } })()");
+  mouse("mouseMove", m.x * S - 3, m.y * S);
+  await wait(80);
+  mouse("mouseMove", m.x * S, m.y * S);
+  await wait(150);
+  mouse("mouseDown", m.x * S, m.y * S);
+  mouse("mouseUp", m.x * S, m.y * S);
+  const p3 = (await next((e) => e.tab === id && e.pick)).pick;
+  if (p3.kind !== "element" || p3.el?.tag !== "button") return fail(`mobile pick: ${JSON.stringify({ kind: p3.kind, tag: p3.el?.tag, rect: p3.rect })}`);
+  if (p3.viewport.width !== 390 || p3.viewport.device !== "Mobil") return fail(`mobile viewport: ${JSON.stringify(p3.viewport)}`);
+  if (Math.abs(p3.rect.x + p3.rect.width / 2 - m.x) > 2 || Math.abs(p3.rect.y + p3.rect.height / 2 - m.y) > 2) return fail(`mobile rect: ${JSON.stringify(p3.rect)} vs ${JSON.stringify(m)}`);
+  const crop = nativeImage.createFromDataURL(p3.image);
+  const cs = crop.getSize();
+  const px = crop.crop({ x: Math.floor(cs.width / 2), y: Math.floor(cs.height / 2), width: 1, height: 1 }).toBitmap(); // BGRA
+  // The button is blue (#2563eb) and fills the middle of the crop.
+  if (!(px[0] > 180 && px[2] < 90)) return fail(`mobile crop centre is not the button: ${[...px]}`);
+  const frame = nativeImage.createFromDataURL(p3.frame).getSize();
+  if (Math.abs(frame.width / frame.height - 390 / 844) > 0.01) return fail(`mobile frame: ${JSON.stringify(frame)}`);
+  const shot = await h["browser:agent"](null, "shot", { tab: id });
+  const ss = nativeImage.createFromBuffer(Buffer.from(shot.png, "base64")).getSize();
+  if (Math.abs(ss.width / ss.height - 390 / 844) > 0.01) return fail(`agent shot not in device size: ${JSON.stringify(ss)}`);
+  const dv = await h["browser:agent"](null, "device", { tab: id });
+  if (dv.device?.width !== 390) return fail(`agent device: ${JSON.stringify(dv)}`);
+  console.log(`device ok: Mobil 390×844 at 50 %, pick ${Math.round(p3.rect.width)}×${Math.round(p3.rect.height)}, crop ${cs.width}×${cs.height} centre blue, frame ${frame.width}×${frame.height}, agent shot ${ss.width}×${ss.height}`);
+  h["browser:device"](null, id, null);
+  h["browser:bounds"](null, { x: 0, y: 0, width: 1000, height: 760 });
+  await tab.emu;
+  await wait(300);
+  const back = await wc.executeJavaScript("[innerWidth, navigator.userAgent]");
+  if (back[0] !== 1000 || /iPhone/.test(back[1]) || wc.debugger.isAttached()) return fail(`reset: ${JSON.stringify(back)} attached=${wc.debugger.isAttached()}`);
+  console.log("device reset ok: 1000 wide, desktop UA, debugger detached");
+
   h["browser:close"](null, id);
   await next((e) => e.tab === id && e.on === false);
-  console.log("PASS annotate: element, area, page sees no API, Esc, reload, close");
+  console.log("PASS annotate: element, area, page sees no API, Esc, reload, device size, close");
   app.exit(0);
 }).catch((e) => fail(e?.stack ?? e));

@@ -402,7 +402,9 @@ function compress(img, maxSide = 900) {
   return null;
 }
 
-function createAnnotate({ find, toPage, focusPage }) {
+/** `capture(wc, rect?)`: a screenshot of the tab (rect in CSS px of its viewport); browser.cjs's handles device
+ *  sizes. `deviceOf(tab)`: the device size the tab shows ({ name, label } or null). */
+function createAnnotate({ find, toPage, focusPage, capture = (wc, rect) => (rect ? wc.capturePage(rect) : wc.capturePage()), deviceOf = () => null }) {
   const live = new Map(); // tab id -> { wc, abort, onNav, end }: the running pull
   const iso = (wc, code) => wc.executeJavaScriptInIsolatedWorld(WORLD, [{ code }], true);
   const page = (wc, fn, ...args) => wc.executeJavaScript(`(${fn.toString()})(${args.map((a) => JSON.stringify(a)).join(",")})`, true);
@@ -439,13 +441,15 @@ function createAnnotate({ find, toPage, focusPage }) {
   async function pickFrom(tab, st, m) {
     const wc = st.wc;
     const react = checkReact(await page(wc, reactAt, m.x, m.y, true, m.t === "area" ? m.rect : null).catch(() => null));
-    const view = m.viewport;
-    const shot = await wc.capturePage(cropRect(m.rect, view));
+    // The viewport as the page measured it (a device size is exactly its CSS size) and, under emulation, its name.
+    const dev = deviceOf(tab);
+    const view = dev ? { ...m.viewport, device: dev.label } : m.viewport;
+    const shot = await capture(wc, cropRect(m.rect, view));
     const image = compress(shot);
     await iso(wc, "globalThis.__jeffAnn && globalThis.__jeffAnn.shown()").catch(() => {});
     // The page as it stands now, to show in place of the live view while the note is written (the popover is
     // drawn by the app page, which the native view would cover).
-    const full = await wc.capturePage();
+    const full = await capture(wc);
     const frame = "data:image/jpeg;base64," + full.toJPEG(85).toString("base64");
     if (live.get(tab) !== st) return;
     toPage("browser:annotate", {

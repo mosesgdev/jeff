@@ -680,6 +680,7 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
             onClose={panes.close}
             onUrl={panes.setUrl}
             onPopOut={() => (panes.poppedOut(), onJump?.({ to: "browser" }))}
+            onDevice={panes.setDevice}
             onLink={hasShell ? panes.openUrl : undefined}
             resolve={mediaSrc}
           />

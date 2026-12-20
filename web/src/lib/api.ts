@@ -76,6 +76,10 @@ export type ShellApi = {
     /** Annotate mode in a tab (app/annotate.cjs); older shells lack it. */
     annotate?(id: number, on: boolean): Promise<boolean>;
     onAnnotate?(fn: (e: { tab: number; on: boolean; pick?: RawPick }) => void): () => void;
+    /** Device size of a tab (lib/viewport.ts; null = normal). Older shells lack it. */
+    device?(id: number, d: { name: string; scale: number } | null): Promise<boolean>;
+    /** The native device menu at that point of the app page; the choice or null. */
+    deviceMenu?(current: string, at: { x: number; y: number }): Promise<string | null>;
     onState(fn: (s: { active: number | null; tabs: BrowserTab[] }) => void): () => void;
     onNotice(fn: (n: { text: string }) => void): () => void;
   };
