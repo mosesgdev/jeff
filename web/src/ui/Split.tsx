@@ -3,7 +3,7 @@
 // close. Esc closes the thread. On a narrow window the thread takes the whole stage. See DESIGN.md, "Thread pane".
 import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { cx } from "./ui.tsx";
-import { PANE_EVENT, dragDivider, saveWidth, savedWidth } from "./grip.ts";
+import { PANE_EVENT, dragDivider, paneOpen, saveWidth, savedWidth } from "./grip.ts";
 
 const LIST_W = "jeff-split-list";
 /** The list's narrowest width (tokens.css --list-min): titles keep at least 24 letters a line. */
@@ -29,9 +29,11 @@ export function ThreadSplit({ list, pane, onClose, className, listWidth }: { lis
   }, [open, onClose]);
   // While a browser or terminal is open beside the thread, the list folds away to give it room ("fold");
   // dragging the divider out again keeps it open until that pane closes.
-  const [fold, setFold] = useState(false);
+  const [fold, setFold] = useState(paneOpen);
   useEffect(() => {
     const f = (e: Event) => setFold((e as CustomEvent<boolean>).detail);
+    // A pane that showed from the start announced it before this listener existed.
+    setFold(paneOpen());
     window.addEventListener(PANE_EVENT, f);
     return () => window.removeEventListener(PANE_EVENT, f);
   }, []);

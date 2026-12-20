@@ -13,6 +13,9 @@
 //    Browser page) is mounted and reporting bounds. Every load of the app page (reload, deploy reload, ⌘R,
 //    crash) calls hideAll() from main.cjs: an unmounted page never sends its cleanup, and a view left
 //    standing would cover the new page and take every click. Tabs stay open, they are only hidden.
+//  - the page's own overlays (menus, popovers, dialogs, toasts, tooltips) cannot lie over a native view: while one
+//    overlaps the tab, the page shows a snapshot of it (browser:snapshot) in its place and sends bounds null
+//    (web/src/ui/nativeView.ts); the tab keeps its scroll position and inputs, it is only moved aside.
 //  - device sizes (the session's browser pane): a tab can render as Laptop, Tablet or Mobil, emulated through the
 //    tab's own DevTools protocol client (Emulation.*), scaled down to the box the pane gives it. The page lays out
 //    at device size; Chromium maps input back. Screenshots of such a tab come from Page.captureScreenshot
@@ -393,6 +396,15 @@ function browserHandlers() {
       return true;
     },
     "browser:deviceMenu": (_e, current, at) => deviceMenu(String(current ?? ""), at),
+    /** A picture of the tab as it shows now (JPEG data URL, null when it has no page). The app page puts it where
+     *  the tab is while one of its menus, popovers or dialogs lies over it, and hides the view meanwhile (a native
+     *  view always lies over the page's HTML). Under a device size it is the device-size picture (capture). */
+    "browser:snapshot": async (_e, id) => {
+      const wc = find(Number(id))?.view?.webContents;
+      if (!wc || wc.isDestroyed()) return null;
+      const img = await capture(wc).catch(() => null);
+      return img && !img.isEmpty() ? "data:image/jpeg;base64," + img.toJPEG(90).toString("base64") : null;
+    },
     "browser:agent": (_e, action, args) => agentStep(String(action), args ?? {}).catch((err) => ({ ok: false, error: String(err?.message ?? err) })),
   };
 }

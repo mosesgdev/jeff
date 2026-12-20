@@ -68,6 +68,8 @@ if (origin && location.origin === origin) {
       onAnnotate: on("browser:annotate"),
       /** Device size of a tab ({ name, scale } or null = normal); the menu is native (resolves with the choice). */
       device: (id, d) => ipcRenderer.invoke("browser:device", Number(id), d && typeof d === "object" ? { name: String(d.name), scale: Number(d.scale) } : null),
+      /** A picture of the tab as it shows now (data URL or null): stands in for it while a page overlay covers it. */
+      snapshot: (id) => ipcRenderer.invoke("browser:snapshot", Number(id)),
       deviceMenu: (current, at) => ipcRenderer.invoke("browser:deviceMenu", String(current ?? ""), at ? { x: Number(at.x), y: Number(at.y) } : null),
       onState: on("browser:state"),
       onNotice: on("browser:notice"),

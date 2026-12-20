@@ -6,7 +6,8 @@
   z-index: 1;
   display: flex;
   flex-direction: row;
-  overflow: hidden;
+  /* clip, not hidden: nothing may scroll the whole app sideways (a focused control past the edge would) */
+  overflow: clip;
   /* One geometry for every place: the same insets and gaps whether or not a background is set.
      Aussehen (background, surfaces, light/dark) only changes colours, never positions or sizes. */
   padding: var(--inset-win);

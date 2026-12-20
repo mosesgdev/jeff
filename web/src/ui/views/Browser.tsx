@@ -5,6 +5,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { post, shell, type BrowserTab } from "../../lib/api.ts";
 import { onLive } from "../../lib/live.ts";
 import { Icon, IconButton, cx } from "../ui.tsx";
+import { followBox, usePaneCover } from "../nativeView.ts";
 
 type State = { active: number | null; tabs: BrowserTab[] };
 
@@ -32,6 +33,9 @@ export function BrowserPage({ onNotice }: { onNotice: (t: string) => void }) {
   const [editing, setEditing] = useState(false);
   const stage = useRef<HTMLDivElement>(null);
   const cur = st.tabs.find((t) => t.id === st.active) ?? null;
+  // An app overlay over the page area: the view steps aside, a snapshot stands in (nativeView.ts).
+  const resend = useRef<() => void>(() => {});
+  const cov = usePaneCover(stage, cur?.id ?? null, () => resend.current());
 
   useEffect(() => {
     if (!sh) return;
@@ -47,17 +51,21 @@ export function BrowserPage({ onNotice }: { onNotice: (t: string) => void }) {
   useLayoutEffect(() => {
     if (!sh || !stage.current) return;
     const el = stage.current;
+    let last = "";
     const send = () => {
       const r = el.getBoundingClientRect();
-      sh.browser.setBounds({ x: Math.round(r.left), y: Math.round(r.top), width: Math.round(r.width), height: Math.round(r.height) });
+      const b = cov.coverRef.current ? null : { x: Math.round(r.left), y: Math.round(r.top), width: Math.round(r.width), height: Math.round(r.height) };
+      const k = JSON.stringify(b);
+      if (k === last) return;
+      last = k;
+      sh.browser.setBounds(b);
     };
     send();
-    const ro = new ResizeObserver(send);
-    ro.observe(el);
-    window.addEventListener("resize", send);
+    resend.current = send;
+    const stop = followBox(el, send);
     return () => {
-      ro.disconnect();
-      window.removeEventListener("resize", send);
+      stop();
+      resend.current = () => {};
       sh.browser.setBounds(null);
     };
   }, [!!sh, st.tabs.length > 0]);
@@ -103,6 +111,7 @@ export function BrowserPage({ onNotice }: { onNotice: (t: string) => void }) {
         </label>
       </form>
       <div ref={stage} className="rd-bstage">
+        {cov.shot && <img className="rd-bstage-cover" src={cov.shot} alt="" />}
         {!st.tabs.length && (
           <div className="rd-empty">
             <p>Kein Tab offen. Gib oben eine Adresse ein.</p>

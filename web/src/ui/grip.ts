@@ -6,6 +6,14 @@
 export const DRAG_EVENT = "jeff-pane-drag";
 /** Window event: true when a browser or terminal pane opens beside a session, false when none is open. */
 export const PANE_EVENT = "jeff-pane-open";
+/** The last PANE_EVENT's value. A session opened with its pane already showing announces it in its own effect, which
+ *  runs before the effect of the thread pane around it subscribes: that one reads this instead of missing it. */
+let paneShowing = false;
+export const paneOpen = () => paneShowing;
+export function announcePane(on: boolean) {
+  paneShowing = on;
+  window.dispatchEvent(new CustomEvent(PANE_EVENT, { detail: on }));
+}
 
 export const savedWidth = (key: string) => {
   try {
