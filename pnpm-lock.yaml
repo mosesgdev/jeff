@@ -35,6 +35,9 @@ importers:
       '@xterm/xterm':
         specifier: ^6.0.0
         version: 6.0.0
+      entities:
+        specifier: ^9.0.0
+        version: 9.0.0
       nostr-tools:
         specifier: ^2.26.0
         version: 2.26.1(typescript@7.0.2)
