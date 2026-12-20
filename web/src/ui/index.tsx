@@ -43,7 +43,7 @@ import { Rail as RailView } from "./Rail.tsx";
 import { TopBar, type AreaSum } from "./TopBar.tsx";
 import { toggleNavMode, useNavMode } from "../lib/navMode.ts";
 import { Dot, Icon, JeffAvatar, Logo, QuoteLayer, Tooltips, type JeffMode } from "./ui.tsx";
-import { Bereich as BereichView, activeTip, sessionMenu } from "./views/Bereich.tsx";
+import { Bereich as BereichView, StartComposer as StartComposerView, activeTip, sessionMenu } from "./views/Bereich.tsx";
 import { SessionTree } from "./views/SessionTree.tsx";
 import { useContextMenu } from "./ContextMenu.tsx";
 import { BrowserPage, useBrowserAgent } from "./views/Browser.tsx";
@@ -62,6 +62,7 @@ import { quiet } from "./quiet.tsx";
 // The big parts render again only when their data changes (quiet.tsx), not on every Frame render.
 const Rail = quiet(RailView);
 const Bereich = quiet(BereichView);
+const StartComposer = quiet(StartComposerView);
 const KontextSide = quiet(KontextSideView);
 import { KalenderPage } from "./views/Kalender.tsx";
 
@@ -533,7 +534,8 @@ function Frame({ ws }: { ws: JeffConfig }) {
     if (k?.side && k.parent && sessions.some((x) => x.id === k.parent)) return openBtwOf(k.parent, k.id), toSession(k.parent);
     toSession(id);
   };
-  // In a Bereich only that Bereich (its projects are the lines); on Jeff's page every Bereich.
+  // In a Bereich only that Bereich (its projects are the lines); on Jeff's page every Bereich. Under it the same
+  // start composer as on the Bereich page (Bereich.tsx StartComposer).
   const tree = (a: AreaLook) => (
     <div key="tree" className="rd-pad rd-narrow st-pad">
       <div className="st-top">
@@ -546,6 +548,7 @@ function Frame({ ws }: { ws: JeffConfig }) {
         <SessionTree all={sessions} areas={areas} scope={a.id || null} open={paneId} onOpen={openInTree} onMenu={(e, s) => treeMenu.show(e, sessionMenu(s, { areas: [jeffArea, ...areas], onOpen: () => openInTree(s.id) }))} onNew={(a, p) => setView(`bereich:${a}${p ? `/${encodeURIComponent(p)}` : ""}` as View)} tip={activeTip} />
       </div>
       {treeMenu.node}
+      <StartComposer key={a.id} area={a} areas={[jeffArea, ...areas]} sessions={sessions} agent={ws.agent.name} project={projectFilter} onSession={(id) => setView(`${base}|${id}` as View)} narrow />
     </div>
   );
   // Beside Jeff and a Bereich (no session open): the context column. With a session open, the session has its own.
