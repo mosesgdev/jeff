@@ -130,7 +130,7 @@ async function boot(browser: Browser) {
 async function openSession(page: Page, id: string) {
   await page.evaluate(() => (location.hash = "jeff"));
   await page.waitForTimeout(800);
-  return page.evaluate(async (id) => {
+  return page.evaluate(async ({ id, min }) => {
     const w = window as any;
     const c0 = w.__commits;
     const lt0 = w.__lt.length;
@@ -144,17 +144,17 @@ async function openSession(page: Page, id: string) {
     await new Promise<void>((done) => {
       const tick = () => {
         const k = count();
-        if (k > 2 && !firstAt) firstAt = performance.now();
+        if (k >= min && !firstAt) firstAt = performance.now();
         if (k !== n) ((n = k), (stable = 0), (lastChange = performance.now()));
         else if (k) stable++;
-        if ((stable > 30 && k > 2) || performance.now() - t0 > 20_000) return done();
+        if ((stable > 30 && k >= min) || performance.now() - t0 > 20_000) return done();
         requestAnimationFrame(tick);
       };
       requestAnimationFrame(tick);
     });
     const lts = w.__lt.slice(lt0);
     return { first: firstAt - t0, settled: lastChange - t0, rows: n, dom: document.getElementsByTagName("*").length, commits: w.__commits - c0, longTaskMs: lts.reduce((a: number, x: any) => a + x.d, 0), maxTask: Math.max(0, ...lts.map((x: any) => x.d)) };
-  }, id);
+  }, { id, min: Number(process.env.PERF_MINROWS ?? 3) });
 }
 
 /** A simulated answer in a Hermes session: `deltas` text pieces at `rate` per second, while Alex types in the composer. */
