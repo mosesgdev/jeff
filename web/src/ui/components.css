@@ -1511,7 +1511,8 @@ p.rd-phead-sub {
   z-index: 9999;
   left: 0;
   top: 0;
-  max-width: 240px;
+  width: max-content;
+  max-width: min(420px, calc(100vw - 16px));
   padding: 4px 8px;
   border-radius: 6px;
   background: #1c1c1c;
@@ -1525,7 +1526,8 @@ p.rd-phead-sub {
   letter-spacing: -0.01em;
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.16);
   pointer-events: none;
-  white-space: nowrap;
+  /* A long tip (a path) breaks onto a second line instead of running out of its box. */
+  overflow-wrap: anywhere;
   animation: rd-ttin 0.12s var(--ease, ease) both;
 }
 @keyframes rd-ttin {
