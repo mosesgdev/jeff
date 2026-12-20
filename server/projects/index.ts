@@ -163,7 +163,7 @@ export const folderOf = (name: string) =>
     .slice(0, 48)
     .replace(/-+$/, "");
 
-async function create(area: string, name: string): Promise<Project> {
+export async function createProject(area: string, name: string): Promise<Project> {
   const a = config().areas.find((x) => x.id === area);
   if (!a) throw new HttpError(400, "Diesen Bereich gibt es nicht.");
   const v = vaultOf(area);
@@ -230,7 +230,7 @@ export function projectRoutes() {
   });
   route("POST", "/api/projects", async (req) => {
     const b = await req.body();
-    return create(need(b.area, "area"), need(b.name, "name"));
+    return createProject(need(b.area, "area"), need(b.name, "name"));
   });
   route("POST", "/api/projects/close", async (req) => {
     const b = await req.body();

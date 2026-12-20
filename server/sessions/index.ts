@@ -717,6 +717,36 @@ export async function closeSession(id: string, o: { unlessAsking?: boolean; note
   return file.value.sessions[s.id];
 }
 
+/** "Wieder öffnen": a closed session goes back to waiting for Alex (T3: unsettled in T3 too). */
+export function reopenSession(id: string) {
+  const { s } = byId(id);
+  update(s.harness, s.native, { state: "replied", closedAt: undefined });
+  mirror(s, { type: "unsettle" });
+  return file.value.sessions[s.id];
+}
+
+/** Archive (true) or bring back (false); T3 mirrors it. Sessions are never deleted by agents. */
+export function archiveSession(id: string, archived: boolean) {
+  const { s } = byId(id);
+  update(s.harness, s.native, { archived });
+  mirror(s, { type: archived ? "archive" : "unarchive" });
+  return file.value.sessions[s.id];
+}
+
+/** Opened (page, iPhone, or an agent on Alex' word): a replied session is no longer "neu". */
+export function markSeen(id: string) {
+  const { s } = byId(id);
+  update(s.harness, s.native, { seenAt: Date.now() });
+  return file.value.sessions[s.id];
+}
+
+/** Stops the running turn. */
+export async function stopSession(id: string) {
+  const { s, h } = byId(id);
+  await h.stop(s.native);
+  return file.value.sessions[s.id];
+}
+
 /** A session and its harness (404 when Jeff does not know it). */
 export function byId(id: string) {
   const s = file.value.sessions[id];
@@ -822,12 +852,7 @@ export function sessionRoutes() {
   route("POST", "/api/sessions/:id/title", async (req) => renameSession(req.params.id, need((await req.body()).title, "title")));
 
   /** "Wieder öffnen": a closed session goes back to waiting for Alex. */
-  route("POST", "/api/sessions/:id/reopen", async (req) => {
-    const { s } = byId(req.params.id);
-    update(s.harness, s.native, { state: "replied", closedAt: undefined });
-    mirror(s, { type: "unsettle" });
-    return file.value.sessions[s.id];
-  });
+  route("POST", "/api/sessions/:id/reopen", async (req) => reopenSession(req.params.id));
 
   /** Move to another Bereich (null = no Bereich, Jeff's own list). The Buzz thread stays where it is. */
   route("POST", "/api/sessions/:id/move", async (req) => {
@@ -842,13 +867,7 @@ export function sessionRoutes() {
     return setSessionProject(req.params.id, typeof b.project === "string" && b.project ? b.project : null);
   });
 
-  route("POST", "/api/sessions/:id/archive", async (req) => {
-    const { s } = byId(req.params.id);
-    const b = await req.body();
-    update(s.harness, s.native, { archived: b.archived !== false });
-    mirror(s, { type: b.archived !== false ? "archive" : "unarchive" });
-    return file.value.sessions[s.id];
-  });
+  route("POST", "/api/sessions/:id/archive", async (req) => archiveSession(req.params.id, (await req.body()).archived !== false));
 
   /** Removes the session from Jeff (a running turn is stopped first). Hermes keeps its own history and the
    *  Buzz thread stays in Buzz; Jeff only forgets the session. */
@@ -867,17 +886,9 @@ export function sessionRoutes() {
   route("POST", "/api/sessions/:id/close", async (req) => closeSession(req.params.id, { unlessAsking: !!req.query.get("unlessAsking") }));
 
   /** Alex opened the session (page or iPhone): a replied one is no longer "neu" on Jeff's main view. */
-  route("POST", "/api/sessions/:id/seen", async (req) => {
-    const { s } = byId(req.params.id);
-    update(s.harness, s.native, { seenAt: Date.now() });
-    return file.value.sessions[s.id];
-  });
+  route("POST", "/api/sessions/:id/seen", async (req) => markSeen(req.params.id));
 
-  route("POST", "/api/sessions/:id/stop", async (req) => {
-    const { s, h } = byId(req.params.id);
-    await h.stop(s.native);
-    return { ok: true };
-  });
+  route("POST", "/api/sessions/:id/stop", async (req) => (await stopSession(req.params.id), { ok: true }));
 
   /** Puts a session under another one (its orchestrator), or takes it out again ({ parent: null }). */
   route("POST", "/api/sessions/:id/parent", async (req) => {

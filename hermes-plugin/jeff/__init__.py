@@ -1,5 +1,10 @@
 """Jeff (neu) tools for Hermes. Source: github.com/mosesgdev/jeff, hermes-plugin/jeff.
 
+The whole Jeff app is steerable from here (chat and GPT Live, which hands its work to a Hermes session):
+sessions (start, find, status, project, Bereich, title, archive, close/reopen/stop/seen; never delete),
+projects (list, create, close, reopen), calendar, reminders, WhatsApp (read). Answers carry `say`: one
+short German sentence that can be spoken as it is.
+
 Every call goes to the Jeff server on this machine with its agent token. The calling session is the
 ``session_id`` Hermes passes to the handler, never a value from the model: a session started here is the
 caller's child, and Jeff hands its answers, questions and failures back to the caller as a new message.
@@ -76,6 +81,7 @@ SCHEMAS = {
                 "title": {"type": "string", "description": "short title, German, up to 8 words"},
                 "prompt": {"type": "string", "description": "the complete, self-contained task (the sub-session does not see this conversation): goal, files, decisions, acceptance criteria"},
                 "area": {"type": "string", "description": "Bereich id from jeff_areas (e.g. 'immo'); required for runner t3"},
+                "project": {"type": "string", "description": "optional: project in that Bereich (id or name, see jeff_projects); default: this session's project"},
                 "runner": {"type": "string", "enum": ["t3", "hermes"], "description": "default t3"},
             },
             "required": ["title", "prompt"],
@@ -85,15 +91,26 @@ SCHEMAS = {
         "name": "jeff_sessions",
         "description": (
             "Without query: the sub-sessions this session started, with their state (running, waiting, replied, failed, done), "
-            "PR/branch line and last answer. With query (a word of the title, a Bereich id, or '*' for all): every Jeff session "
-            "you can send a message to (not archived), newest first, each with `own` (true = your sub-session)."
+            "PR/branch line and last answer. With query (a word of the title, a Bereich id, or '*' for all) or any filter "
+            "(area, project, state, archived): every Jeff session (not only yours), newest first, each with area, project, "
+            "state and `own` (true = your sub-session). Use it to find the id for jeff_session_project/update/action."
         ),
-        "parameters": {"type": "object", "properties": {"query": {"type": "string", "description": "optional: find any session by title word or Bereich id; '*' = all"}}},
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "query": {"type": "string", "description": "optional: find any session by title word or Bereich id; '*' = all"},
+                "area": {"type": "string", "description": "optional: only this Bereich"},
+                "project": {"type": "string", "description": "optional: only this project (id or name; with area)"},
+                "state": {"type": "string", "enum": ["running", "waiting", "replied", "failed", "done"], "description": "optional: only this state"},
+                "archived": {"type": "boolean", "description": "optional: the archived ones instead"},
+                "limit": {"type": "integer", "description": "default 40, max 100"},
+            },
+        },
     },
     "jeff_session_status": {
         "name": "jeff_session_status",
-        "description": "State, PR/branch line, open question and last answer of one sub-session this session started.",
-        "parameters": {"type": "object", "properties": {"session": {"type": "string", "description": "the sub-session id (e.g. t3-mac~…)"}}, "required": ["session"]},
+        "description": "State, Bereich, project, PR/branch line, open question and last answer of any Jeff session (yours or not; `own` says which). Read-only.",
+        "parameters": {"type": "object", "properties": {"session": {"type": "string", "description": "session id (e.g. t3-mac~…) or its exact title"}}, "required": ["session"]},
     },
     "jeff_session_send": {
         "name": "jeff_session_send",
@@ -123,6 +140,72 @@ SCHEMAS = {
             "required": ["session"],
         },
     },
+    "jeff_projects": {
+        "name": "jeff_projects",
+        "description": "Projects (Projekte) of a Bereich, or of all Bereiche: id, name, closed, number of sessions. A project is a folder in the Bereich's vault. Use the id or name in jeff_session_project, jeff_start_session(project) and jeff_sessions(project).",
+        "parameters": {"type": "object", "properties": {"area": {"type": "string", "description": "Bereich id (jeff_areas); empty = all Bereiche"}, "closed": {"type": "boolean", "description": "include closed (abgeschlossene) projects; default false"}}},
+    },
+    "jeff_project_create": {
+        "name": "jeff_project_create",
+        "description": "Create a new project in a Bereich (same as '+' in the app: a folder with a context.md, one commit in /ops). Then assign sessions with jeff_session_project.",
+        "parameters": {"type": "object", "properties": {"area": {"type": "string", "description": "Bereich id"}, "name": {"type": "string", "description": "project name as Alex says it"}}, "required": ["area", "name"]},
+    },
+    "jeff_project_close": {
+        "name": "jeff_project_close",
+        "description": "Close (abschließen) a project: it leaves the Bereich's list and the pickers; its sessions and files stay.",
+        "parameters": {"type": "object", "properties": {"area": {"type": "string"}, "project": {"type": "string", "description": "project id or name"}}, "required": ["area", "project"]},
+    },
+    "jeff_project_reopen": {
+        "name": "jeff_project_reopen",
+        "description": "Reopen a closed project.",
+        "parameters": {"type": "object", "properties": {"area": {"type": "string"}, "project": {"type": "string", "description": "project id or name"}}, "required": ["area", "project"]},
+    },
+    "jeff_session_project": {
+        "name": "jeff_session_project",
+        "description": "Assign any Jeff session to a project (zuordnen), or take it out ('' = Ohne Projekt). With area the session first moves to that Bereich. Same as the project picker in the app. Create a missing project first with jeff_project_create.",
+        "parameters": {"type": "object", "properties": {"session": {"type": "string", "description": "session id (e.g. t3-mac~…, hermes~…) or its title as Alex says it; an ambiguous title is refused with the candidates"}, "project": {"type": "string", "description": "project id or name in the session's Bereich; '' = no project"}, "area": {"type": "string", "description": "optional: move to this Bereich first"}}, "required": ["session", "project"]},
+    },
+    "jeff_session_update": {
+        "name": "jeff_session_update",
+        "description": "Change any Jeff session like Alex does from its menu: rename (title), move to another Bereich (area; '' = Jeffs eigene Liste; moving drops the project), archive or unarchive. Never deletes.",
+        "parameters": {"type": "object", "properties": {"session": {"type": "string", "description": "session id (e.g. t3-mac~…, hermes~…) or its title as Alex says it; an ambiguous title is refused with the candidates"}, "title": {"type": "string"}, "area": {"type": "string"}, "archived": {"type": "boolean"}}, "required": ["session"]},
+    },
+    "jeff_session_action": {
+        "name": "jeff_session_action",
+        "description": "close (Erledigt; refused while running/waiting unless force), reopen, stop (stop the running turn) or seen (mark as read) on any Jeff session. Sessions are never deleted. For your own sub-sessions after checking their result, jeff_session_close is the usual way.",
+        "parameters": {"type": "object", "properties": {"session": {"type": "string", "description": "session id (e.g. t3-mac~…, hermes~…) or its title as Alex says it; an ambiguous title is refused with the candidates"}, "action": {"type": "string", "enum": ["close", "reopen", "stop", "seen"]}, "note": {"type": "string", "description": "close: short reason"}, "force": {"type": "boolean", "description": "close even while running or waiting"}}, "required": ["session", "action"]},
+    },
+    "jeff_calendar": {
+        "name": "jeff_calendar",
+        "description": "Alex' calendar events (all calendars Jeff shows), from `from` (default now) for `days` days (default 1, max 31). Read-only.",
+        "parameters": {"type": "object", "properties": {"from": {"type": "string", "description": "ISO date or time, e.g. 2026-12-21"}, "days": {"type": "integer"}}},
+    },
+    "jeff_reminders": {
+        "name": "jeff_reminders",
+        "description": "Reminders Alex set on WhatsApp or Buzz messages (they come back into the Eingang when due).",
+        "parameters": {"type": "object", "properties": {}},
+    },
+    "jeff_reminder_set": {
+        "name": "jeff_reminder_set",
+        "description": "Set (or clear) a reminder on one WhatsApp or Buzz message, like 'Erinnern' in the app: at `due` (or in_minutes) it comes back into Alex' Eingang. WhatsApp: chat id and message id from jeff_whatsapp_read. A reminder without a message is not a Jeff feature: use a Hermes cron job for that.",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "source": {"type": "string", "enum": ["wa", "buzz"]},
+                "chat": {"type": "string", "description": "WhatsApp chat id, or Buzz channel id"},
+                "msg": {"type": "string", "description": "message id"},
+                "community": {"type": "string", "description": "Buzz only: community id"},
+                "root": {"type": "string", "description": "Buzz only: thread root id"},
+                "due": {"type": "string", "description": "ISO time with offset, e.g. 2026-12-21T09:00:00+01:00"},
+                "in_minutes": {"type": "integer"},
+                "clear": {"type": "boolean", "description": "remove the reminder"},
+                "where": {"type": "string", "description": "chat/channel name"},
+                "who": {"type": "string", "description": "sender"},
+                "text": {"type": "string", "description": "first words of the message"},
+            },
+            "required": ["source", "chat", "msg"],
+        },
+    },
     "jeff_whatsapp_chats": {
         "name": "jeff_whatsapp_chats",
         "description": "Find Alex' WhatsApp chats by name, number or group name (newest first). Read-only; Alex sends from Jeff himself.",
@@ -147,6 +230,7 @@ def jeff_start_session(args: dict, **kwargs) -> str:
     return _out(_call("POST", "/api/agent/sessions/start", {
         "caller": caller, "profile": _profile(), "title": args.get("title", ""), "prompt": args.get("prompt", ""),
         "area": args.get("area") or None, "runner": args.get("runner") or "t3",
+        **({"project": str(args["project"])} if args.get("project") else {}),
     }))
 
 
@@ -160,6 +244,13 @@ def jeff_sessions(args: dict, **kwargs) -> str:
         q["all"] = "1"
     elif query:
         q["q"] = query
+    for k in ("area", "project", "state"):
+        if args.get(k):
+            q[k] = str(args[k])
+    if args.get("archived") is True:
+        q["archived"] = "1"
+    if args.get("limit"):
+        q["limit"] = str(args["limit"])
     return _out(_call("GET", "/api/agent/sessions?" + urllib.parse.urlencode(q)))
 
 
@@ -198,6 +289,82 @@ def jeff_session_close(args: dict, **kwargs) -> str:
     return _out(_call("POST", f"/api/agent/sessions/{sid}/close", body))
 
 
+def _sid(args: dict) -> str:
+    return urllib.parse.quote(str(args.get("session", "")), safe="")
+
+
+def jeff_projects(args: dict, **kwargs) -> str:
+    q = {}
+    if args.get("area"):
+        q["area"] = str(args["area"])
+    if args.get("closed") is True:
+        q["closed"] = "1"
+    return _out(_call("GET", "/api/agent/projects?" + urllib.parse.urlencode(q), timeout=30))
+
+
+def jeff_project_create(args: dict, **kwargs) -> str:
+    return _out(_call("POST", "/api/agent/projects", {"area": args.get("area", ""), "name": args.get("name", "")}, timeout=60))
+
+
+def jeff_project_close(args: dict, **kwargs) -> str:
+    return _out(_call("POST", "/api/agent/projects/close", {"area": args.get("area", ""), "project": args.get("project", "")}, timeout=60))
+
+
+def jeff_project_reopen(args: dict, **kwargs) -> str:
+    return _out(_call("POST", "/api/agent/projects/reopen", {"area": args.get("area", ""), "project": args.get("project", "")}, timeout=60))
+
+
+def jeff_session_project(args: dict, **kwargs) -> str:
+    caller = _caller(kwargs)
+    if not caller:
+        return NO_SESSION
+    body = {"caller": caller, "project": str(args.get("project") or "")}
+    if args.get("area"):
+        body["area"] = str(args["area"])
+    return _out(_call("POST", f"/api/agent/sessions/{_sid(args)}/update", body, timeout=30))
+
+
+def jeff_session_update(args: dict, **kwargs) -> str:
+    caller = _caller(kwargs)
+    if not caller:
+        return NO_SESSION
+    body = {"caller": caller}
+    for k in ("title", "area"):
+        if k in args and args[k] is not None:
+            body[k] = str(args[k])
+    if isinstance(args.get("archived"), bool):
+        body["archived"] = args["archived"]
+    return _out(_call("POST", f"/api/agent/sessions/{_sid(args)}/update", body, timeout=30))
+
+
+def jeff_session_action(args: dict, **kwargs) -> str:
+    caller = _caller(kwargs)
+    if not caller:
+        return NO_SESSION
+    body = {"caller": caller, "action": args.get("action", ""), "force": args.get("force") is True}
+    if args.get("note"):
+        body["note"] = str(args["note"])
+    return _out(_call("POST", f"/api/agent/sessions/{_sid(args)}/action", body, timeout=60))
+
+
+def jeff_calendar(args: dict, **kwargs) -> str:
+    q = {"days": str(args.get("days") or 1)}
+    if args.get("from"):
+        q["from"] = str(args["from"])
+    return _out(_call("GET", "/api/agent/calendar?" + urllib.parse.urlencode(q), timeout=60))
+
+
+def jeff_reminders(args: dict, **kwargs) -> str:
+    return _out(_call("GET", "/api/agent/reminders", timeout=30))
+
+
+def jeff_reminder_set(args: dict, **kwargs) -> str:
+    body = {k: args[k] for k in ("source", "chat", "msg", "community", "root", "due", "in_minutes", "where", "who", "text") if args.get(k) not in (None, "")}
+    if args.get("clear") is True:
+        body["due"] = None
+    return _out(_call("POST", "/api/agent/reminders", body, timeout=30))
+
+
 def jeff_whatsapp_chats(args: dict, **kwargs) -> str:
     q = {"q": args.get("query") or "", "limit": str(args.get("limit") or 20)}
     return _out(_call("GET", "/api/agent/wa/chats?" + urllib.parse.urlencode(q), timeout=30))
@@ -215,6 +382,16 @@ HANDLERS = {
     "jeff_session_status": jeff_session_status,
     "jeff_session_send": jeff_session_send,
     "jeff_session_close": jeff_session_close,
+    "jeff_projects": jeff_projects,
+    "jeff_project_create": jeff_project_create,
+    "jeff_project_close": jeff_project_close,
+    "jeff_project_reopen": jeff_project_reopen,
+    "jeff_session_project": jeff_session_project,
+    "jeff_session_update": jeff_session_update,
+    "jeff_session_action": jeff_session_action,
+    "jeff_calendar": jeff_calendar,
+    "jeff_reminders": jeff_reminders,
+    "jeff_reminder_set": jeff_reminder_set,
     "jeff_whatsapp_chats": jeff_whatsapp_chats,
     "jeff_whatsapp_read": jeff_whatsapp_read,
 }

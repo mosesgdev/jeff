@@ -208,7 +208,8 @@ session (the orchestrator) starts a T3 run (the worker) with the plugin tool `je
 
 - **Who is the parent** is decided by Hermes, not the model: the plugin (`hermes-plugin/jeff`) passes the
   `session_id` Hermes hands every tool call. The plugin talks to `/api/agent/*` with the bearer token in
-  `data/agent-token` (`server/sessions/agent.ts`). An agent can only see and steer its own children.
+  `data/agent-token` (`server/sessions/agent.ts`). Follow-ups and the orchestrator close are for its own children;
+  the app-steering tools below work on every session.
 - **Results go to the parent, inside Jeff.** Each new answer, question or failure of a child is sent into
   the parent as its next message (`reportToParent`, after a short wait so T3's full last words are there).
   The orchestrator checks it against its brief and tells Alex what stands. Nothing goes to Buzz; there is
@@ -225,6 +226,17 @@ session (the orchestrator) starts a T3 run (the worker) with the plugin tool `je
   `[von Session „<caller title>“]` as a normal message (web and iOS), the target is marked running. No parent
   change and no report back. Unknown id 404, archived 409, the caller itself 400. `/relay` stays as the explicit
   route for older plugins.
+- **Die ganze App steuern** (Alex, 20 Dec): what Alex can do in the app, an agent can do with a tool, through
+  the same server functions as the app's routes. Status of any session (`GET /api/agent/sessions/:id`, `own`),
+  search with filters (`jeff_sessions`: area, project, state, archived); `jeff_session_project` and
+  `jeff_session_update` (`POST /api/agent/sessions/:id/update`: area, project, title, archived);
+  `jeff_session_action` (`…/action`: close, reopen, stop, seen; close refuses running/waiting without force);
+  `jeff_projects`, `jeff_project_create|close|reopen` (`/api/agent/projects…`); `jeff_start_session` takes
+  `project`; `jeff_calendar` (`/api/agent/calendar`); `jeff_reminders`, `jeff_reminder_set` (on a WhatsApp/Buzz
+  message, like "Erinnern"). Sessions and projects may be named as spoken (ids, names, unique parts; ambiguous
+  409 with the candidates). Never delete: there is no delete tool. Every answer carries `say`, one short German
+  sentence. GPT Live (web and iOS) hands everything to a Hermes session, so it has the same tools; its
+  instructions (`server/voice`) tell it to delegate app steering and confirm briefly.
 - **Eingang:** a child's answers and failures don't make cards (they belong to the orchestrator). A
   decision a child waits for does, because that is Alex's.
 - **UI:** children sit indented under their parent in the Bereich; the session view shows "Gestartet von"

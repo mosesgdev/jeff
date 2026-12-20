@@ -90,10 +90,12 @@ test("send to a session the caller did not start: a message with the header, no 
   assert.equal((await call("POST", `/api/agent/sessions/${id("t3-mac~nope")}/send`, { caller: "orch", text: "x" })).status, 404);
 });
 
-test("status and close of a session the caller did not start stay 403", async () => {
+test("status of any session is readable (own: false); the orchestrator close of one it did not start stays 403", async () => {
   sent.length = 0;
   for (const target of ["t3-mac~foreign", "t3-mac~theirs"]) {
-    assert.equal((await call("GET", `/api/agent/sessions/${id(target)}?caller=orch`)).status, 403);
+    const st = await call("GET", `/api/agent/sessions/${id(target)}?caller=orch`);
+    assert.equal(st.status, 200);
+    assert.equal(st.body.own, false);
     assert.equal((await call("POST", `/api/agent/sessions/${id(target)}/close`, { caller: "orch", force: true })).status, 403);
   }
   assert.equal(sent.length, 0);
