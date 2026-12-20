@@ -241,6 +241,17 @@ session (the orchestrator) starts a T3 run (the worker) with the plugin tool `je
   fenced with a random tag and marked untrusted, Alex's note stays outside it, and the picture goes as a real
   attachment (Hermes inline, T3 uploaded to its Mac like any file). Composers without attachments send the
   text and say the picture did not go along. `pnpm test:app` runs `app/test/annotate.e2e.cjs` in Electron.
+- **Device sizes** (device icon in the pane's toolbar, native menu, ⌃1–⌃4; idea from Gui's Viewports): Desktop
+  fills the pane; Laptop 1440×900, Tablet 820×1180 and Mobil 390×844 render at exactly that CSS size. `app/browser.cjs`
+  emulates the device through the tab's own DevTools protocol client (`Emulation.setDeviceMetricsOverride` with
+  `scale`, touch for Tablet and Mobil, an iPhone user agent for Mobil); the page lays out at device size and Chromium
+  maps input back, so annotate and agent steps work in CSS px unchanged. `web/src/lib/viewport.ts` fits the device
+  into the stage (centred under a label like "Mobil 390×844 · 62 %", never above 100 %) and converts pick rects to
+  stage coordinates (tests in `viewport.test.ts`). Screenshots of an emulated tab (annotate crop and still, agent
+  `shot`) come from `Page.captureScreenshot` with a document clip: `capturePage(rect)` cuts wrong under emulation.
+  While annotate is on, mouse stays mouse (hover). The choice is kept per session (`jeff-pane:<sid>`.vp); "Im Browser
+  öffnen" resets it and detaches the debugger, so the Browser page never sees emulation. A pick names the device
+  ("Gerätegröße: Mobil 390×844") in its source line and page data.
 - **Terminal pane**: xterm.js in the page, a WebSocket `/api/term?session=<id>` on the Jeff server (app
   origin only, like `/api/gw`). A shell is a login shell on a pty (`server/term/shell.py`, python3 `pty`, no
   native Node module) with a clean environment (never the server's keys). Hermes sessions get a shell on

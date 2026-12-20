@@ -66,6 +66,9 @@ if (origin && location.origin === origin) {
       /** Annotate mode in a tab: picks arrive at onAnnotate({ tab, on, pick? }). */
       annotate: (id, on) => ipcRenderer.invoke("browser:annotate", Number(id), !!on),
       onAnnotate: on("browser:annotate"),
+      /** Device size of a tab ({ name, scale } or null = normal); the menu is native (resolves with the choice). */
+      device: (id, d) => ipcRenderer.invoke("browser:device", Number(id), d && typeof d === "object" ? { name: String(d.name), scale: Number(d.scale) } : null),
+      deviceMenu: (current, at) => ipcRenderer.invoke("browser:deviceMenu", String(current ?? ""), at ? { x: Number(at.x), y: Number(at.y) } : null),
       onState: on("browser:state"),
       onNotice: on("browser:notice"),
     },
