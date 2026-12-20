@@ -153,7 +153,7 @@ struct BtwSheet: View {
   @ViewBuilder private func hermes(_ s: Session) -> some View {
     let fork = fromFork(lines ?? [], s.forkQuestion)
     let shown = fork.lines
-    Transcript(lines: shown, working: busy || s.state == .running || fork.pending, waiting: s.state == .waiting ? s : nil, error: error, activity: store.activity[s.id], sessionId: s.id, after: { i, text in
+    Transcript(lines: shown, working: busy || s.state == .running || fork.pending, waiting: s.state == .waiting ? s : nil, error: error, activity: store.activity[s.id], sessionId: s.id, runnable: false, after: { i, text in
       // Kopieren under every answer; the one pair only under the last answer, once it is finished.
       AnyView(VStack(alignment: .leading, spacing: 8) {
         CopyAnswer(text: text)

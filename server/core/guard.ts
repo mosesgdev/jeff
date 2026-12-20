@@ -15,6 +15,11 @@ const LOOPBACK = /^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/;
 export const appOrigins = (port: number) =>
   new Set([`http://localhost:${port}`, `http://127.0.0.1:${port}`, "http://localhost:5173", "http://127.0.0.1:5173"]);
 
+/** The terminal socket (/api/term): a browser must come from the app page. Browsers always send an Origin on a
+ *  WebSocket handshake, so a missing one is a native client (the iPhone app), which `refuse` still holds to
+ *  loopback or the tailnet door with the owner's login and a paired device token. */
+export const termOriginOk = (origin: string | undefined, port: number) => origin === undefined || appOrigins(port).has(origin);
+
 /** null = allowed, otherwise the reason. */
 export function refuse(req: IncomingMessage, port: number): string | null {
   if (viaTailnet(req)) {

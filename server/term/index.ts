@@ -15,7 +15,7 @@ import { join } from "node:path";
 import type { Duplex } from "node:stream";
 import { WebSocketServer } from "ws";
 import { config } from "../core/config.ts";
-import { appOrigins, refuse } from "../core/guard.ts";
+import { refuse, termOriginOk } from "../core/guard.ts";
 import { HttpError, route } from "../core/http.ts";
 import { stateDb, vaultOf } from "../context/index.ts";
 import { DEFAULT_PROFILE } from "../hermes/runtime.ts";
@@ -138,8 +138,9 @@ export function attachTerminal(server: Server, port: number) {
     const url = new URL(req.url ?? "/", "http://x");
     if (url.pathname !== "/api/term") return;
     const deny = (code: string) => (socket.write(`HTTP/1.1 ${code}\r\n\r\n`), socket.destroy());
-    // A shell is the most powerful thing Jeff hands out: only the app page, never a foreign origin.
-    if (!appOrigins(port).has(req.headers.origin ?? "") || refuse(req, port)) return deny("403 Forbidden");
+    // A shell is the most powerful thing Jeff hands out: only the app page (or the iPhone app, no Origin), never a
+    // foreign origin.
+    if (!termOriginOk(req.headers.origin, port) || refuse(req, port)) return deny("403 Forbidden");
     let t: Target;
     try {
       t = await targetOf(url.searchParams);

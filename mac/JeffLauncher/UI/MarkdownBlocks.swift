@@ -65,7 +65,7 @@ struct MarkdownBlocks: View {
         .font(M.meta).foregroundStyle(M.ink2)
         .padding(.horizontal, 8).padding(.vertical, 4)
         .background(M.field, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
-    case .code(let s):
+    case .code(let s, _):
       ScrollView(.horizontal, showsIndicators: false) {
         Text(s).font(.system(size: 12, design: .monospaced)).foregroundStyle(M.ink).padding(10)
       }

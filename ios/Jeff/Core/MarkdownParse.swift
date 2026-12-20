@@ -4,7 +4,9 @@ import Foundation
 
 enum MarkdownParse {
   enum Block {
-    case para(String), heading(String, Int), list([ListItem]), quote(String), code(String), table([[String]])
+    case para(String), heading(String, Int), list([ListItem]), quote(String), table([[String]])
+    /// A fenced block and its language (```bash → "bash", "" without one).
+    case code(String, lang: String)
     /// `MEDIA:/abs/path`: a file Hermes made (Hermes' convention, like the web's Rich.tsx). Never shown as text.
     case media(String)
   }
@@ -101,6 +103,7 @@ enum MarkdownParse {
         flush()
         let mark = t.first!
         let n = t.prefix { $0 == mark }.count
+        let lang = t.dropFirst(n).trimmingCharacters(in: .whitespaces).split(separator: " ").first.map(String.init) ?? ""
         var code: [String] = []
         i += 1
         while i < lines.count {
@@ -108,7 +111,7 @@ enum MarkdownParse {
           if c.prefix(while: { $0 == mark }).count >= n, c.allSatisfy({ $0 == mark }) { break }
           code.append(lines[i]); i += 1
         }
-        out.append(.code(code.joined(separator: "\n")))
+        out.append(.code(code.joined(separator: "\n"), lang: lang))
       } else if isRow(t), i + 1 < lines.count, isRow(lines[i + 1]), isRule(lines[i + 1]) {
         flush()
         var rows = [cells(t)]

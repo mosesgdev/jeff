@@ -77,11 +77,8 @@ struct MarkdownText: View {
         .overlay(alignment: .leading) { Rectangle().fill(T.ink3.opacity(0.4)).frame(width: 2) }
     case .media(let path):
       MediaFile(path: path)
-    case .code(let s):
-      ScrollView(.horizontal, showsIndicators: false) {
-        Text(s).font(.system(size: 13, design: .monospaced)).foregroundStyle(T.ink).selectable(selectable).padding(10)
-      }
-      .background(T.field, in: RoundedRectangle(cornerRadius: 10))
+    case .code(let s, let lang):
+      CodeBlock(text: s, lang: lang, selectable: selectable)
     case .table(let rows):
       ScrollView(.horizontal, showsIndicators: false) {
         Grid(alignment: .leading, horizontalSpacing: 14, verticalSpacing: 8) {
@@ -109,6 +106,8 @@ extension EnvironmentValues {
   @Entry var mediaSession: String? = nil
   /// A T3 session whose transcript is shown: its files come from its machine (/api/sessions/<id>/file).
   @Entry var mediaT3: String? = nil
+  /// The session (Jeff id) whose answer is shown: shell blocks get "Ausführen" in its terminal (Views/TermSheet.swift).
+  @Entry var termSession: String? = nil
 }
 
 extension View {

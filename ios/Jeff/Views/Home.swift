@@ -471,6 +471,8 @@ struct Transcript<Empty: View>: View {
   var activity: String? = nil
   /// The session shown (Hermes), so files its answers name outside Hermes' cache load (MediaFile).
   var sessionId: String? = nil
+  /// Shell blocks get "Ausführen" in the session's terminal (not in a side question, like the web).
+  var runnable = true
   /// Under each of Jeff's answers (a side question's Übernehmen / Verwerfen): the index of its last line and its text.
   var after: ((Int, String) -> AnyView)? = nil
   @ViewBuilder var empty: () -> Empty
@@ -478,7 +480,7 @@ struct Transcript<Empty: View>: View {
   /// Alex's lines one by one; Jeff's consecutive lines as one card.
   private var turns: [(id: String, me: ChatLine?, jeff: [ChatLine])] {
     var out: [(id: String, me: ChatLine?, jeff: [ChatLine])] = []
-    for l in lines {
+    for l in lines + (runnable ? ShellMock.lines : []) {
       if l.role == .me { out.append((l.id, l, [])) }
       // A command's answer stands on its own line; Jeff's prose never joins it.
       else if l.role != .note, let last = out.last, last.me == nil, last.jeff.first?.role != .note { out[out.count - 1].jeff.append(l) }
@@ -500,6 +502,7 @@ struct Transcript<Empty: View>: View {
                 ForEach(t.jeff) { l in MarkdownText(text: l.text) }
               }
               .environment(\.mediaSession, sessionId)
+              .environment(\.termSession, runnable ? sessionId : nil)
               if let after, let last = t.jeff.last, let i = lines.firstIndex(where: { $0.id == last.id }) {
                 after(i, t.jeff.map(\.text).joined(separator: "\n\n"))
               }
@@ -656,4 +659,18 @@ extension Notification.Name {
   static let jeffAsk = Notification.Name("jeffAsk")
   /// A side question's answer for its session's composer (object: [session id, quote]).
   static let jeffBtwTake = Notification.Name("jeffBtwTake")
+}
+
+/// Debug builds only: `defaults write dev.mosesgdev.jeff JeffMockShell -bool YES` adds an answer with a bash, a json
+/// and a ts block to every session's transcript, to check "Ausführen" (only on the bash block) and its sheet.
+enum ShellMock {
+  static let text = "So prüfst du es:\n\n```bash\necho hallo && pwd\n```\n\n```json\n{ \"ok\": true }\n```\n\n```ts\nconst x = 1;\n```"
+  static var on: Bool {
+    #if DEBUG
+    UserDefaults.standard.bool(forKey: "JeffMockShell")
+    #else
+    false
+    #endif
+  }
+  static var lines: [ChatLine] { on ? [ChatLine(id: "mock-shell", role: .jeff, text: text)] : [] }
 }

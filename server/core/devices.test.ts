@@ -11,7 +11,7 @@ process.env.JEFF_CONFIG = join(dir, "jeff.json");
 process.env.JEFF_DATA = dir;
 
 const { newCode, pair, _reset } = await import("./devices.ts");
-const { refuse } = await import("./guard.ts");
+const { refuse, termOriginOk } = await import("./guard.ts");
 
 const req = (headers: Record<string, string>, url = "/api/eingang", method = "GET", remote = "127.0.0.1") =>
   ({ headers, url, method, socket: { remoteAddress: remote } }) as unknown as IncomingMessage;
@@ -48,4 +48,13 @@ test("five wrong codes burn the code", () => {
   const wrong = code === "123456" ? "654321" : "123456";
   for (let i = 0; i < 5; i++) assert.throws(() => pair(wrong, "x"));
   assert.throws(() => pair(code, "x"), /Kein gültiger/);
+});
+
+test("terminal socket: the app page or a native client without Origin, never a foreign page", () => {
+  assert.equal(termOriginOk("http://127.0.0.1:4410", 4410), true);
+  assert.equal(termOriginOk(undefined, 4410), true);
+  assert.equal(termOriginOk("https://evil.example", 4410), false);
+  assert.equal(termOriginOk("", 4410), false);
+  // Without Origin the door itself still decides: a tailnet request without a paired device stays out.
+  assert.equal(refuse(req(tn, "/api/term?session=x"), 4410), "device");
 });
