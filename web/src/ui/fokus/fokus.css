@@ -205,7 +205,7 @@
   color: var(--ink);
 }
 .rd .rd-fsbtn:active {
-  scale: 0.96;
+  scale: var(--press);
 }
 .rd .rd-fsbtn.rd-fsub {
   margin-left: 27px;

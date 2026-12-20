@@ -13,7 +13,7 @@ export colors = tokens {
   ink: #1c1c1c,
   ink90: #333333,
   ink2: #666666,
-  ink3: #8c8c8c,
+  ink3: #767676,
   ink4: #a3a3a3,
   railink: #7a7a7a,
   hair: #00000014,

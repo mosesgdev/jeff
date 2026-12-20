@@ -126,6 +126,7 @@ struct BtwSheet: View {
         Button { dismiss() } label: {
           Image(systemName: "xmark").font(.system(size: 14, weight: .semibold)).foregroundStyle(T.ink2)
             .frame(width: 32, height: 32).background(T.chip, in: Circle())
+            .padding(6).contentShape(Rectangle()).padding(-6)
         }
         .accessibilityLabel("Nebenfrage schließen")
       }

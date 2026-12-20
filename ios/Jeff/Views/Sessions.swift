@@ -541,7 +541,7 @@ struct SlashMenu: View {
                 .layoutPriority(1)
               Text(c.desc).font(T.meta).foregroundStyle(T.ink2).lineLimit(1).truncationMode(.tail)
               Spacer(minLength: 0)
-              if c.skill == true { Text("Skill").font(.caption2).foregroundStyle(T.ink4) }
+              if c.skill == true { Text("Skill").font(.caption2).foregroundStyle(T.ink3) }
             }
             .padding(.horizontal, 12)
             .frame(height: rowHeight)

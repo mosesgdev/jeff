@@ -98,7 +98,7 @@ struct MailListRow: View {
           Spacer(minLength: 6)
           if thread.has_attach == 1 { Image(systemName: "paperclip").font(.system(size: 12)).foregroundStyle(T.ink2) }
           if thread.starred == 1 { Image(systemName: "star.fill").font(.system(size: 12)).foregroundStyle(T.ink2) }
-          Text(shortTime(thread.date)).font(T.meta).foregroundStyle(T.ink2)
+          Text(shortTime(thread.date)).font(T.meta).monospacedDigit().foregroundStyle(T.ink2)
         }
         Text(thread.subject.isEmpty ? "(ohne Betreff)" : thread.subject)
           .font(.subheadline.weight(unread ? .semibold : .regular)).foregroundStyle(unread ? T.ink : T.read).lineLimit(1)
@@ -243,7 +243,7 @@ struct MessageCard: View {
             HStack {
               Text(message.is_me == 1 ? "Du" : message.sender).font(.body.weight(.semibold)).foregroundStyle(T.ink).lineLimit(1)
               Spacer()
-              Text(shortTime(message.date)).font(T.micro).foregroundStyle(T.ink3)
+              Text(shortTime(message.date)).font(T.micro).monospacedDigit().foregroundStyle(T.ink3)
             }
             if !open { Text(oneLine(clean(message.body_text ?? ""), 120)).font(T.meta).foregroundStyle(T.ink2).lineLimit(1) }
             else if let a = message.from_addr, message.is_me != 1 { Text(a).font(.system(size: 12)).foregroundStyle(T.ink3).lineLimit(1) }

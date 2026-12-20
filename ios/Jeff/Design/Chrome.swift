@@ -535,6 +535,10 @@ struct PillButtonStyle: ButtonStyle {
       .padding(.horizontal, 16).frame(minHeight: 36)
       .background(primary ? T.ink : T.chip, in: Capsule())
       .opacity(configuration.isPressed ? 0.7 : 1)
+      .scaleEffect(configuration.isPressed ? 0.96 : 1)
+      .animation(.snappy(duration: 0.15), value: configuration.isPressed)
+      // 44pt to tap, 36pt to see: the extra height is hit area only and takes no room in the layout
+      .padding(.vertical, 4).contentShape(Rectangle()).padding(.vertical, -4)
   }
 }
 

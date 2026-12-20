@@ -86,7 +86,7 @@ body.shell-mac .rd .rd-ses-h :is(button, a, input) {
   color: var(--ink);
 }
 .rd .rd-back:active {
-  scale: 0.96;
+  scale: var(--press);
 }
 .rd .rd-ochip {
   height: 26px;
@@ -118,7 +118,7 @@ body.shell-mac .rd .rd-ses-h :is(button, a, input) {
   box-shadow: var(--sbh);
 }
 .rd .rd-ochip:active {
-  scale: 0.96;
+  scale: var(--press);
 }
 .rd .rd-ses-b {
   flex: 1;
@@ -670,7 +670,7 @@ body.shell-mac .rd .rd-ses-h :is(button, a, input) {
   flex: none;
   font-size: 11px;
   font-weight: 400;
-  color: var(--ink4);
+  color: var(--ink3);
 }
 /* the chevron's slot stays when there is nothing to open, so every count in the column shares one edge */
 .rd .rd-sc-chev {
@@ -858,6 +858,7 @@ body.shell-mac .rd .rd-ses-h :is(button, a, input) {
   display: flex;
   align-items: center;
   gap: 2px;
+  --hit-x: -1px;
 }
 .rd .kal-err {
   font-size: var(--t-meta);
@@ -1290,7 +1291,7 @@ body.shell-mac .rd .rd-ses-h :is(button, a, input) {
   white-space: nowrap;
 }
 .rd .rd-hpick:active {
-  scale: 0.96;
+  scale: var(--press);
 }
 .rd .rd-hpick:hover {
   background: var(--hover);
@@ -2126,7 +2127,7 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
   background: var(--hover);
 }
 .rd button.rd-pg-name:active {
-  scale: 0.98;
+  scale: var(--press);
 }
 .rd .rd-pg-name.static {
   color: var(--ink);
@@ -2465,7 +2466,7 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
   inset: -11px; /* 18px ring → 40px hit area */
 }
 .rd .rd-mt-check:active {
-  scale: 0.96;
+  scale: var(--press);
 }
 .rd .rd-mt-pr.mine .rd-mt-check {
   box-shadow: inset 0 0 0 1.5px var(--blue);
@@ -3642,9 +3643,13 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
   opacity: 0;
   transition: opacity var(--d1) var(--ease), background-color var(--d1) var(--ease);
 }
+.rd .st-act:not(:focus-visible) {
+  pointer-events: none;
+}
 .rd :is(.st-row, .st-ah, .st-ph):hover > .st-act,
 .rd .st-act:focus-visible {
   opacity: 1;
+  pointer-events: auto;
 }
 .rd .st-act:hover {
   background: var(--hover);
@@ -3747,13 +3752,14 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
   transition-timing-function: var(--ease);
 }
 .rd :is(.st-act, .st-new, .st-fold):active {
-  scale: 0.96;
+  scale: var(--press);
 }
-/* hit area 40px wide without growing the row; never past the row's own height */
+/* hit area taller than the button, never past the row's own height; it grows only to the right, into the row's
+   padding, so it never takes clicks from the row's main button on its left */
 .rd :is(.st-act, .st-new, .st-fold)::after {
   content: "";
   position: absolute;
-  inset: -3px -8px;
+  inset: -3px -8px -3px 0;
 }
 /* a status change cross-fades its glyph (scale 0.25 → 1, blur 4px → 0), never on the first paint */
 .rd .st[data-ready] .st-g > * {
@@ -3856,8 +3862,11 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
 .rd :is(.bd-row, .bd-kid):hover {
   background: var(--hover);
 }
-.rd :is(.bd-row, .bd-kid, .bd-tile, .bd-chip, .bd-more):active {
-  scale: 0.99;
+.rd :is(.bd-row, .bd-kid, .bd-tile):active {
+  scale: var(--press-lg);
+}
+.rd :is(.bd-chip, .bd-more):active {
+  scale: var(--press);
 }
 .rd :is(.bd-row, .bd-kid, .bd-tile, .bd-chip, .bd-more):focus-visible {
   outline: 2px solid var(--focus);
@@ -4083,4 +4092,12 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
 }
 .rd .rd-ses-hi > :is(.rd-btn, button):not(.rd-back) {
   flex: none;
+}
+
+/* Polish (make-interfaces-feel-better, 20 Dec) */
+/* The chat fades out over 24px above the composer instead of running under its edge (the head marks a scrolled
+   chat with its own hairline, no mask at the top). */
+.rd .rd-ses-c > .rd-scr {
+  -webkit-mask-image: linear-gradient(to top, transparent 0, #000 24px);
+  mask-image: linear-gradient(to top, transparent 0, #000 24px);
 }

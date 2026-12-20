@@ -147,3 +147,30 @@ body.rd-on {
 .rd .mo-wb .wimg {
   max-width: min(320px, 100%);
 }
+
+/* Under a fixed head (a list's title and search, a mail's toolbar, the side column's top) the content fades out over
+   12px instead of being cut at a hard line, and only once it has scrolled: at the top there is no fade. Driven by the
+   scroller's own scroll position (no JS); a scroller without overflow has no timeline and shows no fade. Not on
+   scrollers with sticky children (.mo-msgs day labels, .rd-inb-l), with a fade of their own, or on a floating card
+   (a mask would cut its shadow): the side column only where it is a plain area of the session's sheet. */
+@property --scroll-fade {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+@keyframes rd-scroll-fade {
+  from {
+    --scroll-fade: 0px;
+  }
+  to {
+    --scroll-fade: 12px;
+  }
+}
+.rd :is(.mo-scroll, .mo-mailbody, .rd-bscroll:not(.nl-scroll)),
+.rd .rd-ses-b > .rd-side.rd-side {
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 var(--scroll-fade), #000 100%);
+  mask-image: linear-gradient(to bottom, transparent 0, #000 var(--scroll-fade), #000 100%);
+  animation: rd-scroll-fade linear both;
+  animation-timeline: scroll(self);
+  animation-range: 0 24px;
+}

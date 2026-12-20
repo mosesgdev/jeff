@@ -150,6 +150,7 @@ struct TermSheet: View {
         Button(action: sendLine) {
           Image(systemName: "arrow.up").font(.system(size: 14, weight: .semibold)).foregroundStyle(T.onInk)
             .frame(width: 32, height: 32).background(line.isEmpty ? T.ink4 : T.ink, in: Circle())
+            .padding(6).contentShape(Rectangle()).padding(-6)
         }
         .buttonStyle(.plain)
         .disabled(line.isEmpty)

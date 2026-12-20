@@ -34,7 +34,8 @@ enum T {
   static let field = chip
   static let ink = Color.dyn("#000000", "#ffffff")
   static let ink2 = Color.dyn("#6c6c70", "#8e8e93")
-  static let ink3 = Color.dyn("#8e8e93", "#8e8e93")
+  /// Quiet text: 4.7:1 on white (was #8e8e93, 3.3:1); dark keeps #8e8e93 (6.4:1 on black).
+  static let ink3 = Color.dyn("#737378", "#8e8e93")
   static let ink4 = Color.dyn("#aeaeb2", "#48484a")
   /// A list row that is read / quiet (an unread one is ink, semibold).
   static let read = Color.dyn("#3c3c43", "#c7c7cc")

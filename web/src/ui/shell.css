@@ -237,7 +237,7 @@ body.shell-mac .rd .rd-rail .rd-rpill::after {
   background: var(--soft);
 }
 .rd .rd-ri:active {
-  scale: 0.96;
+  scale: var(--press);
 }
 .rd .rd-ri > .rd-ico {
   opacity: 0.6;
@@ -395,7 +395,7 @@ body.shell-mac .rd .rd-rail .rd-rpill::after {
   inset: -6px;
 }
 .rd button.rd-me:active {
-  scale: 0.96;
+  scale: var(--press);
 }
 .rd .rd-ubtn {
   display: flex;
@@ -431,7 +431,7 @@ body.shell-mac .rd .rd-rail .rd-rpill::after {
   scale: 1.03;
 }
 .rd .rd-jhead:active .rd-jav {
-  scale: 0.98;
+  scale: var(--press);
 }
 .rd .rd-jlab {
   display: inline-flex;
@@ -655,7 +655,7 @@ body.shell-mac .rd .rd-rail .rd-rpill::after {
   inset: -2px;
 }
 .rd .rd-apt:active {
-  scale: 0.96;
+  scale: var(--press);
 }
 .rd .rd-apt.on {
   box-shadow:
@@ -803,7 +803,7 @@ body.shell-mac .rd .rd-rail .rd-rpill::after {
     0 0 0 3.5px var(--ink);
 }
 .rd .rd-swb:active {
-  scale: 0.96;
+  scale: var(--press);
 }
 .rd .rd-sheet .rd-qlink {
   white-space: nowrap;
@@ -834,7 +834,7 @@ body.shell-mac .rd .rd-rail .rd-rpill::after {
   box-shadow: inset 0 0 0 1px var(--ink3);
 }
 .rd .rd-bslogo:active {
-  scale: 0.96;
+  scale: var(--press);
 }
 .rd .rd-bslogo:focus-visible {
   outline: 2px solid var(--ink);
@@ -1117,7 +1117,7 @@ body.shell-mac .rd .rd-rail .rd-rpill::after {
   background: var(--sel);
 }
 .rd :is(.tb-b, .tb-ib, .tb-search):active {
-  scale: 0.96;
+  scale: var(--press);
 }
 .rd :is(.tb-b, .tb-ib, .tb-search):focus-visible {
   outline: 2px solid var(--focus);

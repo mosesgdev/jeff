@@ -139,6 +139,7 @@
   flex: none;
 }
 .rd .mo-n {
+  font-family: var(--f-mono); /* a count, like the time beside it */
   font-size: 11px;
   color: var(--ink3);
   flex: none;
@@ -151,12 +152,15 @@
   position: absolute;
   right: 4px;
   opacity: 0;
+  pointer-events: none;
+  --hit-x: 0px;
   background: var(--stage);
   transition: opacity var(--d1) ease-out;
 }
 .rd .mo-ch:hover .mo-pin,
 .rd .mo-pin:focus-visible {
   opacity: 1;
+  pointer-events: auto;
 }
 .rd .mo-pin.on {
   color: var(--ink);
@@ -234,6 +238,7 @@
 }
 .rd .mo-rh.mail {
   gap: 4px;
+  --hit-x: -2px;
   padding-bottom: 8px;
   max-width: 760px; /* one column: header, mail and composer share the same edges */
 }
@@ -335,7 +340,7 @@
   color: var(--ink);
 }
 .rd .mo-head .mo-t {
-  color: var(--ink4);
+  color: var(--ink3);
 }
 .rd .mo-text {
   color: var(--ink2);
@@ -473,7 +478,7 @@ body.rd-on .rd .mo-text .buzzpill.mention.me {
   background: var(--hover);
 }
 .rd .mo-rc:active {
-  scale: 0.96;
+  scale: var(--press);
 }
 .rd .mo-rc.mine {
   box-shadow: 0 0 0 1px var(--ink4);
@@ -535,7 +540,7 @@ body.rd-on .rd .mo-text .buzzpill.mention.me {
   background: var(--hover);
 }
 .rd .mo-q:active {
-  scale: 0.96;
+  scale: var(--press);
 }
 
 /* popovers */
@@ -824,6 +829,7 @@ body.rd-on .rd .mo-text .buzzpill.mention.me {
 
 .rd .mo-filt {
   gap: 2px;
+  --hit-x: -1px;
   margin: -4px 4px 6px;
 }
 /* Mail: Jeff's summary above the thread, the Bereich tag, the composer. */
@@ -1043,6 +1049,7 @@ body.rd-on .rd .mo-text .buzzpill.mention.me {
   display: flex;
   align-items: center;
   gap: 2px;
+  --hit-x: -1px;
   padding: 5px;
 }
 .rd .mo-dfake {

@@ -96,6 +96,7 @@
   display: flex;
   align-items: baseline;
   gap: 8px;
+  min-width: 0;
   font-size: var(--t-meta);
   color: var(--ink3);
   font-variant-numeric: tabular-nums;
@@ -111,8 +112,12 @@
   display: inline-block;
   font-size: var(--t-body, 15px);
   color: var(--ink2);
-  /* one line, so the moving copy always lies exactly over the word */
+  /* one line, so the moving copy always lies exactly over the word; a long command ends in … at the column's edge */
   white-space: nowrap;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
   animation: rd-fadein 0.25s ease-out;
 }
 .rd .rd-shim-w {
@@ -807,7 +812,7 @@
   background: var(--hover);
 }
 .rd .rd-seschip:active {
-  scale: 0.96;
+  scale: var(--press);
 }
 .rd .rd-achip button::before {
   content: "";
@@ -845,4 +850,17 @@
 }
 .rd .rd-cmdnote.bad .rd-cmdnote-t {
   color: var(--red);
+}
+
+/* Polish (make-interfaces-feel-better, 20 Dec) */
+/* the working line: time and steps never shrink; only the activity word gives way */
+.rd .rd-working > .rd-i3 {
+  flex: none;
+  white-space: nowrap;
+}
+/* the jump-to-newest button sits in the chat's bottom fade (views.css), with a ring of the stage around it, so it
+   never lies on legible text */
+.rd .rd-jump-a > button {
+  bottom: 6px;
+  box-shadow: 0 0 0 4px var(--stage), var(--sbh);
 }
