@@ -2,7 +2,7 @@
 // page's own gateway connection (lib/hermes.ts): the transcript streams, tool steps fold, questions and
 // approvals are answered in place, text mid-turn steers. A T3 Code session streams its transcript from the
 // MacBook (lib/t3.ts) in the same shape; its side column shows the work: machine, worktree, changes, PR.
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { get, shell } from "../../lib/api.ts";
 import { attach, fresh, INLINE_BYTES, readFile, upload } from "../../lib/attach.ts";
 import { sizeLabel } from "../../lib/fileref.ts";
@@ -150,6 +150,42 @@ function UserText({ text, pics, fileSrc }: { text: string; pics?: Map<string, st
     </>
   );
 }
+
+/** One of Alex's messages (pictures, files, text, steer state); memoized, it renders again only when it changes. */
+const UserLine = memo(function UserLine({ n, m, hermes, t3, title, mediaSrc }: { n: number; m: ChatMsg; hermes: boolean; t3: boolean; title: string; mediaSrc: (src: string, download?: boolean) => string }) {
+  // Pictures of picks (Hermes): the last ones of the message's pictures, in the order of its quotes; they show
+  // in their quotes, not again above the message.
+  const picNames = hermes ? imagesIn(m.text) : [];
+  const own = picNames.length && (m.images?.length ?? 0) >= picNames.length ? m.images!.slice(-picNames.length) : [];
+  const pics = new Map(own.map((src, k) => [picNames[k], src] as const));
+  const images = own.length ? m.images!.slice(0, -own.length) : m.images;
+  return (
+    <ChatItem messageId={String(n)} className="rd-col" style={{ gap: 4, alignItems: "flex-end" }}>
+      {(images?.length || m.files?.length) ? (
+        <div className="rd-uatt">
+          {images?.map((src, k) => <ZoomImg key={k} src={src} className="rd-uimg" />)}
+          {m.files?.map((f, k) =>
+            f.url ? (
+              <a key={"f" + k} className="rd-fchip" href={f.url} target="_blank" rel="noreferrer" title={`${f.name} öffnen`}>
+                <Icon name="files" size={13} />
+                <span className="rd-fname">{f.name}</span>
+                {f.size ? <span className="rd-fsize">{sizeLabel(f.size)}</span> : null}
+              </a>
+            ) : (
+              <span key={"f" + k} className="rd-fchip">
+                <Icon name="files" size={13} />
+                <span className="rd-fname">{f.name}</span>
+                {f.size ? <span className="rd-fsize">{sizeLabel(f.size)}</span> : null}
+              </span>
+            ),
+          )}
+        </div>
+      ) : null}
+      {m.text && <div className="rd-up" data-quote={`Du · ${title}`}><UserText text={m.text} pics={pics} fileSrc={t3 ? (p: string) => mediaSrc(p) : undefined} /></div>}
+      {m.steer && <SteerTag state={m.steer} />}
+    </ChatItem>
+  );
+});
 
 /** The way back sits left in the header, always (DESIGN.md, "Navigation"). `onClose`: the session sits in a
  *  thread pane (beside its Bereich, in Buzz), so going back closes it and shows `backTo` (default: its Bereich).
@@ -364,77 +400,56 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
   const who = peek ? "Subagent" : t3 ? "T3 Code" : agent;
   // Jeff's (or T3's) last answer ends with a question and options: those become a choice card.
   const lastMsg = msgs[msgs.length - 1];
-  const lastAsk = lastMsg?.role === "assistant" && !peek && !running && !waiting && !t3s?.question ? choicesIn(lastMsg.text) : null;
-  const lines = msgs.map((m, n) => {
-    if (m.role === "note" && m.cmd)
-      return (
-        <ChatItem key={n} messageId={String(n)} className={"rd-cmdnote" + (m.bad ? " bad" : "") + (m.pending ? " pending" : "")} role="status">
-          <span className="rd-cmdnote-c">{m.cmd}</span>
-          <span className="rd-cmdnote-t">{m.pending ? "läuft …" : m.text}</span>
-        </ChatItem>
-      );
-    if (m.role === "note") return <ChatItem key={n} messageId={String(n)} className={"rd-note" + (m.bad ? " bad" : "")}>{m.text}</ChatItem>;
-    if (m.role === "user") {
-      // Pictures of picks (Hermes): the last ones of the message's pictures, in the order of its quotes; they show
-      // in their quotes, not again above the message.
-      const picNames = hermes ? imagesIn(m.text) : [];
-      const own = picNames.length && (m.images?.length ?? 0) >= picNames.length ? m.images!.slice(-picNames.length) : [];
-      const pics = new Map(own.map((src, k) => [picNames[k], src] as const));
-      const images = own.length ? m.images!.slice(0, -own.length) : m.images;
-      return (
-        <ChatItem key={n} messageId={String(n)} className="rd-col" style={{ gap: 4, alignItems: "flex-end" }}>
-          {(images?.length || m.files?.length) ? (
-            <div className="rd-uatt">
-              {images?.map((src, k) => <ZoomImg key={k} src={src} className="rd-uimg" />)}
-              {m.files?.map((f, k) =>
-                f.url ? (
-                  <a key={"f" + k} className="rd-fchip" href={f.url} target="_blank" rel="noreferrer" title={`${f.name} öffnen`}>
-                    <Icon name="files" size={13} />
-                    <span className="rd-fname">{f.name}</span>
-                    {f.size ? <span className="rd-fsize">{sizeLabel(f.size)}</span> : null}
-                  </a>
-                ) : (
-                  <span key={"f" + k} className="rd-fchip">
-                    <Icon name="files" size={13} />
-                    <span className="rd-fname">{f.name}</span>
-                    {f.size ? <span className="rd-fsize">{sizeLabel(f.size)}</span> : null}
-                  </span>
-                ),
-              )}
-            </div>
-          ) : null}
-          {m.text && <div className="rd-up" data-quote={`Du · ${s?.title ?? "Session"}`}><UserText text={m.text} pics={pics} fileSrc={t3 ? (p) => mediaSrc(p) : undefined} /></div>}
-          {m.steer && <SteerTag state={m.steer} />}
-        </ChatItem>
-      );
-    }
-    const head = n === 0 || msgs[n - 1].role !== "assistant";
-    return (
-      <ChatItem key={n} messageId={String(n)} className="rd-col" style={{ gap: 8 }} data-quote={`${who} · ${s?.title ?? "Session"}`}>
-        {head && (
-          <div className="rd-jwho">
-            {t3 ? <span className="rd-t3av"><Logo k="t3" /></span> : n === lastJ && !peek ? <JeffAvatar k={"ses" + id} size={28} mode={mode} /> : <JeffAvatar k="frz" size={28} frozen />}
-            <span>{who}</span>
-          </div>
-        )}
-        <AgentTurn m={lastAsk && n === msgs.length - 1 ? { ...m, text: withoutChoices(m.text, lastAsk), parts: m.parts?.map((x, k, all) => (x.t === "text" && k === all.length - 1 ? { ...x, text: withoutChoices(x.text, lastAsk) } : x)) } : m} live={peek ? peekChat?.state === "running" && n === lastJ : running && n === lastJ} status={(peek ? peekChat?.status : chat?.status) ?? null} since={(peek ? peekChat?.startedAt : chat?.startedAt) ?? null} />
-        {n === msgs.length - 1 && (() => {
-          return lastAsk ? <TextChoices key={m.text.length} ask={lastAsk} who={who} onPick={send} /> : null;
-        })()}
-        {/* One pair per side question: under its last answer, once that is finished; it moves with a new one. */}
-        {btw && !peek && n === lastJ && n === msgs.length - 1 && !running && !forkPending && (
-          <div className="rd-btw-acts">
-            <Button variant="primary" size="sm" icon="check" onClick={() => btw.onTake(answerRun(msgs, n))}>
-              In Hauptsession übernehmen
-            </Button>
-            <Button size="sm" onClick={btw.onDrop}>
-              Verwerfen
-            </Button>
-          </div>
-        )}
-      </ChatItem>
-    );
-  });
+  const lastAsk = useMemo(() => (lastMsg?.role === "assistant" && !peek && !running && !waiting && !t3s?.question ? choicesIn(lastMsg.text) : null), [lastMsg, peek, running, waiting, t3s?.question]);
+  // The message list is built only when the chat changes, not on every keystroke in the composer; old turns and
+  // Alex's messages are memoized, so a streamed delta renders the running turn and not the whole transcript.
+  const sendNow = useRef(send);
+  sendNow.current = send;
+  const pick = useCallback((v: string) => sendNow.current(v), []);
+  const title = s?.title ?? "Session";
+  const turnLive = peek ? peekChat?.state === "running" : running;
+  const turnStatus = (peek ? peekChat?.status : chat?.status) ?? null;
+  const turnSince = (peek ? peekChat?.startedAt : chat?.startedAt) ?? null;
+  const lines = useMemo(
+    () =>
+      msgs.map((m, n) => {
+        if (m.role === "note" && m.cmd)
+          return (
+            <ChatItem key={n} messageId={String(n)} className={"rd-cmdnote" + (m.bad ? " bad" : "") + (m.pending ? " pending" : "")} role="status">
+              <span className="rd-cmdnote-c">{m.cmd}</span>
+              <span className="rd-cmdnote-t">{m.pending ? "läuft …" : m.text}</span>
+            </ChatItem>
+          );
+        if (m.role === "note") return <ChatItem key={n} messageId={String(n)} className={"rd-note" + (m.bad ? " bad" : "")}>{m.text}</ChatItem>;
+        if (m.role === "user") return <UserLine key={n} n={n} m={m} hermes={hermes} t3={t3} title={title} mediaSrc={mediaSrc} />;
+        const head = n === 0 || msgs[n - 1].role !== "assistant";
+        const isLive = !!turnLive && n === lastJ;
+        return (
+          <ChatItem key={n} messageId={String(n)} className="rd-col" style={{ gap: 8 }} data-quote={`${who} · ${title}`}>
+            {head && (
+              <div className="rd-jwho">
+                {t3 ? <span className="rd-t3av"><Logo k="t3" /></span> : n === lastJ && !peek ? <JeffAvatar k={"ses" + id} size={28} mode={mode} /> : <JeffAvatar k="frz" size={28} frozen />}
+                <span>{who}</span>
+              </div>
+            )}
+            <AgentTurn m={lastAsk && n === msgs.length - 1 ? { ...m, text: withoutChoices(m.text, lastAsk), parts: m.parts?.map((x, k, all) => (x.t === "text" && k === all.length - 1 ? { ...x, text: withoutChoices(x.text, lastAsk) } : x)) } : m} live={isLive} status={isLive ? turnStatus : null} since={isLive ? turnSince : null} />
+            {n === msgs.length - 1 && lastAsk ? <TextChoices key={m.text.length} ask={lastAsk} who={who} onPick={pick} /> : null}
+            {/* One pair per side question: under its last answer, once that is finished; it moves with a new one. */}
+            {btw && !peek && n === lastJ && n === msgs.length - 1 && !running && !forkPending && (
+              <div className="rd-btw-acts">
+                <Button variant="primary" size="sm" icon="check" onClick={() => btw.onTake(answerRun(msgs, n))}>
+                  In Hauptsession übernehmen
+                </Button>
+                <Button size="sm" onClick={btw.onDrop}>
+                  Verwerfen
+                </Button>
+              </div>
+            )}
+          </ChatItem>
+        );
+      }),
+    [msgs, hermes, t3, title, who, lastJ, peek, mode, id, turnLive, turnStatus, turnSince, lastAsk, pick, btw, running, forkPending, mediaSrc],
+  );
 
   // The pane sits beside the whole column (header included), so it reaches the top of the window.
   return (

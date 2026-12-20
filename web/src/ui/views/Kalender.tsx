@@ -6,14 +6,15 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { get, type JeffConfig } from "../../lib/api.ts";
 import { addDays, dayStart, rangeOf, sameDay, span, useCalendarRange, type CalEvent, type CalView } from "../../lib/calendar.ts";
 import { Md } from "../../lib/md.tsx";
+import { deFormat } from "../../lib/dates.ts";
 import { areaLooks, type AreaLook } from "../areas.ts";
 import { Button, Icon, IconButton, Tabs, cx } from "../ui.tsx";
 
 const VIEW_KEY = "jeff.cal.view";
 const HOUR = 44; // px per hour in the time grid until the scroller is measured
 const HOUR_MIN = 36; // never squeeze an hour below this; the grid scrolls instead
-const de = (t: number, o: Intl.DateTimeFormatOptions) => new Date(t).toLocaleDateString("de-DE", o);
-const hm = (t: number) => new Date(t).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" });
+const de = (t: number, o: Intl.DateTimeFormatOptions) => deFormat(t, o);
+const hm = (t: number) => deFormat(t, { hour: "2-digit", minute: "2-digit" });
 
 function label(view: CalView, days: number[], anchor: number): string {
   if (view === "day") return de(anchor, { weekday: "long", day: "numeric", month: "long" });

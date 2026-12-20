@@ -7,7 +7,7 @@
 // The predecessor kept a 1,300-line store with named chats, snapshots and watchdogs; Jeff's sessions are created
 // by the server, so the page only resumes, follows and answers.
 import { reportSpoken } from "./voice.ts";
-import { useSyncExternalStore } from "react";
+import { useCallback, useSyncExternalStore } from "react";
 import { fileRef, isImageName, splitFileRefs } from "./fileref.ts";
 import { isSlash, plainOutput, runSlash, withNotes, type SlashCommand, type SlashNote } from "./slash.ts";
 
@@ -137,8 +137,26 @@ const runtimeOf = new Map<string, string>(); // stored id → runtime id
 const storedOf = new Map<string, string>(); // runtime id → stored id
 const generation = new Map<string, number>(); // stored id → execution generation of the running turn
 const usersBefore = new Map<string, number>(); // stored id → Alex's turns older than the shown transcript
-const fns = new Set<() => void>();
-let version = 0;
+// Who hears a change. `watchers` hear every change at once (askAndWait follows the turn's states). Views
+// subscribe per session and render at most once per frame: a stream of deltas is one render per frame for
+// the open chat only, not one per delta for every chat on the page (docs/perf.md).
+const watchers = new Set<() => void>();
+const viewers = new Map<string, Set<() => void>>();
+const dirty = new Set<string>();
+let frame = 0;
+function flush() {
+  frame = 0;
+  const ids = [...dirty];
+  dirty.clear();
+  for (const id of ids) viewers.get(id)?.forEach((f) => f());
+}
+function notify(sid: string) {
+  watchers.forEach((f) => f());
+  if (!viewers.has(sid)) return;
+  dirty.add(sid);
+  // A hidden window paints nothing: its views catch up on the first frame after it shows again.
+  frame ||= requestAnimationFrame(flush);
+}
 
 const chat = (sid: string): Chat => chats.get(sid) ?? { profile: "default", msgs: [], state: "loading", status: null, error: null, questions: [], startedAt: null, agents: [] };
 function set(sid: string, patch: Partial<Chat> | ((c: Chat) => Partial<Chat>)) {
@@ -149,8 +167,7 @@ function set(sid: string, patch: Partial<Chat> | ((c: Chat) => Partial<Chat>)) {
   // in Jeff (header, lists, counts, Eingang, rail) comes from the one session state right away.
   if ((next.state === "running") !== (c.state === "running") && !(c.state === "loading" && next.state !== "running"))
     void fetch("/api/sessions/turn", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ native: storedOf.get(sid) ?? sid, running: next.state === "running" }) }).catch(() => {});
-  version++;
-  fns.forEach((f) => f());
+  notify(sid);
 }
 /** A message Alex wrote mid-turn that the running turn took in: what Jeff says after it reads it. */
 const joined = (m: ChatMsg) => m.role === "user" && (!m.steer || m.steer === "steered" || m.steer === "redirected");
@@ -337,11 +354,20 @@ export function reloadChat(sid: string) {
 
 /** Opens a session's chat (once); the hook re-renders on every change. */
 export function useChat(sid: string | null, profile = "default"): Chat | null {
-  const v = useSyncExternalStore(
-    (f) => (fns.add(f), () => void fns.delete(f)),
-    () => version,
+  const sub = useCallback(
+    (f: () => void) => {
+      if (!sid) return () => {};
+      let subs = viewers.get(sid);
+      if (!subs) viewers.set(sid, (subs = new Set()));
+      subs.add(f);
+      return () => {
+        subs.delete(f);
+        if (!subs.size && viewers.get(sid) === subs) viewers.delete(sid);
+      };
+    },
+    [sid],
   );
-  void v;
+  useSyncExternalStore(sub, () => (sid ? (chats.get(sid) ?? null) : null));
   if (!sid) return null;
   if (!chats.has(sid)) {
     chats.set(sid, { ...chat(sid), profile });
@@ -621,7 +647,7 @@ export function askAndWait(sid: string, text: string, timeoutMs = 15 * 60_000): 
   const before = chat(sid).msgs.length;
   return new Promise((ok, bad) => {
     let started = false;
-    const done = () => (fns.delete(check), clearTimeout(t));
+    const done = () => (watchers.delete(check), clearTimeout(t));
     const check = () => {
       const c = chat(sid);
       if (c.state === "running") started = true;
@@ -633,7 +659,7 @@ export function askAndWait(sid: string, text: string, timeoutMs = 15 * 60_000): 
       ok(a || "Jeff hat nichts geantwortet.");
     };
     const t = setTimeout(() => (done(), bad(new Error("Jeff braucht zu lange."))), timeoutMs);
-    fns.add(check);
+    watchers.add(check);
     sendChat(sid, text).catch((e) => (done(), bad(e)));
   });
 }

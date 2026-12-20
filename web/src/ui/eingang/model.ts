@@ -10,6 +10,7 @@ import type { BuzzInboxEntry } from "../../lib/buzz.ts";
 import type { LearnedDay, LearnedFact, OpsProposal } from "../../lib/ops.ts";
 import { cleanPreview } from "../../lib/preview.ts";
 import type { Reply } from "../../lib/drafts.ts";
+import { deFormat } from "../../lib/dates.ts";
 
 export type Kind = "mail" | "chat" | "update" | "ticket" | "decision" | "meeting" | "thread" | "event" | "note";
 
@@ -400,7 +401,7 @@ export function fromLearned(d: LearnedDay): Item {
   return {
     id: `ops:learned:${d.day}:${n}`,
     kind: "note",
-    title: `${today ? "Heute" : day.toLocaleDateString("de-DE", { weekday: "long" })} gemerkt: ${n === 1 ? "ein Fakt" : `${(WORDS[n] ?? String(n)).toLowerCase()} Fakten`}`,
+    title: `${today ? "Heute" : deFormat(day, { weekday: "long" })} gemerkt: ${n === 1 ? "ein Fakt" : `${(WORDS[n] ?? String(n)).toLowerCase()} Fakten`}`,
     logo: "jeff",
     area: areas.size === 1 ? ([...areas][0] ?? undefined) : undefined,
     where: "/ops",

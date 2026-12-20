@@ -4,7 +4,7 @@
 // memory, crons and skills. A Bereich is a #channel, not a Hermes profile.
 // beside a session it holds that session's team (the agent and its subagents), its files and the earlier
 // sessions of the same Bereich. Every card comes from a real source; a card without one is left out.
-import { shortDate } from "../../lib/dates.ts";
+import { shortDate, deFormat } from "../../lib/dates.ts";
 import { useEffect, useState, type ReactNode } from "react";
 import { Markdown } from "../../lib/sd.ts";
 import { nextRun, readNote, useAreaContext, when, whenParts, type NoteText, type StoredAgent } from "../../lib/context.ts";
@@ -19,7 +19,7 @@ import { info } from "../eingang/store.ts";
 import { cx, Dot, Icon, JeffAvatar, Logo, Spinner, type IconName, type JeffMode } from "../ui.tsx";
 import { AskField, type CtxItem } from "../ContextMenu.tsx";
 
-const hhmm = (ms: number) => new Date(ms).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" });
+const hhmm = (ms: number) => deFormat(ms, { hour: "2-digit", minute: "2-digit" });
 const dur = (s: number) => (s < 60 ? `${Math.round(s)} s` : s < 3600 ? `${Math.round(s / 60)} min` : `${(s / 3600).toFixed(1).replace(".", ",")} h`);
 
 /** One card: label and count; folded it shows its first entry, open all of them (at most `max`). */
@@ -159,7 +159,7 @@ function ActivityReader({ id, onBack }: { id: string; onBack: () => void }) {
             <div key={i} className={m.role === "user" ? "rd-act-u" : undefined}>
               {i === 60 && d.skipped > 0 && <p className="rd-sc-e">{d.skipped} Nachrichten dazwischen ausgelassen</p>}
               <p className="rd-sc-e">
-                {m.role === "user" ? "Auftrag" : "Antwort"} · {new Date(m.ts).toLocaleString("de-DE", { day: "numeric", month: "numeric", hour: "2-digit", minute: "2-digit" })}
+                {m.role === "user" ? "Auftrag" : "Antwort"} · {deFormat(m.ts, { day: "numeric", month: "numeric", hour: "2-digit", minute: "2-digit" })}
               </p>
               <Markdown text={m.text} />
             </div>

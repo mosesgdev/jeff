@@ -2,7 +2,7 @@
 // into "N Tools"; once the answer is there, the whole way folds into one row ("4 Tools · 12 s nachgedacht · 1:20")
 // above it and only the answer stays big. Rows follow shadcn AI Elements' Tool/Reasoning/Subagent pattern,
 // rebuilt in Jeff's tokens (chat.css "trace"), no Tailwind, no Radix.
-import { useEffect, useState, type ReactNode } from "react";
+import { memo, useEffect, useState, type ReactNode } from "react";
 import type { ChatMsg, Part, Steer, ThinkPart, ToolPart } from "../../../lib/hermes.ts";
 import { Icon, type IconName } from "../../ui.tsx";
 import { CopyButton, Rich, answerText } from "./Rich.tsx";
@@ -225,7 +225,9 @@ function Steps({ items, live, thinking, group = true }: { items: Part[]; live: b
   );
 }
 
-export function AgentTurn({ m, live, status, since }: { m: ChatMsg; live: boolean; status: string | null; since: number | null }) {
+/** One of Jeff's turns. Memoized: a finished turn renders again only when its message changes (status and
+ *  since are passed only to the running one). */
+export const AgentTurn = memo(function AgentTurn({ m, live, status, since }: { m: ChatMsg; live: boolean; status: string | null; since: number | null }) {
   const [open, setOpen] = useState(false);
   const now = useNow(live);
   const raw: Part[] = m.parts?.length ? m.parts : m.text ? [{ t: "text", text: m.text }] : [];
@@ -288,7 +290,7 @@ export function AgentTurn({ m, live, status, since }: { m: ChatMsg; live: boolea
       )}
     </>
   );
-}
+});
 
 const STEER: Record<Steer, [string, string]> = {
   sending: ["Wird gesendet", "Geht an die laufende Antwort"],

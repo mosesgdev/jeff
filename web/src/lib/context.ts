@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { get } from "./api.ts";
 import { onLive } from "./live.ts";
+import { deFormat } from "./dates.ts";
 
 export type Cron = { name: string; schedule: string; next: string | null; last: string | null; lastOk: boolean | null; on: boolean };
 export type Meeting = { id: string; title: string; start: string; end: string | null; allDay: boolean; link: string | null; where: string | null };
@@ -60,8 +61,8 @@ export function when(m: Meeting): string {
   const today = new Date();
   today.setHours(0, 0, 0, 0);
   const diff = Math.floor((d.getTime() - today.getTime()) / DAY);
-  const day = diff <= 0 ? "Heute" : diff === 1 ? "Morgen" : d.toLocaleDateString("de-DE", { weekday: "short" }).replace(".", "");
-  return m.allDay ? `${day} · ganztägig` : `${day} ${d.toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" })}`;
+  const day = diff <= 0 ? "Heute" : diff === 1 ? "Morgen" : deFormat(d, { weekday: "short" }).replace(".", "");
+  return m.allDay ? `${day} · ganztägig` : `${day} ${deFormat(d, { hour: "2-digit", minute: "2-digit" })}`;
 }
 
 /** The same as `when`, in two cells for the side column's date column: the day, and the time (null all day). */
@@ -70,8 +71,8 @@ export function whenParts(m: Meeting): { day: string; time: string | null } {
   const today = new Date();
   today.setHours(0, 0, 0, 0);
   const diff = Math.floor((d.getTime() - today.getTime()) / DAY);
-  const day = diff <= 0 ? "Heute" : diff === 1 ? "Morgen" : d.toLocaleDateString("de-DE", { weekday: "short" }).replace(".", "");
-  return { day, time: m.allDay ? null : d.toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" }) };
+  const day = diff <= 0 ? "Heute" : diff === 1 ? "Morgen" : deFormat(d, { weekday: "short" }).replace(".", "");
+  return { day, time: m.allDay ? null : deFormat(d, { hour: "2-digit", minute: "2-digit" }) };
 }
 
 /** "in 12 min", "morgen 03:30", "So 07:00" for a cron's next run. */
@@ -84,6 +85,6 @@ export function nextRun(iso: string | null): string {
   const today = new Date();
   today.setHours(0, 0, 0, 0);
   const diff = Math.floor((d.getTime() - today.getTime()) / DAY);
-  const t = d.toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" });
-  return diff === 0 ? `heute ${t}` : diff === 1 ? `morgen ${t}` : `${d.toLocaleDateString("de-DE", { weekday: "short" }).replace(".", "")} ${t}`;
+  const t = deFormat(d, { hour: "2-digit", minute: "2-digit" });
+  return diff === 0 ? `heute ${t}` : diff === 1 ? `morgen ${t}` : `${deFormat(d, { weekday: "short" }).replace(".", "")} ${t}`;
 }
