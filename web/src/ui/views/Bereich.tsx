@@ -286,29 +286,33 @@ export function Bereich({ area, areas, sessions, agent, fromEingang, onSession, 
   const [allMeetings, setAllMeetings] = useState(false);
   return (
     <div className={"rd-pad" + (narrow ? " rd-narrow" : "")}>
+      {/* One compact head line on every page (components.css .rd-phead): title, its numbers beside it, no empty band. */}
       {fp || filter ? (
         <>
-          <div className="rd-row" style={{ gap: 8 }}>
+          <header className="rd-phead">
             <button type="button" className="rd-back" onClick={() => onProject?.(null)} aria-label={`Zurück zu ${area.name}`} data-tip={`Alle Projekte in ${area.name}`}>
               <Icon name="left" size={14} />
               {area.logo ? <Swatch color={area.color} logo={area.logo} size={16} /> : <span className="rd-swq" style={{ background: area.color, width: 10, height: 10 }} />}
               <span className="rd-tr">{area.name}</span>
             </button>
-          </div>
-          <div className="rd-row" style={{ gap: 10, marginTop: 6 }}>
-            <Icon name="folder" size={narrow ? 16 : 20} />
+            <Icon name="folder" size={16} />
             <h1 className="rd-h1 rd-tr">{fp?.name ?? filter}</h1>
             {fp && <IconButton icon="dots" size={14} label={`Mehr zu ${fp.name}`} onClick={(e) => ctx.showAt(e.currentTarget, projectMenu(fp))} />}
-          </div>
+            {!narrow && <span className="rd-phead-sub rd-tr">{sub}</span>}
+          </header>
           {fp?.closed && <p className="rd-pg-e" style={{ paddingBottom: 0 }}>Abgeschlossen am {dayOf(fp.closed)}. Sessions, Meetings und Dokumente bleiben hier.</p>}
+          {narrow && <p className="rd-phead-sub rd-tr">{sub}</p>}
         </>
       ) : (
-        <div className="rd-row" style={{ gap: 12 }}>
-          {area.logo ? <Swatch color={area.color} logo={area.logo} size={24} /> : <span className="rd-swq" style={{ background: area.color, width: 14, height: 14 }} />}
-          <h1 className="rd-h1">{area.name}</h1>
-        </div>
+        <>
+          <header className="rd-phead">
+            {area.logo ? <Swatch color={area.color} logo={area.logo} size={narrow ? 18 : 20} /> : <span className="rd-swq" style={{ background: area.color, width: 12, height: 12 }} />}
+            <h1 className="rd-h1 rd-tr">{area.name}</h1>
+            {!narrow && <span className={cx("rd-phead-sub rd-tr", overview && "jh-sub")}>{sub}</span>}
+          </header>
+          {narrow && <p className="rd-phead-sub rd-tr">{sub}</p>}
+        </>
       )}
-      <p className={overview && !narrow ? "jh-sub" : undefined} style={{ fontSize: 13, color: "var(--ink3)", marginTop: 8 }}>{sub}</p>
       {narrow ? (
         <div className="rd-bscroll nl-scroll">
           <NarrowList groups={narrowGroups} all={sessions} open={open} onOpen={onSession} onMenu={(e, s) => ctx.show(e, menu(s))} tip={activeTip} />

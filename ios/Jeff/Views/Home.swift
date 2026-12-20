@@ -114,12 +114,14 @@ struct HomeView: View {
 
   private var jeff: some View {
     NavigationLink(value: Dest.jeff) {
-      VStack(spacing: 10) {
-        JeffAvatar(size: 84, mode: mode).frame(width: 84, height: 84).allowsHitTesting(false)
+      // One compact head line (like the web's .rd-phead): Jeff, then the numbers; no empty band above the groups.
+      HStack(spacing: 10) {
+        JeffAvatar(size: T.homeAvatar, mode: mode).frame(width: T.homeAvatar, height: T.homeAvatar).allowsHitTesting(false)
         status
+        Spacer(minLength: 0)
       }
-      .frame(maxWidth: .infinity)
-      .padding(.bottom, 4)
+      .frame(maxWidth: .infinity, alignment: .leading)
+      .padding(.bottom, 8)
       .contentShape(Rectangle())
     }
     .buttonStyle(.plain)

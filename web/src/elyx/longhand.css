@@ -826,6 +826,16 @@ body.rd-on .rd .mo-text .buzzpill {
   line-height: inherit;
   font-family: inherit;
 }
+.rd .mo-read .mo-rh.mail,
+.rd .mo-read .mo-subjh,
+.rd .mo-read .mo-mm,
+.rd .mo-read .mo-fold,
+.rd .mo-read .mo-reply,
+.rd .mo-read .mo-jsum {
+  margin-left: auto;
+  margin-right: auto;
+  width: 100%;
+}
 .rd ::-webkit-scrollbar,
 body.rd-on ::-webkit-scrollbar {
   width: var(--sb-size);

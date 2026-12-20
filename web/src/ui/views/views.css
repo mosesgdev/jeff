@@ -374,10 +374,13 @@ body.shell-mac .rd .rd-ses-h :is(button, a, input) {
 }
 /* A Bereich as the narrow list beside an open session. */
 .rd .rd-pad.rd-narrow {
-  padding: 22px 18px 0;
+  padding: var(--s4) 18px 0;
 }
 .rd .rd-narrow .rd-h1 {
-  font-size: 20px;
+  font-size: 18px;
+}
+.rd .rd-pad.rd-narrow p.rd-phead-sub {
+  margin-left: 0;
 }
 /* The narrow list's rows (DESIGN.md "Sessionliste schmal"): the title gets the width. No time column (the time is
    in the row's tooltip), no status word; a mark only for what is not settled (ui.tsx RowMark). A title wraps to
@@ -600,8 +603,8 @@ body.shell-mac .rd .rd-ses-h :is(button, a, input) {
 /* Eine Seitenkarte neben dem Sheet teilt Ober- und Unterkante mit dem Sheet (Alex, 15 Dec): no margin, no
    max-height, the same radius; longer content scrolls inside. Its first row keeps the sheet title's centre line. */
 .rd .rd-withside > .rd-side {
-  /* the sheet title (.rd-pad top 40px, h1 36px) centres 58px below the top; a head row (6px + 28px) at 38px matches */
-  padding-top: 38px;
+  /* the page head (.rd-pad top 24px, .rd-phead 36px) centres 42px below the top; a head row (6px + 28px) at 22px matches */
+  padding-top: 22px;
 }
 /* A session's side column is a plain area of the one sheet behind a hairline, never a card in it (§3). */
 .rd .rd-ses-b > .rd-side {
@@ -842,22 +845,11 @@ body.shell-mac .rd .rd-ses-h :is(button, a, input) {
   min-width: 0;
   min-height: 0;
   /* one compact head line, so the grid gets the height; the cards keep the window's 12px gaps */
-  padding: 14px 0 0;
+  padding: var(--s3) 0 0;
   gap: 10px;
 }
 .rd .kal-h {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  min-height: 36px;
   padding: 0 8px 0 24px;
-}
-.rd .kal-h .rd-h1 {
-  font-size: 22px;
-  flex: none;
-}
-.rd .kal-h .rd-sub {
-  flex: 0 1 auto;
 }
 .rd .kal-nav {
   display: flex;
