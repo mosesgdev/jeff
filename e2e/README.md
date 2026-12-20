@@ -59,3 +59,32 @@ as $0.42–0.49 per run. Only `agent.act` replays from the cache; every `agent.a
 - **Hidden windows** work on macOS (screenshots too); e2e itself has no headless mode for Electron.
 - **`window.reload()` right after a hash change** aborts a navigation; main.cjs's `did-fail-load` handler then loads the
   start page 3 s later. The tests use `app.restart()` to apply settings.
+
+## Explore and bug bash (20 Dec 2026)
+
+`e2e.explore.config.ts` adds web targets at 1600, 1100 and 390 px (all through `harness/readonly-proxy.mjs`: GET only,
+no WebSockets), the electron target (window size via `JEFF_E2E_SIZE=1100x800`), and a `designer` persona with the
+budgets an exploration step needs and this setup's limits as context. Live data, read-only: no test database needed.
+
+```bash
+export CLAUDE_CODE_OAUTH_TOKEN=…   # or ANTHROPIC_API_KEY
+E2E_TELEMETRY_DISABLED=1 pnpm exec e2e explore '<goal>' --config e2e.explore.config.ts --target web-1100 --agent designer --max-steps 6
+pnpm test:bugbash                  # repro tests of confirmed findings (tag bugbash, left out of pnpm test)
+```
+
+7 runs (Electron 10 steps, 3 web widths 6 each, pre-fix Electron 6, 2 charters 4 each): 59 findings, many repeats.
+3–14 min and $0.86–7.27 per run as e2e reports it ($21 in all, Sonnet over ACP, 10–22 model calls a run).
+
+| Finding | Verdict |
+| --- | --- |
+| Mail "Nur Text zeigen" shows `&ouml;`, `&#252;` raw | **real**: `server/mail/parse.ts` `htmlToText` decodes 6 entities only; repro red |
+| Open rail overlaps the Eingang at 1100 px | **real**, small (rail ends at 212 px, heading starts at 209); repro red |
+| Pre-fix build: address field squeezed to "h1" in a narrow pane | real on 339cca5, gone on main |
+| Phone width (390 px): rail stays open, cards past the edge, Mail/Buzz panes unreachable, titles cut | real observations, but the web UI has no phone layout (smallest breakpoint 980 px, the Mac app's minimum 900 px; the iPhone has its own app) |
+| Kalender week without Saturday (5 runs) | false alarm: design, `Kalender.tsx:3`, `:91` (weekend only with events or today) |
+| Mail body a black block (Electron) | false alarm: the body is an iframe, which the Electron engine does not capture yet |
+| Esc in "Aktionen" also closes the session | false alarm: repro green, Esc closes only the menu |
+| "Fertig" in the header vs "läuft" in lists, "1 läuft" vs 5, Back after "Session öffnen", order after opening, Mail badge count | not confirmed: depend on live state the explorer saw once |
+
+The known overlay bug (menu under the browser pane): explore against the pre-fix build at 1100×800 opened the pane
+and the menus and did **not** report it. Same blind spot as `agent.assert`: e2e's screenshot has no native views.

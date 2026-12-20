@@ -49,7 +49,7 @@ In the Simulator the app reaches mini1 through the MacBook's tunnel (`http://127
 - GPT Live (waveform button in the Jeff composer): a spoken call with Jeff, like the web app on a phone.
   `Core/GPTLive.swift` sends a WebRTC offer to `/api/voice/live` (the OpenAI key stays on mini1), hands
   every delegation to Jeff's chat session and says his answer; `Views/LiveCall.swift` is the fullscreen
-  view (the voice glow from WebRTC's audio levels, `Design/VoiceGlow.swift` + `.metal`, states, transcript, Stumm, Auflegen). WebRTC comes from the
+  view (the voice glow: VoiceGlowKit by Jakub Antalik, MIT, vendored in `Packages/VoiceGlowKit` without its mic meter and fed from WebRTC's audio levels; see `THIRD_PARTY_NOTICES.md`; states, transcript, Stumm, Auflegen). WebRTC comes from the
   Swift package `stasel/WebRTC`. The call goes on with the screen locked or another app in front (background mode `audio`).
 
 Next: session transcripts (T3 events stream, Hermes history), T3 approvals, Buzz composer and mail replies

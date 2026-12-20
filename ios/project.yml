@@ -12,6 +12,9 @@ packages:
   WebRTC:
     url: https://github.com/stasel/WebRTC
     exactVersion: 158.0.0
+  # GPT Live's voice glow, vendored (MIT, see Packages/VoiceGlowKit/LICENSE and THIRD_PARTY_NOTICES.md).
+  VoiceGlowKit:
+    path: Packages/VoiceGlowKit
 targets:
   Jeff:
     type: application
@@ -19,6 +22,7 @@ targets:
     sources: [Jeff]
     dependencies:
       - package: WebRTC
+      - package: VoiceGlowKit
     # DEVELOPMENT_TEAM and JEFF_TAILNET_URL: Config/Base.xcconfig, overridden by Local.xcconfig (gitignored).
     configFiles:
       Debug: Config/Base.xcconfig
