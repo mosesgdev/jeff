@@ -3611,17 +3611,19 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
   font-size: 12.5px;
   color: var(--ink3);
 }
-/* the content sits in an inset, rounded panel beside the tree */
+/* The session beside the tree is ONE level with the sheet (Alex, 20 Dec: no frame in a frame, no grey band between
+   the window edge and the panel): it fills the sheet to its edges, keeps the sheet's corners, and only a hairline on
+   its left separates it from the tree. Folded tree: no line, the session is the whole sheet. */
 .rd .rd-split.open.with-tree > .rd-split-r {
-  margin: 8px 8px 8px 0;
-  /* concentric with the sheet: 20px outside, 8px gap */
-  border-radius: 12px;
+  margin: 0;
+  border-radius: 0 var(--r-win) var(--r-win) 0;
   background: var(--stage);
-  box-shadow: inset 0 0 0 1px var(--line);
+  border-left: 1px solid var(--line);
   overflow: hidden;
 }
 .rd .rd-split.open.with-tree.folded > .rd-split-r {
-  margin-left: 8px;
+  border-left: none;
+  border-radius: var(--r-win);
 }
 
 /* The same marks on the wide lists (Bereich, Jeff's page): a project's folder and tree line in its colour; every
