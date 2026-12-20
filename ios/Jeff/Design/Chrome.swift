@@ -286,7 +286,19 @@ struct ChatHeader<Trailing: View>: View {
       .padding(.horizontal, 72)
     }
     .padding(.top, 2).padding(.bottom, 8)
-    .background(alignment: .top) { TopFade(height: 240, solid: 0.84).ignoresSafeArea(edges: .top).offset(y: -50) }
+    // Solid ground exactly behind the head, then a short fade below it (ChatHeadFrame keeps the content clear of
+    // both): text scrolling under it is hidden, and the first message at rest stands fully below it. The old 240 pt
+    // fade reached ~70 pt past the pill and swallowed the first line of a short transcript (Alex, 21 Dec).
+    .background {
+      Rectangle().fill(T.ground).ignoresSafeArea(edges: .top)
+        .overlay(alignment: .bottom) {
+          Rectangle().fill(T.ground)
+            .mask(LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom))
+            .frame(height: ChatHeadFrame<EmptyView>.fade)
+            .offset(y: ChatHeadFrame<EmptyView>.fade)
+        }
+        .allowsHitTesting(false)
+    }
   }
 
   private var pill: some View {
@@ -337,12 +349,16 @@ struct GlyphAvatar: View {
 /// A chat's head floats over the transcript as an overlay (drawn above the text, so its fade really covers what
 /// scrolls under it; a top safe-area inset is drawn below scroll content on iOS 26), and the transcript starts
 /// under it by the head's measured height.
+/// Every chat (SessionView, JeffChatView, T3, Buzz threads): the content's top inset is the floating head's height
+/// plus its fade, so a transcript starts fully below the head and only scrolls under it.
 struct ChatHeadFrame<H: View>: ViewModifier {
+  /// The fade under the head (ChatHeader's background).
+  static var fade: CGFloat { 16 }
   let head: H
   @State private var height: CGFloat = 120
   func body(content: Content) -> some View {
     content
-      .safeAreaPadding(.top, height)
+      .safeAreaPadding(.top, height + ChatHeadFrame<EmptyView>.fade)
       .overlay(alignment: .top) {
         head.onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
       }
