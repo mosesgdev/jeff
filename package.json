@@ -28,6 +28,7 @@
     "@hugeicons/react": "^1.1.10",
     "@xterm/addon-fit": "^0.11.0",
     "@xterm/xterm": "^6.0.0",
+    "entities": "^9.0.0",
     "nostr-tools": "^2.26.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",

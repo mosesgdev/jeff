@@ -1,6 +1,8 @@
 // A Gmail message (format=full) into plain fields: addresses, text and HTML body, attachments, and
 // whether it was written by a machine (List-Id, Auto-Submitted, Precedence, no-reply senders).
 
+import { decodeHTML } from "entities/decode";
+
 export type Attachment = { part: string; aid: string; name: string; mime: string; size: number; cid: string | null };
 export type Parsed = {
   id: string; thread: string; at: number; labels: string[];
@@ -48,12 +50,8 @@ export function htmlToText(html: string): string {
     .replace(/<br\s*\/?>/gi, "\n")
     .replace(/<\/(p|div|tr|li|h[1-6]|blockquote)>/gi, "\n")
     .replace(/<[^>]+>/g, "")
-    .replace(/&nbsp;/g, " ")
-    .replace(/&amp;/g, "&")
-    .replace(/&lt;/g, "<")
-    .replace(/&gt;/g, ">")
-    .replace(/&quot;/g, '"')
-    .replace(/&#39;/g, "'")
+    // Decode last and in one pass, so "&amp;lt;" stays "&lt;"; &nbsp; becomes a plain space.
+    .replace(/&[#\w]+;?/g, (e) => decodeHTML(e).replace(/\u00a0/g, " "))
     .replace(/[ \t]+\n/g, "\n")
     .replace(/\n{3,}/g, "\n\n")
     .trim();

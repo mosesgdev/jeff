@@ -6,9 +6,11 @@
   position: relative;
 }
 .rd .rd-inb-in {
+  --inb-l: 300px;
+  --inb-gap: 64px;
   display: flex;
   justify-content: center;
-  gap: 64px;
+  gap: var(--inb-gap);
   padding: 0 40px;
   transition: opacity 0.2s var(--ease);
 }
@@ -16,7 +18,7 @@
   opacity: 0.45;
 }
 .rd .rd-inb-l {
-  width: 300px;
+  width: var(--inb-l);
   flex: none;
   position: sticky;
   top: 0;
@@ -32,7 +34,10 @@
 .rd .rd-inb-r {
   /* the cards grow to 680px where the window has room (1600px: no 320px empty bands left and right), 520px at least */
   flex: 0 1 680px;
-  min-width: 520px;
+  /* 520px at least, but never more than the row leaves next to the list: at 1100px with the open rail the row has
+     ~775px, and a fixed 520px pushed the list under the rail and the cards past the sheet (justify-content: center
+     splits an overflow to both sides). The cards give way, the list keeps its 300px. */
+  min-width: min(520px, 100% - var(--inb-l) - var(--inb-gap));
   padding: 64px 0 70vh;
   display: flex;
   flex-direction: column;

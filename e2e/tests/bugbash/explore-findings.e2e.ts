@@ -1,10 +1,10 @@
-// Repro tests for findings of the e2e explore / bug bash of 20 Dec 2026 (see README.md "Explore"). Each fails today on
-// the reported defect and passes once it is fixed; then drop the bugbash tag and keep it as a regression test.
-// Excluded from the normal run (pnpm test runs --exclude-tag bugbash); run them with pnpm test:bugbash.
+// Regression tests for findings of the e2e explore / bug bash of 20 Dec 2026 (see README.md "Explore"). Both were red
+// on the reported defect and turned green with the fix (Eingang row fits beside the open rail; htmlToText decodes all
+// entities), so they dropped the bugbash tag and run with the normal suite.
 import { describe, expect, test } from 'e2e';
 import { htmlToText } from '../../../server/mail/parse.ts';
 
-describe('bug bash 20 Dec', { tags: ['bugbash'] }, () => {
+describe('bug bash 20 Dec', () => {
   // explore web-1100: "Sidebar overlaps main content; right cards cut off at narrow width" (rail open, the default).
   test('1100 px, Leiste offen: Eingang beginnt rechts der Leiste und endet im Fenster', { platforms: ['web'] }, async ({ app, screen, browser }) => {
     await browser.setViewport({ width: 1100, height: 800 });
@@ -22,7 +22,7 @@ describe('bug bash 20 Dec', { tags: ['bugbash'] }, () => {
   });
 
   // explore web-1100: '"Nur Text zeigen" shows raw HTML entities like &ouml;' — server/mail/parse.ts htmlToText
-  // decodes only &nbsp; &amp; &lt; &gt; &quot; &#39;.
+  // decoded only &nbsp; &amp; &lt; &gt; &quot; &#39;.
   test('Nur-Text einer HTML-Mail dekodiert Umlaut- und Zahl-Entities', { platforms: ['web'] }, () => {
     expect(htmlToText('<p>Mitteilungen er&ouml;ffnen M&ouml;glichkeiten f&uuml;r &#252;ber &#x00e4; Stra&szlig;e</p>')).toBe('Mitteilungen eröffnen Möglichkeiten für über ä Straße');
   });
