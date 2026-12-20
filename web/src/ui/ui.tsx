@@ -1057,8 +1057,9 @@ export function useDismiss(open: boolean, close: () => void, ref: React.RefObjec
     const down = (e: PointerEvent) => {
       if (ref.current && !ref.current.contains(e.target as Node)) close();
     };
+    // Esc closes only the popover: the pane or view behind it (which listens on window) sees it handled.
     const key = (e: globalThis.KeyboardEvent) => {
-      if (e.key === "Escape") close();
+      if (e.key === "Escape") e.preventDefault(), close();
     };
     document.addEventListener("pointerdown", down, true);
     document.addEventListener("keydown", key);

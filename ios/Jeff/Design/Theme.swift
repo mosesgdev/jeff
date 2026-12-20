@@ -157,15 +157,19 @@ struct StatusLabel: View {
   var kind: HomeKind? = nil
   /// Only the mark, no word (Home rows: the title gets the width; the word stays for VoiceOver).
   var compact = false
+  /// Quiet text (a session's header): 12pt regular in ink3; only the mark keeps the state's colour.
+  var quiet = false
   var body: some View {
-    HStack(spacing: 5) {
-      if k == .run { Spinner(size: 12) }
-      else if case .need = k { Circle().fill(T.blue).frame(width: 7, height: 7).frame(width: 13, height: 13) }
-      else { Image(systemName: symbol).font(.system(size: 13, weight: .semibold)) }
-      if !compact { Text(word).lineLimit(1) }
+    HStack(spacing: quiet ? 4 : 5) {
+      Group {
+        if k == .run { Spinner(size: 12) }
+        else if case .need = k { Circle().fill(T.blue).frame(width: 7, height: 7).frame(width: 13, height: 13) }
+        else { Image(systemName: symbol).font(.system(size: quiet ? 12 : 13, weight: .semibold)) }
+      }
+      .foregroundStyle(color)
+      if !compact { Text(word).lineLimit(1).foregroundStyle(quiet ? T.ink3 : color) }
     }
-    .font(.system(size: 13, weight: .medium))
-    .foregroundStyle(color)
+    .font(.system(size: quiet ? 12 : 13, weight: quiet ? .regular : .medium))
     .fixedSize()
     .accessibilityElement(children: .ignore)
     .accessibilityLabel(word)

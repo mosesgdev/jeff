@@ -497,6 +497,8 @@ final class Store {
   }
   func decide(_ s: Session, allow: Bool) async throws { try await act(s.id, "answer", ["choice": allow ? "once" : "deny"]) }
   func close(_ s: Session) async throws { try await act(s.id, "close") }
+  /// "Wieder öffnen": a closed session is open again (the web's reopenSession).
+  func reopen(_ s: Session) async throws { try await act(s.id, "reopen") }
   /// "Als Gespräch speichern" (true), never one (false); the list follows on the live stream.
   func setConversation(_ s: Session, _ on: Bool) async throws { try await act(s.id, "conversation", ["on": on]) }
   /// A meeting's promise ticked off (or open again), and a conversation put into another Bereich.

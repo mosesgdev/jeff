@@ -1,0 +1,115 @@
+// Session header (Variante A "Ganze Breite") screenshots, headless Chrome: a running and a finished session, with and
+// without the terminal pane, the "···" menu open, light and dark, 1440x860, collapsed rail. Measures the 16px edges and
+// checks that "arbeitet" never shows while Erledigt is offered. Read-only: non-GET requests answer locally.
+// Run: JEFF_URL=http://127.0.0.1:5187 OUT=dir node web/test/session-head-shots.ts
+import { chromium, type Page } from "playwright-core";
+import { mkdirSync } from "node:fs";
+import { join } from "node:path";
+
+const BASE = (process.env.JEFF_URL ?? "http://127.0.0.1:5173").replace(/\/$/, "") + "/";
+const OUT = process.env.OUT ?? "session-head-shots";
+mkdirSync(OUT, { recursive: true });
+type S = { id: string; area: string | null; archived?: boolean; side?: boolean; state: string; harness: string };
+const cfg = (await (await fetch(BASE + "api/config")).json()) as { areas: { id: string }[] };
+const { sessions } = (await (await fetch(BASE + "api/sessions")).json()) as { sessions: S[] };
+const pick = (state: string) => sessions.find((x) => !x.archived && !x.side && x.area && x.harness.startsWith("t3") && x.state === state)!;
+const cases = { laeuft: pick("running"), antwort: pick("replied"), fertig: pick("done") };
+const fails: string[] = [];
+const out: Record<string, unknown> = {};
+
+const measure = (page: Page) =>
+  page.evaluate(() => {
+    const h = document.querySelector(".rd-ses-c > .rd-ses-h")!.getBoundingClientRect();
+    const back = document.querySelector(".rd-ses-hi > .rd-back")!.getBoundingClientRect();
+    const btns = [...document.querySelectorAll(".rd-ses-hi > button")];
+    const last = btns[btns.length - 1]!.getBoundingClientRect();
+    const stl = document.querySelector(".rd-ses-hi .rd-stl");
+    const done = [...document.querySelectorAll(".rd-ses-hi button, .rd-menu .rd-mi")].some((b) => /Erledigt|erledigt markieren/.test(b.textContent ?? ""));
+    const dots = document.querySelector<HTMLButtonElement>('.rd-ses-hi > button[aria-haspopup="menu"]');
+    return {
+      height: Math.round(h.height),
+      left: Math.round(back.left - h.left),
+      right: Math.round(h.right - last.right),
+      lastLabel: btns[btns.length - 1]!.getAttribute("aria-label"),
+      status: stl?.textContent ?? null,
+      statusPx: stl ? getComputedStyle(stl).fontSize : null,
+      erledigtVisible: done,
+      dotsDisabled: dots?.disabled ?? null,
+      overflow: last.right > document.querySelector(".rd-ses-hi")!.getBoundingClientRect().right + 0.5,
+    };
+  });
+
+const browser = await chromium.launch({ headless: true, channel: "chrome" });
+for (const theme of ["light", "dark"] as const) {
+  const ctx = await browser.newContext({ viewport: { width: 1440, height: 860 }, colorScheme: theme, deviceScaleFactor: 2 });
+  await ctx.addInitScript(() => { try { localStorage.setItem("jeff.rail", "c"); localStorage.setItem("jeff.nav", "left"); } catch {} });
+  const page = await ctx.newPage();
+  await page.route("**/api/**", (r) => {
+    if (r.request().method() === "GET") return r.continue();
+    // a POST on a session answers with the session as it is (the page takes that answer over)
+    const m = /\/api\/sessions\/([^/]+)\/[a-z]+$/.exec(new URL(r.request().url()).pathname);
+    const x = m ? sessions.find((y) => y.id === decodeURIComponent(m[1])) : undefined;
+    return r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(x ?? {}) });
+  });
+  page.on("pageerror", (e) => fails.push(`${theme}: ${(e.stack ?? e.message).split("\n").slice(0, 3).join(" | ")}`));
+  await page.goto(BASE + "#eingang");
+  await page.evaluate(
+    ([dark, keys]) =>
+      new Promise<void>((res) => {
+        const r = indexedDB.open("jeff-app", 1);
+        r.onupgradeneeded = () => r.result.createObjectStore("kv");
+        r.onsuccess = () => {
+          const base = { dark, bg: "none", fit: "cover", fx: 0.5, fy: 0.5, dim: 0, blur: 0, ht: false, dot: 6, ang: 45, con: 120, shape: "dot", col: "paper", ink: "#1d1d1b", paper: "#f3efe6", surf: "solid", op: 75, gblur: 20, rail: false };
+          const tx = r.result.transaction("kv", "readwrite");
+          tx.objectStore("kv").put(JSON.stringify(Object.fromEntries((keys as string[]).map((k) => [k, base]))), "settings");
+          tx.oncomplete = () => res();
+        };
+      }),
+    [theme === "dark", ["global", ...cfg.areas.map((a) => a.id)]] as [boolean, string[]],
+  );
+  for (const [name, s] of Object.entries(cases)) {
+    if (!s) { fails.push(`no ${name} session`); continue; }
+    // the session alone on the stage (as from the Eingang or Zuletzt), no pane left over from earlier
+    await page.evaluate(() => Object.keys(localStorage).filter((k) => /pane/i.test(k)).forEach((k) => localStorage.removeItem(k)));
+    await page.goto(BASE + `#session:${encodeURIComponent(s.id)}`);
+    await page.reload();
+    await page.waitForSelector(".rd-ses-hi");
+    await page.waitForTimeout(2500);
+    const m1 = await measure(page);
+    out[`${theme}-${name}`] = m1;
+    await page.screenshot({ path: join(OUT, `${theme}-${name}-1-ohne-pane.png`) });
+    if (!m1.dotsDisabled) {
+      await page.click('.rd-ses-hi > button[aria-haspopup="menu"]');
+      await page.waitForTimeout(300);
+      const mm = await measure(page);
+      out[`${theme}-${name}-menu`] = mm;
+      if (/arbeitet/.test(mm.status ?? "") && mm.erledigtVisible) fails.push(`${theme}-${name}: arbeitet + Erledigt`);
+      await page.screenshot({ path: join(OUT, `${theme}-${name}-2-menu.png`) });
+      await page.keyboard.press("Escape");
+      await page.waitForTimeout(200);
+      const f = await page.evaluate(() => document.activeElement?.getAttribute("aria-haspopup"));
+      if (f !== "menu") fails.push(`${theme}-${name}: focus not back on ··· after Esc (${f})`);
+    }
+    if (/arbeitet/.test(m1.status ?? "") && m1.erledigtVisible) fails.push(`${theme}-${name}: arbeitet + Erledigt`);
+    if (m1.left !== 16 || m1.right !== 16) fails.push(`${theme}-${name}: edges ${m1.left}/${m1.right}`);
+    const term = page.locator('.rd-ses-hi > button[aria-label="Terminal neben der Session"]');
+    if (!(await term.count())) {
+      fails.push(`${theme}-${name}: no terminal button (${JSON.stringify(await page.evaluate(() => [...document.querySelectorAll(".rd-ses-hi > button")].map((b) => b.getAttribute("aria-label"))))})`);
+      continue;
+    }
+    await term.click();
+    await page.waitForTimeout(1500);
+    const m2 = await measure(page);
+    out[`${theme}-${name}-terminal`] = m2;
+    if (m2.overflow) fails.push(`${theme}-${name}-terminal: header overflows`);
+    await page.screenshot({ path: join(OUT, `${theme}-${name}-3-terminal.png`) });
+    // close the pane again so the next case starts without it
+    await page.keyboard.press("Escape");
+    const close = page.locator('[aria-label*="schließen"]').first();
+    if (await close.count()) await close.click().catch(() => {});
+    await page.waitForTimeout(500);
+  }
+  await ctx.close();
+}
+await browser.close();
+console.log(JSON.stringify({ cases: Object.fromEntries(Object.entries(cases).map(([k, v]) => [k, v?.id])), out, fails }, null, 1));

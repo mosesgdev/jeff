@@ -65,11 +65,13 @@ body.shell-mac .rd .rd-ses-h :is(button, a, input) {
     color var(--d1),
     scale var(--d1) var(--ease);
 }
-/* In a session's header the way back keeps its name; only a very long one ellipsizes (past 40%). */
+/* In a session's header the way back keeps its name up to 180px; the title gets the rest. */
 .rd .rd-ses-hi .rd-back {
   flex: none;
   min-width: 0;
-  max-width: 40%;
+}
+.rd .rd-ses-hi .rd-back > .rd-tr {
+  max-width: 180px;
 }
 .rd .rd-ses-hi .rd-back > :not(.rd-tr) {
   flex: none;
@@ -1869,17 +1871,50 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
 /* One grid (DESIGN.md "Window layout"): 12px window inset and 12px gutters between rail, columns and panes;
    every column ends on the window's bottom line; text in the session (title, messages, link cards) and its
    composer share one left edge, the reading column's. */
+/* The header spans the whole session column (Variante A "Ganze Breite", 20 Dec): way back, Bereich and title on its
+   left edge, the tools on its right, 16px in from the column's edges; messages and composer keep the reading column. */
 .rd .rd-ses-c > .rd-ses-h {
-  padding: 0;
+  height: 52px;
+  padding: 0 16px;
+}
+.rd .rd-split.open .rd-ses-c > .rd-ses-h {
+  margin: 0 -12px;
 }
 .rd .rd-ses-hi {
   flex: 1;
   min-width: 0;
-  max-width: 560px;
-  margin: 0 auto;
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
+}
+.rd .rd-ses-hi .rd-ib {
+  width: var(--h);
+  height: var(--h);
+}
+/* 40px tall hit area; sideways only 4px, so neighbours 8px apart never share a pixel. */
+.rd .rd-ses-hi .rd-ib::before {
+  inset: -5px -4px;
+}
+/* The status is quiet text beside the title (the spinner stays); only its icon keeps the state's colour. */
+.rd .rd-ses-hi .rd-stl {
+  font-size: var(--t-meta);
+  font-weight: 400;
+  color: var(--ink3);
+  margin-left: 2px;
+}
+.rd .rd-ses-hi .rd-stl.ok > svg {
+  color: var(--green);
+}
+.rd .rd-ses-hi .rd-stl.need > svg {
+  color: var(--blue);
+}
+.rd .rd-ses-hi .rd-stl.err > svg {
+  color: var(--red);
+}
+/* What scrolls under the header fades out over 16px instead of being cut at a hard line; at the top there is none. */
+.rd .rd-ses-h.scrolled + .rd-scr {
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 16px);
+  mask-image: linear-gradient(to bottom, transparent 0, #000 16px);
 }
 /* Composers sit on the bottom line: an empty meta row under the pill takes no room; a Bereich's page
    (channel view) has no bottom padding under its composer. */
@@ -3975,6 +4010,9 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
 .rd .rd-ses-hi > .rd-tr {
   flex: 0 1 auto;
   min-width: 48px;
+}
+.rd .rd-ses-hi > .rd-stl {
+  flex: none;
 }
 .rd .rd-ses-hi > :is(.rd-btn, button):not(.rd-back) {
   flex: none;

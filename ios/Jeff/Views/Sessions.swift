@@ -223,7 +223,7 @@ struct SessionView: View {
     } else if let s = store.sessions.first(where: { $0.id == id }) {
       content(s)
         .chatHead {
-          ChatHeader(title: s.title, subtitle: subtitle(s), avatar: AnyView(face(s))) {
+          ChatHeader(title: s.title, subtitle: subtitle(s), avatar: AnyView(face(s)), status: AnyView(StatusLabel(session: s, quiet: true))) {
             RoundButton(icon: "ellipsis", label: "Mehr") { actions = true }
           }
         }
@@ -299,11 +299,11 @@ struct SessionView: View {
     return out
   }
 
-  /// What the ••• sheet offers: only what a session already has (Anhalten, Erledigt).
+  /// What the ••• sheet offers: only what a session already has (Anhalten, Als erledigt markieren / Wieder öffnen).
+  /// Both come from the state the header shows (HomeStatus.own, as StatusLabel), so "arbeitet" never sits beside
+  /// Erledigt: a running session can only be stopped, a closed one reopened.
   private func tiles(_ s: Session) -> [SheetAction] {
-    var out: [SheetAction] = []
-    if s.state == .running { out.append(SheetAction(icon: "stop.circle", label: "Anhalten") { run { try await store.stop(s) } }) }
-    if s.state != .done { out.append(SheetAction(icon: "checkmark.circle", label: "Erledigt") { run { try await store.close(s) } }) }
+    var out = SheetAction.lifecycle(s, store) { f in run(f) }
     out += SheetAction.conversation(s, store)
     return out
   }
@@ -581,5 +581,16 @@ struct CameraPicker: UIViewControllerRepresentable {
       picker.dismiss(animated: true)
     }
     func imagePickerControllerDidCancel(_ picker: UIImagePickerController) { done(nil); picker.dismiss(animated: true) }
+  }
+}
+
+extension SheetAction {
+  /// A session's one lifecycle action, from the state its header shows (HomeStatus.own, as StatusLabel): running →
+  /// Anhalten, closed → Wieder öffnen, else Als erledigt markieren. Every way into a session (Eingang, Home, Bereich,
+  /// Jeff's own chat) offers it the same, so "arbeitet" never sits beside Erledigt.
+  @MainActor static func lifecycle(_ s: Session, _ store: Store, run: @escaping (@escaping () async throws -> Void) -> Void) -> [SheetAction] {
+    if HomeStatus.own(s) == .run { return [SheetAction(icon: "stop.circle", label: "Anhalten") { run { try await store.stop(s) } }] }
+    if s.state == .done { return [SheetAction(icon: "arrow.uturn.backward", label: "Wieder öffnen") { run { try await store.reopen(s) } }] }
+    return [SheetAction(icon: "checkmark.circle", label: "Als erledigt markieren") { run { try await store.close(s) } }]
   }
 }

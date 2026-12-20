@@ -377,7 +377,7 @@ struct JeffChatView: View {
     }
     .chatHead {
       // The live Jeff (as on Home), in the floating head so it never scrolls; a tap makes him react.
-      ChatHeader(title: session?.title ?? "Jeff", avatar: AnyView(JeffAvatar(size: T.headerAvatar, mode: mode)), avatarRound: false) {
+      ChatHeader(title: session?.title ?? "Jeff", avatar: AnyView(JeffAvatar(size: T.headerAvatar, mode: mode)), avatarRound: false, status: session.map { AnyView(StatusLabel(session: $0, quiet: true)) }) {
         RoundButton(icon: "ellipsis", label: "Gespräche") { actions = true }
       }
     }
@@ -432,12 +432,10 @@ struct JeffChatView: View {
     #endif
   }
 
-  /// What a session already offers (Anhalten, Erledigt), as in every session's ••• sheet.
+  /// What a session already offers (Anhalten, Als erledigt markieren / Wieder öffnen), as in every session's ••• sheet.
   private var sessionTiles: [SheetAction] {
     guard let s = session else { return [] }
-    var out: [SheetAction] = []
-    if s.state == .running { out.append(SheetAction(icon: "stop.circle", label: "Anhalten") { Task { try? await store.stop(s) } }) }
-    if s.state != .done { out.append(SheetAction(icon: "checkmark.circle", label: "Erledigt") { Task { try? await store.close(s) } }) }
+    var out = SheetAction.lifecycle(s, store) { f in Task { try? await f() } }
     out += SheetAction.conversation(s, store)
     return out
   }

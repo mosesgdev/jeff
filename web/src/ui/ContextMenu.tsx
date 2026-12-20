@@ -1,7 +1,7 @@
 // Right-click menus: one component for every row that has actions (sessions, Buzz threads, mails). It opens
 // at the pointer, stays inside the window, closes on a choice, outside click or Esc, and is reachable from the
 // keyboard through the row's "…" button (same menu). An item marked `danger` asks once more before it runs.
-import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { Field, Icon, Menu, MenuItem, useDismiss, type IconName } from "./ui.tsx";
 
@@ -41,35 +41,49 @@ export function AskField({ placeholder, submit, onCancel, className }: { placeho
   );
 }
 
-type Open = { x: number; y: number; items: CtxItem[] };
+type Open = { x: number; y: number; items: CtxItem[]; end?: boolean };
 
 export function useContextMenu() {
   const [open, setOpen] = useState<Open | null>(null);
   const [confirm, setConfirm] = useState<number | null>(null);
   const [asking, setAsking] = useState<number | null>(null);
   const ref = useRef<HTMLDivElement>(null);
-  const close = () => (setOpen(null), setConfirm(null), setAsking(null));
+  // The "…" button that opened the menu gets the focus back when it closes (Esc, a pick), unless the click went elsewhere.
+  const opener = useRef<HTMLElement | null>(null);
+  const close = () => {
+    setOpen(null), setConfirm(null), setAsking(null);
+    const a = document.activeElement;
+    if (opener.current && (!a || a === document.body || ref.current?.contains(a))) opener.current.focus();
+    opener.current = null;
+  };
   useDismiss(!!open, close, ref);
   // Keep the menu inside the window.
   const [pos, setPos] = useState<{ left: number; top: number } | null>(null);
   useLayoutEffect(() => {
     if (!open || !ref.current) return setPos(null);
     const r = ref.current.getBoundingClientRect();
-    setPos({ left: Math.max(8, Math.min(open.x, innerWidth - r.width - 8)), top: Math.max(8, Math.min(open.y, innerHeight - r.height - 8)) });
+    const x = open.end ? open.x - r.width : open.x;
+    setPos({ left: Math.max(8, Math.min(x, innerWidth - r.width - 8)), top: Math.max(8, Math.min(open.y, innerHeight - r.height - 8)) });
   }, [open]);
+  // The menu is placed hidden first, so autoFocus finds nothing: focus its first usable item once it shows.
+  useEffect(() => {
+    if (pos && ref.current && !ref.current.contains(document.activeElement)) ref.current.querySelector<HTMLElement>(".rd-mi:not(:disabled)")?.focus();
+  }, [pos]);
 
   const show = (e: { clientX: number; clientY: number; preventDefault: () => void }, items: CtxItem[]) => {
     e.preventDefault();
+    opener.current = null;
     setConfirm(null);
     setAsking(null);
     setOpen({ x: e.clientX, y: e.clientY, items });
   };
-  /** For a "…" button: opens below the button. */
-  const showAt = (el: HTMLElement, items: CtxItem[]) => {
+  /** For a "…" button: opens below the button (`end`: its right edge on the button's, for a button at the right edge). */
+  const showAt = (el: HTMLElement, items: CtxItem[], end?: boolean) => {
     const r = el.getBoundingClientRect();
+    opener.current = el;
     setConfirm(null);
     setAsking(null);
-    setOpen({ x: r.left, y: r.bottom + 4, items });
+    setOpen({ x: end ? r.right : r.left, y: r.bottom + 4, items, end });
   };
 
   const node: ReactNode = open ? (
