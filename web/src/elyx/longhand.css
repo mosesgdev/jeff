@@ -290,6 +290,41 @@ body.shell-mac .rd .rd-rail .rd-rpill::after {
   line-height: 1;
   font-family: var(--f-ui);
 }
+.rd.focus .mo-page,
+.rd.focus .rd-split.open,
+.rd.focus .rd-withside > .rd-split:not(.open),
+.rd.focus .rd-stage > :first-child:not(.rd-split.open, .mo-page, .rd-empty, .rd-withside, .rd-inb, .kal) {
+  border-radius: 0;
+  box-shadow: none;
+}
+.rd.focus .rd-stage > .rd-inb,
+.rd.focus .rd-stage > .kal,
+.rd.focus .rd-stage > .rd-empty {
+  margin: var(--inset-win);
+}
+.rd.focus .rd-withside > .rd-side,
+.rd.focus .rd-ses-b > .rd-side,
+.rd.focus .rd-split.open.with-tree > .rd-split-l,
+.rd.focus .rd-split.open.with-tree > .rd-split-grip {
+  display: none;
+}
+.rd.focus > .rd-rail:has([aria-expanded="true"]),
+.rd.focus > .tb:has([aria-expanded="true"]) {
+  translate: 0 0;
+  opacity: 1;
+  pointer-events: auto;
+  transition-delay: 0s;
+}
+@media (prefers-reduced-motion: reduce) {
+  .rd.focus > .rd-rail,
+  .rd.focus > .tb {
+    transition: none;
+  }
+}
+body.shell-mac .rd.focus > .rd-rail,
+body.shell-mac .rd.focus > .tb {
+  -webkit-app-region: no-drag;
+}
 .rd .rd-btp h2 {
   font-weight: 600;
   font-size: var(--t-ui);

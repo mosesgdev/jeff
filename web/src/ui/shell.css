@@ -1307,21 +1307,6 @@ body.shell-mac .rd .rd-rail .rd-rpill::after {
   border-left: none;
   box-shadow: none;
 }
-/* The session's head: the full Bereich name and title (no "Jeff A…" with room on both sides). It is the reading
-   column's width and edges as long as that suffices, and grows evenly beyond it only for what it holds. Its first and
-   last glyphs (back arrow, last icon) sit on the column's edges, not on their buttons' padding. */
-.rd.focus .rd-ses-hi {
-  flex: 0 1 auto;
-  width: max-content;
-  min-width: min(560px, 100%);
-  max-width: calc(100% - 48px);
-}
-.rd.focus .rd-ses-hi > .rd-back {
-  margin-left: -7px;
-}
-.rd.focus .rd-ses-hi > :last-child:is(button, .rd-btn) {
-  margin-right: -7px;
-}
 /* the edge that calls the navigation back */
 .rd .rd-focus-edge {
   position: fixed;

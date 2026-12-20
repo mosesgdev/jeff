@@ -521,7 +521,10 @@ struct BereichView: View {
     .buttonStyle(.plain)
     .contextMenu {
       SessionProjectMenu(session: s) { newFor = s; newName = ""; adding = true }
-      if s.state != .done { Button { Task { try? await store.close(s) } } label: { Label("Erledigt", systemImage: "checkmark.circle") } }
+      // The same lifecycle action as the session's ••• sheet (SheetAction.lifecycle): never Erledigt while it runs.
+      ForEach(SheetAction.lifecycle(s, store) { f in Task { try? await f() } }.filter { $0.label != "Anhalten" }, id: \.label) { a in
+        Button { a.run() } label: { Label(a.label, systemImage: a.icon) }
+      }
     }
   }
 

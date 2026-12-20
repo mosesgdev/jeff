@@ -236,6 +236,14 @@ iPhone's Bereich page (tiles in a grid, chips in a row).
 **Ein Wort für fertig (Alex, 19 Dec): „Fertig“.** An answered and a closed session both show "Fertig" with the same check;
 "Erledigt" is only the name of the action that closes a session. The UX-Rundgang fails on "Erledigt" as a status.
 
+**Session-Kopfzeile: ganze Breite (Variante A, Alex, 20 Dec).** The header spans the session column, 52px tall, 16px
+in from both edges: way back, Bereich (at most 180px) and title on the left, the tools (Browser, Terminal, 30px) and
+"···" on the right; messages and composer keep the 560px reading column. The status is quiet text (12px `--ink3`, the
+spinner stays). Als erledigt markieren / Wieder öffnen live in the "···" menu, never as a visible button; status and
+menu come from one derived state, so "arbeitet" never shows beside Erledigt (while it runs, "···" is disabled). Text
+scrolled under the header fades out over 16px. iPhone: the same quiet status in the header pill, the ••• sheet
+offers Anhalten (running), Wieder öffnen (closed) or Als erledigt markieren (`SheetAction.lifecycle`).
+
 **Sessionliste: Ordnung (web `lib/sessionOrder.ts`, iPhone `HomeStatus.lastActive`; Alex, 15 Dec).** A session's
 activity is when its agent last did something (`activeAt`), else when its state changed (`stateAt`), never a sync's
 `updatedAt` first. A main session counts its children: a parent whose worker just did something moves up. Main

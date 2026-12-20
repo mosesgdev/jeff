@@ -259,6 +259,8 @@ struct ChatHeader<Trailing: View>: View {
   var avatar: AnyView? = nil
   /// false for a figure that stands free (the live Jeff): no round crop, no ring, and it takes touches.
   var avatarRound = true
+  /// The session's state as quiet text after the subtitle (StatusLabel quiet).
+  var status: AnyView? = nil
   @ViewBuilder var trailing: Trailing
 
   var body: some View {
@@ -290,9 +292,14 @@ struct ChatHeader<Trailing: View>: View {
   private var pill: some View {
     VStack(spacing: 0) {
       Text(title).font(.headline).foregroundStyle(T.ink).lineLimit(1)
-      if let subtitle, !subtitle.isEmpty { Text(subtitle).font(T.ui).foregroundStyle(T.ink2).lineLimit(1) }
+      if (subtitle ?? "").isEmpty == false || status != nil {
+        HStack(spacing: 6) {
+          if let subtitle, !subtitle.isEmpty { Text(subtitle).font(T.ui).foregroundStyle(T.ink2).lineLimit(1) }
+          if let status { status }
+        }
+      }
     }
-    .padding(.horizontal, 16).padding(.vertical, subtitle == nil ? 8 : 6)
+    .padding(.horizontal, 16).padding(.vertical, subtitle == nil && status == nil ? 8 : 6)
     .frame(minHeight: T.round)
     .glassEffect(.regular, in: Capsule())
     .accessibilityElement(children: .combine)

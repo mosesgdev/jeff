@@ -17,7 +17,7 @@ import { info } from "../eingang/store.ts";
 import { useStickToBottom } from "../../lib/stick.ts";
 import type { AreaLook } from "../areas.ts";
 import type { Item } from "../eingang/model.ts";
-import { Button, Composer, StatusLabel, Icon, IconButton, JeffAvatar, Logo, Swatch, type JeffMode, type SlashCommand } from "../ui.tsx";
+import { Button, Composer, StatusLabel, Icon, IconButton, JeffAvatar, Logo, Swatch, type JeffMode, type RowState, type SlashCommand } from "../ui.tsx";
 import { Ask } from "./chat/Ask.tsx";
 import { DocContext, JumpContext, MediaSrcContext, RunContext, ZoomImg, type DocRef, type Jump, type RunTarget } from "./chat/Rich.tsx";
 import { AgentTurn, SteerTag } from "./chat/Turn.tsx";
@@ -231,9 +231,13 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
   // Jump-to-latest: shows once the reader is well above the newest message.
   const [away, setAway] = useState(false);
   useEffect(() => setAway(false), [id]);
+  // Text scrolled under the header fades out at its top edge instead of being cut (only once there is something above).
+  const [scrolled, setScrolled] = useState(false);
+  useEffect(() => setScrolled(false), [id]);
   const onScroll = (e: React.UIEvent<HTMLDivElement>) => {
     stickScroll(e);
     const el = e.currentTarget;
+    if (el.scrollTop > 2 !== scrolled) setScrolled(el.scrollTop > 2);
     const far = el.scrollHeight - el.scrollTop - el.clientHeight > 240;
     if (far !== away) setAway(far);
   };
@@ -279,9 +283,13 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
   }, [forkPending, hermes, s?.native, s?.state, s?.stateAt]);
   const live = chat ? chat.state : null;
   const waiting = live === "needs-you" || s?.state === "waiting";
-  const running = live === "running" || (!chat && s?.state === "running") || !!s?.workers?.length;
+  const running = live === "running" || (!chat && s?.state === "running") || !!t3Busy || !!s?.workers?.length;
   const replied = !waiting && !running && s?.state === "replied";
   const mode: JeffMode = waiting || replied ? "need" : running ? "work" : s?.state === "done" ? "done" : "idle";
+  // The header's one state: the status it shows and whether Erledigt or Wieder öffnen is offered both come from it,
+  // so "arbeitet" never sits beside Erledigt (a stale stored "running" no longer leaks through when the live chat
+  // says otherwise).
+  const phase: RowState = waiting ? "waiting" : running ? "running" : replied ? "replied" : s?.state === "done" ? "done" : s?.state === "failed" ? "failed" : "idle";
   const run = (p: Promise<unknown>) => p.then(() => setErr("")).catch((e: Error) => setErr(e.message));
   const openClarify = chat?.questions.find((q) => q.kind === "clarify" && !q.choices?.length);
   // One menu: Jeff's own /btw and /branch (Hermes and T3, not inside a side question), then Hermes' commands.
@@ -422,8 +430,9 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
       <div className="rd-ses-col">
       <div className="rd-ses-b">
         <div className="rd-ses-c" ref={col}>
-          {/* The title row sits on the reading column, so title, messages and composer share one left edge. */}
-          {!btw && <div className="rd-ses-h">
+          {/* The title row spans the session column (way back on its left edge, tools on its right); only messages
+              and composer keep the 560px reading column. */}
+          {!btw && <div className={"rd-ses-h" + (scrolled ? " scrolled" : "")}>
           <div className="rd-ses-hi">
         {split?.folded && <IconButton icon="rail" label="Liste zeigen" onClick={split.unfold} />}
         {/* Beside a browser or terminal the column is narrow: arrow and swatch only, so the title keeps its room. */}
@@ -436,20 +445,21 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
         <span className="rd-tr" style={{ fontSize: 14, fontWeight: 500 }}>
           {s?.title ?? "Session"}
         </span>
-        {s && <State s={{ ...s, state: waiting ? "waiting" : running ? "running" : replied ? "replied" : s.state }} />}
+        {s && <State s={{ ...s, state: phase }} />}
         <span className="rd-sp" />
         {/* Open a pane; once one is open, its own toolbar switches and closes. */}
         {s && !panes.pane.show && hasShell && <IconButton icon="web" label="Browser neben der Session" onClick={() => panes.open("browser")} />}
         {s && !panes.pane.show && <IconButton icon="term" label="Terminal neben der Session" onClick={() => panes.open("terminal")} />}
-        {s && !running && s.state !== "done" && (
-          <Button variant="quiet" icon="check" onClick={() => run(closeSession(id))}>
-            Erledigt
-          </Button>
-        )}
-        {s && s.state === "done" && (
-          <Button variant="quiet" icon="reload" onClick={() => run(reopenSession(id))}>
-            Wieder öffnen
-          </Button>
+        {/* Erledigt / Wieder öffnen live in the menu, offered from the same phase the status shows. */}
+        {s && (
+          <IconButton
+            icon="dots"
+            label={phase === "running" ? "Aktionen, sobald die Session fertig ist" : "Aktionen"}
+            aria-haspopup="menu"
+            aria-expanded={ctx.isOpen}
+            disabled={phase === "running"}
+            onClick={(e) => ctx.showAt(e.currentTarget, phase === "done" ? [{ icon: "reload", label: "Wieder öffnen", run: () => run(reopenSession(id)) }] : [{ icon: "check", label: "Als erledigt markieren", run: () => run(closeSession(id)) }], true)}
+          />
         )}
         {ctx.node}
       </div>
