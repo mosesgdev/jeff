@@ -4026,6 +4026,26 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
 .rd .rd-ses-hi > .rd-stl {
   flex: none;
 }
+/* The title in --ink 14/500. Beside a pane (narrow) it takes all the rest and ellipsizes only at its end; the status
+   is its mark in a 30px slot (word in the tooltip) and "···" stays fixed on the right edge. */
+.rd .rd-ses-hi > .rd-ses-t {
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--ink);
+}
+.rd .rd-ses-hi.narrow > .rd-ses-t {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.rd .rd-ses-hi.narrow > .rd-sp {
+  display: none;
+}
+.rd .rd-ses-hi.narrow > .rd-stl.c {
+  width: var(--h);
+  height: var(--h);
+  margin: 0;
+  justify-content: center;
+}
 .rd .rd-ses-hi > :is(.rd-btn, button):not(.rd-back) {
   flex: none;
 }

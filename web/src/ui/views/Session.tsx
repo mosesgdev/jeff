@@ -61,9 +61,9 @@ function filesOf(msgs: ChatMsg[], extra: string[]): SessionFile[] {
 }
 
 
-function State({ s }: { s: Session }) {
+function State({ s, compact }: { s: Session; compact?: boolean }) {
   // The same icon + word as the session lists (StatusLabel), so a row and its open session agree.
-  return <StatusLabel state={s.state} approval={s.state === "waiting" && (s.preview ?? "").startsWith("Freigabe:")} />;
+  return <StatusLabel state={s.state} approval={s.state === "waiting" && (s.preview ?? "").startsWith("Freigabe:")} compact={compact} tip={compact} />;
 }
 
 // Unsent text survives a reload (a new build reloads open windows) and switching sessions.
@@ -433,7 +433,7 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
           {/* The title row spans the session column (way back on its left edge, tools on its right); only messages
               and composer keep the 560px reading column. */}
           {!btw && <div className={"rd-ses-h" + (scrolled ? " scrolled" : "")}>
-          <div className="rd-ses-hi">
+          <div className={"rd-ses-hi" + (panes.pane.show ? " narrow" : "")}>
         {split?.folded && <IconButton icon="rail" label="Liste zeigen" onClick={split.unfold} />}
         {/* Beside a browser or terminal the column is narrow: arrow and swatch only, so the title keeps its room. */}
         <button type="button" className="rd-back" onClick={back.run} aria-label={`Zurück zu ${back.name}`} data-tip={`Zurück zu ${back.name} (⌘[)`}>
@@ -442,10 +442,9 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
           {(!panes.pane.show || !back.color) && <span className="rd-tr">{back.name}</span>}
         </button>
         <span className="rd-i4">/</span>
-        <span className="rd-tr" style={{ fontSize: 14, fontWeight: 500 }}>
-          {s?.title ?? "Session"}
-        </span>
-        {s && <State s={{ ...s, state: phase }} />}
+        <span className="rd-tr rd-ses-t">{s?.title ?? "Session"}</span>
+        {/* Narrow (a pane beside it): the status is only its mark in a 30px slot, the word in the tooltip. */}
+        {s && <State s={{ ...s, state: phase }} compact={!!panes.pane.show} />}
         <span className="rd-sp" />
         {/* Open a pane; once one is open, its own toolbar switches and closes. */}
         {s && !panes.pane.show && hasShell && <IconButton icon="web" label="Browser neben der Session" onClick={() => panes.open("browser")} />}

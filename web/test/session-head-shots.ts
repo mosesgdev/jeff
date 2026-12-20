@@ -111,5 +111,61 @@ for (const theme of ["light", "dark"] as const) {
   }
   await ctx.close();
 }
+// Narrow column: the session beside an open browser pane, 1512x900 (Zusatzauftrag "Schmal (neben Pane)").
+for (const theme of ["light", "dark"] as const) {
+  const ctx = await browser.newContext({ viewport: { width: 1512, height: 900 }, colorScheme: theme, deviceScaleFactor: 2 });
+  await ctx.addInitScript(() => { try { localStorage.setItem("jeff.rail", "c"); localStorage.setItem("jeff.nav", "left"); } catch {} });
+  const page = await ctx.newPage();
+  await page.route("**/api/**", (r) => {
+    if (r.request().method() === "GET") return r.continue();
+    const m = /\/api\/sessions\/([^/]+)\/[a-z]+$/.exec(new URL(r.request().url()).pathname);
+    const x = m ? sessions.find((y) => y.id === decodeURIComponent(m[1])) : undefined;
+    return r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(x ?? {}) });
+  });
+  page.on("pageerror", (e) => fails.push(`narrow-${theme}: ${(e.stack ?? e.message).split("\n").slice(0, 3).join(" | ")}`));
+  await page.goto(BASE + "#eingang");
+  await page.evaluate(
+    ([dark, keys]) =>
+      new Promise<void>((res) => {
+        const r = indexedDB.open("jeff-app", 1);
+        r.onupgradeneeded = () => r.result.createObjectStore("kv");
+        r.onsuccess = () => {
+          const base = { dark, bg: "none", fit: "cover", fx: 0.5, fy: 0.5, dim: 0, blur: 0, ht: false, dot: 6, ang: 45, con: 120, shape: "dot", col: "paper", ink: "#1d1d1b", paper: "#f3efe6", surf: "solid", op: 75, gblur: 20, rail: false };
+          const tx = r.result.transaction("kv", "readwrite");
+          tx.objectStore("kv").put(JSON.stringify(Object.fromEntries((keys as string[]).map((k) => [k, base]))), "settings");
+          tx.oncomplete = () => res();
+        };
+      }),
+    [theme === "dark", ["global", ...cfg.areas.map((a) => a.id)]] as [boolean, string[]],
+  );
+  for (const [name, s] of Object.entries({ laeuft: cases.laeuft, fertig: cases.fertig })) {
+    await page.evaluate((id) => localStorage.setItem(`jeff-pane:${id}`, JSON.stringify({ show: "browser", url: "about:blank" })), s.id);
+    await page.goto(BASE + `#session:${encodeURIComponent(s.id)}`);
+    await page.reload();
+    await page.waitForSelector(".rd-ses-hi.narrow");
+    await page.waitForTimeout(2500);
+    const m = await page.evaluate(() => {
+      const h = document.querySelector(".rd-ses-c > .rd-ses-h")!.getBoundingClientRect();
+      const hi = document.querySelector(".rd-ses-hi")!;
+      const kids = [...hi.children].filter((c) => getComputedStyle(c).display !== "none").map((c) => c.getBoundingClientRect());
+      const t = document.querySelector(".rd-ses-t") as HTMLElement;
+      const dots = document.querySelector('.rd-ses-hi > button[aria-haspopup="menu"]')!.getBoundingClientRect();
+      const st = document.querySelector(".rd-ses-hi .rd-stl")!;
+      return {
+        column: Math.round(h.width),
+        left: Math.round(kids[0].left - h.left),
+        right: Math.round(h.right - dots.right),
+        dots: `${Math.round(dots.width)}px`,
+        status: { w: Math.round(st.getBoundingClientRect().width), tip: st.getAttribute("data-tip"), text: (st.textContent ?? "").trim() },
+        title: { w: Math.round(t.getBoundingClientRect().width), cut: t.scrollWidth > t.clientWidth, color: getComputedStyle(t).color },
+      };
+    });
+    out[`narrow-${theme}-${name}`] = m;
+    if (m.left !== m.right) fails.push(`narrow-${theme}-${name}: edges ${m.left}/${m.right}`);
+    if (m.status.text) fails.push(`narrow-${theme}-${name}: status word shown`);
+    await page.screenshot({ path: join(OUT, `narrow-${theme}-${name}.png`) });
+  }
+  await ctx.close();
+}
 await browser.close();
 console.log(JSON.stringify({ cases: Object.fromEntries(Object.entries(cases).map(([k, v]) => [k, v?.id])), out, fails }, null, 1));
