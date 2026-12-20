@@ -1272,3 +1272,152 @@ body.shell-mac .rd .rd-rail .rd-rpill::after {
     animation: none;
   }
 }
+
+/* ---------- Fokusmodus (lib/focusMode.ts, ⌘⇧F; DESIGN.md "Navigation") ----------
+   The navigation and the side columns step aside, the content's sheet runs edge to edge. The left window edge
+   (8px) brings the navigation back as an overlay over the content, never pushing it (no layout jump). */
+.rd.rd-root.focus {
+  padding: 0;
+  gap: 0;
+}
+.rd.focus .rd-stage {
+  border-radius: 0;
+  overflow-clip-margin: 0;
+}
+.rd.focus :is(.mo-page, .rd-split.open, .rd-withside > .rd-split:not(.open)),
+.rd.focus .rd-stage > :first-child:not(.rd-split.open, .mo-page, .rd-empty, .rd-withside, .rd-inb, .kal) {
+  border-radius: 0;
+  box-shadow: none;
+}
+/* pages without a sheet (Eingang, Kalender) keep the window's inset, so their cards do not touch the edges */
+.rd.focus .rd-stage > :is(.rd-inb, .kal, .rd-empty) {
+  margin: var(--inset-win);
+}
+/* side columns and, with a session open, the session tree beside it */
+.rd.focus :is(.rd-withside > .rd-side, .rd-ses-b > .rd-side),
+.rd.focus .rd-split.open.with-tree > :is(.rd-split-l, .rd-split-grip) {
+  display: none;
+}
+.rd.focus .rd-withside.side {
+  gap: 0;
+}
+.rd.focus .rd-split.open.with-tree > .rd-split-r {
+  margin: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+/* the edge that calls the navigation back */
+.rd .rd-focus-edge {
+  position: fixed;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 8px;
+  z-index: 79;
+  -webkit-app-region: no-drag;
+}
+/* the rail as an overlay at its usual place */
+.rd.focus > .rd-rail {
+  position: fixed;
+  z-index: 80;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  padding-left: var(--inset-win);
+  padding-right: var(--inset-win);
+  padding-bottom: var(--inset-win);
+  box-sizing: content-box;
+  /* pt: the usual top inset; on the Mac the rail keeps --rail-top (shell-mac rule above) */
+  margin-top: var(--inset-win);
+  translate: calc(-100% - 8px) 0;
+  opacity: 0;
+  pointer-events: none;
+  transition:
+    translate 140ms var(--ease) 120ms,
+    opacity 140ms var(--ease) 120ms;
+}
+body.shell-mac .rd.focus > .rd-rail {
+  margin-top: 0;
+}
+/* the navbar likewise, from the top */
+.rd.focus > .tb {
+  position: fixed;
+  z-index: 80;
+  top: var(--inset-win);
+  left: var(--inset-win);
+  right: var(--inset-win);
+  translate: 0 calc(-100% - 24px);
+  opacity: 0;
+  pointer-events: none;
+  transition:
+    translate 140ms var(--ease) 120ms,
+    opacity 140ms var(--ease) 120ms;
+}
+.rd.focus > .rd-focus-edge:hover ~ :is(.rd-rail, .tb),
+.rd.focus > :is(.rd-rail, .tb):is(:hover, :focus-within, :has([aria-expanded="true"])) {
+  translate: 0 0;
+  opacity: 1;
+  pointer-events: auto;
+  transition-delay: 0s;
+}
+/* over the content the pills and islands need their own ground */
+.rd.focus > .tb .tb-isl {
+  background: var(--float);
+  box-shadow: var(--float-shadow);
+}
+/* the Mac app hides its traffic lights (app/main.cjs "shell:focus"); the window's top edge still drags it */
+.rd .rd-focus-drag {
+  display: none;
+}
+body.shell-mac .rd .rd-focus-drag {
+  display: block;
+  position: fixed;
+  left: 8px;
+  right: 0;
+  top: 0;
+  height: 10px;
+  z-index: 78;
+  -webkit-app-region: drag;
+}
+/* the one-time hint: small, at the left edge it explains (clear of headers and the composer), it fades by itself */
+.rd .rd-focus-hint {
+  position: fixed;
+  left: 16px;
+  top: 50%;
+  translate: 0 -50%;
+  z-index: 90;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 12px;
+  border-radius: 999px;
+  background: var(--raise);
+  box-shadow: var(--float-shadow);
+  color: var(--ink3);
+  font-size: var(--t-meta);
+  white-space: nowrap;
+  pointer-events: none;
+  animation: rd-focus-hint 5s var(--ease) both;
+}
+@keyframes rd-focus-hint {
+  0% { opacity: 0; translate: -6px -50%; }
+  6%, 85% { opacity: 1; translate: 0 -50%; }
+  100% { opacity: 0; translate: 0 -50%; }
+}
+/* switching the mode: a short cross-fade (≤150 ms) instead of the navMode's 220 ms */
+:root.vt-focus::view-transition-old(root),
+:root.vt-focus::view-transition-new(root) {
+  animation-duration: 140ms;
+}
+@media (prefers-reduced-motion: reduce) {
+  .rd.focus > :is(.rd-rail, .tb) {
+    transition: none;
+  }
+  .rd .rd-focus-hint {
+    animation: none;
+  }
+}
+/* the overlay never drags the window: a drag region takes no hover, and the overlay would slip away under the pointer */
+body.shell-mac .rd.focus > :is(.rd-rail, .tb) {
+  -webkit-app-region: no-drag;
+}

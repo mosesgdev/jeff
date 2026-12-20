@@ -19,7 +19,7 @@ function Sum({ s }: { s?: AreaSum }) {
   return null;
 }
 
-export function TopBar({ view, go, areas, curArea, sums, need, jeffMode, user, agent, side, onSide }: { view: string; go: (v: View) => void; areas: AreaLook[]; curArea: string | null; sums: Record<string, AreaSum>; need: number; jeffMode: JeffMode; user: string; agent: string; side: boolean; onSide: () => void }) {
+export function TopBar({ view, go, areas, curArea, sums, need, jeffMode, user, agent, side, onSide, focus, onFocus }: { view: string; go: (v: View) => void; areas: AreaLook[]; curArea: string | null; sums: Record<string, AreaSum>; need: number; jeffMode: JeffMode; user: string; agent: string; side: boolean; onSide: () => void; focus?: boolean; onFocus?: () => void }) {
   const native = !!shell();
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
@@ -96,6 +96,11 @@ export function TopBar({ view, go, areas, curArea, sums, need, jeffMode, user, a
         <button type="button" className={cx("tb-ib", side && "on")} onClick={onSide} aria-label="Seitenspalte" aria-pressed={side} data-tip="Seitenspalte">
           <Icon name="side" size={17} />
         </button>
+        {onFocus && (
+          <button type="button" className={cx("tb-ib", focus && "on")} onClick={onFocus} aria-label="Fokusmodus (⌘⇧F)" aria-pressed={!!focus} data-tip="Fokusmodus · ⌘⇧F">
+            <Icon name="focus" size={17} />
+          </button>
+        )}
         <span className="rd-me tb-me" aria-label={user}>
           <Face name={user} src={ME_PICTURE} />
         </span>
