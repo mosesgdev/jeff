@@ -73,6 +73,9 @@ export type ShellApi = {
     reload(id: number): Promise<void>;
     setBounds(b: { x: number; y: number; width: number; height: number } | null): Promise<void>;
     agent(action: string, args: unknown): Promise<unknown>;
+    /** Annotate mode in a tab (app/annotate.cjs); older shells lack it. */
+    annotate?(id: number, on: boolean): Promise<boolean>;
+    onAnnotate?(fn: (e: { tab: number; on: boolean; pick?: RawPick }) => void): () => void;
     onState(fn: (s: { active: number | null; tabs: BrowserTab[] }) => void): () => void;
     onNotice(fn: (n: { text: string }) => void): () => void;
   };
@@ -80,6 +83,8 @@ export type ShellApi = {
 export type ClipEntry = { id: string; kind: "text" | "image" | "files"; at: number; text?: string; paths?: string[]; w?: number; h?: number; thumb?: string | null };
 export type ClipFile = { name: string; type: string; data: Uint8Array };
 export const clipToFile = (f: ClipFile) => new File([f.data as BlobPart], f.name, { type: f.type });
+/** A pick from annotate mode as the shell sends it (checked there, still page data). */
+export type RawPick = import("./pick.ts").RawPick;
 export type BrowserTab = { id: number; url: string; title: string; favicon?: string | null; loading?: boolean; canBack?: boolean; canForward?: boolean };
 
 /** The Electron shell, when Jeff runs in its own window (null in a plain browser tab). */

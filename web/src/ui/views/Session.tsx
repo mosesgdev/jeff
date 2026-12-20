@@ -4,13 +4,14 @@
 // MacBook (lib/t3.ts) in the same shape; its side column shows the work: machine, worktree, changes, PR.
 import { useEffect, useMemo, useRef, useState } from "react";
 import { get, shell } from "../../lib/api.ts";
-import { attach, fresh, INLINE_BYTES, upload } from "../../lib/attach.ts";
+import { attach, fresh, INLINE_BYTES, readFile, upload } from "../../lib/attach.ts";
 import { sizeLabel } from "../../lib/fileref.ts";
 import { answer, askAndWait, mediaUrl, reloadChat, sendChat, stopChat, useChat, useCommands, type Attachment, type ChatMsg } from "../../lib/hermes.ts";
 import { askSession, branchSession, closeSession, markSeen, reopenSession, sendToSession, stopSession, type Session } from "../../lib/sessions.ts";
 import { isNew } from "../../lib/homeStatus.ts";
 import { forkSlice, sideTitle } from "../../lib/btw.ts";
-import { addQuote, composerOf } from "../../lib/quotes.ts";
+import { addQuote, composerOf, quoteImages, type Quote } from "../../lib/quotes.ts";
+import { citeOf, imagesIn, PAGE_BLOCK, splitAttached } from "../../lib/pick.ts";
 import { useContextMenu } from "../ContextMenu.tsx";
 import { info } from "../eingang/store.ts";
 import { useStickToBottom } from "../../lib/stick.ts";
@@ -112,21 +113,36 @@ function answerRun(msgs: ChatMsg[], n: number) {
   return msgs.slice(i, n + 1).map((m) => m.text.trim()).filter(Boolean).join("\n\n");
 }
 
-/** Alex's message: quotes he sent with it (lib/quotes.ts, "> text" + "> — source") as quote blocks. */
-function UserText({ text }: { text: string }) {
+/** Alex's message: quotes he sent with it (lib/quotes.ts, "> text" + "> — source") as quote blocks. A pick from
+ *  the browser pane (lib/pick.ts) shows its picture and label; its page data (for the agent) is not shown, nor the
+ *  T3 attachment lines of its picture. `pics`: picture name → src where the message's attachments are known
+ *  (Hermes: the trailing pictures); `fileSrc`: how a path on the session's machine shows (T3). */
+function UserText({ text, pics, fileSrc }: { text: string; pics?: Map<string, string>; fileSrc?: (path: string) => string }) {
   const blocks = text.split(/\n{2,}/);
   if (!blocks.some((b) => b.startsWith("> "))) return <>{text}</>;
+  const names = imagesIn(text);
+  const src = new Map(pics);
+  const shown = blocks.flatMap((b) => {
+    if (PAGE_BLOCK.test(b)) return [];
+    if (!names.length || !b.startsWith("Angehängt (auf diesem Mac")) return [b];
+    const { paths, rest } = splitAttached(b, names);
+    if (fileSrc) for (const [n, p] of paths) src.set(n, fileSrc(p));
+    return rest ? [rest] : [];
+  });
   return (
     <>
-      {blocks.map((b, k) => {
+      {shown.map((b, k) => {
         const lines = b.split("\n");
         if (!lines.every((l) => l.startsWith(">"))) return <p key={k} className="rd-up-p">{b}</p>;
         const body = lines.map((l) => l.replace(/^>\s?/, ""));
-        const src = /^— /.test(body[body.length - 1]) ? body.pop()!.slice(2) : null;
+        const cite = /^— /.test(body[body.length - 1]) ? citeOf(body.pop()!.slice(2)) : null;
+        const pick = /^\[(Element|Bereich)\] /.test(body[0] ?? "");
+        const img = cite?.image ? src.get(cite.image) : undefined;
         return (
-          <blockquote key={k} className="rd-upq">
-            {body.join("\n")}
-            {src && <cite>{src}</cite>}
+          <blockquote key={k} className={"rd-upq" + (pick ? " pick" : "")}>
+            {img && <ZoomImg src={img} className="rd-upq-img" />}
+            {pick ? <span className="rd-upq-l">{body.join(" ").replace(/^\[(Element|Bereich)\] /, "")}</span> : body.join("\n")}
+            {cite && <cite>{cite.source}</cite>}
           </blockquote>
         );
       })}
@@ -301,17 +317,25 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
     requestAnimationFrame(() => composerOf(cid)?.focus());
   };
 
-  const send = (v: string) => {
+  // `qs`: the quotes in `v`. Pictures of element and area quotes (browser pane) go along as real attachments:
+  // inline to Hermes, uploaded like any file for T3 (its Mac gets them by path).
+  const send = (v: string, qs: Quote[] = []) => {
     if (!s) return;
     if (slashCmd(v)) return;
+    const pics = hermes || t3 ? quoteImages(qs) : [];
     const files = atts;
     setText("");
     setAtts([]);
-    if (hermes && openClarify && !files.length) return run(answer(s.native, openClarify, v));
-    if (hermes) return run(sendChat(s.native, v, files).then((back) => typeof back === "string" && setText(back)));
+    if (!pics.length) return run(deliver(v, files));
+    run(Promise.all(pics.map((f) => (t3 ? upload(f, f.name).then((a) => ({ ...a, image: true })) : readFile(f)))).then((extra) => deliver(v, [...files, ...extra])));
+  };
+  const deliver = (v: string, files: Attachment[]): Promise<unknown> => {
+    if (!s) return Promise.resolve();
+    if (hermes && openClarify && !files.length) return answer(s.native, openClarify, v);
+    if (hermes) return sendChat(s.native, v, files).then((back) => typeof back === "string" && setText(back));
     const q = t3s?.question;
-    if (q && !files.length && (q.prompts?.length ?? q.questions.length) === 1) return run(respondT3(id, q.request, { [answerKey(q.prompts?.[0], q.questions[0])]: v }));
-    run(sendToSession(id, v, files.filter((f) => f.path).map((f) => ({ name: f.name, path: f.path!, size: f.size }))));
+    if (q && !files.length && (q.prompts?.length ?? q.questions.length) === 1) return respondT3(id, q.request, { [answerKey(q.prompts?.[0], q.questions[0])]: v });
+    return sendToSession(id, v, files.filter((f) => f.path).map((f) => ({ name: f.name, path: f.path!, size: f.size })));
   };
   const stop = () => (hermes && s ? run(stopChat(s.native)) : run(stopSession(id)));
 
@@ -330,12 +354,18 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
         </div>
       );
     if (m.role === "note") return <div key={n} className={"rd-note" + (m.bad ? " bad" : "")}>{m.text}</div>;
-    if (m.role === "user")
+    if (m.role === "user") {
+      // Pictures of picks (Hermes): the last ones of the message's pictures, in the order of its quotes; they show
+      // in their quotes, not again above the message.
+      const picNames = hermes ? imagesIn(m.text) : [];
+      const own = picNames.length && (m.images?.length ?? 0) >= picNames.length ? m.images!.slice(-picNames.length) : [];
+      const pics = new Map(own.map((src, k) => [picNames[k], src] as const));
+      const images = own.length ? m.images!.slice(0, -own.length) : m.images;
       return (
         <div key={n} className="rd-col" style={{ gap: 4, alignItems: "flex-end" }}>
-          {(m.images?.length || m.files?.length) ? (
+          {(images?.length || m.files?.length) ? (
             <div className="rd-uatt">
-              {m.images?.map((src, k) => <ZoomImg key={k} src={src} className="rd-uimg" />)}
+              {images?.map((src, k) => <ZoomImg key={k} src={src} className="rd-uimg" />)}
               {m.files?.map((f, k) =>
                 f.url ? (
                   <a key={"f" + k} className="rd-fchip" href={f.url} target="_blank" rel="noreferrer" title={`${f.name} öffnen`}>
@@ -353,10 +383,11 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
               )}
             </div>
           ) : null}
-          {m.text && <div className="rd-up" data-quote={`Du · ${s?.title ?? "Session"}`}><UserText text={m.text} /></div>}
+          {m.text && <div className="rd-up" data-quote={`Du · ${s?.title ?? "Session"}`}><UserText text={m.text} pics={pics} fileSrc={t3 ? (p) => mediaSrc(p) : undefined} /></div>}
           {m.steer && <SteerTag state={m.steer} />}
         </div>
       );
+    }
     const head = n === 0 || msgs[n - 1].role !== "assistant";
     return (
       <div key={n} className="rd-col" style={{ gap: 8 }} data-quote={`${who} · ${s?.title ?? "Session"}`}>
@@ -532,6 +563,7 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
             onSend={send}
             commands={menu}
             className="rd-scomp"
+            quoteImages={hermes || t3}
             attach={hermes || t3 ? () => file.current?.click() : undefined}
             onFiles={hermes || t3 ? addFiles : () => setErr("Diese Session nimmt keine Dateien an.")}
             canSend={atts.length > 0 && !uploading.length}

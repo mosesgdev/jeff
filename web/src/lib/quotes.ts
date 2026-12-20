@@ -1,13 +1,17 @@
 // Quotes Alex collects before writing (as in Claude Desktop and T3): select text in a message, press
 // "Zitieren", repeat; the next message from any composer sends them first, each as a blockquote naming
 // its source. Messages that can be quoted carry data-quote="<source>" (session turns, Buzz, WhatsApp);
-// mail frames register themselves with watchFrame.
+// mail frames register themselves with watchFrame. Annotate mode in the browser pane adds element and area
+// quotes (lib/pick.ts): a picture, a label and the page data, sent with the picture as an attachment.
 import { useSyncExternalStore } from "react";
+import { imageName, pickBlock, type PickFields, type PickMeta } from "./pick.ts";
 
 /** `to`: the composer it belongs to (the one nearest the message, data-cid), "" = any. */
 /** `note`: what Alex says about this quote (goes right under it). */
 /** `chip`: taken over whole (a side question's answer): a small chip inside the composer, not a card above it. */
-export type Quote = { id: string; text: string; source: string; to: string; note?: string; chip?: boolean };
+/** `kind`: "element" or "area" for a pick from the browser pane (text when absent); then `image` (JPEG data URL)
+ *  and `meta` (the page data) come along. */
+export type Quote = { id: string; text: string; source: string; to: string; note?: string; chip?: boolean; kind?: "text" | "element" | "area"; image?: string; meta?: PickMeta };
 
 let quotes: Quote[] = [];
 const subs = new Set<() => void>();
@@ -18,6 +22,23 @@ export function addQuote(text: string, source: string, to = "", note = "", chip 
   if (!t || quotes.some((q) => q.text === t && q.source === source)) return;
   quotes = [...quotes, { id: Math.random().toString(36).slice(2, 10), text: t.slice(0, 8000), source, to, ...(note.trim() ? { note: note.trim() } : {}), ...(chip ? { chip: true } : {}) }];
   emit();
+}
+/** A pick from the browser pane: never merged with an earlier one (two buttons may read the same). */
+export function addPick(p: PickFields, to = "", note = "") {
+  const id = Math.random().toString(36).slice(2, 10);
+  quotes = [...quotes, { id, text: p.text, source: p.source, to, kind: p.kind, meta: p.meta, ...(p.image ? { image: p.image } : {}), ...(note.trim() ? { note: note.trim() } : {}) }];
+  emit();
+  return id;
+}
+export const isPick = (q: Pick<Quote, "kind">) => q.kind === "element" || q.kind === "area";
+/** The pictures of a message's picks, as files to attach (named as the message names them). */
+export function quoteImages(qs: Quote[]): File[] {
+  return qs.filter((q) => isPick(q) && q.image?.startsWith("data:image/jpeg;base64,")).map((q) => {
+    const bin = atob(q.image!.split(",")[1]);
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    return new File([bytes], imageName(q), { type: "image/jpeg" });
+  });
 }
 export const removeQuote = (id: string) => ((quotes = quotes.filter((q) => q.id !== id)), emit());
 export const setNote = (id: string, note: string) => ((quotes = quotes.map((q) => (q.id === id ? { ...q, note: note.trim() || undefined } : q))), emit());
@@ -38,17 +59,24 @@ export function useQuotes() {
   );
 }
 
+const nonce = () => {
+  const b = new Uint8Array(4);
+  globalThis.crypto?.getRandomValues?.(b);
+  return [...b].map((x) => x.toString(16).padStart(2, "0")).join("") || Math.random().toString(16).slice(2, 10);
+};
 /** The message with the quotes before Alex's words: one Markdown blockquote per quote, its source under it,
- *  then Alex's note on it. */
-export function withQuotes(text: string, qs: Quote[]) {
+ *  then Alex's note on it. A pick also carries its page data (fenced, untrusted) and names its picture, which
+ *  goes along as an attachment when `images` (a session composer); else the text says it did not. */
+export function withQuotes(text: string, qs: Quote[], o: { images?: boolean } = {}) {
   if (!qs.length) return text;
-  const block = qs.map((q) => q.text.split("\n").map((l) => `> ${l}`).join("\n") + `\n> — ${q.source}` + (q.note ? `\n\n${q.note}` : "")).join("\n\n");
+  const block = qs.map((q) => (isPick(q) ? pickBlock(q, { images: !!o.images && !!q.image, nonce: nonce() }) : q.text.split("\n").map((l) => `> ${l}`).join("\n") + `\n> — ${q.source}` + (q.note ? `\n\n${q.note}` : ""))).join("\n\n");
   return text.trim() ? `${block}\n\n${text}` : block;
 }
 
 /* ---------- the "Zitieren" button over a selection ---------- */
 /** A fresh selection to quote, or (`edit`) a collected quote reopened from its card. */
-export type Offer = { x: number; y: number; text: string; source: string; to: string; edit?: string; note?: string; below?: boolean } | null;
+/** `pick`: an element or area from the browser pane (`yb`: its bottom edge, for placing the popover under it). */
+export type Offer = { x: number; y: number; text: string; source: string; to: string; edit?: string; note?: string; below?: boolean; pick?: PickFields; yb?: number } | null;
 let offer: Offer = null;
 const osubs = new Set<() => void>();
 /** What Alex has typed into the popover's field so far (QuoteLayer reports it). */
@@ -67,12 +95,18 @@ export const useOffer = () =>
   );
 export const takeOffer = (note = "") => {
   if (offer?.edit) setNote(offer.edit, note);
+  else if (offer?.pick) addPick(offer.pick, offer.to, note);
   else if (offer) addQuote(offer.text, offer.source, offer.to, note);
   setOffer(null);
 };
 /** Reopens a collected quote over its card, to change its note or delete it. */
 export function editQuote(q: Quote, at: DOMRect) {
-  setOffer({ x: at.left + at.width / 2, y: at.top, text: q.text, source: q.source, to: q.to, edit: q.id, note: q.note ?? "" });
+  const pick = isPick(q) && q.meta ? { pick: { text: q.text, source: q.source, kind: q.kind as "element" | "area", meta: q.meta, ...(q.image ? { image: q.image } : {}) } } : {};
+  setOffer({ x: at.left + at.width / 2, y: at.top, text: q.text, source: q.source, to: q.to, edit: q.id, note: q.note ?? "", ...pick });
+}
+/** A pick from the browser pane: the popover opens at it (x, y: its top middle, yb: its bottom, in the app page). */
+export function offerPick(p: PickFields, at: { x: number; y: number; yb: number }, to: string) {
+  setOffer({ x: at.x, y: at.y, yb: at.yb, text: p.text, source: p.source, to, pick: p });
 }
 export const dropOffer = () => offer && setOffer(null);
 
@@ -89,9 +123,11 @@ export function replyToOffer(text: string) {
   if (!o || o.edit) return false;
   const send = senders.get(o.to) ?? [...senders.values()][0];
   if (!send) return false;
-  addQuote(o.text, o.source, o.to);
+  // A pick's words are its note (they stay with it, outside the page data); a text quote's are the reply.
+  if (o.pick) addPick(o.pick, o.to, text);
+  else addQuote(o.text, o.source, o.to);
   setOffer(null);
-  send(text);
+  send(o.pick ? "" : text);
   return true;
 }
 /** Where the composer for the offered selection is (for focusing it after "add"). */

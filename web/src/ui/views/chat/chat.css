@@ -765,6 +765,22 @@
   font-size: 11.5px;
   opacity: 0.7;
 }
+.rd .rd-upq.pick {
+  white-space: normal;
+}
+.rd .rd-upq-img {
+  display: block;
+  max-width: min(220px, 100%);
+  max-height: 120px;
+  margin: 2px 0 4px;
+  border-radius: 6px;
+  object-fit: contain;
+}
+.rd .rd-upq-l {
+  display: block;
+  font-family: var(--f-mono);
+  font-size: 12px;
+}
 .rd .rd-up-p {
   margin: 0;
   white-space: pre-wrap;

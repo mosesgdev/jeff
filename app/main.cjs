@@ -54,7 +54,7 @@ function createWindow(view) {
     console.error("[jeff] page gone:", d.reason);
     setTimeout(() => page && !page.webContents.isDestroyed() && page.webContents.loadURL(APP_URL + "/?shell=mac").catch(() => {}), 1000);
   });
-  initBrowser(win, send);
+  initBrowser(win, send, () => page && !page.webContents.isDestroyed() && page.webContents.focus());
   win.on("closed", () => ((win = null), (page = null), (tl = null)));
 }
 

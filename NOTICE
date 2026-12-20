@@ -1,0 +1,16 @@
+Jeff
+Copyright (c) 2026 mosesgdev (MIT License, see LICENSE)
+
+This product includes code adapted from Gui (https://github.com/brijr/gui),
+Copyright 2026 Bridger Tower, licensed under the Apache License, Version 2.0
+(http://www.apache.org/licenses/LICENSE-2.0). Gui's NOTICE reads:
+
+  Gui
+  Copyright 2026 Bridger Tower
+  This product includes software developed by Bridger Tower (https://usegui.com).
+
+Adapted and modified (Dec 2026) for Jeff's annotate mode:
+  - app/annotate.cjs: style allowlist and defaults, Astro source attributes, the React owner walk
+    (from Gui's src/main/inspector.ts); rewritten as an isolated-world picker without the DevTools protocol.
+  - web/src/lib/pick.ts: the untrusted page-data fence and one-line page values
+    (from Gui's src/main/prompt.ts); German wording and Jeff's quote format.

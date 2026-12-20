@@ -9,7 +9,7 @@ import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, typ
 import { HugeiconsIcon } from "@hugeicons/react";
 import { createPortal } from "react-dom";
 import {
-  Add01Icon, CenterFocusIcon, Folder01Icon, BulbIcon, CheckListIcon, TickDouble02Icon, AudioWave01Icon, ClipboardIcon, MessageAdd01Icon, Archive01Icon, ArrowDown01Icon, ArrowLeft01Icon, ArrowRight01Icon, ArrowUp02Icon, BubbleChatIcon, Calendar01Icon,
+  Add01Icon, CenterFocusIcon, Folder01Icon, BulbIcon, CheckListIcon, TickDouble02Icon, AudioWave01Icon, ClipboardIcon, MessageAdd01Icon, CursorRectangleSelection01Icon, Archive01Icon, ArrowDown01Icon, ArrowLeft01Icon, ArrowRight01Icon, ArrowUp02Icon, BubbleChatIcon, Calendar01Icon,
   CalendarCheckIn01Icon, Cancel01Icon, CheckmarkCircle02Icon, Delete02Icon, Download01Icon, ExternalLinkIcon, File01Icon, GitBranchIcon,
   GlobeIcon, GridViewIcon, InboxIcon, InboxUnreadIcon, Mail01Icon, Message01Icon, Mic01Icon, MoreHorizontalIcon, Note01Icon,
   Notification01Icon, PaintBoardIcon, PaperclipIcon, PencilEdit01Icon, PinIcon, PlayIcon, Refresh01Icon, ReplyIcon, Search01Icon,
@@ -19,7 +19,7 @@ import {
   TextBoldIcon, TextItalicIcon, TextStrikethroughIcon, Link01Icon, LeftToRightListBulletIcon, SourceCodeIcon,
 } from "@hugeicons/core-free-icons";
 import { liveStreams, record, startLive, stopLive, useLive } from "../lib/gptlive.ts";
-import { composerOf, dropOffer, editQuote, offerSender, quotesFor, replyToOffer, removeQuote, setDraft, takeOffer, takeQuotes, useOffer, useQuotes, withQuotes } from "../lib/quotes.ts";
+import { composerOf, dropOffer, editQuote, isPick, offerSender, quotesFor, replyToOffer, removeQuote, setDraft, takeOffer, takeQuotes, useOffer, useQuotes, withQuotes, type Quote } from "../lib/quotes.ts";
 import { clipToFile, shell, type ClipEntry, type ShellApi } from "../lib/api.ts";
 import { JAV } from "./jeffAvatar.ts";
 import { filterCommands, menuQuery, type SlashCommand } from "../lib/slash.ts";
@@ -105,6 +105,8 @@ export const ICON = {
   /** A plain handset; the hang-up button turns it down (135°). */
   phone: Call02Icon,
   quote: MessageAdd01Icon,
+  /** Annotate mode in the browser pane: point at an element or drag out an area. */
+  pick: CursorRectangleSelection01Icon,
   bold: TextBoldIcon,
   italic: TextItalicIcon,
   strike: TextStrikethroughIcon,
@@ -453,11 +455,15 @@ export function Composer({
   token,
   onUntoken,
   onEscape,
+  quoteImages,
 }: {
   placeholder: string;
   value: string;
   onChange: (v: string) => void;
-  onSend: (v: string) => void;
+  /** `quotes`: the quotes that went into `v` (their pictures are attached by a composer with `quoteImages`). */
+  onSend: (v: string, quotes?: Quote[]) => void;
+  /** The pictures of element and area quotes go along as attachments (session composers). */
+  quoteImages?: boolean;
   lift?: boolean;
   attach?: () => void;
   chip?: string;
@@ -513,7 +519,12 @@ export function Composer({
   const sendRef = useRef(onSend);
   sendRef.current = onSend;
   // The quote popover answers through this composer (quotes first, then the reply).
-  useEffect(() => offerSender(cid, (t) => sendRef.current(withQuotes(t, takeQuotes(cid)))), [cid]);
+  const imgRef = useRef(!!quoteImages);
+  imgRef.current = !!quoteImages;
+  useEffect(() => offerSender(cid, (t) => {
+    const qs = takeQuotes(cid);
+    sendRef.current(withQuotes(t, qs, { images: imgRef.current }), qs);
+  }), [cid]);
   const [clipOpen, setClipOpen] = useState(false);
   const [plusOpen, setPlusOpen] = useState(false);
   const plusRef = useRef<HTMLSpanElement>(null);
@@ -568,7 +579,8 @@ export function Composer({
     const quoted = quotes.length > 0;
     if (stop && !v && !canSend && !quoted) return stop();
     if ((!v && !canSend && !quoted) || disabled) return;
-    onSend(withQuotes(v, quoted ? takeQuotes(cid) : []));
+    const qs = quoted ? takeQuotes(cid) : [];
+    onSend(withQuotes(v, qs, { images: !!quoteImages }), qs);
   };
   const onKey = (e: KeyboardEvent) => {
     if ((token || onEscape) && !slashOpen && !dict.rec) {
@@ -707,8 +719,9 @@ export function Composer({
       {quotes.some((q) => !q.chip) && (
         <div className="rd-quotes" aria-label="Zitate für die nächste Nachricht">
           {quotes.filter((q) => !q.chip).map((q) => (
-            <div key={q.id} className="rd-quote" role="button" tabIndex={0} title="Notiz ändern oder Zitat löschen" onClick={(e) => editQuote(q, e.currentTarget.getBoundingClientRect())} onKeyDown={(e) => e.key === "Enter" && editQuote(q, e.currentTarget.getBoundingClientRect())}>
-              <span className="rd-quote-t">{q.text.replace(/\s+/g, " ")}</span>
+            <div key={q.id} className={cx("rd-quote", isPick(q) && "pick")} role="button" tabIndex={0} title="Notiz ändern oder Zitat löschen" onClick={(e) => editQuote(q, e.currentTarget.getBoundingClientRect())} onKeyDown={(e) => e.key === "Enter" && editQuote(q, e.currentTarget.getBoundingClientRect())}>
+              {isPick(q) && q.image && <img className="rd-quote-img" src={q.image} alt="" />}
+              <span className={cx("rd-quote-t", isPick(q) && "rd-mono")}>{q.text.replace(/\s+/g, " ")}</span>
               {q.note ? <span className="rd-quote-n">{q.note}</span> : <span className="rd-quote-add">Notiz</span>}
               <span className="rd-quote-s">{q.source}</span>
               <button type="button" aria-label="Zitat entfernen" onClick={(e) => (e.stopPropagation(), removeQuote(q.id))}>
@@ -1335,12 +1348,13 @@ export function QuoteLayer() {
   useEffect(() => {
     setT(o?.note ?? "");
     setErr("");
-    if (o?.edit) requestAnimationFrame(() => field.current?.focus());
-  }, [o?.text, o?.edit]);
+    // A pick (the click was in the page, not here) and a reopened card: the note field takes the keys.
+    if (o?.edit || o?.pick) requestAnimationFrame(() => field.current?.focus());
+  }, [o?.text, o?.edit, o?.pick]);
   if (!o) return null;
   const w = 380;
   const left = Math.max(8, Math.min(o.x - w / 2, window.innerWidth - w - 8));
-  const above = o.y > 150;
+  const above = o.y > (o.pick ? 230 : 150);
   const add = () => {
     const to = o.to;
     takeOffer(t);
@@ -1352,8 +1366,15 @@ export function QuoteLayer() {
     window.getSelection()?.removeAllRanges();
   };
   return (
-    <div className="rd-qpop" role="dialog" aria-label="Zitat" style={{ left, width: w, ...(above ? { bottom: window.innerHeight - o.y + 10 } : { top: o.y + 28 }) }} onMouseDown={(e) => (e.target as HTMLElement).tagName !== "INPUT" && e.preventDefault()}>
-      <blockquote className="rd-qpop-q">{o.text.replace(/\s+/g, " ").trim()}</blockquote>
+    <div className="rd-qpop" role="dialog" aria-label="Zitat" style={{ left, width: w, ...(above ? { bottom: window.innerHeight - o.y + 10 } : { top: o.yb != null ? Math.min(o.yb + 10, window.innerHeight - 200) : o.y + 28 }) }} onMouseDown={(e) => (e.target as HTMLElement).tagName !== "INPUT" && e.preventDefault()}>
+      {o.pick ? (
+        <div className="rd-qpop-pick">
+          {o.pick.image && <img src={o.pick.image} alt="" />}
+          <span className="rd-mono">{o.text}</span>
+        </div>
+      ) : (
+        <blockquote className="rd-qpop-q">{o.text.replace(/\s+/g, " ").trim()}</blockquote>
+      )}
       <div className="rd-qpop-r">
         <input
           ref={field}
@@ -1372,7 +1393,7 @@ export function QuoteLayer() {
             if (e.key === "Enter" && !e.nativeEvent.isComposing) (e.preventDefault(), e.metaKey || e.ctrlKey ? sendNow() : add());
             if (e.key === "Escape") (e.preventDefault(), dropOffer());
           }}
-          placeholder={o.edit ? "Notiz zum Zitat" : "Antwort schreiben"}
+          placeholder={o.edit || o.pick ? (o.pick ? "Notiz dazu" : "Notiz zum Zitat") : "Antwort schreiben"}
           aria-label="Notiz zum Zitat"
         />
         {o.edit && (
