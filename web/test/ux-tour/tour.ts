@@ -282,6 +282,18 @@ async function run() {
         const compare = async (step: string, opened: string) => {
           const snap = await sideSnap(page);
           if (!snap) return notes.push({ combo, step, detail: "keine Seitenliste sichtbar" });
+          // Beside an open session the side list ends in the start composer (Bereich.tsx StartComposer), and the
+          // list keeps its height free (--comp-h), so the composer never covers the last row.
+          const comp = await page.evaluate(() => {
+            const cw = document.querySelector<HTMLElement>(".rd-split-l .st-pad > .rd-cw");
+            const sc = document.querySelector<HTMLElement>(".rd-split-l .st-pad .nl-scroll");
+            if (!cw || !sc) return { ok: false, detail: cw ? "keine Liste" : "kein Composer" };
+            const ph = cw.querySelector("textarea, input:not([type=file])")?.getAttribute("placeholder") ?? "";
+            const pad = parseFloat(getComputedStyle(sc).paddingBottom);
+            const h = cw.getBoundingClientRect().height;
+            return { ok: /^(Nachricht an|Auftrag für T3)/.test(ph) && pad >= h, detail: `Placeholder „${ph}“, Abstand ${pad}px, Composer ${h}px` };
+          });
+          if (!comp.ok) fails.push({ combo, step, check: "Composer unten in der Seitenleiste", detail: comp.detail });
           const os = byId.get(opened);
           if (os && !os.archived && snap.some((e) => e.startsWith("ACTIVE:"))) {
             const marked = await page.evaluate((id) => !!document.querySelector(`.rd-split-l .st-row.on[data-id="${CSS.escape(id)}"]`), opened);

@@ -120,7 +120,6 @@ export function Bereich({ area, areas, sessions, agent, fromEingang, onSession, 
   const overview = area.id === "";
   const [doneOpen, setDoneOpen] = useState(false);
   const [archOpen, setArchOpen] = useState(false);
-  const [text, setText] = useState("");
   const ctx = useContextMenu();
   const pj = useProjects(area.id);
   const projects = pj?.projects ?? [];
@@ -220,73 +219,6 @@ export function Bereich({ area, areas, sessions, agent, fromEingang, onSession, 
     if (!name.trim()) return setAdding(null);
     void newProject(area.id, name).then((p) => p && (setAdding(null), onProject?.(p.id)));
   };
-  // Hermes by default; T3 only where a Bereich has its repository. In a Bereich that is its own repo, on
-  // Jeff's page the repo picks the Bereich (one repo belongs to one Bereich, so nothing is offered twice).
-  const t3Areas = areas.filter((a) => a.repo);
-  const [t3, setT3] = useState<string | null>(null); // the Bereich whose repo a T3 session works in
-  // The slash menu of the start composer: Hermes' commands (a new session starts on the default profile), and
-  // Jeff's own /t3 where a repo is there for it. With T3 picked there is no menu: T3 offers no commands.
-  const hermesCommands = useCommands("default");
-  const canT3 = overview ? t3Areas.length === 1 : !!area.repo;
-  const startCommands = hermesCommands && canT3 ? [{ name: "t3", desc: "Den Auftrag in T3 Code starten" }, ...hermesCommands] : hermesCommands;
-  const [pick, setPick] = useState<string | null>(null); // the project of the next session
-  useEffect(() => setPick(filter), [filter, area.id]);
-  // Files for the new session: uploaded to mini1 right away (any size), named by path in the first message.
-  const [atts, setAtts] = useState<Attachment[]>([]);
-  const [uploading, setUploading] = useState<string[]>([]);
-  const fileIn = useRef<HTMLInputElement>(null);
-  const addFiles = (files: File[]) => {
-    for (const f of fresh(files, atts)) {
-      setUploading((u) => [...u, f.name]);
-      upload(f, f.name)
-        .then((a) => setAtts((x) => [...x, a]))
-        .catch((e: Error) => info(e.message))
-        .finally(() => setUploading((u) => u.filter((n) => n !== f.name)));
-    }
-  };
-  useEffect(() => setT3(null), [area.id]);
-  // GPT Live only on Jeff's own page, always into his main session: the one the first call started
-  // (remembered on this Mac) as long as it is still there, else a new one.
-  const liveSes = useRef<Session | null>(null);
-  const liveAsk = async (t: string) => {
-    const kept = localStorage.getItem("jeff.live.session");
-    const s = liveSes.current ?? sessions.find((x) => x.id === kept && x.state !== "failed") ?? null;
-    if (s) {
-      liveSes.current = s;
-      return s.harness === "hermes" ? askAndWait(s.native, t) : askSession(s.id, t);
-    }
-    const t0 = Date.now();
-    const r = await startSession({ title: "Gespräch mit Jeff", titleSource: "derived", area: null, prompt: t });
-    liveSes.current = r as unknown as Session;
-    localStorage.setItem("jeff.live.session", r.id);
-    onSession(r.id);
-    return waitAnswer(r.id, t0);
-  };
-  const start = async (raw: string) => {
-    let t = raw;
-    let target = t3;
-    if (/^\/t3\b/i.test(t)) {
-      t = t.replace(/^\/t3\b\s*/i, "");
-      target = overview ? (t3 ?? (t3Areas.length === 1 ? t3Areas[0].id : null)) : area.repo ? area.id : null;
-      if (!target) return info(overview ? "Wähl im Composer, in welchem Repo T3 arbeiten soll." : `Für ${area.name} ist kein Repo für T3 eingetragen.`);
-      if (!t.trim()) return setT3(target);
-    }
-    setText("");
-    const files = atts;
-    try {
-      if (target && files.length) throw new Error("T3 nimmt noch keine Dateien. Nimm Hermes oder schick sie in der Session.");
-      const prompt = files.length ? `${t.trim() || "Schau dir die angehängten Dateien an."}\n\n${files.map(fileRef).join("\n")}` : t;
-      // SCRATCH: a T3 "No project" thread (its own folder under ~/.t3/scratch), on Jeff's page without a Bereich.
-      const scratch = target === SCRATCH;
-      const inArea = scratch ? null : (target ?? (area.id || null));
-      const r = await startSession({ title: (t.split("\n").filter((l) => !l.startsWith(">")).join(" ").trim() || files[0]?.name || "Zitat").split(/\s+/).slice(0, 8).join(" "), titleSource: "derived", area: inArea, prompt, ...(target ? { harness: "t3" } : {}), ...(scratch ? { scratch: true } : {}), ...(inArea === area.id && pick ? { project: pick } : {}) });
-      setAtts([]);
-      onSession(r.id);
-    } catch (e) {
-      setText(t);
-      info(e instanceof Error ? e.message : String(e));
-    }
-  };
   // The narrow list beside an open session (NarrowList.tsx): Bereiche on Jeff's page, projects in a Bereich.
   const narrowGroups: NarrowGroup[] = (() => {
     if (!narrow) return [];
@@ -352,23 +284,8 @@ export function Bereich({ area, areas, sessions, agent, fromEingang, onSession, 
   );
   const mrow = (m: MeetingRow) => <MeetingLine key={m.id} m={m} on={m.id === openMeeting} narrow={narrow} onOpen={() => onMeeting?.(m.id)} />;
   const [allMeetings, setAllMeetings] = useState(false);
-  // Narrow: the list's end keeps the composer's height free (--comp-h), so the last row is never flush under it.
-  const pad = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const el = pad.current;
-    const cw = el?.querySelector<HTMLElement>(":scope > .rd-cw");
-    if (!narrow || !el || !cw) return;
-    const set = () => el.style.setProperty("--comp-h", `${Math.ceil(cw.getBoundingClientRect().height)}px`);
-    set();
-    const ro = new ResizeObserver(set);
-    ro.observe(cw);
-    return () => {
-      ro.disconnect();
-      el.style.removeProperty("--comp-h");
-    };
-  }, [narrow]);
   return (
-    <div ref={pad} className={"rd-pad" + (narrow ? " rd-narrow" : "")}>
+    <div className={"rd-pad" + (narrow ? " rd-narrow" : "")}>
       {fp || filter ? (
         <>
           <div className="rd-row" style={{ gap: 8 }}>
@@ -528,45 +445,143 @@ export function Bereich({ area, areas, sessions, agent, fromEingang, onSession, 
           {undoP.text}
         </Toast>
       )}
-      <input ref={fileIn} type="file" multiple hidden onChange={(e) => (e.target.files && addFiles(Array.from(e.target.files)), (e.target.value = ""))} />
-      <Composer
-        placeholder={t3 ? `Auftrag für T3 in ${areas.find((a) => a.id === t3)?.repo ?? "eigenem Ordner"}` : `Nachricht an ${agent}${!overview && projectName(pick) ? ` · ${projectName(pick)}` : ""}`}
-        value={text}
-        onChange={(v) => (setText(v), !t3 && /^\/t3\s/i.test(v) && (overview ? t3Areas.length === 1 : !!area.repo) && (setT3(overview ? t3Areas[0].id : area.id), setText(v.replace(/^\/t3\s/i, ""))))}
-        multiline
-        stack
-        onSend={(t) => void start(t)}
-        commands={t3 ? null : startCommands}
-        live={overview ? { ask: liveAsk, context: "Jeffs Hauptsession" } : undefined}
-        attach={() => fileIn.current?.click()}
-        onFiles={addFiles}
-        canSend={atts.length > 0 && !uploading.length}
-        disabled={uploading.length > 0}
-        above={
-          (atts.length > 0 || uploading.length > 0) && (
-            <div className="rd-achips">
-              {uploading.map((n, k) => (
-                <span key={"u" + k} className="rd-achip" title={n}>
-                  <Icon name="doc" size={13} />
-                  <span className="rd-tr">{n} · lädt hoch …</span>
-                </span>
-              ))}
-              {atts.map((a, k) => (
-                <span key={k} className="rd-achip" title={a.name}>
-                  <Icon name="doc" size={13} />
-                  <span className="rd-tr">{a.name}</span>
-                  <button type="button" aria-label="Entfernen" onClick={() => setAtts(atts.filter((_, j) => j !== k))}>
-                    <Icon name="x" size={11} />
-                  </button>
-                </span>
-              ))}
-            </div>
-          )
-        }
-        lead={!overview && (projects.length > 0 || !!pj?.vault) ? <ProjectPick projects={pickable(projects, pick)} value={pick} onChange={setPick} onCreate={pj?.vault ? (t) => newProject(area.id, t) : undefined} /> : undefined}
-        tool={overview || area.repo ? <HarnessPick areas={overview ? t3Areas : [area]} scratch={overview} value={t3} onChange={setT3} /> : undefined}
-      />
+      <StartComposer area={area} areas={areas} sessions={sessions} agent={agent} project={filter} onSession={onSession} narrow={narrow} />
     </div>
+  );
+}
+
+/** The start composer (a new session in the Bereich or its project): Hermes or T3, project pill, slash commands,
+ *  files, GPT Live on Jeff's page. On the Bereich page and under the session tree beside an open session
+ *  (index.tsx); it sits as the last child of its .rd-pad. */
+export function StartComposer({ area, areas, sessions, agent, project, onSession, narrow }: { area: AreaLook; areas: AreaLook[]; sessions: Session[]; agent: string; project?: string | null; onSession: (id: string) => void; narrow?: boolean }) {
+  const overview = area.id === "";
+  const [text, setText] = useState("");
+  const pj = useProjects(area.id);
+  const projects = pj?.projects ?? [];
+  const filter = overview ? null : (project ?? null);
+  const projectName = (id: string | null | undefined) => (id ? (projects.find((p) => p.id === id)?.name ?? null) : null);
+  // Hermes by default; T3 only where a Bereich has its repository. In a Bereich that is its own repo, on
+  // Jeff's page the repo picks the Bereich (one repo belongs to one Bereich, so nothing is offered twice).
+  const t3Areas = areas.filter((a) => a.repo);
+  const [t3, setT3] = useState<string | null>(null); // the Bereich whose repo a T3 session works in
+  // The slash menu of the start composer: Hermes' commands (a new session starts on the default profile), and
+  // Jeff's own /t3 where a repo is there for it. With T3 picked there is no menu: T3 offers no commands.
+  const hermesCommands = useCommands("default");
+  const canT3 = overview ? t3Areas.length === 1 : !!area.repo;
+  const startCommands = hermesCommands && canT3 ? [{ name: "t3", desc: "Den Auftrag in T3 Code starten" }, ...hermesCommands] : hermesCommands;
+  const [pick, setPick] = useState<string | null>(null); // the project of the next session
+  useEffect(() => setPick(filter), [filter, area.id]);
+  // Files for the new session: uploaded to mini1 right away (any size), named by path in the first message.
+  const [atts, setAtts] = useState<Attachment[]>([]);
+  const [uploading, setUploading] = useState<string[]>([]);
+  const fileIn = useRef<HTMLInputElement>(null);
+  const addFiles = (files: File[]) => {
+    for (const f of fresh(files, atts)) {
+      setUploading((u) => [...u, f.name]);
+      upload(f, f.name)
+        .then((a) => setAtts((x) => [...x, a]))
+        .catch((e: Error) => info(e.message))
+        .finally(() => setUploading((u) => u.filter((n) => n !== f.name)));
+    }
+  };
+  useEffect(() => setT3(null), [area.id]);
+  // GPT Live only on Jeff's own page, always into his main session: the one the first call started
+  // (remembered on this Mac) as long as it is still there, else a new one.
+  const liveSes = useRef<Session | null>(null);
+  const liveAsk = async (t: string) => {
+    const kept = localStorage.getItem("jeff.live.session");
+    const s = liveSes.current ?? sessions.find((x) => x.id === kept && x.state !== "failed") ?? null;
+    if (s) {
+      liveSes.current = s;
+      return s.harness === "hermes" ? askAndWait(s.native, t) : askSession(s.id, t);
+    }
+    const t0 = Date.now();
+    const r = await startSession({ title: "Gespräch mit Jeff", titleSource: "derived", area: null, prompt: t });
+    liveSes.current = r as unknown as Session;
+    localStorage.setItem("jeff.live.session", r.id);
+    onSession(r.id);
+    return waitAnswer(r.id, t0);
+  };
+  const start = async (raw: string) => {
+    let t = raw;
+    let target = t3;
+    if (/^\/t3\b/i.test(t)) {
+      t = t.replace(/^\/t3\b\s*/i, "");
+      target = overview ? (t3 ?? (t3Areas.length === 1 ? t3Areas[0].id : null)) : area.repo ? area.id : null;
+      if (!target) return info(overview ? "Wähl im Composer, in welchem Repo T3 arbeiten soll." : `Für ${area.name} ist kein Repo für T3 eingetragen.`);
+      if (!t.trim()) return setT3(target);
+    }
+    setText("");
+    const files = atts;
+    try {
+      if (target && files.length) throw new Error("T3 nimmt noch keine Dateien. Nimm Hermes oder schick sie in der Session.");
+      const prompt = files.length ? `${t.trim() || "Schau dir die angehängten Dateien an."}\n\n${files.map(fileRef).join("\n")}` : t;
+      // SCRATCH: a T3 "No project" thread (its own folder under ~/.t3/scratch), on Jeff's page without a Bereich.
+      const scratch = target === SCRATCH;
+      const inArea = scratch ? null : (target ?? (area.id || null));
+      const r = await startSession({ title: (t.split("\n").filter((l) => !l.startsWith(">")).join(" ").trim() || files[0]?.name || "Zitat").split(/\s+/).slice(0, 8).join(" "), titleSource: "derived", area: inArea, prompt, ...(target ? { harness: "t3" } : {}), ...(scratch ? { scratch: true } : {}), ...(inArea === area.id && pick ? { project: pick } : {}) });
+      setAtts([]);
+      onSession(r.id);
+    } catch (e) {
+      setText(t);
+      info(e instanceof Error ? e.message : String(e));
+    }
+  };
+  // Narrow: the list's end keeps the composer's height free (--comp-h), so the last row is never flush under it.
+  useEffect(() => {
+    const el = fileIn.current?.parentElement;
+    const cw = el?.querySelector<HTMLElement>(":scope > .rd-cw");
+    if (!narrow || !el || !cw) return;
+    const set = () => el.style.setProperty("--comp-h", `${Math.ceil(cw.getBoundingClientRect().height)}px`);
+    set();
+    const ro = new ResizeObserver(set);
+    ro.observe(cw);
+    return () => {
+      ro.disconnect();
+      el.style.removeProperty("--comp-h");
+    };
+  }, [narrow]);
+  return (
+    <>
+        <input ref={fileIn} type="file" multiple hidden onChange={(e) => (e.target.files && addFiles(Array.from(e.target.files)), (e.target.value = ""))} />
+        <Composer
+          placeholder={t3 ? `Auftrag für T3 in ${areas.find((a) => a.id === t3)?.repo ?? "eigenem Ordner"}` : `Nachricht an ${agent}${!overview && projectName(pick) ? ` · ${projectName(pick)}` : ""}`}
+          value={text}
+          onChange={(v) => (setText(v), !t3 && /^\/t3\s/i.test(v) && (overview ? t3Areas.length === 1 : !!area.repo) && (setT3(overview ? t3Areas[0].id : area.id), setText(v.replace(/^\/t3\s/i, ""))))}
+          multiline
+          stack
+          onSend={(t) => void start(t)}
+          commands={t3 ? null : startCommands}
+          live={overview ? { ask: liveAsk, context: "Jeffs Hauptsession" } : undefined}
+          attach={() => fileIn.current?.click()}
+          onFiles={addFiles}
+          canSend={atts.length > 0 && !uploading.length}
+          disabled={uploading.length > 0}
+          above={
+            (atts.length > 0 || uploading.length > 0) && (
+              <div className="rd-achips">
+                {uploading.map((n, k) => (
+                  <span key={"u" + k} className="rd-achip" title={n}>
+                    <Icon name="doc" size={13} />
+                    <span className="rd-tr">{n} · lädt hoch …</span>
+                  </span>
+                ))}
+                {atts.map((a, k) => (
+                  <span key={k} className="rd-achip" title={a.name}>
+                    <Icon name="doc" size={13} />
+                    <span className="rd-tr">{a.name}</span>
+                    <button type="button" aria-label="Entfernen" onClick={() => setAtts(atts.filter((_, j) => j !== k))}>
+                      <Icon name="x" size={11} />
+                    </button>
+                  </span>
+                ))}
+              </div>
+            )
+          }
+          lead={!overview && (projects.length > 0 || !!pj?.vault) ? <ProjectPick projects={pickable(projects, pick)} value={pick} onChange={setPick} onCreate={pj?.vault ? (t) => newProject(area.id, t) : undefined} /> : undefined}
+          tool={overview || area.repo ? <HarnessPick areas={overview ? t3Areas : [area]} scratch={overview} value={t3} onChange={setT3} /> : undefined}
+        />
+    </>
   );
 }
 
