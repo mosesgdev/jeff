@@ -1,7 +1,7 @@
 // One turn of Jeff's: while it works, a timeline of steps (tools, thoughts, remarks) with a timer; once
 // the answer is there, the steps fold into one line ("4 Schritte · 1:20") above it and only the answer
 // stays big. The predecessor's AgentTurn, in Jeff's look.
-import { useEffect, useState } from "react";
+import { memo, useEffect, useState } from "react";
 import type { ChatMsg, Part, Steer, ToolPart } from "../../../lib/hermes.ts";
 import { Icon, type IconName } from "../../ui.tsx";
 import { CopyButton, Rich, answerText } from "./Rich.tsx";
@@ -124,7 +124,9 @@ function Steps({ items, live, thinking }: { items: Part[]; live: boolean; thinki
   );
 }
 
-export function AgentTurn({ m, live, status, since }: { m: ChatMsg; live: boolean; status: string | null; since: number | null }) {
+/** One of Jeff's turns. Memoized: a finished turn renders again only when its message changes (status and
+ *  since are passed only to the running one). */
+export const AgentTurn = memo(function AgentTurn({ m, live, status, since }: { m: ChatMsg; live: boolean; status: string | null; since: number | null }) {
   const [open, setOpen] = useState(false);
   const now = useNow(live);
   const raw: Part[] = m.parts?.length ? m.parts : m.text ? [{ t: "text", text: m.text }] : [];
@@ -188,7 +190,7 @@ export function AgentTurn({ m, live, status, since }: { m: ChatMsg; live: boolea
       )}
     </>
   );
-}
+});
 
 const STEER: Record<Steer, [string, string]> = {
   sending: ["Wird gesendet", "Geht an die laufende Antwort"],

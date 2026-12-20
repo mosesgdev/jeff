@@ -1,7 +1,7 @@
 // Shared parts of the module pages Buzz, Mail and WhatsApp (DESIGN.md section 9, "Module surfaces"):
 // German time labels, the send (goes out at once; on failure the text goes back into the composer)
 // and the quiet connection line.
-import { shortDate } from "../../lib/dates.ts";
+import { shortDate, deFormat } from "../../lib/dates.ts";
 import { useEffect, useState, type ReactNode } from "react";
 import { Button, Toast } from "../ui.tsx";
 
@@ -18,7 +18,7 @@ export const dayLabel = (ms: number) => {
   const now = new Date();
   if (sameDay(d, now)) return "Heute";
   if (sameDay(d, new Date(Date.now() - 864e5))) return "Gestern";
-  return d.toLocaleDateString("de-DE", { weekday: "long", day: "numeric", month: "long", year: d.getFullYear() === now.getFullYear() ? undefined : "numeric" });
+  return deFormat(d, { weekday: "long", day: "numeric", month: "long", year: d.getFullYear() === now.getFullYear() ? undefined : "numeric" });
 };
 /** Messages grouped by day, each with its index in the whole list. A day's pill sticks only within its
  *  own group, so the next day pushes it away instead of all pills piling up at the top. */
@@ -37,7 +37,7 @@ export const shortTime = (ms: number) => {
   const now = new Date();
   if (sameDay(d, now)) return hhmm(ms);
   if (sameDay(d, new Date(Date.now() - 864e5))) return "Gestern";
-  if (Date.now() - ms < 6 * 864e5) return d.toLocaleDateString("de-DE", { weekday: "short" }).replace(/\.$/, "");
+  if (Date.now() - ms < 6 * 864e5) return deFormat(d, { weekday: "short" }).replace(/\.$/, "");
   return shortDate(ms);
 };
 /** "vor 5 Min.", "vor 3 Std.", "vor 2 Tagen" */

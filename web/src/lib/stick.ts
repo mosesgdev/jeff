@@ -38,15 +38,15 @@ export function useStickToBottom<T extends HTMLElement = HTMLDivElement>(opts: {
     if (!el) return;
     const ro = new ResizeObserver(toBottom);
     ro.observe(el);
+    const seen = new WeakSet<Element>();
     const watch = () => {
-      for (const c of el.children) ro.observe(c);
+      for (const c of el.children) if (!seen.has(c)) (seen.add(c), ro.observe(c));
     };
     watch();
-    const mo = new MutationObserver(() => {
-      watch();
-      toBottom();
-    });
-    mo.observe(el, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ["style", "height", "src"] });
+    // A new child only needs watching: the ResizeObserver hears it (once when observed, again whenever it grows)
+    // after layout, so keeping the bottom costs no forced layout per streamed delta (docs/perf.md).
+    const mo = new MutationObserver(watch);
+    mo.observe(el, { childList: true });
     el.addEventListener("load", toBottom, true); // images, iframes, video metadata
 
     const release = () => {

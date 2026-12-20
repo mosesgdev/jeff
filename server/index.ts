@@ -1,12 +1,13 @@
 // Jeff's server: one HTTP server on loopback, the guard in front of everything, the modules'
 // routes, the one live stream, the Hermes bridge and the terminal for WebSockets, and the built web app.
 import { createServer } from "node:http";
-import { createReadStream, existsSync, statSync } from "node:fs";
+import { createReadStream, existsSync, readFileSync, statSync } from "node:fs";
+import { gzipSync } from "node:zlib";
 import { extname, join, normalize } from "node:path";
 import { config, ROOT } from "./core/config.ts";
 import { refuse } from "./core/guard.ts";
 import { registerDeviceRoutes, viaTailnet } from "./core/devices.ts";
-import { dispatch, json, route } from "./core/http.ts";
+import { dispatch, json, route, takesGzip } from "./core/http.ts";
 import { attachLive, currentBuild, liveClientList, watchBuild } from "./core/live.ts";
 import { attachHermesBridge } from "./hermes/bridge.ts";
 import { hermesHealth } from "./hermes/rest.ts";
@@ -72,6 +73,10 @@ notifyRoutes();
 const DIST = join(ROOT, "web", "dist");
 const TYPES: Record<string, string> = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".png": "image/png", ".jpg": "image/jpeg", ".webp": "image/webp", ".woff2": "font/woff2", ".json": "application/json", ".ico": "image/x-icon" };
 
+// Hashed bundles never change: each is gzipped once and kept (the app's script is 1 MB, a third of that gzipped).
+const packed = new Map<string, Buffer>();
+const PACK = new Set([".js", ".css", ".svg", ".json"]);
+
 function serveStatic(path: string, res: import("node:http").ServerResponse) {
   const rel = normalize(decodeURIComponent(path)).replace(/^(\.\.[/\\])+/, "");
   let file = join(DIST, rel);
@@ -84,7 +89,15 @@ function serveStatic(path: string, res: import("node:http").ServerResponse) {
     res.writeHead(503, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "Retry-After": "2" });
     return res.end('<!doctype html><meta charset="utf-8"><title>Jeff</title><body style="background:#111113"><script>setTimeout(function(){location.reload()},2000)</script>');
   }
-  res.writeHead(200, { "Content-Type": TYPES[extname(file)] ?? "application/octet-stream", "Cache-Control": file.includes("/assets/") ? "public, max-age=31536000, immutable" : "no-cache" });
+  const asset = file.includes("/assets/");
+  const head = { "Content-Type": TYPES[extname(file)] ?? "application/octet-stream", "Cache-Control": asset ? "public, max-age=31536000, immutable" : "no-cache" };
+  if (asset && PACK.has(extname(file)) && takesGzip(res.req)) {
+    let gz = packed.get(file);
+    if (!gz) packed.set(file, (gz = gzipSync(readFileSync(file), { level: 9 })));
+    res.writeHead(200, { ...head, "Content-Encoding": "gzip", "Content-Length": gz.length, Vary: "Accept-Encoding" });
+    return res.end(gz);
+  }
+  res.writeHead(200, head);
   createReadStream(file).pipe(res);
 }
 

@@ -162,7 +162,9 @@ function canvasOf(el){let c=el.querySelector('canvas');const w=el.dataset.jf?(+e
   if(c&&(c.dataset.gl||'')!==gl){c.remove();c=null}
   if(c&&c.width!==w)(c.width=c.height=w);if(!c){c=document.createElement('canvas');c.width=c.height=w;if(gl)c.dataset.gl=gl;el.appendChild(c);return [c,true]}return [c,false]}
 function scan(){pend=0;if(io)io.disconnect();vis.clear();live=[...document.querySelectorAll('.rd-jav')];let n=0;
-  live.forEach(el=>{if(el.dataset.jf){if(ok&&el.getClientRects().length){canvasOf(el);el.classList.add('anim');paint(el)}return}
+  // A frozen figure is painted once per canvas size and look; a scan runs after every render of any figure, and
+  // repainting each older message's Jeff then cost a WebGL draw per figure per keystroke (docs/perf.md).
+  live.forEach(el=>{if(el.dataset.jf){if(ok&&el.getClientRects().length){const [c,fresh]=canvasOf(el),pw=c.width+(el.closest('.dark,.rd-dark')?'d':'l');el.classList.add('anim');if(fresh||c.dataset.pw!==pw){c.dataset.pw=pw;paint(el)}}return}
     const o=inst(el.dataset.jk),m=el.dataset.jm||'idle';if(o.req!==m){o.req=m;setMode(o,m)}
     let c=el.querySelector('canvas');
     if(ok&&n<4&&el.getClientRects().length){n++;const [cv,fresh]=canvasOf(el);c=cv;if(fresh)c.addEventListener('pointerdown',()=>{o.V.sq=-1.2;o.V.ht=2.4;o.rest=false;wake()})
