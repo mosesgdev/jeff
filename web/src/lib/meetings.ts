@@ -6,6 +6,7 @@ import type { MeetingDetail, MeetingRow } from "../../../server/meetings/index.t
 import type { MeetingLine, MeetingSummary } from "../../../server/meetings/parse.ts";
 import { get, post } from "./api.ts";
 import { onLive } from "./live.ts";
+import { deFormat } from "./dates.ts";
 
 export type { MeetingDetail, MeetingLine, MeetingRow, MeetingSummary };
 
@@ -96,7 +97,7 @@ const parse = (iso: string) => {
 export const startMs = (iso: string) => parse(iso).ms;
 export const hm = (iso: string) => {
   const p = parse(iso);
-  return p.timed && !Number.isNaN(p.ms) ? new Date(p.ms).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" }) : "";
+  return p.timed && !Number.isNaN(p.ms) ? deFormat(p.ms, { hour: "2-digit", minute: "2-digit" }) : "";
 };
 const localDay = (ms: number) => {
   const d = new Date(ms);
@@ -106,7 +107,7 @@ const localDay = (ms: number) => {
 export const shortDay = (iso: string) => {
   const ms = startMs(iso);
   const same = new Date(ms).getFullYear() === new Date().getFullYear();
-  return new Date(ms).toLocaleDateString("de-DE", { weekday: "short", day: "numeric", month: "numeric", ...(same ? {} : { year: "numeric" }) }).replace(/^(\p{L}+)\.?,?\s*/u, "$1 ");
+  return deFormat(ms, { weekday: "short", day: "numeric", month: "numeric", ...(same ? {} : { year: "numeric" }) }).replace(/^(\p{L}+)\.?,?\s*/u, "$1 ");
 };
 /** Heute, Morgen, Gestern, else the short day. */
 export const dayLabel = (iso: string) => {

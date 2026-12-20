@@ -11,9 +11,6 @@
 // cover the popover. Every other app overlay over the page (menus, dialogs, tooltips) gets the same through
 // nativeView.ts, which also keeps the view on its box through every move. Device sizes (lib/viewport.ts, ⌃1–⌃4, native menu): Laptop, Tablet or Mobil render at that CSS
 // size, scaled down to the pane under a label; the choice is kept per session and reset when the tab leaves the pane. The terminal is a real shell over /api/term (server/term): xterm.js here, a pty there.
-import { FitAddon } from "@xterm/addon-fit";
-import { Terminal } from "@xterm/xterm";
-import "@xterm/xterm/css/xterm.css";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { get, shell, type BrowserTab, type RawPick } from "../../lib/api.ts";
 import { pickQuote } from "../../lib/pick.ts";
@@ -483,6 +480,17 @@ export function queueTerminal(sid: string, cmd: string) {
 
 const cssVar = (name: string, fallback: string, el?: Element | null) => getComputedStyle(el ?? document.querySelector(".rd") ?? document.body).getPropertyValue(name).trim() || fallback;
 
+// xterm.js is a quarter of the app's code and only the terminal needs it: loaded the first time one opens (docs/perf.md).
+let xterm: Promise<{ Terminal: typeof import("@xterm/xterm").Terminal; FitAddon: typeof import("@xterm/addon-fit").FitAddon }> | null = null;
+const loadXterm = () =>
+  (xterm ??= Promise.all([import("@xterm/xterm"), import("@xterm/addon-fit"), import("@xterm/xterm/css/xterm.css")]).then(
+    ([t, f]) => ({ Terminal: t.Terminal, FitAddon: f.FitAddon }),
+    (e) => {
+      xterm = null; // a failed load (window offline, new build) is tried again next time
+      throw e;
+    },
+  ));
+
 function TerminalPane({ sid, sw, hidden, onClose }: { sid: string; sw: React.ReactNode; hidden: boolean; onClose: () => void }) {
   const host = useRef<HTMLDivElement>(null);
   const [where, setWhere] = useState<Where | null>(null);
@@ -499,78 +507,87 @@ function TerminalPane({ sid, sw, hidden, onClose }: { sid: string; sw: React.Rea
   useEffect(() => {
     const el = host.current;
     if (!el) return;
-    const term = new Terminal({
-      fontFamily: cssVar("--f-mono", "ui-monospace, Menlo, monospace"),
-      fontSize: 12.5,
-      lineHeight: 1.2,
-      cursorBlink: true,
-      allowProposedApi: false,
-      scrollback: 5000,
-      macOptionIsMeta: true,
-      theme: { background: cssVar("--term", "#141414", el), foreground: "#d8d8d8", cursor: "#e8e8e8", selectionBackground: "rgba(255,255,255,0.22)" },
-    });
-    const fa = new FitAddon();
-    term.loadAddon(fa);
-    term.open(el);
-    setState("connecting");
-    const ws = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/api/term?session=${encodeURIComponent(sid)}`);
-    ws.binaryType = "arraybuffer";
-    const enc = new TextEncoder();
-    const resize = () => {
-      if (!el.offsetWidth || !el.offsetHeight) return;
-      try {
-        fa.fit();
-      } catch {
-        return;
-      }
-      if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ t: "resize", cols: term.cols, rows: term.rows }));
-    };
-    fit.current = resize;
-    // Commands from Play go in once the shell has drawn its prompt and gone quiet (or after a while).
-    let ready = false;
-    let quiet: number | undefined;
-    const flush = () => {
-      const cmds = pending.get(sid);
-      if (!ready || ws.readyState !== WebSocket.OPEN || !cmds?.length) return;
-      pending.delete(sid);
-      for (const c of cmds) ws.send(enc.encode(terminalInput(c, term.modes.bracketedPasteMode)));
-      term.scrollToBottom();
-      term.focus();
-    };
-    const settle = (ms: number) => {
-      if (ready) return;
-      window.clearTimeout(quiet);
-      quiet = window.setTimeout(() => ((ready = true), flush()), ms);
-    };
-    const onRun = (e: Event) => (e as CustomEvent<string>).detail === sid && flush();
-    window.addEventListener(RUN_EVENT, onRun);
-    ws.onopen = () => (setState("open"), resize(), term.focus(), settle(2500));
-    ws.onmessage = (e) => {
-      if (typeof e.data === "string") {
+    let dead = false;
+    let stop = () => {};
+    loadXterm().then(({ Terminal, FitAddon }) => {
+      if (dead) return;
+      const term = new Terminal({
+        fontFamily: cssVar("--f-mono", "ui-monospace, Menlo, monospace"),
+        fontSize: 12.5,
+        lineHeight: 1.2,
+        cursorBlink: true,
+        allowProposedApi: false,
+        scrollback: 5000,
+        macOptionIsMeta: true,
+        theme: { background: cssVar("--term", "#141414", el), foreground: "#d8d8d8", cursor: "#e8e8e8", selectionBackground: "rgba(255,255,255,0.22)" },
+      });
+      const fa = new FitAddon();
+      term.loadAddon(fa);
+      term.open(el);
+      setState("connecting");
+      const ws = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/api/term?session=${encodeURIComponent(sid)}`);
+      ws.binaryType = "arraybuffer";
+      const enc = new TextEncoder();
+      const resize = () => {
+        if (!el.offsetWidth || !el.offsetHeight) return;
         try {
-          const m = JSON.parse(e.data);
-          if (m.t === "info") setWhere({ machine: m.machine, cwd: m.cwd || null, how: m.how });
-          if (m.t === "exit") setState("ended");
+          fa.fit();
         } catch {
-          /* not ours */
+          return;
         }
-        return;
-      }
-      term.write(new Uint8Array(e.data as ArrayBuffer));
-      settle(250);
-    };
-    ws.onclose = () => setState("ended");
-    const d = term.onData((s) => ws.readyState === WebSocket.OPEN && ws.send(enc.encode(s)));
-    const ro = new ResizeObserver(() => requestAnimationFrame(resize));
-    ro.observe(el);
+        if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ t: "resize", cols: term.cols, rows: term.rows }));
+      };
+      fit.current = resize;
+      // Commands from Play go in once the shell has drawn its prompt and gone quiet (or after a while).
+      let ready = false;
+      let quiet: number | undefined;
+      const flush = () => {
+        const cmds = pending.get(sid);
+        if (!ready || ws.readyState !== WebSocket.OPEN || !cmds?.length) return;
+        pending.delete(sid);
+        for (const c of cmds) ws.send(enc.encode(terminalInput(c, term.modes.bracketedPasteMode)));
+        term.scrollToBottom();
+        term.focus();
+      };
+      const settle = (ms: number) => {
+        if (ready) return;
+        window.clearTimeout(quiet);
+        quiet = window.setTimeout(() => ((ready = true), flush()), ms);
+      };
+      const onRun = (e: Event) => (e as CustomEvent<string>).detail === sid && flush();
+      window.addEventListener(RUN_EVENT, onRun);
+      ws.onopen = () => (setState("open"), resize(), term.focus(), settle(2500));
+      ws.onmessage = (e) => {
+        if (typeof e.data === "string") {
+          try {
+            const m = JSON.parse(e.data);
+            if (m.t === "info") setWhere({ machine: m.machine, cwd: m.cwd || null, how: m.how });
+            if (m.t === "exit") setState("ended");
+          } catch {
+            /* not ours */
+          }
+          return;
+        }
+        term.write(new Uint8Array(e.data as ArrayBuffer));
+        settle(250);
+      };
+      ws.onclose = () => setState("ended");
+      const d = term.onData((s) => ws.readyState === WebSocket.OPEN && ws.send(enc.encode(s)));
+      const ro = new ResizeObserver(() => requestAnimationFrame(resize));
+      ro.observe(el);
+      stop = () => {
+        window.clearTimeout(quiet);
+        window.removeEventListener(RUN_EVENT, onRun);
+        ro.disconnect();
+        d.dispose();
+        ws.close();
+        term.dispose();
+        fit.current = null;
+      };
+    }, () => setState("ended"));
     return () => {
-      window.clearTimeout(quiet);
-      window.removeEventListener(RUN_EVENT, onRun);
-      ro.disconnect();
-      d.dispose();
-      ws.close();
-      term.dispose();
-      fit.current = null;
+      dead = true;
+      stop();
     };
   }, [sid, run]);
 

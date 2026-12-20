@@ -8,8 +8,9 @@ import { Icon } from "../ui.tsx";
 import { Clip } from "../Clip.tsx";
 import { activeOf, isT3, since } from "./Bereich.tsx";
 import { btwTitle } from "../../lib/sessionOrder.ts";
+import { deFormat } from "../../lib/dates.ts";
 
-const fullTime = (ms: number) => new Date(ms).toLocaleString("de-DE", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+const fullTime = (ms: number) => deFormat(ms, { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 const MAX = 5;
 
 /** Icon box (14px) + word: a blue dot for "braucht dich", a ring for "arbeitet", a grey check for "Fertig" (new or

@@ -1,6 +1,7 @@
 // A small router: modules register routes with a method, a path pattern (":name" segments) and a
 // handler that returns JSON (or writes the response itself and returns undefined).
 import type { IncomingMessage, ServerResponse } from "node:http";
+import { gzip } from "node:zlib";
 
 export type Req = IncomingMessage & { params: Record<string, string>; query: URLSearchParams; body: () => Promise<any> };
 export type Handler = (req: Req, res: ServerResponse) => unknown | Promise<unknown>;
@@ -77,9 +78,24 @@ export async function dispatch(req: IncomingMessage, res: ServerResponse): Promi
   return false;
 }
 
+/** The client takes gzip (browsers, Electron, URLSession and Node's fetch send it and unpack it themselves). */
+export const takesGzip = (req: IncomingMessage | undefined) => /\bgzip\b/.test(String(req?.headers["accept-encoding"] ?? ""));
+
 export function json(res: ServerResponse, status: number, body: unknown) {
-  res.writeHead(status, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" });
-  res.end(JSON.stringify(body));
+  const text = JSON.stringify(body);
+  const head = { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" };
+  // Lists are large and repetitive (/api/sessions ~530 KB, 1/5 of that gzipped): compressed off the main path.
+  if (text.length > 4096 && takesGzip(res.req)) {
+    res.setHeader("Vary", "Accept-Encoding");
+    return gzip(text, { level: 6 }, (err, buf) => {
+      if (res.headersSent || res.destroyed) return;
+      if (err) return void (res.writeHead(status, head), res.end(text));
+      res.writeHead(status, { ...head, "Content-Encoding": "gzip" });
+      res.end(buf);
+    });
+  }
+  res.writeHead(status, head);
+  res.end(text);
 }
 
 export const need = (v: unknown, name: string): string => {

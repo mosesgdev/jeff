@@ -7,6 +7,7 @@ import type { Item } from "../eingang/model.ts";
 import { patch, stOf, type Change, type FMsg, type Fx } from "../eingang/store.ts";
 import { readSteer, undoFrom } from "../../lib/steer.ts";
 import { fromMarkdown, toMarkdown } from "../../lib/richtext.ts";
+import { deFormat } from "../../lib/dates.ts";
 
 const fxOf = (id: string): Fx => stOf(id).fx ?? { msgs: [], ch: [] };
 const setFx = (id: string, f: Partial<Fx>) => patch(id, { fx: { ...fxOf(id), ...f } });
@@ -20,7 +21,7 @@ const nextDay = (wd: string) => {
   let add = (want - d.getDay() + 7) % 7;
   if (add === 0) add = 7;
   d.setDate(d.getDate() + add);
-  return `${WD[wd]}, ${d.getDate()}. ${d.toLocaleDateString("de-DE", { month: "short" }).replace(".", "")}`;
+  return `${WD[wd]}, ${d.getDate()}. ${deFormat(d, { month: "short" }).replace(".", "")}`;
 };
 const cap = (s: string) => s[0].toUpperCase() + s.slice(1);
 

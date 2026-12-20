@@ -26,6 +26,9 @@ final class GPTLive {
   /// Levels 0…1 from WebRTC's stats (read-only): Alex's mic and Jeff's voice.
   private(set) var micLevel: Double = 0
   private(set) var voiceLevel: Double = 0
+  /// The same two as WebRTC reports them (`audioLevel`, peak-based, unlifted), for the voice glow's own curve.
+  private(set) var micAudio: Double = 0
+  private(set) var voiceAudio: Double = 0
   /// Jeff's voice is audible right now.
   private(set) var speaking = false
 
@@ -115,13 +118,14 @@ final class GPTLive {
     let pc = self.pc
     if let pc { DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { pc.close() } }
     self.pc = nil; dc = nil; mic = nil; bridge = nil
-    micLevel = 0; voiceLevel = 0; speaking = false
+    micLevel = 0; voiceLevel = 0; micAudio = 0; voiceAudio = 0; speaking = false
     phase = nil
   }
 
   #if DEBUG
   /// Debug builds only, screenshot switch `JeffLiveDemo <state>` (listen-high, listen-low, speak, think, connect,
-  /// mute, error): the fullscreen call with a made-up level and transcript, no network and no microphone.
+  /// mute, error): the fullscreen call with a made-up, steady level (glow level 0.25 / 0.9 / 0.6, as the reference
+  /// shots of the original) and transcript, no network and no microphone.
   func demo(_ state: String) {
     closed = true
     lines = [LiveLine(id: 1, who: .du, text: "Was steht heute noch an?"),
@@ -130,16 +134,12 @@ final class GPTLive {
     error = state == "error" ? "Die Verbindung zu GPT Live ist abgerissen." : nil
     phase = switch state { case "error": .error; case "think": .asking; case "connect": .connecting; default: .listening }
     speaking = state == "speak"
-    meter = Task { [weak self] in
-      var t = 0.0
-      while !Task.isCancelled {
-        t += 0.09
-        let wave = 0.5 + 0.5 * sin(t * 5.3) * sin(t * 1.7 + 1)
-        self?.micLevel = state == "listen-high" ? 0.7 + 0.3 * wave : state == "listen-low" ? 0.12 + 0.1 * wave : 0
-        self?.voiceLevel = state == "speak" ? 0.45 + 0.5 * wave : 0
-        try? await Task.sleep(for: .milliseconds(90))
-      }
-    }
+    let glow = state == "listen-high" ? 0.9 : state == "listen-low" ? 0.25 : state == "speak" ? 0.6 : 0
+    let audio = glow / VoiceGlowLevel.gain
+    micAudio = state.hasPrefix("listen") ? audio : 0
+    voiceAudio = state == "speak" ? audio : 0
+    micLevel = micAudio > 0 ? 0.5 : 0
+    voiceLevel = voiceAudio > 0 ? 0.5 : 0
   }
   #endif
 
@@ -204,6 +204,8 @@ final class GPTLive {
     guard !closed else { return }
     // Speech sits low on this scale; lift it so normal talking fills the bars.
     let lift = { (x: Double) in min(1, max(0, pow(x, 0.5) * 1.5 - 0.05)) }
+    micAudio = muted ? 0 : m
+    voiceAudio = v
     micLevel = muted ? 0 : lift(m)
     voiceLevel = lift(v)
     if voiceLevel > 0.08 { heardAt = .now; speaking = true }

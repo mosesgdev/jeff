@@ -79,12 +79,17 @@ let started = false;
 function start() {
   if (started) return;
   started = true;
-  onLive("session.list", (e) => ((list = e.sessions), (loaded = true), changed()));
+  onLive("session.list", (e) => ((list = e.sessions), (loaded = true), changed()), true);
   onLive("session.changed", (e) => upsert(e.session));
   onLive("session.removed", (e) => ((list = list.filter((x) => x.id !== e.id)), changed()));
-  get<{ sessions: Session[] }>("/api/sessions")
-    .then((d) => ((list = d.sessions), (loaded = true), changed()))
-    .catch(() => ((loaded = true), changed()));
+  // The live stream's hello carries the whole list; reading it again by GET doubled the start's largest download
+  // (docs/perf.md). Only when the stream has not brought it after a while.
+  setTimeout(() => {
+    if (loaded) return;
+    get<{ sessions: Session[] }>("/api/sessions")
+      .then((d) => !loaded && ((list = d.sessions), (loaded = true), changed()))
+      .catch(() => ((loaded = true), changed()));
+  }, 2500);
 }
 
 /** Checks every open session against what its agent stored (turns Alex had in the page), so the Eingang
