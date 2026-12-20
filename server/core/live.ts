@@ -4,11 +4,15 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync, watch } from "node:fs";
 import { join } from "node:path";
+import { constants, createGzip } from "node:zlib";
 import { ROOT } from "./config.ts";
 
 export type LiveEvent = { t: string; [k: string]: unknown };
 
-const clients = new Set<ServerResponse>();
+// Every client is written through `send`: gzip when it takes it (the hello alone carries the session list, ~530 KB
+// as text), each event flushed at once so it arrives as it happens.
+type Client = { send: (s: string) => void; end: () => void };
+const clients = new Map<ServerResponse, Client>();
 /** What each open window runs (its bundle, from ?a=) and who it is: GET /api/live/clients shows whether every
  *  window took the last deploy (the Mac app included), without DevTools. */
 const info = new Map<ServerResponse, { ua: string; asset: string | null; since: number }>();
@@ -30,7 +34,7 @@ export const _tapLive = onPublish;
 export function publish(ev: LiveEvent) {
   taps.forEach((f) => f(ev));
   const line = `data: ${JSON.stringify(ev)}\n\n`;
-  for (const c of clients) c.write(line);
+  for (const c of clients.values()) c.send(line);
 }
 
 // The web app's build (a hash of web/dist/index.html, which names the hashed bundles). Every page gets it
@@ -74,22 +78,30 @@ export function watchBuild() {
 export function attachLive(res: ServerResponse, req?: IncomingMessage) {
   const a = new URL(req?.url ?? "/", "http://x").searchParams.get("a");
   info.set(res, { ua: String(req?.headers["user-agent"] ?? ""), asset: a && /^index-[\w-]+\.js$/.test(a) ? a : null, since: Date.now() });
-  res.writeHead(200, { "Content-Type": "text/event-stream", "Cache-Control": "no-store", Connection: "keep-alive" });
-  res.write(`data: ${JSON.stringify({ t: "hello", build })}\n\n`);
+  // Browsers only (EventSource sends Sec-Fetch-*): the iPhone and Mac apps read the stream with URLSession, which is
+  // not promised to unpack a gzip stream event by event, so they keep plain text.
+  const browser = !!req?.headers["sec-fetch-mode"];
+  const gz = browser && /\bgzip\b/.test(String(req?.headers["accept-encoding"] ?? "")) ? createGzip({ level: 6, flush: constants.Z_SYNC_FLUSH }) : null;
+  res.writeHead(200, { "Content-Type": "text/event-stream", "Cache-Control": "no-store", Connection: "keep-alive", ...(gz ? { "Content-Encoding": "gzip", Vary: "Accept-Encoding" } : {}) });
+  if (gz) (gz.pipe(res), gz.on("error", () => res.destroy()));
+  const client: Client = gz ? { send: (s) => void gz.write(s), end: () => gz.end() } : { send: (s) => void res.write(s), end: () => res.end() };
+  client.send(`data: ${JSON.stringify({ t: "hello", build })}\n\n`);
   for (const fn of helloFns) {
     const ev = fn();
-    if (ev) res.write(`data: ${JSON.stringify(ev)}\n\n`);
+    if (ev) client.send(`data: ${JSON.stringify(ev)}\n\n`);
   }
   // A window holds one stream; keep a bound so a leaking tab can't pile them up.
   if (clients.size >= 16) {
-    const oldest = clients.values().next().value;
-    if (oldest) (clients.delete(oldest), oldest.end());
+    const [oldRes, old] = clients.entries().next().value!;
+    clients.delete(oldRes);
+    old.end();
   }
-  clients.add(res);
+  clients.set(res, client);
   // A data ping (not an SSE comment), so the page can tell a silent, half-open stream (Mac asleep, tunnel
   // rebuilt) from a quiet one and reconnect: without that it never hears hello/app.build again (web/src/lib/live.ts).
-  const ping = setInterval(() => res.write(`data: ${JSON.stringify({ t: "ping", build })}\n\n`), 25_000);
+  const ping = setInterval(() => client.send(`data: ${JSON.stringify({ t: "ping", build })}\n\n`), 25_000);
   res.on("close", () => {
+    gz?.destroy();
     clearInterval(ping);
     clients.delete(res);
     info.delete(res);

@@ -10,7 +10,12 @@ let es: EventSource | null = null;
 let online = false;
 const statusFns = new Set<(on: boolean) => void>();
 
+// State a fresh connection sends in its hello that a module may subscribe to only after it arrived: the last one
+// is kept and handed to a late subscriber (onLive with `last`).
+const KEEP = new Set(["session.list"]);
+const kept = new Map<string, LiveEvent>();
 function emit(e: LiveEvent) {
+  if (KEEP.has(e.t)) kept.set(e.t, e);
   for (const [prefix, set] of fns) if (e.t === prefix || e.t.startsWith(prefix + ".")) set.forEach((f) => f(e));
 }
 
@@ -87,11 +92,14 @@ function connect() {
   };
 }
 
-/** `prefix` "buzz" hears buzz.msg, buzz.react …; "buzz.msg" only that one. */
-export function onLive(prefix: string, fn: Fn) {
+/** `prefix` "buzz" hears buzz.msg, buzz.react …; "buzz.msg" only that one. `last`: also the last one already
+ *  received (only for the types in KEEP). */
+export function onLive(prefix: string, fn: Fn, last = false) {
   connect();
   if (!fns.has(prefix)) fns.set(prefix, new Set());
   fns.get(prefix)!.add(fn);
+  const had = last ? kept.get(prefix) : undefined;
+  if (had) queueMicrotask(() => fn(had));
   return () => void fns.get(prefix)?.delete(fn);
 }
 

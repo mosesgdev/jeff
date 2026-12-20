@@ -5,6 +5,7 @@
 // - fetch answered from fixture.json: anonymized data recorded from mini1 (scripts/elyx/fixture.ts), so hooks
 //   such as useMeetings or useAreaContext show real rows without a server
 import type { ReactNode } from "react";
+import { _setDeFormat } from "../lib/dates.ts";
 import "../ui/tokens.css";
 import "../ui/components.css";
 import "../ui/shell.css";
@@ -103,6 +104,8 @@ if (!g.__jeffElyx) {
   P.toLocaleString = function (this: Date, _l?: unknown, o?: Opt) {
     return o?.hour && !o.day && !o.weekday ? time(this) : `${date(this, o)} ${time(this)}`;
   };
+  // The app's shared formatter (lib/dates.ts deFormat): time only, date only, or both, like the three above.
+  _setDeFormat((d, o) => (o.hour && !o.day && !o.weekday && !o.month ? time(d) : o.hour ? `${date(d, o)} ${time(d)}` : date(d, o)));
   // local getters as in Berlin, so "today" and "tomorrow" split at Alex's midnight
   P.getFullYear = function (this: Date) {
     return utc.y.call(berlin(this));

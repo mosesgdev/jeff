@@ -14,6 +14,7 @@ import { Button, Composer, Field, Icon, IconButton, LinkButton, Menu, MenuItem, 
 import { BuzzMd } from "./BuzzMd.tsx";
 import { AskJeff, putDraft, type AskTarget } from "./BuzzJeff.tsx";
 import { CommsToast, Quiet, ago, byDay, dayLabel, hhmm, useSend, type SendSpec, type Sending } from "./shared.tsx";
+import { deFormat } from "../../lib/dates.ts";
 
 type Ch = BuzzChannel & { c: string };
 type Sel = { c: string; ch: string };
@@ -669,5 +670,5 @@ function dueText(at: number) {
   const t = hhmm(at);
   if (day(d) === day(new Date())) return `heute um ${t}`;
   if (day(d) === day(new Date(Date.now() + 864e5))) return `morgen um ${t}`;
-  return `am ${d.toLocaleDateString("de-DE", { day: "numeric", month: "long" })} um ${t}`;
+  return `am ${deFormat(d, { day: "numeric", month: "long" })} um ${t}`;
 }
