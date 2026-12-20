@@ -101,6 +101,9 @@ function areaDir(area: string | null | undefined): { dir: string; how: string } 
   return null;
 }
 
+/** A path on another Mac, with its home as ~ (/Users/<name>/… there). */
+export const remoteTilde = (p: string) => p.replace(/^\/Users\/[^/]+(?=\/|$)/, "~");
+
 type Target = { kind: "local"; info: TermInfo } | { kind: "remote"; url: string; headers: Record<string, string>; machine: string };
 
 async function targetOf(q: URLSearchParams): Promise<Target> {
@@ -122,7 +125,10 @@ export function termRoutes() {
   route("GET", "/api/term/where", async (req) => {
     const t = await targetOf(req.query);
     if (t.kind === "local") return { machine: t.info.machine, cwd: tilde(t.info.cwd), how: t.info.how };
-    return { machine: t.machine, cwd: null, how: "Arbeitsordner der T3-Session" };
+    // A T3 session: the folder its terminal opens in is the thread's worktree, as the T3 agent reports it.
+    const { s, h } = byId(req.query.get("session")!);
+    const w = h instanceof T3Harness ? ((await Promise.race([h.work(s.native).catch(() => null), new Promise((ok) => setTimeout(ok, 8000, null))])) as { cwd?: string | null } | null) : null;
+    return { machine: t.machine, cwd: w?.cwd ? remoteTilde(w.cwd) : null, how: "Arbeitsordner der T3-Session" };
   });
 }
 
