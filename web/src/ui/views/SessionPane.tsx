@@ -13,6 +13,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react
 import { get, shell, type BrowserTab } from "../../lib/api.ts";
 import { Icon, IconButton, cx } from "../ui.tsx";
 import { DRAG_EVENT, PANE_EVENT, dragDivider, saveWidth, savedWidth } from "../grip.ts";
+import { terminalInput } from "../../lib/shellcmd.ts";
 import type { DocRef } from "./chat/Rich.tsx";
 import { DocView } from "./DocView.tsx";
 
@@ -86,6 +87,8 @@ export function usePanes(sid: string) {
     openUrl: useCallback((url: string) => set((c) => ({ ...c, show: "browser", url, n: c.n + 1 })), [set]),
     openBrowser: useCallback(() => set((c) => ({ ...c, show: "browser", url: c.url ?? "https://www.google.com/", n: c.url ? c.n : c.n + 1 })), [set]),
     openTerminal: useCallback(() => set((c) => ({ ...c, show: "terminal", term: true })), [set]),
+    /** Play on a shell block: the terminal comes forward (opening if needed) and runs the command there. */
+    runInTerminal: useCallback((cmd: string) => (set((c) => ({ ...c, show: "terminal", term: true })), queueTerminal(sid, cmd)), [set, sid]),
     /** A file from the session, read in the viewer (DocView.tsx). */
     openDoc: useCallback((doc: DocRef) => set((c) => ({ ...c, show: "doc", doc })), [set]),
     showPane: useCallback((k: PaneKind) => set((c) => ({ ...c, show: k })), [set]),
@@ -324,7 +327,28 @@ function BrowserPane({ url: start, sw, onUrl, onClose, onPopOut }: { url: string
 
 // ---- terminal --------------------------------------------------------------------------------
 
-type Where = { machine: string; cwd: string | null; how: string };
+export type Where = { machine: string; cwd: string | null; how: string };
+
+/** Where a session's terminal opens (GET /api/term/where), asked once per session. */
+const whereOf = new Map<string, Promise<Where>>();
+export function termWhere(sid: string): Promise<Where> {
+  let p = whereOf.get(sid);
+  if (!p) {
+    p = get<Where>(`/api/term/where?session=${encodeURIComponent(sid)}`);
+    p.catch(() => whereOf.delete(sid));
+    whereOf.set(sid, p);
+  }
+  return p;
+}
+
+// Play on a shell block (chat/Rich.tsx): the command waits here until the session's terminal is ready (the
+// shell drew its prompt), then it is typed in and runs, visible in the pane.
+const RUN_EVENT = "jeff:term-run";
+const pending = new Map<string, string[]>();
+export function queueTerminal(sid: string, cmd: string) {
+  pending.set(sid, [...(pending.get(sid) ?? []), cmd]);
+  window.dispatchEvent(new CustomEvent(RUN_EVENT, { detail: sid }));
+}
 
 const cssVar = (name: string, fallback: string, el?: Element | null) => getComputedStyle(el ?? document.querySelector(".rd") ?? document.body).getPropertyValue(name).trim() || fallback;
 
@@ -337,7 +361,7 @@ function TerminalPane({ sid, sw, hidden, onClose }: { sid: string; sw: React.Rea
 
   useEffect(() => {
     let on = true;
-    get<Where>(`/api/term/where?session=${encodeURIComponent(sid)}`).then((w) => on && setWhere((x) => x ?? w), () => {});
+    termWhere(sid).then((w) => on && setWhere((x) => x ?? w), () => {});
     return () => void (on = false);
   }, [sid]);
 
@@ -371,7 +395,25 @@ function TerminalPane({ sid, sw, hidden, onClose }: { sid: string; sw: React.Rea
       if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ t: "resize", cols: term.cols, rows: term.rows }));
     };
     fit.current = resize;
-    ws.onopen = () => (setState("open"), resize(), term.focus());
+    // Commands from Play go in once the shell has drawn its prompt and gone quiet (or after a while).
+    let ready = false;
+    let quiet: number | undefined;
+    const flush = () => {
+      const cmds = pending.get(sid);
+      if (!ready || ws.readyState !== WebSocket.OPEN || !cmds?.length) return;
+      pending.delete(sid);
+      for (const c of cmds) ws.send(enc.encode(terminalInput(c, term.modes.bracketedPasteMode)));
+      term.scrollToBottom();
+      term.focus();
+    };
+    const settle = (ms: number) => {
+      if (ready) return;
+      window.clearTimeout(quiet);
+      quiet = window.setTimeout(() => ((ready = true), flush()), ms);
+    };
+    const onRun = (e: Event) => (e as CustomEvent<string>).detail === sid && flush();
+    window.addEventListener(RUN_EVENT, onRun);
+    ws.onopen = () => (setState("open"), resize(), term.focus(), settle(2500));
     ws.onmessage = (e) => {
       if (typeof e.data === "string") {
         try {
@@ -384,12 +426,15 @@ function TerminalPane({ sid, sw, hidden, onClose }: { sid: string; sw: React.Rea
         return;
       }
       term.write(new Uint8Array(e.data as ArrayBuffer));
+      settle(250);
     };
     ws.onclose = () => setState("ended");
     const d = term.onData((s) => ws.readyState === WebSocket.OPEN && ws.send(enc.encode(s)));
     const ro = new ResizeObserver(() => requestAnimationFrame(resize));
     ro.observe(el);
     return () => {
+      window.clearTimeout(quiet);
+      window.removeEventListener(RUN_EVENT, onRun);
       ro.disconnect();
       d.dispose();
       ws.close();
@@ -401,6 +446,13 @@ function TerminalPane({ sid, sw, hidden, onClose }: { sid: string; sw: React.Rea
   useEffect(() => {
     if (!hidden) requestAnimationFrame(() => fit.current?.());
   }, [hidden]);
+  // Play while the shell has ended: start a new one, the command waits for it.
+  useEffect(() => {
+    if (state !== "ended") return;
+    const on = (e: Event) => (e as CustomEvent<string>).detail === sid && setRun((n) => n + 1);
+    window.addEventListener(RUN_EVENT, on);
+    return () => window.removeEventListener(RUN_EVENT, on);
+  }, [state, sid]);
 
   return (
     <div className="rd-pane-term" hidden={hidden}>

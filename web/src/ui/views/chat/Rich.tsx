@@ -10,6 +10,7 @@ import ReactMarkdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { mediaUrl } from "../../../lib/hermes.ts";
 import { sessionRefs } from "../../../lib/preview.ts";
+import { shellCommand } from "../../../lib/shellcmd.ts";
 import { Icon, Logo } from "../../ui.tsx";
 
 /** Where a row leads; the page around the chat decides how to get there. */
@@ -24,6 +25,11 @@ export const MediaSrcContext = createContext<((src: string, download?: boolean) 
 export type DocRef = { path: string; src: string; download: string };
 /** Opens a file in the document viewer of the page around it (the pane beside a session, else over the page). */
 export const DocContext = createContext<((d: DocRef) => void) | null>(null);
+
+/** Play on shell blocks: runs a command in the session's terminal pane, visibly; `where` says on which machine
+ *  and in which folder (GET /api/term/where). Without it (iPhone, Fokus, side questions) there is no Play. */
+export type RunTarget = { run: (cmd: string) => void; where: () => Promise<{ machine: string; cwd: string | null }> };
+export const RunContext = createContext<RunTarget | null>(null);
 
 type Attrs = Record<string, string>;
 /** key="value" pairs; a value may hold anything but a double quote. */
@@ -145,16 +151,53 @@ function DraftBlock({ text }: { text: string }) {
   );
 }
 
+/** ▶ beside Kopieren: types the command into the session's terminal and runs it there. ✓ for a moment, and a
+ *  second click in that moment does nothing (no double run). */
+function PlayButton({ cmd, target }: { cmd: string; target: RunTarget }) {
+  const [done, setDone] = useState(false);
+  const [tip, setTip] = useState("Im Terminal der Session ausführen");
+  const t = useRef<number>(undefined);
+  useEffect(() => {
+    let on = true;
+    target.where().then((w) => on && setTip(`Ausführen auf ${w.machine}${w.cwd ? " · " + w.cwd : " · Arbeitsordner der Session"}`), () => {});
+    return () => void ((on = false), window.clearTimeout(t.current));
+  }, [target]);
+  return (
+    <button
+      type="button"
+      className={"rd-cpy" + (done ? " done" : "")}
+      data-tip={tip}
+      aria-label={tip}
+      onClick={(e) => {
+        e.stopPropagation();
+        if (done) return;
+        setDone(true);
+        target.run(cmd);
+        t.current = window.setTimeout(() => setDone(false), 1400);
+      }}
+    >
+      <Icon name={done ? "check" : "play"} size={13} />
+      <span>{done ? "Läuft" : "Ausführen"}</span>
+    </button>
+  );
+}
+
 function CodeBlock({ children }: { children?: ReactNode }) {
+  const target = useContext(RunContext);
   const child = Array.isArray(children) ? children[0] : children;
   const cls = (child && typeof child === "object" && "props" in child ? (child.props as { className?: string }).className : "") ?? "";
   const lang = /language-([\w+#.-]+)/.exec(cls)?.[1] ?? "";
-  if (PROSE.has(lang.toLowerCase())) return <DraftBlock text={nodeText(children).replace(/\n$/, "")} />;
+  const text = nodeText(children).replace(/\n$/, "");
+  const cmd = shellCommand(lang, text);
+  if (PROSE.has(lang.toLowerCase()) && !cmd) return <DraftBlock text={text} />;
   return (
     <div className="rd-code">
       <div className="rd-code-h">
-        <span>{lang || "Text"}</span>
-        <CopyButton text={() => nodeText(children).replace(/\n$/, "")} tip="Code kopieren" />
+        <span>{lang || (cmd ? "Befehl" : "Text")}</span>
+        <span className="rd-code-acts">
+          {cmd && target && <PlayButton cmd={cmd} target={target} />}
+          <CopyButton text={() => text} tip="Code kopieren" />
+        </span>
       </div>
       <pre>{children}</pre>
     </div>

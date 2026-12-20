@@ -18,7 +18,7 @@ import type { AreaLook } from "../areas.ts";
 import type { Item } from "../eingang/model.ts";
 import { Button, Composer, StatusLabel, Icon, IconButton, JeffAvatar, Logo, Swatch, type JeffMode, type SlashCommand } from "../ui.tsx";
 import { Ask } from "./chat/Ask.tsx";
-import { DocContext, JumpContext, MediaSrcContext, ZoomImg, type DocRef, type Jump } from "./chat/Rich.tsx";
+import { DocContext, JumpContext, MediaSrcContext, RunContext, ZoomImg, type DocRef, type Jump, type RunTarget } from "./chat/Rich.tsx";
 import { AgentTurn, SteerTag } from "./chat/Turn.tsx";
 import "./chat/chat.css";
 import { harnessLabel, isT3, sessionMenu } from "./Bereich.tsx";
@@ -26,7 +26,7 @@ import { choicesIn, withoutChoices, type TextAsk } from "../../lib/choices.ts";
 import { unqueueT3, answerKey, answersFor, answerSecretT3, approveT3, respondT3, useT3Session, useT3Work, type SecretVault, type T3Question, type T3Secret } from "../../lib/t3.ts";
 import { useSessionAgents } from "../../lib/context.ts";
 import { SessionSide, T3Side, teamOf, type SessionFile, type TeamRow } from "./Side.tsx";
-import { SessionPane, usePanes } from "./SessionPane.tsx";
+import { SessionPane, termWhere, usePanes } from "./SessionPane.tsx";
 import { useSplit } from "../Split.tsx";
 import { useProjects } from "../../lib/projects.ts";
 
@@ -165,6 +165,8 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
   // A side question opens links and files in its parent's panes (it has none of its own).
   const openUrl = btw?.openUrl ?? panes.openUrl;
   const openDoc = btw?.openDoc ?? panes.openDoc;
+  // Play on shell blocks runs in this session's terminal (not in a side question: it has no terminal).
+  const runTarget = useMemo<RunTarget | null>(() => (btw ? null : { run: panes.runInTerminal, where: () => termWhere(id) }), [btw, panes.runInTerminal, id]);
   const jumpHere = (j: Jump) => (j.to === "url" && hasShell ? openUrl(j.url) : onJump?.(j));
   const onLinkClick = (e: React.MouseEvent) => {
     if (!hasShell || e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey) return;
@@ -425,6 +427,7 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
             <JumpContext.Provider value={onJump || hasShell ? jumpHere : null}>
             <MediaSrcContext.Provider value={mediaSrc}>
             <DocContext.Provider value={openDoc}>
+            <RunContext.Provider value={runTarget}>
             <div className="rd-chat" onClick={onLinkClick}>
               {peek && (
                 <div className="rd-peek">
@@ -501,6 +504,7 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
               )}
               {(err || chat?.error) && <p className="rd-ses-err">{err || chat?.error}</p>}
             </div>
+            </RunContext.Provider>
             </DocContext.Provider>
             </MediaSrcContext.Provider>
             </JumpContext.Provider>

@@ -237,6 +237,10 @@
   color: var(--ink3);
   border-bottom: 1px solid var(--hair);
 }
+.rd .rd-code-acts {
+  display: flex;
+  gap: 2px;
+}
 .rd .rd-code pre {
   margin: 0;
   padding: 10px 12px;
