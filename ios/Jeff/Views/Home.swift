@@ -228,7 +228,8 @@ struct HomeGroupView: View {
   }
 }
 
-/// A row on Home: title (no preview, no Bereich chip), then the status and the time in fixed columns.
+/// A row on Home: title (no preview, no Bereich chip), then the status mark and the time in fixed columns. The status
+/// word is gone (space audit, 20 Dec): it took 92pt and cut titles to a dozen letters; VoiceOver still reads it.
 struct HomeRowView: View {
   let session: Session
   let kind: HomeKind
@@ -249,7 +250,7 @@ struct HomeRowView: View {
         // A seen answer stays, quieter than a new one (HomeStatus "gesehen").
         .foregroundStyle(kid ? T.read : kind == .seen ? T.ink2 : T.ink).lineLimit(1)
         .frame(maxWidth: .infinity, alignment: .leading)
-      StatusLabel(session: session, kind: kind).frame(width: 92, alignment: .leading)
+      StatusLabel(session: session, kind: kind, compact: true).frame(width: 16)
       Text(shortTime(Date(timeIntervalSince1970: HomeStatus.activeOf(session) / 1000)))
         .font(.system(size: 12, design: .monospaced)).monospacedDigit().foregroundStyle(T.ink2)
         .lineLimit(1).fixedSize().frame(width: 52, alignment: .trailing)
