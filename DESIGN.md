@@ -209,6 +209,20 @@ Islands radius 14 around 9px buttons (5px padding), icon buttons 36px with a 40p
 the session tree is identical in both. The change of form cross-fades the window (View Transitions, 220ms), nothing
 jumps; with reduced motion it changes at once. The iPhone has neither (no hotkey, its own tab capsule).
 
+**Fokusmodus (Alex, 20 Dec, after Dia).** ⌘⇧F (Ctrl⇧F; Ansicht → "Fokusmodus"; also in the user menu and as an icon in the
+navbar) hides the navigation (rail or navbar), the side columns (Kontext beside a Bereich, the team beside a session) and,
+with a session open, the session tree beside it. The content takes the whole window: the sheet runs edge to edge (no
+inset, no radius, no shadow); what has a max-width today (the session's chat column, the composer) stays centred at that
+width; pages without a sheet (Eingang, Kalender) keep the 12px inset. Kept per device (`lib/focusMode.ts`, localStorage
+`jeff.focus`). The way back stays in reach: the left window edge (8px) brings the rail (or the navbar, from the top) back
+as an overlay over the content, never pushing it; it stays while the pointer, the keyboard focus or one of its menus is in
+it and leaves 120ms after. ⌘⇧F again, or Esc when nothing else needs Esc (no menu, dialog, open pane or overlay), ends it.
+The first switch-on on a device shows a small hint at the left edge for 5s, never again. The change cross-fades in 140ms
+(View Transitions); reduced motion: at once, the overlay without slide. In the Mac app the traffic lights are hidden while
+it is on (`shell:focus`, `setWindowButtonVisibility`), the window's top 10px stay a drag zone; macOS full screen (⌃⌘F) is
+separate and unchanged. Not on the iPhone: it is iPhone-only (no iPad build), its navigation is the tab capsule that
+already gives the content the whole screen.
+
 **Bereich-Dashboard (Alex, 19 Dec).** The side list navigates; a Bereich's page shows its state at a glance and never
 repeats the tree. Head: logo and name as in the list, one line "2 brauchen dich · 1 läuft · 3 heute fertig" (else
 "Alles ruhig"). Then, each only when it has something: **Braucht dich** (answerable cards: Freigeben, Antworten, choices),

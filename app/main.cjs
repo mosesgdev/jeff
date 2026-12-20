@@ -290,6 +290,8 @@ app.whenReady().then(() => {
     if (win?.setWindowButtonPosition) win.setWindowButtonPosition(pos);
     else win?.setTrafficLightPosition?.(pos);
   });
+  // Fokusmodus (web/src/ui/index.tsx): no traffic lights while it is on; the top edge stays a drag zone (the page's).
+  handle("shell:focus", (_e, on) => win?.setWindowButtonVisibility?.(!on));
   handle("shell:theme", (_e, mode) => (nativeTheme.themeSource = mode === "light" ? "light" : mode === "dark" ? "dark" : "system"));
   Menu.setApplicationMenu(
     Menu.buildFromTemplate([
@@ -304,6 +306,8 @@ app.whenReady().then(() => {
           { type: "separator" },
           // The navigation form (web/src/lib/navMode.ts): collapsed rail on the left or the navbar on top, per device.
           { label: "Navigation oben/links", accelerator: "CmdOrCtrl+Shift+S", click: () => send("shell:key", "nav") },
+          // Fokusmodus: navigation and side columns hidden, the content takes the window (index.tsx).
+          { label: "Fokusmodus", accelerator: "CmdOrCtrl+Shift+F", click: () => send("shell:key", "focus") },
           { type: "separator" },
           { role: "reload", label: "Jeff neu laden" },
           { role: "toggleDevTools" },
