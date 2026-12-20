@@ -1,7 +1,7 @@
 // The narrow session list beside an open session (Split.tsx, .rd-split-l), Alex 15 Dec: the same order and status
 // logic as Jeff's main view (lib/homeStatus.ts), but dense. Groups (Bereiche on Jeff's page, projects in a
 // Bereich) with a small head; every row one line (CSS ellipsis, full title in the tooltip), 32px; at the end only
-// a mark: blue dot = braucht dich, ring = läuft, small grey dot = neu, nothing for an opened one, no words. Children: only waiting or running
+// a mark: amber dot = braucht dich, blue ring = läuft, small green dot = neu, nothing for an opened one, no words. Children: only waiting or running
 // ones show (indented, 13px); finished ones fold into "+N" at their parent. The open session shows with all its
 // children. What is done (Erledigt, archived, old) is one line "N erledigt" at the end; opening alone never moves a session there.
 // Erledigt moves it there at once, also the open one (Alex, 20 Dec); only one opened while already erledigt keeps its row. DESIGN.md "Sessionliste
@@ -16,7 +16,8 @@ import type { Session } from "../../lib/sessions.ts";
 import { Spinner } from "../ui.tsx";
 import { Clip } from "../Clip.tsx";
 
-export type NarrowGroup = { key: string; name: string | null; sessions: Session[] };
+/** `color`: a Bereich group's colour (Jeff's page), a dot before its name; project groups have none. */
+export type NarrowGroup = { key: string; name: string | null; color?: string; sessions: Session[] };
 
 function Mark({ kind }: { kind: HomeKind }) {
   if (kind.k === "off" || kind.k === "rest" || kind.k === "seen") return <span className="nl-mark" aria-hidden />;
@@ -98,7 +99,12 @@ export function NarrowList({ groups, all, open, onOpen, onMenu, tip }: { groups:
     <div className="nl">
       {shownHeld.map((g) => (
         <section key={g.key} className="nl-g" aria-label={g.name ?? undefined}>
-          {g.name && <h3 className="nl-h">{g.name}</h3>}
+          {g.name && (
+            <h3 className="nl-h">
+              {g.color && <i className="nl-dot" style={{ background: g.color }} aria-hidden />}
+              {g.name}
+            </h3>
+          )}
           {g.rows.map((r) => tree(r.s, r.kind))}
         </section>
       ))}

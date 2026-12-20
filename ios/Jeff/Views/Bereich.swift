@@ -271,7 +271,7 @@ struct BereichView: View {
       let n = ss.filter { HomeStatus.own($0) != .off }.count
       let last = ss.map(lastOf).max() ?? p.updated
       let w = ss.first(where: \.needsYou), r = ss.first(where: { s in running.contains(where: { $0.id == s.id }) }), u = ss.first(where: { HomeStatus.own($0) == .neu })
-      let next: (String, Color)? = w.map { ("Wartet auf dich: \($0.title)", T.blue) } ?? r.map { ("Läuft: \($0.title)", T.ink2) } ?? u.map { ("Antwort lesen: \($0.title)", T.ink2) }
+      let next: (String, Color)? = w.map { ("Wartet auf dich: \($0.title)", T.stNeed) } ?? r.map { ("Läuft: \($0.title)", T.stRun) } ?? u.map { ("Antwort lesen: \($0.title)", T.stDone) }
       return (p, n, last, next)
     }
     let full = open.filter { $0.open > 0 }.sorted { $0.last > $1.last }
@@ -411,7 +411,7 @@ struct BereichView: View {
           ProjectIcon(id: g.id, name: g.name)
           Text(g.name).font(.body.weight(g.waits || g.sessions.contains { $0.state == .running } ? .semibold : .regular))
             .foregroundStyle(g.waits || !g.sessions.isEmpty ? T.ink : T.read).lineLimit(1)
-          if g.waits { Circle().fill(T.blue).frame(width: 8, height: 8).accessibilityLabel("braucht dich") }
+          if g.waits { Circle().fill(T.stNeed).frame(width: 8, height: 8).accessibilityLabel("braucht dich") }
           Spacer(minLength: 8)
           if let c = g.closed { Text("abgeschlossen \(c.formatted(.dateTime.day().month(.abbreviated).locale(Locale(identifier: "de_DE"))))").font(T.meta).foregroundStyle(T.ink3).lineLimit(1) }
           else if g.count > 0 { Text("\(g.count)").font(T.meta).monospacedDigit().foregroundStyle(T.ink2) }

@@ -40,6 +40,16 @@ body.rd-on {
   --green: #16a34a;
   --red: #dc2626;
   --old: #c2410c;
+  /* Status colours (DESIGN.md "Farbe nur für Status und Bereichspunkt"): set only here, ≥ 3:1 on the card in
+     both modes. Läuft = the ring, Fertig = the check, Braucht dich = the dot and its count, Fehlgeschlagen = a
+     muted red; --st-noarea is "Ohne Bereich"'s heading dot. A read row's mark is at --st-dim. */
+  --st-run: #2563eb;
+  --st-done: #15803d;
+  --st-need: #b45309;
+  --st-need-on: #ffffff;
+  --st-err: #b5473f;
+  --st-noarea: #8e8e93;
+  --st-dim: 0.55;
   --term: #1c1c1c;
   --imgo: rgba(0, 0, 0, 0.1);
   --focus: var(--ink);
@@ -148,6 +158,12 @@ body.rd-on.rd-dark {
   --green: #4cc38a;
   --red: #f25f58;
   --old: #f0a060;
+  --st-run: #5fa0ff;
+  --st-done: #4cc38a;
+  --st-need: #f0a63a;
+  --st-need-on: #1c1c1c;
+  --st-err: #e0807a;
+  --st-noarea: #8e8e93;
   --term: #0e0e0e;
   --imgo: rgba(255, 255, 255, 0.1);
   --focus: var(--ink);

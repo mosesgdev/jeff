@@ -1279,7 +1279,11 @@ p.rd-phead-sub {
 .rd .rd-dot.r {
   background: var(--red);
 }
-/* StatusLabel: a session's state as icon + word at its row's end. Blue only for "braucht dich". */
+/* "Braucht dich" in a session list (StatusMark, RowMark) */
+.rd .rd-dot.a {
+  background: var(--st-need);
+}
+/* StatusLabel: a session's state as icon + word at its row's end, in its status colour (tokens.css --st-*). */
 .rd .rd-stl {
   display: inline-flex;
   align-items: center;
@@ -1310,16 +1314,16 @@ p.rd-phead-sub {
   justify-content: center;
 }
 .rd .rd-stl.run {
-  color: var(--ink2);
+  color: var(--st-run);
 }
 .rd .rd-stl.ok {
-  color: var(--green);
+  color: var(--st-done);
 }
 .rd .rd-stl.need {
-  color: var(--blue);
+  color: var(--st-need);
 }
 .rd .rd-stl.err {
-  color: var(--red);
+  color: var(--st-err);
 }
 .rd .rd-stl .rd-spin {
   width: auto;

@@ -6,7 +6,7 @@ import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { cleanPreview } from "../../lib/preview.ts";
 import { countParts, homeGroups, kindOf, ownKind, totals, type NeedKind } from "../../lib/homeStatus.ts";
-import { HomeGroups } from "./Home.tsx";
+import { HomeGroups, quiet } from "./Home.tsx";
 import { NarrowList, type NarrowGroup } from "./NarrowList.tsx";
 import { askSession, waitAnswer, archiveSession, closeSession, deleteSession, harnessLabel as hl, moveSession, reopenSession, setConversation, setSessionProject, type Session } from "../../lib/sessions.ts";
 import { closeProject, createProject, pickable, useDocuments, useProjects, type Project } from "../../lib/projects.ts";
@@ -228,7 +228,7 @@ export function Bereich({ area, areas, sessions, agent, fromEingang, onSession, 
       for (const s of top) {
         const a = s.area ? areas.find((x) => x.id === s.area && x.id !== "") : undefined;
         const key = a?.id ?? "";
-        if (!by.has(key)) by.set(key, { key: key || "-", name: a?.name ?? "Ohne Bereich", sessions: [] });
+        if (!by.has(key)) by.set(key, { key: key || "-", name: a?.name ?? "Ohne Bereich", color: a?.color ?? "var(--st-noarea)", sessions: [] });
         by.get(key)!.sessions.push(s);
       }
       return [...by.values()];
@@ -246,7 +246,7 @@ export function Bereich({ area, areas, sessions, agent, fromEingang, onSession, 
   })();
   const row = (s: Session, compact = narrow) => (
           <Fragment key={s.id}>
-          <button type="button" data-id={s.id} className={"rd-run" + (s.id === open ? " on" : "")} aria-current={s.id === open || undefined} onClick={() => onSession(s.id)} onContextMenu={(e) => ctx.show(e, menu(s))} title={compact ? activeTip([s.title, s.where && `${isT3(s) ? "T3" : "Hermes"} · ${s.where}`].filter(Boolean).join("\n"), lastOf(s)) : undefined}>
+          <button type="button" data-id={s.id} className={"rd-run" + (quiet(ownKind(s)) && !needOf(s) ? " rd-quiet" : "") + (s.id === open ? " on" : "")} aria-current={s.id === open || undefined} onClick={() => onSession(s.id)} onContextMenu={(e) => ctx.show(e, menu(s))} title={compact ? activeTip([s.title, s.where && `${isT3(s) ? "T3" : "Hermes"} · ${s.where}`].filter(Boolean).join("\n"), lastOf(s)) : undefined}>
             {btwTitle(s).btw && <span className="rd-btw-tag">btw</span>}
             {compact ? (
               <span className="rd-t2">{btwTitle(s).title}</span>
@@ -349,7 +349,7 @@ export function Bereich({ area, areas, sessions, agent, fromEingang, onSession, 
         </div>
       )}
       {overview && !narrow ? (
-        <HomeGroups groups={home} open={open} onOpen={onSession} onMenu={(e, s) => ctx.show(e, menu(s))} onArea={(id) => (location.hash = `bereich:${id}`)} />
+        <HomeGroups groups={home} open={open} onOpen={onSession} onMenu={(e, s) => ctx.show(e, menu(s))} onArea={(id) => (location.hash = `bereich:${id}`)} colorOf={(id) => areas.find((a) => a.id === id)?.color} />
       ) : overview ? (
         <div className="rd-col" style={{ marginTop: 32 }}>
           {!narrow && (
@@ -397,7 +397,7 @@ export function Bereich({ area, areas, sessions, agent, fromEingang, onSession, 
             <div className="rd-col" style={{ marginTop: 6 }}>
               {arrange("done", done, (x) => x.id).map((s) => (
                 <Fragment key={s.id}>
-                  <button type="button" className={"rd-run" + (s.id === open ? " on" : "")} aria-current={s.id === open || undefined} style={narrow ? { color: "var(--ink3)" } : { color: "var(--ink3)", height: 34 }} onClick={() => onSession(s.id)} onContextMenu={(e) => ctx.show(e, menu(s))} title={narrow ? activeTip(s.title, lastOf(s)) : undefined}>
+                  <button type="button" className={"rd-run rd-quiet" + (s.id === open ? " on" : "")} aria-current={s.id === open || undefined} style={narrow ? { color: "var(--ink3)" } : { color: "var(--ink3)", height: 34 }} onClick={() => onSession(s.id)} onContextMenu={(e) => ctx.show(e, menu(s))} title={narrow ? activeTip(s.title, lastOf(s)) : undefined}>
                     <span className={narrow ? "rd-t2" : "rd-tr rd-sp"}>{s.title}</span>
                     {!narrow && !filter && projectName(projOf(s)) && <span className="rd-pg-tag">{projectName(projOf(s))}</span>}
                     {narrow ? (
@@ -427,7 +427,7 @@ export function Bereich({ area, areas, sessions, agent, fromEingang, onSession, 
           {archOpen && (
             <div className="rd-col" style={{ marginTop: 6 }}>
               {archived.map((s) => (
-                <button key={s.id} type="button" className={"rd-run" + (s.id === open ? " on" : "")} style={narrow ? { color: "var(--ink3)" } : { color: "var(--ink3)", height: 34 }} onClick={() => onSession(s.id)} onContextMenu={(e) => ctx.show(e, menu(s))} title={narrow ? activeTip(s.title, activeOf(s)) : undefined}>
+                <button key={s.id} type="button" className={"rd-run rd-quiet" + (s.id === open ? " on" : "")} style={narrow ? { color: "var(--ink3)" } : { color: "var(--ink3)", height: 34 }} onClick={() => onSession(s.id)} onContextMenu={(e) => ctx.show(e, menu(s))} title={narrow ? activeTip(s.title, activeOf(s)) : undefined}>
                   <Icon name="archive" size={13} />
                   <span className={narrow ? "rd-t2" : "rd-tr rd-sp"}>{s.title}</span>
                   {!narrow && (
