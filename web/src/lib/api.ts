@@ -38,6 +38,8 @@ export type ShellApi = {
   setTheme(mode: "light" | "dark" | "system"): Promise<void>;
   /** The navigation form: the shell moves the traffic lights into the navbar ("top") or the corner. Missing in older builds. */
   setNav?(mode: "left" | "top"): Promise<void>;
+  /** Fokusmodus (index.tsx): the shell hides the traffic lights while it is on. Missing in older builds. */
+  setFocusMode?(on: boolean): Promise<void>;
   onKey(fn: (k: string) => void): () => void;
   /** A jeff:// link (the Mac launcher, mac/) asks the main window to show a view (index.tsx View). Missing in older app builds. */
   onOpen?(fn: (view: string) => void): () => void;

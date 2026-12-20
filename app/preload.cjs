@@ -35,6 +35,7 @@ if (origin && location.origin === origin) {
     setBadge: (n) => ipcRenderer.invoke("shell:badge", Number(n) || 0),
     setTheme: (mode) => ipcRenderer.invoke("shell:theme", String(mode)),
     setNav: (mode) => ipcRenderer.invoke("shell:nav", mode === "top" ? "top" : "left"),
+    setFocusMode: (on) => ipcRenderer.invoke("shell:focus", !!on),
     onKey: on("shell:key"),
     onOpen: on("shell:open"),
     clipboard: {

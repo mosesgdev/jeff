@@ -59,6 +59,9 @@ export interface RailProps {
   /** Opens a Bereich's settings (logo, name, colour). */
   onSettings: (place: string) => void;
   mailCount: number;
+  /** Fokusmodus on, and its switch (index.tsx, ⌘⇧F). */
+  focus?: boolean;
+  onFocus?: () => void;
   /** WhatsApp chats with unread messages; null = WhatsApp is not set up here, no entry. */
   waCount: number | null;
   /** Start folded (64px) or open (200px); unset = as last time on this device (localStorage). For Elyx and previews. */
@@ -165,6 +168,12 @@ export function Rail(p: RailProps) {
               <span className="rd-sp">Aussehen …</span>
               <Kbd>⌘,</Kbd>
             </MenuItem>
+            {p.onFocus && (
+              <MenuItem onClick={() => (setUmenu(false), p.onFocus?.())}>
+                <span className="rd-sp">{p.focus ? "Fokusmodus beenden" : "Fokusmodus"}</span>
+                <Kbd>⌘⇧F</Kbd>
+              </MenuItem>
+            )}
             <MenuItem onClick={() => (setUmenu(false), void pairPhone())}>
               <span className="rd-sp">iPhone koppeln …</span>
             </MenuItem>

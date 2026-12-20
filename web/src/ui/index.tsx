@@ -14,6 +14,7 @@ import "./scroll.css";
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { get, post, shell, type JeffConfig } from "../lib/api.ts";
 import { reportItem, routeOf, shouldShow, type Notice } from "../lib/notify.ts";
+import { endFocusHint, setFocusMode, toggleFocusMode, useFocusHint, useFocusMode } from "../lib/focusMode.ts";
 import { onLive, onLiveStatus, liveOnline } from "../lib/live.ts";
 import { buzzChannels, buzzRead, buzzStatus, useBuzzInbox, type BuzzStatus } from "../lib/buzz.ts";
 import { mailStatus, useMailEingang, type MailBox } from "../lib/mail.ts";
@@ -42,7 +43,7 @@ import type { BuzzFocus, MailFocus, View, WaFocus } from "./nav.ts";
 import { Rail as RailView } from "./Rail.tsx";
 import { TopBar, type AreaSum } from "./TopBar.tsx";
 import { toggleNavMode, useNavMode } from "../lib/navMode.ts";
-import { Dot, Icon, JeffAvatar, Logo, QuoteLayer, Tooltips, type JeffMode } from "./ui.tsx";
+import { Dot, Icon, JeffAvatar, Kbd, Logo, QuoteLayer, Tooltips, type JeffMode } from "./ui.tsx";
 import { Bereich as BereichView, StartComposer as StartComposerView, activeTip, sessionMenu } from "./views/Bereich.tsx";
 import { SessionTree } from "./views/SessionTree.tsx";
 import { useContextMenu } from "./ContextMenu.tsx";
@@ -663,6 +664,41 @@ function Frame({ ws }: { ws: JeffConfig }) {
       }
       return n;
     });
+  // Fokusmodus (Dia's focus mode, DESIGN.md "Navigation"): ⌘⇧F hides rail or navbar and the side columns, the
+  // content takes the whole window. Per device (localStorage). The left window edge brings the navigation back
+  // as an overlay (CSS :hover, no layout jump); ⌘⇧F again or Esc (when nothing else wants Esc) leaves it.
+  const zen = useFocusMode();
+  const zenHint = useFocusHint();
+  useEffect(() => {
+    if (!zenHint) return;
+    const t = window.setTimeout(endFocusHint, 5000);
+    return () => window.clearTimeout(t);
+  }, [zenHint]);
+  // The Mac app hides its traffic lights while the mode is on (app/main.cjs "shell:focus").
+  useEffect(() => void shell()?.setFocusMode?.(zen), [zen]);
+  useEffect(() => {
+    // In the Mac app the menu's accelerator sends "focus"; a tab (or an app build without that menu item) uses the key.
+    const off = shell()?.onKey((k) => k === "focus" && toggleFocusMode());
+    const native = !!shell()?.setFocusMode;
+    const key = (e: KeyboardEvent) => {
+      if (!native && (e.metaKey || e.ctrlKey) && e.shiftKey && !e.altKey && e.key.toLowerCase() === "f") return e.preventDefault(), toggleFocusMode();
+    };
+    window.addEventListener("keydown", key);
+    return () => (off?.(), window.removeEventListener("keydown", key));
+  }, []);
+  const escFree = useRef(true);
+  escFree.current = !pane && !docOver && !looksOpen && !settingsFor;
+  useEffect(() => {
+    if (!zen) return;
+    const key = (e: KeyboardEvent) => {
+      // A menu, a dialog, an open pane or anything that handled Esc itself goes first.
+      if (e.key !== "Escape" || e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey || !escFree.current) return;
+      if (document.querySelector("[role=menu], [role=dialog], .rd-split.open")) return;
+      setFocusMode(false);
+    };
+    window.addEventListener("keydown", key);
+    return () => window.removeEventListener("keydown", key);
+  }, [zen]);
   const sums: Record<string, AreaSum> = {};
   for (const s of sessions) {
     if (s.archived || s.side || !s.area) continue;
@@ -671,7 +707,7 @@ function Frame({ ws }: { ws: JeffConfig }) {
     if (k === "need") x.need++;
     else if (k === "run") x.run++;
   }
-  const cls = ["rd", "rd-root", topbar && "with-tb", topbar && sideOff && "no-side", dark && "dark", has && "hasbg", surf === "glass" && "surf-glass", surf === "clear" && "surf-clear"].filter(Boolean).join(" ");
+  const cls = ["rd", "rd-root", zen && "focus", topbar && "with-tb", topbar && sideOff && "no-side", dark && "dark", has && "hasbg", surf === "glass" && "surf-glass", surf === "clear" && "surf-clear"].filter(Boolean).join(" ");
   const style = { "--ground": ground, "--gop": String(gd ? Math.max(op0, gd.op) : op0), "--gblur": (surf === "glass" ? look.gblur : 0) + "px", "--fblur": (surf === "glass" ? Math.max(12, look.gblur) : 20) + "px" } as CSSProperties;
   const slots = useMemo<RedesignSlots>(() => ({ on: true, jeff: (z, k) => <JeffAvatar k={"slot-" + k} size={z} mode={jeffMode} /> }), [jeffMode]);
   const mailCount = mail.items.filter((t) => t.unread).length;
@@ -681,7 +717,9 @@ function Frame({ ws }: { ws: JeffConfig }) {
       <Background k={key} ground={ground} areaColor={area?.color} stage={() => stageRef.current} sig={JSON.stringify(lookState.looks[key] ?? null) + (lookState.media[key]?.url ?? "")} />
       <div className={cls} style={style}>
         <QuoteLayer />
-        {topbar && <TopBar view={base} go={setView} areas={areas} curArea={curArea} sums={sums} need={need} jeffMode={jeffMode} user={ws.user.name} agent={ws.agent.name} side={!sideOff} onSide={() => setSideOff((x) => !x)} />}
+        {zen && <div className="rd-focus-edge" aria-hidden />}
+        {zen && <div className="rd-focus-drag" aria-hidden />}
+        {topbar && <TopBar view={base} go={setView} areas={areas} curArea={curArea} sums={sums} need={need} jeffMode={jeffMode} user={ws.user.name} agent={ws.agent.name} side={!sideOff} onSide={() => setSideOff((x) => !x)} focus={zen} onFocus={() => toggleFocusMode()} />}
         {!topbar && <Rail
           ws={ws}
           view={base}
@@ -705,6 +743,8 @@ function Frame({ ws }: { ws: JeffConfig }) {
             setLooksOpen(false);
             setSettingsFor(place);
           }}
+          focus={zen}
+          onFocus={() => toggleFocusMode()}
           mailCount={mailCount}
           waCount={!wa || wa.state === "off" ? null : wa.chats.filter((x) => isOpen(x) && !x.archived && !x.muted).length}
         />}
@@ -715,6 +755,11 @@ function Frame({ ws }: { ws: JeffConfig }) {
           {looksOpen && <Aussehen key={key} k={key} area={area} areas={areas} onClose={() => setLooksOpen(false)} />}
           {settingsArea && !looksOpen && <BereichSettings key={settingsArea.id} area={settingsArea} onClose={() => setSettingsFor(null)} onLooks={() => (setSettingsFor(null), setLooksOpen(true))} />}
         </main>
+        {zen && zenHint && (
+          <div className="rd-focus-hint" role="status">
+            Fokusmodus · Navigation am linken Rand · <Kbd>⌘⇧F</Kbd> oder <Kbd>Esc</Kbd> beendet
+          </div>
+        )}
         <Tooltips />
       </div>
     </RedesignCtx.Provider>
