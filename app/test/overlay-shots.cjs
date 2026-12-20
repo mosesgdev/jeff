@@ -92,7 +92,7 @@ app.whenReady().then(async () => {
   const comp = new WebContentsView({ page: true });
   await comp.webContents.loadURL("data:text/html,<canvas id=c></canvas>");
   async function shot(name) {
-    await wait(350);
+    await wait(Number(process.env.SHOT_WAIT ?? 600));
     const base = await page.webContents.capturePage();
     const t = visibleTab();
     const top = t ? await t.view.webContents.capturePage() : null;
@@ -114,11 +114,82 @@ app.whenReady().then(async () => {
       const se = document.scrollingElement;
       const scrolled = [...document.querySelectorAll("*")].filter((e) => e.scrollLeft > 0).map((e) => e.className || e.tagName).slice(0, 5);
       return { chat: r(".rd-ses-row > .rd-ses-col"), pane: r(".rd-ses-row > .rd-pane"), stage: r(".rd-pane-web"), scrollWidth: se.scrollWidth, clientWidth: se.clientWidth, scrolledX: scrolled,
-        cover: !!document.querySelector(".rd-pane-cover"), menu: !!document.querySelector("[role=menu]"), dark: document.body.classList.contains("rd-dark") };
+        cover: !!document.querySelector(".rd-pane-cover, .rd-bstage-cover"),
+        overlay: (() => { const st = document.querySelector(".rd-pane-web, .rd-bstage"); if (!st) return null; const b = st.getBoundingClientRect();
+          const sel = "[role=menu],[role=dialog],[role=tooltip],[role=status].rd-toast,.rd-pop,.rd-tt,.rd-lbox,.rd-livefs,.rd-doc-over";
+          return [...document.querySelectorAll(sel)].filter((e) => { const r = e.getBoundingClientRect(); const cs = getComputedStyle(e); return !st.contains(e) && r.width > 0 && r.right > b.left && r.left < b.right && r.bottom > b.top && r.top < b.bottom && cs.visibility !== "hidden" && +cs.opacity > 0.05; }).length > 0; })(), menu: !!document.querySelector("[role=menu]"), dark: document.body.classList.contains("rd-dark") };
     })()`);
     const row = { name, view: t ? b : null, ...geo };
     console.log(JSON.stringify(row));
     return row;
+  }
+
+
+  // ---- inventory (SHOT_INVENTORY=1): every overlay kind of the app, one capture each ----------------------------
+  // Real components where they can be opened over a browser here; the rest (they only exist in views without a
+  // browser, or need a microphone or a picture in the chat) as an element with the component's own class, role and
+  // CSS put into the live page. The label says which.
+  const outside = `document.querySelector(".rd-ses-col, .rd-btabs")?.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }))`;
+  const inject = (where, html) => js(`(() => { const t = document.createElement("template"); t.innerHTML = ${JSON.stringify(html)}; const n = t.content.firstElementChild; n.dataset.inv = "1"; document.querySelector(${JSON.stringify(where)}).appendChild(n); })()`);
+  const drop = () => js(`document.querySelectorAll("[data-inv]").forEach((n) => n.remove())`);
+  const stageLeft = () => js(`Math.round(document.querySelector(".rd-pane-web, .rd-bstage")?.getBoundingClientRect().left ?? 400)`);
+  async function setNav(nav) {
+    // The rail folded: Alex's main view (DESIGN.md).
+    await js(`localStorage.setItem("jeff.nav", ${JSON.stringify(nav)}); localStorage.setItem("jeff.rail", "c")`);
+    // A new query string: a hash-only change would not reload the page.
+    await page.webContents.loadURL(APP_URL + `/?shell=mac&r=${Date.now()}#` + encodeURIComponent("session:" + SID));
+    await wait(6000);
+  }
+  async function inventory(w, h, theme) {
+    win.setContentSize(w, h);
+    fit();
+    const out = [];
+    const tag = (n) => `inv-${w}-${theme}-${n}`;
+    const step = async (n, kind, run, undo) => {
+      await run();
+      const r = await shot(tag(n));
+      out.push({ ...r, kind });
+      await (undo ?? drop)();
+      await wait(400);
+    };
+    // Navbar on top: the session with its browser pane.
+    await setNav("top");
+    const x = (await stageLeft()) - 90;
+    await step("01-projekt-dropdown", "echt", () => js(`document.querySelector(".tb-sel")?.click()`), () => js(outside));
+    await step("03-fokus-karte", "eingefügt", () => inject(".rd-root", `<article class="rd-card rd-fcard" role="dialog" aria-modal="true" aria-label="Fokus (Test)" style="position:fixed;left:200px;right:200px;top:90px;bottom:90px;z-index:90;padding:24px">Fokus-Karte (Testeintrag)</article>`));
+    await step("05-dokument-sheet", "eingefügt", () => inject("body", `<div class="rd rd-doc-over"><div class="rd-doc-sheet" role="dialog" aria-label="Dokument (Test)"><div style="padding:24px">Dokument-Viewer (Testeintrag)</div></div></div>`));
+    await step("06-lightbox", "eingefügt", () => inject("body", `<div class="rd rd-lbox"><img src="/brand/jeff.png" alt="" style="width:320px"></div>`));
+    await step("07-gpt-live", "eingefügt", () => inject(".rd-root", `<div class="rd-livefs" role="dialog" aria-modal="true" aria-label="GPT Live (Test)"><div class="rd-livefs-top">GPT Live (Testeintrag)</div></div>`));
+    await step("08-toast", "eingefügt", () => inject(".rd-root", `<div class="rd-toast float" role="status">Hinweis (Testeintrag): Toast über dem Browser</div>`));
+    await step("09-tooltip", "echt", () => js(`document.querySelector(".rd-pane-h [data-tip]")?.dispatchEvent(new PointerEvent("pointerover", { bubbles: true }))`), () => js(outside));
+    await step("10a-format-link", "eingefügt", () => inject(".rd-root", `<div class="rd-ftb-pop" role="dialog" aria-label="Link" style="position:fixed;left:${x}px;top:220px;z-index:80;padding:10px;background:var(--raise);border-radius:10px;box-shadow:0 8px 24px rgb(0 0 0/.2)">Link: <input value="https://example.com" style="width:200px"></div>`));
+    await step("10b-bereich-portal-menu", "eingefügt", () => inject(".rd-root", `<div style="position:fixed;left:${x}px;bottom:240px;z-index:80"><div class="rd-pop rd-menu rd-hmenu" role="menu" aria-label="Wo die Session läuft"><button class="rd-mi" role="menuitem">Hermes</button><button class="rd-mi" role="menuitem">T3 · jeff</button><button class="rd-mi" role="menuitem">T3 · No project</button></div></div>`));
+    // The full Browser page (⌘L) with a tab: the navbar's dropdown over it.
+    page.webContents.send("shell:key", "l");
+    await wait(1500);
+    await js(`window.jeffShell.browser.open(${JSON.stringify(TAB)})`);
+    await wait(2500);
+    await step("11-browserseite-ohne", "echt", async () => {});
+    await step("11-browserseite-dropdown", "echt", () => js(`document.querySelector(".tb-sel")?.click()`), () => js(outside));
+    // Rail on the left: the context menu of the session's own Bereich (right click; another Bereich would navigate),
+    // its settings, Aussehen.
+    await setNav("left");
+    const y = 300;
+    const rx = (await stageLeft()) - 60;
+    const ctx = `(() => { const b = (document.querySelector(".rd-rgrp :is(.rd-ri, .rd-nv).on") ?? document.querySelector(".rd-rgrp :is(.rd-ri, .rd-nv)")); b?.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: ${rx}, clientY: ${y} })); })()`;
+    await step("02-kontextmenue", "echt", () => js(ctx), () => js(outside));
+    await step("04a-bereich-einstellungen", "echt", async () => {
+      await js(ctx);
+      await wait(300);
+      await js(`[...document.querySelectorAll("[role=menu] .rd-mi")].find((b) => b.textContent.includes("Einstellungen"))?.click()`);
+    }, () => js(outside));
+    await step("04b-aussehen", "echt", async () => {
+      await js(`document.querySelector(".rd-ruser .rd-me, .rd-ruser .rd-ubtn")?.click()`);
+      await wait(300);
+      await js(`document.querySelector("[data-looks-open]")?.click()`);
+    }, () => js(outside));
+    await js(`localStorage.setItem("jeff.nav", "top")`);
+    return out;
   }
 
   const rows = [];
@@ -134,6 +205,10 @@ app.whenReady().then(async () => {
       const all = {}; for (const k of ["global", "jeff", "immoautomation", "archisell", "privat", "mosesgdev"]) all[k] = look;
       await new Promise((res) => { const t = d.transaction("kv", "readwrite"); t.objectStore("kv").put(JSON.stringify(all), "settings"); t.oncomplete = res; });
     })()`);
+    if (process.env.SHOT_INVENTORY) {
+      for (const [w, h] of SIZES) rows.push(...(await inventory(w, h, theme)));
+      continue;
+    }
     for (const [w, h] of SIZES) {
       win.setContentSize(w, h);
       fit();

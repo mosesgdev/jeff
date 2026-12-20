@@ -12,7 +12,8 @@
 //    new menu is covered without remembering to register it. Anything else that floats can opt in with
 //    `data-over-pane`. Order: snapshot first, shown in the page, then the view hides; on close the view comes back
 //    first, then the snapshot goes: no frame without one of the two. The tab only moves aside, so its scroll position
-//    and inputs stay. Shells without browser.snapshot (older app builds) just hide the view meanwhile.
+//    and inputs stay. Full-window overlays (FULL: lightbox, GPT Live, document sheet, modal cards) hide the view
+//    without a snapshot. Shells without browser.snapshot (older app builds) just hide the view meanwhile.
 import { useEffect, useRef, useState } from "react";
 import { shell } from "../lib/api.ts";
 
@@ -37,19 +38,26 @@ export const OVERLAY = [
   "[data-over-pane]",
 ].join(",");
 
-/** Does a visible overlay overlap the box? Overlays inside the box, or holding it, do not count. */
-export function overlapping(box: Element): boolean {
+/** Full-window overlays (lightbox, GPT Live, the document sheet, modal cards): the view goes away entirely while one
+ *  is open, no snapshot (it would only show dimmed behind them, and the capture is not needed). */
+export const FULL = [".rd-lbox", ".rd-livefs", ".rd-doc-over", "[aria-modal=true]"].join(",");
+
+/** Does a visible overlay overlap the box? "full" for a full-window one, "part" for a menu, popover, tooltip or toast
+ *  whose rect cuts the box, null for none. Overlays inside the box, or holding it, do not count. */
+export function overlapping(box: Element): "full" | "part" | null {
   const b = box.getBoundingClientRect();
-  if (b.width < 1 || b.height < 1) return false;
+  if (b.width < 1 || b.height < 1) return null;
+  let hit: "full" | "part" | null = null;
   for (const el of document.querySelectorAll(OVERLAY)) {
     if (box.contains(el) || el.contains(box)) continue;
     const r = el.getBoundingClientRect();
     if (r.width < 1 || r.height < 1 || r.right <= b.left || r.left >= b.right || r.bottom <= b.top || r.top >= b.bottom) continue;
     const cs = getComputedStyle(el);
     if (cs.visibility === "hidden" || cs.display === "none" || Number(cs.opacity) < 0.05) continue;
-    return true;
+    if (el.matches(FULL)) return "full";
+    hit = "part";
   }
-  return false;
+  return hit;
 }
 
 const MOTION = ["transitionrun", "transitionend", "transitioncancel", "animationstart", "animationend", "animationcancel"] as const;
@@ -101,7 +109,7 @@ export function usePaneCover(box: React.RefObject<HTMLElement | null>, tab: numb
     const sh = shell();
     const el = box.current;
     if (!sh || !el) return;
-    let want = false;
+    let want: "full" | "part" | null = null;
     let gen = 0;
     // A recent snapshot (taken when the pointer went down or hovered something that opens a menu): a click-opened
     // menu then shows at once, without waiting for the capture.
@@ -134,6 +142,11 @@ export function usePaneCover(box: React.RefObject<HTMLElement | null>, tab: numb
       if (now === want) return;
       want = now;
       const g = ++gen;
+      if (now === "full") {
+        // A full-window overlay: the view simply goes, nothing stands in for it.
+        setShot(null);
+        return apply(true);
+      }
       if (now) {
         // While nothing is shown yet the view may stay; once the snapshot is painted the view goes.
         const p = coverRef.current ? null : snap(1500);
