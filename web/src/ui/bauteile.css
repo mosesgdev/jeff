@@ -1,6 +1,7 @@
 /* Bauteile page */
 .rd .rd-pad {
-  padding: 40px 44px;
+  /* the compact page head (.rd-phead) starts 24px below the sheet's top */
+  padding: var(--s6) 44px 40px;
   flex: 1;
   min-height: 0;
   display: flex;

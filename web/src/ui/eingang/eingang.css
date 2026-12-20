@@ -24,14 +24,16 @@
   max-height: calc(100vh - 30px);
   overflow-y: auto;
   scrollbar-width: none;
-  padding: 110px 0 30px;
+  /* 64px top air (was 110; space audit, Alex 20 Dec) */
+  padding: 64px 0 30px;
   display: flex;
   flex-direction: column;
 }
 .rd .rd-inb-r {
-  width: 520px;
-  flex: none;
-  padding: 110px 0 70vh;
+  /* the cards grow to 680px where the window has room (1600px: no 320px empty bands left and right), 520px at least */
+  flex: 0 1 680px;
+  min-width: 520px;
+  padding: 64px 0 70vh;
   display: flex;
   flex-direction: column;
   gap: 32px;

@@ -237,6 +237,8 @@ export function KontextSide({ area, areaName, project, need, onItem, onEingang, 
     );
   if (lean) {
     const upcoming = mlist.filter((m) => m.upcoming);
+    // Nothing to show once everything has loaded: no empty full-height card beside the sheet (space audit, 20 Dec).
+    if (c && ml && !need.length && !c.meetings?.length && !upcoming.length && !c.notes?.length) return null;
     const row = (it: Item) => (
       <button key={it.id} type="button" className="rd-sc-row" onClick={() => onItem(it)}>
         <span className="rd-sc-ico">

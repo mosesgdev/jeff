@@ -86,7 +86,8 @@ Floating layers (Fokus, Jeff panel, menus, Aussehen) sit above with `--pshadow` 
 | Rail | 200px open, 64px collapsed (pills 52px wide, radius 26). Never hidden. On the Mac the first pill starts below the traffic lights, which sit on the ground. |
 | Jeff in the rail | 76px open, 44px collapsed (inside the top pill) |
 | Window layout | 12px insets and gaps round rail, stage and aside. Composer pill radius 24, side cards radius 20. The same in every place, with or without a background. |
-| Eingang | list column 300px, cards column 520px, 64px apart, 110px top air |
+| Eingang | list column 300px, cards column 520–680px (grows with the window), 64px apart, 64px top air (space audit, 20 Dec) |
+| Page head (`.rd-phead`: Jeff, Bereich, Projekt, Kalender) | one line, 36px, title `--t-title`, numbers beside it in `--ink3`, actions right; 24px below the sheet top (12px on the ground for the Kalender). Never a second line or an empty band (space audit, Alex 20 Dec) |
 | Fokus card | 820px, radius 20 |
 | Reading width (threads, sessions) | max 560px; bubbles max 78% |
 | Floating side panel | 380px |
@@ -430,7 +431,7 @@ moving at 30 fps. It pauses while the page is hidden, the window has no focus, t
 reduced motion is on. An animated figure under 100px draws into its own WebGL canvas; the pixels are those of
 the old code (web/test/avatar.browser.test.ts).
 
-**iPhone (Alex, 17 Dec 2026):** the same figure, no drawing of its own. Live places (Home's head 84pt, the chat
+**iPhone (Alex, 17 Dec 2026):** the same figure, no drawing of its own. Live places (Home's head line 36pt beside the count line, since the space audit of 20 Dec; the chat
 head, the Eingang greeting, the working line) use `JeffAvatar` (`ios/Jeff/Design/JeffAvatar.swift`): `jeffAvatar.ts`
 itself, copied by `ios/scripts/sync-avatar.sh` to `Resources/Avatar/jeffAvatar.js`, in a small transparent web
 view (`avatar.html`), modes idle/work/need/done and the blue dot for need; all such views share one web process,

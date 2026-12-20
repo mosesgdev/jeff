@@ -112,9 +112,9 @@ export function KalenderPage({ view: start }: { view?: CalView } = {}) {
   const agendaEmpty = events !== null && soon !== null && !eventsOn(list, agendaDay).length && !upcoming(soon).length;
   return (
     <div className="kal">
-      <header className="kal-h">
+      <header className="rd-phead kal-h">
         <h1 className="rd-h1">Kalender</h1>
-        <span className="rd-sub rd-tr">{label(view, days, anchor)}</span>
+        <span className="rd-phead-sub rd-tr">{label(view, days, anchor)}</span>
         <span className="rd-sp" />
         {error && (
           <button type="button" className="kal-err" onClick={reload}>

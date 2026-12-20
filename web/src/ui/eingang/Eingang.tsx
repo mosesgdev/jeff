@@ -117,7 +117,7 @@ export function Eingang(p: EingangProps) {
     const c = sc?.querySelector<HTMLElement>(`[data-card="${CSS.escape(id)}"]`);
     if (sc && c) {
       lock.current = Date.now() + 800;
-      sc.scrollTo({ top: Math.max(0, c.offsetTop - 110), behavior: "smooth" });
+      sc.scrollTo({ top: Math.max(0, c.offsetTop - 64), behavior: "smooth" });
     }
   };
   const pick = (id: string) => {

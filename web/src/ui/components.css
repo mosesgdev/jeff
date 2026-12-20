@@ -114,6 +114,34 @@
   font-size: var(--t-hero);
   line-height: 1.2;
 }
+/* The page head (Jeff, Bereich, Projekt, Kalender; Alex, 20 Dec "zu viel lost space"): ONE compact line, title at
+   --t-title with its numbers beside it, actions on the right. No second line, no empty band above the content. */
+.rd .rd-phead {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  min-height: 36px;
+  min-width: 0;
+  flex: none;
+}
+.rd .rd-phead .rd-h1 {
+  font-size: var(--t-title);
+  flex: 0 1 auto;
+  min-width: 0;
+}
+.rd .rd-phead > :not(.rd-h1, .rd-phead-sub, .rd-sp) {
+  flex: none;
+}
+.rd .rd-phead-sub {
+  color: var(--ink3);
+  font-size: var(--t-body);
+  margin-left: var(--s1);
+  min-width: 0;
+  flex: 0 1 auto;
+}
+p.rd-phead-sub {
+  margin: 0;
+}
 .rd .rd-h2 {
   font-family: var(--f-head);
   font-weight: 600;

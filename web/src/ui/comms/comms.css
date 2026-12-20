@@ -1011,7 +1011,7 @@ body.rd-on .rd .mo-text .buzzpill.mention.me {
   bottom: 20px;
   z-index: 20;
   display: flex;
-  justify-content: flex-start; /* under the mail column, which starts at the pane's left edge */
+  justify-content: center; /* under the mail column, centred in the pane (space audit, 20 Dec) */
   pointer-events: none;
 }
 .rd .mo-dock > * {
@@ -1325,4 +1325,12 @@ body.rd-on .rd .mo-text .buzzpill.mention.me {
   .rd .mo-page:has(.mo-side.sess) .mo-list {
     display: none;
   }
+}
+
+/* Space audit (Alex, 20 Dec): the 760px mail column sits in the middle of the reading pane, not on its left edge with
+   a 390px empty band on the right at 1600px. Width and edges stay the same for header, mail, folds and composer. */
+.rd .mo-read :is(.mo-rh.mail, .mo-subjh, .mo-mm, .mo-fold, .mo-reply, .mo-jsum) {
+  margin-left: auto;
+  margin-right: auto;
+  width: 100%;
 }
