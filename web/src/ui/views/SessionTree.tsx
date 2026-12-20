@@ -11,8 +11,11 @@
 //     (Frage, Freigabe, Braucht dich, Blockiert). A folded line carries the count of what waits inside it.
 //   - Actions (+, ⋯) only on hover. A click on a folded line opens it for a look (peek) until another session opens.
 // Order freezes while the split view is open (lib/stableOrder.ts); a new session comes in at the top of its group.
+// Erledigt (Alex, 20 Dec): a session marked erledigt leaves its line at once and "N erledigt" counts it, also the
+// open one (it stays open beside the list). Only a session that was already erledigt when it opened (from
+// "N erledigt") keeps its line, so Alex sees where he is; Wieder öffnen brings a line back at once.
 import { Fragment, useEffect, useRef, useState } from "react";
-import { useHeldOrder } from "../../lib/stableOrder.ts";
+import { useHeldOrder, useOpenedOff } from "../../lib/stableOrder.ts";
 import { kindOf, ownKind, rank, wordOf, type HomeKind } from "../../lib/homeStatus.ts";
 import { activeOf, btwTitle } from "../../lib/sessionOrder.ts";
 import { projectColor } from "../../lib/projectColor.ts";
@@ -58,6 +61,7 @@ export function SessionTree({ all, areas, scope, open, onOpen, onMenu, onNew, ti
   const openS = open ? byId.get(open) : undefined;
   const openTop = openS && nested(openS) ? byId.get(openS.parent!) : openS;
   const activeArea = openTop ? areaOf(openTop) : null;
+  const keepOpenTop = useOpenedOff(open, openTop ? kindOf(openTop, kidsOf(openTop.id), now).k === "off" : undefined);
   const activeProject = openTop ? (openTop.project ?? "") : null;
   // A look into a folded Bereich or project, until another session opens.
   const [peek, setPeek] = useState<{ area: string; project?: string } | null>(null);
@@ -126,8 +130,8 @@ export function SessionTree({ all, areas, scope, open, onOpen, onMenu, onNew, ti
         const key = a.id || "-";
         const mine = live(top.filter((s) => areaOf(s) === a.id));
         if (!a.id && !mine.length) return null;
-        // The open session always shows in its project, also when it is erledigt (else nobody sees where it is).
-        const act = mine.filter((r) => r.kind.k !== "off" || r.s.id === openTop?.id).sort((x, y) => rank(x.kind) - rank(y.kind) || activeOf(y.s) - activeOf(x.s));
+        // Erledigt leaves the line at once; only a session opened while already erledigt keeps it (see top).
+        const act = mine.filter((r) => r.kind.k !== "off" || (keepOpenTop && r.s.id === openTop?.id)).sort((x, y) => rank(x.kind) - rank(y.kind) || activeOf(y.s) - activeOf(x.s));
         if (scope)
           return (
             <section key={key} className="st-a st-scoped" aria-label={a.name} data-scope={key}>

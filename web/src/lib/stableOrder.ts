@@ -64,3 +64,20 @@ export function useArrive(page: string, ms = 900): boolean {
   }, [page, ms]);
   return arrive;
 }
+
+/** What the side list remembers about the open session (Alex, 20 Dec): whether it was already erledigt when it
+ *  opened. Only then does it keep its row (else nobody sees where they are); erledigt beside the list takes the row
+ *  away at once, and once it is open again (Wieder öffnen) the mark is gone for good. `off` undefined = not known yet. */
+export type OpenedOff = { id: string; off: boolean } | null;
+export function openedOff(prev: OpenedOff, id: string | null | undefined, off: boolean | undefined): OpenedOff {
+  if (!id || off === undefined) return prev?.id === id ? prev : null;
+  if (prev?.id !== id) return { id, off };
+  return prev.off && off ? prev : { id, off: false };
+}
+
+/** True while the open session `id` was already erledigt when it opened and still is (see openedOff). */
+export function useOpenedOff(id: string | null | undefined, off: boolean | undefined): boolean {
+  const mem = useRef<OpenedOff>(null);
+  mem.current = openedOff(mem.current, id, off);
+  return !!mem.current?.off;
+}

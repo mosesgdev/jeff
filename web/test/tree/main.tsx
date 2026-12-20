@@ -1,0 +1,45 @@
+// Test page for the session tree beside an open session (web/test/tree.browser.test.ts drives it headless): the real
+// SessionTree on the real stylesheets, in a Bereich (scope) as index.tsx shows it. Helpers on window: open(id) opens a
+// session (and marks it seen), done(id) is Erledigt, reopen(id) is Wieder öffnen.
+import { useState } from "react";
+import { createRoot } from "react-dom/client";
+import "../../src/ui/tokens.css";
+import "../../src/ui/components.css";
+import "../../src/ui/shell.css";
+import "../../src/ui/bauteile.css";
+import "../../src/ui/views/views.css";
+import "../../src/ui/scroll.css";
+import { SessionTree } from "../../src/ui/views/SessionTree.tsx";
+import type { Session } from "../../src/lib/sessions.ts";
+import type { AreaLook } from "../../src/ui/areas.ts";
+
+const W = window as unknown as Record<string, unknown>;
+const T0 = Date.now() - 3_600_000;
+const mk = (i: number, p: Partial<Session> = {}): Session => ({ id: `s${i}`, harness: "t3", native: `n${i}`, area: "jeff", title: `Session ${i}`, state: "replied", activeAt: T0 + i * 60_000, stateAt: T0 + i * 60_000, seenAt: T0 + i * 60_000 + 1, createdAt: T0 + i * 1000, updatedAt: T0 + i * 60_000, ...p });
+const seed: Session[] = [
+  mk(1), mk(2, { state: "running" }), mk(3), mk(4, { closedAt: T0 }), mk(5, { closedAt: T0 }),
+  // s6 orchestrates: k1 runs, k2 is finished (folds into "+1")
+  mk(6), mk(7, { title: "Unter 1", parent: "s6", state: "running" }), mk(8, { title: "Unter 2", parent: "s6" }),
+].map((s, i) => (s.parent ? { ...s, id: `k${i - 5}` } : s));
+const AREAS: AreaLook[] = [{ id: "jeff", name: "Jeff App", color: "#5b7cfa", ground: "", groundDark: "" }];
+
+function Page() {
+  const [sessions, setSessions] = useState(seed);
+  const [open, setOpen] = useState<string | null>(null);
+  const patch = (id: string, p: Partial<Session>) => setSessions((ss) => ss.map((s) => (s.id === id ? { ...s, ...p } : s)));
+  W.open = (id: string) => (setOpen(id), patch(id, { seenAt: Date.now() }));
+  W.done = (id: string) => patch(id, { closedAt: Date.now(), state: "replied" });
+  W.reopen = (id: string) => patch(id, { closedAt: undefined });
+  return (
+    <div className="rd rd-root" style={{ height: "100vh", display: "flex" }}>
+      <div className="rd-pad rd-narrow st-pad" style={{ width: 300 }}>
+        <div className="rd-bscroll nl-scroll">
+          <SessionTree all={sessions} areas={AREAS} scope="jeff" open={open} onOpen={(id) => (W.open as (x: string) => void)(id)} onMenu={() => {}} onNew={() => {}} tip={(t) => t} />
+        </div>
+      </div>
+      <div style={{ flex: 1, padding: 24 }}>Session {open}</div>
+    </div>
+  );
+}
+
+createRoot(document.getElementById("root")!).render(<Page />);

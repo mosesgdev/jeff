@@ -2,13 +2,14 @@
 // logic as Jeff's main view (lib/homeStatus.ts), but dense. Groups (Bereiche on Jeff's page, projects in a
 // Bereich) with a small head; every row one line (CSS ellipsis, full title in the tooltip), 32px; at the end only
 // a mark: blue dot = braucht dich, ring = läuft, small grey dot = neu, nothing for an opened one, no words. Children: only waiting or running
-// ones show (indented, 13px); finished ones fold into "+N" at their parent. The open session always shows, with
-// all its children. What is done (Erledigt, archived, old) is one line "N erledigt" at the end; opening alone never moves a session there. DESIGN.md "Sessionliste
+// ones show (indented, 13px); finished ones fold into "+N" at their parent. The open session shows with all its
+// children. What is done (Erledigt, archived, old) is one line "N erledigt" at the end; opening alone never moves a session there.
+// Erledigt moves it there at once, also the open one (Alex, 20 Dec); only one opened while already erledigt keeps its row. DESIGN.md "Sessionliste
 // schmal". The order freezes while the list is open (lib/stableOrder.ts, "Sessionliste: Ordnung"): opening a
 // session, its "neu" going away and live updates change marks in place, never places; a new session comes in at
 // the top of its group. It sorts again the next time the split view opens.
 import { Fragment, useState } from "react";
-import { useHeldOrder } from "../../lib/stableOrder.ts";
+import { useHeldOrder, useOpenedOff } from "../../lib/stableOrder.ts";
 import { kindOf, ownKind, rank, wordOf, type HomeKind } from "../../lib/homeStatus.ts";
 import { activeOf, btwTitle } from "../../lib/sessionOrder.ts";
 import type { Session } from "../../lib/sessions.ts";
@@ -37,14 +38,19 @@ export function NarrowList({ groups, all, open, onOpen, onMenu, tip }: { groups:
   const now = Date.now();
   const kidsOf = (id: string) => all.filter((k) => k.parent === id && !k.branch && !k.archived).sort((a, b) => a.createdAt - b.createdAt);
   // The open session's parent (it shows under it, unfolded).
-  const openParent = all.find((s) => s.id === open)?.parent ?? null;
+  const openS = all.find((s) => s.id === open);
+  const openParent = openS?.parent ?? null;
+  const openTop = openParent ? all.find((s) => s.id === openParent) : openS;
+  // Erledigt takes the row away at once; only a session that was already erledigt when it opened keeps it.
+  const keepTop = useOpenedOff(open, openTop ? kindOf(openTop, kidsOf(openTop.id), now).k === "off" : undefined);
+  const keepKid = useOpenedOff(open, openParent && openS ? ownKind(openS, now).k === "off" : undefined);
   let done: Session[] = [];
   const shown = groups
     .map((g) => {
       const rows = g.sessions
         .map((s) => ({ s, kind: kindOf(s, kidsOf(s.id), now) }))
         .filter((r) => {
-          const keep = r.kind.k !== "off" || r.s.id === open || r.s.id === openParent;
+          const keep = r.kind.k !== "off" || (keepTop && r.s.id === openTop?.id);
           if (!keep) done.push(r.s);
           return keep;
         })
@@ -71,8 +77,8 @@ export function NarrowList({ groups, all, open, onOpen, onMenu, tip }: { groups:
   };
   const tree = (s: Session, kind: HomeKind) => {
     const kids = kidsOf(s.id);
-    const always = (k: Session) => k.id === open || ["need", "run"].includes(ownKind(k, now).k);
-    const isOpen = unfold[s.id] || s.id === open || s.id === openParent;
+    const always = (k: Session) => ["need", "run"].includes(ownKind(k, now).k) || (k.id === open && (keepKid || ownKind(k, now).k !== "off"));
+    const isOpen = unfold[s.id] || s.id === open;
     const visible = isOpen ? kids : kids.filter(always);
     const folded = kids.length - kids.filter(always).length;
     const more =
