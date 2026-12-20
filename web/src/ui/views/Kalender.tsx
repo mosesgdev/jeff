@@ -10,7 +10,8 @@ import { areaLooks, type AreaLook } from "../areas.ts";
 import { Button, Icon, IconButton, Tabs, cx } from "../ui.tsx";
 
 const VIEW_KEY = "jeff.cal.view";
-const HOUR = 44; // px per hour in the time grid
+const HOUR = 44; // px per hour in the time grid until the scroller is measured
+const HOUR_MIN = 36; // never squeeze an hour below this; the grid scrolls instead
 const de = (t: number, o: Intl.DateTimeFormatOptions) => new Date(t).toLocaleDateString("de-DE", o);
 const hm = (t: number) => new Date(t).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" });
 
@@ -83,6 +84,8 @@ export function KalenderPage({ view: start }: { view?: CalView } = {}) {
   const r = useMemo(() => rangeOf(view, anchor), [view, anchor]);
   const { events, error, reload } = useCalendarRange(r.from, r.to);
   const list = events ?? [];
+  const today = dayStart(Date.now());
+  const soon = useCalendarRange(today, addDays(today, 15)).events; // for the agenda's "Als Nächstes" past this range
   const color = (e: CalEvent) => looks.find((a) => a.id === e.area)?.color ?? "var(--blue)";
 
   const days = useMemo(() => (view === "week" ? r.days.filter((d, i) => i < 5 || sameDay(d, Date.now()) || eventsOn(list, d).length > 0) : r.days), [view, r.days, list]);
@@ -106,13 +109,12 @@ export function KalenderPage({ view: start }: { view?: CalView } = {}) {
   });
 
   const agendaDay = view === "day" || !r.days.some((d) => sameDay(d, Date.now())) ? (view === "month" ? dayStart(Date.now()) : r.days[0]) : dayStart(Date.now());
+  const agendaEmpty = events !== null && soon !== null && !eventsOn(list, agendaDay).length && !upcoming(soon).length;
   return (
     <div className="kal">
       <header className="kal-h">
-        <div className="rd-col" style={{ minWidth: 0 }}>
-          <h1 className="rd-h1">Kalender</h1>
-          <span className="rd-sub">{label(view, days, anchor)}</span>
-        </div>
+        <h1 className="rd-h1">Kalender</h1>
+        <span className="rd-sub rd-tr">{label(view, days, anchor)}</span>
         <span className="rd-sp" />
         {error && (
           <button type="button" className="kal-err" onClick={reload}>
@@ -144,26 +146,62 @@ export function KalenderPage({ view: start }: { view?: CalView } = {}) {
             <TimeGrid days={view === "day" ? [anchor] : days} list={list} sel={sel} onSel={setSel} color={color} onDay={(d) => (setAnchor(d), setView("day"))} />
           )}
         </div>
-        <aside className="rd-side kal-insp" aria-label={sel ? "Termin" : "Tagesübersicht"}>
-          {sel ? <Inspector e={sel} color={color(sel)} looks={looks} onClose={() => setSel(null)} /> : <Agenda day={agendaDay} list={list} loading={events === null} onSel={setSel} color={color} />}
+        <aside className={cx("rd-side kal-insp", !sel && agendaEmpty && "slim")} aria-label={sel ? "Termin" : "Tagesübersicht"}>
+          {sel ? <Inspector e={sel} color={color(sel)} looks={looks} onClose={() => setSel(null)} /> : <Agenda day={agendaDay} list={list} soon={soon ?? []} loading={events === null} onSel={setSel} color={color} />}
         </aside>
       </div>
     </div>
   );
 }
 
+/** The hours the grid shows: the working day (7–20), widened to every timed event of these days and to now. */
+function hourRange(days: number[], list: CalEvent[], now: number): [number, number] {
+  let a = 7, b = 20;
+  for (const d of days)
+    for (const x of lanes(list, d)) {
+      a = Math.min(a, Math.floor((x.s - d) / 3600e3));
+      b = Math.max(b, Math.ceil((x.en - d) / 3600e3));
+    }
+  const td = days.find((d) => sameDay(d, now));
+  if (td !== undefined) {
+    const h = (now - td) / 3600e3;
+    a = Math.min(a, Math.floor(h));
+    b = Math.max(b, Math.ceil(h + 0.01));
+  }
+  return [Math.max(0, a), Math.min(24, b)];
+}
+
 function TimeGrid({ days, list, sel, onSel, color, onDay }: { days: number[]; list: CalEvent[]; sel: CalEvent | null; onSel: (e: CalEvent) => void; color: (e: CalEvent) => string; onDay: (d: number) => void }) {
   const scroller = useRef<HTMLDivElement>(null);
   const [now, setNow] = useState(Date.now());
+  const [avail, setAvail] = useState(0); // the scroller's height; 0 while not laid out (hidden page, first frame)
   useEffect(() => {
     const t = setInterval(() => setNow(Date.now()), 60_000);
     return () => clearInterval(t);
   }, []);
   useLayoutEffect(() => {
-    // Land on the working day: an hour before the first event, never later than 8:00.
-    const first = days.flatMap((d) => lanes(list, d)).reduce((m, x) => Math.min(m, new Date(x.s).getHours()), 8);
-    if (scroller.current) scroller.current.scrollTop = Math.max(0, first - 1) * HOUR;
-  }, [days.join()]); // eslint-disable-line react-hooks/exhaustive-deps
+    const el = scroller.current;
+    if (!el) return;
+    setAvail(el.clientHeight);
+    const ro = new ResizeObserver(() => setAvail(el.clientHeight));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  // Only the hours that matter (no empty night above the morning), stretched to the card's height.
+  const [h0, h1] = hourRange(days, list, now);
+  const n = h1 - h0;
+  const hour = avail > 0 ? Math.max(HOUR_MIN, avail / n) : HOUR;
+  const nowH = days.some((d) => sameDay(d, now)) ? (now - dayStart(now)) / 3600e3 : -1;
+  useLayoutEffect(() => {
+    // When the hours don't fit: start at the first hour, or keep the now line in sight. Runs again when the events
+    // arrive, the week changes or the scroller gets its height (a page mounted hidden has none: scrollTop sticks at 0).
+    const el = scroller.current;
+    if (!el || !avail) return;
+    const first = days.flatMap((d) => lanes(list, d)).reduce((m, x) => Math.min(m, (x.s - dayStart(x.s)) / 3600e3), 8);
+    let top = Math.max(0, first - 1 - h0) * hour;
+    if (nowH >= 0 && ((nowH - h0) * hour < top || (nowH - h0) * hour > top + avail - hour)) top = (nowH - h0) * hour - avail / 2;
+    el.scrollTop = Math.max(0, top);
+  }, [days.join(), h0, h1, avail > 0, Math.round(hour), list.length]); // eslint-disable-line react-hooks/exhaustive-deps
   const allDay = days.map((d) => allDayOn(list, d));
   const cols = { gridTemplateColumns: `64px repeat(${days.length}, minmax(0, 1fr))` };
   return (
@@ -183,7 +221,7 @@ function TimeGrid({ days, list, sel, onSel, color, onDay }: { days: number[]; li
           {allDay.map((x, i) => (
             <div key={days[i]} className="rd-col" style={{ gap: 2, minWidth: 0 }}>
               {x.map((e) => (
-                <button key={e.id} type="button" className={cx("kal-chip", sel?.id === e.id && "on")} style={{ "--c": color(e) } as React.CSSProperties} onClick={() => onSel(e)}>
+                <button key={e.id} type="button" className={cx("kal-chip", sel?.id === e.id && "on")} style={{ "--c": color(e) } as React.CSSProperties} onClick={() => onSel(e)} title={e.title}>
                   <span className="rd-tr">{e.title}</span>
                 </button>
               ))}
@@ -192,19 +230,19 @@ function TimeGrid({ days, list, sel, onSel, color, onDay }: { days: number[]; li
         </div>
       )}
       <div ref={scroller} className="kal-tg-scroll">
-        <div className="kal-tg-body" style={{ ...cols, height: 24 * HOUR }}>
+        <div className="kal-tg-body" style={{ ...cols, height: n * hour, "--hour": `${hour}px` } as React.CSSProperties}>
           <div className="kal-gut">
-            {Array.from({ length: 23 }, (_, h) => (
-              <span key={h} style={{ top: (h + 1) * HOUR }}>
-                {String(h + 1).padStart(2, "0")}:00
+            {Array.from({ length: n }, (_, i) => (
+              <span key={i} className={cx(i === 0 && "first")} style={{ top: i * hour }}>
+                {String(h0 + i).padStart(2, "0")}:00
               </span>
             ))}
           </div>
           {days.map((d) => (
             <div key={d} className={cx("kal-col", sameDay(d, now) && "today")}>
               {lanes(list, d).map(({ e, s, en, lane, of }) => {
-                const top = ((s - d) / 3600e3) * HOUR;
-                const h = Math.max(18, ((en - s) / 3600e3) * HOUR - 2);
+                const top = ((s - d) / 3600e3 - h0) * hour;
+                const h = Math.max(18, ((en - s) / 3600e3) * hour - 2);
                 return (
                   <button
                     key={e.id}
@@ -212,6 +250,7 @@ function TimeGrid({ days, list, sel, onSel, color, onDay }: { days: number[]; li
                     className={cx("kal-ev", sel?.id === e.id && "on", h < 34 && "short", s + 0 < now && span(e).e < now && "past")}
                     style={{ top, height: h, left: `calc(${(lane / of) * 100}% + 2px)`, width: `calc(${100 / of}% - 4px)`, "--c": color(e) } as React.CSSProperties}
                     onClick={() => onSel(e)}
+                    title={`${e.title} · ${hm(span(e).s)}–${hm(span(e).e)}${e.where ? ` · ${e.where}` : ""}`}
                   >
                     <span className="rd-tr kal-ev-t">{e.title}</span>
                     <span className="rd-mono kal-ev-m">
@@ -221,7 +260,7 @@ function TimeGrid({ days, list, sel, onSel, color, onDay }: { days: number[]; li
                   </button>
                 );
               })}
-              {sameDay(d, now) && <i className="kal-now" style={{ top: ((now - d) / 3600e3) * HOUR }} />}
+              {sameDay(d, now) && <i className="kal-now" style={{ top: ((now - d) / 3600e3 - h0) * hour }} />}
             </div>
           ))}
         </div>
@@ -247,7 +286,7 @@ function Month({ days, anchor, list, sel, onSel, color, onDay }: { days: number[
               {new Date(d).getDate()}
             </button>
             {evs.slice(0, 3).map((e) => (
-              <button key={e.id} type="button" className={cx("kal-mo-e", e.allDay && "all", sel?.id === e.id && "on")} style={{ "--c": color(e) } as React.CSSProperties} onClick={() => onSel(e)}>
+              <button key={e.id} type="button" className={cx("kal-mo-e", e.allDay && "all", sel?.id === e.id && "on")} style={{ "--c": color(e) } as React.CSSProperties} onClick={() => onSel(e)} title={e.title}>
                 {!e.allDay && <span className="rd-mono">{hm(span(e).s)}</span>}
                 <span className="rd-tr">{e.title}</span>
               </button>
@@ -264,30 +303,48 @@ function Month({ days, anchor, list, sel, onSel, color, onDay }: { days: number[
   );
 }
 
-function Agenda({ day, list, loading, onSel, color }: { day: number; list: CalEvent[]; loading: boolean; onSel: (e: CalEvent) => void; color: (e: CalEvent) => string }) {
+/** Timed events still to come (from now), soonest first, at most five: the agenda's "Als Nächstes". */
+const upcoming = (list: CalEvent[]) =>
+  list
+    .filter((e) => !e.allDay && span(e).s > Date.now())
+    .sort((a, b) => span(a).s - span(b).s)
+    .slice(0, 5);
+
+function Agenda({ day, list, soon, loading, onSel, color }: { day: number; list: CalEvent[]; soon: CalEvent[]; loading: boolean; onSel: (e: CalEvent) => void; color: (e: CalEvent) => string }) {
+  const isToday = sameDay(day, Date.now());
   const evs = eventsOn(list, day).sort((a, b) => Number(b.allDay) - Number(a.allDay) || span(a).s - span(b).s);
-  const next = list.find((e) => !e.allDay && span(e).s > Date.now());
+  // Today with nothing left (all-day markers like "Zuhause" don't count): the next appointments instead.
+  const left = evs.some((e) => !e.allDay && span(e).e > Date.now());
+  const next = isToday && !left ? upcoming(soon).filter((e) => !sameDay(span(e).s, day)) : [];
+  const later = !isToday ? list.find((e) => !e.allDay && span(e).s > Date.now()) : undefined;
+  const tag = (t: number) => (sameDay(t, addDays(Date.now(), 1)) ? "Morgen" : de(t, { weekday: "short" }).replace(".", ""));
+  const row = (e: CalEvent, when: string) => (
+    <button key={e.id} type="button" className="rd-sc-row" onClick={() => onSel(e)} title={`${e.title} · ${whenOf(e)}`}>
+      <i className="kal-dot" style={{ background: color(e) }} />
+      <span className="rd-mono rd-sc-t kal-when">{when}</span>
+      <span className="rd-tr rd-sp">{e.title}</span>
+    </button>
+  );
   return (
     <section className="rd-sc">
       <div className="rd-sc-h static">
         <Icon name="cal" size={13} />
-        <span className="rd-sp">{sameDay(day, Date.now()) ? "Heute" : de(day, { weekday: "long", day: "numeric", month: "long" })}</span>
+        <span className="rd-sp">{isToday ? "Heute" : de(day, { weekday: "long", day: "numeric", month: "long" })}</span>
         {evs.length > 0 && <span className="rd-mono">{evs.length}</span>}
       </div>
       {loading && <p className="rd-sc-e">Lädt …</p>}
-      {!loading && !evs.length && <p className="rd-sc-e">Keine Termine{sameDay(day, Date.now()) ? " mehr heute" : ""}.</p>}
-      <div className="rd-col">
-        {evs.map((e) => (
-          <button key={e.id} type="button" className="rd-sc-row" onClick={() => onSel(e)}>
-            <i className="kal-dot" style={{ background: color(e) }} />
-            <span className="rd-mono rd-sc-t">{e.allDay ? "ganztägig" : hm(span(e).s)}</span>
-            <span className="rd-tr rd-sp">{e.title}</span>
-          </button>
-        ))}
-      </div>
-      {next && !sameDay(span(next).s, day) && (
+      {!loading && !evs.length && <p className="rd-sc-e">Keine Termine{isToday ? " mehr heute" : ""}.</p>}
+      {!loading && evs.length > 0 && isToday && !left && <p className="rd-sc-e">Nichts mehr heute.</p>}
+      <div className="rd-col">{evs.map((e) => row(e, e.allDay ? "ganztägig" : hm(span(e).s)))}</div>
+      {next.length > 0 && (
+        <>
+          <span className="rd-lbl kal-next">Als Nächstes</span>
+          <div className="rd-col">{next.map((e) => row(e, `${tag(span(e).s)} ${hm(span(e).s)}`))}</div>
+        </>
+      )}
+      {later && !sameDay(span(later).s, day) && (
         <p className="rd-sc-e">
-          Als Nächstes: {next.title}, {de(span(next).s, { weekday: "short" }).replace(".", "")} {hm(span(next).s)}
+          Als Nächstes: {later.title}, {de(span(later).s, { weekday: "short" }).replace(".", "")} {hm(span(later).s)}
         </p>
       )}
     </section>
