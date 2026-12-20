@@ -26,6 +26,7 @@ import { filterCommands, menuQuery, type SlashCommand } from "../lib/slash.ts";
 import { keyFor } from "../lib/steer.ts";
 import type { NeedKind } from "../lib/homeStatus.ts";
 import { LOGO_NAME, LOGO_SVG } from "./logos.ts";
+import { runGlow, type GlowMode } from "./voiceGlow.ts";
 
 const cx = (...c: (string | false | null | undefined)[]) => c.filter(Boolean).join(" ");
 
@@ -860,6 +861,8 @@ function useMedia(q: string) {
 
 /** Mic muted in the running call (the fullscreen view's button); reset when a call ends. */
 let liveMuted = false;
+/** The level the fullscreen glow follows (0..1): Jeff's voice while he speaks, else Alex's mic; written per frame. */
+let liveGlowLevel = 0;
 const BARS = 5;
 /** Bands from low to high, laid out so the strongest (lowest) sits in the middle. */
 const BAR_ORDER = [3, 1, 0, 2, 4];
@@ -936,12 +939,14 @@ function useLiveLevels(phase: LivePhase, muted: boolean) {
       } else if (said && t - heardAt > 450) (said = false), setSpeaking(false);
       // Thinking: flat bars under the sweep; listening: Alex's level (none while muted).
       const show = said ? r : liveMuted || asking.current ? zero : bands(tap(mic));
+      liveGlowLevel = Math.min(1, (show.reduce((x, y) => x + y, 0) / BARS) * 1.8);
       const el = ref.current;
       if (el) for (let i = 0; i < el.children.length; i++) (el.children[i] as HTMLElement).style.setProperty("--v", show[BAR_ORDER[i % BARS]].toFixed(3));
     };
     raf = requestAnimationFrame(tick);
     return () => {
       cancelAnimationFrame(raf);
+      liveGlowLevel = 0;
       const el = ref.current;
       if (el) for (const c of Array.from(el.children)) (c as HTMLElement).style.removeProperty("--v");
       void ctx.close().catch(() => {});
@@ -952,14 +957,24 @@ function useLiveLevels(phase: LivePhase, muted: boolean) {
 
 /** Five bars in the manner of a voice agent's visualizer: a sweep while connecting or thinking, the
  *  live level while listening (Alex) or speaking (Jeff), flat when the call is over. */
-function LiveBars({ state, big, barsRef }: { state: VizState; big?: boolean; barsRef: React.RefObject<HTMLSpanElement | null> }) {
+function LiveBars({ state, barsRef }: { state: VizState; barsRef: React.RefObject<HTMLSpanElement | null> }) {
   return (
-    <span ref={barsRef} className={cx("rd-viz", big && "lg")} data-state={state} aria-hidden="true">
+    <span ref={barsRef} className="rd-viz" data-state={state} aria-hidden="true">
       {Array.from({ length: BARS }, (_, i) => (
         <i key={i} style={{ "--i": i } as CSSProperties} />
       ))}
     </span>
   );
+}
+
+/** The fullscreen call's voice glow (voiceGlow.ts), behind the transcript and the buttons at the bottom edge. */
+function LiveGlow({ state, muted }: { state: VizState; muted: boolean }) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  const mode = useRef<GlowMode>("off");
+  mode.current =
+    state === "speaking" ? "live" : state === "connecting" || state === "asking" ? "thinking" : state === "error" ? "error" : state === "ended" ? "off" : muted ? "muted" : "live";
+  useEffect(() => (ref.current ? runGlow(ref.current, () => ({ mode: mode.current, level: liveGlowLevel })) : undefined), []);
+  return <canvas ref={ref} className="rd-livefs-glow" aria-hidden="true" />;
 }
 
 const liveLabel = (s: NonNullable<ReturnType<typeof useLive>>, speaking: boolean, muted: boolean) =>
@@ -999,9 +1014,9 @@ function LiveView({ s }: { s: NonNullable<ReturnType<typeof useLive>> }) {
     const root = document.querySelector(".rd-root");
     const view = (
       <div className={cx("rd-livefs", s.phase)} role="dialog" aria-modal="true" aria-label="GPT Live">
+        <LiveGlow state={state} muted={muted} />
         <div className="rd-livefs-top">GPT Live</div>
         <div className="rd-livefs-mid">
-          <LiveBars state={state} big barsRef={ref} />
           <p className="rd-livefs-l" role="status" aria-live="polite">
             {label}
           </p>

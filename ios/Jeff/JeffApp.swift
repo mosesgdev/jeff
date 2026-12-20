@@ -15,7 +15,12 @@ struct JeffApp: App {
         .environment(chat)
         .environment(live)
         .tint(T.ink)
-        .onAppear { Device.installCookie(); store.start(); Task { await chat.reload() } }
+        .onAppear {
+          Device.installCookie(); store.start(); Task { await chat.reload() }
+          #if DEBUG
+          if let d = UserDefaults.standard.string(forKey: "JeffLiveDemo"), !d.isEmpty { live.demo(d) }
+          #endif
+        }
         // Back in front: catch up at once, the live stream may not notice it was cut for a while.
         .onChange(of: phase) { _, p in
           PushRouter.shared.foreground = p == .active

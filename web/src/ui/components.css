@@ -2029,11 +2029,6 @@ p.rd-phead-sub {
     height 90ms linear,
     background-color 0.25s ease;
 }
-.rd .rd-viz.lg {
-  --bw: 22px;
-  --bh: 148px;
-  gap: 14px;
-}
 .rd .rd-viz[data-state="listening"] > i {
   background: var(--ink2);
 }
@@ -2088,6 +2083,21 @@ p.rd-phead-sub {
   color: var(--ink);
   padding: max(env(safe-area-inset-top, 0px) + 12px, 24px) calc(env(safe-area-inset-right, 0px) + 24px) calc(env(safe-area-inset-bottom, 0px) + 28px) calc(env(safe-area-inset-left, 0px) + 24px);
   animation: rd-livefs-in 0.28s var(--ease-out);
+}
+/* The voice glow (voiceGlow.ts): behind everything, along the bottom edge, under the home indicator. */
+.rd .rd-livefs-glow {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 62%;
+  width: 100%;
+  pointer-events: none;
+  z-index: 0;
+}
+.rd .rd-livefs > :not(.rd-livefs-glow) {
+  position: relative;
+  z-index: 1;
 }
 @keyframes rd-livefs-in {
   from {

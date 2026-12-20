@@ -43,13 +43,13 @@ In the Simulator the app reaches mini1 through the MacBook's tunnel (`http://127
   Project chip on session rows, the project pick above the new-session composer and in a session's ••• sheet
   (Ohne Projekt, Neues Projekt, shown once the Bereich has a vault folder). Meetings open read only (summary,
   promises); documents open in Quick Look. Lists reload on reconnect, back in front and on `projects.changed`.
-  Debug-only screenshot switches: `JeffOpenArea`, `JeffOpenProject`, `JeffOpenClosed`, `JeffMockClosed <id>`, `JeffSteerDemo 1` (a draft on the first Eingang card, this device only).
+  Debug-only screenshot switches: `JeffOpenArea`, `JeffOpenProject`, `JeffOpenClosed`, `JeffMockClosed <id>`, `JeffSteerDemo 1` (a draft on the first Eingang card, this device only), `JeffLiveDemo <listen-high|listen-low|speak|think|connect|mute|error>` (the GPT Live fullscreen with a made-up level).
 - Buzz: communities, channels, messages (read only for now).
 - Mail: threads that need Alex, reading a thread (read only for now).
 - GPT Live (waveform button in the Jeff composer): a spoken call with Jeff, like the web app on a phone.
   `Core/GPTLive.swift` sends a WebRTC offer to `/api/voice/live` (the OpenAI key stays on mini1), hands
   every delegation to Jeff's chat session and says his answer; `Views/LiveCall.swift` is the fullscreen
-  view (five bars from WebRTC's audio levels, states, transcript, Stumm, Auflegen). WebRTC comes from the
+  view (the voice glow from WebRTC's audio levels, `Design/VoiceGlow.swift` + `.metal`, states, transcript, Stumm, Auflegen). WebRTC comes from the
   Swift package `stasel/WebRTC`. The call goes on with the screen locked or another app in front (background mode `audio`).
 
 Next: session transcripts (T3 events stream, Hermes history), T3 approvals, Buzz composer and mail replies

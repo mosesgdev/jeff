@@ -119,6 +119,30 @@ final class GPTLive {
     phase = nil
   }
 
+  #if DEBUG
+  /// Debug builds only, screenshot switch `JeffLiveDemo <state>` (listen-high, listen-low, speak, think, connect,
+  /// mute, error): the fullscreen call with a made-up level and transcript, no network and no microphone.
+  func demo(_ state: String) {
+    closed = true
+    lines = [LiveLine(id: 1, who: .du, text: "Was steht heute noch an?"),
+             LiveLine(id: 2, who: .jeff, text: "Zwei Termine am Nachmittag und drei Mails, die auf dich warten.")]
+    muted = state == "mute"
+    error = state == "error" ? "Die Verbindung zu GPT Live ist abgerissen." : nil
+    phase = switch state { case "error": .error; case "think": .asking; case "connect": .connecting; default: .listening }
+    speaking = state == "speak"
+    meter = Task { [weak self] in
+      var t = 0.0
+      while !Task.isCancelled {
+        t += 0.09
+        let wave = 0.5 + 0.5 * sin(t * 5.3) * sin(t * 1.7 + 1)
+        self?.micLevel = state == "listen-high" ? 0.7 + 0.3 * wave : state == "listen-low" ? 0.12 + 0.1 * wave : 0
+        self?.voiceLevel = state == "speak" ? 0.45 + 0.5 * wave : 0
+        try? await Task.sleep(for: .milliseconds(90))
+      }
+    }
+  }
+  #endif
+
   private func fail(_ msg: String) {
     stop()
     error = msg
