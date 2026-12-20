@@ -8,7 +8,8 @@
 // page. Annotate mode (⌘D, the pick icon; app/annotate.cjs): Alex points at an element or drags out an area in
 // the page, writes a note in the quote popover, and it goes into the session's composer as a quote with a
 // picture (lib/pick.ts). While the note is written the page shows as a still picture: the native view would
-// cover the popover. Device sizes (lib/viewport.ts, ⌃1–⌃4, native menu): Laptop, Tablet or Mobil render at that CSS
+// cover the popover. Every other app overlay over the page (menus, dialogs, tooltips) gets the same through
+// nativeView.ts, which also keeps the view on its box through every move. Device sizes (lib/viewport.ts, ⌃1–⌃4, native menu): Laptop, Tablet or Mobil render at that CSS
 // size, scaled down to the pane under a label; the choice is kept per session and reset when the tab leaves the pane. The terminal is a real shell over /api/term (server/term): xterm.js here, a pty there.
 import { FitAddon } from "@xterm/addon-fit";
 import { Terminal } from "@xterm/xterm";
@@ -19,8 +20,9 @@ import { pickQuote } from "../../lib/pick.ts";
 import { DEVICE_ORDER, deviceKey, deviceName, fitDevice, isDevice, toStage, type DeviceId, type Fit } from "../../lib/viewport.ts";
 import { offerPick, useOffer } from "../../lib/quotes.ts";
 import { Icon, IconButton, cx } from "../ui.tsx";
-import { DRAG_EVENT, PANE_EVENT, dragDivider, saveWidth, savedWidth } from "../grip.ts";
+import { DRAG_EVENT, announcePane, dragDivider, saveWidth, savedWidth } from "../grip.ts";
 import { terminalInput } from "../../lib/shellcmd.ts";
+import { followBox, usePaneCover } from "../nativeView.ts";
 import type { DocRef } from "./chat/Rich.tsx";
 import { DocView } from "./DocView.tsx";
 
@@ -149,8 +151,8 @@ export function SessionPane({ sid, pane, onOpen, onClose, onUrl, onPopOut, onDev
   // The Bereich list beside the session folds away while a pane is open (ui/Split.tsx).
   const showing = !!pane.show;
   useEffect(() => {
-    window.dispatchEvent(new CustomEvent(PANE_EVENT, { detail: showing }));
-    return () => void window.dispatchEvent(new CustomEvent(PANE_EVENT, { detail: false }));
+    announcePane(showing);
+    return () => announcePane(false);
   }, [showing]);
   if (!pane.show) return null;
   // The one switcher: small icons at the start of the pane's toolbar (no second row, no header buttons).
@@ -254,6 +256,8 @@ function BrowserPane({ url: start, sw, device: wanted, onDevice, onUrl, onClose,
   stillRef.current = still;
   const resend = useRef<() => void>(() => {});
   const offer = useOffer();
+  // An app overlay (menu, popover, dialog, tooltip) over the stage: the view steps aside, a snapshot stands in.
+  const cov = usePaneCover(stage, cur?.id ?? null, () => resend.current());
 
   useEffect(() => {
     if (!sh) return;
@@ -297,9 +301,8 @@ function BrowserPane({ url: start, sw, device: wanted, onDevice, onUrl, onClose,
       // The device's box in the stage: all of it on Desktop, else centred and scaled under the label.
       const f = fitDevice(r, deviceRef.current);
       if (JSON.stringify(f) !== JSON.stringify(fitRef.current)) ((fitRef.current = f), setFit(f));
-      // A still picture stands in for the page: the view hides until the popover closes.
-      if (stillRef.current) return void ((last = ""), sh.browser.setBounds(null));
-      const b = f ? { x: Math.round(r.left) + f.view.x, y: Math.round(r.top) + f.view.y, width: f.view.width, height: f.view.height } : null;
+      // A still picture stands in for the page (annotate's popover, an app overlay): the view hides meanwhile.
+      const b = f && !stillRef.current && !cov.coverRef.current ? { x: Math.round(r.left) + f.view.x, y: Math.round(r.top) + f.view.y, width: f.view.width, height: f.view.height } : null;
       const k = JSON.stringify(b);
       if (k === last) return;
       last = k;
@@ -307,12 +310,8 @@ function BrowserPane({ url: start, sw, device: wanted, onDevice, onUrl, onClose,
     };
     send();
     resend.current = () => ((last = ""), send());
-    const ro = new ResizeObserver(send);
-    ro.observe(el);
-    ro.observe(document.body);
-    // The pane slides in: follow it until it rests.
-    const t = [80, 200, 340].map((ms) => setTimeout(send, ms));
-    window.addEventListener("resize", send);
+    // Every move and resize, the pane's slide-in, dividers, side column and Fokusmodus (nativeView.ts).
+    const stop = followBox(el, send);
     const drag = (e: Event) => {
       dragging = (e as CustomEvent<boolean>).detail;
       last = "";
@@ -323,9 +322,7 @@ function BrowserPane({ url: start, sw, device: wanted, onDevice, onUrl, onClose,
     // Hide here, in the layout cleanup, after the last send is impossible: before a page mounted in the same
     // commit (the Browser page on "Im Browser öffnen") reports its own bounds in its layout effect.
     return () => {
-      ro.disconnect();
-      t.forEach(clearTimeout);
-      window.removeEventListener("resize", send);
+      stop();
       window.removeEventListener(DRAG_EVENT, drag);
       sh.browser.setBounds(null);
     };
@@ -453,7 +450,7 @@ function BrowserPane({ url: start, sw, device: wanted, onDevice, onUrl, onClose,
             <div className="rd-pane-dev" style={{ left: fit.view.x - 1, top: fit.view.y - 1, width: fit.view.width + 2, height: fit.view.height + 2 }} aria-hidden />
           </>
         )}
-        {still && fit && <img className="rd-pane-still" src={still} alt="" style={{ left: fit.view.x, top: fit.view.y, width: fit.view.width, height: fit.view.height }} />}
+        {(still ?? cov.shot) && fit && <img className={cx("rd-pane-still", !still && "rd-pane-cover")} src={(still ?? cov.shot)!} alt="" style={{ left: fit.view.x, top: fit.view.y, width: fit.view.width, height: fit.view.height }} />}
       </div>
     </>
   );

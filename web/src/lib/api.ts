@@ -80,6 +80,8 @@ export type ShellApi = {
     device?(id: number, d: { name: string; scale: number } | null): Promise<boolean>;
     /** The native device menu at that point of the app page; the choice or null. */
     deviceMenu?(current: string, at: { x: number; y: number }): Promise<string | null>;
+    /** A picture of the tab as it shows now (JPEG data URL, null = none). Older shells lack it. */
+    snapshot?(id: number): Promise<string | null>;
     onState(fn: (s: { active: number | null; tabs: BrowserTab[] }) => void): () => void;
     onNotice(fn: (n: { text: string }) => void): () => void;
   };

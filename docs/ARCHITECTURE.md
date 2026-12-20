@@ -170,6 +170,15 @@ needs no new port and keeps a human in the loop.
 - Same split (page draws chrome, main process owns views), written as `app/browser.cjs` with a small,
   explicit IPC surface (`browser:*`) and the confirm step built into the command runner, not
   scattered over actions.
+- **A native view always lies over the page's HTML** (no z-index helps). Two rules in
+  `web/src/ui/nativeView.ts` keep the tab from cutting off the app: `followBox` re-sends the placeholder's
+  rect on every resize, scroll, transition and animation (each frame while one runs) and twice a second as a
+  safety net, because a ResizeObserver misses a box that only moves; `usePaneCover` finds any app overlay
+  (menu, dialog, popover, toast, tooltip, the Fokusmodus bars; by role and class, `data-over-pane` to opt
+  in) that overlaps the placeholder, puts a snapshot of the tab there (`browser:snapshot`) and only then
+  sends bounds null; on close the view returns first, then the snapshot goes. The tab is only moved aside,
+  so scroll position and inputs stay. The session's chat and pane share the row and never overlap: the
+  chat's dragged width yields whenever the pane would get less than 380px (views.css).
 - The agent queue rides on the one live stream (`browser.cmd`) and is authenticated with
   `data/browser-agent.token` like the predecessor's.
 - **Full Chromium browsing is a requirement**, not a nice-to-have. Electron is Chromium (same engine,

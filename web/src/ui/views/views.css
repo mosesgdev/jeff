@@ -370,6 +370,8 @@ body.shell-mac .rd .rd-ses-h :is(button, a, input) {
 .rd-bbar { gap: 6px; padding: 8px 12px; background: var(--stage); flex: none; }
 .rd-bbar .rd-url { flex: 1; }
 .rd-bstage { flex: 1; min-height: 0; position: relative; background: var(--stage); }
+/* the tab's snapshot while an app overlay lies over the page area (nativeView.ts) */
+.rd-bstage-cover { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: fill; pointer-events: none; }
 .rd .rd-run.on {
   background: var(--soft);
   color: var(--ink);
@@ -1503,6 +1505,7 @@ body.rd-dragging * {
 .rd .rd-ses-row {
   flex: 1;
   min-height: 0;
+  min-width: 0;
   display: flex;
   container-type: inline-size;
 }
@@ -1513,9 +1516,13 @@ body.rd-dragging * {
   display: flex;
   flex-direction: column;
 }
+/* Chat and pane share the row and never overlap (20 Dec): the chat keeps its dragged width only while the pane still
+   gets 380px beside it (100% = the row), else it gives way and reflows. Before, a width dragged on a wide window
+   (flex-shrink 0, min 300px) plus the pane's min 380px ran past the row's end on a narrower one; focus then scrolled
+   the clipped session sideways (text cut on the left) while the native view stayed put over the chat. */
 .rd .rd-ses-row:has(> .rd-pane) > .rd-ses-col {
-  flex: 0 0 var(--pane-chat, 380px);
-  min-width: 300px;
+  flex: 0 1 min(var(--pane-chat, 380px), calc(100% - 392px));
+  min-width: 0;
 }
 .rd .rd-ses-row:has(> .rd-pane) .rd-ses-b {
   gap: 0;
@@ -1527,8 +1534,8 @@ body.rd-dragging * {
 }
 .rd .rd-pane {
   /* the one sheet's second area, behind the divider (§3): no surface of its own */
-  flex: 1 1 auto;
-  min-width: 380px;
+  flex: 1 1 0;
+  min-width: 0;
   min-height: 0;
   display: flex;
   flex-direction: column;
@@ -1539,9 +1546,6 @@ body.rd-dragging * {
   color: #bdbdbd;
 }
 @container (max-width: 760px) {
-  .rd .rd-ses-row > .rd-pane {
-    min-width: 0;
-  }
   .rd .rd-ses-row:has(> .rd-pane) > :is(.rd-ses-col, .rd-pane-grip) {
     display: none;
   }
@@ -1627,6 +1631,9 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
 .rd .rd-pane-still {
   position: absolute;
   object-fit: fill;
+}
+.rd .rd-pane-cover {
+  pointer-events: none;
 }
 /* Device size (Laptop, Tablet, Mobil): the page sits centred in a plain frame under a one-line label */
 .rd .rd-pane-web.is-dev {
@@ -3706,7 +3713,8 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
   border-radius: 0 var(--r-win) var(--r-win) 0;
   background: var(--stage);
   border-left: 1px solid var(--line);
-  overflow: hidden;
+  /* clip, not hidden: a hidden box can still be scrolled (focus, scrollIntoView) and would slide its content sideways */
+  overflow: clip;
 }
 .rd .rd-split.open.with-tree.folded > .rd-split-r {
   border-left: none;
