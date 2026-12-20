@@ -7,7 +7,7 @@ import { config, ROOT } from "./core/config.ts";
 import { refuse } from "./core/guard.ts";
 import { registerDeviceRoutes, viaTailnet } from "./core/devices.ts";
 import { dispatch, json, route } from "./core/http.ts";
-import { attachLive, watchBuild } from "./core/live.ts";
+import { attachLive, currentBuild, liveClientList, watchBuild } from "./core/live.ts";
 import { attachHermesBridge } from "./hermes/bridge.ts";
 import { hermesHealth } from "./hermes/rest.ts";
 import { askRoutes } from "./hermes/ask.ts";
@@ -38,7 +38,11 @@ import { notifyRoutes, startNotify } from "./notify/index.ts";
 const c = config();
 const { host, port } = c.server;
 
-route("GET", "/api/live", (_req, res) => void attachLive(res));
+route("GET", "/api/live", (req, res) => void attachLive(res, req));
+// The build alone (no stream): open pages check it on focus and every few minutes, so a deploy arrives even when
+// their live stream died silently. Clients: which window runs which bundle (deploy check, read only).
+route("GET", "/api/build", () => ({ build: currentBuild() }));
+route("GET", "/api/live/clients", () => liveClientList());
 route("GET", "/api/config", () => ({ user: c.user, agent: c.agent, areas: areasForApp() }));
 areaRoutes();
 projectRoutes();
