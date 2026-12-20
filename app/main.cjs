@@ -7,6 +7,7 @@ const path = require("node:path");
 const { initBrowser, browserHandlers, watchAppPage } = require("./browser.cjs");
 const { startClipboard, clipboardHandlers, copiedFiles } = require("./clipboard.cjs");
 const { hexHandlers } = require("./hex.cjs");
+const { lights } = require("./lights.cjs");
 
 const APP_URL = (process.env.JEFF_URL ?? "http://127.0.0.1:4410").replace(/\/$/, "");
 const APP_ORIGIN = new URL(APP_URL).origin;
@@ -20,6 +21,8 @@ if (!app.requestSingleInstanceLock()) app.quit();
 
 let win = null;
 let page = null;
+/** The traffic lights' place and visibility for the window (lights.cjs). */
+let tl = null;
 
 const isApp = (e) => !!page && e.sender === page.webContents && new URL(e.senderFrame?.url ?? "about:blank").origin === APP_ORIGIN;
 const send = (channel, payload) => page && !page.webContents.isDestroyed() && page.webContents.send(channel, payload);
@@ -28,6 +31,7 @@ function createWindow(view) {
   win = new BaseWindow({ width: 1440, height: 920, minWidth: 900, minHeight: 600, titleBarStyle: "hiddenInset", trafficLightPosition: { x: 16, y: 16 }, backgroundColor: "#111113", title: "Jeff" });
   page = new WebContentsView({ webPreferences: { preload: path.join(__dirname, "preload.cjs"), contextIsolation: true, sandbox: true, nodeIntegration: false, additionalArguments: [`--jeff-origin=${APP_ORIGIN}`] } });
   win.contentView.addChildView(page);
+  tl = lights(win);
   const fit = () => {
     const { width, height } = win.getContentBounds();
     page.setBounds({ x: 0, y: 0, width, height });
@@ -51,7 +55,7 @@ function createWindow(view) {
     setTimeout(() => page && !page.webContents.isDestroyed() && page.webContents.loadURL(APP_URL + "/?shell=mac").catch(() => {}), 1000);
   });
   initBrowser(win, send);
-  win.on("closed", () => ((win = null), (page = null)));
+  win.on("closed", () => ((win = null), (page = null), (tl = null)));
 }
 
 // A jeff:// link (the native Mac launcher, mac/) hands a view to the main window: it comes forward (opened again
@@ -285,13 +289,10 @@ app.whenReady().then(() => {
   });
   handle("shell:badge", (_e, n) => setBadge(n));
   // The traffic lights follow the navigation form: in the navbar's left island (on its middle line), else the corner.
-  handle("shell:nav", (_e, mode) => {
-    const pos = mode === "top" ? { x: 26, y: 28 } : { x: 16, y: 16 };
-    if (win?.setWindowButtonPosition) win.setWindowButtonPosition(pos);
-    else win?.setTrafficLightPosition?.(pos);
-  });
+  handle("shell:nav", (_e, mode) => tl?.nav(mode));
   // Fokusmodus (web/src/ui/index.tsx): no traffic lights while it is on; the top edge stays a drag zone (the page's).
-  handle("shell:focus", (_e, on) => win?.setWindowButtonVisibility?.(!on));
+  // Shown again, they go back to the navigation form's place (lights.cjs), not Electron's default.
+  handle("shell:focus", (_e, on) => tl?.focus(on));
   handle("shell:theme", (_e, mode) => (nativeTheme.themeSource = mode === "light" ? "light" : mode === "dark" ? "dark" : "system"));
   Menu.setApplicationMenu(
     Menu.buildFromTemplate([
