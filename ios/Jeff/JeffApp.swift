@@ -19,6 +19,7 @@ struct JeffApp: App {
           Device.installCookie(); store.start(); Task { await chat.reload() }
           #if DEBUG
           if let d = UserDefaults.standard.string(forKey: "JeffLiveDemo"), !d.isEmpty { live.demo(d) }
+          if UserDefaults.standard.bool(forKey: "JeffOpenCalendar") { NotificationCenter.default.post(name: .jeffCalendar, object: nil) }
           #endif
         }
         // Back in front: catch up at once, the live stream may not notice it was cut for a while.
@@ -53,6 +54,7 @@ struct RootView: View {
     .environment(nav)
     .onReceive(NotificationCenter.default.publisher(for: .jeffAsk)) { _ in nav.tab = 0 }
     .onReceive(NotificationCenter.default.publisher(for: .jeffSolo)) { _ in nav.tab = 0 }
+    .onReceive(NotificationCenter.default.publisher(for: .jeffCalendar)) { _ in nav.calendar = true }
     // A tapped notice: its tab in front; Home opens the session, the Eingang the item (they take `pending`).
     .onChange(of: router.pending, initial: true) { _, t in
       guard let t else { return }
@@ -64,6 +66,9 @@ struct RootView: View {
     // The plus away from Home asks Jeff (Home opens the chat with the keyboard up).
     .onChange(of: nav.plus) { if nav.tab != 0 { nav.tab = 0; NotificationCenter.default.post(name: .jeffAsk, object: nil) } }
     .sheet(isPresented: $nav.settings) { SettingsView() }
+    // The Kalender (and Planen) takes the whole screen; a session opened from it closes it (the session shows on Home).
+    .fullScreenCover(isPresented: $nav.calendar) { KalenderScreen().environment(store).environment(nav) }
+    .onChange(of: router.pending) { if router.pending != nil { nav.calendar = false } }
     // GPT Live takes the whole screen, like the web app on a phone.
     .fullScreenCover(isPresented: Binding(get: { live.phase != nil }, set: { if !$0 { live.stop() } })) { LiveFullscreen() }
   }

@@ -13,6 +13,8 @@ import SwiftUI
   var project: String?
   var menu = false
   var settings = false
+  /// The Kalender (with Planen), full screen over everything.
+  var calendar = false
   /// Bumped by the plus (Home and a Bereich listen and open the composer they own).
   var plus = 0
 }
@@ -39,6 +41,13 @@ struct RootHeader: View {
       .accessibilityLabel("Bereich: \(area?.label ?? "Alle")")
       .accessibilityHint("Öffnet die Bereiche")
       Spacer(minLength: 0)
+      Button { nav.menu = false; nav.calendar = true } label: {
+        Image(systemName: "calendar").font(.system(size: 16, weight: .semibold)).foregroundStyle(T.ink)
+          .frame(width: 40, height: 40)
+          .glassEffect(.regular.interactive(), in: Circle())
+      }
+      .buttonStyle(.plain)
+      .accessibilityLabel("Kalender")
       Button { nav.menu = false; nav.tab = 1 } label: {
         Image(systemName: "bell").font(.system(size: 16, weight: .semibold)).foregroundStyle(T.ink)
           .frame(width: 40, height: 40)

@@ -27,6 +27,8 @@ final class Store {
   var sessionsLoaded = false
   /// Bumped on every new or changed Buzz message (live), so open Buzz pages reload.
   var buzzTick = 0
+  /// Bumped when the calendar or the plan changed on the server (live calendar.changed / plan.changed): the Kalender reloads.
+  var calTick = 0
   /// What a running Hermes turn does right now (session.activity: a tool name, "denkt nach", "schreibt"), by session id.
   var activity: [String: String] = [:]
   /// A session just started here: Alex's first message, shown at once in its transcript until the server's
@@ -227,6 +229,7 @@ final class Store {
       else { await reloadBereiche() }
     case "meetings.changed":
       for a in meetings.keys { await loadMeetings(a) }
+    case "calendar.changed", "plan.changed": calTick += 1
     case "config.changed": config = (try? await API.get("/api/config", as: AppConfig.self)) ?? config
     default: break
     }
