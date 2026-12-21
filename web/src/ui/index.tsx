@@ -653,7 +653,17 @@ function Frame({ ws }: { ws: JeffConfig }) {
     if (view === "mail") return <MailPage focus={mailFocus} />;
     if (view === "whatsapp") return <WhatsAppPage focus={waFocus} />;
     if (view === "browser") return <BrowserPage onNotice={(t) => info(t)} />;
-    if (view === "heute") return <HeutePage />;
+    if (view === "heute")
+      return (
+        <HeutePage
+          onWhatsApp={(chat, text) => {
+            // Open the chat; its composer takes the text through its own restore event (empty field only). Never sent.
+            setWaFocus({ chat, n: Date.now() });
+            setView("whatsapp");
+            for (const ms of [300, 900, 2000]) setTimeout(() => window.dispatchEvent(new CustomEvent("jeff-wa-restore", { detail: { id: "heute", place: chat, text } })), ms);
+          }}
+        />
+      );
     if (view === "kalender") return <KalenderPage onSession={toSession} onView={(v) => VIEWS.test(v) && setView(v as View)} />;
     return null;
   })();

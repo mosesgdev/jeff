@@ -23,6 +23,10 @@ export type Zusage = {
   /** The deadline as first promised: a moved deadline keeps the original here. */
   firstDue: number | null;
   status: ZusageStatus;
+  /** Alex's own time for it in minutes (deciding, testing, handing over; not the work a session does): 15, 45 or
+   *  90. Jeff's estimate until Alex sets it (`effortBy`). */
+  effort: Effort;
+  effortBy: "jeff" | "alex";
   /** Sessions that work on it (their state is the Zusage's progress). */
   sessions: string[];
   log: ZusageLog[];
@@ -41,6 +45,17 @@ export type Store = {
 };
 
 export const IMPORT_DAYS = 14;
+export type Effort = 15 | 45 | 90;
+export const EFFORTS: Effort[] = [15, 45, 90];
+
+/** Jeff's first estimate of Alex's own time, from the verb: passing something on is quick, checking or deciding
+ *  takes a while, building or preparing something himself takes long. Alex corrects it with one tap. */
+export function estimate(text: string): Effort {
+  const s = text.toLowerCase();
+  if (/(schick|senden|send |weitergeb|weiterleit|melden|meldet|freischalt|einricht|auf die liste|nachfrag|erinner|link )/.test(s)) return 15;
+  if (/(umsetz|implement|bau|erstell|vorbereit|aktualisier|ausarbeit|aufsetz|schreib|anleitung|optimier|bereinig|abschließ)/.test(s)) return 90;
+  return 45;
+}
 const DAY = 86_400_000;
 
 const endOfDay = (t: number) => {
@@ -142,6 +157,8 @@ export function importFrom(store: Store, meetings: SourceMeeting[], now = Date.n
         due,
         firstDue: due,
         status: doneThere ? "erledigt" : "offen",
+        effort: estimate(text),
+        effortBy: "jeff",
         sessions: [],
         log: [{ at: now, by: "import", what: `Aus „${m.title}“ übernommen${doneThere ? ", dort schon erledigt" : ""}` }],
         createdAt: now,
@@ -175,6 +192,21 @@ export function setStatus(z: Zusage, status: ZusageStatus, by: ZusageLog["by"], 
 }
 
 const day = (t: number) => new Date(t).toLocaleDateString("de-DE", { day: "numeric", month: "numeric" });
+export function setEffort(z: Zusage, effort: Effort, by: ZusageLog["by"], now = Date.now()) {
+  if (z.effort === effort && z.effortBy === (by === "alex" ? "alex" : z.effortBy)) return;
+  z.log.push({ at: now, by, what: `Aufwand ${z.effort ?? "?"} → ${effort} Min` });
+  z.effort = effort;
+  if (by === "alex") z.effortBy = "alex";
+  z.updatedAt = now;
+}
+
+/** Records from before the estimate get one (no log line: nothing changed for Alex). */
+export function backfill(store: Store): boolean {
+  let n = 0;
+  for (const z of store.list) if (!EFFORTS.includes(z.effort)) ((z.effort = estimate(z.text)), (z.effortBy = "jeff"), n++);
+  return n > 0;
+}
+
 export function setDue(z: Zusage, due: number | null, by: ZusageLog["by"], now = Date.now()) {
   if (z.due === due) return;
   z.log.push({ at: now, by, what: `Frist ${z.due ? day(z.due) : "keine"} → ${due ? day(due) : "keine"}` });

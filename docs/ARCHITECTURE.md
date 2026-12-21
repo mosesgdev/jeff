@@ -348,6 +348,11 @@ session (the orchestrator) starts a T3 run (the worker) with the plugin tool `je
   with their progress (from linked sessions) and one neutral sentence; 5 minutes before, one notice goes to the Mac and
   the iPhone through server/notify (target view `heute`). `GET /api/zusagen?at=<ms>` shows the card as at that time.
 - The web page `views/Heute.tsx` is the rail's first entry; the first open of a day without a link starts there.
+- Heute liefern (step 2): the three most binding open Zusagen with the capacity in plain words (`lib/heute.ts`: free
+  time between today's timed events within the working hours, from now, minus 1 h buffer; Alex's own time per Zusage
+  15/45/90 min, Jeff's estimate from the verb until Alex taps it). An overdue one that does not fit gets a draft to
+  agree a new date; "Im Chat öffnen" opens the WhatsApp chat with the text in the field (the chat's restore event).
+  Nothing is ever sent by Jeff.
 
 ## What was left behind
 

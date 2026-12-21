@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { brief, byUrgency, cardTime, followMeetings, forMeeting, importFrom, isOverdue, noticeTime, parseDue, progressOf, sayLine, setDue, setStatus, type SourceMeeting, type Store, type Zusage } from "./model.ts";
+import { backfill, estimate, setEffort, brief, byUrgency, cardTime, followMeetings, forMeeting, importFrom, isOverdue, noticeTime, parseDue, progressOf, sayLine, setDue, setStatus, type SourceMeeting, type Store, type Zusage } from "./model.ts";
 
 const at = (y: number, m: number, d: number, h = 10) => new Date(y, m - 1, d, h, 0).getTime();
 const ymd = (t: number | null) => (t === null ? null : new Date(t).toLocaleDateString("sv-SE"));
@@ -113,6 +113,23 @@ test("progress from linked sessions", () => {
   assert.equal(progressOf(z, [{ id: "a", state: "done" }, { id: "b", state: "replied" }]), "fertig");
   assert.equal(progressOf({ sessions: [] } as unknown as Zusage, []), "offen");
   assert.equal(sayLine({ status: "offen", due: null } as Zusage, "fertig"), "Ist fertig, kurz zeigen und abhaken.");
+});
+
+test("Alex's own time: Jeff's first estimate from the verb, Alex's correction logged", () => {
+  assert.equal(estimate("Footer-Text mit Feldern im Chat schicken"), 15);
+  assert.equal(estimate("Reviews-Feature (Google-Bewertungen posten) freischalten"), 15);
+  assert.equal(estimate("Das Energieausweis-Feld für die Pflicht ab 2027 umsetzen"), 90);
+  assert.equal(estimate("Navbar ausprobieren und entscheiden, ob sie Standard wird"), 45);
+  const { store } = importFrom(empty(), [meeting()], at(2026, 12, 21));
+  const z = store.list[0];
+  assert.equal(z.effortBy, "jeff");
+  setEffort(z, 15, "alex", at(2026, 12, 21));
+  assert.equal(z.effort, 15);
+  assert.equal(z.effortBy, "alex");
+  assert.equal(z.log.at(-1)!.what, "Aufwand 90 → 15 Min");
+  const old = { ...empty(), list: [{ ...z, effort: undefined } as unknown as Zusage] };
+  assert.equal(backfill(old), true);
+  assert.equal(old.list[0].effort, 90);
 });
 
 test("card and notice windows", () => {

@@ -15,6 +15,9 @@ export type Zusage = {
   due: number | null;
   firstDue: number | null;
   status: ZusageStatus;
+  /** Alex's own time in minutes; Jeff's estimate until Alex sets it. */
+  effort: 15 | 45 | 90;
+  effortBy: "jeff" | "alex";
   sessions: string[];
   log: { at: number; by: string; what: string }[];
   createdAt: number;
@@ -52,7 +55,11 @@ export function useZusagen(): ZusagenView | null {
 }
 
 /** Tick off (or open again): shown at once, the server's answer replaces it. */
-export function setZusage(id: string, patch: { status?: ZusageStatus; due?: number | null }) {
+export function setZusage(id: string, patch: { status?: ZusageStatus; due?: number | null; effort?: 15 | 45 | 90 }) {
+  if (view && patch.effort) {
+    const e = patch.effort;
+    set({ ...view, list: view.list.map((z) => (z.id === id ? { ...z, effort: e, effortBy: "alex" as const } : z)) });
+  }
   if (view && patch.status) {
     const s = patch.status;
     set({ ...view, list: view.list.map((z) => (z.id === id ? { ...z, status: s, overdue: s === "offen" && z.overdue } : z)), brief: view.brief && s !== "offen" ? { ...view.brief, count: Math.max(0, view.brief.count - (view.brief.items.some((i) => i.id === id) ? 1 : 0)), items: view.brief.items.filter((i) => i.id !== id) } : view.brief });

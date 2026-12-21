@@ -239,3 +239,96 @@
   text-underline-offset: 2px;
   cursor: pointer;
 }
+
+/* Heute liefern: the capacity in plain words above, Alex's own time per row, the draft in the warm tint */
+.rd .hz-cap {
+  margin: 0;
+  padding: 0 2px 10px;
+  font-size: 13px;
+  color: var(--ink2);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 6px;
+}
+.rd .hz-cap b {
+  font-weight: 600;
+  color: var(--ink);
+}
+.rd .hz-cap-m {
+  flex-basis: 100%;
+  font-size: 12px;
+  color: var(--ink3);
+}
+.rd .hz-nofit {
+  flex: none;
+  font-size: 12px;
+  color: var(--ink3);
+}
+.rd .hz-eff {
+  flex: none;
+  min-width: 64px;
+  height: 28px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: var(--r-ctl);
+  background: none;
+  font: 500 12px/1 var(--f-ui);
+  color: var(--ink2);
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+.rd .hz-eff:hover {
+  background: var(--hover);
+  color: var(--ink);
+}
+.rd .hz-eff:focus-visible,
+.rd .hz-btn:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+.rd .hz-draft {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 10px;
+  padding: 12px 14px;
+  border-radius: var(--r-card);
+  background: var(--tint);
+  box-shadow: inset 0 0 0 1px var(--tint-line);
+}
+.rd .hz-draft-p {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.5;
+}
+.rd .hz-draft-t {
+  width: 100%;
+  resize: vertical;
+  border: 0;
+  border-radius: var(--r-ctl);
+  padding: 8px 10px;
+  background: var(--stage);
+  color: var(--ink);
+  font: 400 13.5px/1.5 var(--f-ui);
+}
+.rd .hz-draft-f {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.rd .hz-btn {
+  height: 28px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: var(--r-ctl);
+  background: var(--stage);
+  box-shadow: 0 0 0 1px var(--hair);
+  color: var(--ink);
+  font: 500 12.5px/1 var(--f-ui);
+  cursor: pointer;
+}
+.rd .hz-btn:hover {
+  background: var(--hover);
+}

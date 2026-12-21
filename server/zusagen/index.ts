@@ -6,7 +6,7 @@
 //
 //   GET  /api/zusagen                    { list, brief, now }: every Zusage, the card for a meeting about to start
 //   GET  /api/zusagen?at=<ms>            the same as if it were that time (to look at a card ahead of time)
-//   POST /api/zusagen/:id                { status?, due?, sessions? }: erledigt / offen / verworfen, a new deadline
+//   POST /api/zusagen/:id                { status?, due?, effort?, sessions? }: erledigt / offen / verworfen, a new deadline
 //                                        (ms or null), the sessions that work on it. Every change goes into the log.
 //
 // Stored in data/zusagen.json. Nothing here sends anything to anyone.
@@ -18,7 +18,7 @@ import { areasForApp } from "../areas/index.ts";
 import { comingMeetings, promiseSources, setPromiseDone } from "../meetings/index.ts";
 import { notifier, registerHolds } from "../notify/index.ts";
 import { sessionList } from "../sessions/index.ts";
-import { brief, byUrgency, cardTime, followMeetings, importFrom, isOverdue, noticeTime, setDue, setStatus, type Brief, type Store, type Zusage, type ZusageStatus } from "./model.ts";
+import { backfill, brief, byUrgency, cardTime, EFFORTS, followMeetings, importFrom, isOverdue, noticeTime, setDue, setEffort, setStatus, type Brief, type Effort, type Store, type Zusage, type ZusageStatus } from "./model.ts";
 
 const file = new JsonFile<Store>("zusagen.json", { list: [], seen: [], since: null, told: {} });
 const changed = () => publish({ t: "zusagen.changed" });
@@ -34,7 +34,8 @@ export function sync(force = false): Promise<void> {
       const sources = await promiseSources();
       const { store, added } = importFrom(file.value, sources, Date.now(), agent());
       const moved = followMeetings(store, sources);
-      if (added.length || moved.length || store.since !== file.value.since) {
+      const filled = backfill(store);
+      if (added.length || moved.length || filled || store.since !== file.value.since) {
         file.update((v) => Object.assign(v, store));
         changed();
       }
@@ -118,6 +119,10 @@ export async function changeZusage(id: string, b: Record<string, unknown>, by: "
     const due = b.due === null ? null : Number(b.due);
     if (due !== null && !(due > 0)) throw new HttpError(400, "due: Zeit in ms oder null");
     file.update(() => setDue(z, due, by, now));
+  }
+  if (b.effort !== undefined) {
+    if (!EFFORTS.includes(Number(b.effort) as Effort)) throw new HttpError(400, "effort: 15, 45 oder 90");
+    file.update(() => setEffort(z, Number(b.effort) as Effort, by, now));
   }
   if (b.sessions !== undefined) {
     if (!Array.isArray(b.sessions) || b.sessions.some((s) => typeof s !== "string")) throw new HttpError(400, "sessions: Liste von Session-Ids");
