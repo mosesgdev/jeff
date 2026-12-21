@@ -261,9 +261,13 @@ menu come from one derived state, so "arbeitet" never shows beside Erledigt (whi
 hairline (`0 1px 0 var(--hair)`) only while the chat is scrolled under the header. Session header, a pane's head and
 the side column's first head row share one 52px head and one centre line. The "···" menu opens in 120ms (fade, 4px
 down), closes in 100ms (fade), right-aligned on its button, arrow keys move, Esc returns the focus to "···". Narrow (a browser or terminal pane beside it, ~380px): arrow and
-swatch only, the status only as its mark in a 28px slot, one shape per state (blue ring arbeitet, green check Fertig, filled amber dot braucht
-dich, red "!" Fehler; the word as label and tooltip), the title (`--ink` 14/500) takes all
-the rest and ellipsizes at its end (then the full title is its tooltip), "···" stays fixed on the right; 16px in on both sides. iPhone: the same quiet status in the header pill, the ••• sheet
+swatch only, the status only as its mark in a 20px slot right after the title, one shape per state (blue ring arbeitet, green check Fertig, filled amber dot braucht
+dich, red "!" Fehler; the word as label and tooltip), the title (`--ink` 14/500) ellipsizes at its end (then the full title is its tooltip), "···" stays fixed on the right; 16px in on both sides.
+Two groups (Alex, 21 Dec): breadcrumb left (list, way back, "/", title, status; 8px apart) and tools right (servers, panes,
+"···"; 12px apart, `flex: none`, never wrapping); at least 16px between them; every control 28px tall. A running server
+("Server läuft · 4480" with its 22px stop inside the pill) sits in the tools, never beside the status. Narrow: the server is
+one pill button "● 4480", its stop in its menu; below a 360px head only the dot stays. What gives way, in order: the
+spacer, the server's port, the Bereich's name, the title, which keeps ≥12 characters (104px). iPhone: the same quiet status in the header pill, the ••• sheet
 offers Anhalten (running), Wieder öffnen (closed) or Als erledigt markieren (`SheetAction.lifecycle`).
 
 **Sessionliste: Ordnung (web `lib/sessionOrder.ts`, iPhone `HomeStatus.lastActive`; Alex, 15 Dec).** A session's

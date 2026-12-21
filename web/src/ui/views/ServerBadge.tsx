@@ -5,6 +5,7 @@
 import { useState } from "react";
 import { post } from "../../lib/api.ts";
 import type { Session } from "../../lib/sessions.ts";
+import type { CtxItem } from "../ContextMenu.tsx";
 import { info } from "../eingang/store.ts";
 import { cx } from "../ui.tsx";
 
@@ -21,28 +22,45 @@ export function stopWorker(sid: string, proc: string) {
   return post(`/api/sessions/${encodeURIComponent(sid)}/workers/${encodeURIComponent(proc)}/stop`);
 }
 
-/** One running server: a green dot, "Server läuft · 4480", and a stop button. */
-export function ServerBadge({ sid, w, short }: { sid: string; w: SessionWorker; short?: boolean }) {
+/** One running server. Wide: a pill "● Server läuft · 4480" with its stop inside. Short (the narrow head beside a
+ *  pane): one pill button "● 4480" (the port drops away first when the head gets tighter), its stop in a menu, so
+ *  there are never two tiny targets side by side. */
+export function ServerBadge({ sid, w, short, menu }: { sid: string; w: SessionWorker; short?: boolean; menu?: (el: HTMLElement, items: CtxItem[]) => void }) {
   const [stopping, setStopping] = useState(false);
   const what = serverWhat(w);
+  const stop = () => {
+    setStopping(true);
+    stopWorker(sid, w.id).then(
+      () => info(`Server ${what} gestoppt.`),
+      (err: Error) => (setStopping(false), info(err.message)),
+    );
+  };
+  if (short && menu)
+    return (
+      <button
+        type="button"
+        className={cx("rd-srv", "short", stopping && "stopping")}
+        aria-label={`Server läuft · ${what}`}
+        aria-haspopup="menu"
+        data-tip={`Server läuft · ${w.port ? `${w.port} · ${w.label}` : what}`}
+        disabled={stopping}
+        onClick={(e) => menu(e.currentTarget, [{ icon: "stop", label: `Server ${what} stoppen`, run: stop }])}
+      >
+        <i className="rd-srv-dot" aria-hidden />
+        <span className="rd-srv-t">{what}</span>
+      </button>
+    );
   return (
     <span className={cx("rd-srv", stopping && "stopping")} data-tip={w.port ? w.label : undefined}>
       <i className="rd-srv-dot" aria-hidden />
-      <span className="rd-srv-t">{short ? what : `Server läuft · ${what}`}</span>
+      <span className="rd-srv-t">{`Server läuft · ${what}`}</span>
       <button
         type="button"
         className="rd-srv-x"
         aria-label={`Server ${what} stoppen`}
         data-tip="Server stoppen"
         disabled={stopping}
-        onClick={(e) => {
-          e.stopPropagation();
-          setStopping(true);
-          stopWorker(sid, w.id).then(
-            () => info(`Server ${what} gestoppt.`),
-            (err: Error) => (setStopping(false), info(err.message)),
-          );
-        }}
+        onClick={(e) => (e.stopPropagation(), stop())}
       >
         <i className="rd-srv-sq" aria-hidden />
       </button>

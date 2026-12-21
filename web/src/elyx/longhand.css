@@ -461,6 +461,10 @@ body.shell-mac .rd .rd-ses-h input {
   line-height: 1.5;
   font-family: var(--f-mono);
 }
+.rd .rd-ses-row:has(> .rd-pane.is-full) > .rd-ses-col,
+.rd .rd-ses-row:has(> .rd-pane.is-full) > .rd-pane-grip {
+  display: none;
+}
 @container (max-width: 760px) {
   .rd .rd-ses-row:has(> .rd-pane) > .rd-ses-col,
   .rd .rd-ses-row:has(> .rd-pane) > .rd-pane-grip {
@@ -770,6 +774,18 @@ body.shell-mac .rd .rd-pane-h label {
   font-size: inherit;
   line-height: inherit;
   font-family: inherit;
+}
+.rd .rd-srv {
+  font-weight: 500;
+  font-size: 11.5px;
+  line-height: 16px;
+  font-family: var(--f-ui);
+}
+.rd .rd-srv-tag {
+  font-weight: 500;
+  font-size: 11px;
+  line-height: 16px;
+  font-family: var(--f-mono);
 }
 .rd .mo-text p,
 .rd .mo-text ul,
