@@ -1081,10 +1081,12 @@ body.shell-mac .rd {
 }
 /* the list's head on the session head's centre line (card top + 26px), its composer on the session's bottom line;
    12px sides, and its scrollbar in the right inset, so the rows keep equal edges. The scroller reaches 2px past the
-   list (only the lane's transparent border is cut there) and keeps 4px padding: room for the tree's row actions,
+   pad (clipped there: only the lane's transparent border) and keeps 4px padding: room for the tree's row actions,
    whose hit area reaches 8px right of the button (views.css .st-act::after), without a sideways scroll. */
 .rd .rd-split.open.with-tree > .rd-split-l > .rd-pad {
   padding: 11px 12px 12px;
+  /* clip, not hidden: cuts the scroller's 2px past the edge (transparent) and can never be scrolled sideways */
+  overflow: clip;
 }
 .rd .rd-split.open.with-tree > .rd-split-l .rd-bscroll {
   margin-right: -14px;
