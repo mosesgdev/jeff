@@ -5,15 +5,18 @@ import { existsSync, mkdtempSync, readFileSync, utimesSync, writeFileSync } from
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { Fallback, FALLBACK_MAX_AGE, isRateLimit, MOVED_TEXT, parseReset, PROBE_EVERY, RESUME_TEXT, withFallback, type Failure, type Probe } from "./fallback.ts";
+import { Fallback, FALLBACK_MAX_AGE, isRateLimit, MOVED_TEXT, parseReset, PROBE_EVERY, RESUME_TEXT, withFallback, type Failure, type FallbackOptions, type Probe } from "./fallback.ts";
 import type { SessionAdapter, SessionEvent, SessionSummary } from "./types.ts";
+import { claudeSessionOf, parsePs, type ClaudeProc } from "./claudeproc.ts";
+import { createHash } from "node:crypto";
+import { mkdirSync } from "node:fs";
 
 const T3_429 = { error: "Claude API rate limit reached. Try again later.", cls: "usage_limit", code: "api_error_429" };
 
-function setup(probe?: Probe) {
+function setup(probe?: Probe, more: Partial<FallbackOptions> = {}) {
   const dir = mkdtempSync(join(tmpdir(), "jeff-fallback-"));
   const lines: string[] = [];
-  const fb = new Fallback({ flag: join(dir, "flag"), state: join(dir, "state.json"), probe, log: (...a) => lines.push(a.join(" ")) });
+  const fb = new Fallback({ flag: join(dir, "flag"), state: join(dir, "state.json"), probe, log: (...a) => lines.push(a.join(" ")), ...more });
   return { dir, flag: join(dir, "flag"), state: join(dir, "state.json"), fb, lines };
 }
 const fail = (o: Partial<Failure> = {}): Failure => ({ ...T3_429, run: "r1", runStartedAt: Date.now() - 60_000, at: Date.now(), provider: "claude-team-immo", ...o });
@@ -173,9 +176,20 @@ function fakeT3(rows: SessionSummary[]) {
 }
 const row = (o: Partial<SessionSummary>): SessionSummary => ({ id: "t3~th1", harness: "t3", host: "MacBook", title: "Onboarding", state: "running", project: null, cwd: null, branch: null, updatedAt: Date.now(), ...o });
 const tick = () => new Promise((r) => setTimeout(r, 10));
+const until = async (ok: () => boolean, ms = 8000) => {
+  for (const end = Date.now() + ms; !ok() && Date.now() < end; ) await tick();
+};
+
+/** The thread's Claude processes as the fake sees them; kill() removes one. */
+function fakeProcs(start: ClaudeProc[] = []) {
+  let list = [...start];
+  const killed: number[] = [];
+  return { procs: { of: async () => list.map((p) => ({ ...p })), kill: (pid: number) => (killed.push(pid), (list = list.filter((p) => p.pid !== pid))) }, killed, set: (l: ClaudeProc[]) => (list = l) };
+}
 
 test("simulated rate limit: switched to team-make, resumed once, the parent gets the note; a second limit is honest", async () => {
-  const { fb, flag, lines } = setup();
+  const P = fakeProcs([{ pid: 11, account: "team-immo" }]);
+  const { fb, flag, lines } = setup(undefined, { procs: P.procs });
   fb.markStarted("th1");
   const rows = [row({ state: "failed", failure: fail() })];
   const { t3, sent, fire } = fakeT3(rows);
@@ -184,6 +198,9 @@ test("simulated rate limit: switched to team-make, resumed once, the parent gets
   await tick();
   assert.equal(readFileSync(flag, "utf8").trim(), "team-make");
   assert.deepEqual(sent, [{ native: "th1", text: RESUME_TEXT }]);
+  // The warm process on team-immo was ended first, so T3 starts the resume in a fresh one (team-make).
+  assert.deepEqual(P.killed, [11]);
+  P.set([{ pid: 12, account: "team-make" }]);
   assert.match(RESUME_TEXT, /git status/);
   // While still failed in the same run, and once running: the note for the parent, not "hängt fest".
   assert.equal((await adapter.list())[0].fallback!.text, MOVED_TEXT);
@@ -212,6 +229,73 @@ test("simulated rate limit: switched to team-make, resumed once, the parent gets
   assert.match(stuck.preview!, /beide Konten am Limit/);
   const log = lines.join("\n");
   assert.match(log, /team-immo → team-make th1/);
-  assert.match(log, /kein automatischer Neustart th1 .* team-make ebenfalls am Limit beide Konten am Limit/);
+  assert.match(log, /kein automatischer Neustart th1 .* team-make ebenfalls am Limit Prozess lief nachweislich auf team-make beide Konten am Limit/);
+  assert.deepEqual(P.killed, [11]);
   assert.doesNotMatch(log, /sk-ant|token/i);
+});
+
+test("resume landed in the old team-immo process: not 'beide am Limit'; that process ends and one more resume follows", async () => {
+  const P = fakeProcs([{ pid: 21, account: "team-immo" }]);
+  const { fb, lines } = setup(undefined, { procs: P.procs, probeMake: async () => true });
+  fb.markStarted("th1");
+  const rows = [row({ state: "failed", failure: fail() })];
+  const { t3, sent, fire } = fakeT3(rows);
+  const { adapter } = withFallback(t3, fb, (...a) => lines.push(a.join(" ")));
+  // T3 keeps the process although it was told to end (a kill that did not take): the first resume hits team-immo again.
+  P.procs.kill = (pid: number) => void P.killed.push(pid);
+  fire();
+  await until(() => sent.length === 1);
+  assert.equal(sent.length, 1);
+  rows[0] = row({ state: "failed", failure: fail({ error: "Claude API rate limit reached. Try again later.", run: "r2", runStartedAt: Date.now() + 1000 }) });
+  fire();
+  await until(() => sent.length === 2);
+  assert.equal(sent.length, 2, "a second resume, since the first never ran on team-make");
+  const r = (await adapter.list())[0];
+  assert.doesNotMatch(r.failure?.error ?? "", /beide Konten/);
+  assert.match(lines.join("\n"), /noch einmal auf team-make th1 .* Prozess lief noch auf team-immo/);
+  // Still on team-immo after that: honest, no third resume, still not "beide".
+  rows[0] = row({ state: "failed", failure: fail({ run: "r3", runStartedAt: Date.now() + 2000 }) });
+  fire();
+  await until(() => /kein automatischer Neustart th1/.test(lines.join("\n")), 1000);
+  await tick();
+  assert.equal(sent.length, 2);
+  assert.match((await adapter.list())[0].failure!.error!, /kam nicht an \(Prozess lief noch auf team-immo\)/);
+});
+
+test("no process left to prove it: the team-make probe decides (limit → beide; ok → one more resume)", async () => {
+  for (const [probe, both] of [[async () => "You've hit your 5-hour limit · resets 6pm", true], [async () => true, false]] as const) {
+    const { fb } = setup(undefined, { probeMake: probe as Probe });
+    fb.markStarted("th1");
+    const rows = [row({ state: "failed", failure: fail() })];
+    const { t3, sent, fire } = fakeT3(rows);
+    const { adapter } = withFallback(t3, fb);
+    fire();
+    await tick();
+    rows[0] = row({ state: "failed", failure: fail({ run: "r2", runStartedAt: Date.now() + 1000 }) });
+    fire();
+    await tick();
+    const err = (await adapter.list())[0].failure?.error ?? "";
+    if (both) assert.equal(err, "beide Konten am Limit, Reset 18:00"), assert.equal(sent.length, 1);
+    else assert.doesNotMatch(err, /beide/), assert.equal(sent.length, 2);
+  }
+});
+
+test("claudeproc: the thread's Claude session from T3's provider log; ps lines → processes with their account by token hash", () => {
+  const dir = mkdtempSync(join(tmpdir(), "jeff-procs-"));
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(join(dir, "events.mcp-abc.log"), '{"session_id":"11111111-1111-1111-1111-111111111111"}\n{"session_id":"22222222-2222-2222-2222-222222222222"}\n');
+  assert.equal(claudeSessionOf("mcp:abc", dir), "22222222-2222-2222-2222-222222222222");
+  assert.equal(claudeSessionOf("mcp:nope", dir), null);
+  const sid = "22222222-2222-2222-2222-222222222222";
+  const h = (s: string) => createHash("sha256").update(s).digest("hex");
+  const hashes = new Map([[h("tok-immo"), "team-immo"], [h("tok-make"), "team-make"]]);
+  const ps = [
+    `  101 claude --output-format stream-json --resume=${sid} --add-dir=/x PATH=/bin CLAUDE_CODE_OAUTH_TOKEN=tok-immo CLAUDE_AS_ACCOUNT=team-make`,
+    `  102 /bin/sh -c exec claude --resume=${sid} CLAUDE_CODE_OAUTH_TOKEN=tok-make`,
+    `  103 claude --session-id=${sid} CLAUDE_CODE_OAUTH_TOKEN=tok-make`,
+    `  104 claude --session-id=33333333-3333-3333-3333-333333333333 CLAUDE_CODE_OAUTH_TOKEN=tok-make`,
+    `  105 claude --resume=${sid} CLAUDE_CODE_OAUTH_TOKEN=other`,
+  ].join("\n");
+  // The token decides, not the label the wrapper set.
+  assert.deepEqual(parsePs(ps, sid, hashes), [{ pid: 101, account: "team-immo" }, { pid: 103, account: "team-make" }, { pid: 105, account: null }]);
 });

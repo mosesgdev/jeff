@@ -29,7 +29,8 @@ import { WebSocketServer } from "ws";
 import { serveSessions, type VaultCopy } from "../agent/http.ts";
 import { serveTerminal } from "../server/term/pty.ts";
 import { t3Adapter } from "../agent/t3.ts";
-import { claudeProbe, Fallback, withFallback } from "../agent/fallback.ts";
+import { claudeProbe, Fallback, FALLBACK_ACCOUNT, withFallback } from "../agent/fallback.ts";
+import { macProcs } from "../agent/claudeproc.ts";
 import { sessionId, splitId, type SessionItem } from "../agent/types.ts";
 
 const PORT = Number(process.env.JEFF_T3_AGENT_PORT ?? 4322);
@@ -99,7 +100,9 @@ function vault(copy: VaultCopy, answer: { secret: string } | { values: Record<st
 
 // Rate limit on team-immo: switch the provider wrapper to team-make and resume the thread once (agent/fallback.ts).
 // Back to team-immo at the reset time from the message, else when the hourly probe on team-immo answers.
-const fallback = new Fallback({ flag: join(homedir(), ".t3-immo-fallback"), state: join(DIR, "fallback.json"), provider: PROVIDER, probe: claudeProbe(run, homedir()), log });
+// T3 keeps a thread's Claude process warm: before the resume its old process (team-immo token) is ended, and
+// "beide Konten am Limit" needs proof that the failed run's process had team-make's token (agent/claudeproc.ts).
+const fallback = new Fallback({ flag: join(homedir(), ".t3-immo-fallback"), state: join(DIR, "fallback.json"), provider: PROVIDER, probe: claudeProbe(run, homedir()), probeMake: claudeProbe(run, homedir(), FALLBACK_ACCOUNT), procs: macProcs({ home: homedir(), run, log }), log });
 const guarded = withFallback(t3, fallback, log);
 fallback.expire();
 // Besides every list change: a failure seen while the socket was down, and the reset / hourly probe while all is quiet.

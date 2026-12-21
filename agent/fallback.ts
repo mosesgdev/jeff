@@ -15,6 +15,7 @@
 // are not touched (they have their own accounts and wait for the reset).
 import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
+import type { Procs } from "./claudeproc.ts";
 import { splitId, type SessionAdapter, type SessionEvent, type SessionItem, type SessionSummary } from "./types.ts";
 
 export const FALLBACK_ACCOUNT = "team-make";
@@ -100,6 +101,8 @@ type Note = { at: number; text: string; run?: string };
 type State = {
   /** native → the switch (event) its one automatic resume belonged to. */
   retried: Record<string, number>;
+  /** native → automatic resumes in one limit event (a second only when the first provably did not run on team-make). */
+  tries?: Record<string, { event: number; n: number }>;
   started: Record<string, number>;
   /** When team-immo's / team-make's limit resets, from their messages. */
   resetAt?: number | null;
@@ -120,6 +123,10 @@ export interface FallbackOptions {
   /** The provider instance the switch applies to. */
   provider?: string;
   probe?: Probe;
+  /** A short probe on team-make, before a thread is called "beide Konten am Limit" without a process to prove it. */
+  probeMake?: Probe;
+  /** The Claude processes behind a thread and their real account (agent/claudeproc.ts). */
+  procs?: Procs;
   now?: () => number;
   log?: (...a: unknown[]) => void;
 }
@@ -130,22 +137,23 @@ export class Fallback {
   private probing = false;
 
   constructor(o: FallbackOptions) {
-    this.o = { provider: "claude-team-immo", probe: async () => "keine Probe", now: Date.now, log: () => {}, ...o };
+    this.o = { provider: "claude-team-immo", probe: async () => "keine Probe", probeMake: async () => "keine Probe", procs: { of: async () => [], kill: () => {} }, now: Date.now, log: () => {}, ...o };
     this.s = this.load();
   }
 
   private load(): State {
     try {
       const v = JSON.parse(readFileSync(this.o.state, "utf8"));
-      return { retried: v.retried ?? {}, started: v.started ?? {}, resetAt: v.resetAt ?? null, makeResetAt: v.makeResetAt ?? null, probedAt: v.probedAt, notes: v.notes ?? {} };
+      return { retried: v.retried ?? {}, started: v.started ?? {}, resetAt: v.resetAt ?? null, makeResetAt: v.makeResetAt ?? null, probedAt: v.probedAt, notes: v.notes ?? {}, tries: v.tries ?? {} };
     } catch {
-      return { retried: {}, started: {}, notes: {} };
+      return { retried: {}, started: {}, notes: {}, tries: {} };
     }
   }
 
   private save() {
     const cut = this.o.now() - KEEP;
     for (const m of [this.s.retried, this.s.started]) for (const [k, at] of Object.entries(m)) if (at < cut) delete m[k];
+    for (const [k, t] of Object.entries(this.s.tries ?? {})) if (t.event < cut) delete this.s.tries![k];
     for (const [k, ns] of Object.entries(this.s.notes)) {
       const keep = ns.filter((n) => n.at >= cut);
       if (keep.length) this.s.notes[k] = keep;
@@ -277,8 +285,28 @@ export class Fallback {
 
   /** Records the one automatic resume of a thread in this limit event (before it is sent, so nothing sends twice). */
   markRetried(native: string) {
-    this.s.retried[native] = Math.max(this.o.now(), this.active()?.since ?? 0);
+    const event = this.active()?.since ?? this.o.now();
+    this.s.retried[native] = Math.max(this.o.now(), event);
+    const t = (this.s.tries ??= {})[native];
+    this.s.tries[native] = { event, n: t?.event === event ? t.n + 1 : 1 };
     this.save();
+  }
+
+  /** How many automatic resumes this thread had in the current limit event. */
+  tries(native: string): number {
+    const a = this.active();
+    if (!a) return 0;
+    const t = this.s.tries?.[native];
+    if (t?.event === a.since) return t.n;
+    return (this.s.retried[native] ?? -1) >= a.since ? 1 : 0;
+  }
+
+  get procs() {
+    return this.o.procs;
+  }
+
+  probeMake() {
+    return this.o.probeMake().catch((e: Error) => `Probe fehlgeschlagen: ${e.message}`);
   }
 
   note(native: string, n: Note) {
@@ -291,11 +319,12 @@ export class Fallback {
   }
 }
 
-/** The probe for real: one tiny question to team-immo on haiku, as the wrapper would run it. */
-export function claudeProbe(run: (bin: string, args: string[], o: { timeout?: number; env?: NodeJS.ProcessEnv }) => Promise<string>, home: string): Probe {
+/** The probe for real: one tiny question to an account (team-immo, or team-make before "beide am Limit") on haiku,
+ *  as the wrapper would run it. Never max20. */
+export function claudeProbe(run: (bin: string, args: string[], o: { timeout?: number; env?: NodeJS.ProcessEnv }) => Promise<string>, home: string, account: typeof HOME_ACCOUNT | typeof FALLBACK_ACCOUNT = HOME_ACCOUNT): Probe {
   return async () => {
     try {
-      const out = await run(`${home}/.local/bin/claude-as`, [HOME_ACCOUNT, "-p", "antworte nur: ok", "--model", "haiku"], { timeout: 120_000, env: { CLAUDE_CONFIG_DIR: `${home}/.claude-accounts/${HOME_ACCOUNT}` } });
+      const out = await run(`${home}/.local/bin/claude-as`, [account, "-p", "antworte nur: ok", "--model", "haiku"], { timeout: 120_000, env: { CLAUDE_CONFIG_DIR: `${home}/.claude-accounts/${HOME_ACCOUNT}` } });
       return isRateLimit({ error: out }) ? out.trim() : /\bok\b/i.test(out) ? true : out.trim() || "leere Antwort";
     } catch (e) {
       return (e as Error).message;
@@ -324,22 +353,83 @@ export function withFallback(t3: SessionAdapter, fb: Fallback, log: (...a: unkno
     for (const f of followers.get(native) ?? []) f({ type: "item", item: noteItem(native, n) });
   };
 
+  /** Ends the thread's warm Claude processes that are not on team-make, so T3 starts a fresh one through the
+   *  wrapper (team-make) for the next turn. */
+  async function freshProcess(native: string) {
+    const old = (await fb.procs.of(native).catch(() => [])).filter((p) => p.account !== FALLBACK_ACCOUNT).map((p) => p.pid);
+    if (!old.length) return;
+    old.forEach((pid) => fb.procs.kill(pid));
+    // Until T3 has seen it end (at most 5 s), so the new turn does not go into the dying process.
+    for (let i = 0; i < 20; i++) {
+      const left = await fb.procs.of(native).catch(() => []);
+      if (!left.some((p) => old.includes(p.pid))) return;
+      await new Promise((r) => setTimeout(r, 250));
+    }
+  }
+
+  /** Which account the failed resume really ran on: the thread's process token proves it; without a process, a
+   *  short probe on team-make decides whether team-make is at its limit. */
+  async function verdict(native: string): Promise<{ both: true; why: string } | { both: false; why: string }> {
+    const ps = await fb.procs.of(native).catch(() => []);
+    if (ps.some((p) => p.account === FALLBACK_ACCOUNT)) return { both: true, why: "Prozess lief nachweislich auf team-make" };
+    if (ps.length) return { both: false, why: `Prozess lief noch auf ${ps.map((p) => p.account ?? "unbekanntem Konto").join(", ")}` };
+    const r = await fb.probeMake();
+    if (r === true) return { both: false, why: "Probe auf team-make ok" };
+    if (isRateLimit({ error: r })) return fb.noteMakeLimit(r), { both: true, why: "Probe: team-make am Limit" };
+    return { both: false, why: `Konto unklar (${r.slice(0, 80)})` };
+  }
+
+  async function resume(native: string, s: SessionSummary, line: string) {
+    fb.markRetried(native);
+    await freshProcess(native);
+    moved.set(native, { run: s.failure?.run, at: Date.now(), text: MOVED_TEXT });
+    addNote(native, line, s.failure?.run);
+    changed();
+    await t3.send(native, RESUME_TEXT).catch((e: Error) => {
+      log("fallback", "fortsetzen fehlgeschlagen", native, e.message);
+      const text = `Rate-Limit team-immo: auf team-make umgestellt, aber das automatische Fortsetzen ging nicht (${e.message.slice(0, 120)}). Bitte mit jeff_session_send fortsetzen.`;
+      moved.set(native, { run: s.failure?.run, at: Date.now(), text });
+      addNote(native, text, s.failure?.run);
+      changed();
+    });
+  }
+
   async function handle(s: SessionSummary) {
     const native = splitId(s.id)[1];
     if (s.state !== "failed" || busy.has(native)) return;
     const d = fb.decide(native, s.failure);
+    const said = [s.failure?.error, s.preview].filter(Boolean).join(" · ");
+    const key = `${native}|${s.failure?.run ?? ""}`;
     if (d.act === "none") {
-      const key = `${native}|${s.failure?.run ?? ""}`;
-      if (d.both && moved.get(native)?.run !== s.failure?.run && !noted.has(key)) {
+      // Not the run it just handled itself, and each failed run only once.
+      if (moved.get(native)?.run === s.failure?.run || noted.has(key)) return;
+      if (d.both) {
         noted.add(key);
-        fb.noteMakeLimit(s.failure?.error);
-        const text = `beide Konten am Limit, Reset ${fb.resetText()}`;
-        both.set(native, { run: s.failure?.run, text });
-        addNote(native, text, s.failure?.run);
-        log("fallback", "kein automatischer Neustart", native, `„${s.title}“`, d.why, text);
-        changed();
-      } else if (isRateLimit(s.failure) && fb.isJeffs(native) && moved.get(native)?.run !== s.failure?.run && !noted.has(key)) {
-        // Logged once per failed run; not for the run it just handled itself.
+        busy.add(native);
+        try {
+          const v = await verdict(native);
+          if (v.both) {
+            fb.noteMakeLimit(said);
+            const text = `beide Konten am Limit, Reset ${fb.resetText()}`;
+            both.set(native, { run: s.failure?.run, text });
+            addNote(native, text, s.failure?.run);
+            log("fallback", "kein automatischer Neustart", native, `„${s.title}“`, d.why, v.why, text);
+            changed();
+          } else if (fb.tries(native) < 2) {
+            // The resume never reached team-make (an old process): once more, in a fresh process.
+            log("fallback", "noch einmal auf team-make", native, `„${s.title}“`, v.why);
+            await resume(native, s, `${MOVED_TEXT} (alter Prozess auf team-immo beendet)`);
+          } else {
+            const text = `Rate-Limit: Fortsetzen auf team-make kam nicht an (${v.why}). Bitte mit jeff_session_send fortsetzen.`;
+            both.set(native, { run: s.failure?.run, text });
+            addNote(native, text, s.failure?.run);
+            log("fallback", "kein automatischer Neustart", native, `„${s.title}“`, v.why);
+            changed();
+          }
+        } finally {
+          busy.delete(native);
+        }
+      } else if (isRateLimit(s.failure) && fb.isJeffs(native)) {
         noted.add(key);
         log("fallback", "kein automatischer Neustart", native, `„${s.title}“`, d.why);
       }
@@ -347,19 +437,9 @@ export function withFallback(t3: SessionAdapter, fb: Fallback, log: (...a: unkno
     }
     busy.add(native);
     try {
-      if (d.act === "switch") fb.switchOn(s.failure?.error);
-      fb.markRetried(native);
+      if (d.act === "switch") fb.switchOn(said);
       log("fallback", d.act === "switch" ? "team-immo → team-make" : "fortsetzen auf team-make", native, `„${s.title}“`, d.why, fb.resetAt ? `Reset team-immo ${clock(fb.resetAt)}` : "");
-      moved.set(native, { run: s.failure?.run, at: Date.now(), text: MOVED_TEXT });
-      addNote(native, MOVED_TEXT, s.failure?.run);
-      changed();
-      await t3.send(native, RESUME_TEXT).catch((e: Error) => {
-        log("fallback", "fortsetzen fehlgeschlagen", native, e.message);
-        const text = `Rate-Limit team-immo: auf team-make umgestellt, aber das automatische Fortsetzen ging nicht (${e.message.slice(0, 120)}). Bitte mit jeff_session_send fortsetzen.`;
-        moved.set(native, { run: s.failure?.run, at: Date.now(), text });
-        addNote(native, text, s.failure?.run);
-        changed();
-      });
+      await resume(native, s, MOVED_TEXT);
     } finally {
       busy.delete(native);
     }
