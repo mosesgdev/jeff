@@ -364,6 +364,12 @@ session (the orchestrator) starts a T3 run (the worker) with the plugin tool `je
 - Braucht dich (step 4): only sessions waiting for Alex (a question or an approval), at most three, answered on the
   page with QuickAnswer (offered choices, Erlauben / Ablehnen, a reply), the longest waiting first, the rest as one
   line to the Eingang. Hidden when nothing waits. A count of blocked sessions waits for a real `blocked_by`.
+- Rituals (step 5): until 11 the Jetzt slot is the morning briefing (focus time today, what fits, what finished
+  overnight, a question only for an overdue Zusage that does not fit; "Anhören" uses the system's speech synthesis on
+  the device). From 90 minutes before the end of the working day it is the evening dump: dictation (`record()`),
+  `POST /api/heute/abend` writes it into Persönlich's `daily/<YYYY-MM-DD>.md` in the vault (one commit through the
+  /ops writer), and a Jeff session in Persönlich sorts it under fixed rules (Zusagen never moved, only a draft to
+  agree a new date; ticks only after Alex says yes). Both are dismissed per device and day.
 
 ## What was left behind
 

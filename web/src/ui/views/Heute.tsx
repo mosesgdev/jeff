@@ -10,8 +10,14 @@
 // Step 4: Braucht dich, only sessions that wait for Alex's decision (a question or an approval), answered right here
 // (QuickAnswer: the offered choices as buttons, Erlauben/Ablehnen, a reply), the longest waiting first. "X Sessions
 // warten darauf" only once a session names what blocks it (none does yet; a sub-session proves nothing). Hidden at 0.
+// Step 5: the rituals, voice first. Until 11 the Jetzt slot is the morning briefing (what Jeff planned, what came in
+// overnight, one question only when something does not fit; "Anhören" reads it aloud with the system's voice, on
+// the device). From 90 minutes before the end of the working day it is the evening dump: Alex speaks (dictation),
+// the text goes into Persönlich's daily note in the vault and a Jeff session sorts it (Zusagen never moved, only a
+// proposal to agree a new date; ticks only after Alex says yes).
 import { useEffect, useMemo, useState } from "react";
-import { get } from "../../lib/api.ts";
+import { get, post } from "../../lib/api.ts";
+import { record } from "../../lib/gptlive.ts";
 import { addDays, dayStart, span, useCalendarRange } from "../../lib/calendar.ts";
 import { atHour, type Span } from "../../lib/planTime.ts";
 import { useSessions, startSession, type Session } from "../../lib/sessions.ts";
@@ -369,6 +375,163 @@ function useChatFor(to: string[]) {
   return chat;
 }
 
+const todayKey = () => new Date().toLocaleDateString("sv-SE");
+const seenToday = (k: string) => {
+  try {
+    return localStorage.getItem(k) === todayKey();
+  } catch {
+    return false;
+  }
+};
+const markToday = (k: string) => {
+  try {
+    localStorage.setItem(k, todayKey());
+  } catch {
+    /* per device only */
+  }
+};
+
+/** Reads a text aloud with the system's German voice (on the device, nothing leaves it). Again = stop. */
+function useSpeak() {
+  const [on, setOn] = useState(false);
+  useEffect(() => () => void window.speechSynthesis?.cancel(), []);
+  const speak = (text: string) => {
+    const s = window.speechSynthesis;
+    if (!s) return info("Vorlesen geht auf diesem Gerät nicht.");
+    if (on) return s.cancel(), setOn(false);
+    const u = new SpeechSynthesisUtterance(text);
+    u.lang = "de-DE";
+    u.rate = 1.05;
+    u.onend = u.onerror = () => setOn(false);
+    s.cancel();
+    s.speak(u);
+    setOn(true);
+  };
+  return { on, speak };
+}
+
+/** The morning: what Jeff has planned and what came in, a question only when something does not fit. */
+function Morning({ lines, question, onDone, onSpeak }: { lines: string[]; question: string | null; onDone: () => void; onSpeak?: () => void }) {
+  const say = useSpeak();
+  const text = `Guten Morgen. ${lines.join(" ")} ${question ?? "Kein Konflikt, du musst nichts bestätigen."}`;
+  return (
+    <section className="hz-card hz-now" aria-label="Morgenbriefing">
+      <span className="hz-lbl">Morgenbriefing · etwa 60 Sekunden</span>
+      <h2 className="hz-title">Dein Tag in einer Minute</h2>
+      <ul className="hz-brief">
+        {lines.map((l) => (
+          <li key={l}>{l}</li>
+        ))}
+      </ul>
+      <p className="hz-why">{question ?? "Kein Konflikt, du musst nichts bestätigen."}</p>
+      <div className="hz-acts">
+        <button type="button" className="hz-prim" onClick={() => say.speak(text)}>
+          {say.on ? "Anhalten" : "Anhören"}
+        </button>
+        <button type="button" className="hz-btn" onClick={onDone}>
+          Zum Tag
+        </button>
+        <span className="rd-sp" />
+        {onSpeak && (
+          <button type="button" className="hz-btn hz-voice" onClick={onSpeak} data-tip="GPT Live mit Jeff">
+            <Icon name="wave" size={14} />
+            Sprechen
+          </button>
+        )}
+      </div>
+    </section>
+  );
+}
+
+/** The evening dump: speak, the note goes into the vault, a Jeff session sorts it. */
+function Evening({ open, onDone, onSession }: { open: Zusage[]; onDone: () => void; onSession?: (id: string) => void }) {
+  const [rec, setRec] = useState<{ stop: (keep: boolean) => Promise<string>; t0: number } | null>(null);
+  const [phase, setPhase] = useState<"idle" | "rec" | "save" | "done">("idle");
+  const [typed, setTyped] = useState<string | null>(null);
+  const [result, setResult] = useState<{ path: string; session: string | null } | null>(null);
+  const finish = async (text: string) => {
+    if (!text.trim()) return setPhase("idle"), info("Nichts verstanden. Nochmal?");
+    setPhase("save");
+    try {
+      const { path } = await post<{ path: string }>("/api/heute/abend", { text });
+      const list = open.map((z) => `- ${z.text} · an ${z.to.join(", ")}${z.due ? ` · Frist ${day(z.due)}${z.overdue ? " (überfällig)" : ""}` : ""} · aus „${z.source.title}“`).join("\n");
+      const prompt = `Abend-Dump von Alex (${deFormat(Date.now(), { weekday: "long", day: "numeric", month: "long" })}), gesprochen:\n\n"""\n${text}\n"""\n\nDie Notiz liegt schon im Vault: ${path}\n\nOffene Zusagen (Heute):\n${list || "- keine"}\n\nBitte sortieren, nach diesen Regeln:\n1. Zusagen an andere verschiebst du nie still. Ist eine nicht zu schaffen, schreib einen Vorschlag zur Neuverhandlung als Entwurf (nicht senden).\n2. Meine eigenen Aufgaben ohne Empfänger darfst du auf morgen legen.\n3. Was laut Dump erledigt ist: frag mich einmal gesammelt, bevor es abgehakt wird.\n4. Neue Zusagen aus dem Dump: nenne sie mit Empfänger und Frist.\nKurz, ohne Rückfragen zu Kleinigkeiten.`;
+      const s = await startSession({ area: "personal", title: `Abend-Dump ${day(Date.now())}`, titleSource: "user", prompt }).catch(() => null);
+      setResult({ path, session: s?.id ?? null });
+      setPhase("done");
+    } catch (e) {
+      fail(e);
+      setPhase("idle");
+    }
+  };
+  const toggle = async () => {
+    if (phase === "rec" && rec) {
+      setPhase("save");
+      const t = await rec.stop(true).catch((e) => (fail(e), ""));
+      setRec(null);
+      return finish(t);
+    }
+    try {
+      const r = await record();
+      setRec({ ...r, t0: Date.now() });
+      setPhase("rec");
+    } catch {
+      setTyped(""); // no microphone: write it instead
+    }
+  };
+  if (phase === "done" && result)
+    return (
+      <section className="hz-card hz-now" aria-label="Abend-Dump">
+        <span className="hz-lbl">Abend-Dump</span>
+        <h2 className="hz-title">Gespeichert, Jeff sortiert</h2>
+        <p className="hz-why">Tagesnotiz im Vault: {result.path.replace(/^mosesgdev\//, "")}. Zusagen verschiebt Jeff nicht, er schlägt höchstens eine Neuverhandlung vor; abgehakt wird erst nach deinem Ja.</p>
+        <div className="hz-acts">
+          {result.session && (
+            <button type="button" className="hz-prim" onClick={() => onSession?.(result.session!)}>
+              Session öffnen
+            </button>
+          )}
+          <button type="button" className="hz-btn" onClick={onDone}>
+            Fertig
+          </button>
+        </div>
+      </section>
+    );
+  return (
+    <section className="hz-card hz-now" aria-label="Abend-Dump">
+      <span className="hz-lbl">Abend-Dump</span>
+      <h2 className="hz-title">Erzähl in 60 Sekunden, was heute war</h2>
+      <p className="hz-why">Was fertig ist, was hängt, was morgen dran ist. Kein Formular, Jeff sortiert danach.</p>
+      {typed !== null && <textarea className="hz-draft-t" rows={4} value={typed} onChange={(e) => setTyped(e.target.value)} placeholder="Kein Mikrofon: hier schreiben" aria-label="Abend-Dump schreiben" />}
+      <div className="hz-acts">
+        {typed !== null ? (
+          <button type="button" className="hz-prim" disabled={phase === "save"} onClick={() => finish(typed)}>
+            {phase === "save" ? "Speichert …" : "Speichern"}
+          </button>
+        ) : (
+          <button type="button" className="hz-prim" disabled={phase === "save"} onClick={toggle}>
+            {phase === "rec" ? "Fertig" : phase === "save" ? "Speichert …" : "Sprechen"}
+          </button>
+        )}
+        {phase === "rec" && rec && <RecSince t0={rec.t0} />}
+        <button type="button" className="hz-btn" onClick={() => (rec?.stop(false), onDone())}>
+          Heute nicht
+        </button>
+      </div>
+    </section>
+  );
+}
+
+function RecSince({ t0 }: { t0: number }) {
+  const [, tick] = useState(0);
+  useEffect(() => {
+    const t = setInterval(() => tick((x) => x + 1), 1000);
+    return () => clearInterval(t);
+  }, []);
+  const s = Math.floor((Date.now() - t0) / 1000);
+  return <span className="hz-rec">● {Math.floor(s / 60)}:{String(s % 60).padStart(2, "0")}</span>;
+}
+
 type Item = { s: number; e: number; title: string; kind: "their" | "focus"; area: string | null };
 
 /** The day from now: what is over in one line, events and focus blocks, buffers, Alex's step now; side projects
@@ -485,6 +648,21 @@ export function HeutePage({ areas = [], agent = "Jeff", onWhatsApp, onSession, o
   const busy = items.map((i) => ({ s: i.s, e: i.e }));
   const top = open.slice(0, DELIVER_MAX);
   const cap = useMemo(() => capacity(now, today, work, busy, top.map((z) => ({ id: z.id, effort: z.effort }))), [events, work[0], work[1], now, top.map((z) => `${z.id}:${z.effort}`).join()]);
+  // the rituals (per device and day): the morning briefing until 11, the evening dump from 90 min before the end
+  const [ritualDone, setRitualDone] = useState(0);
+  const morning = new Date(now).getHours() < 11 && !seenToday("jeff.heute.morgen");
+  const evening = now >= end - 90 * 60_000 && now < end + 4 * 3_600_000 && !seenToday("jeff.heute.abend");
+  void ritualDone;
+  const overnight = sessions.filter((s) => !s.archived && !s.side && (s.state === "replied" || s.state === "done") && (s.stateAt ?? 0) > today - 6 * 3_600_000 && (s.stateAt ?? 0) < now).length;
+  const waitingN = sessions.filter((s) => s.state === "waiting" && !s.archived && !s.side).length;
+  const focusToday = items.filter((i) => i.kind === "focus" && i.e > now).map((i) => `${i.title.replace(/ – Fokusblock$/, "")} ${deFormat(i.s, { hour: "2-digit", minute: "2-digit" })}`);
+  const lateNoFit = top.filter((z) => z.overdue && !cap.fits.includes(z.id));
+  const briefLines = [
+    focusToday.length ? `Fokuszeit: ${focusToday.join(", ")}.` : side.length ? "Noch keine Fokuszeit für die Nebenprojekte, unten liegt ein Vorschlag." : "",
+    top.length ? `${capacityLine(cap, top.length).free} nach Puffer, ${cap.fits.length === top.length ? `alle ${top.length} Zusagen für heute passen` : `${cap.fits.length} von ${top.length} Zusagen für heute passen`}.` : "Heute ist keine Zusage fällig.",
+    `${overnight} ${overnight === 1 ? "Session ist" : "Sessions sind"} seit gestern Abend fertig, ${waitingN ? `${waitingN} ${waitingN === 1 ? "wartet" : "warten"} auf dich` : "keine wartet auf dich"}.`,
+  ].filter(Boolean);
+  const question = lateNoFit.length ? `Eine Frage: ${lateNoFit.length === 1 ? "eine überfällige Zusage passt" : `${lateNoFit.length} überfällige Zusagen passen`} heute nicht. Neu vereinbaren? Der Entwurf liegt rechts.` : null;
   const stepStart = Math.ceil(now / 300_000) * 300_000;
   const stepNow = open.length && !busyNow(now, busy) && gapEnd(now, busy, end) - stepStart >= STEP_MIN * 60_000 ? { s: stepStart, e: stepStart + STEP_MIN * 60_000 } : null;
   return (
@@ -495,7 +673,13 @@ export function HeutePage({ areas = [], agent = "Jeff", onWhatsApp, onSession, o
       </header>
       <div className="hz-body">
         <div className="hz-left">
-          {v?.brief ? <MeetingCard b={v.brief} now={now} fits={new Set(cap.fits)} /> : v ? <Jetzt open={open} fits={new Set(cap.fits)} now={now} busy={busy} end={end} areas={areas} sessions={sessions} onSession={onSession} onWhatsApp={onWhatsApp} onSpeak={onSpeak} /> : null}
+          {v?.brief ? (
+            <MeetingCard b={v.brief} now={now} fits={new Set(cap.fits)} />
+          ) : v && morning && events !== null ? (
+            <Morning lines={briefLines} question={question} onSpeak={onSpeak} onDone={() => (markToday("jeff.heute.morgen"), setRitualDone((x) => x + 1))} />
+          ) : v && evening ? (
+            <Evening open={open} onSession={onSession} onDone={() => (markToday("jeff.heute.abend"), setRitualDone((x) => x + 1))} />
+          ) : v ? <Jetzt open={open} fits={new Set(cap.fits)} now={now} busy={busy} end={end} areas={areas} sessions={sessions} onSession={onSession} onWhatsApp={onWhatsApp} onSpeak={onSpeak} /> : null}
           {events !== null && <Tagesstrahl now={now} items={items} end={end} work={work} areas={areas} side={side} stepNow={v?.brief ? null : stepNow} />}
         </div>
         <div className="hz-right">

@@ -9,8 +9,15 @@
 //   POST /api/zusagen/:id                { status?, due?, effort?, sessions? }: erledigt / offen / verworfen, a new deadline
 //                                        (ms or null), the sessions that work on it. Every change goes into the log.
 //
+//   POST /api/heute/abend                { text }: the evening dump (spoken) into Persönlich's daily note in the vault
+//                                        (`<Persönlich>/daily/<YYYY-MM-DD>.md`, one commit), returns its path.
+//
 // Stored in data/zusagen.json. Nothing here sends anything to anyone.
+import { existsSync } from "node:fs";
+import { join } from "node:path";
 import { config } from "../core/config.ts";
+import { vaultOf, VAULTS } from "../context/index.ts";
+import { addToOps, editInOps } from "../ops/index.ts";
 import { HttpError, route } from "../core/http.ts";
 import { onPublish, publish } from "../core/live.ts";
 import { JsonFile } from "../core/state.ts";
@@ -140,6 +147,23 @@ export async function changeZusage(id: string, b: Record<string, unknown>, by: "
 
 export const zusagenList = () => file.value.list;
 
+/** The evening dump into the daily note of Persönlich (new file, or a new section in today's). */
+export async function saveDump(text: string, now = Date.now()): Promise<{ path: string }> {
+  const clean = String(text ?? "").replace(/\r/g, "").trim().slice(0, 8000);
+  if (!clean) throw new HttpError(400, "Nichts zu speichern.");
+  const personal = config().areas.find((a) => a.id === "personal")?.id ?? config().meetings?.area ?? config().areas[0]?.id;
+  const v = personal ? vaultOf(personal) : { dir: null, want: "" };
+  if (!v.dir || !v.dir.startsWith("mosesgdev/")) throw new HttpError(503, "Für Persönlich gibt es in /ops keinen Ordner.");
+  const d = new Date(now);
+  const day = d.toLocaleDateString("sv-SE");
+  const time = d.toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" });
+  const rel = `${v.dir.slice("mosesgdev/".length)}/daily/${day}.md`;
+  const section = `## Abend-Dump ${time}\n\n${clean}\n`;
+  if (existsSync(join(VAULTS(), "mosesgdev", rel))) await editInOps(rel, (t) => `${t.replace(/\s*$/, "")}\n\n${section}`, `Tagesnotiz ${day}: Abend-Dump`, "Alex in Jeff (Heute)");
+  else await addToOps([{ rel, text: `---\ntitle: Tagesnotiz ${day}\ncreated: ${day}\n---\n\n# ${d.toLocaleDateString("de-DE", { weekday: "long", day: "numeric", month: "long" })}\n\n${section}` }], `Tagesnotiz ${day}`, "Alex in Jeff (Heute)");
+  return { path: `mosesgdev/${rel}` };
+}
+
 let timer: ReturnType<typeof setInterval> | null = null;
 export function zusagenRoutes() {
   void sync(true).then(() => noticeNow());
@@ -155,6 +179,7 @@ export function zusagenRoutes() {
     return { list: listView(at), brief: await currentBrief(at), now: at };
   });
   route("POST", "/api/zusagen/:id", async (req) => changeZusage(req.params.id, await req.body()));
+  route("POST", "/api/heute/abend", async (req) => saveDump(String((await req.body())?.text ?? "")));
 }
 
 export type { Zusage };

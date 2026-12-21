@@ -622,3 +622,19 @@
   flex: 1;
   min-width: 0;
 }
+
+/* Rituals: the morning briefing and the evening dump take the Jetzt slot */
+.rd .hz-brief {
+  margin: 4px 0 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: 13.5px;
+  line-height: 1.45;
+}
+.rd .hz-rec {
+  font: 500 12px/1 var(--f-mono);
+  color: var(--red);
+  font-variant-numeric: tabular-nums;
+}
