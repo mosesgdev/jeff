@@ -34,6 +34,8 @@ test("a worker that listens on a port, or starts a known server, is a server; a 
   assert.equal(classify(found, () => new Map()).get("s1")![2].server, true, "once a server, always a server");
   assert.equal(portIn("npx vite --port 5175"), 5175);
   assert.equal(portIn("./run_batch.sh 010"), undefined);
+  assert.equal(portIn("ssh mini2 'ssh -N -o ExitOnForwardFailure=yes -L 4499:localhost:4410 x'"), 4499);
+  assert.equal(classify(new Map([["s3", [w("p5", 105, "ssh mini2 'ssh -N -o ExitOnForwardFailure=yes -o ServerAliveInterval=30 -R 9222:localhost:9222 mini1'")]]]), () => new Map()).get("s3")![0].server, true, "an ssh tunnel is long-lived");
   assert.equal(classify(new Map([["s2", [w("p4", 104, "pnpm vite build")]]]), () => new Map()).get("s2")![0].server, undefined);
 });
 

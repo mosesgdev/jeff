@@ -65,12 +65,14 @@ export function progressIn(output: string): { done: number; total: number } | nu
   return all.length ? all[all.length - 1] : null;
 }
 
-/** A command that starts a dev or preview server: counts as one before it listens (its first seconds). */
-const SERVE = /\b(?:http\.server|SimpleHTTPServer|vite\b(?!\s+build)|next\s+(?:dev|start)|astro\s+(?:dev|preview)|(?:npm|pnpm|yarn|bun)\s+(?:run\s+)?(?:dev|preview|serve|start)|npx\s+(?:serve|http-server|live-server)|http-server|live-server|php\s+-S|jekyll\s+serve|hugo\s+server|uvicorn|flask\s+run|rails\s+s(?:erver)?)\b/;
+/** A command that starts a dev or preview server: counts as one before it listens (its first seconds). An ssh
+ *  tunnel (`ssh -N`, its port may listen on another machine) is long-lived the same way. */
+const SERVE = /\b(?:http\.server|SimpleHTTPServer|vite\b(?!\s+build)|next\s+(?:dev|start)|astro\s+(?:dev|preview)|(?:npm|pnpm|yarn|bun)\s+(?:run\s+)?(?:dev|preview|serve|start)|npx\s+(?:serve|http-server|live-server)|http-server|live-server|php\s+-S|jekyll\s+serve|hugo\s+server|uvicorn|flask\s+run|rails\s+s(?:erver)?)\b|\b(?:auto)?ssh\b[^|;&]*\s-[A-Za-z]*N\b/;
 
-/** The port a command names (`http.server 4480`, `--port 4480`, `-p 4480`, `PORT=4480`, `localhost:4480`). */
+/** The port a command names (`http.server 4480`, `--port 4480`, `-p 4480`, `PORT=4480`, `localhost:4480`,
+ *  an ssh forward's `-L 4410:`). */
 export function portIn(command: string): number | undefined {
-  const m = /http\.server\s+(\d{2,5})\b/.exec(command) ?? /--port[=\s]+(\d{2,5})\b/.exec(command) ?? /(?:^|\s)-p\s*(\d{2,5})\b/.exec(command) ?? /\bPORT=(\d{2,5})\b/.exec(command) ?? /(?:localhost|127\.0\.0\.1|0\.0\.0\.0):(\d{2,5})\b/.exec(command) ?? /php\s+-S\s+\S*:(\d{2,5})\b/.exec(command);
+  const m = /\s-[LR]\s*(?:[\w.]+:)?(\d{2,5}):/.exec(command) ?? /http\.server\s+(\d{2,5})\b/.exec(command) ?? /--port[=\s]+(\d{2,5})\b/.exec(command) ?? /(?:^|\s)-p\s*(\d{2,5})\b/.exec(command) ?? /\bPORT=(\d{2,5})\b/.exec(command) ?? /(?:localhost|127\.0\.0\.1|0\.0\.0\.0):(\d{2,5})\b/.exec(command) ?? /php\s+-S\s+\S*:(\d{2,5})\b/.exec(command);
   const n = m ? Number(m[1]) : NaN;
   return n > 0 && n < 65536 ? n : undefined;
 }
@@ -78,7 +80,7 @@ export function portIn(command: string): number | undefined {
 /** Children by parent pid (one `ps`). */
 function childTable() {
   const kids = new Map<number, number[]>();
-  for (const line of (spawnSync("ps", ["-Ao", "pid=,ppid="], { encoding: "utf8" }).stdout ?? "").split("\n")) {
+  for (const line of (spawnSync("/bin/ps", ["-Ao", "pid=,ppid="], { encoding: "utf8" }).stdout ?? "").split("\n")) {
     const [pid, ppid] = line.trim().split(/\s+/).map(Number);
     if (pid && ppid) kids.set(ppid, [...(kids.get(ppid) ?? []), pid]);
   }
@@ -106,7 +108,7 @@ export function listeningPorts(roots: number[]): Map<number, number[]> {
   const rootOf = new Map<number, number>();
   for (const r of roots) for (const p of tree(r, kids)) if (!rootOf.has(p)) rootOf.set(p, r);
   // lsof exits 1 when nothing listens; its output is still read.
-  const ls = spawnSync("lsof", ["-nP", "-a", "-iTCP", "-sTCP:LISTEN", "-p", [...rootOf.keys()].join(","), "-Fpn"], { encoding: "utf8", timeout: 3000 }).stdout ?? "";
+  const ls = spawnSync("/usr/sbin/lsof", ["-nP", "-a", "-iTCP", "-sTCP:LISTEN", "-p", [...rootOf.keys()].join(","), "-Fpn"], { encoding: "utf8", timeout: 3000 }).stdout ?? "";
   let cur = 0;
   for (const line of ls.split("\n")) {
     if (line.startsWith("p")) cur = rootOf.get(Number(line.slice(1))) ?? 0;
@@ -126,7 +128,7 @@ const known = new Map<string, { server: boolean; port?: number }>();
  * session "läuft") only while it is a batch job: a script that runs to its end and usually prints progress
  * ("fertig 12/91"). A worker is a SERVER, and never counts as work, when it or any of its child processes holds
  * a TCP port in LISTEN, or its command starts a known dev/preview server (http.server, vite, `pnpm dev`, …;
- * that covers the seconds before it listens). A server shows as a quiet "Server läuft · <port>" badge with its
+ * that covers the seconds before it listens; an `ssh -N` tunnel too). A server shows as a quiet "Server läuft · <port>" badge with its
  * own stop button instead. Once a server, always a server (no flapping when a port closes for a restart).
  */
 export function classify(found: Map<string, Worker[]>, ports = listeningPorts): Map<string, Worker[]> {
