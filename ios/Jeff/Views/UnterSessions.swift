@@ -6,9 +6,10 @@ import SwiftUI
 // the session. Opens only when Alex taps the button.
 
 extension Session {
-  /// Its children shown there: every live one except a full copy (/branch), oldest first (as in the Bereich's tree).
+  /// Its children shown there: every live one except a full copy (/branch), and the voice calls started from it
+  /// (`voiceFrom`), oldest first (as in the Bereich's tree).
   func kids(in all: [Session]) -> [Session] {
-    all.filter { $0.parent == id && $0.archived != true && $0.branch != true }
+    all.filter { (($0.parent == id && $0.branch != true) || $0.voiceFrom == id) && $0.archived != true }
       .sorted { ($0.createdAt ?? $0.updatedAt) < ($1.createdAt ?? $1.updatedAt) }
   }
 }

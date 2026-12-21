@@ -11,14 +11,14 @@ import { Icon, cx } from "../ui.tsx";
 import { Glyph } from "./SessionTree.tsx";
 import { since } from "./Bereich.tsx";
 
-/** The children shown here: every live one except a full copy (/branch), which stands on its own. Oldest first, as in
- *  the tree on the left. */
-export const kidsOf = (id: string, all: Session[]) => all.filter((x) => x.parent === id && !x.archived && !x.branch).sort((a, b) => a.createdAt - b.createdAt);
+/** The children shown here: every live one except a full copy (/branch), which stands on its own, and the voice calls
+ *  started from this session (their own sessions, linked by `voiceFrom`). Oldest first, as in the tree on the left. */
+export const kidsOf = (id: string, all: Session[]) => all.filter((x) => ((x.parent === id && !x.branch) || x.voiceFrom === id) && !x.archived).sort((a, b) => a.createdAt - b.createdAt);
 /** The ones that run or wait for Alex: the count on the switch and the dot on the header button. */
 export const busyOf = (kids: Session[]) => kids.filter((k) => ["need", "run"].includes(ownKind(k).k)).length;
 
 const WORD: Record<Session["state"], string> = { idle: "bereit", running: "läuft", waiting: "wartet auf dich", replied: "hat geantwortet", done: "fertig", failed: "hängt fest" };
-const runner = (s: Session) => (s.harness.startsWith("t3") ? "T3" : "Hermes");
+const runner = (s: Session) => (s.harness.startsWith("t3") ? "T3" : s.voiceFrom ? "Sprachgespräch" : "Hermes");
 
 export function UnterSessions({ kids, onSession, onBtw }: { kids: Session[]; onSession: (id: string) => void; onBtw: (id: string) => void }) {
   // The one that needs Alex or runs comes first into view, else the newest.

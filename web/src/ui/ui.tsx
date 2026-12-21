@@ -539,8 +539,9 @@ export function Composer({
   tool?: ReactNode;
   /** Pickers in the toolbar's left group, after attach (the project). They shrink first (ellipsis, then icon only). */
   lead?: ReactNode;
-  /** GPT Live from this composer: what Alex says goes to Jeff through `ask` (lib/gptlive.ts). */
-  live?: { ask: (text: string) => Promise<string>; session?: string | null; context?: string };
+  /** GPT Live from this composer: what Alex says goes to Jeff through `ask` (lib/gptlive.ts); `origin` the session
+   *  open beside it, whose context the call gets. */
+  live?: Parameters<typeof startLive>[0];
   /** Slash commands of the session's harness: `/` at the start opens a menu over the field. Leave it out
    *  where there are none (Buzz, mail, WhatsApp, T3 without commands). */
   commands?: SlashCommand[] | null;

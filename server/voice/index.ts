@@ -9,6 +9,8 @@ import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
 import { HttpError, route } from "../core/http.ts";
+import { originInfo, voiceEnded } from "../sessions/index.ts";
+import { originContext } from "../../web/src/lib/voiceOrigin.ts";
 
 const run = (cmd: string, args: string[]) => promisify(execFile)(cmd, args, { timeout: 300_000, maxBuffer: 16 << 20 });
 
@@ -48,7 +50,7 @@ async function openaiError(r: Response) {
   return new HttpError(502, `OpenAI: ${d.error?.message ?? `HTTP ${r.status}`}`);
 }
 
-const LIVE_INSTRUCTIONS = `Du bist die Stimme von Jeff, dem persönlichen Assistenten von Alex. Du sprichst mit Alex in Echtzeit.
+export const LIVE_BASE = `Du bist die Stimme von Jeff, dem persönlichen Assistenten von Alex. Du sprichst mit Alex in Echtzeit.
 - Sprich in der Sprache, in der Alex spricht (meist Deutsch), kurz, warm und natürlich, wie ein guter Kollege am Telefon.
 - Du duzt Alex immer (du, dich, dir, dein), von der Begrüßung an, nie „Sie“ oder „Ihnen“. Auf Englisch sprichst du genauso locker. Das gilt auch, wenn du Jeffs Rückmeldungen wiedergibst: Steht dort „Sie“, sagst du „du“.
 - Du selbst weißt nichts über Alex' Arbeit, Projekte, Mails, Termine, Dateien oder Code. Für alles, was Wissen über Alex, eine Aktion oder Nachdenken braucht, delegierst du an Jeff (das Backend) und gibst dann Jeffs Antwort mündlich wieder.
@@ -57,6 +59,18 @@ const LIVE_INSTRUCTIONS = `Du bist die Stimme von Jeff, dem persönlichen Assist
 - Auch das Steuern der Jeff-App delegierst du an Jeff, er hat Werkzeuge dafür: Sessions suchen, Status lesen, einem Projekt zuordnen, in einen anderen Bereich verschieben, umbenennen, archivieren, erledigen, wieder öffnen, stoppen, als gesehen markieren, Sessions starten; Projekte auflisten, anlegen, abschließen, wieder öffnen; Termine lesen; Erinnerungen setzen. Gib den Auftrag mit allen Namen so weiter, wie Alex sie sagt.
 - Nach so einer Aktion bestätigst du in einem kurzen Satz, was Jeff getan hat. Passt ein Name auf mehrere Sessions oder Projekte, frag Alex, welche gemeint ist.
 - Wenn Jeff etwas fragt oder eine Entscheidung braucht, stelle Alex genau diese Frage.`;
+
+/** Started from a session: the voice model knows it from the start and answers "worum geht es" itself. */
+export const ORIGIN_RULES = `
+Du wurdest aus einer bestimmten Session in der Jeff-App gestartet. Ihren Kontext findest du unten unter „Ursprungs-Session“.
+- Fragt Alex, worum es hier geht, was zuletzt passiert ist oder was offen ist, antworte direkt aus diesem Kontext, ohne an Jeff zu delegieren.
+- Für alles, was darüber hinausgeht (Nachrichten lesen, etwas tun, nachsehen), delegierst du wie immer an Jeff. Jeff kennt diese Session ebenfalls; sag ihm, was Alex will, mit den Namen, die Alex nennt.`;
+
+/** The instructions for a call: the base, the page's one-liner, and the origin's context when there is one. */
+export function liveInstructions(o: { context?: string | null; origin?: string | null }) {
+  const extra = o.context?.trim() ? `\n\nGerade offen: ${o.context.trim().slice(0, 400)}` : "";
+  return LIVE_BASE + extra + (o.origin ? `\n${ORIGIN_RULES}\n\nUrsprungs-Session:\n${o.origin}` : "");
+}
 
 export function voiceRoutes() {
   /** Dictation: raw audio in (webm/ogg/mp4/wav), text out. Transcribed here on mini1 with whisper.cpp,
@@ -75,14 +89,17 @@ export function voiceRoutes() {
     const b = await req.body();
     const sdp = String(b?.sdp ?? "");
     if (!sdp.startsWith("v=")) throw new HttpError(400, "sdp fehlt");
-    const extra = typeof b?.context === "string" && b.context.trim() ? `\n\nGerade offen: ${b.context.trim().slice(0, 400)}` : "";
+    // Started from a session (its id): its compact context goes into the instructions and back to the page, which
+    // hands the same block to Jeff with the first question. Without one (or when it cannot be read) as before.
+    const info = typeof b?.origin === "string" && b.origin ? await originInfo(b.origin).catch(() => null) : null;
+    const origin = info ? originContext(info) : null;
     const r = await fetch(`${API}/live/sessions`, {
       method: "POST",
       headers: { Authorization: `Bearer ${k}`, "Content-Type": "application/json" },
       body: JSON.stringify({
         session: {
           model: LIVE_MODEL,
-          instructions: LIVE_INSTRUCTIONS + extra,
+          instructions: liveInstructions({ context: typeof b?.context === "string" ? b.context : null, origin }),
           delegation: { type: "client", acknowledgement_delay_ms: 800 },
           audio: { output: { voice: typeof b?.voice === "string" ? b.voice : "marin" } },
         },
@@ -93,7 +110,13 @@ export function voiceRoutes() {
     if (!r.ok) throw await openaiError(r);
     const d = (await r.json()) as { session?: { id?: string }; transport?: { sdp?: string } };
     if (!d.transport?.sdp) throw new HttpError(502, "OpenAI hat keine Verbindung zurückgegeben.");
-    return { id: d.session?.id ?? null, sdp: d.transport.sdp };
+    return { id: d.session?.id ?? null, sdp: d.transport.sdp, origin: info && origin ? { id: info.id, title: info.title, context: origin } : null };
+  });
+
+  /** A call started from a session ended: that session gets a quiet note with the call's session (once). */
+  route("POST", "/api/voice/ended", async (req) => {
+    const b = await req.body();
+    return typeof b?.session === "string" ? voiceEnded(b.session) : { ok: false };
   });
 
   route("GET", "/api/voice/status", () => ({ ready: !!(process.env.JEFF_OPENAI_KEY ?? "").trim(), model: LIVE_MODEL }));

@@ -17,6 +17,9 @@ import type { AreaLook } from "../areas.ts";
 import { fileRef, fresh, upload } from "../../lib/attach.ts";
 import { askAndWait, useCommands, type Attachment } from "../../lib/hermes.ts";
 import { startSession } from "../data.ts";
+import { post } from "../../lib/api.ts";
+import type { LiveOrigin } from "../../lib/gptlive.ts";
+import { withOrigin } from "../../lib/voiceOrigin.ts";
 import { info } from "../eingang/store.ts";
 import { type IconName, Button, Composer, Dot, Field, Icon, IconButton, Logo, Menu, MenuItem, RowMark, StatusLabel, Swatch, Toast, cx } from "../ui.tsx";
 import { activeOf, btwTitle, byActivity, lastActive } from "../../lib/sessionOrder.ts";
@@ -457,7 +460,7 @@ export function Bereich({ area, areas, sessions, agent, fromEingang, onSession, 
 /** The start composer (a new session in the Bereich or its project): Hermes or T3, project pill, slash commands,
  *  files, GPT Live on Jeff's page. On the Bereich page and under the session tree beside an open session
  *  (index.tsx); it sits as the last child of its .rd-pad. */
-export function StartComposer({ area, areas, sessions, agent, project, onSession, narrow }: { area: AreaLook; areas: AreaLook[]; sessions: Session[]; agent: string; project?: string | null; onSession: (id: string) => void; narrow?: boolean }) {
+export function StartComposer({ area, areas, sessions, agent, project, onSession, narrow, origin }: { area: AreaLook; areas: AreaLook[]; sessions: Session[]; agent: string; project?: string | null; onSession: (id: string) => void; narrow?: boolean; /** The session open beside it: a voice call started here knows it. */ origin?: string | null }) {
   const overview = area.id === "";
   const [text, setText] = useState("");
   const pj = useProjects(area.id);
@@ -489,10 +492,23 @@ export function StartComposer({ area, areas, sessions, agent, project, onSession
     }
   };
   useEffect(() => setT3(null), [area.id]);
-  // GPT Live only on Jeff's own page, always into his main session: the one the first call started
-  // (remembered on this Mac) as long as it is still there, else a new one.
+  // GPT Live on Jeff's own page, into his main session: the one the first call started (remembered on this Mac) as
+  // long as it is still there, else a new one. Started while a session is open (Alex, 21 Dec): the call is its own
+  // new session, linked to that one (voiceFrom) and in its Bereich and project; its first message carries the
+  // origin's context (lib/voiceOrigin.ts), so Jeff knows at once what "hier" means.
   const liveSes = useRef<Session | null>(null);
-  const liveAsk = async (t: string) => {
+  const callSes = useRef<Session | null>(null);
+  const liveAsk = async (t: string, from: LiveOrigin | null) => {
+    if (from) {
+      const c = callSes.current;
+      if (c) return c.harness === "hermes" ? askAndWait(c.native, t) : askSession(c.id, t);
+      const o = sessions.find((x) => x.id === from.id);
+      const t0 = Date.now();
+      const r = await startSession({ title: `Gespräch zu „${from.title.length > 60 ? from.title.slice(0, 60).replace(/\s+\S*$/, "") + " …" : from.title}“`, titleSource: "derived", area: o?.area ?? null, project: o?.project ?? null, prompt: withOrigin(t, from.context), voiceFrom: from.id });
+      callSes.current = r as unknown as Session;
+      onSession(r.id);
+      return waitAnswer(r.id, t0);
+    }
     const kept = localStorage.getItem("jeff.live.session");
     const s = liveSes.current ?? sessions.find((x) => x.id === kept && x.state !== "failed") ?? null;
     if (s) {
@@ -505,6 +521,12 @@ export function StartComposer({ area, areas, sessions, agent, project, onSession
     localStorage.setItem("jeff.live.session", r.id);
     onSession(r.id);
     return waitAnswer(r.id, t0);
+  };
+  // The call is over: its origin gets a quiet note with the call's session (server/voice /api/voice/ended).
+  const liveEnd = () => {
+    const c = callSes.current;
+    callSes.current = null;
+    if (c) void post("/api/voice/ended", { session: c.id }).catch(() => {});
   };
   const start = async (raw: string) => {
     let t = raw;
@@ -556,7 +578,7 @@ export function StartComposer({ area, areas, sessions, agent, project, onSession
           stack
           onSend={(t) => void start(t)}
           commands={t3 ? null : startCommands}
-          live={overview ? { ask: liveAsk, context: "Jeffs Hauptsession" } : undefined}
+          live={origin ? { ask: liveAsk, origin, onEnd: liveEnd } : overview ? { ask: liveAsk, context: "Jeffs Hauptsession" } : undefined}
           attach={() => fileIn.current?.click()}
           onFiles={addFiles}
           canSend={atts.length > 0 && !uploading.length}

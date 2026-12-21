@@ -549,7 +549,7 @@ function Frame({ ws }: { ws: JeffConfig }) {
         <SessionTree all={sessions} areas={areas} scope={a.id || null} open={paneId} onOpen={openInTree} onMenu={(e, s) => treeMenu.show(e, sessionMenu(s, { areas: [jeffArea, ...areas], onOpen: () => openInTree(s.id) }))} onNew={(a, p) => setView(`bereich:${a}${p ? `/${encodeURIComponent(p)}` : ""}` as View)} tip={activeTip} />
       </div>
       {treeMenu.node}
-      <StartComposer key={a.id} area={a} areas={[jeffArea, ...areas]} sessions={sessions} agent={ws.agent.name} project={projectFilter} onSession={(id) => setView(`${base}|${id}` as View)} narrow />
+      <StartComposer key={a.id} area={a} areas={[jeffArea, ...areas]} sessions={sessions} agent={ws.agent.name} project={projectFilter} onSession={(id) => setView(`${base}|${id}` as View)} narrow origin={paneId} />
     </div>
   );
   // Beside Jeff and a Bereich (no session open): the context column. With a session open, the session has its own.

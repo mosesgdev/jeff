@@ -13,6 +13,7 @@
 //   GET  /sessions/repos      the git repositories under ~/projects (the repo picker)
 //   POST /sessions/upload?name  raw bytes of a file attached in Jeff -> { path } under ~/.t3/userdata/attachments/jeff
 //   GET  /sessions/digest?id  what an Eingang card says: T3's last words and its open question with choices
+//                             (&turns=1: also its last turns, for a voice call started from the thread)
 //   GET  /sessions/file?path  a file a thread shows (T3 attachments, screenshots, documents for the viewer)
 //
 // A thread it started that fails on team-immo's rate limit is moved to team-make and resumed once (agent/fallback.ts).
@@ -283,7 +284,7 @@ function mediaFile(path: string): { file: string; type: string; size: number } |
 }
 
 /** One look at a thread's transcript: its last words and the question it waits on (snapshot, then off). */
-function digest(native: string): Promise<{ first: string | null; last: string | null; ask: { id?: string; question: string; options: { label: string; description?: string }[]; multi?: boolean } | null; asks: number; secret: { label: string; reason: string } | null }> {
+function digest(native: string, withTurns = false): Promise<{ turns?: { role: "user" | "assistant"; text: string }[]; first: string | null; last: string | null; ask: { id?: string; question: string; options: { label: string; description?: string }[]; multi?: boolean } | null; asks: number; secret: { label: string; reason: string } | null }> {
   return new Promise((ok) => {
     let off: (() => void) | null = null;
     const done = (v: Awaited<ReturnType<typeof digest>>) => (clearTimeout(t), off?.(), ok(v));
@@ -296,7 +297,9 @@ function digest(native: string): Promise<{ first: string | null; last: string | 
       const p = q?.prompts?.[0] ?? (q ? { question: q.questions[0] ?? "", options: [] } : null);
       const sec = [...items].reverse().find((x): x is Extract<SessionItem, { kind: "secret" }> => x.kind === "secret" && x.status === "pending");
       const first = items.find((x): x is Extract<SessionItem, { kind: "user" | "assistant" | "thinking" }> => x.kind === "user" && !!x.text.trim());
-      queueMicrotask(() => done({ first: first?.text.trim().slice(0, 300) ?? null, last: last?.text.trim().slice(0, 2000) ?? null, ask: p, asks: q?.prompts?.length ?? q?.questions.length ?? 0, secret: sec ? { label: sec.label, reason: sec.reason.slice(0, 300) } : null }));
+      // The last turns, shortened (a voice call started from this thread gets them as context).
+      const turns = !withTurns ? undefined : items.filter((x): x is Extract<SessionItem, { kind: "user" | "assistant" | "thinking" }> => (x.kind === "user" || x.kind === "assistant") && !!x.text.trim()).slice(-20).map((x) => ({ role: x.kind as "user" | "assistant", text: x.text.trim().slice(0, 1500) }));
+      queueMicrotask(() => done({ turns, first: first?.text.trim().slice(0, 300) ?? null, last: last?.text.trim().slice(0, 2000) ?? null, ask: p, asks: q?.prompts?.length ?? q?.questions.length ?? 0, secret: sec ? { label: sec.label, reason: sec.reason.slice(0, 300) } : null }));
     });
   });
 }
@@ -349,7 +352,7 @@ const server = createServer(async (req, res) => {
     if (req.method === "GET" && url.pathname === "/sessions/digest") {
       const id = url.searchParams.get("id") ?? "";
       if (splitId(id)[0] !== "t3") return reply(404, { error: "Session nicht gefunden" });
-      return reply(200, await digest(splitId(id)[1]));
+      return reply(200, await digest(splitId(id)[1], url.searchParams.get("turns") === "1"));
     }
     if (req.method === "GET" && url.pathname === "/sessions/file") {
       const m = mediaFile(url.searchParams.get("path") ?? "");

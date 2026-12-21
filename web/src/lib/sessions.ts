@@ -50,6 +50,8 @@ export type Session = {
   project?: string | null;
   /** The meeting it was started from. */
   meeting?: string | null;
+  /** A voice call started while this session was open: the session it was started from (a link, never reports). */
+  voiceFrom?: string | null;
   /** Messages Alex spoke, and "Als Gespräch speichern" (true/false; missing = by voice). server/meetings/talk.ts */
   voice?: number;
   conversation?: boolean | null;
@@ -112,8 +114,8 @@ export function useSessions() {
 
 /** titleSource: "user" for a title Alex typed (kept for good), "derived" for a placeholder from the prompt
  *  (the server names the session with a model). Without it the server tells by whether it is the prompt's start. */
-export const startSession = (s: { project?: string | null; meeting?: string | null; area: string | null; title: string; titleSource?: "derived" | "user"; prompt: string; item?: string | null; harness?: string; scratch?: boolean; thread?: { community: string; channel: string; root: string } | null }) =>
-  post<Session>("/api/sessions/start", { ...s, ...(spoken(s.prompt) ? { voice: true } : {}) }).then((x) => {
+export const startSession = (s: { project?: string | null; meeting?: string | null; area: string | null; title: string; titleSource?: "derived" | "user"; prompt: string; item?: string | null; harness?: string; scratch?: boolean; thread?: { community: string; channel: string; root: string } | null; voiceFrom?: string | null }) =>
+  post<Session>("/api/sessions/start", { ...s, ...(spoken(s.prompt.split(/\n+--- Attached Context ---/)[0]) ? { voice: true } : {}) }).then((x) => {
     // Opened right after: the first message and Jeff working show at once, not an empty transcript (a slash
     // command's answer is a note, no message of Alex's).
     if (x.harness === "hermes" && x.state === "running" && !isSlash(s.prompt.trim())) seedChat(x.native, s.prompt, x.profile);

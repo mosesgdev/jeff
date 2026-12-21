@@ -43,11 +43,16 @@ function say(who: LiveLine["who"], delta: string) {
   put({ lines: lines.slice(-30) });
 }
 
+/** The session a call was started from, as the server read it: its compact context (lib/voiceOrigin.ts). */
+export type LiveOrigin = { id: string; title: string; context: string };
+
 /**
  * Starts a conversation. `ask` gets what Alex said since the last hand-off and resolves with Jeff's answer;
- * `session` names the Hermes session it goes to (shown in the panel).
+ * `session` names the Hermes session it goes to (shown in the panel). `origin`: the session open when Alex
+ * started the call; the voice model gets its context, and `ask` gets it too (for Jeff's first message).
+ * `onEnd` runs once when the call is over.
  */
-export async function startLive(opts: { ask: (text: string) => Promise<string>; session?: string | null; context?: string }) {
+export async function startLive(opts: { ask: (text: string, origin: LiveOrigin | null) => Promise<string>; session?: string | null; context?: string; origin?: string | null; onEnd?: () => void }) {
   stopLive();
   put({ phase: "connecting", lines: [], error: null, session: opts.session ?? null });
   const pc = new RTCPeerConnection();
@@ -55,9 +60,13 @@ export async function startLive(opts: { ask: (text: string) => Promise<string>; 
   audio.autoplay = true;
   let mic: MediaStream | null = null;
   let closed = false;
+  let origin: LiveOrigin | null = null;
   const stop = () => {
     if (closed) return;
     closed = true;
+    try {
+      opts.onEnd?.();
+    } catch {}
     try {
       dc.readyState === "open" && dc.send(JSON.stringify({ type: "session.close", event_id: "close" }));
     } catch {}
@@ -94,7 +103,7 @@ export async function startLive(opts: { ask: (text: string) => Promise<string>; 
         noteSpoken(text);
         put({ phase: "asking" });
         opts
-          .ask(text)
+          .ask(text, origin)
           .then((answer) => answer, (err: Error) => `Das hat nicht geklappt: ${err.message}`)
           .then((answer) => {
             if (closed) return;
@@ -127,8 +136,9 @@ export async function startLive(opts: { ask: (text: string) => Promise<string>; 
     pc.addEventListener("icegatheringstatechange", () => pc.iceGatheringState === "complete" && (clearTimeout(t), ok()));
   });
   try {
-    const r = await post<{ sdp: string }>("/api/voice/live", { sdp: pc.localDescription!.sdp, context: opts.context });
+    const r = await post<{ sdp: string; origin?: LiveOrigin | null }>("/api/voice/live", { sdp: pc.localDescription!.sdp, context: opts.context, ...(opts.origin ? { origin: opts.origin } : {}) });
     if (closed) return;
+    origin = r.origin ?? null;
     await pc.setRemoteDescription({ type: "answer", sdp: r.sdp });
   } catch (e) {
     return fail((e as Error).message);

@@ -36,6 +36,8 @@ struct Session: Decodable, Identifiable, Hashable, Sendable {
   var side: Bool? = nil
   /// A full copy made with /branch: a session of its own; `parent` only says where it came from.
   var branch: Bool? = nil
+  /// A voice call started while another session was open: that session (a link; shown under its Unter-Sessions).
+  var voiceFrom: String? = nil
   /// /btw: the question it started with (the sheet shows the side question from there).
   var forkQuestion: String? = nil
   /// The project inside its Bereich (the folder's name, server/projects); nil = "Ohne Projekt".

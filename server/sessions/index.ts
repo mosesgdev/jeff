@@ -25,7 +25,8 @@ import { join } from "node:path";
 import { cleanLine } from "./preview.ts";
 import { storedMessages, storedRaw } from "../hermes/rest.ts";
 import { gatewayClient } from "../hermes/client.ts";
-import { notesOf, withNotes } from "../hermes/commands.ts";
+import { addNote, notesOf, withNotes } from "../hermes/commands.ts";
+import type { OriginInfo, OriginTurn } from "../../web/src/lib/voiceOrigin.ts";
 import { openerFor } from "../hermes/openers.ts";
 import { isSlash } from "../../web/src/lib/slash.ts";
 import { stripNote } from "../hermes/note.ts";
@@ -599,6 +600,52 @@ export function markVoice(id: string) {
   return file.value.sessions[id];
 }
 
+/* ---------- Voice from a session ----------
+ * A GPT-Live call Alex starts while a session is open gets that session's compact context (server/voice, the
+ * builder in web/src/lib/voiceOrigin.ts). The call's own session stays independent: `voiceFrom` only links it to
+ * where it started (shown under that session's Unter-Sessions), and when the call ends that session gets a quiet
+ * note (Hermes) with the call's last word. Nothing is sent to the origin's agent. */
+export async function originInfo(id: string): Promise<OriginInfo | null> {
+  const s = file.value.sessions[id];
+  const h = s && harnesses.get(s.harness);
+  if (!s || !h) return null;
+  const t3 = h instanceof T3Harness;
+  let turns: OriginTurn[] = [];
+  try {
+    const read = (h as Partial<HermesHarness>).messages;
+    const got = t3 ? await withTimeout(h.turns(s.native), 8_000) : read ? await withTimeout(read.call(h, s.native, s.profile), 8_000) : [];
+    turns = (got ?? []).filter((m) => m.role === "user" || m.role === "assistant").map((m) => ({ role: m.role, text: m.role === "user" ? userTurn(m.text).text : m.text }));
+  } catch (e) {
+    console.warn(`[voice] origin ${id}: ${(e as Error).message}`);
+  }
+  // Nothing readable (an older T3 agent, the harness away): its last answer from the registry.
+  const last = (s as { lastAnswer?: string }).lastAnswer ?? s.answer ?? s.preview;
+  if (!turns.length && last) turns = [{ role: "assistant", text: last }];
+  const area = s.area ? (config().areas.find((a) => a.id === s.area)?.label ?? s.area) : null;
+  const kind = s.state === "waiting" ? (h.waitingFor?.(s.native) ?? (s.ask ? "question" : null)) : null;
+  const waiting = s.state !== "waiting" ? null : { kind: kind === "approval" ? ("approval" as const) : ("question" as const), text: s.ask?.question ?? s.preview ?? "eine Rückfrage", options: s.ask?.options.map((o) => o.label) ?? [] };
+  return { id: s.id, title: s.title, area, project: projectOf(s.area, s.project)?.name ?? s.project ?? null, harness: t3 ? "T3 Code" : "Hermes", state: s.state, waiting, note: s.note ?? null, turns };
+}
+const withTimeout = <T,>(p: Promise<T>, ms: number) => Promise.race([p, new Promise<T>((_, no) => setTimeout(() => no(new Error("zu langsam")), ms).unref?.())]);
+
+/** The call ended: its origin hears of it once, as a quiet note in its transcript (Hermes; never sent to the agent). */
+const voiceNoted = new Set<string>();
+export async function voiceEnded(id: string) {
+  const v = file.value.sessions[id];
+  const o = v?.voiceFrom ? file.value.sessions[v.voiceFrom] : undefined;
+  if (!v || !o || voiceNoted.has(id)) return { ok: false };
+  voiceNoted.add(id);
+  const h = harnesses.get(o.harness);
+  const word = oneLine(v.preview ?? "", 300);
+  const read = (h as Partial<HermesHarness> | undefined)?.messages;
+  if (o.harness === "hermes" && h && read) {
+    const turns = (await read.call(h, o.native, o.profile).catch(() => [])).filter((m) => m.role === "user").length;
+    addNote(o.native, { text: `Sprachgespräch dazu: „${v.title}“${word ? ` · ${word}` : ""}`, cmd: "Voice", turns });
+  }
+  publish({ t: "session.changed", session: o });
+  return { ok: true };
+}
+
 /** "Als Gespräch speichern": true shows the session as a conversation in Meetings, false never, null by voice. */
 export function setConversation(id: string, on: boolean | null) {
   const { s } = byId(id);
@@ -611,6 +658,7 @@ export async function startSession(req: StartRequest & { harness?: string; scrat
   req = { ...req, titleSource: titleSourceOf(req.title, req.prompt, req.titleSource) };
   if (req.area && !config().areas.some((a) => a.id === req.area)) throw new HttpError(400, `unknown Bereich ${req.area}`);
   if (req.parent && !file.value.sessions[req.parent]) throw new HttpError(404, "unknown parent session");
+  if (req.voiceFrom && !file.value.sessions[req.voiceFrom]) req = { ...req, voiceFrom: null };
   // A child works in its parent's project unless it names its own.
   if (req.parent && req.project === undefined) req = { ...req, project: file.value.sessions[req.parent].project ?? null };
   if (req.project && !projectOf(req.area, req.project)) throw new HttpError(400, "Dieses Projekt gibt es in dem Bereich nicht.");
@@ -620,7 +668,7 @@ export async function startSession(req: StartRequest & { harness?: string; scrat
   const now = Date.now();
   // A pure command as the first message (/usage) started no turn: the session waits for Alex, its answer is a note.
   const idle = !!slash && slash.kind !== "send";
-  file.update((v) => (v.sessions[id] = { id, harness: harness.id, native, area: req.area, title: req.title, titleSource: req.titleSource, state: idle ? "replied" : "running", ...(idle && slash.kind === "note" ? { preview: oneLine(slash.text, 160) } : {}), stateAt: now, item: req.item ?? null, buzz: null, profile, parent: req.parent ?? null, project: req.project ?? null, meeting: req.meeting ?? null, createdAt: now, updatedAt: now }));
+  file.update((v) => (v.sessions[id] = { id, harness: harness.id, native, area: req.area, title: req.title, titleSource: req.titleSource, state: idle ? "replied" : "running", ...(idle && slash.kind === "note" ? { preview: oneLine(slash.text, 160) } : {}), stateAt: now, item: req.item ?? null, buzz: null, profile, parent: req.parent ?? null, project: req.project ?? null, meeting: req.meeting ?? null, ...(req.voiceFrom ? { voiceFrom: req.voiceFrom } : {}), createdAt: now, updatedAt: now }));
   publish({ t: "session.changed", session: file.value.sessions[id] });
   // A placeholder title (the prompt's first words): Hermes names its own sessions (server/sessions/hermes.ts);
   // any other harness gets a short one from Hermes' title model, once.
@@ -810,7 +858,7 @@ export function sessionRoutes() {
     const harness = files.length ? "hermes" : b.harness;
     // Typed in a composer: a slash command is run, not sent as text (Hermes only; T3 has no commands).
     const slash = !files.length && (!harness || harness === "hermes") && isSlash(prompt.trim());
-    const started = await startSession({ area: b.area ?? null, title: need(b.title, "title"), prompt, files, slash, item: b.item ?? null, titleSource: b.titleSource, harness, scratch: b.scratch === true && !b.area, thread: threadOf(b.thread), project: typeof b.project === "string" && b.project ? b.project : null, meeting: typeof b.meeting === "string" && /^[\w-]{1,80}$/.test(b.meeting) ? b.meeting : null });
+    const started = await startSession({ area: b.area ?? null, title: need(b.title, "title"), prompt, files, slash, item: b.item ?? null, titleSource: b.titleSource, harness, scratch: b.scratch === true && !b.area, thread: threadOf(b.thread), project: typeof b.project === "string" && b.project ? b.project : null, meeting: typeof b.meeting === "string" && /^[\w-]{1,80}$/.test(b.meeting) ? b.meeting : null, voiceFrom: typeof b.voiceFrom === "string" && b.voiceFrom ? b.voiceFrom : null });
     // Spoken (GPT Live, dictation): the phone says so here; the page marks it through /api/sessions/voice.
     return b.voice === true ? (markVoice(started.id) ?? started) : started;
   });

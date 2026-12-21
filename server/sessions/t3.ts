@@ -297,6 +297,13 @@ export class T3Harness implements Harness {
   }
 
   /** The thread's worktree: branch, changed files, PR (from the agent, which runs git and gh there). */
+  /** The thread's last turns (Alex and the agent), for a voice call started from it (server/voice). An agent
+   *  older than this answers none. */
+  async turns(native: string): Promise<{ role: "user" | "assistant"; text: string }[]> {
+    const d = (await this.get(`/digest?id=${encodeURIComponent(native)}&turns=1`)) as { turns?: { role: "user" | "assistant"; text: string }[] };
+    return Array.isArray(d.turns) ? d.turns : [];
+  }
+
   async work(native: string) {
     return this.get(`/work?id=${encodeURIComponent(native)}`);
   }

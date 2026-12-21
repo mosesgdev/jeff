@@ -252,6 +252,13 @@ session (the orchestrator) starts a T3 run (the worker) with the plugin tool `je
   409 with the candidates). Never delete: there is no delete tool. Every answer carries `say`, one short German
   sentence. GPT Live (web and iOS) hands everything to a Hermes session, so it has the same tools; its
   instructions (`server/voice`) tell it to delegate app steering and confirm briefly.
+  Started while a session is open (the start composer beside it), the call knows that session: `/api/voice/live`
+  takes `origin` (its id), builds a compact context (title, Bereich, project, state, open question or approval, the
+  last 14 turns shortened, at most 6000 characters; `web/src/lib/voiceOrigin.ts`) into the voice model's instructions
+  and returns it; the page starts the call's own Hermes session with it as the first message's attached context
+  (hidden in transcripts) and links it with `voiceFrom` (shown under the origin's Unter-Sessions, web and iOS; never
+  reports back). When the call ends, `/api/voice/ended` leaves a quiet note in a Hermes origin. T3 turns come from
+  the T3 agent's `/sessions/digest?turns=1`. Without an origin GPT Live is unchanged.
 - **Eingang:** a child's answers and failures don't make cards (they belong to the orchestrator). A
   decision a child waits for does, because that is Alex's.
 - **UI:** children sit indented under their parent in the Bereich; the session view shows "Gestartet von"
