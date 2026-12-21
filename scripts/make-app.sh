@@ -34,7 +34,27 @@ P="$DEST/Contents/Info.plist"
 /usr/libexec/PlistBuddy -c "Delete :NSUserNotificationAlertStyle" "$P" 2>/dev/null || true
 /usr/libexec/PlistBuddy -c "Add :NSUserNotificationAlertStyle string banner" "$P"
 
-# The bundle changed, so Electron's signature no longer matches: sign it again, ad hoc, for this Mac.
-codesign --force --deep --sign - "$DEST" >/dev/null 2>&1
+# The bundle changed, so Electron's signature no longer matches: sign it again. With a real certificate when one
+# is in the keychain: 1Password's autofill for Mac apps (⌘\, the way Jeff's browser gets 1Password, ARCHITECTURE.md
+# "Browser") refuses an app without a Team ID ("app bundle has no team id"), and a stable signature keeps Keychain
+# and privacy grants across rebuilds. The identity: JEFF_SIGN_IDENTITY, else one of the team in ios/Local.xcconfig
+# (DEVELOPMENT_TEAM; Developer ID before Apple Development before Apple Distribution). None: ad hoc, no 1Password.
+IDENTITY="${JEFF_SIGN_IDENTITY:-}"
+if [ -z "$IDENTITY" ] && [ -f "$ROOT/ios/Local.xcconfig" ]; then
+  TEAM="$(sed -n 's/^DEVELOPMENT_TEAM *= *\([A-Z0-9]*\).*/\1/p' "$ROOT/ios/Local.xcconfig" | head -1)"
+  if [ -n "$TEAM" ]; then
+    IDS="$(security find-identity -v -p codesigning 2>/dev/null | grep "($TEAM)\"" || true)"
+    for KIND in "Developer ID Application" "Apple Development" "Apple Distribution"; do
+      IDENTITY="$(printf '%s\n' "$IDS" | grep "\"$KIND:" | head -1 | awk '{print $2}')"
+      [ -n "$IDENTITY" ] && break
+    done
+  fi
+fi
+if [ -n "$IDENTITY" ] && codesign --force --deep --timestamp=none --sign "$IDENTITY" "$DEST" >/dev/null 2>&1; then
+  echo "signed: $(codesign -dv "$DEST" 2>&1 | sed -n 's/^TeamIdentifier=//p')" >&2
+else
+  echo "signed ad hoc (no certificate): 1Password cannot fill in Jeff's browser" >&2
+  codesign --force --deep --sign - "$DEST" >/dev/null 2>&1
+fi
 touch "$DEST"
 echo "$DEST"
