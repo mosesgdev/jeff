@@ -188,6 +188,21 @@ needs no new port and keeps a human in the loop.
     login over afterwards.
   - *Chrome extensions*: Electron loads unpacked extensions (`session.loadExtension`), but only part
     of the extension API works and there is no Web Store. Extensions are added one by one if needed.
+  - *1Password* (tested 21 Dec 2026, Electron 45.6.1, extension 8.12.50.20 from Dia's profile; Chrome's profile
+    folder is closed to other apps by macOS): **the extension does not work in Electron.** It loads, but its
+    service worker dies at start (`chrome.contextMenus` is missing; `notifications`, `privacy`, `webNavigation`,
+    `downloads` are unknown permissions), and the part it cannot live without, native messaging to the desktop
+    app, is switched off in Electron: `chrome.runtime.connectNative("com.1password.1password")` disconnects at
+    once with "Access to the native messaging host was disabled by the system administrator". Patching the
+    extension would not help; it would need a custom Electron build. **Jeff uses 1Password's autofill for Mac
+    apps instead (Universal Autofill, ⌘\).** Click into the login field of the tab, press ⌘\, pick the item
+    (1Password does not know the tab's URL, so it suggests nothing at first: type e.g. "github"), Enter; it fills
+    user and password. Requirements: 1Password has Accessibility access (it does on the MacBook), and **Jeff (neu)
+    is signed with a real certificate**: 1Password refuses an ad-hoc signed app ("Filling failed: app bundle has
+    no team id" in its log). `scripts/make-app.sh` signs with the team's certificate from the keychain (see the
+    script). The first fill per item asks "1Password can't verify that Jeff (neu) should have access…": "Always
+    Allow" links the item to Jeff. Limits: no inline menu in fields, no toolbar popup, no save-new-login prompt,
+    no passkeys through 1Password; new logins are saved in the 1Password app.
   - *DRM video* (Netflix, Spotify web): needs a Widevine-enabled Electron build (castLabs). Not in the
     first cut.
   - *Chrome sync* (bookmarks, history, passwords from Google): not available; logins live in Jeff's
@@ -311,7 +326,8 @@ Vercel board, iOS/mobile/capture/Tauri apps, the old app frame and sidebar, and 
 
 - **1Password is required.** First try the 1Password extension through `session.loadExtension`. It
   depends on native messaging to the desktop app, which Electron may not support. If it doesn't work,
-  fall back to 1Password's own autofill for Mac apps, and verify it in the Jeff window.
+  fall back to 1Password's own autofill for Mac apps, and verify it in the Jeff window. Outcome (21 Dec): the
+  extension cannot work in Electron; Jeff uses the autofill for Mac apps (⌘\), see "Browser" above.
 - **DRM video (Netflix, Spotify web) is not needed.** Keep the stock Electron build.
 - **Bring cache and logins over from Dia on the MacBook.** Dia is Chromium-based. Import its cookies
   (and with them the logged-in sessions) into `persist:jeff-browser`, once and on Alex's click. The
