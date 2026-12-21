@@ -255,6 +255,7 @@ struct HomeRowView: View {
         // A seen answer stays, quieter than a new one (HomeStatus "gesehen").
         .foregroundStyle(kid ? T.read : kind == .seen ? T.ink2 : T.ink).lineLimit(1)
         .frame(maxWidth: .infinity, alignment: .leading)
+      ServerTag(session: session)
       StatusLabel(session: session, kind: kind, compact: true).frame(width: 16)
       Text(shortTime(Date(timeIntervalSince1970: HomeStatus.activeOf(session) / 1000)))
         .font(.system(size: 12, design: .monospaced)).monospacedDigit().foregroundStyle(T.ink2)
@@ -380,7 +381,7 @@ struct JeffChatView: View {
     }
     .chatHead {
       // The live Jeff (as on Home), in the floating head so it never scrolls; a tap makes him react.
-      ChatHeader(title: session?.title ?? "Jeff", avatar: AnyView(JeffAvatar(size: T.headerAvatar, mode: mode)), avatarRound: false, status: session.map { AnyView(StatusLabel(session: $0, quiet: true)) }) {
+      ChatHeader(title: session?.title ?? "Jeff", avatar: AnyView(JeffAvatar(size: T.headerAvatar, mode: mode)), avatarRound: false, status: session.map { AnyView(StatusLabel(session: $0, quiet: true)) }, session: session) {
         RoundButton(icon: "ellipsis", label: "Gespräche") { actions = true }
       }
     }

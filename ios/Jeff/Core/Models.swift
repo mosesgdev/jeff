@@ -83,6 +83,7 @@ struct Session: Decodable, Identifiable, Hashable, Sendable {
 struct SessionWorker: Decodable, Hashable, Sendable {
   let id: String
   let label: String
+  var startedAt: Double? = nil
   var server: Bool? = nil
   var port: Int? = nil
 }

@@ -408,7 +408,11 @@ const hermesHomes = () => {
 export function pollWorkers(found = classify(workersByParent(hermesHomes()))) {
   running = found;
   for (const s of Object.values(file.value.sessions)) {
-    if (!s.harness.startsWith("hermes") || (s.closedAt && s.state === "done")) continue;
+    if (!s.harness.startsWith("hermes")) continue;
+    // A closed session is polled too, never for its state: a worker that died after it closed would otherwise
+    // stay on its record (and `heldByWorkers` with it) for good. Its live servers still show with their stop.
+    const closed = !!s.closedAt && s.state === "done";
+    if (closed && !s.workers?.length && !s.heldByWorkers && !running.get(s.native)?.length) continue;
     const ws = (running.get(s.native) ?? []).map((w) => ({ id: w.id, label: workerLabel(w.command), startedAt: w.startedAt, ...(w.server ? { server: true, ...(w.port ? { port: w.port } : {}) } : {}) }));
     const busy = ws.some((w) => !("server" in w));
     const before = JSON.stringify(s.workers ?? []);
@@ -417,7 +421,7 @@ export function pollWorkers(found = classify(workersByParent(hermesHomes()))) {
     if (busy && s.state === "replied") (patch.state = "running"), (patch.heldByWorkers = true);
     if (!busy && s.heldByWorkers) {
       patch.heldByWorkers = false;
-      if (s.state === "running") patch.state = "replied";
+      if (s.state === "running" && !closed) patch.state = "replied";
     }
     if (Object.keys(patch).length) update(s.harness, s.native, patch);
   }

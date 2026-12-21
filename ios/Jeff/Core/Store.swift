@@ -485,6 +485,11 @@ final class Store {
     sessions.insert(s, at: 0)
   }
 
+  /// Stops a background worker (the "Server läuft" badge): the web's route; the list follows on the live stream.
+  func stopWorker(_ id: String, _ proc: String) async throws {
+    try await API.post("/api/sessions/\(API.esc(id))/workers/\(API.esc(proc))/stop")
+  }
+
   // Session actions (server/sessions/index.ts). The state comes back on the live stream.
   private func act(_ id: String, _ what: String, _ body: [String: any Sendable] = [:]) async throws {
     try await API.post("/api/sessions/\(API.esc(id))/\(what)", body)

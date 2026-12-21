@@ -751,7 +751,7 @@ struct MeetingView: View {
       NavigationLink(value: s.id) {
         PlainRow(title: s.title, subtitle: sub ?? [store.area(s.area)?.label, s.isT3 ? "T3" : nil].compactMap { $0 }.joined(separator: " · ")) {
           Group { if s.isT3 { T3Logo(size: 22) } else { JeffFace(size: 26) } }
-        } trailing: { StatusLabel(session: s) }
+        } trailing: { HStack(spacing: 8) { ServerTag(session: s); StatusLabel(session: s) } }
       }
       .buttonStyle(.plain)
     } else {

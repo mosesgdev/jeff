@@ -99,6 +99,16 @@ test("a server a session left running never makes it running; it shows as a work
   pollWorkers(new Map());
 });
 
+test("a closed session loses the workers that died after it closed, and its hold, without changing state", () => {
+  const hh = { ...h, id: "hermes-t" };
+  _testSeed(hh as any, { id: "hermes-t~dd", harness: "hermes-t", native: "dd", area: null, title: "t", state: "done", closedAt: now, heldByWorkers: true, workers: [{ id: "proc_x", label: "python3 -I server.py 127.0.0.1 4471", startedAt: now }], stateAt: now, createdAt: now, updatedAt: now });
+  pollWorkers(new Map());
+  assert.deepEqual(get("hermes-t~dd").workers, []);
+  assert.equal(get("hermes-t~dd").heldByWorkers, false);
+  assert.equal(get("hermes-t~dd").state, "done");
+  assert.ok(get("hermes-t~dd").closedAt, "stays closed");
+});
+
 test("a history read that a new turn overtook does not mark the session answered", async () => {
   _testSeed(h as any, { id: "fake~race", harness: "fake", native: "race", area: null, title: "t", state: "replied", preview: "Alte Antwort.", stateAt: now - 60_000, createdAt: now - 120_000, updatedAt: now - 60_000 });
   // Alex writes while the read is in flight: the turn starts, the read still returns Jeff's older answer.

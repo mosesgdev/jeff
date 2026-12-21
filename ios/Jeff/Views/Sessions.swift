@@ -187,7 +187,7 @@ struct SessionRow: View {
       Group { if session.isT3 { T3Logo(size: 22) } else { JeffFace(size: 26) } }
         .accessibilityLabel(session.isT3 ? "T3 Code" : "Jeff")
     } trailing: {
-      StatusLabel(session: session)
+      HStack(spacing: 8) { ServerTag(session: session); StatusLabel(session: session) }
     }
   }
 }
@@ -242,7 +242,7 @@ struct SessionView: View {
     } else if let s = store.sessions.first(where: { $0.id == id }) {
       content(s)
         .chatHead {
-          ChatHeader(title: s.title, subtitle: subtitle(s), avatar: AnyView(face(s)), status: AnyView(StatusLabel(session: s, quiet: true))) {
+          ChatHeader(title: s.title, subtitle: subtitle(s), avatar: AnyView(face(s)), status: AnyView(StatusLabel(session: s, quiet: true)), session: s) {
             RoundButton(icon: "ellipsis", label: "Mehr") { actions = true }
           }
         }
