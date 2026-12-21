@@ -49,6 +49,53 @@ export function capacityLine(c: Capacity, shown: number): { free: string; rest: 
   return { free: `${minutes(c.left)} frei`, rest: `nach 1 h Puffer${rest ? ` · ${rest}` : ""}` };
 }
 
+/* ---------- Jetzt: Alex's own next step, never the work itself ---------- */
+
+export type StepKind = "delegieren" | "schreiben" | "testen" | "entscheiden" | "besprechen";
+export type Step = { kind: StepKind; label: string; min: number };
+/** A personal step takes Alex about this long (the work itself is a session's). */
+export const STEP_MIN = 15;
+
+/** What Alex himself does about a Zusage: hand the building to Jeff, write the message, test, decide or talk it
+ *  through. From the verb of the promise; the label says it in one line. */
+export function stepOf(z: { text: string; to: string[] }): Step {
+  const s = z.text.toLowerCase();
+  const who = firstNames(z.to);
+  const core = z.text.replace(/^(Den|Die|Das|Der) /, "").replace(/\s*\(.*?\)\s*$/, "");
+  const one = (kind: StepKind, label: string): Step => ({ kind, label, min: STEP_MIN });
+  if (/(test|prüf|ausprobier)/.test(s)) return one("testen", `Testen: ${core}`);
+  if (/(entscheid|ansehen|anschauen|freigeb|go geben|abnehm)/.test(s)) return one("entscheiden", `Entscheiden: ${core}`);
+  if (/(schick|senden|send |weitergeb|weiterleit|melden|meldet|nachfrag|erinner|anleitung)/.test(s)) return one("schreiben", `Schreiben an ${who}: ${core}`);
+  if (/(besprech|klären|abstimm|vereinbar)/.test(s)) return one("besprechen", `Besprechen mit ${who}: ${core}`);
+  return one("delegieren", `An Jeff geben: ${core}`);
+}
+
+/** When the free stretch Alex is in ends: the next busy start, else the end of the working day. */
+export function gapEnd(now: number, busy: Span[], end: number): number {
+  const next = busy.filter((b) => b.s > now && b.s < end).sort((a, b) => a.s - b.s)[0];
+  return next ? next.s : end;
+}
+/** Inside a busy stretch now (a meeting runs). */
+export const busyNow = (now: number, busy: Span[]) => busy.some((b) => b.s <= now && b.e > now);
+
+/** After every focus block 15 minutes stay free, and 1 h before the end of the working day (Dreierrunde). */
+export function buffers(now: number, focus: Span[], end: number, daily = BUFFER): Span[] {
+  const after = focus.map((f) => ({ s: f.e, e: f.e + 15 * 60_000 }));
+  const last = { s: Math.max(end - daily, now), e: end };
+  return [...after, ...(last.e > last.s ? [last] : [])].filter((b) => b.e > now);
+}
+
+/** A free hour for a side project's focus time: the first stretch of 60 min from the next quarter hour that keeps
+ *  15 min to the next thing and stays out of the daily buffer. null when nothing fits. */
+export function focusSlot(now: number, busy: Span[], end: number, len = 60 * 60_000, daily = BUFFER): Span | null {
+  const q = 15 * 60_000;
+  for (let s = Math.ceil((now + q) / q) * q; s + len <= end - daily; s += q) {
+    const e = s + len;
+    if (!busy.some((b) => b.s < e + q && b.e > s - q)) return { s, e };
+  }
+  return null;
+}
+
 /** First names, joined: "Niklas und Rafael". */
 export const firstNames = (to: string[]) => {
   const n = [...new Set(to.map((p) => p.trim().split(/\s+/)[0]))];

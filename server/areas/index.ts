@@ -8,7 +8,8 @@ import { HttpError, route } from "../core/http.ts";
 import { publish } from "../core/live.ts";
 import { JsonFile } from "../core/state.ts";
 
-type Look = { label?: string; color?: string; logo?: { ext: string; v: number } };
+/** `focus`: a side project whose focus time Heute protects first every day (Dreierrunde, 21 Dec). */
+type Look = { label?: string; color?: string; logo?: { ext: string; v: number }; focus?: boolean };
 const store = new JsonFile<Record<string, Look>>("areas.json", {});
 
 const TYPES: Record<string, string> = { png: "image/png", jpg: "image/jpeg", webp: "image/webp", svg: "image/svg+xml", gif: "image/gif" };
@@ -34,6 +35,7 @@ export function areasForApp() {
       // An uploaded logo wins; else the config's (a path under web/public), else none: the colour block.
       logo: l.logo ? `/api/areas/${encodeURIComponent(id)}/logo?v=${l.logo.v}` : (logo ?? null),
       customLogo: !!l.logo,
+      focus: !!l.focus,
       buzz: buzz ?? null,
       repo: t3 ? t3.folder.replace(/\/$/, "").split("/").pop()! : null,
     };
@@ -43,10 +45,10 @@ export function areasForApp() {
 const changed = () => (store.flush(), publish({ t: "config.changed" }));
 
 export function areaRoutes() {
-  // Name and colour. null or "" resets a value to the config's.
+  // Name, colour, focus (a side project Heute protects focus time for). null or "" resets a value to the config's.
   route("PATCH", "/api/areas/:id", async (req) => {
     const a = areaById(req.params.id);
-    const b = (await req.body()) as { label?: string | null; color?: string | null };
+    const b = (await req.body()) as { label?: string | null; color?: string | null; focus?: boolean | null };
     if (b.color && !/^#[0-9a-f]{6}$/i.test(b.color)) throw new HttpError(400, "Farbe als #rrggbb.");
     store.update((v) => {
       const l = (v[a.id] ??= {});
@@ -58,6 +60,10 @@ export function areaRoutes() {
       if ("color" in b) {
         if (b.color) l.color = b.color.toLowerCase();
         else delete l.color;
+      }
+      if ("focus" in b) {
+        if (b.focus === true) l.focus = true;
+        else delete l.focus;
       }
       if (!Object.keys(l).length) delete v[a.id];
     });

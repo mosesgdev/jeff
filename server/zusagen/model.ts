@@ -2,6 +2,8 @@
 // ("bis 07.12.", "diese Woche", "Ende Dezember"), which ones come over from the meeting summaries, and which three
 // matter most before a meeting. No I/O here, so the tests drive it directly.
 
+import { stepOf, type StepKind } from "../../web/src/lib/heute.ts";
+
 export type ZusageStatus = "offen" | "erledigt" | "verworfen";
 
 /** One line of a Zusage's history. `by`: who changed it (Alex in the app, Jeff, the import from a meeting). */
@@ -49,14 +51,11 @@ export const IMPORT_DAYS = 14;
 export type Effort = 15 | 45 | 90;
 export const EFFORTS: Effort[] = [15, 45, 90];
 
-/** Jeff's first estimate of Alex's own time, from the verb: passing something on is quick, checking or deciding
- *  takes a while, building or preparing something himself takes long. Alex corrects it with one tap. */
-export function estimate(text: string): Effort {
-  const s = text.toLowerCase();
-  if (/(schick|senden|send |weitergeb|weiterleit|melden|meldet|freischalt|einricht|auf die liste|nachfrag|erinner|link )/.test(s)) return 15;
-  if (/(umsetz|implement|bau|erstell|vorbereit|aktualisier|ausarbeit|aufsetz|schreib|anleitung|optimier|bereinig|abschließ)/.test(s)) return 90;
-  return 45;
-}
+/** Jeff's first estimate of Alex's own time, from Alex's own step (web/src/lib/heute.ts stepOf): writing a message
+ *  or deciding is quick, handing the building to Jeff and accepting it, testing or talking it through takes a while.
+ *  The building itself is a session's time, not Alex's. Alex corrects it with one tap (then it is his). */
+const EFFORT_OF: Record<StepKind, Effort> = { schreiben: 15, entscheiden: 15, delegieren: 45, testen: 45, besprechen: 45 };
+export const estimate = (text: string): Effort => EFFORT_OF[stepOf({ text, to: [] }).kind];
 const DAY = 86_400_000;
 
 const endOfDay = (t: number) => {
@@ -233,7 +232,12 @@ export function setEffort(z: Zusage, effort: Effort, by: ZusageLog["by"], now = 
  *  the check in importFrom (same meeting, same promise in other words) are put aside, the first one stays. */
 export function backfill(store: Store, now = Date.now()): boolean {
   let n = 0;
-  for (const z of store.list) if (!EFFORTS.includes(z.effort)) ((z.effort = estimate(z.text)), (z.effortBy = "jeff"), n++);
+  // Jeff's estimate follows the current rule (Alex's own stay)
+  for (const z of store.list) {
+    if (z.effortBy === "alex" && EFFORTS.includes(z.effort)) continue;
+    const e = estimate(z.text);
+    if (z.effort !== e || z.effortBy !== "jeff") ((z.effort = e), (z.effortBy = "jeff"), n++);
+  }
   for (const [i, z] of store.list.entries()) {
     if (z.status !== "offen") continue;
     const twin = store.list.slice(0, i).find((x) => x.status !== "verworfen" && x.source.meeting === z.source.meeting && samePromise(x.text, z.text));

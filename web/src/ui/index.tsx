@@ -656,11 +656,22 @@ function Frame({ ws }: { ws: JeffConfig }) {
     if (view === "heute")
       return (
         <HeutePage
+          areas={areas}
+          onSession={toSession}
+          onSpeak={() => {
+            // GPT Live runs in the composer on Jeff's page: open it there, it starts once (ui.tsx Composer).
+            try {
+              sessionStorage.setItem("jeff.live.start", "1");
+            } catch {
+              /* no storage: Alex starts it there himself */
+            }
+            setView("jeff");
+          }}
           onWhatsApp={(chat, text) => {
             // Open the chat; its composer takes the text through its own restore event (empty field only). Never sent.
             setWaFocus({ chat, n: Date.now() });
             setView("whatsapp");
-            for (const ms of [300, 900, 2000]) setTimeout(() => window.dispatchEvent(new CustomEvent("jeff-wa-restore", { detail: { id: "heute", place: chat, text } })), ms);
+            if (text) for (const ms of [300, 900, 2000]) setTimeout(() => window.dispatchEvent(new CustomEvent("jeff-wa-restore", { detail: { id: "heute", place: chat, text } })), ms);
           }}
         />
       );

@@ -569,6 +569,18 @@ export function Composer({
   const quotes = quotesFor(useQuotes(), cid);
   const liveNow = useLive();
   const liveHere = !!liveNow && liveOwner === cid;
+  // Heute → "Sprechen" (views/Heute.tsx): the page opens Jeff's page, and the composer there starts GPT Live once.
+  useEffect(() => {
+    if (!live || liveNow) return;
+    let want = false;
+    try {
+      want = sessionStorage.getItem("jeff.live.start") === "1";
+      if (want) sessionStorage.removeItem("jeff.live.start");
+    } catch {
+      /* no storage: nothing to start */
+    }
+    if (want) ((liveOwner = cid), void startLive(live));
+  }, [!!live]);
   const sendRef = useRef(onSend);
   sendRef.current = onSend;
   // The quote popover answers through this composer (quotes first, then the reply).

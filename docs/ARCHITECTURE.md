@@ -353,6 +353,14 @@ session (the orchestrator) starts a T3 run (the worker) with the plugin tool `je
   15/45/90 min, Jeff's estimate from the verb until Alex taps it). An overdue one that does not fit gets a draft to
   agree a new date; "Im Chat öffnen" opens the WhatsApp chat with the text in the field (the chat's restore event).
   Nothing is ever sent by Jeff.
+- Jetzt and the day line (step 3): Jetzt is Alex's own step for the most binding Zusage that fits today
+  (`stepOf`: delegieren / schreiben / testen / entscheiden / besprechen, never the building itself), with one black
+  button (An Jeff geben starts a session and links it to the Zusage; Chat öffnen; Session öffnen), Später (the next
+  one, per device and day) and Sprechen (GPT Live on Jeff's page). Alex's own time per Zusage follows from that step
+  (15 for writing or deciding, 45 for handing over and accepting, testing, talking). The day line runs from now:
+  what is over in one line, events, focus blocks, 15 min after each focus block and 1 h before the end kept free.
+  A Bereich with "Fokuszeit täglich schützen" (Bereich settings, `focus` in data/areas.json) and no focus block today
+  gets a free hour offered; "Schützen" writes it into Google through server/plan.
 
 ## What was left behind
 

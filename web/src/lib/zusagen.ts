@@ -55,7 +55,7 @@ export function useZusagen(): ZusagenView | null {
 }
 
 /** Tick off (or open again): shown at once, the server's answer replaces it. */
-export function setZusage(id: string, patch: { status?: ZusageStatus; due?: number | null; effort?: 15 | 45 | 90 }) {
+export function setZusage(id: string, patch: { status?: ZusageStatus; due?: number | null; effort?: 15 | 45 | 90; sessions?: string[] }) {
   if (view && patch.effort) {
     const e = patch.effort;
     set({ ...view, list: view.list.map((z) => (z.id === id ? { ...z, effort: e, effortBy: "alex" as const } : z)) });

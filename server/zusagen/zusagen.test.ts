@@ -117,19 +117,22 @@ test("progress from linked sessions", () => {
 
 test("Alex's own time: Jeff's first estimate from the verb, Alex's correction logged", () => {
   assert.equal(estimate("Footer-Text mit Feldern im Chat schicken"), 15);
-  assert.equal(estimate("Reviews-Feature (Google-Bewertungen posten) freischalten"), 15);
-  assert.equal(estimate("Das Energieausweis-Feld für die Pflicht ab 2027 umsetzen"), 90);
-  assert.equal(estimate("Navbar ausprobieren und entscheiden, ob sie Standard wird"), 45);
+  assert.equal(estimate("Entscheiden, ob das Website-Mockup als Vorschau kommt"), 15);
+  // building is Jeff's (a session); Alex hands it over and accepts it
+  assert.equal(estimate("Das Energieausweis-Feld für die Pflicht ab 2027 umsetzen"), 45);
+  assert.equal(estimate("Voice Mode mit echtem Anruf testen"), 45);
   const { store } = importFrom(empty(), [meeting()], at(2026, 12, 21));
   const z = store.list[0];
   assert.equal(z.effortBy, "jeff");
   setEffort(z, 15, "alex", at(2026, 12, 21));
   assert.equal(z.effort, 15);
   assert.equal(z.effortBy, "alex");
-  assert.equal(z.log.at(-1)!.what, "Aufwand 90 → 15 Min");
-  const old = { ...empty(), list: [{ ...z, effort: undefined } as unknown as Zusage] };
+  assert.equal(z.log.at(-1)!.what, "Aufwand 45 → 15 Min");
+  // Alex's own estimate stays; one from before (or from an older rule) gets Jeff's current one
+  assert.equal(backfill({ ...empty(), list: [z] }), false);
+  const old = { ...empty(), list: [{ ...z, effort: undefined, effortBy: "jeff" } as unknown as Zusage, { ...z, id: "b", effort: 90, effortBy: "jeff" } as Zusage] };
   assert.equal(backfill(old), true);
-  assert.equal(old.list[0].effort, 90);
+  assert.deepEqual(old.list.map((x) => x.effort), [45, 45]);
 });
 
 test("a summary made again does not bring the same promise twice", () => {

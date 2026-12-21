@@ -29,3 +29,26 @@ test("names and the renegotiation draft: neutral, a concrete day, nothing about 
   assert.equal(d, "Hi Niklas, hi Rafael, „Slideshow-Stand aktualisieren“ habe ich nicht wie zugesagt geschafft. Ich schlage Mittwoch vor. Passt das für euch?");
   assert.match(renegotiation([{ text: "Footer-Text schicken", to: ["Viola Rotter"] }], at(10)), /für dich\?$/);
 });
+
+import { buffers, busyNow, focusSlot, gapEnd, stepOf } from "./heute.ts";
+
+test("Jetzt is Alex's own step, never the building itself", () => {
+  const nr = ["Niklas Kietaibl", "Rafael Kietaibl"];
+  assert.deepEqual(stepOf({ text: "Das Energieausweis-Feld für die Pflicht ab 2027 umsetzen", to: nr }), { kind: "delegieren", label: "An Jeff geben: Energieausweis-Feld für die Pflicht ab 2027 umsetzen", min: 15 });
+  assert.equal(stepOf({ text: "Voice Mode mit echtem Anruf testen („Worum geht es hier?“)", to: ["Jeff"] }).kind, "testen");
+  assert.equal(stepOf({ text: "Entscheiden, ob das Website-Mockup als Vorschau auf Cloudflare Pages kommt", to: ["Jeff"] }).kind, "entscheiden");
+  assert.equal(stepOf({ text: "Footer-Text mit Feldern im Chat schicken", to: ["Viola Rotter"] }).label, "Schreiben an Viola: Footer-Text mit Feldern im Chat schicken");
+  assert.equal(stepOf({ text: "Planung 2027 besprechen, im nächsten Gespräch", to: ["Jeff"] }).kind, "besprechen");
+});
+
+test("the gap now, buffers after focus and at the end of the day, a free hour for side projects", () => {
+  const end = at(19);
+  const busy = [{ s: at(9), e: at(10) }, { s: at(14), e: at(14, 45) }];
+  assert.equal(gapEnd(at(12, 30), busy, end), at(14));
+  assert.equal(gapEnd(at(15), busy, end), end);
+  assert.equal(busyNow(at(9, 30), busy), true);
+  assert.deepEqual(buffers(at(12), [{ s: at(14), e: at(14, 45) }], end), [{ s: at(14, 45), e: at(15) }, { s: at(18), e: at(19) }]);
+  assert.deepEqual(focusSlot(at(12, 30), busy, end), { s: at(12, 45), e: at(13, 45) });
+  assert.deepEqual(focusSlot(at(13), busy, end), { s: at(15), e: at(16) });
+  assert.equal(focusSlot(at(17, 30), busy, end), null);
+});

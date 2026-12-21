@@ -6,7 +6,7 @@
 import { useEffect, useRef, useState } from "react";
 import { send } from "../lib/api.ts";
 import { PALETTE, type AreaLook } from "./areas.ts";
-import { Field, IconButton, LinkButton, Swatch, cx } from "./ui.tsx";
+import { Switch, Field, IconButton, LinkButton, Swatch, cx } from "./ui.tsx";
 
 const ACCEPT = "image/png,image/jpeg,image/webp,image/gif,image/svg+xml";
 const TYPES = /^image\/(png|jpeg|webp|gif|svg\+xml)$/;
@@ -154,6 +154,11 @@ export function BereichSettings({ area, onClose, onLooks }: { area: AreaLook; on
           </label>
         </div>
         <p className="rd-apnote">Die Farbe ist die Kennung des Bereichs: Swatch, Arbeitspunkt und der Ton seiner Seiten.</p>
+      </section>
+
+      <section className="rd-apsec">
+        <Switch on={!!area.focus} onChange={(v) => void run(send("PATCH", url, { focus: v }))} label="Fokuszeit täglich schützen" />
+        <p className="rd-apnote">Für Nebenprojekte: Heute bietet jeden Tag eine freie Stunde an, bevor der Rest verplant wird.</p>
       </section>
 
       {err && (
