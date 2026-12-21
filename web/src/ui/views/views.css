@@ -4598,10 +4598,6 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
     inset: 0;
     z-index: 29;
   }
-  .rd .rd-ses-c.pinned :is(.rd-chat, .rd-scomp) {
-    margin-left: auto;
-    max-width: 560px;
-  }
 }
 @media (max-width: 979px) {
   .rd .rd-ses-row > .rd-pane:not([hidden]):not(.is-full) {
@@ -4630,9 +4626,5 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
     position: absolute;
     inset: 0;
     z-index: 29;
-  }
-  .rd .rd-ses-c.pinned :is(.rd-chat, .rd-scomp) {
-    margin-left: auto;
-    max-width: 560px;
   }
 }
