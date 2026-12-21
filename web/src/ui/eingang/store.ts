@@ -4,6 +4,7 @@
 // is only a fast first paint until the server's copy has loaded.
 // Sending is off in this version: a send is held 8 s (undo), then recorded as "not sent" (see commit()).
 import { decideProposal } from "../../lib/ops.ts";
+import { waApi } from "../../lib/whatsapp.ts";
 import { useSyncExternalStore } from "react";
 import { answerSession, reopenSession, sessionNow } from "../../lib/sessions.ts";
 import { onLive } from "../../lib/live.ts";
@@ -280,6 +281,17 @@ export function commit() {
         patch(it.id, { done: undefined });
         info(`Hat nicht geklappt: ${e?.message ?? e}`);
       });
+  }
+  if (kind === "act" && it.body.k === "decision" && it.body.answer === "wa-send" && it.body.outbox) {
+    const opt = it.body.options[stOf(it.id).opt ?? -1];
+    if (opt?.value === "send" || opt?.value === "drop")
+      waApi.decide(it.body.outbox, opt.value === "send").then(
+        () => opt.value === "send" && info(`Gesendet an ${it.where ?? "WhatsApp"}.`),
+        (e) => {
+          patch(it.id, { done: undefined });
+          info(`Nicht gesendet: ${e?.message ?? e}`, 8000);
+        },
+      );
   }
   // Putting a session's answer away only clears the card (Alex, 07.12.): the session stays open in its
   // Bereich until he closes it there. A newer answer comes back as a new card.

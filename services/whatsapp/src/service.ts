@@ -8,6 +8,7 @@ import type { Config } from "./config.ts";
 import type { MsgRow, Store, ChatRow } from "./db.ts";
 import type { Hub } from "./events.ts";
 import { MediaCache, servedType } from "./media.ts";
+import { kindOf, localFile, type LocalFile } from "./sendfile.ts";
 import type { NameBook } from "./names.ts";
 import { isGroup, normJid } from "./names.ts";
 import { HttpError } from "./types.ts";
@@ -262,10 +263,16 @@ export class Service {
     let sendMedia: SendMedia | undefined;
     let token: string | undefined;
     if (media) {
-      const mimetype = String(media.mimetype || "application/octet-stream");
-      const filename = media.filename ? String(media.filename) : undefined;
+      const given = media.mimetype ? String(media.mimetype) : "";
+      const mimetype = given || "application/octet-stream";
+      const filename = media.filename ? String(media.filename).replace(/[\r\n/\\]+/g, "_").slice(0, 255) : undefined;
       const asDocument = media.asDocument === true || undefined;
-      if (media.file !== undefined) {
+      if (typeof media.path === "string") {
+        // A file on this machine under WA_SEND_DIRS: type from its name unless given; not a picture or video = document.
+        const f = await localFile(media.path, this.cfg.sendDirs);
+        const type = given || f.mimetype;
+        sendMedia = { mimetype: type, filename: filename ?? f.name, asDocument: asDocument ?? (kindOf(type) === "document" || undefined), path: f.path };
+      } else if (media.file !== undefined) {
         token = String(media.file);
         if (!UPLOAD_ID.test(token)) throw new HttpError(400, "media.file: an upload token");
         const u = this.store.upload(token);
@@ -292,6 +299,11 @@ export class Service {
     const sent = await this.backend.send({ chat, text, quoted, mentions: mentions?.length ? mentions : undefined, media: sendMedia });
     if (token) await this.dropUpload(token).catch(() => {});
     return { ok: true, id: sent.id, at: sent.at };
+  }
+
+  /** Name, size, type and how WhatsApp will show a file that /send may send by path (403 outside WA_SEND_DIRS). */
+  fileInfo(path: string): Promise<LocalFile> {
+    return localFile(path, this.cfg.sendDirs);
   }
 
   /** Reaction on a message; "" removes ours (one reaction per person and message). */

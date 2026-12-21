@@ -40,5 +40,56 @@ class SessionSend(unittest.TestCase):
         self.assertNotIn("result", out)
 
 
+class WhatsAppSend(unittest.TestCase):
+    def run_tool(self, fn, args, reply, **kw):
+        calls = []
+
+        def fake(method, path, body=None, timeout=150):
+            calls.append((method, path, body))
+            return reply
+
+        with mock.patch.object(jeff, "_call", fake):
+            out = json.loads(fn(args, **kw))
+        return calls, out
+
+    def test_send_only_prepares_a_card_with_the_calling_session(self):
+        reply = {"id": "abc123", "status": "pending", "say": "Liegt zur Freigabe in Jeff"}
+        calls, out = self.run_tool(jeff.jeff_whatsapp_send, {"chat": "491626863252@s.whatsapp.net", "text": "Hier das Update", "file_path": "/Users/x/.hermes/cache/canngo/CannGo-Update.bat"}, reply, session_id="orch")
+        self.assertEqual(len(calls), 1)
+        method, path, body = calls[0]
+        self.assertEqual((method, path), ("POST", "/api/agent/wa/send"))
+        self.assertEqual(body["caller"], "orch")
+        self.assertEqual(body["chat"], "491626863252@s.whatsapp.net")
+        self.assertEqual(body["text"], "Hier das Update")
+        self.assertEqual(body["file_path"], "/Users/x/.hermes/cache/canngo/CannGo-Update.bat")
+        self.assertNotIn("quoted", body)
+        self.assertEqual(out["status"], "pending")
+
+    def test_tilde_path_is_expanded_and_quote_passed(self):
+        calls, _ = self.run_tool(jeff.jeff_whatsapp_send, {"chat": "Ben", "text": "x", "file_path": "~/.hermes/cache/a.pdf", "quoted": "M1"}, {"id": "1"}, session_id="orch")
+        body = calls[0][2]
+        self.assertTrue(body["file_path"].endswith("/.hermes/cache/a.pdf") and not body["file_path"].startswith("~"))
+        self.assertEqual(body["quoted"], "M1")
+
+    def test_without_session_still_prepares_but_reports_nowhere(self):
+        calls, _ = self.run_tool(jeff.jeff_whatsapp_send, {"chat": "Ben", "text": "x"}, {"id": "1"})
+        self.assertNotIn("caller", calls[0][2])
+
+    def test_status_reads_back_message_id_and_ack(self):
+        reply = {"id": "abc", "status": "sent", "message": {"id": "3EB0X", "type": "document", "filename": "CannGo-Update.bat", "ack": 2}}
+        calls, out = self.run_tool(jeff.jeff_whatsapp_send_status, {"id": "abc"}, reply)
+        self.assertEqual(calls[0][:2], ("GET", "/api/agent/wa/send/abc"))
+        self.assertEqual(out["message"]["id"], "3EB0X")
+
+    def test_registered_and_listed(self):
+        import pathlib
+        manifest = (pathlib.Path(jeff.__file__).parent / "plugin.yaml").read_text()
+        for name in ("jeff_whatsapp_send", "jeff_whatsapp_send_status"):
+            self.assertIn(name, jeff.SCHEMAS)
+            self.assertIn(name, jeff.HANDLERS)
+            self.assertIn(f"  - {name}", manifest)
+        self.assertIn("NEVER sent by this call", jeff.SCHEMAS["jeff_whatsapp_send"]["description"])
+
+
 if __name__ == "__main__":
     unittest.main()

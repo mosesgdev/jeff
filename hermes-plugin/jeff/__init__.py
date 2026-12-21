@@ -2,7 +2,8 @@
 
 The whole Jeff app is steerable from here (chat and GPT Live, which hands its work to a Hermes session):
 sessions (start, find, status, project, Bereich, title, archive, close/reopen/stop/seen; never delete),
-projects (list, create, close, reopen), calendar, reminders, WhatsApp (read). Answers carry `say`: one
+projects (list, create, close, reopen), calendar, reminders, WhatsApp (read; send only as a Freigabe card that
+Alex releases in Jeff). Answers carry `say`: one
 short German sentence that can be spoken as it is.
 
 Every call goes to the Jeff server on this machine with its agent token. The calling session is the
@@ -213,13 +214,42 @@ SCHEMAS = {
     },
     "jeff_whatsapp_chats": {
         "name": "jeff_whatsapp_chats",
-        "description": "Find Alex' WhatsApp chats by name, number or group name (newest first). Read-only; Alex sends from Jeff himself.",
+        "description": "Find Alex' WhatsApp chats by name, number or group name (newest first). Read-only; to send, see jeff_whatsapp_send.",
         "parameters": {"type": "object", "properties": {"query": {"type": "string", "description": "empty = most recent"}, "limit": {"type": "integer"}}},
     },
     "jeff_whatsapp_read": {
         "name": "jeff_whatsapp_read",
         "description": "Read the last messages of one WhatsApp chat (chat id from jeff_whatsapp_chats). Read-only.",
         "parameters": {"type": "object", "properties": {"chat": {"type": "string"}, "limit": {"type": "integer", "description": "default 30"}}, "required": ["chat"]},
+    },
+    "jeff_whatsapp_send": {
+        "name": "jeff_whatsapp_send",
+        "description": (
+            "Prepare a WhatsApp message from Alex' number: text, and optionally a file (document, picture or video) with the "
+            "text as caption. It is NEVER sent by this call: it becomes a Freigabe card in Jeff's Eingang (chat, text and file "
+            "name visible, buttons Senden/Verwerfen), and only Alex' tap on Senden sends it. Use it only when Alex asked for "
+            "this message; never to contact someone on your own. Don't ask Alex to confirm in chat; say it waits in Jeff. "
+            "After his decision the result comes back into THIS session by itself as '[WhatsApp-Freigabe] …' (message id, "
+            "type, file name, delivery status); jeff_whatsapp_send_status reads it too. Files: an absolute path on this "
+            "machine under ~/.hermes/cache/ (copy the file there first); it arrives under its own file name, anything that is "
+            "not a JPEG/PNG/WebP picture or an MP4/MOV video as a document."
+        ),
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "chat": {"type": "string", "description": "chat id from jeff_whatsapp_chats (…@s.whatsapp.net, …@g.us), a phone number with country code, or a unique chat name"},
+                "text": {"type": "string", "description": "the message, or the caption of the file (German unless the chat is in another language)"},
+                "file_path": {"type": "string", "description": "optional: absolute path of the file to send, under ~/.hermes/cache/"},
+                "quoted": {"type": "string", "description": "optional: message id (from jeff_whatsapp_read) to reply to"},
+                "reason": {"type": "string", "description": "optional: one line for Alex on the card, why this goes out (e.g. 'Du hast im Auto darum gebeten')"},
+            },
+            "required": ["chat"],
+        },
+    },
+    "jeff_whatsapp_send_status": {
+        "name": "jeff_whatsapp_send_status",
+        "description": "State of a send prepared with jeff_whatsapp_send: pending (waits for Alex), sending, sent (with message id, type, file name, ack: 1 sent, 2 delivered, 3 read), discarded, failed (with error).",
+        "parameters": {"type": "object", "properties": {"id": {"type": "string", "description": "the id jeff_whatsapp_send returned"}}, "required": ["id"]},
     },
 }
 
@@ -385,6 +415,23 @@ def jeff_whatsapp_read(args: dict, **kwargs) -> str:
     return _out(_call("GET", "/api/agent/wa/messages?" + urllib.parse.urlencode(q), timeout=30))
 
 
+def jeff_whatsapp_send(args: dict, **kwargs) -> str:
+    body = {"chat": str(args.get("chat") or ""), "text": str(args.get("text") or ""), "profile": _profile()}
+    caller = _caller(kwargs)
+    if caller:
+        body["caller"] = caller
+    for k in ("file_path", "quoted", "reason"):
+        if args.get(k):
+            body[k] = str(args[k])
+    if body.get("file_path", "").startswith("~/"):
+        body["file_path"] = str(Path(body["file_path"]).expanduser())
+    return _out(_call("POST", "/api/agent/wa/send", body, timeout=60))
+
+
+def jeff_whatsapp_send_status(args: dict, **kwargs) -> str:
+    return _out(_call("GET", "/api/agent/wa/send/" + urllib.parse.quote(str(args.get("id") or ""), safe=""), timeout=30))
+
+
 HANDLERS = {
     "jeff_areas": jeff_areas,
     "jeff_start_session": jeff_start_session,
@@ -405,6 +452,8 @@ HANDLERS = {
     "jeff_reminder_set": jeff_reminder_set,
     "jeff_whatsapp_chats": jeff_whatsapp_chats,
     "jeff_whatsapp_read": jeff_whatsapp_read,
+    "jeff_whatsapp_send": jeff_whatsapp_send,
+    "jeff_whatsapp_send_status": jeff_whatsapp_send_status,
 }
 
 

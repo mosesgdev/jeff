@@ -186,7 +186,9 @@ struct EinCard: View {
           Label("Braucht dich in der Session", systemImage: "arrow.turn.down.right")
             .font(.system(size: 14, weight: .medium)).foregroundStyle(T.blue)
         }
-        if let a = item.answer, !a.isEmpty {
+        if let o = item.waSend {
+          WaSendBody(item: o)
+        } else if let a = item.answer, !a.isEmpty {
           Clamp(lines: 160) { MarkdownText(text: a) }
         } else if !item.history.isEmpty {
           EinHistory(list: item.history)
@@ -261,7 +263,10 @@ struct EinCard: View {
 
   private var actions: some View {
     HStack(spacing: 8) {
-      if let l = mainLabel {
+      if let o = item.waSend {
+        Button("Senden") { store.decideWa(o, send: true) }.buttonStyle(PillButtonStyle())
+        Button("Verwerfen") { store.decideWa(o, send: false) }.buttonStyle(PillButtonStyle(primary: false))
+      } else if let l = mainLabel {
         Button(action: open) {
           Text(l)
         }
@@ -273,6 +278,31 @@ struct EinCard: View {
       IconAction(icon: "checkmark", label: "Erledigt", run: done)
     }
     .padding(.horizontal, 12).padding(.vertical, 12)
+  }
+}
+
+/// An agent's WhatsApp send on its card: the text exactly as it goes out, the file below it, the agent's reason.
+private struct WaSendBody: View {
+  let item: WaOutItem
+  var body: some View {
+    VStack(alignment: .leading, spacing: 10) {
+      if item.text.isEmpty { Text("Ohne Text.").font(T.body).foregroundStyle(T.ink3) }
+      else { Text(item.text).font(T.body).foregroundStyle(T.ink).textSelection(.enabled) }
+      if let f = item.file {
+        HStack(spacing: 8) {
+          Image(systemName: "doc").font(.system(size: 14, weight: .medium))
+          Text(f.name).font(.system(size: 14, weight: .medium)).lineLimit(1).truncationMode(.middle)
+          Spacer(minLength: 8)
+          Text("\(["image": "Bild", "video": "Video"][f.kind] ?? "Dokument") · \(ByteCountFormatter.string(fromByteCount: Int64(f.size), countStyle: .file))")
+            .font(T.micro).foregroundStyle(T.ink3).fixedSize()
+        }
+        .foregroundStyle(T.ink)
+        .padding(.horizontal, 12).padding(.vertical, 10)
+        .background(T.chip, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+      }
+      if let r = item.reason, !r.isEmpty { Text(r).font(T.meta).foregroundStyle(T.ink3) }
+      Text("Geht erst raus, wenn du auf Senden tippst (8 s Rückgängig).").font(T.micro).foregroundStyle(T.ink3)
+    }
   }
 }
 

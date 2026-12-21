@@ -404,3 +404,31 @@
   min-width: 0;
   overflow-wrap: anywhere;
 }
+/* An agent's WhatsApp send waiting for Alex (fromWaOutbox): the text as it will go out, the file below it. */
+.rd .rd-wasend-text {
+  font-size: 14px;
+  line-height: 1.45;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.rd .rd-wasend-file {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+  padding: 9px 12px;
+  border-radius: 10px;
+  box-shadow: var(--ring);
+  background: var(--stage);
+  font-size: 13px;
+  min-width: 0;
+}
+.rd .rd-wasend-file .rd-tr {
+  font-weight: 500;
+  min-width: 0;
+}
+.rd .rd-wasend-file .rd-i3 {
+  margin-left: auto;
+  flex: none;
+  font-size: 12px;
+}

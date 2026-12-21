@@ -4,6 +4,7 @@
 //   POST /__fake/incoming { chat, text, fromMe?, author?, type?, id? }   a message arrives
 //   POST /__fake/state    { state }                                      the connection state changes
 import { randomBytes } from "node:crypto";
+import { statSync } from "node:fs";
 import type { MsgRow, Store } from "./db.ts";
 import type { Hub } from "./events.ts";
 import type { NameBook } from "./names.ts";
@@ -141,7 +142,7 @@ export class FakeBackend implements Backend {
         has_media: media ? 1 : 0,
         mimetype: media?.mimetype ?? null,
         filename: media ? (media.filename ?? null) : null,
-        size: media?.data?.length ?? null,
+        size: media?.data?.length ?? (media?.path ? statSync(media.path).size : null),
         quoted_id: req.quoted?.ref.id ?? null,
         quoted_body: req.quoted?.body ?? null,
         quoted_sender: req.quoted ? (req.quoted.ref.fromMe ? "me" : (req.quoted.ref.participant ?? req.quoted.ref.chat)) : null,

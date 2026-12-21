@@ -8,6 +8,7 @@ import { readNote } from "../../lib/context.ts";
 import { info } from "./store.ts";
 import { patch, stOf } from "./store.ts";
 import { useSessions } from "../../lib/sessions.ts";
+import { FILE_KIND, fileSize } from "../../lib/whatsapp.ts";
 import { QuickButtons, useQuickAnswer } from "../views/QuickAnswer.tsx";
 import { Rich } from "../views/chat/Rich.tsx";
 import { FormatBar } from "./Format.tsx";
@@ -389,6 +390,26 @@ export function CardBody({ it, user, agent, status, readOnly, onOpen, onSession,
             <Editable id={it.id} html={textHtml(b.comment)} style={{ marginTop: 4 }} readOnly={ro} formats={formatsFor("ticket")} />
           </>
         )}
+      </>
+    );
+  if (b.k === "decision" && b.answer === "wa-send")
+    return (
+      <>
+        <TopLine left={<span className="rd-el">{b.context}</span>} link="Chat öffnen" onLink={onOpen} />
+        {b.question ? <p className="rd-wasend-text">{b.question}</p> : <p className="rd-i3">Ohne Text.</p>}
+        {b.file && (
+          <p className="rd-wasend-file" title={b.file.name}>
+            <Icon name="doc" size={14} />
+            <span className="rd-tr">{b.file.name}</span>
+            <span className="rd-i3">
+              {FILE_KIND[b.file.kind] ?? "Datei"} · {fileSize(b.file.size)}
+            </span>
+          </p>
+        )}
+        {b.note && <p className="rd-i3" style={{ marginTop: 6 }}>{b.note}</p>}
+        <p className="rd-i3" style={{ marginTop: 10, fontSize: 12.5 }}>
+          Geht erst raus, wenn du auf Senden tippst (8 s Rückgängig).
+        </p>
       </>
     );
   if (b.k === "decision")

@@ -472,15 +472,23 @@ body.shell-mac .rd .rd-ses-h input {
   line-height: 1.5;
   font-family: var(--f-mono);
 }
-.rd .rd-ses-row:has(> .rd-pane.is-full) > .rd-ses-col,
-.rd .rd-ses-row:has(> .rd-pane.is-full) > .rd-pane-grip {
-  display: none;
+.rd .rd-ses-c.pinned .rd-chat,
+.rd .rd-ses-c.pinned .rd-scomp {
+  margin-left: var(--lane-pin, auto);
+  margin-right: auto;
+  max-width: min(560px, 100% - var(--lane-pin, 0px));
 }
-@container (max-width: 760px) {
-  .rd .rd-ses-row:has(> .rd-pane) > .rd-ses-col,
-  .rd .rd-ses-row:has(> .rd-pane) > .rd-pane-grip {
-    display: none;
+@media (prefers-reduced-motion: reduce) {
+  .rd .rd-ses-row > .rd-pane,
+  .rd .rd-split.open > .rd-split-l,
+  .rd .rd-split.open > .rd-split-grip {
+    transition-duration: 0s;
+    transition-delay: 0s;
   }
+}
+.rd .rd-ses-row:has(> .rd-pane.is-full:not([hidden])) > .rd-ses-col,
+.rd .rd-ses-row:has(> .rd-pane.is-full:not([hidden])) > .rd-pane-grip {
+  display: none;
 }
 body.shell-mac .rd .rd-pane-h button,
 body.shell-mac .rd .rd-pane-h a,
@@ -797,6 +805,53 @@ body.shell-mac .rd .rd-pane-h label {
   font-size: 11px;
   line-height: 16px;
   font-family: var(--f-mono);
+}
+.rd .nb-sw {
+  font-weight: 500;
+  font-size: 12.5px;
+  line-height: 1;
+  font-family: var(--f-ui);
+}
+.rd .nb-n {
+  font-weight: 600;
+  font-size: 10.5px;
+  line-height: 16px;
+  font-family: var(--f-ui);
+}
+.rd .nb-hint {
+  font-weight: 500;
+  font-size: 12px;
+  line-height: 1;
+  font-family: var(--f-ui);
+}
+.rd .nb-t {
+  font-weight: 400;
+  font-size: 13px;
+  line-height: 18px;
+  font-family: var(--f-ui);
+}
+.rd .nb-time {
+  font-weight: 400;
+  font-size: 11px;
+  line-height: 16px;
+  font-family: var(--f-mono);
+}
+.rd .nb-btn {
+  font-weight: 500;
+  font-size: 12.5px;
+  line-height: 32px;
+  font-family: var(--f-ui);
+}
+.rd .nb-ask input {
+  font-weight: 400;
+  font-size: 13px;
+  font-family: var(--f-ui);
+}
+.rd .rd-mi-kbd {
+  font-weight: 400;
+  font-size: 11.5px;
+  line-height: 1;
+  font-family: var(--f-ui);
 }
 .rd .mo-text p,
 .rd .mo-text ul,

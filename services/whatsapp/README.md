@@ -27,7 +27,8 @@ from `whatsapp.tokenFile` in `config/jeff.json` (default `~/.local/share/jeff-wh
 | `uploads/` | Big files posted to `POST /upload`, deleted once sent, or after 24 h |
 
 Env: `WA_DATA`, `WA_HOST` (127.0.0.1), `WA_PORT` (4320, `0` = ephemeral), `WA_HISTORY_DAYS` (14: how far back the
-first history sync is ingested), `WA_LOG` (pino level of Baileys, `warn`).
+first history sync is ingested), `WA_LOG` (pino level of Baileys, `warn`), `WA_SEND_DIRS` (`:`-separated directories
+whose files `/send` may send by path, default `~/.hermes/cache`).
 
 ## Pairing
 
@@ -97,7 +98,8 @@ All routes need `Authorization: Bearer <token>`; errors are `{ "error": "…" }`
 | `GET /avatar?id=<jid>` | the picture (`image/*`) or `404` |
 | `GET /media?id=<msgId>` | the decrypted file (see above) or `404`/`413`/`502` |
 | `POST /upload[?name=]` | raw body streamed to disk (up to 2 GB) -> `{ file: "<24 hex>", size }` |
-| `POST /send` | `{ id, text, quoted?, media?: {mimetype, file\|data, filename?, asDocument?}, mentions? }` -> `{ ok, id, at }`. `quoted` is a message id, `file` an upload token (spent on success), `data` base64, `mentions` jids or digits |
+| `POST /send` | `{ id, text, quoted?, media?: {mimetype?, file\|data\|path, filename?, asDocument?}, mentions? }` -> `{ ok, id, at }`. `quoted` is a message id, `file` an upload token (spent on success), `data` base64, `path` an absolute file under `WA_SEND_DIRS` (real path checked, `403` outside; type from its name unless given; anything but a JPEG/PNG/WebP picture or MP4/MOV/3GP video goes as a document under its own name; the file stays), `mentions` jids or digits. `text` is the caption |
+| `GET /file-info?path=` | `{ path, name, size, mimetype, kind }` for a file `/send` may send by path (`kind`: `image` `video` `document`) |
 | `POST /react` | `{ id: <msgId>, emoji }` (`""` removes ours) |
 | `GET /members?id=<group jid>` | `{ members: [{ id, name, phone, admin }] }` (`[]` for a 1:1 chat) |
 | `POST /edit` | `{ id: <msgId>, text }` (own text messages) |

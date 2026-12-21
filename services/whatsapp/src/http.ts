@@ -99,6 +99,8 @@ export function createHttpServer(opts: ServerOpts): Server {
     if (get && path === "/search") return json(res, 200, service.search(q.get("q") ?? ""));
     if (get && path === "/members") return json(res, 200, await service.members(q.get("id") ?? ""));
 
+    if (get && path === "/file-info") return json(res, 200, await service.fileInfo(q.get("path") ?? ""));
+
     if (get && path === "/avatar") {
       const a = await service.avatar(q.get("id") ?? "");
       if (!a) {

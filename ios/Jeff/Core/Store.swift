@@ -16,6 +16,8 @@ final class Store {
   var wa: [WaChat] = []
   var reminders: [Reminder] = []
   var ops: OpsLearned?
+  /// WhatsApp sends agents prepared, waiting for Alex' Senden (server/whatsapp/outbox.ts).
+  var waOut: [WaOutItem] = []
   /// Buzz people's pictures by name, for faces on Eingang cards whose message carries none.
   var faces: [String: String] = [:]
   /// Ticks every 30 s so due reminders and fresh failures come and go like on the Mac.
@@ -53,7 +55,7 @@ final class Store {
 
   /// The Eingang exactly as the Mac counts it (Core/Eingang.swift).
   var eingang: [EinItem] {
-    Eingang.need(sessions: sessions, mail: mail, buzz: buzzInbox, wa: wa, reminders: reminders, ops: ops, marks: ein, now: clock)
+    Eingang.need(sessions: sessions, mail: mail, buzz: buzzInbox, wa: wa, reminders: reminders, ops: ops, waOut: waOut.filter { $0.id != waHeld }, marks: ein, now: clock)
   }
   var mailWaiting: [MailThread] { mail.filter { !(marks?.hidden($0.key) ?? false) }.sorted { $0.last_at < $1.last_at } }
   var count: Int { eingang.count }
@@ -89,7 +91,8 @@ final class Store {
     async let w = try? API.get("/api/wa/chats", as: WaState.self)
     async let r = try? API.get("/api/reminders", as: [Reminder].self)
     async let o = try? API.get("/api/ops/learned", as: OpsLearned.self)
-    let (cc, ss, mm, kk, ee, bb, ww, rr, oo) = await (c, s, m, k, e, b, w, r, o)
+    async let x = try? API.get("/api/wa/outbox", as: WaOutbox.self)
+    let (cc, ss, mm, kk, ee, bb, ww, rr, oo, xx) = await (c, s, m, k, e, b, w, r, o, x)
     if let cc { config = cc }
     if let ss { sessions = ss.sessions; sessionsLoaded = true }
     if let mm { mail = mm.items; quiet = mm.quiet ?? 0 }
@@ -99,6 +102,7 @@ final class Store {
     if let ww { wa = ww.chats }
     if let rr { reminders = rr }
     if let oo { ops = oo }
+    if let xx { waOut = xx.items }
     clock = Date().timeIntervalSince1970 * 1000
     reloads += 1
     Task { await loadFaces() }
@@ -212,6 +216,7 @@ final class Store {
       if let a = try? JSONDecoder().decode(A.self, from: e.data) { activity[a.id] = a.status }
     case "reminders.changed": reminders = (try? await API.get("/api/reminders", as: [Reminder].self)) ?? reminders
     case "ops.changed": ops = (try? await API.get("/api/ops/learned", as: OpsLearned.self)) ?? ops
+    case "wa.outbox": waOut = (try? JSONDecoder().decode(WaOutbox.self, from: e.data))?.items ?? waOut
     case "buzz.msg", "buzz.react", "buzz.read", "buzz.channels":
       buzzTick += 1
       buzzInbox = (try? await API.get("/api/buzz/inbox", as: [BuzzInboxEntry].self)) ?? buzzInbox
@@ -262,7 +267,37 @@ final class Store {
     }
   }
 
+  /// Senden / Verwerfen on an agent's WhatsApp card, like the Mac: the card goes at once, the decision is held 8 s
+  /// with Rückgängig, then the server sends (or drops) it and tells the agent.
+  @ObservationIgnored private var waHeldTask: Task<Void, Never>?
+  var waHeld: String?
+  func decideWa(_ o: WaOutItem, send: Bool) {
+    waHeldTask?.cancel()
+    let now = Date()
+    waHeld = o.id
+    heldPrev = nil
+    held = Held(id: "wa:send:\(o.id)", text: send ? "Wird in 8 s gesendet" : "Verworfen", t0: now)
+    waHeldTask = Task { [weak self] in
+      try? await Task.sleep(nanoseconds: 8_000_000_000)
+      guard !Task.isCancelled, let self else { return }
+      if self.held?.t0 == now { self.held = nil }
+      do {
+        _ = try await API.post("/api/wa/outbox/decide", ["id": o.id, "send": send])
+        self.waOut.removeAll { $0.id == o.id }
+      } catch {
+        self.error = "Nicht gesendet: \(error.localizedDescription)"
+      }
+      if self.waHeld == o.id { self.waHeld = nil }
+    }
+  }
+
   func undoHeld() async {
+    if let id = waHeld, held?.id == "wa:send:\(id)" {
+      waHeldTask?.cancel()
+      waHeld = nil
+      held = nil
+      return
+    }
     guard let p = heldPrev else { return }
     held = nil; heldPrev = nil
     if let d = try? JSONSerialization.data(withJSONObject: ["from": "ios", "items": [p.id: p.value ?? NSNull()]]) {
@@ -444,7 +479,7 @@ final class Store {
 
   /// The Mac's item kind (web/src/ui/eingang/model.ts) for the phone's item.
   static func kind(_ it: EinItem) -> String {
-    if it.id.hasPrefix("ses:") || it.id.hasPrefix("ops:proposal:") { return "decision" }
+    if it.id.hasPrefix("ses:") || it.id.hasPrefix("ops:proposal:") || it.id.hasPrefix("wa:send:") { return "decision" }
     switch it.logo {
     case "gmail": return "mail"
     case "buzz", "wa": return "chat"

@@ -92,6 +92,21 @@ struct OpsLearned: Decodable, Sendable {
   let proposals: [Proposal]
 }
 
+/// A WhatsApp message an agent prepared (server/whatsapp/outbox.ts, live as wa.outbox): only Alex' Senden sends it.
+struct WaOutItem: Decodable, Sendable, Equatable {
+  struct File: Decodable, Sendable, Equatable { let name: String; let size: Double; let kind: String }
+  let id: String
+  let chat: String
+  let chatName: String
+  let text: String
+  let file: File?
+  let agent: String
+  let reason: String?
+  let at: Double
+  let status: String
+}
+struct WaOutbox: Decodable, Sendable { let items: [WaOutItem] }
+
 /// Where tapping an item leads on the phone.
 enum EinOpen: Hashable, Sendable {
   case session(String)
@@ -122,6 +137,8 @@ struct EinItem: Identifiable, Sendable {
   /// The card waits for Alex's answer: Jeff's reply draft (plain text, once it is there) and where it stands.
   var draft: String?
   var reply: DraftReply?
+  /// An agent's WhatsApp send waiting for Alex: Senden / Verwerfen instead of the usual actions.
+  var waSend: WaOutItem?
 }
 
 /// One message on a card: who wrote it (with picture when the source has one), when, what.
@@ -218,6 +235,15 @@ enum Eingang {
     return x
   }
 
+  /// The web's fromWaOutbox (web/src/ui/eingang/model.ts): same id, so a mark on one device holds on the other.
+  static func fromWaOut(_ o: WaOutItem) -> EinItem {
+    var x = EinItem(id: "wa:send:\(o.id)", title: "WhatsApp an \(o.chatName) senden?", preview: o.text, logo: "wa", area: nil, since: o.at, open: .none)
+    x.context = "WhatsApp · an \(o.chatName) · vorbereitet von \(o.agent)"
+    x.person = o.chatName
+    x.waSend = o
+    return x
+  }
+
   static func fromReminder(_ r: Reminder) -> EinItem {
     var x = EinItem(id: "remind:\(r.id):\(n(r.due))", title: r.who == r.where || r.where.isEmpty ? "Erinnerung: Nachricht von \(r.who)" : "Erinnerung: \(r.who) in \(r.where)",
             preview: r.text, logo: r.source == "buzz" ? "buzz" : "wa", area: nil, since: r.due,
@@ -247,7 +273,7 @@ enum Eingang {
   }
 
   /// The items that need Alex, newest first (the Mac's "need" rows).
-  static func need(sessions: [Session], mail: [MailThread], buzz: [BuzzInboxEntry], wa: [WaChat], reminders: [Reminder], ops: OpsLearned?, marks: [String: EinMark], now: Double) -> [EinItem] {
+  static func need(sessions: [Session], mail: [MailThread], buzz: [BuzzInboxEntry], wa: [WaChat], reminders: [Reminder], ops: OpsLearned?, waOut: [WaOutItem] = [], marks: [String: EinMark], now: Double) -> [EinItem] {
     let linked = Set(marks.values.flatMap { [$0.work?.session, $0.lastSession].compactMap { $0 } })
     var all: [EinItem] = []
     all += sessions.filter { !linked.contains($0.id) }.compactMap { fromSession($0, now: now) }
@@ -267,6 +293,7 @@ enum Eingang {
         return x
       }
     }
+    all += waOut.filter { $0.status == "pending" }.map(fromWaOut)
     all.sort { $0.since > $1.since }
     let ids = Set(all.map(\.id))
     // Items Alex handed to a session (or put away) whose source moved on stay, from their snapshot.
