@@ -88,3 +88,5 @@ TestFlight only; nothing goes to App Store review without the owner. Team, app i
   with the API key) → import the PEM into a temporary keychain (plus Apple WWDR G3) and put it in the search
   list → `xcodebuild -exportArchive` with manual signing (cert + profile above) →
   `xcrun altool --upload-app` (key temporarily in `~/.appstoreconnect/private_keys/`) → remove keychain and keys.
+- Since build 68 the app embeds the widget extension `dev.mosesgdev.jeff.LiveActivity` (Live Activity). The export
+  needs its App Store profile as well (`provisioningProfiles` gets both bundle ids); bundle id and profile are registered.
