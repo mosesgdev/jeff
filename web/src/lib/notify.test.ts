@@ -23,6 +23,8 @@ test("click routing: session, item, summary", () => {
   assert.deepEqual(routeOf({}, ["item", "item"]), { to: "view", view: "eingang" });
   assert.deepEqual(routeOf({}, ["need", "done"]), { to: "view", view: "jeff" });
   assert.deepEqual(routeOf(undefined), { to: "view", view: "jeff" });
+  // a focus block (Kalender → Planen) leads to its project, or to the Kalender
+  assert.deepEqual(routeOf({ view: "bereich:immo/manychat" }, ["plan"]), { to: "view", view: "bereich:immo/manychat" });
 });
 
 test("reported items: sessions left out, one line what to do", () => {

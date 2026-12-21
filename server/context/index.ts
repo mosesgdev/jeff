@@ -183,13 +183,45 @@ function skills(home: string): string[] {
 // ---- calendar (Google Calendar through Composio, like the mailboxes) ----
 export type Meeting = { id: string; title: string; start: string; end: string | null; allDay: boolean; link: string | null; where: string | null };
 /** An event for the calendar page: a Meeting plus what the inspector shows. */
-export type CalEvent = Meeting & { cal: string; area: string | null; html: string | null; desc: string | null; organizer: string | null; attendees: { name: string; email: string; status: string; self: boolean }[] };
+export type CalEvent = Meeting & { cal: string; area: string | null; html: string | null; desc: string | null; organizer: string | null; attendees: { name: string; email: string; status: string; self: boolean }[]; /** A focus block Jeff wrote (server/plan): its marks. */ jeff?: { area: string | null; kind: string | null; ref: string | null } | null };
 const calCache = new Map<string, { at: number; list: Meeting[]; error?: string }>();
 const rangeCache = new Map<string, { at: number; list: CalEvent[] }>();
 
 function composioBin() {
   const own = config().mail.composioBin?.replace(/^~/, homedir());
   return own ?? process.env.COMPOSIO_BIN ?? [join(homedir(), ".local", "bin", "composio"), join(homedir(), ".composio", "composio")].find(existsSync) ?? "composio";
+}
+
+/** One Google Calendar API call through Composio's proxy (the connected account; the body goes in on stdin). */
+export function composioCall(url: string, method: "GET" | "POST" | "PATCH" | "DELETE", body?: unknown, account?: string): Promise<any> {
+  const args = ["proxy", url, "-t", "googlecalendar", "--skip-connection-check", "-X", method, ...(body !== undefined ? ["-H", "content-type: application/json", "-d", "-"] : []), ...(account ? ["--account", account] : [])];
+  return new Promise((ok, bad) => {
+    const p = execFile(composioBin(), args, { timeout: 60_000, maxBuffer: 16 * 1024 * 1024 }, (e, so, se) => {
+      if (e && !so) return bad(new Error(String(se || e.message).slice(0, 300)));
+      const i = so.search(/[{[]/);
+      if (i < 0) return method === "DELETE" ? ok({}) : bad(new Error(String(so || se).slice(0, 300)));
+      try {
+        const d = JSON.parse(so.slice(i));
+        // The proxy wraps the API's answer ({ status, data }) in some versions; take the answer either way.
+        const r = d && typeof d === "object" && "data" in d && ("status" in d || "status_code" in d) ? d.data : d;
+        if (r?.error) return bad(Object.assign(new Error(String(r.error.message ?? r.error).slice(0, 300)), { code: r.error.code }));
+        ok(r ?? {});
+      } catch (err) {
+        bad(err as Error);
+      }
+    });
+    if (body !== undefined) p.stdin?.end(JSON.stringify(body));
+    else p.stdin?.end();
+  });
+}
+
+/** Listeners for every range fetched from a calendar (server/plan keeps its blocks in step with Google). */
+const rangeFns: ((cal: string, from: number, to: number, list: CalEvent[]) => void)[] = [];
+export const onCalendarRange = (fn: (cal: string, from: number, to: number, list: CalEvent[]) => void) => void rangeFns.push(fn);
+/** Forget what was fetched (a block was written): the next look asks Google again. */
+export function forgetCalendar() {
+  calCache.clear();
+  rangeCache.clear();
 }
 
 function fetchCalendar(cal: { id: string; account?: string; area?: string }, from = new Date(), to = new Date(Date.now() + 7 * 864e5), max = 12): Promise<CalEvent[]> {
@@ -219,7 +251,8 @@ function fetchCalendar(cal: { id: string; account?: string; area?: string }, fro
               link: x.hangoutLink ?? x.conferenceData?.entryPoints?.find((p: any) => p.entryPointType === "video")?.uri ?? null,
               where: x.location ?? null,
               cal: cal.id,
-              area: cal.area ?? null,
+              area: (x.extendedProperties?.private?.jeff === "1" ? x.extendedProperties.private.area : null) ?? cal.area ?? null,
+              jeff: x.extendedProperties?.private?.jeff === "1" ? { area: x.extendedProperties.private.area ?? null, kind: x.extendedProperties.private.kind ?? null, ref: x.extendedProperties.private.ref ?? null } : null,
               html: x.htmlLink ?? null,
               desc: x.description ? String(x.description).slice(0, 4000) : null,
               organizer: x.organizer?.displayName ?? x.organizer?.email ?? null,
@@ -359,6 +392,7 @@ export function contextRoutes() {
       try {
         const list = await fetchCalendar(c, from, to, 250);
         rangeCache.set(key, { at: Date.now(), list });
+        for (const fn of rangeFns) fn(c.id, +from, +to, list);
         events.push(...list);
       } catch (e: any) {
         console.error("[context] calendar range:", e?.message ?? e);

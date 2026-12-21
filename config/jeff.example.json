@@ -25,7 +25,7 @@
       { "id": "business", "label": "me@", "email": "<address>", "account": "<composio connected account>", "area": "acme", "mode": "live" }
     ]
   },
-  "calendar": { "calendars": [{ "id": "primary", "account": "<composio googlecalendar account>", "area": "acme" }] },
+  "calendar": { "calendars": [{ "id": "primary", "account": "<composio googlecalendar account>", "area": "acme" }], "plan": { "workFrom": 8, "workTo": 19 } },
   "meetings": { "vault": "<team vault folder under ~/vaults, with calls/>", "area": "acme", "me": ["<your name as it shows in transcripts>"] },
   "sessions": { "t3": [{ "id": "mac", "label": "MacBook", "url": "http://127.0.0.1:4322/sessions", "tokenFile": "data/t3-agent-token" }] },
   "whatsapp": { "url": "http://127.0.0.1:4320", "tokenFile": "~/.local/share/jeff-whatsapp/token" }

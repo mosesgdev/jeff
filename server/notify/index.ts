@@ -83,9 +83,14 @@ const SHOWN_KEEP_MS = 7 * 86_400_000;
 /** The Eingang items the page reported open last (`item:<id>`); null until the first report after a start. */
 let openItems: Set<string> | null = null;
 
+/** Other modules' events (`plan:` from server/plan): whether one still holds. */
+const holds = new Map<string, (id: string) => boolean>();
+export const registerHolds = (prefix: string, fn: (id: string) => boolean) => void holds.set(prefix, fn);
+
 /** Whether this event still describes the current state. */
 export function eventHolds(id: string, sessions: SessionRecord[] = sessionList()): boolean {
   if (id.startsWith("item:")) return !openItems || openItems.has(id);
+  for (const [p, fn] of holds) if (id.startsWith(p)) return fn(id);
   const m = /^(?:need|done|failed):(.+):\d+$/.exec(id);
   if (!m) return false;
   const s = sessions.find((x) => x.id === m[1]);
@@ -134,6 +139,7 @@ async function pushClear(open: string[]) {
 
 const stillValid = (ev: NotifyEvent) => {
   if (!ev.target.session || ev.kind === "item") return true;
+  if (ev.kind === "plan") return eventHolds(ev.id);
   const s = sessionList().find((x) => x.id === ev.target.session);
   return !!s && sessionEvent(s, areaName)?.id === ev.id;
 };

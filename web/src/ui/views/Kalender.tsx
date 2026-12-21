@@ -2,6 +2,7 @@
 // an inspector on the right for the chosen event or, without one, the day's agenda. Read-only: Google is
 // the place to change an event ("In Google öffnen"). The week shows Monday to Friday; Saturday and Sunday
 // join when something is on them. Events take their Bereich's colour (config calendar.calendars[].area).
+// "Planen" (P) switches to the Planen mode (views/Planen.tsx): Time-Blocking with focus blocks Jeff writes to Google.
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { get, type JeffConfig } from "../../lib/api.ts";
 import { addDays, dayStart, rangeOf, sameDay, span, useCalendarRange, type CalEvent, type CalView } from "../../lib/calendar.ts";
@@ -9,8 +10,10 @@ import { Md } from "../../lib/md.tsx";
 import { deFormat } from "../../lib/dates.ts";
 import { areaLooks, type AreaLook } from "../areas.ts";
 import { Button, Icon, IconButton, Tabs, cx } from "../ui.tsx";
+import { PlanPage, type PlanView } from "./Planen.tsx";
 
 const VIEW_KEY = "jeff.cal.view";
+const PLAN_KEY = "jeff.cal.plan";
 const HOUR = 44; // px per hour in the time grid until the scroller is measured
 const HOUR_MIN = 36; // never squeeze an hour below this; the grid scrolls instead
 const de = (t: number, o: Intl.DateTimeFormatOptions) => deFormat(t, o);
@@ -75,7 +78,16 @@ const eventsOn = (list: CalEvent[], day: number) =>
   });
 
 /** `view`: start in this view; unset = the one last chosen on this device (localStorage), else the week. For Elyx. */
-export function KalenderPage({ view: start }: { view?: CalView } = {}) {
+/** The Kalender page, or its Planen mode (views/Planen.tsx). `view` / `plan`: start in this view or mode; unset = the
+ *  one last chosen on this device (localStorage). For Elyx. `onSession` / `onView`: where a block's link leads. */
+export function KalenderPage({ view, plan: startPlan, onSession, onView }: { view?: CalView; plan?: PlanView | null; onSession?: (id: string) => void; onView?: (view: string) => void } = {}) {
+  const [plan, setPlanState] = useState<PlanView | null>(() => (startPlan !== undefined ? startPlan : (localStorage.getItem(PLAN_KEY) as PlanView | null) || null));
+  const setPlan = (p: PlanView | null) => (setPlanState(p), p ? localStorage.setItem(PLAN_KEY, p) : localStorage.removeItem(PLAN_KEY));
+  if (plan) return <PlanPage start={plan} onExit={() => setPlan(null)} onSession={onSession} onView={onView} />;
+  return <KalenderView view={view} onPlan={(v) => setPlan(v)} />;
+}
+
+function KalenderView({ view: start, onPlan }: { view?: CalView; onPlan: (v: PlanView) => void }) {
   const [view, setViewState] = useState<CalView>(() => start ?? ((localStorage.getItem(VIEW_KEY) as CalView) || "week"));
   const setView = (v: CalView) => (setViewState(v), localStorage.setItem(VIEW_KEY, v));
   const [anchor, setAnchor] = useState(() => dayStart(Date.now()));
@@ -104,6 +116,7 @@ export function KalenderPage({ view: start }: { view?: CalView } = {}) {
       else if (e.key === "d") setView("day");
       else if (e.key === "w") setView("week");
       else if (e.key === "m") setView("month");
+      else if (e.key === "p" && !e.metaKey && !e.ctrlKey) onPlan(view === "day" ? "day" : "week");
     };
     window.addEventListener("keydown", k);
     return () => window.removeEventListener("keydown", k);
@@ -131,6 +144,9 @@ export function KalenderPage({ view: start }: { view?: CalView } = {}) {
             ["month", "Monat"],
           ]}
         />
+        <Button size="sm" icon="calck" onClick={() => onPlan(view === "day" ? "day" : "week")} tip="Tag oder Woche planen (P)">
+          Planen
+        </Button>
         <div className="kal-nav">
           <IconButton icon="left" label="Zurück (←)" onClick={() => step(-1)} />
           <Button size="sm" onClick={() => (setAnchor(dayStart(Date.now())), setSel(null))} tip="Heute (T)">

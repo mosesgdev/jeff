@@ -55,7 +55,12 @@ export interface JeffConfig {
   mail: { mailboxes: Mailbox[]; composioBin?: string; syncMs?: number };
   sessions?: { t3?: T3Host[] };
   /** Google calendars (through Composio) whose next appointments show beside Jeff and their Bereich. */
-  calendar?: { calendars: { id: string; account?: string; area?: string }[] };
+  calendar?: {
+    calendars: { id: string; account?: string; area?: string }[];
+    /** Kalender → Planen: the calendar Jeff writes its focus blocks into (default: the first of `calendars`), and the
+     *  working day the plan view shows as free time (hours, default 8–19). */
+    plan?: { calendar?: string; account?: string; workFrom?: number; workTo?: number };
+  };
   /** Meetings: the Recall transcripts in a vault's calls/ folder (read-only). vault: its folder under ~/vaults;
    *  area: the Bereich a meeting goes to when no project and no Bereich name matches; me: the names that are the
    *  user in transcripts (besides user.name). */

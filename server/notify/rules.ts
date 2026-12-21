@@ -8,6 +8,7 @@
 //           questions (/btw) are read beside their session: neither notifies.
 // - failed: a session Alex started broke (fresh, not closed). A worker's failure goes to its orchestrator.
 // - item:   a new Eingang item that is not a session (mail from a person, Buzz, WhatsApp, a reminder ...).
+// - plan:   a focus block from Kalender → Planen starts (server/plan); it leads to its session or project.
 //
 // Every event has a stable id (kind, session, the state's time), so the same state never notifies twice.
 //
@@ -19,13 +20,13 @@ import { ownKind, type NeedKind } from "../../web/src/lib/homeStatus.ts";
 import type { Session } from "../../web/src/lib/sessions.ts";
 import type { SessionRecord } from "../sessions/types.ts";
 
-export type NotifyKind = "need" | "done" | "failed" | "item";
+export type NotifyKind = "need" | "done" | "failed" | "item" | "plan";
 export type Level = "time-sensitive" | "active" | "passive";
 /** What Alex can do right in the notice: reply with text (through which endpoint), or Freigeben / Ablehnen. */
 export type NoticeAct = { session: string; reply?: "answer" | "send"; approve?: boolean };
 
 /** Where a tap or click leads: a session (the shared session view) or an Eingang item. Neither = the overview. */
-export type NotifyTarget = { session?: string; item?: string };
+export type NotifyTarget = { session?: string; item?: string; /** A page of the app (`kalender`, `bereich:<id>/<project>`). */ view?: string };
 
 export type NotifyEvent = {
   id: string;
@@ -50,7 +51,7 @@ export const levelOf = (e: Pick<NotifyEvent, "kind">): Level => (e.kind === "nee
 /** The actions for one event (none for Eingang items: they open where they live). */
 export function actOf(e: NotifyEvent): NoticeAct | undefined {
   const session = e.target.session;
-  if (!session || e.kind === "item") return undefined;
+  if (!session || e.kind === "item" || e.kind === "plan") return undefined;
   if (e.kind === "need" && e.need === "freigabe") return { session, approve: true };
   // A question or a plain wait takes the answer as its answer; an answer or a failure takes the next message.
   return { session, reply: e.kind === "need" ? "answer" : "send" };
@@ -114,6 +115,7 @@ export function summarize(evs: NotifyEvent[], agent = "Jeff"): Notice | null {
     n("failed") && `${n("failed")} fehlgeschlagen`,
     n("done") && `${n("done")} fertig`,
     n("item") && `${n("item")} neu im Eingang`,
+    n("plan") && `${n("plan")} ${n("plan") === 1 ? "Block beginnt" : "Blöcke beginnen"}`,
   ].filter(Boolean) as string[];
   const title =
     kinds.length === 1 && kinds[0] === "need"

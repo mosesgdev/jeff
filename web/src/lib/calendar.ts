@@ -6,7 +6,7 @@ import { onLive } from "./live.ts";
 import type { Meeting } from "./context.ts";
 
 export type Attendee = { name: string; email: string; status: string; self: boolean };
-export type CalEvent = Meeting & { cal: string; area: string | null; html: string | null; desc: string | null; organizer: string | null; attendees: Attendee[] };
+export type CalEvent = Meeting & { cal: string; area: string | null; html: string | null; desc: string | null; organizer: string | null; attendees: Attendee[]; /** A focus block Jeff wrote (Kalender → Planen, server/plan). */ jeff?: { area: string | null; kind: string | null; ref: string | null } | null };
 export type CalView = "day" | "week" | "month";
 
 export const DAY = 864e5;
@@ -75,7 +75,9 @@ export function useCalendarRange(from: number, to: number): { events: CalEvent[]
     load();
     const t = setInterval(load, 2 * 60_000);
     const off = onLive("live.open", load);
-    return () => ((live = false), clearInterval(t), off());
+    // A focus block was written (Kalender → Planen): the server forgot its cache, so this range asks again.
+    const offPlan = onLive("plan.changed", () => (cache.clear(), load()));
+    return () => ((live = false), clearInterval(t), off(), offPlan());
   }, [key, tick]); // eslint-disable-line react-hooks/exhaustive-deps
   return { events, error, reload: () => setTick((x) => x + 1) };
 }

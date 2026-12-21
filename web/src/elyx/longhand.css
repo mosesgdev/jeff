@@ -776,6 +776,13 @@ body.shell-mac .rd .rd-pane-h label {
 .rd .rd-ses-hi > button:not(.rd-back) {
   flex: none;
 }
+.rd .plan-hr {
+  font-style: inherit;
+  font-weight: inherit;
+  font-size: inherit;
+  line-height: inherit;
+  font-family: inherit;
+}
 .rd .mo-text p,
 .rd .mo-text ul,
 .rd .mo-text ol {

@@ -1,8 +1,8 @@
 // Native notifications in the Mac app. The server decides what to tell (server/notify, the same rules for the
 // iPhone's push); the page shows it through the shell and routes a click. PRODUCT.md "Benachrichtigungen".
 
-export type NotifyTarget = { session?: string; item?: string };
-export type NotifyKind = "need" | "done" | "failed" | "item";
+export type NotifyTarget = { session?: string; item?: string; /** A page: `kalender`, `bereich:<id>/<project>` (a focus block, server/plan). */ view?: string };
+export type NotifyKind = "need" | "done" | "failed" | "item" | "plan";
 /** What the notice offers in place: a text reply (through /answer for an open question, else /send), or
  *  Freigeben / Ablehnen (/answer with a choice). The Mac shell (app/main.cjs) and the iPhone (Core/Push.swift)
  *  follow actionRequest below. */
@@ -29,11 +29,12 @@ export function shouldShow(n: Notice, at: { focused: boolean; openSession: strin
 
 /** Where a click on a notice leads: a session (opened beside its Bereich by the page's toSession), an Eingang item
  *  (the Eingang with it in focus), the Eingang for a summary of items, else Jeff's main view. */
-export type NotifyRoute = { to: "session"; id: string } | { to: "item"; id: string } | { to: "view"; view: "eingang" | "jeff" };
+export type NotifyRoute = { to: "session"; id: string } | { to: "item"; id: string } | { to: "view"; view: string };
 
 export function routeOf(t: NotifyTarget | null | undefined, kinds: NotifyKind[] = []): NotifyRoute {
   if (t?.session) return { to: "session", id: t.session };
   if (t?.item) return { to: "item", id: t.item };
+  if (t?.view) return { to: "view", view: t.view };
   return { to: "view", view: kinds.length && kinds.every((k) => k === "item") ? "eingang" : "jeff" };
 }
 

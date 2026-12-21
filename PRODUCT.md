@@ -215,8 +215,26 @@ folded project; its meetings and documents from its own view. The iPhone app has
 
 **Kalender.** A module page: the Google calendars of `calendar.calendars` as Tag, Woche (Monday to Friday,
 the weekend when something is on it or it is today) or Monat, each event in its Bereich's colour. Beside it the
-chosen event (time, Beitreten, In Google öffnen, Teilnehmer, description) or the day's agenda. Read-only for
-now: changes happen in Google. The side column's Termine card opens it.
+chosen event (time, Beitreten, In Google öffnen, Teilnehmer, description) or the day's agenda. Other people's
+events are read-only: changes happen in Google. The side column's Termine card opens it.
+
+**Kalender → Planen (Time-Blocking, Alex 20/21 Dec).** "Planen" (P) beside Tag/Woche/Monat switches the page into
+its planning mode, for a day or a week (Monday to Friday, the weekend when something is on it); the mode is kept
+per device. Left the open work: sessions that need Alex ("Braucht dich"), each Bereich's newest open projects,
+and free tasks ("Aufgaben", a short list kept in Jeff, "Aufgabe hinzufügen …", ✓ = erledigt). In the middle the
+grid: other people's events neutral and untouchable, all-day events in their own row, the hours outside the
+working day hatched, every free stretch of at least 30 minutes inside it dashed with its length ("frei · 2 h").
+Dragging work into the grid makes a **focus block** (15-minute steps; a session 45 min, a project 1 h 30, a task
+30 min); a click on the row puts it into the next free stretch that fits. Dragging a block moves it (in the week
+also to another day), its lower edge changes its length, a click opens it. Right: the planned focus time per
+Bereich (bars) with the free time left and the working hours (default 08:00–19:00, changeable there), or the
+chosen block: Zur Session / Zum Projekt, In Google öffnen, Zum Beginn erinnern (on by default), Block löschen.
+A block lives in Google: Jeff writes it into Alex's calendar (`calendar.plan.calendar`, default the first of
+`calendar.calendars`) with `sendUpdates=none`, without guests or Meet link, with a popup at the start, and marks
+it (`extendedProperties.private.jeff=1`, area, kind, ref). Jeff only ever changes or deletes events with that mark
+(checked against Google before every change). Google stays the truth: a block moved or deleted there follows in
+Jeff. At a block's start Jeff sends a notice (Mac and iPhone, see Benachrichtigungen) that leads to its session,
+its project or the Kalender. Server: `server/plan`, data `data/plan.json`. The iPhone app has no Planen yet.
 
 **Session.** The transcript with Jeff, tools as quiet rows, approvals and questions as blue cards.
 The Bento rule: by default only chat and composer. The terminal slides in from the right and takes a
@@ -300,6 +318,10 @@ Mac and the iPhone tell Alex the same things:
 - **Fehlgeschlagen**: a session Alex started broke (fresh, not closed).
 - **Neu im Eingang**: a new item that is not a session (mail from a person, Buzz, WhatsApp, a reminder). The Mac
   page reports the open items; an item older than 30 minutes when first seen is not news.
+- **Block beginnt**: a focus block from Kalender → Planen starts (once per start time, at most 10 minutes late,
+  only when "Zum Beginn erinnern" is on). Title = the block, body "Jetzt bis 11:30 · Zur Session". A click opens
+  its session, its project (`bereich:<id>/<project>`) or the Kalender; the notice goes away when the block ends
+  or is deleted. Shown in front too (it is not an Eingang item); quiet hours hold it back.
 - Never for a session Alex has open in front on any device. Each event once (its id: kind, session, state time).
   A burst waits 2.5 s and comes as one notice, then at most one notice per 30 s: "3 Sessions brauchen dich"
   instead of a flood.

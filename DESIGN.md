@@ -565,6 +565,16 @@ to be retired page by page as each module is rebuilt; do not add new rules to it
 **Calendar.** Neutral event cards with a 7px source dot, no coloured fills or left bars. Routines
 dashed. Now-line red with a tabular time pill.
 
+**Planen (Kalender in Time-Blocking mode).** Three columns on the ground like the Kalender: the open work (264px side
+card, rows with a 8px Bereich dot or the blue "Braucht dich" dot, the planned length right in mono), the grid card,
+the 280px side card. In the grid the two kinds of time must never look alike: other people's events are outlined
+and neutral (`--float` with a 14% ink ring, ink2 text), Jeff's focus blocks are filled with their Bereich's colour
+(30% tint, 3px inset bar, white text on the full colour when chosen) and carry a small bell when they remind.
+Free time is a dashed outline with "frei · 1 h 30" top right in mono; the hours outside the working day are a
+faint 135° hatch. Drop target: a blue 1.5px outline with the start time. A block being written is at 60% with
+"wird angelegt …"; a dragged one lifts (`--float-shadow`). The lower edge's grip shows on hover. The planned time
+per Bereich is a 4px bar per Bereich in its colour. The "Planen" button is blue while the mode is on.
+
 **Empty, loading, error.** Empty states are one sentence in ink2, centred in the column, with at most
 one action. Loading uses the still Jeff or a quiet skeleton of the real layout, never a spinner in the
 middle of the stage. Errors are inline where the action happened, in German, in red only for the

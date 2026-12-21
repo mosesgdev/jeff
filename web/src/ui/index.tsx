@@ -433,7 +433,7 @@ function Frame({ ws }: { ws: JeffConfig }) {
       if (items.some((x) => x.id === r.id)) openFocus(r.id);
       return;
     }
-    setView(r.view);
+    setView((VIEWS.test(r.view) ? r.view : "jeff") as View);
   };
   useEffect(() => {
     const sh = shell();
@@ -639,7 +639,7 @@ function Frame({ ws }: { ws: JeffConfig }) {
     if (view === "mail") return <MailPage focus={mailFocus} />;
     if (view === "whatsapp") return <WhatsAppPage focus={waFocus} />;
     if (view === "browser") return <BrowserPage onNotice={(t) => info(t)} />;
-    if (view === "kalender") return <KalenderPage />;
+    if (view === "kalender") return <KalenderPage onSession={toSession} onView={(v) => VIEWS.test(v) && setView(v as View)} />;
     return null;
   })();
 

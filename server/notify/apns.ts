@@ -40,6 +40,7 @@ export function payload(n: Notice | null, badge: number): Record<string, unknown
     // The device removes it once the server no longer lists it as open (clearPayload, GET /api/notify/open).
     noticeId: n.id,
     ...(n.target.item ? { itemId: n.target.item } : {}),
+    ...(n.target.view ? { view: n.target.view } : {}),
   };
 }
 
