@@ -6,7 +6,7 @@ import { useState } from "react";
 import { post } from "../../lib/api.ts";
 import type { Session } from "../../lib/sessions.ts";
 import { info } from "../eingang/store.ts";
-import { Icon, cx } from "../ui.tsx";
+import { cx } from "../ui.tsx";
 
 export type SessionWorker = NonNullable<Session["workers"]>[number];
 
@@ -44,7 +44,7 @@ export function ServerBadge({ sid, w, short }: { sid: string; w: SessionWorker; 
           );
         }}
       >
-        <Icon name="stop" size={11} />
+        <i className="rd-srv-sq" aria-hidden />
       </button>
     </span>
   );
