@@ -319,7 +319,8 @@ function PlanGrid({ days, list, blocks, pending, work, sel, color, onSel, onDrop
             const moving = drag && blocks.find((b) => b.id === drag.id && sameDay(drag.s, d) && !sameDay(b.s, d));
             const shown = moving ? [...mine, { ...moving, s: drag!.s, e: drag!.e }] : mine.filter((b) => !drag || b.id !== drag.id || sameDay(drag.s, d));
             const theirs = timedOn(list, d);
-            const gaps = freeGaps(d, [...theirs.map(span), ...shown, ...pending.filter((p) => sameDay(p.s, d))], work);
+            // Free time that is already over is not free any more: past stretches go, today's starts at the next step.
+            const gaps = freeGaps(d, [...theirs.map(span), ...shown, ...pending.filter((p) => sameDay(p.s, d)), { s: 0, e: snap(now + 7.5 * 60_000) }], work);
             return (
               <div
                 key={d}

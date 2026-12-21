@@ -4257,6 +4257,11 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
   color: var(--ink2);
   cursor: default;
 }
+.rd .kal-chip.plan-their {
+  background: color-mix(in srgb, var(--ink) 5%, var(--float));
+  box-shadow: inset 0 0 0 1px var(--hair);
+  color: var(--ink2);
+}
 .rd .kal-ev.plan-blk {
   background: color-mix(in srgb, var(--c) 30%, var(--float));
   box-shadow: inset 3px 0 0 var(--c);
