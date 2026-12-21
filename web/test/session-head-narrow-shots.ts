@@ -78,7 +78,7 @@ for (const theme of themes) {
       if (!(res.headers()["content-type"] ?? "").includes("json")) return r.fulfill({ response: res });
       return r.fulfill({ response: res, json: patch(await res.json()) });
     });
-    page.on("pageerror", (e) => fails.push(`${theme}-${c.name}: ${e.message}`));
+    page.on("pageerror", (e) => fails.push(`${theme}-${c.name}: ${(e.stack ?? e.message).split("\n").slice(0, 3).join(" | ")}`));
     if (process.env.DEBUG) page.on("console", (m) => console.error("console", m.type(), m.text().slice(0, 300)));
     await page.goto(BASE + "#eingang");
     await page.evaluate(
