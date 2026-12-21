@@ -47,11 +47,10 @@ for (const theme of themes) {
     const ctx = await browser.newContext({ viewport: { width: c.w, height: 820 }, colorScheme: theme, deviceScaleFactor: 2 });
     await ctx.addInitScript(([pane, id, chat]) => {
       try {
-        if (chat) localStorage.setItem("jeff-pane-chat", String(chat));
-        else localStorage.removeItem("jeff-pane-chat");
         localStorage.setItem("jeff.rail", "c");
         localStorage.setItem("jeff.nav", "left");
         Object.keys(localStorage).filter((k) => /pane/i.test(k)).forEach((k) => localStorage.removeItem(k));
+        if (chat) localStorage.setItem("jeff-pane-chat", String(chat));
         if (pane) localStorage.setItem(`jeff-pane:${id}`, JSON.stringify({ show: pane, url: "about:blank", term: pane === "terminal", n: 1, btw: null }));
       } catch {}
       const off = () => () => {};

@@ -3837,6 +3837,31 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
     display: none;
   }
 }
+/* The narrowest column the grip allows (300px): the way back is its arrow only (the Bereich in its tooltip, no "/" after a bare arrow), the tools
+   8px apart (hit areas meet at half the gap), 12px between the groups, the title down to exactly ~12 characters. */
+@container seshead (max-width: 300px) {
+  .rd .rd-ses-hi.narrow > .rd-back {
+    min-width: var(--h-sm);
+    padding: 0 7px;
+  }
+  .rd .rd-ses-hi.narrow > .rd-back > :not(:first-child),
+  .rd .rd-ses-hi.narrow > .rd-i4 {
+    display: none;
+  }
+  .rd .rd-ses-hi.narrow > .rd-sp {
+    margin-left: -4px;
+  }
+  .rd .rd-ses-hi.narrow .rd-ses-tools {
+    gap: 8px;
+    --hit-x: -4px;
+  }
+  .rd .rd-ses-hi.narrow .rd-srv.short::before {
+    inset: -6px -4px;
+  }
+  .rd .rd-ses-hi.narrow > .rd-ses-t {
+    min-width: 96px;
+  }
+}
 
 /* Polish (make-interfaces-feel-better, 20 Dec) */
 /* The chat fades out over 24px above the composer instead of running under its edge (the head marks a scrolled
