@@ -16,14 +16,16 @@ struct NewSessionComposer: View {
   var opened: ((String) -> Void)? = nil
   /// The project the pick starts on (the project the Bereich is narrowed to).
   var project: String? = nil
+  /// While the start is on its way: Alex's message (nil again when it failed), so the screen shows it at once.
+  var sending: ((ChatLine?) -> Void)? = nil
   @State private var text = ""
   @State private var files: [Upload] = []
   @State private var busy = false
   @State private var pick: String?
   @FocusState private var typing: Bool
 
-  init(areaId: String, project: String? = nil, autofocus: Bool = false, started: @escaping () -> Void = {}, failed: @escaping (String?) -> Void = { _ in }, opened: ((String) -> Void)? = nil) {
-    self.areaId = areaId; self.project = project; self.autofocus = autofocus; self.started = started; self.failed = failed; self.opened = opened
+  init(areaId: String, project: String? = nil, autofocus: Bool = false, started: @escaping () -> Void = {}, failed: @escaping (String?) -> Void = { _ in }, opened: ((String) -> Void)? = nil, sending: ((ChatLine?) -> Void)? = nil) {
+    self.areaId = areaId; self.project = project; self.autofocus = autofocus; self.started = started; self.failed = failed; self.opened = opened; self.sending = sending
     _pick = State(initialValue: project)
   }
   init(areaId: String, project: String? = nil, failed: @escaping (String?) -> Void) { self.init(areaId: areaId, project: project, autofocus: false, started: {}, failed: failed) }
@@ -36,17 +38,26 @@ struct NewSessionComposer: View {
         let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
         let f = files
         busy = true; failed(nil)
+        let command = f.isEmpty && Slash.isCommand(t)
+        let p = ChatLine.pending(t, f)
+        // Shown at once (the screen's transcript); on failure the words and files come back into the composer.
+        if let sending, !command { sending(p); text = ""; files = [] }
         Task {
           do {
             var body: [String: any Sendable] = ["area": areaId, "title": Chat.title(t, f), "prompt": t, "files": f.map(\.json)]
             if let pick { body["project"] = pick }
             let data = try await API.post("/api/sessions/start", body)
             let made = try JSONDecoder().decode(Session.self, from: data)
+            // Opened next: Alex's message and the working line at once, never an empty transcript.
+            if made.state == .running, !command { store.openers[made.id] = p }
             store.upsert(made)
             text = ""; files = []
             started()
             opened?(made.id)
-          } catch { failed(error.localizedDescription) }
+          } catch {
+            if sending != nil, !command { sending?(nil); text = t; files = f }
+            failed(error.localizedDescription)
+          }
           busy = false
         }
       }
@@ -121,26 +132,34 @@ struct NewSessionView: View {
   let areaId: String
   let opened: (String) -> Void
   @State private var error: String?
+  /// Sent, the session not open yet: Alex's message and the working line, as the session will show them.
+  @State private var pending: ChatLine?
   var body: some View {
     let area = store.area(areaId)
     // The plus inside a project: the session starts there.
     let project = nav.area == areaId ? nav.project : nil
-    VStack(spacing: 10) {
-      Spacer()
-      Text("Was soll in \(store.project(areaId, project)?.name ?? area?.label ?? "diesem Bereich") passieren?").font(T.title()).foregroundStyle(T.ink)
-        .multilineTextAlignment(.center)
-      Text("Jeff startet dafür eine neue Session.").font(T.ui).foregroundStyle(T.ink2)
-      if let error { Text(error).font(T.meta).foregroundStyle(T.red) }
-      Spacer()
+    Group {
+      if let pending {
+        Transcript(lines: [pending], working: true, runnable: false) { EmptyView() }
+      } else {
+        VStack(spacing: 10) {
+          Spacer()
+          Text("Was soll in \(store.project(areaId, project)?.name ?? area?.label ?? "diesem Bereich") passieren?").font(T.title()).foregroundStyle(T.ink)
+            .multilineTextAlignment(.center)
+          Text("Jeff startet dafür eine neue Session.").font(T.ui).foregroundStyle(T.ink2)
+          if let error { Text(error).font(T.meta).foregroundStyle(T.red) }
+          Spacer()
+        }
+        .padding(.horizontal, 32)
+        .frame(maxWidth: .infinity)
+      }
     }
-    .padding(.horizontal, 32)
-    .frame(maxWidth: .infinity)
     .chatHead {
       ChatHeader(title: "Neue Session", subtitle: area?.label,
                  avatar: area.map { a in AnyView(GlyphAvatar(letter: String(a.label.prefix(1)), color: areaColor(a, in: store.config?.areas ?? []))) })
     }
     .safeAreaInset(edge: .bottom) {
-      NewSessionComposer(areaId: areaId, project: project, autofocus: true, started: {}, failed: { error = $0 }, opened: opened)
+      NewSessionComposer(areaId: areaId, project: project, autofocus: true, started: {}, failed: { error = $0 }, opened: opened, sending: { pending = $0 })
     }
     .buzzChat()
   }
@@ -312,7 +331,7 @@ struct SessionView: View {
     if s.isT3 {
       T3SessionView(session: s, host: btw)
     } else {
-      Transcript(lines: lines ?? [], working: busy || s.state == .running, waiting: s.state == .waiting ? s : nil, error: error, activity: store.activity[s.id], sessionId: s.id) {
+      Transcript(lines: lines ?? store.withOpener(s.id, nil) ?? [], working: busy || s.state == .running, waiting: s.state == .waiting ? s : nil, error: error, activity: store.activity[s.id], sessionId: s.id) {
         VStack(alignment: .leading, spacing: 8) {
           if lines == nil, let p = s.preview, !p.isEmpty { MarkdownText(text: p) }
         }
@@ -344,7 +363,8 @@ struct SessionView: View {
           }
         }
       }
-      .task(id: s.stateAt) { lines = (try? await Chat.messages(id)) ?? lines }
+      // Read again on every state change and every full reload (reconnect, back in front).
+      .task(id: "\(s.stateAt ?? 0)|\(store.reloads)") { if let got = try? await Chat.messages(id) { lines = store.withOpener(id, got) } }
       .task { await store.loadCommands(s.profile ?? "default") }
       .onReceive(NotificationCenter.default.publisher(for: .jeffBtwTake)) { n in
         guard let a = n.object as? [String], a.count == 2, a[0] == s.id else { return }

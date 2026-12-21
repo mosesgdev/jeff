@@ -37,24 +37,29 @@ function arm() {
 
 const clip = (v: unknown, n: number) => String(v ?? "").slice(0, n);
 
+export const reminderList = () => file.value.list;
+
+/** Set (due in ms) or clear (due null) the reminder on one message. The app's "Erinnern" and the agent
+ *  tool jeff_reminder_set both go through here. */
+export function setReminder(b: any) {
+  const source = b?.source === "buzz" || b?.source === "wa" ? b.source : null;
+  if (!source) throw new HttpError(400, "source must be buzz or wa");
+  const msg = need(b.msg, "msg");
+  const id = `${source}:${msg}`;
+  const rest = file.value.list.filter((r) => r.id !== id);
+  const due = b.due === null ? null : Number(b.due);
+  if (due !== null && !(due > 0)) throw new HttpError(400, "due must be a time in ms");
+  file.update((v) => (v.list = due === null ? rest : [...rest, { id, source, msg, c: source === "buzz" ? need(b.c, "c") : undefined, ch: need(b.ch, "ch"), root: typeof b.root === "string" ? b.root : undefined, due, where: clip(b.where, 80), who: clip(b.who, 80), text: clip(b.text, 300), set: Date.now() }]));
+  changed();
+  arm();
+  return { ok: true, id, due };
+}
+
 export function reminderRoutes() {
   arm();
-  route("GET", "/api/reminders", () => file.value.list);
+  route("GET", "/api/reminders", () => reminderList());
   /** Set (due in ms) or clear (due null) the reminder on one message. */
-  route("POST", "/api/reminders", async (req) => {
-    const b = await req.body();
-    const source = b.source === "buzz" || b.source === "wa" ? b.source : null;
-    if (!source) throw new HttpError(400, "source must be buzz or wa");
-    const msg = need(b.msg, "msg");
-    const id = `${source}:${msg}`;
-    const rest = file.value.list.filter((r) => r.id !== id);
-    const due = b.due === null ? null : Number(b.due);
-    if (due !== null && !(due > 0)) throw new HttpError(400, "due must be a time in ms");
-    file.update((v) => (v.list = due === null ? rest : [...rest, { id, source, msg, c: source === "buzz" ? need(b.c, "c") : undefined, ch: need(b.ch, "ch"), root: typeof b.root === "string" ? b.root : undefined, due, where: clip(b.where, 80), who: clip(b.who, 80), text: clip(b.text, 300), set: Date.now() }]));
-    changed();
-    arm();
-    return { ok: true };
-  });
+  route("POST", "/api/reminders", async (req) => setReminder(await req.body()));
   route("POST", "/api/reminders/:id/done", (req) => {
     file.update((v) => (v.list = v.list.filter((r) => r.id !== req.params.id)));
     changed();

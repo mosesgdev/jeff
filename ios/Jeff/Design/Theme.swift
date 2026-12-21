@@ -20,7 +20,7 @@ extension Color {
 
 enum T {
   // Buzz-like ground (Alex, 10 Dec): pure black / pure white, monochrome surfaces, SF Pro with Dynamic Type.
-  // Colour stays meaning: blue for what waits on Alex, the own bubble in Buzz blue, red for destructive.
+  // Colour stays meaning: the status colours (T.st*) and the Bereich dot, the own bubble in Buzz blue, red for destructive.
   static let ground = Color.dyn("#ffffff", "#000000")
   /// Buttons, composer, cards, sheets, initial avatars.
   static let surface = Color.dyn("#f2f2f7", "#1c1c1e")
@@ -51,7 +51,7 @@ enum T {
     for u in id.utf16 { h ^= UInt32(u); h = h &* 0x01000193 }
     return Color(hex: projectColors[Int(h % UInt32(projectColors.count))])
   }
-  /// Braucht dich. Never for focus, primary buttons or decoration.
+  /// Unread and Alex's own accents. Never for focus, primary buttons or decoration; a session's states use T.st*.
   static let blue = Color.dyn("#2563eb", "#5fa0ff")
   static let bluebg = Color.dyn("#eef4ff", "#14203a")
   static let green = Color(hex: "#16a34a")
@@ -60,6 +60,20 @@ enum T {
   static let tint = Color.dyn("#f6f0e4", "#3a342a")
   /// The "@Jeff" token in the steer field and in Alex's steer comments (text colour only, never a chip).
   static let mention = Color.dyn("#4f6283", "#9fb1cf")
+  // Status colours (DESIGN.md "Farbe nur für Status und Bereichspunkt", Alex 21 Dec): set only here, ≥ 3:1 on
+  // the card (surface) in both modes. Cards, text and grounds stay neutral; the unread blue is `blue` above.
+  /// Läuft: the turning ring.
+  static let stRun = Color.dyn("#2563eb", "#5fa0ff")
+  /// Fertig: the check.
+  static let stDone = Color.dyn("#15803d", "#4cc38a")
+  /// Braucht dich / wartet auf Alex: the dot (and its count).
+  static let stNeed = Color.dyn("#b45309", "#f0a63a")
+  /// Fehlgeschlagen: a muted red.
+  static let stFail = Color.dyn("#b5473f", "#e0807a")
+  /// The Bereich dot of "Ohne Bereich".
+  static let stNoArea = Color.dyn("#8e8e93", "#8e8e93")
+  /// A read / quiet row's status mark (so what is new stands out).
+  static let stDim = 0.55
   static let palette = ["#64748b", "#b08a4f", "#5f8f6b", "#8a6fb0", "#b0763d", "#4f7d8f", "#a35f6f"]
 
   static func hero() -> Font { .largeTitle.bold() }
@@ -105,11 +119,12 @@ struct Swatch: View {
   var body: some View { RoundedRectangle(cornerRadius: 3).fill(color).frame(width: 10, height: 10) }
 }
 
-/// "arbeitet": a dashed ring in neutral ink that turns (web: Spinner, .rd-spin). Reduce Motion makes it
-/// pulse instead. Blue stays for "Braucht dich".
+/// "arbeitet": a dashed ring that turns (web: Spinner, .rd-spin), neutral ink by default; a session's status
+/// passes `T.stRun`. Reduce Motion makes it pulse instead.
 struct Spinner: View {
   var size: CGFloat = 10
   var label: String?
+  var color: Color = T.ink2
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   var body: some View {
     HStack(spacing: 6) {
@@ -118,7 +133,7 @@ struct Spinner: View {
         let k = size / 10
         Circle()
           // 8 dashes round the ring (r 4 of 10), butt caps keep the gaps open
-          .stroke(T.ink2, style: StrokeStyle(lineWidth: 1.6 * k, lineCap: .butt, dash: [1.7 * k, 1.44 * k]))
+          .stroke(color, style: StrokeStyle(lineWidth: 1.6 * k, lineCap: .butt, dash: [1.7 * k, 1.44 * k]))
           .padding(k)
           .frame(width: size, height: size)
           .rotationEffect(.degrees(reduceMotion ? 0 : t.truncatingRemainder(dividingBy: 1.1) / 1.1 * 360))
@@ -136,21 +151,22 @@ struct StateDot: View {
   let state: SessionState
   let area: Color
   var body: some View {
-    if state == .running { Spinner() } else { Circle().fill(color).frame(width: 8, height: 8) }
+    if state == .running { Spinner(color: T.stRun) } else { Circle().fill(color).frame(width: 8, height: 8) }
   }
   var color: Color {
     switch state {
-    case .waiting, .replied: T.blue
-    case .running: area
-    case .done: T.green
-    case .failed: T.red
+    case .waiting, .replied: T.stNeed
+    case .running: T.stRun
+    case .done: T.stDone
+    case .failed: T.stFail
     case .idle: T.ink3
     }
   }
 }
 
 /// A session's state as icon + word at the end of its row, like T3's "Done": readable at a glance instead
-/// of a dot. Blue stays for what needs Alex (a question or approval).
+/// of a dot. Colour carries the state (DESIGN.md "Farbe nur für Status und Bereichspunkt"): läuft blue, fertig
+/// green, braucht dich amber, fehlgeschlagen muted red; a read or closed row's mark is dimmed (T.stDim).
 struct StatusLabel: View {
   let session: Session
   /// What it means for Alex (Core/HomeStatus.swift); by default the session on its own. Home passes the
@@ -163,12 +179,13 @@ struct StatusLabel: View {
   var body: some View {
     HStack(spacing: quiet ? 4 : 5) {
       Group {
-        if k == .run { Spinner(size: 12) }
-        else if case .need = k { Circle().fill(T.blue).frame(width: 7, height: 7).frame(width: 13, height: 13) }
+        if k == .run { Spinner(size: 12, color: color) }
+        else if case .need = k { Circle().fill(color).frame(width: 7, height: 7).frame(width: 13, height: 13) }
         else { Image(systemName: symbol).font(.system(size: quiet ? 12 : 13, weight: .semibold)) }
       }
       .foregroundStyle(color)
-      if !compact { Text(word).lineLimit(1).foregroundStyle(quiet ? T.ink3 : color) }
+      .opacity(dim ? T.stDim : 1)
+      if !compact { Text(word).lineLimit(1).foregroundStyle(quiet ? T.ink3 : color).opacity(dim && !quiet ? T.stDim : 1) }
     }
     .font(.system(size: quiet ? 12 : 13, weight: quiet ? .regular : .medium))
     .fixedSize()
@@ -189,14 +206,21 @@ struct StatusLabel: View {
     default: "circle"
     }
   }
-  /// Blue only for what waits for Alex; "Fertig" is grey (a new answer, not a task).
+  /// One colour per state (T.st*): "Bereit" stays neutral.
   private var color: Color {
     switch k {
-    case .need: T.blue
-    case .run, .neu, .seen: T.ink2
-    case .off where session.state != .failed: T.ink2
-    case .rest, .off: session.state == .failed ? T.red : T.ink3
+    case .need: T.stNeed
+    case .run: T.stRun
+    case .neu, .seen: T.stDone
+    case .off where session.state != .failed: T.stDone
+    case .rest, .off: session.state == .failed ? T.stFail : T.ink3
     }
+  }
+  /// Read or settled (gesehen, fertig, bereit): the mark at 55 %, so a new answer, a running and a waiting row stand out.
+  /// Not in a session's own header (`quiet`).
+  private var dim: Bool {
+    if quiet { return false }
+    switch k { case .seen, .off, .rest: return true; default: return false }
   }
 }
 

@@ -1176,11 +1176,14 @@ body.shell-mac .rd .rd-rail .rd-rpill::after {
   font-variant-numeric: tabular-nums;
 }
 .rd .tb-sum.w {
-  color: #fff;
-  background: var(--blue);
+  color: var(--st-need-on);
+  background: var(--st-need);
 }
 .rd .tb-sum.run {
   color: var(--ink3);
+}
+.rd .tb-sum.run .rd-spin {
+  color: var(--st-run);
 }
 .rd .tb-menu {
   position: absolute;

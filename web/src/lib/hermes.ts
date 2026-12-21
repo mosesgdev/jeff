@@ -335,16 +335,47 @@ async function load(sid: string, profile: string) {
       if (live.length) set(sid, (c) => ({ agents: [...c.agents.filter((x) => !live.some((y) => y.id === x.id)), ...live] }));
     })
     .catch(() => {});
-  const all = toMsgs(r.messages);
+  const notesP = fetch(`/api/hermes/notes?session=${encodeURIComponent(sid)}`)
+    .then((x) => (x.ok ? x.json() : { notes: [] }))
+    .catch(() => ({ notes: [] }));
+  let all = toMsgs(r.messages);
+  const got = (await notesP) as { notes?: SlashNote[]; opener?: string };
+  // Just started: Hermes may not have stored the first message yet. The server's copy (server/hermes/openers.ts),
+  // else the one this page sent, stands in until it has; it never shows twice.
+  const stored = all.some((m) => m.role === "user");
+  if (stored) seeds.delete(sid);
+  const opener = stored ? null : (got.opener ?? seeds.get(sid) ?? null);
+  if (opener) all = [userMsg(opener), ...all];
   const shown = all.slice(-80);
   const hidden = all.length - shown.length ? all.slice(0, -80).filter((m) => m.role === "user").length : 0;
   usersBefore.set(sid, hidden);
-  const notes = await fetch(`/api/hermes/notes?session=${encodeURIComponent(sid)}`)
-    .then((x) => (x.ok ? x.json() : { notes: [] }))
-    .then((j) => (j.notes ?? []) as SlashNote[])
-    .catch(() => [] as SlashNote[]);
-  set(sid, (c) => ({ profile, msgs: withNotes(shown, notes, hidden) as ChatMsg[], state: questions.length ? "needs-you" : r.running ? "running" : "idle", status: r.running ? "denkt nach" : null, error: null, questions, startedAt: r.running ? (c.startedAt ?? Date.now()) : null }));
+  const notes = got.notes ?? [];
+  const running = !!r.running || !!opener;
+  set(sid, (c) => ({ profile, msgs: withNotes(shown, notes, hidden) as ChatMsg[], state: questions.length ? "needs-you" : running ? "running" : "idle", status: running ? (c.status ?? "denkt nach") : null, error: null, questions, startedAt: running ? (c.startedAt ?? Date.now()) : null }));
+  // Still not stored: read again shortly, so the stored turn (and Jeff's answer so far) replaces the stand-in.
+  if (opener) setTimeout(() => chats.has(sid) && viewers.has(sid) && void load(sid, profile).catch(() => {}), 2500);
 }
+
+/** First messages of sessions this page just started (native id → text), until Hermes has stored them. */
+const seeds = new Map<string, string>();
+const seeded = new Set<string>();
+/** A session this page just started: its transcript shows the first message and Jeff working at once,
+ *  before the gateway's history has it (lib/sessions.ts startSession). */
+export function seedChat(sid: string, text: string, profile = "default") {
+  if (!text.trim() || chats.has(sid)) return;
+  seeds.set(sid, text);
+  seeded.add(sid);
+  chats.set(sid, { ...chat(sid), profile, msgs: [userMsg(text)], state: "running", status: "denkt nach", startedAt: Date.now() });
+}
+
+/** Reads every open chat again (the window came to the front, the live stream reconnected). */
+export function reloadOpenChats() {
+  for (const sid of viewers.keys()) {
+    const c = chats.get(sid);
+    if (c && c.state !== "loading") void load(sid, c.profile).catch(() => {});
+  }
+}
+if (typeof document !== "undefined") document.addEventListener("visibilitychange", () => document.visibilityState === "visible" && reloadOpenChats());
 
 /** Reads an open chat's stored turns again (a side question whose first turn was not stored yet when it opened). */
 export function reloadChat(sid: string) {
@@ -369,8 +400,9 @@ export function useChat(sid: string | null, profile = "default"): Chat | null {
   );
   useSyncExternalStore(sub, () => (sid ? (chats.get(sid) ?? null) : null));
   if (!sid) return null;
-  if (!chats.has(sid)) {
-    chats.set(sid, { ...chat(sid), profile });
+  if (!chats.has(sid) || seeded.has(sid)) {
+    seeded.delete(sid);
+    if (!chats.has(sid)) chats.set(sid, { ...chat(sid), profile });
     load(sid, profile).catch((e) => set(sid, { state: "error", error: plainError(String(e.message ?? e)) }));
   }
   return chat(sid);

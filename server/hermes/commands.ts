@@ -5,6 +5,7 @@
 // - Notes: what a pure command answered (/usage, /compact …) is a calm line in the transcript. Hermes does not
 //   store it, so Jeff keeps it here per session (`turns` = user turns before it, where it sits), for the page
 //   and the phone alike.
+import { openerText } from "./openers.ts";
 import { HttpError, need, route } from "../core/http.ts";
 import { JsonFile } from "../core/state.ts";
 import { menuFromCatalog, type SlashCommand, type SlashNote } from "../../web/src/lib/slash.ts";
@@ -60,7 +61,12 @@ export function commandRoutes() {
     }
   });
 
-  route("GET", "/api/hermes/notes", async (req) => ({ notes: notesOf(need(req.query.get("session"), "session")) }));
+  /** `opener`: a session just started, its first message until Hermes has stored it (server/hermes/openers.ts). */
+  route("GET", "/api/hermes/notes", async (req) => {
+    const session = need(req.query.get("session"), "session");
+    const opener = openerText(session);
+    return { notes: notesOf(session), ...(opener ? { opener } : {}) };
+  });
 
   /** The page ran a command on its own gateway line: keep its answer for the transcript. */
   route("POST", "/api/hermes/notes", async (req) => {

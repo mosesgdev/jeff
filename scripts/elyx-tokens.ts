@@ -103,6 +103,7 @@ for (const [k, v] of light) {
   else if (/^d\d$/.test(k)) duration.push([k, String(parseFloat(v))]);
   else if (k.startsWith("ease")) easing.push([k, `"${v}"`]);
   else if (k.startsWith("press")) continue; // press scale (0.96 / 0.99): behaviour, no Elyx token type
+  else if (k === "st-dim") continue; // a read row's status opacity (0.55): no Elyx token type
   else if (/^(col-|row-pad|list-min|inset-win)/.test(k)) layout.push([k, v]);
   else if (isShadow(v)) {
     shadows.push([k, `[${parseShadow(v, light).join(", ")}]`]);

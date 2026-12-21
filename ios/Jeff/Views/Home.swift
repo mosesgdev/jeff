@@ -160,7 +160,7 @@ struct HomeView: View {
       EmptyLine(text: store.online || !store.sessions.isEmpty ? "Hier wartet gerade nichts." : "Verbinde …").padding(.top, 20)
     }
     ForEach(gs) { g in
-      HomeGroupView(group: g, all: g.id.isEmpty && allLoose, open: { path.append($0) }) {
+      HomeGroupView(group: g, color: g.id.isEmpty ? T.stNoArea : areaColor(store.area(g.id), in: store.config?.areas ?? []), all: g.id.isEmpty && allLoose, open: { path.append($0) }) {
         if g.id.isEmpty { allLoose = true } else { withAnimation(.snappy(duration: 0.22)) { nav.area = g.id } }
       }
     }
@@ -175,12 +175,12 @@ struct HomeView: View {
   }
 }
 
-/// "1 braucht dich · 3 laufen · 6 neu": the parts that wait for Alex in blue.
+/// "1 braucht dich · 3 laufen · 6 neu": the parts that wait for Alex in the "braucht dich" amber.
 struct CountLine: View {
   let parts: [(text: String, blue: Bool)]
   var body: some View {
     parts.enumerated().reduce(Text("")) { acc, e in
-      let t = Text(e.element.text).foregroundColor(e.element.blue ? T.blue : T.ink2)
+      let t = Text(e.element.text).foregroundColor(e.element.blue ? T.stNeed : T.ink2)
       return e.offset == 0 ? t : acc + Text(" · ").foregroundColor(T.ink2) + t
     }
     .lineLimit(1)
@@ -191,6 +191,8 @@ struct CountLine: View {
 /// per row). Five rows, then "N weitere in …", which opens the Bereich (`more`).
 struct HomeGroupView: View {
   let group: HomeGroup
+  /// The Bereich's colour: an 8pt dot before its name (the only colour in the heading; "Ohne Bereich" grey).
+  let color: Color
   var all = false
   let open: (String) -> Void
   let more: () -> Void
@@ -200,6 +202,7 @@ struct HomeGroupView: View {
     let rest = group.rows.count - rows.count
     VStack(alignment: .leading, spacing: 8) {
       HStack(alignment: .firstTextBaseline, spacing: 8) {
+        Circle().fill(color).frame(width: 8, height: 8).alignmentGuide(.firstTextBaseline) { $0.height / 2 + 6 }.accessibilityHidden(true)
         Text(group.name).font(.system(size: 17, weight: .semibold)).foregroundStyle(T.ink).lineLimit(1)
         CountLine(parts: group.parts).font(T.meta).monospacedDigit()
       }
@@ -400,6 +403,7 @@ struct JeffChatView: View {
       )
     }
     .onChange(of: session?.stateAt) { Task { await chat.reload() } }
+    .onChange(of: store.reloads) { Task { await chat.reload() } }
     .task { await store.loadCommands(session?.profile ?? "default") }
     .task(id: session?.stateAt) { if let s = session { await store.seen(s) } }
     .task {

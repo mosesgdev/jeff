@@ -378,30 +378,7 @@ export function contextRoutes() {
   route("GET", "/api/calendar", async (req) => {
     const from = new Date(req.query.get("from") ?? Date.now());
     const to = new Date(req.query.get("to") ?? Date.now() + 7 * 864e5);
-    if (isNaN(+from) || isNaN(+to) || +to <= +from || +to - +from > 62 * 864e5) throw new HttpError(400, "bad range");
-    const cals = config().calendar?.calendars ?? [];
-    const events: CalEvent[] = [];
-    const errors: string[] = [];
-    for (const c of cals) {
-      const key = `${c.account ?? ""}|${c.id}|${+from}|${+to}`;
-      const hit = rangeCache.get(key);
-      if (hit && Date.now() - hit.at < 60_000) {
-        events.push(...hit.list);
-        continue;
-      }
-      try {
-        const list = await fetchCalendar(c, from, to, 250);
-        rangeCache.set(key, { at: Date.now(), list });
-        for (const fn of rangeFns) fn(c.id, +from, +to, list);
-        events.push(...list);
-      } catch (e: any) {
-        console.error("[context] calendar range:", e?.message ?? e);
-        errors.push(c.id);
-      }
-    }
-    if (rangeCache.size > 40) rangeCache.clear();
-    events.sort((a, b) => a.start.localeCompare(b.start));
-    return { calendars: cals.map((c) => ({ id: c.id, area: c.area ?? null })), events, error: errors.length ? "Kalender nicht erreichbar" : null };
+    return calendarRange(from, to);
   });
   route("GET", "/api/vault/note", (req) => readNote(req.query.get("path") ?? ""));
   route("GET", "/api/sessions/:id/agents", (req) => {
@@ -415,4 +392,33 @@ export function contextRoutes() {
       return { agents: [] };
     }
   });
+}
+
+/** Events of all configured calendars between from and to (at most 62 days), cached for a minute. The page's
+ *  calendar and the agent tool jeff_calendar both read through here. */
+export async function calendarRange(from: Date, to: Date) {
+  if (isNaN(+from) || isNaN(+to) || +to <= +from || +to - +from > 62 * 864e5) throw new HttpError(400, "bad range");
+  const cals = config().calendar?.calendars ?? [];
+  const events: CalEvent[] = [];
+  const errors: string[] = [];
+  for (const c of cals) {
+    const key = `${c.account ?? ""}|${c.id}|${+from}|${+to}`;
+    const hit = rangeCache.get(key);
+    if (hit && Date.now() - hit.at < 60_000) {
+      events.push(...hit.list);
+      continue;
+    }
+    try {
+      const list = await fetchCalendar(c, from, to, 250);
+      rangeCache.set(key, { at: Date.now(), list });
+      for (const fn of rangeFns) fn(c.id, +from, +to, list);
+      events.push(...list);
+    } catch (e: any) {
+      console.error("[context] calendar range:", e?.message ?? e);
+      errors.push(c.id);
+    }
+  }
+  if (rangeCache.size > 40) rangeCache.clear();
+  events.sort((a, b) => a.start.localeCompare(b.start));
+  return { calendars: cals.map((c) => ({ id: c.id, area: c.area ?? null })), events, error: errors.length ? "Kalender nicht erreichbar" : null };
 }

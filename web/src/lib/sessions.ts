@@ -2,6 +2,8 @@
 import { useSyncExternalStore } from "react";
 import { get, post } from "./api.ts";
 import { onLive } from "./live.ts";
+import { reloadOpenChats, seedChat } from "./hermes.ts";
+import { isSlash } from "./slash.ts";
 import { setSessionNamer } from "./preview.ts";
 import { spoken } from "./voice.ts";
 
@@ -82,6 +84,8 @@ function start() {
   onLive("session.list", (e) => ((list = e.sessions), (loaded = true), changed()), true);
   onLive("session.changed", (e) => upsert(e.session));
   onLive("session.removed", (e) => ((list = list.filter((x) => x.id !== e.id)), changed()));
+  // The stream came back (sleep, tunnel): the list is in its hello; the open transcripts are read again too.
+  onLive("live.open", () => reloadOpenChats());
   // The live stream's hello carries the whole list; reading it again by GET doubled the start's largest download
   // (docs/perf.md). Only when the stream has not brought it after a while.
   setTimeout(() => {
@@ -106,7 +110,14 @@ export function useSessions() {
 
 /** titleSource: "user" for a title Alex typed (kept for good), "derived" for a placeholder from the prompt
  *  (the server names the session with a model). Without it the server tells by whether it is the prompt's start. */
-export const startSession = (s: { project?: string | null; meeting?: string | null; area: string | null; title: string; titleSource?: "derived" | "user"; prompt: string; item?: string | null; harness?: string; scratch?: boolean; thread?: { community: string; channel: string; root: string } | null }) => post<Session>("/api/sessions/start", { ...s, ...(spoken(s.prompt) ? { voice: true } : {}) }).then((x) => (upsert(x), x));
+export const startSession = (s: { project?: string | null; meeting?: string | null; area: string | null; title: string; titleSource?: "derived" | "user"; prompt: string; item?: string | null; harness?: string; scratch?: boolean; thread?: { community: string; channel: string; root: string } | null }) =>
+  post<Session>("/api/sessions/start", { ...s, ...(spoken(s.prompt) ? { voice: true } : {}) }).then((x) => {
+    // Opened right after: the first message and Jeff working show at once, not an empty transcript (a slash
+    // command's answer is a note, no message of Alex's).
+    if (x.harness === "hermes" && x.state === "running" && !isSlash(s.prompt.trim())) seedChat(x.native, s.prompt, x.profile);
+    upsert(x);
+    return x;
+  });
 const act = (id: string, what: string, body?: unknown) => post<Session>(`/api/sessions/${encodeURIComponent(id)}/${what}`, body);
 export const renameSession = (id: string, title: string) => act(id, "title", { title }).then(upsert);
 export const reopenSession = (id: string) => act(id, "reopen").then(upsert);

@@ -34,9 +34,11 @@ glassmorphism soup, coloured calendar blocks, chat apps with five toolbars.
 
 1. **One main thing per screen.** The stage holds one view. Navigation is the rail; work on one item
    is Fokus; everything else is a menu, sheet or toast that goes away again.
-2. **Colour means "needs you".** The interface is neutral ink on neutral surfaces. Blue appears only
-   where Alex is needed: a waiting session, a question, an approval, an unread count that is his.
-   Everything else is grey. Primary actions are ink, never blue.
+2. **Farbe nur für Status und Bereichspunkt (Alex, 21 Dec).** The interface is neutral ink on neutral surfaces.
+   Colour carries meaning only: a session's status mark (läuft blue, fertig green, braucht dich amber,
+   fehlgeschlagen muted red, section 4 "Status") and the Bereich dot before a Bereich heading. Unread marks
+   in the navigation (bell, tab bar, rail, Eingang) stay blue, and so do the question and approval cards.
+   Cards, rows, titles, pills and the tab bar are never tinted. Primary actions are ink, never blue.
 3. **Hierarchy by size, weight and space, not by boxes.** One large thing (hero 30 or title 20), then
    13/12 text. Group with space before you reach for a border. Hairlines are 8–9% and rare.
 4. **Prepared and quiet until approved.** Drafts and Jeff's proposals sit in the warm tint. A changed
@@ -48,6 +50,8 @@ glassmorphism soup, coloured calendar blocks, chat apps with five toolbars.
    Exception: inside the question cards (Jeff's Frage-Karte `.rd-ask`, T3's `.rd-t3ask`), which are blue
    "needs you" surfaces already, options and the answer field show focus as a blue box-shadow ring
    (1.5px inset + 3px soft halo) without layout shift (Alex, 9 Dec).
+   The composer's round controls (`+`, mic, send/stop) draw the same ink ring as box-shadow (1.5px field gap + 1.5px
+   ink, 36px across), so it stays concentric with the pill's corner and never touches its edge (Alex, 20 Dec).
 7. **Jeff is present, not loud.** One animated Jeff per context: the rail, the greeting, the newest
    Jeff message. Older ones are still.
 
@@ -170,7 +174,7 @@ series as one row, then "Alle Meetings".
 the collapsed rail (64px icons) is how Jeff looks. Every design, mockup and screenshot starts from the collapsed rail,
 and in that form hierarchy, Unter-Sessions, status and open decisions must read cleanly. The UX-Rundgang runs every
 width and theme with the collapsed rail and adds one run with the open rail. The rail's dot follows the same rule
-as the session tree: blue only for "braucht dich" (`ownKind` need), a ring for "läuft".
+as the session tree: a blue dot for "braucht dich" (`ownKind` need; the rail is navigation, its marks stay blue), a ring for "läuft".
 
 **Hierarchie (Alex, 19 Dec, after Monocode v2; replaces "Sessionliste schmal" of 15 Dec).** Bereich → Projekt →
 Session → Unter-Session, the same on the web and the iPhone:
@@ -181,7 +185,7 @@ Session → Unter-Session, the same on the web and the iPhone:
 | Projekt | One line, 32px: a coloured app icon (20px, radius 6) with the project's initial in white, colour from `lib/projectColor.ts` (FNV-1a of the id over 8 muted hues; iPhone `T.projectColor`), name 13.5px. The same colour on the wide Bereich page (folder and tree line). | Every project with open sessions is one line, in a fixed held order; only the project of the open session is open, as a quiet bordered group card (radius 12, 1px `--line`, a 2.5% ink tint) holding its sessions. "Ohne Projekt" has a neutral icon. A Bereich without projects shows its sessions right under its name. |
 | Session | 30px, indented under its project, 13px `--ink2` (`--ink`/500 when open or waiting), a status glyph in front. | Opening changes the highlight (`--sel`) and, across Bereiche or projects, which card is open; nothing else moves. Erledigt takes the line away at once and "N erledigt" counts it, also for the open session (it stays open beside the list; Alex, 20 Dec); only a session opened while already erledigt (from "N erledigt") keeps its line, so Alex sees where he is. Wieder öffnen brings the line back at once. |
 | Unter-Session | Further in (37px), a tree line from its parent (1.5px `--ink4`, rounded elbow), runner badge `T3` / `Hermes` (mono 9.5px), 12.5px. | Waiting and running ones always show; finished ones fold into "+N" that only Alex unfolds; Erledigt on an open one folds it at once. The same on the wide Bereich page and Jeff's page. |
-| Status | Glyph: blue dot = braucht dich, red = blockiert, ring = läuft, grey dot = neu, an empty ring = quiet. An open decision also says its word at the end (Frage, Freigabe, Braucht dich, Blockiert). | Never colour alone: the words for decisions, an aria-label for every glyph. |
+| Status | Glyph: amber dot = braucht dich, muted red = blockiert, blue ring = läuft, green dot = neu, an empty ring = quiet. An open decision also says its word at the end (Frage, Freigabe, Braucht dich, Blockiert). | Never colour alone: the words for decisions, an aria-label for every glyph. |
 
 Chrome stays low: "+" (new session in that Bereich or project) and "⋯" (the session's menu) appear only on hover or
 focus. A click on a folded Bereich or project line opens it for a look until another session opens. The content
@@ -246,7 +250,7 @@ menu come from one derived state, so "arbeitet" never shows beside Erledigt (whi
 hairline (`0 1px 0 var(--hair)`) only while the chat is scrolled under the header. Session header, a pane's head and
 the side column's first head row share one 52px head and one centre line. The "···" menu opens in 120ms (fade, 4px
 down), closes in 100ms (fade), right-aligned on its button, arrow keys move, Esc returns the focus to "···". Narrow (a browser or terminal pane beside it, ~380px): arrow and
-swatch only, the status only as its mark in a 28px slot, one shape per state (ring arbeitet, check Fertig, filled blue dot braucht
+swatch only, the status only as its mark in a 28px slot, one shape per state (blue ring arbeitet, green check Fertig, filled amber dot braucht
 dich, red "!" Fehler; the word as label and tooltip), the title (`--ink` 14/500) takes all
 the rest and ellipsizes at its end (then the full title is its tooltip), "···" stays fixed on the right; 16px in on both sides. iPhone: the same quiet status in the header pill, the ••• sheet
 offers Anhalten (running), Wieder öffnen (closed) or Als erledigt markieren (`SheetAction.lifecycle`).
@@ -288,7 +292,7 @@ iPhone). Order: braucht dich → läuft → neu → gesehen (gesehen counts for 
 (13px, opens the Bereich page); a running row never hides in "weitere" while there is room. T3 children of a
 row (only waiting or running ones) sit under it, 36px, T3 mark at 30px, text from 54px. The title has priority:
 the PR/branch meta 12px gives way first (shrinks 1000:1), in a card under 680px only its first part ("PR #1990"),
-under 460px none; at least 12px from the status. Every cut is CSS ellipsis "…", never "..." built in code. Status words: blue dot + Freigabe / Frage / Blockiert / Braucht dich
+under 460px none; at least 12px from the status. Every cut is CSS ellipsis "…", never "..." built in code. Status words: amber dot + Freigabe / Frage / Blockiert / Braucht dich
 (only what really waits, PRODUCT.md §8), ring + "arbeitet" in `--ink2`, grey ✓ "Fertig" for an answer (new: title `--ink`; gesehen: title 500 `--ink2`, the same ✓, no dot). Text
 on the stage (time, counts, "weitere", Fertig) is `--ink2`: `--ink3` is under 4.5:1. Cards and composer share
 both edges; below the last card room the height of the composer (80px), so it scrolls up whole with its lower
@@ -361,11 +365,34 @@ thread before sending.
 
 | Token | Means | Use for | Never for |
 | :--- | :--- | :--- | :--- |
-| `--blue` (+ `--bluebg`, `--blueln`) | **Braucht dich** | waiting session, question, approval card, Alex's counts, links | focus, primary buttons, decoration, selection |
-| `--green` | **Fertig** | done state dot, connected | success banners |
+| `--blue` (+ `--bluebg`, `--blueln`) | **Für dich / ungelesen** | unread marks in the navigation, question and approval card, links | focus, primary buttons, decoration, selection, a session's status |
+| `--green` | **connected** | a live connection, a cron that ran | success banners, a session's status (`--st-done`) |
 | `--red` | error, destructive, now-line | failed state, destructive confirm | warnings |
 | `--old` (orange) | **waiting long** | people waiting long in Nach Personen | anything else |
 | `--tint` (+ `--tint-line`) | **proposed, not yet his** | Jeff's draft, a changed value awaiting yes | finished content |
+
+### Status (Alex, 21 Dec: "Farbe nur für Status und Bereichspunkt")
+
+A session's state is its mark's shape **and** colour, at the end of its row, the same on the web
+(`tokens.css` `--st-*`, used by `StatusLabel`, `StatusMark`, `RowMark`, Home's `.jh-s`, the narrow list and the
+tree) and the iPhone (`T.st*` in `Design/Theme.swift`, used by `StatusLabel` and `StateDot`). Change them only there.
+
+| State | Mark | Token | Light | Dark |
+| :--- | :--- | :--- | :--- | :--- |
+| läuft / arbeitet | turning ring | `--st-run` / `T.stRun` | `#2563eb` | `#5fa0ff` |
+| fertig (also neu) | check (narrow list: small dot) | `--st-done` / `T.stDone` | `#15803d` | `#4cc38a` |
+| braucht dich, Frage, Freigabe, wartet | filled dot, its count | `--st-need` / `T.stNeed` | `#b45309` | `#f0a63a` |
+| fehlgeschlagen, blockiert | ✕ / ! | `--st-err` / `T.stFail` | `#b5473f` | `#e0807a` |
+| bereit | open circle | ink3 | | |
+
+Every mark is ≥ 3:1 on the card (`#fff`/`#f2f2f7` light, `#191919`/`#1c1c1e`/`#222` dark); the amber and
+green also pass 4.5:1 as count text. A read or settled row (gesehen, fertig, bereit, archiviert) shows its mark at
+`--st-dim` / `T.stDim` (55 %), so a new answer, a running and a waiting row stand out. Only the mark (and its word)
+takes the colour: never the row, the card, the title or a pill. The unread blue dot is not a status and stays.
+
+**Bereich dot.** Every Bereich heading in a session list (Jeff's page and Home on the iPhone, the narrow list on
+Jeff's page) starts with an 8px dot in the Bereich's colour (`areas[].color`, from `/api/config`); "Ohne Bereich"
+takes `--st-noarea` / `T.stNoArea` (grey). The heading text stays ink.
 
 ### Bereich colours
 
@@ -626,7 +653,7 @@ Teilen).
 
 - [ ] Uses only tokens and `ui.tsx` components; anything new was added to Bauteile first.
 - [ ] One main thing; one primary button; nothing on screen that is not needed now.
-- [ ] Blue only where Alex is needed. Focus ring neutral.
+- [ ] Colour only for status (`--st-*`) and the Bereich dot; blue only for unread and question cards. Focus ring neutral.
 - [ ] Shows the Bereich and the layer logo where it shows an item.
 - [ ] Real data only; empty and error states written; no fixtures.
 - [ ] German copy per `PRODUCT.md` section 9: no "!", no em dashes, verbs on buttons.

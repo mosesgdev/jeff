@@ -422,11 +422,16 @@ body.shell-mac .rd .rd-ses-h :is(button, a, input) {
   justify-content: center;
   color: var(--ink2);
 }
+/* a read or settled row (gesehen, fertig, archiviert): its status mark dimmed, so what is new stands out */
+.rd .rd-run.rd-quiet .rd-stl,
+.rd .rd-run.rd-quiet .rd-rmark {
+  opacity: var(--st-dim);
+}
 .rd .rd-rmark.err {
-  color: var(--red);
+  color: var(--st-err);
 }
 .rd .rd-rmark .rd-spin {
-  color: inherit;
+  color: var(--st-run);
 }
 /* Rows of any height: each child draws its own elbow, and the line runs on to the next child below it. */
 .rd .rd-pad.rd-narrow .rd-kid + .rd-kid .rd-kidline {
@@ -1340,8 +1345,8 @@ body.shell-mac .rd .rd-ses-h :is(button, a, input) {
   color: var(--ink2);
 }
 .rd .rd-t3av {
-  width: 28px;
-  height: 28px;
+  width: 22px;
+  height: 22px;
   display: grid;
   place-items: center;
   border-radius: 8px;
@@ -1526,6 +1531,23 @@ body.rd-dragging * {
 }
 .rd .rd-ses-row:has(> .rd-pane) .rd-ses-b {
   gap: 0;
+}
+/* Chat beside the browser (Alex, 20 Dec): the chat keeps 12px to the sheet's left edge and 12px to a visible divider
+   on its right; the page starts 12px after it. Before, 12px column padding + an invisible 12px grip + the page's
+   8px margin left ~32px of nothing on the right against 12px on the left. The grip reaches 7px into the pane's
+   empty margin (the pane head's first control sits 10px in), the line is its first pixel. */
+.rd .rd-ses-row:has(> .rd-pane.is-web) > .rd-pane-grip {
+  margin-right: -7px;
+}
+.rd .rd-ses-row:has(> .rd-pane.is-web) > .rd-pane-grip::after {
+  left: 0;
+  width: 1px;
+  background: var(--line);
+}
+.rd .rd-ses-row:has(> .rd-pane.is-web) > .rd-pane-grip:hover::after,
+body.rd-dragging .rd .rd-ses-row:has(> .rd-pane.is-web) > .rd-pane-grip::after {
+  width: 2px;
+  background: var(--ink4);
 }
 .rd .rd-ses-row:has(> .rd-pane) .rd-tr8-c {
   white-space: nowrap;
@@ -1963,13 +1985,16 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
   margin-left: 2px;
 }
 .rd .rd-ses-hi .rd-stl.ok > svg {
-  color: var(--green);
+  color: var(--st-done);
 }
 .rd .rd-ses-hi .rd-stl.need > svg {
-  color: var(--blue);
+  color: var(--st-need);
 }
 .rd .rd-ses-hi .rd-stl.err > svg {
-  color: var(--red);
+  color: var(--st-err);
+}
+.rd .rd-ses-hi .rd-stl.run .rd-spin {
+  color: var(--st-run);
 }
 /* Composers sit on the bottom line: an empty meta row under the pill takes no room; a Bereich's page
    (channel view) has no bottom padding under its composer. */
@@ -2842,7 +2867,16 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
 }
 .rd .jh-h em {
   font-style: normal;
-  color: var(--blue);
+  color: var(--st-need);
+}
+/* The Bereich's colour as an 8px dot before its name: the heading's only colour ("Ohne Bereich" grey). */
+.rd .jh-dot {
+  flex: none;
+  align-self: center;
+  width: 8px;
+  height: 8px;
+  margin-right: -2px;
+  border-radius: 50%;
 }
 .rd .jh-card {
   container-type: inline-size;
@@ -2933,14 +2967,14 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
   height: 14px;
 }
 .rd .jh-s.need {
-  color: var(--blue);
+  color: var(--st-need);
 }
 .rd .jh-s.need i::after {
   content: "";
   width: 7px;
   height: 7px;
   border-radius: 50%;
-  background: var(--blue);
+  background: var(--st-need);
 }
 .rd .jh-s.run i::after {
   content: "";
@@ -2948,7 +2982,7 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
   width: 10px;
   height: 10px;
   border-radius: 50%;
-  border: 1.5px solid var(--ink3);
+  border: 1.5px solid var(--st-run);
   border-top-color: transparent;
   animation: jh-turn 1s linear infinite;
 }
@@ -2963,7 +2997,11 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
   }
 }
 .rd .jh-s.ok i {
-  color: var(--ink3);
+  color: var(--st-done);
+}
+/* a read or settled row (gesehen, fertig): its mark dimmed, so what is new stands out */
+.rd .jh-row.dim .jh-s i {
+  opacity: var(--st-dim);
 }
 .rd .jh-time {
   flex: none;
@@ -3066,6 +3104,15 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
 .rd .nl-g + .nl-g {
   margin-top: 12px;
 }
+/* on Jeff's page a group is a Bereich: its colour as a dot before the name */
+.rd .nl-dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin: 0 6px 1px 0;
+  border-radius: 50%;
+  vertical-align: middle;
+}
 .rd .nl-h {
   margin: 0;
   padding: 4px 8px 4px;
@@ -3144,12 +3191,15 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
 .rd .nl-mark.need i {
   width: 7px;
   height: 7px;
-  background: var(--blue);
+  background: var(--st-need);
 }
 .rd .nl-mark.neu i {
   width: 5px;
   height: 5px;
-  background: var(--ink3);
+  background: var(--st-done);
+}
+.rd .nl-mark.run {
+  color: var(--st-run);
 }
 /* A status that changes in place (the row keeps its place, DESIGN.md "Sessionliste: Ordnung"): the new mark
    comes in small and soft instead of popping. */
@@ -3491,11 +3541,14 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
   font-variant-numeric: tabular-nums;
 }
 .rd .st-sum.w {
-  color: #fff;
-  background: var(--blue);
+  color: var(--st-need-on);
+  background: var(--st-need);
 }
 .rd .st-sum.run {
   color: var(--ink3);
+}
+.rd .st-sum.run .rd-spin {
+  color: var(--st-run);
 }
 /* sessions of the open project: indented, smaller, quieter, a status glyph in front */
 .rd .st-ss {
@@ -3566,26 +3619,26 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
 .rd .st-g.need i {
   width: 7px;
   height: 7px;
-  background: var(--blue);
+  background: var(--st-need);
   box-shadow: none;
 }
 .rd .st-g.need.blockiert i {
-  background: var(--red);
+  background: var(--st-err);
 }
 .rd .st-g.neu i {
-  background: var(--ink3);
+  background: var(--st-done);
   box-shadow: none;
 }
 .rd .st-g.run .rd-spin {
-  color: var(--ink2);
+  color: var(--st-run);
 }
 .rd .st-word {
   flex: none;
   font: 500 11.5px/16px var(--f-ui);
-  color: var(--blue);
+  color: var(--st-need);
 }
 .rd .st-word.blockiert {
-  color: var(--red);
+  color: var(--st-err);
 }
 .rd .st-row.has-open::before {
   content: "";
@@ -3840,7 +3893,7 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
   box-shadow: inset 0 0 0 1px var(--line), 0 1px 2px rgb(0 0 0 / 0.04);
 }
 .rd .bd-card.w {
-  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--blue) 35%, transparent), 0 1px 2px rgb(0 0 0 / 0.04);
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--st-need) 35%, transparent), 0 1px 2px rgb(0 0 0 / 0.04);
 }
 /* Läuft and Zuletzt fertig: rows with the tree's glyph in front */
 .rd .bd-list {

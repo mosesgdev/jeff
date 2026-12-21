@@ -174,12 +174,12 @@ export function Field({ className, ...rest }: InputHTMLAttributes<HTMLInputEleme
 }
 
 /* ---------- small things ---------- */
-export const Dot = ({ kind, style }: { kind?: "g" | "b" | "r"; style?: CSSProperties }) => <span className={cx("rd-dot", kind)} style={style} />;
+export const Dot = ({ kind, style }: { kind?: "g" | "b" | "r" | "a"; style?: CSSProperties }) => <span className={cx("rd-dot", kind)} style={style} />;
 /** The spinner's 8 dashes (r 4, 1.7 long, 1.44 apart, from 3 o'clock clockwise) as arcs: the same picture as a
  *  dashed circle, also where stroke-dasharray is not drawn (the Elyx canvas). */
 const SPIN_D = "M9.000 5.000A4 4 0 0 1 8.644 6.649M7.828 7.828A4 4 0 0 1 6.411 8.743M5.000 9.000A4 4 0 0 1 3.351 8.644M2.172 7.828A4 4 0 0 1 1.257 6.411M1.000 5.000A4 4 0 0 1 1.356 3.351M2.172 2.172A4 4 0 0 1 3.589 1.257M5.000 1.000A4 4 0 0 1 6.649 1.356M7.828 2.172A4 4 0 0 1 8.743 3.589";
-/** "Arbeitet": a small dashed ring that turns (pulses with reduced motion). Neutral ink, never blue (blue
- *  means "needs you"). Only on the session that itself works; with `label` the word sits beside it.
+/** "Arbeitet": a small dashed ring that turns (pulses with reduced motion). Neutral ink by default; a session's
+ *  status (StatusLabel, RowMark, the lists) colours it --st-run. Only on the session that itself works; with `label` the word sits beside it.
  *  `still`: the same ring standing still, where the session already turns elsewhere on screen (one spinner
  *  per session). */
 export const Spinner = ({ size = 10, label, style, still }: { size?: number; label?: ReactNode; style?: CSSProperties; still?: boolean }) => (
@@ -191,7 +191,8 @@ export const Spinner = ({ size = 10, label, style, still }: { size?: number; lab
   </span>
 );
 /** A session's state as icon + word at the end of its row (like T3's "Done", and iOS's StatusLabel):
- *  readable at a glance. Blue only for what needs Alex; green for "Fertig" (answered, waits for a look). */
+ *  readable at a glance. One colour per state (tokens.css --st-*): läuft blue, fertig green, braucht dich amber,
+ *  fehlgeschlagen muted red, bereit neutral. */
 export type RowState = "idle" | "running" | "waiting" | "replied" | "done" | "failed";
 const NEED_WORD: Record<NeedKind, string> = { freigabe: "Freigabe", frage: "Frage", blockiert: "Blockiert", wartet: "Braucht dich" };
 const STATUS: Record<RowState, { word: string; icon: IconName; cls: string }> = {
@@ -218,19 +219,19 @@ export function StatusLabel({ state, approval, compact, need }: { state: RowStat
   );
 }
 /** A status as its mark only (a session's narrow header): one shape per state, never colour or motion alone —
- *  the turning ring (arbeitet; it pulses with reduced motion), a check (Fertig), the filled blue dot (braucht dich,
+ *  the turning ring (arbeitet; it pulses with reduced motion), a check (Fertig), the filled amber dot (braucht dich,
  *  Freigabe), a red "!" (Fehlgeschlagen), an open circle (Bereit). The word is its label and tooltip. */
 export function StatusMark({ state, approval }: { state: RowState; approval?: boolean }) {
   const st = STATUS[state] ?? STATUS.idle;
   const word = state === "waiting" && approval ? "Freigabe" : st.word;
   return (
     <span className={cx("rd-stl", "c", st.cls)} role="img" aria-label={word} data-tip={word}>
-      {state === "running" ? <Spinner size={12} /> : state === "waiting" ? <Dot kind="b" /> : <Icon name={state === "failed" ? "alert" : st.icon} size={14} stroke={1.8} />}
+      {state === "running" ? <Spinner size={12} /> : state === "waiting" ? <Dot kind="a" /> : <Icon name={state === "failed" ? "alert" : st.icon} size={14} stroke={1.8} />}
     </span>
   );
 }
 /** The narrow list's status mark beside a session (DESIGN.md "Sessionliste schmal"): only what is not settled.
- *  Arbeitet = the turning ring, braucht dich (Frage, Freigabe, wartet, a waiting child) = the blue dot, failed
+ *  Arbeitet = the turning ring, braucht dich (Frage, Freigabe, wartet, a waiting child) = the amber dot, failed
  *  (also a fresh failure, "Blockiert") = a red "!". Fertig and Bereit show nothing: the row is quiet.
  *  The word is its label and tooltip. Null when there is nothing to say. */
 export function RowMark({ state, need }: { state: RowState; need?: NeedKind }) {
@@ -241,7 +242,7 @@ export function RowMark({ state, need }: { state: RowState; need?: NeedKind }) {
   const word = failed ? "Fehlgeschlagen" : waits ? (need ? NEED_WORD[need] : "Braucht dich") : "arbeitet";
   return (
     <span className={cx("rd-rmark", failed && "err", waits && "need")} role="img" aria-label={word} title={word}>
-      {runs ? <Spinner size={12} /> : waits ? <Dot kind="b" /> : <Icon name="alert" size={14} stroke={1.8} />}
+      {runs ? <Spinner size={12} /> : waits ? <Dot kind="a" /> : <Icon name="alert" size={14} stroke={1.8} />}
     </span>
   );
 }

@@ -102,10 +102,11 @@ function TraceRow({ icon, name, ctx, state, time, open, onToggle, children, clas
         <Icon name={icon} size={13} />
       </span>
       <span className="rd-tr8-n">{name}</span>
-      {ctx && <span className="rd-tr8-c">{ctx}</span>}
-      <span className="rd-sp" />
-      {state === "bad" ? <span className="rd-tr8-bad">Fehler</span> : state === "ok" ? <span className="rd-tr8-ok" aria-label="fertig"><Icon name="check" size={11} /></span> : state === "run" ? <span className="rd-tr8-s">läuft</span> : null}
-      {time != null && time >= 0.1 ? <span className="rd-tr8-d">{dur(time)}</span> : null}
+      {/* the argument takes all the room up to the meta columns and ends in … only when that is used up */}
+      {ctx ? <span className="rd-tr8-c">{ctx}</span> : <span className="rd-sp" />}
+      {/* meta columns of fixed width, so ✓/läuft, the times and the chevrons line up from row to row */}
+      <span className="rd-tr8-st">{state === "bad" ? <span className="rd-tr8-bad">Fehler</span> : state === "ok" ? <span className="rd-tr8-ok" aria-label="fertig"><Icon name="check" size={11} /></span> : state === "run" ? <span className="rd-tr8-s">läuft</span> : null}</span>
+      <span className="rd-tr8-d">{time != null && time >= 0.1 ? dur(time) : null}</span>
       <span className="rd-tr8-chev">{can && <Icon name={open ? "down" : "right"} size={12} />}</span>
     </>
   );
@@ -260,8 +261,7 @@ export const AgentTurn = memo(function AgentTurn({ m, live, status, since }: { m
                 <span>{activityWord(status)}</span>
               </span>
             </span>
-            {since ? <span className="rd-i3">{dur((now - since) / 1000)}</span> : null}
-            {tools.length > 0 && <span className="rd-i3">· {nTools(tools.length)}</span>}
+            {since || tools.length > 0 ? <span className="rd-i3">{[since ? dur((now - since) / 1000) : "", tools.length ? nTools(tools.length) : ""].filter(Boolean).join(" · ")}</span> : null}
           </div>
         )}
       </>
