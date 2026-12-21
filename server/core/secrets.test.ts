@@ -2,7 +2,10 @@
 // background until it loads, and the caller hears about it; keys already in the env are never re-read.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { loadSecrets } from "./secrets.ts";
+import { existsSync, mkdirSync, mkdtempSync, readlinkSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { loadSecrets, opHome } from "./secrets.ts";
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -31,4 +34,18 @@ test("nothing is retried when every key loads on the first pass", async () => {
   assert.deepEqual(refs, ["c"]);
   assert.equal(process.env.T_D, "kept");
   assert.equal(called, false);
+});
+
+// op hangs under launchd when it opens the 1Password app's group container in ~/Library; its own HOME has none.
+test("op gets its own HOME: agent-op's config linked, no Library", () => {
+  const home = mkdtempSync(join(tmpdir(), "jeff-home-"));
+  try {
+    mkdirSync(join(home, ".config/agent-op"), { recursive: true });
+    const dir = opHome(home, join(home, "op-home"));
+    assert.equal(readlinkSync(join(dir, ".config/agent-op")), join(home, ".config/agent-op"));
+    assert.equal(existsSync(join(dir, "Library")), false);
+    assert.equal(opHome(home, join(home, "op-home")), dir); // idempotent
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
 });
