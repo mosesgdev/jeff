@@ -51,6 +51,11 @@ In the Simulator the app reaches mini1 through the MacBook's tunnel (`http://127
   every delegation to Jeff's chat session and says his answer; `Views/LiveCall.swift` is the fullscreen
   view (the voice glow: VoiceGlowKit by Jakub Antalik, MIT, vendored in `Packages/VoiceGlowKit` without its mic meter and fed from WebRTC's audio levels; see `THIRD_PARTY_NOTICES.md`; states, transcript, Stumm, Auflegen). WebRTC comes from the
   Swift package `stasel/WebRTC`. The call goes on with the screen locked or another app in front (background mode `audio`).
+  Outside the app the call shows as a Live Activity (`Core/LiveActivityController.swift`, widget extension
+  `JeffLiveActivity/`, shared types in `Shared/`): Dynamic Island compact/minimal/expanded and the lock screen, with the
+  running time, the state, a still glow point in the voice glow's colours (three level steps, at most one update a second:
+  Live Activities allow no Metal or frame loop) and Stumm/Auflegen as LiveActivityIntents that act on GPTLive.
+  Screenshots: `docs/screenshots/ios-live-activity-*.png`.
 
 Next: session transcripts (T3 events stream, Hermes history), T3 approvals, Buzz composer and mail replies
 (sent at once, no hold), pairing + Tailscale, push.
