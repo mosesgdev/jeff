@@ -228,7 +228,9 @@ show as dashed routine rows; a routine opens with its schedule, next runs and a 
 its profile, read back). Jeff's suggestions (Hermes tool `jeff_calendar_propose`) are dashed cards with Annehmen /
 Ablehnen; nothing is written before the click. An event (or its whole series) takes a project of its Bereich; "Mit Jeff
 besprechen" starts a session there with the event. Server: `server/calendar` (data `data/calendar.json`: project
-links and suggestions). The side column's Termine card opens it.
+links and suggestions). The side column's Termine card opens it. On the iPhone (Alex, 21 Dec) the calendar button in
+the head opens it full screen: Tag, Woche, Liste and Planen with the same writes (tap free time to create, long press to
+move, inspector sheet to edit, delete, assign a project or discuss it with Jeff); the duration changes in the editor.
 
 **Kalender → Planen (Time-Blocking, Alex 20/21 Dec).** "Planen" (P) beside Tag/Woche/Monat switches the page into
 its planning mode, for a day or a week (Monday to Friday, the weekend when something is on it); the mode is kept

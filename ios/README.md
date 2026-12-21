@@ -44,6 +44,14 @@ In the Simulator the app reaches mini1 through the MacBook's tunnel (`http://127
   (Ohne Projekt, Neues Projekt, shown once the Bereich has a vault folder). Meetings open read only (summary,
   promises); documents open in Quick Look. Lists reload on reconnect, back in front and on `projects.changed`.
   Debug-only screenshot switches: `JeffOpenArea`, `JeffOpenProject`, `JeffOpenClosed`, `JeffMockClosed <id>`, `JeffSteerDemo 1` (a draft on the first Eingang card, this device only), `JeffLiveDemo <listen-high|listen-low|speak|think|connect|mute|error>` (the GPT Live fullscreen with a made-up level).
+- Kalender (calendar button in the head, full screen; `Views/Kalender.swift`, `Core/KalenderModel.swift`): Tag, Woche
+  (Monday to Friday, the weekend when something is on it) and Liste, Jeff's suggestions (Annehmen / Ablehnen). A tap on
+  free time makes a new event there, a tap on an event opens it (Bearbeiten, Mit Jeff besprechen, Projekt, Beitreten,
+  Löschen with 6 s Rückgängig), a long press lifts it to drag it (15-minute steps, another day in the week). Writes go
+  through `server/calendar` like on the Mac: etag checked, read back, no invitations, an event with guests asks first.
+  Planen (the split button): the open work as chips (a tap puts it into the next free stretch), the free stretches of
+  the working day dashed (a tap picks what goes in), focus blocks as solid cards (long press moves them, a tap opens
+  Block löschen / Zur Session). Debug switch `JeffOpenCalendar` opens it at start.
 - Buzz: communities, channels, messages (read only for now).
 - Mail: threads that need Alex, reading a thread (read only for now).
 - GPT Live (waveform button in the Jeff composer): a spoken call with Jeff, like the web app on a phone.
