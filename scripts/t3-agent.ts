@@ -40,7 +40,7 @@ const DIR = join(homedir(), ".config/t3-agent");
 const TOKEN = readFileSync(join(DIR, "token"), "utf8").trim();
 // The provider and model T3 starts a thread with (claudeAgent's login expired on 02.12.; claude-team-immo works).
 const PROVIDER = process.env.T3_AGENT_PROVIDER ?? "claude-team-immo";
-const MODEL = process.env.T3_AGENT_MODEL ?? "claude-opus-5-5";
+const MODEL = process.env.T3_AGENT_MODEL ?? "claude-opus-5-6";
 const PATH = `${join(homedir(), ".local/bin")}:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin`;
 const log = (...a: unknown[]) => console.log(new Date().toISOString(), ...a);
 
