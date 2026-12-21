@@ -70,14 +70,29 @@ Floating surfaces on the ground (rail pills, a side card beside a sheet, Eingang
 background is set. The geometry is the same with and without a background; Aussehen only changes colours.
 
 **No container inside a container; columns are areas of the one stage (rule; Alex, 6 and 8 Dec).** Every
-view, with or without a background, light or dark, has exactly one sheet. The Bereich list, the session, its
-side column, a browser or terminal beside it, a Buzz channel list, the open channel and its thread are areas of
-that sheet, split by hairlines (the dividers, which also drag), never panels with their own background or radius.
+view, with or without a background, light or dark, has exactly one sheet. A browser or terminal beside a session,
+a Buzz channel list, the open channel and its thread are areas of that sheet, split by the dividers (which also
+drag), never panels with their own background or radius. Exception: a Bereich with an open session, see "Spalten
+trennt Fläche, keine Linie" below.
 Inside the sheet nothing floats: a composer is a filled field (`--field`) flush at the bottom of its area, with the
 same inset as the content and 12px above the sheet's bottom edge (the rail's bottom line); the side column and
 the pane are plain areas, the terminal's text area the colour of its area; an open side section has no fill.
 A card that sits beside the sheet (the side column next to a Bereich list) floats directly on the ground, never
 inside another surface.
+
+**Spalten trennt Fläche, keine Linie (rule; Alex, 21 Dec, from the mockup).** A Bereich with an open session
+(`.rd-split.open.with-tree`) has no vertical line anywhere. The list lies straight on the ground (the Bereich's tint)
+and its composer gets a surface of its own (`--raise` + `--ground-field-ring`); the session is a card of its own
+(radius 20 like the rail pills, `--sheet`, `--sheet-shadow`: in dark a visible 11% edge, else the card dissolves),
+12px beside the list, its top on the rail's first pill (`--card-top`: 4px, 0 in the Mac shell, where the sheets keep
+the window's top line). The divider is that 12px gap: it still drags (double click resets) and shows its line only
+under the pointer or while dragging. The session's side column is a tinted inset surface (`--soft`, radius 12, 8px
+from the card's edges: 20 = 12 + 8), no line. List head, session head and the side column's first head row share one
+centre line (card top + 26px); both composers end on one bottom line. No hairline under the session head (it spans
+only the chat column and would stop before the side column): a scrolled chat fades out under it instead. Over a
+background or video the list never lies bare on the picture: it becomes the same frosted sheet (veil, blurred copy
+under `data-bgb`), so two cards with the 12px gap, the same geometry as without. A browser or terminal beside the
+session lives inside the card; its own divider stays (Alex, 20 Dec).
 Eine Seitenkarte neben dem Sheet teilt Ober- und Unterkante mit dem Sheet (Alex, 15 Dec): full height, same radius,
 12px from the sheet and from the window's edge, longer content scrolls inside; its first row sits on the sheet
 title's centre line. It never starts on the rail's top line and never ends where its content ends.
@@ -148,8 +163,8 @@ row in the lists carries `btw`, and opening that row shows its session with the 
 
 **Side column (`views/Side.tsx`):** a 264px column on the right holding quiet folding sections: an icon, a
 label and a count; folded it shows the first entry, open the rest (no fill either way). Beside a Bereich list
-it is a floating card on the ground (`--float`, radius 20, the glass rim); beside a session it is a plain area
-of the sheet behind a hairline. Beside Jeff and a Bereich (no session open) it holds the context Jeff works with:
+it is a floating card on the ground (`--float`, radius 20, the glass rim); beside a session it is a tinted inset
+surface of the session card (`--soft`, radius 12, 8px in), never behind a line. Beside Jeff and a Bereich (no session open) it holds the context Jeff works with:
 Eingang, Termine, Meetings, Dokumente, and the Bereich's Notizen and Memory from the Obsidian vaults (/ops is the source of truth, no
 Hermes profile per Bereich); the Jeff page shows Eingang, Termine and Crons, and folds "Offen in /ops", Notizen,
 Jeff's own memory, "Zuletzt getan" and Skills into one "Mehr" line at the foot (open state kept per device). A note
@@ -257,8 +272,8 @@ iPhone's Bereich page (tiles in a grid, chips in a row).
 in from both edges: way back, Bereich (at most 180px) and title on the left, the tools (Browser, Terminal: `--h-sm` 28px with a
 40px hit area, 12px apart so the areas never overlap) and "···" on the right; messages and composer keep the 560px reading column. The status is quiet text (12px `--ink3`, the
 spinner stays). Als erledigt markieren / Wieder öffnen live in the "···" menu, never as a visible button; status and
-menu come from one derived state, so "arbeitet" never shows beside Erledigt (while it runs, "···" is disabled). A
-hairline (`0 1px 0 var(--hair)`) only while the chat is scrolled under the header. Session header, a pane's head and
+menu come from one derived state, so "arbeitet" never shows beside Erledigt (while it runs, "···" is disabled). No
+hairline under the header: while the chat is scrolled under it, it fades out over 12px (see "Spalten trennt Fläche"). Session header, a pane's head and
 the side column's first head row share one 52px head and one centre line. The "···" menu opens in 120ms (fade, 4px
 down), closes in 100ms (fade), right-aligned on its button, arrow keys move, Esc returns the focus to "···". Narrow (a browser or terminal pane beside it, ~380px): arrow and
 swatch only, the status only as its mark in a 28px slot, one shape per state (blue ring arbeitet, green check Fertig, filled amber dot braucht

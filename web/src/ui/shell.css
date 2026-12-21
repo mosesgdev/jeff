@@ -969,9 +969,10 @@ body.shell-mac .rd .rd-rail .rd-rpill::after {
    Ground → rail (two pills, no panel) → stage: ONE lifted sheet per view → floating layers (pane menus, Fokus).
    The same geometry with and without a background; Aussehen only changes the sheet's colour (solid --float on a
    plain ground, frosted --frost over a wallpaper, which stays sharp around it). Inside the sheet nothing has a
-   surface of its own: a Bereich's list, the session, its side column, a browser or terminal beside it, a Buzz
-   channel list and the open channel are areas split by hairlines (the dividers, which also drag). Never a
-   container inside a container. */
+   surface of its own: a browser or terminal beside a session, a Buzz channel list and the open channel are areas
+   of one sheet. Never a container inside a container.
+   Exception, a Bereich with an open session (".rd-split.open.with-tree", below): columns are told apart by
+   surfaces, never by a line (DESIGN.md "Spalten trennt Fläche, keine Linie"). */
 .rd {
   --sheet: var(--float);
 }
@@ -996,7 +997,7 @@ body.shell-mac .rd .rd-rail .rd-rpill::after {
 /* The sheet: a Bereich (list, open session, both), a module page (Buzz, Mail, WhatsApp) and any other page
    (the home page included) as one full-height sheet. The Eingang and the Kalender have none: their cards are the
    floating surfaces and their headings sit on the ground beside them, so no card ever sits in a sheet. */
-.rd :is(.mo-page, .rd-split.open, .rd-withside > .rd-split:not(.open)),
+.rd :is(.mo-page, .rd-split.open:not(.with-tree), .rd-withside > .rd-split:not(.open)),
 .rd .rd-stage > :first-child:not(.rd-split.open, .mo-page, .rd-empty, .rd-withside, .rd-inb, .kal) {
   background: var(--sheet);
   box-shadow: var(--float-shadow);
@@ -1004,7 +1005,7 @@ body.shell-mac .rd .rd-rail .rd-rpill::after {
   border: 0;
   text-shadow: none;
 }
-.rd.hasbg :is(.mo-page, .rd-split.open, .rd-withside > .rd-split:not(.open)),
+.rd.hasbg :is(.mo-page, .rd-split.open:not(.with-tree), .rd-withside > .rd-split:not(.open)),
 .rd.hasbg .rd-stage > :first-child:not(.rd-split.open, .mo-page, .rd-empty, .rd-withside, .rd-inb, .kal) {
   -webkit-backdrop-filter: blur(var(--fblur)) saturate(1.5);
   backdrop-filter: blur(var(--fblur)) saturate(1.5);
@@ -1013,7 +1014,7 @@ body.shell-mac .rd .rd-rail .rd-rpill::after {
    as a fixed layer under the surface's own veil, instead of a live backdrop-filter the GPU redoes on every frame.
    The same picture: the veil colour over the blurred, saturated background. The rail's pills sit on the ground
    too and take the same copy; bars with content scrolling under them (composer, Mail's dock) keep the live blur. */
-:root[data-bgb] .rd.hasbg :is(.mo-page, .rd-split.open, .rd-withside > .rd-split:not(.open)),
+:root[data-bgb] .rd.hasbg :is(.mo-page, .rd-split.open:not(.with-tree), .rd-withside > .rd-split:not(.open)),
 :root[data-bgb] .rd.hasbg .rd-stage > :first-child:not(.rd-split.open, .mo-page, .rd-empty, .rd-withside, .rd-inb, .kal) {
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
@@ -1025,7 +1026,7 @@ body.shell-mac .rd .rd-rail .rd-rpill::after {
   backdrop-filter: none;
   background: linear-gradient(var(--float), var(--float)), var(--bgb-card) 0 0 / 100% 100% fixed;
 }
-.rd :is(.mo-page, .rd-split.open) {
+.rd :is(.mo-page, .rd-split.open:not(.with-tree)) {
   gap: 0;
   overflow: clip;
 }
@@ -1046,6 +1047,101 @@ body.shell-mac .rd .rd-rail .rd-rpill::after {
    above the sheet's bottom edge, which is the rail's bottom line */
 .rd .rd-split.open .rd-ses-c {
   padding: 0 12px 12px;
+}
+
+/* ---------- A Bereich with an open session: surfaces, no lines (DESIGN.md "Spalten trennt Fläche, keine Linie") ----------
+   The list lies on the ground (the Bereich's tint), the session is a card of its own 12px beside it (the divider is
+   that gap, it still drags), its top on the rail's first pill. Over a background the list never lies bare on the
+   picture: it becomes the same frosted sheet, so two cards with the 12px gap. Geometry is the same either way, only
+   the list's sheet colour changes. --card-top: the rail pill's offset below the window inset; the Mac shell keeps the
+   rail clear of the traffic lights and the sheets on the window's top line, so there it is 0. */
+.rd {
+  --card-top: 4px;
+}
+body.shell-mac .rd {
+  --card-top: 0px;
+}
+.rd .rd-split.open.with-tree {
+  background: none;
+  box-shadow: none;
+  border-radius: 0;
+  overflow: visible;
+}
+.rd .rd-split.open.with-tree > :is(.rd-split-l, .rd-split-r) {
+  margin-top: var(--card-top);
+  border-radius: var(--r-win);
+}
+.rd .rd-split.open.with-tree > .rd-split-r {
+  background: var(--sheet);
+  box-shadow: var(--sheet-shadow);
+  border: 0;
+  text-shadow: none;
+  /* clip, not hidden: a hidden box can still be scrolled (focus, scrollIntoView) and would slide its content sideways */
+  overflow: clip;
+}
+/* the list's head on the session head's centre line (card top + 26px), its composer on the session's bottom line;
+   12px sides, and its scrollbar in the right inset, so the rows keep equal edges */
+.rd .rd-split.open.with-tree > .rd-split-l > .rd-pad {
+  padding: 11px 12px 12px;
+}
+.rd .rd-split.open.with-tree > .rd-split-l .rd-bscroll {
+  margin-right: -12px;
+  padding-right: calc(12px - var(--sb-size));
+}
+/* the composer on the bare ground needs a surface of its own, else it vanishes into the tint */
+.rd.rd-root:not(.hasbg) .rd-stage .rd-split.open.with-tree > .rd-split-l .rd-pill {
+  background: var(--raise);
+  box-shadow: var(--ground-field-ring);
+}
+.rd.rd-root:not(.hasbg) .rd-stage .rd-split.open.with-tree > .rd-split-l .rd-pill:is(:focus-within, .is-f) {
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--ink) 16%, transparent);
+}
+/* over a background: the list is a sheet too (the same veil and blurred copy as every sheet) */
+.rd.hasbg .rd-split.open.with-tree > .rd-split-l {
+  background: var(--sheet);
+  box-shadow: var(--float-shadow);
+  text-shadow: none;
+  -webkit-backdrop-filter: blur(var(--fblur)) saturate(1.5);
+  backdrop-filter: blur(var(--fblur)) saturate(1.5);
+}
+.rd.hasbg .rd-split.open.with-tree > .rd-split-r {
+  box-shadow: var(--float-shadow);
+  -webkit-backdrop-filter: blur(var(--fblur)) saturate(1.5);
+  backdrop-filter: blur(var(--fblur)) saturate(1.5);
+}
+:root[data-bgb] .rd.hasbg .rd-split.open.with-tree > :is(.rd-split-l, .rd-split-r) {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  background: linear-gradient(var(--sheet), var(--sheet)), var(--bgb-sheet) 0 0 / 100% 100% fixed;
+}
+/* the divider is the gap: it drags (double click resets) but shows its line only under the pointer or while dragging */
+.rd .rd-split.open.with-tree:not(.folded) > .rd-split-grip {
+  margin: 0;
+}
+.rd .rd-split.with-tree > .rd-split-grip::after {
+  background: transparent;
+}
+.rd .rd-split.with-tree > .rd-split-grip:hover::after,
+body.rd-dragging .rd .rd-split.with-tree > .rd-split-grip::after {
+  background: var(--ink4);
+}
+/* the session's side column: a tinted inset surface, no line; 8px from the card's edges, concentric (20 = 12 + 8).
+   Its first head row on the session head's centre line: card top + 8 + 4 + 14 = card top + 26. */
+.rd .rd-split.open.with-tree .rd-ses-b > .rd-side {
+  border-left: 0;
+  background: var(--soft);
+  border-radius: 12px;
+  margin: 8px 8px 8px 0;
+  padding-top: 4px;
+  /* a surface now, not a plain area: no scroll fade (scroll.css), it would fade the tint itself, and Chromium cuts a
+     masked translucent layer over the fixed background copy at 2x (the tint ended 3/4 down the card) */
+  -webkit-mask-image: none;
+  mask-image: none;
+  animation: none;
+}
+.rd .rd-split.open.with-tree .rd-ses-b > .rd-side > :first-child {
+  padding-top: 0;
+  margin-top: 0;
 }
 
 /* ---------- The navbar: three islands in place of the rail (TopBar.tsx, ⌘⇧S, lib/navMode.ts) ---------- */
@@ -1288,7 +1384,7 @@ body.shell-mac .rd .rd-rail .rd-rpill::after {
   border-radius: 0;
   overflow-clip-margin: 0;
 }
-.rd.focus :is(.mo-page, .rd-split.open, .rd-withside > .rd-split:not(.open)),
+.rd.focus :is(.mo-page, .rd-split.open:not(.with-tree), .rd-withside > .rd-split:not(.open)),
 .rd.focus .rd-stage > :first-child:not(.rd-split.open, .mo-page, .rd-empty, .rd-withside, .rd-inb, .kal) {
   border-radius: 0;
   box-shadow: none;

@@ -215,8 +215,10 @@ struct TraceRow: View {
         Spacer(minLength: 4)
         switch state {
         case .bad: Text("Fehler").font(T.micro).foregroundStyle(T.red)
-        case .ok: Image(systemName: "checkmark").font(.system(size: 9, weight: .semibold)).foregroundStyle(T.ink4).accessibilityLabel("fertig")
-        case .run: Text("läuft").font(T.micro).foregroundStyle(T.ink3)
+        // ✓ and the running spinner share one 14pt slot (web .rd-tr8-st); "läuft" is the spinner's label, so the
+        // argument gets that width
+        case .ok: Image(systemName: "checkmark").font(.system(size: 9, weight: .semibold)).foregroundStyle(T.ink4).frame(width: 14).accessibilityLabel("fertig")
+        case .run: Spinner(size: 10, color: T.stRun).frame(width: 14).accessibilityLabel("läuft")
         case nil: EmptyView()
         }
         Image(systemName: "chevron.right").font(.system(size: 10, weight: .semibold)).foregroundStyle(T.ink4)

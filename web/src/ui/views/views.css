@@ -1592,14 +1592,8 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
 .rd .rd-ses-c > .rd-ses-h {
   height: 52px;
   padding: 0 16px;
-  /* a hairline only while the chat is scrolled under it (class "scrolled"), so nothing looks cut off */
   position: relative;
   z-index: 1;
-  box-shadow: 0 1px 0 transparent;
-  transition: box-shadow var(--d1) ease-out;
-}
-.rd .rd-ses-c > .rd-ses-h.scrolled {
-  box-shadow: 0 1px 0 var(--hair);
 }
 .rd .rd-split.open .rd-ses-c > .rd-ses-h {
   margin: 0 -12px;
@@ -3408,21 +3402,8 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
   font-size: 12.5px;
   color: var(--ink3);
 }
-/* The session beside the tree is ONE level with the sheet (Alex, 20 Dec: no frame in a frame, no grey band between
-   the window edge and the panel): it fills the sheet to its edges, keeps the sheet's corners, and only a hairline on
-   its left separates it from the tree. Folded tree: no line, the session is the whole sheet. */
-.rd .rd-split.open.with-tree > .rd-split-r {
-  margin: 0;
-  border-radius: 0 var(--r-win) var(--r-win) 0;
-  background: var(--stage);
-  border-left: 1px solid var(--line);
-  /* clip, not hidden: a hidden box can still be scrolled (focus, scrollIntoView) and would slide its content sideways */
-  overflow: clip;
-}
-.rd .rd-split.open.with-tree.folded > .rd-split-r {
-  border-left: none;
-  border-radius: var(--r-win);
-}
+/* The session beside the tree is a card of its own (shell.css, "A Bereich with an open session"). Folded tree: the
+   card takes the whole width. */
 
 /* The same marks on the wide lists (Bereich, Jeff's page): a project's folder and tree line in its colour; every
    Unter-Session with its runner badge and a clear tree line (DESIGN.md "Hierarchie"). */
@@ -3768,15 +3749,26 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
 /* A narrow session column (the navbar at 1100px, a pane beside it): the Bereich's name and the title give way first,
    the actions keep their size; the row never runs past the column (UX-Rundgang, 19 Dec). */
 .rd .rd-ses-hi > .rd-back {
-  flex: 0 1 auto;
+  /* gives way long before the title (shrink weighted 20:1); at its narrowest the arrow and the swatch */
+  flex: 0 20 auto;
   min-width: 34px;
 }
 .rd .rd-ses-hi > .rd-back > .rd-tr {
   min-width: 0;
 }
+/* the title takes the rest and ends in … only when that is used up (21 Dec: "J…", "Server lä…" before) */
 .rd .rd-ses-hi > .rd-tr {
   flex: 0 1 auto;
-  min-width: 48px;
+  min-width: 0;
+}
+/* A narrow head: the Bereich shrinks to its swatch (the name is in the tooltip) instead of a cut "J…". */
+.rd .rd-ses-c > .rd-ses-h {
+  container: ses-head / inline-size;
+}
+@container ses-head (max-width: 560px) {
+  .rd .rd-ses-hi > .rd-back:has(> .rd-swq) > .rd-tr {
+    display: none;
+  }
 }
 .rd .rd-ses-hi > .rd-stl {
   flex: none;
@@ -3806,11 +3798,16 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
 }
 
 /* Polish (make-interfaces-feel-better, 20 Dec) */
-/* The chat fades out over 24px above the composer instead of running under its edge (the head marks a scrolled
-   chat with its own hairline, no mask at the top). */
+/* The chat fades out over 24px above the composer instead of running under its edge, and, once scrolled (the head's
+   class "scrolled"), over 12px under the head. No hairline under the head: it spans only the chat column and would
+   end half-way across the card, before the side column (DESIGN.md "Spalten trennt Fläche, keine Linie"). */
 .rd .rd-ses-c > .rd-scr {
-  -webkit-mask-image: linear-gradient(to top, transparent 0, #000 24px);
-  mask-image: linear-gradient(to top, transparent 0, #000 24px);
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 var(--scroll-fade, 0px), #000 calc(100% - 24px), transparent 100%);
+  mask-image: linear-gradient(to bottom, transparent 0, #000 var(--scroll-fade, 0px), #000 calc(100% - 24px), transparent 100%);
+  transition: --scroll-fade var(--d1) ease-out;
+}
+.rd .rd-ses-c > .rd-ses-h.scrolled + .rd-scr {
+  --scroll-fade: 12px;
 }
 
 /* ---------- Planen (views/Planen.tsx): Kalender in Time-Blocking mode ---------- */
@@ -4053,6 +4050,10 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
   color: var(--ink2);
   font: 500 11.5px/16px var(--f-ui);
   white-space: nowrap;
+}
+/* compact in the session head: dot + port keep their size, the title gives way instead */
+.rd .rd-srv.short {
+  flex: none;
 }
 .rd .rd-srv.stopping {
   opacity: 0.5;

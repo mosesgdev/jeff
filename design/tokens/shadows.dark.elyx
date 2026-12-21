@@ -14,5 +14,7 @@ export darkShadows = tokens : base.shadows {
   pshadow: [{drop-shadow: {color: #00000066, offset: point(0px, 2px), blur-radius: 6px, spread: 0px}}, {drop-shadow: {color: #00000080, offset: point(0px, 24px), blur-radius: 60px, spread: 0px}}],
   card-shadow: [{drop-shadow: {color: #ffffff14, offset: point(0px, 0px), blur-radius: 0px, spread: 1px}}, {drop-shadow: {color: #0000004d, offset: point(0px, 1px), blur-radius: 2px, spread: 0px}}],
   lift-shadow: [{drop-shadow: {color: #ffffff14, offset: point(0px, 0px), blur-radius: 0px, spread: 1px}}, {drop-shadow: {color: #0000004d, offset: point(0px, 2px), blur-radius: 4px, spread: 0px}}, {drop-shadow: {color: #00000080, offset: point(0px, 24px), blur-radius: 60px, spread: 0px}}],
-  float-shadow: [{drop-shadow: {color: #ffffff14, offset: point(0px, 0px), blur-radius: 0px, spread: 1px}}, {drop-shadow: {color: #00000059, offset: point(0px, 10px), blur-radius: 30px, spread: 0px}}]
+  float-shadow: [{drop-shadow: {color: #ffffff14, offset: point(0px, 0px), blur-radius: 0px, spread: 1px}}, {drop-shadow: {color: #00000059, offset: point(0px, 10px), blur-radius: 30px, spread: 0px}}],
+  sheet-shadow: [{drop-shadow: {color: #ffffff1c, offset: point(0px, 0px), blur-radius: 0px, spread: 1px}}, {drop-shadow: {color: #00000073, offset: point(0px, 10px), blur-radius: 30px, spread: 0px}}],
+  ground-field-ring: [{drop-shadow: {color: #ffffff1c, offset: point(0px, 0px), blur-radius: 0px, spread: 1px}}]
 }

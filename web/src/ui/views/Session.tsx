@@ -283,7 +283,7 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
     ro.observe(el);
     return () => ro.disconnect();
   }, [s?.title, !!btw]);
-  // A hairline under the header while text is scrolled under it (scrollTop > 0), none at the top.
+  // While text is scrolled under the header (scrollTop > 0) the chat fades out under it (views.css), none at the top.
   const [scrolled, setScrolled] = useState(false);
   useEffect(() => setScrolled(false), [id]);
   const onScroll = (e: React.UIEvent<HTMLDivElement>) => {
@@ -478,7 +478,8 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
         </span>
         {/* Narrow (a pane beside it): the status is only its mark in a 30px slot, the word in the tooltip. */}
         {s && <State s={{ ...s, state: phase }} compact={!!panes.pane.show} />}
-        {s && servers.map((w) => <ServerBadge key={w.id} sid={s.id} w={w} short={!!panes.pane.show} />)}
+        {/* In the head always the compact pill (dot + port, the words in the tooltip); the full one stays in the side column. */}
+        {s && servers.map((w) => <ServerBadge key={w.id} sid={s.id} w={w} short />)}
         <span className="rd-sp" />
         {/* Open a pane; once one is open, its own toolbar switches and closes. */}
         {s && !panes.pane.show && hasShell && <IconButton icon="web" label="Browser neben der Session" onClick={() => panes.open("browser")} />}

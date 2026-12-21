@@ -21,12 +21,13 @@ export function stopWorker(sid: string, proc: string) {
   return post(`/api/sessions/${encodeURIComponent(sid)}/workers/${encodeURIComponent(proc)}/stop`);
 }
 
-/** One running server: a green dot, "Server läuft · 4480", and a stop button. */
+/** One running server: a green dot, "Server läuft · 4480", and a stop button. `short` (the session head): dot + port,
+ *  the words in the tooltip. */
 export function ServerBadge({ sid, w, short }: { sid: string; w: SessionWorker; short?: boolean }) {
   const [stopping, setStopping] = useState(false);
   const what = serverWhat(w);
   return (
-    <span className={cx("rd-srv", stopping && "stopping")} data-tip={w.port ? w.label : undefined}>
+    <span className={cx("rd-srv", stopping && "stopping", short && "short")} data-tip={short ? `Server läuft · ${what}` : w.port ? w.label : undefined}>
       <i className="rd-srv-dot" aria-hidden />
       <span className="rd-srv-t">{short ? what : `Server läuft · ${what}`}</span>
       <button
