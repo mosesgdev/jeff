@@ -4,7 +4,7 @@
 //   ::browser{url="https://…" title="…"}                             a web page
 //   MEDIA:/abs/path                                                  a file Hermes made (Hermes' convention)
 // Directives become rows under the text, like sources; MEDIA files show where they stand.
-import { createContext, memo, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { createContext, memo, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useIsCodeFenceIncomplete, type Components } from "streamdown/core";
 import type { CodeHighlighterPlugin, HighlightResult } from "@streamdown/code";
@@ -365,12 +365,57 @@ function Row({ kind, a }: { kind: "view" | "browser"; a: Attrs }) {
 }
 
 /** One answer: text and files in order, then the rows (sources) together at the end. */
+/** Streaming-Weichmaske (after Diri's stream soft mask): while an answer streams, the last ~80px of text before its
+ *  end fade out, so new words come in soft instead of in chunks. Only the last line carries the mask; everything
+ *  above and below it stays plain, and the mask is gone once the answer is complete. Measured after each render
+ *  (layout is done by then: reading the end's position costs no extra layout), set as three CSS variables. */
+/** The last non-blank text node, searched from the end (a long answer is not walked from its start every frame). */
+function lastText(node: Node): Text | null {
+  for (let c = node.lastChild; c; c = c.previousSibling) {
+    if (c.nodeType === Node.TEXT_NODE && c.nodeValue?.trim()) return c as Text;
+    if (c.nodeType === Node.ELEMENT_NODE) {
+      const t = lastText(c);
+      if (t) return t;
+    }
+  }
+  return null;
+}
+function useSoftEnd(on: boolean) {
+  const box = useRef<HTMLDivElement>(null);
+  const pause = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => () => clearTimeout(pause.current), []);
+  useLayoutEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    clearTimeout(pause.current);
+    if (!on) return void el.classList.remove("soft");
+    // The text pauses (a tool runs, the model thinks): the last words do not stay half see-through.
+    pause.current = setTimeout(() => el.classList.remove("soft"), 400);
+    // The last character of text: inside code or a table the mask would cut a cell, so there it stays off.
+    const last = lastText(el);
+    const end = last?.nodeValue?.trimEnd().length ?? 0;
+    if (!last || !end || last.parentElement?.closest("pre, table")) return void el.classList.remove("soft");
+    const r = document.createRange();
+    r.setStart(last, end - 1);
+    r.setEnd(last, end);
+    const c = r.getBoundingClientRect();
+    const b = el.getBoundingClientRect();
+    if (!c.height) return void el.classList.remove("soft");
+    el.style.setProperty("--sx", `${Math.round(c.right - b.left)}px`);
+    el.style.setProperty("--sy", `${Math.round(c.top - b.top)}px`);
+    el.style.setProperty("--sh", `${Math.ceil(c.height)}px`);
+    el.classList.add("soft");
+  });
+  return box;
+}
+
 export const Rich = memo(function Rich({ text: raw, streaming = false }: { text: string; streaming?: boolean }) {
   const text = sessionRefs(raw, (title, id) => (id ? `[${title.replace(/[[\]]/g, "")}](#ses:${encodeURIComponent(id)})` : `„${title}“`));
   const blocks = splitAnswer(streaming ? holdPartial(text) : text);
   const rows = blocks.filter((b): b is Extract<Block, { k: "row" }> => b.k === "row");
+  const box = useSoftEnd(streaming);
   return (
-    <div className="rd-jt md">
+    <div className="rd-jt md" ref={box}>
       {blocks.map((b, i) => (b.k === "md" ? <Md key={i} text={b.text} streaming={streaming && i === blocks.length - 1} /> : b.k === "media" ? <MediaFile key={i} path={b.path} /> : null))}
       {rows.length > 0 && (
         <div className="rd-col rd-rows">
