@@ -4023,3 +4023,66 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
   border-radius: 0;
   padding-top: 10px;
 }
+
+/* A server a session left running (ServerBadge.tsx): quiet, never a spinner. Green dot, mono port, own stop. */
+.rd .rd-srv {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 22px;
+  padding: 0 2px 0 8px;
+  border-radius: 6px;
+  background: var(--soft);
+  color: var(--ink2);
+  font: 500 11.5px/16px var(--f-ui);
+  white-space: nowrap;
+}
+.rd .rd-srv.stopping {
+  opacity: 0.5;
+}
+.rd .rd-srv-dot {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--green);
+}
+.rd .rd-srv-t {
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-variant-numeric: tabular-nums;
+}
+.rd .rd-srv-x {
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: var(--ink3);
+  cursor: pointer;
+}
+.rd .rd-srv-x:hover:not(:disabled) {
+  background: var(--line, rgba(127, 127, 127, 0.16));
+  color: var(--ink);
+}
+.rd .rd-sc-srv {
+  cursor: default;
+}
+.rd .rd-srv-tag {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: 6px;
+  font: 500 11px/16px var(--f-mono);
+  color: var(--ink3);
+  font-variant-numeric: tabular-nums;
+}
+.rd .rd-srv-tag .rd-srv-dot {
+  width: 5px;
+  height: 5px;
+}

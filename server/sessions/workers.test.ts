@@ -1,7 +1,8 @@
 // Background workers Hermes starts for a session show up and keep the session running.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { progressIn, workerLabel, workersByParent } from "./workers.ts";
+import { spawn } from "node:child_process";
+import { classify, killWorker, listeningPorts, portIn, progressIn, workerLabel, workersByParent } from "./workers.ts";
 
 test("tracked processes are grouped by their session; dead ones are left out", () => {
   const json = JSON.stringify([
@@ -20,4 +21,37 @@ test("a worker is named by its script, and its progress is the last n/total it p
   assert.equal(workerLabel("cd ~/w && ls batches | sed 's/b\\([0-9]*\\).json/\\1/' | xargs -P 6 -n 1 ./run_batch.sh"), "run_batch.sh · 6 parallel");
   assert.deepEqual(progressIn("start\n1/91 fertig\n2/91 fertig\n"), { done: 2, total: 91 });
   assert.equal(progressIn("nothing yet"), null);
+});
+
+test("a worker that listens on a port, or starts a known server, is a server; a batch script is not", () => {
+  const w = (id: string, pid: number, command: string) => ({ id, pid, command, startedAt: 1 });
+  const found = new Map([["s1", [w("p1", 101, "cd ~/mock && python3 -m http.server 4480"), w("p2", 102, "./run_batch.sh 010"), w("p3", 103, "node tool.js")]]]);
+  const m = classify(found, () => new Map([[103, [5173]]]));
+  const [a, b, c] = m.get("s1")!;
+  assert.deepEqual([a.server, a.port], [true, 4480], "known server command, port from the command");
+  assert.equal(b.server, undefined, "a batch job counts as work");
+  assert.deepEqual([c.server, c.port], [true, 5173], "a LISTEN port makes it a server");
+  assert.equal(classify(found, () => new Map()).get("s1")![2].server, true, "once a server, always a server");
+  assert.equal(portIn("npx vite --port 5175"), 5175);
+  assert.equal(portIn("./run_batch.sh 010"), undefined);
+  assert.equal(classify(new Map([["s2", [w("p4", 104, "pnpm vite build")]]]), () => new Map()).get("s2")![0].server, undefined);
+});
+
+test("a real python http.server is found listening through its shell, and stopping it ends the process", async () => {
+  const port = 20000 + Math.floor(Math.random() * 20000);
+  const sh = spawn("sh", ["-c", `python3 -m http.server ${port} --bind 127.0.0.1 >/dev/null 2>&1`], { stdio: "ignore" });
+  const t0 = Date.now();
+  let ports: number[] = [];
+  while (Date.now() - t0 < 8000 && !ports.length) {
+    await new Promise((r) => setTimeout(r, 200));
+    ports = listeningPorts([sh.pid!]).get(sh.pid!) ?? [];
+  }
+  assert.deepEqual(ports, [port]);
+  const gone = new Promise((r) => sh.on("exit", r));
+  killWorker(sh.pid!);
+  await gone;
+  await new Promise((r) => setTimeout(r, 300));
+  assert.deepEqual(listeningPorts([sh.pid!]).get(sh.pid!) ?? [], [], "the python child is gone too");
+  const res = await fetch(`http://127.0.0.1:${port}/`).then(() => "up", () => "down");
+  assert.equal(res, "down");
 });

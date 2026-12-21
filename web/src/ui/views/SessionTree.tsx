@@ -22,6 +22,7 @@ import { projectColor } from "../../lib/projectColor.ts";
 import { useProjects } from "../../lib/projects.ts";
 import type { Session } from "../../lib/sessions.ts";
 import type { AreaLook } from "../areas.ts";
+import { ServerTag } from "./ServerBadge.tsx";
 import { Clip } from "../Clip.tsx";
 import { Icon, Spinner, Swatch, cx } from "../ui.tsx";
 
@@ -94,6 +95,7 @@ export function SessionTree({ all, areas, scope, open, onOpen, onMenu, onNew, ti
           {t.btw && <span className="rd-btw-tag">btw</span>}
           <Clip className="st-t" text={t.title} />
           {kind.k === "need" && <span className={"st-word " + kind.need}>{wordOf(kind)}</span>}
+          <ServerTag s={s} />
         </button>
         {extra}
         <button type="button" className="st-act" aria-label={`Mehr zu ${t.title}`} onClick={(e) => onMenu(e, s)}>

@@ -132,3 +132,13 @@ test("'N laufen' matches the 'arbeitet' rows, child rows included", () => {
   assert.equal(g.run, 3);
   assert.equal(rows, 3);
 });
+
+test("a server the session left running never counts as läuft; a batch worker does", () => {
+  const srv = { id: "proc_s", label: "python3 -m http.server 4480", startedAt: NOW, server: true, port: 4480 };
+  assert.deepEqual(ownKind(ses({ state: "replied", workers: [srv] }), NOW), { k: "neu" });
+  // Held by an older rule: still not läuft.
+  assert.deepEqual(ownKind(ses({ state: "running", heldByWorkers: true, workers: [srv] }), NOW), { k: "neu" });
+  const batch = { id: "proc_b", label: "./run_batch.sh 010", startedAt: NOW };
+  assert.deepEqual(ownKind(ses({ state: "running", heldByWorkers: true, workers: [srv, batch] }), NOW), { k: "run" });
+  assert.deepEqual(ownKind(ses({ state: "running", workers: [srv] }), NOW), { k: "run" }, "its own turn still runs");
+});

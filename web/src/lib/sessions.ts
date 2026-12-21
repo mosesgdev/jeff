@@ -27,7 +27,9 @@ export type Session = {
   ask?: { question: string; options: { label: string; description?: string; reply?: string }[]; groups?: { label: string; description?: string; reply?: string }[][]; multi?: boolean } | null;
   note?: string | null;
   /** Hermes: background workers running for it now (server/sessions/workers.ts). */
-  workers?: { id: string; label: string; startedAt: number }[];
+  workers?: { id: string; label: string; startedAt: number; /** a dev/preview server: a badge, never "läuft" */ server?: boolean; port?: number }[];
+  /** It answered, but counts as running while a batch worker runs (never for a server). */
+  heldByWorkers?: boolean;
   /** Where it works, short (repo name, or "Kein Projekt"), and when the agent last did something. */
   where?: string;
   activeAt?: number;

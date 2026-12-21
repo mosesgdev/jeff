@@ -50,8 +50,9 @@ export type SessionRecord = {
   /** T3: one quiet status line for the card (its PR and checks, else its branch). */
   note?: string | null;
   /** Hermes: background workers running for it right now (server/sessions/workers.ts). */
-  workers?: { id: string; label: string; startedAt: number }[];
-  /** It answered, but counts as running while its workers run (back to replied when they end). */
+  workers?: { id: string; label: string; startedAt: number; /** a dev/preview server: a badge, never "läuft" */ server?: boolean; port?: number }[];
+  /** It answered, but counts as running while its batch workers run (back to replied when they end). Servers
+   *  never hold it (workers.ts classify). */
   heldByWorkers?: boolean;
   /** When Alex last opened it (the page or the iPhone). A replied session is "neu" until then (seenAt < stateAt). */
   seenAt?: number;
@@ -117,6 +118,8 @@ export interface Harness {
    *  session got the history inside its first message instead. */
   branch?(native: string, o: { title: string; prompt?: string; side: boolean; area: string | null; from?: string }, update: (native: string, patch: Partial<SessionRecord>) => void): Promise<{ native: string; profile?: string; copied: boolean }>;
   /** A background worker's last output lines and progress (Hermes' tracked processes). */
+  /** Stops a background worker through the harness (Hermes' process.kill). */
+  stopWorker?(native: string, proc: string): Promise<void>;
   workerOutput?(native: string, proc: string): Promise<{ running: boolean; output: string; progress: { done: number; total: number } | null }>;
 }
 

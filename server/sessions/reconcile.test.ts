@@ -85,6 +85,20 @@ test("a session counts as running while its background workers run, and is answe
   assert.deepEqual(get("hermes-t~w1").workers, []);
 });
 
+test("a server a session left running never makes it running; it shows as a worker with its port", () => {
+  const hh = { ...h, id: "hermes-t" };
+  _testSeed(hh as any, { id: "hermes-t~sv", harness: "hermes-t", native: "sv", area: null, title: "t", state: "replied", preview: "Mockup steht.", stateAt: now, createdAt: now, updatedAt: now });
+  pollWorkers(new Map([["sv", [{ id: "proc_s", command: "cd ~/mock && python3 -m http.server 4480", startedAt: now, pid: 2, server: true, port: 4480 }]]]));
+  assert.equal(get("hermes-t~sv").state, "replied");
+  assert.equal(get("hermes-t~sv").heldByWorkers, undefined);
+  assert.deepEqual(get("hermes-t~sv").workers?.[0], { id: "proc_s", label: "python3 -m http.server 4480", startedAt: now, server: true, port: 4480 });
+  // A session held by an older rule (server counted as work) is answered again on the next poll.
+  _testSeed(hh as any, { ...get("hermes-t~sv"), state: "running", heldByWorkers: true });
+  pollWorkers(new Map([["sv", [{ id: "proc_s", command: "python3 -m http.server 4480", startedAt: now, pid: 2, server: true, port: 4480 }]]]));
+  assert.equal(get("hermes-t~sv").state, "replied");
+  pollWorkers(new Map());
+});
+
 test("a history read that a new turn overtook does not mark the session answered", async () => {
   _testSeed(h as any, { id: "fake~race", harness: "fake", native: "race", area: null, title: "t", state: "replied", preview: "Alte Antwort.", stateAt: now - 60_000, createdAt: now - 120_000, updatedAt: now - 60_000 });
   // Alex writes while the read is in flight: the turn starts, the read still returns Jeff's older answer.

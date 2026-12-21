@@ -18,7 +18,7 @@ import { ATTACHMENT_ONLY, HermesHarness, oneLine } from "./hermes.ts";
 import { T3Harness } from "./t3.ts";
 import { secretAnswer, vaultCopy } from "../../agent/http.ts";
 import type { SessionAct } from "../../agent/types.ts";
-import { workerLabel, workersByParent, type Worker } from "./workers.ts";
+import { classify, killWorker, workerLabel, workersByParent, type Worker } from "./workers.ts";
 import { profileHome } from "../hermes/runtime.ts";
 import { homedir } from "node:os";
 import { join } from "node:path";
@@ -119,8 +119,8 @@ function update(harness: string, native: string, patch: Partial<SessionRecord> &
   const now = Date.now();
   // Alex opens a closed session again by writing to it or with "Wieder öffnen" (both clear closedAt).
   if (rest.state && rest.state !== "done" && s.closedAt && !("closedAt" in rest)) rest.closedAt = undefined;
-  // While its background workers run, a session that answered still counts as running.
-  if (rest.state === "replied" && (running.get(native)?.length ?? 0) > 0) (rest.state = "running"), (rest.heldByWorkers = true);
+  // While its batch workers run, a session that answered still counts as running (a server never: workers.ts classify).
+  if (rest.state === "replied" && busyWorkers(native) > 0) (rest.state = "running"), (rest.heldByWorkers = true);
   if (rest.state && rest.state !== before) rest.stateAt = now;
   // A new answer in the same state (Jeff answered again) is new for the Eingang too.
   else if (lastAnswer && !samePreview(cleanLine(oneLine(lastAnswer)), s.preview)) rest.stateAt = now;
@@ -387,6 +387,8 @@ export function reconcilePatch(s: SessionRecord, last: { role: "user" | "assista
 
 /* ---------- Background workers ---------- */
 let running = new Map<string, Worker[]>();
+/** The batch workers running for a session: the only ones that keep it "läuft" (servers don't, workers.ts). */
+const busyWorkers = (native: string) => (running.get(native) ?? []).filter((w) => !w.server).length;
 const hermesHomes = () => {
   const homes = new Set([join(homedir(), ".hermes")]);
   for (const x of Object.values(file.value.sessions)) {
@@ -400,18 +402,20 @@ const hermesHomes = () => {
   }
   return [...homes];
 };
-/** Every few seconds: which sessions have workers running. A change shows at once everywhere; a session
- *  that answered counts as running while they run and is answered again when the last one ends. */
-export function pollWorkers(found = workersByParent(hermesHomes())) {
+/** Every few seconds: which sessions have workers running. A change shows at once everywhere. A session that
+ *  answered counts as running while a batch worker runs and is answered again when the last one ends; a server
+ *  it left behind only shows as a badge (workers.ts classify has the rule). */
+export function pollWorkers(found = classify(workersByParent(hermesHomes()))) {
   running = found;
   for (const s of Object.values(file.value.sessions)) {
     if (!s.harness.startsWith("hermes") || (s.closedAt && s.state === "done")) continue;
-    const ws = (running.get(s.native) ?? []).map((w) => ({ id: w.id, label: workerLabel(w.command), startedAt: w.startedAt }));
+    const ws = (running.get(s.native) ?? []).map((w) => ({ id: w.id, label: workerLabel(w.command), startedAt: w.startedAt, ...(w.server ? { server: true, ...(w.port ? { port: w.port } : {}) } : {}) }));
+    const busy = ws.some((w) => !("server" in w));
     const before = JSON.stringify(s.workers ?? []);
     const patch: Partial<SessionRecord> = {};
     if (JSON.stringify(ws) !== before) patch.workers = ws;
-    if (ws.length && s.state === "replied") (patch.state = "running"), (patch.heldByWorkers = true);
-    if (!ws.length && s.heldByWorkers) {
+    if (busy && s.state === "replied") (patch.state = "running"), (patch.heldByWorkers = true);
+    if (!busy && s.heldByWorkers) {
       patch.heldByWorkers = false;
       if (s.state === "running") patch.state = "replied";
     }
@@ -774,6 +778,23 @@ export function sessionRoutes() {
     const { s, h } = byId(req.params.id);
     if (!h.workerOutput) throw new HttpError(400, "Nur Hermes-Sessions haben Worker.");
     return h.workerOutput(s.native, req.params.proc);
+  });
+  /** Stops a background worker (the "Server läuft" badge's stop button): Hermes' own kill first, then the
+   *  process tree directly (the server runs beside Hermes), then the lists update at once. */
+  route("POST", "/api/sessions/:id/workers/:proc/stop", async (req) => {
+    const { s, h } = byId(req.params.id);
+    const w = (running.get(s.native) ?? []).find((x) => x.id === req.params.proc);
+    if (!w) throw new HttpError(404, "Dieser Worker läuft nicht mehr.");
+    await h.stopWorker?.(s.native, w.id).catch(() => {});
+    killWorker(w.pid);
+    setTimeout(() => {
+      try {
+        pollWorkers();
+      } catch {
+        /* next poll */
+      }
+    }, 500).unref?.();
+    return { ok: true };
   });
   route("GET", "/api/sessions", () => ({ sessions: sessionList(), harnesses: [...harnesses.values()].map((h) => ({ id: h.id, online: h.online() })) }));
 

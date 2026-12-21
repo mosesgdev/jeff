@@ -60,6 +60,15 @@ struct Session: Decodable, Identifiable, Hashable, Sendable {
   /// Shown in Meetings as a conversation (Alex's switch, else spoken). The server decides on "mostly" spoken.
   var isTalk: Bool { conversation == true || (conversation == nil && (voice ?? 0) > 0) }
 
+  /// Hermes: background workers running for it (server/sessions/workers.ts). A server (`server`) never makes
+  /// the session "läuft"; only a batch worker holds an answered session as running (`heldByWorkers`).
+  var workers: [SessionWorker]? = nil
+  var heldByWorkers: Bool? = nil
+  /// The state the lists go by: held as running only by servers (an older rule) counts as answered.
+  var homeState: SessionState {
+    state == .running && heldByWorkers == true && !(workers ?? []).contains { $0.server != true } ? .replied : state
+  }
+
   var isT3: Bool { harness.hasPrefix("t3") }
   var harnessLabel: String { isT3 ? "T3 Code" : "Hermes" }
   /// The one "needs you" rule for sessions (web/src/lib/homeStatus.ts): only what really waits for Alex
@@ -69,6 +78,13 @@ struct Session: Decodable, Identifiable, Hashable, Sendable {
   var finished: Bool { state == .done || state == .failed }
   var isApproval: Bool { state == .waiting && (preview ?? "").hasPrefix("Freigabe:") }
   var updated: Date { Date(timeIntervalSince1970: updatedAt / 1000) }
+}
+
+struct SessionWorker: Decodable, Hashable, Sendable {
+  let id: String
+  let label: String
+  var server: Bool? = nil
+  var port: Int? = nil
 }
 
 struct SessionAsk: Decodable, Hashable, Sendable {

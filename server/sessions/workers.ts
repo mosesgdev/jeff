@@ -1,11 +1,22 @@
 // A Hermes session's background workers: the tracked background processes Hermes started for it (the
 // terminal tool with background=true; Hermes keeps them in processes.json with the session as parent).
-// They show in the session's side panel, and the session counts as running while any of them runs.
+// They show in the session's side panel. Only batch workers keep the session running; a server it left
+// behind (a dev or preview server) never does: see `classify` for the rule.
+import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 
-export type Worker = { id: string; command: string; startedAt: number; pid: number };
+export type Worker = {
+  id: string;
+  command: string;
+  startedAt: number;
+  pid: number;
+  /** A long-lived server (classify): shown as "Server läuft", never counts as work. */
+  server?: boolean;
+  /** The TCP port it listens on (lsof), else the one its command names. */
+  port?: number;
+};
 
 const alive = (pid: number) => {
   try {
@@ -52,4 +63,99 @@ export function workerLabel(command: string) {
 export function progressIn(output: string): { done: number; total: number } | null {
   const all = [...output.matchAll(/(\d{1,5})\s*(?:\/|von|of)\s*(\d{1,5})\b/g)].map((m) => ({ done: +m[1], total: +m[2] })).filter((p) => p.total > 0 && p.done <= p.total);
   return all.length ? all[all.length - 1] : null;
+}
+
+/** A command that starts a dev or preview server: counts as one before it listens (its first seconds). */
+const SERVE = /\b(?:http\.server|SimpleHTTPServer|vite\b(?!\s+build)|next\s+(?:dev|start)|astro\s+(?:dev|preview)|(?:npm|pnpm|yarn|bun)\s+(?:run\s+)?(?:dev|preview|serve|start)|npx\s+(?:serve|http-server|live-server)|http-server|live-server|php\s+-S|jekyll\s+serve|hugo\s+server|uvicorn|flask\s+run|rails\s+s(?:erver)?)\b/;
+
+/** The port a command names (`http.server 4480`, `--port 4480`, `-p 4480`, `PORT=4480`, `localhost:4480`). */
+export function portIn(command: string): number | undefined {
+  const m = /http\.server\s+(\d{2,5})\b/.exec(command) ?? /--port[=\s]+(\d{2,5})\b/.exec(command) ?? /(?:^|\s)-p\s*(\d{2,5})\b/.exec(command) ?? /\bPORT=(\d{2,5})\b/.exec(command) ?? /(?:localhost|127\.0\.0\.1|0\.0\.0\.0):(\d{2,5})\b/.exec(command) ?? /php\s+-S\s+\S*:(\d{2,5})\b/.exec(command);
+  const n = m ? Number(m[1]) : NaN;
+  return n > 0 && n < 65536 ? n : undefined;
+}
+
+/** Children by parent pid (one `ps`). */
+function childTable() {
+  const kids = new Map<number, number[]>();
+  for (const line of (spawnSync("ps", ["-Ao", "pid=,ppid="], { encoding: "utf8" }).stdout ?? "").split("\n")) {
+    const [pid, ppid] = line.trim().split(/\s+/).map(Number);
+    if (pid && ppid) kids.set(ppid, [...(kids.get(ppid) ?? []), pid]);
+  }
+  return kids;
+}
+
+/** A pid and all its descendants. */
+function tree(pid: number, kids = childTable()) {
+  const out: number[] = [];
+  const todo = [pid];
+  while (todo.length) {
+    const p = todo.pop()!;
+    if (out.includes(p)) continue;
+    out.push(p);
+    todo.push(...(kids.get(p) ?? []));
+  }
+  return out;
+}
+
+/** For each root pid, the TCP ports it or any of its descendants listens on (one `ps` and one `lsof`). */
+export function listeningPorts(roots: number[]): Map<number, number[]> {
+  const out = new Map<number, number[]>();
+  if (!roots.length) return out;
+  const kids = childTable();
+  const rootOf = new Map<number, number>();
+  for (const r of roots) for (const p of tree(r, kids)) if (!rootOf.has(p)) rootOf.set(p, r);
+  // lsof exits 1 when nothing listens; its output is still read.
+  const ls = spawnSync("lsof", ["-nP", "-a", "-iTCP", "-sTCP:LISTEN", "-p", [...rootOf.keys()].join(","), "-Fpn"], { encoding: "utf8", timeout: 3000 }).stdout ?? "";
+  let cur = 0;
+  for (const line of ls.split("\n")) {
+    if (line.startsWith("p")) cur = rootOf.get(Number(line.slice(1))) ?? 0;
+    else if (line.startsWith("n") && cur) {
+      const port = Number(/:(\d+)$/.exec(line)?.[1]);
+      if (port && !(out.get(cur) ?? []).includes(port)) out.set(cur, [...(out.get(cur) ?? []), port].sort((a, b) => a - b));
+    }
+  }
+  return out;
+}
+
+/** Server or batch, remembered per worker so a server never flips back while it runs. */
+const known = new Map<string, { server: boolean; port?: number }>();
+
+/**
+ * RULE (Alex, 21 Dec): a session's state follows only its agent's turn. A worker counts as work (keeps the
+ * session "läuft") only while it is a batch job: a script that runs to its end and usually prints progress
+ * ("fertig 12/91"). A worker is a SERVER, and never counts as work, when it or any of its child processes holds
+ * a TCP port in LISTEN, or its command starts a known dev/preview server (http.server, vite, `pnpm dev`, …;
+ * that covers the seconds before it listens). A server shows as a quiet "Server läuft · <port>" badge with its
+ * own stop button instead. Once a server, always a server (no flapping when a port closes for a restart).
+ */
+export function classify(found: Map<string, Worker[]>, ports = listeningPorts): Map<string, Worker[]> {
+  const all = [...found.values()].flat();
+  for (const id of [...known.keys()]) if (!all.some((w) => w.id === id)) known.delete(id);
+  const ask = all.filter((w) => !known.get(w.id)?.server || known.get(w.id)?.port === undefined);
+  const listening = ask.length ? ports(ask.map((w) => w.pid)) : new Map<number, number[]>();
+  for (const w of ask) {
+    const open = listening.get(w.pid) ?? [];
+    const was = known.get(w.id);
+    const server = !!was?.server || open.length > 0 || SERVE.test(w.command);
+    known.set(w.id, { server, port: open[0] ?? was?.port ?? portIn(w.command) });
+  }
+  const out = new Map<string, Worker[]>();
+  for (const [parent, ws] of found) out.set(parent, ws.map((w) => ({ ...w, server: known.get(w.id)!.server || undefined, port: known.get(w.id)!.server ? known.get(w.id)!.port : undefined })));
+  return out;
+}
+
+/** Stops a worker: the shell Hermes started and everything it spawned (SIGTERM, SIGKILL after 2 s). */
+export function killWorker(pid: number) {
+  const all = tree(pid);
+  const send = (sig: NodeJS.Signals) => {
+    for (const p of all)
+      try {
+        if (alive(p)) process.kill(p, sig);
+      } catch {
+        /* gone */
+      }
+  };
+  send("SIGTERM");
+  setTimeout(() => send("SIGKILL"), 2000).unref?.();
 }

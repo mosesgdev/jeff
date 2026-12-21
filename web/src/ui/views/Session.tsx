@@ -8,7 +8,7 @@ import { attach, fresh, INLINE_BYTES, readFile, upload } from "../../lib/attach.
 import { sizeLabel } from "../../lib/fileref.ts";
 import { answer, askAndWait, mediaUrl, reloadChat, sendChat, stopChat, useChat, useCommands, type Attachment, type ChatMsg } from "../../lib/hermes.ts";
 import { askSession, branchSession, closeSession, markSeen, reopenSession, sendToSession, stopSession, type Session } from "../../lib/sessions.ts";
-import { isNew } from "../../lib/homeStatus.ts";
+import { heldByServersOnly, isNew } from "../../lib/homeStatus.ts";
 import { forkSlice, sideTitle } from "../../lib/btw.ts";
 import { addQuote, composerOf, quoteImages, type Quote } from "../../lib/quotes.ts";
 import { citeOf, imagesIn, PAGE_BLOCK, splitAttached } from "../../lib/pick.ts";
@@ -28,6 +28,7 @@ import { unqueueT3, answerKey, answersFor, answerSecretT3, approveT3, respondT3,
 import { useSessionAgents } from "../../lib/context.ts";
 import { SessionSide, T3Side, teamOf, type SessionFile, type TeamRow } from "./Side.tsx";
 import { SessionPane, termWhere, usePanes } from "./SessionPane.tsx";
+import { ServerBadge, busyWorkersOf, serversOf } from "./ServerBadge.tsx";
 import { useSplit } from "../Split.tsx";
 import { useProjects } from "../../lib/projects.ts";
 
@@ -247,8 +248,10 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
   const actions = s ? [...paneActions, ...sessionMenu(s, { areas: menuAreas ?? areas, projects: projects?.projects, canAdd: !!projects?.vault, onOpen: () => {}, onBuzz: onBuzz && (() => onBuzz(s)) }).filter((x) => !("label" in x && /^(Öffnen|Erledigt|Wieder öffnen)$/.test(x.label)))] : [];
   const liveAgents = chat?.agents ?? [];
   const stored = useSessionAgents(hermes ? id : null, liveAgents.map((a) => a.status).join() + (chat?.state === "running" ? "r" : ""));
-  // Subagents, then the background workers Hermes started for this session (tracked processes).
-  const team = [...teamOf(stored, liveAgents), ...(s?.workers ?? []).map((w) => ({ id: w.id, goal: w.label, state: "running" as const, depth: 1, proc: w.id, since: w.startedAt || undefined }))];
+  // Subagents, then the batch workers Hermes started for this session (tracked processes). Servers it left
+  // running are not team work: they show as badges (ServerBadge.tsx).
+  const servers = serversOf(s);
+  const team = [...teamOf(stored, liveAgents), ...busyWorkersOf(s).map((w) => ({ id: w.id, goal: w.label, state: "running" as const, depth: 1, proc: w.id, since: w.startedAt || undefined }))];
   const [peek, setPeek] = useState<TeamRow | null>(null);
   useEffect(() => setPeek(null), [id]);
   const peekChat = useChat(peek?.child ?? null, s?.profile);
@@ -331,7 +334,8 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
   }, [forkPending, hermes, s?.native, s?.state, s?.stateAt]);
   const live = chat ? chat.state : null;
   const waiting = live === "needs-you" || s?.state === "waiting";
-  const running = live === "running" || (!chat && s?.state === "running") || !!t3Busy || !!s?.workers?.length;
+  // Only the agent's turn and batch workers count; a server left running never does (homeStatus.ts).
+  const running = live === "running" || (!chat && s?.state === "running" && !heldByServersOnly(s)) || !!t3Busy || busyWorkersOf(s).length > 0;
   const replied = !waiting && !running && s?.state === "replied";
   const mode: JeffMode = waiting || replied ? "need" : running ? "work" : s?.state === "done" ? "done" : "idle";
   // The header's one state: the status it shows and whether Erledigt or Wieder öffnen is offered both come from it,
@@ -474,6 +478,7 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
         </span>
         {/* Narrow (a pane beside it): the status is only its mark in a 30px slot, the word in the tooltip. */}
         {s && <State s={{ ...s, state: phase }} compact={!!panes.pane.show} />}
+        {s && servers.map((w) => <ServerBadge key={w.id} sid={s.id} w={w} short={!!panes.pane.show} />)}
         <span className="rd-sp" />
         {/* Open a pane; once one is open, its own toolbar switches and closes. */}
         {s && !panes.pane.show && hasShell && <IconButton icon="web" label="Browser neben der Session" onClick={() => panes.open("browser")} />}
@@ -661,6 +666,7 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
             mode={mode}
             state={waiting ? "braucht dich" : running ? "läuft" : replied ? "Antwort da" : s?.state === "done" ? "erledigt" : "bereit"}
             team={team}
+            servers={s ? { sid: s.id, list: servers } : undefined}
             files={filesOf(ownMsgs, liveAgents.flatMap((a) => a.files ?? []))}
             earlier={(all ?? []).filter((x) => x.id !== id && !x.archived && !x.side && (x.area ?? "") === (s?.area ?? "")).slice(0, 20)}
             peek={peek?.child ?? peek?.proc ?? null}

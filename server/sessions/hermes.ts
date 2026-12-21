@@ -336,6 +336,10 @@ export class HermesHarness implements Harness {
     return { role: "assistant" as const, text: msgs.slice(i).map((m) => m.text).join("\n\n") };
   }
 
+  async stopWorker(native: string, proc: string) {
+    await gatewayClient(this.profile).rpc("process.kill", { session_id: await this.runtimeId(native), process_id: proc }, 5_000);
+  }
+
   async workerOutput(native: string, proc: string) {
     const rt = await this.runtimeId(native);
     const r = await gatewayClient(this.profile).rpc<any>("process.list", { session_id: rt }).catch(() => null);

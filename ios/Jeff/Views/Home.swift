@@ -107,7 +107,7 @@ struct HomeView: View {
 
   var jeffSession: Session? { chat.sessionId.flatMap { id in store.sessions.first { $0.id == id } } }
   var mode: JeffMode {
-    if chat.sending || jeffSession?.state == .running { return .work }
+    if chat.sending || jeffSession?.homeState == .running { return .work }
     if store.count > 0 { return .need }
     return .idle
   }
@@ -337,7 +337,7 @@ struct AreaRow: View {
   var body: some View {
     let list = store.sessions.filter { $0.area == area.id && $0.archived != true }
     let need = list.filter(\.needsYou).count
-    let running = list.filter { $0.state == .running }.count
+    let running = list.filter { $0.homeState == .running }.count
     PlainRow(title: area.label, strong: need > 0 || running > 0) {
       AreaTile(area: area)
     } trailing: {
@@ -423,7 +423,7 @@ struct JeffChatView: View {
     }
   }
 
-  private var working: Bool { chat.sending || session?.state == .running || mockStatus != nil }
+  private var working: Bool { chat.sending || session?.homeState == .running || mockStatus != nil }
 
   /// Debug builds only: `defaults write dev.mosesgdev.jeff JeffMockMedia -bool YES` adds an answer with a MEDIA
   /// video, a MEDIA file and inline code, to check how they render without asking Jeff for one.

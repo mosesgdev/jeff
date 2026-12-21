@@ -4,6 +4,7 @@
 // memory, crons and skills. A Bereich is a #channel, not a Hermes profile.
 // beside a session it holds that session's team (the agent and its subagents), its files and the earlier
 // sessions of the same Bereich. Every card comes from a real source; a card without one is left out.
+import { ServerBadge, type SessionWorker } from "./ServerBadge.tsx";
 import { shortDate, deFormat } from "../../lib/dates.ts";
 import { useEffect, useState, type ReactNode } from "react";
 import { Markdown } from "../../lib/sd.ts";
@@ -629,7 +630,7 @@ export function teamOf(stored: StoredAgent[], live: LiveAgent[]): TeamRow[] {
 
 export type SessionFile = { path: string; name: string; how: "geschrieben" | "gelesen" | "angehängt" | "erstellt" };
 
-export function SessionSide({ agent, mode, state, team, files, earlier, peek, onPeek, onSession, onFile, actions = [] }: { agent: string; mode: JeffMode; state: string; team: TeamRow[]; files: SessionFile[]; earlier: Session[]; peek: string | null; onPeek: (r: TeamRow | null) => void; onSession: (id: string) => void; onFile?: (path: string) => void; actions?: CtxItem[] }) {
+export function SessionSide({ agent, mode, state, team, servers, files, earlier, peek, onPeek, onSession, onFile, actions = [] }: { agent: string; mode: JeffMode; state: string; team: TeamRow[]; /** servers the session left running: quiet rows with their own stop (ServerBadge.tsx) */ servers?: { sid: string; list: SessionWorker[] }; files: SessionFile[]; earlier: Session[]; peek: string | null; onPeek: (r: TeamRow | null) => void; onSession: (id: string) => void; onFile?: (path: string) => void; actions?: CtxItem[] }) {
   const running = team.filter((t) => t.state === "running").length;
   return (
     <aside className="rd-side" aria-label="Session">
@@ -664,7 +665,12 @@ export function SessionSide({ agent, mode, state, team, files, earlier, peek, on
               <span className={cx("rd-sc-t", t.state === "running" && "rd-grn")}>{t.state === "running" ? (t.since ? `läuft · ${dur((Date.now() - t.since) / 1000)}` : "läuft") : t.state === "failed" ? "Fehler" : t.took ? dur(t.took) : "fertig"}</span>
             </button>
           ))}
-          {!team.length && <p className="rd-sc-e">{agent} arbeitet allein. Startet er Subagenten oder Hintergrund-Worker, stehen sie hier.</p>}
+          {servers?.list.map((w) => (
+            <div key={w.id} className="rd-sc-row rd-sc-srv" data-tip={w.label}>
+              <ServerBadge sid={servers.sid} w={w} />
+            </div>
+          ))}
+          {!team.length && !servers?.list.length && <p className="rd-sc-e">{agent} arbeitet allein. Startet er Subagenten oder Hintergrund-Worker, stehen sie hier.</p>}
         </div>
       </section>
       {files.length > 0 && (

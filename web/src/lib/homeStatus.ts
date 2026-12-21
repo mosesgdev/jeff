@@ -5,7 +5,9 @@
 // - Braucht dich: only what really waits for Alex. `waiting` (an approval, a T3 question, a secret, or a plain
 //   wait), an answer that ends in a question with choices (`ask.options`, the Eingang shows it as a decision
 //   card), or a fresh failure (Blockiert, as in the Eingang: not closed, at most two days old).
-// - Läuft: `running`.
+// - Läuft: `running`. RULE (Alex, 21 Dec): the state follows only the agent's turn. A server the session left
+//   running (`workers[].server`, a dev or preview server) never makes it "läuft"; it shows as a badge. Only a
+//   batch worker holds an answered session as running (`heldByWorkers`, server/sessions/workers.ts classify).
 // - Neu: `replied` that Alex has not opened since it answered (`seenAt` < `stateAt`). A replied session is never
 //   "braucht dich" by itself.
 // - Gesehen: `replied` that Alex has opened. RULE (Alex, 15 Dec): opening only takes away "neu"; only Erledigt
@@ -30,6 +32,9 @@ export const SEEN_MAX_MS = 7 * 86_400_000;
 const changedAt = (s: Session) => s.stateAt ?? s.updatedAt;
 const activeOf = (s: Session) => s.activeAt ?? s.stateAt ?? s.updatedAt;
 
+/** Running only because of workers, and every one of them is a server: not "läuft". */
+export const heldByServersOnly = (s: Session) => s.state === "running" && !!s.heldByWorkers && !(s.workers ?? []).some((w) => !w.server);
+
 /** Replied and not opened since. */
 export const isNew = (s: Session) => s.state === "replied" && (s.seenAt ?? 0) < changedAt(s);
 
@@ -37,6 +42,8 @@ export const isNew = (s: Session) => s.state === "replied" && (s.seenAt ?? 0) < 
  *  answer without activity for SEEN_MAX_MS). Opening alone never makes it `off`. */
 export function ownKind(s: Session, now = Date.now()): HomeKind {
   if (s.archived) return { k: "off" };
+  // Held as running by workers that are all servers (an older server, before it re-polled): it has answered.
+  if (heldByServersOnly(s)) s = { ...s, state: "replied" };
   // A side question (/btw, a T3 side chat) never needs Alex: it only shows while it runs.
   if (s.side && s.parent) return s.state === "running" ? { k: "run" } : { k: "off" };
   switch (s.state) {

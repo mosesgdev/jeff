@@ -183,7 +183,7 @@ struct SessionRow: View {
     let line = showPreview ? (session.preview.flatMap { $0.isEmpty ? nil : oneLine($0, 120) }) : nil
     let meta = [place, session.isT3 ? "T3" : nil, shortTime(Date(timeIntervalSince1970: HomeStatus.activeOf(session) / 1000))].compactMap { $0 }.joined(separator: " · ")
     let named = HomeStatus.btwTitle(session)
-    PlainRow(title: named.title, subtitle: line ?? meta, strong: session.needsYou || session.state == .running, tag: project, badge: named.btw ? "btw" : runner ? (session.isT3 ? "T3" : "Hermes") : nil) {
+    PlainRow(title: named.title, subtitle: line ?? meta, strong: session.needsYou || session.homeState == .running, tag: project, badge: named.btw ? "btw" : runner ? (session.isT3 ? "T3" : "Hermes") : nil) {
       Group { if session.isT3 { T3Logo(size: 22) } else { JeffFace(size: 26) } }
         .accessibilityLabel(session.isT3 ? "T3 Code" : "Jeff")
     } trailing: {
@@ -331,7 +331,7 @@ struct SessionView: View {
     if s.isT3 {
       T3SessionView(session: s, host: btw)
     } else {
-      Transcript(lines: lines ?? store.withOpener(s.id, nil) ?? [], working: busy || s.state == .running, waiting: s.state == .waiting ? s : nil, error: error, activity: store.activity[s.id], sessionId: s.id) {
+      Transcript(lines: lines ?? store.withOpener(s.id, nil) ?? [], working: busy || s.homeState == .running, waiting: s.state == .waiting ? s : nil, error: error, activity: store.activity[s.id], sessionId: s.id) {
         VStack(alignment: .leading, spacing: 8) {
           if lines == nil, let p = s.preview, !p.isEmpty { MarkdownText(text: p) }
         }
