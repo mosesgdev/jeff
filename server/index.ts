@@ -29,6 +29,7 @@ import { startWhatsApp, whatsappRoutes, whatsappStatus } from "./whatsapp/index.
 import { outboxRoutes } from "./whatsapp/outbox.ts";
 import { reminderRoutes } from "./reminders/index.ts";
 import { planRoutes } from "./plan/index.ts";
+import { zusagenRoutes } from "./zusagen/index.ts";
 import { calendarRoutes } from "./calendar/index.ts";
 import { contextRoutes } from "./context/index.ts";
 import { areaRoutes, areasForApp } from "./areas/index.ts";
@@ -68,6 +69,7 @@ whatsappRoutes();
 outboxRoutes();
 reminderRoutes();
 planRoutes();
+zusagenRoutes();
 calendarRoutes();
 contextRoutes();
 opsRoutes();

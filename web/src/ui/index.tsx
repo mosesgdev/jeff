@@ -66,14 +66,27 @@ const Bereich = quiet(BereichView);
 const StartComposer = quiet(StartComposerView);
 const KontextSide = quiet(KontextSideView);
 import { KalenderPage } from "./views/Kalender.tsx";
+import { HeutePage } from "./views/Heute.tsx";
 
 const LIGHT_TINTS = ["#f1f2f4", "#f5f2ec", "#f2f1f5", "#eef3ef", "#f3f3f3"];
 const DARK_TINTS = ["#141414", "#15171b", "#1a1714", "#131714", "#18161b"];
-const VIEWS = /^(jeff(\|.+)?|eingang|buzz|mail|whatsapp|browser|kalender|bauteile|bereich:.+|session:.+)$/;
+const VIEWS = /^(heute|jeff(\|.+)?|eingang|buzz|mail|whatsapp|browser|kalender|bauteile|bereich:.+|session:.+)$/;
 const viewOfHash = (): View => {
   const h = decodeURIComponent(location.hash.slice(1));
-  return (VIEWS.test(h) ? h : "eingang") as View;
+  if (VIEWS.test(h)) return h as View;
+  return firstOpenToday() ? "heute" : "eingang";
 };
+/** The first open of the day (without a link to a page) starts on Heute (Alex, 21 Dec). Per device. */
+function firstOpenToday(): boolean {
+  try {
+    const today = new Date().toLocaleDateString("sv-SE");
+    if (localStorage.getItem("jeff.heute.day") === today) return false;
+    localStorage.setItem("jeff.heute.day", today);
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 // A fresh page shows no browser surface yet: no tab may stand over it. The shell hides them on every load
 // too; this covers a shell from before that rule. At load, so it is sent before any pane reports bounds.
@@ -640,6 +653,17 @@ function Frame({ ws }: { ws: JeffConfig }) {
     if (view === "mail") return <MailPage focus={mailFocus} />;
     if (view === "whatsapp") return <WhatsAppPage focus={waFocus} />;
     if (view === "browser") return <BrowserPage onNotice={(t) => info(t)} />;
+    if (view === "heute")
+      return (
+        <HeutePage
+          onWhatsApp={(chat, text) => {
+            // Open the chat; its composer takes the text through its own restore event (empty field only). Never sent.
+            setWaFocus({ chat, n: Date.now() });
+            setView("whatsapp");
+            for (const ms of [300, 900, 2000]) setTimeout(() => window.dispatchEvent(new CustomEvent("jeff-wa-restore", { detail: { id: "heute", place: chat, text } })), ms);
+          }}
+        />
+      );
     if (view === "kalender") return <KalenderPage onSession={toSession} onView={(v) => VIEWS.test(v) && setView(v as View)} />;
     return null;
   })();

@@ -336,6 +336,24 @@ session (the orchestrator) starts a T3 run (the worker) with the plugin tool `je
   Persönlich; Alex's correction goes through the meeting's project endpoint. The detail lists the session and its
   children (`parent`) with their state.
 
+## Heute and Zusagen
+
+- `server/zusagen` (Heute, step 1 of the build list from the Heute-Artefakt V3): Alex's promises as their own records in
+  `data/zusagen.json`: to whom, the meeting they came from, the deadline as said and as read (`parseDue`), the first
+  deadline, status (offen / erledigt / verworfen), linked sessions and a log of every change. They come over from the
+  meeting summaries (`promiseSources()` in server/meetings: Alex's own promises, from 14 days back on the first run,
+  every newer meeting after that, each promise once). A tick on Heute ticks the promise in the meeting
+  (`setPromiseDone`) and a tick in the meeting view follows here. Before a meeting (`comingMeetings()`), the card on
+  Heute shows the open points with its people (promised to someone in it, or same series) and the three most binding
+  with their progress (from linked sessions) and one neutral sentence; 5 minutes before, one notice goes to the Mac and
+  the iPhone through server/notify (target view `heute`). `GET /api/zusagen?at=<ms>` shows the card as at that time.
+- The web page `views/Heute.tsx` is the rail's first entry; the first open of a day without a link starts there.
+- Heute liefern (step 2): the three most binding open Zusagen with the capacity in plain words (`lib/heute.ts`: free
+  time between today's timed events within the working hours, from now, minus 1 h buffer; Alex's own time per Zusage
+  15/45/90 min, Jeff's estimate from the verb until Alex taps it). An overdue one that does not fit gets a draft to
+  agree a new date; "Im Chat öffnen" opens the WhatsApp chat with the text in the field (the chat's restore event).
+  Nothing is ever sent by Jeff.
+
 ## What was left behind
 
 The predecessor's sales, ads, fleet, X replies, clips, Cloudflare, live view, moves, changes, Slack, plugins,

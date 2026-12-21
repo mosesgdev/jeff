@@ -7,6 +7,7 @@ struct JeffApp: App {
   @State private var store = Store()
   @State private var chat = Chat()
   @State private var live = GPTLive()
+  @State private var island = LiveActivityController()
   @Environment(\.scenePhase) private var phase
   var body: some Scene {
     WindowGroup {
@@ -17,6 +18,7 @@ struct JeffApp: App {
         .tint(T.ink)
         .onAppear {
           Device.installCookie(); store.start(); Task { await chat.reload() }
+          island.attach(live)
           #if DEBUG
           if let d = UserDefaults.standard.string(forKey: "JeffLiveDemo"), !d.isEmpty { live.demo(d) }
           if UserDefaults.standard.bool(forKey: "JeffOpenCalendar") { NotificationCenter.default.post(name: .jeffCalendar, object: nil) }

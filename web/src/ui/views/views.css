@@ -1,4 +1,5 @@
 @import "./kalender.css";
+@import "./heute.css";
 /* Bereich (area page), context column, session view with terminal and browser panes. Mockup v16. */
 .rd .rd-hero {
   display: flex;
