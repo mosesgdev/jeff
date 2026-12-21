@@ -283,7 +283,8 @@ Two groups (Alex, 21 Dec): breadcrumb left (list, way back, "/", title, status; 
 "···"; 12px apart, `flex: none`, never wrapping); at least 16px between them; every control 28px tall. A running server
 ("Server läuft · 4480" with its 22px stop inside the pill) sits in the tools, never beside the status. Narrow: the server is
 one pill button "● 4480", its stop in its menu; below a 360px head only the dot stays. What gives way, in order: the
-spacer, the server's port, the Bereich's name, the title, which keeps ≥12 characters (104px). iPhone: the same quiet status in the header pill, the ••• sheet
+spacer, the server's port, the Bereich's name, the title, which keeps ≥12 characters (104px). The head is narrow beside a pane and
+whenever it is under 560px wide by itself (navbar at 1100, a wide side list). iPhone: the same quiet status in the header pill, the ••• sheet
 offers Anhalten (running), Wieder öffnen (closed) or Als erledigt markieren (`SheetAction.lifecycle`).
 
 **Sessionliste: Ordnung (web `lib/sessionOrder.ts`, iPhone `HomeStatus.lastActive`; Alex, 15 Dec).** A session's

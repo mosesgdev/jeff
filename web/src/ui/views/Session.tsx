@@ -283,6 +283,20 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
     ro.observe(el);
     return () => ro.disconnect();
   }, [s?.title, !!btw]);
+  // The head is narrow beside a pane, and also whenever its column is (navbar at 1100, a wide side list): below 560px
+  // the full "Fertig" and "Server läuft · 4480" no longer fit beside a readable title (UX-Rundgang 21 Dec: 531>440).
+  const headEl = useRef<HTMLDivElement>(null);
+  const [headTight, setHeadTight] = useState(false);
+  useLayoutEffect(() => {
+    const el = headEl.current;
+    if (!el) return;
+    const check = () => setHeadTight(el.clientWidth > 0 && el.clientWidth < 560);
+    check();
+    const ro = new ResizeObserver(check);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [!!btw]);
+  const narrow = !!panes.pane.show || headTight;
   // While text is scrolled under the header (scrollTop > 0) the chat fades out under it (views.css), none at the top.
   const [scrolled, setScrolled] = useState(false);
   useEffect(() => setScrolled(false), [id]);
@@ -464,25 +478,25 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
           {/* The title row spans the session column (way back on its left edge, tools on its right); only messages
               and composer keep the 560px reading column. */}
           {!btw && <div className={"rd-ses-h" + (scrolled ? " scrolled" : "")}>
-          <div className={"rd-ses-hi" + (panes.pane.show ? " narrow" : "")}>
+          <div ref={headEl} className={"rd-ses-hi" + (narrow ? " narrow" : "")}>
         {split?.folded && <IconButton icon="rail" className="rd-list-btn" label="Liste zeigen" onClick={split.unfold} />}
         {/* Beside a browser or terminal the column is narrow: arrow and swatch only, so the title keeps its room. */}
         <button type="button" className="rd-back" onClick={back.run} aria-label={`Zurück zu ${back.name}`} data-tip={`Zurück zu ${back.name} (⌘[)`}>
           <Icon name="left" size={14} />
           {back.color && <Swatch color={back.color} logo={back.logo} size={back.logo ? 16 : 10} />}
-          {(!panes.pane.show || !back.color) && <span className="rd-tr">{back.name}</span>}
+          {(!narrow || !back.color) && <span className="rd-tr">{back.name}</span>}
         </button>
         <span className="rd-i4">/</span>
         <span ref={titleEl} className="rd-tr rd-ses-t" data-tip={titleCut ? (s?.title ?? undefined) : undefined}>
           {s?.title ?? "Session"}
         </span>
         {/* Narrow (a pane beside it): the status is only its mark in a 30px slot, the word in the tooltip. */}
-        {s && <State s={{ ...s, state: phase }} compact={!!panes.pane.show} />}
+        {s && <State s={{ ...s, state: phase }} compact={narrow} />}
         <span className="rd-sp" />
         {/* The tools on the right never shrink nor wrap: servers (narrow: one pill, its stop in a menu), panes, "···".
             The title gives way instead (it keeps ≥12 characters); the status stays with the title, the servers here. */}
         <span className="rd-ses-tools">
-        {s && servers.map((w) => <ServerBadge key={w.id} sid={s.id} w={w} short={!!panes.pane.show} menu={(el, items) => ctx.showAt(el, items, true)} />)}
+        {s && servers.map((w) => <ServerBadge key={w.id} sid={s.id} w={w} short={narrow} menu={(el, items) => ctx.showAt(el, items, true)} />)}
         {/* Open a pane; once one is open, its own toolbar switches and closes. */}
         {s && !panes.pane.show && hasShell && <IconButton icon="web" label="Browser neben der Session" onClick={() => panes.open("browser")} />}
         {s && !panes.pane.show && <IconButton icon="term" label="Terminal neben der Session" onClick={() => panes.open("terminal")} />}

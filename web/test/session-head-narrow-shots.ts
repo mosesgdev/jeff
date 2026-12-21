@@ -41,6 +41,8 @@ const cases = [
   { name: "1100-terminal-liste", w: 1100, pane: "terminal", unfold: true },
   // navbar on top (no rail): the head's own "Liste zeigen"
   { name: "1600-browser-navbar", w: 1600, pane: "browser", nav: "top" },
+  // navbar at 1100 without a pane: the column is ~440px, the head is narrow by its width (UX-Rundgang 531>440)
+  { name: "1100-navbar", w: 1100, pane: null, nav: "top" },
 ] as { name: string; w: number; pane: string | null; chat?: number; unfold?: boolean; nav?: string }[];
 const only = process.env.CASES?.split(",");
 const themes = (process.env.THEMES ?? "light,dark").split(",") as ("light" | "dark")[];
@@ -160,7 +162,8 @@ for (const theme of themes) {
       if (m.paneOver.length) fails.push(`${theme}-${c.name}: pane head cut: ${m.paneOver.join(", ")}`);
       if (m.pastColumn) fails.push(`${theme}-${c.name}: ${m.pastColumn} controls past the session column`);
       if (m.hscroll) fails.push(`${theme}-${c.name}: header scrolls sideways`);
-      if (m.side.length !== 1) fails.push(`${theme}-${c.name}: ${m.side.length} sidebar buttons (${m.side.join(", ")})`);
+      // never two; none only with the navbar and nothing folded (its own side switch sits in the navbar)
+      if (m.side.length !== (c.nav === "top" && !c.pane ? 0 : 1)) fails.push(`${theme}-${c.name}: ${m.side.length} sidebar buttons (${m.side.join(", ")})`);
       if (m.visibleChars < 12) fails.push(`${theme}-${c.name}: title shows ${m.visibleChars} chars`);
     }
     await page.screenshot({ path: join(OUT, `${theme}-${c.name}.png`) });
