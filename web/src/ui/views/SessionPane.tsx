@@ -173,12 +173,15 @@ export function SessionPane({ sid, pane, onOpen, onToggle, onHide, onClose, onFu
     window.addEventListener("keydown", key, true);
     return () => (off?.(), window.removeEventListener("keydown", key, true));
   }, [open, onFull]);
-  // The Bereich list beside the session stays (the area takes the side column's place); only Vollbild folds it away.
+  // The Bereich list beside the session stays for Unter-Sessions and the terminal; it folds away while the browser is in
+  // front (Alex, 21 Dec: the page gets all the room, the chat its 360px) and in Vollbild, and comes back after. Only
+  // when Alex brings the browser forward himself: nothing in front on entering a session.
   const full = !!pane.show && !!pane.full;
+  const fold = full || pane.show === "browser";
   useEffect(() => {
-    announcePane(full);
+    announcePane(fold);
     return () => announcePane(false);
-  }, [full]);
+  }, [fold]);
   // Vollbild: the rail's sidebar button is the way back to the session (sideButton.ts); the pane's own one shows only
   // without a rail.
   const fullRef = useRef(onFull);

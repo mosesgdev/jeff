@@ -1127,8 +1127,48 @@ body.rd-dragging * {
   margin: 0 -6px;
   z-index: 1;
 }
-.rd .rd-split.folded > .rd-split-l {
+/* Folded (the Nebenbereich's browser, Vollbild): the list glides away instead of vanishing, its rows keep their width
+   meanwhile (no reflow), and it comes back the same way (Alex, 21 Dec: "ruhig, nicht flackern"). */
+.rd .rd-split.open > .rd-split-l {
+  transition-property: flex-basis, opacity, visibility;
+  transition-duration: 220ms, 160ms, 0s;
+  transition-timing-function: var(--ease);
+}
+.rd .rd-split.open > .rd-split-l > * {
+  min-width: max(var(--list-min), var(--split-list, 340px));
+}
+.rd .rd-split.open.folded > .rd-split-l {
+  flex-basis: 0;
+  /* clip: the rows keep their width inside and can never be scrolled sideways into view */
+  overflow: clip;
+  margin-left: 0;
+  margin-right: 0;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition-delay: 0s, 0s, 220ms;
+}
+.rd .rd-split.folded:not(.open) > .rd-split-l {
   display: none;
+}
+/* the divider glides with the list (from its 12px to none), instead of leaving the row at once; folded, its 8px handle
+   lies over the session's left edge */
+.rd .rd-split.open > .rd-split-grip {
+  transition: width 220ms var(--ease);
+}
+.rd .rd-split.open.folded > .rd-split-grip {
+  position: relative;
+  width: 0;
+  margin: 0;
+  z-index: 2;
+}
+.rd .rd-split.open.folded > .rd-split-grip::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 8px;
 }
 .rd .rd-split.folded > .rd-split-grip {
   /* folded: a thin handle over the session's left edge, taking no room */
@@ -1222,6 +1262,25 @@ body.rd-dragging .rd .rd-ses-row:has(> .rd-pane:not([hidden])) > .rd-pane-grip::
 }
 .rd .rd-pane[hidden] {
   display: none;
+}
+/* The browser takes all it can (Alex, 21 Dec): the chat keeps its 360px, the Bereich list folds away (Split.tsx), the
+   rest is the page; Desktop then shows unscaled or as large as it gets. No dragging here; the kept width (--nb-w)
+   counts again for Unter-Sessions and the terminal. The width glides between the two. */
+.rd .rd-ses-row > .rd-pane.is-web:not(.is-full) {
+  flex-basis: calc(100% - 372px);
+}
+.rd .rd-ses-row > .rd-pane {
+  transition: flex-basis 220ms var(--ease);
+}
+.rd .rd-ses-row:has(> .rd-pane.is-web:not([hidden])) > .rd-pane-grip {
+  pointer-events: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .rd .rd-ses-row > .rd-pane,
+  .rd .rd-split.open > :is(.rd-split-l, .rd-split-grip) {
+    transition-duration: 0s;
+    transition-delay: 0s;
+  }
 }
 .rd .rd-pane.is-full {
   flex: 1 1 0;

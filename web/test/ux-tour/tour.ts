@@ -5,8 +5,9 @@
 //   - nothing scrolls sideways (scrollWidth <= clientWidth on html, body and the main containers),
 //   - every Unter-Session renders under its parent session (side list, Bereich page, Jeff page),
 //   - the Nebenbereich (SessionPane.tsx, Alex 21 Dec "wie T3"): nothing is open on entering a session (also when an
-//     older stored state says the browser was open), the chat keeps its position when it opens and closes (Unter-
-//     Sessions, Browser), and every Unter-Session shows exactly once on the session page (no cards in the chat).
+//     older stored state says the browser was open), the chat keeps its position with Unter-Sessions and the terminal
+//     and after closing, the browser folds the list away and takes all but the chat's 360px, and every Unter-Session
+//     shows exactly once on the session page (no cards in the chat).
 // It writes a screenshot per step, report.json and report.md (with the checklist for the visual review:
 // Wo bin ich? Was ist was? Welcher Status?). Exit code 1 when a hard check fails.
 //
@@ -78,6 +79,13 @@ const projectView = withProject ? `bereich:${withProject.area}/${encodeURICompon
 // ------------------------------------------------------------------ in the page
 const SHELL_STUB = () => {
   const off = () => () => {};
+  // The terminal's socket never reaches the server (read-only: no shell on mini1 for the tour).
+  const WS = window.WebSocket;
+  (window as unknown as { WebSocket: unknown }).WebSocket = function (this: unknown, url: string | URL, p?: string | string[]) {
+    if (String(url).includes("/api/term")) return { readyState: 0, send() {}, close() {}, binaryType: "arraybuffer" };
+    return new WS(url, p);
+  } as unknown as typeof WebSocket;
+  Object.assign(window.WebSocket, { CONNECTING: 0, OPEN: 1, CLOSING: 2, CLOSED: 3 });
   const never = () => new Promise(() => {});
   (window as unknown as { jeffShell: unknown }).jeffShell = {
     kind: "electron",
@@ -394,18 +402,34 @@ async function run() {
         const moves: [string, () => Promise<unknown>][] = [
           ["unter", () => page.locator(".nb-toggle").click({ timeout: 5000 })],
           ["browser", () => page.locator('.nb-sw:has-text("Browser")').click({ timeout: 5000 })],
+          ["terminal", () => page.keyboard.press("Meta+Alt+KeyT")],
           ["zu", () => page.locator(".nb-head .nb-x").click({ timeout: 5000 })],
           ["hotkey", () => page.keyboard.press("Meta+Alt+KeyU")],
           ["esc", () => page.keyboard.press("Escape")],
         ];
         const xs: Record<string, number | null> = { vorher: x0 };
+        const web: Record<string, unknown> = {};
         for (const [k, f] of moves) {
           await f().catch((e) => notes.push({ combo, step: `nebenbereich-${k}`, detail: `nicht bedienbar: ${String(e).slice(0, 120)}` }));
           await page.waitForTimeout(700);
           xs[k] = await chatX();
           const open = await nbOpen();
-          if (open !== (k === "unter" || k === "browser" || k === "hotkey")) fails.push({ combo, step: `nebenbereich-${k}`, check: "Nebenbereich auf und zu", detail: `offen=${open}` });
-          if (x0 !== null && xs[k] !== null && Math.abs(xs[k]! - x0) > 1) fails.push({ combo, step: `nebenbereich-${k}`, check: "Chat bleibt stehen", detail: `Chat x ${x0} → ${xs[k]}` });
+          if (open !== !["zu", "esc"].includes(k)) fails.push({ combo, step: `nebenbereich-${k}`, check: "Nebenbereich auf und zu", detail: `offen=${open}` });
+          const lay = await page.evaluate(() => {
+            const row = document.querySelector(".rd-ses-row")?.getBoundingClientRect();
+            const pane = document.querySelector(".rd-ses-row > .rd-pane:not([hidden])")?.getBoundingClientRect();
+            const col = document.querySelector(".rd-ses-row > .rd-ses-col")?.getBoundingClientRect();
+            return { folded: !!document.querySelector(".rd-split.folded"), row: Math.round(row?.width ?? 0), pane: Math.round(pane?.width ?? 0), col: Math.round(col?.width ?? 0) };
+          });
+          if (k === "browser") {
+            // the browser: list folded away, the page takes all but the chat's 360px (+ the 5px divider)
+            web[combo] = lay;
+            if (!lay.folded) fails.push({ combo, step: "nebenbereich-browser", check: "Liste beim Browser eingeklappt", detail: "Liste offen" });
+            if (lay.col > 372 || lay.pane < lay.row - 372) fails.push({ combo, step: "nebenbereich-browser", check: "Browser maximal breit", detail: `Browser ${lay.pane}px, Chat ${lay.col}px, Zeile ${lay.row}px` });
+          } else {
+            if (lay.folded) fails.push({ combo, step: `nebenbereich-${k}`, check: "Liste nur beim Browser eingeklappt", detail: "Liste eingeklappt" });
+            if (x0 !== null && xs[k] !== null && Math.abs(xs[k]! - x0) > 1) fails.push({ combo, step: `nebenbereich-${k}`, check: "Chat bleibt stehen", detail: `Chat x ${x0} → ${xs[k]}` });
+          }
           if (k === "unter" || k === "hotkey") {
             // each Unter-Session exactly once on the session page, none as a card in the chat, at most once on the left
             const c = await page.evaluate(([ids, titles]) => ({
@@ -418,11 +442,12 @@ async function run() {
             await checks(`nebenbereich-${k}`);
             await shot(`nebenbereich-${k}`, "Nebenbereich: Unter-Sessions");
           }
-          if (k === "browser") {
-            await checks("nebenbereich-browser");
-            await shot("nebenbereich-browser", "Nebenbereich: Browser, Liste und Chat bleiben");
+          if (k === "browser" || k === "terminal") {
+            await checks(`nebenbereich-${k}`);
+            await shot(`nebenbereich-${k}`, k === "browser" ? "Nebenbereich: Browser, Liste eingeklappt, Browser maximal breit" : "Nebenbereich: Terminal, Liste und Chat wie vorher");
           }
         }
+        metrics.push({ combo, browser: web[combo] });
         metrics.push({ combo, chatX: xs, nebenbereich: await page.evaluate(() => ({ html: document.documentElement.scrollWidth, vw: innerWidth })) });
         await ctx.close();
       }

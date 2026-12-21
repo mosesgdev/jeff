@@ -125,8 +125,13 @@ side question join it while they exist), one section at a time. Rules:
   closes; shown in the switch's tooltips and the menus).
 - **Closing only hides** (×, Esc, the same hotkey, a click beside the sheet): the page keeps its tab and the
   terminal keeps running while the session is open. A reload brings the area back closed, without a terminal.
-- **The chat does not jump.** The Bereich list stays (only Browser-Vollbild folds it), the chat's lane keeps its left
-  edge and gives way on the right (UX-Rundgang checks the x position).
+- **The chat does not jump.** With Unter-Sessions and the terminal the Bereich list stays and the chat's lane keeps its
+  left edge, giving way on the right (UX-Rundgang checks the x position).
+- **The browser takes all the room** (Alex, 21 Dec): while it is in front (only when Alex brings it forward) the
+  Bereich list folds away (rail: only the rail stays; navbar: the list goes), the chat keeps its 360px and the page
+  gets the rest, so Desktop shows unscaled or as large as it gets. Closing it or switching to Unter-Sessions or the
+  terminal brings the list back; the dragged width counts again. The list and its divider glide (220ms), nothing jumps;
+  with prefers-reduced-motion it switches at once.
 - **Width** dragged on its left edge and kept for every session: 540px by default, at least 360px, at most 70% of the
   window; the chat column keeps 360px. Where that does not fit, or below 980px, the area lies over the chat as a sheet
   (radius 18, 8px in, shadow).

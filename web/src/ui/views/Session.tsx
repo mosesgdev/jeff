@@ -315,7 +315,9 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
   // The chat stays where it is when the Nebenbereich opens (Alex, 21 Dec: "der Chat springt nicht"): its lane and the
   // composer keep the left edge they have with the area closed and give way on the right (down to 320px), instead of
   // centring again in the narrower column. Measured while closed; beside the open area only clamped to the room.
-  const pinned = !!panes.pane.show && !panes.pane.full && !btw;
+  // The browser is the exception: the list folds away and the chat narrows to 360px beside it (Alex, 21 Dec).
+  const measuring = !panes.pane.show && !btw;
+  const pinned = !!panes.pane.show && panes.pane.show !== "browser" && !panes.pane.full && !btw;
   const lanePin = useRef<Record<string, number>>({});
   useLayoutEffect(() => {
     const c = col.current;
@@ -329,15 +331,15 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
     const fit = () => {
       for (const [k, el] of lanes()) {
         const box = content(el);
-        if (!pinned) lanePin.current[k] = Math.round(el.getBoundingClientRect().left - box.left);
-        else if (lanePin.current[k] !== undefined) el.style.setProperty("--lane-pin", `${Math.max(0, Math.min(lanePin.current[k], box.width - 320))}px`);
+        if (measuring) lanePin.current[k] = Math.round(el.getBoundingClientRect().left - box.left);
+        else if (pinned && lanePin.current[k] !== undefined) el.style.setProperty("--lane-pin", `${Math.max(0, Math.min(lanePin.current[k], box.width - 320))}px`);
       }
     };
     fit();
     const ro = new ResizeObserver(fit);
     ro.observe(c);
     return () => ro.disconnect();
-  }, [pinned, btw, id]);
+  }, [pinned, measuring, btw, id]);
   // While text is scrolled under the header (scrollTop > 0) the chat fades out under it (views.css), none at the top.
   const [scrolled, setScrolled] = useState(false);
   useEffect(() => setScrolled(false), [id]);
