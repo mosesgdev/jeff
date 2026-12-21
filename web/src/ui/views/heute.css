@@ -1,0 +1,241 @@
+/* Heute (views/Heute.tsx; design: Heute-Artefakt V3, Variante C2). One sheet like the Kalender, a calm column,
+   colour only for overdue (the amber of "braucht dich") and nothing else. */
+.rd .hz {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  margin: var(--inset-win) var(--inset-win) var(--inset-win) 0;
+  border-radius: var(--r-stage);
+  background: var(--float);
+  box-shadow: var(--float-shadow);
+  overflow: hidden;
+  font-size: var(--t-body);
+  color: var(--ink);
+}
+.rd .hz-h {
+  padding: 18px 28px 0;
+}
+.rd .hz-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 26px;
+  width: min(760px, 100%);
+  padding: 22px 28px 40px;
+}
+.rd .hz-lbl {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--ink3);
+}
+.rd .hz-card {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 16px 18px 10px;
+  border-radius: var(--r-card);
+  background: var(--stage);
+  box-shadow: var(--card-shadow);
+}
+.rd .hz-title {
+  margin: 0;
+  font: 600 var(--t-title) / 1.25 var(--f-head);
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+}
+.rd .hz-foot {
+  font-size: 12px;
+  color: var(--ink3);
+}
+.rd .hz-mt {
+  display: flex;
+  flex-direction: column;
+  margin-top: 8px;
+}
+.rd .hz-mt-r {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  padding: 10px 0;
+  border-top: 1px solid var(--hair);
+}
+.rd .hz-mt-l {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.rd .hz-mt-t {
+  font-weight: 500;
+  font-size: 13.5px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.rd .hz-mt-m,
+.rd .hz-mt-say {
+  font-size: 12.5px;
+  color: var(--ink2);
+}
+.rd .hz-mt-say {
+  color: var(--ink3);
+}
+.rd .hz-prog {
+  font-weight: 500;
+  color: var(--ink);
+}
+.rd .hz-prog.late,
+.rd .hz-late {
+  color: var(--st-need);
+}
+
+/* Zusagen: one card, rows with hairlines, the deadline in front */
+.rd .hz-sec {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.rd .hz-sh {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  padding: 0 2px 8px;
+}
+.rd .hz-sh h2 {
+  margin: 0;
+  font: 600 14px/20px var(--f-ui);
+}
+.rd .hz-sh span {
+  font-size: 12px;
+  color: var(--ink3);
+}
+.rd .hz-list {
+  display: flex;
+  flex-direction: column;
+  border-radius: var(--r-card);
+  background: var(--stage);
+  box-shadow: var(--card-shadow);
+  overflow: hidden;
+}
+.rd .hz-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 54px;
+  padding: 7px 14px;
+}
+.rd .hz-row + .hz-row::before,
+.rd .hz-more::before {
+  content: "";
+  position: absolute;
+  left: 14px;
+  right: 0;
+  top: 0;
+  height: 1px;
+  background: var(--hair);
+}
+.rd .hz-due {
+  flex: none;
+  width: 76px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--ink2);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.rd .hz-due.late {
+  color: var(--st-need);
+}
+.rd .hz-due.none {
+  font-weight: 400;
+  color: var(--ink3);
+}
+.rd .hz-row-l {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.rd .hz-row-t {
+  font-size: 13.5px;
+  font-weight: 500;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.rd .hz-row-m {
+  font-size: 12px;
+  color: var(--ink3);
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.rd .hz-check {
+  flex: none;
+  position: relative;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  border: 1.5px solid color-mix(in srgb, var(--ink3) 75%, transparent);
+  background: none;
+  padding: 0;
+  cursor: pointer;
+  transition: border-color var(--d1) var(--ease);
+}
+/* hit area 28px */
+.rd .hz-check::after {
+  content: "";
+  position: absolute;
+  inset: -7px;
+}
+.rd .hz-mt-r .hz-check {
+  margin-top: 2px;
+}
+.rd .hz-check:hover {
+  border-color: var(--ink);
+}
+.rd .hz-check:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+.rd .hz-more {
+  position: relative;
+  min-height: 38px;
+  padding: 0 14px;
+  text-align: left;
+  font: 500 12.5px/1 var(--f-ui);
+  color: var(--ink2);
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+.rd .hz-more:hover {
+  color: var(--ink);
+}
+.rd .hz-empty,
+.rd .hz-done {
+  margin: 0;
+  padding: 4px 2px;
+  font-size: 13px;
+  color: var(--ink3);
+}
+.rd .hz-done {
+  padding-top: 10px;
+}
+.rd .hz-undo {
+  font: inherit;
+  color: var(--ink2);
+  background: none;
+  border: 0;
+  padding: 0;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}

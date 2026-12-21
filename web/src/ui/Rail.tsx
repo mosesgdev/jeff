@@ -109,6 +109,7 @@ export function Rail(p: RailProps) {
           <Icon name="rail" size={18} />
         </button>
       </div>
+      <Item c={c} on={on("heute")} onClick={() => go("heute")} icon={<Icon name="calck" />} label="Heute" />
       <button type="button" className="rd-jhead" onClick={() => go("jeff")} aria-label={`${p.ws.agent.name}, ⌘J`} aria-current={on("jeff") ? "page" : undefined} data-tip={c ? `${p.ws.agent.name} · ⌘J` : undefined}>
         <JeffAvatar k="rail" size={c ? 44 : 76} mode={p.jeffMode} badge />
         {!c && (
