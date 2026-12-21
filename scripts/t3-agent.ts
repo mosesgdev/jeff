@@ -29,7 +29,7 @@ import { WebSocketServer } from "ws";
 import { serveSessions, type VaultCopy } from "../agent/http.ts";
 import { serveTerminal } from "../server/term/pty.ts";
 import { t3Adapter } from "../agent/t3.ts";
-import { Fallback, withFallback } from "../agent/fallback.ts";
+import { claudeProbe, Fallback, withFallback } from "../agent/fallback.ts";
 import { sessionId, splitId, type SessionItem } from "../agent/types.ts";
 
 const PORT = Number(process.env.JEFF_T3_AGENT_PORT ?? 4322);
@@ -42,9 +42,9 @@ const MODEL = process.env.T3_AGENT_MODEL ?? "claude-opus-5-5";
 const PATH = `${join(homedir(), ".local/bin")}:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin`;
 const log = (...a: unknown[]) => console.log(new Date().toISOString(), ...a);
 
-function run(bin: string, args: string[], o: { input?: string; cwd?: string; timeout?: number } = {}): Promise<string> {
+function run(bin: string, args: string[], o: { input?: string; cwd?: string; timeout?: number; env?: NodeJS.ProcessEnv } = {}): Promise<string> {
   return new Promise((ok, no) => {
-    const p = execFile(bin, args, { cwd: o.cwd, maxBuffer: 32 * 1024 * 1024, timeout: o.timeout ?? 120_000, env: { ...process.env, PATH } }, (err, stdout, stderr) =>
+    const p = execFile(bin, args, { cwd: o.cwd, maxBuffer: 32 * 1024 * 1024, timeout: o.timeout ?? 120_000, env: { ...process.env, PATH, ...o.env } }, (err, stdout, stderr) =>
       err ? no(new Error(stderr.split("\n").filter((l) => l.trim() && !/trust settings|codesign/.test(l)).slice(-2).join(" ") || err.message)) : ok(stdout),
     );
     p.stdin?.end(o.input ?? "");
@@ -98,10 +98,11 @@ function vault(copy: VaultCopy, answer: { secret: string } | { values: Record<st
 }
 
 // Rate limit on team-immo: switch the provider wrapper to team-make and resume the thread once (agent/fallback.ts).
-const fallback = new Fallback({ flag: join(homedir(), ".t3-immo-fallback"), state: join(DIR, "fallback.json"), provider: PROVIDER, log });
+// Back to team-immo at the reset time from the message, else when the hourly probe on team-immo answers.
+const fallback = new Fallback({ flag: join(homedir(), ".t3-immo-fallback"), state: join(DIR, "fallback.json"), provider: PROVIDER, probe: claudeProbe(run, homedir()), log });
 const guarded = withFallback(t3, fallback, log);
 fallback.expire();
-// Besides every list change: a failure seen while the socket was down, and the 5-h expiry while all is quiet.
+// Besides every list change: a failure seen while the socket was down, and the reset / hourly probe while all is quiet.
 setTimeout(() => void guarded.check(), 10_000).unref();
 setInterval(() => void guarded.check(), 5 * 60_000).unref();
 
