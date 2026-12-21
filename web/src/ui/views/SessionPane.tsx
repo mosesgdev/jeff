@@ -1,7 +1,8 @@
 // The work panes beside a session (Bento rule, DESIGN.md): a browser that opens to the right of the chat
 // and narrows it, and a terminal that slides in from the right, on the machine the session runs on.
 // One pane shows at a time; when both are open, two chips switch between them (the terminal keeps
-// running while the browser shows). Each has a visible close; Esc closes the one in front.
+// running while the browser shows). Each has a visible close; Esc closes the one in front. Browser-Vollbild (⌘⇧↩, the
+// toolbar's switch): the pane takes the whole content area, the chat hides (CSS, still mounted: drafts stay).
 //
 // The browser is Jeff's own Chromium (app/browser.cjs): the pane opens a tab there and reports where its
 // page area is, exactly like the Browser page does. "Im Browser öffnen" hands the tab over to the Browser
@@ -22,61 +23,24 @@ import { terminalInput } from "../../lib/shellcmd.ts";
 import { followBox, usePaneCover } from "../nativeView.ts";
 import type { DocRef } from "./chat/Rich.tsx";
 import { DocView } from "./DocView.tsx";
+import { escStep, isFullKey, loadPane, savePane, shut, toggleFull, type PaneKind, type PaneState } from "../../lib/paneState.ts";
 
-export type PaneKind = "browser" | "terminal" | "doc" | "session";
-/** `btw`: the side question open beside the session (/btw): its session id, "" = a new one not asked yet. */
-/** `vp`: the browser pane's device size (lib/viewport.ts), kept per session. */
-export type PaneState = { show: PaneKind | null; url: string | null; term: boolean; doc: DocRef | null; btw: string | null; n: number; vp: DeviceId };
-const EMPTY: PaneState = { show: null, url: null, term: false, doc: null, btw: null, n: 0, vp: "desktop" };
-const isDoc = (d: unknown): d is DocRef => !!d && typeof d === "object" && ["path", "src", "download"].every((k) => typeof (d as Record<string, unknown>)[k] === "string");
-/** What comes forward when the pane in front closes: the side question, the document, the browser, the
- *  terminal, or nothing. */
-const next = (c: PaneState): PaneKind | null => (c.btw !== null ? "session" : c.doc ? "doc" : c.url ? "browser" : c.term ? "terminal" : null);
-
-// What was open beside a session comes back when the session opens again.
-const key = (sid: string) => `jeff-pane:${sid}`;
-function load(sid: string): PaneState {
-  try {
-    const v = JSON.parse(localStorage.getItem(key(sid)) ?? "null");
-    if (v && typeof v === "object") {
-      const p = { ...EMPTY, show: v.show ?? null, url: typeof v.url === "string" ? v.url : null, term: !!v.term, doc: isDoc(v.doc) ? v.doc : null, btw: typeof v.btw === "string" ? v.btw : null, vp: isDevice(v.vp) ? v.vp : "desktop" };
-      return (p.show === "doc" && !p.doc) || (p.show === "session" && p.btw === null) ? { ...p, show: next(p) } : p;
-    }
-  } catch {
-    /* storage blocked */
-  }
-  return EMPTY;
-}
-function save(sid: string, p: PaneState) {
-  try {
-    // The device size outlives a closed pane: the next browser beside this session opens in it again.
-    if (!p.show && p.vp === "desktop") localStorage.removeItem(key(sid));
-    else localStorage.setItem(key(sid), JSON.stringify({ show: p.show, url: p.url, term: p.term, doc: p.doc, btw: p.btw, vp: p.vp }));
-  } catch {
-    /* a convenience */
-  }
-}
-
-/** That pane closed; the one next in line (document, browser, terminal) comes forward. */
-function shut(c: PaneState, k: PaneKind): PaneState {
-  const o = k === "browser" ? { ...c, url: null } : k === "terminal" ? { ...c, term: false } : k === "session" ? { ...c, btw: null } : { ...c, doc: null };
-  return { ...o, show: next(o) };
-}
+export type { PaneKind, PaneState } from "../../lib/paneState.ts";
 
 /** Opening a side question from elsewhere (its row under the session in a list): its parent shows it in the
  *  pane, now if it is open, else when it opens. */
 const BTW_EVENT = "jeff:btw";
 export function openBtwOf(parent: string, btw: string) {
-  save(parent, { ...load(parent), show: "session", btw });
+  savePane(parent, { ...loadPane(parent), show: "session", btw });
   window.dispatchEvent(new CustomEvent(BTW_EVENT, { detail: { parent, btw } }));
 }
 
 /** The panes of one session: what is open and the moves on it. */
 export function usePanes(sid: string) {
-  const [p, setP] = useState<PaneState>(() => load(sid));
+  const [p, setP] = useState<PaneState>(() => loadPane(sid));
   const set = useCallback((f: (p: PaneState) => PaneState) => setP((cur) => {
     const next = f(cur);
-    save(sid, next);
+    savePane(sid, next);
     return next;
   }), [sid]);
   useEffect(() => {
@@ -112,73 +76,110 @@ export function usePanes(sid: string) {
     }), [set]),
     /** Closes the pane in front; the other one (if open) comes forward. */
     close: useCallback((k: PaneKind) => set((c) => shut(c, k)), [set]),
+    /** Browser-Vollbild (⌘⇧↩): the pane takes the content area, the chat hides. */
+    toggleFull: useCallback(() => set(toggleFull), [set]),
     /** The browser pane's device size. */
     setDevice: useCallback((vp: DeviceId) => set((c) => ({ ...c, vp })), [set]),
     /** The browser tab went over to the Browser page. */
     poppedOut: useCallback(() => set((c) => shut(c, "browser")), [set]),
     setUrl: useCallback((url: string) => setP((c) => {
       const next = { ...c, url };
-      save(sid, next);
+      savePane(sid, next);
       return next;
     }), [sid]),
   };
 }
 
+/** Browser-Vollbild's hotkey from the Mac app's menu (app/main.cjs "Browser Vollbild", ⌘⇧↩), which also fires while a
+ *  browser tab has the focus. The page sees the key itself when it has the focus; the menu's echo of the same press
+ *  is dropped then (DUP ms). */
+const FULL_KEY = "pane-full";
+const DUP = 400;
+
 /** The pane column beside the chat. */
-export function SessionPane({ sid, pane, onOpen, onClose, onUrl, onPopOut, onDevice, onLink, resolve, btw }: { sid: string; pane: PaneState; onOpen: (k: PaneKind) => void; onClose: (k: PaneKind) => void; onUrl: (u: string) => void; onPopOut: () => void; onDevice?: (d: DeviceId) => void; onLink?: (url: string) => void; resolve?: ((src: string, download?: boolean) => string) | null; btw?: { title: string; body: React.ReactNode } | null }) {
+export function SessionPane({ sid, pane, onOpen, onClose, onFull, onUrl, onPopOut, onDevice, onLink, resolve, btw }: { sid: string; pane: PaneState; onOpen: (k: PaneKind) => void; onClose: (k: PaneKind) => void; onFull: () => void; onUrl: (u: string) => void; onPopOut: () => void; onDevice?: (d: DeviceId) => void; onLink?: (url: string) => void; resolve?: ((src: string, download?: boolean) => string) | null; btw?: { title: string; body: React.ReactNode } | null }) {
   const box = useRef<HTMLDivElement>(null);
   const hasShell = !!shell();
-  // Esc closes the pane in front, before the thread pane gets it (which would close the session). In the
-  // terminal Esc belongs to the shell (vim, less): there it only stops the thread pane from seeing it.
+  // Esc, in this order (lib/paneState.ts escStep): annotate mode ends, then Vollbild, then the pane in front closes,
+  // before the thread pane gets it (which would close the session). In the terminal Esc belongs to the shell.
   useEffect(() => {
     const k = (e: KeyboardEvent) => {
-      if (e.key !== "Escape" || !pane.show) return;
+      if (e.key !== "Escape") return;
       const t = e.target as Element | null;
-      // Esc ends annotate mode first (the popover's own Esc closes only the popover).
-      if (pane.show === "browser" && endAnnotate && !t?.closest?.(".rd-qpop")) return void (e.preventDefault(), endAnnotate());
-      if (t?.closest?.(".rd-pane-term")) return e.preventDefault();
-      if (e.defaultPrevented || t?.closest?.("[role=menu], [role=dialog]")) return;
-      if (t?.closest?.("input, textarea") && !t.closest(".rd-pane")) return;
+      const step = escStep(pane, {
+        annotating: !!endAnnotate,
+        inPopover: !!t?.closest?.(".rd-qpop"),
+        inTerminal: !!t?.closest?.(".rd-pane-term"),
+        handled: e.defaultPrevented,
+        inMenu: !!t?.closest?.("[role=menu], [role=dialog]"),
+        inFieldOutsidePane: !!t?.closest?.("input, textarea") && !t.closest(".rd-pane"),
+      });
+      if (!step) return;
       e.preventDefault();
-      onClose(pane.show);
+      if (step === "annotate") endAnnotate?.();
+      else if (step === "full") onFull();
+      else if (step === "close" && pane.show) onClose(pane.show);
     };
     window.addEventListener("keydown", k, true);
     return () => window.removeEventListener("keydown", k, true);
-  }, [pane.show, onClose]);
-  // The Bereich list beside the session folds away while a pane is open (ui/Split.tsx).
-  const showing = !!pane.show;
+  }, [pane, onClose, onFull]);
+  // ⌘⇧↩: Vollbild on or off while a pane is open. Captured before the composer (Shift+Enter would add a line there).
+  const open = !!pane.show;
   useEffect(() => {
-    announcePane(showing);
+    if (!open) return;
+    let at = 0;
+    const off = shell()?.onKey((k) => k === FULL_KEY && performance.now() - at > DUP && onFull());
+    const key = (e: KeyboardEvent) => {
+      if (!isFullKey(e) || e.repeat) return;
+      e.preventDefault();
+      e.stopPropagation();
+      at = performance.now();
+      onFull();
+    };
+    window.addEventListener("keydown", key, true);
+    return () => (off?.(), window.removeEventListener("keydown", key, true));
+  }, [open, onFull]);
+  // The Bereich list beside the session folds away while a pane is open (ui/Split.tsx).
+  useEffect(() => {
+    announcePane(open);
     return () => announcePane(false);
-  }, [showing]);
+  }, [open]);
   if (!pane.show) return null;
+  // Vollbild: at the pane's left edge the way back to the chat, quiet, in the toolbar row (the native browser view
+  // would cover anything laid over the page); in every pane's toolbar the switch itself, beside its close.
+  const tip = pane.full ? "Session einblenden (⌘⇧↩)" : "Vollbild (⌘⇧↩)";
+  const fullBtn = <IconButton icon={pane.full ? "unfull" : "full"} label={tip} on={pane.full} onClick={onFull} />;
   // The one switcher: small icons at the start of the pane's toolbar (no second row, no header buttons).
   const sw = (
-    <span className="rd-pane-seg" role="tablist" aria-label="Neben der Session">
-      {pane.btw !== null && btw && <IconButton icon="branch" label={`Nebenfrage: ${btw.title}`} role="tab" aria-selected={pane.show === "session"} on={pane.show === "session"} onClick={() => onOpen("session")} />}
-      {pane.doc && <IconButton icon="doc" label={pane.doc.path.split("/").pop() ?? "Dokument"} role="tab" aria-selected={pane.show === "doc"} on={pane.show === "doc"} onClick={() => onOpen("doc")} />}
-      {hasShell && <IconButton icon="web" label="Browser" role="tab" aria-selected={pane.show === "browser"} on={pane.show === "browser"} onClick={() => onOpen("browser")} />}
-      <IconButton icon="term" label="Terminal" role="tab" aria-selected={pane.show === "terminal"} on={pane.show === "terminal"} onClick={() => onOpen("terminal")} />
-    </span>
+    <>
+      {pane.full && <IconButton icon="rail" className="rd-pane-back" label="Session einblenden (⌘⇧↩)" onClick={onFull} />}
+      <span className="rd-pane-seg" role="tablist" aria-label="Neben der Session">
+        {pane.btw !== null && btw && <IconButton icon="branch" label={`Nebenfrage: ${btw.title}`} role="tab" aria-selected={pane.show === "session"} on={pane.show === "session"} onClick={() => onOpen("session")} />}
+        {pane.doc && <IconButton icon="doc" label={pane.doc.path.split("/").pop() ?? "Dokument"} role="tab" aria-selected={pane.show === "doc"} on={pane.show === "doc"} onClick={() => onOpen("doc")} />}
+        {hasShell && <IconButton icon="web" label="Browser" role="tab" aria-selected={pane.show === "browser"} on={pane.show === "browser"} onClick={() => onOpen("browser")} />}
+        <IconButton icon="term" label="Terminal" role="tab" aria-selected={pane.show === "terminal"} on={pane.show === "terminal"} onClick={() => onOpen("terminal")} />
+      </span>
+    </>
   );
   return (
     <>
       <Grip />
-      <div ref={box} className={cx("rd-pane", pane.show === "terminal" ? "is-term" : pane.show === "doc" ? "is-doc" : pane.show === "session" ? "is-btw" : "is-web")}>
+      <div ref={box} className={cx("rd-pane", pane.show === "terminal" ? "is-term" : pane.show === "doc" ? "is-doc" : pane.show === "session" ? "is-btw" : "is-web", pane.full && "is-full")}>
         {pane.btw !== null && btw && pane.show === "session" && (
           <>
             <div className="rd-pane-h">
               {sw}
               <span className="rd-btw-tag">btw</span>
               <span className="rd-btw-title rd-tr" title={btw.title}>{btw.title}</span>
+              {fullBtn}
               <IconButton icon="x" label="Nebenfrage schließen (Esc)" onClick={() => onClose("session")} />
             </div>
             {btw.body}
           </>
         )}
-        {pane.doc && pane.show === "doc" && <DocView key={pane.doc.src} {...pane.doc} head={sw} onClose={() => onClose("doc")} onLink={onLink} resolve={resolve} />}
-        {pane.url && pane.show === "browser" && <BrowserPane key={pane.n} url={pane.url} sw={sw} device={pane.vp} onDevice={onDevice} onUrl={onUrl} onClose={() => onClose("browser")} onPopOut={onPopOut} />}
-        {pane.term && <TerminalPane sid={sid} sw={sw} hidden={pane.show !== "terminal"} onClose={() => onClose("terminal")} />}
+        {pane.doc && pane.show === "doc" && <DocView key={pane.doc.src} {...pane.doc} head={sw} tools={fullBtn} onClose={() => onClose("doc")} onLink={onLink} resolve={resolve} />}
+        {pane.url && pane.show === "browser" && <BrowserPane key={pane.n} url={pane.url} sw={sw} full={fullBtn} wide={pane.full} device={pane.vp} onDevice={onDevice} onUrl={onUrl} onClose={() => onClose("browser")} onPopOut={onPopOut} />}
+        {pane.term && <TerminalPane sid={sid} sw={sw} full={fullBtn} hidden={pane.show !== "terminal"} onClose={() => onClose("terminal")} />}
       </div>
     </>
   );
@@ -227,7 +228,7 @@ function composerNear(el: HTMLElement | null) {
   return "";
 }
 
-function BrowserPane({ url: start, sw, device: wanted, onDevice, onUrl, onClose, onPopOut }: { url: string; sw: React.ReactNode; device: DeviceId; onDevice?: (d: DeviceId) => void; onUrl: (u: string) => void; onClose: () => void; onPopOut: () => void }) {
+function BrowserPane({ url: start, sw, full, wide, device: wanted, onDevice, onUrl, onClose, onPopOut }: { url: string; sw: React.ReactNode; full: React.ReactNode; wide: boolean; device: DeviceId; onDevice?: (d: DeviceId) => void; onUrl: (u: string) => void; onClose: () => void; onPopOut: () => void }) {
   const sh = shell();
   // Device size: only where the shell can emulate one (older shells: always Desktop).
   const canDevice = !!sh?.browser.device && !!onDevice;
@@ -325,8 +326,9 @@ function BrowserPane({ url: start, sw, device: wanted, onDevice, onUrl, onClose,
     };
   }, [!!sh]);
 
-  // Another device size: the view takes its new box.
-  useLayoutEffect(() => resend.current(), [device]);
+  // Another device size, or Vollbild on or off: the view takes its new box in the same commit as the layout (no
+  // frame in the old size while the ResizeObserver waits for the next one).
+  useLayoutEffect(() => resend.current(), [device, wide]);
   // The tab in front renders in the device size at the pane's scale (sent again when the scale changes).
   const curId = cur?.id ?? null;
   const fitScale = fit?.device === device ? fit.scale : null;
@@ -437,6 +439,7 @@ function BrowserPane({ url: start, sw, device: wanted, onDevice, onUrl, onClose,
         {canDevice && <IconButton icon="device" label={`Gerätegröße: ${deviceName(device)} (⌃1–⌃4)`} aria-haspopup="menu" on={device !== "desktop"} disabled={!cur} onClick={pickDevice} />}
         {sh.browser.annotate && <IconButton icon="pick" label={ann === cur?.id ? "Annotieren beenden (Esc)" : "Annotieren: Element oder Bereich wählen (⌘D)"} on={!!cur && ann === cur.id} disabled={!cur} onClick={toggleAnn} />}
         <IconButton icon="ext" label="Im Browser öffnen" disabled={!cur} onClick={popOut} />
+        {full}
         <IconButton icon="x" label="Schließen (Esc)" onClick={onClose} />
       </form>
       <div ref={stage} className={cx("rd-pane-body rd-pane-web", device !== "desktop" && "is-dev")}>
@@ -491,7 +494,7 @@ const loadXterm = () =>
     },
   ));
 
-function TerminalPane({ sid, sw, hidden, onClose }: { sid: string; sw: React.ReactNode; hidden: boolean; onClose: () => void }) {
+function TerminalPane({ sid, sw, full, hidden, onClose }: { sid: string; sw: React.ReactNode; full: React.ReactNode; hidden: boolean; onClose: () => void }) {
   const host = useRef<HTMLDivElement>(null);
   const [where, setWhere] = useState<Where | null>(null);
   const [state, setState] = useState<"connecting" | "open" | "ended">("connecting");
@@ -612,6 +615,7 @@ function TerminalPane({ sid, sw, hidden, onClose }: { sid: string; sw: React.Rea
         </span>
         <span className="rd-sp" />
         {state === "ended" && <IconButton icon="reload" label="Neu starten" onClick={() => setRun((n) => n + 1)} />}
+        {full}
         <IconButton icon="x" label="Terminal schließen" onClick={onClose} />
       </div>
       <div className="rd-pane-body rd-pane-xterm">

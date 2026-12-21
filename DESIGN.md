@@ -229,6 +229,17 @@ it is on (`shell:focus`, `setWindowButtonVisibility`), the window's top 10px sta
 separate and unchanged. Not on the iPhone: it is iPhone-only (no iPad build), its navigation is the tab capsule that
 already gives the content the whole screen.
 
+**Browser-Vollbild (Alex, 21 Dec).** With a pane open beside a session (browser above all, also terminal and document),
+⌘⇧↩ (Ctrl⇧↩; Ansicht → "Browser Vollbild"; the pane toolbar's switch "Vollbild" / "Session einblenden" beside its close)
+gives the pane the whole content area: the chat column with its head and composer and the divider hide (hidden, not
+unmounted: a half-written message stays), the page area loses its inset and corners, so the browser lies flush with the
+content area's edges. The Bereich list stays folded as with any pane; the navigation stays. The way back without the
+keyboard is a quiet icon at the pane toolbar's left edge ("Session einblenden"), no banner. Esc goes annotate mode →
+Vollbild → pane, one step per press; in the terminal Esc stays the shell's. Kept per session with the pane
+(`lib/paneState.ts`, `jeff-pane:<id>`), it survives a reload and ends when the pane closes. Independent of Fokusmodus:
+both together leave only the browser in the window. In the Mac app the menu item also fires while a browser tab has the
+focus. Not on the iPhone: it has no browser pane.
+
 **Bereich-Dashboard (Alex, 19 Dec).** The side list navigates; a Bereich's page shows its state at a glance and never
 repeats the tree. Head: logo and name as in the list, one line "2 brauchen dich · 1 läuft · 3 heute fertig" (else
 "Alles ruhig"). Then, each only when it has something: **Braucht dich** (answerable cards: Freigeben, Antworten, choices),

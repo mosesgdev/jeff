@@ -309,6 +309,9 @@ app.whenReady().then(() => {
           { label: "Navigation oben/links", accelerator: "CmdOrCtrl+Shift+S", click: () => send("shell:key", "nav") },
           // Fokusmodus: navigation and side columns hidden, the content takes the window (index.tsx).
           { label: "Fokusmodus", accelerator: "CmdOrCtrl+Shift+F", click: () => send("shell:key", "focus") },
+          // Browser-Vollbild: the pane beside a session (browser, terminal, document) takes the content area, the chat
+          // hides (web/src/ui/views/SessionPane.tsx). The menu fires while a browser tab has the focus too.
+          { label: "Browser Vollbild", accelerator: "CmdOrCtrl+Shift+Enter", click: () => send("shell:key", "pane-full") },
           { type: "separator" },
           { role: "reload", label: "Jeff neu laden" },
           { role: "toggleDevTools" },

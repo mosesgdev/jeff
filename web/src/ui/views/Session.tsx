@@ -709,6 +709,7 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
             pane={panes.pane}
             onOpen={panes.open}
             onClose={panes.close}
+            onFull={panes.toggleFull}
             onUrl={panes.setUrl}
             onPopOut={() => (panes.poppedOut(), onJump?.({ to: "browser" }))}
             onDevice={panes.setDevice}

@@ -1203,6 +1203,20 @@ body.rd-dragging .rd .rd-ses-row:has(> .rd-pane.is-web) > .rd-pane-grip::after {
   background: var(--term);
   color: #bdbdbd;
 }
+/* Browser-Vollbild (⌘⇧↩, SessionPane.tsx; DESIGN.md "Navigation"): the pane takes the whole content area. The chat
+   column (head and composer included) and the divider hide, they stay mounted: a half-written message stays. The page
+   area loses its inset and corners, so the native view lies flush with the content area's edges. */
+.rd .rd-ses-row:has(> .rd-pane.is-full) > :is(.rd-ses-col, .rd-pane-grip) {
+  display: none;
+}
+.rd .rd-pane.is-full .rd-pane-web {
+  margin: 0;
+  border-radius: 0;
+}
+/* the way back, at the pane's left edge: the same quiet icon as "Liste zeigen" in the session head */
+.rd .rd-pane-back {
+  margin-right: 2px;
+}
 @container (max-width: 760px) {
   .rd .rd-ses-row:has(> .rd-pane) > :is(.rd-ses-col, .rd-pane-grip) {
     display: none;

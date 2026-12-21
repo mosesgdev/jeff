@@ -158,6 +158,8 @@ export type DocProps = {
   download: string;
   /** Before the name in the header (the pane switcher). */
   head?: ReactNode;
+  /** Before the close (the pane's Vollbild switch). */
+  tools?: ReactNode;
   onClose: () => void;
   /** A web link in a Markdown file: where it opens (the browser pane); without it a new window. */
   onLink?: (url: string) => void;
@@ -165,7 +167,7 @@ export type DocProps = {
   resolve?: ((src: string, download?: boolean) => string) | null;
 };
 
-export function DocView({ path, src, download, head, onClose, onLink, resolve }: DocProps) {
+export function DocView({ path, src, download, head, tools, onClose, onLink, resolve }: DocProps) {
   const name = path.split("/").pop() || path;
   const kind = docKind(name);
   const text = useText(src, isText(kind));
@@ -213,6 +215,7 @@ export function DocView({ path, src, download, head, onClose, onLink, resolve }:
         {canSrc && <Segmented label="Ansicht" value={mode} onChange={setMode} options={[["view", "Vorschau"], ["src", "Quelltext"]]} />}
         {text.s === "ok" && !bad && <CopyIcon text={() => text.text} />}
         <DownloadIcon href={download} name={name} />
+        {tools}
         <IconButton icon="x" label="Schließen (Esc)" onClick={onClose} />
       </div>
       <div className={"rd-pane-body rd-doc-b" + (kind === "pdf" || (kind === "html" && mode === "view") ? " is-frame" : "")} onClick={link}>
