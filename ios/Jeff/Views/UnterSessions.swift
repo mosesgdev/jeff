@@ -1,0 +1,131 @@
+import SwiftUI
+
+// The session's Unter-Sessions on the iPhone (Alex, 21 Dec, "wie T3"; the web's Nebenbereich, Nebenbereich.tsx): a
+// quiet sheet from the session's head, the one place inside the session where they show (the transcript has no cards
+// for them). A list; the chosen one shows its last answer, "Ganz öffnen" and a line to write to it without leaving
+// the session. Opens only when Alex taps the button.
+
+extension Session {
+  /// Its children shown there: every live one except a full copy (/branch), oldest first (as in the Bereich's tree).
+  func kids(in all: [Session]) -> [Session] {
+    all.filter { $0.parent == id && $0.archived != true && $0.branch != true }
+      .sorted { ($0.createdAt ?? $0.updatedAt) < ($1.createdAt ?? $1.updatedAt) }
+  }
+}
+
+/// The head's button: the branch mark, a dot while one of them works or waits for Alex.
+struct UnterButton: View {
+  let kids: [Session]
+  let action: () -> Void
+  var body: some View {
+    let busy = kids.filter { k in if case .need = HomeStatus.own(k) { return true }; return k.homeState == .running }.count
+    Button(action: action) {
+      RoundIcon(icon: "arrow.triangle.branch")
+        .overlay(alignment: .topTrailing) {
+          if busy > 0 { Circle().fill(T.blue).frame(width: 8, height: 8).overlay(Circle().stroke(T.ground, lineWidth: 2)).offset(x: -6, y: 6) }
+        }
+    }
+    .buttonStyle(.plain)
+    .accessibilityLabel(busy > 0 ? "Unter-Sessions, \(busy) arbeiten oder warten" : "Unter-Sessions (\(kids.count))")
+  }
+}
+
+struct UnterSheet: View {
+  @Environment(Store.self) private var store
+  @Environment(\.dismiss) private var dismiss
+  let parentId: String
+  /// "Ganz öffnen": the sheet goes, the session opens (a side question in its own sheet).
+  let open: (Session) -> Void
+  @State private var sel: String?
+  @State private var text = ""
+  @State private var sending = false
+  @State private var note: String?
+  @FocusState private var typing: Bool
+
+  var body: some View {
+    let kids = store.sessions.first { $0.id == parentId }?.kids(in: store.sessions) ?? []
+    let picked = kids.first { $0.id == sel } ?? kids.first { if case .need = HomeStatus.own($0) { return true }; return false } ?? kids.last
+    NavigationStack {
+      ScrollView {
+        VStack(alignment: .leading, spacing: 2) {
+          if kids.isEmpty {
+            Text("Keine Unter-Sessions.").font(T.ui).foregroundStyle(T.ink2).padding(.vertical, 12)
+          }
+          ForEach(kids) { k in
+            Button {
+              withAnimation(.snappy(duration: 0.2)) { sel = k.id; note = nil }
+            } label: {
+              SessionRow(session: k, showPreview: false, showProject: false, runner: true)
+                .padding(.horizontal, 8)
+                .background(k.id == picked?.id ? T.chip : .clear, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+            }
+            .buttonStyle(.plain)
+            .accessibilityAddTraits(k.id == picked?.id ? .isSelected : [])
+          }
+          if let k = picked { peek(k).padding(.top, 12) }
+        }
+        .padding(.horizontal, T.pad)
+        .padding(.bottom, 24)
+      }
+      .navigationTitle("Unter-Sessions")
+      .navigationBarTitleDisplayMode(.inline)
+      .toolbar {
+        ToolbarItem(placement: .confirmationAction) { Button("Fertig") { dismiss() } }
+      }
+    }
+    .presentationDetents([.medium, .large])
+    .presentationDragIndicator(.visible)
+  }
+
+  @ViewBuilder private func peek(_ k: Session) -> some View {
+    let last = (k.preview ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+    VStack(alignment: .leading, spacing: 10) {
+      HStack(spacing: 6) {
+        StatusLabel(session: k)
+        Text([k.note, "zuletzt \(shortTime(Date(timeIntervalSince1970: HomeStatus.activeOf(k) / 1000)))"].compactMap { $0 }.joined(separator: " · "))
+          .font(T.meta).foregroundStyle(T.ink2).lineLimit(2)
+      }
+      Text(last.isEmpty ? "Noch keine Antwort." : oneLine(last, 900))
+        .font(T.ui).foregroundStyle(last.isEmpty ? T.ink3 : T.read)
+        .lineLimit(12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+      HStack(spacing: 8) {
+        Button("Ganz öffnen") { dismiss(); open(k) }
+          .font(T.ui.weight(.medium)).foregroundStyle(T.ink)
+          .padding(.horizontal, 14).frame(height: 36).contentShape(Capsule())
+          .background(T.chip, in: Capsule())
+          .buttonStyle(.plain)
+        HStack(spacing: 4) {
+          TextField(k.state == .waiting ? "Antworten" : "Nachricht an diese Unter-Session", text: $text)
+            .font(T.ui).focused($typing).submitLabel(.send)
+            .onSubmit { send(k) }
+          if !text.trimmingCharacters(in: .whitespaces).isEmpty {
+            Button { send(k) } label: {
+              Image(systemName: "arrow.up").font(.system(size: 13, weight: .semibold)).foregroundStyle(T.onInk)
+                .frame(width: 28, height: 28).background(T.ink, in: Circle())
+            }
+            .buttonStyle(.plain).disabled(sending)
+            .accessibilityLabel("Senden")
+          }
+        }
+        .padding(.leading, 12).padding(.trailing, 4).frame(height: 36)
+        .background(T.field, in: Capsule())
+      }
+      if let note { Text(note).font(T.meta).foregroundStyle(T.ink2) }
+    }
+    // concentric: 30 = 18 (the 36pt capsules) + 12
+    .padding(12)
+    .overlay(RoundedRectangle(cornerRadius: 30, style: .continuous).stroke(T.hair, lineWidth: 1))
+  }
+
+  private func send(_ k: Session) {
+    let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !t.isEmpty, !sending else { return }
+    sending = true
+    Task {
+      do { try await store.send(k, t); text = ""; note = "Gesendet. Die Antwort kommt hierher." } catch { note = error.localizedDescription }
+      sending = false
+    }
+  }
+}

@@ -113,16 +113,29 @@ Floating layers (Fokus, Jeff panel, menus, Aussehen) sit above with `--pshadow` 
 | Thread pane: list column beside an open thread | 340px |
 
 **Bento rule for work views (Session, and anything like it):** by default only the transcript and
-the composer. A terminal slides in from the right and takes a quarter. A browser opens to the right of
-the chat and narrows it. Subagents appear in the side column's team card. Every pane has a visible close, and the
-terminal names the machine it runs on. Both open from the session header (globe, terminal icon) and the side column's actions;
-every link in a session opens in the browser pane, never the Browser page ("Im Browser öffnen" hands the tab
-over). One pane in front at a time (two chips switch when both are open, the shell keeps running); the side
-column gives way while a pane is open, the Bereich list folds away (the one sidebar button, "Liste zeigen", or its divider bring it back) and the chat
-slims to a column so the pane gets the rest (Alex, 6 Dec: "the browser takes up most of the page"): at least 560px
-while the pane keeps 640px, else down to 300px (Alex, 21 Dec: the title needs room; the divider keeps that floor); every
-divider drags, widths are kept, a double click resets; the pane's switcher (globe, terminal) sits at the start of its one
-toolbar row, the header icons only open a pane; Esc closes the pane in front (in the terminal Esc stays the shell's).
+the composer.
+
+**Nebenbereich (Alex, 21 Dec, "wie T3", Variante 1):** everything beside a session lives in one area to the right of
+the chat, in the place of the side column: a switch on top, **Unter-Sessions · Browser · Terminal** (a document or a
+side question join it while they exist), one section at a time. Rules:
+- **Nothing opens by itself.** Not on entering a session, not on the next visit, not on a link click: a clicked link
+  waits in the Browser section and a quiet chip in the header ("Link im Browser") shows it on a click. The area opens
+  from the header button (dot while an Unter-Session runs or waits), the switch, the session's "···" menu, the Mac
+  menu "Ansicht" and the hotkeys **⌥⌘U** Unter-Sessions, **⌥⌘B** Browser, **⌥⌘T** Terminal (the same key again
+  closes; shown in the switch's tooltips and the menus).
+- **Closing only hides** (×, Esc, the same hotkey, a click beside the sheet): the page keeps its tab and the
+  terminal keeps running while the session is open. A reload brings the area back closed, without a terminal.
+- **The chat does not jump.** The Bereich list stays (only Browser-Vollbild folds it), the chat's lane keeps its left
+  edge and gives way on the right (UX-Rundgang checks the x position).
+- **Width** dragged on its left edge and kept for every session: 540px by default, at least 360px, at most 70% of the
+  window; the chat column keeps 360px. Where that does not fit, or below 980px, the area lies over the chat as a sheet
+  (radius 18, 8px in, shadow).
+- **Unter-Sessions show only there** on the session page (no cards in the chat, no rows in the side column); the
+  Bereich list keeps them as navigation under their parent. A quiet list (status glyph, runner badge, title, time);
+  the chosen one shows its status word, its last answer, "Ganz öffnen" and a field to write to it. iPhone: the same
+  as a sheet from the session's head (branch button).
+- The terminal names the machine it runs on and sits as a dark inset (radius 10, 8px in) like the browser's page.
+  Esc closes the area (in the terminal Esc stays the shell's).
 The browser pane's device sizes (Desktop, Laptop, Tablet, Mobil) sit behind one icon in its toolbar with a native
 menu (a page menu would lie under the native view), ⌃1–⌃4; a device shows centred in a plain 1px frame under a
 one-line label ("Mobil 390×844 · 62 %"), scaled down but never up. The browser page itself is a native Chromium view laid over the app, not DOM: it is visible only while a

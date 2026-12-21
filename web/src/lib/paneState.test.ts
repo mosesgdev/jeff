@@ -1,7 +1,7 @@
 // Browser-Vollbild beside a session: Esc order, the hotkey and the state kept per session.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { EMPTY, escStep, isFullKey, loadPane, paneKey, savePane, shut, toggleFull, type PaneState } from "./paneState.ts";
+import { EMPTY, escStep, hide, isFullKey, loadPane, paneKey, savePane, sectionKey, shut, toggleFull, toggleSection, type PaneState } from "./paneState.ts";
 
 const mem = () => {
   const m = new Map<string, string>();
@@ -35,30 +35,71 @@ test("Esc that a menu, a dialog or a field outside the pane handles is not ours"
   assert.equal(escStep(p, { ...at, annotating: true, inPopover: true }), "full");
 });
 
-test("Vollbild only with a pane open; closing the pane ends it", () => {
+test("Vollbild only with a pane open; closing or ending ends it, nothing else comes forward", () => {
   assert.equal(toggleFull(EMPTY), EMPTY);
   const both = toggleFull({ ...web, term: true });
   const after = shut(both, "browser");
-  assert.equal(after.show, "terminal");
+  assert.equal(after.show, null);
+  assert.equal(after.term, true);
   assert.equal(after.full, false);
+  assert.equal(hide(both).full, false);
 });
 
-test("Vollbild is kept per session and survives a reload", () => {
+test("closing only hides: the page and the terminal stay", () => {
+  const p = hide({ ...web, term: true, btw: "x" });
+  assert.equal(p.show, null);
+  assert.equal(p.url, "https://example.com/");
+  assert.equal(p.term, true);
+  assert.equal(p.btw, "x");
+  // and the same section again brings them back as they were
+  const back = toggleSection(p, "browser");
+  assert.equal(back.show, "browser");
+  assert.equal(back.n, p.n);
+});
+
+test("the switch and the hotkeys: a section, or closed when it is in front", () => {
+  let p = toggleSection(EMPTY, "unter");
+  assert.equal(p.show, "unter");
+  p = toggleSection(p, "terminal");
+  assert.deepEqual([p.show, p.term], ["terminal", true]);
+  p = toggleSection(p, "browser");
+  assert.equal(p.show, "browser");
+  assert.equal(p.url, "https://www.google.com/");
+  p = toggleSection(p, "browser");
+  assert.equal(p.show, null);
+});
+
+test("⌥⌘U / ⌥⌘B / ⌥⌘T by key code, nothing else", () => {
+  const k = (o: Partial<{ code: string; key: string; metaKey: boolean; ctrlKey: boolean; shiftKey: boolean; altKey: boolean }>) => sectionKey({ code: "KeyU", key: "ü", metaKey: true, ctrlKey: false, shiftKey: false, altKey: true, ...o });
+  assert.equal(k({}), "unter");
+  assert.equal(k({ code: "KeyB", key: "∫" }), "browser");
+  assert.equal(k({ code: "KeyT", key: "†" }), "terminal");
+  assert.equal(k({ code: "KeyR" }), null);
+  assert.equal(k({ altKey: false }), null);
+  assert.equal(k({ shiftKey: true }), null);
+  assert.equal(k({ metaKey: false }), null);
+  assert.equal(k({ metaKey: false, ctrlKey: true }), "unter");
+});
+
+test("nothing opens by itself: the next visit starts closed, the contents are still there", () => {
   const st = mem();
-  savePane("a", toggleFull(web), st);
-  savePane("b", web, st);
-  assert.equal(loadPane("a", st).full, true);
-  assert.equal(loadPane("b", st).full, false);
-  assert.equal(loadPane("c", st).full, false);
-  // closed: nothing left over (or only the device size)
-  savePane("a", shut(loadPane("a", st), "browser"), st);
+  savePane("a", toggleFull({ ...web, term: true }), st);
+  const a = loadPane("a", st);
+  assert.equal(a.show, null);
+  assert.equal(a.full, false);
+  assert.equal(a.term, false);
+  assert.equal(a.url, "https://example.com/");
+  // older entries (with show) load closed too
+  st.setItem(paneKey("e"), JSON.stringify({ show: "browser", url: "https://x.test/", full: true, term: true }));
+  assert.deepEqual([loadPane("e", st).show, loadPane("e", st).full, loadPane("e", st).term], [null, false, false]);
+  // nothing to keep: nothing stored
+  savePane("b", { ...EMPTY, show: "unter" }, st);
+  assert.equal(st.m.has(paneKey("b")), false);
+  savePane("a", shut(a, "browser"), st);
   assert.equal(st.m.has(paneKey("a")), false);
-  // a stored Vollbild without a pane to show does not come back
-  st.setItem(paneKey("d"), JSON.stringify({ show: null, vp: "mobile", full: true }));
-  assert.equal(loadPane("d", st).full, false);
-  // older entries (no field) load as off
-  st.setItem(paneKey("e"), JSON.stringify({ show: "browser", url: "https://x.test/" }));
-  assert.equal(loadPane("e", st).full, false);
+  // the device size stays
+  savePane("d", { ...EMPTY, vp: "mobile" }, st);
+  assert.equal(loadPane("d", st).vp, "mobile");
 });
 
 test("the hotkey is ⌘⇧↩ (Ctrl⇧↩), nothing else", () => {

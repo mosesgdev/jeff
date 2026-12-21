@@ -312,6 +312,12 @@ app.whenReady().then(() => {
           // Browser-Vollbild: the pane beside a session (browser, terminal, document) takes the content area, the chat
           // hides (web/src/ui/views/SessionPane.tsx). The menu fires while a browser tab has the focus too.
           { label: "Browser Vollbild", accelerator: "CmdOrCtrl+Shift+Enter", click: () => send("shell:key", "pane-full") },
+          // The Nebenbereich beside a session (web/src/ui/views/SessionPane.tsx): that section, or closed when it is in
+          // front. Here so they also work while a browser tab has the focus.
+          { type: "separator" },
+          { label: "Unter-Sessions", accelerator: "Alt+CmdOrCtrl+U", click: () => send("shell:key", "side:unter") },
+          { label: "Browser neben der Session", accelerator: "Alt+CmdOrCtrl+B", click: () => send("shell:key", "side:browser") },
+          { label: "Terminal neben der Session", accelerator: "Alt+CmdOrCtrl+T", click: () => send("shell:key", "side:terminal") },
           { type: "separator" },
           { role: "reload", label: "Jeff neu laden" },
           { role: "toggleDevTools" },

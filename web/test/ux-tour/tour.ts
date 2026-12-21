@@ -3,7 +3,10 @@
 //   - the side list (the list beside an open session) has the same structure after every switch, also across
 //     Bereiche (DOM snapshot compare; only the highlight and the status marks may change),
 //   - nothing scrolls sideways (scrollWidth <= clientWidth on html, body and the main containers),
-//   - every Unter-Session renders under its parent session (side list, Bereich page, Jeff page).
+//   - every Unter-Session renders under its parent session (side list, Bereich page, Jeff page),
+//   - the Nebenbereich (SessionPane.tsx, Alex 21 Dec "wie T3"): nothing is open on entering a session (also when an
+//     older stored state says the browser was open), the chat keeps its position when it opens and closes (Unter-
+//     Sessions, Browser), and every Unter-Session shows exactly once on the session page (no cards in the chat).
 // It writes a screenshot per step, report.json and report.md (with the checklist for the visual review:
 // Wo bin ich? Was ist was? Welcher Status?). Exit code 1 when a hard check fails.
 //
@@ -176,6 +179,8 @@ async function run() {
         const ctx = await browser.newContext({ viewport: { width: w, height: 900 }, colorScheme: theme, deviceScaleFactor: 1 });
         await ctx.addInitScript(SHELL_STUB);
         await ctx.addInitScript(([r, n]: string[]) => { try { localStorage.setItem("jeff.rail", r); localStorage.setItem("jeff.nav", n); } catch {} }, [rail, nav ?? "left"]);
+        // An older stored pane state ("browser was open") for every session the tour opens: it must not come back.
+        await ctx.addInitScript((ids: string[]) => { try { for (const id of ids) if (!localStorage.getItem("jeff-pane:" + id)) localStorage.setItem("jeff-pane:" + id, JSON.stringify({ show: "browser", url: "https://example.com/", term: true, full: false })); } catch {} }, [...pick.map((p) => p.id), ...(parent ? [parent.id] : [])]);
         const page = await ctx.newPage();
         // Read-only: a POST on a session answers with the session as it is (the page takes that answer over).
         await page.route("**/api/**", (r) => {
@@ -210,6 +215,11 @@ async function run() {
           await page.screenshot({ path: file });
           shots.push({ combo, step, file, what });
         };
+        const nbOpen = () => page.evaluate(() => !!document.querySelector(".rd-ses-row > .rd-pane:not([hidden])"));
+        const chatX = () => page.evaluate(() => {
+          const r = document.querySelector(".rd-ses-c .rd-chat")?.getBoundingClientRect();
+          return r ? Math.round(r.left) : null;
+        });
         const checks = async (step: string) => {
           const h = await hscroll(page);
           if (h.length) fails.push({ combo, step, check: "seitliches Scrollen", detail: h.join("; ") });
@@ -349,6 +359,7 @@ async function run() {
           const step = `wechsel-${i + 1}`;
           await compare(step, p.id);
           await checks(step);
+          if (await nbOpen()) fails.push({ combo, step, check: "beim Betreten kein Bereich offen", detail: "Nebenbereich offen, ohne gefragt zu sein" });
           await shot(step, `${p.why}: ${byId.get(p.id)?.title.slice(0, 60)} (über Eingang/Benachrichtigung geöffnet)`);
           if (i === 0) {
             // and one switch by a click in the side list itself
@@ -374,15 +385,45 @@ async function run() {
         await checks("von-jeff");
         await shot("von-jeff", "Session von Jeffs Seite aus geöffnet");
 
-        // 3. Browser pane beside a session (list folds away)
-        await go(`session:${(parent ?? byId.get(pick[0].id)!).id}`);
-        await page.locator('button[aria-label="Browser neben der Session"]').click({ timeout: 5000 }).catch(() => notes.push({ combo, step: "browser", detail: "Browser-Knopf nicht gefunden" }));
-        await page.waitForTimeout(900);
-        await checks("browser");
-        await shot("browser", "Browser-Bereich offen, links nur die Session");
-        metrics.push({ combo, browserPane: await page.evaluate(() => ({ pane: document.querySelector(".rd-pane")?.getBoundingClientRect().width ?? 0, html: document.documentElement.scrollWidth, vw: innerWidth })) });
-        await page.keyboard.press("Escape");
-        await page.waitForTimeout(300);
+        // 3. The Nebenbereich beside a session with Unter-Sessions: nothing open, the chat stays put, each one once.
+        const host = (parent ?? byId.get(pick[0].id)!).id;
+        await go(`session:${host}`);
+        if (await nbOpen()) fails.push({ combo, step: "nebenbereich", check: "beim Betreten kein Bereich offen", detail: "offen nach dem Betreten" });
+        const x0 = await chatX();
+        const kidIds = kidsOf(host).map((k) => k.id);
+        const moves: [string, () => Promise<unknown>][] = [
+          ["unter", () => page.locator(".nb-toggle").click({ timeout: 5000 })],
+          ["browser", () => page.locator('.nb-sw:has-text("Browser")').click({ timeout: 5000 })],
+          ["zu", () => page.locator(".nb-head .nb-x").click({ timeout: 5000 })],
+          ["hotkey", () => page.keyboard.press("Meta+Alt+KeyU")],
+          ["esc", () => page.keyboard.press("Escape")],
+        ];
+        const xs: Record<string, number | null> = { vorher: x0 };
+        for (const [k, f] of moves) {
+          await f().catch((e) => notes.push({ combo, step: `nebenbereich-${k}`, detail: `nicht bedienbar: ${String(e).slice(0, 120)}` }));
+          await page.waitForTimeout(700);
+          xs[k] = await chatX();
+          const open = await nbOpen();
+          if (open !== (k === "unter" || k === "browser" || k === "hotkey")) fails.push({ combo, step: `nebenbereich-${k}`, check: "Nebenbereich auf und zu", detail: `offen=${open}` });
+          if (x0 !== null && xs[k] !== null && Math.abs(xs[k]! - x0) > 1) fails.push({ combo, step: `nebenbereich-${k}`, check: "Chat bleibt stehen", detail: `Chat x ${x0} → ${xs[k]}` });
+          if (k === "unter" || k === "hotkey") {
+            // each Unter-Session exactly once on the session page, none as a card in the chat, at most once on the left
+            const c = await page.evaluate(([ids, titles]) => ({
+              row: (ids as string[]).map((id) => document.querySelectorAll(`.rd-ses-row [data-id="${CSS.escape(id)}"]`).length),
+              list: (ids as string[]).map((id) => document.querySelectorAll(`.rd-split-l [data-id="${CSS.escape(id)}"]`).length),
+              cards: [...document.querySelectorAll(".rd-chat .rd-rc")].filter((e) => (titles as string[]).some((t) => (e.textContent ?? "").includes(t))).length,
+            }), [kidIds, kidIds.map((id) => byId.get(id)!.title.slice(0, 40))]);
+            const bad = kidIds.filter((_, i) => c.row[i] !== 1 || c.list[i] > 1).map((id, i) => `${id.slice(-8)}: Bereich ${c.row[i]}×, Liste ${c.list[i]}×`);
+            if (bad.length || c.cards) fails.push({ combo, step: `nebenbereich-${k}`, check: "jede Unter-Session genau einmal", detail: [...bad, c.cards ? `${c.cards} Karten im Chat` : ""].filter(Boolean).join("; ") });
+            await checks(`nebenbereich-${k}`);
+            await shot(`nebenbereich-${k}`, "Nebenbereich: Unter-Sessions");
+          }
+          if (k === "browser") {
+            await checks("nebenbereich-browser");
+            await shot("nebenbereich-browser", "Nebenbereich: Browser, Liste und Chat bleiben");
+          }
+        }
+        metrics.push({ combo, chatX: xs, nebenbereich: await page.evaluate(() => ({ html: document.documentElement.scrollWidth, vw: innerWidth })) });
         await ctx.close();
       }
     }

@@ -28,6 +28,8 @@ import { unqueueT3, answerKey, answersFor, answerSecretT3, approveT3, respondT3,
 import { useSessionAgents } from "../../lib/context.ts";
 import { SessionSide, T3Side, teamOf, type SessionFile, type TeamRow } from "./Side.tsx";
 import { SessionPane, termWhere, usePanes } from "./SessionPane.tsx";
+import { UnterSessions, busyOf, kidsOf } from "./Nebenbereich.tsx";
+import { SECTION_KEYS } from "../../lib/paneState.ts";
 import { ServerBadge, busyWorkersOf, serversOf } from "./ServerBadge.tsx";
 import { useSplit } from "../Split.tsx";
 import { useProjects } from "../../lib/projects.ts";
@@ -203,9 +205,20 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
   const chat = hermes ? hermesChat : (t3s?.chat ?? null);
   const t3Busy = t3 && (s?.state === "running" || t3s?.chat.state === "running");
   const t3Work = useT3Work(t3 ? id : null, !!t3Busy, t3s?.items.filter((x) => x.kind === "tool" && x.status !== "running").length);
-  // Browser and terminal beside the chat (SessionPane.tsx). Links in the session open there, not in the
-  // Browser page; the terminal opens on the session's machine in its folder.
+  // The Nebenbereich beside the chat (SessionPane.tsx): Unter-Sessions, Browser, Terminal. It opens only when asked;
+  // the terminal opens on the session's machine in its folder.
   const panes = usePanes(id);
+  const kids = useMemo(() => (btw ? [] : kidsOf(id, all ?? [])), [btw, id, all]);
+  const kidsBusy = busyOf(kids);
+  // A link clicked while the Browser is not in front waits there (Alex, 21 Dec: nothing opens by itself); this hint
+  // says where, and opens it on a click.
+  const [linkHint, setLinkHint] = useState(false);
+  useEffect(() => {
+    if (!linkHint) return;
+    const t = window.setTimeout(() => setLinkHint(false), 6000);
+    return () => window.clearTimeout(t);
+  }, [linkHint]);
+  useEffect(() => void (panes.pane.show === "browser" && setLinkHint(false)), [panes.pane.show]);
   // Open and in sight: a new answer is no longer "neu" on Jeff's main view (lib/homeStatus.ts).
   const unseen = !!s && isNew(s);
   useEffect(() => {
@@ -217,7 +230,8 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
   }, [id, unseen, s?.stateAt]);
   const hasShell = !!shell();
   // A side question opens links and files in its parent's panes (it has none of its own).
-  const openUrl = btw?.openUrl ?? panes.openUrl;
+  const linkTo = (u: string) => (panes.pane.show === "browser" ? panes.openUrl(u) : (panes.keepUrl(u), setLinkHint(true)));
+  const openUrl = btw?.openUrl ?? linkTo;
   const openDoc = btw?.openDoc ?? panes.openDoc;
   // Play on shell blocks runs in this session's terminal (not in a side question: it has no terminal).
   const runTarget = useMemo<RunTarget | null>(() => (btw ? null : { run: panes.runInTerminal, where: () => termWhere(id) }), [btw, panes.runInTerminal, id]);
@@ -240,8 +254,9 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
   // and gives way while a browser or terminal is open beside the chat.
   const side = !panes.pane.show && !btw;
   const paneActions = [
-    ...(hasShell ? [{ label: panes.pane.url ? "Browser zeigen" : "Browser öffnen", icon: "web" as const, run: () => (panes.pane.url ? panes.showPane("browser") : panes.openBrowser()) }] : []),
-    { label: panes.pane.term ? "Terminal zeigen" : "Terminal öffnen", icon: "term" as const, run: () => panes.openTerminal() },
+    { label: "Unter-Sessions", icon: "branch" as const, kbd: SECTION_KEYS.unter, run: () => panes.open("unter") },
+    ...(hasShell ? [{ label: "Browser", icon: "web" as const, kbd: SECTION_KEYS.browser, run: () => panes.open("browser") }] : []),
+    { label: "Terminal", icon: "term" as const, kbd: SECTION_KEYS.terminal, run: () => panes.open("terminal") },
     { sep: true as const },
   ];
   const projects = useProjects(s?.area ?? "");
@@ -297,6 +312,32 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
     return () => ro.disconnect();
   }, [!!btw]);
   const narrow = !!panes.pane.show || headTight;
+  // The chat stays where it is when the Nebenbereich opens (Alex, 21 Dec: "der Chat springt nicht"): its lane and the
+  // composer keep the left edge they have with the area closed and give way on the right (down to 320px), instead of
+  // centring again in the narrower column. Measured while closed; beside the open area only clamped to the room.
+  const pinned = !!panes.pane.show && !panes.pane.full && !btw;
+  const lanePin = useRef<Record<string, number>>({});
+  useLayoutEffect(() => {
+    const c = col.current;
+    if (!c || btw) return;
+    const content = (el: HTMLElement) => {
+      const p = el.parentElement!;
+      const cs = getComputedStyle(p);
+      return { left: p.getBoundingClientRect().left + parseFloat(cs.paddingLeft) + parseFloat(cs.borderLeftWidth), width: p.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) };
+    };
+    const lanes = () => ["rd-chat", "rd-scomp"].map((k) => [k, c.querySelector<HTMLElement>(`.${k}`)] as const).filter((x): x is readonly [string, HTMLElement] => !!x[1]?.parentElement);
+    const fit = () => {
+      for (const [k, el] of lanes()) {
+        const box = content(el);
+        if (!pinned) lanePin.current[k] = Math.round(el.getBoundingClientRect().left - box.left);
+        else if (lanePin.current[k] !== undefined) el.style.setProperty("--lane-pin", `${Math.max(0, Math.min(lanePin.current[k], box.width - 320))}px`);
+      }
+    };
+    fit();
+    const ro = new ResizeObserver(fit);
+    ro.observe(c);
+    return () => ro.disconnect();
+  }, [pinned, btw, id]);
   // While text is scrolled under the header (scrollTop > 0) the chat fades out under it (views.css), none at the top.
   const [scrolled, setScrolled] = useState(false);
   useEffect(() => setScrolled(false), [id]);
@@ -474,7 +515,7 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
     <div className="rd-ses-row">
       <div className="rd-ses-col">
       <div className="rd-ses-b">
-        <div className="rd-ses-c" ref={col}>
+        <div className={"rd-ses-c" + (pinned ? " pinned" : "")} ref={col}>
           {/* The title row spans the session column (way back on its left edge, tools on its right); only messages
               and composer keep the 560px reading column. */}
           {!btw && <div className={"rd-ses-h" + (scrolled ? " scrolled" : "")}>
@@ -497,9 +538,27 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
             The title gives way instead (it keeps ≥12 characters); the status stays with the title, the servers here. */}
         <span className="rd-ses-tools">
         {s && servers.map((w) => <ServerBadge key={w.id} sid={s.id} w={w} short={narrow} menu={(el, items) => ctx.showAt(el, items, true)} />)}
-        {/* Open a pane; once one is open, its own toolbar switches and closes. */}
-        {s && !panes.pane.show && hasShell && <IconButton icon="web" label="Browser neben der Session" onClick={() => panes.open("browser")} />}
-        {s && !panes.pane.show && <IconButton icon="term" label="Terminal neben der Session" onClick={() => panes.open("terminal")} />}
+        {/* A link waits in the Browser section (nothing opened by itself): one click shows it. */}
+        {s && linkHint && (
+          <button type="button" className="nb-hint" onClick={() => panes.open("browser")} data-tip={`Browser zeigen · ${SECTION_KEYS.browser}`}>
+            <Icon name="web" size={13} />
+            <span>Link im Browser</span>
+          </button>
+        )}
+        {/* The Nebenbereich: opens with Unter-Sessions, closes whatever is in front. A dot while one of them runs or waits. */}
+        {s && (
+          <button
+            type="button"
+            className={"nb-toggle" + (panes.pane.show ? " on" : "")}
+            onClick={() => (panes.pane.show ? panes.hide() : panes.open("unter"))}
+            aria-pressed={!!panes.pane.show}
+            aria-label={panes.pane.show ? "Nebenbereich schließen" : kidsBusy ? `Nebenbereich, ${kidsBusy} Unter-Sessions arbeiten oder warten` : "Nebenbereich"}
+            data-tip={panes.pane.show ? "Nebenbereich schließen · Esc" : `Nebenbereich · ${SECTION_KEYS.unter} ${SECTION_KEYS.browser} ${SECTION_KEYS.terminal}`}
+          >
+            <Icon name="side" size={16} />
+            {kidsBusy > 0 && !panes.pane.show && <span className="nb-dot" aria-hidden />}
+          </button>
+        )}
         {/* Erledigt / Wieder öffnen live in the menu, offered from the same phase the status shows. */}
         {s && (
           <IconButton
@@ -673,7 +732,7 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
             host={t3Work.host}
             work={t3Work.work}
             workError={t3Work.error}
-            earlier={(all ?? []).filter((x) => x.id !== id && !x.archived && !x.side && (x.area ?? "") === (s.area ?? "")).slice(0, 20)}
+            earlier={(all ?? []).filter((x) => x.id !== id && x.parent !== id && !x.archived && !x.side && (x.area ?? "") === (s.area ?? "")).slice(0, 20)}
             onSession={(sid) => onSession?.(sid)}
             actions={actions}
           />
@@ -686,7 +745,7 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
             team={team}
             servers={s ? { sid: s.id, list: servers } : undefined}
             files={filesOf(ownMsgs, liveAgents.flatMap((a) => a.files ?? []))}
-            earlier={(all ?? []).filter((x) => x.id !== id && !x.archived && !x.side && (x.area ?? "") === (s?.area ?? "")).slice(0, 20)}
+            earlier={(all ?? []).filter((x) => x.id !== id && x.parent !== id && !x.archived && !x.side && (x.area ?? "") === (s?.area ?? "")).slice(0, 20)}
             peek={peek?.child ?? peek?.proc ?? null}
             onPeek={setPeek}
             onSession={(sid) => onSession?.(sid)}
@@ -717,7 +776,7 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
                       onArea={onArea}
                       onOrigin={onOrigin}
                       onJump={onJump}
-                      btw={{ hint: btwHint(s), onTake: (t) => takeBtw(t, all?.find((x) => x.id === bid)?.title ?? "Nebenfrage"), onDrop: () => panes.close("session"), openUrl: panes.openUrl, openDoc: panes.openDoc }}
+                      btw={{ hint: btwHint(s), onTake: (t) => takeBtw(t, all?.find((x) => x.id === bid)?.title ?? "Nebenfrage"), onDrop: () => panes.close("session"), openUrl: linkTo, openDoc: panes.openDoc }}
                     />
                   )}
                 />
@@ -726,7 +785,10 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
             sid={id}
             pane={panes.pane}
             onOpen={panes.open}
+            onToggle={panes.toggle}
+            onHide={panes.hide}
             onClose={panes.close}
+            unter={{ count: kids.length, busy: kidsBusy, body: <UnterSessions kids={kids} onSession={(sid) => onSession?.(sid)} onBtw={panes.openBtw} /> }}
             onFull={panes.toggleFull}
             onUrl={panes.setUrl}
             onPopOut={() => (panes.poppedOut(), onJump?.({ to: "browser" }))}
@@ -1009,12 +1071,11 @@ function WorkerOutput({ sid, proc }: { sid: string; proc: string }) {
 const NO_WORDS: ChatMsg = { role: "assistant", text: "", parts: [] };
 const FAMILY_STATE: Record<Session["state"], string> = { idle: "bereit", running: "läuft", waiting: "wartet auf dich", replied: "hat geantwortet", done: "erledigt", failed: "hängt fest" };
 
-/** Main session → orchestrator → worker: the session that started this one, and the ones it started. Their
- *  answers come back here by themselves (server/sessions/index.ts reportToParent). */
+/** Main session → orchestrator → worker: the session that started this one. The ones it started show only in the
+ *  Nebenbereich (Nebenbereich.tsx); their answers come back here by themselves (server/sessions/index.ts reportToParent). */
 function Family({ s, all, onSession }: { s: Session; all: Session[]; onSession?: (id: string) => void }) {
   const parent = s.parent ? all.find((x) => x.id === s.parent) : undefined;
-  const kids = all.filter((x) => x.parent === s.id && !x.archived).sort((a, b) => a.createdAt - b.createdAt);
-  if (!parent && !kids.length) return null;
+  if (!parent) return null;
   const row = (x: Session, label: string) => (
     <button key={x.id} type="button" className="rd-rc" onClick={() => onSession?.(x.id)} style={{ textAlign: "left" }} disabled={!onSession}>
       {isT3(x) ? <span className="rd-t3b">T3</span> : <Icon name="branch" size={14} />}
@@ -1031,9 +1092,6 @@ function Family({ s, all, onSession }: { s: Session; all: Session[]; onSession?:
     </button>
   );
   return (
-    <>
-      {parent && row(parent, "Gestartet von")}
-      {kids.map((k) => row(k, k.side ? "Nebenfrage" : k.branch ? "Abzweig" : "Unter-Session"))}
-    </>
+row(parent, "Gestartet von")
   );
 }

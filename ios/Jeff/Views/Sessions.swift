@@ -222,6 +222,9 @@ struct SessionView: View {
   @FocusState private var typing: Bool
 
   @State private var actions = false
+  /// The Unter-Sessions sheet (UnterSessions.swift), only on a tap; "Ganz öffnen" pushes that session.
+  @State private var unter = false
+  @State private var openKid: String?
   /// Not in the list: looked again (SessionView's fallback).
   @State private var looked = false
   @State private var adding = false
@@ -243,9 +246,19 @@ struct SessionView: View {
       content(s)
         .chatHead {
           ChatHeader(title: s.title, subtitle: subtitle(s), avatar: AnyView(face(s)), status: AnyView(StatusLabel(session: s, quiet: true)), session: s) {
-            RoundButton(icon: "ellipsis", label: "Mehr") { actions = true }
+            HStack(spacing: 8) {
+              let kids = s.kids(in: store.sessions)
+              if !kids.isEmpty { UnterButton(kids: kids) { unter = true } }
+              RoundButton(icon: "ellipsis", label: "Mehr") { actions = true }
+            }
           }
         }
+        .sheet(isPresented: $unter) {
+          UnterSheet(parentId: s.id) { k in
+            if k.isSide { Task { try? await Task.sleep(for: .milliseconds(350)); btw.open = k.id } } else { openKid = k.id }
+          }
+        }
+        .navigationDestination(item: $openKid) { SessionView(id: $0) }
         .buzzChat()
         .sheet(isPresented: $actions) {
           let p = projectActions(s)

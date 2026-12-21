@@ -1084,8 +1084,8 @@ body.shell-mac .rd .rd-ses-h :is(button, a, input) {
   overflow: auto;
 }
 
-/* Browser and terminal beside a session (SessionPane.tsx, Bento rule). While one is open the Bereich
-   list folds away (Split.tsx), the chat slims to a column (--pane-chat, draggable) and the pane takes the
+/* The Nebenbereich beside a session (SessionPane.tsx): Unter-Sessions, browser, terminal. The Bereich list stays
+   (only Browser-Vollbild folds it away, Split.tsx), the area keeps its dragged width (--nb-w) and the chat the
    rest. Every divider (.rd-grip) drags; a double click resets it. */
 .rd .rd-grip {
   flex: none;
@@ -1157,28 +1157,33 @@ body.rd-dragging * {
   display: flex;
   flex-direction: column;
 }
-/* Chat and pane share the row and never overlap (20 Dec): the chat keeps its dragged width only while the pane still
-   gets 380px beside it (100% = the row), else it gives way and reflows. Before, a width dragged on a wide window
-   (flex-shrink 0, min 300px) plus the pane's min 380px ran past the row's end on a narrower one; focus then scrolled
-   the clipped session sideways (text cut on the left) while the native view stayed put over the chat. */
-/* At least 560px for the chat while the pane still keeps 640px (Alex, 21 Dec: at 1600 the title showed 19 letters
-   beside a 1400px browser); on a narrower window it gives way (down to 300px) and the header's shrink order takes
-   over. A dragged width counts above that floor; the pane always keeps 380px + the 12px divider. */
-.rd .rd-ses-row:has(> .rd-pane) > .rd-ses-col {
-  flex: 0 1 clamp(300px, max(var(--pane-chat, 0px), min(560px, 100% - 640px)), calc(100% - 392px));
-  min-width: 0;
+/* The Nebenbereich (SessionPane.tsx, Alex 21 Dec "wie T3"): the area takes the side column's place at its own width
+   (--nb-w, dragged and kept; T3: 540px, at least 360px), the chat column keeps the rest and at least 360px. The
+   Bereich list stays; the chat's lane keeps its left edge (.rd-ses-c.pinned, Session.tsx). */
+.rd .rd-ses-row {
+  position: relative;
+  container-name: sesrow;
 }
-.rd .rd-ses-row:has(> .rd-pane) .rd-ses-b {
+.rd .rd-ses-row:has(> .rd-pane:not([hidden])) > .rd-ses-col {
+  flex: 1 1 0;
+  min-width: 360px;
+}
+.rd .rd-ses-c.pinned :is(.rd-chat, .rd-scomp) {
+  margin-left: var(--lane-pin, auto);
+  margin-right: auto;
+  max-width: min(560px, 100% - var(--lane-pin, 0px));
+}
+.rd .rd-ses-row:has(> .rd-pane:not([hidden])) .rd-ses-b {
   gap: 0;
 }
 /* Chat beside the browser (Alex, 20 Dec): the chat keeps 12px to the sheet's left edge and 12px to a visible divider
    on its right; the page starts 12px after it. Before, 12px column padding + an invisible 12px grip + the page's
    8px margin left ~32px of nothing on the right against 12px on the left. The grip reaches 7px into the pane's
    empty margin (the pane head's first control sits 10px in), the line is its first pixel. */
-.rd .rd-ses-row:has(> .rd-pane.is-web) > .rd-pane-grip {
+.rd .rd-ses-row:has(> .rd-pane:not([hidden])) > .rd-pane-grip {
   margin-right: -7px;
 }
-.rd .rd-ses-row:has(> .rd-pane.is-web) > .rd-pane-grip::after {
+.rd .rd-ses-row:has(> .rd-pane:not([hidden])) > .rd-pane-grip::after {
   left: 0;
   width: 1px;
   background: var(--line);
@@ -1188,7 +1193,7 @@ body.rd-dragging * {
 }
 /* the line is the grip's first pixel: the grip also reaches 4px into the chat's padding, so the handle sits on both
    sides of the line, not only right of it */
-.rd .rd-ses-row:has(> .rd-pane) > .rd-pane-grip::before {
+.rd .rd-ses-row:has(> .rd-pane:not([hidden])) > .rd-pane-grip::before {
   content: "";
   position: absolute;
   top: 0;
@@ -1196,33 +1201,44 @@ body.rd-dragging * {
   left: -4px;
   width: 4px;
 }
-.rd .rd-ses-row:has(> .rd-pane.is-web) > .rd-pane-grip:hover::after,
-body.rd-dragging .rd .rd-ses-row:has(> .rd-pane.is-web) > .rd-pane-grip::after {
+.rd .rd-ses-row:has(> .rd-pane:not([hidden])) > .rd-pane-grip:hover::after,
+body.rd-dragging .rd .rd-ses-row:has(> .rd-pane:not([hidden])) > .rd-pane-grip::after {
   width: 2px;
   background: var(--ink4);
 }
-.rd .rd-ses-row:has(> .rd-pane) .rd-tr8-c {
+.rd .rd-ses-row:has(> .rd-pane:not([hidden])) .rd-tr8-c {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 .rd .rd-pane {
   /* the one sheet's second area, behind the divider (§3): no surface of its own */
-  flex: 1 1 0;
+  flex: 0 0 clamp(360px, var(--nb-w, 540px), 100% - 372px);
   min-width: 0;
   min-height: 0;
   display: flex;
   flex-direction: column;
   overflow: hidden;
 }
-.rd .rd-pane.is-term {
+.rd .rd-pane[hidden] {
+  display: none;
+}
+.rd .rd-pane.is-full {
+  flex: 1 1 0;
+}
+/* the terminal: a dark inset in the quiet area, like the browser's page (8px from the edges, radius 10) */
+.rd .rd-pane-term {
+  margin: 0 8px 8px;
+  border-radius: 10px;
+  overflow: hidden;
   background: var(--term);
   color: #bdbdbd;
 }
+
 /* Browser-Vollbild (⌘⇧↩, SessionPane.tsx; DESIGN.md "Navigation"): the pane takes the whole content area. The chat
    column (head and composer included) and the divider hide, they stay mounted: a half-written message stays. The page
    area loses its inset and corners, so the native view lies flush with the content area's edges. */
-.rd .rd-ses-row:has(> .rd-pane.is-full) > :is(.rd-ses-col, .rd-pane-grip) {
+.rd .rd-ses-row:has(> .rd-pane.is-full:not([hidden])) > :is(.rd-ses-col, .rd-pane-grip) {
   display: none;
 }
 .rd .rd-pane.is-full .rd-pane-web {
@@ -1233,22 +1249,7 @@ body.rd-dragging .rd .rd-ses-row:has(> .rd-pane.is-web) > .rd-pane-grip::after {
 .rd .rd-pane-back {
   margin-right: 2px;
 }
-@container (max-width: 760px) {
-  .rd .rd-ses-row:has(> .rd-pane) > :is(.rd-ses-col, .rd-pane-grip) {
-    display: none;
-  }
-}
-.rd .rd-pane-seg {
-  display: flex;
-  gap: 2px;
-  padding-right: 6px;
-  margin-right: 2px;
-  border-right: 1px solid var(--hair);
-  flex: none;
-}
-.rd .rd-pane.is-term .rd-pane-seg {
-  border-right-color: rgba(255, 255, 255, 0.1);
-}
+
 /* The same 52px head as the session's header beside it, so both share one centre line. */
 .rd .rd-pane-h {
   display: flex;
@@ -1275,17 +1276,20 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
   display: flex;
   flex-direction: column;
 }
+.rd .rd-pane-term .rd-pane-th {
+  height: 40px;
+}
 .rd .rd-pane-term[hidden] {
   display: none;
 }
 .rd .rd-pane-th {
   gap: 6px;
 }
-.rd .rd-pane.is-term .rd-ib {
+.rd .rd-pane-term .rd-ib {
   color: #9a9a9a;
 }
-.rd .rd-pane.is-term .rd-ib:hover,
-.rd .rd-pane.is-term .rd-ib.on {
+.rd .rd-pane-term .rd-ib:hover,
+.rd .rd-pane-term .rd-ib.on {
   color: #ececec;
   background: rgba(255, 255, 255, 0.08);
 }
@@ -4224,4 +4228,411 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
 .rd .rd-srv-tag .rd-srv-dot {
   width: 5px;
   height: 5px;
+}
+
+/* ---------- Nebenbereich (SessionPane.tsx, Nebenbereich.tsx; Alex, 21 Dec "wie T3", DESIGN.md "Nebenbereich") ----------
+   One quiet area right of the chat: a switch on top (Unter-Sessions · Browser · Terminal), one section at a time, no
+   motion. Its 52px head shares the session header's centre line. */
+.rd .nb-head {
+  gap: 6px;
+  padding: 0 8px 0 10px;
+}
+/* the switch: plain words in a quiet capsule; radius 10 around 7 (3px padding) */
+.rd .nb-switch {
+  display: inline-flex;
+  flex: none;
+  min-width: 0;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 10px;
+  background: var(--soft);
+}
+.rd .nb-sw {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 10px;
+  border-radius: 7px;
+  font: 500 12.5px/1 var(--f-ui);
+  color: var(--ink2);
+  white-space: nowrap;
+  transition-property: background-color, color, box-shadow, scale;
+  transition-duration: var(--d1);
+  transition-timing-function: var(--ease);
+}
+/* 40px tall to the touch, never over a neighbour (only up and down) */
+.rd .nb-sw::after {
+  content: "";
+  position: absolute;
+  inset: -6px 0;
+}
+.rd .nb-sw.icon {
+  width: 28px;
+  padding: 0;
+  justify-content: center;
+}
+.rd .nb-sw:hover {
+  color: var(--ink);
+}
+.rd .nb-sw.on {
+  color: var(--ink);
+  background: var(--stage);
+  box-shadow:
+    0 1px 2px rgb(0 0 0 / 0.08),
+    0 0 0 0.5px rgb(0 0 0 / 0.06);
+}
+.rd.dark .nb-sw.on,
+.rd .dark .nb-sw.on {
+  background: var(--raise);
+  box-shadow: 0 0 0 0.5px rgb(255 255 255 / 0.08);
+}
+.rd :is(.nb-sw, .nb-toggle, .nb-btn, .nb-kid, .nb-hint, .nb-send):active {
+  scale: 0.96;
+}
+.rd .nb-n {
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: var(--r-full);
+  font: 600 10.5px/16px var(--f-ui);
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  color: var(--ink2);
+  background: var(--hover);
+}
+.rd .nb-n.busy {
+  color: var(--ink);
+}
+/* narrow area: the words go, the icons stay (their names in the tooltips) */
+@container nbpane (max-width: 400px) {
+  .rd .nb-sw-l {
+    display: none;
+  }
+  .rd .nb-sw {
+    padding: 0 8px;
+  }
+}
+.rd .rd-pane {
+  container: nbpane / inline-size;
+}
+.rd :is(.nb-sw, .nb-kid, .nb-btn, .nb-toggle, .nb-hint):focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+/* a content's own toolbar under the switch (browser address, document name, side question): no second 52px head */
+.rd .rd-pane-h.rd-pane-sub {
+  height: 40px;
+  -webkit-app-region: no-drag;
+}
+.rd .rd-pane-sub[hidden] {
+  display: none;
+}
+.rd .rd-pane .rd-doc-h {
+  height: 40px;
+}
+/* the header button that opens and closes the area; a dot while an Unter-Session runs or waits */
+.rd .nb-toggle {
+  position: relative;
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  color: var(--ink3);
+  transition-property: background-color, color, scale;
+  transition-duration: var(--d1);
+}
+.rd .nb-toggle:hover {
+  background: var(--hover);
+  color: var(--ink);
+}
+.rd .nb-toggle.on {
+  background: var(--sel);
+  color: var(--ink);
+}
+.rd .nb-toggle::after {
+  content: "";
+  position: absolute;
+  inset: -5px;
+}
+.rd .nb-dot {
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--blue, #3b82f6);
+  box-shadow: 0 0 0 2px var(--stage);
+}
+/* a clicked link waits in the Browser section: one quiet chip in the header says so */
+.rd .nb-hint {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex: none;
+  height: 26px;
+  padding: 0 9px;
+  border-radius: var(--r-full);
+  font: 500 12px/1 var(--f-ui);
+  color: var(--ink2);
+  background: var(--soft);
+  white-space: nowrap;
+  transition-property: background-color, color, scale;
+  transition-duration: var(--d1);
+}
+.rd .nb-hint::after {
+  content: "";
+  position: absolute;
+  inset: -7px 0;
+}
+.rd .nb-hint:hover {
+  color: var(--ink);
+  background: var(--sel);
+}
+.rd .nb-body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 4px 10px 16px;
+}
+.rd .nb-e {
+  margin: 0;
+  padding: 10px 8px;
+  font-size: 13px;
+  color: var(--ink3);
+  text-wrap: pretty;
+}
+.rd .nb-list {
+  display: flex;
+  flex-direction: column;
+}
+.rd .nb-kid {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 0 8px;
+  border-radius: 8px;
+  text-align: left;
+  color: var(--ink2);
+  transition-property: background-color, color, scale;
+  transition-duration: var(--d1);
+}
+.rd .nb-kid:hover {
+  background: var(--hover);
+}
+.rd .nb-kid.on {
+  background: var(--sel);
+  color: var(--ink);
+}
+.rd .nb-t {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font: 400 13px/18px var(--f-ui);
+}
+.rd .nb-time {
+  flex: none;
+  font: 400 11px/16px var(--f-mono);
+  font-variant-numeric: tabular-nums;
+  color: var(--ink3);
+}
+/* concentric: 20 = 8 (the controls) + 12 */
+.rd .nb-peek {
+  margin-top: 10px;
+  padding: 12px;
+  border-radius: 20px;
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.rd .nb-meta {
+  margin: 0;
+  font-size: 12px;
+  color: var(--ink3);
+}
+.rd .nb-meta .st-word {
+  color: var(--ink2);
+}
+.rd .nb-text {
+  margin: 6px 0 0;
+  font-size: 13.5px;
+  line-height: 1.55;
+  color: var(--ink90);
+  text-wrap: pretty;
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 12;
+  line-clamp: 12;
+  overflow: hidden;
+}
+.rd .nb-text.none {
+  color: var(--ink3);
+}
+.rd .nb-acts {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+}
+.rd .nb-btn {
+  position: relative;
+  flex: none;
+  height: 32px;
+  padding: 0 12px;
+  border-radius: 8px;
+  font: 500 12.5px/32px var(--f-ui);
+  color: var(--ink);
+  background: var(--soft);
+  transition-property: background-color, scale;
+  transition-duration: var(--d1);
+}
+.rd .nb-btn::after {
+  content: "";
+  position: absolute;
+  inset: -4px 0;
+}
+.rd .nb-btn:hover {
+  background: var(--sel);
+}
+.rd .nb-ask {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+}
+.rd .nb-ask input {
+  width: 100%;
+  height: 32px;
+  padding: 0 36px 0 10px;
+  border-radius: 8px;
+  border: 0;
+  font: 400 13px var(--f-ui);
+  color: var(--ink);
+  background: var(--field);
+  box-shadow: inset 0 0 0 1px var(--line);
+  outline: none;
+  transition: box-shadow var(--d1);
+}
+.rd .nb-ask input:focus-visible {
+  box-shadow: inset 0 0 0 1.5px var(--focus);
+}
+/* send: 24px inside the 32px field, 4px in: radius 4 = 8 - 4 (concentric) */
+.rd .nb-send {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 24px;
+  height: 24px;
+  display: grid;
+  place-items: center;
+  border-radius: 4px;
+  color: var(--stage);
+  background: var(--ink);
+  transition-property: opacity, scale;
+  transition-duration: var(--d1);
+}
+.rd .nb-send:disabled {
+  opacity: 0;
+  pointer-events: none;
+}
+.rd .nb-send::after {
+  content: "";
+  position: absolute;
+  inset: -8px;
+}
+.rd .nb-note {
+  margin: 8px 0 0;
+  font-size: 12px;
+  color: var(--ink3);
+}
+.rd .nb-note.err {
+  color: var(--red, #c0392b);
+}
+/* the menu's hotkey, quiet at the end of its row */
+.rd .rd-mi-kbd {
+  margin-left: auto;
+  padding-left: 16px;
+  font: 400 11.5px/1 var(--f-ui);
+  color: var(--ink3);
+  letter-spacing: 0.02em;
+}
+/* the click catcher beside the sheet: only in sheet mode */
+.rd .rd-pane-scrim {
+  display: none;
+}
+/* Narrow (below 980px, or the chat would keep less than 360px beside 360px of area): the area lies over the chat as a
+   sheet (T3's sheet). The chat does not move; Esc or a click beside it closes it. */
+@container sesrow (max-width: 731px) {
+  .rd .rd-ses-row > .rd-pane:not([hidden]):not(.is-full) {
+    position: absolute;
+    top: 8px;
+    right: 8px;
+    bottom: 8px;
+    z-index: 30;
+    width: min(var(--nb-w, 540px), calc(100% - 48px));
+    min-width: min(360px, calc(100% - 16px));
+    border-radius: 18px;
+    background: var(--stage);
+    box-shadow:
+      var(--float-shadow),
+      0 0 0 1px var(--line);
+  }
+  .rd .rd-ses-row:has(> .rd-pane:not([hidden]):not(.is-full)) > .rd-ses-col {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+  .rd .rd-ses-row > .rd-pane-grip {
+    display: none;
+  }
+  .rd .rd-ses-row > .rd-pane-scrim {
+    display: block;
+    position: absolute;
+    inset: 0;
+    z-index: 29;
+  }
+  .rd .rd-ses-c.pinned :is(.rd-chat, .rd-scomp) {
+    margin-left: auto;
+    max-width: 560px;
+  }
+}
+@media (max-width: 979px) {
+  .rd .rd-ses-row > .rd-pane:not([hidden]):not(.is-full) {
+    position: absolute;
+    top: 8px;
+    right: 8px;
+    bottom: 8px;
+    z-index: 30;
+    width: min(var(--nb-w, 540px), calc(100% - 48px));
+    min-width: min(360px, calc(100% - 16px));
+    border-radius: 18px;
+    background: var(--stage);
+    box-shadow:
+      var(--float-shadow),
+      0 0 0 1px var(--line);
+  }
+  .rd .rd-ses-row:has(> .rd-pane:not([hidden]):not(.is-full)) > .rd-ses-col {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+  .rd .rd-ses-row > .rd-pane-grip {
+    display: none;
+  }
+  .rd .rd-ses-row > .rd-pane-scrim {
+    display: block;
+    position: absolute;
+    inset: 0;
+    z-index: 29;
+  }
+  .rd .rd-ses-c.pinned :is(.rd-chat, .rd-scomp) {
+    margin-left: auto;
+    max-width: 560px;
+  }
 }
