@@ -478,9 +478,11 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
         </span>
         {/* Narrow (a pane beside it): the status is only its mark in a 30px slot, the word in the tooltip. */}
         {s && <State s={{ ...s, state: phase }} compact={!!panes.pane.show} />}
-        {/* In the head always the compact pill (dot + port, the words in the tooltip); the full one stays in the side column. */}
-        {s && servers.map((w) => <ServerBadge key={w.id} sid={s.id} w={w} short />)}
         <span className="rd-sp" />
+        {/* The tools on the right never shrink nor wrap: servers (narrow: one pill, its stop in a menu), panes, "···".
+            The title gives way instead (it keeps ≥12 characters); the status stays with the title, the servers here. */}
+        <span className="rd-ses-tools">
+        {s && servers.map((w) => <ServerBadge key={w.id} sid={s.id} w={w} short={!!panes.pane.show} menu={(el, items) => ctx.showAt(el, items, true)} />)}
         {/* Open a pane; once one is open, its own toolbar switches and closes. */}
         {s && !panes.pane.show && hasShell && <IconButton icon="web" label="Browser neben der Session" onClick={() => panes.open("browser")} />}
         {s && !panes.pane.show && <IconButton icon="term" label="Terminal neben der Session" onClick={() => panes.open("terminal")} />}
@@ -495,6 +497,7 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
             onClick={(e) => ctx.showAt(e.currentTarget, phase === "done" ? [{ icon: "reload", label: "Wieder öffnen", run: () => run(reopenSession(id)) }] : [{ icon: "check", label: "Als erledigt markieren", run: () => run(closeSession(id)) }], true)}
           />
         )}
+        </span>
         {ctx.node}
       </div>
           </div>}

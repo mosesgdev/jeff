@@ -1142,6 +1142,13 @@ body.rd-on.rd-dark .rd-dec.rd-ask {
   line-height: inherit;
   font-family: inherit;
 }
+@media (prefers-reduced-motion: no-preference) {
+  .rd .rd-trace.live .rd-tr8-st > .rd-tr8-s,
+  .rd .rd-trace.live .rd-tr8-st > .rd-tr8-ok,
+  .rd .rd-trace.live .rd-tr8-st > .rd-tr8-bad {
+    animation: rd-tr8-in 0.2s cubic-bezier(0.2, 0, 0, 1);
+  }
+}
 
 /* values Elyx does not compute: max() over custom properties (shell.css, the narrow list's 340px default) */
 .rd .rd-split.open .rd-split-l { flex: 0 0 var(--split-list, 340px); width: var(--split-list, 340px); }

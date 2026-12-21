@@ -206,6 +206,37 @@ const STATUS: Record<RowState, { word: string; icon: IconName; cls: string }> = 
   failed: { word: "Fehlgeschlagen", icon: "xCircle", cls: "err" },
   idle: { word: "Bereit", icon: "circle", cls: "" },
 };
+/** Status-Zeichen (after Diri's row marks): when a row's own status turns from "arbeitet" into its result, the
+ *  ring's dots gather into the centre (0.26 s) and the result's mark swells in (from 0.22 s, 0.30 s), 0.52 s in all,
+ *  once. Only on a change this row saw happen, never when a list first appears; reduced motion shows the mark at once
+ *  (components.css .rd-arrive). `useSettled` counts the changes, `Arrive` plays the last one around its mark. */
+/** A result worth marking: Fertig (replied, done) or Fehlgeschlagen. "Bereit" just stops. */
+export const isResult = (s: RowState) => s === "replied" || s === "done" || s === "failed";
+export function useSettled(running: boolean) {
+  const was = useRef(running);
+  const [n, setN] = useState(0);
+  useLayoutEffect(() => {
+    if (was.current && !running) setN((x) => x + 1);
+    was.current = running;
+  }, [running]);
+  return n;
+}
+// The spinner's 8 dashes (r 4 of 10) and its centre, as offsets from the middle of a 14px mark.
+const ARRIVE_DOTS = [...Array.from({ length: 8 }, (_, i) => [Math.cos((i * Math.PI) / 4) * 4.8, Math.sin((i * Math.PI) / 4) * 4.8]), [0, 0]];
+export function Arrive({ n, children }: { n: number; children: ReactNode }) {
+  const [ended, setEnded] = useState(0);
+  if (!n || ended === n) return <>{children}</>;
+  return (
+    <span key={n} className="rd-arrive" onAnimationEnd={(e) => e.target === e.currentTarget && setEnded(n)}>
+      <span className="rd-arrive-m">{children}</span>
+      <span className="rd-arrive-d" aria-hidden>
+        {ARRIVE_DOTS.map(([x, y], i) => (
+          <span key={i} style={{ "--dx": `${x.toFixed(2)}px`, "--dy": `${y.toFixed(2)}px` } as CSSProperties} />
+        ))}
+      </span>
+    </span>
+  );
+}
 /** `compact`: only the icon (the narrow list beside a session); the word is its tooltip and label. */
 /** `need`: what the session waits for (lib/homeStatus.ts), which wins over its own state: a parent whose child
  *  waits, an answer with choices ("Frage"), a fresh failure ("Blockiert"). */
@@ -213,9 +244,11 @@ export function StatusLabel({ state, approval, compact, need }: { state: RowStat
   const st = need ? STATUS.waiting : (STATUS[state] ?? STATUS.idle);
   const word = need ? NEED_WORD[need] : state === "waiting" && approval ? "Freigabe" : st.word;
   const hand = need ? need === "freigabe" : state === "waiting" && approval;
+  const spins = state === "running" && !need;
+  const settled = useSettled(spins);
   return (
     <span className={cx("rd-stl", st.cls, compact && "c")} title={word} role={compact ? "img" : undefined} aria-label={compact ? word : undefined}>
-      {state === "running" && !need ? <Spinner size={12} /> : <Icon name={hand ? "hand" : need === "blockiert" ? "xCircle" : st.icon} size={14} stroke={1.8} />}
+      {spins ? <Spinner size={12} /> : <Arrive n={need || !isResult(state) ? 0 : settled}><Icon name={hand ? "hand" : need === "blockiert" ? "xCircle" : st.icon} size={14} stroke={1.8} /></Arrive>}
       {!compact && word}
     </span>
   );
@@ -226,9 +259,10 @@ export function StatusLabel({ state, approval, compact, need }: { state: RowStat
 export function StatusMark({ state, approval }: { state: RowState; approval?: boolean }) {
   const st = STATUS[state] ?? STATUS.idle;
   const word = state === "waiting" && approval ? "Freigabe" : st.word;
+  const settled = useSettled(state === "running");
   return (
     <span className={cx("rd-stl", "c", st.cls)} role="img" aria-label={word} data-tip={word}>
-      {state === "running" ? <Spinner size={12} /> : state === "waiting" ? <Dot kind="a" /> : <Icon name={state === "failed" ? "alert" : st.icon} size={14} stroke={1.8} />}
+      {state === "running" ? <Spinner size={12} /> : state === "waiting" ? <Dot kind="a" /> : <Arrive n={isResult(state) ? settled : 0}><Icon name={state === "failed" ? "alert" : st.icon} size={14} stroke={1.8} /></Arrive>}
     </span>
   );
 }
@@ -240,11 +274,12 @@ export function RowMark({ state, need }: { state: RowState; need?: NeedKind }) {
   const failed = need === "blockiert" || (!need && state === "failed");
   const waits = !failed && (!!need || state === "waiting");
   const runs = !failed && !waits && state === "running";
+  const settled = useSettled(runs);
   if (!failed && !waits && !runs) return null;
   const word = failed ? "Fehlgeschlagen" : waits ? (need ? NEED_WORD[need] : "Braucht dich") : "arbeitet";
   return (
     <span className={cx("rd-rmark", failed && "err", waits && "need")} role="img" aria-label={word} title={word}>
-      {runs ? <Spinner size={12} /> : waits ? <Dot kind="a" /> : <Icon name="alert" size={14} stroke={1.8} />}
+      {runs ? <Spinner size={12} /> : waits ? <Dot kind="a" /> : <Arrive n={settled}><Icon name="alert" size={14} stroke={1.8} /></Arrive>}
     </span>
   );
 }

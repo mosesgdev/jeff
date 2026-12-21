@@ -504,6 +504,7 @@ struct Transcript<Empty: View>: View {
               AgentCard(who: "Jeff", named: false) {
                 ForEach(t.jeff) { l in MarkdownText(text: l.text) }
               }
+              .environment(\.softTail, working)
               .environment(\.mediaSession, sessionId)
               .environment(\.termSession, runnable ? sessionId : nil)
               if let after, let last = t.jeff.last, let i = lines.firstIndex(where: { $0.id == last.id }) {

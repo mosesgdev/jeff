@@ -3747,11 +3747,26 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
   opacity: 0.75;
 }
 /* A narrow session column (the navbar at 1100px, a pane beside it): the Bereich's name and the title give way first,
-   the actions keep their size; the row never runs past the column (UX-Rundgang, 19 Dec). */
+   the actions keep their size; the row never runs past the column (UX-Rundgang, 19 Dec).
+   Two groups (Alex, 21 Dec): the breadcrumb on the left (list, way back, "/", title, status: 8px apart, the way back
+   4px inside its hover fill so every step reads ~12px) and the tools on the right (servers, panes, "···": 12px apart,
+   never shrinking nor wrapping). Between them at least 16px. Every control is --h-sm (28px) tall. What gives way, in
+   order: the spacer, a server's port (only its dot stays, @container below), the Bereich's name, the title (it keeps
+   ≥12 characters, the full name in its tooltip). */
 .rd .rd-ses-hi > .rd-back {
   /* gives way long before the title (shrink weighted 20:1); at its narrowest the arrow and the swatch */
   flex: 0 20 auto;
   min-width: 34px;
+  height: var(--h-sm);
+  padding: 0 8px 0 4px;
+}
+.rd .rd-ses-hi.narrow > .rd-back {
+  flex: none;
+  padding: 0 4px;
+}
+/* "Liste zeigen" draws its icon 6px inside its 28px box: pull the way back 4px closer, so the step reads like the rest. */
+.rd .rd-ses-hi > .rd-ib + .rd-back {
+  margin-left: -4px;
 }
 .rd .rd-ses-hi > .rd-back > .rd-tr {
   min-width: 0;
@@ -3761,11 +3776,9 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
   flex: 0 1 auto;
   min-width: 0;
 }
-/* A narrow head: the Bereich shrinks to its swatch (the name is in the tooltip) instead of a cut "J…". */
-.rd .rd-ses-c > .rd-ses-h {
-  container: ses-head / inline-size;
-}
-@container ses-head (max-width: 560px) {
+/* A narrow head (container "seshead", below): the Bereich shrinks to its swatch (the name is in the tooltip) instead
+   of a cut "J…". */
+@container seshead (max-width: 560px) {
   .rd .rd-ses-hi > .rd-back:has(> .rd-swq) > .rd-tr {
     display: none;
   }
@@ -3773,28 +3786,71 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
 .rd .rd-ses-hi > .rd-stl {
   flex: none;
 }
-/* The title in --ink 14/500. Beside a pane (narrow) it takes all the rest and ellipsizes only at its end; the status
-   is its mark in a 30px slot (word in the tooltip) and "···" stays fixed on the right edge. */
+/* The title in --ink 14/500; ellipsized only at its end, never below ~12 characters. */
 .rd .rd-ses-hi > .rd-ses-t {
   font-size: 14px;
   font-weight: 500;
   color: var(--ink);
+  min-width: 104px;
 }
-.rd .rd-ses-hi.narrow > .rd-ses-t {
-  flex: 1 1 auto;
+.rd .rd-ses-hi > .rd-sp {
+  flex: 1 1 0;
   min-width: 0;
 }
-.rd .rd-ses-hi.narrow > .rd-sp {
-  display: none;
-}
+/* Narrow: the status is only its mark (the word in the tooltip), in a 20px slot right after the title. */
 .rd .rd-ses-hi.narrow > .rd-stl.c {
-  width: var(--h-sm);
+  width: 20px;
   height: var(--h-sm);
   margin: 0;
   justify-content: center;
 }
 .rd .rd-ses-hi > :is(.rd-btn, button):not(.rd-back) {
   flex: none;
+}
+.rd .rd-ses-tools {
+  flex: none;
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 12px;
+}
+.rd .rd-ses-c > .rd-ses-h {
+  container: seshead / inline-size;
+}
+@container seshead (max-width: 360px) {
+  .rd .rd-srv.short {
+    width: var(--h-sm);
+    padding: 0;
+    justify-content: center;
+  }
+  .rd .rd-srv.short > .rd-srv-t {
+    display: none;
+  }
+}
+/* The narrowest column the grip allows (300px): the way back is its arrow only (the Bereich in its tooltip, no "/" after a bare arrow), the tools
+   8px apart (hit areas meet at half the gap), 12px between the groups, the title down to exactly ~12 characters. */
+@container seshead (max-width: 300px) {
+  .rd .rd-ses-hi.narrow > .rd-back {
+    min-width: var(--h-sm);
+    padding: 0 7px;
+  }
+  .rd .rd-ses-hi.narrow > .rd-back > :not(:first-child),
+  .rd .rd-ses-hi.narrow > .rd-i4 {
+    display: none;
+  }
+  .rd .rd-ses-hi.narrow > .rd-sp {
+    margin-left: -4px;
+  }
+  .rd .rd-ses-hi.narrow .rd-ses-tools {
+    gap: 8px;
+    --hit-x: -4px;
+  }
+  .rd .rd-ses-hi.narrow .rd-srv.short::before {
+    inset: -6px -4px;
+  }
+  .rd .rd-ses-hi.narrow > .rd-ses-t {
+    min-width: 96px;
+  }
 }
 
 /* Polish (make-interfaces-feel-better, 20 Dec) */
@@ -4035,25 +4091,43 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
   padding-top: 10px;
 }
 
-/* A server a session left running (ServerBadge.tsx): quiet, never a spinner. Green dot, mono port, own stop. */
+/* A server a session left running (ServerBadge.tsx): quiet, never a spinner. Green dot, mono port, own stop.
+   28px like every control in the head; the stop is a 22px square inside it (radius 8 - 3 = 5, concentric). */
 .rd .rd-srv {
-  /* shrinks before the title does, so the header never scrolls sideways */
-  flex: 0 1 auto;
+  flex: none;
   min-width: 0;
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  height: 22px;
-  padding: 0 2px 0 8px;
-  border-radius: 6px;
+  height: var(--h-sm);
+  padding: 0 3px 0 10px;
+  border-radius: var(--r-ctl);
   background: var(--soft);
   color: var(--ink2);
   font: 500 11.5px/16px var(--f-ui);
   white-space: nowrap;
 }
-/* compact in the session head: dot + port keep their size, the title gives way instead */
+/* Narrow head: the whole pill is one button (its stop in its menu), hover fill like an icon button. */
 .rd .rd-srv.short {
-  flex: none;
+  padding: 0 10px;
+  border: 0;
+  cursor: pointer;
+  font-family: var(--f-mono);
+  position: relative;
+  transition: background-color var(--d1), color var(--d1), scale var(--d1) var(--ease);
+}
+.rd .rd-srv.short::before {
+  content: "";
+  position: absolute;
+  inset: -6px;
+}
+.rd .rd-srv.short:hover:not(:disabled),
+.rd .rd-srv.short[aria-expanded="true"] {
+  background: var(--hover);
+  color: var(--ink);
+}
+.rd .rd-srv.short:active:not(:disabled) {
+  scale: var(--press);
 }
 .rd .rd-srv.stopping {
   opacity: 0.5;
@@ -4076,21 +4150,27 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
   flex: none;
   display: grid;
   place-items: center;
-  width: 18px;
-  height: 18px;
+  width: 22px;
+  height: 22px;
   border: 0;
-  border-radius: 4px;
+  border-radius: 5px;
   background: none;
   color: var(--ink3);
   cursor: pointer;
+  position: relative;
+}
+.rd .rd-srv-x::before {
+  content: "";
+  position: absolute;
+  inset: -3px -3px -3px -1px;
 }
 .rd .rd-srv-x:hover:not(:disabled) {
-  background: var(--line, rgba(127, 127, 127, 0.16));
+  background: var(--hover);
   color: var(--ink);
 }
 .rd .rd-srv-sq {
-  width: 7px;
-  height: 7px;
+  width: 8px;
+  height: 8px;
   border-radius: 1.5px;
   background: currentColor;
 }

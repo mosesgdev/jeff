@@ -276,9 +276,13 @@ menu come from one derived state, so "arbeitet" never shows beside Erledigt (whi
 hairline under the header: while the chat is scrolled under it, it fades out over 12px (see "Spalten trennt Fläche"). Session header, a pane's head and
 the side column's first head row share one 52px head and one centre line. The "···" menu opens in 120ms (fade, 4px
 down), closes in 100ms (fade), right-aligned on its button, arrow keys move, Esc returns the focus to "···". Narrow (a browser or terminal pane beside it, ~380px): arrow and
-swatch only, the status only as its mark in a 28px slot, one shape per state (blue ring arbeitet, green check Fertig, filled amber dot braucht
-dich, red "!" Fehler; the word as label and tooltip), the title (`--ink` 14/500) takes all
-the rest and ellipsizes at its end (then the full title is its tooltip), "···" stays fixed on the right; 16px in on both sides. iPhone: the same quiet status in the header pill, the ••• sheet
+swatch only, the status only as its mark in a 20px slot right after the title, one shape per state (blue ring arbeitet, green check Fertig, filled amber dot braucht
+dich, red "!" Fehler; the word as label and tooltip), the title (`--ink` 14/500) ellipsizes at its end (then the full title is its tooltip), "···" stays fixed on the right; 16px in on both sides.
+Two groups (Alex, 21 Dec): breadcrumb left (list, way back, "/", title, status; 8px apart) and tools right (servers, panes,
+"···"; 12px apart, `flex: none`, never wrapping); at least 16px between them; every control 28px tall. A running server
+("Server läuft · 4480" with its 22px stop inside the pill) sits in the tools, never beside the status. Narrow: the server is
+one pill button "● 4480", its stop in its menu; below a 360px head only the dot stays. What gives way, in order: the
+spacer, the server's port, the Bereich's name, the title, which keeps ≥12 characters (104px). iPhone: the same quiet status in the header pill, the ••• sheet
 offers Anhalten (running), Wieder öffnen (closed) or Als erledigt markieren (`SheetAction.lifecycle`).
 
 **Sessionliste: Ordnung (web `lib/sessionOrder.ts`, iPhone `HomeStatus.lastActive`; Alex, 15 Dec).** A session's
@@ -489,8 +493,16 @@ the icon package, one glyph per meaning. Real products keep their own logos (`Lo
   Blur only on these small pieces, never on the whole page or the background.
 - Floating shell surfaces carry a 1px glass rim: a light gradient from the top-left edge, 70% in light,
   18% in dark.
+- Status motion (after Diri, Alex 21 Dec; web and iPhone alike):
+  - **Freigabe-Atem**: what waits for Alex (braucht dich, Freigabe, Frage; the rail's dot) breathes, 5.2 s a breath
+    from full to 55 % and back, the mark only (opacity, compositor), only while it waits.
+  - **Streaming-Weichmaske**: while an answer streams, the last ~80px of its last line (iPhone: last 14 characters)
+    fade in; above and below stays plain; off after 0.4 s without new text and when the answer is complete.
+  - **Status-Zeichen**: when a row's own status turns from "arbeitet" into Fertig or Fehlgeschlagen, the ring's nine
+    dots gather into the middle (0.26 s) and the result swells in from 0.22 s (scale .25 → 1, 4px blur → 0, 0.30 s),
+    0.52 s once; never when a list first appears.
 - `prefers-reduced-motion: reduce` turns transitions into fades and freezes the Jeff avatar in a still
-  pose.
+  pose; the three status motions are off (marks stand still).
 
 ### Jeff avatar
 

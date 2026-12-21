@@ -4,7 +4,7 @@
 import { Fragment, useState } from "react";
 import { countParts, ownKind, visibleRows, wordOf, type HomeGroup, type HomeKind, type HomeRow } from "../../lib/homeStatus.ts";
 import type { Session } from "../../lib/sessions.ts";
-import { Icon } from "../ui.tsx";
+import { Arrive, Icon, useSettled } from "../ui.tsx";
 import { Clip } from "../Clip.tsx";
 import { activeOf, isT3, since } from "./Bereich.tsx";
 import { btwTitle } from "../../lib/sessionOrder.ts";
@@ -17,9 +17,10 @@ const MAX = 5;
  *  (new or already opened: the row's title tells them apart, and an opened one's mark is dimmed). */
 export function HomeStatus({ kind }: { kind: HomeKind }) {
   const cls = kind.k === "need" ? "need" : kind.k === "run" ? "run" : "ok";
+  const settled = useSettled(kind.k === "run");
   return (
     <span className={"jh-s " + cls}>
-      <i aria-hidden>{(kind.k === "neu" || kind.k === "seen") && <Icon name="test" size={14} stroke={1.8} />}</i>
+      <i aria-hidden>{(kind.k === "neu" || kind.k === "seen") && <Arrive n={settled}><Icon name="test" size={14} stroke={1.8} /></Arrive>}</i>
       {wordOf(kind)}
     </span>
   );
