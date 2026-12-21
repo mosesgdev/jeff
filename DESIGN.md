@@ -478,8 +478,16 @@ the icon package, one glyph per meaning. Real products keep their own logos (`Lo
   Blur only on these small pieces, never on the whole page or the background.
 - Floating shell surfaces carry a 1px glass rim: a light gradient from the top-left edge, 70% in light,
   18% in dark.
+- Status motion (after Diri, Alex 21 Dec; web and iPhone alike):
+  - **Freigabe-Atem**: what waits for Alex (braucht dich, Freigabe, Frage; the rail's dot) breathes, 5.2 s a breath
+    from full to 55 % and back, the mark only (opacity, compositor), only while it waits.
+  - **Streaming-Weichmaske**: while an answer streams, the last ~80px of its last line (iPhone: last 14 characters)
+    fade in; above and below stays plain; off after 0.4 s without new text and when the answer is complete.
+  - **Status-Zeichen**: when a row's own status turns from "arbeitet" into Fertig or Fehlgeschlagen, the ring's nine
+    dots gather into the middle (0.26 s) and the result swells in from 0.22 s (scale .25 → 1, 4px blur → 0, 0.30 s),
+    0.52 s once; never when a list first appears.
 - `prefers-reduced-motion: reduce` turns transitions into fades and freezes the Jeff avatar in a still
-  pose.
+  pose; the three status motions are off (marks stand still).
 
 ### Jeff avatar
 

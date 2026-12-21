@@ -956,3 +956,39 @@ body.rd-on.rd-dark .rd-code-hl span[style] {
   bottom: 6px;
   box-shadow: 0 0 0 4px var(--stage), var(--sbh);
 }
+
+/* The mask's position, set on every streamed frame: not inherited, so only the answer's box restyles, not its text. */
+@property --sx {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+@property --sy {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+@property --sh {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+/* Streaming-Weichmaske (Rich.tsx useSoftEnd): above the last line all text is plain, on the last line the 80px
+   before the end fade out, below it (rows, media) plain again. Only while the answer streams. */
+.rd .rd-jt.soft {
+  --sf: 80px;
+  -webkit-mask-image: linear-gradient(#000, #000), linear-gradient(to right, #000 calc(var(--sx) - var(--sf)), transparent var(--sx)), linear-gradient(#000, #000);
+  mask-image: linear-gradient(#000, #000), linear-gradient(to right, #000 calc(var(--sx) - var(--sf)), transparent var(--sx)), linear-gradient(#000, #000);
+  -webkit-mask-size: 100% var(--sy), 100% var(--sh), 100% 100%;
+  mask-size: 100% var(--sy), 100% var(--sh), 100% 100%;
+  -webkit-mask-position: 0 0, 0 var(--sy), 0 calc(var(--sy) + var(--sh));
+  mask-position: 0 0, 0 var(--sy), 0 calc(var(--sy) + var(--sh));
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+}
+@media (prefers-reduced-motion: reduce) {
+  .rd .rd-jt.soft {
+    -webkit-mask-image: none;
+    mask-image: none;
+  }
+}

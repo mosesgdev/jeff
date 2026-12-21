@@ -11,16 +11,35 @@ struct MarkdownText: View {
   @Environment(\.markdownSelectable) private var selectable
   /// In a bubble the text hugs its words instead of taking the whole width.
   @Environment(\.markdownHug) private var hug
+  /// A running answer (Transcript, T3 feed): while this text grows, its last characters fade in (SoftTail).
+  @Environment(\.softTail) private var softTail
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
+  @State private var growing = false
+  @State private var pause: Task<Void, Never>?
   let text: String
 
   private func titleOf(_ native: String) -> String? { store.sessions.first { $0.id.hasSuffix("~" + native) }?.title }
 
   var body: some View {
+    let bs = Self.blocks(named(text))
     VStack(alignment: .leading, spacing: 12) {
-      ForEach(Array(Self.blocks(named(text)).enumerated()), id: \.offset) { _, b in block(b) }
+      ForEach(Array(bs.enumerated()), id: \.offset) { i, b in block(b, tail: tail && i == bs.count - 1) }
     }
     .frame(maxWidth: hug ? nil : .infinity, alignment: .leading)
+    .onChange(of: text) {
+      guard softTail, !reduceMotion else { return }
+      // Streaming-Weichmaske (DESIGN.md §7): on while new text arrives; after 0.4 s without any the last words
+      // stand plain (a tool runs, the model thinks).
+      growing = true
+      pause?.cancel()
+      pause = Task { @MainActor in
+        try? await Task.sleep(for: .milliseconds(400))
+        if !Task.isCancelled { growing = false }
+      }
+    }
+    .onChange(of: softTail) { if !softTail { pause?.cancel(); growing = false } }
   }
+  private var tail: Bool { softTail && growing && !reduceMotion }
 
   typealias Block = MarkdownParse.Block
   typealias ListItem = MarkdownParse.ListItem
@@ -51,10 +70,10 @@ struct MarkdownText: View {
     return a
   }
 
-  @ViewBuilder private func block(_ b: Block) -> some View {
+  @ViewBuilder private func block(_ b: Block, tail: Bool = false) -> some View {
     switch b {
     case .para(let s):
-      Text(inline(s)).font(T.body).foregroundStyle(T.ink).selectable(selectable)
+      Text(inline(s)).font(T.body).foregroundStyle(T.ink).textRenderer(SoftTail(on: tail)).selectable(selectable)
     case .heading(let s, let level):
       Text(inline(s)).font(level <= 2 ? .headline : .subheadline.weight(.semibold)).foregroundStyle(T.ink).padding(.top, 4)
     case .list(let xs):
@@ -66,14 +85,14 @@ struct MarkdownText: View {
             }
             .foregroundStyle(T.ink3)
             .frame(width: 22, alignment: x.number == nil ? .center : .trailing)
-            Text(inline(x.text)).foregroundStyle(T.ink).fixedSize(horizontal: false, vertical: true)
+            Text(inline(x.text)).foregroundStyle(T.ink).textRenderer(SoftTail(on: tail && x.text == xs.last?.text)).fixedSize(horizontal: false, vertical: true)
           }
           .font(T.body)
           .padding(.leading, CGFloat(x.level) * 22)
         }
       }
     case .quote(let s):
-      Text(inline(s)).font(T.body).foregroundStyle(T.ink2).padding(.leading, 10)
+      Text(inline(s)).font(T.body).foregroundStyle(T.ink2).textRenderer(SoftTail(on: tail)).padding(.leading, 10)
         .overlay(alignment: .leading) { Rectangle().fill(T.ink3.opacity(0.4)).frame(width: 2) }
     case .media(let path):
       MediaFile(path: path)
@@ -98,7 +117,29 @@ struct MarkdownText: View {
   }
 }
 
+/// Streaming-Weichmaske (after Diri's stream soft mask, like the web's Rich.tsx useSoftEnd): the last ~14 characters
+/// of a growing answer ramp from see-through to full, so new words come in soft instead of in chunks. Off = plain.
+struct SoftTail: TextRenderer {
+  var on: Bool
+  var count = 14
+  func draw(layout: Text.Layout, in ctx: inout GraphicsContext) {
+    guard on else {
+      for line in layout { ctx.draw(line) }
+      return
+    }
+    let glyphs = layout.flatMap { line in line.flatMap { run in Array(run) } }
+    for (i, g) in glyphs.enumerated() {
+      let k = glyphs.count - 1 - i
+      var c = ctx
+      if k < count { c.opacity = (Double(k) + 0.5) / Double(count) }
+      c.draw(g)
+    }
+  }
+}
+
 extension EnvironmentValues {
+  /// The answer shown is still being written (a running turn): MarkdownText fades in what it adds.
+  @Entry var softTail = false
   @Entry var markdownSelectable = true
   @Entry var markdownHug = false
   /// The Hermes session whose answer is shown: /api/media then also serves a file outside Hermes' cache that
