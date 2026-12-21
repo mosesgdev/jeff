@@ -99,7 +99,7 @@ export function MeetingView({ id, area, areas, sessions, agent, onClose, onSessi
           <div className="rd-ses-c">
             <div className="rd-ses-h">
               <div className="rd-ses-hi">
-                {split?.folded && <IconButton icon="rail" label="Liste zeigen" onClick={split.unfold} />}
+                {split?.folded && <IconButton icon="rail" className="rd-list-btn" label="Liste zeigen" onClick={split.unfold} />}
                 {back}
                 <span className="rd-i4">/</span>
                 <Icon name={talk ? "talk" : "cal"} size={14} />

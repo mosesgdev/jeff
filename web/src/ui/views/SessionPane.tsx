@@ -23,6 +23,7 @@ import { terminalInput } from "../../lib/shellcmd.ts";
 import { followBox, usePaneCover } from "../nativeView.ts";
 import type { DocRef } from "./chat/Rich.tsx";
 import { DocView } from "./DocView.tsx";
+import { claimSide } from "../sideButton.ts";
 import { escStep, isFullKey, loadPane, savePane, shut, toggleFull, type PaneKind, type PaneState } from "../../lib/paneState.ts";
 
 export type { PaneKind, PaneState } from "../../lib/paneState.ts";
@@ -144,6 +145,12 @@ export function SessionPane({ sid, pane, onOpen, onClose, onFull, onUrl, onPopOu
     announcePane(open);
     return () => announcePane(false);
   }, [open]);
+  // Vollbild: the rail's sidebar button is the way back to the session (sideButton.ts); the pane's own one shows only
+  // without a rail.
+  const fullRef = useRef(onFull);
+  fullRef.current = onFull;
+  const full = !!pane.show && !!pane.full;
+  useEffect(() => (full ? claimSide({ label: "Session einblenden (⌘⇧↩)", rank: 2, run: () => fullRef.current() }) : undefined), [full]);
   if (!pane.show) return null;
   // Vollbild: at the pane's left edge the way back to the chat, quiet, in the toolbar row (the native browser view
   // would cover anything laid over the page); in every pane's toolbar the switch itself, beside its close.
@@ -152,7 +159,7 @@ export function SessionPane({ sid, pane, onOpen, onClose, onFull, onUrl, onPopOu
   // The one switcher: small icons at the start of the pane's toolbar (no second row, no header buttons).
   const sw = (
     <>
-      {pane.full && <IconButton icon="rail" className="rd-pane-back" label="Session einblenden (⌘⇧↩)" onClick={onFull} />}
+      {pane.full && <IconButton icon="rail" className="rd-pane-back rd-list-btn" label="Session einblenden (⌘⇧↩)" onClick={onFull} />}
       <span className="rd-pane-seg" role="tablist" aria-label="Neben der Session">
         {pane.btw !== null && btw && <IconButton icon="branch" label={`Nebenfrage: ${btw.title}`} role="tab" aria-selected={pane.show === "session"} on={pane.show === "session"} onClick={() => onOpen("session")} />}
         {pane.doc && <IconButton icon="doc" label={pane.doc.path.split("/").pop() ?? "Dokument"} role="tab" aria-selected={pane.show === "doc"} on={pane.show === "doc"} onClick={() => onOpen("doc")} />}
@@ -196,6 +203,7 @@ function Grip() {
     if (row && w) row.style.setProperty("--pane-chat", `${w}px`);
     return () => void row?.style.removeProperty("--pane-chat");
   }, []);
+  // the chat's floor while dragging: 560px as long as the pane keeps 640px (views.css .rd-ses-col beside a pane)
   const down = (e: React.PointerEvent) => {
     const row = el.current?.parentElement;
     if (!row) return;
@@ -205,7 +213,7 @@ function Grip() {
     dragDivider(
       e,
       (x) => {
-        w = Math.round(Math.max(300, Math.min(r.width - 380, x - left)));
+        w = Math.round(Math.max(300, Math.min(560, r.width - 640), Math.min(r.width - 392, x - left)));
         row.style.setProperty("--pane-chat", `${w}px`);
       },
       () => w && saveWidth(CHAT_W, w),

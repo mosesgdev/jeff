@@ -118,8 +118,9 @@ the chat and narrows it. Subagents appear in the side column's team card. Every 
 terminal names the machine it runs on. Both open from the session header (globe, terminal icon) and the side column's actions;
 every link in a session opens in the browser pane, never the Browser page ("Im Browser öffnen" hands the tab
 over). One pane in front at a time (two chips switch when both are open, the shell keeps running); the side
-column gives way while a pane is open, the Bereich list folds away ("Liste zeigen" in the session header or its divider bring it back) and the chat
-slims to a 380px column so the pane gets the rest (Alex, 6 Dec: "the browser takes up most of the page"); every
+column gives way while a pane is open, the Bereich list folds away (the one sidebar button, "Liste zeigen", or its divider bring it back) and the chat
+slims to a column so the pane gets the rest (Alex, 6 Dec: "the browser takes up most of the page"): at least 560px
+while the pane keeps 640px, else down to 300px (Alex, 21 Dec: the title needs room; the divider keeps that floor); every
 divider drags, widths are kept, a double click resets; the pane's switcher (globe, terminal) sits at the start of its one
 toolbar row, the header icons only open a pane; Esc closes the pane in front (in the terminal Esc stays the shell's).
 The browser pane's device sizes (Desktop, Laptop, Tablet, Mobil) sit behind one icon in its toolbar with a native
@@ -361,8 +362,10 @@ level up, at the left of its header, and nothing more: no tabs, no full-width br
 header always starts with the back button (arrow + swatch + Bereich name, "Jeff" for Jeff's own, "Buzz" in Buzz,
 "Eingang" for a session with no Bereich), also in the thread pane and also while a browser or terminal is open
 beside it; a click closes the session and shows the place it names. A session in the pane gets no extra ×: the
-back button is its close. While the list is folded away, a "Liste zeigen" button (sidebar icon) sits before the back
-button. ⌘[ / ⌘] and the mouse's side buttons go back and forward through Jeff's views (the URL hash is the history);
+back button is its close. **One sidebar button (Alex, 21 Dec).** Never two sidebar icons side by side: the rail's own
+button (`lib`: `ui/sideButton.ts`) does what the moment needs: "Liste zeigen" while a pane folded the list away,
+"Session einblenden" in Browser-Vollbild, else it opens and closes the rail. Only without a rail (navbar on top,
+Fokusmodus) does the session's (or meeting's, or the full pane's) head show its own sidebar button (`.rd-list-btn`). ⌘[ / ⌘] and the mouse's side buttons go back and forward through Jeff's views (the URL hash is the history);
 the browser pane keeps its own arrows and its own history, the two never mix. Don't remove the back button "to save
 room" when a pane opens.
 

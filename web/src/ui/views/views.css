@@ -1161,8 +1161,11 @@ body.rd-dragging * {
    gets 380px beside it (100% = the row), else it gives way and reflows. Before, a width dragged on a wide window
    (flex-shrink 0, min 300px) plus the pane's min 380px ran past the row's end on a narrower one; focus then scrolled
    the clipped session sideways (text cut on the left) while the native view stayed put over the chat. */
+/* At least 560px for the chat while the pane still keeps 640px (Alex, 21 Dec: at 1600 the title showed 19 letters
+   beside a 1400px browser); on a narrower window it gives way (down to 300px) and the header's shrink order takes
+   over. A dragged width counts above that floor; the pane always keeps 380px + the 12px divider. */
 .rd .rd-ses-row:has(> .rd-pane) > .rd-ses-col {
-  flex: 0 1 min(var(--pane-chat, 380px), calc(100% - 392px));
+  flex: 0 1 clamp(300px, max(var(--pane-chat, 0px), min(560px, 100% - 640px)), calc(100% - 392px));
   min-width: 0;
 }
 .rd .rd-ses-row:has(> .rd-pane) .rd-ses-b {
@@ -1179,6 +1182,19 @@ body.rd-dragging * {
   left: 0;
   width: 1px;
   background: var(--line);
+  transition:
+    background-color var(--d1),
+    width var(--d1) var(--ease);
+}
+/* the line is the grip's first pixel: the grip also reaches 4px into the chat's padding, so the handle sits on both
+   sides of the line, not only right of it */
+.rd .rd-ses-row:has(> .rd-pane) > .rd-pane-grip::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: -4px;
+  width: 4px;
 }
 .rd .rd-ses-row:has(> .rd-pane.is-web) > .rd-pane-grip:hover::after,
 body.rd-dragging .rd .rd-ses-row:has(> .rd-pane.is-web) > .rd-pane-grip::after {
@@ -3765,8 +3781,13 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
   padding: 0 4px;
 }
 /* "Liste zeigen" draws its icon 6px inside its 28px box: pull the way back 4px closer, so the step reads like the rest. */
-.rd .rd-ses-hi > .rd-ib + .rd-back {
-  margin-left: -4px;
+.rd .rd-ses-hi > .rd-list-btn {
+  margin-right: -4px;
+}
+/* One sidebar button (Alex, 21 Dec): while a rail stands, its own button brings a folded list back (Rail.tsx); the
+   head's "Liste zeigen" is only for the navbar on top and Fokusmodus. */
+.rd:not(.focus):has(> .rd-rail) .rd-list-btn {
+  display: none;
 }
 .rd .rd-ses-hi > .rd-back > .rd-tr {
   min-width: 0;
@@ -3833,6 +3854,10 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
   .rd .rd-ses-hi.narrow > .rd-back {
     min-width: var(--h-sm);
     padding: 0 7px;
+  }
+  /* the bare arrow keeps a 40px target (6px each side; nothing clickable beside it here) */
+  .rd .rd-ses-hi.narrow > .rd-back::before {
+    inset: -6px;
   }
   .rd .rd-ses-hi.narrow > .rd-back > :not(:first-child),
   .rd .rd-ses-hi.narrow > .rd-i4 {
@@ -4158,15 +4183,24 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
   color: var(--ink3);
   cursor: pointer;
   position: relative;
+  transition:
+    background-color var(--d1),
+    color var(--d1),
+    scale var(--d1) var(--ease);
 }
+/* 40x40 to touch (make-interfaces-feel-better): 9px above and below, 11px into the label, 7px past the pill, so it
+   still ends before the next tool's area (12px gap, -6px). */
 .rd .rd-srv-x::before {
   content: "";
   position: absolute;
-  inset: -3px -3px -3px -1px;
+  inset: -9px -7px -9px -11px;
 }
 .rd .rd-srv-x:hover:not(:disabled) {
   background: var(--hover);
   color: var(--ink);
+}
+.rd .rd-srv-x:active:not(:disabled) {
+  scale: var(--press);
 }
 .rd .rd-srv-sq {
   width: 8px;

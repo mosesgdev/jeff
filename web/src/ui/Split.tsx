@@ -3,6 +3,7 @@
 // close. Esc closes the thread. On a narrow window the thread takes the whole stage. See DESIGN.md, "Thread pane".
 import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { cx } from "./ui.tsx";
+import { claimSide } from "./sideButton.ts";
 import { PANE_EVENT, dragDivider, paneOpen, saveWidth, savedWidth } from "./grip.ts";
 
 const LIST_W = "jeff-split-list";
@@ -46,6 +47,8 @@ export function ThreadSplit({ list, pane, onClose, className, listWidth }: { lis
     if (w) row.current?.style.setProperty("--split-list", `${w}px`);
   }, []);
   const folded = open && fold && !keep;
+  // folded, the rail's sidebar button brings the list back (sideButton.ts)
+  useEffect(() => (folded ? claimSide({ label: "Liste zeigen", rank: 1, run: () => setKeep(true) }) : undefined), [folded]);
   const down = (e: React.PointerEvent) => {
     const el = row.current;
     if (!el) return;

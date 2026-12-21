@@ -465,7 +465,7 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
               and composer keep the 560px reading column. */}
           {!btw && <div className={"rd-ses-h" + (scrolled ? " scrolled" : "")}>
           <div className={"rd-ses-hi" + (panes.pane.show ? " narrow" : "")}>
-        {split?.folded && <IconButton icon="rail" label="Liste zeigen" onClick={split.unfold} />}
+        {split?.folded && <IconButton icon="rail" className="rd-list-btn" label="Liste zeigen" onClick={split.unfold} />}
         {/* Beside a browser or terminal the column is narrow: arrow and swatch only, so the title keeps its room. */}
         <button type="button" className="rd-back" onClick={back.run} aria-label={`Zurück zu ${back.name}`} data-tip={`Zurück zu ${back.name} (⌘[)`}>
           <Icon name="left" size={14} />

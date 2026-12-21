@@ -36,7 +36,12 @@ const cases = [
   // the narrowest the grip allows: the session column at 300px
   { name: "1600-browser-300", w: 1600, pane: "browser", chat: 300 },
   { name: "1100-terminal-300", w: 1100, pane: "terminal", chat: 300 },
-] as { name: string; w: number; pane: string | null; chat?: number }[];
+  // the list beside the session pulled open again (the rail's sidebar button, "Liste zeigen")
+  { name: "1600-browser-liste", w: 1600, pane: "browser", unfold: true },
+  { name: "1100-terminal-liste", w: 1100, pane: "terminal", unfold: true },
+  // navbar on top (no rail): the head's own "Liste zeigen"
+  { name: "1600-browser-navbar", w: 1600, pane: "browser", nav: "top" },
+] as { name: string; w: number; pane: string | null; chat?: number; unfold?: boolean; nav?: string }[];
 const only = process.env.CASES?.split(",");
 const themes = (process.env.THEMES ?? "light,dark").split(",") as ("light" | "dark")[];
 const fails: string[] = [];
@@ -45,10 +50,10 @@ const browser = await chromium.launch({ headless: true, channel: "chrome" });
 for (const theme of themes) {
   for (const c of cases.filter((x) => !only || only.includes(x.name))) {
     const ctx = await browser.newContext({ viewport: { width: c.w, height: 820 }, colorScheme: theme, deviceScaleFactor: 2 });
-    await ctx.addInitScript(([pane, id, chat]) => {
+    await ctx.addInitScript(([pane, id, chat, nav]) => {
       try {
         localStorage.setItem("jeff.rail", "c");
-        localStorage.setItem("jeff.nav", "left");
+        localStorage.setItem("jeff.nav", (nav as string) || "left");
         Object.keys(localStorage).filter((k) => /pane/i.test(k)).forEach((k) => localStorage.removeItem(k));
         if (chat) localStorage.setItem("jeff-pane-chat", String(chat));
         if (pane) localStorage.setItem(`jeff-pane:${id}`, JSON.stringify({ show: pane, url: "about:blank", term: pane === "terminal", n: 1, btw: null }));
@@ -69,10 +74,15 @@ for (const theme of themes) {
       window.EventSource = function (url: string, init?: EventSourceInit) {
         return String(url).includes("/api/live") ? new Quiet(String(url)) : new Real(url, init);
       } as unknown as typeof EventSource;
-    }, [c.pane, s.id, c.chat ?? 0] as const);
+    }, [c.pane, s.id, c.chat ?? 0, c.nav ?? ""] as const);
     const page = await ctx.newPage();
     await page.route("**/api/**", async (r) => {
-      if (r.request().method() !== "GET") return r.fulfill({ status: 200, contentType: "application/json", body: "{}" });
+      if (r.request().method() !== "GET") {
+        // a POST on a session ("gesehen" on opening it) answers with the session as it is; the page takes it over
+        const m = /\/api\/sessions\/([^/]+)\/[a-z]+$/.exec(new URL(r.request().url()).pathname);
+        const x = m ? sessions.find((y) => y.id === decodeURIComponent(m[1])) : undefined;
+        return r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(x ? patch(x) : {}) });
+      }
       if (!/\/api\/sessions/.test(r.request().url())) return r.continue();
       const res = await r.fetch();
       if (!(res.headers()["content-type"] ?? "").includes("json")) return r.fulfill({ response: res });
@@ -98,9 +108,15 @@ for (const theme of themes) {
     await page.reload();
     await page.waitForSelector(".rd-ses-hi .rd-srv", { timeout: 15000 }).catch(() => fails.push(`${theme}-${c.name}: no server badge`));
     await page.waitForTimeout(1800);
+    if (c.unfold) {
+      await page.locator('.rd-rail .rd-rtg button[aria-label="Liste zeigen"]').click().catch(() => fails.push(`${theme}-${c.name}: no "Liste zeigen" in the rail`));
+      await page.waitForTimeout(600);
+    }
     const m = await page.evaluate(() => {
       const hi = document.querySelector(".rd-ses-hi");
       if (!hi) return null;
+      // below 760px the row shows the pane alone (views.css @container): nothing of the head to measure
+      if (!hi.getClientRects().length) return { hidden: true, side: [...document.querySelectorAll<HTMLElement>(".rd-rail .rd-rtg button, .rd-ses-hi button[aria-label=\"Liste zeigen\"], .rd-list-btn, .rd-pane-back")].filter((e) => e.getClientRects().length).map((e) => e.getAttribute("aria-label")) };
       const row = hi.getBoundingClientRect();
       const kids = [...hi.querySelectorAll<HTMLElement>(":scope > *")].filter((k) => getComputedStyle(k).display !== "none" && k.getBoundingClientRect().width > 0);
       const t = document.querySelector<HTMLElement>(".rd-ses-t")!;
@@ -118,7 +134,11 @@ for (const theme of themes) {
       const pane = document.querySelector(".rd-pane-h");
       const pr = pane?.getBoundingClientRect();
       const paneOver = pane ? [...pane.querySelectorAll<HTMLElement>("button")].filter((b) => b.getBoundingClientRect().width > 0 && b.getBoundingClientRect().right > pr!.right + 0.5).map((b) => b.getAttribute("aria-label")) : [];
+      // every sidebar-icon button the eye can find: the rail's, the heads' "Liste zeigen", the full pane's way back
+      const side = [...document.querySelectorAll<HTMLElement>(".rd-rail .rd-rtg button, .rd-ses-hi button[aria-label=\"Liste zeigen\"], .rd-list-btn, .rd-pane-back")].filter((e) => e.getClientRects().length && getComputedStyle(e).visibility !== "hidden").map((e) => e.getAttribute("aria-label"));
       return {
+        side,
+        column: Math.round(document.querySelector(".rd-ses-col")!.getBoundingClientRect().width),
         row: Math.round(row.width),
         over: kids.filter((k) => k.getBoundingClientRect().right > row.right + 0.5 || k.getBoundingClientRect().left < row.left - 0.5).map((k) => k.className || k.tagName),
         // a scroll container (overflow other than visible) in the head that is wider than its box
@@ -133,18 +153,23 @@ for (const theme of themes) {
     });
     out[`${theme}-${c.name}`] = m;
     if (!m) fails.push(`${theme}-${c.name}: no header`);
-    else {
+    else if ("hidden" in m) {
+      if (m.side.length !== 1) fails.push(`${theme}-${c.name}: ${m.side.length} sidebar buttons (${m.side.join(", ")})`);
+    } else {
       if (m.over.length) fails.push(`${theme}-${c.name}: runs past the row: ${m.over.join(", ")}`);
       if (m.paneOver.length) fails.push(`${theme}-${c.name}: pane head cut: ${m.paneOver.join(", ")}`);
       if (m.pastColumn) fails.push(`${theme}-${c.name}: ${m.pastColumn} controls past the session column`);
       if (m.hscroll) fails.push(`${theme}-${c.name}: header scrolls sideways`);
+      if (m.side.length !== 1) fails.push(`${theme}-${c.name}: ${m.side.length} sidebar buttons (${m.side.join(", ")})`);
       if (m.visibleChars < 12) fails.push(`${theme}-${c.name}: title shows ${m.visibleChars} chars`);
     }
     await page.screenshot({ path: join(OUT, `${theme}-${c.name}.png`) });
     await page.screenshot({ path: join(OUT, `${theme}-${c.name}-kopf.png`), clip: { x: 0, y: 0, width: c.w, height: 60 } });
     // narrow: the server pill is one button; its menu holds the stop
     const pill = page.locator(".rd-ses-hi .rd-srv.short");
-    if (c.pane && (await pill.count())) {
+    if (m && "hidden" in m) {
+      /* the session gave way to the pane */
+    } else if (c.pane && (await pill.count())) {
       await pill.click();
       await page.waitForTimeout(300);
       const item = await page.evaluate(() => [...document.querySelectorAll(".rd-menu .rd-mi")].map((e) => e.textContent?.trim()));
