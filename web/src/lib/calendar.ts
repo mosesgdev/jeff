@@ -77,7 +77,9 @@ export function useCalendarRange(from: number, to: number): { events: CalEvent[]
     const off = onLive("live.open", load);
     // A focus block was written (Kalender → Planen): the server forgot its cache, so this range asks again.
     const offPlan = onLive("plan.changed", () => (cache.clear(), load()));
-    return () => ((live = false), clearInterval(t), off(), offPlan());
+    // An event was written in the Kalender (server/calendar): the same.
+    const offCal = onLive("calendar.changed", () => (cache.clear(), load()));
+    return () => ((live = false), clearInterval(t), off(), offPlan(), offCal());
   }, [key, tick]); // eslint-disable-line react-hooks/exhaustive-deps
   return { events, error, reload: () => setTick((x) => x + 1) };
 }

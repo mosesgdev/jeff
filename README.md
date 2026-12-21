@@ -39,6 +39,7 @@ launchd jobs: `deploy/*.plist` are templates (`__HOME__`, `__REPO__`, `__NODE__`
 
 Jeff is a personal project, built for one person's setup and published as is under the MIT license
 (`LICENSE`). Exception: `mac/` (the native Mac launcher) contains AGPL-3.0 code adapted from Tinycast and is
-licensed under the AGPL-3.0 as a whole; see `mac/NOTICE.md`.
+licensed under the AGPL-3.0 as a whole; see `mac/NOTICE.md`. The calendar (`server/calendar`, `web/src/lib/cal`,
+`web/src/ui/views/Kalender*.tsx`) adapts Apache-2.0 code from OpenMausBot by way of Life OS; see `server/calendar/NOTICE.md`.
 External pull requests are not accepted and are closed automatically; issues (bugs,
 questions, ideas) are welcome. See `CONTRIBUTING.md`. Security problems: `SECURITY.md`.

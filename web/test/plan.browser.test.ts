@@ -102,7 +102,8 @@ test("drag work into the day, move the block, open it, delete it", async () => {
   assert.equal(await page.locator(".kal-ev.plan-their").count(), 1);
   assert.ok((await page.locator(".plan-gap").count()) >= 1);
 
-  // drag the project to 14:00
+  // drag the project to 14:00 (once the grid has settled: it scrolls to the working day after its first layout)
+  await page.waitForFunction(() => new Promise((ok) => { const el = document.querySelector(".kal-tg-scroll")!; const a = el.scrollTop; requestAnimationFrame(() => requestAnimationFrame(() => ok(el.scrollTop === a))); }));
   const p14 = await yOf(page, 14);
   await page.locator(".plan-w", { hasText: "ManyChat Clone" }).dragTo(page.locator(".kal-col").first(), { targetPosition: { x: 40, y: p14.y - p14.top + 2 } });
   await page.locator(".plan-blk:not(.pending)").waitFor();

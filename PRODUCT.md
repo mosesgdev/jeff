@@ -213,10 +213,22 @@ project pickers (composer, session menu, meeting) only show it for what is alrea
 meetings no longer land in it on their own (Alex's own correction still does). Its sessions stay and open from the
 folded project; its meetings and documents from its own view. The iPhone app has no projects yet.
 
-**Kalender.** A module page: the Google calendars of `calendar.calendars` as Tag, Woche (Monday to Friday,
-the weekend when something is on it or it is today) or Monat, each event in its Bereich's colour. Beside it the
-chosen event (time, Beitreten, In Google öffnen, Teilnehmer, description) or the day's agenda. Other people's
-events are read-only: changes happen in Google. The side column's Termine card opens it.
+**Kalender (Life OS parity, Alex 21 Dec).** A module page on the Life OS calendar: the Google calendars of
+`calendar.calendars` as Tag, Woche (Monday to Friday, the weekend when something is on it or it is today), Monat or
+Liste (L), a chip per calendar and one for the routines to hide them (kept per device), the sync state ("Synchron ·
+09:23", a click syncs), a project filter. Right the mini month over the inspector: the chosen event, routine or new
+event, else the next one ("in 20 Min.", "läuft gerade"). Alex creates an event by sweeping the grid (15-minute steps),
+"+ Termin" (⌘N) or "+" on a month day; moves it by dragging (also to another day), changes its length at its lower
+edge, edits title, time, all-day, place, description, repetition and a Meet link in the inspector, deletes it with
+6 s to undo. Every write is optimistic and comes back on a failure, is checked against Google's etag (changed in Google
+meanwhile: "In Google geändert" with Google's version or his own), and read back. Jeff never invites anyone:
+`sendUpdates=none`, guests are not editable, a Meet link only when ticked; an event with other people on it changes
+only after Alex confirmed it in a bar; events he was only invited to stay read-only. Hermes cron jobs of every profile
+show as dashed routine rows; a routine opens with its schedule, next runs and a switch (hermes cron pause / resume for
+its profile, read back). Jeff's suggestions (Hermes tool `jeff_calendar_propose`) are dashed cards with Annehmen /
+Ablehnen; nothing is written before the click. An event (or its whole series) takes a project of its Bereich; "Mit Jeff
+besprechen" starts a session there with the event. Server: `server/calendar` (data `data/calendar.json`: project
+links and suggestions). The side column's Termine card opens it.
 
 **Kalender → Planen (Time-Blocking, Alex 20/21 Dec).** "Planen" (P) beside Tag/Woche/Monat switches the page into
 its planning mode, for a day or a week (Monday to Friday, the weekend when something is on it); the mode is kept

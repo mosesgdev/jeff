@@ -438,18 +438,6 @@ body.shell-mac .rd .rd-ses-h input {
   border-bottom: 1px solid var(--hair);
   text-align: left;
 }
-.rd .kal-chip.on,
-.rd .kal-ev.on,
-.rd .kal-mo-e.on {
-  background: var(--c);
-  color: #fff;
-  opacity: 1;
-}
-.rd .kal-ev.on .kal-ev-m,
-.rd .kal-mo-e.on .kal-ev-m,
-.rd .kal-mo-e.on .rd-mono {
-  color: rgba(255, 255, 255, 0.85);
-}
 .rd .rd-note-md img,
 .rd .rd-note-md table {
   max-width: 100%;

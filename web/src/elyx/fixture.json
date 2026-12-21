@@ -9518,6 +9518,387 @@
   },
   "/api/sessions/hermes~local-05d0531f997faeba8a7540050906e3075697ee4ee67cad61c24b4fbe056fc6ce/agents": {
    "agents": []
+  },
+  "/api/calendar/events": {
+   "calendars": [
+    {
+     "id": "primary",
+     "name": "Kalender",
+     "color": null,
+     "primary": true,
+     "role": "owner",
+     "area": "immo"
+    }
+   ],
+   "events": [
+    {
+     "key": "primary/weekly01",
+     "id": "weekly01",
+     "calendarId": "primary",
+     "title": "Weekly Meeting",
+     "start": 1797235200000,
+     "end": 1797238800000,
+     "allDay": false,
+     "location": null,
+     "description": null,
+     "meetLink": "https://meet.example/abc",
+     "attendees": [
+      {
+       "email": "alex@example.com",
+       "name": null,
+       "response": "accepted",
+       "self": true,
+       "organizer": true,
+       "optional": false
+      },
+      {
+       "email": "a@example.com",
+       "name": "Niklas",
+       "response": "accepted",
+       "self": false,
+       "organizer": false,
+       "optional": false
+      }
+     ],
+     "organizer": {
+      "email": "alex@example.com",
+      "name": null,
+      "self": true
+     },
+     "recurring": false,
+     "recurrence": null,
+     "recurringEventId": null,
+     "htmlLink": null,
+     "etag": "\"e1\"",
+     "updated": null,
+     "status": "confirmed",
+     "eventType": "default",
+     "canEdit": true,
+     "readOnlyReason": null,
+     "area": "immo",
+     "jeff": null,
+     "project": null
+    },
+    {
+     "key": "primary/stand01",
+     "id": "stand01",
+     "calendarId": "primary",
+     "title": "Daily Stand-Up",
+     "start": 1797321600000,
+     "end": 1797323400000,
+     "allDay": false,
+     "location": null,
+     "description": null,
+     "meetLink": null,
+     "attendees": [],
+     "organizer": {
+      "email": "alex@example.com",
+      "name": null,
+      "self": true
+     },
+     "recurring": true,
+     "recurrence": null,
+     "recurringEventId": "stand",
+     "htmlLink": null,
+     "etag": "\"e2\"",
+     "updated": null,
+     "status": "confirmed",
+     "eventType": "default",
+     "canEdit": true,
+     "readOnlyReason": null,
+     "area": "immo",
+     "jeff": null,
+     "project": null
+    },
+    {
+     "key": "primary/stand02",
+     "id": "stand02",
+     "calendarId": "primary",
+     "title": "Daily Stand-Up",
+     "start": 1797408000000,
+     "end": 1797409800000,
+     "allDay": false,
+     "location": null,
+     "description": null,
+     "meetLink": null,
+     "attendees": [],
+     "organizer": {
+      "email": "alex@example.com",
+      "name": null,
+      "self": true
+     },
+     "recurring": true,
+     "recurrence": null,
+     "recurringEventId": "stand",
+     "htmlLink": null,
+     "etag": "\"e3\"",
+     "updated": null,
+     "status": "confirmed",
+     "eventType": "default",
+     "canEdit": true,
+     "readOnlyReason": null,
+     "area": "immo",
+     "jeff": null,
+     "project": null
+    },
+    {
+     "key": "primary/stand03",
+     "id": "stand03",
+     "calendarId": "primary",
+     "title": "Daily Stand-Up",
+     "start": 1797494400000,
+     "end": 1797496200000,
+     "allDay": false,
+     "location": null,
+     "description": null,
+     "meetLink": null,
+     "attendees": [],
+     "organizer": {
+      "email": "alex@example.com",
+      "name": null,
+      "self": true
+     },
+     "recurring": true,
+     "recurrence": null,
+     "recurringEventId": "stand",
+     "htmlLink": null,
+     "etag": "\"e4\"",
+     "updated": null,
+     "status": "confirmed",
+     "eventType": "default",
+     "canEdit": true,
+     "readOnlyReason": null,
+     "area": "immo",
+     "jeff": null,
+     "project": null
+    },
+    {
+     "key": "primary/review01",
+     "id": "review01",
+     "calendarId": "primary",
+     "title": "Produkt-Review",
+     "start": 1797325200000,
+     "end": 1797330600000,
+     "allDay": false,
+     "location": "Büro",
+     "description": null,
+     "meetLink": null,
+     "attendees": [],
+     "organizer": {
+      "email": "alex@example.com",
+      "name": null,
+      "self": true
+     },
+     "recurring": false,
+     "recurrence": null,
+     "recurringEventId": null,
+     "htmlLink": null,
+     "etag": "\"e5\"",
+     "updated": null,
+     "status": "confirmed",
+     "eventType": "default",
+     "canEdit": true,
+     "readOnlyReason": null,
+     "area": "immo",
+     "jeff": null,
+     "project": null
+    },
+    {
+     "key": "primary/focus01",
+     "id": "focus01",
+     "calendarId": "primary",
+     "title": "Fokusblock",
+     "start": 1797253200000,
+     "end": 1797258600000,
+     "allDay": false,
+     "location": null,
+     "description": null,
+     "meetLink": null,
+     "attendees": [],
+     "organizer": {
+      "email": "alex@example.com",
+      "name": null,
+      "self": true
+     },
+     "recurring": false,
+     "recurrence": null,
+     "recurringEventId": null,
+     "htmlLink": null,
+     "etag": "\"e6\"",
+     "updated": null,
+     "status": "confirmed",
+     "eventType": "default",
+     "canEdit": true,
+     "readOnlyReason": null,
+     "area": "archisell",
+     "jeff": {
+      "area": "archisell",
+      "kind": "project",
+      "ref": null
+     },
+     "project": null
+    },
+    {
+     "key": "primary/work01",
+     "id": "work01",
+     "calendarId": "primary",
+     "title": "Workshop",
+     "start": 1797426000000,
+     "end": 1797436800000,
+     "allDay": false,
+     "location": null,
+     "description": null,
+     "meetLink": null,
+     "attendees": [],
+     "organizer": {
+      "email": "alex@example.com",
+      "name": null,
+      "self": true
+     },
+     "recurring": false,
+     "recurrence": null,
+     "recurringEventId": null,
+     "htmlLink": null,
+     "etag": "\"e7\"",
+     "updated": null,
+     "status": "confirmed",
+     "eventType": "default",
+     "canEdit": true,
+     "readOnlyReason": null,
+     "area": "immo",
+     "jeff": null,
+     "project": null
+    },
+    {
+     "key": "primary/doc01",
+     "id": "doc01",
+     "calendarId": "primary",
+     "title": "Zahnarzt",
+     "start": 1797520500000,
+     "end": 1797523200000,
+     "allDay": false,
+     "location": null,
+     "description": null,
+     "meetLink": null,
+     "attendees": [],
+     "organizer": {
+      "email": "alex@example.com",
+      "name": null,
+      "self": true
+     },
+     "recurring": false,
+     "recurrence": null,
+     "recurringEventId": null,
+     "htmlLink": null,
+     "etag": "\"e8\"",
+     "updated": null,
+     "status": "confirmed",
+     "eventType": "default",
+     "canEdit": true,
+     "readOnlyReason": null,
+     "area": null,
+     "jeff": null,
+     "project": null
+    }
+   ],
+   "routines": [
+    {
+     "key": "default/brief@1797229800000",
+     "routineKey": "default/brief",
+     "profile": "default",
+     "id": "brief",
+     "name": "Daily Brief",
+     "at": 1797229800000,
+     "kind": "next",
+     "status": "scheduled",
+     "dense": false
+    },
+    {
+     "key": "default/brief@1797316200000",
+     "routineKey": "default/brief",
+     "profile": "default",
+     "id": "brief",
+     "name": "Daily Brief",
+     "at": 1797316200000,
+     "kind": "next",
+     "status": "scheduled",
+     "dense": false
+    },
+    {
+     "key": "default/brief@1797402600000",
+     "routineKey": "default/brief",
+     "profile": "default",
+     "id": "brief",
+     "name": "Daily Brief",
+     "at": 1797402600000,
+     "kind": "next",
+     "status": "scheduled",
+     "dense": false
+    },
+    {
+     "key": "default/brief@1797489000000",
+     "routineKey": "default/brief",
+     "profile": "default",
+     "id": "brief",
+     "name": "Daily Brief",
+     "at": 1797489000000,
+     "kind": "next",
+     "status": "scheduled",
+     "dense": false
+    },
+    {
+     "key": "default/brief@1797575400000",
+     "routineKey": "default/brief",
+     "profile": "default",
+     "id": "brief",
+     "name": "Daily Brief",
+     "at": 1797575400000,
+     "kind": "next",
+     "status": "scheduled",
+     "dense": false
+    }
+   ],
+   "routineJobs": [
+    {
+     "key": "default/brief",
+     "profile": "default",
+     "id": "brief",
+     "name": "Daily Brief",
+     "enabled": true,
+     "state": "ok",
+     "schedule": {
+      "kind": "cron",
+      "expr": "30 7 * * 1-5"
+     },
+     "scheduleDisplay": "30 7 * * 1-5",
+     "nextRun": null,
+     "lastRun": null,
+     "lastStatus": "ok",
+     "lastError": null,
+     "failures": 0,
+     "kind": "agent"
+    }
+   ],
+   "calendarErrors": [],
+   "googleError": null,
+   "routinesError": null,
+   "proposals": [
+    {
+     "id": "abc123",
+     "agent": "Jeff",
+     "calendarId": "primary",
+     "input": {
+      "title": "Steuer vorbereiten",
+      "start": 1797508800000,
+      "end": 1797512400000
+     },
+     "reason": "Frist am Freitag",
+     "createdAt": 1,
+     "status": "pending"
+    }
+   ],
+   "fetchedAt": 1797594860299,
+   "serverTime": 1797594860299
   }
  },
  "rpc": {

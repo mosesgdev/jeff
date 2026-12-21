@@ -1,3 +1,4 @@
+@import "./kalender.css";
 /* Bereich (area page), context column, session view with terminal and browser panes. Mockup v16. */
 .rd .rd-hero {
   display: flex;
@@ -847,372 +848,7 @@ body.shell-mac .rd .rd-ses-h :is(button, a, input) {
   color: var(--blue, var(--ink));
 }
 
-/* ---------- Kalender (views/Kalender.tsx) ---------- */
-.rd .kal {
-  display: flex;
-  flex-direction: column;
-  flex: 1;
-  min-width: 0;
-  min-height: 0;
-  /* one compact head line, so the grid gets the height; the cards keep the window's 12px gaps */
-  padding: var(--s3) 0 0;
-  gap: 10px;
-}
-.rd .kal-h {
-  padding: 0 8px 0 24px;
-}
-.rd .kal-nav {
-  display: flex;
-  align-items: center;
-  gap: 2px;
-  --hit-x: -1px;
-}
-.rd .kal-err {
-  font-size: var(--t-meta);
-  color: var(--red, #c2410c);
-  padding: 4px 8px;
-  border-radius: var(--r-ctl);
-}
-.rd .kal-b {
-  display: flex;
-  gap: var(--inset-win);
-  flex: 1;
-  min-height: 0;
-}
-.rd .kal-main {
-  flex: 1;
-  min-width: 0;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-  border-radius: 20px;
-  background: var(--float);
-  box-shadow: var(--float-shadow);
-  overflow: hidden;
-  transition: opacity var(--d1);
-}
-.rd .kal-main.loading {
-  opacity: 0.6;
-}
-.rd .kal-insp {
-  flex-basis: 280px;
-  width: 280px;
-  flex-shrink: 0;
-}
-/* nothing today and nothing coming: the agenda is a one-liner, so the column narrows */
-.rd .kal-insp.slim {
-  flex-basis: 220px;
-  width: 220px;
-}
-.rd .kal-next {
-  padding: 10px 6px 2px;
-}
-@media (max-width: 1100px) {
-  .rd .kal-insp {
-    display: none;
-  }
-}
-.rd .kal-dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 3px;
-  flex: none;
-}
-
-/* time grid (day and week) */
-.rd .kal-tg {
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
-  flex: 1;
-}
-.rd .kal-tg-head,
-.rd .kal-tg-all,
-.rd .kal-tg-body {
-  display: grid;
-}
-.rd .kal-tg-head {
-  border-bottom: 1px solid var(--hair);
-  padding: 8px 0 6px;
-}
-.rd .kal-dh {
-  display: flex;
-  align-items: baseline;
-  justify-content: center;
-  gap: 6px;
-  padding: 4px;
-  border-radius: var(--r-ctl);
-  color: var(--ink3);
-  font-size: var(--t-meta);
-}
-.rd .kal-dh b {
-  font-size: 15px;
-  font-weight: 600;
-  color: var(--ink);
-  font-variant-numeric: tabular-nums;
-}
-.rd .kal-dh:hover {
-  background: var(--hover);
-}
-.rd .kal-dh.today b {
-  color: #fff;
-  background: var(--blue);
-  border-radius: 999px;
-  padding: 0 7px;
-}
-.rd .kal-tg-all {
-  border-bottom: 1px solid var(--hair);
-  padding: 4px 0;
-  max-height: 96px;
-  overflow-y: auto;
-}
-.rd .kal-tg-all > div {
-  padding: 0 2px;
-}
-.rd .kal-gut {
-  font-size: 10.5px;
-  color: var(--ink3);
-  font-family: var(--f-mono);
-  position: relative;
-  text-align: right;
-  padding-right: 8px;
-  align-self: center;
-}
-.rd .kal-tg-body .kal-gut {
-  align-self: stretch;
-}
-.rd .kal-tg-body .kal-gut span {
-  position: absolute;
-  right: 8px;
-  transform: translateY(-50%);
-}
-.rd .kal-tg-body .kal-gut span.first {
-  transform: translateY(2px);
-}
-.rd .kal-tg-scroll {
-  flex: 1;
-  min-height: 0;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-}
-.rd .kal-col {
-  position: relative;
-  border-left: 1px solid var(--hair);
-  background-image: repeating-linear-gradient(to bottom, transparent 0, transparent calc(var(--hour, 44px) - 1px), var(--hair) calc(var(--hour, 44px) - 1px), var(--hair) var(--hour, 44px));
-}
-.rd .kal-col.today {
-  background-color: color-mix(in srgb, var(--blue) 4%, transparent);
-}
-.rd .kal-chip,
-.rd .kal-ev,
-.rd .kal-mo-e {
-  --c: var(--blue);
-  text-align: left;
-  border-radius: 6px;
-  background: color-mix(in srgb, var(--c) 16%, var(--float));
-  color: var(--ink);
-  font-size: 11.5px;
-  line-height: 1.3;
-  box-shadow: inset 2px 0 0 var(--c);
-  transition: background-color var(--d1);
-}
-.rd .kal-chip {
-  display: flex;
-  padding: 2px 6px;
-  min-width: 0;
-}
-.rd .kal-ev {
-  position: absolute;
-  display: flex;
-  flex-direction: column;
-  padding: 3px 6px;
-  overflow: hidden;
-}
-.rd .kal-ev.short {
-  flex-direction: row;
-  gap: 6px;
-  align-items: center;
-  padding-block: 1px;
-}
-.rd .kal-ev-t {
-  font-weight: 500;
-  flex: 0 1 auto;
-}
-/* a short event: the time yields first, so the title keeps its letters ("Erdmann x Makeautomation") */
-.rd .kal-ev.short .kal-ev-m {
-  flex: 0 100 auto;
-  min-width: 0;
-  overflow: hidden;
-  white-space: nowrap;
-}
-.rd .kal-insp .kal-when {
-  min-width: 84px;
-}
-.rd .kal-ev-m {
-  font-size: 10.5px;
-  color: var(--ink2);
-}
-.rd .kal-ev.past {
-  opacity: 0.6;
-}
-.rd :is(.kal-chip, .kal-ev, .kal-mo-e):hover {
-  background: color-mix(in srgb, var(--c) 26%, var(--float));
-}
-.rd :is(.kal-chip, .kal-ev, .kal-mo-e).on {
-  background: var(--c);
-  color: #fff;
-  opacity: 1;
-}
-.rd :is(.kal-ev, .kal-mo-e).on .kal-ev-m,
-.rd .kal-mo-e.on .rd-mono {
-  color: rgba(255, 255, 255, 0.85);
-}
-.rd .kal-now {
-  position: absolute;
-  left: 0;
-  right: 0;
-  height: 2px;
-  background: var(--red, #e5484d);
-  z-index: 2;
-  pointer-events: none;
-}
-.rd .kal-now::before {
-  content: "";
-  position: absolute;
-  left: -4px;
-  top: -3px;
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: inherit;
-}
-
-/* month */
-.rd .kal-mo {
-  display: grid;
-  grid-template-columns: repeat(7, minmax(0, 1fr));
-  grid-template-rows: auto repeat(6, minmax(0, 1fr));
-  flex: 1;
-  min-height: 0;
-}
-.rd .kal-mo-w {
-  font-size: var(--t-meta);
-  color: var(--ink3);
-  padding: 8px 10px 6px;
-  border-bottom: 1px solid var(--hair);
-}
-.rd .kal-mo-d {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  padding: 4px;
-  min-width: 0;
-  min-height: 0;
-  overflow: hidden;
-  border-bottom: 1px solid var(--hair);
-  border-left: 1px solid var(--hair);
-}
-.rd .kal-mo-d:nth-child(7n + 1) {
-  border-left: none;
-}
-.rd .kal-mo-d.out {
-  background: var(--soft);
-}
-.rd .kal-mo-d.out .kal-mo-n {
-  color: var(--ink3);
-}
-.rd .kal-mo-n {
-  align-self: flex-start;
-  font-size: 12px;
-  font-weight: 500;
-  font-variant-numeric: tabular-nums;
-  padding: 1px 6px;
-  border-radius: 999px;
-}
-.rd .kal-mo-n:hover {
-  background: var(--hover);
-}
-.rd .kal-mo-d.today .kal-mo-n {
-  background: var(--blue);
-  color: #fff;
-}
-.rd .kal-mo-e {
-  display: flex;
-  gap: 5px;
-  padding: 1px 6px;
-  min-width: 0;
-  background: transparent;
-  box-shadow: none;
-}
-.rd .kal-mo-e.all {
-  background: color-mix(in srgb, var(--c) 16%, var(--float));
-  box-shadow: inset 2px 0 0 var(--c);
-}
-.rd .kal-mo-e .rd-mono {
-  color: var(--ink3);
-  font-size: 10.5px;
-}
-.rd .kal-mo-more {
-  align-self: flex-start;
-  font-size: 11px;
-  color: var(--ink3);
-  padding: 0 6px;
-}
-
-/* inspector */
-.rd .kal-i {
-  gap: 8px;
-}
-.rd .kal-i-h {
-  display: flex;
-  align-items: flex-start;
-  gap: 8px;
-}
-.rd .kal-i-h .rd-h2 {
-  font-size: 16px;
-  overflow-wrap: anywhere;
-}
-.rd .kal-i-w {
-  font-size: var(--t-meta);
-  color: var(--ink2);
-  padding: 0 6px;
-}
-.rd .kal-i-acts {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  padding: 4px 6px;
-}
-.rd .kal-i-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: var(--t-meta);
-  color: var(--ink2);
-  padding: 2px 6px;
-  min-width: 0;
-}
-.rd .kal-i-sec {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  padding-top: 8px;
-  border-top: 1px solid var(--hair);
-}
-.rd .kal-i-sec > .rd-lbl {
-  padding: 0 6px 2px;
-}
-.rd .kal-i-desc {
-  font-size: var(--t-meta);
-  color: var(--ink2);
-  padding: 8px 6px 0;
-  overflow-wrap: anywhere;
-  line-height: 1.5;
-}
-.rd .kal-no {
-  color: var(--ink3);
-  text-decoration: line-through;
-}
+/* Kalender and the grid Planen shares: kalender.css */
 .rd .rd-side.reading {
   align-items: stretch;
   overflow-x: hidden;
@@ -4239,7 +3875,7 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
   left: 4px;
   right: 4px;
   border: 1px dashed color-mix(in srgb, var(--ink3) 35%, transparent);
-  border-radius: 6px;
+  border-radius: 10px;
   display: flex;
   align-items: flex-start;
   justify-content: flex-end;
@@ -4250,56 +3886,63 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
   font-size: 10.5px;
   color: var(--ink3);
 }
+/* Life OS look (kalender.css): other people's events are hollow and quiet, Jeff's focus blocks are the solid cards
+   with their Bereich's dot; colour stays on the dot (DESIGN.md "Farbe nur für Status und Bereichspunkt"). */
 .rd .kal-ev.plan-their {
-  --c: var(--ink3);
-  background: var(--float);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 14%, transparent);
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--cal-line-strong);
   color: var(--ink2);
   cursor: default;
 }
+.rd .kal-ev.plan-their:hover {
+  background: transparent;
+}
 .rd .kal-chip.plan-their {
-  background: color-mix(in srgb, var(--ink) 5%, var(--float));
-  box-shadow: inset 0 0 0 1px var(--hair);
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--cal-line-strong);
   color: var(--ink2);
 }
 .rd .kal-ev.plan-blk {
-  background: color-mix(in srgb, var(--c) 30%, var(--float));
-  box-shadow: inset 3px 0 0 var(--c);
   cursor: grab;
   touch-action: none;
   user-select: none;
 }
-.rd .kal-ev.plan-blk:hover {
-  background: color-mix(in srgb, var(--c) 40%, var(--float));
+.rd .kal-ev.plan-blk .kal-ev-t {
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+  min-width: 0;
 }
-.rd .kal-ev.plan-blk.on {
+.rd .kal-ev.plan-blk .kal-ev-t::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-radius: 2px;
   background: var(--c);
-  color: #fff;
-}
-.rd .kal-ev.plan-blk.on .kal-ev-m {
-  color: rgba(255, 255, 255, 0.85);
+  flex: none;
+  translate: 0 -1px;
 }
 .rd .kal-ev.plan-blk.drag {
   cursor: grabbing;
   z-index: 2;
-  box-shadow: inset 3px 0 0 var(--c), var(--float-shadow);
+  box-shadow: var(--cal-ring), var(--float-shadow);
 }
 .rd .kal-ev.plan-blk.pending {
   opacity: 0.6;
   cursor: progress;
 }
 .rd .kal-ev.plan-blk:focus-visible {
-  outline: 2px solid var(--blue);
-  outline-offset: 1px;
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+.rd .kal .plan-open {
+  border-right: 1px solid var(--cal-line);
 }
 .rd .plan-bell {
   position: absolute;
   top: 4px;
   right: 6px;
   color: var(--ink2);
-}
-.rd .plan-blk.on .plan-bell {
-  color: rgba(255, 255, 255, 0.85);
 }
 .rd .plan-edge {
   position: absolute;

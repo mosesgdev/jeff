@@ -63,9 +63,9 @@ Three planes, always in this order of attention:
 | :--- | :--- | :--- |
 | **Ground** | `--ground` (tinted per Bereich) | The whole window, edge to edge. Wallpaper lives here and is never boxed in. |
 | **Rail** | `--float` pills, `--railink` | Navigation, floating on the ground in two pills: toggle, Jeff, Eingang and Bereiche in the top one; modules and the user menu in the bottom one. Nothing in the rail floats without a surface. No rail panel. |
-| **Stage** | `--sheet` | ONE lifted sheet per view (radius 20, `--float-shadow`): `--float` on a plain ground, frosted `--frost` (`--gop`, `--fblur`) over a background, whose wallpaper stays sharp around it. The Eingang and the Kalender have no sheet: their cards are the surfaces, their headings sit on the ground (with a soft halo of the stage colour over a wallpaper). |
+| **Stage** | `--sheet` | ONE lifted sheet per view (radius 20, `--float-shadow`): `--float` on a plain ground, frosted `--frost` (`--gop`, `--fblur`) over a background, whose wallpaper stays sharp around it. The Eingang has no sheet: its cards are the surfaces, its heading sits on the ground (with a soft halo of the stage colour over a wallpaper). The Kalender (and Planen) is one panel with its head inside, like Life OS (Alex, 21 Dec). |
 
-Floating surfaces on the ground (rail pills, a side card beside a sheet, Eingang and Kalender cards) use
+Floating surfaces on the ground (rail pills, a side card beside a sheet, Eingang cards, the Kalender panel) use
 `--float` (the raised colour at ~85%, see-through) with `--float-shadow`, and blur what is behind them when a
 background is set. The geometry is the same with and without a background; Aussehen only changes colours.
 
@@ -91,7 +91,7 @@ Floating layers (Fokus, Jeff panel, menus, Aussehen) sit above with `--pshadow` 
 | Jeff in the rail | 76px open, 44px collapsed (inside the top pill) |
 | Window layout | 12px insets and gaps round rail, stage and aside. Composer pill radius 24, side cards radius 20. The same in every place, with or without a background. |
 | Eingang | list column 300px, cards column 520–680px (grows with the window), 64px apart, 64px top air (space audit, 20 Dec) |
-| Page head (`.rd-phead`: Jeff, Bereich, Projekt, Kalender) | one line, 36px, title `--t-title`, numbers beside it in `--ink3`, actions right; 24px below the sheet top (12px on the ground for the Kalender). Never a second line or an empty band (space audit, Alex 20 Dec) |
+| Page head (`.rd-phead`: Jeff, Bereich, Projekt, Kalender) | one line, 36px, title `--t-title`, numbers beside it in `--ink3`, actions right; 24px below the sheet top. The Kalender's head is the first band of its panel (52px). Never a second line or an empty band (space audit, Alex 20 Dec) |
 | Fokus card | 820px, radius 20 |
 | Reading width (threads, sessions) | max 560px; bubbles max 78% |
 | Floating side panel | 380px |
@@ -589,18 +589,26 @@ surfaces built from the component set, not the predecessor's pages with new colo
 The current `legacy.css` / `restyle.css` mapping is a bridge so the old pages read as one app. It is
 to be retired page by page as each module is rebuilt; do not add new rules to it.
 
-**Calendar.** Neutral event cards with a 7px source dot, no coloured fills or left bars. Routines
-dashed. Now-line red with a tabular time pill.
+**Kalender (Life OS look, Alex 21 Dec; `views/kalender.css`).** One panel: the head (title, ‹ Heute ›, the range;
+right Tag/Woche/Monat as a segment, Planen, "+ Termin" in ink), a chip row (calendars and Routinen as 26px chips with a
+7px square, the sync dot, project filter, Raster/Liste), then the grid and a 308px side column split by 6% ink hairlines.
+The grid: 24 hours at 72px, hours in mono 11 ink3 right in a 56px gutter, today's column faintly inset, the day number
+of today in ink on white text (never blue), the now line red with its time in the gutter. Events are neutral cards
+(`--raise`, 1px ring, radius 10) with a 7px square in the Bereich colour, title 500, time in mono ink3; no coloured
+fills, no side bars; chosen = 1.5px ink outline. Routines are dashed rows with a grey square (a failed run: the
+`--st-err` square). Jeff's suggestions and a new event's draft sit in the warm tint (`--tint`, dashed `--tint-line`).
+Side column: the mini month (today in ink, the shown week as an inset band) over the inspector (46px head, a 38px icon
+tile, rows with 15px icons, Teilnehmer with initials, the actions in a foot). Badges are neutral pills; a routine's
+state is a status dot (`--st-done` / `--st-err`) with its word. The guest confirmation is a bar over the panel's foot.
 
-**Planen (Kalender in Time-Blocking mode).** Three columns on the ground like the Kalender: the open work (264px side
-card, rows with a 8px Bereich dot or the blue "Braucht dich" dot, the planned length right in mono), the grid card,
-the 280px side card. In the grid the two kinds of time must never look alike: other people's events are outlined
-and neutral (`--float` with a 14% ink ring, ink2 text), Jeff's focus blocks are filled with their Bereich's colour
-(30% tint, 3px inset bar, white text on the full colour when chosen) and carry a small bell when they remind.
-Free time is a dashed outline with "frei · 1 h 30" top right in mono; the hours outside the working day are a
-faint 135° hatch. Drop target: a blue 1.5px outline with the start time. A block being written is at 60% with
-"wird angelegt …"; a dragged one lifts (`--float-shadow`). The lower edge's grip shows on hover. The planned time
-per Bereich is a 4px bar per Bereich in its colour. The "Planen" button is blue while the mode is on.
+**Planen (Kalender in Time-Blocking mode).** The same panel and grid look: the open work as a 264px column, the grid,
+the 308px column, split by hairlines. The two kinds of time must never look alike: other people's events are hollow
+(1px 16% ink outline, ink2 text, no fill); Jeff's focus blocks are the solid neutral cards with their Bereich's 7px
+square and carry a small bell when they remind. Free time is a dashed outline with "frei · 1 h 30" top right in mono;
+the hours outside the working day are a faint 135° hatch. Drop target: a blue 1.5px outline with the start time. A
+block being written is at 60% with "wird angelegt …"; a dragged one lifts (`--float-shadow`). The lower edge's grip
+shows on hover. The planned time per Bereich is a 4px bar per Bereich in its colour. The "Planen" button is blue while
+the mode is on.
 
 **Empty, loading, error.** Empty states are one sentence in ink2, centred in the column, with at most
 one action. Loading uses the still Jeff or a quiet skeleton of the real layout, never a spinner in the

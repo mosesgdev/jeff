@@ -180,6 +180,11 @@ SCHEMAS = {
         "description": "Alex' calendar events (all calendars Jeff shows), from `from` (default now) for `days` days (default 1, max 31). Read-only.",
         "parameters": {"type": "object", "properties": {"from": {"type": "string", "description": "ISO date or time, e.g. 2026-12-21"}, "days": {"type": "integer"}}},
     },
+    "jeff_calendar_propose": {
+        "name": "jeff_calendar_propose",
+        "description": "Suggest an event for Alex' calendar. Nothing is written: the suggestion shows in Jeff's Kalender as a dashed card with Annehmen/Ablehnen, and only Alex' click creates it in Google (no guests, no invitation, no Meet unless meet=true). Use it when Alex asks you to put something in his calendar.",
+        "parameters": {"type": "object", "properties": {"title": {"type": "string"}, "start": {"type": "string", "description": "ISO time with offset, e.g. 2026-12-22T14:00:00+01:00 (or a date for all_day)"}, "end": {"type": "string", "description": "ISO time with offset; default start + 1 h"}, "all_day": {"type": "boolean"}, "location": {"type": "string"}, "description": {"type": "string"}, "meet": {"type": "boolean"}, "reason": {"type": "string", "description": "one line why, shown on the card"}}, "required": ["title", "start"]},
+    },
     "jeff_reminders": {
         "name": "jeff_reminders",
         "description": "Reminders Alex set on WhatsApp or Buzz messages (they come back into the Eingang when due).",
@@ -354,6 +359,11 @@ def jeff_calendar(args: dict, **kwargs) -> str:
     return _out(_call("GET", "/api/agent/calendar?" + urllib.parse.urlencode(q), timeout=60))
 
 
+def jeff_calendar_propose(args: dict, **kwargs) -> str:
+    body = {k: args[k] for k in ("title", "start", "end", "all_day", "location", "description", "meet", "reason") if args.get(k) not in (None, "")}
+    return _out(_call("POST", "/api/agent/calendar/propose", body, timeout=60))
+
+
 def jeff_reminders(args: dict, **kwargs) -> str:
     return _out(_call("GET", "/api/agent/reminders", timeout=30))
 
@@ -390,6 +400,7 @@ HANDLERS = {
     "jeff_session_update": jeff_session_update,
     "jeff_session_action": jeff_session_action,
     "jeff_calendar": jeff_calendar,
+    "jeff_calendar_propose": jeff_calendar_propose,
     "jeff_reminders": jeff_reminders,
     "jeff_reminder_set": jeff_reminder_set,
     "jeff_whatsapp_chats": jeff_whatsapp_chats,

@@ -8,6 +8,7 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import type { IncomingMessage } from "node:http";
 import { config, dataPath } from "../core/config.ts";
 import { HttpError, need, route } from "../core/http.ts";
+import { propose as proposeEvent } from "../calendar/index.ts";
 import { calendarRange } from "../context/index.ts";
 import { allProjects, createProject, projectsOf, setClosed, type Project } from "../projects/index.ts";
 import { reminderList, setReminder } from "../reminders/index.ts";
@@ -262,6 +263,18 @@ export function agentRoutes() {
     const events = c.events.map((e) => ({ title: e.title, start: e.start, end: e.end, allDay: e.allDay, where: e.where, link: e.link, area: e.area, organizer: e.organizer, attendees: e.attendees.map((a) => a.name || a.email).slice(0, 12) }));
     const first = events.slice(0, 4).map((e) => `${e.allDay ? "ganztägig" : new Date(e.start).toLocaleTimeString("de-DE", { timeZone: "Europe/Berlin", hour: "2-digit", minute: "2-digit" })} ${e.title}`);
     return { events, error: c.error, say: events.length ? `${events.length} Termine: ${first.join("; ")}${events.length > 4 ? " …" : ""}.` : "Keine Termine in dem Zeitraum." };
+  });
+
+  /** A suggested event: shown in the Kalender with Annehmen/Ablehnen; only Alex' click writes it to Google. */
+  r("POST", "/api/agent/calendar/propose", async (req) => {
+    const b = await req.body();
+    const start = Date.parse(String(b?.start ?? ""));
+    if (!Number.isFinite(start)) throw new HttpError(400, "start fehlt (ISO-Zeit).");
+    const allDay = b.all_day === true;
+    const end = b.end ? Date.parse(String(b.end)) : start + (allDay ? 864e5 : 3_600_000);
+    const input = { title: String(need(b.title, "title")).slice(0, 300), start, end, allDay, ...(b.location ? { location: String(b.location) } : {}), ...(b.description ? { description: String(b.description) } : {}), ...(b.meet === true ? { meet: true } : {}) };
+    const p = await proposeEvent({ agent: config().agent.name || "Jeff", input, reason: String(b.reason ?? "") });
+    return { id: p.id, say: `Vorschlag „${input.title}“ liegt im Kalender; Alex nimmt ihn dort an oder lehnt ab.` };
   });
 
   r("GET", "/api/agent/reminders", () => {
