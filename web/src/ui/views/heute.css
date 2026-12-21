@@ -543,3 +543,82 @@
   flex: 1;
   min-width: 0;
 }
+
+/* Braucht dich: one row per waiting session, the answer right here; the page keeps its one black button */
+.rd .hz-ask {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 12px 14px;
+}
+.rd .hz-ask + .hz-ask::before {
+  content: "";
+  position: absolute;
+  left: 14px;
+  right: 0;
+  top: 0;
+  height: 1px;
+  background: var(--hair);
+}
+.rd .hz-ask-h {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  min-width: 0;
+}
+.rd .hz-ask-k {
+  flex: none;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--st-need);
+}
+.rd .hz-ask-t {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  padding: 0;
+  border: 0;
+  background: none;
+  text-align: left;
+  font: 500 13.5px/20px var(--f-ui);
+  color: var(--ink);
+  cursor: pointer;
+}
+.rd .hz-ask-t:hover {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.rd .hz-ask-s {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--ink2);
+}
+.rd .hz-ask-f {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 4px;
+}
+.rd .hz-ask-m {
+  font-size: 12px;
+  color: var(--ink3);
+}
+/* QuickButtons marks Erlauben as primary; on Heute only Jetzt is black */
+.rd .hz-ask .rd-btn.p {
+  background: var(--field);
+  color: var(--ink);
+  box-shadow: none;
+}
+.rd .hz-ask-r {
+  display: flex;
+  gap: 6px;
+  margin-top: 6px;
+}
+.rd .hz-ask-r .rd-nin {
+  flex: 1;
+  min-width: 0;
+}

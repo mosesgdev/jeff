@@ -361,6 +361,9 @@ session (the orchestrator) starts a T3 run (the worker) with the plugin tool `je
   what is over in one line, events, focus blocks, 15 min after each focus block and 1 h before the end kept free.
   A Bereich with "Fokuszeit täglich schützen" (Bereich settings, `focus` in data/areas.json) and no focus block today
   gets a free hour offered; "Schützen" writes it into Google through server/plan.
+- Braucht dich (step 4): only sessions waiting for Alex (a question or an approval), at most three, answered on the
+  page with QuickAnswer (offered choices, Erlauben / Ablehnen, a reply), the longest waiting first, the rest as one
+  line to the Eingang. Hidden when nothing waits. A count of blocked sessions waits for a real `blocked_by`.
 
 ## What was left behind
 

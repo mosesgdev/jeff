@@ -7,6 +7,9 @@
 // Step 3: Jetzt (Alex's own step for the most binding Zusage, fitting the free stretch he is in, one black button,
 // Später brings the next, Sprechen starts GPT Live on Jeff's page) and the day line from now (events, focus blocks,
 // buffers; a side project without focus time today gets a free hour offered, written into Google only on a click).
+// Step 4: Braucht dich, only sessions that wait for Alex's decision (a question or an approval), answered right here
+// (QuickAnswer: the offered choices as buttons, Erlauben/Ablehnen, a reply), the longest waiting first. "X Sessions
+// warten darauf" only once a session names what blocks it (none does yet; a sub-session proves nothing). Hidden at 0.
 import { useEffect, useMemo, useState } from "react";
 import { get } from "../../lib/api.ts";
 import { addDays, dayStart, span, useCalendarRange } from "../../lib/calendar.ts";
@@ -18,6 +21,7 @@ import { busyNow, capacity, capacityLine, DELIVER_MAX, buffers, firstNames, focu
 import { addBlock, usePlan } from "../../lib/plan.ts";
 import { setZusage, useZusagen, type Brief, type Zusage } from "../../lib/zusagen.ts";
 import { cx, Icon } from "../ui.tsx";
+import { QuickButtons, QuickReply, useQuickAnswer } from "./QuickAnswer.tsx";
 import { info } from "../eingang/store.ts";
 
 const MAX = 5;
@@ -38,7 +42,60 @@ function Check({ id, label }: { id: string; label: string }) {
   return <button type="button" className="hz-check" aria-label={`Erledigt: ${label}`} data-tip="Erledigt" onClick={() => setZusage(id, { status: "erledigt" }).catch(fail)} />;
 }
 
-function MeetingCard({ b, now }: { b: Brief; now: number }) {
+/** One session that waits for Alex: its question in one sentence, the answer right here. */
+function Ask({ s, areas, agent, onSession }: { s: Session; areas: AreaLook[]; agent: string; onSession?: (id: string) => void }) {
+  const q = useQuickAnswer(s);
+  const area = areas.find((a) => a.id === s.area);
+  const text = (s.preview ?? "").replace(/^Freigabe:\s*/, "").split(/(?<=[.?!])\s/)[0] || "Wartet auf deine Antwort.";
+  return (
+    <div className="hz-ask">
+      <div className="hz-ask-h">
+        <span className="hz-ask-k">{q.approval ? "Freigabe" : "Frage"}</span>
+        <button type="button" className="hz-ask-t" onClick={() => onSession?.(s.id)} title="Session öffnen">
+          {s.title}
+        </button>
+      </div>
+      <p className="hz-ask-s">{text}</p>
+      <div className="hz-ask-f">
+        <span className="hz-ask-m">
+          {area?.name ?? "Ohne Bereich"}
+          {" · wartet seit "}
+          {hm(s.stateAt ?? s.updatedAt)}
+        </span>
+        <span className="rd-sp" />
+        <QuickButtons q={q} s={s} />
+      </div>
+      <QuickReply q={q} agent={agent} className="hz-ask-r" />
+    </div>
+  );
+}
+
+const ASK_MAX = 3;
+/** Braucht dich: what waits for Alex's decision. Nothing waiting: nothing shown. */
+function BrauchtDich({ sessions, areas, agent, onSession, onAll }: { sessions: Session[]; areas: AreaLook[]; agent: string; onSession?: (id: string) => void; onAll?: () => void }) {
+  const waiting = sessions.filter((s) => s.state === "waiting" && !s.archived && !s.side).sort((a, b) => (a.stateAt ?? a.updatedAt) - (b.stateAt ?? b.updatedAt));
+  if (!waiting.length) return null;
+  const more = waiting.length - ASK_MAX;
+  return (
+    <section className="hz-sec" aria-label="Braucht dich">
+      <div className="hz-sh">
+        <h2>Braucht dich</h2>
+      </div>
+      <div className="hz-list hz-asks">
+        {waiting.slice(0, ASK_MAX).map((s) => (
+          <Ask key={s.id} s={s} areas={areas} agent={agent} onSession={onSession} />
+        ))}
+        {more > 0 && (
+          <button type="button" className="hz-more" onClick={onAll}>
+            {more} weitere im Eingang
+          </button>
+        )}
+      </div>
+    </section>
+  );
+}
+
+function MeetingCard({ b, now, fits }: { b: Brief; now: number; fits: Set<string> }) {
   const min = Math.round((b.meeting.start - now) / 60_000);
   const when = min > 0 ? `In ${min} Min` : min === 0 ? "Jetzt" : `Seit ${-min} Min`;
   return (
@@ -67,7 +124,7 @@ function MeetingCard({ b, now }: { b: Brief; now: number }) {
                 {" · "}
                 {i.source}
               </span>
-              <span className="hz-mt-say">Sagen: {i.say}</span>
+              <span className="hz-mt-say">Sagen: {i.overdue && fits.has(i.id) ? "Kommt heute." : i.say}</span>
             </div>
           </div>
         ))}
@@ -399,7 +456,7 @@ function Tagesstrahl({ now, items, end, work, areas, side, stepNow }: { now: num
   );
 }
 
-export function HeutePage({ areas = [], onWhatsApp, onSession, onSpeak }: { areas?: AreaLook[]; onWhatsApp?: (chat: string, text: string) => void; onSession?: (id: string) => void; onSpeak?: () => void }) {
+export function HeutePage({ areas = [], agent = "Jeff", onWhatsApp, onSession, onSpeak, onEingang }: { areas?: AreaLook[]; agent?: string; onWhatsApp?: (chat: string, text: string) => void; onSession?: (id: string) => void; onSpeak?: () => void; onEingang?: () => void }) {
   const v = useZusagen();
   const [all, setAll] = useState(false);
   const now = v?.now ?? Date.now();
@@ -438,10 +495,11 @@ export function HeutePage({ areas = [], onWhatsApp, onSession, onSpeak }: { area
       </header>
       <div className="hz-body">
         <div className="hz-left">
-          {v?.brief ? <MeetingCard b={v.brief} now={now} /> : v ? <Jetzt open={open} fits={new Set(cap.fits)} now={now} busy={busy} end={end} areas={areas} sessions={sessions} onSession={onSession} onWhatsApp={onWhatsApp} onSpeak={onSpeak} /> : null}
+          {v?.brief ? <MeetingCard b={v.brief} now={now} fits={new Set(cap.fits)} /> : v ? <Jetzt open={open} fits={new Set(cap.fits)} now={now} busy={busy} end={end} areas={areas} sessions={sessions} onSession={onSession} onWhatsApp={onWhatsApp} onSpeak={onSpeak} /> : null}
           {events !== null && <Tagesstrahl now={now} items={items} end={end} work={work} areas={areas} side={side} stepNow={v?.brief ? null : stepNow} />}
         </div>
         <div className="hz-right">
+          <BrauchtDich sessions={sessions} areas={areas} agent={agent} onSession={onSession} onAll={onEingang} />
           {v ? <Liefern open={open} now={now} cap={cap} ready={events !== null} onWhatsApp={onWhatsApp} /> : <p className="hz-empty">Lädt …</p>}
           <section className="hz-sec" aria-label="Weitere Zusagen">
             <div className="hz-sh">

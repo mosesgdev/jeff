@@ -657,7 +657,9 @@ function Frame({ ws }: { ws: JeffConfig }) {
       return (
         <HeutePage
           areas={areas}
+          agent={ws.agent.name}
           onSession={toSession}
+          onEingang={() => setView("eingang")}
           onSpeak={() => {
             // GPT Live runs in the composer on Jeff's page: open it there, it starts once (ui.tsx Composer).
             try {
