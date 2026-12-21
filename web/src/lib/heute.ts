@@ -22,7 +22,8 @@ export type Capacity = {
 export function capacity(now: number, day: number, work: [number, number], busy: Span[], items: { id: string; effort: number }[], buffer = BUFFER): Capacity {
   const end = atHour(day, work[1]);
   const free = freeGaps(day, busy, work, 15 * 60_000).reduce((a, g) => a + Math.max(0, Math.min(g.e, end) - Math.max(g.s, now)), 0);
-  const left = Math.max(0, free - buffer);
+  // in steps of 5 minutes: "1 h 05", not "1 h 7"
+  const left = Math.floor(Math.max(0, free - buffer) / 300_000) * 300_000;
   let used = 0;
   const fits: string[] = [];
   // one that does not fit takes no time: a smaller one after it may still fit

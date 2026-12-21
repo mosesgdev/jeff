@@ -229,7 +229,7 @@ export function HeutePage({ onWhatsApp }: { onWhatsApp?: (chat: string, text: st
         <section className="hz-sec" aria-label="Weitere Zusagen">
           <div className="hz-sh">
             <h2>Weitere Zusagen</h2>
-            {v && <span>{open.length ? `${open.length} offen${late ? `, ${late} überfällig` : ""}` : "nichts offen"}</span>}
+            {v && open.length > 0 && <span>{rest.length ? `${rest.length}` : "keine"} · insgesamt {open.length} offen{late ? `, ${late} überfällig` : ""}</span>}
           </div>
           {v && rest.length > 0 && (
             <div className="hz-list" role="list">

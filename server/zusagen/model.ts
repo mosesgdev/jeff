@@ -36,7 +36,8 @@ export type Zusage = {
 
 export type Store = {
   list: Zusage[];
-  /** Promises already looked at (`<meeting>#<index>`): never imported twice, never back after "verworfen". */
+  /** Promises already looked at (`<meeting>#<words>`, not the index: a summary made again numbers anew): never
+   *  imported twice, never back after "verworfen". */
   seen: string[];
   /** Meetings from this time on are imported (set on the first run: the last 14 days). */
   since: number | null;
@@ -128,6 +129,16 @@ export type SourceMeeting = {
   done: number[];
 };
 
+const words = (s: string) => new Set(s.toLowerCase().replace(/[^\p{L}\p{N}\s]/gu, " ").split(/\s+/).filter((w) => w.length > 2));
+/** The same promise in other words: a summary written again says it slightly differently (and numbers it anew). */
+export function samePromise(a: string, b: string): boolean {
+  const x = words(a), y = words(b);
+  if (!x.size || !y.size) return false;
+  let n = 0;
+  for (const w of x) if (y.has(w)) n++;
+  return n / Math.min(x.size, y.size) >= 0.7;
+}
+
 const said = /\(\s*(im call |im meeting |bereits )?erledigt\s*\)|\bim call erledigt\b/i;
 export const zusageId = (meeting: string, index: number) => `z-${meeting.replace(/[^\w-]/g, "").slice(0, 60)}-${index}`;
 
@@ -141,9 +152,11 @@ export function importFrom(store: Store, meetings: SourceMeeting[], now = Date.n
     const at = Date.parse(m.start);
     if (!Number.isFinite(at) || at < since || at > now) continue;
     for (const z of m.zusagen) {
-      const key = `${m.id}#${z.index}`;
+      const key = `${m.id}#${[...words(z.text)].sort().join(" ").slice(0, 120)}`;
       if (!z.mine || seen.has(key)) continue;
       seen.add(key);
+      // a summary made again numbers its promises anew: one already here from the same meeting is not new
+      if ([...store.list, ...added].some((x) => x.source.meeting === m.id && samePromise(x.text, z.text))) continue;
       const due = parseDue(z.bis, at);
       const doneThere = m.done.includes(z.index) || said.test(z.text);
       const text = z.text.replace(said, "").replace(/\s{2,}/g, " ").trim();
@@ -167,6 +180,22 @@ export function importFrom(store: Store, meetings: SourceMeeting[], now = Date.n
     }
   }
   return { store: { ...store, since, seen: [...seen], list: [...store.list, ...added] }, added };
+}
+
+/** A summary made again numbers its promises anew: each Zusage points at its promise's current number (by its
+ *  words), so a tick here ticks the right one there. Returns how many moved. */
+export function remapIndex(store: Store, meetings: Pick<SourceMeeting, "id" | "zusagen">[]): number {
+  const byId = new Map(meetings.map((m) => [m.id, m]));
+  let n = 0;
+  for (const z of store.list) {
+    const m = byId.get(z.source.meeting);
+    if (!m) continue;
+    const cur = m.zusagen.find((p) => p.index === z.source.index);
+    if (cur && samePromise(cur.text, z.text)) continue;
+    const hit = m.zusagen.find((p) => samePromise(p.text, z.text));
+    if (hit && hit.index !== z.source.index) ((z.source.index = hit.index), n++);
+  }
+  return n;
 }
 
 /** A promise ticked (or opened again) in the meeting view follows here. Returns the ids that changed. */
@@ -200,10 +229,16 @@ export function setEffort(z: Zusage, effort: Effort, by: ZusageLog["by"], now = 
   z.updatedAt = now;
 }
 
-/** Records from before the estimate get one (no log line: nothing changed for Alex). */
-export function backfill(store: Store): boolean {
+/** Records from before the estimate get one (no log line: nothing changed for Alex). Doubles that came in before
+ *  the check in importFrom (same meeting, same promise in other words) are put aside, the first one stays. */
+export function backfill(store: Store, now = Date.now()): boolean {
   let n = 0;
   for (const z of store.list) if (!EFFORTS.includes(z.effort)) ((z.effort = estimate(z.text)), (z.effortBy = "jeff"), n++);
+  for (const [i, z] of store.list.entries()) {
+    if (z.status !== "offen") continue;
+    const twin = store.list.slice(0, i).find((x) => x.status !== "verworfen" && x.source.meeting === z.source.meeting && samePromise(x.text, z.text));
+    if (twin) (setStatus(z, "verworfen", "jeff", now), (z.log[z.log.length - 1].what = "Verworfen: doppelt (Zusammenfassung neu erstellt)"), n++);
+  }
   return n > 0;
 }
 

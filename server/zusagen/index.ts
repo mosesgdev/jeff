@@ -18,7 +18,7 @@ import { areasForApp } from "../areas/index.ts";
 import { comingMeetings, promiseSources, setPromiseDone } from "../meetings/index.ts";
 import { notifier, registerHolds } from "../notify/index.ts";
 import { sessionList } from "../sessions/index.ts";
-import { backfill, brief, byUrgency, cardTime, EFFORTS, followMeetings, importFrom, isOverdue, noticeTime, setDue, setEffort, setStatus, type Brief, type Effort, type Store, type Zusage, type ZusageStatus } from "./model.ts";
+import { backfill, remapIndex, brief, byUrgency, cardTime, EFFORTS, followMeetings, importFrom, isOverdue, noticeTime, setDue, setEffort, setStatus, type Brief, type Effort, type Store, type Zusage, type ZusageStatus } from "./model.ts";
 
 const file = new JsonFile<Store>("zusagen.json", { list: [], seen: [], since: null, told: {} });
 const changed = () => publish({ t: "zusagen.changed" });
@@ -33,8 +33,8 @@ export function sync(force = false): Promise<void> {
     try {
       const sources = await promiseSources();
       const { store, added } = importFrom(file.value, sources, Date.now(), agent());
+      const filled = backfill(store) || remapIndex(store, sources) > 0;
       const moved = followMeetings(store, sources);
-      const filled = backfill(store);
       if (added.length || moved.length || filled || store.since !== file.value.since) {
         file.update((v) => Object.assign(v, store));
         changed();

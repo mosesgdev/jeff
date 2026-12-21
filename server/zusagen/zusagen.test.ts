@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { backfill, estimate, setEffort, brief, byUrgency, cardTime, followMeetings, forMeeting, importFrom, isOverdue, noticeTime, parseDue, progressOf, sayLine, setDue, setStatus, type SourceMeeting, type Store, type Zusage } from "./model.ts";
+import { backfill, estimate, remapIndex, samePromise, setEffort, brief, byUrgency, cardTime, followMeetings, forMeeting, importFrom, isOverdue, noticeTime, parseDue, progressOf, sayLine, setDue, setStatus, type SourceMeeting, type Store, type Zusage } from "./model.ts";
 
 const at = (y: number, m: number, d: number, h = 10) => new Date(y, m - 1, d, h, 0).getTime();
 const ymd = (t: number | null) => (t === null ? null : new Date(t).toLocaleDateString("sv-SE"));
@@ -130,6 +130,24 @@ test("Alex's own time: Jeff's first estimate from the verb, Alex's correction lo
   const old = { ...empty(), list: [{ ...z, effort: undefined } as unknown as Zusage] };
   assert.equal(backfill(old), true);
   assert.equal(old.list[0].effort, 90);
+});
+
+test("a summary made again does not bring the same promise twice", () => {
+  assert.equal(samePromise("Voice Mode mit echtem Anruf testen („Worum geht es hier?“), sobald wieder am Gerät", "Voice Mode mit einem echten Anruf testen (Frage: Worum geht es hier?)"), true);
+  assert.equal(samePromise("Footer-Text mit Feldern im Chat schicken", "Reviews-Feature freischalten"), false);
+  const now = at(2026, 12, 21);
+  const talk = (zusagen: SourceMeeting["zusagen"]) => meeting({ id: "gs-1", people: [], category: "gespraech", zusagen });
+  const first = importFrom(empty(), [talk([{ index: 0, wer: "Alex", text: "Voice Mode mit echtem Anruf testen", bis: null, mine: true }])], now);
+  const again = importFrom(first.store, [talk([{ index: 0, wer: "Alex", text: "Bat-Datei freigeben", bis: null, mine: true }, { index: 1, wer: "Alex", text: "Voice Mode mit einem echten Anruf testen", bis: null, mine: true }])], now);
+  assert.deepEqual(again.added.map((z) => z.text), ["Bat-Datei freigeben"]);
+  // the old one now points at its new number, so a tick lands on the right promise in the meeting
+  assert.equal(remapIndex(again.store, [{ id: "gs-1", zusagen: [{ index: 0, wer: "Alex", text: "Bat-Datei freigeben", bis: null, mine: true }, { index: 1, wer: "Alex", text: "Voice Mode mit einem echten Anruf testen", bis: null, mine: true }] }]), 1);
+  assert.equal(again.store.list[0].source.index, 1);
+  // doubles from before: the later one is put aside, with a reason
+  const both = { ...empty(), list: [first.store.list[0], { ...first.store.list[0], id: "z-gs-1-1", log: [...first.store.list[0].log], source: { ...first.store.list[0].source, index: 1 }, text: "Voice Mode mit einem echten Anruf testen" }] };
+  assert.equal(backfill(both, now), true);
+  assert.deepEqual(both.list.map((z) => z.status), ["offen", "verworfen"]);
+  assert.match(both.list[1].log.at(-1)!.what, /doppelt/);
 });
 
 test("card and notice windows", () => {
