@@ -499,10 +499,12 @@
   font-family: var(--f-mono);
   font-size: var(--t-micro);
   color: var(--ink3);
-  flex: 0 100 auto;
-  min-width: 0;
-  overflow: hidden;
+  flex: none;
+  margin-left: auto;
   white-space: nowrap;
+}
+.rd .cal-evs span {
+  min-width: 0;
 }
 .rd .cal-evl {
   height: 100%;
@@ -1626,4 +1628,13 @@ textarea.cal-in {
   color: var(--ink);
   font-weight: 500;
   box-shadow: var(--cal-ring);
+}
+/* a short card in a narrow column keeps its title; the time yields */
+.rd .cal-ev {
+  container-type: inline-size;
+}
+@container (max-width: 130px) {
+  .rd .cal-evs em {
+    display: none;
+  }
 }
