@@ -63,7 +63,7 @@ function initial(): State {
   return {
     view, anchor, from: r.from, to: r.to, layout: read(LAYOUT_KEY) === "list" ? "list" : "grid",
     calendars: [], events: [], routines: [], jobs: [], googleError: null, calendarErrors: [], routinesError: null,
-    loading: false, loaded: false, fetchedAt: null, serverTime: 0, hidden, showRoutines: read(ROUTINES_KEY) !== "0", draft: null, proposals: [], busy: [],
+    loading: false, loaded: false, fetchedAt: null, serverTime: 0, hidden, showRoutines: read(ROUTINES_KEY) === "1", draft: null, proposals: [], busy: [],
     project: read(PROJECT_KEY),
   };
 }

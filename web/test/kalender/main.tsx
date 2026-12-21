@@ -7,8 +7,10 @@ import "../../src/ui/shell.css";
 import "../../src/ui/bauteile.css";
 import "../../src/ui/views/views.css";
 import "../../src/ui/scroll.css";
-import { setDeleteWindow } from "../../src/lib/cal/data.ts";
-import { KalenderPage } from "../../src/ui/views/Kalender.tsx";
+// Routines shown (off by default, like in Life OS); set before the store reads it.
+localStorage.setItem("jeff.cal.routines", "1");
+const { setDeleteWindow } = await import("../../src/lib/cal/data.ts");
+const { KalenderPage } = await import("../../src/ui/views/Kalender.tsx");
 
 const q = new URLSearchParams(location.search);
 const W = window as unknown as Record<string, unknown>;
