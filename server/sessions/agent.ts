@@ -13,7 +13,7 @@ import { calendarRange } from "../context/index.ts";
 import { allProjects, createProject, projectsOf, setClosed, type Project } from "../projects/index.ts";
 import { reminderList, setReminder } from "../reminders/index.ts";
 import { agentChats, agentMessages, waChatsNow } from "../whatsapp/index.ts";
-import { kb, onOutboxReport, outboxItem, outboxView, proposeSend } from "../whatsapp/outbox.ts";
+import { ackWord, kb, onOutboxReport, outboxItem, outboxView, proposeSend, sendApproved } from "../whatsapp/outbox.ts";
 import { adoptHermes, archiveSession, byId, closeSession, markRunning, markSeen, moveSession, renameSession, reopenSession, sessionList, setSessionProject, startSession, stopSession } from "./index.ts";
 import { sessionKey, type SessionRecord } from "./types.ts";
 
@@ -338,8 +338,9 @@ export function agentRoutes() {
   });
 
   r("GET", "/api/agent/wa/chats", (req) => agentChats(req.query.get("q") ?? "", Number(req.query.get("limit") ?? 20) || 20));
-  // A send never leaves from here: it becomes a Freigabe card in Jeff's Eingang, and only Alex' click sends it.
-  // The result (message id, type, file name, delivery) comes back into the calling session as a message.
+  // A send needs Alex' release in the session (his words as approval_quote, logged with the message id); without it
+  // the call is refused. `card: true` instead leaves a Freigabe card in the Eingang (optional extra); its result comes
+  // back into the calling session as a message.
   onOutboxReport(async (caller, text) => {
     const { s, h } = byId(caller);
     await h.send(s.native, text, s.area);
@@ -355,6 +356,15 @@ export function agentRoutes() {
     }
     const chat = resolveChat(need(b.chat, "chat"));
     const file = typeof b.file_path === "string" && b.file_path.trim() ? b.file_path.trim() : null;
+    const quote = typeof b.approval_quote === "string" ? b.approval_quote.trim() : "";
+    const text = typeof b.text === "string" ? b.text : "";
+    if (quote) {
+      const it = await sendApproved({ chat, text, file, quoted: typeof b.quoted === "string" ? b.quoted : null, caller, agent: config().agent.name || "Jeff", quote, reason: typeof b.reason === "string" ? b.reason : undefined });
+      const s = it.sent!;
+      return { ...outboxView(it), say: `Gesendet an ${it.chatName}${it.file ? `: „${it.file.name}“` : ""}. Status ${ackWord(s.ack)}.` };
+    }
+    if (b.card !== true)
+      throw new HttpError(428, "Nicht gesendet: Freigabe fehlt. Nenne Alex Empfänger, Text und Dateiname (vorlesbar), warte auf sein Ja in der Session und ruf das Tool dann mit approval_quote (seine Worte wörtlich) auf. Oder card: true für eine Freigabe-Karte in Jeff.");
     const it = await proposeSend({ chat, text: typeof b.text === "string" ? b.text : "", file, quoted: typeof b.quoted === "string" ? b.quoted : null, caller, agent: config().agent.name || "Jeff", reason: typeof b.reason === "string" ? b.reason : undefined });
     const thing = it.file ? `„${it.file.name}“ (${kb(it.file.size)})` : "die Nachricht";
     return { ...outboxView(it), say: `Liegt zur Freigabe in Jeff: ${thing} an ${it.chatName}. Gesendet wird erst, wenn Alex dort auf Senden tippt${caller ? "; das Ergebnis kommt dann hierher" : ""}.` };

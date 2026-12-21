@@ -1,5 +1,5 @@
-// WhatsApp sends from an agent (hermes-plugin/jeff jeff_whatsapp_send): the call only makes a Freigabe card; Alex'
-// click sends it. Against the real WhatsApp service in fake mode (services/whatsapp --fake): no WhatsApp connection,
+// WhatsApp sends from an agent (hermes-plugin/jeff jeff_whatsapp_send): released by Alex' words in the session
+// (approval_quote, logged with the message id), or optionally by a tap on a Freigabe card (card: true). Against the real WhatsApp service in fake mode (services/whatsapp --fake): no WhatsApp connection,
 // every send echoed with delivery acks. A .bat with a caption must arrive as a document under its own name.
 import { execFile, execFileSync, spawn, type ChildProcess } from "node:child_process";
 import { promisify } from "node:util";
@@ -99,9 +99,49 @@ const lastFromMe = async (chat: string) => {
   return ((await r.json()) as any).messages.filter((m: any) => m.fromMe).pop();
 };
 
-test("the agent's send is only a card: nothing goes out before Alex' click", async () => {
+const audit = () => {
+  try {
+    return readFileSync(dataPath("wa-send-audit.jsonl"), "utf8").trim().split("\n").filter(Boolean).map((l) => JSON.parse(l));
+  } catch {
+    return [];
+  }
+};
+
+test("without Alex' release in the session nothing is sent (428) and no card appears", async () => {
   const before = (await lastFromMe(BEN))?.id;
-  const r = await call("POST", "/api/agent/wa/send", { caller: "orch", chat: BEN, text: "Hier das Update für CannGo", file_path: bat });
+  const r = await call("POST", "/api/agent/wa/send", { caller: "orch", chat: BEN, text: "Hier das Update", file_path: bat });
+  assert.equal(r.status, 428);
+  assert.match(r.body.error, /Freigabe fehlt.*approval_quote/s);
+  assert.equal((await call("POST", "/api/agent/wa/send", { caller: "orch", chat: BEN, text: "x", approval_quote: " " })).status, 428);
+  assert.equal((await lastFromMe(BEN))?.id, before);
+  assert.equal((await call("GET", "/api/wa/outbox", undefined, false)).body.items.length, 0);
+  assert.equal(audit().length, 0);
+});
+
+test("released in the session (text or voice): the .bat goes out at once as a document; quote and message id in the audit log", async () => {
+  const r = await call("POST", "/api/agent/wa/send", { caller: "orch", chat: BEN, text: "Hier das Update für CannGo", file_path: bat, approval_quote: "ja, schick" });
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  assert.equal(r.body.status, "sent");
+  assert.deepEqual([r.body.message.type, r.body.message.filename], ["document", "CannGo-Update.bat"]);
+  assert.ok(r.body.message.ack >= 2, "waits briefly for the delivery ack");
+  assert.equal(r.body.approval.quote, "ja, schick");
+  assert.equal(r.body.approval.via, "session");
+  assert.match(r.body.say, /^Gesendet an Ben Test: „CannGo-Update\.bat“\. Status (zugestellt|gelesen)\.$/);
+  const m = await lastFromMe(BEN);
+  assert.deepEqual([m.id, m.type, m.filename, m.body], [r.body.message.id, "document", "CannGo-Update.bat", "Hier das Update für CannGo"]);
+  const log = audit();
+  assert.equal(log.length, 1);
+  assert.deepEqual([log[0].status, log[0].approval.quote, log[0].message.id, log[0].caller, log[0].file.name, log[0].chat], ["sent", "ja, schick", m.id, "hermes~orch", "CannGo-Update.bat", BEN]);
+  assert.equal((await call("GET", "/api/wa/outbox", undefined, false)).body.items.length, 0, "no card needed");
+  assert.equal((await call("GET", `/api/agent/wa/send/${r.body.id}`)).body.message.id, m.id);
+  // a file outside the allowed directories is refused even with a release, and logged nowhere
+  assert.equal((await call("POST", "/api/agent/wa/send", { caller: "orch", chat: BEN, text: "x", file_path: join(root, "secret.txt"), approval_quote: "ja" })).status, 403);
+  assert.equal(audit().length, 1);
+});
+
+test("card: true makes only a card: nothing goes out before Alex' tap", async () => {
+  const before = (await lastFromMe(BEN))?.id;
+  const r = await call("POST", "/api/agent/wa/send", { caller: "orch", chat: BEN, text: "Hier das Update für CannGo", file_path: bat, card: true });
   assert.equal(r.status, 200, JSON.stringify(r.body));
   assert.equal(r.body.status, "pending");
   assert.equal(r.body.chatName, "Ben Test");
@@ -117,7 +157,7 @@ test("the agent's send is only a card: nothing goes out before Alex' click", asy
   assert.equal(outboxItem(r.body.id)?.status, "pending");
 });
 
-test("Alex taps Senden: the .bat goes out as a document with its name and caption; readback and report", async () => {
+test("optional card, Alex taps Senden: the .bat goes out as a document with its name and caption; readback and report", async () => {
   const id = (await call("GET", "/api/wa/outbox")).body.items[0].id;
   const d = await call("POST", "/api/wa/outbox/decide", { id, send: true }, false);
   assert.equal(d.status, 200, JSON.stringify(d.body));
@@ -141,7 +181,7 @@ test("Alex taps Senden: the .bat goes out as a document with its name and captio
 
 test("Verwerfen sends nothing and tells the session; chat by number or name; bad files refused up front", async () => {
   const before = (await lastFromMe(BEN))?.id;
-  const r = await call("POST", "/api/agent/wa/send", { caller: "orch", chat: "+49 151 98765432", text: "Nur Text" });
+  const r = await call("POST", "/api/agent/wa/send", { caller: "orch", chat: "+49 151 98765432", text: "Nur Text", card: true });
   assert.equal(r.status, 200, JSON.stringify(r.body));
   assert.equal(r.body.chat, BEN);
   assert.equal((await call("POST", "/api/wa/outbox/decide", { id: r.body.id, send: false }, false)).body.status, "discarded");
@@ -149,11 +189,11 @@ test("Verwerfen sends nothing and tells the session; chat by number or name; bad
   await waitFor(() => told.find((t) => t.text.startsWith("[WhatsApp-Freigabe] Alex hat verworfen: Nachricht an Ben Test")));
   assert.equal(outboxItem(r.body.id)?.status, "discarded");
 
-  assert.equal((await call("POST", "/api/agent/wa/send", { caller: "orch", chat: "Ben", text: "x" })).body.chat, BEN);
-  assert.equal((await call("POST", "/api/agent/wa/send", { caller: "orch", chat: BEN, text: "x", file_path: join(root, "secret.txt") })).status, 403);
-  assert.equal((await call("POST", "/api/agent/wa/send", { caller: "orch", chat: BEN, text: "x", file_path: join(sendDir, "fehlt.bat") })).status, 404);
-  assert.equal((await call("POST", "/api/agent/wa/send", { caller: "orch", chat: BEN, text: "" })).status, 400);
-  assert.equal((await call("POST", "/api/agent/wa/send", { caller: "orch", chat: "Niemand Bekanntes", text: "x" })).status, 400);
+  assert.equal((await call("POST", "/api/agent/wa/send", { caller: "orch", chat: "Ben", text: "x", card: true })).body.chat, BEN);
+  assert.equal((await call("POST", "/api/agent/wa/send", { caller: "orch", chat: BEN, text: "x", file_path: join(root, "secret.txt"), card: true })).status, 403);
+  assert.equal((await call("POST", "/api/agent/wa/send", { caller: "orch", chat: BEN, text: "x", file_path: join(sendDir, "fehlt.bat"), card: true })).status, 404);
+  assert.equal((await call("POST", "/api/agent/wa/send", { caller: "orch", chat: BEN, text: "", card: true })).status, 400);
+  assert.equal((await call("POST", "/api/agent/wa/send", { caller: "orch", chat: "Niemand Bekanntes", text: "x", card: true })).status, 400);
   assert.equal((await call("POST", "/api/agent/wa/send", { caller: "orch", chat: BEN, text: "x" }, false)).status, 401);
 });
 
@@ -169,26 +209,25 @@ test("the composer's /api/wa/send-file: an uploaded file goes out under its orig
   assert.equal((await call("POST", "/api/wa/send-file", { id: BEN, text: "", path: join(root, "secret.txt") }, false)).status, 403);
 });
 
-test("end to end through the Hermes plugin: jeff_whatsapp_send → card → Senden → .bat as a document", async (t) => {
+test("end to end through the Hermes plugin: Alex said yes in the session → jeff_whatsapp_send with approval_quote → .bat as a document, no click", async (t) => {
   try {
     execFileSync("python3", ["-c", "1"]);
   } catch {
     return t.skip("python3 missing");
   }
-  const py = `import json, sys; sys.path.insert(0, ${JSON.stringify(join(repo, "hermes-plugin"))}); import jeff
-print(jeff.jeff_whatsapp_send({"chat": ${JSON.stringify(BEN)}, "text": "Update per Plugin", "file_path": ${JSON.stringify(bat)}, "reason": "Test"}, session_id="orch"))`;
+  const head = `import json, sys; sys.path.insert(0, ${JSON.stringify(join(repo, "hermes-plugin"))}); import jeff\n`;
   // async: the server answers in this same process
-  const plugin = async (code: string) => JSON.parse((await promisify(execFile)("python3", ["-c", code], { env: { ...process.env, JEFF_URL: base, JEFF_AGENT_TOKEN_FILE: dataPath("agent-token") }, encoding: "utf8" })).stdout);
-  const out = await plugin(py);
-  assert.equal(out.status, "pending", JSON.stringify(out));
-  assert.equal(out.file.name, "CannGo-Update.bat");
-  const card = (await call("GET", "/api/wa/outbox", undefined, false)).body.items.find((x: any) => x.id === out.id);
-  assert.deepEqual([card.chatName, card.text, card.file.name, card.reason], ["Ben Test", "Update per Plugin", "CannGo-Update.bat", "Test"]);
-  const d = await call("POST", "/api/wa/outbox/decide", { id: out.id, send: true }, false);
-  assert.equal(d.body.status, "sent");
+  const plugin = async (code: string) => JSON.parse((await promisify(execFile)("python3", ["-c", head + code], { env: { ...process.env, JEFF_URL: base, JEFF_AGENT_TOKEN_FILE: dataPath("agent-token"), PYTHONDONTWRITEBYTECODE: "1" }, encoding: "utf8" })).stdout);
+  const n = audit().length;
+  const refused = await plugin(`print(jeff.jeff_whatsapp_send({"chat": ${JSON.stringify(BEN)}, "text": "Update per Plugin", "file_path": ${JSON.stringify(bat)}}, session_id="orch"))`);
+  assert.equal(refused.status, 428);
+  const out = await plugin(`print(jeff.jeff_whatsapp_send({"chat": ${JSON.stringify(BEN)}, "text": "Update per Plugin", "file_path": ${JSON.stringify(bat)}, "approval_quote": "Ja, schick ihm das"}, session_id="orch"))`);
+  assert.equal(out.status, "sent", JSON.stringify(out));
   const m = await lastFromMe(BEN);
-  assert.deepEqual([m.type, m.filename, m.body], ["document", "CannGo-Update.bat", "Update per Plugin"]);
-  await waitFor(() => told.find((x) => x.text.includes(m.id)));
-  const st = await plugin(py.replace(/print\(.*$/s, `print(jeff.jeff_whatsapp_send_status({"id": "${out.id}"}))`));
-  assert.deepEqual([st.status, st.message.id, st.message.type, st.message.filename], ["sent", m.id, "document", "CannGo-Update.bat"]);
+  assert.deepEqual([m.id, m.type, m.filename, m.body], [out.message.id, "document", "CannGo-Update.bat", "Update per Plugin"]);
+  const log = audit();
+  assert.equal(log.length, n + 1);
+  assert.deepEqual([log[n].approval.quote, log[n].message.id], ["Ja, schick ihm das", m.id]);
+  const st = await plugin(`print(jeff.jeff_whatsapp_send_status({"id": "${out.id}"}))`);
+  assert.deepEqual([st.status, st.message.id, st.approval.quote], ["sent", m.id, "Ja, schick ihm das"]);
 });

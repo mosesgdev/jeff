@@ -52,9 +52,9 @@ class WhatsAppSend(unittest.TestCase):
             out = json.loads(fn(args, **kw))
         return calls, out
 
-    def test_send_only_prepares_a_card_with_the_calling_session(self):
-        reply = {"id": "abc123", "status": "pending", "say": "Liegt zur Freigabe in Jeff"}
-        calls, out = self.run_tool(jeff.jeff_whatsapp_send, {"chat": "491626863252@s.whatsapp.net", "text": "Hier das Update", "file_path": "/Users/x/.hermes/cache/canngo/CannGo-Update.bat"}, reply, session_id="orch")
+    def test_send_passes_alex_release_verbatim_with_the_calling_session(self):
+        reply = {"id": "abc123", "status": "sent", "message": {"id": "3EB0X", "type": "document"}}
+        calls, out = self.run_tool(jeff.jeff_whatsapp_send, {"chat": "491626863252@s.whatsapp.net", "text": "Hier das Update", "file_path": "/Users/x/.hermes/cache/canngo/CannGo-Update.bat", "approval_quote": "Ja, schick"}, reply, session_id="orch")
         self.assertEqual(len(calls), 1)
         method, path, body = calls[0]
         self.assertEqual((method, path), ("POST", "/api/agent/wa/send"))
@@ -62,8 +62,15 @@ class WhatsAppSend(unittest.TestCase):
         self.assertEqual(body["chat"], "491626863252@s.whatsapp.net")
         self.assertEqual(body["text"], "Hier das Update")
         self.assertEqual(body["file_path"], "/Users/x/.hermes/cache/canngo/CannGo-Update.bat")
+        self.assertEqual(body["approval_quote"], "Ja, schick")
         self.assertNotIn("quoted", body)
-        self.assertEqual(out["status"], "pending")
+        self.assertNotIn("card", body)
+        self.assertEqual(out["status"], "sent")
+
+    def test_card_only_when_asked(self):
+        calls, _ = self.run_tool(jeff.jeff_whatsapp_send, {"chat": "Ben", "text": "x", "card": True}, {"id": "1", "status": "pending"}, session_id="orch")
+        self.assertIs(calls[0][2]["card"], True)
+        self.assertNotIn("approval_quote", calls[0][2])
 
     def test_tilde_path_is_expanded_and_quote_passed(self):
         calls, _ = self.run_tool(jeff.jeff_whatsapp_send, {"chat": "Ben", "text": "x", "file_path": "~/.hermes/cache/a.pdf", "quoted": "M1"}, {"id": "1"}, session_id="orch")
@@ -88,7 +95,9 @@ class WhatsAppSend(unittest.TestCase):
             self.assertIn(name, jeff.SCHEMAS)
             self.assertIn(name, jeff.HANDLERS)
             self.assertIn(f"  - {name}", manifest)
-        self.assertIn("NEVER sent by this call", jeff.SCHEMAS["jeff_whatsapp_send"]["description"])
+        d = jeff.SCHEMAS["jeff_whatsapp_send"]
+        self.assertIn("approval_quote", d["parameters"]["properties"])
+        self.assertIn("Without approval_quote nothing is sent", d["description"])
 
 
 if __name__ == "__main__":

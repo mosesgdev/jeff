@@ -2,8 +2,8 @@
 
 The whole Jeff app is steerable from here (chat and GPT Live, which hands its work to a Hermes session):
 sessions (start, find, status, project, Bereich, title, archive, close/reopen/stop/seen; never delete),
-projects (list, create, close, reopen), calendar, reminders, WhatsApp (read; send only as a Freigabe card that
-Alex releases in Jeff). Answers carry `say`: one
+projects (list, create, close, reopen), calendar, reminders, WhatsApp (read; send only after Alex' yes in the
+session, quoted and logged). Answers carry `say`: one
 short German sentence that can be spoken as it is.
 
 Every call goes to the Jeff server on this machine with its agent token. The calling session is the
@@ -225,30 +225,35 @@ SCHEMAS = {
     "jeff_whatsapp_send": {
         "name": "jeff_whatsapp_send",
         "description": (
-            "Prepare a WhatsApp message from Alex' number: text, and optionally a file (document, picture or video) with the "
-            "text as caption. It is NEVER sent by this call: it becomes a Freigabe card in Jeff's Eingang (chat, text and file "
-            "name visible, buttons Senden/Verwerfen), and only Alex' tap on Senden sends it. Use it only when Alex asked for "
-            "this message; never to contact someone on your own. Don't ask Alex to confirm in chat; say it waits in Jeff. "
-            "After his decision the result comes back into THIS session by itself as '[WhatsApp-Freigabe] …' (message id, "
-            "type, file name, delivery status); jeff_whatsapp_send_status reads it too. Files: an absolute path on this "
-            "machine under ~/.hermes/cache/ (copy the file there first); it arrives under its own file name, anything that is "
-            "not a JPEG/PNG/WebP picture or an MP4/MOV video as a document."
+            "Send a WhatsApp message from Alex' number: text, and optionally a file (document, picture or video) with the text "
+            "as caption. Only with Alex' release in THIS session: first tell him recipient, text and file name in one short "
+            "reply that can be read aloud (e.g. 'An Daniel Mezentsev: „Hier das Update“, mit der Datei CannGo-Update.bat. "
+            "Soll ich schicken?'), wait for his yes (typed or spoken, e.g. 'ja, schick'), then call this with approval_quote = "
+            "his answer word for word. It is sent at once; quote and message id are logged. Without approval_quote nothing is "
+            "sent. Never send on your own initiative or with a yes to a different text/recipient/file: if anything changed, ask "
+            "again. Works the same in voice sessions. card: true instead (no approval_quote) leaves a Freigabe card in Jeff "
+            "(Senden/Verwerfen) for when Alex wants to look first; its result comes back here as '[WhatsApp-Freigabe] …'. "
+            "Files: absolute path on this machine under ~/.hermes/cache/ (copy the file there first); it arrives under its "
+            "own name, anything but a JPEG/PNG/WebP picture or MP4/MOV video as a document. The answer has the message id, "
+            "type, file name and delivery status (ack 1 sent, 2 delivered, 3 read)."
         ),
         "parameters": {
             "type": "object",
             "properties": {
                 "chat": {"type": "string", "description": "chat id from jeff_whatsapp_chats (…@s.whatsapp.net, …@g.us), a phone number with country code, or a unique chat name"},
-                "text": {"type": "string", "description": "the message, or the caption of the file (German unless the chat is in another language)"},
+                "text": {"type": "string", "description": "the message, or the caption of the file, exactly as you read it to Alex"},
                 "file_path": {"type": "string", "description": "optional: absolute path of the file to send, under ~/.hermes/cache/"},
+                "approval_quote": {"type": "string", "description": "Alex' release from this session, word for word (e.g. 'ja, schick'); required to send"},
                 "quoted": {"type": "string", "description": "optional: message id (from jeff_whatsapp_read) to reply to"},
-                "reason": {"type": "string", "description": "optional: one line for Alex on the card, why this goes out (e.g. 'Du hast im Auto darum gebeten')"},
+                "card": {"type": "boolean", "description": "optional, instead of approval_quote: only leave a Freigabe card in Jeff for Alex to tap"},
+                "reason": {"type": "string", "description": "optional: one line for the card or the log, why this goes out"},
             },
             "required": ["chat"],
         },
     },
     "jeff_whatsapp_send_status": {
         "name": "jeff_whatsapp_send_status",
-        "description": "State of a send prepared with jeff_whatsapp_send: pending (waits for Alex), sending, sent (with message id, type, file name, ack: 1 sent, 2 delivered, 3 read), discarded, failed (with error).",
+        "description": "State of a send from jeff_whatsapp_send: sent (message id, type, file name, ack: 1 sent, 2 delivered, 3 read; approval: Alex' quote), failed (error); for a card also pending (waits for Alex) and discarded.",
         "parameters": {"type": "object", "properties": {"id": {"type": "string", "description": "the id jeff_whatsapp_send returned"}}, "required": ["id"]},
     },
 }
@@ -420,9 +425,11 @@ def jeff_whatsapp_send(args: dict, **kwargs) -> str:
     caller = _caller(kwargs)
     if caller:
         body["caller"] = caller
-    for k in ("file_path", "quoted", "reason"):
+    for k in ("file_path", "quoted", "reason", "approval_quote"):
         if args.get(k):
             body[k] = str(args[k])
+    if args.get("card") is True:
+        body["card"] = True
     if body.get("file_path", "").startswith("~/"):
         body["file_path"] = str(Path(body["file_path"]).expanduser())
     return _out(_call("POST", "/api/agent/wa/send", body, timeout=60))

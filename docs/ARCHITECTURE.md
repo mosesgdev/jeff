@@ -259,14 +259,18 @@ session (the orchestrator) starts a T3 run (the worker) with the plugin tool `je
   (hidden in transcripts) and links it with `voiceFrom` (shown under the origin's Unter-Sessions, web and iOS; never
   reports back). When the call ends, `/api/voice/ended` leaves a quiet note in a Hermes origin. T3 turns come from
   the T3 agent's `/sessions/digest?turns=1`. Without an origin GPT Live is unchanged.
-- **WhatsApp senden nur mit Freigabe** (Alex, 21 Dec): `jeff_whatsapp_send` (`POST /api/agent/wa/send`: chat, text,
-  optional `file_path` under `whatsapp.sendDirs`, default `~/.hermes/cache`) never sends. It stores a card in
-  `data/wa-outbox.json` (`server/whatsapp/outbox.ts`, live `wa.outbox`) that the Eingang shows on web and iPhone
-  with the text, the file name and Senden/Verwerfen; only Alex' tap (8 s Rückgängig) calls `/api/wa/outbox/decide`,
-  an app route the agent token cannot reach. The server streams the file to the service's `/upload` and sends it
-  by token (a document under its own name unless it is a picture or video), reads the message back (id, type,
-  file name) and, after the first delivery ack or 20 s, tells the asking Hermes session
-  `[WhatsApp-Freigabe] …`. `jeff_whatsapp_send_status` (`GET /api/agent/wa/send/:id`) reads the same.
+- **WhatsApp senden nur mit Freigabe** (Alex, 21 Dec): Alex releases a send in the session, typed or spoken (in the
+  car, hands on the wheel), never by a required click. The agent first names recipient, text and file name (readable
+  aloud; GPT Live reads them out and passes his answer on verbatim, `server/voice` LIVE_BASE), Alex says yes, then
+  `jeff_whatsapp_send` (`POST /api/agent/wa/send`: chat, text, optional `file_path` under `whatsapp.sendDirs`, default
+  `~/.hermes/cache`, and `approval_quote` = his words verbatim) sends at once (`server/whatsapp/outbox.ts`
+  `sendApproved`). Without `approval_quote`: 428, nothing sent. Every attempt is one line in
+  `data/wa-send-audit.jsonl` (quote, caller session, chat, text, file, message id or error). The server streams the
+  file to the service's `/upload` and sends it by token (a document under its own name unless it is a picture or
+  video), reads the message back (id, type, file name) and waits up to 8 s for the delivery ack.
+  Optional extra: `card: true` leaves a Freigabe card (live `wa.outbox`, Eingang on web and iPhone, Senden/Verwerfen,
+  8 s Rückgängig, `/api/wa/outbox/decide`, an app route the agent token cannot reach); its result goes back into the
+  asking session as `[WhatsApp-Freigabe] …`. `jeff_whatsapp_send_status` (`GET /api/agent/wa/send/:id`) reads both.
 - **Eingang:** a child's answers and failures don't make cards (they belong to the orchestrator). A
   decision a child waits for does, because that is Alex's.
 - **UI:** children sit indented under their parent in the Bereich; the session view shows "Gestartet von"

@@ -7,8 +7,8 @@ author: mosesgdev
 description: >
   Jeff (neu) for Hermes: start sub-sessions (T3 Code on the MacBook, or Hermes) that report back into the
   session that started them, follow up on them, steer every Jeff session (project, Bereich, title, archive,
-  close/reopen/stop/seen), manage projects, read the calendar, set reminders, read WhatsApp and prepare
-  WhatsApp sends (text or file) that Alex releases on a Freigabe card in Jeff. Talks only to the Jeff server on this
+  close/reopen/stop/seen), manage projects, read the calendar, set reminders, read WhatsApp and send
+  WhatsApp messages and files after Alex' yes in the session (quoted and logged). Talks only to the Jeff server on this
   machine (127.0.0.1:4410). Replaces older MCP servers for T3 and WhatsApp.
 provides_tools:
   - jeff_areas
