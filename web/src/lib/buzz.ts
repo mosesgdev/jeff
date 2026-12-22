@@ -23,7 +23,8 @@ export const buzzStatus = () => get<BuzzStatus>("/api/buzz/status");
 export type BuzzInboxEntry = { kind: "dm" | "mention" | "thread"; community: string; ch: string; channel: string; area: string | null; msgs: BuzzMsg[]; count: number; /** Jeff's reply draft (lib/drafts.ts). */ draft?: string; reply?: Reply };
 export const buzzInbox = () => get<BuzzInboxEntry[]>("/api/buzz/inbox");
 export const buzzChannels = () => get<{ community: string; label: string; channels: BuzzChannel[] }[]>("/api/buzz/channels");
-export const buzzChannel = (c: string, ch: string) => get<{ channel: BuzzChannel; messages: BuzzMsg[]; threads: BuzzThreadSummary[] }>(`/api/buzz/${encodeURIComponent(c)}/channel/${encodeURIComponent(ch)}`);
+/** The newest `limit` top-level messages; `newFrom` is the first one Alex has not read, `total` what the server holds. */
+export const buzzChannel = (c: string, ch: string, limit = 80) => get<{ channel: BuzzChannel; messages: BuzzMsg[]; threads: BuzzThreadSummary[]; newFrom?: string | null; total?: number }>(`/api/buzz/${encodeURIComponent(c)}/channel/${encodeURIComponent(ch)}?limit=${limit}`);
 export const buzzThread = (c: string, root: string) => get<{ channel: BuzzChannel; messages: BuzzMsg[] }>(`/api/buzz/${encodeURIComponent(c)}/thread/${encodeURIComponent(root)}`);
 /** A file in the relay's Blossom store, ready to go into a message (server/buzz/index.ts BuzzFile). */
 export type BuzzFile = { url: string; type: string; size: number; sha256: string; name: string; dim?: string; blurhash?: string };

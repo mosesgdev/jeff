@@ -173,3 +173,39 @@ test("messages as in Buzz: mention chips from p tags, links cut in the middle bu
   assert.equal(got.cards, 1, "only the plain web link (Meet) gets a card; Teams and Zoom are known services");
   await page.close();
 });
+
+test("history as in Buzz: 'Neu' where unread began, older pages on scrolling up (server, then relay), jump back to the newest", async () => {
+  const p = await open("long");
+  await p.waitForSelector(".bz-msg");
+  // The divider sits right above the first unread message and says so to a screen reader.
+  const sep = p.locator(".bz-unread");
+  assert.equal(await sep.count(), 1);
+  assert.equal(await sep.getAttribute("aria-label"), "Neue Nachrichten");
+  const before = await p.locator(".bz-msg").count();
+  assert.equal(before, 80, "first page");
+  // At the end of the list the jump capsule stays hidden.
+  assert.equal(await p.locator(".bz-jump").getAttribute("data-visible"), "false");
+  // Scrolling to the top brings the next page; the message on screen stays where it was.
+  const box = p.locator(".bz-msgs");
+  for (let i = 0; i < 6; i++) {
+    const top = await p.locator(".bz-msg").first().getAttribute("data-mid");
+    // Read where the first message sits at the top before the scroll event (async) starts the load.
+    const was = await box.evaluate((el) => ((el.scrollTop = 0), el.querySelector(".bz-msg")!.getBoundingClientRect().top));
+    await p.waitForFunction((t) => document.querySelector(".bz-msg")?.getAttribute("data-mid") !== t, top);
+    const y = await p.locator(`[data-mid="${top}"]`).evaluate((el) => el.getBoundingClientRect().top);
+    assert.ok(Math.abs(y - was) < 2, `page ${i + 2}: the message on screen stays put (${was} → ${y})`);
+  }
+  assert.equal(await p.locator(".bz-msg").count(), 80 * 7, "seven pages");
+  // Past 300 held messages the relay was asked for more.
+  assert.ok((await p.evaluate(() => (window as any).__more)) >= 1, "relay asked for older history");
+  // Far from the end: the capsule shows and takes the reader back.
+  assert.equal(await p.locator(".bz-jump").getAttribute("data-visible"), "true");
+  assert.equal((await p.locator(".bz-jump-b").innerText()).trim(), "Zum Neuesten");
+  await p.locator(".bz-jump-b").click();
+  await p.waitForFunction(() => {
+    const el = document.querySelector(".bz-msgs")!;
+    return el.scrollHeight - el.scrollTop - el.clientHeight < 80;
+  });
+  await p.waitForFunction(() => document.querySelector(".bz-jump")?.getAttribute("data-visible") === "false");
+  await p.close();
+});

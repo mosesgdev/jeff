@@ -87,9 +87,9 @@ T = `…/styles/tokens.css`, MR = `src/features/messages/MessageRow.tsx`. Geprü
 
 | Funktion | Buzz-Verhalten | Quelle | Jeff heute | Phase | Status |
 |---|---|---|---|---|---|
-| Verlauf nach oben nachladen | Ältere Nachrichten laden seitenweise beim Hochscrollen (Fenster bis 200 je Seite). | src/features/relay/window.ts, history-seek.ts, src/features/messages/history-prefetch.ts | Server-Route `/more` und `buzzMore` gibt es, die UI ruft sie nie auf. | 2 | offen |
-| „Neu“-Trenner | Linie vor der ersten ungelesenen Nachricht. | src/features/messages/ChannelTimeline.tsx, ThreadPanel.tsx | Kein Trenner. | 2 | offen |
-| Zum Neuesten springen | Knopf springt ans Ende und folgt neuen Nachrichten. | src/features/messages/JumpToLatestButton.tsx | Bleibt am Ende kleben, aber kein Knopf. | 2 | offen |
+| Verlauf nach oben nachladen | Ältere Nachrichten laden seitenweise beim Hochscrollen (Fenster bis 200 je Seite). | src/features/relay/window.ts, history-seek.ts, src/features/messages/history-prefetch.ts | Beim Hochscrollen (oberste 400px) die nächste Seite zu 80: erst was der Server hält (`?limit`), dann `/more` beim Relay; die Stelle auf dem Schirm bleibt stehen, oben „Anfang von #…“. | 2 | fertig |
+| „Neu“-Trenner | Linie vor der ersten ungelesenen Nachricht. | src/features/messages/ChannelTimeline.tsx, ThreadPanel.tsx | „Neu“ in Jeff-Blau mit 1px-Linien (12px, Abstand 12, 8px oben/unten) vor der ersten ungelesenen fremden Nachricht beim Öffnen; bleibt für den Besuch stehen. Im Thread noch nicht. | 2 | fertig |
+| Zum Neuesten springen | Knopf springt ans Ende und folgt neuen Nachrichten. | src/features/messages/JumpToLatestButton.tsx | Kapsel (Glas, 28px, Pfeil 16) unten in der Liste, sobald 400px vom Ende: „Zum Neuesten“ oder „N neue Nachrichten“; Klick scrollt weich ans Ende (ohne Bewegung bei reduzierter Bewegung) und folgt wieder. | 2 | fertig |
 | Tagestrenner und Gruppierung | Nachrichten nach Tag, Folgenachrichten kompakt. | src/features/messages/message-grouping.ts | Tagesgruppen und kompakte Folgezeilen. | 2 | fertig |
 | Schnellreaktion | Häufige Emojis in der Hover-Leiste, erneut tippen nimmt zurück. | src/features/messages/quick-reactions.ts, MessageActionBar.tsx | Vier feste Emojis, Umschalten per kind 7 / kind 5. | 2 | fertig |
 | Reaktionen anzeigen | Chips mit Anzahl, Tooltip nennt Personen. | src/features/messages/MessageReactions.tsx | Chips mit Anzahl und Namen im Tooltip. | 2 | fertig |

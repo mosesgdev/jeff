@@ -105,11 +105,18 @@ export function buzzRoutes() {
     const c = community(req.params.community);
     const ch = c.store.channels.get(req.params.channel);
     if (!ch) throw new HttpError(404, "unknown channel");
-    const limit = Math.min(300, Number(req.query.get("limit") ?? 80));
+    // Buzz loads history a page at a time as the reader scrolls up (relay/window.ts): the client asks for more.
+    const limit = Math.max(1, Math.min(2000, Number(req.query.get("limit") ?? 80)));
     const lines = c.store.replyLines(ch.id, c.user);
+    const list = c.store.channelMessages(ch.id, limit);
+    // Buzz's "New messages" line (ChannelTimeline newMessageBoundaryId): before the first message someone else
+    // wrote that Alex has not read; the client keeps it for the visit, so marking read does not move it.
+    const newFrom = c.user ? (list.find((m) => m.pubkey !== c.user && !c.store.isRead(m))?.id ?? null) : null;
     return {
       channel: ch,
-      messages: c.store.channelMessages(ch.id, limit).map((m) => {
+      newFrom,
+      total: c.store.channelMessages(ch.id, Number.MAX_SAFE_INTEGER).length,
+      messages: list.map((m) => {
         const l = lines.get(m.id);
         return { ...c.view(m), replies: l?.replies ?? 0, ...(l ? { repliers: l.repliers, replierCount: l.people.size, threadUnread: l.unread || undefined } : {}) };
       }),

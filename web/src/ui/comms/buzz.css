@@ -432,6 +432,96 @@
   height: 0.5px;
   background: color-mix(in srgb, var(--ink) 22%, transparent);
 }
+/* Buzz ChannelTimeline "New messages" (Messages.module.css .newMessages): caption, 12px gap, 1px lines in the
+   accent colour (--text/--border-unread-divider), 8px above and below. Where unread began when the place was opened. */
+.rd .bz-unread {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 8px 0;
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 500;
+  color: var(--blue);
+}
+.rd .bz-unread::before,
+.rd .bz-unread::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: var(--blue);
+}
+/* History: a quiet line while older messages load, and where the conversation begins. */
+.rd .bz-older {
+  margin: 4px 0 12px;
+  text-align: center;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--ink2);
+}
+/* Buzz JumpToLatestButton: a capsule held at the bottom of the scrolling list (sticky, takes no room), glass like
+   the other floating surfaces, ghost xs (12px, 28px high), arrow 16. It comes in from 2px lower, slightly smaller
+   and blurred; it leaves the same way. */
+.rd .bz-jump {
+  position: sticky;
+  bottom: 12px;
+  height: 0;
+  display: flex;
+  justify-content: center;
+  align-items: flex-end;
+  pointer-events: none;
+}
+.rd .bz-jump-b {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 12px 0 10px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--float);
+  -webkit-backdrop-filter: blur(16px) saturate(1.4);
+  backdrop-filter: blur(16px) saturate(1.4);
+  box-shadow: var(--float-shadow);
+  color: var(--ink);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  cursor: pointer;
+  pointer-events: auto;
+  opacity: 0;
+  transform: translateY(2px) scale(0.97);
+  filter: blur(2px);
+  transition-property: opacity, transform, filter;
+  transition-duration: 180ms;
+  transition-timing-function: cubic-bezier(0.2, 0, 0, 1);
+}
+.rd .bz-jump-b::before {
+  content: "";
+  position: absolute;
+  inset: -6px;
+}
+.rd .bz-jump[data-visible="true"] .bz-jump-b {
+  opacity: 1;
+  transform: none;
+  filter: none;
+}
+.rd .bz-jump[data-visible="true"] .bz-jump-b:active {
+  transform: scale(0.96);
+}
+.rd .bz-jump[data-visible="false"] .bz-jump-b {
+  pointer-events: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .rd .bz-jump-b {
+    transform: none;
+    filter: none;
+    transition-property: opacity;
+  }
+}
 .rd .bz-sep {
   margin: 14px 0 6px;
   padding-left: 40px;

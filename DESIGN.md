@@ -722,6 +722,11 @@ switch to Buzz Desktop. Jeff's colours and tokens, never Buzz's lime.
   The day is a 0.5px line with the label in the middle and never covers text. Header buttons are pills (round like
   every other Buzz surface). "Nicht verbunden" floats as a pill under the header and never moves it. The hover bar
   fades (120 ms in, 90 ms out); images and link-card pictures have a 1px 10% outline (black light, white dark).
+- **History as in Buzz** (ChannelTimeline, JumpToLatestButton): older pages load as the reader nears the top and the
+  message on screen stays put; "Anfang von #…" when nothing older exists. "Neu" (12px, Jeff blue, 1px blue lines)
+  marks where unread began when the channel was opened and stays for the visit. Away from the end a glass capsule
+  (28px, arrow 16, 12px label) sits at the list's bottom: "Zum Neuesten" or "N neue Nachrichten"; it enters from 2px
+  lower, 0.97 and 2px blur.
 - **A thread opens as a sheet over the composer** (Buzz ComposerSheet: 8px around the composer, radius 33, head
   64px, at least 8rem free above, a scrim over the channel); its head has "In die Seitenspalte" which moves it to a pane on the right (360–540px), and back.
   The choice is remembered. A session started from the thread takes the pane.
