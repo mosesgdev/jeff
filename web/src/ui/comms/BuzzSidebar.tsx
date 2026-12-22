@@ -50,12 +50,32 @@ export function BuzzSidebar({ chans, communities, open, onOpen, onGo, setNote }:
     } else if (e.key === "Enter") (e.preventDefault(), flat[Math.min(act, flat.length - 1)]());
   };
   useEffect(() => setAct(0), [q]);
+  // Buzz's scroll fade, "scrolled" (components.css --scroll-fade-start/-end): an edge with cards past it feathers
+  // over 16px instead of cutting a card through a row; a list at rest keeps its first row crisp.
+  const cards = useRef<HTMLDivElement>(null);
+  const [more, setMore] = useState<"" | "start" | "end" | "both">("");
+  useEffect(() => {
+    const el = cards.current;
+    if (!el) return;
+    const check = () => {
+      const top = el.scrollTop > 1, end = el.scrollTop + el.clientHeight < el.scrollHeight - 2;
+      setMore(top && end ? "both" : top ? "start" : end ? "end" : "");
+    };
+    check();
+    const ro = new ResizeObserver(check);
+    ro.observe(el);
+    for (const k of el.children) ro.observe(k);
+    const mo = new MutationObserver(() => (check(), [...el.children].forEach((k) => ro.observe(k))));
+    mo.observe(el, { childList: true });
+    el.addEventListener("scroll", check, { passive: true });
+    return () => (ro.disconnect(), mo.disconnect(), el.removeEventListener("scroll", check));
+  }, []);
   let n = 0;
   const msgNote = found.ambiguous === "from" ? "Diese Person ist nicht eindeutig. Mehr vom Namen tippen." : found.ambiguous === "in" ? "Diesen Kanal gibt es so nicht." : found.busy ? "Sucht …" : "Keine Nachrichten gefunden.";
   return (
     <aside className="bz-side" aria-label="Buzz">
       <Field ref={field} className="bz-search" placeholder="Suchen (⌘⇧K)" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={key} onFocus={() => setFocus(true)} onBlur={() => setFocus(false)} aria-label="Nachrichten, Kanäle und Personen suchen" />
-      <div className="bz-cards">
+      <div className="bz-cards" data-fade={more || undefined} ref={cards}>
         {searching ? (
           <>
             {rooms.length > 0 && (

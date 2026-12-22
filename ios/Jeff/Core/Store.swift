@@ -306,8 +306,7 @@ final class Store {
       if key.hasPrefix("wa:") { wa = (try? await API.get("/api/wa/chats", as: WaState.self))?.chats ?? wa }
       drafting.remove(key)
     case "eingang.changed":
-      marks = (try? await API.get("/api/eingang/state", as: EingangState.self)) ?? marks
-      ein = (try? await API.get("/api/eingang/state", as: EinState.self))?.items ?? ein
+      if let (k, e) = try? await Self.eingangState() { marks = k; ein = e.items }
     case "wa.chats", "wa.chat":
       // WhatsApp groups can be busy: at most one reload every 5 s.
       let t = Date().timeIntervalSince1970
@@ -411,8 +410,7 @@ final class Store {
   }
 
   private func reloadMarks() async {
-    ein = (try? await API.get("/api/eingang/state", as: EinState.self))?.items ?? ein
-    marks = (try? await API.get("/api/eingang/state", as: EingangState.self)) ?? marks
+    if let (k, e) = try? await Self.eingangState() { marks = k; ein = e.items }
   }
 
   // MARK: Steuern (Core/Steer.swift): Alex tells Jeff in a card what to change about its draft. Sent the Mac's
