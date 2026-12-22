@@ -1,10 +1,12 @@
 // Whole Jeff screens for the Elyx canvas, assembled from the app's real components (Rail, Bereich, KontextSide,
 // ThreadSplit, SessionView, MeetingView) the way web/src/ui/index.tsx assembles them, with the anonymized fixture data
 // (fixture.json). Only for design: the app never imports this file. Callbacks are no-ops: a canvas does not navigate.
-// The states the app keeps per device (rail folded, list width, open groups, "Mehr") are props here, so the inspector
-// can switch them.
+// The states the app keeps per device (navigation form, rail folded, list width, open groups, "Mehr") are props here,
+// so the inspector can switch them. Like the app, a screen shows the navbar on top unless `nav: "left"` (Alex, 22 Dec).
 import type { CSSProperties, ReactNode } from "react";
 import { Rail } from "../ui/Rail.tsx";
+import { TopBar, type AreaSum } from "../ui/TopBar.tsx";
+import { ownKind } from "../lib/homeStatus.ts";
 import { Bereich } from "../ui/views/Bereich.tsx";
 import { KontextSide } from "../ui/views/Side.tsx";
 import { ThreadSplit } from "../ui/Split.tsx";
@@ -42,7 +44,9 @@ export const needItems: Item[] = sessions
 type Look = {
   /** Dark appearance (also set @with-context(appearance=dark) on the instance). */
   dark?: boolean;
-  /** The rail folded to 64px (the app keeps this per device). */
+  /** The navigation form (lib/navMode.ts): the navbar on top (unset, the app's default) or the rail on the left. */
+  nav?: "top" | "left";
+  /** With nav "left": the rail folded to 64px (the app keeps this per device). Designs show only the folded rail. */
   railCollapsed?: boolean;
   /** The narrow list's width beside an open session or meeting, px (280–560; the app's default 340). */
   listWidth?: number;
@@ -53,14 +57,24 @@ type Look = {
   eingangOpen?: boolean;
 };
 
-function Shell({ area, dark, railCollapsed, children }: { area: string | null; dark: boolean; railCollapsed?: boolean; children: ReactNode }) {
+function Shell({ area, dark, nav, railCollapsed, children }: { area: string | null; dark: boolean; nav?: "top" | "left"; railCollapsed?: boolean; children: ReactNode }) {
   const a = areas.find((x) => x.id === area);
   const ground = a ? (dark ? a.groundDark : a.ground) : dark ? DARK_GROUND : GLOBAL_GROUND;
   const running = new Set(sessions.filter((s) => s.state === "running" && s.area).map((s) => s.area!));
   const waiting = new Set(sessions.filter((s) => (s.state === "waiting" || s.state === "replied") && !s.archived && !s.side && s.area).map((s) => s.area!));
+  const top = nav !== "left";
+  const sums: Record<string, AreaSum> = {};
+  for (const s of sessions) {
+    if (s.archived || s.side || !s.area) continue;
+    const k = ownKind(s).k;
+    const x = (sums[s.area] ??= { need: 0, run: 0 });
+    if (k === "need") x.need++;
+    else if (k === "run") x.run++;
+  }
   return (
-    <div className={"rd rd-root" + (dark ? " dark" : "")} style={{ "--ground": ground, width: "100%", height: "100%", minHeight: 900 } as CSSProperties}>
-      <Rail ws={ws} view={area ? `bereich:${area}` : "jeff"} go={nop} areas={areas} curArea={area} running={running} waiting={waiting} need={needItems.length} jeffMode="idle" online onLooks={nop} onSettings={nop} mailCount={0} waCount={0} collapsed={railCollapsed} />
+    <div className={"rd rd-root" + (top ? " with-tb" : "") + (dark ? " dark" : "")} style={{ "--ground": ground, width: "100%", height: "100%", minHeight: 900 } as CSSProperties}>
+      {top && <TopBar view={area ? `bereich:${area}` : "jeff"} go={nop} areas={areas} curArea={area} sums={sums} need={needItems.length} jeffMode="idle" user={ws.user.name} agent={ws.agent.name} side onSide={nop} />}
+      {!top && <Rail ws={ws} view={area ? `bereich:${area}` : "jeff"} go={nop} areas={areas} curArea={area} running={running} waiting={waiting} need={needItems.length} jeffMode="idle" online onLooks={nop} onSettings={nop} mailCount={0} waCount={0} collapsed={railCollapsed} />}
       <main className="rd-stage">{children}</main>
       <Tooltips />
     </div>
@@ -69,7 +83,7 @@ function Shell({ area, dark, railCollapsed, children }: { area: string | null; d
 
 /** One place as the app lays it out (index.tsx `inArea`): the list on the sheet, and either the context column beside
  *  it or, with a session or meeting open, the pane (the list narrows to its column). */
-function Place({ area, dark = false, railCollapsed, listWidth, moreOpen, eingangOpen = false, open }: Look & { area: string; open?: { session?: string; meeting?: string } }) {
+function Place({ area, dark = false, nav, railCollapsed, listWidth, moreOpen, eingangOpen = false, open }: Look & { area: string; open?: { session?: string; meeting?: string } }) {
   const a = area ? (areas.find((x) => x.id === area) ?? areas[0]) : jeffArea;
   const base = a.id ? `bereich:${a.id}` : "jeff";
   const pane = open?.meeting ? (
@@ -78,7 +92,7 @@ function Place({ area, dark = false, railCollapsed, listWidth, moreOpen, eingang
     <SessionView all={sessions} onSession={nop} id={open.session} known={sessions.find((s) => s.id === open.session)} areas={areas} menuAreas={[jeffArea, ...areas]} onBuzz={nop} onJump={nop} agent={ws.agent.name} onArea={nop} onOrigin={nop} onClose={nop} backTo={a} />
   ) : null;
   return (
-    <Shell area={a.id || null} dark={dark} railCollapsed={railCollapsed}>
+    <Shell area={a.id || null} dark={dark} nav={nav} railCollapsed={railCollapsed}>
       <div className={"rd-withside" + (pane ? "" : " side")} data-view={base}>
         <ThreadSplit
           pane={pane}

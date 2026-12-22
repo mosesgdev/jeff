@@ -88,7 +88,7 @@ for (const c of CASES) {
   if (only && !only.test(c.name)) continue;
   const ctx = await browser.newContext({ viewport: { width: c.w, height: c.h }, colorScheme: c.dark ? "dark" : "light", deviceScaleFactor: 2 });
   await ctx.addInitScript((pane) => {
-    try { localStorage.setItem("jeff.rail", "c"); localStorage.setItem("jeff.nav", "left"); } catch {}
+    try { localStorage.setItem("jeff.rail", "c"); localStorage.setItem("jeff.nav", "top"); } catch {}
     // The browser pane needs the Electron shell; a do-nothing stand-in lets it open headless (the page area stays empty).
     if (pane) {
       const stub: any = new Proxy(function () {}, { get: (_t, k) => (k === "then" ? undefined : stub), apply: () => {

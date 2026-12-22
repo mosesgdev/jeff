@@ -25,6 +25,9 @@ E2E_CLAUDE_TOKEN_OP=op://… pnpm test        # all, or: pnpm test:electron / pn
 
 ## Tests
 
+Every test runs with the navbar on top (`jeff.nav=top`, Jeff's default and only view since 22 Dec; DESIGN.md
+"Navbar oben ist die Hauptansicht"); the open rail (200px) appears in no test or screenshot.
+
 | Test | What | How |
 | --- | --- | --- |
 | a | App starts, Eingang visible, open a session | locators + `agent.act` ("Session öffnen") |
@@ -78,7 +81,7 @@ pnpm test:bugbash                  # repro tests of confirmed findings (tag bugb
 | Finding | Verdict |
 | --- | --- |
 | Mail "Nur Text zeigen" shows `&ouml;`, `&#252;` raw | **real**: `server/mail/parse.ts` `htmlToText` decodes 6 entities only; repro red |
-| Open rail overlaps the Eingang at 1100 px | **real**, small (rail ends at 212 px, heading starts at 209); repro red |
+| Open rail overlaps the Eingang at 1100 px | **real**, small (rail ends at 212 px, heading starts at 209); repro red. Since 22 Dec the open rail is out of every run |
 | Pre-fix build: address field squeezed to "h1" in a narrow pane | real on 339cca5, gone on main |
 | Phone width (390 px): rail stays open, cards past the edge, Mail/Buzz panes unreachable, titles cut | real observations, but the web UI has no phone layout (smallest breakpoint 980 px, the Mac app's minimum 900 px; the iPhone has its own app) |
 | Kalender week without Saturday (5 runs) | false alarm: design, `Kalender.tsx:3`, `:91` (weekend only with events or today) |

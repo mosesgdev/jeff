@@ -14,3 +14,11 @@ test("the note names ::artifact for published Claude artifacts and ::preview for
   assert.match(pre[0], /\.hermes\/cache\/widgets\//, "a lasting folder, not scratch (cleaned after a day)");
   assert.ok(art[0].length < 200 && pre[0].length < 260, "one short line each");
 });
+
+test("the note says in one short sentence that Jeff mockups and screenshots show the navbar on top", () => {
+  const lines = displayNote().split("\n").filter((l) => l.includes("jeff.nav=top"));
+  assert.equal(lines.length, 1);
+  assert.match(lines[0], /Navbar oben/);
+  assert.match(lines[0], /nie die linke Leiste/);
+  assert.ok(lines[0].length <= 200, `höchstens 200 Zeichen (${lines[0].length})`);
+});

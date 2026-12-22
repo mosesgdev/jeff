@@ -1,5 +1,6 @@
 // UX-Rundgang: walks fixed paths through the RUNNING Jeff app (headless Chrome, never a window on screen) and
-// checks what Alex sees, in every width (1100, 1440, 1600) and in light and dark:
+// checks what Alex sees, in every width (1100, 1440, 1600) and in light and dark, with the navbar on top (one extra
+// run with the collapsed rail on the left, UX_TOUR_RAIL=0 skips it):
 //   - the side list (the list beside an open session) has the same structure after every switch, also across
 //     Bereiche (DOM snapshot compare; only the highlight and the status marks may change),
 //   - nothing scrolls sideways (scrollWidth <= clientWidth on html, body and the main containers),
@@ -174,19 +175,18 @@ const parentsMap = Object.fromEntries(all.map((s) => [s.id, s.parent && !s.branc
 async function run() {
   const browser: Browser = await chromium.launch({ headless: true, ...(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : { channel: "chrome" }) });
   try {
-    // The collapsed rail is the main case (Alex, 19 Dec: he never uses the open one); one run with the open rail.
-    // Both navigation forms (Alex, 19 Dec, ⌘⇧S): the navbar on top in every width, alternating light and dark.
-    const combos: { theme: "light" | "dark"; w: number; rail: string; nav?: "top" }[] = [
-      ...THEMES.flatMap((theme) => WIDTHS.map((w) => ({ theme, w, rail: "c" }))),
-      ...(process.env.UX_TOUR_OPEN_RAIL === "0" ? [] : [{ theme: THEMES[0], w: WIDTHS.includes(1440) ? 1440 : WIDTHS[0], rail: "o" }]),
-      ...(process.env.UX_TOUR_NAVBAR === "0" ? [] : WIDTHS.map((w, i) => ({ theme: THEMES[i % THEMES.length], w, rail: "c", nav: "top" as const }))),
+    // The navbar on top is the main case (Alex, 22 Dec: he only uses the navbar), in every width and theme; one run
+    // with the collapsed rail on the left (⌘⇧S, still valid per device). Never the open rail (200px).
+    const combos: { theme: "light" | "dark"; w: number; nav: "top" | "left" }[] = [
+      ...THEMES.flatMap((theme) => WIDTHS.map((w) => ({ theme, w, nav: "top" as const }))),
+      ...(process.env.UX_TOUR_RAIL === "0" ? [] : [{ theme: THEMES[0], w: WIDTHS.includes(1440) ? 1440 : WIDTHS[0], nav: "left" as const }]),
     ];
-    for (const { theme, w, rail, nav } of combos) {
+    for (const { theme, w, nav } of combos) {
       {
-        const combo = `${w}-${theme}${rail === "o" ? "-leiste-offen" : ""}${nav ? "-navbar" : ""}`;
+        const combo = `${w}-${theme}${nav === "left" ? "-leiste" : ""}`;
         const ctx = await browser.newContext({ viewport: { width: w, height: 900 }, colorScheme: theme, deviceScaleFactor: 1 });
         await ctx.addInitScript(SHELL_STUB);
-        await ctx.addInitScript(([r, n]: string[]) => { try { localStorage.setItem("jeff.rail", r); localStorage.setItem("jeff.nav", n); } catch {} }, [rail, nav ?? "left"]);
+        await ctx.addInitScript((n: string) => { try { localStorage.setItem("jeff.rail", "c"); localStorage.setItem("jeff.nav", n); } catch {} }, nav);
         // An older stored pane state ("browser was open") for every session the tour opens: it must not come back.
         await ctx.addInitScript((ids: string[]) => { try { for (const id of ids) if (!localStorage.getItem("jeff-pane:" + id)) localStorage.setItem("jeff-pane:" + id, JSON.stringify({ show: "browser", url: "https://example.com/", term: true, full: false })); } catch {} }, [...pick.map((p) => p.id), ...(parent ? [parent.id] : [])]);
         const page = await ctx.newPage();
@@ -238,7 +238,7 @@ async function run() {
           if (old) fails.push({ combo, step, check: "ein Status-Wort „Fertig“", detail: `${old}× „Erledigt“ als Status` });
           // The navigation form: exactly one of rail and navbar.
           const navs = await page.evaluate(() => ({ rail: !!document.querySelector(".rd-rail"), top: !!document.querySelector(".tb") }));
-          if (navs.rail === navs.top || navs.top !== !!nav) fails.push({ combo, step, check: "Navigationsform", detail: `Leiste ${navs.rail}, Navbar ${navs.top}, erwartet ${nav ? "Navbar" : "Leiste"}` });
+          if (navs.rail === navs.top || navs.top !== (nav === "top")) fails.push({ combo, step, check: "Navigationsform", detail: `Leiste ${navs.rail}, Navbar ${navs.top}, erwartet ${nav === "top" ? "Navbar" : "Leiste"}` });
         };
         // The Bereich dashboard (Alex, 19 Dec): the state at a glance, no empty fillers, the side list's marks.
         const dashCheck = async (step: string) => {
@@ -276,7 +276,7 @@ async function run() {
         await go("jeff");
         await checks("jeff");
         await shot("jeff", "Jeffs Seite (alle Bereiche)");
-        if (nav) {
+        if (nav === "top") {
           // the Bereich dropdown in the navbar, with what waits and runs per Bereich
           await go(`bereich:${areasRanked[0]}`);
           await page.locator(".tb-sel").click();

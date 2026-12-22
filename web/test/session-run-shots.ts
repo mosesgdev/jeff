@@ -77,7 +77,7 @@ async function open(theme: "light" | "dark", width: number) {
   await ctx.addInitScript(() => {
     try {
       localStorage.setItem("jeff.rail", "c");
-      localStorage.setItem("jeff.nav", "left");
+      localStorage.setItem("jeff.nav", "top");
     } catch {}
   });
   const page = await ctx.newPage();
@@ -123,7 +123,7 @@ async function open(theme: "light" | "dark", width: number) {
   );
   for (let i = 0; i < 6; i++) {
     await page.reload();
-    if (await page.waitForSelector(".rd-rail", { timeout: 20_000 }).then(() => true, () => false)) break;
+    if (await page.waitForSelector(".rd-rail, .tb", { timeout: 20_000 }).then(() => true, () => false)) break;
   }
   const event = (type: string, payload: Record<string, unknown> = {}) => {
     const r = rt.get(sid.replace(/^hermes~[^-]+-/, "")) ?? [...rt.values()].at(-1);
