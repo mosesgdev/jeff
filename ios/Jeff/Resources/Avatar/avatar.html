@@ -11,6 +11,11 @@ body{display:flex;align-items:center;justify-content:center}
 // it counts as focused; what pauses it here is the app: hidden (off screen, app in the background) or reduced motion.
 document.hasFocus = function () { return true; };
 addEventListener('blur', function (e) { e.stopImmediatePropagation(); }, true);
+// The app keeps all four tabs alive, the others under the shown one: a figure there counts as hidden (it stops like
+// an off-screen one) until its tab is shown again (JeffAvatar.swift, jeffHidden).
+var appHidden = false, realHidden = Object.getOwnPropertyDescriptor(Document.prototype, 'hidden').get;
+Object.defineProperty(document, 'hidden', { configurable: true, get: function () { return appHidden || realHidden.call(document); } });
+window.jeffHidden = function (h) { if (appHidden === !!h) return; appHidden = !!h; document.dispatchEvent(new Event('visibilitychange')); };
 </script>
 </head>
 <body>

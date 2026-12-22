@@ -1,5 +1,6 @@
 // The phone talks to Jeff's server only (`/api/*`), never to Hermes, Buzz or Gmail directly: secrets stay on mini1.
 import Foundation
+import QuartzCore
 
 enum Server {
   /// Simulator: the MacBook's tunnel to mini1. iPhone: mini1's tailnet address (Tailscale Serve), changeable in Einstellungen.
@@ -65,11 +66,14 @@ enum API {
   }
 
   static func run<T: Decodable>(_ r: URLRequest) async throws -> T {
-    try JSONDecoder().decode(T.self, from: try await raw(r))
+    let data = try await raw(r)
+    return try Perf.measure("decode \(r.url?.path ?? "")", "\(data.count)B") { try JSONDecoder().decode(T.self, from: data) }
   }
 
   static func raw(_ r: URLRequest) async throws -> Data {
     let data: Data, res: URLResponse
+    let t0 = Perf.on ? CACurrentMediaTime() : 0
+    defer { if Perf.on { Perf.note("net \(r.httpMethod ?? "GET") \(r.url?.path ?? "")", ms: (CACurrentMediaTime() - t0) * 1000) } }
     do { (data, res) = try await session.data(for: r) } catch {
       throw APIError(message: "Jeff ist gerade nicht erreichbar.", unclear: API.unclear(error))
     }

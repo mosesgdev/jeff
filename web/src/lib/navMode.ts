@@ -37,3 +37,8 @@ export function setNavMode(next: NavMode) {
 }
 
 export const toggleNavMode = () => setNavMode(mode === "top" ? "left" : "top");
+
+/** The Bereich's context column: shown only from 1101px (views.css) and while the navbar's switch is on (the rail
+ *  has no switch). Not shown, its cards are folds in the middle and the switch does not look on (Alex, 22 Dec). */
+export const SIDE_MIN_WIDTH = 1101;
+export const sideColumnShown = (width: number, top: boolean, off: boolean) => width >= SIDE_MIN_WIDTH && !(top && off);

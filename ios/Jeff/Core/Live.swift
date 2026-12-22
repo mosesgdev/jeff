@@ -14,7 +14,7 @@ enum Live {
         var wait: UInt64 = 1
         while !Task.isCancelled {
           do {
-            var r = URLRequest(url: API.url("/api/live"))
+            var r = URLRequest(url: API.url("/api/live?lite=1"))
             r.timeoutInterval = 3600
             r.setValue("text/event-stream", forHTTPHeaderField: "Accept")
             let (bytes, res) = try await URLSession.shared.bytes(for: r)

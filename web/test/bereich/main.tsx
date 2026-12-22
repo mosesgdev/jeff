@@ -11,7 +11,9 @@ import { Bereich } from "../../src/ui/views/Bereich.tsx";
 import { KontextSide } from "../../src/ui/views/Side.tsx";
 import { ThreadSplit } from "../../src/ui/Split.tsx";
 import { TopBar } from "../../src/ui/TopBar.tsx";
-import { Tooltips } from "../../src/ui/ui.tsx";
+import { Tooltips, useMedia } from "../../src/ui/ui.tsx";
+import { SIDE_MIN_WIDTH, sideColumnShown } from "../../src/lib/navMode.ts";
+import { useState } from "react";
 import { areaLooks, DARK_GROUND, GLOBAL_GROUND } from "../../src/ui/areas.ts";
 import { bereichModel } from "../../src/lib/bereichModel.ts";
 import type { JeffConfig } from "../../src/lib/api.ts";
@@ -76,7 +78,11 @@ if (AREA === "app") {
     parent,
     ses({ ...t3, title: "Nachrichten: Gleichstand mit dem Original", parent: parent.id, state: "running", stateAt: NOW - 1 * MIN }),
     ses({ title: "Gestauchtes Layout im Screenshot", project: "oberflaeche", state: "replied", stateAt: NOW - 12 * MIN, seenAt: 0, preview: "Die Abstände sind jetzt einheitlich." }),
-    ses({ title: L("Recherche: Projekte für Jeff", "mit allen Vorlagen, Vergleichen und offenen Fragen aus den letzten Wochen"), state: "running", stateAt: NOW - 2 * MIN, preview: "Liest die Vorlagen" }),
+    ses({ id: "hermes~recherche", title: L("Recherche: Projekte für Jeff", "mit allen Vorlagen, Vergleichen und offenen Fragen aus den letzten Wochen"), state: "running", stateAt: NOW - 2 * MIN, preview: "Liest die Vorlagen" }),
+    // Finished Unter-Sessions only count at their parent ("+N"), with times of different width beside them.
+    ses({ ...t3, title: "Vorlage A lesen", parent: "hermes~recherche", state: "done", closedAt: NOW - 30 * MIN, stateAt: NOW - 30 * MIN }),
+    ses({ ...t3, title: "Vorlage B lesen", parent: "hermes~recherche", state: "done", closedAt: NOW - 31 * MIN, stateAt: NOW - 31 * MIN }),
+    ses({ ...t3, title: "Popover nachstellen", parent: "hermes~demo-3", state: "done", closedAt: NOW - 3 * DAY, stateAt: NOW - 3 * DAY }),
     ses({ ...t3, title: "Slash-Befehle im Composer", project: "fehler", state: "done", closedAt: NOW - 7 * DAY, stateAt: NOW - 7 * DAY }),
     ses({ ...t3, title: "iOS: Figur statt Gesicht", project: "fehler", state: "done", closedAt: NOW - 5 * DAY, stateAt: NOW - 5 * DAY }),
     ses({ ...t3, title: "Browser bleibt nach Neuladen hängen", project: "fehler", state: "done", closedAt: NOW - 7 * DAY - MIN, stateAt: NOW - 7 * DAY - MIN }),
@@ -152,13 +158,18 @@ const nop = () => {};
 const a = areas.find((x) => x.id === AREA)!;
 const ground = dark ? a.groundDark : a.ground;
 function Page() {
+  // As index.tsx: the column only when wide enough and switched on; else its cards as folds in the middle.
+  const wide = useMedia(`(min-width: ${SIDE_MIN_WIDTH}px)`);
+  const [off, setOff] = useState(q.get("side") === "off");
+  const col = sideColumnShown(wide ? SIDE_MIN_WIDTH : 0, true, off);
+  const side = (inline: boolean) => <KontextSide area={AREA} areaName={a.name} project={PROJECT} need={[]} onItem={nop} onEingang={nop} onMeeting={nop} onDoc={nop} lean inline={inline} fertig={PROJECT ? undefined : bereichModel(sessions, AREA, null, NOW).fertig} onSession={nop} />;
   return (
-      <div className={"rd rd-root with-tb" + (dark ? " dark" : "")} style={{ "--ground": ground, height: "100vh", boxSizing: "border-box" } as CSSProperties}>
-        <TopBar view={`bereich:${AREA}`} go={nop} areas={areas} curArea={AREA} sums={{}} need={1} jeffMode="idle" user="Alex" agent="Jeff" side onSide={nop} />
+      <div className={"rd rd-root with-tb" + (off ? " no-side" : "") + (dark ? " dark" : "")} style={{ "--ground": ground, height: "100vh", boxSizing: "border-box" } as CSSProperties}>
+        <TopBar view={`bereich:${AREA}`} go={nop} areas={areas} curArea={AREA} sums={{}} need={1} jeffMode="idle" user="Alex" agent="Jeff" side={!off && col} onSide={() => setOff((x) => !x)} />
         <main className="rd-stage">
           <div className="rd-withside side">
-            <ThreadSplit pane={null} onClose={nop} list={<Bereich area={a} areas={[jeffArea, ...areas]} sessions={sessions} agent="Jeff" fromEingang={new Set()} onSession={nop} open={null} openMeeting={null} project={PROJECT} onProject={nop} onMeeting={nop} />} />
-            <KontextSide area={AREA} areaName={a.name} project={PROJECT} need={[]} onItem={nop} onEingang={nop} onMeeting={nop} onDoc={nop} lean fertig={PROJECT ? undefined : bereichModel(sessions, AREA, null, NOW).fertig} onSession={nop} />
+            <ThreadSplit pane={null} onClose={nop} list={<Bereich area={a} areas={[jeffArea, ...areas]} sessions={sessions} agent="Jeff" fromEingang={new Set()} onSession={nop} open={null} openMeeting={null} project={PROJECT} onProject={nop} onMeeting={nop} foot={col ? undefined : side(true)} />} />
+            {col && side(false)}
           </div>
         </main>
         <Tooltips />

@@ -3666,6 +3666,9 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
 }
 .rd .bd-time {
   flex: none;
+  /* a column of its own: "+N" before it keeps its place whatever the time says ("jetzt", "12 min", "gestern") */
+  min-width: 7ch;
+  text-align: right;
   font: 400 11.5px/16px var(--f-mono);
   font-variant-numeric: tabular-nums;
   color: var(--ink3);
@@ -4772,4 +4775,52 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
   line-height: 1.5;
   color: var(--ink3);
   text-wrap: pretty;
+}
+/* The context column's cards in the middle, when the column is not shown (too narrow or switched off; Side.tsx
+   `inline`): quiet folds like "N weitere Projekte ohne offene Arbeit", each opening the same rows. */
+.rd .bd-folds {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-top: 20px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+.rd .bd-folds.reading {
+  border-top: 0;
+}
+.rd .bd-fold {
+  display: flex;
+  flex-direction: column;
+  padding: 0 0 8px 8px;
+}
+.rd .bd-fold .rd-sc-more {
+  align-self: flex-start;
+}
+/* A card that does not fold keeps no empty chevron column: its count ends on the edge of the times below it */
+.rd .rd-side.ctx.lean .rd-sc-chev:empty {
+  display: none;
+}
+/* The "+" sits in the head's line without making it taller: every section's head stands the same 8px above its
+   first row ("Projekte" as "Ohne Projekt") */
+.rd .bd-hrow {
+  min-height: 0;
+}
+.rd .bd-hrow .bd-add {
+  margin-block: -6px;
+}
+.rd .bd-projs > .bd-proj:first-child {
+  padding-top: 0;
+}
+/* make-interfaces-feel-better: the quiet folds fade their hover like the rows; longer context text wraps evenly */
+.rd .bd-more {
+  transition-property: background-color, color;
+  transition-duration: var(--d1);
+}
+.rd :is(.rd-pctx-t, .bd-calm) {
+  text-wrap: pretty;
+}
+/* in a fold the context's text starts on the rows' text edge */
+.rd .bd-fold .rd-pctx-g {
+  padding-left: 6px;
 }

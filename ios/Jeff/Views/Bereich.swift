@@ -50,11 +50,12 @@ struct BereichView: View {
   /// Like the web: a session another one started sits under its parent, unless it waits for Alex; a side
   /// question (/btw) always sits there; a /branch copy is a session of its own.
   private func nested(_ s: Session) -> Bool {
-    guard let p = s.parent, s.branch != true, let parent = store.sessions.first(where: { $0.id == p }) else { return false }
+    guard let p = s.parent, s.branch != true, let parent = store.index[p] else { return false }
     return parent.archived != true && (s.side == true || s.state != .waiting)
   }
+  /// From the store's index (Core/SessionIndex.swift): one lookup, not a search through every session per row.
   private func kids(_ id: String) -> [Session] {
-    store.sessions.filter { $0.parent == id && $0.branch != true && $0.archived != true && ($0.side == true || $0.state != .waiting) }.sorted { HomeStatus.activeOf($0) > HomeStatus.activeOf($1) }
+    (store.index.children[id] ?? []).filter { $0.side == true || $0.state != .waiting }
   }
   /// Newest activity first, a parent counting its children (DESIGN.md "Sessionliste: Ordnung").
   private func lastOf(_ s: Session) -> Double { HomeStatus.lastActive(s, kids: kids(s.id)) }
@@ -144,7 +145,7 @@ struct BereichView: View {
           }
           .padding(.bottom, 8)
         }
-        let m = model
+        let m = Perf.measure("bereich body", "\(store.sessions.count) sessions") { model }
         if let filter { projectBody(m, filter) } else {
           Text(Self.headLine(m.counts)).font(T.meta).foregroundStyle(T.ink2).padding(.leading, T.inset)
           dashboard(m)

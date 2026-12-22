@@ -16,10 +16,11 @@ const clients = new Map<ServerResponse, Client>();
 /** What each open window runs (its bundle, from ?a=) and who it is: GET /api/live/clients shows whether every
  *  window took the last deploy (the Mac app included), without DevTools. */
 const info = new Map<ServerResponse, { ua: string; asset: string | null; since: number }>();
-const helloFns: (() => LiveEvent | null)[] = [];
+const helloFns: ((q: URLSearchParams) => LiveEvent | null)[] = [];
 
-/** A module that has a "current state" line for a fresh connection (status, counts). */
-export function onHello(fn: () => LiveEvent | null) {
+/** A module that has a "current state" line for a fresh connection (status, counts); `q` is the stream's query
+ *  (the phone asks with ?lite=1 for a lighter session list). */
+export function onHello(fn: (q: URLSearchParams) => LiveEvent | null) {
   helloFns.push(fn);
 }
 
@@ -76,7 +77,8 @@ export function watchBuild() {
 }
 
 export function attachLive(res: ServerResponse, req?: IncomingMessage) {
-  const a = new URL(req?.url ?? "/", "http://x").searchParams.get("a");
+  const q = new URL(req?.url ?? "/", "http://x").searchParams;
+  const a = q.get("a");
   info.set(res, { ua: String(req?.headers["user-agent"] ?? ""), asset: a && /^index-[\w-]+\.js$/.test(a) ? a : null, since: Date.now() });
   // Browsers only (EventSource sends Sec-Fetch-*): the iPhone and Mac apps read the stream with URLSession, which is
   // not promised to unpack a gzip stream event by event, so they keep plain text.
@@ -87,7 +89,7 @@ export function attachLive(res: ServerResponse, req?: IncomingMessage) {
   const client: Client = gz ? { send: (s) => void gz.write(s), end: () => gz.end() } : { send: (s) => void res.write(s), end: () => res.end() };
   client.send(`data: ${JSON.stringify({ t: "hello", build })}\n\n`);
   for (const fn of helloFns) {
-    const ev = fn();
+    const ev = fn(q);
     if (ev) client.send(`data: ${JSON.stringify(ev)}\n\n`);
   }
   // A window holds one stream; keep a bound so a leaking tab can't pile them up.

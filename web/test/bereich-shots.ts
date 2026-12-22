@@ -24,6 +24,14 @@ for (const v of variants)
       await page.waitForTimeout(900);
       const file = `${OUT}/${v}-${dark ? "dark" : "light"}-${width}.png`;
       await page.screenshot({ path: file });
+      // Without the column (1100px): the same cards as folds at the end of the middle, opened.
+      const folds = page.locator(".bd-folds > .bd-more");
+      if (await folds.count()) {
+        for (let i = 0; i < (await folds.count()); i++) await folds.nth(i).click();
+        await page.locator(".bd-folds").evaluate((e) => e.scrollIntoView({ block: "start" }));
+        await page.waitForTimeout(200);
+        await page.screenshot({ path: file.replace(".png", "-folds.png") });
+      }
       if (!dark && width === 1440) console.log(v, "·", (await page.locator(".rd-phead-sub").first().textContent().catch(() => "")) ?? "");
       await page.close();
     }
