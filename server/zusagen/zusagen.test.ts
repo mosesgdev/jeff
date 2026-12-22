@@ -52,9 +52,12 @@ test("importFrom takes only Alex's promises, once, from the last 14 days", () =>
   // a second run adds nothing; a promise Alex threw away does not come back
   const again = importFrom(store, [meeting()], now);
   assert.equal(again.added.length, 0);
-  // a conversation with Jeff has no people: the promise is to Jeff
+  // a conversation with Jeff has no one else in it: nothing there is a promise to someone
   const talk = importFrom(empty(), [meeting({ id: "gs-1", people: [], category: "gespraech" })], now, "Jeff");
-  assert.deepEqual(talk.added[0].to, ["Jeff"]);
+  assert.equal(talk.added.length, 0);
+  const fromTalk = { ...store, list: [{ ...store.list[0], source: { ...store.list[0].source, category: "gespraech" }, log: [...store.list[0].log] }] };
+  assert.equal(backfill(fromTalk, now), true);
+  assert.equal(fromTalk.list[0].status, "verworfen");
 });
 
 test("a tick in the meeting view follows; a promise noted done in the call stays done", () => {
@@ -139,7 +142,7 @@ test("a summary made again does not bring the same promise twice", () => {
   assert.equal(samePromise("Voice Mode mit echtem Anruf testen („Worum geht es hier?“), sobald wieder am Gerät", "Voice Mode mit einem echten Anruf testen (Frage: Worum geht es hier?)"), true);
   assert.equal(samePromise("Footer-Text mit Feldern im Chat schicken", "Reviews-Feature freischalten"), false);
   const now = at(2026, 12, 21);
-  const talk = (zusagen: SourceMeeting["zusagen"]) => meeting({ id: "gs-1", people: [], category: "gespraech", zusagen });
+  const talk = (zusagen: SourceMeeting["zusagen"]) => meeting({ id: "gs-1", category: "call", zusagen });
   const first = importFrom(empty(), [talk([{ index: 0, wer: "Alex", text: "Voice Mode mit echtem Anruf testen", bis: null, mine: true }])], now);
   const again = importFrom(first.store, [talk([{ index: 0, wer: "Alex", text: "Bat-Datei freigeben", bis: null, mine: true }, { index: 1, wer: "Alex", text: "Voice Mode mit einem echten Anruf testen", bis: null, mine: true }])], now);
   assert.deepEqual(again.added.map((z) => z.text), ["Bat-Datei freigeben"]);

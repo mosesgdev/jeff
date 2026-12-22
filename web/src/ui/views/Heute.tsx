@@ -267,7 +267,6 @@ function Jetzt({ open, fits, now, busy, end, areas, sessions, onSession, onWhats
   const left = ordered.filter((z) => !skip.ids.includes(z.id));
   const list = left.length ? left : ordered;
   const z = list[0] ?? null;
-  const next = list[1] ?? null;
   const until = gapEnd(now, busy, end);
   const inMeeting = busyNow(now, busy);
   const room = until - now;
@@ -298,7 +297,9 @@ function Jetzt({ open, fits, now, busy, end, areas, sessions, onSession, onWhats
       setBusyBtn(false);
     }
   };
-  const act = !z || !step ? null : linked ? { label: "Session öffnen", run: () => onSession?.(linked.id) } : (step.kind === "schreiben" || step.kind === "besprechen") && chat && onWhatsApp ? { label: `Chat mit ${chat.name.split(/\s+/)[0]} öffnen`, run: () => onWhatsApp(chat.id, "") } : { label: "An Jeff geben", run: delegate };
+  // the button does what the step says: a session to open, a chat to write in, the building to hand over; testing or
+  // deciding without a session is Alex's own, so the button ticks it off
+  const act = !z || !step ? null : linked ? { label: "Session öffnen", run: () => onSession?.(linked.id) } : (step.kind === "schreiben" || step.kind === "besprechen") && chat && onWhatsApp ? { label: `Chat mit ${chat.name.split(/\s+/)[0]} öffnen`, run: () => onWhatsApp(chat.id, "") } : step.kind === "delegieren" ? { label: "An Jeff geben", run: delegate } : { label: "Erledigt", run: () => void setZusage(z.id, { status: "erledigt" }).catch(fail) };
   const area = z ? areas.find((a) => a.id === z.area) : undefined;
   return (
     <section className="hz-card hz-now" aria-label="Jetzt">
@@ -339,7 +340,6 @@ function Jetzt({ open, fits, now, busy, end, areas, sessions, onSession, onWhats
           </button>
         )}
       </div>
-      {next && z && next.id !== z.id && <span className="hz-foot">Bei „Später“ rückt nach: {stepOf(next).label}</span>}
     </section>
   );
 }
@@ -667,7 +667,7 @@ export function HeutePage({ areas = [], agent = "Jeff", onWhatsApp, onSession, o
             <Morning lines={briefLines} question={question} onSpeak={onSpeak} onDone={() => (markToday("jeff.heute.morgen"), setRitualDone((x) => x + 1))} />
           ) : v && evening ? (
             <Evening open={open} onSession={onSession} onDone={() => (markToday("jeff.heute.abend"), setRitualDone((x) => x + 1))} />
-          ) : v ? <Jetzt open={open} fits={new Set(cap.fits)} now={now} busy={busy} end={end} areas={areas} sessions={sessions} onSession={onSession} onWhatsApp={onWhatsApp} onSpeak={onSpeak} /> : null}
+          ) : v ? <Jetzt open={open} fits={new Set(cap.fits)} now={now} busy={items.filter((i) => i.kind === "their").map((i) => ({ s: i.s, e: i.e }))} end={end} areas={areas} sessions={sessions} onSession={onSession} onWhatsApp={onWhatsApp} onSpeak={onSpeak} /> : null}
           {events !== null && <DayList now={now} items={items} end={end} areas={areas} side={side} />}
         </div>
         <div className="hz-right">

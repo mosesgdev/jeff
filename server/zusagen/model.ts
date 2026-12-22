@@ -152,6 +152,8 @@ export function importFrom(store: Store, meetings: SourceMeeting[], now = Date.n
   for (const m of meetings) {
     const at = Date.parse(m.start);
     if (!Number.isFinite(at) || at < since || at > now) continue;
+    // a promise is to someone else: what Alex noted for himself in a conversation with Jeff is not one (Alex, 22 Dec)
+    if (!m.people.length) continue;
     for (const z of m.zusagen) {
       const key = `${m.id}#${[...words(z.text)].sort().join(" ").slice(0, 120)}`;
       if (!z.mine || seen.has(key)) continue;
@@ -234,6 +236,13 @@ export function setEffort(z: Zusage, effort: Effort, by: ZusageLog["by"], now = 
  *  the check in importFrom (same meeting, same promise in other words) are put aside, the first one stays. */
 export function backfill(store: Store, now = Date.now()): boolean {
   let n = 0;
+  // from before the rule above: notes from a conversation with Jeff were taken as promises "an Jeff"
+  for (const z of store.list) {
+    if (z.status !== "offen" || z.source.category !== "gespraech") continue;
+    setStatus(z, "verworfen", "jeff", now);
+    z.log[z.log.length - 1].what = "Verworfen: keine Zusage an jemand anderen (Gespräch mit Jeff)";
+    n++;
+  }
   // Jeff's estimate follows the current rule (Alex's own stay)
   for (const z of store.list) {
     if (z.effortBy === "alex" && EFFORTS.includes(z.effort)) continue;
