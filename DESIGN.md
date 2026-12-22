@@ -778,6 +778,11 @@ switch to Buzz Desktop. Jeff's colours and tokens, never Buzz's lime.
   „Neue Nachricht …“, „Kanäle durchsuchen …“. The channel header's ••• holds Kanaldetails, Kanal archivieren …, Kanal
   verlassen …; leaving and archiving always ask in a dialog with Buzz's words. Dialogs reuse the forward dialog (radius
   24, 460px, fields on --field). An archived or not-joined channel shows a 48px bar in the composer's place.
+- **Activity as in Buzz**: „Aktivität“ is a row (bell, 28px) in its own card at the top of the sidebar, with Buzz's
+  count badge while closed. The list fills the reading column: filters in one wrapping row (pill tabs 28px, „Von“
+  menu, „Ungelesen“ switch), rows 32px face, name 14/600, where and when quiet, one preview line, a blue 8px unread
+  dot. On hover the time and dot give way to a check (mark read) and •••. A row opens its conversation in the side
+  pane; Esc closes it. The Eingang stays Jeff's to-do list; Activity is Buzz's feed from the same read state.
 - **Canvas as in Buzz**: a document icon in the channel header, only when the channel has a saved Canvas. It opens
   in the side pane (the thread's place): title „Canvas in #name“, the Markdown at reading size (h1 20, h2 16, tables
   with hairlines, quotes with a 2px bar), a quiet line „Zuletzt gespeichert von …“. Reading only; a thread takes the

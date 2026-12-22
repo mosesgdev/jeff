@@ -137,7 +137,7 @@ function fakeRelay(o: Opts) {
           if (i >= 0) pins.splice(i, 1);
           if (ev.kind === 40010) pins.unshift(id);
           add(sign({ kind: 30623, tags: [["d", ch], ["h", ch], ...pins.map((p) => ["e", p])], content: "", created_at: Math.floor(Date.now() / 1000) }));
-        } else if (ev.kind !== 30078) add(ev);
+        } else if (ev.kind !== 30078 || ev.tags.some((t) => t[0] === "t" && t[1] === "thread-follows")) add(ev);
       }
     });
   });
@@ -458,4 +458,92 @@ test("DMs as Buzz: kind 41010 with p tags and a fresh client id; the relay names
   await assert.rejects(x.c.openDm(many), /1 bis 8/);
   const people = await x.c.people("bo");
   assert.equal(people[0]?.name, "Bob", "people Jeff knows, a DM partner first");
+});
+
+// Activity and thread follows (activity.ts): rows from the relay's events, and follow choices synced through Jeff's
+// own thread-follows slot, NIP-44 to Alex himself, never over Buzz Desktop's slot and never over one Jeff cannot read.
+const DM = randomUUID();
+const conv = (sk: Uint8Array) => nip44.v2.utils.getConversationKey(sk, getPublicKey(sk));
+const DESK = "d".repeat(32);
+test("activity: a DM, a mention, a thread Alex took part in, reactions to his message; Buzz's unfollow wins", async () => {
+  let reply!: Event, mine!: Event;
+  const x = await open({
+    nipCl: true,
+    refuse: [],
+    seed: (m1) => {
+      const s = (t: { kind: number; tags: string[][]; content: string; created_at?: number }, sk: Uint8Array) => finalizeEvent({ created_at: T + 100, ...t }, sk);
+      mine = s({ kind: 9, tags: [["h", CH]], content: "Von Alex", created_at: T + 30 }, alexSk);
+      reply = s({ kind: 9, tags: [["h", CH], ["e", m1.id, "", "root"]], content: "Alex antwortet", created_at: T + 40 }, alexSk);
+      return [
+        mine,
+        reply,
+        s({ kind: 9, tags: [["h", CH], ["e", m1.id, "", "root"]], content: "Bob antwortet wieder", created_at: T + 60 }, bobSk),
+        s({ kind: 9, tags: [["h", CH], ["p", ALEX]], content: "@Alex schau mal", created_at: T + 70 }, bobSk),
+        s({ kind: 7, tags: [["h", CH], ["e", mine.id], ["p", ALEX]], content: "👍", created_at: T + 80 }, bobSk),
+        finalizeEvent({ kind: 39000, created_at: T, tags: [["d", DM], ["t", "dm"], ["private"], ["hidden"]], content: "" }, relaySk),
+        finalizeEvent({ kind: 39002, created_at: T, tags: [["d", DM], ["p", ALEX], ["p", BOB]], content: "" }, relaySk),
+        s({ kind: 9, tags: [["h", DM]], content: "Hallo im DM", created_at: T + 90 }, bobSk),
+      ];
+    },
+  });
+  opened.push(x);
+  await until(() => !!x.c.store.get(x.relay.m1.id) && x.c.activity().length >= 4);
+  const rows = x.c.activity();
+  const kinds = rows.map((r) => r.kind).sort();
+  assert.deepEqual(kinds, ["dm", "mention", "reaction", "thread"]);
+  const th = rows.find((r) => r.kind === "thread")!;
+  assert.equal(th.root, x.relay.m1.id);
+  assert.equal(th.msg.text, "Bob antwortet wieder");
+  assert.equal(th.following, true, "taking part follows the thread");
+  const rx = rows.find((r) => r.kind === "reaction")!;
+  assert.deepEqual(rx.emoji, ["👍"]);
+  assert.equal(rx.by![0].name, "Bob");
+  assert.equal(rx.unread, false, "reactions are never unread");
+  assert.equal(rows.find((r) => r.kind === "dm")!.msg.text, "Hallo im DM");
+  assert.equal(rows[0].kind, "dm", "newest first");
+  // Buzz Desktop unfollows the thread (its own slot): the row goes.
+  const plain = JSON.stringify({ v: 1, client_id: "desk", threads: { [`${CH}:${x.relay.m1.id}`]: { follow: false, at: T + 500 } } });
+  x.relay.add(finalizeEvent({ kind: 30078, created_at: Math.floor(Date.now() / 1000), tags: [["d", `thread-follows:${DESK}`], ["t", "thread-follows"]], content: nip44.v2.encrypt(plain, conv(alexSk)) }, alexSk));
+  await until(() => !x.c.activity().some((r) => r.kind === "thread"));
+  assert.equal(x.c.view(x.c.store.get(x.relay.m1.id)!).followed, undefined);
+});
+
+test("follow: Jeff writes only its own slot, keeps unknown fields, refuses an unreadable one, backs up first", async () => {
+  const x = await open({ nipCl: true, refuse: [] });
+  opened.push(x);
+  await until(() => !!x.c.store.get(x.relay.m1.id));
+  const desk = finalizeEvent({ kind: 30078, created_at: T + 5, tags: [["d", `thread-follows:${DESK}`], ["t", "thread-follows"]], content: nip44.v2.encrypt(JSON.stringify({ v: 1, client_id: "desk", threads: {} }), conv(alexSk)) }, alexSk);
+  x.relay.add(desk);
+  const r = await x.c.follow(x.relay.m2.id, true);
+  assert.equal(r.synced, true);
+  const ev = x.relay.written.at(-1)!;
+  assert.equal(ev.kind, 30078);
+  assert.equal(ev.pubkey, ALEX);
+  const d = ev.tags.find((t) => t[0] === "d")![1];
+  assert.match(d, /^thread-follows:[0-9a-f]{32}$/);
+  assert.notEqual(d, `thread-follows:${DESK}`, "never Buzz Desktop's slot");
+  assert.deepEqual(ev.tags.filter((t) => t[0] === "t"), [["t", "thread-follows"]]);
+  const body = JSON.parse(nip44.v2.decrypt(ev.content, conv(alexSk)));
+  assert.equal(body.v, 1);
+  assert.match(body.client_id, /^jeff-/);
+  assert.equal(body.threads[`${CH}:${x.relay.m2.id}`].follow, true);
+  assert.equal(x.c.store.followed(x.relay.m2.id), true);
+  const { readdirSync } = await import("node:fs");
+  assert.equal(readdirSync(join(DATA, "buzz-follows-backup")).filter((f) => f.startsWith("test-")).length >= 1, true, "raw slots saved before the first write");
+  // Another client of Jeff's (or a newer Jeff) added fields: they stay.
+  const extra = JSON.stringify({ ...body, note: "bleibt", threads: { ...body.threads, [`${CH}:${x.relay.m2.id}`]: { ...body.threads[`${CH}:${x.relay.m2.id}`], why: "auch" } } });
+  x.relay.add(finalizeEvent({ kind: 30078, created_at: ev.created_at + 1, tags: [["d", d], ["t", "thread-follows"]], content: nip44.v2.encrypt(extra, conv(alexSk)) }, alexSk));
+  await x.c.follow(x.relay.m1.id, true);
+  const body2 = JSON.parse(nip44.v2.decrypt(x.relay.written.at(-1)!.content, conv(alexSk)));
+  assert.equal(body2.note, "bleibt");
+  assert.equal(body2.threads[`${CH}:${x.relay.m2.id}`].why, "auch");
+  assert.equal(body2.threads[`${CH}:${x.relay.m1.id}`].follow, true);
+  // A slot Jeff cannot read: nothing is written, Alex is told, the choice holds in Jeff.
+  x.relay.add(finalizeEvent({ kind: 30078, created_at: x.relay.written.at(-1)!.created_at + 1, tags: [["d", d], ["t", "thread-follows"]], content: nip44.v2.encrypt(JSON.stringify({ v: 2, anders: true }), conv(alexSk)) }, alexSk));
+  const n = x.relay.written.length;
+  const r3 = await x.c.follow(x.relay.m1.id, false);
+  assert.equal(r3.synced, false);
+  assert.match(r3.note!, /unbekanntes Format/);
+  assert.equal(x.relay.written.length, n, "nothing written");
+  assert.equal(x.c.store.followed(x.relay.m1.id), false);
 });

@@ -649,3 +649,66 @@ test("new message as Buzz: pick people, the first message opens the DM; a person
   assert.equal(await p.locator(".bz-row", { hasText: "Neue Nachricht" }).count(), 0, "Mara has a DM: no second row for her");
   await p.close();
 });
+
+// Activity (Buzz bundled/inbox): rows, filters, read/unread, follow, and the conversation beside the list.
+test("Aktivität lists DMs, mentions, threads and reactions; filters as in Buzz", async () => {
+  const p = await open();
+  await p.getByRole("button", { name: "Aktivität" }).click();
+  await p.waitForSelector(".bz-arow");
+  assert.equal(await p.locator(".bz-arow").count(), 6);
+  assert.match(await p.locator(".bz-arow").first().innerText(), /Mara[\s\S]*DM[\s\S]*Es geht um den Export[\s\S]*und 1 weitere Nachricht/);
+  assert.match(await p.locator('.bz-arow[data-act^="reaction:"]').last().innerText(), /Mara und Tomás[\s\S]*haben 👍 reagiert/);
+  await p.getByRole("tab", { name: "Reaktionen" }).click();
+  assert.equal(await p.locator(".bz-arow").count(), 2);
+  await p.getByRole("tab", { name: "Erwähnungen" }).click();
+  assert.equal(await p.locator(".bz-arow").count(), 2);
+  await p.getByRole("button", { name: "Von Allen" }).click();
+  await p.getByRole("menuitemradio", { name: "Agenten" }).click();
+  assert.equal(await p.locator(".bz-arow").count(), 1, "only Kira's mention");
+  assert.match(await p.locator(".bz-arow").innerText(), /Kira/);
+  await p.getByRole("tab", { name: "Reaktionen" }).click();
+  await p.waitForSelector(".bz-act-e");
+  assert.match(await p.locator(".bz-act-e").innerText(), /Keine Aktivität in dieser Ansicht|Noch keine Reaktionen/);
+  await p.getByRole("button", { name: "Filter zurücksetzen" }).click();
+  assert.equal(await p.locator(".bz-arow").count(), 6);
+  await p.getByRole("switch", { name: "Ungelesen" }).click();
+  assert.equal(await p.locator(".bz-arow").count(), 3, "reactions are never unread");
+  // kept on this device
+  assert.deepEqual(JSON.parse((await p.evaluate(() => localStorage.getItem("jeff.buzz.activity.filter")))!), { view: "all", sender: "everyone", unread: true });
+  await p.close();
+});
+
+test("Aktivität: a row opens its conversation beside the list; read, unread and follow from the menu", async () => {
+  const p = await open();
+  await p.getByRole("button", { name: "Aktivität" }).click();
+  await p.waitForSelector(".bz-arow");
+  await p.locator('.bz-arow[data-act^="thread:"] .bz-arow-b').click();
+  await p.waitForFunction(() => document.querySelector(".bz-pane .bz-thread")?.textContent?.includes("Kommt heute Abend"));
+  assert.ok(await p.locator('.bz-pane [aria-label="Im Thread antworten, als Alex"], .bz-pane textarea').count(), "the normal composer answers");
+  await p.locator('.bz-arow[data-act^="dm:"] .bz-arow-b').click();
+  await p.waitForFunction(() => document.querySelector(".bz-pane")?.textContent?.includes("Hast du kurz Zeit?"));
+  await p.keyboard.press("Escape");
+  await p.waitForFunction(() => !document.querySelector(".bz-pane"));
+  // Mark read from the row's quick button, unread from the menu.
+  const dm = p.locator('.bz-arow[data-act^="dm:"]');
+  await dm.hover();
+  await dm.getByRole("button", { name: "Als gelesen markieren" }).click();
+  await p.waitForFunction(() => !document.querySelector('.bz-arow[data-act^="dm:"]')?.classList.contains("unread"));
+  await dm.click({ button: "right" });
+  await p.getByRole("menuitem", { name: "Als ungelesen markieren" }).click();
+  await p.waitForSelector('.bz-arow.unread[data-act^="dm:"]');
+  // Follow: the thread row can be unfollowed, a DM row offers no follow.
+  await p.locator('.bz-arow[data-act^="thread:"]').click({ button: "right" });
+  await p.getByRole("menuitem", { name: "Thread nicht mehr folgen" }).click();
+  await dm.click({ button: "right" });
+  assert.equal(await p.getByRole("menuitem", { name: /folgen/ }).count(), 0);
+  await p.keyboard.press("Escape");
+  const posts = await p.evaluate(() => ((window as any).__posts as { path: string; body: any }[]).filter((x) => /\/(read|unread|follow)$/.test(x.path)));
+  assert.deepEqual(posts.map((x) => x.path.split("/").pop()), ["read", "unread", "follow"].filter((k) => posts.some((x) => x.path.endsWith("/" + k))));
+  const f = posts.find((x) => x.path.endsWith("/follow"))!;
+  assert.equal(f.body.on, false);
+  // Picking a channel leaves the Activity.
+  await p.locator('.bz-row[data-row="ch-design"] .bz-rowb').click();
+  await p.waitForFunction(() => !document.querySelector(".bz-act"));
+  await p.close();
+});

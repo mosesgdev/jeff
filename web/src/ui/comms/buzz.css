@@ -2409,3 +2409,260 @@
   font-size: 13px;
   color: var(--ink2);
 }
+
+/* Activity (Buzz bundled/inbox Inbox.module.css, InboxRow): the list fills the reading column, its conversation
+   opens in the side pane. Filters as one left-aligned group (type tabs, From, Unread) that wraps Unread first. */
+.rd .bz-actc {
+  padding-block: 4px;
+}
+.rd .bz-actc .bz-rowb > .rd-ic,
+.rd .bz-actc .bz-rowb > svg {
+  flex: none;
+  color: var(--ink3);
+}
+.rd .bz-act {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.rd .bz-act-f {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  margin: 0 -24px;
+  padding: 6px 16px;
+  border-bottom: 1px solid var(--hair);
+}
+.rd .bz-act-f .rd-tabs {
+  gap: 2px;
+}
+.rd .bz-act-f .rd-tabs button {
+  height: 28px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--r-full);
+  font-size: 13px;
+  color: var(--ink3);
+  transition: background-color var(--d1) ease-out, color var(--d1) ease-out;
+}
+.rd .bz-act-f .rd-tabs button::before {
+  inset: -6px -1px;
+}
+.rd .bz-act-f .rd-tabs button:hover {
+  background: var(--hover);
+  color: var(--ink);
+}
+.rd .bz-act-f .rd-tabs button.on {
+  background: color-mix(in srgb, var(--ink) 9%, transparent);
+  color: var(--ink);
+  font-weight: 600;
+}
+.rd .bz-act-from {
+  position: relative;
+}
+.rd .bz-act-fb {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  height: 28px;
+  padding: 0 8px 0 10px;
+  border-radius: var(--r-full);
+  font-size: 13px;
+  color: var(--ink2);
+  transition: background-color var(--d1) ease-out;
+}
+.rd .bz-act-fb:hover,
+.rd .bz-act-fb[aria-expanded="true"] {
+  background: var(--hover);
+}
+.rd .bz-act-fb.on {
+  background: color-mix(in srgb, var(--ink) 9%, transparent);
+  color: var(--ink);
+}
+.rd .bz-act-fm {
+  position: absolute;
+  z-index: 20;
+  top: calc(100% + 4px);
+  left: 0;
+  min-width: 160px;
+}
+.rd .bz-act-sw {
+  width: auto;
+  gap: 8px;
+  padding: 0 6px;
+  font-size: 13px;
+  color: var(--ink2);
+}
+.rd .bz-act-l {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  margin: 0 -24px;
+  padding: 6px 8px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.rd .bz-act-q {
+  padding: 24px 16px;
+  color: var(--ink3);
+  font-size: 13px;
+}
+.rd .bz-act-e {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 56px 24px;
+  text-align: center;
+  color: var(--ink3);
+}
+.rd .bz-act-et {
+  margin: 4px 0 0;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ink);
+  text-wrap: balance;
+}
+.rd .bz-act-ed {
+  margin: 0 0 8px;
+  max-width: 340px;
+  font-size: 13px;
+  text-wrap: pretty;
+}
+.rd .bz-arow {
+  position: relative;
+  display: flex;
+  border-radius: 16px;
+  transition: background-color var(--d1) ease-out;
+}
+.rd .bz-arow:hover {
+  background: var(--hover);
+}
+.rd .bz-arow.on {
+  background: color-mix(in srgb, var(--ink) 8%, transparent);
+}
+.rd .bz-arow-b {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 8px 12px 9px 12px;
+  border-radius: 16px;
+  text-align: left;
+  color: var(--ink90);
+}
+.rd .bz-arow-av {
+  position: relative;
+  flex: none;
+  margin-top: 1px;
+}
+.rd .bz-arow-st {
+  position: absolute;
+  right: -4px;
+  bottom: -3px;
+  display: flex;
+}
+.rd .bz-arow-st > .mo-av {
+  box-shadow: 0 0 0 1.5px var(--raise);
+}
+.rd .bz-arow-st > .mo-av + .mo-av {
+  margin-left: -5px;
+}
+.rd .bz-arow-c {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.rd .bz-arow-h {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+  font-size: 12px;
+  color: var(--ink3);
+}
+.rd .bz-arow-n {
+  flex: 0 1 auto;
+  min-width: 0;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ink);
+}
+.rd .bz-arow-rx {
+  flex: none;
+  font-size: 14px;
+  color: var(--ink90);
+  white-space: pre;
+}
+.rd .bz-arow-w {
+  flex: 1;
+  min-width: 0;
+}
+.rd .bz-arow-rx + .bz-arow-t {
+  margin-left: auto;
+}
+.rd .bz-arow-t {
+  flex: none;
+  margin-left: auto;
+  font-size: 12px;
+}
+.rd .bz-arow-p {
+  font-size: 14px;
+  color: var(--ink2);
+}
+.rd .bz-arow.unread .bz-arow-p {
+  color: var(--ink90);
+}
+.rd .bz-arow-w2 {
+  font-size: 12px;
+  color: var(--ink3);
+}
+.rd .bz-arow-dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  margin: 6px 2px 0 0;
+  border-radius: var(--r-full);
+  background: var(--blue, var(--prim));
+}
+/* Mark as read and the menu appear on hover or focus, over the time (Buzz listRowStyles.unreadAction). */
+.rd .bz-arow-a {
+  position: absolute;
+  top: 6px;
+  right: 8px;
+  display: flex;
+  gap: 2px;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--d1) ease-out;
+}
+.rd .bz-arow:hover .bz-arow-a,
+.rd .bz-arow:focus-within .bz-arow-a {
+  opacity: 1;
+  pointer-events: auto;
+}
+/* the time and the unread dot make room for them instead of sitting under them */
+.rd .bz-arow-t,
+.rd .bz-arow-dot {
+  transition: opacity var(--d1) ease-out;
+}
+.rd .bz-arow:is(:hover, :focus-within) :is(.bz-arow-t, .bz-arow-dot) {
+  opacity: 0;
+}
+.rd .bz-arow-a .rd-ib {
+  width: 28px;
+  height: 28px;
+  border-radius: var(--r-full);
+}
+.rd .bz-actpv {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}

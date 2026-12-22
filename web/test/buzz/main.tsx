@@ -139,6 +139,20 @@ const replies: Record<string, ReturnType<typeof msg>[]> = {
   [history[0].id]: [msg(hex(2), CH, NOW - 2 * 86400, "Kommt heute Abend.", { root: history[0].id }), msg(ME, CH, NOW - 2 * 86400 + 60, "👍", { root: history[0].id })],
 };
 
+// Activity (server/buzz/activity.ts): a DM, mentions (one from an agent), a followed thread, reactions to Alex.
+const who = (k: string) => ({ pubkey: k, name: people[k].name, picture: people[k].picture, bot: people[k].bot });
+const kiraMention = msg(hex(3), "ch-agenten", NOW - 40 * 60, "@Alex der Export-Lauf ist durch: 1.204 Zeilen, keine Fehler.", { mentions: [ME] });
+const maraDm = [msg(hex(1), hex(101), NOW - 700, "Hast du kurz Zeit?"), msg(hex(1), hex(101), NOW - 600, "Es geht um den Export.")];
+const activity: any[] = STATE === "noact" ? [] : [
+  { key: "dm:" + hex(101), kind: "dm", community: "demo", ch: hex(101), channel: "Mara", dm: true, at: NOW - 600, root: null, unread: true, more: 1, others: [], msg: maraDm[1] },
+  { key: "mention:" + kiraMention.id, kind: "mention", community: "demo", ch: "ch-agenten", channel: "agenten", dm: false, at: kiraMention.at, root: null, unread: true, more: 0, others: [], msg: kiraMention, following: false },
+  { key: "reaction:" + history[11].id + ":person:" + hex(4), kind: "reaction", community: "demo", ch: CH, channel: "allgemein", dm: false, at: NOW - H + 900, root: null, unread: false, more: 0, others: [], msg: history[11], emoji: ["🙏"], by: [who(hex(4))] },
+  { key: "mention:" + history[8].id, kind: "mention", community: "demo", ch: CH, channel: "allgemein", dm: false, at: history[8].at, root: null, unread: true, more: 0, others: [], msg: history[8], following: true },
+  { key: "reaction:" + history[6].id + ":emoji:👍", kind: "reaction", community: "demo", ch: CH, channel: "allgemein", dm: false, at: NOW - 2 * H + 400, root: null, unread: false, more: 0, others: [], msg: history[6], emoji: ["👍"], by: [who(hex(1)), who(hex(2))] },
+  { key: "thread:" + history[0].id, kind: "thread", community: "demo", ch: CH, channel: "allgemein", dm: false, at: NOW - 2 * 86400, root: history[0].id, unread: false, more: 0, others: [], msg: replies[history[0].id][0], following: true },
+];
+W.__activity = activity;
+
 // ---------------------------------------------------------------- sidebar records (stand-in for the server)
 let sidebar: any = {
   prefs: {
@@ -225,6 +239,11 @@ W.fetch = async (input: RequestInfo, init?: RequestInit) => {
   if (p === "/api/buzz/status") return answer(status);
   if (p === "/api/buzz/channels") return answer(STATE === "empty" ? [] : [{ community: "demo", label: "Demo", channels: chans }]);
   if (p === "/api/buzz/demo/people") return answer(people);
+  if (p === "/api/buzz/activity") return answer({ items: activity });
+  if (p === "/api/buzz/demo/follow") {
+    for (const it of activity) if ((it.root ?? it.msg.id) === body.id) it.following = body.on;
+    return answer({ root: body.id, followed: body.on, synced: true });
+  }
   // Channels and DMs (server/buzz/channels.ts) as the relay would leave them.
   const live = () => W.__live?.({ t: "buzz.channels", community: "demo" });
   if (p === "/api/buzz/demo/channels" && method === "POST") {
@@ -269,7 +288,7 @@ W.fetch = async (input: RequestInfo, init?: RequestInit) => {
   let m = p.match(/^\/api\/buzz\/demo\/channel\/(.+)$/);
   if (m) {
     const channel = chans.find((c) => c.id === m![1]);
-    const all = m[1] === "ch-allgemein" ? (STATE === "long" ? history.slice(-held) : history) : m[1] === TERMINE ? termine : m[1] === hex(101) ? [msg(hex(1), hex(101), NOW - 700, "Hast du kurz Zeit?"), msg(hex(1), hex(101), NOW - 600, "Es geht um den Export.")] : [msg(hex(4), m[1], NOW - 5000, `Neu in #${channel?.name}: ein Beispiel.`)];
+    const all = m[1] === "ch-allgemein" ? (STATE === "long" ? history.slice(-held) : history) : m[1] === TERMINE ? termine : m[1] === hex(101) ? maraDm : m[1] === "ch-agenten" ? [msg(hex(4), m[1], NOW - 5000, "Neu in #agenten: ein Beispiel."), kiraMention] : [msg(hex(4), m[1], NOW - 5000, `Neu in #${channel?.name}: ein Beispiel.`)];
     const limit = Number(u.searchParams.get("limit") ?? 80);
     const messages = all.slice(-limit);
     // ?state=long: "Neu" begins three messages before the end

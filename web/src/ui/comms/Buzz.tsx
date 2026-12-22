@@ -24,7 +24,8 @@ import { BuzzSidebar } from "./BuzzSidebar.tsx";
 import { MemberFaces } from "./BuzzMembers.tsx";
 import { CanvasPane, useHasCanvas } from "./BuzzCanvas.tsx";
 import { ChannelBar, ChannelMenu, NewButton, NewMessageDialog } from "./BuzzChannelActs.tsx";
-import type { BuzzDirPerson } from "../../lib/buzz.ts";
+import type { BuzzActivityItem, BuzzDirPerson } from "../../lib/buzz.ts";
+import { BuzzActivity, useActivity } from "./BuzzActivity.tsx";
 import { applyFormat, FORMATS, formatKey, pastedTable, type BuzzFormat } from "../../lib/buzzFormat.ts";
 import { AskJeff, putDraft, type AskTarget } from "./BuzzJeff.tsx";
 import { CommsToast, Quiet, ago, byDay, dayLabel, hhmm, useSend, type SendSpec, type Sending } from "./shared.tsx";
@@ -33,6 +34,7 @@ import { deFormat } from "../../lib/dates.ts";
 type Ch = BuzzChannel & { c: string };
 type Sel = { c: string; ch: string };
 const SEL_KEY = "jeff.buzz.sel";
+const ACT_KEY = "jeff.buzz.activity.on";
 /** Where a thread opens on this device: as a sheet over the composer (Buzz's default) or in the side column. */
 const THREAD_KEY = "jeff.buzz.threadIn";
 const QUICK = ["👍", "✅", "👀", "🙏"];
@@ -104,6 +106,11 @@ export function BuzzPage({ focus, agent, session }: { focus: BuzzFocus | null; a
   const [canvas, setCanvas] = useState(false);
   // A new message to someone picked in the search (no DM with them yet).
   const [newTo, setNewTo] = useState<{ c: string; to: BuzzDirPerson[] } | null>(null);
+  // Buzz's Activity in the reading column, and the row whose conversation is open beside it.
+  const [actOn, setActOnState] = useState(() => localStorage.getItem(ACT_KEY) === "on");
+  const setActOn = (on: boolean) => (setActOnState(on), localStorage.setItem(ACT_KEY, on ? "on" : "off"));
+  const [actSel, setActSel] = useState<BuzzActivityItem | null>(null);
+  const activity = useActivity();
   const [threadIn, setThreadInState] = useState<"sheet" | "side">(() => (readJson<string>(THREAD_KEY, "sheet") === "side" ? "side" : "sheet"));
   const setThreadIn = (v: "sheet" | "side") => (setThreadInState(v), localStorage.setItem(THREAD_KEY, JSON.stringify(v)));
   const [jump, setJump] = useState<string | null>(null);
@@ -144,10 +151,11 @@ export function BuzzPage({ focus, agent, session }: { focus: BuzzFocus | null; a
     setJump(focus.id ?? (inChannel ? null : focus.root!));
   }, [focus?.n]);
   useEffect(() => {
-    const k = (e: KeyboardEvent) => e.key === "Escape" && (thread || canvas) && !e.defaultPrevented && !(e.target as HTMLElement)?.closest("input, textarea, [role=menu], [role=dialog]") && (sess ? setSess(null) : thread ? setThread(null) : setCanvas(false));
+    const pane = actOn ? !!actSel : !!(thread || canvas);
+    const k = (e: KeyboardEvent) => e.key === "Escape" && pane && !e.defaultPrevented && !(e.target as HTMLElement)?.closest("input, textarea, [role=menu], [role=dialog]") && (sess ? setSess(null) : actOn ? setActSel(null) : thread ? setThread(null) : setCanvas(false));
     window.addEventListener("keydown", k);
     return () => window.removeEventListener("keydown", k);
-  }, [thread, sess, canvas]);
+  }, [thread, sess, canvas, actOn, actSel]);
   useEffect(() => setSess(null), [thread]);
   useEffect(() => void (thread && setCanvas(false)), [thread]);
 
@@ -198,14 +206,17 @@ export function BuzzPage({ focus, agent, session }: { focus: BuzzFocus | null; a
   };
   const newC = open?.c ?? status.communities[0]?.id ?? null;
   const pick = (c: Ch) => {
+    setActOn(false);
     setSel({ c: c.c, ch: c.id });
     setThread(null);
     setJump(null);
     setCanvas(false);
   };
-  const side = !!open && ((thread && threadIn === "side") || !!sess || canvas);
+  const actCh = actOn && actSel ? chans.find((x) => x.c === actSel.community && x.id === actSel.ch) : undefined;
+  const side = actOn ? !!actCh || !!sess : !!open && ((thread && threadIn === "side") || !!sess || canvas);
   // Going to one message (a forward's original, a pinned one): its channel, its thread when it is a reply.
   const go = (c: string, m: { id: string; ch: string; root?: string | null }) => {
+    setActOn(false);
     setSel({ c, ch: m.ch });
     setThread(m.root && m.root !== m.id ? m.root : null);
     setJump(m.id);
@@ -220,19 +231,21 @@ export function BuzzPage({ focus, agent, session }: { focus: BuzzFocus | null; a
      <ChansCtx.Provider value={chanList}>
      <BuzzChannels.Provider value={chanRefs}>
     <div className={cx("mo-page bz", side && "with-side")}>
-      <BuzzSidebar chans={chans} communities={status.communities.map((x) => ({ id: x.id, label: x.label }))} open={open} onOpen={pick} onGo={go} onPerson={onPerson} setNote={setNote} tools={newC && author(newC) ? <NewButton c={newC} groups={!!status.communities.find((x) => x.id === newC)?.groups} chans={chans} me={meOf.get(newC) ?? null} onOpen={openId} setNote={setNote} /> : undefined} />
+      <BuzzSidebar chans={chans} communities={status.communities.map((x) => ({ id: x.id, label: x.label }))} open={actOn ? undefined : open} onOpen={pick} activity={{ on: actOn, unread: activity.items?.filter((x) => x.unread).length ?? 0, onOpen: () => (setActOn(true), setThread(null), setCanvas(false)) }} onGo={go} onPerson={onPerson} setNote={setNote} tools={newC && author(newC) ? <NewButton c={newC} groups={!!status.communities.find((x) => x.id === newC)?.groups} chans={chans} me={meOf.get(newC) ?? null} onOpen={openId} setNote={setNote} /> : undefined} />
       <section className="bz-read">
         {offline.length > 0 && (
           <p className="bz-offline" role="status">
             {offline.length === status.communities.length ? "Buzz ist gerade nicht verbunden. Neues kommt, sobald die Verbindung wieder steht." : `${offline.map((s) => s.label).join(", ")} nicht verbunden.`}
           </p>
         )}
-        {!open ? (
+        {actOn ? (
+          <BuzzActivity act={activity} selected={actSel?.key ?? null} onOpen={(it) => (setActSel(it), setSess(null))} setNote={setNote} />
+        ) : !open ? (
           <Quiet>Hier gibt es noch keinen Kanal.</Quiet>
         ) : (
           <ChannelView key={keyOf(open)} ch={open} comm={multi ? comm(open.c) : null} jump={thread ? null : jump} thread={thread} onThread={(root) => (setThread(root), setJump(null))} canvas={canvas && !thread} onCanvas={() => (setCanvas(!(canvas && !thread)), setThread(null))} onLeft={() => (setSelState(null), setThread(null), setCanvas(false), load())} send={send} sending={sending} agent={agent} author={author(open.c)} setNote={setNote} />
         )}
-        {threadIn === "sheet" && !sess && threadView && (
+        {!actOn && threadIn === "sheet" && !sess && threadView && (
           <>
             <div className="bz-scrim" aria-hidden="true" onClick={() => setThread(null)} />
             {threadView}
@@ -241,8 +254,16 @@ export function BuzzPage({ focus, agent, session }: { focus: BuzzFocus | null; a
         <CommsToast note={note} />
       </section>
       {side && (
-        <aside className={cx("bz-pane", sess && "sess")} aria-label={sess ? "Session" : thread && threadIn === "side" ? "Thread" : "Canvas"}>
-          {sess ? session(sess, () => setSess(null)) : thread && threadIn === "side" ? threadView : canvas && open && <CanvasPane key={keyOf(open)} c={open.c} ch={open.id} title={"#" + open.name} onClose={() => setCanvas(false)} />}
+        <aside className={cx("bz-pane", sess && "sess")} aria-label={sess ? "Session" : actOn ? "Unterhaltung" : thread && threadIn === "side" ? "Thread" : "Canvas"}>
+          {sess ? session(sess, () => setSess(null)) : actOn ? actCh && actSel && (
+            actSel.root ? (
+              <ThreadView key={actSel.key + actSel.root} ch={actCh} root={actSel.root} jump={actSel.msg.id} sheet={false} onClose={() => setActSel(null)} send={send} sending={sending} agent={agent} author={author(actCh.c)} setNote={setNote} onSession={setSess} />
+            ) : (
+              <div className="bz-thread pane bz-actpv">
+                <ChannelView key={actSel.key} ch={actCh} comm={multi ? comm(actCh.c) : null} jump={actSel.msg.id} thread={null} onThread={(root) => setActSel({ ...actSel, root })} canvas={false} onCanvas={() => pick(actCh)} onLeft={() => (setActSel(null), load())} send={send} sending={sending} agent={agent} author={author(actCh.c)} setNote={setNote} />
+              </div>
+            )
+          ) : thread && threadIn === "side" ? threadView : canvas && open && <CanvasPane key={keyOf(open)} c={open.c} ch={open.id} title={"#" + open.name} onClose={() => setCanvas(false)} />}
         </aside>
       )}
       {newTo && <NewMessageDialog c={newTo.c} chans={chans} me={meOf.get(newTo.c) ?? null} to={newTo.to} onClose={() => setNewTo(null)} onOpen={(id) => openId(newTo.c, id)} />}
@@ -413,7 +434,7 @@ function ChannelView({ ch, comm, jump, thread, onThread, canvas, onCanvas, onLef
   );
 }
 
-function ThreadView({ ch, root, jump, sheet, onPlace, onClose, send, sending, agent, author, setNote, onSession }: ViewProps & { root: string; sheet: boolean; onPlace: () => void; onClose: () => void; onSession: (id: string) => void }) {
+function ThreadView({ ch, root, jump, sheet, onPlace, onClose, send, sending, agent, author, setNote, onSession }: ViewProps & { root: string; sheet: boolean; onPlace?: () => void; onClose: () => void; onSession: (id: string) => void }) {
   const { msgs, error } = useMsgs("thread", ch.c, root, ch.id);
   useReadMark(ch.c, { root }, msgs);
   const place = `${ch.c}|${ch.id}|${root}`;
@@ -453,7 +474,7 @@ function ThreadView({ ch, root, jump, sheet, onPlace, onClose, send, sending, ag
             {starting ? "Startet …" : "Session starten"}
           </Button>
         )}
-        <IconButton icon={sheet ? "side" : "full"} label={sheet ? "In die Seitenspalte" : "Als Blatt über dem Eingabefeld"} onClick={onPlace} />
+        {onPlace && <IconButton icon={sheet ? "side" : "full"} label={sheet ? "In die Seitenspalte" : "Als Blatt über dem Eingabefeld"} onClick={onPlace} />}
         <IconButton icon="x" label="Thread schließen (Esc)" onClick={onClose} />
       </header>
       <MsgList c={ch.c} here={{ ch: ch.id, root }} where={title} msgs={msgs} error={error} jump={jump} onAsk={(focus) => setAsk({ focus, n: Date.now() })} sending={sending.filter((s) => s.place === place)} agent={agent} setNote={setNote} sepAfterFirst={msgs ? msgs.length - 1 : 0} empty="Diesen Thread gibt es nicht mehr." />
@@ -678,7 +699,7 @@ function Msg({ c, where, m, first, last, hi, sel, onThread, onAsk, agent, setNot
     const on = !followed;
     setFollowed(on);
     buzzFollow(c, m.root ?? m.id, on).then(
-      () => setNote(on ? "Du folgst dem Thread. Neue Antworten kommen in den Eingang." : "Du folgst dem Thread nicht mehr."),
+      (r) => setNote(r.note ?? (on ? "Du folgst dem Thread. Neue Antworten kommen in den Eingang." : "Du folgst dem Thread nicht mehr.")),
       (x) => (setFollowed(!on), setNote(`Ging nicht: ${x.message ?? x}`)),
     );
   };

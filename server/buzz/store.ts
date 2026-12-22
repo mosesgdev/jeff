@@ -51,10 +51,23 @@ export class BuzzStore {
   private msgs = new Map<string, Msg[]>(); // per channel, oldest first
   private byId = new Map<string, Msg>();
   private reactions = new Map<string, Map<string, Set<string>>>(); // target → emoji → pubkeys
-  private reactionIds = new Map<string, [string, string, string]>(); // reaction event → target, emoji, author
+  private reactionIds = new Map<string, [string, string, string, number]>(); // reaction event → target, emoji, author, time
   bots = new Set<string>();
   /** Threads Alex follows in Jeff (roots): a new reply from someone else waits in the Eingang like a mention. */
   follows = new Set<string>();
+  /** Explicit thread choices synced with Buzz (kind 30078 "thread-follows", every slot of Alex's, newest wins):
+   *  root → follow or unfollow, and when. A choice outranks Jeff's own list and automatic participation. */
+  followChoices = new Map<string, { follow: boolean; at: number }>();
+
+  /** Whether Alex explicitly follows a thread: his newest synced choice, else Jeff's own list. */
+  followed(root: string): boolean {
+    return this.followChoices.get(root)?.follow ?? this.follows.has(root);
+  }
+
+  /** Roots Alex explicitly follows (for the Eingang; Activity adds the threads he takes part in). */
+  followedRoots(): string[] {
+    return [...new Set([...this.follows, ...this.followChoices.keys()])].filter((r) => this.followed(r));
+  }
   /** Buzz's read state for Alex, max-merged over all his clients' slots (NIP-RS, kind 30078): keys are a
    *  channel id, "thread:<root>" or "msg:<id>", values the time (s) up to which it counts as read. */
   read: Record<string, number> = {};
@@ -231,7 +244,7 @@ export class BuzzStore {
       const per = this.reactions.get(target) ?? new Map<string, Set<string>>();
       per.set(emoji, (per.get(emoji) ?? new Set()).add(ev.pubkey));
       this.reactions.set(target, per);
-      this.reactionIds.set(ev.id, [target, emoji, ev.pubkey]);
+      this.reactionIds.set(ev.id, [target, emoji, ev.pubkey, ev.created_at]);
       return { changed: null, reactionTarget: target };
     }
     if (ev.kind === 5) {
@@ -264,6 +277,22 @@ export class BuzzStore {
 
   get(id: string) {
     return this.byId.get(id);
+  }
+
+  /** Reactions by others to `me`'s messages after `since` (Buzz Activity "Reactions"): one entry per reaction. */
+  reactionsTo(me: string, since: number): { id: string; target: Msg; emoji: string; by: string; at: number }[] {
+    const out: { id: string; target: Msg; emoji: string; by: string; at: number }[] = [];
+    for (const [id, [t, emoji, by, at]] of this.reactionIds) {
+      if (at <= since || by === me) continue;
+      const m = this.byId.get(t);
+      if (m && !m.deleted && m.pubkey === me) out.push({ id, target: m, emoji, by, at });
+    }
+    return out;
+  }
+
+  /** Every channel's messages, oldest first (Activity reads them once per request). */
+  lists(): IterableIterator<[string, Msg[]]> {
+    return this.msgs.entries();
   }
 
   reactionsOf(id: string): Record<string, string[]> {
@@ -364,7 +393,7 @@ export class BuzzStore {
       }
     }
     // A followed thread: its newest reply from someone else that Alex has neither read nor answered.
-    for (const root of this.follows) {
+    for (const root of this.followedRoots()) {
       const r = this.byId.get(root);
       if (!r || r.deleted) continue;
       const replies = this.thread(root).slice(1);

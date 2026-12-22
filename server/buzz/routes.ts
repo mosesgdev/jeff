@@ -78,6 +78,9 @@ export function buzzRoutes() {
   // Each entry that needs an answer carries Jeff's reply draft (`draft`, `reply`; server/eingang/replies.ts).
   route("GET", "/api/buzz/inbox", () => allCommunities().flatMap((c) => c.inbox().map(withBuzzDraft)));
 
+  // Buzz's Activity (activity.ts): DMs, mentions, followed threads and reactions to Alex's messages, newest first.
+  route("GET", "/api/buzz/activity", () => ({ items: allCommunities().flatMap((c) => c.activity()).sort((a, b) => b.at - a.at).slice(0, 300) }));
+
   route("GET", "/api/buzz/channels", () =>
     allCommunities().map((c) => {
       // Buzz's "needs you" (channels/conversation-rows.ts NEEDS_YOU): unread and a DM, a mention of Alex or a reply

@@ -102,6 +102,12 @@ for (const dark of [false, true]) {
   for (const w of [1440, 1100]) await shot(`kanaldetails-${t}-${w}`, { w, dark, act: (p) => kanalmenu(p, "Kanaldetails") });
   for (const w of [1440, 1100]) await shot(`archivieren-${t}-${w}`, { w, dark, act: (p) => kanalmenu(p, "Kanal archivieren …") });
   for (const w of [1440, 1100]) await shot(`beitreten-${t}-${w}`, { w, dark, ch: "einkauf" });
+  const aktiv = async (p: Page) => (await p.getByRole("button", { name: "Aktivität" }).click(), void (await p.locator(".bz-arow").first().waitFor()));
+  for (const w of [1440, 1100]) await shot(`aktivitaet-${t}-${w}`, { w, dark, act: aktiv });
+  for (const w of [1440, 1100]) await shot(`aktivitaet-offen-${t}-${w}`, { w, dark, act: async (p) => (await aktiv(p), await p.locator('.bz-arow[data-act^="thread:"] .bz-arow-b').click(), void (await p.waitForFunction(() => document.querySelector(".bz-pane")?.textContent?.includes("Kommt heute Abend")))) });
+  await shot(`aktivitaet-menu-${t}`, { w: 1440, dark, act: async (p) => (await aktiv(p), await p.locator('.bz-arow[data-act^="mention:"]').last().click({ button: "right" })) });
+  await shot(`aktivitaet-von-${t}`, { w: 1440, dark, act: async (p) => (await aktiv(p), await p.locator('.bz-arow[data-act^="dm:"]').hover(), void (await p.getByRole("button", { name: "Von Allen" }).click())) });
+  await shot(`aktivitaet-leer-${t}`, { w: 1440, dark, state: "noact", act: async (p) => (await p.getByRole("button", { name: "Aktivität" }).click(), await p.getByRole("switch", { name: "Ungelesen" }).click(), void (await p.locator(".bz-act-e").waitFor())) });
   for (const w of [1440, 1100]) await shot(`formatieren-${t}-${w}`, { w, dark, act: async (p) => { await p.getByRole("button", { name: "Formatierung" }).click(); await p.locator(".bz-read > .mo-comp textarea").fill("Bitte bis **Freitag** prüfen:\n- Angebot\n- Plan"); } });
   for (const w of [1440, 1100]) await shot(`canvas-${t}-${w}`, { w, dark, act: async (p) => (await p.getByRole("button", { name: "Canvas ansehen" }).click(), void (await p.locator(".bz-cnv h1").waitFor())) });
   for (const w of [1440, 1100]) await shot(`kanalkopf-${t}-${w}`, { w, dark, act: async (p) => (await p.locator(".bz-mem").click(), void (await p.locator(".bz-mems").waitFor())) });

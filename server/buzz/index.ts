@@ -21,6 +21,7 @@ import { forwardBody, forwardTag, type ForwardSnapshot } from "./forward.ts";
 import { PIN_LIST_KIND, pinCommand, refusedPin, relayInfo } from "./pins.ts";
 import { ABOUT_RULE, NAME_RULE, aboutOk, channelName, channelState, confirmed, createTemplate, detailsTemplate, dmIdFrom, dmTemplate, lifecycleRefusal, lifecycleTemplate, type ChannelState } from "./channels.ts";
 import { isViewerHandle, normalizeFromHandle, normalizeInChannel, parseAuthorKindFilter, parseSearchOperators, prefixSearchable, searchTextSyntax } from "./searchOps.ts";
+import { FOLLOW_PLAINTEXT_BYTES, FOLLOW_TAG, activityFor, followCoordinate, followKey, followPlaintext, following, mergeFollowSlots, parseFollowPayload, type FollowPayload } from "./activity.ts";
 import { SAVED_KIND, SavedList, randomD, readSaved, savedDeletion, savedEvent, savedPreview } from "./saved.ts";
 import { TYPING_KIND, TYPING_THROTTLE_MS, typingScope, typingTemplate } from "./typing.ts";
 import { BuzzSidebar, COORDINATES as SIDEBAR_COORDS, isSidebarCoordinate } from "./sidebar/sync.ts";
@@ -38,6 +39,13 @@ const readSlot = new JsonFile<{ slot: string; client: string; ctx: Record<string
 });
 /** Threads Alex follows in Jeff, per community (roots). */
 const followSlot = new JsonFile<Record<string, string[]>>("buzz-follows.json", {});
+/** Jeff's own thread-follows slot in Buzz (NIP-RS "Buzz Thread Follow Choices"): 32 hex, like Buzz's own. */
+const followSync = new JsonFile<{ slot: string; client: string; last: Record<string, number>; saved: Record<string, boolean> }>("buzz-follow-sync.json", {
+  slot: randomBytes(16).toString("hex"),
+  client: "jeff-" + randomBytes(6).toString("hex"),
+  last: {},
+  saved: {},
+});
 const SIDE_KINDS = [7, 5, 9005, 40003];
 /** Alex's "Als ungelesen markieren", per community: place → from when (Jeff only, like Buzz keeps it on the device). */
 const unreadSlot = new JsonFile<Record<string, Record<string, number>>>("buzz-unread.json", {});
@@ -110,6 +118,8 @@ export class BuzzCommunity {
   private readTimer: ReturnType<typeof setTimeout> | null = null;
   /** Channels the live subscription covers (a channel that appears later gets its own). */
   private followed = new Set<string>();
+  /** Alex's thread-follows slots as last read: per coordinate the newest event and its choices (null: unreadable). */
+  private followHeads = new Map<string, { ev: Event; payload: FollowPayload | null }>();
   private chansTimer: ReturnType<typeof setTimeout> | undefined;
   /** Alex's own connection and pubkey; null when his key is missing (then nothing can be sent). */
   readonly userRelay: Relay | null;
@@ -185,6 +195,9 @@ export class BuzzCommunity {
       const rs = await this.relay.query([{ kinds: [30078], authors: [this.user], "#t": ["read-state"], since: now() - 7 * DAY, limit: 500 }]);
       rs.forEach((ev) => this.mergeReadState(ev));
       this.store.mergeRead(readSlot.value.ctx[this.info.id] ?? {});
+      const fs = await this.relay.query([{ kinds: [30078], authors: [this.user], "#t": [FOLLOW_TAG], limit: 200 }]).catch(() => []);
+      fs.forEach((ev) => this.takeFollows(ev, false));
+      this.applyFollows();
     }
     this.store.follows = new Set(followSlot.value[this.info.id] ?? []);
     this.store.unreadMarks = Object.fromEntries(Object.entries(unreadSlot.value[this.info.id] ?? {}).filter(([, at]) => at > now() - UNREAD_LIFETIME));
@@ -196,7 +209,7 @@ export class BuzzCommunity {
     for (const f of loadedFns) f(this);
     // Everything new from here on, in every channel we can see.
     this.followed = new Set(ids);
-    this.relay.follow([{ kinds: [...MESSAGE_KINDS, ...SIDE_KINDS, TYPING_KIND], "#h": ids, since: now() - 5 }, { kinds: [39000, 39001, 39002], since: now() - 5 }, ...(this.relaySelf ? [{ kinds: [PIN_LIST_KIND], authors: [this.relaySelf], "#h": ids, since: now() - 5 }] : []), ...(this.user ? [{ kinds: [SAVED_KIND], authors: [this.user], since: now() - 5 }, { kinds: [5], authors: [this.user], "#k": [String(SAVED_KIND)], since: now() - 5 }, { kinds: [30078], authors: [this.user], "#t": ["read-state"], since: now() - 5 }, { kinds: [30078], authors: [this.user], "#d": [...SIDEBAR_COORDS, ...(this.sidebar?.soloCoordinate ? [this.sidebar.soloCoordinate] : [])], since: now() - 5 }] : [])], (ev) => this.live(ev));
+    this.relay.follow([{ kinds: [...MESSAGE_KINDS, ...SIDE_KINDS, TYPING_KIND], "#h": ids, since: now() - 5 }, { kinds: [39000, 39001, 39002], since: now() - 5 }, ...(this.relaySelf ? [{ kinds: [PIN_LIST_KIND], authors: [this.relaySelf], "#h": ids, since: now() - 5 }] : []), ...(this.user ? [{ kinds: [SAVED_KIND], authors: [this.user], since: now() - 5 }, { kinds: [5], authors: [this.user], "#k": [String(SAVED_KIND)], since: now() - 5 }, { kinds: [30078], authors: [this.user], "#t": ["read-state", FOLLOW_TAG], since: now() - 5 }, { kinds: [30078], authors: [this.user], "#d": [...SIDEBAR_COORDS, ...(this.sidebar?.soloCoordinate ? [this.sidebar.soloCoordinate] : [])], since: now() - 5 }] : [])], (ev) => this.live(ev));
     // Belt and braces: re-ask for the last minutes every minute; known ids are skipped.
     this.catchUpTimer ??= setInterval(() => this.catchUp().catch(() => {}), 60_000);
     this.catchUpTimer.unref?.();
@@ -243,6 +256,10 @@ export class BuzzCommunity {
       if (this.sidebar && ev.pubkey === this.user && (isSidebarCoordinate(d) || d === this.sidebar.soloCoordinate)) {
         if (this.sidebarTimer) clearTimeout(this.sidebarTimer);
         this.sidebarTimer = setTimeout(() => void this.sidebar!.load(), 300);
+        return;
+      }
+      if (followCoordinate(ev)) {
+        if (this.takeFollows(ev, true)) publish({ t: "buzz.read", community: this.info.id });
         return;
       }
       if (this.mergeReadState(ev)) publish({ t: "buzz.read", community: this.info.id });
@@ -513,7 +530,7 @@ export class BuzzCommunity {
 
   view(m: Msg) {
     const p = this.store.people.get(m.pubkey);
-    return { ...m, from: p?.name ?? m.pubkey.slice(0, 8), picture: p?.picture, bot: p?.bot ?? false, mine: !!this.user && m.pubkey === this.user, jeff: m.pubkey === this.me, reactions: this.store.reactionsOf(m.id), followed: this.store.follows.has(m.id) || undefined, pinned: this.store.pinned(m) || undefined, saved: this.saved.markOf(m.id), forward: m.forward ? { ...m.forward, picture: this.store.people.get(m.forward.author)?.picture, chName: this.store.channels.get(m.forward.ch)?.name, chDm: this.store.channels.get(m.forward.ch)?.dm } : undefined };
+    return { ...m, from: p?.name ?? m.pubkey.slice(0, 8), picture: p?.picture, bot: p?.bot ?? false, mine: !!this.user && m.pubkey === this.user, jeff: m.pubkey === this.me, reactions: this.store.reactionsOf(m.id), followed: (!m.root && (this.user ? following(this.store, m.id, this.user) : this.store.follows.has(m.id))) || undefined, pinned: this.store.pinned(m) || undefined, saved: this.saved.markOf(m.id), forward: m.forward ? { ...m.forward, picture: this.store.people.get(m.forward.author)?.picture, chName: this.store.channels.get(m.forward.ch)?.name, chDm: this.store.channels.get(m.forward.ch)?.dm } : undefined };
   }
 
   /** Alex's connection, or NoUserKey. Never Jeff's: what Alex writes goes out under his own name or not at all. */
@@ -612,16 +629,120 @@ export class BuzzCommunity {
     else await relay.publish({ kind: 7, created_at: now(), tags: [["h", m.ch], ["e", target], ["p", m.pubkey]], content: emoji });
   }
 
-  /** Follow a thread in Jeff (local to Jeff, not a Buzz setting): its new replies wait in the Eingang. */
-  follow(root: string, on: boolean) {
+  /** One of Alex's thread-follows slots (his own key, NIP-44 to himself). Keeps the newest event per slot; one
+   *  Jeff cannot read stays known as unreadable, so Jeff never writes over it. True if the choices changed. */
+  private takeFollows(ev: Event, apply: boolean): boolean {
+    const coord = followCoordinate(ev);
+    if (!coord || !this.userSk || ev.pubkey !== this.user) return false;
+    const old = this.followHeads.get(coord);
+    if (old && (old.ev.created_at > ev.created_at || old.ev.id === ev.id)) return false;
+    let payload: FollowPayload | null = null;
+    try {
+      payload = parseFollowPayload(JSON.parse(nip44.v2.decrypt(ev.content, nip44.v2.utils.getConversationKey(this.userSk, this.user))));
+    } catch {
+      payload = null;
+    }
+    this.followHeads.set(coord, { ev, payload });
+    return apply ? this.applyFollows() : true;
+  }
+
+  /** The newest choice per thread over all of Alex's slots, into the store (keys "<channel>:<root>" → root). */
+  private applyFollows(): boolean {
+    const merged = mergeFollowSlots([...this.followHeads.values()].flatMap((h) => (h.payload ? [h.payload.threads] : [])));
+    const next = new Map([...merged].map(([k, v]) => [k.slice(k.indexOf(":") + 1), v]));
+    const same = next.size === this.store.followChoices.size && [...next].every(([k, v]) => this.store.followChoices.get(k)?.follow === v.follow && this.store.followChoices.get(k)?.at === v.at);
+    this.store.followChoices = next;
+    return !same;
+  }
+
+  /** Follow or unfollow a thread, on Alex's click: at once in Jeff, and in Buzz through Jeff's own thread-follows
+   *  slot (read fresh first; unknown fields kept; an unreadable slot is not written but reported). */
+  async follow(root: string, on: boolean): Promise<{ root: string; followed: boolean; synced: boolean; note?: string }> {
     const m = this.store.get(root);
     if (!m) throw new HttpError(404, "unknown message");
     const id = m.root ?? m.id;
     if (on) this.store.follows.add(id);
     else this.store.follows.delete(id);
     followSlot.update((v) => (v[this.info.id] = [...this.store.follows]));
+    let synced = false;
+    let note: string | undefined;
+    if (this.userSk && this.user) {
+      try {
+        await this.publishFollow(m.ch, id, on);
+        synced = true;
+      } catch (e) {
+        note = (e as Error).message;
+        // Jeff's choice still counts here, newer than any synced one.
+        this.store.followChoices.set(id, { follow: on, at: Math.max(now(), (this.store.followChoices.get(id)?.at ?? 0) + 1) });
+      }
+    }
     publish({ t: "buzz.read", community: this.info.id });
-    return { root: id, followed: on };
+    return { root: id, followed: on, synced, ...(note ? { note } : {}) };
+  }
+
+  private async publishFollow(ch: string, root: string, on: boolean) {
+    const sk = this.userSk!;
+    const me = this.user!;
+    const v = followSync.value;
+    const coord = `thread-follows:${v.slot}`;
+    // The newest state of Jeff's slot from the relay, not from memory.
+    const got = await this.relay.query([{ kinds: [30078], authors: [me], "#d": [coord], limit: 10 }]);
+    for (const ev of got) this.takeFollows(ev, false);
+    const head = this.followHeads.get(coord);
+    if (head && !head.payload) throw new Error("Buzz-Folgen: Jeffs Eintrag hat ein unbekanntes Format. Jeff schreibt nichts, nur hier gefolgt.");
+    // Before Jeff's first write in Buzz: every slot as it is, raw, outside the repo.
+    if (!followSync.value.saved[this.info.id]) {
+      const all = await this.relay.query([{ kinds: [30078], authors: [me], "#t": [FOLLOW_TAG], limit: 200 }]);
+      const dir = dataPath("buzz-follows-backup");
+      mkdirSync(dir, { recursive: true, mode: 0o700 });
+      writeFileSync(`${dir}/${this.info.id}-${new Date().toISOString().replace(/[:.]/g, "-")}.json`, JSON.stringify(all, null, 1), { mode: 0o600 });
+      followSync.update((x) => (x.saved[this.info.id] = true));
+    }
+    const prev = head?.payload ?? { clientId: v.client, threads: {} };
+    const key = followKey(ch, root);
+    const newest = this.store.followChoices.get(root)?.at ?? 0;
+    const at = Math.max(now(), newest + 1, (prev.threads[key]?.at ?? 0) + 1);
+    const payload: FollowPayload = { ...prev, threads: { ...prev.threads, [key]: { ...prev.threads[key], follow: on, at } } };
+    const text = followPlaintext(payload);
+    if (Buffer.byteLength(text) > FOLLOW_PLAINTEXT_BYTES) throw new Error("Buzz-Folgen: Jeffs Eintrag ist voll. Nur hier gefolgt.");
+    const created = Math.max(now(), (v.last[this.info.id] ?? 0) + 1, (head?.ev.created_at ?? 0) + 1);
+    const ev = finalizeEvent({ kind: 30078, created_at: created, tags: [["d", coord], ["t", FOLLOW_TAG]], content: nip44.v2.encrypt(text, nip44.v2.utils.getConversationKey(sk, me)) }, sk);
+    await this.relay.publishSigned(ev);
+    followSync.update((x) => (x.last[this.info.id] = created));
+    this.followHeads.set(coord, { ev, payload });
+    this.applyFollows();
+  }
+
+  /** Buzz's Activity for Alex (activity.ts), shaped for the page. */
+  activity(days = 30) {
+    const u = this.user ?? userPubkey();
+    if (!u) return [];
+    const chName = (id: string) => {
+      const ch = this.store.channels.get(id);
+      if (!ch) return id.slice(0, 8);
+      return ch.dm ? ch.members.filter((p) => p !== u).map((p) => this.store.people.get(p)?.name ?? p.slice(0, 8)).join(", ") || ch.name : ch.name;
+    };
+    const who = (pk: string) => {
+      const p = this.store.people.get(pk);
+      return { pubkey: pk, name: p?.name ?? pk.slice(0, 8), picture: p?.picture, bot: p?.bot ?? false };
+    };
+    return activityFor(this.store, u, now() - days * DAY).map((r) => ({
+      key: r.key,
+      kind: r.kind,
+      community: this.info.id,
+      ch: r.ch,
+      channel: chName(r.ch),
+      dm: this.store.channels.get(r.ch)?.dm ?? false,
+      at: r.at,
+      root: r.root,
+      unread: r.unread,
+      more: r.more,
+      others: r.others.slice(0, 3).map(who),
+      msg: this.view(r.msg),
+      ...(r.emoji ? { emoji: r.emoji, by: r.by!.map(who) } : {}),
+      // A thread row, or a reply's row: whether Alex follows it now (Buzz's menu shows Follow or Unfollow).
+      ...(r.root || r.kind === "thread" ? { following: following(this.store, r.root ?? r.msg.id, u) } : {}),
+    }));
   }
 
   /** Buzz's own link to one message (message-copy.ts, buzz-links.ts): https://<relay host>/open/message?channel=…&id=…

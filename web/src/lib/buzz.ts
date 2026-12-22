@@ -92,7 +92,17 @@ export const onBuzzPins = (fn: (community: string, channel: string) => void) => 
 export const onBuzzMsg = (fn: (community: string, m: BuzzMsg) => void) => onLive("buzz.msg", (e: LiveEvent) => fn(e.community, e.msg));
 export const onBuzzReact = (fn: (community: string, target: string, r: Record<string, string[]>) => void) => onLive("buzz.react", (e: LiveEvent) => fn(e.community, e.target, e.reactions));
 export const buzzEdit = (c: string, id: string, text: string) => post(`/api/buzz/${encodeURIComponent(c)}/edit`, { id, text });
-export const buzzFollow = (c: string, id: string, on: boolean) => post<{ root: string; followed: boolean }>(`/api/buzz/${encodeURIComponent(c)}/follow`, { id, on });
+/** Follow on Alex's click: in Jeff, and in Buzz through Jeff's own thread-follows slot (`synced`; `note` says why not). */
+export const buzzFollow = (c: string, id: string, on: boolean) => post<{ root: string; followed: boolean; synced: boolean; note?: string }>(`/api/buzz/${encodeURIComponent(c)}/follow`, { id, on });
+
+/** Buzz's Activity (server/buzz/activity.ts): one row per DM, thread, mention or group of reactions, newest first. */
+export type BuzzActor = { pubkey: string; name: string; picture?: string; bot: boolean };
+export type BuzzActivityItem = {
+  key: string; kind: "dm" | "mention" | "thread" | "reaction"; community: string; ch: string; channel: string; dm: boolean; at: number; root: string | null;
+  unread: boolean; /** further unread messages there besides the shown one, and who wrote them */ more: number; others: BuzzActor[];
+  msg: BuzzMsg; /** reactions: emoji and who */ emoji?: string[]; by?: BuzzActor[]; /** thread rows: Alex follows it (by choice or by taking part) */ following?: boolean;
+};
+export const buzzActivity = () => get<{ items: BuzzActivityItem[] }>("/api/buzz/activity");
 /** A nostr:nevent link to one message (any Nostr client opens it). */
 export const buzzLink = (c: string, id: string) => get<{ link: string }>(`/api/buzz/${encodeURIComponent(c)}/link/${encodeURIComponent(id)}`).then((r) => r.link);
 export const buzzDelete = (c: string, id: string) => post(`/api/buzz/${encodeURIComponent(c)}/delete`, { id });
