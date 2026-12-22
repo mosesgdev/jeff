@@ -381,8 +381,8 @@ struct BottomBar: View {
       // the dimmed page then still has no readable line beside or under the bar.
       let open = nav.menu || nav.plusMenu
       ZStack {
-        TopFade(height: open ? 190 : 130, solid: open ? 0.62 : 0.55, blur: false)
-        if open { MenuDim().mask(TopFade(height: 190, solid: 0.62, blur: false)).transition(.opacity) }
+        TopFade(height: open ? 240 : 130, solid: open ? 0.7 : 0.55, blur: false)
+        if open { MenuDim().mask(TopFade(height: 240, solid: 0.7, blur: false)).transition(.opacity) }
       }
       .rotationEffect(.degrees(180)).ignoresSafeArea(edges: .bottom).offset(y: 34)
       .animation(.snappy(duration: 0.22), value: nav.menu || nav.plusMenu)
