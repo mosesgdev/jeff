@@ -339,7 +339,9 @@ selected text, pick a colour, paste from the clipboard history. Design rules: DE
   block, not blocked, after realpath), and HTML only as a download; the widget gets it as text. A widget may send a
   short text (`data-hermes-send`, `window.hermes.send`, at most 500 characters, no slash command) as a turn into
   exactly this session, only right after a real click or tap of Alex in it, never on load; one send per click. A
-  rewritten file shows its new state after the next turn. Hermes learns both directives from the app note
+  rewritten file shows its new state after the next turn. A widget keeps a lasting copy per session and path in Jeff's data folder (made at the end of the turn), so it
+  still shows after Hermes' scratch folder dropped the original; a newer original wins. T3 widgets come live from
+  their machine (no copy). Hermes learns both directives from the app note
   (`server/hermes/note.ts`).
 - **Nothing leaves Jeff by itself.** No session content, summary or answer is published to a shared
   place (Buzz channel or thread, mail, WhatsApp) without Alex sending that one message himself. A
