@@ -186,7 +186,13 @@ struct AreaGlow: View {
 /// Bereich menu flush left, the plus menu flush right. The capsule and the plus stay bright and reachable.
 private struct RootMenus: View {
   @Environment(AppNav.self) private var nav
+  /// Only the shown tab draws the open menu (the four tabs lie on top of each other).
+  @Environment(\.tabShown) private var shown
   var body: some View {
+    if shown { menus }
+  }
+
+  private var menus: some View {
     ZStack(alignment: nav.plusMenu ? .bottomTrailing : .bottomLeading) {
       if nav.menu || nav.plusMenu {
         Rectangle().fill(.black.opacity(0.35)).background(.ultraThinMaterial.opacity(0.6))
