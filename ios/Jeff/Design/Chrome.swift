@@ -165,33 +165,52 @@ struct PlainRow<Icon: View, Trailing: View>: View {
   @Environment(\.dynamicTypeSize) private var dynamicType
   var body: some View {
     let sub = subtitle.flatMap { $0.isEmpty ? nil : $0 }
-    HStack(spacing: 14) {
-      icon.frame(width: 24, height: 24).treeAnchor()
-      VStack(alignment: .leading, spacing: 1) {
-        HStack(spacing: 6) {
-          if let badge { MiniTag(text: badge) }
-          // Accessibility sizes: two lines, so a title is more than its first word.
-          Text(title).font(.body.weight(strong ? .semibold : .regular)).foregroundStyle(strong ? T.ink : T.read)
-            .lineLimit(dynamicType.isAccessibilitySize ? 2 : 1)
-        }
-        if tag != nil || sub != nil {
-          HStack(spacing: 6) {
-            if let tag { ProjectChip(name: tag).layoutPriority(1) }
-            if let sub { Text(sub).font(T.meta).foregroundStyle(T.ink2).lineLimit(1) }
+    let big = dynamicType.isAccessibilitySize
+    Group {
+      if big {
+        // Accessibility sizes: the state goes under the text, so the title has the full width (up to three lines).
+        HStack(alignment: .top, spacing: 14) {
+          icon.frame(width: 24, height: 24).treeAnchor().padding(.top, 4)
+          VStack(alignment: .leading, spacing: 4) {
+            texts(sub, big: true)
+            trailing
           }
+          .frame(maxWidth: .infinity, alignment: .leading)
         }
+        .padding(.vertical, 8)
+      } else {
+        HStack(spacing: 14) {
+          icon.frame(width: 24, height: 24).treeAnchor()
+          texts(sub, big: false)
+          // The text takes all the width up to the status: first (a Spacer beside it halved what was left and cut
+          // the title to its first word) and without a Spacer at all (it added the stack's 14 pt spacing twice,
+          // 36 pt free before the status).
+          .frame(maxWidth: .infinity, alignment: .leading)
+          .layoutPriority(1)
+          trailing
+        }
+        .padding(.vertical, sub == nil && tag == nil ? 0 : 3)
       }
-      // The text takes all the width up to the status: first (a Spacer beside it halved what was left and cut the
-      // title to its first word) and without a Spacer at all (it added the stack's 14 pt spacing twice, 36 pt free
-      // before the status).
-      .frame(maxWidth: .infinity, alignment: .leading)
-      .layoutPriority(1)
-      trailing
     }
     .padding(.leading, T.inset)
     .frame(minHeight: T.rowHeight)
-    .padding(.vertical, sub == nil && tag == nil ? 0 : 3)
     .contentShape(Rectangle())
+  }
+
+  private func texts(_ sub: String?, big: Bool) -> some View {
+    VStack(alignment: .leading, spacing: 1) {
+      HStack(spacing: 6) {
+        if let badge { MiniTag(text: badge) }
+        Text(title).font(.body.weight(strong ? .semibold : .regular)).foregroundStyle(strong ? T.ink : T.read)
+          .lineLimit(big ? 3 : 1)
+      }
+      if tag != nil || sub != nil {
+        HStack(spacing: 6) {
+          if let tag { ProjectChip(name: tag).layoutPriority(1) }
+          if let sub { Text(sub).font(T.meta).foregroundStyle(T.ink2).lineLimit(big ? 2 : 1) }
+        }
+      }
+    }
   }
 }
 

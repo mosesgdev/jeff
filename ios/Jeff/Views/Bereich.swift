@@ -9,6 +9,7 @@ import QuickLook
 import SwiftUI
 
 struct BereichView: View {
+  @Environment(\.dynamicTypeSize) private var dynamicType
   @Environment(Store.self) private var store
   @Environment(AppNav.self) private var nav
   let areaId: String
@@ -346,18 +347,24 @@ struct BereichView: View {
   /// A project with open work: icon, name, one line of its Ziel, its state on the right; its sessions under it.
   @ViewBuilder private func projectRow(_ g: BProj) -> some View {
     Button { withAnimation(.snappy(duration: 0.22)) { filter = g.p.id } } label: {
-      HStack(alignment: .center, spacing: 10) {
+      let big = dynamicType.isAccessibilitySize
+      let state = Text(Self.stateLine(g.c)).font(T.meta).monospacedDigit().foregroundStyle(g.c.need > 0 ? T.stNeed : T.ink2)
+      HStack(alignment: big ? .top : .center, spacing: 10) {
         ProjectIcon(id: g.p.id, name: g.p.name)
         VStack(alignment: .leading, spacing: 1) {
-          Text(g.p.name).font(.body.weight(.semibold)).foregroundStyle(T.ink).lineLimit(1)
-          if let goal = g.p.goal, !goal.isEmpty { Text(goal).font(T.meta).foregroundStyle(T.ink3).lineLimit(1) }
+          Text(g.p.name).font(.body.weight(.semibold)).foregroundStyle(T.ink).lineLimit(big ? 2 : 1)
+          if let goal = g.p.goal, !goal.isEmpty { Text(goal).font(T.meta).foregroundStyle(T.ink3).lineLimit(big ? 2 : 1) }
           if g.p.coordinated { Text("Koordinator").font(T.meta).foregroundStyle(T.ink3).lineLimit(1) }
+          // Accessibility sizes: the state under the name, so neither is cut.
+          if big { state.lineLimit(2) }
         }
-        Spacer(minLength: 8)
-        // The state is never cut: the goal line gives way.
-        Text(Self.stateLine(g.c)).font(T.meta).monospacedDigit().foregroundStyle(g.c.need > 0 ? T.stNeed : T.ink2).lineLimit(1)
-          .layoutPriority(1)
+        if !big {
+          Spacer(minLength: 8)
+          // The state is never cut: the goal line gives way.
+          state.lineLimit(1).layoutPriority(1)
+        }
       }
+      .padding(.vertical, big ? 6 : 0)
       .padding(.leading, 4)
       .frame(minHeight: T.rowHeight)
       .contentShape(Rectangle())

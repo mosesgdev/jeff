@@ -217,6 +217,8 @@ private struct MenuPanel: View {
       if shown && nav.menu { AreaMenu().transition(.opacity.combined(with: .scale(scale: 0.96, anchor: .bottomLeading))) }
       if shown && nav.plusMenu { PlusMenu().transition(.opacity.combined(with: .scale(scale: 0.96, anchor: .bottomTrailing))) }
     }
+    // As the bar's overlay it is offered only the bar's height: its own height, so names can wrap at large sizes.
+    .fixedSize(horizontal: false, vertical: true)
     .frame(maxWidth: .infinity, alignment: nav.plusMenu ? .trailing : .leading)
     .padding(.horizontal, T.pad)
     .animation(.snappy(duration: 0.22), value: nav.menu)
