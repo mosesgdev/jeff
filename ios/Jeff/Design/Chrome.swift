@@ -61,6 +61,23 @@ struct TopFade: View {
   }
 }
 
+/// The ground behind a floating head (overview bar, the app frame's head): solid exactly behind it, then a short fade
+/// of `T.headFade` below. With `.headInset()` on the content, nothing rests under the fade unscrolled; only what scrolls
+/// passes under it. (The old fades reached 26 to 48 pt into the content and washed out the large titles, the dash line
+/// and the project's back button at rest.)
+struct HeadGround: View {
+  var body: some View {
+    Rectangle().fill(T.ground).ignoresSafeArea(edges: .top)
+      .overlay(alignment: .bottom) {
+        Rectangle().fill(T.ground)
+          .mask(LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom))
+          .frame(height: T.headFade)
+          .offset(y: T.headFade)
+      }
+      .allowsHitTesting(false)
+  }
+}
+
 // MARK: - Overview
 
 /// The overview's floating top row: round buttons left and right, no bar. The large title scrolls with the list.
@@ -76,7 +93,14 @@ struct OverviewBar<Leading: View, Trailing: View>: View {
     .frame(height: T.round)
     .padding(.horizontal, T.pad)
     .padding(.top, 4).padding(.bottom, 6)
-    .background(alignment: .top) { TopFade(height: 130, solid: 0.55, blur: false).ignoresSafeArea(edges: .top).offset(y: -50) }
+    .background { HeadGround() }
+  }
+}
+
+extension View {
+  /// A floating head on top of a page: the content starts below it and its fade.
+  func overviewHead<H: View>(@ViewBuilder _ head: () -> H) -> some View {
+    safeAreaInset(edge: .top, spacing: T.headFade) { head() }
   }
 }
 
@@ -90,7 +114,7 @@ struct LargeTitle: View {
   var body: some View {
     Text(text).font(T.largeTitle).foregroundStyle(T.ink)
       .frame(maxWidth: .infinity, alignment: .leading)
-      .padding(.top, 4).padding(.bottom, 8)
+      .padding(.leading, T.inset).padding(.bottom, 8)
       .accessibilityAddTraits(.isHeader)
   }
 }
@@ -100,7 +124,7 @@ struct SectionTitle: View {
   let text: String
   var body: some View {
     Text(text).font(T.section).foregroundStyle(T.ink)
-      .padding(.leading, 4).padding(.top, 20).padding(.bottom, 4)
+      .padding(.leading, T.inset).padding(.top, 20).padding(.bottom, 4)
       .accessibilityAddTraits(.isHeader)
   }
 }
@@ -117,7 +141,7 @@ struct FoldTitle: View {
           .rotationEffect(.degrees(open ? 90 : 0))
       }
       .foregroundStyle(T.ink)
-      .padding(.leading, 4).padding(.top, 20).padding(.bottom, 4)
+      .padding(.leading, T.inset).padding(.top, 20).padding(.bottom, 4)
       .contentShape(Rectangle())
     }
     .buttonStyle(.plain)
@@ -126,14 +150,15 @@ struct FoldTitle: View {
 }
 
 /// One overview row: a fixed icon column, the name in 17pt, no background, no chevron, no separator.
-/// `strong` (unread, waits, works) is semibold ink; a quiet row is regular and dimmed.
+/// `strong` (unread, waits, works) is semibold ink; a quiet row is regular and dimmed. Who works in it (Jeff, T3) is
+/// the icon and only the icon: never again as a badge or in the subtitle (DESIGN.md §12 "Zeilen").
 struct PlainRow<Icon: View, Trailing: View>: View {
   let title: String
   var subtitle: String? = nil
   var strong = false
   /// A quiet chip before the subtitle (a session's project).
   var tag: String? = nil
-  /// A small grey mark before the title (a side question's "btw").
+  /// A small grey mark before the title (a side question's "btw"; never the runner, the icon is that).
   var badge: String? = nil
   @ViewBuilder var icon: Icon
   @ViewBuilder var trailing: Trailing
@@ -143,7 +168,7 @@ struct PlainRow<Icon: View, Trailing: View>: View {
       icon.frame(width: 24, height: 24)
       VStack(alignment: .leading, spacing: 1) {
         HStack(spacing: 6) {
-          if let badge { BtwTag(text: badge) }
+          if let badge { MiniTag(text: badge) }
           Text(title).font(.body.weight(strong ? .semibold : .regular)).foregroundStyle(strong ? T.ink : T.read).lineLimit(1)
         }
         if tag != nil || sub != nil {
@@ -156,7 +181,7 @@ struct PlainRow<Icon: View, Trailing: View>: View {
       Spacer(minLength: 8)
       trailing
     }
-    .padding(.leading, 4)
+    .padding(.leading, T.inset)
     .frame(minHeight: T.rowHeight)
     .padding(.vertical, sub == nil && tag == nil ? 0 : 3)
     .contentShape(Rectangle())
@@ -169,18 +194,30 @@ extension PlainRow where Trailing == EmptyView {
   }
 }
 
-/// A project as a quiet chip (folder and name), neutral, never blue.
-/// The grey "btw" mark of a side question (rows, its sheet's head). Neutral, never blue.
-struct BtwTag: View {
-  var text = "btw"
+/// A small grey tag before a name: a side question's "btw", a bot's "Bot". Neutral, never blue; the one shape for both.
+struct MiniTag: View {
+  let text: String
   var body: some View {
-    Text(text).font(.system(size: 11, weight: .medium, design: .monospaced)).foregroundStyle(T.ink2)
+    Text(text).font(T.tag).foregroundStyle(T.ink2)
       .padding(.horizontal, 6).padding(.vertical, 1.5)
       .background(T.chip, in: RoundedRectangle(cornerRadius: 5, style: .continuous))
-      .accessibilityLabel("Nebenfrage")
+      .accessibilityLabel(text == "btw" ? "Nebenfrage" : text)
   }
 }
 
+/// Who works in a session, as its mark: T3's logo or Jeff's face. The one way a row says its runner.
+struct RunnerMark: View {
+  let t3: Bool
+  var size: CGFloat = 24
+  var body: some View {
+    Group { if t3 { T3Logo(size: size - 2) } else { JeffFace(size: size + 2) } }
+      .frame(width: size, height: size)
+      .accessibilityElement()
+      .accessibilityLabel(t3 ? "T3 Code" : "Jeff")
+  }
+}
+
+/// A project as a quiet chip (folder and name), neutral, never blue.
 struct ProjectChip: View {
   let name: String
   var body: some View {
@@ -192,7 +229,9 @@ struct ProjectChip: View {
     .foregroundStyle(T.ink2)
     .padding(.horizontal, 6).padding(.vertical, 1.5)
     .background(T.chip, in: Capsule())
-    .frame(maxWidth: 190, alignment: .leading)
+    // As wide as its name, at most 160 pt (it took 190 pt whatever the name and squeezed the line beside it).
+    .frame(maxWidth: 160, alignment: .leading)
+    .fixedSize(horizontal: true, vertical: false)
     .accessibilityLabel("Projekt \(name)")
   }
 }
@@ -241,11 +280,53 @@ struct SearchField: View {
   }
 }
 
-/// The quiet empty line under a section heading.
+/// Every empty state of the app (DESIGN.md §12 "Leerzustände"): one short line, "Keine <Dinge>." (or "Lädt …"), quiet,
+/// on the content edge under its heading; `center` on a screen that is empty as a whole (a chat, a week).
 struct EmptyLine: View {
   let text: String
+  var center = false
   var body: some View {
-    Text(text).font(T.ui).foregroundStyle(T.ink2).padding(.leading, 4).padding(.vertical, 6)
+    Text(text).font(T.ui).foregroundStyle(T.ink2)
+      .multilineTextAlignment(center ? .center : .leading)
+      .frame(maxWidth: center ? .infinity : nil, alignment: center ? .center : .leading)
+      .padding(.leading, center ? 0 : T.inset).padding(.vertical, center ? 40 : 6)
+  }
+}
+
+/// The way back inside a page (a project back to its Bereich): only the chevron, in the title line, 44 pt to tap, its
+/// glyph on the content edge. Never a second copy of the place it leads to (the head already names it).
+struct BackChevron: View {
+  let label: String
+  let action: () -> Void
+  var body: some View {
+    Button(action: action) {
+      Image(systemName: "chevron.left").font(.title3.weight(.semibold)).foregroundStyle(T.ink)
+        .padding(.leading, T.inset)
+        .frame(width: T.round, height: T.round, alignment: .leading)
+        .contentShape(Rectangle())
+    }
+    .buttonStyle(.plain)
+    .accessibilityLabel(label)
+  }
+}
+
+/// "Erledigt" / "„X“ abgeschlossen" with Rückgängig, at the foot of a page (8 seconds; the caller times it).
+struct UndoToast: View {
+  let icon: String
+  let text: String
+  let undo: () -> Void
+  var body: some View {
+    HStack(spacing: 12) {
+      Image(systemName: icon).font(.footnote.weight(.semibold))
+      Text(text).font(T.toast).lineLimit(2)
+      Spacer(minLength: 8)
+      Button("Rückgängig", action: undo).font(T.toast.weight(.semibold))
+    }
+    .foregroundStyle(T.onInk)
+    .padding(.horizontal, 16).frame(minHeight: 46)
+    .background(T.ink, in: Capsule())
+    .padding(.horizontal, T.pad).padding(.bottom, 12)
+    .transition(.move(edge: .bottom).combined(with: .opacity))
   }
 }
 
@@ -286,21 +367,24 @@ struct ChatHeader<Trailing: View>: View {
         pill
         if let session, !session.servers.isEmpty { ServerBadges(session: session).padding(.top, 12) }
       }
-      .padding(.horizontal, 72)
+      // Under an avatar the pill sits below the round buttons, so it may take the width (a long title is cut much
+      // later); without one it shares their line and keeps clear of them.
+      .padding(.horizontal, avatar == nil ? 72 : T.pad)
     }
     .padding(.top, 2).padding(.bottom, 8)
-    // Solid ground exactly behind the head, then a short fade below it (ChatHeadFrame keeps the content clear of
-    // both): text scrolling under it is hidden, and the first message at rest stands fully below it. The old 240 pt
-    // fade reached ~70 pt past the pill and swallowed the first line of a short transcript (Alex, 21 Dec).
+    // As in Buzz (Alex, 22 Dec): what scrolls under the head stays there, blurred and veiled, instead of being cut off
+    // by a solid ground; the blur thins out a little below the head. At rest the first message stands fully below it
+    // (ChatHeadFrame's inset is the head plus this fade).
     .background {
-      Rectangle().fill(T.ground).ignoresSafeArea(edges: .top)
-        .overlay(alignment: .bottom) {
-          Rectangle().fill(T.ground)
-            .mask(LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom))
-            .frame(height: ChatHeadFrame<EmptyView>.fade)
-            .offset(y: ChatHeadFrame<EmptyView>.fade)
-        }
-        .allowsHitTesting(false)
+      ZStack {
+        Rectangle().fill(.ultraThinMaterial)
+          .mask(LinearGradient(stops: [.init(color: .black, location: 0), .init(color: .black, location: 0.7), .init(color: .clear, location: 1)], startPoint: .top, endPoint: .bottom))
+        Rectangle().fill(T.ground)
+          .mask(LinearGradient(stops: [.init(color: .black.opacity(0.9), location: 0), .init(color: .black.opacity(0.55), location: 0.6), .init(color: .clear, location: 1)], startPoint: .top, endPoint: .bottom))
+      }
+      .padding(.bottom, -ChatHeadFrame<EmptyView>.fade)
+      .ignoresSafeArea(edges: .top)
+      .allowsHitTesting(false)
     }
   }
 
@@ -356,7 +440,7 @@ struct GlyphAvatar: View {
 /// plus its fade, so a transcript starts fully below the head and only scrolls under it.
 struct ChatHeadFrame<H: View>: ViewModifier {
   /// The fade under the head (ChatHeader's background).
-  static var fade: CGFloat { 16 }
+  static var fade: CGFloat { 24 }
   let head: H
   @State private var height: CGFloat = 120
   func body(content: Content) -> some View {

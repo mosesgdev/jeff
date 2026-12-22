@@ -353,10 +353,7 @@ struct EinMsgRow: View {
       VStack(alignment: .leading, spacing: 3) {
         HStack(alignment: .firstTextBaseline, spacing: 6) {
           Text(m.author).font(.subheadline.weight(.semibold)).foregroundStyle(T.ink).lineLimit(1)
-          if m.bot {
-            Text("Bot").font(.system(size: 10, weight: .semibold)).foregroundStyle(T.ink2)
-              .padding(.horizontal, 5).padding(.vertical, 1).background(T.field, in: Capsule())
-          }
+          if m.bot { MiniTag(text: "Bot") }
           if m.at > 0 { Text(shortTime(Date(timeIntervalSince1970: m.at / 1000))).font(T.micro).monospacedDigit().foregroundStyle(T.ink3) }
         }
         Clamp(lines: 120) { MarkdownText(text: m.text) }
@@ -387,7 +384,7 @@ struct Clamp<Content: View>: View {
         }
       if long {
         Button(open ? "Weniger" : "Mehr") { withAnimation(.snappy(duration: 0.25)) { open.toggle() } }
-          .font(.system(size: 13, weight: .semibold)).foregroundStyle(T.ink2).buttonStyle(.plain)
+          .font(T.ui.weight(.semibold)).foregroundStyle(T.ink2).buttonStyle(.plain)
       }
     }
   }
@@ -398,18 +395,7 @@ struct HeldToast: View {
   @Environment(Store.self) private var store
   var body: some View {
     if let h = store.held {
-      HStack(spacing: 12) {
-        Image(systemName: "checkmark").font(.system(size: 13, weight: .semibold))
-        Text(h.text).font(.system(size: 14, weight: .medium))
-        Spacer(minLength: 8)
-        Button("Rückgängig") { Task { await store.undoHeld() } }.font(.system(size: 14, weight: .semibold))
-      }
-      .foregroundStyle(T.onInk)
-      .padding(.horizontal, 16).frame(height: 46)
-      .background(T.ink, in: Capsule())
-      .padding(.horizontal, 16).padding(.bottom, 12)
-      .transition(.move(edge: .bottom).combined(with: .opacity))
-      .id(h.t0)
+      UndoToast(icon: "checkmark", text: h.text) { Task { await store.undoHeld() } }.id(h.t0)
     }
   }
 }

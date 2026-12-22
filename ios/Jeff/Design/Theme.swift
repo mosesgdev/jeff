@@ -89,9 +89,25 @@ enum T {
   static let rowTitle = Font.body
   static let meta = Font.footnote
   static let micro = Font.caption.weight(.medium).monospacedDigit()
+  /// A time at the end of a row ("14:07", "Gestern"): mono digits, so the column holds still.
+  static let time = Font.footnote.monospacedDigit()
+  /// A small grey tag before a title ("btw", "Bot"): mono, never blue.
+  static let tag = Font.caption.weight(.medium).monospaced()
+  /// The undo toast's text and its button.
+  static let toast = Font.subheadline.weight(.medium)
 
   // Fixed measures (DESIGN.md "iPhone"). Change them here, never per view.
   static let pad: CGFloat = 16
+  /// The content edge inside the page margin: titles, section headings, row icons, empty lines and the back chevron all
+  /// start at `pad + inset` (20 pt), controls with their own surface (cards, fields, glass buttons) at `pad`.
+  static let inset: CGFloat = 4
+  /// The fade under a floating head (overview and chat): the content starts this far below the head, so nothing rests
+  /// under the fade unscrolled.
+  static let headFade: CGFloat = 16
+  /// Radii (DESIGN.md §6, outer = inner + gap): a small tile or code block, a card or group, a sheet's inset group.
+  static let tileRadius: CGFloat = 8
+  static let cardRadius: CGFloat = 12
+  static let groupRadius: CGFloat = 28
   static let round: CGFloat = 44
   static let rowHeight: CGFloat = 44
   static let chatAvatar: CGFloat = 36
@@ -147,23 +163,6 @@ struct Spinner: View {
   }
 }
 
-struct StateDot: View {
-  let state: SessionState
-  let area: Color
-  var body: some View {
-    if state == .running { Spinner(color: T.stRun) } else { Circle().fill(color).frame(width: 8, height: 8) }
-  }
-  var color: Color {
-    switch state {
-    case .waiting, .replied: T.stNeed
-    case .running: T.stRun
-    case .done: T.stDone
-    case .failed: T.stFail
-    case .idle: T.ink3
-    }
-  }
-}
-
 /// A session's state as icon + word at the end of its row, like T3's "Done": readable at a glance instead
 /// of a dot. Colour carries the state (DESIGN.md "Farbe nur für Status und Bereichspunkt"): läuft blue, fertig
 /// green, braucht dich amber, fehlgeschlagen muted red; a read or closed row's mark is dimmed (T.stDim).
@@ -176,27 +175,8 @@ struct StatusLabel: View {
   var compact = false
   /// Quiet text (a session's header): 12pt regular in ink3; only the mark keeps the state's colour.
   var quiet = false
-  @Environment(\.accessibilityReduceMotion) private var reduceMotion
-  /// Counts this row's changes from "arbeitet" to a result (Status-Zeichen); never on first appearance.
-  @State private var arrived = 0
   var body: some View {
-    HStack(spacing: quiet ? 4 : 5) {
-      Group {
-        if k == .run { Spinner(size: 12, color: color) }
-        else if case .need = k { BreathDot(color: color, still: reduceMotion) }
-        else { Image(systemName: symbol).font(.system(size: quiet ? 12 : 13, weight: .semibold)).modifier(Arrival(trigger: arrived, color: color, still: reduceMotion)) }
-      }
-      .foregroundStyle(color)
-      .opacity(dim ? T.stDim : 1)
-      if !compact { Text(word).lineLimit(1).foregroundStyle(quiet ? T.ink3 : color).opacity(dim && !quiet ? T.stDim : 1) }
-    }
-    .font(.system(size: quiet ? 12 : 13, weight: quiet ? .regular : .medium))
-    .fixedSize()
-    .accessibilityElement(children: .ignore)
-    .accessibilityLabel(word)
-    .onChange(of: k) { was, now in
-      if was == .run, [.neu, .seen, .off].contains(now), session.state != .idle { arrived += 1 }
-    }
+    StatusMark(kind: k, failed: session.state == .failed, compact: compact, quiet: quiet, arrives: session.state != .idle)
   }
   private var k: HomeKind {
     if let kind { return kind }
@@ -205,28 +185,71 @@ struct StatusLabel: View {
     if o == .off { return session.state == .replied ? .seen : .off }
     return o
   }
-  private var word: String { k == .off && session.state == .failed ? "Fehlgeschlagen" : k.word }
+}
+
+/// The one status mark of the app (rows, heads, Bereich lines): a kind's icon and word. StatusLabel feeds it a
+/// session; a list of Bereiche feeds it an aggregate (`.need`, `.run`).
+struct StatusMark: View {
+  let kind: HomeKind
+  /// A finished session that failed: "Fehlgeschlagen" with ✕ in red.
+  var failed = false
+  var compact = false
+  var quiet = false
+  /// Plays Status-Zeichen when the kind turns from "arbeitet" into a result.
+  var arrives = true
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
+  /// When this row last turned from "arbeitet" into a result (Status-Zeichen); nil at rest and on first appearance.
+  @State private var arrivedAt: Date?
+  var body: some View {
+    let k = kind
+    HStack(spacing: quiet ? 4 : 5) {
+      Group {
+        if k == .run { Spinner(size: 12, color: color) }
+        else if case .need = k { BreathDot(color: color, still: reduceMotion) }
+        else { Image(systemName: symbol).font(.system(size: quiet ? 12 : 13, weight: .semibold)).modifier(Arrival(at: reduceMotion ? nil : arrivedAt, color: color)) }
+      }
+      .foregroundStyle(color)
+      .opacity(dim ? T.stDim : 1)
+      if !compact { Text(word).lineLimit(1).foregroundStyle(quiet ? T.ink3 : color).opacity(dim && !quiet ? T.stDim : 1) }
+    }
+    .font(quiet ? .caption : .footnote.weight(.medium))
+    .fixedSize()
+    .accessibilityElement(children: .ignore)
+    .accessibilityLabel(word)
+    .onChange(of: k) { was, now in
+      if was == .run, [.neu, .seen, .off].contains(now), arrives { arrivedAt = Date() }
+    }
+    // Back at rest after the 0.52 s, whatever happened meanwhile (scrolled away, app in the background): the mark
+    // never stays half drawn.
+    .task(id: arrivedAt) {
+      guard arrivedAt != nil else { return }
+      try? await Task.sleep(for: .seconds(Arrival.duration + 0.1))
+      arrivedAt = nil
+    }
+    .onDisappear { arrivedAt = nil }
+  }
+  private var word: String { kind == .off && failed ? "Fehlgeschlagen" : kind.word }
   private var symbol: String {
-    switch k {
-    case .neu, .seen, .off: session.state == .failed ? "xmark.circle" : "checkmark.circle"
+    switch kind {
+    case .neu, .seen, .off: failed ? "xmark.circle" : "checkmark.circle"
     default: "circle"
     }
   }
   /// One colour per state (T.st*): "Bereit" stays neutral.
   private var color: Color {
-    switch k {
+    switch kind {
     case .need: T.stNeed
     case .run: T.stRun
     case .neu, .seen: T.stDone
-    case .off where session.state != .failed: T.stDone
-    case .rest, .off: session.state == .failed ? T.stFail : T.ink3
+    case .off where !failed: T.stDone
+    case .rest, .off: failed ? T.stFail : T.ink3
     }
   }
   /// Read or settled (gesehen, fertig, bereit): the mark at 55 %, so a new answer, a running and a waiting row stand out.
   /// Not in a session's own header (`quiet`).
   private var dim: Bool {
     if quiet { return false }
-    switch k { case .seen, .off, .rest: return true; default: return false }
+    switch kind { case .seen, .off, .rest: return true; default: return false }
   }
 }
 
@@ -248,56 +271,41 @@ struct BreathDot: View {
 }
 
 /// Status-Zeichen (after Diri's row marks, as the web's ui.tsx Arrive): when a row turns from "arbeitet" into its
-/// result, the ring's nine dots gather into the middle (0.26 s) and the result swells in from 0.22 s (0.30 s): 0.52 s,
-/// once per `trigger`. At rest (and with Reduce Motion) the mark stands as it is.
+/// result, the ring's nine dots gather into the middle (0.26 s) and the result swells in from 0.22 s (0.30 s): 0.52 s.
+/// Drawn from the clock, not from an animator's state: whenever it is drawn after the 0.52 s (scrolled back, back from
+/// the background, a re-render) it is the plain mark. A keyframe animator interrupted mid-way kept the dots and a
+/// faded mark on screen ("Fertig" with a dotted ring that looked like loading).
 struct Arrival: ViewModifier {
-  let trigger: Int
+  /// When the result arrived; nil = at rest (and always with Reduce Motion).
+  let at: Date?
   let color: Color
-  var still = false
-  private struct Mark { var scale = 1.0, opacity = 1.0, blur = 0.0 }
+  static let duration = 0.52
   func body(content: Content) -> some View {
-    if still || trigger == 0 { content } else {
-      // A new identity per arrival: the animators play once as it appears. Their start and end are the rest pose
-      // (mark whole, dots gone), so nothing depends on whether a finished animator keeps its last value.
-      content
-        .keyframeAnimator(initialValue: Mark(), repeating: false) { v, m in
-          v.scaleEffect(m.scale).opacity(m.opacity).blur(radius: m.blur)
-        } keyframes: { _ in
-          KeyframeTrack(\.scale) { MoveKeyframe(0.25); LinearKeyframe(0.25, duration: 0.22); CubicKeyframe(1, duration: 0.30) }
-          KeyframeTrack(\.opacity) { MoveKeyframe(0); LinearKeyframe(0, duration: 0.22); CubicKeyframe(1, duration: 0.30) }
-          KeyframeTrack(\.blur) { MoveKeyframe(4); LinearKeyframe(4, duration: 0.22); CubicKeyframe(0, duration: 0.30) }
-        }
-        .overlay {
-          ZStack {
-            ForEach(0..<9, id: \.self) { i in
-              let a = Double(i) * .pi / 4, r: Double = i == 8 ? 0 : 4.8
-              Circle().fill(color).frame(width: 2, height: 2)
-                .keyframeAnimator(initialValue: 1.0, repeating: false) { v, p in
-                  v.offset(x: cos(a) * r * (1 - p), y: sin(a) * r * (1 - p)).scaleEffect(1 - 0.5 * p).opacity(1 - p)
-                } keyframes: { _ in
-                  MoveKeyframe(0.0)
-                  CubicKeyframe(1.0, duration: 0.26)
-                }
+    if let at, Date().timeIntervalSince(at) < Self.duration {
+      TimelineView(.animation) { ctx in
+        let e = ctx.date.timeIntervalSince(at)
+        // The mark: hidden until 0.22 s, then 0.30 s easing in (scale .25 → 1, blur 4 → 0).
+        let m = Self.ease(min(max((e - 0.22) / 0.30, 0), 1))
+        // The dots: 0.26 s from the ring into the middle.
+        let p = Self.ease(min(max(e / 0.26, 0), 1))
+        content
+          .scaleEffect(0.25 + 0.75 * m).opacity(m).blur(radius: 4 * (1 - m))
+          .overlay {
+            ZStack {
+              ForEach(0..<9, id: \.self) { i in
+                let a = Double(i) * .pi / 4, r: Double = i == 8 ? 0 : 4.8
+                Circle().fill(color).frame(width: 2, height: 2)
+                  .offset(x: cos(a) * r * (1 - p), y: sin(a) * r * (1 - p)).scaleEffect(1 - 0.5 * p).opacity(1 - p)
+              }
             }
+            .allowsHitTesting(false)
           }
-          .allowsHitTesting(false)
-        }
-        .id(trigger)
+      }
+    } else {
+      content
     }
   }
-}
-
-extension SessionState {
-  /// The fixed status words (PRODUCT.md section 9).
-  var word: String {
-    switch self {
-    case .waiting, .replied: "Braucht dich"
-    case .running: "Läuft"
-    case .done: "Fertig"
-    case .failed: "Fehlgeschlagen"
-    case .idle: "Ruhe"
-    }
-  }
+  private static func ease(_ x: Double) -> Double { 1 - pow(1 - x, 3) }
 }
 
 /// "14:02", "Gestern", "Mo", "03.12." like the web app's meta lines.

@@ -140,7 +140,7 @@ struct BereichView: View {
     Group {
       if embedded { list.refreshable { hold = false; await reload() } } else {
         list
-          .safeAreaInset(edge: .top, spacing: 0) { OverviewBar { BackButton() } trailing: { EmptyView() } }
+          .overviewHead { OverviewBar { BackButton() } trailing: { EmptyView() } }
           .buzzPage()
           .safeAreaInset(edge: .bottom) { NewSessionComposer(areaId: areaId, project: filter) { self.error = $0 } }
       }
@@ -181,28 +181,35 @@ struct BereichView: View {
     ScrollView {
       LazyVStack(alignment: .leading, spacing: 0) {
         if let filter { projectHead(filter) } else if !embedded {
-          HStack(spacing: 12) {
-            if let area { AreaTile(area: area, size: 30) }
-            LargeTitle(text: area?.label ?? "Bereich")
+          HStack(spacing: 8) {
+            if let area { AreaTile(area: area, size: 30).padding(.leading, T.inset) }
+            Text(area?.label ?? "Bereich").font(T.largeTitle).foregroundStyle(T.ink).lineLimit(1).minimumScaleFactor(0.7)
+              .accessibilityAddTraits(.isHeader)
           }
+          .padding(.bottom, 8)
         }
-        if filter == nil { Text(dashLine).font(T.meta).foregroundStyle(T.ink2).padding(.leading, 4).padding(.top, 2) }
+        if filter == nil { Text(dashLine).font(T.meta).foregroundStyle(T.ink2).padding(.leading, T.inset) }
         needSection
         if filter != nil {
           projectBody
           if !done.isEmpty {
             FoldTitle(text: "\(done.count) fertig", open: $showDone)
-            if showDone { ForEach(done.prefix(60)) { s in sessionLink(s, preview: false, tag: false) } }
+            if showDone { ForEach(done.prefix(60)) { s in sessionLink(s, tag: false) } }
           }
         } else { dashboard }
         if !archived.isEmpty {
           FoldTitle(text: "\(archived.count) archiviert", open: $showArchived)
-          if showArchived { ForEach(archived.prefix(60)) { s in sessionLink(s, preview: false, tag: filter == nil) } }
+          if showArchived { ForEach(archived.prefix(60)) { s in sessionLink(s, tag: filter == nil) } }
         }
-        if let error { Text(error).font(T.meta).foregroundStyle(T.red).padding(.top, 12) }
+        if let error { Text(error).font(T.meta).foregroundStyle(T.red).padding(.leading, T.inset).padding(.top, 12) }
       }
       .padding(.horizontal, T.pad).padding(.bottom, 24)
+      // The whole Bereich and one project are two lists: a lazy stack kept the dashboard's rows (with their project
+      // chip) for the same sessions in the project's list; a new identity per scope draws each list fresh.
+      .id(filter ?? "")
     }
+    // Embedded, the glass tab bar and the plus float over the list: the last row stands clear above them (as Home).
+    .contentMargins(.bottom, embedded ? 120 : 0, for: .scrollContent)
     .scrollDismissesKeyboard(.interactively)
   }
 
@@ -214,7 +221,7 @@ struct BereichView: View {
       SectionTitle(text: "Braucht dich")
       ForEach(capped(list, "need")) { s in
         sessionLink(s, tag: filter == nil)
-        ForEach(kids(s.id)) { k in sessionLink(k, preview: false, tag: false, indent: 1, kid: true) }
+        ForEach(kids(s.id)) { k in sessionLink(k, tag: false, indent: 1, kid: true) }
       }
       more(list.count, "need")
     }
@@ -238,7 +245,7 @@ struct BereichView: View {
       // Each with its last step (the row's preview line), Unter-Sessions under it with line and badge.
       ForEach(rs) { s in
         sessionLink(s)
-        ForEach(kids(s.id).prefix(4)) { k in sessionLink(k, preview: false, tag: false, indent: 1, kid: true) }
+        ForEach(kids(s.id).prefix(4)) { k in sessionLink(k, tag: false, indent: 1, kid: true) }
       }
     }
     projectTiles
@@ -252,11 +259,11 @@ struct BereichView: View {
     let recent = all.filter { HomeStatus.activeOf($0) >= week }
     if !all.isEmpty {
       SectionTitle(text: "Zuletzt fertig")
-      ForEach((showDone ? all : Array(recent.prefix(12))).prefix(60)) { s in sessionLink(s, preview: false) }
+      ForEach((showDone ? all : Array(recent.prefix(12))).prefix(60)) { s in sessionLink(s) }
       if all.count > min(12, recent.count) {
         Button { withAnimation(.snappy(duration: 0.22)) { showDone.toggle() } } label: {
           Text(showDone ? "Weniger" : "\(all.count - min(12, recent.count)) weitere fertig").font(T.meta).foregroundStyle(T.ink2)
-            .padding(.leading, 4).frame(minHeight: 40).contentShape(Rectangle())
+            .padding(.leading, T.inset).frame(minHeight: T.rowHeight).contentShape(Rectangle())
         }
         .buttonStyle(.plain)
       }
@@ -283,12 +290,12 @@ struct BereichView: View {
         Spacer()
         if pj?.vault != nil {
           Button { newFor = nil; newName = ""; adding = true } label: {
-            Image(systemName: "plus").font(.system(size: 15, weight: .medium)).foregroundStyle(T.ink2).frame(width: 40, height: 40).contentShape(Rectangle())
+            Image(systemName: "plus").font(.body.weight(.medium)).foregroundStyle(T.ink2).frame(width: T.round, height: T.round).contentShape(Rectangle())
           }
-          .buttonStyle(.plain).padding(.top, 16).accessibilityLabel("Neues Projekt")
+          .buttonStyle(.plain).padding(.top, 14).accessibilityLabel("Neues Projekt")
         }
       }
-      LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 10)], spacing: 10) {
+      LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 10, alignment: .top)], spacing: 10) {
         ForEach(full, id: \.p.id) { t in
           Button { withAnimation(.snappy(duration: 0.22)) { filter = t.p.id } } label: {
             VStack(alignment: .leading, spacing: 6) {
@@ -296,7 +303,7 @@ struct BereichView: View {
                 ProjectIcon(id: t.p.id, name: t.p.name, size: 22)
                 Text(t.p.name).font(.subheadline.weight(.semibold)).foregroundStyle(T.ink).lineLimit(1)
               }
-              Text("\(t.open) offen · \(shortTime(Date(timeIntervalSince1970: t.last / 1000)))").font(T.meta).monospacedDigit().foregroundStyle(T.ink3)
+              Text("\(t.open) offen · \(shortTime(Date(timeIntervalSince1970: t.last / 1000)))").font(T.time).foregroundStyle(T.ink3)
               if let n = t.next {
                 HStack(spacing: 6) {
                   Circle().fill(n.1).frame(width: 6, height: 6)
@@ -304,10 +311,11 @@ struct BereichView: View {
                 }
               }
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
+            // Every tile the same height (a tile without a next step no longer floats lower beside one with it).
+            .frame(maxWidth: .infinity, minHeight: 72, alignment: .topLeading)
             .padding(12)
-            .background(T.surface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-            .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .background(T.surface, in: RoundedRectangle(cornerRadius: T.cardRadius, style: .continuous))
+            .contentShape(RoundedRectangle(cornerRadius: T.cardRadius, style: .continuous))
           }
           .buttonStyle(.plain)
         }
@@ -342,10 +350,10 @@ struct BereichView: View {
   /// A Bereich without a vault folder and without projects: what runs, as before.
   @ViewBuilder private var plainRun: some View {
     SectionTitle(text: "Läuft")
-    if run.isEmpty { EmptyLine(text: need.isEmpty ? "Hier läuft gerade nichts." : "Sonst läuft gerade nichts.") }
+    if run.isEmpty { EmptyLine(text: need.isEmpty ? "Keine laufenden Sessions." : "Keine weiteren Sessions.") }
     ForEach(capped(run, "run")) { s in
       sessionLink(s)
-      ForEach(kids(s.id)) { k in sessionLink(k, preview: false, indent: 1, kid: true) }
+      ForEach(kids(s.id)) { k in sessionLink(k, indent: 1, kid: true) }
     }
     more(run.count, "run")
   }
@@ -426,13 +434,13 @@ struct BereichView: View {
     if open {
       let rows = capped(g.sessions, "g:" + g.key)
       ForEach(rows) { s in
-        sessionLink(s, preview: false, tag: false, indent: 1)
-        ForEach(kids(s.id)) { k in sessionLink(k, preview: false, tag: false, indent: 2, kid: true) }
+        sessionLink(s, tag: false, indent: 1)
+        ForEach(kids(s.id)) { k in sessionLink(k, tag: false, indent: 2, kid: true) }
       }
       more(g.sessions.count, "g:" + g.key, indent: 1)
       if g.sessions.isEmpty {
-        Text(need.contains { projOf($0) == g.id } ? "Wartet oben auf dich." : "Gerade nichts offen.")
-          .font(T.meta).foregroundStyle(T.ink3).padding(.leading, 66).padding(.vertical, 6)
+        EmptyLine(text: need.contains { projOf($0) == g.id } ? "Keine weiteren Sessions." : "Keine offenen Sessions.")
+          .padding(.leading, 62)
       }
     }
   }
@@ -446,22 +454,16 @@ struct BereichView: View {
 
   // MARK: One project
 
+  /// The project's title line: one quiet way back (only the chevron; the head's pill already names the Bereich, so its
+  /// icon and name are not repeated), the project's own icon, its name, its menu.
   @ViewBuilder private func projectHead(_ id: String) -> some View {
-    Button { withAnimation(.snappy(duration: 0.22)) { filter = nil } } label: {
-      HStack(spacing: 6) {
-        Image(systemName: "chevron.left").font(.system(size: 13, weight: .semibold))
-        if let area { AreaTile(area: area, size: 18) }
-        Text(area?.label ?? "Bereich").font(.subheadline.weight(.medium)).lineLimit(1)
-      }
-      .foregroundStyle(T.ink2)
-      .padding(.horizontal, 12).frame(height: 32)
-      .background(T.surface, in: Capsule())
-    }
-    .buttonStyle(.plain)
-    .padding(.top, 4)
-    .accessibilityLabel("Alle Projekte in \(area?.label ?? "diesem Bereich")")
-    HStack(spacing: 10) {
-      Image(systemName: "folder").font(.system(size: 24, weight: .regular)).foregroundStyle(T.ink)
+    HStack(spacing: 8) {
+      BackChevron(label: "Alle Projekte in \(area?.label ?? "diesem Bereich")") { withAnimation(.snappy(duration: 0.22)) { filter = nil } }
+        // The chevron's glyph sits on the content edge; its 44 pt reach right, under the project's icon (which lets
+        // taps through), so the icon stays close to it.
+        .padding(.leading, -T.inset)
+        .padding(.trailing, -20)
+      ProjectIcon(id: fp?.id ?? id, name: fp?.name ?? id, size: 30).allowsHitTesting(false)
       Text(fp?.name ?? id).font(T.largeTitle).foregroundStyle(T.ink).lineLimit(2).minimumScaleFactor(0.7)
         .accessibilityAddTraits(.isHeader)
       Spacer(minLength: 0)
@@ -470,29 +472,29 @@ struct BereichView: View {
           .accessibilityLabel("Mehr zu \(fp.name)")
       }
     }
-    .padding(.top, 10).padding(.bottom, 4)
+    .padding(.bottom, 4)
     if let c = fp?.closedDate {
       Text("Abgeschlossen am \(c.formatted(.dateTime.day().month(.wide).year().locale(Locale(identifier: "de_DE")))). Sessions, Meetings und Dokumente bleiben hier.")
-        .font(T.meta).foregroundStyle(T.ink2).padding(.leading, 4)
+        .font(T.meta).foregroundStyle(T.ink2).padding(.leading, T.inset)
     }
   }
 
   @ViewBuilder private var projectBody: some View {
     SectionTitle(text: "Sessions")
-    if run.isEmpty { EmptyLine(text: need.isEmpty ? "Noch keine Session in \(fp?.name ?? "diesem Projekt")." : "Sonst läuft gerade nichts.") }
+    if run.isEmpty { EmptyLine(text: need.isEmpty ? "Keine Sessions." : "Keine weiteren Sessions.") }
     ForEach(capped(run, "run")) { s in
       sessionLink(s, tag: false)
-      ForEach(kids(s.id)) { k in sessionLink(k, preview: false, tag: false, indent: 1, kid: true) }
+      ForEach(kids(s.id)) { k in sessionLink(k, tag: false, indent: 1, kid: true) }
     }
     more(run.count, "run")
     let ms = ordered(meetings.filter { $0.project == filter })
     SectionTitle(text: "Meetings")
-    if ms.isEmpty { EmptyLine(text: store.meetings[areaId] == nil ? "Lädt …" : "Noch kein Meeting zu \(fp?.name ?? "diesem Projekt").") }
+    if ms.isEmpty { EmptyLine(text: store.meetings[areaId] == nil ? "Lädt …" : "Keine Meetings.") }
     ForEach(capped(ms, "meetings")) { m in meetingLink(m) }
     more(ms.count, "meetings")
     let ds = store.docs[Store.docKey(areaId, filter)]
     SectionTitle(text: "Dokumente")
-    if (ds ?? []).isEmpty { EmptyLine(text: ds == nil ? "Lädt …" : "Keine Dokumente im Ordner.") }
+    if (ds ?? []).isEmpty { EmptyLine(text: ds == nil ? "Lädt …" : "Keine Dokumente.") }
     ForEach(capped(ds ?? [], "docs")) { d in DocRow(doc: d) }
     more(ds?.count ?? 0, "docs")
   }
@@ -511,9 +513,9 @@ struct BereichView: View {
     }
   }
 
-  private func sessionLink(_ s: Session, preview: Bool = true, tag: Bool = true, indent: Int = 0, kid: Bool = false) -> some View {
+  private func sessionLink(_ s: Session, tag: Bool = true, indent: Int = 0, kid: Bool = false) -> some View {
     NavigationLink(value: s.id) {
-      SessionRow(session: s, showPreview: preview, showProject: tag, runner: kid)
+      SessionRow(session: s, showProject: tag)
         .padding(.leading, CGFloat(indent) * 24)
         // An Unter-Session hangs under its parent with a tree line (DESIGN.md "Hierarchie").
         .overlay(alignment: .topLeading) { if kid { TreeLine().offset(x: CGFloat(indent) * 24 - 14) } }
@@ -566,21 +568,10 @@ struct BereichView: View {
 
   @ViewBuilder private var undoToast: some View {
     if let u = undo {
-      HStack(spacing: 12) {
-        Image(systemName: u.closed ? "checkmark" : "arrow.uturn.backward").font(.system(size: 13, weight: .semibold))
-        Text(u.text).font(.system(size: 14, weight: .medium)).lineLimit(2)
-        Spacer(minLength: 8)
-        Button("Rückgängig") {
-          withAnimation(.snappy(duration: 0.25)) { undo = nil }
-          Task { try? await store.setProjectClosed(u.project, !u.closed) }
-        }
-        .font(.system(size: 14, weight: .semibold))
+      UndoToast(icon: u.closed ? "checkmark" : "arrow.uturn.backward", text: u.text) {
+        withAnimation(.snappy(duration: 0.25)) { undo = nil }
+        Task { try? await store.setProjectClosed(u.project, !u.closed) }
       }
-      .foregroundStyle(T.onInk)
-      .padding(.horizontal, 16).frame(minHeight: 46)
-      .background(T.ink, in: Capsule())
-      .padding(.horizontal, 16).padding(.bottom, 12)
-      .transition(.move(edge: .bottom).combined(with: .opacity))
       .id(u.t0)
     }
   }
@@ -650,8 +641,8 @@ struct MeetingView: View {
     ScrollView {
       VStack(alignment: .leading, spacing: 0) {
         LargeTitle(text: row.label)
-        Text(subtitle).font(T.ui).foregroundStyle(T.ink2).padding(.leading, 4)
-        if let error { Text(error).font(T.meta).foregroundStyle(T.red).padding(.top, 12) }
+        Text(subtitle).font(T.ui).foregroundStyle(T.ink2).padding(.leading, T.inset)
+        if let error { Text(error).font(T.meta).foregroundStyle(T.red).padding(.leading, T.inset).padding(.top, 12) }
         if let d = detail {
           if let s = d.summary {
             if d.talk?.stale == true {
@@ -668,7 +659,7 @@ struct MeetingView: View {
             SectionTitle(text: "Einladung")
             Text(desc).font(T.body).foregroundStyle(T.read).padding(.leading, 4)
           } else {
-            EmptyLine(text: row.empty ? "Keine Aufnahme." : row.isTalk ? "Noch keine Zusammenfassung. Jeff schreibt sie, sobald das Gespräch ruht." : "Noch keine Zusammenfassung. Am Mac lässt sie sich erstellen.").padding(.top, 16)
+            EmptyLine(text: row.empty ? "Keine Aufnahme." : row.isTalk ? "Keine Zusammenfassung. Jeff schreibt sie, sobald das Gespräch ruht." : "Keine Zusammenfassung. Am Mac lässt sie sich erstellen.").padding(.top, 16)
           }
           if let t = d.talk { talk(t) }
           if row.isTalk && !d.transcript.isEmpty { lines(d) }
@@ -678,7 +669,7 @@ struct MeetingView: View {
       }
       .padding(.horizontal, T.pad).padding(.bottom, 32)
     }
-    .safeAreaInset(edge: .top, spacing: 0) {
+    .overviewHead {
       OverviewBar { BackButton() } trailing: {
         if row.isTalk, let areas = store.config?.areas, !areas.isEmpty {
           Menu {
@@ -687,10 +678,7 @@ struct MeetingView: View {
                 Button { move(a.id) } label: { if a.id == row.area { Label(a.label, systemImage: "checkmark") } else { Text(a.label) } }
               }
             }
-          } label: {
-            Image(systemName: "ellipsis").font(.system(size: 17, weight: .semibold)).foregroundStyle(T.ink)
-              .frame(width: T.round, height: T.round).contentShape(Rectangle())
-          }
+          } label: { RoundIcon(icon: "ellipsis") }
           .accessibilityLabel("Bereich ändern")
         }
       }
@@ -742,15 +730,15 @@ struct MeetingView: View {
     SectionTitle(text: "Session")
     ref(t.session, sub: t.saved == true ? "von dir gespeichert" : "überwiegend gesprochen")
     SectionTitle(text: "Daraus gestartet")
-    if t.children.isEmpty { EmptyLine(text: "Jeff hat aus diesem Gespräch keine Session gestartet.") }
+    if t.children.isEmpty { EmptyLine(text: "Keine Sessions daraus gestartet.") }
     ForEach(t.children, id: \.id) { c in ref(c, sub: nil) }
   }
 
   @ViewBuilder private func ref(_ r: MeetingDetail.Talk.Ref, sub: String?) -> some View {
     if let s = store.sessions.first(where: { $0.id == r.id }) {
       NavigationLink(value: s.id) {
-        PlainRow(title: s.title, subtitle: sub ?? [store.area(s.area)?.label, s.isT3 ? "T3" : nil].compactMap { $0 }.joined(separator: " · ")) {
-          Group { if s.isT3 { T3Logo(size: 22) } else { JeffFace(size: 26) } }
+        PlainRow(title: s.title, subtitle: sub ?? store.area(s.area)?.label) {
+          RunnerMark(t3: s.isT3)
         } trailing: { HStack(spacing: 8) { ServerTag(session: s); StatusLabel(session: s) } }
       }
       .buttonStyle(.plain)
