@@ -111,3 +111,5 @@ export function useProjectPage(area: string, id: string | null) {
   }, [area, id]);
   return page;
 }
+
+export { AUTO_PROJECT } from "./autoProject.ts";

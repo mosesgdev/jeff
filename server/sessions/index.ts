@@ -19,7 +19,7 @@ import { ATTACHMENT_ONLY, HermesHarness, oneLine } from "./hermes.ts";
 import { T3Harness } from "./t3.ts";
 import { secretAnswer, vaultCopy } from "../../agent/http.ts";
 import type { SessionAct } from "../../agent/types.ts";
-import { classify, killWorker, workerLabel, workersByParent, type Worker } from "./workers.ts";
+import { classify, killWorker, noteProgress, progressIn, waitCandidates, workerLabel, workersByParent, type Worker } from "./workers.ts";
 import { profileHome } from "../hermes/runtime.ts";
 import { homedir } from "node:os";
 import { join } from "node:path";
@@ -37,6 +37,8 @@ import { splitFileRefs } from "../../web/src/lib/fileref.ts";
 import { isPlaceholder, modelTitle, rankOf, titleSourceOf } from "./titles.ts";
 import { sideTitle } from "../../web/src/lib/btw.ts";
 import { projectBrief, projectOf } from "../projects/index.ts";
+import { autoProject } from "../projects/auto.ts";
+import { AUTO_PROJECT } from "../../web/src/lib/autoProject.ts";
 
 /** Pictures and files sent with a message: at most 20, each with a name, a type and base64 data or an upload path. */
 function uploads(v: unknown): Upload[] {
@@ -122,7 +124,8 @@ function update(harness: string, native: string, patch: Partial<SessionRecord> &
   const now = Date.now();
   // Alex opens a closed session again by writing to it or with "Wieder öffnen" (both clear closedAt).
   if (rest.state && rest.state !== "done" && s.closedAt && !("closedAt" in rest)) rest.closedAt = undefined;
-  // While its batch workers run, a session that answered still counts as running (a server never: workers.ts classify).
+  // While its batch workers run, a session that answered still counts as running (a server or a watcher never:
+  // workers.ts classify).
   if (rest.state === "replied" && busyWorkers(native) > 0) (rest.state = "running"), (rest.heldByWorkers = true);
   // Workers taking the session up (replied → running) or letting it go (→ replied) without a new answer: the
   // answer Alex read stays read (its stateAt moves along with the state).
@@ -133,6 +136,8 @@ function update(harness: string, native: string, patch: Partial<SessionRecord> &
   // A new answer in the same state (Jeff answered again) is new for the Eingang too.
   else if (lastAnswer && !samePreview(cleanLine(oneLine(lastAnswer)), s.preview)) rest.stateAt = next;
   if (holdFlip && rest.stateAt && s.readStateAt != null && s.readStateAt === s.stateAt) rest.readStateAt = rest.stateAt;
+  // An answer Alex had opened stays opened through a hold (it is not "neu" again: no new card, no push).
+  if (holdFlip && rest.stateAt && s.seenAt != null && s.seenAt >= (s.stateAt ?? 0)) rest.seenAt = rest.stateAt;
   // After Alex wrote: a real answer, a wait or a failure ends the wait for his message. Back to replied without a
   // new answer (stopped, the message never arrived): the answer he read when he wrote stays read.
   if (s.wrote && !("wrote" in rest)) {
@@ -484,8 +489,8 @@ async function pinWrote(id: string) {
 
 /* ---------- Background workers ---------- */
 let running = new Map<string, Worker[]>();
-/** The batch workers running for a session: the only ones that keep it "läuft" (servers don't, workers.ts). */
-const busyWorkers = (native: string) => (running.get(native) ?? []).filter((w) => !w.server).length;
+/** The batch workers running for a session: the only ones that keep it "läuft" (servers and watchers don't, workers.ts). */
+const busyWorkers = (native: string) => (running.get(native) ?? []).filter((w) => !w.server && !w.wait).length;
 const hermesHomes = () => {
   const homes = new Set([join(homedir(), ".hermes")]);
   for (const x of Object.values(file.value.sessions)) {
@@ -501,7 +506,8 @@ const hermesHomes = () => {
 };
 /** Every few seconds: which sessions have workers running. A change shows at once everywhere. A session that
  *  answered counts as running while a batch worker runs and is answered again when the last one ends; a server
- *  it left behind only shows as a badge (workers.ts classify has the rule). */
+ *  or a watcher it left behind only shows as a badge (workers.ts classify has the rule). A record an older rule
+ *  held with a watcher is answered again on the next poll, its read and seen kept (update's holdFlip). */
 export function pollWorkers(found = classify(workersByParent(hermesHomes()))) {
   running = found;
   for (const s of Object.values(file.value.sessions)) {
@@ -510,8 +516,8 @@ export function pollWorkers(found = classify(workersByParent(hermesHomes()))) {
     // stay on its record (and `heldByWorkers` with it) for good. Its live servers still show with their stop.
     const closed = !!s.closedAt && s.state === "done";
     if (closed && !s.workers?.length && !s.heldByWorkers && !running.get(s.native)?.length) continue;
-    const ws = (running.get(s.native) ?? []).map((w) => ({ id: w.id, label: workerLabel(w.command), startedAt: w.startedAt, ...(w.server ? { server: true, ...(w.port ? { port: w.port } : {}) } : {}) }));
-    const busy = ws.some((w) => !("server" in w));
+    const ws = (running.get(s.native) ?? []).map((w) => ({ id: w.id, label: workerLabel(w.command), startedAt: w.startedAt, ...(w.server ? { server: true, ...(w.port ? { port: w.port } : {}) } : w.wait ? { wait: true } : {}) }));
+    const busy = ws.some((w) => !("server" in w) && !("wait" in w));
     const before = JSON.stringify(s.workers ?? []);
     const patch: Partial<SessionRecord> = {};
     if (JSON.stringify(ws) !== before) patch.workers = ws;
@@ -522,6 +528,23 @@ export function pollWorkers(found = classify(workersByParent(hermesHomes()))) {
     }
     if (Object.keys(patch).length) update(s.harness, s.native, patch);
   }
+}
+
+/** Watchers are asked about their output now and then (every 30 s each): one that prints progress (x/y) is a
+ *  batch from then on (workers.ts classify), and the next poll holds its session as running. */
+const probedAt = new Map<string, number>();
+async function probeWatchers(now = Date.now()) {
+  const sessions = Object.values(file.value.sessions);
+  for (const { parent, w } of waitCandidates(running)) {
+    if (now - (probedAt.get(w.id) ?? 0) < 30_000) continue;
+    probedAt.set(w.id, now);
+    const s = sessions.find((x) => x.native === parent && x.harness.startsWith("hermes"));
+    const h = s && harnesses.get(s.harness);
+    if (!s || !h?.workerOutput) continue;
+    const out = await h.workerOutput(s.native, w.id).catch(() => null);
+    if (out && progressIn(out.output)) noteProgress(w.id), pollWorkers();
+  }
+  for (const id of [...probedAt.keys()]) if (![...running.values()].flat().some((w) => w.id === id)) probedAt.delete(id);
 }
 
 const RECONCILE_DAYS = 14;
@@ -692,6 +715,7 @@ export function startSessions() {
   setInterval(() => {
     try {
       pollWorkers();
+      void probeWatchers().catch(() => {});
     } catch (e) {
       console.warn(`[sessions] workers: ${(e as Error).message}`);
     }
@@ -722,7 +746,7 @@ export const sessionList = () => Object.values(file.value.sessions).sort((a, b) 
 export function moveSession(id: string, area: string | null) {
   const { s } = byId(id);
   if (area && !config().areas.some((a) => a.id === area)) throw new HttpError(400, "Diesen Bereich gibt es nicht.");
-  update(s.harness, s.native, area === s.area ? { area } : { area, project: null, ctxDue: null });
+  update(s.harness, s.native, area === s.area ? { area } : { area, project: null, ctxDue: null, projectAuto: false });
   return file.value.sessions[s.id];
 }
 
@@ -731,7 +755,7 @@ export function setSessionProject(id: string, project: string | null) {
   const { s } = byId(id);
   if (project && !projectOf(s.area, project)) throw new HttpError(400, "Dieses Projekt gibt es in dem Bereich nicht.");
   // Into another project: its context goes once with the next message. Out of every project: nothing is owed.
-  update(s.harness, s.native, project && project !== s.project ? { project, ctxDue: project } : project ? { project } : { project, ctxDue: null });
+  update(s.harness, s.native, { ...(project && project !== s.project ? { project, ctxDue: project } : project ? { project } : { project, ctxDue: null }), projectAuto: false });
   return file.value.sessions[s.id];
 }
 
@@ -807,6 +831,15 @@ export async function startSession(req: StartRequest & { harness?: string; scrat
   if (req.parent && req.project === undefined) req = { ...req, project: file.value.sessions[req.parent].project ?? null };
   if (req.project && !projectOf(req.area, req.project)) throw new HttpError(400, "Dieses Projekt gibt es in dem Bereich nicht.");
   const { harness, folder, worktree } = placeOf(req);
+  // "Automatisch" (only from a Bereich's start composer, only a plain first message): the small model picks one of
+  // the open projects before the start, so the project's context goes with the first message. Within the time
+  // limit or not at all: the start never waits longer, never fails on it.
+  let auto = false;
+  if (req.autoProject && req.area && !req.project && !req.parent && !req.voiceFrom && !req.meeting && !req.thread && !req.item && !req.slash && !isSlash(req.prompt.trimStart())) {
+    const r = await autoProject(req.area, req.prompt);
+    console.log(`[sessions] auto project ${req.area}: ${r.why}${r.project ? ` ${r.project}` : ""} in ${r.ms} ms`);
+    if (r.project && projectOf(req.area, r.project)) (req = { ...req, project: r.project }), (auto = true);
+  }
   // The project's context, once, with the first message (a slash command first: with the next real one).
   let brief: string | null = null;
   try {
@@ -820,7 +853,7 @@ export async function startSession(req: StartRequest & { harness?: string; scrat
   const now = Date.now();
   // A pure command as the first message (/usage) started no turn: the session waits for Alex, its answer is a note.
   const idle = !!slash && slash.kind !== "send";
-  file.update((v) => (v.sessions[id] = { id, harness: harness.id, native, area: req.area, title: req.title, titleSource: req.titleSource, state: idle ? "replied" : "running", ...(idle && slash.kind === "note" ? { preview: oneLine(slash.text, 160) } : {}), stateAt: now, item: req.item ?? null, buzz: null, profile, parent: req.parent ?? null, project: req.project ?? null, meeting: req.meeting ?? null, ...(req.voiceFrom ? { voiceFrom: req.voiceFrom } : {}), ...(brief ? (first ? { ctxSent: req.project } : { ctxDue: req.project }) : {}), createdAt: now, updatedAt: now }));
+  file.update((v) => (v.sessions[id] = { id, harness: harness.id, native, area: req.area, title: req.title, titleSource: req.titleSource, state: idle ? "replied" : "running", ...(idle && slash.kind === "note" ? { preview: oneLine(slash.text, 160) } : {}), stateAt: now, item: req.item ?? null, buzz: null, profile, parent: req.parent ?? null, project: req.project ?? null, meeting: req.meeting ?? null, ...(req.voiceFrom ? { voiceFrom: req.voiceFrom } : {}), ...(brief ? (first ? { ctxSent: req.project } : { ctxDue: req.project }) : {}), ...(auto ? { projectAuto: true } : {}), createdAt: now, updatedAt: now }));
   if (first) file.flush();
   publish({ t: "session.changed", session: file.value.sessions[id] });
   // A placeholder title (the prompt's first words): Hermes names its own sessions (server/sessions/hermes.ts);
@@ -1023,7 +1056,7 @@ export function sessionRoutes() {
     if (!h.workerOutput) throw new HttpError(400, "Nur Hermes-Sessions haben Worker.");
     return h.workerOutput(s.native, req.params.proc);
   });
-  /** Stops a background worker (the "Server läuft" badge's stop button): Hermes' own kill first, then the
+  /** Stops a background worker (the "Server läuft" and "Wächter" badges' stop buttons): Hermes' own kill first, then the
    *  process tree directly (the server runs beside Hermes), then the lists update at once. */
   route("POST", "/api/sessions/:id/workers/:proc/stop", async (req) => {
     const { s, h } = byId(req.params.id);
@@ -1042,6 +1075,8 @@ export function sessionRoutes() {
   });
   route("GET", "/api/sessions", (req) => ({ sessions: wantsLite(req.query) ? liteSessions(sessionList()) : sessionList(), harnesses: [...harnesses.values()].map((h) => ({ id: h.id, online: h.online() })) }));
 
+  /** `project: "@auto"`: "Automatisch" in a Bereich's start composer (server/projects/auto.ts). */
+  const AUTO = AUTO_PROJECT;
   route("POST", "/api/sessions/start", async (req) => {
     const b = await req.body();
     const files = uploads(b.files);
@@ -1050,7 +1085,7 @@ export function sessionRoutes() {
     const harness = files.length ? "hermes" : b.harness;
     // Typed in a composer: a slash command is run, not sent as text (Hermes only; T3 has no commands).
     const slash = !files.length && (!harness || harness === "hermes") && isSlash(prompt.trim());
-    const started = await startSession({ area: b.area ?? null, title: need(b.title, "title"), prompt, files, slash, item: b.item ?? null, titleSource: b.titleSource, harness, scratch: b.scratch === true && !b.area, thread: threadOf(b.thread), project: typeof b.project === "string" && b.project ? b.project : null, meeting: typeof b.meeting === "string" && /^[\w-]{1,80}$/.test(b.meeting) ? b.meeting : null, voiceFrom: typeof b.voiceFrom === "string" && b.voiceFrom ? b.voiceFrom : null });
+    const started = await startSession({ area: b.area ?? null, title: need(b.title, "title"), prompt, files, slash, item: b.item ?? null, titleSource: b.titleSource, harness, scratch: b.scratch === true && !b.area, thread: threadOf(b.thread), project: typeof b.project === "string" && b.project && b.project !== AUTO ? b.project : null, autoProject: b.project === AUTO, meeting: typeof b.meeting === "string" && /^[\w-]{1,80}$/.test(b.meeting) ? b.meeting : null, voiceFrom: typeof b.voiceFrom === "string" && b.voiceFrom ? b.voiceFrom : null });
     // Spoken (GPT Live, dictation): the phone says so here; the page marks it through /api/sessions/voice.
     return b.voice === true ? (markVoice(started.id) ?? started) : started;
   });

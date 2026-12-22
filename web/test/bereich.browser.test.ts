@@ -1,7 +1,8 @@
-// The Bereich's context column and its folds (headless Chrome, never a window on screen; made-up data from
-// web/test/bereich/main.tsx). At 1440px the column shows "Zuletzt fertig", "Gemerkt im Bereich" and (in a project)
-// "Projektkontext", and the navbar's switch looks on. At 1100px (the column hidden by views.css) or with the switch
-// off, the same cards are quiet folds at the end of the middle that open the same rows, and the switch looks off.
+// The Bereich's context column (headless Chrome, never a window on screen; made-up data from web/test/bereich/main.tsx;
+// Alex, 22 Dec, like the project sidebar of Claude Desktop). From 1101px the column beside the middle, switched with
+// the navbar's button; up to 1100px closed, the button opens it as a sheet from the right over the middle (Esc, a
+// click beside it or the button close it). The button looks on exactly while the column is visible; the cards never
+// stand in the middle.
 // Also the polish rules (Alex, 22 Dec): counts end on the times' edge, every section's head sits the same distance
 // above its first row, the "+N" of a row does not move with the width of its time.
 // Run: pnpm test:web (needs Google Chrome; set CHROME_PATH otherwise).
@@ -38,64 +39,139 @@ async function open(width: number, q: string): Promise<Page> {
 }
 const visible = (page: Page, sel: string) => page.locator(sel).first().isVisible().catch(() => false);
 const switchOn = (page: Page) => page.getAttribute('button[aria-label="Seitenspalte"]', "aria-pressed");
-const folds = (page: Page) => page.$$eval(".bd-folds > .bd-more", (b) => b.map((x) => x.textContent!.trim()));
 
-test("1440px: the column with Zuletzt fertig and Gemerkt; no folds; the switch looks on", async () => {
+// Never context cards in the middle: no side card inside the list's split, no folds.
+const noneInMiddle = async (page: Page) => {
+  assert.equal(await page.locator(".rd-split .rd-sc, .rd-split .rd-side, .bd-folds").count(), 0);
+  // The middle keeps its width: the sheet lies over it.
+  return page.$eval(".rd-withside > .rd-split", (e) => Math.round(e.getBoundingClientRect().width));
+};
+const sheet = (page: Page) => page.locator(".rd-side-sheet");
+const toggle = (page: Page) => page.click('button[aria-label="Seitenspalte"]');
+
+test("1440 on: the column with Zuletzt fertig and Gemerkt; the switch looks on", async () => {
   const page = await open(1440, "v=bereich");
-  assert.equal(await visible(page, ".rd-side.ctx"), true);
+  assert.equal(await visible(page, ".rd-withside > .rd-side.ctx"), true);
   assert.match((await page.textContent(".rd-side.ctx"))!, /Zuletzt fertig[\s\S]*Gemerkt im Bereich/);
-  assert.equal(await page.locator(".bd-folds").count(), 0);
+  await noneInMiddle(page);
   assert.equal(await switchOn(page), "true");
   await page.close();
 });
 
-test("1100px: no column; Zuletzt fertig (N) and Gemerkt as folds that open the same rows; the switch looks off", async () => {
-  const page = await open(1100, "v=bereich");
-  assert.equal(await visible(page, ".rd-side"), false);
-  const f = await folds(page);
-  assert.ok(f.some((t) => /^Zuletzt fertig \(\d+\)$/.test(t)), f.join(" | "));
-  assert.ok(f.some((t) => /^Gemerkt im Bereich \(1\)$/.test(t)), f.join(" | "));
-  assert.equal(await switchOn(page), "false");
-  // Folded: no rows yet; open: the finished sessions and the fact.
-  assert.equal(await page.locator(".bd-fold").count(), 0);
-  await page.click('.bd-folds > .bd-more:has-text("Zuletzt fertig")');
-  assert.ok((await page.locator(".bd-fold .rd-sc-row").count()) >= 5);
-  await page.click('.bd-folds > .bd-more:has-text("Gemerkt")');
-  assert.match((await page.textContent(".bd-folds"))!, /Fakten ohne Klon ablegen/);
-  // The folds sit inside the middle's scroll, after the sessions.
-  assert.equal(await page.locator(".rd-bscroll .bd-folds").count(), 1);
-  await page.close();
-});
-
-test("1100px in a project: Projektkontext as a fold with Ziel, Stand, Regeln and the page", async () => {
-  const page = await open(1100, "v=projekt");
-  assert.equal(await visible(page, ".rd-side"), false);
-  const f = await folds(page);
-  assert.equal(f[0], "Projektkontext");
-  assert.ok(f.some((t) => /^Gemerkt \(2\)$/.test(t)), f.join(" | "));
-  await page.click('.bd-folds > .bd-more:has-text("Projektkontext")');
-  const t = (await page.textContent(".bd-folds"))!;
-  assert.match(t, /Ziel[\s\S]*Stand[\s\S]*Regeln[\s\S]*Projektseite öffnen/);
-  await page.close();
-});
-
-test("an empty project at 1100px: the template line is reachable too", async () => {
-  const page = await open(1100, "v=projekt-leer");
-  await page.click('.bd-folds > .bd-more:has-text("Projektkontext")');
-  assert.match((await page.textContent(".bd-folds"))!, /Ziel und Regeln fehlen noch/);
-  await page.close();
-});
-
-test("1440px with the switch off: folds in the middle, the switch looks off; on again: the column", async () => {
+test("1440 off: no column, nothing moves into the middle, the switch looks off; on again: the column", async () => {
   const page = await open(1440, "v=bereich&side=off");
-  assert.equal(await visible(page, ".rd-side"), false);
-  assert.ok((await folds(page)).length >= 2);
+  assert.equal(await page.locator(".rd-side").count(), 0);
+  await noneInMiddle(page);
   assert.equal(await switchOn(page), "false");
-  await page.click('button[aria-label="Seitenspalte"]');
-  await page.waitForTimeout(200);
-  assert.equal(await visible(page, ".rd-side.ctx"), true);
-  assert.equal(await page.locator(".bd-folds").count(), 0);
+  await toggle(page);
+  assert.equal(await visible(page, ".rd-withside > .rd-side.ctx"), true);
+  assert.equal(await sheet(page).count(), 0);
   assert.equal(await switchOn(page), "true");
+  await page.close();
+});
+
+test("1100 closed, then open: a sheet from the right over the middle (its width unchanged), focus inside; the switch looks on", async () => {
+  const page = await open(1100, "v=bereich");
+  assert.equal(await page.locator(".rd-side").count(), 0);
+  const w = await noneInMiddle(page);
+  assert.equal(await switchOn(page), "false");
+  await toggle(page);
+  await sheet(page).waitFor();
+  assert.equal(await switchOn(page), "true");
+  assert.match((await sheet(page).textContent())!, /Zuletzt fertig[\s\S]*Gemerkt im Bereich/);
+  assert.equal(await noneInMiddle(page), w);
+  await page.waitForTimeout(300); // its slide-in
+  const box = (await sheet(page).boundingBox())!;
+  const split = (await page.locator(".rd-withside").boundingBox())!;
+  assert.ok(Math.abs(box.x + box.width - (split.x + split.width)) < 1, "flush right");
+  assert.equal(await page.evaluate(() => !!document.activeElement?.closest(".rd-side-sheet")), true, "focus inside");
+  // Not remembered: the choice for wide windows stays as it was.
+  assert.equal(await page.evaluate(() => localStorage.getItem("jeff.side.off")), null);
+  // The switch closes it again.
+  await toggle(page);
+  assert.equal(await sheet(page).count(), 0);
+  assert.equal(await switchOn(page), "false");
+  await page.close();
+});
+
+test("1100: Esc closes the sheet and gives focus back to the switch", async () => {
+  const page = await open(1100, "v=bereich");
+  await toggle(page);
+  await sheet(page).waitFor();
+  await page.keyboard.press("Escape");
+  assert.equal(await sheet(page).count(), 0);
+  assert.equal(await page.evaluate(() => document.activeElement?.getAttribute("aria-label")), "Seitenspalte");
+  await page.close();
+});
+
+test("1100: a click beside the sheet closes it; a click in it does not", async () => {
+  const page = await open(1100, "v=bereich");
+  await toggle(page);
+  await sheet(page).waitFor();
+  const b = (await sheet(page).boundingBox())!;
+  await page.mouse.click(b.x + b.width / 2, b.y + b.height - 20);
+  assert.equal(await sheet(page).count(), 1);
+  await page.mouse.click(300, 400);
+  assert.equal(await sheet(page).count(), 0);
+  assert.equal(await switchOn(page), "false");
+  await page.close();
+});
+
+test("1100 in a project: Projektkontext is the first card, open; the page opens in the sheet", async () => {
+  const page = await open(1100, "v=projekt");
+  await toggle(page);
+  await sheet(page).waitFor();
+  const first = sheet(page).locator(".rd-sc").first();
+  assert.match((await first.getAttribute("class"))!, /\bopen\b/);
+  assert.match((await first.textContent())!, /Projektkontext[\s\S]*Ziel[\s\S]*Stand[\s\S]*Regeln[\s\S]*Projektseite öffnen/);
+  await page.close();
+});
+
+test("changing the window width both ways: column, closed, column; never cards in the middle", async () => {
+  const page = await open(1440, "v=projekt");
+  assert.equal(await visible(page, ".rd-withside > .rd-side.ctx"), true);
+  await page.setViewportSize({ width: 1100, height: 900 });
+  await page.waitForTimeout(200);
+  assert.equal(await page.locator(".rd-side").count(), 0);
+  await noneInMiddle(page);
+  assert.equal(await switchOn(page), "false");
+  await toggle(page);
+  await sheet(page).waitFor();
+  // Wide again: the column, no sheet; narrow again: closed.
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.waitForTimeout(200);
+  assert.equal(await sheet(page).count(), 0);
+  assert.equal(await visible(page, ".rd-withside > .rd-side.ctx"), true);
+  assert.equal(await switchOn(page), "true");
+  await page.setViewportSize({ width: 1100, height: 900 });
+  await page.waitForTimeout(200);
+  assert.equal(await page.locator(".rd-side").count(), 0);
+  await noneInMiddle(page);
+  await page.close();
+});
+
+// Alex, 22 Dec: no black frame around Projektkontext after a mouse click; with the keyboard the ring of DESIGN.md.
+const ringIn = (page: Page, sel: string) =>
+  page.evaluate((sel) => [...document.querySelectorAll(`${sel}, ${sel} *`)].some((e) => getComputedStyle(e).outlineStyle !== "none" && parseFloat(getComputedStyle(e).outlineWidth) > 0), sel);
+test("Projektkontext: no frame after mouse clicks (card, sheet opened by mouse); the keyboard shows the ring", async () => {
+  const wide = await open(1440, "v=projekt");
+  for (const sel of [".rd-pctx .rd-sc-h", ".rd-pctx .rd-pctx-t"]) await wide.locator(sel).first().click();
+  assert.equal(await ringIn(wide, ".rd-pctx"), false);
+  await wide.locator(".rd-pctx button").first().click(); // the page opens in the column; back again
+  await wide.locator(".rd-side.reading button").first().click();
+  assert.equal(await ringIn(wide, ".rd-side"), false);
+  await wide.close();
+  const page = await open(1100, "v=projekt");
+  await toggle(page);
+  await sheet(page).waitFor();
+  assert.equal(await page.evaluate(() => document.activeElement?.className), "rd-side-sheet", "focus in the sheet");
+  assert.equal(await ringIn(page, ".rd-side-sheet"), false);
+  await page.keyboard.press("Tab");
+  assert.equal(await page.evaluate(() => !!document.activeElement?.closest(".rd-pctx")), true, "Tab starts in Projektkontext");
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Enter"); // the switch, focused again: opened by keyboard
+  await sheet(page).waitFor();
+  assert.equal(await ringIn(page, ".rd-side-sheet"), true);
   await page.close();
 });
 
@@ -129,3 +205,33 @@ for (const width of [1440, 1100])
     assert.ok(m.plus.length >= 2 && new Set(m.plus).size === 1, JSON.stringify(m.plus));
     await page.close();
   });
+
+test("Automatisch (Alex, 22 Dec): the Bereich's default; a project's view keeps its project; not without open projects", async () => {
+  const pill = (page: Page) => page.locator(".rd-hpick .rd-hpick-t").first().textContent();
+  const page = await open(1440, "v=bereich");
+  assert.equal(await pill(page), "Automatisch");
+  await page.locator(".rd-hpick").first().click();
+  await page.waitForSelector(".rd-pmenu .rd-hname");
+  const items = await page.$$eval(".rd-pmenu .rd-hname", (n) => n.map((x) => x.textContent));
+  assert.equal(items[0], "Automatisch");
+  assert.ok(!items.includes("Altes Konzept"), "closed projects are not offered");
+  // A hand pick wins and holds.
+  await page.locator(".rd-pmenu .rd-hrow", { hasText: "Kalender" }).click();
+  assert.equal(await pill(page), "Kalender");
+  await page.close();
+  const proj = await open(1440, "v=projekt");
+  assert.match((await pill(proj))!, /^Fehler/);
+  await proj.close();
+  const empty = await open(1440, "v=bereich0");
+  assert.notEqual(await empty.locator(".rd-hpick .rd-hpick-t").first().textContent().catch(() => null), "Automatisch");
+  await empty.close();
+});
+
+test("a session Jeff filed by itself shows its project with 'automatisch' in the head", async () => {
+  const page = await open(1440, "v=auto");
+  const hint = page.locator(".rd-pauto");
+  assert.match((await hint.textContent())!, /Kalender\s*automatisch/);
+  await hint.click();
+  assert.ok(await page.locator('[role="menu"]').first().isVisible());
+  await page.close();
+});

@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { classify, killWorker, listeningPorts, portIn, progressIn, workerLabel, workersByParent } from "./workers.ts";
+import { classify, killWorker, listeningPorts, noteProgress, portIn, progressIn, waitCandidates, workerLabel, workersByParent } from "./workers.ts";
 
 test("tracked processes are grouped by their session; dead ones are left out", () => {
   const json = JSON.stringify([
@@ -56,4 +56,40 @@ test("a real python http.server is found listening through its shell, and stoppi
   assert.deepEqual(listeningPorts([sh.pid!]).get(sh.pid!) ?? [], [], "the python child is gone too");
   const res = await fetch(`http://127.0.0.1:${port}/`).then(() => "up", () => "down");
   assert.equal(res, "down");
+});
+
+test("a watcher only waits (JEFF_WAIT=1 or a waiting script's own name); progress, a port or doubt decide otherwise", () => {
+  const w = (id: string, pid: number, command: string) => ({ id, pid, command, startedAt: 1 });
+  const cmds: [string, string, boolean][] = [
+    ["q1", "zsh /Users/x/.hermes/cache/scratch/t3-update/watch.sh", true],
+    ["q2", "JEFF_WAIT=1 ./check_loop.sh", true],
+    ["q3", "cd ~/w && export JEFF_WAIT=1; ./poll.sh", true],
+    ["q4", "bash ./wait-for-deploy.sh 30", true],
+    ["q5", "cd ~/h && python3 gateway-restart-when-idle.py", true],
+    ["q6", "./wait_ci.sh", true],
+    ["q6b", "zsh ~/.hermes/cache/scratch/t3-update/watch-night.sh 93810", true],
+    ["q7", "npx vitest --watch", false],
+    ["q8", "tsc --watch -p .", false],
+    ["q9", "watch -n 5 ls", false],
+    ["q10", "./run_batch.sh 010", false],
+    ["q11", "cd ~/w && ./watchdog.sh", false],
+    ["q12", "JEFF_WAIT=10 ./x.sh", false],
+    ["q13", "pnpm run watch", false],
+    ["q14", "node watch.shim.js", false],
+    ["q15", "./stopwatch.sh", false],
+  ];
+  const found = new Map([["s4", cmds.map(([id, c], i) => w(id, 300 + i, c))]]);
+  const m = classify(found, () => new Map()).get("s4")!;
+  for (const [i, [id, c, wait]] of cmds.entries()) assert.equal(m[i].wait, wait || undefined, `${id}: ${c}`);
+  assert.ok(m.every((x) => !x.server), "a watcher is not a server");
+  // It prints progress (x/y): a batch from then on, also when the output moves on.
+  noteProgress("q1");
+  const again = classify(found, () => new Map()).get("s4")!;
+  assert.equal(again[0].wait, undefined, "progress makes it a batch");
+  assert.equal(classify(found, () => new Map()).get("s4")![0].wait, undefined, "and it stays one");
+  // Only waiting ones are asked about their progress.
+  assert.deepEqual(waitCandidates(classify(found, () => new Map())).map((x) => x.w.id), ["q2", "q3", "q4", "q5", "q6", "q6b"]);
+  // A watcher that listens on a port is a server (a poll that no longer lists the others forgets them) (the server rule comes first).
+  const srv = classify(new Map([["s5", [w("q20", 400, "./watch.sh")]]]), () => new Map([[400, [8080]]])).get("s5")![0];
+  assert.deepEqual([srv.server, srv.wait], [true, undefined]);
 });

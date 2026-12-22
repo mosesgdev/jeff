@@ -27,8 +27,8 @@ export type Session = {
   ask?: { question: string; options: { label: string; description?: string; reply?: string }[]; groups?: { label: string; description?: string; reply?: string }[][]; multi?: boolean } | null;
   note?: string | null;
   /** Hermes: background workers running for it now (server/sessions/workers.ts). */
-  workers?: { id: string; label: string; startedAt: number; /** a dev/preview server: a badge, never "läuft" */ server?: boolean; port?: number }[];
-  /** It answered, but counts as running while a batch worker runs (never for a server). */
+  workers?: { id: string; label: string; startedAt: number; /** a dev/preview server: a badge, never "läuft" */ server?: boolean; port?: number; /** a watcher (it only waits): a badge, never "läuft" */ wait?: boolean }[];
+  /** It answered, but counts as running while a batch worker runs (never for a server or a watcher). */
   heldByWorkers?: boolean;
   /** Where it works, short (repo name, or "Kein Projekt"), and when the agent last did something. */
   where?: string;
@@ -50,6 +50,8 @@ export type Session = {
   forkQuestion?: string;
   /** Its project inside the Bereich (the folder's name); missing = "Ohne Projekt". */
   project?: string | null;
+  /** The project came from "Automatisch" in the start composer (server/projects/auto.ts), not from Alex. */
+  projectAuto?: boolean;
   /** The meeting it was started from. */
   meeting?: string | null;
   /** A voice call started while this session was open: the session it was started from (a link, never reports). */

@@ -1,7 +1,8 @@
 // A Hermes session's background workers: the tracked background processes Hermes started for it (the
 // terminal tool with background=true; Hermes keeps them in processes.json with the session as parent).
 // They show in the session's side panel. Only batch workers keep the session running; a server it left
-// behind (a dev or preview server) never does: see `classify` for the rule.
+// behind (a dev or preview server) and a watcher (Wächter: it only waits for something) never do: see
+// `classify` for the rule.
 import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
@@ -16,6 +17,8 @@ export type Worker = {
   server?: boolean;
   /** The TCP port it listens on (lsof), else the one its command names. */
   port?: number;
+  /** A watcher (classify): it only waits for something. Shown as "Wächter läuft im Hintergrund", never counts as work. */
+  wait?: boolean;
 };
 
 const alive = (pid: number) => {
@@ -122,6 +125,27 @@ export function listeningPorts(roots: number[]): Map<number, number[]> {
 
 /** Server or batch, remembered per worker so a server never flips back while it runs. */
 const known = new Map<string, { server: boolean; port?: number }>();
+/** Watchers that printed progress (x/y): batches for as long as they run. */
+const progressed = new Set<string>();
+
+/** Marked as a watcher in its command: `JEFF_WAIT=1` (as a prefix, `export` or `env`). */
+const WAIT_MARK = /(?:^|[\s;&|(])JEFF_WAIT=1(?![\w.])/;
+/** A script whose own name says it only waits: `watch.sh`, `watch-….sh`, `wait-….sh`/`wait_….sh`, `…-when-idle.py` (sh, zsh,
+ *  bash, py, ts, js, mjs). The whole file name must match: `--watch` flags, the `watch` command, `watchdog.sh`,
+ *  `stopwatch.sh` or `pnpm run watch` are not watchers. */
+const WAIT_SCRIPT = /(?:^|[\s/'"=])(?:watch(?:[-_][\w.-]+)?|wait[-_][\w.-]+|[\w.-]+[-_]when[-_]idle)\.(?:sh|zsh|bash|py|ts|js|mjs)(?=$|[\s'";&|)])/;
+/** Whether a command names itself as a watcher (classify has the whole rule). */
+export const waitsByName = (command: string) => WAIT_MARK.test(command) || WAIT_SCRIPT.test(command);
+
+/** A watcher reported progress (x/y in its output, progressIn): from now on it is a batch. */
+export function noteProgress(id: string) {
+  progressed.add(id);
+}
+
+/** The watchers among classified workers, with their session: the ones whose output is checked for progress. */
+export function waitCandidates(found: Map<string, Worker[]>): { parent: string; w: Worker }[] {
+  return [...found].flatMap(([parent, ws]) => ws.filter((w) => w.wait).map((w) => ({ parent, w })));
+}
 
 /**
  * RULE (Alex, 21 Dec): a session's state follows only its agent's turn. A worker counts as work (keeps the
@@ -130,10 +154,19 @@ const known = new Map<string, { server: boolean; port?: number }>();
  * a TCP port in LISTEN, or its command starts a known dev/preview server (http.server, vite, `pnpm dev`, …;
  * that covers the seconds before it listens; an `ssh -N` tunnel too). A server shows as a quiet "Server läuft · <port>" badge with its
  * own stop button instead. Once a server, always a server (no flapping when a port closes for a restart).
+ *
+ * RULE (Alex, 22 Dec): a WATCHER (Wächter) only waits for something (T3 to be idle, a deploy, a gateway to be
+ * free) and never counts as work either: the session stays answered, with its normal neu/gelesen. A worker is a
+ * watcher only when its command says so: the mark `JEFF_WAIT=1`, or a script whose whole file name says it waits
+ * (`watch.sh`, `watch-*.sh`, `wait-*.sh`, `wait_*.sh`, `*-when-idle.py`; waitsByName). It stops being one for good once it
+ * prints progress "x/y" (noteProgress; the server reads its output) and when it is a server (the server rule
+ * comes first). In doubt it is a batch: a guess never lets a real job look finished. It shows as a quiet
+ * "Wächter läuft im Hintergrund" badge with its own stop (it asks first).
  */
 export function classify(found: Map<string, Worker[]>, ports = listeningPorts): Map<string, Worker[]> {
   const all = [...found.values()].flat();
   for (const id of [...known.keys()]) if (!all.some((w) => w.id === id)) known.delete(id);
+  for (const id of [...progressed]) if (!all.some((w) => w.id === id)) progressed.delete(id);
   const ask = all.filter((w) => !known.get(w.id)?.server || known.get(w.id)?.port === undefined);
   const listening = ask.length ? ports(ask.map((w) => w.pid)) : new Map<number, number[]>();
   for (const w of ask) {
@@ -143,7 +176,15 @@ export function classify(found: Map<string, Worker[]>, ports = listeningPorts): 
     known.set(w.id, { server, port: open[0] ?? was?.port ?? portIn(w.command) });
   }
   const out = new Map<string, Worker[]>();
-  for (const [parent, ws] of found) out.set(parent, ws.map((w) => ({ ...w, server: known.get(w.id)!.server || undefined, port: known.get(w.id)!.server ? known.get(w.id)!.port : undefined })));
+  for (const [parent, ws] of found)
+    out.set(
+      parent,
+      ws.map((w) => {
+        const k = known.get(w.id)!;
+        const wait = !k.server && !progressed.has(w.id) && waitsByName(w.command);
+        return { ...w, server: k.server || undefined, port: k.server ? k.port : undefined, wait: wait || undefined };
+      }),
+    );
   return out;
 }
 

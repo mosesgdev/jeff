@@ -8,7 +8,7 @@ import { attach, fresh, INLINE_BYTES, readFile, upload } from "../../lib/attach.
 import { sizeLabel } from "../../lib/fileref.ts";
 import { answer, askAndWait, mediaUrl, reloadChat, sendChat, stopChat, useChat, useCommands, type Attachment, type ChatMsg } from "../../lib/hermes.ts";
 import { askSession, branchSession, closeSession, markRead, markSeen, reopenSession, sendToSession, stopSession, type Session } from "../../lib/sessions.ts";
-import { heldByServersOnly, isNew } from "../../lib/homeStatus.ts";
+import { chatActivity, isNew } from "../../lib/homeStatus.ts";
 import { endInView, readHold, readStep, type ReadClock } from "../../lib/readState.ts";
 import { forkSlice, sideTitle } from "../../lib/btw.ts";
 import { addQuote, composerOf, quoteImages, type Quote } from "../../lib/quotes.ts";
@@ -24,7 +24,7 @@ import { DocContext, JumpContext, MediaSrcContext, RunContext, ZoomImg, type Doc
 import { ChatEpochContext, WidgetSendContext } from "./chat/Widget.tsx";
 import { AgentTurn, SteerTag } from "./chat/Turn.tsx";
 import "./chat/chat.css";
-import { harnessLabel, isT3, sessionMenu } from "./Bereich.tsx";
+import { harnessLabel, isT3, sessionMenu, sessionProjectItems } from "./Bereich.tsx";
 import { choicesIn, withoutChoices, type TextAsk } from "../../lib/choices.ts";
 import { unqueueT3, answerKey, answersFor, answerSecretT3, approveT3, respondT3, useT3Session, useT3Work, type SecretVault, type T3Question, type T3Secret } from "../../lib/t3.ts";
 import { useSessionAgents } from "../../lib/context.ts";
@@ -32,7 +32,7 @@ import { SessionSide, T3Side, teamOf, type SessionFile, type TeamRow } from "./S
 import { SessionPane, termWhere, usePanes } from "./SessionPane.tsx";
 import { UnterSessions, busyOf, kidsOf } from "./Nebenbereich.tsx";
 import { SECTION_KEYS } from "../../lib/paneState.ts";
-import { ServerBadge, busyWorkersOf, serversOf } from "./ServerBadge.tsx";
+import { BackgroundLine, ServerBadge, WaitBadge, busyWorkersOf, serversOf, waitersOf } from "./ServerBadge.tsx";
 import { useSplit } from "../Split.tsx";
 import { useProjects } from "../../lib/projects.ts";
 
@@ -269,6 +269,8 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
   // Subagents, then the batch workers Hermes started for this session (tracked processes). Servers it left
   // running are not team work: they show as badges (ServerBadge.tsx).
   const servers = serversOf(s);
+  // Watchers (they only wait for something, workers.ts classify): a quiet badge like a server's, never "läuft".
+  const waiters = waitersOf(s);
   const team = [...teamOf(stored, liveAgents), ...busyWorkersOf(s).map((w) => ({ id: w.id, goal: w.label, state: "running" as const, depth: 1, proc: w.id, since: w.startedAt || undefined }))];
   const [peek, setPeek] = useState<TeamRow | null>(null);
   useEffect(() => setPeek(null), [id]);
@@ -394,8 +396,11 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
   }, [forkPending, hermes, s?.native, s?.state, s?.stateAt]);
   const live = chat ? chat.state : null;
   const waiting = live === "needs-you" || s?.state === "waiting";
-  // Only the agent's turn and batch workers count; a server left running never does (homeStatus.ts).
-  const running = live === "running" || (!chat && s?.state === "running" && !heldByServersOnly(s)) || !!t3Busy || busyWorkersOf(s).length > 0;
+  // Only the agent's turn and batch workers count; a server or a watcher left running never does (homeStatus.ts).
+  // "Denkt nach", the working line and the composer's stop belong to a real turn of the agent (`agentTurn`); batch
+  // workers that hold the session after it answered show as "Arbeitet im Hintergrund" (`background`).
+  const { turn: agentTurn, background } = chatActivity(s, live, !!t3Busy);
+  const running = agentTurn || background.length > 0;
   const replied = !waiting && !running && s?.state === "replied";
   const mode: JeffMode = waiting || replied ? "need" : running ? "work" : s?.state === "done" ? "done" : "idle";
   // The header's one state: the status it shows and whether Erledigt or Wieder öffnen is offered both come from it,
@@ -505,7 +510,7 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
   sendNow.current = send;
   const pick = useCallback((v: string) => sendNow.current(v), []);
   const title = s?.title ?? "Session";
-  const turnLive = peek ? peekChat?.state === "running" : running;
+  const turnLive = peek ? peekChat?.state === "running" : agentTurn;
   // Widgets read their file again when a turn has ended (Hermes may have written it anew), not on every delta.
   const epochRef = useRef(0);
   if (!turnLive) epochRef.current = msgs.length;
@@ -576,11 +581,21 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
         </span>
         {/* Narrow (a pane beside it): the status is only its mark in a 30px slot, the word in the tooltip. */}
         {s && <State s={{ ...s, state: phase }} compact={narrow} />}
+        {/* "Automatisch" chose the project (server/projects/auto.ts): its name, quietly marked, until Alex changes it;
+            a click opens the same project choice as the session's menu. */}
+        {s?.projectAuto && s.project && (
+          <button type="button" className="rd-pauto" onClick={(e) => ctx.showAt(e.currentTarget, sessionProjectItems(s, { projects: projects?.projects, canAdd: !!projects?.vault }), true)} aria-label={`Projekt ${projects?.projects.find((p) => p.id === s.project)?.name ?? s.project}, automatisch zugeordnet. Ändern`} data-tip="Automatisch zugeordnet · ändern">
+            <Icon name="folder" size={12} />
+            <span className="rd-tr">{projects?.projects.find((p) => p.id === s.project)?.name ?? s.project}</span>
+            {!narrow && <span className="rd-pauto-w">automatisch</span>}
+          </button>
+        )}
         <span className="rd-sp" />
         {/* The tools on the right never shrink nor wrap: servers (narrow: one pill, its stop in a menu), panes, "···".
             The title gives way instead (it keeps ≥12 characters); the status stays with the title, the servers here. */}
         <span className="rd-ses-tools">
         {s && servers.map((w) => <ServerBadge key={w.id} sid={s.id} w={w} short={narrow} menu={(el, items) => ctx.showAt(el, items, true)} />)}
+        {s && waiters.map((w) => <WaitBadge key={w.id} sid={s.id} w={w} short={narrow} menu={(el, items) => ctx.showAt(el, items, true)} />)}
         {/* A link waits in the Browser section (nothing opened by itself): one click shows it. */}
         {s && linkHint && (
           <button type="button" className="nb-hint" onClick={() => panes.open("browser")} data-tip={`Browser zeigen · ${SECTION_KEYS.browser}`}>
@@ -676,7 +691,13 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
                   <AgentTurn m={NO_WORDS} live status={turnStatus} since={turnSince} />
                 </ChatItem>
               )}
-              {btw && msgs[msgs.length - 1]?.role === "user" && (running || forkPending || live === "loading") && <p className="rd-btw-wait">Denkt nach …</p>}
+              {btw && msgs[msgs.length - 1]?.role === "user" && (agentTurn || forkPending || live === "loading") && <p className="rd-btw-wait">Denkt nach …</p>}
+              {/* The turn is over, batch workers still run: a quiet line under the answer instead of "Denkt nach". */}
+              {!peek && !btw && !agentTurn && background.length > 0 && (
+                <ChatItem key="bg" messageId="bg" className="rd-col">
+                  <BackgroundLine workers={background} />
+                </ChatItem>
+              )}
               {s && !peek && chat?.questions.map((q) => <Ask key={q.id} q={q} sid={s.native} agent={agent} onErr={setErr} />)}
               {t3s?.question && <T3Ask key={t3s.question.request} q={t3s.question} onAnswer={(a) => respondT3(id, t3s.question!.request, a).then(() => setErr(""))} />}
               {t3s?.secret && <T3SecretCard key={t3s.secret.id} q={t3s.secret} onAnswer={(a, v) => answerSecretT3(id, t3s.secret!.id, a, v).then((r) => (vaultNote(r.vault, v?.title, setErr), r))} />}
@@ -732,7 +753,7 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
             </div>
           ) : (
           <Composer
-            placeholder={openClarify || t3s?.question ? "Deine Antwort" : btw ? "Nebenfrage weiterführen" : t3 ? (running ? "T3 eine Nachricht für den nächsten Schritt" : "Antworte T3") : running ? `${agent} unterbrechen und lenken` : `Antworte ${agent}`}
+            placeholder={openClarify || t3s?.question ? "Deine Antwort" : btw ? "Nebenfrage weiterführen" : t3 ? (agentTurn ? "T3 eine Nachricht für den nächsten Schritt" : "Antworte T3") : agentTurn ? `${agent} unterbrechen und lenken` : `Antworte ${agent}`}
             value={text}
             onChange={setText}
             lift
@@ -746,7 +767,7 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
             onFiles={hermes || t3 ? addFiles : () => setErr("Diese Session nimmt keine Dateien an.")}
             canSend={atts.length > 0 && !uploading.length}
             disabled={uploading.length > 0}
-            stop={running ? stop : undefined}
+            stop={agentTurn ? stop : undefined}
             above={
               (atts.length > 0 || uploading.length > 0) && (
                 <div className="rd-achips">
@@ -790,7 +811,7 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
             mode={mode}
             state={waiting ? "braucht dich" : running ? "läuft" : replied ? "Antwort da" : s?.state === "done" ? "erledigt" : "bereit"}
             team={team}
-            servers={s ? { sid: s.id, list: servers } : undefined}
+            servers={s ? { sid: s.id, list: [...servers, ...waiters] } : undefined}
             files={filesOf(ownMsgs, liveAgents.flatMap((a) => a.files ?? []))}
             earlier={(all ?? []).filter((x) => x.id !== id && x.parent !== id && !x.archived && !x.side && (x.area ?? "") === (s?.area ?? "")).slice(0, 20)}
             peek={peek?.child ?? peek?.proc ?? null}

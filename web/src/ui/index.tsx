@@ -43,7 +43,7 @@ import { bgSource, guardOf, loadLooks, lookOf, SOLID_VEIL, useLookState } from "
 import type { BuzzFocus, MailFocus, View, WaFocus } from "./nav.ts";
 import { Rail as RailView } from "./Rail.tsx";
 import { TopBar, type AreaSum } from "./TopBar.tsx";
-import { toggleNavMode, useNavMode, SIDE_MIN_WIDTH, sideColumnShown } from "../lib/navMode.ts";
+import { toggleNavMode, useNavMode, SIDE_MIN_WIDTH, sideShown } from "../lib/navMode.ts";
 import { Dot, Icon, JeffAvatar, Kbd, Logo, QuoteLayer, Tooltips, useMedia, type JeffMode } from "./ui.tsx";
 import { Bereich as BereichView, StartComposer as StartComposerView, activeTip, sessionMenu } from "./views/Bereich.tsx";
 import { SessionTree } from "./views/SessionTree.tsx";
@@ -58,7 +58,7 @@ import { fileUrl } from "../lib/projects.ts";
 import { ThreadSplit } from "./Split.tsx";
 import { useArrive } from "../lib/stableOrder.ts";
 import { ownKind } from "../lib/homeStatus.ts";
-import { KontextSide as KontextSideView } from "./views/Side.tsx";
+import { KontextSide as KontextSideView, SideSheet } from "./views/Side.tsx";
 import { bereichModel } from "../lib/bereichModel.ts";
 import { quiet } from "./quiet.tsx";
 
@@ -561,11 +561,15 @@ function Frame({ ws }: { ws: JeffConfig }) {
       }
       return n;
     });
-  // The context column beside a Bereich shows only when the window is wide enough (views.css, 1100px) and the navbar's
-  // switch is on. Without it, the Bereich carries the same cards as quiet folds at the end of its middle, and the
-  // switch does not look on.
+  // The context column beside Jeff and a Bereich (lib/navMode.ts `sideShown`): from 1101px beside the middle while the
+  // switch is on; narrower, closed until the switch opens it as a sheet from the right (not remembered; closed again
+  // when the width or the page changes). The switch looks on exactly while the column is visible.
   const wide = useMedia(`(min-width: ${SIDE_MIN_WIDTH}px)`);
-  const colShown = sideColumnShown(wide ? SIDE_MIN_WIDTH : 0, topbar, sideOff);
+  const [sheet, setSheet] = useState(false);
+  useEffect(() => setSheet(false), [wide, base]);
+  const ctxPage = !paneId && !meetingId && !docPath && (base === "jeff" || base.startsWith("bereich:"));
+  const ctxShow = ctxPage ? sideShown(wide ? SIDE_MIN_WIDTH : 0, topbar, sideOff, sheet) : null;
+  const colShown = ctxShow === "column";
   const pane = docPath ? (
     <div className="rd-doc-pane">
       <DocView key={docPath} path={docPath} src={fileUrl(docPath)} download={`${fileUrl(docPath)}&download=1`} onClose={() => setView(base)} onLink={(url) => jump({ to: "url", url })} />
@@ -602,7 +606,7 @@ function Frame({ ws }: { ws: JeffConfig }) {
   );
   // Beside Jeff and a Bereich (no session open): the context column. With a session open, the session has its own.
   const inArea = (a: AreaLook) => {
-    const ctxSide = (inline: boolean) => (
+    const ctxSide = () => (
         <KontextSide
           key={"ctx-" + a.id}
           area={a.id}
@@ -612,7 +616,6 @@ function Frame({ ws }: { ws: JeffConfig }) {
           onDoc={(path) => setView(`${base}|doc:${encodeURIComponent(path)}` as View)}
           need={needItems.filter((x) => !a.id || x.area === a.id)}
           lean={!!a.id}
-          inline={inline}
           fertig={a.id && !projectFilter ? bereichModel(sessions, a.id, null).fertig : undefined}
           onSession={(id) => setView(`${base}|${id}` as View)}
           menuOf={(s) => sessionMenu(s, { areas: [jeffArea, ...areas], onOpen: () => setView(`${base}|${s.id}` as View) })}
@@ -620,7 +623,6 @@ function Frame({ ws }: { ws: JeffConfig }) {
           onEingang={() => setView("eingang")}
         />
     );
-    const folds = !pane && !!a.id && !colShown;
     return (
     <div className={"rd-withside" + (pane ? "" : " side")}>
     <ThreadSplit
@@ -647,11 +649,11 @@ function Frame({ ws }: { ws: JeffConfig }) {
             setView(`${base}|${id}` as View);
           }}
           onMeeting={(id) => setView(`${base}|meeting:${id}` as View)}
-          foot={folds ? ctxSide(true) : undefined}
         />
       }
     />
-      {!pane && !folds && ctxSide(false)}
+      {ctxShow === "column" && ctxSide()}
+      {ctxShow === "sheet" && <SideSheet onClose={() => setSheet(false)}>{ctxSide()}</SideSheet>}
     </div>
     );
   };
@@ -779,7 +781,7 @@ function Frame({ ws }: { ws: JeffConfig }) {
         <QuoteLayer />
         {zen && <div className="rd-focus-edge" aria-hidden />}
         {zen && <div className="rd-focus-drag" aria-hidden />}
-        {topbar && <TopBar view={base} go={setView} areas={areas} curArea={curArea} sums={sums} need={need} jeffMode={jeffMode} user={ws.user.name} agent={ws.agent.name} side={!sideOff && (colShown || !!pane)} onSide={() => setSideOff((x) => !x)} focus={zen} onFocus={() => toggleFocusMode()} />}
+        {topbar && <TopBar view={base} go={setView} areas={areas} curArea={curArea} sums={sums} need={need} jeffMode={jeffMode} user={ws.user.name} agent={ws.agent.name} side={ctxPage ? !!ctxShow : !sideOff && (colShown || !!pane)} onSide={() => (ctxPage && !wide ? setSheet((x) => !x) : setSideOff((x) => !x))} focus={zen} onFocus={() => toggleFocusMode()} />}
         {!topbar && <Rail
           ws={ws}
           view={base}

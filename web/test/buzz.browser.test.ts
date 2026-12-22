@@ -562,3 +562,153 @@ test("media as in Buzz: pictures leave the text, five become a 240px masonry wit
   assert.ok(one!.width <= 360);
   await p.close();
 });
+
+test("Neu as Buzz: a new channel (name, description, private) goes out once and opens", async () => {
+  const p = await open("");
+  await p.waitForSelector(".bz-msg");
+  await p.getByRole("button", { name: "Neu", exact: true }).click();
+  await p.getByRole("menuitem", { name: "Neuer Kanal …" }).click();
+  const d = p.getByRole("dialog", { name: "Neuer Kanal" });
+  const create = d.getByRole("button", { name: "Kanal anlegen" });
+  assert.equal(await create.isDisabled(), true, "no name, no channel");
+  await d.getByLabel("Name").fill("#projekt-süd");
+  await d.getByLabel("Beschreibung").fill("Alles zum Projekt Süd");
+  await d.getByRole("switch").click();
+  await create.click();
+  await p.waitForFunction(() => document.querySelector(".bz-title")?.textContent === "#projekt-süd");
+  assert.deepEqual(await posted(p, "/demo/channels"), [{ name: "projekt-süd", about: "Alles zum Projekt Süd", priv: true }]);
+  await p.close();
+});
+
+test("Kanäle durchsuchen as Buzz: open channels Alex is not in, Beitreten joins and opens with a composer", async () => {
+  const p = await open("");
+  await p.waitForSelector(".bz-msg");
+  await p.getByRole("button", { name: "Neu", exact: true }).click();
+  await p.getByRole("menuitem", { name: "Kanäle durchsuchen …" }).click();
+  const d = p.getByRole("dialog", { name: "Kanäle durchsuchen" });
+  await d.locator(".bz-jr-n").first().waitFor();
+  assert.deepEqual(await d.locator(".bz-jr-n").allInnerTexts(), ["einkauf", "veranstaltungen"]);
+  await d.getByLabel("Kanal suchen").fill("ein");
+  assert.deepEqual(await d.locator(".bz-jr-n").allInnerTexts(), ["einkauf"]);
+  await d.getByRole("button", { name: "Beitreten" }).click();
+  await p.waitForFunction(() => document.querySelector(".bz-title")?.textContent === "#einkauf");
+  assert.equal((await posted(p, "/channel/ch-einkauf/join")).length, 1);
+  await p.locator(".bz-read > .mo-comp textarea").waitFor();
+  await p.close();
+});
+
+test("channel menu as Buzz: archive and leave ask first (Abbrechen writes nothing); details show role and edit", async () => {
+  const p = await open("");
+  await p.waitForSelector(".bz-msg");
+  const menu = () => p.getByRole("button", { name: "Kanalaktionen" }).click();
+  await menu();
+  await p.getByRole("menuitem", { name: "Kanaldetails" }).click();
+  const d = p.getByRole("dialog", { name: "#allgemein" });
+  assert.match(await d.locator(".bz-det").innerText(), /Inhaber/);
+  await d.getByRole("button", { name: "Bearbeiten" }).click();
+  await p.getByLabel("Beschreibung").fill("Neue Beschreibung");
+  await p.getByRole("button", { name: "Änderungen speichern" }).click();
+  await p.waitForFunction(() => (window as any).__posts.some((x: any) => x.path.endsWith("/details/ch-allgemein")));
+  assert.deepEqual(await posted(p, "/details/ch-allgemein"), [{ name: "allgemein", about: "Neue Beschreibung" }]);
+  await p.getByRole("button", { name: "Fertig" }).click();
+  await menu();
+  await p.getByRole("menuitem", { name: "Kanal archivieren …" }).click();
+  const c = p.getByRole("dialog", { name: "Kanal archivieren: #allgemein" });
+  assert.match(await c.innerText(), /für alle archiviert/);
+  await c.getByRole("button", { name: "Abbrechen" }).click();
+  assert.equal((await posted(p, "/archive")).length, 0, "Abbrechen writes nothing");
+  await menu();
+  await p.getByRole("menuitem", { name: "Kanal archivieren …" }).click();
+  await p.getByRole("dialog").getByRole("button", { name: "Kanal archivieren" }).click();
+  await p.waitForFunction(() => !document.querySelector('.bz-row[data-row="ch-allgemein"]'));
+  assert.equal((await posted(p, "/channel/ch-allgemein/archive")).length, 1);
+  await p.close();
+});
+
+test("new message as Buzz: pick people, the first message opens the DM; a person from the search starts one too", async () => {
+  const p = await open("");
+  await p.waitForSelector(".bz-msg");
+  await p.getByRole("button", { name: "Neu", exact: true }).click();
+  await p.getByRole("menuitem", { name: "Neue Nachricht …" }).click();
+  let d = p.getByRole("dialog", { name: "Neue Nachricht" });
+  await d.getByLabel("Person suchen").fill("Jo");
+  await d.getByRole("option", { name: /Jonas/ }).click();
+  d = p.getByRole("dialog", { name: "Nachricht an Jonas" });
+  await d.getByLabel("Nachricht").fill("Hallo Jonas");
+  await d.getByRole("button", { name: "Senden" }).click();
+  await p.waitForFunction(() => document.querySelector(".bz-title")?.textContent === "Jonas");
+  assert.equal((await posted(p, "/demo/dm")).length, 1);
+  assert.equal((await posted(p, "/demo/send")).at(-1).text, "Hallo Jonas");
+  const search = p.getByLabel("Nachrichten, Kanäle und Personen suchen");
+  await search.fill("Rhea");
+  await p.locator(".bz-row", { hasText: "Neue Nachricht" }).first().locator("button").click();
+  await p.getByRole("dialog", { name: "Nachricht an Rhea" }).waitFor();
+  await p.keyboard.press("Escape");
+  await search.fill("Mara");
+  await p.waitForTimeout(400);
+  assert.equal(await p.locator(".bz-row", { hasText: "Neue Nachricht" }).count(), 0, "Mara has a DM: no second row for her");
+  await p.close();
+});
+
+// Activity (Buzz bundled/inbox): rows, filters, read/unread, follow, and the conversation beside the list.
+test("Aktivität lists DMs, mentions, threads and reactions; filters as in Buzz", async () => {
+  const p = await open();
+  await p.getByRole("button", { name: "Aktivität" }).click();
+  await p.waitForSelector(".bz-arow");
+  assert.equal(await p.locator(".bz-arow").count(), 6);
+  assert.match(await p.locator(".bz-arow").first().innerText(), /Mara[\s\S]*DM[\s\S]*Es geht um den Export[\s\S]*und 1 weitere Nachricht/);
+  assert.match(await p.locator('.bz-arow[data-act^="reaction:"]').last().innerText(), /Mara und Tomás[\s\S]*haben 👍 reagiert/);
+  await p.getByRole("tab", { name: "Reaktionen" }).click();
+  assert.equal(await p.locator(".bz-arow").count(), 2);
+  await p.getByRole("tab", { name: "Erwähnungen" }).click();
+  assert.equal(await p.locator(".bz-arow").count(), 2);
+  await p.getByRole("button", { name: "Von Allen" }).click();
+  await p.getByRole("menuitemradio", { name: "Agenten" }).click();
+  assert.equal(await p.locator(".bz-arow").count(), 1, "only Kira's mention");
+  assert.match(await p.locator(".bz-arow").innerText(), /Kira/);
+  await p.getByRole("tab", { name: "Reaktionen" }).click();
+  await p.waitForSelector(".bz-act-e");
+  assert.match(await p.locator(".bz-act-e").innerText(), /Keine Aktivität in dieser Ansicht|Noch keine Reaktionen/);
+  await p.getByRole("button", { name: "Filter zurücksetzen" }).click();
+  assert.equal(await p.locator(".bz-arow").count(), 6);
+  await p.getByRole("switch", { name: "Ungelesen" }).click();
+  assert.equal(await p.locator(".bz-arow").count(), 3, "reactions are never unread");
+  // kept on this device
+  assert.deepEqual(JSON.parse((await p.evaluate(() => localStorage.getItem("jeff.buzz.activity.filter")))!), { view: "all", sender: "everyone", unread: true });
+  await p.close();
+});
+
+test("Aktivität: a row opens its conversation beside the list; read, unread and follow from the menu", async () => {
+  const p = await open();
+  await p.getByRole("button", { name: "Aktivität" }).click();
+  await p.waitForSelector(".bz-arow");
+  await p.locator('.bz-arow[data-act^="thread:"] .bz-arow-b').click();
+  await p.waitForFunction(() => document.querySelector(".bz-pane .bz-thread")?.textContent?.includes("Kommt heute Abend"));
+  assert.ok(await p.locator('.bz-pane [aria-label="Im Thread antworten, als Alex"], .bz-pane textarea').count(), "the normal composer answers");
+  await p.locator('.bz-arow[data-act^="dm:"] .bz-arow-b').click();
+  await p.waitForFunction(() => document.querySelector(".bz-pane")?.textContent?.includes("Hast du kurz Zeit?"));
+  await p.keyboard.press("Escape");
+  await p.waitForFunction(() => !document.querySelector(".bz-pane"));
+  // Mark read from the row's quick button, unread from the menu.
+  const dm = p.locator('.bz-arow[data-act^="dm:"]');
+  await dm.hover();
+  await dm.getByRole("button", { name: "Als gelesen markieren" }).click();
+  await p.waitForFunction(() => !document.querySelector('.bz-arow[data-act^="dm:"]')?.classList.contains("unread"));
+  await dm.click({ button: "right" });
+  await p.getByRole("menuitem", { name: "Als ungelesen markieren" }).click();
+  await p.waitForSelector('.bz-arow.unread[data-act^="dm:"]');
+  // Follow: the thread row can be unfollowed, a DM row offers no follow.
+  await p.locator('.bz-arow[data-act^="thread:"]').click({ button: "right" });
+  await p.getByRole("menuitem", { name: "Thread nicht mehr folgen" }).click();
+  await dm.click({ button: "right" });
+  assert.equal(await p.getByRole("menuitem", { name: /folgen/ }).count(), 0);
+  await p.keyboard.press("Escape");
+  const posts = await p.evaluate(() => ((window as any).__posts as { path: string; body: any }[]).filter((x) => /\/(read|unread|follow)$/.test(x.path)));
+  assert.deepEqual(posts.map((x) => x.path.split("/").pop()), ["read", "unread", "follow"].filter((k) => posts.some((x) => x.path.endsWith("/" + k))));
+  const f = posts.find((x) => x.path.endsWith("/follow"))!;
+  assert.equal(f.body.on, false);
+  // Picking a channel leaves the Activity.
+  await p.locator('.bz-row[data-row="ch-design"] .bz-rowb').click();
+  await p.waitForFunction(() => !document.querySelector(".bz-act"));
+  await p.close();
+});

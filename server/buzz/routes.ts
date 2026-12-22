@@ -78,6 +78,9 @@ export function buzzRoutes() {
   // Each entry that needs an answer carries Jeff's reply draft (`draft`, `reply`; server/eingang/replies.ts).
   route("GET", "/api/buzz/inbox", () => allCommunities().flatMap((c) => c.inbox().map(withBuzzDraft)));
 
+  // Buzz's Activity (activity.ts): DMs, mentions, followed threads and reactions to Alex's messages, newest first.
+  route("GET", "/api/buzz/activity", () => ({ items: allCommunities().flatMap((c) => c.activity()).sort((a, b) => b.at - a.at).slice(0, 300) }));
+
   route("GET", "/api/buzz/channels", () =>
     allCommunities().map((c) => {
       // Buzz's "needs you" (channels/conversation-rows.ts NEEDS_YOU): unread and a DM, a mention of Alex or a reply
@@ -94,7 +97,7 @@ export function buzzRoutes() {
         .filter((ch) => ch.members.includes(c.reader) || !ch.priv)
         .map((ch) => {
           const unread = c.user ? c.store.unreadIn(ch.id, c.user) : 0;
-          return { id: ch.id, name: ch.dm ? dmName(c, ch.members) || ch.name : ch.name, dm: ch.dm, picture: ch.dm ? dmPicture(c, ch.members) : undefined, priv: ch.priv, member: ch.members.includes(c.reader), about: ch.about, members: ch.members, unread, needs: unread > 0 && (ch.dm || waits.has(ch.id)), lastAt: c.store.newestAt(ch.id), area: config().areas.find((a) => a.buzz?.community === c.info.id && a.buzz.channel === ch.id)?.id ?? null };
+          return { id: ch.id, name: ch.dm ? dmName(c, ch.members) || ch.name : ch.name, dm: ch.dm, picture: ch.dm ? dmPicture(c, ch.members) : undefined, priv: ch.priv, member: ch.members.includes(c.reader), archived: ch.archived || undefined, role: ch.roles?.[c.reader], about: ch.about, members: ch.members, unread, needs: unread > 0 && (ch.dm || waits.has(ch.id)), lastAt: c.store.newestAt(ch.id), area: config().areas.find((a) => a.buzz?.community === c.info.id && a.buzz.channel === ch.id)?.id ?? null };
         })
         .sort((a, b) => b.lastAt - a.lastAt),
       };
@@ -262,6 +265,30 @@ export function buzzRoutes() {
     const c = community(req.params.community);
     return { messages: (await c.pinnedIn(req.params.channel)).map((m) => c.view(m)) };
   });
+
+  // Channels and DMs as Buzz writes them (server/buzz/channels.ts): every command as Alex, on his click only.
+  route("POST", "/api/buzz/:community/channels", async (req) => {
+    const b = await req.body();
+    return { id: await community(req.params.community).createChannel({ name: String(b.name ?? ""), about: typeof b.about === "string" ? b.about : "", priv: b.priv === true }) };
+  });
+  route("POST", "/api/buzz/:community/channel/:channel/:action", async (req) => {
+    const a = req.params.action;
+    if (a !== "join" && a !== "leave" && a !== "archive" && a !== "unarchive") throw new HttpError(404, "not found");
+    await community(req.params.community).lifecycle(a, req.params.channel);
+    return { ok: true };
+  });
+  route("GET", "/api/buzz/:community/details/:channel", (req) => community(req.params.community).details(req.params.channel));
+  route("POST", "/api/buzz/:community/details/:channel", async (req) => {
+    const b = await req.body();
+    await community(req.params.community).editDetails(req.params.channel, { name: String(b.name ?? ""), about: String(b.about ?? "") });
+    return { ok: true };
+  });
+  route("POST", "/api/buzz/:community/dm", async (req) => {
+    const b = await req.body();
+    return { id: await community(req.params.community).openDm(Array.isArray(b.people) ? b.people.map(String) : []) };
+  });
+  route("GET", "/api/buzz/:community/open-channels", (req) => ({ channels: community(req.params.community).openChannels() }));
+  route("GET", "/api/buzz/:community/directory", async (req) => ({ people: await community(req.params.community).people(req.query.get("q") ?? "") }));
 
   // Canvas (Buzz canvas-panel.tsx), read only: editing stays in Buzz.
   route("GET", "/api/buzz/:community/canvas/:channel", async (req) => ({ canvas: await community(req.params.community).canvas(req.params.channel) }));

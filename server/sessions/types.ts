@@ -53,9 +53,9 @@ export type SessionRecord = {
   /** T3: one quiet status line for the card (its PR and checks, else its branch). */
   note?: string | null;
   /** Hermes: background workers running for it right now (server/sessions/workers.ts). */
-  workers?: { id: string; label: string; startedAt: number; /** a dev/preview server: a badge, never "läuft" */ server?: boolean; port?: number }[];
+  workers?: { id: string; label: string; startedAt: number; /** a dev/preview server: a badge, never "läuft" */ server?: boolean; port?: number; /** a watcher (it only waits): a badge, never "läuft" */ wait?: boolean }[];
   /** It answered, but counts as running while its batch workers run (back to replied when they end). Servers
-   *  never hold it (workers.ts classify). */
+   *  and watchers never hold it (workers.ts classify). */
   heldByWorkers?: boolean;
   /** When Alex last opened it (the page or the iPhone). A replied session is "neu" until then (seenAt < stateAt). */
   seenAt?: number;
@@ -98,6 +98,9 @@ export type SessionRecord = {
   ctxDue?: string | null;
   /** The project whose context went out last (with the first message, or after a move). */
   ctxSent?: string | null;
+  /** The project was chosen by "Automatisch" (server/projects/auto.ts), not by Alex: shown as "automatisch" until
+   *  he changes it. */
+  projectAuto?: boolean;
   /** The meeting it was started from (server/meetings): "Daraus entstanden" in that meeting. */
   meeting?: string | null;
   /** How many of Alex's messages he spoke (GPT Live, dictation). A Hermes session he mostly spoke is a
@@ -118,7 +121,7 @@ export type SessionRecord = {
 /** base64 `data`, or the `path` of a file already streamed to /api/uploads (any size). */
 export type Upload = { name: string; mime: string; data: string; path?: string; size?: number };
 
-export type StartRequest = { area: string | null; title: string; prompt: string; /** Alex typed a slash command as the first message (run it, do not send it as text). */ slash?: boolean; files?: Upload[]; item?: string | null; folder?: string; worktree?: string; titleSource?: TitleSource; thread?: { community: string; channel: string; root: string } | null; parent?: string | null; project?: string | null; meeting?: string | null; voiceFrom?: string | null; /** The project's context block for the first message, hidden behind the app note (server/projects/page.ts). */ context?: string | null };
+export type StartRequest = { area: string | null; title: string; prompt: string; /** Alex typed a slash command as the first message (run it, do not send it as text). */ slash?: boolean; files?: Upload[]; item?: string | null; folder?: string; worktree?: string; titleSource?: TitleSource; thread?: { community: string; channel: string; root: string } | null; parent?: string | null; project?: string | null; /** "Automatisch" in a Bereich's start composer: the small model picks the project. */ autoProject?: boolean; meeting?: string | null; voiceFrom?: string | null; /** The project's context block for the first message, hidden behind the app note (server/projects/page.ts). */ context?: string | null };
 
 export interface Harness {
   readonly id: string;

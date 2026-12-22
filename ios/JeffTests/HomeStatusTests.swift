@@ -58,4 +58,22 @@ final class HomeStatusTests: XCTestCase {
     let g = HomeStatus.group("jeff", [ses("a", "running")], areas: areas, now: at)
     XCTAssertEqual(g?.parts.map(\.text), ["1 läuft"])
   }
+
+  /// A watcher (Wächter) only waits: never "läuft", also when an older rule held the session with it; a batch does.
+  /// "Denkt nach" only during a real turn (web twin: homeStatus.test.ts).
+  func testWatcherNeverRuns() {
+    let wait: [String: Any] = ["id": "pw", "label": "zsh watch.sh", "startedAt": at, "wait": true]
+    let batch: [String: Any] = ["id": "pb", "label": "./run_batch.sh 010", "startedAt": at]
+    XCTAssertEqual(HomeStatus.own(ses("a", "replied", ["workers": [wait]]), now: at), .neu)
+    XCTAssertEqual(HomeStatus.own(ses("b", "running", ["heldByWorkers": true, "workers": [wait]]), now: at), .neu)
+    let held = ses("c", "running", ["heldByWorkers": true, "workers": [wait, batch]])
+    XCTAssertEqual(HomeStatus.own(held, now: at), .run)
+    XCTAssertFalse(held.agentTurn)
+    XCTAssertTrue(held.heldInBackground)
+    XCTAssertEqual(held.batchWorkers.map(\.id), ["pb"])
+    XCTAssertEqual(held.waiters.map(\.id), ["pw"])
+    let turn = ses("d", "running", ["workers": [wait]])
+    XCTAssertEqual(HomeStatus.own(turn, now: at), .run, "a real turn still runs")
+    XCTAssertTrue(turn.agentTurn)
+  }
 }

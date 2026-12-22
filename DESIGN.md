@@ -306,12 +306,25 @@ right column starts with **Projektkontext**: Ziel, Stand and Regeln from its con
 template one line says that Ziel and Regeln are missing. Under it **Gemerkt** (facts with `project: <folder>`), then the
 usual cards. No "Koordinator" offer until it exists.
 
-**Ohne rechte Spalte (Alex, 22 Dec).** Below 1101px, or with the navbar's switch off, the Bereich's and the project's
-right column is not shown. Its cards then stand at the end of the middle as quiet folds in the style of "N weitere
-Projekte ohne offene Arbeit" ("Projektkontext", "Zuletzt fertig (16)", "Gemerkt (2)", …), each opening the same rows; the
-switch looks on only while the column is visible. In both: a card's count ends on the edge of the times below it, every
-section head stands 8px above its first row, a row's time is a column of its own (min 7ch, right-aligned) so "+N"
-before it holds its place.
+**Rechte Spalte wie die Projekt-Sidebar von Claude Desktop (Alex, 22 Dec; replaces the folds in the middle).**
+Projektkontext, Eingang, Notizen, Gemerkt, Zuletzt fertig, Meetings and Dokumente live only in the right column of the
+Bereich and the project view, never in the middle. From 1101px it stands beside the middle and the navbar's switch
+turns it on and off (`jeff.side.off`); off is off. Up to 1100px it starts closed and the same switch opens it as a
+sheet from the right over the content (`.rd-side-sheet`, the same floating card, a little more lift; the middle keeps
+its width): the switch, Esc or a click beside it close it, focus goes into the sheet and Esc gives it back to the
+switch, it slides in 16px over 180ms (none with reduced motion), and opening it is not remembered. A note or the
+project page opens in it as in the column. The switch looks on exactly while the column is visible. In a project the
+first card is Projektkontext, open. A click leaves no frame; the keyboard shows the ring of §6. In both: a card's count
+ends on the edge of the times below it, every section head stands 8px above its first row, a row's time is a column of
+its own (min 7ch, right-aligned) so "+N" before it holds its place. No tabs "Sessions/Kontext" until the coordinator.
+
+**Projekt automatisch (Alex, 22 Dec).** The composer's project pill reads "Automatisch" with the spark icon; its menu
+puts "Automatisch · nach der ersten Nachricht" above a separator and the projects. From the moment Alex sends,
+his text stands in a quiet line above the emptied field with a spinner and "startet, ordnet zu …" ("startet …" without
+"Automatisch") until the session opens. In the session head an automatic project is a calm button after the state: folder, name, "·
+automatisch" in `--ink3` (`.rd-pauto`; the word drops when the head is tight, the tooltip keeps it), no new colour; a
+click opens the same project choice as the session menu. iPhone: the same pill and menu entry (sparkles), and the head
+pill's subtitle "Bereich · Projekt · automatisch", a tap opens the ••• sheet with the project choice.
 
 **Ein Wort für fertig (Alex, 19 Dec): „Fertig“.** An answered and a closed session both show "Fertig" with the same check;
 "Erledigt" is only the name of the action that closes a session. The UX-Rundgang fails on "Erledigt" as a status.
@@ -333,6 +346,15 @@ one pill button "● 4480", its stop in its menu; below a 360px head only the do
 spacer, the server's port, the Bereich's name, the title, which keeps ≥12 characters (104px). The head is narrow beside a pane and
 whenever it is under 560px wide by itself (navbar at 1100, a wide side list). iPhone: the same quiet status in the header pill, the ••• sheet
 offers Anhalten (running), Wieder öffnen (closed) or Als erledigt markieren (`SheetAction.lifecycle`).
+**Wächter (Alex, 22 Dec).** A watcher a session left waiting (a background worker that only waits for something, rule in
+PRODUCT.md §8) sits beside the servers as the same pill: a ring instead of the green dot, "Wächter läuft im Hintergrund", its
+22px stop inside. The stop asks first: the label turns into "Wächter stoppen?" and the square into a red 22px "Stoppen"
+(radius 5 in the 8px pill); Escape, a click elsewhere or 5 s take the question back. Narrow: one pill "◯ Wächter", "Wächter
+stoppen" in its menu. The session stays "Fertig" (no spinner, no "Denkt nach", no composer stop). **"Denkt nach" only during a
+real turn of the agent**: when batch workers hold an answered session as "arbeitet", the chat ends with one quiet line
+"● Arbeitet im Hintergrund · `run_batch.sh 010`" (13px `--ink3`, the worker in mono, no shimmer) and the composer has no stop
+(each worker keeps its own in the side column). iPhone: the same pill under the header pill (stop with a confirmation dialog),
+the same line in the transcript, and no Anhalten in the ••• sheet while only workers hold the session.
 
 **Sessionliste: Ordnung (web `lib/sessionOrder.ts`, iPhone `HomeStatus.lastActive`; Alex, 15 Dec).** A session's
 activity is when its agent last did something (`activeAt`), else when its state changed (`stateAt`), never a sync's
@@ -761,6 +783,15 @@ switch to Buzz Desktop. Jeff's colours and tokens, never Buzz's lime.
 - **Buzz composer formatting**: the composer has two rows (field on top, toolbar below, as Buzz). „Aa“ after the + shows
   nine quiet icon tools behind a hairline (Fett ⌘B, Kursiv ⌘I, Durchgestrichen ⌘⇧X, Code ⌘E, Codeblock ⌘⌥C, Link ⌘⇧U,
   Liste ⌘⇧8, Nummeriert ⌘⇧7, Zitat ⌘⇧9); the choice is remembered. The tools write Markdown, the field stays plain text.
+- **Channels and DMs as in Buzz**: a round + (36px, like the search field) beside the search opens „Neuer Kanal …“,
+  „Neue Nachricht …“, „Kanäle durchsuchen …“. The channel header's ••• holds Kanaldetails, Kanal archivieren …, Kanal
+  verlassen …; leaving and archiving always ask in a dialog with Buzz's words. Dialogs reuse the forward dialog (radius
+  24, 460px, fields on --field). An archived or not-joined channel shows a 48px bar in the composer's place.
+- **Activity as in Buzz**: „Aktivität“ is a row (bell, 28px) in its own card at the top of the sidebar, with Buzz's
+  count badge while closed. The list fills the reading column: filters in one wrapping row (pill tabs 28px, „Von“
+  menu, „Ungelesen“ switch), rows 32px face, name 14/600, where and when quiet, one preview line, a blue 8px unread
+  dot. On hover the time and dot give way to a check (mark read) and •••. A row opens its conversation in the side
+  pane; Esc closes it. The Eingang stays Jeff's to-do list; Activity is Buzz's feed from the same read state.
 - **Canvas as in Buzz**: a document icon in the channel header, only when the channel has a saved Canvas. It opens
   in the side pane (the thread's place): title „Canvas in #name“, the Markdown at reading size (h1 20, h2 16, tables
   with hairlines, quotes with a 2px bar), a quiet line „Zuletzt gespeichert von …“. Reading only; a thread takes the

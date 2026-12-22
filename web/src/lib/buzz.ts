@@ -22,9 +22,9 @@ export type BuzzMsg = {
   /** A forwarded copy (Buzz "buzz:forward"): the original's author, place and text; `text` above is the note. */
   forward?: { id: string; ch: string; author: string; name: string; at: number; text: string; picture?: string; chName?: string; chDm?: boolean; workflow?: boolean };
 };
-export type BuzzChannel = { id: string; name: string; dm: boolean; picture?: string; priv: boolean; member: boolean; /** topic (NIP-29 "about") */ about?: string; /** member keys */ members?: string[]; lastAt: number; area: string | null; /** Someone else's messages not read yet (Buzz read state, all of Alex's clients). */ unread?: number; /** unread and waiting on Alex (a DM, a mention, a followed thread): Buzz's "needs you" */ needs?: boolean };
+export type BuzzChannel = { id: string; name: string; dm: boolean; picture?: string; priv: boolean; member: boolean; /** topic (NIP-29 "about") */ about?: string; /** member keys */ members?: string[]; /** read only, off the sidebar */ archived?: boolean; /** Alex's role (39001) */ role?: "owner" | "admin" | "member"; lastAt: number; area: string | null; /** Someone else's messages not read yet (Buzz read state, all of Alex's clients). */ unread?: number; /** unread and waiting on Alex (a DM, a mention, a followed thread): Buzz's "needs you" */ needs?: boolean };
 export type BuzzThreadSummary = { root: BuzzMsg; replies: number; lastAt: number; lastBy: string; people: string[] };
-export type BuzzStatus = { keyMissing: boolean; communities: { id: string; label: string; online: boolean; loaded: boolean; /** the relay takes pins (NIP-CL, never refused) */ pins?: boolean; error: string | null; me: string; user: string | null; userName: string | null }[] };
+export type BuzzStatus = { keyMissing: boolean; communities: { id: string; label: string; online: boolean; loaded: boolean; /** the relay takes pins (NIP-CL, never refused) */ pins?: boolean; /** NIP-29: channels can be created */ groups?: boolean; error: string | null; me: string; user: string | null; userName: string | null }[] };
 
 export const buzzStatus = () => get<BuzzStatus>("/api/buzz/status");
 /** What waits for Alex in Buzz: DMs whose newest messages are someone else's, and @-mentions he has not answered. */
@@ -75,13 +75,34 @@ export const buzzSave = (c: string, id: string, on: boolean) => post(`/api/buzz/
 export const buzzPin = (c: string, id: string, on: boolean) => post(`/api/buzz/${encodeURIComponent(c)}/pin`, { id, on });
 export type BuzzCanvas = { content: string; at: number; by: string };
 export const buzzCanvas = (c: string, ch: string) => get<{ canvas: BuzzCanvas | null }>(`/api/buzz/${encodeURIComponent(c)}/canvas/${encodeURIComponent(ch)}`);
+// Channels and DMs (server/buzz/channels.ts): every one of these writes as Alex, only on his click.
+const cu = (c: string) => `/api/buzz/${encodeURIComponent(c)}`;
+export const buzzCreateChannel = (c: string, o: { name: string; about: string; priv: boolean }) => post<{ id: string }>(`${cu(c)}/channels`, o);
+export const buzzLifecycle = (c: string, ch: string, action: "join" | "leave" | "archive" | "unarchive") => post<{ ok: true }>(`${cu(c)}/channel/${encodeURIComponent(ch)}/${action}`, {});
+export type BuzzDetails = { id: string; name: string; about: string; dm: boolean; priv: boolean; archived: boolean; created?: number; members: string[]; role: "owner" | "admin" | "member" | null; canEdit: boolean; canArchive: boolean; canLeave: boolean };
+export const buzzDetails = (c: string, ch: string) => get<BuzzDetails>(`${cu(c)}/details/${encodeURIComponent(ch)}`);
+export const buzzEditDetails = (c: string, ch: string, o: { name: string; about: string }) => post<{ ok: true }>(`${cu(c)}/details/${encodeURIComponent(ch)}`, o);
+export const buzzOpenDm = (c: string, people: string[]) => post<{ id: string }>(`${cu(c)}/dm`, { people });
+export const buzzOpenChannels = (c: string) => get<{ channels: { id: string; name: string; about?: string; members: number }[] }>(`${cu(c)}/open-channels`);
+export type BuzzDirPerson = { pubkey: string; name: string; picture?: string; bot: boolean };
+export const buzzDirectory = (c: string, q: string) => get<{ people: BuzzDirPerson[] }>(`${cu(c)}/directory?q=${encodeURIComponent(q)}`);
 export const buzzPins = (c: string, ch: string) => get<{ messages: BuzzMsg[] }>(`/api/buzz/${encodeURIComponent(c)}/pins/${encodeURIComponent(ch)}`);
 export const buzzForward = (c: string, id: string, target: string, note: string) => post<BuzzMsg>(`/api/buzz/${encodeURIComponent(c)}/forward`, { id, target, note });
 export const onBuzzPins = (fn: (community: string, channel: string) => void) => onLive("buzz.pins", (e: LiveEvent) => fn(e.community, e.channel));
 export const onBuzzMsg = (fn: (community: string, m: BuzzMsg) => void) => onLive("buzz.msg", (e: LiveEvent) => fn(e.community, e.msg));
 export const onBuzzReact = (fn: (community: string, target: string, r: Record<string, string[]>) => void) => onLive("buzz.react", (e: LiveEvent) => fn(e.community, e.target, e.reactions));
 export const buzzEdit = (c: string, id: string, text: string) => post(`/api/buzz/${encodeURIComponent(c)}/edit`, { id, text });
-export const buzzFollow = (c: string, id: string, on: boolean) => post<{ root: string; followed: boolean }>(`/api/buzz/${encodeURIComponent(c)}/follow`, { id, on });
+/** Follow on Alex's click: in Jeff, and in Buzz through Jeff's own thread-follows slot (`synced`; `note` says why not). */
+export const buzzFollow = (c: string, id: string, on: boolean) => post<{ root: string; followed: boolean; synced: boolean; note?: string }>(`/api/buzz/${encodeURIComponent(c)}/follow`, { id, on });
+
+/** Buzz's Activity (server/buzz/activity.ts): one row per DM, thread, mention or group of reactions, newest first. */
+export type BuzzActor = { pubkey: string; name: string; picture?: string; bot: boolean };
+export type BuzzActivityItem = {
+  key: string; kind: "dm" | "mention" | "thread" | "reaction"; community: string; ch: string; channel: string; dm: boolean; at: number; root: string | null;
+  unread: boolean; /** further unread messages there besides the shown one, and who wrote them */ more: number; others: BuzzActor[];
+  msg: BuzzMsg; /** reactions: emoji and who */ emoji?: string[]; by?: BuzzActor[]; /** thread rows: Alex follows it (by choice or by taking part) */ following?: boolean;
+};
+export const buzzActivity = () => get<{ items: BuzzActivityItem[] }>("/api/buzz/activity");
 /** A nostr:nevent link to one message (any Nostr client opens it). */
 export const buzzLink = (c: string, id: string) => get<{ link: string }>(`/api/buzz/${encodeURIComponent(c)}/link/${encodeURIComponent(id)}`).then((r) => r.link);
 export const buzzDelete = (c: string, id: string) => post(`/api/buzz/${encodeURIComponent(c)}/delete`, { id });

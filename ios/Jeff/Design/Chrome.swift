@@ -332,8 +332,10 @@ struct ChatHeader<Trailing: View>: View {
   var avatarRound = true
   /// The session's state as quiet text after the subtitle (StatusLabel quiet).
   var status: AnyView? = nil
-  /// The session these belong to: its running servers show as badges under the pill (ServerBadges).
+  /// The session these belong to: its running servers and watchers show as badges under the pill (ServerBadges).
   var session: Session? = nil
+  /// A tap on the pill (the session's "automatisch" project hint opens its project choice).
+  var onPill: (() -> Void)? = nil
   @ViewBuilder var trailing: Trailing
 
   var body: some View {
@@ -354,8 +356,8 @@ struct ChatHeader<Trailing: View>: View {
             avatar.frame(width: T.headerAvatar, height: T.headerAvatar).accessibilityHidden(true)
           }
         }
-        pill
-        if let session, !session.servers.isEmpty { ServerBadges(session: session).padding(.top, 12) }
+        if let onPill { Button(action: onPill) { pill }.buttonStyle(.plain).accessibilityHint("Projekt ändern") } else { pill }
+        if let session, !session.servers.isEmpty || !session.waiters.isEmpty { ServerBadges(session: session).padding(.top, 12) }
       }
       // Under an avatar the pill sits below the round buttons, so it may take the width (a long title is cut much
       // later); without one it shares their line and keeps clear of them.

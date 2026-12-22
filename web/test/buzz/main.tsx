@@ -46,11 +46,14 @@ const WAITS = new URLSearchParams(location.search).has("waits") ? ["entwicklung"
 for (const n of WAITS) unread[n] = 1;
 const chans = [
   ...NAMES.map((n, i) => ({ id: `ch-${n}`, name: n, dm: false, priv: false, member: true, lastAt: NOW - i * 5000, area: null, unread: unread[n] ?? 0, needs: ["recht", "support", "wissen"].includes(n) && WAITS.includes(n), ...(n === "allgemein" ? { about: "Alles, was alle angeht: Termine, Stände, Fragen in die Runde.", members: [ME, ...Object.keys(people).filter((k) => k !== ME)] } : {}) })),
-  { id: hex(101), name: "Mara", dm: true, priv: true, member: true, lastAt: NOW - 600, area: null, unread: 2 },
+  { id: hex(101), name: "Mara", dm: true, priv: true, member: true, members: [ME, hex(1)], lastAt: NOW - 600, area: null, unread: 2 },
   { id: hex(102), name: "Tomás", dm: true, priv: true, member: true, lastAt: NOW - 90000, area: null, unread: 0 },
   { id: hex(103), name: "Kira", dm: true, priv: true, member: true, lastAt: NOW - 400000, area: null, unread: 0 },
   { id: hex(104), name: "Jonas, Mara", dm: true, priv: true, member: true, lastAt: NOW - 30000, area: null, unread: 0 },
-];
+  // Open channels Alex is not in (Kanäle durchsuchen, Beitreten).
+  { id: "ch-einkauf", name: "einkauf", dm: false, priv: false, member: false, about: "Bestellungen und Lieferanten", members: [hex(1), hex(4)], lastAt: NOW - 800000, area: null, unread: 0 },
+  { id: "ch-veranstaltungen", name: "veranstaltungen", dm: false, priv: false, member: false, members: [hex(2)], lastAt: NOW - 900000, area: null, unread: 0 },
+] as any[];
 let mid = 0;
 const msg = (pk: string, ch: string, at: number, text: string, o: Partial<{ replies: number; reactions: Record<string, string[]>; root: string; mentions: string[]; repliers: string[]; replierCount: number; threadUnread: boolean }> = {}) => ({
   id: hex(1000 + ++mid),
@@ -136,6 +139,20 @@ const replies: Record<string, ReturnType<typeof msg>[]> = {
   [history[0].id]: [msg(hex(2), CH, NOW - 2 * 86400, "Kommt heute Abend.", { root: history[0].id }), msg(ME, CH, NOW - 2 * 86400 + 60, "👍", { root: history[0].id })],
 };
 
+// Activity (server/buzz/activity.ts): a DM, mentions (one from an agent), a followed thread, reactions to Alex.
+const who = (k: string) => ({ pubkey: k, name: people[k].name, picture: people[k].picture, bot: people[k].bot });
+const kiraMention = msg(hex(3), "ch-agenten", NOW - 40 * 60, "@Alex der Export-Lauf ist durch: 1.204 Zeilen, keine Fehler.", { mentions: [ME] });
+const maraDm = [msg(hex(1), hex(101), NOW - 700, "Hast du kurz Zeit?"), msg(hex(1), hex(101), NOW - 600, "Es geht um den Export.")];
+const activity: any[] = STATE === "noact" ? [] : [
+  { key: "dm:" + hex(101), kind: "dm", community: "demo", ch: hex(101), channel: "Mara", dm: true, at: NOW - 600, root: null, unread: true, more: 1, others: [], msg: maraDm[1] },
+  { key: "mention:" + kiraMention.id, kind: "mention", community: "demo", ch: "ch-agenten", channel: "agenten", dm: false, at: kiraMention.at, root: null, unread: true, more: 0, others: [], msg: kiraMention, following: false },
+  { key: "reaction:" + history[11].id + ":person:" + hex(4), kind: "reaction", community: "demo", ch: CH, channel: "allgemein", dm: false, at: NOW - H + 900, root: null, unread: false, more: 0, others: [], msg: history[11], emoji: ["🙏"], by: [who(hex(4))] },
+  { key: "mention:" + history[8].id, kind: "mention", community: "demo", ch: CH, channel: "allgemein", dm: false, at: history[8].at, root: null, unread: true, more: 0, others: [], msg: history[8], following: true },
+  { key: "reaction:" + history[6].id + ":emoji:👍", kind: "reaction", community: "demo", ch: CH, channel: "allgemein", dm: false, at: NOW - 2 * H + 400, root: null, unread: false, more: 0, others: [], msg: history[6], emoji: ["👍"], by: [who(hex(1)), who(hex(2))] },
+  { key: "thread:" + history[0].id, kind: "thread", community: "demo", ch: CH, channel: "allgemein", dm: false, at: NOW - 2 * 86400, root: history[0].id, unread: false, more: 0, others: [], msg: replies[history[0].id][0], following: true },
+];
+W.__activity = activity;
+
 // ---------------------------------------------------------------- sidebar records (stand-in for the server)
 let sidebar: any = {
   prefs: {
@@ -210,7 +227,7 @@ function apply(op: any) {
 // ---------------------------------------------------------------- the server stub
 const status = {
   keyMissing: STATE === "nokey",
-  communities: STATE === "nokey" ? [] : [{ id: "demo", label: "Demo", online: STATE !== "offline", loaded: true, pins: STATE !== "nopins", error: null, me: hex(9), user: ME, userName: "Alex" }],
+  communities: STATE === "nokey" ? [] : [{ id: "demo", label: "Demo", online: STATE !== "offline", loaded: true, pins: STATE !== "nopins", groups: true, error: null, me: hex(9), user: ME, userName: "Alex" }],
 };
 const answer = (body: unknown, code = 200) => new Response(JSON.stringify(body), { status: code, headers: { "Content-Type": "application/json" } });
 W.fetch = async (input: RequestInfo, init?: RequestInit) => {
@@ -222,6 +239,46 @@ W.fetch = async (input: RequestInfo, init?: RequestInit) => {
   if (p === "/api/buzz/status") return answer(status);
   if (p === "/api/buzz/channels") return answer(STATE === "empty" ? [] : [{ community: "demo", label: "Demo", channels: chans }]);
   if (p === "/api/buzz/demo/people") return answer(people);
+  if (p === "/api/buzz/activity") return answer({ items: activity });
+  if (p === "/api/buzz/demo/follow") {
+    for (const it of activity) if ((it.root ?? it.msg.id) === body.id) it.following = body.on;
+    return answer({ root: body.id, followed: body.on, synced: true });
+  }
+  // Channels and DMs (server/buzz/channels.ts) as the relay would leave them.
+  const live = () => W.__live?.({ t: "buzz.channels", community: "demo" });
+  if (p === "/api/buzz/demo/channels" && method === "POST") {
+    const id = "ch-" + body.name;
+    chans.push({ id, name: body.name, dm: false, priv: body.priv, member: true, members: [ME], about: body.about || undefined, role: "owner", lastAt: NOW, area: null, unread: 0 });
+    return answer({ id });
+  }
+  let cm = p.match(/^\/api\/buzz\/demo\/channel\/([^/]+)\/(join|leave|archive|unarchive)$/);
+  if (cm && method === "POST") {
+    const x = chans.find((c) => c.id === cm![1])!;
+    if (cm[2] === "join") (x.member = true), (x.members = [...(x.members ?? []), ME]);
+    if (cm[2] === "leave") (x.member = false), (x.members = (x.members ?? []).filter((k: string) => k !== ME));
+    if (cm[2] === "archive") x.archived = true;
+    if (cm[2] === "unarchive") delete x.archived;
+    setTimeout(live, 10);
+    return answer({ ok: true });
+  }
+  cm = p.match(/^\/api\/buzz\/demo\/details\/(.+)$/);
+  if (cm) {
+    const x = chans.find((c) => c.id === cm![1])!;
+    if (method === "POST") return (Object.assign(x, { name: body.name, about: body.about }), setTimeout(live, 10), answer({ ok: true }));
+    const role = x.id === CH || x.role === "owner" ? "owner" : x.member ? "member" : null;
+    return answer({ id: x.id, name: x.name, about: x.about ?? "", dm: x.dm, priv: x.priv, archived: !!x.archived, created: Math.floor(Date.now() / 1000) - 86400 * 200, members: x.members ?? [ME], role, canEdit: role === "owner" && !x.archived, canArchive: role === "owner", canLeave: !!x.member && role !== "owner" });
+  }
+  if (p === "/api/buzz/demo/dm" && method === "POST") {
+    const ids: string[] = body.people;
+    const id = "dm-" + ids.join("-").slice(0, 12);
+    if (!chans.some((c) => c.id === id)) chans.push({ id, name: ids.map((k) => people[k]?.name).join(", "), dm: true, priv: true, member: true, members: [ME, ...ids], lastAt: NOW, area: null, unread: 0 });
+    return answer({ id });
+  }
+  if (p === "/api/buzz/demo/open-channels") return answer({ channels: chans.filter((c) => !c.dm && !c.priv && !c.member && !c.archived).map((c) => ({ id: c.id, name: c.name, about: c.about, members: c.members?.length ?? 0 })) });
+  if (p === "/api/buzz/demo/directory") {
+    const q = (u.searchParams.get("q") ?? "").toLowerCase();
+    return answer({ people: Object.entries(people).filter(([k, x]) => k !== ME && (!q || x.name.toLowerCase().startsWith(q))).map(([pubkey, x]) => ({ pubkey, name: x.name, picture: x.picture, bot: x.bot })) });
+  }
   if (p === "/api/buzz/preview") {
     const link = u.searchParams.get("u") ?? "";
     const tile = "data:image/svg+xml," + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40"><rect width="40" height="40" rx="8" fill="#fef3c7"/><rect x="8" y="12" width="17" height="16" rx="3" fill="#f59e0b"/><path d="M25 17l8-5v16l-8-5z" fill="#10b981"/></svg>`);
@@ -231,7 +288,7 @@ W.fetch = async (input: RequestInfo, init?: RequestInit) => {
   let m = p.match(/^\/api\/buzz\/demo\/channel\/(.+)$/);
   if (m) {
     const channel = chans.find((c) => c.id === m![1]);
-    const all = m[1] === "ch-allgemein" ? (STATE === "long" ? history.slice(-held) : history) : m[1] === TERMINE ? termine : m[1] === hex(101) ? [msg(hex(1), hex(101), NOW - 700, "Hast du kurz Zeit?"), msg(hex(1), hex(101), NOW - 600, "Es geht um den Export.")] : [msg(hex(4), m[1], NOW - 5000, `Neu in #${channel?.name}: ein Beispiel.`)];
+    const all = m[1] === "ch-allgemein" ? (STATE === "long" ? history.slice(-held) : history) : m[1] === TERMINE ? termine : m[1] === hex(101) ? maraDm : m[1] === "ch-agenten" ? [msg(hex(4), m[1], NOW - 5000, "Neu in #agenten: ein Beispiel."), kiraMention] : [msg(hex(4), m[1], NOW - 5000, `Neu in #${channel?.name}: ein Beispiel.`)];
     const limit = Number(u.searchParams.get("limit") ?? 80);
     const messages = all.slice(-limit);
     // ?state=long: "Neu" begins three messages before the end

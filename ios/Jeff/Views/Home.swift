@@ -354,7 +354,7 @@ struct JeffChatView: View {
   @State private var mockStep = 0
 
   var body: some View {
-    Transcript(lines: chat.lines + mockLines, working: working, waiting: session?.state == .waiting ? session : nil, error: chat.error, activity: mockStatus ?? chat.sessionId.flatMap { store.activity[$0] }, sessionId: chat.sessionId) {
+    Transcript(lines: chat.lines + mockLines, working: working, waiting: session?.state == .waiting ? session : nil, error: chat.error, activity: mockStatus ?? chat.sessionId.flatMap { store.activity[$0] }, sessionId: chat.sessionId, background: session?.agentTurn == true ? [] : (session?.batchWorkers ?? [])) {
       // The live Jeff sits in the head (one web view per screen); the empty chat only asks.
       Text("Was kann ich für dich tun?").font(T.title()).foregroundStyle(T.ink)
         .frame(maxWidth: .infinity).padding(.top, 80)
@@ -406,7 +406,7 @@ struct JeffChatView: View {
     }
   }
 
-  private var working: Bool { chat.sending || session?.homeState == .running || mockStatus != nil }
+  private var working: Bool { chat.sending || session?.agentTurn == true || mockStatus != nil }
 
   /// Debug builds only: `defaults write dev.mosesgdev.jeff JeffMockMedia -bool YES` adds an answer with a MEDIA
   /// video, a MEDIA file and inline code, to check how they render without asking Jeff for one.
@@ -461,6 +461,8 @@ struct Transcript<Empty: View>: View {
   var runnable = true
   /// Under each of Jeff's answers (a side question's Übernehmen / Verwerfen): the index of its last line and its text.
   var after: ((Int, String) -> AnyView)? = nil
+  /// Batch workers running on after the turn: one quiet line "Arbeitet im Hintergrund · <worker>".
+  var background: [SessionWorker] = []
   @ViewBuilder var empty: () -> Empty
   @Environment(Store.self) private var store
   @State private var doneLines = 0
@@ -511,6 +513,7 @@ struct Transcript<Empty: View>: View {
           }
           // One working line at the end replaces spinners and empty bubbles (DESIGN.md "Working line").
           if working && waiting == nil { WorkingLine(who: "Jeff", status: activity).transition(.opacity) }
+          else if !background.isEmpty && waiting == nil { BackgroundLine(workers: background) }
           if let w = waiting { WaitingCard(session: w) }
           if let error { Text(error).font(T.meta).foregroundStyle(T.red) }
           // The end after the newest answer: in view for 2 s = read (Core/ReadState.swift).

@@ -38,7 +38,11 @@ export function setNavMode(next: NavMode) {
 
 export const toggleNavMode = () => setNavMode(mode === "top" ? "left" : "top");
 
-/** The Bereich's context column: shown only from 1101px (views.css) and while the navbar's switch is on (the rail
- *  has no switch). Not shown, its cards are folds in the middle and the switch does not look on (Alex, 22 Dec). */
+/** The Bereich's context column (Alex, 22 Dec, like the project sidebar of Claude Desktop). From 1101px it stands
+ *  beside the middle while the navbar's switch is on (jeff.side.off; the rail has no switch). Up to 1100px it starts
+ *  closed and the same switch opens it as a sheet over the content from the right (`sheet`, never remembered, so the
+ *  choice for wide windows stays). Its cards never move into the middle. */
 export const SIDE_MIN_WIDTH = 1101;
-export const sideColumnShown = (width: number, top: boolean, off: boolean) => width >= SIDE_MIN_WIDTH && !(top && off);
+export type SideShow = "column" | "sheet" | null;
+export const sideShown = (width: number, top: boolean, off: boolean, sheet: boolean): SideShow =>
+  width >= SIDE_MIN_WIDTH ? (top && off ? null : "column") : sheet ? "sheet" : null;

@@ -45,6 +45,8 @@ struct Session: Decodable, Identifiable, Hashable, Sendable {
   var forkQuestion: String? = nil
   /// The project inside its Bereich (the folder's name, server/projects); nil = "Ohne Projekt".
   var project: String? = nil
+  /// The project came from "Automatisch" in the start composer (server/projects/auto.ts), not from Alex.
+  var projectAuto: Bool? = nil
   /// The Hermes profile the session runs on (nil = default).
   var profile: String? = nil
   let answer: String?
@@ -69,14 +71,22 @@ struct Session: Decodable, Identifiable, Hashable, Sendable {
   /// Shown in Meetings as a conversation (Alex's switch, else spoken). The server decides on "mostly" spoken.
   var isTalk: Bool { conversation == true || (conversation == nil && (voice ?? 0) > 0) }
 
-  /// Hermes: background workers running for it (server/sessions/workers.ts). A server (`server`) never makes
-  /// the session "läuft"; only a batch worker holds an answered session as running (`heldByWorkers`).
+  /// Hermes: background workers running for it (server/sessions/workers.ts). A server (`server`) and a watcher
+  /// (`wait`, Wächter: it only waits for something) never make the session "läuft"; only a batch worker holds an
+  /// answered session as running (`heldByWorkers`). Web twin: web/src/lib/homeStatus.ts.
   var workers: [SessionWorker]? = nil
   var heldByWorkers: Bool? = nil
-  /// The state the lists go by: held as running only by servers (an older rule) counts as answered.
+  /// The batch workers (the only ones that count as work) and the watchers it left waiting.
+  var batchWorkers: [SessionWorker] { (workers ?? []).filter(\.isBatch) }
+  var waiters: [SessionWorker] { (workers ?? []).filter { $0.wait == true && $0.server != true } }
+  /// The state the lists go by: held as running only by servers or watchers (an older rule) counts as answered.
   var homeState: SessionState {
-    state == .running && heldByWorkers == true && !(workers ?? []).contains { $0.server != true } ? .replied : state
+    state == .running && heldByWorkers == true && batchWorkers.isEmpty ? .replied : state
   }
+  /// A real turn of the agent ("Denkt nach", the working line, Anhalten): not batch workers holding it afterwards.
+  var agentTurn: Bool { state == .running && heldByWorkers != true }
+  /// Batch workers hold it after its turn ended: "Arbeitet im Hintergrund", never "Denkt nach".
+  var heldInBackground: Bool { state == .running && heldByWorkers == true && !batchWorkers.isEmpty }
 
   var isT3: Bool { harness.hasPrefix("t3") }
   var harnessLabel: String { isT3 ? "T3 Code" : "Hermes" }
@@ -95,6 +105,10 @@ struct SessionWorker: Decodable, Hashable, Sendable {
   var startedAt: Double? = nil
   var server: Bool? = nil
   var port: Int? = nil
+  /// A watcher (Wächter): it only waits for something (server/sessions/workers.ts classify).
+  var wait: Bool? = nil
+  /// Counts as work: not a server, not a watcher.
+  var isBatch: Bool { server != true && wait != true }
 }
 
 struct SessionAsk: Decodable, Hashable, Sendable {
