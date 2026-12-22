@@ -236,7 +236,9 @@ radius 9 (12 − 3 padding); +, ⋯ and "+N" press to 0.96 and reach 40px wide; 
 project opening staggers its rows, both only after the first paint and never with reduced motion.
 
 **iPhone:** the same marks on the Bereich page and on Home: project app icons in the project colour, Unter-Sessions
-with the tree line and the runner badge, status as icon and word. The accordion has no counterpart there: the
+with the tree line, status as icon and word. The runner is the row's logo (T3's logo, Jeff's face), not the `T3` /
+`Hermes` badge: an iPhone row already has that icon, and badge plus logo plus "T3" in the meta line said it three times
+(Alex, 22 Dec; §12 "Zeilen"). The accordion has no counterpart there: the
 iPhone has no list beside an open session (a session takes the whole screen).
 
 **Session tree (beside an open session, `.rd-split-l`, `views/SessionTree.tsx`).** One tree on every way in (a
@@ -829,6 +831,34 @@ only in `ios/Jeff/Design/Theme.swift`, the shared chrome in `ios/Jeff/Design/Chr
 - **Overview content:** a 34pt large title under the head, sections with a 17pt heading, plain 44pt rows with a 24pt
   icon column and no background, chevron or separator. Unread/waiting/working is semibold ink, the rest regular and
   quiet. No count badges in rows.
+- **Clean-up rules (Alex, 22 Dec: "UI doubles … dirty parts"; components in `Design/Chrome.swift`, `Design/Theme.swift`):**
+  - **Edges.** Page margin `T.pad` (16) for things with their own surface (cards, fields, glass buttons); everything
+    else (large title, section headings, row icons, empty lines, the back chevron's glyph) on the content edge
+    `T.pad + T.inset` (20).
+  - **Head.** Nothing rests under a head's fade unscrolled: the content starts `T.headFade` below the head
+    (`overviewHead`), on the four overviews the content is masked under the head so the Bereich glow runs through it.
+    In a chat what scrolls under the head stays visible, blurred and veiled (as in Buzz), never cut by a solid band; the
+    title pill under the avatar takes the width.
+  - **One way back.** Every screen has exactly one back element. Inside a page (a project in its Bereich) it is only
+    the chevron (`BackChevron`) in the title line, 44 pt to tap; it never repeats the place it leads to (the head's pill
+    already names the Bereich).
+  - **Zeilen.** One row shape for a session from every way in (`SessionRow` on `PlainRow`; Home's card rows are
+    `HomeRowView`). The runner appears once per row: its logo (`RunnerMark`); never also a `T3` / `Hermes` badge or
+    "T3" in the meta line. `btw` and `Bot` are the one small tag shape (`MiniTag`).
+  - **Unterzeilen.** A session row's second line is `[Bereich · ]time[ · last answer]` everywhere, parent and
+    Unter-Session alike (`SessionRow.line`); the project chip goes before it only where the list is not the project.
+  - **Status.** One mark (`StatusMark`, fed by `StatusLabel` for a session): icon and word, the colours of §4, a read
+    row's mark at 55 %. At rest "Fertig" is always the check; Status-Zeichen is drawn from the clock, never left half
+    played.
+  - **Leerzustände.** One line, "Keine <Dinge>." ("Keine Sessions.", "Keine Meetings.", "Keine Dokumente.", "Keine
+    Termine in dieser Woche."), or "Lädt …", always `EmptyLine` (centred on a screen that is empty as a whole). No
+    "Noch …", no place names, no second sentence unless it is the one way on.
+  - **Words.** "Fertig" is a status word, never a button: sheets close with "Schließen". A card's title is the thing's
+    own name; what happened ("Antwort von Jeff", "Hängt fest") is said once, in its context line.
+  - **Tokens.** Text uses the Dynamic Type tokens (`T.meta`, `T.time`, `T.tag`, `T.toast`, …), radii `T.tileRadius`,
+    `T.cardRadius`, `T.groupRadius`, `T.bubbleRadius`; a new raw `.font(.system(size:))` is for glyphs only.
+  - **Tab bar.** The tab capsule and the plus sit as far from the bottom edge as from the sides (into the screen's
+    rounded corner, below the safe-area line).
 - **Overview size:** at most five rows per section (unread / waiting first, then the most recent), then
   "→ Alle anzeigen" pushes the full list with a search field. Buzz mixes all communities into Kanäle and
   Direktnachrichten; the community shows as a small grey label only when two names collide. The overview fits

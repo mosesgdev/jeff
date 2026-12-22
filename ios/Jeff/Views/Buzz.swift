@@ -46,8 +46,8 @@ struct BuzzView: View {
           if let error { Text(error).font(T.meta).foregroundStyle(T.red) }
           if !loaded { ProgressView().frame(maxWidth: .infinity).padding(.top, 40) }
           if loaded {
-            section("Kanäle", rooms, empty: "Noch keine Kanäle.", all: .rooms)
-            section("Direktnachrichten", dms, empty: "Noch keine Chats.", all: .dms)
+            section("Kanäle", rooms, empty: "Keine Kanäle.", all: .rooms)
+            section("Direktnachrichten", dms, empty: "Keine Direktnachrichten.", all: .dms)
           }
         }
         .padding(.horizontal, T.pad).padding(.bottom, 32)
@@ -111,13 +111,13 @@ struct BuzzAllView: View {
       LazyVStack(alignment: .leading, spacing: 0) {
         LargeTitle(text: title)
         SearchField(prompt: "\(title) durchsuchen", text: $query)
-        if shown.isEmpty { EmptyLine(text: "Nichts gefunden.") }
+        if shown.isEmpty { EmptyLine(text: "Keine Treffer.") }
         ForEach(shown) { BuzzEntryLink(entry: $0) }
       }
       .padding(.horizontal, T.pad).padding(.bottom, 32)
     }
     .scrollDismissesKeyboard(.interactively)
-    .safeAreaInset(edge: .top, spacing: 0) { OverviewBar { BackButton() } trailing: { EmptyView() } }
+    .overviewHead { OverviewBar { BackButton() } trailing: { EmptyView() } }
     .buzzPage()
   }
 }
@@ -275,7 +275,7 @@ struct MessageList: View {
       ScrollView {
         LazyVStack(alignment: .leading, spacing: 0) {
           if !loaded { ProgressView().frame(maxWidth: .infinity).padding(.top, 40) }
-          if loaded && messages.isEmpty { Text("Noch keine Nachrichten.").font(T.ui).foregroundStyle(T.ink2).frame(maxWidth: .infinity).padding(.top, 40) }
+          if loaded && messages.isEmpty { EmptyLine(text: "Keine Nachrichten.", center: true) }
           ForEach(Array(messages.enumerated()), id: \.element.id) { i, m in
             let prev = i > 0 ? messages[i - 1] : nil
             let next = i + 1 < messages.count ? messages[i + 1] : nil
@@ -585,9 +585,7 @@ struct MessageRow: View {
           if header {
             HStack(alignment: .firstTextBaseline, spacing: 6) {
               if !mine { Text(name) }
-              if message.bot == true || message.jeff == true {
-                Text("Bot").font(.caption2.weight(.semibold)).padding(.horizontal, 5).padding(.vertical, 1).background(T.chip, in: Capsule())
-              }
+              if message.bot == true || message.jeff == true { MiniTag(text: "Bot") }
               Text(time)
               if message.edited != nil { Text("bearbeitet") }
             }

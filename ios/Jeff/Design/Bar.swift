@@ -63,9 +63,7 @@ struct RootHeader: View {
         .accessibilityLabel("Einstellungen")
     }
     .padding(.horizontal, T.pad).padding(.top, 4).padding(.bottom, 8)
-    // What scrolls under the floating head fades into the ground (status bar and buttons stay readable), as on
-    // every overview (OverviewBar).
-    .background(alignment: .top) { TopFade(height: 156, solid: 0.72, blur: false).ignoresSafeArea(edges: .top).offset(y: -56) }
+    // No ground of its own: the content is masked under it (rootFrame), so the Bereich's glow runs through the head.
   }
 }
 
@@ -195,12 +193,24 @@ struct BottomBar: View {
       .buttonStyle(.plain)
       .accessibilityLabel(nav.tab == 0 && nav.area != nil ? "Neue Session in \(store.area(nav.area)?.label ?? "diesem Bereich")" : "Frag Jeff")
     }
-    .padding(.horizontal, T.pad).padding(.bottom, 4)
+    .padding(.horizontal, T.pad)
+    // Down into the screen's rounded corner (Alex, 22 Dec): as far from the bottom edge as from the sides, below the
+    // safe area's line (the home indicator stays clear under it). A phone without one keeps a small gap.
+    .padding(.bottom, Self.bottomGap - Self.safeBottom)
     // What scrolls under the floating tab bar fades into the ground, so no line shows half-readable through the glass.
     .background(alignment: .bottom) {
       TopFade(height: 130, solid: 0.55, blur: false).rotationEffect(.degrees(180)).ignoresSafeArea(edges: .bottom).offset(y: 34)
     }
   }
+}
+
+extension BottomBar {
+  /// The screen's bottom safe area (the home indicator's band); 0 on a phone with a home button.
+  static var safeBottom: CGFloat {
+    UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow }.first?.safeAreaInsets.bottom ?? 0
+  }
+  /// The bar's distance to the screen's bottom edge: the side margin where the screen is rounded, else 8.
+  static var bottomGap: CGFloat { safeBottom > 0 ? T.pad : 8 }
 }
 
 /// While a card's steer field is open the keyboard is up: the tab bar steps aside so the field and the card above it
@@ -216,7 +226,19 @@ extension View {
   /// An overview of the app frame: the head with the Bereich pill on top, the tab capsule and plus below.
   /// The glow sits behind the content (it never tints text); the glass buttons float over what scrolls.
   func rootFrame() -> some View {
-    self.safeAreaInset(edge: .top, spacing: 0) { RootHeader() }
+    // What scrolls under the head fades out over `T.headFade` and is gone behind it; at rest the content starts below
+    // that fade (overviewHead), so nothing unscrolled is ever washed out.
+    self.mask {
+      GeometryReader { g in
+        VStack(spacing: 0) {
+          Color.clear.frame(height: max(0, g.safeAreaInsets.top - T.headFade))
+          LinearGradient(colors: [.clear, .black], startPoint: .top, endPoint: .bottom).frame(height: T.headFade)
+          Rectangle()
+        }
+        .ignoresSafeArea()
+      }
+    }
+    .overviewHead { RootHeader() }
       .safeAreaInset(edge: .bottom, spacing: 0) { BottomBarUnlessSteering() }
       .background(alignment: .top) { RootGlow().ignoresSafeArea() }
       .buzzPage()

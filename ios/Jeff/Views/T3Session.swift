@@ -121,7 +121,9 @@ struct T3SessionView: View {
   }
 
   @ViewBuilder private var header: some View {
-    let bits = [feed.info?.project?.name, feed.info?.branch, feed.info?.host].compactMap { $0 }.filter { !$0.isEmpty }
+    // T3's own repo line (branch, host). Its "No project" placeholder is English and says nothing: left out.
+    let bits = [feed.info?.project?.name, feed.info?.branch, feed.info?.host].compactMap { $0 }
+      .filter { !$0.isEmpty && $0.lowercased() != "no project" }
     if !bits.isEmpty {
       Text(bits.joined(separator: " · ")).font(T.meta).foregroundStyle(T.ink2).lineLimit(1)
         .frame(maxWidth: .infinity)

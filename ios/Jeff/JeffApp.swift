@@ -59,6 +59,10 @@ struct RootView: View {
     .onReceive(NotificationCenter.default.publisher(for: .jeffAsk)) { _ in nav.tab = 0 }
     .onReceive(NotificationCenter.default.publisher(for: .jeffSolo)) { _ in nav.tab = 0 }
     .onReceive(NotificationCenter.default.publisher(for: .jeffCalendar)) { _ in nav.calendar = true }
+    #if DEBUG
+    // Screenshots: `-JeffOpenTab 1|2|3` starts on Eingang, Buzz or Mail (no taps on live data).
+    .onAppear { let t = UserDefaults.standard.integer(forKey: "JeffOpenTab"); if (1...3).contains(t) { nav.tab = t } }
+    #endif
     // A tapped notice: its tab in front; Home opens the session, the Eingang the item (they take `pending`).
     .onChange(of: router.pending, initial: true) { _, t in
       guard let t else { return }
