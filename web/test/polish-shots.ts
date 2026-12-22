@@ -1,5 +1,5 @@
 // Polish pass (make-interfaces-feel-better): screenshots of every view of the RUNNING app, light and dark, 1440x860,
-// collapsed rail, plus measurements: hit areas under 40px, places where one control's hit area steals clicks from
+// navbar on top, plus measurements: hit areas under 40px, places where one control's hit area steals clicks from
 // its neighbour (elementFromPoint on the neighbour's visible edge), and the right edge of counts and chevrons in
 // the side column. Read-only: every non-GET request is answered locally.
 // Run: JEFF_URL=http://127.0.0.1:4410 OUT=dir node web/test/polish-shots.ts
@@ -107,7 +107,7 @@ const browser = await chromium.launch({ headless: true, channel: "chrome" });
 for (const theme of THEMES) {
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 860 }, colorScheme: theme, deviceScaleFactor: 2 });
   await ctx.addInitScript(SHELL_STUB);
-  await ctx.addInitScript(() => { try { localStorage.setItem("jeff.rail", "c"); localStorage.setItem("jeff.nav", "left"); } catch {} });
+  await ctx.addInitScript(() => { try { localStorage.setItem("jeff.rail", "c"); localStorage.setItem("jeff.nav", "top"); } catch {} });
   const page = await ctx.newPage();
   await page.route("**/api/**", (r) => {
     if (r.request().method() === "GET") return r.continue();

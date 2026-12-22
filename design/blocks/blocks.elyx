@@ -1,12 +1,12 @@
 import "web/src/elyx/Blocks.tsx" as blocks
 
 // Larger parts of Jeff's screens, live from the app's components with anonymized mini1 data
-// (web/src/elyx/Blocks.tsx): the rail, a Bereich's session list, its context column (with the Meetings card).
+// (web/src/elyx/Blocks.tsx): the navbar on top (main navigation, Alex 22 Dec), the collapsed rail, a Bereich's session list, its context column (with the Meetings card).
 file {}
 
-rail = frame : blocks.RailBlock {left: 0px, top: 0px, width: 224px, height: 900px, props: {area: "immo", collapsed: .false}}
+navbar = frame : blocks.NavbarBlock {left: 0px, top: -140px, width: 1512px, height: 80px, props: {area: "immo"}}
 
-railFolded = frame : blocks.RailBlock {left: 0px, top: 1000px, width: 88px, height: 900px, props: {area: "immo", collapsed: .true}}
+railFolded = frame : blocks.RailBlock {left: 0px, top: 0px, width: 88px, height: 900px, props: {area: "immo", collapsed: .true}}
 
 sessionList = frame : blocks.SessionList {left: 300px, top: 0px, width: 1000px, height: 900px, props: {area: "immo"}}
 

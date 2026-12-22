@@ -32,7 +32,7 @@ glassmorphism soup, coloured calendar blocks, chat apps with five toolbars.
 
 ## 2. Principles
 
-1. **One main thing per screen.** The stage holds one view. Navigation is the rail; work on one item
+1. **One main thing per screen.** The stage holds one view. Navigation is the navbar on top (or, per device, the collapsed rail); work on one item
    is Fokus; everything else is a menu, sheet or toast that goes away again.
 2. **Farbe nur für Status und Bereichspunkt (Alex, 21 Dec).** The interface is neutral ink on neutral surfaces.
    Colour carries meaning only: a session's status mark (läuft blue, fertig green, braucht dich amber,
@@ -62,7 +62,7 @@ Three planes, always in this order of attention:
 | Plane | Token | What it holds |
 | :--- | :--- | :--- |
 | **Ground** | `--ground` (tinted per Bereich) | The whole window, edge to edge. Wallpaper lives here and is never boxed in. |
-| **Rail** | `--float` pills, `--railink` | Navigation, floating on the ground in two pills: toggle, Jeff, Eingang and Bereiche in the top one; modules and the user menu in the bottom one. Nothing in the rail floats without a surface. No rail panel. |
+| **Navigation** | `--float` islands and pills, `--railink` | The navbar on top (main view, Alex 22 Dec): three floating islands, see "Zwei Navigationsformen". Or, per device, the collapsed rail floating on the ground in two pills: toggle, Jeff, Eingang and Bereiche in the top one; modules and the user menu in the bottom one. Nothing in the rail floats without a surface. No rail panel. |
 | **Stage** | `--sheet` | ONE lifted sheet per view (radius 20, `--float-shadow`): `--float` on a plain ground, frosted `--frost` (`--gop`, `--fblur`) over a background, whose wallpaper stays sharp around it. The Eingang has no sheet: its cards are the surfaces, its heading sits on the ground (with a soft halo of the stage colour over a wallpaper). The Kalender (and Planen) is one panel with its head inside, like Life OS (Alex, 21 Dec). |
 
 Floating surfaces on the ground (rail pills, a side card beside a sheet, Eingang cards, the Kalender panel) use
@@ -102,7 +102,8 @@ Floating layers (Fokus, Jeff panel, menus, Aussehen) sit above with `--pshadow` 
 
 | Element | Size |
 | :--- | :--- |
-| Rail | 200px open, 64px collapsed (pills 52px wide, radius 26). Never hidden. On the Mac the first pill starts below the traffic lights, which sit on the ground. |
+| Navbar | The main view (Alex, 22 Dec): three islands on top, radius 14, icon buttons 36px (40px hit area). On the Mac the traffic lights sit in the left island. |
+| Rail | Second form per device (⌘⇧S): 64px collapsed (pills 52px wide, radius 26); the open form (200px) exists but never appears in designs or screenshots. On the Mac the first pill starts below the traffic lights, which sit on the ground. |
 | Jeff in the rail | 76px open, 44px collapsed (inside the top pill) |
 | Window layout | 12px insets and gaps round rail, stage and aside. Composer pill radius 24, side cards radius 20. The same in every place, with or without a background. |
 | Eingang | list column 300px, cards column 520–680px (grows with the window), 64px apart, 64px top air (space audit, 20 Dec) |
@@ -209,11 +210,13 @@ counts end on one edge. Termine and Meetings have a date column (mono, tabular: 
 Bereich's project groups hold session rows only (count, dot and order too); the "Meetings" card shows five rows, a
 series as one row, then "Alle Meetings".
 
-**Eingeklappte Leiste ist die Hauptansicht (Alex, 19 Dec, gilt dauerhaft).** Alex never uses the open rail (200px);
-the collapsed rail (64px icons) is how Jeff looks. Every design, mockup and screenshot starts from the collapsed rail,
-and in that form hierarchy, Unter-Sessions, status and open decisions must read cleanly. The UX-Rundgang runs every
-width and theme with the collapsed rail and adds one run with the open rail. The rail's dot follows the same rule
-as the session tree: a blue dot for "braucht dich" (`ownKind` need; the rail is navigation, its marks stay blue), a ring for "läuft".
+**Navbar oben ist die Hauptansicht (Alex, 22 Dec, gilt dauerhaft; ersetzt "Eingeklappte Leiste ist die Hauptansicht"
+vom 19 Dec).** Alex uses only the navbar on top; it is the default (`jeff.nav` = `top`, also without a stored value)
+and how Jeff looks. Every design, mockup, artifact and screenshot shows the navbar on top; the open rail (200px) never
+appears in any of them. In that form hierarchy, Unter-Sessions, status and open decisions must read cleanly. The
+UX-Rundgang runs every width and theme with the navbar and adds one run with the collapsed rail (64px), never one with
+the open rail. The collapsed rail stays a valid second form per device (⌘⇧S); its dot follows the same rule as the
+session tree: a blue dot for "braucht dich" (`ownKind` need; the rail is navigation, its marks stay blue), a ring for "läuft".
 
 **Hierarchie (Alex, 19 Dec, after Monocode v2; replaces "Sessionliste schmal" of 15 Dec).** Bereich → Projekt →
 Session → Unter-Session, the same on the web and the iPhone:
@@ -244,8 +247,8 @@ deploy) checks it: the skeleton (the Bereich's projects, or every Bereich on Jef
 project open everything is the same; the open session is visible and marked; no sideways scroll; every Unter-Session
 under its parent.
 
-**Zwei Navigationsformen (Alex, 19 Dec).** The collapsed rail on the left (default) or the navbar on top, switched with
-⌘⇧S (Ansicht → "Navigation oben/links"), kept per device (`lib/navMode.ts`, localStorage `jeff.nav`). The navbar is three
+**Zwei Navigationsformen (Alex, 19 Dec; default since 22 Dec the navbar).** The navbar on top (default) or the collapsed
+rail on the left, switched with ⌘⇧S (Ansicht → "Navigation oben/links"), kept per device (`lib/navMode.ts`, localStorage `jeff.nav`; without a stored value `top`, a stored `left` stays). The navbar is three
 floating islands (`TopBar.tsx`, after Elyx Desktop and topbar-v2): left the macOS traffic lights inside the island (the Mac
 app moves the real ones there, `shell:nav`), Jeff, Eingang with a quiet count, the Bereich switch "Name ▾" whose dropdown
 shows per Bereich the blue count or the ring (and the switch itself the count waiting elsewhere); middle back, forward

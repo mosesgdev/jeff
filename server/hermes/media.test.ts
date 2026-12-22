@@ -1,12 +1,13 @@
 // /api/media serves attachments only from Hermes' cache: no way out by "..", symlinks or key files.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, mkdirSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
+import { mkdtempSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 const home = realpathSync(mkdtempSync(join(tmpdir(), "jeff-media-")));
 process.env.HOME = home;
+process.env.JEFF_DATA = join(home, "jeff-data");
 const up = join(home, ".hermes/cache/jeff-uploads");
 mkdirSync(up, { recursive: true });
 mkdirSync(join(home, ".ssh"));
@@ -33,7 +34,7 @@ test("nothing outside the cache: .., symlinks, relative paths, key files", async
 
 /* Files Jeff names in an answer outside the cache (MEDIA: or a Markdown image): copied into
  * ~/.hermes/cache/jeff-media only when the session's own answers name exactly that path. */
-const { setAnswerSource, COPIES, namedPaths } = await import("./media.ts");
+const { setAnswerSource, COPIES, namedPaths, keepWidgets, WIDGETS } = await import("./media.ts");
 const proj = join(home, "projects/jeff/web/public/brand");
 mkdirSync(proj, { recursive: true });
 mkdirSync(join(home, "projects/jeff/.git"), { recursive: true });
@@ -110,10 +111,48 @@ test("::preview: a named widget is served (as HTML), a not named or blocked one 
   assert.equal(await resolveMedia("widgets/rel.html", "hermes:w"), null); // relative: never
 });
 
-test("::preview: a widget Hermes writes again shows its new state (a new copy)", async () => {
+test("::preview: a widget Hermes writes again shows its new state", async () => {
   const a = await resolveMedia(join(widgets, "chart.html"), "hermes:w");
+  assert.equal(readFileSync(a!.path, "utf8"), "<p>v1</p>");
   writeFileSync(join(widgets, "chart.html"), "<p>version 2</p>");
+  utimesSync(join(widgets, "chart.html"), new Date(), new Date(Date.now() + 5000));
   const b = await resolveMedia(join(widgets, "chart.html"), "hermes:w");
-  assert.notEqual(a?.path, b?.path);
   assert.equal(readFileSync(b!.path, "utf8"), "<p>version 2</p>");
+});
+
+/* Widgets in Hermes' scratch folder (dropped after a day unused): the end of the turn keeps a lasting copy in Jeff's
+ * data folder, per session and path; a gone original serves the copy, a newer original wins. */
+const scratch = join(home, ".hermes/cache/scratch");
+mkdirSync(scratch, { recursive: true });
+writeFileSync(join(scratch, "umsatz.html"), "<p>Q1</p>");
+mkdirSync(join(scratch, ".git"), { recursive: true });
+writeFileSync(join(scratch, ".git/x.html"), "<p>no</p>");
+const turn = `Die Umsätze:\n::preview{file="${scratch}/umsatz.html"}\n::preview{file="${scratch}/.git/x.html"}`;
+answers["hermes:sc"] = [turn];
+
+test("widget in scratch: the original deleted, the kept copy comes", async () => {
+  await keepWidgets("hermes:sc", turn); // end of the turn
+  assert.ok(WIDGETS.startsWith(join(home, "jeff-data")));
+  rmSync(join(scratch, "umsatz.html"));
+  const f = await resolveMedia(join(scratch, "umsatz.html"), "hermes:sc");
+  assert.equal(f?.type, "text/html; charset=utf-8");
+  assert.ok(f!.path.startsWith(WIDGETS));
+  assert.equal(readFileSync(f!.path, "utf8"), "<p>Q1</p>");
+});
+
+test("widget in scratch: a rewritten original wins over the copy", async () => {
+  writeFileSync(join(scratch, "umsatz.html"), "<p>Q1 bis Q4</p>");
+  utimesSync(join(scratch, "umsatz.html"), new Date(), new Date(Date.now() + 10_000));
+  assert.equal(readFileSync((await resolveMedia(join(scratch, "umsatz.html"), "hermes:sc"))!.path, "utf8"), "<p>Q1 bis Q4</p>");
+  rmSync(join(scratch, "umsatz.html"));
+  assert.equal(readFileSync((await resolveMedia(join(scratch, "umsatz.html"), "hermes:sc"))!.path, "utf8"), "<p>Q1 bis Q4</p>");
+});
+
+test("widget in scratch: another session or no session gets nothing, a blocked path is never kept", async () => {
+  assert.equal(await resolveMedia(join(scratch, "umsatz.html"), "hermes:other"), null);
+  assert.equal(await resolveMedia(join(scratch, "umsatz.html")), null);
+  assert.equal(await resolveMedia(join(scratch, ".git/x.html"), "hermes:sc"), null);
+  rmSync(join(scratch, ".git/x.html"));
+  assert.equal(await resolveMedia(join(scratch, ".git/x.html"), "hermes:sc"), null);
+  assert.equal(readdirSync(WIDGETS).length, 2, "only the two named, allowed widgets (chart.html, umsatz.html)");
 });

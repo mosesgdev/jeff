@@ -1,7 +1,9 @@
 // Larger parts of Jeff's screens as single code components for the Elyx canvas, filled with the anonymized
-// fixture data (fixture.json): the rail, a Bereich's context column, its session list. Real components; only for design.
+// fixture data (fixture.json): the navbar, the collapsed rail, a Bereich's context column, its session list. Real components; only for design.
 import type { CSSProperties, ReactNode } from "react";
 import { Rail } from "../ui/Rail.tsx";
+import { TopBar, type AreaSum } from "../ui/TopBar.tsx";
+import { ownKind } from "../lib/homeStatus.ts";
 import { Bereich } from "../ui/views/Bereich.tsx";
 import { KontextSide } from "../ui/views/Side.tsx";
 import { areaLooks, DARK_GROUND, GLOBAL_GROUND } from "../ui/areas.ts";
@@ -27,7 +29,24 @@ function Ground({ area, dark, children, row }: { area: string; dark?: boolean; c
   );
 }
 
-/** The rail: Jeff, Eingang and the Bereiche in the top pill, the modules and the user in the bottom one. */
+/** The navbar on top (TopBar.tsx), Jeff's main navigation (Alex, 22 Dec): three islands. */
+export function NavbarBlock({ area = "immo", dark = false }: { area?: string; dark?: boolean }) {
+  const sums: Record<string, AreaSum> = {};
+  for (const s of sessions) {
+    if (s.archived || s.side || !s.area) continue;
+    const k = ownKind(s).k;
+    const x = (sums[s.area] ??= { need: 0, run: 0 });
+    if (k === "need") x.need++;
+    else if (k === "run") x.run++;
+  }
+  return (
+    <Ground area={area} dark={dark}>
+      <TopBar view={area ? `bereich:${area}` : "jeff"} go={nop} areas={areas} curArea={area || null} sums={sums} need={needItems.length} jeffMode="idle" user={ws.user.name} agent={ws.agent.name} side onSide={nop} />
+    </Ground>
+  );
+}
+
+/** The rail (second form per device, ⌘⇧S): Jeff, Eingang and the Bereiche in the top pill, the modules and the user in the bottom one. */
 export function RailBlock({ area = "immo", dark = false, collapsed = false }: { area?: string; dark?: boolean; /** folded to 64px */ collapsed?: boolean }) {
   return (
     <Ground area={area} dark={dark} row>

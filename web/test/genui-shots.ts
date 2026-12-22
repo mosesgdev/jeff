@@ -1,5 +1,5 @@
 // Generative UI in the real app, headless (never a window on screen): an artifact card, a ::preview widget with a
-// chart, a resize and a send button, an unknown directive, light and dark, wide and narrow, collapsed rail. Then
+// chart, a resize and a send button, an unknown directive, light and dark, wide and narrow, navbar on top. Then
 // the checks that need the running app: a click on the widget's button sends exactly its text into this session
 // (and nothing before the click), the widget grows with its content, a rewritten file shows after the next turn,
 // a click on the card opens the link through the session's browser path.
@@ -115,7 +115,7 @@ async function open(theme: "light" | "dark", width: number) {
   await ctx.addInitScript(() => {
     try {
       localStorage.setItem("jeff.rail", "c");
-      localStorage.setItem("jeff.nav", "left");
+      localStorage.setItem("jeff.nav", "top");
     } catch {}
   });
   // The session list arrives in the live stream's hello: the demo session is added there, in this page only.
@@ -197,7 +197,7 @@ async function open(theme: "light" | "dark", width: number) {
   );
   for (let i = 0; i < 6; i++) {
     await page.reload();
-    if (await page.waitForSelector(".rd-rail", { timeout: 20_000 }).then(() => true, () => false)) break;
+    if (await page.waitForSelector(".rd-rail, .tb", { timeout: 20_000 }).then(() => true, () => false)) break;
   }
   await page.evaluate((v) => (location.hash = "#" + encodeURIComponent(v)), "session:" + SID);
   await page.waitForSelector(".rd-art", { timeout: 30_000 }).catch(async (e) => {

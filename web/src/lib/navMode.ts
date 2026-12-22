@@ -1,19 +1,20 @@
-// Navigation form (Alex, 19 Dec): the collapsed rail on the left (default) or the navbar on top, switched with ⌘⇧S
-// (also Ansicht → "Navigation oben/links"). Kept per device (localStorage), so it survives a restart.
+// Navigation form: the navbar on top (default, Alex 22 Dec: the only form he uses) or the collapsed rail on the left,
+// switched with ⌘⇧S (also Ansicht → "Navigation oben/links"). Kept per device (localStorage), so it survives a
+// restart; a stored "left" stays valid. Without a stored value (or without storage) it is "top".
 import { useSyncExternalStore } from "react";
 import { flushSync } from "react-dom";
 
 export type NavMode = "left" | "top";
 const KEY = "jeff.nav";
 const subs = new Set<() => void>();
-const read = (): NavMode => {
+export const readNavMode = (): NavMode => {
   try {
-    return localStorage.getItem(KEY) === "top" ? "top" : "left";
+    return localStorage.getItem(KEY) === "left" ? "left" : "top";
   } catch {
-    return "left";
+    return "top";
   }
 };
-let mode: NavMode = read();
+let mode: NavMode = readNavMode();
 
 export const useNavMode = () => useSyncExternalStore((f) => (subs.add(f), () => void subs.delete(f)), () => mode);
 

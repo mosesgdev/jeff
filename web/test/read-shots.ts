@@ -1,8 +1,8 @@
 // Gelesen in the real app, headless (never a window on screen): a session's plain answer leaves the Eingang once
-// Alex has read it (PRODUCT.md §8). Checks, with the rail collapsed:
+// Alex has read it (PRODUCT.md §8). Checks, with the navbar on top:
 //   - a long answer: opened at its start, not read (even after 3 s); scrolled to its end, without window focus: not
 //     read; with focus, 2 s: read, with the stateAt of the answer on screen;
-//   - the card stays while the session is open (rail count unchanged), and is gone after leaving;
+//   - the card stays while the session is open (Eingang count unchanged), and is gone after leaving;
 //   - a short answer: read after 2 s at the end;
 //   - "Als ungelesen markieren" (right-click in the Bereich) brings the card back.
 // Screenshots of the Eingang before / after / after "ungelesen".
@@ -79,7 +79,7 @@ await ctx.addInitScript(SHELL_STUB);
 await ctx.addInitScript(() => {
   try {
     localStorage.setItem("jeff.rail", "c");
-    localStorage.setItem("jeff.nav", "left");
+    localStorage.setItem("jeff.nav", "top");
   } catch {}
 });
 const page = await ctx.newPage();
@@ -140,7 +140,7 @@ await page.evaluate(
   ["global", ...areas],
 );
 await page.reload();
-await page.waitForSelector(".rd-rail", { timeout: 30_000 });
+await page.waitForSelector(".rd-rail, .tb", { timeout: 30_000 });
 await page.waitForTimeout(2500);
 
 // The two answers whose cards really show (others Alex put away on some device): the longest and the shortest.
