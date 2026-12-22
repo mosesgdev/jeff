@@ -8,7 +8,8 @@
 //   GET  /sessions/watch      SSE "list" when the list may have changed
 //   GET  /sessions/events?id  SSE one thread: snapshot, then items
 //   POST /sessions/send|approve|secret|stop
-//   POST /sessions/start      { folder, worktree?, title, prompt } -> { id, link }
+//   POST /sessions/start      { folder, worktree?, title, prompt } -> { id, link, model } (model: the one it ran
+//                             with; a model T3 does not advertise falls back once to its newest Opus, agent/model.ts)
 //   GET  /sessions/work?id    the thread's worktree: branch, changed files, the PR and its checks
 //   GET  /sessions/repos      the git repositories under ~/projects (the repo picker)
 //   POST /sessions/upload?name  raw bytes of a file attached in Jeff -> { path } under ~/.t3/userdata/attachments/jeff
@@ -32,6 +33,7 @@ import { serveTerminal } from "../server/term/pty.ts";
 import { t3Adapter } from "../agent/t3.ts";
 import { claudeProbe, Fallback, FALLBACK_ACCOUNT, withFallback } from "../agent/fallback.ts";
 import { macProcs } from "../agent/claudeproc.ts";
+import { startWithModel } from "../agent/model.ts";
 import { sessionId, splitId, type SessionItem } from "../agent/types.ts";
 
 const PORT = Number(process.env.JEFF_T3_AGENT_PORT ?? 4322);
@@ -121,13 +123,15 @@ async function start(b: { folder?: string; worktree?: string; title?: string; pr
   const title = (b.title || b.prompt.split("\n").find((l) => l.trim()) || "Jeff").slice(0, 80);
   fallback.expire();
   const prompt = `${b.prompt}\n\n---\nStarted from the Jeff app. Alex reads this thread there and answers there; end each run with a short result or one clear question.`;
-  const out = await run(T3, ["thread", "start", b.folder, "-", ...(b.worktree ? ["--worktree", b.worktree] : []), "--title", title, "--provider", PROVIDER, "--model", MODEL, "--json"], { input: prompt, timeout: 180_000 });
+  // A model T3 does not offer (yet): once more with the newest Opus it names (agent/model.ts).
+  const folder = b.folder;
+  const { out, model } = await startWithModel(MODEL, (m) => run(T3, ["thread", "start", folder, "-", ...(b.worktree ? ["--worktree", b.worktree] : []), "--title", title, "--provider", PROVIDER, "--model", m, "--json"], { input: prompt, timeout: 180_000 }), log);
   const d = JSON.parse(out.slice(Math.max(0, out.indexOf("{"))));
   const native = d.threadId ?? d.thread?.threadId ?? d.id;
   if (!native) throw new Error("T3 hat keine Thread-Id zurückgegeben");
   fallback.markStarted(native);
-  log("started", native, b.folder, b.worktree ?? "");
-  return { id: sessionId("t3", native), link: d.link ?? d.thread?.link ?? null };
+  log("started", native, b.folder, b.worktree ?? "", model);
+  return { id: sessionId("t3", native), link: d.link ?? d.thread?.link ?? null, model };
 }
 
 // ---- the work of a thread: its worktree's changes and PR ----

@@ -101,6 +101,8 @@ export type SessionRecord = {
   /** The project was chosen by "Automatisch" (server/projects/auto.ts), not by Alex: shown as "automatisch" until
    *  he changes it. */
   projectAuto?: boolean;
+  /** T3: the model the thread started with (agent/model.ts may have fallen back to another one). */
+  model?: string;
   /** The meeting it was started from (server/meetings): "Daraus entstanden" in that meeting. */
   meeting?: string | null;
   /** How many of Alex's messages he spoke (GPT Live, dictation). A Hermes session he mostly spoke is a
@@ -126,7 +128,7 @@ export type StartRequest = { area: string | null; title: string; prompt: string;
 export interface Harness {
   readonly id: string;
   /** Starts a session and its first turn; returns the native id. */
-  start(req: StartRequest, update: (native: string, patch: Partial<SessionRecord>) => void): Promise<{ native: string; profile?: string; slash?: SlashResult }>;
+  start(req: StartRequest, update: (native: string, patch: Partial<SessionRecord>) => void): Promise<{ native: string; profile?: string; slash?: SlashResult; /** the model it runs with, when the harness says (T3) */ model?: string }>;
   /** `context`: the project's context block, once (hidden like the app note). The registry fills it in
    *  (server/sessions/index.ts withContext); undefined there means "look it up", null means "none". */
   send(native: string, text: string, area: string | null, files?: Upload[], context?: string | null): Promise<void>;

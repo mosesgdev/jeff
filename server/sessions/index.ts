@@ -848,12 +848,12 @@ export async function startSession(req: StartRequest & { harness?: string; scrat
     brief = null; // the vault never stops a start
   }
   const first = !!brief && !isSlash(req.prompt.trimStart());
-  const { native, profile, slash } = await harness.start({ ...req, folder, worktree, context: first ? brief : null }, (n, p) => fromHarness(harness.id, n, p));
+  const { native, profile, slash, model } = await harness.start({ ...req, folder, worktree, context: first ? brief : null }, (n, p) => fromHarness(harness.id, n, p));
   const id = sessionKey(harness.id, native);
   const now = Date.now();
   // A pure command as the first message (/usage) started no turn: the session waits for Alex, its answer is a note.
   const idle = !!slash && slash.kind !== "send";
-  file.update((v) => (v.sessions[id] = { id, harness: harness.id, native, area: req.area, title: req.title, titleSource: req.titleSource, state: idle ? "replied" : "running", ...(idle && slash.kind === "note" ? { preview: oneLine(slash.text, 160) } : {}), stateAt: now, item: req.item ?? null, buzz: null, profile, parent: req.parent ?? null, project: req.project ?? null, meeting: req.meeting ?? null, ...(req.voiceFrom ? { voiceFrom: req.voiceFrom } : {}), ...(brief ? (first ? { ctxSent: req.project } : { ctxDue: req.project }) : {}), ...(auto ? { projectAuto: true } : {}), createdAt: now, updatedAt: now }));
+  file.update((v) => (v.sessions[id] = { id, harness: harness.id, native, area: req.area, title: req.title, titleSource: req.titleSource, state: idle ? "replied" : "running", ...(idle && slash.kind === "note" ? { preview: oneLine(slash.text, 160) } : {}), stateAt: now, item: req.item ?? null, buzz: null, profile, parent: req.parent ?? null, project: req.project ?? null, meeting: req.meeting ?? null, ...(req.voiceFrom ? { voiceFrom: req.voiceFrom } : {}), ...(brief ? (first ? { ctxSent: req.project } : { ctxDue: req.project }) : {}), ...(auto ? { projectAuto: true } : {}), ...(model ? { model } : {}), createdAt: now, updatedAt: now }));
   if (first) file.flush();
   publish({ t: "session.changed", session: file.value.sessions[id] });
   // A placeholder title (the prompt's first words): Hermes names its own sessions (server/sessions/hermes.ts);

@@ -202,7 +202,7 @@ export function agentRoutes() {
     const parent = adoptHermes(caller, { area, profile: typeof b.profile === "string" && b.profile !== "default" ? b.profile : undefined, title: typeof b.callerTitle === "string" ? b.callerTitle : undefined });
     const project = typeof b.project === "string" && b.project.trim() ? (area ? findProject(area, b.project.trim()).id : (() => { throw new HttpError(400, "project braucht area"); })()) : undefined;
     const s = await startSession({ area, title: need(b.title, "title").slice(0, 120), prompt: need(b.prompt, "prompt"), harness: runner, parent: parent.id, ...(project !== undefined ? { project } : {}) });
-    return { ...brief(s), say: `Session „${s.title}“ läuft${projectName(s) ? ` im Projekt „${projectName(s)}“` : ""}.` };
+    return { ...brief(s), ...(s.model ? { model: s.model } : {}), say: `Session „${s.title}“ läuft${projectName(s) ? ` im Projekt „${projectName(s)}“` : ""}${s.model ? ` (Modell ${s.model})` : ""}.` };
   });
 
   /** The caller's own children; with `q` (or all=1) every session it can write to (not archived, no side
