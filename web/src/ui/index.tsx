@@ -43,8 +43,8 @@ import { bgSource, guardOf, loadLooks, lookOf, SOLID_VEIL, useLookState } from "
 import type { BuzzFocus, MailFocus, View, WaFocus } from "./nav.ts";
 import { Rail as RailView } from "./Rail.tsx";
 import { TopBar, type AreaSum } from "./TopBar.tsx";
-import { toggleNavMode, useNavMode } from "../lib/navMode.ts";
-import { Dot, Icon, JeffAvatar, Kbd, Logo, QuoteLayer, Tooltips, type JeffMode } from "./ui.tsx";
+import { toggleNavMode, useNavMode, SIDE_MIN_WIDTH, sideColumnShown } from "../lib/navMode.ts";
+import { Dot, Icon, JeffAvatar, Kbd, Logo, QuoteLayer, Tooltips, useMedia, type JeffMode } from "./ui.tsx";
 import { Bereich as BereichView, StartComposer as StartComposerView, activeTip, sessionMenu } from "./views/Bereich.tsx";
 import { SessionTree } from "./views/SessionTree.tsx";
 import { useContextMenu } from "./ContextMenu.tsx";
@@ -540,6 +540,32 @@ function Frame({ ws }: { ws: JeffConfig }) {
     if (view.startsWith("session:") && session) toSession(session.id);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [view, session?.id]);
+  // The navigation form, per device (lib/navMode.ts): the collapsed rail on the left or the navbar on top.
+  const topbar = useNavMode() === "top";
+  useEffect(() => void shell()?.setNav?.(topbar ? "top" : "left"), [topbar]);
+  // The navbar's switch for the side column, per device.
+  const [sideOff, setSideOffState] = useState(() => {
+    try {
+      return localStorage.getItem("jeff.side.off") === "1";
+    } catch {
+      return false;
+    }
+  });
+  const setSideOff = (f: (x: boolean) => boolean) =>
+    setSideOffState((x) => {
+      const n = f(x);
+      try {
+        localStorage.setItem("jeff.side.off", n ? "1" : "0");
+      } catch {
+        /* not remembered */
+      }
+      return n;
+    });
+  // The context column beside a Bereich shows only when the window is wide enough (views.css, 1100px) and the navbar's
+  // switch is on. Without it, the Bereich carries the same cards as quiet folds at the end of its middle, and the
+  // switch does not look on.
+  const wide = useMedia(`(min-width: ${SIDE_MIN_WIDTH}px)`);
+  const colShown = sideColumnShown(wide ? SIDE_MIN_WIDTH : 0, topbar, sideOff);
   const pane = docPath ? (
     <div className="rd-doc-pane">
       <DocView key={docPath} path={docPath} src={fileUrl(docPath)} download={`${fileUrl(docPath)}&download=1`} onClose={() => setView(base)} onLink={(url) => jump({ to: "url", url })} />
@@ -575,7 +601,27 @@ function Frame({ ws }: { ws: JeffConfig }) {
     </div>
   );
   // Beside Jeff and a Bereich (no session open): the context column. With a session open, the session has its own.
-  const inArea = (a: AreaLook) => (
+  const inArea = (a: AreaLook) => {
+    const ctxSide = (inline: boolean) => (
+        <KontextSide
+          key={"ctx-" + a.id}
+          area={a.id}
+          areaName={a.name}
+          project={projectFilter}
+          onMeeting={(id) => setView(`${base}|meeting:${id}` as View)}
+          onDoc={(path) => setView(`${base}|doc:${encodeURIComponent(path)}` as View)}
+          need={needItems.filter((x) => !a.id || x.area === a.id)}
+          lean={!!a.id}
+          inline={inline}
+          fertig={a.id && !projectFilter ? bereichModel(sessions, a.id, null).fertig : undefined}
+          onSession={(id) => setView(`${base}|${id}` as View)}
+          menuOf={(s) => sessionMenu(s, { areas: [jeffArea, ...areas], onOpen: () => setView(`${base}|${s.id}` as View) })}
+          onItem={(it) => (setView("eingang"), openFocus(it.id))}
+          onEingang={() => setView("eingang")}
+        />
+    );
+    const folds = !pane && !!a.id && !colShown;
+    return (
     <div className={"rd-withside" + (pane ? "" : " side")}>
     <ThreadSplit
       pane={pane}
@@ -601,28 +647,14 @@ function Frame({ ws }: { ws: JeffConfig }) {
             setView(`${base}|${id}` as View);
           }}
           onMeeting={(id) => setView(`${base}|meeting:${id}` as View)}
+          foot={folds ? ctxSide(true) : undefined}
         />
       }
     />
-      {!pane && (
-        <KontextSide
-          key={"ctx-" + a.id}
-          area={a.id}
-          areaName={a.name}
-          project={projectFilter}
-          onMeeting={(id) => setView(`${base}|meeting:${id}` as View)}
-          onDoc={(path) => setView(`${base}|doc:${encodeURIComponent(path)}` as View)}
-          need={needItems.filter((x) => !a.id || x.area === a.id)}
-          lean={!!a.id}
-          fertig={a.id && !projectFilter ? bereichModel(sessions, a.id, null).fertig : undefined}
-          onSession={(id) => setView(`${base}|${id}` as View)}
-          menuOf={(s) => sessionMenu(s, { areas: [jeffArea, ...areas], onOpen: () => setView(`${base}|${s.id}` as View) })}
-          onItem={(it) => (setView("eingang"), openFocus(it.id))}
-          onEingang={() => setView("eingang")}
-        />
-      )}
+      {!pane && !folds && ctxSide(false)}
     </div>
-  );
+    );
+  };
   const page = (() => {
     if (view === "bauteile") return <Bauteile />;
     if (base === "jeff") return inArea(jeffArea);
@@ -692,27 +724,6 @@ function Frame({ ws }: { ws: JeffConfig }) {
     return null;
   })();
 
-  // The navigation form, per device (lib/navMode.ts): the collapsed rail on the left or the navbar on top.
-  const topbar = useNavMode() === "top";
-  useEffect(() => void shell()?.setNav?.(topbar ? "top" : "left"), [topbar]);
-  // The navbar's switch for the side column, per device.
-  const [sideOff, setSideOffState] = useState(() => {
-    try {
-      return localStorage.getItem("jeff.side.off") === "1";
-    } catch {
-      return false;
-    }
-  });
-  const setSideOff = (f: (x: boolean) => boolean) =>
-    setSideOffState((x) => {
-      const n = f(x);
-      try {
-        localStorage.setItem("jeff.side.off", n ? "1" : "0");
-      } catch {
-        /* not remembered */
-      }
-      return n;
-    });
   // Fokusmodus (Dia's focus mode, DESIGN.md "Navigation"): ⌘⇧F hides rail or navbar and the side columns, the
   // content takes the whole window. Per device (localStorage). The left window edge brings the navigation back
   // as an overlay (CSS :hover, no layout jump); ⌘⇧F again or Esc (when nothing else wants Esc) leaves it.
@@ -768,7 +779,7 @@ function Frame({ ws }: { ws: JeffConfig }) {
         <QuoteLayer />
         {zen && <div className="rd-focus-edge" aria-hidden />}
         {zen && <div className="rd-focus-drag" aria-hidden />}
-        {topbar && <TopBar view={base} go={setView} areas={areas} curArea={curArea} sums={sums} need={need} jeffMode={jeffMode} user={ws.user.name} agent={ws.agent.name} side={!sideOff} onSide={() => setSideOff((x) => !x)} focus={zen} onFocus={() => toggleFocusMode()} />}
+        {topbar && <TopBar view={base} go={setView} areas={areas} curArea={curArea} sums={sums} need={need} jeffMode={jeffMode} user={ws.user.name} agent={ws.agent.name} side={!sideOff && (colShown || !!pane)} onSide={() => setSideOff((x) => !x)} focus={zen} onFocus={() => toggleFocusMode()} />}
         {!topbar && <Rail
           ws={ws}
           view={base}

@@ -866,6 +866,10 @@ body.shell-mac .rd .rd-pane-h label {
   line-height: 18px;
   font-family: var(--f-ui);
 }
+.rd .rd-pctx-t,
+.rd .bd-calm {
+  text-wrap: pretty;
+}
 .rd .mo-text p,
 .rd .mo-text ul,
 .rd .mo-text ol {

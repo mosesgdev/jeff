@@ -6,7 +6,7 @@
 // sessions of the same Bereich. Every card comes from a real source; a card without one is left out.
 import { ServerBadge, type SessionWorker } from "./ServerBadge.tsx";
 import { shortDate, deFormat } from "../../lib/dates.ts";
-import { useEffect, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import { Markdown } from "../../lib/sd.ts";
 import { nextRun, readNote, useAreaContext, when, whenParts, type NoteText, type StoredAgent } from "../../lib/context.ts";
 import { dayLabel, hm, names, startMs, titleOf, useMeetings, whenOf } from "../../lib/meetings.ts";
@@ -28,7 +28,8 @@ const hhmm = (ms: number) => deFormat(ms, { hour: "2-digit", minute: "2-digit" }
 const dur = (s: number) => (s < 60 ? `${Math.round(s)} s` : s < 3600 ? `${Math.round(s / 60)} min` : `${(s / 3600).toFixed(1).replace(".", ",")} h`);
 
 /** One card: label and count; folded it shows its first entry, open all of them (at most `max`). */
-export function SideCard<T>({ icon, label, list, render, empty, max = 8, open: start = false, action, folded = 1, count, foot }: { icon: IconName; label: string; list: T[]; render: (x: T, i: number) => ReactNode; empty?: string; max?: number; open?: boolean; action?: ReactNode; folded?: number; count?: string | number; foot?: ReactNode }) {
+export type SideCardProps<T> = { icon: IconName; label: string; list: T[]; render: (x: T, i: number) => ReactNode; empty?: string; max?: number; open?: boolean; action?: ReactNode; folded?: number; count?: string | number; foot?: ReactNode };
+export function SideCard<T>({ icon, label, list, render, empty, max = 8, open: start = false, action, folded = 1, count, foot }: SideCardProps<T>) {
   const [open, setOpen] = useState(start);
   const many = list.length > folded;
   const shown = open ? list.slice(0, max) : list.slice(0, folded);
@@ -54,9 +55,9 @@ export function SideCard<T>({ icon, label, list, render, empty, max = 8, open: s
 /** "Projektkontext" (a project's own view, Alex 22 Dec): Ziel, Stand and Regeln from its context.md, and the way to
  *  the whole page (the note reader beside it). Still the template: one line that they are missing. The same text a
  *  new session in the project gets once (server/projects/page.ts). */
-function ProjectContextCard({ name, page, onOpen }: { name: string; page: ProjectPage | null | false; onOpen: (path: string) => void }) {
+function ProjectContextCard({ name, page, onOpen, bare }: { name: string; page: ProjectPage | null | false; onOpen: (path: string) => void; /** Inside a fold in the middle: no card head. */ bare?: boolean }) {
   if (!page) return null;
-  const parts: [string, string | null][] = page.intro && !page.goal && !page.state && !page.rules ? [["Projektseite", page.intro]] : [["Ziel", page.goal], ["Stand", page.state], ["Regeln", page.rules]];
+  if (bare) return <ProjectContextBody page={page} onOpen={onOpen} />;
   return (
     <section className="rd-sc open rd-pctx" aria-label={`Projektkontext ${name}`}>
       <div className="rd-sc-h static">
@@ -65,6 +66,14 @@ function ProjectContextCard({ name, page, onOpen }: { name: string; page: Projec
         </span>
         <span className="rd-sp">Projektkontext</span>
       </div>
+      <ProjectContextBody page={page} onOpen={onOpen} />
+    </section>
+  );
+}
+function ProjectContextBody({ page, onOpen }: { page: ProjectPage; onOpen: (path: string) => void }) {
+  const parts: [string, string | null][] = page.intro && !page.goal && !page.state && !page.rules ? [["Projektseite", page.intro]] : [["Ziel", page.goal], ["Stand", page.state], ["Regeln", page.rules]];
+  return (
+    <>
       {page.empty ? (
         <p className="rd-sc-e">Ziel und Regeln fehlen noch. Jeff bekommt sie, sobald sie auf der Projektseite stehen.</p>
       ) : (
@@ -81,7 +90,7 @@ function ProjectContextCard({ name, page, onOpen }: { name: string; page: Projec
         <span className="rd-tr rd-sp">Projektseite öffnen</span>
         <span className="rd-mono rd-sc-t">context.md</span>
       </button>
-    </section>
+    </>
   );
 }
 
@@ -241,7 +250,48 @@ function ActivityCard({ area, onOpen }: { area: string; onOpen: (key: string) =>
 /** `moreOpen`: start with "Mehr" (Jeff's own column) open or folded; unset = as last time on this device.
  *  `eingangOpen`: start with the Eingang card open or folded; unset = open for one to three items when they are there
  *  at the first render (in the app they come a moment later, so it starts folded). For Elyx. */
-export function KontextSide({ area, areaName, project, need, onItem, onEingang, onMeeting, onDoc, moreOpen, eingangOpen, lean, fertig, onSession, menuOf }: { area: string; areaName: string; project?: string | null; need: Item[]; onItem: (it: Item) => void; onEingang: () => void; onMeeting?: (id: string) => void; onDoc?: (path: string) => void; moreOpen?: boolean; eingangOpen?: boolean; /** The Bereich page's column: only what belongs to the Bereich, empty cards left out. */ lean?: boolean; /** The Bereich's finished sessions, newest first ("Zuletzt fertig", lib/bereichModel.ts). */ fertig?: Session[]; onSession?: (id: string) => void; menuOf?: (s: Session) => CtxItem[] }) {
+/** The Bereich's context in the middle, when its column is not shown: one quiet fold per card (Alex, 22 Dec). */
+const Folds = createContext<{ unfold: ReadonlySet<string>; toggle: (k: string) => void } | null>(null);
+function Wrap({ mid, label, children }: { mid: boolean; label: string; children: ReactNode }) {
+  return mid ? (
+    <section className="bd-folds" aria-label={label}>
+      {children}
+    </section>
+  ) : (
+    <aside className="rd-side ctx lean" aria-label={label}>
+      {children}
+    </aside>
+  );
+}
+function Fold({ k, label, count, children }: { k: string; label: string; count?: number | string; children: ReactNode }) {
+  const f = useContext(Folds);
+  const open = !!f?.unfold.has(k);
+  return (
+    <>
+      <button type="button" className="bd-more" onClick={() => f?.toggle(k)} aria-expanded={open}>
+        {count ? `${label} (${count})` : label}
+        <Icon name={open ? "down" : "right"} size={11} />
+      </button>
+      {open && <div className="bd-fold">{children}</div>}
+    </>
+  );
+}
+/** A card of the lean column: there a SideCard, in the middle a fold with the same rows. */
+function LeanCard<T>(p: SideCardProps<T>) {
+  const f = useContext(Folds);
+  if (!f) return <SideCard {...p} />;
+  const max = p.max ?? 8;
+  return (
+    <Fold k={p.label} label={p.label} count={p.count ?? p.list.length}>
+      <div className="rd-col">{p.list.slice(0, max).map((x, i) => p.render(x, i))}</div>
+      {p.list.length > max && <p className="rd-sc-e">und {p.list.length - max} weitere</p>}
+      {p.foot}
+    </Fold>
+  );
+}
+
+export function KontextSide({ area, areaName, project, need, onItem, onEingang, onMeeting, onDoc, moreOpen, eingangOpen, lean, fertig, onSession, menuOf, inline }: { /** The column is not shown (too narrow, or switched off): each card is a quiet fold at the end of the middle
+   *  ("Zuletzt fertig (12)", "Gemerkt (3)", "Projektkontext"), opening the same rows. Lean (a Bereich) only. */ inline?: boolean; area: string; areaName: string; project?: string | null; need: Item[]; onItem: (it: Item) => void; onEingang: () => void; onMeeting?: (id: string) => void; onDoc?: (path: string) => void; moreOpen?: boolean; eingangOpen?: boolean; /** The Bereich page's column: only what belongs to the Bereich, empty cards left out. */ lean?: boolean; /** The Bereich's finished sessions, newest first ("Zuletzt fertig", lib/bereichModel.ts). */ fertig?: Session[]; onSession?: (id: string) => void; menuOf?: (s: Session) => CtxItem[] }) {
   const c = useAreaContext(area, project);
   const ml = useMeetings(area);
   const docs = useDocuments(area, project ?? null);
@@ -253,6 +303,8 @@ export function KontextSide({ area, areaName, project, need, onItem, onEingang, 
   const [allD, setAllD] = useState(false);
   const [allF, setAllF] = useState(false);
   const [allG, setAllG] = useState(false);
+  const [unfold, setUnfold] = useState<ReadonlySet<string>>(new Set());
+  const toggle = (k: string) => setUnfold((u) => (u.has(k) ? new Set([...u].filter((x) => x !== k)) : new Set([...u, k])));
   // Meetings of the Bereich (or the project): the coming ones first, then the newest; "Alle" opens the rest.
   // This card (and the meeting view) is where meetings live: the Bereich's project list shows only sessions.
   // A series is one row, its next (else newest) meeting; the meeting view lists the rest of the series.
@@ -262,7 +314,8 @@ export function KontextSide({ area, areaName, project, need, onItem, onEingang, 
   const mlist = sorted.filter((m, i) => !m.series || sorted.findIndex((o) => o.series === m.series) === i);
   const [note, setNote] = useState<string | null>(null);
   const [act, setAct] = useState<string | null>(null);
-  useEffect(() => (setNote(null), setAct(null)), [area]);
+  useEffect(() => (setNote(null), setAct(null), setUnfold(new Set())), [area, project]);
+  const mid = inline && lean;
   if (act)
     return (
       <aside className="rd-side reading" aria-label={`Session in ${areaName}`}>
@@ -270,7 +323,11 @@ export function KontextSide({ area, areaName, project, need, onItem, onEingang, 
       </aside>
     );
   if (note)
-    return (
+    return mid ? (
+      <section className="bd-folds reading" aria-label={`Notiz in ${areaName}`}>
+        <NoteReader path={note} onBack={() => setNote(null)} />
+      </section>
+    ) : (
       <aside className="rd-side reading" aria-label={`Notiz in ${areaName}`}>
         <NoteReader path={note} onBack={() => setNote(null)} />
       </aside>
@@ -297,10 +354,11 @@ export function KontextSide({ area, areaName, project, need, onItem, onEingang, 
       </button>
     );
     return (
-      <aside className="rd-side ctx lean" aria-label={`Kontext ${areaName}`}>
-        {project && <ProjectContextCard name={pname} page={page} onOpen={setNote} />}
+      <Folds.Provider value={mid ? { unfold, toggle } : null}>
+      <Wrap mid={!!mid} label={`Kontext ${areaName}`}>
+        {project && (mid ? page ? <Fold k="Projektkontext" label="Projektkontext"><ProjectContextCard name={pname} page={page} onOpen={setNote} bare /></Fold> : null : <ProjectContextCard name={pname} page={page} onOpen={setNote} />)}
         {done.length > 0 && (
-          <SideCard
+          <LeanCard
             icon="check"
             label="Zuletzt fertig"
             list={allF ? done.slice(0, 60) : done.slice(0, 5)}
@@ -326,7 +384,7 @@ export function KontextSide({ area, areaName, project, need, onItem, onEingang, 
           />
         )}
         {mine.length > 0 && (
-          <SideCard
+          <LeanCard
             icon="brain"
             label={project ? "Gemerkt" : "Gemerkt im Bereich"}
             list={allG ? mine.slice(0, 60) : mine.slice(0, 5)}
@@ -343,9 +401,9 @@ export function KontextSide({ area, areaName, project, need, onItem, onEingang, 
             render={factRow}
           />
         )}
-        {need.length > 0 && <SideCard icon="inbox" label="Eingang" list={need} open max={5} render={row} />}
+        {need.length > 0 && <LeanCard icon="inbox" label="Eingang" list={need} open max={5} render={row} />}
         {!!c?.meetings?.length && (
-          <SideCard
+          <LeanCard
             icon="meet"
             label="Termine"
             list={c.meetings}
@@ -362,8 +420,8 @@ export function KontextSide({ area, areaName, project, need, onItem, onEingang, 
             )}
           />
         )}
-        {upcoming.length > 0 && (
-          <SideCard
+        {upcoming.length > 0 && !(mid && project) && (
+          <LeanCard
             icon="cal"
             label="Meetings"
             list={upcoming.slice(0, 5)}
@@ -380,7 +438,7 @@ export function KontextSide({ area, areaName, project, need, onItem, onEingang, 
           />
         )}
         {!!docs?.length && (
-          <SideCard
+          <LeanCard
             icon="files"
             label="Dokumente"
             list={allD ? docs.slice(0, 40) : docs.slice(0, 3)}
@@ -406,7 +464,7 @@ export function KontextSide({ area, areaName, project, need, onItem, onEingang, 
           />
         )}
         {!!c?.notes?.length && (
-          <SideCard
+          <LeanCard
             icon="doc"
             label="Notizen"
             list={c.notes}
@@ -421,7 +479,8 @@ export function KontextSide({ area, areaName, project, need, onItem, onEingang, 
           />
         )}
         {ctx.node}
-      </aside>
+      </Wrap>
+      </Folds.Provider>
     );
   }
   return (
