@@ -208,12 +208,19 @@ export class BuzzSidebar {
     if (!this.soloCoordinate) return undefined;
     try {
       const solo = await this.io.query([{ kinds: [30078], authors: [this.me], "#d": [this.soloCoordinate], limit: 1, consistency: "strong" }]);
-      if (solo.some((e) => e.pubkey === this.me)) return undefined;
-    } catch {
-      return undefined;
+      if (solo.some((e) => e.pubkey === this.me)) return this.why("alter Solo-Eintrag vorhanden");
+    } catch (e: any) {
+      return this.why(`Solo-Eintrag nicht prüfbar: ${e?.message ?? e}`);
     }
     const team = projectSidebarPreferences(sections, undefined);
     return { sections: team.sections, assignments: team.assignments };
+  }
+
+  private lastWhy = "";
+  private why(reason: string): undefined {
+    if (reason !== this.lastWhy) console.log(`[buzz] Seitenleiste nur lesen, Migration bleibt bei Buzz Desktop: ${reason}`);
+    this.lastWhy = reason;
+    return undefined;
   }
 
   private async backupOnce() {
@@ -227,11 +234,11 @@ export class BuzzSidebar {
   private mutate<T>(c: Coordinate, prepare: (current: Record<string, unknown>, createdAt: number) => { next: Record<string, unknown>; result: T }, confirms: (v: Record<string, unknown>) => boolean, conflict: string): Promise<T> {
     const run = this.queue.catch(() => {}).then(async () => {
       if (!this.state.loaded) await this.load();
-      if (!this.state.writable) throw new Error(this.state.error ?? (this.state.pending ? "Gruppen sind in Buzz noch nicht eingerichtet: einmal Buzz Desktop öffnen, dann geht es auch hier." : "Die Ordnung aus Buzz ist nicht geladen."));
+      if (!this.state.writable) throw new Error(this.state.error ?? (this.state.pending ? "Gruppen sind in Buzz noch nicht eingerichtet: einmal in Buzz Desktop die Seitenleiste ändern (z. B. eine Gruppe anlegen), dann geht es auch hier." : "Die Ordnung aus Buzz ist nicht geladen."));
       // Fresh unified record and legacy read; without the unified record the legacy base is required.
       const ws = await this.head(WORKSPACE_COORDINATE);
       const legacy = c === WORKSPACE_COORDINATE ? await this.readLegacy((await this.head("channel-sections")).payload) : this.legacy;
-      if (!ws.createdAt && !legacy) throw new Error("Gruppen sind in Buzz noch nicht eingerichtet: einmal Buzz Desktop öffnen, dann geht es auch hier.");
+      if (!ws.createdAt && !legacy) throw new Error("Gruppen sind in Buzz noch nicht eingerichtet: einmal in Buzz Desktop die Seitenleiste ändern (z. B. eine Gruppe anlegen), dann geht es auch hier.");
       const current = c === WORKSPACE_COORDINATE ? ws : await this.head(c);
       const fallback: Coordinate | undefined = c === WORKSPACE_SORT_COORDINATE ? "channel-sort" : c === WORKSPACE_FILTER_COORDINATE ? "channel-filter" : undefined;
       const base = fallback && !current.createdAt ? await this.head(fallback) : current;
