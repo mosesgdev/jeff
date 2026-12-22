@@ -16,6 +16,8 @@ final class Store {
   var wa: [WaChat] = []
   var reminders: [Reminder] = []
   var ops: OpsLearned?
+  /// WhatsApp sends agents prepared, waiting for Alex' Senden (server/whatsapp/outbox.ts).
+  var waOut: [WaOutItem] = []
   /// Buzz people's pictures by name, for faces on Eingang cards whose message carries none.
   var faces: [String: String] = [:]
   /// Ticks every 30 s so due reminders and fresh failures come and go like on the Mac.
@@ -25,6 +27,8 @@ final class Store {
   var sessionsLoaded = false
   /// Bumped on every new or changed Buzz message (live), so open Buzz pages reload.
   var buzzTick = 0
+  /// Bumped when the calendar or the plan changed on the server (live calendar.changed / plan.changed): the Kalender reloads.
+  var calTick = 0
   /// What a running Hermes turn does right now (session.activity: a tool name, "denkt nach", "schreibt"), by session id.
   var activity: [String: String] = [:]
   /// A session just started here: Alex's first message, shown at once in its transcript until the server's
@@ -53,10 +57,13 @@ final class Store {
 
   /// The Eingang exactly as the Mac counts it (Core/Eingang.swift).
   var eingang: [EinItem] {
-    Eingang.need(sessions: sessions, mail: mail, buzz: buzzInbox, wa: wa, reminders: reminders, ops: ops, marks: ein, now: clock)
+    // A plain answer Alex has read is not in it (Core/ReadState.swift); an open session keeps its card until he leaves.
+    Eingang.need(sessions: sessions.filter { !ReadState.isReadAnswer(ReadHold.shared.view($0)) }, mail: mail, buzz: buzzInbox, wa: wa, reminders: reminders, ops: ops, waOut: waOut.filter { $0.id != waHeld }, marks: ein, now: clock)
   }
   var mailWaiting: [MailThread] { mail.filter { !(marks?.hidden($0.key) ?? false) }.sorted { $0.last_at < $1.last_at } }
   var count: Int { eingang.count }
+  /// Something waits for Alex by the watch's rule (Core/WatchBridge.swift WatchRules): the complication's hat.
+  var watchNeed: Bool { !WatchRules.items(sessions, now: clock).isEmpty }
 
   func start() {
     guard liveTask == nil else { return }
@@ -89,7 +96,8 @@ final class Store {
     async let w = try? API.get("/api/wa/chats", as: WaState.self)
     async let r = try? API.get("/api/reminders", as: [Reminder].self)
     async let o = try? API.get("/api/ops/learned", as: OpsLearned.self)
-    let (cc, ss, mm, kk, ee, bb, ww, rr, oo) = await (c, s, m, k, e, b, w, r, o)
+    async let x = try? API.get("/api/wa/outbox", as: WaOutbox.self)
+    let (cc, ss, mm, kk, ee, bb, ww, rr, oo, xx) = await (c, s, m, k, e, b, w, r, o, x)
     if let cc { config = cc }
     if let ss { sessions = ss.sessions; sessionsLoaded = true }
     if let mm { mail = mm.items; quiet = mm.quiet ?? 0 }
@@ -99,6 +107,7 @@ final class Store {
     if let ww { wa = ww.chats }
     if let rr { reminders = rr }
     if let oo { ops = oo }
+    if let xx { waOut = xx.items }
     clock = Date().timeIntervalSince1970 * 1000
     reloads += 1
     Task { await loadFaces() }
@@ -212,6 +221,7 @@ final class Store {
       if let a = try? JSONDecoder().decode(A.self, from: e.data) { activity[a.id] = a.status }
     case "reminders.changed": reminders = (try? await API.get("/api/reminders", as: [Reminder].self)) ?? reminders
     case "ops.changed": ops = (try? await API.get("/api/ops/learned", as: OpsLearned.self)) ?? ops
+    case "wa.outbox": waOut = (try? JSONDecoder().decode(WaOutbox.self, from: e.data))?.items ?? waOut
     case "buzz.msg", "buzz.react", "buzz.read", "buzz.channels":
       buzzTick += 1
       buzzInbox = (try? await API.get("/api/buzz/inbox", as: [BuzzInboxEntry].self)) ?? buzzInbox
@@ -222,6 +232,7 @@ final class Store {
       else { await reloadBereiche() }
     case "meetings.changed":
       for a in meetings.keys { await loadMeetings(a) }
+    case "calendar.changed", "plan.changed": calTick += 1
     case "config.changed": config = (try? await API.get("/api/config", as: AppConfig.self)) ?? config
     default: break
     }
@@ -262,7 +273,37 @@ final class Store {
     }
   }
 
+  /// Senden / Verwerfen on an agent's WhatsApp card, like the Mac: the card goes at once, the decision is held 8 s
+  /// with Rückgängig, then the server sends (or drops) it and tells the agent.
+  @ObservationIgnored private var waHeldTask: Task<Void, Never>?
+  var waHeld: String?
+  func decideWa(_ o: WaOutItem, send: Bool) {
+    waHeldTask?.cancel()
+    let now = Date()
+    waHeld = o.id
+    heldPrev = nil
+    held = Held(id: "wa:send:\(o.id)", text: send ? "Wird in 8 s gesendet" : "Verworfen", t0: now)
+    waHeldTask = Task { [weak self] in
+      try? await Task.sleep(nanoseconds: 8_000_000_000)
+      guard !Task.isCancelled, let self else { return }
+      if self.held?.t0 == now { self.held = nil }
+      do {
+        _ = try await API.post("/api/wa/outbox/decide", ["id": o.id, "send": send])
+        self.waOut.removeAll { $0.id == o.id }
+      } catch {
+        self.error = "Nicht gesendet: \(error.localizedDescription)"
+      }
+      if self.waHeld == o.id { self.waHeld = nil }
+    }
+  }
+
   func undoHeld() async {
+    if let id = waHeld, held?.id == "wa:send:\(id)" {
+      waHeldTask?.cancel()
+      waHeld = nil
+      held = nil
+      return
+    }
     guard let p = heldPrev else { return }
     held = nil; heldPrev = nil
     if let d = try? JSONSerialization.data(withJSONObject: ["from": "ios", "items": [p.id: p.value ?? NSNull()]]) {
@@ -444,7 +485,7 @@ final class Store {
 
   /// The Mac's item kind (web/src/ui/eingang/model.ts) for the phone's item.
   static func kind(_ it: EinItem) -> String {
-    if it.id.hasPrefix("ses:") || it.id.hasPrefix("ops:proposal:") { return "decision" }
+    if it.id.hasPrefix("ses:") || it.id.hasPrefix("ops:proposal:") || it.id.hasPrefix("wa:send:") { return "decision" }
     switch it.logo {
     case "gmail": return "mail"
     case "buzz", "wa": return "chat"
@@ -485,18 +526,28 @@ final class Store {
     sessions.insert(s, at: 0)
   }
 
+  /// Stops a background worker (the "Server läuft" badge): the web's route; the list follows on the live stream.
+  func stopWorker(_ id: String, _ proc: String) async throws {
+    try await API.post("/api/sessions/\(API.esc(id))/workers/\(API.esc(proc))/stop")
+  }
+
   // Session actions (server/sessions/index.ts). The state comes back on the live stream.
   private func act(_ id: String, _ what: String, _ body: [String: any Sendable] = [:]) async throws {
     try await API.post("/api/sessions/\(API.esc(id))/\(what)", body)
   }
   /// `voice`: Alex spoke it (GPT Live): counts toward "Gespräch mit Jeff" (server/meetings/talk.ts).
   func send(_ s: Session, _ text: String, files: [Upload] = [], voice: Bool = false) async throws {
-    // A slash command runs as a command (the server answers a note or starts a turn), also while a question waits.
-    // A waiting question is answered; anything else is the next message. Attachments always go as a message.
-    if files.isEmpty && !s.isT3 && Slash.isCommand(text) { try await act(s.id, "send", ["text": text]) }
-    else if files.isEmpty && s.state == .waiting && !s.isApproval && !s.isT3 { try await act(s.id, "answer", ["text": text, "voice": voice]) }
-    else if files.isEmpty { try await act(s.id, "send", ["text": text, "voice": voice]) }
+    if files.isEmpty { let r = Store.sendRequest(s, text, voice: voice); try await API.post(r.path, r.body) }
     else { try await act(s.id, "send", ["text": text, "files": files.map(\.json)]) }
+  }
+  /// A text message into a session (the phone, GPT Live and the watch): a slash command runs as a command (the
+  /// server answers a note or starts a turn), also while a question waits; a waiting question is answered;
+  /// anything else is the next message.
+  nonisolated static func sendRequest(_ s: Session, _ text: String, voice: Bool) -> (path: String, body: [String: any Sendable]) {
+    let base = "/api/sessions/\(API.esc(s.id))/"
+    if !s.isT3 && Slash.isCommand(text) { return (base + "send", ["text": text]) }
+    if s.state == .waiting && !s.isApproval && !s.isT3 { return (base + "answer", ["text": text, "voice": voice]) }
+    return (base + "send", ["text": text, "voice": voice])
   }
   /// /btw (side, with the question) and /branch (a full copy) from a session's composer. The session itself
   /// gets nothing.
@@ -522,6 +573,13 @@ final class Store {
     try await API.post("/api/meetings/\(API.esc(meeting))/project", ["area": area, "project": NSNull()])
   }
   /// Alex opened it: a replied session is no longer "neu" on Home (only when it is new; best effort).
-  func seen(_ s: Session) async { if HomeStatus.isNew(s) { try? await act(s.id, "seen") } }
+  func seen(_ s: Session) async { if HomeStatus.isNew(s) && !ReadHold.shared.blocked(s.id) { try? await act(s.id, "seen") } }
+  /// Alex read the answer with this stateAt (Core/ReadState.swift); the server ignores it when a newer one came in.
+  func read(_ s: Session, stateAt: Double) async { try? await act(s.id, "read", ["stateAt": stateAt]) }
+  /// "Als ungelesen markieren": back in the Eingang and "neu"; an open session is not read again by this visit.
+  func unread(_ s: Session) async throws {
+    ReadHold.shared.unread(s.id)
+    try await act(s.id, "unread")
+  }
   func stop(_ s: Session) async throws { try await act(s.id, "stop") }
 }

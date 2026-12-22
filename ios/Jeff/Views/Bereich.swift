@@ -222,7 +222,7 @@ struct BereichView: View {
 
   // MARK: Dashboard (Alex, 19 Dec; as the web's Bereich-Dashboard, DESIGN.md "Bereich-Dashboard")
 
-  private var running: [Session] { run.filter { $0.state == .running || kids($0.id).contains { $0.state == .running } } }
+  private var running: [Session] { run.filter { $0.homeState == .running || kids($0.id).contains { $0.homeState == .running } } }
   private var fertig: [Session] { newest(live.filter { s in !s.needsYou && !running.contains(where: { $0.id == s.id }) && (s.finished || s.state == .replied || s.state == .idle) }) }
   private var dashLine: String {
     let today = Calendar.current.startOfDay(for: Date()).timeIntervalSince1970 * 1000
@@ -409,7 +409,7 @@ struct BereichView: View {
       Button { if let id = g.id { withAnimation(.snappy(duration: 0.22)) { filter = id } } else { toggle(g.key, open) } } label: {
         HStack(spacing: 10) {
           ProjectIcon(id: g.id, name: g.name)
-          Text(g.name).font(.body.weight(g.waits || g.sessions.contains { $0.state == .running } ? .semibold : .regular))
+          Text(g.name).font(.body.weight(g.waits || g.sessions.contains { $0.homeState == .running } ? .semibold : .regular))
             .foregroundStyle(g.waits || !g.sessions.isEmpty ? T.ink : T.read).lineLimit(1)
           if g.waits { Circle().fill(T.stNeed).frame(width: 8, height: 8).accessibilityLabel("braucht dich") }
           Spacer(minLength: 8)
@@ -522,7 +522,7 @@ struct BereichView: View {
     .contextMenu {
       SessionProjectMenu(session: s) { newFor = s; newName = ""; adding = true }
       // The same lifecycle action as the session's ••• sheet (SheetAction.lifecycle): never Erledigt while it runs.
-      ForEach(SheetAction.lifecycle(s, store) { f in Task { try? await f() } }.filter { $0.label != "Anhalten" }, id: \.label) { a in
+      ForEach((SheetAction.lifecycle(s, store) { f in Task { try? await f() } } + SheetAction.unread(s, store) { f in Task { try? await f() } }).filter { $0.label != "Anhalten" }, id: \.label) { a in
         Button { a.run() } label: { Label(a.label, systemImage: a.icon) }
       }
     }
@@ -751,7 +751,7 @@ struct MeetingView: View {
       NavigationLink(value: s.id) {
         PlainRow(title: s.title, subtitle: sub ?? [store.area(s.area)?.label, s.isT3 ? "T3" : nil].compactMap { $0 }.joined(separator: " · ")) {
           Group { if s.isT3 { T3Logo(size: 22) } else { JeffFace(size: 26) } }
-        } trailing: { StatusLabel(session: s) }
+        } trailing: { HStack(spacing: 8) { ServerTag(session: s); StatusLabel(session: s) } }
       }
       .buttonStyle(.plain)
     } else {

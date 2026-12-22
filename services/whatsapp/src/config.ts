@@ -4,6 +4,7 @@
 //   WA_HOST/WA_PORT  listen address (default 127.0.0.1:4320, what server/wab.ts's WAB_URL points at; WA_PORT=0 = ephemeral)
 //   WA_HISTORY_DAYS  how far back the first history sync is ingested (default 14)
 //   WA_LOG           pino level of the Baileys logger (default warn)
+//   WA_SEND_DIRS     directories (":"-separated) whose files /send may send by path (default ~/.hermes/cache)
 import { randomBytes } from "node:crypto";
 import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
@@ -21,6 +22,8 @@ export interface Config {
   port: number;
   historyDays: number;
   logLevel: string;
+  /** Files under these directories can be sent by path (src/sendfile.ts). */
+  sendDirs: string[];
 }
 
 const num = (v: string | undefined, dflt: number): number => {
@@ -43,6 +46,10 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     port: num(env.WA_PORT, 4320),
     historyDays: num(env.WA_HISTORY_DAYS, 14),
     logLevel: env.WA_LOG?.trim() || "warn",
+    sendDirs: (env.WA_SEND_DIRS ?? join(homedir(), ".hermes", "cache"))
+      .split(":")
+      .map((d) => d.trim().replace(/^~(?=\/|$)/, homedir()))
+      .filter((d) => d.startsWith("/")),
   };
 }
 

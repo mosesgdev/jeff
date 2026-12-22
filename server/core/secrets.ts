@@ -3,6 +3,7 @@
 // no longer keeps the app on "server antwortet nicht". The values live only in this process's env; never
 // in a file, argv or a log. A key that is already in the env (tests, a manual start) is kept.
 import { execFile } from "node:child_process";
+import { existsSync, lstatSync, mkdirSync, symlinkSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { config } from "./config.ts";
@@ -13,11 +14,37 @@ import { config } from "./config.ts";
 const KEYS = (): Record<string, string> => config().secrets ?? {};
 const AGENT_OP = process.env.JEFF_AGENT_OP ?? join(homedir(), ".local/bin/agent-op");
 
+/** The HOME the 1Password CLI runs with. `op` looks for the desktop app's settings in
+ *  ~/Library/Group Containers/2BUA8C4S2C.com.1password on every call; macOS guards that folder (data of other
+ *  apps), and under launchd the open() blocks forever waiting for a consent nobody can give (21 Dec: every read
+ *  hung until the timeout). A HOME of its own has no such folder; it only links `.config/agent-op` (where
+ *  agent-op finds its token file) to the real one, so no secret is written anywhere. */
+export function opHome(home = homedir(), dir = join(home, ".cache/jeff/op-home")) {
+  const link = join(dir, ".config/agent-op");
+  mkdirSync(join(dir, ".config"), { recursive: true });
+  const exists = (() => {
+    try {
+      return lstatSync(link), true;
+    } catch {
+      return false;
+    }
+  })();
+  if (!exists && existsSync(join(home, ".config/agent-op"))) symlinkSync(join(home, ".config/agent-op"), link);
+  return dir;
+}
+
+/** Per try; a hung read used to block a pass for two minutes. The background retry covers a slow 1Password. */
+export const READ_TIMEOUT_MS = 30_000;
+
 const read = (ref: string) =>
-  new Promise<string>((ok) =>
+  new Promise<string>((ok) => {
+    let env = process.env;
+    try {
+      env = { ...process.env, HOME: opHome() };
+    } catch {} // no own HOME (read-only disk): try with the real one
     // the reference (not a secret) is the only argument; the value comes back on stdout
-    execFile(AGENT_OP, ["read", ref], { timeout: 120_000, maxBuffer: 1 << 20 }, (err, out) => ok(err ? "" : String(out).trim())),
-  );
+    execFile(AGENT_OP, ["read", ref], { env, timeout: READ_TIMEOUT_MS, maxBuffer: 1 << 20 }, (err, out) => ok(err ? "" : String(out).trim()));
+  });
 
 /** One pass: loads every missing key in parallel; returns the names it loaded and those still missing. */
 async function loadOnce(keys: Record<string, string>, reader: (ref: string) => Promise<string>) {

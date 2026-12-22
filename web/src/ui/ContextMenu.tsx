@@ -8,7 +8,7 @@ import { Field, Icon, Menu, MenuItem, useDismiss, type IconName } from "./ui.tsx
 /** `ask`: the item turns into a one-line field in place (its value is the placeholder); Enter hands the text to
  *  `submit` (the menu closes once it resolves to something other than null), Esc goes back to the item. */
 export type CtxItem =
-  | { label: string; icon?: IconName; run: () => void; danger?: string; disabled?: boolean }
+  | { label: string; icon?: IconName; run: () => void; danger?: string; disabled?: boolean; /** its hotkey, quiet at the end */ kbd?: string }
   | { label: string; icon?: IconName; ask: string; submit: (text: string) => Promise<unknown> }
   | { sep: true }
   | { heading: string };
@@ -147,6 +147,7 @@ export function useContextMenu() {
             >
               {it.icon && <Icon name={it.icon} size={14} />}
               <span>{sure ? it.danger : it.label}</span>
+              {it.kbd && !sure && <kbd className="rd-mi-kbd">{it.kbd}</kbd>}
             </MenuItem>
           );
         })}

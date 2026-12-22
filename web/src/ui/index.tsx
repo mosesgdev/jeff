@@ -11,7 +11,7 @@ import "./composer.css";
 import "./views/views.css";
 import "./comms/comms.css";
 import "./scroll.css";
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from "react";
 import { get, post, shell, type JeffConfig } from "../lib/api.ts";
 import { reportItem, routeOf, shouldShow, type Notice } from "../lib/notify.ts";
 import { endFocusHint, setFocusMode, toggleFocusMode, useFocusHint, useFocusMode } from "../lib/focusMode.ts";
@@ -29,10 +29,10 @@ import { BuzzPage } from "./comms/Buzz.tsx";
 import { MailPage } from "./comms/Mail.tsx";
 import { WhatsAppPage } from "./comms/WhatsApp.tsx";
 import { reminderDone, useDueReminders } from "../lib/reminders.ts";
-import { isOpen, useWa } from "../lib/whatsapp.ts";
+import { isOpen, useWa, useWaOutbox } from "../lib/whatsapp.ts";
 import { RedesignCtx, type RedesignSlots } from "./context.ts";
 import { Eingang } from "./eingang/Eingang.tsx";
-import { fromBuzz, fromLearned, fromMail, fromProposal, fromReminder, fromSession, fromWaChat, type Item } from "./eingang/model.ts";
+import { fromBuzz, fromLearned, fromMail, fromProposal, fromReminder, fromSession, fromWaChat, fromWaOutbox, type Item } from "./eingang/model.ts";
 import { useLearned } from "../lib/ops.ts";
 import { act, info, notice, patch, stOf, useEin } from "./eingang/store.ts";
 import { Fokus } from "./fokus/Fokus.tsx";
@@ -66,14 +66,29 @@ const Bereich = quiet(BereichView);
 const StartComposer = quiet(StartComposerView);
 const KontextSide = quiet(KontextSideView);
 import { KalenderPage } from "./views/Kalender.tsx";
+import { HeutePage } from "./views/Heute.tsx";
+import { doneOld } from "../lib/eingangDone.ts";
+import { inboxView, isReadAnswer, readHold } from "../lib/readState.ts";
 
 const LIGHT_TINTS = ["#f1f2f4", "#f5f2ec", "#f2f1f5", "#eef3ef", "#f3f3f3"];
 const DARK_TINTS = ["#141414", "#15171b", "#1a1714", "#131714", "#18161b"];
-const VIEWS = /^(jeff(\|.+)?|eingang|buzz|mail|whatsapp|browser|kalender|bauteile|bereich:.+|session:.+)$/;
+const VIEWS = /^(heute|jeff(\|.+)?|eingang|buzz|mail|whatsapp|browser|kalender|bauteile|bereich:.+|session:.+)$/;
 const viewOfHash = (): View => {
   const h = decodeURIComponent(location.hash.slice(1));
-  return (VIEWS.test(h) ? h : "eingang") as View;
+  if (VIEWS.test(h)) return h as View;
+  return firstOpenToday() ? "heute" : "eingang";
 };
+/** The first open of the day (without a link to a page) starts on Heute (Alex, 21 Dec). Per device. */
+function firstOpenToday(): boolean {
+  try {
+    const today = new Date().toLocaleDateString("sv-SE");
+    if (localStorage.getItem("jeff.heute.day") === today) return false;
+    localStorage.setItem("jeff.heute.day", today);
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 // A fresh page shows no browser surface yet: no tab may stand over it. The shell hides them on every load
 // too; this covers a shell from before that rule. At load, so it is sent before any pane reports bounds.
@@ -217,6 +232,7 @@ function Frame({ ws }: { ws: JeffConfig }) {
   const buzzIn = useBuzzInbox();
   const due = useDueReminders();
   const ops = useLearned();
+  const waOut = useWaOutbox();
   const [docOver, setDocOver] = useState<DocRef | null>(null);
   const closeDocOver = useCallback(() => setDocOver(null), []);
 
@@ -268,16 +284,20 @@ function Frame({ ws }: { ws: JeffConfig }) {
   // The Eingang: waiting sessions and mail that needs Alex (the server's one rule), plus done items whose
   // source has moved on (kept so they can be looked at and reopened).
   const ein = useEin();
+  const readV = useSyncExternalStore(readHold.subscribe, readHold.version);
   const areaOfBox = (box: string) => boxes.find((b) => b.id === box)?.area;
   const items = useMemo(() => {
     // A session started from an item speaks through that item ("In Arbeit", "Braucht dich"), not as its own.
     const linked = new Set(Object.values(ein.items).flatMap((x) => [x.work?.session, x.lastSession]).filter(Boolean));
-    const real = [...sessions.filter((x) => !linked.has(x.id)).map(fromSession), ...mail.items.map((t) => fromMail(t, t.area ?? areaOfBox(t.box))), ...due.map(fromReminder), ...(wa?.chats ?? []).filter((c) => isOpen(c) && !c.archived && !c.muted).map(fromWaChat), ...buzzIn.map(fromBuzz), ...ops.days.map(fromLearned), ...ops.proposals.map(fromProposal)].filter((x): x is Item => !!x);
+    // A plain answer Alex has read is not in the Eingang (lib/readState.ts); one he has open keeps its card until he leaves.
+    const real = [...sessions.filter((x) => !linked.has(x.id) && !isReadAnswer(inboxView(x))).map(fromSession), ...mail.items.map((t) => fromMail(t, t.area ?? areaOfBox(t.box))), ...due.map(fromReminder), ...(wa?.chats ?? []).filter((c) => isOpen(c) && !c.archived && !c.muted).map(fromWaChat), ...buzzIn.map(fromBuzz), ...ops.days.map(fromLearned), ...ops.proposals.map(fromProposal), ...waOut.filter((o) => o.status === "pending").map(fromWaOutbox)].filter((x): x is Item => !!x);
     const all = real.sort((a, b) => b.since - a.since);
     const ids = new Set(all.map((x) => x.id));
     for (const [id, s] of Object.entries(ein.items)) if (s.snap && (s.done || s.work) && !ids.has(id)) all.push(s.snap);
-    return all;
-  }, [sessions, mail.items, ein.items, boxes, due, wa, buzzIn, ops]);
+    // Done longer than Erledigt lists (two days): neither open nor done, even while its source still has it.
+    const now = Date.now();
+    return all.filter((x) => !doneOld(ein.items[x.id], now));
+  }, [sessions, mail.items, ein.items, boxes, due, wa, buzzIn, ops, waOut, readV]);
   const openItem = (it: Item) => {
     const o = it.open;
     const n = Date.now();
@@ -549,7 +569,7 @@ function Frame({ ws }: { ws: JeffConfig }) {
         <SessionTree all={sessions} areas={areas} scope={a.id || null} open={paneId} onOpen={openInTree} onMenu={(e, s) => treeMenu.show(e, sessionMenu(s, { areas: [jeffArea, ...areas], onOpen: () => openInTree(s.id) }))} onNew={(a, p) => setView(`bereich:${a}${p ? `/${encodeURIComponent(p)}` : ""}` as View)} tip={activeTip} />
       </div>
       {treeMenu.node}
-      <StartComposer key={a.id} area={a} areas={[jeffArea, ...areas]} sessions={sessions} agent={ws.agent.name} project={projectFilter} onSession={(id) => setView(`${base}|${id}` as View)} narrow />
+      <StartComposer key={a.id} area={a} areas={[jeffArea, ...areas]} sessions={sessions} agent={ws.agent.name} project={projectFilter} onSession={(id) => setView(`${base}|${id}` as View)} narrow origin={paneId} />
     </div>
   );
   // Beside Jeff and a Bereich (no session open): the context column. With a session open, the session has its own.
@@ -639,6 +659,30 @@ function Frame({ ws }: { ws: JeffConfig }) {
     if (view === "mail") return <MailPage focus={mailFocus} />;
     if (view === "whatsapp") return <WhatsAppPage focus={waFocus} />;
     if (view === "browser") return <BrowserPage onNotice={(t) => info(t)} />;
+    if (view === "heute")
+      return (
+        <HeutePage
+          areas={areas}
+          agent={ws.agent.name}
+          onSession={toSession}
+          onEingang={() => setView("eingang")}
+          onSpeak={() => {
+            // GPT Live runs in the composer on Jeff's page: open it there, it starts once (ui.tsx Composer).
+            try {
+              sessionStorage.setItem("jeff.live.start", "1");
+            } catch {
+              /* no storage: Alex starts it there himself */
+            }
+            setView("jeff");
+          }}
+          onWhatsApp={(chat, text) => {
+            // Open the chat; its composer takes the text through its own restore event (empty field only). Never sent.
+            setWaFocus({ chat, n: Date.now() });
+            setView("whatsapp");
+            if (text) for (const ms of [300, 900, 2000]) setTimeout(() => window.dispatchEvent(new CustomEvent("jeff-wa-restore", { detail: { id: "heute", place: chat, text } })), ms);
+          }}
+        />
+      );
     if (view === "kalender") return <KalenderPage onSession={toSession} onView={(v) => VIEWS.test(v) && setView(v as View)} />;
     return null;
   })();

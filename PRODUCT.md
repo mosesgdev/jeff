@@ -83,7 +83,9 @@ the UI until it has one. Sending from the Eingang is inert for now. See section 
    Bereich, with a forward link and an "In Arbeit" state on the item. When the session needs him or
    finishes, the item comes back.
 6. **Nothing is lost.** Done items stay visible with what was done ("Beantwortet", "Ticket angelegt",
-   "Session gestartet") and can be reopened. Later items come back on their own.
+   "Session gestartet") and can be reopened. Erledigt lists the last two days; after that a done Ding stays
+   done, hidden, as long as its source delivers the same item (a new message or answer is a new Ding).
+   Later items come back on their own.
 7. **Real data or nothing.** No fixtures, no examples, no placeholder content in the running app. A
    part without a data source is hidden, not faked. The Bauteile page is the only place for sample
    content.
@@ -213,10 +215,24 @@ project pickers (composer, session menu, meeting) only show it for what is alrea
 meetings no longer land in it on their own (Alex's own correction still does). Its sessions stay and open from the
 folded project; its meetings and documents from its own view. The iPhone app has no projects yet.
 
-**Kalender.** A module page: the Google calendars of `calendar.calendars` as Tag, Woche (Monday to Friday,
-the weekend when something is on it or it is today) or Monat, each event in its Bereich's colour. Beside it the
-chosen event (time, Beitreten, In Google öffnen, Teilnehmer, description) or the day's agenda. Other people's
-events are read-only: changes happen in Google. The side column's Termine card opens it.
+**Kalender (Life OS parity, Alex 21 Dec).** A module page on the Life OS calendar: the Google calendars of
+`calendar.calendars` as Tag, Woche (Monday to Friday, the weekend when something is on it or it is today), Monat or
+Liste (L), a chip per calendar and one for the routines to hide them (kept per device), the sync state ("Synchron ·
+09:23", a click syncs), a project filter. Right the mini month over the inspector: the chosen event, routine or new
+event, else the next one ("in 20 Min.", "läuft gerade"). Alex creates an event by sweeping the grid (15-minute steps),
+"+ Termin" (⌘N) or "+" on a month day; moves it by dragging (also to another day), changes its length at its lower
+edge, edits title, time, all-day, place, description, repetition and a Meet link in the inspector, deletes it with
+6 s to undo. Every write is optimistic and comes back on a failure, is checked against Google's etag (changed in Google
+meanwhile: "In Google geändert" with Google's version or his own), and read back. Jeff never invites anyone:
+`sendUpdates=none`, guests are not editable, a Meet link only when ticked; an event with other people on it changes
+only after Alex confirmed it in a bar; events he was only invited to stay read-only. Hermes cron jobs of every profile
+show as dashed routine rows; a routine opens with its schedule, next runs and a switch (hermes cron pause / resume for
+its profile, read back). Jeff's suggestions (Hermes tool `jeff_calendar_propose`) are dashed cards with Annehmen /
+Ablehnen; nothing is written before the click. An event (or its whole series) takes a project of its Bereich; "Mit Jeff
+besprechen" starts a session there with the event. Server: `server/calendar` (data `data/calendar.json`: project
+links and suggestions). The side column's Termine card opens it. On the iPhone (Alex, 21 Dec) the calendar button in
+the head opens it full screen: Tag, Woche, Liste and Planen with the same writes (tap free time to create, long press to
+move, inspector sheet to edit, delete, assign a project or discuss it with Jeff); the duration changes in the editor.
 
 **Kalender → Planen (Time-Blocking, Alex 20/21 Dec).** "Planen" (P) beside Tag/Woche/Monat switches the page into
 its planning mode, for a day or a week (Monday to Friday, the weekend when something is on it); the mode is kept
@@ -294,6 +310,21 @@ selected text, pick a colour, paste from the clipboard history. Design rules: DE
   a running child makes it "läuft". No guessing from text (a "?" in the last paragraph is not a question).
   A session is never left as "Hermes-Session": one Jeff adopts without a title is named from its first user line,
   else "zu „<first child>“", else its failure in short with the start date (`fillTitle`, server/sessions).
+- **Gelesen: the Eingang shows only unread answers and open decisions of sessions** (Alex, 22 Dec, like WhatsApp).
+  A plain answer (`replied` without choices, also a free-text question) that Alex has read leaves the Eingang; a new
+  answer comes back. Read means: Jeff (window or app) in front and focused, and the end of the newest answer in the
+  visible part of the chat, two seconds without a break (focus lost or scrolled away: the two seconds start again);
+  a long answer only once he scrolled to its end. Or he writes to the session: read at once. Opening alone is not
+  reading. The server keeps the read answer as `readStateAt` (its `stateAt`, `POST /api/sessions/:id/read`) and takes
+  it only while that answer is still the current one, so an answer that came in meanwhile is never read; workers
+  holding a session as running and letting go bring no new answer (it stays read). `seenAt` ("neu") is separate:
+  old openings never count as read. The card goes when Alex leaves the session, never while he reads; no toast, no
+  hint. It stays despite reading until Alex acts or puts it away: `waiting` (Freigabe, Frage, Secret), an answer with
+  choices, a fresh failure. **"Als ungelesen markieren"** (session menu, web and iPhone; `POST /api/sessions/:id/unread`)
+  brings the card back and makes the session "neu"; in an open session it is read again only after leaving and
+  coming back. Read is not Erledigt: such cards never show under Erledigt. Every count of the Eingang (rail, badge,
+  greeting, side column) follows from the same list. One rule per platform: `web/src/lib/readState.ts`,
+  `ios/Jeff/Core/ReadState.swift`. Jeff's main view is unchanged (opened = "gesehen", grey); mail, Buzz and WhatsApp too.
 - **Jeff's main view (⌘J, `#jeff`) is grouped by Bereich** (Alex, 15 Dec, "Variante C"): per Bereich only
   what needs him, runs, is new or was opened and not closed, at most five rows, then "N weitere in …" (the Bereich page). Its context
   column keeps Eingang, Termine and Crons in sight; Offen in /ops, Notizen, Jeff merkt sich, Zuletzt getan
@@ -302,7 +333,8 @@ selected text, pick a colour, paste from the clipboard history. Design rules: DE
   place (Buzz channel or thread, mail, WhatsApp) without Alex sending that one message himself. A
   session's link to a Buzz thread means "started from here", never "answers here".
 - **State Alex created stays with him.** Done, later, chosen option, edited draft: kept per device,
-  with a snapshot so a done Ding can be reopened after its source moved on.
+  with a snapshot so a done Ding can be reopened after its source moved on. A done mark is never
+  dropped for its age; after two days only a tombstone stays (`web/src/lib/eingangDone.ts`).
 - **No built-in personal defaults in server code.** Mailboxes, calendars and accounts come from
   config. A missing config gives an honest empty state, not someone's address.
 

@@ -5,7 +5,7 @@
 import type { MailThread } from "../../lib/mail.ts";
 import type { Reminder } from "../../lib/reminders.ts";
 import type { Session } from "../../lib/sessions.ts";
-import type { WaChat } from "../../lib/whatsapp.ts";
+import type { WaChat, WaOutItem } from "../../lib/whatsapp.ts";
 import type { BuzzInboxEntry } from "../../lib/buzz.ts";
 import type { LearnedDay, LearnedFact, OpsProposal } from "../../lib/ops.ts";
 import { cleanPreview } from "../../lib/preview.ts";
@@ -27,7 +27,7 @@ export type Body =
   | { k: "chat"; channel: string; network: string; history: Msg[]; draft?: string; bullets?: string[]; /** A direct chat (no #channel). */ dm?: boolean }
   | { k: "update"; top: string; groups: [string, [string, string][]][]; channel?: string; network: string }
   | { k: "ticket"; key: string; name: string; rows: [string, string, string][]; comment?: string; note?: string }
-  | { k: "decision"; context: string; question: string; note?: string; options: { label: string; detail?: string; recommended?: boolean; value?: string }[]; answer?: "approval" | "question" | "choice" | "proposal"; /** answer "proposal": the proposal's file in /ops. */ proposal?: string }
+  | { k: "decision"; context: string; question: string; note?: string; options: { label: string; detail?: string; recommended?: boolean; value?: string }[]; answer?: "approval" | "question" | "choice" | "proposal" | "wa-send"; /** answer "proposal": the proposal's file in /ops. */ proposal?: string; /** answer "wa-send": the outbox id and the file that goes along. */ outbox?: string; file?: { name: string; size: number; kind: string } }
   | { k: "meeting"; event: string; when: string; people: string[]; via?: string; from?: string; groups: [string, string[]][] }
   | { k: "thread"; channel: string; network: string; history: Msg[] }
   | { k: "event"; event: string; when: string; rows: [string, string, string][]; note?: string }
@@ -296,6 +296,7 @@ export function toastText(it: Item, kind: DoneKind | "later", opt: number | null
   if (kind === "later") return "Auf später gelegt.";
   if (kind === "done") return shelf(it) + ".";
   if (it.sends) return "Wird in 8 s gesendet.";
+  if (it.body.k === "decision" && it.body.answer === "wa-send") return opt === 1 ? "Verworfen, nichts gesendet." : "Wird in 8 s gesendet.";
   if (it.body.k === "decision") return "Entschieden: " + (it.body.options[opt ?? 0]?.label ?? "") + ".";
   return ({ ticket: "Änderungen angewendet.", meeting: "Vorbereitung gesichert.", event: "Zugesagt." } as Record<string, string>)[it.body.k] ?? "Erledigt.";
 }
@@ -437,5 +438,32 @@ export function fromProposal(p: OpsProposal): Item {
       answer: "proposal",
       proposal: p.path,
     },
+  };
+}
+
+/** A WhatsApp message an agent prepared (jeff_whatsapp_send): nothing leaves before Alex taps Senden here (held 8 s
+ *  with Rückgängig); Verwerfen drops it. The agent hears the result in its session. */
+export function fromWaOutbox(o: WaOutItem): Item {
+  return {
+    id: `wa:send:${o.id}`,
+    kind: "decision",
+    title: `WhatsApp an ${o.chatName} senden?`,
+    logo: "wa",
+    where: o.chatName,
+    person: o.chatName,
+    since: o.at,
+    action: "Senden",
+    sends: false,
+    body: {
+      k: "decision",
+      context: `WhatsApp · an ${o.chatName} · vorbereitet von ${o.agent}`,
+      question: o.text,
+      note: o.reason,
+      options: [{ label: "Senden", value: "send" }, { label: "Verwerfen", value: "drop" }],
+      answer: "wa-send",
+      outbox: o.id,
+      file: o.file ? { name: o.file.name, size: o.file.size, kind: o.file.kind } : undefined,
+    },
+    open: { to: "chat", wa: o.chat },
   };
 }

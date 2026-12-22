@@ -210,7 +210,7 @@ body.shell-mac .rd .rd-rail .rd-rpill::after {
   opacity: 0.18;
 }
 .rd .mo-page,
-.rd .rd-split.open,
+.rd .rd-split.open:not(.with-tree),
 .rd .rd-withside > .rd-split:not(.open),
 .rd .rd-stage > :first-child:not(.rd-split.open, .mo-page, .rd-empty, .rd-withside, .rd-inb, .kal) {
   background: var(--sheet);
@@ -220,14 +220,14 @@ body.shell-mac .rd .rd-rail .rd-rpill::after {
   text-shadow: none;
 }
 .rd.hasbg .mo-page,
-.rd.hasbg .rd-split.open,
+.rd.hasbg .rd-split.open:not(.with-tree),
 .rd.hasbg .rd-withside > .rd-split:not(.open),
 .rd.hasbg .rd-stage > :first-child:not(.rd-split.open, .mo-page, .rd-empty, .rd-withside, .rd-inb, .kal) {
   -webkit-backdrop-filter: blur(var(--fblur)) saturate(1.5);
   backdrop-filter: blur(var(--fblur)) saturate(1.5);
 }
 :root[data-bgb] .rd.hasbg .mo-page,
-:root[data-bgb] .rd.hasbg .rd-split.open,
+:root[data-bgb] .rd.hasbg .rd-split.open:not(.with-tree),
 :root[data-bgb] .rd.hasbg .rd-withside > .rd-split:not(.open),
 :root[data-bgb] .rd.hasbg .rd-stage > :first-child:not(.rd-split.open, .mo-page, .rd-empty, .rd-withside, .rd-inb, .kal) {
   -webkit-backdrop-filter: none;
@@ -235,7 +235,7 @@ body.shell-mac .rd .rd-rail .rd-rpill::after {
   background: linear-gradient(var(--sheet), var(--sheet)), var(--bgb-sheet) 0 0 / 100% 100% fixed;
 }
 .rd .mo-page,
-.rd .rd-split.open {
+.rd .rd-split.open:not(.with-tree) {
   gap: 0;
   overflow: clip;
 }
@@ -257,6 +257,17 @@ body.shell-mac .rd .rd-rail .rd-rpill::after {
 .rd .rd-stage .rd-ses-row .rd-pill::after,
 .rd .rd-stage .rd-ses-row .rd-side::after {
   display: none;
+}
+.rd .rd-split.open.with-tree > .rd-split-l,
+.rd .rd-split.open.with-tree > .rd-split-r {
+  margin-top: var(--card-top);
+  border-radius: var(--r-win);
+}
+:root[data-bgb] .rd.hasbg .rd-split.open.with-tree > .rd-split-l,
+:root[data-bgb] .rd.hasbg .rd-split.open.with-tree > .rd-split-r {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  background: linear-gradient(var(--sheet), var(--sheet)), var(--bgb-sheet) 0 0 / 100% 100% fixed;
 }
 .rd .tb-l,
 .rd .tb-r {
@@ -301,7 +312,7 @@ body.shell-mac .rd .rd-rail .rd-rpill::after {
   font-family: var(--f-ui);
 }
 .rd.focus .mo-page,
-.rd.focus .rd-split.open,
+.rd.focus .rd-split.open:not(.with-tree),
 .rd.focus .rd-withside > .rd-split:not(.open),
 .rd.focus .rd-stage > :first-child:not(.rd-split.open, .mo-page, .rd-empty, .rd-withside, .rd-inb, .kal) {
   border-radius: 0;
@@ -438,18 +449,6 @@ body.shell-mac .rd .rd-ses-h input {
   border-bottom: 1px solid var(--hair);
   text-align: left;
 }
-.rd .kal-chip.on,
-.rd .kal-ev.on,
-.rd .kal-mo-e.on {
-  background: var(--c);
-  color: #fff;
-  opacity: 1;
-}
-.rd .kal-ev.on .kal-ev-m,
-.rd .kal-mo-e.on .kal-ev-m,
-.rd .kal-mo-e.on .rd-mono {
-  color: rgba(255, 255, 255, 0.85);
-}
 .rd .rd-note-md img,
 .rd .rd-note-md table {
   max-width: 100%;
@@ -473,11 +472,23 @@ body.shell-mac .rd .rd-ses-h input {
   line-height: 1.5;
   font-family: var(--f-mono);
 }
-@container (max-width: 760px) {
-  .rd .rd-ses-row:has(> .rd-pane) > .rd-ses-col,
-  .rd .rd-ses-row:has(> .rd-pane) > .rd-pane-grip {
-    display: none;
+.rd .rd-ses-c.pinned .rd-chat,
+.rd .rd-ses-c.pinned .rd-scomp {
+  margin-left: var(--lane-pin, auto);
+  margin-right: auto;
+  max-width: min(560px, 100% - var(--lane-pin, 0px));
+}
+@media (prefers-reduced-motion: reduce) {
+  .rd .rd-ses-row > .rd-pane,
+  .rd .rd-split.open > .rd-split-l,
+  .rd .rd-split.open > .rd-split-grip {
+    transition-duration: 0s;
+    transition-delay: 0s;
   }
+}
+.rd .rd-ses-row:has(> .rd-pane.is-full:not([hidden])) > .rd-ses-col,
+.rd .rd-ses-row:has(> .rd-pane.is-full:not([hidden])) > .rd-pane-grip {
+  display: none;
 }
 body.shell-mac .rd .rd-pane-h button,
 body.shell-mac .rd .rd-pane-h a,
@@ -783,6 +794,65 @@ body.shell-mac .rd .rd-pane-h label {
   line-height: inherit;
   font-family: inherit;
 }
+.rd .rd-srv {
+  font-weight: 500;
+  font-size: 11.5px;
+  line-height: 16px;
+  font-family: var(--f-ui);
+}
+.rd .rd-srv-tag {
+  font-weight: 500;
+  font-size: 11px;
+  line-height: 16px;
+  font-family: var(--f-mono);
+}
+.rd .nb-sw {
+  font-weight: 500;
+  font-size: 12.5px;
+  line-height: 1;
+  font-family: var(--f-ui);
+}
+.rd .nb-n {
+  font-weight: 600;
+  font-size: 10.5px;
+  line-height: 16px;
+  font-family: var(--f-ui);
+}
+.rd .nb-hint {
+  font-weight: 500;
+  font-size: 12px;
+  line-height: 1;
+  font-family: var(--f-ui);
+}
+.rd .nb-t {
+  font-weight: 400;
+  font-size: 13px;
+  line-height: 18px;
+  font-family: var(--f-ui);
+}
+.rd .nb-time {
+  font-weight: 400;
+  font-size: 11px;
+  line-height: 16px;
+  font-family: var(--f-mono);
+}
+.rd .nb-btn {
+  font-weight: 500;
+  font-size: 12.5px;
+  line-height: 32px;
+  font-family: var(--f-ui);
+}
+.rd .nb-ask input {
+  font-weight: 400;
+  font-size: 13px;
+  font-family: var(--f-ui);
+}
+.rd .rd-mi-kbd {
+  font-weight: 400;
+  font-size: 11.5px;
+  line-height: 1;
+  font-family: var(--f-ui);
+}
 .rd .mo-text p,
 .rd .mo-text ul,
 .rd .mo-text ol {
@@ -1060,7 +1130,6 @@ body.rd-on ::-webkit-scrollbar-thumb {
   line-height: 22px;
   font-family: var(--f-mono);
 }
-.rd .rd-tr8-s,
 .rd .rd-tr8-d {
   font-size: var(--t-micro);
   line-height: 22px;
@@ -1127,6 +1196,13 @@ body.rd-on.rd-dark .rd-dec.rd-ask {
   font-size: inherit;
   line-height: inherit;
   font-family: inherit;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .rd .rd-trace.live .rd-tr8-st > .rd-tr8-s,
+  .rd .rd-trace.live .rd-tr8-st > .rd-tr8-ok,
+  .rd .rd-trace.live .rd-tr8-st > .rd-tr8-bad {
+    animation: rd-tr8-in 0.2s cubic-bezier(0.2, 0, 0, 1);
+  }
 }
 
 /* values Elyx does not compute: max() over custom properties (shell.css, the narrow list's 340px default) */

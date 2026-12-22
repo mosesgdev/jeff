@@ -1,423 +1,803 @@
-// Kalender (a module page, like Mail): the configured Google calendars as a day, week or month view, with
-// an inspector on the right for the chosen event or, without one, the day's agenda. Read-only: Google is
-// the place to change an event ("In Google öffnen"). The week shows Monday to Friday; Saturday and Sunday
-// join when something is on them. Events take their Bereich's colour (config calendar.calendars[].area).
-// "Planen" (P) switches to the Planen mode (views/Planen.tsx): Time-Blocking with focus blocks Jeff writes to Google.
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+// Kalender (a module page): Alex's Google calendars as a day, week or month grid or a list, Hermes cron jobs as routines,
+// Jeff's suggestions, and on the right the mini month over the inspector (the chosen event, routine or new event; without
+// one the next event). Google is written only on a click here (Save, Delete, Create, a drop after dragging): optimistic with
+// rollback, checked against the event's etag and read back by the server (server/calendar). No invitations, no Meet link
+// unasked, an event with other people on it changes only after Alex confirmed.
+// Ported from Life OS (life-os-v2 web/src/components/CalendarView.tsx, adapted from OpenMausBot, Apache-2.0; see
+// server/calendar/NOTICE.md). "Planen" (P) switches to the Time-Blocking mode (views/Planen.tsx).
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { get, type JeffConfig } from "../../lib/api.ts";
-import { addDays, dayStart, rangeOf, sameDay, span, useCalendarRange, type CalEvent, type CalView } from "../../lib/calendar.ts";
-import { Md } from "../../lib/md.tsx";
-import { deFormat } from "../../lib/dates.ts";
+import * as L from "../../lib/cal/logic.ts";
+import { t } from "../../lib/cal/strings.ts";
+import { dateShort, rangeLabel, relDay, stampText, timeText, weekdayShort, whenText } from "../../lib/cal/text.ts";
+import {
+  calOf, createEvent, decideProposal, deleteEvent, goTo, goToday, openDay, primaryWritable, reload, setAskSink, setDraft, setEventProject, setLayout,
+  setProjectFilter, setToastSink, setView, step, toast, toggleCalendar, toggleRoutine, toggleRoutinesShown, updateEvent, useCalendar, useCalendarOpen,
+  visibleEvents, writableCalendars, type Ask, type RoutineJob, type Toast as ToastT,
+} from "../../lib/cal/data.ts";
+import { useProjects } from "../../lib/projects.ts";
+import { startSession } from "../../lib/sessions.ts";
 import { areaLooks, type AreaLook } from "../areas.ts";
-import { Button, Icon, IconButton, Tabs, cx } from "../ui.tsx";
+import { Button, Icon, IconButton, Toast, cx, type IconName } from "../ui.tsx";
+import { ListView, MiniMonth, MonthGrid, TimeGrid, useMinute } from "./KalenderGrid.tsx";
 import { PlanPage, type PlanView } from "./Planen.tsx";
 
-const VIEW_KEY = "jeff.cal.view";
 const PLAN_KEY = "jeff.cal.plan";
-const HOUR = 44; // px per hour in the time grid until the scroller is measured
-const HOUR_MIN = 36; // never squeeze an hour below this; the grid scrolls instead
-const de = (t: number, o: Intl.DateTimeFormatOptions) => deFormat(t, o);
-const hm = (t: number) => deFormat(t, { hour: "2-digit", minute: "2-digit" });
+const EV = "event:", RT = "routine:", NEW = "new";
+type Ctx = { looks: AreaLook[]; color: (e: L.CalEvent) => string; select: (id?: string) => void; onSession?: (id: string) => void };
 
-function label(view: CalView, days: number[], anchor: number): string {
-  if (view === "day") return de(anchor, { weekday: "long", day: "numeric", month: "long" });
-  if (view === "month") return de(anchor, { month: "long", year: "numeric" });
-  const a = days[0], b = days[days.length - 1];
-  const sameM = new Date(a).getMonth() === new Date(b).getMonth();
-  return sameM ? `${de(a, { day: "numeric" })}.–${de(b, { day: "numeric", month: "long", year: "numeric" })}` : `${de(a, { day: "numeric", month: "short" })} – ${de(b, { day: "numeric", month: "short", year: "numeric" })}`;
-}
-
-const whenOf = (e: CalEvent) => {
-  const { s, e: en } = span(e);
-  if (e.allDay) {
-    const last = addDays(en, -1);
-    return sameDay(s, last) ? `${de(s, { weekday: "long", day: "numeric", month: "long" })} · ganztägig` : `${de(s, { day: "numeric", month: "short" })} – ${de(last, { day: "numeric", month: "short" })} · ganztägig`;
-  }
-  return `${de(s, { weekday: "long", day: "numeric", month: "long" })} · ${hm(s)}–${hm(en)}`;
-};
-
-/** Timed events of one day laid out in lanes: overlapping events share the width. */
-function lanes(list: CalEvent[], day: number) {
-  const d0 = day, d1 = addDays(day, 1);
-  const items = list
-    .filter((e) => !e.allDay)
-    .map((ev) => ({ ev, s: span(ev).s, end: span(ev).e }))
-    .filter((x) => x.s < d1 && x.end > d0)
-    .map((x) => ({ ...x, s: Math.max(x.s, d0), end: Math.min(x.end, d1) }))
-    .sort((a, b) => a.s - b.s || b.end - a.end);
-  const out: { e: CalEvent; s: number; en: number; lane: number; of: number }[] = [];
-  let group: typeof out = [];
-  let groupEnd = 0;
-  const flush = () => {
-    const n = Math.max(1, ...group.map((g) => g.lane + 1));
-    group.forEach((g) => (g.of = n));
-    out.push(...group);
-    group = [];
-  };
-  for (const x of items) {
-    if (group.length && x.s >= groupEnd) flush();
-    const used = new Set(group.filter((g) => g.en > x.s).map((g) => g.lane));
-    let lane = 0;
-    while (used.has(lane)) lane++;
-    group.push({ e: x.ev, s: x.s, en: Math.max(x.end, x.s + 20 * 60e3), lane, of: 1 });
-    groupEnd = Math.max(groupEnd, x.end);
-  }
-  if (group.length) flush();
-  return out;
-}
-
-const allDayOn = (list: CalEvent[], day: number) =>
-  list.filter((e) => {
-    const { s, e: en } = span(e);
-    return e.allDay && s < addDays(day, 1) && en > day;
-  });
-const eventsOn = (list: CalEvent[], day: number) =>
-  list.filter((e) => {
-    const { s, e: en } = span(e);
-    return s < addDays(day, 1) && en > day;
-  });
-
-/** `view`: start in this view; unset = the one last chosen on this device (localStorage), else the week. For Elyx. */
-/** The Kalender page, or its Planen mode (views/Planen.tsx). `view` / `plan`: start in this view or mode; unset = the
- *  one last chosen on this device (localStorage). For Elyx. `onSession` / `onView`: where a block's link leads. */
-export function KalenderPage({ view, plan: startPlan, onSession, onView }: { view?: CalView; plan?: PlanView | null; onSession?: (id: string) => void; onView?: (view: string) => void } = {}) {
+/** The Kalender page, or its Planen mode. `view` / `plan`: start in this view or mode; unset = the one last chosen on
+ *  this device. For Elyx and tests. `onSession` / `onView`: where "Mit Jeff besprechen" and a block's link lead. */
+export function KalenderPage({ view, plan: startPlan, onSession, onView }: { view?: L.View; plan?: PlanView | null; onSession?: (id: string) => void; onView?: (view: string) => void } = {}) {
   const [plan, setPlanState] = useState<PlanView | null>(() => (startPlan !== undefined ? startPlan : (localStorage.getItem(PLAN_KEY) as PlanView | null) || null));
   const setPlan = (p: PlanView | null) => (setPlanState(p), p ? localStorage.setItem(PLAN_KEY, p) : localStorage.removeItem(PLAN_KEY));
+  useEffect(() => void (view && setView(view)), [view]);
   if (plan) return <PlanPage start={plan} onExit={() => setPlan(null)} onSession={onSession} onView={onView} />;
-  return <KalenderView view={view} onPlan={(v) => setPlan(v)} />;
+  return <CalendarView onPlan={(v) => setPlan(v)} onSession={onSession} />;
 }
 
-function KalenderView({ view: start, onPlan }: { view?: CalView; onPlan: (v: PlanView) => void }) {
-  const [view, setViewState] = useState<CalView>(() => start ?? ((localStorage.getItem(VIEW_KEY) as CalView) || "week"));
-  const setView = (v: CalView) => (setViewState(v), localStorage.setItem(VIEW_KEY, v));
-  const [anchor, setAnchor] = useState(() => dayStart(Date.now()));
-  const [sel, setSel] = useState<CalEvent | null>(null);
+function defaultSlot(anchor: number): { start: number; end: number } {
+  const now = Date.now();
+  const day = L.sameDay(anchor, now) ? now : anchor;
+  const w = L.wallOf(day);
+  const h = L.sameDay(anchor, now) ? Math.min(w.h + 1, 22) : 9;
+  const start = L.zonedToEpoch({ y: w.y, m: w.m, d: w.d, h, mi: 0 });
+  return { start, end: start + 3_600_000 };
+}
+
+function CalendarView({ onPlan, onSession }: { onPlan: (v: PlanView) => void; onSession?: (id: string) => void }) {
+  const s = useCalendar();
+  useCalendarOpen();
+  const [sel, setSel] = useState<string | undefined>();
   const [looks, setLooks] = useState<AreaLook[]>([]);
   useEffect(() => void get<JeffConfig>("/api/config").then((c) => setLooks(areaLooks(c)), () => {}), []);
-  const r = useMemo(() => rangeOf(view, anchor), [view, anchor]);
-  const { events, error, reload } = useCalendarRange(r.from, r.to);
-  const list = events ?? [];
-  const today = dayStart(Date.now());
-  const soon = useCalendarRange(today, addDays(today, 15)).events; // for the agenda's "Als Nächstes" past this range
-  const color = (e: CalEvent) => looks.find((a) => a.id === e.area)?.color ?? "var(--blue)";
+  const range = useMemo(() => L.rangeFor(s.view, s.anchor), [s.view, s.anchor]);
+  const events = useMemo(() => visibleEvents(s), [s.events, s.hidden, s.project]); // eslint-disable-line react-hooks/exhaustive-deps
+  const blocks = useMemo(() => (s.showRoutines ? L.groupRoutineItems(s.routines) : []), [s.routines, s.showRoutines]);
+  const writable = primaryWritable(s.calendars);
+  const [shown, setShown] = useState(s.anchor);
+  useEffect(() => setShown(s.anchor), [L.monthStart(s.anchor)]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => void (sel !== NEW && s.draft && setDraft(null)), [sel]); // eslint-disable-line react-hooks/exhaustive-deps
+  const color = (e: L.CalEvent) => looks.find((a) => a.id === e.area)?.color ?? calOf(s, e.calendarId)?.color ?? "var(--ink3)";
 
-  const days = useMemo(() => (view === "week" ? r.days.filter((d, i) => i < 5 || sameDay(d, Date.now()) || eventsOn(list, d).length > 0) : r.days), [view, r.days, list]);
-  const step = (n: number) => {
-    setSel(null);
-    setAnchor((a) => (view === "day" ? addDays(a, n) : view === "week" ? addDays(a, 7 * n) : dayStart(new Date(new Date(a).getFullYear(), new Date(a).getMonth() + n, 1).getTime())));
+  // Toasts (one at a time, with undo where the store offers it) and the guest confirmation, both rendered here.
+  const [toast, setToast] = useState<(ToastT & { n: number }) | null>(null);
+  const toastTimer = useRef(0);
+  useEffect(
+    () =>
+      setToastSink((x) => {
+        clearTimeout(toastTimer.current);
+        setToast({ ...x, n: Date.now() });
+        toastTimer.current = window.setTimeout(() => setToast(null), x.undo ? 6_000 : 3_500);
+      }),
+    [],
+  );
+  const [ask, setAsk] = useState<(Ask & { done: (ok: boolean) => void }) | null>(null);
+  useEffect(() => setAskSink((a) => new Promise<boolean>((done) => setAsk({ ...a, done: (ok) => (setAsk(null), done(ok)) }))), []);
+
+  // The week shows Monday to Friday; Saturday and Sunday join only when something is on them.
+  const days = useMemo(() => {
+    if (s.view !== "week") return range.days;
+    const busy = (d: number) =>
+      events.some((e) => (e.allDay ? L.allDayOnDay([e], d).length > 0 : L.timedOnDay([e], d).length > 0)) ||
+      blocks.some((b) => L.sameDay(b.start, d)) ||
+      s.proposals.some((p) => p.input.start !== undefined && L.sameDay(p.input.start, d));
+    return range.days.filter((d, i) => i < 5 || busy(d) || L.sameDay(d, Date.now()));
+  }, [s.view, range.days, events, blocks, s.proposals]);
+
+  const startNew = (r: { start: number; end: number; allDay?: boolean }) => {
+    if (!writable) return;
+    setDraft({ ...r, calendarId: writable });
+    setSel(NEW);
   };
+  const move = async (e: L.CalEvent, r: { start: number; end: number }) => {
+    const res = await updateEvent(e, r, { quiet: true });
+    if (res.outcome === "ok") {
+      const after = res.event!;
+      setToastQuick(t("toastMoved", { title: after.title || t("noTitle"), when: stampText(after.start) }), () => void updateEvent(after, { start: e.start, end: e.end }, { quiet: true }));
+    }
+  };
+  const setToastQuick = (text: string, undo?: () => void) => {
+    clearTimeout(toastTimer.current);
+    setToast({ text, undo, n: Date.now() });
+    toastTimer.current = window.setTimeout(() => setToast(null), undo ? 6_000 : 3_500);
+  };
+
+  // Keyboard: ← → step, T today, D W M view, L list, P Planen, ⌘N new, Esc closes the inspector.
   useEffect(() => {
     const k = (e: KeyboardEvent) => {
-      if ((e.target as HTMLElement)?.closest?.("input, textarea, [contenteditable]")) return;
-      if (e.key === "Escape") setSel(null);
-      else if (e.key === "ArrowLeft" && !e.metaKey) step(-1);
-      else if (e.key === "ArrowRight" && !e.metaKey) step(1);
-      else if (e.key === "t") (setAnchor(dayStart(Date.now())), setSel(null));
+      if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "n") return void (e.preventDefault(), startNew(defaultSlot(s.anchor)));
+      if (e.key === "Escape" && !ask) return void ((document.activeElement as HTMLElement | null)?.blur?.(), setSel(undefined), setDraft(null));
+      if (e.metaKey || e.ctrlKey || e.altKey || (e.target as HTMLElement)?.closest?.("input, textarea, select, [contenteditable]")) return;
+      if (e.key === "ArrowLeft") step(-1);
+      else if (e.key === "ArrowRight") step(1);
+      else if (e.key === "t") goToday();
       else if (e.key === "d") setView("day");
       else if (e.key === "w") setView("week");
       else if (e.key === "m") setView("month");
-      else if (e.key === "p" && !e.metaKey && !e.ctrlKey) onPlan(view === "day" ? "day" : "week");
+      else if (e.key === "l") setLayout(s.layout === "list" ? "grid" : "list");
+      else if (e.key === "p") onPlan(s.view === "day" ? "day" : "week");
     };
     window.addEventListener("keydown", k);
     return () => window.removeEventListener("keydown", k);
   });
 
-  const agendaDay = view === "day" || !r.days.some((d) => sameDay(d, Date.now())) ? (view === "month" ? dayStart(Date.now()) : r.days[0]) : dayStart(Date.now());
-  const agendaEmpty = events !== null && soon !== null && !eventsOn(list, agendaDay).length && !upcoming(soon).length;
+  const label = s.view === "week" && days.length ? rangeLabel("week", days[0], L.addDays(days[days.length - 1], 1), s.anchor) : rangeLabel(s.view, range.from, range.to, s.anchor);
+  const band = s.view === "week" ? days : s.view === "day" ? [L.startOfDay(s.anchor)] : [];
+  const ctx: Ctx = { looks, color, select: setSel, onSession };
+
   return (
-    <div className="kal">
-      <header className="rd-phead kal-h">
-        <h1 className="rd-h1">Kalender</h1>
-        <span className="rd-phead-sub rd-tr">{label(view, days, anchor)}</span>
-        <span className="rd-sp" />
-        {error && (
-          <button type="button" className="kal-err" onClick={reload}>
-            {error} · neu laden
-          </button>
-        )}
-        <Tabs<CalView>
-          value={view}
-          onChange={setView}
-          options={[
-            ["day", "Tag"],
-            ["week", "Woche"],
-            ["month", "Monat"],
-          ]}
-        />
-        <Button size="sm" icon="calck" onClick={() => onPlan(view === "day" ? "day" : "week")} tip="Tag oder Woche planen (P)">
-          Planen
-        </Button>
-        <div className="kal-nav">
-          <IconButton icon="left" label="Zurück (←)" onClick={() => step(-1)} />
-          <Button size="sm" onClick={() => (setAnchor(dayStart(Date.now())), setSel(null))} tip="Heute (T)">
-            Heute
+    <section className="cal" data-cal-view={s.view}>
+      <header className="cal-h">
+        <h1 className="rd-h1">{t("title")}</h1>
+        <div className="cal-nav">
+          <IconButton icon="left" label={t("prev")} onClick={() => step(-1)} />
+          <Button size="sm" onClick={goToday} tip="T">
+            {t("todayBtn")}
           </Button>
-          <IconButton icon="right" label="Weiter (→)" onClick={() => step(1)} />
+          <IconButton icon="right" label={t("next")} onClick={() => step(1)} />
+          <span className="cal-range">{label}</span>
+        </div>
+        <div className="cal-hr">
+          <div className="cal-seg" role="radiogroup" aria-label="Ansicht">
+            {(["day", "week", "month"] as const).map((v) => (
+              <button key={v} type="button" role="radio" aria-checked={s.view === v} className={cx(s.view === v && "on")} onClick={() => setView(v)} data-tip={v[0].toUpperCase()}>
+                {t(v)}
+              </button>
+            ))}
+          </div>
+          <Button size="sm" icon="calck" onClick={() => onPlan(s.view === "day" ? "day" : "week")} tip={t("planTip")}>
+            {t("plan")}
+          </Button>
+          <Button size="sm" variant="primary" icon="plus" onClick={() => startNew(defaultSlot(s.anchor))} disabled={!writable} tip={writable ? "⌘N" : t("roCalendar")}>
+            {t("newBtn")}
+          </Button>
         </div>
       </header>
-      <div className="kal-b">
-        <div className={cx("kal-main", events === null && "loading")}>
-          {view === "month" ? (
-            <Month days={r.days} anchor={anchor} list={list} sel={sel} onSel={setSel} color={color} onDay={(d) => (setAnchor(d), setView("day"))} />
+      <div className="cal-chips">
+        <div className="cal-chipset" data-cal-chips>
+          {s.calendars.map((c) => {
+            const off = s.hidden.includes(c.id);
+            const col = looks.find((a) => a.id === c.area)?.color ?? c.color ?? "var(--ink3)";
+            return (
+              <button key={c.id} type="button" onClick={() => toggleCalendar(c.id)} role="checkbox" aria-checked={!off} data-cal-toggle={c.id} className={cx("cal-pchip", !off && "on")} title={t(off ? "showCalendar" : "hideCalendar", { name: c.name })}>
+                <i className={cx("cal-sq", off && "off")} style={{ "--cc": col } as React.CSSProperties} />
+                {c.name}
+              </button>
+            );
+          })}
+          <button type="button" onClick={toggleRoutinesShown} role="checkbox" aria-checked={s.showRoutines} data-cal-toggle="routines" className={cx("cal-pchip", s.showRoutines && "on")} title={t("showRoutines")}>
+            <i className={cx("cal-sq rt", !s.showRoutines && "off")} />
+            {t("routines")}
+          </button>
+          {!s.loaded && s.calendars.length === 0 && <span className="cal-muted">{t("loading")}</span>}
+        </div>
+        <ProjectFilter looks={looks} events={s.events} value={s.project} />
+        <button type="button" onClick={() => void reload()} disabled={s.loading} data-tip={t("syncNow")} aria-label={t("syncNow")} className="cal-sync">
+          <i className={s.googleError ? "bad" : "ok"} />
+          {s.loading ? t("syncing") : s.fetchedAt ? t("synced", { time: timeText(s.fetchedAt) }) : t("loading")}
+        </button>
+        <div className="cal-seg icon" role="radiogroup" aria-label="Darstellung">
+          <button type="button" role="radio" aria-checked={s.layout === "grid"} className={cx(s.layout === "grid" && "on")} onClick={() => setLayout("grid")} aria-label={t("grid")} data-tip={t("grid")} data-cal-layout="grid">
+            <Icon name="grid" size={14} />
+          </button>
+          <button type="button" role="radio" aria-checked={s.layout === "list"} className={cx(s.layout === "list" && "on")} onClick={() => setLayout("list")} aria-label={t("list")} data-tip={`${t("list")} (L)`} data-cal-layout="list">
+            <Icon name="list" size={14} />
+          </button>
+        </div>
+      </div>
+      {s.googleError && <div className="cal-note red">{t("googleDown", { error: s.googleError })}</div>}
+      {s.calendarErrors.length > 0 && <div className="cal-note">{t("calendarsFailed", { list: s.calendarErrors.map((f) => `${calOf(s, f.calendarId)?.name ?? f.calendarId}: ${f.error}`).join(" · ") })}</div>}
+      {s.routinesError && s.showRoutines && <div className="cal-note">{t("routinesDown", { error: s.routinesError })}</div>}
+      <div className="cal-main">
+        <div className={cx("cal-center", s.loading && !s.loaded && "loading")}>
+          {(s.view === "month" || s.layout === "list") && s.proposals.length > 0 && <Proposals color={color} />}
+          {!s.loaded ? (
+            <div className="cal-empty">{t("loading")}</div>
+          ) : s.layout === "list" ? (
+            <ListView days={s.view === "month" ? range.days.filter((d) => L.inMonth(d, s.anchor)) : days} events={events} color={color} selected={sel} onOpen={(e) => setSel(EV + e.key)} />
+          ) : s.view === "month" ? (
+            <MonthGrid
+              anchor={s.anchor}
+              events={events}
+              blocks={blocks}
+              color={color}
+              selected={sel}
+              onOpenEvent={(e) => setSel(EV + e.key)}
+              onOpenDay={openDay}
+              onNew={(day) => {
+                const start = L.zonedToEpoch({ ...L.wallOf(day + 12 * 3_600_000), h: 9, mi: 0 });
+                startNew({ start, end: start + 3_600_000 });
+              }}
+            />
           ) : (
-            <TimeGrid days={view === "day" ? [anchor] : days} list={list} sel={sel} onSel={setSel} color={color} onDay={(d) => (setAnchor(d), setView("day"))} />
+            <TimeGrid
+              days={days}
+              events={events}
+              blocks={blocks}
+              color={color}
+              selected={sel}
+              draft={s.draft}
+              proposals={s.proposals}
+              busy={s.busy}
+              onDecide={(p, d) => void decideProposal(p, d)}
+              onOpenEvent={(e) => setSel(EV + e.key)}
+              onOpenRoutine={(b) => setSel(RT + b.routineKey)}
+              onCreate={startNew}
+              onMove={(e, r) => void move(e, r)}
+              onOpenDay={openDay}
+            />
+          )}
+          {s.loaded && !s.googleError && s.calendars.length === 0 && (
+            <div className="cal-empty">
+              <b>{t("noCalendarsTitle")}</b>
+              <span>{t("noCalendarsText")}</span>
+            </div>
           )}
         </div>
-        <aside className={cx("rd-side kal-insp", !sel && agendaEmpty && "slim")} aria-label={sel ? "Termin" : "Tagesübersicht"}>
-          {sel ? <Inspector e={sel} color={color(sel)} looks={looks} onClose={() => setSel(null)} /> : <Agenda day={agendaDay} list={list} soon={soon ?? []} loading={events === null} onSel={setSel} color={color} />}
+        <aside data-inspector="calendar" className={cx("cal-side", sel && "open")}>
+          <MiniMonth shown={shown} band={band} onPick={(d) => (goTo(d), setShown(d))} onShift={(dir) => setShown(L.shift("month", shown, dir))} />
+          <Detail id={sel} ctx={ctx} />
         </aside>
       </div>
-    </div>
-  );
-}
-
-/** The hours the grid shows: the working day (7–20), widened to every timed event of these days and to now. */
-function hourRange(days: number[], list: CalEvent[], now: number): [number, number] {
-  let a = 7, b = 20;
-  for (const d of days)
-    for (const x of lanes(list, d)) {
-      a = Math.min(a, Math.floor((x.s - d) / 3600e3));
-      b = Math.max(b, Math.ceil((x.en - d) / 3600e3));
-    }
-  const td = days.find((d) => sameDay(d, now));
-  if (td !== undefined) {
-    const h = (now - td) / 3600e3;
-    a = Math.min(a, Math.floor(h));
-    b = Math.max(b, Math.ceil(h + 0.01));
-  }
-  return [Math.max(0, a), Math.min(24, b)];
-}
-
-function TimeGrid({ days, list, sel, onSel, color, onDay }: { days: number[]; list: CalEvent[]; sel: CalEvent | null; onSel: (e: CalEvent) => void; color: (e: CalEvent) => string; onDay: (d: number) => void }) {
-  const scroller = useRef<HTMLDivElement>(null);
-  const [now, setNow] = useState(Date.now());
-  const [avail, setAvail] = useState(0); // the scroller's height; 0 while not laid out (hidden page, first frame)
-  useEffect(() => {
-    const t = setInterval(() => setNow(Date.now()), 60_000);
-    return () => clearInterval(t);
-  }, []);
-  useLayoutEffect(() => {
-    const el = scroller.current;
-    if (!el) return;
-    setAvail(el.clientHeight);
-    const ro = new ResizeObserver(() => setAvail(el.clientHeight));
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, []);
-  // Only the hours that matter (no empty night above the morning), stretched to the card's height.
-  const [h0, h1] = hourRange(days, list, now);
-  const n = h1 - h0;
-  const hour = avail > 0 ? Math.max(HOUR_MIN, avail / n) : HOUR;
-  const nowH = days.some((d) => sameDay(d, now)) ? (now - dayStart(now)) / 3600e3 : -1;
-  useLayoutEffect(() => {
-    // When the hours don't fit: start at the first hour, or keep the now line in sight. Runs again when the events
-    // arrive, the week changes or the scroller gets its height (a page mounted hidden has none: scrollTop sticks at 0).
-    const el = scroller.current;
-    if (!el || !avail) return;
-    const first = days.flatMap((d) => lanes(list, d)).reduce((m, x) => Math.min(m, (x.s - dayStart(x.s)) / 3600e3), 8);
-    let top = Math.max(0, first - 1 - h0) * hour;
-    if (nowH >= 0 && ((nowH - h0) * hour < top || (nowH - h0) * hour > top + avail - hour)) top = (nowH - h0) * hour - avail / 2;
-    el.scrollTop = Math.max(0, top);
-  }, [days.join(), h0, h1, avail > 0, Math.round(hour), list.length]); // eslint-disable-line react-hooks/exhaustive-deps
-  const allDay = days.map((d) => allDayOn(list, d));
-  const cols = { gridTemplateColumns: `64px repeat(${days.length}, minmax(0, 1fr))` };
-  return (
-    <div className="kal-tg">
-      <div className="kal-tg-head" style={cols}>
-        <span />
-        {days.map((d) => (
-          <button key={d} type="button" className={cx("kal-dh", sameDay(d, now) && "today")} onClick={() => onDay(d)} data-tip="Tag zeigen">
-            <span>{de(d, { weekday: "short" }).replace(".", "")}</span>
-            <b>{new Date(d).getDate()}</b>
-          </button>
-        ))}
-      </div>
-      {allDay.some((x) => x.length) && (
-        <div className="kal-tg-all" style={cols}>
-          <span className="kal-gut">ganztägig</span>
-          {allDay.map((x, i) => (
-            <div key={days[i]} className="rd-col" style={{ gap: 2, minWidth: 0 }}>
-              {x.map((e) => (
-                <button key={e.id} type="button" className={cx("kal-chip", sel?.id === e.id && "on")} style={{ "--c": color(e) } as React.CSSProperties} onClick={() => onSel(e)} title={e.title}>
-                  <span className="rd-tr">{e.title}</span>
-                </button>
-              ))}
-            </div>
-          ))}
+      {ask && (
+        <div className="cal-ask" role="alertdialog" aria-label="Bestätigen">
+          <span>{t("guestsAsk", { title: ask.title, n: ask.guests === 1 ? t("guestsOne") : t("guestsMany", { n: ask.guests }) })}</span>
+          <Button size="sm" onClick={() => ask.done(false)}>
+            {t("cancel")}
+          </Button>
+          <Button size="sm" variant="primary" onClick={() => ask.done(true)} autoFocus>
+            {ask.kind === "delete" ? t("guestsDelete") : t("guestsYes")}
+          </Button>
         </div>
       )}
-      <div ref={scroller} className="kal-tg-scroll">
-        <div className="kal-tg-body" style={{ ...cols, height: n * hour, "--hour": `${hour}px` } as React.CSSProperties}>
-          <div className="kal-gut">
-            {Array.from({ length: n }, (_, i) => (
-              <span key={i} className={cx(i === 0 && "first")} style={{ top: i * hour }}>
-                {String(h0 + i).padStart(2, "0")}:00
-              </span>
-            ))}
-          </div>
-          {days.map((d) => (
-            <div key={d} className={cx("kal-col", sameDay(d, now) && "today")}>
-              {lanes(list, d).map(({ e, s, en, lane, of }) => {
-                const top = ((s - d) / 3600e3 - h0) * hour;
-                const h = Math.max(18, ((en - s) / 3600e3) * hour - 2);
-                return (
-                  <button
-                    key={e.id}
-                    type="button"
-                    className={cx("kal-ev", sel?.id === e.id && "on", h < 34 && "short", s + 0 < now && span(e).e < now && "past")}
-                    style={{ top, height: h, left: `calc(${(lane / of) * 100}% + 2px)`, width: `calc(${100 / of}% - 4px)`, "--c": color(e) } as React.CSSProperties}
-                    onClick={() => onSel(e)}
-                    title={`${e.title} · ${hm(span(e).s)}–${hm(span(e).e)}${e.where ? ` · ${e.where}` : ""}`}
-                  >
-                    <span className="rd-tr kal-ev-t">{e.title}</span>
-                    <span className="rd-mono kal-ev-m">
-                      {hm(span(e).s)}
-                      {h >= 34 && e.where ? ` · ${e.where}` : ""}
-                    </span>
-                  </button>
-                );
-              })}
-              {sameDay(d, now) && <i className="kal-now" style={{ top: ((now - d) / 3600e3 - h0) * hour }} />}
-            </div>
-          ))}
+      {toast && (
+        <Toast
+          float
+          bar={!!toast.undo}
+          key={toast.n}
+          action={toast.undo ? t("undo") : undefined}
+          onAction={() => {
+            toast.undo?.();
+            setToast(null);
+          }}
+        >
+          {toast.text}
+        </Toast>
+      )}
+    </section>
+  );
+}
+
+/** Suggestions in the month and the list (the time grid shows them as dashed cards). */
+function Proposals({ color }: { color: (e: L.CalEvent) => string }) {
+  const s = useCalendar();
+  void color;
+  return (
+    <div className="cal-props" data-cal-proposals>
+      {s.proposals.map((p) => (
+        <div key={p.id} className="cal-pcard">
+          <span className="cal-muted">{t("proposalFrom", { agent: p.agent })}</span>
+          <b>{p.input.title}</b>
+          <span className="cal-muted">
+            {p.input.start !== undefined && p.input.end !== undefined ? whenText({ start: p.input.start, end: p.input.end, allDay: !!p.input.allDay }) : ""}
+            {p.reason ? ` · ${p.reason}` : ""}
+          </span>
+          <span className="cal-row">
+            <Button size="sm" variant="primary" disabled={s.busy.includes(`proposal:${p.id}`)} onClick={() => void decideProposal(p, "approve")}>
+              {t("proposalApprove")}
+            </Button>
+            <Button size="sm" disabled={s.busy.includes(`proposal:${p.id}`)} onClick={() => void decideProposal(p, "reject")}>
+              {t("proposalReject")}
+            </Button>
+          </span>
         </div>
-      </div>
+      ))}
     </div>
   );
 }
 
-function Month({ days, anchor, list, sel, onSel, color, onDay }: { days: number[]; anchor: number; list: CalEvent[]; sel: CalEvent | null; onSel: (e: CalEvent) => void; color: (e: CalEvent) => string; onDay: (d: number) => void }) {
-  const m = new Date(anchor).getMonth();
+/** The project filter: the projects events are assigned to (names from each Bereich's project list). */
+function ProjectFilter({ looks, events, value }: { looks: AreaLook[]; events: L.CalEvent[]; value: string | null }) {
+  const used = [...new Set([...events.map((e) => e.project).filter((x): x is string => !!x), ...(value ? [value] : [])])];
+  if (!used.length) return null;
+  const areas = [...new Set(used.map((p) => p.split("/")[0]))];
   return (
-    <div className="kal-mo">
-      {["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"].map((w) => (
-        <span key={w} className="kal-mo-w">
-          {w}
-        </span>
+    <select className="cal-pf" value={value ?? ""} onChange={(e) => setProjectFilter(e.target.value || null)} aria-label={t("filterProject")} data-tip={t("filterProject")} data-cal-project-filter>
+      <option value="">{t("allProjects")}</option>
+      {areas.map((a) => (
+        <ProjectOptions key={a} area={a} label={looks.find((x) => x.id === a)?.name ?? a} only={used} />
       ))}
-      {days.map((d) => {
-        const evs = eventsOn(list, d);
-        return (
-          <div key={d} className={cx("kal-mo-d", new Date(d).getMonth() !== m && "out", sameDay(d, Date.now()) && "today")}>
-            <button type="button" className="kal-mo-n" onClick={() => onDay(d)} data-tip="Tag zeigen">
-              {new Date(d).getDate()}
-            </button>
-            {evs.slice(0, 3).map((e) => (
-              <button key={e.id} type="button" className={cx("kal-mo-e", e.allDay && "all", sel?.id === e.id && "on")} style={{ "--c": color(e) } as React.CSSProperties} onClick={() => onSel(e)} title={e.title}>
-                {!e.allDay && <span className="rd-mono">{hm(span(e).s)}</span>}
-                <span className="rd-tr">{e.title}</span>
-              </button>
-            ))}
-            {evs.length > 3 && (
-              <button type="button" className="kal-mo-more" onClick={() => onDay(d)}>
-                und {evs.length - 3} weitere
-              </button>
+    </select>
+  );
+}
+function ProjectOptions({ area, label, only }: { area: string; label: string; only?: string[] }) {
+  const list = useProjects(area)?.projects ?? [];
+  const items = list.filter((p) => !only || only.includes(`${area}/${p.id}`)).filter((p) => !p.closed || only?.includes(`${area}/${p.id}`));
+  if (!items.length) return null;
+  return (
+    <optgroup label={label}>
+      {items.map((p) => (
+        <option key={p.id} value={`${area}/${p.id}`}>
+          {p.name}
+        </option>
+      ))}
+    </optgroup>
+  );
+}
+
+// ---- inspector ----
+function PanelHead({ title, badge, children }: { title: ReactNode; badge?: ReactNode; children?: ReactNode }) {
+  return (
+    <div className="cal-ph">
+      <span>{title}</span>
+      {badge}
+      {children}
+    </div>
+  );
+}
+const Field = ({ label, children }: { label: string; children: ReactNode }) => (
+  <label className="cal-f">
+    <span>{label}</span>
+    {children}
+  </label>
+);
+
+function Detail({ id, ctx }: { id?: string; ctx: Ctx }) {
+  const s = useCalendar();
+  useMinute();
+  const now = Date.now();
+  const close = (
+    <IconButton
+      icon="x"
+      label={t("close")}
+      onClick={() => {
+        setDraft(null);
+        ctx.select();
+      }}
+    />
+  );
+  if (id === NEW) {
+    return (
+      <div className="cal-detail" data-event-inspector="new">
+        <PanelHead title={t("newEvent")}>{close}</PanelHead>
+        <div className="cal-dbody">{s.draft ? <EventForm draft={s.draft} ctx={ctx} /> : <div className="cal-empty">{t("loading")}</div>}</div>
+      </div>
+    );
+  }
+  if (id?.startsWith(RT)) {
+    return (
+      <div className="cal-detail">
+        <PanelHead title={t("routineTitle")}>{close}</PanelHead>
+        <div className="cal-dbody">
+          <RoutineInspector id={id} ctx={ctx} />
+        </div>
+      </div>
+    );
+  }
+  let ev: L.CalEvent | undefined, isNext = false;
+  if (id) {
+    ev = s.events.find((e) => e.key === id.slice(EV.length));
+    if (!ev)
+      return (
+        <div className="cal-detail">
+          <PanelHead title={t("eventTitle")}>{close}</PanelHead>
+          <div className="cal-empty">{s.loaded && !s.loading ? t("gone") : t("loading")}</div>
+        </div>
+      );
+  } else {
+    isNext = true;
+    const upcoming = visibleEvents(s).filter((e) => e.end > now && !e.id.startsWith("tmp-")).sort((a, b) => a.start - b.start);
+    ev = upcoming.find((e) => !e.allDay) ?? upcoming[0];
+    if (!ev)
+      return (
+        <div className="cal-detail">
+          <PanelHead title={t("nextEvent")} />
+          <div className="cal-empty">{s.loaded ? t("noNext") : t("loading")}</div>
+        </div>
+      );
+  }
+  return <EventDetail key={ev.key} ev={ev} isNext={isNext} ctx={ctx} close={close} />;
+}
+
+function whenShort(e: L.CalEvent, now: number): string {
+  if (e.allDay || !L.sameDay(e.start, e.end - 1)) return whenText(e);
+  const word = L.sameDay(e.start, now) ? t("dayToday") : L.sameDay(e.start, now + 86_400_000) ? t("dayTomorrow") : `${weekdayShort(e.start)}, ${dateShort(e.start)}`;
+  return `${word}, ${timeText(e.start)}–${timeText(e.end)}`;
+}
+function untilBadge(e: L.CalEvent, now: number): string | null {
+  if (e.allDay) return null;
+  if (e.start <= now && now < e.end) return t("nowRunning");
+  const mins = Math.ceil((e.start - now) / 60_000);
+  if (mins <= 0) return null;
+  if (mins < 60) return t("inMin", { n: mins });
+  if (mins < 24 * 60) return t("inHour", { n: Math.round(mins / 60) });
+  return null;
+}
+const RESP: Record<string, string> = { accepted: t("respAccepted"), declined: t("respDeclined"), tentative: t("respTentative"), needsAction: t("respNeedsAction") };
+
+/** "Mit Jeff besprechen": a new session in the event's Bereich (and project) that starts with the event. */
+async function discuss(ctx: Ctx, label: string, text: string, area: string | null, project: string | null) {
+  try {
+    const r = await startSession({ title: label, titleSource: "derived", area, project: project?.split("/")[1] ?? null, prompt: text });
+    ctx.onSession?.(r.id);
+  } catch (e) {
+    toast(String((e as Error)?.message ?? e));
+  }
+}
+
+function EventDetail({ ev, isNext, ctx, close }: { ev: L.CalEvent; isNext: boolean; ctx: Ctx; close: ReactNode }) {
+  const s = useCalendar();
+  const [editing, setEditing] = useState(false);
+  const now = Date.now();
+  const cal = calOf(s, ev.calendarId);
+  const temp = ev.id.startsWith("tmp-");
+  const badge = untilBadge(ev, now);
+  const title = ev.title || t("noTitle");
+  const area = ctx.looks.find((a) => a.id === ev.area);
+  const guests = ev.attendees;
+  const ask = () =>
+    void discuss(ctx, title, t("askEvent", { title, when: whenText(ev), where: ev.location ? ` · ${ev.location}` : "", guests: guests.length ? ` · ${guests.map((a) => a.name ?? a.email).join(", ")}` : "" }), ev.area, ev.project);
+  const ro = !ev.canEdit && ev.readOnlyReason;
+  return (
+    <div className="cal-detail" {...(isNext ? { "data-cal-next": ev.key } : { "data-event-inspector": ev.key })}>
+      <PanelHead title={isNext ? t("nextEvent") : t("eventTitle")} badge={badge ? <em className="cal-badge">{badge}</em> : null}>
+        {ev.canEdit && !temp && <IconButton icon="edit" label={t("edit")} on={editing} onClick={() => setEditing((v) => !v)} data-cal-edit />}
+        {!isNext && close}
+      </PanelHead>
+      <div className="cal-dbody">
+        {temp ? (
+          <div className="cal-empty">{t("creating")}</div>
+        ) : editing ? (
+          <EventForm key={ev.key} ev={ev} ctx={ctx} onDone={() => setEditing(false)} />
+        ) : (
+          <div className="cal-info">
+            <div className="cal-ihead">
+              <div className="cal-iico">
+                <Icon name={ev.meetLink ? "meet" : "cal"} size={18} />
+              </div>
+              <div>
+                <h2>{title}</h2>
+                <span>{whenShort(ev, now)}</span>
+              </div>
+            </div>
+            {ro && <div className="cal-conflict neutral">{t(ro === "calendar" ? "roCalendar" : ro === "type" ? "roType" : "roGuest")}</div>}
+            <div className="cal-irows">
+              {ev.meetLink && (
+                <Row icon="link">
+                  <a href={ev.meetLink} target="_blank" rel="noreferrer" className="cal-mono">
+                    {ev.meetLink.replace(/^https?:\/\//, "")}
+                  </a>
+                </Row>
+              )}
+              <Row icon="cal">
+                <span className="cal-calname">
+                  <i className="cal-sq" style={{ "--cc": ctx.color(ev) } as React.CSSProperties} />
+                  {area?.name ?? cal?.name ?? ev.calendarId} · {ev.jeff ? t("focusBlock") : ev.recurring ? t("series") : t("noRepeat")}
+                  {ev.status === "tentative" ? ` · ${t("tentative")}` : ""}
+                </span>
+              </Row>
+              {ev.location && (
+                <Row icon="pin">
+                  <span>{ev.location}</span>
+                </Row>
+              )}
+              {ev.description && (
+                <Row icon="doc">
+                  <span className="cal-desc">{plain(ev.description)}</span>
+                </Row>
+              )}
+              {ev.area && <ProjectRow ev={ev} />}
+            </div>
+            {guests.length > 0 && (
+              <div className="cal-att" data-cal-attendees>
+                <b>{t("attendees", { count: guests.length })}</b>
+                {guests.slice(0, 20).map((a) => {
+                  const name = a.name ?? a.email;
+                  return (
+                    <div key={a.email} title={a.email}>
+                      <i>{name.slice(0, 1).toUpperCase()}</i>
+                      <span>
+                        {name}
+                        {a.self ? ` (${t("you")})` : ""}
+                      </span>
+                      <em className={cx(a.response === "declined" && "no")}>{a.organizer ? t("organizer") : (RESP[a.response ?? ""] ?? "")}</em>
+                    </div>
+                  );
+                })}
+                {guests.length > 20 && <span className="cal-muted">+{guests.length - 20}</span>}
+              </div>
             )}
           </div>
-        );
-      })}
+        )}
+      </div>
+      {!editing && !temp && (
+        <div className="cal-dfoot">
+          {ev.canEdit && (
+            <Button onClick={() => setEditing(true)} data-cal-move>
+              {t("moveBtn")}
+            </Button>
+          )}
+          <Button icon="talk" onClick={ask} data-cal-ask>
+            {t("ask")}
+          </Button>
+          {ev.meetLink ? (
+            <Button variant="primary" icon="meet" onClick={() => window.open(ev.meetLink!, "_blank", "noreferrer")}>
+              {t("join")}
+            </Button>
+          ) : (
+            ev.htmlLink && (
+              <Button icon="ext" onClick={() => window.open(ev.htmlLink!, "_blank", "noreferrer")}>
+                {t("openInGoogle")}
+              </Button>
+            )
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+const Row = ({ icon, children }: { icon: IconName; children: ReactNode }) => (
+  <div>
+    <Icon name={icon} size={15} />
+    {children}
+  </div>
+);
+const plain = (d: string) => (/<[a-z][\s\S]*>/i.test(d) ? (new DOMParser().parseFromString(d.replace(/<br\s*\/?>/gi, "\n"), "text/html").body.textContent ?? "") : d).trim();
+
+/** The project this event (or its series) belongs to: the projects of the event's Bereich. */
+function ProjectRow({ ev }: { ev: L.CalEvent }) {
+  const area = ev.area!;
+  const list = useProjects(area)?.projects ?? [];
+  const pid = ev.project?.startsWith(`${area}/`) ? ev.project : null;
+  return (
+    <div>
+      <Icon name="folder" size={15} />
+      <select className="cal-pick" value={pid ?? ""} onChange={(e) => void setEventProject(ev, e.target.value || null)} aria-label={t("fProject")} data-cal-project>
+        <option value="">{t("noProject")}</option>
+        {list
+          .filter((p) => !p.closed || `${area}/${p.id}` === pid)
+          .map((p) => (
+            <option key={p.id} value={`${area}/${p.id}`}>
+              {p.name}
+            </option>
+          ))}
+        {ev.project && !pid && (
+          <option value={ev.project}>{ev.project.split("/")[1]}</option>
+        )}
+      </select>
     </div>
   );
 }
 
-/** Timed events still to come (from now), soonest first, at most five: the agenda's "Als Nächstes". */
-const upcoming = (list: CalEvent[]) =>
-  list
-    .filter((e) => !e.allDay && span(e).s > Date.now())
-    .sort((a, b) => span(a).s - span(b).s)
-    .slice(0, 5);
+function EventForm({ ev, draft, ctx, onDone }: { ev?: L.CalEvent; draft?: { start: number; end: number; allDay?: boolean; calendarId?: string }; ctx: Ctx; onDone?: () => void }) {
+  const s = useCalendar();
+  const writable = writableCalendars(s.calendars);
+  const mk = (): L.FormState =>
+    ev ? L.formFromEvent(ev) : L.formFromEvent({ title: "", allDay: !!draft?.allDay, start: draft!.start, end: draft!.end, location: null, description: null, meetLink: null, recurrence: null, calendarId: draft?.calendarId ?? writable[0]?.id ?? "" });
+  const [base, setBase] = useState(ev);
+  const [form, setForm] = useState<L.FormState>(mk);
+  const [ack, setAck] = useState<string>();
+  const [saving, setSaving] = useState(false);
+  const [err, setErr] = useState<string>();
+  const set = (p: Partial<L.FormState>) => (setForm((f) => ({ ...f, ...p })), setErr(undefined));
 
-function Agenda({ day, list, soon, loading, onSel, color }: { day: number; list: CalEvent[]; soon: CalEvent[]; loading: boolean; onSel: (e: CalEvent) => void; color: (e: CalEvent) => string }) {
-  const isToday = sameDay(day, Date.now());
-  const evs = eventsOn(list, day).sort((a, b) => Number(b.allDay) - Number(a.allDay) || span(a).s - span(b).s);
-  // Today with nothing left (all-day markers like "Zuhause" don't count): the next appointments instead.
-  const left = evs.some((e) => !e.allDay && span(e).e > Date.now());
-  const next = isToday && !left ? upcoming(soon).filter((e) => !sameDay(span(e).s, day)) : [];
-  const later = !isToday ? list.find((e) => !e.allDay && span(e).s > Date.now()) : undefined;
-  const tag = (t: number) => (sameDay(t, addDays(Date.now(), 1)) ? "Morgen" : de(t, { weekday: "short" }).replace(".", ""));
-  const row = (e: CalEvent, when: string) => (
-    <button key={e.id} type="button" className="rd-sc-row" onClick={() => onSel(e)} title={`${e.title} · ${whenOf(e)}`}>
-      <i className="kal-dot" style={{ background: color(e) }} />
-      <span className="rd-mono rd-sc-t kal-when">{when}</span>
-      <span className="rd-tr rd-sp">{e.title}</span>
-    </button>
-  );
+  // A new slot swept on the grid while the form is open moves the new event; an edit never gets this.
+  useEffect(() => {
+    if (ev || !draft) return;
+    const times = L.formFromEvent({ ...form, allDay: !!draft.allDay, start: draft.start, end: draft.end, meetLink: null, recurrence: null } as never);
+    setForm((f) => ({ ...f, allDay: times.allDay, startDate: times.startDate, startTime: times.startTime, endDate: times.endDate, endTime: times.endTime }));
+  }, [draft?.start, draft?.end]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const patch = ev && base ? L.inputFromForm(form, base) : null;
+  const dirty = ev ? !L.isEmpty(patch) : form.title.trim() !== "";
+  const liveEtag = ev?.etag, baseEtag = ack ?? base?.etag;
+  const googleMoved = !!ev && !!base && liveEtag !== baseEtag;
+  // Not edited yet: take Google's version quietly. Edited: never overwrite, ask.
+  useEffect(() => {
+    if (ev && base && googleMoved && !dirty) (setBase(ev), setForm(L.formFromEvent(ev)));
+  }, [liveEtag]); // eslint-disable-line react-hooks/exhaustive-deps
+  const conflict = googleMoved && dirty;
+
+  const save = async () => {
+    const input = ev && base ? L.inputFromForm(form, base) : L.inputFromForm(form);
+    if (!input) return setErr(L.timesFromForm(form) ? t("errTitle") : t("errTime"));
+    if (ev && L.isEmpty(input)) return;
+    setSaving(true);
+    if (!ev) {
+      const created = await createEvent(form.calendarId, input);
+      setSaving(false);
+      if (created) (setDraft(null), ctx.select(EV + created.key));
+      return;
+    }
+    const res = await updateEvent(ev, input, { baseEtag });
+    setSaving(false);
+    if (res.outcome === "ok" && res.event) (setBase(res.event), setAck(undefined), setForm(L.formFromEvent(res.event)), onDone?.());
+    if (res.outcome === "gone") ctx.select();
+  };
+  const remove = () => {
+    if (!ev) return;
+    ctx.select();
+    void deleteEvent(ev);
+  };
+  const cal = calOf(s, form.calendarId);
+
   return (
-    <section className="rd-sc">
-      <div className="rd-sc-h static">
-        <Icon name="cal" size={13} />
-        <span className="rd-sp">{isToday ? "Heute" : de(day, { weekday: "long", day: "numeric", month: "long" })}</span>
-        {evs.length > 0 && <span className="rd-mono">{evs.length}</span>}
-      </div>
-      {loading && <p className="rd-sc-e">Lädt …</p>}
-      {!loading && !evs.length && <p className="rd-sc-e">Keine Termine{isToday ? " mehr heute" : ""}.</p>}
-      {!loading && evs.length > 0 && isToday && !left && <p className="rd-sc-e">Nichts mehr heute.</p>}
-      <div className="rd-col">{evs.map((e) => row(e, e.allDay ? "ganztägig" : hm(span(e).s)))}</div>
-      {next.length > 0 && (
-        <>
-          <span className="rd-lbl kal-next">Als Nächstes</span>
-          <div className="rd-col">{next.map((e) => row(e, `${tag(span(e).s)} ${hm(span(e).s)}`))}</div>
-        </>
+    <div className="cal-form" data-event-form={ev ? "edit" : "new"}>
+      {conflict && ev && (
+        <div data-cal-conflict className="cal-conflict">
+          <b>{t("conflictTitle")}</b>
+          <span>{t("conflictText")}</span>
+          <span className="cal-row">
+            <Button size="sm" onClick={() => (setBase(ev), setAck(undefined), setForm(L.formFromEvent(ev)))}>
+              {t("conflictTake")}
+            </Button>
+            <Button size="sm" onClick={() => setAck(liveEtag)}>
+              {t("conflictKeep")}
+            </Button>
+          </span>
+        </div>
       )}
-      {later && !sameDay(span(later).s, day) && (
-        <p className="rd-sc-e">
-          Als Nächstes: {later.title}, {de(span(later).s, { weekday: "short" }).replace(".", "")} {hm(span(later).s)}
-        </p>
-      )}
-    </section>
+      <form onSubmit={(e) => (e.preventDefault(), void save())}>
+        <Field label={t("fTitle")}>
+          <input className="cal-in" data-f="title" autoFocus={!ev} value={form.title} onChange={(e) => set({ title: e.target.value })} placeholder={t("fTitlePh")} />
+        </Field>
+        <label className="cal-check">
+          <input type="checkbox" data-f="allDay" checked={form.allDay} onChange={(e) => set({ allDay: e.target.checked })} />
+          {t("fAllDay")}
+        </label>
+        <div className="cal-dt">
+          <Field label={t("fStart")}>
+            <input className="cal-in" data-f="startDate" type="date" value={form.startDate} onChange={(e) => set({ startDate: e.target.value, ...(form.endDate < e.target.value ? { endDate: e.target.value } : {}) })} />
+          </Field>
+          {!form.allDay && (
+            <Field label={t("fTime")}>
+              <input className="cal-in" data-f="startTime" type="time" step={900} value={form.startTime} onChange={(e) => set({ startTime: e.target.value })} />
+            </Field>
+          )}
+          <Field label={t("fEnd")}>
+            <input className="cal-in" data-f="endDate" type="date" value={form.endDate} min={form.startDate} onChange={(e) => set({ endDate: e.target.value })} />
+          </Field>
+          {!form.allDay && (
+            <Field label={t("fTime")}>
+              <input className="cal-in" data-f="endTime" type="time" step={900} value={form.endTime} onChange={(e) => set({ endTime: e.target.value })} />
+            </Field>
+          )}
+        </div>
+        {!ev && writable.length > 1 && (
+          <Field label={t("fCalendar")}>
+            <select className="cal-in" data-f="calendar" value={form.calendarId} onChange={(e) => set({ calendarId: e.target.value })}>
+              {writable.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name}
+                </option>
+              ))}
+            </select>
+          </Field>
+        )}
+        <Field label={t("fLocation")}>
+          <input className="cal-in" data-f="location" value={form.location} onChange={(e) => set({ location: e.target.value })} />
+        </Field>
+        <div className="cal-meet">
+          <label className="cal-check">
+            <input type="checkbox" data-f="meet" checked={form.meet} disabled={!!ev?.meetLink} onChange={(e) => set({ meet: e.target.checked })} />
+            {ev?.meetLink ? t("fMeetHas") : t("fMeetAdd")}
+          </label>
+          {ev?.meetLink && (
+            <a href={ev.meetLink} target="_blank" rel="noreferrer" className="cal-lnk">
+              <Icon name="meet" size={13} />
+              {t("fMeetJoin")}
+            </a>
+          )}
+        </div>
+        <Field label={t("fRepeat")}>
+          <select className="cal-in" data-f="repeat" value={form.recurrence} disabled={!!ev?.recurringEventId || form.recurrence === "custom"} onChange={(e) => set({ recurrence: e.target.value as L.RecurrencePreset })}>
+            <option value="none">{t("recNone")}</option>
+            <option value="daily">{t("recDaily")}</option>
+            <option value="weekly">{t("recWeekly")}</option>
+            <option value="monthly">{t("recMonthly")}</option>
+            <option value="yearly">{t("recYearly")}</option>
+            {form.recurrence === "custom" && <option value="custom">{t("recCustom")}</option>}
+          </select>
+          {ev?.recurringEventId && <small className="cal-muted">{t("fInstance")}</small>}
+        </Field>
+        {ev && L.guestsOf(ev).length > 0 && (
+          <Field label={t("fGuests")}>
+            <span className="cal-muted">
+              {L.guestsOf(ev)
+                .map((a) => a.name ?? a.email)
+                .join(", ")}
+              . {t("fGuestsNote")}
+            </span>
+          </Field>
+        )}
+        <Field label={t("fDescription")}>
+          <textarea className="cal-in" data-f="description" rows={4} value={form.description} onChange={(e) => set({ description: e.target.value })} />
+        </Field>
+        {err && <small className="cal-bad">{err}</small>}
+        <div className="cal-row end">
+          <Button type="submit" variant="primary" data-save disabled={saving || (!!ev && !dirty) || (!ev && !form.title.trim())}>
+            {saving ? t("saving") : ev ? t("save") : t("create")}
+          </Button>
+          {ev ? (
+            <Button onClick={() => (setForm(L.formFromEvent(base ?? ev)), setAck(undefined), onDone?.())}>{dirty ? t("revert") : t("cancel")}</Button>
+          ) : (
+            <Button onClick={() => (setDraft(null), ctx.select())}>{t("cancel")}</Button>
+          )}
+          {ev && (
+            <Button icon="trash" className="cal-del" data-delete onClick={remove}>
+              {t("delete")}
+            </Button>
+          )}
+        </div>
+        {cal && !ev && <small className="cal-muted">{t("createNote", { name: cal.name })}</small>}
+      </form>
+    </div>
   );
 }
 
-const STATUS: Record<string, string> = { accepted: "zugesagt", declined: "abgesagt", tentative: "vielleicht", needsAction: "offen" };
+// ---- routine inspector: the switch pauses or resumes the Hermes cron job ----
+const STATE: Record<RoutineJob["state"], string> = { ok: t("stateOk"), paused: t("statePaused"), failing: t("stateFailing"), waiting: t("stateWaiting"), done: t("stateDone") };
 
-function Inspector({ e, color, looks, onClose }: { e: CalEvent; color: string; looks: AreaLook[]; onClose: () => void }) {
-  const area = looks.find((a) => a.id === e.area);
-  const desc = e.desc ? (/<[a-z][\s\S]*>/i.test(e.desc) ? new DOMParser().parseFromString(e.desc.replace(/<br\s*\/?>/gi, "\n"), "text/html").body.textContent ?? "" : e.desc) : "";
+function RoutineInspector({ id, ctx }: { id: string; ctx: Ctx }) {
+  const s = useCalendar();
+  const key = id.slice(RT.length);
+  const j = s.jobs.find((x) => x.key === key);
+  const next = s.routines.filter((r) => r.routineKey === key && r.kind === "next").sort((a, b) => a.at - b.at).slice(0, 4);
+  if (!j) return <div className="cal-empty">{s.loaded ? t("routineGone") : t("loading")}</div>;
+  const state = STATE[j.state];
+  const busy = s.busy.includes(`routine:${j.key}`);
+  const rows: [string, ReactNode][] = [
+    [t("rWhen"), j.scheduleDisplay || "–"],
+    ...(j.schedule?.kind === "cron" ? [[t("rCron"), <code key="c">{j.schedule.expr}</code>] as [string, ReactNode]] : []),
+    [t("rNext"), j.enabled && j.nextRun ? relDay(Date.parse(j.nextRun)) : !j.enabled ? t("rPaused") : "–"],
+    [t("rLast"), j.lastRun ? `${relDay(Date.parse(j.lastRun))}${j.lastStatus ? ` · ${j.lastStatus === "ok" || j.lastStatus === "silent" ? t("rOk") : t("rFailed")}` : ""}` : t("rNever")],
+    [t("rSource"), j.kind === "script" ? t("rScript") : t("rAgent")],
+    [t("rProfile"), j.profile],
+  ];
   return (
-    <section className="rd-sc kal-i">
-      <div className="kal-i-h">
-        <i className="kal-dot" style={{ background: color, marginTop: 7 }} />
-        <h2 className="rd-h2 rd-sp">{e.title}</h2>
-        <IconButton icon="x" label="Schließen (Esc)" onClick={onClose} />
+    <div className="cal-ro" data-routine-inspector={j.key}>
+      <div className="cal-rhead">
+        <h2>{j.name}</h2>
+        <span>
+          <em className={cx("cal-state", j.state)}>{state}</em>
+          {j.failures > 1 && <em className="cal-state failing">{t("streak", { n: j.failures })}</em>}
+        </span>
       </div>
-      <p className="kal-i-w">{whenOf(e)}</p>
-      {area && <p className="rd-sc-e">{area.name}</p>}
-      <div className="kal-i-acts">
-        {e.link && (
-          <Button variant="blue" size="sm" icon="meet" onClick={() => window.open(e.link!, "_blank", "noreferrer")}>
-            Beitreten
-          </Button>
-        )}
-        {e.html && (
-          <Button size="sm" icon="ext" onClick={() => window.open(e.html!, "_blank", "noreferrer")}>
-            In Google öffnen
-          </Button>
-        )}
+      <button type="button" role="switch" aria-checked={j.enabled} disabled={busy} className="cal-switch" onClick={() => void toggleRoutine(j, !j.enabled)} aria-label={t(j.enabled ? "routineOff" : "routineOn", { name: j.name })} data-cal-routine-switch>
+        <span className={cx("rd-sw", j.enabled && "on")} />
+        <span>{j.enabled ? t("routineIsOn") : t("routineIsOff")}</span>
+      </button>
+      {j.lastError && <div className="cal-conflict bad">{j.lastError}</div>}
+      <b className="cal-sec">{t("rSchedule")}</b>
+      <dl>
+        {rows.map(([k, v]) => (
+          <div key={k}>
+            <dt>{k}</dt>
+            <dd>{v}</dd>
+          </div>
+        ))}
+      </dl>
+      {next.length > 0 && (
+        <>
+          <b className="cal-sec">{t("rUpcoming")}</b>
+          <ul className="cal-next">
+            {next.map((r) => (
+              <li key={r.key}>
+                <Icon name="clock" size={12} />
+                {stampText(r.at)}
+                {r.status === "paused" ? ` · ${t("rPaused")}` : ""}
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+      <p className="cal-muted">{t("rNote")}</p>
+      <div className="cal-row">
+        <Button icon="talk" onClick={() => void discuss(ctx, j.name, t("askRoutine", { name: j.name, profile: j.profile, schedule: j.scheduleDisplay, state }), null, null)}>
+          {t("ask")}
+        </Button>
       </div>
-      {e.where && (
-        <p className="kal-i-row">
-          <Icon name="pin" size={13} />
-          <span>{e.where}</span>
-        </p>
-      )}
-      {e.attendees.length > 0 && (
-        <div className="kal-i-sec">
-          <span className="rd-lbl">Teilnehmer · {e.attendees.length}</span>
-          {e.attendees.slice(0, 12).map((a) => (
-            <p key={a.email} className="kal-i-row" title={a.email}>
-              <span className="rd-tr rd-sp">{a.name || a.email}{a.self ? " (du)" : ""}</span>
-              <span className={cx("rd-sc-t", a.status === "declined" && "kal-no")}>{STATUS[a.status] ?? ""}</span>
-            </p>
-          ))}
-          {e.attendees.length > 12 && <p className="rd-sc-e">und {e.attendees.length - 12} weitere</p>}
-        </div>
-      )}
-      {e.organizer && !e.attendees.length && <p className="rd-sc-e">Von {e.organizer}</p>}
-      {desc.trim() && (
-        <div className="kal-i-sec kal-i-desc">
-          <Md text={desc.trim()} />
-        </div>
-      )}
-    </section>
+    </div>
   );
 }

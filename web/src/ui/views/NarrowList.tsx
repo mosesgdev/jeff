@@ -14,6 +14,7 @@ import { kindOf, ownKind, rank, wordOf, type HomeKind } from "../../lib/homeStat
 import { activeOf, btwTitle } from "../../lib/sessionOrder.ts";
 import type { Session } from "../../lib/sessions.ts";
 import { Spinner } from "../ui.tsx";
+import { ServerTag } from "./ServerBadge.tsx";
 import { Clip } from "../Clip.tsx";
 
 /** `color`: a Bereich group's colour (Jeff's page), a dot before its name; project groups have none. */
@@ -70,6 +71,7 @@ export function NarrowList({ groups, all, open, onOpen, onMenu, tip }: { groups:
         <button type="button" className="nl-main" aria-current={s.id === open || undefined} onClick={() => onOpen(s.id)} onContextMenu={(e) => onMenu(e, s)} title={tip(t.title, activeOf(s))}>
           {t.btw && <span className="rd-btw-tag">btw</span>}
           <Clip className="nl-t" text={t.title} />
+          <ServerTag s={s} />
         </button>
         {extra}
         <Mark kind={kind} />

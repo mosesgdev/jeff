@@ -44,6 +44,14 @@ In the Simulator the app reaches mini1 through the MacBook's tunnel (`http://127
   (Ohne Projekt, Neues Projekt, shown once the Bereich has a vault folder). Meetings open read only (summary,
   promises); documents open in Quick Look. Lists reload on reconnect, back in front and on `projects.changed`.
   Debug-only screenshot switches: `JeffOpenArea`, `JeffOpenProject`, `JeffOpenClosed`, `JeffMockClosed <id>`, `JeffSteerDemo 1` (a draft on the first Eingang card, this device only), `JeffLiveDemo <listen-high|listen-low|speak|think|connect|mute|error>` (the GPT Live fullscreen with a made-up level).
+- Kalender (calendar button in the head, full screen; `Views/Kalender.swift`, `Core/KalenderModel.swift`): Tag, Woche
+  (Monday to Friday, the weekend when something is on it) and Liste, Jeff's suggestions (Annehmen / Ablehnen). A tap on
+  free time makes a new event there, a tap on an event opens it (Bearbeiten, Mit Jeff besprechen, Projekt, Beitreten,
+  Löschen with 6 s Rückgängig), a long press lifts it to drag it (15-minute steps, another day in the week). Writes go
+  through `server/calendar` like on the Mac: etag checked, read back, no invitations, an event with guests asks first.
+  Planen (the split button): the open work as chips (a tap puts it into the next free stretch), the free stretches of
+  the working day dashed (a tap picks what goes in), focus blocks as solid cards (long press moves them, a tap opens
+  Block löschen / Zur Session). Debug switch `JeffOpenCalendar` opens it at start.
 - Buzz: communities, channels, messages (read only for now).
 - Mail: threads that need Alex, reading a thread (read only for now).
 - GPT Live (waveform button in the Jeff composer): a spoken call with Jeff, like the web app on a phone.
@@ -51,6 +59,29 @@ In the Simulator the app reaches mini1 through the MacBook's tunnel (`http://127
   every delegation to Jeff's chat session and says his answer; `Views/LiveCall.swift` is the fullscreen
   view (the voice glow: VoiceGlowKit by Jakub Antalik, MIT, vendored in `Packages/VoiceGlowKit` without its mic meter and fed from WebRTC's audio levels; see `THIRD_PARTY_NOTICES.md`; states, transcript, Stumm, Auflegen). WebRTC comes from the
   Swift package `stasel/WebRTC`. The call goes on with the screen locked or another app in front (background mode `audio`).
+  Outside the app the call shows as a Live Activity (`Core/LiveActivityController.swift`, widget extension
+  `JeffLiveActivity/`, shared types in `Shared/`): Dynamic Island compact/minimal/expanded and the lock screen, with the
+  running time, the state, a still glow point in the voice glow's colours (three level steps, at most one update a second:
+  Live Activities allow no Metal or frame loop) and Stumm/Auflegen as LiveActivityIntents that act on GPTLive.
+  Screenshots: `docs/screenshots/ios-live-activity-*.png`.
+
+- Apple Watch (`JeffWatch/`, embedded in the iPhone app, watchOS 26+; complication `JeffWatchWidget/`): Braucht
+  dich, Entscheiden (Freigeben / Ablehnen with the approval's whole text, options, dictated answer) and Jeff fragen
+  (record → iPhone → `POST /api/voice/transcribe` → Jeff's chat session; the answer, read aloud on request; after
+  45 s the notice takes over). **The watch never talks to the server:** every request goes over WatchConnectivity to
+  the iPhone (`Shared/Watch/WatchLink.swift`, `Core/WatchBridge.swift`), which takes only a fixed list of typed
+  requests and makes the matching `/api/*` call, also in the background or launched by the watch (device cookie
+  first). No Tailscale, no device token and no WebSocket/WebRTC on the watch (TN3135). Sending is once only: a request
+  id per tap and state, the iPhone checks the session is still in the state the watch showed, a timeout is
+  "unklar" and never retried. The full approval text is the session's `approval` field
+  (`server/sessions/approval.ts`); without it the watch offers no Freigeben. The complication's bit (something
+  waits?) goes to the watch only when it changes (`transferCurrentComplicationUserInfo`; pushes carry
+  `content-available` so the iPhone can tell it while in the background); watch app and widget share it through the
+  keychain group `$(AppIdentifierPrefix)dev.mosesgdev.jeff.watch` (no App Group). Notices: the watch registers the
+  same categories (JEFF_REPLY, JEFF_APPROVAL), so mirrored notices keep their actions; an action taken there runs on
+  the iPhone. The watch never registers for push itself (no double notices). Figure frames:
+  `node scripts/jeff-watch-frames.ts`. Debug-only screenshot switch on the watch: `JeffWatchDemo <list0|list1|list3|away|approve|approve-bottom|approve-missing|question|waiting|ask-listen|ask-think|ask-answer|ask-later|ask-error|faces>`
+  (made-up data, no iPhone needed). Unit tests: `JeffTests/WatchTests.swift`.
 
 Next: session transcripts (T3 events stream, Hermes history), T3 approvals, Buzz composer and mail replies
 (sent at once, no hold), pairing + Tailscale, push.
@@ -83,3 +114,9 @@ TestFlight only; nothing goes to App Store review without the owner. Team, app i
   with the API key) → import the PEM into a temporary keychain (plus Apple WWDR G3) and put it in the search
   list → `xcodebuild -exportArchive` with manual signing (cert + profile above) →
   `xcrun altool --upload-app` (key temporarily in `~/.appstoreconnect/private_keys/`) → remove keychain and keys.
+- Since build 68 the app embeds the widget extension `dev.mosesgdev.jeff.LiveActivity` (Live Activity). The export
+  needs its App Store profile as well (`provisioningProfiles` gets both bundle ids); bundle id and profile are registered.
+- Since build 70 the app also embeds the watch app `dev.mosesgdev.jeff.watchkitapp` and its complication
+  `dev.mosesgdev.jeff.watchkitapp.face`. The export needs one App Store profile per bundle id; the upload
+  script takes each extra bundle with `--extension <bundle id>` (repeatable):
+  `testflight-upload --project ios/Jeff.xcodeproj --scheme Jeff --bundle dev.mosesgdev.jeff --app-id <id> --extension dev.mosesgdev.jeff.LiveActivity --extension dev.mosesgdev.jeff.watchkitapp --extension dev.mosesgdev.jeff.watchkitapp.face`.

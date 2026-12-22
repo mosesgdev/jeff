@@ -67,6 +67,10 @@ body.rd-on {
   /* floating surfaces (rail pills, composer, side cards): see-through over a background */
   --float: color-mix(in srgb, var(--raise) 86%, transparent);
   --float-shadow: var(--ring), 0 1px 2px rgba(0, 0, 0, 0.04), 0 10px 30px rgba(0, 0, 0, 0.08);
+  /* a card beside its neighbour with nothing but the ground between them (the open session beside its list): in
+     dark a visible 11% edge, else the card dissolves into the ground; and a field lying straight on the ground */
+  --sheet-shadow: var(--ring), 0 1px 2px rgba(0, 0, 0, 0.04), 0 10px 30px rgba(0, 0, 0, 0.08);
+  --ground-field-ring: 0 0 0 1px rgba(0, 0, 0, 0.08), 0 1px 2px rgba(0, 0, 0, 0.04);
 
   /* type */
   --f-ui: "Inter Variable", Inter, -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif;
@@ -177,6 +181,8 @@ body.rd-on.rd-dark {
   --lift-shadow: var(--ring), 0 2px 4px rgba(0, 0, 0, 0.3), 0 24px 60px rgba(0, 0, 0, 0.5);
   --float: color-mix(in srgb, var(--raise) 88%, transparent);
   --float-shadow: var(--ring), 0 10px 30px rgba(0, 0, 0, 0.35);
+  --sheet-shadow: 0 0 0 1px rgba(255, 255, 255, 0.11), 0 10px 30px rgba(0, 0, 0, 0.45);
+  --ground-field-ring: 0 0 0 1px rgba(255, 255, 255, 0.11);
   color-scheme: dark;
 }
 .rd .rd-dark {

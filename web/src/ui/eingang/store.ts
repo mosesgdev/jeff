@@ -4,11 +4,13 @@
 // is only a fast first paint until the server's copy has loaded.
 // Sending is off in this version: a send is held 8 s (undo), then recorded as "not sent" (see commit()).
 import { decideProposal } from "../../lib/ops.ts";
+import { waApi } from "../../lib/whatsapp.ts";
 import { useSyncExternalStore } from "react";
 import { answerSession, reopenSession, sessionNow } from "../../lib/sessions.ts";
 import { onLive } from "../../lib/live.ts";
 import { get, post } from "../../lib/api.ts";
 import { clock, toastText, type Done, type DoneKind, type Item } from "./model.ts";
+import { settleDone } from "../../lib/eingangDone.ts";
 
 export interface Work {
   session: string | null;
@@ -43,7 +45,7 @@ export interface Fx {
 }
 export interface ItemState {
   done?: Done;
-  /** When it was done (ms); done items fall away two days after this. */
+  /** When it was done (ms). Erledigt lists it for two days; then the mark shrinks to a tombstone (lib/eingangDone.ts). */
   doneAt?: number;
   /** Hidden until (ms). */
   later?: number;
@@ -96,13 +98,10 @@ const load = (): State => {
       /* stays until the next save */
     }
   }
-  // Done items older than two days and expired "later" marks fall away.
-  const cutoff = Date.now() - 2 * 86_400_000;
-  for (const [k, v] of Object.entries(items)) {
-    if (v.later && v.later < Date.now()) delete v.later;
-    if (v.done && (v.doneAt ?? Date.now()) < cutoff && !v.work) delete items[k];
-  }
-  return { items, toast: null };
+  // Expired "later" marks fall away; done items older than two days shrink to a tombstone, never go
+  // (lib/eingangDone.ts: without the mark the source's same item would count as open again).
+  for (const v of Object.values(items)) if (v.later && v.later < Date.now()) delete v.later;
+  return { items: settleDone(items, Date.now()).items, toast: null };
 };
 let state: State = load();
 const subs = new Set<() => void>();
@@ -160,13 +159,8 @@ const sync = (first: boolean) =>
     }
     const local = state.items;
     for (const id of Object.keys(local)) if (!(id in r.items)) dirty.add(id);
-    const items = { ...local, ...r.items };
-    const cutoff = Date.now() - 2 * 86_400_000;
-    for (const [k, v] of Object.entries(items))
-      if (v.done && (v.doneAt ?? Date.now()) < cutoff && !v.work) {
-        delete items[k];
-        dirty.add(k);
-      }
+    const { items, changed } = settleDone({ ...local, ...r.items }, Date.now());
+    for (const k of changed) dirty.add(k);
     state = { ...state, items };
     loaded = true;
     emit();
@@ -280,6 +274,17 @@ export function commit() {
         patch(it.id, { done: undefined });
         info(`Hat nicht geklappt: ${e?.message ?? e}`);
       });
+  }
+  if (kind === "act" && it.body.k === "decision" && it.body.answer === "wa-send" && it.body.outbox) {
+    const opt = it.body.options[stOf(it.id).opt ?? -1];
+    if (opt?.value === "send" || opt?.value === "drop")
+      waApi.decide(it.body.outbox, opt.value === "send").then(
+        () => opt.value === "send" && info(`Gesendet an ${it.where ?? "WhatsApp"}.`),
+        (e) => {
+          patch(it.id, { done: undefined });
+          info(`Nicht gesendet: ${e?.message ?? e}`, 8000);
+        },
+      );
   }
   // Putting a session's answer away only clears the card (Alex, 07.12.): the session stays open in its
   // Bereich until he closes it there. A newer answer comes back as a new card.

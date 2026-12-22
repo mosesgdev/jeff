@@ -2390,3 +2390,94 @@ body.rd-on.rd-dark .rd-pop {
 .rd .rd-menu:has(> .rd-mi > svg) > .rd-mi:not(:has(> svg)) {
   padding-left: calc(var(--s2) + 14px + 8px);
 }
+
+/* ---------- Status motion (after Diri; DESIGN.md §7 "Status-Bewegung") ---------- */
+/* Freigabe-Atem: what waits for Alex (braucht dich, Freigabe, Frage) breathes, 5.2 s a breath, its mark only, never
+   the word. Opacity alone (the compositor draws it, the page does no work), and only while the row waits. */
+@keyframes rd-breathe {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.55;
+  }
+}
+.rd .rd-stl.need > svg,
+.rd .rd-stl.need > .rd-dot,
+.rd .rd-rmark.need > .rd-dot,
+.rd .rd-rdot.b,
+.rd .jh-s.need > i {
+  animation: rd-breathe 5.2s cubic-bezier(0.37, 0, 0.63, 1) infinite;
+}
+/* Status-Zeichen (ui.tsx Arrive): the ring's nine dots gather into the middle (0.26 s), the result swells in from
+   0.22 s (0.30 s): 0.52 s, once. The wrapper keeps the mark's own box, so nothing around it moves. */
+.rd .rd-arrive {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  animation: rd-arrive-hold 0.52s linear;
+}
+.rd .rd-arrive-m {
+  display: inline-flex;
+  animation: rd-arrive-in 0.3s var(--ease) 0.22s backwards;
+}
+.rd .rd-arrive-d {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.rd .rd-arrive-d > span {
+  position: absolute;
+  left: calc(50% - 1px);
+  top: calc(50% - 1px);
+  width: 2px;
+  height: 2px;
+  border-radius: 50%;
+  background: currentColor;
+  opacity: 0;
+  animation: rd-arrive-dot 0.26s var(--ease) backwards;
+}
+@keyframes rd-arrive-hold {
+  to {
+    opacity: 1;
+  }
+}
+@keyframes rd-arrive-dot {
+  from {
+    opacity: 1;
+    transform: translate(var(--dx), var(--dy));
+  }
+  to {
+    opacity: 0;
+    transform: translate(0, 0) scale(0.5);
+  }
+}
+@keyframes rd-arrive-in {
+  from {
+    opacity: 0;
+    transform: scale(0.25);
+    filter: blur(4px);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+    filter: blur(0);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .rd .rd-stl.need > svg,
+  .rd .rd-stl.need > .rd-dot,
+  .rd .rd-rmark.need > .rd-dot,
+  .rd .rd-rdot.b,
+  .rd .jh-s.need > i,
+  .rd .rd-arrive,
+  .rd .rd-arrive-m {
+    animation: none;
+  }
+  .rd .rd-arrive-d {
+    display: none;
+  }
+}

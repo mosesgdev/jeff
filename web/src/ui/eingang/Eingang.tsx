@@ -153,11 +153,12 @@ export function Eingang(p: EingangProps) {
 
   // A card that goes away fades first (150 ms), then the next one takes its place.
   const [gone, setGone] = useState<string | null>(null);
-  const doAct = (it: Item, kind: "act" | "done" | "later") => {
+  const doAct = (it: Item, kind: "act" | "done" | "later", pick?: number) => {
     if (st(it.id).done) return;
+    if (pick != null) patch(it.id, { opt: pick });
     if (kind === "act" && it.opens) return p.onOpen(it);
     if (it.body.k === "decision") {
-      const opt = st(it.id).opt ?? null;
+      const opt = pick ?? st(it.id).opt ?? null;
       if (kind === "act" && opt == null) return;
       if (kind === "done" && opt != null) kind = "act";
     }
@@ -435,6 +436,19 @@ export function Eingang(p: EingangProps) {
               {icons}
             </footer>
           );
+          // A WhatsApp send an agent prepared: Senden (held 8 s, Rückgängig) or Verwerfen, nothing else sends it.
+          if (x.body.k === "decision" && x.body.answer === "wa-send")
+            return (
+              <footer className="rd-card-f">
+                <Button size="sm" variant="primary" onClick={() => doAct(x, "act", 0)}>
+                  Senden
+                </Button>
+                <Button size="sm" onClick={() => doAct(x, "act", 1)}>
+                  Verwerfen
+                </Button>
+                {icons}
+              </footer>
+            );
           // A Buzz message or a mail: Antworten first (opens it with the reply composer focused), then the original.
           if (!x.session && replyTarget(x))
             return (

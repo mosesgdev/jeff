@@ -8,6 +8,7 @@ import { post, type JeffConfig } from "../lib/api.ts";
 import { useContextMenu } from "./ContextMenu.tsx";
 import type { AreaLook } from "./areas.ts";
 import type { View } from "./nav.ts";
+import { useSideAction } from "./sideButton.ts";
 import { Face, Icon, JeffAvatar, Kbd, Logo, ME_PICTURE, Menu, MenuItem, Spinner, Swatch, useDismiss, type JeffMode } from "./ui.tsx";
 
 const RAIL_KEY = "jeff.rail";
@@ -85,6 +86,9 @@ export function Rail(p: RailProps) {
       /* not remembered */
     }
   };
+  // The one sidebar button (sideButton.ts): it brings a folded list or the hidden session back, else opens/closes the rail.
+  const side = useSideAction();
+  const tgl = side ? side.label : c ? "Leiste öffnen" : "Leiste schließen";
   const [umenu, setUmenu] = useState(false);
   const ctx = useContextMenu();
   const um = useRef<HTMLDivElement>(null);
@@ -101,10 +105,11 @@ export function Rail(p: RailProps) {
     <nav className={"rd-rail" + (c ? " c" : "")} aria-label="Navigation">
       <div className="rd-rpill rd-rnav">
       <div className="rd-rtg">
-        <button type="button" className="rd-ri" onClick={toggle} data-tip={c ? "Leiste öffnen" : "Leiste schließen"} aria-label={c ? "Leiste öffnen" : "Leiste schließen"}>
+        <button type="button" className="rd-ri" onClick={side ? side.run : toggle} data-tip={tgl} aria-label={tgl}>
           <Icon name="rail" size={18} />
         </button>
       </div>
+      <Item c={c} on={on("heute")} onClick={() => go("heute")} icon={<Icon name="calck" />} label="Heute" />
       <button type="button" className="rd-jhead" onClick={() => go("jeff")} aria-label={`${p.ws.agent.name}, ⌘J`} aria-current={on("jeff") ? "page" : undefined} data-tip={c ? `${p.ws.agent.name} · ⌘J` : undefined}>
         <JeffAvatar k="rail" size={c ? 44 : 76} mode={p.jeffMode} badge />
         {!c && (

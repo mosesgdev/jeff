@@ -18,6 +18,9 @@ enum Server {
 
 struct APIError: LocalizedError {
   let message: String
+  /// The request may have reached the server (a timeout, a dropped connection): a write must not be repeated by
+  /// itself (the watch says so instead, Core/WatchBridge.swift).
+  var unclear = false
   var errorDescription: String? { message }
 }
 
@@ -68,7 +71,7 @@ enum API {
   static func raw(_ r: URLRequest) async throws -> Data {
     let data: Data, res: URLResponse
     do { (data, res) = try await session.data(for: r) } catch {
-      throw APIError(message: "Jeff ist gerade nicht erreichbar.")
+      throw APIError(message: "Jeff ist gerade nicht erreichbar.", unclear: API.unclear(error))
     }
     let code = (res as? HTTPURLResponse)?.statusCode ?? 0
     guard (200..<300).contains(code) else {
@@ -78,6 +81,13 @@ enum API {
       throw APIError(message: msg ?? "Fehler \(code)")
     }
     return data
+  }
+
+  /// Whether a failed request may still have reached the server: it timed out or the connection dropped after it
+  /// went out. A host that cannot be reached or a refused connection never got it.
+  static func unclear(_ e: Error) -> Bool {
+    guard let u = e as? URLError else { return false }
+    return [.timedOut, .networkConnectionLost, .badServerResponse].contains(u.code)
   }
 
   /// A query value.

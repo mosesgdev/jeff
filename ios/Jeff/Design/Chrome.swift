@@ -261,6 +261,8 @@ struct ChatHeader<Trailing: View>: View {
   var avatarRound = true
   /// The session's state as quiet text after the subtitle (StatusLabel quiet).
   var status: AnyView? = nil
+  /// The session these belong to: its running servers show as badges under the pill (ServerBadges).
+  var session: Session? = nil
   @ViewBuilder var trailing: Trailing
 
   var body: some View {
@@ -282,6 +284,7 @@ struct ChatHeader<Trailing: View>: View {
           }
         }
         pill
+        if let session, !session.servers.isEmpty { ServerBadges(session: session).padding(.top, 12) }
       }
       .padding(.horizontal, 72)
     }

@@ -3,7 +3,7 @@
 // server/wab.ts and web/src/wab.ts rely on; then the Baileys message mapping and ingestion without a socket.
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { after, before, describe, test } from "node:test";
@@ -16,15 +16,17 @@ const GROUP = "120363000000000001@g.us";
 
 let proc;
 let data;
+let sendDir;
 let base;
 let token;
 let logs = "";
 
 before(async () => {
   data = mkdtempSync(join(tmpdir(), "jeff-wa-test-"));
+  sendDir = mkdtempSync(join(tmpdir(), "jeff-wa-send-"));
   proc = spawn(process.execPath, ["index.ts", "--fake"], {
     cwd: here,
-    env: { ...process.env, WA_DATA: data, WA_PORT: "0", WA_HOST: "127.0.0.1" },
+    env: { ...process.env, WA_DATA: data, WA_PORT: "0", WA_HOST: "127.0.0.1", WA_SEND_DIRS: sendDir },
     stdio: ["ignore", "pipe", "pipe"],
   });
   base = await new Promise((resolve, reject) => {
@@ -48,6 +50,7 @@ after(async () => {
     await exited;
   }
   if (data) rmSync(data, { recursive: true, force: true });
+  if (sendDir) rmSync(sendDir, { recursive: true, force: true });
 });
 
 async function api(path, { method = "GET", body, headers = {}, auth = true, raw } = {}) {
@@ -358,6 +361,51 @@ describe("actions", () => {
     // spent: sending it again is refused
     assert.equal((await post("/send", { id: ANNA, text: "", media: { mimetype: "video/mp4", file: up.json.file } })).status, 404);
     assert.equal((await post("/send", { id: ANNA, text: "", media: { mimetype: "video/mp4", file: "../etc/passwd" } })).status, 400);
+  });
+
+  test("/send by path: a .bat under WA_SEND_DIRS goes as a document with its own name and the caption", async () => {
+    const bat = join(sendDir, "canngo", "CannGo-Update.bat");
+    mkdirSync(dirname(bat), { recursive: true });
+    writeFileSync(bat, "@echo off\r\necho update\r\n");
+    const info = await get(`/file-info?path=${encodeURIComponent(bat)}`);
+    assert.equal(info.status, 200);
+    assert.equal(info.json.name, "CannGo-Update.bat");
+    assert.equal(info.json.mimetype, "application/octet-stream");
+    assert.equal(info.json.kind, "document");
+    assert.equal(info.json.size, statSync(bat).size);
+
+    const ev = await openEvents();
+    const from = ev.mark();
+    const r = await post("/send", { id: BEN, text: "Hier das Update", media: { path: bat } });
+    assert.equal(r.status, 200);
+    const m = await msgIn(BEN, r.json.id);
+    assert.equal(m.type, "document");
+    assert.equal(m.hasMedia, true);
+    assert.equal(m.filename, "CannGo-Update.bat");
+    assert.equal(m.body, "Hier das Update");
+    await ev.waitFor((e) => e.type === "ack" && e.id === r.json.id && e.ack >= 2, from);
+    ev.close();
+    assert.ok(existsSync(bat), "a file sent by path stays where it is");
+
+    // a picture by path goes as a picture; a given name wins
+    const png = join(sendDir, "bild.png");
+    writeFileSync(png, Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==", "base64"));
+    const p = await post("/send", { id: BEN, text: "", media: { path: png, filename: "Baustelle.png" } });
+    assert.equal(p.status, 200);
+    assert.deepEqual([(await msgIn(BEN, p.json.id)).type, (await msgIn(BEN, p.json.id)).filename], ["image", "Baustelle.png"]);
+  });
+
+  test("/send by path refuses anything outside WA_SEND_DIRS, symlinks out of it, relative paths and folders", async () => {
+    const outside = join(data, "token");
+    assert.equal((await post("/send", { id: BEN, text: "x", media: { path: outside } })).status, 403);
+    assert.equal((await get(`/file-info?path=${encodeURIComponent(outside)}`)).status, 403);
+    const link = join(sendDir, "token-link");
+    symlinkSync(outside, link);
+    assert.equal((await post("/send", { id: BEN, text: "x", media: { path: link } })).status, 403);
+    assert.equal((await post("/send", { id: BEN, text: "x", media: { path: `${sendDir}/../${data.split("/").pop()}/token` } })).status, 403);
+    assert.equal((await post("/send", { id: BEN, text: "x", media: { path: "canngo/CannGo-Update.bat" } })).status, 400);
+    assert.equal((await post("/send", { id: BEN, text: "x", media: { path: join(sendDir, "canngo") } })).status, 400);
+    assert.equal((await post("/send", { id: BEN, text: "x", media: { path: join(sendDir, "nope.bat") } })).status, 404);
   });
 
   test("/send inline base64 picture", async () => {

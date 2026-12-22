@@ -126,19 +126,31 @@ final class Chat {
     let end = Date.now.addingTimeInterval(15 * 60)
     while Date.now < end {
       try await Task.sleep(for: .milliseconds(800))
-      guard let s = store.sessions.first(where: { $0.id == id }), (s.stateAt ?? s.updatedAt) >= t0 - 1500 else { continue }
-      switch s.state {
-      case .failed: throw APIError(message: s.preview ?? "Die Session ist hängen geblieben.")
-      case .waiting:
-        let opts = s.ask?.options.map(\.label) ?? []
-        return "Jeff fragt: \(s.ask?.question ?? s.preview ?? "eine Rückfrage")" + (opts.isEmpty ? "" : " (Optionen: \(opts.joined(separator: ", ")))")
-      case .replied, .done:
+      guard let s = store.sessions.first(where: { $0.id == id }) else { continue }
+      switch Chat.turn(s, since: t0) {
+      case .pending: continue
+      case .failed(let m): throw APIError(message: m)
+      case .asks(let q): return q
+      case .answered:
         await reload()
         let full = try? await Chat.messages(id)?.last(where: { $0.role == .jeff })?.text
         return full ?? s.preview ?? "Jeff hat geantwortet."
-      default: continue
       }
     }
     throw APIError(message: "Jeff braucht zu lange.")
+  }
+
+  /// Where Jeff's turn stands after Alex spoke at `since` (ms): GPT Live and "Jeff fragen" on the watch.
+  enum Turn: Equatable { case pending, failed(String), asks(String), answered }
+  nonisolated static func turn(_ s: Session, since: Double) -> Turn {
+    guard (s.stateAt ?? s.updatedAt) >= since - 1500 else { return .pending }
+    switch s.state {
+    case .failed: return .failed(s.preview ?? "Die Session ist hängen geblieben.")
+    case .waiting:
+      let opts = s.ask?.options.map(\.label) ?? []
+      return .asks("Jeff fragt: \(s.ask?.question ?? s.preview ?? "eine Rückfrage")" + (opts.isEmpty ? "" : " (Optionen: \(opts.joined(separator: ", ")))"))
+    case .replied, .done: return .answered
+    default: return .pending
+    }
   }
 }

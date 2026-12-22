@@ -26,6 +26,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { createAnnotate } = require("./annotate.cjs");
 const { setupOnePassword, setActiveTab, watchTab, onePasswordReady, openOnePassword } = require("./onepassword.cjs");
+const { attachContextMenu } = require("./contextmenu.cjs");
 
 const PARTITION = "persist:jeff-browser";
 const UA = `Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${process.versions.chrome} Safari/537.36`;
@@ -109,7 +110,7 @@ function setupSession() {
 }
 
 function makeView(t) {
-  const view = new WebContentsView({ webPreferences: { partition: PARTITION, sandbox: true, contextIsolation: true, nodeIntegration: false } });
+  const view = new WebContentsView({ webPreferences: { partition: PARTITION, sandbox: true, contextIsolation: true, nodeIntegration: false, spellcheck: true } });
   view.setBackgroundColor("#ffffff");
   const wc = view.webContents;
   wc.setUserAgent(UA);
@@ -133,10 +134,15 @@ function makeView(t) {
     if (EXTERNAL.test(url)) return shell.openExternal(url), { action: "deny" };
     if (GOOGLE_SIGNIN.test(url)) return googleHandover(url), { action: "deny" };
     if (disposition === "new-window" || /width|height|popup/i.test(features ?? ""))
-      return { action: "allow", overrideBrowserWindowOptions: { width: 520, height: 680, webPreferences: { partition: PARTITION, sandbox: true, contextIsolation: true } } };
+      return { action: "allow", overrideBrowserWindowOptions: { width: 520, height: 680, webPreferences: { partition: PARTITION, sandbox: true, contextIsolation: true, spellcheck: true } } };
     open(url, { after: t.id, background: disposition === "background-tab" });
     return { action: "deny" };
   });
+  // The native right-click menu (contextmenu.cjs), in the tab and in the popups it may open (OAuth windows).
+  // "Link in neuem Tab öffnen" and the Google search open a Jeff tab beside this one.
+  const openTab = (url) => open(url, { after: t.id });
+  attachContextMenu(wc, { kind: "tab", window: () => win, openTab });
+  wc.on("did-create-window", (w) => attachContextMenu(w.webContents, { kind: "tab", window: () => w, openTab }));
   wc.on("will-navigate", (e, url) => {
     if (EXTERNAL.test(url)) return e.preventDefault(), shell.openExternal(url);
     if (GOOGLE_SIGNIN.test(url)) return e.preventDefault(), googleHandover(url);
@@ -155,6 +161,23 @@ function makeView(t) {
     if (input.type !== "keyDown" || !input.control || input.meta || input.alt || input.shift) return;
     const n = (String(input.code ?? "").match(/^Digit([1-4])$/) ?? String(input.key).match(/^([1-4])$/))?.[1];
     if (n) e.preventDefault(), toPage("shell:key", "device:" + DEVICE_MENU[Number(n) - 1][0]);
+  });
+  // Right-click at a phone or tablet size: the mouse acts as touch there (touchMouse), and Chromium's touch emulation
+  // turns a right press into a context menu at the page's corner (the menu then misses the link or field under the
+  // pointer). The press goes in again as a real mouse press, with touch off for that moment.
+  let rightAgain = false;
+  wc.on("before-mouse-event", (e, m) => {
+    if (rightAgain || m.button !== "right" || m.type !== "mouseDown" || !touchOn(t)) return;
+    e.preventDefault();
+    rightAgain = true;
+    cdp(wc, "Emulation.setEmitTouchEventsForMouse", { enabled: false })
+      .then(() => {
+        if (wc.isDestroyed()) return;
+        wc.sendInputEvent({ ...m, type: "mouseDown" });
+        wc.sendInputEvent({ ...m, type: "mouseUp" });
+      })
+      .catch(() => {})
+      .finally(() => ((rightAgain = false), void touchMouse(t)));
   });
   wc.on("render-process-gone", () => ((t.title = "Abgestürzt, neu laden"), changed()));
   win.contentView.addChildView(view);
@@ -209,11 +232,11 @@ function checkDevice(id, d) {
 
 const cdp = (wc, method, params) => wc.debugger.sendCommand(method, params);
 /** Mouse becomes touch on a phone or tablet, except while annotate mode is on (it needs hover). */
+const touchOn = (t) => !!(t.device && DEVICES[t.device.name]?.touch) && !annotate?.on(t.id) && !!t.view?.webContents.debugger.isAttached();
 const touchMouse = (t) => {
-  const d = t.device && DEVICES[t.device.name];
   const wc = t.view?.webContents;
   if (!wc || wc.isDestroyed() || !wc.debugger.isAttached()) return Promise.resolve();
-  return cdp(wc, "Emulation.setEmitTouchEventsForMouse", { enabled: !!d?.touch && !annotate?.on(t.id), configuration: "mobile" }).catch(() => {});
+  return cdp(wc, "Emulation.setEmitTouchEventsForMouse", { enabled: touchOn(t), configuration: "mobile" }).catch(() => {});
 };
 
 /** Puts the tab into that device size (or back to normal). Serialised per tab: the pane may resend quickly. */

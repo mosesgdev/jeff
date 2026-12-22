@@ -18,14 +18,16 @@ import { ATTACHMENT_ONLY, HermesHarness, oneLine } from "./hermes.ts";
 import { T3Harness } from "./t3.ts";
 import { secretAnswer, vaultCopy } from "../../agent/http.ts";
 import type { SessionAct } from "../../agent/types.ts";
-import { workerLabel, workersByParent, type Worker } from "./workers.ts";
+import { classify, killWorker, workerLabel, workersByParent, type Worker } from "./workers.ts";
 import { profileHome } from "../hermes/runtime.ts";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { cleanLine } from "./preview.ts";
+import { scopeApproval } from "./approval.ts";
 import { storedMessages, storedRaw } from "../hermes/rest.ts";
 import { gatewayClient } from "../hermes/client.ts";
-import { notesOf, withNotes } from "../hermes/commands.ts";
+import { addNote, notesOf, withNotes } from "../hermes/commands.ts";
+import type { OriginInfo, OriginTurn } from "../../web/src/lib/voiceOrigin.ts";
 import { openerFor } from "../hermes/openers.ts";
 import { isSlash } from "../../web/src/lib/slash.ts";
 import { stripNote } from "../hermes/note.ts";
@@ -119,12 +121,20 @@ function update(harness: string, native: string, patch: Partial<SessionRecord> &
   const now = Date.now();
   // Alex opens a closed session again by writing to it or with "Wieder öffnen" (both clear closedAt).
   if (rest.state && rest.state !== "done" && s.closedAt && !("closedAt" in rest)) rest.closedAt = undefined;
-  // While its background workers run, a session that answered still counts as running.
-  if (rest.state === "replied" && (running.get(native)?.length ?? 0) > 0) (rest.state = "running"), (rest.heldByWorkers = true);
-  if (rest.state && rest.state !== before) rest.stateAt = now;
+  // While its batch workers run, a session that answered still counts as running (a server never: workers.ts classify).
+  if (rest.state === "replied" && busyWorkers(native) > 0) (rest.state = "running"), (rest.heldByWorkers = true);
+  // Workers taking the session up (replied → running) or letting it go (→ replied) without a new answer: the
+  // answer Alex read stays read (its stateAt moves along with the state).
+  const holdFlip = !lastAnswer && ((rest.heldByWorkers === true && before === "replied" && rest.state === "running") || (!!s.heldByWorkers && rest.heldByWorkers === false && before === "running" && rest.state === "replied"));
+  // stateAt only grows, so two answers in the same millisecond are still two.
+  const next = Math.max(now, (s.stateAt ?? 0) + 1);
+  if (rest.state && rest.state !== before) rest.stateAt = next;
   // A new answer in the same state (Jeff answered again) is new for the Eingang too.
-  else if (lastAnswer && !samePreview(cleanLine(oneLine(lastAnswer)), s.preview)) rest.stateAt = now;
+  else if (lastAnswer && !samePreview(cleanLine(oneLine(lastAnswer)), s.preview)) rest.stateAt = next;
+  if (holdFlip && rest.stateAt && s.readStateAt != null && s.readStateAt === s.stateAt) rest.readStateAt = rest.stateAt;
   if (typeof rest.preview === "string") rest.preview = cleanLine(rest.preview);
+  // The full approval text holds only while that approval waits (approval.ts).
+  scopeApproval(rest);
   // An answer that ends with a question and lettered options becomes a choice card (Eingang, session page).
   if (lastAnswer && !rest.ask) rest.ask = choicesIn(lastAnswer);
   else if (rest.state === "running") rest.ask = null;
@@ -387,6 +397,8 @@ export function reconcilePatch(s: SessionRecord, last: { role: "user" | "assista
 
 /* ---------- Background workers ---------- */
 let running = new Map<string, Worker[]>();
+/** The batch workers running for a session: the only ones that keep it "läuft" (servers don't, workers.ts). */
+const busyWorkers = (native: string) => (running.get(native) ?? []).filter((w) => !w.server).length;
 const hermesHomes = () => {
   const homes = new Set([join(homedir(), ".hermes")]);
   for (const x of Object.values(file.value.sessions)) {
@@ -400,20 +412,26 @@ const hermesHomes = () => {
   }
   return [...homes];
 };
-/** Every few seconds: which sessions have workers running. A change shows at once everywhere; a session
- *  that answered counts as running while they run and is answered again when the last one ends. */
-export function pollWorkers(found = workersByParent(hermesHomes())) {
+/** Every few seconds: which sessions have workers running. A change shows at once everywhere. A session that
+ *  answered counts as running while a batch worker runs and is answered again when the last one ends; a server
+ *  it left behind only shows as a badge (workers.ts classify has the rule). */
+export function pollWorkers(found = classify(workersByParent(hermesHomes()))) {
   running = found;
   for (const s of Object.values(file.value.sessions)) {
-    if (!s.harness.startsWith("hermes") || (s.closedAt && s.state === "done")) continue;
-    const ws = (running.get(s.native) ?? []).map((w) => ({ id: w.id, label: workerLabel(w.command), startedAt: w.startedAt }));
+    if (!s.harness.startsWith("hermes")) continue;
+    // A closed session is polled too, never for its state: a worker that died after it closed would otherwise
+    // stay on its record (and `heldByWorkers` with it) for good. Its live servers still show with their stop.
+    const closed = !!s.closedAt && s.state === "done";
+    if (closed && !s.workers?.length && !s.heldByWorkers && !running.get(s.native)?.length) continue;
+    const ws = (running.get(s.native) ?? []).map((w) => ({ id: w.id, label: workerLabel(w.command), startedAt: w.startedAt, ...(w.server ? { server: true, ...(w.port ? { port: w.port } : {}) } : {}) }));
+    const busy = ws.some((w) => !("server" in w));
     const before = JSON.stringify(s.workers ?? []);
     const patch: Partial<SessionRecord> = {};
     if (JSON.stringify(ws) !== before) patch.workers = ws;
-    if (ws.length && s.state === "replied") (patch.state = "running"), (patch.heldByWorkers = true);
-    if (!ws.length && s.heldByWorkers) {
+    if (busy && s.state === "replied") (patch.state = "running"), (patch.heldByWorkers = true);
+    if (!busy && s.heldByWorkers) {
       patch.heldByWorkers = false;
-      if (s.state === "running") patch.state = "replied";
+      if (s.state === "running" && !closed) patch.state = "replied";
     }
     if (Object.keys(patch).length) update(s.harness, s.native, patch);
   }
@@ -591,6 +609,52 @@ export function markVoice(id: string) {
   return file.value.sessions[id];
 }
 
+/* ---------- Voice from a session ----------
+ * A GPT-Live call Alex starts while a session is open gets that session's compact context (server/voice, the
+ * builder in web/src/lib/voiceOrigin.ts). The call's own session stays independent: `voiceFrom` only links it to
+ * where it started (shown under that session's Unter-Sessions), and when the call ends that session gets a quiet
+ * note (Hermes) with the call's last word. Nothing is sent to the origin's agent. */
+export async function originInfo(id: string): Promise<OriginInfo | null> {
+  const s = file.value.sessions[id];
+  const h = s && harnesses.get(s.harness);
+  if (!s || !h) return null;
+  const t3 = h instanceof T3Harness;
+  let turns: OriginTurn[] = [];
+  try {
+    const read = (h as Partial<HermesHarness>).messages;
+    const got = t3 ? await withTimeout(h.turns(s.native), 8_000) : read ? await withTimeout(read.call(h, s.native, s.profile), 8_000) : [];
+    turns = (got ?? []).filter((m) => m.role === "user" || m.role === "assistant").map((m) => ({ role: m.role, text: m.role === "user" ? userTurn(m.text).text : m.text }));
+  } catch (e) {
+    console.warn(`[voice] origin ${id}: ${(e as Error).message}`);
+  }
+  // Nothing readable (an older T3 agent, the harness away): its last answer from the registry.
+  const last = (s as { lastAnswer?: string }).lastAnswer ?? s.answer ?? s.preview;
+  if (!turns.length && last) turns = [{ role: "assistant", text: last }];
+  const area = s.area ? (config().areas.find((a) => a.id === s.area)?.label ?? s.area) : null;
+  const kind = s.state === "waiting" ? (h.waitingFor?.(s.native) ?? (s.ask ? "question" : null)) : null;
+  const waiting = s.state !== "waiting" ? null : { kind: kind === "approval" ? ("approval" as const) : ("question" as const), text: s.ask?.question ?? s.preview ?? "eine Rückfrage", options: s.ask?.options.map((o) => o.label) ?? [] };
+  return { id: s.id, title: s.title, area, project: projectOf(s.area, s.project)?.name ?? s.project ?? null, harness: t3 ? "T3 Code" : "Hermes", state: s.state, waiting, note: s.note ?? null, turns };
+}
+const withTimeout = <T,>(p: Promise<T>, ms: number) => Promise.race([p, new Promise<T>((_, no) => setTimeout(() => no(new Error("zu langsam")), ms).unref?.())]);
+
+/** The call ended: its origin hears of it once, as a quiet note in its transcript (Hermes; never sent to the agent). */
+const voiceNoted = new Set<string>();
+export async function voiceEnded(id: string) {
+  const v = file.value.sessions[id];
+  const o = v?.voiceFrom ? file.value.sessions[v.voiceFrom] : undefined;
+  if (!v || !o || voiceNoted.has(id)) return { ok: false };
+  voiceNoted.add(id);
+  const h = harnesses.get(o.harness);
+  const word = oneLine(v.preview ?? "", 300);
+  const read = (h as Partial<HermesHarness> | undefined)?.messages;
+  if (o.harness === "hermes" && h && read) {
+    const turns = (await read.call(h, o.native, o.profile).catch(() => [])).filter((m) => m.role === "user").length;
+    addNote(o.native, { text: `Sprachgespräch dazu: „${v.title}“${word ? ` · ${word}` : ""}`, cmd: "Voice", turns });
+  }
+  publish({ t: "session.changed", session: o });
+  return { ok: true };
+}
+
 /** "Als Gespräch speichern": true shows the session as a conversation in Meetings, false never, null by voice. */
 export function setConversation(id: string, on: boolean | null) {
   const { s } = byId(id);
@@ -603,6 +667,7 @@ export async function startSession(req: StartRequest & { harness?: string; scrat
   req = { ...req, titleSource: titleSourceOf(req.title, req.prompt, req.titleSource) };
   if (req.area && !config().areas.some((a) => a.id === req.area)) throw new HttpError(400, `unknown Bereich ${req.area}`);
   if (req.parent && !file.value.sessions[req.parent]) throw new HttpError(404, "unknown parent session");
+  if (req.voiceFrom && !file.value.sessions[req.voiceFrom]) req = { ...req, voiceFrom: null };
   // A child works in its parent's project unless it names its own.
   if (req.parent && req.project === undefined) req = { ...req, project: file.value.sessions[req.parent].project ?? null };
   if (req.project && !projectOf(req.area, req.project)) throw new HttpError(400, "Dieses Projekt gibt es in dem Bereich nicht.");
@@ -612,7 +677,7 @@ export async function startSession(req: StartRequest & { harness?: string; scrat
   const now = Date.now();
   // A pure command as the first message (/usage) started no turn: the session waits for Alex, its answer is a note.
   const idle = !!slash && slash.kind !== "send";
-  file.update((v) => (v.sessions[id] = { id, harness: harness.id, native, area: req.area, title: req.title, titleSource: req.titleSource, state: idle ? "replied" : "running", ...(idle && slash.kind === "note" ? { preview: oneLine(slash.text, 160) } : {}), stateAt: now, item: req.item ?? null, buzz: null, profile, parent: req.parent ?? null, project: req.project ?? null, meeting: req.meeting ?? null, createdAt: now, updatedAt: now }));
+  file.update((v) => (v.sessions[id] = { id, harness: harness.id, native, area: req.area, title: req.title, titleSource: req.titleSource, state: idle ? "replied" : "running", ...(idle && slash.kind === "note" ? { preview: oneLine(slash.text, 160) } : {}), stateAt: now, item: req.item ?? null, buzz: null, profile, parent: req.parent ?? null, project: req.project ?? null, meeting: req.meeting ?? null, ...(req.voiceFrom ? { voiceFrom: req.voiceFrom } : {}), createdAt: now, updatedAt: now }));
   publish({ t: "session.changed", session: file.value.sessions[id] });
   // A placeholder title (the prompt's first words): Hermes names its own sessions (server/sessions/hermes.ts);
   // any other harness gets a short one from Hermes' title model, once.
@@ -741,6 +806,31 @@ export function markSeen(id: string) {
   return file.value.sessions[s.id];
 }
 
+/** Alex read the answer shown with `stateAt` (its end in view for 2 s, window in front). Taken only while that is
+ *  still the current answer: one that came in meanwhile is never read by it. */
+export function markRead(id: string, stateAt: number) {
+  const { s } = byId(id);
+  if (s.stateAt === stateAt && s.readStateAt !== stateAt) update(s.harness, s.native, { readStateAt: stateAt });
+  return file.value.sessions[s.id];
+}
+
+/** "Als ungelesen markieren": the answer is unread and the session "neu" again. */
+export function markUnread(id: string) {
+  const { s } = byId(id);
+  update(s.harness, s.native, { readStateAt: undefined, seenAt: undefined });
+  return file.value.sessions[s.id];
+}
+
+/** Alex wrote to the session (a message or an answer): what was there counts as read at once. `turn`: it starts a
+ *  turn, so the session runs from now, with a new stateAt even while workers already hold it as running, so the
+ *  next answer is new even when its words are the same. */
+export function alexWrote(id: string, turn: boolean) {
+  const s = file.value.sessions[id];
+  if (!s) return;
+  const at = s.stateAt ?? s.updatedAt;
+  update(s.harness, s.native, turn ? { readStateAt: at, state: "running", stateAt: Math.max(Date.now(), at + 1) } : { readStateAt: at });
+}
+
 /** Stops the running turn. */
 export async function stopSession(id: string) {
   const { s, h } = byId(id);
@@ -775,6 +865,23 @@ export function sessionRoutes() {
     if (!h.workerOutput) throw new HttpError(400, "Nur Hermes-Sessions haben Worker.");
     return h.workerOutput(s.native, req.params.proc);
   });
+  /** Stops a background worker (the "Server läuft" badge's stop button): Hermes' own kill first, then the
+   *  process tree directly (the server runs beside Hermes), then the lists update at once. */
+  route("POST", "/api/sessions/:id/workers/:proc/stop", async (req) => {
+    const { s, h } = byId(req.params.id);
+    const w = (running.get(s.native) ?? []).find((x) => x.id === req.params.proc);
+    if (!w) throw new HttpError(404, "Dieser Worker läuft nicht mehr.");
+    await h.stopWorker?.(s.native, w.id).catch(() => {});
+    killWorker(w.pid);
+    setTimeout(() => {
+      try {
+        pollWorkers();
+      } catch {
+        /* next poll */
+      }
+    }, 500).unref?.();
+    return { ok: true };
+  });
   route("GET", "/api/sessions", () => ({ sessions: sessionList(), harnesses: [...harnesses.values()].map((h) => ({ id: h.id, online: h.online() })) }));
 
   route("POST", "/api/sessions/start", async (req) => {
@@ -785,7 +892,7 @@ export function sessionRoutes() {
     const harness = files.length ? "hermes" : b.harness;
     // Typed in a composer: a slash command is run, not sent as text (Hermes only; T3 has no commands).
     const slash = !files.length && (!harness || harness === "hermes") && isSlash(prompt.trim());
-    const started = await startSession({ area: b.area ?? null, title: need(b.title, "title"), prompt, files, slash, item: b.item ?? null, titleSource: b.titleSource, harness, scratch: b.scratch === true && !b.area, thread: threadOf(b.thread), project: typeof b.project === "string" && b.project ? b.project : null, meeting: typeof b.meeting === "string" && /^[\w-]{1,80}$/.test(b.meeting) ? b.meeting : null });
+    const started = await startSession({ area: b.area ?? null, title: need(b.title, "title"), prompt, files, slash, item: b.item ?? null, titleSource: b.titleSource, harness, scratch: b.scratch === true && !b.area, thread: threadOf(b.thread), project: typeof b.project === "string" && b.project ? b.project : null, meeting: typeof b.meeting === "string" && /^[\w-]{1,80}$/.test(b.meeting) ? b.meeting : null, voiceFrom: typeof b.voiceFrom === "string" && b.voiceFrom ? b.voiceFrom : null });
     // Spoken (GPT Live, dictation): the phone says so here; the page marks it through /api/sessions/voice.
     return b.voice === true ? (markVoice(started.id) ?? started) : started;
   });
@@ -806,11 +913,11 @@ export function sessionRoutes() {
     const command = (h as Harness).command?.bind(h);
     if (!files.length && command && isSlash(text.trim())) {
       const r = await command(s.native, text, s.area);
-      if (r.kind === "send") update(s.harness, s.native, { state: "running" });
+      alexWrote(s.id, r.kind === "send");
       return { ok: true, slash: r.kind === "send" ? { kind: "send", display: r.display } : r };
     }
     await h.send(s.native, text, s.area, files);
-    update(s.harness, s.native, { state: "running" });
+    alexWrote(s.id, true);
     if (b.voice === true) markVoice(s.id);
     return { ok: true };
   });
@@ -889,6 +996,18 @@ export function sessionRoutes() {
   /** Alex opened the session (page or iPhone): a replied one is no longer "neu" on Jeff's main view. */
   route("POST", "/api/sessions/:id/seen", async (req) => markSeen(req.params.id));
 
+  /** Alex read the answer on screen ({ stateAt } of that answer, PRODUCT.md §8 "Gelesen"); ignored when a newer one
+   *  came in meanwhile. Without a stateAt (Alex wrote in the page's own Hermes line): the current one. */
+  route("POST", "/api/sessions/:id/read", async (req) => {
+    const b = await req.body();
+    if (b.wrote === true) return (alexWrote(byId(req.params.id).s.id, false), file.value.sessions[req.params.id]);
+    if (typeof b.stateAt !== "number") throw new HttpError(400, "stateAt");
+    return markRead(req.params.id, b.stateAt);
+  });
+
+  /** "Als ungelesen markieren": back into the Eingang, "neu" again. */
+  route("POST", "/api/sessions/:id/unread", async (req) => markUnread(req.params.id));
+
   route("POST", "/api/sessions/:id/stop", async (req) => (await stopSession(req.params.id), { ok: true }));
 
   /** Puts a session under another one (its orchestrator), or takes it out again ({ parent: null }). */
@@ -906,7 +1025,7 @@ export function sessionRoutes() {
     // A choice from a plain-text question (Jeff's "A) … B) …") is his next message, not an open prompt.
     if (s.state === "replied" && text && !choice) await h.send(s.native, text, s.area);
     else await h.answer(s.native, { choice, text });
-    update(s.harness, s.native, { state: "running" });
+    alexWrote(s.id, true);
     if (b.voice === true && text) markVoice(s.id);
     return { ok: true };
   });

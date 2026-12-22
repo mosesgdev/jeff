@@ -7,8 +7,9 @@ import { get, shell } from "../../lib/api.ts";
 import { attach, fresh, INLINE_BYTES, readFile, upload } from "../../lib/attach.ts";
 import { sizeLabel } from "../../lib/fileref.ts";
 import { answer, askAndWait, mediaUrl, reloadChat, sendChat, stopChat, useChat, useCommands, type Attachment, type ChatMsg } from "../../lib/hermes.ts";
-import { askSession, branchSession, closeSession, markSeen, reopenSession, sendToSession, stopSession, type Session } from "../../lib/sessions.ts";
-import { isNew } from "../../lib/homeStatus.ts";
+import { askSession, branchSession, closeSession, markRead, markSeen, markWrote, reopenSession, sendToSession, stopSession, type Session } from "../../lib/sessions.ts";
+import { heldByServersOnly, isNew } from "../../lib/homeStatus.ts";
+import { endInView, readHold, readStep, type ReadClock } from "../../lib/readState.ts";
 import { forkSlice, sideTitle } from "../../lib/btw.ts";
 import { addQuote, composerOf, quoteImages, type Quote } from "../../lib/quotes.ts";
 import { citeOf, imagesIn, PAGE_BLOCK, splitAttached } from "../../lib/pick.ts";
@@ -28,6 +29,9 @@ import { unqueueT3, answerKey, answersFor, answerSecretT3, approveT3, respondT3,
 import { useSessionAgents } from "../../lib/context.ts";
 import { SessionSide, T3Side, teamOf, type SessionFile, type TeamRow } from "./Side.tsx";
 import { SessionPane, termWhere, usePanes } from "./SessionPane.tsx";
+import { UnterSessions, busyOf, kidsOf } from "./Nebenbereich.tsx";
+import { SECTION_KEYS } from "../../lib/paneState.ts";
+import { ServerBadge, busyWorkersOf, serversOf } from "./ServerBadge.tsx";
 import { useSplit } from "../Split.tsx";
 import { useProjects } from "../../lib/projects.ts";
 
@@ -202,13 +206,25 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
   const chat = hermes ? hermesChat : (t3s?.chat ?? null);
   const t3Busy = t3 && (s?.state === "running" || t3s?.chat.state === "running");
   const t3Work = useT3Work(t3 ? id : null, !!t3Busy, t3s?.items.filter((x) => x.kind === "tool" && x.status !== "running").length);
-  // Browser and terminal beside the chat (SessionPane.tsx). Links in the session open there, not in the
-  // Browser page; the terminal opens on the session's machine in its folder.
+  // The Nebenbereich beside the chat (SessionPane.tsx): Unter-Sessions, Browser, Terminal. It opens only when asked;
+  // the terminal opens on the session's machine in its folder.
   const panes = usePanes(id);
+  const kids = useMemo(() => (btw ? [] : kidsOf(id, all ?? [])), [btw, id, all]);
+  const kidsBusy = busyOf(kids);
+  // A link clicked while the Browser is not in front waits there (Alex, 21 Dec: nothing opens by itself); this hint
+  // says where, and opens it on a click.
+  const [linkHint, setLinkHint] = useState(false);
+  useEffect(() => {
+    if (!linkHint) return;
+    const t = window.setTimeout(() => setLinkHint(false), 6000);
+    return () => window.clearTimeout(t);
+  }, [linkHint]);
+  useEffect(() => void (panes.pane.show === "browser" && setLinkHint(false)), [panes.pane.show]);
   // Open and in sight: a new answer is no longer "neu" on Jeff's main view (lib/homeStatus.ts).
   const unseen = !!s && isNew(s);
   useEffect(() => {
-    if (!unseen) return;
+    // Marked unread while open: "neu" stays until Alex leaves and comes back (lib/readState.ts).
+    if (!unseen || readHold.blocked(id)) return;
     const go = () => document.visibilityState === "visible" && void markSeen(id).catch(() => {});
     go();
     document.addEventListener("visibilitychange", go);
@@ -216,7 +232,8 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
   }, [id, unseen, s?.stateAt]);
   const hasShell = !!shell();
   // A side question opens links and files in its parent's panes (it has none of its own).
-  const openUrl = btw?.openUrl ?? panes.openUrl;
+  const linkTo = (u: string) => (panes.pane.show === "browser" ? panes.openUrl(u) : (panes.keepUrl(u), setLinkHint(true)));
+  const openUrl = btw?.openUrl ?? linkTo;
   const openDoc = btw?.openDoc ?? panes.openDoc;
   // Play on shell blocks runs in this session's terminal (not in a side question: it has no terminal).
   const runTarget = useMemo<RunTarget | null>(() => (btw ? null : { run: panes.runInTerminal, where: () => termWhere(id) }), [btw, panes.runInTerminal, id]);
@@ -239,16 +256,19 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
   // and gives way while a browser or terminal is open beside the chat.
   const side = !panes.pane.show && !btw;
   const paneActions = [
-    ...(hasShell ? [{ label: panes.pane.url ? "Browser zeigen" : "Browser öffnen", icon: "web" as const, run: () => (panes.pane.url ? panes.showPane("browser") : panes.openBrowser()) }] : []),
-    { label: panes.pane.term ? "Terminal zeigen" : "Terminal öffnen", icon: "term" as const, run: () => panes.openTerminal() },
+    { label: "Unter-Sessions", icon: "branch" as const, kbd: SECTION_KEYS.unter, run: () => panes.open("unter") },
+    ...(hasShell ? [{ label: "Browser", icon: "web" as const, kbd: SECTION_KEYS.browser, run: () => panes.open("browser") }] : []),
+    { label: "Terminal", icon: "term" as const, kbd: SECTION_KEYS.terminal, run: () => panes.open("terminal") },
     { sep: true as const },
   ];
   const projects = useProjects(s?.area ?? "");
   const actions = s ? [...paneActions, ...sessionMenu(s, { areas: menuAreas ?? areas, projects: projects?.projects, canAdd: !!projects?.vault, onOpen: () => {}, onBuzz: onBuzz && (() => onBuzz(s)) }).filter((x) => !("label" in x && /^(Öffnen|Erledigt|Wieder öffnen)$/.test(x.label)))] : [];
   const liveAgents = chat?.agents ?? [];
   const stored = useSessionAgents(hermes ? id : null, liveAgents.map((a) => a.status).join() + (chat?.state === "running" ? "r" : ""));
-  // Subagents, then the background workers Hermes started for this session (tracked processes).
-  const team = [...teamOf(stored, liveAgents), ...(s?.workers ?? []).map((w) => ({ id: w.id, goal: w.label, state: "running" as const, depth: 1, proc: w.id, since: w.startedAt || undefined }))];
+  // Subagents, then the batch workers Hermes started for this session (tracked processes). Servers it left
+  // running are not team work: they show as badges (ServerBadge.tsx).
+  const servers = serversOf(s);
+  const team = [...teamOf(stored, liveAgents), ...busyWorkersOf(s).map((w) => ({ id: w.id, goal: w.label, state: "running" as const, depth: 1, proc: w.id, since: w.startedAt || undefined }))];
   const [peek, setPeek] = useState<TeamRow | null>(null);
   useEffect(() => setPeek(null), [id]);
   const peekChat = useChat(peek?.child ?? null, s?.profile);
@@ -280,7 +300,49 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
     ro.observe(el);
     return () => ro.disconnect();
   }, [s?.title, !!btw]);
-  // A hairline under the header while text is scrolled under it (scrollTop > 0), none at the top.
+  // The head is narrow beside a pane, and also whenever its column is (navbar at 1100, a wide side list): below 560px
+  // the full "Fertig" and "Server läuft · 4480" no longer fit beside a readable title (UX-Rundgang 21 Dec: 531>440).
+  const headEl = useRef<HTMLDivElement>(null);
+  const [headTight, setHeadTight] = useState(false);
+  useLayoutEffect(() => {
+    const el = headEl.current;
+    if (!el) return;
+    const check = () => setHeadTight(el.clientWidth > 0 && el.clientWidth < 560);
+    check();
+    const ro = new ResizeObserver(check);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [!!btw]);
+  const narrow = !!panes.pane.show || headTight;
+  // The chat stays where it is when the Nebenbereich opens (Alex, 21 Dec: "der Chat springt nicht"): its lane and the
+  // composer keep the left edge they have with the area closed and give way on the right (down to 320px), instead of
+  // centring again in the narrower column. Measured while closed; beside the open area only clamped to the room.
+  // The browser is the exception: the list folds away and the chat narrows to 360px beside it (Alex, 21 Dec).
+  const measuring = !panes.pane.show && !btw;
+  const pinned = !!panes.pane.show && panes.pane.show !== "browser" && !panes.pane.full && !btw;
+  const lanePin = useRef<Record<string, number>>({});
+  useLayoutEffect(() => {
+    const c = col.current;
+    if (!c || btw) return;
+    const content = (el: HTMLElement) => {
+      const p = el.parentElement!;
+      const cs = getComputedStyle(p);
+      return { left: p.getBoundingClientRect().left + parseFloat(cs.paddingLeft) + parseFloat(cs.borderLeftWidth), width: p.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) };
+    };
+    const lanes = () => ["rd-chat", "rd-scomp"].map((k) => [k, c.querySelector<HTMLElement>(`.${k}`)] as const).filter((x): x is readonly [string, HTMLElement] => !!x[1]?.parentElement);
+    const fit = () => {
+      for (const [k, el] of lanes()) {
+        const box = content(el);
+        if (measuring) lanePin.current[k] = Math.round(el.getBoundingClientRect().left - box.left);
+        else if (pinned && lanePin.current[k] !== undefined) el.style.setProperty("--lane-pin", `${Math.max(0, Math.min(lanePin.current[k], box.width - 320))}px`);
+      }
+    };
+    fit();
+    const ro = new ResizeObserver(fit);
+    ro.observe(c);
+    return () => ro.disconnect();
+  }, [pinned, measuring, btw, id]);
+  // While text is scrolled under the header (scrollTop > 0) the chat fades out under it (views.css), none at the top.
   const [scrolled, setScrolled] = useState(false);
   useEffect(() => setScrolled(false), [id]);
   const onScroll = (e: React.UIEvent<HTMLDivElement>) => {
@@ -331,7 +393,8 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
   }, [forkPending, hermes, s?.native, s?.state, s?.stateAt]);
   const live = chat ? chat.state : null;
   const waiting = live === "needs-you" || s?.state === "waiting";
-  const running = live === "running" || (!chat && s?.state === "running") || !!t3Busy || !!s?.workers?.length;
+  // Only the agent's turn and batch workers count; a server left running never does (homeStatus.ts).
+  const running = live === "running" || (!chat && s?.state === "running" && !heldByServersOnly(s)) || !!t3Busy || busyWorkersOf(s).length > 0;
   const replied = !waiting && !running && s?.state === "replied";
   const mode: JeffMode = waiting || replied ? "need" : running ? "work" : s?.state === "done" ? "done" : "idle";
   // The header's one state: the status it shows and whether Erledigt or Wieder öffnen is offered both come from it,
@@ -378,6 +441,8 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
   const send = (v: string, qs: Quote[] = []) => {
     if (!s) return;
     if (slashCmd(v)) return;
+    // Alex writes: the answer above counts as read at once (T3 and the rest through /send on the server).
+    if (hermes) void markWrote(id).catch(() => {});
     const pics = hermes || t3 ? quoteImages(qs) : [];
     const files = atts;
     setText("");
@@ -403,6 +468,33 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
   const lastAsk = useMemo(() => (lastMsg?.role === "assistant" && !peek && !running && !waiting && !t3s?.question ? choicesIn(lastMsg.text) : null), [lastMsg, peek, running, waiting, t3s?.question]);
   // The message list is built only when the chat changes, not on every keystroke in the composer; old turns and
   // Alex's messages are memoized, so a streamed delta renders the running turn and not the whole transcript.
+  // Gelesen (lib/readState.ts, Alex 22 Dec): window in front and focused, the end of the newest answer in view,
+  // 2 s without a break: the server keeps it as read and the Eingang card goes once Alex leaves the session.
+  useEffect(() => {
+    readHold.open(id);
+    return () => readHold.close(id);
+  }, [id]);
+  useEffect(() => void (s && readHold.know(id, s.readStateAt)), [id, !!s]);
+  const readAt = s?.stateAt;
+  const readKey =
+    s && readAt != null && s.state === "replied" && !s.ask?.options?.length && s.readStateAt !== readAt && !peek && !btw && !running && !waiting && lastMsg?.role === "assistant"
+      ? `${readAt}|${lastJ}|${lastMsg.text.length}`
+      : null;
+  useEffect(() => {
+    if (!readKey || readAt == null) return;
+    let c: ReadClock = { key: null, since: null, done: null };
+    const look = () => {
+      const box = col.current?.querySelector<HTMLElement>(".rd-scr");
+      const end = box?.querySelector<HTMLElement>(`[data-message-id="${lastJ}"]`);
+      const ok = document.visibilityState === "visible" && document.hasFocus() && !!box && !!end && !readHold.blocked(id) && endInView(end.getBoundingClientRect(), box.getBoundingClientRect());
+      const r = readStep(c, { key: readKey, ok, now: Date.now() });
+      c = r.c;
+      if (r.fire) void markRead(id, readAt).catch(() => {});
+    };
+    look();
+    const t = window.setInterval(look, 250);
+    return () => window.clearInterval(t);
+  }, [readKey, readAt, id, lastJ]);
   const sendNow = useRef(send);
   sendNow.current = send;
   const pick = useCallback((v: string) => sendNow.current(v), []);
@@ -456,28 +548,50 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
     <div className="rd-ses-row">
       <div className="rd-ses-col">
       <div className="rd-ses-b">
-        <div className="rd-ses-c" ref={col}>
+        <div className={"rd-ses-c" + (pinned ? " pinned" : "")} ref={col}>
           {/* The title row spans the session column (way back on its left edge, tools on its right); only messages
               and composer keep the 560px reading column. */}
           {!btw && <div className={"rd-ses-h" + (scrolled ? " scrolled" : "")}>
-          <div className={"rd-ses-hi" + (panes.pane.show ? " narrow" : "")}>
-        {split?.folded && <IconButton icon="rail" label="Liste zeigen" onClick={split.unfold} />}
+          <div ref={headEl} className={"rd-ses-hi" + (narrow ? " narrow" : "")}>
+        {split?.folded && <IconButton icon="rail" className="rd-list-btn" label="Liste zeigen" onClick={split.unfold} />}
         {/* Beside a browser or terminal the column is narrow: arrow and swatch only, so the title keeps its room. */}
         <button type="button" className="rd-back" onClick={back.run} aria-label={`Zurück zu ${back.name}`} data-tip={`Zurück zu ${back.name} (⌘[)`}>
           <Icon name="left" size={14} />
           {back.color && <Swatch color={back.color} logo={back.logo} size={back.logo ? 16 : 10} />}
-          {(!panes.pane.show || !back.color) && <span className="rd-tr">{back.name}</span>}
+          {(!narrow || !back.color) && <span className="rd-tr">{back.name}</span>}
         </button>
         <span className="rd-i4">/</span>
         <span ref={titleEl} className="rd-tr rd-ses-t" data-tip={titleCut ? (s?.title ?? undefined) : undefined}>
           {s?.title ?? "Session"}
         </span>
         {/* Narrow (a pane beside it): the status is only its mark in a 30px slot, the word in the tooltip. */}
-        {s && <State s={{ ...s, state: phase }} compact={!!panes.pane.show} />}
+        {s && <State s={{ ...s, state: phase }} compact={narrow} />}
         <span className="rd-sp" />
-        {/* Open a pane; once one is open, its own toolbar switches and closes. */}
-        {s && !panes.pane.show && hasShell && <IconButton icon="web" label="Browser neben der Session" onClick={() => panes.open("browser")} />}
-        {s && !panes.pane.show && <IconButton icon="term" label="Terminal neben der Session" onClick={() => panes.open("terminal")} />}
+        {/* The tools on the right never shrink nor wrap: servers (narrow: one pill, its stop in a menu), panes, "···".
+            The title gives way instead (it keeps ≥12 characters); the status stays with the title, the servers here. */}
+        <span className="rd-ses-tools">
+        {s && servers.map((w) => <ServerBadge key={w.id} sid={s.id} w={w} short={narrow} menu={(el, items) => ctx.showAt(el, items, true)} />)}
+        {/* A link waits in the Browser section (nothing opened by itself): one click shows it. */}
+        {s && linkHint && (
+          <button type="button" className="nb-hint" onClick={() => panes.open("browser")} data-tip={`Browser zeigen · ${SECTION_KEYS.browser}`}>
+            <Icon name="web" size={13} />
+            <span>Link im Browser</span>
+          </button>
+        )}
+        {/* The Nebenbereich: opens with Unter-Sessions, closes whatever is in front. A dot while one of them runs or waits. */}
+        {s && (
+          <button
+            type="button"
+            className={"nb-toggle" + (panes.pane.show ? " on" : "")}
+            onClick={() => (panes.pane.show ? panes.hide() : panes.open("unter"))}
+            aria-pressed={!!panes.pane.show}
+            aria-label={panes.pane.show ? "Nebenbereich schließen" : kidsBusy ? `Nebenbereich, ${kidsBusy} Unter-Sessions arbeiten oder warten` : "Nebenbereich"}
+            data-tip={panes.pane.show ? "Nebenbereich schließen · Esc" : `Nebenbereich · ${SECTION_KEYS.unter} ${SECTION_KEYS.browser} ${SECTION_KEYS.terminal}`}
+          >
+            <Icon name="side" size={16} />
+            {kidsBusy > 0 && !panes.pane.show && <span className="nb-dot" aria-hidden />}
+          </button>
+        )}
         {/* Erledigt / Wieder öffnen live in the menu, offered from the same phase the status shows. */}
         {s && (
           <IconButton
@@ -489,6 +603,7 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
             onClick={(e) => ctx.showAt(e.currentTarget, phase === "done" ? [{ icon: "reload", label: "Wieder öffnen", run: () => run(reopenSession(id)) }] : [{ icon: "check", label: "Als erledigt markieren", run: () => run(closeSession(id)) }], true)}
           />
         )}
+        </span>
         {ctx.node}
       </div>
           </div>}
@@ -650,7 +765,7 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
             host={t3Work.host}
             work={t3Work.work}
             workError={t3Work.error}
-            earlier={(all ?? []).filter((x) => x.id !== id && !x.archived && !x.side && (x.area ?? "") === (s.area ?? "")).slice(0, 20)}
+            earlier={(all ?? []).filter((x) => x.id !== id && x.parent !== id && !x.archived && !x.side && (x.area ?? "") === (s.area ?? "")).slice(0, 20)}
             onSession={(sid) => onSession?.(sid)}
             actions={actions}
           />
@@ -661,8 +776,9 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
             mode={mode}
             state={waiting ? "braucht dich" : running ? "läuft" : replied ? "Antwort da" : s?.state === "done" ? "erledigt" : "bereit"}
             team={team}
+            servers={s ? { sid: s.id, list: servers } : undefined}
             files={filesOf(ownMsgs, liveAgents.flatMap((a) => a.files ?? []))}
-            earlier={(all ?? []).filter((x) => x.id !== id && !x.archived && !x.side && (x.area ?? "") === (s?.area ?? "")).slice(0, 20)}
+            earlier={(all ?? []).filter((x) => x.id !== id && x.parent !== id && !x.archived && !x.side && (x.area ?? "") === (s?.area ?? "")).slice(0, 20)}
             peek={peek?.child ?? peek?.proc ?? null}
             onPeek={setPeek}
             onSession={(sid) => onSession?.(sid)}
@@ -693,7 +809,7 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
                       onArea={onArea}
                       onOrigin={onOrigin}
                       onJump={onJump}
-                      btw={{ hint: btwHint(s), onTake: (t) => takeBtw(t, all?.find((x) => x.id === bid)?.title ?? "Nebenfrage"), onDrop: () => panes.close("session"), openUrl: panes.openUrl, openDoc: panes.openDoc }}
+                      btw={{ hint: btwHint(s), onTake: (t) => takeBtw(t, all?.find((x) => x.id === bid)?.title ?? "Nebenfrage"), onDrop: () => panes.close("session"), openUrl: linkTo, openDoc: panes.openDoc }}
                     />
                   )}
                 />
@@ -702,7 +818,11 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
             sid={id}
             pane={panes.pane}
             onOpen={panes.open}
+            onToggle={panes.toggle}
+            onHide={panes.hide}
             onClose={panes.close}
+            unter={{ count: kids.length, busy: kidsBusy, body: <UnterSessions kids={kids} onSession={(sid) => onSession?.(sid)} onBtw={panes.openBtw} /> }}
+            onFull={panes.toggleFull}
             onUrl={panes.setUrl}
             onPopOut={() => (panes.poppedOut(), onJump?.({ to: "browser" }))}
             onDevice={panes.setDevice}
@@ -984,12 +1104,11 @@ function WorkerOutput({ sid, proc }: { sid: string; proc: string }) {
 const NO_WORDS: ChatMsg = { role: "assistant", text: "", parts: [] };
 const FAMILY_STATE: Record<Session["state"], string> = { idle: "bereit", running: "läuft", waiting: "wartet auf dich", replied: "hat geantwortet", done: "erledigt", failed: "hängt fest" };
 
-/** Main session → orchestrator → worker: the session that started this one, and the ones it started. Their
- *  answers come back here by themselves (server/sessions/index.ts reportToParent). */
+/** Main session → orchestrator → worker: the session that started this one. The ones it started show only in the
+ *  Nebenbereich (Nebenbereich.tsx); their answers come back here by themselves (server/sessions/index.ts reportToParent). */
 function Family({ s, all, onSession }: { s: Session; all: Session[]; onSession?: (id: string) => void }) {
   const parent = s.parent ? all.find((x) => x.id === s.parent) : undefined;
-  const kids = all.filter((x) => x.parent === s.id && !x.archived).sort((a, b) => a.createdAt - b.createdAt);
-  if (!parent && !kids.length) return null;
+  if (!parent) return null;
   const row = (x: Session, label: string) => (
     <button key={x.id} type="button" className="rd-rc" onClick={() => onSession?.(x.id)} style={{ textAlign: "left" }} disabled={!onSession}>
       {isT3(x) ? <span className="rd-t3b">T3</span> : <Icon name="branch" size={14} />}
@@ -1006,9 +1125,6 @@ function Family({ s, all, onSession }: { s: Session; all: Session[]; onSession?:
     </button>
   );
   return (
-    <>
-      {parent && row(parent, "Gestartet von")}
-      {kids.map((k) => row(k, k.side ? "Nebenfrage" : k.branch ? "Abzweig" : "Unter-Session"))}
-    </>
+row(parent, "Gestartet von")
   );
 }

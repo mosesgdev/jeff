@@ -21,11 +21,11 @@ const measure = (page: Page) =>
   page.evaluate(() => {
     const h = document.querySelector(".rd-ses-c > .rd-ses-h")!.getBoundingClientRect();
     const back = document.querySelector(".rd-ses-hi > .rd-back")!.getBoundingClientRect();
-    const btns = [...document.querySelectorAll(".rd-ses-hi > button")];
+    const btns = [...document.querySelectorAll(".rd-ses-hi .rd-ses-tools > button")];
     const last = btns[btns.length - 1]!.getBoundingClientRect();
     const stl = document.querySelector(".rd-ses-hi .rd-stl");
     const done = [...document.querySelectorAll(".rd-ses-hi button, .rd-menu .rd-mi")].some((b) => /Erledigt|erledigt markieren/.test(b.textContent ?? ""));
-    const dots = document.querySelector<HTMLButtonElement>('.rd-ses-hi > button[aria-haspopup="menu"]');
+    const dots = document.querySelector<HTMLButtonElement>('.rd-ses-hi .rd-ses-tools > button[aria-haspopup="menu"]');
     return {
       height: Math.round(h.height),
       left: Math.round(back.left - h.left),
@@ -37,8 +37,8 @@ const measure = (page: Page) =>
       dotsDisabled: dots?.disabled ?? null,
       overflow: last.right > document.querySelector(".rd-ses-hi")!.getBoundingClientRect().right + 0.5,
       // review finding 1: icon buttons 28px, 12px apart; finding 2: hairline only while scrolled
-      ibGaps: (() => { const ib = [...document.querySelectorAll(".rd-ses-hi > .rd-ib")].map((e) => e.getBoundingClientRect()); return ib.slice(1).map((r, i) => Math.round(r.left - ib[i].right)); })(),
-      ibSize: [...document.querySelectorAll(".rd-ses-hi > .rd-ib")].map((e) => Math.round(e.getBoundingClientRect().width)),
+      ibGaps: (() => { const ib = [...document.querySelectorAll(".rd-ses-hi .rd-ses-tools > .rd-ib")].map((e) => e.getBoundingClientRect()); return ib.slice(1).map((r, i) => Math.round(r.left - ib[i].right)); })(),
+      ibSize: [...document.querySelectorAll(".rd-ses-hi .rd-ses-tools > .rd-ib")].map((e) => Math.round(e.getBoundingClientRect().width)),
       hairline: getComputedStyle(document.querySelector(".rd-ses-c > .rd-ses-h")!).boxShadow,
       // finding 6: one centre line for the session header, the pane's head and the side column's first head row
       mids: Object.fromEntries(
@@ -49,7 +49,7 @@ const measure = (page: Page) =>
           return [k, Math.round(r.top + r.height / 2)];
         }),
       ),
-      menuEdge: (() => { const m = document.querySelector(".rd-menu"); const d = document.querySelector('.rd-ses-hi > button[aria-haspopup="menu"]'); return m && d ? Math.round(d.getBoundingClientRect().right - m.getBoundingClientRect().right) : null; })(),
+      menuEdge: (() => { const m = document.querySelector(".rd-menu"); const d = document.querySelector('.rd-ses-hi .rd-ses-tools > button[aria-haspopup="menu"]'); return m && d ? Math.round(d.getBoundingClientRect().right - m.getBoundingClientRect().right) : null; })(),
     };
   });
 
@@ -98,7 +98,7 @@ for (const theme of ["light", "dark"] as const) {
     out[`${theme}-${name}-oben`] = { hairline: await page.evaluate(() => getComputedStyle(document.querySelector(".rd-ses-c > .rd-ses-h")!).boxShadow) };
     await page.screenshot({ path: join(OUT, `${theme}-${name}-0-ungescrollt.png`) });
     if (!m1.dotsDisabled) {
-      await page.click('.rd-ses-hi > button[aria-haspopup="menu"]');
+      await page.click('.rd-ses-hi .rd-ses-tools > button[aria-haspopup="menu"]');
       await page.waitForTimeout(300);
       const mm = await measure(page);
       out[`${theme}-${name}-menu`] = mm;
@@ -111,9 +111,9 @@ for (const theme of ["light", "dark"] as const) {
     }
     if (/arbeitet/.test(m1.status ?? "") && m1.erledigtVisible) fails.push(`${theme}-${name}: arbeitet + Erledigt`);
     if (m1.left !== 16 || m1.right !== 16) fails.push(`${theme}-${name}: edges ${m1.left}/${m1.right}`);
-    const term = page.locator('.rd-ses-hi > button[aria-label="Terminal neben der Session"]');
+    const term = page.locator('.rd-ses-hi .rd-ses-tools > button[aria-label="Terminal neben der Session"]');
     if (!(await term.count())) {
-      fails.push(`${theme}-${name}: no terminal button (${JSON.stringify(await page.evaluate(() => [...document.querySelectorAll(".rd-ses-hi > button")].map((b) => b.getAttribute("aria-label"))))})`);
+      fails.push(`${theme}-${name}: no terminal button (${JSON.stringify(await page.evaluate(() => [...document.querySelectorAll(".rd-ses-hi .rd-ses-tools > button")].map((b) => b.getAttribute("aria-label"))))})`);
       continue;
     }
     await term.click();
@@ -168,7 +168,7 @@ for (const theme of ["light", "dark"] as const) {
       const hi = document.querySelector(".rd-ses-hi")!;
       const kids = [...hi.children].filter((c) => getComputedStyle(c).display !== "none").map((c) => c.getBoundingClientRect());
       const t = document.querySelector(".rd-ses-t") as HTMLElement;
-      const dots = document.querySelector('.rd-ses-hi > button[aria-haspopup="menu"]')!.getBoundingClientRect();
+      const dots = document.querySelector('.rd-ses-hi .rd-ses-tools > button[aria-haspopup="menu"]')!.getBoundingClientRect();
       const st = document.querySelector(".rd-ses-hi .rd-stl")!;
       return {
         column: Math.round(h.width),

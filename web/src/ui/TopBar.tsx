@@ -44,6 +44,9 @@ export function TopBar({ view, go, areas, curArea, sums, need, jeffMode, user, a
             </>
           )}
         </span>
+        <button type="button" className={cx("tb-b", view === "heute" && "on")} onClick={() => go("heute")} aria-current={view === "heute" ? "page" : undefined}>
+          <span>Heute</span>
+        </button>
         <button type="button" className={cx("tb-b", view === "jeff" && "on")} onClick={() => go("jeff")} aria-current={view === "jeff" ? "page" : undefined}>
           <JeffAvatar k="tb" size={22} mode={jeffMode} />
           <span>{agent}</span>

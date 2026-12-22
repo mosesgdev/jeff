@@ -27,7 +27,9 @@ export type Session = {
   ask?: { question: string; options: { label: string; description?: string; reply?: string }[]; groups?: { label: string; description?: string; reply?: string }[][]; multi?: boolean } | null;
   note?: string | null;
   /** Hermes: background workers running for it now (server/sessions/workers.ts). */
-  workers?: { id: string; label: string; startedAt: number }[];
+  workers?: { id: string; label: string; startedAt: number; /** a dev/preview server: a badge, never "läuft" */ server?: boolean; port?: number }[];
+  /** It answered, but counts as running while a batch worker runs (never for a server). */
+  heldByWorkers?: boolean;
   /** Where it works, short (repo name, or "Kein Projekt"), and when the agent last did something. */
   where?: string;
   activeAt?: number;
@@ -35,6 +37,8 @@ export type Session = {
   stateAt?: number;
   /** When Alex last opened it: replied and not seen since = "neu" (lib/homeStatus.ts). */
   seenAt?: number;
+  /** The answer Alex has read (its stateAt): a plain answer leaves the Eingang (lib/readState.ts). */
+  readStateAt?: number;
   archived?: boolean;
   /** The session that started this one (its orchestrator); its answers go there, not to the Eingang. */
   parent?: string | null;
@@ -48,6 +52,8 @@ export type Session = {
   project?: string | null;
   /** The meeting it was started from. */
   meeting?: string | null;
+  /** A voice call started while this session was open: the session it was started from (a link, never reports). */
+  voiceFrom?: string | null;
   /** Messages Alex spoke, and "Als Gespräch speichern" (true/false; missing = by voice). server/meetings/talk.ts */
   voice?: number;
   conversation?: boolean | null;
@@ -110,8 +116,8 @@ export function useSessions() {
 
 /** titleSource: "user" for a title Alex typed (kept for good), "derived" for a placeholder from the prompt
  *  (the server names the session with a model). Without it the server tells by whether it is the prompt's start. */
-export const startSession = (s: { project?: string | null; meeting?: string | null; area: string | null; title: string; titleSource?: "derived" | "user"; prompt: string; item?: string | null; harness?: string; scratch?: boolean; thread?: { community: string; channel: string; root: string } | null }) =>
-  post<Session>("/api/sessions/start", { ...s, ...(spoken(s.prompt) ? { voice: true } : {}) }).then((x) => {
+export const startSession = (s: { project?: string | null; meeting?: string | null; area: string | null; title: string; titleSource?: "derived" | "user"; prompt: string; item?: string | null; harness?: string; scratch?: boolean; thread?: { community: string; channel: string; root: string } | null; voiceFrom?: string | null }) =>
+  post<Session>("/api/sessions/start", { ...s, ...(spoken(s.prompt.split(/\n+--- Attached Context ---/)[0]) ? { voice: true } : {}) }).then((x) => {
     // Opened right after: the first message and Jeff working show at once, not an empty transcript (a slash
     // command's answer is a note, no message of Alex's).
     if (x.harness === "hermes" && x.state === "running" && !isSlash(s.prompt.trim())) seedChat(x.native, s.prompt, x.profile);
@@ -130,6 +136,12 @@ export const deleteSession = (id: string) => post(`/api/sessions/${encodeURIComp
 export const closeSession = (id: string) => act(id, "close").then(upsert);
 /** Alex looked at it: a replied session is no longer "neu" on Jeff's main view. */
 export const markSeen = (id: string) => act(id, "seen").then(upsert);
+/** Alex read the answer shown with this stateAt (lib/readState.ts); the server ignores it when a newer one came in. */
+export const markRead = (id: string, stateAt: number) => act(id, "read", { stateAt }).then(upsert);
+/** Alex wrote in the page's own Hermes line (not through /send): what was there counts as read. */
+export const markWrote = (id: string) => act(id, "read", { wrote: true }).then(upsert);
+/** "Als ungelesen markieren": back in the Eingang and "neu". */
+export const markUnread = (id: string) => act(id, "unread").then(upsert);
 /** Putting a session's Eingang card away: closes it only when Jeff's last answer asks nothing. */
 export const stopSession = (id: string) => post(`/api/sessions/${encodeURIComponent(id)}/stop`);
 export const sendToSession = (id: string, text: string, files?: { name: string; path: string; size?: number }[]) => post(`/api/sessions/${encodeURIComponent(id)}/send`, { text, ...(files?.length ? { files } : {}), ...(spoken(text) ? { voice: true } : {}) });

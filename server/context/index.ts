@@ -218,6 +218,8 @@ export function composioCall(url: string, method: "GET" | "POST" | "PATCH" | "DE
 /** Listeners for every range fetched from a calendar (server/plan keeps its blocks in step with Google). */
 const rangeFns: ((cal: string, from: number, to: number, list: CalEvent[]) => void)[] = [];
 export const onCalendarRange = (fn: (cal: string, from: number, to: number, list: CalEvent[]) => void) => void rangeFns.push(fn);
+/** A range read elsewhere (the Kalender page, server/calendar): its listeners hear about it too. */
+export const emitCalendarRange = (cal: string, from: number, to: number, list: CalEvent[]) => rangeFns.forEach((fn) => fn(cal, from, to, list));
 /** Forget what was fetched (a block was written): the next look asks Google again. */
 export function forgetCalendar() {
   calCache.clear();

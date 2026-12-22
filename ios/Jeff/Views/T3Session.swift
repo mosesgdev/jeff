@@ -62,7 +62,8 @@ struct T3SessionView: View {
           if let q = feed.question { T3QuestionCard(item: q) { a in try await feed.respond(a) } }
           if let a = feed.approval { T3ApprovalCard(item: a) { allow in act { try await feed.approve(allow) } } }
           if let e = error ?? feed.error { Text(e).font(T.meta).foregroundStyle(T.red) }
-          Color.clear.frame(height: 1).id("end")
+          // The end after the newest answer: in view for 2 s = read (Core/ReadState.swift).
+          ReadEnd().id("end")
         }
         .padding(.horizontal, 12).padding(.vertical, 8)
       }
@@ -130,7 +131,7 @@ struct T3SessionView: View {
   @ViewBuilder private func block(_ b: T3Block) -> some View {
     switch b {
     case .me(let it): Bubble(text: it.text ?? "")
-    case .text(let it): MarkdownText(text: it.text ?? "").environment(\.mediaT3, session.id).environment(\.termSession, btw == nil ? session.id : nil)
+    case .text(let it): MarkdownText(text: it.text ?? "").environment(\.softTail, feed.working).environment(\.mediaT3, session.id).environment(\.termSession, btw == nil ? session.id : nil)
     case .thinking(let it): StepsGroup(items: [it])
     case .steps(_, let items): StepsGroup(items: items)
     case .note(_, let t, let bad):
@@ -215,8 +216,10 @@ struct TraceRow: View {
         Spacer(minLength: 4)
         switch state {
         case .bad: Text("Fehler").font(T.micro).foregroundStyle(T.red)
-        case .ok: Image(systemName: "checkmark").font(.system(size: 9, weight: .semibold)).foregroundStyle(T.ink4).accessibilityLabel("fertig")
-        case .run: Text("läuft").font(T.micro).foregroundStyle(T.ink3)
+        // ✓ and the running spinner share one 14pt slot (web .rd-tr8-st); "läuft" is the spinner's label, so the
+        // argument gets that width
+        case .ok: Image(systemName: "checkmark").font(.system(size: 9, weight: .semibold)).foregroundStyle(T.ink4).frame(width: 14).accessibilityLabel("fertig")
+        case .run: Spinner(size: 10, color: T.stRun).frame(width: 14).accessibilityLabel("läuft")
         case nil: EmptyView()
         }
         Image(systemName: "chevron.right").font(.system(size: 10, weight: .semibold)).foregroundStyle(T.ink4)

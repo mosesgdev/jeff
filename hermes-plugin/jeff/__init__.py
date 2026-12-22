@@ -2,7 +2,8 @@
 
 The whole Jeff app is steerable from here (chat and GPT Live, which hands its work to a Hermes session):
 sessions (start, find, status, project, Bereich, title, archive, close/reopen/stop/seen; never delete),
-projects (list, create, close, reopen), calendar, reminders, WhatsApp (read). Answers carry `say`: one
+projects (list, create, close, reopen), calendar, reminders, WhatsApp (read; send only after Alex' yes in the
+session, quoted and logged). Answers carry `say`: one
 short German sentence that can be spoken as it is.
 
 Every call goes to the Jeff server on this machine with its agent token. The calling session is the
@@ -180,6 +181,11 @@ SCHEMAS = {
         "description": "Alex' calendar events (all calendars Jeff shows), from `from` (default now) for `days` days (default 1, max 31). Read-only.",
         "parameters": {"type": "object", "properties": {"from": {"type": "string", "description": "ISO date or time, e.g. 2026-12-21"}, "days": {"type": "integer"}}},
     },
+    "jeff_calendar_propose": {
+        "name": "jeff_calendar_propose",
+        "description": "Suggest an event for Alex' calendar. Nothing is written: the suggestion shows in Jeff's Kalender as a dashed card with Annehmen/Ablehnen, and only Alex' click creates it in Google (no guests, no invitation, no Meet unless meet=true). Use it when Alex asks you to put something in his calendar.",
+        "parameters": {"type": "object", "properties": {"title": {"type": "string"}, "start": {"type": "string", "description": "ISO time with offset, e.g. 2026-12-22T14:00:00+01:00 (or a date for all_day)"}, "end": {"type": "string", "description": "ISO time with offset; default start + 1 h"}, "all_day": {"type": "boolean"}, "location": {"type": "string"}, "description": {"type": "string"}, "meet": {"type": "boolean"}, "reason": {"type": "string", "description": "one line why, shown on the card"}}, "required": ["title", "start"]},
+    },
     "jeff_reminders": {
         "name": "jeff_reminders",
         "description": "Reminders Alex set on WhatsApp or Buzz messages (they come back into the Eingang when due).",
@@ -208,13 +214,47 @@ SCHEMAS = {
     },
     "jeff_whatsapp_chats": {
         "name": "jeff_whatsapp_chats",
-        "description": "Find Alex' WhatsApp chats by name, number or group name (newest first). Read-only; Alex sends from Jeff himself.",
+        "description": "Find Alex' WhatsApp chats by name, number or group name (newest first). Read-only; to send, see jeff_whatsapp_send.",
         "parameters": {"type": "object", "properties": {"query": {"type": "string", "description": "empty = most recent"}, "limit": {"type": "integer"}}},
     },
     "jeff_whatsapp_read": {
         "name": "jeff_whatsapp_read",
         "description": "Read the last messages of one WhatsApp chat (chat id from jeff_whatsapp_chats). Read-only.",
         "parameters": {"type": "object", "properties": {"chat": {"type": "string"}, "limit": {"type": "integer", "description": "default 30"}}, "required": ["chat"]},
+    },
+    "jeff_whatsapp_send": {
+        "name": "jeff_whatsapp_send",
+        "description": (
+            "Send a WhatsApp message from Alex' number: text, and optionally a file (document, picture or video) with the text "
+            "as caption. Only with Alex' release in THIS session: first tell him recipient, text and file name in one short "
+            "reply that can be read aloud (e.g. 'An Daniel Mezentsev: „Hier das Update“, mit der Datei CannGo-Update.bat. "
+            "Soll ich schicken?'), wait for his yes (typed or spoken, e.g. 'ja, schick'), then call this with approval_quote = "
+            "his answer word for word. It is sent at once; quote and message id are logged. Without approval_quote nothing is "
+            "sent. Never send on your own initiative or with a yes to a different text/recipient/file: if anything changed, ask "
+            "again. Works the same in voice sessions. card: true instead (no approval_quote) leaves a Freigabe card in Jeff "
+            "(Senden/Verwerfen) for when Alex wants to look first; its result comes back here as '[WhatsApp-Freigabe] …'. "
+            "Files: absolute path on this machine under ~/.hermes/cache/ (copy the file there first); it arrives under its "
+            "own name, anything but a JPEG/PNG/WebP picture or MP4/MOV video as a document. The answer has the message id, "
+            "type, file name and delivery status (ack 1 sent, 2 delivered, 3 read)."
+        ),
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "chat": {"type": "string", "description": "chat id from jeff_whatsapp_chats (…@s.whatsapp.net, …@g.us), a phone number with country code, or a unique chat name"},
+                "text": {"type": "string", "description": "the message, or the caption of the file, exactly as you read it to Alex"},
+                "file_path": {"type": "string", "description": "optional: absolute path of the file to send, under ~/.hermes/cache/"},
+                "approval_quote": {"type": "string", "description": "Alex' release from this session, word for word (e.g. 'ja, schick'); required to send"},
+                "quoted": {"type": "string", "description": "optional: message id (from jeff_whatsapp_read) to reply to"},
+                "card": {"type": "boolean", "description": "optional, instead of approval_quote: only leave a Freigabe card in Jeff for Alex to tap"},
+                "reason": {"type": "string", "description": "optional: one line for the card or the log, why this goes out"},
+            },
+            "required": ["chat"],
+        },
+    },
+    "jeff_whatsapp_send_status": {
+        "name": "jeff_whatsapp_send_status",
+        "description": "State of a send from jeff_whatsapp_send: sent (message id, type, file name, ack: 1 sent, 2 delivered, 3 read; approval: Alex' quote), failed (error); for a card also pending (waits for Alex) and discarded.",
+        "parameters": {"type": "object", "properties": {"id": {"type": "string", "description": "the id jeff_whatsapp_send returned"}}, "required": ["id"]},
     },
 }
 
@@ -354,6 +394,11 @@ def jeff_calendar(args: dict, **kwargs) -> str:
     return _out(_call("GET", "/api/agent/calendar?" + urllib.parse.urlencode(q), timeout=60))
 
 
+def jeff_calendar_propose(args: dict, **kwargs) -> str:
+    body = {k: args[k] for k in ("title", "start", "end", "all_day", "location", "description", "meet", "reason") if args.get(k) not in (None, "")}
+    return _out(_call("POST", "/api/agent/calendar/propose", body, timeout=60))
+
+
 def jeff_reminders(args: dict, **kwargs) -> str:
     return _out(_call("GET", "/api/agent/reminders", timeout=30))
 
@@ -375,6 +420,25 @@ def jeff_whatsapp_read(args: dict, **kwargs) -> str:
     return _out(_call("GET", "/api/agent/wa/messages?" + urllib.parse.urlencode(q), timeout=30))
 
 
+def jeff_whatsapp_send(args: dict, **kwargs) -> str:
+    body = {"chat": str(args.get("chat") or ""), "text": str(args.get("text") or ""), "profile": _profile()}
+    caller = _caller(kwargs)
+    if caller:
+        body["caller"] = caller
+    for k in ("file_path", "quoted", "reason", "approval_quote"):
+        if args.get(k):
+            body[k] = str(args[k])
+    if args.get("card") is True:
+        body["card"] = True
+    if body.get("file_path", "").startswith("~/"):
+        body["file_path"] = str(Path(body["file_path"]).expanduser())
+    return _out(_call("POST", "/api/agent/wa/send", body, timeout=60))
+
+
+def jeff_whatsapp_send_status(args: dict, **kwargs) -> str:
+    return _out(_call("GET", "/api/agent/wa/send/" + urllib.parse.quote(str(args.get("id") or ""), safe=""), timeout=30))
+
+
 HANDLERS = {
     "jeff_areas": jeff_areas,
     "jeff_start_session": jeff_start_session,
@@ -390,10 +454,13 @@ HANDLERS = {
     "jeff_session_update": jeff_session_update,
     "jeff_session_action": jeff_session_action,
     "jeff_calendar": jeff_calendar,
+    "jeff_calendar_propose": jeff_calendar_propose,
     "jeff_reminders": jeff_reminders,
     "jeff_reminder_set": jeff_reminder_set,
     "jeff_whatsapp_chats": jeff_whatsapp_chats,
     "jeff_whatsapp_read": jeff_whatsapp_read,
+    "jeff_whatsapp_send": jeff_whatsapp_send,
+    "jeff_whatsapp_send_status": jeff_whatsapp_send_status,
 }
 
 

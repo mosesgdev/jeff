@@ -2,10 +2,13 @@
 // bearer token, default http://127.0.0.1:4320). Jeff never talks to WhatsApp itself and the token never
 // reaches the page. The server holds one connection to the service's event stream, keeps the chat list,
 // and passes changes on through Jeff's one live stream (wa.chats, wa.chat). Pins are Jeff's own
-// (data/wa-pins.json), not WhatsApp's. A send leaves only from the page's composer, after its 8 s hold;
-// "seen" only when Alex opens a chat that has unread messages.
+// (data/wa-pins.json), not WhatsApp's. A send leaves only by Alex' own act: the page's composer, or his click on
+// an agent's Freigabe card (outbox.ts); "seen" only when Alex opens a chat that has unread messages.
+// Files go by path: only files under whatsapp.sendDirs (default ~/.hermes/cache, where /api/uploads puts what Alex
+// attaches) are streamed to the service's /upload and sent from there, as a document with their own name unless
+// they are a picture or a video.
 import type { ServerResponse } from "node:http";
-import { readFileSync } from "node:fs";
+import { createReadStream, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { Readable } from "node:stream";
@@ -13,6 +16,7 @@ import { config } from "../core/config.ts";
 import { route, need, HttpError } from "../core/http.ts";
 import { onHello, publish } from "../core/live.ts";
 import { JsonFile } from "../core/state.ts";
+import { kindOf, localFile, type LocalFile } from "../../services/whatsapp/src/sendfile.ts";
 
 export type WaLast = { body: string; fromMe: boolean; type: string; author: string | null };
 /** The newest unread message in a group that @-mentions Alex (the Eingang shows a group only then). */
@@ -132,8 +136,9 @@ async function follow() {
           const data = block.split("\n").filter((l) => l.startsWith("data:")).map((l) => l.slice(5).trim()).join("");
           if (!data) continue;
           try {
-            const ev = JSON.parse(data) as { type: string; id?: string; chat?: string; state?: State };
+            const ev = JSON.parse(data) as { type: string; id?: string; chat?: string; state?: State; ack?: number };
             if (ev.type === "state" && ev.state) setState(ev.state);
+            if (ev.type === "ack" && ev.id && typeof ev.ack === "number") onAck(ev.id, ev.ack);
             const chat = ev.type === "chat" ? ev.id : ev.type === "ack" ? ev.chat : undefined;
             if (chat) publish({ t: "wa.chat", id: chat });
             soon(ev.type === "state" ? 0 : 300);
@@ -146,7 +151,7 @@ async function follow() {
       /* service away */
     }
     setState("down");
-    await new Promise((ok) => setTimeout(ok, 15_000));
+    await new Promise((ok) => setTimeout(ok, 15_000).unref());
   }
 }
 
@@ -162,6 +167,62 @@ export function startWhatsApp() {
   setInterval(() => void loadChats(), 120_000).unref();
 }
 export const whatsappStatus = () => ({ state, chats: chats.length });
+
+/** Delivery receipts (1 sent, 2 delivered, 3 read) for messages someone waits on (outbox.ts). */
+let onAck: (msg: string, ack: number) => void = () => {};
+export const onWaAck = (fn: typeof onAck) => void (onAck = fn);
+
+const home = (d: string) => d.trim().replace(/^~(?=\/|$)/, homedir());
+export const sendDirs = () => (cfg()?.sendDirs ?? ["~/.hermes/cache"]).map(home).filter((d) => d.startsWith("/"));
+
+/** A file that may be sent: under sendDirs (real path), regular, not empty, at most 2 GB. */
+export async function checkFile(path: string): Promise<LocalFile> {
+  try {
+    return await localFile(home(path), sendDirs());
+  } catch (e: any) {
+    throw new HttpError(typeof e?.status === "number" ? e.status : 400, String(e?.message ?? e));
+  }
+}
+
+export type WaSent = { id: string; at: number; chat: string; type: string; filename: string | null; ack: number; body: string };
+export type WaOutgoing = { chat: string; text: string; quoted?: string; file?: { path: string; name?: string; mimetype?: string } };
+
+/** Sends a message (text, or a file with caption) and reads it back from the service: id, type, file name, ack. */
+export async function deliver(o: WaOutgoing): Promise<WaSent> {
+  let media: Record<string, unknown> | undefined;
+  if (o.file) {
+    const f = await checkFile(o.file.path);
+    const name = (o.file.name?.trim() || f.name).replace(/[\r\n/\\]+/g, "_").slice(0, 255);
+    const mimetype = o.file.mimetype && /^[\w.+-]+\/[\w.+-]+$/.test(o.file.mimetype) && o.file.mimetype !== "application/octet-stream" ? o.file.mimetype : f.mimetype;
+    // Streamed to the service's /upload (any service version takes it), then sent by its token.
+    const r = await fetch(base() + `/upload?name=${encodeURIComponent(name)}`, {
+      method: "POST",
+      headers: { ...hdr(), "Content-Type": "application/octet-stream", "X-Mimetype": mimetype },
+      body: Readable.toWeb(createReadStream(f.path)) as any,
+      duplex: "half",
+      signal: AbortSignal.timeout(15 * 60_000),
+    } as RequestInit).catch(() => null);
+    if (!r) throw new HttpError(503, "Der WhatsApp-Dienst läuft auf diesem Rechner nicht.");
+    const up = await r.json().catch(() => ({ error: r.statusText }));
+    if (!r.ok || !up.file) throw new HttpError(r.status >= 400 ? r.status : 502, up.error ?? `Upload ${r.status}`);
+    media = { mimetype, file: up.file, filename: name, asDocument: kindOf(mimetype) === "document" };
+  }
+  if (!media && !o.text.trim()) throw new HttpError(400, "Nichts zu senden: Text oder Datei fehlt.");
+  const out = (await send("/send", { id: o.chat, text: o.text, quoted: o.quoted, media }, 15 * 60_000)) as { id: string; at: number };
+  soon();
+  // Readback: the message as the service stored it.
+  let m: { id: string; type: string; filename: string | null; ack?: number; body: string } | undefined;
+  try {
+    const d = await call(`/messages?id=${encodeURIComponent(o.chat)}&limit=50`);
+    m = (d.messages ?? []).find((x: { id: string }) => x.id === out.id);
+  } catch {
+    /* the send stands; the readback is best effort */
+  }
+  return { id: out.id, at: out.at, chat: o.chat, type: m?.type ?? (media ? "document" : "chat"), filename: m?.filename ?? (media ? String(media.filename) : null), ack: m?.ack ?? 1, body: m?.body ?? o.text };
+}
+
+/** The chat's name as the list knows it (the number otherwise). */
+export const waChatName = (id: string) => chats.find((c) => c.id === id)?.name ?? "+" + id.split("@")[0];
 
 async function pipe(path: string, res: ServerResponse) {
   const r = await fetch(base() + path, { headers: hdr(), signal: AbortSignal.timeout(60_000) }).catch(() => null);
@@ -206,6 +267,12 @@ export function whatsappRoutes() {
     const out = await send("/send", { id: need(b.id, "id"), text: need(b.text, "text"), quoted: typeof b.quoted === "string" ? b.quoted : undefined });
     soon();
     return out;
+  });
+  /** A file with an optional caption, from the composer: `path` is what /api/uploads answered (or any file under
+   *  whatsapp.sendDirs), `name` the original file name. */
+  route("POST", "/api/wa/send-file", async (req) => {
+    const b = await req.body();
+    return deliver({ chat: need(b.id, "id"), text: typeof b.text === "string" ? b.text : "", quoted: typeof b.quoted === "string" ? b.quoted : undefined, file: { path: need(b.path, "path"), name: typeof b.name === "string" ? b.name : undefined, mimetype: typeof b.mimetype === "string" ? b.mimetype : undefined } });
   });
   route("POST", "/api/wa/react", async (req) => {
     const b = await req.body();

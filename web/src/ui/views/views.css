@@ -1,3 +1,5 @@
+@import "./kalender.css";
+@import "./heute.css";
 /* Bereich (area page), context column, session view with terminal and browser panes. Mockup v16. */
 .rd .rd-hero {
   display: flex;
@@ -847,372 +849,7 @@ body.shell-mac .rd .rd-ses-h :is(button, a, input) {
   color: var(--blue, var(--ink));
 }
 
-/* ---------- Kalender (views/Kalender.tsx) ---------- */
-.rd .kal {
-  display: flex;
-  flex-direction: column;
-  flex: 1;
-  min-width: 0;
-  min-height: 0;
-  /* one compact head line, so the grid gets the height; the cards keep the window's 12px gaps */
-  padding: var(--s3) 0 0;
-  gap: 10px;
-}
-.rd .kal-h {
-  padding: 0 8px 0 24px;
-}
-.rd .kal-nav {
-  display: flex;
-  align-items: center;
-  gap: 2px;
-  --hit-x: -1px;
-}
-.rd .kal-err {
-  font-size: var(--t-meta);
-  color: var(--red, #c2410c);
-  padding: 4px 8px;
-  border-radius: var(--r-ctl);
-}
-.rd .kal-b {
-  display: flex;
-  gap: var(--inset-win);
-  flex: 1;
-  min-height: 0;
-}
-.rd .kal-main {
-  flex: 1;
-  min-width: 0;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-  border-radius: 20px;
-  background: var(--float);
-  box-shadow: var(--float-shadow);
-  overflow: hidden;
-  transition: opacity var(--d1);
-}
-.rd .kal-main.loading {
-  opacity: 0.6;
-}
-.rd .kal-insp {
-  flex-basis: 280px;
-  width: 280px;
-  flex-shrink: 0;
-}
-/* nothing today and nothing coming: the agenda is a one-liner, so the column narrows */
-.rd .kal-insp.slim {
-  flex-basis: 220px;
-  width: 220px;
-}
-.rd .kal-next {
-  padding: 10px 6px 2px;
-}
-@media (max-width: 1100px) {
-  .rd .kal-insp {
-    display: none;
-  }
-}
-.rd .kal-dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 3px;
-  flex: none;
-}
-
-/* time grid (day and week) */
-.rd .kal-tg {
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
-  flex: 1;
-}
-.rd .kal-tg-head,
-.rd .kal-tg-all,
-.rd .kal-tg-body {
-  display: grid;
-}
-.rd .kal-tg-head {
-  border-bottom: 1px solid var(--hair);
-  padding: 8px 0 6px;
-}
-.rd .kal-dh {
-  display: flex;
-  align-items: baseline;
-  justify-content: center;
-  gap: 6px;
-  padding: 4px;
-  border-radius: var(--r-ctl);
-  color: var(--ink3);
-  font-size: var(--t-meta);
-}
-.rd .kal-dh b {
-  font-size: 15px;
-  font-weight: 600;
-  color: var(--ink);
-  font-variant-numeric: tabular-nums;
-}
-.rd .kal-dh:hover {
-  background: var(--hover);
-}
-.rd .kal-dh.today b {
-  color: #fff;
-  background: var(--blue);
-  border-radius: 999px;
-  padding: 0 7px;
-}
-.rd .kal-tg-all {
-  border-bottom: 1px solid var(--hair);
-  padding: 4px 0;
-  max-height: 96px;
-  overflow-y: auto;
-}
-.rd .kal-tg-all > div {
-  padding: 0 2px;
-}
-.rd .kal-gut {
-  font-size: 10.5px;
-  color: var(--ink3);
-  font-family: var(--f-mono);
-  position: relative;
-  text-align: right;
-  padding-right: 8px;
-  align-self: center;
-}
-.rd .kal-tg-body .kal-gut {
-  align-self: stretch;
-}
-.rd .kal-tg-body .kal-gut span {
-  position: absolute;
-  right: 8px;
-  transform: translateY(-50%);
-}
-.rd .kal-tg-body .kal-gut span.first {
-  transform: translateY(2px);
-}
-.rd .kal-tg-scroll {
-  flex: 1;
-  min-height: 0;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-}
-.rd .kal-col {
-  position: relative;
-  border-left: 1px solid var(--hair);
-  background-image: repeating-linear-gradient(to bottom, transparent 0, transparent calc(var(--hour, 44px) - 1px), var(--hair) calc(var(--hour, 44px) - 1px), var(--hair) var(--hour, 44px));
-}
-.rd .kal-col.today {
-  background-color: color-mix(in srgb, var(--blue) 4%, transparent);
-}
-.rd .kal-chip,
-.rd .kal-ev,
-.rd .kal-mo-e {
-  --c: var(--blue);
-  text-align: left;
-  border-radius: 6px;
-  background: color-mix(in srgb, var(--c) 16%, var(--float));
-  color: var(--ink);
-  font-size: 11.5px;
-  line-height: 1.3;
-  box-shadow: inset 2px 0 0 var(--c);
-  transition: background-color var(--d1);
-}
-.rd .kal-chip {
-  display: flex;
-  padding: 2px 6px;
-  min-width: 0;
-}
-.rd .kal-ev {
-  position: absolute;
-  display: flex;
-  flex-direction: column;
-  padding: 3px 6px;
-  overflow: hidden;
-}
-.rd .kal-ev.short {
-  flex-direction: row;
-  gap: 6px;
-  align-items: center;
-  padding-block: 1px;
-}
-.rd .kal-ev-t {
-  font-weight: 500;
-  flex: 0 1 auto;
-}
-/* a short event: the time yields first, so the title keeps its letters ("Erdmann x Makeautomation") */
-.rd .kal-ev.short .kal-ev-m {
-  flex: 0 100 auto;
-  min-width: 0;
-  overflow: hidden;
-  white-space: nowrap;
-}
-.rd .kal-insp .kal-when {
-  min-width: 84px;
-}
-.rd .kal-ev-m {
-  font-size: 10.5px;
-  color: var(--ink2);
-}
-.rd .kal-ev.past {
-  opacity: 0.6;
-}
-.rd :is(.kal-chip, .kal-ev, .kal-mo-e):hover {
-  background: color-mix(in srgb, var(--c) 26%, var(--float));
-}
-.rd :is(.kal-chip, .kal-ev, .kal-mo-e).on {
-  background: var(--c);
-  color: #fff;
-  opacity: 1;
-}
-.rd :is(.kal-ev, .kal-mo-e).on .kal-ev-m,
-.rd .kal-mo-e.on .rd-mono {
-  color: rgba(255, 255, 255, 0.85);
-}
-.rd .kal-now {
-  position: absolute;
-  left: 0;
-  right: 0;
-  height: 2px;
-  background: var(--red, #e5484d);
-  z-index: 2;
-  pointer-events: none;
-}
-.rd .kal-now::before {
-  content: "";
-  position: absolute;
-  left: -4px;
-  top: -3px;
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: inherit;
-}
-
-/* month */
-.rd .kal-mo {
-  display: grid;
-  grid-template-columns: repeat(7, minmax(0, 1fr));
-  grid-template-rows: auto repeat(6, minmax(0, 1fr));
-  flex: 1;
-  min-height: 0;
-}
-.rd .kal-mo-w {
-  font-size: var(--t-meta);
-  color: var(--ink3);
-  padding: 8px 10px 6px;
-  border-bottom: 1px solid var(--hair);
-}
-.rd .kal-mo-d {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  padding: 4px;
-  min-width: 0;
-  min-height: 0;
-  overflow: hidden;
-  border-bottom: 1px solid var(--hair);
-  border-left: 1px solid var(--hair);
-}
-.rd .kal-mo-d:nth-child(7n + 1) {
-  border-left: none;
-}
-.rd .kal-mo-d.out {
-  background: var(--soft);
-}
-.rd .kal-mo-d.out .kal-mo-n {
-  color: var(--ink3);
-}
-.rd .kal-mo-n {
-  align-self: flex-start;
-  font-size: 12px;
-  font-weight: 500;
-  font-variant-numeric: tabular-nums;
-  padding: 1px 6px;
-  border-radius: 999px;
-}
-.rd .kal-mo-n:hover {
-  background: var(--hover);
-}
-.rd .kal-mo-d.today .kal-mo-n {
-  background: var(--blue);
-  color: #fff;
-}
-.rd .kal-mo-e {
-  display: flex;
-  gap: 5px;
-  padding: 1px 6px;
-  min-width: 0;
-  background: transparent;
-  box-shadow: none;
-}
-.rd .kal-mo-e.all {
-  background: color-mix(in srgb, var(--c) 16%, var(--float));
-  box-shadow: inset 2px 0 0 var(--c);
-}
-.rd .kal-mo-e .rd-mono {
-  color: var(--ink3);
-  font-size: 10.5px;
-}
-.rd .kal-mo-more {
-  align-self: flex-start;
-  font-size: 11px;
-  color: var(--ink3);
-  padding: 0 6px;
-}
-
-/* inspector */
-.rd .kal-i {
-  gap: 8px;
-}
-.rd .kal-i-h {
-  display: flex;
-  align-items: flex-start;
-  gap: 8px;
-}
-.rd .kal-i-h .rd-h2 {
-  font-size: 16px;
-  overflow-wrap: anywhere;
-}
-.rd .kal-i-w {
-  font-size: var(--t-meta);
-  color: var(--ink2);
-  padding: 0 6px;
-}
-.rd .kal-i-acts {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  padding: 4px 6px;
-}
-.rd .kal-i-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: var(--t-meta);
-  color: var(--ink2);
-  padding: 2px 6px;
-  min-width: 0;
-}
-.rd .kal-i-sec {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  padding-top: 8px;
-  border-top: 1px solid var(--hair);
-}
-.rd .kal-i-sec > .rd-lbl {
-  padding: 0 6px 2px;
-}
-.rd .kal-i-desc {
-  font-size: var(--t-meta);
-  color: var(--ink2);
-  padding: 8px 6px 0;
-  overflow-wrap: anywhere;
-  line-height: 1.5;
-}
-.rd .kal-no {
-  color: var(--ink3);
-  text-decoration: line-through;
-}
+/* Kalender and the grid Planen shares: kalender.css */
 .rd .rd-side.reading {
   align-items: stretch;
   overflow-x: hidden;
@@ -1448,8 +1085,8 @@ body.shell-mac .rd .rd-ses-h :is(button, a, input) {
   overflow: auto;
 }
 
-/* Browser and terminal beside a session (SessionPane.tsx, Bento rule). While one is open the Bereich
-   list folds away (Split.tsx), the chat slims to a column (--pane-chat, draggable) and the pane takes the
+/* The Nebenbereich beside a session (SessionPane.tsx): Unter-Sessions, browser, terminal. The Bereich list stays
+   (only Browser-Vollbild folds it away, Split.tsx), the area keeps its dragged width (--nb-w) and the chat the
    rest. Every divider (.rd-grip) drags; a double click resets it. */
 .rd .rd-grip {
   flex: none;
@@ -1491,8 +1128,48 @@ body.rd-dragging * {
   margin: 0 -6px;
   z-index: 1;
 }
-.rd .rd-split.folded > .rd-split-l {
+/* Folded (the Nebenbereich's browser, Vollbild): the list glides away instead of vanishing, its rows keep their width
+   meanwhile (no reflow), and it comes back the same way (Alex, 21 Dec: "ruhig, nicht flackern"). */
+.rd .rd-split.open > .rd-split-l {
+  transition-property: flex-basis, opacity, visibility;
+  transition-duration: 220ms, 160ms, 0s;
+  transition-timing-function: var(--ease);
+}
+.rd .rd-split.open > .rd-split-l > * {
+  min-width: max(var(--list-min), var(--split-list, 340px));
+}
+.rd .rd-split.open.folded > .rd-split-l {
+  flex-basis: 0;
+  /* clip: the rows keep their width inside and can never be scrolled sideways into view */
+  overflow: clip;
+  margin-left: 0;
+  margin-right: 0;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition-delay: 0s, 0s, 220ms;
+}
+.rd .rd-split.folded:not(.open) > .rd-split-l {
   display: none;
+}
+/* the divider glides with the list (from its 12px to none), instead of leaving the row at once; folded, its 8px handle
+   lies over the session's left edge */
+.rd .rd-split.open > .rd-split-grip {
+  transition: width 220ms var(--ease);
+}
+.rd .rd-split.open.folded > .rd-split-grip {
+  position: relative;
+  width: 0;
+  margin: 0;
+  z-index: 2;
+}
+.rd .rd-split.open.folded > .rd-split-grip::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 8px;
 }
 .rd .rd-split.folded > .rd-split-grip {
   /* folded: a thin handle over the session's left edge, taking no room */
@@ -1521,68 +1198,118 @@ body.rd-dragging * {
   display: flex;
   flex-direction: column;
 }
-/* Chat and pane share the row and never overlap (20 Dec): the chat keeps its dragged width only while the pane still
-   gets 380px beside it (100% = the row), else it gives way and reflows. Before, a width dragged on a wide window
-   (flex-shrink 0, min 300px) plus the pane's min 380px ran past the row's end on a narrower one; focus then scrolled
-   the clipped session sideways (text cut on the left) while the native view stayed put over the chat. */
-.rd .rd-ses-row:has(> .rd-pane) > .rd-ses-col {
-  flex: 0 1 min(var(--pane-chat, 380px), calc(100% - 392px));
-  min-width: 0;
+/* The Nebenbereich (SessionPane.tsx, Alex 21 Dec "wie T3"): the area takes the side column's place at its own width
+   (--nb-w, dragged and kept; T3: 540px, at least 360px), the chat column keeps the rest and at least 360px. The
+   Bereich list stays; the chat's lane keeps its left edge (.rd-ses-c.pinned, Session.tsx). */
+.rd .rd-ses-row {
+  position: relative;
+  container-name: sesrow;
 }
-.rd .rd-ses-row:has(> .rd-pane) .rd-ses-b {
+.rd .rd-ses-row:has(> .rd-pane:not([hidden])) > .rd-ses-col {
+  flex: 1 1 0;
+  min-width: 360px;
+}
+.rd .rd-ses-c.pinned :is(.rd-chat, .rd-scomp) {
+  margin-left: var(--lane-pin, auto);
+  margin-right: auto;
+  max-width: min(560px, 100% - var(--lane-pin, 0px));
+}
+.rd .rd-ses-row:has(> .rd-pane:not([hidden])) .rd-ses-b {
   gap: 0;
 }
 /* Chat beside the browser (Alex, 20 Dec): the chat keeps 12px to the sheet's left edge and 12px to a visible divider
    on its right; the page starts 12px after it. Before, 12px column padding + an invisible 12px grip + the page's
    8px margin left ~32px of nothing on the right against 12px on the left. The grip reaches 7px into the pane's
    empty margin (the pane head's first control sits 10px in), the line is its first pixel. */
-.rd .rd-ses-row:has(> .rd-pane.is-web) > .rd-pane-grip {
+.rd .rd-ses-row:has(> .rd-pane:not([hidden])) > .rd-pane-grip {
   margin-right: -7px;
 }
-.rd .rd-ses-row:has(> .rd-pane.is-web) > .rd-pane-grip::after {
+.rd .rd-ses-row:has(> .rd-pane:not([hidden])) > .rd-pane-grip::after {
   left: 0;
   width: 1px;
   background: var(--line);
+  transition:
+    background-color var(--d1),
+    width var(--d1) var(--ease);
 }
-.rd .rd-ses-row:has(> .rd-pane.is-web) > .rd-pane-grip:hover::after,
-body.rd-dragging .rd .rd-ses-row:has(> .rd-pane.is-web) > .rd-pane-grip::after {
+/* the line is the grip's first pixel: the grip also reaches 4px into the chat's padding, so the handle sits on both
+   sides of the line, not only right of it */
+.rd .rd-ses-row:has(> .rd-pane:not([hidden])) > .rd-pane-grip::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: -4px;
+  width: 4px;
+}
+.rd .rd-ses-row:has(> .rd-pane:not([hidden])) > .rd-pane-grip:hover::after,
+body.rd-dragging .rd .rd-ses-row:has(> .rd-pane:not([hidden])) > .rd-pane-grip::after {
   width: 2px;
   background: var(--ink4);
 }
-.rd .rd-ses-row:has(> .rd-pane) .rd-tr8-c {
+.rd .rd-ses-row:has(> .rd-pane:not([hidden])) .rd-tr8-c {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 .rd .rd-pane {
   /* the one sheet's second area, behind the divider (§3): no surface of its own */
-  flex: 1 1 0;
+  flex: 0 0 clamp(360px, var(--nb-w, 540px), 100% - 372px);
   min-width: 0;
   min-height: 0;
   display: flex;
   flex-direction: column;
   overflow: hidden;
 }
-.rd .rd-pane.is-term {
+.rd .rd-pane[hidden] {
+  display: none;
+}
+/* The browser takes all it can (Alex, 21 Dec): the chat keeps its 360px, the Bereich list folds away (Split.tsx), the
+   rest is the page; Desktop then shows unscaled or as large as it gets. No dragging here; the kept width (--nb-w)
+   counts again for Unter-Sessions and the terminal. The width glides between the two. */
+.rd .rd-ses-row > .rd-pane.is-web:not(.is-full) {
+  flex-basis: calc(100% - 372px);
+}
+.rd .rd-ses-row > .rd-pane {
+  transition: flex-basis 220ms var(--ease);
+}
+.rd .rd-ses-row:has(> .rd-pane.is-web:not([hidden])) > .rd-pane-grip {
+  pointer-events: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .rd .rd-ses-row > .rd-pane,
+  .rd .rd-split.open > :is(.rd-split-l, .rd-split-grip) {
+    transition-duration: 0s;
+    transition-delay: 0s;
+  }
+}
+.rd .rd-pane.is-full {
+  flex: 1 1 0;
+}
+/* the terminal: a dark inset in the quiet area, like the browser's page (8px from the edges, radius 10) */
+.rd .rd-pane-term {
+  margin: 0 8px 8px;
+  border-radius: 10px;
+  overflow: hidden;
   background: var(--term);
   color: #bdbdbd;
 }
-@container (max-width: 760px) {
-  .rd .rd-ses-row:has(> .rd-pane) > :is(.rd-ses-col, .rd-pane-grip) {
-    display: none;
-  }
+
+/* Browser-Vollbild (⌘⇧↩, SessionPane.tsx; DESIGN.md "Navigation"): the pane takes the whole content area. The chat
+   column (head and composer included) and the divider hide, they stay mounted: a half-written message stays. The page
+   area loses its inset and corners, so the native view lies flush with the content area's edges. */
+.rd .rd-ses-row:has(> .rd-pane.is-full:not([hidden])) > :is(.rd-ses-col, .rd-pane-grip) {
+  display: none;
 }
-.rd .rd-pane-seg {
-  display: flex;
-  gap: 2px;
-  padding-right: 6px;
+.rd .rd-pane.is-full .rd-pane-web {
+  margin: 0;
+  border-radius: 0;
+}
+/* the way back, at the pane's left edge: the same quiet icon as "Liste zeigen" in the session head */
+.rd .rd-pane-back {
   margin-right: 2px;
-  border-right: 1px solid var(--hair);
-  flex: none;
 }
-.rd .rd-pane.is-term .rd-pane-seg {
-  border-right-color: rgba(255, 255, 255, 0.1);
-}
+
 /* The same 52px head as the session's header beside it, so both share one centre line. */
 .rd .rd-pane-h {
   display: flex;
@@ -1609,17 +1336,20 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
   display: flex;
   flex-direction: column;
 }
+.rd .rd-pane-term .rd-pane-th {
+  height: 40px;
+}
 .rd .rd-pane-term[hidden] {
   display: none;
 }
 .rd .rd-pane-th {
   gap: 6px;
 }
-.rd .rd-pane.is-term .rd-ib {
+.rd .rd-pane-term .rd-ib {
   color: #9a9a9a;
 }
-.rd .rd-pane.is-term .rd-ib:hover,
-.rd .rd-pane.is-term .rd-ib.on {
+.rd .rd-pane-term .rd-ib:hover,
+.rd .rd-pane-term .rd-ib.on {
   color: #ececec;
   background: rgba(255, 255, 255, 0.08);
 }
@@ -1942,14 +1672,8 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
 .rd .rd-ses-c > .rd-ses-h {
   height: 52px;
   padding: 0 16px;
-  /* a hairline only while the chat is scrolled under it (class "scrolled"), so nothing looks cut off */
   position: relative;
   z-index: 1;
-  box-shadow: 0 1px 0 transparent;
-  transition: box-shadow var(--d1) ease-out;
-}
-.rd .rd-ses-c > .rd-ses-h.scrolled {
-  box-shadow: 0 1px 0 var(--hair);
 }
 .rd .rd-split.open .rd-ses-c > .rd-ses-h {
   margin: 0 -12px;
@@ -3758,21 +3482,8 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
   font-size: 12.5px;
   color: var(--ink3);
 }
-/* The session beside the tree is ONE level with the sheet (Alex, 20 Dec: no frame in a frame, no grey band between
-   the window edge and the panel): it fills the sheet to its edges, keeps the sheet's corners, and only a hairline on
-   its left separates it from the tree. Folded tree: no line, the session is the whole sheet. */
-.rd .rd-split.open.with-tree > .rd-split-r {
-  margin: 0;
-  border-radius: 0 var(--r-win) var(--r-win) 0;
-  background: var(--stage);
-  border-left: 1px solid var(--line);
-  /* clip, not hidden: a hidden box can still be scrolled (focus, scrollIntoView) and would slide its content sideways */
-  overflow: clip;
-}
-.rd .rd-split.open.with-tree.folded > .rd-split-r {
-  border-left: none;
-  border-radius: var(--r-win);
-}
+/* The session beside the tree is a card of its own (shell.css, "A Bereich with an open session"). Folded tree: the
+   card takes the whole width. */
 
 /* The same marks on the wide lists (Bereich, Jeff's page): a project's folder and tree line in its colour; every
    Unter-Session with its runner badge and a clear tree line (DESIGN.md "Hierarchie"). */
@@ -4116,37 +3827,64 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
   opacity: 0.75;
 }
 /* A narrow session column (the navbar at 1100px, a pane beside it): the Bereich's name and the title give way first,
-   the actions keep their size; the row never runs past the column (UX-Rundgang, 19 Dec). */
+   the actions keep their size; the row never runs past the column (UX-Rundgang, 19 Dec).
+   Two groups (Alex, 21 Dec): the breadcrumb on the left (list, way back, "/", title, status: 8px apart, the way back
+   4px inside its hover fill so every step reads ~12px) and the tools on the right (servers, panes, "···": 12px apart,
+   never shrinking nor wrapping). Between them at least 16px. Every control is --h-sm (28px) tall. What gives way, in
+   order: the spacer, a server's port (only its dot stays, @container below), the Bereich's name, the title (it keeps
+   ≥12 characters, the full name in its tooltip). */
 .rd .rd-ses-hi > .rd-back {
-  flex: 0 1 auto;
+  /* gives way long before the title (shrink weighted 20:1); at its narrowest the arrow and the swatch */
+  flex: 0 20 auto;
   min-width: 34px;
+  height: var(--h-sm);
+  padding: 0 8px 0 4px;
+}
+.rd .rd-ses-hi.narrow > .rd-back {
+  flex: none;
+  padding: 0 4px;
+}
+/* "Liste zeigen" draws its icon 6px inside its 28px box: pull the way back 4px closer, so the step reads like the rest. */
+.rd .rd-ses-hi > .rd-list-btn {
+  margin-right: -4px;
+}
+/* One sidebar button (Alex, 21 Dec): while a rail stands, its own button brings a folded list back (Rail.tsx); the
+   head's "Liste zeigen" is only for the navbar on top and Fokusmodus. */
+.rd:not(.focus):has(> .rd-rail) .rd-list-btn {
+  display: none;
 }
 .rd .rd-ses-hi > .rd-back > .rd-tr {
   min-width: 0;
 }
+/* the title takes the rest and ends in … only when that is used up (21 Dec: "J…", "Server lä…" before) */
 .rd .rd-ses-hi > .rd-tr {
   flex: 0 1 auto;
-  min-width: 48px;
+  min-width: 0;
+}
+/* A narrow head (container "seshead", below): the Bereich shrinks to its swatch (the name is in the tooltip) instead
+   of a cut "J…". */
+@container seshead (max-width: 560px) {
+  .rd .rd-ses-hi > .rd-back:has(> .rd-swq) > .rd-tr {
+    display: none;
+  }
 }
 .rd .rd-ses-hi > .rd-stl {
   flex: none;
 }
-/* The title in --ink 14/500. Beside a pane (narrow) it takes all the rest and ellipsizes only at its end; the status
-   is its mark in a 30px slot (word in the tooltip) and "···" stays fixed on the right edge. */
+/* The title in --ink 14/500; ellipsized only at its end, never below ~12 characters. */
 .rd .rd-ses-hi > .rd-ses-t {
   font-size: 14px;
   font-weight: 500;
   color: var(--ink);
+  min-width: 104px;
 }
-.rd .rd-ses-hi.narrow > .rd-ses-t {
-  flex: 1 1 auto;
+.rd .rd-ses-hi > .rd-sp {
+  flex: 1 1 0;
   min-width: 0;
 }
-.rd .rd-ses-hi.narrow > .rd-sp {
-  display: none;
-}
+/* Narrow: the status is only its mark (the word in the tooltip), in a 20px slot right after the title. */
 .rd .rd-ses-hi.narrow > .rd-stl.c {
-  width: var(--h-sm);
+  width: 20px;
   height: var(--h-sm);
   margin: 0;
   justify-content: center;
@@ -4154,13 +3892,67 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
 .rd .rd-ses-hi > :is(.rd-btn, button):not(.rd-back) {
   flex: none;
 }
+.rd .rd-ses-tools {
+  flex: none;
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 12px;
+}
+.rd .rd-ses-c > .rd-ses-h {
+  container: seshead / inline-size;
+}
+@container seshead (max-width: 360px) {
+  .rd .rd-srv.short {
+    width: var(--h-sm);
+    padding: 0;
+    justify-content: center;
+  }
+  .rd .rd-srv.short > .rd-srv-t {
+    display: none;
+  }
+}
+/* The narrowest column the grip allows (300px): the way back is its arrow only (the Bereich in its tooltip, no "/" after a bare arrow), the tools
+   8px apart (hit areas meet at half the gap), 12px between the groups, the title down to exactly ~12 characters. */
+@container seshead (max-width: 300px) {
+  .rd .rd-ses-hi.narrow > .rd-back {
+    min-width: var(--h-sm);
+    padding: 0 7px;
+  }
+  /* the bare arrow keeps a 40px target (6px each side; nothing clickable beside it here) */
+  .rd .rd-ses-hi.narrow > .rd-back::before {
+    inset: -6px;
+  }
+  .rd .rd-ses-hi.narrow > .rd-back > :not(:first-child),
+  .rd .rd-ses-hi.narrow > .rd-i4 {
+    display: none;
+  }
+  .rd .rd-ses-hi.narrow > .rd-sp {
+    margin-left: -4px;
+  }
+  .rd .rd-ses-hi.narrow .rd-ses-tools {
+    gap: 8px;
+    --hit-x: -4px;
+  }
+  .rd .rd-ses-hi.narrow .rd-srv.short::before {
+    inset: -6px -4px;
+  }
+  .rd .rd-ses-hi.narrow > .rd-ses-t {
+    min-width: 96px;
+  }
+}
 
 /* Polish (make-interfaces-feel-better, 20 Dec) */
-/* The chat fades out over 24px above the composer instead of running under its edge (the head marks a scrolled
-   chat with its own hairline, no mask at the top). */
+/* The chat fades out over 24px above the composer instead of running under its edge, and, once scrolled (the head's
+   class "scrolled"), over 12px under the head. No hairline under the head: it spans only the chat column and would
+   end half-way across the card, before the side column (DESIGN.md "Spalten trennt Fläche, keine Linie"). */
 .rd .rd-ses-c > .rd-scr {
-  -webkit-mask-image: linear-gradient(to top, transparent 0, #000 24px);
-  mask-image: linear-gradient(to top, transparent 0, #000 24px);
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 var(--scroll-fade, 0px), #000 calc(100% - 24px), transparent 100%);
+  mask-image: linear-gradient(to bottom, transparent 0, #000 var(--scroll-fade, 0px), #000 calc(100% - 24px), transparent 100%);
+  transition: --scroll-fade var(--d1) ease-out;
+}
+.rd .rd-ses-c > .rd-ses-h.scrolled + .rd-scr {
+  --scroll-fade: 12px;
 }
 
 /* ---------- Planen (views/Planen.tsx): Kalender in Time-Blocking mode ---------- */
@@ -4239,7 +4031,7 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
   left: 4px;
   right: 4px;
   border: 1px dashed color-mix(in srgb, var(--ink3) 35%, transparent);
-  border-radius: 6px;
+  border-radius: 10px;
   display: flex;
   align-items: flex-start;
   justify-content: flex-end;
@@ -4250,56 +4042,63 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
   font-size: 10.5px;
   color: var(--ink3);
 }
+/* Life OS look (kalender.css): other people's events are hollow and quiet, Jeff's focus blocks are the solid cards
+   with their Bereich's dot; colour stays on the dot (DESIGN.md "Farbe nur für Status und Bereichspunkt"). */
 .rd .kal-ev.plan-their {
-  --c: var(--ink3);
-  background: var(--float);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 14%, transparent);
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--cal-line-strong);
   color: var(--ink2);
   cursor: default;
 }
+.rd .kal-ev.plan-their:hover {
+  background: transparent;
+}
 .rd .kal-chip.plan-their {
-  background: color-mix(in srgb, var(--ink) 5%, var(--float));
-  box-shadow: inset 0 0 0 1px var(--hair);
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--cal-line-strong);
   color: var(--ink2);
 }
 .rd .kal-ev.plan-blk {
-  background: color-mix(in srgb, var(--c) 30%, var(--float));
-  box-shadow: inset 3px 0 0 var(--c);
   cursor: grab;
   touch-action: none;
   user-select: none;
 }
-.rd .kal-ev.plan-blk:hover {
-  background: color-mix(in srgb, var(--c) 40%, var(--float));
+.rd .kal-ev.plan-blk .kal-ev-t {
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+  min-width: 0;
 }
-.rd .kal-ev.plan-blk.on {
+.rd .kal-ev.plan-blk .kal-ev-t::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-radius: 2px;
   background: var(--c);
-  color: #fff;
-}
-.rd .kal-ev.plan-blk.on .kal-ev-m {
-  color: rgba(255, 255, 255, 0.85);
+  flex: none;
+  translate: 0 -1px;
 }
 .rd .kal-ev.plan-blk.drag {
   cursor: grabbing;
   z-index: 2;
-  box-shadow: inset 3px 0 0 var(--c), var(--float-shadow);
+  box-shadow: var(--cal-ring), var(--float-shadow);
 }
 .rd .kal-ev.plan-blk.pending {
   opacity: 0.6;
   cursor: progress;
 }
 .rd .kal-ev.plan-blk:focus-visible {
-  outline: 2px solid var(--blue);
-  outline-offset: 1px;
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+.rd .kal .plan-open {
+  border-right: 1px solid var(--cal-line);
 }
 .rd .plan-bell {
   position: absolute;
   top: 4px;
   right: 6px;
   color: var(--ink2);
-}
-.rd .plan-blk.on .plan-bell {
-  color: rgba(255, 255, 255, 0.85);
 }
 .rd .plan-edge {
   position: absolute;
@@ -4379,4 +4178,513 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
   border-top: 1px solid var(--hair);
   border-radius: 0;
   padding-top: 10px;
+}
+
+/* A server a session left running (ServerBadge.tsx): quiet, never a spinner. Green dot, mono port, own stop.
+   28px like every control in the head; the stop is a 22px square inside it (radius 8 - 3 = 5, concentric). */
+.rd .rd-srv {
+  flex: none;
+  min-width: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: var(--h-sm);
+  padding: 0 3px 0 10px;
+  border-radius: var(--r-ctl);
+  background: var(--soft);
+  color: var(--ink2);
+  font: 500 11.5px/16px var(--f-ui);
+  white-space: nowrap;
+}
+/* Narrow head: the whole pill is one button (its stop in its menu), hover fill like an icon button. */
+.rd .rd-srv.short {
+  padding: 0 10px;
+  border: 0;
+  cursor: pointer;
+  font-family: var(--f-mono);
+  position: relative;
+  transition: background-color var(--d1), color var(--d1), scale var(--d1) var(--ease);
+}
+.rd .rd-srv.short::before {
+  content: "";
+  position: absolute;
+  inset: -6px;
+}
+.rd .rd-srv.short:hover:not(:disabled),
+.rd .rd-srv.short[aria-expanded="true"] {
+  background: var(--hover);
+  color: var(--ink);
+}
+.rd .rd-srv.short:active:not(:disabled) {
+  scale: var(--press);
+}
+.rd .rd-srv.stopping {
+  opacity: 0.5;
+}
+.rd .rd-srv-dot {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--green);
+}
+.rd .rd-srv-t {
+  min-width: 0;
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-variant-numeric: tabular-nums;
+}
+.rd .rd-srv-x {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border: 0;
+  border-radius: 5px;
+  background: none;
+  color: var(--ink3);
+  cursor: pointer;
+  position: relative;
+  transition:
+    background-color var(--d1),
+    color var(--d1),
+    scale var(--d1) var(--ease);
+}
+/* 40x40 to touch (make-interfaces-feel-better): 9px above and below, 11px into the label, 7px past the pill, so it
+   still ends before the next tool's area (12px gap, -6px). */
+.rd .rd-srv-x::before {
+  content: "";
+  position: absolute;
+  inset: -9px -7px -9px -11px;
+}
+.rd .rd-srv-x:hover:not(:disabled) {
+  background: var(--hover);
+  color: var(--ink);
+}
+.rd .rd-srv-x:active:not(:disabled) {
+  scale: var(--press);
+}
+.rd .rd-srv-sq {
+  width: 8px;
+  height: 8px;
+  border-radius: 1.5px;
+  background: currentColor;
+}
+.rd .rd-sc-srv {
+  cursor: default;
+}
+.rd .rd-srv-tag {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: 6px;
+  font: 500 11px/16px var(--f-mono);
+  color: var(--ink3);
+  font-variant-numeric: tabular-nums;
+}
+.rd .rd-srv-tag .rd-srv-dot {
+  width: 5px;
+  height: 5px;
+}
+
+/* ---------- Nebenbereich (SessionPane.tsx, Nebenbereich.tsx; Alex, 21 Dec "wie T3", DESIGN.md "Nebenbereich") ----------
+   One quiet area right of the chat: a switch on top (Unter-Sessions · Browser · Terminal), one section at a time, no
+   motion. Its 52px head shares the session header's centre line. */
+.rd .nb-head {
+  gap: 6px;
+  padding: 0 8px 0 10px;
+}
+/* the switch: plain words in a quiet capsule; radius 10 around 7 (3px padding) */
+.rd .nb-switch {
+  display: inline-flex;
+  flex: none;
+  min-width: 0;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 10px;
+  background: var(--soft);
+}
+.rd .nb-sw {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 10px;
+  border-radius: 7px;
+  font: 500 12.5px/1 var(--f-ui);
+  color: var(--ink2);
+  white-space: nowrap;
+  transition-property: background-color, color, box-shadow, scale;
+  transition-duration: var(--d1);
+  transition-timing-function: var(--ease);
+}
+/* 40px tall to the touch, never over a neighbour (only up and down) */
+.rd .nb-sw::after {
+  content: "";
+  position: absolute;
+  inset: -6px 0;
+}
+.rd .nb-sw.icon {
+  width: 28px;
+  padding: 0;
+  justify-content: center;
+}
+.rd .nb-sw:hover {
+  color: var(--ink);
+}
+.rd .nb-sw.on {
+  color: var(--ink);
+  background: var(--stage);
+  box-shadow:
+    0 1px 2px rgb(0 0 0 / 0.08),
+    0 0 0 0.5px rgb(0 0 0 / 0.06);
+}
+.rd.dark .nb-sw.on,
+.rd .dark .nb-sw.on {
+  background: var(--raise);
+  box-shadow: 0 0 0 0.5px rgb(255 255 255 / 0.08);
+}
+.rd :is(.nb-sw, .nb-toggle, .nb-btn, .nb-kid, .nb-hint, .nb-send):active {
+  scale: 0.96;
+}
+.rd .nb-n {
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: var(--r-full);
+  font: 600 10.5px/16px var(--f-ui);
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  color: var(--ink2);
+  background: var(--hover);
+}
+.rd .nb-n.busy {
+  color: var(--ink);
+}
+/* narrow area: the words go, the icons stay (their names in the tooltips) */
+@container nbpane (max-width: 400px) {
+  .rd .nb-sw-l {
+    display: none;
+  }
+  .rd .nb-sw {
+    padding: 0 8px;
+  }
+}
+.rd .rd-pane {
+  container: nbpane / inline-size;
+}
+.rd :is(.nb-sw, .nb-kid, .nb-btn, .nb-toggle, .nb-hint):focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+/* a content's own toolbar under the switch (browser address, document name, side question): no second 52px head */
+.rd .rd-pane-h.rd-pane-sub {
+  height: 40px;
+  -webkit-app-region: no-drag;
+}
+.rd .rd-pane-sub[hidden] {
+  display: none;
+}
+.rd .rd-pane .rd-doc-h {
+  height: 40px;
+}
+/* the header button that opens and closes the area; a dot while an Unter-Session runs or waits */
+.rd .nb-toggle {
+  position: relative;
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  color: var(--ink3);
+  transition-property: background-color, color, scale;
+  transition-duration: var(--d1);
+}
+.rd .nb-toggle:hover {
+  background: var(--hover);
+  color: var(--ink);
+}
+.rd .nb-toggle.on {
+  background: var(--sel);
+  color: var(--ink);
+}
+.rd .nb-toggle::after {
+  content: "";
+  position: absolute;
+  inset: -5px;
+}
+.rd .nb-dot {
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--blue, #3b82f6);
+  box-shadow: 0 0 0 2px var(--stage);
+}
+/* a clicked link waits in the Browser section: one quiet chip in the header says so */
+.rd .nb-hint {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex: none;
+  height: 26px;
+  padding: 0 9px;
+  border-radius: var(--r-full);
+  font: 500 12px/1 var(--f-ui);
+  color: var(--ink2);
+  background: var(--soft);
+  white-space: nowrap;
+  transition-property: background-color, color, scale;
+  transition-duration: var(--d1);
+}
+.rd .nb-hint::after {
+  content: "";
+  position: absolute;
+  inset: -7px 0;
+}
+.rd .nb-hint:hover {
+  color: var(--ink);
+  background: var(--sel);
+}
+.rd .nb-body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 4px 10px 16px;
+}
+.rd .nb-e {
+  margin: 0;
+  padding: 10px 8px;
+  font-size: 13px;
+  color: var(--ink3);
+  text-wrap: pretty;
+}
+.rd .nb-list {
+  display: flex;
+  flex-direction: column;
+}
+.rd .nb-kid {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 0 8px;
+  border-radius: 8px;
+  text-align: left;
+  color: var(--ink2);
+  transition-property: background-color, color, scale;
+  transition-duration: var(--d1);
+}
+.rd .nb-kid:hover {
+  background: var(--hover);
+}
+.rd .nb-kid.on {
+  background: var(--sel);
+  color: var(--ink);
+}
+.rd .nb-t {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font: 400 13px/18px var(--f-ui);
+}
+.rd .nb-time {
+  flex: none;
+  font: 400 11px/16px var(--f-mono);
+  font-variant-numeric: tabular-nums;
+  color: var(--ink3);
+}
+/* concentric: 20 = 8 (the controls) + 12 */
+.rd .nb-peek {
+  margin-top: 10px;
+  padding: 12px;
+  border-radius: 20px;
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.rd .nb-meta {
+  margin: 0;
+  font-size: 12px;
+  color: var(--ink3);
+}
+.rd .nb-meta .st-word {
+  color: var(--ink2);
+}
+.rd .nb-text {
+  margin: 6px 0 0;
+  font-size: 13.5px;
+  line-height: 1.55;
+  color: var(--ink90);
+  text-wrap: pretty;
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 12;
+  line-clamp: 12;
+  overflow: hidden;
+}
+.rd .nb-text.none {
+  color: var(--ink3);
+}
+.rd .nb-acts {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+}
+.rd .nb-btn {
+  position: relative;
+  flex: none;
+  height: 32px;
+  padding: 0 12px;
+  border-radius: 8px;
+  font: 500 12.5px/32px var(--f-ui);
+  color: var(--ink);
+  background: var(--soft);
+  transition-property: background-color, scale;
+  transition-duration: var(--d1);
+}
+.rd .nb-btn::after {
+  content: "";
+  position: absolute;
+  inset: -4px 0;
+}
+.rd .nb-btn:hover {
+  background: var(--sel);
+}
+.rd .nb-ask {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+}
+.rd .nb-ask input {
+  width: 100%;
+  height: 32px;
+  padding: 0 36px 0 10px;
+  border-radius: 8px;
+  border: 0;
+  font: 400 13px var(--f-ui);
+  color: var(--ink);
+  background: var(--field);
+  box-shadow: inset 0 0 0 1px var(--line);
+  outline: none;
+  transition: box-shadow var(--d1);
+}
+.rd .nb-ask input:focus-visible {
+  box-shadow: inset 0 0 0 1.5px var(--focus);
+}
+/* send: 24px inside the 32px field, 4px in: radius 4 = 8 - 4 (concentric) */
+.rd .nb-send {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 24px;
+  height: 24px;
+  display: grid;
+  place-items: center;
+  border-radius: 4px;
+  color: var(--stage);
+  background: var(--ink);
+  transition-property: opacity, scale;
+  transition-duration: var(--d1);
+}
+.rd .nb-send:disabled {
+  opacity: 0;
+  pointer-events: none;
+}
+.rd .nb-send::after {
+  content: "";
+  position: absolute;
+  inset: -8px;
+}
+.rd .nb-note {
+  margin: 8px 0 0;
+  font-size: 12px;
+  color: var(--ink3);
+}
+.rd .nb-note.err {
+  color: var(--red, #c0392b);
+}
+/* the menu's hotkey, quiet at the end of its row */
+.rd .rd-mi-kbd {
+  margin-left: auto;
+  padding-left: 16px;
+  font: 400 11.5px/1 var(--f-ui);
+  color: var(--ink3);
+  letter-spacing: 0.02em;
+}
+/* the click catcher beside the sheet: only in sheet mode */
+.rd .rd-pane-scrim {
+  display: none;
+}
+/* Narrow (below 980px, or the chat would keep less than 360px beside 360px of area): the area lies over the chat as a
+   sheet (T3's sheet). The chat does not move; Esc or a click beside it closes it. */
+@container sesrow (max-width: 731px) {
+  .rd .rd-ses-row > .rd-pane:not([hidden]):not(.is-full) {
+    position: absolute;
+    top: 8px;
+    right: 8px;
+    bottom: 8px;
+    z-index: 30;
+    width: min(var(--nb-w, 540px), calc(100% - 48px));
+    min-width: min(360px, calc(100% - 16px));
+    border-radius: 18px;
+    background: var(--stage);
+    box-shadow:
+      var(--float-shadow),
+      0 0 0 1px var(--line);
+  }
+  .rd .rd-ses-row:has(> .rd-pane:not([hidden]):not(.is-full)) > .rd-ses-col {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+  .rd .rd-ses-row > .rd-pane-grip {
+    display: none;
+  }
+  .rd .rd-ses-row > .rd-pane-scrim {
+    display: block;
+    position: absolute;
+    inset: 0;
+    z-index: 29;
+  }
+}
+@media (max-width: 979px) {
+  .rd .rd-ses-row > .rd-pane:not([hidden]):not(.is-full) {
+    position: absolute;
+    top: 8px;
+    right: 8px;
+    bottom: 8px;
+    z-index: 30;
+    width: min(var(--nb-w, 540px), calc(100% - 48px));
+    min-width: min(360px, calc(100% - 16px));
+    border-radius: 18px;
+    background: var(--stage);
+    box-shadow:
+      var(--float-shadow),
+      0 0 0 1px var(--line);
+  }
+  .rd .rd-ses-row:has(> .rd-pane:not([hidden]):not(.is-full)) > .rd-ses-col {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+  .rd .rd-ses-row > .rd-pane-grip {
+    display: none;
+  }
+  .rd .rd-ses-row > .rd-pane-scrim {
+    display: block;
+    position: absolute;
+    inset: 0;
+    z-index: 29;
+  }
 }

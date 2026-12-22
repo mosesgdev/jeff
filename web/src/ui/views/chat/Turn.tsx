@@ -4,7 +4,7 @@
 // rebuilt in Jeff's tokens (chat.css "trace"), no Tailwind, no Radix.
 import { memo, useEffect, useState, type ReactNode } from "react";
 import type { ChatMsg, Part, Steer, ThinkPart, ToolPart } from "../../../lib/hermes.ts";
-import { Icon, type IconName } from "../../ui.tsx";
+import { Icon, Spinner, type IconName } from "../../ui.tsx";
 import { CopyButton, Rich, answerText } from "./Rich.tsx";
 import { activityWord } from "../../../lib/working.ts";
 
@@ -104,8 +104,9 @@ function TraceRow({ icon, name, ctx, state, time, open, onToggle, children, clas
       <span className="rd-tr8-n">{name}</span>
       {/* the argument takes all the room up to the meta columns and ends in … only when that is used up */}
       {ctx ? <span className="rd-tr8-c">{ctx}</span> : <span className="rd-sp" />}
-      {/* meta columns of fixed width, so ✓/läuft, the times and the chevrons line up from row to row */}
-      <span className="rd-tr8-st">{state === "bad" ? <span className="rd-tr8-bad">Fehler</span> : state === "ok" ? <span className="rd-tr8-ok" aria-label="fertig"><Icon name="check" size={11} /></span> : state === "run" ? <span className="rd-tr8-s">läuft</span> : null}</span>
+      {/* meta columns of fixed width, so ✓/the spinner, the times and the chevrons line up from row to row; "läuft" is the
+          spinner's tooltip, so the argument gets that width */}
+      <span className="rd-tr8-st">{state === "bad" ? <span className="rd-tr8-bad">Fehler</span> : state === "ok" ? <span className="rd-tr8-ok" aria-label="fertig"><Icon name="check" size={11} /></span> : state === "run" ? <span className="rd-tr8-s" data-tip="läuft" aria-label="läuft"><Spinner size={10} /></span> : null}</span>
       <span className="rd-tr8-d">{time != null && time >= 0.1 ? dur(time) : null}</span>
       <span className="rd-tr8-chev">{can && <Icon name={open ? "down" : "right"} size={12} />}</span>
     </>
@@ -216,7 +217,7 @@ function runsOf(items: Part[], live: boolean): Run[] {
 function Steps({ items, live, thinking, group = true }: { items: Part[]; live: boolean; thinking?: boolean; group?: boolean }) {
   const runs: Run[] = group ? runsOf(items, live) : items.map((part, i) => ({ k: "one", part, i }));
   return (
-    <div className="rd-trace">
+    <div className={"rd-trace" + (live ? " live" : "")}>
       {runs.map((r, n) => {
         if (r.k === "tools") return r.tools.length === 1 ? <Step key={r.tools[0].id} s={r.tools[0]} live={live} /> : <ToolGroup key={"g" + r.tools[0].id} tools={r.tools} live={live} />;
         const x = r.part;

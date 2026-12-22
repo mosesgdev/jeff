@@ -147,6 +147,12 @@ and the transport is one file.
   message, one queue, two at a time, a failure waits for Alex. Buzz and WhatsApp drafts in `data/eingang-drafts.json`,
   mail through `runJeff("draft")`. The routes only read: `/api/buzz/inbox`, `/api/mail/eingang` and `/api/wa/chats`
   items carry `draft` and `reply`; changes go out as `eingang.draft`. `POST /api/eingang/draft` makes one now.
+- Eingang marks (`eingang/state.ts`, `data/eingang.json`, `web/src/ui/eingang/store.ts`): what Alex did per item id.
+  Sources keep delivering the same item long after it is done (a `replied` session until it is closed, mail for
+  14 days, open WhatsApp chats), so a done mark is never deleted for its age: after two days the page shrinks it
+  to a tombstone (`done`, `doneAt`, `lastSession`; `web/src/lib/eingangDone.ts`, the same pass on load and sync)
+  and the item shows neither as open nor under Erledigt. Marks with `work` stay whole. The server turns a `null`
+  for such an old mark (an old window's cleanup) into the tombstone; undo and reopen remove recent marks as before.
 - Bereich by sender only (`mail/areas.ts`): Alex's assignments from the page (table `sender_area`,
   a company domain or a free-mail address) first, then `areas[].mail` in the config. Never by mailbox.
 
@@ -216,6 +222,20 @@ T3 Code sessions run on the MacBook (`scripts/t3-agent.ts`, `127.0.0.1:4321`, be
 reached from mini1 over the reverse tunnel. Jeff's `sessions/t3.ts` is the second harness adapter
 beside Hermes. Default in a Bereich is Hermes; T3 only on "In T3 starten".
 
+### Gelesen (Eingang)
+
+A session record carries `readStateAt`, the `stateAt` of the answer Alex read (PRODUCT.md §8). The page and the
+iPhone watch the open session (in front, focused, the newest answer's end in view, 2 s: `web/src/lib/readState.ts`
+`readStep`, `ios/Jeff/Core/ReadState.swift`) and post `POST /api/sessions/:id/read { stateAt }`; `markRead` takes it
+only when it is still the current `stateAt`. Alex writing (`/send`, `/answer`, or `{ wrote: true }` from the page's own
+Hermes line) goes through `alexWrote`: the current answer counts as read and a turn gets a new `stateAt` even while
+workers hold the session as running, so the next answer is new even with the same words. `update()` carries the read
+along when workers take an answered session up or let it go without a new answer (`holdFlip`). `stateAt` only grows.
+`POST /api/sessions/:id/unread` clears `readStateAt` and `seenAt`. The Eingang drops read answers before building cards
+(`isReadAnswer(inboxView(s))`); `readHold` keeps the state a session had when it was opened until the view closes, and
+blocks reading for the rest of a visit that marked it unread. Notices (`server/notify`) are unchanged: a "Fertig" notice
+goes when the session is seen, which reading always includes.
+
 ### Sub-sessions: main session → orchestrator → worker
 
 A session can start another one and own it (`parent` in `data/sessions.json`). The usual case: a Hermes
@@ -252,6 +272,25 @@ session (the orchestrator) starts a T3 run (the worker) with the plugin tool `je
   409 with the candidates). Never delete: there is no delete tool. Every answer carries `say`, one short German
   sentence. GPT Live (web and iOS) hands everything to a Hermes session, so it has the same tools; its
   instructions (`server/voice`) tell it to delegate app steering and confirm briefly.
+  Started while a session is open (the start composer beside it), the call knows that session: `/api/voice/live`
+  takes `origin` (its id), builds a compact context (title, Bereich, project, state, open question or approval, the
+  last 14 turns shortened, at most 6000 characters; `web/src/lib/voiceOrigin.ts`) into the voice model's instructions
+  and returns it; the page starts the call's own Hermes session with it as the first message's attached context
+  (hidden in transcripts) and links it with `voiceFrom` (shown under the origin's Unter-Sessions, web and iOS; never
+  reports back). When the call ends, `/api/voice/ended` leaves a quiet note in a Hermes origin. T3 turns come from
+  the T3 agent's `/sessions/digest?turns=1`. Without an origin GPT Live is unchanged.
+- **WhatsApp senden nur mit Freigabe** (Alex, 21 Dec): Alex releases a send in the session, typed or spoken (in the
+  car, hands on the wheel), never by a required click. The agent first names recipient, text and file name (readable
+  aloud; GPT Live reads them out and passes his answer on verbatim, `server/voice` LIVE_BASE), Alex says yes, then
+  `jeff_whatsapp_send` (`POST /api/agent/wa/send`: chat, text, optional `file_path` under `whatsapp.sendDirs`, default
+  `~/.hermes/cache`, and `approval_quote` = his words verbatim) sends at once (`server/whatsapp/outbox.ts`
+  `sendApproved`). Without `approval_quote`: 428, nothing sent. Every attempt is one line in
+  `data/wa-send-audit.jsonl` (quote, caller session, chat, text, file, message id or error). The server streams the
+  file to the service's `/upload` and sends it by token (a document under its own name unless it is a picture or
+  video), reads the message back (id, type, file name) and waits up to 8 s for the delivery ack.
+  Optional extra: `card: true` leaves a Freigabe card (live `wa.outbox`, Eingang on web and iPhone, Senden/Verwerfen,
+  8 s Rückgängig, `/api/wa/outbox/decide`, an app route the agent token cannot reach); its result goes back into the
+  asking session as `[WhatsApp-Freigabe] …`. `jeff_whatsapp_send_status` (`GET /api/agent/wa/send/:id`) reads both.
 - **Eingang:** a child's answers and failures don't make cards (they belong to the orchestrator). A
   decision a child waits for does, because that is Alex's.
 - **UI:** children sit indented under their parent in the Bereich; the session view shows "Gestartet von"
@@ -316,6 +355,48 @@ session (the orchestrator) starts a T3 run (the worker) with the plugin tool `je
   own once it is quiet (again after it grew), also naming the Bereiche it is about: one → that Bereich, several →
   Persönlich; Alex's correction goes through the meeting's project endpoint. The detail lists the session and its
   children (`parent`) with their state.
+
+## Heute and Zusagen
+
+- `server/zusagen` (Heute, step 1 of the build list from the Heute-Artefakt V3): Alex's promises as their own records in
+  `data/zusagen.json`: to whom, the meeting they came from, the deadline as said and as read (`parseDue`), the first
+  deadline, status (offen / erledigt / verworfen), linked sessions and a log of every change. They come over from the
+  meeting summaries (`promiseSources()` in server/meetings: Alex's own promises, from 14 days back on the first run,
+  every newer meeting after that, each promise once). A tick on Heute ticks the promise in the meeting
+  (`setPromiseDone`) and a tick in the meeting view follows here. Before a meeting (`comingMeetings()`), the card on
+  Heute shows the open points with its people (promised to someone in it, or same series) and the three most binding
+  with their progress (from linked sessions) and one neutral sentence; 5 minutes before, one notice goes to the Mac and
+  the iPhone through server/notify (target view `heute`). `GET /api/zusagen?at=<ms>` shows the card as at that time.
+- The web page `views/Heute.tsx` is the rail's first entry; the first open of a day without a link starts there.
+- Heute liefern (step 2): the three most binding open Zusagen with the capacity in plain words (`lib/heute.ts`: free
+  time between today's timed events within the working hours, from now, minus 1 h buffer; Alex's own time per Zusage
+  15/45/90 min, Jeff's estimate from the verb until Alex taps it). An overdue one that does not fit gets a draft to
+  agree a new date; "Im Chat öffnen" opens the WhatsApp chat with the text in the field (the chat's restore event).
+  Nothing is ever sent by Jeff.
+- Jetzt and the day line (step 3): Jetzt is Alex's own step for the most binding Zusage that fits today
+  (`stepOf`: delegieren / schreiben / testen / entscheiden / besprechen, never the building itself), with one black
+  button (An Jeff geben starts a session and links it to the Zusage; Chat öffnen; Session öffnen), Später (the next
+  one, per device and day) and Sprechen (GPT Live on Jeff's page). Alex's own time per Zusage follows from that step
+  (15 for writing or deciding, 45 for handing over and accepting, testing, talking). The day line runs from now:
+  what is over in one line, events, focus blocks, 15 min after each focus block and 1 h before the end kept free.
+  A Bereich with "Fokuszeit täglich schützen" (Bereich settings, `focus` in data/areas.json) and no focus block today
+  gets a free hour offered; "Schützen" writes it into Google through server/plan.
+- Braucht dich (step 4): only sessions waiting for Alex (a question or an approval), at most three, answered on the
+  page with QuickAnswer (offered choices, Erlauben / Ablehnen, a reply), the longest waiting first, the rest as one
+  line to the Eingang. Hidden when nothing waits. A count of blocked sessions waits for a real `blocked_by`.
+- Rituals (step 5): until 11 the Jetzt slot is the morning briefing (focus time today, what fits, what finished
+  overnight, a question only for an overdue Zusage that does not fit; "Anhören" uses the system's speech synthesis on
+  the device). From 90 minutes before the end of the working day it is the evening dump: dictation (`record()`),
+  `POST /api/heute/abend` writes it into Persönlich's `daily/<YYYY-MM-DD>.md` in the vault (one commit through the
+  /ops writer), and a Jeff session in Persönlich sorts it under fixed rules (Zusagen never moved, only a draft to
+  agree a new date; ticks only after Alex says yes). Both are dismissed per device and day.
+- Jeff checks what is done (Alex, 22 Dec: most of it was done already, no manual ticking): every morning from 7 and
+  whenever new open Zusagen come in, one headless Jeff run (`oneshot` from server/meetings, `checkPrompt`) gets the open
+  Zusagen and the sessions of the last 30 days and checks with his own tools. What is done with concrete evidence is
+  ticked by Jeff (here and in the meeting), the evidence in the log; "Stimmt nicht" on Heute opens it again, and Jeff
+  never ticks one Alex re-opened. Without evidence it stays open. `POST /api/zusagen/check` runs it now.
+- Heute is deliberately small: Jetzt (or briefing / meeting / evening), the rest of today as a few lines, Braucht dich
+  (only when something waits), Heute liefern (three), one line for what Jeff ticked, the other Zusagen folded away.
 
 ## What was left behind
 

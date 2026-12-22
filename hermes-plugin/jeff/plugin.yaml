@@ -1,13 +1,14 @@
 name: jeff
 label: Jeff
 kind: standalone
-version: "1.1.0"
+version: "1.2.0"
 requires_hermes: ">=0.21.1"
 author: mosesgdev
 description: >
   Jeff (neu) for Hermes: start sub-sessions (T3 Code on the MacBook, or Hermes) that report back into the
   session that started them, follow up on them, steer every Jeff session (project, Bereich, title, archive,
-  close/reopen/stop/seen), manage projects, read the calendar, set reminders, and read WhatsApp. Talks only to the Jeff server on this
+  close/reopen/stop/seen), manage projects, read the calendar, set reminders, read WhatsApp and send
+  WhatsApp messages and files after Alex' yes in the session (quoted and logged). Talks only to the Jeff server on this
   machine (127.0.0.1:4410). Replaces older MCP servers for T3 and WhatsApp.
 provides_tools:
   - jeff_areas
@@ -28,3 +29,5 @@ provides_tools:
   - jeff_reminder_set
   - jeff_whatsapp_chats
   - jeff_whatsapp_read
+  - jeff_whatsapp_send
+  - jeff_whatsapp_send_status

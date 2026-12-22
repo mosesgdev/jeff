@@ -71,17 +71,23 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
-/* the status column (✓, läuft, Fehler) and the time column: fixed widths, right-aligned, the UI font with tabular
+/* the status column (✓, spinner, Fehler) and the time column: fixed widths, right-aligned, the UI font with tabular
    figures (no mono beside the sans) */
 .rd .rd-tr8-st {
   flex: none;
-  /* "läuft" (the widest common state); "Fehler" may widen it */
-  min-width: 24px;
+  /* one 14px slot for ✓ and the running spinner (its word "läuft" is the tooltip); "Fehler" may widen it */
+  min-width: 14px;
   display: flex;
   justify-content: flex-end;
   align-items: center;
 }
-.rd .rd-tr8-s,
+.rd .rd-tr8-s {
+  display: grid;
+  place-items: center;
+  width: 14px;
+  height: 22px;
+  color: var(--st-run);
+}
 .rd .rd-tr8-d {
   flex: none;
   font: var(--t-micro) / 22px var(--f-ui);
@@ -361,10 +367,12 @@ body.rd-on.rd-dark .rd-code-hl span[style] {
 .rd .rd-cpy.done {
   color: var(--green);
 }
+/* Copy under an answer shows on hover only, so it takes no room of its own: it hangs into the gap to the next
+   message (-22px), which then starts 28px under the answer's last line instead of 50px (the bar's 24px plus the gaps). */
 .rd .rd-cpybar {
   display: flex;
   gap: 2px;
-  margin: -4px 0 0 -8px;
+  margin: -4px 0 -22px -8px;
   opacity: 0;
   transition: opacity var(--d1);
 }
@@ -955,4 +963,55 @@ body.rd-on.rd-dark .rd-code-hl span[style] {
 .rd .rd-jump-a > button {
   bottom: 6px;
   box-shadow: 0 0 0 4px var(--stage), var(--sbh);
+}
+
+/* Polish (make-interfaces-feel-better, 21 Dec): the status slot swaps spinner → ✓ / Fehler as a contextual icon
+   change (scale 0.25 → 1, opacity, blur 4px → 0) instead of a hard toggle. Only in the live trace, so opening a
+   finished session does not pop every ✓ at once. */
+@keyframes rd-tr8-in {
+  from {
+    opacity: 0;
+    scale: 0.25;
+    filter: blur(4px);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .rd .rd-trace.live .rd-tr8-st > :is(.rd-tr8-s, .rd-tr8-ok, .rd-tr8-bad) {
+    animation: rd-tr8-in 0.2s cubic-bezier(0.2, 0, 0, 1);
+  }
+}
+/* The mask's position, set on every streamed frame: not inherited, so only the answer's box restyles, not its text. */
+@property --sx {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+@property --sy {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+@property --sh {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+/* Streaming-Weichmaske (Rich.tsx useSoftEnd): above the last line all text is plain, on the last line the 80px
+   before the end fade out, below it (rows, media) plain again. Only while the answer streams. */
+.rd .rd-jt.soft {
+  --sf: 80px;
+  -webkit-mask-image: linear-gradient(#000, #000), linear-gradient(to right, #000 calc(var(--sx) - var(--sf)), transparent var(--sx)), linear-gradient(#000, #000);
+  mask-image: linear-gradient(#000, #000), linear-gradient(to right, #000 calc(var(--sx) - var(--sf)), transparent var(--sx)), linear-gradient(#000, #000);
+  -webkit-mask-size: 100% var(--sy), 100% var(--sh), 100% 100%;
+  mask-size: 100% var(--sy), 100% var(--sh), 100% 100%;
+  -webkit-mask-position: 0 0, 0 var(--sy), 0 calc(var(--sy) + var(--sh));
+  mask-position: 0 0, 0 var(--sy), 0 calc(var(--sy) + var(--sh));
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+}
+@media (prefers-reduced-motion: reduce) {
+  .rd .rd-jt.soft {
+    -webkit-mask-image: none;
+    mask-image: none;
+  }
 }

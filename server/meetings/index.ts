@@ -459,6 +459,8 @@ function runHermes(prompt: string): Promise<string> {
 }
 let hermes = runHermes;
 export const _testHermes = (fn: typeof runHermes) => (hermes = fn);
+/** One headless Jeff run for other modules (server/zusagen: what is already done). */
+export const oneshot = (prompt: string) => hermes(prompt);
 
 export function summarize(id: string): Promise<MeetingSummary> {
   if (isTalkId(id)) return summarizeTalk(id);
@@ -511,17 +513,38 @@ export function meetingRoutes() {
     const b = await req.body();
     const i = Number(b.index);
     if (!Number.isInteger(i) || i < 0 || i > 500) throw new HttpError(400, "index");
-    const id = req.params.id;
-    state.update((v) => {
-      const cur = new Set(v.done[id] ?? []);
-      if (b.done === false) cur.delete(i);
-      else cur.add(i);
-      v.done[id] = [...cur].sort((x, y) => x - y);
-    });
-    const e = list?.entries.find((x) => x.row.id === id) ?? talks?.entries.find((x) => x.row.id === id);
-    if (e) e.row.summary = summaryState(id, ("vault" in e ? e.vault : null) ?? (await cached(id)));
-    publish({ t: "meetings.changed" });
-    return { done: state.value.done[id] };
+    return { done: await setPromiseDone(req.params.id, i, b.done !== false) };
   });
+}
+
+/** A promise ticked off (or open again): the meeting view and the Zusagen (server/zusagen) both go through here. */
+export async function setPromiseDone(id: string, i: number, done: boolean): Promise<number[]> {
+  state.update((v) => {
+    const cur = new Set(v.done[id] ?? []);
+    if (done) cur.add(i);
+    else cur.delete(i);
+    v.done[id] = [...cur].sort((x, y) => x - y);
+  });
+  const e = list?.entries.find((x) => x.row.id === id) ?? talks?.entries.find((x) => x.row.id === id);
+  if (e) e.row.summary = summaryState(id, ("vault" in e ? e.vault : null) ?? (await cached(id)));
+  publish({ t: "meetings.changed" });
+  return state.value.done[id] ?? [];
+}
+
+/** Every meeting and conversation with promises, for server/zusagen: its people, series and ticked promises. */
+export async function promiseSources(): Promise<{ id: string; title: string; start: string; category: string; series: string; area: string | null; people: string[]; zusagen: { index: number; wer: string; text: string; bis: string | null; mine: boolean }[]; done: number[] }[]> {
+  const out = [];
+  const rows: { row: MeetingRow; vault: MeetingSummary | null }[] = [...(cfg() ? (await entries()).map((e) => ({ row: e.row, vault: e.vault })) : []), ...(await talkEntries()).map((t) => ({ row: t.row, vault: null }))];
+  for (const { row, vault } of rows) {
+    const s = vault ?? (await cached(row.id));
+    if (!s?.zusagen?.length) continue;
+    out.push({ id: row.id, title: row.title, start: row.start, category: row.category, series: row.series, area: row.area, people: row.people, zusagen: s.zusagen.map((z, index) => ({ index, wer: z.wer, text: z.text, bis: z.bis, mine: mine(z) })), done: state.value.done[row.id] ?? [] });
+  }
+  return out;
+}
+
+/** The coming meetings from the calendar (with their people and series), for the card before a meeting. */
+export async function comingMeetings(): Promise<MeetingRow[]> {
+  return (await comingRows(cfg() ? await entries() : [])).rows;
 }
 

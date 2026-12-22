@@ -107,7 +107,7 @@ struct HomeView: View {
 
   var jeffSession: Session? { chat.sessionId.flatMap { id in store.sessions.first { $0.id == id } } }
   var mode: JeffMode {
-    if chat.sending || jeffSession?.state == .running { return .work }
+    if chat.sending || jeffSession?.homeState == .running { return .work }
     if store.count > 0 { return .need }
     return .idle
   }
@@ -255,6 +255,7 @@ struct HomeRowView: View {
         // A seen answer stays, quieter than a new one (HomeStatus "gesehen").
         .foregroundStyle(kid ? T.read : kind == .seen ? T.ink2 : T.ink).lineLimit(1)
         .frame(maxWidth: .infinity, alignment: .leading)
+      ServerTag(session: session)
       StatusLabel(session: session, kind: kind, compact: true).frame(width: 16)
       Text(shortTime(Date(timeIntervalSince1970: HomeStatus.activeOf(session) / 1000)))
         .font(.system(size: 12, design: .monospaced)).monospacedDigit().foregroundStyle(T.ink2)
@@ -337,7 +338,7 @@ struct AreaRow: View {
   var body: some View {
     let list = store.sessions.filter { $0.area == area.id && $0.archived != true }
     let need = list.filter(\.needsYou).count
-    let running = list.filter { $0.state == .running }.count
+    let running = list.filter { $0.homeState == .running }.count
     PlainRow(title: area.label, strong: need > 0 || running > 0) {
       AreaTile(area: area)
     } trailing: {
@@ -380,7 +381,7 @@ struct JeffChatView: View {
     }
     .chatHead {
       // The live Jeff (as on Home), in the floating head so it never scrolls; a tap makes him react.
-      ChatHeader(title: session?.title ?? "Jeff", avatar: AnyView(JeffAvatar(size: T.headerAvatar, mode: mode)), avatarRound: false, status: session.map { AnyView(StatusLabel(session: $0, quiet: true)) }) {
+      ChatHeader(title: session?.title ?? "Jeff", avatar: AnyView(JeffAvatar(size: T.headerAvatar, mode: mode)), avatarRound: false, status: session.map { AnyView(StatusLabel(session: $0, quiet: true)) }, session: session) {
         RoundButton(icon: "ellipsis", label: "Gespräche") { actions = true }
       }
     }
@@ -406,6 +407,7 @@ struct JeffChatView: View {
     .onChange(of: store.reloads) { Task { await chat.reload() } }
     .task { await store.loadCommands(session?.profile ?? "default") }
     .task(id: session?.stateAt) { if let s = session { await store.seen(s) } }
+    .readTracking(session)
     .task {
       if let open, chat.sessionId != open { chat.open(open) }
       if focus { try? await Task.sleep(for: .milliseconds(350)); typing = true }
@@ -423,7 +425,7 @@ struct JeffChatView: View {
     }
   }
 
-  private var working: Bool { chat.sending || session?.state == .running || mockStatus != nil }
+  private var working: Bool { chat.sending || session?.homeState == .running || mockStatus != nil }
 
   /// Debug builds only: `defaults write dev.mosesgdev.jeff JeffMockMedia -bool YES` adds an answer with a MEDIA
   /// video, a MEDIA file and inline code, to check how they render without asking Jeff for one.
@@ -440,6 +442,7 @@ struct JeffChatView: View {
   private var sessionTiles: [SheetAction] {
     guard let s = session else { return [] }
     var out = SheetAction.lifecycle(s, store) { f in Task { try? await f() } }
+    out += SheetAction.unread(s, store) { f in Task { try? await f() } }
     out += SheetAction.conversation(s, store)
     return out
   }
@@ -503,6 +506,7 @@ struct Transcript<Empty: View>: View {
               AgentCard(who: "Jeff", named: false) {
                 ForEach(t.jeff) { l in MarkdownText(text: l.text) }
               }
+              .environment(\.softTail, working)
               .environment(\.mediaSession, sessionId)
               .environment(\.termSession, runnable ? sessionId : nil)
               if let after, let last = t.jeff.last, let i = lines.firstIndex(where: { $0.id == last.id }) {
@@ -514,7 +518,8 @@ struct Transcript<Empty: View>: View {
           if working && waiting == nil { WorkingLine(who: "Jeff", status: activity).transition(.opacity) }
           if let w = waiting { WaitingCard(session: w) }
           if let error { Text(error).font(T.meta).foregroundStyle(T.red) }
-          Color.clear.frame(height: 1).id("end")
+          // The end after the newest answer: in view for 2 s = read (Core/ReadState.swift).
+          ReadEnd().id("end")
         }
         .padding(.horizontal, 12).padding(.vertical, 8)
       }

@@ -45,6 +45,13 @@ enum Device {
     if let c = HTTPCookie(properties: props) { storage.setCookie(c) }
   }
 
+  /// The cookie, unless it is already there (a launch by the watch or a notice: before the first call).
+  static func ensureCookie() {
+    guard let host = Server.base.host else { return }
+    if HTTPCookieStorage.shared.cookies?.contains(where: { $0.name == cookieName && $0.domain == host }) == true { return }
+    installCookie()
+  }
+
   /// Trades the Mac's code for a token.
   static func pair(code: String) async throws {
     struct Paired: Decodable { let token: String }

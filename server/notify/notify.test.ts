@@ -162,6 +162,7 @@ test("APNs: ES256 provider token verifies, payload carries ids, sound and badge"
   const p = payload({ id: "a", title: "Release", subtitle: "Acme", body: "Freigabe nötig", target: { session: "hermes~a" }, kinds: ["need"], count: 1, level: "time-sensitive", sound: true, act: { session: "hermes~a", approve: true } }, 3) as any;
   assert.equal(p.aps["interruption-level"], "time-sensitive");
   assert.equal(p.aps.category, "JEFF_APPROVAL");
+  assert.equal(p.aps["content-available"], 1, "wakes the iPhone for the watch complication");
   assert.equal(p.aps["thread-id"], "hermes~a");
   const done = payload({ id: "d", title: "R", body: "Fertig", target: { session: "s" }, kinds: ["done"], count: 1, level: "passive", sound: false, act: { session: "s", reply: "send" } }, 1) as any;
   assert.equal(done.aps.sound, undefined, "Fertig: no sound");

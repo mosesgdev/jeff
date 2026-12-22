@@ -77,13 +77,14 @@ enum HomeStatus {
     let t = s.title[r.upperBound...].trimmingCharacters(in: .whitespaces)
     return (true, t.isEmpty ? "Nebenfrage" : t)
   }
-  static func isNew(_ s: Session) -> Bool { s.state == .replied && (s.seenAt ?? 0) < changedAt(s) }
+  static func isNew(_ s: Session) -> Bool { s.homeState == .replied && (s.seenAt ?? 0) < changedAt(s) }
 
   static func own(_ s: Session, now: Double = now()) -> HomeKind {
     if s.archived == true { return .off }
     // A side question (/btw, a T3 side chat) never needs Alex: it only shows while it runs.
     if s.side == true && s.parent != nil { return s.state == .running ? .run : .off }
-    switch s.state {
+    // RULE (Alex, 21 Dec): the state follows only the agent's turn; a server left running is never "läuft".
+    switch s.homeState {
     case .waiting:
       if (s.preview ?? "").hasPrefix("Freigabe:") { return .need(.freigabe) }
       if !(s.ask?.question ?? "").isEmpty { return .need(.frage) }

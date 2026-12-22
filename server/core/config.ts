@@ -69,7 +69,7 @@ export interface JeffConfig {
    *  { "JEFF_BUZZ_KEY": "op://<vault>/<item>/credential" }. A var already in the environment wins. */
   secrets?: Record<string, string>;
   /** The WhatsApp service on this machine (Alex's own number). Off with enabled: false. */
-  whatsapp?: { url?: string; tokenFile?: string; enabled?: boolean };
+  whatsapp?: { url?: string; tokenFile?: string; enabled?: boolean; /** Directories whose files may be sent by path (default ~/.hermes/cache). */ sendDirs?: string[] };
   /** Jeff's reply drafts for Eingang cards (server/eingang/replies.ts). model: the Hermes model they are written
    *  with (default the cheap one in replies.ts); enabled: false switches them off. */
   drafts?: { enabled?: boolean; model?: string };

@@ -63,8 +63,35 @@ export function useWaMessages(id: string) {
   return { msgs, error };
 }
 
+/** A send an agent prepared that waits for Alex' click (server/whatsapp/outbox.ts): live as wa.outbox. */
+export type WaOutItem = { id: string; chat: string; chatName: string; text: string; file?: { name: string; size: number; mimetype: string; kind: "image" | "video" | "document" } | null; agent: string; reason?: string; at: number; status: "pending" | "sending" };
+let outbox: WaOutItem[] = [];
+const outFns = new Set<() => void>();
+let outWired = false;
+const setOut = (l: WaOutItem[]) => ((outbox = l), outFns.forEach((f) => f()));
+function wireOut() {
+  if (outWired) return;
+  outWired = true;
+  onLive("wa.outbox", (e) => setOut(e.items ?? []));
+  onLive("live.open", () => void get<{ items: WaOutItem[] }>("/api/wa/outbox").then((d) => setOut(d.items), () => {}));
+  get<{ items: WaOutItem[] }>("/api/wa/outbox").then((d) => setOut(d.items), () => {});
+}
+export function useWaOutbox(): WaOutItem[] {
+  return useSyncExternalStore(
+    (f) => (wireOut(), outFns.add(f), () => void outFns.delete(f)),
+    () => outbox,
+  );
+}
+/** "3,2 MB", "12 KB". */
+export const fileSize = (n: number) => (n < 1024 ? `${n} B` : n < 1024 ** 2 ? `${Math.round(n / 1024)} KB` : `${(n / 1024 ** 2).toFixed(1).replace(".", ",")} MB`);
+export const FILE_KIND: Record<string, string> = { image: "Bild", video: "Video", document: "Dokument" };
+
 export const waApi = {
   send: (id: string, text: string) => post("/api/wa/send", { id, text }),
+  /** A file already on the server (/api/uploads answered its path) with an optional caption. */
+  sendFile: (id: string, text: string, f: { path: string; name: string; mimetype?: string }) => post("/api/wa/send-file", { id, text, path: f.path, name: f.name, mimetype: f.mimetype }),
+  /** Alex' answer on an agent's Freigabe card. */
+  decide: (id: string, send: boolean) => post<{ status: string; message?: { id: string; ack: number } }>("/api/wa/outbox/decide", { id, send }),
   seen: (id: string) => post("/api/wa/seen", { id }),
   react: (msg: string, emoji: string) => post("/api/wa/react", { id: msg, emoji }),
   /** Jeff's own pins, shown at once, then the server's list. */

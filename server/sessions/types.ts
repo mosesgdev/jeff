@@ -23,6 +23,9 @@ export type SessionRecord = {
   state: SessionState;
   /** Last answer or question, one line. */
   preview?: string;
+  /** An open approval's full text, line breaks kept (the preview is cut at 200 characters). Only while the
+   *  session waits for it (server/sessions/approval.ts); the Apple Watch offers "Freigeben" only with it. */
+  approval?: string | null;
   /** The last answer asks Alex something (a question in its last paragraph, or choices). */
   asks?: boolean;
   /** The last answer's text (its first 2000 characters), for the Eingang card. */
@@ -50,11 +53,17 @@ export type SessionRecord = {
   /** T3: one quiet status line for the card (its PR and checks, else its branch). */
   note?: string | null;
   /** Hermes: background workers running for it right now (server/sessions/workers.ts). */
-  workers?: { id: string; label: string; startedAt: number }[];
-  /** It answered, but counts as running while its workers run (back to replied when they end). */
+  workers?: { id: string; label: string; startedAt: number; /** a dev/preview server: a badge, never "läuft" */ server?: boolean; port?: number }[];
+  /** It answered, but counts as running while its batch workers run (back to replied when they end). Servers
+   *  never hold it (workers.ts classify). */
   heldByWorkers?: boolean;
   /** When Alex last opened it (the page or the iPhone). A replied session is "neu" until then (seenAt < stateAt). */
   seenAt?: number;
+  /** The answer Alex has read: the `stateAt` it had when he read it (its end in view for 2 s with the window in
+   *  front, or he wrote to the session). The Eingang drops a plain answer whose stateAt is this one (Alex, 22 Dec);
+   *  a new answer has a new stateAt and comes back. Separate from `seenAt` (opening only), so an old opening never
+   *  counts as reading. */
+  readStateAt?: number;
   /** When Alex closed it ("Erledigt"). */
   closedAt?: number;
   /** Archived: out of every list, still in the registry. */
@@ -78,6 +87,9 @@ export type SessionRecord = {
   /** How many of Alex's messages he spoke (GPT Live, dictation). A Hermes session he mostly spoke is a
    *  "Gespräch mit Jeff" in Meetings (server/meetings/talk.ts). */
   voice?: number;
+  /** A GPT-Live call Alex started while this session was open: the session it was started from. Only a link
+   *  (shown under that session's Unter-Sessions, a note there when the call ends); it never reports back. */
+  voiceFrom?: string | null;
   /** "Als Gespräch speichern": true = shown as a conversation in Meetings, false = never, missing = by voice. */
   conversation?: boolean | null;
   createdAt: number;
@@ -90,7 +102,7 @@ export type SessionRecord = {
 /** base64 `data`, or the `path` of a file already streamed to /api/uploads (any size). */
 export type Upload = { name: string; mime: string; data: string; path?: string; size?: number };
 
-export type StartRequest = { area: string | null; title: string; prompt: string; /** Alex typed a slash command as the first message (run it, do not send it as text). */ slash?: boolean; files?: Upload[]; item?: string | null; folder?: string; worktree?: string; titleSource?: TitleSource; thread?: { community: string; channel: string; root: string } | null; parent?: string | null; project?: string | null; meeting?: string | null };
+export type StartRequest = { area: string | null; title: string; prompt: string; /** Alex typed a slash command as the first message (run it, do not send it as text). */ slash?: boolean; files?: Upload[]; item?: string | null; folder?: string; worktree?: string; titleSource?: TitleSource; thread?: { community: string; channel: string; root: string } | null; parent?: string | null; project?: string | null; meeting?: string | null; voiceFrom?: string | null };
 
 export interface Harness {
   readonly id: string;
@@ -117,6 +129,8 @@ export interface Harness {
    *  session got the history inside its first message instead. */
   branch?(native: string, o: { title: string; prompt?: string; side: boolean; area: string | null; from?: string }, update: (native: string, patch: Partial<SessionRecord>) => void): Promise<{ native: string; profile?: string; copied: boolean }>;
   /** A background worker's last output lines and progress (Hermes' tracked processes). */
+  /** Stops a background worker through the harness (Hermes' process.kill). */
+  stopWorker?(native: string, proc: string): Promise<void>;
   workerOutput?(native: string, proc: string): Promise<{ running: boolean; output: string; progress: { done: number; total: number } | null }>;
 }
 

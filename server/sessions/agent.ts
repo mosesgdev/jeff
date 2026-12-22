@@ -8,10 +8,12 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import type { IncomingMessage } from "node:http";
 import { config, dataPath } from "../core/config.ts";
 import { HttpError, need, route } from "../core/http.ts";
+import { propose as proposeEvent } from "../calendar/index.ts";
 import { calendarRange } from "../context/index.ts";
 import { allProjects, createProject, projectsOf, setClosed, type Project } from "../projects/index.ts";
 import { reminderList, setReminder } from "../reminders/index.ts";
-import { agentChats, agentMessages } from "../whatsapp/index.ts";
+import { agentChats, agentMessages, waChatsNow } from "../whatsapp/index.ts";
+import { ackWord, kb, onOutboxReport, outboxItem, outboxView, proposeSend, sendApproved } from "../whatsapp/outbox.ts";
 import { adoptHermes, archiveSession, byId, closeSession, markRunning, markSeen, moveSession, renameSession, reopenSession, sessionList, setSessionProject, startSession, stopSession } from "./index.ts";
 import { sessionKey, type SessionRecord } from "./types.ts";
 
@@ -170,6 +172,21 @@ async function relay(caller: string, id: string, raw: unknown) {
   return { ok: true, relayed: true, id: s.id, title: s.title, note: "Nachricht mit Kopf zugestellt; die Antwort kommt nicht hierher." };
 }
 
+/** A chat for a send: a jid as it is, a phone number (digits) as its 1:1 chat, otherwise exactly one chat whose name
+ *  contains the words. */
+function resolveChat(v: string): string {
+  const x = v.trim();
+  if (/@(s\.whatsapp\.net|g\.us|lid)$/.test(x)) return x;
+  const digits = x.replace(/[\s+()-]/g, "");
+  if (/^\d{7,15}$/.test(digits)) return `${digits}@s.whatsapp.net`;
+  const want = norm(x);
+  const hits = waChatsNow().filter((c) => !c.archived && norm(c.name).includes(want));
+  const exact = hits.filter((c) => norm(c.name) === want);
+  const pick = exact.length === 1 ? exact : hits;
+  if (pick.length === 1) return pick[0].id;
+  throw new HttpError(400, pick.length ? `„${x}“ passt auf mehrere Chats: ${pick.slice(0, 5).map((c) => `${c.name} (${c.id})`).join(", ")}. Die Chat-Id nehmen.` : `Keinen Chat „${x}“ gefunden. jeff_whatsapp_chats nennt die Chat-Id.`);
+}
+
 export function agentRoutes() {
   token();
   const r = (method: string, path: string, fn: Parameters<typeof route>[2]) => route(method, path, async (req, res) => (authorize(req), fn(req, res)));
@@ -264,6 +281,18 @@ export function agentRoutes() {
     return { events, error: c.error, say: events.length ? `${events.length} Termine: ${first.join("; ")}${events.length > 4 ? " …" : ""}.` : "Keine Termine in dem Zeitraum." };
   });
 
+  /** A suggested event: shown in the Kalender with Annehmen/Ablehnen; only Alex' click writes it to Google. */
+  r("POST", "/api/agent/calendar/propose", async (req) => {
+    const b = await req.body();
+    const start = Date.parse(String(b?.start ?? ""));
+    if (!Number.isFinite(start)) throw new HttpError(400, "start fehlt (ISO-Zeit).");
+    const allDay = b.all_day === true;
+    const end = b.end ? Date.parse(String(b.end)) : start + (allDay ? 864e5 : 3_600_000);
+    const input = { title: String(need(b.title, "title")).slice(0, 300), start, end, allDay, ...(b.location ? { location: String(b.location) } : {}), ...(b.description ? { description: String(b.description) } : {}), ...(b.meet === true ? { meet: true } : {}) };
+    const p = await proposeEvent({ agent: config().agent.name || "Jeff", input, reason: String(b.reason ?? "") });
+    return { id: p.id, say: `Vorschlag „${input.title}“ liegt im Kalender; Alex nimmt ihn dort an oder lehnt ab.` };
+  });
+
   r("GET", "/api/agent/reminders", () => {
     const list = reminderList().slice().sort((a, b) => a.due - b.due);
     return { reminders: list.map((x) => ({ ...x, due: new Date(x.due).toISOString() })), say: list.length ? `${list.length} Erinnerungen, die nächste ${when(list[0].due)}: ${list[0].where}.` : "Keine Erinnerungen." };
@@ -309,5 +338,41 @@ export function agentRoutes() {
   });
 
   r("GET", "/api/agent/wa/chats", (req) => agentChats(req.query.get("q") ?? "", Number(req.query.get("limit") ?? 20) || 20));
+  // A send needs Alex' release in the session (his words as approval_quote, logged with the message id); without it
+  // the call is refused. `card: true` instead leaves a Freigabe card in the Eingang (optional extra); its result comes
+  // back into the calling session as a message.
+  onOutboxReport(async (caller, text) => {
+    const { s, h } = byId(caller);
+    await h.send(s.native, text, s.area);
+    markRunning(s.id);
+  });
+  r("POST", "/api/agent/wa/send", async (req) => {
+    const b = await req.body();
+    // The asking Hermes session becomes known to Jeff (like a parent), so the result can go back to it.
+    let caller: string | null = null;
+    if (typeof b.caller === "string" && b.caller) {
+      callerOf(b.caller);
+      caller = adoptHermes(b.caller, { area: null, profile: typeof b.profile === "string" && b.profile !== "default" ? b.profile : undefined, title: typeof b.callerTitle === "string" ? b.callerTitle : undefined }).id;
+    }
+    const chat = resolveChat(need(b.chat, "chat"));
+    const file = typeof b.file_path === "string" && b.file_path.trim() ? b.file_path.trim() : null;
+    const quote = typeof b.approval_quote === "string" ? b.approval_quote.trim() : "";
+    const text = typeof b.text === "string" ? b.text : "";
+    if (quote) {
+      const it = await sendApproved({ chat, text, file, quoted: typeof b.quoted === "string" ? b.quoted : null, caller, agent: config().agent.name || "Jeff", quote, reason: typeof b.reason === "string" ? b.reason : undefined });
+      const s = it.sent!;
+      return { ...outboxView(it), say: `Gesendet an ${it.chatName}${it.file ? `: „${it.file.name}“` : ""}. Status ${ackWord(s.ack)}.` };
+    }
+    if (b.card !== true)
+      throw new HttpError(428, "Nicht gesendet: Freigabe fehlt. Nenne Alex Empfänger, Text und Dateiname (vorlesbar), warte auf sein Ja in der Session und ruf das Tool dann mit approval_quote (seine Worte wörtlich) auf. Oder card: true für eine Freigabe-Karte in Jeff.");
+    const it = await proposeSend({ chat, text: typeof b.text === "string" ? b.text : "", file, quoted: typeof b.quoted === "string" ? b.quoted : null, caller, agent: config().agent.name || "Jeff", reason: typeof b.reason === "string" ? b.reason : undefined });
+    const thing = it.file ? `„${it.file.name}“ (${kb(it.file.size)})` : "die Nachricht";
+    return { ...outboxView(it), say: `Liegt zur Freigabe in Jeff: ${thing} an ${it.chatName}. Gesendet wird erst, wenn Alex dort auf Senden tippt${caller ? "; das Ergebnis kommt dann hierher" : ""}.` };
+  });
+  r("GET", "/api/agent/wa/send/:id", (req) => {
+    const it = outboxItem(req.params.id);
+    if (!it) throw new HttpError(404, "Diese Freigabe gibt es nicht.");
+    return outboxView(it);
+  });
   r("GET", "/api/agent/wa/messages", (req) => agentMessages(need(req.query.get("id"), "id"), Number(req.query.get("limit") ?? 30) || 30));
 }

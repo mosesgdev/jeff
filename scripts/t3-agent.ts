@@ -13,6 +13,7 @@
 //   GET  /sessions/repos      the git repositories under ~/projects (the repo picker)
 //   POST /sessions/upload?name  raw bytes of a file attached in Jeff -> { path } under ~/.t3/userdata/attachments/jeff
 //   GET  /sessions/digest?id  what an Eingang card says: T3's last words and its open question with choices
+//                             (&turns=1: also its last turns, for a voice call started from the thread)
 //   GET  /sessions/file?path  a file a thread shows (T3 attachments, screenshots, documents for the viewer)
 //
 // A thread it started that fails on team-immo's rate limit is moved to team-make and resumed once (agent/fallback.ts).
@@ -29,7 +30,8 @@ import { WebSocketServer } from "ws";
 import { serveSessions, type VaultCopy } from "../agent/http.ts";
 import { serveTerminal } from "../server/term/pty.ts";
 import { t3Adapter } from "../agent/t3.ts";
-import { Fallback, withFallback } from "../agent/fallback.ts";
+import { claudeProbe, Fallback, FALLBACK_ACCOUNT, withFallback } from "../agent/fallback.ts";
+import { macProcs } from "../agent/claudeproc.ts";
 import { sessionId, splitId, type SessionItem } from "../agent/types.ts";
 
 const PORT = Number(process.env.JEFF_T3_AGENT_PORT ?? 4322);
@@ -38,13 +40,13 @@ const DIR = join(homedir(), ".config/t3-agent");
 const TOKEN = readFileSync(join(DIR, "token"), "utf8").trim();
 // The provider and model T3 starts a thread with (claudeAgent's login expired on 02.12.; claude-team-immo works).
 const PROVIDER = process.env.T3_AGENT_PROVIDER ?? "claude-team-immo";
-const MODEL = process.env.T3_AGENT_MODEL ?? "claude-opus-5-5";
+const MODEL = process.env.T3_AGENT_MODEL ?? "claude-opus-5-6";
 const PATH = `${join(homedir(), ".local/bin")}:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin`;
 const log = (...a: unknown[]) => console.log(new Date().toISOString(), ...a);
 
-function run(bin: string, args: string[], o: { input?: string; cwd?: string; timeout?: number } = {}): Promise<string> {
+function run(bin: string, args: string[], o: { input?: string; cwd?: string; timeout?: number; env?: NodeJS.ProcessEnv } = {}): Promise<string> {
   return new Promise((ok, no) => {
-    const p = execFile(bin, args, { cwd: o.cwd, maxBuffer: 32 * 1024 * 1024, timeout: o.timeout ?? 120_000, env: { ...process.env, PATH } }, (err, stdout, stderr) =>
+    const p = execFile(bin, args, { cwd: o.cwd, maxBuffer: 32 * 1024 * 1024, timeout: o.timeout ?? 120_000, env: { ...process.env, PATH, ...o.env } }, (err, stdout, stderr) =>
       err ? no(new Error(stderr.split("\n").filter((l) => l.trim() && !/trust settings|codesign/.test(l)).slice(-2).join(" ") || err.message)) : ok(stdout),
     );
     p.stdin?.end(o.input ?? "");
@@ -98,10 +100,13 @@ function vault(copy: VaultCopy, answer: { secret: string } | { values: Record<st
 }
 
 // Rate limit on team-immo: switch the provider wrapper to team-make and resume the thread once (agent/fallback.ts).
-const fallback = new Fallback({ flag: join(homedir(), ".t3-immo-fallback"), state: join(DIR, "fallback.json"), provider: PROVIDER, log });
+// Back to team-immo at the reset time from the message, else when the hourly probe on team-immo answers.
+// T3 keeps a thread's Claude process warm: before the resume its old process (team-immo token) is ended, and
+// "beide Konten am Limit" needs proof that the failed run's process had team-make's token (agent/claudeproc.ts).
+const fallback = new Fallback({ flag: join(homedir(), ".t3-immo-fallback"), state: join(DIR, "fallback.json"), provider: PROVIDER, probe: claudeProbe(run, homedir()), probeMake: claudeProbe(run, homedir(), FALLBACK_ACCOUNT), procs: macProcs({ home: homedir(), run, log }), log });
 const guarded = withFallback(t3, fallback, log);
 fallback.expire();
-// Besides every list change: a failure seen while the socket was down, and the 5-h expiry while all is quiet.
+// Besides every list change: a failure seen while the socket was down, and the reset / hourly probe while all is quiet.
 setTimeout(() => void guarded.check(), 10_000).unref();
 setInterval(() => void guarded.check(), 5 * 60_000).unref();
 
@@ -279,7 +284,7 @@ function mediaFile(path: string): { file: string; type: string; size: number } |
 }
 
 /** One look at a thread's transcript: its last words and the question it waits on (snapshot, then off). */
-function digest(native: string): Promise<{ first: string | null; last: string | null; ask: { id?: string; question: string; options: { label: string; description?: string }[]; multi?: boolean } | null; asks: number; secret: { label: string; reason: string } | null }> {
+function digest(native: string, withTurns = false): Promise<{ turns?: { role: "user" | "assistant"; text: string }[]; first: string | null; last: string | null; ask: { id?: string; question: string; options: { label: string; description?: string }[]; multi?: boolean } | null; asks: number; secret: { label: string; reason: string } | null }> {
   return new Promise((ok) => {
     let off: (() => void) | null = null;
     const done = (v: Awaited<ReturnType<typeof digest>>) => (clearTimeout(t), off?.(), ok(v));
@@ -292,7 +297,9 @@ function digest(native: string): Promise<{ first: string | null; last: string | 
       const p = q?.prompts?.[0] ?? (q ? { question: q.questions[0] ?? "", options: [] } : null);
       const sec = [...items].reverse().find((x): x is Extract<SessionItem, { kind: "secret" }> => x.kind === "secret" && x.status === "pending");
       const first = items.find((x): x is Extract<SessionItem, { kind: "user" | "assistant" | "thinking" }> => x.kind === "user" && !!x.text.trim());
-      queueMicrotask(() => done({ first: first?.text.trim().slice(0, 300) ?? null, last: last?.text.trim().slice(0, 2000) ?? null, ask: p, asks: q?.prompts?.length ?? q?.questions.length ?? 0, secret: sec ? { label: sec.label, reason: sec.reason.slice(0, 300) } : null }));
+      // The last turns, shortened (a voice call started from this thread gets them as context).
+      const turns = !withTurns ? undefined : items.filter((x): x is Extract<SessionItem, { kind: "user" | "assistant" | "thinking" }> => (x.kind === "user" || x.kind === "assistant") && !!x.text.trim()).slice(-20).map((x) => ({ role: x.kind as "user" | "assistant", text: x.text.trim().slice(0, 1500) }));
+      queueMicrotask(() => done({ turns, first: first?.text.trim().slice(0, 300) ?? null, last: last?.text.trim().slice(0, 2000) ?? null, ask: p, asks: q?.prompts?.length ?? q?.questions.length ?? 0, secret: sec ? { label: sec.label, reason: sec.reason.slice(0, 300) } : null }));
     });
   });
 }
@@ -345,7 +352,7 @@ const server = createServer(async (req, res) => {
     if (req.method === "GET" && url.pathname === "/sessions/digest") {
       const id = url.searchParams.get("id") ?? "";
       if (splitId(id)[0] !== "t3") return reply(404, { error: "Session nicht gefunden" });
-      return reply(200, await digest(splitId(id)[1]));
+      return reply(200, await digest(splitId(id)[1], url.searchParams.get("turns") === "1"));
     }
     if (req.method === "GET" && url.pathname === "/sessions/file") {
       const m = mediaFile(url.searchParams.get("path") ?? "");

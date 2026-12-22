@@ -1,11 +1,13 @@
 // WhatsApp as a Jeff surface (DESIGN.md section 9): the chat list and one chat with bubbles (Alex's own
 // on the right in ink). Data from the Jeff server's WhatsApp link (lib/whatsapp.ts), live through the
 // one stream. A send goes out at once (no hold, no Rückgängig); if it fails, the text goes back into the field. A message can carry a reminder,
-// which brings it back into the Eingang when it falls due.
+// which brings it back into the Eingang when it falls due. Files (+, paste or drop) stream to the server first
+// (/api/uploads) and go out from there with the text as caption: documents under their own name.
 import { useEffect, useMemo, useRef, useState } from "react";
 import { inAnHour, remind, tomorrowNine, useReminders } from "../../lib/reminders.ts";
 import { useStickToBottom } from "../../lib/stick.ts";
-import { isOpen, refreshWa, useWa, useWaMessages, waApi, waAvatar, waMedia, type WaChat, type WaMsg } from "../../lib/whatsapp.ts";
+import { fresh, upload } from "../../lib/attach.ts";
+import { fileSize, isOpen, refreshWa, useWa, useWaMessages, waApi, waAvatar, waMedia, type WaChat, type WaMsg } from "../../lib/whatsapp.ts";
 import type { WaFocus } from "../nav.ts";
 import { Composer, Field, Icon, IconButton, LinkButton, Menu, MenuItem, cx, useDismiss } from "../ui.tsx";
 import { CommsToast, Quiet, byDay, dayLabel, hhmm, shortTime, useSend, type SendSpec, type Sending } from "./shared.tsx";
@@ -143,6 +145,39 @@ function ChatView({ chat, me, jump, send, sending, setNote }: { chat: WaChat; me
   const { box, onScroll } = useStickToBottom({ reset: `${chat.id}:${msgs ? 1 : 0}`, threshold: 80, skip: () => !!jump });
   const [text, setText] = useState("");
   const [hi, setHi] = useState<string | null>(null);
+  // Attached files, already on the server (their path there), and the ones still uploading.
+  type Att = { name: string; path: string; size?: number; type: string };
+  const [atts, setAtts] = useState<Att[]>([]);
+  const [uploading, setUploading] = useState<string[]>([]);
+  const [err, setErr] = useState<string | null>(null);
+  const fileIn = useRef<HTMLInputElement>(null);
+  const addFiles = (list: File[]) => {
+    setErr(null);
+    for (const f of fresh(list, atts)) {
+      const name = f.name || "datei";
+      setUploading((u) => [...u, name]);
+      upload(f, name)
+        .then((a) => setAtts((x) => [...x, { name, path: a.path!, size: a.size ?? f.size, type: f.type }]))
+        .catch((e: Error) => setErr(e.message))
+        .finally(() => setUploading((u) => u.filter((y, i) => y !== name || u.indexOf(name) !== i)));
+    }
+  };
+  const sendNow = (v: string) => {
+    if (uploading.length) return;
+    if (!atts.length) return v.trim() && (setText(""), send({ place: chat.id, text: v, run: () => waApi.send(chat.id, v) }));
+    const files = atts;
+    setText("");
+    setAtts([]);
+    // One message per file; the text is the first file's caption.
+    send({
+      place: chat.id,
+      text: v,
+      run: async () => {
+        for (const [i, f] of files.entries()) await waApi.sendFile(chat.id, i === 0 ? v : "", { path: f.path, name: f.name, mimetype: f.type || undefined });
+      },
+      onFail: () => setAtts((x) => [...files, ...x]),
+    });
+  };
   // Opening a chat with unread messages reads it, like opening it on the phone.
   const seen = useRef<string | null>(null);
   useEffect(() => {
@@ -191,12 +226,45 @@ function ChatView({ chat, me, jump, send, sending, setNote }: { chat: WaChat; me
           ))}
         {sending.map((s) => (
           <div key={s.id} className="mo-wb mine held" aria-live="polite">
-            {s.text}
+            {s.text || "Datei"}
             <span className="mo-wt">sendet …</span>
           </div>
         ))}
       </div>
-      <Composer placeholder={`Nachricht an ${chat.name}`} value={text} onChange={setText} multiline onSend={(v) => (setText(""), send({ place: chat.id, text: v, run: () => waApi.send(chat.id, v) }))} className="mo-wacomp" />
+      <input ref={fileIn} type="file" multiple hidden onChange={(e) => (e.target.files && addFiles(Array.from(e.target.files)), (e.target.value = ""))} />
+      <Composer
+        placeholder={atts.length ? "Bildunterschrift (optional)" : `Nachricht an ${chat.name}`}
+        value={text}
+        onChange={setText}
+        multiline
+        onSend={sendNow}
+        attach={() => fileIn.current?.click()}
+        onFiles={addFiles}
+        canSend={atts.length > 0 && !uploading.length}
+        className="mo-wacomp"
+        above={
+          (atts.length > 0 || uploading.length > 0 || err) && (
+            <div className="rd-achips">
+              {atts.map((f, k) => (
+                <span key={f.path} className="rd-achip" title={`${f.name}${f.size ? ` · ${fileSize(f.size)}` : ""}`}>
+                  <Icon name="doc" size={13} />
+                  <span className="rd-tr">{f.name}</span>
+                  <button type="button" aria-label={`${f.name} entfernen`} onClick={() => setAtts(atts.filter((_, j) => j !== k))}>
+                    <Icon name="x" size={11} />
+                  </button>
+                </span>
+              ))}
+              {uploading.map((n, k) => (
+                <span key={"u" + k} className="rd-achip" title={`${n} · lädt hoch …`} style={{ opacity: 0.6 }}>
+                  <Icon name="doc" size={13} />
+                  <span className="rd-tr">{n} · lädt hoch …</span>
+                </span>
+              ))}
+              {err && <span className="rd-i3" style={{ fontSize: 12, alignSelf: "center", color: "var(--red)" }} role="alert">{err}</span>}
+            </div>
+          )
+        }
+      />
     </>
   );
 }

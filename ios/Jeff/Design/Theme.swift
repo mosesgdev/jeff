@@ -176,12 +176,15 @@ struct StatusLabel: View {
   var compact = false
   /// Quiet text (a session's header): 12pt regular in ink3; only the mark keeps the state's colour.
   var quiet = false
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
+  /// Counts this row's changes from "arbeitet" to a result (Status-Zeichen); never on first appearance.
+  @State private var arrived = 0
   var body: some View {
     HStack(spacing: quiet ? 4 : 5) {
       Group {
         if k == .run { Spinner(size: 12, color: color) }
-        else if case .need = k { Circle().fill(color).frame(width: 7, height: 7).frame(width: 13, height: 13) }
-        else { Image(systemName: symbol).font(.system(size: quiet ? 12 : 13, weight: .semibold)) }
+        else if case .need = k { BreathDot(color: color, still: reduceMotion) }
+        else { Image(systemName: symbol).font(.system(size: quiet ? 12 : 13, weight: .semibold)).modifier(Arrival(trigger: arrived, color: color, still: reduceMotion)) }
       }
       .foregroundStyle(color)
       .opacity(dim ? T.stDim : 1)
@@ -191,6 +194,9 @@ struct StatusLabel: View {
     .fixedSize()
     .accessibilityElement(children: .ignore)
     .accessibilityLabel(word)
+    .onChange(of: k) { was, now in
+      if was == .run, [.neu, .seen, .off].contains(now), session.state != .idle { arrived += 1 }
+    }
   }
   private var k: HomeKind {
     if let kind { return kind }
@@ -221,6 +227,63 @@ struct StatusLabel: View {
   private var dim: Bool {
     if quiet { return false }
     switch k { case .seen, .off, .rest: return true; default: return false }
+  }
+}
+
+/// Freigabe-Atem (after Diri's approval breath, as the web's components.css rd-breathe): what waits for Alex breathes,
+/// 5.2 s a breath from full to 55 % and back, the dot only. Still with Reduce Motion.
+struct BreathDot: View {
+  let color: Color
+  var still = false
+  @State private var low = false
+  var body: some View {
+    Circle().fill(color).frame(width: 7, height: 7).frame(width: 13, height: 13)
+      .opacity(low ? 0.55 : 1)
+      .onAppear {
+        guard !still else { return }
+        withAnimation(.easeInOut(duration: 2.6).repeatForever(autoreverses: true)) { low = true }
+      }
+      .onChange(of: still) { if still { low = false } }
+  }
+}
+
+/// Status-Zeichen (after Diri's row marks, as the web's ui.tsx Arrive): when a row turns from "arbeitet" into its
+/// result, the ring's nine dots gather into the middle (0.26 s) and the result swells in from 0.22 s (0.30 s): 0.52 s,
+/// once per `trigger`. At rest (and with Reduce Motion) the mark stands as it is.
+struct Arrival: ViewModifier {
+  let trigger: Int
+  let color: Color
+  var still = false
+  private struct Mark { var scale = 1.0, opacity = 1.0, blur = 0.0 }
+  func body(content: Content) -> some View {
+    if still || trigger == 0 { content } else {
+      // A new identity per arrival: the animators play once as it appears. Their start and end are the rest pose
+      // (mark whole, dots gone), so nothing depends on whether a finished animator keeps its last value.
+      content
+        .keyframeAnimator(initialValue: Mark(), repeating: false) { v, m in
+          v.scaleEffect(m.scale).opacity(m.opacity).blur(radius: m.blur)
+        } keyframes: { _ in
+          KeyframeTrack(\.scale) { MoveKeyframe(0.25); LinearKeyframe(0.25, duration: 0.22); CubicKeyframe(1, duration: 0.30) }
+          KeyframeTrack(\.opacity) { MoveKeyframe(0); LinearKeyframe(0, duration: 0.22); CubicKeyframe(1, duration: 0.30) }
+          KeyframeTrack(\.blur) { MoveKeyframe(4); LinearKeyframe(4, duration: 0.22); CubicKeyframe(0, duration: 0.30) }
+        }
+        .overlay {
+          ZStack {
+            ForEach(0..<9, id: \.self) { i in
+              let a = Double(i) * .pi / 4, r: Double = i == 8 ? 0 : 4.8
+              Circle().fill(color).frame(width: 2, height: 2)
+                .keyframeAnimator(initialValue: 1.0, repeating: false) { v, p in
+                  v.offset(x: cos(a) * r * (1 - p), y: sin(a) * r * (1 - p)).scaleEffect(1 - 0.5 * p).opacity(1 - p)
+                } keyframes: { _ in
+                  MoveKeyframe(0.0)
+                  CubicKeyframe(1.0, duration: 0.26)
+                }
+            }
+          }
+          .allowsHitTesting(false)
+        }
+        .id(trigger)
+    }
   }
 }
 

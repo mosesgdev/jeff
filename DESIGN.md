@@ -63,21 +63,36 @@ Three planes, always in this order of attention:
 | :--- | :--- | :--- |
 | **Ground** | `--ground` (tinted per Bereich) | The whole window, edge to edge. Wallpaper lives here and is never boxed in. |
 | **Rail** | `--float` pills, `--railink` | Navigation, floating on the ground in two pills: toggle, Jeff, Eingang and Bereiche in the top one; modules and the user menu in the bottom one. Nothing in the rail floats without a surface. No rail panel. |
-| **Stage** | `--sheet` | ONE lifted sheet per view (radius 20, `--float-shadow`): `--float` on a plain ground, frosted `--frost` (`--gop`, `--fblur`) over a background, whose wallpaper stays sharp around it. The Eingang and the Kalender have no sheet: their cards are the surfaces, their headings sit on the ground (with a soft halo of the stage colour over a wallpaper). |
+| **Stage** | `--sheet` | ONE lifted sheet per view (radius 20, `--float-shadow`): `--float` on a plain ground, frosted `--frost` (`--gop`, `--fblur`) over a background, whose wallpaper stays sharp around it. The Eingang has no sheet: its cards are the surfaces, its heading sits on the ground (with a soft halo of the stage colour over a wallpaper). The Kalender (and Planen) is one panel with its head inside, like Life OS (Alex, 21 Dec). |
 
-Floating surfaces on the ground (rail pills, a side card beside a sheet, Eingang and Kalender cards) use
+Floating surfaces on the ground (rail pills, a side card beside a sheet, Eingang cards, the Kalender panel) use
 `--float` (the raised colour at ~85%, see-through) with `--float-shadow`, and blur what is behind them when a
 background is set. The geometry is the same with and without a background; Aussehen only changes colours.
 
 **No container inside a container; columns are areas of the one stage (rule; Alex, 6 and 8 Dec).** Every
-view, with or without a background, light or dark, has exactly one sheet. The Bereich list, the session, its
-side column, a browser or terminal beside it, a Buzz channel list, the open channel and its thread are areas of
-that sheet, split by hairlines (the dividers, which also drag), never panels with their own background or radius.
+view, with or without a background, light or dark, has exactly one sheet. A browser or terminal beside a session,
+a Buzz channel list, the open channel and its thread are areas of that sheet, split by the dividers (which also
+drag), never panels with their own background or radius. Exception: a Bereich with an open session, see "Spalten
+trennt Fläche, keine Linie" below.
 Inside the sheet nothing floats: a composer is a filled field (`--field`) flush at the bottom of its area, with the
 same inset as the content and 12px above the sheet's bottom edge (the rail's bottom line); the side column and
 the pane are plain areas, the terminal's text area the colour of its area; an open side section has no fill.
 A card that sits beside the sheet (the side column next to a Bereich list) floats directly on the ground, never
 inside another surface.
+
+**Spalten trennt Fläche, keine Linie (rule; Alex, 21 Dec, from the mockup).** A Bereich with an open session
+(`.rd-split.open.with-tree`) has no vertical line anywhere. The list lies straight on the ground (the Bereich's tint)
+and its composer gets a surface of its own (`--raise` + `--ground-field-ring`); the session is a card of its own
+(radius 20 like the rail pills, `--sheet`, `--sheet-shadow`: in dark a visible 11% edge, else the card dissolves),
+12px beside the list, its top on the rail's first pill (`--card-top`: 4px, 0 in the Mac shell, where the sheets keep
+the window's top line). The divider is that 12px gap: it still drags (double click resets) and shows its line only
+under the pointer or while dragging. The session's side column is a tinted inset surface (`--soft`, radius 12, 8px
+from the card's edges: 20 = 12 + 8), no line. List head, session head and the side column's first head row share one
+centre line (card top + 26px); both composers end on one bottom line. No hairline under the session head (it spans
+only the chat column and would stop before the side column): a scrolled chat fades out under it instead. Over a
+background or video the list never lies bare on the picture: it becomes the same frosted sheet (veil, blurred copy
+under `data-bgb`), so two cards with the 12px gap, the same geometry as without. A browser or terminal beside the
+session lives inside the card; its own divider stays (Alex, 20 Dec).
 Eine Seitenkarte neben dem Sheet teilt Ober- und Unterkante mit dem Sheet (Alex, 15 Dec): full height, same radius,
 12px from the sheet and from the window's edge, longer content scrolls inside; its first row sits on the sheet
 title's centre line. It never starts on the rail's top line and never ends where its content ends.
@@ -91,22 +106,41 @@ Floating layers (Fokus, Jeff panel, menus, Aussehen) sit above with `--pshadow` 
 | Jeff in the rail | 76px open, 44px collapsed (inside the top pill) |
 | Window layout | 12px insets and gaps round rail, stage and aside. Composer pill radius 24, side cards radius 20. The same in every place, with or without a background. |
 | Eingang | list column 300px, cards column 520–680px (grows with the window), 64px apart, 64px top air (space audit, 20 Dec) |
-| Page head (`.rd-phead`: Jeff, Bereich, Projekt, Kalender) | one line, 36px, title `--t-title`, numbers beside it in `--ink3`, actions right; 24px below the sheet top (12px on the ground for the Kalender). Never a second line or an empty band (space audit, Alex 20 Dec) |
+| Page head (`.rd-phead`: Jeff, Bereich, Projekt, Kalender) | one line, 36px, title `--t-title`, numbers beside it in `--ink3`, actions right; 24px below the sheet top. The Kalender's head is the first band of its panel (52px). Never a second line or an empty band (space audit, Alex 20 Dec) |
 | Fokus card | 820px, radius 20 |
 | Reading width (threads, sessions) | max 560px; bubbles max 78% |
 | Floating side panel | 380px |
 | Thread pane: list column beside an open thread | 340px |
 
 **Bento rule for work views (Session, and anything like it):** by default only the transcript and
-the composer. A terminal slides in from the right and takes a quarter. A browser opens to the right of
-the chat and narrows it. Subagents appear in the side column's team card. Every pane has a visible close, and the
-terminal names the machine it runs on. Both open from the session header (globe, terminal icon) and the side column's actions;
-every link in a session opens in the browser pane, never the Browser page ("Im Browser öffnen" hands the tab
-over). One pane in front at a time (two chips switch when both are open, the shell keeps running); the side
-column gives way while a pane is open, the Bereich list folds away ("Liste zeigen" in the session header or its divider bring it back) and the chat
-slims to a 380px column so the pane gets the rest (Alex, 6 Dec: "the browser takes up most of the page"); every
-divider drags, widths are kept, a double click resets; the pane's switcher (globe, terminal) sits at the start of its one
-toolbar row, the header icons only open a pane; Esc closes the pane in front (in the terminal Esc stays the shell's).
+the composer.
+
+**Nebenbereich (Alex, 21 Dec, "wie T3", Variante 1):** everything beside a session lives in one area to the right of
+the chat, in the place of the side column: a switch on top, **Unter-Sessions · Browser · Terminal** (a document or a
+side question join it while they exist), one section at a time. Rules:
+- **Nothing opens by itself.** Not on entering a session, not on the next visit, not on a link click: a clicked link
+  waits in the Browser section and a quiet chip in the header ("Link im Browser") shows it on a click. The area opens
+  from the header button (dot while an Unter-Session runs or waits), the switch, the session's "···" menu, the Mac
+  menu "Ansicht" and the hotkeys **⌥⌘U** Unter-Sessions, **⌥⌘B** Browser, **⌥⌘T** Terminal (the same key again
+  closes; shown in the switch's tooltips and the menus).
+- **Closing only hides** (×, Esc, the same hotkey, a click beside the sheet): the page keeps its tab and the
+  terminal keeps running while the session is open. A reload brings the area back closed, without a terminal.
+- **The chat does not jump.** With Unter-Sessions and the terminal the Bereich list stays and the chat's lane keeps its
+  left edge, giving way on the right (UX-Rundgang checks the x position).
+- **The browser takes all the room** (Alex, 21 Dec): while it is in front (only when Alex brings it forward) the
+  Bereich list folds away (rail: only the rail stays; navbar: the list goes), the chat keeps its 360px and the page
+  gets the rest, so Desktop shows unscaled or as large as it gets. Closing it or switching to Unter-Sessions or the
+  terminal brings the list back; the dragged width counts again. The list and its divider glide (220ms), nothing jumps;
+  with prefers-reduced-motion it switches at once.
+- **Width** dragged on its left edge and kept for every session: 540px by default, at least 360px, at most 70% of the
+  window; the chat column keeps 360px. Where that does not fit, or below 980px, the area lies over the chat as a sheet
+  (radius 18, 8px in, shadow).
+- **Unter-Sessions show only there** on the session page (no cards in the chat, no rows in the side column); the
+  Bereich list keeps them as navigation under their parent. A quiet list (status glyph, runner badge, title, time);
+  the chosen one shows its status word, its last answer, "Ganz öffnen" and a field to write to it. iPhone: the same
+  as a sheet from the session's head (branch button).
+- The terminal names the machine it runs on and sits as a dark inset (radius 10, 8px in) like the browser's page.
+  Esc closes the area (in the terminal Esc stays the shell's).
 The browser pane's device sizes (Desktop, Laptop, Tablet, Mobil) sit behind one icon in its toolbar with a native
 menu (a page menu would lie under the native view), ⌃1–⌃4; a device shows centred in a plain 1px frame under a
 one-line label ("Mobil 390×844 · 62 %"), scaled down but never up. The browser page itself is a native Chromium view laid over the app, not DOM: it is visible only while a
@@ -148,8 +182,8 @@ row in the lists carries `btw`, and opening that row shows its session with the 
 
 **Side column (`views/Side.tsx`):** a 264px column on the right holding quiet folding sections: an icon, a
 label and a count; folded it shows the first entry, open the rest (no fill either way). Beside a Bereich list
-it is a floating card on the ground (`--float`, radius 20, the glass rim); beside a session it is a plain area
-of the sheet behind a hairline. Beside Jeff and a Bereich (no session open) it holds the context Jeff works with:
+it is a floating card on the ground (`--float`, radius 20, the glass rim); beside a session it is a tinted inset
+surface of the session card (`--soft`, radius 12, 8px in), never behind a line. Beside Jeff and a Bereich (no session open) it holds the context Jeff works with:
 Eingang, Termine, Meetings, Dokumente, and the Bereich's Notizen and Memory from the Obsidian vaults (/ops is the source of truth, no
 Hermes profile per Bereich); the Jeff page shows Eingang, Termine and Crons, and folds "Offen in /ops", Notizen,
 Jeff's own memory, "Zuletzt getan" and Skills into one "Mehr" line at the foot (open state kept per device). A note
@@ -229,6 +263,17 @@ it is on (`shell:focus`, `setWindowButtonVisibility`), the window's top 10px sta
 separate and unchanged. Not on the iPhone: it is iPhone-only (no iPad build), its navigation is the tab capsule that
 already gives the content the whole screen.
 
+**Browser-Vollbild (Alex, 21 Dec).** With a pane open beside a session (browser above all, also terminal and document),
+⌘⇧↩ (Ctrl⇧↩; Ansicht → "Browser Vollbild"; the pane toolbar's switch "Vollbild" / "Session einblenden" beside its close)
+gives the pane the whole content area: the chat column with its head and composer and the divider hide (hidden, not
+unmounted: a half-written message stays), the page area loses its inset and corners, so the browser lies flush with the
+content area's edges. The Bereich list stays folded as with any pane; the navigation stays. The way back without the
+keyboard is a quiet icon at the pane toolbar's left edge ("Session einblenden"), no banner. Esc goes annotate mode →
+Vollbild → pane, one step per press; in the terminal Esc stays the shell's. Kept per session with the pane
+(`lib/paneState.ts`, `jeff-pane:<id>`), it survives a reload and ends when the pane closes. Independent of Fokusmodus:
+both together leave only the browser in the window. In the Mac app the menu item also fires while a browser tab has the
+focus. Not on the iPhone: it has no browser pane.
+
 **Bereich-Dashboard (Alex, 19 Dec).** The side list navigates; a Bereich's page shows its state at a glance and never
 repeats the tree. Head: logo and name as in the list, one line "2 brauchen dich · 1 läuft · 3 heute fertig" (else
 "Alles ruhig"). Then, each only when it has something: **Braucht dich** (answerable cards: Freigeben, Antworten, choices),
@@ -246,13 +291,18 @@ iPhone's Bereich page (tiles in a grid, chips in a row).
 in from both edges: way back, Bereich (at most 180px) and title on the left, the tools (Browser, Terminal: `--h-sm` 28px with a
 40px hit area, 12px apart so the areas never overlap) and "···" on the right; messages and composer keep the 560px reading column. The status is quiet text (12px `--ink3`, the
 spinner stays). Als erledigt markieren / Wieder öffnen live in the "···" menu, never as a visible button; status and
-menu come from one derived state, so "arbeitet" never shows beside Erledigt (while it runs, "···" is disabled). A
-hairline (`0 1px 0 var(--hair)`) only while the chat is scrolled under the header. Session header, a pane's head and
+menu come from one derived state, so "arbeitet" never shows beside Erledigt (while it runs, "···" is disabled). No
+hairline under the header: while the chat is scrolled under it, it fades out over 12px (see "Spalten trennt Fläche"). Session header, a pane's head and
 the side column's first head row share one 52px head and one centre line. The "···" menu opens in 120ms (fade, 4px
 down), closes in 100ms (fade), right-aligned on its button, arrow keys move, Esc returns the focus to "···". Narrow (a browser or terminal pane beside it, ~380px): arrow and
-swatch only, the status only as its mark in a 28px slot, one shape per state (blue ring arbeitet, green check Fertig, filled amber dot braucht
-dich, red "!" Fehler; the word as label and tooltip), the title (`--ink` 14/500) takes all
-the rest and ellipsizes at its end (then the full title is its tooltip), "···" stays fixed on the right; 16px in on both sides. iPhone: the same quiet status in the header pill, the ••• sheet
+swatch only, the status only as its mark in a 20px slot right after the title, one shape per state (blue ring arbeitet, green check Fertig, filled amber dot braucht
+dich, red "!" Fehler; the word as label and tooltip), the title (`--ink` 14/500) ellipsizes at its end (then the full title is its tooltip), "···" stays fixed on the right; 16px in on both sides.
+Two groups (Alex, 21 Dec): breadcrumb left (list, way back, "/", title, status; 8px apart) and tools right (servers, panes,
+"···"; 12px apart, `flex: none`, never wrapping); at least 16px between them; every control 28px tall. A running server
+("Server läuft · 4480" with its 22px stop inside the pill) sits in the tools, never beside the status. Narrow: the server is
+one pill button "● 4480", its stop in its menu; below a 360px head only the dot stays. What gives way, in order: the
+spacer, the server's port, the Bereich's name, the title, which keeps ≥12 characters (104px). The head is narrow beside a pane and
+whenever it is under 560px wide by itself (navbar at 1100, a wide side list). iPhone: the same quiet status in the header pill, the ••• sheet
 offers Anhalten (running), Wieder öffnen (closed) or Als erledigt markieren (`SheetAction.lifecycle`).
 
 **Sessionliste: Ordnung (web `lib/sessionOrder.ts`, iPhone `HomeStatus.lastActive`; Alex, 15 Dec).** A session's
@@ -276,6 +326,13 @@ so he comes back to the list he left; pull to refresh or the app going to the ba
 **btw einheitlich.** A side question always carries the grey `btw` badge before its title and never "/btw" in the
 title, whichever way it came in (Jeff's `/btw` sets `side`; a T3 child started with "/btw …" only has it in its
 title, which is cut off: `btwTitle`). Web and iPhone, in every list.
+
+**Eingang: gelesene Antworten gehen (Alex, 22 Dec).** A session's plain answer leaves the Eingang once Alex has read it
+(its end in view for 2 s, window in front, or he wrote to it; PRODUCT.md §8 "Gelesen"). It goes quietly when he leaves
+the session, never while he reads, without a toast or hint, and it is not listed under Erledigt. Decisions (Freigabe,
+Frage, Secret, choices) and fresh failures stay. "Als ungelesen markieren" sits in the session's menu (web: right-click
+and the session's "…", icon `unread`; iPhone: the ••• sheet and the long press in a Bereich) for an answer that is read
+or opened, and brings the card back. The main view below is not affected.
 
 **Jeff-Hauptansicht (⌘J, `#jeff`; `views/Home.tsx`, Alex 15 Dec, Variante C).** Title "Jeff", the subtitle only
 numbers (`N brauchen dich · N laufen · N neu`). One group per Bereich (something waiting first, then by last
@@ -331,8 +388,10 @@ level up, at the left of its header, and nothing more: no tabs, no full-width br
 header always starts with the back button (arrow + swatch + Bereich name, "Jeff" for Jeff's own, "Buzz" in Buzz,
 "Eingang" for a session with no Bereich), also in the thread pane and also while a browser or terminal is open
 beside it; a click closes the session and shows the place it names. A session in the pane gets no extra ×: the
-back button is its close. While the list is folded away, a "Liste zeigen" button (sidebar icon) sits before the back
-button. ⌘[ / ⌘] and the mouse's side buttons go back and forward through Jeff's views (the URL hash is the history);
+back button is its close. **One sidebar button (Alex, 21 Dec).** Never two sidebar icons side by side: the rail's own
+button (`lib`: `ui/sideButton.ts`) does what the moment needs: "Liste zeigen" while a pane folded the list away,
+"Session einblenden" in Browser-Vollbild, else it opens and closes the rail. Only without a rail (navbar on top,
+Fokusmodus) does the session's (or meeting's, or the full pane's) head show its own sidebar button (`.rd-list-btn`). ⌘[ / ⌘] and the mouse's side buttons go back and forward through Jeff's views (the URL hash is the history);
 the browser pane keeps its own arrows and its own history, the two never mix. Don't remove the back button "to save
 room" when a pane opens.
 
@@ -463,8 +522,16 @@ the icon package, one glyph per meaning. Real products keep their own logos (`Lo
   Blur only on these small pieces, never on the whole page or the background.
 - Floating shell surfaces carry a 1px glass rim: a light gradient from the top-left edge, 70% in light,
   18% in dark.
+- Status motion (after Diri, Alex 21 Dec; web and iPhone alike):
+  - **Freigabe-Atem**: what waits for Alex (braucht dich, Freigabe, Frage; the rail's dot) breathes, 5.2 s a breath
+    from full to 55 % and back, the mark only (opacity, compositor), only while it waits.
+  - **Streaming-Weichmaske**: while an answer streams, the last ~80px of its last line (iPhone: last 14 characters)
+    fade in; above and below stays plain; off after 0.4 s without new text and when the answer is complete.
+  - **Status-Zeichen**: when a row's own status turns from "arbeitet" into Fertig or Fehlgeschlagen, the ring's nine
+    dots gather into the middle (0.26 s) and the result swells in from 0.22 s (scale .25 → 1, 4px blur → 0, 0.30 s),
+    0.52 s once; never when a list first appears.
 - `prefers-reduced-motion: reduce` turns transitions into fades and freezes the Jeff avatar in a still
-  pose.
+  pose; the three status motions are off (marks stand still).
 
 ### Jeff avatar
 
@@ -495,6 +562,14 @@ rest is stillness as above, paused off screen, in the background and with Reduce
 pill, lists, message avatars, source tiles) use `JeffFace`: the still as asset `JeffStill` (64pt @2x/@3x, light
 and dark, rendered by `scripts/jeff-still.ts`), which also stands in until the live figure has drawn. After
 changing the figure run both scripts.
+
+**Apple Watch (Alex, 22 Dec 2026):** the same figure as image sequences, since watchOS has no web view:
+`scripts/jeff-watch-frames.ts` runs `jeffAvatar.ts`'s own brain and springs (seeded, so reruns match) and writes
+PNG frames at 15 fps (`ios/JeffWatch/Frames`: idle and need at 32pt for the list head, idle, work and done at 84pt for
+Jeff fragen; identical rest frames stored once, about 1 MB) plus the complication's two stills. The **orange hat**
+(`#f0a63a`, `T.stNeed` dark) and the lifted-hat pose exist only in these watch assets; the figure, icons, favicon and
+avatars on web, Mac and iPhone stay as they are. Reduce Motion and the dimmed wrist show a still. Run the script
+after changing the figure.
 
 ## 8. Components
 
@@ -569,6 +644,11 @@ the Bauteile page yet.
 
 ## 9. Patterns
 
+**Rechtsklick (Alex, 22 Dec).** Jeff's own objects (session rows, the rail's Bereiche) open their own menu
+(`ContextMenu.tsx`, it calls `preventDefault`, so no second menu appears). Everywhere else the Mac app shows the
+native macOS menu (`app/contextmenu.cjs`): text fields, selected text, links, images, and free space in browser
+tabs. Free space on the Jeff page shows no menu, never an empty one. Never draw an HTML imitation of the system menu.
+
 **A Ding's life.** Open (card) → Fokus (card grows) → Erledigt (folded, outcome line, Wieder öffnen)
 or In Arbeit (work dot, the session's latest line, "Zur Session ↗") → Braucht dich (blue, counts
 again) → back with the result. Später hides it until 8:00 tomorrow; "N später" brings it back.
@@ -589,18 +669,26 @@ surfaces built from the component set, not the predecessor's pages with new colo
 The current `legacy.css` / `restyle.css` mapping is a bridge so the old pages read as one app. It is
 to be retired page by page as each module is rebuilt; do not add new rules to it.
 
-**Calendar.** Neutral event cards with a 7px source dot, no coloured fills or left bars. Routines
-dashed. Now-line red with a tabular time pill.
+**Kalender (Life OS look, Alex 21 Dec; `views/kalender.css`).** One panel: the head (title, ‹ Heute ›, the range;
+right Tag/Woche/Monat as a segment, Planen, "+ Termin" in ink), a chip row (calendars and Routinen as 26px chips with a
+7px square, the sync dot, project filter, Raster/Liste), then the grid and a 308px side column split by 6% ink hairlines.
+The grid: 24 hours at 72px, hours in mono 11 ink3 right in a 56px gutter, today's column faintly inset, the day number
+of today in ink on white text (never blue), the now line red with its time in the gutter. Events are neutral cards
+(`--raise`, 1px ring, radius 10) with a 7px square in the Bereich colour, title 500, time in mono ink3; no coloured
+fills, no side bars; chosen = 1.5px ink outline. Routines are dashed rows with a grey square (a failed run: the
+`--st-err` square). Jeff's suggestions and a new event's draft sit in the warm tint (`--tint`, dashed `--tint-line`).
+Side column: the mini month (today in ink, the shown week as an inset band) over the inspector (46px head, a 38px icon
+tile, rows with 15px icons, Teilnehmer with initials, the actions in a foot). Badges are neutral pills; a routine's
+state is a status dot (`--st-done` / `--st-err`) with its word. The guest confirmation is a bar over the panel's foot.
 
-**Planen (Kalender in Time-Blocking mode).** Three columns on the ground like the Kalender: the open work (264px side
-card, rows with a 8px Bereich dot or the blue "Braucht dich" dot, the planned length right in mono), the grid card,
-the 280px side card. In the grid the two kinds of time must never look alike: other people's events are outlined
-and neutral (`--float` with a 14% ink ring, ink2 text), Jeff's focus blocks are filled with their Bereich's colour
-(30% tint, 3px inset bar, white text on the full colour when chosen) and carry a small bell when they remind.
-Free time is a dashed outline with "frei · 1 h 30" top right in mono; the hours outside the working day are a
-faint 135° hatch. Drop target: a blue 1.5px outline with the start time. A block being written is at 60% with
-"wird angelegt …"; a dragged one lifts (`--float-shadow`). The lower edge's grip shows on hover. The planned time
-per Bereich is a 4px bar per Bereich in its colour. The "Planen" button is blue while the mode is on.
+**Planen (Kalender in Time-Blocking mode).** The same panel and grid look: the open work as a 264px column, the grid,
+the 308px column, split by hairlines. The two kinds of time must never look alike: other people's events are hollow
+(1px 16% ink outline, ink2 text, no fill); Jeff's focus blocks are the solid neutral cards with their Bereich's 7px
+square and carry a small bell when they remind. Free time is a dashed outline with "frei · 1 h 30" top right in mono;
+the hours outside the working day are a faint 135° hatch. Drop target: a blue 1.5px outline with the start time. A
+block being written is at 60% with "wird angelegt …"; a dragged one lifts (`--float-shadow`). The lower edge's grip
+shows on hover. The planned time per Bereich is a 4px bar per Bereich in its colour. The "Planen" button is blue while
+the mode is on.
 
 **Empty, loading, error.** Empty states are one sentence in ink2, centred in the column, with at most
 one action. Loading uses the still Jeff or a quiet skeleton of the real layout, never a spinner in the
@@ -724,6 +812,30 @@ copies a `nostr:nevent` link (any Nostr client opens it) and "Thread folgen" is 
 the Eingang), since neither is a Buzz relay feature; Jeff's transcripts have no day lines and no time
 above Alex's bubble (the lines carry no timestamps); the thread hint has no reply faces (the API sends only a count);
 Mail keeps its own search field and folder switch, since the bar search goes with the bar.
+
+---
+
+## Apple Watch (`ios/JeffWatch`, Alex 22 Dec 2026)
+
+Black, the dark values of `Theme.swift` (`ios/JeffWatch/Views/WatchTheme.swift`), German, big tap targets (44pt
+capsules), calm and minimal. No mail, Buzz, calendar, history or GPT Live on the wrist.
+
+- **Complication** (accessoryCircular for the Ultra's face, accessoryCorner): only Jeff, never a number. Nothing
+  waits: his normal hat, resting. Something waits: the hat orange and lifted a little. Tinted and one-colour faces
+  draw him desaturated (`widgetAccentedRenderingMode(.desaturated)`), so the lifted hat still tells. No animation
+  there. A tap opens the list.
+- **Braucht dich** (start): small Jeff (nods with the orange hat while something waits) and "N brauchen dich" /
+  "1 braucht dich" / "Nichts offen", the waiting sessions as rounded rows (title at most two lines, status
+  Freigabe / Frage / Braucht dich in orange), then the white "Jeff fragen". The iPhone's rule (HomeStatus "braucht
+  dich" without Blockiert): never finished answers. iPhone out of reach: one short line and "Erneut versuchen", never
+  the old list.
+- **Entscheiden:** status, question, an approval's **whole** text in a card above the buttons (never cut), then
+  Freigeben (white) / Ablehnen (red text), or the offered answers, and "Antworten" by the system's dictation. Without
+  the full text from the server there is no Freigeben, only "Auf dem iPhone öffnen" (Handoff). Success ("Freigegeben",
+  "Jeff macht weiter.") only after the server confirmed; an unclear outcome says so in orange and offers only "Neu laden".
+- **Jeff fragen:** big Jeff (84pt) and Hört zu (seven white bars, still with Reduce Motion) / Jeff denkt nach … (his
+  words quoted, Jeff at work) / the answer (Vorlesen, Neue Frage) / Das dauert länger ("Die Antwort kommt als
+  Mitteilung.") / Hat nicht geklappt.
 
 ---
 

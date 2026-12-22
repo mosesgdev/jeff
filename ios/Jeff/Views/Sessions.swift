@@ -183,11 +183,11 @@ struct SessionRow: View {
     let line = showPreview ? (session.preview.flatMap { $0.isEmpty ? nil : oneLine($0, 120) }) : nil
     let meta = [place, session.isT3 ? "T3" : nil, shortTime(Date(timeIntervalSince1970: HomeStatus.activeOf(session) / 1000))].compactMap { $0 }.joined(separator: " · ")
     let named = HomeStatus.btwTitle(session)
-    PlainRow(title: named.title, subtitle: line ?? meta, strong: session.needsYou || session.state == .running, tag: project, badge: named.btw ? "btw" : runner ? (session.isT3 ? "T3" : "Hermes") : nil) {
+    PlainRow(title: named.title, subtitle: line ?? meta, strong: session.needsYou || session.homeState == .running, tag: project, badge: named.btw ? "btw" : runner ? (session.isT3 ? "T3" : "Hermes") : nil) {
       Group { if session.isT3 { T3Logo(size: 22) } else { JeffFace(size: 26) } }
         .accessibilityLabel(session.isT3 ? "T3 Code" : "Jeff")
     } trailing: {
-      StatusLabel(session: session)
+      HStack(spacing: 8) { ServerTag(session: session); StatusLabel(session: session) }
     }
   }
 }
@@ -222,6 +222,9 @@ struct SessionView: View {
   @FocusState private var typing: Bool
 
   @State private var actions = false
+  /// The Unter-Sessions sheet (UnterSessions.swift), only on a tap; "Ganz öffnen" pushes that session.
+  @State private var unter = false
+  @State private var openKid: String?
   /// Not in the list: looked again (SessionView's fallback).
   @State private var looked = false
   @State private var adding = false
@@ -242,10 +245,20 @@ struct SessionView: View {
     } else if let s = store.sessions.first(where: { $0.id == id }) {
       content(s)
         .chatHead {
-          ChatHeader(title: s.title, subtitle: subtitle(s), avatar: AnyView(face(s)), status: AnyView(StatusLabel(session: s, quiet: true))) {
-            RoundButton(icon: "ellipsis", label: "Mehr") { actions = true }
+          ChatHeader(title: s.title, subtitle: subtitle(s), avatar: AnyView(face(s)), status: AnyView(StatusLabel(session: s, quiet: true)), session: s) {
+            HStack(spacing: 8) {
+              let kids = s.kids(in: store.sessions)
+              if !kids.isEmpty { UnterButton(kids: kids) { unter = true } }
+              RoundButton(icon: "ellipsis", label: "Mehr") { actions = true }
+            }
           }
         }
+        .sheet(isPresented: $unter) {
+          UnterSheet(parentId: s.id) { k in
+            if k.isSide { Task { try? await Task.sleep(for: .milliseconds(350)); btw.open = k.id } } else { openKid = k.id }
+          }
+        }
+        .navigationDestination(item: $openKid) { SessionView(id: $0) }
         .buzzChat()
         .sheet(isPresented: $actions) {
           let p = projectActions(s)
@@ -256,6 +269,8 @@ struct SessionView: View {
         .onAppear { if let openBtw { btw.open = openBtw } }
         // Open: a new answer is no longer "neu" on Home (Core/HomeStatus.swift).
         .task(id: s.stateAt) { await store.seen(s) }
+        // Read after 2 s with the answer's end in view; the Eingang card goes when Alex leaves (Core/ReadState.swift).
+        .readTracking(s)
         // On screen: no notice about it while Alex reads it (here and on the Mac).
         .onAppear { PushRouter.shared.openSession = s.id; Push.presence(need: store.count) }
         .onDisappear { if PushRouter.shared.openSession == s.id { PushRouter.shared.openSession = nil; Push.presence(need: store.count) } }
@@ -323,6 +338,7 @@ struct SessionView: View {
   /// Erledigt: a running session can only be stopped, a closed one reopened.
   private func tiles(_ s: Session) -> [SheetAction] {
     var out = SheetAction.lifecycle(s, store) { f in run(f) }
+    out += SheetAction.unread(s, store) { f in run(f) }
     out += SheetAction.conversation(s, store)
     return out
   }
@@ -331,7 +347,7 @@ struct SessionView: View {
     if s.isT3 {
       T3SessionView(session: s, host: btw)
     } else {
-      Transcript(lines: lines ?? store.withOpener(s.id, nil) ?? [], working: busy || s.state == .running, waiting: s.state == .waiting ? s : nil, error: error, activity: store.activity[s.id], sessionId: s.id) {
+      Transcript(lines: lines ?? store.withOpener(s.id, nil) ?? [], working: busy || s.homeState == .running, waiting: s.state == .waiting ? s : nil, error: error, activity: store.activity[s.id], sessionId: s.id) {
         VStack(alignment: .leading, spacing: 8) {
           if lines == nil, let p = s.preview, !p.isEmpty { MarkdownText(text: p) }
         }
@@ -612,5 +628,11 @@ extension SheetAction {
     if HomeStatus.own(s) == .run { return [SheetAction(icon: "stop.circle", label: "Anhalten") { run { try await store.stop(s) } }] }
     if s.state == .done { return [SheetAction(icon: "arrow.uturn.backward", label: "Wieder öffnen") { run { try await store.reopen(s) } }] }
     return [SheetAction(icon: "checkmark.circle", label: "Als erledigt markieren") { run { try await store.close(s) } }]
+  }
+
+  /// "Als ungelesen markieren" (web: sessionMenu): a read or opened answer comes back into the Eingang and is "neu".
+  @MainActor static func unread(_ s: Session, _ store: Store, run: @escaping (@escaping () async throws -> Void) -> Void) -> [SheetAction] {
+    guard s.state == .replied, s.side != true, ReadState.isReadAnswer(s) || !HomeStatus.isNew(s) else { return [] }
+    return [SheetAction(icon: "envelope.badge", label: "Als ungelesen markieren") { run { try await store.unread(s) } }]
   }
 }
