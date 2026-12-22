@@ -10,6 +10,7 @@ import { reportSpoken } from "./voice.ts";
 import { useCallback, useSyncExternalStore } from "react";
 import { fileRef, isImageName, splitFileRefs } from "./fileref.ts";
 import { isSlash, plainOutput, runSlash, withNotes, type SlashCommand, type SlashNote } from "./slash.ts";
+import { stillSending, type Sent } from "./sentNow.ts";
 
 const NOTE_MARKER = "\n\n[Jeff · App]\n";
 const stripNote = (t: string) => t.split(NOTE_MARKER)[0];
@@ -170,13 +171,14 @@ function set(sid: string, patch: Partial<Chat> | ((c: Chat) => Partial<Chat>)) {
 }
 /** Tells the server about this page's own turn: Alex wrote or answered here (`wrote`: what was there counts as read
  *  at once, server/sessions alexWrote), or stopped the turn (`stopped`). */
-function tellTurn(sid: string, o: { running?: boolean; wrote?: boolean; stopped?: boolean }) {
+function tellTurn(sid: string, o: { running?: boolean; wrote?: boolean; stopped?: boolean; text?: string }) {
   void fetch("/api/sessions/turn", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ native: storedOf.get(sid) ?? sid, running: !!o.running, ...o }) }).catch(() => {});
 }
 /** Messages this page sent that Hermes may not have stored yet (sid → text, when): a history read in that time
  *  must not end the turn the page shows running (it would read the answer before as the latest). */
-const sentNow = new Map<string, { text: string; at: number }>();
-const SENT_WAIT = 20_000;
+const sentNow = new Map<string, Sent<ChatMsg>>();
+/** Stored user messages per chat at its last read (lib/sentNow.ts). */
+const storedUsers = new Map<string, number>();
 /** A message Alex wrote mid-turn that the running turn took in: what Jeff says after it reads it. */
 const joined = (m: ChatMsg) => m.role === "user" && (!m.steer || m.steer === "steered" || m.steer === "redirected");
 /** The running answer: the last assistant message. Once a mid-turn message has joined the turn, the answer
@@ -347,6 +349,13 @@ async function load(sid: string, profile: string) {
     .then((x) => (x.ok ? x.json() : { notes: [] }))
     .catch(() => ({ notes: [] }));
   let all = toMsgs(r.messages);
+  // A message sent from here a moment ago and not stored yet: the turn has not started in Hermes, but it will. It
+  // stays at the end of the chat and the turn stays running (lib/sentNow.ts).
+  const users = all.filter((m) => m.role === "user");
+  const sent = sentNow.get(sid);
+  const pendingSend = stillSending(sent, { users: users.length, texts: users.map((m) => m.text) });
+  if (sent && !pendingSend) sentNow.delete(sid);
+  storedUsers.set(sid, users.length);
   const got = (await notesP) as { notes?: SlashNote[]; opener?: string };
   // Just started: Hermes may not have stored the first message yet. The server's copy (server/hermes/openers.ts),
   // else the one this page sent, stands in until it has; it never shows twice.
@@ -354,22 +363,15 @@ async function load(sid: string, profile: string) {
   if (stored) seeds.delete(sid);
   const opener = stored ? null : (got.opener ?? seeds.get(sid) ?? null);
   if (opener) all = [userMsg(opener), ...all];
+  if (pendingSend) all = [...all, sent!.msg];
   const shown = all.slice(-80);
   const hidden = all.length - shown.length ? all.slice(0, -80).filter((m) => m.role === "user").length : 0;
   usersBefore.set(sid, hidden);
   const notes = got.notes ?? [];
-  // A message sent from here a moment ago and not stored yet: the turn has not started in Hermes, but it will.
-  // Without this, a read now (back in front, a reload) set the chat idle and told the server the turn ended
-  // (Alex, 22 Dec: the answer he had read came back into the Eingang).
-  const sent = sentNow.get(sid);
-  const userTexts = all.filter((m) => m.role === "user").map((m) => m.text.trim());
-  const pendingSend = !!sent && Date.now() - sent.at < SENT_WAIT && !userTexts.slice(-3).includes(sent.text.trim());
-  if (sent && !pendingSend) sentNow.delete(sid);
-  if (pendingSend) all = [...all, userMsg(sent!.text)];
   const running = !!r.running || !!opener || pendingSend;
   set(sid, (c) => ({ profile, msgs: withNotes(shown, notes, hidden) as ChatMsg[], state: questions.length ? "needs-you" : running ? "running" : "idle", status: running ? (c.status ?? "denkt nach") : null, error: null, questions, startedAt: running ? (c.startedAt ?? Date.now()) : null }));
   // Still not stored: read again shortly, so the stored turn (and Jeff's answer so far) replaces the stand-in.
-  if (opener) setTimeout(() => chats.has(sid) && viewers.has(sid) && void load(sid, profile).catch(() => {}), 2500);
+  if (opener || pendingSend) setTimeout(() => chats.has(sid) && viewers.has(sid) && void load(sid, profile).catch(() => {}), 2500);
 }
 
 /** First messages of sessions this page just started (native id → text), until Hermes has stored them. */
@@ -504,9 +506,9 @@ async function submit(sid: string, text: string, atts: Attachment[] = [], model?
   const busy = c.state === "running";
   const pic = (a: Attachment) => a.image || (!!a.path && isImageName(a.name));
   const shown: ChatMsg = { role: "user", text, ...(atts.length ? { images: atts.filter(pic).map((a) => a.url), files: atts.filter((a) => !pic(a)).map((a) => ({ name: a.name, url: a.path ? a.url : undefined, size: a.size, path: a.path })) } : {}), ...(busy ? { steer: "sending" as const } : {}) };
-  if (!busy) sentNow.set(sid, { text, at: Date.now() });
+  if (!busy) sentNow.set(sid, { msg: shown, text, at: Date.now(), users: storedUsers.get(sid) });
   // First "wrote" (the answer on screen is read), then the turn runs.
-  tellTurn(sid, { running: true, wrote: true });
+  tellTurn(sid, { running: true, wrote: true, text });
   set(sid, (x) => ({ msgs: [...x.msgs, shown], ...(busy ? {} : { state: "running", status: "denkt nach", startedAt: Date.now() }), error: null }));
   const mark = (steer: Steer) => set(sid, (x) => ({ msgs: x.msgs.map((m) => (m === shown || (m.role === "user" && m.steer === "sending" && m.text === text) ? { ...m, steer } : m)) }));
   try {

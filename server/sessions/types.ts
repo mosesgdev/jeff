@@ -66,10 +66,13 @@ export type SessionRecord = {
   readStateAt?: number;
   /** Hermes: how many user messages its stored history had at the last read (reconcile, a turn report). */
   users?: number;
+  /** The `stateAt` of the answer `users` was read with (confirmed right after it came in, or by a history read):
+   *  only then is the count sure when Alex writes. */
+  usersAt?: number;
   /** Alex wrote and his message is not in a history read yet: `users` and `preview` as they were then. A read
    *  that does not hold his message yet is stale (it would show the old answer as new). Cleared by the next real
    *  answer, a wait, a failure, or a turn that ended without an answer (then the old answer stays read). */
-  wrote?: { at: number; users?: number; preview?: string } | null;
+  wrote?: { at: number; users?: number; preview?: string; text?: string } | null;
   /** When Alex closed it ("Erledigt"). */
   closedAt?: number;
   /** Archived: out of every list, still in the registry. */
