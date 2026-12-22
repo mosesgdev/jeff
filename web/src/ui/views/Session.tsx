@@ -2,7 +2,7 @@
 // page's own gateway connection (lib/hermes.ts): the transcript streams, tool steps fold, questions and
 // approvals are answered in place, text mid-turn steers. A T3 Code session streams its transcript from the
 // MacBook (lib/t3.ts) in the same shape; its side column shows the work: machine, worktree, changes, PR.
-import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { get, shell } from "../../lib/api.ts";
 import { attach, fresh, INLINE_BYTES, readFile, upload } from "../../lib/attach.ts";
 import { sizeLabel } from "../../lib/fileref.ts";
@@ -35,6 +35,7 @@ import { SECTION_KEYS } from "../../lib/paneState.ts";
 import { BackgroundLine, ServerBadge, WaitBadge, busyWorkersOf, serversOf, waitersOf } from "./ServerBadge.tsx";
 import { useSplit } from "../Split.tsx";
 import { useProjects } from "../../lib/projects.ts";
+import { parseReport } from "../../lib/reports.ts";
 
 const WRITES = /^(write_file|create_file|patch|edit_file|str_replace|apply_patch|file_write|write)$/;
 const READS = /^(read_file|file_read|view_file)$/;
@@ -157,7 +158,24 @@ function UserText({ text, pics, fileSrc }: { text: string; pics?: Map<string, st
 }
 
 /** One of Alex's messages (pictures, files, text, steer state); memoized, it renders again only when it changes. */
-const UserLine = memo(function UserLine({ n, m, hermes, t3, title, mediaSrc }: { n: number; m: ChatMsg; hermes: boolean; t3: boolean; title: string; mediaSrc: (src: string, download?: boolean) => string }) {
+const UserLine = memo(function UserLine({ n, m, hermes, t3, title, mediaSrc, onOpen }: { n: number; m: ChatMsg; hermes: boolean; t3: boolean; title: string; mediaSrc: (src: string, download?: boolean) => string; onOpen?: (id: string) => void }) {
+  // What the app sent on its own (a child's report, a note, a failed queued start): one short line with the
+  // session's name and a click there (lib/reports.ts), not the raw block.
+  const rep = m.text ? parseReport(m.text) : null;
+  if (rep)
+    return (
+      <ChatItem messageId={String(n)} className={"rd-rep" + (rep.kind === "queue" ? " bad" : "")}>
+        <Icon name={rep.kind === "queue" ? "alert" : "reply"} size={12} />
+        {rep.id && onOpen ? (
+          <button type="button" className="rd-rep-n" onClick={() => onOpen(rep.id!)} data-tip="Session öffnen">
+            {rep.title}
+          </button>
+        ) : (
+          <span className="rd-rep-n">{rep.title}</span>
+        )}
+        <span className="rd-rep-w">{rep.what}</span>
+      </ChatItem>
+    );
   // Pictures of picks (Hermes): the last ones of the message's pictures, in the order of its quotes; they show
   // in their quotes, not again above the message.
   const picNames = hermes ? imagesIn(m.text) : [];
@@ -195,7 +213,7 @@ const UserLine = memo(function UserLine({ n, m, hermes, t3, title, mediaSrc }: {
 /** The way back sits left in the header, always (DESIGN.md, "Navigation"). `onClose`: the session sits in a
  *  thread pane (beside its Bereich, in Buzz), so going back closes it and shows `backTo` (default: its Bereich).
  *  Without `onClose` (the session alone on the stage) it goes to its Bereich, else to the Eingang (`onOrigin`). */
-export function SessionView({ id, known, all, areas, menuAreas, agent, origin, onArea, onOrigin, onClose, backTo, onBuzz, onJump, onSession, btw }: { id: string; known?: Session; all?: Session[]; areas: AreaLook[]; menuAreas?: AreaLook[]; agent: string; origin?: Item; onArea: (id: string) => void; onOrigin: () => void; onClose?: () => void; backTo?: { name: string; color?: string; logo?: string | null; logoFull?: boolean }; onBuzz?: (s: Session) => void; onJump?: (j: Jump) => void; onSession?: (id: string) => void; btw?: BtwMode }) {
+export function SessionView({ id, known, all, areas, menuAreas, agent, origin, onArea, onOrigin, onClose, backTo, onBuzz, onJump, onSession, btw, coord }: { id: string; known?: Session; all?: Session[]; areas: AreaLook[]; menuAreas?: AreaLook[]; agent: string; origin?: Item; onArea: (id: string) => void; onOrigin: () => void; onClose?: () => void; backTo?: { name: string; color?: string; logo?: string | null; logoFull?: boolean }; onBuzz?: (s: Session) => void; onJump?: (j: Jump) => void; onSession?: (id: string) => void; btw?: BtwMode; /** A project's coordinator (Coordinator.tsx): the project's head instead of the session's, its own composer line. */ coord?: { head: ReactNode; placeholder: string } }) {
   const ctx = useContextMenu();
   const s = known ?? null;
   const hermes = s?.harness === "hermes";
@@ -263,7 +281,7 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
     { sep: true as const },
   ];
   const projects = useProjects(s?.area ?? "");
-  const actions = s ? [...paneActions, ...sessionMenu(s, { areas: menuAreas ?? areas, projects: projects?.projects, canAdd: !!projects?.vault, onOpen: () => {}, onBuzz: onBuzz && (() => onBuzz(s)) }).filter((x) => !("label" in x && /^(Öffnen|Erledigt|Wieder öffnen)$/.test(x.label)))] : [];
+  const actions = s ? [...paneActions, ...sessionMenu(s, { areas: menuAreas ?? areas, onOpen: () => {}, onBuzz: onBuzz && (() => onBuzz(s)) }).filter((x) => !("label" in x && /^(Öffnen|Erledigt|Wieder öffnen)$/.test(x.label)))] : [];
   const liveAgents = chat?.agents ?? [];
   const stored = useSessionAgents(hermes ? id : null, liveAgents.map((a) => a.status).join() + (chat?.state === "running" ? "r" : ""));
   // Subagents, then the batch workers Hermes started for this session (tracked processes). Servers it left
@@ -528,7 +546,7 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
             </ChatItem>
           );
         if (m.role === "note") return <ChatItem key={n} messageId={String(n)} className={"rd-note" + (m.bad ? " bad" : "")}>{m.text}</ChatItem>;
-        if (m.role === "user") return <UserLine key={n} n={n} m={m} hermes={hermes} t3={t3} title={title} mediaSrc={mediaSrc} />;
+        if (m.role === "user") return <UserLine key={n} n={n} m={m} hermes={hermes} t3={t3} title={title} mediaSrc={mediaSrc} onOpen={onSession} />;
         const head = n === 0 || msgs[n - 1].role !== "assistant";
         const isLive = !!turnLive && n === lastJ;
         return (
@@ -555,7 +573,7 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
           </ChatItem>
         );
       }),
-    [msgs, hermes, t3, title, who, lastJ, peek, mode, id, turnLive, turnStatus, turnSince, lastAsk, pick, btw, running, forkPending, mediaSrc],
+    [msgs, hermes, t3, title, who, lastJ, peek, mode, id, turnLive, turnStatus, turnSince, lastAsk, pick, btw, running, forkPending, mediaSrc, onSession],
   );
 
   // The pane sits beside the whole column (header included), so it reaches the top of the window.
@@ -568,6 +586,7 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
               and composer keep the 560px reading column. */}
           {!btw && <div className={"rd-ses-h" + (scrolled ? " scrolled" : "")}>
           <div ref={headEl} className={"rd-ses-hi" + (narrow ? " narrow" : "")}>
+        {coord ? coord.head : <>
         {split?.folded && <IconButton icon="rail" className="rd-list-btn" label="Liste zeigen" onClick={split.unfold} />}
         {/* Beside a browser or terminal the column is narrow: arrow and swatch only, so the title keeps its room. */}
         <button type="button" className="rd-back" onClick={back.run} aria-label={`Zurück zu ${back.name}`} data-tip={`Zurück zu ${back.name} (⌘[)`}>
@@ -629,6 +648,7 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
           />
         )}
         </span>
+        </>}
         {ctx.node}
       </div>
           </div>}
@@ -753,7 +773,7 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
             </div>
           ) : (
           <Composer
-            placeholder={openClarify || t3s?.question ? "Deine Antwort" : btw ? "Nebenfrage weiterführen" : t3 ? (agentTurn ? "T3 eine Nachricht für den nächsten Schritt" : "Antworte T3") : agentTurn ? `${agent} unterbrechen und lenken` : `Antworte ${agent}`}
+            placeholder={openClarify || t3s?.question ? "Deine Antwort" : coord ? coord.placeholder : btw ? "Nebenfrage weiterführen" : t3 ? (agentTurn ? "T3 eine Nachricht für den nächsten Schritt" : "Antworte T3") : agentTurn ? `${agent} unterbrechen und lenken` : `Antworte ${agent}`}
             value={text}
             onChange={setText}
             lift
@@ -791,7 +811,7 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
           />
           )}
         </div>
-        {t3 && side && s && (
+        {t3 && side && s && !coord && (
           <T3Side
             s={s}
             summary={t3s?.summary ?? null}
@@ -805,7 +825,7 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
             actions={actions}
           />
         )}
-        {hermes && side && (
+        {hermes && side && !coord && (
           <SessionSide
             agent={agent}
             mode={mode}

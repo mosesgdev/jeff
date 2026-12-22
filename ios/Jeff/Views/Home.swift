@@ -495,7 +495,9 @@ struct Transcript<Empty: View>: View {
         LazyVStack(alignment: .leading, spacing: 14) {
           if lines.isEmpty && !working { empty() }
           ForEach(turns, id: \.id) { t in
-            if let me = t.me { MyBubble(line: me) }
+            // A child's report, a note, a failed queued start (the app sent it, not Alex): one short line.
+            if let me = t.me, let r = Report.parse(me.text) { ReportLine(report: r) }
+            else if let me = t.me { MyBubble(line: me) }
             else if let n = t.jeff.first, n.role == .note { CommandNote(line: n) }
             else {
               AgentCard(who: "Jeff", named: false) {

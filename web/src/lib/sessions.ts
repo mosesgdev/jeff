@@ -52,6 +52,10 @@ export type Session = {
   project?: string | null;
   /** The project came from "Automatisch" in the start composer (server/projects/auto.ts), not from Alex. */
   projectAuto?: boolean;
+  /** The project whose coordinator conversation this is (server/projects/coordinator.ts). */
+  coordinator?: string;
+  /** T3: the model it started with. */
+  model?: string;
   /** The meeting it was started from. */
   meeting?: string | null;
   /** A voice call started while this session was open: the session it was started from (a link, never reports). */

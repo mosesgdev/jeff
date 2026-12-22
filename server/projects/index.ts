@@ -5,6 +5,9 @@
 //   POST /api/projects { area, name }    a new project folder with its context.md (one commit in /ops)
 //   POST /api/projects/close  { area, id }  closes it: `status: abgeschlossen` + `closed: <YYYY-MM-DD>` in its
 //   POST /api/projects/reopen { area, id }  context.md's front matter (one commit); reopening removes both.
+//   POST /api/projects/settings { area, id, coordinator?, parallel? }  the project's settings (Alex, 22 Dec):
+//        `koordinator: an` and `koordinator-sessions: <1-5>` in the same front matter (one commit, other lines kept).
+//        Turning the coordinator off while tasks wait needs `waiting: "start" | "drop"` (else 409 with the list).
 // Abschließen (Alex, 10 Dec): the folder stays where it is, so paths, sessions and meetings keep pointing at it. A
 // closed project leaves the Bereich's list (it sits folded under "Abgeschlossen"), the project pickers and the
 // meeting auto-assignment; its sessions, meetings and documents stay as they are.
@@ -36,7 +39,20 @@ export type Project = {
   closed: number | null;
   /** The first line of its context.md's "## Ziel", else null (server/projects/page.ts). */
   goal: string | null;
+  /** Koordinator (Alex, 22 Dec; front matter `koordinator: an`): one standing Hermes conversation takes tasks and
+   *  hands them to sessions (server/projects/coordinator.ts). Off by default: then all stays as before. */
+  coordinator: boolean;
+  /** How many of the coordinator's sessions run at once (front matter `koordinator-sessions`, 1–5, default 3). */
+  parallel: number;
 };
+
+/** The default and the range of "Sessions gleichzeitig". */
+export const PARALLEL_DEFAULT = 3;
+export const parallelOf = (v: unknown) => {
+  const n = Math.round(Number(v));
+  return Number.isFinite(n) && n >= 1 ? Math.min(5, n) : PARALLEL_DEFAULT;
+};
+const isOn = (v: string | undefined) => /^(an|ja|true|on|1)$/i.test((v ?? "").trim());
 
 /** Folders inside a Bereich's folder that are never projects. */
 const NOT_PROJECTS = new Set(["memory", "claude-memory", "archive", "archiv", "_archiv", "logs", "log", "daily", "inbox", "_inbox", "attachments", "assets"]);
@@ -80,7 +96,7 @@ export function projectsOf(area: string): Project[] {
         if (!statSync(join(root, n)).isDirectory() || !existsSync(ctx)) continue;
         const text = readFileSync(ctx, "utf8");
         const fm = frontMatter(text);
-        out.push({ id: n, area, name: nameOf(n, text), path: join(dir, n), aliases: listOf(fm.aliases), people: listOf(fm.teilnehmer ?? fm.people), updated: latest(join(root, n)), closed: closedOf(fm, ctx), goal: goalLine(parsePage(text)) });
+        out.push({ id: n, area, name: nameOf(n, text), path: join(dir, n), aliases: listOf(fm.aliases), people: listOf(fm.teilnehmer ?? fm.people), updated: latest(join(root, n)), closed: closedOf(fm, ctx), goal: goalLine(parsePage(text)), coordinator: isOn(fm.koordinator), parallel: parallelOf(fm["koordinator-sessions"]) });
       } catch {
         /* unreadable: left out */
       }
@@ -119,6 +135,48 @@ export function withClosed(text: string, day: string | null): string {
   const next = day ? [...keep, "status: abgeschlossen", `closed: ${day}`] : keep;
   if (!next.length) return body.replace(/^\n/, "");
   return `---\n${next.join("\n")}\n---\n${m ? body : `\n${body}`}`;
+}
+
+/** The context.md with front matter keys set (a value) or removed (null). A key that is there keeps its line's
+ *  place; a new one goes at the end; every other line stays exactly as it was. */
+export function withFront(text: string, set: Record<string, string | null>): string {
+  const m = text.match(/^---\n(?:([\s\S]*?)\n)?---(?:\n|$)/);
+  const lines = m && m[1] ? m[1].split("\n") : [];
+  const keyOf = (l: string) => l.match(/^([A-Za-z_][\w-]*):/)?.[1];
+  const done = new Set<string>();
+  const out: string[] = [];
+  for (const l of lines) {
+    const k = keyOf(l);
+    if (k && k in set) {
+      if (done.has(k)) continue;
+      done.add(k);
+      if (set[k] !== null) out.push(`${k}: ${set[k]}`);
+    } else out.push(l);
+  }
+  for (const [k, v] of Object.entries(set)) if (!done.has(k) && v !== null) out.push(`${k}: ${v}`);
+  const body = m ? text.slice(m[0].length) : text;
+  if (!out.length) return m ? body.replace(/^\n/, "") : text;
+  return `---\n${out.join("\n")}\n---\n${m ? body : `\n${body}`}`;
+}
+
+/** The project's settings (Einstellungen): the coordinator on or off and how many of its sessions run at once.
+ *  One commit in /ops through the same write path as closing. */
+export async function setSettings(area: string, id: string, o: { coordinator?: boolean; parallel?: number }): Promise<Project> {
+  const a = config().areas.find((x) => x.id === area);
+  if (!a) throw new HttpError(400, "Diesen Bereich gibt es nicht.");
+  const p = projectsOf(area).find((x) => x.id === id);
+  if (!p) throw new HttpError(404, "Das Projekt gibt es in dem Bereich nicht.");
+  if (!p.path.startsWith("mosesgdev/")) throw new HttpError(400, `Der Ordner von ${a.label} liegt nicht in /ops.`);
+  const set: Record<string, string | null> = {};
+  if (o.coordinator !== undefined) set.koordinator = o.coordinator ? "an" : null;
+  if (o.parallel !== undefined) set["koordinator-sessions"] = parallelOf(o.parallel) === PARALLEL_DEFAULT ? null : String(parallelOf(o.parallel));
+  if (!Object.keys(set).length) return p;
+  const rel = `${p.path.slice("mosesgdev/".length)}/context.md`;
+  const what = o.coordinator !== undefined ? `Koordinator ${o.coordinator ? "an" : "aus"}` : `${parallelOf(o.parallel)} Sessions gleichzeitig`;
+  await editInOps(rel, (t) => withFront(t, set), `${basename(vaultOf(area).dir ?? a.id)}: Projekt ${p.name}: ${what}`, `Alex in Jeff (Projekt-Einstellungen)`);
+  cache.delete(area);
+  publish({ t: "projects.changed", area });
+  return projectsOf(area).find((x) => x.id === id)!;
 }
 
 /** Closes a project (a day) or opens it again (null): one commit in /ops, then everyone gets the new list. */

@@ -22,7 +22,7 @@ import type { Session } from "../../lib/sessions.ts";
 import type { Item } from "../eingang/model.ts";
 import { info } from "../eingang/store.ts";
 import { cx, Dot, Icon, JeffAvatar, Logo, Spinner, type IconName, type JeffMode } from "../ui.tsx";
-import { AskField, useContextMenu, type CtxItem } from "../ContextMenu.tsx";
+import { AskField, flatItems, useContextMenu, type CtxItem } from "../ContextMenu.tsx";
 
 const hhmm = (ms: number) => deFormat(ms, { hour: "2-digit", minute: "2-digit" });
 const dur = (s: number) => (s < 60 ? `${Math.round(s)} s` : s < 3600 ? `${Math.round(s / 60)} min` : `${(s / 3600).toFixed(1).replace(".", ",")} h`);
@@ -1008,7 +1008,8 @@ export function T3Side({ s, summary, items, status, host, work, workError, earli
 }
 
 /** The session's own actions (archive, move, copy the id, delete) at the foot of its side column. */
-function SideActions({ items }: { items: CtxItem[] }) {
+function SideActions({ items: given }: { items: CtxItem[] }) {
+  const items = flatItems(given);
   const [asking, setAsking] = useState<number | null>(null);
   const [typing, setTyping] = useState<number | null>(null);
   const [open, setOpen] = useState(false);

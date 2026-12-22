@@ -10,7 +10,7 @@ import { isReadAnswer, readHold } from "../../lib/readState.ts";
 import { HomeGroups, quiet } from "./Home.tsx";
 import { NarrowList, type NarrowGroup } from "./NarrowList.tsx";
 import { askSession, waitAnswer, archiveSession, closeSession, deleteSession, harnessLabel as hl, markUnread, moveSession, reopenSession, setConversation, setSessionProject, type Session } from "../../lib/sessions.ts";
-import { AUTO_PROJECT, closeProject, createProject, pickable, useDocuments, useProjects, type Project } from "../../lib/projects.ts";
+import { AUTO_PROJECT, closeProject, createProject, onProjects, pickable, projectsNow, saveProjectSettings, useDocuments, useProjects, type Project } from "../../lib/projects.ts";
 import { dayLabel, generic, hm, isTalk, names, shortDay, startMs, titleOf, useMeetings, whenOf, type MeetingRow } from "../../lib/meetings.ts";
 import { QuickButtons, QuickReply, useQuickAnswer } from "./QuickAnswer.tsx";
 import { AskField, useContextMenu, type CtxItem } from "../ContextMenu.tsx";
@@ -65,8 +65,9 @@ const newProject = (area: string, name: string) =>
   );
 
 /** Right-click on a session: everything Alex does with one, in one place (also behind the row's "…"). */
-/** `canAdd`: the Bereich has a vault folder, so "Neues Projekt …" can make one and put the session in it. */
-export function sessionMenu(s: Session, o: { areas: AreaLook[]; projects?: Project[]; canAdd?: boolean; onOpen: () => void; onBuzz?: () => void }): CtxItem[] {
+/** Its "Projekt" block always offers the projects of the session's own Bereich (lib/projects.ts projectsNow, the
+ *  shared list): no caller passes them, so no list can forget them; an open menu fills in once they arrive. */
+export function sessionMenu(s: Session, o: { areas: AreaLook[]; onOpen: () => void; onBuzz?: () => void }): CtxItem[] {
   const closed = s.state === "done";
   const others = o.areas.filter((a) => a.id !== (s.area ?? ""));
   return [
@@ -92,7 +93,7 @@ export function sessionMenu(s: Session, o: { areas: AreaLook[]; projects?: Proje
             : { label: "Als Gespräch speichern", icon: "talk" as IconName, run: () => void setConversation(s.id, true).then(() => info("Gespeichert. Das Gespräch steht unter Meetings.")).catch(fail) },
         ]
       : []),
-    ...sessionProjectItems(s, o),
+    { live: () => sessionProjectItems(s, projectChoice(s.area ?? "")), watch: onProjects },
     ...(others.length ? [{ heading: "Verschieben nach" } as CtxItem, ...others.map((a) => ({ label: a.name, run: () => void moveSession(s.id, a.id || null).then(() => info(`Verschoben nach ${a.name}.`)).catch(fail) }))] : []),
     { sep: true },
     { label: "Session-ID kopieren", icon: "clip", run: () => void navigator.clipboard.writeText(s.id).then(() => info("Session-ID kopiert.")).catch(fail) },
@@ -100,6 +101,13 @@ export function sessionMenu(s: Session, o: { areas: AreaLook[]; projects?: Proje
     { label: "Löschen", icon: "trash", danger: "Wirklich löschen? Jeff vergisst die Session.", run: () => void deleteSession(s.id).then(() => info(`„${s.title}“ ist gelöscht.`)).catch(fail) },
   ];
 }
+
+/** What the Bereich offers a session: its projects, and "Neues Projekt …" when it has a vault folder (`canAdd`;
+ *  even with no project yet). Nothing while the list loads. */
+export const projectChoice = (area: string) => {
+  const l = projectsNow(area);
+  return { projects: l?.projects, canAdd: !!l?.vault };
+};
 
 /** A session's project choice (its menu's "Projekt" block; the session head's "automatisch" opens the same). */
 export function sessionProjectItems(s: Session, o: { projects?: Project[]; canAdd?: boolean }): CtxItem[] {
@@ -132,7 +140,7 @@ const meetingOrder = (a: MeetingRow, b: MeetingRow) => (a.upcoming === b.upcomin
 
 /** `open` = the session shown in the thread pane beside the list, `openMeeting` the meeting: the list is then a
  *  narrow column. `project` narrows the whole Bereich (this list and the side column) to one project. */
-export function Bereich({ area, areas, sessions, agent, fromEingang, onSession, onBuzz, open, openMeeting, project, onProject, onMeeting }: { area: AreaLook; areas: AreaLook[]; sessions: Session[]; agent: string; fromEingang: Set<string>; onSession: (id: string) => void; onBuzz?: (s: Session) => void; open?: string | null; openMeeting?: string | null; project?: string | null; onProject?: (id: string | null) => void; onMeeting?: (id: string) => void }) {
+export function Bereich({ area, areas, sessions, agent, fromEingang, onSession, onBuzz, open, openMeeting, project, onProject, onMeeting, onSettings, direct }: { area: AreaLook; areas: AreaLook[]; sessions: Session[]; agent: string; fromEingang: Set<string>; onSession: (id: string) => void; onBuzz?: (s: Session) => void; open?: string | null; openMeeting?: string | null; project?: string | null; onProject?: (id: string | null) => void; onMeeting?: (id: string) => void; /** a project's "Einstellungen" (Coordinator.tsx ProjectSettings) */ onSettings?: (id: string) => void; /** the project's own list although its coordinator is on ("Session direkt starten") */ direct?: boolean }) {
   const narrow = !!open || !!openMeeting;
   const overview = area.id === "";
   const [doneOpen, setDoneOpen] = useState(false);
@@ -190,7 +198,7 @@ export function Bereich({ area, areas, sessions, agent, fromEingang, onSession, 
         rows: arrange(`home:${g.id}`, g.rows, (r) => r.s.id).map((r) => ({ ...r, kids: arrange(`k:${r.s.id}`, r.kids, (k) => k.id) })),
       }))
     : [];
-  const menu = (s: Session) => sessionMenu(s, { areas, projects: s.area === area.id ? projects : undefined, canAdd: s.area === area.id && !!pj?.vault, onOpen: () => onSession(s.id), onBuzz: onBuzz && (() => onBuzz(s)) });
+  const menu = (s: Session) => sessionMenu(s, { areas, onOpen: () => onSession(s.id), onBuzz: onBuzz && (() => onBuzz(s)) });
   // Children that work under a session shown here (in "Braucht dich" or "Läuft") count as running too.
   const busyKids = [...new Set([...need, ...run].flatMap((s) => kidsOf(s.id)))].filter((k) => k.state === "running" && nested(k));
   const tot = totals(home);
@@ -209,6 +217,8 @@ export function Bereich({ area, areas, sessions, agent, fromEingang, onSession, 
   const projSub = pmodel ? headLine({ need: pmodel.need.filter((r) => r.s.project === filter).length, run: pgroup?.run ?? 0, neu: pgroup?.neu ?? 0 }) : "";
   const sub = overview ? homeSub : asDash ? dashSub : pmodel ? projSub : `${agent} · ${hereSub || "Hier läuft gerade nichts"}`;
   const scoped = meetings.filter((m) => !filter || m.project === filter).sort(meetingOrder);
+  // The offer of a coordinator (Alex, 22 Dec: "eine ruhige Zeile"): only where work keeps coming, three sessions or more.
+  const offer = !!fp && !fp.coordinator && !fp.closed && !!pj?.vault && sessions.filter((s) => (s.area ?? "") === area.id && s.project === fp.id && !s.archived && !s.side).length >= 3;
   // Abschließen / Wieder öffnen: right away, no question; the toast says it (and how many sessions still run in
   // it, since closing does not stop them) and takes it back for 8 s.
   const [undoP, setUndoP] = useState<{ p: Project; closed: boolean; text: string; t0: number } | null>(null);
@@ -231,6 +241,8 @@ export function Bereich({ area, areas, sessions, agent, fromEingang, onSession, 
   /** The project's own menu (right-click on its row, its "…", or the "…" beside its name when the Bereich is narrowed to it). */
   const projectMenu = (p: Project): CtxItem[] => [
     ...(filter === p.id ? [] : [{ label: `Nur ${p.name} zeigen`, icon: "right" as IconName, run: () => onProject?.(p.id) }, { sep: true } as CtxItem]),
+    ...(direct && filter === p.id ? [{ label: "Zum Koordinator", icon: "talk" as IconName, run: () => onProject?.(p.id) }] : []),
+    ...(onSettings ? [{ label: "Einstellungen", icon: "gear" as IconName, run: () => onSettings(p.id) }] : []),
     p.closed ? { label: "Wieder öffnen", icon: "reload", run: () => setClosed(p, false) } : { label: "Projekt abschließen", icon: "check", run: () => setClosed(p, true) },
   ];
   const projectById = (id: string | null) => (id ? (projects.find((p) => p.id === id) ?? null) : null);
@@ -385,7 +397,17 @@ export function Bereich({ area, areas, sessions, agent, fromEingang, onSession, 
           {arrange("run", narrow ? [...need, ...run] : run, (x) => x.id).map((s) => row(s))}
         </div>
       ) : filter ? (
+        <>
+        {offer && fp && (
+          <p className="bd-offer">
+            Kommen hier laufend Aufgaben an?
+            <Button size="sm" variant="quiet" onClick={() => void saveProjectSettings(area.id, fp.id, { coordinator: true }).catch(fail)}>
+              Koordinator einschalten
+            </Button>
+          </p>
+        )}
         <ProjectBody name={fp?.name ?? filter} agent={agent} model={pmodel!} project={filter} meetings={scoped} mrow={mrow} needOf={needOf} onSession={onSession} onMenu={(e, s) => ctx.show(e, menu(s))} />
+        </>
       ) : null}
       {done.length > 0 && !filter && (
         <>
@@ -955,6 +977,7 @@ function BereichDash({ agent, model, needOf, onSession, onProject, onMenu, onPro
       {closed ? <span className="bd-pi-c" aria-hidden><Icon name="check" size={12} /></span> : <ProjectIcon id={p.id} name={p.name} size={18} mute />}
       <span className="bd-pn">{p.name}</span>
       {p.goal && <span className="bd-pg">{p.goal}</span>}
+      {p.coordinator && !closed && <span className="bd-ptag">Koordinator</span>}
     </button>
   );
   const anyProjects = model.open.length + model.quiet.length + model.closed.length > 0;
@@ -988,6 +1011,7 @@ function BereichDash({ agent, model, needOf, onSession, onProject, onMenu, onPro
                     <span className="bd-pn">{g.p.name}</span>
                     {g.p.goal ? <span className="bd-pg">{g.p.goal}</span> : <span className="bd-pg" />}
                     {g.p.closed && <span className="bd-ptag">abgeschlossen</span>}
+                    {g.p.coordinator && !g.p.closed && <span className="bd-ptag">Koordinator</span>}
                     <span className="bd-ps">{stateLine(g)}</span>
                   </button>
                   {g.rows.length > 0 && (

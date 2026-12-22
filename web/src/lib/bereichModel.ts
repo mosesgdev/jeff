@@ -9,12 +9,13 @@
 // sum of what is below). The iPhone builds the same in ios/Jeff/Views/Bereich.swift.
 import type { Session } from "./sessions.ts";
 import type { Project } from "./projects.ts";
+import { isActiveCoordinator } from "./coordinator.ts";
 import { kindOf, ownKind, type HomeKind } from "./homeStatus.ts";
 import { activeOf, byActivity, lastActive } from "./sessionOrder.ts";
 
 export type BRow = { s: Session; kind: HomeKind; /** running or waiting children, shown under it */ kids: Session[]; /** finished children, only counted */ more: number };
 export type BCount = { need: number; run: number; neu: number };
-export type BProject = BCount & { p: Project; rows: BRow[]; last: number };
+export type BProject = BCount & { p: Project; rows: BRow[]; last: number; /** its coordinator's conversation (on) */ coord?: Session };
 export type BereichModel = {
   need: BRow[];
   /** Projects with open work (waiting, running or a new answer), the busiest first. */
@@ -37,11 +38,16 @@ const add = (c: BCount, k: HomeKind) => (k.k === "need" ? c.need++ : k.k === "ru
 /** `projects` null while loading: sessions keep their project id then (shown under its id). */
 export function bereichModel(sessions: Session[], area: string, projects: Project[] | null, now = Date.now()): BereichModel {
   const byId = new Map(sessions.map((s) => [s.id, s]));
-  const nested = (s: Session) => !!s.parent && !s.branch && !!byId.get(s.parent) && !byId.get(s.parent)!.archived;
+  // A project's coordinator (switched on) is the project's conversation, not a row: its sub-sessions stand in the
+  // project like any session, and it only adds what waits for Alex or is new from it, never "läuft".
+  const coord = (s: Session | undefined) => !!s && isActiveCoordinator(s, projects);
+  const nested = (s: Session) => !!s.parent && !s.branch && !!byId.get(s.parent) && !byId.get(s.parent)!.archived && !coord(byId.get(s.parent));
   const kidsBy = new Map<string, Session[]>();
   for (const k of sessions) if (!k.archived && nested(k)) kidsBy.set(k.parent!, [...(kidsBy.get(k.parent!) ?? []), k]);
   const kidsOf = (id: string) => (kidsBy.get(id) ?? []).sort(byActivity());
-  const top = sessions.filter((s) => (s.area ?? "") === area && !s.archived && !nested(s));
+  const all = sessions.filter((s) => (s.area ?? "") === area && !s.archived && !nested(s));
+  const coords = all.filter(coord);
+  const top = all.filter((s) => !coord(s));
   const known = new Map((projects ?? []).map((p) => [p.id, p]));
   const projOf = (s: Session): Project | null => {
     if (!s.project) return null;
@@ -78,6 +84,14 @@ export function bereichModel(sessions: Session[], area: string, projects: Projec
       continue;
     }
     if (s.state === "replied" || s.state === "done" || s.state === "idle") fertig.push(s);
+  }
+  for (const c of coords) {
+    const p = projOf(c);
+    if (!p) continue;
+    const g = groups.get(p.id) ?? { p, rows: [], need: 0, run: 0, neu: 0, last: 0 };
+    g.coord = c;
+    const k = ownKind(c, now);
+    if (k.k === "need" || k.k === "neu") (add(g, k), add(counts, k), (g.last = Math.max(g.last, activeOf(c))), groups.set(p.id, g));
   }
   const last = (r: BRow) => lastActive(r.s, kidsOf(r.s.id));
   // Within a group: running before new answers, newest activity first.

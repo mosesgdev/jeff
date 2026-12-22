@@ -1,0 +1,298 @@
+/** A project with its coordinator (Alex, 22 Dec; server/projects/coordinator.ts): in the middle its one conversation,
+ *  on the right "Sessions" (every session of the project) and "Kontext" (the project's cards). And the project's
+ *  settings ("Einstellungen"), its own view under `bereich:<area>/<project>/einstellungen`. */
+import { useEffect, useState, type ReactNode } from "react";
+import { askCoordinator, removeWaiting, saveProjectSettings, useCoordinator, useProjectPage, type Project, type Waiting } from "../../lib/projects.ts";
+import { kindOf, type HomeKind } from "../../lib/homeStatus.ts";
+import { cleanPreview } from "../../lib/preview.ts";
+import type { Session } from "../../lib/sessions.ts";
+import { info } from "../eingang/store.ts";
+import type { AreaLook } from "../areas.ts";
+import { useContextMenu, type CtxItem } from "../ContextMenu.tsx";
+import { Button, Composer, Icon, IconButton, JeffAvatar, Swatch, cx } from "../ui.tsx";
+import { activeOf, isT3, since } from "./Bereich.tsx";
+import { Glyph } from "./SessionTree.tsx";
+import { SessionView } from "./Session.tsx";
+import type { Jump } from "./chat/Rich.tsx";
+
+const fail = (e: unknown) => info(`Hat nicht geklappt: ${e instanceof Error ? e.message : String(e)}`);
+
+/** The project's head line, as on its own view (Bereich.tsx): back to the Bereich, the name, "…", a quiet word. */
+export function ProjectHead({ area, project, sub, menu, onBack }: { area: AreaLook; project: Project; sub: string; menu: CtxItem[]; onBack: () => void }) {
+  const ctx = useContextMenu();
+  return (
+    <header className="rd-phead rd-coord-h">
+      <button type="button" className="rd-back" onClick={onBack} aria-label={`Zurück zu ${area.name}`} data-tip={`Alle Projekte in ${area.name}`}>
+        <Icon name="left" size={14} />
+        {area.logo ? <Swatch color={area.color} logo={area.logo} logoFull={area.logoFull} size={16} /> : <span className="rd-swq" style={{ background: area.color, width: 10, height: 10 }} />}
+        <span className="rd-tr">{area.name}</span>
+      </button>
+      <Icon name="folder" size={16} />
+      <h1 className="rd-h1 rd-tr">{project.name}</h1>
+      <IconButton icon="dots" size={14} label={`Mehr zu ${project.name}`} aria-haspopup="menu" aria-expanded={ctx.isOpen} onClick={(e) => ctx.showAt(e.currentTarget, menu)} />
+      <span className="rd-phead-sub rd-tr">{sub}</span>
+      {ctx.node}
+    </header>
+  );
+}
+
+/** The menu beside a coordinated project's name. */
+export const coordMenu = (o: { onSettings: () => void; onDirect: () => void }): CtxItem[] => [
+  { label: "Session direkt starten", icon: "plus", run: o.onDirect },
+  { label: "Einstellungen", icon: "gear", run: o.onSettings },
+];
+
+/** The middle of a coordinated project: its conversation in the session's chat view, or, before Alex's first
+ *  message, an empty page with the composer (the conversation is made by that first message, not by switching on). */
+export function CoordinatorView({ area, areas, project, sessions, agent, onBack, onSettings, onDirect, onSession, onJump }: { area: AreaLook; areas: AreaLook[]; project: Project; sessions: Session[]; agent: string; onBack: () => void; onSettings: () => void; onDirect: () => void; onSession: (id: string) => void; onJump?: (j: Jump) => void }) {
+  const st = useCoordinator(area.id, project.id);
+  const known = sessions.find((s) => s.id === st?.session) ?? sessions.find((s) => s.coordinator === project.id && (s.area ?? "") === area.id && !s.archived);
+  const [sent, setSent] = useState<string | null>(null);
+  const [text, setText] = useState("");
+  useEffect(() => void (known && setSent(null)), [known]);
+  const head = <ProjectHead area={area} project={project} sub="Koordinator an" menu={coordMenu({ onSettings, onDirect })} onBack={onBack} />;
+  const placeholder = `Aufgabe oder Frage an ${agent}`;
+  if (known)
+    return (
+      <div className="rd-coord">
+        <SessionView key={known.id} id={known.id} known={known} all={sessions} areas={areas} agent={agent} onArea={() => onBack()} onOrigin={() => {}} onSession={onSession} onJump={onJump} coord={{ head, placeholder }} />
+      </div>
+    );
+  const send = (v: string) => {
+    const t = v.trim();
+    if (!t) return;
+    setSent(t);
+    setText("");
+    void askCoordinator(area.id, project.id, t).catch((e) => (setSent(null), setText(t), fail(e)));
+  };
+  return (
+    <div className="rd-pad rd-coord-empty">
+      {head}
+      <div className="rd-bscroll rd-coord-b">
+        {sent ? (
+          <div className="rd-coord-first">
+            <div className="rd-up">{sent}</div>
+            <p className="rd-coord-wait">
+              <JeffAvatar k="coord-first" size={22} mode="work" />
+              {agent} liest mit
+            </p>
+          </div>
+        ) : (
+          <div className="rd-coord-hello">
+            <p className="rd-coord-t">Schreib {agent}, was in {project.name} ansteht.</p>
+            <p className="rd-coord-s">Fragen beantwortet er hier. Aufgaben verteilt er auf Sessions, höchstens {project.parallel ?? 3} gleichzeitig; sie stehen rechts, und er meldet sich hier, wenn eine fertig ist oder dich braucht.</p>
+          </div>
+        )}
+      </div>
+      <Composer placeholder={placeholder} value={text} onChange={setText} lift multiline stack onSend={send} disabled={!!sent} className="rd-scomp rd-coord-comp" autoFocus />
+    </div>
+  );
+}
+
+type Tab = "sessions" | "kontext";
+const FERTIG = 6;
+
+/** The column beside the coordinator: "Sessions" (Braucht dich, Läuft, Wartet, Fertig: every session of the project,
+ *  the coordinator itself not) and "Kontext" (the project's cards, Projektkontext first). */
+export function CoordSide({ area, project, sessions, kontext, onSession, menuOf }: { area: string; project: Project; sessions: Session[]; kontext: ReactNode; onSession: (id: string) => void; menuOf?: (s: Session) => CtxItem[] }) {
+  const [tab, setTab] = useState<Tab>("sessions");
+  const st = useCoordinator(area, project.id);
+  const ctx = useContextMenu();
+  const [allDone, setAllDone] = useState(false);
+  const mine = sessions.filter((s) => (s.area ?? "") === area && s.project === project.id && !s.archived && !s.side && s.id !== st?.session && s.coordinator !== project.id);
+  const kidsOf = (id: string) => sessions.filter((k) => k.parent === id && !k.archived && !k.side);
+  const rows = mine.map((s) => ({ s, kind: kindOf(s, kidsOf(s.id)) })).sort((a, b) => activeOf(b.s) - activeOf(a.s));
+  const need = rows.filter((r) => r.kind.k === "need");
+  const run = rows.filter((r) => r.kind.k === "run");
+  const done = rows.filter((r) => r.kind.k !== "need" && r.kind.k !== "run");
+  const waiting = st?.waiting ?? [];
+  const row = ({ s, kind }: { s: Session; kind: HomeKind }) => {
+    const line = s.note || cleanPreview(s.preview);
+    return (
+      <button key={s.id} type="button" className="rd-cs-row" onClick={() => onSession(s.id)} onContextMenu={menuOf ? (e) => ctx.show(e, menuOf(s)) : undefined}>
+        <span className="rd-cs-mark">
+          <Glyph kind={kind} />
+        </span>
+        <span className="rd-cs-txt">
+          <span className={cx("rd-cs-t", kind.k === "neu" && "strong")}>
+            {isT3(s) && <span className="st-run t3">T3</span>}
+            <span className="rd-tr">{s.title}</span>
+          </span>
+          {line && <span className="rd-cs-l">{line}</span>}
+        </span>
+        <span className="rd-cs-time">{since(activeOf(s))}</span>
+      </button>
+    );
+  };
+  const wrow = (w: Waiting, i: number) => (
+    <div key={w.id} className="rd-cs-row wait">
+      <span className="rd-cs-mark">
+        <Icon name="clock" size={13} />
+      </span>
+      <span className="rd-cs-txt">
+        <span className="rd-cs-t">
+          {w.runner === "t3" && <span className="st-run t3">T3</span>}
+          <span className="rd-tr">{w.title}</span>
+        </span>
+        <span className="rd-cs-l">{i === 0 ? "Startet als Nächste, sobald eine Session fertig ist" : `Platz ${i + 1} in der Schlange`}</span>
+      </span>
+      <IconButton icon="x" size={13} className="rd-cs-x" label={`„${w.title}“ aus der Schlange nehmen`} onClick={() => void removeWaiting(w.id).catch(fail)} />
+    </div>
+  );
+  const sec = (label: string, n: number, body: ReactNode) =>
+    n > 0 && (
+      <section className="rd-cs-sec" aria-label={label}>
+        <h3 className="rd-cs-h">
+          {label} <span className="rd-cs-n">· {n}</span>
+        </h3>
+        {body}
+      </section>
+    );
+  const empty = !need.length && !run.length && !waiting.length && !done.length;
+  return (
+    <aside className="rd-side coord" aria-label={`${project.name}: Sessions und Kontext`}>
+      <div className="rd-cs-tabs" role="tablist">
+        {(
+          [
+            ["sessions", "Sessions"],
+            ["kontext", "Kontext"],
+          ] as [Tab, string][]
+        ).map(([v, l]) => (
+          <button key={v} type="button" role="tab" aria-selected={tab === v} className={cx("rd-cs-tab", tab === v && "on")} onClick={() => setTab(v)}>
+            {l}
+          </button>
+        ))}
+      </div>
+      {tab === "kontext" ? (
+        <div className="rd-cs-ctx">{kontext}</div>
+      ) : (
+        <div className="rd-cs-list" role="tabpanel">
+          {empty && <p className="rd-cs-empty">Noch keine Sessions. Was du dem Koordinator aufträgst, erscheint hier.</p>}
+          {sec("Braucht dich", need.length, need.map(row))}
+          {sec("Läuft", run.length, run.map(row))}
+          {sec("Wartet", waiting.length, <>{waiting.map(wrow)}<p className="rd-cs-foot">Höchstens {st?.parallel ?? project.parallel ?? 3} gleichzeitig</p></>)}
+          {sec(
+            "Fertig",
+            done.length,
+            <>
+              {(allDone ? done : done.slice(0, FERTIG)).map(row)}
+              {done.length > FERTIG && (
+                <button type="button" className="rd-cs-more" onClick={() => setAllDone(!allDone)} aria-expanded={allDone}>
+                  {allDone ? "Weniger" : `Alle ${done.length} anzeigen`}
+                </button>
+              )}
+            </>,
+          )}
+        </div>
+      )}
+      {ctx.node}
+    </aside>
+  );
+}
+
+/** "Einstellungen" of a project: the coordinator on or off, how many of its sessions at once, what a session gets at
+ *  its start, the project page. Saved in the front matter of its context.md (server/projects/index.ts setSettings). */
+export function ProjectSettings({ area, project, menu, onBack, onOpenPage }: { area: AreaLook; project: Project; menu: CtxItem[]; onBack: () => void; onOpenPage: (path: string) => void }) {
+  const st = useCoordinator(area.id, project.id);
+  const page = useProjectPage(area.id, project.id);
+  const ctx = useContextMenu();
+  const on = !!project.coordinator;
+  const parallel = project.parallel ?? 3;
+  const [busy, setBusy] = useState(false);
+  // Switching off while tasks wait: they are listed and Alex decides (start them now or drop them), never lost quietly.
+  const [ask, setAsk] = useState(false);
+  const waiting = st?.waiting ?? [];
+  const save = (o: Parameters<typeof saveProjectSettings>[2]) => {
+    setBusy(true);
+    return saveProjectSettings(area.id, project.id, o)
+      .then(() => setAsk(false))
+      .catch(fail)
+      .finally(() => setBusy(false));
+  };
+  const toggle = () => {
+    if (on && waiting.length) return setAsk(true);
+    void save({ coordinator: !on });
+  };
+  const n = (k: number) => `höchstens ${k}`;
+  return (
+    <div className="rd-pad rd-pset-pad">
+      <ProjectHead area={area} project={project} sub="Einstellungen" menu={menu} onBack={onBack} />
+      <div className="rd-bscroll">
+        <div className="rd-pset">
+          <div className="rd-pset-row">
+            <div className="rd-pset-l">
+              <span className="rd-pset-t" id="pset-coord">
+                Koordinator
+              </span>
+              <span className="rd-pset-d">Ein festes Gespräch nimmt Aufgaben an und verteilt sie auf Sessions. Aus: Du startest Sessions selbst, alles andere bleibt gleich.</span>
+            </div>
+            <button type="button" role="switch" aria-checked={on} aria-labelledby="pset-coord" className="rd-pset-sw" onClick={toggle} disabled={busy || ask}>
+              <span className={cx("rd-sw", on && "on")} />
+            </button>
+          </div>
+          {ask && (
+            <div className="rd-pset-ask" role="group" aria-label="Wartende Aufgaben">
+              <p className="rd-pset-at">
+                {waiting.length === 1 ? "Eine Aufgabe wartet noch" : `${waiting.length} Aufgaben warten noch`}. Was soll mit {waiting.length === 1 ? "ihr" : "ihnen"} passieren?
+              </p>
+              <ul className="rd-pset-wl">
+                {waiting.map((w) => (
+                  <li key={w.id} className="rd-tr">
+                    {w.title}
+                  </li>
+                ))}
+              </ul>
+              <div className="rd-pset-acts">
+                <Button size="sm" variant="primary" onClick={() => void save({ coordinator: false, waiting: "start" })} disabled={busy}>
+                  Jetzt starten und ausschalten
+                </Button>
+                <Button size="sm" onClick={() => void save({ coordinator: false, waiting: "drop" })} disabled={busy}>
+                  Verwerfen und ausschalten
+                </Button>
+                <Button size="sm" variant="quiet" onClick={() => setAsk(false)} disabled={busy}>
+                  Abbrechen
+                </Button>
+              </div>
+            </div>
+          )}
+          {on && (
+            <div className="rd-pset-row">
+              <div className="rd-pset-l">
+                <span className="rd-pset-t">Sessions gleichzeitig</span>
+                <span className="rd-pset-d">Weitere Aufgaben warten, bis eine Session fertig ist.</span>
+              </div>
+              <button
+                type="button"
+                className="rd-pset-pick"
+                aria-haspopup="menu"
+                aria-label={`Sessions gleichzeitig: ${n(parallel)}`}
+                disabled={busy}
+                onClick={(e) => ctx.showAt(e.currentTarget, [1, 2, 3, 4, 5].map((k) => ({ label: n(k), icon: k === parallel ? "check" : undefined, run: () => void save({ parallel: k }) })), true)}
+              >
+                <span className="rd-num">{n(parallel)}</span>
+                <Icon name="down" size={12} />
+              </button>
+            </div>
+          )}
+          <div className="rd-pset-row">
+            <div className="rd-pset-l">
+              <span className="rd-pset-t">Kontext beim Start</span>
+              <span className="rd-pset-d">Ziel, Stand und Regeln, einmal pro Session. Alles Weitere liest Jeff bei Bedarf.</span>
+            </div>
+            <span className="rd-pset-v rd-num">höchstens 1.500 Tokens</span>
+          </div>
+          <div className="rd-pset-row">
+            <div className="rd-pset-l">
+              <span className="rd-pset-t">Projektseite</span>
+              <span className="rd-pset-d">Jeff hält sie aktuell. Du kannst sie jederzeit ändern.</span>
+            </div>
+            <Button size="sm" onClick={() => page && onOpenPage(page.path)} disabled={!page}>
+              Öffnen
+            </Button>
+          </div>
+        </div>
+      </div>
+      {ctx.node}
+    </div>
+  );
+}

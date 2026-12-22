@@ -6,7 +6,7 @@ import { onLive } from "./live.ts";
 
 /** `closed`: when Alex closed it (Abschließen), else null. A closed project keeps its folder, sessions and meetings;
  *  it only leaves the Bereich's list (folded under "Abgeschlossen") and the project pickers. */
-export type Project = { id: string; area: string; name: string; path: string; aliases: string[]; people: string[]; updated: number; closed: number | null; /** first line of its context.md's "## Ziel" */ goal?: string | null };
+export type Project = { id: string; area: string; name: string; path: string; aliases: string[]; people: string[]; updated: number; closed: number | null; /** first line of its context.md's "## Ziel" */ goal?: string | null; /** Koordinator on (Einstellungen; server/projects/coordinator.ts) */ coordinator?: boolean; /** "Sessions gleichzeitig", 1–5 */ parallel?: number };
 export type Doc = { path: string; name: string; updated: number; size: number; project: string | null };
 
 type List = { projects: Project[]; vault: string | null; vaultWant: string };
@@ -19,35 +19,57 @@ let wired = false;
 function wire() {
   if (wired) return;
   wired = true;
-  onLive("projects.changed", (e) => (lists.delete(String(e.area ?? "")), bump()));
-  onLive("live.open", () => (lists.clear(), bump()));
+  onLive("projects.changed", (e) => (forget(String(e.area ?? "")), bump()));
+  onLive("live.open", () => (lists.clear(), loading.clear(), bump()));
 }
+const forget = (area: string) => (lists.delete(area), loading.delete(area));
+// One request per Bereich at a time, shared by every hook and menu that asks.
+const loading = new Map<string, Promise<List>>();
+function load(area: string) {
+  const had = loading.get(area);
+  if (had) return had;
+  const p: Promise<List> = get<List>(`/api/projects?area=${encodeURIComponent(area)}`)
+    .catch(() => ({ projects: [] as Project[], vault: null, vaultWant: "" }))
+    .then((d) => {
+      if (loading.get(area) === p) loading.delete(area), lists.set(area, d), last.set(area, d), bump();
+      return d;
+    });
+  loading.set(area, p);
+  return p;
+}
+const NONE: List = { projects: [], vault: null, vaultWant: "" };
 
 /** The Bereich's projects (null while loading). */
 export function useProjects(area: string) {
   wire();
   const [, setN] = useState(0);
-  useEffect(() => {
-    const f = () => setN((n) => n + 1);
-    fns.add(f);
-    return () => void fns.delete(f);
-  }, []);
+  useEffect(() => onProjects(() => setN((n) => n + 1)), []);
   const hit = lists.get(area);
   useEffect(() => {
-    if (!area || lists.has(area)) return;
-    let live = true;
-    get<{ projects: Project[]; vault: string | null; vaultWant: string }>(`/api/projects?area=${encodeURIComponent(area)}`)
-      .then((d) => live && (lists.set(area, d), last.set(area, d), bump()))
-      .catch(() => live && (lists.set(area, { projects: [], vault: null, vaultWant: "" }), bump()));
-    return () => void (live = false);
+    if (area && !lists.has(area)) void load(area);
   }, [area, hit]);
-  return area ? (hit ?? last.get(area) ?? null) : { projects: [] as Project[], vault: null, vaultWant: "" };
+  return area ? (hit ?? last.get(area) ?? null) : NONE;
 }
 
-export const createProject = (area: string, name: string) => post<Project>("/api/projects", { area, name }).then((p) => (lists.delete(area), bump(), p));
+/** The same outside React (a session's menu, built on a click): what is known now (null while loading), and it
+ *  asks the server once when the list is missing; `onProjects` says when it arrived. */
+export function projectsNow(area: string): List | null {
+  if (!area) return NONE;
+  wire();
+  if (!lists.has(area)) void load(area);
+  return lists.get(area) ?? last.get(area) ?? null;
+}
+/** Calls `fn` whenever a Bereich's project list changed or arrived; gives the unsubscribe. */
+export function onProjects(fn: () => void) {
+  wire();
+  fns.add(fn);
+  return () => void fns.delete(fn);
+}
+
+export const createProject = (area: string, name: string) => post<Project>("/api/projects", { area, name }).then((p) => (forget(area), bump(), p));
 
 /** Closes a project (front matter in its context.md, one commit in /ops) or, with false, opens it again. */
-export const closeProject = (area: string, id: string, closed = true) => post<Project>(`/api/projects/${closed ? "close" : "reopen"}`, { area, id }).then((p) => (lists.delete(area), bump(), p));
+export const closeProject = (area: string, id: string, closed = true) => post<Project>(`/api/projects/${closed ? "close" : "reopen"}`, { area, id }).then((p) => (forget(area), bump(), p));
 
 /** What a picker offers: the open projects, plus a closed one that is already chosen (so it still shows). */
 export const pickable = (projects: Project[], current?: string | null) => projects.filter((p) => !p.closed || p.id === current);
@@ -113,3 +135,35 @@ export function useProjectPage(area: string, id: string | null) {
 }
 
 export { AUTO_PROJECT } from "./autoProject.ts";
+
+/** The project's settings (server/projects/coordinator.ts saveSettings): the coordinator on or off and how many of its
+ *  sessions run at once. Turning it off while tasks wait needs Alex's choice: start them now or drop them. */
+export const saveProjectSettings = (area: string, id: string, o: { coordinator?: boolean; parallel?: number; waiting?: "start" | "drop" }) =>
+  post<Project>("/api/projects/settings", { area, id, ...o }).then((p) => (forget(area), bump(), p));
+
+/** A task the coordinator handed out that waits for room (its limit). */
+export type Waiting = { id: string; area: string; project: string; caller: string; title: string; prompt: string; runner: "t3" | "hermes"; createdAt: number };
+export type CoordState = { session: string | null; on: boolean; parallel: number; running: number; waiting: Waiting[] };
+
+/** The coordinator of a project: its conversation (null before Alex's first message) and what waits. */
+export function useCoordinator(area: string, project: string | null) {
+  const [st, setSt] = useState<CoordState | null>(null);
+  useEffect(() => {
+    if (!area || !project) return setSt(null);
+    let live = true;
+    const load = () =>
+      get<CoordState>(`/api/projects/coordinator?area=${encodeURIComponent(area)}&project=${encodeURIComponent(project)}`)
+        .then((d) => live && setSt(d))
+        .catch(() => live && setSt(null));
+    load();
+    const offs = [onLive("coordinator.changed", (e) => e.area === area && e.project === project && load()), onLive("projects.changed", load), onLive("live.open", load)];
+    return () => ((live = false), offs.forEach((f) => f?.()));
+  }, [area, project]);
+  return st;
+}
+
+/** Alex's message to the coordinator; the first one makes the conversation. */
+export const askCoordinator = (area: string, project: string, text: string, files?: unknown[]) => post<{ session: string }>("/api/projects/coordinator/send", { area, project, text, ...(files?.length ? { files } : {}) });
+export const removeWaiting = (id: string) => post<{ ok: boolean }>("/api/projects/coordinator/remove", { id });
+
+export { isActiveCoordinator } from "./coordinator.ts";

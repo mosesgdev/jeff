@@ -47,6 +47,8 @@ struct Session: Decodable, Identifiable, Hashable, Sendable {
   var project: String? = nil
   /// The project came from "Automatisch" in the start composer (server/projects/auto.ts), not from Alex.
   var projectAuto: Bool? = nil
+  /// The project whose coordinator this session is (server/projects/coordinator.ts): its one fixed conversation.
+  var coordinator: String? = nil
   /// The Hermes profile the session runs on (nil = default).
   var profile: String? = nil
   let answer: String?
@@ -131,7 +133,23 @@ struct Project: Decodable, Identifiable, Hashable, Sendable {
   var closed: Double? = nil
   /// The first line of its Ziel (context.md "## Ziel"), when there is one.
   var goal: String? = nil
+  /// Its coordinator switched on ("Einstellungen", front matter `koordinator: an`) and how many of its sessions run
+  /// at once (1–5, default 3). Optional, so an older server still decodes.
+  var coordinator: Bool? = nil
+  var parallel: Int? = nil
+  /// On and the project open: its view is the coordinator's (server/projects/coordinator.ts activeProjectOf).
+  var coordinated: Bool { coordinator == true && closed == nil }
   var closedDate: Date? { closed.map { Date(timeIntervalSince1970: $0 / 1000) } }
+}
+
+/// GET /api/projects/coordinator: the coordinator's conversation (nil before Alex's first message) and what waits.
+struct CoordState: Decodable, Sendable {
+  struct Waiting: Decodable, Identifiable, Hashable, Sendable { let id: String; let title: String; let runner: String; let createdAt: Double }
+  let session: String?
+  let on: Bool
+  let parallel: Int
+  let running: Int
+  let waiting: [Waiting]
 }
 
 /// GET /api/projects/page: the project's context (server/projects/page.ts), shown in its own view.
