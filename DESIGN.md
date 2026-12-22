@@ -918,6 +918,9 @@ Teilen).
 - Every control reachable by Tab, in reading order, with the neutral ring. Rail exception: 1.5px,
   drawn on each item's own shape (inside full-width rows, a circle on avatars).
 - Icon-only controls carry a label. State is never colour alone: blue items also say "Braucht dich".
+- iPhone at accessibility text sizes (22 Dec): a row's state and time move under its title, so the title gets the
+  full width (Alle `HomeRowView`, every `PlainRow`, the project row); a group head's count goes under its name. The
+  bar and the plus stop growing at xxLarge, their menus do not (names wrap).
 - Shortcuts: Esc closes the top layer, C opens Fokus on the current card, ⌘J opens Jeff. Show them with `Kbd` where they help.
 
 ## 11. Checklist for new UI
