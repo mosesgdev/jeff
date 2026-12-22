@@ -1054,9 +1054,31 @@ body.rd-on.rd-dark .rd-code-hl span[style] {
   color: var(--ink3);
   font-variant-numeric: tabular-nums;
 }
+.rd .rd-art {
+  transition:
+    box-shadow var(--d1) var(--ease),
+    transform var(--d1) var(--ease);
+}
+/* Press: a small give on the whole card (a 560px surface at 0.96 would jump; the icon button takes 0.96). */
+.rd .rd-art:has(> .rd-art-open:active) {
+  transform: scale(0.99);
+}
 .rd .rd-art .rd-art-cp {
   flex: none;
   color: var(--ink3);
+  transition:
+    color var(--d1),
+    background-color var(--d1),
+    transform var(--d1) var(--ease);
+}
+.rd .rd-art .rd-art-cp:active {
+  transform: scale(0.96);
+}
+/* 28px visible, 40px to hit; it stops at the gap to the card's button, so the two never overlap. */
+.rd .rd-art .rd-art-cp::after {
+  content: "";
+  position: absolute;
+  inset: -6px -6px -6px -4px;
 }
 .rd .rd-art .rd-art-cp:hover {
   color: var(--ink);
@@ -1092,14 +1114,19 @@ body.rd-on.rd-dark .rd-code-hl span[style] {
   margin: 2px 0 8px;
 }
 @media (prefers-reduced-motion: reduce) {
-  .rd .rd-wdg {
+  .rd .rd-wdg,
+  .rd .rd-art {
     transition: none;
+  }
+  .rd .rd-art:has(> .rd-art-open:active) {
+    transform: none;
   }
 }
 
 /* Any other directive (::name{…} with nothing to open): a quiet line, never the raw syntax. */
 .rd .rd-dnote {
   margin: 2px 0 8px;
+  text-wrap: pretty;
   font-size: var(--t-body);
   color: var(--ink3);
   overflow-wrap: anywhere;

@@ -18,6 +18,7 @@ before(async () => {
   vite = await createServer({
     configFile: false,
     root: import.meta.dirname + "/widget",
+    cacheDir: import.meta.dirname + "/../../node_modules/.vite-widget-test",
     plugins: [
       react(),
       {
@@ -40,7 +41,8 @@ before(async () => {
   browser = await chromium.launch({ headless: true, ...(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : { channel: "chrome" }) });
   page = await browser.newPage();
   await page.goto(url);
-  await page.waitForFunction(() => (window as any).probes.length > 0, null, { timeout: 15_000 });
+  // (the first run optimizes dependencies and may reload the page once)
+  await page.waitForFunction(() => ((window as any).probes?.length ?? 0) > 0, null, { timeout: 30_000 });
   await page.waitForTimeout(400);
 });
 after(async () => {
@@ -81,8 +83,9 @@ test("a real click on data-hermes-send sends exactly that text, once", async () 
   assert.deepEqual(await page.evaluate(() => (window as any).sent), ["Zeig Q3"]);
 });
 
-test("the height follows the content", async () => {
+test("the height follows the content, also below the starting height", async () => {
   const before = (await page.locator(".rd-wdg").boundingBox())!.height;
+  assert.ok(before < 120, `a short widget is short: ${before}`);
   await frame().locator("#grow").click();
   await page.waitForFunction((h) => document.querySelector(".rd-wdg")!.getBoundingClientRect().height > h + 100, before, { timeout: 5000 });
   const w = (await page.locator(".rd-wdg").boundingBox())!.width;

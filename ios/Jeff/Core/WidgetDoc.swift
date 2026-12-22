@@ -30,7 +30,7 @@ enum WidgetDoc {
   static let script = """
   <script>(function(){var lastH=0,n=0,w={};var H=window.webkit&&window.webkit.messageHandlers&&window.webkit.messageHandlers.jeff;
   function up(m){H&&H.postMessage(m)}
-  function post(){var d=document.documentElement,b=document.body;var h=Math.max(d?d.scrollHeight:0,b?b.scrollHeight:0);if(Math.abs(h-lastH)>1){lastH=h;up({type:"size",height:h})}}
+  function post(){var d=document.documentElement,b=document.body;var h=b?Math.ceil(Math.max(b.scrollHeight,b.getBoundingClientRect().bottom+(window.scrollY||0))):(d?d.scrollHeight:0);if(Math.abs(h-lastH)>1){lastH=h;up({type:"size",height:h})}}
   var ro=typeof ResizeObserver==="function"?new ResizeObserver(post):null;ro&&ro.observe(document.documentElement);
   function body(){ro&&document.body&&ro.observe(document.body);post()}
   document.body?body():addEventListener("DOMContentLoaded",body);addEventListener("load",post);

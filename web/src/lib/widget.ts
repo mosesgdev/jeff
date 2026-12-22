@@ -58,7 +58,7 @@ export function themeCss(t: ThemeBridge): string {
 export function frameScript(token: string): string {
   const T = JSON.stringify(token);
   return `<script>(function(){var t=${T},lastH=0,lastW=0,n=0,w={};
-function post(){var d=document.documentElement,b=document.body;var h=Math.max(d?d.scrollHeight:0,b?b.scrollHeight:0);var wd=0;
+function post(){var d=document.documentElement,b=document.body;var h=b?Math.ceil(Math.max(b.scrollHeight,b.getBoundingClientRect().bottom+(window.scrollY||0))):(d?d.scrollHeight:0);var wd=0;
 if(b){var L=1e9,R=0,k=b.children;for(var i=0;i<k.length;i++){var r=k[i].getBoundingClientRect();if(!r.width&&!r.height)continue;if(r.left<L)L=r.left;if(r.right>R)R=r.right}if(R>L)wd=Math.ceil(R-L)}
 if(Math.abs(h-lastH)>1||Math.abs(wd-lastW)>1){lastH=h;lastW=wd;parent.postMessage({type:"${SIZE}",token:t,height:h,width:wd},"*")}}
 var ro=typeof ResizeObserver==="function"?new ResizeObserver(post):null;ro&&ro.observe(document.documentElement);

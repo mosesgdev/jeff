@@ -642,6 +642,22 @@ SwiftUI's rich TextEditor; changes go through Steuern there).
 **Done cards (checked 17 Dec).** A done card leaves the card column and stays as a grey row with its outcome in
 the past tense ("Geantwortet an …", "Erledigt"), not as a folded card in place as in the reference; kept.
 
+**Generative UI im Chat (22 Dec).** Directives in an answer never show as raw text, on every surface (chat,
+copy, list previews, Eingang, Fokus, side questions, meeting text, T3). `::artifact{url title}` (and a line that is
+only a claude.ai artifact link) is a card in the file-card shape (`.rd-art`, iPhone `ArtifactCard`): document icon
+tile, title on one line with CSS ellipsis, a calm meta line "Dokument · claude.ai" in `--ink3` (tabular numbers),
+`↗`; no accent colour. A click opens it in the session's browser area (iPhone: the system browser); "Link kopieren"
+sits beside it (40px hit area). The share token `sk` is never shown, only in the opened link. One artifact shows
+once per answer, also when a `::browser` row names it. Press: the card 0.99 (a wide surface), the copy icon 0.96,
+iPhone 0.98; focus draws the ring on the card without moving it. `::preview{file="/abs.html"}` is the widget
+(`.rd-wdg`, iPhone `WidgetBlock`): no frame or card of its own, the answer's ground shows through, the chat
+column's width (at most 960px), its height follows the content (40–1200px, eased, no inner scrolling). Widgets
+write against `--foreground`, `--muted-foreground`, `--accent` (= `--prim`), `--border` (= `--hair`), `--card`
+(= `--stage`) and get the app font; a theme switch reaches them live. An unreachable widget is one quiet line
+"Name · nicht erreichbar" (`--ink3`), never an error box. Any other complete `::name{…}` line is a link row (with an
+http(s) URL) or a quiet text line (`.rd-dnote`, `text-wrap: pretty`). While an answer streams, a half directive is
+held back, never flickers in as text. Inside code blocks everything stays code.
+
 **Known deviations (Dec 10, project menu "Neues Projekt").** The action row's label is ink2, not ink3: ink3
 on the menu stays under 4.5:1. The session menu says "Neues Projekt …" (space before the ellipsis, like
 "Aussehen …"). The in-place field (`AskField` in `ContextMenu.tsx`, a `ContextMenu` item with `ask`) is not on
@@ -807,7 +823,8 @@ only in `ios/Jeff/Design/Theme.swift`, the shared chrome in `ios/Jeff/Design/Chr
   bubbles. T3 is T3's own logo, Buzz is the bee (`Logo-buzz`, with a dark variant). A Bereich shows the logo set
   in Jeff (`/api/areas/:id/logo`), its colour with the initial only without one. A Jeff session without a
   Bereich opens as Jeff's chat from every way in (one view, `JeffChatView`). `MEDIA:/path` lines show as the
-  file (picture, video, file card via `/api/media`), never as text.
+  file (picture, video, file card via `/api/media`), never as text. `::artifact` is the native card (opens the link, long press: Öffnen, Link kopieren);
+  `::preview` the widget in its own WKWebView (non-persistent, no navigation away), the same rules as on the web.
 
 Deliberate departures from the rest of this file on the iPhone: the own bubble is Buzz blue (`#3451d1`), not
 ink; primary buttons are white-on-black capsules; the source colour band on Eingang cards is gone (the logo stays).

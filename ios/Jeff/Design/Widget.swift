@@ -39,13 +39,21 @@ struct ArtifactCard: View {
       .background(T.surface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
       .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
     }
-    .buttonStyle(.plain)
+    .buttonStyle(CardPress())
     .contextMenu {
       Button { if let u = URL(string: url) { openURL(u) } } label: { Label("Öffnen", systemImage: "arrow.up.right") }
       Button { UIPasteboard.general.string = url } label: { Label("Link kopieren", systemImage: "doc.on.doc") }
     }
     .accessibilityLabel("Claude-Artefakt: \(title)")
     .accessibilityHint("Öffnet den Link")
+  }
+}
+
+/// A small give on press (a whole card: 0.98, not the 0.96 of a small button); none with Reduce Motion.
+private struct CardPress: ButtonStyle {
+  @Environment(\.accessibilityReduceMotion) private var still
+  func makeBody(configuration c: Configuration) -> some View {
+    c.label.scaleEffect(c.isPressed && !still ? 0.98 : 1).animation(.easeOut(duration: 0.15), value: c.isPressed)
   }
 }
 
@@ -83,7 +91,7 @@ struct WidgetBlock: View {
     Group {
       if !ok || bad {
         QuietFileLine(path: path, text: "\(name) · nicht erreichbar")
-      } else if session == nil && t3 == nil {
+      } else if session == nil && t3 == nil && GenUIMock.file(path) == nil {
         // A compact place without the session's files (an Eingang card): the widget lives in the session.
         QuietFileLine(path: path, text: "\(name) · Widget in der Session", icon: "square.grid.2x2")
       } else if let html {
@@ -98,6 +106,7 @@ struct WidgetBlock: View {
     }
     // Read when the answer stands (mid-turn the file is often half written) and again after each turn.
     .task(id: "\(path)|\(epoch)|\(growing)") {
+      if let demo = GenUIMock.file(path) { html = demo; return }
       guard ok, !growing, session != nil || t3 != nil else { return }
       var req = URLRequest(url: MediaFile.url(path, session: session, t3: t3))
       req.cachePolicy = .reloadIgnoringLocalCacheData
@@ -160,6 +169,13 @@ struct WidgetWeb: UIViewRepresentable {
       let js = (try? JSONEncoder().encode(css)).flatMap { String(data: $0, encoding: .utf8) } ?? "\"\""
       web.evaluateJavaScript("window.__jeffTheme&&window.__jeffTheme(\(js))")
     }
+  }
+
+  /// Exactly the offered width: the web view's own size (its content after a resize) must never widen the bubble.
+  func sizeThatFits(_ proposal: ProposedViewSize, uiView: WKWebView, context: Context) -> CGSize? {
+    // An ideal-size question (nil or infinite width) gets no width at all: the frame around it takes the column.
+    let w = proposal.width.flatMap { $0.isFinite ? $0 : nil } ?? 0
+    return CGSize(width: w, height: height)
   }
 
   static func dismantleUIView(_ web: WKWebView, coordinator: Coordinator) {
@@ -227,5 +243,43 @@ struct WidgetWeb: UIViewRepresentable {
     weak var target: (any WKScriptMessageHandler)?
     init(_ t: any WKScriptMessageHandler) { target = t }
     func userContentController(_ ucc: WKUserContentController, didReceive message: WKScriptMessage) { target?.userContentController(ucc, didReceive: message) }
+  }
+}
+
+/// Debug builds only: `defaults write dev.mosesgdev.jeff JeffMockGenUI -bool YES` adds a made-up answer with an
+/// artifact card, a widget (its HTML from here, not the server) and an unknown directive to every transcript, to check
+/// how they render from every way in without asking Jeff. The widget's buttons then send nothing.
+enum GenUIMock {
+  static let path = "/Users/demo/projects/muster/umsatz.html"
+  static var on: Bool {
+    #if DEBUG
+    UserDefaults.standard.bool(forKey: "JeffMockGenUI")
+    #else
+    false
+    #endif
+  }
+  static var lines: [ChatLine] {
+    guard on else { return [] }
+    return [ChatLine(id: "mock-genui", role: .jeff, text: """
+    Die Fragen für das Gespräch mit der Muster GmbH stehen als Artefakt:
+    ::artifact{url="https://claude.ai/artifact/Xy7Qm2Pd9LkT4vWn8RbZ3c" title="Muster GmbH: Fragen für unser Gespräch am Donnerstag mit allen offenen Punkten" kind="document"}
+    Und die Umsätze je Quartal als Widget:
+    ::preview{file="\(path)"}
+    Tippe auf **Q4 im Detail**, dann rechne ich das Quartal nach.
+    ::status{title="Entwurf liegt im Projektordner"}
+    """)]
+  }
+  static func file(_ p: String) -> String? {
+    guard on, p == path else { return nil }
+    return """
+    <!doctype html><html><head><style>
+    .c{display:flex;flex-direction:column;gap:6px;padding:2px 0}.r{display:grid;grid-template-columns:40px 1fr 56px;align-items:center;gap:8px;font-size:15px}
+    .b{height:14px;border-radius:4px;background:var(--accent);opacity:.85}.l{color:var(--muted-foreground)}.n{text-align:right;font-variant-numeric:tabular-nums}
+    .a{display:flex;gap:8px;margin-top:10px}button{font:inherit;font-size:15px;color:var(--foreground);background:var(--card);border:1px solid var(--border);border-radius:10px;padding:7px 12px}
+    h3{font-size:15px;font-weight:600;margin:0 0 6px}</style></head><body><div class="c"><h3>Umsatz 2026 je Quartal</h3><div id="rows"></div>
+    <div class="a"><button id="more">Monate zeigen</button><button data-hermes-send="Zeig mir Q4 im Detail">Q4 im Detail</button></div></div>
+    <script>var q=[["Q1",42],["Q2",58],["Q3",64],["Q4",80]];function draw(l){var m=Math.max.apply(null,l.map(function(x){return x[1]}));rows.innerHTML=l.map(function(x){return '<div class="r"><span class="l">'+x[0]+'</span><div class="b" style="width:'+Math.round(x[1]/m*100)+'%"></div><span class="n">'+x[1]+' T€</span></div>'}).join("")}
+    draw(q);more.onclick=function(){draw(["Jan","Feb","Mär","Apr","Mai","Jun","Jul","Aug","Sep","Okt","Nov","Dez"].map(function(m,i){return [m,12+((i*7)%11)+i]}))};</script></body></html>
+    """
   }
 }
