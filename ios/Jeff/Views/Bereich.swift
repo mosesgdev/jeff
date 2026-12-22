@@ -229,12 +229,15 @@ struct BereichView: View {
 
   // MARK: Dashboard (Alex, 19 Dec; as the web's Bereich-Dashboard, DESIGN.md "Bereich-Dashboard")
 
-  private var running: [Session] { run.filter { $0.homeState == .running || kids($0.id).contains { $0.homeState == .running } } }
+  /// What runs, by Home's rule (HomeStatus.rowKind: a running Unter-Session makes its parent "läuft").
+  private var running: [Session] { run.filter { HomeStatus.rowKind($0, in: store.sessions, now: store.clock) == .run } }
   private var fertig: [Session] { newest(live.filter { s in !s.needsYou && !running.contains(where: { $0.id == s.id }) && (s.finished || s.state == .replied || s.state == .idle) }) }
   private var dashLine: String {
     let today = Calendar.current.startOfDay(for: Date()).timeIntervalSince1970 * 1000
-    let n = need.count, r = running.count, d = fertig.filter { HomeStatus.activeOf($0) >= today }.count
-    let parts = [n > 0 ? "\(n) \(n == 1 ? "braucht" : "brauchen") dich" : nil, r > 0 ? "\(r) läuft" : nil, d > 0 ? "\(d) heute fertig" : nil].compactMap { $0 }
+    let d = fertig.filter { HomeStatus.activeOf($0) >= today }.count
+    // The same counts as the Bereich's group on Home (child rows included, "as on the Mac"), then today's done ones.
+    let g = HomeStatus.group(areaId, store.sessions, areas: store.config?.areas ?? [], now: store.clock)
+    let parts = (g?.parts.map(\.text) ?? []) + (d > 0 ? ["\(d) heute fertig"] : [])
     return parts.isEmpty ? "Alles ruhig" : parts.joined(separator: " · ")
   }
 
@@ -517,8 +520,8 @@ struct BereichView: View {
     NavigationLink(value: s.id) {
       SessionRow(session: s, showProject: tag)
         .padding(.leading, CGFloat(indent) * 24)
-        // An Unter-Session hangs under its parent with a tree line (DESIGN.md "Hierarchie").
-        .overlay(alignment: .topLeading) { if kid { TreeLine().offset(x: CGFloat(indent) * 24 - 14) } }
+        // An Unter-Session hangs under its parent with a tree line to its icon's middle (DESIGN.md "Hierarchie").
+        .treeLine(kid, gap: 8)
     }
     .buttonStyle(.plain)
     .contextMenu {
@@ -864,15 +867,39 @@ struct ProjectIcon: View {
 
 /// The elbow from a parent session down into one of its Unter-Sessions.
 struct TreeLine: View {
+  /// Where the line turns to the icon: the icon's middle, from the row's top.
+  var to: CGFloat = 24
   var body: some View {
     Path { p in
       p.move(to: CGPoint(x: 0, y: 0))
-      p.addLine(to: CGPoint(x: 0, y: 18))
-      p.addQuadCurve(to: CGPoint(x: 6, y: 24), control: CGPoint(x: 0, y: 24))
-      p.addLine(to: CGPoint(x: 10, y: 24))
+      p.addLine(to: CGPoint(x: 0, y: max(0, to - 6)))
+      p.addQuadCurve(to: CGPoint(x: 6, y: to), control: CGPoint(x: 0, y: to))
+      p.addLine(to: CGPoint(x: 10, y: to))
     }
     .stroke(T.ink4, style: StrokeStyle(lineWidth: 1.5, lineCap: .round))
-    .frame(width: 10, height: 26)
+    .frame(width: 10, height: to + 2)
     .accessibilityHidden(true)
+  }
+}
+
+/// The icon a tree line points at (a row's runner mark).
+struct TreeAnchorKey: PreferenceKey {
+  static let defaultValue: Anchor<CGRect>? = nil
+  static func reduce(value: inout Anchor<CGRect>?, nextValue: () -> Anchor<CGRect>?) { value = value ?? nextValue() }
+}
+
+extension View {
+  func treeAnchor() -> some View { anchorPreference(key: TreeAnchorKey.self, value: .bounds) { $0 } }
+  /// An Unter-Session's tree line: from the row's top to the middle of its marked icon, `gap` before the icon. It
+  /// follows the icon at every type size and row height.
+  func treeLine(_ on: Bool, gap: CGFloat) -> some View {
+    overlayPreferenceValue(TreeAnchorKey.self, alignment: .topLeading) { a in
+      if on, let a {
+        GeometryReader { g in
+          let r = g[a]
+          TreeLine(to: r.midY).offset(x: r.minX - gap - 10)
+        }
+      }
+    }
   }
 }

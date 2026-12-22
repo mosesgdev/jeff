@@ -151,6 +151,7 @@ enum Berlin {
   static let weekday = fmt("EEE")
   static let dayLong = fmt("EEEEdMMMM")
   static let dayShort = fmt("EEEdMMM")
+  static let dayMonth = fmt("dMMM")
   static let month = fmt("MMMMyyyy")
   static func time(_ d: Date) -> String { hm.string(from: d) }
   /// "Heute, 09:00–10:00" · "Mi., 23. Dez., 09:00–10:00" · "Mittwoch, 23. Dezember · ganztägig".

@@ -239,29 +239,32 @@ struct HomeRowView: View {
   let session: Session
   let kind: HomeKind
   var kid = false
+  @Environment(\.dynamicTypeSize) private var dynamicType
   var body: some View {
     HStack(spacing: 10) {
       if kid {
         // An Unter-Session: tree line from its parent and its runner as the one mark, T3's logo or Jeff (DESIGN.md
         // §12 "Runner einmal pro Zeile"; the same mark as in every other row).
-        TreeLine().padding(.top, -14)
-        RunnerMark(t3: session.isT3, size: 18)
+        Color.clear.frame(width: 10, height: 1)
+        RunnerMark(t3: session.isT3, size: 18).treeAnchor()
       }
       let named = HomeStatus.btwTitle(session)
       if named.btw { MiniTag(text: "btw") }
       Text(named.title)
         .font(kid ? .subheadline : .body.weight(kind.rank == 0 ? .semibold : .medium))
         // A seen answer stays, quieter than a new one (HomeStatus "gesehen").
-        .foregroundStyle(kid ? T.read : kind == .seen ? T.ink2 : T.ink).lineLimit(1)
+        .foregroundStyle(kid ? T.read : kind == .seen ? T.ink2 : T.ink).lineLimit(dynamicType.isAccessibilitySize ? 2 : 1)
         .frame(maxWidth: .infinity, alignment: .leading)
       ServerTag(session: session)
       StatusLabel(session: session, kind: kind, compact: true).frame(width: 16)
       Text(shortTime(Date(timeIntervalSince1970: HomeStatus.activeOf(session) / 1000)))
         .font(T.time).foregroundStyle(T.ink2)
-        .lineLimit(1).fixedSize().frame(width: 52, alignment: .trailing)
+        // At least the column's width, more when the word needs it ("Gestern" at large type ran into the mark).
+        .lineLimit(1).fixedSize().frame(minWidth: 52, alignment: .trailing)
     }
     .padding(.leading, kid ? 30 : 14).padding(.trailing, 14)
     .frame(minHeight: kid ? 38 : 48)
+    .treeLine(kid, gap: 10)
     .contentShape(Rectangle())
     .accessibilityElement(children: .combine)
   }
@@ -543,10 +546,12 @@ struct Transcript<Empty: View>: View {
       }
       .scrollDismissesKeyboard(.interactively)
       .animation(.easeOut(duration: 0.25), value: working)
-      .onChange(of: lines.count) { withAnimation { proxy.scrollTo("end") } }
+      // Always with an anchor (centre, bottom): without one the scroll to the end left the transcript 12 pt to the
+      // side (the bubbles off their edge, the chat movable sideways); T3 and Buzz chats do the same.
+      .onChange(of: lines.count) { withAnimation { proxy.scrollTo("end", anchor: .bottom) } }
       .onChange(of: working, initial: true) { if !working { doneLines = lines.count } }
-      .onChange(of: working) { withAnimation { proxy.scrollTo("end") } }
-      .onAppear { proxy.scrollTo("end") }
+      .onChange(of: working) { withAnimation { proxy.scrollTo("end", anchor: .bottom) } }
+      .onAppear { proxy.scrollToEnd() }
     }
   }
 }

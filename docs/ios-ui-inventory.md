@@ -39,7 +39,7 @@ Status: **behoben** = in this change; **offen** = seen, not changed (small, outs
 | T3-Session | Kopfzeile "No project · main · MacBook" (Englisch, Platzhalter von T3) | "No project" weggelassen | behoben |
 | Chat-Kopf (alle Sessions, Buzz, Mail) | Deckender Grund schnitt Text hart ab, Titel-Pill auf 72 pt Rand gekürzt ("Propose Jeff app for watc…") | Wie Buzz: Unschärfe + Schleier statt deckend; Pill unter dem Avatar volle Breite (Alex, 22 Dec) | behoben |
 | Tab-Leiste | 38 pt über dem Rand, nutzte die Displayrundung nicht | 16 pt über dem Rand, wie seitlich (Alex, 22 Dec) | behoben |
-| Kalender, Tagesraster | Erste Stundenzahl ("12:00") unter dem Ganztags-Streifen abgeschnitten | 10 pt oben im Raster | behoben |
+| Kalender, Tagesraster | Erste Stundenzahl ("12:00") unter dem Ganztags-Streifen abgeschnitten | Siehe C1 (10 pt oben halfen nur bei Scrollposition 0) | behoben in C |
 | Rohe Schriftgrößen | Text in `.system(size:)` (13/14/17/10 pt) ohne Dynamic Type: Status, Home-Gruppen, Zeit, Toasts, Tags, Eingang "Mehr" | Tokens `T.section`, `T.time`, `T.tag`, `T.toast`, `.footnote` | behoben |
 | Radien | `cornerRadius: 12` mehrfach roh | `T.cardRadius` (+ `T.tileRadius`, `T.groupRadius`) in den angefassten Views | behoben, Rest offen |
 | Rohe Schriftgrößen (Rest) | LiveCall (13/15/20), T3-Trace (11/11.5/13 mono), TermSheet, ServerBadge, ActionSheet-Kacheln (16), CalendarGlyph | Bewusst nicht angefasst (Vollbild/Monospace, andere Sessions arbeiten dort) | offen |
@@ -49,6 +49,29 @@ Status: **behoben** = in this change; **offen** = seen, not changed (small, outs
 | Englisch in fester UI | "Thread" (Buzz-Kopf), "N Tools", "Subagent" (T3-Trace), "GPT Live" | – | Entscheidung ("Thread"/"GPT Live" sind Namen) |
 | Eingang "83 weitere ohne Handlungsbedarf" | Langer Satz als Zeile | – | offen |
 | Session-Kopf eines Bereichs | Bereichs-Logo rund beschnitten (App-Icon-Logos verlieren Ecken) | – | offen |
+
+## C. Nacharbeit zu Build 76
+
+Gemessen im laufenden Layout (Accessibility-Rahmen über agent-device), Screenshots `after-2` nach dem letzten Commit.
+
+| # | Ort | Ursache | Fix | Status |
+|---|---|---|---|---|
+| C1 | Kalender, erste Stunde | Der Screenshot war nach dem Fix. Das Raster scrollt beim Start auf die Stunde (`scrollTo(h, anchor: .top)`); deren Zeile beginnt auf der Linie, die Zahl stand 7 pt darüber und wurde abgeschnitten. Die 10 pt Rand wirkten nur bei Position 0 | Scrollziele je Stunde `labelRoom` über der Linie; Rand oben ebenso groß | behoben |
+| C2 | Kalender, große Schrift | `gutter` fest 44 pt, Zahl mit `offset(y: -7)` | `@ScaledMetric` für Spalte und Abstand, einzeilig, Zahl per `alignmentGuide` mittig auf der Linie; Kopfdatum lang, sonst kurz ("Di., 22. Dez.", `ViewThatFits`) | behoben |
+| C3 | Alle Tabs, kleines iPhone | Mit "Eingang" aktiv war die Tab-Leiste 385 pt breit (Wort `fixedSize`, dazu ein `Spacer`, der den 12-pt-Abstand doppelt zählte). Die vier Tabs liegen in einem ZStack: jeder Tab wurde 385 pt, Ränder 11 statt 16 pt (bei großer Schrift mehr) | Kein `Spacer`, freier Raum in `frame(maxWidth:)`; Wort darf schrumpfen; Leiste bis `.xxLarge` | behoben |
+| C4 | Bereich/Projekt gegen Home, Status | `SessionRow` zeigte nur den eigenen Status, Home den mit Unter-Sessions | `HomeStatus.rowKind` für jede Liste | behoben |
+| C5 | Bereich gegen Home, Zahlen | Bereich zählte nur Hauptzeilen, "6 läuft" | `HomeStatus.group` (dieselbe Zählung wie Home, Kinderzeilen mit), Wörter aus `HomeStatus.parts` ("6 laufen") | behoben |
+| C6 | Chat-Kopf | Schleier 0,9→0,55 und dünnes Material: neben und unter der Kapsel blieb Text lesbar | Bis zum Kopfende deckend, im Verlauf Unschärfe bis 90 % und Schleier 0,9 bis 60 %, nur die letzten Punkte laufen aus | behoben |
+| C7 | Jeff-Chat (Hermes ohne Bereich) | `scrollTo("end")` ohne Anker liess den Verlauf 12 pt seitlich verschoben stehen (Inhalt bei x = −12) | Anker `.bottom` wie in T3 und Buzz | behoben |
+| C8 | Session-Zeilen | `Spacer(minLength: 8)` neben dem Text: halbierte den Rest, später 36 pt frei vor dem Status (14 pt Abstand doppelt) | Text mit `frame(maxWidth: .infinity)` und Vorrang; bei Accessibility-Größen zweizeilig; Baumlinie per Anker auf die Icon-Mitte (`treeLine`/`treeAnchor`) | behoben |
+
+| C9 | Eingang-Karte, große Schrift | Uhrzeit der Kontextzeile brach um ("15:4" / "7") | Uhrzeit einzeilig, feste Breite; die Kontextzeile kürzt zuerst | behoben |
+| C10 | Jeff- und T3-Chat beim Öffnen | Beim Abnahme-Lauf gesehen: `scrollTo("end")` landete auf der geschätzten Höhe der Lazy-Zeilen und blieb eine Bildschirmhöhe vor dem Ende stehen | Erst `scrollTo`, nach 150 und 450 ms noch einmal (`scrollToEnd`); `defaultScrollAnchor(.bottom)` liess den T3-Chat bei großer Schrift zeitweise leer | behoben |
+| C12 | Jeff-Chat, Accessibility-Schrift, langer Verlauf | Beim Öffnen zeitweise leer (1 von 3 auch mit dem Code von Build 76): der LazyVStack schätzt die Höhe falsch (58 346 statt 33 554 pt) und zeichnet am Sprungziel keine Zeilen. Weder `defaultScrollAnchor` noch erneutes `scrollTo` halfen | – | offen (gehört zu Tempo/Lazy-Verlauf) |
+| C11 | Home-Zeile, große Schrift | Zeitspalte fest 52 pt: "Gestern" lief ins Statuszeichen | Mindestbreite statt fester Breite | behoben |
+
+Tests: `ios/JeffTests/HomeStatusTests.swift` (laufende und wartende Unter-Session, Branch/Archiv zählen nicht, Zählung
+"6 laufen"/"1 läuft").
 
 ## Nicht geprüft
 
