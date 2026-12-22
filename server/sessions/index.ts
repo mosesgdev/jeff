@@ -19,7 +19,7 @@ import { ATTACHMENT_ONLY, HermesHarness, oneLine } from "./hermes.ts";
 import { T3Harness } from "./t3.ts";
 import { secretAnswer, vaultCopy } from "../../agent/http.ts";
 import type { SessionAct } from "../../agent/types.ts";
-import { classify, killWorker, workerLabel, workersByParent, type Worker } from "./workers.ts";
+import { classify, killWorker, noteProgress, progressIn, waitCandidates, workerLabel, workersByParent, type Worker } from "./workers.ts";
 import { profileHome } from "../hermes/runtime.ts";
 import { homedir } from "node:os";
 import { join } from "node:path";
@@ -124,7 +124,8 @@ function update(harness: string, native: string, patch: Partial<SessionRecord> &
   const now = Date.now();
   // Alex opens a closed session again by writing to it or with "Wieder öffnen" (both clear closedAt).
   if (rest.state && rest.state !== "done" && s.closedAt && !("closedAt" in rest)) rest.closedAt = undefined;
-  // While its batch workers run, a session that answered still counts as running (a server never: workers.ts classify).
+  // While its batch workers run, a session that answered still counts as running (a server or a watcher never:
+  // workers.ts classify).
   if (rest.state === "replied" && busyWorkers(native) > 0) (rest.state = "running"), (rest.heldByWorkers = true);
   // Workers taking the session up (replied → running) or letting it go (→ replied) without a new answer: the
   // answer Alex read stays read (its stateAt moves along with the state).
@@ -135,6 +136,8 @@ function update(harness: string, native: string, patch: Partial<SessionRecord> &
   // A new answer in the same state (Jeff answered again) is new for the Eingang too.
   else if (lastAnswer && !samePreview(cleanLine(oneLine(lastAnswer)), s.preview)) rest.stateAt = next;
   if (holdFlip && rest.stateAt && s.readStateAt != null && s.readStateAt === s.stateAt) rest.readStateAt = rest.stateAt;
+  // An answer Alex had opened stays opened through a hold (it is not "neu" again: no new card, no push).
+  if (holdFlip && rest.stateAt && s.seenAt != null && s.seenAt >= (s.stateAt ?? 0)) rest.seenAt = rest.stateAt;
   // After Alex wrote: a real answer, a wait or a failure ends the wait for his message. Back to replied without a
   // new answer (stopped, the message never arrived): the answer he read when he wrote stays read.
   if (s.wrote && !("wrote" in rest)) {
@@ -486,8 +489,8 @@ async function pinWrote(id: string) {
 
 /* ---------- Background workers ---------- */
 let running = new Map<string, Worker[]>();
-/** The batch workers running for a session: the only ones that keep it "läuft" (servers don't, workers.ts). */
-const busyWorkers = (native: string) => (running.get(native) ?? []).filter((w) => !w.server).length;
+/** The batch workers running for a session: the only ones that keep it "läuft" (servers and watchers don't, workers.ts). */
+const busyWorkers = (native: string) => (running.get(native) ?? []).filter((w) => !w.server && !w.wait).length;
 const hermesHomes = () => {
   const homes = new Set([join(homedir(), ".hermes")]);
   for (const x of Object.values(file.value.sessions)) {
@@ -503,7 +506,8 @@ const hermesHomes = () => {
 };
 /** Every few seconds: which sessions have workers running. A change shows at once everywhere. A session that
  *  answered counts as running while a batch worker runs and is answered again when the last one ends; a server
- *  it left behind only shows as a badge (workers.ts classify has the rule). */
+ *  or a watcher it left behind only shows as a badge (workers.ts classify has the rule). A record an older rule
+ *  held with a watcher is answered again on the next poll, its read and seen kept (update's holdFlip). */
 export function pollWorkers(found = classify(workersByParent(hermesHomes()))) {
   running = found;
   for (const s of Object.values(file.value.sessions)) {
@@ -512,8 +516,8 @@ export function pollWorkers(found = classify(workersByParent(hermesHomes()))) {
     // stay on its record (and `heldByWorkers` with it) for good. Its live servers still show with their stop.
     const closed = !!s.closedAt && s.state === "done";
     if (closed && !s.workers?.length && !s.heldByWorkers && !running.get(s.native)?.length) continue;
-    const ws = (running.get(s.native) ?? []).map((w) => ({ id: w.id, label: workerLabel(w.command), startedAt: w.startedAt, ...(w.server ? { server: true, ...(w.port ? { port: w.port } : {}) } : {}) }));
-    const busy = ws.some((w) => !("server" in w));
+    const ws = (running.get(s.native) ?? []).map((w) => ({ id: w.id, label: workerLabel(w.command), startedAt: w.startedAt, ...(w.server ? { server: true, ...(w.port ? { port: w.port } : {}) } : w.wait ? { wait: true } : {}) }));
+    const busy = ws.some((w) => !("server" in w) && !("wait" in w));
     const before = JSON.stringify(s.workers ?? []);
     const patch: Partial<SessionRecord> = {};
     if (JSON.stringify(ws) !== before) patch.workers = ws;
@@ -524,6 +528,23 @@ export function pollWorkers(found = classify(workersByParent(hermesHomes()))) {
     }
     if (Object.keys(patch).length) update(s.harness, s.native, patch);
   }
+}
+
+/** Watchers are asked about their output now and then (every 30 s each): one that prints progress (x/y) is a
+ *  batch from then on (workers.ts classify), and the next poll holds its session as running. */
+const probedAt = new Map<string, number>();
+async function probeWatchers(now = Date.now()) {
+  const sessions = Object.values(file.value.sessions);
+  for (const { parent, w } of waitCandidates(running)) {
+    if (now - (probedAt.get(w.id) ?? 0) < 30_000) continue;
+    probedAt.set(w.id, now);
+    const s = sessions.find((x) => x.native === parent && x.harness.startsWith("hermes"));
+    const h = s && harnesses.get(s.harness);
+    if (!s || !h?.workerOutput) continue;
+    const out = await h.workerOutput(s.native, w.id).catch(() => null);
+    if (out && progressIn(out.output)) noteProgress(w.id), pollWorkers();
+  }
+  for (const id of [...probedAt.keys()]) if (![...running.values()].flat().some((w) => w.id === id)) probedAt.delete(id);
 }
 
 const RECONCILE_DAYS = 14;
@@ -694,6 +715,7 @@ export function startSessions() {
   setInterval(() => {
     try {
       pollWorkers();
+      void probeWatchers().catch(() => {});
     } catch (e) {
       console.warn(`[sessions] workers: ${(e as Error).message}`);
     }
@@ -1034,7 +1056,7 @@ export function sessionRoutes() {
     if (!h.workerOutput) throw new HttpError(400, "Nur Hermes-Sessions haben Worker.");
     return h.workerOutput(s.native, req.params.proc);
   });
-  /** Stops a background worker (the "Server läuft" badge's stop button): Hermes' own kill first, then the
+  /** Stops a background worker (the "Server läuft" and "Wächter" badges' stop buttons): Hermes' own kill first, then the
    *  process tree directly (the server runs beside Hermes), then the lists update at once. */
   route("POST", "/api/sessions/:id/workers/:proc/stop", async (req) => {
     const { s, h } = byId(req.params.id);

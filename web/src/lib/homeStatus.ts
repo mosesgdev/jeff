@@ -6,8 +6,12 @@
 //   wait), an answer that ends in a question with choices (`ask.options`, the Eingang shows it as a decision
 //   card), or a fresh failure (Blockiert, as in the Eingang: not closed, at most two days old).
 // - Läuft: `running`. RULE (Alex, 21 Dec): the state follows only the agent's turn. A server the session left
-//   running (`workers[].server`, a dev or preview server) never makes it "läuft"; it shows as a badge. Only a
-//   batch worker holds an answered session as running (`heldByWorkers`, server/sessions/workers.ts classify).
+//   running (`workers[].server`, a dev or preview server) never makes it "läuft"; it shows as a badge. Nor does a
+//   watcher (`workers[].wait`, Alex 22 Dec: a Wächter only waits for something, `JEFF_WAIT=1` or a script named
+//   watch.sh / wait-*.sh / *-when-idle.py): the session stays answered, with "Wächter läuft im Hintergrund" and
+//   its own stop. Only a batch worker holds an answered session as running (`heldByWorkers`,
+//   server/sessions/workers.ts classify); its chat then says "Arbeitet im Hintergrund", never "Denkt nach"
+//   (that is only for a real turn of the agent: heldInBackground).
 // - Neu: `replied` that Alex has not opened since it answered (`seenAt` < `stateAt`). A replied session is never
 //   "braucht dich" by itself.
 // - Gesehen: `replied` that Alex has opened. RULE (Alex, 15 Dec): opening only takes away "neu"; only Erledigt
@@ -32,8 +36,28 @@ export const SEEN_MAX_MS = 7 * 86_400_000;
 const changedAt = (s: Session) => s.stateAt ?? s.updatedAt;
 const activeOf = (s: Session) => s.activeAt ?? s.stateAt ?? s.updatedAt;
 
-/** Running only because of workers, and every one of them is a server: not "läuft". */
-export const heldByServersOnly = (s: Session) => s.state === "running" && !!s.heldByWorkers && !(s.workers ?? []).some((w) => !w.server);
+type SessionWorker = NonNullable<Session["workers"]>[number];
+/** A batch worker: the only kind that counts as work (not a server, not a watcher). */
+export const isBatch = (w: SessionWorker) => !w.server && !w.wait;
+/** The batch workers a session runs. */
+export const batchWorkersOf = (s?: Session | null): SessionWorker[] => (s?.workers ?? []).filter(isBatch);
+/** The watchers a session left waiting (they only wait for something). */
+export const waitersOf = (s?: Session | null): SessionWorker[] => (s?.workers ?? []).filter((w) => w.wait && !w.server);
+
+/** Running only because of workers, and none of them is a batch (servers, watchers): not "läuft". */
+export const heldWithoutWork = (s: Session) => s.state === "running" && !!s.heldByWorkers && !(s.workers ?? []).some(isBatch);
+
+/** Running because batch workers hold it after the agent's turn ended: "Arbeitet im Hintergrund", not "Denkt nach". */
+export const heldInBackground = (s?: Session | null) => !!s && s.state === "running" && !!s.heldByWorkers && batchWorkersOf(s).length > 0;
+
+/** What a session's chat shows. `turn`: a real turn of the agent ("Denkt nach", the working line, the
+ *  composer's stop), from the live chat when it is loaded (`live`), else from the stored state unless workers only
+ *  hold it. `background`: batch workers that run on after the turn ("Arbeitet im Hintergrund"). Watchers and
+ *  servers are neither. */
+export function chatActivity(s: Session | null | undefined, live: string | null, otherTurn = false): { turn: boolean; background: SessionWorker[] } {
+  const turn = live === "running" || (live == null && s?.state === "running" && !s.heldByWorkers) || otherTurn;
+  return { turn, background: batchWorkersOf(s) };
+}
 
 /** Replied and not opened since. */
 export const isNew = (s: Session) => s.state === "replied" && (s.seenAt ?? 0) < changedAt(s);
@@ -42,8 +66,8 @@ export const isNew = (s: Session) => s.state === "replied" && (s.seenAt ?? 0) < 
  *  answer without activity for SEEN_MAX_MS). Opening alone never makes it `off`. */
 export function ownKind(s: Session, now = Date.now()): HomeKind {
   if (s.archived) return { k: "off" };
-  // Held as running by workers that are all servers (an older server, before it re-polled): it has answered.
-  if (heldByServersOnly(s)) s = { ...s, state: "replied" };
+  // Held as running by workers that are all servers or watchers (an older rule, before it re-polled): it has answered.
+  if (heldWithoutWork(s)) s = { ...s, state: "replied" };
   // A side question (/btw, a T3 side chat) never needs Alex: it only shows while it runs.
   if (s.side && s.parent) return s.state === "running" ? { k: "run" } : { k: "off" };
   switch (s.state) {

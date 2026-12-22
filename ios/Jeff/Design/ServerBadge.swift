@@ -4,6 +4,9 @@ import SwiftUI
 // server/sessions/workers.ts classify). Alex, 21 Dec: it never makes the session "läuft"; it shows quietly as
 // "Server läuft · <port>" with its own stop under the session's head, and as "● <port>" on its list rows. The web
 // twin is web/src/ui/views/ServerBadge.tsx; stopping calls the same server route.
+// A watcher (Wächter, Alex 22 Dec: it only waits for something) shows beside them as "Wächter läuft im Hintergrund";
+// its stop asks first. Batch workers that hold a session after its turn show one quiet line in the transcript
+// (BackgroundLine) instead of "Denkt nach".
 
 extension Session {
   /// The servers it left running.
@@ -22,13 +25,15 @@ extension SessionWorker {
 struct ServerBadges: View {
   let session: Session
   var body: some View {
-    if !session.servers.isEmpty {
+    if !session.servers.isEmpty || !session.waiters.isEmpty {
       ViewThatFits(in: .horizontal) {
         HStack(spacing: 8) {
           ForEach(session.servers, id: \.id) { w in ServerBadge(sessionId: session.id, worker: w) }
+          ForEach(session.waiters, id: \.id) { w in WaitBadge(sessionId: session.id, worker: w) }
         }
         HStack(spacing: 8) {
           ForEach(session.servers, id: \.id) { w in ServerBadge(sessionId: session.id, worker: w, short: true) }
+          ForEach(session.waiters, id: \.id) { w in WaitBadge(sessionId: session.id, worker: w, short: true) }
         }
       }
     }
@@ -107,6 +112,95 @@ struct ServerTag: View {
       .fixedSize()
       .accessibilityElement(children: .ignore)
       .accessibilityLabel("Server läuft: \(sv.map(\.what).joined(separator: ", "))")
+    }
+  }
+}
+
+/// A watcher the session left waiting: "◯ Wächter läuft im Hintergrund ■" (short: "◯ Wächter", its stop in a menu).
+/// The stop asks first ("Wächter stoppen?"), like the web's badge.
+struct WaitBadge: View {
+  @Environment(Store.self) private var store
+  let sessionId: String
+  let worker: SessionWorker
+  var short = false
+  @State private var stopping = false
+  @State private var asking = false
+
+  private func stop() {
+    stopping = true
+    Task {
+      do { try await store.stopWorker(sessionId, worker.id) } catch { stopping = false }
+    }
+  }
+
+  /// A ring, not a dot: it waits, it does not serve.
+  private var ring: some View { Circle().strokeBorder(T.ink3, lineWidth: 1.5).frame(width: 7, height: 7) }
+
+  var body: some View {
+    Group {
+      if short {
+        Menu {
+          Button(role: .destructive) { asking = true } label: { Label("Wächter stoppen", systemImage: "stop.fill") }
+        } label: {
+          HStack(spacing: 6) {
+            ring
+            Text("Wächter").font(.system(size: 12, weight: .medium)).foregroundStyle(T.ink2).lineLimit(1)
+          }
+          .padding(.horizontal, 12)
+          .frame(height: 28)
+          .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Wächter läuft im Hintergrund")
+        .accessibilityHint("Menü mit Stoppen")
+      } else {
+        HStack(spacing: 6) {
+          ring
+          Text("Wächter läuft im Hintergrund").font(.system(size: 12, weight: .medium))
+            .foregroundStyle(T.ink2).lineLimit(1)
+          Button { asking = true } label: {
+            RoundedRectangle(cornerRadius: 1.5, style: .continuous).fill(T.ink2).frame(width: 8, height: 8)
+              .frame(width: 28, height: 28)
+              .contentShape(Rectangle().inset(by: -8))
+          }
+          .buttonStyle(.plain)
+          .disabled(stopping)
+          .accessibilityLabel("Wächter stoppen")
+        }
+        .padding(.leading, 10).padding(.trailing, 2)
+        .frame(height: 28)
+        .fixedSize()
+      }
+    }
+    .glassEffect(.regular, in: Capsule())
+    .opacity(stopping ? 0.5 : 1)
+    .disabled(stopping)
+    .confirmationDialog("Wächter stoppen?", isPresented: $asking, titleVisibility: .visible) {
+      Button("Stoppen", role: .destructive, action: stop)
+      Button("Abbrechen", role: .cancel) {}
+    } message: {
+      Text(worker.label)
+    }
+  }
+}
+
+/// Batch workers still run after the agent's turn: "Arbeitet im Hintergrund · run_batch.sh 010" (no shimmer, no
+/// "Denkt nach": that is only for a real turn). Web twin: BackgroundLine in ServerBadge.tsx.
+struct BackgroundLine: View {
+  let workers: [SessionWorker]
+  var body: some View {
+    if let first = workers.first {
+      HStack(spacing: 8) {
+        Circle().fill(T.green).frame(width: 6, height: 6)
+        Text("Arbeitet im Hintergrund").font(T.meta).foregroundStyle(T.ink3)
+        Text(first.label + (workers.count > 1 ? " + \(workers.count - 1)" : ""))
+          .font(.system(size: 12, weight: .medium, design: .monospaced)).foregroundStyle(T.ink3.opacity(0.8))
+          .lineLimit(1).truncationMode(.tail)
+      }
+      .padding(.leading, 4).padding(.top, 4).padding(.bottom, 20)
+      .frame(maxWidth: .infinity, alignment: .leading)
+      .accessibilityElement(children: .ignore)
+      .accessibilityLabel("Arbeitet im Hintergrund: \(workers.map(\.label).joined(separator: ", "))")
     }
   }
 }

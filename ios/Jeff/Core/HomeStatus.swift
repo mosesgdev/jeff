@@ -83,7 +83,8 @@ enum HomeStatus {
     if s.archived == true { return .off }
     // A side question (/btw, a T3 side chat) never needs Alex: it only shows while it runs.
     if s.side == true && s.parent != nil { return s.state == .running ? .run : .off }
-    // RULE (Alex, 21 Dec): the state follows only the agent's turn; a server left running is never "läuft".
+    // RULE (Alex, 21 Dec): the state follows only the agent's turn; a server left running is never "läuft",
+    // nor is a watcher (Alex, 22 Dec: it only waits; JEFF_WAIT=1 or watch.sh / wait-*.sh / *-when-idle.py).
     switch s.homeState {
     case .waiting:
       if (s.preview ?? "").hasPrefix("Freigabe:") { return .need(.freigabe) }
