@@ -228,7 +228,7 @@ W.fetch = async (input: RequestInfo, init?: RequestInit) => {
   }
   m = p.match(/^\/api\/buzz\/demo\/pins\/(.+)$/);
   if (m) return answer({ messages: history.filter((x) => pinned.has(x.id)) });
-  if (p === "/api/buzz/demo/unread" || p === "/api/buzz/demo/forward") return answer({ ok: true });
+  if (p === "/api/buzz/demo/unread" || p === "/api/buzz/demo/forward" || p === "/api/buzz/demo/typing") return answer({ ok: true });
   // Buzz's relay holds older history than Jeff's server: in ?state=long the server starts with the newest 300, each
   // /more brings 300 older ones (window.__more counts the calls).
   if (p === "/api/buzz/demo/more") {

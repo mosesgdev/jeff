@@ -218,6 +218,13 @@ export function buzzRoutes() {
     return { ok: true };
   });
 
+  // Alex types (Buzz typing indicator, kind 20002): scope only, never text; throttled on the server.
+  route("POST", "/api/buzz/:community/typing", async (req) => {
+    const b = await req.body();
+    await community(req.params.community).typing(need(b.channel, "channel"), typeof b.root === "string" && b.root ? b.root : null);
+    return { ok: true };
+  });
+
   // Alex's "Als ungelesen markieren" (Jeff only; Buzz keeps message marks on the device too).
   route("POST", "/api/buzz/:community/unread", async (req) => {
     const b = await req.body();

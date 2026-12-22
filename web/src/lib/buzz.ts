@@ -108,3 +108,41 @@ export function useBuzzInbox(): BuzzInboxEntry[] {
   }, []);
   return list;
 }
+
+/** Buzz's typing indicator (relay/typing.ts): who types where, each entry 8 s from its event time, gone as soon as
+ *  that person's message arrives. The server passes live kind 20002 events on as buzz.typing. */
+export type Typer = { c: string; ch: string; root: string | null; pk: string; until: number; bot: boolean };
+const typers = new Map<string, Typer>();
+const typerFns = new Set<() => void>();
+let typerTimer: ReturnType<typeof setInterval> | null = null;
+const typersChanged = () => {
+  for (const [k, t] of typers) if (t.until <= Date.now()) typers.delete(k);
+  typerFns.forEach((f) => f());
+  if (!typers.size && typerTimer) (clearInterval(typerTimer), (typerTimer = null));
+  else if (typers.size && !typerTimer) typerTimer = setInterval(typersChanged, 1000);
+};
+onLive("buzz.typing", (e: LiveEvent) => {
+  const key = `${e.community}:${e.channel}:${e.root ?? ""}:${e.pubkey}`;
+  const until = e.at * 1000 + 8000;
+  if ((typers.get(key)?.until ?? 0) >= until) return;
+  typers.set(key, { c: e.community, ch: e.channel, root: e.root ?? null, pk: e.pubkey, until, bot: !!e.bot });
+  typersChanged();
+});
+// A message from someone ends their typing there (a thread reply also ends it in the channel).
+onLive("buzz.msg", (e: LiveEvent) => {
+  let gone = false;
+  for (const [k, t] of typers) if (t.c === e.community && t.ch === e.msg.ch && t.pk === e.msg.pubkey) (typers.delete(k), (gone = true));
+  if (gone) typersChanged();
+});
+/** Everyone typing in a community that `keep` lets through, kept current. */
+export function useTypers(c: string, keep: (t: Typer) => boolean): Typer[] {
+  const [, tick] = useState(0);
+  useEffect(() => {
+    const f = () => tick((n) => n + 1);
+    typerFns.add(f);
+    return () => void typerFns.delete(f);
+  }, []);
+  return [...typers.values()].filter((t) => t.c === c && t.until > Date.now() && keep(t));
+}
+/** Alex types: scope only, the server sends at most one event per place every 3 s. */
+export const buzzTyping = (c: string, channel: string, root: string | null) => post(`/api/buzz/${encodeURIComponent(c)}/typing`, { channel, root });

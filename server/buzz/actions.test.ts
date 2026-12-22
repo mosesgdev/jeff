@@ -219,3 +219,17 @@ test("copy link is Buzz's own: https://<relay host>/open/message?channel=…&id=
   const host = new URL(x.url.replace(/^ws/, "http")).host;
   assert.equal(x.c.link(x.relay.m1.id), `https://${host}/open/message?channel=${CH}&id=${x.relay.m1.id}`);
 });
+
+test("typing as Buzz: Alex's event is scope only (h, in a thread e root 'reply'), once per 3 s; others' arrive live, his own are not shown", async () => {
+  const x = await open({ nipCl: true, refuse: [] });
+  opened.push(x);
+  await x.c.typing(CH, null);
+  await x.c.typing(CH, null);
+  const typed = x.relay.written.filter((e) => e.kind === 20002);
+  assert.equal(typed.length, 1, "throttled to one per 3 s");
+  assert.deepEqual(typed[0].tags, [["h", CH]]);
+  assert.equal(typed[0].content, "");
+  assert.equal(typed[0].pubkey, ALEX);
+  await x.c.typing(CH, x.relay.m1.id);
+  assert.deepEqual(x.relay.written.filter((e) => e.kind === 20002)[1].tags, [["h", CH], ["e", x.relay.m1.id, "", "reply"]]);
+});

@@ -306,3 +306,42 @@ test("a forwarded copy shows as Buzz's card: label, original author, place, text
   await p.waitForFunction(() => document.querySelector(".bz-title")?.textContent === "#kunden-nord");
   await p.close();
 });
+
+test("typing as in Buzz: people above the composer for 8 s or until they post, agents as 'arbeitet' in the list and a badge in the row; Alex's typing is sent", async () => {
+  const p = await open();
+  await p.waitForSelector(".bz-msg");
+  const live = (e: object) => p.evaluate((x) => (window as any).__live(x), e);
+  const now = () => p.evaluate(() => Math.floor(Date.now() / 1000));
+  const hex = (n: number) => n.toString(16).padStart(64, "0");
+  const ev = async (pk: number, o: object = {}) => ({ t: "buzz.typing", community: "demo", channel: "ch-allgemein", root: null, pubkey: hex(pk), at: await now(), bot: false, ...o });
+  await live(await ev(1));
+  await p.waitForSelector(".bz-typing-p");
+  assert.equal(await p.locator(".bz-typing-p").innerText(), "Mara schreibt");
+  await live(await ev(2));
+  await p.waitForFunction(() => document.querySelector(".bz-typing-p")?.textContent === "Mara und Tomás schreiben");
+  // Typing in a thread does not show in the channel.
+  await live(await ev(4, { root: hex(999) }));
+  await p.waitForTimeout(100);
+  assert.equal(await p.locator(".bz-typing-p").innerText(), "Mara und Tomás schreiben");
+  // Mara's message ends her typing.
+  await live({ t: "buzz.msg", community: "demo", msg: { id: hex(5555), ch: "ch-allgemein", pubkey: hex(1), at: await now(), text: "Fertig.", root: null, mentions: [], from: "Mara", bot: false, mine: false, reactions: {} } });
+  await p.waitForFunction(() => document.querySelector(".bz-typing-p")?.textContent === "Tomás schreibt");
+  // An entry lapses 8 s after its event time.
+  // (Tomás's entry is from the start of the test; a fresh one 7 s old lapses within about a second.)
+  await live(await ev(5, { at: (await now()) - 7 }));
+  await p.waitForFunction(() => document.querySelector(".bz-typing-p")?.textContent?.includes("Rhea"));
+  await p.waitForFunction(() => !document.querySelector(".bz-typing-p")?.textContent?.includes("Rhea"), null, { timeout: 4000 });
+  // An agent: no pill, but "Kira arbeitet" in the list and the dots in its sidebar row.
+  await live(await ev(3, { bot: true }));
+  await p.waitForSelector(".bz-work");
+  assert.match(await p.locator(".bz-work").innerText(), /Kira arbeitet/);
+  assert.equal(await p.locator('.bz-row[data-row="ch-allgemein"] .bz-wbadge').count(), 1);
+  assert.doesNotMatch((await p.locator(".bz-typing").innerText()), /Kira/, "agents are not in the people's line");
+  // Alex types: one typing request with the place, never the text.
+  await p.locator(".mo-comp textarea, .mo-comp [contenteditable]").first().click();
+  await p.keyboard.type("Hallo");
+  await p.waitForFunction(() => (window as any).__posts.some((x: any) => x.path.endsWith("/typing")));
+  const sent = await posted(p, "/typing");
+  assert.ok(sent.every((b: any) => b.channel === "ch-allgemein" && b.root === null && Object.keys(b).length === 2));
+  await p.close();
+});

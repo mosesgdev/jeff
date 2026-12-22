@@ -1565,3 +1565,88 @@
   gap: 8px;
   margin-top: 4px;
 }
+
+/* Typing (Buzz TypingIndicator.module.css): people as a pill just above the composer, outside the scrolling list
+   (12px, --ink2, panel surface, 4/8 padding, round); three 4px dots pulsing to 35% over 1.4 s, 0.2 s apart. */
+.rd .bz-typing {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: calc(100% + 2px);
+  display: flex;
+  pointer-events: none;
+}
+.rd .bz-typing-p {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 50%;
+  padding: 4px 8px;
+  border-radius: 999px;
+  background: var(--float);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--ink2);
+  animation: bz-fade var(--d1) ease-out;
+}
+.rd .bz-dots {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  flex: none;
+}
+.rd .bz-dots > span {
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: currentColor;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .rd .bz-dots > span {
+    animation: bz-typing-pulse 1.4s ease-in-out infinite;
+  }
+  .rd .bz-dots > span:nth-child(2) {
+    animation-delay: 0.2s;
+  }
+  .rd .bz-dots > span:nth-child(3) {
+    animation-delay: 0.4s;
+  }
+}
+@keyframes bz-typing-pulse {
+  50% {
+    opacity: 0.35;
+  }
+}
+/* Agents at work, at the end of the list (Buzz's in-list activity): faces, who, the same dots. */
+.rd .bz-work {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  /* below it the people's typing pill may float over the list's end */
+  margin: 12px 0 16px 40px;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--ink2);
+}
+/* Buzz WorkingAgentsBadge in a sidebar row: 26×15 pill with the dots. */
+.rd .bz-wbadge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 26px;
+  height: 15px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--ink) 7%, transparent);
+  color: var(--ink2);
+}
+.rd .bz-row.on .bz-wbadge {
+  background: color-mix(in srgb, var(--primi, #fff) 18%, transparent);
+  color: inherit;
+}
+.rd .bz-wbadge .bz-dots > span {
+  width: 3px;
+  height: 3px;
+}

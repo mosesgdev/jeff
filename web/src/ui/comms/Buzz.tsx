@@ -5,7 +5,7 @@
 // Alex sends as himself, at once (no hold, no Rückgängig); a failed send puts the text and files back into the
 // composer.
 import { Fragment, type ReactNode, createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { buzzMediaSrc, buzzChannel, buzzChannels, buzzDelete, buzzEdit, buzzFollow, buzzLink, buzzMore, buzzPeople, buzzReact, buzzRead, buzzSend, buzzStatus, buzzThread, buzzUnread, buzzPin, buzzUpload, buzzWillShrink, type BuzzFile, onBuzzMsg, onBuzzPins, onBuzzReact, type BuzzChannel, type BuzzMsg, type BuzzPerson, type BuzzStatus } from "../../lib/buzz.ts";
+import { buzzMediaSrc, buzzChannel, buzzChannels, buzzDelete, buzzEdit, buzzFollow, buzzLink, buzzMore, buzzPeople, buzzReact, buzzRead, buzzSend, buzzStatus, buzzThread, buzzUnread, buzzPin, buzzTyping, useTypers, type Typer, buzzUpload, buzzWillShrink, type BuzzFile, onBuzzMsg, onBuzzPins, onBuzzReact, type BuzzChannel, type BuzzMsg, type BuzzPerson, type BuzzStatus } from "../../lib/buzz.ts";
 import { onLive } from "../../lib/live.ts";
 import { remind, useReminders } from "../../lib/reminders.ts";
 import { startSession, useSessions } from "../../lib/sessions.ts";
@@ -349,7 +349,7 @@ function ChannelView({ ch, comm, jump, thread, onThread, send, sending, agent, a
         </Button>
       </header>
       <ActsCtx.Provider value={acts && { ...acts, dm: ch.dm, showPins: () => setPinsOpen(true) }}>
-      <MsgList c={ch.c} where={title} msgs={msgs} error={error} jump={jump} open={thread} newFrom={newFrom} older={older} onOlder={loadOlder} start={ch.dm ? `Anfang der Unterhaltung mit ${ch.name}` : `Anfang von #${ch.name}`} onThread={onThread} onAsk={onAsk} sending={sending.filter((s) => s.place === place)} agent={agent} setNote={setNote} empty="Hier hat noch niemand geschrieben." />
+      <MsgList c={ch.c} here={{ ch: ch.id, root: null }} where={title} msgs={msgs} error={error} jump={jump} open={thread} newFrom={newFrom} older={older} onOlder={loadOlder} start={ch.dm ? `Anfang der Unterhaltung mit ${ch.name}` : `Anfang von #${ch.name}`} onThread={onThread} onAsk={onAsk} sending={sending.filter((s) => s.place === place)} agent={agent} setNote={setNote} empty="Hier hat noch niemand geschrieben." />
       </ActsCtx.Provider>
       {ask && msgs && (
         <AskJeff
@@ -412,9 +412,52 @@ function ThreadView({ ch, root, jump, sheet, onPlace, onClose, send, sending, ag
         <IconButton icon={sheet ? "side" : "full"} label={sheet ? "In die Seitenspalte" : "Als Blatt über dem Eingabefeld"} onClick={onPlace} />
         <IconButton icon="x" label="Thread schließen (Esc)" onClick={onClose} />
       </header>
-      <MsgList c={ch.c} where={title} msgs={msgs} error={error} jump={jump} onAsk={(focus) => setAsk({ focus, n: Date.now() })} sending={sending.filter((s) => s.place === place)} agent={agent} setNote={setNote} sepAfterFirst={msgs ? msgs.length - 1 : 0} empty="Diesen Thread gibt es nicht mehr." />
+      <MsgList c={ch.c} here={{ ch: ch.id, root }} where={title} msgs={msgs} error={error} jump={jump} onAsk={(focus) => setAsk({ focus, n: Date.now() })} sending={sending.filter((s) => s.place === place)} agent={agent} setNote={setNote} sepAfterFirst={msgs ? msgs.length - 1 : 0} empty="Diesen Thread gibt es nicht mehr." />
       {ask && msgs && <AskJeff place={place} target={ask} where={`Thread in ${title}`} comm={null} msgs={msgs} agent={agent} draft={author ? { label: "In Antwort übernehmen", put: (t) => putDraft(ch.c, ch.id, root, t) } : null} onClose={() => setAsk(null)} />}
       <BuzzComposer c={ch.c} ch={ch.id} root={root} author={author} placeholder={`Im Thread antworten, als ${author}`} send={send} place={place} />
+    </div>
+  );
+}
+
+/** Buzz TypingIndicator (people): a pill above the composer, three pulsing dots and who types here. */
+const typingText = (names: string[]) =>
+  names.length === 1 ? `${names[0]} schreibt` : names.length === 2 ? `${names[0]} und ${names[1]} schreiben` : `${names.slice(0, 2).join(", ")} und ${names.length - 2} ${names.length - 2 === 1 ? "weitere Person" : "weitere"} schreiben`;
+function TypingLine({ who }: { who: string[] }) {
+  return (
+    <div className="bz-typing" role="status" aria-live="polite">
+      {who.length > 0 && (
+        <span className="bz-typing-p">
+          <Dots />
+          <span className="rd-tr">{typingText(who)}</span>
+        </span>
+      )}
+    </div>
+  );
+}
+export function Dots() {
+  return (
+    <span className="bz-dots" aria-hidden="true">
+      <span />
+      <span />
+      <span />
+    </span>
+  );
+}
+/** Agents at work in this place (Buzz's in-list activity, fed by their typing pulse): faces, who, dots. */
+function Working({ c, ch, root, people }: { c: string; ch: string; root: string | null; people: Record<string, BuzzPerson> }) {
+  const agents = useTypers(c, (t: Typer) => t.ch === ch && t.root === root && t.bot);
+  if (!agents.length) return null;
+  const names = agents.map((t) => people[t.pk]?.name ?? "Agent");
+  const label = names.length === 1 ? `${names[0]} arbeitet` : names.length === 2 ? `${names[0]} und ${names[1]} arbeiten` : `${names.length} Agenten arbeiten`;
+  return (
+    <div className="bz-work" role="status">
+      <span className="bz-stack">
+        {agents.slice(0, 3).map((t) => (
+          <BuzzFace key={t.pk} name={people[t.pk]?.name ?? "Agent"} picture={people[t.pk]?.picture} bot size={20} />
+        ))}
+      </span>
+      <span>{label}</span>
+      <Dots />
     </div>
   );
 }
@@ -433,7 +476,7 @@ function PinMark() {
   );
 }
 
-function MsgList({ c, where, msgs, error, jump, open, newFrom, older, onOlder, start, onThread, onAsk, sending, agent, setNote, sepAfterFirst, empty }: { c: string; where: string; msgs: BuzzMsg[] | null; error: string | null; jump: string | null; open?: string | null; newFrom?: string | null; older?: "idle" | "loading" | "start"; onOlder?: () => Promise<void>; start?: string; onThread?: (root: string) => void; onAsk?: (m: BuzzMsg) => void; sending: Sending[]; agent: string; setNote: (t: string) => void; sepAfterFirst?: number; empty: string }) {
+function MsgList({ c, here, where, msgs, error, jump, open, newFrom, older, onOlder, start, onThread, onAsk, sending, agent, setNote, sepAfterFirst, empty }: { c: string; here: { ch: string; root: string | null }; where: string; msgs: BuzzMsg[] | null; error: string | null; jump: string | null; open?: string | null; newFrom?: string | null; older?: "idle" | "loading" | "start"; onOlder?: () => Promise<void>; start?: string; onThread?: (root: string) => void; onAsk?: (m: BuzzMsg) => void; sending: Sending[]; agent: string; setNote: (t: string) => void; sepAfterFirst?: number; empty: string }) {
   // Older messages arrive above: the reader keeps looking at the same message (the distance to the bottom stays).
   const anchor = useRef<number | null>(null);
   const { box, onScroll: stick, stuck } = useStickToBottom<HTMLDivElement>({ reset: `${c}:${msgs ? 1 : 0}`, threshold: 80, skip: () => !!jump || anchor.current !== null });
@@ -523,6 +566,7 @@ function MsgList({ c, where, msgs, error, jump, open, newFrom, older, onOlder, s
             </div>
           </div>
         ))}
+        <Working c={c} ch={here.ch} root={here.root} people={peopleNow(c)} />
       </div>
       <div className="bz-jump" data-visible={away !== null} inert={away === null} aria-hidden={away === null}>
         <button type="button" className="bz-jump-b" onClick={toLatest}>
@@ -735,11 +779,14 @@ function BuzzComposer({ c, ch, root, author, placeholder, send: go, place }: { c
   const key = `jeff.buzz.draft:${c}:${ch}:${root ?? ""}`;
   const [text, setTextState] = useState(() => localStorage.getItem(key) ?? "");
   const setText = (v: string) => {
+    // Buzz sends "typing" only on a real change with text in the field (MessageComposer notifyTyping).
+    if (author && v.trim() && v !== text) void buzzTyping(c, ch, root).catch(() => {});
     setTextState(v);
     if (v) localStorage.setItem(key, v);
     else localStorage.removeItem(key);
   };
   const people = usePeople(c);
+  const typing = useTypers(c, (t) => t.ch === ch && t.root === root && !t.bot);
   const [pick, setPick] = useState(0);
   // Pictures and files: uploaded to the relay as Alex as soon as they are added (paperclip, paste, drop),
   // sent with the text. A local preview stands in for pictures while they upload.
@@ -800,6 +847,7 @@ function BuzzComposer({ c, ch, root, author, placeholder, send: go, place }: { c
         }
       }}
     >
+      <TypingLine who={typing.map((t) => people[t.pk]?.name ?? t.pk.slice(0, 8))} />
       {hits.length > 0 && (
         <Menu className="mo-pop up" label="Erwähnen">
           {hits.map(([pk, x], i) => (

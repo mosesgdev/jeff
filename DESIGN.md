@@ -733,6 +733,9 @@ switch to Buzz Desktop. Jeff's colours and tokens, never Buzz's lime.
   12px pin after its time; the header's pin button (only when something is pinned) opens the list as a popover. A
   forwarded copy is a quiet card in the bubble under the note; the forward dialog (460px, radius 24) names its
   target on the send button and says who will be able to read the copy.
+- **Typing as in Buzz**: people who type here float as a small glass pill just above the composer (three 4px dots
+  pulsing over 1.4 s, "Mara schreibt"); agents at work show at the end of the list ("Kira arbeitet", face, dots)
+  and as a 26×15 dots badge in their sidebar row. No motion under reduced motion.
 - **A thread opens as a sheet over the composer** (Buzz ComposerSheet: 8px around the composer, radius 33, head
   64px, at least 8rem free above, a scrim over the channel); its head has "In die Seitenspalte" which moves it to a pane on the right (360–540px), and back.
   The choice is remembered. A session started from the thread takes the pane.

@@ -4,7 +4,7 @@
 // the same order. Card height, unreads first and folding stay on this device, as in Buzz.
 // Every change is reachable three ways: drag and drop, the right-click menu, and the "…" button (keyboard).
 import { useEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEvent } from "react";
-import type { BuzzChannel } from "../../lib/buzz.ts";
+import { useTypers, type BuzzChannel } from "../../lib/buzz.ts";
 import { ALL_ROWS, DEFAULT_ROWS, DAY, buildCards, buzzSidebarDo, dropPins, homeOf, moveCard, newWorkspaceId, prefKey, readPins, readView, stepCard, useBuzzSidebar, writeView, type Card, type FilterMode, type Row, type SidebarOp, type ViewState } from "../../lib/buzzSidebar.ts";
 import { useContextMenu, type CtxItem } from "../ContextMenu.tsx";
 import { Field, Icon, IconButton, cx } from "../ui.tsx";
@@ -336,6 +336,8 @@ function SizeControl({ size, total, onSize }: { size: number; total: number; onS
 function RowButton({ ch, on, muted, dragging, draggable, onDragStart, onDragEnd, onOpen, onMenu, onMenuAt, card }: { ch: SideCh; on: boolean; muted: boolean; dragging?: boolean; draggable?: boolean; onDragStart?: (e: DragEvent) => void; onDragEnd?: () => void; onOpen: () => void; onMenu?: (e: React.MouseEvent) => void; onMenuAt?: (el: HTMLElement) => void; card?: string }) {
   const ref = useRef<HTMLDivElement>(null);
   const unread = !on && !!ch.unread && !muted;
+  // Buzz WorkingAgentsBadge: an agent at work here (its typing pulse, in the channel or any of its threads).
+  const working = useTypers(ch.c, (t) => t.ch === ch.id && t.bot).length > 0;
   // Shift+F10 or the menu key open the row's menu from the keyboard, like a right-click.
   const key = (e: KeyboardEvent) => {
     if (onMenuAt && (e.key === "ContextMenu" || (e.shiftKey && e.key === "F10"))) {
@@ -349,6 +351,15 @@ function RowButton({ ch, on, muted, dragging, draggable, onDragStart, onDragEnd,
         {ch.dm ? <BuzzFace name={ch.name} picture={ch.picture} size={20} /> : <span className="bz-hash" aria-hidden="true">#</span>}
         <span className="rd-tr rd-sp">{ch.name}</span>
         {muted && <Icon name="micOff" size={12} />}
+        {working && (
+          <span className="bz-wbadge" role="img" aria-label={`Ein Agent arbeitet in ${ch.dm ? ch.name : "#" + ch.name}`}>
+            <span className="bz-dots">
+              <span />
+              <span />
+              <span />
+            </span>
+          </span>
+        )}
         {!on && !!ch.unread && <span className={cx("bz-n rd-num", muted && "q")} aria-label={`${ch.unread} ungelesen`}>{ch.unread}</span>}
       </button>
       {onMenuAt && <IconButton className="bz-rmore" icon="dots" size={13} label={`${ch.name}: Aktionen`} onClick={(e) => onMenuAt(e.currentTarget.parentElement as HTMLElement)} />}

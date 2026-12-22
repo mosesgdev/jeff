@@ -31,6 +31,8 @@ Ported (Dec 2026) so Jeff reads and writes the sidebar order exactly like Buzz, 
     src/features/relay/forwarded-message.ts (mention labels and custom emoji left out of Jeff's snapshot).
   - server/buzz/pins.ts: the pin command, the relay-signed list reader (pinnedIds) and the refusal check from
     src/features/relay/pins.ts and messages.ts.
+  - server/buzz/typing.ts: the typing event and its checks from src/features/relay/typing-protocol.ts, typing.ts
+    and session.ts.
 
 Tabler Icons (MIT License, Copyright (c) 2020-2024 Paweł Kuna, https://tabler.io/icons): the outline shapes of
 world, brand-github, brand-google-drive, brand-figma, brand-notion, brand-slack, brand-dropbox, brand-gitlab,

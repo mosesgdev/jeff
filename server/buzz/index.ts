@@ -19,6 +19,7 @@ import { Relay, now, type Filter } from "./relay.ts";
 import { BuzzStore, type Msg } from "./store.ts";
 import { forwardBody, forwardTag, type ForwardSnapshot } from "./forward.ts";
 import { PIN_LIST_KIND, pinCommand, refusedPin, relayInfo } from "./pins.ts";
+import { TYPING_KIND, TYPING_THROTTLE_MS, typingScope, typingTemplate } from "./typing.ts";
 import { BuzzSidebar, COORDINATES as SIDEBAR_COORDS, isSidebarCoordinate } from "./sidebar/sync.ts";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dataPath } from "../core/config.ts";
@@ -117,6 +118,10 @@ export class BuzzCommunity {
   /** The relay's own key (NIP-11 `self`, signs pin lists) and whether it takes pins (NIP-CL listed, never refused). */
   private relaySelf: string | undefined;
   pins = false;
+  /** Buzz's 2 s quiet after someone's message: their typing events in that time are swallowed. */
+  private spoke = new Map<string, number>();
+  /** When Alex's last typing event went out, per place (3 s throttle). */
+  private typed = new Map<string, number>();
 
   constructor(info: Community, sk: Uint8Array, userSk: Uint8Array | null) {
     this.info = info;
@@ -178,7 +183,7 @@ export class BuzzCommunity {
     for (const f of loadedFns) f(this);
     // Everything new from here on, in every channel we can see.
     this.followed = new Set(ids);
-    this.relay.follow([{ kinds: [...MESSAGE_KINDS, ...SIDE_KINDS], "#h": ids, since: now() - 5 }, { kinds: [39000, 39002], since: now() - 5 }, ...(this.relaySelf ? [{ kinds: [PIN_LIST_KIND], authors: [this.relaySelf], "#h": ids, since: now() - 5 }] : []), ...(this.user ? [{ kinds: [30078], authors: [this.user], "#t": ["read-state"], since: now() - 5 }, { kinds: [30078], authors: [this.user], "#d": [...SIDEBAR_COORDS, ...(this.sidebar?.soloCoordinate ? [this.sidebar.soloCoordinate] : [])], since: now() - 5 }] : [])], (ev) => this.live(ev));
+    this.relay.follow([{ kinds: [...MESSAGE_KINDS, ...SIDE_KINDS, TYPING_KIND], "#h": ids, since: now() - 5 }, { kinds: [39000, 39002], since: now() - 5 }, ...(this.relaySelf ? [{ kinds: [PIN_LIST_KIND], authors: [this.relaySelf], "#h": ids, since: now() - 5 }] : []), ...(this.user ? [{ kinds: [30078], authors: [this.user], "#t": ["read-state"], since: now() - 5 }, { kinds: [30078], authors: [this.user], "#d": [...SIDEBAR_COORDS, ...(this.sidebar?.soloCoordinate ? [this.sidebar.soloCoordinate] : [])], since: now() - 5 }] : [])], (ev) => this.live(ev));
     // Belt and braces: re-ask for the last minutes every minute; known ids are skipped.
     this.catchUpTimer ??= setInterval(() => this.catchUp().catch(() => {}), 60_000);
     this.catchUpTimer.unref?.();
@@ -206,6 +211,13 @@ export class BuzzCommunity {
   private live(ev: Event) {
     const s = this.store;
     if (ev.kind === 30315) return void s.status(ev);
+    if (ev.kind === TYPING_KIND) {
+      const at = typingScope(ev, now());
+      if (!at || ev.pubkey === this.user || !s.channels.has(at.channel) || (this.spoke.get(ev.pubkey) ?? 0) > Date.now() - 2000) return;
+      const bot = s.bots.has(ev.pubkey) || !!s.people.get(ev.pubkey)?.bot;
+      publish({ t: "buzz.typing", community: this.info.id, channel: at.channel, root: at.root, pubkey: ev.pubkey, at: ev.created_at, bot });
+      return;
+    }
     if (ev.kind === PIN_LIST_KIND) {
       const ch = s.pinList(ev, this.relaySelf);
       if (ch) publish({ t: "buzz.pins", community: this.info.id, channel: ch });
@@ -230,6 +242,7 @@ export class BuzzCommunity {
       return;
     }
     if (ev.kind === 9) {
+      this.spoke.set(ev.pubkey, Date.now());
       const m = s.message(ev);
       if (!m) return;
       for (const f of messageFns) f(this, m);
@@ -250,7 +263,7 @@ export class BuzzCommunity {
     members.forEach((ev) => this.store.channelMembers(ev));
     msgs.sort((a, b) => a.created_at - b.created_at).forEach((ev) => this.store.message(ev));
     await this.loadPeople();
-    this.relay.follow([{ kinds: [...MESSAGE_KINDS, ...SIDE_KINDS], "#h": [id], since: now() - 5 }], (ev) => this.live(ev));
+    this.relay.follow([{ kinds: [...MESSAGE_KINDS, ...SIDE_KINDS, TYPING_KIND], "#h": [id], since: now() - 5 }], (ev) => this.live(ev));
     publish({ t: "buzz.channels", community: this.info.id });
     const last = this.store.channelMessages(id, 1)[0];
     if (last) this.push(last);
@@ -470,6 +483,18 @@ export class BuzzCommunity {
     if (!m) throw new HttpError(404, "unknown message");
     const origin = new URL(this.info.relay.replace(/^ws/, "http")).origin.replace(/^http:/, "https:");
     return `${origin}/open/message?${new URLSearchParams({ channel: m.ch, id: m.id, ...(m.root ? { thread: m.root } : {}) })}`;
+  }
+
+  /** Alex is typing here (Buzz kind 20002): at most one event per place every 3 s, only with his key, never
+   *  the text. Failures are dropped, as Buzz gives up after 1 s. */
+  async typing(channel: string, root: string | null) {
+    if (!this.userRelay || !this.store.channels.has(channel)) return;
+    const place = `${channel}:${root ?? ""}`;
+    const t = Date.now();
+    if (t - (this.typed.get(place) ?? 0) < TYPING_THROTTLE_MS) return;
+    this.typed.set(place, t);
+    const top = root ? (this.store.get(root)?.root ?? root) : null;
+    await Promise.race([this.userRelay.publish({ ...typingTemplate(channel, top), created_at: now() }).catch(() => {}), new Promise((r) => setTimeout(r, 1000).unref?.())]);
   }
 
   /** Pin or unpin as Alex (Buzz NIP-PM: kind 40010/40011, h + e). The relay re-signs the list; the live list
