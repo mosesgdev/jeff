@@ -45,6 +45,8 @@ export type Store = {
   since: number | null;
   /** Pre-meeting notices already offered (`<meeting>@<start>`). */
   told: Record<string, number>;
+  /** When Jeff last checked which open Zusagen are already done (ms), and what he found. */
+  checked?: { at: number; done: number; open: number; error?: string } | null;
 };
 
 export const IMPORT_DAYS = 14;
@@ -252,6 +254,61 @@ export function setDue(z: Zusage, due: number | null, by: ZusageLog["by"], now =
   z.due = due;
   z.dueText = due ? day(due) : null;
   z.updatedAt = now;
+}
+
+/* ---------- Jeff checks what is already done ---------- */
+
+/** Jeff's verdict on one open Zusage: done (with the evidence), still open, or not to tell. */
+export type Verdict = { id: string; status: "erledigt" | "offen" | "unklar"; beleg?: string };
+
+/** The prompt for one headless Jeff run: the open Zusagen and the sessions of the last weeks; he checks with his
+ *  own tools and answers in JSON only. Nothing is ever moved or sent. */
+export function checkPrompt(open: Zusage[], sessions: { title: string; state: string; area: string | null; at: number }[], now = Date.now()): string {
+  const d = (t: number) => new Date(t).toLocaleDateString("de-DE", { day: "numeric", month: "numeric" });
+  return [
+    `Heute ist ${new Date(now).toLocaleDateString("de-DE", { weekday: "long", day: "numeric", month: "long", year: "numeric" })}.`,
+    "Alex hat in Meetings Zusagen gemacht. Viele davon sind längst erledigt, ohne dass sie abgehakt wurden. Prüf mit deinen Werkzeugen (Sessions und ihre Verläufe, Git-Repos, Vault, WhatsApp, Buzz, Mail), welche schon erledigt sind.",
+    "Regeln: Erledigt nur mit konkretem Beleg (Commit, Session-Ergebnis, gesendete Nachricht, Notiz). Ohne Beleg: offen oder unklar. Nichts verschieben, nichts senden, niemandem schreiben.",
+    "",
+    "Offene Zusagen:",
+    ...open.map((z) => `- id=${z.id} | ${z.text} | an ${z.to.join(", ")} | aus „${z.source.title}“ ${d(z.source.at)}${z.due ? ` | Frist ${d(z.due)}` : ""}`),
+    "",
+    "Sessions der letzten Wochen (Titel | Stand | Bereich | zuletzt):",
+    ...sessions.slice(0, 120).map((s) => `- ${s.title} | ${s.state} | ${s.area ?? "-"} | ${d(s.at)}`),
+    "",
+    'Antworte nur mit JSON, ohne Text davor oder danach: [{"id":"…","status":"erledigt|offen|unklar","beleg":"ein kurzer Satz, woran du es siehst"}]',
+  ].join("\n");
+}
+
+/** The verdicts in Jeff's answer (the first JSON array in it); anything unreadable is left out. */
+export function parseVerdicts(out: string): Verdict[] {
+  const i = out.indexOf("["), j = out.lastIndexOf("]");
+  if (i < 0 || j <= i) return [];
+  try {
+    const arr = JSON.parse(out.slice(i, j + 1));
+    if (!Array.isArray(arr)) return [];
+    return arr
+      .filter((v) => v && typeof v.id === "string" && ["erledigt", "offen", "unklar"].includes(v.status))
+      .map((v) => ({ id: v.id, status: v.status, beleg: typeof v.beleg === "string" ? v.beleg.replace(/\s+/g, " ").trim().slice(0, 240) : undefined }));
+  } catch {
+    return [];
+  }
+}
+
+/** Done with evidence: ticked by Jeff, the evidence in the log (Alex can take it back). Only open ones change; one
+ *  Alex opened again by hand after Jeff ticked it stays open. Returns the ids Jeff ticked. */
+export function applyVerdicts(store: Store, verdicts: Verdict[], now = Date.now()): string[] {
+  const ticked: string[] = [];
+  for (const v of verdicts) {
+    if (v.status !== "erledigt" || !v.beleg) continue;
+    const z = store.list.find((x) => x.id === v.id);
+    if (!z || z.status !== "offen") continue;
+    if (z.log.some((l) => l.by === "alex" && l.what === "Wieder offen")) continue;
+    setStatus(z, "erledigt", "jeff", now);
+    z.log[z.log.length - 1].what = `Erledigt laut Jeff: ${v.beleg}`;
+    ticked.push(z.id);
+  }
+  return ticked;
 }
 
 /* ---------- before a meeting ---------- */

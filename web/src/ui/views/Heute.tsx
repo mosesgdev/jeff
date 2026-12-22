@@ -139,9 +139,7 @@ function MeetingCard({ b, now, fits }: { b: Brief; now: number; fits: Set<string
   );
 }
 
-const NEXT_EFFORT = { 15: 45, 45: 90, 90: 15 } as const;
-
-/** One of the three to deliver today: deadline in front, Alex's own time (tap: 15 → 45 → 90), fits or not. */
+/** One of the three to deliver today: deadline in front, whether it still fits. */
 function Deliver({ z, fits }: { z: Zusage; fits: boolean }) {
   return (
     <div className="hz-row" role="listitem">
@@ -156,10 +154,6 @@ function Deliver({ z, fits }: { z: Zusage; fits: boolean }) {
         </span>
       </div>
       {!fits && <span className="hz-nofit">{z.overdue ? "passt heute nicht" : "morgen"}</span>}
-      <button type="button" className="hz-eff" data-tip={z.effortBy === "alex" ? "Dein Aufwand, tippen zum Ändern" : "Von Jeff geschätzt, tippen zum Ändern"} aria-label={`Aufwand ${z.effort} Minuten, ändern`} onClick={() => setZusage(z.id, { effort: NEXT_EFFORT[z.effort] }).catch(fail)}>
-        {z.effortBy === "jeff" ? "ca. " : ""}
-        {z.effort} Min
-      </button>
     </div>
   );
 }
@@ -220,10 +214,6 @@ function Liefern({ open, now, cap, ready, onWhatsApp }: { open: Zusage[]; now: n
             ) : (
               <>
                 <b>{line.free}</b> {line.rest}
-                <span className="hz-cap-m">
-                  Dein Aufwand: {top.map((z) => z.effort).join(" + ")} Min
-                  {top.some((z) => z.effortBy === "jeff") ? ", von Jeff geschätzt" : ""}
-                </span>
               </>
             )}
           </p>
@@ -534,22 +524,13 @@ function RecSince({ t0 }: { t0: number }) {
 
 type Item = { s: number; e: number; title: string; kind: "their" | "focus"; area: string | null };
 
-/** The day from now: what is over in one line, events and focus blocks, buffers, Alex's step now; side projects
- *  without focus time today get a free hour offered (written into Google only on "Schützen"). */
-function Tagesstrahl({ now, items, end, work, areas, side, stepNow }: { now: number; items: Item[]; end: number; work: [number, number]; areas: AreaLook[]; side: string[]; stepNow: Span | null }) {
-  const today = dayStart(now);
-  const from = Math.max(work[0], new Date(now).getHours());
-  const top = atHour(today, from);
-  const hours = Math.max(1, work[1] - from);
-  const hp = hours > 8 ? 30 : 38;
-  const y = (t: number) => ((t - top) / 3_600_000) * hp;
-  const past = items.filter((i) => i.e <= top);
-  const shown = items.filter((i) => i.e > top && i.s < end);
-  const focus = items.filter((i) => i.kind === "focus").map((i) => ({ s: i.s, e: i.e }));
-  const buf = buffers(now, focus, end);
+/** The rest of today as a few lines (no empty hour grid): what comes, the focus blocks; a side project without
+ *  focus time today gets one free hour offered (written into Google only on "Schützen"). */
+function DayList({ now, items, end, areas, side }: { now: number; items: Item[]; end: number; areas: AreaLook[]; side: string[] }) {
+  const coming = items.filter((i) => i.e > now && i.s < end);
   const covered = new Set(items.filter((i) => i.kind === "focus" && i.area).map((i) => i.area!));
   const want = side.find((a) => !covered.has(a));
-  const slot = want ? focusSlot(now, [...items, ...(stepNow ? [stepNow] : [])], end) : null;
+  const slot = want ? focusSlot(now, items, end) : null;
   const wantName = areas.find((a) => a.id === want)?.name ?? "";
   const [saving, setSaving] = useState(false);
   const protect = () => {
@@ -560,62 +541,73 @@ function Tagesstrahl({ now, items, end, work, areas, side, stepNow }: { now: num
       .finally(() => setSaving(false));
   };
   const color = (a: string | null) => areas.find((x) => x.id === a)?.color ?? "var(--ink3)";
+  if (!coming.length && !slot) return <p className="hz-quiet">Heute steht nichts mehr im Kalender.</p>;
   return (
-    <section className="hz-sec" aria-label="Tagesstrahl">
+    <section className="hz-sec" aria-label="Heute noch">
       <div className="hz-sh">
-        <h2>Tagesstrahl</h2>
-        <span>Nebenprojekte zuerst geschützt</span>
+        <h2>Heute noch</h2>
       </div>
-      <p className="hz-past">{past.length ? `${String(work[0]).padStart(2, "0")}:00–${String(from).padStart(2, "0")}:00 · ${past.map((p) => p.title).join(", ")} vorbei` : `Seit ${String(work[0]).padStart(2, "0")}:00 nichts verpasst`}</p>
-      <div className="hz-tl" style={{ height: hours * hp }}>
-        <div className="hz-gut" aria-hidden>
-          {Array.from({ length: hours + 1 }, (_, i) => (
-            <span key={i} style={{ top: i * hp }}>
-              {String(from + i).padStart(2, "0")}:00
-            </span>
-          ))}
-        </div>
-        <div className="hz-col">
-          {Array.from({ length: hours + 1 }, (_, i) => (
-            <i key={i} className="hz-hl" style={{ top: i * hp }} />
-          ))}
-          {buf.map((b) => (
-            <span key={b.s} className="hz-buf" style={{ top: y(b.s) + 1, height: Math.max(6, y(b.e) - y(b.s) - 2) }}>
-              <span>Puffer</span>
-            </span>
-          ))}
-          {shown.map((i) => {
-            const h = Math.max(20, y(Math.min(i.e, end)) - y(Math.max(i.s, top)) - 2);
-            return (
-              <div key={`${i.s}${i.title}`} className={cx("hz-ev", i.kind === "focus" ? "focus" : "their", h < 44 && "short", i.e < now && "past")} style={{ top: y(Math.max(i.s, top)), height: h, ["--c" as string]: color(i.area) }} title={`${i.title} · ${hm(i.s)}–${hm(i.e)}`}>
-                <span className="hz-ev-t">{i.title}</span>
-                <span className="hz-ev-m">
-                  {hm(i.s)}–{hm(i.e)}
-                  {i.kind === "focus" && i.area && side.includes(i.area) ? " · geschützt" : ""}
-                </span>
-              </div>
-            );
-          })}
-          {stepNow && (
-            <div className="hz-ev step short" style={{ top: y(stepNow.s), height: Math.max(20, y(stepNow.e) - y(stepNow.s) - 1) }}>
-              <span className="hz-ev-t">Jetzt</span>
-              <span className="hz-ev-m">{Math.round((stepNow.e - stepNow.s) / 60_000)} Min</span>
-            </div>
-          )}
-          {now >= top && now < end && <div className="hz-nowline" style={{ top: y(now) }} />}
-        </div>
+      <div className="hz-day">
+        {coming.map((i) => (
+          <div key={`${i.s}${i.title}`} className={cx("hz-day-r", i.s <= now && "now")}>
+            <span className="hz-day-t">{i.s <= now ? "jetzt" : hm(i.s)}</span>
+            {i.kind === "focus" && <i className="hz-day-dot" style={{ background: color(i.area) }} aria-hidden />}
+            <span className="hz-day-n">{i.title}</span>
+            <span className="hz-day-m">bis {hm(i.e)}</span>
+          </div>
+        ))}
+        {slot && want && (
+          <div className="hz-day-r offer">
+            <span className="hz-day-t">{hm(slot.s)}</span>
+            <span className="hz-day-n">Fokuszeit für {wantName}?</span>
+            <button type="button" className="hz-btn" onClick={protect} disabled={saving}>
+              {saving ? "Schützt …" : "Schützen"}
+            </button>
+          </div>
+        )}
       </div>
-      {slot && want && (
-        <div className="hz-offer">
-          <span>
-            Noch keine Fokuszeit für <b>{wantName}</b> heute. {hm(slot.s)}–{hm(slot.e)} ist frei.
-          </span>
-          <button type="button" className="hz-btn" onClick={protect} disabled={saving}>
-            {saving ? "Schützt …" : "Schützen"}
-          </button>
-        </div>
-      )}
     </section>
+  );
+}
+
+/** What Jeff ticked by himself (with the evidence), each one can be taken back. */
+function JeffDone({ list, checking, checked }: { list: Zusage[]; checking: boolean; checked: { at: number; done: number; error?: string } | null }) {
+  const [open, setOpen] = useState(false);
+  const line = checking
+    ? "Jeff prüft gerade, was davon schon erledigt ist …"
+    : list.length
+      ? `Jeff hat ${list.length} als erledigt erkannt`
+      : checked
+        ? `Jeff hat um ${hm(checked.at)} geprüft${checked.error ? ", das hat nicht geklappt" : ""}`
+        : null;
+  if (!line) return null;
+  return (
+    <div className="hz-jeff">
+      <p className="hz-quiet">
+        {line}
+        {list.length > 0 && !checking && (
+          <>
+            {" · "}
+            <button type="button" className="hz-undo" onClick={() => setOpen(!open)}>
+              {open ? "ausblenden" : "ansehen"}
+            </button>
+          </>
+        )}
+      </p>
+      {open && (
+        <ul className="hz-jeff-l">
+          {list.map((z) => (
+            <li key={z.id}>
+              <span className="hz-jeff-t">{z.text}</span>
+              <span className="hz-jeff-b">{z.log.at(-1)?.what.replace(/^Erledigt laut Jeff: /, "")}</span>
+              <button type="button" className="hz-undo" onClick={() => setZusage(z.id, { status: "offen" }).catch(fail)}>
+                Stimmt nicht
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
   );
 }
 
@@ -630,10 +622,8 @@ export function HeutePage({ areas = [], agent = "Jeff", onWhatsApp, onSession, o
   const work = plan?.work ?? [8, 19];
   const end = atHour(today, work[1]);
   const open = v?.list.filter((z) => z.status === "offen") ?? [];
-  const late = open.filter((z) => z.overdue).length;
-  const doneToday = v?.list.filter((z) => z.status === "erledigt" && z.updatedAt >= today && z.log.at(-1)?.by !== "import") ?? [];
+  const byJeff = v?.list.filter((z) => z.status === "erledigt" && z.log.at(-1)?.by === "jeff" && z.updatedAt >= today - 86_400_000) ?? [];
   const rest = open.slice(DELIVER_MAX);
-  const shown = all ? rest : rest.slice(0, MAX);
   // side projects: the Bereiche with "Fokuszeit täglich schützen" in their settings
   const side = areas.filter((a) => a.focus).map((a) => a.id);
   const items: Item[] = (events ?? [])
@@ -663,8 +653,6 @@ export function HeutePage({ areas = [], agent = "Jeff", onWhatsApp, onSession, o
     `${overnight} ${overnight === 1 ? "Session ist" : "Sessions sind"} seit gestern Abend fertig, ${waitingN ? `${waitingN} ${waitingN === 1 ? "wartet" : "warten"} auf dich` : "keine wartet auf dich"}.`,
   ].filter(Boolean);
   const question = lateNoFit.length ? `Eine Frage: ${lateNoFit.length === 1 ? "eine überfällige Zusage passt" : `${lateNoFit.length} überfällige Zusagen passen`} heute nicht. Neu vereinbaren? Der Entwurf liegt rechts.` : null;
-  const stepStart = Math.ceil(now / 300_000) * 300_000;
-  const stepNow = open.length && !busyNow(now, busy) && gapEnd(now, busy, end) - stepStart >= STEP_MIN * 60_000 ? { s: stepStart, e: stepStart + STEP_MIN * 60_000 } : null;
   return (
     <section className="hz" aria-label="Heute">
       <header className="rd-phead hz-h">
@@ -680,42 +668,26 @@ export function HeutePage({ areas = [], agent = "Jeff", onWhatsApp, onSession, o
           ) : v && evening ? (
             <Evening open={open} onSession={onSession} onDone={() => (markToday("jeff.heute.abend"), setRitualDone((x) => x + 1))} />
           ) : v ? <Jetzt open={open} fits={new Set(cap.fits)} now={now} busy={busy} end={end} areas={areas} sessions={sessions} onSession={onSession} onWhatsApp={onWhatsApp} onSpeak={onSpeak} /> : null}
-          {events !== null && <Tagesstrahl now={now} items={items} end={end} work={work} areas={areas} side={side} stepNow={v?.brief ? null : stepNow} />}
+          {events !== null && <DayList now={now} items={items} end={end} areas={areas} side={side} />}
         </div>
         <div className="hz-right">
           <BrauchtDich sessions={sessions} areas={areas} agent={agent} onSession={onSession} onAll={onEingang} />
           {v ? <Liefern open={open} now={now} cap={cap} ready={events !== null} onWhatsApp={onWhatsApp} /> : <p className="hz-empty">Lädt …</p>}
-          <section className="hz-sec" aria-label="Weitere Zusagen">
-            <div className="hz-sh">
-              <h2>Weitere Zusagen</h2>
-              {v && open.length > 0 && (
-                <span>
-                  {rest.length ? `${rest.length}` : "keine"} · insgesamt {open.length} offen{late ? `, ${late} überfällig` : ""}
-                </span>
+          {v && <JeffDone list={byJeff} checking={!!v.checking} checked={v.checked ?? null} />}
+          {v && rest.length > 0 && (
+            <div className="hz-rest">
+              <button type="button" className="hz-undo" onClick={() => setAll(!all)}>
+                {all ? "Weitere Zusagen ausblenden" : `${rest.length} weitere Zusagen ohne Eile`}
+              </button>
+              {all && (
+                <div className="hz-list" role="list">
+                  {rest.map((z) => (
+                    <Row key={z.id} z={z} />
+                  ))}
+                </div>
               )}
             </div>
-            {v && rest.length > 0 && (
-              <div className="hz-list" role="list">
-                {shown.map((z) => (
-                  <Row key={z.id} z={z} />
-                ))}
-                {rest.length > MAX && (
-                  <button type="button" className="hz-more" onClick={() => setAll(!all)}>
-                    {all ? "Weniger anzeigen" : `Alle anzeigen · ${rest.length}`}
-                  </button>
-                )}
-              </div>
-            )}
-            {v && open.length === 0 && <p className="hz-empty">Keine offenen Zusagen. Neue kommen aus den Meetings von selbst dazu.</p>}
-            {doneToday.length > 0 && (
-              <p className="hz-done">
-                Heute erledigt: {doneToday.map((z) => z.text).join(", ")}{" "}
-                <button type="button" className="hz-undo" onClick={() => setZusage(doneToday[0].id, { status: "offen" }).catch(fail)}>
-                  Letzte zurücknehmen
-                </button>
-              </p>
-            )}
-          </section>
+          )}
         </div>
       </div>
     </section>

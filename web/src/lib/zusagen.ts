@@ -26,7 +26,7 @@ export type Zusage = {
 };
 export type BriefItem = { id: string; text: string; due: number | null; dueText: string | null; overdue: boolean; progress: "offen" | "läuft" | "hängt" | "fertig"; say: string; source: string };
 export type Brief = { meeting: { id: string; title: string; start: number; people: string[] }; count: number; with: string; items: BriefItem[] };
-export type ZusagenView = { list: Zusage[]; brief: Brief | null; now: number };
+export type ZusagenView = { list: Zusage[]; brief: Brief | null; now: number; /** When Jeff last checked what is done. */ checked?: { at: number; done: number; open: number; error?: string } | null; checking?: boolean };
 
 let view: ZusagenView | null = null;
 const fns = new Set<() => void>();

@@ -22,10 +22,10 @@ import { HttpError, route } from "../core/http.ts";
 import { onPublish, publish } from "../core/live.ts";
 import { JsonFile } from "../core/state.ts";
 import { areasForApp } from "../areas/index.ts";
-import { comingMeetings, promiseSources, setPromiseDone } from "../meetings/index.ts";
+import { comingMeetings, oneshot, promiseSources, setPromiseDone } from "../meetings/index.ts";
 import { notifier, registerHolds } from "../notify/index.ts";
 import { sessionList } from "../sessions/index.ts";
-import { backfill, remapIndex, brief, byUrgency, cardTime, EFFORTS, followMeetings, importFrom, isOverdue, noticeTime, setDue, setEffort, setStatus, type Brief, type Effort, type Store, type Zusage, type ZusageStatus } from "./model.ts";
+import { applyVerdicts, checkPrompt, parseVerdicts, backfill, remapIndex, brief, byUrgency, cardTime, EFFORTS, followMeetings, importFrom, isOverdue, noticeTime, setDue, setEffort, setStatus, type Brief, type Effort, type Store, type Zusage, type ZusageStatus } from "./model.ts";
 
 const file = new JsonFile<Store>("zusagen.json", { list: [], seen: [], since: null, told: {} });
 const changed = () => publish({ t: "zusagen.changed" });
@@ -46,6 +46,7 @@ export function sync(force = false): Promise<void> {
         file.update((v) => Object.assign(v, store));
         changed();
       }
+      if (added.some((z) => z.status === "offen")) newSince = true;
     } catch (e) {
       console.error("[zusagen] sync:", (e as Error)?.message ?? e);
     } finally {
@@ -147,6 +148,46 @@ export async function changeZusage(id: string, b: Record<string, unknown>, by: "
 
 export const zusagenList = () => file.value.list;
 
+// ---- Jeff checks what is already done (Alex, 22 Dec: "das meiste davon ist schon erledigt", no manual ticking) ----
+let checking: Promise<number> | null = null;
+let newSince = false;
+export const checkRunning = () => !!checking;
+/** One headless Jeff run over the open Zusagen; what is done with evidence gets ticked (here and in the meeting). */
+export function checkDone(now = Date.now()): Promise<number> {
+  checking ??= (async () => {
+    const open = file.value.list.filter((z) => z.status === "offen");
+    if (!open.length) return 0;
+    publish({ t: "zusagen.changed" });
+    try {
+      const sessions = sessionList()
+        .filter((s) => !s.side && now - (s.updatedAt ?? 0) < 30 * 86_400_000)
+        .sort((a, b) => (b.updatedAt ?? 0) - (a.updatedAt ?? 0))
+        .map((s) => ({ title: s.title, state: s.state, area: s.area, at: s.updatedAt ?? 0 }));
+      const verdicts = parseVerdicts(await oneshot(checkPrompt(open, sessions, now)));
+      let ticked: string[] = [];
+      file.update((v) => void (ticked = applyVerdicts(v, verdicts, Date.now())));
+      for (const id of ticked) {
+        const z = file.value.list.find((x) => x.id === id);
+        if (z) await setPromiseDone(z.source.meeting, z.source.index, true).catch(() => {});
+      }
+      file.update((v) => void (v.checked = { at: Date.now(), done: ticked.length, open: open.length - ticked.length }));
+      return ticked.length;
+    } catch (e) {
+      const msg = String((e as Error)?.message ?? e).slice(0, 200);
+      console.error("[zusagen] check:", msg);
+      file.update((v) => void (v.checked = { at: Date.now(), done: 0, open: open.length, error: msg }));
+      return 0;
+    }
+  })().finally(() => ((checking = null), (newSince = false), changed()));
+  return checking;
+}
+/** Every morning from 7 (once), and whenever new open Zusagen came in. */
+function checkDue(now = Date.now()) {
+  const last = file.value.checked?.at ?? 0;
+  const seven = new Date(now).setHours(7, 0, 0, 0);
+  return newSince || (now >= seven && last < seven);
+}
+
 /** The evening dump into the daily note of Persönlich (new file, or a new section in today's). */
 export async function saveDump(text: string, now = Date.now()): Promise<{ path: string }> {
   const clean = String(text ?? "").replace(/\r/g, "").trim().slice(0, 8000);
@@ -167,7 +208,7 @@ export async function saveDump(text: string, now = Date.now()): Promise<{ path: 
 let timer: ReturnType<typeof setInterval> | null = null;
 export function zusagenRoutes() {
   void sync(true).then(() => noticeNow());
-  timer = setInterval(() => void sync().then(() => noticeNow()), 60_000);
+  timer = setInterval(() => void sync().then(() => (noticeNow(), checkDue() && !checking && void checkDone())), 60_000);
   timer.unref?.();
   // A promise ticked in the meeting view, a summary that just came in: take it over soon.
   onPublish((ev) => {
@@ -176,8 +217,9 @@ export function zusagenRoutes() {
   route("GET", "/api/zusagen", async (req) => {
     await sync();
     const at = Number(req.query.get("at")) || Date.now();
-    return { list: listView(at), brief: await currentBrief(at), now: at };
+    return { list: listView(at), brief: await currentBrief(at), now: at, checked: file.value.checked ?? null, checking: !!checking };
   });
+  route("POST", "/api/zusagen/check", async () => ({ done: await checkDone() }));
   route("POST", "/api/zusagen/:id", async (req) => changeZusage(req.params.id, await req.body()));
   route("POST", "/api/heute/abend", async (req) => saveDump(String((await req.body())?.text ?? "")));
 }

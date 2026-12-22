@@ -459,6 +459,8 @@ function runHermes(prompt: string): Promise<string> {
 }
 let hermes = runHermes;
 export const _testHermes = (fn: typeof runHermes) => (hermes = fn);
+/** One headless Jeff run for other modules (server/zusagen: what is already done). */
+export const oneshot = (prompt: string) => hermes(prompt);
 
 export function summarize(id: string): Promise<MeetingSummary> {
   if (isTalkId(id)) return summarizeTalk(id);

@@ -370,6 +370,13 @@ session (the orchestrator) starts a T3 run (the worker) with the plugin tool `je
   `POST /api/heute/abend` writes it into Persönlich's `daily/<YYYY-MM-DD>.md` in the vault (one commit through the
   /ops writer), and a Jeff session in Persönlich sorts it under fixed rules (Zusagen never moved, only a draft to
   agree a new date; ticks only after Alex says yes). Both are dismissed per device and day.
+- Jeff checks what is done (Alex, 22 Dec: most of it was done already, no manual ticking): every morning from 7 and
+  whenever new open Zusagen come in, one headless Jeff run (`oneshot` from server/meetings, `checkPrompt`) gets the open
+  Zusagen and the sessions of the last 30 days and checks with his own tools. What is done with concrete evidence is
+  ticked by Jeff (here and in the meeting), the evidence in the log; "Stimmt nicht" on Heute opens it again, and Jeff
+  never ticks one Alex re-opened. Without evidence it stays open. `POST /api/zusagen/check` runs it now.
+- Heute is deliberately small: Jetzt (or briefing / meeting / evening), the rest of today as a few lines, Braucht dich
+  (only when something waits), Heute liefern (three), one line for what Jeff ticked, the other Zusagen folded away.
 
 ## What was left behind
 

@@ -153,6 +153,26 @@ test("a summary made again does not bring the same promise twice", () => {
   assert.match(both.list[1].log.at(-1)!.what, /doppelt/);
 });
 
+test("Jeff ticks what is done only with evidence; Alex's re-opened ones stay open", async () => {
+  const { applyVerdicts, checkPrompt, parseVerdicts } = await import("./model.ts");
+  const now = at(2026, 12, 22);
+  const { store } = importFrom(empty(), [meeting()], at(2026, 12, 21));
+  const [a, b] = store.list;
+  const p = checkPrompt(store.list.filter((z) => z.status === "offen"), [{ title: "Energieausweis-Feld", state: "done", area: "immo", at: now }], now);
+  assert.match(p, /id=z-36c18c6b-1/);
+  assert.match(p, /Nichts verschieben, nichts senden/);
+  const out = `Ich habe geprüft.\n[{"id":"${a.id}","status":"erledigt","beleg":"Commit 4f2a auf main, Session fertig."},{"id":"${b.id}","status":"erledigt"},{"id":"x","status":"erledigt","beleg":"?"}]`;
+  const v = parseVerdicts(out);
+  assert.equal(v.length, 3);
+  assert.deepEqual(applyVerdicts(store, v, now), [a.id]);
+  assert.equal(a.status, "erledigt");
+  assert.equal(a.log.at(-1)!.what, "Erledigt laut Jeff: Commit 4f2a auf main, Session fertig.");
+  assert.equal(b.status, "offen"); // no evidence, no tick
+  assert.deepEqual(parseVerdicts("kein JSON"), []);
+  setStatus(a, "offen", "alex", now);
+  assert.deepEqual(applyVerdicts(store, v, now), []);
+});
+
 test("card and notice windows", () => {
   const start = at(2026, 12, 21, 9);
   assert.equal(cardTime(start, start - 11 * 60_000), false);

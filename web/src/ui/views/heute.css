@@ -638,3 +638,110 @@
   color: var(--red);
   font-variant-numeric: tabular-nums;
 }
+
+/* Calmer (Alex, 22 Dec): centred, no hour grid, no effort chips, the rest folded away */
+.rd .hz-body {
+  max-width: 1080px;
+  margin: 0 auto;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+}
+.rd .hz-h {
+  width: 100%;
+  max-width: 1136px;
+  margin: 0 auto;
+}
+.rd .hz-quiet {
+  margin: 0;
+  padding: 2px;
+  font-size: 13px;
+  color: var(--ink3);
+}
+.rd .hz-day {
+  display: flex;
+  flex-direction: column;
+}
+.rd .hz-day-r {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 36px;
+  padding: 0 2px;
+  border-top: 1px solid var(--hair);
+  font-size: 13.5px;
+}
+.rd .hz-day-r:first-child {
+  border-top: 0;
+}
+.rd .hz-day-t {
+  flex: none;
+  width: 46px;
+  font: 400 12px/1 var(--f-mono);
+  color: var(--ink3);
+  font-variant-numeric: tabular-nums;
+}
+.rd .hz-day-r.now .hz-day-t {
+  color: var(--red);
+}
+.rd .hz-day-dot {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 2px;
+}
+.rd .hz-day-n {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.rd .hz-day-m {
+  flex: none;
+  font-size: 12px;
+  color: var(--ink3);
+}
+.rd .hz-day-r.offer .hz-day-n {
+  color: var(--ink2);
+}
+.rd .hz-jeff-l {
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.rd .hz-jeff-l li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0 12px;
+  font-size: 13px;
+}
+.rd .hz-jeff-t {
+  font-weight: 500;
+}
+.rd .hz-jeff-b {
+  grid-column: 1;
+  font-size: 12px;
+  color: var(--ink3);
+}
+.rd .hz-jeff-l .hz-undo {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  align-self: center;
+  font-size: 12.5px;
+}
+.rd .hz-rest {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.rd .hz-rest > .hz-undo {
+  align-self: flex-start;
+  font-size: 13px;
+  color: var(--ink3);
+  text-decoration: none;
+}
+.rd .hz-rest > .hz-undo:hover {
+  color: var(--ink);
+}
