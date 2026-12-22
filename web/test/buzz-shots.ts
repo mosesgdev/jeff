@@ -124,6 +124,18 @@ for (const dark of [false, true]) {
   await shot(`gespeichert-rueckgaengig-${t}`, { w: 1440, dark, act: async (p) => (await gesp(p), await p.getByRole("tab", { name: /Erledigt/ }).click(), await p.getByRole("button", { name: "Alle löschen" }).click(), void (await p.locator(".bz-sv-undo").waitFor())) });
   await shot(`gespeichert-leer-${t}`, { w: 1440, dark, state: "nosaved", act: async (p) => (await p.getByRole("button", { name: /^Gespeichert/ }).click(), void (await p.locator(".bz-act-e").waitFor())) });
   await shot(`merken-ungelesen-${t}`, { w: 1440, dark, act: async (p) => { const m = p.locator(".bz-read .bz-msg").filter({ hasText: "Kann man das alte Formular" }).first(); await m.hover(); await m.getByRole("button", { name: "Mehr", exact: true }).click(); } });
+  const chipsDraft = async (p: Page) => {
+    const box = p.locator(".bz-read > .mo-comp textarea");
+    await box.click();
+    for (const [typed, tab] of [["@Tom", true], ["kannst du mit @.Rh", true], ["und @Le", true], ["**bis Freitag** auf `export.ts` schauen? Infos: https://www.example-handbuch.de/kapitel/export ", false]] as const) {
+      await box.pressSequentially(typed);
+      if (tab) await box.press("Tab");
+    }
+    await p.waitForTimeout(900);
+  };
+  for (const w of [1440, 1100]) await shot(`composer-chips-${t}-${w}`, { w, dark, act: chipsDraft });
+  await shot(`composer-hinzufuegen-${t}`, { w: 1440, dark, act: async (p) => (await chipsDraft(p), void (await p.getByRole("switch", { name: "Beim Senden hinzufügen" }).click())) });
+  await shot(`composer-erwaehnen-still-${t}`, { w: 1440, dark, act: async (p) => (await p.locator(".bz-read > .mo-comp textarea").click(), void (await p.locator(".bz-read > .mo-comp textarea").pressSequentially("Info an @.R"))) });
   for (const w of [1440, 1100]) await shot(`formatieren-${t}-${w}`, { w, dark, act: async (p) => { await p.getByRole("button", { name: "Formatierung" }).click(); await p.locator(".bz-read > .mo-comp textarea").fill("Bitte bis **Freitag** prüfen:\n- Angebot\n- Plan"); } });
   for (const w of [1440, 1100]) await shot(`canvas-${t}-${w}`, { w, dark, act: async (p) => (await p.getByRole("button", { name: "Canvas ansehen" }).click(), void (await p.locator(".bz-cnv h1").waitFor())) });
   for (const w of [1440, 1100]) await shot(`kanalkopf-${t}-${w}`, { w, dark, act: async (p) => (await p.locator(".bz-mem").click(), void (await p.locator(".bz-mems").waitFor())) });

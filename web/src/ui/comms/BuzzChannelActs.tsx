@@ -128,7 +128,16 @@ export function NewMessageDialog({ c, chans, me, to: initial = [], onClose, onOp
   const [q, setQ] = useState("");
   const [to, setTo] = useState<BuzzDirPerson[]>(initial);
   const [found, setFound] = useState<BuzzDirPerson[]>([]);
-  const [text, setText] = useState("");
+  // Buzz NewMessage: a draft per set of recipients, kept on this device; the same people bring it back.
+  const draftKey = to.length ? `jeff.buzz.dmdraft:${c}:${to.map((p) => p.pubkey).sort().join(",")}` : null;
+  const stored = (k: string | null) => (k ? (localStorage.getItem(k) ?? "") : "");
+  const [text, setTextState] = useState(() => stored(draftKey));
+  const [shown, setShown] = useState(draftKey);
+  if (shown !== draftKey) (setShown(draftKey), setTextState(stored(draftKey)));
+  const setText = (v: string) => {
+    setTextState(v);
+    if (draftKey) v.trim() ? localStorage.setItem(draftKey, v) : localStorage.removeItem(draftKey);
+  };
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   useEffect(() => {
@@ -152,6 +161,7 @@ export function NewMessageDialog({ c, chans, me, to: initial = [], onClose, onOp
     try {
       const id = existing?.id ?? (await buzzOpenDm(c, to.map((p) => p.pubkey))).id;
       await buzzSend(c, id, text);
+      if (draftKey) localStorage.removeItem(draftKey);
       onClose();
       onOpen(id);
     } catch (e) {

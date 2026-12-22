@@ -64,24 +64,26 @@ export function BuzzMedia({ url, label }: { url: string; label: string }) {
 // Only people named in the message's p tags become chips, and only where the text says "@" + their name:
 // names are resolved from the tags, never guessed from the text. A mention of Alex is highlighted.
 const MENTION = "https://mention.invalid/";
+const NO_KEYS: readonly string[] = [];
 const Who = createContext<{ people: Record<string, BuzzPerson>; me: string | null }>({ people: {}, me: null });
 const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 /** "@Name" → a mention link for each p-tagged person whose name the text spells out. Code spans stay as they are. */
-export function markMentions(t: string, mentions: readonly string[], people: Record<string, BuzzPerson>): string {
+export function markMentions(t: string, mentions: readonly string[], people: Record<string, BuzzPerson>, quiet: readonly string[] = []): string {
   const named = [...new Set(mentions)].map((pk) => ({ pk, name: people[pk]?.name?.trim() })).filter((x): x is { pk: string; name: string } => !!x.name).sort((a, b) => b.name.length - a.name.length);
   if (!named.length) return t;
   return t
     .split(/(```[\s\S]*?```|`[^`\n]*`)/)
-    .map((part, i) => (i % 2 ? part : named.reduce((acc, { pk, name }) => acc.replace(new RegExp(`(^|[^\\p{L}\\p{N}_\\]\\[])@${esc(name)}(?![\\p{L}\\p{N}_])`, "gu"), (_, pre) => `${pre}[${name.replace(/[\[\]]/g, "")}](${MENTION}${pk})`), part)))
+    .map((part, i) => (i % 2 ? part : named.reduce((acc, { pk, name }) => acc.replace(new RegExp(`(^|[^\\p{L}\\p{N}_\\]\\[])@${esc(name)}(?![\\p{L}\\p{N}_])`, "gu"), (_, pre) => `${pre}[${name.replace(/[\[\]]/g, "")}](${MENTION}${pk}${quiet.includes(pk) ? "?quiet" : ""})`), part)))
     .join("");
 }
 
-function Mention({ pk, children }: { pk: string; children: ReactNode }) {
+/** A mention chip; `quiet`: named without being notified (Buzz "@.", dashed). */
+function Mention({ pk, quiet, children }: { pk: string; quiet?: boolean; children: ReactNode }) {
   const { people, me } = useContext(Who);
   const p = people[pk];
   return (
-    <span className={cx("bz-at", pk === me && "me", p?.bot && "bot")} data-tip={p?.name}>
+    <span className={cx("bz-at", pk === me && !quiet && "me", p?.bot && "bot", quiet && "quiet")} data-tip={quiet ? `${p?.name ?? ""} · nicht benachrichtigt` : p?.name}>
       <BuzzFace name={p?.name ?? text(children)} picture={p?.picture} bot={p?.bot} size={20} />
       {p?.name ?? children}
     </span>
@@ -160,7 +162,7 @@ function ChannelRef({ id, children }: { id: string; children: ReactNode }) {
 const MD: Components = withPlain({
   img: ({ src, alt }) => (typeof src === "string" ? <BuzzMedia url={src} label={alt ?? ""} /> : null),
   a: ({ href, children }) => {
-    if (href?.startsWith(MENTION)) return <Mention pk={href.slice(MENTION.length)}>{children}</Mention>;
+    if (href?.startsWith(MENTION)) return <Mention pk={href.slice(MENTION.length).replace(/\?quiet$/, "")} quiet={href.endsWith("?quiet")}>{children}</Mention>;
     if (href?.startsWith(EMOJI)) return <CustomEmojiImg code={href.slice(EMOJI.length)} />;
     const to = href ? messageLink(href) : null;
     if (to && href) return <MessageRef to={to} href={href}>{children}</MessageRef>;
@@ -175,11 +177,11 @@ const MD: Components = withPlain({
   },
 });
 
-export const BuzzMd = memo(function BuzzMd({ text: t, mentions = [], people = {}, me = null, glyphs = NO_GLYPHS }: { text: string; mentions?: readonly string[]; people?: Record<string, BuzzPerson>; me?: string | null; glyphs?: Record<string, string> }) {
+export const BuzzMd = memo(function BuzzMd({ text: t, mentions = [], quiet = NO_KEYS, people = {}, me = null, glyphs = NO_GLYPHS }: { text: string; mentions?: readonly string[]; /** named without notifying (["mention", pk]) */ quiet?: readonly string[]; people?: Record<string, BuzzPerson>; me?: string | null; glyphs?: Record<string, string> }) {
   return (
     <Who.Provider value={{ people, me }}>
       <Glyphs.Provider value={glyphs}>
-        <Markdown text={markEmoji(markChannels(markMentions(t, mentions, people)), glyphs)} components={MD} />
+        <Markdown text={markEmoji(markChannels(markMentions(t, [...mentions, ...quiet], people, quiet)), glyphs)} components={MD} />
       </Glyphs.Provider>
     </Who.Provider>
   );

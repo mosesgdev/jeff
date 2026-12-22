@@ -6,7 +6,7 @@ import { get, post } from "./api.ts";
 import { onLive, type LiveEvent } from "./live.ts";
 
 export type BuzzMsg = {
-  id: string; ch: string; pubkey: string; at: number; text: string; root: string | null; mentions: string[];
+  id: string; ch: string; pubkey: string; at: number; text: string; root: string | null; mentions: string[]; refs?: string[];
   edited?: number; deleted?: boolean; from: string; picture?: string; bot: boolean; mine: boolean; jeff?: boolean;
   reactions: Record<string, string[]>; replies?: number;
   /** 40002 an agent's envelope, 40008 a diff (raw patch in text) */ kind?: 40002 | 40008;
@@ -41,7 +41,9 @@ export const buzzChannel = (c: string, ch: string, limit = 80) => get<{ channel:
 export const buzzThread = (c: string, root: string) => get<{ channel: BuzzChannel; messages: BuzzMsg[] }>(`/api/buzz/${encodeURIComponent(c)}/thread/${encodeURIComponent(root)}`);
 /** A file in the relay's Blossom store, ready to go into a message (server/buzz/index.ts BuzzFile). */
 export type BuzzFile = { url: string; type: string; size: number; sha256: string; name: string; dim?: string; blurhash?: string };
-export const buzzSend = (c: string, channel: string, text: string, root?: string, files?: BuzzFile[], broadcast?: boolean) => post<BuzzMsg>(`/api/buzz/${encodeURIComponent(c)}/send`, { channel, text, root, files, ...(broadcast ? { broadcast: true } : {}) });
+/** `who`: people picked in the composer (notified), named with "@." (not notified), and outside the channel to add first. */
+export const buzzSend = (c: string, channel: string, text: string, root?: string, files?: BuzzFile[], broadcast?: boolean, who?: { mentions?: string[]; quiet?: string[]; add?: string[] }) =>
+  post<BuzzMsg>(`/api/buzz/${encodeURIComponent(c)}/send`, { channel, text, root, files, ...(broadcast ? { broadcast: true } : {}), ...(who?.mentions?.length ? { mentions: who.mentions } : {}), ...(who?.quiet?.length ? { quiet: who.quiet } : {}), ...(who?.add?.length ? { add: who.add } : {}) });
 /** Uploads a file to the relay as Alex; it goes into the next message (buzzSend's files). `onSent` fires once
  *  Jeff has all the bytes: from then on the server checks the codecs, converts video/audio Buzz does not take,
  *  and hands it on to Buzz. XHR rather than fetch, because only XHR reports the end of the request body. */

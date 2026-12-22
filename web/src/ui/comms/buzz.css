@@ -919,6 +919,136 @@
   background: var(--blue);
   color: #fff;
 }
+/* named without being notified (Buzz "@."): the chip's outline dashed, no fill */
+.rd .bz-at.quiet {
+  background: none;
+  box-shadow: inset 0 0 0 1px transparent;
+  outline: 1px dashed var(--ink3);
+  outline-offset: -1px;
+}
+
+/* The draft in the composer (BuzzDraft.tsx): a mention is the chip's fill drawn around its own text (a spread
+   shadow, no padding, so no glyph moves); dashed when the person is not notified ("@.", outside the place).
+   Markdown marks read quieter, bold is a faint stroke, code a tint, a link blue. */
+.rd .bz-cm {
+  border-radius: 6px;
+  background: rgb(0 0 0 / 10%);
+  box-shadow: 0 0 0 2px rgb(0 0 0 / 10%);
+  font-weight: inherit;
+}
+.rd.dark .bz-cm {
+  background: rgb(255 255 255 / 16%);
+  box-shadow: 0 0 0 2px rgb(255 255 255 / 16%);
+}
+.rd .bz-cm.bot {
+  border-radius: 4px;
+}
+.rd .bz-cm:is(.quiet, .out) {
+  background: none;
+  box-shadow: none;
+  outline: 1px dashed var(--ink3);
+  outline-offset: 0;
+  color: var(--ink2);
+}
+.rd .bz-dm-k {
+  color: var(--ink3);
+}
+.rd .bz-dm.b,
+.rd .bz-dl.h {
+  -webkit-text-stroke: 0.4px currentColor;
+}
+.rd .bz-dm.s {
+  text-decoration: line-through;
+}
+.rd .bz-dm.i {
+  color: var(--ink90);
+}
+.rd .bz-dm.c {
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--ink) 8%, transparent);
+}
+.rd .bz-dm.url {
+  color: var(--blue);
+}
+.rd .bz-dl.q {
+  color: var(--ink2);
+}
+/* People named who are not in this place (Buzz OutsideMentions): one row each above the field. */
+.rd .bz-outs {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0 0 6px;
+  padding: 6px 10px;
+  border-radius: 14px;
+  background: var(--field);
+  font-size: 13px;
+  color: var(--ink2);
+}
+.rd .bz-out {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 28px;
+}
+.rd .bz-out > svg {
+  flex: none;
+  color: var(--ink3);
+}
+.rd .bz-out.on > svg {
+  color: var(--blue);
+}
+.rd .bz-out-t {
+  flex: 1;
+  min-width: 0;
+  text-wrap: pretty;
+}
+.rd .bz-out-t strong {
+  font-weight: 600;
+  color: var(--ink);
+}
+.rd .bz-out-w {
+  color: var(--ink3);
+}
+.rd .bz-out-sw {
+  flex: none;
+  width: auto;
+  gap: 8px;
+  font-size: 12px;
+  white-space: nowrap;
+}
+/* The draft's page cards (Buzz ComposerLinkPreviews), each with × for "no card". */
+.rd .bz-dcards {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0 0 6px;
+}
+.rd .bz-dcard {
+  position: relative;
+  display: inline-flex;
+}
+.rd .bz-dcard:not(:has(.bz-card-l)) {
+  display: none;
+}
+.rd .bz-dcard-x {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  width: 20px;
+  height: 20px;
+  display: grid;
+  place-items: center;
+  border-radius: var(--r-full);
+  background: var(--raise);
+  box-shadow: var(--float-shadow);
+  color: var(--ink2);
+}
+.rd .bz-dcard-x::before {
+  content: "";
+  position: absolute;
+  inset: -10px;
+}
 
 /* links: a small mark before, long raw addresses cut in the middle (the cut part stays in the text for copying) */
 .rd .bz-a {
@@ -1143,6 +1273,9 @@
   background: var(--raise);
   border-radius: 25px;
   box-shadow: 0 0 0 1px color-mix(in srgb, var(--ink) 13%, transparent), 0 1px 2px rgba(0, 0, 0, 0.05);
+  font-size: 14px;
+}
+.rd .rd-stage .mo-page.bz .rd-pill textarea {
   font-size: 14px;
 }
 .rd .rd-stage .mo-page.bz .rd-pill:is(:focus-within, .is-f) {

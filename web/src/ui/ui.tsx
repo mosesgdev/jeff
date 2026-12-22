@@ -537,6 +537,7 @@ export function Composer({
   onUntoken,
   onEscape,
   quoteImages,
+  mirror,
 }: {
   placeholder: string;
   value: string;
@@ -586,6 +587,9 @@ export function Composer({
   onUntoken?: () => void;
   /** Esc in the field (after the slash menu and dictation had theirs): close without losing the text. */
   onEscape?: () => void;
+  /** The text drawn behind the (then transparent) field, the same characters styled (Buzz's chips and Markdown
+   *  while typing). Every glyph must keep its width: only colours, backgrounds, strokes and lines. */
+  mirror?: ReactNode;
 }) {
   const inline = variant === "inline";
   const ref = useRef<HTMLTextAreaElement & HTMLInputElement>(null);
@@ -727,6 +731,23 @@ export function Composer({
         }
       : undefined,
   };
+  // The mirror sits exactly over the field: its box, padding and type copied, its scroll kept in step.
+  const mirRef = useRef<HTMLDivElement>(null);
+  const hasMirror = mirror !== undefined && multiline;
+  useLayoutEffect(() => {
+    const t = ref.current, m = mirRef.current;
+    if (!hasMirror || !t || !m) return;
+    const sync = () => {
+      const cs = getComputedStyle(t);
+      Object.assign(m.style, { top: t.offsetTop + "px", left: t.offsetLeft + "px", width: t.offsetWidth + "px", height: t.offsetHeight + "px", padding: cs.padding, font: cs.font, lineHeight: cs.lineHeight, letterSpacing: cs.letterSpacing, wordSpacing: cs.wordSpacing, tabSize: cs.tabSize });
+      m.scrollTop = t.scrollTop;
+    };
+    sync();
+    const ro = new ResizeObserver(sync);
+    ro.observe(t);
+    t.addEventListener("scroll", sync);
+    return () => (ro.disconnect(), t.removeEventListener("scroll", sync));
+  });
   const empty = !value.trim() && !canSend && !quotes.length;
   const stopping = !!stop && empty;
   const stacked = !inline && !!(lead || tool || stack);
@@ -773,7 +794,16 @@ export function Composer({
       <RecTime t0={dict.rec.t0} />
     </span>
   ) : multiline ? (
-    <textarea rows={1} {...common} />
+    mirror !== undefined ? (
+      <>
+        <textarea rows={1} {...common} className="rd-mirrored" />
+        <div className="rd-mirror" aria-hidden="true" ref={mirRef}>
+          {mirror}
+        </div>
+      </>
+    ) : (
+      <textarea rows={1} {...common} />
+    )
   ) : (
     <input {...common} />
   );
@@ -829,7 +859,7 @@ export function Composer({
       {above}
       {slashOpen && <SlashMenu id={`${cid}-slash`} rows={slashRows} sel={slashSel} onHover={setSlashAt} onPick={pickSlash} />}
       {clip && clipOpen && <ClipPicker api={clip} canFiles={!!onFiles} onClose={() => (setClipOpen(false), ref.current?.focus())} onText={insert} onFiles={takeFiles} />}
-      <div className={cx("rd-pill", lift && "lift", dict.rec && "rec", stacked && "stack", inline && "inline", pillClass)}>
+      <div className={cx("rd-pill", lift && "lift", dict.rec && "rec", stacked && "stack", inline && "inline", hasMirror && "mirrored", pillClass)}>
         {quotes.some((q) => q.chip) && (
           <div className="rd-qchips" aria-label="Übernommen in die nächste Nachricht">
             {quotes.filter((q) => q.chip).map((q) => (

@@ -825,6 +825,11 @@ switch to Buzz Desktop. Jeff's colours and tokens, never Buzz's lime.
   blue, Behalten purple), sections with a 13/600 heading and count, rows with a 32px done/restore button, a 32px face,
   three lines of text, the note quiet below, and at the right the label chip, the due chip (alarm icon when undated,
   the time when set, red tint when due) and •••. Deleting hides at once and offers „Rückgängig“ for 15 s.
+- **Composer as in Buzz**: the field stays plain text (what goes out is the Markdown Alex sees); a mirror behind
+  the transparent text draws the same characters: a mention as a chip (the fill drawn as a 2px spread, no padding,
+  so no glyph moves; dashed outline when not notified: „@.“ or outside the place), Markdown marks in --ink3, bold as
+  a 0.4px stroke, code on an 8% tint, links blue. People outside the place get a row above the field on --field
+  (radius 14) with „Beim Senden hinzufügen“; the draft's page cards sit above it with a round × at the corner.
 - **Canvas as in Buzz**: a document icon in the channel header, only when the channel has a saved Canvas. It opens
   in the side pane (the thread's place): title „Canvas in #name“, the Markdown at reading size (h1 20, h2 16, tables
   with hairlines, quotes with a 2px bar), a quiet line „Zuletzt gespeichert von …“. Reading only; a thread takes the

@@ -138,6 +138,8 @@ export function linksOf(text: string): string[] {
   const out: string[] = [];
   for (const m of text.matchAll(/\]\(<?(https?:\/\/[^\s)>]+)>?\)|(https?:\/\/[^\s<>()\]]+[^\s<>()\].,;:!?'"])/g)) {
     const u = m[1] ?? m[2];
+    // "<url>" asks for no card (Buzz link-forms angleLinkEdit, the composer's ×).
+    if (m[2] && text[m.index! - 1] === "<" && text[m.index! + m[0].length] === ">") continue;
     if (u && !out.includes(u)) out.push(u);
   }
   return out;
@@ -151,7 +153,7 @@ const load = (u: string) => {
   return p;
 };
 
-function Card({ href }: { href: string }) {
+export function Card({ href }: { href: string }) {
   const [p, setP] = useState<Preview | null | undefined>(undefined);
   useEffect(() => {
     let live = true;
