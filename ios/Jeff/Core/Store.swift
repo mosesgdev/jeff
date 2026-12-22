@@ -44,6 +44,9 @@ final class Store {
   var commands: [String: [SlashCommand]] = [:]
   var meetings: [String: [MeetingRow]] = [:]
   var docs: [String: [VaultDoc]] = [:]
+  /// The Bereich's facts ("Gemerkt") and each project's page ("Projektkontext"), keyed like `docs`.
+  var facts: [String: [Fact]] = [:]
+  var pages: [String: ProjectPage] = [:]
   private var liveTask: Task<Void, Never>?
 
   func area(_ id: String?) -> Area? { config?.areas.first { $0.id == id } }
@@ -143,13 +146,29 @@ final class Store {
     async let p: Void = loadProjects(area)
     async let m: Void = loadMeetings(area)
     async let d: Void = loadDocs(area, nil)
-    _ = await (p, m, d)
+    async let f: Void = loadFacts(area)
+    _ = await (p, m, d, f)
+  }
+
+  func loadFacts(_ area: String) async {
+    struct L: Decodable { let facts: [Fact] }
+    if let l = try? await API.get("/api/facts?area=\(API.q(area))", as: L.self) { facts[area] = l.facts }
+  }
+
+  /// A project's page (Ziel, Stand, Regeln, its facts).
+  func loadPage(_ area: String, _ project: String) async {
+    if let p = try? await API.get("/api/projects/page?area=\(API.q(area))&id=\(API.q(project))", as: ProjectPage.self) { pages[Self.docKey(area, project)] = p }
   }
 
   /// What is already loaded, again (reconnect, back in front, a live change).
   private func reloadBereiche() async {
     for a in projects.keys { await loadProjects(a) }
     for a in meetings.keys { await loadMeetings(a) }
+    for a in facts.keys { await loadFacts(a) }
+    for k in pages.keys {
+      let parts = k.split(separator: "|", maxSplits: 1, omittingEmptySubsequences: false).map(String.init)
+      if parts.count > 1 { await loadPage(parts[0], parts[1]) }
+    }
     for k in docs.keys {
       let parts = k.split(separator: "|", maxSplits: 1, omittingEmptySubsequences: false).map(String.init)
       await loadDocs(parts[0], parts.count > 1 && !parts[1].isEmpty ? parts[1] : nil)

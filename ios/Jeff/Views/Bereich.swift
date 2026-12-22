@@ -1,12 +1,10 @@
-// A Bereich on the phone, like the web's (web/src/ui/views/Bereich.tsx). Its dashboard (Alex, 19 Dec): a line with
-// the state, "Braucht dich", "Läuft" (last step, Unter-Sessions), the projects as tiles, Meetings, "Zuletzt fertig".
-// A tap on a tile narrows to the project. Earlier, the project list:
-// "Braucht dich" on top, then the projects
-// (folded, a count, a blue dot only when something waits for Alex) with their sessions as child rows (only sessions:
-// meetings sit in their own "Meetings" section below, the phone's place for the web's context column, a series as
-// one row), "Ohne Projekt" for the rest, closed ones folded at the bottom as "Abgeschlossen (N)". A tap on a project narrows
-// this same view to it (its sessions, meetings, documents); "‹ Bereich" widens it again. Long press: abschließen /
-// wieder öffnen, with Rückgängig. At most five rows per section, then "Alle anzeigen".
+// A Bereich on the phone, like the web's (web/src/ui/views/Bereich.tsx, lib/bereichModel.ts; Alex, 22 Dec): every
+// session exactly once. "Braucht dich" on top, then the projects with open work (icon, name, one line of the Ziel, its
+// state; under it its running and newly answered sessions), the others folded ("N weitere Projekte ohne offene
+// Arbeit", "Abgeschlossen (N)"), "Ohne Projekt", then the web's right column: coming Meetings, "Zuletzt fertig",
+// "Gemerkt im Bereich". A tap on a project narrows this view to it: Braucht dich, Läuft, Fertig, Meetings, then its
+// Projektkontext (Ziel, Stand, Regeln, the page, Gemerkt) and documents; "‹" widens it again. Long press: abschließen /
+// wieder öffnen, with Rückgängig. At most five rows per list, then "Alle anzeigen".
 import QuickLook
 import SwiftUI
 
@@ -20,10 +18,9 @@ struct BereichView: View {
 
   @State private var filter: String?
   @State private var error: String?
-  @State private var showDone = false
   @State private var showArchived = false
   @State private var closedOpen = false
-  @State private var fold: [String: Bool] = [:]
+  @State private var quietOpen = false
   /// Sections and groups that show everything ("Alle anzeigen").
   @State private var all: Set<String> = []
   @State private var adding = false
@@ -64,9 +61,6 @@ struct BereichView: View {
   private func newest(_ ss: [Session]) -> [Session] { ss.map { ($0, lastOf($0)) }.sorted { $0.1 > $1.1 }.map(\.0) }
   private var mine: [Session] { store.sessions.filter { $0.area == areaId && !nested($0) && inScope($0) } }
   private var live: [Session] { mine.filter { $0.archived != true } }
-  private var need: [Session] { order.arrange("need", newest(live.filter(\.needsYou)), hold: hold, id: \.id) }
-  private var run: [Session] { order.arrange("run", newest(live.filter { !$0.needsYou && !$0.finished }), hold: hold, id: \.id) }
-  private var done: [Session] { newest(live.filter(\.finished)) }
   private var archived: [Session] { mine.filter { $0.archived == true }.sorted { HomeStatus.activeOf($0) > HomeStatus.activeOf($1) } }
   private var meetings: [MeetingRow] { store.meetings[areaId] ?? [] }
   /// Coming ones first (soonest on top), then the past (newest on top).
@@ -92,48 +86,6 @@ struct BereichView: View {
   /// Projects only where the Bereich has a vault folder or projects; else the plain list of what runs.
   private var hasProjects: Bool { pj?.vault != nil || !projects.isEmpty }
 
-  // MARK: Groups
-
-  struct PGroup: Identifiable {
-    let id: String?
-    let name: String
-    let sessions: [Session]
-    let waits: Bool
-    /// Its sessions that wait for Alex (they show up top, but count here too).
-    var waiting = 0
-    let last: Double
-    var closed: Date? = nil
-    var key: String { id ?? "-" }
-    var count: Int { waiting + sessions.count }
-  }
-
-  private func group(_ id: String?, name: String, updated: Double = 0, closed: Date? = nil) -> PGroup {
-    let ss = run.filter { projOf($0) == id }
-    let waiting = need.filter { projOf($0) == id }.count
-    // With sessions: their newest activity (a child's counts), never the folder's date; else the folder's date.
-    let last = ss.isEmpty ? updated : (ss.map(lastOf).max() ?? 0)
-    return PGroup(id: id, name: name, sessions: ss, waits: waiting > 0, waiting: waiting, last: last, closed: closed)
-  }
-
-  /// Open projects with sessions by their newest activity ("Ohne Projekt" among them), then those without a session
-  /// (most recently changed first); and the closed ones, most recently closed first.
-  private var groups: (open: [PGroup], closed: [PGroup]) {
-    var open = projects.filter { $0.closed == nil }.map { group($0.id, name: $0.name, updated: $0.updated) }
-    let rest = group(nil, name: "Ohne Projekt")
-    if !rest.sessions.isEmpty || rest.waiting > 0 || open.isEmpty { open.append(rest) }
-    open.sort { a, b in a.sessions.isEmpty != b.sessions.isEmpty ? !a.sessions.isEmpty : a.last > b.last }
-    open = order.arrange("projects", open, hold: hold, id: \.key)
-    let closed = projects.filter { $0.closed != nil }.sorted { ($0.closed ?? 0) > ($1.closed ?? 0) }
-      .map { group($0.id, name: $0.name, updated: $0.updated, closed: $0.closedDate) }
-    return (open, closed)
-  }
-
-  private func isOpen(_ g: PGroup, only: Bool) -> Bool { fold[g.key] ?? (g.closed == nil && only) }
-  private func toggle(_ key: String, _ now: Bool) {
-    withAnimation(.snappy(duration: 0.22)) { fold[key] = !now }
-    if let d = try? JSONEncoder().encode(fold) { UserDefaults.standard.set(d, forKey: "jeff.fold.\(areaId)") }
-  }
-
   // MARK: Body
 
   var body: some View {
@@ -149,17 +101,21 @@ struct BereichView: View {
     .task(id: areaId) { await store.loadBereich(areaId) }
     .onDisappear { hold = true }
     .onChange(of: phase) { if phase == .background { hold = false } }
-    .task(id: filter) { if let filter { await store.loadDocs(areaId, filter) } }
+    .task(id: filter) {
+      if let filter {
+        async let d: Void = store.loadDocs(areaId, filter)
+        async let p: Void = store.loadPage(areaId, filter)
+        _ = await (d, p)
+      }
+    }
     .onAppear {
-      if let d = UserDefaults.standard.data(forKey: "jeff.fold.\(areaId)"), let f = try? JSONDecoder().decode([String: Bool].self, from: d) { fold = f }
       if embedded, filter == nil { filter = nav.project }
       #if DEBUG
       if UserDefaults.standard.bool(forKey: "JeffOpenClosed") { closedOpen = true }
       #endif
     }
     .onChange(of: areaId) {
-      filter = nil; all = []; hold = false
-      fold = (UserDefaults.standard.data(forKey: "jeff.fold.\(areaId)")).flatMap { try? JSONDecoder().decode([String: Bool].self, from: $0) } ?? [:]
+      filter = nil; all = []; hold = false; quietOpen = false
     }
     .onChange(of: filter) { if embedded { nav.project = filter } }
     .alert(newFor == nil ? "Neues Projekt" : "Neues Projekt für die Session", isPresented: $adding) {
@@ -174,7 +130,7 @@ struct BereichView: View {
   private func reload() async {
     await store.refresh()
     await store.loadBereich(areaId)
-    if let filter { await store.loadDocs(areaId, filter) }
+    if let filter { await store.loadDocs(areaId, filter); await store.loadPage(areaId, filter) }
   }
 
   private var list: some View {
@@ -188,15 +144,11 @@ struct BereichView: View {
           }
           .padding(.bottom, 8)
         }
-        if filter == nil { Text(dashLine).font(T.meta).foregroundStyle(T.ink2).padding(.leading, T.inset) }
-        needSection
-        if filter != nil {
-          projectBody
-          if !done.isEmpty {
-            FoldTitle(text: "\(done.count) fertig", open: $showDone)
-            if showDone { ForEach(done.prefix(60)) { s in sessionLink(s, tag: false) } }
-          }
-        } else { dashboard }
+        let m = model
+        if let filter { projectBody(m, filter) } else {
+          Text(Self.headLine(m.counts)).font(T.meta).foregroundStyle(T.ink2).padding(.leading, T.inset)
+          dashboard(m)
+        }
         if !archived.isEmpty {
           FoldTitle(text: "\(archived.count) archiviert", open: $showArchived)
           if showArchived { ForEach(archived.prefix(60)) { s in sessionLink(s, tag: filter == nil) } }
@@ -213,81 +165,125 @@ struct BereichView: View {
     .scrollDismissesKeyboard(.interactively)
   }
 
+  // MARK: Model (Alex, 22 Dec; the web's lib/bereichModel.ts, DESIGN.md "Bereichsansicht")
+  //   Braucht dich   what waits for Alex
+  //   Projekte       projects with open work: their running and newly answered sessions; a waiting one only counts
+  //                  there ("1 wartet"), it already stands under Braucht dich
+  //   Ohne Projekt   the same for sessions without a project
+  //   Zuletzt fertig opened answers, closed and idle sessions
+  // Every session once; the head line is the sum of the rows below (running children included).
+
+  struct BCount { var need = 0, run = 0, neu = 0 }
+  struct BRow: Identifiable {
+    let s: Session
+    let kind: HomeKind
+    /// Running children, shown under it.
+    let kids: [Session]
+    var id: String { s.id }
+  }
+  struct BProj: Identifiable {
+    let p: Project
+    var rows: [BRow] = []
+    var c = BCount()
+    var last: Double = 0
+    var id: String { p.id }
+  }
+  struct BModel {
+    var need: [Session] = []
+    var open: [BProj] = []
+    var quiet: [Project] = []
+    var closed: [Project] = []
+    var loose: [BRow] = []
+    var fertig: [Session] = []
+    var counts = BCount()
+  }
+
+  private func kindOf(_ s: Session) -> HomeKind { HomeStatus.kind(s, kids: kids(s.id), now: store.clock) }
+
+  private var model: BModel {
+    var m = BModel()
+    var groups: [String: BProj] = [:]
+    func add(_ c: inout BCount, _ k: HomeKind) {
+      switch k { case .need: c.need += 1; case .run: c.run += 1; case .neu: c.neu += 1; default: break }
+    }
+    for s in live {
+      let k = kindOf(s)
+      let pid = projOf(s)
+      let p = pid.flatMap { id in projects.first { $0.id == id } } ?? pid.map { Project(id: $0, area: areaId, name: $0, path: "", updated: 0) }
+      var g = p.map { groups[$0.id] ?? BProj(p: $0) }
+      if case .need = k {
+        m.need.append(s); m.counts.need += 1
+        if var x = g { x.c.need += 1; x.last = max(x.last, lastOf(s)); groups[x.p.id] = x }
+        continue
+      }
+      if k == .run || k == .neu {
+        let shown = kids(s.id).filter { HomeStatus.own($0, now: store.clock) == .run }
+        let row = BRow(s: s, kind: k, kids: shown)
+        for x in [k] + shown.map({ HomeStatus.own($0, now: store.clock) }) {
+          add(&m.counts, x)
+          if g != nil { add(&g!.c, x) }
+        }
+        if var x = g { x.rows.append(row); x.last = max(x.last, lastOf(s)); groups[x.p.id] = x } else { m.loose.append(row) }
+        continue
+      }
+      if s.state == .replied || s.state == .done || s.state == .idle { m.fertig.append(s) }
+    }
+    // Inside a project: running before new answers, newest first.
+    let byRow: (BRow, BRow) -> Bool = { a, b in (a.kind == .run) != (b.kind == .run) ? a.kind == .run : lastOf(a.s) > lastOf(b.s) }
+    for k in groups.keys { groups[k]!.rows.sort(by: byRow) }
+    m.loose.sort(by: byRow)
+    m.need = order.arrange("need", newest(m.need), hold: hold, id: \.id)
+    let open = groups.values.sorted { a, b in
+      if (a.c.need > 0) != (b.c.need > 0) { return a.c.need > 0 }
+      if (a.c.run > 0) != (b.c.run > 0) { return a.c.run > 0 }
+      return a.last > b.last
+    }
+    m.open = order.arrange("projects", open, hold: hold, id: \.id)
+    let busy = Set(m.open.map(\.id))
+    m.quiet = projects.filter { $0.closed == nil && !busy.contains($0.id) }.sorted { $0.updated != $1.updated ? $0.updated > $1.updated : $0.name < $1.name }
+    m.closed = projects.filter { $0.closed != nil && !busy.contains($0.id) }.sorted { ($0.closed ?? 0) > ($1.closed ?? 0) }
+    m.fertig.sort { HomeStatus.activeOf($0) > HomeStatus.activeOf($1) }
+    return m
+  }
+
+  static func stateLine(_ c: BCount) -> String {
+    var out: [String] = []
+    if c.need > 0 { out.append("\(c.need) \(c.need == 1 ? "wartet" : "warten")") }
+    if c.run > 0 { out.append("\(c.run) \(c.run == 1 ? "läuft" : "laufen")") }
+    if c.neu > 0 { out.append("\(c.neu) \(c.neu == 1 ? "neue Antwort" : "neue Antworten")") }
+    return out.joined(separator: " · ")
+  }
+  static func headLine(_ c: BCount) -> String {
+    var out: [String] = []
+    if c.need > 0 { out.append("\(c.need) \(c.need == 1 ? "braucht" : "brauchen") dich") }
+    if c.run > 0 { out.append("\(c.run) \(c.run == 1 ? "läuft" : "laufen")") }
+    if c.neu > 0 { out.append("\(c.neu) neu") }
+    return out.isEmpty ? "Alles ruhig" : out.joined(separator: " · ")
+  }
+
   // MARK: Sections
 
-  @ViewBuilder private var needSection: some View {
-    let list = need
+  @ViewBuilder private func needSection(_ list: [Session]) -> some View {
     if !list.isEmpty {
       SectionTitle(text: "Braucht dich")
-      ForEach(capped(list, "need")) { s in
-        sessionLink(s, tag: filter == nil)
-        ForEach(kids(s.id)) { k in sessionLink(k, tag: false, indent: 1, kid: true) }
-      }
+      ForEach(capped(list, "need")) { s in sessionLink(s, tag: filter == nil) }
       more(list.count, "need")
     }
   }
 
-  // MARK: Dashboard (Alex, 19 Dec; as the web's Bereich-Dashboard, DESIGN.md "Bereich-Dashboard")
-
-  /// What runs, by Home's rule (HomeStatus.rowKind: a running Unter-Session makes its parent "läuft").
-  private var running: [Session] { run.filter { HomeStatus.rowKind($0, in: store.sessions, now: store.clock) == .run } }
-  private var fertig: [Session] { newest(live.filter { s in !s.needsYou && !running.contains(where: { $0.id == s.id }) && (s.finished || s.state == .replied || s.state == .idle) }) }
-  private var dashLine: String {
-    let today = Calendar.current.startOfDay(for: Date()).timeIntervalSince1970 * 1000
-    let d = fertig.filter { HomeStatus.activeOf($0) >= today }.count
-    // The same counts as the Bereich's group on Home (child rows included, "as on the Mac"), then today's done ones.
-    let g = HomeStatus.group(areaId, store.sessions, areas: store.config?.areas ?? [], now: store.clock)
-    let parts = (g?.parts.map(\.text) ?? []) + (d > 0 ? ["\(d) heute fertig"] : [])
-    return parts.isEmpty ? "Alles ruhig" : parts.joined(separator: " · ")
+  @ViewBuilder private func workRows(_ rows: [BRow], key: String, indent: Int = 0, tag: Bool = false) -> some View {
+    ForEach(capped(rows, key)) { r in
+      sessionLink(r.s, tag: tag, indent: indent)
+      ForEach(r.kids) { k in sessionLink(k, tag: false, indent: indent + 1, kid: true) }
+    }
+    more(rows.count, key, indent: indent)
   }
 
-  @ViewBuilder private var dashboard: some View {
-    let rs = running
-    if !rs.isEmpty {
-      SectionTitle(text: "Läuft")
-      // Each with its last step (the row's preview line), Unter-Sessions under it with line and badge.
-      ForEach(rs) { s in
-        sessionLink(s)
-        ForEach(kids(s.id).prefix(4)) { k in sessionLink(k, tag: false, indent: 1, kid: true) }
-      }
-    }
-    projectTiles
-    let ms = meetingRows.filter { $0.upcoming == true }
-    if !ms.isEmpty {
-      SectionTitle(text: "Meetings")
-      ForEach(ms.prefix(5)) { m in meetingLink(m) }
-    }
-    let week = Date().timeIntervalSince1970 * 1000 - 7 * 86_400_000
-    let all = fertig
-    let recent = all.filter { HomeStatus.activeOf($0) >= week }
-    if !all.isEmpty {
-      SectionTitle(text: "Zuletzt fertig")
-      ForEach((showDone ? all : Array(recent.prefix(12))).prefix(60)) { s in sessionLink(s) }
-      if all.count > min(12, recent.count) {
-        Button { withAnimation(.snappy(duration: 0.22)) { showDone.toggle() } } label: {
-          Text(showDone ? "Weniger" : "\(all.count - min(12, recent.count)) weitere fertig").font(T.meta).foregroundStyle(T.ink2)
-            .padding(.leading, T.inset).frame(minHeight: T.rowHeight).contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-      }
-    }
-  }
+  // MARK: Bereich
 
-  /// The projects as tiles: the same coloured icon as the web's side list, open sessions, last activity, next step.
-  /// Projects without an open session are small grey chips at the end; closed ones after them.
-  @ViewBuilder private var projectTiles: some View {
-    let open = projects.filter { $0.closed == nil }.map { p -> (p: Project, open: Int, last: Double, next: (String, Color)?) in
-      let ss = live.filter { $0.project == p.id }
-      let n = ss.filter { HomeStatus.own($0) != .off }.count
-      let last = ss.map(lastOf).max() ?? p.updated
-      let w = ss.first(where: \.needsYou), r = ss.first(where: { s in running.contains(where: { $0.id == s.id }) }), u = ss.first(where: { HomeStatus.own($0) == .neu })
-      let next: (String, Color)? = w.map { ("Wartet auf dich: \($0.title)", T.stNeed) } ?? r.map { ("Läuft: \($0.title)", T.stRun) } ?? u.map { ("Antwort lesen: \($0.title)", T.stDone) }
-      return (p, n, last, next)
-    }
-    let full = open.filter { $0.open > 0 }.sorted { $0.last > $1.last }
-    let empty = open.filter { $0.open == 0 }
-    let closed = projects.filter { $0.closed != nil }
-    if !open.isEmpty || !closed.isEmpty || pj?.vault != nil {
+  @ViewBuilder private func dashboard(_ m: BModel) -> some View {
+    needSection(m.need)
+    if hasProjects {
       HStack {
         SectionTitle(text: "Projekte")
         Spacer()
@@ -298,153 +294,160 @@ struct BereichView: View {
           .buttonStyle(.plain).padding(.top, 14).accessibilityLabel("Neues Projekt")
         }
       }
-      LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 10, alignment: .top)], spacing: 10) {
-        ForEach(full, id: \.p.id) { t in
-          Button { withAnimation(.snappy(duration: 0.22)) { filter = t.p.id } } label: {
-            VStack(alignment: .leading, spacing: 6) {
-              HStack(spacing: 8) {
-                ProjectIcon(id: t.p.id, name: t.p.name, size: 22)
-                Text(t.p.name).font(.subheadline.weight(.semibold)).foregroundStyle(T.ink).lineLimit(1)
-              }
-              Text("\(t.open) offen · \(shortTime(Date(timeIntervalSince1970: t.last / 1000)))").font(T.time).foregroundStyle(T.ink3)
-              if let n = t.next {
-                HStack(spacing: 6) {
-                  Circle().fill(n.1).frame(width: 6, height: 6)
-                  Text(n.0).font(T.meta).foregroundStyle(T.ink2).lineLimit(1)
-                }
-              }
-            }
-            // Every tile the same height (a tile without a next step no longer floats lower beside one with it).
-            .frame(maxWidth: .infinity, minHeight: 72, alignment: .topLeading)
-            .padding(12)
-            .background(T.surface, in: RoundedRectangle(cornerRadius: T.cardRadius, style: .continuous))
-            .contentShape(RoundedRectangle(cornerRadius: T.cardRadius, style: .continuous))
+      if pj == nil { EmptyLine(text: "Lädt …") }
+      ForEach(m.open) { g in projectRow(g) }
+      if pj != nil && projects.isEmpty {
+        if pj?.vault != nil {
+          EmptyLine(text: "Noch keine Projekte in diesem Bereich.")
+          Button { newFor = nil; newName = ""; adding = true } label: {
+            PlainRow(title: "Projekt anlegen") { RowSymbol(name: "plus") }
           }
           .buttonStyle(.plain)
+        } else if let pj {
+          EmptyLine(text: "Für \(area?.label ?? "diesen Bereich") gibt es in /ops noch keinen Ordner (\(pj.vaultWant ?? "")).")
         }
       }
-      if !empty.isEmpty || !closed.isEmpty {
-        ScrollView(.horizontal, showsIndicators: false) {
-          HStack(spacing: 6) {
-            ForEach(empty, id: \.p.id) { t in chip(t.p, closed: false) }
-            ForEach(closed) { p in chip(p, closed: true) }
-          }
-          .padding(.vertical, 6)
-        }
+      if !m.quiet.isEmpty {
+        FoldTitle(text: "\(m.quiet.count) weitere \(m.quiet.count == 1 ? "Projekt" : "Projekte") ohne offene Arbeit", open: $quietOpen)
+        if quietOpen { ForEach(m.quiet) { p in quietRow(p) } }
+      }
+      if !m.closed.isEmpty {
+        FoldTitle(text: "Abgeschlossen (\(m.closed.count))", open: $closedOpen)
+        if closedOpen { ForEach(m.closed) { p in quietRow(p).opacity(0.55) } }
       }
     }
+    if !m.loose.isEmpty {
+      SectionTitle(text: hasProjects && !projects.isEmpty ? "Ohne Projekt" : "Läuft")
+      workRows(m.loose, key: "loose")
+    } else if !hasProjects && m.need.isEmpty {
+      SectionTitle(text: "Läuft")
+      EmptyLine(text: "Keine laufenden Sessions.")
+    }
+    // The web's right column, on the phone below: coming meetings, what finished, what Jeff remembers.
+    let ms = meetingRows.filter { $0.upcoming == true }
+    if !ms.isEmpty {
+      SectionTitle(text: "Meetings")
+      ForEach(ms.prefix(5)) { m in meetingLink(m) }
+    }
+    if !m.fertig.isEmpty {
+      SectionTitle(text: "Zuletzt fertig")
+      ForEach(capped(Array(m.fertig.prefix(60)), "fertig")) { s in sessionLink(s) }
+      more(min(m.fertig.count, 60), "fertig")
+    }
+    let fs = (store.facts[areaId] ?? []).filter { $0.project == nil }
+    factsSection(fs, title: "Gemerkt im Bereich", key: "facts")
   }
 
-  private func chip(_ p: Project, closed: Bool) -> some View {
-    Button { withAnimation(.snappy(duration: 0.22)) { filter = p.id } } label: {
-      HStack(spacing: 6) {
-        if closed { Image(systemName: "checkmark").font(.system(size: 10, weight: .semibold)) } else { ProjectIcon(id: p.id, name: p.name, size: 14).grayscale(1).opacity(0.6) }
-        Text(p.name).font(T.meta).lineLimit(1)
+  /// A project with open work: icon, name, one line of its Ziel, its state on the right; its sessions under it.
+  @ViewBuilder private func projectRow(_ g: BProj) -> some View {
+    Button { withAnimation(.snappy(duration: 0.22)) { filter = g.p.id } } label: {
+      HStack(alignment: .center, spacing: 10) {
+        ProjectIcon(id: g.p.id, name: g.p.name)
+        VStack(alignment: .leading, spacing: 1) {
+          Text(g.p.name).font(.body.weight(.semibold)).foregroundStyle(T.ink).lineLimit(1)
+          if let goal = g.p.goal, !goal.isEmpty { Text(goal).font(T.meta).foregroundStyle(T.ink3).lineLimit(1) }
+        }
+        Spacer(minLength: 8)
+        Text(Self.stateLine(g.c)).font(T.meta).monospacedDigit().foregroundStyle(g.c.need > 0 ? T.stNeed : T.ink2).lineLimit(1)
       }
-      .foregroundStyle(T.ink3)
-      .padding(.horizontal, 10).frame(height: 30)
-      .overlay(Capsule().stroke(T.ink4.opacity(0.5), lineWidth: 1))
-      .contentShape(Capsule())
+      .padding(.leading, 4)
+      .frame(minHeight: T.rowHeight)
+      .contentShape(Rectangle())
     }
     .buttonStyle(.plain)
-    .accessibilityLabel(closed ? "\(p.name), abgeschlossen" : p.name)
+    .accessibilityHint("Zeigt \(g.p.name)")
+    .contextMenu { projectMenu(g.p) }
+    workRows(g.rows, key: "g:" + g.p.id, indent: 1)
   }
 
-  /// A Bereich without a vault folder and without projects: what runs, as before.
-  @ViewBuilder private var plainRun: some View {
-    SectionTitle(text: "Läuft")
-    if run.isEmpty { EmptyLine(text: need.isEmpty ? "Keine laufenden Sessions." : "Keine weiteren Sessions.") }
-    ForEach(capped(run, "run")) { s in
-      sessionLink(s)
-      ForEach(kids(s.id)) { k in sessionLink(k, indent: 1, kid: true) }
+  /// A project without open work (folded): quiet, a tap opens it.
+  private func quietRow(_ p: Project) -> some View {
+    Button { withAnimation(.snappy(duration: 0.22)) { filter = p.id } } label: {
+      HStack(spacing: 10) {
+        if p.closed != nil {
+          Image(systemName: "checkmark").font(.system(size: 12, weight: .semibold)).foregroundStyle(T.ink3).frame(width: 22, height: 22)
+        } else { ProjectIcon(id: p.id, name: p.name).grayscale(1).opacity(0.6) }
+        Text(p.name).font(.body).foregroundStyle(T.read).lineLimit(1)
+        Spacer(minLength: 8)
+        if let c = p.closedDate { Text("abgeschlossen \(c.formatted(.dateTime.day().month(.abbreviated).locale(Locale(identifier: "de_DE"))))").font(T.meta).foregroundStyle(T.ink3).lineLimit(1) }
+      }
+      .padding(.leading, 4)
+      .frame(minHeight: T.rowHeight)
+      .contentShape(Rectangle())
     }
-    more(run.count, "run")
+    .buttonStyle(.plain)
+    .contextMenu { projectMenu(p) }
   }
 
-  @ViewBuilder private var projectsSection: some View {
-    let (open, closed) = groups
-    // A single group (only "Ohne Projekt", or one project) opens by itself.
-    let only = open.count == 1
-    SectionTitle(text: "Projekte")
-    if pj == nil { EmptyLine(text: "Lädt …") }
-    ForEach(capped(open, "groups")) { g in groupView(g, open: isOpen(g, only: only)) }
-    more(open.count, "groups")
-    if pj?.vault != nil {
-      Button { newFor = nil; newName = ""; adding = true } label: {
-        HStack(spacing: 14) {
-          Image(systemName: "plus").font(.system(size: 17, weight: .regular)).frame(width: 24, height: 24)
-          Text("Neues Projekt").font(.body)
-          Spacer(minLength: 0)
-        }
-        .foregroundStyle(T.ink2)
-        .padding(.leading, 4).frame(minHeight: T.rowHeight)
-        .contentShape(Rectangle())
+  @ViewBuilder private func factsSection(_ fs: [Fact], title: String, key: String) -> some View {
+    if !fs.isEmpty {
+      SectionTitle(text: title)
+      ForEach(capped(fs, key)) { f in
+        DocRow(doc: VaultDoc(path: f.path, name: (f.path as NSString).lastPathComponent, updated: f.date ?? 0, size: 0, project: f.project), label: f.title, icon: "lightbulb")
       }
-      .buttonStyle(.plain)
-    } else if let pj, projects.isEmpty {
-      EmptyLine(text: "Für \(area?.label ?? "diesen Bereich") gibt es in /ops noch keinen Ordner (\(pj.vaultWant ?? "")).")
+      more(fs.count, key)
     }
-    if !closed.isEmpty {
-      FoldTitle(text: "Abgeschlossen (\(closed.count))", open: $closedOpen)
-      if closedOpen {
-        ForEach(closed) { g in groupView(g, open: isOpen(g, only: false)).opacity(0.55) }
-      }
+  }
+
+  // MARK: One project (Alex, 22 Dec; DESIGN.md "Projektansicht")
+
+  @ViewBuilder private func projectBody(_ m: BModel, _ id: String) -> some View {
+    let rows = m.open.flatMap(\.rows) + m.loose
+    let run = rows.filter { $0.kind == .run }
+    let neu = rows.filter { $0.kind == .neu }.map(\.s)
+    let fertig = neu + m.fertig
+    let ms = ordered(meetings.filter { $0.project == id })
+    let ds = store.docs[Store.docKey(areaId, id)] ?? []
+    needSection(m.need)
+    if !run.isEmpty {
+      SectionTitle(text: "Läuft")
+      workRows(run, key: "run")
     }
-    let ms = meetingRows
+    if !fertig.isEmpty {
+      SectionTitle(text: "Fertig")
+      ForEach(capped(Array(fertig.prefix(60)), "pfertig")) { s in sessionLink(s, tag: false) }
+      more(min(fertig.count, 60), "pfertig")
+    }
     if !ms.isEmpty {
-      let shown = capped(ms, "bmeetings")
-      let total = meetingsAll.count
       SectionTitle(text: "Meetings")
-      ForEach(shown) { m in meetingLink(m) }
-      if total > shown.count && !all.contains("bmeetings") {
-        Button { withAnimation(.snappy(duration: 0.22)) { _ = all.insert("bmeetings") } } label: {
-          PlainRow(title: "Alle anzeigen (\(total))") { RowSymbol(name: "arrow.down") }
-        }
-        .buttonStyle(.plain)
-      }
+      ForEach(capped(ms, "meetings")) { m in meetingLink(m) }
+      more(ms.count, "meetings")
+    }
+    // One calm line for a project where nothing happened yet, not a stack of "Keine …".
+    if m.need.isEmpty && run.isEmpty && fertig.isEmpty && ms.isEmpty {
+      EmptyLine(text: "In \(fp?.name ?? id) ist noch nichts passiert. Schreib \(store.config?.agent.name ?? "Jeff") unten, womit er anfangen soll.")
+        .padding(.top, 14)
+    }
+    projectContext(id)
+    if !ds.isEmpty {
+      SectionTitle(text: "Dokumente")
+      ForEach(capped(ds, "docs")) { d in DocRow(doc: d) }
+      more(ds.count, "docs")
     }
   }
 
-  /// One project: its row (fold chevron, name, blue dot, count) and, open, its sessions.
-  @ViewBuilder private func groupView(_ g: PGroup, open: Bool) -> some View {
-    let p = projects.first { $0.id == g.id }
-    HStack(spacing: 0) {
-      Button { toggle(g.key, open) } label: {
-        Image(systemName: "chevron.right").font(.system(size: 12, weight: .semibold)).foregroundStyle(T.ink2)
-          .rotationEffect(.degrees(open ? 90 : 0))
-          .frame(width: 28, height: T.rowHeight)
-          .contentShape(Rectangle())
-      }
-      .buttonStyle(.plain)
-      .accessibilityLabel(open ? "\(g.name) zuklappen" : "\(g.name) aufklappen")
-      Button { if let id = g.id { withAnimation(.snappy(duration: 0.22)) { filter = id } } else { toggle(g.key, open) } } label: {
-        HStack(spacing: 10) {
-          ProjectIcon(id: g.id, name: g.name)
-          Text(g.name).font(.body.weight(g.waits || g.sessions.contains { $0.homeState == .running } ? .semibold : .regular))
-            .foregroundStyle(g.waits || !g.sessions.isEmpty ? T.ink : T.read).lineLimit(1)
-          if g.waits { Circle().fill(T.stNeed).frame(width: 8, height: 8).accessibilityLabel("braucht dich") }
-          Spacer(minLength: 8)
-          if let c = g.closed { Text("abgeschlossen \(c.formatted(.dateTime.day().month(.abbreviated).locale(Locale(identifier: "de_DE"))))").font(T.meta).foregroundStyle(T.ink3).lineLimit(1) }
-          else if g.count > 0 { Text("\(g.count)").font(T.meta).monospacedDigit().foregroundStyle(T.ink2) }
+  /// "Projektkontext": Ziel, Stand, Regeln from context.md, the page itself, and what Jeff remembers for this project.
+  @ViewBuilder private func projectContext(_ id: String) -> some View {
+    if let page = store.pages[Store.docKey(areaId, id)] {
+      SectionTitle(text: "Projektkontext")
+      VStack(alignment: .leading, spacing: 10) {
+        if page.empty {
+          Text("Ziel und Regeln fehlen noch. \(store.config?.agent.name ?? "Jeff") bekommt sie, sobald sie auf der Projektseite stehen.")
+            .font(T.ui).foregroundStyle(T.ink2)
+        } else {
+          ForEach([("Ziel", page.goal), ("Stand", page.state), ("Regeln", page.rules), ("Projektseite", page.goal == nil && page.state == nil && page.rules == nil ? page.intro : nil)], id: \.0) { item in
+            if let t = item.1, !t.isEmpty {
+              VStack(alignment: .leading, spacing: 2) {
+                Text(item.0).font(T.meta.weight(.semibold)).foregroundStyle(T.ink2)
+                Text(t).font(T.ui).foregroundStyle(T.ink).lineLimit(6)
+              }
+            }
+          }
         }
-        .frame(minHeight: T.rowHeight)
-        .contentShape(Rectangle())
       }
-      .buttonStyle(.plain)
-      .accessibilityHint(g.id == nil ? "" : "Zeigt nur \(g.name)")
-    }
-    .contextMenu { if let p { projectMenu(p) } }
-    if open {
-      let rows = capped(g.sessions, "g:" + g.key)
-      ForEach(rows) { s in
-        sessionLink(s, tag: false, indent: 1)
-        ForEach(kids(s.id)) { k in sessionLink(k, tag: false, indent: 2, kid: true) }
-      }
-      more(g.sessions.count, "g:" + g.key, indent: 1)
-      if g.sessions.isEmpty {
-        EmptyLine(text: need.contains { projOf($0) == g.id } ? "Keine weiteren Sessions." : "Keine offenen Sessions.")
-          .padding(.leading, 62)
-      }
+      .padding(.leading, T.inset).padding(.trailing, 8).padding(.vertical, 4)
+      DocRow(doc: VaultDoc(path: page.path, name: "context.md", updated: 0, size: 0, project: id), label: "Projektseite öffnen", icon: "doc.text")
+      factsSection(page.facts, title: "Gemerkt", key: "pfacts")
     }
   }
 
@@ -455,7 +458,6 @@ struct BereichView: View {
     else { Button { setClosed(p, true) } label: { Label("Projekt abschließen", systemImage: "checkmark.circle") } }
   }
 
-  // MARK: One project
 
   /// The project's title line: one quiet way back (only the chevron; the head's pill already names the Bereich, so its
   /// icon and name are not repeated), the project's own icon, its name, its menu.
@@ -480,26 +482,6 @@ struct BereichView: View {
       Text("Abgeschlossen am \(c.formatted(.dateTime.day().month(.wide).year().locale(Locale(identifier: "de_DE")))). Sessions, Meetings und Dokumente bleiben hier.")
         .font(T.meta).foregroundStyle(T.ink2).padding(.leading, T.inset)
     }
-  }
-
-  @ViewBuilder private var projectBody: some View {
-    SectionTitle(text: "Sessions")
-    if run.isEmpty { EmptyLine(text: need.isEmpty ? "Keine Sessions." : "Keine weiteren Sessions.") }
-    ForEach(capped(run, "run")) { s in
-      sessionLink(s, tag: false)
-      ForEach(kids(s.id)) { k in sessionLink(k, tag: false, indent: 1, kid: true) }
-    }
-    more(run.count, "run")
-    let ms = ordered(meetings.filter { $0.project == filter })
-    SectionTitle(text: "Meetings")
-    if ms.isEmpty { EmptyLine(text: store.meetings[areaId] == nil ? "Lädt …" : "Keine Meetings.") }
-    ForEach(capped(ms, "meetings")) { m in meetingLink(m) }
-    more(ms.count, "meetings")
-    let ds = store.docs[Store.docKey(areaId, filter)]
-    SectionTitle(text: "Dokumente")
-    if (ds ?? []).isEmpty { EmptyLine(text: ds == nil ? "Lädt …" : "Keine Dokumente.") }
-    ForEach(capped(ds ?? [], "docs")) { d in DocRow(doc: d) }
-    more(ds?.count ?? 0, "docs")
   }
 
   // MARK: Rows
@@ -809,12 +791,15 @@ extension SheetAction {
 /// A file in the project's folder: a tap loads it from mini1 and opens it in Quick Look.
 struct DocRow: View {
   let doc: VaultDoc
+  /// A note shown by its title (a remembered fact, the project's page) instead of its file name and size.
+  var label: String? = nil
+  var icon: String? = nil
   @State private var preview: URL?
   @State private var loading = false
   var body: some View {
     Button(action: open) {
-      PlainRow(title: doc.name, subtitle: [shortTime(doc.date), ByteCountFormatter.string(fromByteCount: Int64(doc.size), countStyle: .file)].joined(separator: " · ")) {
-        Image(systemName: icon).font(.system(size: 17)).foregroundStyle(T.ink2)
+      PlainRow(title: label ?? doc.name, subtitle: label != nil ? (doc.updated > 0 ? "\(doc.name) · \(shortTime(doc.date))" : doc.name) : [shortTime(doc.date), ByteCountFormatter.string(fromByteCount: Int64(doc.size), countStyle: .file)].joined(separator: " · ")) {
+        Image(systemName: icon ?? fileIcon).font(.system(size: 17)).foregroundStyle(T.ink2)
       } trailing: {
         if loading { Spinner(size: 12) }
       }
@@ -822,7 +807,7 @@ struct DocRow: View {
     .buttonStyle(.plain)
     .docPreview($preview)
   }
-  private var icon: String {
+  private var fileIcon: String {
     switch (doc.name as NSString).pathExtension.lowercased() {
     case "pdf": "doc.richtext"
     case "png", "jpg", "jpeg", "gif", "webp", "heic": "photo"

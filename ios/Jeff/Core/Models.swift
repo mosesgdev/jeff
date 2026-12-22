@@ -115,7 +115,30 @@ struct Project: Decodable, Identifiable, Hashable, Sendable {
   let path: String
   let updated: Double
   var closed: Double? = nil
+  /// The first line of its Ziel (context.md "## Ziel"), when there is one.
+  var goal: String? = nil
   var closedDate: Date? { closed.map { Date(timeIntervalSince1970: $0 / 1000) } }
+}
+
+/// GET /api/projects/page: the project's context (server/projects/page.ts), shown in its own view.
+struct ProjectPage: Decodable, Sendable {
+  let path: String
+  let goal: String?
+  let state: String?
+  let rules: String?
+  let intro: String?
+  /// Only the template: Ziel and Regeln are missing.
+  let empty: Bool
+  let facts: [Fact]
+}
+
+/// A remembered fact (the Bereich's memory folder), with its project (front matter `project:`) or nil.
+struct Fact: Decodable, Identifiable, Hashable, Sendable {
+  let title: String
+  let path: String
+  let project: String?
+  let date: Double?
+  var id: String { path }
 }
 
 /// GET /api/projects?area=: the projects and the Bereich's vault folder (nil = none, so no "Neues Projekt").
