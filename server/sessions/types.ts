@@ -101,6 +101,9 @@ export type SessionRecord = {
   /** The project was chosen by "Automatisch" (server/projects/auto.ts), not by Alex: shown as "automatisch" until
    *  he changes it. */
   projectAuto?: boolean;
+  /** "Automatisch" is still choosing (in the background, after the start): its answer only counts while this stays
+   *  true. Alex's own choice (a project or "Ohne Projekt") or a move to another Bereich clears it. */
+  autoPending?: boolean;
   /** Koordinator (server/projects/coordinator.ts): the project (folder id, in `area`) whose standing conversation
    *  this is. Stays on the record when the coordinator is switched off (then it is an ordinary session); switched on
    *  again, the same conversation goes on. At most one per project. */
