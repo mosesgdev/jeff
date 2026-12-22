@@ -8,6 +8,7 @@ const { initBrowser, browserHandlers, watchAppPage } = require("./browser.cjs");
 const { startClipboard, clipboardHandlers, copiedFiles } = require("./clipboard.cjs");
 const { hexHandlers } = require("./hex.cjs");
 const { lights } = require("./lights.cjs");
+const { attachContextMenu } = require("./contextmenu.cjs");
 
 const APP_URL = (process.env.JEFF_URL ?? "http://127.0.0.1:4410").replace(/\/$/, "");
 const APP_ORIGIN = new URL(APP_URL).origin;
@@ -29,8 +30,10 @@ const send = (channel, payload) => page && !page.webContents.isDestroyed() && pa
 
 function createWindow(view) {
   win = new BaseWindow({ width: 1440, height: 920, minWidth: 900, minHeight: 600, titleBarStyle: "hiddenInset", trafficLightPosition: { x: 16, y: 16 }, backgroundColor: "#111113", title: "Jeff" });
-  page = new WebContentsView({ webPreferences: { preload: path.join(__dirname, "preload.cjs"), contextIsolation: true, sandbox: true, nodeIntegration: false, additionalArguments: [`--jeff-origin=${APP_ORIGIN}`] } });
+  page = new WebContentsView({ webPreferences: { preload: path.join(__dirname, "preload.cjs"), contextIsolation: true, sandbox: true, nodeIntegration: false, spellcheck: true, additionalArguments: [`--jeff-origin=${APP_ORIGIN}`] } });
   win.contentView.addChildView(page);
+  // The native right-click menu (contextmenu.cjs); "Einsetzen" pastes like the Edit menu (copied Finder files attach).
+  attachContextMenu(page.webContents, { kind: "page", window: () => win, paste: pasteInto, files: copiedFiles });
   tl = lights(win);
   const fit = () => {
     const { width, height } = win.getContentBounds();
@@ -102,9 +105,15 @@ const openLink = (link) => {
 app.on("open-url", (e, link) => (e.preventDefault(), openLink(link)));
 if (!process.env.JEFF_SHOT) app.setAsDefaultProtocolClient("jeff");
 
+// Paste into a view. On the Jeff page with copied Finder files they go to the page, which attaches them (Chromium
+// alone would paste only the file name). The Edit menu and the right-click menu (contextmenu.cjs) both use it.
+async function pasteInto(w) {
+  if (w && page && w === page.webContents && (await copiedFiles().catch(() => [])).length) return send("shell:paste-files", null);
+  w?.paste();
+}
+
 // The Edit menu acts on whichever view has focus (the Jeff page or a browser tab). A BaseWindow has no
-// webContents of its own, so the stock roles are not relied on. Paste with copied Finder files hands them
-// to the page, which attaches them (Chromium alone would paste only the file name).
+// webContents of its own, so the stock roles are not relied on. Paste: pasteInto.
 function editMenu() {
   const wc = () => webContents.getFocusedWebContents() ?? page?.webContents;
   const item = (label, accelerator, fn) => ({ label, accelerator, click: () => fn(wc()) });
@@ -116,10 +125,7 @@ function editMenu() {
       { type: "separator" },
       item("Ausschneiden", "CmdOrCtrl+X", (w) => w?.cut()),
       item("Kopieren", "CmdOrCtrl+C", (w) => w?.copy()),
-      item("Einsetzen", "CmdOrCtrl+V", async (w) => {
-        if (w && page && w === page.webContents && (await copiedFiles().catch(() => [])).length) return send("shell:paste-files", null);
-        w?.paste();
-      }),
+      item("Einsetzen", "CmdOrCtrl+V", pasteInto),
       item("Einsetzen und Stil anpassen", "Alt+Shift+CmdOrCtrl+V", (w) => w?.pasteAndMatchStyle()),
       item("Zwischenablage-Verlauf", "Shift+CmdOrCtrl+V", () => send("shell:key", "clipboard")),
       item("Löschen", undefined, (w) => w?.delete()),

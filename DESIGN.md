@@ -629,6 +629,11 @@ the Bauteile page yet.
 
 ## 9. Patterns
 
+**Rechtsklick (Alex, 22 Dec).** Jeff's own objects (session rows, the rail's Bereiche) open their own menu
+(`ContextMenu.tsx`, it calls `preventDefault`, so no second menu appears). Everywhere else the Mac app shows the
+native macOS menu (`app/contextmenu.cjs`): text fields, selected text, links, images, and free space in browser
+tabs. Free space on the Jeff page shows no menu, never an empty one. Never draw an HTML imitation of the system menu.
+
 **A Ding's life.** Open (card) → Fokus (card grows) → Erledigt (folded, outcome line, Wieder öffnen)
 or In Arbeit (work dot, the session's latest line, "Zur Session ↗") → Braucht dich (blue, counts
 again) → back with the result. Später hides it until 8:00 tomorrow; "N später" brings it back.
