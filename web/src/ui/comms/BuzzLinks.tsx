@@ -7,7 +7,8 @@
 //    not a known service, not a file, at most 5 per message. Jeff's server reads the page (server/buzz/preview.ts).
 import { useEffect, useState, type ClipboardEvent as RClipboardEvent, type ReactNode } from "react";
 import { HugeiconsIcon } from "@hugeicons/react";
-import { DropboxIcon, FigmaIcon, File01Icon, GithubIcon, GitlabIcon, GlobeIcon, GoogleDriveIcon, MicrosoftTeamsIcon, PresentationBarChart01Icon, SlackIcon, Table01Icon, Video01Icon, Video02Icon, YoutubeIcon, CloudIcon, Note01Icon } from "@hugeicons/core-free-icons";
+import { GlobeIcon } from "@hugeicons/core-free-icons";
+import { ONEDRIVE, TABLER } from "./buzzLinkIcons.ts";
 import { get } from "../../lib/api.ts";
 import { BUZZ_MEDIA } from "../../lib/buzz.ts";
 
@@ -44,11 +45,27 @@ export function linkKind(href: string): Kind | null {
   }
 }
 
-// Hugeicons stand in for Buzz's Phosphor marks; Notion has none there, it gets a note.
-const ICON = {
-  web: GlobeIcon, github: GithubIcon, drive: GoogleDriveIcon, figma: FigmaIcon, notion: Note01Icon, slack: SlackIcon, dropbox: DropboxIcon, onedrive: CloudIcon, gitlab: GitlabIcon,
-  youtube: YoutubeIcon, loom: Video02Icon, zoom: Video01Icon, teams: MicrosoftTeamsIcon, document: File01Icon, spreadsheet: Table01Icon, presentation: PresentationBarChart01Icon,
-};
+/** Buzz's link mark: the same Tabler outline (or its OneDrive mark), 1em, stroke 2, in the text colour. */
+function LinkMark({ kind }: { kind: string }) {
+  if (kind === "onedrive")
+    return (
+      <svg className="bz-lico" viewBox="0 0 256 256" width="1em" height="1em" fill="none" stroke="currentColor" strokeWidth={16} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <g transform="translate(128 128) scale(1.08) translate(-128 -128)">
+          {ONEDRIVE.map((d) => (
+            <path key={d} d={d} />
+          ))}
+        </g>
+      </svg>
+    );
+  const paths = TABLER[kind] ?? TABLER.web;
+  return (
+    <svg className="bz-lico" viewBox="0 0 24 24" width="1em" height="1em" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      {paths.map((d) => (
+        <path key={d} d={d} />
+      ))}
+    </svg>
+  );
+}
 
 /** Buzz's LinkLabel: shorten only raw destinations over 45 characters to 34 + … + 10 (by code points). */
 export function splitLabel(label: string): [string, string, string] | null {
@@ -63,7 +80,7 @@ export function BuzzLink({ href, children, label }: { href: string; children: Re
   const parts = raw ? splitLabel(label) : null;
   return (
     <a className="bz-a" href={href} target="_blank" rel="noreferrer" title={href} data-link-kind={kind ?? undefined}>
-      {kind && <HugeiconsIcon className="bz-lico" icon={ICON[kind]} size={14} strokeWidth={1.7} color="currentColor" aria-hidden="true" />}
+      {kind && <LinkMark kind={kind} />}
       {parts ? (
         <>
           {parts[0]}

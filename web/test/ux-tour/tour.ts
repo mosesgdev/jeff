@@ -291,15 +291,20 @@ async function run() {
         // 2. Switching sessions, across Bereiche: the side list keeps its structure
         let base: string[] | null = null;
         let baseStep = "";
+        // What each session looked like when `base` was taken: a session that changes meanwhile (a running one
+        // answers, a new state) re-sorts by activity on its own; only those may move, and they are only noted.
+        const sig = async () => new Map((await api<{ sessions: S[] }>("/api/sessions")).sessions.map((x) => [x.id, `${x.state}|${x.activeAt ?? 0}|${x.updatedAt}|${x.archived ? 1 : 0}`]));
+        let baseSig = new Map<string, string>();
         // The accordion opens the Bereich of the open session: its skeleton (every Bereich, in order) is the same
         // everywhere, and everything is the same compared with the last time the same Bereich was open.
         const skel = new Map<string, { sk: string[]; own: Set<string> }>();
-        const byArea = new Map<string, { snap: string[]; step: string }>();
+        const byArea = new Map<string, { snap: string[]; step: string; sig: Map<string, string> }>();
         let prevOpen = "";
         const seenOpen = new Set<string>();
         const compare = async (step: string, opened: string) => {
           const snap = await sideSnap(page);
           if (!snap) return notes.push({ combo, step, detail: "keine Seitenliste sichtbar" });
+          const nowSig = await sig();
           // Beside an open session the side list ends in the start composer (Bereich.tsx StartComposer), and the
           // list keeps its height free (--comp-h), so the composer never covers the last row.
           const comp = await page.evaluate(() => {
@@ -334,15 +339,19 @@ async function run() {
             if (!prior) skel.set(scope, { sk: all, own });
             else if (JSON.stringify(want) !== JSON.stringify(got)) fails.push({ combo, step, check: "Gerüst der Seitenliste gleich", detail: `${JSON.stringify(want).slice(0, 200)} → ${JSON.stringify(got).slice(0, 200)}` });
             const prev = byArea.get(active);
-            byArea.set(active, { snap, step });
+            byArea.set(active, { snap, step, sig: nowSig });
             if (!prev) return void (prevOpen = opened);
             base = prev.snap;
             baseStep = prev.step;
+            baseSig = prev.sig;
           }
-          if (!base) return ((base = snap), (baseStep = step), (prevOpen = opened));
+          if (!base) return ((base = snap), (baseStep = step), (baseSig = nowSig), (prevOpen = opened));
           const heads = (x: string[]) => x.filter((e) => e.startsWith("H:"));
           const ids = (x: string[]) => x.filter((e) => !e.startsWith("H:")).map((e) => e.slice(2));
-          const both = ids(base).filter((i) => ids(snap).includes(i));
+          // sessions that changed between the two snapshots (live) are left out of the order comparison
+          const moved = new Set(ids(snap).filter((i) => baseSig.has(i) && nowSig.get(i) !== baseSig.get(i)));
+          if (moved.size) notes.push({ combo, step, detail: `live geändert, darf wandern: ${moved.size} (zählt nicht)` });
+          const both = ids(base).filter((i) => ids(snap).includes(i) && !moved.has(i));
           const ord = (x: string[]) => x.filter((e) => e.startsWith("H:") || both.includes(e.slice(2)));
           const diff: string[] = [];
           if (JSON.stringify(heads(base)) !== JSON.stringify(heads(snap))) diff.push(`Köpfe ${JSON.stringify(heads(base)).slice(0, 160)} → ${JSON.stringify(heads(snap)).slice(0, 160)}`);

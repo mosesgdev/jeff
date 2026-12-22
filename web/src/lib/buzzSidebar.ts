@@ -51,7 +51,7 @@ export function useBuzzSidebar(c: string | null) {
 
 // ---------------------------------------------------------------- the cards
 
-export type Row = { id: string; name: string; dm: boolean; unread: number; lastAt: number };
+export type Row = { id: string; name: string; dm: boolean; unread: number; lastAt: number; needs?: boolean };
 /** Buzz's card keys: "starred", "channels", "dms" and "group:<workspace id>" (sidebar-sections.ts). */
 export type Card = { key: string; title: string; icon?: string; workspace?: Workspace; rows: Row[]; hidden: number };
 /** Where a card's sort and filter are saved: a workspace's under "section:<id>", the others under their key. */
