@@ -665,7 +665,7 @@ export class BuzzCommunity {
 
   /** Posts as Alex (his own key). `root` makes it a reply in that thread (NIP-10 root + reply markers).
    *  Files (uploaded first) go in like Buzz Desktop does it: a Markdown link per file and an imeta tag. */
-  async send(channel: string, text: string, root?: string, files: BuzzFile[] = [], broadcast = false): Promise<Msg> {
+  async send(channel: string, text: string, root?: string, files: BuzzFile[] = [], broadcast = false, who: { mentions?: string[]; quiet?: string[]; add?: string[] } = {}): Promise<Msg> {
     const relay = this.asUser();
     const ch = this.store.channels.get(channel);
     if (!ch) throw new Error(`unknown Buzz channel ${channel}`);
@@ -687,14 +687,26 @@ export class BuzzCommunity {
     // Community emoji named in the text travel with their picture (NIP-30), so every client draws them.
     const dir = this.store.emojiDirectory();
     for (const code of new Set([...text.matchAll(/:([a-z0-9_-]{1,64}):/gi)].map((x) => x[1].toLowerCase()))) if (dir[code]) tags.push(["emoji", code, dir[code]]);
+    // Who the message names (Buzz mention-draft): people picked in the composer notify (p), people named with "@."
+    // are references only (["mention", pk], Buzz quiet-mentions, at most 32), and people outside the channel
+    // Alex chose to add are added first (kind 9000, as Buzz's "Add when I send"), then notified.
+    const hex = (l?: string[]) => [...new Set((l ?? []).filter((k) => /^[0-9a-f]{64}$/.test(k) && k !== this.user))];
+    const quiet = hex(who.quiet);
+    if (quiet.length > 32) throw new HttpError(400, "Höchstens 32 Personen ohne Benachrichtigung nennen.");
+    const add = hex(who.add).filter((k) => !ch.members.includes(k) && !quiet.includes(k));
+    if (add.length && ch.dm) throw new HttpError(400, "In einer DM kann Jeff niemanden hinzufügen.");
+    for (const pk of add) await relay.publish({ kind: 9000, created_at: now(), tags: [["h", channel], ["p", pk]], content: "" });
+    const notify = new Set([...hex(who.mentions).filter((k) => !quiet.includes(k) && (ch.members.includes(k) || add.includes(k))), ...add]);
     // @Name in the text mentions that member (word boundary, case-insensitive), like Buzz Desktop.
     const low = text.toLowerCase();
     for (const pk of ch.members) {
       const name = this.store.people.get(pk)?.name?.trim().toLowerCase();
-      if (!name || pk === this.user) continue;
+      if (!name || pk === this.user || quiet.includes(pk)) continue;
       const i = low.indexOf("@" + name);
-      if (i >= 0 && !/[\p{L}\p{N}_]/u.test(low[i + 1 + name.length] ?? "")) tags.push(["p", pk]);
+      if (i >= 0 && !/[\p{L}\p{N}_]/u.test(low[i + 1 + name.length] ?? "")) notify.add(pk);
     }
+    for (const pk of notify) tags.push(["p", pk]);
+    for (const pk of quiet) tags.push(["mention", pk]);
     const ev = await relay.publish({ kind: 9, created_at: now(), tags, content: text });
     // The relay may echo the event on the live subscription before OK arrives: then it is already stored.
     const m = this.store.message(ev) ?? this.store.get(ev.id);

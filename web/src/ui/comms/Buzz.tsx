@@ -27,6 +27,7 @@ import { CanvasPane, useHasCanvas } from "./BuzzCanvas.tsx";
 import { ChannelBar, ChannelMenu, NewButton, NewMessageDialog } from "./BuzzChannelActs.tsx";
 import type { BuzzActivityItem, BuzzDirPerson } from "../../lib/buzz.ts";
 import { BuzzActivity, useActivity } from "./BuzzActivity.tsx";
+import { DraftCards, DraftMirror, OutsideNotice, draftChips, draftWho, keptAgents, noCard, type Pick } from "./BuzzDraft.tsx";
 import { BuzzSaved, REMIND, RemindDialog, hint, useSaved, type SavedOpen } from "./BuzzSaved.tsx";
 import { applyFormat, FORMATS, formatKey, pastedTable, type BuzzFormat } from "../../lib/buzzFormat.ts";
 import { AskJeff, putDraft, type AskTarget } from "./BuzzJeff.tsx";
@@ -70,6 +71,8 @@ const peopleSeen = new Map<string, Record<string, BuzzPerson>>();
 const peopleNow = (c: string) => peopleSeen.get(c) ?? {};
 /** Alex's pubkey per community (from the status), for mentions of him. */
 const meOf = new Map<string, string>();
+/** The composer Alex wrote in last: ⌘L puts the caret back there (Buzz MessageComposer). */
+let lastPlace: string | null = null;
 
 /** What a message's actions need from the page: whether the community takes pins, forwarding, the pin list,
  *  and going to a message (a forward's original, a pinned message). */
@@ -827,10 +830,10 @@ function Msg({ c, where, m, latest, first, last, hi, sel, onThread, onAsk, agent
                 att.text &&
                 (m.audience === "details" ? (
                   <Details open={!!latest}>
-                    <BuzzMd text={att.text} mentions={m.mentions} people={people} me={myKey} glyphs={glyphs} />
+                    <BuzzMd text={att.text} mentions={m.mentions} quiet={m.refs} people={people} me={myKey} glyphs={glyphs} />
                   </Details>
                 ) : (
-                  <BuzzMd text={att.text} mentions={m.mentions} people={people} me={myKey} glyphs={glyphs} />
+                  <BuzzMd text={att.text} mentions={m.mentions} quiet={m.refs} people={people} me={myKey} glyphs={glyphs} />
                 ))
               )}
               <MediaGroup mid={m.id} items={att.media} />
@@ -972,6 +975,13 @@ function BuzzComposer({ c, ch, root, author, placeholder, send: go, place, alsoT
   };
   const people = usePeople(c);
   const typing = useTypers(c, (t) => t.ch === ch && t.root === root && !t.bot);
+  // Who the draft names (Buzz mention-draft): picked people (notify, or "@." quietly), kept with the draft.
+  const [picks, setPicksState] = useState<Pick[]>(() => readJson<Pick[]>(key + ":who", []));
+  const setPicks = (l: Pick[]) => (setPicksState(l), l.length ? localStorage.setItem(key + ":who", JSON.stringify(l)) : localStorage.removeItem(key + ":who"));
+  const [addOut, setAddOut] = useState<string[]>([]);
+  const here = useContext(ChansCtx).find((x) => x.c === c && x.id === ch);
+  const meKey = meOf.get(c) ?? null;
+  const chips = useMemo(() => draftChips(text, picks, people, here?.members, meKey), [text, picks, people, here?.members, meKey]);
   const [pick, setPick] = useState(0);
   // Pictures and files: uploaded to the relay as Alex as soon as they are added (paperclip, paste, drop),
   // sent with the text. A local preview stands in for pictures while they upload.
@@ -995,6 +1005,21 @@ function BuzzComposer({ c, ch, root, author, placeholder, send: go, place, alsoT
     }
   };
   useEffect(() => {
+    const k = (e: KeyboardEvent) => {
+      if (!(e.metaKey || e.ctrlKey) || e.shiftKey || e.altKey || e.key.toLowerCase() !== "l") return;
+      const el = fieldEl();
+      if (!el || !el.offsetParent) return;
+      // the last one written in when it is on screen, else the channel's own
+      const last = lastPlace && [...document.querySelectorAll<HTMLElement>("[data-place]")].some((x) => x.dataset.place === lastPlace && x.offsetParent);
+      if (last ? lastPlace !== place : root !== null) return;
+      e.preventDefault();
+      el.focus();
+      el.setSelectionRange(el.value.length, el.value.length);
+    };
+    window.addEventListener("keydown", k);
+    return () => window.removeEventListener("keydown", k);
+  }, [place, root]);
+  useEffect(() => {
     const f = (e: Event) => {
       const h = (e as CustomEvent<Sending>).detail;
       if (h.place === place) (setTextState((t) => (t.trim() ? t : h.text)), h.text && localStorage.setItem(key, h.text), h.files?.length && setFiles((f) => [...f, ...h.files!]));
@@ -1008,7 +1033,7 @@ function BuzzComposer({ c, ch, root, author, placeholder, send: go, place, alsoT
   const [shut, setShut] = useState<string | null>(null);
   const linked = useRef(new Map<string, string>());
   const [emo, setEmo] = useState<{ q: string; list: readonly EmojiMatch[] }>({ q: "", list: [] });
-  const mm = text.match(/(?:^|\s)@([^\s@]{0,30})$/);
+  const mm = text.match(/(?:^|\s)@(\.?)([^\s@]{0,30})$/);
   const hm = text.match(/(?:^|\s)#([^\s#\[\]()]{0,40})$/);
   const eq = emojiQuery(text, text.length);
   useEffect(() => {
@@ -1024,9 +1049,16 @@ function BuzzComposer({ c, ch, root, author, placeholder, send: go, place, alsoT
       ? []
       : mm
         ? Object.entries(people)
-            .filter(([, x]) => x.name?.toLowerCase().includes(mm[1].toLowerCase()))
+            .filter(([pk, x]) => pk !== meKey && x.name?.toLowerCase().includes(mm[2].toLowerCase()))
+            // members of this place first, as Buzz ranks them
+            .sort(([a], [b]) => Number(!here?.members?.includes(a)) - Number(!here?.members?.includes(b)))
             .slice(0, 6)
-            .map(([pk, x]) => ({ key: pk, label: x.name, face: <Face name={x.name} picture={x.picture} bot={x.bot} size={20} />, take: () => replaceTail(/@([^\s@]{0,30})$/, "@" + x.name + " ") }))
+            .map(([pk, x]) => ({
+              key: pk,
+              label: x.name + (mm[1] ? " · ohne Benachrichtigung" : here?.members && !here.members.includes(pk) ? (here.dm ? " · nicht in dieser DM" : " · nicht im Kanal") : ""),
+              face: <Face name={x.name} picture={x.picture} bot={x.bot} size={20} />,
+              take: () => (setPicks([...picks.filter((p) => p.pk !== pk), { pk, name: x.name, ...(mm[1] ? { quiet: true } : {}) }]), replaceTail(/@\.?([^\s@]{0,30})$/, "@" + x.name + " ")),
+            }))
         : hm
           ? allChans
               .filter((x) => x.c === c && x.member && !x.dm && x.name.toLowerCase().includes(hm[1].toLowerCase()))
@@ -1072,18 +1104,23 @@ function BuzzComposer({ c, ch, root, author, placeholder, send: go, place, alsoT
     if (hits.length) return (hits[pick] ?? hits[0]).take();
     if (!v.trim() && !files.length) return;
     const fs = files.map(({ preview: _, ...f }) => f);
-    const out = withLinks(v);
+    const who = draftWho(v, chips, addOut);
+    if (who.quiet.length > 32) return setErr("Höchstens 32 Personen ohne Benachrichtigung nennen.");
+    const out = withLinks(who.text);
     linked.current.clear();
     setText("");
     setFiles([]);
+    setPicks([]);
+    setAddOut([]);
     const bc = !!root && also;
     setAlso(false);
-    go({ place, text: v, files: files, run: () => buzzSend(c, ch, out, root ?? undefined, fs, bc) });
+    go({ place, text: v, files: files, run: () => buzzSend(c, ch, out, root ?? undefined, fs, bc, { mentions: who.mentions, quiet: who.quiet, add: who.add }) });
   };
   return (
     <div
       className="mo-comp"
       ref={box}
+      data-place={place}
       onPasteCapture={(e) => {
         // A pasted table (a sheet, a page, tab-separated text) goes in as a Markdown table, as in Buzz.
         const el = e.target as HTMLTextAreaElement;
@@ -1096,9 +1133,23 @@ function BuzzComposer({ c, ch, root, author, placeholder, send: go, place, alsoT
         const put = pre + md + "\n";
         edit({ text: el.value.slice(0, a) + put + el.value.slice(el.selectionEnd), start: a + put.length, end: a + put.length });
       }}
+      onFocusCapture={() => (lastPlace = place)}
+      onMouseDown={(e) => {
+        // Buzz MessageComposer: a click beside the field (the composer's empty space) puts the caret back in it.
+        const t = e.target as HTMLElement;
+        if (t.closest("button, a, input, textarea, label, [role=menu], .rd-achips, .bz-dcards, .bz-outs")) return;
+        e.preventDefault();
+        fieldEl()?.focus();
+      }}
       onKeyDownCapture={(e) => {
         const f = (e.target as HTMLElement).tagName === "TEXTAREA" ? formatKey(e) : null;
         if (f) return (e.preventDefault(), e.stopPropagation(), format(f));
+        // Buzz composer-kept-agents: deleting the whole draft keeps the agents tagged at its start.
+        const el = e.target as HTMLTextAreaElement;
+        if ((e.key === "Backspace" || e.key === "Delete") && el.tagName === "TEXTAREA" && el.selectionStart === 0 && el.selectionEnd === el.value.length) {
+          const kept = keptAgents(el.value, chips);
+          if (kept) return (e.preventDefault(), edit({ text: kept, start: kept.length, end: kept.length }));
+        }
         if (!hits.length) return;
         if (e.key === "ArrowDown" || e.key === "ArrowUp") {
           e.preventDefault();
@@ -1130,6 +1181,7 @@ function BuzzComposer({ c, ch, root, author, placeholder, send: go, place, alsoT
           <Composer
             placeholder={placeholder}
             value={text}
+            mirror={<DraftMirror text={text} chips={addOut.length ? chips.map((x) => (addOut.includes(x.pk) ? { ...x, outside: false } : x)) : chips} />}
             onChange={setText}
             onSend={send}
             multiline
@@ -1172,7 +1224,10 @@ function BuzzComposer({ c, ch, root, author, placeholder, send: go, place, alsoT
               </>
             }
             above={
-              (files.length > 0 || busy.length > 0 || err) && (
+              <>
+                <OutsideNotice chips={chips} dm={!!here?.dm} priv={!!here?.priv} add={addOut} setAdd={setAddOut} />
+                <DraftCards text={text} onDismiss={(u) => setText(noCard(text, u))} />
+              {(files.length > 0 || busy.length > 0 || err) && (
                 <div className="rd-achips">
                   {files.map((f, k) => (
                     <span key={f.sha256 + k} className={cx("rd-achip", f.type.startsWith("image/") && "img")} title={f.name}>
@@ -1192,7 +1247,8 @@ function BuzzComposer({ c, ch, root, author, placeholder, send: go, place, alsoT
                   })}
                   {err && <span className="rd-i3" style={{ fontSize: 12, alignSelf: "center", color: "var(--red)" }} role="alert">{err}</span>}
                 </div>
-              )
+              )}
+              </>
             }
           />
         </>

@@ -880,3 +880,101 @@ test("⋯ 'Merken und ungelesen lassen' saves with the unread mark; 'Erinnern �
   await p.getByRole("menuitem", { name: "Eigene Zeit und Notiz …" }).waitFor();
   await p.close();
 });
+
+// Composer (Buzz mention-draft, quiet-mentions, useOutsideMentions, ComposerLinkPreviews, composer-kept-agents).
+test("composer chips as Buzz: a picked person is a chip, '@.' names quietly (dashed), someone outside gets 'Beim Senden hinzufügen'", async () => {
+  const p = await open("");
+  await p.waitForSelector(".bz-msg");
+  const box = p.getByRole("textbox", { name: /Nachricht an/ });
+  await box.click();
+  await box.pressSequentially("@Tom");
+  await p.getByRole("menu", { name: "Erwähnen" }).waitFor();
+  await box.press("Tab");
+  await box.pressSequentially("und @.Rh");
+  assert.match(await p.getByRole("menu", { name: "Erwähnen" }).innerText(), /Rhea · ohne Benachrichtigung/);
+  await box.press("Tab");
+  await box.pressSequentially("und @Le");
+  assert.match(await p.getByRole("menu", { name: "Erwähnen" }).innerText(), /Lena · nicht im Kanal/);
+  await box.press("Tab");
+  assert.equal(await box.inputValue(), "@Tomás und @Rhea und @Lena ");
+  // The mirror draws the same text with the chips; the field's own text is transparent over it.
+  const mirror = p.locator(".bz-read .rd-mirror");
+  assert.equal((await mirror.innerText()).replace(/\u200b/g, ""), await box.inputValue());
+  assert.deepEqual(await mirror.locator(".bz-cm").evaluateAll((els) => els.map((e) => `${e.textContent}:${e.className}`)), ["@Tomás:bz-cm", "@Rhea:bz-cm quiet", "@Lena:bz-cm out"]);
+  const [fb, mb] = await Promise.all([box.boundingBox(), mirror.boundingBox()]);
+  assert.deepEqual([fb!.x, fb!.y, fb!.width, fb!.height].map(Math.round), [mb!.x, mb!.y, mb!.width, mb!.height].map(Math.round), "the mirror sits exactly under the field");
+  assert.match(await p.locator(".bz-outs").innerText(), /Lena ist nicht in diesem Kanal und wird nicht benachrichtigt/);
+  await p.getByRole("switch", { name: "Beim Senden hinzufügen" }).click();
+  assert.match(await p.locator(".bz-outs").innerText(), /Lena wird beim Senden zu diesem Kanal hinzugefügt/);
+  await box.press("Enter");
+  await p.waitForFunction(() => (window as any).__posts.some((x: any) => x.path.endsWith("/send")));
+  const sent = (await posted(p, "/send"))[0];
+  const hex = (n: number) => n.toString(16).padStart(64, "0");
+  assert.equal(sent.text, "@Tomás und @Rhea und @Lena");
+  assert.deepEqual(sent.mentions.sort(), [hex(2), hex(6)].sort());
+  assert.deepEqual(sent.quiet, [hex(5)]);
+  assert.deepEqual(sent.add, [hex(6)]);
+  await p.close();
+});
+
+test("composer as Buzz: Markdown marks while typing, a link's card with × (sent as <url>), ⌘A keeps the agents, ⌘L and a click beside give the caret back", async () => {
+  const p = await open("");
+  await p.waitForSelector(".bz-msg");
+  const box = p.getByRole("textbox", { name: /Nachricht an/ });
+  await box.click();
+  await box.pressSequentially("Bitte **bis Freitag** prüfen: `export.ts` ~~alt~~");
+  const mirror = p.locator(".bz-read .rd-mirror");
+  assert.deepEqual(await mirror.locator(".bz-dm").evaluateAll((els) => els.map((e) => e.className)), ["bz-dm b", "bz-dm c", "bz-dm s"]);
+  await box.fill("Mehr unter https://www.example-handbuch.de/kapitel/export ");
+  await p.locator(".bz-dcards .bz-card-l").waitFor();
+  await p.getByRole("button", { name: /Keine Vorschau für/ }).click();
+  assert.equal(await box.inputValue(), "Mehr unter <https://www.example-handbuch.de/kapitel/export> ");
+  await p.waitForTimeout(700);
+  assert.equal(await p.locator(".bz-dcards").count(), 0, "no card for <url>");
+  // ⌘A, Backspace: the agent tagged first stays.
+  await box.fill("");
+  await box.pressSequentially("@Kir");
+  await box.press("Tab");
+  await box.pressSequentially("bitte den Export neu starten");
+  await box.press("Meta+a");
+  await box.press("Backspace");
+  assert.equal(await box.inputValue(), "@Kira ");
+  // ⌘L from elsewhere, and a click on the composer's empty space.
+  await p.locator(".bz-title").first().click();
+  await p.keyboard.press("Meta+l");
+  assert.equal(await p.evaluate(() => document.activeElement?.closest(".bz-read > .mo-comp") !== null), true);
+  await p.locator(".bz-title").first().click();
+  const bar = await p.locator(".bz-read > .mo-comp .rd-cbar").boundingBox();
+  await p.mouse.click(bar!.x + bar!.width / 2, bar!.y + bar!.height / 2);
+  assert.equal(await p.evaluate(() => document.activeElement?.tagName), "TEXTAREA");
+  await p.close();
+});
+
+test("a new message keeps a draft per set of people (Buzz NewMessage)", async () => {
+  const p = await open("");
+  await p.getByRole("button", { name: "Neu", exact: true }).click();
+  await p.getByRole("menuitem", { name: "Neue Nachricht …" }).click();
+  await p.getByLabel("Person suchen").fill("Jo");
+  await p.getByRole("option", { name: /Jonas/ }).click();
+  await p.getByRole("dialog").getByLabel("Nachricht").fill("Entwurf für Jonas");
+  await p.getByRole("button", { name: "Abbrechen" }).click();
+  await p.getByRole("button", { name: "Neu", exact: true }).click();
+  await p.getByRole("menuitem", { name: "Neue Nachricht …" }).click();
+  await p.getByLabel("Person suchen").fill("Rh");
+  await p.getByRole("option", { name: /Rhea/ }).click();
+  assert.equal(await p.getByRole("dialog").getByLabel("Nachricht").inputValue(), "", "another set, another draft");
+  await p.getByRole("button", { name: "Rhea entfernen" }).click();
+  await p.getByLabel("Person suchen").fill("Jo");
+  await p.getByRole("option", { name: /Jonas/ }).click();
+  assert.equal(await p.getByRole("dialog").getByLabel("Nachricht").inputValue(), "Entwurf für Jonas");
+  await p.close();
+});
+
+test("a person named without notifying ('@.') reads as a dashed chip in the message", async () => {
+  const p = await open("kinds");
+  await p.waitForSelector(".bz-msg");
+  const m = p.locator(".bz-msg").filter({ hasText: "zur Info" });
+  assert.equal(await m.locator(".bz-at.quiet").innerText(), "Rhea");
+  assert.match((await m.locator(".bz-at.quiet").getAttribute("data-tip"))!, /nicht benachrichtigt/);
+  await p.close();
+});

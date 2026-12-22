@@ -658,3 +658,28 @@ test("block 3: community emoji (set, reaction with its picture, text tags), broa
   await x.c.send(CH, "ohne", undefined, [], true);
   assert.equal(x.relay.written.at(-1)!.tags.some((t) => t[0] === "broadcast"), false, "only a reply can be broadcast");
 });
+
+test("block 5: picked mentions notify (p), '@.' names quietly (mention, never p), someone outside is added first (9000)", async () => {
+  const x = await open({ nipCl: true, refuse: [] });
+  opened.push(x);
+  await until(() => x.c.loaded && !!x.c.store.people.get(BOB)?.name);
+  // Bob is not in kanal-zwei: added (kind 9000, h + p) before the message, which then notifies him.
+  await x.c.send(CH2, "@Bob schau bitte", undefined, [], false, { mentions: [BOB], add: [BOB] });
+  const [add, m] = x.relay.written.slice(-2);
+  assert.equal(add.kind, 9000);
+  assert.deepEqual(add.tags, [["h", CH2], ["p", BOB]]);
+  assert.equal(m.kind, 9);
+  assert.deepEqual(m.tags.filter((t) => t[0] === "p"), [["p", BOB]]);
+  // Named without notifying: the text still says "@Bob", the name scan does not tag him.
+  await x.c.send(CH, "@Bob nur zur Info", undefined, [], false, { quiet: [BOB] });
+  const q = x.relay.written.at(-1)!;
+  assert.deepEqual(q.tags.filter((t) => t[0] === "p" || t[0] === "mention"), [["mention", BOB]]);
+  assert.deepEqual(x.c.store.get(q.id)?.refs, [BOB]);
+  assert.deepEqual(x.c.store.get(q.id)?.mentions, []);
+  // Not picked and not a member: no p tag, nobody added.
+  const n = x.relay.written.length;
+  await x.c.send(CH2, "@Bob ohne Haken", undefined, [], false, { mentions: [BOB] });
+  assert.equal(x.relay.written.length, n + 1, "no 9000 without Alex's choice");
+  assert.equal(x.relay.written.at(-1)!.tags.some((t) => t[0] === "p"), false);
+  await assert.rejects(x.c.send(CH, "zu viele", undefined, [], false, { quiet: Array.from({ length: 33 }, (_, i) => i.toString(16).padStart(64, "0")) }), /32/);
+});

@@ -450,6 +450,34 @@ p.rd-phead-sub {
   field-sizing: content;
   max-height: 120px;
 }
+/* A field with a mirror (Buzz's composer: chips and Markdown while typing): the text is drawn by the mirror
+   behind it, the field keeps the caret, the selection and the input. */
+.rd .rd-pill.mirrored {
+  position: relative;
+}
+.rd .rd-pill textarea.rd-mirrored {
+  position: relative;
+  z-index: 1;
+  color: transparent;
+  caret-color: var(--ink);
+  background: transparent;
+}
+.rd .rd-pill textarea.rd-mirrored::selection {
+  color: transparent;
+  background: color-mix(in srgb, var(--blue) 28%, transparent);
+}
+.rd .rd-mirror {
+  position: absolute;
+  z-index: 0;
+  box-sizing: border-box;
+  overflow: hidden;
+  margin: 0;
+  border: 0;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+  color: var(--ink);
+  pointer-events: none;
+}
 .rd .rd-pill :is(input, textarea):focus-visible {
   outline: none;
 }

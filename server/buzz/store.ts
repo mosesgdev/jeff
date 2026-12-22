@@ -17,7 +17,7 @@ export type FileMeta = { url: string; dim?: string; m?: string; size?: number; n
 /** A diff message (kind 40008): what the tags say about it; the content stays a raw patch. */
 export type DiffMeta = { file?: string; repo?: string; commit?: string; description?: string; truncated?: boolean };
 export type Msg = {
-  id: string; ch: string; pubkey: string; at: number; text: string; root: string | null; mentions: string[]; edited?: number; deleted?: boolean; forward?: Forwarded; files?: FileMeta[];
+  id: string; ch: string; pubkey: string; at: number; text: string; root: string | null; mentions: string[]; /** named without notifying (Buzz "@.", ["mention", pk]) */ refs?: string[]; edited?: number; deleted?: boolean; forward?: Forwarded; files?: FileMeta[];
   /** 40002 (an agent's envelope) or 40008 (a diff); plain 9 leaves it out */ kind?: 40002 | 40008;
   /** Buzz's signed audience tag: "agents" is quiet coordination, "details" fuller material read as a brief */ audience?: "agents" | "details";
   diff?: DiffMeta;
@@ -220,6 +220,8 @@ export class BuzzStore {
     const ch = tag(ev, "h");
     if (!ch) return null;
     const m: Msg = { id: ev.id, ch, pubkey: ev.pubkey, at: ev.created_at, text: ev.kind === 40002 ? envelopeText(ev.content) : ev.content, root: rootOf(ev), mentions: ev.tags.filter((t) => t[0] === "p").map((t) => t[1]) };
+    const refs = ev.tags.filter((t) => t[0] === "mention" && /^[0-9a-f]{64}$/.test(t[1] ?? "")).map((t) => t[1]);
+    if (refs.length) m.refs = refs;
     if (ev.kind === 40002 || ev.kind === 40008) m.kind = ev.kind;
     const aud = ev.tags.some((t) => t[0] === "audience" && t[1] === "agents") ? "agents" : ev.tags.some((t) => t[0] === "audience" && t[1] === "details") ? "details" : undefined;
     if (aud) m.audience = aud;
@@ -446,7 +448,7 @@ export class BuzzStore {
         continue;
       }
       for (const m of live) {
-        if (m.at <= since || m.pubkey === me || this.isRead(m) || !(m.mentions.includes(me) || named(m.text))) continue;
+        if (m.at <= since || m.pubkey === me || this.isRead(m) || !(m.mentions.includes(me) || (named(m.text) && !m.refs?.includes(me)))) continue;
         const thread = m.root ?? m.id;
         if (live.some((x) => x.pubkey === me && x.at >= m.at && (x.root ?? x.id) === thread)) continue;
         mentions.push(m);

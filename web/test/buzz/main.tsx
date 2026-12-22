@@ -38,6 +38,8 @@ const people: Record<string, { name: string; bot: boolean; picture?: string; sta
   [hex(3)]: { name: "Kira", bot: true, picture: PIC("#e9d5ff", "#7e22ce") },
   [hex(4)]: { name: "Jonas", bot: false, picture: PIC("#fecaca", "#b91c1c") },
   [hex(5)]: { name: "Rhea", bot: false, picture: PIC("#bae6fd", "#0369a1") },
+  // in the community, not in #allgemein (the composer's "not in this channel")
+  [hex(6)]: { name: "Lena", bot: false, picture: PIC("#fbcfe8", "#be185d") },
 };
 const NAMES = ["allgemein", "ankündigungen", "agenten", "agent-meldungen", "design", "entwicklung", "fehler", "feedback", "kunden-nord", "kunden-süd", "marketing", "planung", "produkt", "projekt-falke", "recht", "support", "team-intern", "termine", "vertrieb", "wissen", "zahlen", "release-notes"];
 const unread: Record<string, number> = { "agent-meldungen": 5, agenten: 9, "kunden-nord": 3, design: 1, marketing: 38 };
@@ -45,7 +47,7 @@ const unread: Record<string, number> = { "agent-meldungen": 5, agenten: 9, "kund
 const WAITS = new URLSearchParams(location.search).has("waits") ? ["entwicklung", "fehler", "feedback", "planung", "produkt", "recht", "support", "vertrieb", "wissen"] : [];
 for (const n of WAITS) unread[n] = 1;
 const chans = [
-  ...NAMES.map((n, i) => ({ id: `ch-${n}`, name: n, dm: false, priv: false, member: true, lastAt: NOW - i * 5000, area: null, unread: unread[n] ?? 0, needs: ["recht", "support", "wissen"].includes(n) && WAITS.includes(n), ...(n === "allgemein" ? { about: "Alles, was alle angeht: Termine, Stände, Fragen in die Runde.", members: [ME, ...Object.keys(people).filter((k) => k !== ME)] } : {}) })),
+  ...NAMES.map((n, i) => ({ id: `ch-${n}`, name: n, dm: false, priv: false, member: true, lastAt: NOW - i * 5000, area: null, unread: unread[n] ?? 0, needs: ["recht", "support", "wissen"].includes(n) && WAITS.includes(n), ...(n === "allgemein" ? { about: "Alles, was alle angeht: Termine, Stände, Fragen in die Runde.", members: [ME, ...Object.keys(people).filter((k) => k !== ME && k !== hex(6))] } : {}) })),
   { id: hex(101), name: "Mara", dm: true, priv: true, member: true, members: [ME, hex(1)], lastAt: NOW - 600, area: null, unread: 2 },
   { id: hex(102), name: "Tomás", dm: true, priv: true, member: true, lastAt: NOW - 90000, area: null, unread: 0 },
   { id: hex(103), name: "Kira", dm: true, priv: true, member: true, lastAt: NOW - 400000, area: null, unread: 0 },
@@ -125,6 +127,8 @@ if (STATE === "kinds") {
     msg(hex(1), CH, NOW - 35 * 60, `Siehe [die Nachricht von Mara](https://relay.example.test/open/message?channel=ch-allgemein&id=${history[8].id})`, { reactions: { ":party_bee:": [hex(2), hex(4)] } }),
   );
 }
+// Composer block: a message that names someone without notifying them (Buzz "@.", ["mention", pk]).
+if (STATE === "kinds") history.push(Object.assign(msg(hex(2), CH, NOW - 30 * 60, "Danke! @Rhea zur Info."), { refs: [hex(5)] }));
 // ?state=media: five pictures in one message (masonry, "+N"), a voice note and an archive (file cards).
 if (STATE === "media") {
   const dims = ["1600x1200", "1200x1600", "1920x1080", "1200x1200", "1600x900"];

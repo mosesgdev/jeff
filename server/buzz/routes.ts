@@ -142,6 +142,7 @@ export function buzzRoutes() {
     return { added: await community(req.params.community).more(need(b.channel, "channel"), Number(b.before)) };
   });
 
+  const keys = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string").slice(0, 64) : undefined);
   route("POST", "/api/buzz/:community/send", async (req) => {
     const b = await req.body();
     const c = community(req.params.community);
@@ -150,7 +151,7 @@ export function buzzRoutes() {
     );
     const text = typeof b.text === "string" ? b.text : "";
     if (!text.trim() && !files.length) throw new HttpError(400, "text missing");
-    const m = await c.send(need(b.channel, "channel"), text, typeof b.root === "string" ? b.root : undefined, files.map((f: BuzzFile) => ({ url: f.url, type: f.type, size: f.size, sha256: f.sha256, name: f.name.replace(/[\r\n]+/g, " ").slice(0, 120), dim: /^\d+x\d+$/.test(String(f.dim)) ? f.dim : undefined, blurhash: /^[\w#$%*+,\-.:;=?@[\]^{|}~]{6,100}$/.test(String(f.blurhash)) ? f.blurhash : undefined })), b.broadcast === true);
+    const m = await c.send(need(b.channel, "channel"), text, typeof b.root === "string" ? b.root : undefined, files.map((f: BuzzFile) => ({ url: f.url, type: f.type, size: f.size, sha256: f.sha256, name: f.name.replace(/[\r\n]+/g, " ").slice(0, 120), dim: /^\d+x\d+$/.test(String(f.dim)) ? f.dim : undefined, blurhash: /^[\w#$%*+,\-.:;=?@[\]^{|}~]{6,100}$/.test(String(f.blurhash)) ? f.blurhash : undefined })), b.broadcast === true, { mentions: keys(b.mentions), quiet: keys(b.quiet), add: keys(b.add) });
     return c.view(m);
   });
 

@@ -213,16 +213,21 @@ before. The block rides behind the app's hidden note: Alex never sees it (chat, 
 projects get the three sections as an empty template; existing pages are not rewritten.
 **Projekt automatisch (Alex, 22 Dec).** In a Bereich with at least one open project the start composer's project
 choice defaults to "Automatisch" (web and iPhone); a hand pick always wins, a project's own view keeps its project.
-Before the start the server asks the small title model once (Hermes `llm.oneshot`, task `title_generation`, no key of
-its own; `server/projects/auto.ts`) with the shortened first message as data and the open projects' id, name and Ziel
-(never closed ones). The answer must be exactly one id or `keins`; anything else counts as `keins`, and when unsure it
-says `keins`. Hard limit 3 s: on timeout, error or no gateway the session starts without a project, a late answer is
-dropped, the start never waits longer. Never for slash commands, sub-sessions (they inherit), voice calls, meetings,
-calendar, Buzz, Eingang or jeff_start_session. One message stays one session (the coordinator below is a separate option). The session then carries
-`projectAuto` and shows "Projekt · automatisch" in its head; a click opens the project choice, and a change by Alex
-clears the mark (the start-context rule as for any move). Measured on 31 real first messages of one Bereich (22 Dec,
-read-only): without a limit 12 right, 3 wrong, 16 keins, median 3.7 s, slowest 7.3 s, fastest 2.6 s; with the 3 s
-limit most starts go without a project.
+The session starts at once, never waiting for the choice (correction, 22 Dec: measured on mini1 the old 3 s wait
+before the start usually ended without a project). Afterwards, in the background, the server asks the small title
+model once (Hermes `llm.oneshot`, task `title_generation`, no key of its own; `server/projects/auto.ts`) with the
+shortened first message as data and the open projects' id, name and Ziel (never closed ones), within 20 s. The answer
+must be exactly one id or `keins`; anything else, an error or the time limit count as `keins`. A pick is set with
+`projectAuto` ("Projekt · automatisch" in the session's head; a click opens the project choice, a change by Alex clears
+the mark), and the project's context goes once with the next message (`ctxDue`, the rule as for any move). It is
+dropped when Alex meanwhile chose a project or "Ohne Projekt", moved the session to another Bereich or archived it
+(`autoPending` on the record), or the project was closed. Unter-Sessions started meanwhile without a project move along
+into it. Never for slash commands, sub-sessions (they inherit), voice calls, meetings, calendar, Buzz, Eingang or
+jeff_start_session. One message stays one session (the coordinator below is a separate option). The instruction is
+looser than the first one: on the 71 first messages of one Bereich's sessions that have a project (read-only, no time
+limit, 22 Dec) the first gave 10 right, 2 wrong, 59 keins; this one 36 right, 7 wrong, 28 keins (median 3.5 s, slowest
+6.7 s). The 7 are boundary cases between overlapping projects (a general "fixes" project beside feature projects), and
+the projects measured against came partly from titles, so they are not error-free themselves.
 **Koordinator pro Projekt (Alex, 22 Dec).** An option per project, off by default (then everything stays as before).
 "Einstellungen" (the project's "…" and its row's context menu; its own view `bereich:<area>/<project>/einstellungen`,
 back leads to the project): the switch "Koordinator", "Sessions gleichzeitig" 1–5 (default 3, only while on), "Kontext
