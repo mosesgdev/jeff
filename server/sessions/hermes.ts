@@ -216,7 +216,7 @@ export class HermesHarness implements Harness {
     const text = await withFiles(this.profile, rt, req.prompt, req.files);
     // Shown as the first turn at once, before Hermes has stored it (server/hermes/openers.ts).
     setOpener(native, text);
-    await gw.submit(rt, text, req.area ?? undefined);
+    await gw.submit(rt, text, req.area ?? undefined, req.context);
     return { native, profile: this.profile };
   }
 
@@ -312,9 +312,9 @@ export class HermesHarness implements Harness {
     gw.onReconnect(() => setTimeout(resume, 1000));
   }
 
-  async send(native: string, text: string, area: string | null, files?: Upload[]) {
+  async send(native: string, text: string, area: string | null, files?: Upload[], context?: string | null) {
     const rt = await this.runtimeId(native);
-    await gatewayClient(this.profile).submit(rt, await withFiles(this.profile, rt, text, files), area ?? undefined);
+    await gatewayClient(this.profile).submit(rt, await withFiles(this.profile, rt, text, files), area ?? undefined, context);
   }
 
   /** The session's stored messages as Hermes keeps them (tool calls and tool results included). */

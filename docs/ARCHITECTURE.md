@@ -373,6 +373,15 @@ session (the orchestrator) starts a T3 run (the worker) with the plugin tool `je
   writes one through `addToOps` (the /ops writer lock, one commit, push). Sessions store `project` (and `meeting`, the
   meeting they came from) in `data/sessions.json`; a child inherits its parent's project, a move to another Bereich
   drops it. `GET /api/documents` lists the non-note files of a Bereich or project, `GET /api/vault/file` serves one.
+- Projektkontext (`server/projects/page.ts`): `parsePage` reads Ziel/Stand/Regeln from context.md, `factsIn` the
+  Bereich's memory files (front matter `project:` files a fact under a project), `brief` builds the start block
+  (4,500 characters at most). `GET /api/projects/page` and `GET /api/facts` feed the right column. The registry sends
+  the block once per session: `startSession` hands it to `harness.start` as `context`; afterwards the record's `ctxDue`
+  (owed, set by a project change or a slash first message) is taken by the wrapped `harness.send`, or by the page's
+  own Hermes line through `contextDue` in `server/hermes/bridge.ts` (which maps the gateway's runtime id back to the
+  stored one). `ctxSent` records what went; writes flush at once so a restart sends nothing twice. The block sits after
+  `[Jeff · App]` (`web/src/lib/appNote.ts`): Hermes' note stripping hides it, and T3 text is cut in the SSE pipe, the
+  preview, the namer, `turns` and the web transcript; activity search drops hits inside it.
 - `server/meetings` (ported from legacy-app, read-only on the vault): `parse.ts` reads a Recall note, `assign.ts` places
   it (Alex's correction, title, calendar invite, listed or learned people, Bereich name, config fallback), `index.ts`
   lists, summarizes with one `hermes chat --oneshot --source tool` run (cached in `data/meetings-cache/`), keeps ticked

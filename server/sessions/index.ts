@@ -30,12 +30,12 @@ import { addNote, notesOf, withNotes } from "../hermes/commands.ts";
 import type { OriginInfo, OriginTurn } from "../../web/src/lib/voiceOrigin.ts";
 import { openerFor } from "../hermes/openers.ts";
 import { isSlash } from "../../web/src/lib/slash.ts";
-import { stripNote } from "../hermes/note.ts";
+import { onContextDue, stripNote } from "../hermes/note.ts";
 import { keepWidgets, setAnswerSource, UPLOADS } from "../hermes/media.ts";
 import { splitFileRefs } from "../../web/src/lib/fileref.ts";
 import { isPlaceholder, modelTitle, rankOf, titleSourceOf } from "./titles.ts";
 import { sideTitle } from "../../web/src/lib/btw.ts";
-import { projectOf } from "../projects/index.ts";
+import { projectBrief, projectOf } from "../projects/index.ts";
 
 /** Pictures and files sent with a message: at most 20, each with a name, a type and base64 data or an upload path. */
 function uploads(v: unknown): Upload[] {
@@ -488,9 +488,57 @@ export async function turnReported(s: SessionRecord, running: boolean) {
 /** Tests only: a harness report, as the harness would send it. */
 export const _testReport = fromHarness;
 
+/* ---------- Projektkontext ----------
+ * A session in a project gets the project's context block (server/projects/page.ts: Ziel, Stand, Regeln, the
+ * titles of its facts) exactly once, behind the app's hidden note: with its first message, and once more with the
+ * next message after it moved to another project. `ctxDue` names the project whose block is still owed, `ctxSent`
+ * the last one sent; both live on the record, so a restart sends nothing twice. Sessions from before this have
+ * neither and get nothing. A slash command never carries it (it waits for the next real message). */
+function takeContext(s: SessionRecord | undefined, text: string): string | null {
+  if (!s?.ctxDue || isSlash(text.trimStart())) return null;
+  const due = s.ctxDue;
+  const b = s.project === due ? projectBrief(s.area, due) : null;
+  file.update((v) => Object.assign(v.sessions[s.id], { ctxDue: null, ...(b ? { ctxSent: due } : {}) }));
+  file.flush();
+  return b?.text ?? null;
+}
+/** The send failed: the block is still owed. */
+function oweContext(id: string, due: string) {
+  if (!file.value.sessions[id]) return;
+  file.update((v) => Object.assign(v.sessions[id], { ctxDue: due }));
+}
+const WRAPPED = Symbol("ctx");
+/** Every harness's send hands over a due block (Hermes through the server, T3, reports and notes alike). */
+function register(h: Harness) {
+  if (!(h as any)[WRAPPED]) {
+    const send = h.send.bind(h);
+    h.send = async (native, text, area, files, context) => {
+      if (context !== undefined) return send(native, text, area, files, context);
+      const s = file.value.sessions[sessionKey(h.id, native)];
+      const due = s?.ctxDue ?? null;
+      let ctx: string | null = null;
+      try {
+        ctx = takeContext(s, text);
+      } catch (e) {
+        console.warn(`[sessions] context ${s?.id}: ${(e as Error).message}`);
+      }
+      try {
+        return await send(native, text, area, files, ctx);
+      } catch (e) {
+        if (ctx && due && s) oweContext(s.id, due);
+        throw e;
+      }
+    };
+    (h as any)[WRAPPED] = true;
+  }
+  harnesses.set(h.id, h);
+}
+// The page's own line to Hermes (server/hermes/bridge.ts) submits without the server: it asks here.
+onContextDue((native, text) => takeContext(file.value.sessions[sessionKey("hermes", native)], text));
+
 /** Tests only: put a session and its harness in place without starting anything. */
 export function _testSeed(h: Harness, s: SessionRecord) {
-  harnesses.set(h.id, h);
+  register(h);
   file.update((v) => (v.sessions[s.id] = s));
 }
 
@@ -551,7 +599,7 @@ export function startSessions() {
   hermes.bind((n, p) => fromHarness("hermes", n, p), active);
   hermes.messages = (n, profile) => (!process.env[config().hermes.apiKeyEnv] ? gatewayMessages(n, profile) : storedMessages(n));
   hermes.raw = async (n, profile) => (!process.env[config().hermes.apiKeyEnv] ? ((await gatewayClient(profile || undefined).rpc<any>("session.resume", { session_id: n })).messages ?? []) : storedRaw(n));
-  harnesses.set("hermes", hermes);
+  register(hermes);
   setTimeout(() => void reconcileSessions(), 5_000).unref?.();
   // Sessions adopted before they were named on adoption still say "Hermes-Session": name them once.
   setTimeout(() => {
@@ -581,7 +629,7 @@ export function startSessions() {
       publish({ t: "session.changed", session: file.value.sessions[id] });
       return true;
     });
-    harnesses.set(t3.id, t3);
+    register(t3);
   }
 }
 
@@ -591,7 +639,7 @@ export const sessionList = () => Object.values(file.value.sessions).sort((a, b) 
 export function moveSession(id: string, area: string | null) {
   const { s } = byId(id);
   if (area && !config().areas.some((a) => a.id === area)) throw new HttpError(400, "Diesen Bereich gibt es nicht.");
-  update(s.harness, s.native, area === s.area ? { area } : { area, project: null });
+  update(s.harness, s.native, area === s.area ? { area } : { area, project: null, ctxDue: null });
   return file.value.sessions[s.id];
 }
 
@@ -599,7 +647,8 @@ export function moveSession(id: string, area: string | null) {
 export function setSessionProject(id: string, project: string | null) {
   const { s } = byId(id);
   if (project && !projectOf(s.area, project)) throw new HttpError(400, "Dieses Projekt gibt es in dem Bereich nicht.");
-  update(s.harness, s.native, { project });
+  // Into another project: its context goes once with the next message. Out of every project: nothing is owed.
+  update(s.harness, s.native, project && project !== s.project ? { project, ctxDue: project } : project ? { project } : { project, ctxDue: null });
   return file.value.sessions[s.id];
 }
 
@@ -675,12 +724,21 @@ export async function startSession(req: StartRequest & { harness?: string; scrat
   if (req.parent && req.project === undefined) req = { ...req, project: file.value.sessions[req.parent].project ?? null };
   if (req.project && !projectOf(req.area, req.project)) throw new HttpError(400, "Dieses Projekt gibt es in dem Bereich nicht.");
   const { harness, folder, worktree } = placeOf(req);
-  const { native, profile, slash } = await harness.start({ ...req, folder, worktree }, (n, p) => fromHarness(harness.id, n, p));
+  // The project's context, once, with the first message (a slash command first: with the next real one).
+  let brief: string | null = null;
+  try {
+    brief = req.project ? (projectBrief(req.area, req.project)?.text ?? null) : null;
+  } catch {
+    brief = null; // the vault never stops a start
+  }
+  const first = !!brief && !isSlash(req.prompt.trimStart());
+  const { native, profile, slash } = await harness.start({ ...req, folder, worktree, context: first ? brief : null }, (n, p) => fromHarness(harness.id, n, p));
   const id = sessionKey(harness.id, native);
   const now = Date.now();
   // A pure command as the first message (/usage) started no turn: the session waits for Alex, its answer is a note.
   const idle = !!slash && slash.kind !== "send";
-  file.update((v) => (v.sessions[id] = { id, harness: harness.id, native, area: req.area, title: req.title, titleSource: req.titleSource, state: idle ? "replied" : "running", ...(idle && slash.kind === "note" ? { preview: oneLine(slash.text, 160) } : {}), stateAt: now, item: req.item ?? null, buzz: null, profile, parent: req.parent ?? null, project: req.project ?? null, meeting: req.meeting ?? null, ...(req.voiceFrom ? { voiceFrom: req.voiceFrom } : {}), createdAt: now, updatedAt: now }));
+  file.update((v) => (v.sessions[id] = { id, harness: harness.id, native, area: req.area, title: req.title, titleSource: req.titleSource, state: idle ? "replied" : "running", ...(idle && slash.kind === "note" ? { preview: oneLine(slash.text, 160) } : {}), stateAt: now, item: req.item ?? null, buzz: null, profile, parent: req.parent ?? null, project: req.project ?? null, meeting: req.meeting ?? null, ...(req.voiceFrom ? { voiceFrom: req.voiceFrom } : {}), ...(brief ? (first ? { ctxSent: req.project } : { ctxDue: req.project }) : {}), createdAt: now, updatedAt: now }));
+  if (first) file.flush();
   publish({ t: "session.changed", session: file.value.sessions[id] });
   // A placeholder title (the prompt's first words): Hermes names its own sessions (server/sessions/hermes.ts);
   // any other harness gets a short one from Hermes' title model, once.

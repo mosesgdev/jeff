@@ -11,6 +11,7 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { HttpError, need, route } from "../core/http.ts";
 import { vaultOf } from "../context/index.ts";
+import { stripAppNote } from "../../web/src/lib/appNote.ts";
 
 const LOGS = () => process.env.JEFF_AGENT_LOGS ?? join(homedir(), "agent-logs");
 
@@ -47,13 +48,28 @@ export function ftsQuery(q: string): string {
   return words.map((w, i) => `"${w}"${i === words.length - 1 && w.length > 2 ? "*" : ""}`).join(" ");
 }
 
+/** The app's hidden note (display note, project context) never shows: not in a first line, a message or a hit. */
+const clean = <T extends { first?: string; text?: string }>(r: T): T => ({ ...r, ...(typeof r.first === "string" ? { first: stripAppNote(r.first) } : {}), ...(typeof r.text === "string" ? { text: stripAppNote(r.text) } : {}) });
+/** A hit only counts where Alex's own text has every word; its snippet is cut from that text then. */
+export function visibleHit(text: string, snippet: string, q: string): string | null {
+  if (!text.includes("[Jeff · App]")) return snippet;
+  const seen = stripAppNote(text);
+  const low = seen.toLowerCase();
+  const words = q.replace(/["*^():]/g, " ").split(/\s+/).filter(Boolean).map((w) => w.toLowerCase());
+  if (!words.length || !words.every((w) => low.includes(w))) return null;
+  if (!snippet.includes("[Jeff · App]") && seen.includes(snippet.replace(/ … /g, "").slice(0, 20))) return snippet;
+  const at = low.indexOf(words[0]);
+  const from = Math.max(0, at - 80);
+  return (from ? "… " : "") + seen.slice(from, at + 160).replace(/\s+/g, " ").trim() + (at + 160 < seen.length ? " …" : "");
+}
+
 export function activityRoutes() {
   route("GET", "/api/activity", (req) => {
     const folder = folderOf(req.query.get("area") ?? "");
     const since = Date.now() - num(req.query.get("days"), 14, 365) * 864e5;
     const limit = num(req.query.get("limit"), 40, 200);
     const sessions = each<ActSession>((db) => db.prepare(`SELECT ${COLS} FROM sessions s WHERE s.ended >= ? AND s.source NOT IN ('subagent','cron','tool','kanban','oneshot') AND s.msgs >= 2 AND (? = '' OR s.bereich = ?) ORDER BY s.ended DESC LIMIT ?`).all(since, folder, folder, limit) as any[]);
-    return { sessions: sessions.sort((a, b) => b.ended - a.ended).slice(0, limit) };
+    return { sessions: sessions.sort((a, b) => b.ended - a.ended).slice(0, limit).map(clean) };
   });
   route("GET", "/api/activity/session", (req) => {
     const key = need(req.query.get("key"), "key");
@@ -63,7 +79,7 @@ export function activityRoutes() {
       const n = Number((db.prepare("SELECT COUNT(*) AS n FROM msgs WHERE key = ?").get(key) as any).n);
       // A long session shows its start and its end.
       const rows = n <= 300 ? db.prepare("SELECT role, ts, text FROM msgs WHERE key = ? ORDER BY id").all(key) : [...db.prepare("SELECT role, ts, text FROM msgs WHERE key = ? ORDER BY id LIMIT 60").all(key), ...(db.prepare("SELECT role, ts, text FROM msgs WHERE key = ? ORDER BY id DESC LIMIT 240").all(key) as any[]).reverse()];
-      return [{ session: s, messages: rows, skipped: Math.max(0, n - rows.length) }];
+      return [{ session: clean(s), messages: (rows as any[]).map(clean), skipped: Math.max(0, n - rows.length) }];
     });
     if (!found.length) throw new HttpError(404, "unknown session");
     return found[0];
@@ -77,7 +93,7 @@ export function activityRoutes() {
     const rows = each<Hit & { r: number }>((db) =>
       db
         .prepare(
-          `SELECT ${COLS}, m.role, m.ts AS at, snippet(msgs_fts, 0, '', '', ' … ', 28) AS snippet, bm25(msgs_fts) AS r
+          `SELECT ${COLS}, m.role, m.ts AS at, m.text AS text, snippet(msgs_fts, 0, '', '', ' … ', 28) AS snippet, bm25(msgs_fts) AS r
              FROM msgs_fts JOIN msgs m ON m.id = msgs_fts.rowid JOIN sessions s ON s.key = m.key
             WHERE msgs_fts MATCH ? AND m.ts >= ? AND (? = '' OR s.bereich = ?) AND (? OR s.source NOT IN ('cron','tool','kanban')) ORDER BY r LIMIT 300`,
         )
@@ -85,7 +101,12 @@ export function activityRoutes() {
     );
     // One hit per session: its best message, and how many of its messages match.
     const best = new Map<string, Hit & { r: number }>();
-    for (const h of rows.sort((a, b) => a.r - b.r)) {
+    const words = req.query.get("q") ?? "";
+    for (const raw of rows.sort((a, b) => a.r - b.r)) {
+      const { text, ...rest } = raw as typeof raw & { text?: string };
+      const snippet = visibleHit(String(text ?? ""), String(rest.snippet ?? ""), words);
+      if (snippet === null) continue;
+      const h = clean({ ...rest, snippet });
       const b = best.get(h.key);
       if (b) b.hits++;
       else best.set(h.key, { ...h, hits: 1 });

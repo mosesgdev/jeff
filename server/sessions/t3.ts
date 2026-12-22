@@ -9,6 +9,7 @@ import type { SecretAnswer, SessionAct } from "../../agent/types.ts";
 import { isPlaceholder } from "./titles.ts";
 import { btwFrame } from "../../web/src/lib/btw.ts";
 import { t3ErrorText } from "../../web/src/lib/t3answer.ts";
+import { APP_NOTE, stripAppNote, stripAppNoteJson } from "../../web/src/lib/appNote.ts";
 import type { Harness, SessionRecord, SessionState, StartRequest, Upload } from "./types.ts";
 
 /** A T3 project folder, short: the repository's name; T3's scratch folder is "Kein Projekt". */
@@ -101,6 +102,8 @@ export class T3Harness implements Harness {
     if (!r?.ok) return;
     const d = (await r.json()) as { sessions: { id: string; state: string; preview?: string; title?: string; updatedAt?: number; project?: { path: string } | null; pending?: { request: string; kind: "approval" | "question" | "secret" } | null; parent?: string; side?: boolean; settled?: boolean; fallback?: { at: number; text: string } }[] };
     for (const s of d.sessions) {
+      // The project's context goes behind the app's note (server/projects/page.ts): never in a preview or title.
+      if (s.preview) s.preview = stripAppNote(s.preview);
       const state = inJeff(STATES.has(s.state as SessionState) ? (s.state as SessionState) : "idle");
       if (!this.known.has(s.id)) {
         // Working ones and those of the last 12 hours, so an old T3 history never floods the Bereich.
@@ -170,7 +173,7 @@ export class T3Harness implements Harness {
     if (this.named.has(native) || this.hasName(native)) return;
     this.named.add(native);
     const d = await this.get(`/digest?id=${encodeURIComponent(native)}`).catch(() => null);
-    const q = String(d?.first ?? "").replace(/\s+/g, " ").trim();
+    const q = stripAppNote(String(d?.first ?? "")).replace(/\s+/g, " ").trim();
     if (!q) return;
     const generic = !title || GENERIC.test(title);
     if (!generic && !isPlaceholder(title, q)) return;
@@ -209,7 +212,7 @@ export class T3Harness implements Harness {
   async start(req: StartRequest, update: (native: string, patch: Partial<SessionRecord>) => void) {
     this.update = update;
     if (!req.folder) throw new Error("Eine T3-Session braucht einen Ordner");
-    const d = await this.post("/start", { folder: req.folder, title: req.title, prompt: req.prompt, ...(req.worktree ? { worktree: req.worktree } : {}) });
+    const d = await this.post("/start", { folder: req.folder, title: req.title, prompt: req.context ? req.prompt + APP_NOTE + req.context : req.prompt, ...(req.worktree ? { worktree: req.worktree } : {}) });
     if (typeof d.id !== "string" || !d.id) throw new Error(`${this.host.label} hat keine Session-Id zurückgegeben`);
     this.known.add(d.id);
     return { native: d.id };
@@ -232,7 +235,7 @@ export class T3Harness implements Harness {
 
   /** Files go to the MacBook first (T3's CLI takes no attachments); the message then names where they are,
    *  and T3's agent reads them from there like any file. */
-  async send(native: string, text: string, _area?: string | null, files: Upload[] = []) {
+  async send(native: string, text: string, _area?: string | null, files: Upload[] = [], context?: string | null) {
     const paths: string[] = [];
     for (const f of files) {
       const body = f.path ? await readFile(f.path) : Buffer.from(f.data, "base64");
@@ -243,7 +246,7 @@ export class T3Harness implements Harness {
       paths.push(d.path);
     }
     const words = text.trim() || "Schau dir die angehängten Dateien an.";
-    const msg = paths.length ? `${words}\n\nAngehängt (auf diesem Mac, lies sie direkt):\n${paths.map((p) => `- ${p}`).join("\n")}` : words;
+    const msg = (paths.length ? `${words}\n\nAngehängt (auf diesem Mac, lies sie direkt):\n${paths.map((p) => `- ${p}`).join("\n")}` : words) + (context ? APP_NOTE + context : "");
     await this.post("/send", { id: native, text: msg });
   }
 
@@ -301,7 +304,7 @@ export class T3Harness implements Harness {
    *  older than this answers none. */
   async turns(native: string): Promise<{ role: "user" | "assistant"; text: string }[]> {
     const d = (await this.get(`/digest?id=${encodeURIComponent(native)}&turns=1`)) as { turns?: { role: "user" | "assistant"; text: string }[] };
-    return Array.isArray(d.turns) ? d.turns : [];
+    return Array.isArray(d.turns) ? d.turns.map((t) => (t.role === "user" ? { ...t, text: stripAppNote(t.text) } : t)) : [];
   }
 
   async work(native: string) {
@@ -364,8 +367,19 @@ export class T3Harness implements Harness {
     const r = await fetch(this.base() + `/events?id=${encodeURIComponent(native)}`, { headers: this.headers(), signal: ac.signal }).catch(() => null);
     if (!r?.ok || !r.body) throw new Error(`${this.host.label} ist nicht erreichbar`);
     res.writeHead(200, { "Content-Type": "text/event-stream; charset=utf-8", "Cache-Control": "no-store", Connection: "keep-alive", "X-Accel-Buffering": "no" });
+    // Line by line, so the app's note (the project's context) leaves every message before the page or the iPhone
+    // sees it; a partial line waits for its end.
+    const dec = new TextDecoder();
+    let buf = "";
     try {
-      for await (const chunk of r.body as unknown as AsyncIterable<Uint8Array>) res.write(chunk);
+      for await (const chunk of r.body as unknown as AsyncIterable<Uint8Array>) {
+        buf += dec.decode(chunk, { stream: true });
+        const end = buf.lastIndexOf("\n");
+        if (end < 0) continue;
+        res.write(stripAppNoteJson(buf.slice(0, end + 1)));
+        buf = buf.slice(end + 1);
+      }
+      if (buf) res.write(stripAppNoteJson(buf));
     } catch {
       /* closed */
     }

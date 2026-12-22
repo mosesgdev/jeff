@@ -82,6 +82,13 @@ export type SessionRecord = {
   forkQuestion?: string;
   /** The project inside its Bereich (the project folder's name, server/projects). null/missing = "Ohne Projekt". */
   project?: string | null;
+  /** Projektkontext (server/projects/page.ts brief): the project whose context still has to go with the next
+   *  message Alex or an agent sends. Set when a session is moved into a project (a new session gets it with its
+   *  first message instead); cleared the moment it goes out, so it goes exactly once, also across a restart.
+   *  Sessions from before 22 Dec have none: nothing is sent to them afterwards. */
+  ctxDue?: string | null;
+  /** The project whose context went out last (with the first message, or after a move). */
+  ctxSent?: string | null;
   /** The meeting it was started from (server/meetings): "Daraus entstanden" in that meeting. */
   meeting?: string | null;
   /** How many of Alex's messages he spoke (GPT Live, dictation). A Hermes session he mostly spoke is a
@@ -102,13 +109,15 @@ export type SessionRecord = {
 /** base64 `data`, or the `path` of a file already streamed to /api/uploads (any size). */
 export type Upload = { name: string; mime: string; data: string; path?: string; size?: number };
 
-export type StartRequest = { area: string | null; title: string; prompt: string; /** Alex typed a slash command as the first message (run it, do not send it as text). */ slash?: boolean; files?: Upload[]; item?: string | null; folder?: string; worktree?: string; titleSource?: TitleSource; thread?: { community: string; channel: string; root: string } | null; parent?: string | null; project?: string | null; meeting?: string | null; voiceFrom?: string | null };
+export type StartRequest = { area: string | null; title: string; prompt: string; /** Alex typed a slash command as the first message (run it, do not send it as text). */ slash?: boolean; files?: Upload[]; item?: string | null; folder?: string; worktree?: string; titleSource?: TitleSource; thread?: { community: string; channel: string; root: string } | null; parent?: string | null; project?: string | null; meeting?: string | null; voiceFrom?: string | null; /** The project's context block for the first message, hidden behind the app note (server/projects/page.ts). */ context?: string | null };
 
 export interface Harness {
   readonly id: string;
   /** Starts a session and its first turn; returns the native id. */
   start(req: StartRequest, update: (native: string, patch: Partial<SessionRecord>) => void): Promise<{ native: string; profile?: string; slash?: SlashResult }>;
-  send(native: string, text: string, area: string | null, files?: Upload[]): Promise<void>;
+  /** `context`: the project's context block, once (hidden like the app note). The registry fills it in
+   *  (server/sessions/index.ts withContext); undefined there means "look it up", null means "none". */
+  send(native: string, text: string, area: string | null, files?: Upload[], context?: string | null): Promise<void>;
   stop(native: string): Promise<void>;
   /** Answers a waiting session: an approval (choice) or a question (text). */
   answer?(native: string, a: { choice?: string; text?: string }): Promise<void>;
