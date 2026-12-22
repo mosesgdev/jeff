@@ -10,6 +10,7 @@ import "./fokus/fokus.css";
 import "./composer.css";
 import "./views/views.css";
 import "./comms/comms.css";
+import "./comms/buzz.css";
 import "./scroll.css";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from "react";
 import { get, post, shell, type JeffConfig } from "../lib/api.ts";

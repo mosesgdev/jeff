@@ -15,6 +15,7 @@ import "../ui/fokus/fokus.css";
 import "../ui/composer.css";
 import "../ui/views/views.css";
 import "../ui/comms/comms.css";
+import "../ui/comms/buzz.css";
 import "../ui/scroll.css";
 import "../ui/views/chat/chat.css";
 import "./longhand.css";

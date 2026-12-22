@@ -1,0 +1,121 @@
+// The Buzz sidebar's write paths (headless Chrome, invented data from web/test/buzz/main.tsx, never a window
+// on screen): every change is reachable by drag and drop, by the right-click menu and by keyboard, and each
+// sends exactly one sidebar op to the server. With an unreadable order from Buzz nothing is written.
+// Run: pnpm test:web (needs Google Chrome; set CHROME_PATH otherwise).
+import { after, before, test } from "node:test";
+import assert from "node:assert/strict";
+import { createServer, type ViteDevServer } from "vite";
+import react from "@vitejs/plugin-react";
+import { chromium, type Browser, type Page } from "playwright-core";
+
+let vite: ViteDevServer;
+let browser: Browser;
+let url = "";
+
+before(async () => {
+  vite = await createServer({ configFile: false, root: import.meta.dirname + "/buzz", cacheDir: import.meta.dirname + "/../../node_modules/.vite-buzz-test", plugins: [react()], logLevel: "error", server: { host: "127.0.0.1", port: 0 }, optimizeDeps: { include: ["react", "react-dom/client", "react/jsx-dev-runtime"] } });
+  await vite.listen();
+  url = `http://127.0.0.1:${(vite.httpServer!.address() as { port: number }).port}/`;
+  browser = await chromium.launch({ headless: true, ...(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : { channel: "chrome" }) });
+});
+after(async () => {
+  await browser?.close();
+  await vite?.close();
+});
+
+async function open(state?: string) {
+  const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+  await page.goto(url + (state ? `?state=${state}` : ""));
+  await page.waitForSelector(".bz-card");
+  return page;
+}
+const ops = (p: Page) => p.evaluate(() => ((window as any).__posts as { path: string; body: any }[]).filter((x) => x.path.endsWith("/sidebar")).map((x) => x.body));
+const cardOf = (p: Page, row: string) => p.locator(`.bz-row[data-row="${row}"]`).first().evaluate((el) => el.closest<HTMLElement>(".bz-card")!.dataset.card);
+const cards = (p: Page) => p.locator(".bz-card").evaluateAll((els) => els.map((e) => (e as HTMLElement).dataset.card));
+
+test("dragging a channel onto a group files it there", async () => {
+  const p = await open();
+  const dt = await p.evaluateHandle(() => new DataTransfer());
+  await p.dispatchEvent('.bz-row[data-row="ch-design"]', "dragstart", { dataTransfer: dt });
+  await p.dispatchEvent('[data-card="group:w-kunden"]', "dragenter", { dataTransfer: dt });
+  await p.dispatchEvent('[data-card="group:w-kunden"]', "dragover", { dataTransfer: dt });
+  assert.ok(await p.locator('[data-card="group:w-kunden"].drop').count(), "target card marked while dragging");
+  await p.dispatchEvent('[data-card="group:w-kunden"]', "drop", { dataTransfer: dt });
+  await p.waitForFunction(() => document.querySelector('[data-card="group:w-kunden"] .bz-row[data-row="ch-design"]'));
+  assert.deepEqual(await ops(p), [{ op: "move", channelId: "ch-design", sectionId: "w-kunden" }]);
+  await p.close();
+});
+
+test("the row menu moves a channel into a group and mutes it", async () => {
+  const p = await open();
+  await p.locator('.bz-row[data-row="ch-design"]').click({ button: "right" });
+  await p.getByRole("menuitem", { name: "Intern" }).click();
+  await p.waitForFunction(() => document.querySelector('[data-card="group:w-intern"] .bz-row[data-row="ch-design"]'));
+  assert.equal(await cardOf(p, "ch-design"), "group:w-intern");
+  await p.locator('.bz-row[data-row="ch-design"]').click({ button: "right" });
+  await p.getByRole("menuitem", { name: "Stummschalten" }).click();
+  await p.waitForSelector('.bz-row.mute[data-row="ch-design"]');
+  const got = await ops(p);
+  assert.deepEqual(got[0], { op: "move", channelId: "ch-design", sectionId: "w-intern" });
+  assert.deepEqual(got[1], { op: "mute", channelId: "ch-design", muted: true });
+  await p.close();
+});
+
+test("the keyboard opens the row menu (Shift+F10) and stars a channel", async () => {
+  const p = await open();
+  await p.locator('.bz-row[data-row="ch-design"] .bz-rowb').focus();
+  await p.keyboard.press("Shift+F10");
+  await p.waitForSelector(".rd-ctxm");
+  // The first enabled item has the focus.
+  assert.equal(await p.evaluate(() => document.activeElement?.textContent), "Zu Favoriten");
+  await p.keyboard.press("Enter");
+  await p.waitForFunction(() => document.querySelector('[data-card="starred"] .bz-row[data-row="ch-design"]'));
+  const got = await ops(p);
+  assert.equal(got.at(-1).op, "move");
+  assert.equal(got.at(-1).starred, true);
+  await p.close();
+});
+
+test("cards reorder by the card menu as one order op", async () => {
+  const p = await open();
+  const before = await cards(p);
+  await p.locator('[data-card="group:w-intern"] .bz-ch-h').click({ button: "right" });
+  await p.getByRole("menuitem", { name: "Nach oben" }).click();
+  await p.waitForFunction((b) => JSON.stringify([...document.querySelectorAll<HTMLElement>(".bz-card")].map((e) => e.dataset.card)) !== b, JSON.stringify(before));
+  const after1 = await cards(p);
+  assert.ok(after1.indexOf("group:w-intern") < after1.indexOf("group:w-kunden"), `Intern above Kunden: ${after1}`);
+  const o = (await ops(p)).at(-1);
+  assert.equal(o.op, "order");
+  assert.ok(o.keys.indexOf("group:w-intern") < o.keys.indexOf("group:w-kunden"));
+  await p.close();
+});
+
+test("a new group from the row menu creates it and files the channel", async () => {
+  const p = await open();
+  await p.locator('.bz-row[data-row="ch-feedback"]').click({ button: "right" });
+  await p.getByRole("menuitem", { name: /Neue Gruppe/ }).click();
+  await p.keyboard.type("Rechtliches");
+  await p.keyboard.press("Enter");
+  await p.waitForFunction(() => [...document.querySelectorAll(".bz-card")].some((c) => c.textContent?.includes("Rechtliches")));
+  const o = (await ops(p)).at(-1);
+  assert.equal(o.op, "move");
+  assert.equal(o.channelId, "ch-feedback");
+  assert.equal(o.createSection.name, "Rechtliches");
+  assert.match(o.createSection.id, /^[0-9a-f-]{36}$/);
+  await p.close();
+});
+
+test("an unreadable order from Buzz is reported and nothing is written", async () => {
+  const p = await open("error");
+  assert.match(await p.locator(".bz-warn").innerText(), /nicht lesbar/);
+  await p.locator('.bz-row[data-row="ch-design"]').click({ button: "right" });
+  const items = p.getByRole("menuitem");
+  for (const it of await items.all()) assert.equal(await it.isDisabled(), true, `${await it.innerText()} disabled`);
+  await p.keyboard.press("Escape");
+  const dt = await p.evaluateHandle(() => new DataTransfer());
+  await p.dispatchEvent('.bz-row[data-row="ch-design"]', "dragstart", { dataTransfer: dt });
+  await p.dispatchEvent(".bz-card >> nth=1", "drop", { dataTransfer: dt });
+  await p.waitForTimeout(200);
+  assert.deepEqual(await ops(p), []);
+  await p.close();
+});

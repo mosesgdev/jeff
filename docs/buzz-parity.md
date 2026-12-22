@@ -1,0 +1,186 @@
+# Buzz-Parität: Funktionsinventar
+
+Diese Datei listet jede für Nutzer sichtbare Funktion aus Buzz Desktop 1.0.22 (Hilfe `docs/buzz-help.md`, Kapitel
+„Where things are“, „Conversations“ und „Saved“) und hält fest, was Jeffs Buzz-Ansicht heute davon kann. Ziel ist
+Frontend-Parität der Buzz-Ansicht mit Buzz Desktop; Quellenangaben beziehen sich auf den Buzz-Quelltext (`src/…`,
+Apache 2.0, nur gelesen). Phase 1 ist Aussehen und Seitenleiste, Phase 2 Nachrichten und Threads, Phase 3 Composer,
+Suche, Aktivität, Kanäle und Canvas. Der Status wird nach jeder Phase nachgeführt; erlaubt sind nur „offen“,
+„fertig“, „Relay kann es nicht“ und „bewusst nicht“.
+
+Jeff heute: `web/src/ui/comms/Buzz.tsx`, `BuzzJeff.tsx`, `BuzzMd.tsx`, `web/src/lib/buzz.ts`, `server/buzz/*.ts`.
+
+## Phase 1: Aussehen und Seitenleiste
+
+| Funktion | Buzz-Verhalten | Quelle | Jeff heute | Phase | Status |
+|---|---|---|---|---|---|
+| Seitenleiste als Kartenstapel | Karten Favorites, Workspaces, Team, Direct messages mit „Neu“-Knöpfen. | src/features/channel-navigation/SidebarCard.tsx, SidebarRowsCard.tsx | Karten Favoriten, Gruppen, Kanäle, Direktnachrichten auf grauem Grund, Ordnung aus Buzz (kind 30078). | 1 | fertig |
+| Karte per Drag verschieben | Eine Karte lässt sich an eine andere Stelle ziehen. | src/features/channel-navigation/ChannelSidebarDnd.tsx | Karte am Kopf ziehen, Reihenfolge geht als `sectionOrder` nach Buzz. | 1 | fertig |
+| Karte per Menü hoch/runter | „Move up“ / „Move down“ im Kartenmenü. | src/features/channel-navigation/SidebarCard.tsx, WorkspaceComposition.tsx | „Nach oben“ / „Nach unten“ im Kartenmenü (⋯ und Rechtsklick). | 1 | fertig |
+| Kartenhöhe ziehen | Unterkante ziehen legt fest, wie viele Zeilen eine Karte zeigt. | src/bundled/channels/SidebarCardResize.tsx | Mehr/weniger Zeilen über den Knopf am Kartenfuß statt Ziehen; nur lokal gespeichert wie in Buzz. | 1 | fertig |
+| „See all“ mit Zurück/Escape | Volle Liste einer Karte in der Leiste, Back oder Esc kehrt zurück. | src/features/channel-navigation/SidebarListPage.tsx | „Alle anzeigen N“ öffnet die volle Liste, Zurück oder Esc kehrt zurück. | 1 | fertig |
+| Workspace anlegen | Neuer Workspace als eigene Karte für Kanäle, Chats und DMs. | src/bundled/channels/WorkspaceNewMenu.tsx, SoloWorkspaces.tsx, src/features/relay/sidebar-preferences.ts | „Neue Gruppe“ am Leistenende, im Karten- und Zeilenmenü; schreibt Buzz' Format. | 1 | fertig |
+| Workspace umbenennen | Name im Workspace-Menü ändern. | src/bundled/channels/WorkspaceRow.tsx, SidebarSection.tsx | Kartenmenü „Umbenennen“. | 1 | fertig |
+| Workspace-Icon | Emoji oder Icon für die Workspace-Überschrift. | src/bundled/channels/SidebarSectionEmojiInput.tsx, SidebarGroupIcon.tsx | Kartenmenü „Icon“ (Emoji) und „Icon entfernen“. | 1 | fertig |
+| Workspace löschen | Workspace entfernen, Gespräche fallen zurück. | src/features/channel-navigation/WorkspaceComposition.tsx, src/bundled/channels/SidebarSection.tsx | Kartenmenü „Gruppe löschen“ mit Bestätigung, Gespräche fallen zurück. | 1 | fertig |
+| Gespräch in Workspace ziehen | Kanal oder DM per Drag in einen Workspace legen. | src/features/channel-navigation/ChannelSidebarDnd.tsx, SpringLoadedNavigationItem.tsx | Zeile auf eine Karte ziehen. | 1 | fertig |
+| „Move to“ / „Remove from“ | Untermenü listet Favorites und Workspaces, aktueller Ort markiert. | src/bundled/channels/MoveToSubmenu.tsx | Zeilenmenü „Verschieben nach“ (aktueller Ort markiert), „Aus X entfernen“. | 1 | fertig |
+| Workspace-Vorgaben für neue Chats | Ordner und Standard-Agenten für neue Chats im Workspace. | src/features/channel-navigation/solo-workspaces.ts | Nicht vorhanden. Grund: Agenten und lokale Ordner des Buzz-Hosts. | — | bewusst nicht |
+| Agenten verwalten Workspaces | Eigene Agenten legen an, benennen um, sortieren die Leiste. | src/features/channel-navigation/solo-workspaces.ts | Nicht vorhanden. Grund: Agenten-Ausführung. | — | bewusst nicht |
+| Abschnitt einklappen | Workspace- oder Kartenüberschrift klappt die Liste zu. | src/bundled/channels/SidebarSection.tsx, src/features/channel-navigation/SoloDisclosure.tsx | Kartenkopf klappt zu, nur lokal wie in Buzz. | 1 | fertig |
+| Favoriten / Sterne | Stern legt ein Gespräch in Favorites, synchron über Geräte (kind 30078). | src/bundled/channels/SidebarStarIcon.tsx, src/features/relay/sidebar-preferences.ts | Sterne synchron mit Buzz (channel-stars); alte lokale „Anheften“ werden erst bei Alex' erster Änderung übernommen. | 1 | fertig |
+| Stummschalten | „Mute“ dämpft alles außer Erwähnungen. | src/bundled/channels/useOptimisticMute.ts, src/bundled/inbox/useActivityMutes.ts | Zeilenmenü „Stummschalten“, synchron (channel-mutes); stumme Zeilen gedämpft. | 1 | fertig |
+| Sortierung je Abschnitt | Alphabetisch oder nach letzter Aktivität, pro Karte wählbar. | src/bundled/channels/SidebarSortModifiers.ts, src/features/relay/sidebar-sort.ts | Kartenmenü Zuletzt aktiv / A–Z, synchron (channel-workspace-sort). | 1 | fertig |
+| Filter je Abschnitt | Nur ungelesene oder aktive Gespräche einer Karte zeigen. | src/bundled/channels/useSidebarFilters.ts, SidebarActiveDialog.tsx | Kartenmenü Alle / Ungelesen / Aktiv in 7, 30, 90 Tagen, synchron (channel-workspace-filter). | 1 | fertig |
+| Ungelesene zuerst | Ungelesene Gespräche stehen oben. | src/bundled/channels/SidebarUnreadsFirst.ts, SidebarViewMenus.tsx | An je Karte, abschaltbar im Kartenmenü, nur lokal wie in Buzz. | 1 | fertig |
+| Ungelesen-Zähler in der Zeile | Zeile hervorgehoben mit Zähler aus dem Lesestand. | src/bundled/channels/SidebarUnread.tsx, UnreadBadge.tsx | Zähler und Hervorhebung aus Buzz-Lesestand. | 1 | fertig |
+| Zeilen-Kontextmenü | Hover-Aktionen, ⋯ und Rechtsklick auf Gesprächszeilen. | src/bundled/channels/useChannelRowMenu.ts, ChannelSidebarMenuItem.tsx | Rechtsklick und ⋯ auf jeder Zeile. | 1 | fertig |
+| Tastatur in der Seitenleiste | Tab erreicht Abschnittsaktionen, Fokus bleibt nach Änderungen erhalten. | src/features/channel-navigation/sidebar-focus-recovery.ts | Tab über Zeilen und Kartenköpfe, Shift+F10 / Menütaste öffnet das Menü, Pfeile und Enter darin. | 1 | fertig |
+| Plugins-Karte | Angeheftete Plugin-Seiten, „All plugins“. | src/features/channel-navigation/SidebarSectionSources.tsx | Nicht vorhanden. Grund: Plugins und Marketplace. | — | bewusst nicht |
+| Solo-Karte | Solo-Chats mit lokalen Agenten. | src/bundled/channels/SoloInventory.tsx, SoloRegions.tsx | Nicht vorhanden. Grund: Solo-Chats mit lokalen Agenten. | — | bewusst nicht |
+| Top-Leiste: Communities und Profil | Community-Picker und Profilbild öffnet Settings. | src/features/communities/CommunityPickerItem.tsx | Alle Communities stehen gleichzeitig in der Liste. Grund: Community- und Identitätsverwaltung. | — | bewusst nicht |
+| Threads als Sheet oder Seitenbereich | Thread öffnet als Sheet über dem Composer oder als Tab rechts. | src/bundled/channels/InlineThreadSheet.tsx, PageTabs.tsx, TabHosts.tsx | Thread als Blatt über dem Eingabefeld; Knopf „In die Seitenspalte“ und zurück, Wahl wird gemerkt. | 1 | fertig |
+| Tabs nach Neustart wiederherstellen | Offene Thread-Tabs kehren in gleicher Reihenfolge zurück. | src/bundled/channels/useConversationTabs.tsx, useChannelTabState.ts | Nur der zuletzt offene Kanal wird gemerkt, nicht der Thread. | 2 | offen |
+| Kanalname im Thread führt zum Kanal | Name oben im Thread springt zur ersten Nachricht im Kanal. | src/bundled/channels/ConversationTab.tsx | Thread-Kopf zeigt „in #kanal“ ohne Sprung. | 2 | offen |
+| Profilbildgröße | Settings: Small, Medium, Large. | src/app/AppearanceSettings.tsx | Feste Größe nach Jeffs Design. Grund: Jeff folgt DESIGN.md, keine Buzz-Einstellungen. | — | bewusst nicht |
+| Profil-Hover und Profil öffnen | Hover zeigt Status und Ortszeit, Klick öffnet Profil, „Copy npub“. | src/features/profiles/ProfilePeek.tsx, ProfileLocalTime.tsx, src/features/identity/PublicKeyPanel.tsx | Nur Name und Bild, kein Profil. | 2 | offen |
+| Zeitzone im Profil | Zeitzone setzen und bei Abweichung nachführen. | src/features/profiles/ProfileHeaderTime.tsx | Nicht vorhanden. Grund: Identitätsverwaltung. | — | bewusst nicht |
+| Verlaufs-Kürzel ⌘←/⌘→, ⌘[/⌘] | Zurück und vor in der Navigation. | src/features/shortcuts | Navigation gehört Jeffs Rahmen (Rail). Grund: Jeffs eigene Navigation. | — | bewusst nicht |
+| Buzz neu laden ⌘R | Neu laden, Agenten laufen weiter. | src/app/App.tsx | Jeff lädt sich bei neuem Build selbst neu. Grund: betrifft Buzz' lokalen Host und Agenten. | — | bewusst nicht |
+| Settings-Gruppen | Community, Admin, Buzz, Plugins. | src/app/Settings.tsx | Nicht vorhanden. Grund: Einstellungen des Buzz-Desktop-Hosts. | — | bewusst nicht |
+
+## Phase 2: Nachrichten und Threads
+
+| Funktion | Buzz-Verhalten | Quelle | Jeff heute | Phase | Status |
+|---|---|---|---|---|---|
+| Verlauf nach oben nachladen | Ältere Nachrichten laden seitenweise beim Hochscrollen (Fenster bis 200 je Seite). | src/features/relay/window.ts, history-seek.ts, src/features/messages/history-prefetch.ts | Server-Route `/more` und `buzzMore` gibt es, die UI ruft sie nie auf. | 2 | offen |
+| „Neu“-Trenner | Linie vor der ersten ungelesenen Nachricht. | src/features/messages/ChannelTimeline.tsx, ThreadPanel.tsx | Kein Trenner. | 2 | offen |
+| Zum Neuesten springen | Knopf springt ans Ende und folgt neuen Nachrichten. | src/features/messages/JumpToLatestButton.tsx | Bleibt am Ende kleben, aber kein Knopf. | 2 | offen |
+| Tagestrenner und Gruppierung | Nachrichten nach Tag, Folgenachrichten kompakt. | src/features/messages/message-grouping.ts | Tagesgruppen und kompakte Folgezeilen. | 2 | fertig |
+| Schnellreaktion | Häufige Emojis in der Hover-Leiste, erneut tippen nimmt zurück. | src/features/messages/quick-reactions.ts, MessageActionBar.tsx | Vier feste Emojis, Umschalten per kind 7 / kind 5. | 2 | fertig |
+| Reaktionen anzeigen | Chips mit Anzahl, Tooltip nennt Personen. | src/features/messages/MessageReactions.tsx | Chips mit Anzahl und Namen im Tooltip. | 2 | fertig |
+| Voller Emoji-Picker mit Suche | Picker mit Suche, Kategorien, zuletzt benutzt. | src/bundled/emoji/EmojiPicker.tsx, ReactionPicker.tsx, emoji-search.ts | Nur die vier Schnellemojis. | 2 | offen |
+| Eigene Emoji der Community | Sets kind 30030 mit `d`=`buzz:custom-emoji`, Tags `["emoji", code, url]`, Reaktion `:code:` mit emoji-Tag. | src/features/relay/emoji.ts, emoji-directory.ts, src/bundled/emoji/CustomEmoji.tsx | `:code:` erscheint als Text, kein Bild. | 2 | offen |
+| Im Thread antworten | „Reply“ öffnet den Thread mit Antwortfeld. | src/features/messages/ThreadPanel.tsx, ReplySummary.tsx | Thread rechts, NIP-10 root/reply-Tags. | 2 | fertig |
+| Antworten-Zähler unter Nachricht | „N Antworten“ öffnet den Thread. | src/features/messages/ReplySummary.tsx | Zähler mit Zeit, live nachgeführt. | 2 | fertig |
+| Auch in den Kanal senden | Thread-Antwort zusätzlich im Kanal zeigen (Tag `broadcast`). | src/features/messages/MessageComposer.tsx, src/features/relay/messages.ts | Nicht vorhanden. | 2 | offen |
+| Link kopieren | Kopiert `https://<community>/open/…`, öffnet in Buzz. | src/features/messages/message-copy.ts | Kopiert einen `nostr:nevent`-Link statt des Buzz-Links. | 2 | offen |
+| Text kopieren | Auswahl oder Nachricht kopieren. | src/features/messages/selection-copy.ts | „Text kopieren“ im Menü. | 2 | fertig |
+| Weiterleiten | Nachricht in ein anderes Gespräch weiterleiten, mit Notiz. | src/features/messages/ForwardMessage.tsx, src/features/relay/forwarded-message.ts | Nicht vorhanden. | 2 | offen |
+| Chat zu einer Nachricht starten | Neuer Chat mit einem Agenten über die Nachricht. | src/bundled/channels/StartLinkedChat.tsx | Stattdessen Jeff-Session aus dem Thread. Grund: Solo-Chats mit lokalen Agenten. | — | bewusst nicht |
+| Agenten-Aktivität ansehen | „View activity“ zeigt, was ein Agent getan hat. | src/features/messages/MessageRow.tsx, src/bundled/agent-activity | Nicht vorhanden. Grund: Agenten-Ausführung. | — | bewusst nicht |
+| Bearbeiten | Eigene Nachricht formatiert bearbeiten (kind 40003). | src/features/messages/useMessageEdit.ts, MessageManagement.tsx | Eigene Nachrichten als Klartext bearbeiten, kind 40003, „(bearbeitet)“. | 2 | fertig |
+| Löschen | Eigene Nachricht löschen mit Bestätigung. | src/features/messages/MessageManagement.tsx | „Löschen“ mit „Wirklich löschen“, kind 5. | 2 | fertig |
+| Als ungelesen markieren | Nachricht oder Gespräch zurück auf ungelesen. | src/bundled/channels/ChannelReadMenuItem.tsx, src/bundled/inbox/InboxPage.tsx | Nur automatisch gelesen, nie ungelesen. | 2 | offen |
+| An Kanal anheften | „Pin to channel“ sendet kind 40010 (lösen 40011) mit Tags `h` und `e`, bis 250 Pins. | src/features/relay/pins.ts, messages.ts | Nicht vorhanden. | 2 | offen |
+| Liste angehefteter Nachrichten | Tab „Pinned“ liest die Relay-signierte Liste kind 30623 (`d`=Kanal). | src/bundled/channels/pins-panel.tsx, src/features/relay/pins.ts | Nicht vorhanden. | 2 | offen |
+| Pin im Kopf und an der Nachricht | Pin im Kanalkopf und neben der Uhrzeit öffnet den Tab. | src/features/messages/MessageRow.tsx, src/bundled/channels/ChannelHeaderMenu.tsx | Nicht vorhanden. | 2 | offen |
+| Pin-Unterstützung erkennen | Keine NIP-11-Meldung: Relay lehnt mit „unknown event kind“ ab, Buzz sagt „does not take pins“. | src/features/relay/pins.ts, src/features/messages/RefusedPin.tsx | Nicht vorhanden. | 2 | offen |
+| Linkvorschau | Karte je Webseite, bis fünf je Nachricht, `<…>` unterdrückt sie. | src/bundled/link-previews/LinkPreview.tsx, loader.ts, src/features/messages/LinkPreviews.tsx | Links nur als Text. | 2 | offen |
+| Linkvorschau für alle entfernen (×) | Plugin setzt den Link in `<…>`. | src/bundled/link-previews/index.tsx | Nicht vorhanden. Grund: Linkvorschau-Plugin. | — | bewusst nicht |
+| Medienreihe | Bilder und Videos zuerst, ein bis zwei Reihen fester Höhe, „+N“. | src/features/messages/PhotoMasonry.tsx, MessageAttachments.tsx, masonry.ts | Jedes Bild und Video einzeln im Text. | 2 | offen |
+| Datei- und Kartenreihe | Dateien, Sprachnachrichten, Linkkarten in einer Reihe fester Größe. | src/features/messages/MessageAttachments.tsx, FileAttachment.tsx, card-sizes.ts | Dateikarten und Audio-Player einzeln untereinander. | 2 | offen |
+| Bildbetrachter (Lightbox) | Vollbild mit Blättern durch die Bilder einer Nachricht. | src/features/messages/ImageViewer.tsx, MediaReviewViewer.tsx | Einzelbild-Zoom (ZoomImg), kein Blättern. | 2 | offen |
+| Medien ausblenden | „Hide“ klappt die Mediengruppe zu, Label zeigt sie wieder. | src/features/messages/CollapsibleMediaGroup.tsx, collapsed-media.ts | Nicht vorhanden. | 2 | offen |
+| Video-Geschwindigkeit | Menü mit Geschwindigkeiten, Alt-Klick schaltet 2x. | src/features/messages/VideoPlayer.tsx | Native Player-Steuerung mit Geschwindigkeitsmenü. | 2 | fertig |
+| Alle Bilder herunterladen | „Download all images“ im ⋯-Menü. | src/features/messages/MediaDownloadAction.tsx | Nicht vorhanden. | 2 | offen |
+| Datei herunterladen | Dateikarte lädt herunter oder öffnet. | src/features/messages/FileAttachment.tsx, native-download.ts | PDF öffnet, andere Dateien laden über Jeffs Server herunter. | 2 | fertig |
+| „Show in Finder“ / erneut laden | Gespeicherte Kopie im Finder zeigen. | src/features/messages/use-native-download.ts | Nicht vorhanden. Grund: betrifft Buzz' lokalen Host, Finder. | — | bewusst nicht |
+| Lange Agenten-Nachricht einklappen | Zusammenfassung mit „Show more“/„Show less“, eigene neueste offen. | src/features/messages/DetailsMessage.tsx, CollapsibleMessage.tsx, details-preference.ts | Volle Länge immer sichtbar. | 2 | offen |
+| Agenten- und Diff-Nachrichten | Kanal zeigt auch kind 40002 (Agenten-Umschlag) und 40008 (Diff). | src/features/relay/channel-kinds.ts, contracts.ts | Server liest nur kind 9. | 2 | offen |
+| Minimierte Nachrichten | Thread-Titel, Relays und Karten als Randmarke oder kompakte Zeile. | src/features/messages/minimized-messages.ts, GutterMarkRun.tsx, src/features/conversation/GutterMark.tsx | Alles als volle Nachricht. | 2 | offen |
+| Ankunfts-Vorschau an der Randmarke | Neue minimierte Nachricht springt kurz neben die Marke. | src/features/messages/GutterArrivalCallout.tsx, use-gutter-arrival-preview.ts | Nicht vorhanden. | 2 | offen |
+| Lange Threads per Tastatur | ↑ im leeren Feld wählt die neueste Nachricht, ↓ folgt neuen. | src/features/messages/use-message-selection.ts, use-reading.ts | Nicht vorhanden. | 2 | offen |
+| Nachrichtenlinks öffnen | Buzz-Link öffnet die Nachricht im Kanal, Thread darüber. | src/features/messages/use-message-opening.ts, src/features/conversation/MessageLink.tsx | Sprung mit Hervorhebung aus Eingang/Erinnerung, Buzz-Links im Text öffnen extern. | 2 | offen |
+| Weblinks | Rechtsklick öffnen/kopieren, manche im Buzz-Panel. | src/features/conversation/LinkPanelMenuItem.tsx | Öffnen im Browser (wie Option „Open links in your browser“). | 2 | fertig |
+| Erwähnungs-Chips in Nachrichten | `@Name` als Chip, gestrichelt wenn nicht benachrichtigt. | src/features/messages/profile-mentions.ts, src/features/conversation/InlineText.tsx | `@Name` als normaler Text. | 2 | offen |
+| Team-Tag-Hover | Hover zeigt, welche Agenten ein Team-Tag erreicht hat. | src/bundled/mentions/TeamMentionAvatars.tsx | Nicht vorhanden. | 2 | offen |
+| Tipp-Anzeige empfangen | kind 20002, Tags `h` plus optional `e` root/reply, leerer Inhalt, 8 s sichtbar. | src/features/relay/typing.ts, typing-protocol.ts, src/features/messages/TypingIndicator.tsx | Nicht vorhanden. | 2 | offen |
+| Tipp-Anzeige senden | Eigenes Tippen als kind 20002, 2 s Ruhe nach dem Senden. | src/features/messages/useTypingBroadcast.ts | Nicht vorhanden. | 2 | offen |
+| Arbeitende Agenten | Anzeige, welche Agenten gerade an etwas arbeiten. | src/bundled/channels/working-agents.ts, WorkingAgentsBadge.tsx | Nicht vorhanden. | 2 | offen |
+| Präsenz und Status | Online-Präsenz (kind 20001) und Status mit Emoji (kind 30315). | src/features/presence/presence.ts, src/features/user-status/StatusDisplay.tsx | Nicht vorhanden. | 2 | offen |
+| Mitteilungen öffnen die Nachricht | Klick auf Erwähnung/DM öffnet sie mit Cursor im Composer. | src/features/messages/use-message-opening.ts | Eingang öffnet Buzz-Nachricht mit Antwortfeld. | 2 | fertig |
+| Temporäre Chats und Modellwahl | Chats archivieren nach Zeit, Uhr im Kopf, Modell-Picker. | src/bundled/channels/archive-countdown.ts, src/features/messages/ComposerModels.tsx | Nicht vorhanden. Grund: Solo-Chats mit lokalen Agenten. | — | bewusst nicht |
+| PR mit Chat verknüpfen, PR-Panel, Dateien prüfen | GitHub-Plugin-Funktionen an Nachrichten und im Panel. | src/bundled/github | Nicht vorhanden. Grund: GitHub-Plugin. | — | bewusst nicht |
+| GitHub-Code-Links | Dateiname, Panel mit Datei, Zeilenkarte. | src/bundled/github | Normale Links. Grund: GitHub-Plugin. | — | bewusst nicht |
+| Charts | `buzz-chart`-Codeblock zeichnet Diagramm. | src/bundled/charts | Codeblock als Text. Grund: Charts-Plugin. | — | bewusst nicht |
+| Nachricht melden | Report-Dialog. | src/features/messages/ReportMessageDialog.tsx | Nicht vorhanden. Grund: Community-Verwaltung, Moderation. | — | bewusst nicht |
+
+## Phase 2: Saved (Merken und Erinnern)
+
+| Funktion | Buzz-Verhalten | Quelle | Jeff heute | Phase | Status |
+|---|---|---|---|---|---|
+| Nachricht speichern (Lesezeichen) | Lesezeichen speichert, erneut entfernt; verschlüsselt auf dem Relay (kind 30300). | src/bundled/reminders/SaveToggle.tsx, src/features/relay/reminders.ts | Kein Buzz-Saved; nur Jeffs eigene Erinnerungen. | 2 | offen |
+| Remind me mit Zeit | ⋯ → Remind me, mit Notiz und freier Zeit. | src/bundled/reminders/RemindMenu.tsx, ItemEditor.tsx | Jeff-Erinnerung mit drei festen Zeiten, nicht in Buzz synchron. | 2 | offen |
+| Speichern und ungelesen lassen | ⋯ → Save and mark unread. | src/bundled/reminders/index.tsx | Nicht vorhanden. | 2 | offen |
+| Saved-Liste | „Due now“ und „Later“, Filter nach Label oder Completed. | src/bundled/reminders/RemindersPage.tsx, model.ts | Fällige Erinnerungen erscheinen im Eingang. | 2 | offen |
+| Label ändern | Chip To-do, Follow up, Keep an der Zeile. | src/bundled/reminders/RemindersPage.tsx | Nicht vorhanden. | 2 | offen |
+| Erledigte löschen | ⋯ → Delete und „Delete all“ mit 15 s Undo. | src/bundled/reminders/RemindersPage.tsx, saving.ts | Nicht vorhanden. | 2 | offen |
+| Automatisches Label und Zeit | Decisions-Provider wählt Label und Erinnerungszeit. | src/bundled/reminders/suggest.ts | Nicht vorhanden. Grund: Builderlab/Decisions-Plugin. | — | bewusst nicht |
+| Agent speichert Notiz | Eigener Agent speichert Notiz oder Nachricht. | src/bundled/reminders/tools.ts | Nicht vorhanden. Grund: Agenten-Ausführung. | — | bewusst nicht |
+
+## Phase 3: Composer, Suche, Aktivität, Kanäle, Canvas
+
+| Funktion | Buzz-Verhalten | Quelle | Jeff heute | Phase | Status |
+|---|---|---|---|---|---|
+| @-Picker für Personen und Agenten | Picker benachrichtigt die Gewählten per `p`-Tag. | src/bundled/mentions/MentionPicker.tsx, MentionCompletion.tsx | Picker mit Personen und Agenten, Server setzt `p`-Tags per Namensabgleich. | 3 | fertig |
+| Erwähnungs-Chips im Composer | Gewählte Erwähnung wird Chip, gestrichelt wenn nicht benachrichtigt. | src/features/messages/mention-draft.ts, RichComposerInput.tsx | Klartext `@Name`. | 3 | offen |
+| Eigene Agenten treten bei Erwähnung bei | Mit Undo. | src/features/messages/useBringAgents.tsx, agent-add-undo.ts | Nicht vorhanden. Grund: Agenten-Verwaltung. | — | bewusst nicht |
+| Hinweis auf Nicht-Mitglieder | Zeile über dem Composer, „Add when I send“. | src/features/messages/useOutsideMentions.tsx, OutsideReferenceNotice.tsx | Nicht vorhanden. | 3 | offen |
+| Stille Erwähnung `@.` | Nennt jemanden ohne Benachrichtigung. | src/features/messages/quiet-mentions.ts | Nicht vorhanden. | 3 | offen |
+| Team erwähnen | Ein Tag mit Teamnamen benachrichtigt jedes Mitglied. | src/features/messages/team-chips.ts, src/features/relay/team-mentions.ts | Nicht vorhanden. | 3 | offen |
+| Eingefügte @handles als Chips | Exakt passende Handles werden Chips. | src/features/messages/pasted-handles.ts, pasted-mentions.ts | Bleiben Text. | 3 | offen |
+| Eingefügte Tabellen | Tabelle bis 1.000 Zellen wird Markdown-Tabelle. | src/features/messages/composer-clipboard.ts | Bleibt Klartext. | 3 | offen |
+| `#` Kanal verlinken | Kanal-Vervollständigung im Composer. | src/bundled/channels/ChannelCompletion.tsx, src/features/conversation/channel-reference.ts | Nicht vorhanden. | 3 | offen |
+| `!` Ordner und `/` Skills | Ordner und Skills für eigene Agenten. | src/bundled/mentions/FolderCompletion.tsx, SkillCompletion.tsx | Nicht vorhanden. Grund: lokaler Buzz-Host und Agenten. | — | bewusst nicht |
+| Emoji im Composer | `:name:`-Vervollständigung und Emoji-Picker, auch Community-Emoji. | src/bundled/emoji/EmojiCompletion.tsx, EmojiPicker.tsx | Nicht vorhanden. | 3 | offen |
+| Emoticons zu Emoji | `:D`, `;)`, `<3` werden beim Leerzeichen Emoji. | src/features/messages/composer-emoticons.ts | Nicht vorhanden. | 3 | offen |
+| Markdown formatiert beim Tippen | Formatierung live im Feld, Zitat-Verhalten. | src/features/messages/RichComposerInput.tsx, composer-markdown.ts | Klartextfeld, Markdown erst in der Nachricht. | 3 | offen |
+| Formatierungsleiste | Werkzeuge für Fett, Kursiv, Link, Liste, Code. | src/features/messages/ComposerFormattingTools.tsx, ComposerLinkDialog.tsx | Nicht vorhanden. | 3 | offen |
+| ⌘A lässt Agenten-Tags stehen | Leert den Text ohne die Agenten am Anfang. | src/features/messages/composer-kept-agents.ts | Nicht vorhanden. | 3 | offen |
+| Fokus zurück in den Composer | Klick daneben oder ⌘L setzt den Cursor ins Feld. | src/features/messages/MessageComposer.tsx | Nicht vorhanden. | 3 | offen |
+| Anhänge einfügen und ziehen | Einfügen oder Ziehen, Anhangreihe über dem Feld. | src/features/messages/ComposerAttachments.tsx, use-file-drop.ts | Büroklammer, Einfügen und Ziehen, Chips mit Vorschau. | 3 | fertig |
+| Audio zu AAC | Audiodateien werden `.m4a` und spielen inline. | src/features/relay/voice-media.ts | Server wandelt Video/Audio in H.264/AAC. | 3 | fertig |
+| Entwurf je Ort | Entwurf pro Gespräch, alle offenen Felder teilen ihn. | src/features/messages/draft-places.ts, ComposerRecoveryNotice.tsx | Entwurf je Kanal/Thread im localStorage. | 3 | fertig |
+| Entwurf je DM-Empfängerkreis | Neue DM merkt einen Entwurf je Empfänger-Set. | src/features/direct-messages/NewMessage.tsx | Keine neue DM möglich. | 3 | offen |
+| Linkvorschau im Entwurf | Vorschauen über dem Feld, × sendet als `<…>`. | src/features/messages/ComposerLinkPreviews.tsx | Nicht vorhanden. | 3 | offen |
+| Später senden | Uhr-Knopf, Vorschläge und freie Zeit (kind 30360); wird sichtbar, sobald das Relay es meldet (wie Buzz). | src/features/messages/ScheduleSend.tsx, src/features/relay/scheduled-sends-protocol.ts | Nicht vorhanden; Relay meldet kein `send_later` in NIP-11. | 3 | Relay kann es nicht |
+| Geplante Nachrichten verwalten | Zeile über dem Feld, Liste „Scheduled“, jetzt senden, Undo; wird sichtbar, sobald das Relay es meldet (wie Buzz). | src/features/messages/ScheduledMessages.tsx, src/bundled/scheduled/ScheduledPage.tsx | Nicht vorhanden. | 3 | Relay kann es nicht |
+| GIFs | GIF-Picker über KLIPY; wird sichtbar, sobald das Relay es meldet (wie Buzz). | src/bundled/emoji/GifPicker.tsx, src/features/relay/gif-capability.ts | Nicht vorhanden; Relay meldet kein `buzz-gif` in NIP-11. | 3 | Relay kann es nicht |
+| Eigene Ansichten und Panels | Plugin-Ansicht und Chat mit eigenem Entwurf. | src/features/panels | Nicht vorhanden. Grund: Plugins. | — | bewusst nicht |
+| Drafts & sent | Plugin listet Entwürfe und Gesendetes. | src/bundled/drafts-sent | Nicht vorhanden. Grund: Drafts-&-sent-Plugin. | — | bewusst nicht |
+| Suche im Gespräch (⌘F) | Text im ganzen Gespräch finden, auch nicht gerenderte Teile. | src/app/shell/PageSearch.tsx, FindInPage.tsx | Nicht vorhanden. | 3 | offen |
+| Globale Suche (⌘K) | Nachrichten, Kanäle, Personen in der Top-Leiste. | src/app/shell/SearchResults.tsx, useSearchMessages.ts | Suchfeld filtert nur Kanal- und DM-Namen. | 3 | offen |
+| Suchfilter | `from:`, `from:people`/`agents`, `in:#`, `in:@`, `before:`, `after:`, `"Phrase"`, `-Wort`, `?`, Tab. | src/app/shell/useSearchChips.ts, SearchFilterGuide.tsx | Nicht vorhanden. | 3 | offen |
+| Unscharfe Suche auf dem Gerät | Findet sofort aus empfangenen Nachrichten, auch Buchstabenfolgen. | src/features/search/device-index.ts, fuzzy | Nicht vorhanden. | 3 | offen |
+| Personen in der Suche | Person öffnet DM oder neue Nachricht, Bekannte zuerst. | src/features/search/people-rank.ts, src/app/shell/usePersonDirectory.ts | Nur bestehende DMs nach Namen. | 3 | offen |
+| `ask:` an Agenten | Suchanfrage als neuer Chat an den Standard-Agenten. | src/app/shell/SearchResults.tsx | Nicht vorhanden. Grund: Agenten-Ausführung. | — | bewusst nicht |
+| Voice Jump | Sprachsuche öffnet Seite oder Gespräch. | src/bundled/voice-jump | Nicht vorhanden. Grund: Voice-Jump-Plugin. | — | bewusst nicht |
+| Aktivitätsansicht | Erwähnungen, DMs, Antworten und Reaktionen gesammelt, mit Absendern. | src/bundled/inbox/InboxPage.tsx, InboxRow.tsx, src/features/relay/inbox.ts | Eingang zeigt Buzz-DMs, Erwähnungen und gefolgte Threads, keine Reaktionen. | 3 | offen |
+| Aktivitätsfilter | Filter nach Art der Aktivität. | src/bundled/inbox/InboxFilters.tsx | Nicht vorhanden. | 3 | offen |
+| Antworten in der Aktivität | Vorschau mit Antwortfeld an Ort und Stelle. | src/bundled/inbox/InboxPreview.tsx | Eingang bietet Jeffs Antwortentwurf, sonst Sprung in Buzz. | 3 | offen |
+| Aktivität: gelesen/ungelesen, folgen | Rechtsklick markiert gelesen/ungelesen, folgt oder entfolgt. | src/bundled/inbox/InboxPage.tsx, src/features/relay/thread-follows.ts | Wegräumen im Eingang markiert gelesen; kein Ungelesen. | 3 | offen |
+| Kanalkopf mit Mitgliedern | Mitglieder-Avatare im Kopf verwalten Mitglieder, Zugang, Rollen. | src/bundled/channels/ChannelMemberAvatars.tsx, ChannelMembersDialog.tsx, MemberAdministration.tsx | Kopf zeigt Name, Community, „Jeff fragen“. | 3 | offen |
+| Thema im Kanalkopf | Beschreibung/Thema des Kanals im Kopf. | src/bundled/channels/ChannelHeaderIdentity.tsx | Nicht vorhanden. | 3 | offen |
+| Kanaldetails | „View channel details“ mit Name, Beschreibung, Zugang. | src/bundled/channels/ChannelSettingsPanel.tsx, ChannelDetailsEditor.tsx, ChannelGeneralAccess.tsx | Nicht vorhanden. | 3 | offen |
+| Neuer Kanal | Offen oder privat anlegen, Vorgabe privat einstellbar. | src/bundled/channels/CreateChannelDialog.tsx, src/features/channels/new-channel-privacy-preference.ts | Nicht vorhanden. | 3 | offen |
+| Neue DM / Gruppen-DM | Empfänger wählen, neue Unterhaltung. | src/features/direct-messages/NewMessage.tsx, RecipientPicker.tsx | Nur bestehende DMs. | 3 | offen |
+| Kanal beitreten | Offene Kanäle finden und beitreten. | src/features/messages/ChannelJoinNotice.tsx, src/features/channels/usePublicChannelSearch.ts | Zeigt nur Kanäle, in denen Alex Mitglied ist. | 3 | offen |
+| Kanal verlassen | Über Kanalaktionen verlassen. | src/bundled/channels/ChannelLifecycleActions.tsx, ChannelLifecycleDialog.tsx | Nicht vorhanden. | 3 | offen |
+| Kanal archivieren | Archivierte Kanäle sind nur lesbar, Admins heben auf. | src/bundled/channels/ChannelLifecycleMenu.tsx, src/features/relay/channel-lifecycle.ts | Nicht vorhanden. | 3 | offen |
+| Canvas ansehen | „View canvas“ im Kopf, Start über Kanalaktionen. | src/bundled/channels/CanvasView.tsx, canvas-panel.tsx | Nicht vorhanden. | 3 | offen |
+| Canvas bearbeiten | Modus „Editing“ mit Formatwerkzeugen. | src/bundled/channels/CanvasEditor.tsx | Nicht vorhanden. | 3 | offen |
+| Canvas als Markdown-Quelle | „Markdown source“ im Editing-Modus. | src/bundled/channels/CanvasEditor.tsx | Nicht vorhanden. | 3 | offen |
+| Canvas-Versionen | Version wählen, Änderungen prüfen, „Restore“. | src/bundled/channels/CanvasHistory.tsx, CanvasRevisionMenu.tsx, CanvasRevisionDiff.tsx | Nicht vorhanden. | 3 | offen |
+| Huddles | Sprach-/Videoanrufe im Kanal. | src/bundled/huddles | Nicht vorhanden. Grund: Huddles. | — | bewusst nicht |
+| Workflows | Automationen und Webhooks. | src/bundled/workflows | Nicht vorhanden. Grund: Workflows. | — | bewusst nicht |
+
+## Jeff-eigen
+
+| Funktion | Buzz-Verhalten | Quelle | Jeff heute | Phase | Status |
+|---|---|---|---|---|---|
+| Jeff fragen | Kein Gegenstück. | — | Kleines Gespräch mit Jeff über Kanal, Thread oder Nachricht; Entwurf landet im Composer. | — | fertig |
+| Session aus Thread starten | Kein Gegenstück. | — | Startet eine Jeff-Session mit dem Thread als Material, rechts im Thread-Platz. | — | fertig |
+| Erinnerungen | Buzz hat Saved (oben). | — | Jeff-Erinnerung in 1 h, heute Abend, morgen 9:00; fällig im Eingang. | — | fertig |
+| Thread folgen | Buzz folgt Threads in Activity. | — | Neue Antworten gefolgter Threads kommen in den Eingang. | — | fertig |
+| Lesestand-Sync | Buzz synchronisiert über eigene Clients. | — | Gelesen in Jeff ist gelesen in Buzz (kind 30078 `read-state`), Zähler folgen Buzz. | — | fertig |
+| Upload mit Umwandlung | Buzz wandelt Audio mit FFmpeg. | — | Server prüft Codecs, wandelt Video/Audio in H.264/AAC, verkleinert große Videos. | — | fertig |

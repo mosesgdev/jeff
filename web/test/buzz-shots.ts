@@ -1,0 +1,70 @@
+// Screenshots of Jeff's Buzz view with invented data (web/test/buzz/main.tsx), headless, never on screen.
+// Run: BUZZ_SHOTS=<dir outside the repo> node web/test/buzz-shots.ts [names…]
+// Light and dark, 1440 and 1100 wide (1100 also with a session open beside), and the states a test should
+// see: channel, thread sheet, thread in the side column, groups while dragging, menus, empty, error, offline.
+// Prints the measured edges (search, cards, conversation, column, composer) as JSON.
+import { createServer } from "vite";
+import react from "@vitejs/plugin-react";
+import { chromium, type Page } from "playwright-core";
+import { mkdirSync } from "node:fs";
+import { join } from "node:path";
+
+const OUT = process.env.BUZZ_SHOTS;
+if (!OUT) throw new Error("BUZZ_SHOTS=<dir> (outside the repo)");
+mkdirSync(OUT, { recursive: true });
+const only = process.argv.slice(2);
+
+const vite = await createServer({ configFile: false, root: import.meta.dirname + "/buzz", cacheDir: import.meta.dirname + "/../../node_modules/.vite-buzz-test", plugins: [react()], logLevel: "error", server: { host: "127.0.0.1", port: 0 }, optimizeDeps: { include: ["react", "react-dom/client", "react/jsx-dev-runtime"] } });
+await vite.listen();
+const url = `http://127.0.0.1:${(vite.httpServer!.address() as { port: number }).port}/`;
+const browser = await chromium.launch({ headless: true, ...(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : { channel: "chrome" }) });
+
+export const edges = (page: Page) =>
+  page.evaluate(() => {
+    const q = (s: string) => [...document.querySelectorAll(s)].map((x) => { const r = x.getBoundingClientRect(); return [Math.round(r.left), Math.round(r.right)]; });
+    return { search: q(".bz-search"), cards: q(".bz-card"), read: q(".bz-read"), col: q(".bz-read > .bz-msgs .bz-col"), comp: q(".bz-read > .mo-comp"), sheet: q(".bz-thread.sheet"), pane: q(".bz-pane") };
+  });
+
+async function shot(name: string, o: { w: number; dark?: boolean; state?: string; act?: (p: Page) => Promise<void> }) {
+  if (only.length && !only.some((x) => name.includes(x))) return;
+  const page = await browser.newPage({ viewport: { width: o.w, height: 900 }, deviceScaleFactor: 2, colorScheme: o.dark ? "dark" : "light" });
+  await page.goto(url + "?" + new URLSearchParams({ ...(o.dark ? { dark: "1" } : {}), ...(o.state ? { state: o.state } : {}) }));
+  await page.waitForSelector(".bz-side, .mo-page.bz");
+  await page.waitForTimeout(500);
+  if (o.act) await o.act(page);
+  await page.waitForTimeout(250);
+  await page.screenshot({ path: join(OUT!, `${name}.png`) });
+  console.log(name, JSON.stringify(await edges(page)));
+  await page.close();
+}
+
+const openThread = async (p: Page) => {
+  await p.locator(".bz-replies").first().click();
+  await p.waitForSelector(".bz-thread");
+};
+const dragHold = async (p: Page) => {
+  // A drag in progress, held over the Kunden card. Headless Chrome does not start HTML5 drags from
+  // mouse events, so the drag events are dispatched with one shared DataTransfer.
+  const dt = await p.evaluateHandle(() => new DataTransfer());
+  await p.dispatchEvent('.bz-row[data-row="ch-design"]', "dragstart", { dataTransfer: dt });
+  await p.dispatchEvent('[data-card="group:w-kunden"]', "dragenter", { dataTransfer: dt });
+  await p.dispatchEvent('[data-card="group:w-kunden"]', "dragover", { dataTransfer: dt });
+};
+
+for (const dark of [false, true]) {
+  const t = dark ? "dunkel" : "hell";
+  for (const w of [1440, 1100]) {
+    await shot(`kanal-${t}-${w}`, { w, dark });
+    await shot(`thread-${t}-${w}`, { w, dark, act: openThread });
+  }
+  await shot(`seitenspalte-${t}-1100`, { w: 1100, dark, act: async (p) => (await openThread(p), await p.getByRole("button", { name: "In die Seitenspalte" }).click()) });
+  await shot(`session-daneben-${t}-1100`, { w: 1100, dark, act: async (p) => (await openThread(p), await p.getByRole("button", { name: "Session starten" }).click().catch(() => {})) });
+  await shot(`gruppen-ziehen-${t}`, { w: 1440, dark, act: dragHold });
+  await shot(`menue-zeile-${t}`, { w: 1440, dark, act: async (p) => p.locator('.bz-row[data-row="ch-design"]').click({ button: "right" }) });
+  await shot(`menue-karte-${t}`, { w: 1440, dark, act: async (p) => p.locator('[data-card="group:w-kunden"] .bz-ch-h').click({ button: "right" }) });
+  await shot(`leer-${t}`, { w: 1440, dark, state: "empty" });
+  await shot(`fehler-${t}`, { w: 1440, dark, state: "error" });
+  await shot(`offline-${t}`, { w: 1440, dark, state: "offline" });
+}
+await browser.close();
+await vite.close();

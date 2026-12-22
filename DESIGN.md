@@ -381,8 +381,8 @@ that does not fit ends in "…", never cut at the edge. One short date app-wide 
 `08.12.` (`lib/dates.ts`, `shortDate`; another year `08.12.25`), as on the iPhone. Check it headless at 1600 and
 1100 wide, with a session open (narrow list), light and dark, measuring the edges, not by eye at one width.
 
-**Thread pane (one pattern for lists that open threads):** a Bereich's sessions and a Buzz channel's
-threads open the same way (`ui/Split.tsx`, `ThreadSplit`). The list stays and narrows to a 340px column
+**Thread pane (one pattern for lists that open threads):** a Bereich's sessions (and a Buzz thread moved
+"in die Seitenspalte", see Buzz below) open the same way (`ui/Split.tsx`, `ThreadSplit`). The list stays and narrows to a 340px column
 on the left, with the open row marked; the thread opens on the right with a visible close (×, "Schließen
 (Esc)") and Esc closes it. A thread never replaces its list as a full page. The address keeps both
 (`bereich:<id>|<session>`), so reload and back return to the same pair. Under 980px the thread takes the
@@ -673,6 +673,25 @@ surfaces built from the component set, not the predecessor's pages with new colo
 - German copy throughout.
 The current `legacy.css` / `restyle.css` mapping is a bridge so the old pages read as one app. It is
 to be retired page by page as each module is rebuilt; do not add new rules to it.
+
+**Buzz (Buzz look, Alex 22 Dec; `comms/buzz.css`, `BuzzSidebar.tsx`, parity list `docs/buzz-parity.md`).** A
+deliberate departure from "one sheet" and "no boxes around messages", approved by Alex from drafts, so he need not
+switch to Buzz Desktop. Jeff's colours and tokens, never Buzz's lime.
+- **Sidebar as cards on the grey ground** (264px, 232px under 1200): a 36px pill search, then one card per place
+  (radius 16, `--raise`, ring, 8px apart): Favoriten, Alex's groups (Buzz "Workspaces"), Kanäle, Direktnachrichten.
+  Rows 34px, radius 12; unread rows weight 650 with a count; the open row filled `--prim`/`--primi`; muted rows ink3.
+  A card shows 7 rows ("Alle anzeigen N" opens the full list, Zurück or Esc returns); unreads first by default.
+- **The order is Buzz's own**, read and written as Buzz writes it (kind 30078, NIP-44 to himself), no Jeff store.
+  Card height, folding and "Ungelesene zuerst" are only local, as in Buzz. Every change works three ways: dragging
+  (rows onto cards, cards among cards; the target card gets an ink ring, the dragged thing half opacity), the
+  right-click or ⋯ menu, and the keyboard (Shift+F10 or the menu key). Unreadable order: a note on top, all writes off.
+- **Conversation card** beside it, 8px gap, header 52px with a hairline. Messages are bubbles (radius 20, 9/16
+  padding) in a centred 832px column: others left on `--field`, Alex right on `--blk`; name and time over the first
+  bubble of a group, the 32px avatar beside its last one; reactions and the replies pill below. The day is a hairline
+  with the label in the middle and never covers text. The composer is a raised pill with a clear ring.
+- **A thread opens as a sheet over the composer** (radius 28, the column's width plus 16, at most 74% high, a scrim
+  over the channel); its head has "In die Seitenspalte" which moves it to a pane on the right (360–540px), and back.
+  The choice is remembered. A session started from the thread takes the pane.
 
 **Kalender (Life OS look, Alex 21 Dec; `views/kalender.css`).** One panel: the head (title, ‹ Heute ›, the range;
 right Tag/Woche/Monat as a segment, Planen, "+ Termin" in ink), a chip row (calendars and Routinen as 26px chips with a
