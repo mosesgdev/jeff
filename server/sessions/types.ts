@@ -53,9 +53,9 @@ export type SessionRecord = {
   /** T3: one quiet status line for the card (its PR and checks, else its branch). */
   note?: string | null;
   /** Hermes: background workers running for it right now (server/sessions/workers.ts). */
-  workers?: { id: string; label: string; startedAt: number; /** a dev/preview server: a badge, never "läuft" */ server?: boolean; port?: number }[];
+  workers?: { id: string; label: string; startedAt: number; /** a dev/preview server: a badge, never "läuft" */ server?: boolean; port?: number; /** a watcher (it only waits): a badge, never "läuft" */ wait?: boolean }[];
   /** It answered, but counts as running while its batch workers run (back to replied when they end). Servers
-   *  never hold it (workers.ts classify). */
+   *  and watchers never hold it (workers.ts classify). */
   heldByWorkers?: boolean;
   /** When Alex last opened it (the page or the iPhone). A replied session is "neu" until then (seenAt < stateAt). */
   seenAt?: number;

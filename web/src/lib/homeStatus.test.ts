@@ -2,7 +2,7 @@
 // orchestrator rule.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { SEEN_MAX_MS, homeGroups, kindOf, ownKind, rank, totals, visibleRows, wordOf } from "./homeStatus.ts";
+import { SEEN_MAX_MS, batchWorkersOf, chatActivity, heldInBackground, homeGroups, kindOf, ownKind, rank, totals, visibleRows, waitersOf, wordOf } from "./homeStatus.ts";
 import type { Session } from "./sessions.ts";
 
 const NOW = 1_800_000_000_000;
@@ -141,4 +141,32 @@ test("a server the session left running never counts as läuft; a batch worker d
   const batch = { id: "proc_b", label: "./run_batch.sh 010", startedAt: NOW };
   assert.deepEqual(ownKind(ses({ state: "running", heldByWorkers: true, workers: [srv, batch] }), NOW), { k: "run" });
   assert.deepEqual(ownKind(ses({ state: "running", workers: [srv] }), NOW), { k: "run" }, "its own turn still runs");
+});
+
+test("a watcher (it only waits) never counts as läuft, also when an older rule held the session with it", () => {
+  const wait = { id: "proc_w", label: "zsh watch.sh", startedAt: NOW, wait: true };
+  const batch = { id: "proc_b", label: "./run_batch.sh 010", startedAt: NOW };
+  assert.deepEqual(ownKind(ses({ state: "replied", workers: [wait] }), NOW), { k: "neu" });
+  assert.deepEqual(ownKind(ses({ state: "running", heldByWorkers: true, workers: [wait] }), NOW), { k: "neu" });
+  assert.deepEqual(ownKind(ses({ state: "running", heldByWorkers: true, workers: [wait, batch] }), NOW), { k: "run" });
+  assert.deepEqual(ownKind(ses({ state: "running", workers: [wait] }), NOW), { k: "run" }, "a real turn still runs");
+  assert.equal(heldInBackground(ses({ state: "running", heldByWorkers: true, workers: [wait, batch] })), true);
+  assert.equal(heldInBackground(ses({ state: "running", workers: [wait, batch] })), false, "its own turn is not background");
+  assert.deepEqual(waitersOf(ses({ workers: [wait, batch] })).map((w) => w.id), ["proc_w"]);
+  assert.deepEqual(batchWorkersOf(ses({ workers: [wait, batch] })).map((w) => w.id), ["proc_b"]);
+});
+
+test("'Denkt nach' and the stop only during a real turn; batch workers after it are background, a watcher is neither", () => {
+  const wait = { id: "proc_w", label: "zsh watch.sh", startedAt: NOW, wait: true };
+  const batch = { id: "proc_b", label: "./run_batch.sh 010", startedAt: NOW };
+  // A real turn with a watcher running: unchanged.
+  assert.equal(chatActivity(ses({ state: "running", workers: [wait] }), "running").turn, true);
+  assert.equal(chatActivity(ses({ state: "running", workers: [wait] }), null).turn, true, "not loaded yet: the stored turn");
+  // Answered, a watcher waits: no turn, no background.
+  assert.deepEqual(chatActivity(ses({ state: "replied", workers: [wait] }), "idle"), { turn: false, background: [] });
+  // Held by a batch after the turn: background, not a turn (also before the chat loaded).
+  const held = ses({ state: "running", heldByWorkers: true, workers: [wait, batch] });
+  assert.equal(chatActivity(held, "idle").turn, false);
+  assert.equal(chatActivity(held, null).turn, false);
+  assert.deepEqual(chatActivity(held, "idle").background.map((w) => w.id), ["proc_b"]);
 });

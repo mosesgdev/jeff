@@ -338,6 +338,18 @@ selected text, pick a colour, paste from the clipboard history. Design rules: DE
   a running child makes it "läuft". No guessing from text (a "?" in the last paragraph is not a question).
   A session is never left as "Hermes-Session": one Jeff adopts without a title is named from its first user line,
   else "zu „<first child>“", else its failure in short with the start date (`fillTitle`, server/sessions).
+- **Background workers** (Hermes' tracked processes, `server/sessions/workers.ts` classify; Alex 21/22 Dec). Three
+  kinds. A **batch** (a script that runs to its end, often printing "12/91") holds an answered session as running
+  (`heldByWorkers`) until it ends. A **server** (it listens on a port, or its command starts a known dev server) never
+  does: a "Server läuft · <port>" badge. A **watcher** (Wächter: it only waits, e.g. until T3 is idle) never does
+  either: the session stays answered with its normal neu/gelesen, a "Wächter läuft im Hintergrund" badge with a stop
+  that asks first. A worker is a watcher only by its command: the mark `JEFF_WAIT=1`, or a script whose whole file
+  name says it waits (`watch.sh`, `watch-*.sh`, `wait-*.sh`, `wait_*.sh`, `*-when-idle.py`; not `--watch` flags, the `watch`
+  command, `watchdog.sh` or `pnpm run watch`). Once it prints progress "x/y" (the server checks its output every 30 s)
+  or listens on a port, it is a batch or a server for good. In doubt a batch: a guess never makes a running job look
+  finished. A watcher starting or ending brings no new answer: no Eingang card, no push, a read answer stays read; a
+  hold that ends keeps read and opened. "Denkt nach" and the composer's stop belong only to a real turn of the agent;
+  a batch holding the session after it shows "Arbeitet im Hintergrund · <worker>".
 - **Gelesen: the Eingang shows only unread answers and open decisions of sessions** (Alex, 22 Dec, like WhatsApp).
   A plain answer (`replied` without choices, also a free-text question) that Alex has read leaves the Eingang; a new
   answer comes back. Read means: Jeff (window or app) in front and focused, and the end of the newest answer in the

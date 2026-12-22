@@ -346,6 +346,15 @@ one pill button "● 4480", its stop in its menu; below a 360px head only the do
 spacer, the server's port, the Bereich's name, the title, which keeps ≥12 characters (104px). The head is narrow beside a pane and
 whenever it is under 560px wide by itself (navbar at 1100, a wide side list). iPhone: the same quiet status in the header pill, the ••• sheet
 offers Anhalten (running), Wieder öffnen (closed) or Als erledigt markieren (`SheetAction.lifecycle`).
+**Wächter (Alex, 22 Dec).** A watcher a session left waiting (a background worker that only waits for something, rule in
+PRODUCT.md §8) sits beside the servers as the same pill: a ring instead of the green dot, "Wächter läuft im Hintergrund", its
+22px stop inside. The stop asks first: the label turns into "Wächter stoppen?" and the square into a red 22px "Stoppen"
+(radius 5 in the 8px pill); Escape, a click elsewhere or 5 s take the question back. Narrow: one pill "◯ Wächter", "Wächter
+stoppen" in its menu. The session stays "Fertig" (no spinner, no "Denkt nach", no composer stop). **"Denkt nach" only during a
+real turn of the agent**: when batch workers hold an answered session as "arbeitet", the chat ends with one quiet line
+"● Arbeitet im Hintergrund · `run_batch.sh 010`" (13px `--ink3`, the worker in mono, no shimmer) and the composer has no stop
+(each worker keeps its own in the side column). iPhone: the same pill under the header pill (stop with a confirmation dialog),
+the same line in the transcript, and no Anhalten in the ••• sheet while only workers hold the session.
 
 **Sessionliste: Ordnung (web `lib/sessionOrder.ts`, iPhone `HomeStatus.lastActive`; Alex, 15 Dec).** A session's
 activity is when its agent last did something (`activeAt`), else when its state changed (`stateAt`), never a sync's

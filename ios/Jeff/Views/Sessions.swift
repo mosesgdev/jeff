@@ -356,7 +356,8 @@ struct SessionView: View {
     if s.isT3 {
       T3SessionView(session: s, host: btw)
     } else {
-      Transcript(lines: lines ?? store.withOpener(s.id, nil) ?? [], working: busy || s.homeState == .running, waiting: s.state == .waiting ? s : nil, error: error, activity: store.activity[s.id], sessionId: s.id) {
+      // "Denkt nach" only for a real turn; batch workers after it show as "Arbeitet im Hintergrund" (homeStatus.ts).
+      Transcript(lines: lines ?? store.withOpener(s.id, nil) ?? [], working: busy || s.agentTurn, waiting: s.state == .waiting ? s : nil, error: error, activity: store.activity[s.id], sessionId: s.id, background: s.agentTurn ? [] : s.batchWorkers) {
         VStack(alignment: .leading, spacing: 8) {
           if lines == nil, let p = s.preview, !p.isEmpty { MarkdownText(text: p) }
         }
@@ -634,7 +635,8 @@ extension SheetAction {
   /// Anhalten, closed → Wieder öffnen, else Als erledigt markieren. Every way into a session (Eingang, Home, Bereich,
   /// Jeff's own chat) offers it the same, so "arbeitet" never sits beside Erledigt.
   @MainActor static func lifecycle(_ s: Session, _ store: Store, run: @escaping (@escaping () async throws -> Void) -> Void) -> [SheetAction] {
-    if HomeStatus.own(s) == .run { return [SheetAction(icon: "stop.circle", label: "Anhalten") { run { try await store.stop(s) } }] }
+    // Held only by batch workers: no turn to stop (each worker has its own stop on the web's side panel).
+    if HomeStatus.own(s) == .run { return s.heldInBackground ? [] : [SheetAction(icon: "stop.circle", label: "Anhalten") { run { try await store.stop(s) } }] }
     if s.state == .done { return [SheetAction(icon: "arrow.uturn.backward", label: "Wieder öffnen") { run { try await store.reopen(s) } }] }
     return [SheetAction(icon: "checkmark.circle", label: "Als erledigt markieren") { run { try await store.close(s) } }]
   }

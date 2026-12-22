@@ -631,7 +631,7 @@ final class Store {
     return l
   }
 
-  /// Stops a background worker (the "Server läuft" badge): the web's route; the list follows on the live stream.
+  /// Stops a background worker (the "Server läuft" and "Wächter" badges): the web's route; the list follows on the live stream.
   func stopWorker(_ id: String, _ proc: String) async throws {
     try await API.post("/api/sessions/\(API.esc(id))/workers/\(API.esc(proc))/stop")
   }
