@@ -182,33 +182,43 @@ struct AreaGlow: View {
 
 // MARK: - Menus
 
-/// The open menu over the overview: the page dims (a tap closes it), the panel stands just above the capsule, the
-/// Bereich menu flush left, the plus menu flush right. The capsule and the plus stay bright and reachable.
+/// An open menu dims the page (a tap closes it). The panels hang on the capsule (`BottomBar`), so they lie over the
+/// fade under it; the capsule and the plus stay bright and reachable.
 private struct RootMenus: View {
   @Environment(AppNav.self) private var nav
-  /// Only the shown tab draws the open menu (the four tabs lie on top of each other).
+  /// Only the shown tab draws it (the four tabs lie on top of each other).
   @Environment(\.tabShown) private var shown
   var body: some View {
-    if shown { menus }
-  }
-
-  private var menus: some View {
-    ZStack(alignment: nav.plusMenu ? .bottomTrailing : .bottomLeading) {
-      if nav.menu || nav.plusMenu {
-        Rectangle().fill(.black.opacity(0.35)).background(.ultraThinMaterial.opacity(0.6))
+    ZStack {
+      if shown && (nav.menu || nav.plusMenu) {
+        MenuDim()
           .ignoresSafeArea()
           .onTapGesture { withAnimation(.snappy(duration: 0.2)) { nav.closeMenus() } }
           .accessibilityLabel("Schließen")
           .accessibilityAddTraits(.isButton)
           .transition(.opacity)
       }
-      Group {
-        if nav.menu { AreaMenu().transition(.opacity.combined(with: .scale(scale: 0.96, anchor: .bottomLeading))) }
-        if nav.plusMenu { PlusMenu().transition(.opacity.combined(with: .scale(scale: 0.96, anchor: .bottomTrailing))) }
-      }
-      .padding(.horizontal, T.pad).padding(.bottom, 10)
     }
-    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: nav.plusMenu ? .bottomTrailing : .bottomLeading)
+    .animation(.snappy(duration: 0.22), value: nav.menu || nav.plusMenu)
+  }
+}
+
+/// The veil over the page while a menu is open.
+private struct MenuDim: View {
+  var body: some View { Rectangle().fill(.black.opacity(0.35)).background(.ultraThinMaterial.opacity(0.6)) }
+}
+
+/// The open panel above the capsule: the Bereich menu flush left, the plus menu flush right.
+private struct MenuPanel: View {
+  @Environment(AppNav.self) private var nav
+  @Environment(\.tabShown) private var shown
+  var body: some View {
+    ZStack {
+      if shown && nav.menu { AreaMenu().transition(.opacity.combined(with: .scale(scale: 0.96, anchor: .bottomLeading))) }
+      if shown && nav.plusMenu { PlusMenu().transition(.opacity.combined(with: .scale(scale: 0.96, anchor: .bottomTrailing))) }
+    }
+    .frame(maxWidth: .infinity, alignment: nav.plusMenu ? .trailing : .leading)
+    .padding(.horizontal, T.pad)
     .animation(.snappy(duration: 0.22), value: nav.menu)
     .animation(.snappy(duration: 0.22), value: nav.plusMenu)
   }
@@ -359,14 +369,21 @@ struct BottomBar: View {
     // Like the system tab bar, it stops growing at the largest regular size: at accessibility sizes the capsule would
     // no longer fit beside the plus.
     .dynamicTypeSize(...DynamicTypeSize.xxLarge)
+    // The open menu's panel, its foot 10 pt above the capsule: part of the bar, so it lies over the fade below (the
+    // menus themselves grow with the type size).
+    .overlay(alignment: .top) { MenuPanel().alignmentGuide(.top) { $0[.bottom] + 10 } }
     // Down into the screen's rounded corner (Alex, 22 Dec): as far from the bottom edge as from the sides, below the
     // safe area's line (the home indicator stays clear under it). A phone without one keeps a small gap.
     .padding(.bottom, Self.bottomGap - Self.safeBottom)
     // What scrolls under the floating tab bar fades into the ground, so no line shows half-readable through the glass.
     .background(alignment: .bottom) {
-      TopFade(height: 130, solid: 0.55, blur: false).rotationEffect(.degrees(180)).ignoresSafeArea(edges: .bottom).offset(y: 34)
-        // An open menu dims the page; no bright band under the capsule then.
-        .opacity(nav.menu || nav.plusMenu ? 0 : 1)
+      ZStack {
+        TopFade(height: 130, solid: 0.55, blur: false)
+        // With a menu open the fade is veiled like the page above it (the page's veil lies under the bar).
+        if nav.menu || nav.plusMenu { MenuDim().mask(TopFade(height: 130, solid: 0.55, blur: false)).transition(.opacity) }
+      }
+      .rotationEffect(.degrees(180)).ignoresSafeArea(edges: .bottom).offset(y: 34)
+      .animation(.snappy(duration: 0.22), value: nav.menu || nav.plusMenu)
     }
   }
 

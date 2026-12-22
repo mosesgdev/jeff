@@ -289,7 +289,7 @@ shows every session of the Bereich **exactly once** (`lib/bereichModel.ts`, test
 "1 braucht dich · 3 laufen · 1 neu" that is the sum of the rows below it (else "Alles ruhig"). Then, each only when it has
 something: **Braucht dich** (answerable cards: Freigeben, Antworten, choices), **Projekte** (a project with open work is one
 row: its app icon 22px, name 14/600, one line of its Ziel from context.md in `--ink2`, its state on the right "1 wartet · 1
-läuft · 1 neue Antwort"; under it, on the name's edge, its running and newly answered sessions with glyph, `T3` badge,
+läuft · 1 neu" (the head's short words; never cut, the Ziel line gives way); under it, on the name's edge, its running and newly answered sessions with glyph, `T3` badge,
 title, their last line quiet, time, running Unter-Sessions on the tree line, finished ones only as "+N"; a waiting session
 stands only under Braucht dich and counts in its project as "1 wartet"; projects divided by a 1px `--line`), then one folded
 line "N weitere Projekte ohne offene Arbeit" and "Abgeschlossen (N)", "+" on hover (always visible while the Bereich has no

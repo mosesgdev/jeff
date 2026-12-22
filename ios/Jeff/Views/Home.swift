@@ -208,32 +208,60 @@ struct HomeRowView: View {
   var kid = false
   @Environment(\.dynamicTypeSize) private var dynamicType
   var body: some View {
-    HStack(spacing: 10) {
-      if kid {
-        // An Unter-Session: tree line from its parent and its runner as the one mark, T3's logo or Jeff (DESIGN.md
-        // §12 "Runner einmal pro Zeile"; the same mark as in every other row).
-        Color.clear.frame(width: 10, height: 1)
-        RunnerMark(t3: session.isT3, size: 18).treeAnchor()
+    Group {
+      // At accessibility sizes the state and the time go under the title, which then has the row's full width
+      // (beside it they took a column the whole row high and cut every title).
+      if dynamicType.isAccessibilitySize {
+        HStack(alignment: .top, spacing: 10) {
+          lead
+          VStack(alignment: .leading, spacing: 4) {
+            title.lineLimit(3)
+            HStack(spacing: 8) { ServerTag(session: session); mark; time }
+          }
+          .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .padding(.vertical, 8)
+      } else {
+        HStack(spacing: 10) {
+          lead
+          title.lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
+          ServerTag(session: session)
+          mark
+          // At least the column's width, more when the word needs it ("Gestern" at large type ran into the mark).
+          time.frame(minWidth: 52, alignment: .trailing)
+        }
       }
-      let named = HomeStatus.btwTitle(session)
-      if named.btw { MiniTag(text: "btw") }
-      Text(named.title)
-        .font(kid ? .subheadline : .body.weight(kind.rank == 0 ? .semibold : .medium))
-        // A seen answer stays, quieter than a new one (HomeStatus "gesehen").
-        .foregroundStyle(kid ? T.read : kind == .seen ? T.ink2 : T.ink).lineLimit(dynamicType.isAccessibilitySize ? 2 : 1)
-        .frame(maxWidth: .infinity, alignment: .leading)
-      ServerTag(session: session)
-      StatusLabel(session: session, kind: kind, compact: true).frame(width: 16)
-      Text(shortTime(Date(timeIntervalSince1970: HomeStatus.activeOf(session) / 1000)))
-        .font(T.time).foregroundStyle(T.ink2)
-        // At least the column's width, more when the word needs it ("Gestern" at large type ran into the mark).
-        .lineLimit(1).fixedSize().frame(minWidth: 52, alignment: .trailing)
     }
     .padding(.leading, kid ? 30 : 14).padding(.trailing, 14)
     .frame(minHeight: kid ? 38 : 48)
     .treeLine(kid, gap: 10)
     .contentShape(Rectangle())
     .accessibilityElement(children: .combine)
+  }
+
+  /// An Unter-Session: tree line from its parent and its runner as the one mark, T3's logo or Jeff (DESIGN.md §12
+  /// "Runner einmal pro Zeile"; the same mark as in every other row); a side question's tag.
+  @ViewBuilder private var lead: some View {
+    if kid {
+      Color.clear.frame(width: 10, height: 1)
+      RunnerMark(t3: session.isT3, size: 18).treeAnchor()
+    }
+    if HomeStatus.btwTitle(session).btw { MiniTag(text: "btw") }
+  }
+
+  private var title: some View {
+    Text(HomeStatus.btwTitle(session).title)
+      .font(kid ? .subheadline : .body.weight(kind.rank == 0 ? .semibold : .medium))
+      // A seen answer stays, quieter than a new one (HomeStatus "gesehen").
+      .foregroundStyle(kid ? T.read : kind == .seen ? T.ink2 : T.ink)
+  }
+
+  private var mark: some View { StatusLabel(session: session, kind: kind, compact: true).frame(width: 16) }
+
+  private var time: some View {
+    Text(shortTime(Date(timeIntervalSince1970: HomeStatus.activeOf(session) / 1000)))
+      .font(T.time).foregroundStyle(T.ink2)
+      .lineLimit(1).fixedSize()
   }
 }
 

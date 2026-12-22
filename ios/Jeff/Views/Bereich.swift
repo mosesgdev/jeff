@@ -263,7 +263,7 @@ struct BereichView: View {
     var out: [String] = []
     if c.need > 0 { out.append("\(c.need) \(c.need == 1 ? "wartet" : "warten")") }
     if c.run > 0 { out.append("\(c.run) \(c.run == 1 ? "läuft" : "laufen")") }
-    if c.neu > 0 { out.append("\(c.neu) \(c.neu == 1 ? "neue Antwort" : "neue Antworten")") }
+    if c.neu > 0 { out.append("\(c.neu) neu") }
     return out.joined(separator: " · ")
   }
   // MARK: Sections
@@ -354,7 +354,9 @@ struct BereichView: View {
           if g.p.coordinated { Text("Koordinator").font(T.meta).foregroundStyle(T.ink3).lineLimit(1) }
         }
         Spacer(minLength: 8)
+        // The state is never cut: the goal line gives way.
         Text(Self.stateLine(g.c)).font(T.meta).monospacedDigit().foregroundStyle(g.c.need > 0 ? T.stNeed : T.ink2).lineLimit(1)
+          .layoutPriority(1)
       }
       .padding(.leading, 4)
       .frame(minHeight: T.rowHeight)
