@@ -25,6 +25,7 @@ const { WebContentsView, session, shell, dialog, app, Menu, nativeImage } = requ
 const fs = require("node:fs");
 const path = require("node:path");
 const { createAnnotate } = require("./annotate.cjs");
+const { setupOnePassword, setActiveTab, watchTab } = require("./onepassword.cjs");
 
 const PARTITION = "persist:jeff-browser";
 const UA = `Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${process.versions.chrome} Safari/537.36`;
@@ -54,7 +55,14 @@ const stateFile = () => path.join(app.getPath("userData"), "tabs.json");
 const find = (id) => tabs.find((t) => t.id === id);
 const active = () => find(activeId);
 
+/** Tells 1Password's extension which tab is on screen (onepassword.cjs); none while no browser surface shows one. */
+function tellActive() {
+  const shown = bounds && active()?.view;
+  setActiveTab(shown && !shown.webContents.isDestroyed() ? shown.webContents.id : null);
+}
+
 function changed() {
+  tellActive();
   toPage("browser:state", {
     active: activeId,
     tabs: tabs.map(({ id, url, title, favicon, loading, canBack, canForward }) => ({ id, url, title, favicon, loading: !!loading, canBack: !!canBack, canForward: !!canForward })),
@@ -95,6 +103,8 @@ function setupSession() {
   const allowed = new Set(["media", "display-capture", "fullscreen", "clipboard-sanitized-write", "clipboard-read", "notifications", "geolocation", "pointerLock"]);
   ses.setPermissionRequestHandler((_wc, perm, cb) => cb(allowed.has(perm)));
   ses.on("will-download", (_e, item) => item.setSavePath(path.join(app.getPath("downloads"), item.getFilename())));
+  // The 1Password extension with Jeff's own native channel (onepassword.cjs). A check run (JEFF_SHOT) skips it.
+  if (!process.env.JEFF_SHOT) void setupOnePassword(ses);
 }
 
 function makeView(t) {
@@ -112,6 +122,7 @@ function makeView(t) {
     changed();
   };
   for (const ev of ["did-start-loading", "did-stop-loading", "did-navigate", "did-navigate-in-page", "page-title-updated"]) wc.on(ev, sync);
+  watchTab(wc);
   wc.on("page-favicon-updated", (_e, icons) => {
     t.favicon = icons.find((u) => /^https?:/.test(u)) ?? t.favicon;
     changed();
@@ -159,6 +170,7 @@ function googleHandover(url) {
 
 const away = () => ({ x: -(lastSize.width + 200), y: 0, ...lastSize });
 function layout() {
+  tellActive();
   if (bounds) lastSize = { width: bounds.width, height: bounds.height };
   for (const t of tabs) {
     if (!t.view) continue;
