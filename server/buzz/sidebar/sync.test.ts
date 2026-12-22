@@ -216,7 +216,8 @@ test("unknown shape or unreadable record: shown as an error, nothing is written"
   const s = new BuzzSidebar(generateSecretKeyFor(r), r.io);
   const st = await s.load();
   assert.equal(st.writable, false);
-  assert.match(st.error ?? "", /unbekannte Felder: futureField/);
+  assert.match(st.error ?? "", /nicht lesbar/);
+  assert.match(st.detail ?? "", /unbekannte Felder: futureField/);
   await assert.rejects(s.mute("c1", true));
   const r2 = relay();
   r2.buzzWrites("channel-workspaces", workspaces(), T0);

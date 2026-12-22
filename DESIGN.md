@@ -684,7 +684,9 @@ switch to Buzz Desktop. Jeff's colours and tokens, never Buzz's lime.
 - **The order is Buzz's own**, read and written as Buzz writes it (kind 30078, NIP-44 to himself), no Jeff store.
   Card height, folding and "Ungelesene zuerst" are only local, as in Buzz. Every change works three ways: dragging
   (rows onto cards, cards among cards; the target card gets an ink ring, the dragged thing half opacity), the
-  right-click or ⋯ menu, and the keyboard (Shift+F10 or the menu key). Unreadable order: a note on top, all writes off.
+  right-click or ⋯ menu, and the keyboard (Shift+F10 or the menu key). Unreadable order: a note on top in plain words
+  (the technical reason only in the server log), all writes off. A row's ⋯ is a round 24px button that takes the
+  count's place on hover; a menu's note wraps (260px), never cut off.
 - **Conversation card** beside it, 8px gap, header 40px with a hairline. **Messages follow Buzz Desktop's own code,
   not a draft** (Alex, 22 Dec; measured values in `docs/buzz-parity.md` "Darstellung"): byline 12/16 (name 500)
   over the first bubble of a group; the 32px face at the TOP of that first bubble; bubbles 12/16 padding, radius 16,
@@ -693,7 +695,9 @@ switch to Buzz Desktop. Jeff's colours and tokens, never Buzz's lime.
   reply line without pill (faces 24px, "N Antworten", curved 2px line, dot when new); mentions as chips with face and
   name (no "@"), Alex's in blue; links with a small mark and cut in the middle (34 … 10), full address on hover and
   copy; plain web links get a small card under the bubble. The hover bar sits on the bubble's top right corner.
-  The day is a 0.5px line with the label in the middle and never covers text.
+  The day is a 0.5px line with the label in the middle and never covers text. Header buttons are pills (round like
+  every other Buzz surface). "Nicht verbunden" floats as a pill under the header and never moves it. The hover bar
+  fades (120 ms in, 90 ms out); images and link-card pictures have a 1px 10% outline (black light, white dark).
 - **A thread opens as a sheet over the composer** (Buzz ComposerSheet: 8px around the composer, radius 33, head
   64px, at least 8rem free above, a scrim over the channel); its head has "In die Seitenspalte" which moves it to a pane on the right (360–540px), and back.
   The choice is remembered. A session started from the thread takes the pane.

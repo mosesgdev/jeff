@@ -73,7 +73,7 @@ function CommunityCards({ c, label, chans, open, onOpen, setNote }: { c: string;
     return () => window.removeEventListener("keydown", k);
   }, [all]);
 
-  const why = s?.error ?? (s?.pending ? "Gruppen sind in Buzz noch nicht eingerichtet: einmal in Buzz Desktop die Seitenleiste ändern (z. B. eine Gruppe anlegen), dann geht es auch hier." : !s?.loaded ? "Die Ordnung aus Buzz lädt noch." : null);
+  const why = s?.error ?? (s?.pending ? "Nur lesbar: Buzz hat die Gruppen noch nicht eingerichtet. Einmal in Buzz Desktop die Seitenleiste ändern, dann geht es auch hier." : !s?.loaded ? "Die Ordnung aus Buzz lädt noch." : null);
   /** One change, as Alex asked for it; the server reads the fresh state in Buzz first and confirms after. */
   const run = async (op: SidebarOp, done?: string) => {
     if (!s?.writable) return setNote(why ?? "Die Ordnung aus Buzz ist gerade nicht änderbar.");

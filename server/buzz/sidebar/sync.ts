@@ -73,6 +73,8 @@ export type SidebarState = {
   prefs: SidebarPreferences | null;
   /** Why Jeff does not write (and maybe does not show) Alex's order; null when all is fine. */
   error: string | null;
+  /** the technical reason behind `error`, for the log and tests; the UI shows only `error` */
+  detail?: string;
   writable: boolean;
   /** No unified record yet: Buzz Desktop has not migrated this account; Jeff only reads. */
   pending: boolean;
@@ -172,9 +174,12 @@ export class BuzzSidebar {
       this.legacy = await this.readLegacy(raw["channel-sections"]);
       const prefs = BuzzSidebar.project(raw, this.legacy);
       const pending = !heads.get(WORKSPACE_COORDINATE)!.createdAt && !this.legacy;
-      this.state = { prefs, error: null, writable: !pending, pending, loaded: true };
+      this.state = { prefs, error: null, detail: undefined, writable: !pending, pending, loaded: true };
     } catch (e: any) {
-      this.state = { ...this.state, error: `Die Ordnung aus Buzz ist nicht lesbar (${e?.message ?? e}). Jeff ändert daran nichts.`, writable: false, loaded: true };
+      // The technical reason goes to the log; the sidebar says what it means for Alex.
+      const detail = String(e?.message ?? e);
+      console.warn(`[buzz] Seitenleiste nicht lesbar: ${detail}`);
+      this.state = { ...this.state, detail, error: "Die Ordnung aus Buzz ist nicht lesbar. Jeff zeigt die Kanäle ohne Gruppen und ändert an der Ordnung nichts.", writable: false, loaded: true };
     }
     this.onChange(this.state);
     return this.state;
@@ -234,11 +239,11 @@ export class BuzzSidebar {
   private mutate<T>(c: Coordinate, prepare: (current: Record<string, unknown>, createdAt: number) => { next: Record<string, unknown>; result: T }, confirms: (v: Record<string, unknown>) => boolean, conflict: string): Promise<T> {
     const run = this.queue.catch(() => {}).then(async () => {
       if (!this.state.loaded) await this.load();
-      if (!this.state.writable) throw new Error(this.state.error ?? (this.state.pending ? "Gruppen sind in Buzz noch nicht eingerichtet: einmal in Buzz Desktop die Seitenleiste ändern (z. B. eine Gruppe anlegen), dann geht es auch hier." : "Die Ordnung aus Buzz ist nicht geladen."));
+      if (!this.state.writable) throw new Error(this.state.error ?? (this.state.pending ? "Nur lesbar: Buzz hat die Gruppen noch nicht eingerichtet. Einmal in Buzz Desktop die Seitenleiste ändern, dann geht es auch hier." : "Die Ordnung aus Buzz ist nicht geladen."));
       // Fresh unified record and legacy read; without the unified record the legacy base is required.
       const ws = await this.head(WORKSPACE_COORDINATE);
       const legacy = c === WORKSPACE_COORDINATE ? await this.readLegacy((await this.head("channel-sections")).payload) : this.legacy;
-      if (!ws.createdAt && !legacy) throw new Error("Gruppen sind in Buzz noch nicht eingerichtet: einmal in Buzz Desktop die Seitenleiste ändern (z. B. eine Gruppe anlegen), dann geht es auch hier.");
+      if (!ws.createdAt && !legacy) throw new Error("Nur lesbar: Buzz hat die Gruppen noch nicht eingerichtet. Einmal in Buzz Desktop die Seitenleiste ändern, dann geht es auch hier.");
       const current = c === WORKSPACE_COORDINATE ? ws : await this.head(c);
       const fallback: Coordinate | undefined = c === WORKSPACE_SORT_COORDINATE ? "channel-sort" : c === WORKSPACE_FILTER_COORDINATE ? "channel-filter" : undefined;
       const base = fallback && !current.createdAt ? await this.head(fallback) : current;
