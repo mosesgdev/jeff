@@ -33,6 +33,9 @@ Ported (Dec 2026) so Jeff reads and writes the sidebar order exactly like Buzz, 
     src/features/relay/pins.ts and messages.ts.
   - server/buzz/typing.ts: the typing event and its checks from src/features/relay/typing-protocol.ts, typing.ts
     and session.ts.
+  - web/src/lib/buzzMasonry.ts: the masonry layout and tile ratios, verbatim from src/features/messages/masonry.ts
+    and tile-ratio.ts; web/src/ui/comms/BuzzMedia.tsx follows PhotoMasonry.tsx, CollapsibleMediaGroup.tsx,
+    collapsed-media.ts, FileAttachment.tsx and ImageViewer.tsx.
 
 Tabler Icons (MIT License, Copyright (c) 2020-2024 Paweł Kuna, https://tabler.io/icons): the outline shapes of
 world, brand-github, brand-google-drive, brand-figma, brand-notion, brand-slack, brand-dropbox, brand-gitlab,

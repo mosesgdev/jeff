@@ -345,3 +345,40 @@ test("typing as in Buzz: people above the composer for 8 s or until they post, a
   assert.ok(sent.every((b: any) => b.channel === "ch-allgemein" && b.root === null && Object.keys(b).length === 2));
   await p.close();
 });
+
+test("media as in Buzz: pictures leave the text, five become a 240px masonry with +N, the viewer pages; files as cards; hide is kept", async () => {
+  const p = await open("media");
+  await p.waitForSelector(".bz-masonry");
+  const msg = p.locator(".bz-msg", { hasText: "Fotos vom Termin" });
+  assert.equal((await msg.locator(".bz-bubble .mo-text, .bz-bubble").first().innerText()).includes("foto-1.jpg"), false, "no file names in the text");
+  const box = await msg.locator(".bz-masonry").boundingBox();
+  assert.equal(Math.round(box!.height), 240);
+  const tiles = await msg.locator(".bz-mtile").count();
+  assert.ok(tiles >= 2 && tiles <= 5);
+  if (tiles < 5) assert.equal(await msg.locator(".bz-mmore").innerText(), `+${5 - tiles + 1}`);
+  // The viewer: counter, arrows, Esc.
+  await msg.locator(".bz-mtile").first().click();
+  await p.waitForSelector(".bz-view");
+  assert.equal(await p.locator(".bz-view-bar > span").innerText(), "1 / 5");
+  await p.keyboard.press("ArrowRight");
+  assert.equal(await p.locator(".bz-view-bar > span").innerText(), "2 / 5");
+  assert.equal(await p.getByRole("button", { name: "Vorheriges" }).isDisabled(), false);
+  await p.keyboard.press("Escape");
+  await p.waitForFunction(() => !document.querySelector(".bz-view"));
+  // Hide the group: only the label stays, and it stays after a reload.
+  await msg.locator(".bz-bubble").hover();
+  await msg.getByRole("button", { name: "5 Bilder ausblenden" }).click();
+  await msg.getByRole("button", { name: "5 Bilder" }).waitFor();
+  assert.equal(await msg.locator(".bz-masonry").count(), 0);
+  await p.goto(url + "?state=media&keep=1"); // the page clears local storage on load unless asked to keep it
+  await p.waitForSelector(".bz-msg");
+  assert.equal(await p.locator(".bz-msg", { hasText: "Fotos vom Termin" }).locator(".bz-masonry").count(), 0);
+  // Files: cards under the bubble with type and size; the voice note plays in its card.
+  const f = p.locator(".bz-msg", { hasText: "Kurz gesprochen" });
+  assert.match(await f.locator(".bz-fcard", { hasText: "unterlagen.zip" }).innerText(), /ZIP · 3,2 MB/);
+  assert.equal(await f.locator(".bz-fcard.aud audio").count(), 1);
+  // A single picture keeps Buzz's 360px.
+  const one = await p.locator(".bz-msg", { hasText: "Hier der Entwurf" }).locator(".bz-mone").boundingBox();
+  assert.ok(one!.width <= 360);
+  await p.close();
+});

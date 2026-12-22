@@ -106,6 +106,19 @@ if (STATE === "acts") {
     }),
   );
 }
+// ?state=media: five pictures in one message (masonry, "+N"), a voice note and an archive (file cards).
+if (STATE === "media") {
+  const dims = ["1600x1200", "1200x1600", "1920x1080", "1200x1200", "1600x900"];
+  const pics = dims.map((_, i) => MEDIA(7100 + i, "jpg"));
+  history.push(
+    Object.assign(msg(hex(5), CH, NOW - 30 * 60, `Fotos vom Termin:\n\n${pics.map((u, i) => `![foto-${i + 1}.jpg](<${u}>)`).join("\n")}`), {
+      files: pics.map((url, i) => ({ url, dim: dims[i], m: "image/jpeg", size: 240_000 + i * 1000, name: `foto-${i + 1}.jpg` })),
+    }),
+    Object.assign(msg(hex(2), CH, NOW - 20 * 60, `Kurz gesprochen: [notiz.m4a](<${MEDIA(7200, "m4a")}>) und das Archiv [unterlagen.zip](<${MEDIA(7201, "zip")}>)`), {
+      files: [{ url: MEDIA(7201, "zip"), m: "application/zip", size: 3_400_000, name: "unterlagen.zip" }],
+    }),
+  );
+}
 // ?state=long: a long channel (1500 invented messages) for the typing and scrolling measure.
 if (STATE === "long") {
   const who = [hex(1), hex(2), hex(3), ME];

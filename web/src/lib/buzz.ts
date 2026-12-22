@@ -13,6 +13,8 @@ export type BuzzMsg = {
   repliers?: string[]; replierCount?: number; threadUnread?: boolean;
   /** A thread root Alex follows in Jeff (new replies wait in the Eingang). */
   followed?: boolean;
+  /** The attachments' imeta tags: pixel size ("1200x800"), type, bytes, file name. */
+  files?: { url: string; dim?: string; m?: string; size?: number; name?: string }[];
   /** On the channel's pin list (signed by the relay). */
   pinned?: boolean;
   /** A forwarded copy (Buzz "buzz:forward"): the original's author, place and text; `text` above is the note. */

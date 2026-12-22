@@ -97,6 +97,9 @@ for (const dark of [false, true]) {
     await p.waitForTimeout(300);
   };
   for (const w of [1440, 1100]) await shot(`tippen-${t}-${w}`, { w, dark, act: typing });
+  // Media: five pictures as masonry with +N, file and voice cards, the viewer
+  for (const w of [1440, 1100]) await shot(`medien-${t}-${w}`, { w, dark, state: "media", act: async (p) => (await p.locator(".bz-masonry").scrollIntoViewIfNeeded(), await p.waitForTimeout(300)) });
+  await shot(`betrachter-${t}`, { w: 1440, dark, state: "media", act: async (p) => (await p.locator(".bz-mtile").nth(1).click(), await p.waitForTimeout(300)) });
   // History: the "Neu" line above the first unread message, and the jump capsule once the reader scrolled away
   await shot(`neu-trenner-${t}`, { w: 1440, dark, state: "long" });
   for (const w of [1440, 1100]) await shot(`zum-neuesten-${t}-${w}`, { w, dark, state: "long", act: async (p) => (await p.locator(".bz-msgs").hover(), await p.mouse.wheel(0, -1500), await p.waitForTimeout(400)) });

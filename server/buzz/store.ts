@@ -12,7 +12,9 @@ import { pinnedIds } from "./pins.ts";
 export type Channel = { id: string; name: string; dm: boolean; priv: boolean; members: string[] };
 /** A forwarded copy (Buzz "buzz:forward"): who wrote the original, where and when, and its text. */
 export type Forwarded = { id: string; ch: string; author: string; name: string; at: number; text: string; workflow?: boolean };
-export type Msg = { id: string; ch: string; pubkey: string; at: number; text: string; root: string | null; mentions: string[]; edited?: number; deleted?: boolean; forward?: Forwarded };
+/** An attachment's imeta tag (NIP-92): its address and what the sender said about it (size in pixels, type, bytes). */
+export type FileMeta = { url: string; dim?: string; m?: string; size?: number; name?: string; blurhash?: string };
+export type Msg = { id: string; ch: string; pubkey: string; at: number; text: string; root: string | null; mentions: string[]; edited?: number; deleted?: boolean; forward?: Forwarded; files?: FileMeta[] };
 export type Status = { emoji: string; emojiUrl?: string; text: string; expiresAt?: number; at: number };
 export type Person = { name: string; picture?: string; bot: boolean; status?: Status };
 export type ThreadSummary = { root: Msg; replies: number; lastAt: number; lastBy: string; people: string[] };
@@ -22,6 +24,21 @@ const tag = (ev: Event, k: string) => ev.tags.find((t) => t[0] === k)?.[1];
 const HEX64 = /^[0-9a-f]{64}$/;
 
 const forwarded = (s: ForwardSnapshot): Forwarded => ({ id: s.id, ch: s.channelId, author: s.authorId, name: s.authorName, at: s.createdAt, text: s.content, ...(s.workflow ? { workflow: true } : {}) });
+
+/** imeta tags: ["imeta", "url …", "dim 1200x800", "m image/png", "size 1234", …]. Only https addresses. */
+export function imeta(ev: Pick<Event, "tags">): FileMeta[] {
+  const out: FileMeta[] = [];
+  for (const t of ev.tags) {
+    if (t[0] !== "imeta") continue;
+    const kv = new Map(t.slice(1).map((x) => [x.slice(0, x.indexOf(" ")), x.slice(x.indexOf(" ") + 1)] as const));
+    const url = kv.get("url");
+    if (!url || !/^https:\/\//.test(url)) continue;
+    const dim = kv.get("dim");
+    const size = Number(kv.get("size"));
+    out.push({ url, ...(dim && /^\d{1,5}x\d{1,5}$/.test(dim) ? { dim } : {}), ...(kv.get("m") ? { m: kv.get("m")!.slice(0, 100) } : {}), ...(Number.isSafeInteger(size) && size > 0 ? { size } : {}), ...(kv.get("filename") ? { name: kv.get("filename")!.slice(0, 200) } : {}) });
+  }
+  return out.slice(0, 64);
+}
 
 export function rootOf(ev: Event): string | null {
   const es = ev.tags.filter((t) => t[0] === "e" && HEX64.test(t[1] ?? ""));
@@ -144,6 +161,8 @@ export class BuzzStore {
     const ch = tag(ev, "h");
     if (!ch || this.byId.has(ev.id)) return null;
     const m: Msg = { id: ev.id, ch, pubkey: ev.pubkey, at: ev.created_at, text: ev.content, root: rootOf(ev), mentions: ev.tags.filter((t) => t[0] === "p").map((t) => t[1]) };
+    const files = imeta(ev);
+    if (files.length) m.files = files;
     // A forward shows its note as the text and the original as a card (the quote in the content is for other clients).
     const fwd = readForward(ev);
     if (fwd) (m.text = fwd.note), (m.forward = forwarded(fwd.snapshot)), (this.quotes ??= new Map()).set(m.id, forwardQuote(fwd.snapshot));

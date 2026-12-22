@@ -76,3 +76,11 @@ test("a reaction can be found again to take it back", () => {
   assert.equal(s.reactionOf(m.id, "👍", ALEX), rx.id);
   assert.equal(s.reactionOf(m.id, "👀", ALEX), undefined);
 });
+
+test("imeta: an attachment's pixel size, type, bytes and name; junk is dropped", async () => {
+  const { imeta } = await import("./store.ts");
+  assert.deepEqual(imeta({ tags: [["imeta", "url https://r.example/media/a.png", "m image/png", "dim 1200x800", "size 2048", "filename a.png"], ["imeta", "url http://insecure/x.png"], ["imeta", "url https://r.example/b.mp4", "dim huge"]] }), [
+    { url: "https://r.example/media/a.png", dim: "1200x800", m: "image/png", size: 2048, name: "a.png" },
+    { url: "https://r.example/b.mp4" },
+  ]);
+});

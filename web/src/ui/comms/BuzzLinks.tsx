@@ -174,11 +174,13 @@ function Card({ href }: { href: string }) {
 }
 
 /** Page cards for a message: Buzz shows at most 5. */
-export function LinkCards({ text }: { text: string }) {
+/** The row under the bubble (Buzz PreviewRail): files and voice notes first, then the page cards. */
+export function LinkCards({ text, files }: { text: string; files?: ReactNode }) {
   const links = linksOf(text).filter(wantsCard).slice(0, 5);
-  if (!links.length) return null;
+  if (!links.length && !files) return null;
   return (
     <div className="bz-cards-l">
+      {files}
       {links.map((u) => (
         <Card key={u} href={u} />
       ))}

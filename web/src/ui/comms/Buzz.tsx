@@ -14,6 +14,7 @@ import type { BuzzFocus } from "../nav.ts";
 import { Button, Composer, Icon, IconButton, Menu, MenuItem, cx, useDismiss } from "../ui.tsx";
 import { useContextMenu, type CtxItem } from "../ContextMenu.tsx";
 import { ForwardCard, ForwardDialog, PinsPop } from "./BuzzActions.tsx";
+import { FileCards, MediaGroup, downloadAll, splitAttachments } from "./BuzzMedia.tsx";
 import { BuzzMd } from "./BuzzMd.tsx";
 import { LinkCards, copyWhole } from "./BuzzLinks.tsx";
 import { BuzzFace } from "./BuzzFace.tsx";
@@ -601,6 +602,9 @@ function Msg({ c, where, m, first, last, hi, sel, onThread, onAsk, agent, setNot
     );
   };
   const rx = Object.entries(m.reactions ?? {});
+  // Relay attachments leave the text: pictures and videos as a group after it, files as cards under the bubble.
+  const att = useMemo(() => splitAttachments(m.text, m.files), [m.text, m.files]);
+  const images = att.media.filter((a) => a.kind === "image");
   const [followed, setFollowed] = useState(!!m.followed);
   useEffect(() => setFollowed(!!m.followed), [m.followed]);
   const follow = () => {
@@ -649,6 +653,7 @@ function Msg({ c, where, m, first, last, hi, sel, onThread, onAsk, agent, setNot
     ...(m.mine || m.jeff ? [{ label: "Löschen", icon: "trash" as const, danger: "Wirklich löschen", run: () => buzzDelete(c, m.id).then(() => setNote("Gelöscht."), (x) => setNote(`Löschen ging nicht: ${x.message ?? x}`)) }] : []),
     { sep: true },
     ...(!acts?.dm ? [{ label: followed ? "Thread nicht mehr folgen" : "Thread folgen", icon: "bell" as const, run: follow }] : []),
+    ...(images.length >= 2 ? [{ label: "Alle Bilder herunterladen", icon: "download" as const, run: () => (setNote(`Lade ${images.length} Bilder herunter …`), void downloadAll(images)) }] : []),
     ...(acts?.pins(c) ? [{ label: m.pinned ? (acts.dm ? "Von der Unterhaltung lösen" : "Vom Kanal lösen") : acts.dm ? "An die Unterhaltung anheften" : "An den Kanal anheften", icon: "pin" as const, run: () => pin(!m.pinned) }] : []),
   ];
   const me = m.mine;
@@ -711,7 +716,8 @@ function Msg({ c, where, m, first, last, hi, sel, onThread, onAsk, agent, setNot
             </div>
           ) : (
             <div className={cx("bz-bubble mo-text md", rx.length > 0 && "hasrx")} onCopy={copyWhole} data-quote={`${name} in ${where}`} title={first ? undefined : hhmm(sec(m.at))}>
-              {m.text && <BuzzMd text={m.text} mentions={m.mentions} people={people} me={myKey} />}
+              {att.text && <BuzzMd text={att.text} mentions={m.mentions} people={people} me={myKey} />}
+              <MediaGroup mid={m.id} items={att.media} />
               {m.forward && <ForwardCard f={m.forward} people={people} me={myKey} onOpen={m.forward.chName !== undefined && acts ? () => acts.go(c, { id: m.forward!.id, ch: m.forward!.ch }) : undefined} />}
               {m.edited && <span className="bz-meta"> (bearbeitet)</span>}
               {m.pinned && !first && <PinMark />}
@@ -744,7 +750,7 @@ function Msg({ c, where, m, first, last, hi, sel, onThread, onAsk, agent, setNot
           )}
         </div>
       </div>
-      {!m.deleted && <LinkCards text={m.text} />}
+      {!m.deleted && <LinkCards text={att.text} files={att.files.length ? <FileCards files={att.files} /> : undefined} />}
       {due && !m.deleted && <p className={cx("bz-due", due <= Date.now() && "now")}>{due <= Date.now() ? "Erinnerung fällig" : `Erinnerung ${dueText(due)}`}</p>}
       {onThread && (m.replies ?? 0) > 0 && <ReplyLine m={m} people={people} onOpen={() => onThread(m.id)} />}
     </div>

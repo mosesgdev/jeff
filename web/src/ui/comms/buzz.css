@@ -1650,3 +1650,302 @@
   width: 3px;
   height: 3px;
 }
+
+/* Media after the text (Buzz Messages.module.css): a picture alone up to 360×320 (radius 16, contain); two or more
+   with a picture as masonry in a 240px box, 2px gaps, every tile radius 16 and cropped to its shape; "+N" white on
+   35% black. Pictures wait on the inset surface and get the 10% rim. */
+.rd .bz-media {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  margin-top: 8px;
+}
+.rd .bz-bubble > .bz-media:first-child,
+.rd .bz-bubble > .bz-mhide.off:first-child {
+  margin-top: 0;
+}
+.rd .bz-msg.me .bz-media {
+  align-items: flex-end;
+}
+.rd .bz-mone,
+.rd .bz-mtile {
+  position: relative;
+  display: block;
+  padding: 0;
+  border: 0;
+  border-radius: 16px;
+  overflow: hidden;
+  background: var(--field);
+  cursor: zoom-in;
+}
+.rd .bz-mone {
+  width: 360px;
+  max-width: 100%;
+  aspect-ratio: 360 / 320;
+}
+.rd .bz-msg:not(.me) .bz-bubble .bz-mone,
+.rd .bz-msg:not(.me) .bz-bubble .bz-mtile {
+  background: color-mix(in srgb, var(--ink) 5%, var(--field));
+}
+.rd .bz-mone::after,
+.rd .bz-mtile::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.1);
+  pointer-events: none;
+}
+.rd.dark .bz-mone::after,
+.rd.dark .bz-mtile::after {
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.1);
+}
+.rd .bz-mpic {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  opacity: 0;
+  transition: opacity var(--d1) ease-out;
+}
+.rd .bz-mpic.cover {
+  object-fit: cover;
+}
+.rd .bz-mpic.ready {
+  opacity: 1;
+}
+.rd .bz-mvid {
+  display: block;
+  width: 360px;
+  max-width: 100%;
+  max-height: 320px;
+  border-radius: 16px;
+  background: #000;
+}
+.rd .bz-masonry {
+  position: relative;
+  gap: 2px;
+  width: calc(240px * var(--masonry-ratios) + 2px * var(--masonry-gaps));
+  max-width: 100%;
+  height: 240px;
+}
+.rd .bz-mtile {
+  position: absolute;
+}
+.rd .bz-mtile video {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.rd .bz-mmore {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  font-size: 20px;
+  line-height: 28px;
+  font-weight: 600;
+  color: #fff;
+  background: rgb(0 0 0 / 35%);
+  font-variant-numeric: tabular-nums;
+}
+.rd .bz-mplay {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  width: 36px;
+  height: 36px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  color: #fff;
+  background: rgb(0 0 0 / 35%);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+}
+/* "Bild ausblenden" (Buzz CollapsibleMediaGroup): over the media's top left while the message is hovered; folded,
+   a quiet caret + label in its place. */
+.rd .bz-mhide {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 24px;
+  padding: 0 10px 0 6px;
+  border: 0;
+  border-radius: 999px;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.rd .bz-media > .bz-mhide {
+  position: absolute;
+  z-index: 2;
+  top: 6px;
+  left: 6px;
+  color: #fff;
+  background: rgb(0 0 0 / 50%);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+  opacity: 0;
+  transition: opacity var(--d1) ease-out;
+}
+.rd .bz-msg.me .bz-media > .bz-mhide {
+  left: auto;
+  right: 6px;
+}
+.rd .bz-msg:hover .bz-media > .bz-mhide,
+.rd .bz-media > .bz-mhide:focus-visible {
+  opacity: 1;
+}
+.rd .bz-mhide.off {
+  margin-top: 6px;
+  margin-left: -6px;
+  background: none;
+  color: var(--ink2);
+}
+.rd .bz-mhide.off:hover {
+  background: color-mix(in srgb, var(--ink) 6%, transparent);
+  color: var(--ink);
+}
+
+/* The viewer (Buzz MediaReviewFrame, in short): a dark scrim, the picture on black in the middle, the name and
+   download/close on top, ‹ 2 / 5 › as a glass pill at the bottom. */
+.rd.bz-view {
+  position: fixed;
+  inset: 0;
+  z-index: 95;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  gap: 12px;
+  padding: 24px 40px 72px;
+  background: rgb(0 0 0 / 82%);
+  color: #fff;
+  outline: none;
+  animation: bz-fade var(--d1) ease-out;
+}
+.rd .bz-view-h {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 40px;
+  font-size: 14px;
+  font-weight: 500;
+}
+.rd .bz-view-h .rd-ib {
+  color: #fff;
+  border-radius: 999px;
+}
+.rd .bz-view-h .rd-ib:hover {
+  background: rgb(255 255 255 / 14%);
+}
+.rd .bz-view-s {
+  min-height: 0;
+  display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  place-items: center;
+}
+.rd .bz-view-s img,
+.rd .bz-view-s video {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+  border-radius: 8px;
+}
+.rd .bz-view-bar {
+  position: absolute;
+  left: 50%;
+  bottom: 16px;
+  translate: -50% 0;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 999px;
+  background: rgb(0 0 0 / 35%);
+  -webkit-backdrop-filter: blur(16px) saturate(1.5);
+  backdrop-filter: blur(16px) saturate(1.5);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.rd .bz-view-bar .rd-ib {
+  color: #fff;
+  border-radius: 999px;
+}
+.rd .bz-view-bar .rd-ib:disabled {
+  opacity: 0.35;
+}
+.rd .bz-view-bar > span {
+  min-width: 44px;
+  text-align: center;
+}
+@media (prefers-reduced-motion: reduce) {
+  .rd.bz-view {
+    animation: none;
+  }
+}
+
+/* Files and voice notes (Buzz FileAttachment / small rail slot): 58px high, up to 288 wide (audio 384), radius 18
+   around a 48px tile (radius 15, concentric with the 4px padding), name 14px, type and size 12px. */
+.rd .bz-fcard {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: min(288px, 100%);
+  height: 58px;
+  box-sizing: border-box;
+  padding: 4px 14px 4px 4px;
+  border-radius: 19px;
+  background: var(--raise);
+  box-shadow: inset 0 0 0 1px var(--hair);
+  color: var(--ink);
+  text-decoration: none;
+  transition: background-color var(--d1) ease-out, scale var(--d1) var(--ease);
+}
+.rd a.bz-fcard:hover {
+  background: var(--hover);
+}
+.rd a.bz-fcard:active {
+  scale: var(--press-lg);
+}
+.rd .bz-fcard.aud {
+  width: min(384px, 100%);
+}
+.rd .bz-ftile {
+  flex: none;
+  width: 48px;
+  height: 48px;
+  display: grid;
+  place-items: center;
+  border-radius: 15px;
+  background: var(--field);
+  color: var(--ink2);
+}
+.rd .bz-fx {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.rd .bz-fn {
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 500;
+}
+.rd .bz-fm {
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--ink2);
+}
+.rd .bz-fcard > svg {
+  flex: none;
+  color: var(--ink3);
+}
+.rd .bz-fcard audio {
+  width: 100%;
+  height: 24px;
+}

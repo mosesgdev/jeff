@@ -17,7 +17,7 @@ import { Icon, cx } from "../ui.tsx";
 
 type Kind = "image" | "video" | "audio" | "file";
 const extOf = (s: string) => /\.([a-z0-9]{1,8})$/i.exec(s.split(/[?#]/)[0])?.[1]?.toLowerCase() ?? "";
-function kindOf(url: string, name: string): Kind {
+export function kindOf(url: string, name: string): Kind {
   const e = extOf(url) || extOf(name);
   if (/^(png|jpe?g|gif|webp|avif)$/.test(e)) return "image";
   if (/^(mp4|m4v|mov|webm)$/.test(e)) return "video";
@@ -29,7 +29,7 @@ const text = (n: ReactNode): string =>
   n == null || typeof n === "boolean" ? "" : typeof n === "string" || typeof n === "number" ? String(n) : Array.isArray(n) ? n.map(text).join("") : typeof n === "object" && "props" in n ? text((n.props as { children?: ReactNode }).children) : "";
 
 /** A short file name for the card: the attachment's own name, else the URL's last segment, shortened. */
-function nameOf(url: string, label: string) {
+export function nameOf(url: string, label: string) {
   if (label && label !== url && !/^https?:\/\//.test(label)) return label;
   const last = url.split("/").pop() ?? url;
   return /^[0-9a-f]{64}\./i.test(last) ? `Datei.${extOf(last)}` : last;
