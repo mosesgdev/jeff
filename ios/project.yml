@@ -112,7 +112,7 @@ targets:
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         WKApplication: true
         WKCompanionAppBundleIdentifier: dev.mosesgdev.jeff
-        NSMicrophoneUsageDescription: Damit du Jeff auf der Uhr eine Frage stellen kannst.
+        NSMicrophoneUsageDescription: Damit du auf der Uhr mit Jeff sprechen kannst.
         CFBundleURLTypes:
           - CFBundleURLName: dev.mosesgdev.jeff.watch
             CFBundleURLSchemes: [jeffwatch]

@@ -1,5 +1,6 @@
 // The watch's only way to Jeff: a typed request to the iPhone over WatchConnectivity (Shared/Watch/WatchLink.swift).
-// The iPhone calls the server and answers. Nothing here retries a write by itself.
+// The iPhone calls the server and answers. Nothing here retries a write by itself. A voice call's frames come and go
+// beside it (Call/CallModel.swift).
 import Foundation
 import WatchConnectivity
 import os
@@ -69,6 +70,7 @@ final class PhoneLink: NSObject, WCSessionDelegate {
     Task { @MainActor in
       let was = self.reachable
       self.reachable = ok
+      if !ok, CallModel.shared.phase.live { CallModel.shared.fail(Self.away, tell: false) }
       if ok && !was { self.onReachable?() }
     }
   }
@@ -82,6 +84,15 @@ final class PhoneLink: NSObject, WCSessionDelegate {
   nonisolated func session(_: WCSession, didReceiveUserInfo info: [String: Any]) {
     guard let f = WatchWire.face(info) else { return }
     Task { @MainActor in self.apply(FaceStore.Face(need: f.need, at: f.at)) }
+  }
+
+  /// A voice call's frames (CallInbox). The reply is the receipt the iPhone's CallPipe waits for.
+  nonisolated func session(_: WCSession, didReceiveMessageData data: Data, replyHandler: @escaping (Data) -> Void) {
+    replyHandler(Data())
+    CallBatch.frames(data).forEach(CallInbox.take)
+  }
+  nonisolated func session(_: WCSession, didReceiveMessageData data: Data) {
+    CallBatch.frames(data).forEach(CallInbox.take)
   }
 
   func apply(_ f: FaceStore.Face) {

@@ -1,5 +1,5 @@
 // Jeff on the Apple Watch (embedded in the iPhone app, no store entry of its own). Braucht dich, Entscheiden and
-// Jeff fragen; everything goes through the iPhone (PhoneLink). The complication is the widget extension
+// Jeff fragen (a voice call, Call/); everything goes through the iPhone (PhoneLink). The complication is the widget extension
 // JeffWatchWidget; its tap opens this list.
 import SwiftUI
 import UserNotifications
@@ -20,7 +20,7 @@ struct JeffWatchApp: App {
           .navigationDestination(for: Route.self) { r in
             switch r {
             case .item(let it): DecideScreen(item: it)
-            case .ask: AskScreen()
+            case .call: CallScreen()
             #if DEBUG
             case .faces: FaceGallery()
             #endif
@@ -40,7 +40,11 @@ struct JeffWatchApp: App {
       .onChange(of: model.items) { _, items in if let p = WatchDemo.autoPath(items) { path = p } }
       #endif
       // In front again: what waits now, never the list from before.
-      .onChange(of: phase) { _, p in if p == .active { Task { await model.reload() } } }
+      .onChange(of: phase) { _, p in
+        if p == .active { Task { await model.reload() } }
+        // A call never goes on unseen (and never keeps a voice session running): in the background it hangs up.
+        if p == .background { CallModel.shared.leave() }
+      }
       // The complication's tap: the list.
       .onOpenURL { _ in path = [] }
     }

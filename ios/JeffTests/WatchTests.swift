@@ -1,4 +1,5 @@
-// The Apple Watch through the iPhone: the messages, the "braucht dich" rule the watch gets, and sending once.
+// The Apple Watch through the iPhone: the messages, the "braucht dich" rule the watch gets, sending once, and the
+// voice call's frames and delegation.
 import XCTest
 @testable import Jeff
 
@@ -13,20 +14,21 @@ private final class FakeServer: WatchServer, @unchecked Sendable {
   var list: [Session]
   var posts: [(path: String, body: [String: any Sendable])] = []
   var fail: APIError?
-  var audio: [Data] = []
+  /// After a post: what the server says from then on (Jeff answering).
+  var then: [Session]?
   var chat: String?
   init(_ list: [Session]) { self.list = list }
   func sessions() async throws -> [Session] { list }
   func post(_ path: String, _ body: [String: any Sendable]) async throws -> Data {
     posts.append((path, body))
     if let fail { throw fail }
+    if let then { list = then }
     if path == "/api/sessions/start" {
       return try JSONSerialization.data(withJSONObject: ["id": "hermes~new", "harness": "hermes", "title": "Gespräch mit Jeff", "state": "running", "updatedAt": 5.0])
     }
     return Data("{}".utf8)
   }
   func lastAnswer(_: String) async throws -> String? { "Drei laufen." }
-  func transcribe(_ a: Data) async throws -> String { audio.append(a); return "Was läuft?" }
   func notice(session: String, action: String, text: String, via _: String?) async throws {
     posts.append(("notice:\(session):\(action)", ["text": text]))
     if let fail { throw fail }
@@ -39,12 +41,11 @@ final class WatchWireTests: XCTestCase {
   func testEveryRequestAndReplyRoundTrips() {
     let reqs: [WatchRequest] = [
       .snapshot, .decide(id: "k", session: "s", stamp: 12, allow: true), .reply(id: "k", session: "s", stamp: 3, text: "Ja"),
-      .audio(id: "a", part: 0, of: 2, data: Data([1, 2, 3])), .ask(id: "q", text: "Was läuft?"), .askStatus(session: "s", since: 9),
       .notice(id: "n", session: "s", action: PushAction.allow, text: "", via: nil),
     ]
     for r in reqs { XCTAssertEqual(WatchWire.request(WatchWire.encode(r)), r) }
     let item = WatchItem(id: "s", title: "T", kind: .frage, text: "?", options: [.init(label: "A", reply: "a")], stamp: 1)
-    let reps: [WatchReply] = [.snapshot(WatchSnapshot(items: [item], at: 2)), .ok, .part, .text("t"), .asked(session: "s", since: 1), .pending, .answer("a"), .changed, .failed("f"), .unclear("u")]
+    let reps: [WatchReply] = [.snapshot(WatchSnapshot(items: [item], at: 2)), .ok, .changed, .failed("f"), .unclear("u")]
     for r in reps { XCTAssertEqual(WatchWire.reply(WatchWire.encode(r)), r) }
   }
 
@@ -52,14 +53,6 @@ final class WatchWireTests: XCTestCase {
     XCTAssertNil(WatchWire.request(Data(#"{"v":1,"body":{"path":{"_0":"/api/devices"}}}"#.utf8)))
     XCTAssertNil(WatchWire.request(Data(#"{"v":2,"body":{"snapshot":{}}}"#.utf8)))
     XCTAssertNil(WatchWire.request(Data("GET /api/sessions".utf8)))
-  }
-
-  func testRecordingParts() {
-    let d = Data(repeating: 7, count: WatchWire.partSize * 2 + 5)
-    let p = WatchWire.parts(d)
-    XCTAssertEqual(p.map(\.count), [WatchWire.partSize, WatchWire.partSize, 5])
-    XCTAssertEqual(p.reduce(Data(), +), d)
-    XCTAssertEqual(WatchWire.parts(Data()), [])
   }
 
   func testFaceInfoAndHeadline() {
@@ -182,32 +175,41 @@ final class WatchSendOnceTests: XCTestCase {
     XCTAssertEqual(s2.posts.first?.path, "/api/sessions/\(API.esc("t3~x"))/send")
   }
 
-  func testAskStartsOrContinuesJeffsChat() async {
+  func testDelegationStartsJeffsChatAndWaitsForHisAnswer() async {
     let server = FakeServer([])
+    server.then = [session(["id": "hermes~new", "state": "replied", "stateAt": 2000.0])]
     let a = WatchActions(server: server, now: { 1234 })
-    let v3 = await a.handle(.ask(id: "q1", text: "Was läuft?"))
-    XCTAssertEqual(v3, .asked(session: "hermes~new", since: 1234))
+    let said = await a.delegate("Was läuft?", poll: .milliseconds(5))
+    XCTAssertEqual(said, "Drei laufen.")
     XCTAssertEqual(server.posts.first?.path, "/api/sessions/start")
+    XCTAssertEqual(server.posts.first?.body["voice"] as? Bool, true)
     XCTAssertEqual(server.chat, "hermes~new")
-    server.list = [session(["id": "hermes~new", "state": "replied", "stateAt": 2000.0])]
-    _ = await a.handle(.ask(id: "q2", text: "Und sonst?"))
-    XCTAssertEqual(server.posts.last?.path, "/api/sessions/\(API.esc("hermes~new"))/send")
-    XCTAssertEqual(server.posts.last?.body["voice"] as? Bool, true)
-    let v4 = await a.handle(.askStatus(session: "hermes~new", since: 1234))
-    XCTAssertEqual(v4, .answer("Drei laufen."))
-    let v5 = await a.handle(.askStatus(session: "hermes~new", since: 9000))
-    XCTAssertEqual(v5, .pending)
   }
 
-  func testRecordingIsJoinedThenTranscribed() async {
+  func testDelegationContinuesTheChatAndPassesJeffsQuestion() async {
+    let server = FakeServer([session(["id": "hermes~c", "state": "replied", "stateAt": 100.0])])
+    server.chat = "hermes~c"
+    server.then = [session(["id": "hermes~c", "state": "waiting", "stateAt": 2000.0, "ask": ["question": "Welche Woche?", "options": [["label": "Diese"], ["label": "Nächste"]]]])]
+    let a = WatchActions(server: server, now: { 1234 })
+    let said = await a.delegate("Plan die Woche", poll: .milliseconds(5))
+    XCTAssertEqual(server.posts.map(\.path), ["/api/sessions/\(API.esc("hermes~c"))/send"])
+    XCTAssertEqual(server.posts.first?.body["voice"] as? Bool, true)
+    XCTAssertEqual(said, "Jeff fragt: Welche Woche? (Optionen: Diese, Nächste)")
+  }
+
+  func testDelegationAlwaysGivesTheVoiceWords() async {
     let server = FakeServer([])
-    let a = WatchActions(server: server)
-    let v6 = await a.handle(.audio(id: "x", part: 1, of: 2, data: Data([2])))
-    XCTAssertEqual(v6, .part)
-    let v7 = await a.handle(.audio(id: "x", part: 0, of: 2, data: Data([1])))
-    XCTAssertEqual(v7, .text("Was läuft?"))
-    XCTAssertEqual(server.audio, [Data([1, 2])])
-    if case .failed = await a.handle(.audio(id: "y", part: 0, of: 0, data: Data())) {} else { XCTFail() }
+    server.fail = APIError(message: "Jeff ist gerade nicht erreichbar.")
+    let a = WatchActions(server: server, now: { 1234 })
+    let failed = await a.delegate("Hallo", poll: .milliseconds(5))
+    XCTAssertTrue(failed.contains("nicht erreichbar"))
+    let empty = await a.delegate("  ", poll: .milliseconds(5))
+    XCTAssertEqual(empty, "Ich habe nichts verstanden.")
+    // Jeff never answers in time: the voice says so (his answer comes as a push).
+    let slow = FakeServer([session(["id": "hermes~c", "state": "running", "stateAt": 100.0])])
+    slow.chat = "hermes~c"
+    let late = await WatchActions(server: slow, now: { 1234 }).delegate("Hallo", poll: .milliseconds(5), limit: 0.05)
+    XCTAssertTrue(late.contains("länger"))
   }
 
   func testNoticeActionRunsOnce() async {
@@ -235,5 +237,114 @@ final class WatchSendOnceTests: XCTestCase {
     XCTAssertEqual(WatchSend.key(session: "s", stamp: 5.9, what: "allow"), "s|5|allow")
     XCTAssertEqual(WatchSend.hash("Ja"), WatchSend.hash("Ja"))
     XCTAssertNotEqual(WatchSend.hash("Ja"), WatchSend.hash("Nein"))
+  }
+}
+
+final class CallWireTests: XCTestCase {
+  func testFramesRoundTrip() {
+    let f = CallFrame(.line, call: 0xFFFF_FFF0, text: "Grüß dich")
+    let d = f.data
+    XCTAssertEqual(Array(d.prefix(6)), [0x4A, 23, 0xF0, 0xFF, 0xFF, 0xFF])
+    XCTAssertEqual(CallFrame(d), f)
+    XCTAssertEqual(CallFrame(d)?.text, "Grüß dich")
+    XCTAssertTrue(CallFrame.isCall(d))
+    // The typed requests are JSON: never taken for a call frame.
+    XCTAssertFalse(CallFrame.isCall(WatchWire.encode(.snapshot)))
+    XCTAssertNil(CallFrame(Data([0x4A, 99, 0, 0, 0, 0])))
+    XCTAssertNil(CallFrame(Data([0x4A, 1])))
+    XCTAssertEqual(CallFrame(.hangup, call: 7).data.count, 6)
+  }
+
+  /// The same samples and bytes as server/voice/watch.test.ts: watch and server speak the same ADPCM.
+  func testADPCMMatchesTheServer() {
+    var c = ADPCM.Coder()
+    let enc = ADPCM.encode(seq: 1, [0, 1000, -1000, 32767, -32768, 5, 5, 0], &c)
+    XCTAssertEqual(enc.map { String(format: "%02x", $0) }.joined(), "010000000000" + "707f2f80")
+    let next = ADPCM.encode(seq: 2, [3000, -3000, 100, -100], &c)
+    XCTAssertEqual(next.map { String(format: "%02x", $0) }.joined(), "020006001d00" + "f792")
+    let dec = ADPCM.decode(enc)
+    XCTAssertEqual(dec?.seq, 1)
+    XCTAssertEqual(dec?.pcm.count, 8)
+    // A pause: the header alone, 100 ms of zeros on the other end (server: decodeAudio).
+    let quiet = ADPCM.silence(seq: 5, ADPCM.Coder())
+    XCTAssertEqual(Array(quiet), [5, 0, 0, 0, 0, 0])
+    XCTAssertEqual(ADPCM.decode(quiet)?.pcm, [Int16](repeating: 0, count: CallFrame.samples))
+  }
+
+  func testADPCMKeepsSpeechClose() {
+    let pcm = (0..<CallFrame.samples).map { Int16(12000 * sin(2 * Double.pi * 440 * Double($0) / 16000)) }
+    var c = ADPCM.Coder()
+    let enc = ADPCM.encode(seq: 65535, pcm, &c)
+    XCTAssertEqual(enc.count, 6 + CallFrame.samples / 2)
+    let dec = ADPCM.decode(enc)!
+    XCTAssertEqual(dec.seq, 65535)
+    var err = 0.0, sig = 0.0
+    for i in 0..<pcm.count { err += pow(Double(pcm[i]) - Double(dec.pcm[i]), 2); sig += pow(Double(pcm[i]), 2) }
+    XCTAssertGreaterThan(10 * log10(sig / err), 20)
+  }
+
+  func testTheWatchMaySendOnlyItsOwnKinds() {
+    XCTAssertEqual(WatchCallRelay.fromWatchKinds, [.start, .audio, .mute, .hangup, .ping])
+    for k in [CallKind.answer, .state, .voice, .line, .ended, .failed, .delegate] { XCTAssertFalse(WatchCallRelay.fromWatchKinds.contains(k)) }
+  }
+
+  /// The same cases as server/voice/watch.test.ts ("reorder").
+  func testReorderPutsFramesBackInOrder() {
+    var r = Reorder<Int>(window: 3)
+    XCTAssertEqual(r.push(10, 10), [10])
+    XCTAssertEqual(r.push(12, 12), [])
+    XCTAssertEqual(r.push(11, 11), [11, 12])
+    XCTAssertEqual(r.push(11, 11), [])
+    XCTAssertEqual(r.push(14, 14), [])
+    XCTAssertEqual(r.push(15, 15), [])
+    XCTAssertEqual(r.push(16, 16), [14, 15, 16])
+    XCTAssertEqual(r.push(13, 13), [])
+    XCTAssertEqual(r.push(18, 18), [])
+    XCTAssertEqual(r.flush(), [18])
+    XCTAssertEqual(r.push(19, 19), [19])
+    var w = Reorder<Int>(window: 3)
+    XCTAssertEqual(w.push(65534, 1), [1])
+    XCTAssertEqual(w.push(0, 3), [])
+    XCTAssertEqual(w.push(65535, 2), [2, 3])
+    XCTAssertEqual(w.push(1, 4), [4])
+  }
+
+  func testBatchesPackAndUnpack() {
+    let a = CallFrame(.voice, call: 1, payload: Data([1, 2, 3])).data
+    let b = CallFrame(.line, call: 1, text: "Hallo").data
+    let packed = CallBatch.pack([a, b])
+    XCTAssertTrue(CallBatch.isCall(packed))
+    XCTAssertEqual(CallBatch.unpack(packed), [a, b])
+    XCTAssertEqual(CallBatch.frames(a), [a])
+    XCTAssertNil(CallBatch.unpack(packed.dropLast()))
+    XCTAssertEqual(CallBatch.frames(WatchWire.encode(.snapshot)), [])
+  }
+
+  /// At most two messages on the way; what comes meanwhile goes out bundled; sound beyond the limit is dropped
+  /// (oldest first); control frames never wait.
+  func testPipeNeverBuildsABacklog() {
+    final class Link: @unchecked Sendable {
+      var sent: [Data] = []
+      var pending: [@Sendable (Bool) -> Void] = []
+      func ack() { let d = pending.removeFirst(); d(true) }
+    }
+    let link = Link()
+    let pipe = CallPipe(inFlight: 2, maxWaiting: 3) { d, done in link.sent.append(d); link.pending.append(done) }
+    let voice = (0..<8).map { CallFrame(.voice, call: 9, payload: Data([UInt8($0)])) }
+    voice[0..<2].forEach(pipe.push)
+    XCTAssertEqual(link.sent.count, 2)
+    voice[2..<7].forEach(pipe.push)
+    XCTAssertEqual(link.sent.count, 2, "waits while two are on the way")
+    pipe.push(CallFrame(.hangup, call: 9))
+    XCTAssertEqual(link.sent.count, 3, "a hang-up never waits")
+    XCTAssertEqual(CallFrame(link.sent[2])?.kind, .hangup)
+    link.ack()
+    XCTAssertEqual(link.sent.count, 4)
+    // Five waited, three fit: the two oldest were dropped, the rest went as one message.
+    XCTAssertEqual(CallBatch.unpack(link.sent[3]), voice[4..<7].map(\.data))
+    XCTAssertEqual(pipe.stats.dropped, 2)
+    link.ack(); link.ack()
+    pipe.push(voice[7])
+    XCTAssertEqual(link.sent.last, voice[7].data, "a single frame goes as itself")
   }
 }

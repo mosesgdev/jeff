@@ -5,7 +5,7 @@ import SwiftUI
 
 enum Route: Hashable {
   case item(WatchItem)
-  case ask
+  case call
   #if DEBUG
   case faces
   #endif
@@ -30,7 +30,7 @@ struct ListScreen: View {
             NavigationLink(value: Route.item(it)) { Row(item: it) }.buttonStyle(.plain)
           }
         }
-        Button { path.append(.ask) } label: {
+        Button { path.append(.call) } label: {
           Label("Jeff fragen", systemImage: "mic.fill")
         }
         .buttonStyle(WatchButton(primary: true))

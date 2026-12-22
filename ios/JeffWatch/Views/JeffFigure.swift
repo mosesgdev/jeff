@@ -1,6 +1,6 @@
 // Jeff on the watch: the real 3D figure (web/src/ui/jeffAvatar.ts) as image sequences, rendered by
 // scripts/jeff-watch-frames.ts (watchOS has no web view). Each set is one of the figure's own motions (idle looks
-// around and blinks, need nods with the orange hat, work keeps moving, done throws the hat once), sampled at the
+// around and blinks, need nods with the orange hat, work keeps moving), sampled at the
 // script's frame rate; identical frames are stored once. Reduce Motion: a still.
 import SwiftUI
 import UIKit
@@ -37,7 +37,7 @@ struct FrameSet: Decodable {
 }
 
 struct JeffFigure: View {
-  enum Mode: String { case idle, need, work, done }
+  enum Mode: String { case idle, need, work }
   let mode: Mode
   let size: CGFloat
   @Environment(\.accessibilityReduceMotion) private var reduce
@@ -65,8 +65,8 @@ struct JeffFigure: View {
   }
 
   @ViewBuilder private func still(_ bank: FrameBank) -> some View {
-    // done ends at rest; the rest stand in their first frame.
-    let n = name(mode == .done ? .idle : mode)
+    // Each stands in its first frame.
+    let n = name(mode)
     if let s = bank.set(n), let img = bank.frames(n)[safe: s.seq.first ?? 0] { pic(img) } else { Color.clear }
   }
 
@@ -74,11 +74,7 @@ struct JeffFigure: View {
     let n = name(mode)
     if let s = bank.set(n), !s.seq.isEmpty {
       let tick = Int(t * s.fps)
-      if !s.loop && tick >= s.seq.count, let idle = bank.set(name(.idle)), !idle.seq.isEmpty {
-        // A one-off (done) goes on as idle.
-        let i = (tick - s.seq.count) % idle.seq.count
-        if let img = bank.frames(name(.idle))[safe: idle.seq[i]] { pic(img) }
-      } else if let img = bank.frames(n)[safe: s.seq[tick % s.seq.count]] {
+      if let img = bank.frames(n)[safe: s.seq[tick % s.seq.count]] {
         pic(img)
       }
     } else {

@@ -14,7 +14,8 @@ import { hermesHealth } from "./hermes/rest.ts";
 import { askRoutes } from "./hermes/ask.ts";
 import { commandRoutes } from "./hermes/commands.ts";
 import { mediaRoutes } from "./hermes/media.ts";
-import { voiceRoutes } from "./voice/index.ts";
+import { voiceRoutes, watchCallSetup } from "./voice/index.ts";
+import { attachWatchVoice } from "./voice/watch.ts";
 import { loadSecrets } from "./core/secrets.ts";
 import { buzzRoutes } from "./buzz/routes.ts";
 import { buzzStatus, restartBuzz, startBuzz } from "./buzz/index.ts";
@@ -124,6 +125,7 @@ const server = createServer(async (req, res) => {
 server.requestTimeout = 0;
 attachHermesBridge(server, port);
 attachTerminal(server, port);
+attachWatchVoice(server, port, watchCallSetup);
 server.listen(port, host, () => {
   console.log(`[jeff] http://${host}:${port}`);
   // Buzz waits for its keys; everything else starts now.

@@ -258,6 +258,12 @@ session (the orchestrator) starts a T3 run (the worker) with the plugin tool `je
   409 with the candidates). Never delete: there is no delete tool. Every answer carries `say`, one short German
   sentence. GPT Live (web and iOS) hands everything to a Hermes session, so it has the same tools; its
   instructions (`server/voice`) tell it to delegate app steering and confirm briefly.
+  The Apple Watch calls GPT Live too, without WebRTC (watchOS has none) and without its own way to the server: its
+  sound goes over WatchConnectivity to the iPhone, which relays the binary frames over one WebSocket
+  (`/api/voice/watch`, `server/voice/watch.ts`); the server opens the GPT-Live session over OpenAI's WebSocket
+  (`wss://api.openai.com/v1/live/sessions`, 16 kHz PCM; the key stays on mini1), passes delegations to the iPhone (it
+  asks Jeff's chat session, as the iPhone's own call does) and ends every call it cannot see any more (iPhone silent
+  10 s, 15 minutes at most, one call at a time), so no voice session runs on unseen. Details: `ios/README.md`.
   Started while a session is open (the start composer beside it), the call knows that session: `/api/voice/live`
   takes `origin` (its id), builds a compact context (title, Bereich, project, state, open question or approval, the
   last 14 turns shortened, at most 6000 characters; `web/src/lib/voiceOrigin.ts`) into the voice model's instructions

@@ -57,7 +57,6 @@ protocol WatchServer: Sendable {
   func sessions() async throws -> [Session]
   @discardableResult func post(_ path: String, _ body: [String: any Sendable]) async throws -> Data
   func lastAnswer(_ session: String) async throws -> String?
-  func transcribe(_ audio: Data) async throws -> String
   func notice(session: String, action: String, text: String, via: String?) async throws
   /// Jeff's chat session on this phone (the same as the Jeff chat and GPT Live: UserDefaults "jeffChat").
   var chatSession: String? { get }
@@ -68,20 +67,6 @@ struct LiveWatchServer: WatchServer {
   func sessions() async throws -> [Session] { try await API.get("/api/sessions", as: SessionList.self).sessions }
   func post(_ path: String, _ body: [String: any Sendable]) async throws -> Data { try await API.post(path, body) }
   func lastAnswer(_ session: String) async throws -> String? { try await Chat.messages(session)?.last(where: { $0.role == .jeff })?.text }
-  func transcribe(_ audio: Data) async throws -> String {
-    struct T: Decodable { let text: String }
-    var r = URLRequest(url: API.url("/api/voice/transcribe?type=audio/mp4&lang=de"), timeoutInterval: 90)
-    r.httpMethod = "POST"
-    r.setValue("application/octet-stream", forHTTPHeaderField: "Content-Type")
-    r.httpBody = audio
-    let data: Data, res: URLResponse
-    do { (data, res) = try await API.uploads.data(for: r) } catch { throw APIError(message: "Jeff ist gerade nicht erreichbar.") }
-    guard let code = (res as? HTTPURLResponse)?.statusCode, (200..<300).contains(code) else {
-      let msg = (try? JSONSerialization.jsonObject(with: data) as? [String: Any])?["error"] as? String
-      throw APIError(message: msg ?? "Diktat ging nicht.")
-    }
-    return try JSONDecoder().decode(T.self, from: data).text
-  }
   func notice(session: String, action: String, text: String, via: String?) async throws {
     try await PushAction.perform(session: session, action: action, text: text, via: via)
   }
@@ -94,7 +79,6 @@ struct LiveWatchServer: WatchServer {
 actor WatchActions {
   private let server: WatchServer
   private var runs: [String: (at: Date, task: Task<WatchReply, Never>)] = [:]
-  private var audio: [String: [Int: Data]] = [:]
   private let now: @Sendable () -> Double
 
   init(server: WatchServer, now: @escaping @Sendable () -> Double = HomeStatus.now) {
@@ -105,9 +89,7 @@ actor WatchActions {
   func handle(_ r: WatchRequest) async -> WatchReply {
     switch r {
     case .snapshot: return await snapshot()
-    case .askStatus(let session, let since): return await askStatus(session, since: since)
-    case .audio(let id, let part, let of, let data): return await audioPart(id, part, of, data)
-    case .decide(let id, _, _, _), .reply(let id, _, _, _), .ask(let id, _), .notice(let id, _, _, _, _):
+    case .decide(let id, _, _, _), .reply(let id, _, _, _), .notice(let id, _, _, _, _):
       return await once(id) { [self] in await self.write(r) }
     }
   }
@@ -158,58 +140,50 @@ actor WatchActions {
       guard let s = WatchRules.current(list, session, stamp: stamp), !s.isApproval else { return .changed }
       let req = Store.sendRequest(s, t, voice: false)
       do { try await server.post(req.path, req.body); return .ok } catch { return fail(error) }
-    case .ask(_, let text):
-      let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
-      guard !t.isEmpty else { return .failed("Nichts verstanden.") }
-      let t0 = now()
-      do {
-        let list = try await server.sessions()
-        if let id = server.chatSession, let s = list.first(where: { $0.id == id }), s.archived != true, s.closedAt == nil {
-          let req = Store.sendRequest(s, t, voice: true)
-          try await server.post(req.path, req.body)
-          return .asked(session: s.id, since: t0)
-        }
-        let data = try await server.post("/api/sessions/start", ["area": NSNull(), "title": "Gespräch mit Jeff", "titleSource": "derived", "prompt": t, "voice": true])
-        let s = try JSONDecoder().decode(Session.self, from: data)
-        server.setChatSession(s.id)
-        return .asked(session: s.id, since: t0)
-      } catch {
-        return fail(error)
-      }
     case .notice(_, let session, let action, let text, let via):
       guard PushAction.request(session: session, action: action, text: text, via: via) != nil else { return .failed("Unbekannte Aktion.") }
       do { try await server.notice(session: session, action: action, text: text, via: via); return .ok } catch { return fail(error) }
-    default:
+    case .snapshot:
       return .failed("Unbekannte Anfrage.")
     }
   }
 
-  private func askStatus(_ session: String, since: Double) async -> WatchReply {
+  /// A call's delegation (Shared/Watch/CallWire.swift): Alex's words go to Jeff's chat session (the same one as the
+  /// Jeff chat and GPT Live on the iPhone; started if there is none) and his answer comes back for the voice to
+  /// say: his last answer in full, his question, or what went wrong. Never thrown: the voice always gets words.
+  func delegate(_ text: String, poll: Duration = .milliseconds(1500), limit: Double = 110) async -> String {
+    let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !t.isEmpty else { return "Ich habe nichts verstanden." }
+    let t0 = now()
+    let id: String
     do {
-      guard let s = try await server.sessions().first(where: { $0.id == session }) else { return .failed("Die Session gibt es nicht mehr.") }
-      switch Chat.turn(s, since: since) {
-      case .pending: return .pending
-      case .failed(let m): return .failed(m)
-      case .asks(let q): return .answer(q)
-      case .answered: return .answer((try? await server.lastAnswer(session)) ?? s.preview ?? "Jeff hat geantwortet.")
+      let list = try await server.sessions()
+      if let cid = server.chatSession, let s = list.first(where: { $0.id == cid }), s.archived != true, s.closedAt == nil {
+        let req = Store.sendRequest(s, t, voice: true)
+        try await server.post(req.path, req.body)
+        id = s.id
+      } else {
+        let data = try await server.post("/api/sessions/start", ["area": NSNull(), "title": "Gespräch mit Jeff", "titleSource": "derived", "prompt": t, "voice": true])
+        let s = try JSONDecoder().decode(Session.self, from: data)
+        server.setChatSession(s.id)
+        id = s.id
       }
     } catch {
-      return .failed(error.localizedDescription)
+      return "Das ging nicht an Jeff: \(error.localizedDescription)"
     }
-  }
-
-  private func audioPart(_ id: String, _ part: Int, _ of: Int, _ data: Data) async -> WatchReply {
-    guard of > 0, of <= 40, part >= 0, part < of, data.count <= WatchWire.partSize else { return .failed("Aufnahme zu lang.") }
-    audio[id, default: [:]][part] = data
-    guard audio[id]?.count == of else { return .part }
-    let whole = (0..<of).reduce(into: Data()) { $0.append(audio[id]?[$1] ?? Data()) }
-    audio[id] = nil
-    do {
-      let t = try await server.transcribe(whole).trimmingCharacters(in: .whitespacesAndNewlines)
-      return t.isEmpty ? .failed("Nichts verstanden.") : .text(t)
-    } catch {
-      return .failed(error.localizedDescription)
+    let end = Date().addingTimeInterval(limit)
+    while Date() < end {
+      try? await Task.sleep(for: poll)
+      if Task.isCancelled { break }
+      guard let s = try? await server.sessions().first(where: { $0.id == id }) else { continue }
+      switch Chat.turn(s, since: t0) {
+      case .pending: continue
+      case .failed(let m): return "Bei Jeff ist etwas schiefgegangen: \(m)"
+      case .asks(let q): return q
+      case .answered: return ((try? await server.lastAnswer(id)) ?? nil) ?? s.preview ?? "Jeff hat geantwortet."
+      }
     }
+    return "Jeff braucht dafür länger. Seine Antwort kommt als Mitteilung aufs iPhone."
   }
 }
 
@@ -258,6 +232,11 @@ final class WatchBridge: NSObject, WCSessionDelegate, @unchecked Sendable {
   func sessionDidDeactivate(_ s: WCSession) { s.activate() }
 
   func session(_: WCSession, didReceiveMessageData data: Data, replyHandler: @escaping (Data) -> Void) {
+    // A voice call's frames: the reply is only the receipt the watch's CallPipe waits for.
+    if CallBatch.isCall(data) {
+      replyHandler(Data())
+      return CallBatch.frames(data).forEach(WatchCallRelay.shared.fromWatch)
+    }
     guard let req = WatchWire.request(data) else {
       replyHandler(WatchWire.encode(.failed("Unbekannte Anfrage.")))
       return
@@ -274,8 +253,10 @@ final class WatchBridge: NSObject, WCSessionDelegate, @unchecked Sendable {
     }
   }
 
-  /// Without a reply handler there is nobody to answer: refused.
-  func session(_: WCSession, didReceiveMessageData _: Data) {}
+  /// Without a reply handler: only a voice call's frames (WatchCallRelay), anything else is refused.
+  func session(_: WCSession, didReceiveMessageData data: Data) {
+    CallBatch.frames(data).forEach(WatchCallRelay.shared.fromWatch)
+  }
 }
 
 /// Hands a non-Sendable closure across to the main actor (WatchConnectivity calls it once).

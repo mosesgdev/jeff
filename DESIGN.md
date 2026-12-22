@@ -558,8 +558,8 @@ changing the figure run both scripts.
 
 **Apple Watch (Alex, 22 Dec 2026):** the same figure as image sequences, since watchOS has no web view:
 `scripts/jeff-watch-frames.ts` runs `jeffAvatar.ts`'s own brain and springs (seeded, so reruns match) and writes
-PNG frames at 15 fps (`ios/JeffWatch/Frames`: idle and need at 32pt for the list head, idle, work and done at 84pt for
-Jeff fragen; identical rest frames stored once, about 1 MB) plus the complication's two stills. The **orange hat**
+PNG frames at 15 fps (`ios/JeffWatch/Frames`: idle and need at 32pt for the list head, idle and work at 84pt for
+the call; identical rest frames stored once, about 1 MB) plus the complication's two stills. The **orange hat**
 (`#f0a63a`, `T.stNeed` dark) and the lifted-hat pose exist only in these watch assets; the figure, icons, favicon and
 avatars on web, Mac and iPhone stay as they are. Reduce Motion and the dimmed wrist show a still. Run the script
 after changing the figure.
@@ -811,7 +811,8 @@ Mail keeps its own search field and folder switch, since the bar search goes wit
 ## Apple Watch (`ios/JeffWatch`, Alex 22 Dec 2026)
 
 Black, the dark values of `Theme.swift` (`ios/JeffWatch/Views/WatchTheme.swift`), German, big tap targets (44pt
-capsules), calm and minimal. No mail, Buzz, calendar, history or GPT Live on the wrist.
+capsules), calm and minimal. No mail, Buzz, calendar or history on the wrist. "Jeff fragen" is GPT Live, as on the
+iPhone (Alex, 22 Dec: no text answers on the wrist).
 
 - **Complication** (accessoryCircular for the Ultra's face, accessoryCorner): only Jeff, never a number. Nothing
   waits: his normal hat, resting. Something waits: the hat orange and lifted a little. Tinted and one-colour faces
@@ -826,9 +827,14 @@ capsules), calm and minimal. No mail, Buzz, calendar, history or GPT Live on the
   Freigeben (white) / Ablehnen (red text), or the offered answers, and "Antworten" by the system's dictation. Without
   the full text from the server there is no Freigeben, only "Auf dem iPhone öffnen" (Handoff). Success ("Freigegeben",
   "Jeff macht weiter.") only after the server confirmed; an unclear outcome says so in orange and offers only "Neu laden".
-- **Jeff fragen:** big Jeff (84pt) and Hört zu (seven white bars, still with Reduce Motion) / Jeff denkt nach … (his
-  words quoted, Jeff at work) / the answer (Vorlesen, Neue Frage) / Das dauert länger ("Die Antwort kommt als
-  Mitteilung.") / Hat nicht geklappt.
+- **Jeff fragen = a call** (GPT Live): tap, speak, Jeff answers aloud, on until Auflegen. No "Fertig" per sentence, no
+  Vorlesen button. Big Jeff in the middle (84pt, 62 on 40/41 mm) in a thin ring that follows the voice (his while he
+  speaks, Alex's while he listens; fixed with Reduce Motion), one word for the state: Verbindet … / Hört zu / Jeff
+  denkt nach (Jeff at work) / Jeff spricht / Fehler / Beendet. Under it at most one small line: the tail of what Jeff
+  says (never instead of his voice), "Stumm" in orange, or "Erst nach Jeff sprechen" when the route has no echo
+  cancellation. At the bottom two capsules side by side, icon only, always on screen without scrolling: Stumm (grey,
+  white when on) and Auflegen (`#d93f3f`, the iPhone call's red). Fehler and Beendet: Jeff small, the message whole,
+  one white button (Erneut versuchen / Neues Gespräch); closing is the back arrow. Never a silent fall back to text.
 
 ---
 

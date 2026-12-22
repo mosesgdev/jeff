@@ -19,6 +19,8 @@ enum W {
   static let need = Color(hex: "#f0a63a")
   /// T.red (dark)
   static let red = Color(hex: "#f28482")
+  /// The iPhone call's Auflegen (Views/LiveCall.swift CallButton).
+  static let hangUp = Color(hex: "#d93f3f")
   /// T.stDone (dark)
   static let done = Color(hex: "#4cc38a")
 }
