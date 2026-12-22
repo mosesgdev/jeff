@@ -67,6 +67,7 @@ Gemessen im laufenden Layout (Accessibility-Rahmen über agent-device), Screensh
 
 | C9 | Eingang-Karte, große Schrift | Uhrzeit der Kontextzeile brach um ("15:4" / "7") | Uhrzeit einzeilig, feste Breite; die Kontextzeile kürzt zuerst | behoben |
 | C10 | Jeff- und T3-Chat beim Öffnen | Beim Abnahme-Lauf gesehen: `scrollTo("end")` landete auf der geschätzten Höhe der Lazy-Zeilen und blieb eine Bildschirmhöhe vor dem Ende stehen | Erst `scrollTo`, nach 150 und 450 ms noch einmal (`scrollToEnd`); `defaultScrollAnchor(.bottom)` liess den T3-Chat bei großer Schrift zeitweise leer | behoben |
+| C12 | Jeff-Chat, Accessibility-Schrift, langer Verlauf | Beim Öffnen zeitweise leer (1 von 3 auch mit dem Code von Build 76): der LazyVStack schätzt die Höhe falsch (58 346 statt 33 554 pt) und zeichnet am Sprungziel keine Zeilen. Weder `defaultScrollAnchor` noch erneutes `scrollTo` halfen | – | offen (gehört zu Tempo/Lazy-Verlauf) |
 | C11 | Home-Zeile, große Schrift | Zeitspalte fest 52 pt: "Gestern" lief ins Statuszeichen | Mindestbreite statt fester Breite | behoben |
 
 Tests: `ios/JeffTests/HomeStatusTests.swift` (laufende und wartende Unter-Session, Branch/Archiv zählen nicht, Zählung
