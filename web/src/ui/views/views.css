@@ -145,6 +145,11 @@ body.shell-mac .rd .rd-ses-h :is(button, a, input) {
   overflow-x: hidden;
   overflow-y: auto;
   padding: 12px 0 24px;
+  /* Rings drawn outside a row (the 1px box-shadow frame of cards, files, link rows; the 2+2px focus ring) stay
+     whole: overflow-x clips at the scroller's edge, so it reaches 4px into the column's inset on both sides
+     and pads them back. The content keeps its place (measured: web/test/genui-shots.ts "cuts"). */
+  margin-inline: -4px;
+  padding-inline: 4px;
 }
 .rd .rd-chat {
   display: flex;
