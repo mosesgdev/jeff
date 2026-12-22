@@ -14,6 +14,9 @@ struct Area: Decodable, Identifiable, Hashable, Sendable {
   let color: String?
   /// The Bereich's logo as Jeff serves it (set in the app, /api/areas/:id/logo); nil = the colour tile.
   var logo: String? = nil
+  /// The logo is an app icon (opaque, square; the server reads it from the file): drawn edge to edge in the
+  /// tile's shape, not on the white plate. Optional, so an older server still decodes.
+  var logoFull: Bool? = nil
 }
 
 /// replied = Jeff answered and waits for Alex; waiting = a question or approval; done = Alex closed it.
@@ -53,6 +56,8 @@ struct Session: Decodable, Identifiable, Hashable, Sendable {
   let updatedAt: Double
   /// When Alex last opened it: a replied session is "neu" until then (Core/HomeStatus.swift).
   var seenAt: Double? = nil
+  /// The answer Alex has read (its stateAt): a plain answer leaves the Eingang (Core/ReadState.swift).
+  var readStateAt: Double? = nil
   /// When the agent itself last did something (T3's own time).
   var activeAt: Double? = nil
   /// T3: one quiet status line (its PR and checks, else its branch).

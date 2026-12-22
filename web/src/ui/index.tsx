@@ -11,7 +11,7 @@ import "./composer.css";
 import "./views/views.css";
 import "./comms/comms.css";
 import "./scroll.css";
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from "react";
 import { get, post, shell, type JeffConfig } from "../lib/api.ts";
 import { reportItem, routeOf, shouldShow, type Notice } from "../lib/notify.ts";
 import { endFocusHint, setFocusMode, toggleFocusMode, useFocusHint, useFocusMode } from "../lib/focusMode.ts";
@@ -68,6 +68,7 @@ const KontextSide = quiet(KontextSideView);
 import { KalenderPage } from "./views/Kalender.tsx";
 import { HeutePage } from "./views/Heute.tsx";
 import { doneOld } from "../lib/eingangDone.ts";
+import { inboxView, isReadAnswer, readHold } from "../lib/readState.ts";
 
 const LIGHT_TINTS = ["#f1f2f4", "#f5f2ec", "#f2f1f5", "#eef3ef", "#f3f3f3"];
 const DARK_TINTS = ["#141414", "#15171b", "#1a1714", "#131714", "#18161b"];
@@ -283,18 +284,20 @@ function Frame({ ws }: { ws: JeffConfig }) {
   // The Eingang: waiting sessions and mail that needs Alex (the server's one rule), plus done items whose
   // source has moved on (kept so they can be looked at and reopened).
   const ein = useEin();
+  const readV = useSyncExternalStore(readHold.subscribe, readHold.version);
   const areaOfBox = (box: string) => boxes.find((b) => b.id === box)?.area;
   const items = useMemo(() => {
     // A session started from an item speaks through that item ("In Arbeit", "Braucht dich"), not as its own.
     const linked = new Set(Object.values(ein.items).flatMap((x) => [x.work?.session, x.lastSession]).filter(Boolean));
-    const real = [...sessions.filter((x) => !linked.has(x.id)).map(fromSession), ...mail.items.map((t) => fromMail(t, t.area ?? areaOfBox(t.box))), ...due.map(fromReminder), ...(wa?.chats ?? []).filter((c) => isOpen(c) && !c.archived && !c.muted).map(fromWaChat), ...buzzIn.map(fromBuzz), ...ops.days.map(fromLearned), ...ops.proposals.map(fromProposal), ...waOut.filter((o) => o.status === "pending").map(fromWaOutbox)].filter((x): x is Item => !!x);
+    // A plain answer Alex has read is not in the Eingang (lib/readState.ts); one he has open keeps its card until he leaves.
+    const real = [...sessions.filter((x) => !linked.has(x.id) && !isReadAnswer(inboxView(x))).map(fromSession), ...mail.items.map((t) => fromMail(t, t.area ?? areaOfBox(t.box))), ...due.map(fromReminder), ...(wa?.chats ?? []).filter((c) => isOpen(c) && !c.archived && !c.muted).map(fromWaChat), ...buzzIn.map(fromBuzz), ...ops.days.map(fromLearned), ...ops.proposals.map(fromProposal), ...waOut.filter((o) => o.status === "pending").map(fromWaOutbox)].filter((x): x is Item => !!x);
     const all = real.sort((a, b) => b.since - a.since);
     const ids = new Set(all.map((x) => x.id));
     for (const [id, s] of Object.entries(ein.items)) if (s.snap && (s.done || s.work) && !ids.has(id)) all.push(s.snap);
     // Done longer than Erledigt lists (two days): neither open nor done, even while its source still has it.
     const now = Date.now();
     return all.filter((x) => !doneOld(ein.items[x.id], now));
-  }, [sessions, mail.items, ein.items, boxes, due, wa, buzzIn, ops, waOut]);
+  }, [sessions, mail.items, ein.items, boxes, due, wa, buzzIn, ops, waOut, readV]);
   const openItem = (it: Item) => {
     const o = it.open;
     const n = Date.now();

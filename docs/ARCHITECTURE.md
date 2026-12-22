@@ -194,21 +194,45 @@ needs no new port and keeps a human in the loop.
     login over afterwards.
   - *Chrome extensions*: Electron loads unpacked extensions (`session.loadExtension`), but only part
     of the extension API works and there is no Web Store. Extensions are added one by one if needed.
-  - *1Password* (tested 21 Dec 2026, Electron 45.6.1, extension 8.12.50.20 from Dia's profile; Chrome's profile
-    folder is closed to other apps by macOS): **the extension does not work in Electron.** It loads, but its
-    service worker dies at start (`chrome.contextMenus` is missing; `notifications`, `privacy`, `webNavigation`,
-    `downloads` are unknown permissions), and the part it cannot live without, native messaging to the desktop
-    app, is switched off in Electron: `chrome.runtime.connectNative("com.1password.1password")` disconnects at
-    once with "Access to the native messaging host was disabled by the system administrator". Patching the
-    extension would not help; it would need a custom Electron build. **Jeff uses 1Password's autofill for Mac
-    apps instead (Universal Autofill, ⌘\).** Click into the login field of the tab, press ⌘\, pick the item
-    (1Password does not know the tab's URL, so it suggests nothing at first: type e.g. "github"), Enter; it fills
-    user and password. Requirements: 1Password has Accessibility access (it does on the MacBook), and **Jeff (neu)
-    is signed with a real certificate**: 1Password refuses an ad-hoc signed app ("Filling failed: app bundle has
-    no team id" in its log). `scripts/make-app.sh` signs with the team's certificate from the keychain (see the
-    script). The first fill per item asks "1Password can't verify that Jeff (neu) should have access…": "Always
-    Allow" links the item to Jeff. Limits: no inline menu in fields, no toolbar popup, no save-new-login prompt,
-    no passkeys through 1Password; new logins are saved in the 1Password app.
+  - *1Password* (22 Dec 2026, Electron 45.6.1, extension 8.12.50.20): **the real 1Password extension runs in Jeff's
+    browser**, with the inline menu in login fields, the sign-in banner ("Anmelden"), the save-login prompt and its
+    popup behind a key button in both browser toolbars (Browser page and the session's browser pane; it opens as a
+    small window under the button, Esc or a click elsewhere closes it). Electron cannot do this alone: it loads the
+    extension but has no native messaging, which the extension needs to talk to the 1Password app, and lacks some
+    extension APIs. `app/onepassword.cjs` and `app/onepassword-sw.cjs` fill the gap:
+    - The extension is copied at run time from an installed Chromium browser profile (Chrome, Dia, Arc, Brave, Edge)
+      into `userData/extensions/1password` (looked for at most once a day; never in the repo) and loaded into
+      `persist:jeff-browser`.
+    - A service-worker preload (only in the extension's worker) replaces `chrome.runtime.connectNative`: the main
+      process starts the native host from the host manifest (`1Password-BrowserSupport`) with stdio framing and
+      the extension's origin, as Chrome does, and passes messages through. Nothing is logged but errors
+      (`userData/1password.log`).
+    - Stubs for APIs Electron lacks (`contextMenus`, `notifications`, `privacy`, `downloads`, `commands`,
+      `permissions`); `windows` answers with Jeff's one window; `tabs.query`/`get` know which tab is on screen
+      (Electron's tabs are views and are never "active"); `webNavigation` events and frames come from the tabs'
+      main-frame navigations (subframes are not reported).
+    - Only in the built app (`!process.defaultApp`): `electron .`, the tests and `JEFF_SHOT` runs skip it.
+
+    **1Password accepts the channel only when all three hold** (each checked with real tests, the log lines in
+    brackets):
+    1. Jeff is signed with a **Developer ID Application** certificate of the team (`scripts/make-app.sh` picks it
+       from the keychain; Apple Development or Distribution certificates fail 1Password's requirement:
+       "active application did not have expected signature: DoesNotMatchTeam").
+    2. The app lies in **`/Applications` or `~/Applications`**: `1Password-BrowserSupport` is sandboxed and can
+       read only there; elsewhere it cannot check Jeff's signature ("Failed to grab code signature … status
+       100001", "parent browser was not valid" → UnsupportedBrowser).
+    3. Jeff is added **once** in 1Password → Settings → Browser → "Add browser" → Jeff (neu) → "Authorize". A new
+       build with the same certificate stays trusted.
+
+    Unlocking goes through the 1Password app (Touch ID), as in Chrome. Limits: login forms inside iframes are not
+    offered (only the main frame is reported); keyboard shortcuts of the extension (`commands`) do nothing;
+    passkeys through the extension are untested. "Anmelden" in the banner fills and submits, as in Chrome.
+
+    **Fallback: 1Password's autofill for Mac apps (⌘\).** Click into a login field, press ⌘\, pick the item. It
+    needs the same signature and authorization as above (otherwise "active application did not have expected
+    signature: DoesNotMatchTeam", or "app bundle has no team id" for an ad-hoc build) and the page's
+    accessibility tree, which Jeff keeps on (`app.setAccessibilitySupportEnabled(true)` in `main.cjs`; without
+    it 1Password finds no fields: "Nothing to be filled"). It fills only items whose website matches the page.
   - *DRM video* (Netflix, Spotify web): needs a Widevine-enabled Electron build (castLabs). Not in the
     first cut.
   - *Chrome sync* (bookmarks, history, passwords from Google): not available; logins live in Jeff's
@@ -221,6 +245,20 @@ needs no new port and keeps a human in the loop.
 T3 Code sessions run on the MacBook (`scripts/t3-agent.ts`, `127.0.0.1:4321`, bearer token) and are
 reached from mini1 over the reverse tunnel. Jeff's `sessions/t3.ts` is the second harness adapter
 beside Hermes. Default in a Bereich is Hermes; T3 only on "In T3 starten".
+
+### Gelesen (Eingang)
+
+A session record carries `readStateAt`, the `stateAt` of the answer Alex read (PRODUCT.md §8). The page and the
+iPhone watch the open session (in front, focused, the newest answer's end in view, 2 s: `web/src/lib/readState.ts`
+`readStep`, `ios/Jeff/Core/ReadState.swift`) and post `POST /api/sessions/:id/read { stateAt }`; `markRead` takes it
+only when it is still the current `stateAt`. Alex writing (`/send`, `/answer`, or `{ wrote: true }` from the page's own
+Hermes line) goes through `alexWrote`: the current answer counts as read and a turn gets a new `stateAt` even while
+workers hold the session as running, so the next answer is new even with the same words. `update()` carries the read
+along when workers take an answered session up or let it go without a new answer (`holdFlip`). `stateAt` only grows.
+`POST /api/sessions/:id/unread` clears `readStateAt` and `seenAt`. The Eingang drops read answers before building cards
+(`isReadAnswer(inboxView(s))`); `readHold` keeps the state a session had when it was opened until the view closes, and
+blocks reading for the rest of a visit that marked it unread. Notices (`server/notify`) are unchanged: a "Fertig" notice
+goes when the session is seen, which reading always includes.
 
 ### Sub-sessions: main session → orchestrator → worker
 
@@ -399,8 +437,8 @@ Vercel board, iOS/mobile/capture/Tauri apps, the old app frame and sidebar, and 
 
 - **1Password is required.** First try the 1Password extension through `session.loadExtension`. It
   depends on native messaging to the desktop app, which Electron may not support. If it doesn't work,
-  fall back to 1Password's own autofill for Mac apps, and verify it in the Jeff window. Outcome (21 Dec): the
-  extension cannot work in Electron; Jeff uses the autofill for Mac apps (⌘\), see "Browser" above.
+  fall back to 1Password's own autofill for Mac apps, and verify it in the Jeff window. Outcome (22 Dec): the
+  extension runs, with a native channel Jeff provides itself; see "Browser" above.
 - **DRM video (Netflix, Spotify web) is not needed.** Keep the stock Electron build.
 - **Bring cache and logins over from Dia on the MacBook.** Dia is Chromium-based. Import its cookies
   (and with them the logged-in sessions) into `persist:jeff-browser`, once and on Alex's click. The

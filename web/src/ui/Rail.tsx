@@ -131,7 +131,7 @@ export function Rail(p: RailProps) {
             onMenu={(e) => ctx.show(e, [{ heading: a.name }, { label: "Einstellungen …", icon: "gear", run: () => p.onSettings(a.id) }, { label: "Aussehen …", icon: "palette", run: () => p.onLooks(a.id) }])}
             label={a.name}
             icon={
-              <Swatch color={a.color} logo={a.logo} size={a.logo ? (c ? 22 : 18) : 16} round={c && !!a.logo}>
+              <Swatch color={a.color} logo={a.logo} logoFull={a.logoFull} size={a.logo ? (c ? 22 : 18) : 16} round={c && !!a.logo}>
                 {p.waiting.has(a.id) ? <i className="rd-rdot b" data-tip="Braucht dich" /> : p.running.has(a.id) ? <i className="rd-rdot run" data-tip="Läuft"><Spinner size={8} /></i> : null}
               </Swatch>
             }

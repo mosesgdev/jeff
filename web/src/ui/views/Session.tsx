@@ -7,8 +7,9 @@ import { get, shell } from "../../lib/api.ts";
 import { attach, fresh, INLINE_BYTES, readFile, upload } from "../../lib/attach.ts";
 import { sizeLabel } from "../../lib/fileref.ts";
 import { answer, askAndWait, mediaUrl, reloadChat, sendChat, stopChat, useChat, useCommands, type Attachment, type ChatMsg } from "../../lib/hermes.ts";
-import { askSession, branchSession, closeSession, markSeen, reopenSession, sendToSession, stopSession, type Session } from "../../lib/sessions.ts";
+import { askSession, branchSession, closeSession, markRead, markSeen, markWrote, reopenSession, sendToSession, stopSession, type Session } from "../../lib/sessions.ts";
 import { heldByServersOnly, isNew } from "../../lib/homeStatus.ts";
+import { endInView, readHold, readStep, type ReadClock } from "../../lib/readState.ts";
 import { forkSlice, sideTitle } from "../../lib/btw.ts";
 import { addQuote, composerOf, quoteImages, type Quote } from "../../lib/quotes.ts";
 import { citeOf, imagesIn, PAGE_BLOCK, splitAttached } from "../../lib/pick.ts";
@@ -193,7 +194,7 @@ const UserLine = memo(function UserLine({ n, m, hermes, t3, title, mediaSrc }: {
 /** The way back sits left in the header, always (DESIGN.md, "Navigation"). `onClose`: the session sits in a
  *  thread pane (beside its Bereich, in Buzz), so going back closes it and shows `backTo` (default: its Bereich).
  *  Without `onClose` (the session alone on the stage) it goes to its Bereich, else to the Eingang (`onOrigin`). */
-export function SessionView({ id, known, all, areas, menuAreas, agent, origin, onArea, onOrigin, onClose, backTo, onBuzz, onJump, onSession, btw }: { id: string; known?: Session; all?: Session[]; areas: AreaLook[]; menuAreas?: AreaLook[]; agent: string; origin?: Item; onArea: (id: string) => void; onOrigin: () => void; onClose?: () => void; backTo?: { name: string; color?: string; logo?: string | null }; onBuzz?: (s: Session) => void; onJump?: (j: Jump) => void; onSession?: (id: string) => void; btw?: BtwMode }) {
+export function SessionView({ id, known, all, areas, menuAreas, agent, origin, onArea, onOrigin, onClose, backTo, onBuzz, onJump, onSession, btw }: { id: string; known?: Session; all?: Session[]; areas: AreaLook[]; menuAreas?: AreaLook[]; agent: string; origin?: Item; onArea: (id: string) => void; onOrigin: () => void; onClose?: () => void; backTo?: { name: string; color?: string; logo?: string | null; logoFull?: boolean }; onBuzz?: (s: Session) => void; onJump?: (j: Jump) => void; onSession?: (id: string) => void; btw?: BtwMode }) {
   const ctx = useContextMenu();
   const s = known ?? null;
   const hermes = s?.harness === "hermes";
@@ -222,7 +223,8 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
   // Open and in sight: a new answer is no longer "neu" on Jeff's main view (lib/homeStatus.ts).
   const unseen = !!s && isNew(s);
   useEffect(() => {
-    if (!unseen) return;
+    // Marked unread while open: "neu" stays until Alex leaves and comes back (lib/readState.ts).
+    if (!unseen || readHold.blocked(id)) return;
     const go = () => document.visibilityState === "visible" && void markSeen(id).catch(() => {});
     go();
     document.addEventListener("visibilitychange", go);
@@ -273,10 +275,10 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
   const area = areas.find((a) => a.id === s?.area);
   const split = useSplit();
   const back = onClose
-    ? { name: backTo?.name ?? area?.name ?? "Zurück", color: backTo ? backTo.color : area?.color, logo: backTo ? backTo.logo : area?.logo, run: onClose }
+    ? { name: backTo?.name ?? area?.name ?? "Zurück", color: backTo ? backTo.color : area?.color, logo: backTo ? backTo.logo : area?.logo, logoFull: backTo ? backTo.logoFull : area?.logoFull, run: onClose }
     : area
-      ? { name: area.name, color: area.color, logo: area.logo, run: () => onArea(area.id) }
-      : { name: "Eingang", color: undefined, logo: undefined, run: onOrigin };
+      ? { name: area.name, color: area.color, logo: area.logo, logoFull: area.logoFull, run: () => onArea(area.id) }
+      : { name: "Eingang", color: undefined, logo: undefined, logoFull: undefined, run: onOrigin };
   const [text, setTextState] = useState(() => loadDraft(id));
   const setText = (v: string) => (setTextState(v), saveDraft(id, v));
   const [atts, setAtts] = useState<Attachment[]>([]);
@@ -439,6 +441,8 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
   const send = (v: string, qs: Quote[] = []) => {
     if (!s) return;
     if (slashCmd(v)) return;
+    // Alex writes: the answer above counts as read at once (T3 and the rest through /send on the server).
+    if (hermes) void markWrote(id).catch(() => {});
     const pics = hermes || t3 ? quoteImages(qs) : [];
     const files = atts;
     setText("");
@@ -464,6 +468,33 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
   const lastAsk = useMemo(() => (lastMsg?.role === "assistant" && !peek && !running && !waiting && !t3s?.question ? choicesIn(lastMsg.text) : null), [lastMsg, peek, running, waiting, t3s?.question]);
   // The message list is built only when the chat changes, not on every keystroke in the composer; old turns and
   // Alex's messages are memoized, so a streamed delta renders the running turn and not the whole transcript.
+  // Gelesen (lib/readState.ts, Alex 22 Dec): window in front and focused, the end of the newest answer in view,
+  // 2 s without a break: the server keeps it as read and the Eingang card goes once Alex leaves the session.
+  useEffect(() => {
+    readHold.open(id);
+    return () => readHold.close(id);
+  }, [id]);
+  useEffect(() => void (s && readHold.know(id, s.readStateAt)), [id, !!s]);
+  const readAt = s?.stateAt;
+  const readKey =
+    s && readAt != null && s.state === "replied" && !s.ask?.options?.length && s.readStateAt !== readAt && !peek && !btw && !running && !waiting && lastMsg?.role === "assistant"
+      ? `${readAt}|${lastJ}|${lastMsg.text.length}`
+      : null;
+  useEffect(() => {
+    if (!readKey || readAt == null) return;
+    let c: ReadClock = { key: null, since: null, done: null };
+    const look = () => {
+      const box = col.current?.querySelector<HTMLElement>(".rd-scr");
+      const end = box?.querySelector<HTMLElement>(`[data-message-id="${lastJ}"]`);
+      const ok = document.visibilityState === "visible" && document.hasFocus() && !!box && !!end && !readHold.blocked(id) && endInView(end.getBoundingClientRect(), box.getBoundingClientRect());
+      const r = readStep(c, { key: readKey, ok, now: Date.now() });
+      c = r.c;
+      if (r.fire) void markRead(id, readAt).catch(() => {});
+    };
+    look();
+    const t = window.setInterval(look, 250);
+    return () => window.clearInterval(t);
+  }, [readKey, readAt, id, lastJ]);
   const sendNow = useRef(send);
   sendNow.current = send;
   const pick = useCallback((v: string) => sendNow.current(v), []);
@@ -526,7 +557,7 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
         {/* Beside a browser or terminal the column is narrow: arrow and swatch only, so the title keeps its room. */}
         <button type="button" className="rd-back" onClick={back.run} aria-label={`Zurück zu ${back.name}`} data-tip={`Zurück zu ${back.name} (⌘[)`}>
           <Icon name="left" size={14} />
-          {back.color && <Swatch color={back.color} logo={back.logo} size={back.logo ? 16 : 10} />}
+          {back.color && <Swatch color={back.color} logo={back.logo} logoFull={back.logoFull} size={back.logo ? 16 : 10} />}
           {(!narrow || !back.color) && <span className="rd-tr">{back.name}</span>}
         </button>
         <span className="rd-i4">/</span>

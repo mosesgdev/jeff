@@ -16,7 +16,7 @@ import {
   Settings01Icon, SidebarLeftIcon, SmileIcon, StopIcon, TerminalIcon, ThumbsDownIcon, ThumbsUpIcon, Tick02Icon, Ticket01Icon,
   UserMultipleIcon, WhatsappIcon, SidebarRightIcon, BrainIcon, Clock01Icon, MagicWand01Icon, UserGroupIcon,
   MailReplyAll01Icon, ArrowTurnForwardIcon, PencilEdit02Icon, SparklesIcon, Upload01Icon, Image01Icon, MicOff01Icon, Call02Icon, HelpCircleIcon, CancelCircleIcon, CircleIcon, HandIcon, AlertCircleIcon,
-  LaptopPhoneSyncIcon, Maximize01Icon, Minimize01Icon, TextBoldIcon, TextItalicIcon, TextStrikethroughIcon, Link01Icon, LeftToRightListBulletIcon, SourceCodeIcon,
+  LaptopPhoneSyncIcon, Key01Icon, Maximize01Icon, Minimize01Icon, TextBoldIcon, TextItalicIcon, TextStrikethroughIcon, Link01Icon, LeftToRightListBulletIcon, SourceCodeIcon,
 } from "@hugeicons/core-free-icons";
 import { liveStreams, record, startLive, stopLive, useLive } from "../lib/gptlive.ts";
 import { composerOf, dropOffer, editQuote, isPick, offerSender, quotesFor, replyToOffer, removeQuote, setDraft, takeOffer, takeQuotes, useOffer, useQuotes, withQuotes, type Quote } from "../lib/quotes.ts";
@@ -109,6 +109,7 @@ export const ICON = {
   /** Annotate mode in the browser pane: point at an element or drag out an area. */
   pick: CursorRectangleSelection01Icon,
   device: LaptopPhoneSyncIcon,
+  key: Key01Icon,
   full: Maximize01Icon,
   unfull: Minimize01Icon,
   bold: TextBoldIcon,
@@ -153,10 +154,10 @@ export function Chip({ on, className, children, type = "button", ...rest }: Butt
 }
 
 /** Read-only label: an area with its colour dot, a source, a model (mono). Clickable when onClick is given. */
-export function Tag({ color, logo, mono, onClick, title, children }: { color?: string; logo?: string | null; mono?: boolean; onClick?: () => void; title?: string; children: ReactNode }) {
+export function Tag({ color, logo, logoFull, mono, onClick, title, children }: { color?: string; logo?: string | null; logoFull?: boolean; mono?: boolean; onClick?: () => void; title?: string; children: ReactNode }) {
   const inner = (
     <>
-      {color && (logo ? <Swatch color={color} logo={logo} size={12} /> : <i style={{ background: color }} />)}
+      {color && (logo ? <Swatch color={color} logo={logo} logoFull={logoFull} size={12} /> : <i style={{ background: color }} />)}
       {children}
     </>
   );
@@ -287,11 +288,13 @@ export const WorkDot = ({ color }: { color?: string }) => <span className="rd-wd
 export const Kbd = ({ children }: { children: ReactNode }) => <span className="rd-kbd">{children}</span>;
 /** A Bereich's mark: its logo when it has one (set in the Bereich's settings), else its colour block. A
  *  logo that fails to load falls back to the colour. `round` for the collapsed rail (a circle in a circle). */
-export function Swatch({ color, logo, size = 16, round, children }: { color: string; logo?: string | null; size?: 24 | 22 | 20 | 18 | 16 | 12 | 10; round?: boolean; children?: ReactNode }) {
+/** A Bereich's colour block or logo. `logoFull`: the logo is an app icon (opaque, square; the server says so),
+ *  drawn edge to edge in the tile's shape instead of on the white plate. */
+export function Swatch({ color, logo, logoFull, size = 16, round, children }: { color: string; logo?: string | null; logoFull?: boolean; size?: 24 | 22 | 20 | 18 | 16 | 12 | 10; round?: boolean; children?: ReactNode }) {
   const [bad, setBad] = useState<string | null>(null);
   const img = logo && bad !== logo ? logo : null;
   return (
-    <span className={cx("rd-swq", size !== 16 && `s${size}`, img && "lg", round && "round")} style={img ? undefined : { background: color }}>
+    <span className={cx("rd-swq", size !== 16 && `s${size}`, img && "lg", img && logoFull && "full", round && "round")} style={img ? undefined : { background: color }}>
       {img && <img src={img} alt="" draggable={false} onError={() => setBad(img)} />}
       {children}
     </span>
@@ -393,6 +396,18 @@ export function Logo({ k, grey, size = 20 }: { k: string; grey?: boolean; size?:
       </span>
     );
   return <span className={cx("rd-lg", grey && "gs", size === 18 && "s18")} data-tip={name} aria-label={name} role="img" dangerouslySetInnerHTML={{ __html: svg.replace(/bee-mask|gcclip/g, (m) => m + uid) }} />;
+}
+
+/** 1Password's own mark for the browser toolbars' 1Password button (DESIGN.md "Icons": real products keep their
+ *  logos). Flat at toolbar size: blue ring, white disc, the dark keyhole bar. Decorative; the button carries the label. */
+export function OnePasswordLogo({ size = 16 }: { size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+      <circle cx="12" cy="12" r="11" fill="#0572EC" />
+      <circle cx="12" cy="12" r="8" fill="#fff" />
+      <path d="M10.4 6.2h3.2v3.9l-.9.8.9.8v6.1h-3.2v-3.9l.9-.8-.9-.8z" fill="#1b2a3a" />
+    </svg>
+  );
 }
 
 /* ---------- Jeff ---------- */
@@ -1242,9 +1257,9 @@ export function Row({ icon, title, line, on, done, onClick, isStatic, className,
   );
 }
 /** The area line under a row: colour dot, area name, the place inside it. */
-export const AreaLine = ({ color, logo, children }: { color?: string; logo?: string | null; children: ReactNode }) => (
+export const AreaLine = ({ color, logo, logoFull, children }: { color?: string; logo?: string | null; logoFull?: boolean; children: ReactNode }) => (
   <span className="rd-ebl">
-    {color && (logo ? <Swatch color={color} logo={logo} size={12} /> : <i style={{ background: color }} />)}
+    {color && (logo ? <Swatch color={color} logo={logo} logoFull={logoFull} size={12} /> : <i style={{ background: color }} />)}
     {children}
   </span>
 );

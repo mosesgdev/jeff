@@ -310,6 +310,21 @@ selected text, pick a colour, paste from the clipboard history. Design rules: DE
   a running child makes it "läuft". No guessing from text (a "?" in the last paragraph is not a question).
   A session is never left as "Hermes-Session": one Jeff adopts without a title is named from its first user line,
   else "zu „<first child>“", else its failure in short with the start date (`fillTitle`, server/sessions).
+- **Gelesen: the Eingang shows only unread answers and open decisions of sessions** (Alex, 22 Dec, like WhatsApp).
+  A plain answer (`replied` without choices, also a free-text question) that Alex has read leaves the Eingang; a new
+  answer comes back. Read means: Jeff (window or app) in front and focused, and the end of the newest answer in the
+  visible part of the chat, two seconds without a break (focus lost or scrolled away: the two seconds start again);
+  a long answer only once he scrolled to its end. Or he writes to the session: read at once. Opening alone is not
+  reading. The server keeps the read answer as `readStateAt` (its `stateAt`, `POST /api/sessions/:id/read`) and takes
+  it only while that answer is still the current one, so an answer that came in meanwhile is never read; workers
+  holding a session as running and letting go bring no new answer (it stays read). `seenAt` ("neu") is separate:
+  old openings never count as read. The card goes when Alex leaves the session, never while he reads; no toast, no
+  hint. It stays despite reading until Alex acts or puts it away: `waiting` (Freigabe, Frage, Secret), an answer with
+  choices, a fresh failure. **"Als ungelesen markieren"** (session menu, web and iPhone; `POST /api/sessions/:id/unread`)
+  brings the card back and makes the session "neu"; in an open session it is read again only after leaving and
+  coming back. Read is not Erledigt: such cards never show under Erledigt. Every count of the Eingang (rail, badge,
+  greeting, side column) follows from the same list. One rule per platform: `web/src/lib/readState.ts`,
+  `ios/Jeff/Core/ReadState.swift`. Jeff's main view is unchanged (opened = "gesehen", grey); mail, Buzz and WhatsApp too.
 - **Jeff's main view (⌘J, `#jeff`) is grouped by Bereich** (Alex, 15 Dec, "Variante C"): per Bereich only
   what needs him, runs, is new or was opened and not closed, at most five rows, then "N weitere in …" (the Bereich page). Its context
   column keeps Eingang, Termine and Crons in sight; Offen in /ops, Notizen, Jeff merkt sich, Zuletzt getan

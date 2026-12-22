@@ -148,6 +148,8 @@ struct BtwSheet: View {
       }
     }
     .background(T.ground)
+    // A side question's transcript is not its parent's answer: it never reads it.
+    .environment(\.readWatch, nil)
   }
 
   /// A Hermes side question: the same transcript as every session, from its question on.

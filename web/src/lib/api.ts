@@ -22,7 +22,7 @@ export async function send<T = any>(method: "PATCH" | "PUT" | "DELETE", path: st
   return d as T;
 }
 
-export type AreaInfo = { id: string; label: string; /** The label in the config file (the name before any rename in the app). */ configLabel?: string; /** Logo URL: uploaded in the app, or from the config; null = the colour block. */ logo?: string | null; /** true = uploaded in the app (can be removed there). */ customLogo?: boolean; /** A side project: Heute protects its focus time first every day. */ focus?: boolean; color?: string | null; buzz: { community: string; channel: string } | null; /** The repository T3 sessions of this Bereich work in (its folder name), null = none. */ repo?: string | null };
+export type AreaInfo = { id: string; label: string; /** The label in the config file (the name before any rename in the app). */ configLabel?: string; /** Logo URL: uploaded in the app, or from the config; null = the colour block. */ logo?: string | null; /** true = uploaded in the app (can be removed there). */ customLogo?: boolean; /** The logo is an app icon (opaque, square): shown edge to edge. */ logoFull?: boolean; /** A side project: Heute protects its focus time first every day. */ focus?: boolean; color?: string | null; buzz: { community: string; channel: string } | null; /** The repository T3 sessions of this Bereich work in (its folder name), null = none. */ repo?: string | null };
 export type JeffConfig = { user: { name: string }; agent: { name: string; avatar?: string }; areas: AreaInfo[] };
 
 export type ShellApi = {
@@ -80,6 +80,10 @@ export type ShellApi = {
     device?(id: number, d: { name: string; scale: number } | null): Promise<boolean>;
     /** The native device menu at that point of the app page; the choice or null. */
     deviceMenu?(current: string, at: { x: number; y: number }): Promise<string | null>;
+    /** Whether 1Password's extension runs in the browser (app/onepassword.cjs). Older shells lack it. */
+    onePasswordReady?(): Promise<boolean>;
+    /** Opens 1Password's popup under that rect of the app page (CSS px). */
+    onePassword?(at: { x: number; y: number; width: number; height: number }): Promise<boolean>;
     /** A picture of the tab as it shows now (JPEG data URL, null = none). Older shells lack it. */
     snapshot?(id: number): Promise<string | null>;
     onState(fn: (s: { active: number | null; tabs: BrowserTab[] }) => void): () => void;

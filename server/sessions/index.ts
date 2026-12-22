@@ -123,9 +123,15 @@ function update(harness: string, native: string, patch: Partial<SessionRecord> &
   if (rest.state && rest.state !== "done" && s.closedAt && !("closedAt" in rest)) rest.closedAt = undefined;
   // While its batch workers run, a session that answered still counts as running (a server never: workers.ts classify).
   if (rest.state === "replied" && busyWorkers(native) > 0) (rest.state = "running"), (rest.heldByWorkers = true);
-  if (rest.state && rest.state !== before) rest.stateAt = now;
+  // Workers taking the session up (replied → running) or letting it go (→ replied) without a new answer: the
+  // answer Alex read stays read (its stateAt moves along with the state).
+  const holdFlip = !lastAnswer && ((rest.heldByWorkers === true && before === "replied" && rest.state === "running") || (!!s.heldByWorkers && rest.heldByWorkers === false && before === "running" && rest.state === "replied"));
+  // stateAt only grows, so two answers in the same millisecond are still two.
+  const next = Math.max(now, (s.stateAt ?? 0) + 1);
+  if (rest.state && rest.state !== before) rest.stateAt = next;
   // A new answer in the same state (Jeff answered again) is new for the Eingang too.
-  else if (lastAnswer && !samePreview(cleanLine(oneLine(lastAnswer)), s.preview)) rest.stateAt = now;
+  else if (lastAnswer && !samePreview(cleanLine(oneLine(lastAnswer)), s.preview)) rest.stateAt = next;
+  if (holdFlip && rest.stateAt && s.readStateAt != null && s.readStateAt === s.stateAt) rest.readStateAt = rest.stateAt;
   if (typeof rest.preview === "string") rest.preview = cleanLine(rest.preview);
   // The full approval text holds only while that approval waits (approval.ts).
   scopeApproval(rest);
@@ -800,6 +806,31 @@ export function markSeen(id: string) {
   return file.value.sessions[s.id];
 }
 
+/** Alex read the answer shown with `stateAt` (its end in view for 2 s, window in front). Taken only while that is
+ *  still the current answer: one that came in meanwhile is never read by it. */
+export function markRead(id: string, stateAt: number) {
+  const { s } = byId(id);
+  if (s.stateAt === stateAt && s.readStateAt !== stateAt) update(s.harness, s.native, { readStateAt: stateAt });
+  return file.value.sessions[s.id];
+}
+
+/** "Als ungelesen markieren": the answer is unread and the session "neu" again. */
+export function markUnread(id: string) {
+  const { s } = byId(id);
+  update(s.harness, s.native, { readStateAt: undefined, seenAt: undefined });
+  return file.value.sessions[s.id];
+}
+
+/** Alex wrote to the session (a message or an answer): what was there counts as read at once. `turn`: it starts a
+ *  turn, so the session runs from now, with a new stateAt even while workers already hold it as running, so the
+ *  next answer is new even when its words are the same. */
+export function alexWrote(id: string, turn: boolean) {
+  const s = file.value.sessions[id];
+  if (!s) return;
+  const at = s.stateAt ?? s.updatedAt;
+  update(s.harness, s.native, turn ? { readStateAt: at, state: "running", stateAt: Math.max(Date.now(), at + 1) } : { readStateAt: at });
+}
+
 /** Stops the running turn. */
 export async function stopSession(id: string) {
   const { s, h } = byId(id);
@@ -882,11 +913,11 @@ export function sessionRoutes() {
     const command = (h as Harness).command?.bind(h);
     if (!files.length && command && isSlash(text.trim())) {
       const r = await command(s.native, text, s.area);
-      if (r.kind === "send") update(s.harness, s.native, { state: "running" });
+      alexWrote(s.id, r.kind === "send");
       return { ok: true, slash: r.kind === "send" ? { kind: "send", display: r.display } : r };
     }
     await h.send(s.native, text, s.area, files);
-    update(s.harness, s.native, { state: "running" });
+    alexWrote(s.id, true);
     if (b.voice === true) markVoice(s.id);
     return { ok: true };
   });
@@ -965,6 +996,18 @@ export function sessionRoutes() {
   /** Alex opened the session (page or iPhone): a replied one is no longer "neu" on Jeff's main view. */
   route("POST", "/api/sessions/:id/seen", async (req) => markSeen(req.params.id));
 
+  /** Alex read the answer on screen ({ stateAt } of that answer, PRODUCT.md §8 "Gelesen"); ignored when a newer one
+   *  came in meanwhile. Without a stateAt (Alex wrote in the page's own Hermes line): the current one. */
+  route("POST", "/api/sessions/:id/read", async (req) => {
+    const b = await req.body();
+    if (b.wrote === true) return (alexWrote(byId(req.params.id).s.id, false), file.value.sessions[req.params.id]);
+    if (typeof b.stateAt !== "number") throw new HttpError(400, "stateAt");
+    return markRead(req.params.id, b.stateAt);
+  });
+
+  /** "Als ungelesen markieren": back into the Eingang, "neu" again. */
+  route("POST", "/api/sessions/:id/unread", async (req) => markUnread(req.params.id));
+
   route("POST", "/api/sessions/:id/stop", async (req) => (await stopSession(req.params.id), { ok: true }));
 
   /** Puts a session under another one (its orchestrator), or takes it out again ({ parent: null }). */
@@ -982,7 +1025,7 @@ export function sessionRoutes() {
     // A choice from a plain-text question (Jeff's "A) … B) …") is his next message, not an open prompt.
     if (s.state === "replied" && text && !choice) await h.send(s.native, text, s.area);
     else await h.answer(s.native, { choice, text });
-    update(s.harness, s.native, { state: "running" });
+    alexWrote(s.id, true);
     if (b.voice === true && text) markVoice(s.id);
     return { ok: true };
   });

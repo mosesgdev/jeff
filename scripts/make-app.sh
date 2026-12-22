@@ -4,12 +4,13 @@
 set -eu
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 NAME="${JEFF_APP_NAME:-Jeff (neu)}"
-DEST="$HOME/Applications/$NAME.app"
+DIR="${JEFF_APP_DIR:-$HOME/Applications}" # JEFF_APP_DIR: build elsewhere (a test build beside a running Jeff)
+DEST="$DIR/$NAME.app"
 SRC="$ROOT/app/node_modules/electron/dist/Electron.app"
 [ -d "$SRC" ] || { echo "run: pnpm --dir app install --ignore-workspace" >&2; exit 1; }
 
 rm -rf "$DEST"
-mkdir -p "$HOME/Applications"
+mkdir -p "$DIR"
 cp -R "$SRC" "$DEST"
 R="$DEST/Contents/Resources"
 rm -f "$R/default_app.asar"

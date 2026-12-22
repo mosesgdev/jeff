@@ -62,7 +62,8 @@ struct T3SessionView: View {
           if let q = feed.question { T3QuestionCard(item: q) { a in try await feed.respond(a) } }
           if let a = feed.approval { T3ApprovalCard(item: a) { allow in act { try await feed.approve(allow) } } }
           if let e = error ?? feed.error { Text(e).font(T.meta).foregroundStyle(T.red) }
-          Color.clear.frame(height: 1).id("end")
+          // The end after the newest answer: in view for 2 s = read (Core/ReadState.swift).
+          ReadEnd().id("end")
         }
         .padding(.horizontal, 12).padding(.vertical, 8)
       }

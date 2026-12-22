@@ -57,7 +57,8 @@ final class Store {
 
   /// The Eingang exactly as the Mac counts it (Core/Eingang.swift).
   var eingang: [EinItem] {
-    Eingang.need(sessions: sessions, mail: mail, buzz: buzzInbox, wa: wa, reminders: reminders, ops: ops, waOut: waOut.filter { $0.id != waHeld }, marks: ein, now: clock)
+    // A plain answer Alex has read is not in it (Core/ReadState.swift); an open session keeps its card until he leaves.
+    Eingang.need(sessions: sessions.filter { !ReadState.isReadAnswer(ReadHold.shared.view($0)) }, mail: mail, buzz: buzzInbox, wa: wa, reminders: reminders, ops: ops, waOut: waOut.filter { $0.id != waHeld }, marks: ein, now: clock)
   }
   var mailWaiting: [MailThread] { mail.filter { !(marks?.hidden($0.key) ?? false) }.sorted { $0.last_at < $1.last_at } }
   var count: Int { eingang.count }
@@ -572,6 +573,13 @@ final class Store {
     try await API.post("/api/meetings/\(API.esc(meeting))/project", ["area": area, "project": NSNull()])
   }
   /// Alex opened it: a replied session is no longer "neu" on Home (only when it is new; best effort).
-  func seen(_ s: Session) async { if HomeStatus.isNew(s) { try? await act(s.id, "seen") } }
+  func seen(_ s: Session) async { if HomeStatus.isNew(s) && !ReadHold.shared.blocked(s.id) { try? await act(s.id, "seen") } }
+  /// Alex read the answer with this stateAt (Core/ReadState.swift); the server ignores it when a newer one came in.
+  func read(_ s: Session, stateAt: Double) async { try? await act(s.id, "read", ["stateAt": stateAt]) }
+  /// "Als ungelesen markieren": back in the Eingang and "neu"; an open session is not read again by this visit.
+  func unread(_ s: Session) async throws {
+    ReadHold.shared.unread(s.id)
+    try await act(s.id, "unread")
+  }
   func stop(_ s: Session) async throws { try await act(s.id, "stop") }
 }

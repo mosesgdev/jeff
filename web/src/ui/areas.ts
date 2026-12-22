@@ -17,6 +17,8 @@ export interface AreaLook {
   /** Its logo (uploaded in the Bereich's settings, or from the config); none = the colour block. */
   logo?: string | null;
   customLogo?: boolean;
+  /** The logo is an app icon (opaque, square): drawn edge to edge, not on the white plate (server `logoFull`). */
+  logoFull?: boolean;
   /** The config's own colour or the palette's, what "Zurücksetzen" returns to. */
   baseColor?: string;
   configLabel?: string;
@@ -37,7 +39,7 @@ export function areaLooks(ws: JeffConfig): AreaLook[] {
   return ws.areas.map((a: AreaInfo, i) => {
     const base = PALETTE[i % PALETTE.length];
     const color = /^#[0-9a-f]{6}$/i.test(a.color ?? "") ? a.color! : base;
-    return { id: a.id, name: a.label, color, baseColor: base, configLabel: a.configLabel ?? a.label, logo: a.logo ?? null, customLogo: !!a.customLogo, ground: mix(color, GLOBAL_GROUND, 0.07), groundDark: mix(color, DARK_GROUND, 0.06), repo: a.repo ?? null, focus: !!a.focus };
+    return { id: a.id, name: a.label, color, baseColor: base, configLabel: a.configLabel ?? a.label, logo: a.logo ?? null, customLogo: !!a.customLogo, logoFull: !!a.logoFull, ground: mix(color, GLOBAL_GROUND, 0.07), groundDark: mix(color, DARK_GROUND, 0.06), repo: a.repo ?? null, focus: !!a.focus };
   });
 }
 

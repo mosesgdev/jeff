@@ -17,7 +17,8 @@ import { get, shell, type BrowserTab, type RawPick } from "../../lib/api.ts";
 import { pickQuote } from "../../lib/pick.ts";
 import { DEVICE_ORDER, deviceKey, deviceName, fitDevice, isDevice, toStage, type DeviceId, type Fit } from "../../lib/viewport.ts";
 import { offerPick, useOffer } from "../../lib/quotes.ts";
-import { Icon, IconButton, cx, type IconName } from "../ui.tsx";
+import { Icon, IconButton, OnePasswordLogo, cx, type IconName } from "../ui.tsx";
+import { openOnePassword, useOnePassword } from "./onePassword.ts";
 import { DRAG_EVENT, announcePane, dragDivider, saveWidth, savedWidth } from "../grip.ts";
 import { terminalInput } from "../../lib/shellcmd.ts";
 import { followBox, usePaneCover } from "../nativeView.ts";
@@ -292,6 +293,7 @@ function composerNear(el: HTMLElement | null) {
 
 function BrowserPane({ url: start, hidden, wide, device: wanted, onDevice, onUrl, onPopOut }: { url: string; hidden: boolean; wide: boolean; device: DeviceId; onDevice?: (d: DeviceId) => void; onUrl: (u: string) => void; onPopOut: () => void }) {
   const sh = shell();
+  const onePw = useOnePassword(sh);
   // Hidden (the area closed or another section in front): the tab stays, its view steps aside, its keys rest.
   const hiddenRef = useRef(hidden);
   hiddenRef.current = hidden;
@@ -504,6 +506,7 @@ function BrowserPane({ url: start, hidden, wide, device: wanted, onDevice, onUrl
         </label>
         {canDevice && <IconButton icon="device" label={`Gerätegröße: ${deviceName(device)} (⌃1–⌃4)`} aria-haspopup="menu" on={device !== "desktop"} disabled={!cur} onClick={pickDevice} />}
         {sh.browser.annotate && <IconButton icon="pick" label={ann === cur?.id ? "Annotieren beenden (Esc)" : "Annotieren: Element oder Bereich wählen (⌘D)"} on={!!cur && ann === cur.id} disabled={!cur} onClick={toggleAnn} />}
+        {onePw && <IconButton icon={<OnePasswordLogo />} label="1Password" aria-haspopup="dialog" onClick={openOnePassword(sh)} />}
         <IconButton icon="ext" label="Im Browser öffnen" disabled={!cur} onClick={popOut} />
       </form>
       <div ref={stage} hidden={hidden} className={cx("rd-pane-body rd-pane-web", device !== "desktop" && "is-dev")}>

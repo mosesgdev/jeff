@@ -100,7 +100,7 @@ export function BereichSettings({ area, onClose, onLooks }: { area: AreaLook; on
         <p className="rd-lbl">Logo</p>
         <div className="rd-row" style={{ gap: 12, marginTop: 10 }} {...drop}>
           <label className={cx("rd-bslogo", drag && "drag")} role="button" tabIndex={0} data-tip={area.customLogo ? "Logo ersetzen" : "Logo hochladen"} aria-label={area.customLogo ? "Logo ersetzen" : "Logo hochladen"} onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && (e.preventDefault(), (e.currentTarget.querySelector("input") as HTMLInputElement)?.click())}>
-            <Swatch color={area.color} logo={area.logo} size={24} />
+            <Swatch color={area.color} logo={area.logo} logoFull={area.logoFull} size={24} />
             <input type="file" accept={ACCEPT} hidden onChange={(e) => (void upload(e.target.files), (e.target.value = ""))} />
           </label>
           <div className="rd-col" style={{ gap: 4, minWidth: 0 }}>

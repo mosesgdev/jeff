@@ -522,7 +522,7 @@ struct BereichView: View {
     .contextMenu {
       SessionProjectMenu(session: s) { newFor = s; newName = ""; adding = true }
       // The same lifecycle action as the session's ••• sheet (SheetAction.lifecycle): never Erledigt while it runs.
-      ForEach(SheetAction.lifecycle(s, store) { f in Task { try? await f() } }.filter { $0.label != "Anhalten" }, id: \.label) { a in
+      ForEach((SheetAction.lifecycle(s, store) { f in Task { try? await f() } } + SheetAction.unread(s, store) { f in Task { try? await f() } }).filter { $0.label != "Anhalten" }, id: \.label) { a in
         Button { a.run() } label: { Label(a.label, systemImage: a.icon) }
       }
     }

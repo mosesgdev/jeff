@@ -141,6 +141,11 @@ side question join it while they exist), one section at a time. Rules:
   as a sheet from the session's head (branch button).
 - The terminal names the machine it runs on and sits as a dark inset (radius 10, 8px in) like the browser's page.
   Esc closes the area (in the terminal Esc stays the shell's).
+1Password is one button with 1Password's own logo (`OnePasswordLogo`, 16px, in its blue: the one coloured mark in
+the otherwise monochrome toolbar, as "Icons" keeps real products' logos; Alex, 22 Dec) in both browser toolbars
+(Browser page and pane), only while its extension runs; it opens 1Password's own popup as a small native window under
+the logo (ARCHITECTURE.md "Browser"), nothing of it is
+drawn in the page.
 The browser pane's device sizes (Desktop, Laptop, Tablet, Mobil) sit behind one icon in its toolbar with a native
 menu (a page menu would lie under the native view), ⌃1–⌃4; a device shows centred in a plain 1px frame under a
 one-line label ("Mobil 390×844 · 62 %"), scaled down but never up. The browser page itself is a native Chromium view laid over the app, not DOM: it is visible only while a
@@ -326,6 +331,13 @@ so he comes back to the list he left; pull to refresh or the app going to the ba
 **btw einheitlich.** A side question always carries the grey `btw` badge before its title and never "/btw" in the
 title, whichever way it came in (Jeff's `/btw` sets `side`; a T3 child started with "/btw …" only has it in its
 title, which is cut off: `btwTitle`). Web and iPhone, in every list.
+
+**Eingang: gelesene Antworten gehen (Alex, 22 Dec).** A session's plain answer leaves the Eingang once Alex has read it
+(its end in view for 2 s, window in front, or he wrote to it; PRODUCT.md §8 "Gelesen"). It goes quietly when he leaves
+the session, never while he reads, without a toast or hint, and it is not listed under Erledigt. Decisions (Freigabe,
+Frage, Secret, choices) and fresh failures stay. "Als ungelesen markieren" sits in the session's menu (web: right-click
+and the session's "…", icon `unread`; iPhone: the ••• sheet and the long press in a Bereich) for an answer that is read
+or opened, and brings the card back. The main view below is not affected.
 
 **Jeff-Hauptansicht (⌘J, `#jeff`; `views/Home.tsx`, Alex 15 Dec, Variante C).** Title "Jeff", the subtitle only
 numbers (`N brauchen dich · N laufen · N neu`). One group per Bereich (something waiting first, then by last

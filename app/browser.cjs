@@ -25,6 +25,7 @@ const { WebContentsView, session, shell, dialog, app, Menu, nativeImage } = requ
 const fs = require("node:fs");
 const path = require("node:path");
 const { createAnnotate } = require("./annotate.cjs");
+const { setupOnePassword, setActiveTab, watchTab, onePasswordReady, openOnePassword } = require("./onepassword.cjs");
 const { attachContextMenu } = require("./contextmenu.cjs");
 
 const PARTITION = "persist:jeff-browser";
@@ -55,7 +56,14 @@ const stateFile = () => path.join(app.getPath("userData"), "tabs.json");
 const find = (id) => tabs.find((t) => t.id === id);
 const active = () => find(activeId);
 
+/** Tells 1Password's extension which tab is on screen (onepassword.cjs); none while no browser surface shows one. */
+function tellActive() {
+  const shown = bounds && active()?.view;
+  setActiveTab(shown && !shown.webContents.isDestroyed() ? shown.webContents.id : null);
+}
+
 function changed() {
+  tellActive();
   toPage("browser:state", {
     active: activeId,
     tabs: tabs.map(({ id, url, title, favicon, loading, canBack, canForward }) => ({ id, url, title, favicon, loading: !!loading, canBack: !!canBack, canForward: !!canForward })),
@@ -96,6 +104,9 @@ function setupSession() {
   const allowed = new Set(["media", "display-capture", "fullscreen", "clipboard-sanitized-write", "clipboard-read", "notifications", "geolocation", "pointerLock"]);
   ses.setPermissionRequestHandler((_wc, perm, cb) => cb(allowed.has(perm)));
   ses.on("will-download", (_e, item) => item.setSavePath(path.join(app.getPath("downloads"), item.getFilename())));
+  // The 1Password extension with Jeff's own native channel (onepassword.cjs). Only in the built app: 1Password trusts
+  // only the signed bundle in ~/Applications; `electron .`, the tests and a check run (JEFF_SHOT) skip it.
+  if (!process.defaultApp && !process.env.JEFF_SHOT) void setupOnePassword(ses);
 }
 
 function makeView(t) {
@@ -113,6 +124,7 @@ function makeView(t) {
     changed();
   };
   for (const ev of ["did-start-loading", "did-stop-loading", "did-navigate", "did-navigate-in-page", "page-title-updated"]) wc.on(ev, sync);
+  watchTab(wc);
   wc.on("page-favicon-updated", (_e, icons) => {
     t.favicon = icons.find((u) => /^https?:/.test(u)) ?? t.favicon;
     changed();
@@ -182,6 +194,7 @@ function googleHandover(url) {
 
 const away = () => ({ x: -(lastSize.width + 200), y: 0, ...lastSize });
 function layout() {
+  tellActive();
   if (bounds) lastSize = { width: bounds.width, height: bounds.height };
   for (const t of tabs) {
     if (!t.view) continue;
@@ -419,6 +432,14 @@ function browserHandlers() {
       return true;
     },
     "browser:deviceMenu": (_e, current, at) => deviceMenu(String(current ?? ""), at),
+    /** 1Password: whether its extension runs; its popup under the button (a rect of the app page, CSS px). */
+    "browser:1passwordReady": () => onePasswordReady(),
+    "browser:1password": (_e, at) => {
+      const r = [at?.x, at?.y, at?.width, at?.height].map(Number);
+      if (!win || r.some((n) => !Number.isFinite(n))) return false;
+      const c = win.getContentBounds();
+      return openOnePassword(win, { x: Math.round(c.x + r[0]), y: Math.round(c.y + r[1]), width: Math.round(r[2]), height: Math.round(r[3]) }, (url) => open(url));
+    },
     /** A picture of the tab as it shows now (JPEG data URL, null when it has no page). The app page puts it where
      *  the tab is while one of its menus, popovers or dialogs lies over it, and hides the view meanwhile (a native
      *  view always lies over the page's HTML). Under a device size it is the device-size picture (capture). */

@@ -5,10 +5,11 @@ import { shortDate } from "../../lib/dates.ts";
 import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { cleanPreview } from "../../lib/preview.ts";
-import { countParts, homeGroups, kindOf, ownKind, totals, type NeedKind } from "../../lib/homeStatus.ts";
+import { countParts, homeGroups, isNew, kindOf, ownKind, totals, type NeedKind } from "../../lib/homeStatus.ts";
+import { isReadAnswer, readHold } from "../../lib/readState.ts";
 import { HomeGroups, quiet } from "./Home.tsx";
 import { NarrowList, type NarrowGroup } from "./NarrowList.tsx";
-import { askSession, waitAnswer, archiveSession, closeSession, deleteSession, harnessLabel as hl, moveSession, reopenSession, setConversation, setSessionProject, type Session } from "../../lib/sessions.ts";
+import { askSession, waitAnswer, archiveSession, closeSession, deleteSession, harnessLabel as hl, markUnread, moveSession, reopenSession, setConversation, setSessionProject, type Session } from "../../lib/sessions.ts";
 import { closeProject, createProject, pickable, useDocuments, useProjects, type Project } from "../../lib/projects.ts";
 import { dayLabel, generic, hm, isTalk, names, shortDay, startMs, titleOf, useMeetings, whenOf, type MeetingRow } from "../../lib/meetings.ts";
 import { QuickButtons, QuickReply, useQuickAnswer } from "./QuickAnswer.tsx";
@@ -70,6 +71,11 @@ export function sessionMenu(s: Session, o: { areas: AreaLook[]; projects?: Proje
   return [
     { label: "Öffnen", icon: "right", run: o.onOpen },
     ...(s.buzz && o.onBuzz ? [{ label: "Thread in Buzz öffnen", icon: "buzz" as const, run: o.onBuzz }] : []),
+    // Gelesen or opened answer: back into the Eingang and "neu" (lib/readState.ts). Open right now, this visit does
+    // not read it again; only leaving and coming back does.
+    ...(s.state === "replied" && !s.side && (isReadAnswer(s) || !isNew(s))
+      ? [{ label: "Als ungelesen markieren", icon: "unread" as IconName, run: () => (readHold.unread(s.id), void markUnread(s.id).catch(fail)) }]
+      : []),
     { sep: true },
     closed
       ? { label: "Wieder öffnen", icon: "reload", run: () => void reopenSession(s.id).catch(fail) }
@@ -295,7 +301,7 @@ export function Bereich({ area, areas, sessions, agent, fromEingang, onSession, 
           <header className="rd-phead">
             <button type="button" className="rd-back" onClick={() => onProject?.(null)} aria-label={`Zurück zu ${area.name}`} data-tip={`Alle Projekte in ${area.name}`}>
               <Icon name="left" size={14} />
-              {area.logo ? <Swatch color={area.color} logo={area.logo} size={16} /> : <span className="rd-swq" style={{ background: area.color, width: 10, height: 10 }} />}
+              {area.logo ? <Swatch color={area.color} logo={area.logo} logoFull={area.logoFull} size={16} /> : <span className="rd-swq" style={{ background: area.color, width: 10, height: 10 }} />}
               <span className="rd-tr">{area.name}</span>
             </button>
             <Icon name="folder" size={16} />
@@ -309,7 +315,7 @@ export function Bereich({ area, areas, sessions, agent, fromEingang, onSession, 
       ) : (
         <>
           <header className="rd-phead">
-            {area.logo ? <Swatch color={area.color} logo={area.logo} size={narrow ? 18 : 20} /> : <span className="rd-swq" style={{ background: area.color, width: 12, height: 12 }} />}
+            {area.logo ? <Swatch color={area.color} logo={area.logo} logoFull={area.logoFull} size={narrow ? 18 : 20} /> : <span className="rd-swq" style={{ background: area.color, width: 12, height: 12 }} />}
             <h1 className="rd-h1 rd-tr">{area.name}</h1>
             {!narrow && <span className={cx("rd-phead-sub rd-tr", overview && "jh-sub")}>{sub}</span>}
           </header>
@@ -707,7 +713,7 @@ function HarnessPick({ areas, scratch, value, onChange }: { areas: AreaLook[]; s
           {areas.map((a) => (
             <MenuItem key={a.id} className="rd-hrow" onClick={() => pick(a.id)} aria-checked={value === a.id}>
               <span className="rd-hlogo">
-                <Swatch color={a.color} logo={a.logo} size={a.logo ? 16 : 10} />
+                <Swatch color={a.color} logo={a.logo} logoFull={a.logoFull} size={a.logo ? 16 : 10} />
               </span>
               <span className="rd-hname mono">{a.repo}</span>
               <span className="rd-hwhere">{a.name}</span>
@@ -858,7 +864,7 @@ function Where({ s, area, project }: { s: Session; area?: AreaLook; project?: st
   const label = project ?? [area?.name, place && place !== area?.name ? place : null].filter(Boolean).join(" · ");
   return (
     <span className="rd-where" data-tip={`${t3 ? "T3 Code auf dem MacBook" : "Hermes auf Mini 1"}${area ? ` · Bereich ${area.name}` : ""}${s.where ? ` · ${s.where}` : ""}`}>
-      {project ? <Icon name="folder" size={11} /> : area?.logo ? <Swatch color={area.color} logo={area.logo} size={12} /> : null}
+      {project ? <Icon name="folder" size={11} /> : area?.logo ? <Swatch color={area.color} logo={area.logo} logoFull={area.logoFull} size={12} /> : null}
       {t3 && <span className="rd-where-h">T3</span>}
       {label && <span className="rd-tr">{label}</span>}
     </span>

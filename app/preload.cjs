@@ -71,6 +71,9 @@ if (origin && location.origin === origin) {
       /** A picture of the tab as it shows now (data URL or null): stands in for it while a page overlay covers it. */
       snapshot: (id) => ipcRenderer.invoke("browser:snapshot", Number(id)),
       deviceMenu: (current, at) => ipcRenderer.invoke("browser:deviceMenu", String(current ?? ""), at ? { x: Number(at.x), y: Number(at.y) } : null),
+      /** 1Password's extension runs in the browser (app/onepassword.cjs); its popup opens under a rect of the app page. */
+      onePasswordReady: () => ipcRenderer.invoke("browser:1passwordReady"),
+      onePassword: (at) => ipcRenderer.invoke("browser:1password", { x: Number(at?.x), y: Number(at?.y), width: Number(at?.width), height: Number(at?.height) }),
       onState: on("browser:state"),
       onNotice: on("browser:notice"),
     },
