@@ -2,14 +2,15 @@
 // (Shared/Watch/CallWire.swift) to one WebSocket on Jeff's server (/api/voice/watch, the device token like every
 // other request) and the server's frames back to the watch. It only does one thing itself: a `delegate` frame
 // (the voice model hands a question to Jeff) is asked in Jeff's chat session (WatchActions.delegate) and the
-// answer goes back to the server. The watch may send only start, audio, mute, hang-up and ping; anything else is
-// dropped.
+// answer goes back to the server. The watch may send only start, audio, mute, hang-up, ping and cut; anything else
+// is dropped.
 //
 // Nothing here is tied to the main actor: WatchConnectivity and URLSession call back on their own queues
 // (a closure that inherits @MainActor traps there, see the PhoneLink crash of 22 Dec). All state lives on `q`.
 //
 // The call never outlives the watch: no frame from it for `quiet` seconds (it pings every 2 s, also when muted),
-// the watch not reachable, or the socket gone, and the call is hung up on both ends.
+// the watch not reachable, or the socket gone, and the call is hung up on both ends. A hang-up of the relay's own
+// says why (`bye`), so the server's log tells a watch that hung up from one that went away.
 import Foundation
 import UIKit
 import WatchConnectivity
@@ -44,7 +45,7 @@ final class WatchCallRelay: @unchecked Sendable {
   }()
 
   /// The only frames the watch may send.
-  static let fromWatchKinds: Set<CallKind> = [.start, .audio, .mute, .hangup, .ping]
+  static let fromWatchKinds: Set<CallKind> = [.start, .audio, .mute, .hangup, .ping, .cut]
 
   /// From the WatchConnectivity delegate (any queue).
   func fromWatch(_ d: Data) {
@@ -88,8 +89,7 @@ final class WatchCallRelay: @unchecked Sendable {
     w.setEventHandler { [weak self] in
       guard let self, self.task != nil else { return }
       if Date().timeIntervalSince(self.lastWatch) > self.quiet {
-        self.task?.send(.data(CallFrame(.hangup, call: self.call).data)) { @Sendable _ in }
-        self.close(nil)
+        self.bye("Uhr still")
       }
     }
     w.resume()
@@ -133,7 +133,7 @@ final class WatchCallRelay: @unchecked Sendable {
           task.send(.data(CallFrame(.answer, call: call, payload: body).data)) { @Sendable _ in }
         }
       })
-    case .state, .voice, .line:
+    case .state, .voice, .line, .cutAt:
       #if DEBUG
       if f.kind == .voice {
         let now = Date()
@@ -173,10 +173,17 @@ final class WatchCallRelay: @unchecked Sendable {
   private func watchGone() {
     let call = self.call
     q.async { [self] in
-      guard self.call == call, let task else { return }
-      task.send(.data(CallFrame(.hangup, call: call).data)) { @Sendable _ in }
-      close(nil)
+      guard self.call == call else { return }
+      bye("Uhr weg")
     }
+  }
+
+  /// The relay hangs up on its own (on `q`): the server hears who and why (a code, for its log).
+  private func bye(_ why: String) {
+    guard let task else { return }
+    let body = (try? JSONSerialization.data(withJSONObject: ["by": "iphone", "why": why], options: .sortedKeys)) ?? Data()
+    task.send(.data(CallFrame(.hangup, call: call, payload: body).data)) { @Sendable _ in }
+    close(nil)
   }
 
   /// Ends the relay's side. `failed`: the watch is told why (the server could not be reached).
@@ -212,9 +219,8 @@ final class WatchCallRelay: @unchecked Sendable {
       MainActor.assumeIsolated {
         Awake.hold {
           me.q.async {
-            guard me.call == call, let task = me.task else { return }
-            task.send(.data(CallFrame(.hangup, call: call).data)) { @Sendable _ in }
-            me.close(nil)
+            guard me.call == call else { return }
+            me.bye("Hintergrundzeit um")
           }
         }
       }

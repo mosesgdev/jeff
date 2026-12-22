@@ -7,7 +7,8 @@
 //
 // A call never outlives its reason: it ends (and the OpenAI session is closed, it costs by the second) when the
 // iPhone's socket closes, when no frame came from it for IDLE_MS (the watch pings every 2 s, also while muted),
-// after MAX_MS in any case, and when a new call starts (one at a time).
+// after MAX_MS in any case, and when a new call starts (one at a time). The end log names who ended it: the watch
+// (its hang-up says why), the iPhone (watch gone or silent), the iPhone's socket, GPT Live or this server.
 import type { IncomingMessage, Server } from "node:http";
 import type { Duplex } from "node:stream";
 import { WebSocket, WebSocketServer } from "ws";
@@ -74,6 +75,10 @@ export class WatchCall {
   /** For the latency in the log: the phone's last audio frame and the first voice frame after it. */
   private lastIn = 0;
   private answered = true;
+  /** Voice frames with sound in them (the rest of `seq` are silence markers inside Jeff's turn). */
+  private voiced = 0;
+  /** Alex stopped Jeff (`cut`): his voice and words are dropped until his turn is over. */
+  private cutting = false;
 
   private phone: WebSocket;
   private call: number;
@@ -100,7 +105,7 @@ export class WatchCall {
   }
 
   start() {
-    for (const c of live) c.end("Ein neues Gespräch hat begonnen.");
+    for (const c of live) c.end("Ein neues Gespräch hat begonnen.", undefined, "Server: neues Gespräch");
     live.add(this);
     let key: string;
     try {
@@ -129,14 +134,14 @@ export class WatchCall {
     });
     ai.on("message", (d) => this.fromAi(d as Buffer));
     ai.on("error", (e) => this.fail(this.started ? "Die Verbindung zu GPT Live ist abgerissen." : liveProblem(null, undefined, e.message)));
-    ai.on("close", () => this.end(this.started ? "GPT Live hat aufgelegt." : null));
+    ai.on("close", () => this.end(this.started ? "GPT Live hat aufgelegt." : null, undefined, "GPT Live: Socket zu"));
 
     const max = this.s.maxMs ?? MAX_MS;
     const idle = this.s.idleMs ?? IDLE_MS;
-    this.timers.push(setTimeout(() => this.end(`Nach ${Math.round(max / 60_000)} Minuten beendet.`), max));
+    this.timers.push(setTimeout(() => this.end(`Nach ${Math.round(max / 60_000)} Minuten beendet.`, undefined, "Server: Höchstdauer"), max));
     this.timers.push(
       setInterval(() => {
-        if (Date.now() - this.lastPhone > idle) return this.end("Die Uhr ist nicht mehr verbunden.");
+        if (Date.now() - this.lastPhone > idle) return this.end("Die Uhr ist nicht mehr verbunden.", undefined, "Server: nichts mehr vom iPhone");
         // Also the watch's sign of life from this end: silence sends nothing else.
         this.state(this.asks.size ? State.thinking : this.started ? State.listening : State.connecting);
       }, Math.min(3000, idle / 2)),
@@ -163,6 +168,14 @@ export class WatchCall {
       case Kind.ping:
         if (f.payload.length) this.links.push(`iphone→watch ${f.payload.toString("utf8").slice(0, 200)}`);
         return;
+      case Kind.cut: {
+        // Drop the rest of Jeff's current turn (until the voice model goes quiet); the watch drops what is on its
+        // way already: everything before the next seq.
+        this.cutting = true;
+        const b = Buffer.alloc(2);
+        b.writeUInt16LE(this.seq & 0xffff);
+        return this.toPhone(frame(Kind.cutAt, this.call, b));
+      }
       case Kind.mute:
         return this.toAi({ type: f.payload[0] ? "session.input_audio.mute" : "session.input_audio.unmute", event_id: `mute_${Date.now()}` });
       case Kind.answer: {
@@ -170,9 +183,15 @@ export class WatchCall {
         if (a?.id && typeof a.text === "string") this.answer(a.id, a.text);
         return;
       }
-      case Kind.hangup:
-        if (f.payload.length) this.links.push(`watch→iphone ${f.payload.toString("utf8").slice(0, 200)}`);
-        return this.end(null);
+      case Kind.hangup: {
+        // {by, why, link}: who hung up and why (codes, no words of the conversation), the watch's link counts.
+        // Older watches sent the link counts alone.
+        const h = readJson<{ by?: unknown; why?: unknown; link?: unknown; frames?: unknown }>(f);
+        const link = h?.link ?? (h && "frames" in h ? h : null);
+        if (link) this.links.push(`watch→iphone ${JSON.stringify(link).slice(0, 200)}`);
+        const why = typeof h?.why === "string" ? h.why.replace(/[^\p{L}\p{N} ._:-]/gu, "").slice(0, 60) : "";
+        return this.end(null, undefined, `${h?.by === "iphone" ? "iPhone" : "Uhr"}: ${why || "aufgelegt"}`);
+      }
     }
   }
 
@@ -219,6 +238,7 @@ export class WatchCall {
         this.heard += e.delta ?? "";
         return;
       case "session.output_transcript.delta":
+        if (this.cutting) return;
         return this.toPhone(frame(Kind.line, this.call, e.delta ?? ""));
       case "session.delegation.created": {
         const id = e.delegation?.id ?? e.delegation_id ?? "";
@@ -238,7 +258,7 @@ export class WatchCall {
       case "session.closed":
         this.started = false;
         this.ai?.close();
-        return this.end(null);
+        return this.end(null, undefined, "GPT Live: Sitzung zu");
       case "error":
         // A refused command of ours (it names it) does not end the call; anything else does.
         if (e.client_event_id && this.started) return this.log(`refused ${e.client_event_id}: ${e.error?.message ?? ""}`);
@@ -258,13 +278,19 @@ export class WatchCall {
       const pcm = all.subarray(at, at + FRAME_SAMPLES);
       at += FRAME_SAMPLES;
       if (peak(pcm) < QUIET) {
-        if (++this.quietFrames > HANGOVER) continue;
+        // Jeff's turn is over: a cut ends with it.
+        if (++this.quietFrames > HANGOVER) {
+          this.cutting = false;
+          continue;
+        }
       } else this.quietFrames = 0;
+      if (this.cutting) continue;
       if (this.quietFrames === 0 && !this.answered && this.lastIn) {
         this.answered = true;
         this.log(`voice ${Date.now() - this.lastIn} ms after Alex stopped speaking`);
       }
       // A pause inside his turn goes as a silence marker (6 bytes instead of 806).
+      if (!this.quietFrames) this.voiced++;
       this.toPhone(frame(Kind.voice, this.call, this.quietFrames ? silenceAudio(this.seq++, this.enc) : encodeAudio(this.seq++, pcm, this.enc)));
     }
     this.out = all.slice(at);
@@ -273,11 +299,12 @@ export class WatchCall {
   private fail(msg: string) {
     if (this.done) return;
     this.toPhone(frame(Kind.failed, this.call, msg));
-    this.end(null, msg);
+    this.end(null, msg, `Fehler: ${msg}`);
   }
 
-  /** Ends the call once: tells the phone (unless it failed, which it already heard), closes both sockets. */
-  end(reason: string | null, failed?: string) {
+  /** Ends the call once: tells the phone (unless it failed, which it already heard), closes both sockets. `by`
+   *  names who ended it, for the log only. */
+  end(reason: string | null, failed?: string, by?: string) {
     if (this.done) return;
     this.done = true;
     live.delete(this);
@@ -286,7 +313,7 @@ export class WatchCall {
     for (const t of this.asks.values()) clearTimeout(t);
     this.asks.clear();
     if (!failed) this.toPhone(frame(Kind.ended, this.call, reason ?? ""));
-    this.log(`ended after ${Math.round((Date.now() - this.t0) / 1000)} s (${failed ?? reason ?? "aufgelegt"}), ${this.usage} s voice, from the watch ${this.frames} of ~${this.listenedAt ? Math.round((Date.now() - this.listenedAt) / 100) : 0} frames, ${this.sent} passed on in order${this.links.length ? `; ${this.links.join("; ")}` : ""}`);
+    this.log(`ended after ${Math.round((Date.now() - this.t0) / 1000)} s (by ${by ?? failed ?? reason ?? "?"}), ${this.usage} s voice, from the watch ${this.frames} of ~${this.listenedAt ? Math.round((Date.now() - this.listenedAt) / 100) : 0} frames, ${this.sent} passed on in order, to the watch ${this.seq} voice frames (${this.voiced} with sound)${this.links.length ? `; ${this.links.join("; ")}` : ""}`);
     setTimeout(() => this.phone.readyState <= WebSocket.OPEN && this.phone.close(1000), 200);
     const ai = this.ai;
     if (!ai) return;
@@ -336,9 +363,26 @@ export function attachWatchVoice(server: Server, port: number, setup: () => Call
       });
       ws.on("close", () => {
         clearTimeout(wait);
-        call?.end(null);
+        call?.end(null, undefined, "iPhone-Socket zu");
       });
-      ws.on("error", () => call?.end(null));
+      ws.on("error", () => call?.end(null, undefined, "iPhone-Socket Fehler"));
     });
   });
+}
+
+/** What the watch reports about its side of a call (CallDiag.swift: audio route, sample rates, engine, frame counts,
+ *  the last steps, the reason of a crash; never words of the conversation), as one log line. Also sent after a crash,
+ *  at the watch app's next start. Only plain values pass, kept short. */
+export function watchReportLine(call: unknown, report: unknown): string | null {
+  const id = typeof call === "number" && Number.isInteger(call) && call > 0 && call <= 0xffffffff ? call : null;
+  if (id === null || typeof report !== "string" || !report) return null;
+  let o: unknown;
+  try {
+    o = JSON.parse(report);
+  } catch {
+    return null;
+  }
+  if (!o || typeof o !== "object" || Array.isArray(o)) return null;
+  const flat = JSON.stringify(o, (_k, v) => (typeof v === "string" ? v.replace(/[\r\n\t]/g, " ").slice(0, 160) : v));
+  return `[watch-call ${id}] watch report ${flat.slice(0, 2400)}`;
 }

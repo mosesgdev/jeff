@@ -30,17 +30,23 @@ struct JeffWatchApp: App {
       .environment(model)
       .tint(.white)
       .task {
-        PhoneLink.shared.onReachable = { Task { await model.reload() } }
+        PhoneLink.shared.onReachable = {
+          Task { await model.reload() }
+          CallReports.flush()
+        }
         #if DEBUG
         path = WatchDemo.startPath()
         #endif
         await model.reload()
+        // A call's report still waiting (also one left by a crash): to the server's log.
+        CallReports.flush()
       }
       #if DEBUG
       .onChange(of: model.items) { _, items in if let p = WatchDemo.autoPath(items) { path = p } }
       #endif
       // In front again: what waits now, never the list from before.
       .onChange(of: phase) { _, p in
+        if CallModel.shared.phase.live { CallDiag.mark("scene \(p == .active ? "active" : p == .inactive ? "inactive" : "background")") }
         if p == .active { Task { await model.reload() } }
         // A call never goes on unseen (and never keeps a voice session running): in the background it hangs up.
         if p == .background { CallModel.shared.leave() }
@@ -53,6 +59,9 @@ struct JeffWatchApp: App {
 
 final class WatchDelegate: NSObject, WKApplicationDelegate, UNUserNotificationCenterDelegate {
   func applicationDidFinishLaunching() {
+    // A call the last run never ended (a crash) leaves its report for the server; then the crash handlers.
+    CallDiag.recover()
+    CallDiag.installCrashHandlers()
     Task { @MainActor in PhoneLink.shared.activate() }
     let center = UNUserNotificationCenter.current()
     center.delegate = self

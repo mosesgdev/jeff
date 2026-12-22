@@ -1,11 +1,11 @@
 // "Jeff fragen": a voice call (CallModel). Jeff big in the middle, one word for the state, his words small below,
-// Stumm and Auflegen always on screen (no scrolling). Leaving the screen hangs up.
+// Stumm and Auflegen always on screen (no scrolling), the colourful glow rising from the bottom behind them (CallGlow,
+// as on the iPhone). While Jeff speaks a tap on him stops him. Leaving the screen hangs up.
 import SwiftUI
 import WatchKit
 
 struct CallScreen: View {
   @State private var call = CallModel.shared
-  @Environment(\.accessibilityReduceMotion) private var reduce
 
   /// Small watches (40/41 mm, under 220 pt high): a smaller Jeff and lower buttons, so everything fits without
   /// scrolling.
@@ -16,7 +16,13 @@ struct CallScreen: View {
       if call.phase.live || call.phase == .idle { inCall } else { after }
     }
     .frame(maxWidth: .infinity, maxHeight: .infinity)
-    .background(W.ground)
+    .background {
+      ZStack {
+        W.ground
+        CallGlow(mode: glow)
+      }
+      .ignoresSafeArea()
+    }
     .task { if call.phase == .idle || !call.phase.live { await call.start() } }
     .onDisappear { call.leave() }
   }
@@ -56,18 +62,25 @@ struct CallScreen: View {
       .padding(.top, 2)
   }
 
-  private var figure: some View {
-    let level = call.phase == .speaking ? call.voice : call.phase == .listening && !call.muted ? call.mic * 0.6 : 0
-    return ZStack {
-      // A quiet ring that follows the voice (Jeff's while he speaks, Alex's while Jeff listens).
-      Circle()
-        .stroke(Color.white.opacity(call.phase == .speaking ? 0.35 : 0.18), lineWidth: 2)
-        .scaleEffect(reduce ? 1 : 0.86 + level * 0.2)
-        .opacity(call.phase.live && call.phase != .connecting ? 1 : 0)
-        .animation(.easeOut(duration: 0.12), value: level)
-      JeffFigure(mode: call.phase == .thinking ? .work : .idle, size: compact ? 62 : 84)
+  /// The glow's mode, as LiveFullscreen maps GPT Live on the iPhone.
+  private var glow: GlowMode {
+    switch call.phase {
+    case .failed: .error
+    case .ended, .idle: .off
+    case .connecting, .thinking: .thinking
+    case .speaking: .live
+    case .listening: call.muted ? .muted : .live
     }
-    .frame(width: compact ? 72 : 96, height: compact ? 72 : 96)
+  }
+
+  /// Jeff; while he speaks a tap stops him (the call is half duplex: talking over him does not reach the server).
+  private var figure: some View {
+    JeffFigure(mode: call.phase == .thinking ? .work : .idle, size: compact ? 62 : 84)
+      .frame(width: compact ? 72 : 96, height: compact ? 72 : 96)
+      .contentShape(Circle())
+      .onTapGesture { call.cutJeff() }
+      .accessibilityAddTraits(call.phase == .speaking ? .isButton : [])
+      .accessibilityLabel(call.phase == .speaking ? "Jeff unterbrechen" : "Jeff")
   }
 
   @ViewBuilder private var detail: some View {
@@ -83,8 +96,9 @@ struct CallScreen: View {
       Text(why ?? " ").font(.footnote).foregroundStyle(W.ink2).multilineTextAlignment(.center).lineLimit(3).minimumScaleFactor(0.8)
     default:
       // What Jeff says, small: the latest words in one line. Never instead of his voice.
-      let hint = call.muted ? "Stumm" : call.halfDuplex && call.phase == .speaking ? "Erst nach Jeff sprechen" : nil
-      Text(hint ?? call.line.trimmingCharacters(in: .whitespaces))
+      let words = call.line.trimmingCharacters(in: .whitespaces)
+      let hint = call.muted ? "Stumm" : call.phase == .speaking && words.isEmpty ? "Antippen unterbricht Jeff" : nil
+      Text(hint ?? words)
         .font(.footnote)
         .foregroundStyle(call.muted ? W.need : W.ink2)
         .lineLimit(1)
