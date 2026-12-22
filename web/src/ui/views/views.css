@@ -3962,6 +3962,17 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
     display: none;
   }
 }
+/* A server or watcher pill in a narrow head (beside a pane, ≤ 400px): the tools move to 8px apart (as at 300px) so the
+   pill fits next to the title's 12 characters without a sideways scroll (UX-Rundgang, 22 Dec: 377 > 367). */
+@container seshead (max-width: 400px) {
+  .rd .rd-ses-hi.narrow .rd-ses-tools:has(> .rd-srv.short) {
+    gap: 8px;
+    --hit-x: -4px;
+  }
+  .rd .rd-ses-hi.narrow .rd-ses-tools > .rd-srv.short::before {
+    inset: -6px -4px;
+  }
+}
 /* The narrowest column the grip allows (300px): the way back is its arrow only (the Bereich in its tooltip, no "/" after a bare arrow), the tools
    8px apart (hit areas meet at half the gap), 12px between the groups, the title down to exactly ~12 characters. */
 @container seshead (max-width: 300px) {
