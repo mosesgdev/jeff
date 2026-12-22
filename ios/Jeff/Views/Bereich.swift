@@ -36,6 +36,11 @@ struct BereichView: View {
   @Environment(\.dismiss) private var dismiss
 
   struct Undo: Equatable { let project: Project; let closed: Bool; let text: String; let t0: Date }
+  /// A coordinated project's own views (Koordinator.swift): its conversation and its settings.
+  enum CoordDest: Hashable { case chat(String, String), settings(String, String) }
+  @State private var settingsOf: CoordDest?
+  /// Its view's tab: "Sessions" or "Kontext"; "direkt": the project's plain list (start a session directly).
+  @State private var coordTab = 0
   static let compact = 5
 
   var area: Area? { store.area(areaId) }
@@ -48,10 +53,17 @@ struct BereichView: View {
     return pj == nil || projects.contains(where: { $0.id == p }) ? p : nil
   }
   private func inScope(_ s: Session) -> Bool { filter == nil || s.project == filter }
+  /// The conversation of a project whose coordinator is on: never a row, never "läuft" (web lib/bereichModel.ts).
+  private func isCoordinator(_ s: Session) -> Bool {
+    guard let c = s.coordinator else { return false }
+    return projects.contains { $0.id == c && $0.coordinated }
+  }
   /// Like the web: a session another one started sits under its parent, unless it waits for Alex; a side
   /// question (/btw) always sits there; a /branch copy is a session of its own.
   private func nested(_ s: Session) -> Bool {
     guard let p = s.parent, s.branch != true, let parent = store.index[p] else { return false }
+    // A coordinator (on) is the project's conversation: its sessions stand in the project like any other.
+    if isCoordinator(parent) { return false }
     return parent.archived != true && (s.side == true || s.state != .waiting)
   }
   /// From the store's index (Core/SessionIndex.swift): one lookup, not a search through every session per row.
@@ -120,6 +132,9 @@ struct BereichView: View {
     .onChange(of: areaId) {
       filter = nil; all = []; hold = false; quietOpen = false
     }
+    .onChange(of: filter) { coordTab = 0 }
+    .navigationDestination(item: $settingsOf) { d in coordDest(d) }
+    .navigationDestination(for: CoordDest.self) { d in coordDest(d) }
     .onChange(of: filter) { if embedded { nav.project = filter } }
     .alert(newFor == nil ? "Neues Projekt" : "Neues Projekt für die Session", isPresented: $adding) {
       TextField("Name des Projekts", text: $newName)
@@ -143,7 +158,8 @@ struct BereichView: View {
           Text("Abgeschlossen am \(c.formatted(.dateTime.day().month(.wide).year().locale(Locale(identifier: "de_DE")))). Sessions, Meetings und Dokumente bleiben hier.")
             .font(T.meta).foregroundStyle(T.ink2).padding(.leading, T.inset).padding(.bottom, 4)
         }
-        if let filter { projectBody(m, filter) } else { dashboard(m) }
+        if let filter, let p = fp, p.coordinated, coordTab != 2 { coordBody(m, p) }
+        else if let filter { projectBody(m, filter) } else { dashboard(m) }
         if !archived.isEmpty {
           FoldTitle(text: "\(archived.count) archiviert", open: $showArchived)
           if showArchived { ForEach(archived.prefix(60)) { s in sessionLink(s, tag: filter == nil) } }
@@ -203,7 +219,7 @@ struct BereichView: View {
     func add(_ c: inout BCount, _ k: HomeKind) {
       switch k { case .need: c.need += 1; case .run: c.run += 1; case .neu: c.neu += 1; default: break }
     }
-    for s in live {
+    for s in live where !isCoordinator(s) {
       let k = kindOf(s)
       let pid = projOf(s)
       let p = pid.flatMap { id in projects.first { $0.id == id } } ?? pid.map { Project(id: $0, area: areaId, name: $0, path: "", updated: 0) }
@@ -335,6 +351,7 @@ struct BereichView: View {
         VStack(alignment: .leading, spacing: 1) {
           Text(g.p.name).font(.body.weight(.semibold)).foregroundStyle(T.ink).lineLimit(1)
           if let goal = g.p.goal, !goal.isEmpty { Text(goal).font(T.meta).foregroundStyle(T.ink3).lineLimit(1) }
+          if g.p.coordinated { Text("Koordinator").font(T.meta).foregroundStyle(T.ink3).lineLimit(1) }
         }
         Spacer(minLength: 8)
         Text(Self.stateLine(g.c)).font(T.meta).monospacedDigit().foregroundStyle(g.c.need > 0 ? T.stNeed : T.ink2).lineLimit(1)
@@ -357,6 +374,7 @@ struct BereichView: View {
           Image(systemName: "checkmark").font(.system(size: 12, weight: .semibold)).foregroundStyle(T.ink3).frame(width: 22, height: 22)
         } else { ProjectIcon(id: p.id, name: p.name).grayscale(1).opacity(0.6) }
         Text(p.name).font(.body).foregroundStyle(T.read).lineLimit(1)
+        if p.coordinated { Text("Koordinator").font(T.meta).foregroundStyle(T.ink3).lineLimit(1) }
         Spacer(minLength: 8)
         if let c = p.closedDate { Text("abgeschlossen \(c.formatted(.dateTime.day().month(.abbreviated).locale(Locale(identifier: "de_DE"))))").font(T.meta).foregroundStyle(T.ink3).lineLimit(1) }
       }
@@ -415,6 +433,60 @@ struct BereichView: View {
     }
   }
 
+  // MARK: A project with its coordinator (Alex, 22 Dec; Koordinator.swift, web Coordinator.tsx)
+
+  @ViewBuilder private func coordDest(_ d: CoordDest) -> some View {
+    switch d {
+    case .chat(let a, let p): CoordinatorChatView(area: a, id: p)
+    case .settings(let a, let p): ProjectSettingsView(area: a, id: p)
+    }
+  }
+
+  /// The conversation on top, then "Sessions" (Braucht dich, Läuft, Wartet, Fertig: every session of the project, the
+  /// coordinator not) or "Kontext" (Projektkontext first, then meetings and documents).
+  @ViewBuilder private func coordBody(_ m: BModel, _ p: Project) -> some View {
+    CoordinatorRow(project: p).padding(.top, 14)
+    Picker("Ansicht", selection: $coordTab) {
+      Text("Sessions").tag(0)
+      Text("Kontext").tag(1)
+    }
+    .pickerStyle(.segmented)
+    .padding(.horizontal, T.inset).padding(.top, 14)
+    if coordTab == 1 {
+      projectContext(p.id)
+      let ms = ordered(meetings.filter { $0.project == p.id })
+      if !ms.isEmpty {
+        SectionTitle(text: "Meetings")
+        ForEach(capped(ms, "meetings")) { m in meetingLink(m) }
+        more(ms.count, "meetings")
+      }
+      let ds = store.docs[Store.docKey(areaId, p.id)] ?? []
+      if !ds.isEmpty {
+        SectionTitle(text: "Dokumente")
+        ForEach(capped(ds, "docs")) { d in DocRow(doc: d) }
+        more(ds.count, "docs")
+      }
+    } else {
+      let rows = m.open.flatMap(\.rows) + m.loose
+      let run = rows.filter { $0.kind == .run }
+      let fertig = rows.filter { $0.kind == .neu }.map(\.s) + m.fertig
+      needSection(m.need)
+      if !run.isEmpty {
+        SectionTitle(text: "Läuft")
+        workRows(run, key: "run")
+      }
+      CoordWaitingSection(area: areaId, project: p.id, limit: p.parallel ?? 3)
+      if !fertig.isEmpty {
+        SectionTitle(text: "Fertig")
+        ForEach(capped(Array(fertig.prefix(60)), "pfertig")) { s in sessionLink(s, tag: false) }
+        more(min(fertig.count, 60), "pfertig")
+      }
+      if m.need.isEmpty && run.isEmpty && fertig.isEmpty {
+        EmptyLine(text: "Noch keine Sessions. Was du dem Koordinator aufträgst, erscheint hier.").padding(.top, 14)
+      }
+    }
+  }
+
   /// "Projektkontext": Ziel, Stand, Regeln from context.md, the page itself, and what Jeff remembers for this project.
   @ViewBuilder private func projectContext(_ id: String) -> some View {
     if let page = store.pages[Store.docKey(areaId, id)] {
@@ -443,6 +515,11 @@ struct BereichView: View {
   /// The project's long-press menu (and the ••• beside its name when the view is narrowed to it).
   @ViewBuilder private func projectMenu(_ p: Project) -> some View {
     if filter != p.id { Button { withAnimation(.snappy(duration: 0.22)) { filter = p.id } } label: { Label("Nur \(p.name) zeigen", systemImage: "line.3.horizontal.decrease") } }
+    if p.coordinated && filter == p.id {
+      if coordTab == 2 { Button { coordTab = 0 } label: { Label("Zum Koordinator", systemImage: "bubble.left.and.text.bubble.right") } }
+      else { Button { coordTab = 2 } label: { Label("Session direkt starten", systemImage: "plus") } }
+    }
+    Button { settingsOf = .settings(areaId, p.id) } label: { Label("Einstellungen", systemImage: "gearshape") }
     if p.closed != nil { Button { setClosed(p, false) } label: { Label("Wieder öffnen", systemImage: "arrow.uturn.backward") } }
     else { Button { setClosed(p, true) } label: { Label("Projekt abschließen", systemImage: "checkmark.circle") } }
   }

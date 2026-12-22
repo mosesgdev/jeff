@@ -1,7 +1,9 @@
 // Headless shots of the Bereich and project pages (web/test/bereich-shots.ts drives it; never a window on screen):
 // the real Bereich, KontextSide and TopBar on the real stylesheets, assembled as index.tsx does, with made-up data
 // only (the repo is public: no real names, titles or ids). The variant comes from the URL:
-//   ?v=bereich | bereich0 | projekt | projekt-leer | lang | auto   &dark=1
+//   ?v=bereich | bereich0 | projekt | projekt-leer | lang | auto | einstellungen | koordinator | koordinator-leer   &dark=1
+// ("einstellungen": the project's settings; "koordinator": its coordinator's conversation with running and waiting
+// sessions beside it; "koordinator-leer": switched on, before the first message)
 // ("auto": a session Jeff filed by itself, "Automatisch", open beside the Bereich with its hint in the head)
 // Root.tsx (the Elyx render root) brings the stylesheets, the German clock and a stub gateway; fetch is answered
 // here from the data below.
@@ -13,6 +15,7 @@ import { KontextSide, SideSheet } from "../../src/ui/views/Side.tsx";
 import { ThreadSplit } from "../../src/ui/Split.tsx";
 import { TopBar } from "../../src/ui/TopBar.tsx";
 import { SessionView } from "../../src/ui/views/Session.tsx";
+import { CoordSide, CoordinatorView, ProjectSettings } from "../../src/ui/views/Coordinator.tsx";
 import { Tooltips, useMedia } from "../../src/ui/ui.tsx";
 import { SIDE_MIN_WIDTH, sideShown } from "../../src/lib/navMode.ts";
 import { useEffect, useState } from "react";
@@ -43,7 +46,8 @@ const ws: JeffConfig = {
 const areas = areaLooks(ws);
 const jeffArea = { id: "", name: "Jeff", color: "#56677f", ground: GLOBAL_GROUND, groundDark: DARK_GROUND };
 const AREA = V === "bereich0" ? "leer" : "app";
-const PROJECT = V === "projekt" || V === "lang-projekt" ? "fehler" : V === "projekt-leer" ? "notizen" : null;
+const COORD = V.startsWith("koordinator") || V === "einstellungen";
+const PROJECT = V === "projekt" || V === "lang-projekt" || COORD ? "fehler" : V === "projekt-leer" ? "notizen" : null;
 
 const L = (s: string, more: string) => (long ? `${s} ${more}` : s);
 const proj = (id: string, name: string, goal: string | null, p: Partial<Project> = {}): Project => ({ id, area: "app", name, path: `muster/projekte/app/${id}`, aliases: [], people: [], updated: NOW - DAY, closed: null, goal, ...p });
@@ -51,7 +55,7 @@ const projects: Project[] =
   AREA === "leer"
     ? []
     : [
-        proj("fehler", L("Fehler", "und alles, was Kundinnen und Kunden seit dem letzten großen Update gemeldet haben"), L("Gemeldete Fehler beheben", "und jede Lösung im selben Durchgang auf allen Geräten live bringen, ohne Rückfragen")),
+        proj("fehler", L("Fehler", "und alles, was Kundinnen und Kunden seit dem letzten großen Update gemeldet haben"), L("Gemeldete Fehler beheben", "und jede Lösung im selben Durchgang auf allen Geräten live bringen, ohne Rückfragen"), COORD ? { coordinator: true, parallel: 2 } : {}),
         proj("nachrichten", "Nachrichten", "Nachrichten in der App wie im Original"),
         proj("oberflaeche", "Oberfläche", "Ruhig und einheitlich"),
         proj("notizen", "Notizen", null),
@@ -95,6 +99,11 @@ if (AREA === "app") {
     ses({ title: "Icon als Kanal-Symbol", state: "done", closedAt: NOW - 2 * 3600_000, stateAt: NOW - 2 * 3600_000 }),
     ...Array.from({ length: 9 }, (_, i) => ses({ title: `Kleinigkeit ${i + 1}`, state: "done", closedAt: NOW - (i + 3) * 3600_000, stateAt: NOW - (i + 3) * 3600_000 })),
   );
+  if (V === "koordinator") {
+    // The coordinator's conversation, its children (the running popover fix, the waiting decision, a finished one).
+    sessions.push(ses({ id: "hermes~koordinator", native: "koordinator-1", title: "Koordinator Fehler", titleSource: "user", coordinator: "fehler", project: "fehler", state: "replied", stateAt: NOW - 1 * MIN, seenAt: NOW } as Partial<Session>));
+    for (const x of sessions) if (x.project === "fehler" && x.id !== "hermes~koordinator" && /Erledigtes|Zitat|Slash/.test(x.title)) x.parent = "hermes~koordinator";
+  }
 } else {
   sessions.push(ses({ title: "Erste Session im neuen Bereich", state: "running", stateAt: NOW - 3 * MIN }), ses({ title: "Ablage sortieren", state: "done", closedAt: NOW - DAY, stateAt: NOW - DAY }));
 }
@@ -138,9 +147,34 @@ const api = (path: string): unknown => {
       return { vault: "muster", vaultWant: "", offen: null, notes: AREA === "app" ? [{ path: "muster/projekte/app/ideen.md", title: "ideen", updated: NOW - DAY }] : [], memory: [], crons: null, skills: null, meetings: [], meetingsError: null };
     case "/api/documents":
       return { documents: [] };
+    case "/api/projects/coordinator":
+      return {
+        session: V === "koordinator" ? "hermes~koordinator" : null,
+        on: true,
+        parallel: 2,
+        running: 2,
+        waiting: V === "koordinator" ? [{ id: "w1", area: "app", project: "fehler", caller: "hermes~koordinator", title: "Export bricht bei langen Listen ab", prompt: "…", runner: "t3", createdAt: NOW - 2 * MIN }] : [],
+      };
     default:
       return undefined;
   }
+};
+// The coordinator's conversation (Hermes' gateway stub in Root.tsx answers from fixture.rpc): its instruction went
+// once, hidden in the first message's context; reports from its sessions show as one short line each.
+const slash = sessions.find((x) => x.title === "Slash-Befehle im Composer");
+const eingang = sessions.find((x) => x.title.startsWith("Eingang: Erledigtes"));
+(fixture as unknown as { rpc: Record<string, unknown> }).rpc["session.resume|koordinator-1"] = {
+  session_id: "koordinator-1",
+  messages: [
+    { role: "user", content: "Drei Sachen: Das Zitat-Fenster geht beim Tippen zu, Erledigtes taucht im Eingang wieder auf, und der Export bricht bei langen Listen ab.\n\n--- Attached Context ---\n[Koordinator · einmal zum Start] …" },
+    { role: "assistant", content: "Ich habe drei Aufgaben verteilt. Zwei laufen, der Export wartet, bis eine fertig ist. Ich melde mich hier, sobald eine fertig ist oder dich braucht." },
+    { role: "user", content: `[Rückmeldung aus Unter-Session] T3 „${slash?.title}“ hat geantwortet.\n\nFertig und live.\n\nSession-Id: ${slash?.id}. Prüf das Ergebnis gegen deinen Auftrag …` },
+    { role: "assistant", content: "Slash-Befehle gehen wieder und sind live, auf Mac und iPhone." },
+    { role: "user", content: `[Rückmeldung aus Unter-Session] Hermes „${eingang?.title}“ wartet auf eine Entscheidung.\nFrage: Alte Einträge auch bereinigen oder nur neue?\n\nSession-Id: ${eingang?.id}. Prüf das Ergebnis …` },
+    { role: "assistant", content: "Hier brauche ich dich: Sollen auch die alten Einträge bereinigt werden, oder nur neue?" },
+    { role: "user", content: "Wieso ging das Popover überhaupt zu?" },
+    { role: "assistant", content: "Die Umschalttaste hat die Textauswahl neu gelesen und das Fenster dabei geschlossen. Dafür starte ich keine neue Session." },
+  ],
 };
 const g = globalThis as unknown as { fetch: unknown; EventSource: unknown };
 g.fetch = async (input: unknown) => {
@@ -168,13 +202,23 @@ function Page() {
   const [sheet, setSheet] = useState(false);
   useEffect(() => setSheet(false), [wide]);
   const show = PANE ? null : sideShown(wide ? SIDE_MIN_WIDTH : 0, true, off, sheet);
-  const side = () => <KontextSide area={AREA} areaName={a.name} project={PROJECT} need={[]} onItem={nop} onEingang={nop} onMeeting={nop} onDoc={nop} lean fertig={PROJECT ? undefined : bereichModel(sessions, AREA, null, NOW).fertig} onSession={nop} />;
+  const ctxSide = () => <KontextSide area={AREA} areaName={a.name} project={PROJECT} need={[]} onItem={nop} onEingang={nop} onMeeting={nop} onDoc={nop} lean fertig={PROJECT ? undefined : bereichModel(sessions, AREA, null, NOW).fertig} onSession={nop} />;
+  const fp = projects.find((x) => x.id === PROJECT);
+  const side = () => (V.startsWith("koordinator") && fp ? <CoordSide area={AREA} project={fp} sessions={sessions} kontext={ctxSide()} onSession={nop} /> : ctxSide());
+  const list =
+    V === "einstellungen" && fp ? (
+      <ProjectSettings area={a} project={fp} menu={[]} onBack={nop} onOpenPage={nop} />
+    ) : V.startsWith("koordinator") && fp ? (
+      <CoordinatorView area={a} areas={areas} project={fp} sessions={sessions} agent="Jeff" onBack={nop} onSettings={nop} onDirect={nop} onSession={nop} />
+    ) : (
+      <Bereich area={a} areas={[jeffArea, ...areas]} sessions={sessions} agent="Jeff" fromEingang={new Set()} onSession={nop} open={null} openMeeting={null} project={PROJECT} onProject={nop} onMeeting={nop} onSettings={nop} />
+    );
   return (
       <div className={"rd rd-root with-tb" + (off ? " no-side" : "") + (dark ? " dark" : "")} style={{ "--ground": ground, height: "100vh", boxSizing: "border-box" } as CSSProperties}>
         <TopBar view={`bereich:${AREA}`} go={nop} areas={areas} curArea={AREA} sums={{}} need={1} jeffMode="idle" user="Alex" agent="Jeff" side={!!show} onSide={() => (wide ? setOff((x) => !x) : setSheet((x) => !x))} />
         <main className="rd-stage">
           <div className={"rd-withside" + (PANE ? "" : " side")}>
-            <ThreadSplit pane={PANE ? <SessionView id={PANE} known={sessions.find((x) => x.id === PANE)} all={sessions} areas={areas} menuAreas={[jeffArea, ...areas]} agent="Jeff" onArea={nop} onOrigin={nop} onClose={nop} backTo={a} /> : null} onClose={nop} list={<Bereich area={a} areas={[jeffArea, ...areas]} sessions={sessions} agent="Jeff" fromEingang={new Set()} onSession={nop} open={null} openMeeting={null} project={PROJECT} onProject={nop} onMeeting={nop} />} />
+            <ThreadSplit pane={PANE ? <SessionView id={PANE} known={sessions.find((x) => x.id === PANE)} all={sessions} areas={areas} menuAreas={[jeffArea, ...areas]} agent="Jeff" onArea={nop} onOrigin={nop} onClose={nop} backTo={a} /> : null} onClose={nop} list={list} />
             {show === "column" && side()}
             {show === "sheet" && <SideSheet onClose={() => setSheet(false)}>{side()}</SideSheet>}
           </div>

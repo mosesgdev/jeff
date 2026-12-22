@@ -54,7 +54,8 @@ import { openBtwOf } from "./views/SessionPane.tsx";
 import { MeetingView } from "./views/Meeting.tsx";
 import { DocContext, type DocRef, type Jump } from "./views/chat/Rich.tsx";
 import { DocOverlay, DocView } from "./views/DocView.tsx";
-import { fileUrl } from "../lib/projects.ts";
+import { fileUrl, useProjects } from "../lib/projects.ts";
+import { CoordSide, CoordinatorView, ProjectSettings } from "./views/Coordinator.tsx";
 import { ThreadSplit } from "./Split.tsx";
 import { useArrive } from "../lib/stableOrder.ts";
 import { ownKind } from "../lib/homeStatus.ts";
@@ -254,12 +255,17 @@ function Frame({ ws }: { ws: JeffConfig }) {
   const paneId = meetingId || docPath ? null : rawPane;
   const sessionId = view.startsWith("session:") ? view.slice(8) : paneId;
   // `bereich:<id>/<project>`: the Bereich narrowed to one project (list and side column).
-  const projectFilter = base.startsWith("bereich:") && base.includes("/") ? decodeURIComponent(base.slice(base.indexOf("/") + 1)) : null;
+  // `bereich:<id>/<project>/einstellungen`: the project's settings; `…/direkt`: its own list although its coordinator is on.
+  const projPath = base.startsWith("bereich:") && base.includes("/") ? base.slice(base.indexOf("/") + 1).split("/") : null;
+  const projectFilter = projPath ? decodeURIComponent(projPath[0]) : null;
+  const projectSub = projPath?.[1] === "einstellungen" || projPath?.[1] === "direkt" ? projPath[1] : null;
   const areaBase = (projectFilter ? base.slice(0, base.indexOf("/")) : base) as View;
   const session = sessionId ? sessions.find((s) => s.id === sessionId) : undefined;
   const curArea = areaBase.startsWith("bereich:") ? areaBase.slice(8) : (session?.area ?? null);
   const area = areas.find((a) => a.id === curArea);
   const settingsArea = settingsFor ? areas.find((a) => a.id === settingsFor) : undefined;
+  // The open project (its coordinator on or off, Coordinator.tsx).
+  const openProject = useProjects(projectFilter && curArea ? curArea : "")?.projects.find((p) => p.id === projectFilter);
   const key = area ? area.id : "global";
 
   // Light or dark, ground tint, background and surfaces for this place, after the readability guard.
@@ -606,6 +612,12 @@ function Frame({ ws }: { ws: JeffConfig }) {
   );
   // Beside Jeff and a Bereich (no session open): the context column. With a session open, the session has its own.
   const inArea = (a: AreaLook) => {
+    // A project with its coordinator on (Coordinator.tsx): its conversation in the middle, Sessions and Kontext on the
+    // right; `…/direkt` its own list as before, `…/einstellungen` its settings.
+    const proj = a.id && a.id === curArea ? openProject : undefined;
+    const coordOn = !!proj?.coordinator && !proj.closed;
+    const toProj = (sub?: string) => projectFilter && setView(`${areaBase}/${encodeURIComponent(projectFilter)}${sub ? `/${sub}` : ""}` as View);
+    const coordView = coordOn && !projectSub;
     const ctxSide = () => (
         <KontextSide
           key={"ctx-" + a.id}
@@ -623,6 +635,13 @@ function Frame({ ws }: { ws: JeffConfig }) {
           onEingang={() => setView("eingang")}
         />
     );
+    const side = () =>
+      coordView && proj ? (
+        <CoordSide key={"cs-" + proj.id} area={a.id} project={proj} sessions={sessions} kontext={ctxSide()} onSession={(id) => setView(`${base}|${id}` as View)} menuOf={(s) => sessionMenu(s, { areas: [jeffArea, ...areas], onOpen: () => setView(`${base}|${s.id}` as View) })} />
+      ) : (
+        ctxSide()
+      );
+    const back = () => setView(areaBase);
     return (
     <div className={"rd-withside" + (pane ? "" : " side")}>
     <ThreadSplit
@@ -630,7 +649,11 @@ function Frame({ ws }: { ws: JeffConfig }) {
       className={pane ? "with-tree" : undefined}
       onClose={() => setView(base)}
       list={
-        pane ? tree(a) : <Bereich
+        pane ? tree(a) : projectSub === "einstellungen" && proj ? (
+          <ProjectSettings key={"set-" + proj.id} area={a} project={proj} menu={[{ label: `Zurück zu ${proj.name}`, icon: "left", run: () => toProj() }]} onBack={back} onOpenPage={(path) => setView(`${base}|doc:${encodeURIComponent(path)}` as View)} />
+        ) : coordView && proj ? (
+          <CoordinatorView key={"co-" + proj.id} area={a} areas={areas} project={proj} sessions={sessions} agent={ws.agent.name} onBack={back} onSettings={() => toProj("einstellungen")} onDirect={() => toProj("direkt")} onSession={(id) => setView(`${base}|${id}` as View)} onJump={jump} />
+        ) : <Bereich
           key={a.id}
           area={a}
           areas={[jeffArea, ...areas]}
@@ -649,11 +672,13 @@ function Frame({ ws }: { ws: JeffConfig }) {
             setView(`${base}|${id}` as View);
           }}
           onMeeting={(id) => setView(`${base}|meeting:${id}` as View)}
+          onSettings={a.id ? (p) => setView(`${areaBase}/${encodeURIComponent(p)}/einstellungen` as View) : undefined}
+          direct={coordOn && projectSub === "direkt"}
         />
       }
     />
-      {ctxShow === "column" && ctxSide()}
-      {ctxShow === "sheet" && <SideSheet onClose={() => setSheet(false)}>{ctxSide()}</SideSheet>}
+      {ctxShow === "column" && side()}
+      {ctxShow === "sheet" && <SideSheet onClose={() => setSheet(false)}>{side()}</SideSheet>}
     </div>
     );
   };

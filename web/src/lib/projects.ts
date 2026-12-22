@@ -6,7 +6,7 @@ import { onLive } from "./live.ts";
 
 /** `closed`: when Alex closed it (Abschließen), else null. A closed project keeps its folder, sessions and meetings;
  *  it only leaves the Bereich's list (folded under "Abgeschlossen") and the project pickers. */
-export type Project = { id: string; area: string; name: string; path: string; aliases: string[]; people: string[]; updated: number; closed: number | null; /** first line of its context.md's "## Ziel" */ goal?: string | null };
+export type Project = { id: string; area: string; name: string; path: string; aliases: string[]; people: string[]; updated: number; closed: number | null; /** first line of its context.md's "## Ziel" */ goal?: string | null; /** Koordinator on (Einstellungen; server/projects/coordinator.ts) */ coordinator?: boolean; /** "Sessions gleichzeitig", 1–5 */ parallel?: number };
 export type Doc = { path: string; name: string; updated: number; size: number; project: string | null };
 
 type List = { projects: Project[]; vault: string | null; vaultWant: string };
@@ -135,3 +135,35 @@ export function useProjectPage(area: string, id: string | null) {
 }
 
 export { AUTO_PROJECT } from "./autoProject.ts";
+
+/** The project's settings (server/projects/coordinator.ts saveSettings): the coordinator on or off and how many of its
+ *  sessions run at once. Turning it off while tasks wait needs Alex's choice: start them now or drop them. */
+export const saveProjectSettings = (area: string, id: string, o: { coordinator?: boolean; parallel?: number; waiting?: "start" | "drop" }) =>
+  post<Project>("/api/projects/settings", { area, id, ...o }).then((p) => (forget(area), bump(), p));
+
+/** A task the coordinator handed out that waits for room (its limit). */
+export type Waiting = { id: string; area: string; project: string; caller: string; title: string; prompt: string; runner: "t3" | "hermes"; createdAt: number };
+export type CoordState = { session: string | null; on: boolean; parallel: number; running: number; waiting: Waiting[] };
+
+/** The coordinator of a project: its conversation (null before Alex's first message) and what waits. */
+export function useCoordinator(area: string, project: string | null) {
+  const [st, setSt] = useState<CoordState | null>(null);
+  useEffect(() => {
+    if (!area || !project) return setSt(null);
+    let live = true;
+    const load = () =>
+      get<CoordState>(`/api/projects/coordinator?area=${encodeURIComponent(area)}&project=${encodeURIComponent(project)}`)
+        .then((d) => live && setSt(d))
+        .catch(() => live && setSt(null));
+    load();
+    const offs = [onLive("coordinator.changed", (e) => e.area === area && e.project === project && load()), onLive("projects.changed", load), onLive("live.open", load)];
+    return () => ((live = false), offs.forEach((f) => f?.()));
+  }, [area, project]);
+  return st;
+}
+
+/** Alex's message to the coordinator; the first one makes the conversation. */
+export const askCoordinator = (area: string, project: string, text: string, files?: unknown[]) => post<{ session: string }>("/api/projects/coordinator/send", { area, project, text, ...(files?.length ? { files } : {}) });
+export const removeWaiting = (id: string) => post<{ ok: boolean }>("/api/projects/coordinator/remove", { id });
+
+export { isActiveCoordinator } from "./coordinator.ts";

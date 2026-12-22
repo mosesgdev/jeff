@@ -215,7 +215,8 @@ export class T3Harness implements Harness {
     const d = await this.post("/start", { folder: req.folder, title: req.title, prompt: req.context ? req.prompt + APP_NOTE + req.context : req.prompt, ...(req.worktree ? { worktree: req.worktree } : {}) });
     if (typeof d.id !== "string" || !d.id) throw new Error(`${this.host.label} hat keine Session-Id zurückgegeben`);
     this.known.add(d.id);
-    return { native: d.id };
+    // The model it really runs with (the agent falls back once when T3 does not offer the asked one, agent/model.ts).
+    return { native: d.id, ...(typeof d.model === "string" && d.model ? { model: d.model } : {}) };
   }
 
   /** /btw and /branch through T3's own fork (the agent dispatches `thread.fork`; `side` = a side chat, as T3's
