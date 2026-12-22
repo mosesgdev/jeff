@@ -9,7 +9,7 @@ import type { Event } from "nostr-tools/pure";
 import { forwardQuote, readForward, type ForwardSnapshot } from "./forward.ts";
 import { pinnedIds } from "./pins.ts";
 
-export type Channel = { id: string; name: string; dm: boolean; priv: boolean; members: string[] };
+export type Channel = { id: string; name: string; dm: boolean; priv: boolean; members: string[]; /** the topic (NIP-29 "about") */ about?: string };
 /** A forwarded copy (Buzz "buzz:forward"): who wrote the original, where and when, and its text. */
 export type Forwarded = { id: string; ch: string; author: string; name: string; at: number; text: string; workflow?: boolean };
 /** An attachment's imeta tag (NIP-92): its address and what the sender said about it (size in pixels, type, bytes). */
@@ -110,7 +110,8 @@ export class BuzzStore {
     const id = tag(ev, "d");
     if (!id) return;
     const old = this.channels.get(id);
-    this.channels.set(id, { id, name: tag(ev, "name") ?? "", dm: ev.tags.some((t) => t[0] === "hidden"), priv: ev.tags.some((t) => t[0] === "private"), members: old?.members ?? [] });
+    const about = tag(ev, "about")?.trim();
+    this.channels.set(id, { id, name: tag(ev, "name") ?? "", dm: ev.tags.some((t) => t[0] === "hidden"), priv: ev.tags.some((t) => t[0] === "private"), members: old?.members ?? [], ...(about ? { about } : {}) });
   }
 
   channelMembers(ev: Event) {

@@ -2143,3 +2143,63 @@
   font-size: 17px;
   line-height: 1;
 }
+
+/* Channel header (Buzz ChannelHeaderIdentity, ChannelMemberAvatars): the topic quiet after the name, one line;
+   on the right three overlapping 20px faces and the count, a pill like the other header controls. */
+.rd .bz-topic {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 48ch;
+  padding-left: 8px;
+  margin-left: 2px;
+  border-left: 1px solid var(--hair);
+  font-size: 13px;
+  color: var(--ink3);
+}
+.rd .bz-memw {
+  position: relative;
+  flex: none;
+}
+.rd .bz-mem {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 10px 0 4px;
+  border-radius: 999px;
+  font-size: 13px;
+  color: var(--ink2);
+}
+.rd .bz-mem:hover,
+.rd .bz-mem[aria-expanded="true"] {
+  background: var(--hover);
+}
+.rd .bz-mem .bz-stack > * + * {
+  margin-left: -6px;
+}
+.rd .bz-mem .bz-stack > * {
+  box-shadow: 0 0 0 2px var(--stage);
+  border-radius: 999px;
+}
+.rd .bz-mems {
+  width: 300px;
+}
+.rd .bz-mems ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.rd .bz-memr {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+  padding: 0 8px;
+  border-radius: 12px;
+  font-size: 14px;
+}
+.rd .bz-mems-n {
+  margin: 8px 8px 4px;
+  font-size: 12px;
+  color: var(--ink3);
+}

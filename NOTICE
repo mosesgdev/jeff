@@ -36,6 +36,8 @@ Ported (Dec 2026) so Jeff reads and writes the sidebar order exactly like Buzz, 
   - server/buzz/searchOps.ts: the search operators, verbatim from src/app/shell/parseSearchOperators.ts and
     prefixSearchable from src/shared/search-debounce.ts; web/src/ui/comms/BuzzSearch.tsx and BuzzFind.tsx follow
     SearchResults.tsx, SearchFilterGuide.tsx, features/search/snippet.ts and FindInPage.tsx.
+  - web/src/ui/comms/BuzzMembers.tsx and the channel topic follow src/bundled/channels/ChannelMemberAvatars.tsx
+    and ChannelHeaderIdentity.tsx.
   - web/src/lib/buzzEmoji.ts: emojiQuery verbatim from src/bundled/emoji/emoji-query.ts, the ranking from
     emoji-search.ts and the EMOTICONS table verbatim from src/features/messages/composer-emoticons.ts; the "#"
     channel link format from src/bundled/channels/ChannelCompletion.tsx.

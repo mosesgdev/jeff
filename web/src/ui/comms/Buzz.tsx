@@ -21,6 +21,7 @@ import { FindBar } from "./BuzzFind.tsx";
 import { LinkCards, copyWhole } from "./BuzzLinks.tsx";
 import { BuzzFace } from "./BuzzFace.tsx";
 import { BuzzSidebar } from "./BuzzSidebar.tsx";
+import { MemberFaces } from "./BuzzMembers.tsx";
 import { AskJeff, putDraft, type AskTarget } from "./BuzzJeff.tsx";
 import { CommsToast, Quiet, ago, byDay, dayLabel, hhmm, useSend, type SendSpec, type Sending } from "./shared.tsx";
 import { deFormat } from "../../lib/dates.ts";
@@ -347,7 +348,13 @@ function ChannelView({ ch, comm, jump, thread, onThread, send, sending, agent, a
       <header className="bz-rh">
         <h2 className="bz-title rd-tr">{title}</h2>
         {comm && <span className="bz-meta">{comm}</span>}
+        {ch.about && !ch.dm && (
+          <span className="bz-topic rd-tr" data-tip={ch.about}>
+            {ch.about}
+          </span>
+        )}
         <span className="rd-sp" />
+        {!ch.dm && <MemberFaces members={ch.members ?? []} people={people} me={meOf.get(ch.c) ?? null} />}
         {/* Buzz shows the pin button only when something is pinned or the list is open; no count. */}
         {(!!pins || pinsOpen) && (
           <span className="bz-pinsw">

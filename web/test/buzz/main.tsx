@@ -45,7 +45,7 @@ const unread: Record<string, number> = { "agent-meldungen": 5, agenten: 9, "kund
 const WAITS = new URLSearchParams(location.search).has("waits") ? ["entwicklung", "fehler", "feedback", "planung", "produkt", "recht", "support", "vertrieb", "wissen"] : [];
 for (const n of WAITS) unread[n] = 1;
 const chans = [
-  ...NAMES.map((n, i) => ({ id: `ch-${n}`, name: n, dm: false, priv: false, member: true, lastAt: NOW - i * 5000, area: null, unread: unread[n] ?? 0, needs: ["recht", "support", "wissen"].includes(n) && WAITS.includes(n) })),
+  ...NAMES.map((n, i) => ({ id: `ch-${n}`, name: n, dm: false, priv: false, member: true, lastAt: NOW - i * 5000, area: null, unread: unread[n] ?? 0, needs: ["recht", "support", "wissen"].includes(n) && WAITS.includes(n), ...(n === "allgemein" ? { about: "Alles, was alle angeht: Termine, Stände, Fragen in die Runde.", members: [ME, ...Object.keys(people).filter((k) => k !== ME)] } : {}) })),
   { id: hex(101), name: "Mara", dm: true, priv: true, member: true, lastAt: NOW - 600, area: null, unread: 2 },
   { id: hex(102), name: "Tomás", dm: true, priv: true, member: true, lastAt: NOW - 90000, area: null, unread: 0 },
   { id: hex(103), name: "Kira", dm: true, priv: true, member: true, lastAt: NOW - 400000, area: null, unread: 0 },

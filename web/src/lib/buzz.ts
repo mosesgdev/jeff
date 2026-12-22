@@ -22,7 +22,7 @@ export type BuzzMsg = {
   /** A forwarded copy (Buzz "buzz:forward"): the original's author, place and text; `text` above is the note. */
   forward?: { id: string; ch: string; author: string; name: string; at: number; text: string; picture?: string; chName?: string; chDm?: boolean; workflow?: boolean };
 };
-export type BuzzChannel = { id: string; name: string; dm: boolean; picture?: string; priv: boolean; member: boolean; lastAt: number; area: string | null; /** Someone else's messages not read yet (Buzz read state, all of Alex's clients). */ unread?: number; /** unread and waiting on Alex (a DM, a mention, a followed thread): Buzz's "needs you" */ needs?: boolean };
+export type BuzzChannel = { id: string; name: string; dm: boolean; picture?: string; priv: boolean; member: boolean; /** topic (NIP-29 "about") */ about?: string; /** member keys */ members?: string[]; lastAt: number; area: string | null; /** Someone else's messages not read yet (Buzz read state, all of Alex's clients). */ unread?: number; /** unread and waiting on Alex (a DM, a mention, a followed thread): Buzz's "needs you" */ needs?: boolean };
 export type BuzzThreadSummary = { root: BuzzMsg; replies: number; lastAt: number; lastBy: string; people: string[] };
 export type BuzzStatus = { keyMissing: boolean; communities: { id: string; label: string; online: boolean; loaded: boolean; /** the relay takes pins (NIP-CL, never refused) */ pins?: boolean; error: string | null; me: string; user: string | null; userName: string | null }[] };
 

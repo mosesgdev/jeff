@@ -376,6 +376,25 @@ test("a channel link in a message is a '#name' chip that opens the channel; an u
   await p.close();
 });
 
+test("channel header as Buzz: the topic after the name, member faces with the count open the list (people, then agents)", async () => {
+  const p = await open("");
+  await p.waitForSelector(".bz-msg");
+  assert.equal(await p.locator(".bz-topic").innerText(), "Alles, was alle angeht: Termine, Stände, Fragen in die Runde.");
+  const btn = p.locator(".bz-mem");
+  assert.equal(await btn.locator(".bz-stack > *").count(), 3);
+  const n = Number(await btn.locator(".rd-num").innerText());
+  assert.ok(n >= 4);
+  await btn.click();
+  const rows = p.locator(".bz-memr");
+  assert.equal(await rows.count(), n);
+  const tags = await rows.locator(".bz-meta").allInnerTexts();
+  assert.equal(tags[0], "Du", "Alex first among the people");
+  assert.equal(tags.at(-1), "Agent", "agents last");
+  await p.keyboard.press("Escape");
+  assert.equal(await p.locator(".bz-mems").count(), 0);
+  await p.close();
+});
+
 test("a community without pins shows no pin item and no pin button", async () => {
   const p = await open("nopins");
   await p.waitForSelector(".bz-msg");

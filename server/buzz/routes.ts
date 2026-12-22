@@ -94,7 +94,7 @@ export function buzzRoutes() {
         .filter((ch) => ch.members.includes(c.reader) || !ch.priv)
         .map((ch) => {
           const unread = c.user ? c.store.unreadIn(ch.id, c.user) : 0;
-          return { id: ch.id, name: ch.dm ? dmName(c, ch.members) || ch.name : ch.name, dm: ch.dm, picture: ch.dm ? dmPicture(c, ch.members) : undefined, priv: ch.priv, member: ch.members.includes(c.reader), unread, needs: unread > 0 && (ch.dm || waits.has(ch.id)), lastAt: c.store.newestAt(ch.id), area: config().areas.find((a) => a.buzz?.community === c.info.id && a.buzz.channel === ch.id)?.id ?? null };
+          return { id: ch.id, name: ch.dm ? dmName(c, ch.members) || ch.name : ch.name, dm: ch.dm, picture: ch.dm ? dmPicture(c, ch.members) : undefined, priv: ch.priv, member: ch.members.includes(c.reader), about: ch.about, members: ch.members, unread, needs: unread > 0 && (ch.dm || waits.has(ch.id)), lastAt: c.store.newestAt(ch.id), area: config().areas.find((a) => a.buzz?.community === c.info.id && a.buzz.channel === ch.id)?.id ?? null };
         })
         .sort((a, b) => b.lastAt - a.lastAt),
       };

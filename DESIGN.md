@@ -736,6 +736,9 @@ switch to Buzz Desktop. Jeff's colours and tokens, never Buzz's lime.
 - **Typing as in Buzz**: people who type here float as a small glass pill just above the composer (three 4px dots
   pulsing over 1.4 s, "Mara schreibt"); agents at work show at the end of the list ("Kira arbeitet", face, dots)
   and as a 26×15 dots badge in their sidebar row. No motion under reduced motion.
+- **Channel header as in Buzz**: after the title a hairline and the NIP-29 topic, quiet, one line, cut with an
+  ellipsis, the full text as tooltip. Before the pin: three faces (20px, overlapping) and the count in a pill; a click
+  opens the member list (people first, Alex tagged „Du“, agents last, tagged „Agent“). Managing members stays in Buzz.
 - **Search as in Buzz**: ⌘⇧K (Buzz: ⌘K, which in Jeff opens the Eingang) puts the cursor in the sidebar's search field ("Suchen (⌘⇧K)"). Empty and focused, it
   shows Buzz's filter guide (operator in mono, meaning quiet, a click inserts it). Typing replaces the cards with
   Kanäle, Personen and Nachrichten. A message hit is two lines: face 24, name 13/600, where and when quiet, the
