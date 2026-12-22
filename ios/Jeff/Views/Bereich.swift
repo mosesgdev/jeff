@@ -53,11 +53,11 @@ struct BereichView: View {
   /// Like the web: a session another one started sits under its parent, unless it waits for Alex; a side
   /// question (/btw) always sits there; a /branch copy is a session of its own.
   private func nested(_ s: Session) -> Bool {
-    guard let p = s.parent, s.branch != true, let parent = store.sessions.first(where: { $0.id == p }) else { return false }
+    guard let p = s.parent, s.branch != true, let parent = store.index[p] else { return false }
     return parent.archived != true && (s.side == true || s.state != .waiting)
   }
   private func kids(_ id: String) -> [Session] {
-    store.sessions.filter { $0.parent == id && $0.branch != true && $0.archived != true && ($0.side == true || $0.state != .waiting) }.sorted { HomeStatus.activeOf($0) > HomeStatus.activeOf($1) }
+    (store.index.children[id] ?? []).filter { $0.side == true || $0.state != .waiting }
   }
   /// Newest activity first, a parent counting its children (DESIGN.md "Sessionliste: Ordnung").
   private func lastOf(_ s: Session) -> Double { HomeStatus.lastActive(s, kids: kids(s.id)) }
@@ -107,7 +107,7 @@ struct BereichView: View {
     var count: Int { waiting + sessions.count }
   }
 
-  private func group(_ id: String?, name: String, updated: Double = 0, closed: Date? = nil) -> PGroup {
+  private func group(_ id: String?, name: String, updated: Double = 0, closed: Date? = nil, run: [Session], need: [Session]) -> PGroup {
     let ss = run.filter { projOf($0) == id }
     let waiting = need.filter { projOf($0) == id }.count
     // With sessions: their newest activity (a child's counts), never the folder's date; else the folder's date.
@@ -118,13 +118,15 @@ struct BereichView: View {
   /// Open projects with sessions by their newest activity ("Ohne Projekt" among them), then those without a session
   /// (most recently changed first); and the closed ones, most recently closed first.
   private var groups: (open: [PGroup], closed: [PGroup]) {
-    var open = projects.filter { $0.closed == nil }.map { group($0.id, name: $0.name, updated: $0.updated) }
-    let rest = group(nil, name: "Ohne Projekt")
+    // The lists once, not per project.
+    let run = run, need = need
+    var open = projects.filter { $0.closed == nil }.map { group($0.id, name: $0.name, updated: $0.updated, run: run, need: need) }
+    let rest = group(nil, name: "Ohne Projekt", run: run, need: need)
     if !rest.sessions.isEmpty || rest.waiting > 0 || open.isEmpty { open.append(rest) }
     open.sort { a, b in a.sessions.isEmpty != b.sessions.isEmpty ? !a.sessions.isEmpty : a.last > b.last }
     open = order.arrange("projects", open, hold: hold, id: \.key)
     let closed = projects.filter { $0.closed != nil }.sorted { ($0.closed ?? 0) > ($1.closed ?? 0) }
-      .map { group($0.id, name: $0.name, updated: $0.updated, closed: $0.closedDate) }
+      .map { group($0.id, name: $0.name, updated: $0.updated, closed: $0.closedDate, run: run, need: need) }
     return (open, closed)
   }
 
@@ -177,7 +179,8 @@ struct BereichView: View {
     if let filter { await store.loadDocs(areaId, filter) }
   }
 
-  private var list: some View {
+  private var list: some View { Perf.measure("bereich body", "\(store.sessions.count) sessions") { listBody } }
+  private var listBody: some View {
     ScrollView {
       LazyVStack(alignment: .leading, spacing: 0) {
         if let filter { projectHead(filter) } else if !embedded {
@@ -230,9 +233,13 @@ struct BereichView: View {
   // MARK: Dashboard (Alex, 19 Dec; as the web's Bereich-Dashboard, DESIGN.md "Bereich-Dashboard")
 
   /// What runs, by Home's rule (HomeStatus.rowKind: a running Unter-Session makes its parent "läuft").
-  private var running: [Session] { run.filter { HomeStatus.rowKind($0, in: store.sessions, now: store.clock) == .run } }
-  private var fertig: [Session] { newest(live.filter { s in !s.needsYou && !running.contains(where: { $0.id == s.id }) && (s.finished || s.state == .replied || s.state == .idle) }) }
-  private var dashLine: String {
+  private var running: [Session] { run.filter { store.index.rowKind($0, now: store.clock) == .run } }
+  private var fertig: [Session] { fertig(running: Set(running.map(\.id))) }
+  private func fertig(running: Set<String>) -> [Session] {
+    newest(live.filter { s in !s.needsYou && !running.contains(s.id) && (s.finished || s.state == .replied || s.state == .idle) })
+  }
+  private var dashLine: String { dashLine(fertig) }
+  private func dashLine(_ fertig: [Session]) -> String {
     let today = Calendar.current.startOfDay(for: Date()).timeIntervalSince1970 * 1000
     let d = fertig.filter { HomeStatus.activeOf($0) >= today }.count
     // The same counts as the Bereich's group on Home (child rows included, "as on the Mac"), then today's done ones.
@@ -243,6 +250,7 @@ struct BereichView: View {
 
   @ViewBuilder private var dashboard: some View {
     let rs = running
+    let runIds = Set(rs.map(\.id))
     if !rs.isEmpty {
       SectionTitle(text: "Läuft")
       // Each with its last step (the row's preview line), Unter-Sessions under it with line and badge.
@@ -251,14 +259,14 @@ struct BereichView: View {
         ForEach(kids(s.id).prefix(4)) { k in sessionLink(k, tag: false, indent: 1, kid: true) }
       }
     }
-    projectTiles
+    projectTiles(running: runIds)
     let ms = meetingRows.filter { $0.upcoming == true }
     if !ms.isEmpty {
       SectionTitle(text: "Meetings")
       ForEach(ms.prefix(5)) { m in meetingLink(m) }
     }
     let week = Date().timeIntervalSince1970 * 1000 - 7 * 86_400_000
-    let all = fertig
+    let all = fertig(running: runIds)
     let recent = all.filter { HomeStatus.activeOf($0) >= week }
     if !all.isEmpty {
       SectionTitle(text: "Zuletzt fertig")
@@ -275,12 +283,13 @@ struct BereichView: View {
 
   /// The projects as tiles: the same coloured icon as the web's side list, open sessions, last activity, next step.
   /// Projects without an open session are small grey chips at the end; closed ones after them.
-  @ViewBuilder private var projectTiles: some View {
+  @ViewBuilder private func projectTiles(running: Set<String>) -> some View {
+    let live = live
     let open = projects.filter { $0.closed == nil }.map { p -> (p: Project, open: Int, last: Double, next: (String, Color)?) in
       let ss = live.filter { $0.project == p.id }
       let n = ss.filter { HomeStatus.own($0) != .off }.count
       let last = ss.map(lastOf).max() ?? p.updated
-      let w = ss.first(where: \.needsYou), r = ss.first(where: { s in running.contains(where: { $0.id == s.id }) }), u = ss.first(where: { HomeStatus.own($0) == .neu })
+      let w = ss.first(where: \.needsYou), r = ss.first(where: { running.contains($0.id) }), u = ss.first(where: { HomeStatus.own($0) == .neu })
       let next: (String, Color)? = w.map { ("Wartet auf dich: \($0.title)", T.stNeed) } ?? r.map { ("Läuft: \($0.title)", T.stRun) } ?? u.map { ("Antwort lesen: \($0.title)", T.stDone) }
       return (p, n, last, next)
     }

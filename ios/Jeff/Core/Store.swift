@@ -5,7 +5,9 @@ import Observation
 @MainActor @Observable
 final class Store {
   var config: AppConfig?
-  var sessions: [Session] = []
+  var sessions: [Session] = [] { didSet { index = SessionIndex(sessions) } }
+  /// The sessions by id and by parent, rebuilt once per change: lists look up here, never search per row.
+  private(set) var index = SessionIndex()
   var mail: [MailThread] = []
   /// Mail that came in without anything to do (the Mac's "N weitere ohne Handlungsbedarf").
   var quiet = 0
@@ -67,6 +69,13 @@ final class Store {
 
   func start() {
     guard liveTask == nil else { return }
+    // The last list at once (Caches), until the server's comes: a cold start shows Home without waiting for the net.
+    Task {
+      guard let (c, l) = await ListCache.load(), !sessionsLoaded, sessions.isEmpty else { return }
+      if config == nil { config = c }
+      sessions = l.sessions
+      Perf.mark("sessions first (cache)")
+    }
     Task { await refresh() }
     Task { [weak self] in
       while !Task.isCancelled {
@@ -79,27 +88,51 @@ final class Store {
       // the app in the background) never comes as an event, and the list would keep the old states.
       for await e in Live.events(online: { ok in Task { @MainActor in
         self?.online = ok
-        if ok { await self?.refresh() }
+        // The stream's hello brings the session list itself (server/sessions: session.list), so this load skips it.
+        if ok { await self?.refresh(sessions: false) }
       } }) {
         await self?.handle(e)
       }
     }
   }
 
-  func refresh() async {
-    async let c = try? API.get("/api/config", as: AppConfig.self)
-    async let s = try? API.get("/api/sessions", as: SessionList.self)
+  @ObservationIgnored private var loading: Task<Void, Never>?
+  @ObservationIgnored private var loadingSince = 0.0
+
+  /// Everything again (launch, back in front, reconnect, pull to refresh). Triggers that come together (the launch,
+  /// the app turning active and the stream connecting, all within a second) share one load instead of three.
+  /// `sessions: false`: the stream just connected and its hello carries the list.
+  func refresh(sessions withSessions: Bool = true) async {
+    if let t = loading {
+      let fresh = Date().timeIntervalSince1970 - loadingSince < 2
+      await t.value
+      if fresh { return }
+    }
+    let t = Task { await load(sessions: withSessions) }
+    loading = t
+    loadingSince = Date().timeIntervalSince1970
+    await t.value
+    if loading == t { loading = nil }
+  }
+
+  private func load(sessions withSessions: Bool) async {
+    let t0 = Perf.on ? Date() : nil
+    Perf.mark("refresh start")
+    async let c = try? Self.configRaw()
+    async let s = withSessions ? try? Self.sessionList() : nil
     async let m = try? API.get("/api/mail/eingang", as: MailEingang.self)
-    async let k = try? API.get("/api/eingang/state", as: EingangState.self)
-    async let e = try? API.get("/api/eingang/state", as: EinState.self)
+    // One request for both views of the Eingang's marks.
+    async let k = try? Self.eingangState()
     async let b = try? API.get("/api/buzz/inbox", as: [BuzzInboxEntry].self)
     async let w = try? API.get("/api/wa/chats", as: WaState.self)
     async let r = try? API.get("/api/reminders", as: [Reminder].self)
     async let o = try? API.get("/api/ops/learned", as: OpsLearned.self)
     async let x = try? API.get("/api/wa/outbox", as: WaOutbox.self)
-    let (cc, ss, mm, kk, ee, bb, ww, rr, oo, xx) = await (c, s, m, k, e, b, w, r, o, x)
+    let (cc, ss, mm, ke, bb, ww, rr, oo, xx) = await (c, s, m, k, b, w, r, o, x)
+    let kk = ke?.0, ee = ke?.1
+    if let t0 { Perf.note("refresh fetched", ms: Date().timeIntervalSince(t0) * 1000) }
     if let cc { config = cc }
-    if let ss { sessions = ss.sessions; sessionsLoaded = true }
+    if let ss { if !sessionsLoaded { Perf.mark("sessions first (refresh)") }; setSessions(ss.sessions) }
     if let mm { mail = mm.items; quiet = mm.quiet ?? 0 }
     if let kk { marks = kk }
     if let ee { ein = ee.items }
@@ -113,6 +146,39 @@ final class Store {
     Task { await loadFaces() }
     Task { await reloadBereiche() }
     error = cc == nil ? "Jeff ist gerade nicht erreichbar." : nil
+    if let t0 { Perf.note("refresh done", ms: Date().timeIntervalSince(t0) * 1000) }
+  }
+
+  /// A whole list from the server (a load or the stream's hello). An unchanged list is not set again (no new render).
+  private func setSessions(_ l: [Session]) {
+    if l != sessions { sessions = l }
+    sessionsLoaded = true
+  }
+
+  /// The session list, decoded off the main actor, without the long answers of finished sessions (`?lite=1`: the
+  /// phone shows an answer only while it waits for Alex; a session that changes comes whole on the stream). The
+  /// bytes go to the cache for the next cold start.
+  nonisolated private static func sessionList() async throws -> SessionList {
+    let data = try await API.raw(URLRequest(url: API.url("/api/sessions?lite=1")))
+    let l = try Perf.measure("decode /api/sessions", "\(data.count)B") { try JSONDecoder().decode(SessionList.self, from: data) }
+    ListCache.save(sessions: data)
+    return l
+  }
+  nonisolated private static func configRaw() async throws -> AppConfig {
+    let data = try await API.raw(URLRequest(url: API.url("/api/config")))
+    let c = try JSONDecoder().decode(AppConfig.self, from: data)
+    ListCache.save(config: data)
+    return c
+  }
+  nonisolated private static func eingangState() async throws -> (EingangState, EinState) {
+    let data = try await API.raw(URLRequest(url: API.url("/api/eingang/state")))
+    return try Perf.measure("decode /api/eingang/state", "\(data.count)B") {
+      (try JSONDecoder().decode(EingangState.self, from: data), try JSONDecoder().decode(EinState.self, from: data))
+    }
+  }
+  /// A live event's payload, decoded off the main actor (a session list is ~0.3 MB).
+  nonisolated private static func decode<T: Decodable & Sendable>(_ t: T.Type, _ data: Data) async -> T? {
+    try? JSONDecoder().decode(t, from: data)
   }
 
   // MARK: Projekte, Meetings, Dokumente (server/projects, server/meetings)
@@ -190,12 +256,25 @@ final class Store {
   }
 
   private func handle(_ e: LiveEvent) async {
-    struct One: Decodable { let session: Session }
-    struct Many: Decodable { let sessions: [Session] }
+    await Perf.measure("live \(e.type)", "\(e.data.count)B") { await handleNow(e) }
+  }
+
+  private struct One: Decodable, Sendable { let session: Session }
+
+  private func handleNow(_ e: LiveEvent) async {
     struct Gone: Decodable { let id: String }
     switch e.type {
-    case "session.list": if let v = try? JSONDecoder().decode(Many.self, from: e.data) { sessions = v.sessions }
-    case "session.changed": if let v = try? JSONDecoder().decode(One.self, from: e.data) { upsert(v.session) }
+    case "session.list":
+      if let v = await Self.decode(SessionList.self, e.data) {
+        if !sessionsLoaded { Perf.mark("sessions first (live)") }
+        setSessions(v.sessions)
+        ListCache.save(sessions: e.data)
+      }
+    case "session.changed":
+      if let v = await Self.decode(One.self, e.data) {
+        if Perf.on { Perf.mark(index[v.session.id] == v.session ? "session.changed same" : "session.changed differs") }
+        upsert(v.session)
+      }
     case "session.removed": if let v = try? JSONDecoder().decode(Gone.self, from: e.data) { sessions.removeAll { $0.id == v.id } }
     case "mail.changed":
       if let m = try? await API.get("/api/mail/eingang", as: MailEingang.self) { mail = m.items; quiet = m.quiet ?? 0 }
@@ -522,8 +601,17 @@ final class Store {
   }
 
   func upsert(_ s: Session) {
-    sessions.removeAll { $0.id == s.id }
-    sessions.insert(s, at: 0)
+    if let l = Self.upserted(sessions, s) { sessions = l }
+  }
+
+  /// The list with `s` in front (the newest change first, as the server sorts), or nil when the list already holds
+  /// exactly this session: the stream repeats a session that did not change, and every set renders every list.
+  nonisolated static func upserted(_ list: [Session], _ s: Session) -> [Session]? {
+    if let old = list.first(where: { $0.id == s.id }), old == s { return nil }
+    var l = list
+    l.removeAll { $0.id == s.id }
+    l.insert(s, at: 0)
+    return l
   }
 
   /// Stops a background worker (the "Server läuft" badge): the web's route; the list follows on the live stream.

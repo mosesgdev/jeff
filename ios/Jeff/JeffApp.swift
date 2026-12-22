@@ -17,6 +17,7 @@ struct JeffApp: App {
         .environment(live)
         .tint(T.ink)
         .onAppear {
+          Perf.mark("app appear"); HitchMeter.shared.start()
           Device.installCookie(); store.start(); Task { await chat.reload() }
           island.attach(live)
           #if DEBUG
@@ -32,7 +33,8 @@ struct JeffApp: App {
         }
         // The app badge is the Eingang's count (the Mac's rail and Dock show the same number); reconnects reload
         // the lists, and the count follows.
-        .onChange(of: store.count) { _, n in Push.badge(n); Push.presence(need: n) }
+        // Not from the cached list a cold start shows first (Core/ListCache.swift): only the server's counts go out.
+        .onChange(of: store.count) { _, n in if store.sessionsLoaded { Push.badge(n); Push.presence(need: n) } }
         // The watch's complication: its hat follows whether something waits (only changes go out).
         .onChange(of: store.watchNeed, initial: false) { _, n in if store.sessionsLoaded { WatchBridge.shared.face(need: n) } }
         .onChange(of: store.online) { _, on in if on { Push.badge(store.count); Push.presence(need: store.count); Task { await Push.tidy() } } }
@@ -83,6 +85,7 @@ struct RootView: View {
 
   private func tab<V: View>(_ i: Int, @ViewBuilder _ v: () -> V) -> some View {
     v()
+      .environment(\.tabShown, nav.tab == i)
       .opacity(nav.tab == i ? 1 : 0)
       .allowsHitTesting(nav.tab == i)
       .accessibilityHidden(nav.tab != i)

@@ -19,6 +19,8 @@ targets:
       # Markdown blocks and the design tokens. iOS builds them from the same files (ios/project.yml).
       - path: ../ios/Jeff/Core/API.swift
         group: Shared
+      - path: ../ios/Jeff/Core/Perf.swift
+        group: Shared
       - path: ../ios/Jeff/Core/Models.swift
         group: Shared
       - path: ../ios/Jeff/Core/HomeStatus.swift

@@ -144,6 +144,11 @@ struct Spinner: View {
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   var body: some View {
     HStack(spacing: 6) {
+      #if canImport(UIKit)
+      // Turned by Core Animation (the render server), not by redrawing SwiftUI 30 times a second per ring: a dozen
+      // running rows kept the main thread busy while nothing else happened (docs/ios-tempo.md).
+      SpinRing(size: size, color: color, still: reduceMotion).frame(width: size, height: size)
+      #else
       TimelineView(.animation(minimumInterval: 1.0 / 30)) { ctx in
         let t = ctx.date.timeIntervalSinceReferenceDate
         let k = size / 10
@@ -156,12 +161,77 @@ struct Spinner: View {
           .opacity(reduceMotion ? 0.675 + 0.325 * cos(2 * .pi * t / 1.6) : 1)
       }
       .frame(width: size, height: size)
+      #endif
       if let label { Text(label).font(T.meta).foregroundStyle(T.ink2).lineLimit(1) }
     }
     .accessibilityElement(children: .ignore)
     .accessibilityLabel(label ?? "arbeitet")
   }
 }
+
+#if canImport(UIKit)
+/// The Spinner's ring as a layer: the same dashes (8 round the ring, butt caps, inset a tenth), one turn in 1.1 s;
+/// with Reduce Motion it stands and breathes (1.6 s). Both run as Core Animation, off the main thread.
+private struct SpinRing: UIViewRepresentable {
+  let size: CGFloat
+  let color: Color
+  let still: Bool
+  func makeUIView(context: Context) -> RingView { RingView() }
+  func updateUIView(_ v: RingView, context: Context) { v.set(size: size, color: UIColor(color), still: still) }
+
+  final class RingView: UIView {
+    private let ring = CAShapeLayer()
+    private var color = UIColor.label
+    private var look: (size: CGFloat, still: Bool)?
+
+    override init(frame: CGRect) {
+      super.init(frame: frame)
+      isUserInteractionEnabled = false
+      ring.fillColor = nil
+      ring.lineCap = .butt
+      layer.addSublayer(ring)
+      registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (v: RingView, _: UITraitCollection) in v.paint() }
+    }
+    required init?(coder: NSCoder) { fatalError() }
+
+    func set(size: CGFloat, color: UIColor, still: Bool) {
+      self.color = color
+      paint()
+      if let l = look, l.size == size, l.still == still { return }
+      look = (size, still)
+      let k = size / 10
+      ring.frame = CGRect(x: 0, y: 0, width: size, height: size)
+      ring.path = UIBezierPath(ovalIn: ring.bounds.insetBy(dx: k, dy: k)).cgPath
+      ring.lineWidth = 1.6 * k
+      ring.lineDashPattern = [NSNumber(value: Double(1.7 * k)), NSNumber(value: Double(1.44 * k))]
+      animate()
+    }
+    private func paint() { ring.strokeColor = color.resolvedColor(with: traitCollection).cgColor }
+
+    private func animate() {
+      ring.removeAllAnimations()
+      guard let look else { return }
+      if look.still {
+        let a = CABasicAnimation(keyPath: "opacity")
+        a.fromValue = 1; a.toValue = 0.35; a.duration = 0.8; a.autoreverses = true
+        a.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+        a.repeatCount = .infinity; a.isRemovedOnCompletion = false
+        ring.add(a, forKey: "breathe")
+      } else {
+        let a = CABasicAnimation(keyPath: "transform.rotation.z")
+        a.fromValue = 0; a.toValue = 2 * Double.pi; a.duration = 1.1
+        a.repeatCount = .infinity; a.isRemovedOnCompletion = false
+        ring.add(a, forKey: "turn")
+      }
+    }
+    // Back on screen (scrolled in, the app in front again): the system may have dropped the animation.
+    override func didMoveToWindow() {
+      super.didMoveToWindow()
+      if window != nil, ring.animationKeys() == nil { animate() }
+    }
+  }
+}
+#endif
 
 /// A session's state as icon + word at the end of its row, like T3's "Done": readable at a glance instead
 /// of a dot. Colour carries the state (DESIGN.md "Farbe nur für Status und Bereichspunkt"): läuft blue, fertig

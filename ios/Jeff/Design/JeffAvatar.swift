@@ -10,6 +10,11 @@ import WebKit
 
 enum JeffMode: String { case idle, work, need, done }
 
+extension EnvironmentValues {
+  /// False on a tab that is not shown (RootView keeps all four alive under the shown one): figures there stop.
+  @Entry var tabShown = true
+}
+
 struct JeffAvatar: View {
   var size: CGFloat
   var mode: JeffMode = .idle
@@ -52,6 +57,7 @@ private struct JeffFigure: UIViewRepresentable {
   var mode: JeffMode
   @Binding var drawn: Bool
   @Environment(\.colorScheme) private var scheme
+  @Environment(\.tabShown) private var shown
 
   /// One configuration for every figure: one web content process, no data store on disk.
   @MainActor static let config: WKWebViewConfiguration = {
@@ -79,6 +85,7 @@ private struct JeffFigure: UIViewRepresentable {
   func updateUIView(_ v: WKWebView, context: Context) {
     let c = context.coordinator
     c.onDrawn = { ok in if drawn != ok { drawn = ok } }
+    if c.hidden != !shown { c.hidden = !shown; c.applyHidden(v) }
     let next = Look(mode: mode.rawValue, dark: scheme == .dark, size: Int(size.rounded()))
     // SwiftUI updates often (a list scrolling); only a real change reaches the page.
     guard next != c.state else { return }
@@ -99,6 +106,7 @@ private struct JeffFigure: UIViewRepresentable {
 
   @MainActor final class Coordinator: NSObject, WKNavigationDelegate {
     var state: Look?
+    var hidden = false
     var loaded = false
     var onDrawn: (Bool) -> Void = { _ in }
 
@@ -109,9 +117,15 @@ private struct JeffFigure: UIViewRepresentable {
       }
     }
 
+    func applyHidden(_ v: WKWebView) {
+      guard loaded else { return }
+      v.evaluateJavaScript("jeffHidden(\(hidden))")
+    }
+
     func webView(_ v: WKWebView, didFinish _: WKNavigation!) {
       guard v.url?.lastPathComponent == "avatar.html" else { return }
       loaded = true
+      if hidden { applyHidden(v) }
       apply(v)
     }
 

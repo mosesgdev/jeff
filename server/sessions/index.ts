@@ -6,6 +6,7 @@
 // never mirrors Alex's messages there. A session started from a Buzz thread keeps that thread as its
 // source: replies there still reach the session as input, but nothing goes back out. Sharing something
 // with the team is always Alex's own act, one message at a time, from the Buzz composer.
+import { liteSessions, wantsLite } from "./lite.ts";
 import { choicesIn } from "../../web/src/lib/choices.ts";
 import * as nip19 from "nostr-tools/nip19";
 import { config } from "../core/config.ts";
@@ -885,7 +886,7 @@ export function sessionRoutes() {
     }, 500).unref?.();
     return { ok: true };
   });
-  route("GET", "/api/sessions", () => ({ sessions: sessionList(), harnesses: [...harnesses.values()].map((h) => ({ id: h.id, online: h.online() })) }));
+  route("GET", "/api/sessions", (req) => ({ sessions: wantsLite(req.query) ? liteSessions(sessionList()) : sessionList(), harnesses: [...harnesses.values()].map((h) => ({ id: h.id, online: h.online() })) }));
 
   route("POST", "/api/sessions/start", async (req) => {
     const b = await req.body();
@@ -1122,4 +1123,4 @@ export function sessionRoutes() {
   });
 }
 
-onHello(() => ({ t: "session.list", sessions: sessionList() }));
+onHello((q) => ({ t: "session.list", sessions: wantsLite(q) ? liteSessions(sessionList()) : sessionList() }));
