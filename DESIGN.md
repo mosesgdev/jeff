@@ -284,15 +284,19 @@ Vollbild → pane, one step per press; in the terminal Esc stays the shell's. Ke
 both together leave only the browser in the window. In the Mac app the menu item also fires while a browser tab has the
 focus. Not on the iPhone: it has no browser pane.
 
-**Bereich-Dashboard (Alex, 19 Dec).** The side list navigates; a Bereich's page shows its state at a glance and never
-repeats the tree. Head: logo and name as in the list, one line "2 brauchen dich · 1 läuft · 3 heute fertig" (else
-"Alles ruhig"). Then, each only when it has something: **Braucht dich** (answerable cards: Freigeben, Antworten, choices),
-**Läuft** (each running session with its last step in two lines, Unter-Sessions under it with line and badge),
-**Projekte** as tiles (the project's app icon, "N offen · time", the next step: wartet / läuft / Antwort lesen; projects
-without an open session as small grey chips at the end, closed ones after them; "+" on hover), **Zuletzt fertig** (seven
-days, compact, the rest behind "N weitere fertig"). The side column holds only the Bereich's Eingang, coming Termine and
-Meetings and Notizen; an empty card is left out, never "Noch keine …". The composer stays at the bottom. Same on the
-iPhone's Bereich page (tiles in a grid, chips in a row).
+**Bereichsansicht (Alex, 22 Dec; replaces "Bereich-Dashboard" of 19 Dec).** The side list navigates; a Bereich's page
+shows every session of the Bereich **exactly once** (`lib/bereichModel.ts`, tested). Head: logo and name, one line
+"1 braucht dich · 3 laufen · 1 neu" that is the sum of the rows below it (else "Alles ruhig"). Then, each only when it has
+something: **Braucht dich** (answerable cards: Freigeben, Antworten, choices), **Projekte** (a project with open work is one
+row: its app icon 22px, name 14/600, one line of its Ziel from context.md in `--ink2`, its state on the right "1 wartet · 1
+läuft · 1 neue Antwort"; under it, on the name's edge, its running and newly answered sessions with glyph, `T3` badge,
+title, their last line quiet, time, running Unter-Sessions on the tree line, finished ones only as "+N"; a waiting session
+stands only under Braucht dich and counts in its project as "1 wartet"; projects divided by a 1px `--line`), then one folded
+line "N weitere Projekte ohne offene Arbeit" and "Abgeschlossen (N)", "+" on hover (always visible while the Bereich has no
+project, with "Projekt anlegen"), then **Ohne Projekt** (the same rows). Right-click on a project row is its menu. The
+right column starts with **Zuletzt fertig** (five, then "Alle N fertigen") and **Gemerkt im Bereich** (facts without
+`project:`, five, then "Alle N anzeigen"), then Eingang, Termine, Meetings, Dokumente and Notizen; an empty card is left
+out, never "Noch keine …". The composer stays at the bottom. Same order on the iPhone's Bereich page.
 
 **Ein Wort für fertig (Alex, 19 Dec): „Fertig“.** An answered and a closed session both show "Fertig" with the same check;
 "Erledigt" is only the name of the action that closes a session. The UX-Rundgang fails on "Erledigt" as a status.

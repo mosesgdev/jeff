@@ -197,9 +197,10 @@ Jeff reads it, never a per-Bereich Hermes memory. A Bereich's folder is `areas[]
 
 **Projekte, Meetings, Dokumente (Alex, 8/9 Dec).** A Bereich holds projects: folders with a context.md in its vault
 folder (`projekte/<bereich>/<projekt>/`), made with "+" through the /ops write path; Jeff keeps no list of its own. A
-session carries an optional project (chosen at start, changed in its menu). The Bereich's middle lists the projects,
-each folding open to its sessions, with a blue dot when something in it waits for Alex; a click on a
-project narrows the whole Bereich (list and side column) to it.
+session carries an optional project (chosen at start, changed in its menu). The Bereich's middle shows every session once
+(Alex, 22 Dec): what waits for Alex under "Braucht dich", then each project with open work with one line of its Ziel, its
+state and its running and newly answered sessions, the projects without open work folded into one line, then "Ohne
+Projekt"; "Zuletzt fertig" and "Gemerkt im Bereich" are in the right column. A click on a project opens its own view.
 **Projektliste im Bereich = nur Sessions; Meetings leben in der rechten Spalte und in der Meeting-Ansicht (Alex,
 14 Dec).** No meeting rows, no "N weitere Meetings", and a group's count, blue dot, auto-open and "zuletzt aktiv"
 order go by its sessions only; "Ohne Projekt" shows when sessions have no project (or the Bereich has none yet).

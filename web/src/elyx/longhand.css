@@ -777,11 +777,18 @@ body.shell-mac .rd .rd-pane-h label {
   line-height: 16px;
   font-family: var(--f-ui);
 }
-.rd .bd-tile-n {
+.rd .bd-pn {
   font-weight: 600;
   font-size: 14px;
   line-height: 18px;
   font-family: var(--f-ui);
+}
+.rd .bd-link {
+  font-style: inherit;
+  font-weight: inherit;
+  font-size: inherit;
+  line-height: inherit;
+  font-family: inherit;
 }
 .rd .rd-ses-hi > .rd-btn:not(.rd-back),
 .rd .rd-ses-hi > button:not(.rd-back) {

@@ -10,7 +10,11 @@ import { useEffect, useState, type ReactNode } from "react";
 import { Markdown } from "../../lib/sd.ts";
 import { nextRun, readNote, useAreaContext, when, whenParts, type NoteText, type StoredAgent } from "../../lib/context.ts";
 import { dayLabel, hm, names, startMs, titleOf, useMeetings, whenOf } from "../../lib/meetings.ts";
-import { fileUrl, useDocuments } from "../../lib/projects.ts";
+import { fileUrl, useDocuments, useFacts, useProjectPage, useProjects, type Fact } from "../../lib/projects.ts";
+import { kindOf } from "../../lib/homeStatus.ts";
+import { activeOf } from "../../lib/sessionOrder.ts";
+import { Glyph } from "./SessionTree.tsx";
+import { since } from "./Bereich.tsx";
 import { actWhere, readActivity, useActivity, type ActDetail, type ActHit } from "../../lib/activity.ts";
 import type { LiveAgent } from "../../lib/hermes.ts";
 import type { T3Item, T3Summary, T3Work } from "../../lib/t3.ts";
@@ -18,7 +22,7 @@ import type { Session } from "../../lib/sessions.ts";
 import type { Item } from "../eingang/model.ts";
 import { info } from "../eingang/store.ts";
 import { cx, Dot, Icon, JeffAvatar, Logo, Spinner, type IconName, type JeffMode } from "../ui.tsx";
-import { AskField, type CtxItem } from "../ContextMenu.tsx";
+import { AskField, useContextMenu, type CtxItem } from "../ContextMenu.tsx";
 
 const hhmm = (ms: number) => deFormat(ms, { hour: "2-digit", minute: "2-digit" });
 const dur = (s: number) => (s < 60 ? `${Math.round(s)} s` : s < 3600 ? `${Math.round(s / 60)} min` : `${(s / 3600).toFixed(1).replace(".", ",")} h`);
@@ -203,12 +207,18 @@ function ActivityCard({ area, onOpen }: { area: string; onOpen: (key: string) =>
 /** `moreOpen`: start with "Mehr" (Jeff's own column) open or folded; unset = as last time on this device.
  *  `eingangOpen`: start with the Eingang card open or folded; unset = open for one to three items when they are there
  *  at the first render (in the app they come a moment later, so it starts folded). For Elyx. */
-export function KontextSide({ area, areaName, project, need, onItem, onEingang, onMeeting, onDoc, moreOpen, eingangOpen, lean }: { area: string; areaName: string; project?: string | null; need: Item[]; onItem: (it: Item) => void; onEingang: () => void; onMeeting?: (id: string) => void; onDoc?: (path: string) => void; moreOpen?: boolean; eingangOpen?: boolean; /** The Bereich dashboard's column: only what belongs to the Bereich, empty cards left out. */ lean?: boolean }) {
+export function KontextSide({ area, areaName, project, need, onItem, onEingang, onMeeting, onDoc, moreOpen, eingangOpen, lean, fertig, onSession, menuOf }: { area: string; areaName: string; project?: string | null; need: Item[]; onItem: (it: Item) => void; onEingang: () => void; onMeeting?: (id: string) => void; onDoc?: (path: string) => void; moreOpen?: boolean; eingangOpen?: boolean; /** The Bereich page's column: only what belongs to the Bereich, empty cards left out. */ lean?: boolean; /** The Bereich's finished sessions, newest first ("Zuletzt fertig", lib/bereichModel.ts). */ fertig?: Session[]; onSession?: (id: string) => void; menuOf?: (s: Session) => CtxItem[] }) {
   const c = useAreaContext(area, project);
   const ml = useMeetings(area);
   const docs = useDocuments(area, project ?? null);
+  const facts = useFacts(lean ? area : "");
+  const page = useProjectPage(lean ? area : "", project ?? null);
+  const pname = useProjects(lean && project ? area : "")?.projects.find((p) => p.id === project)?.name ?? project ?? "";
+  const ctx = useContextMenu();
   const [allM, setAllM] = useState(false);
   const [allD, setAllD] = useState(false);
+  const [allF, setAllF] = useState(false);
+  const [allG, setAllG] = useState(false);
   // Meetings of the Bereich (or the project): the coming ones first, then the newest; "Alle" opens the rest.
   // This card (and the meeting view) is where meetings live: the Bereich's project list shows only sessions.
   // A series is one row, its next (else newest) meeting; the meeting view lists the rest of the series.
@@ -233,8 +243,11 @@ export function KontextSide({ area, areaName, project, need, onItem, onEingang, 
     );
   if (lean) {
     const upcoming = mlist.filter((m) => m.upcoming);
+    // Gemerkt: in a project its facts (front matter `project:`), in the Bereich the facts without one.
+    const mine = (facts ?? []).filter((f) => (project ? f.project?.toLowerCase() === project.toLowerCase() : !f.project));
+    const done = fertig ?? [];
     // Nothing to show once everything has loaded: no empty full-height card beside the sheet (space audit, 20 Dec).
-    if (c && ml && !need.length && !c.meetings?.length && !upcoming.length && !c.notes?.length) return null;
+    if (c && ml && facts && !project && !need.length && !c.meetings?.length && !upcoming.length && !c.notes?.length && !mine.length && !done.length && !docs?.length) return null;
     const row = (it: Item) => (
       <button key={it.id} type="button" className="rd-sc-row" onClick={() => onItem(it)}>
         <span className="rd-sc-ico">
@@ -243,8 +256,58 @@ export function KontextSide({ area, areaName, project, need, onItem, onEingang, 
         <span className="rd-tr rd-sp">{it.title}</span>
       </button>
     );
+    const factRow = (f: Fact) => (
+      <button key={f.path} type="button" className="rd-sc-row" onClick={() => setNote(f.path)} data-tip={f.hook ?? undefined}>
+        <span className="rd-tr rd-sp">{f.title}</span>
+        {f.date ? <span className="rd-mono rd-sc-t">{shortDate(f.date)}</span> : null}
+      </button>
+    );
     return (
       <aside className="rd-side ctx lean" aria-label={`Kontext ${areaName}`}>
+        {done.length > 0 && (
+          <SideCard
+            icon="check"
+            label="Zuletzt fertig"
+            list={allF ? done.slice(0, 60) : done.slice(0, 5)}
+            count={done.length}
+            folded={allF ? 60 : 5}
+            max={60}
+            foot={
+              done.length > 5 ? (
+                <button type="button" className="rd-sc-more" onClick={() => setAllF(!allF)} aria-expanded={allF}>
+                  {allF ? "Weniger" : `Alle ${done.length} fertigen`}
+                </button>
+              ) : null
+            }
+            render={(s) => (
+              <button key={s.id} type="button" className="rd-sc-row" onClick={() => onSession?.(s.id)} onContextMenu={menuOf ? (e) => ctx.show(e, menuOf(s)) : undefined} data-tip={s.title}>
+                <span className="rd-sc-ico">
+                  <Glyph kind={kindOf(s)} />
+                </span>
+                <span className="rd-tr rd-sp">{s.title}</span>
+                <span className="rd-mono rd-sc-t">{since(activeOf(s))}</span>
+              </button>
+            )}
+          />
+        )}
+        {mine.length > 0 && (
+          <SideCard
+            icon="brain"
+            label={project ? "Gemerkt" : "Gemerkt im Bereich"}
+            list={allG ? mine.slice(0, 60) : mine.slice(0, 5)}
+            count={mine.length}
+            folded={allG ? 60 : 5}
+            max={60}
+            foot={
+              mine.length > 5 ? (
+                <button type="button" className="rd-sc-more" onClick={() => setAllG(!allG)} aria-expanded={allG}>
+                  {allG ? "Weniger" : `Alle ${mine.length} anzeigen`}
+                </button>
+              ) : null
+            }
+            render={factRow}
+          />
+        )}
         {need.length > 0 && <SideCard icon="inbox" label="Eingang" list={need} open max={5} render={row} />}
         {!!c?.meetings?.length && (
           <SideCard
@@ -281,6 +344,32 @@ export function KontextSide({ area, areaName, project, need, onItem, onEingang, 
             )}
           />
         )}
+        {!!docs?.length && (
+          <SideCard
+            icon="files"
+            label="Dokumente"
+            list={allD ? docs.slice(0, 40) : docs.slice(0, 3)}
+            count={docs.length}
+            folded={allD ? 40 : 3}
+            max={40}
+            foot={
+              docs.length > 3 ? (
+                <button type="button" className="rd-sc-more" onClick={() => setAllD(!allD)}>
+                  {allD ? "Weniger" : "Alle Dokumente"}
+                </button>
+              ) : null
+            }
+            render={(d) => (
+              <button key={d.path} type="button" className="rd-sc-row" onClick={() => (onDoc ? onDoc(d.path) : window.open(fileUrl(d.path), "_blank", "noreferrer"))} data-tip={d.path}>
+                <span className="rd-sc-ico">
+                  <Icon name="doc" size={13} />
+                </span>
+                <span className="rd-tr rd-sp">{d.name}</span>
+                <span className="rd-mono rd-sc-t">{ago(d.updated)}</span>
+              </button>
+            )}
+          />
+        )}
         {!!c?.notes?.length && (
           <SideCard
             icon="doc"
@@ -296,6 +385,7 @@ export function KontextSide({ area, areaName, project, need, onItem, onEingang, 
             )}
           />
         )}
+        {ctx.node}
       </aside>
     );
   }

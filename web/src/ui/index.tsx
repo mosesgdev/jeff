@@ -59,6 +59,7 @@ import { ThreadSplit } from "./Split.tsx";
 import { useArrive } from "../lib/stableOrder.ts";
 import { ownKind } from "../lib/homeStatus.ts";
 import { KontextSide as KontextSideView } from "./views/Side.tsx";
+import { bereichModel } from "../lib/bereichModel.ts";
 import { quiet } from "./quiet.tsx";
 
 // The big parts render again only when their data changes (quiet.tsx), not on every Frame render.
@@ -613,6 +614,9 @@ function Frame({ ws }: { ws: JeffConfig }) {
           onDoc={(path) => setView(`${base}|doc:${encodeURIComponent(path)}` as View)}
           need={needItems.filter((x) => !a.id || x.area === a.id)}
           lean={!!a.id}
+          fertig={a.id && !projectFilter ? bereichModel(sessions, a.id, null).fertig : undefined}
+          onSession={(id) => setView(`${base}|${id}` as View)}
+          menuOf={(s) => sessionMenu(s, { areas: [jeffArea, ...areas], onOpen: () => setView(`${base}|${s.id}` as View) })}
           onItem={(it) => (setView("eingang"), openFocus(it.id))}
           onEingang={() => setView("eingang")}
         />

@@ -27,6 +27,7 @@ import { activeOf, btwTitle, byActivity, lastActive } from "../../lib/sessionOrd
 import { projectColor } from "../../lib/projectColor.ts";
 import { Glyph } from "./SessionTree.tsx";
 import { useHeldOrder, useHover } from "../../lib/stableOrder.ts";
+import { bereichModel, headLine, stateLine, type BereichModel, type BRow } from "../../lib/bereichModel.ts";
 
 export const harnessLabel = (s: Session) => hl(s.harness);
 export const isT3 = (s: Session | null | undefined) => !!s?.harness.startsWith("t3");
@@ -192,9 +193,9 @@ export function Bereich({ area, areas, sessions, agent, fromEingang, onSession, 
   const hereSub = countParts({ ...here, need: here.need + here.blocked, blocked: 0 }).map((p) => p.text).join(" · ");
   // A Bereich's own page is its dashboard (Alex, 19 Dec); the project view and Jeff's overview keep their lists.
   const asDash = !overview && !filter;
-  const dayStart = new Date().setHours(0, 0, 0, 0);
-  const doneToday = mine.filter((s) => (s.state === "replied" || s.state === "done") && !waits(s) && activeOf(s) >= dayStart).length;
-  const dashSub = [need.length && `${need.length} ${need.length === 1 ? "braucht" : "brauchen"} dich`, run.filter((s) => s.state === "running").length && `${run.filter((s) => s.state === "running").length} läuft`, doneToday && `${doneToday} heute fertig`].filter(Boolean).join(" · ") || "Alles ruhig";
+  // The Bereich's page (lib/bereichModel.ts): every session once; the head line is the sum of the rows below it.
+  const model = asDash ? bereichModel(sessions, area.id, pj ? projects : null) : null;
+  const dashSub = model ? headLine(model.counts) : "";
   const sub = overview ? homeSub : asDash ? dashSub : `${agent} · ${hereSub || "Hier läuft gerade nichts"}`;
   const scoped = meetings.filter((m) => !filter || m.project === filter).sort(meetingOrder);
   // Abschließen / Wieder öffnen: right away, no question; the toast says it (and how many sessions still run in
@@ -328,7 +329,7 @@ export function Bereich({ area, areas, sessions, agent, fromEingang, onSession, 
         </div>
       ) : asDash ? (
         <div ref={setWideEl} className="rd-bscroll bd">
-          <BereichDash area={area} agent={agent} sessions={sessions} mine={mine} need={need} projects={projects} kidsOf={kidsOf} lastOf={lastOf} needOf={needOf} onSession={onSession} onProject={onProject} onMenu={(e, s) => ctx.show(e, menu(s))} onAdd={pj?.vault ? () => setAdding("") : undefined}
+          <BereichDash agent={agent} model={model!} needOf={needOf} onSession={onSession} onProject={onProject} onMenu={(e, s) => ctx.show(e, menu(s))} onProjectMenu={(e, p) => ("currentTarget" in e ? ctx.show(e, projectMenu(p)) : ctx.showAt(e, projectMenu(p)))} adding={adding !== null} hasProjects={projects.length > 0} onAdd={pj?.vault ? () => setAdding("") : undefined}
             addForm={adding !== null && (
               <form className="rd-pg-add" onSubmit={(e) => (e.preventDefault(), addProject(adding))}>
                 <Field autoFocus value={adding} onChange={(e) => setAdding(e.target.value)} onKeyDown={(e) => e.key === "Escape" && (e.stopPropagation(), setAdding(null))} placeholder="Name des Projekts" aria-label="Name des Projekts" />
@@ -871,62 +872,73 @@ function Where({ s, area, project }: { s: Session; area?: AreaLook; project?: st
   );
 }
 
-// ---------------------------------------------------------------- Bereich-Dashboard (Alex, 19 Dec)
-// The side list navigates; the Bereich page shows the state at a glance: Braucht dich (answerable cards), Läuft (with
-// its last step, Unter-Sessions under it), the projects as tiles, Zuletzt fertig (7 days). The same marks as the
-// session tree: project app icons, status glyphs, runner badges. DESIGN.md "Bereich-Dashboard".
-const WEEK = 7 * 86_400_000;
-function BereichDash({ area, agent, sessions, mine, need, projects, kidsOf, lastOf, needOf, onSession, onProject, onMenu, onAdd, addForm }: { area: AreaLook; agent: string; sessions: Session[]; mine: Session[]; need: Session[]; projects: Project[]; kidsOf: (id: string) => Session[]; lastOf: (s: Session) => number; needOf: (s: Session) => NeedKind | undefined; onSession: (id: string) => void; onProject?: (id: string | null) => void; onMenu: (e: React.MouseEvent, s: Session) => void; onAdd?: () => void; addForm?: ReactNode }) {
-  const now = Date.now();
-  const [allDone, setAllDone] = useState(false);
-  const pname = (id: string | null | undefined) => (id ? (projects.find((p) => p.id === id)?.name ?? id) : null);
-  const pIcon = (id: string | null | undefined, size = 18) => (
-    <span className={cx("st-pi", !id && "none")} style={id ? ({ "--p": projectColor(id), width: size, height: size } as React.CSSProperties) : { width: size, height: size }} aria-hidden>
-      {id ? (pname(id) ?? "?").trim().charAt(0).toUpperCase() : "–"}
+// ---------------------------------------------------------------- Bereichsansicht (Alex, 22 Dec; before: Dashboard 19 Dec)
+// Every session once (lib/bereichModel.ts): Braucht dich (answerable cards), then the projects with open work (icon,
+// name, one line of their Ziel, their state; under it their running and newly answered sessions), the projects
+// without open work folded into one line, "Abgeschlossen (N)", then "Ohne Projekt". Zuletzt fertig and Gemerkt im
+// Bereich are in the right column (Side.tsx). DESIGN.md "Bereichsansicht".
+export function ProjectIcon({ id, name, size = 18, mute }: { id: string | null; name?: string | null; size?: number; mute?: boolean }) {
+  return (
+    <span className={cx("st-pi", !id && "none", mute && "mute")} style={id ? ({ "--p": projectColor(id), width: size, height: size } as React.CSSProperties) : { width: size, height: size }} aria-hidden>
+      {id ? (name ?? id ?? "?").trim().charAt(0).toUpperCase() : "–"}
     </span>
   );
-  const badge = (s: Session) => <span className={"st-run " + (isT3(s) ? "t3" : "hermes")}>{isT3(s) ? "T3" : "Hermes"}</span>;
-  const running = mine.filter((s) => !need.includes(s) && (s.state === "running" || kidsOf(s.id).some((k) => k.state === "running"))).sort((a, b) => lastOf(b) - lastOf(a));
-  const fertig = mine.filter((s) => !need.includes(s) && !running.includes(s) && (s.state === "replied" || s.state === "done" || s.state === "idle")).sort((a, b) => activeOf(b) - activeOf(a));
-  const recent = fertig.filter((s) => now - activeOf(s) < WEEK);
-  const older = fertig.length - recent.length;
-  // Projects: open sessions, last activity, next step. Empty ones small and grey at the end.
-  const tiles = projects
-    .filter((p) => !p.closed)
-    .map((p) => {
-      const ss = mine.filter((s) => s.project === p.id);
-      const open = ss.filter((s) => kindOf(s, kidsOf(s.id), now).k !== "off");
-      const last = Math.max(0, ...ss.map(lastOf));
-      const w = ss.find((s) => need.includes(s));
-      const r = ss.find((s) => running.includes(s));
-      const n = ss.filter((s) => kindOf(s, kidsOf(s.id), now).k === "neu").sort((a, b) => activeOf(b) - activeOf(a))[0];
-      const next = w ? { k: "need" as const, t: `Wartet auf dich: ${w.title}`, s: w } : r ? { k: "run" as const, t: `Läuft: ${r.title}`, s: r } : n ? { k: "neu" as const, t: `Antwort lesen: ${n.title}`, s: n } : null;
-      return { p, open: open.length, last, next };
-    })
-    .sort((a, b) => Number(!a.open) - Number(!b.open) || b.last - a.last);
-  const full = tiles.filter((t) => t.open);
-  const empty = tiles.filter((t) => !t.open);
-  const closed = projects.filter((p) => p.closed).sort((a, b) => b.closed! - a.closed!);
-  const kidRows = (s: Session) =>
-    kidsOf(s.id)
-      .filter((k) => !k.side || k.state === "running")
-      .slice(0, 4)
-      .map((k, i, all) => (
-        <button key={k.id} type="button" className={cx("bd-kid", i === all.length - 1 && "last")} onClick={() => onSession(k.id)} onContextMenu={(e) => onMenu(e, k)}>
+}
+
+const badge = (s: Session) => isT3(s) && <span className="st-run t3">T3</span>;
+
+/** One session row of the Bereich and project pages: glyph, runner badge, title, its last line, +N finished
+ *  children, time; its running and waiting children under it on the tree line. */
+export function WorkRow({ r, now, onSession, onMenu, note = true }: { r: BRow; now: number; onSession: (id: string) => void; onMenu: (e: React.MouseEvent, s: Session) => void; note?: boolean }) {
+  const s = r.s;
+  const line = note ? cleanPreview(s.preview) : "";
+  return (
+    <div className="bd-item">
+      <button type="button" data-id={s.id} className="bd-row" onClick={() => onSession(s.id)} onContextMenu={(e) => onMenu(e, s)} title={line ? `${s.title}\n${line}` : s.title}>
+        <Glyph kind={r.kind} />
+        {badge(s)}
+        {btwTitle(s).btw && <span className="rd-btw-tag">btw</span>}
+        <span className={cx("bd-t", r.kind.k === "neu" && "strong", line && "fit")}>{btwTitle(s).title}</span>
+        {line && <span className="bd-note">{line}</span>}
+        {r.more > 0 && <span className="bd-kids" aria-label={`${r.more} fertige Unter-Sessions`}>+{r.more}</span>}
+        <span className="bd-time" title={fullTime(activeOf(s))}>
+          {since(activeOf(s))}
+        </span>
+      </button>
+      {r.kids.map((k, i, all) => (
+        <button key={k.id} type="button" data-id={k.id} className={cx("bd-kid", i === all.length - 1 && "last")} onClick={() => onSession(k.id)} onContextMenu={(e) => onMenu(e, k)}>
           <span className="st-line" aria-hidden />
           <Glyph kind={ownKind(k, now)} />
-          {badge(k)}
+          <span className={"st-run " + (isT3(k) ? "t3" : "hermes")}>{isT3(k) ? "T3" : "Hermes"}</span>
           <span className="bd-t">{btwTitle(k).title}</span>
           <span className="bd-time">{since(activeOf(k))}</span>
         </button>
-      ));
+      ))}
+    </div>
+  );
+}
+
+function BereichDash({ agent, model, needOf, onSession, onProject, onMenu, onProjectMenu, onAdd, addForm, adding, hasProjects }: { agent: string; model: BereichModel; needOf: (s: Session) => NeedKind | undefined; onSession: (id: string) => void; onProject?: (id: string | null) => void; onMenu: (e: React.MouseEvent, s: Session) => void; onProjectMenu: (e: React.MouseEvent | HTMLElement, p: Project) => void; onAdd?: () => void; addForm?: ReactNode; adding: boolean; hasProjects: boolean }) {
+  const now = Date.now();
+  const [quietOpen, setQuietOpen] = useState(false);
+  const [closedOpen, setClosedOpen] = useState(false);
+  const pname = (id: string | null | undefined) => (id ? (model.open.find((g) => g.p.id === id)?.p.name ?? [...model.quiet, ...model.closed].find((p) => p.id === id)?.name ?? null) : null);
+  const ctxOf = (p: Project) => (e: React.MouseEvent) => (e.preventDefault(), onProjectMenu(e, p));
+  const quietRow = (p: Project, closed = false) => (
+    <button key={p.id} type="button" className={cx("bd-ph quiet", closed && "closed")} onClick={() => onProject?.(p.id)} onContextMenu={ctxOf(p)} data-tip={closed && p.closed ? `Abgeschlossen am ${dayOf(p.closed)}` : undefined}>
+      {closed ? <span className="bd-pi-c" aria-hidden><Icon name="check" size={12} /></span> : <ProjectIcon id={p.id} name={p.name} size={18} mute />}
+      <span className="bd-pn">{p.name}</span>
+      {p.goal && <span className="bd-pg">{p.goal}</span>}
+    </button>
+  );
+  const anyProjects = model.open.length + model.quiet.length + model.closed.length > 0;
   return (
     <div className="bd-wrap">
-      {need.length > 0 && (
+      {model.need.length > 0 && (
         <section className="bd-sec" aria-label="Braucht dich">
           <h2 className="bd-h">Braucht dich</h2>
           <div className="bd-cards">
-            {need.map((s) => (
+            {model.need.map(({ s }) => (
               <div key={s.id} className="bd-card w">
                 <NeedRow s={s} need={needOf(s)} agent={agent} project={pname(s.project)} onOpen={() => onSession(s.id)} onMenu={(e) => onMenu(e, s)} />
               </div>
@@ -934,88 +946,64 @@ function BereichDash({ area, agent, sessions, mine, need, projects, kidsOf, last
           </div>
         </section>
       )}
-      {running.length > 0 && (
-        <section className="bd-sec" aria-label="Läuft">
-          <h2 className="bd-h">Läuft</h2>
-          <div className="bd-list">
-            {running.map((s) => (
-              <div key={s.id} className="bd-item">
-                <button type="button" className="bd-row" onClick={() => onSession(s.id)} onContextMenu={(e) => onMenu(e, s)}>
-                  <Glyph kind={kindOf(s, kidsOf(s.id), now)} />
-                  {s.project && pIcon(s.project, 16)}
-                  <span className="bd-t strong">{s.title}</span>
-                  <span className="bd-time">{since(activeOf(s))}</span>
-                </button>
-                {cleanPreview(s.preview) && <p className="bd-step">{cleanPreview(s.preview)}</p>}
-                {kidRows(s)}
-              </div>
-            ))}
-          </div>
-        </section>
-      )}
-      {(tiles.length > 0 || closed.length > 0 || onAdd) && (
+      {(anyProjects || onAdd) && (
         <section className="bd-sec" aria-label="Projekte">
           <div className="bd-hrow">
             <h2 className="bd-h">Projekte</h2>
-            {onAdd && <IconButton className="bd-add" icon="plus" size={13} label="Neues Projekt" onClick={onAdd} />}
+            {onAdd && <IconButton className={cx("bd-add", !hasProjects && "on")} icon="plus" size={13} label="Neues Projekt" onClick={onAdd} />}
           </div>
           {addForm}
-          <div className="bd-tiles">
-            {full.map(({ p, open, last, next }) => (
-              <button key={p.id} type="button" className="bd-tile" onClick={() => onProject?.(p.id)} style={{ "--p": projectColor(p.id) } as React.CSSProperties}>
-                <span className="bd-tile-h">
-                  {pIcon(p.id, 22)}
-                  <span className="bd-tile-n">{p.name}</span>
-                </span>
-                <span className="bd-tile-m">
-                  {open} offen · {since(last)}
-                </span>
-                {next && (
-                  <span className="bd-next">
-                    <Glyph kind={next.k === "need" ? { k: "need", need: "wartet" } : { k: next.k }} />
-                    <span>{next.t}</span>
-                  </span>
-                )}
-              </button>
-            ))}
-          </div>
-          {empty.length + closed.length > 0 && (
-            <div className="bd-empties">
-              {empty.map(({ p }) => (
-                <button key={p.id} type="button" className="bd-chip" onClick={() => onProject?.(p.id)}>
-                  {pIcon(p.id, 14)}
-                  <span>{p.name}</span>
-                </button>
-              ))}
-              {closed.map((p) => (
-                <button key={p.id} type="button" className="bd-chip closed" onClick={() => onProject?.(p.id)} data-tip={`Abgeschlossen am ${dayOf(p.closed!)}`}>
-                  <Icon name="check" size={12} />
-                  <span>{p.name}</span>
-                </button>
+          {model.open.length > 0 && (
+            <div className="bd-projs">
+              {model.open.map((g) => (
+                <div key={g.p.id} className="bd-proj" style={{ "--p": projectColor(g.p.id) } as React.CSSProperties}>
+                  <button type="button" className="bd-ph" onClick={() => onProject?.(g.p.id)} onContextMenu={ctxOf(g.p)} aria-label={`${g.p.name}: ${stateLine(g)}`}>
+                    <ProjectIcon id={g.p.id} name={g.p.name} size={22} />
+                    <span className="bd-pn">{g.p.name}</span>
+                    {g.p.goal ? <span className="bd-pg">{g.p.goal}</span> : <span className="bd-pg" />}
+                    {g.p.closed && <span className="bd-ptag">abgeschlossen</span>}
+                    <span className="bd-ps">{stateLine(g)}</span>
+                  </button>
+                  {g.rows.length > 0 && (
+                    <div className="bd-prows">
+                      {g.rows.map((r) => (
+                        <WorkRow key={r.s.id} r={r} now={now} onSession={onSession} onMenu={onMenu} />
+                      ))}
+                    </div>
+                  )}
+                </div>
               ))}
             </div>
           )}
+          {!anyProjects && !adding && <p className="bd-empty">Noch keine Projekte in diesem Bereich.{onAdd && <> <button type="button" className="bd-link" onClick={onAdd}>Projekt anlegen</button></>}</p>}
+          {model.quiet.length > 0 && (
+            <>
+              <button type="button" className="bd-more" onClick={() => setQuietOpen(!quietOpen)} aria-expanded={quietOpen}>
+                {model.open.length ? `${model.quiet.length} ${model.quiet.length === 1 ? "weiteres Projekt" : "weitere Projekte"} ohne offene Arbeit` : `${model.quiet.length} ${model.quiet.length === 1 ? "Projekt" : "Projekte"} ohne offene Arbeit`}
+                <Icon name={quietOpen ? "down" : "right"} size={11} />
+              </button>
+              {quietOpen && <div className="bd-quiet">{model.quiet.map((p) => quietRow(p))}</div>}
+            </>
+          )}
+          {model.closed.length > 0 && (
+            <>
+              <button type="button" className="bd-more" onClick={() => setClosedOpen(!closedOpen)} aria-expanded={closedOpen}>
+                Abgeschlossen ({model.closed.length})
+                <Icon name={closedOpen ? "down" : "right"} size={11} />
+              </button>
+              {closedOpen && <div className="bd-quiet">{model.closed.map((p) => quietRow(p, true))}</div>}
+            </>
+          )}
         </section>
       )}
-      {fertig.length > 0 && (
-        <section className="bd-sec" aria-label="Zuletzt fertig">
-          <h2 className="bd-h">Zuletzt fertig</h2>
-          <div className="bd-list compact">
-            {(allDone ? fertig : recent).slice(0, allDone ? 60 : 12).map((s) => (
-              <button key={s.id} type="button" className="bd-row" onClick={() => onSession(s.id)} onContextMenu={(e) => onMenu(e, s)}>
-                <Glyph kind={kindOf(s, kidsOf(s.id), now)} />
-                {s.project ? pIcon(s.project, 16) : <span className="bd-noicon" aria-hidden />}
-                <span className="bd-t">{s.title}</span>
-                {kidsOf(s.id).length > 0 && <span className="bd-kids">+{kidsOf(s.id).length}</span>}
-                <span className="bd-time">{since(activeOf(s))}</span>
-              </button>
+      {model.loose.length > 0 && (
+        <section className="bd-sec" aria-label="Ohne Projekt">
+          <h2 className="bd-h">{anyProjects ? "Ohne Projekt" : "Läuft"}</h2>
+          <div className="bd-list">
+            {model.loose.map((r) => (
+              <WorkRow key={r.s.id} r={r} now={now} onSession={onSession} onMenu={onMenu} />
             ))}
           </div>
-          {(older > 0 || recent.length > 12) && (
-            <button type="button" className="bd-more" onClick={() => setAllDone(!allDone)} aria-expanded={allDone}>
-              {allDone ? "Weniger" : `${fertig.length - Math.min(12, recent.length)} weitere fertig`}
-            </button>
-          )}
         </section>
       )}
     </div>
