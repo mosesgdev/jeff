@@ -66,9 +66,8 @@ In the Simulator the app reaches mini1 through the MacBook's tunnel (`http://127
   Screenshots: `docs/screenshots/ios-live-activity-*.png`.
 
 - Apple Watch (`JeffWatch/`, embedded in the iPhone app, watchOS 26+; complication `JeffWatchWidget/`): Braucht
-  dich, Entscheiden (Freigeben / Ablehnen with the approval's whole text, options, dictated answer) and Jeff fragen
-  (record → iPhone → `POST /api/voice/transcribe` → Jeff's chat session; the answer, read aloud on request; after
-  45 s the notice takes over). **The watch never talks to the server:** every request goes over WatchConnectivity to
+  dich, Entscheiden (Freigeben / Ablehnen with the approval's whole text, options, dictated answer) and Jeff fragen,
+  a GPT Live call (see below). **The watch never talks to the server:** every request goes over WatchConnectivity to
   the iPhone (`Shared/Watch/WatchLink.swift`, `Core/WatchBridge.swift`), which takes only a fixed list of typed
   requests and makes the matching `/api/*` call, also in the background or launched by the watch (device cookie
   first). No Tailscale, no device token and no WebSocket/WebRTC on the watch (TN3135). Sending is once only: a request
@@ -80,8 +79,27 @@ In the Simulator the app reaches mini1 through the MacBook's tunnel (`http://127
   keychain group `$(AppIdentifierPrefix)dev.mosesgdev.jeff.watch` (no App Group). Notices: the watch registers the
   same categories (JEFF_REPLY, JEFF_APPROVAL), so mirrored notices keep their actions; an action taken there runs on
   the iPhone. The watch never registers for push itself (no double notices). Figure frames:
-  `node scripts/jeff-watch-frames.ts`. Debug-only screenshot switch on the watch: `JeffWatchDemo <list0|list1|list3|away|approve|approve-bottom|approve-missing|question|waiting|ask-listen|ask-think|ask-answer|ask-later|ask-error|faces>`
+  `node scripts/jeff-watch-frames.ts`. Debug-only screenshot switch on the watch: `JeffWatchDemo <list0|list1|list3|away|approve|approve-bottom|approve-missing|question|waiting|call-connect|call-listen|call-think|call-speak|call-mute|call-half|call-error|call-ended|faces>`
   (made-up data, no iPhone needed). Unit tests: `JeffTests/WatchTests.swift`.
+- **The watch call** (`JeffWatch/Call/`, `Core/WatchCall.swift`, `Shared/Watch/CallWire.swift`, server
+  `server/voice/watch.ts`): no WebRTC on watchOS, so the sound goes watch ⇄ iPhone over WatchConnectivity and iPhone ⇄
+  server over one WebSocket (`/api/voice/watch`, device token, native clients only); the server holds the GPT-Live
+  session over OpenAI's WebSocket (16 kHz PCM, the key stays on mini1) with the iPhone's instructions, voice and model.
+  Binary frames, 100 ms of 16 kHz mono as IMA ADPCM (806 bytes; a pause is a 12-byte silence marker), byte for byte
+  the same in Swift and TypeScript (pinned test vectors on both sides). WatchConnectivity neither keeps order nor
+  limits its queue: each direction goes through a `CallPipe` (a reply as receipt, at most two messages on the way,
+  what comes meanwhile is bundled, sound older than ~1 s is dropped, control frames never wait) and the receivers put
+  frames back in order (`Reorder`). Mic and speaker through one AVAudioEngine with the system's voice processing
+  (echo cancellation; without it half duplex). Alex talking over Jeff stops the playback at once and drops what is
+  queued and on its way; GPT Live stops on its side. Delegations go to the iPhone, which asks Jeff's chat session
+  (`WatchActions.delegate`, the same session as the Jeff chat and GPT Live) and sends the answer back. Ending: Auflegen,
+  leaving the screen, the app in the background, an interruption (a phone call), the iPhone silent for 10 s or out of
+  reach; the iPhone hangs up when the watch is silent for 8 s; the server when the iPhone is silent for 10 s, after
+  15 minutes in any case, and when a new call starts. Each call's end line in mini1's server log
+  (`[watch-call …] ended …`) carries the link's counts from watch and iPhone (frames, messages, dropped, round trip).
+  The Simulator proves none of WatchConnectivity's speed: a Simulator pair carries about one message a second (round
+  trip ~3 s), so a call there is choppy. Debug runs can speak from files instead of the mic
+  (`-JeffWatchAutoplay call -JeffWatchInject a.pcm,!b.pcm`, 16 kHz s16le, `!` = over Jeff) and log the timings.
 
 Next: session transcripts (T3 events stream, Hermes history), T3 approvals, Buzz composer and mail replies
 (sent at once, no hold), pairing + Tailscale, push.

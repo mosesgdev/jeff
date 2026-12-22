@@ -7,7 +7,7 @@ settings:
   base:
     SWIFT_VERSION: "6.0"
     MARKETING_VERSION: "1.0"
-    CURRENT_PROJECT_VERSION: "72"
+    CURRENT_PROJECT_VERSION: "73"
 packages:
   WebRTC:
     url: https://github.com/stasel/WebRTC
@@ -112,7 +112,7 @@ targets:
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         WKApplication: true
         WKCompanionAppBundleIdentifier: dev.mosesgdev.jeff
-        NSMicrophoneUsageDescription: Damit du Jeff auf der Uhr eine Frage stellen kannst.
+        NSMicrophoneUsageDescription: Damit du auf der Uhr mit Jeff sprechen kannst.
         CFBundleURLTypes:
           - CFBundleURLName: dev.mosesgdev.jeff.watch
             CFBundleURLSchemes: [jeffwatch]

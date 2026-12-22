@@ -1,7 +1,8 @@
 // What the Apple Watch and the iPhone say to each other (WatchConnectivity). Compiled into the iPhone app, the
 // watch app and the tests. The watch never talks to Jeff's server: it asks the iPhone, and the iPhone takes only
 // these typed requests (no free paths) and makes the matching /api/* call (Core/WatchBridge.swift). Watch apps
-// may not use WebSockets or WebRTC (Apple TN3135) and have no Tailscale, so this is the only way in.
+// may not use WebSockets or WebRTC (Apple TN3135) and have no Tailscale, so this is the only way in. A voice call
+// ("Jeff fragen") has its own binary frames (CallWire.swift), relayed by the iPhone to one fixed server socket.
 import Foundation
 
 /// One session that waits for Alex, as the watch shows it (the iPhone's rule: HomeStatus "braucht dich").
@@ -50,18 +51,12 @@ enum WatchRequest: Codable, Equatable, Sendable {
   case decide(id: String, session: String, stamp: Double, allow: Bool)
   /// An answer (an option or dictated text) to a waiting session.
   case reply(id: String, session: String, stamp: Double, text: String)
-  /// A recording for "Jeff fragen", in parts (a message is small); the last part transcribes it.
-  case audio(id: String, part: Int, of: Int, data: Data)
-  /// Alex's words to Jeff (his chat session on the iPhone).
-  case ask(id: String, text: String)
-  /// Whether Jeff has answered in that session since `since` (ms).
-  case askStatus(session: String, since: Double)
   /// An action taken on a notice on the watch (the iPhone's categories JEFF_REPLY / JEFF_APPROVAL).
   case notice(id: String, session: String, action: String, text: String, via: String?)
 
   /// Changes something on the server: never sent again by itself after an unclear outcome.
   var writes: Bool {
-    switch self { case .snapshot, .askStatus, .audio: false; default: true }
+    switch self { case .snapshot: false; default: true }
   }
 }
 
@@ -69,15 +64,6 @@ enum WatchReply: Codable, Equatable, Sendable {
   case snapshot(WatchSnapshot)
   /// The server confirmed it.
   case ok
-  /// A recording part arrived; send the next.
-  case part
-  /// The transcript.
-  case text(String)
-  /// Sent to Jeff; ask for the answer in this session from `since` on.
-  case asked(session: String, since: Double)
-  /// Jeff is still at it.
-  case pending
-  case answer(String)
   /// The session moved on meanwhile (answered elsewhere, new question): nothing was sent.
   case changed
   /// Not done; safe to try again.
@@ -101,13 +87,6 @@ enum WatchWire {
   static func reply(_ d: Data) -> WatchReply? {
     guard let e = try? JSONDecoder().decode(Envelope<WatchReply>.self, from: d), e.v == version else { return nil }
     return e.body
-  }
-
-  /// A message stays well under WatchConnectivity's size limit; a recording goes in parts of this size.
-  static let partSize = 40_000
-  static func parts(_ d: Data) -> [Data] {
-    guard !d.isEmpty else { return [] }
-    return stride(from: 0, to: d.count, by: partSize).map { d.subdata(in: $0..<min($0 + partSize, d.count)) }
   }
 
   /// The complication's state as `transferCurrentComplicationUserInfo` / application context carries it.
