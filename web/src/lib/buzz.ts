@@ -17,6 +17,8 @@ export type BuzzMsg = {
   files?: { url: string; dim?: string; m?: string; size?: number; name?: string }[];
   /** On the channel's pin list (signed by the relay). */
   pinned?: boolean;
+  /** Saved in Buzz ("Merken", kind 30300): "dated" when the item has a due time. */
+  saved?: "saved" | "dated";
   /** A forwarded copy (Buzz "buzz:forward"): the original's author, place and text; `text` above is the note. */
   forward?: { id: string; ch: string; author: string; name: string; at: number; text: string; picture?: string; chName?: string; chDm?: boolean; workflow?: boolean };
 };
@@ -66,6 +68,7 @@ export const buzzReact = (c: string, target: string, emoji: string) => post(`/ap
 
 /** "Als ungelesen markieren" (Jeff only, like Buzz keeps it on the device). */
 export const buzzUnread = (c: string, id: string) => post(`/api/buzz/${encodeURIComponent(c)}/unread`, { id });
+export const buzzSave = (c: string, id: string, on: boolean) => post(`/api/buzz/${encodeURIComponent(c)}/save`, { id, on });
 export const buzzPin = (c: string, id: string, on: boolean) => post(`/api/buzz/${encodeURIComponent(c)}/pin`, { id, on });
 export const buzzPins = (c: string, ch: string) => get<{ messages: BuzzMsg[] }>(`/api/buzz/${encodeURIComponent(c)}/pins/${encodeURIComponent(ch)}`);
 export const buzzForward = (c: string, id: string, target: string, note: string) => post<BuzzMsg>(`/api/buzz/${encodeURIComponent(c)}/forward`, { id, target, note });

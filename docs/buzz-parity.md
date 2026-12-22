@@ -144,7 +144,7 @@ T = `…/styles/tokens.css`, MR = `src/features/messages/MessageRow.tsx`. Geprü
 
 | Funktion | Buzz-Verhalten | Quelle | Jeff heute | Phase | Status |
 |---|---|---|---|---|---|
-| Nachricht speichern (Lesezeichen) | Lesezeichen speichert, erneut entfernt; verschlüsselt auf dem Relay (kind 30300). | src/bundled/reminders/SaveToggle.tsx, src/features/relay/reminders.ts | Kein Buzz-Saved; nur Jeffs eigene Erinnerungen. | 2 | offen |
+| Nachricht speichern (Lesezeichen) | Lesezeichen speichert, erneut entfernt; verschlüsselt auf dem Relay (kind 30300). | src/bundled/reminders/SaveToggle.tsx, src/features/relay/reminders.ts | Lesezeichen in der Hover-Leiste (gedrückt, wenn gemerkt), Marke nach der Uhrzeit (Wecker mit Fälligkeit); Alex' eigene 30300-Einträge, NIP-44 an ihn selbst; Wieder-Merken öffnet den alten Eintrag samt Label; unlesbare Einträge werden nie überschrieben. | 2 | fertig |
 | Remind me mit Zeit | ⋯ → Remind me, mit Notiz und freier Zeit. | src/bundled/reminders/RemindMenu.tsx, ItemEditor.tsx | ⋯ → „Erinnern …“ mit Buzz' fünf Zeiten (30 Min., 1 h, 3 h, morgen 9:00, nächsten Montag 9:00) und der Uhrzeit daneben; Jeff-Erinnerung, fällig im Eingang. Nicht in Buzz synchron (Buzz-Saved kind 30300 fehlt), keine Notiz/freie Zeit. | 2 | offen |
 | Speichern und ungelesen lassen | ⋯ → Save and mark unread. | src/bundled/reminders/index.tsx | Nicht vorhanden. | 2 | offen |
 | Saved-Liste | „Due now“ und „Later“, Filter nach Label oder Completed. | src/bundled/reminders/RemindersPage.tsx, model.ts | Fällige Erinnerungen erscheinen im Eingang. | 2 | offen |

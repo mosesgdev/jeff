@@ -98,8 +98,12 @@ const history = [
 ];
 // ?state=acts: one pinned message and one forwarded copy (Buzz "buzz:forward"), for the pin and forward views.
 const pinned = new Set<string>();
+// Saved in Buzz ("Merken"): one plainly, one with a due time.
+const saved = new Map<string, "saved" | "dated">();
 if (STATE === "acts") {
   pinned.add(history[5].id);
+  saved.set(history[3].id, "saved");
+  saved.set(history[6].id, "dated");
   history.push(
     Object.assign(msg(hex(2), CH, NOW - 20 * 60, "Das solltet ihr sehen, betrifft den Export."), {
       forward: { id: hex(4242), ch: "ch-kunden-nord", author: hex(1), name: "Mara", at: NOW - 5 * H, text: "Der Kunde fragt, ob der **Export** auch die Filter mitnimmt.\nBis Freitag wäre gut.", picture: people[hex(1)].picture, chName: "kunden-nord", chDm: false },
@@ -231,12 +235,20 @@ W.fetch = async (input: RequestInfo, init?: RequestInit) => {
     const messages = all.slice(-limit);
     // ?state=long: "Neu" begins three messages before the end
     const newFrom = STATE === "long" && m[1] === "ch-allgemein" ? history.at(-3)!.id : null;
-    return answer({ channel, messages: messages.map((x: any) => (pinned.has(x.id) ? { ...x, pinned: true } : x)), newFrom, total: all.length, pins: STATE === "nopins" ? null : [...pinned].filter((id) => all.some((x: any) => x.id === id)).length, threads: [] });
+    return answer({ channel, messages: messages.map((x: any) => ({ ...x, ...(pinned.has(x.id) ? { pinned: true } : {}), ...(saved.has(x.id) ? { saved: saved.get(x.id) } : {}) })), newFrom, total: all.length, pins: STATE === "nopins" ? null : [...pinned].filter((id) => all.some((x: any) => x.id === id)).length, threads: [] });
   }
   // Message actions: recorded in __posts like every write; pins change the stand-in list at once.
   if (p === "/api/buzz/demo/pin") {
     if (body.on) pinned.add(body.id);
     else pinned.delete(body.id);
+    return answer({ ok: true });
+  }
+  // Merken: the stand-in list changes and the message comes back live, as the server pushes it.
+  if (p === "/api/buzz/demo/save") {
+    if (body.on) saved.set(body.id, "saved");
+    else saved.delete(body.id);
+    const x = history.find((h) => h.id === body.id);
+    if (x) setTimeout(() => W.__live?.({ t: "buzz.msg", community: "demo", msg: { ...x, saved: saved.get(body.id) } }), 30);
     return answer({ ok: true });
   }
   m = p.match(/^\/api\/buzz\/demo\/pins\/(.+)$/);

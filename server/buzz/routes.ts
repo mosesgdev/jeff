@@ -232,6 +232,13 @@ export function buzzRoutes() {
     return { ok: true };
   });
 
+  // Merken (Buzz Saved, kind 30300): Alex's own encrypted item, only on his click.
+  route("POST", "/api/buzz/:community/save", async (req) => {
+    const b = await req.body();
+    await community(req.params.community).save(need(b.id, "id"), b.on !== false);
+    return { ok: true };
+  });
+
   // Pins (Buzz NIP-PM): the command as Alex on his click, the list as the relay signed it.
   route("POST", "/api/buzz/:community/pin", async (req) => {
     const b = await req.body();

@@ -1272,6 +1272,17 @@
   position: absolute;
   inset: -8px;
 }
+/* Saved (Buzz bookmark): the mark is filled like Buzz's BookmarkFilledIcon; so is the pressed toolbar button. */
+.rd .bz-savm.fill svg path,
+.rd .bz-save.on svg path {
+  fill: currentColor;
+}
+.rd .bz-savm {
+  cursor: default;
+}
+.rd .bz-savm::before {
+  content: none;
+}
 .rd .bz-bubble .bz-pinm {
   margin-left: 6px;
 }

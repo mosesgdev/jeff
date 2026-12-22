@@ -86,6 +86,7 @@ for (const dark of [false, true]) {
   const kira = async (p: Page) => (await p.locator(".bz-msg", { hasText: "Kannst du kurz auf den Entwurf" }).first().locator(".bz-bubble").hover(), await p.locator(".bz-msg", { hasText: "Kannst du kurz auf den Entwurf" }).first().getByRole("button", { name: "Mehr" }).click());
   await shot(`menue-nachricht-${t}`, { w: 1440, dark, state: "acts", act: kira });
   await shot(`menue-erinnern-${t}`, { w: 1440, dark, state: "acts", act: async (p) => (await kira(p), await p.getByRole("menuitem", { name: "Erinnern …" }).click()) });
+  await shot(`gemerkt-${t}`, { w: 1440, dark, state: "acts", act: async (p) => { const m = p.locator(".bz-msg").filter({ has: p.locator(".bz-savm.fill") }).first(); await m.scrollIntoViewIfNeeded(); await m.hover(); await p.waitForTimeout(200); } });
   await shot(`pins-${t}`, { w: 1440, dark, state: "acts", act: async (p) => p.getByRole("button", { name: "Angeheftete Nachrichten", exact: true }).click() });
   await shot(`weiterleiten-${t}`, { w: 1440, dark, state: "acts", act: async (p) => (await kira(p), await p.getByRole("menuitem", { name: "Weiterleiten …" }).click(), await p.getByLabel("Ziel suchen").fill("kunden-n"), await p.locator(".bz-dlg").getByRole("button", { name: "kunden-nord" }).click(), await p.getByLabel("Notiz (optional)").fill("Zur Info")) });
   for (const w of [1440, 1100]) await shot(`weitergeleitet-${t}-${w}`, { w, dark, state: "acts" });

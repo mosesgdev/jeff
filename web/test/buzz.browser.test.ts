@@ -264,6 +264,29 @@ test("pins: the mark after the time, the header button opens the list, a pin and
   await p.close();
 });
 
+test("Merken as Buzz: bookmark marks after the time (alarm when dated), the toolbar bookmark saves and unsaves, one request each", async () => {
+  const p = await open("acts");
+  await p.waitForSelector(".bz-msg");
+  assert.equal(await p.locator(".bz-savm").count(), 2);
+  assert.equal(await p.locator(".bz-savm.fill").count(), 1, "one plain, one with a reminder");
+  assert.equal(await p.locator('.bz-savm[aria-label="Gemerkt, mit Erinnerung"]').count(), 1);
+  const id = (await midOf(p, "Kannst du kurz auf den Entwurf"))!;
+  const row = p.locator(`.bz-msg[data-mid="${id}"]`);
+  await row.hover();
+  await row.getByRole("button", { name: "Merken", exact: true }).click();
+  await p.waitForFunction(() => (window as any).__posts.some((x: any) => x.path.endsWith("/save")));
+  assert.deepEqual(await posted(p, "/save"), [{ id, on: true }]);
+  await row.locator(".bz-savm").waitFor();
+  await row.hover();
+  const btn = row.getByRole("button", { name: "Nicht mehr merken" });
+  assert.equal(await btn.getAttribute("aria-pressed"), "true");
+  await btn.click();
+  await p.waitForFunction(() => (window as any).__posts.filter((x: any) => x.path.endsWith("/save")).length === 2);
+  assert.deepEqual((await posted(p, "/save"))[1], { id, on: false });
+  await row.locator(".bz-savm").waitFor({ state: "detached" });
+  await p.close();
+});
+
 test("a community without pins shows no pin item and no pin button", async () => {
   const p = await open("nopins");
   await p.waitForSelector(".bz-msg");

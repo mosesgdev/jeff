@@ -14,6 +14,7 @@ const DATA = mkdtempSync(join(tmpdir(), "jeff-buzz-actions-"));
 process.env.JEFF_DATA = DATA;
 const { BuzzCommunity } = await import("./index.ts");
 const { readForward } = await import("./forward.ts");
+const nip44 = await import("nostr-tools/nip44");
 
 const relaySk = generateSecretKey();
 const RELAY = getPublicKey(relaySk);
@@ -26,7 +27,7 @@ const T = Math.floor(Date.now() / 1000) - 3600;
 const CH = "kanal-eins";
 const CH2 = "kanal-zwei";
 
-type Opts = { nipCl: boolean; refuse: number[] };
+type Opts = { nipCl: boolean; refuse: number[]; seed?: (m1: Event, m2: Event) => Event[] };
 function fakeRelay(o: Opts) {
   const events: Event[] = [];
   const written: Event[] = [];
@@ -58,6 +59,7 @@ function fakeRelay(o: Opts) {
   const m2 = sign({ kind: 9, tags: [["h", CH]], content: "Noch eine Nachricht", created_at: T + 20 }, bobSk);
   add(m1);
   add(m2);
+  for (const ev of o.seed?.(m1, m2) ?? []) add(ev);
   const pins: string[] = [];
   const http = createServer((req, res) => {
     res.setHeader("Content-Type", "application/nostr+json");
@@ -101,6 +103,7 @@ function fakeRelay(o: Opts) {
     m1,
     m2,
     written,
+    add,
     listen: () => new Promise<string>((r) => http.listen(0, "127.0.0.1", () => r(`ws://127.0.0.1:${(http.address() as { port: number }).port}`))),
     close: () => (wss.close(), (http as Server).close()),
   };
@@ -232,4 +235,63 @@ test("typing as Buzz: Alex's event is scope only (h, in a thread e root 'reply')
   assert.equal(typed[0].pubkey, ALEX);
   await x.c.typing(CH, x.relay.m1.id);
   assert.deepEqual(x.relay.written.filter((e) => e.kind === 20002)[1].tags, [["h", CH], ["e", x.relay.m1.id, "", "reply"]]);
+});
+
+// Saved items as Alex's Buzz writes them (kind 30300, NIP-44 to himself), for the seed.
+const alexKey = () => nip44.v2.utils.getConversationKey(alexSk, ALEX);
+const savedItem = (d: string, content: unknown, at: number, tags: string[][] = []) =>
+  finalizeEvent({ kind: 30300, created_at: at, tags: [["d", d], ...tags], content: nip44.v2.encrypt(JSON.stringify(content), alexKey()) }, alexSk);
+const target = (m: Event) => ({ eventId: m.id, channelId: CH, preview: m.content, authorPubkey: m.pubkey });
+const D1 = "a".repeat(32), D2 = "b".repeat(32), D3 = "c".repeat(32);
+
+test("Merken as Buzz: saving reopens the message's closed item (label kept), unsaving dismisses it; unreadable items are never written", async () => {
+  const x = await open({
+    nipCl: true,
+    refuse: [],
+    seed: (m1, m2) => [
+      savedItem(D1, { target: target(m1), status: "cancelled", label: "reply" }, T + 30, [["expiration", String(T + 90 * 86400)]]),
+      // An item with a field Buzz does not know: Jeff must not read it, so it never writes over it.
+      savedItem(D2, { target: target(m2), status: "pending", colour: "rot" }, T + 31),
+      // Encrypted to someone else: unreadable.
+      finalizeEvent({ kind: 30300, created_at: T + 32, tags: [["d", D3]], content: nip44.v2.encrypt("{}", nip44.v2.utils.getConversationKey(bobSk, ALEX)) }, alexSk),
+    ],
+  });
+  opened.push(x);
+  await until(() => x.c.loaded);
+  assert.equal(x.c.view(x.c.store.get(x.relay.m1.id)!).saved, undefined, "a cancelled item is not saved");
+  assert.equal(x.c.view(x.c.store.get(x.relay.m2.id)!).saved, undefined, "an unknown format counts as nothing");
+  await x.c.save(x.relay.m1.id, true);
+  const ev = x.relay.written.at(-1)!;
+  assert.equal(ev.kind, 30300);
+  assert.equal(ev.pubkey, ALEX);
+  assert.deepEqual(ev.tags, [["d", D1]], "same item reopened, undated: d only");
+  const body = JSON.parse(nip44.v2.decrypt(ev.content, alexKey()));
+  assert.deepEqual(body, { target: target(x.relay.m1), status: "pending", label: "reply" });
+  assert.equal(x.c.view(x.c.store.get(x.relay.m1.id)!).saved, "saved");
+  await x.c.save(x.relay.m1.id, true);
+  assert.equal(x.relay.written.length, 1, "already saved: nothing more is written");
+  await x.c.save(x.relay.m1.id, false);
+  const off = x.relay.written.at(-1)!;
+  assert.equal(off.tags[0][1], D1);
+  assert.equal(off.tags[1][0], "expiration");
+  assert.equal(JSON.parse(nip44.v2.decrypt(off.content, alexKey())).status, "cancelled");
+  assert.equal(x.c.view(x.c.store.get(x.relay.m1.id)!).saved, undefined);
+  // Saving m2 writes a new item beside the unreadable one, never over it.
+  await x.c.save(x.relay.m2.id, true);
+  const fresh = x.relay.written.at(-1)!.tags[0][1];
+  assert.match(fresh, /^[0-9a-f]{32}$/);
+  assert.ok(![D1, D2, D3].includes(fresh));
+  assert.ok(x.relay.written.every((e) => ![D2, D3].includes(e.tags[0][1])), "D2 and D3 untouched");
+});
+
+test("Merken live: an item saved on another device shows, with a due time as 'dated'; its deletion (kind 5, k 30300) takes it away", async () => {
+  const x = await open({ nipCl: true, refuse: [] });
+  opened.push(x);
+  await until(() => x.c.loaded);
+  const now = Math.floor(Date.now() / 1000);
+  x.relay.add(savedItem(D1, { target: target(x.relay.m2), status: "pending" }, now, [["not_before", String(now + 3600)]]));
+  await until(() => x.c.view(x.c.store.get(x.relay.m2.id)!).saved === "dated");
+  x.relay.add(finalizeEvent({ kind: 5, created_at: now + 1, tags: [["a", `30300:${ALEX}:${D1}`], ["k", "30300"]], content: "" }, alexSk));
+  await until(() => x.c.view(x.c.store.get(x.relay.m2.id)!).saved === undefined);
+  assert.equal(x.relay.written.length, 0, "reading writes nothing");
 });

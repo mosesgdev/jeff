@@ -5,7 +5,7 @@
 // Alex sends as himself, at once (no hold, no Rückgängig); a failed send puts the text and files back into the
 // composer.
 import { Fragment, type ReactNode, createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { buzzMediaSrc, buzzChannel, buzzChannels, buzzDelete, buzzEdit, buzzFollow, buzzLink, buzzMore, buzzPeople, buzzReact, buzzRead, buzzSend, buzzStatus, buzzThread, buzzUnread, buzzPin, buzzTyping, useTypers, type Typer, buzzUpload, buzzWillShrink, type BuzzFile, onBuzzMsg, onBuzzPins, onBuzzReact, type BuzzChannel, type BuzzMsg, type BuzzPerson, type BuzzStatus } from "../../lib/buzz.ts";
+import { buzzMediaSrc, buzzChannel, buzzChannels, buzzDelete, buzzEdit, buzzFollow, buzzLink, buzzMore, buzzPeople, buzzReact, buzzRead, buzzSend, buzzStatus, buzzThread, buzzUnread, buzzPin, buzzSave, buzzTyping, useTypers, type Typer, buzzUpload, buzzWillShrink, type BuzzFile, onBuzzMsg, onBuzzPins, onBuzzReact, type BuzzChannel, type BuzzMsg, type BuzzPerson, type BuzzStatus } from "../../lib/buzz.ts";
 import { onLive } from "../../lib/live.ts";
 import { remind, useReminders } from "../../lib/reminders.ts";
 import { startSession, useSessions } from "../../lib/sessions.ts";
@@ -63,7 +63,7 @@ const meOf = new Map<string, string>();
 
 /** What a message's actions need from the page: whether the community takes pins, forwarding, the pin list,
  *  and going to a message (a forward's original, a pinned message). */
-type Acts = { pins: (c: string) => boolean; forward: (c: string, m: BuzzMsg) => void; showPins: () => void; go: (c: string, m: { id: string; ch: string; root?: string | null }) => void; dm: boolean };
+type Acts = { pins: (c: string) => boolean; save: (c: string) => boolean; forward: (c: string, m: BuzzMsg) => void; showPins: () => void; go: (c: string, m: { id: string; ch: string; root?: string | null }) => void; dm: boolean };
 const ActsCtx = createContext<Acts | null>(null);
 
 /** Places Alex marked unread while looking at them: not marked read again until he leaves and comes back. */
@@ -182,7 +182,7 @@ export function BuzzPage({ focus, agent, session }: { focus: BuzzFocus | null; a
     setThread(m.root && m.root !== m.id ? m.root : null);
     setJump(m.id);
   };
-  const acts: Acts = { pins: (c) => !!status.communities.find((x) => x.id === c)?.pins && !!author(c), forward: (c, m) => author(c) && setFwd({ c, m }), showPins: () => {}, go, dm: !!open?.dm };
+  const acts: Acts = { pins: (c) => !!status.communities.find((x) => x.id === c)?.pins && !!author(c), save: (c) => !!author(c), forward: (c, m) => author(c) && setFwd({ c, m }), showPins: () => {}, go, dm: !!open?.dm };
   const threadView = open && thread && (
     <ThreadView key={thread} ch={open} root={thread} jump={jump} sheet={threadIn === "sheet" && !sess} onPlace={() => setThreadIn(threadIn === "sheet" ? "side" : "sheet")} onClose={() => setThread(null)} send={send} sending={sending} agent={agent} author={author(open.c)} setNote={setNote} onSession={setSess} />
   );
@@ -463,6 +463,16 @@ function Working({ c, ch, root, people }: { c: string; ch: string; root: string 
   );
 }
 
+/** Buzz's saved mark after the time (reminders Marker): a bookmark, an alarm while it has a due time. */
+function SavedMark({ dated }: { dated: boolean }) {
+  const label = dated ? "Gemerkt, mit Erinnerung" : "Gemerkt";
+  return (
+    <span className={cx("bz-pinm bz-savm", !dated && "fill")} role="img" aria-label={label} data-tip={label}>
+      <Icon name={dated ? "alarm" : "bookmark"} size={12} />
+    </span>
+  );
+}
+
 /** Buzz's pin mark after the time (MessageRow PinnedMarker): 12px, quiet; it opens the channel's pinned messages. */
 function PinMark() {
   const acts = useContext(ActsCtx);
@@ -630,6 +640,12 @@ function Msg({ c, where, m, first, last, hi, sel, onThread, onAsk, agent, setNot
       () => setNote(on ? (acts?.dm ? "An die Unterhaltung angeheftet." : "An den Kanal angeheftet.") : acts?.dm ? "Von der Unterhaltung gelöst." : "Vom Kanal gelöst."),
       (x) => setNote(x.message ?? String(x)),
     );
+  // Buzz's bookmark (SaveToggle): the message into Alex's Saved in Buzz, or out again.
+  const save = (on: boolean) =>
+    buzzSave(c, m.id, on).then(
+      () => setNote(on ? "Gemerkt. Steht in Buzz unter „Saved“." : "Nicht mehr gemerkt."),
+      (x) => setNote(`Merken ging nicht: ${x.message ?? x}`),
+    );
   const remindItems = (): CtxItem[] => [
     { heading: "Erinnern" },
     ...REMIND.map((r) => ({ label: r.label, kbd: hint(r.at()), run: () => setDue(r.at()) })),
@@ -689,6 +705,7 @@ function Msg({ c, where, m, first, last, hi, sel, onThread, onAsk, agent, setNot
           {m.bot && !m.mine && <span className="bz-meta">Agent</span>}
           <span className="bz-time rd-num">{hhmm(sec(m.at))}</span>
           {m.pinned && <PinMark />}
+          {m.saved && <SavedMark dated={m.saved === "dated"} />}
         </div>
       )}
       <div className="bz-line">
@@ -721,6 +738,7 @@ function Msg({ c, where, m, first, last, hi, sel, onThread, onAsk, agent, setNot
               {m.forward && <ForwardCard f={m.forward} people={people} me={myKey} onOpen={m.forward.chName !== undefined && acts ? () => acts.go(c, { id: m.forward!.id, ch: m.forward!.ch }) : undefined} />}
               {m.edited && <span className="bz-meta"> (bearbeitet)</span>}
               {m.pinned && !first && <PinMark />}
+              {m.saved && !first && <SavedMark dated={m.saved === "dated"} />}
               {rx.length > 0 && (
                 <div className="bz-rx">
                   {rx.map(([emoji, who]) => (
@@ -741,6 +759,7 @@ function Msg({ c, where, m, first, last, hi, sel, onThread, onAsk, agent, setNot
             <div className="bz-acts" role="toolbar" aria-label="Aktionen">
               {rx.length === 0 && picker}
               <IconButton icon="smileplus" label="Reagieren" on={pick} onClick={() => setPick(!pick)} />
+              {acts?.save(c) && <IconButton icon="bookmark" className="bz-save" label={m.saved ? "Nicht mehr merken" : "Merken"} on={!!m.saved} onClick={() => save(!m.saved)} />}
               {onThread && <IconButton icon="reply" label="Im Thread antworten" onClick={() => onThread(m.id)} />}
               {onAsk && <IconButton icon="spark" label={`${agent} dazu fragen`} onClick={() => onAsk(m)} />}
               <IconButton icon="link" label="Link kopieren" onClick={copyLink} />

@@ -19,6 +19,7 @@ import { Relay, now, type Filter } from "./relay.ts";
 import { BuzzStore, type Msg } from "./store.ts";
 import { forwardBody, forwardTag, type ForwardSnapshot } from "./forward.ts";
 import { PIN_LIST_KIND, pinCommand, refusedPin, relayInfo } from "./pins.ts";
+import { SAVED_KIND, SavedList, randomD, readSaved, savedDeletion, savedEvent, savedPreview } from "./saved.ts";
 import { TYPING_KIND, TYPING_THROTTLE_MS, typingScope, typingTemplate } from "./typing.ts";
 import { BuzzSidebar, COORDINATES as SIDEBAR_COORDS, isSidebarCoordinate } from "./sidebar/sync.ts";
 import { mkdirSync, writeFileSync } from "node:fs";
@@ -118,6 +119,8 @@ export class BuzzCommunity {
   /** The relay's own key (NIP-11 `self`, signs pin lists) and whether it takes pins (NIP-CL listed, never refused). */
   private relaySelf: string | undefined;
   pins = false;
+  /** Alex's saved messages in Buzz (kind 30300), read with his key; empty without it. */
+  readonly saved = new SavedList();
   /** Buzz's 2 s quiet after someone's message: their typing events in that time are swallowed. */
   private spoke = new Map<string, number>();
   /** When Alex's last typing event went out, per place (3 s throttle). */
@@ -178,12 +181,13 @@ export class BuzzCommunity {
     this.store.unreadMarks = Object.fromEntries(Object.entries(unreadSlot.value[this.info.id] ?? {}).filter(([, at]) => at > now() - UNREAD_LIFETIME));
     // Pinned messages: the lists the relay signs (Buzz names the channel by h; d alone misses unlisted ones).
     if (this.relaySelf) (await this.relay.query([{ kinds: [PIN_LIST_KIND], authors: [this.relaySelf], "#h": ids, limit: 1000 }]).catch(() => [])).forEach((ev) => this.store.pinList(ev, this.relaySelf));
+    await this.loadSaved();
     await this.sidebar?.load();
     this.loaded = true;
     for (const f of loadedFns) f(this);
     // Everything new from here on, in every channel we can see.
     this.followed = new Set(ids);
-    this.relay.follow([{ kinds: [...MESSAGE_KINDS, ...SIDE_KINDS, TYPING_KIND], "#h": ids, since: now() - 5 }, { kinds: [39000, 39002], since: now() - 5 }, ...(this.relaySelf ? [{ kinds: [PIN_LIST_KIND], authors: [this.relaySelf], "#h": ids, since: now() - 5 }] : []), ...(this.user ? [{ kinds: [30078], authors: [this.user], "#t": ["read-state"], since: now() - 5 }, { kinds: [30078], authors: [this.user], "#d": [...SIDEBAR_COORDS, ...(this.sidebar?.soloCoordinate ? [this.sidebar.soloCoordinate] : [])], since: now() - 5 }] : [])], (ev) => this.live(ev));
+    this.relay.follow([{ kinds: [...MESSAGE_KINDS, ...SIDE_KINDS, TYPING_KIND], "#h": ids, since: now() - 5 }, { kinds: [39000, 39002], since: now() - 5 }, ...(this.relaySelf ? [{ kinds: [PIN_LIST_KIND], authors: [this.relaySelf], "#h": ids, since: now() - 5 }] : []), ...(this.user ? [{ kinds: [SAVED_KIND], authors: [this.user], since: now() - 5 }, { kinds: [5], authors: [this.user], "#k": [String(SAVED_KIND)], since: now() - 5 }, { kinds: [30078], authors: [this.user], "#t": ["read-state"], since: now() - 5 }, { kinds: [30078], authors: [this.user], "#d": [...SIDEBAR_COORDS, ...(this.sidebar?.soloCoordinate ? [this.sidebar.soloCoordinate] : [])], since: now() - 5 }] : [])], (ev) => this.live(ev));
     // Belt and braces: re-ask for the last minutes every minute; known ids are skipped.
     this.catchUpTimer ??= setInterval(() => this.catchUp().catch(() => {}), 60_000);
     this.catchUpTimer.unref?.();
@@ -210,6 +214,7 @@ export class BuzzCommunity {
 
   private live(ev: Event) {
     const s = this.store;
+    if (ev.kind === SAVED_KIND || (ev.kind === 5 && ev.tags.some((t) => t[0] === "k" && t[1] === String(SAVED_KIND)))) return void this.takeSaved([ev]);
     if (ev.kind === 30315) return void s.status(ev);
     if (ev.kind === TYPING_KIND) {
       const at = typingScope(ev, now());
@@ -253,6 +258,63 @@ export class BuzzCommunity {
     const { changed, reactionTarget } = s.side(ev);
     if (changed) this.push(changed);
     if (reactionTarget) publish({ t: "buzz.react", community: this.info.id, target: reactionTarget, reactions: s.reactionsOf(reactionTarget) });
+  }
+
+  /** Alex's saved items: every head (status is encrypted, so all are read), then his deletions of them. */
+  private async loadSaved() {
+    if (!this.user || !this.userSk) return;
+    const [items, dels] = await Promise.all([
+      this.relay.query([{ kinds: [SAVED_KIND], authors: [this.user], limit: 2000 }]).catch(() => []),
+      this.relay.query([{ kinds: [5], authors: [this.user], "#k": [String(SAVED_KIND)], limit: 2000 }]).catch(() => []),
+    ]);
+    this.takeSaved([...items, ...dels], true);
+  }
+
+  /** Saved items and their deletions, read; the messages they name are pushed again so the mark updates. */
+  private takeSaved(evs: Event[], quiet = false) {
+    if (!this.user || !this.userSk) return;
+    const touched = new Set<string>();
+    const before = (d: string) => this.saved.heads.get(d)?.target?.eventId;
+    for (const ev of evs.filter((e) => e.kind === SAVED_KIND)) {
+      const item = readSaved(ev, this.userSk, this.user);
+      const old = item && before(item.id);
+      if (item && this.saved.add(item)) [old, item.target?.eventId].forEach((x) => x && touched.add(x));
+    }
+    for (const ev of evs.filter((e) => e.kind === 5)) {
+      const del = savedDeletion(ev, this.user);
+      if (!del) continue;
+      const olds = [...del.ds.map(before), ...[...this.saved.heads.values()].filter((x) => del.ids.includes(x.eventId)).map((x) => x.target?.eventId)];
+      if (this.saved.delete(del, ev.created_at)) olds.forEach((x) => x && touched.add(x));
+    }
+    if (quiet) return;
+    for (const id of touched) {
+      const m = this.store.get(id);
+      if (m) this.push(m);
+    }
+  }
+
+  /** Save or unsave a message the way Buzz's bookmark does (SaveToggle): saving reopens the message's last
+   *  closed item (its label and note stay) or writes a new one; unsaving dismisses every pending item for it.
+   *  Each item is Alex's own event, encrypted to him; no other item is touched. */
+  async save(id: string, on: boolean) {
+    const m = this.store.get(id);
+    if (!m) throw new HttpError(404, "unknown message");
+    const relay = this.asUser();
+    const sk = this.userSk!, user = this.user!;
+    const write = async (item: Parameters<typeof savedEvent>[2]) => {
+      const ev = savedEvent(sk, user, item);
+      await relay.publishSigned(ev);
+      this.takeSaved([ev]);
+    };
+    if (on) {
+      if (this.saved.pendingFor(id).length) return;
+      const closed = this.saved.closedFor(id);
+      const target = { eventId: m.id, channelId: m.ch, preview: savedPreview(m.text), authorPubkey: m.pubkey };
+      if (closed) await write({ id: closed.id, createdAt: Math.max(now(), closed.createdAt + 1), status: "pending", target: closed.target ?? target, note: closed.note, label: closed.label });
+      else await write({ id: randomD(), createdAt: now(), status: "pending", target });
+      return;
+    }
+    for (const it of this.saved.pendingFor(id)) await write({ id: it.id, createdAt: Math.max(now(), it.createdAt + 1), status: "cancelled", target: it.target, note: it.note, label: it.label });
   }
 
   /** A channel that appeared after the load (a new DM, say): its recent messages, then a live subscription
@@ -365,7 +427,7 @@ export class BuzzCommunity {
 
   view(m: Msg) {
     const p = this.store.people.get(m.pubkey);
-    return { ...m, from: p?.name ?? m.pubkey.slice(0, 8), picture: p?.picture, bot: p?.bot ?? false, mine: !!this.user && m.pubkey === this.user, jeff: m.pubkey === this.me, reactions: this.store.reactionsOf(m.id), followed: this.store.follows.has(m.id) || undefined, pinned: this.store.pinned(m) || undefined, forward: m.forward ? { ...m.forward, picture: this.store.people.get(m.forward.author)?.picture, chName: this.store.channels.get(m.forward.ch)?.name, chDm: this.store.channels.get(m.forward.ch)?.dm } : undefined };
+    return { ...m, from: p?.name ?? m.pubkey.slice(0, 8), picture: p?.picture, bot: p?.bot ?? false, mine: !!this.user && m.pubkey === this.user, jeff: m.pubkey === this.me, reactions: this.store.reactionsOf(m.id), followed: this.store.follows.has(m.id) || undefined, pinned: this.store.pinned(m) || undefined, saved: this.saved.markOf(m.id), forward: m.forward ? { ...m.forward, picture: this.store.people.get(m.forward.author)?.picture, chName: this.store.channels.get(m.forward.ch)?.name, chDm: this.store.channels.get(m.forward.ch)?.dm } : undefined };
   }
 
   /** Alex's connection, or NoUserKey. Never Jeff's: what Alex writes goes out under his own name or not at all. */

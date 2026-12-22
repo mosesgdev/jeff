@@ -736,6 +736,9 @@ switch to Buzz Desktop. Jeff's colours and tokens, never Buzz's lime.
 - **Typing as in Buzz**: people who type here float as a small glass pill just above the composer (three 4px dots
   pulsing over 1.4 s, "Mara schreibt"); agents at work show at the end of the list ("Kira arbeitet", face, dots)
   and as a 26×15 dots badge in their sidebar row. No motion under reduced motion.
+- **Merken as in Buzz**: a bookmark in the hover bar (filled while saved) and a 12px mark after the time, a
+  filled bookmark or an alarm when the saved item has a due time. It is Buzz's own Saved list, so the message shows
+  in Buzz under "Saved" too.
 - **Media as in Buzz**: pictures and videos leave the text and sit in the bubble as one group: one alone up to
   360×320, several as Buzz's masonry (one row, or two rows of 119px with 2px gaps, at most 16 tiles, "+N" on the
   last). Files and voice notes follow as 58px cards (radius 18, 48px tile). Hover shows "N Bilder ausblenden"; the

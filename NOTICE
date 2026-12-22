@@ -33,6 +33,8 @@ Ported (Dec 2026) so Jeff reads and writes the sidebar order exactly like Buzz, 
     src/features/relay/pins.ts and messages.ts.
   - server/buzz/typing.ts: the typing event and its checks from src/features/relay/typing-protocol.ts, typing.ts
     and session.ts.
+  - server/buzz/saved.ts: saved items (NIP-ER kind 30300) from src/features/relay/reminders.ts, src-tauri/src/relay/
+    reminders.rs and src/bundled/reminders/model.ts.
   - web/src/lib/buzzMasonry.ts: the masonry layout and tile ratios, verbatim from src/features/messages/masonry.ts
     and tile-ratio.ts; web/src/ui/comms/BuzzMedia.tsx follows PhotoMasonry.tsx, CollapsibleMediaGroup.tsx,
     collapsed-media.ts, FileAttachment.tsx and ImageViewer.tsx.
