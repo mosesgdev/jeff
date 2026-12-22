@@ -69,7 +69,7 @@ struct T3SessionView: View {
       }
       .scrollDismissesKeyboard(.interactively)
       .onChange(of: feed.items.count) { withAnimation { proxy.scrollTo("end", anchor: .bottom) } }
-      .onChange(of: feed.loaded) { proxy.scrollTo("end", anchor: .bottom) }
+      .onChange(of: feed.loaded) { proxy.scrollToEnd() }
     }
     .safeAreaInset(edge: .bottom) {
       Composer(text: $text, placeholder: feed.question != nil ? "Eigene Antwort" : btw != nil ? "Nebenfrage weiterführen" : "Nachricht an T3", busy: busy, focus: $typing, commands: host != nil ? SlashCommand.session : nil) {

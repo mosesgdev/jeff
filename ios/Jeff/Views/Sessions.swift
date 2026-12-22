@@ -179,10 +179,13 @@ struct SessionRow: View {
     let project = showProject ? store.project(session.area, session.project)?.name : nil
     let place = showArea ? (store.area(session.area)?.label ?? "Jeff") : nil
     let named = HomeStatus.btwTitle(session)
-    PlainRow(title: named.title, subtitle: Self.line(session, place: place), strong: session.needsYou || session.homeState == .running, tag: project, badge: named.btw ? "btw" : nil) {
+    // The same word as on Home: a running or waiting Unter-Session counts for its parent (HomeStatus.rowKind).
+    let kind = HomeStatus.rowKind(session, in: store.sessions, now: store.clock)
+    let strong = kind.rank <= 1
+    PlainRow(title: named.title, subtitle: Self.line(session, place: place), strong: strong, tag: project, badge: named.btw ? "btw" : nil) {
       RunnerMark(t3: session.isT3)
     } trailing: {
-      HStack(spacing: 8) { ServerTag(session: session); StatusLabel(session: session) }
+      HStack(spacing: 8) { ServerTag(session: session); StatusLabel(session: session, kind: kind == HomeStatus.own(session, now: store.clock) ? nil : kind) }
     }
   }
 

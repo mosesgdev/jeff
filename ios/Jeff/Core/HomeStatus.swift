@@ -112,6 +112,21 @@ enum HomeStatus {
     return o
   }
 
+  /// A session's children as Home nests them (not a /branch copy, not archived), newest first.
+  static func kids(of s: Session, in sessions: [Session]) -> [Session] {
+    guard s.archived != true else { return [] }
+    return sessions.filter { $0.parent == s.id && $0.branch != true && $0.archived != true }.sorted { activeOf($0) > activeOf($1) }
+  }
+  /// What a session's row says, everywhere (Home, Bereich, Projekt): its own state, or its children's (a waiting
+  /// child makes it "braucht dich", a running one "läuft"). The one function for every list.
+  static func rowKind(_ s: Session, in sessions: [Session], now: Double = now()) -> HomeKind {
+    kind(s, kids: kids(of: s, in: sessions), now: now)
+  }
+  /// The Bereich's counts as Home's group shows them ("as on the Mac"); nil when nothing is open there.
+  static func group(_ areaId: String, _ sessions: [Session], areas: [Area], now: Double = now()) -> HomeGroup? {
+    groups(sessions, areas: areas, now: now).first { $0.id == areaId }
+  }
+
   static func parts(need: Int, blocked: Int, run: Int, neu: Int) -> [(text: String, blue: Bool)] {
     var out: [(text: String, blue: Bool)] = []
     if need > 0 { out.append(("\(need) \(need == 1 ? "braucht" : "brauchen") dich", true)) }
