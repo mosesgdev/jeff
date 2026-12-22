@@ -61,6 +61,8 @@ final class Store {
   }
   var mailWaiting: [MailThread] { mail.filter { !(marks?.hidden($0.key) ?? false) }.sorted { $0.last_at < $1.last_at } }
   var count: Int { eingang.count }
+  /// Something waits for Alex by the watch's rule (Core/WatchBridge.swift WatchRules): the complication's hat.
+  var watchNeed: Bool { !WatchRules.items(sessions, now: clock).isEmpty }
 
   func start() {
     guard liveTask == nil else { return }
@@ -534,12 +536,17 @@ final class Store {
   }
   /// `voice`: Alex spoke it (GPT Live): counts toward "Gespräch mit Jeff" (server/meetings/talk.ts).
   func send(_ s: Session, _ text: String, files: [Upload] = [], voice: Bool = false) async throws {
-    // A slash command runs as a command (the server answers a note or starts a turn), also while a question waits.
-    // A waiting question is answered; anything else is the next message. Attachments always go as a message.
-    if files.isEmpty && !s.isT3 && Slash.isCommand(text) { try await act(s.id, "send", ["text": text]) }
-    else if files.isEmpty && s.state == .waiting && !s.isApproval && !s.isT3 { try await act(s.id, "answer", ["text": text, "voice": voice]) }
-    else if files.isEmpty { try await act(s.id, "send", ["text": text, "voice": voice]) }
+    if files.isEmpty { let r = Store.sendRequest(s, text, voice: voice); try await API.post(r.path, r.body) }
     else { try await act(s.id, "send", ["text": text, "files": files.map(\.json)]) }
+  }
+  /// A text message into a session (the phone, GPT Live and the watch): a slash command runs as a command (the
+  /// server answers a note or starts a turn), also while a question waits; a waiting question is answered;
+  /// anything else is the next message.
+  nonisolated static func sendRequest(_ s: Session, _ text: String, voice: Bool) -> (path: String, body: [String: any Sendable]) {
+    let base = "/api/sessions/\(API.esc(s.id))/"
+    if !s.isT3 && Slash.isCommand(text) { return (base + "send", ["text": text]) }
+    if s.state == .waiting && !s.isApproval && !s.isT3 { return (base + "answer", ["text": text, "voice": voice]) }
+    return (base + "send", ["text": text, "voice": voice])
   }
   /// /btw (side, with the question) and /branch (a full copy) from a session's composer. The session itself
   /// gets nothing.

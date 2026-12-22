@@ -556,6 +556,14 @@ pill, lists, message avatars, source tiles) use `JeffFace`: the still as asset `
 and dark, rendered by `scripts/jeff-still.ts`), which also stands in until the live figure has drawn. After
 changing the figure run both scripts.
 
+**Apple Watch (Alex, 22 Dec 2026):** the same figure as image sequences, since watchOS has no web view:
+`scripts/jeff-watch-frames.ts` runs `jeffAvatar.ts`'s own brain and springs (seeded, so reruns match) and writes
+PNG frames at 15 fps (`ios/JeffWatch/Frames`: idle and need at 32pt for the list head, idle, work and done at 84pt for
+Jeff fragen; identical rest frames stored once, about 1 MB) plus the complication's two stills. The **orange hat**
+(`#f0a63a`, `T.stNeed` dark) and the lifted-hat pose exist only in these watch assets; the figure, icons, favicon and
+avatars on web, Mac and iPhone stay as they are. Reduce Motion and the dimmed wrist show a still. Run the script
+after changing the figure.
+
 ## 8. Components
 
 Use only what `ui.tsx` exports. Their rules:
@@ -797,6 +805,30 @@ copies a `nostr:nevent` link (any Nostr client opens it) and "Thread folgen" is 
 the Eingang), since neither is a Buzz relay feature; Jeff's transcripts have no day lines and no time
 above Alex's bubble (the lines carry no timestamps); the thread hint has no reply faces (the API sends only a count);
 Mail keeps its own search field and folder switch, since the bar search goes with the bar.
+
+---
+
+## Apple Watch (`ios/JeffWatch`, Alex 22 Dec 2026)
+
+Black, the dark values of `Theme.swift` (`ios/JeffWatch/Views/WatchTheme.swift`), German, big tap targets (44pt
+capsules), calm and minimal. No mail, Buzz, calendar, history or GPT Live on the wrist.
+
+- **Complication** (accessoryCircular for the Ultra's face, accessoryCorner): only Jeff, never a number. Nothing
+  waits: his normal hat, resting. Something waits: the hat orange and lifted a little. Tinted and one-colour faces
+  draw him desaturated (`widgetAccentedRenderingMode(.desaturated)`), so the lifted hat still tells. No animation
+  there. A tap opens the list.
+- **Braucht dich** (start): small Jeff (nods with the orange hat while something waits) and "N brauchen dich" /
+  "1 braucht dich" / "Nichts offen", the waiting sessions as rounded rows (title at most two lines, status
+  Freigabe / Frage / Braucht dich in orange), then the white "Jeff fragen". The iPhone's rule (HomeStatus "braucht
+  dich" without Blockiert): never finished answers. iPhone out of reach: one short line and "Erneut versuchen", never
+  the old list.
+- **Entscheiden:** status, question, an approval's **whole** text in a card above the buttons (never cut), then
+  Freigeben (white) / Ablehnen (red text), or the offered answers, and "Antworten" by the system's dictation. Without
+  the full text from the server there is no Freigeben, only "Auf dem iPhone öffnen" (Handoff). Success ("Freigegeben",
+  "Jeff macht weiter.") only after the server confirmed; an unclear outcome says so in orange and offers only "Neu laden".
+- **Jeff fragen:** big Jeff (84pt) and Hört zu (seven white bars, still with Reduce Motion) / Jeff denkt nach … (his
+  words quoted, Jeff at work) / the answer (Vorlesen, Neue Frage) / Das dauert länger ("Die Antwort kommt als
+  Mitteilung.") / Hat nicht geklappt.
 
 ---
 

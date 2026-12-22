@@ -23,6 +23,9 @@ export type SessionRecord = {
   state: SessionState;
   /** Last answer or question, one line. */
   preview?: string;
+  /** An open approval's full text, line breaks kept (the preview is cut at 200 characters). Only while the
+   *  session waits for it (server/sessions/approval.ts); the Apple Watch offers "Freigeben" only with it. */
+  approval?: string | null;
   /** The last answer asks Alex something (a question in its last paragraph, or choices). */
   asks?: boolean;
   /** The last answer's text (its first 2000 characters), for the Eingang card. */

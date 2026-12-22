@@ -23,6 +23,7 @@ import { profileHome } from "../hermes/runtime.ts";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { cleanLine } from "./preview.ts";
+import { scopeApproval } from "./approval.ts";
 import { storedMessages, storedRaw } from "../hermes/rest.ts";
 import { gatewayClient } from "../hermes/client.ts";
 import { addNote, notesOf, withNotes } from "../hermes/commands.ts";
@@ -126,6 +127,8 @@ function update(harness: string, native: string, patch: Partial<SessionRecord> &
   // A new answer in the same state (Jeff answered again) is new for the Eingang too.
   else if (lastAnswer && !samePreview(cleanLine(oneLine(lastAnswer)), s.preview)) rest.stateAt = now;
   if (typeof rest.preview === "string") rest.preview = cleanLine(rest.preview);
+  // The full approval text holds only while that approval waits (approval.ts).
+  scopeApproval(rest);
   // An answer that ends with a question and lettered options becomes a choice card (Eingang, session page).
   if (lastAnswer && !rest.ask) rest.ask = choicesIn(lastAnswer);
   else if (rest.state === "running") rest.ask = null;

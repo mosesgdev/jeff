@@ -36,47 +36,25 @@ enum PushTarget: Equatable, Sendable {
 }
 
 /// An action taken right in the notice, without opening the app: a text reply into the session, or Freigeben /
-/// Ablehnen. The same calls as the Mac (web/src/lib/notify.ts actionRequest): the existing session endpoints.
-enum PushAction {
-  static let reply = "JEFF_REPLY_TEXT"
-  static let allow = "JEFF_ALLOW"
-  static let deny = "JEFF_DENY"
-
-  /// Path and body for the server. `via`: the push's `reply` ("answer" for an open question, else "send").
-  static func request(session: String, action: String, text: String = "", via: String? = nil) -> (path: String, body: [String: String])? {
-    let id = session.addingPercentEncoding(withAllowedCharacters: .alphanumerics.union(CharacterSet(charactersIn: "-._~"))) ?? session
-    let base = "/api/sessions/\(id)"
-    switch action {
-    case allow: return ("\(base)/answer", ["choice": "once"])
-    case deny: return ("\(base)/answer", ["choice": "deny"])
-    case reply:
-      let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
-      guard !t.isEmpty else { return nil }
-      return ("\(base)/\(via == "answer" ? "answer" : "send")", ["text": t])
-    default: return nil
-    }
-  }
-
-  /// The categories the server's pushes name (server/notify/apns.ts): reply with text, or Freigeben / Ablehnen.
-  /// The actions run in the background (no .foreground): Alex answers without opening Jeff.
-  static var categories: Set<UNNotificationCategory> {
-    let text = UNTextInputNotificationAction(identifier: reply, title: "Antworten", options: [], textInputButtonTitle: "Senden", textInputPlaceholder: "Antwort an die Session")
-    let ok = UNNotificationAction(identifier: allow, title: "Freigeben", options: [.authenticationRequired])
-    let no = UNNotificationAction(identifier: deny, title: "Ablehnen", options: [.destructive, .authenticationRequired])
-    return [
-      UNNotificationCategory(identifier: "JEFF_REPLY", actions: [text], intentIdentifiers: [], options: []),
-      UNNotificationCategory(identifier: "JEFF_APPROVAL", actions: [ok, no], intentIdentifiers: [], options: []),
-    ]
-  }
-
-  /// Runs the action (authenticated like the app: the device cookie). A failure says so in a local notice.
-  static func run(session: String, action: String, text: String, via: String?) async {
+/// Ablehnen. Identifiers, categories and the request are shared with the watch (Shared/Watch/NoticeActions.swift).
+extension PushAction {
+  /// Runs it against the server; throws when it did not arrive. An open question gone meanwhile (a restart):
+  /// the words go in as the next message.
+  static func perform(session: String, action: String, text: String, via: String?) async throws {
     guard let r = request(session: session, action: action, text: text, via: via) else { return }
     do {
       try await API.post(r.path, r.body)
     } catch {
-      // An open question gone meanwhile (a restart): the words go in as the next message.
       if action == reply, via == "answer", let s = request(session: session, action: action, text: text, via: "send"), (try? await API.post(s.path, s.body)) != nil { return }
+      throw error
+    }
+  }
+
+  /// Runs the action (authenticated like the app: the device cookie). A failure says so in a local notice.
+  static func run(session: String, action: String, text: String, via: String?) async {
+    do {
+      try await perform(session: session, action: action, text: text, via: via)
+    } catch {
       let c = UNMutableNotificationContent()
       c.title = "Nicht angekommen"
       c.body = "\(action == reply ? "Deine Antwort" : action == allow ? "Die Freigabe" : "Die Ablehnung") ging nicht an die Session: \(error.localizedDescription)"
@@ -151,6 +129,8 @@ final class PushDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCen
     center.setNotificationCategories(PushAction.categories)
     // A reply from the lock screen launches the app in the background: it must be paired before the first call.
     Device.installCookie()
+    // The Apple Watch asks through this phone (Core/WatchBridge.swift); it may be what launched the app.
+    WatchBridge.shared.activate()
     Task { @MainActor in
       guard (try? await center.requestAuthorization(options: [.alert, .sound, .badge])) == true else { return }
       // The Simulator has no real APNs: `xcrun simctl push` delivers there without a token.
@@ -165,11 +145,13 @@ final class PushDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCen
     Push.register(token)
   }
 
-  /// The server's silent push when notices are over: the list still open; the rest is removed.
+  /// The server's silent push when notices are over (the list still open; the rest is removed), and every notice
+  /// (it carries content-available): the watch's complication hears whether something still waits.
   func application(_: UIApplication, didReceiveRemoteNotification info: [AnyHashable: Any]) async -> UIBackgroundFetchResult {
-    guard let open = info["open"] as? [String] else { return .noData }
-    await Push.tidy(open: open)
-    return .newData
+    let open = info["open"] as? [String]
+    if let open { await Push.tidy(open: open) }
+    await WatchBridge.shared.refreshFace()
+    return open == nil ? .noData : .newData
   }
 
   func application(_: UIApplication, didFailToRegisterForRemoteNotificationsWithError error: Error) {

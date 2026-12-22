@@ -34,6 +34,9 @@ export function payload(n: Notice | null, badge: number): Record<string, unknown
       "thread-id": n.target.session ?? (n.target.item ? "eingang" : "jeff"),
       "interruption-level": n.level,
       ...(category ? { category } : {}),
+      // Wakes the iPhone app briefly (it may be suspended): it tells the Apple Watch when "braucht dich" comes or
+      // goes, so the complication's hat follows (ios/Jeff/Core/WatchBridge.swift). No second notice.
+      "content-available": 1,
     },
     ...(n.act?.reply ? { reply: n.act.reply } : {}),
     ...(n.target.session ? { sessionId: n.target.session } : {}),

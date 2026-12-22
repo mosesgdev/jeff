@@ -14,6 +14,7 @@ import { sessionKey, type Harness, type SessionRecord, type StartRequest, type U
 import { publish } from "../core/live.ts";
 import { isSlash, plainOutput, runSlash, type SlashResult } from "../../web/src/lib/slash.ts";
 import { addNote } from "../hermes/commands.ts";
+import { approvalText } from "./approval.ts";
 
 /** One line of at most n characters, cut at a word (with an ellipsis), never mid-word. */
 export const oneLine = (s: string, n = 200) => {
@@ -132,7 +133,7 @@ export class HermesHarness implements Harness {
       case "approval.request":
         this.activity(native, null);
         if (p.prompt_id) this.open.set(native, { kind: "approval", id: p.prompt_id, gen: Number(p.execution_generation ?? 0) });
-        return this.update(native, { state: "waiting", preview: oneLine(`Freigabe: ${p.description ?? p.command ?? ""}`) });
+        return this.update(native, { state: "waiting", preview: oneLine(`Freigabe: ${p.description ?? p.command ?? ""}`), approval: approvalText(p) });
       case "clarify.settled":
       case "approval.settled":
         this.open.delete(native);

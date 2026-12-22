@@ -65,6 +65,24 @@ In the Simulator the app reaches mini1 through the MacBook's tunnel (`http://127
   Live Activities allow no Metal or frame loop) and Stumm/Auflegen as LiveActivityIntents that act on GPTLive.
   Screenshots: `docs/screenshots/ios-live-activity-*.png`.
 
+- Apple Watch (`JeffWatch/`, embedded in the iPhone app, watchOS 26+; complication `JeffWatchWidget/`): Braucht
+  dich, Entscheiden (Freigeben / Ablehnen with the approval's whole text, options, dictated answer) and Jeff fragen
+  (record → iPhone → `POST /api/voice/transcribe` → Jeff's chat session; the answer, read aloud on request; after
+  45 s the notice takes over). **The watch never talks to the server:** every request goes over WatchConnectivity to
+  the iPhone (`Shared/Watch/WatchLink.swift`, `Core/WatchBridge.swift`), which takes only a fixed list of typed
+  requests and makes the matching `/api/*` call, also in the background or launched by the watch (device cookie
+  first). No Tailscale, no device token and no WebSocket/WebRTC on the watch (TN3135). Sending is once only: a request
+  id per tap and state, the iPhone checks the session is still in the state the watch showed, a timeout is
+  "unklar" and never retried. The full approval text is the session's `approval` field
+  (`server/sessions/approval.ts`); without it the watch offers no Freigeben. The complication's bit (something
+  waits?) goes to the watch only when it changes (`transferCurrentComplicationUserInfo`; pushes carry
+  `content-available` so the iPhone can tell it while in the background); watch app and widget share it through the
+  keychain group `$(AppIdentifierPrefix)dev.mosesgdev.jeff.watch` (no App Group). Notices: the watch registers the
+  same categories (JEFF_REPLY, JEFF_APPROVAL), so mirrored notices keep their actions; an action taken there runs on
+  the iPhone. The watch never registers for push itself (no double notices). Figure frames:
+  `node scripts/jeff-watch-frames.ts`. Debug-only screenshot switch on the watch: `JeffWatchDemo <list0|list1|list3|away|approve|approve-bottom|approve-missing|question|waiting|ask-listen|ask-think|ask-answer|ask-later|ask-error|faces>`
+  (made-up data, no iPhone needed). Unit tests: `JeffTests/WatchTests.swift`.
+
 Next: session transcripts (T3 events stream, Hermes history), T3 approvals, Buzz composer and mail replies
 (sent at once, no hold), pairing + Tailscale, push.
 
@@ -98,3 +116,7 @@ TestFlight only; nothing goes to App Store review without the owner. Team, app i
   `xcrun altool --upload-app` (key temporarily in `~/.appstoreconnect/private_keys/`) → remove keychain and keys.
 - Since build 68 the app embeds the widget extension `dev.mosesgdev.jeff.LiveActivity` (Live Activity). The export
   needs its App Store profile as well (`provisioningProfiles` gets both bundle ids); bundle id and profile are registered.
+- Since build 70 the app also embeds the watch app `dev.mosesgdev.jeff.watchkitapp` and its complication
+  `dev.mosesgdev.jeff.watchkitapp.Complication`. The export needs one App Store profile per bundle id; the upload
+  script takes each extra bundle with `--extension <bundle id>` (repeatable):
+  `testflight-upload --project ios/Jeff.xcodeproj --scheme Jeff --bundle dev.mosesgdev.jeff --app-id <id> --extension dev.mosesgdev.jeff.LiveActivity --extension dev.mosesgdev.jeff.watchkitapp --extension dev.mosesgdev.jeff.watchkitapp.Complication`.

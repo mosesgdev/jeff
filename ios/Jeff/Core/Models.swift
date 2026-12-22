@@ -45,6 +45,8 @@ struct Session: Decodable, Identifiable, Hashable, Sendable {
   /// The Hermes profile the session runs on (nil = default).
   var profile: String? = nil
   let answer: String?
+  /// An open approval's full text, line breaks kept (`preview` is cut at 200 characters): server/sessions/approval.ts.
+  var approval: String? = nil
   let closedAt: Double?
   let ask: SessionAsk?
   let stateAt: Double?

@@ -33,6 +33,8 @@ struct JeffApp: App {
         // The app badge is the Eingang's count (the Mac's rail and Dock show the same number); reconnects reload
         // the lists, and the count follows.
         .onChange(of: store.count) { _, n in Push.badge(n); Push.presence(need: n) }
+        // The watch's complication: its hat follows whether something waits (only changes go out).
+        .onChange(of: store.watchNeed, initial: false) { _, n in if store.sessionsLoaded { WatchBridge.shared.face(need: n) } }
         .onChange(of: store.online) { _, on in if on { Push.badge(store.count); Push.presence(need: store.count); Task { await Push.tidy() } } }
     }
   }
