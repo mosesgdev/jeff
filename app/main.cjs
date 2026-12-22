@@ -275,6 +275,9 @@ function handle(name, fn) {
 }
 
 app.whenReady().then(() => {
+  // The accessibility tree stays on: 1Password's autofill for Mac apps (⌘\, the fallback when its extension cannot
+  // connect, ARCHITECTURE.md "Browser") finds the fields of a web page only through it; Chromium would turn it off.
+  app.setAccessibilitySupportEnabled(true);
   for (const [name, fn] of Object.entries(browserHandlers())) handle(name, fn);
   for (const [name, fn] of Object.entries(clipboardHandlers())) handle(name, fn);
   for (const [name, fn] of Object.entries(hexHandlers())) handle(name, fn);

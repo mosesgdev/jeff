@@ -17,6 +17,7 @@ import { pickQuote } from "../../lib/pick.ts";
 import { DEVICE_ORDER, deviceKey, deviceName, fitDevice, isDevice, toStage, type DeviceId, type Fit } from "../../lib/viewport.ts";
 import { offerPick, useOffer } from "../../lib/quotes.ts";
 import { Icon, IconButton, cx } from "../ui.tsx";
+import { openOnePassword, useOnePassword } from "./onePassword.ts";
 import { DRAG_EVENT, announcePane, dragDivider, saveWidth, savedWidth } from "../grip.ts";
 import { terminalInput } from "../../lib/shellcmd.ts";
 import { followBox, usePaneCover } from "../nativeView.ts";
@@ -229,6 +230,7 @@ function composerNear(el: HTMLElement | null) {
 
 function BrowserPane({ url: start, sw, device: wanted, onDevice, onUrl, onClose, onPopOut }: { url: string; sw: React.ReactNode; device: DeviceId; onDevice?: (d: DeviceId) => void; onUrl: (u: string) => void; onClose: () => void; onPopOut: () => void }) {
   const sh = shell();
+  const onePw = useOnePassword(sh);
   // Device size: only where the shell can emulate one (older shells: always Desktop).
   const canDevice = !!sh?.browser.device && !!onDevice;
   const device: DeviceId = canDevice ? wanted : "desktop";
@@ -436,6 +438,7 @@ function BrowserPane({ url: start, sw, device: wanted, onDevice, onUrl, onClose,
         </label>
         {canDevice && <IconButton icon="device" label={`Gerätegröße: ${deviceName(device)} (⌃1–⌃4)`} aria-haspopup="menu" on={device !== "desktop"} disabled={!cur} onClick={pickDevice} />}
         {sh.browser.annotate && <IconButton icon="pick" label={ann === cur?.id ? "Annotieren beenden (Esc)" : "Annotieren: Element oder Bereich wählen (⌘D)"} on={!!cur && ann === cur.id} disabled={!cur} onClick={toggleAnn} />}
+        {onePw && <IconButton icon="key" label="1Password" aria-haspopup="dialog" onClick={openOnePassword(sh)} />}
         <IconButton icon="ext" label="Im Browser öffnen" disabled={!cur} onClick={popOut} />
         <IconButton icon="x" label="Schließen (Esc)" onClick={onClose} />
       </form>

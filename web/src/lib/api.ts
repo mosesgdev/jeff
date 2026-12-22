@@ -80,6 +80,10 @@ export type ShellApi = {
     device?(id: number, d: { name: string; scale: number } | null): Promise<boolean>;
     /** The native device menu at that point of the app page; the choice or null. */
     deviceMenu?(current: string, at: { x: number; y: number }): Promise<string | null>;
+    /** Whether 1Password's extension runs in the browser (app/onepassword.cjs). Older shells lack it. */
+    onePasswordReady?(): Promise<boolean>;
+    /** Opens 1Password's popup under that rect of the app page (CSS px). */
+    onePassword?(at: { x: number; y: number; width: number; height: number }): Promise<boolean>;
     /** A picture of the tab as it shows now (JPEG data URL, null = none). Older shells lack it. */
     snapshot?(id: number): Promise<string | null>;
     onState(fn: (s: { active: number | null; tabs: BrowserTab[] }) => void): () => void;

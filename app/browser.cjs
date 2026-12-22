@@ -25,7 +25,7 @@ const { WebContentsView, session, shell, dialog, app, Menu, nativeImage } = requ
 const fs = require("node:fs");
 const path = require("node:path");
 const { createAnnotate } = require("./annotate.cjs");
-const { setupOnePassword, setActiveTab, watchTab } = require("./onepassword.cjs");
+const { setupOnePassword, setActiveTab, watchTab, onePasswordReady, openOnePassword } = require("./onepassword.cjs");
 
 const PARTITION = "persist:jeff-browser";
 const UA = `Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${process.versions.chrome} Safari/537.36`;
@@ -103,8 +103,9 @@ function setupSession() {
   const allowed = new Set(["media", "display-capture", "fullscreen", "clipboard-sanitized-write", "clipboard-read", "notifications", "geolocation", "pointerLock"]);
   ses.setPermissionRequestHandler((_wc, perm, cb) => cb(allowed.has(perm)));
   ses.on("will-download", (_e, item) => item.setSavePath(path.join(app.getPath("downloads"), item.getFilename())));
-  // The 1Password extension with Jeff's own native channel (onepassword.cjs). A check run (JEFF_SHOT) skips it.
-  if (!process.env.JEFF_SHOT) void setupOnePassword(ses);
+  // The 1Password extension with Jeff's own native channel (onepassword.cjs). Only in the built app: 1Password trusts
+  // only the signed bundle in ~/Applications; `electron .`, the tests and a check run (JEFF_SHOT) skip it.
+  if (!process.defaultApp && !process.env.JEFF_SHOT) void setupOnePassword(ses);
 }
 
 function makeView(t) {
@@ -408,6 +409,14 @@ function browserHandlers() {
       return true;
     },
     "browser:deviceMenu": (_e, current, at) => deviceMenu(String(current ?? ""), at),
+    /** 1Password: whether its extension runs; its popup under the button (a rect of the app page, CSS px). */
+    "browser:1passwordReady": () => onePasswordReady(),
+    "browser:1password": (_e, at) => {
+      const r = [at?.x, at?.y, at?.width, at?.height].map(Number);
+      if (!win || r.some((n) => !Number.isFinite(n))) return false;
+      const c = win.getContentBounds();
+      return openOnePassword(win, { x: Math.round(c.x + r[0]), y: Math.round(c.y + r[1]), width: Math.round(r[2]), height: Math.round(r[3]) }, (url) => open(url));
+    },
     /** A picture of the tab as it shows now (JPEG data URL, null when it has no page). The app page puts it where
      *  the tab is while one of its menus, popovers or dialogs lies over it, and hides the view meanwhile (a native
      *  view always lies over the page's HTML). Under a device size it is the device-size picture (capture). */

@@ -10,7 +10,7 @@
 // 1Password accepts the channel only from a browser it trusts: Jeff must be signed with a Developer ID
 // (scripts/make-app.sh) and added once in 1Password → Settings → Browser → "Add browser" (ARCHITECTURE.md).
 // The extension is never in the repo: it is copied from an installed browser profile into userData.
-const { app } = require("electron");
+const { app, BrowserWindow, screen } = require("electron");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
@@ -54,6 +54,13 @@ const ls = (d) => {
 function findExtension() {
   const own = path.join(app.getPath("userData"), "extensions", "1password");
   const ownVersion = readJson(path.join(own, "manifest.json"))?.version ?? null;
+  // Looking into other browsers' profiles at most once a day (macOS may ask about access to other apps' data).
+  const stamp = path.join(app.getPath("userData"), "extensions", "1password-scan.json");
+  if (ownVersion && Date.now() - (readJson(stamp)?.at ?? 0) < 24 * 3600 * 1000) return own;
+  try {
+    fs.mkdirSync(path.dirname(stamp), { recursive: true });
+    fs.writeFileSync(stamp, JSON.stringify({ at: Date.now() }));
+  } catch {}
   let best = null;
   for (const b of BROWSERS) {
     const root = path.join(APP_SUPPORT, b);
@@ -185,6 +192,50 @@ function attachWorker(ses, versionId, hostPath, wired) {
   send("1p:active", activeTab);
 }
 
+// ---- the popup (the toolbar button) ----------------------------------------------------------
+let loaded = null; // { ses, ext } once the extension runs
+let popup = null;
+const POPUP = { width: 400, height: 600 };
+
+/** Whether the extension runs (the app page shows the 1Password button only then). */
+const onePasswordReady = () => !!loaded;
+
+/** Opens the extension's popup in a small window under the button (`anchor`: the button in screen coordinates),
+ *  as Chrome shows it at its toolbar icon. It closes when it loses focus or on Esc. Links it opens become Jeff tabs. */
+function openOnePassword(parent, anchor, openTab) {
+  if (!loaded) return false;
+  if (popup && !popup.isDestroyed() && popup.isVisible()) return popup.hide(), true;
+  if (!popup || popup.isDestroyed()) {
+    popup = new BrowserWindow({
+      parent,
+      ...POPUP,
+      show: false,
+      frame: false,
+      resizable: false,
+      minimizable: false,
+      maximizable: false,
+      fullscreenable: false,
+      skipTaskbar: true,
+      hasShadow: true,
+      roundedCorners: true,
+      backgroundColor: "#ffffff",
+      webPreferences: { session: loaded.ses, sandbox: true, contextIsolation: true, nodeIntegration: false },
+    });
+    popup.on("blur", () => popup && !popup.isDestroyed() && popup.hide());
+    popup.webContents.on("before-input-event", (e, i) => i.type === "keyDown" && i.key === "Escape" && (e.preventDefault(), popup.hide()));
+    popup.webContents.setWindowOpenHandler(({ url }) => (/^https?:/.test(url) && (openTab(url), popup.hide()), { action: "deny" }));
+  }
+  const area = screen.getDisplayMatching(anchor).workArea;
+  const x = Math.max(area.x + 8, Math.min(anchor.x + anchor.width - POPUP.width, area.x + area.width - POPUP.width - 8));
+  const below = anchor.y + anchor.height + 6;
+  const y = below + POPUP.height <= area.y + area.height ? below : Math.max(area.y + 8, anchor.y - POPUP.height - 6);
+  popup.setBounds({ x, y, ...POPUP });
+  popup.webContents.loadURL(`chrome-extension://${EXT_ID}/popup/index.html`).catch(() => {});
+  popup.show();
+  popup.focus();
+  return true;
+}
+
 /** Loads the extension into the browser session and provides its native channel. Never throws. */
 async function setupOnePassword(ses) {
   try {
@@ -197,7 +248,7 @@ async function setupOnePassword(ses) {
     // Errors of the extension's worker go to 1password.log (first 300 chars; the extension redacts its own data).
     ses.serviceWorkers.on("console-message", (_e, d) => {
       const scope = ses.serviceWorkers.getWorkerFromVersionID(d.versionId)?.scope ?? "";
-      if (scope.startsWith(`chrome-extension://${EXT_ID}/`) /*DBG*/) log("worker " + d.level, String(d.message).slice(0, 300));
+      if (scope.startsWith(`chrome-extension://${EXT_ID}/`) && d.level === "error") log("worker error", String(d.message).slice(0, 300));
     });
     ses.serviceWorkers.on("running-status-changed", ({ versionId, runningStatus }) => {
       if (runningStatus === "starting" || runningStatus === "running") attachWorker(ses, versionId, hostPath, wired);
@@ -205,6 +256,7 @@ async function setupOnePassword(ses) {
     const ext = await ses.extensions.loadExtension(dir, { allowFileAccess: false });
     for (const [versionId] of Object.entries(ses.serviceWorkers.getAllRunning())) attachWorker(ses, Number(versionId), hostPath, wired);
     log("extension loaded", ext.version, "host", hostPath ? "found" : "missing");
+    loaded = { ses, ext };
     return ext;
   } catch (err) {
     log("setup failed", err?.message ?? err);
@@ -212,4 +264,4 @@ async function setupOnePassword(ses) {
   }
 }
 
-module.exports = { setupOnePassword, setActiveTab, watchTab, EXT_ID, _test: { vcmp } };
+module.exports = { setupOnePassword, setActiveTab, watchTab, onePasswordReady, openOnePassword, EXT_ID, _test: { vcmp } };

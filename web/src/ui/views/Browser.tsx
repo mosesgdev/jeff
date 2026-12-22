@@ -6,6 +6,7 @@ import { post, shell, type BrowserTab } from "../../lib/api.ts";
 import { onLive } from "../../lib/live.ts";
 import { Icon, IconButton, cx } from "../ui.tsx";
 import { followBox, usePaneCover } from "../nativeView.ts";
+import { openOnePassword, useOnePassword } from "./onePassword.ts";
 
 type State = { active: number | null; tabs: BrowserTab[] };
 
@@ -28,6 +29,7 @@ export function useBrowserAgent() {
 
 export function BrowserPage({ onNotice }: { onNotice: (t: string) => void }) {
   const sh = shell();
+  const onePw = useOnePassword(sh);
   const [st, setSt] = useState<State>({ active: null, tabs: [] });
   const [url, setUrl] = useState("");
   const [editing, setEditing] = useState(false);
@@ -109,6 +111,7 @@ export function BrowserPage({ onNotice }: { onNotice: (t: string) => void }) {
           <Icon name="web" size={12} />
           <input value={url} onFocus={(e) => (setEditing(true), e.currentTarget.select())} onBlur={() => setEditing(false)} onChange={(e) => setUrl(e.target.value)} placeholder="Adresse oder Suche" aria-label="Adresse" spellCheck={false} />
         </label>
+        {onePw && <IconButton icon="key" label="1Password" aria-haspopup="dialog" onClick={openOnePassword(sh)} />}
       </form>
       <div ref={stage} className="rd-bstage">
         {cov.shot && <img className="rd-bstage-cover" src={cov.shot} alt="" />}
