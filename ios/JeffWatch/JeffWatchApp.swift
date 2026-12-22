@@ -35,6 +35,9 @@ struct JeffWatchApp: App {
         path = WatchDemo.startPath()
         #endif
         await model.reload()
+        #if DEBUG
+        if let p = WatchDemo.autoPath(model.items) { path = p }
+        #endif
       }
       // In front again: what waits now, never the list from before.
       .onChange(of: phase) { _, p in if p == .active { Task { await model.reload() } } }

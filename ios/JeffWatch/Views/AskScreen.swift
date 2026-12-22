@@ -53,6 +53,9 @@ final class AskFlow {
         r.isMeteringEnabled = true
         guard r.record(forDuration: Self.maxRecording) else { throw APIFailure("Aufnahme ging nicht.") }
         recorder = r
+        #if DEBUG
+        if WatchDemo.take("ask") { Task { try? await Task.sleep(for: .seconds(2)); self.finish() } }
+        #endif
         meter = Task { [weak self] in
           while let self, !Task.isCancelled, self.recorder?.isRecording == true {
             self.recorder?.updateMeters()

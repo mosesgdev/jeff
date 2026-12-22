@@ -2,6 +2,9 @@
 // `defaults write dev.mosesgdev.jeff.watchkitapp JeffWatchDemo <state>` (or the launch argument -JeffWatchDemo <state>):
 // list0 | list1 | list3 | away | approve | approve-bottom | approve-missing | question | waiting | ask-listen | ask-think |
 // ask-answer | ask-later | ask-error | faces. Never real sessions (the repo is public).
+// `JeffWatchAutoplay <decide|reply|ask>` drives the real path once (the Simulator cannot tap the watch from a
+// script): after the list came from the iPhone it opens the first approval and taps Freigeben, the first question
+// and taps its first option, or Jeff fragen and stops the recording after 2 s. Only for a mock server.
 #if DEBUG
 import Foundation
 
@@ -65,6 +68,25 @@ enum WatchDemo {
     case "faces": [.faces]
     case let s? where s.hasPrefix("ask-"): [.ask]
     default: []
+    }
+  }
+
+  /// The autoplay step, taken once per launch.
+  @MainActor static var autoplay: String? = {
+    let s = UserDefaults.standard.string(forKey: "JeffWatchAutoplay") ?? ""
+    return s.isEmpty ? nil : s
+  }()
+  @MainActor static func take(_ what: String) -> Bool {
+    guard autoplay == what else { return false }
+    autoplay = nil
+    return true
+  }
+  @MainActor static func autoPath(_ items: [WatchItem]) -> [Route]? {
+    switch autoplay {
+    case "decide": items.first { $0.kind == .freigabe }.map { [.item($0)] }
+    case "reply": items.first { $0.kind == .frage }.map { [.item($0)] }
+    case "ask": [.ask]
+    default: nil
     }
   }
 

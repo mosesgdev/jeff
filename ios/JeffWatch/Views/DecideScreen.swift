@@ -43,6 +43,13 @@ struct DecideScreen: View {
     .defaultScrollAnchor(WatchDemo.state == "approve-bottom" ? .bottom : .top)
     #endif
     .background(W.ground)
+    #if DEBUG
+    .task {
+      try? await Task.sleep(for: .seconds(2))
+      if item.canApprove, WatchDemo.take("decide") { decide(true) }
+      if let o = item.options.first, WatchDemo.take("reply") { reply(o.reply, shown: o.label) }
+    }
+    #endif
     .userActivity(Self.openActivity, isActive: handoff) { a in
       a.title = item.title
       a.userInfo = ["sessionId": item.id]
