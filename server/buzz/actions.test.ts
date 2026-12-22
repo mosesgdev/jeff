@@ -6,6 +6,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { randomUUID } from "node:crypto";
 import { createServer, type Server } from "node:http";
 import { WebSocketServer, type WebSocket } from "ws";
 import { finalizeEvent, generateSecretKey, getPublicKey, verifyEvent, type Event } from "nostr-tools/pure";
@@ -90,6 +91,44 @@ function fakeRelay(o: Opts) {
         if (!verifyEvent(ev)) return ws.send(JSON.stringify(["OK", ev.id, false, "invalid: bad signature"]));
         if (o.refuse.includes(ev.kind)) return ws.send(JSON.stringify(["OK", ev.id, false, "restricted: unknown event kind"]));
         written.push(ev);
+        // NIP-29 commands as a Buzz relay answers them: the relay signs the channel's new 39000/39001/39002.
+        const h = ev.tags.find((t) => t[0] === "h")?.[1];
+        const st = (k: number, id: string) => events.filter((e) => e.kind === k && e.tags.some((t) => t[0] === "d" && t[1] === id)).at(-1);
+        const ps = (e: Event | undefined) => (e?.tags ?? []).filter((t) => t[0] === "p").map((t) => t[1]);
+        const at = Math.floor(Date.now() / 1000);
+        const refuse = (why: string) => ws.send(JSON.stringify(["OK", ev.id, false, why]));
+        if (ev.kind === 9007 && h) {
+          const tg = (n: string) => ev.tags.find((t) => t[0] === n)?.[1];
+          add(sign({ kind: 39000, tags: [["d", h], ["name", tg("name")!], [tg("visibility") === "private" ? "private" : "public"], ...(tg("about") ? [["about", tg("about")!]] : [])], content: "", created_at: at }));
+          add(sign({ kind: 39001, tags: [["d", h], ["p", ev.pubkey, "owner"]], content: "", created_at: at }));
+          add(sign({ kind: 39002, tags: [["d", h], ["p", ev.pubkey]], content: "", created_at: at }));
+          return ws.send(JSON.stringify(["OK", ev.id, true, ""]));
+        }
+        if ((ev.kind === 9021 || ev.kind === 9022) && h) {
+          if (ev.kind === 9021 && st(39000, h)?.tags.some((t) => t[0] === "private")) return refuse("restricted: private channel");
+          const m = ps(st(39002, h)).filter((p) => p !== ev.pubkey);
+          add(sign({ kind: 39002, tags: [["d", h], ...[...m, ...(ev.kind === 9021 ? [ev.pubkey] : [])].map((p) => ["p", p])], content: "", created_at: at }));
+          return ws.send(JSON.stringify(["OK", ev.id, true, ""]));
+        }
+        if (ev.kind === 9002 && h) {
+          const role = st(39001, h)?.tags.find((t) => t[0] === "p" && t[1] === ev.pubkey)?.[2];
+          if (role !== "owner" && role !== "admin") return refuse("restricted: not an admin of this group");
+          const old = st(39000, h)!;
+          const set = new Map(ev.tags.filter((t) => ["name", "about", "archived"].includes(t[0])).map((t) => [t[0], t[1]]));
+          add(sign({ kind: 39000, tags: [...old.tags.filter((t) => !set.has(t[0])), ...[...set].map(([k, v]) => [k, v])], content: "", created_at: at }));
+          return ws.send(JSON.stringify(["OK", ev.id, true, ""]));
+        }
+        if (ev.kind === 41010) {
+          const want = [...new Set([ev.pubkey, ...ps(ev)])].sort();
+          if (want.length > 9) return refuse("invalid: a DM holds at most 9 people");
+          const same = events.filter((e) => e.kind === 39000 && e.tags.some((t) => t[0] === "t" && t[1] === "dm")).map((e) => e.tags.find((t) => t[0] === "d")![1]).find((id) => ps(st(39002, id)).sort().join() === want.join());
+          const id = same ?? randomUUID();
+          if (!same) {
+            add(sign({ kind: 39000, tags: [["d", id], ["t", "dm"], ["private"], ["hidden"]], content: "", created_at: at }));
+            add(sign({ kind: 39002, tags: [["d", id], ...want.map((p) => ["p", p])], content: "", created_at: at }));
+          }
+          return ws.send(JSON.stringify(["OK", ev.id, true, `response:${JSON.stringify({ channel_id: id })}`]));
+        }
         ws.send(JSON.stringify(["OK", ev.id, true, ""]));
         if (ev.kind === 40010 || ev.kind === 40011) {
           const ch = ev.tags.find((t) => t[0] === "h")![1];
@@ -339,4 +378,84 @@ test("Canvas as Buzz: the channel's newest kind 40100 is read, an empty one is n
   assert.equal(await x.c.canvas(CH2), null, "an empty Canvas is none");
   await assert.rejects(x.c.canvas("fremd"), /Kanal unbekannt/);
   assert.equal(x.relay.written.length, 0, "reading writes nothing");
+});
+
+test("channels as Buzz: create (open, with description), archive and unarchive as owner; bad names never go out", async () => {
+  const x = await open({ nipCl: true, refuse: [] });
+  opened.push(x);
+  await until(() => x.c.loaded);
+  assert.equal(x.c.groups, true, "NIP-29 listed");
+  await assert.rejects(x.c.createChannel({ name: " # ", priv: false }), /1 bis 120/);
+  assert.equal(x.relay.written.length, 0, "a bad name writes nothing");
+  const id = await x.c.createChannel({ name: "#  Neu-Kanal ", about: " Wofür er ist ", priv: false });
+  const ev = x.relay.written.at(-1)!;
+  assert.equal(ev.kind, 9007);
+  assert.equal(ev.pubkey, ALEX, "as Alex");
+  assert.deepEqual(ev.tags, [["h", id], ["name", "Neu-Kanal"], ["visibility", "open"], ["channel_type", "stream"], ["about", "Wofür er ist"]]);
+  assert.match(id, /^[0-9a-f-]{36}$/);
+  const ch = x.c.store.channels.get(id)!;
+  assert.ok(ch.members.includes(ALEX), "Alex is in it once the relay says so");
+  assert.equal(ch.about, "Wofür er ist");
+  const d = await x.c.details(id);
+  assert.equal(d.role, "owner");
+  assert.equal(d.canArchive, true);
+  assert.equal(d.canLeave, false, "the last owner cannot leave");
+  await assert.rejects(x.c.lifecycle("leave", id), /Inhaberschaft/);
+  await x.c.lifecycle("archive", id);
+  assert.deepEqual(x.relay.written.at(-1)!.tags, [["h", id], ["archived", "true"]]);
+  assert.equal(x.c.store.channels.get(id)!.archived, true);
+  await assert.rejects(x.c.editDetails(id, { name: "x", about: "" }), /archivierter Kanal/);
+  await x.c.lifecycle("unarchive", id);
+  assert.equal(x.c.store.channels.get(id)!.archived, undefined);
+  await x.c.editDetails(id, { name: "umbenannt", about: "neu" });
+  assert.equal(x.c.store.channels.get(id)!.name, "umbenannt");
+  const priv = await x.c.createChannel({ name: "geheim", priv: true });
+  assert.equal(x.relay.written.at(-1)!.tags[2][1], "private");
+  assert.equal(x.c.store.channels.get(priv)!.priv, true);
+});
+
+test("channels as Buzz: open channels to join, join and leave; no edits without a role; a refusal comes back in words", async () => {
+  const x = await open({ nipCl: true, refuse: [] });
+  opened.push(x);
+  await until(() => x.c.loaded);
+  const sign = (t: { kind: number; tags: string[][] }) => finalizeEvent({ created_at: Math.floor(Date.now() / 1000), content: "", ...t }, relaySk);
+  x.relay.add(sign({ kind: 39000, tags: [["d", "offen"], ["name", "offen"], ["public"]] }));
+  x.relay.add(sign({ kind: 39001, tags: [["d", "offen"], ["p", BOB, "owner"]] }));
+  x.relay.add(sign({ kind: 39002, tags: [["d", "offen"], ["p", BOB]] }));
+  x.relay.add(sign({ kind: 39000, tags: [["d", "zu"], ["name", "zu"], ["private"]] }));
+  await until(() => x.c.store.channels.has("offen") && x.c.store.channels.has("zu"));
+  assert.deepEqual(x.c.openChannels().map((c) => c.id), ["offen"], "open and not joined; private ones are not offered");
+  await x.c.lifecycle("join", "offen");
+  assert.equal(x.relay.written.at(-1)!.kind, 9021);
+  assert.ok(x.c.store.channels.get("offen")!.members.includes(ALEX));
+  assert.deepEqual(x.c.openChannels(), []);
+  const before = x.relay.written.length;
+  await assert.rejects(x.c.editDetails("offen", { name: "meins", about: "" }), /nicht mehr bearbeiten/);
+  await assert.rejects(x.c.lifecycle("archive", "offen"), /darfst du hier nicht/);
+  assert.equal(x.relay.written.length, before, "refused before anything is written");
+  await x.c.lifecycle("leave", "offen");
+  assert.equal(x.relay.written.at(-1)!.kind, 9022);
+  assert.ok(!x.c.store.channels.get("offen")!.members.includes(ALEX));
+  await assert.rejects(x.c.lifecycle("join", "zu"), /kann man gerade nicht beitreten/);
+});
+
+test("DMs as Buzz: kind 41010 with p tags and a fresh client id; the relay names the DM, the same people get the same one", async () => {
+  const x = await open({ nipCl: true, refuse: [] });
+  opened.push(x);
+  await until(() => x.c.loaded);
+  const id = await x.c.openDm([BOB]);
+  const ev = x.relay.written.at(-1)!;
+  assert.equal(ev.kind, 41010);
+  assert.deepEqual(ev.tags.slice(0, 2), [["p", BOB], ["history", "include"]]);
+  assert.equal(ev.tags[2][0], "client");
+  const ch = x.c.store.channels.get(id)!;
+  assert.equal(ch.dm, true);
+  assert.deepEqual([...ch.members].sort(), [ALEX, BOB].sort());
+  assert.equal(await x.c.openDm([BOB, ALEX]), id, "the same people, the same DM (Alex is not named)");
+  assert.notEqual(x.relay.written.at(-1)!.tags.find((t) => t[0] === "client")![1], ev.tags[2][1]);
+  await assert.rejects(x.c.openDm([]), /1 bis 8/);
+  const many = Array.from({ length: 9 }, () => getPublicKey(generateSecretKey()));
+  await assert.rejects(x.c.openDm(many), /1 bis 8/);
+  const people = await x.c.people("bo");
+  assert.equal(people[0]?.name, "Bob", "people Jeff knows, a DM partner first");
 });

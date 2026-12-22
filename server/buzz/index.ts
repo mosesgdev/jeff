@@ -6,7 +6,7 @@
 //    everything Alex does on those pages: send, edit, delete, react, and only on his click.
 //  - Jeff's (JEFF_BUZZ_KEY) is the reader only while Alex's key is missing (then nothing can be sent),
 //    and removes Jeff's own messages when Alex clicks delete on one. Jeff never posts on his own.
-import type { Event } from "nostr-tools/pure";
+import type { Event, EventTemplate } from "nostr-tools/pure";
 import { finalizeEvent, getPublicKey } from "nostr-tools/pure";
 import * as nip44 from "nostr-tools/nip44";
 import { createHash, randomBytes } from "node:crypto";
@@ -19,6 +19,7 @@ import { Relay, now, type Filter } from "./relay.ts";
 import { BuzzStore, type Msg } from "./store.ts";
 import { forwardBody, forwardTag, type ForwardSnapshot } from "./forward.ts";
 import { PIN_LIST_KIND, pinCommand, refusedPin, relayInfo } from "./pins.ts";
+import { ABOUT_RULE, NAME_RULE, aboutOk, channelName, channelState, confirmed, createTemplate, detailsTemplate, dmIdFrom, dmTemplate, lifecycleRefusal, lifecycleTemplate, type ChannelState } from "./channels.ts";
 import { isViewerHandle, normalizeFromHandle, normalizeInChannel, parseAuthorKindFilter, parseSearchOperators, prefixSearchable, searchTextSyntax } from "./searchOps.ts";
 import { SAVED_KIND, SavedList, randomD, readSaved, savedDeletion, savedEvent, savedPreview } from "./saved.ts";
 import { TYPING_KIND, TYPING_THROTTLE_MS, typingScope, typingTemplate } from "./typing.ts";
@@ -109,6 +110,7 @@ export class BuzzCommunity {
   private readTimer: ReturnType<typeof setTimeout> | null = null;
   /** Channels the live subscription covers (a channel that appears later gets its own). */
   private followed = new Set<string>();
+  private chansTimer: ReturnType<typeof setTimeout> | undefined;
   /** Alex's own connection and pubkey; null when his key is missing (then nothing can be sent). */
   readonly userRelay: Relay | null;
   readonly user: string | null;
@@ -120,6 +122,8 @@ export class BuzzCommunity {
   /** The relay's own key (NIP-11 `self`, signs pin lists) and whether it takes pins (NIP-CL listed, never refused). */
   private relaySelf: string | undefined;
   pins = false;
+  /** NIP-29 listed: channels can be created (Buzz native.ts:548). */
+  groups = false;
   /** NIP-50 search on the relay (with Buzz's sort and author-kind filter when listed); undefined without. */
   private searchCaps: { sort: boolean; from: boolean } | undefined;
   /** Alex's saved messages in Buzz (kind 30300), read with his key; empty without it. */
@@ -159,18 +163,19 @@ export class BuzzCommunity {
   /** Channels, members, recent messages, side events and profiles; then one live subscription. */
   private async load() {
     const s = this.store;
-    const nip11 = await relayInfo(this.info.relay).catch(() => ({ self: undefined, pins: false }));
+    const nip11 = await relayInfo(this.info.relay).catch(() => ({ self: undefined, pins: false, groups: false }));
     this.relaySelf = nip11.self;
     this.pins = nip11.pins;
+    this.groups = nip11.groups;
     this.searchCaps = "search" in nip11 ? nip11.search : undefined;
     const meta = await this.relay.query([{ kinds: [39000], limit: 1000 }]);
     meta.forEach((ev) => s.channelMeta(ev));
     const ids = [...s.channels.keys()];
     const [members, msgs] = await Promise.all([
-      this.relay.query([{ kinds: [39002], "#d": ids, limit: 1000 }]),
+      this.relay.query([{ kinds: [39001, 39002], "#d": ids, limit: 2000 }]),
       this.relay.query([{ kinds: MESSAGE_KINDS, "#h": ids, limit: 2000 }]),
     ]);
-    members.forEach((ev) => s.channelMembers(ev));
+    members.forEach((ev) => (ev.kind === 39001 ? s.channelRoles(ev) : s.channelMembers(ev)));
     msgs.forEach((ev) => s.message(ev));
     const oldest = Math.min(now(), ...msgs.map((m) => m.created_at));
     const side = await this.relay.query([{ kinds: SIDE_KINDS, "#h": ids, since: oldest - 60, limit: 5000 }]);
@@ -191,7 +196,7 @@ export class BuzzCommunity {
     for (const f of loadedFns) f(this);
     // Everything new from here on, in every channel we can see.
     this.followed = new Set(ids);
-    this.relay.follow([{ kinds: [...MESSAGE_KINDS, ...SIDE_KINDS, TYPING_KIND], "#h": ids, since: now() - 5 }, { kinds: [39000, 39002], since: now() - 5 }, ...(this.relaySelf ? [{ kinds: [PIN_LIST_KIND], authors: [this.relaySelf], "#h": ids, since: now() - 5 }] : []), ...(this.user ? [{ kinds: [SAVED_KIND], authors: [this.user], since: now() - 5 }, { kinds: [5], authors: [this.user], "#k": [String(SAVED_KIND)], since: now() - 5 }, { kinds: [30078], authors: [this.user], "#t": ["read-state"], since: now() - 5 }, { kinds: [30078], authors: [this.user], "#d": [...SIDEBAR_COORDS, ...(this.sidebar?.soloCoordinate ? [this.sidebar.soloCoordinate] : [])], since: now() - 5 }] : [])], (ev) => this.live(ev));
+    this.relay.follow([{ kinds: [...MESSAGE_KINDS, ...SIDE_KINDS, TYPING_KIND], "#h": ids, since: now() - 5 }, { kinds: [39000, 39001, 39002], since: now() - 5 }, ...(this.relaySelf ? [{ kinds: [PIN_LIST_KIND], authors: [this.relaySelf], "#h": ids, since: now() - 5 }] : []), ...(this.user ? [{ kinds: [SAVED_KIND], authors: [this.user], since: now() - 5 }, { kinds: [5], authors: [this.user], "#k": [String(SAVED_KIND)], since: now() - 5 }, { kinds: [30078], authors: [this.user], "#t": ["read-state"], since: now() - 5 }, { kinds: [30078], authors: [this.user], "#d": [...SIDEBAR_COORDS, ...(this.sidebar?.soloCoordinate ? [this.sidebar.soloCoordinate] : [])], since: now() - 5 }] : [])], (ev) => this.live(ev));
     // Belt and braces: re-ask for the last minutes every minute; known ids are skipped.
     this.catchUpTimer ??= setInterval(() => this.catchUp().catch(() => {}), 60_000);
     this.catchUpTimer.unref?.();
@@ -243,11 +248,18 @@ export class BuzzCommunity {
       if (this.mergeReadState(ev)) publish({ t: "buzz.read", community: this.info.id });
       return;
     }
-    if (ev.kind === 39000 || ev.kind === 39002) {
+    if (ev.kind === 39000 || ev.kind === 39001 || ev.kind === 39002) {
+      if (this.relaySelf && ev.pubkey !== this.relaySelf) return;
       if (ev.kind === 39000) s.channelMeta(ev);
+      else if (ev.kind === 39001) s.channelRoles(ev);
       else s.channelMembers(ev);
       const id = ev.tags.find((t) => t[0] === "d")?.[1];
       if (id && s.channels.has(id) && !this.followed.has(id)) void this.addChannel(id).catch(() => {});
+      // A name, an archive, a join or leave elsewhere: the channel list follows (once per burst).
+      else if (ev.kind !== 39001) {
+        clearTimeout(this.chansTimer);
+        this.chansTimer = setTimeout(() => publish({ t: "buzz.channels", community: this.info.id }), 200);
+      }
       return;
     }
     if (ev.kind === 9) {
@@ -660,6 +672,153 @@ export class BuzzCommunity {
     return ids.map((x) => this.store.get(x)).filter((m): m is Msg => !!m && !m.deleted);
   }
 
+  // ---- Channels and DMs as Buzz writes them (channels.ts): only on Alex's click, re-read before and after ----
+
+  /** The relay-signed state of one channel, read fresh. */
+  async channelState(id: string): Promise<ChannelState | null> {
+    const evs = await this.relay.query([{ kinds: [39000, 39001, 39002], "#d": [id], ...(this.relaySelf ? { authors: [this.relaySelf] } : {}), limit: 10 }], 8000);
+    return channelState(id, evs, this.relaySelf);
+  }
+
+  /** Re-read until the relay shows the change (Buzz: 0/250/750/1500 ms, then a little longer for a slow relay). */
+  private async confirm(action: Parameters<typeof confirmed>[0], id: string, me: string): Promise<ChannelState | null> {
+    let st: ChannelState | null = null;
+    for (const wait of [0, 250, 500, 750, 1500, 2500]) {
+      if (wait) await new Promise((r) => setTimeout(r, wait));
+      st = await this.channelState(id);
+      if (confirmed(action, st, me)) return st;
+    }
+    throw new HttpError(504, "Das Relay hat den Befehl angenommen, die Änderung ist aber noch nicht bestätigt.");
+  }
+
+  private async command(t: EventTemplate): Promise<string> {
+    try {
+      return (await this.asUser().publishAnswered({ ...t, created_at: now() })).message;
+    } catch (e) {
+      // Buzz transport.ts: the relay's reason without its NIP-01 prefix, first letter up.
+      const why = String((e as Error).message ?? e).replace(/^[a-z-]+:\s*/, "");
+      throw new HttpError(409, why ? why[0].toUpperCase() + why.slice(1) : "Das Relay hat den Befehl abgelehnt.");
+    }
+  }
+
+  /** Take a channel from the confirmed state into the store, follow it, and tell the clients. */
+  private takeChannel(st: ChannelState) {
+    this.store.channelState(st);
+    if (!this.followed.has(st.id)) void this.addChannel(st.id).catch(() => {});
+    else publish({ t: "buzz.channels", community: this.info.id });
+  }
+
+  /** New channel (Buzz CreateChannelDialog): open or private, with an optional description. Returns its id. */
+  async createChannel(o: { name: string; about?: string; priv: boolean }): Promise<string> {
+    const me = this.asUser() && this.user!;
+    if (!this.groups) throw new HttpError(409, "Diese Community kann noch keine Kanäle anlegen.");
+    const name = channelName(o.name);
+    if (!name) throw new HttpError(400, NAME_RULE);
+    if (!aboutOk(o.about)) throw new HttpError(400, ABOUT_RULE);
+    const t = createTemplate({ name, about: o.about, priv: o.priv });
+    const { id, ...tpl } = t;
+    await this.command(tpl);
+    this.takeChannel((await this.confirm("create", id, me))!);
+    return id;
+  }
+
+  /** Join, leave, archive, unarchive (Buzz ChannelLifecycleActions): the rules on fresh state first. */
+  async lifecycle(action: "join" | "leave" | "archive" | "unarchive", id: string): Promise<void> {
+    const me = this.asUser() && this.user!;
+    const why = lifecycleRefusal(action, await this.channelState(id), me);
+    if (why) throw new HttpError(409, why);
+    await this.command(lifecycleTemplate(action, id));
+    const st = await this.confirm(action, id, me);
+    if (action === "leave") return (this.store.leave(id, me), publish({ t: "buzz.channels", community: this.info.id }));
+    if (st) this.takeChannel(st);
+  }
+
+  /** Name and description (Buzz ChannelDetailsEditor): owners and admins of a channel that is not archived. */
+  async editDetails(id: string, o: { name: string; about: string }): Promise<void> {
+    const me = this.asUser() && this.user!;
+    const name = channelName(o.name);
+    if (!name) throw new HttpError(400, NAME_RULE);
+    if (!aboutOk(o.about)) throw new HttpError(400, ABOUT_RULE);
+    const why = lifecycleRefusal("edit", await this.channelState(id), me);
+    if (why) throw new HttpError(409, why);
+    await this.command(detailsTemplate(id, name, o.about));
+    for (const wait of [0, 250, 750, 1500, 2500]) {
+      if (wait) await new Promise((r) => setTimeout(r, wait));
+      const st = await this.channelState(id);
+      if (st && st.name === name && st.about === o.about.trim()) return this.takeChannel(st);
+    }
+    throw new HttpError(504, "Die Änderung ist vielleicht gespeichert. Prüfe den Kanal, bevor du es nochmal versuchst.");
+  }
+
+  /** Details for the panel: the fresh relay state with Alex's role. */
+  async details(id: string) {
+    const st = await this.channelState(id);
+    if (!st) throw new HttpError(404, "Diesen Kanal gibt es auf dem Relay nicht mehr.");
+    const me = this.user ?? this.reader;
+    return { ...st, role: st.roles[me] ?? (st.members.includes(me) ? "member" : null), canEdit: !lifecycleRefusal("edit", st, me), canArchive: !lifecycleRefusal(st.archived ? "unarchive" : "archive", st, me), canLeave: !lifecycleRefusal("leave", st, me) };
+  }
+
+  /** Open (or find) the DM with these people (Buzz NewMessage, kind 41010); the relay names the DM. */
+  async openDm(people: string[]): Promise<string> {
+    const me = this.asUser() && this.user!;
+    let tpl: EventTemplate;
+    try {
+      tpl = dmTemplate(people, me);
+    } catch (e) {
+      throw new HttpError(400, (e as Error).message);
+    }
+    let message: string;
+    try {
+      message = await this.command(tpl);
+    } catch (e) {
+      const m = (e as Error).message;
+      throw new HttpError(409, /at most 9 people/i.test(m) ? "Eine Direktnachricht fasst höchstens 9 Personen, Agenten nicht mitgezählt." : m || "Die Direktnachricht ließ sich nicht öffnen. Versuch es nochmal.");
+    }
+    const id = dmIdFrom(message);
+    if (!id) throw new HttpError(502, "Die Direktnachricht ließ sich nicht öffnen. Versuch es nochmal.");
+    const named = tpl.tags.filter((t) => t[0] === "p").map((t) => t[1]);
+    for (const wait of [0, 250, 750, 1500, 2500]) {
+      if (wait) await new Promise((r) => setTimeout(r, wait));
+      const st = await this.channelState(id);
+      if (st && st.dm && !st.archived && [me, ...named].every((p) => st.members.includes(p))) return (this.takeChannel(st), id);
+    }
+    throw new HttpError(504, "Wer in der Unterhaltung ist, ließ sich nicht bestätigen. Versuch es nochmal.");
+  }
+
+  /** Open channels Alex is not in (Buzz discovery.ts openMetadata): public, not a DM, not archived. */
+  openChannels() {
+    const me = this.user ?? this.reader;
+    return [...this.store.channels.values()].filter((c) => !c.dm && !c.priv && !c.archived && !c.members.includes(me)).map((c) => ({ id: c.id, name: c.name, about: c.about, members: c.members.length }));
+  }
+
+  /** People for a new message: those Jeff knows, then the relay's profile search (Buzz people-rank.ts bands:
+   *  a 1:1 DM, any DM, a shared channel, the rest; within a band equal, then prefix, then a later word). */
+  async people(q: string): Promise<{ pubkey: string; name: string; picture?: string; bot: boolean }[]> {
+    const me = this.user ?? this.reader;
+    const needle = q.trim().toLowerCase();
+    if (needle.length >= 2 && needle.length <= 100) {
+      const found = await this.relay.query([{ kinds: [0], search: needle, search_mode: "prefix", limit: 20 } as Filter], 5000).catch(() => []);
+      found.forEach((ev) => this.store.profile(ev));
+    }
+    const dms = [...this.store.channels.values()].filter((c) => c.dm && c.members.includes(me));
+    const band = (pk: string) => (dms.some((c) => c.members.length === 2 && c.members.includes(pk)) ? 0 : dms.some((c) => c.members.includes(pk)) ? 1 : [...this.store.channels.values()].some((c) => !c.dm && c.members.includes(me) && c.members.includes(pk)) ? 3 : 4);
+    const rank = (name: string) => {
+      const n = name.toLowerCase();
+      if (!needle) return 0;
+      if (n === needle) return 0;
+      if (n.startsWith(needle)) return 1;
+      if (n.split(/[\s._-]+/).some((w) => w.startsWith(needle))) return 2;
+      return n.includes(needle) ? 5 : -1;
+    };
+    return [...this.store.people.entries()]
+      .filter(([pk, p]) => pk !== me && pk !== this.me && !!p.name)
+      .map(([pk, p]) => ({ pk, p, r: rank(p.name!), b: band(pk) }))
+      .filter((x) => x.r >= 0)
+      .sort((a, b) => a.b * 10 + a.r - (b.b * 10 + b.r) || a.p.name!.localeCompare(b.p.name!, "de"))
+      .slice(0, 20)
+      .map(({ pk, p }) => ({ pubkey: pk, name: p.name!, picture: p.picture, bot: !!p.bot }));
+  }
+
   /** The channel's saved Canvas, read only: the newest kind 40100 carrying the channel's h tag, as Buzz's
    *  canvas-panel.tsx reads it. Null when there is none or it is empty. */
   async canvas(channel: string): Promise<{ content: string; at: number; by: string } | null> {
@@ -749,7 +908,7 @@ export const allCommunities = () => [...communities.values()];
 export function buzzStatus() {
   return {
     keyMissing,
-    communities: allCommunities().map((c) => ({ id: c.info.id, label: c.info.label, online: c.relay.online, loaded: c.loaded, pins: c.pins, error: c.relay.lastError, me: c.me, user: c.user, userName: c.user ? (c.store.people.get(c.user)?.name ?? null) : null })),
+    communities: allCommunities().map((c) => ({ id: c.info.id, label: c.info.label, online: c.relay.online, loaded: c.loaded, pins: c.pins, groups: c.groups, error: c.relay.lastError, me: c.me, user: c.user, userName: c.user ? (c.store.people.get(c.user)?.name ?? null) : null })),
   };
 }
 

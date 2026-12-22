@@ -2299,3 +2299,113 @@
   overflow-x: auto;
   scrollbar-width: none;
 }
+
+/* Channels and DMs (Buzz's New button, CreateChannelDialog, NewMessage, channel menu, settings panel). */
+.rd .bz-sh {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.rd .bz-sh > .bz-search {
+  flex: 1;
+  min-width: 0;
+}
+.rd .bz-neww {
+  position: relative;
+  flex: none;
+}
+.rd .bz-newb {
+  width: 36px;
+  height: 36px;
+  background: var(--raise);
+  box-shadow: var(--ring);
+}
+.rd .bz-newm {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 60;
+  min-width: 220px;
+}
+.rd .bz-newm.end {
+  right: 0;
+}
+.rd .bz-dlg.wide {
+  width: min(560px, 100%);
+}
+.rd .bz-dlg-l {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--ink2);
+}
+.rd .bz-dlg-sw {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.rd .bz-dlg-sw .bz-dlg-d {
+  margin: 0;
+}
+.rd .bz-jl {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: min(420px, 55vh);
+  overflow: auto;
+}
+.rd .bz-jr {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 48px;
+  padding: 6px 4px;
+  border-bottom: 1px solid var(--hair);
+}
+.rd .bz-jr:last-child {
+  border-bottom: 0;
+}
+.rd .bz-jr-n {
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--ink);
+}
+.rd .bz-det {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 8px 16px;
+  margin: 0;
+  font-size: 13px;
+  line-height: 18px;
+}
+.rd .bz-det dt {
+  color: var(--ink3);
+}
+.rd .bz-det dd {
+  margin: 0;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+  text-wrap: pretty;
+}
+.rd .bz-det-id {
+  font-family: var(--f-mono);
+  font-size: 12px;
+}
+/* In place of the composer: archived (read only) or not joined yet (Buzz ChannelJoinNotice). */
+.rd .bz-chbar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 48px;
+  margin: 0 0 4px;
+  padding: 6px 8px 6px 20px;
+  border-radius: 24px;
+  background: var(--raise);
+  box-shadow: var(--ring);
+  font-size: 13px;
+  color: var(--ink2);
+}

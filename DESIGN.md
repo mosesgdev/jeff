@@ -761,6 +761,10 @@ switch to Buzz Desktop. Jeff's colours and tokens, never Buzz's lime.
 - **Buzz composer formatting**: the composer has two rows (field on top, toolbar below, as Buzz). „Aa“ after the + shows
   nine quiet icon tools behind a hairline (Fett ⌘B, Kursiv ⌘I, Durchgestrichen ⌘⇧X, Code ⌘E, Codeblock ⌘⌥C, Link ⌘⇧U,
   Liste ⌘⇧8, Nummeriert ⌘⇧7, Zitat ⌘⇧9); the choice is remembered. The tools write Markdown, the field stays plain text.
+- **Channels and DMs as in Buzz**: a round + (36px, like the search field) beside the search opens „Neuer Kanal …“,
+  „Neue Nachricht …“, „Kanäle durchsuchen …“. The channel header's ••• holds Kanaldetails, Kanal archivieren …, Kanal
+  verlassen …; leaving and archiving always ask in a dialog with Buzz's words. Dialogs reuse the forward dialog (radius
+  24, 460px, fields on --field). An archived or not-joined channel shows a 48px bar in the composer's place.
 - **Canvas as in Buzz**: a document icon in the channel header, only when the channel has a saved Canvas. It opens
   in the side pane (the thread's place): title „Canvas in #name“, the Markdown at reading size (h1 20, h2 16, tables
   with hairlines, quotes with a 2px bar), a quiet line „Zuletzt gespeichert von …“. Reading only; a thread takes the
