@@ -112,8 +112,6 @@ enum T {
   static let rowHeight: CGFloat = 44
   static let chatAvatar: CGFloat = 36
   static let headerAvatar: CGFloat = 62
-  /// Home's head line: Jeff beside the count line, one row under the title (space audit, Alex 20 Dec; was 84pt alone).
-  static let homeAvatar: CGFloat = 36
   static let bubbleRadius: CGFloat = 20
   static let composerHeight: CGFloat = 46
   static let composerSide: CGFloat = 36

@@ -12,7 +12,6 @@ struct EingangView: View {
       ScrollViewReader { scroller in
       ScrollView {
         LazyVStack(alignment: .leading, spacing: 14) {
-          LargeTitle(text: "Eingang")
           Greeting()
           // One card per item, like the Mac's right column: the source's logo on top, the messages with faces
           // (or Jeff's/T3's answer) in the body, the actions at the foot; a long press offers the same actions.
@@ -51,7 +50,7 @@ struct EingangView: View {
       }
       }
       .overlay(alignment: .bottom) { HeldToast() }
-      .rootFrame()
+      .rootFrame { RootHeader(title: "Eingang", sub: countText(HomeStatus.parts(need: store.count, blocked: 0, run: 0, neu: 0))) }
       .navigationDestination(for: String.self) { SessionView(id: $0) }
       .navigationDestination(for: MailThread.self) { MailThreadView(thread: $0) }
       .navigationDestination(for: BuzzView.Pick.self) { ChannelView(pick: $0) }
@@ -425,18 +424,22 @@ struct SourceLogo: View {
   }
 }
 
+/// Jeff's greeting over the cards, only where it says what the head's bubble does not: that nothing waits (the bubble
+/// then has no numbers), the connection or an error. "N Dinge warten auf dich" is the bubble's "N brauchen dich".
 struct Greeting: View {
   @Environment(Store.self) private var store
   var body: some View {
-    HStack(alignment: .top, spacing: 12) {
-      JeffAvatar(size: 44, mode: store.count > 0 ? .need : .idle).frame(width: 44, height: 44)
-      VStack(alignment: .leading, spacing: 4) {
-        Text(line).font(T.title()).foregroundStyle(T.ink)
-        if let e = store.error { Text(e).font(T.meta).foregroundStyle(T.red) }
-        else if !store.online { Text("Verbinde …").font(T.meta).foregroundStyle(T.ink3) }
+    if store.count == 0 || store.error != nil || !store.online {
+      HStack(alignment: .top, spacing: 12) {
+        JeffAvatar(size: 44, mode: store.count > 0 ? .need : .idle).frame(width: 44, height: 44)
+        VStack(alignment: .leading, spacing: 4) {
+          if store.count == 0 { Text(line).font(T.title()).foregroundStyle(T.ink) }
+          if let e = store.error { Text(e).font(T.meta).foregroundStyle(T.red) }
+          else if !store.online { Text("Verbinde …").font(T.meta).foregroundStyle(T.ink3) }
+        }
       }
+      .padding(.vertical, 8)
     }
-    .padding(.vertical, 8)
   }
   var line: String {
     switch store.count {

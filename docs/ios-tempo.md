@@ -61,3 +61,20 @@ Bedienungshilfen (agent-device) kostet selbst Main-Thread-Zeit, keine Ursache in
 - Jeff-Figur pausiert auf verdeckten Tabs (`tabShown`, `jeffHidden` in avatar.html).
 
 Tests: `ios/JeffTests/TempoTests.swift` (Index = Suche, verworfene Events), `server/sessions/lite.test.ts`.
+
+## Nach dem Navigationsumbau (Build 84, 22 Dec)
+
+Dieselben Abläufe (Simulator, Release, `-JeffPerf YES`) mit dem neuen Kopf, dem Bereichs-Knopf und dem Plus-Menü,
+gegen Build 80:
+
+| Messung | Build 80 | Build 84 |
+|---|---|---|
+| Kaltstart bis erste Liste (Median aus 3) | 2,06 s | 2,41 s (1,81–2,42, Streuung des Live-Servers) |
+| Kaltstart über Mobilfunk-Drossel | 1,88 s | 1,73 s |
+| Liste beim Kaltstart | 2× / 1,3 MB | 2× / 1,3 MB |
+| Bereich-Aufbau | 0,3 ms | 0,3 ms |
+| Ruckler beim Bereich-Scrollen | 85 ms/s | 99 ms/s |
+| Leerlauf Home, CPU App + WebKit | 82 ms/s | 21 ms/s |
+
+Der Leerlauf sinkt, weil die Übersicht keine Jeff-Figur (WebView) mehr zeigt. Die Menüs zeichnet nur der sichtbare
+Tab (`RootMenus`, `tabShown`).

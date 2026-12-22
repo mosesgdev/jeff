@@ -42,7 +42,7 @@ struct JeffApp: App {
   }
 }
 
-/// Jeff first; Eingang, Buzz and Mail one tap away in the app's own glass tab capsule (DESIGN.md 12). The four
+/// Jeff first; Eingang, Buzz and Mail one tap away in the app's own glass capsule (DESIGN.md 12). The four
 /// stacks stay alive side by side (each keeps its place); only the chosen one is shown and reachable.
 struct RootView: View {
   @Environment(Store.self) private var store
@@ -55,26 +55,32 @@ struct RootView: View {
       tab(1) { EingangView() }
       tab(2) { BuzzView() }
       tab(3) { MailView() }
-      if nav.menu { AreaMenu().zIndex(2) }
     }
     .environment(nav)
-    .onReceive(NotificationCenter.default.publisher(for: .jeffAsk)) { _ in nav.tab = 0 }
+    .onReceive(NotificationCenter.default.publisher(for: .jeffAsk)) { _ in nav.ask() }
     .onReceive(NotificationCenter.default.publisher(for: .jeffSolo)) { _ in nav.tab = 0 }
     .onReceive(NotificationCenter.default.publisher(for: .jeffCalendar)) { _ in nav.calendar = true }
     #if DEBUG
-    // Screenshots: `-JeffOpenTab 1|2|3` starts on Eingang, Buzz or Mail (no taps on live data).
-    .onAppear { let t = UserDefaults.standard.integer(forKey: "JeffOpenTab"); if (1...3).contains(t) { nav.tab = t } }
+    // Screenshots: `-JeffOpenTab 1|2|3` starts on Eingang, Buzz or Mail (no taps on live data); `-JeffOpenMenu
+    // area|plus|new` opens the Bereich menu, the plus menu or "Neue Session" (nothing is sent).
+    .onAppear {
+      let t = UserDefaults.standard.integer(forKey: "JeffOpenTab"); if (1...3).contains(t) { nav.tab = t }
+      switch UserDefaults.standard.string(forKey: "JeffOpenMenu") {
+      case "area": nav.menu = true
+      case "plus": nav.plusMenu = true
+      case "new": Task { try? await Task.sleep(for: .milliseconds(300)); nav.newSession() }
+      default: break
+      }
+    }
     #endif
     // A tapped notice: its tab in front; Home opens the session, the Eingang the item (they take `pending`).
     .onChange(of: router.pending, initial: true) { _, t in
       guard let t else { return }
-      nav.menu = false
+      nav.closeMenus()
       nav.settings = false
       nav.tab = t.tab
       if t == .home { router.pending = nil }
     }
-    // The plus away from Home asks Jeff (Home opens the chat with the keyboard up).
-    .onChange(of: nav.plus) { if nav.tab != 0 { nav.tab = 0; NotificationCenter.default.post(name: .jeffAsk, object: nil) } }
     .sheet(isPresented: $nav.settings) { SettingsView() }
     // The Kalender (and Planen) takes the whole screen; a session opened from it closes it (the session shows on Home).
     .fullScreenCover(isPresented: $nav.calendar) { KalenderScreen().environment(store).environment(nav) }
@@ -93,7 +99,8 @@ struct RootView: View {
   }
 }
 
-/// "Jeff fragen": Siri, Spotlight, the Action button or a Shortcut open Jeff with the keyboard up.
+/// "Jeff fragen": Siri, Spotlight, the Action button or a Shortcut open Jeff's main chat with the keyboard up (as the
+/// plus's long press does).
 struct AskJeffIntent: AppIntent {
   static let title: LocalizedStringResource = "Jeff fragen"
   static let openAppWhenRun = true

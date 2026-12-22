@@ -40,14 +40,27 @@ struct ChatFile: Decodable, Hashable, Sendable {
 
 @MainActor @Observable
 final class Chat {
-  private(set) var sessionId: String? = UserDefaults.standard.string(forKey: "jeffChat")
+  /// Jeff's main chat (the app's one `Chat` in the environment) is remembered across launches; a conversation
+  /// opened from a list or started with "Neue Session" under "Alle" is a chat of its own that never replaces it.
+  let remember: Bool
+  private(set) var sessionId: String?
   var lines: [ChatLine] = []
   var error: String?
   var sending = false
 
-  func open(_ id: String?) {
+  static let key = "jeffChat"
+  init(remember: Bool = true) {
+    self.remember = remember
+    sessionId = remember ? UserDefaults.standard.string(forKey: Self.key) : nil
+  }
+
+  private func keep(_ id: String?) {
     sessionId = id
-    UserDefaults.standard.set(id, forKey: "jeffChat")
+    if remember { UserDefaults.standard.set(id, forKey: Self.key) }
+  }
+
+  func open(_ id: String?) {
+    keep(id)
     lines = []
     error = nil
     if id != nil { Task { await reload() } }
@@ -96,8 +109,7 @@ final class Chat {
         let data = try await API.post("/api/sessions/start", ["area": NSNull(), "title": Chat.title(t, files), "prompt": t, "files": files.map(\.json)])
         let s = try JSONDecoder().decode(Session.self, from: data)
         store.upsert(s)
-        sessionId = s.id
-        UserDefaults.standard.set(s.id, forKey: "jeffChat")
+        keep(s.id)
       }
     } catch {
       self.error = error.localizedDescription
@@ -119,10 +131,14 @@ final class Chat {
       let data = try await API.post("/api/sessions/start", ["area": NSNull(), "title": "Gespräch mit Jeff", "titleSource": "derived", "prompt": text, "voice": true])
       let s = try JSONDecoder().decode(Session.self, from: data)
       store.upsert(s)
-      sessionId = s.id
-      UserDefaults.standard.set(s.id, forKey: "jeffChat")
+      keep(s.id)
     }
     guard let id = sessionId else { throw APIError(message: "Keine Session für Jeff.") }
+    return try await Chat.answer(id, since: t0, store: store) { await self.reload() }
+  }
+
+  /// Waits for Jeff's turn after Alex spoke at `since` (ms): his last answer in full, his question, or the failure.
+  static func answer(_ id: String, since t0: Double, store: Store, answered: () async -> Void = {}) async throws -> String {
     let end = Date.now.addingTimeInterval(15 * 60)
     while Date.now < end {
       try await Task.sleep(for: .milliseconds(800))
@@ -132,7 +148,7 @@ final class Chat {
       case .failed(let m): throw APIError(message: m)
       case .asks(let q): return q
       case .answered:
-        await reload()
+        await answered()
         let full = try? await Chat.messages(id)?.last(where: { $0.role == .jeff })?.text
         return full ?? s.preview ?? "Jeff hat geantwortet."
       }
@@ -151,6 +167,61 @@ final class Chat {
       return .asks("Jeff fragt: \(s.ask?.question ?? s.preview ?? "eine Rückfrage")" + (opts.isEmpty ? "" : " (Optionen: \(opts.joined(separator: ", ")))"))
     case .replied, .done: return .answered
     default: return .pending
+    }
+  }
+}
+
+/// "Neuer Voice Chat" (the plus menu): GPT Live in a new conversation of its own, in the chosen Bereich or project
+/// (Jeff without a Bereich under "Alle"), never in Jeff's main chat (which stays remembered). The session is only
+/// made with the first words handed to Jeff, so a call ended at once leaves nothing behind; afterwards it stands in
+/// the lists like any other session (spoken: `voice`).
+@MainActor final class NewTalk {
+  let target: NewTarget
+  private(set) var sessionId: String?
+  /// Starts the session on the server (replaced in tests).
+  let start: @MainActor ([String: any Sendable]) async throws -> Session
+  /// Sends a later turn (replaced in tests).
+  let send: @MainActor (Session, String, Store) async throws -> Void
+
+  init(target: NewTarget,
+       start: @escaping @MainActor ([String: any Sendable]) async throws -> Session = { body in
+         try JSONDecoder().decode(Session.self, from: try await API.post("/api/sessions/start", body))
+       },
+       send: @escaping @MainActor (Session, String, Store) async throws -> Void = { s, t, store in try await store.send(s, t, voice: true) }) {
+    self.target = target; self.start = start; self.send = send
+  }
+
+  /// The start's body: the place, Alex's first words, spoken.
+  static func body(_ text: String, _ t: NewTarget) -> [String: any Sendable] {
+    var b: [String: any Sendable] = ["area": t.area.map { $0 as any Sendable } ?? NSNull(), "title": "Gespräch mit Jeff", "titleSource": "derived", "prompt": text, "voice": true]
+    if t.area != nil, let p = t.project { b["project"] = p }
+    return b
+  }
+
+  /// What GPT Live is told is open (server/voice: "Gerade offen: …").
+  func context(_ store: Store) -> String {
+    guard let a = target.area else { return "Ein neues Gespräch mit Jeff, ohne Bereich" }
+    let area = store.area(a)?.label ?? a
+    if let p = store.project(a, target.project)?.name { return "Ein neues Gespräch im Projekt \(p) (Bereich \(area))" }
+    return "Ein neues Gespräch im Bereich \(area)"
+  }
+
+  /// Hands Alex's words to Jeff (the first ones start the session) and waits for his answer.
+  func ask(_ text: String, store: Store) async throws -> String {
+    let t0 = Date.now.timeIntervalSince1970 * 1000
+    try await hand(text, store: store)
+    guard let id = sessionId else { throw APIError(message: "Keine Session für Jeff.") }
+    return try await Chat.answer(id, since: t0, store: store)
+  }
+
+  /// The handing over alone (tests check where it goes).
+  func hand(_ text: String, store: Store) async throws {
+    if let id = sessionId, let s = store.sessions.first(where: { $0.id == id }) {
+      try await send(s, text, store)
+    } else {
+      let s = try await start(Self.body(text, target))
+      store.upsert(s)
+      sessionId = s.id
     }
   }
 }
