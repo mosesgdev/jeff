@@ -64,6 +64,12 @@ export type SessionRecord = {
    *  a new answer has a new stateAt and comes back. Separate from `seenAt` (opening only), so an old opening never
    *  counts as reading. */
   readStateAt?: number;
+  /** Hermes: how many user messages its stored history had at the last read (reconcile, a turn report). */
+  users?: number;
+  /** Alex wrote and his message is not in a history read yet: `users` and `preview` as they were then. A read
+   *  that does not hold his message yet is stale (it would show the old answer as new). Cleared by the next real
+   *  answer, a wait, a failure, or a turn that ended without an answer (then the old answer stays read). */
+  wrote?: { at: number; users?: number; preview?: string } | null;
   /** When Alex closed it ("Erledigt"). */
   closedAt?: number;
   /** Archived: out of every list, still in the registry. */
@@ -123,7 +129,7 @@ export interface Harness {
   online(): boolean;
   /** The session's last stored turn, for reconciling turns the server did not see itself (Alex chatting
    *  in the page's live connection). null = the harness is following a live turn, or cannot tell. */
-  lastTurn?(native: string, profile?: string): Promise<{ role: "user" | "assistant"; text: string } | null>;
+  lastTurn?(native: string, profile?: string): Promise<{ role: "user" | "assistant"; text: string; /** user messages in the stored history */ users?: number } | null>;
   /** Copies the session (its visible history) into a new one and hands it `prompt` as its first turn, without
    *  writing anything into the original. `copied`: false when the harness could not copy now and the new
    *  session got the history inside its first message instead. */

@@ -165,10 +165,18 @@ function set(sid: string, patch: Partial<Chat> | ((c: Chat) => Partial<Chat>)) {
   chats.set(sid, next);
   // Turns sent from this page never pass the server: tell it when one starts or ends, so every status
   // in Jeff (header, lists, counts, Eingang, rail) comes from the one session state right away.
-  if ((next.state === "running") !== (c.state === "running") && !(c.state === "loading" && next.state !== "running"))
-    void fetch("/api/sessions/turn", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ native: storedOf.get(sid) ?? sid, running: next.state === "running" }) }).catch(() => {});
+  if ((next.state === "running") !== (c.state === "running") && !(c.state === "loading" && next.state !== "running")) tellTurn(sid, { running: next.state === "running" });
   notify(sid);
 }
+/** Tells the server about this page's own turn: Alex wrote or answered here (`wrote`: what was there counts as read
+ *  at once, server/sessions alexWrote), or stopped the turn (`stopped`). */
+function tellTurn(sid: string, o: { running?: boolean; wrote?: boolean; stopped?: boolean }) {
+  void fetch("/api/sessions/turn", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ native: storedOf.get(sid) ?? sid, running: !!o.running, ...o }) }).catch(() => {});
+}
+/** Messages this page sent that Hermes may not have stored yet (sid → text, when): a history read in that time
+ *  must not end the turn the page shows running (it would read the answer before as the latest). */
+const sentNow = new Map<string, { text: string; at: number }>();
+const SENT_WAIT = 20_000;
 /** A message Alex wrote mid-turn that the running turn took in: what Jeff says after it reads it. */
 const joined = (m: ChatMsg) => m.role === "user" && (!m.steer || m.steer === "steered" || m.steer === "redirected");
 /** The running answer: the last assistant message. Once a mid-turn message has joined the turn, the answer
@@ -350,7 +358,15 @@ async function load(sid: string, profile: string) {
   const hidden = all.length - shown.length ? all.slice(0, -80).filter((m) => m.role === "user").length : 0;
   usersBefore.set(sid, hidden);
   const notes = got.notes ?? [];
-  const running = !!r.running || !!opener;
+  // A message sent from here a moment ago and not stored yet: the turn has not started in Hermes, but it will.
+  // Without this, a read now (back in front, a reload) set the chat idle and told the server the turn ended
+  // (Alex, 22 Dec: the answer he had read came back into the Eingang).
+  const sent = sentNow.get(sid);
+  const userTexts = all.filter((m) => m.role === "user").map((m) => m.text.trim());
+  const pendingSend = !!sent && Date.now() - sent.at < SENT_WAIT && !userTexts.slice(-3).includes(sent.text.trim());
+  if (sent && !pendingSend) sentNow.delete(sid);
+  if (pendingSend) all = [...all, userMsg(sent!.text)];
+  const running = !!r.running || !!opener || pendingSend;
   set(sid, (c) => ({ profile, msgs: withNotes(shown, notes, hidden) as ChatMsg[], state: questions.length ? "needs-you" : running ? "running" : "idle", status: running ? (c.status ?? "denkt nach") : null, error: null, questions, startedAt: running ? (c.startedAt ?? Date.now()) : null }));
   // Still not stored: read again shortly, so the stored turn (and Jeff's answer so far) replaces the stand-in.
   if (opener) setTimeout(() => chats.has(sid) && viewers.has(sid) && void load(sid, profile).catch(() => {}), 2500);
@@ -488,6 +504,9 @@ async function submit(sid: string, text: string, atts: Attachment[] = [], model?
   const busy = c.state === "running";
   const pic = (a: Attachment) => a.image || (!!a.path && isImageName(a.name));
   const shown: ChatMsg = { role: "user", text, ...(atts.length ? { images: atts.filter(pic).map((a) => a.url), files: atts.filter((a) => !pic(a)).map((a) => ({ name: a.name, url: a.path ? a.url : undefined, size: a.size, path: a.path })) } : {}), ...(busy ? { steer: "sending" as const } : {}) };
+  if (!busy) sentNow.set(sid, { text, at: Date.now() });
+  // First "wrote" (the answer on screen is read), then the turn runs.
+  tellTurn(sid, { running: true, wrote: true });
   set(sid, (x) => ({ msgs: [...x.msgs, shown], ...(busy ? {} : { state: "running", status: "denkt nach", startedAt: Date.now() }), error: null }));
   const mark = (steer: Steer) => set(sid, (x) => ({ msgs: x.msgs.map((m) => (m === shown || (m.role === "user" && m.steer === "sending" && m.text === text) ? { ...m, steer } : m)) }));
   try {
@@ -516,6 +535,7 @@ async function submit(sid: string, text: string, atts: Attachment[] = [], model?
     if (busy) mark(r?.status === "steered" || r?.status === "redirected" || r?.status === "queued" ? r.status : "sent");
     else if (atts.length) set(sid, { status: "denkt nach" });
   } catch (e: any) {
+    sentNow.delete(sid);
     if (busy) mark("failed");
     set(sid, { ...(busy ? {} : { state: "idle" as const, status: null, startedAt: null }), error: plainError(String(e.message ?? e)) });
   }
@@ -524,6 +544,8 @@ async function submit(sid: string, text: string, atts: Attachment[] = [], model?
 export async function stopChat(sid: string) {
   const rt = runtimeOf.get(sid);
   if (rt) await gatewayFor(chat(sid).profile).rpc("session.interrupt", { session_id: rt }).catch(() => {});
+  sentNow.delete(sid);
+  tellTurn(sid, { stopped: true });
 }
 
 /** Answers a question (text; "" skips it) or an approval (once / session / deny). */
@@ -536,6 +558,7 @@ export async function answer(sid: string, q: Question, value: string) {
   } catch (e: any) {
     throw new Error(plainError(String(e.message ?? e)));
   }
+  tellTurn(sid, { running: true, wrote: true });
   set(sid, (c) => ({ questions: c.questions.filter((x) => x.id !== q.id), state: "running" }));
 }
 

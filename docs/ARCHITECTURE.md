@@ -255,7 +255,16 @@ only when it is still the current `stateAt`. Alex writing (`/send`, `/answer`, o
 Hermes line) goes through `alexWrote`: the current answer counts as read and a turn gets a new `stateAt` even while
 workers hold the session as running, so the next answer is new even with the same words. `update()` carries the read
 along when workers take an answered session up or let it go without a new answer (`holdFlip`). `stateAt` only grows.
-`POST /api/sessions/:id/unread` clears `readStateAt` and `seenAt`. The Eingang drops read answers before building cards
+**After Alex writes** (Alex, 22 Dec: the read answer came back as a card) the record keeps `wrote` (when, the
+history's user-message count `users` and the answer then). A history read (`reconcileSessions`, a turn the page saw
+end) that does not hold his message yet is stale (`afterWrite`: Hermes' `lastTurn` counts user messages; without a
+count, the same answer's words) and changes nothing: the session stays running and the old answer read. A real answer
+(more user messages, even with the same words) is new. Still stale after 90 s (`JEFF_WROTE_WAIT_MS`): the message
+never arrived, back to replied with the old answer read; a stopped turn (`stopSession`, the page's `stopped`) too.
+The page reports writing and answering in its own Hermes line itself (`/api/sessions/turn` with `wrote`, from
+`lib/hermes.ts` submit and answer, so composer, widgets and question cards alike), T3 answers (`/respond`, `/approve`,
+`/secret`) count as writing, and the page's chat read does not end a turn whose message Hermes has not stored yet
+(`sentNow`, 20 s). `POST /api/sessions/:id/unread` clears `readStateAt` and `seenAt`. The Eingang drops read answers before building cards
 (`isReadAnswer(inboxView(s))`); `readHold` keeps the state a session had when it was opened until the view closes, and
 blocks reading for the rest of a visit that marked it unread. Notices (`server/notify`) are unchanged: a "Fertig" notice
 goes when the session is seen, which reading always includes.

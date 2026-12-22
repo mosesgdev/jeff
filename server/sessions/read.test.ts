@@ -8,7 +8,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 
 process.env.JEFF_DATA = mkdtempSync(join(tmpdir(), "jeff-test-"));
-const { _testSeed, _testReport, sessionList, markRead, markUnread, alexWrote, pollWorkers } = await import("./index.ts");
+const { _testSeed, _testReport, sessionList, markRead, markUnread, alexWrote, pollWorkers, turnReported, reconcileSessions, stopSession } = await import("./index.ts");
 
 const h = { id: "hermes", online: () => true, start: async () => ({ native: "x" }), send: async () => {}, stop: async () => {} };
 const get = (id: string) => sessionList().find((s) => s.id === id)!;
@@ -104,4 +104,99 @@ test("Als ungelesen markieren: read and seen go, the answer is new again", () =>
 test("an old seenAt does not count as read", () => {
   seed("r8", { seenAt: 500 });
   assert.equal(get("hermes~r8").readStateAt, undefined);
+});
+
+/* ---------- After Alex writes: a history read before his message is stored is stale (Alex, 22 Dec) ---------- */
+const OLD = "Die alte Antwort, die Alex gelesen hat.";
+const setup = (n: string, last: () => any, extra: object = {}) => {
+  _testSeed({ ...h, lastTurn: async () => last() } as any, { id: `hermes~${n}`, harness: "hermes", native: n, area: null, title: "t", state: "replied", preview: OLD, answer: OLD, stateAt: Date.now() - 60000, createdAt: 0, updatedAt: Date.now(), ...extra } as any);
+  return get(`hermes~${n}`);
+};
+const inbox = (n: string) => {
+  const s = get(`hermes~${n}`);
+  return { state: s.state, imEingang: s.state === "replied" && s.readStateAt !== s.stateAt };
+};
+const old = () => ({ role: "assistant", text: OLD });
+
+test("A: senden, dann meldet die Seite running:false, Verlauf noch alt", async () => {
+  const s = setup("a", old);
+  alexWrote(s.id, false);
+  await turnReported(get(s.id), true);
+  await tick();
+  await turnReported(get(s.id), false);
+  assert.deepEqual(inbox("a"), { state: "running", imEingang: false });
+});
+
+test("B: senden, dann Abgleich (Fokus/Minute), Verlauf noch alt", async () => {
+  const s = setup("b", old);
+  alexWrote(s.id, false);
+  await turnReported(get(s.id), true);
+  await tick();
+  await reconcileSessions();
+  assert.deepEqual(inbox("b"), { state: "running", imEingang: false });
+});
+
+test("C: Reihenfolge vertauscht, turn kommt vor wrote", async () => {
+  const s = setup("c", old);
+  await turnReported(get(s.id), true);
+  await tick();
+  alexWrote(s.id, false);
+  await turnReported(get(s.id), false);
+  assert.equal(inbox("c").imEingang, false);
+});
+
+test("D: Kontrolle, echte neue Antwort ist neu", async () => {
+  let t = OLD;
+  const s = setup("d", () => ({ role: "assistant", text: t }));
+  alexWrote(s.id, false);
+  await turnReported(get(s.id), true);
+  await tick();
+  t = "Eine neue Antwort.";
+  await turnReported(get(s.id), false);
+  assert.deepEqual(inbox("d"), { state: "replied", imEingang: true });
+});
+
+test("3: the message never got into the history (send failed): after the wait, replied, the old answer stays read", async () => {
+  const s = setup("e", old);
+  alexWrote(s.id, false);
+  await turnReported(get(s.id), true);
+  await tick();
+  process.env.JEFF_WROTE_WAIT_MS = "0";
+  try {
+    await reconcileSessions();
+  } finally {
+    delete process.env.JEFF_WROTE_WAIT_MS;
+  }
+  assert.deepEqual(inbox("e"), { state: "replied", imEingang: false });
+  assert.equal(get(s.id).wrote ?? null, null);
+});
+
+test("3: stopped without an answer: replied, the old answer stays read", async () => {
+  const s = setup("f", () => ({ role: "user", text: "Alex' Frage", users: 2 }), { users: 1 });
+  alexWrote(s.id, true);
+  assert.equal(get(s.id).state, "running");
+  await stopSession(s.id);
+  assert.deepEqual(inbox("f"), { state: "replied", imEingang: false });
+});
+
+test("4: a real new answer with the same words is new: told apart by the history's user messages", async () => {
+  let users = 1;
+  const s = setup("g", () => ({ role: "assistant", text: OLD, users }), { users: 1 });
+  alexWrote(s.id, false);
+  await turnReported(get(s.id), true);
+  await tick();
+  await reconcileSessions();
+  assert.deepEqual(inbox("g"), { state: "running", imEingang: false }, "his message not stored yet");
+  users = 2;
+  await turnReported(get(s.id), false);
+  assert.deepEqual(inbox("g"), { state: "replied", imEingang: true });
+  assert.equal(get(s.id).users, 2);
+});
+
+test("5: an unread answer stays unread when Alex did not write", async () => {
+  const s = setup("h", old);
+  await reconcileSessions();
+  await turnReported(get(s.id), false);
+  assert.deepEqual(inbox("h"), { state: "replied", imEingang: true });
+  assert.equal(get(s.id).stateAt, s.stateAt, "no new stateAt");
 });
