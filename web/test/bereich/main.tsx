@@ -9,13 +9,13 @@ import { createRoot } from "react-dom/client";
 import "../../src/elyx/Root.tsx"; // stylesheets, the German clock, a stub gateway
 import fixture from "../../src/elyx/fixture.json";
 import { Bereich } from "../../src/ui/views/Bereich.tsx";
-import { KontextSide } from "../../src/ui/views/Side.tsx";
+import { KontextSide, SideSheet } from "../../src/ui/views/Side.tsx";
 import { ThreadSplit } from "../../src/ui/Split.tsx";
 import { TopBar } from "../../src/ui/TopBar.tsx";
 import { SessionView } from "../../src/ui/views/Session.tsx";
 import { Tooltips, useMedia } from "../../src/ui/ui.tsx";
-import { SIDE_MIN_WIDTH, sideColumnShown } from "../../src/lib/navMode.ts";
-import { useState } from "react";
+import { SIDE_MIN_WIDTH, sideShown } from "../../src/lib/navMode.ts";
+import { useEffect, useState } from "react";
 import { areaLooks, DARK_GROUND, GLOBAL_GROUND } from "../../src/ui/areas.ts";
 import { bereichModel } from "../../src/lib/bereichModel.ts";
 import type { JeffConfig } from "../../src/lib/api.ts";
@@ -162,18 +162,21 @@ const PANE = V === "auto" ? "hermes~auto" : null;
 const a = areas.find((x) => x.id === AREA)!;
 const ground = dark ? a.groundDark : a.ground;
 function Page() {
-  // As index.tsx: the column only when wide enough and switched on; else its cards as folds in the middle.
+  // As index.tsx: from 1101px the column while switched on; narrower a sheet from the right that the switch opens.
   const wide = useMedia(`(min-width: ${SIDE_MIN_WIDTH}px)`);
   const [off, setOff] = useState(q.get("side") === "off");
-  const col = sideColumnShown(wide ? SIDE_MIN_WIDTH : 0, true, off);
-  const side = (inline: boolean) => <KontextSide area={AREA} areaName={a.name} project={PROJECT} need={[]} onItem={nop} onEingang={nop} onMeeting={nop} onDoc={nop} lean inline={inline} fertig={PROJECT ? undefined : bereichModel(sessions, AREA, null, NOW).fertig} onSession={nop} />;
+  const [sheet, setSheet] = useState(false);
+  useEffect(() => setSheet(false), [wide]);
+  const show = PANE ? null : sideShown(wide ? SIDE_MIN_WIDTH : 0, true, off, sheet);
+  const side = () => <KontextSide area={AREA} areaName={a.name} project={PROJECT} need={[]} onItem={nop} onEingang={nop} onMeeting={nop} onDoc={nop} lean fertig={PROJECT ? undefined : bereichModel(sessions, AREA, null, NOW).fertig} onSession={nop} />;
   return (
       <div className={"rd rd-root with-tb" + (off ? " no-side" : "") + (dark ? " dark" : "")} style={{ "--ground": ground, height: "100vh", boxSizing: "border-box" } as CSSProperties}>
-        <TopBar view={`bereich:${AREA}`} go={nop} areas={areas} curArea={AREA} sums={{}} need={1} jeffMode="idle" user="Alex" agent="Jeff" side={!off && col} onSide={() => setOff((x) => !x)} />
+        <TopBar view={`bereich:${AREA}`} go={nop} areas={areas} curArea={AREA} sums={{}} need={1} jeffMode="idle" user="Alex" agent="Jeff" side={!!show} onSide={() => (wide ? setOff((x) => !x) : setSheet((x) => !x))} />
         <main className="rd-stage">
           <div className={"rd-withside" + (PANE ? "" : " side")}>
-            <ThreadSplit pane={PANE ? <SessionView id={PANE} known={sessions.find((x) => x.id === PANE)} all={sessions} areas={areas} menuAreas={[jeffArea, ...areas]} agent="Jeff" onArea={nop} onOrigin={nop} onClose={nop} backTo={a} /> : null} onClose={nop} list={<Bereich area={a} areas={[jeffArea, ...areas]} sessions={sessions} agent="Jeff" fromEingang={new Set()} onSession={nop} open={null} openMeeting={null} project={PROJECT} onProject={nop} onMeeting={nop} foot={col || PANE ? undefined : side(true)} />} />
-            {col && !PANE && side(false)}
+            <ThreadSplit pane={PANE ? <SessionView id={PANE} known={sessions.find((x) => x.id === PANE)} all={sessions} areas={areas} menuAreas={[jeffArea, ...areas]} agent="Jeff" onArea={nop} onOrigin={nop} onClose={nop} backTo={a} /> : null} onClose={nop} list={<Bereich area={a} areas={[jeffArea, ...areas]} sessions={sessions} agent="Jeff" fromEingang={new Set()} onSession={nop} open={null} openMeeting={null} project={PROJECT} onProject={nop} onMeeting={nop} />} />
+            {show === "column" && side()}
+            {show === "sheet" && <SideSheet onClose={() => setSheet(false)}>{side()}</SideSheet>}
           </div>
         </main>
         <Tooltips />
