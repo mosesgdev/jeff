@@ -92,6 +92,8 @@ test("back to team-immo at the reset time from the message", () => {
   const { flag, state } = setup();
   const fb = new Fallback({ flag, state, now: () => now });
   fb.switchOn("You've hit your 5-hour limit · resets 3pm (Europe/Vienna)");
+  // The switch file's mtime is when it was set: on the test's own clock, not the day the test runs.
+  utimesSync(flag, now / 1000, now / 1000);
   assert.equal(fb.resetAt, new Date(2026, 11, 21, 15, 0).getTime());
   assert.equal(fb.expire(), false);
   now = new Date(2026, 11, 21, 14, 59).getTime();

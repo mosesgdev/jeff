@@ -269,6 +269,8 @@ struct SessionView: View {
         .onAppear { if let openBtw { btw.open = openBtw } }
         // Open: a new answer is no longer "neu" on Home (Core/HomeStatus.swift).
         .task(id: s.stateAt) { await store.seen(s) }
+        // Read after 2 s with the answer's end in view; the Eingang card goes when Alex leaves (Core/ReadState.swift).
+        .readTracking(s)
         // On screen: no notice about it while Alex reads it (here and on the Mac).
         .onAppear { PushRouter.shared.openSession = s.id; Push.presence(need: store.count) }
         .onDisappear { if PushRouter.shared.openSession == s.id { PushRouter.shared.openSession = nil; Push.presence(need: store.count) } }
@@ -336,6 +338,7 @@ struct SessionView: View {
   /// Erledigt: a running session can only be stopped, a closed one reopened.
   private func tiles(_ s: Session) -> [SheetAction] {
     var out = SheetAction.lifecycle(s, store) { f in run(f) }
+    out += SheetAction.unread(s, store) { f in run(f) }
     out += SheetAction.conversation(s, store)
     return out
   }
@@ -625,5 +628,11 @@ extension SheetAction {
     if HomeStatus.own(s) == .run { return [SheetAction(icon: "stop.circle", label: "Anhalten") { run { try await store.stop(s) } }] }
     if s.state == .done { return [SheetAction(icon: "arrow.uturn.backward", label: "Wieder öffnen") { run { try await store.reopen(s) } }] }
     return [SheetAction(icon: "checkmark.circle", label: "Als erledigt markieren") { run { try await store.close(s) } }]
+  }
+
+  /// "Als ungelesen markieren" (web: sessionMenu): a read or opened answer comes back into the Eingang and is "neu".
+  @MainActor static func unread(_ s: Session, _ store: Store, run: @escaping (@escaping () async throws -> Void) -> Void) -> [SheetAction] {
+    guard s.state == .replied, s.side != true, ReadState.isReadAnswer(s) || !HomeStatus.isNew(s) else { return [] }
+    return [SheetAction(icon: "envelope.badge", label: "Als ungelesen markieren") { run { try await store.unread(s) } }]
   }
 }

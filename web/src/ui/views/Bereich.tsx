@@ -5,10 +5,11 @@ import { shortDate } from "../../lib/dates.ts";
 import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { cleanPreview } from "../../lib/preview.ts";
-import { countParts, homeGroups, kindOf, ownKind, totals, type NeedKind } from "../../lib/homeStatus.ts";
+import { countParts, homeGroups, isNew, kindOf, ownKind, totals, type NeedKind } from "../../lib/homeStatus.ts";
+import { isReadAnswer, readHold } from "../../lib/readState.ts";
 import { HomeGroups, quiet } from "./Home.tsx";
 import { NarrowList, type NarrowGroup } from "./NarrowList.tsx";
-import { askSession, waitAnswer, archiveSession, closeSession, deleteSession, harnessLabel as hl, moveSession, reopenSession, setConversation, setSessionProject, type Session } from "../../lib/sessions.ts";
+import { askSession, waitAnswer, archiveSession, closeSession, deleteSession, harnessLabel as hl, markUnread, moveSession, reopenSession, setConversation, setSessionProject, type Session } from "../../lib/sessions.ts";
 import { closeProject, createProject, pickable, useDocuments, useProjects, type Project } from "../../lib/projects.ts";
 import { dayLabel, generic, hm, isTalk, names, shortDay, startMs, titleOf, useMeetings, whenOf, type MeetingRow } from "../../lib/meetings.ts";
 import { QuickButtons, QuickReply, useQuickAnswer } from "./QuickAnswer.tsx";
@@ -70,6 +71,11 @@ export function sessionMenu(s: Session, o: { areas: AreaLook[]; projects?: Proje
   return [
     { label: "Öffnen", icon: "right", run: o.onOpen },
     ...(s.buzz && o.onBuzz ? [{ label: "Thread in Buzz öffnen", icon: "buzz" as const, run: o.onBuzz }] : []),
+    // Gelesen or opened answer: back into the Eingang and "neu" (lib/readState.ts). Open right now, this visit does
+    // not read it again; only leaving and coming back does.
+    ...(s.state === "replied" && !s.side && (isReadAnswer(s) || !isNew(s))
+      ? [{ label: "Als ungelesen markieren", icon: "unread" as IconName, run: () => (readHold.unread(s.id), void markUnread(s.id).catch(fail)) }]
+      : []),
     { sep: true },
     closed
       ? { label: "Wieder öffnen", icon: "reload", run: () => void reopenSession(s.id).catch(fail) }

@@ -59,6 +59,11 @@ export type SessionRecord = {
   heldByWorkers?: boolean;
   /** When Alex last opened it (the page or the iPhone). A replied session is "neu" until then (seenAt < stateAt). */
   seenAt?: number;
+  /** The answer Alex has read: the `stateAt` it had when he read it (its end in view for 2 s with the window in
+   *  front, or he wrote to the session). The Eingang drops a plain answer whose stateAt is this one (Alex, 22 Dec);
+   *  a new answer has a new stateAt and comes back. Separate from `seenAt` (opening only), so an old opening never
+   *  counts as reading. */
+  readStateAt?: number;
   /** When Alex closed it ("Erledigt"). */
   closedAt?: number;
   /** Archived: out of every list, still in the registry. */

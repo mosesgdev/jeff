@@ -222,6 +222,20 @@ T3 Code sessions run on the MacBook (`scripts/t3-agent.ts`, `127.0.0.1:4321`, be
 reached from mini1 over the reverse tunnel. Jeff's `sessions/t3.ts` is the second harness adapter
 beside Hermes. Default in a Bereich is Hermes; T3 only on "In T3 starten".
 
+### Gelesen (Eingang)
+
+A session record carries `readStateAt`, the `stateAt` of the answer Alex read (PRODUCT.md §8). The page and the
+iPhone watch the open session (in front, focused, the newest answer's end in view, 2 s: `web/src/lib/readState.ts`
+`readStep`, `ios/Jeff/Core/ReadState.swift`) and post `POST /api/sessions/:id/read { stateAt }`; `markRead` takes it
+only when it is still the current `stateAt`. Alex writing (`/send`, `/answer`, or `{ wrote: true }` from the page's own
+Hermes line) goes through `alexWrote`: the current answer counts as read and a turn gets a new `stateAt` even while
+workers hold the session as running, so the next answer is new even with the same words. `update()` carries the read
+along when workers take an answered session up or let it go without a new answer (`holdFlip`). `stateAt` only grows.
+`POST /api/sessions/:id/unread` clears `readStateAt` and `seenAt`. The Eingang drops read answers before building cards
+(`isReadAnswer(inboxView(s))`); `readHold` keeps the state a session had when it was opened until the view closes, and
+blocks reading for the rest of a visit that marked it unread. Notices (`server/notify`) are unchanged: a "Fertig" notice
+goes when the session is seen, which reading always includes.
+
 ### Sub-sessions: main session → orchestrator → worker
 
 A session can start another one and own it (`parent` in `data/sessions.json`). The usual case: a Hermes

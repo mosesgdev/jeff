@@ -407,6 +407,7 @@ struct JeffChatView: View {
     .onChange(of: store.reloads) { Task { await chat.reload() } }
     .task { await store.loadCommands(session?.profile ?? "default") }
     .task(id: session?.stateAt) { if let s = session { await store.seen(s) } }
+    .readTracking(session)
     .task {
       if let open, chat.sessionId != open { chat.open(open) }
       if focus { try? await Task.sleep(for: .milliseconds(350)); typing = true }
@@ -441,6 +442,7 @@ struct JeffChatView: View {
   private var sessionTiles: [SheetAction] {
     guard let s = session else { return [] }
     var out = SheetAction.lifecycle(s, store) { f in Task { try? await f() } }
+    out += SheetAction.unread(s, store) { f in Task { try? await f() } }
     out += SheetAction.conversation(s, store)
     return out
   }
@@ -516,7 +518,8 @@ struct Transcript<Empty: View>: View {
           if working && waiting == nil { WorkingLine(who: "Jeff", status: activity).transition(.opacity) }
           if let w = waiting { WaitingCard(session: w) }
           if let error { Text(error).font(T.meta).foregroundStyle(T.red) }
-          Color.clear.frame(height: 1).id("end")
+          // The end after the newest answer: in view for 2 s = read (Core/ReadState.swift).
+          ReadEnd().id("end")
         }
         .padding(.horizontal, 12).padding(.vertical, 8)
       }

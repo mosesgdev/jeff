@@ -327,6 +327,13 @@ so he comes back to the list he left; pull to refresh or the app going to the ba
 title, whichever way it came in (Jeff's `/btw` sets `side`; a T3 child started with "/btw …" only has it in its
 title, which is cut off: `btwTitle`). Web and iPhone, in every list.
 
+**Eingang: gelesene Antworten gehen (Alex, 22 Dec).** A session's plain answer leaves the Eingang once Alex has read it
+(its end in view for 2 s, window in front, or he wrote to it; PRODUCT.md §8 "Gelesen"). It goes quietly when he leaves
+the session, never while he reads, without a toast or hint, and it is not listed under Erledigt. Decisions (Freigabe,
+Frage, Secret, choices) and fresh failures stay. "Als ungelesen markieren" sits in the session's menu (web: right-click
+and the session's "…", icon `unread`; iPhone: the ••• sheet and the long press in a Bereich) for an answer that is read
+or opened, and brings the card back. The main view below is not affected.
+
 **Jeff-Hauptansicht (⌘J, `#jeff`; `views/Home.tsx`, Alex 15 Dec, Variante C).** Title "Jeff", the subtitle only
 numbers (`N brauchen dich · N laufen · N neu`). One group per Bereich (something waiting first, then by last
 activity; sessions without a Bereich under "Ohne Bereich"; a Bereich with nothing waiting, running, new or opened is not

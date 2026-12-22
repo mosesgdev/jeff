@@ -53,6 +53,8 @@ struct Session: Decodable, Identifiable, Hashable, Sendable {
   let updatedAt: Double
   /// When Alex last opened it: a replied session is "neu" until then (Core/HomeStatus.swift).
   var seenAt: Double? = nil
+  /// The answer Alex has read (its stateAt): a plain answer leaves the Eingang (Core/ReadState.swift).
+  var readStateAt: Double? = nil
   /// When the agent itself last did something (T3's own time).
   var activeAt: Double? = nil
   /// T3: one quiet status line (its PR and checks, else its branch).
