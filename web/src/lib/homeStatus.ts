@@ -8,7 +8,7 @@
 // - Läuft: `running`. RULE (Alex, 21 Dec): the state follows only the agent's turn. A server the session left
 //   running (`workers[].server`, a dev or preview server) never makes it "läuft"; it shows as a badge. Nor does a
 //   watcher (`workers[].wait`, Alex 22 Dec: a Wächter only waits for something, `JEFF_WAIT=1` or a script named
-//   watch.sh / wait-*.sh / *-when-idle.py): the session stays answered, with "Wächter läuft im Hintergrund" and
+//   watch.sh / watch-*.sh / wait-*.sh / *-when-idle.py): the session stays answered, with "Wächter läuft im Hintergrund" and
 //   its own stop. Only a batch worker holds an answered session as running (`heldByWorkers`,
 //   server/sessions/workers.ts classify); its chat then says "Arbeitet im Hintergrund", never "Denkt nach"
 //   (that is only for a real turn of the agent: heldInBackground).

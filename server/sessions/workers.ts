@@ -130,10 +130,10 @@ const progressed = new Set<string>();
 
 /** Marked as a watcher in its command: `JEFF_WAIT=1` (as a prefix, `export` or `env`). */
 const WAIT_MARK = /(?:^|[\s;&|(])JEFF_WAIT=1(?![\w.])/;
-/** A script whose own name says it only waits: `watch.sh`, `wait-….sh`/`wait_….sh`, `…-when-idle.py` (sh, zsh,
+/** A script whose own name says it only waits: `watch.sh`, `watch-….sh`, `wait-….sh`/`wait_….sh`, `…-when-idle.py` (sh, zsh,
  *  bash, py, ts, js, mjs). The whole file name must match: `--watch` flags, the `watch` command, `watchdog.sh`,
  *  `stopwatch.sh` or `pnpm run watch` are not watchers. */
-const WAIT_SCRIPT = /(?:^|[\s/'"=])(?:watch|wait[-_][\w.-]+|[\w.-]+[-_]when[-_]idle)\.(?:sh|zsh|bash|py|ts|js|mjs)(?=$|[\s'";&|)])/;
+const WAIT_SCRIPT = /(?:^|[\s/'"=])(?:watch(?:[-_][\w.-]+)?|wait[-_][\w.-]+|[\w.-]+[-_]when[-_]idle)\.(?:sh|zsh|bash|py|ts|js|mjs)(?=$|[\s'";&|)])/;
 /** Whether a command names itself as a watcher (classify has the whole rule). */
 export const waitsByName = (command: string) => WAIT_MARK.test(command) || WAIT_SCRIPT.test(command);
 
@@ -158,7 +158,7 @@ export function waitCandidates(found: Map<string, Worker[]>): { parent: string; 
  * RULE (Alex, 22 Dec): a WATCHER (Wächter) only waits for something (T3 to be idle, a deploy, a gateway to be
  * free) and never counts as work either: the session stays answered, with its normal neu/gelesen. A worker is a
  * watcher only when its command says so: the mark `JEFF_WAIT=1`, or a script whose whole file name says it waits
- * (`watch.sh`, `wait-*.sh`, `wait_*.sh`, `*-when-idle.py`; waitsByName). It stops being one for good once it
+ * (`watch.sh`, `watch-*.sh`, `wait-*.sh`, `wait_*.sh`, `*-when-idle.py`; waitsByName). It stops being one for good once it
  * prints progress "x/y" (noteProgress; the server reads its output) and when it is a server (the server rule
  * comes first). In doubt it is a batch: a guess never lets a real job look finished. It shows as a quiet
  * "Wächter läuft im Hintergrund" badge with its own stop (it asks first).

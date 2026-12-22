@@ -67,6 +67,7 @@ test("a watcher only waits (JEFF_WAIT=1 or a waiting script's own name); progres
     ["q4", "bash ./wait-for-deploy.sh 30", true],
     ["q5", "cd ~/h && python3 gateway-restart-when-idle.py", true],
     ["q6", "./wait_ci.sh", true],
+    ["q6b", "zsh ~/.hermes/cache/scratch/t3-update/watch-night.sh 93810", true],
     ["q7", "npx vitest --watch", false],
     ["q8", "tsc --watch -p .", false],
     ["q9", "watch -n 5 ls", false],
@@ -87,7 +88,7 @@ test("a watcher only waits (JEFF_WAIT=1 or a waiting script's own name); progres
   assert.equal(again[0].wait, undefined, "progress makes it a batch");
   assert.equal(classify(found, () => new Map()).get("s4")![0].wait, undefined, "and it stays one");
   // Only waiting ones are asked about their progress.
-  assert.deepEqual(waitCandidates(classify(found, () => new Map())).map((x) => x.w.id), ["q2", "q3", "q4", "q5", "q6"]);
+  assert.deepEqual(waitCandidates(classify(found, () => new Map())).map((x) => x.w.id), ["q2", "q3", "q4", "q5", "q6", "q6b"]);
   // A watcher that listens on a port is a server (a poll that no longer lists the others forgets them) (the server rule comes first).
   const srv = classify(new Map([["s5", [w("q20", 400, "./watch.sh")]]]), () => new Map([[400, [8080]]])).get("s5")![0];
   assert.deepEqual([srv.server, srv.wait], [true, undefined]);

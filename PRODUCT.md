@@ -344,7 +344,7 @@ selected text, pick a colour, paste from the clipboard history. Design rules: DE
   does: a "Server läuft · <port>" badge. A **watcher** (Wächter: it only waits, e.g. until T3 is idle) never does
   either: the session stays answered with its normal neu/gelesen, a "Wächter läuft im Hintergrund" badge with a stop
   that asks first. A worker is a watcher only by its command: the mark `JEFF_WAIT=1`, or a script whose whole file
-  name says it waits (`watch.sh`, `wait-*.sh`, `wait_*.sh`, `*-when-idle.py`; not `--watch` flags, the `watch`
+  name says it waits (`watch.sh`, `watch-*.sh`, `wait-*.sh`, `wait_*.sh`, `*-when-idle.py`; not `--watch` flags, the `watch`
   command, `watchdog.sh` or `pnpm run watch`). Once it prints progress "x/y" (the server checks its output every 30 s)
   or listens on a port, it is a batch or a server for good. In doubt a batch: a guess never makes a running job look
   finished. A watcher starting or ending brings no new answer: no Eingang card, no push, a read answer stays read; a
