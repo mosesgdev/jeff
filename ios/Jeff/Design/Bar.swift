@@ -170,7 +170,9 @@ struct BottomBar: View {
               .overlay(alignment: .topTrailing) {
                 if i == 1 && store.count > 0 { Circle().fill(T.blue).frame(width: 8, height: 8).offset(x: 5, y: -3) }
               }
-              if on { Text(t.label).font(.subheadline.weight(.semibold)).lineLimit(1).fixedSize() }
+              // Never fixed: a fixed word made the bar wider than a small iPhone (Eingang 385 of 375 pt) and, as the four
+              // tabs share one ZStack, pushed every tab's edges out (DESIGN.md §12 "Tab bar").
+              if on { Text(t.label).font(.subheadline.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.75) }
             }
             .foregroundStyle(on ? T.ink : T.ink2)
             .padding(.horizontal, on ? 14 : 12).frame(height: 44)
@@ -184,7 +186,8 @@ struct BottomBar: View {
       }
       .padding(5)
       .glassEffect(.regular.interactive(), in: Capsule())
-      Spacer(minLength: 0)
+      // The free room sits in this frame, not in a Spacer (a Spacer adds the stack's spacing twice to the bar's width).
+      .frame(maxWidth: .infinity, alignment: .leading)
       Button { nav.menu = false; nav.plus += 1 } label: {
         Image(systemName: "plus").font(.system(size: 22, weight: .regular)).foregroundStyle(T.ink)
           .frame(width: 54, height: 54)
@@ -194,6 +197,9 @@ struct BottomBar: View {
       .accessibilityLabel(nav.tab == 0 && nav.area != nil ? "Neue Session in \(store.area(nav.area)?.label ?? "diesem Bereich")" : "Frag Jeff")
     }
     .padding(.horizontal, T.pad)
+    // Like the system tab bar, it stops growing at the largest regular size: at accessibility sizes the capsule would
+    // no longer fit beside the plus.
+    .dynamicTypeSize(...DynamicTypeSize.xxLarge)
     // Down into the screen's rounded corner (Alex, 22 Dec): as far from the bottom edge as from the sides, below the
     // safe area's line (the home indicator stays clear under it). A phone without one keeps a small gap.
     .padding(.bottom, Self.bottomGap - Self.safeBottom)

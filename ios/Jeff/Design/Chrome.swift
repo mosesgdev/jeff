@@ -162,14 +162,17 @@ struct PlainRow<Icon: View, Trailing: View>: View {
   var badge: String? = nil
   @ViewBuilder var icon: Icon
   @ViewBuilder var trailing: Trailing
+  @Environment(\.dynamicTypeSize) private var dynamicType
   var body: some View {
     let sub = subtitle.flatMap { $0.isEmpty ? nil : $0 }
     HStack(spacing: 14) {
-      icon.frame(width: 24, height: 24)
+      icon.frame(width: 24, height: 24).treeAnchor()
       VStack(alignment: .leading, spacing: 1) {
         HStack(spacing: 6) {
           if let badge { MiniTag(text: badge) }
-          Text(title).font(.body.weight(strong ? .semibold : .regular)).foregroundStyle(strong ? T.ink : T.read).lineLimit(1)
+          // Accessibility sizes: two lines, so a title is more than its first word.
+          Text(title).font(.body.weight(strong ? .semibold : .regular)).foregroundStyle(strong ? T.ink : T.read)
+            .lineLimit(dynamicType.isAccessibilitySize ? 2 : 1)
         }
         if tag != nil || sub != nil {
           HStack(spacing: 6) {
@@ -178,7 +181,11 @@ struct PlainRow<Icon: View, Trailing: View>: View {
           }
         }
       }
-      Spacer(minLength: 8)
+      // The text takes all the width up to the status: first (a Spacer beside it halved what was left and cut the
+      // title to its first word) and without a Spacer at all (it added the stack's 14 pt spacing twice, 36 pt free
+      // before the status).
+      .frame(maxWidth: .infinity, alignment: .leading)
+      .layoutPriority(1)
       trailing
     }
     .padding(.leading, T.inset)
@@ -375,12 +382,20 @@ struct ChatHeader<Trailing: View>: View {
     // As in Buzz (Alex, 22 Dec): what scrolls under the head stays there, blurred and veiled, instead of being cut off
     // by a solid ground; the blur thins out a little below the head. At rest the first message stands fully below it
     // (ChatHeadFrame's inset is the head plus this fade).
+    // Under the round buttons and the pill (down to `stop`, where the head ends) the blur and the veil are thick
+    // enough that nothing beside or under the pill stays readable; they thin out only in the fade below the head.
     .background {
-      ZStack {
-        Rectangle().fill(.ultraThinMaterial)
-          .mask(LinearGradient(stops: [.init(color: .black, location: 0), .init(color: .black, location: 0.7), .init(color: .clear, location: 1)], startPoint: .top, endPoint: .bottom))
-        Rectangle().fill(T.ground)
-          .mask(LinearGradient(stops: [.init(color: .black.opacity(0.9), location: 0), .init(color: .black.opacity(0.55), location: 0.6), .init(color: .clear, location: 1)], startPoint: .top, endPoint: .bottom))
+      GeometryReader { g in
+        let stop = max(0.5, 1 - ChatHeadFrame<EmptyView>.fade / max(1, g.size.height))
+        // The first 60 % of the fade still covers (a line cut by the pill is never half-readable under it); only
+        // the last few points run out into the transcript.
+        let mid = stop + (1 - stop) * 0.6
+        ZStack {
+          Rectangle().fill(.regularMaterial)
+            .mask(LinearGradient(stops: [.init(color: .black, location: 0), .init(color: .black, location: mid), .init(color: .clear, location: 1)], startPoint: .top, endPoint: .bottom))
+          Rectangle().fill(T.ground)
+            .mask(LinearGradient(stops: [.init(color: .black.opacity(0.94), location: 0), .init(color: .black.opacity(0.94), location: stop), .init(color: .black.opacity(0.9), location: mid), .init(color: .clear, location: 1)], startPoint: .top, endPoint: .bottom))
+        }
       }
       .padding(.bottom, -ChatHeadFrame<EmptyView>.fade)
       .ignoresSafeArea(edges: .top)

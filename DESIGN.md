@@ -859,6 +859,15 @@ only in `ios/Jeff/Design/Theme.swift`, the shared chrome in `ios/Jeff/Design/Chr
     `T.cardRadius`, `T.groupRadius`, `T.bubbleRadius`; a new raw `.font(.system(size:))` is for glyphs only.
   - **Tab bar.** The tab capsule and the plus sit as far from the bottom edge as from the sides (into the screen's
     rounded corner, below the safe-area line).
+  - **Never wider than the screen.** No `Spacer` between a stretching text and what follows it (it adds the stack's
+    spacing twice and steals width): the text takes `frame(maxWidth: .infinity)`. No `fixedSize` word in a bar that
+    must fit a small iPhone; the tab bar stops growing at `.xxLarge`. The four tabs share one ZStack, so one wide
+    view widens all of them.
+  - **One count, one status.** Every list says a session's state with `HomeStatus.rowKind` (a running Unter-Session
+    makes its parent "arbeitet") and counts a Bereich with `HomeStatus.group` (child rows included); Home, Bereich and
+    Projekt never disagree. Plural "laufen", singular only for 1.
+  - **Kalender.** The hour column grows with the type size (`@ScaledMetric`); a number sits centred on its line and the
+    first one shown is never cut, at the top and after the scroll to the current hour.
 - **Overview size:** at most five rows per section (unread / waiting first, then the most recent), then
   "→ Alle anzeigen" pushes the full list with a search field. Buzz mixes all communities into Kanäle and
   Direktnachrichten; the community shows as a small grey label only when two names collide. The overview fits

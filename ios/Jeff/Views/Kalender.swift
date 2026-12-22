@@ -6,7 +6,6 @@
 import SwiftUI
 
 private let hourH: CGFloat = 56
-private let gutter: CGFloat = 44
 
 struct KalenderScreen: View {
   @Environment(Store.self) private var store
@@ -74,7 +73,11 @@ struct KalenderScreen: View {
         }.buttonStyle(.plain).accessibilityLabel("Schließen")
         VStack(alignment: .leading, spacing: 0) {
           Text(m.planning ? "Planen" : "Kalender").font(T.title()).foregroundStyle(T.ink)
-          Text(rangeLabel).font(T.meta).foregroundStyle(T.ink2).monospacedDigit().lineLimit(1)
+          // Long where it fits ("Dienstag, 22. Dezember"), else the short form ("Di., 22. Dez."), never cut.
+          ViewThatFits(in: .horizontal) {
+            Text(rangeLabel).lineLimit(1)
+            Text(rangeShort).lineLimit(1)
+          }.font(T.meta).foregroundStyle(T.ink2).monospacedDigit()
         }
         Spacer(minLength: 0)
         Button { m.planning.toggle(); if m.planning && m.view == .list { m.view = .day } } label: {
@@ -106,6 +109,13 @@ struct KalenderScreen: View {
     guard let a = d.first, let b = d.last else { return "" }
     if m.view == .day { return Berlin.dayLong.string(from: a) }
     return "\(Berlin.dayShort.string(from: a)) – \(Berlin.dayShort.string(from: b))"
+  }
+  /// The same range, short: "Di., 22. Dez." or "21. – 25. Dez.".
+  private var rangeShort: String {
+    let d = m.days
+    guard let a = d.first, let b = d.last else { return "" }
+    if m.view == .day { return Berlin.dayShort.string(from: a) }
+    return "\(Berlin.cal.component(.day, from: a)). – \(Berlin.dayMonth.string(from: b))"
   }
   private func defaultSlot() -> Date {
     let now = Date()
@@ -179,6 +189,11 @@ private struct KalGrid: View {
   let block: (PlanBlock) -> Void
   let gap: ((Double, Double)) -> Void
   @State private var drag: (key: String, dx: CGFloat, dy: CGFloat)?
+  /// The hour column grows with the type size, so "13:00" and "ganzt." stay on one line.
+  @ScaledMetric(relativeTo: .caption2) private var gutter: CGFloat = 44
+  /// Room above an hour's line for its label (centred on the line): the first hour shown is never cut, at the top
+  /// of the day and after the scroll to the current hour.
+  @ScaledMetric(relativeTo: .caption2) private var labelRoom: CGFloat = 12
   var body: some View {
     let days = m.days
     VStack(spacing: 0) {
@@ -200,7 +215,7 @@ private struct KalGrid: View {
       // all-day row
       if days.contains(where: { !m.allDay(on: $0).isEmpty }) {
         HStack(alignment: .top, spacing: 0) {
-          Text("ganzt.").font(.caption2).foregroundStyle(T.ink3).frame(width: gutter - 4, alignment: .trailing).padding(.trailing, 4).padding(.top, 5)
+          Text("ganzt.").font(.caption2).foregroundStyle(T.ink3).lineLimit(1).minimumScaleFactor(0.8).frame(width: gutter - 4, alignment: .trailing).padding(.trailing, 4).padding(.top, 5)
           ForEach(days, id: \.self) { d in
             VStack(spacing: 3) {
               ForEach(m.allDay(on: d)) { e in
@@ -221,11 +236,21 @@ private struct KalGrid: View {
             VStack(spacing: 0) {
               ForEach(0..<24, id: \.self) { h in
                 HStack(alignment: .top, spacing: 0) {
-                  Text(h == 0 ? "" : String(format: "%02d:00", h)).font(.caption2.monospacedDigit()).foregroundStyle(T.ink3).frame(width: gutter - 6, alignment: .trailing).padding(.trailing, 6).offset(y: -7)
+                  Text(h == 0 ? "" : String(format: "%02d:00", h)).font(.caption2.monospacedDigit()).foregroundStyle(T.ink3)
+                    .lineLimit(1).minimumScaleFactor(0.8).frame(width: gutter - 6, alignment: .trailing).padding(.trailing, 6)
+                    // The number's middle on the hour's line, at every type size.
+                    .alignmentGuide(.top) { $0[VerticalAlignment.center] }
                   Rectangle().fill(T.hair.opacity(0.7)).frame(height: 1).frame(maxWidth: .infinity, alignment: .top)
-                }.frame(height: hourH, alignment: .top).id(h)
+                }.frame(height: hourH, alignment: .top)
               }
             }
+            // Scroll targets: one per hour, labelRoom above its line (the label's upper half sits there).
+            VStack(alignment: .leading, spacing: 0) {
+              Color.clear.frame(width: 1, height: 1).id(0)
+              ForEach(1..<24, id: \.self) { h in
+                Color.clear.frame(width: 1, height: 1).id(h).padding(.top, h == 1 ? hourH - labelRoom - 1 : hourH - 1)
+              }
+            }.allowsHitTesting(false).accessibilityHidden(true)
             GeometryReader { g in
               let w = (g.size.width - gutter) / CGFloat(max(1, days.count))
               ForEach(Array(days.enumerated()), id: \.element) { i, d in
@@ -235,8 +260,8 @@ private struct KalGrid: View {
           }
           .padding(.bottom, 120)
         }
-        // The hour labels sit 7 pt above their line: a little room on top, so the first one shown is never cut.
-        .contentMargins(.top, 10, for: .scrollContent)
+        // The first hour's label sits half above its line: room on top at scroll position 0.
+        .contentMargins(.top, labelRoom, for: .scrollContent)
         .onAppear { sp.scrollTo(max(0, Berlin.cal.component(.hour, from: Date()) - 2), anchor: .top) }
       }
     }
