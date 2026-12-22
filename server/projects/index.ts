@@ -18,6 +18,7 @@ import { HttpError, need, route } from "../core/http.ts";
 import { publish } from "../core/live.ts";
 import { VAULTS, vaultOf } from "../context/index.ts";
 import { addToOps, editInOps, frontMatter } from "../ops/index.ts";
+import { brief, factsIn, goalLine, pageTemplate, parsePage, readPage, type Brief, type Fact } from "./page.ts";
 
 export type Project = {
   /** The folder's name, unique inside its Bereich. */
@@ -33,6 +34,8 @@ export type Project = {
   updated: number;
   /** When it was closed (front matter `status: abgeschlossen`, `closed: <day>`), else null: open. */
   closed: number | null;
+  /** The first line of its context.md's "## Ziel", else null (server/projects/page.ts). */
+  goal: string | null;
 };
 
 /** Folders inside a Bereich's folder that are never projects. */
@@ -77,7 +80,7 @@ export function projectsOf(area: string): Project[] {
         if (!statSync(join(root, n)).isDirectory() || !existsSync(ctx)) continue;
         const text = readFileSync(ctx, "utf8");
         const fm = frontMatter(text);
-        out.push({ id: n, area, name: nameOf(n, text), path: join(dir, n), aliases: listOf(fm.aliases), people: listOf(fm.teilnehmer ?? fm.people), updated: latest(join(root, n)), closed: closedOf(fm, ctx) });
+        out.push({ id: n, area, name: nameOf(n, text), path: join(dir, n), aliases: listOf(fm.aliases), people: listOf(fm.teilnehmer ?? fm.people), updated: latest(join(root, n)), closed: closedOf(fm, ctx), goal: goalLine(parsePage(text)) });
       } catch {
         /* unreadable: left out */
       }
@@ -174,11 +177,57 @@ export async function createProject(area: string, name: string): Promise<Project
   if (folder.length < 2) throw new HttpError(400, "Der Name ist zu kurz.");
   if (NOT_PROJECTS.has(folder) || existsSync(join(VAULTS(), v.dir, folder))) throw new HttpError(409, `Einen Ordner ${folder} gibt es in ${a.label} schon.`);
   const day = new Date().toISOString().slice(0, 10);
-  const text = `---\ntitle: ${clean}\ncreated: ${day}\n---\n\n# ${clean}\n\nNotizen zum Projekt.\n`;
+  // Ziel, Stand and Regeln, empty (page.ts): a new session in the project gets them once filled in.
+  const text = pageTemplate(clean, day);
   await addToOps([{ rel: `${v.dir.slice("mosesgdev/".length)}/${folder}/context.md`, text }], `${basename(v.dir)}: Projekt ${clean} angelegt`, "Alex in Jeff (Projekt +)");
   cache.delete(area);
   publish({ t: "projects.changed", area });
   return projectsOf(area).find((p) => p.id === folder)!;
+}
+
+// ---- Projektkontext: Ziel, Stand, Regeln (context.md) and the facts filed for a project (page.ts) ----
+
+/** The Bereich's memory folder (relative to ~/vaults), where its facts live; null without one. */
+export function memoryDirOf(area: string): string | null {
+  const dir = vaultOf(area).dir;
+  if (!area || !dir) return null;
+  for (const sub of ["memory", "claude-memory"]) if (existsSync(join(VAULTS(), dir, sub))) return join(dir, sub);
+  return null;
+}
+
+/** Every fact of a Bereich, each with its project (front matter `project:`) or null (the Bereich's own). */
+export function factsOf(area: string): Fact[] {
+  try {
+    const m = memoryDirOf(area);
+    return m ? factsIn(VAULTS(), m) : [];
+  } catch {
+    return [];
+  }
+}
+
+/** A project's page: Ziel, Stand, Regeln (or its beginning), whether it is still the empty template, its path. */
+export function pageOf(area: string, id: string) {
+  const p = projectOf(area, id);
+  if (!p) return null;
+  const path = join(p.path, "context.md");
+  return { project: p, path, page: readPage(VAULTS(), path) ?? parsePage("") };
+}
+
+/** The block a new session in this project gets once, with its first message (PRODUCT.md "Projektkontext beim
+ *  Start"). null without a project, for an empty template, or when the vault cannot be read: then nothing is
+ *  attached. Never throws: a session start must never fail on the vault. */
+export function projectBrief(area: string | null | undefined, id: string | null | undefined): Brief | null {
+  if (!area || !id) return null;
+  try {
+    const x = pageOf(area, id);
+    if (!x || x.page.empty) return null;
+    const a = config().areas.find((y) => y.id === area);
+    const facts = factsOf(area).filter((f) => f.project?.toLowerCase() === id.toLowerCase());
+    return brief({ name: x.project.name, area: a?.label ?? area, page: x.page, pagePath: x.path, facts, memoryDir: memoryDirOf(area) });
+  } catch (e) {
+    console.warn(`[projects] context for ${area}/${id}: ${(e as Error).message}`);
+    return null;
+  }
 }
 
 // ---- Dokumente: files in the folder that are not notes ----
@@ -240,6 +289,17 @@ export function projectRoutes() {
     const b = await req.body();
     return setClosed(need(b.area, "area"), need(b.id, "id"), false);
   });
+  /** The project's context (its own view, right column): Ziel, Stand, Regeln, the page's path and its facts. */
+  route("GET", "/api/projects/page", (req) => {
+    const area = req.query.get("area") ?? "";
+    const id = req.query.get("id") ?? "";
+    const x = pageOf(area, id);
+    if (!x) throw new HttpError(404, "Das Projekt gibt es in dem Bereich nicht.");
+    const { goal, state, rules, intro, empty } = x.page;
+    return { path: x.path, goal, state, rules, intro: intro ? intro.slice(0, 1200) : null, empty, facts: factsOf(area).filter((f) => f.project?.toLowerCase() === id.toLowerCase()) };
+  });
+  /** A Bereich's facts with their project (null = the Bereich's own): "Gemerkt im Bereich" and a project's "Gemerkt". */
+  route("GET", "/api/facts", (req) => ({ facts: factsOf(req.query.get("area") ?? "") }));
   route("GET", "/api/documents", (req) => ({ documents: documentsOf(req.query.get("area") ?? "", req.query.get("project") || null) }));
   route("GET", "/api/vault/file", (req, res) => {
     const rel = req.query.get("path") ?? "";

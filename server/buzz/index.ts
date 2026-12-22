@@ -19,6 +19,7 @@ import { Relay, now, type Filter } from "./relay.ts";
 import { BuzzStore, type Msg } from "./store.ts";
 import { forwardBody, forwardTag, type ForwardSnapshot } from "./forward.ts";
 import { PIN_LIST_KIND, pinCommand, refusedPin, relayInfo } from "./pins.ts";
+import { isViewerHandle, normalizeFromHandle, normalizeInChannel, parseAuthorKindFilter, parseSearchOperators, prefixSearchable, searchTextSyntax } from "./searchOps.ts";
 import { SAVED_KIND, SavedList, randomD, readSaved, savedDeletion, savedEvent, savedPreview } from "./saved.ts";
 import { TYPING_KIND, TYPING_THROTTLE_MS, typingScope, typingTemplate } from "./typing.ts";
 import { BuzzSidebar, COORDINATES as SIDEBAR_COORDS, isSidebarCoordinate } from "./sidebar/sync.ts";
@@ -119,6 +120,8 @@ export class BuzzCommunity {
   /** The relay's own key (NIP-11 `self`, signs pin lists) and whether it takes pins (NIP-CL listed, never refused). */
   private relaySelf: string | undefined;
   pins = false;
+  /** NIP-50 search on the relay (with Buzz's sort and author-kind filter when listed); undefined without. */
+  private searchCaps: { sort: boolean; from: boolean } | undefined;
   /** Alex's saved messages in Buzz (kind 30300), read with his key; empty without it. */
   readonly saved = new SavedList();
   /** Buzz's 2 s quiet after someone's message: their typing events in that time are swallowed. */
@@ -159,6 +162,7 @@ export class BuzzCommunity {
     const nip11 = await relayInfo(this.info.relay).catch(() => ({ self: undefined, pins: false }));
     this.relaySelf = nip11.self;
     this.pins = nip11.pins;
+    this.searchCaps = "search" in nip11 ? nip11.search : undefined;
     const meta = await this.relay.query([{ kinds: [39000], limit: 1000 }]);
     meta.forEach((ev) => s.channelMeta(ev));
     const ids = [...s.channels.keys()];
@@ -315,6 +319,76 @@ export class BuzzCommunity {
       return;
     }
     for (const it of this.saved.pendingFor(id)) await write({ id: it.id, createdAt: Math.max(now(), it.createdAt + 1), status: "cancelled", target: it.target, note: it.note, label: it.label });
+  }
+
+  /** Search messages the way Buzz reads a query (parseSearchOperators: from:, in:, before:, after:, on:, during:,
+   *  "phrase", -word). Jeff's own messages answer at once; the relay's NIP-50 search adds older ones. Only reads:
+   *  relay hits are not kept in the channel lists. Channels Alex is not in are left out. */
+  async search(query: string, inChannel?: string): Promise<{ messages: Msg[]; ambiguous?: "from" | "in" }> {
+    const p = parseSearchOperators(query);
+    const s = this.store;
+    const mine = (ch: string) => !!s.channels.get(ch)?.members.includes(this.reader);
+    // from: me, people/agents, a name (exactly one person) or a key.
+    let author: string | undefined;
+    let kind: "people" | "agents" | undefined;
+    if (p.from) {
+      const v = normalizeFromHandle(p.from);
+      kind = parseAuthorKindFilter(p.from.startsWith("@") ? "" : v);
+      if (!kind && v) {
+        if (isViewerHandle(p.from)) author = this.reader;
+        else if (/^[0-9a-f]{64}$/i.test(v)) author = v.toLowerCase();
+        else {
+          const f = fold(v);
+          const hits = [...s.people].filter(([, x]) => fold(x.name) === f);
+          const loose = hits.length ? hits : [...s.people].filter(([, x]) => fold(x.name).startsWith(f));
+          if (loose.length !== 1) return { messages: [], ambiguous: "from" };
+          author = loose[0][0];
+        }
+      }
+    }
+    // in: #channel, @person (their DM with Alex), or the channel the view is in.
+    let ch = inChannel;
+    if (p.in) {
+      const v = normalizeInChannel(p.in);
+      if (v) {
+        const f = fold(v.replace(/^@/, ""));
+        const chans = [...s.channels.values()].filter((c) => mine(c.id));
+        const hits = v.startsWith("@")
+          ? chans.filter((c) => c.dm && c.members.length === 2 && c.members.some((m) => m !== this.reader && fold(s.people.get(m)?.name ?? "").startsWith(f)))
+          : chans.filter((c) => !c.dm && fold(c.name) === f).concat(chans.filter((c) => !c.dm && fold(c.name) !== f && fold(c.name).startsWith(f)));
+        if (!hits.length || (hits.length > 1 && fold(hits[0].name) !== f)) return { messages: [], ambiguous: "in" };
+        ch = hits[0].id;
+      }
+    }
+    const syntax = searchTextSyntax(p.text);
+    const filtered = !!(author || kind || ch || p.since !== null || p.until !== null);
+    if (!(p.text ? (syntax.fullText ? syntax.positive : prefixSearchable(p.text)) : filtered && !kind)) return { messages: [] };
+    const terms = searchTerms(p.text);
+    const isBot = (pk: string) => s.bots.has(pk) || !!s.people.get(pk)?.bot;
+    const fits = (m: Msg) =>
+      !m.deleted && mine(m.ch) && (!ch || m.ch === ch) && (!author || m.pubkey === author) && (!kind || (kind === "agents") === isBot(m.pubkey)) && (p.since === null || m.at >= p.since) && (p.until === null || m.at <= p.until) && terms(m.text);
+    const found = new Map<string, Msg>();
+    for (const m of s.all()) if (fits(m)) found.set(m.id, m);
+    if (this.searchCaps && (p.text || filtered)) {
+      const filter: Record<string, unknown> = {
+        kinds: [9],
+        ...(p.text ? { search: p.text, search_mode: syntax.fullText ? "fulltext" : "prefix", ...(this.searchCaps.sort ? { search_sort: "newest" } : {}), ...(kind && this.searchCaps.from ? { search_from: kind } : {}) } : {}),
+        limit: 40,
+        ...(ch ? { "#h": [ch] } : {}),
+        ...(author ? { authors: [author] } : {}),
+        ...(p.since !== null ? { since: p.since } : {}),
+        ...(p.until !== null ? { until: p.until } : {}),
+      };
+      const evs = await this.relay.query([filter as Filter], 6000).catch(() => []);
+      for (const ev of evs) {
+        if (found.has(ev.id)) continue;
+        const m = s.get(ev.id) ?? s.parse(ev);
+        // The relay matched words Jeff may fold differently; filters are checked again here.
+        if (m && !m.deleted && mine(m.ch) && (!kind || (kind === "agents") === isBot(m.pubkey))) found.set(m.id, m);
+      }
+      await this.loadPeople();
+    }
+    return { messages: [...found.values()].sort((a, b) => b.at - a.at).slice(0, 60) };
   }
 
   /** A channel that appeared after the load (a new DM, say): its recent messages, then a live subscription
@@ -586,6 +660,16 @@ export class BuzzCommunity {
     return ids.map((x) => this.store.get(x)).filter((m): m is Msg => !!m && !m.deleted);
   }
 
+  /** The channel's saved Canvas, read only: the newest kind 40100 carrying the channel's h tag, as Buzz's
+   *  canvas-panel.tsx reads it. Null when there is none or it is empty. */
+  async canvas(channel: string): Promise<{ content: string; at: number; by: string } | null> {
+    if (!this.store.channels.has(channel)) throw new HttpError(404, "Kanal unbekannt");
+    const evs = await this.relay.query([{ kinds: [40100], "#h": [channel], limit: 1 }], 6000).catch(() => []);
+    const ev = evs.filter((e) => e.tags.some((t) => t[0] === "h" && t[1] === channel)).sort((a, b) => b.created_at - a.created_at)[0];
+    if (!ev?.content.trim()) return null;
+    return { content: ev.content, at: ev.created_at, by: this.store.people.get(ev.pubkey)?.name ?? ev.pubkey.slice(0, 8) };
+  }
+
   /** Forward a message into another conversation as Alex, the way Buzz does (forward.ts): note, quoted copy and
    *  the buzz:forward snapshot. Files on Buzz's own store would have to be uploaded again, which Buzz does
    *  and Jeff does not yet: such a message is refused with Buzz's words. */
@@ -670,3 +754,39 @@ export function buzzStatus() {
 }
 
 onHello(() => ({ t: "buzz.status", status: buzzStatus() }));
+
+/** Lowercase without accents, as Buzz's search folds names. */
+const fold = (t: string) => t.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+
+/** Jeff's own reading of the text part: every word or "phrase" must appear (a word as the start of a word),
+ *  a -word must not; OR between words is ignored (all must match). */
+function searchTerms(text: string): (body: string) => boolean {
+  const need: RegExp[] = [];
+  const not: RegExp[] = [];
+  const esc = (w: string) => fold(w).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const parts = text.split('"');
+  let neg = false;
+  parts.forEach((part, i) => {
+    if (i % 2) {
+      if (part.trim()) (neg ? not : need).push(new RegExp(esc(part.trim())));
+      neg = false;
+      return;
+    }
+    for (const w of part.split(/\s+/)) {
+      if (!w) continue;
+      if (w === "-") {
+        neg = true;
+        continue;
+      }
+      const minus = (w.match(/^-*/)?.[0].length ?? 0) + Number(neg);
+      neg = false;
+      const word = w.replace(/^-+/, "");
+      if (!/[\p{L}\p{N}]/u.test(word) || (!(minus % 2) && word.toLowerCase() === "or")) continue;
+      (minus % 2 ? not : need).push(new RegExp(`(^|[^\\p{L}\\p{N}])${esc(word)}`, "u"));
+    }
+  });
+  return (body) => {
+    const b = fold(body);
+    return need.every((r) => r.test(b)) && !not.some((r) => r.test(b));
+  };
+}

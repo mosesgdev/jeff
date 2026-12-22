@@ -8,7 +8,7 @@ import { WebSocket, WebSocketServer } from "ws";
 import { appOrigins, refuse } from "../core/guard.ts";
 import { config } from "../core/config.ts";
 import { DEFAULT_PROFILE, gatewayTarget, profileHome } from "./runtime.ts";
-import { withNote } from "./note.ts";
+import { contextDue, withNote } from "./note.ts";
 
 const sockets = new Set<WebSocket>();
 export const bridgeCount = () => sockets.size;
@@ -49,13 +49,45 @@ async function pipe(page: WebSocket, profile: string, area?: string) {
     page.close(1011, String(e?.message ?? e).slice(0, 120));
     return;
   }
-  const send = (s: string) => hermes.readyState === WebSocket.OPEN && hermes.send(withNote(s, area));
+  // The project's context goes once with a session's first message (server/projects/page.ts). The page resumes a
+  // session by its stored id and then submits with the runtime id the gateway gave back: remember which is which.
+  const resuming = new Map<string, string>(); // request id → stored session id
+  const stored = new Map<string, string>(); // runtime session id → stored session id
+  const due = (text: string, sid: string) => contextDue(stored.get(sid) ?? sid, text);
+  const send = (s: string) => {
+    if (s.includes('"session.resume"')) {
+      try {
+        const j = JSON.parse(s);
+        if (j?.method === "session.resume" && j.id != null && typeof j.params?.session_id === "string") resuming.set(String(j.id), j.params.session_id);
+      } catch {
+        /* not ours to judge */
+      }
+    }
+    return hermes.readyState === WebSocket.OPEN && hermes.send(withNote(s, area, due));
+  };
+  const heard = (s: string) => {
+    if (!resuming.size || !s.includes('"session_id"')) return;
+    try {
+      const j = JSON.parse(s);
+      const asked = j?.id != null ? resuming.get(String(j.id)) : undefined;
+      if (!asked) return;
+      resuming.delete(String(j.id));
+      const rt = j.result?.session_id;
+      if (typeof rt === "string" && rt !== asked) stored.set(rt, asked);
+    } catch {
+      /* not JSON */
+    }
+  };
   hermes.on("open", () => {
     page.off("message", hold);
     early.splice(0).forEach(send);
     page.on("message", (d) => send(d.toString()));
   });
-  hermes.on("message", (d) => page.readyState === WebSocket.OPEN && page.send(d.toString()));
+  hermes.on("message", (d) => {
+    const s = d.toString();
+    heard(s);
+    if (page.readyState === WebSocket.OPEN) page.send(s);
+  });
 
   const closeBoth = (code?: number, reason = "") => {
     const ok = code && code >= 1000 && code < 5000 && code !== 1005 && code !== 1006;

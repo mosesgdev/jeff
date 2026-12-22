@@ -94,7 +94,7 @@ export function buzzRoutes() {
         .filter((ch) => ch.members.includes(c.reader) || !ch.priv)
         .map((ch) => {
           const unread = c.user ? c.store.unreadIn(ch.id, c.user) : 0;
-          return { id: ch.id, name: ch.dm ? dmName(c, ch.members) || ch.name : ch.name, dm: ch.dm, picture: ch.dm ? dmPicture(c, ch.members) : undefined, priv: ch.priv, member: ch.members.includes(c.reader), unread, needs: unread > 0 && (ch.dm || waits.has(ch.id)), lastAt: c.store.newestAt(ch.id), area: config().areas.find((a) => a.buzz?.community === c.info.id && a.buzz.channel === ch.id)?.id ?? null };
+          return { id: ch.id, name: ch.dm ? dmName(c, ch.members) || ch.name : ch.name, dm: ch.dm, picture: ch.dm ? dmPicture(c, ch.members) : undefined, priv: ch.priv, member: ch.members.includes(c.reader), about: ch.about, members: ch.members, unread, needs: unread > 0 && (ch.dm || waits.has(ch.id)), lastAt: c.store.newestAt(ch.id), area: config().areas.find((a) => a.buzz?.community === c.info.id && a.buzz.channel === ch.id)?.id ?? null };
         })
         .sort((a, b) => b.lastAt - a.lastAt),
       };
@@ -232,6 +232,19 @@ export function buzzRoutes() {
     return { ok: true };
   });
 
+  // Search as Buzz (⌘K): its operators, Jeff's messages and the relay's NIP-50 search. A read only.
+  route("GET", "/api/buzz/:community/search", async (req) => {
+    const c = community(req.params.community);
+    const r = await c.search((req.query.get("q") ?? "").slice(0, 500), req.query.get("in") || undefined);
+    return {
+      ambiguous: r.ambiguous ?? null,
+      messages: r.messages.map((m) => {
+        const ch = c.store.channels.get(m.ch);
+        return { ...c.view(m), chName: ch ? (ch.dm ? dmName(c, ch.members) || ch.name : ch.name) : "", chDm: !!ch?.dm };
+      }),
+    };
+  });
+
   // Merken (Buzz Saved, kind 30300): Alex's own encrypted item, only on his click.
   route("POST", "/api/buzz/:community/save", async (req) => {
     const b = await req.body();
@@ -249,6 +262,9 @@ export function buzzRoutes() {
     const c = community(req.params.community);
     return { messages: (await c.pinnedIn(req.params.channel)).map((m) => c.view(m)) };
   });
+
+  // Canvas (Buzz canvas-panel.tsx), read only: editing stays in Buzz.
+  route("GET", "/api/buzz/:community/canvas/:channel", async (req) => ({ canvas: await community(req.params.community).canvas(req.params.channel) }));
 
   // Forward (Buzz forwarded-message.ts) as Alex, on his click in the forward dialog.
   route("POST", "/api/buzz/:community/forward", async (req) => {

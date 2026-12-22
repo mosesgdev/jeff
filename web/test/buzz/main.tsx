@@ -45,7 +45,7 @@ const unread: Record<string, number> = { "agent-meldungen": 5, agenten: 9, "kund
 const WAITS = new URLSearchParams(location.search).has("waits") ? ["entwicklung", "fehler", "feedback", "planung", "produkt", "recht", "support", "vertrieb", "wissen"] : [];
 for (const n of WAITS) unread[n] = 1;
 const chans = [
-  ...NAMES.map((n, i) => ({ id: `ch-${n}`, name: n, dm: false, priv: false, member: true, lastAt: NOW - i * 5000, area: null, unread: unread[n] ?? 0, needs: ["recht", "support", "wissen"].includes(n) && WAITS.includes(n) })),
+  ...NAMES.map((n, i) => ({ id: `ch-${n}`, name: n, dm: false, priv: false, member: true, lastAt: NOW - i * 5000, area: null, unread: unread[n] ?? 0, needs: ["recht", "support", "wissen"].includes(n) && WAITS.includes(n), ...(n === "allgemein" ? { about: "Alles, was alle angeht: Termine, Stände, Fragen in die Runde.", members: [ME, ...Object.keys(people).filter((k) => k !== ME)] } : {}) })),
   { id: hex(101), name: "Mara", dm: true, priv: true, member: true, lastAt: NOW - 600, area: null, unread: 2 },
   { id: hex(102), name: "Tomás", dm: true, priv: true, member: true, lastAt: NOW - 90000, area: null, unread: 0 },
   { id: hex(103), name: "Kira", dm: true, priv: true, member: true, lastAt: NOW - 400000, area: null, unread: 0 },
@@ -104,6 +104,7 @@ if (STATE === "acts") {
   pinned.add(history[5].id);
   saved.set(history[3].id, "saved");
   saved.set(history[6].id, "dated");
+  history.push(msg(hex(3), CH, NOW - 30 * 60, "Mehr dazu in [\\#kunden-nord](buzz://channel/ch-kunden-nord) und [\\#geheim](buzz://channel/ch-unbekannt)."));
   history.push(
     Object.assign(msg(hex(2), CH, NOW - 20 * 60, "Das solltet ihr sehen, betrifft den Export."), {
       forward: { id: hex(4242), ch: "ch-kunden-nord", author: hex(1), name: "Mara", at: NOW - 5 * H, text: "Der Kunde fragt, ob der **Export** auch die Filter mitnimmt.\nBis Freitag wäre gut.", picture: people[hex(1)].picture, chName: "kunden-nord", chDm: false },
@@ -244,6 +245,18 @@ W.fetch = async (input: RequestInfo, init?: RequestInit) => {
     return answer({ ok: true });
   }
   // Merken: the stand-in list changes and the message comes back live, as the server pushes it.
+  // Search: the words in the stand-in history (from:Name by name); each query is kept in window.__searches.
+  if (p === "/api/buzz/demo/search") {
+    const q = u.searchParams.get("q") ?? "";
+    (W.__searches ??= []).push(q);
+    const from = /(?:^|\s)from:(\S+)/i.exec(q)?.[1]?.replace(/^@/, "").toLowerCase();
+    const words = q.replace(/(?:^|\s)\w+:\S+/g, " ").toLowerCase().split(/\s+/).filter(Boolean);
+    const hits = history.filter((x) => (!from || (people[x.pubkey]?.name ?? "").toLowerCase().startsWith(from)) && words.every((w) => x.text.toLowerCase().includes(w)) && (words.length || from));
+    return answer({ ambiguous: null, messages: hits.slice().reverse().map((x) => ({ ...x, chName: "allgemein", chDm: false })) });
+  }
+  // Canvas (read only): "allgemein" has one, every other channel none.
+  if (p.startsWith("/api/buzz/demo/canvas/"))
+    return answer({ canvas: p.endsWith("/ch-allgemein") ? { content: "# Jahresplan\n\nWas wir dieses Jahr vorhaben, in einer Zeile pro Thema.\n\n## Termine\n\n- **Klausur** am 14. Jänner\n- Messe im März, Stand 12\n\n## Zuständig\n\n| Thema | Wer |\n| --- | --- |\n| Kunden Nord | Jonas |\n| Zahlen | Mara |\n\n> Änderungen bitte direkt im Canvas.", at: Math.floor(Date.now() / 1000) - 86400 * 3, by: "Mara" } : null });
   if (p === "/api/buzz/demo/save") {
     if (body.on) saved.set(body.id, "saved");
     else saved.delete(body.id);

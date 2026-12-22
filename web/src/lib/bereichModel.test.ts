@@ -1,0 +1,100 @@
+// The wide Bereich page: every session exactly once, and the head line adds up to the rows below it.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { bereichModel, headLine, stateLine } from "./bereichModel.ts";
+import type { Session } from "./sessions.ts";
+import type { Project } from "./projects.ts";
+
+const NOW = 1_800_000_000_000;
+let n = 0;
+const ses = (p: Partial<Session>): Session => ({ id: `s${++n}`, harness: "hermes", native: `n${n}`, area: "a", title: `S${n}`, state: "replied", createdAt: NOW - 10_000 + n, updatedAt: NOW - 5_000, stateAt: NOW - 5_000, ...p });
+const proj = (id: string, p: Partial<Project> = {}): Project => ({ id, area: "a", name: id.toUpperCase(), path: `x/${id}`, aliases: [], people: [], updated: NOW - 1000, closed: null, goal: null, ...p });
+
+/** Every session id the page shows in its middle (rows and child rows) or in its right column. */
+function shown(m: ReturnType<typeof bereichModel>) {
+  const rows = [...m.need, ...m.open.flatMap((g) => g.rows), ...m.loose];
+  return [...rows.flatMap((r) => [r.s.id, ...r.kids.map((k) => k.id)]), ...m.fertig.map((s) => s.id)];
+}
+
+test("each session exactly once: waiting under Braucht dich only, running and new under their project, finished on the right", () => {
+  const P = [proj("bugs"), proj("buzz"), proj("ui"), proj("idle"), proj("old", { closed: NOW - 86_400_000 })];
+  const wait = ses({ project: "bugs", state: "waiting", preview: "Frage?" , ask: { question: "Alte auch?", options: [] } });
+  const run = ses({ project: "bugs", state: "running" });
+  const run2 = ses({ project: "buzz", state: "running" });
+  const fresh = ses({ project: "ui", state: "replied" });
+  const seen = ses({ project: "ui", state: "replied", seenAt: NOW - 1000 });
+  const closed = ses({ project: "bugs", state: "done", closedAt: NOW - 2000 });
+  const loose = ses({ state: "running" });
+  const parent = ses({ project: "buzz", state: "replied", seenAt: NOW });
+  const kid = ses({ parent: parent.id, state: "running", harness: "t3-mac" });
+  const doneKid = ses({ parent: run.id, state: "done", closedAt: NOW - 100 });
+  const other = ses({ area: "b", state: "running" });
+  const archived = ses({ state: "running", archived: true });
+  const m = bereichModel([wait, run, run2, fresh, seen, closed, loose, parent, kid, doneKid, other, archived], "a", P, NOW);
+  const ids = shown(m);
+  assert.equal(ids.length, new Set(ids).size, "no session twice");
+  // all of this Bereich's sessions are there, the other Bereich's and the archived one are not
+  for (const s of [wait, run, run2, fresh, seen, closed, loose, parent, kid]) assert.ok(ids.includes(s.id), s.id);
+  assert.ok(!ids.includes(other.id) && !ids.includes(archived.id));
+  // a finished child is only counted on its parent's row
+  assert.ok(!ids.includes(doneKid.id));
+  assert.equal(m.open.find((g) => g.p.id === "bugs")!.rows[0].more, 1);
+  assert.deepEqual(m.need.map((r) => r.s.id), [wait.id]);
+  // Bugs: the waiting one only counts ("1 wartet"), its running one is a row
+  const bugs = m.open.find((g) => g.p.id === "bugs")!;
+  assert.deepEqual(bugs.rows.map((r) => r.s.id), [run.id]);
+  assert.equal(stateLine(bugs), "1 wartet · 1 läuft");
+  // Buzz: a seen parent with a running child runs (orchestrator rule), the child under it
+  const buzz = m.open.find((g) => g.p.id === "buzz")!;
+  assert.equal(stateLine(buzz), "3 laufen");
+  assert.deepEqual(buzz.rows.find((r) => r.s.id === parent.id)!.kids.map((k) => k.id), [kid.id]);
+  // UI: the new answer is a row, the opened one is finished
+  const ui = m.open.find((g) => g.p.id === "ui")!;
+  assert.deepEqual(ui.rows.map((r) => r.s.id), [fresh.id]);
+  assert.ok(m.fertig.some((s) => s.id === seen.id) && m.fertig.some((s) => s.id === closed.id));
+  // without open work: folded; closed: Abgeschlossen
+  assert.deepEqual(m.quiet.map((p) => p.id), ["idle"]);
+  assert.deepEqual(m.closed.map((p) => p.id), ["old"]);
+  assert.deepEqual(m.loose.map((r) => r.s.id), [loose.id]);
+  // waiting first, then running, then new answers
+  assert.deepEqual(m.open.map((g) => g.p.id), ["bugs", "buzz", "ui"]);
+});
+
+test("the head line is the sum of the rows below it", () => {
+  const P = [proj("p"), proj("q")];
+  const parent = ses({ project: "p", state: "running" });
+  const list = [
+    ses({ project: "p", state: "waiting" }),
+    ses({ state: "failed", stateAt: NOW - 1000 }), // blockiert counts as braucht dich
+    parent,
+    ses({ parent: parent.id, state: "running" }),
+    ses({ parent: parent.id, state: "waiting" }), // a waiting child makes its parent wait
+    ses({ project: "q", state: "running" }),
+    ses({ project: "q", state: "replied" }),
+    ses({ state: "replied" }),
+    ses({ state: "idle" }),
+  ];
+  const m = bereichModel(list, "a", P, NOW);
+  // what the page shows as words: need cards, run and neu glyphs in rows and child rows
+  let need = m.need.length, run = 0, neu = 0;
+  for (const r of [...m.open.flatMap((g) => g.rows), ...m.loose]) {
+    if (r.kind.k === "run") run++;
+    if (r.kind.k === "neu") neu++;
+    for (const k of r.kids) if (k.state === "running") run++;
+  }
+  assert.deepEqual(m.counts, { need, run, neu });
+  assert.equal(headLine(m.counts), `${need} brauchen dich · ${run} ${run === 1 ? "läuft" : "laufen"} · ${neu} neu`);
+  // the projects' own counts add up too
+  const sum = [...m.open, m.loseCount].reduce((t, g) => ({ need: t.need + g.need, run: t.run + g.run, neu: t.neu + g.neu }), { need: 0, run: 0, neu: 0 });
+  assert.deepEqual(sum, m.counts);
+  assert.equal(headLine({ need: 0, run: 0, neu: 0 }), "Alles ruhig");
+});
+
+test("no projects yet: everything open stands loose; projects still loading keep their sessions under the id", () => {
+  const s = ses({ project: "p", state: "running" });
+  const m0 = bereichModel([s], "a", [], NOW);
+  assert.deepEqual(m0.loose.map((r) => r.s.id), [s.id]);
+  assert.equal(m0.open.length + m0.quiet.length + m0.closed.length, 0);
+  const m1 = bereichModel([s], "a", null, NOW);
+  assert.deepEqual(m1.open.map((g) => g.p.id), ["p"]);
+});

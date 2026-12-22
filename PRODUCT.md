@@ -197,9 +197,20 @@ Jeff reads it, never a per-Bereich Hermes memory. A Bereich's folder is `areas[]
 
 **Projekte, Meetings, Dokumente (Alex, 8/9 Dec).** A Bereich holds projects: folders with a context.md in its vault
 folder (`projekte/<bereich>/<projekt>/`), made with "+" through the /ops write path; Jeff keeps no list of its own. A
-session carries an optional project (chosen at start, changed in its menu). The Bereich's middle lists the projects,
-each folding open to its sessions, with a blue dot when something in it waits for Alex; a click on a
-project narrows the whole Bereich (list and side column) to it.
+session carries an optional project (chosen at start, changed in its menu). The Bereich's middle shows every session once
+(Alex, 22 Dec): what waits for Alex under "Braucht dich", then each project with open work with one line of its Ziel, its
+state and its running and newly answered sessions, the projects without open work folded into one line, then "Ohne
+Projekt"; "Zuletzt fertig" and "Gemerkt im Bereich" are in the right column. A click on a project opens its own view. The project's view shows Braucht dich, Läuft, Fertig and its meetings, and on the right its context
+(Ziel, Stand, Regeln from context.md, the facts filed with `project: <folder>`).
+
+**Projektkontext beim Start (Alex, 22 Dec).** A session in a project knows what the project is about without Alex
+saying it: with its first message (Composer, jeff_start_session, a sub-session that inherits the project; Hermes and
+T3) it gets once a small block with the project's name, Ziel, Stand and Regeln (the `## Ziel`, `## Stand`, `## Regeln`
+sections of context.md, all optional), the titles and paths of its facts (never their text) and the page's path, at
+most 1,500 tokens (facts cut first, Regeln last; a cut is named). Moved to another project, it gets that one's block
+once with the next message. Nothing for an empty page, without a project, for slash commands or for sessions from
+before. The block rides behind the app's hidden note: Alex never sees it (chat, titles, preview, quotes, search). New
+projects get the three sections as an empty template; existing pages are not rewritten.
 **Projektliste im Bereich = nur Sessions; Meetings leben in der rechten Spalte und in der Meeting-Ansicht (Alex,
 14 Dec).** No meeting rows, no "N weitere Meetings", and a group's count, blue dot, auto-open and "zuletzt aktiv"
 order go by its sessions only; "Ohne Projekt" shows when sessions have no project (or the Bereich has none yet).
@@ -319,7 +330,8 @@ selected text, pick a colour, paste from the clipboard history. Design rules: DE
   A plain answer (`replied` without choices, also a free-text question) that Alex has read leaves the Eingang; a new
   answer comes back. Read means: Jeff (window or app) in front and focused, and the end of the newest answer in the
   visible part of the chat, two seconds without a break (focus lost or scrolled away: the two seconds start again);
-  a long answer only once he scrolled to its end. Or he writes to the session: read at once. Opening alone is not
+  a long answer only once he scrolled to its end. Or he writes to the session (a message, an answer to a question, a widget's button): read at once, and it stays
+  read while his message is on its way (a history read from before it never brings the old answer back). Opening alone is not
   reading. The server keeps the read answer as `readStateAt` (its `stateAt`, `POST /api/sessions/:id/read`) and takes
   it only while that answer is still the current one, so an answer that came in meanwhile is never read; workers
   holding a session as running and letting go bring no new answer (it stays read). `seenAt` ("neu") is separate:

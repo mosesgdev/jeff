@@ -9,7 +9,7 @@ import type { Event } from "nostr-tools/pure";
 import { forwardQuote, readForward, type ForwardSnapshot } from "./forward.ts";
 import { pinnedIds } from "./pins.ts";
 
-export type Channel = { id: string; name: string; dm: boolean; priv: boolean; members: string[] };
+export type Channel = { id: string; name: string; dm: boolean; priv: boolean; members: string[]; /** the topic (NIP-29 "about") */ about?: string };
 /** A forwarded copy (Buzz "buzz:forward"): who wrote the original, where and when, and its text. */
 export type Forwarded = { id: string; ch: string; author: string; name: string; at: number; text: string; workflow?: boolean };
 /** An attachment's imeta tag (NIP-92): its address and what the sender said about it (size in pixels, type, bytes). */
@@ -110,7 +110,8 @@ export class BuzzStore {
     const id = tag(ev, "d");
     if (!id) return;
     const old = this.channels.get(id);
-    this.channels.set(id, { id, name: tag(ev, "name") ?? "", dm: ev.tags.some((t) => t[0] === "hidden"), priv: ev.tags.some((t) => t[0] === "private"), members: old?.members ?? [] });
+    const about = tag(ev, "about")?.trim();
+    this.channels.set(id, { id, name: tag(ev, "name") ?? "", dm: ev.tags.some((t) => t[0] === "hidden"), priv: ev.tags.some((t) => t[0] === "private"), members: old?.members ?? [], ...(about ? { about } : {}) });
   }
 
   channelMembers(ev: Event) {
@@ -157,15 +158,31 @@ export class BuzzStore {
   }
 
   /** A kind 9 message. Returns it if it is new. */
-  message(ev: Event): Msg | null {
+  /** A message event read, without keeping it (search results from the relay stay out of the channel lists). */
+  parse(ev: Event): Msg | null {
     const ch = tag(ev, "h");
-    if (!ch || this.byId.has(ev.id)) return null;
+    if (!ch) return null;
     const m: Msg = { id: ev.id, ch, pubkey: ev.pubkey, at: ev.created_at, text: ev.content, root: rootOf(ev), mentions: ev.tags.filter((t) => t[0] === "p").map((t) => t[1]) };
     const files = imeta(ev);
     if (files.length) m.files = files;
     // A forward shows its note as the text and the original as a card (the quote in the content is for other clients).
     const fwd = readForward(ev);
-    if (fwd) (m.text = fwd.note), (m.forward = forwarded(fwd.snapshot)), (this.quotes ??= new Map()).set(m.id, forwardQuote(fwd.snapshot));
+    if (fwd) (m.text = fwd.note), (m.forward = forwarded(fwd.snapshot));
+    return m;
+  }
+
+  /** Every message Jeff holds, newest channel lists first (for search on the device). */
+  *all(): Generator<Msg> {
+    for (const list of this.msgs.values()) yield* list;
+  }
+
+  message(ev: Event): Msg | null {
+    if (this.byId.has(ev.id)) return null;
+    const m = this.parse(ev);
+    if (!m) return null;
+    const fwd = m.forward && readForward(ev);
+    if (fwd) (this.quotes ??= new Map()).set(m.id, forwardQuote(fwd.snapshot));
+    const ch = m.ch;
     this.byId.set(m.id, m);
     const list = this.msgs.get(ch) ?? [];
     // Insert in order (live events are almost always the newest; bulk loads arrive newest first).

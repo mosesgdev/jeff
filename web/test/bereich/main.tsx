@@ -1,0 +1,169 @@
+// Headless shots of the Bereich and project pages (web/test/bereich-shots.ts drives it; never a window on screen):
+// the real Bereich, KontextSide and TopBar on the real stylesheets, assembled as index.tsx does, with made-up data
+// only (the repo is public: no real names, titles or ids). The variant comes from the URL:
+//   ?v=bereich | bereich0 | projekt | projekt-leer | lang   &dark=1
+// Root.tsx (the Elyx render root) brings the stylesheets, the German clock and a stub gateway; fetch is answered
+// here from the data below.
+import { createRoot } from "react-dom/client";
+import "../../src/elyx/Root.tsx"; // stylesheets, the German clock, a stub gateway
+import fixture from "../../src/elyx/fixture.json";
+import { Bereich } from "../../src/ui/views/Bereich.tsx";
+import { KontextSide } from "../../src/ui/views/Side.tsx";
+import { ThreadSplit } from "../../src/ui/Split.tsx";
+import { TopBar } from "../../src/ui/TopBar.tsx";
+import { Tooltips } from "../../src/ui/ui.tsx";
+import { areaLooks, DARK_GROUND, GLOBAL_GROUND } from "../../src/ui/areas.ts";
+import { bereichModel } from "../../src/lib/bereichModel.ts";
+import type { JeffConfig } from "../../src/lib/api.ts";
+import type { Session } from "../../src/lib/sessions.ts";
+import type { Project, Fact } from "../../src/lib/projects.ts";
+import type { CSSProperties } from "react";
+
+const q = new URLSearchParams(location.search);
+const V = q.get("v") ?? "bereich";
+const dark = q.get("dark") === "1";
+const NOW = fixture.time;
+const MIN = 60_000;
+const DAY = 86_400_000;
+const long = V.startsWith("lang");
+
+const ws: JeffConfig = {
+  user: { name: "Alex", buzz: null },
+  agent: { name: "Jeff", avatar: "/brand/jeff.png" },
+  areas: [
+    { id: "app", label: long ? "Muster-App für die ganze Firma mit einem sehr langen Namen" : "Muster App", configLabel: "Muster App", color: "#56677f", logo: null, customLogo: false, buzz: null, repo: "muster-app" },
+    { id: "buero", label: "Büro", configLabel: "Büro", color: null, logo: null, customLogo: false, buzz: null, repo: null },
+    { id: "leer", label: "Neuer Bereich", configLabel: "Neuer Bereich", color: null, logo: null, customLogo: false, buzz: null, repo: null },
+  ],
+} as unknown as JeffConfig;
+const areas = areaLooks(ws);
+const jeffArea = { id: "", name: "Jeff", color: "#56677f", ground: GLOBAL_GROUND, groundDark: DARK_GROUND };
+const AREA = V === "bereich0" ? "leer" : "app";
+const PROJECT = V === "projekt" || V === "lang-projekt" ? "fehler" : V === "projekt-leer" ? "notizen" : null;
+
+const L = (s: string, more: string) => (long ? `${s} ${more}` : s);
+const proj = (id: string, name: string, goal: string | null, p: Partial<Project> = {}): Project => ({ id, area: "app", name, path: `muster/projekte/app/${id}`, aliases: [], people: [], updated: NOW - DAY, closed: null, goal, ...p });
+const projects: Project[] =
+  AREA === "leer"
+    ? []
+    : [
+        proj("fehler", L("Fehler", "und alles, was Kundinnen und Kunden seit dem letzten großen Update gemeldet haben"), L("Gemeldete Fehler beheben", "und jede Lösung im selben Durchgang auf allen Geräten live bringen, ohne Rückfragen")),
+        proj("nachrichten", "Nachrichten", "Nachrichten in der App wie im Original"),
+        proj("oberflaeche", "Oberfläche", "Ruhig und einheitlich"),
+        proj("notizen", "Notizen", null),
+        proj("kalender", "Kalender", "Termine an einem Ort"),
+        proj("uhr", "Uhr-App", null),
+        proj("werkzeuge", "Werkzeuge", "Was Jeff steuern kann"),
+        proj("widgets", "Widgets", null),
+        proj("suche", "Suche", "Alles finden, was einmal gesagt wurde"),
+        proj("telefon", "Telefon-App", null),
+        proj("alt", "Altes Konzept", null, { closed: NOW - 9 * DAY }),
+      ];
+
+let n = 0;
+const ses = (p: Partial<Session>): Session => {
+  n++;
+  const at = p.stateAt ?? NOW - n * 7 * MIN;
+  return { id: `hermes~demo-${n}`, harness: "hermes", native: `demo-${n}`, area: AREA, title: `Session ${n}`, state: "replied", stateAt: at, activeAt: at, seenAt: at + 1, createdAt: at - 30 * MIN, updatedAt: at, item: null, buzz: null, ...p } as Session;
+};
+const t3 = { harness: "t3-mac", where: "muster-app" } as Partial<Session>;
+const sessions: Session[] = [];
+if (AREA === "app") {
+  const parent = ses({ title: "Nachrichten-Ansicht aus dem Original übernehmen", project: "nachrichten", state: "replied", stateAt: NOW - 3 * MIN });
+  sessions.push(
+    ses({ title: L("Eingang: Erledigtes kommt zurück", "nach zwei Tagen, obwohl es abgehakt war, und zwar auf allen Geräten gleichzeitig"), project: "fehler", state: "replied", stateAt: NOW - 6 * MIN, seenAt: 0, ask: { question: "Alte Einträge auch bereinigen oder nur neue?", options: [{ label: "Auch alte" }, { label: "Nur neue" }] }, preview: "Alte Einträge auch bereinigen oder nur neue?" }),
+    ses({ ...t3, title: L("Zitat-Popover schließt beim Tippen", "sobald man in das Antwortfeld schreibt und dabei die Maus bewegt"), project: "fehler", state: "running", stateAt: NOW - 4 * MIN, preview: "Behebt den Fehler" }),
+    parent,
+    ses({ ...t3, title: "Nachrichten: Gleichstand mit dem Original", parent: parent.id, state: "running", stateAt: NOW - 1 * MIN }),
+    ses({ title: "Gestauchtes Layout im Screenshot", project: "oberflaeche", state: "replied", stateAt: NOW - 12 * MIN, seenAt: 0, preview: "Die Abstände sind jetzt einheitlich." }),
+    ses({ title: L("Recherche: Projekte für Jeff", "mit allen Vorlagen, Vergleichen und offenen Fragen aus den letzten Wochen"), state: "running", stateAt: NOW - 2 * MIN, preview: "Liest die Vorlagen" }),
+    ses({ ...t3, title: "Slash-Befehle im Composer", project: "fehler", state: "done", closedAt: NOW - 7 * DAY, stateAt: NOW - 7 * DAY }),
+    ses({ ...t3, title: "iOS: Figur statt Gesicht", project: "fehler", state: "done", closedAt: NOW - 5 * DAY, stateAt: NOW - 5 * DAY }),
+    ses({ ...t3, title: "Browser bleibt nach Neuladen hängen", project: "fehler", state: "done", closedAt: NOW - 7 * DAY - MIN, stateAt: NOW - 7 * DAY - MIN }),
+    ses({ ...t3, title: "Leere Zeile im Eingang", project: "fehler", state: "done", closedAt: NOW - 8 * DAY, stateAt: NOW - 8 * DAY }),
+    ses({ title: "Rechtsklick in Jeff", state: "done", closedAt: NOW - 10 * MIN, stateAt: NOW - 10 * MIN }),
+    ses({ title: "Logo im Browser", state: "replied", stateAt: NOW - 12 * MIN - 1 }),
+    ses({ title: "Icon als Kanal-Symbol", state: "done", closedAt: NOW - 2 * 3600_000, stateAt: NOW - 2 * 3600_000 }),
+    ...Array.from({ length: 9 }, (_, i) => ses({ title: `Kleinigkeit ${i + 1}`, state: "done", closedAt: NOW - (i + 3) * 3600_000, stateAt: NOW - (i + 3) * 3600_000 })),
+  );
+} else {
+  sessions.push(ses({ title: "Erste Session im neuen Bereich", state: "running", stateAt: NOW - 3 * MIN }), ses({ title: "Ablage sortieren", state: "done", closedAt: NOW - DAY, stateAt: NOW - DAY }));
+}
+
+const facts: Fact[] =
+  AREA === "leer"
+    ? []
+    : [
+        { title: "Erledigtes bleibt erledigt", hook: null, path: "muster/projekte/app/memory/erledigt.md", project: "fehler", date: NOW - 2 * 3600_000 },
+        { title: "Popover: nur Esc schließt", hook: null, path: "muster/projekte/app/memory/popover.md", project: "fehler", date: NOW - 7 * DAY },
+        { title: L("Fakten ohne Klon ablegen", "über den Server, nie direkt in einen Klon"), hook: null, path: "muster/projekte/app/memory/ablegen.md", project: null, date: NOW - 16 * DAY },
+      ];
+const page =
+  PROJECT === "fehler"
+    ? { path: "muster/projekte/app/fehler/context.md", goal: L("Gemeldete Fehler in der App beheben und live bringen.", "Jede Meldung wird nachgestellt, behoben, getestet und auf allen Geräten ausgeliefert, bevor die nächste drankommt."), state: "Zwei Meldungen offen, eine in Arbeit.", rules: "Erst nachstellen, dann beheben. Web und iPhone im selben Durchgang.", intro: null, empty: false, facts: facts.filter((f) => f.project === "fehler") }
+    : { path: "muster/projekte/app/notizen/context.md", goal: null, state: null, rules: null, intro: null, empty: true, facts: [] };
+const meetings =
+  PROJECT === "fehler"
+    ? [
+        { id: "m1", title: "Fehlerrunde", start: new Date(NOW - 2 * DAY).toISOString(), end: null, category: "kalender", people: ["Kim", "Sam"], mine: true, lines: 40, empty: false, series: "fehlerrunde", area: "app", project: "fehler", by: "titel", upcoming: false, summary: { ready: true, origin: null, promises: 2, mineOpen: 1 } },
+        { id: "m2", title: "Fehlerrunde", start: new Date(NOW + 2 * DAY).toISOString(), end: null, category: "kalender", people: ["Kim", "Sam"], mine: true, lines: 0, empty: true, series: "fehlerrunde", area: "app", project: "fehler", by: "titel", upcoming: true, summary: { ready: false, origin: null, promises: 0, mineOpen: 0 } },
+      ]
+    : [];
+
+const api = (path: string): unknown => {
+  const u = new URL(path, "http://x");
+  switch (u.pathname) {
+    case "/api/config":
+      return ws;
+    case "/api/sessions":
+      return { sessions, harnesses: [{ id: "hermes", online: true }] };
+    case "/api/projects":
+      return { projects: u.searchParams.get("area") === AREA ? projects : [], vault: "muster/projekte/" + AREA, vaultWant: "" };
+    case "/api/projects/page":
+      return page;
+    case "/api/facts":
+      return { facts };
+    case "/api/meetings":
+      return { meetings, configured: true };
+    case "/api/context":
+      return { vault: "muster", vaultWant: "", offen: null, notes: AREA === "app" ? [{ path: "muster/projekte/app/ideen.md", title: "ideen", updated: NOW - DAY }] : [], memory: [], crons: null, skills: null, meetings: [], meetingsError: null };
+    case "/api/documents":
+      return { documents: [] };
+    default:
+      return undefined;
+  }
+};
+const g = globalThis as unknown as { fetch: unknown; EventSource: unknown };
+g.fetch = async (input: unknown) => {
+  const body = api(String(input));
+  return { ok: body !== undefined, status: body === undefined ? 404 : 200, json: async () => body ?? {}, text: async () => JSON.stringify(body ?? {}) };
+};
+g.EventSource = class {
+  static CLOSED = 2;
+  readyState = 1;
+  onmessage = null;
+  onerror = null;
+  onopen = null;
+  addEventListener() {}
+  close() {}
+};
+
+const nop = () => {};
+const a = areas.find((x) => x.id === AREA)!;
+const ground = dark ? a.groundDark : a.ground;
+function Page() {
+  return (
+      <div className={"rd rd-root with-tb" + (dark ? " dark" : "")} style={{ "--ground": ground, height: "100vh", boxSizing: "border-box" } as CSSProperties}>
+        <TopBar view={`bereich:${AREA}`} go={nop} areas={areas} curArea={AREA} sums={{}} need={1} jeffMode="idle" user="Alex" agent="Jeff" side onSide={nop} />
+        <main className="rd-stage">
+          <div className="rd-withside side">
+            <ThreadSplit pane={null} onClose={nop} list={<Bereich area={a} areas={[jeffArea, ...areas]} sessions={sessions} agent="Jeff" fromEingang={new Set()} onSession={nop} open={null} openMeeting={null} project={PROJECT} onProject={nop} onMeeting={nop} />} />
+            <KontextSide area={AREA} areaName={a.name} project={PROJECT} need={[]} onItem={nop} onEingang={nop} onMeeting={nop} onDoc={nop} lean fertig={PROJECT ? undefined : bereichModel(sessions, AREA, null, NOW).fertig} onSession={nop} />
+          </div>
+        </main>
+        <Tooltips />
+      </div>
+  );
+}
+document.documentElement.style.background = dark ? "#141414" : "#f3f3f3";
+createRoot(document.getElementById("root")!).render(<Page />);

@@ -64,6 +64,15 @@ export type SessionRecord = {
    *  a new answer has a new stateAt and comes back. Separate from `seenAt` (opening only), so an old opening never
    *  counts as reading. */
   readStateAt?: number;
+  /** Hermes: how many user messages its stored history had at the last read (reconcile, a turn report). */
+  users?: number;
+  /** The `stateAt` of the answer `users` was read with (confirmed right after it came in, or by a history read):
+   *  only then is the count sure when Alex writes. */
+  usersAt?: number;
+  /** Alex wrote and his message is not in a history read yet: `users` and `preview` as they were then. A read
+   *  that does not hold his message yet is stale (it would show the old answer as new). Cleared by the next real
+   *  answer, a wait, a failure, or a turn that ended without an answer (then the old answer stays read). */
+  wrote?: { at: number; users?: number; preview?: string; text?: string } | null;
   /** When Alex closed it ("Erledigt"). */
   closedAt?: number;
   /** Archived: out of every list, still in the registry. */
@@ -82,6 +91,13 @@ export type SessionRecord = {
   forkQuestion?: string;
   /** The project inside its Bereich (the project folder's name, server/projects). null/missing = "Ohne Projekt". */
   project?: string | null;
+  /** Projektkontext (server/projects/page.ts brief): the project whose context still has to go with the next
+   *  message Alex or an agent sends. Set when a session is moved into a project (a new session gets it with its
+   *  first message instead); cleared the moment it goes out, so it goes exactly once, also across a restart.
+   *  Sessions from before 22 Dec have none: nothing is sent to them afterwards. */
+  ctxDue?: string | null;
+  /** The project whose context went out last (with the first message, or after a move). */
+  ctxSent?: string | null;
   /** The meeting it was started from (server/meetings): "Daraus entstanden" in that meeting. */
   meeting?: string | null;
   /** How many of Alex's messages he spoke (GPT Live, dictation). A Hermes session he mostly spoke is a
@@ -102,13 +118,15 @@ export type SessionRecord = {
 /** base64 `data`, or the `path` of a file already streamed to /api/uploads (any size). */
 export type Upload = { name: string; mime: string; data: string; path?: string; size?: number };
 
-export type StartRequest = { area: string | null; title: string; prompt: string; /** Alex typed a slash command as the first message (run it, do not send it as text). */ slash?: boolean; files?: Upload[]; item?: string | null; folder?: string; worktree?: string; titleSource?: TitleSource; thread?: { community: string; channel: string; root: string } | null; parent?: string | null; project?: string | null; meeting?: string | null; voiceFrom?: string | null };
+export type StartRequest = { area: string | null; title: string; prompt: string; /** Alex typed a slash command as the first message (run it, do not send it as text). */ slash?: boolean; files?: Upload[]; item?: string | null; folder?: string; worktree?: string; titleSource?: TitleSource; thread?: { community: string; channel: string; root: string } | null; parent?: string | null; project?: string | null; meeting?: string | null; voiceFrom?: string | null; /** The project's context block for the first message, hidden behind the app note (server/projects/page.ts). */ context?: string | null };
 
 export interface Harness {
   readonly id: string;
   /** Starts a session and its first turn; returns the native id. */
   start(req: StartRequest, update: (native: string, patch: Partial<SessionRecord>) => void): Promise<{ native: string; profile?: string; slash?: SlashResult }>;
-  send(native: string, text: string, area: string | null, files?: Upload[]): Promise<void>;
+  /** `context`: the project's context block, once (hidden like the app note). The registry fills it in
+   *  (server/sessions/index.ts withContext); undefined there means "look it up", null means "none". */
+  send(native: string, text: string, area: string | null, files?: Upload[], context?: string | null): Promise<void>;
   stop(native: string): Promise<void>;
   /** Answers a waiting session: an approval (choice) or a question (text). */
   answer?(native: string, a: { choice?: string; text?: string }): Promise<void>;
@@ -123,7 +141,7 @@ export interface Harness {
   online(): boolean;
   /** The session's last stored turn, for reconciling turns the server did not see itself (Alex chatting
    *  in the page's live connection). null = the harness is following a live turn, or cannot tell. */
-  lastTurn?(native: string, profile?: string): Promise<{ role: "user" | "assistant"; text: string } | null>;
+  lastTurn?(native: string, profile?: string): Promise<{ role: "user" | "assistant"; text: string; /** user messages in the stored history */ users?: number } | null>;
   /** Copies the session (its visible history) into a new one and hands it `prompt` as its first turn, without
    *  writing anything into the original. `copied`: false when the harness could not copy now and the new
    *  session got the history inside its first message instead. */

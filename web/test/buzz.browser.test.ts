@@ -287,6 +287,163 @@ test("Merken as Buzz: bookmark marks after the time (alarm when dated), the tool
   await p.close();
 });
 
+test("search as Buzz: ⌘⇧K, the filter guide, message hits with the words marked, arrows and Enter go to the message", async () => {
+  const p = await open("");
+  await p.waitForSelector(".bz-msg");
+  await p.locator(".bz-msg").last().click({ position: { x: 4, y: 4 } });
+  await p.keyboard.press("Meta+Shift+k");
+  const field = p.getByRole("textbox", { name: "Nachrichten, Kanäle und Personen suchen" });
+  assert.ok(await field.evaluate((el) => el === document.activeElement), "⌘⇧K focuses the search");
+  await p.waitForSelector(".bz-guide");
+  await p.locator(".bz-guide-r", { hasText: "from:me" }).click();
+  assert.equal(await field.inputValue(), "from:me ");
+  await field.fill("Export");
+  await p.waitForSelector(".bz-hit");
+  assert.ok((await p.locator(".bz-hit").count()) >= 1);
+  assert.equal((await p.locator(".bz-hit mark").first().innerText()).toLowerCase(), "export");
+  assert.deepEqual(await p.evaluate(() => (window as any).__searches.at(-1)), "Export");
+  const first = await p.locator(".bz-hit").first().getAttribute("data-hit");
+  await field.press("Enter");
+  await p.waitForSelector(`.bz-msg.hi[data-mid="${first}"]`);
+  await field.fill("");
+  await field.press("Escape");
+  await p.close();
+});
+
+test("find in the conversation as Buzz: ⌘F, every match marked, i / n, Enter steps, Esc closes and gives focus back", async () => {
+  const p = await open("");
+  await p.waitForSelector(".bz-msg");
+  await p.getByRole("textbox", { name: /Nachricht an/ }).click();
+  await p.keyboard.press("Meta+f");
+  const q = p.getByRole("textbox", { name: "Im Gespräch suchen" });
+  await q.waitFor();
+  await q.fill("export");
+  const count = p.locator(".bz-find-n");
+  await p.waitForFunction(() => /^1 \/ \d+$/.test(document.querySelector(".bz-find-n")?.textContent ?? ""));
+  const n = Number((await count.innerText()).split("/")[1]);
+  assert.ok(n >= 3, `found ${n}`);
+  assert.equal(await p.evaluate(() => (CSS as any).highlights.get("bz-find").size), n);
+  await q.press("Enter");
+  assert.equal(await count.innerText(), `2 / ${n}`);
+  await q.press("Shift+Enter");
+  await q.press("Shift+Enter");
+  assert.equal(await count.innerText(), `${n} / ${n}`);
+  await q.fill("gibtesnicht");
+  assert.equal(await count.innerText(), "Keine Treffer");
+  await q.press("Escape");
+  await q.waitFor({ state: "detached" });
+  assert.equal(await p.evaluate(() => (CSS as any).highlights.has("bz-find")), false);
+  assert.match((await p.evaluate(() => document.activeElement?.getAttribute("aria-label"))) ?? "", /Nachricht an|Nachricht/);
+  await p.close();
+});
+
+test("composer as Buzz: '#' links a channel, ':name' picks an emoji, ':D' becomes 😄; the channel goes out as Buzz's link", async () => {
+  const p = await open("");
+  await p.waitForSelector(".bz-msg");
+  const box = p.getByRole("textbox", { name: /Nachricht an/ });
+  await box.click();
+  await box.pressSequentially("Siehe #kun");
+  await p.getByRole("menu", { name: "Kanal verlinken" }).waitFor();
+  assert.deepEqual(await p.getByRole("menu", { name: "Kanal verlinken" }).locator(".rd-tr").allInnerTexts(), ["kunden-nord", "kunden-süd"]);
+  await box.press("Tab");
+  assert.equal(await box.inputValue(), "Siehe #kunden-nord ");
+  await box.pressSequentially("bitte :tad");
+  await p.getByRole("menu", { name: "Emoji" }).waitFor();
+  await box.press("Enter");
+  assert.equal(await box.inputValue(), "Siehe #kunden-nord bitte 🎉");
+  await box.pressSequentially(" danke :D ");
+  assert.equal(await box.inputValue(), "Siehe #kunden-nord bitte 🎉 danke 😄 ");
+  await box.pressSequentially("#xyz");
+  await box.press("Escape");
+  assert.equal(await p.getByRole("menu", { name: "Kanal verlinken" }).count(), 0, "Esc closes the list, the text stays");
+  await box.press("Backspace");
+  await box.press("Backspace");
+  await box.press("Backspace");
+  await box.press("Backspace");
+  await box.press("Enter");
+  await p.waitForFunction(() => (window as any).__posts.some((x: any) => x.path.endsWith("/send")));
+  assert.equal((await posted(p, "/send"))[0].text, "Siehe [\\#kunden-nord](buzz://channel/ch-kunden-nord) bitte 🎉 danke 😄");
+  await p.close();
+});
+
+test("a channel link in a message is a '#name' chip that opens the channel; an unknown one stays quiet text", async () => {
+  const p = await open("acts");
+  await p.waitForSelector(".bz-chref");
+  assert.deepEqual(await p.locator(".bz-chref").allInnerTexts(), ["#kunden-nord", "#geheim"]);
+  assert.equal(await p.locator("span.bz-chref.off").count(), 1);
+  await p.locator("button.bz-chref").click();
+  await p.waitForFunction(() => document.querySelector(".bz-row.on")?.textContent?.includes("kunden-nord"));
+  await p.close();
+});
+
+test("channel header as Buzz: the topic after the name, member faces with the count open the list (people, then agents)", async () => {
+  const p = await open("");
+  await p.waitForSelector(".bz-msg");
+  assert.equal(await p.locator(".bz-topic").innerText(), "Alles, was alle angeht: Termine, Stände, Fragen in die Runde.");
+  const btn = p.locator(".bz-mem");
+  assert.equal(await btn.locator(".bz-stack > *").count(), 3);
+  const n = Number(await btn.locator(".rd-num").innerText());
+  assert.ok(n >= 4);
+  await btn.click();
+  const rows = p.locator(".bz-memr");
+  assert.equal(await rows.count(), n);
+  const tags = await rows.locator(".bz-meta").allInnerTexts();
+  assert.equal(tags[0], "Du", "Alex first among the people");
+  assert.equal(tags.at(-1), "Agent", "agents last");
+  await p.keyboard.press("Escape");
+  assert.equal(await p.locator(".bz-mems").count(), 0);
+  await p.close();
+});
+
+test("Canvas as Buzz: the header offers it only where one is saved, the pane shows it as Markdown; a thread takes the pane, Esc closes", async () => {
+  const p = await open("");
+  await p.waitForSelector(".bz-msg");
+  const btn = p.getByRole("button", { name: "Canvas ansehen" });
+  await btn.waitFor();
+  await btn.click();
+  const pane = p.locator(".bz-canvas");
+  assert.equal(await pane.locator(".bz-cnv h1").innerText(), "Jahresplan");
+  assert.equal(await pane.locator(".bz-cnv table tr").count(), 3);
+  assert.match(await pane.locator(".bz-cnv-by").innerText(), /Mara/);
+  assert.equal(await btn.getAttribute("aria-pressed"), "true");
+  await p.keyboard.press("Escape");
+  assert.equal(await pane.count(), 0);
+  await p.locator(".bz-side").getByText("kunden-nord", { exact: true }).click();
+  await p.waitForSelector(".bz-msg");
+  await new Promise((r) => setTimeout(r, 300));
+  assert.equal(await p.getByRole("button", { name: "Canvas ansehen" }).count(), 0, "no Canvas, no button");
+  await p.close();
+});
+
+test("composer formatting as Buzz: the toggle shows the tools, a tool and its shortcut wrap the selection, a pasted table becomes Markdown", async () => {
+  const p = await open("");
+  await p.waitForSelector(".bz-msg");
+  const box = p.locator(".bz-read > .mo-comp textarea");
+  await box.fill("ein Wort");
+  await box.evaluate((el: HTMLTextAreaElement) => el.setSelectionRange(4, 8));
+  await p.keyboard.press("Meta+b");
+  assert.equal(await box.inputValue(), "ein **Wort**");
+  await p.keyboard.press("Meta+b");
+  assert.equal(await box.inputValue(), "ein Wort", "a second press takes it off");
+  await p.getByRole("button", { name: "Formatierung" }).click();
+  const tools = p.getByRole("toolbar", { name: "Formatierung" });
+  assert.equal(await tools.getByRole("button").count(), 9);
+  await box.evaluate((el: HTMLTextAreaElement) => el.setSelectionRange(0, 8));
+  await tools.getByRole("button", { name: "Liste (⌘⇧8)" }).click();
+  assert.equal(await box.inputValue(), "- ein Wort");
+  await box.fill("");
+  await box.focus();
+  await box.evaluate((el) => {
+    const dt = new DataTransfer();
+    dt.setData("text/plain", "Thema\tWer\nNord\tJonas");
+    el.dispatchEvent(new ClipboardEvent("paste", { clipboardData: dt, bubbles: true, cancelable: true }));
+  });
+  assert.equal(await box.inputValue(), "| Thema | Wer |\n| --- | --- |\n| Nord | Jonas |\n");
+  await box.fill("");
+  await p.evaluate(() => localStorage.removeItem("jeff.buzz.format"));
+  await p.close();
+});
+
 test("a community without pins shows no pin item and no pin button", async () => {
   const p = await open("nopins");
   await p.waitForSelector(".bz-msg");

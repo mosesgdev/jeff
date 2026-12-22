@@ -28,16 +28,32 @@ export function displayNote(area?: string): string {
 
 export const stripNote = (text: string) => text.split(NOTE_MARKER)[0];
 
+/** Extra text after the note: the project's context block, once per session (server/projects/page.ts). A function
+ *  is asked only when the note really goes out (a prompt.submit that is not a slash command), with the session id
+ *  the frame names; it takes the block (and marks it sent) or gives null. */
+export type NoteExtra = string | null | undefined | ((text: string, sessionId: string) => string | null);
+
 /** Adds the note to a prompt.submit frame once; every other frame passes unchanged. */
-export function withNote(frame: string, area?: string): string {
+export function withNote(frame: string, area?: string, extra?: NoteExtra): string {
   if (!frame.includes('"prompt.submit"')) return frame;
   try {
     const j = JSON.parse(frame);
     const text = j?.params?.text;
     if (j.method !== "prompt.submit" || typeof text !== "string" || text.includes(NOTE_MARKER) || text.trimStart().startsWith("/")) return frame;
-    j.params.text = text + NOTE_MARKER + displayNote(area);
+    let more: string | null = null;
+    try {
+      more = typeof extra === "function" ? extra(text, String(j.params.session_id ?? "")) : (extra ?? null);
+    } catch {
+      more = null; // the vault must never stop a message
+    }
+    j.params.text = text + NOTE_MARKER + displayNote(area) + (more ? `\n\n${more}` : "");
     return JSON.stringify(j);
   } catch {
     return frame;
   }
 }
+
+/** The page's own Hermes line (bridge.ts) asks the session registry for a due context by the stored session id. */
+let due: ((native: string, text: string) => string | null) | null = null;
+export const onContextDue = (fn: (native: string, text: string) => string | null) => void (due = fn);
+export const contextDue = (native: string, text: string) => due?.(native, text) ?? null;

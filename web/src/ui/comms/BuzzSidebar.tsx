@@ -9,27 +9,78 @@ import { ALL_ROWS, DEFAULT_ROWS, DAY, buildCards, buzzSidebarDo, dropPins, homeO
 import { useContextMenu, type CtxItem } from "../ContextMenu.tsx";
 import { Field, Icon, IconButton, cx } from "../ui.tsx";
 import { BuzzFace } from "./BuzzFace.tsx";
+import { FilterGuide, HitRow, queryWords, useBuzzSearch } from "./BuzzSearch.tsx";
+import type { BuzzHit } from "../../lib/buzz.ts";
 
 export type SideCh = BuzzChannel & { c: string };
 const DRAG_ROW = "application/x-jeff-buzz-row";
 const DRAG_CARD = "application/x-jeff-buzz-card";
 
-export function BuzzSidebar({ chans, communities, open, onOpen, setNote }: { chans: SideCh[]; communities: { id: string; label: string }[]; open: SideCh | undefined; onOpen: (c: SideCh) => void; setNote: (t: string) => void }) {
+export function BuzzSidebar({ chans, communities, open, onOpen, onGo, setNote }: { chans: SideCh[]; communities: { id: string; label: string }[]; open: SideCh | undefined; onOpen: (c: SideCh) => void; onGo: (c: string, m: BuzzHit) => void; setNote: (t: string) => void }) {
   const [q, setQ] = useState("");
-  const ql = q.trim().toLowerCase();
-  const results = ql ? chans.filter((c) => c.member && c.name.toLowerCase().includes(ql)).sort((a, b) => b.lastAt - a.lastAt) : null;
+  const [focus, setFocus] = useState(false);
+  const [act, setAct] = useState(0);
+  const field = useRef<HTMLInputElement>(null);
+  // Channels and people by name, only when the query is a name (no operator): Buzz's Channels and People.
+  const named = /(^|\s)(from|in|after|before|on|during):/i.test(q) ? "" : q.trim().toLowerCase().replace(/^[#@]/, "");
+  const results = named ? chans.filter((c) => c.member && c.name.toLowerCase().includes(named)).sort((a, b) => b.lastAt - a.lastAt) : null;
+  const rooms = results?.filter((c) => !c.dm).slice(0, 6) ?? [];
+  const people = results?.filter((c) => c.dm).slice(0, 6) ?? [];
+  const found = useBuzzSearch(q, communities.map((x) => x.id));
+  const words = useMemo(() => queryWords(q), [q]);
+  const searching = !!q.trim();
   const multi = communities.length > 1;
+  const clear = () => (setQ(""), setAct(0));
+  // One list for the arrow keys: channels, people, messages, in the order shown.
+  const flat: (() => void)[] = [...rooms.map((c) => () => (onOpen(c), clear())), ...people.map((c) => () => (onOpen(c), clear())), ...found.hits.map((m) => () => onGo(m.c, m))];
+  // ⌘⇧K goes to the search field (Buzz uses ⌘K; in Jeff ⌘K is the Eingang).
+  useEffect(() => {
+    const k = (e: globalThis.KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.shiftKey && !e.altKey && e.key.toLowerCase() === "k") (e.preventDefault(), field.current?.focus(), field.current?.select());
+    };
+    window.addEventListener("keydown", k);
+    return () => window.removeEventListener("keydown", k);
+  }, []);
+  const key = (e: KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === "Escape") return q ? clear() : field.current?.blur();
+    if (!searching || !flat.length) return;
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      e.preventDefault();
+      setAct((a) => (a + (e.key === "ArrowDown" ? 1 : flat.length - 1)) % flat.length);
+    } else if (e.key === "Enter") (e.preventDefault(), flat[Math.min(act, flat.length - 1)]());
+  };
+  useEffect(() => setAct(0), [q]);
+  let n = 0;
+  const msgNote = found.ambiguous === "from" ? "Diese Person ist nicht eindeutig. Mehr vom Namen tippen." : found.ambiguous === "in" ? "Diesen Kanal gibt es so nicht." : found.busy ? "Sucht …" : "Keine Nachrichten gefunden.";
   return (
     <aside className="bz-side" aria-label="Buzz">
-      <Field className="bz-search" placeholder="Kanal oder Person suchen" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => e.key === "Escape" && setQ("")} aria-label="Kanal oder Person suchen" />
+      <Field ref={field} className="bz-search" placeholder="Suchen (⌘⇧K)" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={key} onFocus={() => setFocus(true)} onBlur={() => setFocus(false)} aria-label="Nachrichten, Kanäle und Personen suchen" />
       <div className="bz-cards">
-        {results ? (
-          <div className="bz-card">
-            <p className="bz-ch-h">{results.length ? "Treffer" : "Nichts gefunden."}</p>
-            {results.map((c) => (
-              <RowButton key={c.c + c.id} ch={c} on={!!open && open.c === c.c && open.id === c.id} muted={false} onOpen={() => (onOpen(c), setQ(""))} />
-            ))}
-          </div>
+        {searching ? (
+          <>
+            {rooms.length > 0 && (
+              <div className="bz-card">
+                <p className="bz-ch-h">Kanäle</p>
+                {rooms.map((c) => (
+                  <RowButton key={c.c + c.id} ch={c} on={act === n++} muted={false} onOpen={() => (onOpen(c), clear())} />
+                ))}
+              </div>
+            )}
+            {people.length > 0 && (
+              <div className="bz-card">
+                <p className="bz-ch-h">Personen</p>
+                {people.map((c) => (
+                  <RowButton key={c.c + c.id} ch={c} on={act === n++} muted={false} onOpen={() => (onOpen(c), clear())} />
+                ))}
+              </div>
+            )}
+            <div className="bz-card" aria-live="polite" aria-busy={found.busy}>
+              <p className="bz-ch-h">Nachrichten{found.busy && found.hits.length > 0 && <span className="bz-hit-busy"> · sucht …</span>}</p>
+              {found.hits.length ? found.hits.map((m) => <HitRow key={m.c + m.id} m={m} words={words} on={act === n++} onOpen={() => onGo(m.c, m)} />) : <p className="bz-hit-none">{msgNote}</p>}
+            </div>
+          </>
+        ) : focus ? (
+          <FilterGuide onPick={(op) => setQ((x) => (x ? x.trimEnd() + " " : "") + op + " ")} />
         ) : (
           communities.map((cm) => <CommunityCards key={cm.id} c={cm.id} label={multi ? cm.label : null} chans={chans.filter((x) => x.c === cm.id && x.member)} open={open?.c === cm.id ? open : undefined} onOpen={onOpen} setNote={setNote} />)
         )}

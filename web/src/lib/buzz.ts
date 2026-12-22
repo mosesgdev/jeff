@@ -22,7 +22,7 @@ export type BuzzMsg = {
   /** A forwarded copy (Buzz "buzz:forward"): the original's author, place and text; `text` above is the note. */
   forward?: { id: string; ch: string; author: string; name: string; at: number; text: string; picture?: string; chName?: string; chDm?: boolean; workflow?: boolean };
 };
-export type BuzzChannel = { id: string; name: string; dm: boolean; picture?: string; priv: boolean; member: boolean; lastAt: number; area: string | null; /** Someone else's messages not read yet (Buzz read state, all of Alex's clients). */ unread?: number; /** unread and waiting on Alex (a DM, a mention, a followed thread): Buzz's "needs you" */ needs?: boolean };
+export type BuzzChannel = { id: string; name: string; dm: boolean; picture?: string; priv: boolean; member: boolean; /** topic (NIP-29 "about") */ about?: string; /** member keys */ members?: string[]; lastAt: number; area: string | null; /** Someone else's messages not read yet (Buzz read state, all of Alex's clients). */ unread?: number; /** unread and waiting on Alex (a DM, a mention, a followed thread): Buzz's "needs you" */ needs?: boolean };
 export type BuzzThreadSummary = { root: BuzzMsg; replies: number; lastAt: number; lastBy: string; people: string[] };
 export type BuzzStatus = { keyMissing: boolean; communities: { id: string; label: string; online: boolean; loaded: boolean; /** the relay takes pins (NIP-CL, never refused) */ pins?: boolean; error: string | null; me: string; user: string | null; userName: string | null }[] };
 
@@ -68,8 +68,13 @@ export const buzzReact = (c: string, target: string, emoji: string) => post(`/ap
 
 /** "Als ungelesen markieren" (Jeff only, like Buzz keeps it on the device). */
 export const buzzUnread = (c: string, id: string) => post(`/api/buzz/${encodeURIComponent(c)}/unread`, { id });
+/** Search as Buzz (its operators); a hit carries its channel's name. A read only. */
+export type BuzzHit = BuzzMsg & { chName: string; chDm: boolean };
+export const buzzSearch = (c: string, q: string, inCh?: string) => get<{ messages: BuzzHit[]; ambiguous: "from" | "in" | null }>(`/api/buzz/${encodeURIComponent(c)}/search?q=${encodeURIComponent(q)}${inCh ? `&in=${encodeURIComponent(inCh)}` : ""}`);
 export const buzzSave = (c: string, id: string, on: boolean) => post(`/api/buzz/${encodeURIComponent(c)}/save`, { id, on });
 export const buzzPin = (c: string, id: string, on: boolean) => post(`/api/buzz/${encodeURIComponent(c)}/pin`, { id, on });
+export type BuzzCanvas = { content: string; at: number; by: string };
+export const buzzCanvas = (c: string, ch: string) => get<{ canvas: BuzzCanvas | null }>(`/api/buzz/${encodeURIComponent(c)}/canvas/${encodeURIComponent(ch)}`);
 export const buzzPins = (c: string, ch: string) => get<{ messages: BuzzMsg[] }>(`/api/buzz/${encodeURIComponent(c)}/pins/${encodeURIComponent(ch)}`);
 export const buzzForward = (c: string, id: string, target: string, note: string) => post<BuzzMsg>(`/api/buzz/${encodeURIComponent(c)}/forward`, { id, target, note });
 export const onBuzzPins = (fn: (community: string, channel: string) => void) => onLive("buzz.pins", (e: LiveEvent) => fn(e.community, e.channel));

@@ -284,15 +284,27 @@ Vollbild → pane, one step per press; in the terminal Esc stays the shell's. Ke
 both together leave only the browser in the window. In the Mac app the menu item also fires while a browser tab has the
 focus. Not on the iPhone: it has no browser pane.
 
-**Bereich-Dashboard (Alex, 19 Dec).** The side list navigates; a Bereich's page shows its state at a glance and never
-repeats the tree. Head: logo and name as in the list, one line "2 brauchen dich · 1 läuft · 3 heute fertig" (else
-"Alles ruhig"). Then, each only when it has something: **Braucht dich** (answerable cards: Freigeben, Antworten, choices),
-**Läuft** (each running session with its last step in two lines, Unter-Sessions under it with line and badge),
-**Projekte** as tiles (the project's app icon, "N offen · time", the next step: wartet / läuft / Antwort lesen; projects
-without an open session as small grey chips at the end, closed ones after them; "+" on hover), **Zuletzt fertig** (seven
-days, compact, the rest behind "N weitere fertig"). The side column holds only the Bereich's Eingang, coming Termine and
-Meetings and Notizen; an empty card is left out, never "Noch keine …". The composer stays at the bottom. Same on the
-iPhone's Bereich page (tiles in a grid, chips in a row).
+**Bereichsansicht (Alex, 22 Dec; replaces "Bereich-Dashboard" of 19 Dec).** The side list navigates; a Bereich's page
+shows every session of the Bereich **exactly once** (`lib/bereichModel.ts`, tested). Head: logo and name, one line
+"1 braucht dich · 3 laufen · 1 neu" that is the sum of the rows below it (else "Alles ruhig"). Then, each only when it has
+something: **Braucht dich** (answerable cards: Freigeben, Antworten, choices), **Projekte** (a project with open work is one
+row: its app icon 22px, name 14/600, one line of its Ziel from context.md in `--ink2`, its state on the right "1 wartet · 1
+läuft · 1 neue Antwort"; under it, on the name's edge, its running and newly answered sessions with glyph, `T3` badge,
+title, their last line quiet, time, running Unter-Sessions on the tree line, finished ones only as "+N"; a waiting session
+stands only under Braucht dich and counts in its project as "1 wartet"; projects divided by a 1px `--line`), then one folded
+line "N weitere Projekte ohne offene Arbeit" and "Abgeschlossen (N)", "+" on hover (always visible while the Bereich has no
+project, with "Projekt anlegen"), then **Ohne Projekt** (the same rows). Right-click on a project row is its menu. The
+right column starts with **Zuletzt fertig** (five, then "Alle N fertigen") and **Gemerkt im Bereich** (facts without
+`project:`, five, then "Alle N anzeigen"), then Eingang, Termine, Meetings, Dokumente and Notizen; an empty card is left
+out, never "Noch keine …". The composer stays at the bottom. Same order on the iPhone's Bereich page.
+
+**Projektansicht (Alex, 22 Dec).** A project's own view: head "← Bereich · Projekt ⋯" with its counts, then Braucht dich
+(the same cards), Läuft, Fertig (new answers first, then the last five, "Alle N anzeigen"), then Meetings when it has any.
+A project with nothing in it is one quiet line ("In X ist noch nichts passiert …"), never a stack of "Noch keine …". The
+right column starts with **Projektkontext**: Ziel, Stand and Regeln from its context.md (label 12.5/600 `--ink`, text 13px
+`--ink2`, at most six lines each), then "Projektseite öffnen · context.md" (the note reader); while the page is still the
+template one line says that Ziel and Regeln are missing. Under it **Gemerkt** (facts with `project: <folder>`), then the
+usual cards. No "Koordinator" offer until it exists.
 
 **Ein Wort für fertig (Alex, 19 Dec): „Fertig“.** An answered and a closed session both show "Fertig" with the same check;
 "Erledigt" is only the name of the action that closes a session. The UX-Rundgang fails on "Erledigt" as a status.
@@ -736,6 +748,27 @@ switch to Buzz Desktop. Jeff's colours and tokens, never Buzz's lime.
 - **Typing as in Buzz**: people who type here float as a small glass pill just above the composer (three 4px dots
   pulsing over 1.4 s, "Mara schreibt"); agents at work show at the end of the list ("Kira arbeitet", face, dots)
   and as a 26×15 dots badge in their sidebar row. No motion under reduced motion.
+- **Channel header as in Buzz**: after the title a hairline and the NIP-29 topic, quiet, one line, cut with an
+  ellipsis, the full text as tooltip. Before the pin: three faces (20px, overlapping) and the count in a pill; a click
+  opens the member list (people first, Alex tagged „Du“, agents last, tagged „Agent“). Managing members stays in Buzz.
+- **Buzz composer formatting**: the composer has two rows (field on top, toolbar below, as Buzz). „Aa“ after the + shows
+  nine quiet icon tools behind a hairline (Fett ⌘B, Kursiv ⌘I, Durchgestrichen ⌘⇧X, Code ⌘E, Codeblock ⌘⌥C, Link ⌘⇧U,
+  Liste ⌘⇧8, Nummeriert ⌘⇧7, Zitat ⌘⇧9); the choice is remembered. The tools write Markdown, the field stays plain text.
+- **Canvas as in Buzz**: a document icon in the channel header, only when the channel has a saved Canvas. It opens
+  in the side pane (the thread's place): title „Canvas in #name“, the Markdown at reading size (h1 20, h2 16, tables
+  with hairlines, quotes with a 2px bar), a quiet line „Zuletzt gespeichert von …“. Reading only; a thread takes the
+  pane back, Esc closes.
+- **Search as in Buzz**: ⌘⇧K (Buzz: ⌘K, which in Jeff opens the Eingang) puts the cursor in the sidebar's search field ("Suchen (⌘⇧K)"). Empty and focused, it
+  shows Buzz's filter guide (operator in mono, meaning quiet, a click inserts it). Typing replaces the cards with
+  Kanäle, Personen and Nachrichten. A message hit is two lines: face 24, name 13/600, where and when quiet, the
+  snippet with the words underlined (Buzz MatchedLabel). Arrows move a selection shown as the dark row pill; Enter
+  opens it.
+- **Find as in Buzz**: ⌘F opens a 24rem glass bar 8px below the pane's top right (radius 20 around 16). All matches
+  are amber, the current one stronger; "i / n" is tabular.
+- **Composer completions as in Buzz**: one list above the field for "@" (faces), "#" (channels, "#" in the 20px
+  slot) and ":name" (the emoji in a 20px slot, ":shortcode:" as the label); Tab or Enter takes it, Esc leaves the
+  text. A channel link in a message is a quiet "#name" chip (fill `--hover`, radius 6, 500); one Alex cannot see
+  stays grey text.
 - **Merken as in Buzz**: a bookmark in the hover bar (filled while saved) and a 12px mark after the time, a
   filled bookmark or an alarm when the saved item has a due time. It is Buzz's own Saved list, so the message shows
   in Buzz under "Saved" too.

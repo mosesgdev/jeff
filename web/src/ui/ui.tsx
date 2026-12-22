@@ -5,7 +5,7 @@ import { noteSpoken } from "../lib/voice.ts";
 import { shortDate } from "../lib/dates.ts";
 import jeffStillLight from "./jeff-still-light.png";
 import jeffStillDark from "./jeff-still-dark.png";
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ButtonHTMLAttributes, type CSSProperties, type FormEvent, type InputHTMLAttributes, type KeyboardEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ButtonHTMLAttributes, type CSSProperties, type FormEvent, type InputHTMLAttributes, type KeyboardEvent, type ReactNode, type Ref } from "react";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { createPortal } from "react-dom";
 import {
@@ -17,7 +17,7 @@ import {
   Settings01Icon, SidebarLeftIcon, SmileIcon, StopIcon, TerminalIcon, ThumbsDownIcon, ThumbsUpIcon, Tick02Icon, Ticket01Icon,
   UserMultipleIcon, WhatsappIcon, SidebarRightIcon, BrainIcon, Clock01Icon, MagicWand01Icon, UserGroupIcon,
   MailReplyAll01Icon, ArrowTurnForwardIcon, PencilEdit02Icon, SparklesIcon, Upload01Icon, Image01Icon, MicOff01Icon, Call02Icon, HelpCircleIcon, CancelCircleIcon, CircleIcon, HandIcon, AlertCircleIcon,
-  LaptopPhoneSyncIcon, Key01Icon, Maximize01Icon, Minimize01Icon, TextBoldIcon, TextItalicIcon, TextStrikethroughIcon, Link01Icon, LeftToRightListBulletIcon, SourceCodeIcon,
+  LaptopPhoneSyncIcon, Key01Icon, Maximize01Icon, Minimize01Icon, TextBoldIcon, TextFontIcon, LeftToRightListNumberIcon, CodeSquareIcon, LeftToRightBlockQuoteIcon, TextItalicIcon, TextStrikethroughIcon, Link01Icon, LeftToRightListBulletIcon, SourceCodeIcon,
 } from "@hugeicons/core-free-icons";
 import { liveStreams, record, startLive, stopLive, useLive } from "../lib/gptlive.ts";
 import { composerOf, dropOffer, editQuote, isPick, offerSender, quotesFor, replyToOffer, removeQuote, setDraft, takeOffer, takeQuotes, useOffer, useQuotes, withQuotes, type Quote } from "../lib/quotes.ts";
@@ -123,6 +123,10 @@ export const ICON = {
   link: Link01Icon,
   list: LeftToRightListBulletIcon,
   code: SourceCodeIcon,
+  codeBlock: CodeSquareIcon,
+  numbers: LeftToRightListNumberIcon,
+  blockquote: LeftToRightBlockQuoteIcon,
+  format: TextFontIcon,
 } as const;
 export type IconName = keyof typeof ICON;
 
@@ -177,7 +181,7 @@ export function Tag({ color, logo, logoFull, mono, onClick, title, children }: {
   );
 }
 
-export function Field({ className, ...rest }: InputHTMLAttributes<HTMLInputElement>) {
+export function Field({ className, ...rest }: InputHTMLAttributes<HTMLInputElement> & { ref?: Ref<HTMLInputElement> }) {
   return <input className={cx("rd-fld", className)} {...rest} />;
 }
 
