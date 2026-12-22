@@ -67,6 +67,7 @@ const StartComposer = quiet(StartComposerView);
 const KontextSide = quiet(KontextSideView);
 import { KalenderPage } from "./views/Kalender.tsx";
 import { HeutePage } from "./views/Heute.tsx";
+import { doneOld } from "../lib/eingangDone.ts";
 
 const LIGHT_TINTS = ["#f1f2f4", "#f5f2ec", "#f2f1f5", "#eef3ef", "#f3f3f3"];
 const DARK_TINTS = ["#141414", "#15171b", "#1a1714", "#131714", "#18161b"];
@@ -290,7 +291,9 @@ function Frame({ ws }: { ws: JeffConfig }) {
     const all = real.sort((a, b) => b.since - a.since);
     const ids = new Set(all.map((x) => x.id));
     for (const [id, s] of Object.entries(ein.items)) if (s.snap && (s.done || s.work) && !ids.has(id)) all.push(s.snap);
-    return all;
+    // Done longer than Erledigt lists (two days): neither open nor done, even while its source still has it.
+    const now = Date.now();
+    return all.filter((x) => !doneOld(ein.items[x.id], now));
   }, [sessions, mail.items, ein.items, boxes, due, wa, buzzIn, ops, waOut]);
   const openItem = (it: Item) => {
     const o = it.open;

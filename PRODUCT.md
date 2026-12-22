@@ -83,7 +83,9 @@ the UI until it has one. Sending from the Eingang is inert for now. See section 
    Bereich, with a forward link and an "In Arbeit" state on the item. When the session needs him or
    finishes, the item comes back.
 6. **Nothing is lost.** Done items stay visible with what was done ("Beantwortet", "Ticket angelegt",
-   "Session gestartet") and can be reopened. Later items come back on their own.
+   "Session gestartet") and can be reopened. Erledigt lists the last two days; after that a done Ding stays
+   done, hidden, as long as its source delivers the same item (a new message or answer is a new Ding).
+   Later items come back on their own.
 7. **Real data or nothing.** No fixtures, no examples, no placeholder content in the running app. A
    part without a data source is hidden, not faked. The Bauteile page is the only place for sample
    content.
@@ -316,7 +318,8 @@ selected text, pick a colour, paste from the clipboard history. Design rules: DE
   place (Buzz channel or thread, mail, WhatsApp) without Alex sending that one message himself. A
   session's link to a Buzz thread means "started from here", never "answers here".
 - **State Alex created stays with him.** Done, later, chosen option, edited draft: kept per device,
-  with a snapshot so a done Ding can be reopened after its source moved on.
+  with a snapshot so a done Ding can be reopened after its source moved on. A done mark is never
+  dropped for its age; after two days only a tombstone stays (`web/src/lib/eingangDone.ts`).
 - **No built-in personal defaults in server code.** Mailboxes, calendars and accounts come from
   config. A missing config gives an honest empty state, not someone's address.
 

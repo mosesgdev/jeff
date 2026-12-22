@@ -147,6 +147,12 @@ and the transport is one file.
   message, one queue, two at a time, a failure waits for Alex. Buzz and WhatsApp drafts in `data/eingang-drafts.json`,
   mail through `runJeff("draft")`. The routes only read: `/api/buzz/inbox`, `/api/mail/eingang` and `/api/wa/chats`
   items carry `draft` and `reply`; changes go out as `eingang.draft`. `POST /api/eingang/draft` makes one now.
+- Eingang marks (`eingang/state.ts`, `data/eingang.json`, `web/src/ui/eingang/store.ts`): what Alex did per item id.
+  Sources keep delivering the same item long after it is done (a `replied` session until it is closed, mail for
+  14 days, open WhatsApp chats), so a done mark is never deleted for its age: after two days the page shrinks it
+  to a tombstone (`done`, `doneAt`, `lastSession`; `web/src/lib/eingangDone.ts`, the same pass on load and sync)
+  and the item shows neither as open nor under Erledigt. Marks with `work` stay whole. The server turns a `null`
+  for such an old mark (an old window's cleanup) into the tombstone; undo and reopen remove recent marks as before.
 - Bereich by sender only (`mail/areas.ts`): Alex's assignments from the page (table `sender_area`,
   a company domain or a free-mail address) first, then `areas[].mail` in the config. Never by mailbox.
 
