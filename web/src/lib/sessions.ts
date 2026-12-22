@@ -138,8 +138,6 @@ export const closeSession = (id: string) => act(id, "close").then(upsert);
 export const markSeen = (id: string) => act(id, "seen").then(upsert);
 /** Alex read the answer shown with this stateAt (lib/readState.ts); the server ignores it when a newer one came in. */
 export const markRead = (id: string, stateAt: number) => act(id, "read", { stateAt }).then(upsert);
-/** Alex wrote in the page's own Hermes line (not through /send): what was there counts as read. */
-export const markWrote = (id: string) => act(id, "read", { wrote: true }).then(upsert);
 /** "Als ungelesen markieren": back in the Eingang and "neu". */
 export const markUnread = (id: string) => act(id, "unread").then(upsert);
 /** Putting a session's Eingang card away: closes it only when Jeff's last answer asks nothing. */

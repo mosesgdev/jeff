@@ -325,16 +325,19 @@ export class HermesHarness implements Harness {
     if (this.raw) {
       const list = await this.raw(native, profile);
       // A turn that started during the read makes it stale.
-      return this.turning.has(native) || this.open.has(native) ? null : stateTurn(list);
+      if (this.turning.has(native) || this.open.has(native)) return null;
+      const t = stateTurn(list);
+      return t && { ...t, users: list.filter((m) => m.role === "user" && !m.display_kind).length };
     }
     const msgs = await this.messages(native, profile);
     const last = msgs[msgs.length - 1];
     if (!last) return null;
+    const users = msgs.filter((m) => m.role === "user").length;
     // Jeff's answer is everything he said since Alex's last message.
-    if (last.role === "user") return last;
+    if (last.role === "user") return { ...last, users };
     let i = msgs.length - 1;
     while (i > 0 && msgs[i - 1].role === "assistant") i--;
-    return { role: "assistant" as const, text: msgs.slice(i).map((m) => m.text).join("\n\n") };
+    return { role: "assistant" as const, text: msgs.slice(i).map((m) => m.text).join("\n\n"), users };
   }
 
   async stopWorker(native: string, proc: string) {
