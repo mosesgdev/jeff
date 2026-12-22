@@ -716,6 +716,13 @@ the Bauteile page yet.
 native macOS menu (`app/contextmenu.cjs`): text fields, selected text, links, images, and free space in browser
 tabs. Free space on the Jeff page shows no menu, never an empty one. Never draw an HTML imitation of the system menu.
 
+**Session-Menü überall gleich (Alex, 22 Dec).** A session's menu is the same wherever its row is (Bereich list,
+session tree beside an open session, Kontext column, the session's own Aktionen): "Projekt" with the projects of the
+session's own Bereich (not the Bereich on screen), "Ohne Projekt", "Neues Projekt …" when that Bereich has a vault
+folder (also with 0 projects; no vault and no project: no block), then "Verschieben nach". `sessionMenu` takes the
+projects from the shared list itself (`projectsNow`), so no caller can leave them out; a menu opened before they
+arrived fills in. A context menu taller than the window stays 8px inside it and scrolls.
+
 **A Ding's life.** Open (card) → Fokus (card grows) → Erledigt (folded, outcome line, Wieder öffnen)
 or In Arbeit (work dot, the session's latest line, "Zur Session ↗") → Braucht dich (blue, counts
 again) → back with the result. Später hides it until 8:00 tomorrow; "N später" brings it back.

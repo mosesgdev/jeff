@@ -10,7 +10,7 @@ import { isReadAnswer, readHold } from "../../lib/readState.ts";
 import { HomeGroups, quiet } from "./Home.tsx";
 import { NarrowList, type NarrowGroup } from "./NarrowList.tsx";
 import { askSession, waitAnswer, archiveSession, closeSession, deleteSession, harnessLabel as hl, markUnread, moveSession, reopenSession, setConversation, setSessionProject, type Session } from "../../lib/sessions.ts";
-import { AUTO_PROJECT, closeProject, createProject, pickable, useDocuments, useProjects, type Project } from "../../lib/projects.ts";
+import { AUTO_PROJECT, closeProject, createProject, onProjects, pickable, projectsNow, useDocuments, useProjects, type Project } from "../../lib/projects.ts";
 import { dayLabel, generic, hm, isTalk, names, shortDay, startMs, titleOf, useMeetings, whenOf, type MeetingRow } from "../../lib/meetings.ts";
 import { QuickButtons, QuickReply, useQuickAnswer } from "./QuickAnswer.tsx";
 import { AskField, useContextMenu, type CtxItem } from "../ContextMenu.tsx";
@@ -65,8 +65,9 @@ const newProject = (area: string, name: string) =>
   );
 
 /** Right-click on a session: everything Alex does with one, in one place (also behind the row's "…"). */
-/** `canAdd`: the Bereich has a vault folder, so "Neues Projekt …" can make one and put the session in it. */
-export function sessionMenu(s: Session, o: { areas: AreaLook[]; projects?: Project[]; canAdd?: boolean; onOpen: () => void; onBuzz?: () => void }): CtxItem[] {
+/** Its "Projekt" block always offers the projects of the session's own Bereich (lib/projects.ts projectsNow, the
+ *  shared list): no caller passes them, so no list can forget them; an open menu fills in once they arrive. */
+export function sessionMenu(s: Session, o: { areas: AreaLook[]; onOpen: () => void; onBuzz?: () => void }): CtxItem[] {
   const closed = s.state === "done";
   const others = o.areas.filter((a) => a.id !== (s.area ?? ""));
   return [
@@ -92,7 +93,7 @@ export function sessionMenu(s: Session, o: { areas: AreaLook[]; projects?: Proje
             : { label: "Als Gespräch speichern", icon: "talk" as IconName, run: () => void setConversation(s.id, true).then(() => info("Gespeichert. Das Gespräch steht unter Meetings.")).catch(fail) },
         ]
       : []),
-    ...sessionProjectItems(s, o),
+    { live: () => sessionProjectItems(s, projectChoice(s.area ?? "")), watch: onProjects },
     ...(others.length ? [{ heading: "Verschieben nach" } as CtxItem, ...others.map((a) => ({ label: a.name, run: () => void moveSession(s.id, a.id || null).then(() => info(`Verschoben nach ${a.name}.`)).catch(fail) }))] : []),
     { sep: true },
     { label: "Session-ID kopieren", icon: "clip", run: () => void navigator.clipboard.writeText(s.id).then(() => info("Session-ID kopiert.")).catch(fail) },
@@ -100,6 +101,13 @@ export function sessionMenu(s: Session, o: { areas: AreaLook[]; projects?: Proje
     { label: "Löschen", icon: "trash", danger: "Wirklich löschen? Jeff vergisst die Session.", run: () => void deleteSession(s.id).then(() => info(`„${s.title}“ ist gelöscht.`)).catch(fail) },
   ];
 }
+
+/** What the Bereich offers a session: its projects, and "Neues Projekt …" when it has a vault folder (`canAdd`;
+ *  even with no project yet). Nothing while the list loads. */
+export const projectChoice = (area: string) => {
+  const l = projectsNow(area);
+  return { projects: l?.projects, canAdd: !!l?.vault };
+};
 
 /** A session's project choice (its menu's "Projekt" block; the session head's "automatisch" opens the same). */
 export function sessionProjectItems(s: Session, o: { projects?: Project[]; canAdd?: boolean }): CtxItem[] {
@@ -190,7 +198,7 @@ export function Bereich({ area, areas, sessions, agent, fromEingang, onSession, 
         rows: arrange(`home:${g.id}`, g.rows, (r) => r.s.id).map((r) => ({ ...r, kids: arrange(`k:${r.s.id}`, r.kids, (k) => k.id) })),
       }))
     : [];
-  const menu = (s: Session) => sessionMenu(s, { areas, projects: s.area === area.id ? projects : undefined, canAdd: s.area === area.id && !!pj?.vault, onOpen: () => onSession(s.id), onBuzz: onBuzz && (() => onBuzz(s)) });
+  const menu = (s: Session) => sessionMenu(s, { areas, onOpen: () => onSession(s.id), onBuzz: onBuzz && (() => onBuzz(s)) });
   // Children that work under a session shown here (in "Braucht dich" or "Läuft") count as running too.
   const busyKids = [...new Set([...need, ...run].flatMap((s) => kidsOf(s.id)))].filter((k) => k.state === "running" && nested(k));
   const tot = totals(home);

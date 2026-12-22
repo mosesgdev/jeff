@@ -767,6 +767,19 @@ p.rd-phead-sub {
    padding 4 (concentric). Only on open, so nothing animates on first load. */
 .rd .rd-pop.rd-ctxm {
   animation: rd-ctxm-in 120ms ease-out;
+  /* Taller than the window (a session with many projects, a short window): it scrolls, never runs off screen.
+     ContextMenu.tsx keeps it 8px inside the window. */
+  max-height: calc(100vh - 16px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  /* A long project name never stretches the menu across the window: one line, cut with "…". */
+  max-width: min(320px, calc(100vw - 16px));
+}
+.rd .rd-ctxm .rd-mi > span {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 .rd .rd-pop.rd-ctxm.out {
   opacity: 0;

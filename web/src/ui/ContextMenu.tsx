@@ -11,7 +11,13 @@ export type CtxItem =
   | { label: string; icon?: IconName; run: () => void; danger?: string; disabled?: boolean; /** its hotkey, quiet at the end */ kbd?: string }
   | { label: string; icon?: IconName; ask: string; submit: (text: string) => Promise<unknown> }
   | { sep: true }
-  | { heading: string };
+  | { heading: string }
+  /** A block filled from data that may still be loading (a session's projects): built again whenever `watch`
+   *  fires while the menu is open, so a menu opened before the data came fills in instead of staying short. */
+  | { live: () => CtxItem[]; watch: (fn: () => void) => () => void };
+
+/** The items as shown: live blocks built now. */
+export const flatItems = (items: CtxItem[]): Exclude<CtxItem, { live: unknown }>[] => items.flatMap((it) => ("live" in it ? flatItems(it.live()) : [it]));
 
 /** The field an `ask` item (or a menu row like "Neues Projekt") turns into: Enter submits, Esc cancels only the field. */
 export function AskField({ placeholder, submit, onCancel, className }: { placeholder: string; submit: (text: string) => Promise<unknown>; onCancel: () => void; className?: string }) {
@@ -65,17 +71,32 @@ export function useContextMenu() {
     if (opener.current && (!a || a === document.body || ref.current?.contains(a))) opener.current.focus();
     opener.current = null;
   };
-  // Keep the menu inside the window.
   const [pos, setPos] = useState<{ left: number; top: number } | null>(null);
   const now = useRef({ open, pos });
   now.current = { open, pos };
   useDismiss(!!open, close, ref);
+  // Live blocks: rebuilt while open when their data changes. A grown menu forgets a half-done confirm or field
+  // (its index moved) and is placed again.
+  const [tick, setTick] = useState(0);
+  useEffect(() => {
+    if (!open) return;
+    const offs = open.items.flatMap((it) => ("live" in it ? [it.watch(() => setTick((n) => n + 1))] : []));
+    return () => offs.forEach((f) => f());
+  }, [open]);
+  const flat = open ? flatItems(open.items) : null;
+  const size = flat?.length ?? 0;
+  const seen = useRef(size);
+  useEffect(() => {
+    if (seen.current !== size) setConfirm(null), setAsking(null);
+    seen.current = size;
+  }, [size]);
+  // Keep the menu inside the window; taller than the window, it scrolls (max-height below).
   useLayoutEffect(() => {
     if (!open || !ref.current) return setPos(null);
     const r = ref.current.getBoundingClientRect();
     const x = open.end ? open.x - r.width : open.x;
     setPos({ left: Math.max(8, Math.min(x, innerWidth - r.width - 8)), top: Math.max(8, Math.min(open.y, innerHeight - r.height - 8)) });
-  }, [open]);
+  }, [open, size]);
   // The menu is placed hidden first, so autoFocus finds nothing: focus its first usable item once it shows.
   useEffect(() => {
     if (pos && ref.current && !ref.current.contains(document.activeElement)) ref.current.querySelector<HTMLElement>(".rd-mi:not(:disabled)")?.focus();
@@ -110,13 +131,15 @@ export function useContextMenu() {
     items[n].focus();
   };
 
+  void tick;
   const shown = open ?? leaving?.open ?? null;
+  const items = shown ? (open ? flat! : flatItems(shown.items)) : [];
   const at = open ? pos : (leaving?.pos ?? null);
   const node: ReactNode = shown ? (
     <div ref={open ? ref : undefined} onKeyDown={onKey} style={{ position: "fixed", left: at?.left ?? shown.x, top: at?.top ?? shown.y, visibility: at ? "visible" : "hidden", zIndex: 80, minWidth: 180 }}>
       <Menu label="Aktionen" className={open ? "rd-ctxm" : "rd-ctxm out"}>
-        {shown.items.map((it, i) => {
-          if ("sep" in it) return i === 0 || "sep" in (shown.items[i - 1] ?? {}) ? null : <div key={i} className="rd-sep" />;
+        {items.map((it, i) => {
+          if ("sep" in it) return i === 0 || "sep" in (items[i - 1] ?? {}) ? null : <div key={i} className="rd-sep" />;
           if ("heading" in it)
             return (
               <div key={i} className="rd-lbl">
@@ -138,7 +161,7 @@ export function useContextMenu() {
               key={i}
               disabled={it.disabled}
               className={it.danger ? "rd-mi-danger" : undefined}
-              autoFocus={i === shown.items.findIndex((x) => "run" in x && !x.disabled)}
+              autoFocus={i === items.findIndex((x) => "run" in x && !x.disabled)}
               onClick={() => {
                 if (it.danger && !sure) return setConfirm(i);
                 close();
