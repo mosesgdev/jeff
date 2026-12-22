@@ -860,6 +860,12 @@ body.shell-mac .rd .rd-pane-h label {
   line-height: 1;
   font-family: var(--f-ui);
 }
+.rd .rd-pctx-l {
+  font-weight: 600;
+  font-size: 12.5px;
+  line-height: 18px;
+  font-family: var(--f-ui);
+}
 .rd .mo-text p,
 .rd .mo-text ul,
 .rd .mo-text ol {

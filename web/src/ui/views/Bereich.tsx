@@ -196,7 +196,11 @@ export function Bereich({ area, areas, sessions, agent, fromEingang, onSession, 
   // The Bereich's page (lib/bereichModel.ts): every session once; the head line is the sum of the rows below it.
   const model = asDash ? bereichModel(sessions, area.id, pj ? projects : null) : null;
   const dashSub = model ? headLine(model.counts) : "";
-  const sub = overview ? homeSub : asDash ? dashSub : `${agent} · ${hereSub || "Hier läuft gerade nichts"}`;
+  // A project's own view: the same model, its part (ProjectBody); the head line counts what it shows.
+  const pmodel = filter && !narrow ? bereichModel(sessions, area.id, pj ? projects : null) : null;
+  const pgroup = pmodel?.open.find((g) => g.p.id === filter);
+  const projSub = pmodel ? headLine({ need: pmodel.need.filter((r) => r.s.project === filter).length, run: pgroup?.run ?? 0, neu: pgroup?.neu ?? 0 }) : "";
+  const sub = overview ? homeSub : asDash ? dashSub : pmodel ? projSub : `${agent} · ${hereSub || "Hier läuft gerade nichts"}`;
   const scoped = meetings.filter((m) => !filter || m.project === filter).sort(meetingOrder);
   // Abschließen / Wieder öffnen: right away, no question; the toast says it (and how many sessions still run in
   // it, since closing does not stop them) and takes it back for 8 s.
@@ -293,7 +297,6 @@ export function Bereich({ area, areas, sessions, agent, fromEingang, onSession, 
           </Fragment>
   );
   const mrow = (m: MeetingRow) => <MeetingLine key={m.id} m={m} on={m.id === openMeeting} narrow={narrow} onOpen={() => onMeeting?.(m.id)} />;
-  const [allMeetings, setAllMeetings] = useState(false);
   return (
     <div className={"rd-pad" + (narrow ? " rd-narrow" : "")}>
       {/* One compact head line on every page (components.css .rd-phead): title, its numbers beside it, no empty band. */}
@@ -345,7 +348,7 @@ export function Bereich({ area, areas, sessions, agent, fromEingang, onSession, 
         </div>
       ) : (
       <div ref={setWideEl} className={"rd-bscroll" + (overview && !narrow ? " jh-scroll" : "")}>
-      {need.length > 0 && !narrow && !overview && (
+      {need.length > 0 && !narrow && !overview && !filter && (
         <div className="rd-need">
           <span className="rd-lbl" style={{ paddingBottom: 4 }}>
             Braucht dich
@@ -375,29 +378,9 @@ export function Bereich({ area, areas, sessions, agent, fromEingang, onSession, 
           {arrange("run", narrow ? [...need, ...run] : run, (x) => x.id).map((s) => row(s))}
         </div>
       ) : filter ? (
-        <>
-          <div className="rd-col" style={{ marginTop: 32 }}>
-            <span className="rd-lbl" style={{ paddingBottom: 4 }}>
-              Sessions
-            </span>
-            {arrange("run", narrow ? [...need, ...run] : run, (x) => x.id).map((s) => row(s))}
-            {!run.length && !(narrow && need.length) && <p className="rd-i3" style={{ fontSize: 13.5, padding: "8px 0" }}>{need.length ? "Sonst läuft gerade nichts." : `Noch keine Session in ${fp?.name ?? "diesem Projekt"}.`}</p>}
-          </div>
-          <div className="rd-col" style={{ marginTop: 24 }}>
-            <span className="rd-lbl" style={{ paddingBottom: 4 }}>
-              Meetings
-            </span>
-            {(allMeetings ? scoped : scoped.slice(0, 8)).map(mrow)}
-            {scoped.length > 8 && !allMeetings && (
-              <button type="button" className="rd-run rd-pg-more" onClick={() => setAllMeetings(true)}>
-                Alle {scoped.length} Meetings
-              </button>
-            )}
-            {!scoped.length && <p className="rd-i3" style={{ fontSize: 13.5, padding: "8px 0" }}>Noch kein Meeting zu {fp?.name ?? "diesem Projekt"}.</p>}
-          </div>
-        </>
+        <ProjectBody name={fp?.name ?? filter} agent={agent} model={pmodel!} project={filter} meetings={scoped} mrow={mrow} needOf={needOf} onSession={onSession} onMenu={(e, s) => ctx.show(e, menu(s))} />
       ) : null}
-      {done.length > 0 && (
+      {done.length > 0 && !filter && (
         <>
           <button type="button" className="rd-row rd-qlink" style={{ display: "flex", marginTop: 20, gap: 6, fontSize: 12.5, width: "max-content" }} onClick={() => setDoneOpen(!doneOpen)} aria-expanded={doneOpen}>
             <span>{done.length} erledigt</span>
@@ -1004,6 +987,79 @@ function BereichDash({ agent, model, needOf, onSession, onProject, onMenu, onPro
               <WorkRow key={r.s.id} r={r} now={now} onSession={onSession} onMenu={onMenu} />
             ))}
           </div>
+        </section>
+      )}
+    </div>
+  );
+}
+
+/** A project's own view (Alex, 22 Dec): Braucht dich, Läuft, Fertig (new answers first, the last five, then "Alle
+ *  anzeigen"), then its meetings. Nothing at all: one quiet line for the whole project, no stack of "Noch keine …".
+ *  Its context (Ziel, Stand, Regeln, Gemerkt) is in the right column (Side.tsx). */
+function ProjectBody({ name, agent, model, project, meetings, mrow, needOf, onSession, onMenu }: { name: string; agent: string; model: BereichModel; project: string; meetings: MeetingRow[]; mrow: (m: MeetingRow) => ReactNode; needOf: (s: Session) => NeedKind | undefined; onSession: (id: string) => void; onMenu: (e: React.MouseEvent, s: Session) => void }) {
+  const now = Date.now();
+  const [allDone, setAllDone] = useState(false);
+  const [allMeetings, setAllMeetings] = useState(false);
+  const need = model.need.filter((r) => r.s.project === project);
+  const g = model.open.find((x) => x.p.id === project);
+  const running = (g?.rows ?? []).filter((r) => r.kind.k === "run");
+  const fresh = (g?.rows ?? []).filter((r) => r.kind.k !== "run");
+  const finished: BRow[] = [...fresh, ...model.fertig.filter((s) => s.project === project).map((s) => ({ s, kind: kindOf(s, [], now), kids: [], more: 0 }))];
+  const FERTIG = 5;
+  if (!need.length && !g && !finished.length && !meetings.length)
+    return (
+      <div className="bd-wrap">
+        <p className="bd-calm">In {name} ist noch nichts passiert. Schreib {agent} unten, womit er anfangen soll.</p>
+      </div>
+    );
+  return (
+    <div className="bd-wrap">
+      {need.length > 0 && (
+        <section className="bd-sec" aria-label="Braucht dich">
+          <h2 className="bd-h">Braucht dich</h2>
+          <div className="bd-cards">
+            {need.map(({ s }) => (
+              <div key={s.id} className="bd-card w">
+                <NeedRow s={s} need={needOf(s)} agent={agent} onOpen={() => onSession(s.id)} onMenu={(e) => onMenu(e, s)} />
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+      {running.length > 0 && (
+        <section className="bd-sec" aria-label="Läuft">
+          <h2 className="bd-h">Läuft</h2>
+          <div className="bd-list">
+            {running.map((r) => (
+              <WorkRow key={r.s.id} r={r} now={now} onSession={onSession} onMenu={onMenu} />
+            ))}
+          </div>
+        </section>
+      )}
+      {finished.length > 0 && (
+        <section className="bd-sec" aria-label="Fertig">
+          <h2 className="bd-h">Fertig</h2>
+          <div className="bd-list">
+            {(allDone ? finished : finished.slice(0, Math.max(FERTIG, fresh.length))).map((r) => (
+              <WorkRow key={r.s.id} r={r} now={now} onSession={onSession} onMenu={onMenu} note={r.kind.k === "neu"} />
+            ))}
+          </div>
+          {finished.length > Math.max(FERTIG, fresh.length) && (
+            <button type="button" className="bd-more" onClick={() => setAllDone(!allDone)} aria-expanded={allDone}>
+              {allDone ? "Weniger" : `Alle ${finished.length} anzeigen`}
+            </button>
+          )}
+        </section>
+      )}
+      {meetings.length > 0 && (
+        <section className="bd-sec" aria-label="Meetings">
+          <h2 className="bd-h">Meetings</h2>
+          <div className="rd-col">{(allMeetings ? meetings : meetings.slice(0, 8)).map(mrow)}</div>
+          {meetings.length > 8 && !allMeetings && (
+            <button type="button" className="bd-more" onClick={() => setAllMeetings(true)}>
+              Alle {meetings.length} Meetings
+            </button>
+          )}
         </section>
       )}
     </div>

@@ -298,6 +298,14 @@ right column starts with **Zuletzt fertig** (five, then "Alle N fertigen") and *
 `project:`, five, then "Alle N anzeigen"), then Eingang, Termine, Meetings, Dokumente and Notizen; an empty card is left
 out, never "Noch keine …". The composer stays at the bottom. Same order on the iPhone's Bereich page.
 
+**Projektansicht (Alex, 22 Dec).** A project's own view: head "← Bereich · Projekt ⋯" with its counts, then Braucht dich
+(the same cards), Läuft, Fertig (new answers first, then the last five, "Alle N anzeigen"), then Meetings when it has any.
+A project with nothing in it is one quiet line ("In X ist noch nichts passiert …"), never a stack of "Noch keine …". The
+right column starts with **Projektkontext**: Ziel, Stand and Regeln from its context.md (label 12.5/600 `--ink`, text 13px
+`--ink2`, at most six lines each), then "Projektseite öffnen · context.md" (the note reader); while the page is still the
+template one line says that Ziel and Regeln are missing. Under it **Gemerkt** (facts with `project: <folder>`), then the
+usual cards. No "Koordinator" offer until it exists.
+
 **Ein Wort für fertig (Alex, 19 Dec): „Fertig“.** An answered and a closed session both show "Fertig" with the same check;
 "Erledigt" is only the name of the action that closes a session. The UX-Rundgang fails on "Erledigt" as a status.
 

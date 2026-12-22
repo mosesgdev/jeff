@@ -4735,3 +4735,41 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
     z-index: 29;
   }
 }
+
+/* ---------- Projektkontext (Side.tsx ProjectContextCard, DESIGN.md "Projektansicht") ----------
+   Ziel, Stand, Regeln as short labelled paragraphs on the context column's text edge (icon box 16 + gap 8 + pad 6). */
+.rd .rd-pctx-g {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding: 3px 6px 7px 30px;
+}
+.rd .rd-pctx-l {
+  font: 600 12.5px/18px var(--f-ui);
+  color: var(--ink);
+}
+.rd .rd-pctx-t {
+  margin: 0;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 6;
+  line-clamp: 6;
+  overflow: hidden;
+  white-space: pre-line;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--ink2);
+  text-wrap: pretty;
+}
+.rd .rd-pctx > .rd-sc-e {
+  padding-left: 30px;
+}
+/* a project with nothing in it yet: one quiet line, not a stack of empty sections */
+.rd .bd-calm {
+  margin: 0;
+  padding: 4px 8px;
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: var(--ink3);
+  text-wrap: pretty;
+}

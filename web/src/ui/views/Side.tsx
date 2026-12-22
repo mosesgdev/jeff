@@ -10,7 +10,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { Markdown } from "../../lib/sd.ts";
 import { nextRun, readNote, useAreaContext, when, whenParts, type NoteText, type StoredAgent } from "../../lib/context.ts";
 import { dayLabel, hm, names, startMs, titleOf, useMeetings, whenOf } from "../../lib/meetings.ts";
-import { fileUrl, useDocuments, useFacts, useProjectPage, useProjects, type Fact } from "../../lib/projects.ts";
+import { fileUrl, useDocuments, useFacts, useProjectPage, useProjects, type Fact, type ProjectPage } from "../../lib/projects.ts";
 import { kindOf } from "../../lib/homeStatus.ts";
 import { activeOf } from "../../lib/sessionOrder.ts";
 import { Glyph } from "./SessionTree.tsx";
@@ -47,6 +47,40 @@ export function SideCard<T>({ icon, label, list, render, empty, max = 8, open: s
       <div className="rd-col">{shown.map((x, i) => render(x, i))}</div>
       {open && list.length > max && <p className="rd-sc-e">und {list.length - max} weitere</p>}
       {foot}
+    </section>
+  );
+}
+
+/** "Projektkontext" (a project's own view, Alex 22 Dec): Ziel, Stand and Regeln from its context.md, and the way to
+ *  the whole page (the note reader beside it). Still the template: one line that they are missing. The same text a
+ *  new session in the project gets once (server/projects/page.ts). */
+function ProjectContextCard({ name, page, onOpen }: { name: string; page: ProjectPage | null | false; onOpen: (path: string) => void }) {
+  if (!page) return null;
+  const parts: [string, string | null][] = page.intro && !page.goal && !page.state && !page.rules ? [["Projektseite", page.intro]] : [["Ziel", page.goal], ["Stand", page.state], ["Regeln", page.rules]];
+  return (
+    <section className="rd-sc open rd-pctx" aria-label={`Projektkontext ${name}`}>
+      <div className="rd-sc-h static">
+        <span className="rd-sc-ico">
+          <Icon name="folder" size={13} />
+        </span>
+        <span className="rd-sp">Projektkontext</span>
+      </div>
+      {page.empty ? (
+        <p className="rd-sc-e">Ziel und Regeln fehlen noch. Jeff bekommt sie, sobald sie auf der Projektseite stehen.</p>
+      ) : (
+        parts
+          .filter(([, t]) => t)
+          .map(([label, t]) => (
+            <div key={label} className="rd-pctx-g">
+              <span className="rd-pctx-l">{label}</span>
+              <p className="rd-pctx-t">{t}</p>
+            </div>
+          ))
+      )}
+      <button type="button" className="rd-sc-row" onClick={() => onOpen(page.path)} data-tip={page.path}>
+        <span className="rd-tr rd-sp">Projektseite öffnen</span>
+        <span className="rd-mono rd-sc-t">context.md</span>
+      </button>
     </section>
   );
 }
@@ -264,6 +298,7 @@ export function KontextSide({ area, areaName, project, need, onItem, onEingang, 
     );
     return (
       <aside className="rd-side ctx lean" aria-label={`Kontext ${areaName}`}>
+        {project && <ProjectContextCard name={pname} page={page} onOpen={setNote} />}
         {done.length > 0 && (
           <SideCard
             icon="check"
