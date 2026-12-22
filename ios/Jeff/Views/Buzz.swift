@@ -33,6 +33,12 @@ struct BuzzView: View {
   @State private var error: String?
   @State private var loaded = false
 
+  /// The head's second line: how many channels and people have something unread (none: no line).
+  private func unreadText(_ es: [BuzzEntry]) -> Text? {
+    let n = es.filter { ($0.channel.unread ?? 0) > 0 }.count
+    return n > 0 ? Text("\(n) ungelesen") : nil
+  }
+
   /// Rows per section in the overview; the rest is one tap away ("Alle anzeigen").
   static let compact = 5
 
@@ -42,7 +48,6 @@ struct BuzzView: View {
     NavigationStack {
       ScrollView {
         LazyVStack(alignment: .leading, spacing: 0) {
-          LargeTitle(text: "Buzz")
           if let error { Text(error).font(T.meta).foregroundStyle(T.red) }
           if !loaded { ProgressView().frame(maxWidth: .infinity).padding(.top, 40) }
           if loaded {
@@ -51,8 +56,10 @@ struct BuzzView: View {
           }
         }
         .padding(.horizontal, T.pad).padding(.bottom, 32)
+        // The first section's heading brings its own space; the head's bubble already parts it from the head.
+        .padding(.top, -14)
       }
-      .rootFrame()
+      .rootFrame { RootHeader(title: "Buzz", sub: unreadText(rooms + dms)) }
       .navigationDestination(for: Pick.self) { ChannelView(pick: $0) }
       .navigationDestination(for: ThreadPick.self) { ThreadView(pick: $0) }
       .navigationDestination(for: AllList.self) { kind in

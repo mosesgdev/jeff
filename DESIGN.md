@@ -871,9 +871,9 @@ Teilen).
 ## 12. iPhone (Buzz look, Alex 10 Dec)
 
 **Home (Alex, 15 Dec):** the same grouping and status words as the Mac's main view (`Views/Home.swift`
-`HomeGroupView`, rules in `Core/HomeStatus.swift`): Jeff's face, the numbers line, then one card per Bereich with
-hairlines between rows, five rows and "N weitere in …" (opens the Bereich). Never a ✓ Fertig row under "braucht
-dich". Jeff is the 3D figure with the white hat here too (see "Jeff avatar").
+`HomeGroupView`, rules in `Core/HomeStatus.swift`): the numbers in the head's bubble ("Alle", Navigation 22 Dec),
+then one card per Bereich with hairlines between rows, five rows and "N weitere in …" (opens the Bereich). Never a
+✓ Fertig row under "braucht dich". No Jeff row on top: his main chat is the plus's long press.
 
 The native app (`ios/`) follows the Buzz iOS app, not the desktop sheet layout. Tokens and fixed measures live
 only in `ios/Jeff/Design/Theme.swift`, the shared chrome in `ios/Jeff/Design/Chrome.swift`.
@@ -881,16 +881,36 @@ only in `ios/Jeff/Design/Theme.swift`, the shared chrome in `ios/Jeff/Design/Chr
 - **Ground:** pure black `#000` (dark) / white (light), monochrome. Surfaces `#1c1c1e` (buttons, composer, cards,
   sheet), someone else's bubble `#262628`, tiles and groups `#2c2c2e`, hairline `#2c2c2e`, text white, secondary
   `#8e8e93`, a quiet (read) row `#c7c7cc`. System font with Dynamic Type (34 bold title, 17 semibold section, 17 row, 13 meta).
-- **App frame on the four overviews** (Jeff, Eingang, Buzz, Mail; Alex, 10 Dec, from a day planner video): on top the
-  Bereich pill (logo, name, ⌃⌄; "Alle" by default), the bell (blue dot when something waits; opens the Eingang) and
-  his face (Einstellungen). The pill opens a quiet menu of Alle and every Bereich from the config, a blue dot where
-  something waits, nothing else. Choosing a Bereich shows its list in place of the overview (no back button; "Alle"
-  returns) and tints a soft glow from the top in the Bereich's colour (neutral for Alle). At the bottom a Liquid
-  Glass tab capsule: the active tab a pill with icon and word, the others icons only, a blue dot on Eingang instead
-  of a count; beside it a round glass plus that replaces the fixed composer: on the overview it opens Jeff's chat
-  with the keyboard up, in a Bereich a "Neue Session" screen (the Bereich in the head, composer at the foot), which
-  turns into the session once sent. Pushed screens (chats, full lists) have neither frame.
-- **Overview content:** a 34pt large title under the head, sections with a 17pt heading, plain 44pt rows with a 24pt
+- **App frame on the four overviews** (Jeff, Eingang, Buzz, Mail; Alex, 10 Dec; navigation reworked 22 Dec,
+  drafts `jeff-screenshots/ios-nav-entwurf-2026-12-22`; `Design/Bar.swift`):
+  - **Head.** Left a Liquid Glass bubble with the page's title and, below it, its numbers from the shared count
+    (`HomeStatus.parts`: "1 braucht dich · 3 laufen · 6 neu", what waits for Alex in the "braucht dich" colour) or
+    Mail's folder ("Für dich"); with nothing to say the second line is left out. Titles: "Alle", the Bereich's name,
+    the project's name, Eingang, Buzz, Mail. Right the Kalender, the bell (blue dot when something waits; opens the
+    Eingang) and Alex's face (Einstellungen), all 44 pt. In a project a round glass back button stands before the
+    bubble (to the whole Bereich), the bubble carries the project's tile and its "…" takes the Kalender's place. No
+    large title lines and no Bereich pill on these pages. The head stops growing at `.xxLarge` like the system's
+    bar; a long name shrinks a little, then ends in "…".
+  - **Capsule.** At the bottom a Liquid Glass capsule: where the Jeff tab was, the Bereich button (the chosen
+    Bereich's tile, Jeff for "Alle", and ⌃⌄), then Eingang, Buzz and Mail as icons only, the current one on a chip,
+    a blue dot on Eingang instead of a count. On the overview a tap on the Bereich button opens the Bereich menu
+    upwards, flush left above the capsule: Alle and every Bereich from the config, a blue dot where something waits,
+    a check on the current one, nothing else. From Eingang, Buzz or Mail the first tap only leads back to the chosen
+    Bereich's overview; the next one opens the menu. Choosing a Bereich shows its list in place of the overview and
+    tints a soft glow from the top in its colour (neutral for Alle).
+  - **Plus.** Beside the capsule a round glass plus. A tap opens the same small glass menu everywhere, flush right
+    above it: "Neu" (with the place beside it when a Bereich is chosen), "Neuer Voice Chat" (waveform) and "Neue
+    Session" (square.and.pencil); the plus turns into an ×, a tap beside the menu closes it. Never both menus at
+    once. A long press (and VoiceOver's "Frag Jeff", Siri's "Jeff fragen") opens Jeff's main chat with the keyboard
+    up; it keeps the chat Jeff and Alex were in.
+  - **Where new things start.** In the chosen Bereich or project, from Eingang, Buzz and Mail too (the last chosen
+    one). Neue Session: the "Neue Session" screen (the Bereich in the head, composer at the foot, it turns into the
+    session once sent); under "Alle" a new, empty conversation with Jeff without a Bereich, never his main chat.
+    Neuer Voice Chat: GPT Live at once, in a new conversation in that place (`NewTalk` in `Core/Chat.swift`); the
+    session is only made when Jeff first hears something, so a call ended at once leaves nothing, and afterwards it
+    stands in the lists like any other. Jeff's main chat stays remembered through both.
+  - Pushed screens (chats, full lists) have neither head bubble nor capsule.
+- **Overview content:** the head's bubble names the page (no large title on the overviews), sections with a 17pt heading, plain 44pt rows with a 24pt
   icon column and no background, chevron or separator. Unread/waiting/working is semibold ink, the rest regular and
   quiet. No count badges in rows.
 - **Clean-up rules (Alex, 22 Dec: "UI doubles … dirty parts"; components in `Design/Chrome.swift`, `Design/Theme.swift`):**
@@ -901,9 +921,8 @@ only in `ios/Jeff/Design/Theme.swift`, the shared chrome in `ios/Jeff/Design/Chr
     (`overviewHead`), on the four overviews the content is masked under the head so the Bereich glow runs through it.
     In a chat what scrolls under the head stays visible, blurred and veiled (as in Buzz), never cut by a solid band; the
     title pill under the avatar takes the width.
-  - **One way back.** Every screen has exactly one back element. Inside a page (a project in its Bereich) it is only
-    the chevron (`BackChevron`) in the title line, 44 pt to tap; it never repeats the place it leads to (the head's pill
-    already names the Bereich).
+  - **One way back.** Every screen has exactly one back element: the round glass chevron in the head, also inside a
+    page (a project back to its Bereich, before the project's bubble).
   - **Zeilen.** One row shape for a session from every way in (`SessionRow` on `PlainRow`; Home's card rows are
     `HomeRowView`). The runner appears once per row: its logo (`RunnerMark`); never also a `T3` / `Hermes` badge or
     "T3" in the meta line. `btw` and `Bot` are the one small tag shape (`MiniTag`).
@@ -919,11 +938,12 @@ only in `ios/Jeff/Design/Theme.swift`, the shared chrome in `ios/Jeff/Design/Chr
     own name; what happened ("Antwort von Jeff", "Hängt fest") is said once, in its context line.
   - **Tokens.** Text uses the Dynamic Type tokens (`T.meta`, `T.time`, `T.tag`, `T.toast`, …), radii `T.tileRadius`,
     `T.cardRadius`, `T.groupRadius`, `T.bubbleRadius`; a new raw `.font(.system(size:))` is for glyphs only.
-  - **Tab bar.** The tab capsule and the plus sit as far from the bottom edge as from the sides (into the screen's
-    rounded corner, below the safe-area line).
+  - **Tab bar.** The capsule and the plus sit as far from the bottom edge as from the sides (into the screen's
+    rounded corner, below the safe-area line). On the smallest iPhone both fit side by side with 16 pt margins.
+    The two menus grow with the type size (`@ScaledMetric`, at most 343 pt).
   - **Never wider than the screen.** No `Spacer` between a stretching text and what follows it (it adds the stack's
     spacing twice and steals width): the text takes `frame(maxWidth: .infinity)`. No `fixedSize` word in a bar that
-    must fit a small iPhone; the tab bar stops growing at `.xxLarge`. The four tabs share one ZStack, so one wide
+    must fit a small iPhone; the tab bar and the head stop growing at `.xxLarge`. The four tabs share one ZStack, so one wide
     view widens all of them.
   - **One count, one status.** Every list says a session's state with `HomeStatus.rowKind` (a running Unter-Session
     makes its parent "arbeitet") and counts a Bereich with `HomeStatus.group` (child rows included); Home, Bereich and

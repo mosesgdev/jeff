@@ -300,23 +300,6 @@ struct EmptyLine: View {
   }
 }
 
-/// The way back inside a page (a project back to its Bereich): only the chevron, in the title line, 44 pt to tap, its
-/// glyph on the content edge. Never a second copy of the place it leads to (the head already names it).
-struct BackChevron: View {
-  let label: String
-  let action: () -> Void
-  var body: some View {
-    Button(action: action) {
-      Image(systemName: "chevron.left").font(.title3.weight(.semibold)).foregroundStyle(T.ink)
-        .padding(.leading, T.inset)
-        .frame(width: T.round, height: T.round, alignment: .leading)
-        .contentShape(Rectangle())
-    }
-    .buttonStyle(.plain)
-    .accessibilityLabel(label)
-  }
-}
-
 /// "Erledigt" / "„X“ abgeschlossen" with Rückgängig, at the foot of a page (8 seconds; the caller times it).
 struct UndoToast: View {
   let icon: String

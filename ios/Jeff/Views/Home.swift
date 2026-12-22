@@ -1,5 +1,6 @@
-// The first tab: Jeff on top (the main agent, one tap to talk), the Bereiche beneath for quick access. Buzz's
-// overview look: large title, floating round buttons, plain rows (DESIGN.md "iPhone").
+// The first tab: what runs and waits, grouped by Bereich ("Alle"), or the Bereich chosen with the capsule's Bereich
+// button. The head's bubble carries the title and the numbers; Jeff's main chat is a long press on the plus
+// (DESIGN.md §12 "iPhone").
 import QuickLook
 import SwiftUI
 
@@ -19,15 +20,15 @@ struct HomeView: View {
   var body: some View {
     NavigationStack(path: $path) {
       Group {
-        // A Bereich chosen in the pill replaces the overview in place (no back button; "Alle" returns).
+        // A Bereich chosen with the Bereich button replaces the overview in place (it brings its own head).
         if let id = nav.area, store.area(id) != nil { BereichView(areaId: id, embedded: true) }
-        else { overview }
+        else { overview.rootFrame { RootHeader(title: "Alle", sub: countText(totals)) } }
       }
-      .rootFrame()
       .navigationDestination(for: Dest.self) { d in
         switch d {
         case .jeff: JeffChatView()
         case .jeffAsk: JeffChatView(focus: true)
+        case .newJeff: JeffChatView(focus: true, fresh: true)
         case .area(let id): BereichView(areaId: id)
         case .areas: AreasView()
         case .newSession(let id):
@@ -51,12 +52,19 @@ struct HomeView: View {
       }
       #endif
     }
-    // The plus: in a Bereich a new session there, on the overview a new question to Jeff.
-    .onChange(of: nav.plus) {
-      guard nav.tab == 0 else { return }
-      if let id = nav.area, store.area(id) != nil { path = NavigationPath(); path.append(Dest.newSession(id)) } else { ask() }
+    // The Bereich button and the plus (Bar.swift): back to the overview, a new session where the capsule stands
+    // (Jeff without a Bereich under "Alle"), Jeff's main chat with the keyboard up.
+    .onChange(of: nav.go, initial: true) { _, g in
+      guard let g else { return }
+      nav.go = nil
+      path = NavigationPath()
+      switch g {
+      case .overview: break
+      case .newSession:
+        if let a = nav.target(known: { store.area($0) != nil }).area { path.append(Dest.newSession(a)) } else { path.append(Dest.newJeff) }
+      case .ask: path.append(Dest.jeffAsk)
+      }
     }
-    .onReceive(NotificationCenter.default.publisher(for: .jeffAsk)) { _ in ask() }
     // A tapped notice about a session: the shared session view, on top of the overview (back leads there).
     .onChange(of: router.pending, initial: true) { _, t in
       guard let id = t?.session else { return }
@@ -79,18 +87,10 @@ struct HomeView: View {
     }
   }
 
-  /// A new question to Jeff: a fresh conversation with the keyboard up (what the "Frag Jeff" field did).
-  private func ask() {
-    path = NavigationPath()
-    chat.open(nil)
-    path.append(Dest.jeffAsk)
-  }
-
   private var overview: some View {
     ScrollView {
       VStack(alignment: .leading, spacing: 0) {
-        LargeTitle(text: "Jeff")
-        jeff
+        if let e = store.error { Text(e).font(T.meta).foregroundStyle(T.red).padding(.leading, T.inset).padding(.bottom, 8) }
         groupsView
         allAreas
       }
@@ -103,41 +103,12 @@ struct HomeView: View {
     .refreshable { hold = false; await store.refresh() }
   }
 
-  enum Dest: Hashable { case jeff, jeffAsk, area(String), areas, newSession(String) }
+  enum Dest: Hashable { case jeff, jeffAsk, newJeff, area(String), areas, newSession(String) }
 
-  var jeffSession: Session? { chat.sessionId.flatMap { id in store.sessions.first { $0.id == id } } }
-  var mode: JeffMode {
-    if chat.sending || jeffSession?.homeState == .running { return .work }
-    if store.count > 0 { return .need }
-    return .idle
-  }
-
-  private var jeff: some View {
-    NavigationLink(value: Dest.jeff) {
-      // One compact head line (like the web's .rd-phead): Jeff, then the numbers; no empty band above the groups.
-      HStack(spacing: 10) {
-        JeffAvatar(size: T.homeAvatar, mode: mode).frame(width: T.homeAvatar, height: T.homeAvatar).allowsHitTesting(false)
-        status
-        Spacer(minLength: 0)
-      }
-      .frame(maxWidth: .infinity, alignment: .leading)
-      .padding(.bottom, 8)
-      .contentShape(Rectangle())
-    }
-    .buttonStyle(.plain)
-    .accessibilityLabel("Mit Jeff sprechen")
-  }
-
-  /// Only numbers, as on the Mac: "N brauchen dich · N laufen · N neu" (blue: what waits for Alex).
-  @ViewBuilder private var status: some View {
-    if let e = store.error {
-      Text(e).font(T.meta).foregroundStyle(T.red)
-    } else {
-      let t = groups.reduce(into: (need: 0, run: 0, neu: 0)) { $0.need += $1.need + $1.blocked; $0.run += $1.run; $0.neu += $1.neu }
-      let parts = HomeStatus.parts(need: t.need, blocked: 0, run: t.run, neu: t.neu)
-      if parts.isEmpty { Text("Alles ruhig").font(T.ui).foregroundStyle(T.ink2) }
-      else { CountLine(parts: parts).font(T.ui).monospacedDigit() }
-    }
+  /// The head's numbers, as on the Mac: "N brauchen dich · N laufen · N neu" (the sum of the groups below).
+  private var totals: [(text: String, blue: Bool)] {
+    let t = groups.reduce(into: (need: 0, run: 0, neu: 0)) { $0.need += $1.need + $1.blocked; $0.run += $1.run; $0.neu += $1.neu }
+    return HomeStatus.parts(need: t.need, blocked: 0, run: t.run, neu: t.neu)
   }
 
   /// Home grouped by Bereich (web: views/Home.tsx, DESIGN.md "Jeff-Hauptansicht"): what needs Alex, runs or is
@@ -160,7 +131,7 @@ struct HomeView: View {
       EmptyLine(text: store.online || !store.sessions.isEmpty ? "Keine offenen Sessions." : "Verbinde …").padding(.top, 20)
     }
     ForEach(gs) { g in
-      HomeGroupView(group: g, color: g.id.isEmpty ? T.stNoArea : areaColor(store.area(g.id), in: store.config?.areas ?? []), all: g.id.isEmpty && allLoose, open: { path.append($0) }) {
+      HomeGroupView(group: g, color: g.id.isEmpty ? T.stNoArea : areaColor(store.area(g.id), in: store.config?.areas ?? []), all: g.id.isEmpty && allLoose, first: g.id == gs.first?.id, open: { path.append($0) }) {
         if g.id.isEmpty { allLoose = true } else { withAnimation(.snappy(duration: 0.22)) { nav.area = g.id } }
       }
     }
@@ -178,13 +149,7 @@ struct HomeView: View {
 /// "1 braucht dich · 3 laufen · 6 neu": the parts that wait for Alex in the "braucht dich" amber.
 struct CountLine: View {
   let parts: [(text: String, blue: Bool)]
-  var body: some View {
-    parts.enumerated().reduce(Text("")) { acc, e in
-      let t = Text(e.element.text).foregroundColor(e.element.blue ? T.stNeed : T.ink2)
-      return e.offset == 0 ? t : acc + Text(" · ").foregroundColor(T.ink2) + t
-    }
-    .lineLimit(1)
-  }
+  var body: some View { (countText(parts) ?? Text("")).lineLimit(1) }
 }
 
 /// One Bereich on Home: its name and counts, then one card with its rows (hairlines between them, never a card
@@ -194,6 +159,8 @@ struct HomeGroupView: View {
   /// The Bereich's colour: an 8pt dot before its name (the only colour in the heading; "Ohne Bereich" grey).
   let color: Color
   var all = false
+  /// The first group sits right under the head's bubble.
+  var first = false
   let open: (String) -> Void
   let more: () -> Void
   static let max = 5
@@ -229,7 +196,7 @@ struct HomeGroupView: View {
       .background(T.surface, in: RoundedRectangle(cornerRadius: T.cardRadius, style: .continuous))
       .clipShape(RoundedRectangle(cornerRadius: T.cardRadius, style: .continuous))
     }
-    .padding(.top, 22)
+    .padding(.top, first ? 6 : 22)
   }
 }
 
@@ -363,8 +330,12 @@ struct AreaRow: View {
 /// lists earlier ones.
 struct JeffChatView: View {
   @Environment(Store.self) private var store
-  @Environment(Chat.self) private var chat
+  @Environment(Chat.self) private var main
   @Environment(GPTLive.self) private var live
+  /// A conversation opened from a list, or a new one ("Neue Session" under "Alle"): a chat of its own, so Jeff's
+  /// main chat (the plus's long press, the Jeff chat) stays what it was.
+  @State private var own = Chat(remember: false)
+  private var chat: Chat { open != nil || fresh ? own : main }
   @State private var text = ""
   @State private var files: [Upload] = []
   @FocusState private var typing: Bool
@@ -376,6 +347,8 @@ struct JeffChatView: View {
   var focus = false
   /// A Jeff session without a Bereich opened from anywhere (Eingang, lists, Zuletzt): this chat shows it.
   var open: String? = nil
+  /// A new, empty conversation with Jeff without a Bereich (the plus menu's "Neue Session" under "Alle").
+  var fresh = false
   @State private var actions = false
   @State private var justDone = false
   @State private var mockStep = 0
@@ -395,7 +368,8 @@ struct JeffChatView: View {
     .safeAreaInset(edge: .bottom) {
       Composer(text: $text, placeholder: open != nil ? "Nachricht an Jeff" : "Frag Jeff", busy: chat.sending, focus: $typing, files: $files, commands: store.commands[session?.profile ?? "default"], live: {
         typing = false
-        Task { await live.start(context: "Jeffs Hauptsession") { t in try await chat.ask(t, store: store) } }
+        let c = chat
+        Task { await live.start(context: c.remember ? "Jeffs Hauptsession" : "Ein Gespräch mit Jeff") { t in try await c.ask(t, store: store) } }
       }) {
         let t = text, f = files
         text = ""; files = []

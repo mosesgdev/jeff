@@ -34,7 +34,6 @@ struct MailView: View {
   private var content: some View {
       ScrollView {
         LazyVStack(alignment: .leading, spacing: 0) {
-          LargeTitle(text: "Mail")
           search
           Picker("Ordner", selection: $folder) {
             ForEach(Folder.allCases) { Text($0.label).tag($0) }
@@ -55,7 +54,7 @@ struct MailView: View {
         }
         .padding(.horizontal, T.pad).padding(.bottom, 100)
       }
-      .modifier(MailFrame(embedded: embedded))
+      .modifier(MailFrame(embedded: embedded, folder: folder.label))
       .onChange(of: query) { if query.isEmpty { Task { await load() } } }
       .onChange(of: folder) { Task { await load() } }
       .refreshable { await store.refresh(); await load() }
@@ -367,11 +366,14 @@ struct MailHTML: UIViewRepresentable {
   func updateUIView(_ web: WKWebView, context: Context) {}
 }
 
-/// Inside the Eingang a back button; as a tab the app frame (Bereich pill, tabs, plus).
+/// Inside the Eingang a back button before the bubble; as a tab the app frame (head, capsule, plus). The bubble's
+/// second line is the folder shown.
 private struct MailFrame: ViewModifier {
   let embedded: Bool
+  let folder: String
+  @Environment(\.dismiss) private var dismiss
   func body(content: Content) -> some View {
-    if embedded { content.overviewHead { OverviewBar { BackButton() } trailing: { EmptyView() } }.buzzPage() }
-    else { content.rootFrame() }
+    if embedded { content.overviewHead { RootHeader(back: { dismiss() }, title: "Mail", sub: Text(folder), root: false) { EmptyView() } }.buzzPage() }
+    else { content.rootFrame { RootHeader(title: "Mail", sub: Text(folder)) } }
   }
 }

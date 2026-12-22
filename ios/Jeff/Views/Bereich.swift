@@ -33,6 +33,7 @@ struct BereichView: View {
   @State private var order = HeldOrder()
   @State private var hold = false
   @Environment(\.scenePhase) private var phase
+  @Environment(\.dismiss) private var dismiss
 
   struct Undo: Equatable { let project: Project; let closed: Bool; let text: String; let t0: Date }
   static let compact = 5
@@ -90,10 +91,11 @@ struct BereichView: View {
   // MARK: Body
 
   var body: some View {
+    let m = Perf.measure("bereich body", "\(store.sessions.count) sessions") { model }
     Group {
-      if embedded { list.refreshable { hold = false; await reload() } } else {
-        list
-          .overviewHead { OverviewBar { BackButton() } trailing: { EmptyView() } }
+      if embedded { list(m).refreshable { hold = false; await reload() }.rootFrame { head(m) } } else {
+        list(m)
+          .overviewHead { head(m) }
           .buzzPage()
           .safeAreaInset(edge: .bottom) { NewSessionComposer(areaId: areaId, project: filter) { self.error = $0 } }
       }
@@ -134,22 +136,14 @@ struct BereichView: View {
     if let filter { await store.loadDocs(areaId, filter); await store.loadPage(areaId, filter) }
   }
 
-  private var list: some View {
+  private func list(_ m: BModel) -> some View {
     ScrollView {
       LazyVStack(alignment: .leading, spacing: 0) {
-        if let filter { projectHead(filter) } else if !embedded {
-          HStack(spacing: 8) {
-            if let area { AreaTile(area: area, size: 30).padding(.leading, T.inset) }
-            Text(area?.label ?? "Bereich").font(T.largeTitle).foregroundStyle(T.ink).lineLimit(1).minimumScaleFactor(0.7)
-              .accessibilityAddTraits(.isHeader)
-          }
-          .padding(.bottom, 8)
+        if let c = fp?.closedDate {
+          Text("Abgeschlossen am \(c.formatted(.dateTime.day().month(.wide).year().locale(Locale(identifier: "de_DE")))). Sessions, Meetings und Dokumente bleiben hier.")
+            .font(T.meta).foregroundStyle(T.ink2).padding(.leading, T.inset).padding(.bottom, 4)
         }
-        let m = Perf.measure("bereich body", "\(store.sessions.count) sessions") { model }
-        if let filter { projectBody(m, filter) } else {
-          Text(Self.headLine(m.counts)).font(T.meta).foregroundStyle(T.ink2).padding(.leading, T.inset)
-          dashboard(m)
-        }
+        if let filter { projectBody(m, filter) } else { dashboard(m) }
         if !archived.isEmpty {
           FoldTitle(text: "\(archived.count) archiviert", open: $showArchived)
           if showArchived { ForEach(archived.prefix(60)) { s in sessionLink(s, tag: filter == nil) } }
@@ -157,6 +151,8 @@ struct BereichView: View {
         if let error { Text(error).font(T.meta).foregroundStyle(T.red).padding(.leading, T.inset).padding(.top, 12) }
       }
       .padding(.horizontal, T.pad).padding(.bottom, 24)
+      // The first section's heading brings its own space; the head's bubble already parts it from the head.
+      .padding(.top, fp?.closedDate == nil ? -14 : 0)
       // The whole Bereich and one project are two lists: a lazy stack kept the dashboard's rows (with their project
       // chip) for the same sessions in the project's list; a new identity per scope draws each list fresh.
       .id(filter ?? "")
@@ -254,14 +250,6 @@ struct BereichView: View {
     if c.neu > 0 { out.append("\(c.neu) \(c.neu == 1 ? "neue Antwort" : "neue Antworten")") }
     return out.joined(separator: " · ")
   }
-  static func headLine(_ c: BCount) -> String {
-    var out: [String] = []
-    if c.need > 0 { out.append("\(c.need) \(c.need == 1 ? "braucht" : "brauchen") dich") }
-    if c.run > 0 { out.append("\(c.run) \(c.run == 1 ? "läuft" : "laufen")") }
-    if c.neu > 0 { out.append("\(c.neu) neu") }
-    return out.isEmpty ? "Alles ruhig" : out.joined(separator: " · ")
-  }
-
   // MARK: Sections
 
   @ViewBuilder private func needSection(_ list: [Session]) -> some View {
@@ -460,28 +448,23 @@ struct BereichView: View {
   }
 
 
-  /// The project's title line: one quiet way back (only the chevron; the head's pill already names the Bereich, so its
-  /// icon and name are not repeated), the project's own icon, its name, its menu.
-  @ViewBuilder private func projectHead(_ id: String) -> some View {
-    HStack(spacing: 8) {
-      BackChevron(label: "Alle Projekte in \(area?.label ?? "diesem Bereich")") { withAnimation(.snappy(duration: 0.22)) { filter = nil } }
-        // The chevron's glyph sits on the content edge; its 44 pt reach right, under the project's icon (which lets
-        // taps through), so the icon stays close to it.
-        .padding(.leading, -T.inset)
-        .padding(.trailing, -20)
-      ProjectIcon(id: fp?.id ?? id, name: fp?.name ?? id, size: 30).allowsHitTesting(false)
-      Text(fp?.name ?? id).font(T.largeTitle).foregroundStyle(T.ink).lineLimit(2).minimumScaleFactor(0.7)
-        .accessibilityAddTraits(.isHeader)
-      Spacer(minLength: 0)
-      if let fp {
-        Menu { projectMenu(fp) } label: { RoundIcon(icon: "ellipsis") }
-          .accessibilityLabel("Mehr zu \(fp.name)")
+  /// The head (Bar.swift RootHeader): the Bereich's name and numbers in the bubble; in a project a round back button
+  /// to the whole Bereich before it, the project's tile in it and its "…" where the Kalender stands. Pushed (from
+  /// "Alle Bereiche") the back button leads out and the Bereich's tile shows, without bell and face.
+  @ViewBuilder private func head(_ m: BModel) -> some View {
+    let sub = countText(HomeStatus.parts(need: m.counts.need, blocked: 0, run: m.counts.run, neu: m.counts.neu))
+    if let filter {
+      RootHeader(back: { withAnimation(.snappy(duration: 0.22)) { self.filter = nil } }, backLabel: "Alle Projekte in \(area?.label ?? "diesem Bereich")",
+                 tile: AnyView(ProjectIcon(id: fp?.id ?? filter, name: fp?.name ?? filter, size: 28)), title: fp?.name ?? filter, sub: sub, root: embedded) {
+        if let fp {
+          Menu { projectMenu(fp) } label: { RoundIcon(icon: "ellipsis") }
+            .accessibilityLabel("Mehr zu \(fp.name)")
+        }
       }
-    }
-    .padding(.bottom, 4)
-    if let c = fp?.closedDate {
-      Text("Abgeschlossen am \(c.formatted(.dateTime.day().month(.wide).year().locale(Locale(identifier: "de_DE")))). Sessions, Meetings und Dokumente bleiben hier.")
-        .font(T.meta).foregroundStyle(T.ink2).padding(.leading, T.inset)
+    } else if embedded {
+      RootHeader(title: area?.label ?? "Bereich", sub: sub)
+    } else {
+      RootHeader(back: { dismiss() }, tile: area.map { AnyView(AreaTile(area: $0, size: 28)) }, title: area?.label ?? "Bereich", sub: sub, root: false) { EmptyView() }
     }
   }
 
