@@ -703,6 +703,9 @@ switch to Buzz Desktop. Jeff's colours and tokens, never Buzz's lime.
   right-click or ⋯ menu, and the keyboard (Shift+F10 or the menu key). Unreadable order: a note on top in plain words
   (the technical reason only in the server log), all writes off. A row's ⋯ is a round 24px button that takes the
   count's place on hover; a menu's note wraps (260px), never cut off.
+  Buzz's old Solo groups are merged in as Buzz does (Solo first, then the team groups); only a Solo record Jeff
+  cannot verify, or ids that cannot be merged, keep the order read-only, with a plain note. The open conversation
+  never hides past a card's edge: it hangs marked as one more row under the last one (Buzz SidebarCardResize).
 - **Conversation card** beside it, 8px gap, header 40px with a hairline. **Messages follow Buzz Desktop's own code,
   not a draft** (Alex, 22 Dec; measured values in `docs/buzz-parity.md` "Darstellung"): byline 12/16 (name 500)
   over the first bubble of a group; the 32px face at the TOP of that first bubble; bubbles 12/16 padding, radius 16,

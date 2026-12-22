@@ -21,6 +21,9 @@ Ported (Dec 2026) so Jeff reads and writes the sidebar order exactly like Buzz, 
   - server/buzz/sidebar/sidebar-sort.ts, sidebar-registers.ts, sidebar-preferences.ts, sidebar-edits.ts:
     verbatim from Buzz's src/features/relay/ (imports adjusted, relay types stubbed); each file names its origin.
   - server/buzz/sidebar/validate.ts: TypeScript port of validate_sidebar_payload from src-tauri/src/identity.rs.
+  - server/buzz/sidebar/legacy-solo.ts: mergeLegacyWorkspaces verbatim from src/features/relay/workspace-migration.ts;
+    the Solo record check from channel-templates/model.ts parseKitRecord and src-tauri/src/relay/kit.rs (record,
+    admission, validate_ciphertext), rewritten in TypeScript.
   - server/buzz/preview.ts and web/src/ui/comms/BuzzLinks.tsx: Buzz's rules for which links are read and get a card
     (bundled/link-previews/safety.ts previewable, wantsCard), its service host list and link label shortening
     (bundled/links/InlineLink.tsx linkKind, LinkLabel), rewritten for Jeff.

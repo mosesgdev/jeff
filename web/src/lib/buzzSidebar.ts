@@ -19,7 +19,7 @@ export type SidebarPrefs = {
   filters?: Record<string, FilterMode>;
   activeWindowSeconds?: Record<string, number>;
 };
-export type SidebarState = { prefs: SidebarPrefs | null; error: string | null; writable: boolean; pending: boolean; loaded: boolean; cardOrder: string[] };
+export type SidebarState = { prefs: SidebarPrefs | null; error: string | null; writable: boolean; pending: boolean; note?: string | null; loaded: boolean; cardOrder: string[] };
 export type SidebarOp =
   | { op: "move"; channelId: string; sectionId?: string; createSection?: { id: string; name: string; icon?: string }; starred?: boolean }
   | { op: "adoptStars"; channelIds: string[] }

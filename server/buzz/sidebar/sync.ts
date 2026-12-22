@@ -9,9 +9,10 @@
 //  - nothing is written while any record could not be read or has a shape Jeff does not know;
 //  - before the unified record (channel-workspaces) exists, Jeff does what Buzz does (session.ts
 //    readPreferences, native-sidebar.ts mutate): the old team record (channel-sections) is the base and the
-//    first change creates the unified record. Only when Buzz's old Solo record (buzz-me-kit-v1:…:groups:me,
-//    another format) exists, or cannot be checked, does Jeff leave the migration to Buzz Desktop and only read;
-//  - before the first write in a process, every head is saved raw to data/buzz-sidebar-backup/;
+//    first change creates the unified record. Buzz's old Solo record (buzz-me-kit-v1:…:groups:me) is read,
+//    verified and merged in as Buzz does (legacy-solo.ts); it is never written. Only when it cannot be
+//    verified, or the ids cannot be merged, does Jeff stay read-only (Buzz's "migration pending");
+//  - before the first write in a process, every head (and the Solo record) is saved raw to data/buzz-sidebar-backup/;
 //  - writes run one at a time, and only on an explicit request (Alex's click), never on their own.
 import { verifyEvent, finalizeEvent, getPublicKey, type Event } from "nostr-tools/pure";
 import * as nip44 from "nostr-tools/nip44";
@@ -52,6 +53,7 @@ import {
 } from "./sidebar-edits.ts";
 import { defaultSidebarSort } from "./sidebar-sort.ts";
 import { validateSidebarPayload } from "./validate.ts";
+import { legacyWorkspaceRecipeCoordinate, mergeLegacyWorkspaces, readSoloHead, relayCommunity } from "./legacy-solo.ts";
 
 export const COORDINATES = ["channel-sections", WORKSPACE_COORDINATE, "channel-stars", "channel-mutes", "channel-sort", "channel-filter", WORKSPACE_SORT_COORDINATE, WORKSPACE_FILTER_COORDINATE] as const;
 export type Coordinate = (typeof COORDINATES)[number];
@@ -75,6 +77,8 @@ export type SidebarState = {
   error: string | null;
   /** the technical reason behind `error`, for the log and tests; the UI shows only `error` */
   detail?: string;
+  /** while pending: why, in plain words (null: Buzz Desktop has not set the groups up yet) */
+  note?: string | null;
   writable: boolean;
   /** No unified record yet: Buzz Desktop has not migrated this account; Jeff only reads. */
   pending: boolean;
@@ -88,12 +92,7 @@ const bytes = (s: string) => new TextEncoder().encode(s).length;
 
 /** Buzz's old Solo workspaces coordinate (channel-templates/model.ts legacyWorkspaceRecipeCoordinate with
  * communities/destination.ts relayOrigin: https origin, no trailing dot). */
-export function soloCoordinate(relayUrl: string) {
-  const url = new URL(relayUrl.trim());
-  url.protocol = "https:";
-  if (url.hostname.endsWith(".")) url.hostname = url.hostname.slice(0, -1);
-  return `buzz-me-kit-v1:${encodeURIComponent(url.origin)}:groups:me`;
-}
+export const soloCoordinate = (relayUrl: string) => legacyWorkspaceRecipeCoordinate(relayCommunity(relayUrl));
 
 /** The newest of several replaceable events (NIP-01: later created_at, then the lower id). */
 export function newest(evs: Event[]): Event | undefined {
@@ -109,13 +108,17 @@ export class BuzzSidebar {
   private backedUp = false;
   /** Buzz's old Solo workspaces record for this relay; null when the relay origin is unknown. */
   readonly soloCoordinate: string | null;
+  private readonly community: string | null;
+  /** Why the sidebar stays read-only, in Alex's words; null when it is writable or the reason is the default. */
+  private pendingNote: string | null = null;
   /** The old team groups Buzz imports (mergeLegacyWorkspaces without Solo); undefined = not available. */
   private legacy: SidebarGroups | undefined;
   state: SidebarState = { prefs: null, error: null, writable: false, pending: false, loaded: false };
   onChange: (s: SidebarState) => void = () => {};
 
   constructor(sk: Uint8Array, io: SidebarIO, relayUrl?: string) {
-    this.soloCoordinate = relayUrl ? soloCoordinate(relayUrl) : null;
+    this.community = relayUrl ? relayCommunity(relayUrl) : null;
+    this.soloCoordinate = this.community ? legacyWorkspaceRecipeCoordinate(this.community) : null;
     this.sk = sk;
     this.me = getPublicKey(sk);
     this.io = io;
@@ -154,8 +157,15 @@ export class BuzzSidebar {
     return out;
   }
 
-  /** Like Buzz's decode (native-sidebar.ts) without the legacy Solo record: see the file comment. */
+  /** Buzz's readPreferences (session.ts): the decode of native-sidebar.ts, and while there is no unified order
+   * yet (no sectionOrder) the merged legacy groups as the base (projectWorkspaceGroups(workspaceBaseRecord)). */
   static project(raw: Partial<Record<Coordinate, Record<string, unknown>>>, legacy?: SidebarGroups): SidebarPreferences {
+    const current = BuzzSidebar.decodeRecords(raw, legacy);
+    if (current.sectionOrder || !legacy) return current;
+    return { ...current, ...projectWorkspaceGroups(workspaceBaseRecord(legacy)) };
+  }
+
+  private static decodeRecords(raw: Partial<Record<Coordinate, Record<string, unknown>>>, legacy?: SidebarGroups): SidebarPreferences {
     if (raw[WORKSPACE_COORDINATE] !== undefined)
       return projectWorkspacePreferences(importWorkspaceFallback(expandWorkspaceRecord(raw[WORKSPACE_COORDINATE]), legacy), raw["channel-stars"], raw["channel-mutes"], raw[WORKSPACE_SORT_COORDINATE] ?? raw["channel-sort"], raw[WORKSPACE_FILTER_COORDINATE] ?? raw["channel-filter"]);
     if (raw[WORKSPACE_SORT_COORDINATE] || raw[WORKSPACE_FILTER_COORDINATE])
@@ -174,7 +184,7 @@ export class BuzzSidebar {
       this.legacy = await this.readLegacy(raw["channel-sections"]);
       const prefs = BuzzSidebar.project(raw, this.legacy);
       const pending = !heads.get(WORKSPACE_COORDINATE)!.createdAt && !this.legacy;
-      this.state = { prefs, error: null, detail: undefined, writable: !pending, pending, loaded: true };
+      this.state = { prefs, error: null, detail: undefined, note: pending ? this.pendingNote : null, writable: !pending, pending, loaded: true };
     } catch (e: any) {
       // The technical reason goes to the log; the sidebar says what it means for Alex.
       const detail = String(e?.message ?? e);
@@ -207,30 +217,40 @@ export class BuzzSidebar {
     return { ...h, payload };
   }
 
-  /** Buzz's legacy read: the team groups, merged with nothing when there is no Solo record. Any doubt
-   * (a Solo record exists, or the check fails) gives undefined, Buzz's own "migration pending" case. */
+  /** Buzz's readLegacyWorkspaces (session.ts): the old team groups merged with the old Solo record
+   * (mergeLegacyWorkspaces). A Solo record that cannot be verified, or ids that cannot be merged, give
+   * undefined: Buzz's own "migration pending" case, read-only. */
   private async readLegacy(sections: Record<string, unknown> | undefined): Promise<SidebarGroups | undefined> {
-    if (!this.soloCoordinate) return undefined;
+    this.pendingNote = null;
+    if (!this.soloCoordinate || !this.community) return this.why("Relay-Adresse unbekannt", null);
+    let solo;
     try {
-      const solo = await this.io.query([{ kinds: [30078], authors: [this.me], "#d": [this.soloCoordinate], limit: 1, consistency: "strong" }]);
-      if (solo.some((e) => e.pubkey === this.me)) return this.why("alter Solo-Eintrag vorhanden");
+      const evs = await this.io.query([{ kinds: [30078], authors: [this.me], "#d": [this.soloCoordinate], limit: 1, consistency: "strong" }]);
+      solo = readSoloHead(evs, this.me, this.convKey, this.community);
     } catch (e: any) {
-      return this.why(`Solo-Eintrag nicht prüfbar: ${e?.message ?? e}`);
+      return this.why(`alter Solo-Eintrag nicht lesbar: ${e?.message ?? e}`, "Nur lesbar: Die alten Gruppen aus Buzz sind nicht lesbar. Jeff ändert nichts an der Ordnung, damit nichts verloren geht.");
     }
     const team = projectSidebarPreferences(sections, undefined);
-    return { sections: team.sections, assignments: team.assignments };
+    try {
+      return mergeLegacyWorkspaces({ sections: team.sections, assignments: team.assignments }, solo);
+    } catch (e: any) {
+      return this.why(`Gruppen nicht zusammenführbar: ${e?.message ?? e}`, "Nur lesbar: Die alten Gruppen aus Buzz lassen sich nicht zusammenführen. Jeff ändert nichts an der Ordnung.");
+    }
   }
 
   private lastWhy = "";
-  private why(reason: string): undefined {
-    if (reason !== this.lastWhy) console.log(`[buzz] Seitenleiste nur lesen, Migration bleibt bei Buzz Desktop: ${reason}`);
+  private why(reason: string, note: string | null): undefined {
+    if (reason !== this.lastWhy) console.log(`[buzz] Seitenleiste nur lesen: ${reason}`);
     this.lastWhy = reason;
+    this.pendingNote = note;
     return undefined;
   }
 
   private async backupOnce() {
     if (this.backedUp) return;
-    const evs = await this.io.query(COORDINATES.map((c) => ({ kinds: [30078], authors: [this.me], "#d": [c], limit: 1, consistency: "strong" })));
+    // The old Solo record too: Jeff never writes it, but it is part of what the first write builds on.
+    const ds: string[] = [...COORDINATES, ...(this.soloCoordinate ? [this.soloCoordinate] : [])];
+    const evs = await this.io.query(ds.map((c) => ({ kinds: [30078], authors: [this.me], "#d": [c], limit: 1, consistency: "strong" })));
     await this.io.backup(evs);
     this.backedUp = true;
   }
@@ -239,11 +259,11 @@ export class BuzzSidebar {
   private mutate<T>(c: Coordinate, prepare: (current: Record<string, unknown>, createdAt: number) => { next: Record<string, unknown>; result: T }, confirms: (v: Record<string, unknown>) => boolean, conflict: string): Promise<T> {
     const run = this.queue.catch(() => {}).then(async () => {
       if (!this.state.loaded) await this.load();
-      if (!this.state.writable) throw new Error(this.state.error ?? (this.state.pending ? "Nur lesbar: Buzz hat die Gruppen noch nicht eingerichtet. Einmal in Buzz Desktop die Seitenleiste ändern, dann geht es auch hier." : "Die Ordnung aus Buzz ist nicht geladen."));
+      if (!this.state.writable) throw new Error(this.state.error ?? (this.state.pending ? this.state.note ?? "Nur lesbar: Buzz hat die Gruppen noch nicht eingerichtet. Einmal in Buzz Desktop die Seitenleiste ändern, dann geht es auch hier." : "Die Ordnung aus Buzz ist nicht geladen."));
       // Fresh unified record and legacy read; without the unified record the legacy base is required.
       const ws = await this.head(WORKSPACE_COORDINATE);
       const legacy = c === WORKSPACE_COORDINATE ? await this.readLegacy((await this.head("channel-sections")).payload) : this.legacy;
-      if (!ws.createdAt && !legacy) throw new Error("Nur lesbar: Buzz hat die Gruppen noch nicht eingerichtet. Einmal in Buzz Desktop die Seitenleiste ändern, dann geht es auch hier.");
+      if (!ws.createdAt && !legacy) throw new Error(this.pendingNote ?? "Nur lesbar: Buzz hat die Gruppen noch nicht eingerichtet. Einmal in Buzz Desktop die Seitenleiste ändern, dann geht es auch hier.");
       const current = c === WORKSPACE_COORDINATE ? ws : await this.head(c);
       const fallback: Coordinate | undefined = c === WORKSPACE_SORT_COORDINATE ? "channel-sort" : c === WORKSPACE_FILTER_COORDINATE ? "channel-filter" : undefined;
       const base = fallback && !current.createdAt ? await this.head(fallback) : current;
