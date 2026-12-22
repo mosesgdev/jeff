@@ -181,8 +181,13 @@ async function run() {
       ...THEMES.flatMap((theme) => WIDTHS.map((w) => ({ theme, w, nav: "top" as const }))),
       ...(process.env.UX_TOUR_RAIL === "0" ? [] : [{ theme: THEMES[0], w: WIDTHS.includes(1440) ? 1440 : WIDTHS[0], nav: "left" as const }]),
     ];
+    const build = async () => (await api<{ build: string }>("/api/build").catch(() => ({ build: "?" }))).build;
     for (const { theme, w, nav } of combos) {
-      {
+      // Another session may deploy while the tour runs; the page then reloads itself mid-check. A run whose build
+      // changed under it says nothing about either build: its findings are noted and the run is repeated once.
+      for (let attempt = 0; attempt < 2; attempt++) {
+        const b0 = await build();
+        const mark = fails.length;
         const combo = `${w}-${theme}${nav === "left" ? "-leiste" : ""}`;
         const ctx = await browser.newContext({ viewport: { width: w, height: 900 }, colorScheme: theme, deviceScaleFactor: 1 });
         await ctx.addInitScript(SHELL_STUB);
@@ -459,6 +464,12 @@ async function run() {
         metrics.push({ combo, browser: web[combo] });
         metrics.push({ combo, chatX: xs, nebenbereich: await page.evaluate(() => ({ html: document.documentElement.scrollWidth, vw: innerWidth })) });
         await ctx.close();
+        if ((await build()) !== b0 && attempt === 0) {
+          const dropped = fails.splice(mark);
+          notes.push({ combo, step: "Deploy", detail: `neuer Build während des Laufs, ${dropped.length} Befunde verworfen, Lauf wiederholt` });
+          continue;
+        }
+        break;
       }
     }
   } finally {
