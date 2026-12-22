@@ -27,6 +27,10 @@ Ported (Dec 2026) so Jeff reads and writes the sidebar order exactly like Buzz, 
   - server/buzz/preview.ts and web/src/ui/comms/BuzzLinks.tsx: Buzz's rules for which links are read and get a card
     (bundled/link-previews/safety.ts previewable, wantsCard), its service host list and link label shortening
     (bundled/links/InlineLink.tsx linkKind, LinkLabel), rewritten for Jeff.
+  - server/buzz/forward.ts: forwardQuote, forwardBody, forwardTag and readForward from
+    src/features/relay/forwarded-message.ts (mention labels and custom emoji left out of Jeff's snapshot).
+  - server/buzz/pins.ts: the pin command, the relay-signed list reader (pinnedIds) and the refusal check from
+    src/features/relay/pins.ts and messages.ts.
 
 Tabler Icons (MIT License, Copyright (c) 2020-2024 Paweł Kuna, https://tabler.io/icons): the outline shapes of
 world, brand-github, brand-google-drive, brand-figma, brand-notion, brand-slack, brand-dropbox, brand-gitlab,

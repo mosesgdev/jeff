@@ -6,9 +6,13 @@
 // NIP-10 `e` tags marked "root" / "reply". Side events: 7 reaction, 5 deletion (own), 9005 relay
 // deletion, 40003 edit (own). Channel metadata 39000 (signed by the relay), members 39002, profiles 0.
 import type { Event } from "nostr-tools/pure";
+import { forwardQuote, readForward, type ForwardSnapshot } from "./forward.ts";
+import { pinnedIds } from "./pins.ts";
 
 export type Channel = { id: string; name: string; dm: boolean; priv: boolean; members: string[] };
-export type Msg = { id: string; ch: string; pubkey: string; at: number; text: string; root: string | null; mentions: string[]; edited?: number; deleted?: boolean };
+/** A forwarded copy (Buzz "buzz:forward"): who wrote the original, where and when, and its text. */
+export type Forwarded = { id: string; ch: string; author: string; name: string; at: number; text: string; workflow?: boolean };
+export type Msg = { id: string; ch: string; pubkey: string; at: number; text: string; root: string | null; mentions: string[]; edited?: number; deleted?: boolean; forward?: Forwarded };
 export type Status = { emoji: string; emojiUrl?: string; text: string; expiresAt?: number; at: number };
 export type Person = { name: string; picture?: string; bot: boolean; status?: Status };
 export type ThreadSummary = { root: Msg; replies: number; lastAt: number; lastBy: string; people: string[] };
@@ -16,6 +20,8 @@ export type ThreadSummary = { root: Msg; replies: number; lastAt: number; lastBy
 const KEEP_PER_CHANNEL = 600;
 const tag = (ev: Event, k: string) => ev.tags.find((t) => t[0] === k)?.[1];
 const HEX64 = /^[0-9a-f]{64}$/;
+
+const forwarded = (s: ForwardSnapshot): Forwarded => ({ id: s.id, ch: s.channelId, author: s.authorId, name: s.authorName, at: s.createdAt, text: s.content, ...(s.workflow ? { workflow: true } : {}) });
 
 export function rootOf(ev: Event): string | null {
   const es = ev.tags.filter((t) => t[0] === "e" && HEX64.test(t[1] ?? ""));
@@ -45,7 +51,32 @@ export class BuzzStore {
 
   /** Read in Buzz or in Jeff: the channel's mark, its thread's mark (which covers the root too) or the message's own. */
   isRead(m: Msg): boolean {
+    // A channel mark covers its top-level messages, a thread mark the thread (root included).
+    const mark = this.unreadMarks["thread:" + (m.root ?? m.id)] ?? (m.root ? undefined : this.unreadMarks[m.ch]);
+    if (mark !== undefined && m.at >= mark) return false;
     return m.at <= Math.max(this.read[m.ch] ?? 0, this.read["thread:" + (m.root ?? m.id)] ?? 0, this.read["msg:" + m.id] ?? 0);
+  }
+
+  /** Alex's "Als ungelesen markieren" (Buzz keeps message and thread marks on the device, never in the read state):
+   *  a channel id or "thread:<root>" → the time from which its messages count as unread again, until he reads
+   *  the place once more. Kept by Jeff only. */
+  unreadMarks: Record<string, number> = {};
+  private quotes?: Map<string, string>;
+  /** Relay-signed pin lists (kind 30623), per channel, newest pin first; and the list's time (newest wins). */
+  pins = new Map<string, string[]>();
+  private pinsAt = new Map<string, number>();
+
+  /** A pin list, if the relay (`self`) signed it and it is newer than the one held. Returns the channel it changed. */
+  pinList(ev: Event, self: string | undefined): string | null {
+    const got = pinnedIds(ev, self);
+    if (!got || (this.pinsAt.get(got.channel) ?? -1) > ev.created_at) return null;
+    this.pins.set(got.channel, got.ids);
+    this.pinsAt.set(got.channel, ev.created_at);
+    return got.channel;
+  }
+
+  pinned(m: Msg): boolean {
+    return this.pins.get(m.ch)?.includes(m.id) ?? false;
   }
 
   /** Someone else's messages in a channel that are not read yet. */
@@ -113,6 +144,9 @@ export class BuzzStore {
     const ch = tag(ev, "h");
     if (!ch || this.byId.has(ev.id)) return null;
     const m: Msg = { id: ev.id, ch, pubkey: ev.pubkey, at: ev.created_at, text: ev.content, root: rootOf(ev), mentions: ev.tags.filter((t) => t[0] === "p").map((t) => t[1]) };
+    // A forward shows its note as the text and the original as a card (the quote in the content is for other clients).
+    const fwd = readForward(ev);
+    if (fwd) (m.text = fwd.note), (m.forward = forwarded(fwd.snapshot)), (this.quotes ??= new Map()).set(m.id, forwardQuote(fwd.snapshot));
     this.byId.set(m.id, m);
     const list = this.msgs.get(ch) ?? [];
     // Insert in order (live events are almost always the newest; bulk loads arrive newest first).
@@ -163,7 +197,9 @@ export class BuzzStore {
     if (!m) return none;
     if (ev.kind === 9005 && !m.deleted) return (m.deleted = true), { changed: m, reactionTarget: null };
     if (ev.kind === 40003 && m.pubkey === ev.pubkey && (m.edited ?? 0) <= ev.created_at) {
-      m.text = ev.content;
+      const q = this.quotes?.get(m.id);
+      // An edited forward keeps its card: only the note changes.
+      m.text = q && ev.content.endsWith(q) ? ev.content.slice(0, -q.length).replace(/\n\n$/, "") : ev.content;
       m.edited = ev.created_at;
       return { changed: m, reactionTarget: null };
     }

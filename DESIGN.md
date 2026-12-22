@@ -727,6 +727,12 @@ switch to Buzz Desktop. Jeff's colours and tokens, never Buzz's lime.
   marks where unread began when the channel was opened and stays for the visit. Away from the end a glass capsule
   (28px, arrow 16, 12px label) sits at the list's bottom: "Zum Neuesten" or "N neue Nachrichten"; it enters from 2px
   lower, 0.97 and 2px blur.
+- **Message actions as in Buzz** (MessageActionBar): the ⋯ menu (also on right-click) in groups with a line between
+  them: Als ungelesen markieren, Erinnern … (Buzz's five times, the time quietly at the end) | Weiterleiten …, Text
+  kopieren, Link kopieren | Bearbeiten, Löschen | Thread folgen, An den Kanal anheften. A pinned message carries a
+  12px pin after its time; the header's pin button (only when something is pinned) opens the list as a popover. A
+  forwarded copy is a quiet card in the bubble under the note; the forward dialog (460px, radius 24) names its
+  target on the send button and says who will be able to read the copy.
 - **A thread opens as a sheet over the composer** (Buzz ComposerSheet: 8px around the composer, radius 33, head
   64px, at least 8rem free above, a scrim over the channel); its head has "In die Seitenspalte" which moves it to a pane on the right (360–540px), and back.
   The choice is remembered. A session started from the thread takes the pane.

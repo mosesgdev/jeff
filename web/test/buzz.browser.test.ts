@@ -209,3 +209,100 @@ test("history as in Buzz: 'Neu' where unread began, older pages on scrolling up 
   await p.waitForFunction(() => document.querySelector(".bz-jump")?.getAttribute("data-visible") === "false");
   await p.close();
 });
+
+const posted = (p: Page, end: string) => p.evaluate((e) => ((window as any).__posts as { path: string; body: any }[]).filter((x) => x.path.endsWith(e)).map((x) => x.body), end);
+const menuOf = async (p: Page, mid: string) => {
+  await p.waitForFunction(() => !document.querySelector(".rd-ctxm")); // a closing menu fades for 100 ms
+  const row = p.locator(`.bz-msg[data-mid="${mid}"]`);
+  await row.locator(".bz-bubble").hover();
+  await row.getByRole("button", { name: "Mehr" }).click();
+  await p.waitForSelector(".rd-ctxm");
+  return p.locator(".rd-ctxm");
+};
+const midOf = (p: Page, text: string) => p.locator(".bz-msg", { hasText: text }).first().getAttribute("data-mid");
+
+test("the ⋯ menu in Buzz's groups: read state and reminders, sharing, editing, the rest; a line between groups", async () => {
+  const p = await open("acts");
+  await p.waitForSelector(".bz-msg");
+  const id = (await midOf(p, "Kannst du kurz auf den Entwurf"))!;
+  const menu = await menuOf(p, id);
+  assert.deepEqual(await menu.locator(".rd-mi").allInnerTexts(), ["Als ungelesen markieren", "Erinnern …", "Weiterleiten …", "Text kopieren", "Link kopieren", "Thread folgen", "An den Kanal anheften"]);
+  assert.equal(await menu.locator(".rd-sep").count(), 2, "someone else's message: no edit group, so two lines");
+  // Reminder times as in Buzz, each with its time quietly at the end.
+  await menu.getByRole("menuitem", { name: "Erinnern …" }).click();
+  await p.waitForFunction(() => document.querySelector(".rd-ctxm .rd-lbl")?.textContent === "Erinnern");
+  assert.deepEqual(await p.locator(".rd-ctxm .rd-mi > span").allInnerTexts(), ["In 30 Minuten", "In 1 Stunde", "In 3 Stunden", "Morgen um 9:00", "Nächsten Montag um 9:00"]);
+  await p.keyboard.press("Escape");
+  // Mark unread: one request for that message, nothing else.
+  await (await menuOf(p, id)).getByRole("menuitem", { name: "Als ungelesen markieren" }).click();
+  await p.waitForFunction(() => (window as any).__posts.some((x: any) => x.path.endsWith("/unread")));
+  assert.deepEqual(await posted(p, "/unread"), [{ id }]);
+  // Alex's own message: edit and delete, no "mark unread".
+  const mine = (await midOf(p, "Den Export schaue ich"))!;
+  const own = await menuOf(p, mine);
+  const texts = await own.locator(".rd-mi").allInnerTexts();
+  assert.ok(texts.includes("Bearbeiten") && texts.includes("Löschen") && !texts.includes("Als ungelesen markieren"), texts.join(" / "));
+  await p.close();
+});
+
+test("pins: the mark after the time, the header button opens the list, a pin and an unpin are one request each", async () => {
+  const p = await open("acts");
+  await p.waitForSelector(".bz-msg");
+  const kira = (await midOf(p, "Wochenstand"))!;
+  assert.equal(await p.locator(`.bz-msg[data-mid="${kira}"] .bz-pinm`).count(), 1, "pinned message is marked");
+  await p.getByRole("button", { name: "Angeheftete Nachrichten", exact: true }).click();
+  await p.waitForSelector(".bz-pin");
+  assert.equal(await p.locator(".bz-pin").count(), 1);
+  await p.locator(".bz-pin").getByRole("button", { name: "Vom Kanal lösen" }).click();
+  await p.waitForFunction(() => (window as any).__posts.some((x: any) => x.path.endsWith("/pin")));
+  assert.deepEqual(await posted(p, "/pin"), [{ id: kira, on: false }]);
+  await p.keyboard.press("Escape");
+  const other = (await midOf(p, "Kannst du kurz auf den Entwurf"))!;
+  await (await menuOf(p, other)).getByRole("menuitem", { name: "An den Kanal anheften" }).click();
+  await p.waitForFunction(() => (window as any).__posts.filter((x: any) => x.path.endsWith("/pin")).length === 2);
+  assert.deepEqual((await posted(p, "/pin"))[1], { id: other, on: true });
+  await p.close();
+});
+
+test("a community without pins shows no pin item and no pin button", async () => {
+  const p = await open("nopins");
+  await p.waitForSelector(".bz-msg");
+  const id = (await midOf(p, "Kannst du kurz auf den Entwurf"))!;
+  const texts = await (await menuOf(p, id)).locator(".rd-mi").allInnerTexts();
+  assert.ok(!texts.some((t) => t.includes("anheften")));
+  assert.equal(await p.getByRole("button", { name: "Angeheftete Nachrichten", exact: true }).count(), 0);
+  await p.close();
+});
+
+test("forward: pick one conversation, add a note, see the copy, the button names the target; one request", async () => {
+  const p = await open("acts");
+  await p.waitForSelector(".bz-msg");
+  const id = (await midOf(p, "Kannst du kurz auf den Entwurf"))!;
+  await (await menuOf(p, id)).getByRole("menuitem", { name: "Weiterleiten …" }).click();
+  const dlg = p.getByRole("dialog", { name: "Nachricht weiterleiten" });
+  await dlg.waitFor();
+  assert.equal(await dlg.getByRole("button", { name: "Weiterleiten", exact: true }).isDisabled(), true, "no target yet");
+  await dlg.getByLabel("Ziel suchen").fill("kunden-n");
+  await dlg.getByRole("button", { name: "kunden-nord" }).click();
+  await dlg.getByLabel("Notiz (optional)").fill("Zur Info");
+  assert.match(await dlg.locator(".bz-fwd").innerText(), /Mara[\s\S]*#allgemein[\s\S]*kannst du kurz/i);
+  assert.match(await dlg.innerText(), /Alle in #kunden-nord können diese Nachricht lesen/);
+  await dlg.getByRole("button", { name: "Weiterleiten an #kunden-nord" }).click();
+  await p.waitForFunction(() => !document.querySelector(".bz-dlg"));
+  assert.deepEqual(await posted(p, "/forward"), [{ id, target: "ch-kunden-nord", note: "Zur Info" }]);
+  await p.close();
+});
+
+test("a forwarded copy shows as Buzz's card: label, original author, place, text; 'Original öffnen' goes there", async () => {
+  const p = await open("acts");
+  await p.waitForSelector(".bz-fwd");
+  const card = p.locator(".bz-msg .bz-fwd").first();
+  const t = await card.innerText();
+  assert.match(t, /Weitergeleitet/);
+  assert.match(t, /Mara/);
+  assert.match(t, /#kunden-nord/);
+  assert.match(t, /auch die Filter mitnimmt/);
+  await card.getByRole("button", { name: "Original öffnen" }).click();
+  await p.waitForFunction(() => document.querySelector(".bz-title")?.textContent === "#kunden-nord");
+  await p.close();
+});
