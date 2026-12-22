@@ -164,14 +164,28 @@ struct HomeGroupView: View {
   let open: (String) -> Void
   let more: () -> Void
   static let max = 5
+  private var dot: some View {
+    Circle().fill(color).frame(width: 8, height: 8).alignmentGuide(.firstTextBaseline) { $0.height / 2 + 6 }.accessibilityHidden(true)
+  }
   var body: some View {
     let rows = all ? group.rows : Array(group.rows.prefix(Self.max))
     let rest = group.rows.count - rows.count
     VStack(alignment: .leading, spacing: 8) {
-      HStack(alignment: .firstTextBaseline, spacing: 8) {
-        Circle().fill(color).frame(width: 8, height: 8).alignmentGuide(.firstTextBaseline) { $0.height / 2 + 6 }.accessibilityHidden(true)
-        Text(group.name).font(T.section).foregroundStyle(T.ink).lineLimit(1)
-        CountLine(parts: group.parts).font(T.meta).monospacedDigit()
+      // Name and count on one line; when they don't fit (large type), the count goes under the name, never cut.
+      ViewThatFits(in: .horizontal) {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+          dot
+          Text(group.name).font(T.section).foregroundStyle(T.ink).lineLimit(1)
+          CountLine(parts: group.parts).font(T.meta).monospacedDigit()
+        }
+        .fixedSize(horizontal: true, vertical: false)
+        VStack(alignment: .leading, spacing: 2) {
+          HStack(alignment: .firstTextBaseline, spacing: 8) {
+            dot
+            Text(group.name).font(T.section).foregroundStyle(T.ink).lineLimit(2)
+          }
+          CountLine(parts: group.parts).font(T.meta).monospacedDigit().padding(.leading, 16)
+        }
       }
       .padding(.leading, T.inset)
       .accessibilityElement(children: .combine).accessibilityAddTraits(.isHeader)
