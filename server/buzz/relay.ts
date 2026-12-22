@@ -143,13 +143,19 @@ export class Relay {
 
   /** Sends an event that is already signed (by the same key as this connection). */
   async publishSigned(ev: Event): Promise<Event> {
+    return (await this.publishAnswered(ev)).ev;
+  }
+
+  /** Signs and sends; with the relay's OK message (a DM open answers with the DM's id there). */
+  async publishAnswered(t: EventTemplate | Event): Promise<{ ev: Event; message: string }> {
+    const ev = "sig" in t ? t : this.sign(t);
     await this.connect();
-    await new Promise<string>((resolve, reject) => {
+    const message = await new Promise<string>((resolve, reject) => {
       const timer = setTimeout(() => (this.oks.delete(ev.id), reject(new Error("Buzz relay did not answer"))), 15_000);
       this.oks.set(ev.id, (ok, msg) => (clearTimeout(timer), ok ? resolve(msg) : reject(new Error(msg || "rejected by relay"))));
       this.ws!.send(JSON.stringify(["EVENT", ev]));
     });
-    return ev;
+    return { ev, message };
   }
 }
 

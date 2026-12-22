@@ -306,12 +306,17 @@ right column starts with **Projektkontext**: Ziel, Stand and Regeln from its con
 template one line says that Ziel and Regeln are missing. Under it **Gemerkt** (facts with `project: <folder>`), then the
 usual cards. No "Koordinator" offer until it exists.
 
-**Ohne rechte Spalte (Alex, 22 Dec).** Below 1101px, or with the navbar's switch off, the Bereich's and the project's
-right column is not shown. Its cards then stand at the end of the middle as quiet folds in the style of "N weitere
-Projekte ohne offene Arbeit" ("Projektkontext", "Zuletzt fertig (16)", "Gemerkt (2)", …), each opening the same rows; the
-switch looks on only while the column is visible. In both: a card's count ends on the edge of the times below it, every
-section head stands 8px above its first row, a row's time is a column of its own (min 7ch, right-aligned) so "+N"
-before it holds its place.
+**Rechte Spalte wie die Projekt-Sidebar von Claude Desktop (Alex, 22 Dec; replaces the folds in the middle).**
+Projektkontext, Eingang, Notizen, Gemerkt, Zuletzt fertig, Meetings and Dokumente live only in the right column of the
+Bereich and the project view, never in the middle. From 1101px it stands beside the middle and the navbar's switch
+turns it on and off (`jeff.side.off`); off is off. Up to 1100px it starts closed and the same switch opens it as a
+sheet from the right over the content (`.rd-side-sheet`, the same floating card, a little more lift; the middle keeps
+its width): the switch, Esc or a click beside it close it, focus goes into the sheet and Esc gives it back to the
+switch, it slides in 16px over 180ms (none with reduced motion), and opening it is not remembered. A note or the
+project page opens in it as in the column. The switch looks on exactly while the column is visible. In a project the
+first card is Projektkontext, open. A click leaves no frame; the keyboard shows the ring of §6. In both: a card's count
+ends on the edge of the times below it, every section head stands 8px above its first row, a row's time is a column of
+its own (min 7ch, right-aligned) so "+N" before it holds its place. No tabs "Sessions/Kontext" until the coordinator.
 
 **Projekt automatisch (Alex, 22 Dec).** The composer's project pill reads "Automatisch" with the spark icon; its menu
 puts "Automatisch · nach der ersten Nachricht" above a separator and the projects. From the moment Alex sends,
@@ -778,6 +783,10 @@ switch to Buzz Desktop. Jeff's colours and tokens, never Buzz's lime.
 - **Buzz composer formatting**: the composer has two rows (field on top, toolbar below, as Buzz). „Aa“ after the + shows
   nine quiet icon tools behind a hairline (Fett ⌘B, Kursiv ⌘I, Durchgestrichen ⌘⇧X, Code ⌘E, Codeblock ⌘⌥C, Link ⌘⇧U,
   Liste ⌘⇧8, Nummeriert ⌘⇧7, Zitat ⌘⇧9); the choice is remembered. The tools write Markdown, the field stays plain text.
+- **Channels and DMs as in Buzz**: a round + (36px, like the search field) beside the search opens „Neuer Kanal …“,
+  „Neue Nachricht …“, „Kanäle durchsuchen …“. The channel header's ••• holds Kanaldetails, Kanal archivieren …, Kanal
+  verlassen …; leaving and archiving always ask in a dialog with Buzz's words. Dialogs reuse the forward dialog (radius
+  24, 460px, fields on --field). An archived or not-joined channel shows a 48px bar in the composer's place.
 - **Canvas as in Buzz**: a document icon in the channel header, only when the channel has a saved Canvas. It opens
   in the side pane (the thread's place): title „Canvas in #name“, the Markdown at reading size (h1 20, h2 16, tables
   with hairlines, quotes with a 2px bar), a quiet line „Zuletzt gespeichert von …“. Reading only; a thread takes the

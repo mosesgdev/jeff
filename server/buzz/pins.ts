@@ -35,12 +35,14 @@ export function pinnedIds(event: Pick<Event, "kind" | "pubkey" | "tags">, relayA
 
 /** The relay's NIP-11 document, read once per connection: its own key (`self`, signs the pin lists) and whether
  *  it lists NIP-CL (channel lists, where pins live). A read, never a write. */
-export async function relayInfo(url: string): Promise<{ self?: string; pins: boolean; search?: { sort: boolean; from: boolean } }> {
+export async function relayInfo(url: string): Promise<{ self?: string; pins: boolean; groups: boolean; search?: { sort: boolean; from: boolean } }> {
   const r = await fetch(url.replace(/^ws/, "http"), { headers: { Accept: "application/nostr+json" }, signal: AbortSignal.timeout(10_000) });
   const j = (await r.json()) as { self?: unknown; supported_extensions?: unknown; supported_nips?: unknown };
   const self = typeof j.self === "string" && HEX_ID.test(j.self) ? j.self : undefined;
   const ext = Array.isArray(j.supported_extensions) ? j.supported_extensions : [];
   // NIP-50 search, with Buzz's newest-first sort and people/agents author filter when listed.
   const search = Array.isArray(j.supported_nips) && j.supported_nips.includes(50) ? { sort: ext.includes("buzz-search-sort"), from: ext.includes("buzz-search-from") } : undefined;
-  return { self, pins: !!self && ext.includes("nip-cl"), search };
+  // NIP-29 listed: channels can be created (Buzz native.ts:548 gates kind 9007 on it).
+  const groups = Array.isArray(j.supported_nips) && j.supported_nips.includes(29);
+  return { self, pins: !!self && ext.includes("nip-cl"), groups, search };
 }

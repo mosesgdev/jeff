@@ -92,6 +92,16 @@ for (const dark of [false, true]) {
   await shot(`kanal-verlinken-${t}`, { w: 1440, dark, act: async (p) => (await p.getByRole("textbox", { name: /Nachricht an/ }).pressSequentially("Siehe #kun"), void (await p.getByRole("menu", { name: "Kanal verlinken" }).waitFor())) });
   await shot(`emoji-${t}`, { w: 1440, dark, act: async (p) => (await p.getByRole("textbox", { name: /Nachricht an/ }).pressSequentially("Super :ta"), void (await p.getByRole("menu", { name: "Emoji" }).waitFor())) });
   await shot(`kanal-chip-${t}`, { w: 1440, dark, state: "acts", act: async (p) => void (await p.locator(".bz-chref").first().scrollIntoViewIfNeeded()) });
+  const neu = async (p: Page, item: string) => (await p.getByRole("button", { name: "Neu", exact: true }).click(), await p.getByRole("menuitem", { name: item }).click(), void (await p.getByRole("dialog").waitFor()));
+  const kanalmenu = async (p: Page, item?: string) => (await p.getByRole("button", { name: "Kanalaktionen" }).click(), item ? (await p.getByRole("menuitem", { name: item }).click(), void (await p.getByRole("dialog").waitFor())) : void (await p.waitForTimeout(200)));
+  for (const w of [1440, 1100]) await shot(`neu-menu-${t}-${w}`, { w, dark, act: async (p) => void (await p.getByRole("button", { name: "Neu", exact: true }).click()) });
+  for (const w of [1440, 1100]) await shot(`neuer-kanal-${t}-${w}`, { w, dark, act: async (p) => (await neu(p, "Neuer Kanal …"), await p.getByLabel("Name").fill("projekt-süd"), void (await p.getByLabel("Beschreibung").fill("Alles zum Projekt Süd"))) });
+  for (const w of [1440, 1100]) await shot(`kanaele-durchsuchen-${t}-${w}`, { w, dark, act: (p) => neu(p, "Kanäle durchsuchen …") });
+  for (const w of [1440, 1100]) await shot(`neue-nachricht-${t}-${w}`, { w, dark, act: async (p) => (await neu(p, "Neue Nachricht …"), await p.getByLabel("Person suchen").fill("Jo"), await p.getByRole("option", { name: /Jonas/ }).click(), void (await p.getByRole("dialog").getByLabel("Nachricht").fill("Hallo Jonas, kurz zum Angebot:"))) });
+  for (const w of [1440, 1100]) await shot(`kanalaktionen-${t}-${w}`, { w, dark, act: (p) => kanalmenu(p) });
+  for (const w of [1440, 1100]) await shot(`kanaldetails-${t}-${w}`, { w, dark, act: (p) => kanalmenu(p, "Kanaldetails") });
+  for (const w of [1440, 1100]) await shot(`archivieren-${t}-${w}`, { w, dark, act: (p) => kanalmenu(p, "Kanal archivieren …") });
+  for (const w of [1440, 1100]) await shot(`beitreten-${t}-${w}`, { w, dark, ch: "einkauf" });
   for (const w of [1440, 1100]) await shot(`formatieren-${t}-${w}`, { w, dark, act: async (p) => { await p.getByRole("button", { name: "Formatierung" }).click(); await p.locator(".bz-read > .mo-comp textarea").fill("Bitte bis **Freitag** prüfen:\n- Angebot\n- Plan"); } });
   for (const w of [1440, 1100]) await shot(`canvas-${t}-${w}`, { w, dark, act: async (p) => (await p.getByRole("button", { name: "Canvas ansehen" }).click(), void (await p.locator(".bz-cnv h1").waitFor())) });
   for (const w of [1440, 1100]) await shot(`kanalkopf-${t}-${w}`, { w, dark, act: async (p) => (await p.locator(".bz-mem").click(), void (await p.locator(".bz-mems").waitFor())) });

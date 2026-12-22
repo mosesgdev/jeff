@@ -23,6 +23,8 @@ import { BuzzFace } from "./BuzzFace.tsx";
 import { BuzzSidebar } from "./BuzzSidebar.tsx";
 import { MemberFaces } from "./BuzzMembers.tsx";
 import { CanvasPane, useHasCanvas } from "./BuzzCanvas.tsx";
+import { ChannelBar, ChannelMenu, NewButton, NewMessageDialog } from "./BuzzChannelActs.tsx";
+import type { BuzzDirPerson } from "../../lib/buzz.ts";
 import { applyFormat, FORMATS, formatKey, pastedTable, type BuzzFormat } from "../../lib/buzzFormat.ts";
 import { AskJeff, putDraft, type AskTarget } from "./BuzzJeff.tsx";
 import { CommsToast, Quiet, ago, byDay, dayLabel, hhmm, useSend, type SendSpec, type Sending } from "./shared.tsx";
@@ -100,6 +102,8 @@ export function BuzzPage({ focus, agent, session }: { focus: BuzzFocus | null; a
   const [thread, setThread] = useState<string | null>(null);
   // The channel's Canvas in the side pane (Buzz canvas-panel.tsx); a thread takes the pane back.
   const [canvas, setCanvas] = useState(false);
+  // A new message to someone picked in the search (no DM with them yet).
+  const [newTo, setNewTo] = useState<{ c: string; to: BuzzDirPerson[] } | null>(null);
   const [threadIn, setThreadInState] = useState<"sheet" | "side">(() => (readJson<string>(THREAD_KEY, "sheet") === "side" ? "side" : "sheet"));
   const setThreadIn = (v: "sheet" | "side") => (setThreadInState(v), localStorage.setItem(THREAD_KEY, JSON.stringify(v)));
   const [jump, setJump] = useState<string | null>(null);
@@ -182,6 +186,17 @@ export function BuzzPage({ focus, agent, session }: { focus: BuzzFocus | null; a
   // Channels the composer's "#" offers and channel links open (Buzz: joined ones, not DMs).
   const chanList = chans;
   const chanRefs = { name: (id: string) => chans.find((x) => x.id === id && !x.dm)?.name, open: (id: string) => { const x = chans.find((y) => y.id === id); if (x) pick(x); } };
+  // A channel or DM just created, joined or opened: the list reloads, the view goes there.
+  const openId = (c: string, id: string) => (load(), setSel({ c, ch: id }), setThread(null), setJump(null), setCanvas(false));
+  // A person from the search (Buzz message-person.ts): their one-to-one DM, or a new message to them.
+  const onPerson = (c: string, p: BuzzDirPerson) => {
+    const me = meOf.get(c);
+    const dm = chans.filter((x) => x.c === c && x.dm && x.member && !x.archived && x.members?.length === 2 && x.members.includes(p.pubkey) && (!me || x.members.includes(me))).sort((a, b) => b.lastAt - a.lastAt)[0];
+    if (dm) pick(dm);
+    else if (author(c)) setNewTo({ c, to: [p] });
+    else setNote("Neue Nachrichten gehen nur mit deinem eigenen Buzz-Schlüssel.");
+  };
+  const newC = open?.c ?? status.communities[0]?.id ?? null;
   const pick = (c: Ch) => {
     setSel({ c: c.c, ch: c.id });
     setThread(null);
@@ -205,7 +220,7 @@ export function BuzzPage({ focus, agent, session }: { focus: BuzzFocus | null; a
      <ChansCtx.Provider value={chanList}>
      <BuzzChannels.Provider value={chanRefs}>
     <div className={cx("mo-page bz", side && "with-side")}>
-      <BuzzSidebar chans={chans} communities={status.communities.map((x) => ({ id: x.id, label: x.label }))} open={open} onOpen={pick} onGo={go} setNote={setNote} />
+      <BuzzSidebar chans={chans} communities={status.communities.map((x) => ({ id: x.id, label: x.label }))} open={open} onOpen={pick} onGo={go} onPerson={onPerson} setNote={setNote} tools={newC && author(newC) ? <NewButton c={newC} groups={!!status.communities.find((x) => x.id === newC)?.groups} chans={chans} me={meOf.get(newC) ?? null} onOpen={openId} setNote={setNote} /> : undefined} />
       <section className="bz-read">
         {offline.length > 0 && (
           <p className="bz-offline" role="status">
@@ -215,7 +230,7 @@ export function BuzzPage({ focus, agent, session }: { focus: BuzzFocus | null; a
         {!open ? (
           <Quiet>Hier gibt es noch keinen Kanal.</Quiet>
         ) : (
-          <ChannelView key={keyOf(open)} ch={open} comm={multi ? comm(open.c) : null} jump={thread ? null : jump} thread={thread} onThread={(root) => (setThread(root), setJump(null))} canvas={canvas && !thread} onCanvas={() => (setCanvas(!(canvas && !thread)), setThread(null))} send={send} sending={sending} agent={agent} author={author(open.c)} setNote={setNote} />
+          <ChannelView key={keyOf(open)} ch={open} comm={multi ? comm(open.c) : null} jump={thread ? null : jump} thread={thread} onThread={(root) => (setThread(root), setJump(null))} canvas={canvas && !thread} onCanvas={() => (setCanvas(!(canvas && !thread)), setThread(null))} onLeft={() => (setSelState(null), setThread(null), setCanvas(false), load())} send={send} sending={sending} agent={agent} author={author(open.c)} setNote={setNote} />
         )}
         {threadIn === "sheet" && !sess && threadView && (
           <>
@@ -230,6 +245,7 @@ export function BuzzPage({ focus, agent, session }: { focus: BuzzFocus | null; a
           {sess ? session(sess, () => setSess(null)) : thread && threadIn === "side" ? threadView : canvas && open && <CanvasPane key={keyOf(open)} c={open.c} ch={open.id} title={"#" + open.name} onClose={() => setCanvas(false)} />}
         </aside>
       )}
+      {newTo && <NewMessageDialog c={newTo.c} chans={chans} me={meOf.get(newTo.c) ?? null} to={newTo.to} onClose={() => setNewTo(null)} onOpen={(id) => openId(newTo.c, id)} />}
       {fwd && <ForwardDialog c={fwd.c} m={fwd.m} chans={chans} people={peopleNow(fwd.c)} me={meOf.get(fwd.c) ?? null} onClose={() => setFwd(null)} setNote={setNote} />}
     </div>
      </BuzzChannels.Provider>
@@ -337,7 +353,7 @@ function useReadMark(c: string, o: { channel?: string; root?: string }, msgs: Bu
 
 type ViewProps = { ch: Ch; jump: string | null; send: (s: SendSpec) => void; sending: Sending[]; agent: string; author: string | null; setNote: (t: string) => void };
 
-function ChannelView({ ch, comm, jump, thread, onThread, canvas, onCanvas, send, sending, agent, author, setNote }: ViewProps & { comm: string | null; thread: string | null; onThread: (root: string) => void; canvas: boolean; onCanvas: () => void }) {
+function ChannelView({ ch, comm, jump, thread, onThread, canvas, onCanvas, onLeft, send, sending, agent, author, setNote }: ViewProps & { comm: string | null; thread: string | null; onThread: (root: string) => void; canvas: boolean; onCanvas: () => void; onLeft: () => void }) {
   const hasCanvas = useHasCanvas(ch.c, ch.id, ch.dm);
   const { msgs, error, newFrom, older, loadOlder, pins } = useMsgs("channel", ch.c, ch.id, ch.id);
   const acts = useContext(ActsCtx);
@@ -370,6 +386,7 @@ function ChannelView({ ch, comm, jump, thread, onThread, canvas, onCanvas, send,
             {pinsOpen && <PinsPop c={ch.c} ch={ch.id} dm={ch.dm} people={people} me={meOf.get(ch.c) ?? null} onGo={(m) => (setPinsOpen(false), acts?.go(ch.c, m))} onClose={() => setPinsOpen(false)} setNote={setNote} />}
           </span>
         )}
+        {author && <ChannelMenu ch={ch} onLeft={onLeft} setNote={setNote} />}
         <Button size="sm" icon="spark" onClick={() => onAsk(null)} disabled={!msgs}>
           {agent} fragen
         </Button>
@@ -390,7 +407,8 @@ function ChannelView({ ch, comm, jump, thread, onThread, canvas, onCanvas, send,
           onClose={() => setAsk(null)}
         />
       )}
-      <BuzzComposer c={ch.c} ch={ch.id} root={null} author={author} placeholder={`Nachricht an ${title}, als ${author}`} send={send} place={place} />
+      {/* Buzz: an archived channel is read only; an open one Alex is not in offers "Beitreten" instead. */}
+      {ch.archived || (!ch.member && !ch.dm) ? <ChannelBar ch={ch} setNote={setNote} /> : <BuzzComposer c={ch.c} ch={ch.id} root={null} author={author} placeholder={`Nachricht an ${title}, als ${author}`} send={send} place={place} />}
     </>
   );
 }

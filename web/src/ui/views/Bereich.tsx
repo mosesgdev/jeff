@@ -132,7 +132,7 @@ const meetingOrder = (a: MeetingRow, b: MeetingRow) => (a.upcoming === b.upcomin
 
 /** `open` = the session shown in the thread pane beside the list, `openMeeting` the meeting: the list is then a
  *  narrow column. `project` narrows the whole Bereich (this list and the side column) to one project. */
-export function Bereich({ area, areas, sessions, agent, fromEingang, onSession, onBuzz, open, openMeeting, project, onProject, onMeeting, foot }: { /** The context column's cards as folds, when the column is not shown (Side.tsx `inline`). */ foot?: ReactNode; area: AreaLook; areas: AreaLook[]; sessions: Session[]; agent: string; fromEingang: Set<string>; onSession: (id: string) => void; onBuzz?: (s: Session) => void; open?: string | null; openMeeting?: string | null; project?: string | null; onProject?: (id: string | null) => void; onMeeting?: (id: string) => void }) {
+export function Bereich({ area, areas, sessions, agent, fromEingang, onSession, onBuzz, open, openMeeting, project, onProject, onMeeting }: { area: AreaLook; areas: AreaLook[]; sessions: Session[]; agent: string; fromEingang: Set<string>; onSession: (id: string) => void; onBuzz?: (s: Session) => void; open?: string | null; openMeeting?: string | null; project?: string | null; onProject?: (id: string | null) => void; onMeeting?: (id: string) => void }) {
   const narrow = !!open || !!openMeeting;
   const overview = area.id === "";
   const [doneOpen, setDoneOpen] = useState(false);
@@ -352,7 +352,6 @@ export function Bereich({ area, areas, sessions, agent, fromEingang, onSession, 
               </form>
             )}
           />
-          {foot}
         </div>
       ) : (
       <div ref={setWideEl} className={"rd-bscroll" + (overview && !narrow ? " jh-scroll" : "")}>
@@ -442,7 +441,6 @@ export function Bereich({ area, areas, sessions, agent, fromEingang, onSession, 
           )}
         </>
       )}
-      {filter && foot}
       </div>
       )}
       {ctx.node}

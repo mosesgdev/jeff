@@ -9,7 +9,7 @@ import type { Event } from "nostr-tools/pure";
 import { forwardQuote, readForward, type ForwardSnapshot } from "./forward.ts";
 import { pinnedIds } from "./pins.ts";
 
-export type Channel = { id: string; name: string; dm: boolean; priv: boolean; members: string[]; /** the topic (NIP-29 "about") */ about?: string };
+export type Channel = { id: string; name: string; dm: boolean; priv: boolean; members: string[]; /** the topic (NIP-29 "about") */ about?: string; /** read only, off the sidebar (Buzz 39000 ["archived","true"]) */ archived?: boolean; /** owners and admins (39001) */ roles?: Record<string, "owner" | "admin" | "member"> };
 /** A forwarded copy (Buzz "buzz:forward"): who wrote the original, where and when, and its text. */
 export type Forwarded = { id: string; ch: string; author: string; name: string; at: number; text: string; workflow?: boolean };
 /** An attachment's imeta tag (NIP-92): its address and what the sender said about it (size in pixels, type, bytes). */
@@ -111,7 +111,27 @@ export class BuzzStore {
     if (!id) return;
     const old = this.channels.get(id);
     const about = tag(ev, "about")?.trim();
-    this.channels.set(id, { id, name: tag(ev, "name") ?? "", dm: ev.tags.some((t) => t[0] === "hidden"), priv: ev.tags.some((t) => t[0] === "private"), members: old?.members ?? [], ...(about ? { about } : {}) });
+    const archived = tag(ev, "archived") === "true";
+    this.channels.set(id, { id, name: tag(ev, "name") ?? "", dm: ev.tags.some((t) => t[0] === "hidden" || (t[0] === "t" && t[1] === "dm")), priv: ev.tags.some((t) => t[0] === "private"), members: old?.members ?? [], ...(about ? { about } : {}), ...(archived ? { archived } : {}), ...(old?.roles ? { roles: old.roles } : {}) });
+  }
+
+  /** Owners and admins (NIP-29 39001, relay-signed). */
+  channelRoles(ev: Event) {
+    const c = this.channels.get(tag(ev, "d") ?? "");
+    if (!c) return;
+    c.roles = {};
+    for (const t of ev.tags) if (t[0] === "p" && t[1]) c.roles[t[1]] = t[2] === "owner" || t[2] === "admin" ? t[2] : "member";
+  }
+
+  /** A channel as a confirmed command left it (channels.ts channelState). */
+  channelState(st: { id: string; name: string; about: string; dm: boolean; priv: boolean; archived: boolean; members: string[]; roles: Record<string, "owner" | "admin" | "member"> }) {
+    this.channels.set(st.id, { id: st.id, name: st.name, dm: st.dm, priv: st.priv, members: st.members, roles: st.roles, ...(st.about.trim() ? { about: st.about.trim() } : {}), ...(st.archived ? { archived: true } : {}) });
+  }
+
+  /** Alex left: the channel stays known (it may be open to rejoin), without him. */
+  leave(id: string, me: string) {
+    const c = this.channels.get(id);
+    if (c) c.members = c.members.filter((p) => p !== me);
   }
 
   channelMembers(ev: Event) {

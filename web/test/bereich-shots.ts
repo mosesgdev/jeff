@@ -24,13 +24,12 @@ for (const v of variants)
       await page.waitForTimeout(900);
       const file = `${OUT}/${v}-${dark ? "dark" : "light"}-${width}.png`;
       await page.screenshot({ path: file });
-      // Without the column (1100px): the same cards as folds at the end of the middle, opened.
-      const folds = page.locator(".bd-folds > .bd-more");
-      if (await folds.count()) {
-        for (let i = 0; i < (await folds.count()); i++) await folds.nth(i).click();
-        await page.locator(".bd-folds").evaluate((e) => e.scrollIntoView({ block: "start" }));
-        await page.waitForTimeout(200);
-        await page.screenshot({ path: file.replace(".png", "-folds.png") });
+      // Up to 1100px the column is closed; the navbar's switch opens it as a sheet from the right.
+      if (width === 1100 && v !== "auto") {
+        await page.click('button[aria-label="Seitenspalte"]');
+        await page.waitForTimeout(400);
+        await page.screenshot({ path: file.replace(".png", "-spalte.png") });
+        await page.keyboard.press("Escape");
       }
       // The start composer's project choice, opened: "Automatisch" on top (the Bereich's default).
       if (v === "bereich") {
