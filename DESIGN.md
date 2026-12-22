@@ -797,6 +797,11 @@ switch to Buzz Desktop. Jeff's colours and tokens, never Buzz's lime.
   Community emoji are pictures at text size. A Buzz message link is a chip „#kanal · Nachricht“. A reply also sent
   to the channel carries a quiet „Antwort im Thread“ line. Details messages show 4 lines fading out and
   „Mehr anzeigen“; diffs a mono block on --field with + green and − red; agent coordination at 72% opacity.
+- **Saved as in Buzz**: „Gespeichert“ (bookmark) sits under „Aktivität“ in the same card; its badge counts what is
+  due now. The page reuses Activity's frame: pill tabs with quiet counts and label dots (To-do orange, Nachfassen
+  blue, Behalten purple), sections with a 13/600 heading and count, rows with a 32px done/restore button, a 32px face,
+  three lines of text, the note quiet below, and at the right the label chip, the due chip (alarm icon when undated,
+  the time when set, red tint when due) and •••. Deleting hides at once and offers „Rückgängig“ for 15 s.
 - **Canvas as in Buzz**: a document icon in the channel header, only when the channel has a saved Canvas. It opens
   in the side pane (the thread's place): title „Canvas in #name“, the Markdown at reading size (h1 20, h2 16, tables
   with hairlines, quotes with a 2px bar), a quiet line „Zuletzt gespeichert von …“. Reading only; a thread takes the

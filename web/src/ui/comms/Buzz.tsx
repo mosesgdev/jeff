@@ -27,6 +27,7 @@ import { CanvasPane, useHasCanvas } from "./BuzzCanvas.tsx";
 import { ChannelBar, ChannelMenu, NewButton, NewMessageDialog } from "./BuzzChannelActs.tsx";
 import type { BuzzActivityItem, BuzzDirPerson } from "../../lib/buzz.ts";
 import { BuzzActivity, useActivity } from "./BuzzActivity.tsx";
+import { BuzzSaved, REMIND, RemindDialog, hint, useSaved, type SavedOpen } from "./BuzzSaved.tsx";
 import { applyFormat, FORMATS, formatKey, pastedTable, type BuzzFormat } from "../../lib/buzzFormat.ts";
 import { AskJeff, putDraft, type AskTarget } from "./BuzzJeff.tsx";
 import { CommsToast, Quiet, ago, byDay, dayLabel, hhmm, useSend, type SendSpec, type Sending } from "./shared.tsx";
@@ -79,22 +80,6 @@ const ChansCtx = createContext<Ch[]>([]);
 /** Places Alex marked unread while looking at them: not marked read again until he leaves and comes back. */
 const held = new Set<string>();
 
-/** Buzz's "Remind me" presets (reminders/model.ts): in 30 minutes, 1 and 3 hours, tomorrow and next Monday at 9. */
-const at9 = (days: number) => {
-  const d = new Date();
-  d.setDate(d.getDate() + days);
-  d.setHours(9, 0, 0, 0);
-  return d.getTime();
-};
-const REMIND: { label: string; at: () => number }[] = [
-  { label: "In 30 Minuten", at: () => Date.now() + 30 * 60_000 },
-  { label: "In 1 Stunde", at: () => Date.now() + 3600_000 },
-  { label: "In 3 Stunden", at: () => Date.now() + 3 * 3600_000 },
-  { label: "Morgen um 9:00", at: () => at9(1) },
-  { label: "Nächsten Montag um 9:00", at: () => at9(((8 - new Date().getDay()) % 7) || 7) },
-];
-const hint = (t: number) => (new Date(t).toDateString() === new Date().toDateString() ? hhmm(t) : deFormat(new Date(t), { weekday: "short" }) + " " + hhmm(t));
-
 export function BuzzPage({ focus, agent, session }: { focus: BuzzFocus | null; agent: string; session: (id: string, onClose: () => void) => ReactNode }) {
   // A session from a thread opens in the side column, in the thread's place; closing it shows the thread again.
   const [sess, setSess] = useState<string | null>(null);
@@ -107,10 +92,17 @@ export function BuzzPage({ focus, agent, session }: { focus: BuzzFocus | null; a
   // A new message to someone picked in the search (no DM with them yet).
   const [newTo, setNewTo] = useState<{ c: string; to: BuzzDirPerson[] } | null>(null);
   // Buzz's Activity in the reading column, and the row whose conversation is open beside it.
-  const [actOn, setActOnState] = useState(() => localStorage.getItem(ACT_KEY) === "on");
-  const setActOn = (on: boolean) => (setActOnState(on), localStorage.setItem(ACT_KEY, on ? "on" : "off"));
-  const [actSel, setActSel] = useState<BuzzActivityItem | null>(null);
+  // …and Buzz's Saved the same way: a page in the reading column, its message beside it.
+  const [page, setPageState] = useState<"activity" | "saved" | null>(() => {
+    const v = localStorage.getItem(ACT_KEY);
+    return v === "on" ? "activity" : v === "saved" ? "saved" : null;
+  });
+  const setPage = (p: "activity" | "saved" | null) => (setPageState(p), setActSel(null), localStorage.setItem(ACT_KEY, p === "activity" ? "on" : p === "saved" ? "saved" : "off"));
+  const actOn = page !== null;
+  const setActOn = (on: boolean) => !on && setPage(null);
+  const [actSel, setActSel] = useState<BuzzActivityItem | SavedOpen | null>(null);
   const activity = useActivity();
+  const saved = useSaved();
   const [threadIn, setThreadInState] = useState<"sheet" | "side">(() => (readJson<string>(THREAD_KEY, "sheet") === "side" ? "side" : "sheet"));
   const setThreadIn = (v: "sheet" | "side") => (setThreadInState(v), localStorage.setItem(THREAD_KEY, JSON.stringify(v)));
   const [jump, setJump] = useState<string | null>(null);
@@ -231,14 +223,16 @@ export function BuzzPage({ focus, agent, session }: { focus: BuzzFocus | null; a
      <ChansCtx.Provider value={chanList}>
      <BuzzChannels.Provider value={chanRefs}>
     <div className={cx("mo-page bz", side && "with-side")}>
-      <BuzzSidebar chans={chans} communities={status.communities.map((x) => ({ id: x.id, label: x.label }))} open={actOn ? undefined : open} onOpen={pick} activity={{ on: actOn, unread: activity.items?.filter((x) => x.unread).length ?? 0, onOpen: () => (setActOn(true), setThread(null), setCanvas(false)) }} onGo={go} onPerson={onPerson} setNote={setNote} tools={newC && author(newC) ? <NewButton c={newC} groups={!!status.communities.find((x) => x.id === newC)?.groups} chans={chans} me={meOf.get(newC) ?? null} onOpen={openId} setNote={setNote} /> : undefined} />
+      <BuzzSidebar chans={chans} communities={status.communities.map((x) => ({ id: x.id, label: x.label }))} open={actOn ? undefined : open} onOpen={pick} activity={{ on: page === "activity", unread: activity.items?.filter((x) => x.unread).length ?? 0, onOpen: () => (setPage("activity"), setThread(null), setCanvas(false)) }} saved={saved.items ? { on: page === "saved", due: saved.due, onOpen: () => (setPage("saved"), setThread(null), setCanvas(false)) } : undefined} onGo={go} onPerson={onPerson} setNote={setNote} tools={newC && author(newC) ? <NewButton c={newC} groups={!!status.communities.find((x) => x.id === newC)?.groups} chans={chans} me={meOf.get(newC) ?? null} onOpen={openId} setNote={setNote} /> : undefined} />
       <section className="bz-read">
         {offline.length > 0 && (
           <p className="bz-offline" role="status">
             {offline.length === status.communities.length ? "Buzz ist gerade nicht verbunden. Neues kommt, sobald die Verbindung wieder steht." : `${offline.map((s) => s.label).join(", ")} nicht verbunden.`}
           </p>
         )}
-        {actOn ? (
+        {page === "saved" ? (
+          <BuzzSaved saved={saved} selected={actSel?.key ?? null} onOpen={(it) => (setActSel(it), setSess(null))} onGo={go} setNote={setNote} />
+        ) : actOn ? (
           <BuzzActivity act={activity} selected={actSel?.key ?? null} onOpen={(it) => (setActSel(it), setSess(null))} setNote={setNote} />
         ) : !open ? (
           <Quiet>Hier gibt es noch keinen Kanal.</Quiet>
@@ -684,9 +678,16 @@ function Msg({ c, where, m, latest, first, last, hi, sel, onThread, onAsk, agent
   };
   const name = m.jeff ? agent : m.from;
   const due = useReminders().find((r) => r.id === `buzz:${m.id}`)?.due;
-  const setDue = (at: number | null) => {
-    remind({ source: "buzz", msg: m.id, c, ch: m.ch, root: m.root ?? undefined, where, who: name, text: m.text.slice(0, 300) }, at).then(
-      () => setNote(at === null ? "Erinnerung entfernt." : `Erinnerung ${dueText(at)}.`),
+  // Buzz's Remind me: the message saved in Buzz with the due time (and a note), so Buzz and the phone remind too;
+  // Jeff's own reminder puts it into the Eingang when it is due. Without Alex's key only Jeff's.
+  const [remindEdit, setRemindEdit] = useState(false);
+  const setDue = (at: number | null, note?: string) => {
+    const synced = acts?.save(c) && (at !== null || m.saved === "dated");
+    Promise.all([
+      remind({ source: "buzz", msg: m.id, c, ch: m.ch, root: m.root ?? undefined, where, who: name, text: m.text.slice(0, 300) }, at),
+      synced ? buzzSave(c, m.id, true, { notBefore: at === null ? null : Math.floor(at / 1000), ...(note !== undefined ? { note } : {}) }) : null,
+    ]).then(
+      () => setNote(at === null ? "Erinnerung entfernt." : `Erinnerung ${dueText(at)}${synced ? ", auch in Buzz gespeichert" : ""}.`),
       (x) => setNote(`Erinnerung ging nicht: ${x.message ?? x}`),
     );
   };
@@ -728,12 +729,23 @@ function Msg({ c, where, m, latest, first, last, hi, sel, onThread, onAsk, agent
   const remindItems = (): CtxItem[] => [
     { heading: "Erinnern" },
     ...REMIND.map((r) => ({ label: r.label, kbd: hint(r.at()), run: () => setDue(r.at()) })),
-    ...(due ? [{ sep: true as const }, { label: "Erinnerung entfernen", run: () => setDue(null) }] : []),
+    { sep: true },
+    { label: "Eigene Zeit und Notiz …", icon: "edit", run: () => setRemindEdit(true) },
+    ...(due || m.saved === "dated" ? [{ label: "Erinnerung entfernen", run: () => setDue(null) }] : []),
   ];
+  // Buzz's "Save and mark unread": saved, and the place unread from this message on.
+  const saveUnread = () => {
+    held.add(m.root ?? m.ch);
+    buzzSave(c, m.id, true, { unread: true }).then(
+      () => setNote("Gemerkt und als ungelesen markiert."),
+      (x) => (held.delete(m.root ?? m.ch), setNote(`Merken ging nicht: ${x.message ?? x}`)),
+    );
+  };
   // Buzz's ⋯ menu (MessageActionBar.tsx): read state and reminders, sharing, editing, then the rest; a line
   // between the groups that have something.
   const items = (): CtxItem[] => [
     ...(!m.mine ? [{ label: "Als ungelesen markieren", icon: "unread" as const, run: markUnread }] : []),
+    ...(!m.mine && acts?.save(c) ? [{ label: "Merken und ungelesen lassen", icon: "bookmark" as const, run: saveUnread }] : []),
     { label: due ? "Erinnerung ändern …" : "Erinnern …", icon: "bell", run: () => setTimeout(() => {
         // The reminder times open where the menu was: at the ⋯ button (also after a right-click).
         const at = ref.current?.querySelector<HTMLElement>('.bz-acts [aria-label="Mehr"]');
@@ -853,6 +865,7 @@ function Msg({ c, where, m, latest, first, last, hi, sel, onThread, onAsk, agent
               {ctx.node}
             </div>
           )}
+          {remindEdit && <RemindDialog at={due ?? null} note="" onClose={() => setRemindEdit(false)} onSave={(at, note) => (setRemindEdit(false), at === null ? note.trim() && acts?.save(c) && buzzSave(c, m.id, true, { note }).then(() => setNote("Gemerkt mit Notiz."), (x) => setNote(`Merken ging nicht: ${x.message ?? x}`)) : setDue(at, note))} />}
         </div>
       </div>
       {!m.deleted && <LinkCards text={att.text} files={att.files.length ? <FileCards files={att.files} /> : undefined} />}

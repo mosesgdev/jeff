@@ -164,6 +164,20 @@ const activity: any[] = STATE === "noact" ? [] : [
 ];
 W.__activity = activity;
 
+// Saved (server/buzz saved items, Buzz's Saved page): due now, later with a note, a DM, undated, done, dismissed.
+const sv = (id: number, m: ReturnType<typeof msg>, o: Record<string, unknown>, ch: { id: string; name: string; dm?: boolean }) => ({
+  id: id.toString(16).padStart(32, "0"), community: "demo", status: "pending", createdAt: NOW - 3 * H, target: { eventId: m.id, channelId: m.ch, preview: m.text.slice(0, 320), authorPubkey: m.pubkey }, msg: m, ch, author: who(m.pubkey), ...o,
+});
+const savedItems: any[] = STATE === "nosaved" ? [] : [
+  sv(1, history[8], { label: "to-do", notBefore: NOW - 20 * 60 }, { id: CH, name: "allgemein" }),
+  sv(2, kiraMention, { label: "follow-up", notBefore: NOW + 3 * H, note: "Zahlen mit Mara abgleichen, bevor der Bericht rausgeht." }, { id: "ch-agenten", name: "agenten" }),
+  sv(3, maraDm[0], { createdAt: NOW - 600 }, { id: hex(101), name: "Mara", dm: true }),
+  sv(4, history[11], { label: "keep", createdAt: NOW - 86400 }, { id: CH, name: "allgemein" }),
+  sv(5, history[4], { status: "done", label: "to-do", createdAt: NOW - 2 * H }, { id: CH, name: "allgemein" }),
+  sv(6, history[0], { status: "cancelled", createdAt: NOW - 86400 - 3 * H }, { id: CH, name: "allgemein" }),
+];
+W.__saved = savedItems;
+
 // ---------------------------------------------------------------- sidebar records (stand-in for the server)
 let sidebar: any = {
   prefs: {
@@ -252,6 +266,24 @@ W.fetch = async (input: RequestInfo, init?: RequestInit) => {
   if (p === "/api/buzz/demo/people") return answer(people);
   if (p === "/api/buzz/demo/emoji") return answer({ emoji: [{ code: "party_bee", url: EMO }, { code: "jeff_ok", url: MEDIA(7301, "png") }] });
   if (p === "/api/buzz/activity") return answer({ items: activity });
+  if (p === "/api/buzz/saved") return answer({ items: savedItems });
+  if (p === "/api/buzz/demo/saved/change") {
+    const it = savedItems.find((x) => x.id === body.id);
+    if (!it) return answer({ error: "Gespeichert: diesen Eintrag gibt es nicht mehr." }, 404);
+    if (body.status) (it.status = body.status), (it.createdAt = Math.floor(Date.now() / 1000));
+    if (body.notBefore === null || it.status !== "pending") delete it.notBefore;
+    else if (body.notBefore) (it.notBefore = body.notBefore), (it.status = "pending");
+    if (body.label === null) delete it.label;
+    else if (body.label) it.label = body.label;
+    if (typeof body.note === "string") body.note.trim() ? (it.note = body.note.trim()) : delete it.note;
+    setTimeout(() => W.__live?.({ t: "buzz.saved", community: "demo" }), 10);
+    return answer({ ok: true });
+  }
+  if (p === "/api/buzz/demo/saved/delete") {
+    for (const id of body.ids) savedItems.splice(savedItems.findIndex((x) => x.id === id), 1);
+    setTimeout(() => W.__live?.({ t: "buzz.saved", community: "demo" }), 10);
+    return answer({ deleted: body.ids, kept: [] });
+  }
   if (p === "/api/buzz/demo/follow") {
     for (const it of activity) if ((it.root ?? it.msg.id) === body.id) it.following = body.on;
     return answer({ root: body.id, followed: body.on, synced: true });

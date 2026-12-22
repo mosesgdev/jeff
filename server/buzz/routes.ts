@@ -253,8 +253,31 @@ export function buzzRoutes() {
   // Merken (Buzz Saved, kind 30300): Alex's own encrypted item, only on his click.
   route("POST", "/api/buzz/:community/save", async (req) => {
     const b = await req.body();
-    await community(req.params.community).save(need(b.id, "id"), b.on !== false);
+    const opts = {
+      ...(b.notBefore === null ? { notBefore: null } : typeof b.notBefore === "number" && Number.isSafeInteger(b.notBefore) && b.notBefore > 0 ? { notBefore: b.notBefore } : {}),
+      ...(typeof b.note === "string" ? { note: b.note.slice(0, 4096) } : {}),
+      ...(typeof b.label === "string" ? { label: b.label } : {}),
+      ...(b.unread === true ? { unread: true } : {}),
+    };
+    await community(req.params.community).save(need(b.id, "id"), b.on !== false, opts);
     return { ok: true };
+  });
+
+  // Gespeichert (Buzz's Saved page): Alex's items, and changes to one of them, only on his click.
+  route("GET", "/api/buzz/saved", () => ({ items: allCommunities().flatMap((c) => c.savedItems().map((x) => ({ ...x, community: c.info.id }))) }));
+  route("POST", "/api/buzz/:community/saved/change", async (req) => {
+    const b = await req.body();
+    const status = b.status === "pending" || b.status === "done" || b.status === "cancelled" ? b.status : undefined;
+    const notBefore = b.notBefore === null ? null : typeof b.notBefore === "number" && Number.isSafeInteger(b.notBefore) && b.notBefore > 0 ? b.notBefore : undefined;
+    const label = b.label === null ? null : typeof b.label === "string" ? b.label : undefined;
+    const note = typeof b.note === "string" ? b.note.slice(0, 4096) : undefined;
+    await community(req.params.community).savedChange(need(b.id, "id"), { ...(status ? { status } : {}), ...(notBefore !== undefined ? { notBefore } : {}), ...(label !== undefined ? { label } : {}), ...(note !== undefined ? { note } : {}) });
+    return { ok: true };
+  });
+  route("POST", "/api/buzz/:community/saved/delete", async (req) => {
+    const b = await req.body();
+    const ids = Array.isArray(b.ids) ? b.ids.filter((x: unknown): x is string => typeof x === "string").slice(0, 500) : [];
+    return community(req.params.community).savedDelete(ids);
   });
 
   // Pins (Buzz NIP-PM): the command as Alex on his click, the list as the relay signed it.

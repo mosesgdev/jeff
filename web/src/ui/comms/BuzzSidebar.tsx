@@ -16,7 +16,7 @@ export type SideCh = BuzzChannel & { c: string };
 const DRAG_ROW = "application/x-jeff-buzz-row";
 const DRAG_CARD = "application/x-jeff-buzz-card";
 
-export function BuzzSidebar({ chans, communities, open, onOpen, onGo, onPerson, tools, activity, setNote }: { chans: SideCh[]; communities: { id: string; label: string }[]; open: SideCh | undefined; onOpen: (c: SideCh) => void; onGo: (c: string, m: BuzzHit) => void; /** a person from the directory: their DM or a new message (Buzz message-person.ts) */ onPerson?: (c: string, p: BuzzDirPerson) => void; /** beside the search field: Buzz's "New" */ tools?: ReactNode; /** Buzz's Activity, at the top of the cards */ activity?: { on: boolean; unread: number; onOpen: () => void }; setNote: (t: string) => void }) {
+export function BuzzSidebar({ chans, communities, open, onOpen, onGo, onPerson, tools, activity, saved, setNote }: { chans: SideCh[]; communities: { id: string; label: string }[]; open: SideCh | undefined; onOpen: (c: SideCh) => void; onGo: (c: string, m: BuzzHit) => void; /** a person from the directory: their DM or a new message (Buzz message-person.ts) */ onPerson?: (c: string, p: BuzzDirPerson) => void; /** beside the search field: Buzz's "New" */ tools?: ReactNode; /** Buzz's Activity, at the top of the cards */ activity?: { on: boolean; unread: number; onOpen: () => void }; /** Buzz's Saved, below it; the count is what is due now */ saved?: { on: boolean; due: number; onOpen: () => void }; setNote: (t: string) => void }) {
   const [q, setQ] = useState("");
   const [focus, setFocus] = useState(false);
   const [act, setAct] = useState(0);
@@ -137,6 +137,19 @@ export function BuzzSidebar({ chans, communities, open, onOpen, onGo, onPerson, 
                     )}
                   </button>
                 </div>
+                {saved && (
+                  <div className={cx("bz-row", saved.on && "on", saved.due > 0 && !saved.on && "u")}>
+                    <button type="button" className="bz-rowb" onClick={saved.onOpen} aria-current={saved.on ? "page" : undefined}>
+                      <Icon name="bookmark" size={16} />
+                      <span className="rd-tr rd-sp">Gespeichert</span>
+                      {saved.due > 0 && !saved.on && (
+                        <span className="bz-n rd-num" aria-label={`${saved.due} fällig`}>
+                          {saved.due}
+                        </span>
+                      )}
+                    </button>
+                  </div>
+                )}
               </div>
             )}
             {communities.map((cm) => <CommunityCards key={cm.id} c={cm.id} label={multi ? cm.label : null} chans={chans.filter((x) => x.c === cm.id && x.member && !x.archived)} open={open?.c === cm.id ? open : undefined} onOpen={onOpen} setNote={setNote} />)}

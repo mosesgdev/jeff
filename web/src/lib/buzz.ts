@@ -76,7 +76,17 @@ export const buzzUnread = (c: string, id: string) => post(`/api/buzz/${encodeURI
 /** Search as Buzz (its operators); a hit carries its channel's name. A read only. */
 export type BuzzHit = BuzzMsg & { chName: string; chDm: boolean };
 export const buzzSearch = (c: string, q: string, inCh?: string) => get<{ messages: BuzzHit[]; ambiguous: "from" | "in" | null }>(`/api/buzz/${encodeURIComponent(c)}/search?q=${encodeURIComponent(q)}${inCh ? `&in=${encodeURIComponent(inCh)}` : ""}`);
-export const buzzSave = (c: string, id: string, on: boolean) => post(`/api/buzz/${encodeURIComponent(c)}/save`, { id, on });
+export const buzzSave = (c: string, id: string, on: boolean, opts: { notBefore?: number | null; note?: string; label?: string; unread?: boolean } = {}) => post(`/api/buzz/${encodeURIComponent(c)}/save`, { id, on, ...opts });
+/** Buzz's Saved page (NIP-ER, kind 30300): Alex's items in every community, read with his key. */
+export type BuzzSavedItem = {
+  id: string; community: string; status: "pending" | "done" | "cancelled"; createdAt: number; notBefore?: number; label?: string; note?: string;
+  target?: { eventId: string; channelId: string; preview: string; authorPubkey: string };
+  msg?: BuzzMsg; ch?: { id: string; name: string; dm?: boolean }; author?: BuzzActor;
+};
+export const buzzSaved = () => get<{ items: BuzzSavedItem[] }>("/api/buzz/saved");
+/** One item's next state: status, due time (null removes it), note ("" removes it), label (null removes it). */
+export const buzzSavedChange = (c: string, id: string, patch: { status?: BuzzSavedItem["status"]; notBefore?: number | null; note?: string; label?: string | null }) => post(`/api/buzz/${encodeURIComponent(c)}/saved/change`, { id, ...patch });
+export const buzzSavedDelete = (c: string, ids: string[]) => post<{ deleted: string[]; kept: string[] }>(`/api/buzz/${encodeURIComponent(c)}/saved/delete`, { ids });
 export const buzzPin = (c: string, id: string, on: boolean) => post(`/api/buzz/${encodeURIComponent(c)}/pin`, { id, on });
 export type BuzzCanvas = { content: string; at: number; by: string };
 export const buzzCanvas = (c: string, ch: string) => get<{ canvas: BuzzCanvas | null }>(`/api/buzz/${encodeURIComponent(c)}/canvas/${encodeURIComponent(ch)}`);

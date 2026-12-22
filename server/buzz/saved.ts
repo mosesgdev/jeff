@@ -136,8 +136,8 @@ export const savedPreview = (text: string) => {
   return one.length > 320 ? `${one.slice(0, 319)}…` : one || "Nachricht";
 };
 
-/** The signed event for one item's next state. A pending item is undated here (Jeff's own reminders do the
- *  timing); a closed one expires 30–90 days out. */
+/** The signed event for one item's next state. A pending item carries its due time (`not_before`) if it has
+ *  one; a closed one expires 30–90 days out. */
 export function savedEvent(sk: Uint8Array, user: string, item: { id: string; createdAt: number; status: SavedStatus; target?: SavedTarget; note?: string; label?: string; notBefore?: number }): Event {
   const content = { ...(item.target ? { target: item.target } : {}), ...(item.note !== undefined ? { note: item.note } : {}), status: item.status, ...(item.label !== undefined ? { label: item.label } : {}) };
   if (!validContent(content) || !hex(item.id, 32)) throw new Error("invalid saved item");

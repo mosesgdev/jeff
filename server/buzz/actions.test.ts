@@ -48,6 +48,16 @@ function fakeRelay(o: Opts) {
       const i = events.findIndex((x) => x.kind === ev.kind && x.pubkey === ev.pubkey && x.tags.find((t) => t[0] === "d")?.[1] === d);
       if (i >= 0) events.splice(i, 1);
     }
+    // NIP-09 as a relay applies it: an `a` coordinate removes that item's versions up to the deletion.
+    if (ev.kind === 5)
+      for (const [n, v] of ev.tags) {
+        if (n !== "a") continue;
+        const [k, pk, d] = v.split(":");
+        for (let i = events.length - 1; i >= 0; i--) {
+          const e = events[i];
+          if (String(e.kind) === k && e.pubkey === pk && e.pubkey === ev.pubkey && e.created_at <= ev.created_at && e.tags.some((t) => t[0] === "d" && t[1] === d)) events.splice(i, 1);
+        }
+      }
     events.push(ev);
     for (const [ws, subs] of live) for (const [id, fs] of subs) if (fs.some((f) => match(ev, f))) ws.send(JSON.stringify(["EVENT", id, ev]));
   };
@@ -336,6 +346,69 @@ test("Merken live: an item saved on another device shows, with a due time as 'da
   x.relay.add(finalizeEvent({ kind: 5, created_at: now + 1, tags: [["a", `30300:${ALEX}:${D1}`], ["k", "30300"]], content: "" }, alexSk));
   await until(() => x.c.view(x.c.store.get(x.relay.m2.id)!).saved === undefined);
   assert.equal(x.relay.written.length, 0, "reading writes nothing");
+});
+
+test("Gespeichert as Buzz's Saved page: remind with a time and note, label, done, restore, dismiss, delete; save and mark unread", async () => {
+  const x = await open({
+    nipCl: true,
+    refuse: [],
+    seed: (m1) => [
+      savedItem(D1, { target: target(m1), status: "pending", label: "keep" }, T + 30),
+      // Unknown field: shown as nothing and never written over, also not by a change or a delete.
+      savedItem(D2, { target: target(m1), status: "done", colour: "rot" }, T + 31, [["expiration", String(T + 90 * 86400)]]),
+    ],
+  });
+  opened.push(x);
+  await until(() => x.c.loaded);
+  const read = (ev: Event) => JSON.parse(nip44.v2.decrypt(ev.content, alexKey()));
+  const items = () => x.c.savedItems();
+  assert.equal(items().length, 1, "the unreadable item is not listed");
+  assert.equal(items()[0].msg?.id, x.relay.m1.id, "the message as the store has it");
+  const due = Math.floor(Date.now() / 1000) + 3600;
+  // Remind me: a due time and a note in one write; the label stays.
+  await x.c.savedChange(D1, { notBefore: due, note: "  Angebot prüfen " });
+  let ev = x.relay.written.at(-1)!;
+  assert.deepEqual(ev.tags, [["d", D1], ["not_before", String(due)]]);
+  assert.deepEqual(read(ev), { target: target(x.relay.m1), note: "Angebot prüfen", status: "pending", label: "keep" });
+  assert.equal(x.c.view(x.c.store.get(x.relay.m1.id)!).saved, "dated");
+  // Change label, then remove the due time.
+  await x.c.savedChange(D1, { label: "to-do" });
+  assert.equal(read(x.relay.written.at(-1)!).label, "to-do");
+  assert.deepEqual(x.relay.written.at(-1)!.tags[1], ["not_before", String(due)], "the due time stays");
+  await x.c.savedChange(D1, { notBefore: null });
+  assert.deepEqual(x.relay.written.at(-1)!.tags, [["d", D1]]);
+  await assert.rejects(x.c.savedChange(D1, { label: "Nicht gültig" }), /unknown label/);
+  // Done: expiration, no due time; Restore: pending again, label and note kept.
+  await x.c.savedChange(D1, { status: "done" });
+  ev = x.relay.written.at(-1)!;
+  assert.equal(ev.tags[1][0], "expiration");
+  assert.equal(read(ev).status, "done");
+  await x.c.savedChange(D1, { status: "pending" });
+  assert.deepEqual(read(x.relay.written.at(-1)!), { target: target(x.relay.m1), note: "Angebot prüfen", status: "pending", label: "to-do" });
+  // Another device changed the item meanwhile: Jeff reads the relay's head first and keeps its edit.
+  x.relay.add(savedItem(D1, { target: target(x.relay.m1), note: "vom Handy", status: "pending", label: "follow-up" }, Math.floor(Date.now() / 1000) + 5));
+  await x.c.savedChange(D1, { notBefore: due });
+  assert.deepEqual(read(x.relay.written.at(-1)!), { target: target(x.relay.m1), note: "vom Handy", status: "pending", label: "follow-up" });
+  // A pending item is not deleted; a dismissed one is (kind 5, a + k, nothing else).
+  const n = x.relay.written.length;
+  assert.deepEqual(await x.c.savedDelete([D1]), { deleted: [], kept: [D1] });
+  assert.equal(x.relay.written.length, n);
+  await x.c.savedChange(D1, { status: "cancelled" });
+  assert.deepEqual(await x.c.savedDelete([D1]), { deleted: [D1], kept: [] });
+  const del = x.relay.written.at(-1)!;
+  assert.equal(del.kind, 5);
+  assert.deepEqual(del.tags, [["a", `30300:${ALEX}:${D1}`], ["k", "30300"]]);
+  assert.equal(items().length, 0);
+  // The unreadable item: no change, no deletion.
+  await assert.rejects(x.c.savedChange(D2, { status: "pending" }), /nicht lesen/);
+  await x.c.savedDelete([D2]);
+  assert.ok(x.relay.written.every((e) => !e.tags.some((t) => t[1] === D2 || t[1]?.endsWith(D2))), "D2 untouched");
+  // Save and mark unread: a new item with label and due time, and the channel unread from that message.
+  await x.c.save(x.relay.m2.id, true, { unread: true, label: "follow-up", notBefore: due });
+  ev = x.relay.written.at(-1)!;
+  assert.equal(read(ev).label, "follow-up");
+  assert.deepEqual(ev.tags[1], ["not_before", String(due)]);
+  assert.equal(x.c.store.unreadMarks[CH], x.relay.m2.created_at);
 });
 
 test("search as Buzz: operators, Jeff's messages at once, the relay's NIP-50 search for older ones; nothing is written or kept", async () => {

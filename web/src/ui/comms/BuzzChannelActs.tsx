@@ -12,7 +12,7 @@ import { deFormat } from "../../lib/dates.ts";
 type Ch = BuzzChannel & { c: string };
 const PRIVATE_PREF = "jeff.buzz.newPrivate";
 
-function Dialog({ title, desc, onClose, busy, children, wide }: { title: string; desc?: string; onClose: () => void; busy?: boolean; children: React.ReactNode; wide?: boolean }) {
+export function Dialog({ title, desc, onClose, busy, children, wide }: { title: string; desc?: string; onClose: () => void; busy?: boolean; children: React.ReactNode; wide?: boolean }) {
   const ref = useRef<HTMLDivElement>(null);
   useDismiss(!busy, onClose, ref);
   const id = useMemo(() => "bz-d-" + Math.random().toString(36).slice(2, 8), []);

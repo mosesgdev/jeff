@@ -22,7 +22,7 @@ import { PIN_LIST_KIND, pinCommand, refusedPin, relayInfo } from "./pins.ts";
 import { ABOUT_RULE, NAME_RULE, aboutOk, channelName, channelState, confirmed, createTemplate, detailsTemplate, dmIdFrom, dmTemplate, lifecycleRefusal, lifecycleTemplate, type ChannelState } from "./channels.ts";
 import { isViewerHandle, normalizeFromHandle, normalizeInChannel, parseAuthorKindFilter, parseSearchOperators, prefixSearchable, searchTextSyntax } from "./searchOps.ts";
 import { FOLLOW_PLAINTEXT_BYTES, FOLLOW_TAG, activityFor, followCoordinate, followKey, followPlaintext, following, mergeFollowSlots, parseFollowPayload, type FollowPayload } from "./activity.ts";
-import { SAVED_KIND, SavedList, randomD, readSaved, savedDeletion, savedEvent, savedPreview } from "./saved.ts";
+import { SAVED_KIND, SavedList, isLabelId, randomD, readSaved, savedDeletion, savedEvent, savedPreview } from "./saved.ts";
 import { TYPING_KIND, TYPING_THROTTLE_MS, typingScope, typingTemplate } from "./typing.ts";
 import { BuzzSidebar, COORDINATES as SIDEBAR_COORDS, isSidebarCoordinate } from "./sidebar/sync.ts";
 import { mkdirSync, writeFileSync } from "node:fs";
@@ -327,6 +327,7 @@ export class BuzzCommunity {
       if (this.saved.delete(del, ev.created_at)) olds.forEach((x) => x && touched.add(x));
     }
     if (quiet) return;
+    publish({ t: "buzz.saved", community: this.info.id });
     for (const id of touched) {
       const m = this.store.get(id);
       if (m) this.push(m);
@@ -335,26 +336,112 @@ export class BuzzCommunity {
 
   /** Save or unsave a message the way Buzz's bookmark does (SaveToggle): saving reopens the message's last
    *  closed item (its label and note stay) or writes a new one; unsaving dismisses every pending item for it.
-   *  Each item is Alex's own event, encrypted to him; no other item is touched. */
-  async save(id: string, on: boolean) {
+   *  Each item is Alex's own event, encrypted to him; no other item is touched. `opts` are Buzz's Remind me
+   *  (a due time and a note) and the label picker; "Save and mark unread" passes `unread`. */
+  async save(id: string, on: boolean, opts: { notBefore?: number | null; note?: string; label?: string; unread?: boolean } = {}) {
     const m = this.store.get(id);
     if (!m) throw new HttpError(404, "unknown message");
-    const relay = this.asUser();
-    const sk = this.userSk!, user = this.user!;
-    const write = async (item: Parameters<typeof savedEvent>[2]) => {
-      const ev = savedEvent(sk, user, item);
-      await relay.publishSigned(ev);
-      this.takeSaved([ev]);
-    };
+    this.asUser();
     if (on) {
-      if (this.saved.pendingFor(id).length) return;
-      const closed = this.saved.closedFor(id);
-      const target = { eventId: m.id, channelId: m.ch, preview: savedPreview(m.text), authorPubkey: m.pubkey };
-      if (closed) await write({ id: closed.id, createdAt: Math.max(now(), closed.createdAt + 1), status: "pending", target: closed.target ?? target, note: closed.note, label: closed.label });
-      else await write({ id: randomD(), createdAt: now(), status: "pending", target });
+      const note = opts.note?.trim() || undefined;
+      const pending = this.saved.pendingFor(id)[0];
+      if (pending) {
+        if (opts.notBefore !== undefined || note !== undefined || opts.label !== undefined)
+          await this.savedChange(pending.id, { ...(opts.notBefore !== undefined ? { notBefore: opts.notBefore } : {}), ...(note !== undefined ? { note } : {}), ...(opts.label !== undefined ? { label: opts.label } : {}) });
+      } else {
+        const closed = this.saved.closedFor(id);
+        const target = { eventId: m.id, channelId: m.ch, preview: savedPreview(m.text), authorPubkey: m.pubkey };
+        if (closed) await this.savedChange(closed.id, { status: "pending", notBefore: opts.notBefore ?? null, ...(note !== undefined ? { note } : {}), ...(opts.label !== undefined ? { label: opts.label } : {}) });
+        else await this.writeSaved({ id: randomD(), createdAt: now(), status: "pending", target, note, label: opts.label, notBefore: opts.notBefore ?? undefined });
+      }
+      if (opts.unread && m.pubkey !== this.user) this.markUnread(id);
       return;
     }
-    for (const it of this.saved.pendingFor(id)) await write({ id: it.id, createdAt: Math.max(now(), it.createdAt + 1), status: "cancelled", target: it.target, note: it.note, label: it.label });
+    for (const it of this.saved.pendingFor(id)) await this.savedChange(it.id, { status: "cancelled" });
+  }
+
+  private async writeSaved(item: Parameters<typeof savedEvent>[2]) {
+    const ev = savedEvent(this.userSk!, this.user!, item);
+    await this.asUser().publishSigned(ev);
+    this.takeSaved([ev]);
+  }
+
+  /** The relay's newest version of one item, read before any change to it (another device may have edited it
+   *  since). Undefined when the relay has none; an error when its newest version is one Jeff cannot read. */
+  private async freshSaved(d: string) {
+    const evs = await this.asUser().query([{ kinds: [SAVED_KIND], authors: [this.user!], "#d": [d], limit: 5 }]);
+    const head = evs.sort((a, b) => b.created_at - a.created_at || (a.id < b.id ? -1 : 1))[0];
+    if (!head) return undefined;
+    const item = readSaved(head, this.userSk!, this.user!);
+    if (!item) throw new HttpError(409, "Gespeichert: dieser Eintrag hat ein Format, das Jeff nicht lesen kann. Jeff schreibt nichts, bitte in Buzz ändern.");
+    this.takeSaved([head]);
+    return this.saved.heads.get(d) ?? item;
+  }
+
+  /** One saved item's next state, as Buzz's store writes it (complete, cancel, restore, snooze, edit, relabel):
+   *  status, due time (null removes it), note ("" removes it) and label (null removes it). Everything else the
+   *  item carries stays as the relay has it now. */
+  async savedChange(d: string, patch: { status?: "pending" | "done" | "cancelled"; notBefore?: number | null; note?: string; label?: string | null }) {
+    if (!/^[0-9a-f]{32}$/.test(d)) throw new HttpError(400, "unknown item");
+    this.asUser();
+    const cur = await this.freshSaved(d);
+    if (!cur) throw new HttpError(404, "Gespeichert: diesen Eintrag gibt es nicht mehr.");
+    if (patch.label != null && !isLabelId(patch.label)) throw new HttpError(400, "unknown label");
+    const status = patch.status ?? (patch.notBefore !== undefined && patch.notBefore !== null ? "pending" : cur.status);
+    const note = patch.note === undefined ? cur.note : patch.note.trim() || (cur.target ? undefined : cur.note);
+    const label = patch.label === undefined ? cur.label : (patch.label ?? undefined);
+    // A due time only on a pending item: a reopened one starts undated unless one is given.
+    const notBefore = status !== "pending" ? undefined : patch.notBefore === undefined ? (cur.status === "pending" ? cur.notBefore : undefined) : (patch.notBefore ?? undefined);
+    await this.writeSaved({ id: d, createdAt: Math.max(now(), cur.createdAt + 1), status, target: cur.target, note, label, notBefore });
+  }
+
+  /** Buzz's Delete and Delete all on Completed: one NIP-09 deletion per closed item (kind 5 naming
+   *  30300:<Alex>:<d>, k 30300). A pending item, or one changed on another device meanwhile, is kept. */
+  async savedDelete(ds: string[]): Promise<{ deleted: string[]; kept: string[] }> {
+    const relay = this.asUser();
+    const deleted: string[] = [], kept: string[] = [];
+    for (const d of [...new Set(ds)]) {
+      if (!/^[0-9a-f]{32}$/.test(d)) continue;
+      const cur = await this.freshSaved(d).catch(() => undefined);
+      if (!cur) {
+        if (!this.saved.heads.has(d)) deleted.push(d);
+        else kept.push(d);
+        continue;
+      }
+      if (cur.status === "pending") {
+        kept.push(d);
+        continue;
+      }
+      const ev = finalizeEvent({ kind: 5, created_at: Math.max(now(), cur.createdAt), content: "", tags: [["a", `${SAVED_KIND}:${this.user}:${d}`], ["k", String(SAVED_KIND)]] }, this.userSk!);
+      await relay.publishSigned(ev);
+      this.takeSaved([ev]);
+      deleted.push(d);
+    }
+    return { deleted, kept };
+  }
+
+  /** Alex's saved items for Jeff's Saved view: each with the message as the store has it (if loaded), else
+   *  the preview the item keeps, plus who wrote it and where. */
+  savedItems() {
+    const s = this.store;
+    return [...this.saved.heads.values()].map((it) => {
+      const m = it.target ? s.get(it.target.eventId) : undefined;
+      const ch = it.target ? s.channels.get(it.target.channelId) : undefined;
+      const author = it.target?.authorPubkey;
+      const p = author ? s.people.get(author) : undefined;
+      return {
+        id: it.id,
+        status: it.status,
+        createdAt: it.createdAt,
+        ...(it.notBefore !== undefined ? { notBefore: it.notBefore } : {}),
+        ...(it.label !== undefined ? { label: it.label } : {}),
+        ...(it.note !== undefined ? { note: it.note } : {}),
+        ...(it.target ? { target: it.target } : {}),
+        msg: m && !m.deleted ? this.view(m) : undefined,
+        ch: ch ? { id: ch.id, name: ch.name, dm: ch.dm || undefined } : undefined,
+        author: author ? { pubkey: author, name: p?.name ?? author.slice(0, 8), picture: p?.picture, bot: p?.bot ?? false } : undefined,
+      };
+    });
   }
 
   /** Search messages the way Buzz reads a query (parseSearchOperators: from:, in:, before:, after:, on:, during:,

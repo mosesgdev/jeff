@@ -58,7 +58,9 @@ Ported (Dec 2026) so Jeff reads and writes the sidebar order exactly like Buzz, 
     emoji-search.ts and the EMOTICONS table verbatim from src/features/messages/composer-emoticons.ts; the "#"
     channel link format from src/bundled/channels/ChannelCompletion.tsx.
   - server/buzz/saved.ts: saved items (NIP-ER kind 30300) from src/features/relay/reminders.ts, src-tauri/src/relay/
-    reminders.rs and src/bundled/reminders/model.ts.
+    reminders.rs and src/bundled/reminders/model.ts; web/src/ui/comms/BuzzSaved.tsx follows RemindersPage.tsx, model.ts
+    (labels, groups, completedItems, closedRecordIds, TIME_PRESETS), RemindMenu.tsx and ItemEditor.tsx; savedChange
+    and savedDelete in server/buzz/index.ts after the store's replace/scheduleRemoval in src/features/relay/reminders.ts.
   - web/src/lib/buzzMasonry.ts: the masonry layout and tile ratios, verbatim from src/features/messages/masonry.ts
     and tile-ratio.ts; web/src/ui/comms/BuzzMedia.tsx follows PhotoMasonry.tsx, CollapsibleMediaGroup.tsx,
     collapsed-media.ts, FileAttachment.tsx and ImageViewer.tsx.

@@ -226,12 +226,12 @@ test("the ⋯ menu in Buzz's groups: read state and reminders, sharing, editing,
   await p.waitForSelector(".bz-msg");
   const id = (await midOf(p, "Kannst du kurz auf den Entwurf"))!;
   const menu = await menuOf(p, id);
-  assert.deepEqual(await menu.locator(".rd-mi").allInnerTexts(), ["Als ungelesen markieren", "Erinnern …", "Weiterleiten …", "Text kopieren", "Link kopieren", "Thread folgen", "An den Kanal anheften"]);
+  assert.deepEqual(await menu.locator(".rd-mi").allInnerTexts(), ["Als ungelesen markieren", "Merken und ungelesen lassen", "Erinnern …", "Weiterleiten …", "Text kopieren", "Link kopieren", "Thread folgen", "An den Kanal anheften"]);
   assert.equal(await menu.locator(".rd-sep").count(), 2, "someone else's message: no edit group, so two lines");
   // Reminder times as in Buzz, each with its time quietly at the end.
   await menu.getByRole("menuitem", { name: "Erinnern …" }).click();
   await p.waitForFunction(() => document.querySelector(".rd-ctxm .rd-lbl")?.textContent === "Erinnern");
-  assert.deepEqual(await p.locator(".rd-ctxm .rd-mi > span").allInnerTexts(), ["In 30 Minuten", "In 1 Stunde", "In 3 Stunden", "Morgen um 9:00", "Nächsten Montag um 9:00"]);
+  assert.deepEqual(await p.locator(".rd-ctxm .rd-mi > span").allInnerTexts(), ["In 30 Minuten", "In 1 Stunde", "In 3 Stunden", "Morgen um 9:00", "Nächsten Montag um 9:00", "Eigene Zeit und Notiz …"]);
   await p.keyboard.press("Escape");
   // Mark unread: one request for that message, nothing else.
   await (await menuOf(p, id)).getByRole("menuitem", { name: "Als ungelesen markieren" }).click();
@@ -785,5 +785,98 @@ test("details messages read as their brief with Mehr anzeigen; a diff shows file
   assert.match(await diff.locator(".bz-diff-f").innerText(), /web\/src\/lib\/export\.ts[\s\S]*4f2a9c1/);
   assert.equal(await diff.locator(".add").count(), 1);
   assert.equal(await diff.locator(".del").count(), 1);
+  await p.close();
+});
+
+// Saved (Buzz bundled/reminders RemindersPage): groups, label filters, row actions, deleting with Rückgängig.
+const savedPosts = (p: Page) => p.evaluate(() => ((window as any).__posts as { path: string; body: any }[]).filter((x) => /\/(saved\/change|saved\/delete|save)$/.test(x.path)));
+const gespeichert = async (p: Page) => (await p.getByRole("button", { name: /^Gespeichert/ }).click(), void (await p.locator(".bz-svr").first().waitFor()));
+
+test("Gespeichert lists 'Jetzt fällig' and 'Später' as Buzz sorts them; label filters with counts; Erledigt one row per message", async () => {
+  const p = await open();
+  assert.match(await p.locator(".bz-actc").innerText(), /Gespeichert\s*1/, "the sidebar counts what is due now");
+  await gespeichert(p);
+  const heads = await p.locator(".bz-sv-gh").allInnerTexts();
+  assert.deepEqual(heads.map((h) => h.replace(/\s+/g, " ").trim()), ["Jetzt fällig 1", "Später 3"]);
+  // Later: the scheduled one first, then undated newest first.
+  const later = await p.locator('.bz-sv-g[aria-label="Später"] .bz-svr .bz-arow-n').allInnerTexts();
+  assert.deepEqual(later, ["Kira", "Mara", "Alex"]);
+  assert.match(await p.locator('.bz-sv-g[aria-label="Später"] .bz-svr').first().innerText(), /Zahlen mit Mara abgleichen/, "the note under the text");
+  assert.match(await p.locator('.bz-sv-g[aria-label="Jetzt fällig"] .bz-svr-chip.due.over').innerText(), /Fällig/);
+  assert.deepEqual((await p.getByRole("tab").allInnerTexts()).map((t) => t.replace(/\s+/g, " ").trim()), ["Alle 4", "To-do 1", "Nachfassen 1", "Behalten 1", "Erledigt"]);
+  await p.getByRole("tab", { name: /Nachfassen/ }).click();
+  assert.equal(await p.locator(".bz-svr").count(), 1);
+  assert.equal(await p.locator(".bz-svr-chip").filter({ hasText: "Nachfassen" }).count(), 0, "the label tab hides the label chip");
+  await p.getByRole("tab", { name: /Erledigt/ }).click();
+  assert.deepEqual(await p.locator(".bz-svr").evaluateAll((els) => els.map((e) => (e as HTMLElement).dataset.status)), ["done", "cancelled"]);
+  assert.match(await p.locator(".bz-svr").first().innerText(), /Erledigt · vor 2 Std\./);
+  assert.equal(await p.evaluate(() => localStorage.getItem("jeff.buzz.saved.filter")), "completed");
+  await p.close();
+});
+
+test("Gespeichert: done and restore, label, due presets, own time with a note, dismiss, delete waits for Rückgängig", async () => {
+  const p = await open();
+  await gespeichert(p);
+  const ids: Record<string, number> = { Kira: 2, Mara: 3, Alex: 4 };
+  const row = (name: string) => p.locator(`.bz-svr[data-saved$="${ids[name]}"]`);
+  // Label from the chip
+  await row("Alex").getByRole("button", { name: /Label ändern/ }).click();
+  await p.getByRole("menuitem", { name: /^To-do/ }).click();
+  await p.waitForFunction(() => document.querySelector('.bz-svr[data-saved$="4"] .bz-svr-chip')?.textContent?.includes("To-do"));
+  // A preset due time, then own time and note
+  await row("Mara").getByRole("button", { name: /Erinnerung setzen/ }).click();
+  await p.getByRole("menuitem", { name: /In 3 Stunden/ }).click();
+  await p.waitForFunction(() => document.querySelector('.bz-svr[data-saved$="3"] .bz-svr-chip.due.set'));
+  await row("Mara").getByRole("button", { name: /Später erinnern/ }).click();
+  await p.getByRole("menuitem", { name: "Eigene Zeit und Notiz …" }).click();
+  await p.getByRole("dialog").getByLabel("Notiz", { exact: true }).fill("Rückruf vorbereiten");
+  await p.getByRole("dialog").getByRole("button", { name: "Speichern" }).click();
+  await p.waitForFunction(() => document.querySelector('.bz-svr[data-saved$="3"]')?.textContent?.includes("Rückruf vorbereiten"));
+  // Done, then restore from Erledigt
+  await row("Kira").getByRole("button", { name: /^Erledigt: Kira/ }).click();
+  await p.waitForFunction(() => !document.querySelector('.bz-svr[data-saved$="2"][data-status="pending"]'));
+  await p.getByRole("tab", { name: /Erledigt/ }).click();
+  await row("Kira").getByRole("button", { name: /Wiederherstellen: Kira/ }).click();
+  await p.waitForFunction(() => !document.querySelector('.bz-svr[data-saved$="2"]'));
+  // Delete one, undo it; then Alle löschen and leave the page: the deletion goes out then, once.
+  const done = p.locator('.bz-svr[data-saved$="5"]');
+  await done.click({ button: "right" });
+  await p.getByRole("menuitem", { name: "Löschen" }).click();
+  await done.waitFor({ state: "detached" });
+  await p.getByRole("button", { name: "Rückgängig" }).click();
+  await done.waitFor();
+  await p.getByRole("button", { name: "Alle löschen" }).click();
+  await p.locator(".bz-sv-undo").waitFor();
+  assert.equal(await p.locator(".bz-svr").count(), 0);
+  await p.getByRole("button", { name: "Aktivität" }).click();
+  await p.waitForFunction(() => (window as any).__posts.some((x: any) => x.path.endsWith("/saved/delete")));
+  const posts = await savedPosts(p);
+  const ch = posts.filter((x) => x.path.endsWith("/saved/change")).map((x) => x.body);
+  const d = (n: number) => n.toString(16).padStart(32, "0");
+  assert.deepEqual(ch[0], { id: d(4), label: "to-do" });
+  assert.equal(ch[1].id, d(3));
+  assert.ok(Math.abs(ch[1].notBefore - (Date.now() / 1000 + 3 * 3600)) < 120, "in 3 hours");
+  assert.equal(ch[2].note, "Rückruf vorbereiten");
+  assert.deepEqual(ch.slice(3), [{ id: d(2), status: "done" }, { id: d(2), status: "pending" }]);
+  const del = posts.filter((x) => x.path.endsWith("/saved/delete"));
+  assert.equal(del.length, 1, "one deletion, after the wait");
+  assert.deepEqual(del[0].body.ids.sort(), [d(5), d(6)].sort(), "Rückgängig sent nothing; Alle löschen both closed items, once");
+  await p.close();
+});
+
+test("⋯ 'Merken und ungelesen lassen' saves with the unread mark; 'Erinnern …' offers Buzz's own time and note", async () => {
+  const p = await open();
+  const m = p.locator(".bz-read .bz-msg").filter({ hasText: "Kann man das alte Formular abschalten" }).first();
+  await m.hover();
+  await m.getByRole("button", { name: "Mehr", exact: true }).click();
+  await p.getByRole("menuitem", { name: "Merken und ungelesen lassen" }).click();
+  await p.waitForFunction(() => (window as any).__posts.some((x: any) => x.path.endsWith("/save")));
+  const s = (await savedPosts(p)).find((x) => x.path.endsWith("/save"))!;
+  assert.equal(s.body.unread, true);
+  assert.equal(s.body.on, true);
+  await m.hover();
+  await m.getByRole("button", { name: "Mehr", exact: true }).click();
+  await p.getByRole("menuitem", { name: /^Erinnern/ }).click();
+  await p.getByRole("menuitem", { name: "Eigene Zeit und Notiz …" }).waitFor();
   await p.close();
 });
