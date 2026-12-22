@@ -595,21 +595,40 @@
   gap: 4px;
   margin: 8px 0 0 -8px;
 }
+/* Buzz MessageReactions: one person = a round 26px icon button, a count makes it a capsule (compact control,
+   padding 5/7); the emoji 12px (text-caption) with 2px around, as Buzz's reactionNativeEmoji */
 .rd .bz-rc {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 4px;
-  min-width: 32px;
+  width: 26px;
   height: 26px;
-  padding: 0 8px;
-  border-radius: 34px;
+  padding: 0;
+  border-radius: 50%;
   background: color-mix(in srgb, var(--ink) 6%, transparent);
   font-size: 12px;
   line-height: 16px;
   color: var(--ink);
   font-style: normal;
   transition: background-color var(--d1) ease-out, scale var(--d1) var(--ease);
+}
+.rd .bz-rc.grp {
+  width: auto;
+  min-width: 26px;
+  padding: 0 7px;
+  border-radius: 34px;
+}
+.rd .bz-rc .bz-re {
+  display: inline-block;
+  padding: 2px;
+  font-size: 12px;
+  line-height: 1;
+  /* Buzz: 12px artwork painted at 14px, the capsule's layout box kept */
+  scale: calc(7 / 6);
+}
+.rd .bz-rc .rd-num {
+  font-variant-numeric: tabular-nums;
 }
 .rd .bz-rc.mine {
   background: var(--bz-mine);
@@ -623,16 +642,15 @@
 .rd .bz-rc:active {
   scale: var(--press);
 }
+/* Buzz inlineReactionTool: the same reaction fill and capsule, the icon at 65% */
 .rd .bz-rc.add {
-  min-width: 26px;
-  padding: 0 5px;
-  background: transparent;
   color: var(--ink);
+}
+.rd .bz-rc.add svg {
   opacity: 0.65;
 }
-.rd .bz-rc.add:hover {
+.rd .bz-rc.add:hover svg {
   opacity: 1;
-  background: color-mix(in srgb, var(--ink) 6%, transparent);
 }
 .rd .bz-pickw {
   position: relative;
@@ -682,16 +700,18 @@
   font-size: 12px;
   line-height: 16px;
   font-weight: 400;
-  color: var(--ink2);
+  color: var(--ink); /* Buzz: a ghost button, --text-standard */
   transition: background-color var(--d1) ease-out, color var(--d1) ease-out;
 }
+/* Buzz data-reply-connector::before: the upper half of the summary itself, so it starts 4px under the bubble
+   or card above (the summary's margin), never touching it */
 .rd .bz-thr::before {
   content: "";
   position: absolute;
   left: -12px;
-  top: -4px;
+  top: 0;
   width: 12px;
-  height: calc(50% + 4px);
+  height: 50%;
   border-left: 2px solid var(--bz-thread-line);
   border-bottom: 2px solid var(--bz-thread-line);
   border-bottom-left-radius: 20px;
@@ -728,8 +748,9 @@
 .rd .bz-stack > * {
   box-shadow: 0 0 0 1.5px var(--raise);
 }
+/* Buzz AvatarStack small: 24px slots with 1.5px inset (the picture 21px), 4px overlap */
 .rd .bz-stack > * + * {
-  margin-left: -4px;
+  margin-left: -1px;
 }
 .rd .bz-thr-more {
   display: inline-flex;
@@ -749,15 +770,19 @@
 }
 
 /* mentions (Buzz ReferenceText): a chip with the face and the name, no "@"; one of Alex in blue */
+/* Buzz InlineReference + chips.css: 2px around the picture (concentric with the round end), 6px after the
+   name, fill shade-fill (10% black; 16% white dark), weight 500; an agent's chip is 0.4em round, not a pill.
+   The 2px above and below hang outside the line, as Buzz's inline chip does. */
 .rd .bz-at {
   display: inline-flex;
   align-items: center;
   vertical-align: top;
   gap: 0.3em;
   max-width: 100%;
-  padding: 0 3px 0 2px;
+  margin-block: -2px;
+  padding: 2px 6px 2px 2px;
   border-radius: var(--r-full);
-  background: color-mix(in srgb, var(--ink) 10%, transparent);
+  background: rgb(0 0 0 / 10%);
   font-weight: 500;
   line-height: 20px;
   white-space: nowrap;
@@ -766,6 +791,15 @@
   width: 20px !important;
   height: 20px !important;
   font-size: 9px !important;
+}
+.rd.dark .bz-at {
+  background: rgb(255 255 255 / 16%);
+}
+.rd .bz-at.bot {
+  border-radius: 0.4em;
+}
+.rd .bz-at.bot .mo-av {
+  border-radius: 30%;
 }
 .rd .bz-at.me {
   background: var(--blue);
@@ -808,6 +842,11 @@
   gap: 8px;
   margin-top: 8px;
   max-width: 100%;
+}
+/* Buzz LinkPreviews .previews[data-sent][data-drawn]: 8px under the bubble, 16px to what follows (the reply line
+   adds its own 4px), so the line never starts at the card */
+.rd .bz-cards-l:not(:empty) {
+  margin-bottom: 16px;
 }
 .rd .bz-cards-l:empty {
   display: none;
@@ -1113,4 +1152,11 @@
   white-space: normal;
   line-height: 1.4;
   text-wrap: pretty;
+}
+/* "N weitere ungelesen" (Buzz cardSeeMore, unread): ink, with the 8px dot after */
+.rd .bz-link.waits {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--ink);
 }

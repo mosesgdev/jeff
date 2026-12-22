@@ -41,8 +41,11 @@ const people: Record<string, { name: string; bot: boolean; picture?: string; sta
 };
 const NAMES = ["allgemein", "ankündigungen", "agenten", "agent-meldungen", "design", "entwicklung", "fehler", "feedback", "kunden-nord", "kunden-süd", "marketing", "planung", "produkt", "projekt-falke", "recht", "support", "team-intern", "termine", "vertrieb", "wissen", "zahlen", "release-notes"];
 const unread: Record<string, number> = { "agent-meldungen": 5, agenten: 9, "kunden-nord": 3, design: 1, marketing: 38 };
+// ?waits=1: more unread than a card shows, some of it waiting on Alex (mentions), for "N weitere ungelesen"
+const WAITS = new URLSearchParams(location.search).has("waits") ? ["entwicklung", "fehler", "feedback", "planung", "produkt", "recht", "support", "vertrieb", "wissen"] : [];
+for (const n of WAITS) unread[n] = 1;
 const chans = [
-  ...NAMES.map((n, i) => ({ id: `ch-${n}`, name: n, dm: false, priv: false, member: true, lastAt: NOW - i * 5000, area: null, unread: unread[n] ?? 0 })),
+  ...NAMES.map((n, i) => ({ id: `ch-${n}`, name: n, dm: false, priv: false, member: true, lastAt: NOW - i * 5000, area: null, unread: unread[n] ?? 0, needs: ["recht", "support", "wissen"].includes(n) && WAITS.includes(n) })),
   { id: hex(101), name: "Mara", dm: true, priv: true, member: true, lastAt: NOW - 600, area: null, unread: 2 },
   { id: hex(102), name: "Tomás", dm: true, priv: true, member: true, lastAt: NOW - 90000, area: null, unread: 0 },
   { id: hex(103), name: "Kira", dm: true, priv: true, member: true, lastAt: NOW - 400000, area: null, unread: 0 },

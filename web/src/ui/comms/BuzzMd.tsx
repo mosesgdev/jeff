@@ -13,7 +13,7 @@ import { BUZZ_MEDIA, buzzMediaSrc, type BuzzPerson } from "../../lib/buzz.ts";
 import { BuzzLink } from "./BuzzLinks.tsx";
 import { BuzzFace } from "./BuzzFace.tsx";
 import { ZoomImg } from "../views/chat/Rich.tsx";
-import { Icon } from "../ui.tsx";
+import { Icon, cx } from "../ui.tsx";
 
 type Kind = "image" | "video" | "audio" | "file";
 const extOf = (s: string) => /\.([a-z0-9]{1,8})$/i.exec(s.split(/[?#]/)[0])?.[1]?.toLowerCase() ?? "";
@@ -81,7 +81,7 @@ function Mention({ pk, children }: { pk: string; children: ReactNode }) {
   const { people, me } = useContext(Who);
   const p = people[pk];
   return (
-    <span className={pk === me ? "bz-at me" : "bz-at"} data-tip={p?.name}>
+    <span className={cx("bz-at", pk === me && "me", p?.bot && "bot")} data-tip={p?.name}>
       <BuzzFace name={p?.name ?? text(children)} picture={p?.picture} bot={p?.bot} size={20} />
       {p?.name ?? children}
     </span>

@@ -79,14 +79,26 @@ export function buzzRoutes() {
   route("GET", "/api/buzz/inbox", () => allCommunities().flatMap((c) => c.inbox().map(withBuzzDraft)));
 
   route("GET", "/api/buzz/channels", () =>
-    allCommunities().map((c) => ({
+    allCommunities().map((c) => {
+      // Buzz's "needs you" (channels/conversation-rows.ts NEEDS_YOU): unread and a DM, a mention of Alex or a reply
+      // in a thread he follows; plain channel backlog is not. Used for "N weitere ungelesen" at a card's edge.
+      const waits = new Set<string>();
+      if (c.user) {
+        const { mentions, threads } = c.store.inboxFor(c.user, Math.floor(Date.now() / 1000) - 14 * 86_400);
+        for (const m of [...mentions, ...threads]) waits.add(m.ch);
+      }
+      return {
       community: c.info.id,
       label: c.info.label,
       channels: [...c.store.channels.values()]
         .filter((ch) => ch.members.includes(c.reader) || !ch.priv)
-        .map((ch) => ({ id: ch.id, name: ch.dm ? dmName(c, ch.members) || ch.name : ch.name, dm: ch.dm, picture: ch.dm ? dmPicture(c, ch.members) : undefined, priv: ch.priv, member: ch.members.includes(c.reader), unread: c.user ? c.store.unreadIn(ch.id, c.user) : 0, lastAt: c.store.newestAt(ch.id), area: config().areas.find((a) => a.buzz?.community === c.info.id && a.buzz.channel === ch.id)?.id ?? null }))
+        .map((ch) => {
+          const unread = c.user ? c.store.unreadIn(ch.id, c.user) : 0;
+          return { id: ch.id, name: ch.dm ? dmName(c, ch.members) || ch.name : ch.name, dm: ch.dm, picture: ch.dm ? dmPicture(c, ch.members) : undefined, priv: ch.priv, member: ch.members.includes(c.reader), unread, needs: unread > 0 && (ch.dm || waits.has(ch.id)), lastAt: c.store.newestAt(ch.id), area: config().areas.find((a) => a.buzz?.community === c.info.id && a.buzz.channel === ch.id)?.id ?? null };
+        })
         .sort((a, b) => b.lastAt - a.lastAt),
-    })),
+      };
+    }),
   );
 
   route("GET", "/api/buzz/:community/channel/:channel", (req) => {

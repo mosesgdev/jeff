@@ -1,5 +1,5 @@
 // Session header, narrow (a pane beside the session) and wide, with a running server worker and a long title:
-// headless Chrome (never a window on screen), light and dark, collapsed rail. Read-only: non-GET requests answer
+// headless Chrome (never a window on screen), light and dark, navbar on top. Read-only: non-GET requests answer
 // locally, the live stream stays quiet, the Electron shell is a stub so the browser pane opens without a real tab.
 // Checks: nothing in the header runs past its row, the header never scrolls sideways, the title shows >= 12 chars.
 // Run: JEFF_URL=http://127.0.0.1:5173 OUT=dir node web/test/session-head-narrow-shots.ts
@@ -36,10 +36,10 @@ const cases = [
   // the narrowest the grip allows: the session column at 300px
   { name: "1600-browser-300", w: 1600, pane: "browser", chat: 300 },
   { name: "1100-terminal-300", w: 1100, pane: "terminal", chat: 300 },
-  // the list beside the session pulled open again (the rail's sidebar button, "Liste zeigen")
-  { name: "1600-browser-liste", w: 1600, pane: "browser", unfold: true },
-  { name: "1100-terminal-liste", w: 1100, pane: "terminal", unfold: true },
-  // navbar on top (no rail): the head's own "Liste zeigen"
+  // the list beside the session pulled open again (the collapsed rail's sidebar button, "Liste zeigen"; the one run with the rail)
+  { name: "1600-browser-liste", w: 1600, pane: "browser", unfold: true, nav: "left" },
+  { name: "1100-terminal-liste", w: 1100, pane: "terminal", unfold: true, nav: "left" },
+  // navbar on top (the default; explicit here): the head's own "Liste zeigen"
   { name: "1600-browser-navbar", w: 1600, pane: "browser", nav: "top" },
   // navbar at 1100 without a pane: the column is ~440px, the head is narrow by its width (UX-Rundgang 531>440)
   { name: "1100-navbar", w: 1100, pane: null, nav: "top" },
@@ -55,7 +55,7 @@ for (const theme of themes) {
     await ctx.addInitScript(([pane, id, chat, nav]) => {
       try {
         localStorage.setItem("jeff.rail", "c");
-        localStorage.setItem("jeff.nav", (nav as string) || "left");
+        localStorage.setItem("jeff.nav", (nav as string) || "top");
         Object.keys(localStorage).filter((k) => /pane/i.test(k)).forEach((k) => localStorage.removeItem(k));
         if (chat) localStorage.setItem("jeff-pane-chat", String(chat));
         if (pane) localStorage.setItem(`jeff-pane:${id}`, JSON.stringify({ show: pane, url: "about:blank", term: pane === "terminal", n: 1, btw: null }));

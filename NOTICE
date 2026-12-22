@@ -27,3 +27,8 @@ Ported (Dec 2026) so Jeff reads and writes the sidebar order exactly like Buzz, 
   - server/buzz/preview.ts and web/src/ui/comms/BuzzLinks.tsx: Buzz's rules for which links are read and get a card
     (bundled/link-previews/safety.ts previewable, wantsCard), its service host list and link label shortening
     (bundled/links/InlineLink.tsx linkKind, LinkLabel), rewritten for Jeff.
+
+Tabler Icons (MIT License, Copyright (c) 2020-2024 Paweł Kuna, https://tabler.io/icons): the outline shapes of
+world, brand-github, brand-google-drive, brand-figma, brand-notion, brand-slack, brand-dropbox, brand-gitlab,
+brand-youtube, video, video-plus, brand-teams, file-text, table and presentation, as path data in
+web/src/ui/comms/buzzLinkIcons.ts (the marks Buzz Desktop shows before links).
