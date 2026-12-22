@@ -712,3 +712,78 @@ test("Aktivität: a row opens its conversation beside the list; read, unread and
   await p.waitForFunction(() => !document.querySelector(".bz-act"));
   await p.close();
 });
+
+// Block 3: the full emoji picker (reactions and composer), community emoji, message links, "Auch an #kanal senden",
+// details messages folded to their brief, diffs.
+test("emoji picker: search, community emoji, a reaction goes out as :code:; the composer inserts at the caret", async () => {
+  const p = await open("kinds");
+  const m = p.locator(".bz-msg").filter({ hasText: "Sieht gut aus." });
+  await m.hover();
+  await m.getByRole("button", { name: "Reagieren" }).click();
+  const dlg = p.getByRole("dialog", { name: "Reaktion" });
+  await dlg.waitFor();
+  assert.ok(await dlg.getByText("Oft genutzt").count());
+  await dlg.locator(".bz-ep-h", { hasText: "Community" }).waitFor();
+  await dlg.getByLabel("Emoji suchen").fill("party");
+  await dlg.getByRole("button", { name: "party bee" }).click();
+  await p.waitForFunction(() => !document.querySelector(".bz-ep"));
+  const reacts = await p.evaluate(() => ((window as any).__posts as { path: string; body: any }[]).filter((x) => x.path.endsWith("/react")).map((x) => x.body.emoji));
+  assert.deepEqual(reacts, [":party_bee:"]);
+  assert.equal(JSON.parse((await p.evaluate(() => localStorage.getItem("jeff.buzz.emoji.recent")))!)[0], ":party_bee:", "a use goes first in Oft genutzt");
+  // Search with Enter takes the first hit; Esc closes.
+  await m.hover();
+  await m.getByRole("button", { name: "Reagieren" }).click();
+  await p.getByLabel("Emoji suchen").fill("thumbsup");
+  await p.keyboard.press("Enter");
+  await p.waitForFunction(() => ((window as any).__posts as { path: string; body: any }[]).filter((x) => x.path.endsWith("/react")).length === 2);
+  // Composer: the emoji goes in at the caret.
+  const field = p.locator(".bz-read > .mo-comp textarea");
+  await field.fill("Danke  dir");
+  await field.evaluate((el: HTMLTextAreaElement) => el.setSelectionRange(6, 6));
+  await p.locator(".bz-read > .mo-comp").getByRole("button", { name: "Emoji", exact: true }).click();
+  await p.getByLabel("Emoji suchen").fill("tada");
+  await p.keyboard.press("Enter");
+  assert.equal(await field.inputValue(), "Danke 🎉 dir");
+  // Community emoji in text and reactions are pictures.
+  assert.ok(await p.locator('.bz-bubble img.bz-cemo[alt=":party_bee:"]').count(), "in the text");
+  assert.ok(await p.locator('.bz-rc img.bz-cemo[alt=":party_bee:"]').count(), "as a reaction");
+  await p.close();
+});
+
+test("message links open the message here; a reply sent to the channel shows there and opens its thread", async () => {
+  const p = await open("kinds");
+  const chip = p.locator(".bz-chref.msg");
+  assert.match(await chip.innerText(), /#allgemein · Nachricht/);
+  await chip.click();
+  await p.waitForSelector(".bz-msg.hi");
+  assert.match(await p.locator(".bz-msg.hi").innerText(), /kannst du kurz auf den Entwurf schauen/);
+  const bc = p.locator(".bz-msg").filter({ hasText: "Gute Idee, machen wir so" });
+  await bc.getByRole("button", { name: "Antwort im Thread" }).click();
+  await p.waitForFunction(() => document.querySelector(".bz-thread")?.textContent?.includes("Kommt heute Abend"));
+  // The thread composer offers "Auch an #allgemein senden" and sends it with the reply.
+  await p.locator(".bz-thread").getByText("Auch an #allgemein senden").click();
+  const tf = p.locator(".bz-thread .mo-comp textarea");
+  await tf.fill("Passt");
+  await tf.press("Enter");
+  await p.waitForFunction(() => ((window as any).__posts as { path: string }[]).some((x) => x.path.endsWith("/send")));
+  const sent = await p.evaluate(() => ((window as any).__posts as { path: string; body: any }[]).filter((x) => x.path.endsWith("/send")).map((x) => x.body));
+  assert.equal(sent[0].broadcast, true);
+  assert.ok(sent[0].root);
+  assert.equal(await p.locator(".bz-thread .bz-also input").isChecked(), false, "back off after sending");
+  await p.close();
+});
+
+test("details messages read as their brief with Mehr anzeigen; a diff shows file, commit and marked lines", async () => {
+  const p = await open("kinds");
+  const d = p.locator(".bz-msg").filter({ hasText: "Export-Lauf: Bericht" });
+  const clip = d.locator(".bz-det-clip");
+  const h = await clip.evaluate((el) => el.clientHeight);
+  await d.getByRole("button", { name: "Mehr anzeigen" }).click();
+  assert.ok((await clip.evaluate((el) => el.clientHeight)) > h + 40);
+  await d.getByRole("button", { name: "Weniger anzeigen" }).click();
+  const diff = p.locator(".bz-diff");
+  assert.match(await diff.locator(".bz-diff-f").innerText(), /web\/src\/lib\/export\.ts[\s\S]*4f2a9c1/);
+  assert.equal(await diff.locator(".add").count(), 1);
+  assert.equal(await diff.locator(".del").count(), 1);
+  await p.close();
+});

@@ -115,7 +115,8 @@ export function activityFor(s: BuzzStore, me: string, since: number, limit = 200
   for (const [ch, list] of s.lists()) {
     const c = s.channels.get(ch);
     if (!c) continue;
-    const live = list.filter((m) => !m.deleted);
+    // Coordination between agents (audience "agents") is quiet: never a notification (Buzz audience.ts).
+      const live = list.filter((m) => !m.deleted && m.audience !== "agents");
     if (c.dm) {
       if (!c.members.includes(me)) continue;
       const theirs = live.filter((m) => m.pubkey !== me && m.at > since);

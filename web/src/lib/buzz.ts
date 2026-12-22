@@ -9,6 +9,11 @@ export type BuzzMsg = {
   id: string; ch: string; pubkey: string; at: number; text: string; root: string | null; mentions: string[];
   edited?: number; deleted?: boolean; from: string; picture?: string; bot: boolean; mine: boolean; jeff?: boolean;
   reactions: Record<string, string[]>; replies?: number;
+  /** 40002 an agent's envelope, 40008 a diff (raw patch in text) */ kind?: 40002 | 40008;
+  /** Buzz audience: "agents" quiet coordination, "details" read as a brief with "Mehr anzeigen" */ audience?: "agents" | "details";
+  diff?: { file?: string; repo?: string; commit?: string; description?: string; truncated?: boolean };
+  /** a thread reply also shown in the channel */ broadcast?: true;
+  /** custom emoji the message names (:code: → picture) */ emoji?: Record<string, string>;
   /** Thread root in a channel: who replied (newest first, at most 4) and whether a reply is unread. */
   repliers?: string[]; replierCount?: number; threadUnread?: boolean;
   /** A thread root Alex follows in Jeff (new replies wait in the Eingang). */
@@ -36,7 +41,7 @@ export const buzzChannel = (c: string, ch: string, limit = 80) => get<{ channel:
 export const buzzThread = (c: string, root: string) => get<{ channel: BuzzChannel; messages: BuzzMsg[] }>(`/api/buzz/${encodeURIComponent(c)}/thread/${encodeURIComponent(root)}`);
 /** A file in the relay's Blossom store, ready to go into a message (server/buzz/index.ts BuzzFile). */
 export type BuzzFile = { url: string; type: string; size: number; sha256: string; name: string; dim?: string; blurhash?: string };
-export const buzzSend = (c: string, channel: string, text: string, root?: string, files?: BuzzFile[]) => post<BuzzMsg>(`/api/buzz/${encodeURIComponent(c)}/send`, { channel, text, root, files });
+export const buzzSend = (c: string, channel: string, text: string, root?: string, files?: BuzzFile[], broadcast?: boolean) => post<BuzzMsg>(`/api/buzz/${encodeURIComponent(c)}/send`, { channel, text, root, files, ...(broadcast ? { broadcast: true } : {}) });
 /** Uploads a file to the relay as Alex; it goes into the next message (buzzSend's files). `onSent` fires once
  *  Jeff has all the bytes: from then on the server checks the codecs, converts video/audio Buzz does not take,
  *  and hands it on to Buzz. XHR rather than fetch, because only XHR reports the end of the request body. */
@@ -102,6 +107,8 @@ export type BuzzActivityItem = {
   unread: boolean; /** further unread messages there besides the shown one, and who wrote them */ more: number; others: BuzzActor[];
   msg: BuzzMsg; /** reactions: emoji and who */ emoji?: string[]; by?: BuzzActor[]; /** thread rows: Alex follows it (by choice or by taking part) */ following?: boolean;
 };
+/** The community's own emoji (Buzz custom-emoji sets): :code: → picture. */
+export const buzzEmoji = (c: string) => get<{ emoji: { code: string; url: string }[] }>(`/api/buzz/${encodeURIComponent(c)}/emoji`);
 export const buzzActivity = () => get<{ items: BuzzActivityItem[] }>("/api/buzz/activity");
 /** A nostr:nevent link to one message (any Nostr client opens it). */
 export const buzzLink = (c: string, id: string) => get<{ link: string }>(`/api/buzz/${encodeURIComponent(c)}/link/${encodeURIComponent(id)}`).then((r) => r.link);

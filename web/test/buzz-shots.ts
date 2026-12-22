@@ -103,6 +103,12 @@ for (const dark of [false, true]) {
   for (const w of [1440, 1100]) await shot(`archivieren-${t}-${w}`, { w, dark, act: (p) => kanalmenu(p, "Kanal archivieren …") });
   for (const w of [1440, 1100]) await shot(`beitreten-${t}-${w}`, { w, dark, ch: "einkauf" });
   const aktiv = async (p: Page) => (await p.getByRole("button", { name: "Aktivität" }).click(), void (await p.locator(".bz-arow").first().waitFor()));
+  const rpick = async (p: Page) => { const m = p.locator(".bz-msg").filter({ hasText: "Sieht gut aus." }); await m.hover(); await m.getByRole("button", { name: "Reagieren" }).click(); await p.locator(".bz-ep-c").first().hover(); };
+  for (const w of [1440, 1100]) await shot(`emoji-reaktion-${t}-${w}`, { w, dark, state: "kinds", act: rpick });
+  await shot(`emoji-suche-${t}`, { w: 1440, dark, state: "kinds", act: async (p) => (await rpick(p), await p.getByLabel("Emoji suchen").fill("par")) });
+  await shot(`emoji-composer-${t}`, { w: 1440, dark, state: "kinds", act: async (p) => void (await p.locator(".bz-read > .mo-comp").getByRole("button", { name: "Emoji", exact: true }).click()) });
+  for (const w of [1440, 1100]) await shot(`nachrichtenarten-${t}-${w}`, { w, dark, state: "kinds", act: async (p) => void (await p.locator(".bz-msg").filter({ hasText: "Export-Lauf" }).scrollIntoViewIfNeeded()) });
+  await shot(`auch-im-kanal-${t}`, { w: 1440, dark, state: "kinds", act: async (p) => (await p.locator(".bz-msg").filter({ hasText: "Gute Idee" }).getByRole("button", { name: "Antwort im Thread" }).click(), await p.waitForTimeout(300), void (await p.locator(".bz-thread").getByText("Auch an #allgemein senden").click())) });
   for (const w of [1440, 1100]) await shot(`aktivitaet-${t}-${w}`, { w, dark, act: aktiv });
   for (const w of [1440, 1100]) await shot(`aktivitaet-offen-${t}-${w}`, { w, dark, act: async (p) => (await aktiv(p), await p.locator('.bz-arow[data-act^="thread:"] .bz-arow-b').click(), void (await p.waitForFunction(() => document.querySelector(".bz-pane")?.textContent?.includes("Kommt heute Abend")))) });
   await shot(`aktivitaet-menu-${t}`, { w: 1440, dark, act: async (p) => (await aktiv(p), await p.locator('.bz-arow[data-act^="mention:"]').last().click({ button: "right" })) });

@@ -2666,3 +2666,255 @@
   flex-direction: column;
   min-height: 0;
 }
+
+/* Emoji picker (Buzz EmojiPicker, emoji-mart): 9 cells of 32px a row, a search field on --field, category buttons,
+   sections with quiet headings, the hovered emoji's name at the bottom. A popover beside its trigger. */
+.rd .bz-ep {
+  position: fixed;
+  z-index: 60;
+  width: 336px;
+  height: 380px;
+  display: flex;
+  flex-direction: column;
+  padding: 8px 0 0;
+  border-radius: 16px;
+}
+.rd .bz-ep-s {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 8px 6px;
+  height: 32px;
+  padding: 0 10px;
+  border-radius: var(--r-full);
+  background: var(--field);
+  color: var(--ink3);
+}
+.rd .bz-ep-s input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  font: inherit;
+  font-size: 13px;
+  color: var(--ink);
+}
+.rd .bz-ep-t {
+  display: flex;
+  justify-content: space-between;
+  margin: 0 8px;
+  padding-bottom: 4px;
+  border-bottom: 1px solid var(--hair);
+}
+.rd .bz-ep-tb {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 28px;
+  border-radius: 8px;
+  font-size: 16px;
+  color: var(--ink3);
+  filter: grayscale(0.6);
+  transition: background-color var(--d1) ease-out, filter var(--d1) ease-out;
+}
+.rd .bz-ep-tb:hover {
+  background: var(--hover);
+  filter: none;
+}
+.rd .bz-ep-tb img {
+  width: 18px;
+  height: 18px;
+  object-fit: contain;
+}
+.rd .bz-ep-g {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 0 8px 4px;
+}
+.rd .bz-ep-g section {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 200px;
+}
+.rd .bz-ep-h {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  margin: 0;
+  padding: 8px 4px 4px;
+  background: var(--raise);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink3);
+}
+.rd .bz-ep-row {
+  display: grid;
+  grid-template-columns: repeat(9, 32px);
+  gap: 3px 0;
+  justify-content: space-between;
+}
+.rd .bz-ep-c {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  font-size: 22px;
+  line-height: 1;
+  transition: background-color var(--d1) ease-out;
+}
+.rd .bz-ep-c:hover,
+.rd .bz-ep-c:focus-visible {
+  background: var(--hover);
+}
+.rd .bz-ep-c img {
+  width: 22px;
+  height: 22px;
+  object-fit: contain;
+}
+.rd .bz-ep-none {
+  padding: 32px 8px;
+  text-align: center;
+  font-size: 13px;
+  color: var(--ink3);
+}
+.rd .bz-ep-f {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 40px;
+  padding: 0 14px;
+  border-top: 1px solid var(--hair);
+  font-size: 13px;
+  color: var(--ink2);
+}
+.rd .bz-ep-f.q {
+  color: var(--ink3);
+}
+.rd .bz-ep-fe {
+  font-size: 22px;
+  line-height: 1;
+}
+.rd .bz-ep-fe img {
+  width: 22px;
+  height: 22px;
+}
+/* A community emoji in text and reactions: the size of the text, on its baseline. */
+.rd .bz-cemo {
+  display: inline-block;
+  width: 1.25em;
+  height: 1.25em;
+  object-fit: contain;
+  vertical-align: -0.25em;
+}
+.rd .bz-re .bz-cemo {
+  width: 16px;
+  height: 16px;
+  vertical-align: -3px;
+}
+/* A message link as a chip: the conversation and what it points at. */
+.rd .bz-chref.msg {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  vertical-align: baseline;
+}
+/* A thread reply also sent to the channel: a quiet line over its text that opens the thread. */
+.rd .bz-bcast {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-bottom: 2px;
+  font-size: 12px;
+  color: var(--ink3);
+}
+.rd .bz-bcast:hover {
+  color: var(--ink);
+  text-decoration: underline;
+}
+/* Agent coordination (audience "agents"): there, but quiet. */
+.rd .bz-msg.quiet .bz-bubble {
+  opacity: 0.72;
+}
+/* A details message (Buzz DetailsMessage): its brief of 4 lines fading out, "Mehr anzeigen" to open in place. */
+.rd .bz-det-clip {
+  max-height: calc(4lh + 2px);
+  overflow: hidden;
+  -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 1lh), transparent);
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 1lh), transparent);
+  cursor: pointer;
+}
+.rd .bz-det-m.open .bz-det-clip {
+  max-height: none;
+  -webkit-mask-image: none;
+  mask-image: none;
+  cursor: auto;
+}
+.rd .bz-det-t {
+  margin-top: 2px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--ink2);
+}
+.rd .bz-det-t:hover {
+  color: var(--ink);
+  text-decoration: underline;
+}
+/* A diff (kind 40008): file and commit, what it is about, the raw patch in a scrolling block. */
+.rd .bz-diff {
+  min-width: 0;
+}
+.rd .bz-diff-f {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+}
+.rd .bz-diff-d {
+  margin: 2px 0 0;
+  font-size: 13px;
+  color: var(--ink2);
+}
+.rd .bz-diff-p {
+  margin: 6px 0 2px;
+  max-height: 320px;
+  overflow: auto;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: var(--field);
+  font: 12px/1.5 var(--f-mono, ui-monospace, monospace);
+  white-space: pre;
+}
+.rd .bz-diff-p .add {
+  color: var(--green, #15803d);
+}
+.rd .bz-diff-p .del {
+  color: var(--red, #b91c1c);
+}
+.rd .bz-diff-p .hunk {
+  color: var(--ink3);
+}
+/* "Auch an #kanal senden" under a thread reply (Buzz MessageComposer broadcast). */
+.rd .bz-also {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  height: 28px;
+  padding: 0 8px;
+  border-radius: var(--r-full);
+  font-size: 12.5px;
+  color: var(--ink2);
+  cursor: pointer;
+}
+.rd .bz-also:hover {
+  background: var(--hover);
+}
+.rd .bz-also input {
+  margin: 0;
+  accent-color: var(--prim);
+}

@@ -547,3 +547,41 @@ test("follow: Jeff writes only its own slot, keeps unknown fields, refuses an un
   assert.equal(x.relay.written.length, n, "nothing written");
   assert.equal(x.c.store.followed(x.relay.m1.id), false);
 });
+
+test("block 3: community emoji (set, reaction with its picture, text tags), broadcast reply, agent envelope, diff, quiet agents", async () => {
+  const x = await open({
+    nipCl: true,
+    refuse: [],
+    seed: (m1) => [
+      finalizeEvent({ kind: 30030, created_at: T, tags: [["d", "buzz:custom-emoji"], ["emoji", "party_bee", "https://relay.example.test/media/bee.png"]], content: "" }, bobSk),
+      finalizeEvent({ kind: 40002, created_at: T + 50, tags: [["h", CH], ["audience", "details"]], content: JSON.stringify({ content: "Bericht vom Agenten", extra: 1 }) }, bobSk),
+      finalizeEvent({ kind: 40008, created_at: T + 51, tags: [["h", CH], ["file", "a.ts"], ["commit", "abc1234"], ["truncated", "true"]], content: "-a\n+b" }, bobSk),
+      finalizeEvent({ kind: 9, created_at: T + 52, tags: [["h", CH], ["audience", "agents"], ["p", ALEX]], content: "@Alex nur unter Agenten" }, bobSk),
+      finalizeEvent({ kind: 9, created_at: T + 53, tags: [["h", CH], ["e", m1.id, "", "root"], ["broadcast", "1"]], content: "auch im Kanal" }, bobSk),
+    ],
+  });
+  opened.push(x);
+  await until(() => x.c.store.channelMessages(CH).some((m) => m.text === "auch im Kanal"));
+  assert.deepEqual(x.c.emoji(), [{ code: "party_bee", url: "https://relay.example.test/media/bee.png" }]);
+  const list = x.c.store.channelMessages(CH);
+  const env = list.find((m) => m.kind === 40002)!;
+  assert.equal(env.text, "Bericht vom Agenten", "the envelope's content");
+  assert.equal(env.audience, "details");
+  const diff = list.find((m) => m.kind === 40008)!;
+  assert.deepEqual(diff.diff, { file: "a.ts", repo: undefined, commit: "abc1234", description: undefined, truncated: true });
+  assert.ok(list.find((m) => m.text === "auch im Kanal")!.broadcast, "a broadcast reply is in the channel list");
+  assert.equal(x.c.activity().some((r) => r.msg.text.includes("nur unter Agenten")), false, "agent coordination never notifies");
+  // A reaction with a community emoji goes as :code: with its picture; an unknown one is refused.
+  await x.c.react(x.relay.m1.id, ":party_bee:");
+  const rx = x.relay.written.at(-1)!;
+  assert.equal(rx.content, ":party_bee:");
+  assert.deepEqual(rx.tags.find((t) => t[0] === "emoji"), ["emoji", "party_bee", "https://relay.example.test/media/bee.png"]);
+  await assert.rejects(x.c.react(x.relay.m1.id, ":gibtsnicht:"), /unbekanntes Emoji/);
+  // A thread reply also to the channel, with the emoji it names.
+  await x.c.send(CH, "Ja :party_bee:", x.relay.m1.id, [], true);
+  const sent = x.relay.written.at(-1)!;
+  assert.deepEqual(sent.tags.filter((t) => t[0] === "broadcast"), [["broadcast", "1"]]);
+  assert.deepEqual(sent.tags.find((t) => t[0] === "emoji"), ["emoji", "party_bee", "https://relay.example.test/media/bee.png"]);
+  await x.c.send(CH, "ohne", undefined, [], true);
+  assert.equal(x.relay.written.at(-1)!.tags.some((t) => t[0] === "broadcast"), false, "only a reply can be broadcast");
+});

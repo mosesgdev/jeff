@@ -792,6 +792,11 @@ switch to Buzz Desktop. Jeff's colours and tokens, never Buzz's lime.
   menu, „Ungelesen“ switch), rows 32px face, name 14/600, where and when quiet, one preview line, a blue 8px unread
   dot. On hover the time and dot give way to a check (mark read) and •••. A row opens its conversation in the side
   pane; Esc closes it. The Eingang stays Jeff's to-do list; Activity is Buzz's feed from the same read state.
+- **Emoji and message kinds as in Buzz**: one emoji picker (336×380, radius 16, 9 cells of 32px, search on --field,
+  category buttons, sticky section titles, the hovered name in a 40px footer) for reactions and the composer's ☺.
+  Community emoji are pictures at text size. A Buzz message link is a chip „#kanal · Nachricht“. A reply also sent
+  to the channel carries a quiet „Antwort im Thread“ line. Details messages show 4 lines fading out and
+  „Mehr anzeigen“; diffs a mono block on --field with + green and − red; agent coordination at 72% opacity.
 - **Canvas as in Buzz**: a document icon in the channel header, only when the channel has a saved Canvas. It opens
   in the side pane (the thread's place): title „Canvas in #name“, the Markdown at reading size (h1 20, h2 16, tables
   with hairlines, quotes with a 2px bar), a quiet line „Zuletzt gespeichert von …“. Reading only; a thread takes the

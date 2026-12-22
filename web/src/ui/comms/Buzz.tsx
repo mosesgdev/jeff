@@ -16,8 +16,9 @@ import { useContextMenu, type CtxItem } from "../ContextMenu.tsx";
 import { ForwardCard, ForwardDialog, PinsPop } from "./BuzzActions.tsx";
 import { FileCards, MediaGroup, downloadAll, splitAttachments } from "./BuzzMedia.tsx";
 import { BuzzChannels, BuzzMd } from "./BuzzMd.tsx";
-import { emojiQuery, emoticonBefore, searchEmoji, type EmojiMatch } from "../../lib/buzzEmoji.ts";
+import { emojiQuery, emoticonBefore, normalize, searchEmoji, type EmojiMatch } from "../../lib/buzzEmoji.ts";
 import { FindBar } from "./BuzzFind.tsx";
+import { EmojiGlyph, EmojiPicker, useCustomEmoji } from "./BuzzEmojiPicker.tsx";
 import { LinkCards, copyWhole } from "./BuzzLinks.tsx";
 import { BuzzFace } from "./BuzzFace.tsx";
 import { BuzzSidebar } from "./BuzzSidebar.tsx";
@@ -37,7 +38,6 @@ const SEL_KEY = "jeff.buzz.sel";
 const ACT_KEY = "jeff.buzz.activity.on";
 /** Where a thread opens on this device: as a sheet over the composer (Buzz's default) or in the side column. */
 const THREAD_KEY = "jeff.buzz.threadIn";
-const QUICK = ["👍", "✅", "👀", "🙏"];
 const keyOf = (c: { c: string; id: string }) => `${c.c}|${c.id}`;
 /** Messages of one person within 5 minutes form a group: one name above, one face at the last bubble. */
 const GROUP_GAP = 300;
@@ -193,7 +193,7 @@ export function BuzzPage({ focus, agent, session }: { focus: BuzzFocus | null; a
   const open = cur ?? chans.filter((c) => c.member && !c.dm).sort((a, b) => a.name.localeCompare(b.name, "de"))[0] ?? chans.find((c) => c.member);
   // Channels the composer's "#" offers and channel links open (Buzz: joined ones, not DMs).
   const chanList = chans;
-  const chanRefs = { name: (id: string) => chans.find((x) => x.id === id && !x.dm)?.name, open: (id: string) => { const x = chans.find((y) => y.id === id); if (x) pick(x); } };
+  const chanRefs = { name: (id: string) => chans.find((x) => x.id === id && !x.dm)?.name, place: (id: string) => { const x = chans.find((y) => y.id === id); return x && (x.dm ? x.name : "#" + x.name); }, open: (id: string) => { const x = chans.find((y) => y.id === id); if (x) pick(x); }, message: (ch: string, id: string, root: string | null) => { const x = chans.find((y) => y.id === ch); if (x) go(x.c, { id, ch, root }); } };
   // A channel or DM just created, joined or opened: the list reloads, the view goes there.
   const openId = (c: string, id: string) => (load(), setSel({ c, ch: id }), setThread(null), setJump(null), setCanvas(false));
   // A person from the search (Buzz message-person.ts): their one-to-one DM, or a new message to them.
@@ -309,13 +309,14 @@ function useMsgs(kind: "channel" | "thread", c: string, id: string, ch: string) 
         (e) => alive && setError(String(e.message ?? e)),
       );
     load();
-    const belongs = (m: BuzzMsg) => (kind === "channel" ? m.ch === ch && !m.root : m.id === id || m.root === id);
+    // A reply sent "auch im Kanal" shows in the channel too (Buzz broadcast).
+    const belongs = (m: BuzzMsg) => (kind === "channel" ? m.ch === ch && (!m.root || !!m.broadcast) : m.id === id || m.root === id);
     const offs = [
       onLive("live.open", load),
       onBuzzMsg((cc, m) => {
         if (cc !== c) return;
         // A reply counts on its root in the channel view.
-        if (kind === "channel" && m.ch === ch && m.root) return setMsgs((l) => l?.map((x) => (x.id === m.root ? { ...x, replies: (x.replies ?? 0) + (l.some((y) => y.id === m.id) ? 0 : 1), repliers: [m.pubkey, ...(x.repliers ?? []).filter((p) => p !== m.pubkey)].slice(0, 4), threadUnread: x.threadUnread || !m.mine } : x)) ?? l);
+        if (kind === "channel" && m.ch === ch && m.root && !m.broadcast) return setMsgs((l) => l?.map((x) => (x.id === m.root ? { ...x, replies: (x.replies ?? 0) + (l.some((y) => y.id === m.id) ? 0 : 1), repliers: [m.pubkey, ...(x.repliers ?? []).filter((p) => p !== m.pubkey)].slice(0, 4), threadUnread: x.threadUnread || !m.mine } : x)) ?? l);
         if (!belongs(m)) return;
         setMsgs((l) => {
           if (!l) return l;
@@ -479,7 +480,7 @@ function ThreadView({ ch, root, jump, sheet, onPlace, onClose, send, sending, ag
       </header>
       <MsgList c={ch.c} here={{ ch: ch.id, root }} where={title} msgs={msgs} error={error} jump={jump} onAsk={(focus) => setAsk({ focus, n: Date.now() })} sending={sending.filter((s) => s.place === place)} agent={agent} setNote={setNote} sepAfterFirst={msgs ? msgs.length - 1 : 0} empty="Diesen Thread gibt es nicht mehr." />
       {ask && msgs && <AskJeff place={place} target={ask} where={`Thread in ${title}`} comm={null} msgs={msgs} agent={agent} draft={author ? { label: "In Antwort übernehmen", put: (t) => putDraft(ch.c, ch.id, root, t) } : null} onClose={() => setAsk(null)} />}
-      <BuzzComposer c={ch.c} ch={ch.id} root={root} author={author} placeholder={`Im Thread antworten, als ${author}`} send={send} place={place} />
+      <BuzzComposer c={ch.c} ch={ch.id} root={root} author={author} placeholder={`Im Thread antworten, als ${author}`} send={send} place={place} alsoTo={ch.dm ? undefined : title} />
     </div>
   );
 }
@@ -637,7 +638,7 @@ function MsgList({ c, here, where, msgs, error, jump, open, newFrom, older, onOl
                       <span aria-hidden="true">Neu</span>
                     </div>
                   )}
-                  <Msg c={c} where={where} m={m} first={!joins(msgs[i - 1], m, i)} last={!joins(m, msgs[i + 1], i + 1)} hi={hi === m.id} sel={open === m.id} onThread={onThread} onAsk={onAsk} agent={agent} setNote={setNote} />
+                  <Msg c={c} where={where} m={m} latest={i === msgs.length - 1} first={!joins(msgs[i - 1], m, i)} last={!joins(m, msgs[i + 1], i + 1)} hi={hi === m.id} sel={open === m.id} onThread={onThread} onAsk={onAsk} agent={agent} setNote={setNote} />
                 </Fragment>
               ))}
             </div>
@@ -669,7 +670,7 @@ function MsgList({ c, here, where, msgs, error, jump, open, newFrom, older, onOl
 
 const dayKey = (at: number) => new Date(sec(at)).toDateString();
 
-function Msg({ c, where, m, first, last, hi, sel, onThread, onAsk, agent, setNote }: { c: string; where: string; m: BuzzMsg; first: boolean; last: boolean; hi: boolean; sel?: boolean; onThread?: (root: string) => void; onAsk?: (m: BuzzMsg) => void; agent: string; setNote: (t: string) => void }) {
+function Msg({ c, where, m, latest, first, last, hi, sel, onThread, onAsk, agent, setNote }: { c: string; where: string; m: BuzzMsg; latest?: boolean; first: boolean; last: boolean; hi: boolean; sel?: boolean; onThread?: (root: string) => void; onAsk?: (m: BuzzMsg) => void; agent: string; setNote: (t: string) => void }) {
   const people = usePeople(c);
   const acts = useContext(ActsCtx);
   const ctx = useContextMenu();
@@ -752,26 +753,16 @@ function Msg({ c, where, m, first, last, hi, sel, onThread, onAsk, agent, setNot
   ];
   const me = m.mine;
   const status = people[m.pubkey]?.status;
-  const [pick, setPick] = useState(false);
-  const pickRef = useRef<HTMLDivElement>(null);
-  useDismiss(pick, () => setPick(false), pickRef);
+  // Buzz's ReactionPicker: the full picker beside the button that opened it ("Oft genutzt" first).
+  const [pickAt, setPickAt] = useState<HTMLElement | null>(null);
+  const pick = !!pickAt;
+  const togglePick = (el: HTMLElement) => setPickAt(pickAt === el ? null : el);
   const myKey = meOf.get(c) ?? null;
-  // Buzz's reaction picker in short: the quick set (the full picker comes with Phase 2).
-  const picker = (
-    <div className="bz-pickw" ref={pickRef}>
-      {pick && (
-        <div className="bz-pick mo-pop" role="menu" aria-label="Reaktion">
-          {QUICK.map((e) => (
-            <button key={e} type="button" className="bz-q" role="menuitem" aria-label={`Mit ${e} reagieren`} onClick={() => (setPick(false), react(e))}>
-              {e}
-            </button>
-          ))}
-        </div>
-      )}
-    </div>
-  );
+  const custom = useCustomEmoji(c);
+  const glyphs = useMemo(() => ({ ...Object.fromEntries(custom.map((x) => [x.code, x.url])), ...m.emoji }), [custom, m.emoji]);
+  const picker = pickAt && <EmojiPicker c={c} anchor={pickAt} label="Reaktion" onClose={() => setPickAt(null)} onPick={(e) => (setPickAt(null), react(e))} />;
   return (
-    <div className={cx("bz-msg", me && "me", first && "first", last && "last", hi && "hi", sel && "sel", (ctx.isOpen || pick) && "menu")} data-mid={m.id} ref={ref} onContextMenu={(e) => !m.deleted && edit === null && !(e.target as HTMLElement).closest("a, textarea") && ctx.show(e, items())}>
+    <div className={cx("bz-msg", m.audience === "agents" && "quiet", me && "me", first && "first", last && "last", hi && "hi", sel && "sel", (ctx.isOpen || pick) && "menu")} data-mid={m.id} ref={ref} onContextMenu={(e) => !m.deleted && edit === null && !(e.target as HTMLElement).closest("a, textarea") && ctx.show(e, items())}>
       {first && (
         <div className="bz-head">
           <span className="bz-name">{name}</span>
@@ -781,6 +772,7 @@ function Msg({ c, where, m, first, last, hi, sel, onThread, onAsk, agent, setNot
             </span>
           )}
           {m.bot && !m.mine && <span className="bz-meta">Agent</span>}
+          {m.audience === "agents" && <span className="bz-meta" data-tip="Abstimmung unter Agenten, ohne Benachrichtigung">an Agenten</span>}
           <span className="bz-time rd-num">{hhmm(sec(m.at))}</span>
           {m.pinned && <PinMark />}
           {m.saved && <SavedMark dated={m.saved === "dated"} />}
@@ -811,7 +803,24 @@ function Msg({ c, where, m, first, last, hi, sel, onThread, onAsk, agent, setNot
             </div>
           ) : (
             <div className={cx("bz-bubble mo-text md", rx.length > 0 && "hasrx")} onCopy={copyWhole} data-quote={`${name} in ${where}`} title={first ? undefined : hhmm(sec(m.at))}>
-              {att.text && <BuzzMd text={att.text} mentions={m.mentions} people={people} me={myKey} />}
+              {onThread && m.broadcast && m.root && (
+                <button type="button" className="bz-bcast" onClick={() => onThread(m.root!)}>
+                  <Icon name="reply" size={12} />
+                  Antwort im Thread
+                </button>
+              )}
+              {m.kind === 40008 ? (
+                <DiffBody m={m} />
+              ) : (
+                att.text &&
+                (m.audience === "details" ? (
+                  <Details open={!!latest}>
+                    <BuzzMd text={att.text} mentions={m.mentions} people={people} me={myKey} glyphs={glyphs} />
+                  </Details>
+                ) : (
+                  <BuzzMd text={att.text} mentions={m.mentions} people={people} me={myKey} glyphs={glyphs} />
+                ))
+              )}
               <MediaGroup mid={m.id} items={att.media} />
               {m.forward && <ForwardCard f={m.forward} people={people} me={myKey} onOpen={m.forward.chName !== undefined && acts ? () => acts.go(c, { id: m.forward!.id, ch: m.forward!.ch }) : undefined} />}
               {m.edited && <span className="bz-meta"> (bearbeitet)</span>}
@@ -821,22 +830,21 @@ function Msg({ c, where, m, first, last, hi, sel, onThread, onAsk, agent, setNot
                 <div className="bz-rx">
                   {rx.map(([emoji, who]) => (
                     <button key={emoji} type="button" className={cx("bz-rc", who.length > 1 && "grp", !!myKey && who.includes(myKey) && "mine")} aria-pressed={!!myKey && who.includes(myKey)} data-tip={who.map((p) => people[p]?.name ?? p.slice(0, 8)).join(", ") || undefined} onClick={() => react(emoji)}>
-                      <span className="bz-re">{emoji}</span>
+                      <span className="bz-re"><EmojiGlyph e={emoji} custom={glyphs} /></span>
                       {who.length > 1 && <span className="rd-num">{who.length}</span>}
                     </button>
                   ))}
-                  <button type="button" className="bz-rc add" aria-label="Reaktion hinzufügen" data-tip="Reaktion hinzufügen" onClick={() => setPick(!pick)}>
+                  <button type="button" className="bz-rc add" aria-label="Reaktion hinzufügen" data-tip="Reaktion hinzufügen" aria-expanded={pick} onClick={(e) => togglePick(e.currentTarget)}>
                     <Icon name="smileplus" size={16} />
                   </button>
-                  {picker}
                 </div>
               )}
             </div>
           )}
           {!m.deleted && edit === null && (
             <div className="bz-acts" role="toolbar" aria-label="Aktionen">
-              {rx.length === 0 && picker}
-              <IconButton icon="smileplus" label="Reagieren" on={pick} onClick={() => setPick(!pick)} />
+              {picker}
+              <IconButton icon="smileplus" label="Reagieren" on={pick} aria-haspopup="dialog" onClick={(e) => togglePick(e.currentTarget)} />
               {acts?.save(c) && <IconButton icon="bookmark" className="bz-save" label={m.saved ? "Nicht mehr merken" : "Merken"} on={!!m.saved} onClick={() => save(!m.saved)} />}
               {onThread && <IconButton icon="reply" label="Im Thread antworten" onClick={() => onThread(m.id)} />}
               {onAsk && <IconButton icon="spark" label={`${agent} dazu fragen`} onClick={() => onAsk(m)} />}
@@ -850,6 +858,62 @@ function Msg({ c, where, m, first, last, hi, sel, onThread, onAsk, agent, setNot
       {!m.deleted && <LinkCards text={att.text} files={att.files.length ? <FileCards files={att.files} /> : undefined} />}
       {due && !m.deleted && <p className={cx("bz-due", due <= Date.now() && "now")}>{due <= Date.now() ? "Erinnerung fällig" : `Erinnerung ${dueText(due)}`}</p>}
       {onThread && (m.replies ?? 0) > 0 && <ReplyLine m={m} people={people} onOpen={() => onThread(m.id)} />}
+    </div>
+  );
+}
+
+/** Buzz DetailsMessage: fuller material from an agent reads as its opening brief (4 lines), "Mehr anzeigen" opens
+ *  it in place; the conversation's newest one starts open. Clicking the brief opens it too (not on links). */
+function Details({ open, children }: { open: boolean; children: ReactNode }) {
+  const [exp, setExp] = useState(open);
+  const [more, setMore] = useState(false);
+  const clip = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const el = clip.current;
+    if (!el) return;
+    const check = () => setMore(el.scrollHeight > el.clientHeight + 1);
+    check();
+    const ro = new ResizeObserver(check);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [exp]);
+  return (
+    <div className={cx("bz-det-m", exp && "open")}>
+      <div ref={clip} className="bz-det-clip" onClick={(e) => !exp && more && !(e.target as HTMLElement).closest("a, button") && !getSelection()?.toString() && setExp(true)}>
+        {children}
+      </div>
+      {(more || exp) && (
+        <button type="button" className="bz-det-t" aria-expanded={exp} onClick={() => setExp(!exp)}>
+          {exp ? "Weniger anzeigen" : "Mehr anzeigen"}
+        </button>
+      )}
+    </div>
+  );
+}
+
+/** Buzz's diff message (kind 40008): the file, what it is about, the raw patch with + and − lines marked. */
+function DiffBody({ m }: { m: BuzzMsg }) {
+  const d = m.diff ?? {};
+  const lines = m.text.split("\n");
+  return (
+    <div className="bz-diff">
+      <p className="bz-diff-f">
+        <Icon name="code" size={13} />
+        <span className="rd-tr">{d.file || "Diff"}</span>
+        {d.commit && <span className="bz-meta rd-num">{d.commit.slice(0, 7)}</span>}
+      </p>
+      {d.description && <p className="bz-diff-d">{d.description}</p>}
+      <pre className="bz-diff-p" tabIndex={0} role="region" aria-label="Diff">
+        {m.text
+          ? lines.map((l, i) => (
+              <span key={i} className={cx(/^\+(?!\+\+)/.test(l) && "add", /^-(?!--)/.test(l) && "del", /^@@/.test(l) && "hunk")}>
+                {l}
+                {"\n"}
+              </span>
+            ))
+          : "Kein Diff-Inhalt"}
+      </pre>
+      {d.truncated && <p className="bz-meta">Diff gekürzt. Den ganzen Diff gibt es im Repository.</p>}
     </div>
   );
 }
@@ -878,7 +942,10 @@ function ReplyLine({ m, people, onOpen }: { m: BuzzMsg; people: Record<string, B
 }
 
 /** The Composer with @-mentions from the community's people and a draft kept per place. */
-function BuzzComposer({ c, ch, root, author, placeholder, send: go, place }: { c: string; ch: string; root: string | null; author: string | null; placeholder: string; send: (s: SendSpec) => void; place: string }) {
+function BuzzComposer({ c, ch, root, author, placeholder, send: go, place, alsoTo }: { c: string; ch: string; root: string | null; author: string | null; placeholder: string; send: (s: SendSpec) => void; place: string; /** a thread reply may also go to this channel (Buzz "Also send to channel") */ alsoTo?: string }) {
+  const [also, setAlso] = useState(false);
+  const custom = useCustomEmoji(c);
+  const [emojiAt, setEmojiAt] = useState<HTMLElement | null>(null);
   const key = `jeff.buzz.draft:${c}:${ch}:${root ?? ""}`;
   const [text, setTextState] = useState(() => localStorage.getItem(key) ?? "");
   const setText = (v: string) => {
@@ -954,7 +1021,11 @@ function BuzzComposer({ c, ch, root, author, placeholder, send: go, place }: { c
               .slice(0, 6)
               .map((x) => ({ key: x.id, label: x.name, face: <span className="bz-hash" aria-hidden="true">#</span>, take: () => (linked.current.set(x.name, x.id), replaceTail(/#([^\s#\[\]()]{0,40})$/, "#" + x.name + " ")) }))
           : eq && emo.q === eq.query
-            ? emo.list.slice(0, 8).map((x) => ({ key: x.id, label: `:${x.shortcode}:`, face: <span className="bz-emo" aria-hidden="true">{x.text}</span>, take: () => (setText(text.slice(0, eq.start) + x.text), setPick(0)) }))
+            ? [
+                // The community's own first (Buzz EmojiCompletion: custom emoji rank with the standard set by name).
+                ...custom.filter((x) => normalize(x.code).startsWith(normalize(eq.query))).slice(0, 4).map((x) => ({ key: "c:" + x.code, label: `:${x.code}:`, face: <span className="bz-emo" aria-hidden="true"><img className="bz-cemo" src={buzzMediaSrc(x.url)} alt="" /></span>, take: () => (setText(text.slice(0, eq.start) + `:${x.code}: `), setPick(0)) })),
+                ...emo.list.map((x) => ({ key: x.id, label: `:${x.shortcode}:`, face: <span className="bz-emo" aria-hidden="true">{x.text}</span>, take: () => (setText(text.slice(0, eq.start) + x.text), setPick(0)) })),
+              ].slice(0, 8)
             : [];
   const hits = opts;
   // Formatting as in Buzz (ComposerFormattingTools.tsx): a toggle in the toolbar shows the tools; the shortcuts work
@@ -992,7 +1063,9 @@ function BuzzComposer({ c, ch, root, author, placeholder, send: go, place }: { c
     linked.current.clear();
     setText("");
     setFiles([]);
-    go({ place, text: v, files: files, run: () => buzzSend(c, ch, out, root ?? undefined, fs) });
+    const bc = !!root && also;
+    setAlso(false);
+    go({ place, text: v, files: files, run: () => buzzSend(c, ch, out, root ?? undefined, fs, bc) });
   };
   return (
     <div
@@ -1053,6 +1126,29 @@ function BuzzComposer({ c, ch, root, author, placeholder, send: go, place }: { c
             lead={
               <>
                 <IconButton icon="format" label={fmt ? "Formatierung ausblenden" : "Formatierung"} round on={fmt} onClick={() => (setFmt(!fmt), localStorage.setItem("jeff.buzz.format", fmt ? "0" : "1"))} />
+                <IconButton icon="smile" label="Emoji" round on={!!emojiAt} aria-haspopup="dialog" onClick={(e) => setEmojiAt(emojiAt ? null : e.currentTarget)} />
+                {emojiAt && (
+                  <EmojiPicker
+                    c={c}
+                    anchor={emojiAt}
+                    onClose={() => setEmojiAt(null)}
+                    onPick={(e) => {
+                      // At the caret, with a space before a :code: that would otherwise touch a word.
+                      const el = fieldEl();
+                      const a = el?.selectionStart ?? text.length, b = el?.selectionEnd ?? text.length;
+                      const put = (e.startsWith(":") && a > 0 && /\S/.test(text[a - 1]) ? " " : "") + e;
+                      setEmojiAt(null);
+                      edit({ text: text.slice(0, a) + put + text.slice(b), start: a + put.length, end: a + put.length });
+                      requestAnimationFrame(() => fieldEl()?.focus());
+                    }}
+                  />
+                )}
+                {alsoTo && (
+                  <label className="bz-also">
+                    <input type="checkbox" checked={also} onChange={(e) => setAlso(e.target.checked)} />
+                    <span className="rd-tr">Auch an {alsoTo} senden</span>
+                  </label>
+                )}
                 {fmt && (
                   <span className="bz-fmt" role="toolbar" aria-label="Formatierung">
                     {FORMATS.map((x) => (

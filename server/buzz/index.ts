@@ -28,7 +28,8 @@ import { BuzzSidebar, COORDINATES as SIDEBAR_COORDS, isSidebarCoordinate } from 
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dataPath } from "../core/config.ts";
 
-const MESSAGE_KINDS = [9];
+/** Messages: plain (9), an agent's envelope (40002) and a diff (40008), as Buzz's channel shows them (channel-kinds.ts). */
+const MESSAGE_KINDS = [9, 40002, 40008];
 const DAY = 86_400;
 /** Jeff's own read-state slot in Buzz (NIP-RS), so reading in Jeff counts as read in Buzz Desktop and mobile. */
 const readSlot = new JsonFile<{ slot: string; client: string; ctx: Record<string, Record<string, number>>; last: Record<string, number> }>("buzz-read.json", {
@@ -191,6 +192,8 @@ export class BuzzCommunity {
     const side = await this.relay.query([{ kinds: SIDE_KINDS, "#h": ids, since: oldest - 60, limit: 5000 }]);
     side.sort((a, b) => a.created_at - b.created_at).forEach((ev) => s.side(ev));
     await this.loadPeople();
+    // Community emoji: every member's set (Buzz emoji.ts EMOJI_SET_KIND, EMOJI_SET).
+    (await this.relay.query([{ kinds: [30030], "#d": ["buzz:custom-emoji"], limit: 500 }]).catch(() => [])).forEach((ev) => s.emojiSet(ev));
     if (this.user) {
       const rs = await this.relay.query([{ kinds: [30078], authors: [this.user], "#t": ["read-state"], since: now() - 7 * DAY, limit: 500 }]);
       rs.forEach((ev) => this.mergeReadState(ev));
@@ -209,7 +212,7 @@ export class BuzzCommunity {
     for (const f of loadedFns) f(this);
     // Everything new from here on, in every channel we can see.
     this.followed = new Set(ids);
-    this.relay.follow([{ kinds: [...MESSAGE_KINDS, ...SIDE_KINDS, TYPING_KIND], "#h": ids, since: now() - 5 }, { kinds: [39000, 39001, 39002], since: now() - 5 }, ...(this.relaySelf ? [{ kinds: [PIN_LIST_KIND], authors: [this.relaySelf], "#h": ids, since: now() - 5 }] : []), ...(this.user ? [{ kinds: [SAVED_KIND], authors: [this.user], since: now() - 5 }, { kinds: [5], authors: [this.user], "#k": [String(SAVED_KIND)], since: now() - 5 }, { kinds: [30078], authors: [this.user], "#t": ["read-state", FOLLOW_TAG], since: now() - 5 }, { kinds: [30078], authors: [this.user], "#d": [...SIDEBAR_COORDS, ...(this.sidebar?.soloCoordinate ? [this.sidebar.soloCoordinate] : [])], since: now() - 5 }] : [])], (ev) => this.live(ev));
+    this.relay.follow([{ kinds: [...MESSAGE_KINDS, ...SIDE_KINDS, TYPING_KIND], "#h": ids, since: now() - 5 }, { kinds: [39000, 39001, 39002], since: now() - 5 }, { kinds: [30030], "#d": ["buzz:custom-emoji"], since: now() - 5 }, ...(this.relaySelf ? [{ kinds: [PIN_LIST_KIND], authors: [this.relaySelf], "#h": ids, since: now() - 5 }] : []), ...(this.user ? [{ kinds: [SAVED_KIND], authors: [this.user], since: now() - 5 }, { kinds: [5], authors: [this.user], "#k": [String(SAVED_KIND)], since: now() - 5 }, { kinds: [30078], authors: [this.user], "#t": ["read-state", FOLLOW_TAG], since: now() - 5 }, { kinds: [30078], authors: [this.user], "#d": [...SIDEBAR_COORDS, ...(this.sidebar?.soloCoordinate ? [this.sidebar.soloCoordinate] : [])], since: now() - 5 }] : [])], (ev) => this.live(ev));
     // Belt and braces: re-ask for the last minutes every minute; known ids are skipped.
     this.catchUpTimer ??= setInterval(() => this.catchUp().catch(() => {}), 60_000);
     this.catchUpTimer.unref?.();
@@ -279,7 +282,11 @@ export class BuzzCommunity {
       }
       return;
     }
-    if (ev.kind === 9) {
+    if (ev.kind === 30030) {
+      if (s.emojiSet(ev)) publish({ t: "buzz.emoji", community: this.info.id });
+      return;
+    }
+    if (MESSAGE_KINDS.includes(ev.kind)) {
       this.spoke.set(ev.pubkey, Date.now());
       const m = s.message(ev);
       if (!m) return;
@@ -400,7 +407,7 @@ export class BuzzCommunity {
     for (const m of s.all()) if (fits(m)) found.set(m.id, m);
     if (this.searchCaps && (p.text || filtered)) {
       const filter: Record<string, unknown> = {
-        kinds: [9],
+        kinds: MESSAGE_KINDS,
         ...(p.text ? { search: p.text, search_mode: syntax.fullText ? "fulltext" : "prefix", ...(this.searchCaps.sort ? { search_sort: "newest" } : {}), ...(kind && this.searchCaps.from ? { search_from: kind } : {}) } : {}),
         limit: 40,
         ...(ch ? { "#h": [ch] } : {}),
@@ -571,7 +578,7 @@ export class BuzzCommunity {
 
   /** Posts as Alex (his own key). `root` makes it a reply in that thread (NIP-10 root + reply markers).
    *  Files (uploaded first) go in like Buzz Desktop does it: a Markdown link per file and an imeta tag. */
-  async send(channel: string, text: string, root?: string, files: BuzzFile[] = []): Promise<Msg> {
+  async send(channel: string, text: string, root?: string, files: BuzzFile[] = [], broadcast = false): Promise<Msg> {
     const relay = this.asUser();
     const ch = this.store.channels.get(channel);
     if (!ch) throw new Error(`unknown Buzz channel ${channel}`);
@@ -588,6 +595,11 @@ export class BuzzCommunity {
       if (top === root) tags.push(["e", root, "", "root"]);
       else tags.push(["e", top, "", "root"], ["e", root, "", "reply"]);
     }
+    // "Auch im Kanal": a thread reply also shown in the channel (Buzz messages.ts, ["broadcast","1"]).
+    if (root && broadcast) tags.push(["broadcast", "1"]);
+    // Community emoji named in the text travel with their picture (NIP-30), so every client draws them.
+    const dir = this.store.emojiDirectory();
+    for (const code of new Set([...text.matchAll(/:([a-z0-9_-]{1,64}):/gi)].map((x) => x[1].toLowerCase()))) if (dir[code]) tags.push(["emoji", code, dir[code]]);
     // @Name in the text mentions that member (word boundary, case-insensitive), like Buzz Desktop.
     const low = text.toLowerCase();
     for (const pk of ch.members) {
@@ -626,7 +638,13 @@ export class BuzzCommunity {
     const relay = this.asUser();
     const mine = this.user ? this.store.reactionOf(target, emoji, this.user) : undefined;
     if (mine) await relay.publish({ kind: 5, created_at: now(), tags: [["h", m.ch], ["e", mine]], content: "" });
-    else await relay.publish({ kind: 7, created_at: now(), tags: [["h", m.ch], ["e", target], ["p", m.pubkey]], content: emoji });
+    else {
+      // A community emoji goes as ":code:" with its picture (NIP-30), as Buzz sends it.
+      const code = /^:([a-z0-9_-]{1,64}):$/i.exec(emoji)?.[1]?.toLowerCase();
+      const url = code ? this.store.emojiDirectory()[code] : undefined;
+      if (code && !url) throw new HttpError(400, "unbekanntes Emoji");
+      await relay.publish({ kind: 7, created_at: now(), tags: [["h", m.ch], ["e", target], ["p", m.pubkey], ...(code ? [["emoji", code, url!]] : [])], content: code ? `:${code}:` : emoji });
+    }
   }
 
   /** One of Alex's thread-follows slots (his own key, NIP-44 to himself). Keeps the newest event per slot; one
@@ -711,6 +729,11 @@ export class BuzzCommunity {
     followSync.update((x) => (x.last[this.info.id] = created));
     this.followHeads.set(coord, { ev, payload });
     this.applyFollows();
+  }
+
+  /** The community's emoji for the pickers and the text (code → picture). */
+  emoji() {
+    return Object.entries(this.store.emojiDirectory()).map(([code, url]) => ({ code, url }));
   }
 
   /** Buzz's Activity for Alex (activity.ts), shaped for the page. */

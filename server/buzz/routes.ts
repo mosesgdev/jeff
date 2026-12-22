@@ -78,6 +78,8 @@ export function buzzRoutes() {
   // Each entry that needs an answer carries Jeff's reply draft (`draft`, `reply`; server/eingang/replies.ts).
   route("GET", "/api/buzz/inbox", () => allCommunities().flatMap((c) => c.inbox().map(withBuzzDraft)));
 
+  route("GET", "/api/buzz/:community/emoji", (req) => ({ emoji: community(req.params.community).emoji() }));
+
   // Buzz's Activity (activity.ts): DMs, mentions, followed threads and reactions to Alex's messages, newest first.
   route("GET", "/api/buzz/activity", () => ({ items: allCommunities().flatMap((c) => c.activity()).sort((a, b) => b.at - a.at).slice(0, 300) }));
 
@@ -148,7 +150,7 @@ export function buzzRoutes() {
     );
     const text = typeof b.text === "string" ? b.text : "";
     if (!text.trim() && !files.length) throw new HttpError(400, "text missing");
-    const m = await c.send(need(b.channel, "channel"), text, typeof b.root === "string" ? b.root : undefined, files.map((f: BuzzFile) => ({ url: f.url, type: f.type, size: f.size, sha256: f.sha256, name: f.name.replace(/[\r\n]+/g, " ").slice(0, 120), dim: /^\d+x\d+$/.test(String(f.dim)) ? f.dim : undefined, blurhash: /^[\w#$%*+,\-.:;=?@[\]^{|}~]{6,100}$/.test(String(f.blurhash)) ? f.blurhash : undefined })));
+    const m = await c.send(need(b.channel, "channel"), text, typeof b.root === "string" ? b.root : undefined, files.map((f: BuzzFile) => ({ url: f.url, type: f.type, size: f.size, sha256: f.sha256, name: f.name.replace(/[\r\n]+/g, " ").slice(0, 120), dim: /^\d+x\d+$/.test(String(f.dim)) ? f.dim : undefined, blurhash: /^[\w#$%*+,\-.:;=?@[\]^{|}~]{6,100}$/.test(String(f.blurhash)) ? f.blurhash : undefined })), b.broadcast === true);
     return c.view(m);
   });
 

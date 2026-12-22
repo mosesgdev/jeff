@@ -114,6 +114,17 @@ if (STATE === "acts") {
     }),
   );
 }
+// ?state=kinds: an agent's long details message, a diff, a reply also sent to the channel, a message link and a
+// community emoji (in text and as a reaction).
+const EMO = MEDIA(7300, "png");
+if (STATE === "kinds") {
+  history.push(
+    Object.assign(msg(hex(3), CH, NOW - 50 * 60, "**Export-Lauf: Bericht**\n\nAlle 1.204 Zeilen sind durch, keine Fehler. Die Filter aus der Liste wurden übernommen.\n\n- Dauer: 42 Sekunden\n- Größte Datei: 3,4 MB\n- Zeilen pro Sekunde: 28\n\nAuffällig war nur, dass zwei Kunden doppelt angelegt sind. Ich habe sie markiert, aber nichts gelöscht.\n\nNächster Lauf: morgen 6:00."), { audience: "details", kind: 40002 }),
+    Object.assign(msg(hex(3), CH, NOW - 45 * 60, "@@ -1,4 +1,4 @@\n export const LIMIT = 200;\n-export const PAGE = 40;\n+export const PAGE = 80;\n export const WAIT = 5;"), { kind: 40008, diff: { file: "web/src/lib/export.ts", commit: "4f2a9c1e", description: "Seiten im Export verdoppeln" } }),
+    Object.assign(msg(hex(2), CH, NOW - 40 * 60, "Gute Idee, machen wir so :party_bee:"), { root: history[0].id, broadcast: true, emoji: { party_bee: EMO } }),
+    msg(hex(1), CH, NOW - 35 * 60, `Siehe [die Nachricht von Mara](https://relay.example.test/open/message?channel=ch-allgemein&id=${history[8].id})`, { reactions: { ":party_bee:": [hex(2), hex(4)] } }),
+  );
+}
 // ?state=media: five pictures in one message (masonry, "+N"), a voice note and an archive (file cards).
 if (STATE === "media") {
   const dims = ["1600x1200", "1200x1600", "1920x1080", "1200x1200", "1600x900"];
@@ -239,6 +250,7 @@ W.fetch = async (input: RequestInfo, init?: RequestInit) => {
   if (p === "/api/buzz/status") return answer(status);
   if (p === "/api/buzz/channels") return answer(STATE === "empty" ? [] : [{ community: "demo", label: "Demo", channels: chans }]);
   if (p === "/api/buzz/demo/people") return answer(people);
+  if (p === "/api/buzz/demo/emoji") return answer({ emoji: [{ code: "party_bee", url: EMO }, { code: "jeff_ok", url: MEDIA(7301, "png") }] });
   if (p === "/api/buzz/activity") return answer({ items: activity });
   if (p === "/api/buzz/demo/follow") {
     for (const it of activity) if ((it.root ?? it.msg.id) === body.id) it.following = body.on;
