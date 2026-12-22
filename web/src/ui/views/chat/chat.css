@@ -1028,7 +1028,8 @@ body.rd-on.rd-dark .rd-code-hl span[style] {
 }
 .rd .rd-art:has(> .rd-art-open:focus-visible) {
   outline: 2px solid var(--focus);
-  outline-offset: 2px;
+  /* On the card's edge: 2px outside fit the chat's 2px lane beside the scrollbar (browser pane open, narrow). */
+  outline-offset: 0;
 }
 .rd .rd-art-tx {
   flex: 1;

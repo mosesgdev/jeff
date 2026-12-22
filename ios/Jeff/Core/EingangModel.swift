@@ -172,18 +172,20 @@ enum Eingang {
       x.context = ctx; x.answer = answer; x.session = s.id; x.person = "Du"
       return x
     }
+    // The card's title is the session's own; what happened ("Antwort von Jeff", "Hängt fest", …) is its context line
+    // under it, said once (it used to be in both).
     switch s.state {
     case .replied:
       let asks = s.ask?.options.isEmpty == false && s.ask?.groups == nil
-      return card(EinItem(id: "ses:\(s.id):r\(n(at))", title: asks ? "\(s.title): \(who) fragt" : "\(s.title): Antwort von \(who)",
+      return card(EinItem(id: "ses:\(s.id):r\(n(at))", title: s.title,
                      preview: asks ? s.ask!.question : (text.isEmpty ? "\(who) hat geantwortet." : text), logo: logo, area: s.area, since: s.updatedAt, open: .session(s.id)),
                   asks ? "\(who) fragt" : "Antwort von \(who)", asks ? s.ask!.question : (text.isEmpty ? nil : text))
     case .failed:
       guard s.closedAt == nil, now - at < 2 * 86_400_000 else { return nil }
-      return card(EinItem(id: "ses:\(s.id):f\(n(at))", title: "\(s.title): hängt fest", preview: clip(s.preview ?? "", 320),
+      return card(EinItem(id: "ses:\(s.id):f\(n(at))", title: s.title, preview: clip(s.preview ?? "", 320),
                      logo: logo, area: s.area, since: s.updatedAt, open: .session(s.id)), "Hängt fest", s.preview)
     case .waiting:
-      return card(EinItem(id: "ses:\(s.id)" + (s.stateAt.map { ":w\(n($0))" } ?? ""), title: "\(s.title) wartet auf deine Entscheidung",
+      return card(EinItem(id: "ses:\(s.id)" + (s.stateAt.map { ":w\(n($0))" } ?? ""), title: s.title,
                      preview: s.ask?.question ?? s.preview ?? "Die Session wartet auf dich.", logo: logo, area: s.area, since: s.updatedAt, open: .session(s.id)),
                   "Wartet auf deine Entscheidung", s.ask?.question ?? s.preview)
     default: return nil

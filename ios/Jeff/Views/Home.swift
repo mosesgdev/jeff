@@ -157,7 +157,7 @@ struct HomeView: View {
   @ViewBuilder private var groupsView: some View {
     let gs = groups
     if gs.isEmpty {
-      EmptyLine(text: store.online || !store.sessions.isEmpty ? "Hier wartet gerade nichts." : "Verbinde …").padding(.top, 20)
+      EmptyLine(text: store.online || !store.sessions.isEmpty ? "Keine offenen Sessions." : "Verbinde …").padding(.top, 20)
     }
     ForEach(gs) { g in
       HomeGroupView(group: g, color: g.id.isEmpty ? T.stNoArea : areaColor(store.area(g.id), in: store.config?.areas ?? []), all: g.id.isEmpty && allLoose, open: { path.append($0) }) {
@@ -203,10 +203,10 @@ struct HomeGroupView: View {
     VStack(alignment: .leading, spacing: 8) {
       HStack(alignment: .firstTextBaseline, spacing: 8) {
         Circle().fill(color).frame(width: 8, height: 8).alignmentGuide(.firstTextBaseline) { $0.height / 2 + 6 }.accessibilityHidden(true)
-        Text(group.name).font(.system(size: 17, weight: .semibold)).foregroundStyle(T.ink).lineLimit(1)
+        Text(group.name).font(T.section).foregroundStyle(T.ink).lineLimit(1)
         CountLine(parts: group.parts).font(T.meta).monospacedDigit()
       }
-      .padding(.leading, 4)
+      .padding(.leading, T.inset)
       .accessibilityElement(children: .combine).accessibilityAddTraits(.isHeader)
       VStack(spacing: 0) {
         ForEach(Array(rows.enumerated()), id: \.element.id) { i, r in
@@ -226,8 +226,8 @@ struct HomeGroupView: View {
           .buttonStyle(HomeRowStyle())
         }
       }
-      .background(T.surface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-      .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+      .background(T.surface, in: RoundedRectangle(cornerRadius: T.cardRadius, style: .continuous))
+      .clipShape(RoundedRectangle(cornerRadius: T.cardRadius, style: .continuous))
     }
     .padding(.top, 22)
   }
@@ -242,14 +242,13 @@ struct HomeRowView: View {
   var body: some View {
     HStack(spacing: 10) {
       if kid {
-        // An Unter-Session: tree line from its parent and the runner badge, T3 or Hermes (DESIGN.md "Hierarchie").
+        // An Unter-Session: tree line from its parent and its runner as the one mark, T3's logo or Jeff (DESIGN.md
+        // §12 "Runner einmal pro Zeile"; the same mark as in every other row).
         TreeLine().padding(.top, -14)
-        Text(session.isT3 ? "T3" : "Hermes").font(.system(size: 10, weight: .semibold, design: .monospaced)).foregroundStyle(session.isT3 ? T.ink : T.ink2)
-          .padding(.horizontal, 4).padding(.vertical, 1)
-          .background(T.chip, in: RoundedRectangle(cornerRadius: 4, style: .continuous))
+        RunnerMark(t3: session.isT3, size: 18)
       }
       let named = HomeStatus.btwTitle(session)
-      if named.btw { BtwTag(text: "btw") }
+      if named.btw { MiniTag(text: "btw") }
       Text(named.title)
         .font(kid ? .subheadline : .body.weight(kind.rank == 0 ? .semibold : .medium))
         // A seen answer stays, quieter than a new one (HomeStatus "gesehen").
@@ -258,7 +257,7 @@ struct HomeRowView: View {
       ServerTag(session: session)
       StatusLabel(session: session, kind: kind, compact: true).frame(width: 16)
       Text(shortTime(Date(timeIntervalSince1970: HomeStatus.activeOf(session) / 1000)))
-        .font(.system(size: 12, design: .monospaced)).monospacedDigit().foregroundStyle(T.ink2)
+        .font(T.time).foregroundStyle(T.ink2)
         .lineLimit(1).fixedSize().frame(width: 52, alignment: .trailing)
     }
     .padding(.leading, kid ? 30 : 14).padding(.trailing, 14)
@@ -290,7 +289,7 @@ struct AreasView: View {
       }
       .padding(.horizontal, T.pad).padding(.bottom, 32)
     }
-    .safeAreaInset(edge: .top, spacing: 0) { OverviewBar { BackButton() } trailing: { EmptyView() } }
+    .overviewHead { OverviewBar { BackButton() } trailing: { EmptyView() } }
     .buzzPage()
   }
 }
@@ -350,12 +349,9 @@ struct AreaRow: View {
     PlainRow(title: area.label, strong: need > 0 || running > 0) {
       AreaTile(area: area)
     } trailing: {
-      if need > 0 {
-        Label("Braucht dich", systemImage: "questionmark.circle").font(T.meta.weight(.medium)).foregroundStyle(T.blue)
-          .labelStyle(.titleAndIcon)
-      } else if running > 0 {
-        Spinner(label: "arbeitet")
-      }
+      // The same mark as a session's (StatusMark): amber "Braucht dich", the blue ring "arbeitet".
+      if need > 0 { StatusMark(kind: .need(.wartet)) }
+      else if running > 0 { StatusMark(kind: .run) }
     }
   }
 }

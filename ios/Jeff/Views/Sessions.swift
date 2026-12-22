@@ -165,46 +165,32 @@ struct NewSessionView: View {
   }
 }
 
-/// One session as an overview row: who works in it (Jeff or T3) in the icon column, the title (semibold while it
-/// waits or works), one quiet line below, the state as icon + word at the end.
+/// One session as an overview row, the same from every way in (Bereich, project, Unter-Sessions, a meeting): who works
+/// in it (Jeff or T3) in the icon column and nowhere else, the title (semibold while it waits or works), one quiet line
+/// below in one pattern, the state as icon + word at the end. The line (DESIGN.md §12 "Unterzeilen"): [Bereich ·] time
+/// [· last answer]; the time always, so a parent and its Unter-Sessions read alike.
 struct SessionRow: View {
   @Environment(Store.self) private var store
   let session: Session
   var showArea = false
-  var showPreview = true
   /// The project chip (off where the list already is the project).
   var showProject = true
-  /// An Unter-Session: the runner badge (T3 / Hermes) in front of the title (DESIGN.md "Hierarchie").
-  var runner = false
   var body: some View {
-    let area = store.area(session.area)
     let project = showProject ? store.project(session.area, session.project)?.name : nil
-    let place = showArea ? (area?.label ?? "Jeff") : nil
-    let line = showPreview ? (session.preview.flatMap { $0.isEmpty ? nil : oneLine($0, 120) }) : nil
-    let meta = [place, session.isT3 ? "T3" : nil, shortTime(Date(timeIntervalSince1970: HomeStatus.activeOf(session) / 1000))].compactMap { $0 }.joined(separator: " · ")
+    let place = showArea ? (store.area(session.area)?.label ?? "Jeff") : nil
     let named = HomeStatus.btwTitle(session)
-    PlainRow(title: named.title, subtitle: line ?? meta, strong: session.needsYou || session.homeState == .running, tag: project, badge: named.btw ? "btw" : runner ? (session.isT3 ? "T3" : "Hermes") : nil) {
-      Group { if session.isT3 { T3Logo(size: 22) } else { JeffFace(size: 26) } }
-        .accessibilityLabel(session.isT3 ? "T3 Code" : "Jeff")
+    PlainRow(title: named.title, subtitle: Self.line(session, place: place), strong: session.needsYou || session.homeState == .running, tag: project, badge: named.btw ? "btw" : nil) {
+      RunnerMark(t3: session.isT3)
     } trailing: {
       HStack(spacing: 8) { ServerTag(session: session); StatusLabel(session: session) }
     }
   }
-}
 
-/// Who works in a session: T3 Code (a coding agent on the MacBook) or Jeff (Hermes). Neutral, never blue.
-struct WhoBadge: View {
-  let t3: Bool
-  var body: some View {
-    if t3 {
-      Text("T3").font(.system(size: 11, weight: .semibold)).foregroundStyle(T.ink)
-        .padding(.horizontal, 6).padding(.vertical, 1.5)
-        .background(T.field, in: Capsule())
-        .overlay(Capsule().stroke(T.ink3.opacity(0.35), lineWidth: 0.5))
-        .accessibilityLabel("T3 Code")
-    } else {
-      Text("Jeff ·").foregroundStyle(T.ink3)
-    }
+  /// "[Bereich · ]14:07[ · last answer]".
+  static func line(_ s: Session, place: String? = nil) -> String {
+    let time = shortTime(Date(timeIntervalSince1970: HomeStatus.activeOf(s) / 1000))
+    let preview = s.preview.flatMap { $0.isEmpty ? nil : oneLine($0, 120) }
+    return [place, time, preview].compactMap { $0 }.joined(separator: " · ")
   }
 }
 

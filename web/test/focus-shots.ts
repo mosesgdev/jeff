@@ -1,5 +1,5 @@
 // Fokusmodus screenshots (headless Chrome, never a window on screen): normal vs. focus, Bereich and session view,
-// the rail overlay at the left edge, light and dark, 1440 and 1100. Read-only: non-GET requests answer locally.
+// the navbar overlay from the left edge, light and dark, 1440 and 1100. Read-only: non-GET requests answer locally.
 // Run: JEFF_URL=http://127.0.0.1:5183 OUT=dir node web/test/focus-shots.ts
 import { chromium } from "playwright-core";
 import { mkdirSync } from "node:fs";
@@ -17,7 +17,7 @@ const browser = await chromium.launch({ headless: true, channel: "chrome" });
 for (const theme of ["light", "dark"] as const)
   for (const w of [1440, 1100]) {
     const ctx = await browser.newContext({ viewport: { width: w, height: 900 }, colorScheme: theme });
-    await ctx.addInitScript(() => { try { localStorage.setItem("jeff.rail", "c"); localStorage.setItem("jeff.nav", "left"); } catch {} });
+    await ctx.addInitScript(() => { try { localStorage.setItem("jeff.rail", "c"); localStorage.setItem("jeff.nav", "top"); } catch {} });
     const page = await ctx.newPage();
     // a POST on a session answers with the session as it is (the page takes that answer over), as in the UX-Rundgang
     await page.route("**/api/**", (r) => {
@@ -50,14 +50,14 @@ for (const theme of ["light", "dark"] as const)
     await shot("1-bereich-normal");
     await page.keyboard.press("Meta+Shift+F");
     await page.waitForTimeout(600);
-    const st = await page.evaluate(() => ({ focus: !!document.querySelector(".rd.focus"), rail: getComputedStyle(document.querySelector(".rd-rail")!).opacity, side: !!document.querySelector(".rd-withside > .rd-side") && getComputedStyle(document.querySelector(".rd-withside > .rd-side")!).display, hint: !!document.querySelector(".rd-focus-hint"), h: document.documentElement.scrollWidth > innerWidth }));
+    const st = await page.evaluate(() => ({ focus: !!document.querySelector(".rd.focus"), rail: getComputedStyle(document.querySelector(".rd-rail, .tb")!).opacity, side: !!document.querySelector(".rd-withside > .rd-side") && getComputedStyle(document.querySelector(".rd-withside > .rd-side")!).display, hint: !!document.querySelector(".rd-focus-hint"), h: document.documentElement.scrollWidth > innerWidth }));
     if (!st.focus || st.rail !== "0" || (st.side && st.side !== "none") || st.h) fails.push(`${theme}-${w}: focus state ${JSON.stringify(st)}`);
     await shot("2-bereich-fokus" + (st.hint ? "-hinweis" : ""));
     await page.mouse.move(3, 450);
     await page.waitForTimeout(500);
-    const ov = await page.evaluate(() => getComputedStyle(document.querySelector(".rd-rail")!).opacity);
+    const ov = await page.evaluate(() => getComputedStyle(document.querySelector(".rd-rail, .tb")!).opacity);
     if (ov !== "1") fails.push(`${theme}-${w}: overlay opacity ${ov}`);
-    await shot("3-bereich-fokus-rail-overlay");
+    await shot("3-bereich-fokus-nav-overlay");
     await page.mouse.move(w / 2, 450);
     await page.waitForTimeout(600);
     await go(`bereich:${area}|${encodeURIComponent(s.id)}`);

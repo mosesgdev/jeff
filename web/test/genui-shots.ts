@@ -1,5 +1,5 @@
 // Generative UI in the real app, headless (never a window on screen): an artifact card, a ::preview widget with a
-// chart, a resize and a send button, an unknown directive, light and dark, wide and narrow, collapsed rail. Then
+// chart, a resize and a send button, an unknown directive, light and dark, wide and narrow, navbar on top. Then
 // the checks that need the running app: a click on the widget's button sends exactly its text into this session
 // (and nothing before the click), the widget grows with its content, a rewritten file shows after the next turn,
 // a click on the card opens the link through the session's browser path.
@@ -58,6 +58,9 @@ const ANSWER = [
   `::preview{file="${FILE}"}`,
   "Klick auf **Q4 im Detail**, dann rechne ich das Quartal nach.",
   '::status{title="Entwurf liegt im Projektordner"}',
+  "Das Angebot als Datei:",
+  "MEDIA:/Users/demo/projects/muster/angebot.pdf",
+  '::link{url="https://example.com/muster" title="Musterseite"}',
   `::browser{url="${ART}?sk=demo-token" title="Fragen"}`,
 ].join("\n");
 const HISTORY = [
@@ -107,7 +110,7 @@ const browserFor = async (width: number) => {
   if (!browsers.has(width)) browsers.set(width, await chromium.launch({ headless: true, channel: "chrome", args: ["--force-device-scale-factor=2", `--window-size=${width},900`] }));
   return browsers.get(width)!;
 };
-const report: Record<string, unknown> = { shots: [] as string[] };
+const report: Record<string, unknown> = { cuts: {}, shots: [] as string[] };
 
 async function open(theme: "light" | "dark", width: number) {
   const ctx = await (await browserFor(width)).newContext({ viewport: null, colorScheme: theme });
@@ -115,7 +118,7 @@ async function open(theme: "light" | "dark", width: number) {
   await ctx.addInitScript(() => {
     try {
       localStorage.setItem("jeff.rail", "c");
-      localStorage.setItem("jeff.nav", "left");
+      localStorage.setItem("jeff.nav", "top");
     } catch {}
   });
   // The session list arrives in the live stream's hello: the demo session is added there, in this page only.
@@ -153,6 +156,9 @@ async function open(theme: "light" | "dark", width: number) {
     if (u.pathname === "/api/media" && u.searchParams.get("path") === FILE) {
       assert.equal(u.searchParams.get("session"), SID, "the widget asks for its file with its session");
       return r.fulfill({ status: 200, contentType: "text/html; charset=utf-8", headers: { "content-disposition": 'attachment; filename="umsatz.html"' }, body: widget(version) });
+    }
+    if (u.pathname === "/api/media" && u.searchParams.get("path") === "/Users/demo/projects/muster/angebot.pdf") {
+      return r.fulfill({ status: 200, contentType: "application/pdf", body: "%PDF-1.4 demo" });
     }
     return r.continue();
   });
@@ -197,7 +203,7 @@ async function open(theme: "light" | "dark", width: number) {
   );
   for (let i = 0; i < 6; i++) {
     await page.reload();
-    if (await page.waitForSelector(".rd-rail", { timeout: 20_000 }).then(() => true, () => false)) break;
+    if (await page.waitForSelector(".rd-rail, .tb", { timeout: 20_000 }).then(() => true, () => false)) break;
   }
   await page.evaluate((v) => (location.hash = "#" + encodeURIComponent(v)), "session:" + SID);
   await page.waitForSelector(".rd-art", { timeout: 30_000 }).catch(async (e) => {
@@ -232,6 +238,34 @@ for (const theme of ["light", "dark"] as const) {
     assert.ok(over <= 1, `no sideways overflow (${over}px)`);
     await page.locator(".rd-art").scrollIntoViewIfNeeded();
     await shot(page, `genui-${theme}-${width}`);
+    // every edge of a framed row (1px ring as box-shadow) must be visible: no ancestor with overflow cuts it
+    const cuts = await page.evaluate(() => {
+      const out: string[] = [];
+      for (const el of document.querySelectorAll<HTMLElement>(".rd-scr .rd-art, .rd-scr .rd-mfile, .rd-scr .rd-rc")) {
+        const r = el.getBoundingClientRect();
+        for (let a = el.parentElement; a && a !== document.body; a = a.parentElement) {
+          const cs = getComputedStyle(a);
+          if (cs.overflowX === "visible" && cs.overflowY === "visible") continue;
+          const b = a.getBoundingClientRect();
+          const box = { l: b.left + a.clientLeft, t: b.top + a.clientTop, r: b.left + a.clientLeft + a.clientWidth, b: b.top + a.clientTop + a.clientHeight };
+          const m = el.classList.contains("rd-art") ? 2 : 1; // the card's focus ring: 2px on its edge
+          const side = [r.left - m < box.l && "links", r.right + m > box.r && "rechts", r.top - 1 < box.t && r.top > box.t - 4 && "oben", r.bottom + 1 > box.b && r.bottom < box.b + 4 && "unten"].filter(Boolean);
+          if (side.length) out.push(`${el.className.split(" ").pop()} ← ${a.tagName.toLowerCase()}.${[...a.classList].join(".")} (${cs.overflowX}/${cs.overflowY}): ${side.join(", ")} [el ${Math.round(r.left)}–${Math.round(r.right)}, box ${Math.round(box.l)}–${Math.round(box.r)}]`);
+        }
+      }
+      return out;
+    });
+    (report.cuts as Record<string, string[]>)[`${theme}-${width}`] = cuts;
+    assert.deepEqual(cuts, [], "every edge of framed rows visible");
+    for (const sel of [".rd-art", ".rd-mfile:not(.rd-art)", ".rd-rows .rd-rc"]) {
+      const el = page.locator(".rd-scr " + sel).first();
+      assert.ok(await el.count(), `${sel} shown`);
+      await el.scrollIntoViewIfNeeded();
+      const b = (await el.boundingBox())!;
+      const f = join(OUT, `edge-${{ ".rd-art": "artefakt", ".rd-mfile:not(.rd-art)": "datei", ".rd-rows .rd-rc": "linkzeile" }[sel]}-${theme}-${width}.png`);
+      await page.screenshot({ path: f, clip: { x: b.x - 8, y: b.y - 8, width: Math.min(b.width + 16, 700), height: b.height + 16 } });
+      (report.shots as string[]).push(f);
+    }
     assert.deepEqual(errs, []);
     await ctx.close();
   }

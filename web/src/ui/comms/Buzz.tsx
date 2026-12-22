@@ -4,8 +4,8 @@
 // (lib/buzz.ts): a channel or thread is fetched once, then buzz.msg / buzz.react events keep it current.
 // Alex sends as himself, at once (no hold, no Rückgängig); a failed send puts the text and files back into the
 // composer.
-import { Fragment, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
-import { buzzMediaSrc, buzzChannel, buzzChannels, buzzDelete, buzzEdit, buzzFollow, buzzLink, buzzPeople, buzzReact, buzzRead, buzzSend, buzzStatus, buzzThread, buzzUpload, buzzWillShrink, type BuzzFile, onBuzzMsg, onBuzzReact, type BuzzChannel, type BuzzMsg, type BuzzPerson, type BuzzStatus } from "../../lib/buzz.ts";
+import { Fragment, type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { buzzMediaSrc, buzzChannel, buzzChannels, buzzDelete, buzzEdit, buzzFollow, buzzLink, buzzMore, buzzPeople, buzzReact, buzzRead, buzzSend, buzzStatus, buzzThread, buzzUpload, buzzWillShrink, type BuzzFile, onBuzzMsg, onBuzzReact, type BuzzChannel, type BuzzMsg, type BuzzPerson, type BuzzStatus } from "../../lib/buzz.ts";
 import { onLive } from "../../lib/live.ts";
 import { inAnHour, remind, tomorrowNine, tonight, useReminders } from "../../lib/reminders.ts";
 import { startSession, useSessions } from "../../lib/sessions.ts";
@@ -181,14 +181,33 @@ export function BuzzPage({ focus, agent, session }: { focus: BuzzFocus | null; a
 }
 
 /** Messages of a channel or thread: fetched once, then kept current from the live stream. */
+const PAGE = 80;
+
 function useMsgs(kind: "channel" | "thread", c: string, id: string, ch: string) {
   const [msgs, setMsgs] = useState<BuzzMsg[] | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // Buzz's "New messages" line: where unread began when this place was opened, kept for the visit
+  const [newFrom, setNewFrom] = useState<string | null>(null);
+  // history (Buzz relay/window.ts, history-prefetch.ts): how many top-level messages are asked for, and whether
+  // the relay has anything older
+  const limit = useRef(PAGE);
+  const [older, setOlder] = useState<"idle" | "loading" | "start">("idle");
+  const busy = useRef(false);
   useEffect(() => {
     let alive = true;
+    let first = true;
+    limit.current = PAGE;
+    setOlder("idle");
+    setNewFrom(null);
     const load = () =>
-      (kind === "channel" ? buzzChannel(c, id) : buzzThread(c, id)).then(
-        (d) => alive && (setMsgs(d.messages), setError(null)),
+      (kind === "channel" ? buzzChannel(c, id, limit.current) : buzzThread(c, id)).then(
+        (d) => {
+          if (!alive) return;
+          setMsgs(d.messages);
+          setError(null);
+          if (first) setNewFrom((d as { newFrom?: string | null }).newFrom ?? null);
+          first = false;
+        },
         (e) => alive && setError(String(e.message ?? e)),
       );
     load();
@@ -211,7 +230,30 @@ function useMsgs(kind: "channel" | "thread", c: string, id: string, ch: string) 
     ];
     return () => ((alive = false), offs.forEach((f) => f()));
   }, [kind, c, id]);
-  return { msgs, error };
+  /** One page further back: first what Jeff's server already holds, then older messages from the relay. */
+  const loadOlder = async () => {
+    if (kind !== "channel" || busy.current || older === "start" || !msgs?.length) return;
+    busy.current = true;
+    setOlder("loading");
+    try {
+      const want = limit.current + PAGE;
+      let d = await buzzChannel(c, id, want);
+      if (d.messages.length < want) {
+        const oldest = d.messages[0]?.at ?? msgs[0].at;
+        const { added } = await buzzMore(c, id, oldest);
+        if (added > 0) d = await buzzChannel(c, id, want);
+      }
+      const grew = d.messages.length > msgs.length;
+      limit.current = want;
+      setMsgs(d.messages);
+      setOlder(grew ? "idle" : "start");
+    } catch {
+      setOlder("idle");
+    } finally {
+      busy.current = false;
+    }
+  };
+  return { msgs, error, newFrom, older, loadOlder };
 }
 
 /** What is on screen counts as read, here and in Buzz: on open and whenever a new message arrives while
@@ -231,7 +273,7 @@ function useReadMark(c: string, o: { channel?: string; root?: string }, msgs: Bu
 type ViewProps = { ch: Ch; jump: string | null; send: (s: SendSpec) => void; sending: Sending[]; agent: string; author: string | null; setNote: (t: string) => void };
 
 function ChannelView({ ch, comm, jump, thread, onThread, send, sending, agent, author, setNote }: ViewProps & { comm: string | null; thread: string | null; onThread: (root: string) => void }) {
-  const { msgs, error } = useMsgs("channel", ch.c, ch.id, ch.id);
+  const { msgs, error, newFrom, older, loadOlder } = useMsgs("channel", ch.c, ch.id, ch.id);
   useReadMark(ch.c, { channel: ch.id }, msgs);
   const place = `${ch.c}|${ch.id}|`;
   const title = ch.dm ? ch.name : "#" + ch.name;
@@ -249,7 +291,7 @@ function ChannelView({ ch, comm, jump, thread, onThread, send, sending, agent, a
           {agent} fragen
         </Button>
       </header>
-      <MsgList c={ch.c} where={title} msgs={msgs} error={error} jump={jump} open={thread} onThread={onThread} onAsk={onAsk} sending={sending.filter((s) => s.place === place)} agent={agent} setNote={setNote} empty="Hier hat noch niemand geschrieben." />
+      <MsgList c={ch.c} where={title} msgs={msgs} error={error} jump={jump} open={thread} newFrom={newFrom} older={older} onOlder={loadOlder} start={ch.dm ? `Anfang der Unterhaltung mit ${ch.name}` : `Anfang von #${ch.name}`} onThread={onThread} onAsk={onAsk} sending={sending.filter((s) => s.place === place)} agent={agent} setNote={setNote} empty="Hier hat noch niemand geschrieben." />
       {ask && msgs && (
         <AskJeff
           place={place}
@@ -318,8 +360,44 @@ function ThreadView({ ch, root, jump, sheet, onPlace, onClose, send, sending, ag
   );
 }
 
-function MsgList({ c, where, msgs, error, jump, open, onThread, onAsk, sending, agent, setNote, sepAfterFirst, empty }: { c: string; where: string; msgs: BuzzMsg[] | null; error: string | null; jump: string | null; open?: string | null; onThread?: (root: string) => void; onAsk?: (m: BuzzMsg) => void; sending: Sending[]; agent: string; setNote: (t: string) => void; sepAfterFirst?: number; empty: string }) {
-  const { box, onScroll } = useStickToBottom<HTMLDivElement>({ reset: `${c}:${msgs ? 1 : 0}`, threshold: 80, skip: () => !!jump });
+function MsgList({ c, where, msgs, error, jump, open, newFrom, older, onOlder, start, onThread, onAsk, sending, agent, setNote, sepAfterFirst, empty }: { c: string; where: string; msgs: BuzzMsg[] | null; error: string | null; jump: string | null; open?: string | null; newFrom?: string | null; older?: "idle" | "loading" | "start"; onOlder?: () => Promise<void>; start?: string; onThread?: (root: string) => void; onAsk?: (m: BuzzMsg) => void; sending: Sending[]; agent: string; setNote: (t: string) => void; sepAfterFirst?: number; empty: string }) {
+  // Older messages arrive above: the reader keeps looking at the same message (the distance to the bottom stays).
+  const anchor = useRef<number | null>(null);
+  const { box, onScroll: stick, stuck } = useStickToBottom<HTMLDivElement>({ reset: `${c}:${msgs ? 1 : 0}`, threshold: 80, skip: () => !!jump || anchor.current !== null });
+  useLayoutEffect(() => {
+    const el = box.current;
+    if (!el || anchor.current === null) return;
+    el.scrollTop = el.scrollHeight - anchor.current;
+    // Held through the loading line and until the page has landed (or nothing came): React commits the new page
+    // on its own schedule, so the anchor ends here and not when the fetch resolves.
+    if (older !== "loading") anchor.current = null;
+  }, [msgs?.[0]?.id, older]);
+  const loadOlder = () => {
+    const el = box.current;
+    // One load at a time: a second scroll event before the first page lands must not move the anchor.
+    if (!el || !onOlder || !msgs?.length || older !== "idle" || anchor.current !== null) return;
+    anchor.current = el.scrollHeight - el.scrollTop;
+    stuck.current = false; // the reader is at the top: growing content must not pull the list to the end
+    void onOlder();
+  };
+  // Buzz JumpToLatestButton: away from the end, a capsule takes the reader back; it counts what came meanwhile.
+  const [away, setAway] = useState<number | null>(null);
+  const onScroll = (e: React.UIEvent<HTMLDivElement>) => {
+    stick(e);
+    const el = e.currentTarget;
+    const gap = el.scrollHeight - el.scrollTop - el.clientHeight;
+    if (gap > 400 && away === null) setAway(msgs?.at(-1)?.at ?? 0);
+    else if (gap <= 80 && away !== null) setAway(null);
+    if (el.scrollTop < 400) loadOlder();
+  };
+  const fresh = away === null ? 0 : (msgs?.filter((m) => m.at > away && !m.mine).length ?? 0);
+  const toLatest = () => {
+    const el = box.current;
+    if (!el) return;
+    stuck.current = true;
+    el.scrollTo({ top: el.scrollHeight, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+    setAway(null);
+  };
   const [hi, setHi] = useState<string | null>(null);
   useEffect(() => {
     if (!jump || !msgs) return;
@@ -335,6 +413,8 @@ function MsgList({ c, where, msgs, error, jump, open, onThread, onAsk, sending, 
   return (
     <div className="bz-msgs" ref={box} onScroll={onScroll}>
       <div className="bz-col">
+        {older === "loading" && <p className="bz-older">Ältere Nachrichten laden …</p>}
+        {older === "start" && start && <p className="bz-older">{start}</p>}
         {error && <p className="bz-err">Buzz hat geantwortet: {error}</p>}
         {!msgs && !error && <p className="bz-none">Lade Nachrichten …</p>}
         {msgs?.length === 0 && !sending.length && <p className="bz-none">{empty}</p>}
@@ -347,6 +427,11 @@ function MsgList({ c, where, msgs, error, jump, open, onThread, onAsk, sending, 
               {g.items.map(({ m, i }) => (
                 <Fragment key={m.id}>
                   {!!sepAfterFirst && i === 1 && <div className="bz-sep">{sepAfterFirst === 1 ? "1 Antwort" : `${sepAfterFirst} Antworten`}</div>}
+                  {m.id === newFrom && (
+                    <div className="bz-unread" role="separator" aria-label="Neue Nachrichten" data-new-messages="">
+                      <span aria-hidden="true">Neu</span>
+                    </div>
+                  )}
                   <Msg c={c} where={where} m={m} first={!joins(msgs[i - 1], m, i)} last={!joins(m, msgs[i + 1], i + 1)} hi={hi === m.id} sel={open === m.id} onThread={onThread} onAsk={onAsk} agent={agent} setNote={setNote} />
                 </Fragment>
               ))}
@@ -365,6 +450,12 @@ function MsgList({ c, where, msgs, error, jump, open, onThread, onAsk, sending, 
             </div>
           </div>
         ))}
+      </div>
+      <div className="bz-jump" data-visible={away !== null} inert={away === null} aria-hidden={away === null}>
+        <button type="button" className="bz-jump-b" onClick={toLatest}>
+          <Icon name="arrowDown" size={16} />
+          {fresh > 0 ? (fresh === 1 ? "1 neue Nachricht" : `${fresh} neue Nachrichten`) : "Zum Neuesten"}
+        </button>
       </div>
     </div>
   );
@@ -474,8 +565,8 @@ function Msg({ c, where, m, first, last, hi, sel, onThread, onAsk, agent, setNot
               {rx.length > 0 && (
                 <div className="bz-rx">
                   {rx.map(([emoji, who]) => (
-                    <button key={emoji} type="button" className={cx("bz-rc", !!myKey && who.includes(myKey) && "mine")} aria-pressed={!!myKey && who.includes(myKey)} data-tip={who.map((p) => people[p]?.name ?? p.slice(0, 8)).join(", ") || undefined} onClick={() => react(emoji)}>
-                      {emoji}
+                    <button key={emoji} type="button" className={cx("bz-rc", who.length > 1 && "grp", !!myKey && who.includes(myKey) && "mine")} aria-pressed={!!myKey && who.includes(myKey)} data-tip={who.map((p) => people[p]?.name ?? p.slice(0, 8)).join(", ") || undefined} onClick={() => react(emoji)}>
+                      <span className="bz-re">{emoji}</span>
                       {who.length > 1 && <span className="rd-num">{who.length}</span>}
                     </button>
                   ))}
@@ -539,7 +630,7 @@ function ReplyLine({ m, people, onOpen }: { m: BuzzMsg; people: Record<string, B
       {shown.length > 0 && (
         <span className="bz-stack">
           {shown.map((pk) => (
-            <BuzzFace key={pk} name={people[pk]?.name ?? "?"} picture={people[pk]?.picture} bot={people[pk]?.bot} size={24} />
+            <BuzzFace key={pk} name={people[pk]?.name ?? "?"} picture={people[pk]?.picture} bot={people[pk]?.bot} size={21} />
           ))}
           {more && <span className="bz-thr-more rd-num">+{(m.replierCount ?? 0) - 3}</span>}
         </span>

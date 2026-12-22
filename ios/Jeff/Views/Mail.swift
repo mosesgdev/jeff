@@ -41,12 +41,12 @@ struct MailView: View {
           }
           .pickerStyle(.segmented)
           .padding(.bottom, 10)
-          if let error { Text(error).font(T.meta).foregroundStyle(T.red).padding(.bottom, 8) }
+          if let error { Text(error).font(T.meta).foregroundStyle(T.red).padding(.leading, T.inset).padding(.bottom, 8) }
           ForEach(shown, id: \.key) { t in
             NavigationLink(value: t) { MailListRow(thread: t, sent: folder == .sent) }.buttonStyle(.plain)
           }
           if shown.isEmpty && !loading {
-            EmptyLine(text: folder == .waiting ? "Keine Mail wartet auf dich." : "Hier ist nichts.")
+            EmptyLine(text: folder == .waiting ? "Keine Mails für dich." : "Keine Mails.")
           }
           if loading { ProgressView().frame(maxWidth: .infinity).padding(.top, 20) }
           if (folder != .waiting || !query.isEmpty) && more && !threads.isEmpty && !loading {
@@ -371,7 +371,7 @@ struct MailHTML: UIViewRepresentable {
 private struct MailFrame: ViewModifier {
   let embedded: Bool
   func body(content: Content) -> some View {
-    if embedded { content.safeAreaInset(edge: .top, spacing: 0) { OverviewBar { BackButton() } trailing: { EmptyView() } }.buzzPage() }
+    if embedded { content.overviewHead { OverviewBar { BackButton() } trailing: { EmptyView() } }.buzzPage() }
     else { content.rootFrame() }
   }
 }

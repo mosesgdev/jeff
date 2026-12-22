@@ -235,6 +235,8 @@ private struct KalGrid: View {
           }
           .padding(.bottom, 120)
         }
+        // The hour labels sit 7 pt above their line: a little room on top, so the first one shown is never cut.
+        .contentMargins(.top, 10, for: .scrollContent)
         .onAppear { sp.scrollTo(max(0, Berlin.cal.component(.hour, from: Date()) - 2), anchor: .top) }
       }
     }
@@ -407,7 +409,7 @@ private struct KalList: View {
     ScrollView {
       LazyVStack(alignment: .leading, spacing: 0) {
         let groups = m.days.map { d in (d, m.allDay(on: d) + m.timed(on: d)) }.filter { !$0.1.isEmpty }
-        if groups.isEmpty { Text("Keine Termine in dieser Woche.").font(T.ui).foregroundStyle(T.ink2).frame(maxWidth: .infinity).padding(.top, 60) }
+        if groups.isEmpty { EmptyLine(text: "Keine Termine in dieser Woche.", center: true).padding(.top, 20) }
         ForEach(groups, id: \.0) { d, evs in
           Text(Berlin.dayLong.string(from: d)).font(T.meta.weight(.medium)).foregroundStyle(Berlin.same(d, Date()) ? T.ink : T.ink3).padding(.top, 18).padding(.bottom, 6)
           ForEach(evs) { e in

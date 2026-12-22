@@ -120,7 +120,7 @@ struct BtwSheet: View {
   var body: some View {
     VStack(spacing: 0) {
       HStack(spacing: 8) {
-        BtwTag()
+        MiniTag(text: "btw")
         Text(title).font(.headline).foregroundStyle(T.ink).lineLimit(1)
         Spacer(minLength: 8)
         Button { dismiss() } label: {

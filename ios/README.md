@@ -43,7 +43,7 @@ In the Simulator the app reaches mini1 through the MacBook's tunnel (`http://127
   Project chip on session rows, the project pick above the new-session composer and in a session's ••• sheet
   (Ohne Projekt, Neues Projekt, shown once the Bereich has a vault folder). Meetings open read only (summary,
   promises); documents open in Quick Look. Lists reload on reconnect, back in front and on `projects.changed`.
-  Debug-only screenshot switches: `JeffOpenArea`, `JeffOpenProject`, `JeffOpenClosed`, `JeffMockClosed <id>`, `JeffSteerDemo 1` (a draft on the first Eingang card, this device only), `JeffLiveDemo <listen-high|listen-low|speak|think|connect|mute|error>` (the GPT Live fullscreen with a made-up level). `JeffMockGenUI 1` adds a made-up answer with an artifact card and a demo widget to every chat (its sends only log).
+  Debug-only screenshot switches: `JeffOpenArea`, `JeffOpenProject`, `JeffOpenTab <1|2|3>` (Eingang, Buzz, Mail), `JeffOpenClosed`, `JeffMockClosed <id>`, `JeffSteerDemo 1` (a draft on the first Eingang card, this device only), `JeffLiveDemo <listen-high|listen-low|speak|think|connect|mute|error>` (the GPT Live fullscreen with a made-up level). `JeffMockGenUI 1` adds a made-up answer with an artifact card and a demo widget to every chat (its sends only log).
 - Kalender (calendar button in the head, full screen; `Views/Kalender.swift`, `Core/KalenderModel.swift`): Tag, Woche
   (Monday to Friday, the weekend when something is on it) and Liste, Jeff's suggestions (Annehmen / Ablehnen). A tap on
   free time makes a new event there, a tap on an event opens it (Bearbeiten, Mit Jeff besprechen, Projekt, Beitreten,

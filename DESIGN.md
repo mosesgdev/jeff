@@ -32,7 +32,7 @@ glassmorphism soup, coloured calendar blocks, chat apps with five toolbars.
 
 ## 2. Principles
 
-1. **One main thing per screen.** The stage holds one view. Navigation is the rail; work on one item
+1. **One main thing per screen.** The stage holds one view. Navigation is the navbar on top (or, per device, the collapsed rail); work on one item
    is Fokus; everything else is a menu, sheet or toast that goes away again.
 2. **Farbe nur für Status und Bereichspunkt (Alex, 21 Dec).** The interface is neutral ink on neutral surfaces.
    Colour carries meaning only: a session's status mark (läuft blue, fertig green, braucht dich amber,
@@ -62,7 +62,7 @@ Three planes, always in this order of attention:
 | Plane | Token | What it holds |
 | :--- | :--- | :--- |
 | **Ground** | `--ground` (tinted per Bereich) | The whole window, edge to edge. Wallpaper lives here and is never boxed in. |
-| **Rail** | `--float` pills, `--railink` | Navigation, floating on the ground in two pills: toggle, Jeff, Eingang and Bereiche in the top one; modules and the user menu in the bottom one. Nothing in the rail floats without a surface. No rail panel. |
+| **Navigation** | `--float` islands and pills, `--railink` | The navbar on top (main view, Alex 22 Dec): three floating islands, see "Zwei Navigationsformen". Or, per device, the collapsed rail floating on the ground in two pills: toggle, Jeff, Eingang and Bereiche in the top one; modules and the user menu in the bottom one. Nothing in the rail floats without a surface. No rail panel. |
 | **Stage** | `--sheet` | ONE lifted sheet per view (radius 20, `--float-shadow`): `--float` on a plain ground, frosted `--frost` (`--gop`, `--fblur`) over a background, whose wallpaper stays sharp around it. The Eingang has no sheet: its cards are the surfaces, its heading sits on the ground (with a soft halo of the stage colour over a wallpaper). The Kalender (and Planen) is one panel with its head inside, like Life OS (Alex, 21 Dec). |
 
 Floating surfaces on the ground (rail pills, a side card beside a sheet, Eingang cards, the Kalender panel) use
@@ -102,7 +102,8 @@ Floating layers (Fokus, Jeff panel, menus, Aussehen) sit above with `--pshadow` 
 
 | Element | Size |
 | :--- | :--- |
-| Rail | 200px open, 64px collapsed (pills 52px wide, radius 26). Never hidden. On the Mac the first pill starts below the traffic lights, which sit on the ground. |
+| Navbar | The main view (Alex, 22 Dec): three islands on top, radius 14, icon buttons 36px (40px hit area). On the Mac the traffic lights sit in the left island. |
+| Rail | Second form per device (⌘⇧S): 64px collapsed (pills 52px wide, radius 26); the open form (200px) exists but never appears in designs or screenshots. On the Mac the first pill starts below the traffic lights, which sit on the ground. |
 | Jeff in the rail | 76px open, 44px collapsed (inside the top pill) |
 | Window layout | 12px insets and gaps round rail, stage and aside. Composer pill radius 24, side cards radius 20. The same in every place, with or without a background. |
 | Eingang | list column 300px, cards column 520–680px (grows with the window), 64px apart, 64px top air (space audit, 20 Dec) |
@@ -209,11 +210,13 @@ counts end on one edge. Termine and Meetings have a date column (mono, tabular: 
 Bereich's project groups hold session rows only (count, dot and order too); the "Meetings" card shows five rows, a
 series as one row, then "Alle Meetings".
 
-**Eingeklappte Leiste ist die Hauptansicht (Alex, 19 Dec, gilt dauerhaft).** Alex never uses the open rail (200px);
-the collapsed rail (64px icons) is how Jeff looks. Every design, mockup and screenshot starts from the collapsed rail,
-and in that form hierarchy, Unter-Sessions, status and open decisions must read cleanly. The UX-Rundgang runs every
-width and theme with the collapsed rail and adds one run with the open rail. The rail's dot follows the same rule
-as the session tree: a blue dot for "braucht dich" (`ownKind` need; the rail is navigation, its marks stay blue), a ring for "läuft".
+**Navbar oben ist die Hauptansicht (Alex, 22 Dec, gilt dauerhaft; ersetzt "Eingeklappte Leiste ist die Hauptansicht"
+vom 19 Dec).** Alex uses only the navbar on top; it is the default (`jeff.nav` = `top`, also without a stored value)
+and how Jeff looks. Every design, mockup, artifact and screenshot shows the navbar on top; the open rail (200px) never
+appears in any of them. In that form hierarchy, Unter-Sessions, status and open decisions must read cleanly. The
+UX-Rundgang runs every width and theme with the navbar and adds one run with the collapsed rail (64px), never one with
+the open rail. The collapsed rail stays a valid second form per device (⌘⇧S); its dot follows the same rule as the
+session tree: a blue dot for "braucht dich" (`ownKind` need; the rail is navigation, its marks stay blue), a ring for "läuft".
 
 **Hierarchie (Alex, 19 Dec, after Monocode v2; replaces "Sessionliste schmal" of 15 Dec).** Bereich → Projekt →
 Session → Unter-Session, the same on the web and the iPhone:
@@ -233,7 +236,9 @@ radius 9 (12 − 3 padding); +, ⋯ and "+N" press to 0.96 and reach 40px wide; 
 project opening staggers its rows, both only after the first paint and never with reduced motion.
 
 **iPhone:** the same marks on the Bereich page and on Home: project app icons in the project colour, Unter-Sessions
-with the tree line and the runner badge, status as icon and word. The accordion has no counterpart there: the
+with the tree line, status as icon and word. The runner is the row's logo (T3's logo, Jeff's face), not the `T3` /
+`Hermes` badge: an iPhone row already has that icon, and badge plus logo plus "T3" in the meta line said it three times
+(Alex, 22 Dec; §12 "Zeilen"). The accordion has no counterpart there: the
 iPhone has no list beside an open session (a session takes the whole screen).
 
 **Session tree (beside an open session, `.rd-split-l`, `views/SessionTree.tsx`).** One tree on every way in (a
@@ -244,8 +249,8 @@ deploy) checks it: the skeleton (the Bereich's projects, or every Bereich on Jef
 project open everything is the same; the open session is visible and marked; no sideways scroll; every Unter-Session
 under its parent.
 
-**Zwei Navigationsformen (Alex, 19 Dec).** The collapsed rail on the left (default) or the navbar on top, switched with
-⌘⇧S (Ansicht → "Navigation oben/links"), kept per device (`lib/navMode.ts`, localStorage `jeff.nav`). The navbar is three
+**Zwei Navigationsformen (Alex, 19 Dec; default since 22 Dec the navbar).** The navbar on top (default) or the collapsed
+rail on the left, switched with ⌘⇧S (Ansicht → "Navigation oben/links"), kept per device (`lib/navMode.ts`, localStorage `jeff.nav`; without a stored value `top`, a stored `left` stays). The navbar is three
 floating islands (`TopBar.tsx`, after Elyx Desktop and topbar-v2): left the macOS traffic lights inside the island (the Mac
 app moves the real ones there, `shell:nav`), Jeff, Eingang with a quiet count, the Bereich switch "Name ▾" whose dropdown
 shows per Bereich the blue count or the ring (and the switch itself the count waiting elsewhere); middle back, forward
@@ -717,6 +722,11 @@ switch to Buzz Desktop. Jeff's colours and tokens, never Buzz's lime.
   The day is a 0.5px line with the label in the middle and never covers text. Header buttons are pills (round like
   every other Buzz surface). "Nicht verbunden" floats as a pill under the header and never moves it. The hover bar
   fades (120 ms in, 90 ms out); images and link-card pictures have a 1px 10% outline (black light, white dark).
+- **History as in Buzz** (ChannelTimeline, JumpToLatestButton): older pages load as the reader nears the top and the
+  message on screen stays put; "Anfang von #…" when nothing older exists. "Neu" (12px, Jeff blue, 1px blue lines)
+  marks where unread began when the channel was opened and stays for the visit. Away from the end a glass capsule
+  (28px, arrow 16, 12px label) sits at the list's bottom: "Zum Neuesten" or "N neue Nachrichten"; it enters from 2px
+  lower, 0.97 and 2px blur.
 - **A thread opens as a sheet over the composer** (Buzz ComposerSheet: 8px around the composer, radius 33, head
   64px, at least 8rem free above, a scrim over the channel); its head has "In die Seitenspalte" which moves it to a pane on the right (360–540px), and back.
   The choice is remembered. A session started from the thread takes the pane.
@@ -826,6 +836,34 @@ only in `ios/Jeff/Design/Theme.swift`, the shared chrome in `ios/Jeff/Design/Chr
 - **Overview content:** a 34pt large title under the head, sections with a 17pt heading, plain 44pt rows with a 24pt
   icon column and no background, chevron or separator. Unread/waiting/working is semibold ink, the rest regular and
   quiet. No count badges in rows.
+- **Clean-up rules (Alex, 22 Dec: "UI doubles … dirty parts"; components in `Design/Chrome.swift`, `Design/Theme.swift`):**
+  - **Edges.** Page margin `T.pad` (16) for things with their own surface (cards, fields, glass buttons); everything
+    else (large title, section headings, row icons, empty lines, the back chevron's glyph) on the content edge
+    `T.pad + T.inset` (20).
+  - **Head.** Nothing rests under a head's fade unscrolled: the content starts `T.headFade` below the head
+    (`overviewHead`), on the four overviews the content is masked under the head so the Bereich glow runs through it.
+    In a chat what scrolls under the head stays visible, blurred and veiled (as in Buzz), never cut by a solid band; the
+    title pill under the avatar takes the width.
+  - **One way back.** Every screen has exactly one back element. Inside a page (a project in its Bereich) it is only
+    the chevron (`BackChevron`) in the title line, 44 pt to tap; it never repeats the place it leads to (the head's pill
+    already names the Bereich).
+  - **Zeilen.** One row shape for a session from every way in (`SessionRow` on `PlainRow`; Home's card rows are
+    `HomeRowView`). The runner appears once per row: its logo (`RunnerMark`); never also a `T3` / `Hermes` badge or
+    "T3" in the meta line. `btw` and `Bot` are the one small tag shape (`MiniTag`).
+  - **Unterzeilen.** A session row's second line is `[Bereich · ]time[ · last answer]` everywhere, parent and
+    Unter-Session alike (`SessionRow.line`); the project chip goes before it only where the list is not the project.
+  - **Status.** One mark (`StatusMark`, fed by `StatusLabel` for a session): icon and word, the colours of §4, a read
+    row's mark at 55 %. At rest "Fertig" is always the check; Status-Zeichen is drawn from the clock, never left half
+    played.
+  - **Leerzustände.** One line, "Keine <Dinge>." ("Keine Sessions.", "Keine Meetings.", "Keine Dokumente.", "Keine
+    Termine in dieser Woche."), or "Lädt …", always `EmptyLine` (centred on a screen that is empty as a whole). No
+    "Noch …", no place names, no second sentence unless it is the one way on.
+  - **Words.** "Fertig" is a status word, never a button: sheets close with "Schließen". A card's title is the thing's
+    own name; what happened ("Antwort von Jeff", "Hängt fest") is said once, in its context line.
+  - **Tokens.** Text uses the Dynamic Type tokens (`T.meta`, `T.time`, `T.tag`, `T.toast`, …), radii `T.tileRadius`,
+    `T.cardRadius`, `T.groupRadius`, `T.bubbleRadius`; a new raw `.font(.system(size:))` is for glyphs only.
+  - **Tab bar.** The tab capsule and the plus sit as far from the bottom edge as from the sides (into the screen's
+    rounded corner, below the safe-area line).
 - **Overview size:** at most five rows per section (unread / waiting first, then the most recent), then
   "→ Alle anzeigen" pushes the full list with a search field. Buzz mixes all communities into Kanäle and
   Direktnachrichten; the community shows as a small grey label only when two names collide. The overview fits

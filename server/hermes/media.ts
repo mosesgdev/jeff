@@ -4,12 +4,15 @@
 // dotfiles or key material. A file elsewhere under $HOME only when a Hermes session's answer names it
 // (&session=, see mentionedCopy; MEDIA, Markdown images and ::preview widgets). HTML is served as a download,
 // never as a page on Jeff's origin: a widget's HTML goes into a sandboxed frame (web chat/Widget.tsx).
+// A widget also gets a lasting copy per session and path (keepWidget): Hermes often writes it into
+// ~/.hermes/cache/scratch, which drops what is unused for a day, and the chat should still show it later.
 import { createReadStream, createWriteStream } from "node:fs";
-import { copyFile, mkdir, realpath, rename, rm, stat, statfs } from "node:fs/promises";
+import { copyFile, mkdir, realpath, rename, rm, stat, statfs, utimes } from "node:fs/promises";
 import { createHash, randomUUID } from "node:crypto";
 import { pipeline } from "node:stream/promises";
 import { homedir } from "node:os";
 import { extname, join, sep } from "node:path";
+import { DATA } from "../core/config.ts";
 import { HttpError, route } from "../core/http.ts";
 
 const HOME = homedir();
@@ -40,7 +43,10 @@ type Media = { path: string; type: string; size: number };
 export async function resolveMedia(raw: string, session?: string | null): Promise<Media | null> {
   if (!raw.startsWith("/")) return null;
   const real = await realpath(raw).catch(() => null);
-  if (!real || BLOCKED.test(real) || BLOCKED.test(raw)) return null;
+  if (BLOCKED.test(raw) || (real && BLOCKED.test(real))) return null;
+  // A widget of this session: its lasting copy, refreshed from the original while that is there.
+  if (session && (!real || WIDGET_EXT.test(raw)) && (await namesWidget(session, raw, real))) return widgetCopy(session, raw);
+  if (!real) return null;
   const type = TYPES[extname(real).toLowerCase()];
   if (!type) return null;
   const inside = HERMES_CACHE.test(real) || EXTRA.some((r) => real.startsWith(r.endsWith(sep) ? r : r + sep));
@@ -75,6 +81,13 @@ export function namedPaths(text: string): Set<string> {
   const out = new Set<string>();
   for (const m of text.matchAll(/^\s*MEDIA:\s*(\/\S.*?)\s*$/gm)) out.add(m[1]);
   for (const m of text.matchAll(/!\[[^\]]*\]\(\s*(?:<(\/[^>]+)>|(\/[^\s)]+))(?:\s+"[^"]*")?\s*\)/g)) out.add(m[1] ?? m[2]);
+  for (const p of previewPaths(text)) out.add(p);
+  return out;
+}
+
+/** The `::preview{file="/abs"}` paths of an answer (alone on a line, outside code fences, web/src/lib/answer.ts). */
+export function previewPaths(text: string): Set<string> {
+  const out = new Set<string>();
   let fence = false;
   for (const line of text.split("\n")) {
     if (/^\s*```/.test(line)) fence = !fence;
@@ -83,6 +96,66 @@ export function namedPaths(text: string): Set<string> {
     if (file?.startsWith("/")) out.add(file);
   }
   return out;
+}
+
+/* ---------- widgets: a lasting copy per session and path ----------
+ * Hermes mostly writes a widget into ~/.hermes/cache/scratch, which drops files unused for 24 hours. So when an
+ * answer names a widget (`::preview`), the server keeps a copy in Jeff's own data folder (WIDGETS, never
+ * cleaned by Hermes): at the end of the turn (keepWidgets, from the session registry) and again on every request.
+ * The copy belongs to this session and this exact path. While the original is there and differs (a later turn
+ * wrote it again), the original wins and the copy is refreshed; when it is gone, the last copy is served. The
+ * rules of the rest stay: only a path this session's answers name, realpath, BLOCKED, under $HOME (or a media
+ * root), a known type, a regular file, at most WIDGET_MAX (as the chat, web/src/lib/widget.ts). */
+export const WIDGETS = join(DATA, "widgets");
+const WIDGET_MAX = 2 * 1024 ** 2;
+const WIDGET_EXT = /\.html?$/i;
+const keptPath = (session: string, raw: string) =>
+  join(WIDGETS, createHash("sha256").update(`${session}\0${raw}`).digest("hex").slice(0, 24) + (extname(raw).toLowerCase() || ".html"));
+
+/** Copies the widget at `raw` for `session` when the original is there, allowed and new; the kept path or null. */
+async function keepWidget(session: string, raw: string): Promise<string | null> {
+  if (!raw.startsWith("/") || BLOCKED.test(raw) || !TYPES[extname(raw).toLowerCase()]) return null;
+  const dest = keptPath(session, raw);
+  const real = await realpath(raw).catch(() => null);
+  const ok = real && !BLOCKED.test(real) && TYPES[extname(real).toLowerCase()] && (real.startsWith(HOME + sep) || EXTRA.some((r) => real.startsWith(r.endsWith(sep) ? r : r + sep)));
+  const st = ok ? await stat(real).catch(() => null) : null;
+  if (!real || !st?.isFile() || st.size > WIDGET_MAX) return null;
+  const have = await stat(dest).catch(() => null);
+  if (have && have.size === st.size && Math.abs(have.mtimeMs - st.mtimeMs) < 1) return dest;
+  await mkdir(WIDGETS, { recursive: true });
+  const tmp = `${dest}.${randomUUID().slice(0, 8)}.part`;
+  try {
+    await copyFile(real, tmp);
+    await utimes(tmp, st.atime, st.mtime); // the copy carries the original's time: a rewrite shows as a change
+    await rename(tmp, dest);
+    return dest;
+  } catch {
+    await rm(tmp, { force: true });
+    return null;
+  }
+}
+
+/** End of a turn: lasting copies of the widgets this answer names (best effort, never throws). */
+export async function keepWidgets(session: string, answer: string) {
+  for (const p of previewPaths(answer)) await keepWidget(session, p).catch(() => null);
+}
+
+/** Whether this session's answers name the path as a widget (also when the original is gone: by the path itself). */
+async function namesWidget(session: string, raw: string, real: string | null) {
+  const texts = await answersOf(session).catch(() => [] as string[]);
+  for (const t of texts) {
+    for (const p of previewPaths(t)) {
+      if (p === raw || (real && (p === real || (await realpath(p).catch(() => null)) === real))) return true;
+    }
+  }
+  return false;
+}
+
+async function widgetCopy(session: string, raw: string): Promise<Media | null> {
+  const path = (await keepWidget(session, raw)) ?? keptPath(session, raw);
+  const st = await stat(path).catch(() => null);
+  const type = TYPES[extname(raw).toLowerCase()];
+  return st?.isFile() && type ? { path, type, size: st.size } : null;
 }
 
 /** Whether a session's answers name the path; remembered a few minutes (a video asks many ranges). */
@@ -165,11 +238,12 @@ export function mediaRoutes() {
   });
 
   route("GET", "/api/media", async (req, res) => {
-    const f = await resolveMedia(req.query.get("path") ?? "", req.query.get("session"));
+    const q = req.query.get("path") ?? "";
+    const f = await resolveMedia(q, req.query.get("session"));
     if (!f) throw new HttpError(404, "not available");
     const headers: Record<string, string | number> = { "Content-Type": f.type, "Accept-Ranges": "bytes", "Cache-Control": "private, max-age=3600", "X-Content-Type-Options": "nosniff" };
     // Inline (the document viewer reads it in place) unless asked for the download or never safe inline.
-    const name = (f.path.split("/").pop() ?? "datei").replace(f.path.startsWith(COPIES + sep) ? /^[0-9a-f]{16}-/ : /^$/, "");
+    const name = f.path.startsWith(WIDGETS + sep) ? (q.split("/").pop() ?? "widget.html") : (f.path.split("/").pop() ?? "datei").replace(f.path.startsWith(COPIES + sep) ? /^[0-9a-f]{16}-/ : /^$/, "");
     const dl = req.query.has("download") || DOWNLOAD_ONLY.test(f.type);
     headers["Content-Disposition"] = `${dl ? "attachment" : "inline"}; filename="${name.replace(/[^\x20-\x7e]|"/g, "_")}"; filename*=UTF-8''${encodeURIComponent(name)}`;
     // Sandboxed like a foreign page; not a PDF, whose viewer Chromium refuses in a sandboxed document.

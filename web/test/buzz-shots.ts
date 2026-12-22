@@ -82,6 +82,9 @@ for (const dark of [false, true]) {
   await shot(`leer-${t}`, { w: 1440, dark, state: "empty" });
   await shot(`fehler-${t}`, { w: 1440, dark, state: "error" });
   await shot(`offline-${t}`, { w: 1440, dark, state: "offline" });
+  // History: the "Neu" line above the first unread message, and the jump capsule once the reader scrolled away
+  await shot(`neu-trenner-${t}`, { w: 1440, dark, state: "long" });
+  for (const w of [1440, 1100]) await shot(`zum-neuesten-${t}-${w}`, { w, dark, state: "long", act: async (p) => (await p.locator(".bz-msgs").hover(), await p.mouse.wheel(0, -1500), await p.waitForTimeout(400)) });
 }
 await browser.close();
 await vite.close();

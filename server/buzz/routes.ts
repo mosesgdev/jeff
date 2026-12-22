@@ -79,25 +79,44 @@ export function buzzRoutes() {
   route("GET", "/api/buzz/inbox", () => allCommunities().flatMap((c) => c.inbox().map(withBuzzDraft)));
 
   route("GET", "/api/buzz/channels", () =>
-    allCommunities().map((c) => ({
+    allCommunities().map((c) => {
+      // Buzz's "needs you" (channels/conversation-rows.ts NEEDS_YOU): unread and a DM, a mention of Alex or a reply
+      // in a thread he follows; plain channel backlog is not. Used for "N weitere ungelesen" at a card's edge.
+      const waits = new Set<string>();
+      if (c.user) {
+        const { mentions, threads } = c.store.inboxFor(c.user, Math.floor(Date.now() / 1000) - 14 * 86_400);
+        for (const m of [...mentions, ...threads]) waits.add(m.ch);
+      }
+      return {
       community: c.info.id,
       label: c.info.label,
       channels: [...c.store.channels.values()]
         .filter((ch) => ch.members.includes(c.reader) || !ch.priv)
-        .map((ch) => ({ id: ch.id, name: ch.dm ? dmName(c, ch.members) || ch.name : ch.name, dm: ch.dm, picture: ch.dm ? dmPicture(c, ch.members) : undefined, priv: ch.priv, member: ch.members.includes(c.reader), unread: c.user ? c.store.unreadIn(ch.id, c.user) : 0, lastAt: c.store.newestAt(ch.id), area: config().areas.find((a) => a.buzz?.community === c.info.id && a.buzz.channel === ch.id)?.id ?? null }))
+        .map((ch) => {
+          const unread = c.user ? c.store.unreadIn(ch.id, c.user) : 0;
+          return { id: ch.id, name: ch.dm ? dmName(c, ch.members) || ch.name : ch.name, dm: ch.dm, picture: ch.dm ? dmPicture(c, ch.members) : undefined, priv: ch.priv, member: ch.members.includes(c.reader), unread, needs: unread > 0 && (ch.dm || waits.has(ch.id)), lastAt: c.store.newestAt(ch.id), area: config().areas.find((a) => a.buzz?.community === c.info.id && a.buzz.channel === ch.id)?.id ?? null };
+        })
         .sort((a, b) => b.lastAt - a.lastAt),
-    })),
+      };
+    }),
   );
 
   route("GET", "/api/buzz/:community/channel/:channel", (req) => {
     const c = community(req.params.community);
     const ch = c.store.channels.get(req.params.channel);
     if (!ch) throw new HttpError(404, "unknown channel");
-    const limit = Math.min(300, Number(req.query.get("limit") ?? 80));
+    // Buzz loads history a page at a time as the reader scrolls up (relay/window.ts): the client asks for more.
+    const limit = Math.max(1, Math.min(2000, Number(req.query.get("limit") ?? 80)));
     const lines = c.store.replyLines(ch.id, c.user);
+    const list = c.store.channelMessages(ch.id, limit);
+    // Buzz's "New messages" line (ChannelTimeline newMessageBoundaryId): before the first message someone else
+    // wrote that Alex has not read; the client keeps it for the visit, so marking read does not move it.
+    const newFrom = c.user ? (list.find((m) => m.pubkey !== c.user && !c.store.isRead(m))?.id ?? null) : null;
     return {
       channel: ch,
-      messages: c.store.channelMessages(ch.id, limit).map((m) => {
+      newFrom,
+      total: c.store.channelMessages(ch.id, Number.MAX_SAFE_INTEGER).length,
+      messages: list.map((m) => {
         const l = lines.get(m.id);
         return { ...c.view(m), replies: l?.replies ?? 0, ...(l ? { repliers: l.repliers, replierCount: l.people.size, threadUnread: l.unread || undefined } : {}) };
       }),

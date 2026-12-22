@@ -19,15 +19,16 @@ struct UnterButton: View {
   let kids: [Session]
   let action: () -> Void
   var body: some View {
-    let busy = kids.filter { k in if case .need = HomeStatus.own(k) { return true }; return k.homeState == .running }.count
+    // Blue only for what waits for Alex (DESIGN.md §4): a running Unter-Session shows in the sheet, not as a dot here.
+    let waits = kids.filter { k in if case .need = HomeStatus.own(k) { return true }; return false }.count
     Button(action: action) {
       RoundIcon(icon: "arrow.triangle.branch")
         .overlay(alignment: .topTrailing) {
-          if busy > 0 { Circle().fill(T.blue).frame(width: 8, height: 8).overlay(Circle().stroke(T.ground, lineWidth: 2)).offset(x: -6, y: 6) }
+          if waits > 0 { Circle().fill(T.blue).frame(width: 8, height: 8).overlay(Circle().stroke(T.ground, lineWidth: 2)).offset(x: -6, y: 6) }
         }
     }
     .buttonStyle(.plain)
-    .accessibilityLabel(busy > 0 ? "Unter-Sessions, \(busy) arbeiten oder warten" : "Unter-Sessions (\(kids.count))")
+    .accessibilityLabel(waits > 0 ? "Unter-Sessions, \(waits) \(waits == 1 ? "braucht" : "brauchen") dich" : "Unter-Sessions (\(kids.count))")
   }
 }
 
@@ -49,17 +50,15 @@ struct UnterSheet: View {
     NavigationStack {
       ScrollView {
         VStack(alignment: .leading, spacing: 2) {
-          if kids.isEmpty {
-            Text("Keine Unter-Sessions.").font(T.ui).foregroundStyle(T.ink2).padding(.vertical, 12)
-          }
+          if kids.isEmpty { EmptyLine(text: "Keine Unter-Sessions.") }
           ForEach(kids) { k in
             Button {
               withAnimation(.snappy(duration: 0.2)) { sel = k.id; note = nil }
             } label: {
-              SessionRow(session: k, showPreview: false, showProject: false, runner: true)
+              SessionRow(session: k, showProject: false)
                 .padding(.horizontal, 8)
-                .background(k.id == picked?.id ? T.chip : .clear, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .background(k.id == picked?.id ? T.chip : .clear, in: RoundedRectangle(cornerRadius: T.cardRadius, style: .continuous))
+                .contentShape(RoundedRectangle(cornerRadius: T.cardRadius, style: .continuous))
             }
             .buttonStyle(.plain)
             .accessibilityAddTraits(k.id == picked?.id ? .isSelected : [])
@@ -72,7 +71,8 @@ struct UnterSheet: View {
       .navigationTitle("Unter-Sessions")
       .navigationBarTitleDisplayMode(.inline)
       .toolbar {
-        ToolbarItem(placement: .confirmationAction) { Button("Fertig") { dismiss() } }
+        // "Schließen", not "Fertig": "Fertig" is a status word (PRODUCT.md §9) and stands in the rows right below.
+        ToolbarItem(placement: .confirmationAction) { Button("Schließen") { dismiss() } }
       }
     }
     .presentationDetents([.medium, .large])
@@ -84,10 +84,10 @@ struct UnterSheet: View {
     VStack(alignment: .leading, spacing: 10) {
       HStack(spacing: 6) {
         StatusLabel(session: k)
-        Text([k.note, "zuletzt \(shortTime(Date(timeIntervalSince1970: HomeStatus.activeOf(k) / 1000)))"].compactMap { $0 }.joined(separator: " · "))
+        Text([k.note, shortTime(Date(timeIntervalSince1970: HomeStatus.activeOf(k) / 1000))].compactMap { $0 }.joined(separator: " · "))
           .font(T.meta).foregroundStyle(T.ink2).lineLimit(2)
       }
-      Text(last.isEmpty ? "Noch keine Antwort." : oneLine(last, 900))
+      Text(last.isEmpty ? "Keine Antwort." : oneLine(last, 900))
         .font(T.ui).foregroundStyle(last.isEmpty ? T.ink3 : T.read)
         .lineLimit(12)
         .frame(maxWidth: .infinity, alignment: .leading)

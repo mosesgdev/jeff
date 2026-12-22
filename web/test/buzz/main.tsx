@@ -41,8 +41,11 @@ const people: Record<string, { name: string; bot: boolean; picture?: string; sta
 };
 const NAMES = ["allgemein", "ankündigungen", "agenten", "agent-meldungen", "design", "entwicklung", "fehler", "feedback", "kunden-nord", "kunden-süd", "marketing", "planung", "produkt", "projekt-falke", "recht", "support", "team-intern", "termine", "vertrieb", "wissen", "zahlen", "release-notes"];
 const unread: Record<string, number> = { "agent-meldungen": 5, agenten: 9, "kunden-nord": 3, design: 1, marketing: 38 };
+// ?waits=1: more unread than a card shows, some of it waiting on Alex (mentions), for "N weitere ungelesen"
+const WAITS = new URLSearchParams(location.search).has("waits") ? ["entwicklung", "fehler", "feedback", "planung", "produkt", "recht", "support", "vertrieb", "wissen"] : [];
+for (const n of WAITS) unread[n] = 1;
 const chans = [
-  ...NAMES.map((n, i) => ({ id: `ch-${n}`, name: n, dm: false, priv: false, member: true, lastAt: NOW - i * 5000, area: null, unread: unread[n] ?? 0 })),
+  ...NAMES.map((n, i) => ({ id: `ch-${n}`, name: n, dm: false, priv: false, member: true, lastAt: NOW - i * 5000, area: null, unread: unread[n] ?? 0, needs: ["recht", "support", "wissen"].includes(n) && WAITS.includes(n) })),
   { id: hex(101), name: "Mara", dm: true, priv: true, member: true, lastAt: NOW - 600, area: null, unread: 2 },
   { id: hex(102), name: "Tomás", dm: true, priv: true, member: true, lastAt: NOW - 90000, area: null, unread: 0 },
   { id: hex(103), name: "Kira", dm: true, priv: true, member: true, lastAt: NOW - 400000, area: null, unread: 0 },
@@ -99,6 +102,7 @@ if (STATE === "long") {
   const lines = ["Kurzer Stand von mir.", "Passt, danke.", LONG, "Kann jemand drüberschauen? Es geht um den Export und die Filter, die dort noch fehlen.", "👍"];
   history.unshift(...Array.from({ length: 1500 }, (_, i) => msg(who[i % 4], CH, NOW - 30 * 86400 + i * 1500, lines[(i * 7) % 5], i % 11 === 0 ? { reactions: { "👍": [hex(2)] } } : {})));
 }
+let held = 300;
 const replies: Record<string, ReturnType<typeof msg>[]> = {
   [history[4].id]: [msg(ME, CH, NOW - 86400 - 2 * H + 300, "Ja bitte", { root: history[4].id })],
   [history[0].id]: [msg(hex(2), CH, NOW - 2 * 86400, "Kommt heute Abend.", { root: history[0].id }), msg(ME, CH, NOW - 2 * 86400 + 60, "👍", { root: history[0].id })],
@@ -199,8 +203,20 @@ W.fetch = async (input: RequestInfo, init?: RequestInit) => {
   let m = p.match(/^\/api\/buzz\/demo\/channel\/(.+)$/);
   if (m) {
     const channel = chans.find((c) => c.id === m![1]);
-    const messages = m[1] === "ch-allgemein" ? history : m[1] === TERMINE ? termine : m[1] === hex(101) ? [msg(hex(1), hex(101), NOW - 700, "Hast du kurz Zeit?"), msg(hex(1), hex(101), NOW - 600, "Es geht um den Export.")] : [msg(hex(4), m[1], NOW - 5000, `Neu in #${channel?.name}: ein Beispiel.`)];
-    return answer({ channel, messages, threads: [] });
+    const all = m[1] === "ch-allgemein" ? (STATE === "long" ? history.slice(-held) : history) : m[1] === TERMINE ? termine : m[1] === hex(101) ? [msg(hex(1), hex(101), NOW - 700, "Hast du kurz Zeit?"), msg(hex(1), hex(101), NOW - 600, "Es geht um den Export.")] : [msg(hex(4), m[1], NOW - 5000, `Neu in #${channel?.name}: ein Beispiel.`)];
+    const limit = Number(u.searchParams.get("limit") ?? 80);
+    const messages = all.slice(-limit);
+    // ?state=long: "Neu" begins three messages before the end
+    const newFrom = STATE === "long" && m[1] === "ch-allgemein" ? history.at(-3)!.id : null;
+    return answer({ channel, messages, newFrom, total: all.length, threads: [] });
+  }
+  // Buzz's relay holds older history than Jeff's server: in ?state=long the server starts with the newest 300, each
+  // /more brings 300 older ones (window.__more counts the calls).
+  if (p === "/api/buzz/demo/more") {
+    const before = held;
+    held = Math.min(history.length, held + 300);
+    W.__more = (W.__more ?? 0) + 1;
+    return answer({ added: held - before });
   }
   m = p.match(/^\/api\/buzz\/demo\/thread\/(.+)$/);
   if (m) {
