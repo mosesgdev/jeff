@@ -1,6 +1,6 @@
 // The session chat in the real app, headless (never a window on screen): screenshots of Markdown (code block,
 // table), the trace (tools folded and open, reasoning) and a streaming answer with an open code block, light and
-// dark, 1440 wide, collapsed rail; then the scroll test (end on open, holds while Alex scrolls up during
+// dark, 1440 wide, navbar on top; then the scroll test (end on open, holds while Alex scrolls up during
 // streaming, follows again at the end, and the position comes back when the session is opened again).
 //
 // Real: the Jeff server behind JEFF_URL (the mini1 tunnel), its sessions and a long real Hermes session's
@@ -76,7 +76,7 @@ async function open(theme: "light" | "dark") {
   await ctx.addInitScript(() => {
     try {
       localStorage.setItem("jeff.rail", "c");
-      localStorage.setItem("jeff.nav", "left");
+      localStorage.setItem("jeff.nav", "top");
     } catch {}
   });
   const page = await ctx.newPage();
@@ -122,10 +122,10 @@ async function open(theme: "light" | "dark") {
       }),
     [theme === "dark", ["global", ...areas]] as [boolean, string[]],
   );
-  // the tunnel can drop a request: reload until the app is connected (the rail is up)
+  // the tunnel can drop a request: reload until the app is connected (the navigation is up)
   for (let i = 0; i < 6; i++) {
     await page.reload();
-    if (await page.waitForSelector(".rd-rail", { timeout: 20_000 }).then(() => true, () => false)) break;
+    if (await page.waitForSelector(".rd-rail, .tb", { timeout: 20_000 }).then(() => true, () => false)) break;
   }
   const event = (sid: string, type: string, payload: Record<string, unknown> = {}) => {
     const r = rt.get(sid.replace(/^hermes~[^-]+-/, "")) ?? [...rt.values()].at(-1);

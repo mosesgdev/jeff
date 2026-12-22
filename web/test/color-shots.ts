@@ -22,7 +22,7 @@ for (const theme of ["light", "dark"] as const) {
     await ctx.addInitScript(() => {
       const off = () => () => {};
       (window as unknown as { jeffShell: unknown }).jeffShell = { kind: "electron", notify: async () => {}, onNotifyOpen: off, setBadge: async () => {}, setTheme: async () => {}, onKey: off, onOpen: off, browser: { list: async () => ({ active: null, tabs: [] }), open: async () => 1, activate: async () => {}, close: async () => {}, navigate: async () => {}, back: async () => {}, forward: async () => {}, reload: async () => {}, setBounds: async () => {}, agent: () => new Promise(() => {}), onState: off, onNotice: off } };
-      try { localStorage.setItem("jeff.rail", "c"); localStorage.setItem("jeff.nav", "left"); } catch {}
+      try { localStorage.setItem("jeff.rail", "c"); localStorage.setItem("jeff.nav", "top"); } catch {}
     });
     const page = await ctx.newPage();
     // One finished session shown as waiting (only in this browser), so every state is on screen.

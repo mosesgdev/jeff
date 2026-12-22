@@ -56,7 +56,7 @@ function CommunityCards({ c, label, chans, open, onOpen, setNote }: { c: string;
   const prefs = s?.prefs ?? null;
   const writable = !!s?.writable && !busy;
   const byId = useMemo(() => new Map(chans.map((x) => [x.id, x])), [chans]);
-  const rows: Row[] = useMemo(() => chans.map((x) => ({ id: x.id, name: x.name, dm: x.dm, unread: x.unread ?? 0, lastAt: x.lastAt })), [chans]);
+  const rows: Row[] = useMemo(() => chans.map((x) => ({ id: x.id, name: x.name, dm: x.dm, unread: x.unread ?? 0, lastAt: x.lastAt, needs: !!x.needs })), [chans]);
   const muted = useMemo(() => new Set(prefs?.muted ?? []), [prefs]);
   const pinsShown = !prefs?.starred.length && pins.size > 0;
   const cards = useMemo(
@@ -73,7 +73,7 @@ function CommunityCards({ c, label, chans, open, onOpen, setNote }: { c: string;
     return () => window.removeEventListener("keydown", k);
   }, [all]);
 
-  const why = s?.error ?? (s?.pending ? "Gruppen sind in Buzz noch nicht eingerichtet: einmal in Buzz Desktop die Seitenleiste ändern (z. B. eine Gruppe anlegen), dann geht es auch hier." : !s?.loaded ? "Die Ordnung aus Buzz lädt noch." : null);
+  const why = s?.error ?? (s?.pending ? s.note ?? "Nur lesbar: Buzz hat die Gruppen noch nicht eingerichtet. Einmal in Buzz Desktop die Seitenleiste ändern, dann geht es auch hier." : !s?.loaded ? "Die Ordnung aus Buzz lädt noch." : null);
   /** One change, as Alex asked for it; the server reads the fresh state in Buzz first and confirms after. */
   const run = async (op: SidebarOp, done?: string) => {
     if (!s?.writable) return setNote(why ?? "Die Ordnung aus Buzz ist gerade nicht änderbar.");
@@ -250,8 +250,17 @@ function CommunityCards({ c, label, chans, open, onOpen, setNote }: { c: string;
         const empty = !card.rows.length;
         // An empty Favoriten card only shows while something is dragged, as a place to drop it.
         if (card.key === "starred" && empty && !(drag?.kind === "row")) return null;
-        const shown = folded ? [] : card.rows.slice(0, size);
+        // Buzz (SidebarCardResize.tsx clip): the open conversation never hides past the edge; it shows as one
+        // more row under the last one, until another is opened.
+        const at = open ? card.rows.findIndex((r) => r.id === open.id) : -1;
+        const shown = folded ? [] : at >= size ? [...card.rows.slice(0, size), card.rows[at]] : card.rows.slice(0, size);
         const more = folded ? 0 : card.rows.length - shown.length;
+        // Buzz (SidebarCardResize waitingPastEdge): rows past the edge that wait on Alex (unmuted, a DM, a mention or
+        // a followed thread) take the foot's place from "Alle anzeigen" as "N weitere ungelesen"; a click opens the
+        // card just far enough to show the lowest one.
+        const shownIds = new Set(shown.map((r) => r.id));
+        const past = folded ? [] : card.rows.map((r, i) => [r, i] as const).filter(([r]) => !shownIds.has(r.id) && r.needs && !muted.has(r.id));
+        const lowest = past.length ? past[past.length - 1][1] : -1;
         const unread = card.rows.reduce((n, r) => n + (muted.has(r.id) ? 0 : r.unread), 0);
         return (
           <section
@@ -286,10 +295,16 @@ function CommunityCards({ c, label, chans, open, onOpen, setNote }: { c: string;
             )}
             {!folded && (more > 0 || size !== DEFAULT_ROWS) && (
               <div className="bz-foot">
-                {more > 0 && (
-                  <button type="button" className="bz-link" onClick={() => setAll(card.key)}>
-                    Alle anzeigen <span className="rd-num">{card.rows.length}</span>
+                {past.length > 0 ? (
+                  <button type="button" className="bz-link waits" aria-label={`${past.length} weitere ungelesen in ${card.title}`} onClick={() => setView((v) => ({ ...v, size: { ...v.size, [`${c}|${card.key}`]: lowest + 1 >= card.rows.length ? ALL_ROWS : lowest + 1 } }))}>
+                    {past.length} weitere ungelesen <span className="bz-dot" aria-hidden="true" />
                   </button>
+                ) : (
+                  more > 0 && (
+                    <button type="button" className="bz-link" onClick={() => setAll(card.key)}>
+                      Alle anzeigen <span className="rd-num">{card.rows.length}</span>
+                    </button>
+                  )
                 )}
                 <span className="rd-sp" />
                 <SizeControl size={size} total={card.rows.length} onSize={(n) => setView((v) => ({ ...v, size: { ...v.size, [`${c}|${card.key}`]: n } }))} />

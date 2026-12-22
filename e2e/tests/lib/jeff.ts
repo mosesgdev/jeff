@@ -79,7 +79,7 @@ export async function composedShot(electron: Evaluator, window: { evaluate: Eval
   return Buffer.from(url.split(',')[1], 'base64');
 }
 
-/** The app page's settings for a test: collapsed rail, navigation on top or left, and (optional) the browser pane
+/** The app page's settings for a test: navigation on top (the default, Alex 22 Dec) or the collapsed rail on the left, and (optional) the browser pane
  *  beside the session at `url`. Runs in the app page (`window.evaluate` / `browser.evaluate`); reload afterwards.
  *  The session is opened by its hash after that reload, not together with it: a reload right after a hash change
  *  aborts the navigation and main.cjs then loads the start page again (did-fail-load). */

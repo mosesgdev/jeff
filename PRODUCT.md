@@ -132,6 +132,7 @@ names, provider or model names outside a session, "AI", "Assistant", "smart".
 ## 6. Information architecture
 
 ```
+Navigation       the navbar on top (default; Alex 22 Dec) or, per device, the collapsed rail (⌘⇧S)
 Rail (top)       Jeff (avatar, opens Jeff panel, ⌘J)
                  Eingang (count)
                  Bereiche (swatch, work/needs-you dot)
@@ -143,7 +144,9 @@ Stage            one of: Eingang | Bereich | Session | a Modul | Bauteile
 Overlays         Fokus (on a Ding), Aussehen sheet, Jeff panel, menus, toasts
 ```
 
-- The rail is open (200px) or collapsed (80px), never hidden.
+- The navbar on top is the main view (Alex, 22 Dec: he uses only the navbar). It holds the same places: Jeff,
+  Eingang and the Bereich switch left, search middle, modules and user menu right. The rail is the second form per
+  device (⌘⇧S), collapsed (64px); its open form (200px) never appears in mockups, artifacts or screenshots.
 - Channels and agents sit at the top, modules and plugins at the bottom. Hermes profiles do not
   appear in the rail; they live under Mehr → Agenten.
 - Fokus and floating panels never overlap: opening one closes the other.
@@ -339,7 +342,9 @@ selected text, pick a colour, paste from the clipboard history. Design rules: DE
   block, not blocked, after realpath), and HTML only as a download; the widget gets it as text. A widget may send a
   short text (`data-hermes-send`, `window.hermes.send`, at most 500 characters, no slash command) as a turn into
   exactly this session, only right after a real click or tap of Alex in it, never on load; one send per click. A
-  rewritten file shows its new state after the next turn. Hermes learns both directives from the app note
+  rewritten file shows its new state after the next turn. A widget keeps a lasting copy per session and path in Jeff's data folder (made at the end of the turn), so it
+  still shows after Hermes' scratch folder dropped the original; a newer original wins. T3 widgets come live from
+  their machine (no copy). Hermes learns both directives from the app note
   (`server/hermes/note.ts`).
 - **Nothing leaves Jeff by itself.** No session content, summary or answer is published to a shared
   place (Buzz channel or thread, mail, WhatsApp) without Alex sending that one message himself. A

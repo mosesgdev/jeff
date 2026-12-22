@@ -474,8 +474,8 @@ function Msg({ c, where, m, first, last, hi, sel, onThread, onAsk, agent, setNot
               {rx.length > 0 && (
                 <div className="bz-rx">
                   {rx.map(([emoji, who]) => (
-                    <button key={emoji} type="button" className={cx("bz-rc", !!myKey && who.includes(myKey) && "mine")} aria-pressed={!!myKey && who.includes(myKey)} data-tip={who.map((p) => people[p]?.name ?? p.slice(0, 8)).join(", ") || undefined} onClick={() => react(emoji)}>
-                      {emoji}
+                    <button key={emoji} type="button" className={cx("bz-rc", who.length > 1 && "grp", !!myKey && who.includes(myKey) && "mine")} aria-pressed={!!myKey && who.includes(myKey)} data-tip={who.map((p) => people[p]?.name ?? p.slice(0, 8)).join(", ") || undefined} onClick={() => react(emoji)}>
+                      <span className="bz-re">{emoji}</span>
                       {who.length > 1 && <span className="rd-num">{who.length}</span>}
                     </button>
                   ))}
@@ -539,7 +539,7 @@ function ReplyLine({ m, people, onOpen }: { m: BuzzMsg; people: Record<string, B
       {shown.length > 0 && (
         <span className="bz-stack">
           {shown.map((pk) => (
-            <BuzzFace key={pk} name={people[pk]?.name ?? "?"} picture={people[pk]?.picture} bot={people[pk]?.bot} size={24} />
+            <BuzzFace key={pk} name={people[pk]?.name ?? "?"} picture={people[pk]?.picture} bot={people[pk]?.bot} size={21} />
           ))}
           {more && <span className="bz-thr-more rd-num">+{(m.replierCount ?? 0) - 3}</span>}
         </span>

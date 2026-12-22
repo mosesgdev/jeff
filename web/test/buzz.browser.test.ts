@@ -120,6 +120,33 @@ test("an unreadable order from Buzz is reported and nothing is written", async (
   await p.close();
 });
 
+test("the open channel stays visible and marked when it falls past the card's edge (Buzz: one more row)", async () => {
+  const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+  await page.goto(url + "?ch=wissen");
+  await page.waitForSelector(".bz-card");
+  const card = page.locator('[data-card="channels"]');
+  const rows = await card.locator(".bz-row").evaluateAll((els) => els.map((e) => (e as HTMLElement).dataset.row));
+  assert.equal(rows.length, 8, "7 rows plus the open one");
+  assert.equal(rows.at(-1), "ch-wissen");
+  assert.equal(await card.locator('.bz-row[data-row="ch-wissen"] [aria-current="true"]').count(), 1);
+  assert.match(await card.locator(".bz-foot").innerText(), /Alle anzeigen/);
+  await page.close();
+});
+
+test("unread that waits on Alex past the card's edge: 'N weitere ungelesen' instead of 'Alle anzeigen', opens just far enough", async () => {
+  const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+  await page.goto(url + "?waits=1");
+  await page.waitForSelector(".bz-card");
+  const card = page.locator('[data-card="channels"]');
+  const foot = card.locator(".bz-link.waits");
+  assert.equal((await foot.innerText()).trim(), "3 weitere ungelesen");
+  assert.equal(await card.locator(".bz-foot").getByText("Alle anzeigen").count(), 0);
+  await foot.click();
+  await page.waitForFunction(() => !document.querySelector('[data-card="channels"] .bz-link.waits'));
+  for (const n of ["recht", "support", "wissen"]) assert.equal(await card.locator(`.bz-row[data-row="ch-${n}"]`).count(), 1, n);
+  await page.close();
+});
+
 test("messages as in Buzz: mention chips from p tags, links cut in the middle but copied whole, reactions in the bubble", async () => {
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
   await page.goto(url + "?ch=termine");

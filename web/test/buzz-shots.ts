@@ -32,7 +32,9 @@ const browser = await chromium.launch({ headless: true, ...(process.env.CHROME_P
 export const edges = (page: Page) =>
   page.evaluate(() => {
     const q = (s: string) => [...document.querySelectorAll(s)].map((x) => { const r = x.getBoundingClientRect(); return [Math.round(r.left), Math.round(r.right)]; });
-    return { search: q(".bz-search"), cards: q(".bz-card"), read: q(".bz-read"), col: q(".bz-read > .bz-msgs .bz-col"), comp: q(".bz-read > .mo-comp"), sheet: q(".bz-thread.sheet"), pane: q(".bz-pane") };
+    // top and bottom against the window height: nothing may run off the bottom edge
+    const vq = () => Object.fromEntries([".rd-stage", ".mo-page.bz", ".bz-read", ".bz-read > .mo-comp", ".bz-thread.sheet", ".bz-side"].map((s) => { const r = document.querySelector(s)?.getBoundingClientRect(); return [s, r ? [Math.round(r.top), Math.round(r.bottom)] : null]; }).concat([["win", [0, innerHeight]]]));
+    return { search: q(".bz-search"), cards: q(".bz-card"), read: q(".bz-read"), col: q(".bz-read > .bz-msgs .bz-col"), comp: q(".bz-read > .mo-comp"), sheet: q(".bz-thread.sheet"), pane: q(".bz-pane"), v: vq() };
   });
 
 async function shot(name: string, o: { w: number; h?: number; dark?: boolean; state?: string; ch?: string; act?: (p: Page) => Promise<void> }) {
@@ -72,6 +74,8 @@ for (const dark of [false, true]) {
   await shot(`nachrichten-${t}`, { w: 1440, dark, ch: "termine" });
   await shot(`nachrichten-hover-${t}`, { w: 1440, dark, ch: "termine", act: async (p) => p.locator(".bz-msg").nth(1).locator(".bz-bubble").hover() });
   await shot(`beitrag-${t}`, { w: 1440, h: 1400, dark });
+  await shot(`menue-nurlesen-${t}`, { w: 1440, dark, state: "pending", act: async (p) => (await p.locator(`.bz-row[data-row="${"0".repeat(61)}066"]`).hover(), await p.locator(`.bz-row[data-row="${"0".repeat(61)}066"] .bz-rmore`).click()) });
+  await shot(`zeile-hover-${t}`, { w: 1440, dark, act: async (p) => p.locator('.bz-row[data-row="ch-agenten"]').hover() });
   await shot(`gruppen-ziehen-${t}`, { w: 1440, dark, act: dragHold });
   await shot(`menue-zeile-${t}`, { w: 1440, dark, act: async (p) => p.locator('.bz-row[data-row="ch-design"]').click({ button: "right" }) });
   await shot(`menue-karte-${t}`, { w: 1440, dark, act: async (p) => p.locator('[data-card="group:w-kunden"] .bz-ch-h').click({ button: "right" }) });

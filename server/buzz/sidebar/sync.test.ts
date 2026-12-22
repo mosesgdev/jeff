@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import { finalizeEvent, generateSecretKey, getPublicKey, type Event } from "nostr-tools/pure";
 import * as nip44 from "nostr-tools/nip44";
 import { BuzzSidebar } from "./sync.ts";
+import { mergeLegacyWorkspaces } from "./legacy-solo.ts";
 
 const HEX = (n: number) => n.toString(16).padStart(64, "0");
 
@@ -103,16 +104,122 @@ test("a fresh account (no records at all) can create its first group", async () 
   assert.deepEqual(s.state.prefs?.sections.map((x) => x.name), ["Kunden"]);
 });
 
-test("an old Solo record exists: the migration is left to Buzz Desktop, Jeff only reads", async () => {
+// The old Solo record as Buzz Desktop writes it (channel-templates: NIP-44 to self, d = coordinate, t = me-kit tag).
+const COMMUNITY = "https://relay.example.test";
+const U1 = "0b8f2d4e-1c2a-4f6b-9d3e-5a7c9e1b3d51";
+const U2 = "0b8f2d4e-1c2a-4f6b-9d3e-5a7c9e1b3d52";
+function soloWrites(r: ReturnType<typeof fakeRelay>, value: unknown, { deleted = false, tags }: { deleted?: boolean; tags?: string[][] } = {}) {
+  const sk = generateSecretKeyFor(r);
+  const key = nip44.v2.utils.getConversationKey(sk, r.pk);
+  const plain = JSON.stringify({ version: 1, community: COMMUNITY, deleted, value });
+  r.events.push(finalizeEvent({ kind: 30078, created_at: T0, tags: tags ?? [["d", SOLO], ["t", "buzz-me-kit-v1"]], content: nip44.v2.encrypt(plain, key) }, sk));
+}
+const soloGroups = (groups: { id: string; name: string; defaultTemplateId?: string }[], assignments: Record<string, string> = {}) => ({
+  type: "groups",
+  id: "me",
+  groups: groups.map((g) => ({ defaultTemplateId: "", ...g })),
+  assignments,
+});
+const TEAM = { version: 1, sections: [{ id: "s1", name: "Alt", order: 0 }], assignments: { c1: "s1" } };
+
+test("mergeLegacyWorkspaces: the same result as Buzz's (Solo first, team ids displaced on collision)", () => {
+  const team = { sections: [{ id: "s1", name: "Alt", order: 0 }, { id: "s2", name: "Team", order: 1 }], assignments: { c1: "s1", c2: "s2" } };
+  const solo = soloGroups([{ id: "s1", name: "Projekte", defaultTemplateId: "tpl-1" }, { id: "me-2", name: "Privat" }], { [U1]: "s1", [U2]: "me-2" }) as any;
+  assert.deepEqual(mergeLegacyWorkspaces(team, solo), {
+    sections: [
+      { id: "s1", name: "Projekte", order: 0 },
+      { id: "me-2", name: "Privat", order: 1 },
+      { id: "legacy-team:s1", name: "Alt", order: 2 },
+      { id: "s2", name: "Team", order: 3 },
+    ],
+    sectionOrder: ["group:s1", "group:me-2", "solo", "starred", "group:legacy-team:s1", "group:s2"],
+    assignments: { c1: "legacy-team:s1", c2: "s2", [U1]: "s1", [U2]: "me-2" },
+    legacyTemplates: { s1: "tpl-1" },
+  });
+  // no Solo record: the team groups as they are; an empty one: no sectionOrder
+  assert.equal(mergeLegacyWorkspaces(team, undefined), team);
+  assert.deepEqual(mergeLegacyWorkspaces(team, soloGroups([]) as any), { sections: team.sections, assignments: team.assignments, legacyTemplates: {} });
+  // the displaced id is taken too: Buzz gives up (read-only)
+  assert.throws(() => mergeLegacyWorkspaces({ sections: [{ id: "s1", name: "A", order: 0 }, { id: "legacy-team:s1", name: "B", order: 1 }], assignments: {} }, solo));
+});
+
+test("an old Solo record: merged like Buzz, writable, the first change builds on it and never touches it", async () => {
   const r = relay();
-  r.buzzWrites("channel-sections", { version: 1, sections: [{ id: "s1", name: "Alt", order: 0 }], assignments: {} }, T0);
-  r.buzzWrites(SOLO, { anything: true }, T0);
+  r.buzzWrites("channel-sections", TEAM, T0);
+  soloWrites(r, soloGroups([{ id: "me-1", name: "Projekte" }], { [U1]: "me-1" }));
   const s = new BuzzSidebar(generateSecretKeyFor(r), r.io, RELAY);
   const st = await s.load();
-  assert.equal(st.pending, true);
-  assert.equal(st.writable, false);
-  await assert.rejects(s.createSection({ id: "0b8f2d4e-1c2a-4f6b-9d3e-5a7c9e1b3d5f", name: "X" }), /noch nicht eingerichtet/);
-  assert.equal(r.published.length, 0);
+  assert.equal(st.pending, false);
+  assert.equal(st.writable, true);
+  assert.deepEqual(st.prefs?.sections.map((x) => x.name), ["Projekte", "Alt"]);
+  assert.equal(st.prefs?.assignments[U1], "me-1");
+  const soloBefore = r.events.find((e) => e.tags[0][1] === SOLO)!;
+  await s.move("c2", { createSection: { id: "0b8f2d4e-1c2a-4f6b-9d3e-5a7c9e1b3d5f", name: "Neu" } });
+  assert.equal(r.published.length, 1);
+  assert.deepEqual(r.published[0].tags, [["d", "channel-workspaces"], ["t", "channel-workspaces"]]);
+  const ws = BuzzSidebar.project({ "channel-workspaces": r.read("channel-workspaces") });
+  assert.deepEqual(ws.sections.map((x) => x.name), ["Projekte", "Alt", "Neu"]);
+  assert.equal(ws.assignments[U1], "me-1");
+  assert.equal(ws.assignments.c1, "s1");
+  // the Solo record is backed up and stays exactly as it was
+  assert.ok(r.backups[0].some((e) => e.id === soloBefore.id));
+  assert.equal(r.events.filter((e) => e.tags[0][1] === SOLO).length, 1);
+  assert.ok(!r.published.some((e) => e.tags.some((t) => t[1] === SOLO)));
+});
+
+test("an empty or deleted Solo record: the team groups alone, writable", async () => {
+  for (const opt of [{ value: soloGroups([]) }, { value: soloGroups([{ id: "me-1", name: "Weg" }]), deleted: true }]) {
+    const r = relay();
+    r.buzzWrites("channel-sections", TEAM, T0);
+    soloWrites(r, opt.value, { deleted: opt.deleted });
+    const st = await new BuzzSidebar(generateSecretKeyFor(r), r.io, RELAY).load();
+    assert.equal(st.writable, true);
+    assert.deepEqual(st.prefs?.sections.map((x) => x.name), ["Alt"]);
+  }
+});
+
+test("Solo and team share a group id: the team's is displaced as in Buzz; when that is taken too, read-only with a note", async () => {
+  const r = relay();
+  r.buzzWrites("channel-sections", TEAM, T0);
+  soloWrites(r, soloGroups([{ id: "s1", name: "Projekte" }]));
+  const st = await new BuzzSidebar(generateSecretKeyFor(r), r.io, RELAY).load();
+  assert.equal(st.writable, true);
+  assert.deepEqual(st.prefs?.sections.map((x) => [x.id, x.name]), [["s1", "Projekte"], ["legacy-team:s1", "Alt"]]);
+  assert.equal(st.prefs?.assignments.c1, "legacy-team:s1");
+
+  const r2 = relay();
+  r2.buzzWrites("channel-sections", { version: 1, sections: [{ id: "s1", name: "A", order: 0 }, { id: "legacy-team:s1", name: "B", order: 1 }], assignments: {} }, T0);
+  soloWrites(r2, soloGroups([{ id: "s1", name: "Projekte" }]));
+  const s2 = new BuzzSidebar(generateSecretKeyFor(r2), r2.io, RELAY);
+  const st2 = await s2.load();
+  assert.equal(st2.pending, true);
+  assert.equal(st2.writable, false);
+  assert.match(st2.note ?? "", /nicht zusammenführen/);
+  await assert.rejects(s2.createSection({ id: "0b8f2d4e-1c2a-4f6b-9d3e-5a7c9e1b3d5f", name: "X" }), /nicht zusammenführen/);
+  assert.equal(r2.published.length, 0);
+});
+
+test("an unreadable or unknown Solo record: read-only with a plain note, nothing written", async () => {
+  const cases: [string, (r: ReturnType<typeof fakeRelay>) => void][] = [
+    ["unknown shape", (r) => r.buzzWrites(SOLO, { anything: true }, T0)],
+    ["unknown field", (r) => soloWrites(r, { ...soloGroups([{ id: "me-1", name: "P" }]), extra: 1 })],
+    ["wrong tags", (r) => soloWrites(r, soloGroups([{ id: "me-1", name: "P" }]), { tags: [["d", SOLO]] })],
+    ["placement to a missing group", (r) => soloWrites(r, soloGroups([{ id: "me-1", name: "P" }], { [U1]: "me-9" }))],
+    ["not decryptable", (r) => r.events.push(finalizeEvent({ kind: 30078, created_at: T0, tags: [["d", SOLO], ["t", "buzz-me-kit-v1"]], content: "kaputt" }, generateSecretKeyFor(r)))],
+  ];
+  for (const [name, put] of cases) {
+    const r = relay();
+    r.buzzWrites("channel-sections", TEAM, T0);
+    put(r);
+    const s = new BuzzSidebar(generateSecretKeyFor(r), r.io, RELAY);
+    const st = await s.load();
+    assert.equal(st.writable, false, name);
+    assert.equal(st.pending, true, name);
+    assert.match(st.note ?? "", /nicht lesbar/, name);
+    assert.deepEqual(st.prefs?.sections.map((x) => x.name), ["Alt"], name);
+    await assert.rejects(s.mute("c1", true), /nicht lesbar/, name);
+    assert.equal(r.published.length, 0, name);
+  }
 });
 
 function relay() {
@@ -216,7 +323,8 @@ test("unknown shape or unreadable record: shown as an error, nothing is written"
   const s = new BuzzSidebar(generateSecretKeyFor(r), r.io);
   const st = await s.load();
   assert.equal(st.writable, false);
-  assert.match(st.error ?? "", /unbekannte Felder: futureField/);
+  assert.match(st.error ?? "", /nicht lesbar/);
+  assert.match(st.detail ?? "", /unbekannte Felder: futureField/);
   await assert.rejects(s.mute("c1", true));
   const r2 = relay();
   r2.buzzWrites("channel-workspaces", workspaces(), T0);

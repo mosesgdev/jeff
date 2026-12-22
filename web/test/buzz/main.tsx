@@ -3,7 +3,7 @@
 // people, channels or messages: the repo is public). The server is played by a fetch stub; sidebar writes are
 // applied by a small stand-in here and recorded in window.__posts, so a test can check exactly what Jeff
 // would send to Buzz. Nothing leaves the page. Query: ?dark=1, ?state=offline|error|empty|pending|nokey.
-import { useState } from "react";
+import { useState, type CSSProperties } from "react";
 import { createRoot } from "react-dom/client";
 import "../../src/ui/tokens.css";
 import "../../src/ui/components.css";
@@ -41,8 +41,11 @@ const people: Record<string, { name: string; bot: boolean; picture?: string; sta
 };
 const NAMES = ["allgemein", "ankündigungen", "agenten", "agent-meldungen", "design", "entwicklung", "fehler", "feedback", "kunden-nord", "kunden-süd", "marketing", "planung", "produkt", "projekt-falke", "recht", "support", "team-intern", "termine", "vertrieb", "wissen", "zahlen", "release-notes"];
 const unread: Record<string, number> = { "agent-meldungen": 5, agenten: 9, "kunden-nord": 3, design: 1, marketing: 38 };
+// ?waits=1: more unread than a card shows, some of it waiting on Alex (mentions), for "N weitere ungelesen"
+const WAITS = new URLSearchParams(location.search).has("waits") ? ["entwicklung", "fehler", "feedback", "planung", "produkt", "recht", "support", "vertrieb", "wissen"] : [];
+for (const n of WAITS) unread[n] = 1;
 const chans = [
-  ...NAMES.map((n, i) => ({ id: `ch-${n}`, name: n, dm: false, priv: false, member: true, lastAt: NOW - i * 5000, area: null, unread: unread[n] ?? 0 })),
+  ...NAMES.map((n, i) => ({ id: `ch-${n}`, name: n, dm: false, priv: false, member: true, lastAt: NOW - i * 5000, area: null, unread: unread[n] ?? 0, needs: ["recht", "support", "wissen"].includes(n) && WAITS.includes(n) })),
   { id: hex(101), name: "Mara", dm: true, priv: true, member: true, lastAt: NOW - 600, area: null, unread: 2 },
   { id: hex(102), name: "Tomás", dm: true, priv: true, member: true, lastAt: NOW - 90000, area: null, unread: 0 },
   { id: hex(103), name: "Kira", dm: true, priv: true, member: true, lastAt: NOW - 400000, area: null, unread: 0 },
@@ -125,7 +128,7 @@ let sidebar: any = {
   loaded: true,
   cardOrder: ["pages", "solo", "starred", "group:w-kunden", "group:w-intern", "channels", "dms"],
 };
-if (STATE === "error") sidebar = { ...sidebar, prefs: null, writable: false, error: "Die Ordnung aus Buzz ist nicht lesbar (Eintrag channel-workspaces hat ein unbekanntes Format). Jeff ändert daran nichts.", cardOrder: [] };
+if (STATE === "error") sidebar = { ...sidebar, prefs: null, writable: false, error: "Die Ordnung aus Buzz ist nicht lesbar. Jeff zeigt die Kanäle ohne Gruppen und ändert an der Ordnung nichts.", cardOrder: [] };
 if (STATE === "pending") sidebar = { ...sidebar, writable: false, pending: true };
 const posts: any[] = (W.__posts = []);
 function apply(op: any) {
@@ -232,7 +235,7 @@ function Page() {
   const dark = Q.get("dark") === "1";
   const [view, setView] = useState<any>("buzz");
   return (
-    <div className={"rd rd-root" + (dark ? " dark" : "")} style={{ height: "100vh" }}>
+    <div className={"rd rd-root" + (dark ? " dark" : "")} style={{ "--ground": dark ? "#141414" : "#f1f2f4" } as CSSProperties}>
       <Rail
         ws={{ user: { name: "Alex" }, agent: { name: "Jeff" }, areas: [] }}
         view={view}
@@ -261,6 +264,7 @@ function Page() {
     </div>
   );
 }
-if (Q.get("dark") === "1") document.documentElement.style.colorScheme = "dark";
+// As the app does it (ui/index.tsx): dark is a class and a ground colour on the body, popovers read it.
+if (Q.get("dark") === "1") (document.documentElement.style.colorScheme = "dark", document.body.classList.add("rd-dark"), (document.body.style.background = "#141414"));
 document.body.classList.add("rd-on");
 createRoot(document.getElementById("root")!).render(<Page />);

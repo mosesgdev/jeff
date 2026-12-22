@@ -89,7 +89,7 @@ test('c) Browser-Bereich offen: ⌘J öffnet Jeff, Eingabe bedienbar', { platfor
   const page = await localPage();
   try {
     await app.open();
-    await electron.activeWindow().evaluate(prefs, [s.id, page.url, 'left']);
+    await electron.activeWindow().evaluate(prefs, [s.id, page.url, 'top']);
     await app.restart();
     const w = electron.activeWindow();
     await w.evaluate(openSession, s.id);
@@ -119,7 +119,7 @@ test('d) Chat-Spalte neben offenem Browser-Bereich: nichts abgeschnitten', { pla
   const page = await localPage();
   try {
     await app.open();
-    await electron.activeWindow().evaluate(prefs, [s.id, page.url, 'left']);
+    await electron.activeWindow().evaluate(prefs, [s.id, page.url, 'top']);
     await app.restart();
     const w = electron.activeWindow();
     await w.evaluate(openSession, s.id);

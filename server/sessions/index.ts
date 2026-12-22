@@ -31,7 +31,7 @@ import type { OriginInfo, OriginTurn } from "../../web/src/lib/voiceOrigin.ts";
 import { openerFor } from "../hermes/openers.ts";
 import { isSlash } from "../../web/src/lib/slash.ts";
 import { stripNote } from "../hermes/note.ts";
-import { setAnswerSource, UPLOADS } from "../hermes/media.ts";
+import { keepWidgets, setAnswerSource, UPLOADS } from "../hermes/media.ts";
 import { splitFileRefs } from "../../web/src/lib/fileref.ts";
 import { isPlaceholder, modelTitle, rankOf, titleSourceOf } from "./titles.ts";
 import { sideTitle } from "../../web/src/lib/btw.ts";
@@ -149,6 +149,8 @@ function update(harness: string, native: string, patch: Partial<SessionRecord> &
   file.update((v) => Object.assign(v.sessions[id], rest, { updatedAt: now }));
   publish({ t: "session.changed", session: file.value.sessions[id] });
   void lastAnswer; // never posted anywhere: sessions are private (see top of file)
+  // A widget the answer names gets its lasting copy now, while Hermes' scratch file is fresh (hermes/media.ts).
+  if (lastAnswer && s.harness === "hermes" && lastAnswer.includes("::preview")) void keepWidgets(id, lastAnswer);
   // A child (a T3 run an orchestrator started) reports a new answer, question or failure to its parent.
   if (file.value.sessions[id].parent && rest.stateAt) reportToParent(id);
   // Moved to another account after a rate limit (agent/fallback.ts): the parent hears that, once, in short.

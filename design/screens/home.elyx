@@ -2,8 +2,9 @@ import "web/src/elyx/Screens.tsx" as screens
 
 // Jeff's main view (⌘J): one card per Bereich (waiting first), the context column beside it.
 // Live code components (web/src/elyx/Screens.tsx), the app's real CSS, anonymized mini1 data. The inspector switches
-// the states the app keeps per device: railCollapsed (64px rail), listWidth, groupsOpen, moreOpen.
-// Variants: the same screen with the rail folded, light and dark.
+// the states the app keeps per device: nav (navbar on top, the default), railCollapsed, listWidth, groupsOpen, moreOpen.
+// Main frames show the navbar on top (Alex, 22 Dec); variants: the collapsed rail (64px) instead, light and dark.
+// Never the open rail (200px).
 file {}
 
 @variants(homeRailFolded)
@@ -12,14 +13,14 @@ export home = frame : screens.HomeScreen {
   top: 0px,
   width: 1512px,
   height: 900px,
-  props: {railCollapsed: .false},
-  doc: "Jeff (Übersicht), light. 1512 x 900 (MacBook window)."
+  props: {nav: "top"},
+  doc: "Jeff (Übersicht), light, navbar on top. 1512 x 900 (MacBook window)."
 }
 
 export homeRailFolded = frame : home {
   left: 0px,
   top: 1000px,
-  props: {railCollapsed: .true},
+  props: {nav: "left", railCollapsed: .true},
   doc: "Jeff (Übersicht), light, rail folded (64px)."
 }
 
@@ -30,14 +31,14 @@ export homeDark = frame : screens.HomeScreen {
   top: 0px,
   width: 1512px,
   height: 900px,
-  props: {dark: .true, railCollapsed: .false},
-  doc: "Jeff (Übersicht), dark."
+  props: {dark: .true, nav: "top"},
+  doc: "Jeff (Übersicht), dark, navbar on top."
 }
 
 @with-context(appearance=dark)
 export homeDarkRailFolded = frame : homeDark {
   left: 1612px,
   top: 1000px,
-  props: {dark: .true, railCollapsed: .true},
+  props: {dark: .true, nav: "left", railCollapsed: .true},
   doc: "Jeff (Übersicht), dark, rail folded (64px)."
 }

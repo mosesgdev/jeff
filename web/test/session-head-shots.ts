@@ -1,5 +1,5 @@
 // Session header (Variante A "Ganze Breite") screenshots, headless Chrome: a running and a finished session, with and
-// without the terminal pane, the "···" menu open, light and dark, 1440x860, collapsed rail. Measures the 16px edges and
+// without the terminal pane, the "···" menu open, light and dark, 1440x860, navbar on top. Measures the 16px edges and
 // checks that "arbeitet" never shows while Erledigt is offered. Read-only: non-GET requests answer locally.
 // Run: JEFF_URL=http://127.0.0.1:5187 OUT=dir node web/test/session-head-shots.ts
 import { chromium, type Page } from "playwright-core";
@@ -56,7 +56,7 @@ const measure = (page: Page) =>
 const browser = await chromium.launch({ headless: true, channel: "chrome" });
 for (const theme of ["light", "dark"] as const) {
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 860 }, colorScheme: theme, deviceScaleFactor: 2 });
-  await ctx.addInitScript(() => { try { localStorage.setItem("jeff.rail", "c"); localStorage.setItem("jeff.nav", "left"); } catch {} });
+  await ctx.addInitScript(() => { try { localStorage.setItem("jeff.rail", "c"); localStorage.setItem("jeff.nav", "top"); } catch {} });
   const page = await ctx.newPage();
   await page.route("**/api/**", (r) => {
     if (r.request().method() === "GET") return r.continue();
@@ -133,7 +133,7 @@ for (const theme of ["light", "dark"] as const) {
 // Narrow column: the session beside an open browser pane, 1512x900 (Zusatzauftrag "Schmal (neben Pane)").
 for (const theme of ["light", "dark"] as const) {
   const ctx = await browser.newContext({ viewport: { width: 1512, height: 900 }, colorScheme: theme, deviceScaleFactor: 2 });
-  await ctx.addInitScript(() => { try { localStorage.setItem("jeff.rail", "c"); localStorage.setItem("jeff.nav", "left"); } catch {} });
+  await ctx.addInitScript(() => { try { localStorage.setItem("jeff.rail", "c"); localStorage.setItem("jeff.nav", "top"); } catch {} });
   const page = await ctx.newPage();
   await page.route("**/api/**", (r) => {
     if (r.request().method() === "GET") return r.continue();
