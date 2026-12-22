@@ -212,7 +212,7 @@ export class BuzzSidebar {
     } catch {
       return undefined;
     }
-    const team = projectSidebarPreferences(sections);
+    const team = projectSidebarPreferences(sections, undefined);
     return { sections: team.sections, assignments: team.assignments };
   }
 
