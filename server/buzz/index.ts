@@ -20,6 +20,7 @@ import { BuzzStore, type Msg } from "./store.ts";
 import { forwardBody, forwardTag, type ForwardSnapshot } from "./forward.ts";
 import { PIN_LIST_KIND, pinCommand, refusedPin, relayInfo } from "./pins.ts";
 import { ABOUT_RULE, NAME_RULE, aboutOk, channelName, channelState, confirmed, createTemplate, detailsTemplate, dmIdFrom, dmTemplate, lifecycleRefusal, lifecycleTemplate, type ChannelState } from "./channels.ts";
+import { matchTerms, parseQuery } from "./fuzzy.ts";
 import { isViewerHandle, normalizeFromHandle, normalizeInChannel, parseAuthorKindFilter, parseSearchOperators, prefixSearchable, searchTextSyntax } from "./searchOps.ts";
 import { FOLLOW_PLAINTEXT_BYTES, FOLLOW_TAG, activityFor, followCoordinate, followKey, followPlaintext, following, mergeFollowSlots, parseFollowPayload, type FollowPayload } from "./activity.ts";
 import { SAVED_KIND, SavedList, isLabelId, randomD, readSaved, savedDeletion, savedEvent, savedPreview } from "./saved.ts";
@@ -218,6 +219,10 @@ export class BuzzCommunity {
     // Everything new from here on, in every channel we can see.
     this.followed = new Set(ids);
     this.relay.follow([{ kinds: [...MESSAGE_KINDS, ...SIDE_KINDS, TYPING_KIND], "#h": ids, since: now() - 5 }, { kinds: [39000, 39001, 39002], since: now() - 5 }, { kinds: [30030], "#d": ["buzz:custom-emoji"], since: now() - 5 }, ...(this.relaySelf ? [{ kinds: [PIN_LIST_KIND], authors: [this.relaySelf], "#h": ids, since: now() - 5 }] : []), ...(this.user ? [{ kinds: [SAVED_KIND], authors: [this.user], since: now() - 5 }, { kinds: [5], authors: [this.user], "#k": [String(SAVED_KIND)], since: now() - 5 }, { kinds: [30078], authors: [this.user], "#t": ["read-state", FOLLOW_TAG], since: now() - 5 }, { kinds: [30078], authors: [this.user], "#d": [...SIDEBAR_COORDS, ...(this.sidebar?.soloCoordinate ? [this.sidebar.soloCoordinate] : [])], since: now() - 5 }] : [])], (ev) => this.live(ev));
+    // Statuses and presence live (Buzz user-status.ts, presence.ts), apart: a relay that refuses either changes
+    // nothing else. Presence is ephemeral (kind 20001) for at most 256 people, as Buzz asks for it; Jeff only reads.
+    const watched = [...s.people.keys()].filter((pk) => pk !== this.user).slice(0, 256);
+    this.relay.follow([{ kinds: [30315], "#d": ["general"], since: now() - 5 }, ...(watched.length ? [{ kinds: [20001], authors: watched }] : [])], (ev) => this.live(ev), { optional: true });
     // Belt and braces: re-ask for the last minutes every minute; known ids are skipped.
     this.catchUpTimer ??= setInterval(() => this.catchUp().catch(() => {}), 60_000);
     this.catchUpTimer.unref?.();
@@ -242,10 +247,17 @@ export class BuzzCommunity {
     st.forEach((ev) => this.store.status(ev));
   }
 
+  private peopleTimer?: ReturnType<typeof setTimeout>;
   private live(ev: Event) {
     const s = this.store;
     if (ev.kind === SAVED_KIND || (ev.kind === 5 && ev.tags.some((t) => t[0] === "k" && t[1] === String(SAVED_KIND)))) return void this.takeSaved([ev]);
-    if (ev.kind === 30315) return void s.status(ev);
+    if (ev.kind === 30315 || ev.kind === 20001) {
+      if (!(ev.kind === 30315 ? s.status(ev) : s.presenceOf(ev))) return;
+      // Names, statuses and presence in the open views follow, once per burst.
+      clearTimeout(this.peopleTimer);
+      this.peopleTimer = setTimeout(() => publish({ t: "buzz.people", community: this.info.id }), 1000);
+      return;
+    }
     if (ev.kind === TYPING_KIND) {
       const at = typingScope(ev, now());
       if (!at || ev.pubkey === this.user || !s.channels.has(at.channel) || (this.spoke.get(ev.pubkey) ?? 0) > Date.now() - 2000) return;
@@ -516,7 +528,22 @@ export class BuzzCommunity {
       }
       await this.loadPeople();
     }
-    return { messages: [...found.values()].sort((a, b) => b.at - a.at).slice(0, 60) };
+    const exact = [...found.values()].sort((a, b) => b.at - a.at).slice(0, 60);
+    // Buzz's device index (search/device-index.ts, fuzzy/corpus.ts): messages Jeff already holds, found also by
+    // letters in order ("dplyrlbk" finds "deploy rollback"), named by who wrote them and where; the best 20 the
+    // word search missed follow its hits.
+    const fq = !syntax.fullText && p.text ? parseQuery(p.text) : [];
+    if (!fq.length) return { messages: exact };
+    const fuzzy: [number, Msg][] = [];
+    for (const m of s.all()) {
+      if (found.has(m.id) || m.deleted || !mine(m.ch) || (ch && m.ch !== ch) || (author && m.pubkey !== author) || (kind && (kind === "agents") !== isBot(m.pubkey)) || (p.since !== null && m.at < p.since) || (p.until !== null && m.at > p.until)) continue;
+      const c = s.channels.get(m.ch);
+      const hay = `${s.people.get(m.pubkey)?.name ?? ""} ${c ? (c.dm ? c.name : "#" + c.name) : ""} ${m.text.replace(/\s+/g, " ").trim()}`;
+      const score = matchTerms(fq, hay, hay.toLowerCase());
+      if (score !== undefined) fuzzy.push([score, m]);
+    }
+    fuzzy.sort((a, b) => b[0] - a[0] || b[1].at - a[1].at);
+    return { messages: [...exact, ...fuzzy.slice(0, 20).map(([, m]) => m)] };
   }
 
   /** A channel that appeared after the load (a new DM, say): its recent messages, then a live subscription
@@ -1069,6 +1096,27 @@ export class BuzzCommunity {
 
   /** The channel's saved Canvas, read only: the newest kind 40100 carrying the channel's h tag, as Buzz's
    *  canvas-panel.tsx reads it. Null when there is none or it is empty. */
+  /** Alex's status as Buzz sets it (relay/user-status.ts save): his current one is read first, the new one is dated
+   *  after it; one short line (100 characters), an emoji, an optional expiration in the future. Empty text and
+   *  emoji clears it. */
+  async setStatus(text: string, emoji: string, expiresAt: number | null) {
+    const relay = this.asUser();
+    text = text.trim();
+    emoji = emoji.trim();
+    if (text.length > 100 || emoji.length > 100 || /[\r\n]/.test(text + emoji)) throw new HttpError(400, "Der Status ist eine kurze Zeile (höchstens 100 Zeichen).");
+    const exp = text || emoji ? expiresAt : null;
+    if (exp !== null && (!Number.isSafeInteger(exp) || exp <= now())) throw new HttpError(400, "Wähle einen Ablauf in der Zukunft.");
+    const [cur] = await relay.query([{ kinds: [30315], "#d": ["general"], authors: [this.user!], limit: 1 }], 6000);
+    if (cur) this.store.status(cur);
+    const at = Math.max(now(), (cur?.created_at ?? 0) + 1);
+    if (at > now() + 300) throw new HttpError(409, "Dein aktueller Status ist zu weit in der Zukunft datiert. Prüfe die Uhren deiner Geräte.");
+    const url = emoji && this.store.statuses.get(this.user!)?.emoji === emoji ? this.store.statuses.get(this.user!)?.emojiUrl : undefined;
+    const ev = await relay.publish({ kind: 30315, created_at: at, content: text, tags: [["d", "general"], ...(emoji ? [url ? ["emoji", emoji, url] : ["emoji", emoji]] : []), ...(exp !== null ? [["expiration", String(exp)]] : [])] });
+    this.store.status(ev);
+    publish({ t: "buzz.people", community: this.info.id });
+    return { ok: true };
+  }
+
   /** The channel's Canvas: its selected version (none: id null, empty content) and whether Alex may edit it. */
   async canvas(channel: string): Promise<{ id: string | null; content: string; at: number; by: string; canWrite: boolean }> {
     if (!this.store.channels.has(channel)) throw new HttpError(404, "Kanal unbekannt");

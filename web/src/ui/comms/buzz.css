@@ -394,6 +394,28 @@
 }
 /* Header controls are round like everything else in Buzz (rows 16, composer 25, sheet 33): a square-cornered
    button inside a round card reads as a foreign part */
+.rd .bz-tchan {
+  position: relative;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+  border-radius: 4px;
+  transition-property: color;
+  transition-duration: 120ms;
+}
+.rd .bz-tchan::after {
+  content: "";
+  position: absolute;
+  inset: -10px -4px;
+}
+.rd .bz-tchan:hover {
+  color: var(--ink);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
 .rd .bz-rh :is(.rd-btn, .rd-ib) {
   border-radius: 999px;
 }
@@ -590,6 +612,188 @@
   letter-spacing: 0.0133em;
   font-weight: 500;
   color: var(--ink);
+}
+/* Names and faces open the profile preview (BuzzProfile.tsx): plain buttons that look like the name and face. */
+.rd .bz-peekt {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+  border-radius: 4px;
+}
+.rd .bz-peekt.bz-name {
+  font-size: 12px;
+  font-weight: 500;
+}
+.rd .bz-peekt.bz-name:hover {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.rd .bz-face .bz-peekt {
+  display: flex;
+  border-radius: 50%;
+}
+/* Presence (Buzz statusBadge): a dot at the lower right, ringed in the page colour; away is hollow. */
+.rd .bz-presw {
+  position: relative;
+  flex: none;
+  display: inline-flex;
+}
+.rd .bz-pres {
+  position: absolute;
+  right: -1px;
+  bottom: -1px;
+  box-sizing: border-box;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  box-shadow: 0 0 0 2px var(--ground);
+}
+.rd .bz-pres.big {
+  width: 14px;
+  height: 14px;
+  right: 0;
+  bottom: 0;
+}
+.rd .bz-pres.online {
+  background: var(--green);
+}
+.rd .bz-pres.away {
+  border: 2px solid var(--ink3);
+  background: var(--ground);
+}
+.rd .bz-peek {
+  position: fixed;
+  z-index: 60;
+  width: 280px;
+  padding: 14px;
+  border-radius: 16px;
+  font-size: 13px;
+  line-height: 1.45;
+}
+.rd .bz-peek-h {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.rd .bz-peek-id {
+  min-width: 0;
+}
+.rd .bz-peek-id p {
+  margin: 0;
+}
+.rd .bz-peek-n {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--ink);
+}
+.rd .bz-peek-p,
+.rd .bz-peek-t {
+  font-size: 12px;
+  color: var(--ink2);
+}
+.rd .bz-peek-p.online::before,
+.rd .bz-peek-p.away::before {
+  content: "";
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-right: 6px;
+  border-radius: 50%;
+  vertical-align: 1px;
+  background: var(--green);
+}
+.rd .bz-peek-p.away::before {
+  box-sizing: border-box;
+  border: 1.5px solid var(--ink3);
+  background: none;
+}
+.rd .bz-peek-st {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 12px 0 0;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: var(--field);
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.rd .bz-peek-se {
+  flex: none;
+  font-size: 16px;
+  line-height: 1;
+}
+.rd .bz-peek-se img {
+  width: 18px;
+  height: 18px;
+}
+.rd .bz-peek-a {
+  display: -webkit-box;
+  margin: 10px 0 0;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
+  color: var(--ink2);
+  text-wrap: pretty;
+  overflow-wrap: anywhere;
+}
+.rd .bz-peek-f {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 12px;
+}
+.rd .bz-msg.bz-ttl {
+  padding-top: 2px;
+  padding-bottom: 2px;
+}
+/* A thread's title as one line (Buzz ThreadTitleRow): face, name, title (ellipsis), replies, time; the line opens it. */
+.rd .bz-ttl-b {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 32px;
+  padding: 4px 10px;
+  border: 0;
+  border-radius: 12px;
+  background: none;
+  font: inherit;
+  font-size: 13px;
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+  transition-property: background-color;
+  transition-duration: 120ms;
+}
+.rd .bz-ttl-b:hover,
+.rd .bz-msg.bz-ttl.sel .bz-ttl-b {
+  background: var(--hover);
+}
+.rd .bz-ttl-n {
+  flex: none;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--ink2);
+}
+.rd .bz-ttl-t {
+  flex: 1;
+  min-width: 0;
+  font-weight: 500;
+}
+.rd .bz-ttl-r {
+  flex: none;
+  font-size: 12px;
+  color: var(--blue);
+}
+.rd .bz-ttl-time {
+  flex: none;
+  font-size: 12px;
+  color: var(--ink3);
 }
 .rd .bz-time {
   font-size: 12px;
@@ -1213,6 +1417,23 @@
 .rd .bz-msg:not(.first) .bz-acts {
   top: 0;
 }
+.rd .bz-acts-t {
+  display: none;
+  padding: 0 6px 0 8px;
+  font-size: 12px;
+  color: var(--ink3);
+  font-variant-numeric: tabular-nums;
+}
+.rd .bz-acts:has(:focus-visible) .bz-acts-t,
+.rd .bz-msg:focus-visible .bz-acts-t {
+  display: inline;
+}
+/* A message selected by keyboard (↑ in the empty field, then ↑/↓): the app's focus ring, rounded, a faint tint, and
+   its action bar shown. */
+.rd .bz-msg:focus-visible {
+  border-radius: 14px;
+  background: var(--hover);
+}
 .rd .bz-acts .rd-ib {
   width: 32px;
   height: 32px;
@@ -1220,6 +1441,7 @@
 }
 .rd .bz-msg:hover .bz-acts,
 .rd .bz-msg.menu .bz-acts,
+.rd .bz-msg:focus-visible .bz-acts,
 .rd .bz-acts:focus-within {
   opacity: 1;
   visibility: visible;
@@ -1658,6 +1880,62 @@
 .rd .bz-dlg-note:focus-visible {
   outline: 2px solid color-mix(in srgb, var(--blue) 55%, transparent);
   outline-offset: 0;
+}
+/* Alex's status (BuzzProfile StatusDialog): emoji and line side by side, suggestions, how long it stays. */
+.rd .bz-stf {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.rd .bz-stf-row {
+  display: flex;
+  gap: 8px;
+}
+.rd .bz-dlg-q.bz-stf-e {
+  flex: none;
+  width: 52px;
+  text-align: center;
+  font-size: 18px;
+}
+.rd .bz-stf-sug {
+  display: flex;
+  flex-direction: column;
+}
+.rd .bz-stf-s {
+  min-height: 34px;
+  padding: 6px 10px;
+  border: 0;
+  border-radius: 10px;
+  background: none;
+  font: inherit;
+  font-size: 13px;
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+  transition-property: background-color;
+  transition-duration: 120ms;
+}
+.rd .bz-stf-s:hover {
+  background: var(--hover);
+}
+.rd .bz-stf-u {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 13px;
+  color: var(--ink2);
+}
+.rd .bz-stf-u select {
+  padding: 6px 10px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--field);
+  font: inherit;
+  color: var(--ink);
+}
+.rd .bz-stf-clear {
+  margin-right: auto;
 }
 .rd .bz-dlg-opts {
   list-style: none;

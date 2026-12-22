@@ -31,10 +31,10 @@ const hex = (n: number) => n.toString(16).padStart(64, "0");
 const PIC = (bg: string, fg: string) =>
   "data:image/svg+xml," +
   encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" fill="${bg}"/><circle cx="32" cy="25" r="11" fill="${fg}"/><path d="M12 60c2-13 10-20 20-20s18 7 20 20z" fill="${fg}"/></svg>`);
-const people: Record<string, { name: string; bot: boolean; picture?: string; status?: { emoji: string; text: string } }> = {
+const people: Record<string, { name: string; bot: boolean; picture?: string; status?: { emoji: string; text: string }; tz?: string; about?: string; presence?: "online" | "away" }> = {
   [ME]: { name: "Alex", bot: false, picture: PIC("#c7d2fe", "#4338ca") },
-  [hex(1)]: { name: "Mara", bot: false, picture: PIC("#fde68a", "#b45309") },
-  [hex(2)]: { name: "Tomás", bot: false, picture: PIC("#bbf7d0", "#15803d"), status: { emoji: "☕", text: "Kurz Pause" } },
+  [hex(1)]: { name: "Mara", bot: false, picture: PIC("#fde68a", "#b45309"), presence: "online", tz: "America/New_York", about: "Vertrieb Nord, meist unterwegs. Termine bitte über den Kalender." },
+  [hex(2)]: { name: "Tomás", bot: false, picture: PIC("#bbf7d0", "#15803d"), status: { emoji: "☕", text: "Kurz Pause" }, presence: "away" },
   [hex(3)]: { name: "Kira", bot: true, picture: PIC("#e9d5ff", "#7e22ce") },
   [hex(4)]: { name: "Jonas", bot: false, picture: PIC("#fecaca", "#b91c1c") },
   [hex(5)]: { name: "Rhea", bot: false, picture: PIC("#bae6fd", "#0369a1") },
@@ -129,6 +129,12 @@ if (STATE === "kinds") {
 }
 // Composer block: a message that names someone without notifying them (Buzz "@.", ["mention", pk]).
 if (STATE === "kinds") history.push(Object.assign(msg(hex(2), CH, NOW - 30 * 60, "Danke! @Rhea zur Info."), { refs: [hex(5)] }));
+// Thread titles (Buzz ["thread-title", "1"]): one line each in the channel, the work in the thread.
+if (STATE === "kinds" || STATE === "titles")
+  history.push(
+    Object.assign(msg(hex(3), CH, NOW - 20 * 60, "Release 2.4 vorbereiten", { replies: 3, repliers: [hex(3), hex(1)], threadUnread: true }), { title: "original" }),
+    Object.assign(msg(hex(3), CH, NOW - 19 * 60, "**Export:** große Listen prüfen", { replies: 1, repliers: [hex(3)] }), { title: "original" }),
+  );
 // ?state=media: five pictures in one message (masonry, "+N"), a voice note and an archive (file cards).
 if (STATE === "media") {
   const dims = ["1600x1200", "1200x1600", "1920x1080", "1200x1200", "1600x900"];
@@ -274,6 +280,19 @@ W.fetch = async (input: RequestInfo, init?: RequestInit) => {
   if (p === "/api/buzz/status") return answer(status);
   if (p === "/api/buzz/channels") return answer(STATE === "empty" ? [] : [{ community: "demo", label: "Demo", channels: chans }]);
   if (p === "/api/buzz/demo/people") return answer(people);
+  // Alex's status: the stand-in keeps it and says "buzz.people", as the server does.
+  if (p === "/api/buzz/demo/status") {
+    const { status: _, ...rest } = people[ME];
+    people[ME] = body.text || body.emoji ? { ...rest, status: { emoji: body.emoji, text: body.text } } : rest;
+    setTimeout(() => W.__live?.({ t: "buzz.people", community: "demo" }), 10);
+    return answer({ ok: true });
+  }
+  // A status changed on another device: the server says "buzz.people" and the views read the people again.
+  if (p === "/api/buzz/demo/__status") {
+    people[hex(2)] = { ...people[hex(2)], status: { emoji: "🏖️", text: "Urlaub bis Montag" } };
+    setTimeout(() => W.__live?.({ t: "buzz.people", community: "demo" }), 10);
+    return answer({ ok: true });
+  }
   if (p === "/api/buzz/demo/emoji") return answer({ emoji: [{ code: "party_bee", url: EMO }, { code: "jeff_ok", url: MEDIA(7301, "png") }] });
   if (p === "/api/buzz/activity") return answer({ items: activity });
   if (p === "/api/buzz/saved") return answer({ items: savedItems });

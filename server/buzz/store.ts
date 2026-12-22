@@ -23,6 +23,12 @@ export type Msg = {
   diff?: DiffMeta;
   /** a thread reply also shown in the channel (Buzz "Also send to channel", tag broadcast=1) */ broadcast?: true;
   /** NIP-30 custom emoji the message names: :code: → picture */ emoji?: Record<string, string>;
+  /** The signer marked this top-level message as only its thread's title (Buzz thread-title.ts); "edit": an edit did */ title?: "original" | "edit";
+};
+/** Buzz threadTitleClaim / the edit's decision: one well-formed ["thread-title", "1" | "0"] tag, else none. */
+const titleTag = (ev: Pick<Event, "tags">) => {
+  const ts = ev.tags.filter((t) => t[0] === "thread-title");
+  return ts.length === 1 && ts[0].length === 2 && (ts[0][1] === "1" || ts[0][1] === "0") ? ts[0][1] : undefined;
 };
 /** An agent envelope's text: the JSON body's "content" when it has one (Buzz fold.ts), else the raw content. */
 export function envelopeText(content: string): string {
@@ -40,7 +46,15 @@ export function emojiTags(ev: Pick<Event, "tags">): Record<string, string> {
   return out;
 }
 export type Status = { emoji: string; emojiUrl?: string; text: string; expiresAt?: number; at: number };
-export type Person = { name: string; picture?: string; bot: boolean; status?: Status };
+export type Person = { name: string; picture?: string; bot: boolean; status?: Status; tz?: string; about?: string; presence?: "online" | "away" };
+const validZone = (z: string) => {
+  try {
+    new Intl.DateTimeFormat("en-US", { timeZone: z });
+    return true;
+  } catch {
+    return false;
+  }
+};
 export type ThreadSummary = { root: Msg; replies: number; lastAt: number; lastBy: string; people: string[] };
 
 const KEEP_PER_CHANNEL = 600;
@@ -179,27 +193,53 @@ export class BuzzStore {
 
   /** A person's status (kind 30315, d "general"), read as Buzz does (features/relay/user-status.ts): text in the
    *  content, emoji in the emoji tag (a :code: one with its picture URL), optional expiration. Newest wins. */
-  status(ev: Event) {
-    if (ev.kind !== 30315 || tag(ev, "d") !== "general") return;
+  status(ev: Event): boolean {
+    if (ev.kind !== 30315 || tag(ev, "d") !== "general") return false;
     const [, emoji = "", url = ""] = ev.tags.find((t) => t[0] === "emoji") ?? [];
     const text = ev.content.trim();
-    if (text.length > 100 || emoji.length > 100 || /[\r\n]/.test(text + emoji)) return;
+    if (text.length > 100 || emoji.length > 100 || /[\r\n]/.test(text + emoji)) return false;
     const exp = ev.tags.find((t) => t[0] === "expiration")?.[1];
     const expiresAt = exp === undefined ? undefined : Number(exp);
-    if (expiresAt !== undefined && (!Number.isSafeInteger(expiresAt) || expiresAt < 0)) return;
+    if (expiresAt !== undefined && (!Number.isSafeInteger(expiresAt) || expiresAt < 0)) return false;
     const old = this.statuses.get(ev.pubkey);
-    if (old && old.at >= ev.created_at) return;
+    if (old && old.at >= ev.created_at) return false;
     const e = emoji.trim();
     this.statuses.set(ev.pubkey, { emoji: e, text, at: ev.created_at, ...(/^:[a-z0-9_-]{1,64}:$/i.test(e) && /^https?:\/\/\S/i.test(url.trim()) ? { emojiUrl: url.trim() } : {}), ...(expiresAt === undefined ? {} : { expiresAt }) });
+    return true;
   }
   statuses = new Map<string, Status>();
+
+  /** Presence as Buzz reads it (presence.ts): a person's kind 20001, content "online" | "away" | "offline" (or JSON
+   *  with status), good for 75 s after it arrived. True when it changed what Jeff shows. */
+  presenceOf(ev: Event, at = Date.now()): boolean {
+    if (ev.kind !== 20001 || !this.people.has(ev.pubkey)) return false;
+    let st: unknown = ev.content;
+    if (ev.content.startsWith("{")) {
+      try {
+        st = JSON.parse(ev.content).status;
+      } catch {
+        st = undefined;
+      }
+    }
+    const status = st === "online" || st === "away" || st === "offline" ? st : undefined;
+    const before = this.presenceView(ev.pubkey, at);
+    if (status) this.presence.set(ev.pubkey, { status, until: at + 75_000 });
+    else this.presence.delete(ev.pubkey);
+    return this.presenceView(ev.pubkey, at) !== before;
+  }
+  presence = new Map<string, { status: "online" | "away" | "offline"; until: number }>();
+  presenceView(pk: string, at = Date.now()) {
+    const p = this.presence.get(pk);
+    return p && p.until > at && p.status !== "offline" ? p.status : undefined;
+  }
 
   /** The person with a status that is set and not expired. */
   personView(pk: string): Person | undefined {
     const p = this.people.get(pk);
     const st = this.statuses.get(pk);
     const live = st && (st.text || st.emoji) && (st.expiresAt === undefined || st.expiresAt > Date.now() / 1000);
-    return p && live ? { ...p, status: st } : p;
+    const presence = this.presenceView(pk);
+    return p && (live || presence) ? { ...p, ...(live ? { status: st } : {}), ...(presence ? { presence } : {}) } : p;
   }
 
   profile(ev: Event) {
@@ -208,7 +248,10 @@ export class BuzzStore {
       const name = String(j.display_name || j.name || ev.pubkey.slice(0, 8));
       // An agent: relay role "bot", a NIP-OA owner tag, or a profile that says so.
       const bot = this.bots.has(ev.pubkey) || ev.tags.some((t) => t[0] === "auth") || /\b(agent|bot|hermes|assistant)\b/i.test(`${j.about ?? ""} ${name}`);
-      this.people.set(ev.pubkey, { name, picture: j.picture || undefined, bot });
+      // Buzz ProfilePeek: the profile's own time zone (tz, kept only when it is one) and its short about.
+      const tz = typeof j.tz === "string" && j.tz.length <= 64 && validZone(j.tz) ? j.tz : undefined;
+      const about = typeof j.about === "string" && j.about.trim() ? j.about.trim().slice(0, 500) : undefined;
+      this.people.set(ev.pubkey, { name, picture: j.picture || undefined, bot, ...(tz ? { tz } : {}), ...(about ? { about } : {}) });
     } catch {
       /* a broken profile is ignored */
     }
@@ -227,6 +270,7 @@ export class BuzzStore {
     if (aud) m.audience = aud;
     if (ev.kind === 40008) m.diff = { file: tag(ev, "file"), repo: tag(ev, "repo"), commit: tag(ev, "commit"), description: tag(ev, "description"), ...(ev.tags.some((t) => t[0] === "truncated" && t[1] === "true") ? { truncated: true } : {}) };
     if (m.root && ev.tags.some((t) => t[0] === "broadcast" && t[1] === "1")) m.broadcast = true;
+    if (ev.kind === 9 && !m.root && titleTag(ev) === "1") m.title = "original";
     const emoji = emojiTags(ev);
     if (Object.keys(emoji).length) m.emoji = emoji;
     const files = imeta(ev);
@@ -330,6 +374,10 @@ export class BuzzStore {
       m.text = q && text.endsWith(q) ? text.slice(0, -q.length).replace(/\n\n$/, "") : text;
       const emoji = emojiTags(ev);
       if (Object.keys(emoji).length) m.emoji = emoji;
+      // An edit by the author decides the thread-title claim when it carries one (Buzz threadTitleSource).
+      const tt = !m.root && !m.kind ? titleTag(ev) : undefined;
+      if (tt === "1") m.title = "edit";
+      else if (tt === "0") delete m.title;
       m.edited = ev.created_at;
       return { changed: m, reactionTarget: null };
     }

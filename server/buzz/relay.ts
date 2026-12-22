@@ -8,7 +8,7 @@
 import { finalizeEvent, type Event, type EventTemplate } from "nostr-tools/pure";
 
 export type Filter = Record<string, unknown>;
-type Sub = { events: Event[]; done?: (e: Event[]) => void; live?: (e: Event) => void };
+type Sub = { events: Event[]; done?: (e: Event[]) => void; live?: (e: Event) => void; optional?: boolean };
 
 export class Relay {
   readonly url: string;
@@ -73,7 +73,8 @@ export class Relay {
           const s = this.subs.get(a);
           this.subs.delete(a);
           s?.done?.(s.events);
-          if (s?.live) {
+          if (s?.live && s.optional) console.warn(`[buzz] ${this.url}: optional subscription refused (${b ?? ""})`);
+          else if (s?.live) {
             console.warn(`[buzz] ${this.url}: live subscription closed (${b ?? ""}), reconnecting`);
             this.restart();
           }
@@ -129,9 +130,10 @@ export class Relay {
   }
 
   /** A subscription that stays open for this connection. */
-  follow(filters: Filter[], fn: (e: Event) => void) {
+  follow(filters: Filter[], fn: (e: Event) => void, o: { optional?: boolean } = {}) {
     const id = "live" + Math.random().toString(36).slice(2, 8);
-    this.subs.set(id, { events: [], live: fn });
+    // optional: a refusal (CLOSED) only ends this subscription, without restarting the connection.
+    this.subs.set(id, { events: [], live: fn, optional: o.optional });
     this.ws!.send(JSON.stringify(["REQ", id, ...filters]));
     return id;
   }

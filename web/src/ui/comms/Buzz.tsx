@@ -4,7 +4,7 @@
 // (lib/buzz.ts): a channel or thread is fetched once, then buzz.msg / buzz.react events keep it current.
 // Alex sends as himself, at once (no hold, no Rückgängig); a failed send puts the text and files back into the
 // composer.
-import { Fragment, type ReactNode, createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Fragment, type KeyboardEvent as RKeyboardEvent, type ReactNode, createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { buzzMediaSrc, buzzChannel, buzzChannels, buzzDelete, buzzEdit, buzzFollow, buzzLink, buzzMore, buzzPeople, buzzReact, buzzRead, buzzSend, buzzStatus, buzzThread, buzzUnread, buzzPin, buzzSave, buzzTyping, useTypers, type Typer, buzzUpload, buzzWillShrink, type BuzzFile, onBuzzMsg, onBuzzPins, onBuzzReact, type BuzzChannel, type BuzzMsg, type BuzzPerson, type BuzzStatus } from "../../lib/buzz.ts";
 import { onLive } from "../../lib/live.ts";
 import { remind, useReminders } from "../../lib/reminders.ts";
@@ -24,6 +24,7 @@ import { BuzzFace } from "./BuzzFace.tsx";
 import { BuzzSidebar } from "./BuzzSidebar.tsx";
 import { MemberFaces } from "./BuzzMembers.tsx";
 import { CanvasPane, useHasCanvas } from "./BuzzCanvas.tsx";
+import { PeekTrigger } from "./BuzzProfile.tsx";
 import { ChannelBar, ChannelMenu, NewButton, NewMessageDialog } from "./BuzzChannelActs.tsx";
 import type { BuzzActivityItem, BuzzDirPerson } from "../../lib/buzz.ts";
 import { BuzzActivity, useActivity } from "./BuzzActivity.tsx";
@@ -52,15 +53,27 @@ const readJson = <T,>(k: string, d: T): T => {
   }
 };
 
-/** People per community, loaded once and shared by every view. */
+/** People per community, loaded once and shared by every view. Statuses and presence change live (the server
+ *  says "buzz.people"); presence also runs out, so an open view asks again every 75 s. */
 const peopleCache = new Map<string, Promise<Record<string, BuzzPerson>>>();
+const peopleFns = new Set<(c: string) => void>();
+const peopleAgain = (c: string) => {
+  if (!peopleCache.has(c)) return;
+  peopleCache.set(c, buzzPeople(c).catch(() => peopleSeen.get(c) ?? {}));
+  peopleFns.forEach((f) => f(c));
+};
+onLive("buzz.people", (e) => peopleAgain((e as { community?: string }).community ?? ""));
+setInterval(() => peopleFns.size && [...peopleCache.keys()].forEach(peopleAgain), 75_000);
 function usePeople(c: string) {
   const [p, setP] = useState<Record<string, BuzzPerson>>({});
   useEffect(() => {
     let alive = true;
     if (!peopleCache.has(c)) peopleCache.set(c, buzzPeople(c).catch(() => ({})));
-    peopleCache.get(c)!.then((x) => (peopleSeen.set(c, x), alive && setP(x)));
-    return () => void (alive = false);
+    const take = () => peopleCache.get(c)!.then((x) => (peopleSeen.set(c, x), alive && setP(x)));
+    take();
+    const f = (x: string) => x === c && take();
+    peopleFns.add(f);
+    return () => void ((alive = false), peopleFns.delete(f));
   }, [c]);
   return p;
 }
@@ -76,9 +89,36 @@ let lastPlace: string | null = null;
 
 /** What a message's actions need from the page: whether the community takes pins, forwarding, the pin list,
  *  and going to a message (a forward's original, a pinned message). */
-type Acts = { pins: (c: string) => boolean; save: (c: string) => boolean; forward: (c: string, m: BuzzMsg) => void; showPins: () => void; go: (c: string, m: { id: string; ch: string; root?: string | null }) => void; dm: boolean };
+type Acts = { person?: (c: string, pk: string) => void; pins: (c: string) => boolean; save: (c: string) => boolean; forward: (c: string, m: BuzzMsg) => void; showPins: () => void; go: (c: string, m: { id: string; ch: string; root?: string | null }) => void; dm: boolean };
 const ActsCtx = createContext<Acts | null>(null);
 const ChansCtx = createContext<Ch[]>([]);
+
+/** Keyboard selection as Buzz has it (message-selection.ts): a selected message is a focused row. ↑ in an empty
+ *  composer selects the newest, ↑/↓ move between messages, ↓ past the newest and Esc go back to the field. */
+const colOf = (el: Element) => el.closest(".bz-thread, .bz-read, .bz-pane");
+const rowsOf = (el: Element) => {
+  const col = colOf(el);
+  return col ? [...col.querySelectorAll<HTMLElement>(".bz-msgs .bz-msg")].filter((r) => colOf(r) === col && !r.closest("[inert], [hidden]")) : [];
+};
+const fieldOf = (el: Element) => {
+  const col = colOf(el);
+  return col ? [...col.querySelectorAll<HTMLTextAreaElement>(".mo-comp textarea")].find((t) => colOf(t) === col) : undefined;
+};
+function selectRow(row: HTMLElement) {
+  row.focus({ preventScroll: true });
+  row.scrollIntoView({ block: "nearest" });
+}
+function moveSelection(e: RKeyboardEvent<HTMLElement>) {
+  const row = e.target as HTMLElement;
+  if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || !row.classList.contains("bz-msg")) return;
+  if (e.key !== "ArrowUp" && e.key !== "ArrowDown" && e.key !== "Escape") return;
+  const rows = rowsOf(row);
+  const next = e.key === "Escape" ? undefined : rows[rows.indexOf(row) + (e.key === "ArrowUp" ? -1 : 1)];
+  if (next) return (e.preventDefault(), selectRow(next));
+  if (e.key === "ArrowUp") return;
+  const field = fieldOf(row);
+  if (field) (e.preventDefault(), e.stopPropagation(), field.focus());
+}
 
 /** Places Alex marked unread while looking at them: not marked read again until he leaves and comes back. */
 const held = new Set<string>();
@@ -89,7 +129,8 @@ export function BuzzPage({ focus, agent, session }: { focus: BuzzFocus | null; a
   const [status, setStatus] = useState<BuzzStatus | null>(null);
   const [chans, setChans] = useState<Ch[] | null>(null);
   const [sel, setSelState] = useState<Sel | null>(() => readJson<Sel | null>(SEL_KEY, null));
-  const [thread, setThread] = useState<string | null>(null);
+  // The open thread comes back after a restart (Buzz useConversationTabs: open tabs return), kept with the channel.
+  const [thread, setThread] = useState<string | null>(() => readJson<(Sel & { thread?: string }) | null>(SEL_KEY, null)?.thread ?? null);
   // The channel's Canvas in the side pane (Buzz canvas-panel.tsx); a thread takes the pane back.
   const [canvas, setCanvas] = useState(false);
   // A new message to someone picked in the search (no DM with them yet).
@@ -153,6 +194,10 @@ export function BuzzPage({ focus, agent, session }: { focus: BuzzFocus | null; a
   }, [thread, sess, canvas, actOn, actSel]);
   useEffect(() => setSess(null), [thread]);
   useEffect(() => void (thread && setCanvas(false)), [thread]);
+  useEffect(() => {
+    const s = readJson<(Sel & { thread?: string }) | null>(SEL_KEY, null);
+    if (s && (s.thread ?? null) !== thread) localStorage.setItem(SEL_KEY, JSON.stringify({ c: s.c, ch: s.ch, ...(thread ? { thread } : {}) }));
+  }, [thread, sel]);
 
   if (!status || !chans)
     return (
@@ -216,9 +261,9 @@ export function BuzzPage({ focus, agent, session }: { focus: BuzzFocus | null; a
     setThread(m.root && m.root !== m.id ? m.root : null);
     setJump(m.id);
   };
-  const acts: Acts = { pins: (c) => !!status.communities.find((x) => x.id === c)?.pins && !!author(c), save: (c) => !!author(c), forward: (c, m) => author(c) && setFwd({ c, m }), showPins: () => {}, go, dm: !!open?.dm };
+  const acts: Acts = { person: (c, pk) => { const x = peopleNow(c)[pk]; onPerson(c, { pubkey: pk, name: x?.name ?? pk.slice(0, 8), picture: x?.picture, bot: !!x?.bot }); }, pins: (c) => !!status.communities.find((x) => x.id === c)?.pins && !!author(c), save: (c) => !!author(c), forward: (c, m) => author(c) && setFwd({ c, m }), showPins: () => {}, go, dm: !!open?.dm };
   const threadView = open && thread && (
-    <ThreadView key={thread} ch={open} root={thread} jump={jump} sheet={threadIn === "sheet" && !sess} onPlace={() => setThreadIn(threadIn === "sheet" ? "side" : "sheet")} onClose={() => setThread(null)} send={send} sending={sending} agent={agent} author={author(open.c)} setNote={setNote} onSession={setSess} />
+    <ThreadView key={thread} ch={open} root={thread} jump={jump} onChannel={() => go(open.c, { id: thread, ch: open.id })} sheet={threadIn === "sheet" && !sess} onPlace={() => setThreadIn(threadIn === "sheet" ? "side" : "sheet")} onClose={() => setThread(null)} send={send} sending={sending} agent={agent} author={author(open.c)} setNote={setNote} onSession={setSess} />
   );
 
   return (
@@ -432,7 +477,7 @@ function ChannelView({ ch, comm, jump, thread, onThread, canvas, onCanvas, onLef
   );
 }
 
-function ThreadView({ ch, root, jump, sheet, onPlace, onClose, send, sending, agent, author, setNote, onSession }: ViewProps & { root: string; sheet: boolean; onPlace?: () => void; onClose: () => void; onSession: (id: string) => void }) {
+function ThreadView({ ch, root, jump, sheet, onPlace, onClose, onChannel, send, sending, agent, author, setNote, onSession }: ViewProps & { root: string; sheet: boolean; onPlace?: () => void; onClose: () => void; onChannel?: () => void; onSession: (id: string) => void }) {
   const { msgs, error } = useMsgs("thread", ch.c, root, ch.id);
   useReadMark(ch.c, { root }, msgs);
   const place = `${ch.c}|${ch.id}|${root}`;
@@ -461,7 +506,17 @@ function ThreadView({ ch, root, jump, sheet, onPlace, onClose, send, sending, ag
     <div className={cx("bz-thread", sheet ? "sheet" : "pane")} role={sheet ? "dialog" : undefined} aria-label={`Thread in ${title}`}>
       <header className="bz-rh">
         <h2 className="bz-title rd-tr">Thread</h2>
-        <span className="bz-meta rd-tr rd-sp">in {title}</span>
+        {/* Buzz ConversationTab: the channel's name goes to the thread's first message in the channel. */}
+        <span className="bz-meta rd-tr rd-sp">
+          in{" "}
+          {onChannel ? (
+            <button type="button" className="bz-tchan" onClick={onChannel} title={`Zur Nachricht in ${title}`}>
+              {title}
+            </button>
+          ) : (
+            title
+          )}
+        </span>
         <IconButton icon="spark" label={`${agent} zu diesem Thread fragen`} on={!!ask} onClick={() => (ask ? setAsk(null) : setAsk({ focus: null, n: Date.now() }))} disabled={!msgs?.length} />
         {linked ? (
           <Button size="sm" onClick={() => onSession(linked.id)}>
@@ -611,9 +666,9 @@ function MsgList({ c, here, where, msgs, error, jump, open, newFrom, older, onOl
   // ⌘F belongs to the thread when focus is in it, else to the channel.
   const owns = useCallback(() => !!document.activeElement?.closest(".bz-thread") === (here.root !== null), [here.root]);
   // One person within GROUP_GAP, nothing in between: one name above the first bubble, one face at the last.
-  const joins = (a: BuzzMsg | undefined, b: BuzzMsg | undefined, i: number) => !!a && !!b && a.pubkey === b.pubkey && b.at - a.at < GROUP_GAP && !a.deleted && !b.deleted && !(sepAfterFirst && i === 1) && dayKey(a.at) === dayKey(b.at);
+  const joins = (a: BuzzMsg | undefined, b: BuzzMsg | undefined, i: number) => !!a && !!b && !(onThread && (isTitleLine(a) || isTitleLine(b))) && a.pubkey === b.pubkey && b.at - a.at < GROUP_GAP && !a.deleted && !b.deleted && !(sepAfterFirst && i === 1) && dayKey(a.at) === dayKey(b.at);
   return (
-    <div className="bz-msgs" ref={box} onScroll={onScroll}>
+    <div className="bz-msgs" ref={box} onScroll={onScroll} onKeyDown={moveSelection}>
       <FindBar scope={box} owns={owns} version={msgs} />
       <div className="bz-col">
         {older === "loading" && <p className="bz-older">Ältere Nachrichten laden …</p>}
@@ -635,7 +690,7 @@ function MsgList({ c, here, where, msgs, error, jump, open, newFrom, older, onOl
                       <span aria-hidden="true">Neu</span>
                     </div>
                   )}
-                  <Msg c={c} where={where} m={m} latest={i === msgs.length - 1} first={!joins(msgs[i - 1], m, i)} last={!joins(m, msgs[i + 1], i + 1)} hi={hi === m.id} sel={open === m.id} onThread={onThread} onAsk={onAsk} agent={agent} setNote={setNote} />
+                  {onThread && isTitleLine(m) ? <TitleRow c={c} m={m} hi={hi === m.id} sel={open === m.id} onThread={onThread} /> : <Msg c={c} where={where} m={m} latest={i === msgs.length - 1} first={!joins(msgs[i - 1], m, i)} last={!joins(m, msgs[i + 1], i + 1)} hi={hi === m.id} sel={open === m.id} onThread={onThread} onAsk={onAsk} agent={agent} setNote={setNote} />}
                 </Fragment>
               ))}
             </div>
@@ -777,10 +832,12 @@ function Msg({ c, where, m, latest, first, last, hi, sel, onThread, onAsk, agent
   const glyphs = useMemo(() => ({ ...Object.fromEntries(custom.map((x) => [x.code, x.url])), ...m.emoji }), [custom, m.emoji]);
   const picker = pickAt && <EmojiPicker c={c} anchor={pickAt} label="Reaktion" onClose={() => setPickAt(null)} onPick={(e) => (setPickAt(null), react(e))} />;
   return (
-    <div className={cx("bz-msg", m.audience === "agents" && "quiet", me && "me", first && "first", last && "last", hi && "hi", sel && "sel", (ctx.isOpen || pick) && "menu")} data-mid={m.id} ref={ref} onContextMenu={(e) => !m.deleted && edit === null && !(e.target as HTMLElement).closest("a, textarea") && ctx.show(e, items())}>
+    <div className={cx("bz-msg", m.audience === "agents" && "quiet", me && "me", first && "first", last && "last", hi && "hi", sel && "sel", (ctx.isOpen || pick) && "menu")} data-mid={m.id} tabIndex={-1} ref={ref} onContextMenu={(e) => !m.deleted && edit === null && !(e.target as HTMLElement).closest("a, textarea") && ctx.show(e, items())}>
       {first && (
         <div className="bz-head">
-          <span className="bz-name">{name}</span>
+          <PeekTrigger c={c} pk={m.pubkey} person={people[m.pubkey]} me={!!myKey && m.pubkey === myKey} canStatus={!!acts?.save(c)} className="bz-name" label={`Profil von ${name}`} onMessage={acts?.person && !m.jeff ? () => acts.person!(c, m.pubkey) : undefined} setNote={setNote}>
+            {name}
+          </PeekTrigger>
           {status && (status.emoji || status.text) && (
             <span className="bz-status" data-tip={[status.emoji, status.text].filter(Boolean).join(" ")}>
               {status.emojiUrl ? <img src={status.emojiUrl} alt={status.emoji} /> : status.emoji || "💬"}
@@ -796,7 +853,9 @@ function Msg({ c, where, m, latest, first, last, hi, sel, onThread, onAsk, agent
       <div className="bz-line">
         {first && (
           <span className="bz-face">
-            <Face name={name} picture={m.picture} bot={m.bot} size={32} />
+            <PeekTrigger c={c} pk={m.pubkey} person={people[m.pubkey]} me={!!myKey && m.pubkey === myKey} canStatus={!!acts?.save(c)} label={`Profil von ${name}`} onMessage={acts?.person && !m.jeff ? () => acts.person!(c, m.pubkey) : undefined} setNote={setNote}>
+              <Face name={name} picture={m.picture} bot={m.bot} presence={people[m.pubkey]?.presence} size={32} />
+            </PeekTrigger>
           </span>
         )}
         <div className="bz-bw">
@@ -858,6 +917,12 @@ function Msg({ c, where, m, latest, first, last, hi, sel, onThread, onAsk, agent
           )}
           {!m.deleted && edit === null && (
             <div className="bz-acts" role="toolbar" aria-label="Aktionen">
+              {/* Buzz: a follow-up shows its time in the action bar while it has keyboard focus. */}
+              {!first && (
+                <time className="bz-acts-t rd-num" dateTime={new Date(sec(m.at)).toISOString()}>
+                  {hhmm(sec(m.at))}
+                </time>
+              )}
               {picker}
               <IconButton icon="smileplus" label="Reagieren" on={pick} aria-haspopup="dialog" onClick={(e) => togglePick(e.currentTarget)} />
               {acts?.save(c) && <IconButton icon="bookmark" className="bz-save" label={m.saved ? "Nicht mehr merken" : "Merken"} on={!!m.saved} onClick={() => save(!m.saved)} />}
@@ -936,6 +1001,38 @@ function DiffBody({ m }: { m: BuzzMsg }) {
 
 /** Buzz's ReplySummary: up to 4 faces of who replied (3 and "+N" when more), "N Antworten", a dot when a reply is
  * unread, joined to the bubble by a curved line. No time. */
+/** Buzz isThreadTitleLine: a top-level message its signer marked as only its thread's title, one line (or so
+ *  decided in an edit), with nothing of its own to keep (no forward, diff, envelope, details brief). */
+const isTitleLine = (m: BuzzMsg) => !!m.title && !m.root && !m.deleted && !m.forward && !m.kind && m.audience !== "details" && !!titleText(m.text) && (m.title === "edit" || !/[\r\n]/.test(m.text.trim()));
+/** The title as plain text (Buzz threadTitleText): Markdown marks and link targets dropped, one line, at most 280. */
+const titleText = (t: string) =>
+  t.replace(/\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/^\s*(#{1,6}|>|[-*+]|\d+\.)\s+/gm, "").replace(/(\*\*|__|~~|`)/g, "").replace(/\s+/g, " ").trim().slice(0, 280);
+
+/** Buzz ThreadTitleRow (the "rows" presentation): who started it, the title, the replies and the time in one line;
+ *  the line opens the thread, where the first message is shown in full. */
+function TitleRow({ c, m, hi, sel, onThread }: { c: string; m: BuzzMsg; hi: boolean; sel: boolean; onThread: (root: string) => void }) {
+  const people = usePeople(c);
+  const p = people[m.pubkey];
+  const name = p?.name ?? m.from;
+  const title = titleText(m.text);
+  const n = m.replies ?? 0;
+  const replies = n === 1 ? "1 Antwort" : `${n} Antworten`;
+  return (
+    <div className={cx("bz-msg bz-ttl", hi && "hi", sel && "sel")} data-mid={m.id} data-thread-title="" tabIndex={-1} onKeyDown={(e) => e.key === "Enter" && e.target === e.currentTarget && (e.preventDefault(), onThread(m.id))}>
+      <button type="button" className="bz-ttl-b" onClick={() => onThread(m.id)} aria-label={`Thread „${title}“ von ${name}${n ? `, ${replies}` : ""}${m.threadUnread ? ", neu" : ""}, ${hhmm(sec(m.at))}`}>
+        <Face name={name} picture={m.picture} bot={m.bot} presence={p?.presence} size={20} />
+        <span className="bz-ttl-n">{name}</span>
+        <span className="bz-ttl-t rd-tr">{title}</span>
+        {n > 0 && <span className="bz-ttl-r rd-num">{replies}</span>}
+        {m.threadUnread && <span className="bz-dot" aria-hidden="true" />}
+        <time className="bz-ttl-time rd-num" dateTime={new Date(sec(m.at)).toISOString()}>
+          {hhmm(sec(m.at))}
+        </time>
+      </button>
+    </div>
+  );
+}
+
 function ReplyLine({ m, people, onOpen }: { m: BuzzMsg; people: Record<string, BuzzPerson>; onOpen: () => void }) {
   const who = m.repliers ?? [];
   const more = (m.replierCount ?? who.length) > 4;
@@ -1149,6 +1246,11 @@ function BuzzComposer({ c, ch, root, author, placeholder, send: go, place, alsoT
         if ((e.key === "Backspace" || e.key === "Delete") && el.tagName === "TEXTAREA" && el.selectionStart === 0 && el.selectionEnd === el.value.length) {
           const kept = keptAgents(el.value, chips);
           if (kept) return (e.preventDefault(), edit({ text: kept, start: kept.length, end: kept.length }));
+        }
+        // Buzz message-selection: ↑ in the empty field selects the newest message of this conversation.
+        if (!hits.length && e.key === "ArrowUp" && el.tagName === "TEXTAREA" && !el.value && !e.altKey && !e.metaKey && !e.ctrlKey && !e.shiftKey) {
+          const row = rowsOf(el).at(-1);
+          if (row) return (e.preventDefault(), selectRow(row));
         }
         if (!hits.length) return;
         if (e.key === "ArrowDown" || e.key === "ArrowUp") {

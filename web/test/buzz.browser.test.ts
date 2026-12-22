@@ -511,6 +511,118 @@ test("Canvas from the channel menu: a channel without one opens it empty, to sta
   }
 });
 
+test("threads as Buzz: the open thread returns after a restart; its channel name goes to the message in the channel", async () => {
+  const p = await open("");
+  await p.waitForSelector(".bz-msg");
+  await p.getByText("6 Antworten").first().click();
+  await p.waitForSelector(".bz-thread .bz-msg");
+  const root = await p.locator(".bz-thread .bz-msg").first().getAttribute("data-mid");
+  await p.goto(new URL("?keep=1", p.url()).href);
+  await p.waitForSelector(".bz-thread .bz-msg");
+  assert.equal(await p.locator(".bz-thread .bz-msg").first().getAttribute("data-mid"), root, "the thread is open again");
+  await p.locator(".bz-thread").getByRole("button", { name: "#allgemein" }).click();
+  await p.waitForSelector(".bz-msg.hi");
+  assert.equal(await p.locator(".bz-thread").count(), 0);
+  assert.equal(await p.locator(".bz-msg.hi").getAttribute("data-mid"), root, "the thread's first message, marked in the channel");
+  await p.goto(new URL("?keep=1", p.url()).href);
+  await p.waitForSelector(".bz-msg");
+  assert.equal(await p.locator(".bz-thread").count(), 0, "closed stays closed");
+  await p.close();
+});
+
+test("keyboard as Buzz: ↑ in the empty field selects the newest message, ↑/↓ move, a follow-up shows its time, ↓ past the newest and Esc return", async () => {
+  const p = await open("");
+  await p.waitForSelector(".bz-msg");
+  const box = p.locator(".bz-read > .mo-comp textarea");
+  await box.fill("x");
+  await box.press("ArrowUp");
+  assert.equal(await p.evaluate(() => document.activeElement?.tagName), "TEXTAREA", "only in an empty field");
+  await box.fill("");
+  await box.press("ArrowUp");
+  const sel = () => p.evaluate(() => (document.activeElement as HTMLElement)?.dataset.mid ?? null);
+  const rows = await p.locator(".bz-read > .bz-msgs .bz-msg").evaluateAll((els) => els.map((e) => (e as HTMLElement).dataset.mid));
+  assert.equal(await sel(), rows.at(-1));
+  assert.equal(await p.locator(".bz-msg:focus-visible .bz-acts").isVisible(), true, "its actions show");
+  await p.keyboard.press("ArrowUp");
+  assert.equal(await sel(), rows.at(-2));
+  // A follow-up (no name and time above it) shows its time in the action bar while selected.
+  for (let i = 0; i < 12 && !(await p.locator(".bz-msg:focus-visible:not(.first)").count()); i++) await p.keyboard.press("ArrowUp");
+  const t = p.locator(".bz-msg:focus-visible .bz-acts-t");
+  assert.match(await t.innerText(), /^\d\d:\d\d$/);
+  await p.keyboard.press("Escape");
+  assert.equal(await p.evaluate(() => document.activeElement?.tagName), "TEXTAREA");
+  await box.press("ArrowUp");
+  await p.keyboard.press("ArrowDown");
+  assert.equal(await p.evaluate(() => document.activeElement?.tagName), "TEXTAREA", "↓ past the newest");
+  await p.close();
+});
+
+test("profiles as Buzz: pointing at a name shows presence, local time, about; npub kopieren; Nachricht opens the DM; Esc closes", async () => {
+  const p = await open("");
+  await p.waitForSelector(".bz-msg");
+  await p.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+  const name = p.locator(".bz-read .bz-head").getByRole("button", { name: "Profil von Mara" }).first();
+  await name.hover();
+  const peek = p.getByRole("dialog", { name: "Profil von Mara" });
+  await peek.waitFor();
+  assert.match(await peek.innerText(), /Online/);
+  assert.match(await peek.innerText(), /\d\d:\d\d Ortszeit/);
+  assert.match(await peek.innerText(), /Vertrieb Nord/);
+  assert.equal(await p.locator(".bz-read .bz-face .bz-pres.online").count() > 0, true, "the face carries the presence dot");
+  await peek.getByRole("button", { name: "npub kopieren" }).click();
+  assert.match(await p.evaluate(() => navigator.clipboard.readText()), /^npub1[02-9ac-hj-np-z]{58}$/);
+  await p.keyboard.press("Escape");
+  await peek.waitFor({ state: "detached" });
+  assert.equal(await p.evaluate(() => document.activeElement?.getAttribute("aria-label")), "Profil von Mara", "focus back on the name");
+  await p.keyboard.press("Enter");
+  await peek.getByRole("button", { name: "Nachricht" }).click();
+  await p.waitForFunction(() => document.querySelector(".bz-rh .bz-title")?.textContent?.includes("Mara"));
+  await p.close();
+});
+
+test("status live as Buzz: a status changed elsewhere shows without reloading", async () => {
+  const p = await open("");
+  await p.waitForSelector(".bz-msg");
+  await p.evaluate(() => fetch("/api/buzz/demo/__status"));
+  await p.waitForFunction(() => [...document.querySelectorAll(".bz-status")].some((e) => e.getAttribute("data-tip")?.includes("Urlaub bis Montag")));
+  await p.close();
+});
+
+test("thread titles as Buzz: one line each (face, name, title without marks, replies, time) that opens the thread", async () => {
+  const p = await open("titles");
+  await p.waitForSelector(".bz-msg");
+  const rows = p.locator(".bz-read .bz-ttl");
+  assert.equal(await rows.count(), 2);
+  assert.equal(await rows.nth(1).locator(".bz-ttl-t").innerText(), "Export: große Listen prüfen", "Markdown marks dropped");
+  assert.match(await rows.first().innerText(), /Kira[\s\S]*Release 2\.4 vorbereiten[\s\S]*3 Antworten[\s\S]*\d\d:\d\d/);
+  const h = await rows.first().evaluate((el) => el.getBoundingClientRect().height);
+  assert.ok(h <= 40, `one line (${h}px)`);
+  await rows.first().getByRole("button").click();
+  await p.waitForSelector(".bz-thread");
+  await p.close();
+});
+
+test("own status as Buzz: Alex's name opens his profile with Status setzen; a suggestion, how long, Speichern; it shows beside his name", async () => {
+  const p = await open("");
+  await p.waitForSelector(".bz-msg");
+  const alex = p.locator(".bz-read .bz-head").getByRole("button", { name: "Profil von Alex" }).last();
+  await alex.focus();
+  await p.keyboard.press("Enter");
+  await p.getByRole("dialog", { name: "Profil von Alex" }).getByRole("button", { name: "Status setzen" }).click();
+  const dlg = p.getByRole("dialog", { name: "Dein Status" });
+  await dlg.getByRole("button", { name: /Im Urlaub/ }).click();
+  assert.equal(await dlg.getByLabel("Status", { exact: true }).inputValue(), "Im Urlaub");
+  await dlg.getByLabel("Löschen nach").selectOption("week");
+  await dlg.getByRole("button", { name: "Speichern" }).click();
+  await dlg.waitFor({ state: "detached" });
+  const post = await p.evaluate(() => ((window as any).__posts as { path: string; body: any }[]).find((x) => x.path.endsWith("/status"))?.body);
+  assert.equal(post.text, "Im Urlaub");
+  assert.equal(post.emoji, "🌴");
+  assert.ok(post.expiresAt > Date.now() / 1000, "an expiration in the future");
+  await p.waitForFunction(() => [...document.querySelectorAll(".bz-status")].some((e) => e.getAttribute("data-tip")?.includes("Im Urlaub")));
+  await p.close();
+});
+
 test("composer formatting as Buzz: the toggle shows the tools, a tool and its shortcut wrap the selection, a pasted table becomes Markdown", async () => {
   const p = await open("");
   await p.waitForSelector(".bz-msg");

@@ -62,6 +62,14 @@ Ported (Dec 2026) so Jeff reads and writes the sidebar order exactly like Buzz, 
     CanvasHistory.tsx, CanvasRevisionMenu.tsx and CanvasRevisionDiff.tsx; the save in server/buzz/index.ts
     (canvasSave: selected head, expected-revision, 256 KiB, unapproved restore) after
     src/bundled/channel-templates/capability.ts and isChannelCanvas.
+  - server/buzz/fuzzy.ts: verbatim from src/features/search/fuzzy/match.ts, which ports the scoring of fzf
+    (https://github.com/junegunn/fzf, src/algo/algo.go; MIT License, Copyright (c) 2013-2026 Junegunn Choi); the
+    device search in server/buzz/index.ts after src/features/search/device-index.ts and fuzzy/corpus.ts.
+  - web/src/ui/comms/BuzzProfile.tsx follows src/features/profiles/ProfilePeek.tsx, ProfileLocalTime.tsx and
+    local-time.ts (utcOffset); presence after src/features/presence/presence.ts; setStatus in server/buzz/index.ts
+    after src/features/relay/user-status.ts. Keyboard selection in Buzz.tsx after
+    src/features/messages/message-selection.ts; thread titles (store.ts titleTag, Buzz.tsx TitleRow) after
+    src/features/relay/thread-title.ts, src/features/messages/thread-title-line.ts and MessageRow.tsx (ThreadTitleRow).
   - web/src/lib/buzzEmoji.ts: emojiQuery verbatim from src/bundled/emoji/emoji-query.ts, the ranking from
     emoji-search.ts and the EMOTICONS table verbatim from src/features/messages/composer-emoticons.ts; the "#"
     channel link format from src/bundled/channels/ChannelCompletion.tsx.

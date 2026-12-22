@@ -320,6 +320,11 @@ export function buzzRoutes() {
   // as Alex, only on his click.
   route("GET", "/api/buzz/:community/canvas/:channel", async (req) => ({ canvas: await community(req.params.community).canvas(req.params.channel) }));
   route("GET", "/api/buzz/:community/canvas-history/:channel", async (req) => ({ versions: await community(req.params.community).canvasHistory(req.params.channel) }));
+  route("POST", "/api/buzz/:community/status", async (req) => {
+    const b = await req.body();
+    if (typeof b.text !== "string" || typeof b.emoji !== "string") throw new HttpError(400, "text and emoji expected");
+    return community(req.params.community).setStatus(b.text, b.emoji, typeof b.expiresAt === "number" ? b.expiresAt : null);
+  });
   route("POST", "/api/buzz/:community/canvas/:channel", async (req) => {
     const b = await req.body();
     if (typeof b.content !== "string") throw new HttpError(400, "content missing");

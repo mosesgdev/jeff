@@ -830,6 +830,20 @@ switch to Buzz Desktop. Jeff's colours and tokens, never Buzz's lime.
   so no glyph moves; dashed outline when not notified: „@.“ or outside the place), Markdown marks in --ink3, bold as
   a 0.4px stroke, code on an 8% tint, links blue. People outside the place get a row above the field on --field
   (radius 14) with „Beim Senden hinzufügen“; the draft's page cards sit above it with a round × at the corner.
+- **Profiles as in Buzz**: a message's name and face are buttons; pointing at one for 450 ms (or a click, or Enter)
+  opens a 280px card beside it (`rd-pop`, radius 16): face 48 with the presence dot, name 15/600 (· Agent, · du),
+  „Online“/„Abwesend“ with a small dot, the local time „13:53 Ortszeit · 6 Std. früher“ in tabular figures, the
+  status in a `--field` box, the about (4 lines), then „Nachricht“ and quiet „npub kopieren“; on Alex's own card
+  „Status setzen/ändern“ opens a dialog (emoji 52px + line, five suggestions, „Löschen nach“, „Status entfernen“).
+  Presence on faces: a 10px dot at the lower right ringed in `--ground` (14px on faces from 40), green online,
+  hollow away.
+- **Thread titles as in Buzz** (its „Zeilen“ presentation): one 32px line per title, face 20, name 12/500 quiet,
+  the title 13/500 with an ellipsis, „N Antworten“ blue, the unread dot, the time quiet at the right; hover tints it,
+  the line opens the thread. A title row never joins a group.
+- **Keyboard selection as in Buzz**: ↑ in an empty composer selects the newest message, ↑/↓ move, ↓ past the newest
+  and Esc return. A selected message gets the app's focus ring (radius 14), a hover tint and its action bar, where a
+  follow-up also shows its time. In a thread header „in #kanal“ is a quiet button (underline on hover) that goes to
+  the thread's first message in the channel.
 - **Canvas as in Buzz**: a document icon in the channel header, only when the channel has a saved Canvas. It opens
   in the side pane (the thread's place): title „Canvas in #name“, the Markdown at reading size (h1 20, h2 16, tables
   with hairlines, quotes with a 2px bar), a quiet line „Zuletzt gespeichert von …“. A thread takes the pane back, Esc

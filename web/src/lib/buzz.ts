@@ -14,6 +14,7 @@ export type BuzzMsg = {
   diff?: { file?: string; repo?: string; commit?: string; description?: string; truncated?: boolean };
   /** a thread reply also shown in the channel */ broadcast?: true;
   /** custom emoji the message names (:code: → picture) */ emoji?: Record<string, string>;
+  /** marked by its signer as only its thread's title (Buzz thread-title): one line in the channel */ title?: "original" | "edit";
   /** Thread root in a channel: who replied (newest first, at most 4) and whether a reply is unread. */
   repliers?: string[]; replierCount?: number; threadUnread?: boolean;
   /** A thread root Alex follows in Jeff (new replies wait in the Eingang). */
@@ -131,7 +132,20 @@ export const buzzActivity = () => get<{ items: BuzzActivityItem[] }>("/api/buzz/
 export const buzzLink = (c: string, id: string) => get<{ link: string }>(`/api/buzz/${encodeURIComponent(c)}/link/${encodeURIComponent(id)}`).then((r) => r.link);
 export const buzzDelete = (c: string, id: string) => post(`/api/buzz/${encodeURIComponent(c)}/delete`, { id });
 export const buzzMore = (c: string, channel: string, before: number) => post<{ added: number }>(`/api/buzz/${encodeURIComponent(c)}/more`, { channel, before });
-export type BuzzPerson = { name: string; picture?: string; bot: boolean; /** Buzz status (kind 30315), set and not expired. */ status?: { emoji: string; emojiUrl?: string; text: string } };
+export type BuzzPerson = {
+  name: string;
+  picture?: string;
+  bot: boolean;
+  /** Buzz status (kind 30315), set and not expired. */
+  status?: { emoji: string; emojiUrl?: string; text: string };
+  /** The profile's own time zone (kind 0 tz) and short about. */
+  tz?: string;
+  about?: string;
+  /** Presence (kind 20001) seen in the last 75 s. */
+  presence?: "online" | "away";
+};
+/** Alex's own Buzz status (kind 30315): empty text and emoji clear it; expiresAt in seconds. */
+export const buzzSetStatus = (c: string, text: string, emoji: string, expiresAt: number | null) => post<{ ok: true }>(`/api/buzz/${encodeURIComponent(c)}/status`, { text, emoji, expiresAt });
 export const buzzPeople = (c: string) => get<Record<string, BuzzPerson>>(`/api/buzz/${encodeURIComponent(c)}/people`);
 
 /** A relay media URL (https://<relay>/media/<sha256>.<ext>) through Jeff's server, which fetches it signed:

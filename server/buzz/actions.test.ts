@@ -418,7 +418,7 @@ test("search as Buzz: operators, Jeff's messages at once, the relay's NIP-50 sea
   const ids = async (q: string, inCh?: string) => (await x.c.search(q, inCh)).messages.map((m) => m.id);
   assert.deepEqual(await ids("zweite"), [x.relay.m1.id], "a word, on the device");
   assert.deepEqual(await ids("Zeil"), [x.relay.m1.id], "the start of a word");
-  assert.deepEqual(await ids("eil"), [], "not the middle of a word");
+  assert.deepEqual(await ids("eil"), [x.relay.m1.id], "the middle of a word: Buzz's device index finds it, after the word hits");
   assert.deepEqual(await ids('"noch eine"'), [x.relay.m2.id], "a phrase");
   assert.deepEqual(await ids("Nachricht -noch"), [], "-word excludes");
   assert.deepEqual(await ids("from:Bob"), [x.relay.m2.id, x.relay.m1.id], "a filter alone reads newest first");
@@ -436,6 +436,89 @@ test("search as Buzz: operators, Jeff's messages at once, the relay's NIP-50 sea
   assert.deepEqual(await ids(`Vertrag after:${day(T - 86400 * 200)}`), []);
   assert.deepEqual(await ids("ab"), [], "too short for a prefix search");
   assert.equal(x.relay.written.length, 0, "searching writes nothing");
+});
+
+test("status and presence live as Buzz: a new 30315 replaces the status, a 20001 shows online or away for 75 s; profiles keep tz and about", async () => {
+  const x = await open({ nipCl: true, refuse: [] });
+  opened.push(x);
+  await until(() => x.c.loaded && !!x.c.store.people.get(BOB)?.name);
+  const at = Math.floor(Date.now() / 1000);
+  x.relay.add(finalizeEvent({ kind: 30315, tags: [["d", "general"], ["emoji", "🌴"]], content: "Urlaub", created_at: at }, bobSk));
+  await until(() => x.c.store.personView(BOB)?.status?.text === "Urlaub");
+  assert.equal(x.c.store.personView(BOB)?.status?.emoji, "🌴");
+  x.relay.add(finalizeEvent({ kind: 20001, tags: [], content: JSON.stringify({ status: "away" }), created_at: at }, bobSk));
+  await until(() => x.c.store.personView(BOB)?.presence === "away");
+  x.relay.add(finalizeEvent({ kind: 20001, tags: [], content: "online", created_at: at }, bobSk));
+  await until(() => x.c.store.personView(BOB)?.presence === "online");
+  assert.equal(x.c.store.presenceView(BOB, Date.now() + 76_000), undefined, "presence runs out");
+  x.relay.add(finalizeEvent({ kind: 20001, tags: [], content: "offline", created_at: at }, bobSk));
+  await until(() => !x.c.store.personView(BOB)?.presence);
+  x.relay.add(finalizeEvent({ kind: 0, tags: [], content: JSON.stringify({ name: "Bob", tz: "Europe/Vienna", about: "Baut Häuser." }), created_at: at }, bobSk));
+  x.c.store.profile(finalizeEvent({ kind: 0, tags: [], content: JSON.stringify({ name: "Bob", tz: "Mars/Olympus", about: "  " }), created_at: at }, bobSk));
+  assert.equal(x.c.store.people.get(BOB)?.tz, undefined, "an unknown zone is none");
+  assert.equal(x.c.store.people.get(BOB)?.about, undefined);
+  x.c.store.profile(finalizeEvent({ kind: 0, tags: [], content: JSON.stringify({ name: "Bob", tz: "Europe/Vienna", about: "Baut Häuser." }), created_at: at }, bobSk));
+  assert.equal(x.c.store.people.get(BOB)?.tz, "Europe/Vienna");
+  assert.equal(x.c.store.people.get(BOB)?.about, "Baut Häuser.");
+  assert.equal(x.relay.written.length, 0, "reading only: Jeff sends no presence");
+});
+
+test("fuzzy search as Buzz's device index: letters in order find messages Jeff holds, after the word hits; the author's name counts", async () => {
+  const x = await open({ nipCl: true, refuse: [] });
+  opened.push(x);
+  await until(() => x.c.loaded && !!x.c.store.people.get(BOB)?.name);
+  const ids = (r: { messages: { id: string }[] }) => r.messages.map((m) => m.id);
+  // "Erste Zeile\nzweite Zeile" (m1), "Noch eine Nachricht" (m2)
+  assert.deepEqual(ids(await x.c.search("nchrcht")), [x.relay.m2.id], "letters in order, within neighbouring words");
+  assert.deepEqual(ids(await x.c.search("zweite")), [x.relay.m1.id], "a word hit");
+  assert.deepEqual(ids(await x.c.search("nrz")), [], "letters spread over a sentence find nothing");
+  assert.deepEqual(ids(await x.c.search("bob zeile")), [x.relay.m1.id], "the author's name with a word");
+  assert.deepEqual(ids(await x.c.search("nchrcht !noch")), [], "!word excludes");
+  assert.equal(x.relay.written.length, 0);
+});
+
+test("thread titles as Buzz: one well-formed thread-title tag on a top-level 9 marks it; the author's edit decides; replies claim nothing", async () => {
+  const x = await open({ nipCl: true, refuse: [] });
+  opened.push(x);
+  await until(() => x.c.loaded);
+  const at = Math.floor(Date.now() / 1000);
+  const t = finalizeEvent({ kind: 9, tags: [["h", CH], ["thread-title", "1"]], content: "Release vorbereiten", created_at: at }, bobSk);
+  const two = finalizeEvent({ kind: 9, tags: [["h", CH], ["thread-title", "1"], ["thread-title", "1"]], content: "Doppelt", created_at: at }, bobSk);
+  const reply = finalizeEvent({ kind: 9, tags: [["h", CH], ["e", t.id, "", "root"], ["thread-title", "1"]], content: "Antwort", created_at: at }, bobSk);
+  for (const e of [t, two, reply]) x.relay.add(e);
+  await until(() => !!x.c.store.get(reply.id));
+  assert.equal(x.c.store.get(t.id)?.title, "original");
+  assert.equal(x.c.store.get(two.id)?.title, undefined, "a repeated tag claims nothing");
+  assert.equal(x.c.store.get(reply.id)?.title, undefined, "a reply claims nothing");
+  x.relay.add(finalizeEvent({ kind: 40003, tags: [["h", CH], ["e", t.id], ["thread-title", "0"]], content: "Release vorbereiten", created_at: at + 1 }, bobSk));
+  await until(() => !x.c.store.get(t.id)?.title);
+  x.relay.add(finalizeEvent({ kind: 40003, tags: [["h", CH], ["e", t.id], ["thread-title", "1"]], content: "Release 2.4 vorbereiten", created_at: at + 2 }, bobSk));
+  await until(() => x.c.store.get(t.id)?.title === "edit");
+});
+
+test("own status as Buzz: one line with emoji and expiration, dated after the current one; clearing writes an empty one; bad input never goes out", async () => {
+  const x = await open({ nipCl: true, refuse: [] });
+  opened.push(x);
+  await until(() => x.c.loaded);
+  const at = Math.floor(Date.now() / 1000);
+  // A status from another device, dated a little ahead: the new one comes after it.
+  x.relay.add(finalizeEvent({ kind: 30315, tags: [["d", "general"]], content: "alt", created_at: at + 60 }, alexSk));
+  await x.c.setStatus("Im Urlaub", "🌴", at + 3600);
+  const ev = x.relay.written.at(-1)!;
+  assert.equal(ev.kind, 30315);
+  assert.equal(ev.pubkey, ALEX);
+  assert.equal(ev.content, "Im Urlaub");
+  assert.deepEqual(ev.tags, [["d", "general"], ["emoji", "🌴"], ["expiration", String(at + 3600)]]);
+  assert.equal(ev.created_at, at + 61);
+  assert.equal(x.c.store.statuses.get(ALEX)?.text, "Im Urlaub");
+  const n = x.relay.written.length;
+  await assert.rejects(x.c.setStatus("x".repeat(101), "", null), /100 Zeichen/);
+  await assert.rejects(x.c.setStatus("zwei\nZeilen", "", null), /100 Zeichen/);
+  await assert.rejects(x.c.setStatus("vorbei", "", at - 10), /Zukunft/);
+  assert.equal(x.relay.written.length, n, "nothing went out");
+  await x.c.setStatus("", "", at + 99);
+  assert.deepEqual(x.relay.written.at(-1)!.tags, [["d", "general"]], "cleared, without an expiration");
+  assert.equal(x.relay.written.at(-1)!.content, "");
 });
 
 test("Canvas as Buzz: the channel's newest kind 40100 is read, an empty one has no content, nothing is written", async () => {
