@@ -194,7 +194,7 @@ const UserLine = memo(function UserLine({ n, m, hermes, t3, title, mediaSrc }: {
 /** The way back sits left in the header, always (DESIGN.md, "Navigation"). `onClose`: the session sits in a
  *  thread pane (beside its Bereich, in Buzz), so going back closes it and shows `backTo` (default: its Bereich).
  *  Without `onClose` (the session alone on the stage) it goes to its Bereich, else to the Eingang (`onOrigin`). */
-export function SessionView({ id, known, all, areas, menuAreas, agent, origin, onArea, onOrigin, onClose, backTo, onBuzz, onJump, onSession, btw }: { id: string; known?: Session; all?: Session[]; areas: AreaLook[]; menuAreas?: AreaLook[]; agent: string; origin?: Item; onArea: (id: string) => void; onOrigin: () => void; onClose?: () => void; backTo?: { name: string; color?: string; logo?: string | null }; onBuzz?: (s: Session) => void; onJump?: (j: Jump) => void; onSession?: (id: string) => void; btw?: BtwMode }) {
+export function SessionView({ id, known, all, areas, menuAreas, agent, origin, onArea, onOrigin, onClose, backTo, onBuzz, onJump, onSession, btw }: { id: string; known?: Session; all?: Session[]; areas: AreaLook[]; menuAreas?: AreaLook[]; agent: string; origin?: Item; onArea: (id: string) => void; onOrigin: () => void; onClose?: () => void; backTo?: { name: string; color?: string; logo?: string | null; logoFull?: boolean }; onBuzz?: (s: Session) => void; onJump?: (j: Jump) => void; onSession?: (id: string) => void; btw?: BtwMode }) {
   const ctx = useContextMenu();
   const s = known ?? null;
   const hermes = s?.harness === "hermes";
@@ -275,10 +275,10 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
   const area = areas.find((a) => a.id === s?.area);
   const split = useSplit();
   const back = onClose
-    ? { name: backTo?.name ?? area?.name ?? "Zurück", color: backTo ? backTo.color : area?.color, logo: backTo ? backTo.logo : area?.logo, run: onClose }
+    ? { name: backTo?.name ?? area?.name ?? "Zurück", color: backTo ? backTo.color : area?.color, logo: backTo ? backTo.logo : area?.logo, logoFull: backTo ? backTo.logoFull : area?.logoFull, run: onClose }
     : area
-      ? { name: area.name, color: area.color, logo: area.logo, run: () => onArea(area.id) }
-      : { name: "Eingang", color: undefined, logo: undefined, run: onOrigin };
+      ? { name: area.name, color: area.color, logo: area.logo, logoFull: area.logoFull, run: () => onArea(area.id) }
+      : { name: "Eingang", color: undefined, logo: undefined, logoFull: undefined, run: onOrigin };
   const [text, setTextState] = useState(() => loadDraft(id));
   const setText = (v: string) => (setTextState(v), saveDraft(id, v));
   const [atts, setAtts] = useState<Attachment[]>([]);
@@ -557,7 +557,7 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
         {/* Beside a browser or terminal the column is narrow: arrow and swatch only, so the title keeps its room. */}
         <button type="button" className="rd-back" onClick={back.run} aria-label={`Zurück zu ${back.name}`} data-tip={`Zurück zu ${back.name} (⌘[)`}>
           <Icon name="left" size={14} />
-          {back.color && <Swatch color={back.color} logo={back.logo} size={back.logo ? 16 : 10} />}
+          {back.color && <Swatch color={back.color} logo={back.logo} logoFull={back.logoFull} size={back.logo ? 16 : 10} />}
           {(!narrow || !back.color) && <span className="rd-tr">{back.name}</span>}
         </button>
         <span className="rd-i4">/</span>

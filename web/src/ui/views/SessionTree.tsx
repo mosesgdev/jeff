@@ -144,7 +144,7 @@ export function SessionTree({ all, areas, scope, open, onOpen, onMenu, onNew, ti
         const head = (
           <div className="st-ah" data-side-head={`a:${key}`}>
             <button type="button" className="st-hb" aria-expanded={isOpen} onClick={() => setPeek(isOpen ? { area: "\u0000" } : { area: a.id })}>
-              <span className="st-ai">{a.id ? <Swatch color={a.color} logo={a.logo} size={18} /> : <span className="st-sw" style={{ background: a.color }} aria-hidden />}</span>
+              <span className="st-ai">{a.id ? <Swatch color={a.color} logo={a.logo} logoFull={a.logoFull} size={18} /> : <span className="st-sw" style={{ background: a.color }} aria-hidden />}</span>
               <span className="st-an">{a.name}</span>
               {!isOpen && <Sum {...sum(act)} />}
             </button>

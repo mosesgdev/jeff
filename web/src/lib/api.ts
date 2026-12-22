@@ -22,7 +22,7 @@ export async function send<T = any>(method: "PATCH" | "PUT" | "DELETE", path: st
   return d as T;
 }
 
-export type AreaInfo = { id: string; label: string; /** The label in the config file (the name before any rename in the app). */ configLabel?: string; /** Logo URL: uploaded in the app, or from the config; null = the colour block. */ logo?: string | null; /** true = uploaded in the app (can be removed there). */ customLogo?: boolean; /** A side project: Heute protects its focus time first every day. */ focus?: boolean; color?: string | null; buzz: { community: string; channel: string } | null; /** The repository T3 sessions of this Bereich work in (its folder name), null = none. */ repo?: string | null };
+export type AreaInfo = { id: string; label: string; /** The label in the config file (the name before any rename in the app). */ configLabel?: string; /** Logo URL: uploaded in the app, or from the config; null = the colour block. */ logo?: string | null; /** true = uploaded in the app (can be removed there). */ customLogo?: boolean; /** The logo is an app icon (opaque, square): shown edge to edge. */ logoFull?: boolean; /** A side project: Heute protects its focus time first every day. */ focus?: boolean; color?: string | null; buzz: { community: string; channel: string } | null; /** The repository T3 sessions of this Bereich work in (its folder name), null = none. */ repo?: string | null };
 export type JeffConfig = { user: { name: string }; agent: { name: string; avatar?: string }; areas: AreaInfo[] };
 
 export type ShellApi = {

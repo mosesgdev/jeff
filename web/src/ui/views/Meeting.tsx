@@ -88,7 +88,7 @@ export function MeetingView({ id, area, areas, sessions, agent, onClose, onSessi
   const back = (
     <button type="button" className="rd-back" onClick={onClose} aria-label={`Zurück zu ${area.name}`} data-tip={`Zurück zu ${area.name} (⌘[)`}>
       <Icon name="left" size={14} />
-      {area.logo ? <Swatch color={area.color} logo={area.logo} size={16} /> : <span className="rd-swq" style={{ background: area.color, width: 10, height: 10 }} />}
+      {area.logo ? <Swatch color={area.color} logo={area.logo} logoFull={area.logoFull} size={16} /> : <span className="rd-swq" style={{ background: area.color, width: 10, height: 10 }} />}
       <span className="rd-tr">{area.name}</span>
     </button>
   );

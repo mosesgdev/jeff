@@ -321,8 +321,16 @@ struct AreaTile: View {
     Group {
       if let l = area.logo, l.hasPrefix("/api/") {
         AsyncImage(url: API.url(l)) { phase in
-          // A little white margin, so a round crop (the session head) never cuts the logo.
-          if let img = phase.image { img.resizable().scaledToFit().padding(size * 0.14).background(Color.white) } else { letter }
+          if let img = phase.image {
+            if area.logoFull == true {
+              // An app icon: edge to edge in the tile's shape, a hairline on top so a light edge never runs into
+              // the ground.
+              img.resizable().scaledToFill().overlay(shape.strokeBorder(Color.primary.opacity(0.1), lineWidth: 0.5))
+            } else {
+              // A little white margin, so a round crop (the session head) never cuts the logo.
+              img.resizable().scaledToFit().padding(size * 0.14).background(Color.white)
+            }
+          } else { letter }
         }
       } else { letter }
     }

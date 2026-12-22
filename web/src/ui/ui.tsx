@@ -154,10 +154,10 @@ export function Chip({ on, className, children, type = "button", ...rest }: Butt
 }
 
 /** Read-only label: an area with its colour dot, a source, a model (mono). Clickable when onClick is given. */
-export function Tag({ color, logo, mono, onClick, title, children }: { color?: string; logo?: string | null; mono?: boolean; onClick?: () => void; title?: string; children: ReactNode }) {
+export function Tag({ color, logo, logoFull, mono, onClick, title, children }: { color?: string; logo?: string | null; logoFull?: boolean; mono?: boolean; onClick?: () => void; title?: string; children: ReactNode }) {
   const inner = (
     <>
-      {color && (logo ? <Swatch color={color} logo={logo} size={12} /> : <i style={{ background: color }} />)}
+      {color && (logo ? <Swatch color={color} logo={logo} logoFull={logoFull} size={12} /> : <i style={{ background: color }} />)}
       {children}
     </>
   );
@@ -288,11 +288,13 @@ export const WorkDot = ({ color }: { color?: string }) => <span className="rd-wd
 export const Kbd = ({ children }: { children: ReactNode }) => <span className="rd-kbd">{children}</span>;
 /** A Bereich's mark: its logo when it has one (set in the Bereich's settings), else its colour block. A
  *  logo that fails to load falls back to the colour. `round` for the collapsed rail (a circle in a circle). */
-export function Swatch({ color, logo, size = 16, round, children }: { color: string; logo?: string | null; size?: 24 | 22 | 20 | 18 | 16 | 12 | 10; round?: boolean; children?: ReactNode }) {
+/** A Bereich's colour block or logo. `logoFull`: the logo is an app icon (opaque, square; the server says so),
+ *  drawn edge to edge in the tile's shape instead of on the white plate. */
+export function Swatch({ color, logo, logoFull, size = 16, round, children }: { color: string; logo?: string | null; logoFull?: boolean; size?: 24 | 22 | 20 | 18 | 16 | 12 | 10; round?: boolean; children?: ReactNode }) {
   const [bad, setBad] = useState<string | null>(null);
   const img = logo && bad !== logo ? logo : null;
   return (
-    <span className={cx("rd-swq", size !== 16 && `s${size}`, img && "lg", round && "round")} style={img ? undefined : { background: color }}>
+    <span className={cx("rd-swq", size !== 16 && `s${size}`, img && "lg", img && logoFull && "full", round && "round")} style={img ? undefined : { background: color }}>
       {img && <img src={img} alt="" draggable={false} onError={() => setBad(img)} />}
       {children}
     </span>
@@ -1243,9 +1245,9 @@ export function Row({ icon, title, line, on, done, onClick, isStatic, className,
   );
 }
 /** The area line under a row: colour dot, area name, the place inside it. */
-export const AreaLine = ({ color, logo, children }: { color?: string; logo?: string | null; children: ReactNode }) => (
+export const AreaLine = ({ color, logo, logoFull, children }: { color?: string; logo?: string | null; logoFull?: boolean; children: ReactNode }) => (
   <span className="rd-ebl">
-    {color && (logo ? <Swatch color={color} logo={logo} size={12} /> : <i style={{ background: color }} />)}
+    {color && (logo ? <Swatch color={color} logo={logo} logoFull={logoFull} size={12} /> : <i style={{ background: color }} />)}
     {children}
   </span>
 );

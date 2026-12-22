@@ -197,7 +197,7 @@ function OpenWork({ open, looks, onPlace, onTask, onTaskDone }: { open: Work[]; 
           return ps.length ? (
             <div key={a.id} className="rd-col plan-area">
               <span className="rd-lbl plan-al">
-                <Swatch color={a.color} logo={a.logo} size={12} />
+                <Swatch color={a.color} logo={a.logo} logoFull={a.logoFull} size={12} />
                 {a.name}
               </span>
               {ps.map(row)}

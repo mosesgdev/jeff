@@ -57,7 +57,7 @@ export function TopBar({ view, go, areas, curArea, sums, need, jeffMode, user, a
         </button>
         <div ref={box} className="tb-area">
           <button type="button" className={cx("tb-b tb-sel", open && "on")} onClick={() => setOpen(!open)} aria-haspopup="menu" aria-expanded={open}>
-            {cur ? <Swatch color={cur.color} logo={cur.logo} size={18} /> : <Icon name="grid" size={16} />}
+            {cur ? <Swatch color={cur.color} logo={cur.logo} logoFull={cur.logoFull} size={18} /> : <Icon name="grid" size={16} />}
             <span className="tb-an">{cur?.name ?? "Bereich wählen"}</span>
             {elsewhere > 0 && <span className="tb-sum w" aria-label={`${elsewhere} warten in anderen Bereichen`}>{elsewhere}</span>}
             <Icon name="down" size={12} />
@@ -66,7 +66,7 @@ export function TopBar({ view, go, areas, curArea, sums, need, jeffMode, user, a
             <Menu className="tb-menu" label="Bereiche">
               {areas.map((a) => (
                 <MenuItem key={a.id} className={cx("tb-mi", a.id === curArea && "on")} onClick={() => (setOpen(false), go(`bereich:${a.id}` as View))}>
-                  <Swatch color={a.color} logo={a.logo} size={18} />
+                  <Swatch color={a.color} logo={a.logo} logoFull={a.logoFull} size={18} />
                   <span className="tb-an">{a.name}</span>
                   <Sum s={sums[a.id]} />
                   {a.id === curArea && <Icon name="check" size={13} />}

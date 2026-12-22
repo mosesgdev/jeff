@@ -7,6 +7,8 @@ import { config, dataPath, type Area } from "../core/config.ts";
 import { HttpError, route } from "../core/http.ts";
 import { publish } from "../core/live.ts";
 import { JsonFile } from "../core/state.ts";
+import { join } from "node:path";
+import { isOpaqueSquare } from "./opaque.ts";
 
 /** `focus`: a side project whose focus time Heute protects first every day (Dreierrunde, 21 Dec). */
 type Look = { label?: string; color?: string; logo?: { ext: string; v: number }; focus?: boolean };
@@ -23,6 +25,29 @@ const areaById = (id: string): Area => {
   return a;
 };
 
+// Whether a logo is an app icon (opaque and square), read from the file once per file version.
+const fullCache = new Map<string, boolean>();
+const PUBLIC = join(import.meta.dirname, "..", "..", "web", "public");
+function logoFull(file: string | null, ext: string, key: string): boolean {
+  if (!file) return false;
+  const hit = fullCache.get(key);
+  if (hit !== undefined) return hit;
+  let full = false;
+  try {
+    if (existsSync(file)) full = isOpaqueSquare(readFileSync(file), ext);
+  } catch {
+    full = false;
+  }
+  fullCache.set(key, full);
+  return full;
+}
+function configLogoFull(logo: string | undefined): boolean {
+  const m = logo?.match(/^\/([\w./-]+)\.(png|jpe?g)$/i);
+  if (!m || m[1].includes("..")) return false;
+  const ext = m[2].toLowerCase() === "png" ? "png" : "jpg";
+  return logoFull(join(PUBLIC, `${m[1]}.${m[2]}`), ext, `cfg:${logo}`);
+}
+
 /** The Bereiche as the app shows them: the config plus what was set in the app. */
 export function areasForApp() {
   return config().areas.map(({ id, label, logo, buzz, t3, color }) => {
@@ -35,6 +60,8 @@ export function areasForApp() {
       // An uploaded logo wins; else the config's (a path under web/public), else none: the colour block.
       logo: l.logo ? `/api/areas/${encodeURIComponent(id)}/logo?v=${l.logo.v}` : (logo ?? null),
       customLogo: !!l.logo,
+      // An app icon (opaque, square): shown edge to edge with the tile's corners, not on the white plate.
+      logoFull: l.logo ? logoFull(logoFile(id, l.logo.ext), l.logo.ext, `${id}:${l.logo.ext}:${l.logo.v}`) : configLogoFull(logo),
       focus: !!l.focus,
       buzz: buzz ?? null,
       repo: t3 ? t3.folder.replace(/\/$/, "").split("/").pop()! : null,
