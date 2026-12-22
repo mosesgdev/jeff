@@ -1015,3 +1015,92 @@ body.rd-on.rd-dark .rd-code-hl span[style] {
     mask-image: none;
   }
 }
+
+/* ---------- generative UI in answers (lib/answer.ts) ---------- */
+/* A Claude artifact: the shape of a file from Jeff (.rd-mfile), calm, no colour of its own. The title is one line
+   cut with an ellipsis; the whole card draws the focus ring of its button (outline: no layout jump). */
+.rd .rd-art {
+  max-width: 560px;
+  min-width: 0;
+}
+.rd .rd-art-open:focus-visible {
+  outline: none;
+}
+.rd .rd-art:has(> .rd-art-open:focus-visible) {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+.rd .rd-art-tx {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.rd .rd-art-n,
+.rd .rd-art-m {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.rd .rd-art-n {
+  font-size: var(--t-ui);
+  line-height: 1.35;
+  color: var(--ink);
+}
+.rd .rd-art-m {
+  font-size: var(--t-meta);
+  line-height: 1.35;
+  color: var(--ink3);
+  font-variant-numeric: tabular-nums;
+}
+.rd .rd-art .rd-art-cp {
+  flex: none;
+  color: var(--ink3);
+}
+.rd .rd-art .rd-art-cp:hover {
+  color: var(--ink);
+}
+
+/* A widget (::preview): straight on the chat ground, as wide as the column (at most 960px), as tall as its
+   content; the height eases when the content grows or shrinks. */
+.rd .rd-wdg {
+  position: relative;
+  width: 100%;
+  max-width: 960px;
+  margin: 4px 0 10px;
+  transition: height var(--d2) var(--ease);
+}
+.rd .rd-wdg-f {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  background: transparent;
+  border-radius: var(--r-tile);
+}
+.rd .rd-wdg-f:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+.rd .rd-wdg-wait {
+  border-radius: var(--r-card);
+  background: var(--soft);
+}
+.rd .rd-wdg-bad {
+  margin: 2px 0 8px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .rd .rd-wdg {
+    transition: none;
+  }
+}
+
+/* Any other directive (::name{…} with nothing to open): a quiet line, never the raw syntax. */
+.rd .rd-dnote {
+  margin: 2px 0 8px;
+  font-size: var(--t-body);
+  color: var(--ink3);
+  overflow-wrap: anywhere;
+}

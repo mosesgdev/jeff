@@ -65,6 +65,14 @@ struct MarkdownBlocks: View {
         .font(M.meta).foregroundStyle(M.ink2)
         .padding(.horizontal, 8).padding(.vertical, 4)
         .background(M.field, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+    case .artifact(let url, let title, _):
+      Text(Self.inline("↗ [\(title)](\(url))")).font(M.body).foregroundStyle(M.ink)
+    case .widget(let path, _):
+      Label("\((path as NSString).lastPathComponent) · Widget in Jeff", systemImage: "square.grid.2x2").font(M.meta).foregroundStyle(M.ink2)
+    case .note(let text):
+      Text(text).font(M.meta).foregroundStyle(M.ink3)
+    case .link(let url, let title):
+      Text(Self.inline("↗ [\(title.isEmpty ? url : title)](\(url))")).font(M.body).foregroundStyle(M.ink)
     case .code(let s, _):
       ScrollView(.horizontal, showsIndicators: false) {
         Text(s).font(.system(size: 12, design: .monospaced)).foregroundStyle(M.ink).padding(10)

@@ -79,3 +79,41 @@ test("named but blocked, wrong type, outside $HOME or missing: nothing", async (
   answers["hermes:s1"].push(`MEDIA:${proj}/gone.png`);
   assert.equal(await resolveMedia(join(proj, "gone.png"), "hermes:s1"), null);
 });
+
+/* ::preview{file="/abs/x.html"} (generative UI): the widget's HTML is served only when the session's answer names
+ * exactly this path in a ::preview line, by the same rules as MEDIA (realpath, BLOCKED, $HOME, size), and only as a
+ * download (the chat puts it into a sandboxed frame; it never becomes a page on Jeff's origin). */
+const widgets = join(home, "projects/demo/widgets");
+mkdirSync(widgets, { recursive: true });
+writeFileSync(join(widgets, "chart.html"), "<p>v1</p>");
+writeFileSync(join(widgets, "other.html"), "<p>x</p>");
+mkdirSync(join(home, "projects/demo/.git"), { recursive: true });
+writeFileSync(join(home, "projects/demo/.git/w.html"), "<p>git</p>");
+answers["hermes:w"] = [
+  `Das Diagramm:\n::preview{file="${widgets}/chart.html"}\n::preview{file="${home}/projects/demo/.git/w.html"}\n::preview{file="widgets/rel.html"}`,
+  "```\n::preview{file=\"" + widgets + "/other.html\"}\n```",
+];
+
+test("namedPaths finds ::preview files (absolute only, not inside code fences)", () => {
+  assert.deepEqual([...namedPaths('a\n::preview{file="/x/a b.html"}\n::preview{file="rel.html"}\n  ::preview{height="300" file="/y/c.html"}  ')], ["/x/a b.html", "/y/c.html"]);
+  assert.deepEqual([...namedPaths('```\n::preview{file="/x/in-code.html"}\n```\nMEDIA:/x/m.png')], ["/x/m.png"]);
+});
+
+test("::preview: a named widget is served (as HTML), a not named or blocked one is not", async () => {
+  const f = await resolveMedia(join(widgets, "chart.html"), "hermes:w");
+  assert.equal(f?.type, "text/html; charset=utf-8");
+  assert.equal(readFileSync(f!.path, "utf8"), "<p>v1</p>");
+  assert.equal(await resolveMedia(join(widgets, "other.html"), "hermes:w"), null); // only inside a code fence
+  assert.equal(await resolveMedia(join(widgets, "chart.html"), "hermes:other"), null);
+  assert.equal(await resolveMedia(join(widgets, "chart.html")), null);
+  assert.equal(await resolveMedia(join(home, "projects/demo/.git/w.html"), "hermes:w"), null); // BLOCKED
+  assert.equal(await resolveMedia("widgets/rel.html", "hermes:w"), null); // relative: never
+});
+
+test("::preview: a widget Hermes writes again shows its new state (a new copy)", async () => {
+  const a = await resolveMedia(join(widgets, "chart.html"), "hermes:w");
+  writeFileSync(join(widgets, "chart.html"), "<p>version 2</p>");
+  const b = await resolveMedia(join(widgets, "chart.html"), "hermes:w");
+  assert.notEqual(a?.path, b?.path);
+  assert.equal(readFileSync(b!.path, "utf8"), "<p>version 2</p>");
+});

@@ -1,10 +1,10 @@
-// A session's preview line for lists: no app directives (::view, ::browser), no MEDIA paths, no Markdown
-// marks, no code fences, one line.
+import { dropDirectives } from "./answer.ts";
+
+// A session's preview line for lists: no directive syntax (an artifact by its title, the rest gone), no MEDIA
+// paths, no Markdown marks, no code fences, one line.
 export function cleanPreview(t?: string | null): string {
   if (!t) return "";
-  return sessionRefs(t, (title) => `„${title}“`)
-    .replace(/::(view|browser)\{[^}]*\}?/g, "")
-    .replace(/::(view|browser)\{.*$/g, "")
+  return dropDirectives(sessionRefs(t, (title) => `„${title}“`))
     .replace(/\[Angehängte (?:Audio)?[Dd]atei: [^\]\n]*\]/g, " ")
     .replace(/MEDIA:\s*\S+/g, "")
     .replace(/```\w*/g, "")

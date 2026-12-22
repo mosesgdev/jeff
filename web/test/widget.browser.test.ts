@@ -1,0 +1,106 @@
+// The chat widget (::preview, ui/views/chat/Widget.tsx) in real Chrome, headless: a widget cannot read Jeff's
+// origin, its /api, storage or cookies, cannot make a request at all, and sends nothing by itself; a real click on
+// data-hermes-send sends exactly that text once; the height follows the content; a theme change reaches the
+// widget without reloading it. Run: pnpm test:web (needs Google Chrome; set CHROME_PATH otherwise).
+import { after, before, test } from "node:test";
+import assert from "node:assert/strict";
+import { createServer, type ViteDevServer } from "vite";
+import react from "@vitejs/plugin-react";
+import { chromium, type Browser, type Page } from "playwright-core";
+
+let vite: ViteDevServer;
+let browser: Browser;
+let page: Page;
+let url = "";
+const hits: string[] = [];
+
+before(async () => {
+  vite = await createServer({
+    configFile: false,
+    root: import.meta.dirname + "/widget",
+    plugins: [
+      react(),
+      {
+        name: "jeff-api",
+        configureServer(s) {
+          s.middlewares.use("/api", (req, res) => {
+            hits.push(`${req.method} ${req.url} origin=${req.headers.origin ?? "-"}`);
+            res.setHeader("Access-Control-Allow-Origin", "*"); // even a careless route must not help the widget
+            res.end("TOPSECRET");
+          });
+        },
+      },
+    ],
+    logLevel: "error",
+    server: { host: "127.0.0.1", port: 0 },
+  });
+  await vite.listen();
+  const a = vite.httpServer!.address() as { port: number };
+  url = `http://127.0.0.1:${a.port}/`;
+  browser = await chromium.launch({ headless: true, ...(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : { channel: "chrome" }) });
+  page = await browser.newPage();
+  await page.goto(url);
+  await page.waitForFunction(() => (window as any).probes.length > 0, null, { timeout: 15_000 });
+  await page.waitForTimeout(400);
+});
+after(async () => {
+  await browser?.close();
+  await vite?.close();
+});
+
+const frame = () => page.frameLocator("iframe.rd-wdg-f");
+
+test("the frame is sandboxed without allow-same-origin and has an opaque origin", async () => {
+  assert.equal(await page.locator("iframe.rd-wdg-f").getAttribute("sandbox"), "allow-scripts");
+  const r = (await page.evaluate(() => (window as any).probes[0])) as Record<string, unknown>;
+  assert.equal(r.origin, "null");
+});
+
+test("a widget cannot read Jeff's document, storage, cookies or /api, and reaches the server not at all", async () => {
+  const r = (await page.evaluate(() => (window as any).probes[0])) as Record<string, unknown>;
+  assert.equal(r.parentDoc, "blocked");
+  assert.equal(r.storage, "blocked");
+  assert.notEqual(r.cookie, "jeff=geheim");
+  assert.equal(r.fetch, "blocked");
+  // (the page's own modules ask /api/live and the like; the widget's targets are /api/secret)
+  assert.deepEqual(hits.filter((h) => h.includes("/secret")), [], "no request from the widget reached the server (fetch, img)");
+});
+
+test("nothing is sent by itself, not even with the token read from the page", async () => {
+  const r = (await page.evaluate(() => (window as any).probes[0])) as Record<string, unknown>;
+  assert.equal(r.tokenFound, true);
+  assert.deepEqual(await page.evaluate(() => (window as any).sent), []);
+  await page.waitForFunction(() => (window as any).probes[0].autoSend);
+  assert.equal(((await page.evaluate(() => (window as any).probes[0].autoSend)) as { ok: boolean }).ok, false);
+});
+
+test("a real click on data-hermes-send sends exactly that text, once", async () => {
+  await frame().locator("#send").click();
+  await page.waitForFunction(() => (window as any).sent.length > 0);
+  await page.waitForTimeout(300);
+  assert.deepEqual(await page.evaluate(() => (window as any).sent), ["Zeig Q3"]);
+});
+
+test("the height follows the content", async () => {
+  const before = (await page.locator(".rd-wdg").boundingBox())!.height;
+  await frame().locator("#grow").click();
+  await page.waitForFunction((h) => document.querySelector(".rd-wdg")!.getBoundingClientRect().height > h + 100, before, { timeout: 5000 });
+  const w = (await page.locator(".rd-wdg").boundingBox())!.width;
+  assert.ok(w > 600 && w <= 960, `width follows the column: ${w}`);
+  assert.deepEqual(await page.evaluate(() => (window as any).sent), ["Zeig Q3"], "the grow button sends nothing");
+});
+
+test("a theme change reaches the widget live, without reloading it", async () => {
+  const f = page.frames().find((x) => x !== page.mainFrame())!;
+  const id = await f.evaluate(() => (window as any).loadedAt);
+  const light = await f.evaluate(() => (window as any).readVar());
+  await page.evaluate(() => (window as any).setDark(true));
+  await page.waitForFunction(() => {
+    const fr = document.querySelector("iframe.rd-wdg-f") as HTMLIFrameElement;
+    return fr.style.colorScheme === "dark";
+  });
+  await page.waitForTimeout(200);
+  const dark = await f.evaluate(() => (window as any).readVar());
+  assert.notEqual(dark, light);
+  assert.equal(await f.evaluate(() => (window as any).loadedAt), id, "same document, not reloaded");
+});

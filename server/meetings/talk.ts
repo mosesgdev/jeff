@@ -1,6 +1,7 @@
 // Gespräche mit Jeff (Alex, 19 Dec): a Hermes session Alex mostly spoke (GPT Live, dictation) or saved by hand
 // ("Als Gespräch speichern") is also a meeting, to read again later. Pure functions, no I/O: which sessions count,
 // their turns as a transcript, the summary prompt, and where the conversation goes (its Bereich).
+import { artifactOf, parseAttrs } from "../../web/src/lib/answer.ts";
 import { createHash } from "node:crypto";
 import type { MeetingLine, MeetingSummary } from "./parse.ts";
 
@@ -54,9 +55,24 @@ export function turnsFrom(raw: any[], clean: { user: (t: string) => string; jeff
   return out;
 }
 
-/** The App's hint block ("[Jeff · App] …") in any form it was stored in, and Jeff's ::view rows. */
+/** The App's hint block ("[Jeff · App] …") in any form it was stored in. */
 export const dropAppNote = (t: string) => t.split(/\n*\[Jeff · App\]\n/)[0];
-export const dropViewRows = (t: string) => t.replace(/^::(view|browser)\{[^\n]*\}\s*$/gm, "").replace(/^MEDIA:\S+\s*$/gm, "").trimEnd();
+/** Jeff's directive lines and MEDIA rows out of the meeting text: an artifact stays as its link, every other
+ *  `::name{…}` line goes (web/src/lib/answer.ts). Inside a code fence everything stays. */
+export function dropViewRows(t: string): string {
+  let fence = false;
+  const out: string[] = [];
+  for (const line of t.split("\n")) {
+    if (/^\s*```/.test(line)) fence = !fence;
+    const d = !fence && line.match(/^\s*::([a-zA-Z][\w-]*)\{(.*)\}\s*$/);
+    if (d) {
+      const a = parseAttrs(d[2]);
+      const art = d[1].toLowerCase() === "artifact" ? artifactOf(a.url ?? "", a.title) : null;
+      if (art) out.push(`[${art.title.replace(/[[\]]/g, "")}](${art.url})`);
+    } else if (fence || !/^MEDIA:\S+\s*$/.test(line)) out.push(line);
+  }
+  return out.join("\n").trimEnd();
+}
 
 const hm = (ms: number | null) => (ms ? new Date(ms).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" }) : "");
 /** The conversation as meeting lines: who (Alex's name or Jeff's), the time of day, the text. */

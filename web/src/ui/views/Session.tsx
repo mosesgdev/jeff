@@ -21,6 +21,7 @@ import type { Item } from "../eingang/model.ts";
 import { Button, Composer, StatusLabel, StatusMark, Icon, IconButton, JeffAvatar, Logo, Swatch, type JeffMode, type RowState, type SlashCommand } from "../ui.tsx";
 import { Ask } from "./chat/Ask.tsx";
 import { DocContext, JumpContext, MediaSrcContext, RunContext, ZoomImg, type DocRef, type Jump, type RunTarget } from "./chat/Rich.tsx";
+import { ChatEpochContext, WidgetSendContext } from "./chat/Widget.tsx";
 import { AgentTurn, SteerTag } from "./chat/Turn.tsx";
 import "./chat/chat.css";
 import { harnessLabel, isT3, sessionMenu } from "./Bereich.tsx";
@@ -459,6 +460,13 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
     return sendToSession(id, v, files.filter((f) => f.path).map((f) => ({ name: f.name, path: f.path!, size: f.size })));
   };
   const stop = () => (hermes && s ? run(stopChat(s.native)) : run(stopSession(id)));
+  // A widget's button (chat/Widget.tsx, after Alex's click): its text as a turn in exactly this session. Not while
+  // a subagent is peeked at; the composer's draft stays as it is.
+  const widgetSend = useMemo(
+    () => (!s || peek || !(hermes || t3) ? null : (v: string) => (hermes ? sendChat(s.native, v, []) : sendToSession(id, v, [])).catch((e: Error) => (setErr(e.message), Promise.reject(e)))),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [s?.native, id, hermes, t3, !!peek],
+  );
 
   // The newest run of Jeff's messages gets the live avatar, older ones a still one.
   const lastJ = msgs.map((m) => m.role).lastIndexOf("assistant");
@@ -500,6 +508,10 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
   const pick = useCallback((v: string) => sendNow.current(v), []);
   const title = s?.title ?? "Session";
   const turnLive = peek ? peekChat?.state === "running" : running;
+  // Widgets read their file again when a turn has ended (Hermes may have written it anew), not on every delta.
+  const epochRef = useRef(0);
+  if (!turnLive) epochRef.current = msgs.length;
+  const widgetEpoch = epochRef.current;
   const turnStatus = (peek ? peekChat?.status : chat?.status) ?? null;
   const turnSince = (peek ? peekChat?.startedAt : chat?.startedAt) ?? null;
   const lines = useMemo(
@@ -612,6 +624,8 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
             <MediaSrcContext.Provider value={mediaSrc}>
             <DocContext.Provider value={openDoc}>
             <RunContext.Provider value={runTarget}>
+            <WidgetSendContext.Provider value={widgetSend}>
+            <ChatEpochContext.Provider value={widgetEpoch}>
             <ChatContent className="rd-chat" role="none" onClick={onLinkClick}>
               {peek && (
                 <div className="rd-peek">
@@ -699,6 +713,8 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
               )}
               {(err || chat?.error) && <p className="rd-ses-err">{err || chat?.error}</p>}
             </ChatContent>
+            </ChatEpochContext.Provider>
+            </WidgetSendContext.Provider>
             </RunContext.Provider>
             </DocContext.Provider>
             </MediaSrcContext.Provider>

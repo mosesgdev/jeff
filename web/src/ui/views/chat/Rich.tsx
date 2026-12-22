@@ -2,8 +2,11 @@
 //   ::view{name="buzz" channel="…" thread="…" from="…" text="…"}   a Buzz message or thread
 //   ::view{name="mail" from="…" text="…"}                            a mail
 //   ::browser{url="https://…" title="…"}                             a web page
+//   ::artifact{url="https://claude.ai/artifact/…" title="…"}         a Claude artifact (chat/Artifact.tsx)
+//   ::preview{file="/abs/x.html"}                                    an HTML widget (chat/Widget.tsx)
 //   MEDIA:/abs/path                                                  a file Hermes made (Hermes' convention)
-// Directives become rows under the text, like sources; MEDIA files show where they stand.
+// ::view and ::browser rows go under the text, like sources; MEDIA files, artifact cards, widgets and the quiet
+// line of any other directive show where they stand (lib/answer.ts). No directive line is ever shown raw.
 import { createContext, memo, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useIsCodeFenceIncomplete, type Components } from "streamdown/core";
@@ -33,7 +36,9 @@ export const DocContext = createContext<((d: DocRef) => void) | null>(null);
 export type RunTarget = { run: (cmd: string) => void; where: () => Promise<{ machine: string; cwd: string | null }> };
 export const RunContext = createContext<RunTarget | null>(null);
 
-import { answerText, holdPartial, parseAttrs, splitAnswer, type Attrs, type Block } from "../../../lib/answer.ts";
+import { answerText, holdPartial, parseAttrs, shownUrl, splitAnswer, type Attrs, type Block } from "../../../lib/answer.ts";
+import { ArtifactCard } from "./Artifact.tsx";
+import { Widget } from "./Widget.tsx";
 export { answerText, parseAttrs, splitAnswer };
 
 /* ---------- small parts ---------- */
@@ -324,7 +329,7 @@ function Row({ kind, a }: { kind: "view" | "browser"; a: Attrs }) {
   let to: Jump | null = null;
   if (kind === "browser") {
     head = a.title || host(a.url);
-    line = host(a.url);
+    line = host(shownUrl(a.url));
     to = { to: "url", url: a.url, title: a.title };
   } else if (a.name === "buzz") {
     logo = <Logo k="buzz" grey />;
@@ -416,7 +421,21 @@ export const Rich = memo(function Rich({ text: raw, streaming = false }: { text:
   const box = useSoftEnd(streaming);
   return (
     <div className="rd-jt md" ref={box}>
-      {blocks.map((b, i) => (b.k === "md" ? <Md key={i} text={b.text} streaming={streaming && i === blocks.length - 1} /> : b.k === "media" ? <MediaFile key={i} path={b.path} /> : null))}
+      {blocks.map((b, i) =>
+        b.k === "md" ? (
+          <Md key={i} text={b.text} streaming={streaming && i === blocks.length - 1} />
+        ) : b.k === "media" ? (
+          <MediaFile key={i} path={b.path} />
+        ) : b.k === "artifact" ? (
+          <ArtifactCard key={i} a={b.a} />
+        ) : b.k === "preview" ? (
+          <Widget key={b.file + i} file={b.file} ok={b.ok} streaming={streaming} />
+        ) : b.k === "note" ? (
+          <p key={i} className="rd-dnote">
+            {b.text}
+          </p>
+        ) : null,
+      )}
       {rows.length > 0 && (
         <div className="rd-col rd-rows">
           {rows.map((r, i) => (

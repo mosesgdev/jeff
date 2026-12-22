@@ -132,6 +132,8 @@ struct T3SessionView: View {
     switch b {
     case .me(let it): Bubble(text: it.text ?? "")
     case .text(let it): MarkdownText(text: it.text ?? "").environment(\.softTail, feed.working).environment(\.mediaT3, session.id).environment(\.termSession, btw == nil ? session.id : nil)
+      .environment(\.widgetSend, { [store, session] t in Task { try? await store.send(session, t) } })
+      .environment(\.chatEpoch, feed.working ? 0 : feed.items.count)
     case .thinking(let it): StepsGroup(items: [it])
     case .steps(_, let items): StepsGroup(items: items)
     case .note(_, let t, let bad):
