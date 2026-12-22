@@ -23,6 +23,7 @@ import { BuzzFace } from "./BuzzFace.tsx";
 import { BuzzSidebar } from "./BuzzSidebar.tsx";
 import { MemberFaces } from "./BuzzMembers.tsx";
 import { CanvasPane, useHasCanvas } from "./BuzzCanvas.tsx";
+import { applyFormat, FORMATS, formatKey, pastedTable, type BuzzFormat } from "../../lib/buzzFormat.ts";
 import { AskJeff, putDraft, type AskTarget } from "./BuzzJeff.tsx";
 import { CommsToast, Quiet, ago, byDay, dayLabel, hhmm, useSend, type SendSpec, type Sending } from "./shared.tsx";
 import { deFormat } from "../../lib/dates.ts";
@@ -917,6 +918,20 @@ function BuzzComposer({ c, ch, root, author, placeholder, send: go, place }: { c
             ? emo.list.slice(0, 8).map((x) => ({ key: x.id, label: `:${x.shortcode}:`, face: <span className="bz-emo" aria-hidden="true">{x.text}</span>, take: () => (setText(text.slice(0, eq.start) + x.text), setPick(0)) }))
             : [];
   const hits = opts;
+  // Formatting as in Buzz (ComposerFormattingTools.tsx): a toggle in the toolbar shows the tools; the shortcuts work
+  // either way. Each tool writes Buzz's Markdown around the selection (lib/buzzFormat.ts).
+  const box = useRef<HTMLDivElement>(null);
+  const [fmt, setFmt] = useState(() => localStorage.getItem("jeff.buzz.format") === "1");
+  const fieldEl = () => box.current?.querySelector<HTMLTextAreaElement>(".rd-pill textarea") ?? null;
+  const edit = (r: { text: string; start: number; end: number }) => {
+    const el = fieldEl();
+    setText(r.text);
+    requestAnimationFrame(() => el && (el.focus(), el.setSelectionRange(r.start, r.end)));
+  };
+  const format = (f: BuzzFormat) => {
+    const el = fieldEl();
+    if (el) edit(applyFormat(el.value, el.selectionStart, el.selectionEnd, f));
+  };
   /** "#name" picked from the list goes out as Buzz's channel link; typed by hand it stays text. */
   const withLinks = (v: string) =>
     [...linked.current].reduce((acc, [name, id]) => acc.replace(new RegExp(`(^|[\\s(])#${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\p{L}\\p{N}_-])`, "gu"), (_, pre) => `${pre}[\\#${name}](buzz://channel/${encodeURIComponent(id)})`), v);
@@ -934,7 +949,22 @@ function BuzzComposer({ c, ch, root, author, placeholder, send: go, place }: { c
   return (
     <div
       className="mo-comp"
+      ref={box}
+      onPasteCapture={(e) => {
+        // A pasted table (a sheet, a page, tab-separated text) goes in as a Markdown table, as in Buzz.
+        const el = e.target as HTMLTextAreaElement;
+        if (el.tagName !== "TEXTAREA" || e.clipboardData.files.length) return;
+        const md = pastedTable(e.clipboardData.getData("text/html"), e.clipboardData.getData("text/plain"));
+        if (!md) return;
+        e.preventDefault();
+        const a = el.selectionStart;
+        const pre = a > 0 && el.value[a - 1] !== "\n" ? "\n\n" : "";
+        const put = pre + md + "\n";
+        edit({ text: el.value.slice(0, a) + put + el.value.slice(el.selectionEnd), start: a + put.length, end: a + put.length });
+      }}
       onKeyDownCapture={(e) => {
+        const f = (e.target as HTMLElement).tagName === "TEXTAREA" ? formatKey(e) : null;
+        if (f) return (e.preventDefault(), e.stopPropagation(), format(f));
         if (!hits.length) return;
         if (e.key === "ArrowDown" || e.key === "ArrowUp") {
           e.preventDefault();
@@ -972,6 +1002,18 @@ function BuzzComposer({ c, ch, root, author, placeholder, send: go, place }: { c
             attach={() => fileIn.current?.click()}
             onFiles={addFiles}
             canSend={files.length > 0 && !busy.length}
+            lead={
+              <>
+                <IconButton icon="format" label={fmt ? "Formatierung ausblenden" : "Formatierung"} round on={fmt} onClick={() => (setFmt(!fmt), localStorage.setItem("jeff.buzz.format", fmt ? "0" : "1"))} />
+                {fmt && (
+                  <span className="bz-fmt" role="toolbar" aria-label="Formatierung">
+                    {FORMATS.map((x) => (
+                      <IconButton key={x.f} icon={x.icon} size={15} label={`${x.label} (${x.kbd})`} onMouseDown={(e) => e.preventDefault()} onClick={() => format(x.f)} />
+                    ))}
+                  </span>
+                )}
+              </>
+            }
             above={
               (files.length > 0 || busy.length > 0 || err) && (
                 <div className="rd-achips">

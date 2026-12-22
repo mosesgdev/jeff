@@ -143,7 +143,7 @@ struct HomeView: View {
   /// Home grouped by Bereich (web: views/Home.tsx, DESIGN.md "Jeff-Hauptansicht"): what needs Alex, runs or is
   /// new; never a "Fertig" row as "braucht dich".
   private var groups: [HomeGroup] {
-    let gs = HomeStatus.groups(store.sessions, areas: store.config?.areas ?? [], now: store.clock)
+    let gs = Perf.measure("home groups", "\(store.sessions.count) sessions") { HomeStatus.groups(store.sessions, areas: store.config?.areas ?? [], now: store.clock) }
     return order.arrange("groups", gs, hold: hold, id: \.id).map { g in
       var g = g
       g.rows = order.arrange("rows:\(g.id)", g.rows, hold: hold, id: \.id).map { r in

@@ -415,6 +415,35 @@ test("Canvas as Buzz: the header offers it only where one is saved, the pane sho
   await p.close();
 });
 
+test("composer formatting as Buzz: the toggle shows the tools, a tool and its shortcut wrap the selection, a pasted table becomes Markdown", async () => {
+  const p = await open("");
+  await p.waitForSelector(".bz-msg");
+  const box = p.locator(".bz-read > .mo-comp textarea");
+  await box.fill("ein Wort");
+  await box.evaluate((el: HTMLTextAreaElement) => el.setSelectionRange(4, 8));
+  await p.keyboard.press("Meta+b");
+  assert.equal(await box.inputValue(), "ein **Wort**");
+  await p.keyboard.press("Meta+b");
+  assert.equal(await box.inputValue(), "ein Wort", "a second press takes it off");
+  await p.getByRole("button", { name: "Formatierung" }).click();
+  const tools = p.getByRole("toolbar", { name: "Formatierung" });
+  assert.equal(await tools.getByRole("button").count(), 9);
+  await box.evaluate((el: HTMLTextAreaElement) => el.setSelectionRange(0, 8));
+  await tools.getByRole("button", { name: "Liste (⌘⇧8)" }).click();
+  assert.equal(await box.inputValue(), "- ein Wort");
+  await box.fill("");
+  await box.focus();
+  await box.evaluate((el) => {
+    const dt = new DataTransfer();
+    dt.setData("text/plain", "Thema\tWer\nNord\tJonas");
+    el.dispatchEvent(new ClipboardEvent("paste", { clipboardData: dt, bubbles: true, cancelable: true }));
+  });
+  assert.equal(await box.inputValue(), "| Thema | Wer |\n| --- | --- |\n| Nord | Jonas |\n");
+  await box.fill("");
+  await p.evaluate(() => localStorage.removeItem("jeff.buzz.format"));
+  await p.close();
+});
+
 test("a community without pins shows no pin item and no pin button", async () => {
   const p = await open("nopins");
   await p.waitForSelector(".bz-msg");
