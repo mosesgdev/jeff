@@ -919,7 +919,7 @@ type LivePhase = NonNullable<ReturnType<typeof useLive>>["phase"];
 type VizState = LivePhase | "speaking";
 
 const media = (q: string) => (typeof window !== "undefined" ? window.matchMedia(q) : null);
-function useMedia(q: string) {
+export function useMedia(q: string) {
   return useSyncExternalStore(
     (f) => {
       const m = media(q);

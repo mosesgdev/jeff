@@ -306,6 +306,13 @@ right column starts with **Projektkontext**: Ziel, Stand and Regeln from its con
 template one line says that Ziel and Regeln are missing. Under it **Gemerkt** (facts with `project: <folder>`), then the
 usual cards. No "Koordinator" offer until it exists.
 
+**Ohne rechte Spalte (Alex, 22 Dec).** Below 1101px, or with the navbar's switch off, the Bereich's and the project's
+right column is not shown. Its cards then stand at the end of the middle as quiet folds in the style of "N weitere
+Projekte ohne offene Arbeit" ("Projektkontext", "Zuletzt fertig (16)", "Gemerkt (2)", …), each opening the same rows; the
+switch looks on only while the column is visible. In both: a card's count ends on the edge of the times below it, every
+section head stands 8px above its first row, a row's time is a column of its own (min 7ch, right-aligned) so "+N"
+before it holds its place.
+
 **Ein Wort für fertig (Alex, 19 Dec): „Fertig“.** An answered and a closed session both show "Fertig" with the same check;
 "Erledigt" is only the name of the action that closes a session. The UX-Rundgang fails on "Erledigt" as a status.
 
