@@ -3,6 +3,7 @@
 import { withBuzzDraft } from "../eingang/replies.ts";
 import { route, need, HttpError } from "../core/http.ts";
 import { config } from "../core/config.ts";
+import { preview } from "./preview.ts";
 import { allCommunities, buzzStatus, community, UnsupportedMedia, type BuzzFile } from "./index.ts";
 import { BUZZ_MAX_BYTES, findTool, isAV, MediaError, prepareFile, type MediaFile } from "./transcode.ts";
 import { createWriteStream } from "node:fs";
@@ -70,6 +71,9 @@ export function buzzRoutes() {
     res.end();
   });
   route("GET", "/api/buzz/status", () => buzzStatus());
+
+  // A link's preview card (title, site, picture), read on the server under Buzz's rules (preview.ts).
+  route("GET", "/api/buzz/preview", async (req) => ({ preview: await preview(need(req.query.get("u"), "u")) }));
   // What waits for Alex: his DMs and the channel messages that @-mention him (read with his own key).
   // Each entry that needs an answer carries Jeff's reply draft (`draft`, `reply`; server/eingang/replies.ts).
   route("GET", "/api/buzz/inbox", () => allCommunities().flatMap((c) => c.inbox().map(withBuzzDraft)));
@@ -90,9 +94,13 @@ export function buzzRoutes() {
     const ch = c.store.channels.get(req.params.channel);
     if (!ch) throw new HttpError(404, "unknown channel");
     const limit = Math.min(300, Number(req.query.get("limit") ?? 80));
+    const lines = c.store.replyLines(ch.id, c.user);
     return {
       channel: ch,
-      messages: c.store.channelMessages(ch.id, limit).map((m) => ({ ...c.view(m), replies: c.store.thread(m.id).length - 1 })),
+      messages: c.store.channelMessages(ch.id, limit).map((m) => {
+        const l = lines.get(m.id);
+        return { ...c.view(m), replies: l?.replies ?? 0, ...(l ? { repliers: l.repliers, replierCount: l.people.size, threadUnread: l.unread || undefined } : {}) };
+      }),
       threads: c.store.threads(ch.id).slice(0, 50).map((t) => ({ ...t, root: c.view(t.root) })),
     };
   });
@@ -251,6 +259,6 @@ export function buzzRoutes() {
 
   route("GET", "/api/buzz/:community/people", (req) => {
     const c = community(req.params.community);
-    return Object.fromEntries([...c.store.people].map(([pk, p]) => [pk, p]));
+    return Object.fromEntries([...c.store.people.keys()].map((pk) => [pk, c.store.personView(pk)]));
   });
 }

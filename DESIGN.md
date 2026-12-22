@@ -678,19 +678,24 @@ to be retired page by page as each module is rebuilt; do not add new rules to it
 deliberate departure from "one sheet" and "no boxes around messages", approved by Alex from drafts, so he need not
 switch to Buzz Desktop. Jeff's colours and tokens, never Buzz's lime.
 - **Sidebar as cards on the grey ground** (264px, 232px under 1200): a 36px pill search, then one card per place
-  (radius 16, `--raise`, ring, 8px apart): Favoriten, Alex's groups (Buzz "Workspaces"), Kanäle, Direktnachrichten.
-  Rows 34px, radius 12; unread rows weight 650 with a count; the open row filled `--prim`/`--primi`; muted rows ink3.
+  (radius 16, `--raise`, ring, 4px apart): Favoriten, Alex's groups (Buzz "Workspaces"), Kanäle, Direktnachrichten.
+  Measured from Buzz: cards padded 4/8, 4px apart; rows 28px, radius 16, 14px; unread rows weight 700 with a quiet count; the open row filled `--prim`/`--primi`; muted rows ink3.
   A card shows 7 rows ("Alle anzeigen N" opens the full list, Zurück or Esc returns); unreads first by default.
 - **The order is Buzz's own**, read and written as Buzz writes it (kind 30078, NIP-44 to himself), no Jeff store.
   Card height, folding and "Ungelesene zuerst" are only local, as in Buzz. Every change works three ways: dragging
   (rows onto cards, cards among cards; the target card gets an ink ring, the dragged thing half opacity), the
   right-click or ⋯ menu, and the keyboard (Shift+F10 or the menu key). Unreadable order: a note on top, all writes off.
-- **Conversation card** beside it, 8px gap, header 52px with a hairline. Messages are bubbles (radius 20, 9/16
-  padding) in a centred 832px column: others left on `--field`, Alex right on `--blk`; name and time over the first
-  bubble of a group, the 32px avatar beside its last one; reactions and the replies pill below. The day is a hairline
-  with the label in the middle and never covers text. The composer is a raised pill with a clear ring.
-- **A thread opens as a sheet over the composer** (radius 28, the column's width plus 16, at most 74% high, a scrim
-  over the channel); its head has "In die Seitenspalte" which moves it to a pane on the right (360–540px), and back.
+- **Conversation card** beside it, 8px gap, header 40px with a hairline. **Messages follow Buzz Desktop's own code,
+  not a draft** (Alex, 22 Dec; measured values in `docs/buzz-parity.md` "Darstellung"): byline 12/16 (name 500)
+  over the first bubble of a group; the 32px face at the TOP of that first bubble; bubbles 12/16 padding, radius 16,
+  text 14/20, width by content up to max(60%, 100% − 104px); others left on `--field`, Alex right on `--blk`.
+  Reactions inside the bubble (chips 26px without rim, count from two on, a smiley to add; bottom corners 24); the
+  reply line without pill (faces 24px, "N Antworten", curved 2px line, dot when new); mentions as chips with face and
+  name (no "@"), Alex's in blue; links with a small mark and cut in the middle (34 … 10), full address on hover and
+  copy; plain web links get a small card under the bubble. The hover bar sits on the bubble's top right corner.
+  The day is a 0.5px line with the label in the middle and never covers text.
+- **A thread opens as a sheet over the composer** (Buzz ComposerSheet: 8px around the composer, radius 33, head
+  64px, at least 8rem free above, a scrim over the channel); its head has "In die Seitenspalte" which moves it to a pane on the right (360–540px), and back.
   The choice is remembered. A session started from the thread takes the pane.
 
 **Kalender (Life OS look, Alex 21 Dec; `views/kalender.css`).** One panel: the head (title, ‹ Heute ›, the range;

@@ -9,6 +9,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExter
 import { HugeiconsIcon } from "@hugeicons/react";
 import { createPortal } from "react-dom";
 import {
+  SmilePlusIcon,
   Add01Icon, CenterFocusIcon, Folder01Icon, BulbIcon, CheckListIcon, TickDouble02Icon, AudioWave01Icon, ClipboardIcon, MessageAdd01Icon, CursorRectangleSelection01Icon, Archive01Icon, ArrowDown01Icon, ArrowLeft01Icon, ArrowRight01Icon, ArrowUp02Icon, BubbleChatIcon, Calendar01Icon,
   CalendarCheckIn01Icon, Cancel01Icon, CheckmarkCircle02Icon, Delete02Icon, Download01Icon, ExternalLinkIcon, File01Icon, GitBranchIcon,
   GlobeIcon, GridViewIcon, InboxIcon, InboxUnreadIcon, Mail01Icon, Message01Icon, Mic01Icon, MoreHorizontalIcon, Note01Icon,
@@ -77,6 +78,7 @@ export const ICON = {
   gear: Settings01Icon,
   pin: PinIcon,
   smile: SmileIcon,
+  smileplus: SmilePlusIcon,
   edit: PencilEdit01Icon,
   trash: Delete02Icon,
   archive: Archive01Icon,

@@ -119,3 +119,30 @@ test("an unreadable order from Buzz is reported and nothing is written", async (
   assert.deepEqual(await ops(p), []);
   await p.close();
 });
+
+test("messages as in Buzz: mention chips from p tags, links cut in the middle but copied whole, reactions in the bubble", async () => {
+  const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+  await page.goto(url + "?ch=termine");
+  await page.waitForSelector(".bz-card-l");
+  const got = await page.evaluate(() => {
+    const first = document.querySelector(".bz-msg")!;
+    const a = first.querySelector<HTMLAnchorElement>(".bz-a")!;
+    const sel = getSelection()!;
+    sel.selectAllChildren(a);
+    let copied = "";
+    addEventListener("copy", (e) => (copied = e.clipboardData!.getData("text/plain")), { once: true });
+    document.execCommand("copy");
+    sel.removeAllRanges();
+    const visible = [...a.childNodes].filter((n) => !(n instanceof HTMLElement && n.classList.contains("bz-lmid"))).map((n) => n.textContent).join("").replace(/\s/g, "");
+    return { href: a.href, title: a.title, copied, visible, at: first.querySelector(".bz-at")?.textContent, rxInBubble: !!first.querySelector(".bz-bubble > .bz-rx"), count: first.querySelector(".bz-rc")?.textContent, thr: first.querySelector(".bz-thr")?.textContent, cards: document.querySelectorAll(".bz-card-l").length };
+  });
+  assert.equal(got.copied, got.href);
+  assert.equal(got.title, got.href);
+  assert.equal(Array.from(got.visible).length, 34 + 1 + 10);
+  assert.equal(got.at, "Rhea");
+  assert.ok(got.rxInBubble);
+  assert.equal(got.count, "👀", "one person: no count");
+  assert.equal(got.thr, "4 Antworten");
+  assert.equal(got.cards, 1, "only the plain web link (Meet) gets a card; Teams and Zoom are known services");
+  await page.close();
+});

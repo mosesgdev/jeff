@@ -13,6 +13,7 @@ import { useStickToBottom } from "../../lib/stick.ts";
 import type { BuzzFocus } from "../nav.ts";
 import { Button, Composer, Icon, IconButton, Menu, MenuItem, cx, useDismiss } from "../ui.tsx";
 import { BuzzMd } from "./BuzzMd.tsx";
+import { LinkCards, copyWhole } from "./BuzzLinks.tsx";
 import { BuzzFace } from "./BuzzFace.tsx";
 import { BuzzSidebar } from "./BuzzSidebar.tsx";
 import { AskJeff, putDraft, type AskTarget } from "./BuzzJeff.tsx";
@@ -51,6 +52,8 @@ function usePeople(c: string) {
 }
 
 const Face = BuzzFace;
+/** Alex's pubkey per community (from the status), for mentions of him. */
+const meOf = new Map<string, string>();
 
 export function BuzzPage({ focus, agent, session }: { focus: BuzzFocus | null; agent: string; session: (id: string, onClose: () => void) => ReactNode }) {
   // A session from a thread opens in the side column, in the thread's place; closing it shows the thread again.
@@ -116,6 +119,7 @@ export function BuzzPage({ focus, agent, session }: { focus: BuzzFocus | null; a
         <Quiet>Buzz ist nicht eingerichtet. Ohne Jeffs Schlüssel (JEFF_BUZZ_KEY) kann er hier nichts lesen oder senden.</Quiet>
       </div>
     );
+  for (const x of status.communities) if (x.user) meOf.set(x.id, x.user);
   const offline = status.communities.filter((s) => !s.online);
   // Alex writes as himself (his own key), never as Jeff. Without his key the composers say so and do not send.
   const author = (c: string) => {
@@ -194,7 +198,7 @@ function useMsgs(kind: "channel" | "thread", c: string, id: string, ch: string) 
       onBuzzMsg((cc, m) => {
         if (cc !== c) return;
         // A reply counts on its root in the channel view.
-        if (kind === "channel" && m.ch === ch && m.root) return setMsgs((l) => l?.map((x) => (x.id === m.root ? { ...x, replies: (x.replies ?? 0) + (l.some((y) => y.id === m.id) ? 0 : 1) } : x)) ?? l);
+        if (kind === "channel" && m.ch === ch && m.root) return setMsgs((l) => l?.map((x) => (x.id === m.root ? { ...x, replies: (x.replies ?? 0) + (l.some((y) => y.id === m.id) ? 0 : 1), repliers: [m.pubkey, ...(x.repliers ?? []).filter((p) => p !== m.pubkey)].slice(0, 4), threadUnread: x.threadUnread || !m.mine } : x)) ?? l);
         if (!belongs(m)) return;
         setMsgs((l) => {
           if (!l) return l;
@@ -350,13 +354,14 @@ function MsgList({ c, where, msgs, error, jump, open, onThread, onAsk, sending, 
           ))}
         {sending.map((s) => (
           <div key={s.id} className="bz-msg me first last held" aria-live="polite">
-            <span className="bz-face" />
-            <div className="bz-body">
-              <div className="bz-bubble">
-                {s.text && <p>{s.text}</p>}
-                {!!s.files?.length && <span className="bz-meta">{s.files.length === 1 ? "1 Anhang" : `${s.files.length} Anhänge`}</span>}
+            <div className="bz-line">
+              <div className="bz-bw">
+                <div className="bz-bubble">
+                  {s.text && <p>{s.text}</p>}
+                  {!!s.files?.length && <span className="bz-meta">{s.files.length === 1 ? "1 Anhang" : `${s.files.length} Anhänge`}</span>}
+                </div>
+                <span className="bz-meta">sendet …</span>
               </div>
-              <span className="bz-meta">sendet …</span>
             </div>
           </div>
         ))}
@@ -406,18 +411,46 @@ function Msg({ c, where, m, first, last, hi, sel, onThread, onAsk, agent, setNot
     buzzLink(c, m.id).then((l) => navigator.clipboard.writeText(l)).then(() => setNote("Link kopiert."), (x) => setNote(`Link ging nicht: ${x.message ?? x}`));
   };
   const me = m.mine;
+  const status = people[m.pubkey]?.status;
+  const [pick, setPick] = useState(false);
+  const pickRef = useRef<HTMLDivElement>(null);
+  useDismiss(pick, () => setPick(false), pickRef);
+  const myKey = meOf.get(c) ?? null;
+  // Buzz's reaction picker in short: the quick set (the full picker comes with Phase 2).
+  const picker = (
+    <div className="bz-pickw" ref={pickRef}>
+      {pick && (
+        <div className="bz-pick mo-pop" role="menu" aria-label="Reaktion">
+          {QUICK.map((e) => (
+            <button key={e} type="button" className="bz-q" role="menuitem" aria-label={`Mit ${e} reagieren`} onClick={() => (setPick(false), react(e))}>
+              {e}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
   return (
-    <div className={cx("bz-msg", me && "me", first && "first", last && "last", hi && "hi", sel && "sel", menu && "menu")} data-mid={m.id} ref={ref}>
-      <div className="bz-line">
-      <span className="bz-face">{last && <Face name={name} picture={m.picture} bot={m.bot} size={32} />}</span>
-        <div className="bz-body">
-          {first && (
-            <div className="bz-head">
-              <span className="bz-name">{name}</span>
-              {m.bot && !m.mine && <span className="bz-meta">Agent</span>}
-              <span className="bz-meta rd-num">{hhmm(sec(m.at))}</span>
-            </div>
+    <div className={cx("bz-msg", me && "me", first && "first", last && "last", hi && "hi", sel && "sel", (menu || pick) && "menu")} data-mid={m.id} ref={ref}>
+      {first && (
+        <div className="bz-head">
+          <span className="bz-name">{name}</span>
+          {status && (status.emoji || status.text) && (
+            <span className="bz-status" data-tip={[status.emoji, status.text].filter(Boolean).join(" ")}>
+              {status.emojiUrl ? <img src={status.emojiUrl} alt={status.emoji} /> : status.emoji || "💬"}
+            </span>
           )}
+          {m.bot && !m.mine && <span className="bz-meta">Agent</span>}
+          <span className="bz-time rd-num">{hhmm(sec(m.at))}</span>
+        </div>
+      )}
+      <div className="bz-line">
+        {first && (
+          <span className="bz-face">
+            <Face name={name} picture={m.picture} bot={m.bot} size={32} />
+          </span>
+        )}
+        <div className="bz-bw">
           {m.deleted ? (
             <div className="bz-bubble gone">Nachricht gelöscht.</div>
           ) : edit !== null ? (
@@ -435,66 +468,85 @@ function Msg({ c, where, m, first, last, hi, sel, onThread, onAsk, agent, setNot
               <span className="bz-meta">Enter speichert, Esc bricht ab</span>
             </div>
           ) : (
-            <div className="bz-bubble mo-text md" data-quote={`${name} in ${where}`} title={first ? undefined : hhmm(sec(m.at))}>
-              <BuzzMd text={m.text} />
+            <div className={cx("bz-bubble mo-text md", rx.length > 0 && "hasrx")} onCopy={copyWhole} data-quote={`${name} in ${where}`} title={first ? undefined : hhmm(sec(m.at))}>
+              <BuzzMd text={m.text} mentions={m.mentions} people={people} me={myKey} />
               {m.edited && <span className="bz-meta"> (bearbeitet)</span>}
+              {rx.length > 0 && (
+                <div className="bz-rx">
+                  {rx.map(([emoji, who]) => (
+                    <button key={emoji} type="button" className={cx("bz-rc", !!myKey && who.includes(myKey) && "mine")} aria-pressed={!!myKey && who.includes(myKey)} data-tip={who.map((p) => people[p]?.name ?? p.slice(0, 8)).join(", ") || undefined} onClick={() => react(emoji)}>
+                      {emoji}
+                      {who.length > 1 && <span className="rd-num">{who.length}</span>}
+                    </button>
+                  ))}
+                  <button type="button" className="bz-rc add" aria-label="Reaktion hinzufügen" data-tip="Reaktion hinzufügen" onClick={() => setPick(!pick)}>
+                    <Icon name="smileplus" size={16} />
+                  </button>
+                  {picker}
+                </div>
+              )}
+            </div>
+          )}
+          {!m.deleted && edit === null && (
+            <div className="bz-acts" role="toolbar" aria-label="Aktionen">
+              {rx.length === 0 && picker}
+              <IconButton icon="smileplus" label="Reagieren" on={pick} onClick={() => setPick(!pick)} />
+              {onThread && <IconButton icon="reply" label="Im Thread antworten" onClick={() => onThread(m.id)} />}
+              {onAsk && <IconButton icon="spark" label={`${agent} dazu fragen`} onClick={() => onAsk(m)} />}
+              <IconButton icon="link" label="Link kopieren" onClick={copyLink} />
+              <IconButton icon="dots" label="Mehr" on={menu} onClick={() => setMenu(!menu)} />
+              {menu && (
+                <Menu className="mo-pop right" label="Mehr">
+                  <MenuItem onClick={() => setDue(inAnHour())}>In einer Stunde erinnern</MenuItem>
+                  <MenuItem onClick={() => setDue(tonight())}>Heute Abend erinnern</MenuItem>
+                  <MenuItem onClick={() => setDue(tomorrowNine())}>Morgen um 9:00 erinnern</MenuItem>
+                  {due && <MenuItem onClick={() => setDue(null)}>Erinnerung entfernen</MenuItem>}
+                  <MenuItem onClick={() => (setMenu(false), navigator.clipboard.writeText(m.text).then(() => setNote("Text kopiert.")))}>Text kopieren</MenuItem>
+                  <MenuItem onClick={follow}>{followed ? "Thread nicht mehr folgen" : "Thread folgen"}</MenuItem>
+                  {m.mine && <MenuItem onClick={() => (setMenu(false), setEdit(m.text))}>Bearbeiten</MenuItem>}
+                  {(m.mine || m.jeff) &&
+                    (sure ? (
+                      <MenuItem className="danger" onClick={() => (setMenu(false), setSure(false), buzzDelete(c, m.id).then(() => setNote("Gelöscht."), (x) => setNote(`Löschen ging nicht: ${x.message ?? x}`)))}>
+                        Wirklich löschen
+                      </MenuItem>
+                    ) : (
+                      <MenuItem className="danger" onClick={() => setSure(true)}>
+                        Löschen
+                      </MenuItem>
+                    ))}
+                </Menu>
+              )}
             </div>
           )}
         </div>
       </div>
-      <div className="bz-extra">
-        {due && !m.deleted && <p className={cx("bz-due", due <= Date.now() && "now")}>{due <= Date.now() ? "Erinnerung fällig" : `Erinnerung ${dueText(due)}`}</p>}
-        {rx.length > 0 && (
-          <div className="bz-rx">
-            {rx.map(([emoji, who]) => (
-              <button key={emoji} type="button" className="bz-rc" data-tip={who.map((p) => people[p]?.name ?? p.slice(0, 8)).join(", ") || undefined} onClick={() => react(emoji)}>
-                {emoji} <span className="rd-num">{who.length}</span>
-              </button>
-            ))}
-          </div>
-        )}
-        {onThread && (m.replies ?? 0) > 0 && (
-          <button type="button" className="bz-replies" onClick={() => onThread(m.id)}>
-            <span className="bz-rl">{m.replies === 1 ? "1 Antwort" : `${m.replies} Antworten`}</span>
-            <span className="bz-meta">{ago(sec(m.at))}</span>
-          </button>
-        )}
-            </div>
-      {!m.deleted && edit === null && (
-        <div className="bz-acts" role="toolbar" aria-label="Aktionen">
-          {QUICK.map((e) => (
-            <button key={e} type="button" className="bz-q" aria-label={`Mit ${e} reagieren`} onClick={() => react(e)}>
-              {e}
-            </button>
-          ))}
-          {onThread && <IconButton icon="reply" label="Im Thread antworten" onClick={() => onThread(m.id)} />}
-          {onAsk && <IconButton icon="spark" label={`${agent} dazu fragen`} onClick={() => onAsk(m)} />}
-          <IconButton icon="dots" label="Mehr" on={menu} onClick={() => setMenu(!menu)} />
-          {menu && (
-            <Menu className="mo-pop right" label="Mehr">
-              <MenuItem onClick={() => setDue(inAnHour())}>In einer Stunde erinnern</MenuItem>
-              <MenuItem onClick={() => setDue(tonight())}>Heute Abend erinnern</MenuItem>
-              <MenuItem onClick={() => setDue(tomorrowNine())}>Morgen um 9:00 erinnern</MenuItem>
-              {due && <MenuItem onClick={() => setDue(null)}>Erinnerung entfernen</MenuItem>}
-              <MenuItem onClick={() => (setMenu(false), navigator.clipboard.writeText(m.text).then(() => setNote("Text kopiert.")))}>Text kopieren</MenuItem>
-              <MenuItem onClick={copyLink}>Link kopieren</MenuItem>
-              <MenuItem onClick={follow}>{followed ? "Thread nicht mehr folgen" : "Thread folgen"}</MenuItem>
-              {m.mine && <MenuItem onClick={() => (setMenu(false), setEdit(m.text))}>Bearbeiten</MenuItem>}
-              {(m.mine || m.jeff) &&
-                (sure ? (
-                  <MenuItem className="danger" onClick={() => (setMenu(false), setSure(false), buzzDelete(c, m.id).then(() => setNote("Gelöscht."), (x) => setNote(`Löschen ging nicht: ${x.message ?? x}`)))}>
-                    Wirklich löschen
-                  </MenuItem>
-                ) : (
-                  <MenuItem className="danger" onClick={() => setSure(true)}>
-                    Löschen
-                  </MenuItem>
-                ))}
-            </Menu>
-          )}
-        </div>
-      )}
+      {!m.deleted && <LinkCards text={m.text} />}
+      {due && !m.deleted && <p className={cx("bz-due", due <= Date.now() && "now")}>{due <= Date.now() ? "Erinnerung fällig" : `Erinnerung ${dueText(due)}`}</p>}
+      {onThread && (m.replies ?? 0) > 0 && <ReplyLine m={m} people={people} onOpen={() => onThread(m.id)} />}
     </div>
+  );
+}
+
+/** Buzz's ReplySummary: up to 4 faces of who replied (3 and "+N" when more), "N Antworten", a dot when a reply is
+ * unread, joined to the bubble by a curved line. No time. */
+function ReplyLine({ m, people, onOpen }: { m: BuzzMsg; people: Record<string, BuzzPerson>; onOpen: () => void }) {
+  const who = m.repliers ?? [];
+  const more = (m.replierCount ?? who.length) > 4;
+  const shown = (more ? who.slice(0, 3) : who.slice(0, 4)).slice().reverse();
+  const n = m.replies ?? 0;
+  return (
+    <button type="button" className="bz-thr" onClick={onOpen} aria-label={`${n === 1 ? "1 Antwort" : `${n} Antworten`}${m.threadUnread ? ", neu" : ""}`}>
+      {shown.length > 0 && (
+        <span className="bz-stack">
+          {shown.map((pk) => (
+            <BuzzFace key={pk} name={people[pk]?.name ?? "?"} picture={people[pk]?.picture} bot={people[pk]?.bot} size={24} />
+          ))}
+          {more && <span className="bz-thr-more rd-num">+{(m.replierCount ?? 0) - 3}</span>}
+        </span>
+      )}
+      <span>{n === 1 ? "1 Antwort" : `${n} Antworten`}</span>
+      {m.threadUnread && <span className="bz-dot" aria-hidden="true" />}
+    </button>
   );
 }
 

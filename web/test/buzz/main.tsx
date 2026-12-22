@@ -27,12 +27,17 @@ const ME = "a".repeat(64);
 const hex = (n: number) => n.toString(16).padStart(64, "0");
 
 // ---------------------------------------------------------------- invented community
-const people: Record<string, { name: string; bot: boolean }> = {
-  [ME]: { name: "Alex", bot: false },
-  [hex(1)]: { name: "Mara", bot: false },
-  [hex(2)]: { name: "Tomás", bot: false },
-  [hex(3)]: { name: "Kira", bot: true },
-  [hex(4)]: { name: "Jonas", bot: false },
+// Invented faces: a coloured disc with a simple figure, drawn here (no photos of anyone).
+const PIC = (bg: string, fg: string) =>
+  "data:image/svg+xml," +
+  encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" fill="${bg}"/><circle cx="32" cy="25" r="11" fill="${fg}"/><path d="M12 60c2-13 10-20 20-20s18 7 20 20z" fill="${fg}"/></svg>`);
+const people: Record<string, { name: string; bot: boolean; picture?: string; status?: { emoji: string; text: string } }> = {
+  [ME]: { name: "Alex", bot: false, picture: PIC("#c7d2fe", "#4338ca") },
+  [hex(1)]: { name: "Mara", bot: false, picture: PIC("#fde68a", "#b45309") },
+  [hex(2)]: { name: "Tomás", bot: false, picture: PIC("#bbf7d0", "#15803d"), status: { emoji: "☕", text: "Kurz Pause" } },
+  [hex(3)]: { name: "Kira", bot: true, picture: PIC("#e9d5ff", "#7e22ce") },
+  [hex(4)]: { name: "Jonas", bot: false, picture: PIC("#fecaca", "#b91c1c") },
+  [hex(5)]: { name: "Rhea", bot: false, picture: PIC("#bae6fd", "#0369a1") },
 };
 const NAMES = ["allgemein", "ankündigungen", "agenten", "agent-meldungen", "design", "entwicklung", "fehler", "feedback", "kunden-nord", "kunden-süd", "marketing", "planung", "produkt", "projekt-falke", "recht", "support", "team-intern", "termine", "vertrieb", "wissen", "zahlen", "release-notes"];
 const unread: Record<string, number> = { "agent-meldungen": 5, agenten: 9, "kunden-nord": 3, design: 1, marketing: 38 };
@@ -44,14 +49,18 @@ const chans = [
   { id: hex(104), name: "Jonas, Mara", dm: true, priv: true, member: true, lastAt: NOW - 30000, area: null, unread: 0 },
 ];
 let mid = 0;
-const msg = (pk: string, ch: string, at: number, text: string, o: Partial<{ replies: number; reactions: Record<string, string[]>; root: string }> = {}) => ({
+const msg = (pk: string, ch: string, at: number, text: string, o: Partial<{ replies: number; reactions: Record<string, string[]>; root: string; mentions: string[]; repliers: string[]; replierCount: number; threadUnread: boolean }> = {}) => ({
   id: hex(1000 + ++mid),
   ch,
   pubkey: pk,
   at,
   text,
   root: o.root ?? null,
-  mentions: [],
+  mentions: o.mentions ?? [],
+  repliers: o.repliers,
+  replierCount: o.replierCount ?? o.repliers?.length,
+  threadUnread: o.threadUnread,
+  picture: people[pk].picture,
   from: people[pk].name,
   bot: people[pk].bot,
   mine: pk === ME,
@@ -61,6 +70,15 @@ const msg = (pk: string, ch: string, at: number, text: string, o: Partial<{ repl
 });
 const LONG = `**Wochenstand**\n\n- **Formulare – live:** Neue Felder für Rückfragen sind freigeschaltet, die Hilfe-Texte folgen.\n- **Export – in Arbeit:** Der CSV-Export kann jetzt Filter mitnehmen. Noch offen: große Listen.\n- **Kalender – geplant:** Termine sollen sich direkt aus einer Nachricht anlegen lassen.\n\n— Kira (Agentin)`;
 const CH = "ch-allgemein";
+const SEL = Q.get("ch") ? `ch-${Q.get("ch")}` : CH;
+const MEDIA = (n: number, ext: string) => `https://relay.example.test/media/${n.toString(16).padStart(64, "0")}.${ext}`;
+// The three messages of Buzz's reference shot (nachrichten-buzz-original.png), with invented people and links.
+const TERMINE = "ch-termine";
+const termine = [
+  msg(hex(1), TERMINE, NOW - 3 * H, "@Rhea bitte https://teams.microsoft.com/l/meetup-join/19%3Ameeting_Zk3NjQ0ZTEtYmI4Ny00%40thread.v2/0?context=7a3f beitreten", { mentions: [hex(5)], reactions: { "👀": [hex(2)] }, replies: 4, repliers: [hex(5), hex(1)] }),
+  msg(hex(2), TERMINE, NOW - 3 * H + 540, "https://us02web.zoom.us/j/81234567890?pwd=aBcDeFgHiJkLmNoPqRsTuVwXyZ01.1 @Rhea komm rein da", { mentions: [hex(5)], reactions: { "👀": [hex(1)] }, replies: 1, repliers: [hex(5)] }),
+  msg(hex(4), TERMINE, NOW - 2 * H, "https://meet.google.com/abc-defg-hij?authuser=0 @Rhea komm rein", { mentions: [hex(5)], reactions: { "👀": [hex(1)] }, replies: 1, repliers: [hex(5)], threadUnread: true }),
+];
 const history = [
   msg(hex(1), CH, NOW - 2 * 86400 - 5 * H, "Hallo zusammen, ein kurzer Stand zur Woche wäre gut, mit Ausblick auf die nächste.", { replies: 2, reactions: { "👀": [hex(2)] } }),
   msg(hex(2), CH, NOW - 2 * 86400 - 5 * H + 40, "Ich schreibe heute Abend etwas zusammen."),
@@ -70,6 +88,10 @@ const history = [
   msg(hex(3), CH, NOW - 3 * H, LONG, { reactions: { "👍": [ME, hex(1)], "✅": [hex(2)] } }),
   msg(ME, CH, NOW - 2 * H, "Sieht gut aus."),
   msg(ME, CH, NOW - 2 * H + 30, "Den Export schaue ich mir morgen an."),
+  msg(hex(1), CH, NOW - H, "@Alex kannst du kurz auf den Entwurf schauen? @Jonas hat ihn gebaut.", { mentions: [ME, hex(4)], reactions: { "👍": [ME, hex(2)], "🎉": [hex(2), hex(3), hex(4)], "👀": [hex(4)] }, replies: 6, repliers: [hex(4), ME, hex(2), hex(3)], replierCount: 5 }),
+  msg(hex(4), CH, NOW - H + 120, `Hier der Entwurf:\n\n![entwurf.png](${MEDIA(7001, "png")})`),
+  msg(hex(4), CH, NOW - H + 150, `Und das Angebot dazu: [angebot-nordstern.pdf](${MEDIA(7002, "pdf")})`),
+  msg(ME, CH, NOW - H + 600, "Passt, danke! Mehr dazu unter https://www.example-handbuch.de/kapitel/export-und-filter-in-der-praxis#abschnitt-3", { reactions: { "🙏": [hex(4)] } }),
 ];
 // ?state=long: a long channel (1500 invented messages) for the typing and scrolling measure.
 if (STATE === "long") {
@@ -168,11 +190,16 @@ W.fetch = async (input: RequestInfo, init?: RequestInit) => {
   if (p === "/api/buzz/status") return answer(status);
   if (p === "/api/buzz/channels") return answer(STATE === "empty" ? [] : [{ community: "demo", label: "Demo", channels: chans }]);
   if (p === "/api/buzz/demo/people") return answer(people);
+  if (p === "/api/buzz/preview") {
+    const link = u.searchParams.get("u") ?? "";
+    const tile = "data:image/svg+xml," + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40"><rect width="40" height="40" rx="8" fill="#fef3c7"/><rect x="8" y="12" width="17" height="16" rx="3" fill="#f59e0b"/><path d="M25 17l8-5v16l-8-5z" fill="#10b981"/></svg>`);
+    return answer({ preview: link.startsWith("https://meet.google.com/") ? { url: link, domain: "meet.google.com", title: "Meet", image: tile } : link.includes("example-handbuch") ? { url: link, domain: "example-handbuch.de", title: "Export und Filter in der Praxis", siteName: "Handbuch" } : null });
+  }
   if (p === "/api/buzz/demo/sidebar") return method === "GET" ? answer(sidebar) : answer(apply(body));
   let m = p.match(/^\/api\/buzz\/demo\/channel\/(.+)$/);
   if (m) {
     const channel = chans.find((c) => c.id === m![1]);
-    const messages = m[1] === CH ? history : m[1] === hex(101) ? [msg(hex(1), hex(101), NOW - 700, "Hast du kurz Zeit?"), msg(hex(1), hex(101), NOW - 600, "Es geht um den Export.")] : [msg(hex(4), m[1], NOW - 5000, `Neu in #${channel?.name}: ein Beispiel.`)];
+    const messages = m[1] === "ch-allgemein" ? history : m[1] === TERMINE ? termine : m[1] === hex(101) ? [msg(hex(1), hex(101), NOW - 700, "Hast du kurz Zeit?"), msg(hex(1), hex(101), NOW - 600, "Es geht um den Export.")] : [msg(hex(4), m[1], NOW - 5000, `Neu in #${channel?.name}: ein Beispiel.`)];
     return answer({ channel, messages, threads: [] });
   }
   m = p.match(/^\/api\/buzz\/demo\/thread\/(.+)$/);
@@ -199,7 +226,7 @@ class FakeES {
   close() {}
 }
 W.EventSource = FakeES;
-if (!Q.has("keep")) (localStorage.clear(), localStorage.setItem("jeff.buzz.sel", JSON.stringify({ c: "demo", ch: CH })));
+if (!Q.has("keep")) (localStorage.clear(), localStorage.setItem("jeff.buzz.sel", JSON.stringify({ c: "demo", ch: SEL })));
 
 function Page() {
   const dark = Q.get("dark") === "1";

@@ -11,6 +11,7 @@
   --bz-gap: 8px;
   --bz-bub: var(--field);
   --bz-mine: var(--blk);
+  --bz-thread-line: #dadada;
   --bz-card-r: var(--r-stage);
   background: none;
   box-shadow: none;
@@ -21,8 +22,9 @@
 }
 .rd.dark .mo-page.bz {
   /* on --raise (#222) the field greys sink in; lift them a step so a bubble still reads as one */
-  --bz-bub: color-mix(in srgb, var(--ink) 7%, var(--raise));
-  --bz-mine: color-mix(in srgb, var(--ink) 13%, var(--raise));
+  --bz-bub: color-mix(in srgb, var(--ink) 4%, var(--raise));
+  --bz-mine: color-mix(in srgb, var(--ink) 7%, var(--raise));
+  --bz-thread-line: #404040;
 }
 .rd.hasbg .rd-stage .mo-page.bz {
   -webkit-backdrop-filter: none;
@@ -71,8 +73,9 @@
   flex: none;
   display: flex;
   flex-direction: column;
-  gap: 2px;
-  padding: 6px;
+  gap: 0;
+  /* Buzz Channels.module.css: a card is padded 4px 8px, cards sit 4px apart */
+  padding: 4px 8px;
   border-radius: var(--bz-card-r);
   background: var(--raise);
   box-shadow: var(--ring);
@@ -88,7 +91,7 @@
   display: flex;
   align-items: center;
   gap: 4px;
-  min-height: 32px;
+  min-height: 32px; /* Buzz --size-row */
   padding: 0 2px 0 4px;
   font-size: 13px;
   color: var(--ink2);
@@ -148,13 +151,13 @@
 .rd .bz-rows {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 2px; /* Buzz ChannelSidebarRow: margin-bottom 2px */
 }
 .rd .bz-row {
   position: relative;
   display: flex;
   align-items: center;
-  border-radius: 10px; /* concentric: card 16 minus its 6px padding */
+  border-radius: 16px; /* Buzz --radius-row */
   transition: background-color var(--d1) ease-out, opacity var(--d1) ease-out;
 }
 .rd .bz-row:hover {
@@ -171,16 +174,17 @@
   min-width: 0;
   display: flex;
   align-items: center;
-  gap: 10px;
-  height: 34px;
-  padding: 0 10px 0 12px;
-  border-radius: 10px;
-  font-size: var(--t-ui);
+  /* Buzz .navigation-item[data-variant="row"]: 28px high, 4px 16px, 6px gap, 14px text */
+  gap: 6px;
+  height: 28px;
+  padding: 4px 8px 4px 16px;
+  border-radius: 16px;
+  font-size: 14px;
   color: var(--ink90);
   text-align: left;
 }
 .rd .bz-row.u .bz-rowb {
-  font-weight: 650;
+  font-weight: 700;
   color: var(--ink);
 }
 .rd .bz-row.mute .bz-rowb {
@@ -208,18 +212,21 @@
   font-weight: 400;
 }
 .rd .bz-n {
+  /* Buzz .buzz-count-badge: caption text, 1lh high, a circle for one digit, a pill for more */
   flex: none;
-  min-width: 20px;
-  height: 20px;
-  padding: 0 6px;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   border-radius: var(--r-full);
-  background: var(--blk);
-  color: var(--ink);
+  background: color-mix(in srgb, var(--ink) 8%, transparent);
+  color: var(--ink2);
   font-size: 12px;
-  font-weight: 600;
+  line-height: 16px;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
 }
 .rd .bz-n.q {
   background: none;
@@ -313,15 +320,15 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  min-height: 52px;
+  min-height: 40px; /* Buzz --size-panel-header */
   margin: 0 -24px;
   padding: 0 12px 0 24px;
   border-bottom: 1px solid var(--hair);
 }
 .rd .bz-title {
   font-family: var(--f-ui);
-  font-size: 15px;
-  font-weight: 550;
+  font-size: 14px;
+  font-weight: 500;
   color: var(--ink);
   letter-spacing: 0;
 }
@@ -365,16 +372,17 @@
   display: flex;
   align-items: center;
   gap: 16px;
-  margin: 20px 0 6px;
+  margin: 20px 0;
   font-size: 12px;
+  line-height: 16px;
   color: var(--ink2);
 }
 .rd .bz-day::before,
 .rd .bz-day::after {
   content: "";
   flex: 1;
-  height: 1px;
-  background: var(--hair);
+  height: 0.5px;
+  background: color-mix(in srgb, var(--ink) 22%, transparent);
 }
 .rd .bz-sep {
   margin: 14px 0 6px;
@@ -383,41 +391,24 @@
   color: var(--ink2);
 }
 
-/* a message: [face 32] [bubble], mirrored for Alex */
+/* A message, measured from Buzz Desktop (features/messages/Messages.module.css, default density): the byline
+   (`.message .byline` = text-caption: name 12/16 500, time 12/16) over the first bubble of a group; the 32px face at the TOP of that first bubble,
+   8px beside it; follow-ups without face and time. Bubble 12/16 padding, radius 16, text 14/20, width by its
+   content up to max(60%, 100% − 104px). Alex's own on the right. A new group starts 14px down, a follow-up 2px. */
 .rd .bz-msg {
   position: relative;
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  padding: 1px 0;
+  align-items: flex-start;
+  padding: 2px 40px 2px;
   border-radius: 14px;
   transition: background-color var(--d2) ease-out;
 }
 .rd .bz-msg.first {
-  margin-top: 14px;
+  padding-top: 14px;
 }
-.rd .bz-line {
-  display: flex;
+.rd .bz-msg.me {
   align-items: flex-end;
-  gap: 8px;
-}
-.rd .bz-msg.me .bz-line {
-  flex-direction: row-reverse;
-}
-/* reactions, reminder and the replies button under the bubble, on the bubble's edge */
-.rd .bz-extra {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 4px;
-  padding-left: 40px;
-}
-.rd .bz-msg.me .bz-extra {
-  align-items: flex-end;
-  padding: 0 40px 0 0;
-}
-.rd .bz-extra:empty {
-  display: none;
 }
 .rd .bz-msg.hi {
   background: var(--sel);
@@ -425,51 +416,104 @@
 .rd .bz-msg.held {
   opacity: 0.6;
 }
-.rd .bz-face {
-  width: 32px;
-  flex: none;
-  display: flex;
-}
-.rd .bz-body {
-  flex: 0 1 auto;
-  min-width: 0;
-  max-width: min(680px, 82%);
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 3px;
-}
-.rd .bz-msg.me .bz-body {
-  align-items: flex-end;
-}
-
 .rd .bz-head {
   display: flex;
   align-items: baseline;
   gap: 8px;
-  padding: 0 14px 1px;
+  min-width: 0;
 }
 .rd .bz-name {
-  font-size: var(--t-ui);
+  font-size: 12px;
+  line-height: 16px;
+  letter-spacing: 0.0133em;
   font-weight: 500;
   color: var(--ink);
 }
+.rd .bz-time {
+  font-size: 12px;
+  line-height: 16px;
+  letter-spacing: 0.0133em;
+  color: var(--ink2);
+}
+.rd .bz-status {
+  font-size: 14px;
+  line-height: 16px;
+}
+.rd .bz-status img {
+  width: 16px;
+  height: 16px;
+  vertical-align: -3px;
+}
+.rd .bz-line {
+  position: relative;
+  width: 100%;
+  display: flex;
+}
+.rd .bz-msg.me .bz-line {
+  justify-content: flex-end;
+}
+.rd .bz-face {
+  position: absolute;
+  top: 0;
+  left: -40px;
+  display: flex;
+}
+.rd .bz-msg.first .bz-face {
+  top: 4px;
+}
+.rd .bz-msg.me .bz-face {
+  left: auto;
+  right: -40px;
+}
+/* the bubble and its hover bar share this box, so the bar sits on the bubble's corner */
+.rd .bz-bw {
+  position: relative;
+  min-width: 0;
+  max-width: max(60%, 100% - 104px);
+  display: flex;
+  flex-direction: column;
+}
+.rd .bz-msg.me .bz-bw {
+  align-items: flex-end;
+}
 .rd .bz-bubble {
   max-width: 100%;
-  padding: 9px 16px;
-  border-radius: 20px;
+  padding: 12px 16px;
+  border-radius: 16px;
   background: var(--bz-bub);
   color: var(--ink);
-  font-size: var(--t-ui);
-  line-height: 1.5;
+  font-size: 14px;
+  line-height: 20px;
   overflow-wrap: anywhere;
+  transition: background-color var(--d1) ease-out;
+}
+.rd .bz-msg.first .bz-bubble,
+.rd .bz-msg.first .bz-edit {
+  margin-top: 4px;
 }
 .rd .bz-bubble.mo-text {
   color: var(--ink);
   max-width: 100%;
+  font-size: 14px;
+  line-height: 20px;
 }
 .rd .bz-msg.me .bz-bubble {
   background: var(--bz-mine);
+}
+.rd .bz-msg:hover .bz-bubble:not(.gone) {
+  background: color-mix(in srgb, var(--bz-bub) 95%, #000);
+}
+.rd .bz-msg.me:hover .bz-bubble:not(.gone) {
+  background: color-mix(in srgb, var(--bz-mine) 95%, #000);
+}
+.rd.dark .bz-msg:hover .bz-bubble:not(.gone) {
+  background: color-mix(in srgb, var(--bz-bub) 94%, #fff);
+}
+.rd.dark .bz-msg.me:hover .bz-bubble:not(.gone) {
+  background: color-mix(in srgb, var(--bz-mine) 94%, #fff);
+}
+.rd .bz-bubble.hasrx {
+  border-radius: 16px 16px 24px 24px;
 }
 .rd .bz-bubble.gone {
   background: none;
@@ -485,80 +529,317 @@
   margin-top: 6px;
 }
 .rd .bz-due {
-  padding: 0 6px;
+  margin-top: 4px;
   font-size: 12px;
   color: var(--ink3);
 }
 .rd .bz-due.now {
   color: var(--blue);
 }
-.rd .bz-rx {
+
+/* reactions inside the bubble, under the text (Buzz `.message .messageBubble > .reactions`): 8px down, 8px out
+   to the left, chips 26px without a rim, the count only from two people on, a smiley to add one */
+.rd .bz-bubble > .bz-rx {
+  position: relative;
   display: flex;
   flex-wrap: wrap;
   gap: 4px;
+  margin: 8px 0 0 -8px;
 }
 .rd .bz-rc {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  justify-content: center;
+  gap: 4px;
+  min-width: 32px;
   height: 26px;
-  padding: 0 9px;
-  border-radius: var(--r-full);
-  font-size: 13px;
-  background: var(--raise);
-  box-shadow: var(--ring);
-  color: var(--ink2);
+  padding: 0 8px;
+  border-radius: 34px;
+  background: color-mix(in srgb, var(--ink) 6%, transparent);
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--ink);
+  font-style: normal;
   transition: background-color var(--d1) ease-out, scale var(--d1) var(--ease);
 }
+.rd .bz-rc.mine {
+  background: var(--bz-mine);
+}
+.rd .bz-msg.me .bz-rc.mine {
+  background: var(--bz-bub);
+}
 .rd .bz-rc:hover {
-  background: var(--hover);
+  background: color-mix(in srgb, var(--ink) 10%, transparent);
 }
 .rd .bz-rc:active {
   scale: var(--press);
 }
-.rd .bz-replies {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  height: 30px;
-  padding: 0 12px;
-  border-radius: var(--r-full);
-  background: var(--raise);
-  box-shadow: var(--ring);
-  font-size: 13px;
-  transition: background-color var(--d1) ease-out, scale var(--d1) var(--ease);
-}
-.rd .bz-replies:hover {
-  background: var(--hover);
-}
-.rd .bz-replies:active {
-  scale: var(--press-lg);
-}
-.rd .bz-rl {
+.rd .bz-rc.add {
+  min-width: 26px;
+  padding: 0 5px;
+  background: transparent;
   color: var(--ink);
-  font-weight: 500;
+  opacity: 0.65;
 }
-.rd .bz-msg.sel .bz-replies {
-  box-shadow: 0 0 0 1.5px var(--ink);
+.rd .bz-rc.add:hover {
+  opacity: 1;
+  background: color-mix(in srgb, var(--ink) 6%, transparent);
+}
+.rd .bz-pickw {
+  position: relative;
+}
+.rd .bz-pick {
+  position: absolute;
+  z-index: 5;
+  top: 4px;
+  left: 0;
+  display: flex;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 20px;
+}
+.rd .bz-acts .bz-pick {
+  top: 36px;
+  left: auto;
+  right: 0;
 }
 
-/* hover actions: above the bubble's top corner, toward the free side */
+/* the reply line (Buzz ReplySummary): no pill, 12/16, faces 24px overlapping 4px, newest on top; a curved 2px
+   line from the bubble; a dot when a reply is unread */
+.rd .bz-thr {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 4px 0 0 28px;
+  padding: 4px 6px 4px 4px;
+  border-radius: 18px;
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 400;
+  color: var(--ink2);
+  transition: background-color var(--d1) ease-out, color var(--d1) ease-out;
+}
+.rd .bz-thr::before {
+  content: "";
+  position: absolute;
+  left: -12px;
+  top: -4px;
+  width: 12px;
+  height: calc(50% + 4px);
+  border-left: 2px solid var(--bz-thread-line);
+  border-bottom: 2px solid var(--bz-thread-line);
+  border-bottom-left-radius: 20px;
+  pointer-events: none;
+}
+.rd .bz-msg.me .bz-thr {
+  margin: 4px 28px 0 0;
+}
+.rd .bz-msg.me .bz-thr::before {
+  left: auto;
+  right: -12px;
+  border-left: none;
+  border-right: 2px solid var(--bz-thread-line);
+  border-bottom-left-radius: 0;
+  border-bottom-right-radius: 20px;
+}
+.rd .bz-thr:hover {
+  background: var(--hover);
+  color: var(--ink);
+}
+.rd .bz-msg.sel .bz-thr {
+  background: var(--hover);
+  color: var(--ink);
+}
+.rd .bz-stack {
+  display: inline-flex;
+}
+.rd .bz-stack > * {
+  box-shadow: 0 0 0 1.5px var(--raise);
+}
+.rd .bz-stack > * + * {
+  margin-left: -4px;
+}
+.rd .bz-thr-more {
+  display: inline-flex;
+  align-items: center;
+  height: 24px;
+  padding: 0 6px;
+  border-radius: var(--r-full);
+  background: var(--field);
+  font-size: 11px;
+  color: var(--ink2);
+}
+.rd .bz-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--ink);
+}
+
+/* mentions (Buzz ReferenceText): a chip with the face and the name, no "@"; one of Alex in blue */
+.rd .bz-at {
+  display: inline-flex;
+  align-items: center;
+  vertical-align: top;
+  gap: 0.3em;
+  max-width: 100%;
+  padding: 0 3px 0 2px;
+  border-radius: var(--r-full);
+  background: color-mix(in srgb, var(--ink) 10%, transparent);
+  font-weight: 500;
+  line-height: 20px;
+  white-space: nowrap;
+}
+.rd .bz-at .mo-av {
+  width: 20px !important;
+  height: 20px !important;
+  font-size: 9px !important;
+}
+.rd .bz-at.me {
+  background: var(--blue);
+  color: #fff;
+}
+
+/* links: a small mark before, long raw addresses cut in the middle (the cut part stays in the text for copying) */
+.rd .bz-a {
+  color: inherit;
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, currentColor 45%, transparent);
+  text-underline-offset: 2px;
+}
+.rd .bz-a:hover {
+  text-decoration-color: currentColor;
+}
+.rd .bz-a .bz-lico {
+  display: inline-block;
+  width: 1em;
+  height: 1em;
+  margin-right: 3px;
+  vertical-align: -0.125em;
+}
+.rd .bz-a .bz-lmid {
+  display: inline-block;
+  width: 0;
+  height: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  vertical-align: baseline;
+}
+.rd .bz-lell {
+  user-select: none;
+}
+
+/* page cards under the bubble (Buzz SmallCard): 8px padding, 1px rim, radius 16, a 40px tile */
+.rd .bz-cards-l {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+  max-width: 100%;
+}
+.rd .bz-cards-l:empty {
+  display: none;
+}
+.rd .bz-card-l {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: min(384px, 100%);
+  padding: 8px 14px 8px 8px;
+  border-radius: 16px;
+  background: var(--raise);
+  box-shadow: inset 0 0 0 1px var(--hair);
+  color: var(--ink);
+  text-decoration: none;
+  transition: background-color var(--d1) ease-out;
+}
+.rd .bz-card-l:hover {
+  background: var(--hover);
+}
+.rd .bz-card-t {
+  flex: none;
+  width: 40px;
+  height: 40px;
+  display: grid;
+  place-items: center;
+  border-radius: 8px;
+  overflow: hidden;
+  background: var(--field);
+  color: var(--ink2);
+}
+.rd .bz-card-t img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.rd .bz-card-x {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.rd .bz-card-h {
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.rd .bz-card-s {
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--ink2);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* pictures and files in a message (Buzz MessageAttachments): picture 360 wide, radius 16; file chip 288 wide */
+.rd .bz-bubble .mo-mimg {
+  display: block;
+  width: min(360px, 100%);
+  max-height: 320px;
+  object-fit: cover;
+  border-radius: 16px;
+  outline: 1px solid color-mix(in srgb, #000 10%, transparent);
+  outline-offset: -1px;
+}
+.rd.dark .bz-bubble .mo-mimg {
+  outline-color: color-mix(in srgb, #fff 10%, transparent);
+}
+.rd .bz-bubble .mo-file {
+  width: min(288px, 100%);
+  min-height: 54px;
+  padding: 8px 10px;
+  gap: 14px;
+  border-radius: 18px;
+  background: var(--raise);
+  box-shadow: inset 0 0 0 1px var(--hair);
+}
+
+/* hover bar (Buzz MessageActionBar): on the bubble's top right corner, 4px over its edge; 32px buttons, radius 20 */
 .rd .bz-acts {
   position: absolute;
-  top: -16px;
-  right: 0;
-  z-index: 2;
+  top: 4px;
+  right: 8px;
+  translate: 0 -100%;
+  z-index: 3;
   display: none;
   align-items: center;
-  gap: 1px;
+  gap: 2px;
   padding: 2px;
-  border-radius: 10px;
+  border-radius: 20px;
   background: var(--raise);
-  box-shadow: var(--ring), 0 2px 6px -2px rgb(0 0 0 / 0.12);
+  box-shadow: var(--ring), 0 4px 12px -4px rgb(0 0 0 / 0.16);
 }
-.rd .bz-msg.me .bz-acts {
-  right: auto;
-  left: 0;
+.rd .bz-msg:not(.first) .bz-acts {
+  top: 0;
+}
+.rd .bz-acts .rd-ib {
+  width: 32px;
+  height: 32px;
+  border-radius: var(--r-full);
 }
 .rd .bz-msg:hover .bz-acts,
 .rd .bz-msg.menu .bz-acts,
@@ -566,10 +847,10 @@
   display: flex;
 }
 .rd .bz-q {
-  width: 28px;
-  height: 28px;
-  border-radius: var(--r-ctl);
-  font-size: 14px;
+  width: 32px;
+  height: 32px;
+  border-radius: var(--r-full);
+  font-size: 16px;
   transition: background-color var(--d1) ease-out, scale var(--d1) var(--ease);
 }
 .rd .bz-q:hover {
@@ -578,9 +859,9 @@
 .rd .bz-q:active {
   scale: var(--press);
 }
-.rd .bz-msg.me .bz-acts .mo-pop.right {
-  right: auto;
-  left: 0;
+.rd .bz-acts .mo-pop.right {
+  top: 36px;
+  right: 0;
 }
 .rd .bz-edit {
   width: min(560px, 70vw);
@@ -591,13 +872,14 @@
 .rd .bz-edit textarea {
   width: 100%;
   min-height: 60px;
-  padding: 9px 14px;
+  padding: 12px 16px;
   border-radius: 16px;
   background: var(--bz-bub);
   box-shadow: 0 0 0 1px var(--ink4);
   color: var(--ink);
   font: inherit;
-  line-height: 1.5;
+  font-size: 14px;
+  line-height: 20px;
   resize: vertical;
 }
 
@@ -608,9 +890,11 @@
   margin-inline: auto;
 }
 .rd .rd-stage .mo-page.bz .rd-pill {
+  /* Buzz .composer: radius 25 (send control 18 + inset 6 + border 1), 1px border, shadow-xs, 14px text */
   background: var(--raise);
-  border-radius: 22px;
+  border-radius: 25px;
   box-shadow: 0 0 0 1px color-mix(in srgb, var(--ink) 13%, transparent), 0 1px 2px rgba(0, 0, 0, 0.05);
+  font-size: 14px;
 }
 .rd .rd-stage .mo-page.bz .rd-pill:is(:focus-within, .is-f) {
   box-shadow: 0 0 0 1px color-mix(in srgb, var(--ink) 30%, transparent), 0 1px 2px rgba(0, 0, 0, 0.05);
@@ -642,9 +926,10 @@
   bottom: 8px;
   translate: -50% 0;
   width: min(calc(100% - 32px), calc(var(--bz-col) + 16px));
-  max-height: 74%;
+  /* Buzz ComposerSheet: around its composer 8px out, radius 25 + 8, top at least 8rem down, header 64 */
+  max-height: calc(100% - 136px);
   padding: 0 8px 8px;
-  border-radius: 28px;
+  border-radius: 33px;
   background: var(--raise);
   box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.08), 0 24px 60px rgba(0, 0, 0, 0.2);
   overflow: hidden;
@@ -654,6 +939,7 @@
   box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.12), 0 24px 60px rgba(0, 0, 0, 0.6);
 }
 .rd .bz-thread.sheet .bz-rh {
+  min-height: 64px;
   margin: 0;
   padding: 0 8px 0 16px;
   border: 0;
