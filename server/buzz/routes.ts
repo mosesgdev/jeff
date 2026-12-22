@@ -316,8 +316,17 @@ export function buzzRoutes() {
   route("GET", "/api/buzz/:community/open-channels", (req) => ({ channels: community(req.params.community).openChannels() }));
   route("GET", "/api/buzz/:community/directory", async (req) => ({ people: await community(req.params.community).people(req.query.get("q") ?? "") }));
 
-  // Canvas (Buzz canvas-panel.tsx), read only: editing stays in Buzz.
+  // Canvas (Buzz canvas-panel.tsx, CanvasEditor.tsx, CanvasHistory.tsx): read, versions, and saving or restoring
+  // as Alex, only on his click.
   route("GET", "/api/buzz/:community/canvas/:channel", async (req) => ({ canvas: await community(req.params.community).canvas(req.params.channel) }));
+  route("GET", "/api/buzz/:community/canvas-history/:channel", async (req) => ({ versions: await community(req.params.community).canvasHistory(req.params.channel) }));
+  route("POST", "/api/buzz/:community/canvas/:channel", async (req) => {
+    const b = await req.body();
+    if (typeof b.content !== "string") throw new HttpError(400, "content missing");
+    const expected = typeof b.expected === "string" && /^[0-9a-f]{64}$/.test(b.expected) ? b.expected : null;
+    const from = typeof b.restoreFrom === "string" && /^[0-9a-f]{64}$/.test(b.restoreFrom) ? b.restoreFrom : undefined;
+    return community(req.params.community).canvasSave(req.params.channel, b.content, expected, from);
+  });
 
   // Forward (Buzz forwarded-message.ts) as Alex, on his click in the forward dialog.
   route("POST", "/api/buzz/:community/forward", async (req) => {

@@ -2426,6 +2426,216 @@
   font-size: 12px;
   color: var(--ink3);
 }
+/* Editing and versions (Buzz CanvasEditor.tsx, CanvasHistory.tsx, CanvasRevisionDiff.tsx). The bar: mode switch,
+   Versionen, and while editing the source toggle and Speichern. The editor is the composer's mirror technique at
+   reading size: a transparent field over a copy that sets the Markdown marks apart, both sharing one box. */
+.rd .bz-canvas .bz-cnv-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 4px 0;
+  flex-wrap: wrap;
+}
+.rd .bz-canvas .bz-cnv-pad {
+  padding: 16px 4px;
+}
+.rd .bz-canvas .bz-cnv-err {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin: 8px 4px 0;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--red) 10%, transparent);
+  font-size: 13px;
+  color: var(--ink);
+}
+.rd .bz-canvas .bz-cnv-err p {
+  flex: 1 1 200px;
+  margin: 0;
+  text-wrap: pretty;
+}
+.rd .bz-canvas .bz-cnv-note {
+  margin: 8px 4px 0;
+  font-size: 12px;
+  color: var(--ink3);
+  animation: bz-cnv-note 3s ease forwards;
+}
+@keyframes bz-cnv-note {
+  0%, 80% { opacity: 1; }
+  100% { opacity: 0; }
+}
+.rd .bz-canvas .bz-cnv-ed {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 4px 8px;
+}
+.rd .bz-canvas .bz-cnv-tools {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex-wrap: wrap;
+}
+.rd .bz-canvas .bz-cnv-drop {
+  margin-left: auto;
+}
+.rd .bz-canvas .bz-cnv-box {
+  position: relative;
+  flex: 1;
+  min-height: 160px;
+  border-radius: 12px;
+  background: var(--field);
+}
+.rd .bz-canvas .bz-cnv-box:focus-within {
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--blue) 40%, transparent);
+}
+.rd .bz-canvas .bz-cnv-f {
+  position: absolute;
+  inset: 0;
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 12px 14px;
+  border: 0;
+  overflow: auto;
+  font-family: var(--f-ui);
+  font-size: 14px;
+  line-height: 1.6;
+  letter-spacing: 0;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+  color: var(--ink);
+  background: transparent;
+  resize: none;
+  outline: none;
+  scrollbar-gutter: stable;
+}
+.rd .bz-canvas .bz-cnv-ed.src .bz-cnv-f {
+  font-family: var(--f-mono);
+  font-size: 13px;
+}
+.rd .bz-canvas .bz-cnv-mir {
+  z-index: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+.rd .bz-canvas textarea.bz-cnv-f.mirrored {
+  z-index: 1;
+  color: transparent;
+  caret-color: var(--ink);
+}
+.rd .bz-canvas textarea.bz-cnv-f.mirrored::selection {
+  color: transparent;
+  background: color-mix(in srgb, var(--blue) 28%, transparent);
+}
+.rd .bz-canvas .bz-cnv-hist {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  flex-direction: column;
+  gap: 10px;
+  padding: 8px 4px;
+  overflow: auto;
+}
+.rd .bz-canvas .bz-cnv-vl {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.rd .bz-canvas .bz-cnv-v {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  width: 100%;
+  min-height: 36px;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 10px;
+  background: none;
+  font: inherit;
+  font-size: 13px;
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+  transition-property: background-color;
+  transition-duration: 120ms;
+}
+.rd .bz-canvas .bz-cnv-v:hover {
+  background: var(--hover);
+}
+.rd .bz-canvas .bz-cnv-v.on {
+  background: var(--sel, var(--hover));
+}
+.rd .bz-canvas .bz-cnv-vw {
+  min-width: 0;
+  font-weight: 500;
+}
+.rd .bz-canvas .bz-cnv-vt {
+  flex: none;
+  margin-left: auto;
+  font-size: 12px;
+  color: var(--ink3);
+  font-variant-numeric: tabular-nums;
+}
+.rd .bz-canvas .bz-cnv-vc {
+  flex: none;
+  padding: 1px 6px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--blue) 14%, transparent);
+  font-size: 11px;
+  color: var(--blue);
+}
+.rd .bz-canvas .bz-cnv-vd {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+}
+.rd .bz-canvas .bz-cnv-dh {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink2);
+}
+.rd .bz-canvas .bz-cnv-diff {
+  box-sizing: border-box;
+  width: 100%;
+  max-height: 50vh;
+  margin: 0;
+  padding: 8px 0;
+  border-radius: 10px;
+  background: var(--field);
+  overflow: auto;
+  font-family: var(--f-mono);
+  font-size: 12px;
+  line-height: 1.55;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+}
+.rd .bz-canvas .bz-cnv-dl {
+  display: block;
+  padding: 0 10px;
+}
+.rd .bz-canvas .bz-cnv-op {
+  color: var(--ink3);
+  user-select: none;
+}
+.rd .bz-canvas .bz-cnv-dl.same {
+  color: var(--ink3);
+}
+.rd .bz-canvas .bz-cnv-dl.add {
+  background: color-mix(in srgb, var(--green) 14%, transparent);
+}
+.rd .bz-canvas .bz-cnv-dl.del {
+  background: color-mix(in srgb, var(--red) 12%, transparent);
+  text-decoration: line-through;
+  text-decoration-color: color-mix(in srgb, var(--red) 50%, transparent);
+}
 
 /* Formatting tools (Buzz ComposerFormattingTools.tsx): after the toggle, one quiet row of icon buttons. */
 .rd .bz-fmt {

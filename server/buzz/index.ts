@@ -41,6 +41,11 @@ const readSlot = new JsonFile<{ slot: string; client: string; ctx: Record<string
 /** Threads Alex follows in Jeff, per community (roots). */
 const followSlot = new JsonFile<Record<string, string[]>>("buzz-follows.json", {});
 /** Jeff's own thread-follows slot in Buzz (NIP-RS "Buzz Thread Follow Choices"): 32 hex, like Buzz's own. */
+/** Buzz isChannelCanvas: a kind 40100 with exactly one h tag, naming this channel. */
+const isChannelCanvas = (e: Event, channel: string) => {
+  const hs = e.tags.filter((t) => t[0] === "h");
+  return e.kind === 40100 && hs.length === 1 && hs[0].length === 2 && hs[0][1] === channel;
+};
 const followSync = new JsonFile<{ slot: string; client: string; last: Record<string, number>; saved: Record<string, boolean> }>("buzz-follow-sync.json", {
   slot: randomBytes(16).toString("hex"),
   client: "jeff-" + randomBytes(6).toString("hex"),
@@ -1064,12 +1069,56 @@ export class BuzzCommunity {
 
   /** The channel's saved Canvas, read only: the newest kind 40100 carrying the channel's h tag, as Buzz's
    *  canvas-panel.tsx reads it. Null when there is none or it is empty. */
-  async canvas(channel: string): Promise<{ content: string; at: number; by: string } | null> {
+  /** The channel's Canvas: its selected version (none: id null, empty content) and whether Alex may edit it. */
+  async canvas(channel: string): Promise<{ id: string | null; content: string; at: number; by: string; canWrite: boolean }> {
     if (!this.store.channels.has(channel)) throw new HttpError(404, "Kanal unbekannt");
-    const evs = await this.relay.query([{ kinds: [40100], "#h": [channel], limit: 1 }], 6000).catch(() => []);
-    const ev = evs.filter((e) => e.tags.some((t) => t[0] === "h" && t[1] === channel)).sort((a, b) => b.created_at - a.created_at)[0];
-    if (!ev?.content.trim()) return null;
-    return { content: ev.content, at: ev.created_at, by: this.store.people.get(ev.pubkey)?.name ?? ev.pubkey.slice(0, 8) };
+    const ev = await this.canvasHead(channel).catch(() => undefined);
+    return { id: ev?.id ?? null, content: ev?.content ?? "", at: ev?.created_at ?? 0, by: ev ? (this.store.people.get(ev.pubkey)?.name ?? ev.pubkey.slice(0, 8)) : "", canWrite: this.canvasWritable(channel) };
+  }
+
+  /** The channel's selected Canvas (Buzz selectedHead: newest, then lowest id), one h tag naming this channel. */
+  private async canvasHead(channel: string, relay: Relay = this.relay) {
+    const evs = await relay.query([{ kinds: [40100], "#h": [channel], limit: 1 }], 6000);
+    return evs.filter((e) => isChannelCanvas(e, channel)).sort((a, b) => b.created_at - a.created_at || a.id.localeCompare(b.id))[0];
+  }
+
+  /** Buzz canWrite for Canvas: Alex's key, a member of a channel that is not archived (no Canvas in DMs). */
+  private canvasWritable(channel: string) {
+    const ch = this.store.channels.get(channel);
+    return !!this.userRelay && !!ch && !ch.dm && !ch.archived && !!this.user && ch.members.includes(this.user);
+  }
+
+  /** Buzz CanvasHistory: the channel's saved versions, newest first (one page of 50). */
+  async canvasHistory(channel: string) {
+    if (!this.store.channels.has(channel)) throw new HttpError(404, "Kanal unbekannt");
+    const evs = await this.relay.query([{ kinds: [40100], "#h": [channel], limit: 50 }], 8000);
+    return [...new Map(evs.filter((e) => isChannelCanvas(e, channel)).map((e) => [e.id, e])).values()]
+      .sort((a, b) => b.created_at - a.created_at || a.id.localeCompare(b.id))
+      .map((e) => ({ id: e.id, content: e.content, at: e.created_at, by: this.store.people.get(e.pubkey)?.name ?? e.pubkey.slice(0, 8), unapproved: e.tags.some((t) => t[0] === "canvas-instructions") || undefined }));
+  }
+
+  /** Save the Canvas as Alex the way Buzz does (channel-templates/capability.ts save): the relay's head is read
+   *  first and must still be the one the draft began from (`expected`), else nothing is written and the draft
+   *  stays; at most 256 KiB; ["expected-revision", head or "none"]. A restore names the version it brings back:
+   *  one Alex did not write himself keeps Buzz's "unapproved" mark for agent instructions. */
+  async canvasSave(channel: string, content: string, expected: string | null, restoreFrom?: string) {
+    if (!this.store.channels.has(channel)) throw new HttpError(404, "Kanal unbekannt");
+    if (!this.canvasWritable(channel)) throw new HttpError(403, "Den Canvas dieses Kanals kann Alex nicht bearbeiten.");
+    const relay = this.asUser();
+    if (Buffer.byteLength(content) > 256 * 1024) throw new HttpError(400, "Der Canvas darf höchstens 256 KiB groß sein.");
+    let unapproved = false;
+    if (restoreFrom) {
+      const [src] = await relay.query([{ ids: [restoreFrom], kinds: [40100] }], 6000);
+      if (!src || !isChannelCanvas(src, channel) || src.content !== content) throw new HttpError(400, "Diese Version gibt es nicht.");
+      unapproved = src.pubkey !== this.user || src.tags.some((t) => t[0] === "canvas-instructions");
+    }
+    const head = await this.canvasHead(channel, relay);
+    if ((head?.id ?? null) !== expected) throw new HttpError(409, "Der Canvas wurde inzwischen geändert. Dein Entwurf bleibt; übernimm, was du behalten willst, und lade dann neu.");
+    if (head && head.created_at >= now()) throw new HttpError(409, "Bitte eine Sekunde warten, dann erneut speichern.");
+    const ev = await relay.publish({ kind: 40100, created_at: now(), tags: [["h", channel], ["expected-revision", expected ?? "none"], ...(unapproved ? [["canvas-instructions", "unapproved"]] : [])], content });
+    const sel = await this.canvasHead(channel, relay).catch(() => undefined);
+    if (sel && sel.id !== ev.id) throw new HttpError(409, "Gespeichert, aber ein anderer Canvas ist ausgewählt. Dein Entwurf bleibt; lade den aktuellen.");
+    return { id: ev.id, at: ev.created_at };
   }
 
   /** Forward a message into another conversation as Alex, the way Buzz does (forward.ts): note, quoted copy and

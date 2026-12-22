@@ -415,6 +415,102 @@ test("Canvas as Buzz: the header offers it only where one is saved, the pane sho
   await p.close();
 });
 
+const canvasPosts = (p: Page) => p.evaluate(() => ((window as any).__posts as { path: string; body: any }[]).filter((x) => /\/canvas\//.test(x.path)).map((x) => x.body));
+async function openCanvas(state = "") {
+  const p = await open(state);
+  await p.waitForSelector(".bz-msg");
+  await p.getByRole("button", { name: "Canvas ansehen" }).click();
+  await p.locator(".bz-canvas .bz-cnv h1").waitFor();
+  return p;
+}
+
+test("Canvas editing as Buzz: Bearbeiten with the formatting tools and marks set apart, Speichern over the version it began from", async () => {
+  const p = await openCanvas();
+  const pane = p.locator(".bz-canvas");
+  await pane.getByRole("radio", { name: "Bearbeiten" }).click();
+  const box = pane.getByRole("textbox", { name: "Canvas", exact: true });
+  assert.match(await box.inputValue(), /^# Jahresplan/);
+  assert.equal(await pane.getByRole("button", { name: "Speichern" }).isDisabled(), true, "nothing to save yet");
+  await box.evaluate((el: HTMLTextAreaElement) => el.setSelectionRange(el.value.length, el.value.length));
+  await box.focus();
+  await p.keyboard.type("\n\nNeu im Plan");
+  await box.evaluate((el: HTMLTextAreaElement) => el.setSelectionRange(el.value.length - 4, el.value.length));
+  await pane.getByRole("button", { name: /^Fett/ }).click();
+  assert.match(await box.inputValue(), /Neu im \*\*Plan\*\*$/);
+  assert.equal(await pane.locator(".bz-cnv-mir .bz-dm.b").last().innerText(), "**Plan**", "the mirror sets the bold mark apart");
+  await pane.getByRole("button", { name: "Speichern" }).click();
+  await pane.locator(".bz-cnv strong", { hasText: "Plan" }).waitFor();
+  const [post] = await canvasPosts(p);
+  assert.equal(post.expected, "0".repeat(61) + "322", "saved over Mara's version");
+  assert.match(post.content, /Neu im \*\*Plan\*\*$/);
+  assert.equal(post.restoreFrom, undefined);
+  assert.equal(await pane.getByRole("radio", { name: "Ansehen" }).getAttribute("aria-checked"), "true");
+  await p.close();
+});
+
+test("Canvas source and conflict: Markdown-Quelle is the plain text; a version saved meanwhile keeps the draft and offers to load", async () => {
+  const p = await openCanvas("canvasconflict");
+  const pane = p.locator(".bz-canvas");
+  await pane.getByRole("radio", { name: "Bearbeiten" }).click();
+  await pane.getByRole("button", { name: "Markdown-Quelle" }).click();
+  const src = pane.getByRole("textbox", { name: "Canvas-Markdown" });
+  assert.equal(await pane.locator(".bz-cnv-tools").count(), 0, "no tools over the source");
+  assert.match(await src.evaluate((el) => getComputedStyle(el).fontFamily), /mono|Menlo|SF Mono/i);
+  await src.fill("# Neu");
+  await pane.getByRole("button", { name: "Speichern" }).click();
+  await pane.getByRole("alert").filter({ hasText: "inzwischen geändert" }).waitFor();
+  assert.equal(await src.inputValue(), "# Neu", "the draft stays");
+  await pane.getByRole("button", { name: "Gespeicherten Canvas laden" }).click();
+  await p.waitForFunction(() => (document.querySelector(".bz-canvas textarea") as HTMLTextAreaElement)?.value.startsWith("# Jahresplan"));
+  await p.close();
+});
+
+test("Canvas versions as Buzz: the list with the current one, a version's changes against it, restore after asking", async () => {
+  const p = await openCanvas();
+  const pane = p.locator(".bz-canvas");
+  await pane.getByRole("button", { name: "Versionen" }).click();
+  const rows = pane.getByRole("list", { name: "Gespeicherte Versionen" }).getByRole("button");
+  await rows.first().waitFor();
+  assert.equal(await rows.count(), 2);
+  assert.match(await rows.first().innerText(), /Mara[\s\S]*Aktuell/);
+  await rows.nth(1).click();
+  const diff = pane.getByLabel("Änderungen");
+  assert.ok((await diff.locator(".bz-cnv-dl.add").count()) > 0 && (await diff.locator(".bz-cnv-dl.del").count()) > 0);
+  assert.match(await diff.locator(".bz-cnv-dl.add").first().innerText(), /Was wir dieses Jahr vorhaben\.$/);
+  await pane.getByRole("button", { name: "Diese Version wiederherstellen" }).click();
+  const dlg = p.getByRole("dialog", { name: "Diese Version wiederherstellen?" });
+  await dlg.waitFor();
+  assert.equal((await canvasPosts(p)).length, 0, "nothing before Alex confirms");
+  await dlg.getByRole("button", { name: "Wiederherstellen" }).click();
+  await pane.locator(".bz-cnv h1").waitFor();
+  const [post] = await canvasPosts(p);
+  assert.equal(post.restoreFrom, "0".repeat(61) + "321");
+  assert.equal(post.expected, "0".repeat(61) + "322");
+  assert.doesNotMatch(await pane.locator(".bz-cnv").innerText(), /Stand 12/, "the older version is shown again");
+  await p.close();
+});
+
+test("Canvas from the channel menu: a channel without one opens it empty, to start one; read only without the right", async () => {
+  for (const state of ["", "canvasro"]) {
+    const p = await open(state);
+    await p.locator(".bz-side").getByText("kunden-nord", { exact: true }).click();
+    await p.waitForSelector(".bz-msg");
+    await p.getByRole("button", { name: "Kanalaktionen" }).click();
+    await p.getByRole("menuitem", { name: "Canvas ansehen" }).click();
+    const pane = p.locator(".bz-canvas");
+    await pane.getByText(/noch keinen Canvas/).waitFor();
+    assert.equal(await pane.getByRole("radio", { name: "Bearbeiten" }).count(), state ? 0 : 1);
+    if (!state) {
+      await pane.getByRole("radio", { name: "Bearbeiten" }).click();
+      await pane.getByRole("textbox", { name: "Canvas", exact: true }).fill("# Erster Canvas");
+      await pane.getByRole("button", { name: "Speichern" }).click();
+      await pane.locator(".bz-cnv h1", { hasText: "Erster Canvas" }).waitFor();
+      assert.equal((await canvasPosts(p))[0].expected, null);
+    }
+    await p.close();
+  }
+});
+
 test("composer formatting as Buzz: the toggle shows the tools, a tool and its shortcut wrap the selection, a pasted table becomes Markdown", async () => {
   const p = await open("");
   await p.waitForSelector(".bz-msg");

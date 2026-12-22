@@ -438,19 +438,62 @@ test("search as Buzz: operators, Jeff's messages at once, the relay's NIP-50 sea
   assert.equal(x.relay.written.length, 0, "searching writes nothing");
 });
 
-test("Canvas as Buzz: the channel's newest kind 40100 is read, an empty one is none, nothing is written", async () => {
+test("Canvas as Buzz: the channel's newest kind 40100 is read, an empty one has no content, nothing is written", async () => {
   const x = await open({ nipCl: true, refuse: [] });
   opened.push(x);
   await until(() => x.c.loaded);
-  assert.equal(await x.c.canvas(CH), null, "no Canvas yet");
+  assert.deepEqual(await x.c.canvas(CH), { id: null, content: "", at: 0, by: "", canWrite: true }, "no Canvas yet, Alex may start one");
   const at = Math.floor(Date.now() / 1000);
   x.relay.add(finalizeEvent({ kind: 40100, tags: [["h", CH]], content: "# Plan\n\nAlt", created_at: at - 100 }, bobSk));
-  x.relay.add(finalizeEvent({ kind: 40100, tags: [["h", CH]], content: "# Plan\n\n- Neu", created_at: at - 10 }, bobSk));
+  const head = finalizeEvent({ kind: 40100, tags: [["h", CH]], content: "# Plan\n\n- Neu", created_at: at - 10 }, bobSk);
+  x.relay.add(head);
+  x.relay.add(finalizeEvent({ kind: 40100, tags: [["h", CH], ["h", CH2]], content: "zwei Kanäle", created_at: at - 5 }, bobSk));
   x.relay.add(finalizeEvent({ kind: 40100, tags: [["h", CH2]], content: "   ", created_at: at }, bobSk));
-  assert.deepEqual(await x.c.canvas(CH), { content: "# Plan\n\n- Neu", at: at - 10, by: "Bob" });
-  assert.equal(await x.c.canvas(CH2), null, "an empty Canvas is none");
+  assert.deepEqual(await x.c.canvas(CH), { id: head.id, content: "# Plan\n\n- Neu", at: at - 10, by: "Bob", canWrite: true }, "a Canvas naming two channels is none of them");
+  assert.equal((await x.c.canvas(CH2)).content.trim(), "", "an empty Canvas has no content");
   await assert.rejects(x.c.canvas("fremd"), /Kanal unbekannt/);
+  assert.deepEqual((await x.c.canvasHistory(CH)).map((v) => v.content), ["# Plan\n\n- Neu", "# Plan\n\nAlt"]);
   assert.equal(x.relay.written.length, 0, "reading writes nothing");
+});
+
+test("Canvas saving as Buzz: only over the version the draft began from, expected-revision, restore marks others' versions, members only", async () => {
+  const x = await open({ nipCl: true, refuse: [] });
+  opened.push(x);
+  await until(() => x.c.loaded);
+  const at = Math.floor(Date.now() / 1000);
+  const old = finalizeEvent({ kind: 40100, tags: [["h", CH]], content: "Bobs Fassung", created_at: at - 100 }, bobSk);
+  x.relay.add(old);
+  // A draft that began before Bob saved: refused, nothing goes out.
+  await assert.rejects(x.c.canvasSave(CH, "Mein Entwurf", null), /inzwischen geändert/);
+  await assert.rejects(x.c.canvasSave(CH, "x".repeat(256 * 1024 + 1), old.id), /256 KiB/);
+  assert.equal(x.relay.written.length, 0);
+  const saved = await x.c.canvasSave(CH, "Meine Fassung", old.id);
+  const ev = x.relay.written.at(-1)!;
+  assert.equal(ev.kind, 40100);
+  assert.equal(ev.pubkey, ALEX, "saved as Alex");
+  assert.deepEqual(ev.tags, [["h", CH], ["expected-revision", old.id]]);
+  assert.equal(saved.id, ev.id);
+  assert.equal((await x.c.canvas(CH)).id, ev.id);
+  // Within the same second Buzz waits; then restoring Bob's version carries the unapproved mark.
+  await assert.rejects(x.c.canvasSave(CH, "noch mal", ev.id), /Sekunde/);
+  await new Promise((r) => setTimeout(r, 1100));
+  await assert.rejects(x.c.canvasSave(CH, "nicht Bobs Text", ev.id, old.id), /gibt es nicht/);
+  await x.c.canvasSave(CH, "Bobs Fassung", ev.id, old.id);
+  const back = x.relay.written.at(-1)!;
+  assert.deepEqual(back.tags, [["h", CH], ["expected-revision", ev.id], ["canvas-instructions", "unapproved"]]);
+  assert.equal((await x.c.canvasHistory(CH)).find((v) => v.id === back.id)?.unapproved, true);
+  // Restoring Alex's own version is no instruction from someone else.
+  await new Promise((r) => setTimeout(r, 1100));
+  await x.c.canvasSave(CH, "Meine Fassung", back.id, ev.id);
+  assert.deepEqual(x.relay.written.at(-1)!.tags, [["h", CH], ["expected-revision", back.id]]);
+  // Not a member: no editing.
+  x.relay.add(finalizeEvent({ kind: 39000, tags: [["d", "kanal-drei"], ["name", "drei"]], content: "", created_at: at }, relaySk));
+  x.relay.add(finalizeEvent({ kind: 39002, tags: [["d", "kanal-drei"], ["p", BOB]], content: "", created_at: at }, relaySk));
+  await until(() => x.c.store.channels.has("kanal-drei"));
+  assert.equal((await x.c.canvas("kanal-drei")).canWrite, false);
+  const n = x.relay.written.length;
+  await assert.rejects(x.c.canvasSave("kanal-drei", "fremd", null), /nicht bearbeiten/);
+  assert.equal(x.relay.written.length, n);
 });
 
 test("channels as Buzz: create (open, with description), archive and unarchive as owner; bad names never go out", async () => {

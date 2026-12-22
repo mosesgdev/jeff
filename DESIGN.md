@@ -832,8 +832,16 @@ switch to Buzz Desktop. Jeff's colours and tokens, never Buzz's lime.
   (radius 14) with „Beim Senden hinzufügen“; the draft's page cards sit above it with a round × at the corner.
 - **Canvas as in Buzz**: a document icon in the channel header, only when the channel has a saved Canvas. It opens
   in the side pane (the thread's place): title „Canvas in #name“, the Markdown at reading size (h1 20, h2 16, tables
-  with hairlines, quotes with a 2px bar), a quiet line „Zuletzt gespeichert von …“. Reading only; a thread takes the
-  pane back, Esc closes.
+  with hairlines, quotes with a 2px bar), a quiet line „Zuletzt gespeichert von …“. A thread takes the pane back, Esc
+  closes. „Canvas ansehen“ in the channel menu opens it also when there is none (to start one). Under the title a bar:
+  Segmented „Ansehen | Bearbeiten“ (only when Alex may write), „Versionen“, and while editing the source toggle and
+  „Speichern“ (primary, off until something changed). Bearbeiten: the composer's formatting icons in one quiet row,
+  „Entwurf verwerfen“ at the right; the field is a 12px-radius `--field` box with the composer's mirror technique at
+  14/1.6 (marks quieter), focus ring 2px blue 40%. Markdown-Quelle: the same box in `--f-mono` 13px, no tools. A
+  conflict is a red-tinted 10px box with the server's words and „Gespeicherten Canvas laden“. Versionen: rows of 36px
+  (name, time in tabular figures right, „Aktuell“ as a small blue tag); a chosen one shows „Änderungen zur aktuellen
+  Version“ as a mono line diff (removed red tint struck through, added green tint, unchanged quiet), then „Diese
+  Version wiederherstellen“, which asks first.
 - **Search as in Buzz**: ⌘⇧K (Buzz: ⌘K, which in Jeff opens the Eingang) puts the cursor in the sidebar's search field ("Suchen (⌘⇧K)"). Empty and focused, it
   shows Buzz's filter guide (operator in mono, meaning quiet, a click inserts it). Typing replaces the cards with
   Kanäle, Personen and Nachrichten. A message hit is two lines: face 24, name 13/600, where and when quiet, the

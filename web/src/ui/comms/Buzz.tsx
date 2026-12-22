@@ -405,7 +405,7 @@ function ChannelView({ ch, comm, jump, thread, onThread, canvas, onCanvas, onLef
             {pinsOpen && <PinsPop c={ch.c} ch={ch.id} dm={ch.dm} people={people} me={meOf.get(ch.c) ?? null} onGo={(m) => (setPinsOpen(false), acts?.go(ch.c, m))} onClose={() => setPinsOpen(false)} setNote={setNote} />}
           </span>
         )}
-        {author && <ChannelMenu ch={ch} onLeft={onLeft} setNote={setNote} />}
+        {author && <ChannelMenu ch={ch} onLeft={onLeft} onCanvas={canvas ? undefined : onCanvas} setNote={setNote} />}
         <Button size="sm" icon="spark" onClick={() => onAsk(null)} disabled={!msgs}>
           {agent} fragen
         </Button>

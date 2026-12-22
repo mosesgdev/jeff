@@ -258,6 +258,12 @@ const status = {
   keyMissing: STATE === "nokey",
   communities: STATE === "nokey" ? [] : [{ id: "demo", label: "Demo", online: STATE !== "offline", loaded: true, pins: STATE !== "nopins", groups: true, error: null, me: hex(9), user: ME, userName: "Alex" }],
 };
+const canvases: Record<string, { id: string; content: string; at: number; by: string; unapproved?: boolean }[]> = {
+  "ch-allgemein": [
+    { id: hex(801), content: "# Jahresplan\n\nWas wir dieses Jahr vorhaben.\n\n## Termine\n\n- **Klausur** im Jänner\n- Messe im März\n\n## Zuständig\n\n| Thema | Wer |\n| --- | --- |\n| Kunden Nord | Jonas |", at: Math.floor(Date.now() / 1000) - 86400 * 9, by: "Jonas" },
+    { id: hex(802), content: "# Jahresplan\n\nWas wir dieses Jahr vorhaben, in einer Zeile pro Thema.\n\n## Termine\n\n- **Klausur** am 14. Jänner\n- Messe im März, Stand 12\n\n## Zuständig\n\n| Thema | Wer |\n| --- | --- |\n| Kunden Nord | Jonas |\n| Zahlen | Mara |\n\n> Änderungen bitte direkt im Canvas.", at: Math.floor(Date.now() / 1000) - 86400 * 3, by: "Mara" },
+  ],
+};
 const answer = (body: unknown, code = 200) => new Response(JSON.stringify(body), { status: code, headers: { "Content-Type": "application/json" } });
 W.fetch = async (input: RequestInfo, init?: RequestInit) => {
   const u = new URL(String(input), location.href);
@@ -359,9 +365,21 @@ W.fetch = async (input: RequestInfo, init?: RequestInit) => {
     const hits = history.filter((x) => (!from || (people[x.pubkey]?.name ?? "").toLowerCase().startsWith(from)) && words.every((w) => x.text.toLowerCase().includes(w)) && (words.length || from));
     return answer({ ambiguous: null, messages: hits.slice().reverse().map((x) => ({ ...x, chName: "allgemein", chDm: false })) });
   }
-  // Canvas (read only): "allgemein" has one, every other channel none.
-  if (p.startsWith("/api/buzz/demo/canvas/"))
-    return answer({ canvas: p.endsWith("/ch-allgemein") ? { content: "# Jahresplan\n\nWas wir dieses Jahr vorhaben, in einer Zeile pro Thema.\n\n## Termine\n\n- **Klausur** am 14. Jänner\n- Messe im März, Stand 12\n\n## Zuständig\n\n| Thema | Wer |\n| --- | --- |\n| Kunden Nord | Jonas |\n| Zahlen | Mara |\n\n> Änderungen bitte direkt im Canvas.", at: Math.floor(Date.now() / 1000) - 86400 * 3, by: "Mara" } : null });
+  // Canvas: "allgemein" has two saved versions (Jonas's older one, Mara's current), every other channel none.
+  // Saving checks the version the draft began from like the server; ?state=canvasconflict: someone saved meanwhile.
+  m = p.match(/^\/api\/buzz\/demo\/canvas(-history)?\/(.+)$/);
+  if (m) {
+    const vs = (canvases[m[2]] ??= []);
+    if (m[1]) return answer({ versions: vs.slice().reverse() });
+    const head = vs.at(-1);
+    if (method === "POST") {
+      if (STATE === "canvasconflict" || (head?.id ?? null) !== body.expected) return answer({ error: "Der Canvas wurde inzwischen geändert. Dein Entwurf bleibt; übernimm, was du behalten willst, und lade dann neu." }, 409);
+      const v = { id: hex(900 + vs.length), content: body.content, at: Math.floor(Date.now() / 1000), by: "Du", ...(body.restoreFrom && vs.find((x) => x.id === body.restoreFrom)?.by !== "Du" ? { unapproved: true } : {}) };
+      vs.push(v);
+      return answer({ id: v.id, at: v.at });
+    }
+    return answer({ canvas: head ? { id: head.id, content: head.content, at: head.at, by: head.by, canWrite: STATE !== "canvasro" } : { id: null, content: "", at: 0, by: "", canWrite: STATE !== "canvasro" } });
+  }
   if (p === "/api/buzz/demo/save") {
     if (body.on) saved.set(body.id, "saved");
     else saved.delete(body.id);

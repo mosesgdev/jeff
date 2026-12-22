@@ -90,8 +90,13 @@ export const buzzSaved = () => get<{ items: BuzzSavedItem[] }>("/api/buzz/saved"
 export const buzzSavedChange = (c: string, id: string, patch: { status?: BuzzSavedItem["status"]; notBefore?: number | null; note?: string; label?: string | null }) => post(`/api/buzz/${encodeURIComponent(c)}/saved/change`, { id, ...patch });
 export const buzzSavedDelete = (c: string, ids: string[]) => post<{ deleted: string[]; kept: string[] }>(`/api/buzz/${encodeURIComponent(c)}/saved/delete`, { ids });
 export const buzzPin = (c: string, id: string, on: boolean) => post(`/api/buzz/${encodeURIComponent(c)}/pin`, { id, on });
-export type BuzzCanvas = { content: string; at: number; by: string };
-export const buzzCanvas = (c: string, ch: string) => get<{ canvas: BuzzCanvas | null }>(`/api/buzz/${encodeURIComponent(c)}/canvas/${encodeURIComponent(ch)}`);
+/** id null: the channel has no Canvas yet. */
+export type BuzzCanvas = { id: string | null; content: string; at: number; by: string; canWrite: boolean };
+export type BuzzCanvasVersion = { id: string; content: string; at: number; by: string; unapproved?: boolean };
+export const buzzCanvasHistory = (c: string, ch: string) => get<{ versions: BuzzCanvasVersion[] }>(`/api/buzz/${encodeURIComponent(c)}/canvas-history/${encodeURIComponent(ch)}`);
+/** Save (or restore `restoreFrom`) as Alex; `expected` is the version the draft began from. */
+export const buzzCanvasSave = (c: string, ch: string, content: string, expected: string | null, restoreFrom?: string) => post<{ id: string; at: number }>(`/api/buzz/${encodeURIComponent(c)}/canvas/${encodeURIComponent(ch)}`, { content, expected, ...(restoreFrom ? { restoreFrom } : {}) });
+export const buzzCanvas = (c: string, ch: string) => get<{ canvas: BuzzCanvas }>(`/api/buzz/${encodeURIComponent(c)}/canvas/${encodeURIComponent(ch)}`);
 // Channels and DMs (server/buzz/channels.ts): every one of these writes as Alex, only on his click.
 const cu = (c: string) => `/api/buzz/${encodeURIComponent(c)}`;
 export const buzzCreateChannel = (c: string, o: { name: string; about: string; priv: boolean }) => post<{ id: string }>(`${cu(c)}/channels`, o);

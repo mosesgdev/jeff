@@ -58,7 +58,10 @@ Ported (Dec 2026) so Jeff reads and writes the sidebar order exactly like Buzz, 
     useOutsideMentions.tsx and OutsideReferenceNotice.tsx; kept agents after composer-kept-agents.ts; the draft's
     cards after ComposerLinkPreviews.tsx (600 ms settle, "<url>" for no card). The send's "mention" tags and the
     kind 9000 add after src/features/relay/messages.ts (referenceTags) and channel-writes.ts.
-  - web/src/ui/comms/BuzzCanvas.tsx follows src/bundled/channels/canvas-panel.tsx and CanvasView.tsx.
+  - web/src/ui/comms/BuzzCanvas.tsx follows src/bundled/channels/canvas-panel.tsx, CanvasView.tsx, CanvasEditor.tsx,
+    CanvasHistory.tsx, CanvasRevisionMenu.tsx and CanvasRevisionDiff.tsx; the save in server/buzz/index.ts
+    (canvasSave: selected head, expected-revision, 256 KiB, unapproved restore) after
+    src/bundled/channel-templates/capability.ts and isChannelCanvas.
   - web/src/lib/buzzEmoji.ts: emojiQuery verbatim from src/bundled/emoji/emoji-query.ts, the ranking from
     emoji-search.ts and the EMOTICONS table verbatim from src/features/messages/composer-emoticons.ts; the "#"
     channel link format from src/bundled/channels/ChannelCompletion.tsx.

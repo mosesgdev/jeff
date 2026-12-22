@@ -285,7 +285,7 @@ const verbText = (v: Verb, priv: boolean) =>
         : "Du verlässt den Kanal, er verschwindet aus deiner Seitenleiste.";
 
 /** The channel header's ••• (Buzz ChannelHeaderMenu): details, leave, archive; what Alex may do, read fresh. */
-export function ChannelMenu({ ch, onLeft, setNote }: { ch: Ch; onLeft: () => void; setNote: (t: string) => void }) {
+export function ChannelMenu({ ch, onLeft, onCanvas, setNote }: { ch: Ch; onLeft: () => void; onCanvas?: () => void; setNote: (t: string) => void }) {
   const [open, setOpen] = useState(false);
   const [d, setD] = useState<BuzzDetails | null>(null);
   const [dlg, setDlg] = useState<null | "details" | Verb>(null);
@@ -305,6 +305,13 @@ export function ChannelMenu({ ch, onLeft, setNote }: { ch: Ch; onLeft: () => voi
             <Icon name="info" size={14} />
             <span className="rd-sp">Kanaldetails</span>
           </MenuItem>
+          {/* Buzz channelMenu "View canvas": opens the Canvas also when the channel has none yet. */}
+          {onCanvas && (
+            <MenuItem onClick={() => (setOpen(false), onCanvas())}>
+              <Icon name="doc" size={14} />
+              <span className="rd-sp">Canvas ansehen</span>
+            </MenuItem>
+          )}
           {d?.canArchive && (
             <MenuItem onClick={() => pick(d.archived ? "unarchive" : "archive")}>
               <Icon name="archive" size={14} />
