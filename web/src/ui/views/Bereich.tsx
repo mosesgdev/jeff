@@ -10,7 +10,7 @@ import { isReadAnswer, readHold } from "../../lib/readState.ts";
 import { HomeGroups, quiet } from "./Home.tsx";
 import { NarrowList, type NarrowGroup } from "./NarrowList.tsx";
 import { askSession, waitAnswer, archiveSession, closeSession, deleteSession, harnessLabel as hl, markUnread, moveSession, reopenSession, setConversation, setSessionProject, type Session } from "../../lib/sessions.ts";
-import { closeProject, createProject, pickable, useDocuments, useProjects, type Project } from "../../lib/projects.ts";
+import { AUTO_PROJECT, closeProject, createProject, pickable, useDocuments, useProjects, type Project } from "../../lib/projects.ts";
 import { dayLabel, generic, hm, isTalk, names, shortDay, startMs, titleOf, useMeetings, whenOf, type MeetingRow } from "../../lib/meetings.ts";
 import { QuickButtons, QuickReply, useQuickAnswer } from "./QuickAnswer.tsx";
 import { AskField, useContextMenu, type CtxItem } from "../ContextMenu.tsx";
@@ -22,7 +22,7 @@ import { post } from "../../lib/api.ts";
 import type { LiveOrigin } from "../../lib/gptlive.ts";
 import { withOrigin } from "../../lib/voiceOrigin.ts";
 import { info } from "../eingang/store.ts";
-import { type IconName, Button, Composer, Dot, Field, Icon, IconButton, Logo, Menu, MenuItem, RowMark, StatusLabel, Swatch, Toast, cx } from "../ui.tsx";
+import { type IconName, Button, Composer, Dot, Field, Icon, IconButton, Logo, Menu, MenuItem, RowMark, Spinner, StatusLabel, Swatch, Toast, cx } from "../ui.tsx";
 import { activeOf, btwTitle, byActivity, lastActive } from "../../lib/sessionOrder.ts";
 import { projectColor } from "../../lib/projectColor.ts";
 import { Glyph } from "./SessionTree.tsx";
@@ -92,6 +92,18 @@ export function sessionMenu(s: Session, o: { areas: AreaLook[]; projects?: Proje
             : { label: "Als Gespräch speichern", icon: "talk" as IconName, run: () => void setConversation(s.id, true).then(() => info("Gespeichert. Das Gespräch steht unter Meetings.")).catch(fail) },
         ]
       : []),
+    ...sessionProjectItems(s, o),
+    ...(others.length ? [{ heading: "Verschieben nach" } as CtxItem, ...others.map((a) => ({ label: a.name, run: () => void moveSession(s.id, a.id || null).then(() => info(`Verschoben nach ${a.name}.`)).catch(fail) }))] : []),
+    { sep: true },
+    { label: "Session-ID kopieren", icon: "clip", run: () => void navigator.clipboard.writeText(s.id).then(() => info("Session-ID kopiert.")).catch(fail) },
+    { sep: true },
+    { label: "Löschen", icon: "trash", danger: "Wirklich löschen? Jeff vergisst die Session.", run: () => void deleteSession(s.id).then(() => info(`„${s.title}“ ist gelöscht.`)).catch(fail) },
+  ];
+}
+
+/** A session's project choice (its menu's "Projekt" block; the session head's "automatisch" opens the same). */
+export function sessionProjectItems(s: Session, o: { projects?: Project[]; canAdd?: boolean }): CtxItem[] {
+  return [
     // With a vault folder the block shows even before the first project: "Ohne Projekt" and "Neues Projekt …".
     ...(o.projects?.length || o.canAdd
       ? [
@@ -111,11 +123,6 @@ export function sessionMenu(s: Session, o: { areas: AreaLook[]; projects?: Proje
             : []),
         ]
       : []),
-    ...(others.length ? [{ heading: "Verschieben nach" } as CtxItem, ...others.map((a) => ({ label: a.name, run: () => void moveSession(s.id, a.id || null).then(() => info(`Verschoben nach ${a.name}.`)).catch(fail) }))] : []),
-    { sep: true },
-    { label: "Session-ID kopieren", icon: "clip", run: () => void navigator.clipboard.writeText(s.id).then(() => info("Session-ID kopiert.")).catch(fail) },
-    { sep: true },
-    { label: "Löschen", icon: "trash", danger: "Wirklich löschen? Jeff vergisst die Session.", run: () => void deleteSession(s.id).then(() => info(`„${s.title}“ ist gelöscht.`)).catch(fail) },
   ];
 }
 
@@ -125,7 +132,7 @@ const meetingOrder = (a: MeetingRow, b: MeetingRow) => (a.upcoming === b.upcomin
 
 /** `open` = the session shown in the thread pane beside the list, `openMeeting` the meeting: the list is then a
  *  narrow column. `project` narrows the whole Bereich (this list and the side column) to one project. */
-export function Bereich({ area, areas, sessions, agent, fromEingang, onSession, onBuzz, open, openMeeting, project, onProject, onMeeting, foot }: { /** The context column's cards as folds, when the column is not shown (Side.tsx `inline`). */ foot?: ReactNode; area: AreaLook; areas: AreaLook[]; sessions: Session[]; agent: string; fromEingang: Set<string>; onSession: (id: string) => void; onBuzz?: (s: Session) => void; open?: string | null; openMeeting?: string | null; project?: string | null; onProject?: (id: string | null) => void; onMeeting?: (id: string) => void }) {
+export function Bereich({ area, areas, sessions, agent, fromEingang, onSession, onBuzz, open, openMeeting, project, onProject, onMeeting }: { area: AreaLook; areas: AreaLook[]; sessions: Session[]; agent: string; fromEingang: Set<string>; onSession: (id: string) => void; onBuzz?: (s: Session) => void; open?: string | null; openMeeting?: string | null; project?: string | null; onProject?: (id: string | null) => void; onMeeting?: (id: string) => void }) {
   const narrow = !!open || !!openMeeting;
   const overview = area.id === "";
   const [doneOpen, setDoneOpen] = useState(false);
@@ -345,7 +352,6 @@ export function Bereich({ area, areas, sessions, agent, fromEingang, onSession, 
               </form>
             )}
           />
-          {foot}
         </div>
       ) : (
       <div ref={setWideEl} className={"rd-bscroll" + (overview && !narrow ? " jh-scroll" : "")}>
@@ -435,7 +441,6 @@ export function Bereich({ area, areas, sessions, agent, fromEingang, onSession, 
           )}
         </>
       )}
-      {filter && foot}
       </div>
       )}
       {ctx.node}
@@ -468,8 +473,19 @@ export function StartComposer({ area, areas, sessions, agent, project, onSession
   const hermesCommands = useCommands("default");
   const canT3 = overview ? t3Areas.length === 1 : !!area.repo;
   const startCommands = hermesCommands && canT3 ? [{ name: "t3", desc: "Den Auftrag in T3 Code starten" }, ...hermesCommands] : hermesCommands;
-  const [pick, setPick] = useState<string | null>(null); // the project of the next session
-  useEffect(() => setPick(filter), [filter, area.id]);
+  // The project of the next session. In a project's view that project; in the Bereich "Automatisch" once it has an
+  // open project (the small model picks, server/projects/auto.ts), else none. Alex's own pick always wins and holds
+  // until he leaves the view.
+  const hasOpen = projects.some((p) => !p.closed);
+  const [pick, setPickState] = useState<string | null>(null);
+  const picked = useRef(false);
+  const setPick = (v: string | null) => ((picked.current = true), setPickState(v));
+  useEffect(() => void (picked.current = false), [filter, area.id]);
+  useEffect(() => {
+    if (!picked.current) setPickState(filter ?? (hasOpen && !overview ? AUTO_PROJECT : null));
+  }, [filter, area.id, hasOpen, overview]);
+  // What Alex sent shows at once, while the start (and the pick) runs.
+  const [sending, setSending] = useState<string | null>(null);
   // Files for the new session: uploaded to mini1 right away (any size), named by path in the first message.
   const [atts, setAtts] = useState<Attachment[]>([]);
   const [uploading, setUploading] = useState<string[]>([]);
@@ -531,6 +547,7 @@ export function StartComposer({ area, areas, sessions, agent, project, onSession
     }
     setText("");
     const files = atts;
+    setSending(t.trim() || files[0]?.name || null);
     try {
       if (target && files.length) throw new Error("T3 nimmt noch keine Dateien. Nimm Hermes oder schick sie in der Session.");
       const prompt = files.length ? `${t.trim() || "Schau dir die angehängten Dateien an."}\n\n${files.map(fileRef).join("\n")}` : t;
@@ -543,6 +560,8 @@ export function StartComposer({ area, areas, sessions, agent, project, onSession
     } catch (e) {
       setText(t);
       info(e instanceof Error ? e.message : String(e));
+    } finally {
+      setSending(null);
     }
   };
   // Narrow: the list's end keeps the composer's height free (--comp-h), so the last row is never flush under it.
@@ -576,7 +595,14 @@ export function StartComposer({ area, areas, sessions, agent, project, onSession
           canSend={atts.length > 0 && !uploading.length}
           disabled={uploading.length > 0}
           above={
-            (atts.length > 0 || uploading.length > 0) && (
+            sending ? (
+              <div className="rd-sending" role="status" aria-live="polite">
+                <span className="rd-tr">{sending}</span>
+                <span className="rd-sending-w">
+                  <Spinner size={11} /> {pick === AUTO_PROJECT ? "startet, ordnet zu …" : "startet …"}
+                </span>
+              </div>
+            ) : (atts.length > 0 || uploading.length > 0) && (
               <div className="rd-achips">
                 {uploading.map((n, k) => (
                   <span key={"u" + k} className="rd-achip" title={n}>
@@ -596,7 +622,7 @@ export function StartComposer({ area, areas, sessions, agent, project, onSession
               </div>
             )
           }
-          lead={!overview && (projects.length > 0 || !!pj?.vault) ? <ProjectPick projects={pickable(projects, pick)} value={pick} onChange={setPick} onCreate={pj?.vault ? (t) => newProject(area.id, t) : undefined} /> : undefined}
+          lead={!overview && (projects.length > 0 || !!pj?.vault) ? <ProjectPick projects={pickable(projects, pick)} value={pick} auto={hasOpen} onChange={setPick} onCreate={pj?.vault ? (t) => newProject(area.id, t) : undefined} /> : undefined}
           tool={overview || area.repo ? <HarnessPick areas={overview ? t3Areas : [area]} scratch={overview} value={t3} onChange={setT3} /> : undefined}
         />
     </>
@@ -714,24 +740,39 @@ function HarnessPick({ areas, scratch, value, onChange }: { areas: AreaLook[]; s
 
 /** The project the next session works in (beside Hermes/T3 in the composer). `onCreate` (only where the Bereich has a
  *  vault folder): a foot row "Neues Projekt" that turns into a field; the new project is then the pick. */
-function ProjectPick({ projects, value, onChange, onCreate }: { projects: Project[]; value: string | null; onChange: (v: string | null) => void; onCreate?: (name: string) => Promise<Project | null> }) {
+function ProjectPick({ projects, value, auto, onChange, onCreate }: { projects: Project[]; value: string | null; /** "Automatisch" on offer (the Bereich has an open project). */ auto?: boolean; onChange: (v: string | null) => void; onCreate?: (name: string) => Promise<Project | null> }) {
   const p = usePop();
   const [adding, setAdding] = useState(false);
   const [made, setMade] = useState<Project | null>(null); // shown in the pill until the list has it
   useEffect(() => void (p.open || setAdding(false)), [p.open]);
   const cur = projects.find((x) => x.id === value) ?? (made?.id === value ? made : undefined);
   const pick = (v: string | null) => (onChange(v), p.setOpen(false));
+  const isAuto = auto && value === AUTO_PROJECT;
+  const label = isAuto ? "Automatisch" : cur ? cur.name : "Ohne Projekt";
   return (
     <span ref={p.ref} className="rd-hpick-w shrink">
-      <button type="button" className="rd-hpick" onClick={() => p.setOpen(!p.open)} aria-haspopup="menu" aria-expanded={p.open} aria-label={`Projekt der neuen Session: ${cur ? cur.name : "Ohne Projekt"}`} title={cur ? cur.name : "Ohne Projekt"} data-empty={cur ? undefined : ""}>
-        <Icon name="folder" size={13} />
-        <span className="rd-hpick-t">{cur ? cur.name : "Ohne Projekt"}</span>
+      <button type="button" className="rd-hpick" onClick={() => p.setOpen(!p.open)} aria-haspopup="menu" aria-expanded={p.open} aria-label={`Projekt der neuen Session: ${label}`} title={isAuto ? "Jeff ordnet die Session nach der ersten Nachricht einem Projekt zu" : label} data-empty={cur || isAuto ? undefined : ""}>
+        <Icon name={isAuto ? "spark" : "folder"} size={13} />
+        <span className="rd-hpick-t">{label}</span>
         <Icon name="down" size={11} />
       </button>
       {p.node(
         <Menu label="Projekt der Session" className="rd-hmenu rd-pmenu">
           <div className="rd-lbl">Projekt</div>
           <div className="rd-pmenu-list">
+            {auto && (
+              <>
+                <MenuItem className="rd-hrow" onClick={() => pick(AUTO_PROJECT)} aria-checked={value === AUTO_PROJECT}>
+                  <span className="rd-hlogo">
+                    <Icon name="spark" size={14} />
+                  </span>
+                  <span className="rd-hname">Automatisch</span>
+                  <span className="rd-hwhere">nach der ersten Nachricht</span>
+                  <span className="rd-hcheck">{value === AUTO_PROJECT && <Icon name="check" size={13} />}</span>
+                </MenuItem>
+                <div className="rd-sep" role="separator" />
+              </>
+            )}
             {projects.map((x) => (
               <MenuItem key={x.id} className="rd-hrow" onClick={() => pick(x.id)} aria-checked={value === x.id}>
                 <span className="rd-hlogo">

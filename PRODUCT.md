@@ -211,6 +211,18 @@ most 1,500 tokens (facts cut first, Regeln last; a cut is named). Moved to anoth
 once with the next message. Nothing for an empty page, without a project, for slash commands or for sessions from
 before. The block rides behind the app's hidden note: Alex never sees it (chat, titles, preview, quotes, search). New
 projects get the three sections as an empty template; existing pages are not rewritten.
+**Projekt automatisch (Alex, 22 Dec).** In a Bereich with at least one open project the start composer's project
+choice defaults to "Automatisch" (web and iPhone); a hand pick always wins, a project's own view keeps its project.
+Before the start the server asks the small title model once (Hermes `llm.oneshot`, task `title_generation`, no key of
+its own; `server/projects/auto.ts`) with the shortened first message as data and the open projects' id, name and Ziel
+(never closed ones). The answer must be exactly one id or `keins`; anything else counts as `keins`, and when unsure it
+says `keins`. Hard limit 3 s: on timeout, error or no gateway the session starts without a project, a late answer is
+dropped, the start never waits longer. Never for slash commands, sub-sessions (they inherit), voice calls, meetings,
+calendar, Buzz, Eingang or jeff_start_session. One message stays one session: no coordinator. The session then carries
+`projectAuto` and shows "Projekt · automatisch" in its head; a click opens the project choice, and a change by Alex
+clears the mark (the start-context rule as for any move). Measured on 31 real first messages of one Bereich (22 Dec,
+read-only): without a limit 12 right, 3 wrong, 16 keins, median 3.7 s, slowest 7.3 s, fastest 2.6 s; with the 3 s
+limit most starts go without a project.
 **Projektliste im Bereich = nur Sessions; Meetings leben in der rechten Spalte und in der Meeting-Ansicht (Alex,
 14 Dec).** No meeting rows, no "N weitere Meetings", and a group's count, blue dot, auto-open and "zuletzt aktiv"
 order go by its sessions only; "Ohne Projekt" shows when sessions have no project (or the Bereich has none yet).

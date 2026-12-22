@@ -306,12 +306,25 @@ right column starts with **Projektkontext**: Ziel, Stand and Regeln from its con
 template one line says that Ziel and Regeln are missing. Under it **Gemerkt** (facts with `project: <folder>`), then the
 usual cards. No "Koordinator" offer until it exists.
 
-**Ohne rechte Spalte (Alex, 22 Dec).** Below 1101px, or with the navbar's switch off, the Bereich's and the project's
-right column is not shown. Its cards then stand at the end of the middle as quiet folds in the style of "N weitere
-Projekte ohne offene Arbeit" ("Projektkontext", "Zuletzt fertig (16)", "Gemerkt (2)", …), each opening the same rows; the
-switch looks on only while the column is visible. In both: a card's count ends on the edge of the times below it, every
-section head stands 8px above its first row, a row's time is a column of its own (min 7ch, right-aligned) so "+N"
-before it holds its place.
+**Rechte Spalte wie die Projekt-Sidebar von Claude Desktop (Alex, 22 Dec; replaces the folds in the middle).**
+Projektkontext, Eingang, Notizen, Gemerkt, Zuletzt fertig, Meetings and Dokumente live only in the right column of the
+Bereich and the project view, never in the middle. From 1101px it stands beside the middle and the navbar's switch
+turns it on and off (`jeff.side.off`); off is off. Up to 1100px it starts closed and the same switch opens it as a
+sheet from the right over the content (`.rd-side-sheet`, the same floating card, a little more lift; the middle keeps
+its width): the switch, Esc or a click beside it close it, focus goes into the sheet and Esc gives it back to the
+switch, it slides in 16px over 180ms (none with reduced motion), and opening it is not remembered. A note or the
+project page opens in it as in the column. The switch looks on exactly while the column is visible. In a project the
+first card is Projektkontext, open. A click leaves no frame; the keyboard shows the ring of §6. In both: a card's count
+ends on the edge of the times below it, every section head stands 8px above its first row, a row's time is a column of
+its own (min 7ch, right-aligned) so "+N" before it holds its place. No tabs "Sessions/Kontext" until the coordinator.
+
+**Projekt automatisch (Alex, 22 Dec).** The composer's project pill reads "Automatisch" with the spark icon; its menu
+puts "Automatisch · nach der ersten Nachricht" above a separator and the projects. From the moment Alex sends,
+his text stands in a quiet line above the emptied field with a spinner and "startet, ordnet zu …" ("startet …" without
+"Automatisch") until the session opens. In the session head an automatic project is a calm button after the state: folder, name, "·
+automatisch" in `--ink3` (`.rd-pauto`; the word drops when the head is tight, the tooltip keeps it), no new colour; a
+click opens the same project choice as the session menu. iPhone: the same pill and menu entry (sparkles), and the head
+pill's subtitle "Bereich · Projekt · automatisch", a tap opens the ••• sheet with the project choice.
 
 **Ein Wort für fertig (Alex, 19 Dec): „Fertig“.** An answered and a closed session both show "Fertig" with the same check;
 "Erledigt" is only the name of the action that closes a session. The UX-Rundgang fails on "Erledigt" as a status.

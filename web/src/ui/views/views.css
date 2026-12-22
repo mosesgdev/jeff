@@ -4776,27 +4776,6 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
   color: var(--ink3);
   text-wrap: pretty;
 }
-/* The context column's cards in the middle, when the column is not shown (too narrow or switched off; Side.tsx
-   `inline`): quiet folds like "N weitere Projekte ohne offene Arbeit", each opening the same rows. */
-.rd .bd-folds {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  margin-top: 20px;
-  padding-top: 12px;
-  border-top: 1px solid var(--line);
-}
-.rd .bd-folds.reading {
-  border-top: 0;
-}
-.rd .bd-fold {
-  display: flex;
-  flex-direction: column;
-  padding: 0 0 8px 8px;
-}
-.rd .bd-fold .rd-sc-more {
-  align-self: flex-start;
-}
 /* A card that does not fold keeps no empty chevron column: its count ends on the edge of the times below it */
 .rd .rd-side.ctx.lean .rd-sc-chev:empty {
   display: none;
@@ -4812,7 +4791,7 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
 .rd .bd-projs > .bd-proj:first-child {
   padding-top: 0;
 }
-/* make-interfaces-feel-better: the quiet folds fade their hover like the rows; longer context text wraps evenly */
+/* make-interfaces-feel-better: "N weitere …" fades its hover like the rows; longer context text wraps evenly */
 .rd .bd-more {
   transition-property: background-color, color;
   transition-duration: var(--d1);
@@ -4820,7 +4799,91 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
 .rd :is(.rd-pctx-t, .bd-calm) {
   text-wrap: pretty;
 }
-/* in a fold the context's text starts on the rows' text edge */
-.rd .bd-fold .rd-pctx-g {
-  padding-left: 6px;
+/* "Automatisch" (Alex, 22 Dec): the session head names the project the small model chose, quiet, until Alex changes it;
+   a click opens the session's project choice. No colour of its own. */
+.rd .rd-pauto {
+  flex: 0 1 auto;
+  min-width: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: var(--h-sm, 28px);
+  padding: 0 8px;
+  border-radius: var(--r-ctl);
+  font-size: 12.5px;
+  color: var(--ink2);
+  transition-property: background-color, color;
+  transition-duration: var(--d1);
+}
+.rd .rd-pauto:hover {
+  background: var(--hover);
+  color: var(--ink);
+}
+.rd .rd-pauto > .rd-tr {
+  max-width: 180px;
+}
+.rd .rd-pauto-w {
+  flex: none;
+  color: var(--ink3);
+}
+.rd .rd-pauto-w::before {
+  content: "· ";
+}
+/* what Alex just sent, at once, while the new session starts (and "Automatisch" picks its project) */
+.rd .rd-sending {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  padding: 6px 12px 2px;
+  font-size: var(--t-body);
+  color: var(--ink);
+}
+.rd .rd-sending > .rd-tr {
+  flex: 0 1 auto;
+}
+.rd .rd-sending-w {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--ink3);
+}
+/* Up to 1100px the context column is a sheet over the content from the right (Side.tsx SideSheet, Alex 22 Dec):
+   the middle keeps its width; the same floating card as the wide column, lifted a little more. */
+.rd .rd-withside {
+  position: relative;
+}
+.rd .rd-side-sheet {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 40;
+  display: flex;
+  max-width: calc(100% - 48px);
+  border-radius: 20px;
+}
+/* opened from the keyboard: the ring of DESIGN.md §6 inside its edge (it sits flush right) */
+.rd .rd-side-sheet:focus-visible {
+  outline-offset: -2px;
+}
+.rd.rd-root .rd-side-sheet > .rd-side {
+  display: flex;
+  padding-top: 22px;
+  /* solid over the content (the column's --float lets what is under it show through) */
+  background: var(--raise);
+  box-shadow: var(--float-shadow), 0 16px 48px rgb(0 0 0 / 0.18);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .rd .rd-side-sheet {
+    animation: rd-sheet-in 180ms cubic-bezier(0.2, 0, 0, 1);
+  }
+}
+@keyframes rd-sheet-in {
+  from {
+    opacity: 0;
+    transform: translateX(16px);
+  }
 }

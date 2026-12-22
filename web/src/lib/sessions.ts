@@ -50,6 +50,8 @@ export type Session = {
   forkQuestion?: string;
   /** Its project inside the Bereich (the folder's name); missing = "Ohne Projekt". */
   project?: string | null;
+  /** The project came from "Automatisch" in the start composer (server/projects/auto.ts), not from Alex. */
+  projectAuto?: boolean;
   /** The meeting it was started from. */
   meeting?: string | null;
   /** A voice call started while this session was open: the session it was started from (a link, never reports). */

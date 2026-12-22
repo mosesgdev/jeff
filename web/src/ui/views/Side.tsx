@@ -6,7 +6,7 @@
 // sessions of the same Bereich. Every card comes from a real source; a card without one is left out.
 import { ServerBadge, type SessionWorker } from "./ServerBadge.tsx";
 import { shortDate, deFormat } from "../../lib/dates.ts";
-import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Markdown } from "../../lib/sd.ts";
 import { nextRun, readNote, useAreaContext, when, whenParts, type NoteText, type StoredAgent } from "../../lib/context.ts";
 import { dayLabel, hm, names, startMs, titleOf, useMeetings, whenOf } from "../../lib/meetings.ts";
@@ -28,8 +28,7 @@ const hhmm = (ms: number) => deFormat(ms, { hour: "2-digit", minute: "2-digit" }
 const dur = (s: number) => (s < 60 ? `${Math.round(s)} s` : s < 3600 ? `${Math.round(s / 60)} min` : `${(s / 3600).toFixed(1).replace(".", ",")} h`);
 
 /** One card: label and count; folded it shows its first entry, open all of them (at most `max`). */
-export type SideCardProps<T> = { icon: IconName; label: string; list: T[]; render: (x: T, i: number) => ReactNode; empty?: string; max?: number; open?: boolean; action?: ReactNode; folded?: number; count?: string | number; foot?: ReactNode };
-export function SideCard<T>({ icon, label, list, render, empty, max = 8, open: start = false, action, folded = 1, count, foot }: SideCardProps<T>) {
+export function SideCard<T>({ icon, label, list, render, empty, max = 8, open: start = false, action, folded = 1, count, foot }: { icon: IconName; label: string; list: T[]; render: (x: T, i: number) => ReactNode; empty?: string; max?: number; open?: boolean; action?: ReactNode; folded?: number; count?: string | number; foot?: ReactNode }) {
   const [open, setOpen] = useState(start);
   const many = list.length > folded;
   const shown = open ? list.slice(0, max) : list.slice(0, folded);
@@ -55,9 +54,8 @@ export function SideCard<T>({ icon, label, list, render, empty, max = 8, open: s
 /** "Projektkontext" (a project's own view, Alex 22 Dec): Ziel, Stand and Regeln from its context.md, and the way to
  *  the whole page (the note reader beside it). Still the template: one line that they are missing. The same text a
  *  new session in the project gets once (server/projects/page.ts). */
-function ProjectContextCard({ name, page, onOpen, bare }: { name: string; page: ProjectPage | null | false; onOpen: (path: string) => void; /** Inside a fold in the middle: no card head. */ bare?: boolean }) {
+function ProjectContextCard({ name, page, onOpen }: { name: string; page: ProjectPage | null | false; onOpen: (path: string) => void }) {
   if (!page) return null;
-  if (bare) return <ProjectContextBody page={page} onOpen={onOpen} />;
   return (
     <section className="rd-sc open rd-pctx" aria-label={`Projektkontext ${name}`}>
       <div className="rd-sc-h static">
@@ -247,51 +245,47 @@ function ActivityCard({ area, onOpen }: { area: string; onOpen: (key: string) =>
 }
 
 /** `area` "" = the Jeff page (/ops, Jeff's own memory, crons and skills, every calendar). `need`: Eingang items for this place. */
-/** `moreOpen`: start with "Mehr" (Jeff's own column) open or folded; unset = as last time on this device.
- *  `eingangOpen`: start with the Eingang card open or folded; unset = open for one to three items when they are there
- *  at the first render (in the app they come a moment later, so it starts folded). For Elyx. */
-/** The Bereich's context in the middle, when its column is not shown: one quiet fold per card (Alex, 22 Dec). */
-const Folds = createContext<{ unfold: ReadonlySet<string>; toggle: (k: string) => void } | null>(null);
-function Wrap({ mid, label, children }: { mid: boolean; label: string; children: ReactNode }) {
-  return mid ? (
-    <section className="bd-folds" aria-label={label}>
-      {children}
-    </section>
-  ) : (
-    <aside className="rd-side ctx lean" aria-label={label}>
-      {children}
-    </aside>
-  );
-}
-function Fold({ k, label, count, children }: { k: string; label: string; count?: number | string; children: ReactNode }) {
-  const f = useContext(Folds);
-  const open = !!f?.unfold.has(k);
+/** The context column as a sheet over the content from the right, up to 1100px (lib/navMode.ts `sideShown`): the
+ *  middle keeps its width. Focus goes in when it opens; Esc gives it back to the navbar's switch, a click beside it
+ *  (not in a menu it opened, not on the switch, which toggles) closes it. A note opens in it as in the column. */
+export function SideSheet({ onClose, children }: { onClose: () => void; children: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const close = useRef(onClose);
+  close.current = onClose;
+  useEffect(() => {
+    const el = ref.current;
+    // Focus goes into the sheet itself (its cards load a moment later); Tab then walks its cards from the top.
+    el?.focus({ preventScroll: true });
+    const key = (e: KeyboardEvent) => {
+      if (e.key !== "Escape" || e.defaultPrevented || document.querySelector('[role="menu"]')) return;
+      e.preventDefault();
+      e.stopPropagation();
+      close.current();
+      document.querySelector<HTMLElement>('.tb [aria-label="Seitenspalte"]')?.focus({ preventScroll: true });
+    };
+    const down = (e: PointerEvent) => {
+      const t = e.target as Element | null;
+      if (!t || el?.contains(t) || t.closest?.('[role="menu"], .tb [aria-label="Seitenspalte"]')) return;
+      close.current();
+    };
+    window.addEventListener("keydown", key, true);
+    document.addEventListener("pointerdown", down, true);
+    return () => {
+      window.removeEventListener("keydown", key, true);
+      document.removeEventListener("pointerdown", down, true);
+    };
+  }, []);
   return (
-    <>
-      <button type="button" className="bd-more" onClick={() => f?.toggle(k)} aria-expanded={open}>
-        {count ? `${label} (${count})` : label}
-        <Icon name={open ? "down" : "right"} size={11} />
-      </button>
-      {open && <div className="bd-fold">{children}</div>}
-    </>
-  );
-}
-/** A card of the lean column: there a SideCard, in the middle a fold with the same rows. */
-function LeanCard<T>(p: SideCardProps<T>) {
-  const f = useContext(Folds);
-  if (!f) return <SideCard {...p} />;
-  const max = p.max ?? 8;
-  return (
-    <Fold k={p.label} label={p.label} count={p.count ?? p.list.length}>
-      <div className="rd-col">{p.list.slice(0, max).map((x, i) => p.render(x, i))}</div>
-      {p.list.length > max && <p className="rd-sc-e">und {p.list.length - max} weitere</p>}
-      {p.foot}
-    </Fold>
+    <div ref={ref} tabIndex={-1} className="rd-side-sheet" role="dialog" aria-modal="false" aria-label="Seitenspalte">
+      {children}
+    </div>
   );
 }
 
-export function KontextSide({ area, areaName, project, need, onItem, onEingang, onMeeting, onDoc, moreOpen, eingangOpen, lean, fertig, onSession, menuOf, inline }: { /** The column is not shown (too narrow, or switched off): each card is a quiet fold at the end of the middle
-   *  ("Zuletzt fertig (12)", "Gemerkt (3)", "Projektkontext"), opening the same rows. Lean (a Bereich) only. */ inline?: boolean; area: string; areaName: string; project?: string | null; need: Item[]; onItem: (it: Item) => void; onEingang: () => void; onMeeting?: (id: string) => void; onDoc?: (path: string) => void; moreOpen?: boolean; eingangOpen?: boolean; /** The Bereich page's column: only what belongs to the Bereich, empty cards left out. */ lean?: boolean; /** The Bereich's finished sessions, newest first ("Zuletzt fertig", lib/bereichModel.ts). */ fertig?: Session[]; onSession?: (id: string) => void; menuOf?: (s: Session) => CtxItem[] }) {
+/** `moreOpen`: start with "Mehr" (Jeff's own column) open or folded; unset = as last time on this device.
+ *  `eingangOpen`: start with the Eingang card open or folded; unset = open for one to three items when they are there
+ *  at the first render (in the app they come a moment later, so it starts folded). For Elyx. */
+export function KontextSide({ area, areaName, project, need, onItem, onEingang, onMeeting, onDoc, moreOpen, eingangOpen, lean, fertig, onSession, menuOf }: { area: string; areaName: string; project?: string | null; need: Item[]; onItem: (it: Item) => void; onEingang: () => void; onMeeting?: (id: string) => void; onDoc?: (path: string) => void; moreOpen?: boolean; eingangOpen?: boolean; /** The Bereich page's column: only what belongs to the Bereich, empty cards left out. */ lean?: boolean; /** The Bereich's finished sessions, newest first ("Zuletzt fertig", lib/bereichModel.ts). */ fertig?: Session[]; onSession?: (id: string) => void; menuOf?: (s: Session) => CtxItem[] }) {
   const c = useAreaContext(area, project);
   const ml = useMeetings(area);
   const docs = useDocuments(area, project ?? null);
@@ -303,8 +297,6 @@ export function KontextSide({ area, areaName, project, need, onItem, onEingang, 
   const [allD, setAllD] = useState(false);
   const [allF, setAllF] = useState(false);
   const [allG, setAllG] = useState(false);
-  const [unfold, setUnfold] = useState<ReadonlySet<string>>(new Set());
-  const toggle = (k: string) => setUnfold((u) => (u.has(k) ? new Set([...u].filter((x) => x !== k)) : new Set([...u, k])));
   // Meetings of the Bereich (or the project): the coming ones first, then the newest; "Alle" opens the rest.
   // This card (and the meeting view) is where meetings live: the Bereich's project list shows only sessions.
   // A series is one row, its next (else newest) meeting; the meeting view lists the rest of the series.
@@ -314,8 +306,7 @@ export function KontextSide({ area, areaName, project, need, onItem, onEingang, 
   const mlist = sorted.filter((m, i) => !m.series || sorted.findIndex((o) => o.series === m.series) === i);
   const [note, setNote] = useState<string | null>(null);
   const [act, setAct] = useState<string | null>(null);
-  useEffect(() => (setNote(null), setAct(null), setUnfold(new Set())), [area, project]);
-  const mid = inline && lean;
+  useEffect(() => (setNote(null), setAct(null)), [area, project]);
   if (act)
     return (
       <aside className="rd-side reading" aria-label={`Session in ${areaName}`}>
@@ -323,11 +314,7 @@ export function KontextSide({ area, areaName, project, need, onItem, onEingang, 
       </aside>
     );
   if (note)
-    return mid ? (
-      <section className="bd-folds reading" aria-label={`Notiz in ${areaName}`}>
-        <NoteReader path={note} onBack={() => setNote(null)} />
-      </section>
-    ) : (
+    return (
       <aside className="rd-side reading" aria-label={`Notiz in ${areaName}`}>
         <NoteReader path={note} onBack={() => setNote(null)} />
       </aside>
@@ -354,11 +341,10 @@ export function KontextSide({ area, areaName, project, need, onItem, onEingang, 
       </button>
     );
     return (
-      <Folds.Provider value={mid ? { unfold, toggle } : null}>
-      <Wrap mid={!!mid} label={`Kontext ${areaName}`}>
-        {project && (mid ? page ? <Fold k="Projektkontext" label="Projektkontext"><ProjectContextCard name={pname} page={page} onOpen={setNote} bare /></Fold> : null : <ProjectContextCard name={pname} page={page} onOpen={setNote} />)}
+      <aside className="rd-side ctx lean" aria-label={`Kontext ${areaName}`}>
+        {project && <ProjectContextCard name={pname} page={page} onOpen={setNote} />}
         {done.length > 0 && (
-          <LeanCard
+          <SideCard
             icon="check"
             label="Zuletzt fertig"
             list={allF ? done.slice(0, 60) : done.slice(0, 5)}
@@ -384,7 +370,7 @@ export function KontextSide({ area, areaName, project, need, onItem, onEingang, 
           />
         )}
         {mine.length > 0 && (
-          <LeanCard
+          <SideCard
             icon="brain"
             label={project ? "Gemerkt" : "Gemerkt im Bereich"}
             list={allG ? mine.slice(0, 60) : mine.slice(0, 5)}
@@ -401,9 +387,9 @@ export function KontextSide({ area, areaName, project, need, onItem, onEingang, 
             render={factRow}
           />
         )}
-        {need.length > 0 && <LeanCard icon="inbox" label="Eingang" list={need} open max={5} render={row} />}
+        {need.length > 0 && <SideCard icon="inbox" label="Eingang" list={need} open max={5} render={row} />}
         {!!c?.meetings?.length && (
-          <LeanCard
+          <SideCard
             icon="meet"
             label="Termine"
             list={c.meetings}
@@ -420,8 +406,8 @@ export function KontextSide({ area, areaName, project, need, onItem, onEingang, 
             )}
           />
         )}
-        {upcoming.length > 0 && !(mid && project) && (
-          <LeanCard
+        {upcoming.length > 0 && (
+          <SideCard
             icon="cal"
             label="Meetings"
             list={upcoming.slice(0, 5)}
@@ -438,7 +424,7 @@ export function KontextSide({ area, areaName, project, need, onItem, onEingang, 
           />
         )}
         {!!docs?.length && (
-          <LeanCard
+          <SideCard
             icon="files"
             label="Dokumente"
             list={allD ? docs.slice(0, 40) : docs.slice(0, 3)}
@@ -464,7 +450,7 @@ export function KontextSide({ area, areaName, project, need, onItem, onEingang, 
           />
         )}
         {!!c?.notes?.length && (
-          <LeanCard
+          <SideCard
             icon="doc"
             label="Notizen"
             list={c.notes}
@@ -479,8 +465,7 @@ export function KontextSide({ area, areaName, project, need, onItem, onEingang, 
           />
         )}
         {ctx.node}
-      </Wrap>
-      </Folds.Provider>
+      </aside>
     );
   }
   return (

@@ -24,7 +24,7 @@ import { DocContext, JumpContext, MediaSrcContext, RunContext, ZoomImg, type Doc
 import { ChatEpochContext, WidgetSendContext } from "./chat/Widget.tsx";
 import { AgentTurn, SteerTag } from "./chat/Turn.tsx";
 import "./chat/chat.css";
-import { harnessLabel, isT3, sessionMenu } from "./Bereich.tsx";
+import { harnessLabel, isT3, sessionMenu, sessionProjectItems } from "./Bereich.tsx";
 import { choicesIn, withoutChoices, type TextAsk } from "../../lib/choices.ts";
 import { unqueueT3, answerKey, answersFor, answerSecretT3, approveT3, respondT3, useT3Session, useT3Work, type SecretVault, type T3Question, type T3Secret } from "../../lib/t3.ts";
 import { useSessionAgents } from "../../lib/context.ts";
@@ -576,6 +576,15 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
         </span>
         {/* Narrow (a pane beside it): the status is only its mark in a 30px slot, the word in the tooltip. */}
         {s && <State s={{ ...s, state: phase }} compact={narrow} />}
+        {/* "Automatisch" chose the project (server/projects/auto.ts): its name, quietly marked, until Alex changes it;
+            a click opens the same project choice as the session's menu. */}
+        {s?.projectAuto && s.project && (
+          <button type="button" className="rd-pauto" onClick={(e) => ctx.showAt(e.currentTarget, sessionProjectItems(s, { projects: projects?.projects, canAdd: !!projects?.vault }), true)} aria-label={`Projekt ${projects?.projects.find((p) => p.id === s.project)?.name ?? s.project}, automatisch zugeordnet. Ändern`} data-tip="Automatisch zugeordnet · ändern">
+            <Icon name="folder" size={12} />
+            <span className="rd-tr">{projects?.projects.find((p) => p.id === s.project)?.name ?? s.project}</span>
+            {!narrow && <span className="rd-pauto-w">automatisch</span>}
+          </button>
+        )}
         <span className="rd-sp" />
         {/* The tools on the right never shrink nor wrap: servers (narrow: one pill, its stop in a menu), panes, "···".
             The title gives way instead (it keeps ≥12 characters); the status stays with the title, the servers here. */}
