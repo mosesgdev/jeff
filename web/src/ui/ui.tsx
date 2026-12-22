@@ -5,7 +5,7 @@ import { noteSpoken } from "../lib/voice.ts";
 import { shortDate } from "../lib/dates.ts";
 import jeffStillLight from "./jeff-still-light.png";
 import jeffStillDark from "./jeff-still-dark.png";
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ButtonHTMLAttributes, type CSSProperties, type FormEvent, type InputHTMLAttributes, type KeyboardEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ButtonHTMLAttributes, type CSSProperties, type FormEvent, type InputHTMLAttributes, type KeyboardEvent, type ReactNode, type Ref } from "react";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { createPortal } from "react-dom";
 import {
@@ -177,7 +177,7 @@ export function Tag({ color, logo, logoFull, mono, onClick, title, children }: {
   );
 }
 
-export function Field({ className, ...rest }: InputHTMLAttributes<HTMLInputElement>) {
+export function Field({ className, ...rest }: InputHTMLAttributes<HTMLInputElement> & { ref?: Ref<HTMLInputElement> }) {
   return <input className={cx("rd-fld", className)} {...rest} />;
 }
 

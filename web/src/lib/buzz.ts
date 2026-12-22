@@ -68,6 +68,9 @@ export const buzzReact = (c: string, target: string, emoji: string) => post(`/ap
 
 /** "Als ungelesen markieren" (Jeff only, like Buzz keeps it on the device). */
 export const buzzUnread = (c: string, id: string) => post(`/api/buzz/${encodeURIComponent(c)}/unread`, { id });
+/** Search as Buzz (its operators); a hit carries its channel's name. A read only. */
+export type BuzzHit = BuzzMsg & { chName: string; chDm: boolean };
+export const buzzSearch = (c: string, q: string, inCh?: string) => get<{ messages: BuzzHit[]; ambiguous: "from" | "in" | null }>(`/api/buzz/${encodeURIComponent(c)}/search?q=${encodeURIComponent(q)}${inCh ? `&in=${encodeURIComponent(inCh)}` : ""}`);
 export const buzzSave = (c: string, id: string, on: boolean) => post(`/api/buzz/${encodeURIComponent(c)}/save`, { id, on });
 export const buzzPin = (c: string, id: string, on: boolean) => post(`/api/buzz/${encodeURIComponent(c)}/pin`, { id, on });
 export const buzzPins = (c: string, ch: string) => get<{ messages: BuzzMsg[] }>(`/api/buzz/${encodeURIComponent(c)}/pins/${encodeURIComponent(ch)}`);

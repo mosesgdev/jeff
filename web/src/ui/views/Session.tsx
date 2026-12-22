@@ -7,7 +7,7 @@ import { get, shell } from "../../lib/api.ts";
 import { attach, fresh, INLINE_BYTES, readFile, upload } from "../../lib/attach.ts";
 import { sizeLabel } from "../../lib/fileref.ts";
 import { answer, askAndWait, mediaUrl, reloadChat, sendChat, stopChat, useChat, useCommands, type Attachment, type ChatMsg } from "../../lib/hermes.ts";
-import { askSession, branchSession, closeSession, markRead, markSeen, markWrote, reopenSession, sendToSession, stopSession, type Session } from "../../lib/sessions.ts";
+import { askSession, branchSession, closeSession, markRead, markSeen, reopenSession, sendToSession, stopSession, type Session } from "../../lib/sessions.ts";
 import { heldByServersOnly, isNew } from "../../lib/homeStatus.ts";
 import { endInView, readHold, readStep, type ReadClock } from "../../lib/readState.ts";
 import { forkSlice, sideTitle } from "../../lib/btw.ts";
@@ -442,8 +442,6 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
   const send = (v: string, qs: Quote[] = []) => {
     if (!s) return;
     if (slashCmd(v)) return;
-    // Alex writes: the answer above counts as read at once (T3 and the rest through /send on the server).
-    if (hermes) void markWrote(id).catch(() => {});
     const pics = hermes || t3 ? quoteImages(qs) : [];
     const files = atts;
     setText("");

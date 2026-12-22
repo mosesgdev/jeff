@@ -38,6 +38,8 @@ function fakeRelay(o: Opts) {
     (!f.ids || f.ids.includes(ev.id)) &&
     (!f.since || ev.created_at >= f.since) &&
     (!f.until || ev.created_at <= f.until) &&
+    // NIP-50 as a stand-in: a word anywhere; messages tagged "archiv" are only found by search (older than any load).
+    (f.search ? String(f.search).toLowerCase().split(/\s+/).every((w) => ev.content.toLowerCase().split(/[^\p{L}\p{N}]+/u).some((x) => x.startsWith(w))) : !ev.tags.some((t) => t[0] === "archiv")) &&
     Object.entries(f).every(([k, v]) => !k.startsWith("#") || ev.tags.some((t) => t[0] === k.slice(1) && (v as string[]).includes(t[1])));
   const add = (ev: Event) => {
     if (ev.kind >= 30000 && ev.kind < 40000) {
@@ -60,10 +62,11 @@ function fakeRelay(o: Opts) {
   add(m1);
   add(m2);
   for (const ev of o.seed?.(m1, m2) ?? []) add(ev);
+  add(sign({ kind: 9, tags: [["h", CH], ["archiv", "1"]], content: "Alter Vertrag von 2019", created_at: T - 86400 * 400 }, bobSk));
   const pins: string[] = [];
   const http = createServer((req, res) => {
     res.setHeader("Content-Type", "application/nostr+json");
-    res.end(JSON.stringify({ name: "fake", self: RELAY, supported_extensions: o.nipCl ? ["nip-cl"] : [] }));
+    res.end(JSON.stringify({ name: "fake", self: RELAY, supported_nips: [1, 11, 29, 42, 50], supported_extensions: o.nipCl ? ["nip-cl"] : [] }));
   });
   const wss = new WebSocketServer({ server: http });
   wss.on("connection", (ws) => {
@@ -294,4 +297,31 @@ test("Merken live: an item saved on another device shows, with a due time as 'da
   x.relay.add(finalizeEvent({ kind: 5, created_at: now + 1, tags: [["a", `30300:${ALEX}:${D1}`], ["k", "30300"]], content: "" }, alexSk));
   await until(() => x.c.view(x.c.store.get(x.relay.m2.id)!).saved === undefined);
   assert.equal(x.relay.written.length, 0, "reading writes nothing");
+});
+
+test("search as Buzz: operators, Jeff's messages at once, the relay's NIP-50 search for older ones; nothing is written or kept", async () => {
+  const x = await open({ nipCl: true, refuse: [] });
+  opened.push(x);
+  await until(() => x.c.loaded);
+  const ids = async (q: string, inCh?: string) => (await x.c.search(q, inCh)).messages.map((m) => m.id);
+  assert.deepEqual(await ids("zweite"), [x.relay.m1.id], "a word, on the device");
+  assert.deepEqual(await ids("Zeil"), [x.relay.m1.id], "the start of a word");
+  assert.deepEqual(await ids("eil"), [], "not the middle of a word");
+  assert.deepEqual(await ids('"noch eine"'), [x.relay.m2.id], "a phrase");
+  assert.deepEqual(await ids("Nachricht -noch"), [], "-word excludes");
+  assert.deepEqual(await ids("from:Bob"), [x.relay.m2.id, x.relay.m1.id], "a filter alone reads newest first");
+  assert.deepEqual(await ids("from:me"), []);
+  assert.deepEqual((await x.c.search("from:Niemand zeile")).ambiguous, "from");
+  assert.deepEqual(await ids("in:#zwei zeile"), []);
+  assert.deepEqual(await ids("in:#eins zeile"), [x.relay.m1.id]);
+  assert.deepEqual(await ids("zeile", CH2), [], "the view's channel");
+  const old = await x.c.search("Vertrag");
+  assert.equal(old.messages.length, 1, "found by the relay's search");
+  assert.equal(old.messages[0].text, "Alter Vertrag von 2019");
+  assert.equal(x.c.store.get(old.messages[0].id), undefined, "a relay hit is not kept in the channel");
+  const day = (sec: number) => new Date(sec * 1000).toISOString().slice(0, 10);
+  assert.deepEqual(await ids(`Vertrag before:${day(T - 86400 * 200)}`), [old.messages[0].id]);
+  assert.deepEqual(await ids(`Vertrag after:${day(T - 86400 * 200)}`), []);
+  assert.deepEqual(await ids("ab"), [], "too short for a prefix search");
+  assert.equal(x.relay.written.length, 0, "searching writes nothing");
 });

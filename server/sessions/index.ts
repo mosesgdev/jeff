@@ -105,11 +105,11 @@ export function changes(s: object, patch: object) {
   return Object.entries(patch).some(([k, v]) => (v === undefined ? cur[k] !== undefined : JSON.stringify(v) !== JSON.stringify(cur[k])));
 }
 
-function update(harness: string, native: string, patch: Partial<SessionRecord> & { lastAnswer?: string }) {
+function update(harness: string, native: string, patch: Partial<SessionRecord> & { lastAnswer?: string; /** a turn ended without a new answer: the answer stays as read as it was */ keepRead?: boolean }) {
   const id = sessionKey(harness, native);
   const s = file.value.sessions[id];
   if (!s) return;
-  const { lastAnswer, ...rest } = patch;
+  const { lastAnswer, keepRead, ...rest } = patch;
   // A title only replaces one of the same or a lower source (derived < llm < user): Alex's own stays.
   if ("title" in rest || "titleSource" in rest) {
     const src = rest.titleSource ?? "derived";
@@ -132,6 +132,13 @@ function update(harness: string, native: string, patch: Partial<SessionRecord> &
   // A new answer in the same state (Jeff answered again) is new for the Eingang too.
   else if (lastAnswer && !samePreview(cleanLine(oneLine(lastAnswer)), s.preview)) rest.stateAt = next;
   if (holdFlip && rest.stateAt && s.readStateAt != null && s.readStateAt === s.stateAt) rest.readStateAt = rest.stateAt;
+  // After Alex wrote: a real answer, a wait or a failure ends the wait for his message. Back to replied without a
+  // new answer (stopped, the message never arrived): the answer he read when he wrote stays read.
+  if (s.wrote && !("wrote" in rest)) {
+    if (lastAnswer || rest.state === "waiting" || rest.state === "failed" || rest.state === "done") rest.wrote = null;
+    else if (rest.state === "replied" && before !== "replied") ((rest.wrote = null), (rest.readStateAt = rest.stateAt));
+  }
+  if (keepRead && rest.stateAt) rest.readStateAt = rest.stateAt;
   if (typeof rest.preview === "string") rest.preview = cleanLine(rest.preview);
   // The full approval text holds only while that approval waits (approval.ts).
   scopeApproval(rest);
@@ -151,6 +158,8 @@ function update(harness: string, native: string, patch: Partial<SessionRecord> &
   void lastAnswer; // never posted anywhere: sessions are private (see top of file)
   // A widget the answer names gets its lasting copy now, while Hermes' scratch file is fresh (hermes/media.ts).
   if (lastAnswer && s.harness === "hermes" && lastAnswer.includes("::preview")) void keepWidgets(id, lastAnswer);
+  // A new answer of a harness that keeps a history: its user-message count, read right after (afterWrite).
+  if (lastAnswer && rest.stateAt && harnesses.get(harness)?.lastTurn) confirmUsers(id);
   // A child (a T3 run an orchestrator started) reports a new answer, question or failure to its parent.
   if (file.value.sessions[id].parent && rest.stateAt) reportToParent(id);
   // Moved to another account after a rate limit (agent/fallback.ts): the parent hears that, once, in short.
@@ -398,6 +407,80 @@ export function reconcilePatch(s: SessionRecord, last: { role: "user" | "assista
   return { state: "replied", preview, lastAnswer: text, ask: choicesIn(text) };
 }
 
+/** How long a history without Alex's new message counts as not stored yet (then the message never arrived). */
+const wroteWait = () => Number(process.env.JEFF_WROTE_WAIT_MS ?? 90_000);
+
+type Turn = { role: "user" | "assistant"; text: string; users?: number };
+const words = (t: string) => cleanLine(oneLine(stripNote(t).trim()));
+
+/** A history read checked against Alex's last message (`wrote`). "stale": read before his message was stored, it
+ *  must not change the session (its last answer is the one he already read; Alex 22 Dec: it came back as a new
+ *  card). "gone": still without it after wroteWait, so it never arrived. "ok": take it. Told apart by the number
+ *  of user messages in the history: more than when he wrote = his message is in. When that count is unknown or
+ *  the history got shorter (/compact), by the words: the answer he saw again is stale, and its count is learned
+ *  (`learn`), so the same words after his message, with one more user message, are a new answer. */
+export function afterWrite(s: SessionRecord, last: Turn | null, now = Date.now()): { kind: "ok" | "stale" | "gone"; learn?: number } {
+  const w = s.wrote;
+  if (!w || !last) return { kind: "ok" };
+  let fresh: boolean;
+  let learn: number | undefined;
+  if (last.users != null && w.users != null && last.users >= w.users) fresh = last.users > w.users;
+  else {
+    fresh = last.role === "user" || !samePreview(words(last.text), w.preview);
+    if (!fresh && last.users != null) learn = last.users;
+  }
+  if (fresh) return { kind: "ok" };
+  return { kind: now - w.at >= wroteWait() ? "gone" : "stale", learn };
+}
+
+/** Applies a history read (reconcile, a turn the page saw end). */
+function fromHistory(cur: SessionRecord, last: Turn | null, ended: boolean) {
+  const a = afterWrite(cur, last);
+  if (a.kind === "stale") return void (a.learn != null && a.learn !== cur.wrote?.users && update(cur.harness, cur.native, { wrote: { ...cur.wrote!, users: a.learn } }));
+  if (a.kind === "gone") return void update(cur.harness, cur.native, { wrote: null, ...(cur.state === "running" ? { state: "replied" as const, keepRead: true } : {}) });
+  const p = reconcilePatch(cur, last);
+  if (p) update(cur.harness, cur.native, p);
+  else if (ended && cur.state === "running" && last?.role === "assistant") update(cur.harness, cur.native, { state: "replied" });
+  noteUsers(cur.id, last);
+}
+
+/** The history's user-message count, kept with the answer it was read with (`usersAt`) when its last turn is the
+ *  session's current answer, else only as a hint. */
+function noteUsers(id: string, last: Turn | null) {
+  const s = file.value.sessions[id];
+  if (!s || last?.users == null) return;
+  const mine = last.role === "assistant" && s.state !== "running" && samePreview(words(last.text), s.preview);
+  const p: Partial<SessionRecord> = mine ? { users: last.users, usersAt: s.stateAt } : { users: last.users };
+  if (changes(s, p)) update(s.harness, s.native, p);
+}
+
+/** Right after a new answer: read the count with it, so a message Alex writes next knows where it stands. */
+function confirmUsers(id: string) {
+  const at = file.value.sessions[id]?.stateAt;
+  const t = setTimeout(async () => {
+    const s = file.value.sessions[id];
+    const h = s && harnesses.get(s.harness);
+    if (!s || !h?.lastTurn || s.stateAt !== at) return;
+    const last = await h.lastTurn(s.native, s.profile).catch(() => null);
+    if (file.value.sessions[id]?.stateAt === at) noteUsers(id, last);
+  }, Number(process.env.JEFF_USERS_CONFIRM_MS ?? 1500));
+  t.unref?.();
+}
+
+/** Alex wrote and the count is not sure: read where the history stands now. His answer seen again = the count
+ *  before his message; his own message already last = one less. Anything else leaves it to afterWrite. */
+async function pinWrote(id: string) {
+  const s = file.value.sessions[id];
+  const h = s && harnesses.get(s.harness);
+  if (!s?.wrote || !h?.lastTurn) return;
+  const last = await h.lastTurn(s.native, s.profile).catch(() => null);
+  const cur = file.value.sessions[id];
+  const w = cur?.wrote;
+  if (!w || w.users != null || last?.users == null) return;
+  const n = last.role === "assistant" && samePreview(words(last.text), w.preview) ? last.users : last.role === "user" && w.text && words(last.text).startsWith(words(w.text).slice(0, 60)) ? last.users - 1 : null;
+  if (n != null) update(cur.harness, cur.native, { wrote: { ...w, users: n } });
+}
+
 /* ---------- Background workers ---------- */
 let running = new Map<string, Worker[]>();
 /** The batch workers running for a session: the only ones that keep it "läuft" (servers don't, workers.ts). */
@@ -456,8 +539,9 @@ export function reconcileSessions(): Promise<number> {
         // The read is stale when the state moved meanwhile (Alex sent, a turn started): it would undo that.
         const cur = file.value.sessions[s.id];
         if (!cur || cur.stateAt !== seen) continue;
-        const p = reconcilePatch(cur, last);
-        if (p) (update(s.harness, s.native, p), changed++);
+        const before = cur.updatedAt;
+        fromHistory(cur, last, false);
+        if (file.value.sessions[s.id]?.updatedAt !== before) changed++;
       } catch {
         /* Hermes busy or the session gone: next round */
       }
@@ -480,9 +564,7 @@ export async function turnReported(s: SessionRecord, running: boolean) {
   const last = h?.lastTurn ? await h.lastTurn(cur.native, cur.profile).catch(() => null) : null;
   // A turn that started while the history was read (Alex wrote again) wins over that older read.
   if (file.value.sessions[s.id]?.stateAt !== seen) return;
-  const p = reconcilePatch(cur, last);
-  if (p) update(cur.harness, cur.native, p);
-  else if (cur.state === "running" && last?.role === "assistant") update(cur.harness, cur.native, { state: "replied" });
+  fromHistory(cur, last, true);
 }
 
 /** Tests only: a harness report, as the harness would send it. */
@@ -885,17 +967,31 @@ export function markUnread(id: string) {
 /** Alex wrote to the session (a message or an answer): what was there counts as read at once. `turn`: it starts a
  *  turn, so the session runs from now, with a new stateAt even while workers already hold it as running, so the
  *  next answer is new even when its words are the same. */
-export function alexWrote(id: string, turn: boolean) {
+export function alexWrote(id: string, turn: boolean, text?: string) {
   const s = file.value.sessions[id];
   if (!s) return;
   const at = s.stateAt ?? s.updatedAt;
-  update(s.harness, s.native, turn ? { readStateAt: at, state: "running", stateAt: Math.max(Date.now(), at + 1) } : { readStateAt: at });
+  // Until a history read holds his message, the reads before it are stale (afterWrite). Kept from the first write
+  // while the wait lasts, so a second message does not move the mark past the first one's.
+  const sure = s.users != null && s.usersAt != null && s.usersAt === (s.stateAt ?? s.updatedAt);
+  const wrote = s.wrote ?? { at: Date.now(), users: sure ? s.users : undefined, preview: s.preview, ...(text ? { text } : {}) };
+  // Once he wrote, what he saw counts as read; a write while a turn already runs keeps the earlier mark.
+  const read = s.state === "running" && s.wrote ? {} : { readStateAt: at };
+  update(s.harness, s.native, turn ? { ...read, wrote, state: "running", stateAt: Math.max(Date.now(), at + 1) } : { ...read, wrote });
+  if (wrote.users == null) void pinWrote(id);
+}
+
+/** A turn Alex stopped: no answer comes. Back to replied, the answer he read before writing stays read. */
+function stopped(id: string) {
+  const s = file.value.sessions[id];
+  if (s?.state === "running" && !s.heldByWorkers) update(s.harness, s.native, { state: "replied", ...(s.wrote ? {} : { keepRead: s.readStateAt != null }) });
 }
 
 /** Stops the running turn. */
 export async function stopSession(id: string) {
   const { s, h } = byId(id);
   await h.stop(s.native);
+  stopped(s.id);
   return file.value.sessions[s.id];
 }
 
@@ -978,7 +1074,7 @@ export function sessionRoutes() {
       return { ok: true, slash: r.kind === "send" ? { kind: "send", display: r.display } : r };
     }
     await h.send(s.native, text, s.area, files);
-    alexWrote(s.id, true);
+    alexWrote(s.id, true, text);
     if (b.voice === true) markVoice(s.id);
     return { ok: true };
   });
@@ -1006,6 +1102,11 @@ export function sessionRoutes() {
     const native = need(b.native, "native");
     const s = Object.values(file.value.sessions).find((x) => x.native === native && x.harness === (b.harness ?? "hermes"));
     if (!s) return { ok: false };
+    // Alex wrote or answered in the page's own Hermes line (composer, a widget, a question card): what was there
+    // counts as read at once, and history reads without his message are stale (afterWrite).
+    if (b.wrote === true) alexWrote(s.id, false, typeof b.text === "string" ? b.text : undefined);
+    // He stopped the turn there: no answer comes.
+    if (b.stopped === true) return (stopped(s.id), { ok: true });
     await turnReported(s, !!b.running);
     return { ok: true };
   });
@@ -1134,7 +1235,8 @@ export function sessionRoutes() {
     const b = await req.body();
     if (!b.answers || typeof b.answers !== "object") throw new HttpError(400, "answers: { Frage: Antwort }");
     await h.respond(s.native, need(b.request, "request"), b.answers);
-    update(s.harness, s.native, { state: "running" });
+    // Alex answered: what was there counts as read (as for a message).
+    alexWrote(s.id, true);
     return { ok: true };
   });
 
@@ -1146,7 +1248,8 @@ export function sessionRoutes() {
     const answer = secretAnswer(b.answer);
     if (!answer) throw new HttpError(400, "answer: { secret } | { values } | { decline: true }");
     const r = await h.secret(s.native, need(b.item, "item"), answer, vaultCopy(b.vault) ?? undefined);
-    update(s.harness, s.native, { state: "running" });
+    // Alex answered: what was there counts as read (as for a message).
+    alexWrote(s.id, true);
     return { ok: true, ...r };
   });
 
@@ -1166,7 +1269,8 @@ export function sessionRoutes() {
     const b = await req.body();
     if (b.decision !== "allow" && b.decision !== "deny") throw new HttpError(400, "decision: allow | deny");
     await h.approve(s.native, need(b.request, "request"), b.decision);
-    update(s.harness, s.native, { state: "running" });
+    // Alex answered: what was there counts as read (as for a message).
+    alexWrote(s.id, true);
     return { ok: true };
   });
 

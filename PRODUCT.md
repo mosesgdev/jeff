@@ -330,7 +330,8 @@ selected text, pick a colour, paste from the clipboard history. Design rules: DE
   A plain answer (`replied` without choices, also a free-text question) that Alex has read leaves the Eingang; a new
   answer comes back. Read means: Jeff (window or app) in front and focused, and the end of the newest answer in the
   visible part of the chat, two seconds without a break (focus lost or scrolled away: the two seconds start again);
-  a long answer only once he scrolled to its end. Or he writes to the session: read at once. Opening alone is not
+  a long answer only once he scrolled to its end. Or he writes to the session (a message, an answer to a question, a widget's button): read at once, and it stays
+  read while his message is on its way (a history read from before it never brings the old answer back). Opening alone is not
   reading. The server keeps the read answer as `readStateAt` (its `stateAt`, `POST /api/sessions/:id/read`) and takes
   it only while that answer is still the current one, so an answer that came in meanwhile is never read; workers
   holding a session as running and letting go bring no new answer (it stays read). `seenAt` ("neu") is separate:

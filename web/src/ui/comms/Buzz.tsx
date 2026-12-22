@@ -4,7 +4,7 @@
 // (lib/buzz.ts): a channel or thread is fetched once, then buzz.msg / buzz.react events keep it current.
 // Alex sends as himself, at once (no hold, no Rückgängig); a failed send puts the text and files back into the
 // composer.
-import { Fragment, type ReactNode, createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Fragment, type ReactNode, createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { buzzMediaSrc, buzzChannel, buzzChannels, buzzDelete, buzzEdit, buzzFollow, buzzLink, buzzMore, buzzPeople, buzzReact, buzzRead, buzzSend, buzzStatus, buzzThread, buzzUnread, buzzPin, buzzSave, buzzTyping, useTypers, type Typer, buzzUpload, buzzWillShrink, type BuzzFile, onBuzzMsg, onBuzzPins, onBuzzReact, type BuzzChannel, type BuzzMsg, type BuzzPerson, type BuzzStatus } from "../../lib/buzz.ts";
 import { onLive } from "../../lib/live.ts";
 import { remind, useReminders } from "../../lib/reminders.ts";
@@ -15,7 +15,9 @@ import { Button, Composer, Icon, IconButton, Menu, MenuItem, cx, useDismiss } fr
 import { useContextMenu, type CtxItem } from "../ContextMenu.tsx";
 import { ForwardCard, ForwardDialog, PinsPop } from "./BuzzActions.tsx";
 import { FileCards, MediaGroup, downloadAll, splitAttachments } from "./BuzzMedia.tsx";
-import { BuzzMd } from "./BuzzMd.tsx";
+import { BuzzChannels, BuzzMd } from "./BuzzMd.tsx";
+import { emojiQuery, emoticonBefore, searchEmoji, type EmojiMatch } from "../../lib/buzzEmoji.ts";
+import { FindBar } from "./BuzzFind.tsx";
 import { LinkCards, copyWhole } from "./BuzzLinks.tsx";
 import { BuzzFace } from "./BuzzFace.tsx";
 import { BuzzSidebar } from "./BuzzSidebar.tsx";
@@ -65,6 +67,7 @@ const meOf = new Map<string, string>();
  *  and going to a message (a forward's original, a pinned message). */
 type Acts = { pins: (c: string) => boolean; save: (c: string) => boolean; forward: (c: string, m: BuzzMsg) => void; showPins: () => void; go: (c: string, m: { id: string; ch: string; root?: string | null }) => void; dm: boolean };
 const ActsCtx = createContext<Acts | null>(null);
+const ChansCtx = createContext<Ch[]>([]);
 
 /** Places Alex marked unread while looking at them: not marked read again until he leaves and comes back. */
 const held = new Set<string>();
@@ -170,6 +173,9 @@ export function BuzzPage({ focus, agent, session }: { focus: BuzzFocus | null; a
   const comm = (c: string) => status.communities.find((s) => s.id === c)?.label ?? c;
   const cur = sel ? chans.find((c) => c.c === sel.c && c.id === sel.ch) : undefined;
   const open = cur ?? chans.filter((c) => c.member && !c.dm).sort((a, b) => a.name.localeCompare(b.name, "de"))[0] ?? chans.find((c) => c.member);
+  // Channels the composer's "#" offers and channel links open (Buzz: joined ones, not DMs).
+  const chanList = chans;
+  const chanRefs = { name: (id: string) => chans.find((x) => x.id === id && !x.dm)?.name, open: (id: string) => { const x = chans.find((y) => y.id === id); if (x) pick(x); } };
   const pick = (c: Ch) => {
     setSel({ c: c.c, ch: c.id });
     setThread(null);
@@ -189,8 +195,10 @@ export function BuzzPage({ focus, agent, session }: { focus: BuzzFocus | null; a
 
   return (
     <ActsCtx.Provider value={acts}>
+     <ChansCtx.Provider value={chanList}>
+     <BuzzChannels.Provider value={chanRefs}>
     <div className={cx("mo-page bz", side && "with-side")}>
-      <BuzzSidebar chans={chans} communities={status.communities.map((x) => ({ id: x.id, label: x.label }))} open={open} onOpen={pick} setNote={setNote} />
+      <BuzzSidebar chans={chans} communities={status.communities.map((x) => ({ id: x.id, label: x.label }))} open={open} onOpen={pick} onGo={go} setNote={setNote} />
       <section className="bz-read">
         {offline.length > 0 && (
           <p className="bz-offline" role="status">
@@ -217,6 +225,8 @@ export function BuzzPage({ focus, agent, session }: { focus: BuzzFocus | null; a
       )}
       {fwd && <ForwardDialog c={fwd.c} m={fwd.m} chans={chans} people={peopleNow(fwd.c)} me={meOf.get(fwd.c) ?? null} onClose={() => setFwd(null)} setNote={setNote} />}
     </div>
+     </BuzzChannels.Provider>
+     </ChansCtx.Provider>
     </ActsCtx.Provider>
   );
 }
@@ -526,19 +536,33 @@ function MsgList({ c, here, where, msgs, error, jump, open, newFrom, older, onOl
     setAway(null);
   };
   const [hi, setHi] = useState<string | null>(null);
+  // A jump (a search hit, a forward's original) scrolls to the message once; one older than what is loaded
+  // brings older pages until it shows or the history ends.
+  const jumped = useRef<string | null>(null);
   useEffect(() => {
-    if (!jump || !msgs) return;
+    if (!jump) return void (jumped.current = null);
+    if (!msgs || jumped.current === jump) return;
     const el = box.current?.querySelector(`[data-mid="${CSS.escape(jump)}"]`);
-    if (!el) return;
+    if (!el) {
+      if (onOlder && older === "idle") void onOlder();
+      return;
+    }
+    jumped.current = jump;
     el.scrollIntoView({ block: "center" });
     setHi(jump);
+  }, [jump, msgs?.length, older]);
+  useEffect(() => {
+    if (!hi) return;
     const t = setTimeout(() => setHi(null), 2200);
     return () => clearTimeout(t);
-  }, [jump, !!msgs]);
+  }, [hi]);
+  // ⌘F belongs to the thread when focus is in it, else to the channel.
+  const owns = useCallback(() => !!document.activeElement?.closest(".bz-thread") === (here.root !== null), [here.root]);
   // One person within GROUP_GAP, nothing in between: one name above the first bubble, one face at the last.
   const joins = (a: BuzzMsg | undefined, b: BuzzMsg | undefined, i: number) => !!a && !!b && a.pubkey === b.pubkey && b.at - a.at < GROUP_GAP && !a.deleted && !b.deleted && !(sepAfterFirst && i === 1) && dayKey(a.at) === dayKey(b.at);
   return (
     <div className="bz-msgs" ref={box} onScroll={onScroll}>
+      <FindBar scope={box} owns={owns} version={msgs} />
       <div className="bz-col">
         {older === "loading" && <p className="bz-older">Ältere Nachrichten laden …</p>}
         {older === "start" && start && <p className="bz-older">{start}</p>}
@@ -804,6 +828,8 @@ function BuzzComposer({ c, ch, root, author, placeholder, send: go, place }: { c
   const key = `jeff.buzz.draft:${c}:${ch}:${root ?? ""}`;
   const [text, setTextState] = useState(() => localStorage.getItem(key) ?? "");
   const setText = (v: string) => {
+    // Buzz composer-emoticons: ":D" then a space becomes 😄 (one undo in Buzz; here the next keystroke).
+    if (v === text + " ") v = emoticonBefore(v) ?? v;
     // Buzz sends "typing" only on a real change with text in the field (MessageComposer notifyTyping).
     if (author && v.trim() && v !== text) void buzzTyping(c, ch, root).catch(() => {});
     setTextState(v);
@@ -842,21 +868,54 @@ function BuzzComposer({ c, ch, root, author, placeholder, send: go, place }: { c
     window.addEventListener("rd-mo-restore", f);
     return () => window.removeEventListener("rd-mo-restore", f);
   }, [place]);
+  // Completions as in Buzz's composer: "@" people, "#" channels (ChannelCompletion), ":name" emoji
+  // (EmojiCompletion). Tab or Enter takes the chosen one, the arrows move, Esc leaves the text as typed.
+  const allChans = useContext(ChansCtx);
+  const [shut, setShut] = useState<string | null>(null);
+  const linked = useRef(new Map<string, string>());
+  const [emo, setEmo] = useState<{ q: string; list: readonly EmojiMatch[] }>({ q: "", list: [] });
   const mm = text.match(/(?:^|\s)@([^\s@]{0,30})$/);
-  const mq = mm ? mm[1].toLowerCase() : null;
-  const hits = mq !== null ? Object.entries(people).filter(([, x]) => x.name?.toLowerCase().includes(mq)).slice(0, 6) : [];
-  const insert = (name: string) => {
-    setText(text.replace(/@([^\s@]{0,30})$/, "@" + name + " "));
-    setPick(0);
-  };
+  const hm = text.match(/(?:^|\s)#([^\s#\[\]()]{0,40})$/);
+  const eq = emojiQuery(text, text.length);
+  useEffect(() => {
+    if (!eq) return;
+    let live = true;
+    void searchEmoji(eq.query).then((list) => live && setEmo({ q: eq.query, list }), () => {});
+    return () => void (live = false);
+  }, [eq?.query]);
+  type Opt = { key: string; label: string; face: ReactNode; take: () => void };
+  const replaceTail = (re: RegExp, put: string) => (setText(text.replace(re, put)), setPick(0));
+  const opts: Opt[] =
+    shut === text
+      ? []
+      : mm
+        ? Object.entries(people)
+            .filter(([, x]) => x.name?.toLowerCase().includes(mm[1].toLowerCase()))
+            .slice(0, 6)
+            .map(([pk, x]) => ({ key: pk, label: x.name, face: <Face name={x.name} picture={x.picture} bot={x.bot} size={20} />, take: () => replaceTail(/@([^\s@]{0,30})$/, "@" + x.name + " ") }))
+        : hm
+          ? allChans
+              .filter((x) => x.c === c && x.member && !x.dm && x.name.toLowerCase().includes(hm[1].toLowerCase()))
+              .sort((a, b) => Number(!a.name.toLowerCase().startsWith(hm[1].toLowerCase())) - Number(!b.name.toLowerCase().startsWith(hm[1].toLowerCase())) || b.lastAt - a.lastAt)
+              .slice(0, 6)
+              .map((x) => ({ key: x.id, label: x.name, face: <span className="bz-hash" aria-hidden="true">#</span>, take: () => (linked.current.set(x.name, x.id), replaceTail(/#([^\s#\[\]()]{0,40})$/, "#" + x.name + " ")) }))
+          : eq && emo.q === eq.query
+            ? emo.list.slice(0, 8).map((x) => ({ key: x.id, label: `:${x.shortcode}:`, face: <span className="bz-emo" aria-hidden="true">{x.text}</span>, take: () => (setText(text.slice(0, eq.start) + x.text), setPick(0)) }))
+            : [];
+  const hits = opts;
+  /** "#name" picked from the list goes out as Buzz's channel link; typed by hand it stays text. */
+  const withLinks = (v: string) =>
+    [...linked.current].reduce((acc, [name, id]) => acc.replace(new RegExp(`(^|[\\s(])#${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\p{L}\\p{N}_-])`, "gu"), (_, pre) => `${pre}[\\#${name}](buzz://channel/${encodeURIComponent(id)})`), v);
   const send = (v: string) => {
     if (!author || busy.length) return;
-    if (hits.length) return insert(hits[pick]?.[1].name ?? hits[0][1].name);
+    if (hits.length) return (hits[pick] ?? hits[0]).take();
     if (!v.trim() && !files.length) return;
     const fs = files.map(({ preview: _, ...f }) => f);
+    const out = withLinks(v);
+    linked.current.clear();
     setText("");
     setFiles([]);
-    go({ place, text: v, files: files, run: () => buzzSend(c, ch, v, root ?? undefined, fs) });
+    go({ place, text: v, files: files, run: () => buzzSend(c, ch, out, root ?? undefined, fs) });
   };
   return (
     <div
@@ -868,17 +927,21 @@ function BuzzComposer({ c, ch, root, author, placeholder, send: go, place }: { c
           setPick((p) => (p + (e.key === "ArrowDown" ? 1 : hits.length - 1)) % hits.length);
         } else if (e.key === "Tab") {
           e.preventDefault();
-          insert(hits[pick]?.[1].name ?? hits[0][1].name);
+          (hits[pick] ?? hits[0]).take();
+        } else if (e.key === "Escape") {
+          e.preventDefault();
+          e.stopPropagation();
+          setShut(text);
         }
       }}
     >
       <TypingLine who={typing.map((t) => people[t.pk]?.name ?? t.pk.slice(0, 8))} />
       {hits.length > 0 && (
-        <Menu className="mo-pop up" label="Erwähnen">
-          {hits.map(([pk, x], i) => (
-            <MenuItem key={pk} className={i === pick ? "on" : undefined} onMouseDown={(e) => (e.preventDefault(), insert(x.name))}>
-              <Face name={x.name} picture={x.picture} bot={x.bot} size={20} />
-              <span className="rd-tr rd-sp">{x.name}</span>
+        <Menu className="mo-pop up" label={mm ? "Erwähnen" : hm ? "Kanal verlinken" : "Emoji"}>
+          {hits.map((o, i) => (
+            <MenuItem key={o.key} className={i === Math.min(pick, hits.length - 1) ? "on" : undefined} onMouseDown={(e) => (e.preventDefault(), o.take())}>
+              {o.face}
+              <span className="rd-tr rd-sp">{o.label}</span>
             </MenuItem>
           ))}
         </Menu>

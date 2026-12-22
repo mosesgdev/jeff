@@ -104,6 +104,7 @@ if (STATE === "acts") {
   pinned.add(history[5].id);
   saved.set(history[3].id, "saved");
   saved.set(history[6].id, "dated");
+  history.push(msg(hex(3), CH, NOW - 30 * 60, "Mehr dazu in [\\#kunden-nord](buzz://channel/ch-kunden-nord) und [\\#geheim](buzz://channel/ch-unbekannt)."));
   history.push(
     Object.assign(msg(hex(2), CH, NOW - 20 * 60, "Das solltet ihr sehen, betrifft den Export."), {
       forward: { id: hex(4242), ch: "ch-kunden-nord", author: hex(1), name: "Mara", at: NOW - 5 * H, text: "Der Kunde fragt, ob der **Export** auch die Filter mitnimmt.\nBis Freitag wäre gut.", picture: people[hex(1)].picture, chName: "kunden-nord", chDm: false },
@@ -244,6 +245,15 @@ W.fetch = async (input: RequestInfo, init?: RequestInit) => {
     return answer({ ok: true });
   }
   // Merken: the stand-in list changes and the message comes back live, as the server pushes it.
+  // Search: the words in the stand-in history (from:Name by name); each query is kept in window.__searches.
+  if (p === "/api/buzz/demo/search") {
+    const q = u.searchParams.get("q") ?? "";
+    (W.__searches ??= []).push(q);
+    const from = /(?:^|\s)from:(\S+)/i.exec(q)?.[1]?.replace(/^@/, "").toLowerCase();
+    const words = q.replace(/(?:^|\s)\w+:\S+/g, " ").toLowerCase().split(/\s+/).filter(Boolean);
+    const hits = history.filter((x) => (!from || (people[x.pubkey]?.name ?? "").toLowerCase().startsWith(from)) && words.every((w) => x.text.toLowerCase().includes(w)) && (words.length || from));
+    return answer({ ambiguous: null, messages: hits.slice().reverse().map((x) => ({ ...x, chName: "allgemein", chDm: false })) });
+  }
   if (p === "/api/buzz/demo/save") {
     if (body.on) saved.set(body.id, "saved");
     else saved.delete(body.id);

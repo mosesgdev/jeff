@@ -88,10 +88,33 @@ function Mention({ pk, children }: { pk: string; children: ReactNode }) {
   );
 }
 
+// Channel links (Buzz ChannelCompletion: "[#name](buzz://channel/<id>)"): a "#name" chip that opens the channel.
+// The buzz: scheme is swapped for a stand-in before Markdown (which keeps only web links) and read back here.
+const CHANNEL = "https://channel.invalid/";
+/** Which channel an id names and how to open it; Buzz.tsx provides it for the communities Alex reads. */
+export const BuzzChannels = createContext<{ name: (id: string) => string | undefined; open: (id: string) => void } | null>(null);
+export const markChannels = (t: string) => t.replace(/\]\(buzz:\/\/channel\/([^)\s]+)\)/g, (_, id) => `](${CHANNEL}${id})`);
+
+function ChannelRef({ id, children }: { id: string; children: ReactNode }) {
+  const chans = useContext(BuzzChannels);
+  const name = chans?.name(id);
+  const label = name ? `#${name}` : text(children);
+  return name ? (
+    <button type="button" className="bz-chref" onClick={() => chans!.open(id)} data-tip={`${label} öffnen`}>
+      {label}
+    </button>
+  ) : (
+    <span className="bz-chref off" data-tip="Kanal nicht sichtbar">
+      {label}
+    </span>
+  );
+}
+
 const MD: Components = withPlain({
   img: ({ src, alt }) => (typeof src === "string" ? <BuzzMedia url={src} label={alt ?? ""} /> : null),
   a: ({ href, children }) => {
     if (href?.startsWith(MENTION)) return <Mention pk={href.slice(MENTION.length)}>{children}</Mention>;
+    if (href?.startsWith(CHANNEL)) return <ChannelRef id={decodeURIComponent(href.slice(CHANNEL.length))}>{children}</ChannelRef>;
     if (href && BUZZ_MEDIA.test(href)) return <BuzzMedia url={href} label={text(children)} />;
     if (!href) return <>{children}</>;
     return (
@@ -105,7 +128,7 @@ const MD: Components = withPlain({
 export const BuzzMd = memo(function BuzzMd({ text: t, mentions = [], people = {}, me = null }: { text: string; mentions?: readonly string[]; people?: Record<string, BuzzPerson>; me?: string | null }) {
   return (
     <Who.Provider value={{ people, me }}>
-      <Markdown text={markMentions(t, mentions, people)} components={MD} />
+      <Markdown text={markChannels(markMentions(t, mentions, people))} components={MD} />
     </Who.Provider>
   );
 });
