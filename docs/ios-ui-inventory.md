@@ -65,6 +65,8 @@ Gemessen im laufenden Layout (Accessibility-Rahmen über agent-device), Screensh
 | C7 | Jeff-Chat (Hermes ohne Bereich) | `scrollTo("end")` ohne Anker liess den Verlauf 12 pt seitlich verschoben stehen (Inhalt bei x = −12) | Anker `.bottom` wie in T3 und Buzz | behoben |
 | C8 | Session-Zeilen | `Spacer(minLength: 8)` neben dem Text: halbierte den Rest, später 36 pt frei vor dem Status (14 pt Abstand doppelt) | Text mit `frame(maxWidth: .infinity)` und Vorrang; bei Accessibility-Größen zweizeilig; Baumlinie per Anker auf die Icon-Mitte (`treeLine`/`treeAnchor`) | behoben |
 
+| C9 | Eingang-Karte, große Schrift | Uhrzeit der Kontextzeile brach um ("15:4" / "7") | Uhrzeit einzeilig, feste Breite; die Kontextzeile kürzt zuerst | behoben |
+
 Tests: `ios/JeffTests/HomeStatusTests.swift` (laufende und wartende Unter-Session, Branch/Archiv zählen nicht, Zählung
 "6 laufen"/"1 läuft").
 

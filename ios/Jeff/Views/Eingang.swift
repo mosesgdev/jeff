@@ -180,7 +180,9 @@ struct EinCard: View {
               .fixedSize()
           }
           Spacer(minLength: 8)
+          // A time never breaks (it broke as "15:4" / "7" at large type): the context line gives way first.
           Text(shortTime(Date(timeIntervalSince1970: item.since / 1000))).font(T.micro).monospacedDigit().foregroundStyle(T.ink3)
+            .lineLimit(1).fixedSize()
         }
         if item.inSession != nil {
           Label("Braucht dich in der Session", systemImage: "arrow.turn.down.right")
@@ -354,7 +356,7 @@ struct EinMsgRow: View {
         HStack(alignment: .firstTextBaseline, spacing: 6) {
           Text(m.author).font(.subheadline.weight(.semibold)).foregroundStyle(T.ink).lineLimit(1)
           if m.bot { MiniTag(text: "Bot") }
-          if m.at > 0 { Text(shortTime(Date(timeIntervalSince1970: m.at / 1000))).font(T.micro).monospacedDigit().foregroundStyle(T.ink3) }
+          if m.at > 0 { Text(shortTime(Date(timeIntervalSince1970: m.at / 1000))).font(T.micro).monospacedDigit().foregroundStyle(T.ink3).lineLimit(1).fixedSize() }
         }
         Clamp(lines: 120) { MarkdownText(text: m.text) }
       }
@@ -454,7 +456,7 @@ struct MailRow: View {
       HStack {
         Text(thread.last_from).font(T.rowTitle).foregroundStyle(T.ink).lineLimit(1)
         Spacer()
-        Text(shortTime(thread.date)).font(T.micro).monospacedDigit().foregroundStyle(T.ink3)
+        Text(shortTime(thread.date)).font(T.micro).monospacedDigit().foregroundStyle(T.ink3).lineLimit(1).fixedSize()
       }
       Text(thread.subject.isEmpty ? "(ohne Betreff)" : thread.subject).font(T.meta).foregroundStyle(T.ink).lineLimit(1)
       HStack(spacing: 6) {
