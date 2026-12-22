@@ -2,7 +2,8 @@
 // (JEFF_OPENAI_KEY, loaded by scripts/serve.sh from 1Password) stays on mini1: for a live conversation the
 // page sends its WebRTC offer here; this server opens the GPT-Live session with OpenAI and hands back the answer
 // SDP. The voice model delegates every real question to Jeff (client delegation): the page asks Jeff's
-// Hermes session and speaks his answer (web/src/lib/gptlive.ts).
+// Hermes session and speaks his answer (web/src/lib/gptlive.ts). The Apple Watch calls over a WebSocket instead
+// (watch.ts): it has no WebRTC.
 import { execFile } from "node:child_process";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
@@ -11,6 +12,7 @@ import { promisify } from "node:util";
 import { HttpError, route } from "../core/http.ts";
 import { originInfo, voiceEnded } from "../sessions/index.ts";
 import { originContext } from "../../web/src/lib/voiceOrigin.ts";
+import type { CallSetup } from "./watch.ts";
 
 const run = (cmd: string, args: string[]) => promisify(execFile)(cmd, args, { timeout: 300_000, maxBuffer: 16 << 20 });
 
@@ -71,6 +73,15 @@ Du wurdest aus einer bestimmten Session in der Jeff-App gestartet. Ihren Kontext
 export function liveInstructions(o: { context?: string | null; origin?: string | null }) {
   const extra = o.context?.trim() ? `\n\nGerade offen: ${o.context.trim().slice(0, 400)}` : "";
   return LIVE_BASE + extra + (o.origin ? `\n${ORIGIN_RULES}\n\nUrsprungs-Session:\n${o.origin}` : "");
+}
+
+/** A call from the Apple Watch (watch.ts): the same model, voice and instructions as the iPhone's. */
+export function watchCallSetup(): CallSetup {
+  return {
+    key,
+    instructions: () => liveInstructions({ context: "Jeff auf der Apple Watch: Alex spricht mit dir über die Uhr am Handgelenk. Antworte besonders kurz." }),
+    model: LIVE_MODEL,
+  };
 }
 
 export function voiceRoutes() {

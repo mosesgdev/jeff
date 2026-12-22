@@ -18,7 +18,9 @@ agent sessions all run underneath. Jeff shows only what needs Alex, lets him ans
 place, and hands real work to a session in the right room.
 
 - **Buzz is the carrier, not the front.** Threads, agents and the team live in Buzz. Alex should
-  rarely have to open Buzz itself; Jeff shows the thread, its last messages and a way in.
+  rarely have to open Buzz itself; Jeff shows the thread, its last messages and a way in. Jeff's Buzz view
+  aims at the functions of Buzz Desktop (`docs/buzz-parity.md`), and its sidebar order (groups, favourites,
+  mutes, sort, filter) is Buzz's own record, so a change in either app shows in the other.
 - **Sessions are private.** Alex's work with Jeff stays in Jeff. Jeff never opens a Buzz thread for a
   session, never posts a session's answers into Buzz and never mirrors Alex's messages there, not in a
   Bereich's channel and not in a thread the session was started from. Buzz is read as material; what

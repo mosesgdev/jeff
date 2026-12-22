@@ -3,7 +3,7 @@
 // complication's two stills. Never a hand-drawn figure (DESIGN.md "Jeff avatar").
 //
 //   ios/JeffWatch/Frames/frames.json         sets: size, fps, loop, file count, the file per tick
-//   ios/JeffWatch/Frames/<set>/NNN.png       idle-s, need-s (list head, 32pt), idle-l, work-l, done-l (Jeff fragen)
+//   ios/JeffWatch/Frames/<set>/NNN.png       idle-s, need-s (list head, 32pt), idle-l, work-l (Jeff fragen)
 //   ios/JeffWatchWidget/Assets.xcassets/Face{Idle,Need}.imageset   the complication
 //
 // The orange hat (#f0a63a, T.stNeed dark) exists only in these watch assets: the figure's source is patched in
@@ -33,13 +33,12 @@ patch("export const JAV=", "window.JAV=");
 patch("put(I_HAT,I_HULL,WH?B:F)", "put(I_HAT,I_HULL,globalThis.__JEFF_HAT?rgb(globalThis.__JEFF_HAT):WH?B:F)");
 patch("return {req,scan,_draw:draw};", "return {req,scan,_draw:draw,_sim:{inst,setMode,brain,phys,settle}};");
 
-type Set = { name: string; mode: "idle" | "need" | "work" | "done"; px: number; loop: boolean };
+type Set = { name: string; mode: "idle" | "need" | "work"; px: number; loop: boolean };
 const SETS: Set[] = [
   { name: "idle-s", mode: "idle", px: 64, loop: true },
   { name: "need-s", mode: "need", px: 64, loop: true },
   { name: "idle-l", mode: "idle", px: 168, loop: true },
   { name: "work-l", mode: "work", px: 168, loop: true },
-  { name: "done-l", mode: "done", px: 168, loop: false },
 ];
 
 const browser = await chromium.launch({ headless: true, ...(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : { channel: "chrome" }) });
@@ -89,9 +88,6 @@ try {
           for (let i = 0; i < 3 * FPS; i++) tick();
           const n = Math.round(((2 * Math.PI) / 2.2) * FPS);
           for (let i = 0; i < n; i++) (tick(), out.push(shot()));
-        } else if (s.mode === "done") {
-          // from rest: the hat flies and lands, then he rests again (the app goes on with idle)
-          for (let i = 0; i < Math.round(3.4 * FPS); i++) (tick(), out.push(shot()));
         } else {
           // idle: four looks (right, left, down, back to the middle), ending in the resting pose it started in
           out.push(shot());

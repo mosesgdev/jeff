@@ -14,3 +14,10 @@ Adapted and modified (Dec 2026) for Jeff's annotate mode:
     (from Gui's src/main/inspector.ts); rewritten as an isolated-world picker without the DevTools protocol.
   - web/src/lib/pick.ts: the untrusted page-data fence and one-line page values
     (from Gui's src/main/prompt.ts); German wording and Jeff's quote format.
+
+This product includes code ported from Buzz Desktop (Copyright 2026 Block, Inc.), commit a3811ada2c63
+(1.0.22-preview), licensed under the Apache License, Version 2.0 (see LICENSES/Buzz-Apache-2.0.txt).
+Ported (Dec 2026) so Jeff reads and writes the sidebar order exactly like Buzz, keeping it in sync:
+  - server/buzz/sidebar/sidebar-sort.ts, sidebar-registers.ts, sidebar-preferences.ts, sidebar-edits.ts:
+    verbatim from Buzz's src/features/relay/ (imports adjusted, relay types stubbed); each file names its origin.
+  - server/buzz/sidebar/validate.ts: TypeScript port of validate_sidebar_payload from src-tauri/src/identity.rs.

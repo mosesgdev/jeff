@@ -195,6 +195,58 @@ export function buzzRoutes() {
     return community(req.params.community).follow(need(b.id, "id"), b.on !== false);
   });
 
+  // Alex's sidebar order, shared with Buzz Desktop (sidebar/sync.ts). Read freely; every write is one
+  // request from one click of Alex's and goes out under his own key.
+  route("GET", "/api/buzz/:community/sidebar", (req) => {
+    const c = community(req.params.community);
+    if (!c.sidebar) return { prefs: null, error: "Ohne deinen eigenen Buzz-Schlüssel kann Jeff die Ordnung aus Buzz nicht lesen.", writable: false, pending: false, loaded: true, cardOrder: [] };
+    return { ...c.sidebar.state, cardOrder: c.sidebar.cardOrder() };
+  });
+  route("POST", "/api/buzz/:community/sidebar", async (req) => {
+    const c = community(req.params.community);
+    const s = c.sidebar;
+    if (!s) throw new HttpError(409, "Ohne deinen eigenen Buzz-Schlüssel ändert Jeff die Ordnung nicht.");
+    const b = await req.body();
+    const str = (x: unknown, what: string) => (typeof x === "string" && x.trim() ? x : (() => { throw new HttpError(400, `${what} fehlt`); })());
+    try {
+      switch (b.op) {
+        case "move":
+          await s.move(str(b.channelId, "channelId"), { sectionId: typeof b.sectionId === "string" ? b.sectionId : undefined, createSection: b.createSection && typeof b.createSection === "object" ? { id: str(b.createSection.id, "id"), name: str(b.createSection.name, "name"), ...(typeof b.createSection.icon === "string" ? { icon: b.createSection.icon } : {}) } : undefined, starred: typeof b.starred === "boolean" ? b.starred : undefined });
+          break;
+        case "adoptStars":
+          await s.adoptStars((Array.isArray(b.channelIds) ? b.channelIds : []).filter((x: unknown): x is string => typeof x === "string").slice(0, 200));
+          break;
+        case "create":
+          await s.createSection({ id: str(b.id, "id"), name: str(b.name, "name"), ...(typeof b.icon === "string" && b.icon ? { icon: b.icon } : {}), ...(b.position === "first" ? { position: "first" as const } : {}) });
+          break;
+        case "remove":
+          await s.removeSection(str(b.sectionId, "sectionId"));
+          break;
+        case "rename":
+          await s.renameSection({ sectionId: str(b.sectionId, "sectionId"), ...(typeof b.name === "string" ? { name: b.name } : {}), ...(b.icon === null || typeof b.icon === "string" ? { icon: b.icon || null } : {}), ...(typeof b.expectedName === "string" ? { expectedName: b.expectedName } : {}) });
+          break;
+        case "order":
+          await s.order((Array.isArray(b.keys) ? b.keys : []).filter((x: unknown): x is string => typeof x === "string"));
+          break;
+        case "mute":
+          await s.mute(str(b.channelId, "channelId"), b.muted === true);
+          break;
+        case "sort":
+          await s.sort(str(b.group, "group"), b.mode === "recent" ? "recent" : "alpha");
+          break;
+        case "filter":
+          await s.filter(str(b.group, "group"), b.mode === "unreads" || b.mode === "active" ? b.mode : "all", typeof b.activeWindowSeconds === "number" ? b.activeWindowSeconds : b.activeWindowSeconds === null ? null : undefined);
+          break;
+        default:
+          throw new HttpError(400, "unknown op");
+      }
+    } catch (e: any) {
+      if (e instanceof HttpError) throw e;
+      throw new HttpError(409, String(e?.message ?? e));
+    }
+    return { ...s.state, cardOrder: s.cardOrder() };
+  });
+
   route("GET", "/api/buzz/:community/link/:id", (req) => ({ link: community(req.params.community).link(req.params.id) }));
 
   route("GET", "/api/buzz/:community/people", (req) => {

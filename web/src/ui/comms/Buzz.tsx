@@ -1,8 +1,9 @@
-// Buzz as a Jeff surface (DESIGN.md section 9): one list column (Angeheftet, Kanäle, Direkt) and one
-// reading area (a channel, or a thread in its place). Data comes from the server's live Buzz store
+// Buzz as a Jeff surface (DESIGN.md section 9, docs/buzz-parity.md): the sidebar as cards on the ground in
+// Alex's Buzz order (BuzzSidebar.tsx), the conversation as a card with bubbles in a centred column, a thread as a
+// sheet over the composer (or, on request, in the side column). Data comes from the server's live Buzz store
 // (lib/buzz.ts): a channel or thread is fetched once, then buzz.msg / buzz.react events keep it current.
-// Everything Jeff posts goes out as Jeff, at once (no hold, no Rückgängig); a failed send puts the text
-// and files back into the composer.
+// Alex sends as himself, at once (no hold, no Rückgängig); a failed send puts the text and files back into the
+// composer.
 import { Fragment, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { buzzMediaSrc, buzzChannel, buzzChannels, buzzDelete, buzzEdit, buzzFollow, buzzLink, buzzPeople, buzzReact, buzzRead, buzzSend, buzzStatus, buzzThread, buzzUpload, buzzWillShrink, type BuzzFile, onBuzzMsg, onBuzzReact, type BuzzChannel, type BuzzMsg, type BuzzPerson, type BuzzStatus } from "../../lib/buzz.ts";
 import { onLive } from "../../lib/live.ts";
@@ -10,8 +11,10 @@ import { inAnHour, remind, tomorrowNine, tonight, useReminders } from "../../lib
 import { startSession, useSessions } from "../../lib/sessions.ts";
 import { useStickToBottom } from "../../lib/stick.ts";
 import type { BuzzFocus } from "../nav.ts";
-import { Button, Composer, Field, Icon, IconButton, LinkButton, Menu, MenuItem, cx, useDismiss } from "../ui.tsx";
+import { Button, Composer, Icon, IconButton, Menu, MenuItem, cx, useDismiss } from "../ui.tsx";
 import { BuzzMd } from "./BuzzMd.tsx";
+import { BuzzFace } from "./BuzzFace.tsx";
+import { BuzzSidebar } from "./BuzzSidebar.tsx";
 import { AskJeff, putDraft, type AskTarget } from "./BuzzJeff.tsx";
 import { CommsToast, Quiet, ago, byDay, dayLabel, hhmm, useSend, type SendSpec, type Sending } from "./shared.tsx";
 import { deFormat } from "../../lib/dates.ts";
@@ -19,9 +22,12 @@ import { deFormat } from "../../lib/dates.ts";
 type Ch = BuzzChannel & { c: string };
 type Sel = { c: string; ch: string };
 const SEL_KEY = "jeff.buzz.sel";
-const PIN_KEY = "jeff.buzz.pins";
+/** Where a thread opens on this device: as a sheet over the composer (Buzz's default) or in the side column. */
+const THREAD_KEY = "jeff.buzz.threadIn";
 const QUICK = ["👍", "✅", "👀", "🙏"];
 const keyOf = (c: { c: string; id: string }) => `${c.c}|${c.id}`;
+/** Messages of one person within 5 minutes form a group: one name above, one face at the last bubble. */
+const GROUP_GAP = 300;
 const sec = (at: number) => at * 1000;
 const readJson = <T,>(k: string, d: T): T => {
   try {
@@ -44,26 +50,18 @@ function usePeople(c: string) {
   return p;
 }
 
-function Face({ name, picture, bot, size = 28 }: { name: string; picture?: string; bot?: boolean; size?: number }) {
-  const [bad, setBad] = useState(false);
-  return (
-    <span className={cx("mo-av", bot && "bot")} style={{ width: size, height: size, fontSize: size * 0.42 }} aria-hidden="true">
-      {picture && !bad ? <img src={buzzMediaSrc(picture)} alt="" loading="lazy" onError={() => setBad(true)} /> : name.trim().slice(0, 1).toUpperCase()}
-    </span>
-  );
-}
+const Face = BuzzFace;
 
 export function BuzzPage({ focus, agent, session }: { focus: BuzzFocus | null; agent: string; session: (id: string, onClose: () => void) => ReactNode }) {
-  // A session from a thread opens in the same right panel, in the thread's place; closing it shows the thread again.
+  // A session from a thread opens in the side column, in the thread's place; closing it shows the thread again.
   const [sess, setSess] = useState<string | null>(null);
   const [status, setStatus] = useState<BuzzStatus | null>(null);
   const [chans, setChans] = useState<Ch[] | null>(null);
   const [sel, setSelState] = useState<Sel | null>(() => readJson<Sel | null>(SEL_KEY, null));
   const [thread, setThread] = useState<string | null>(null);
+  const [threadIn, setThreadInState] = useState<"sheet" | "side">(() => (readJson<string>(THREAD_KEY, "sheet") === "side" ? "side" : "sheet"));
+  const setThreadIn = (v: "sheet" | "side") => (setThreadInState(v), localStorage.setItem(THREAD_KEY, JSON.stringify(v)));
   const [jump, setJump] = useState<string | null>(null);
-  const [pins, setPins] = useState<string[]>(() => readJson<string[]>(PIN_KEY, []));
-  const [q, setQ] = useState("");
-  const [allDms, setAllDms] = useState(false);
   const { sending, send, note, setNote } = useSend("rd-mo-restore");
 
   const load = () => {
@@ -74,7 +72,7 @@ export function BuzzPage({ focus, agent, session }: { focus: BuzzFocus | null; a
   };
   useEffect(() => {
     load();
-    const offs = [onLive("buzz.status", (e) => setStatus(e.status)), onLive("live.open", load)];
+    const offs = [onLive("buzz.status", (e) => setStatus(e.status)), onLive("live.open", load), onLive("buzz.channels", load)];
     // A new message moves its channel up (lastAt) without reloading the list.
     offs.push(onBuzzMsg((c, m) => setChans((l) => l?.map((x) => (x.c === c && x.id === m.ch && m.at > x.lastAt ? { ...x, lastAt: m.at } : x)) ?? l)));
     // Unread counts follow Buzz's read state (read here, in Buzz Desktop or on the phone) and new messages.
@@ -100,29 +98,21 @@ export function BuzzPage({ focus, agent, session }: { focus: BuzzFocus | null; a
     setJump(focus.id ?? (inChannel ? null : focus.root!));
   }, [focus?.n]);
   useEffect(() => {
-    const k = (e: KeyboardEvent) => e.key === "Escape" && thread && !(e.target as HTMLElement)?.closest("input, textarea, [role=menu], [role=dialog]") && (sess ? setSess(null) : setThread(null));
+    const k = (e: KeyboardEvent) => e.key === "Escape" && thread && !e.defaultPrevented && !(e.target as HTMLElement)?.closest("input, textarea, [role=menu], [role=dialog]") && (sess ? setSess(null) : setThread(null));
     window.addEventListener("keydown", k);
     return () => window.removeEventListener("keydown", k);
   }, [thread, sess]);
   useEffect(() => setSess(null), [thread]);
 
-  const lists = useMemo(() => {
-    const shown = (chans ?? []).filter((c) => c.member);
-    const pinSet = new Set(pins);
-    const pinned = shown.filter((c) => pinSet.has(keyOf(c)));
-    const rest = shown.filter((c) => !pinSet.has(keyOf(c)));
-    return { pinSet, pinned, chans: rest.filter((c) => !c.dm).sort((a, b) => a.name.localeCompare(b.name, "de")), dms: rest.filter((c) => c.dm).sort((a, b) => b.lastAt - a.lastAt) };
-  }, [chans, pins]);
-
   if (!status || !chans)
     return (
-      <div className="mo-page">
+      <div className="mo-page bz">
         <Quiet>Verbinde mit Buzz …</Quiet>
       </div>
     );
   if (status.keyMissing || !status.communities.length)
     return (
-      <div className="mo-page">
+      <div className="mo-page bz">
         <Quiet>Buzz ist nicht eingerichtet. Ohne Jeffs Schlüssel (JEFF_BUZZ_KEY) kann er hier nichts lesen oder senden.</Quiet>
       </div>
     );
@@ -134,7 +124,7 @@ export function BuzzPage({ focus, agent, session }: { focus: BuzzFocus | null; a
   };
   if (!chans.length)
     return (
-      <div className="mo-page">
+      <div className="mo-page bz">
         <Quiet action="Erneut versuchen" onAction={load}>
           {offline.length ? "Buzz ist gerade nicht verbunden." : "Jeff ist noch in keinem Kanal."}
         </Quiet>
@@ -144,85 +134,44 @@ export function BuzzPage({ focus, agent, session }: { focus: BuzzFocus | null; a
   const multi = status.communities.length > 1;
   const comm = (c: string) => status.communities.find((s) => s.id === c)?.label ?? c;
   const cur = sel ? chans.find((c) => c.c === sel.c && c.id === sel.ch) : undefined;
-  const open = cur ?? lists.pinned[0] ?? lists.chans[0] ?? lists.dms[0];
-  const togglePin = (c: Ch) => {
-    const k = keyOf(c);
-    const next = pins.includes(k) ? pins.filter((x) => x !== k) : [...pins, k];
-    setPins(next);
-    localStorage.setItem(PIN_KEY, JSON.stringify(next));
-  };
+  const open = cur ?? chans.filter((c) => c.member && !c.dm).sort((a, b) => a.name.localeCompare(b.name, "de"))[0] ?? chans.find((c) => c.member);
   const pick = (c: Ch) => {
     setSel({ c: c.c, ch: c.id });
     setThread(null);
     setJump(null);
   };
-  const row = (c: Ch) => <ChannelRow key={keyOf(c)} c={c} on={!!open && keyOf(open) === keyOf(c)} pinned={lists.pinSet.has(keyOf(c))} onOpen={() => (pick(c), setQ(""))} onPin={() => togglePin(c)} />;
-  const ql = q.trim().toLowerCase();
-  const results = ql ? chans.filter((c) => c.member && c.name.toLowerCase().includes(ql)).sort((a, b) => b.lastAt - a.lastAt) : null;
-  const byComm = multi ? [...new Set(lists.chans.map((c) => c.c))] : [null];
+  const side = !!open && ((thread && threadIn === "side") || !!sess);
+  const threadView = open && thread && (
+    <ThreadView key={thread} ch={open} root={thread} jump={jump} sheet={threadIn === "sheet" && !sess} onPlace={() => setThreadIn(threadIn === "sheet" ? "side" : "sheet")} onClose={() => setThread(null)} send={send} sending={sending} agent={agent} author={author(open.c)} setNote={setNote} onSession={setSess} />
+  );
 
   return (
-    <div className="mo-page">
-      <aside className="mo-list" aria-label="Buzz">
-        <div className="mo-lh">
-          <h1 className="rd-h2">Buzz</h1>
-          {offline.length > 0 && <span className="rd-lbl">{offline.length === status.communities.length ? "Nicht verbunden" : `${offline.map((s) => s.label).join(", ")} nicht verbunden`}</span>}
-        </div>
-        <Field className="mo-search" placeholder="Kanal oder Person suchen" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => e.key === "Escape" && setQ("")} aria-label="Kanal oder Person suchen" />
-        <div className="mo-scroll">
-          {results ? (
-            results.length ? results.map(row) : <p className="mo-none">Nichts gefunden.</p>
-          ) : (
-            <>
-              {lists.pinned.length > 0 && (
-                <>
-                  <p className="rd-lbl mo-sec">Angeheftet</p>
-                  {lists.pinned.map(row)}
-                </>
-              )}
-              {byComm.map((cc) => (
-                <div key={cc ?? "all"} className="mo-grp">
-                  <p className="rd-lbl mo-sec">{cc ? `Kanäle · ${comm(cc)}` : "Kanäle"}</p>
-                  {lists.chans.filter((c) => !cc || c.c === cc).map(row)}
-                </div>
-              ))}
-              {lists.dms.length > 0 && (
-                <div className="mo-grp">
-                  <p className="rd-lbl mo-sec">Direkt</p>
-                  {(allDms ? lists.dms : lists.dms.slice(0, 10)).map(row)}
-                  {lists.dms.length > 10 && <LinkButton className="mo-more" onClick={() => setAllDms(!allDms)}>{allDms ? "Weniger zeigen" : `Alle ${lists.dms.length} zeigen`}</LinkButton>}
-                </div>
-              )}
-            </>
-          )}
-        </div>
-      </aside>
-      <section className="mo-read">
+    <div className={cx("mo-page bz", side && "with-side")}>
+      <BuzzSidebar chans={chans} communities={status.communities.map((x) => ({ id: x.id, label: x.label }))} open={open} onOpen={pick} setNote={setNote} />
+      <section className="bz-read">
+        {offline.length > 0 && (
+          <p className="bz-offline" role="status">
+            {offline.length === status.communities.length ? "Buzz ist gerade nicht verbunden. Neues kommt, sobald die Verbindung wieder steht." : `${offline.map((s) => s.label).join(", ")} nicht verbunden.`}
+          </p>
+        )}
         {!open ? (
           <Quiet>Hier gibt es noch keinen Kanal.</Quiet>
         ) : (
           <ChannelView key={keyOf(open)} ch={open} comm={multi ? comm(open.c) : null} jump={thread ? null : jump} thread={thread} onThread={(root) => (setThread(root), setJump(null))} send={send} sending={sending} agent={agent} author={author(open.c)} setNote={setNote} />
         )}
+        {threadIn === "sheet" && !sess && threadView && (
+          <>
+            <div className="bz-scrim" aria-hidden="true" onClick={() => setThread(null)} />
+            {threadView}
+          </>
+        )}
         <CommsToast note={note} />
       </section>
-      {open && thread && (
-        <aside className={cx("mo-side", sess && "sess")} aria-label={sess ? "Session" : "Thread"}>
-          {sess ? session(sess, () => setSess(null)) : <ThreadView key={thread} ch={open} root={thread} jump={jump} onClose={() => setThread(null)} send={send} sending={sending} agent={agent} author={author(open.c)} setNote={setNote} onSession={setSess} />}
+      {side && (
+        <aside className={cx("bz-pane", sess && "sess")} aria-label={sess ? "Session" : "Thread"}>
+          {sess ? session(sess, () => setSess(null)) : threadView}
         </aside>
       )}
-    </div>
-  );
-}
-
-function ChannelRow({ c, on, pinned, onOpen, onPin }: { c: Ch; on: boolean; pinned: boolean; onOpen: () => void; onPin: () => void }) {
-  return (
-    <div className={cx("mo-ch", on && "on", !!c.unread && !on && "u")}>
-      <button type="button" className="mo-chb" onClick={onOpen} aria-current={on ? "true" : undefined}>
-        {c.dm ? <Face name={c.name} picture={c.picture} size={20} /> : <span className="mo-hash" aria-hidden="true">#</span>}
-        <span className="rd-tr rd-sp">{c.name}</span>
-        {!!c.unread && !on && <span className="mo-n" aria-label={`${c.unread} ungelesen`}>{c.unread}</span>}
-      </button>
-      <IconButton className="mo-pin" icon="pin" size={13} label={pinned ? "Lösen" : "Anheften"} on={pinned} onClick={onPin} />
     </div>
   );
 }
@@ -288,9 +237,9 @@ function ChannelView({ ch, comm, jump, thread, onThread, send, sending, agent, a
   const draftRoot = ask?.focus && !ch.dm ? (ask.focus.root ?? ask.focus.id) : null;
   return (
     <>
-      <header className="mo-rh">
-        <h2 className="rd-h2 rd-tr">{title}</h2>
-        {comm && <span className="rd-i3 mo-meta">{comm}</span>}
+      <header className="bz-rh">
+        <h2 className="bz-title rd-tr">{title}</h2>
+        {comm && <span className="bz-meta">{comm}</span>}
         <span className="rd-sp" />
         <Button size="sm" icon="spark" onClick={() => onAsk(null)} disabled={!msgs}>
           {agent} fragen
@@ -315,7 +264,7 @@ function ChannelView({ ch, comm, jump, thread, onThread, send, sending, agent, a
   );
 }
 
-function ThreadView({ ch, root, jump, onClose, send, sending, agent, author, setNote, onSession }: ViewProps & { root: string; onClose: () => void; onSession: (id: string) => void }) {
+function ThreadView({ ch, root, jump, sheet, onPlace, onClose, send, sending, agent, author, setNote, onSession }: ViewProps & { root: string; sheet: boolean; onPlace: () => void; onClose: () => void; onSession: (id: string) => void }) {
   const { msgs, error } = useMsgs("thread", ch.c, root, ch.id);
   useReadMark(ch.c, { root }, msgs);
   const place = `${ch.c}|${ch.id}|${root}`;
@@ -341,10 +290,10 @@ function ThreadView({ ch, root, jump, onClose, send, sending, agent, author, set
     }
   };
   return (
-    <>
-      <header className="mo-rh">
-        <h2 className="rd-h2 rd-tr">Thread</h2>
-        <span className="rd-i3 mo-meta rd-tr rd-sp">in {title}</span>
+    <div className={cx("bz-thread", sheet ? "sheet" : "pane")} role={sheet ? "dialog" : undefined} aria-label={`Thread in ${title}`}>
+      <header className="bz-rh">
+        <h2 className="bz-title rd-tr">Thread</h2>
+        <span className="bz-meta rd-tr rd-sp">in {title}</span>
         <IconButton icon="spark" label={`${agent} zu diesem Thread fragen`} on={!!ask} onClick={() => (ask ? setAsk(null) : setAsk({ focus: null, n: Date.now() }))} disabled={!msgs?.length} />
         {linked ? (
           <Button size="sm" onClick={() => onSession(linked.id)}>
@@ -355,12 +304,13 @@ function ThreadView({ ch, root, jump, onClose, send, sending, agent, author, set
             {starting ? "Startet …" : "Session starten"}
           </Button>
         )}
+        <IconButton icon={sheet ? "side" : "full"} label={sheet ? "In die Seitenspalte" : "Als Blatt über dem Eingabefeld"} onClick={onPlace} />
         <IconButton icon="x" label="Thread schließen (Esc)" onClick={onClose} />
       </header>
       <MsgList c={ch.c} where={title} msgs={msgs} error={error} jump={jump} onAsk={(focus) => setAsk({ focus, n: Date.now() })} sending={sending.filter((s) => s.place === place)} agent={agent} setNote={setNote} sepAfterFirst={msgs ? msgs.length - 1 : 0} empty="Diesen Thread gibt es nicht mehr." />
       {ask && msgs && <AskJeff place={place} target={ask} where={`Thread in ${title}`} comm={null} msgs={msgs} agent={agent} draft={author ? { label: "In Antwort übernehmen", put: (t) => putDraft(ch.c, ch.id, root, t) } : null} onClose={() => setAsk(null)} />}
       <BuzzComposer c={ch.c} ch={ch.id} root={root} author={author} placeholder={`Im Thread antworten, als ${author}`} send={send} place={place} />
-    </>
+    </div>
   );
 }
 
@@ -376,42 +326,48 @@ function MsgList({ c, where, msgs, error, jump, open, onThread, onAsk, sending, 
     const t = setTimeout(() => setHi(null), 2200);
     return () => clearTimeout(t);
   }, [jump, !!msgs]);
+  // One person within GROUP_GAP, nothing in between: one name above the first bubble, one face at the last.
+  const joins = (a: BuzzMsg | undefined, b: BuzzMsg | undefined, i: number) => !!a && !!b && a.pubkey === b.pubkey && b.at - a.at < GROUP_GAP && !a.deleted && !b.deleted && !(sepAfterFirst && i === 1) && dayKey(a.at) === dayKey(b.at);
   return (
-    <div className="mo-msgs" ref={box} onScroll={onScroll}>
-      {error && <p className="mo-err">Buzz hat geantwortet: {error}</p>}
-      {!msgs && !error && <p className="mo-none">Lade Nachrichten …</p>}
-      {msgs?.length === 0 && !sending.length && <p className="mo-none">{empty}</p>}
-      {msgs &&
-        byDay(msgs, (m) => sec(m.at)).map((g) => (
-          <div key={g.label} className="mo-dayg">
-            <div className="mo-day">{g.label}</div>
-            {g.items.map(({ m, i }, k) => {
-              const prev = msgs[i - 1];
-              const compact = k > 0 && prev.pubkey === m.pubkey && m.at - prev.at < 300 && !prev.deleted && !(sepAfterFirst && i === 1);
-              return (
+    <div className="bz-msgs" ref={box} onScroll={onScroll}>
+      <div className="bz-col">
+        {error && <p className="bz-err">Buzz hat geantwortet: {error}</p>}
+        {!msgs && !error && <p className="bz-none">Lade Nachrichten …</p>}
+        {msgs?.length === 0 && !sending.length && <p className="bz-none">{empty}</p>}
+        {msgs &&
+          byDay(msgs, (m) => sec(m.at)).map((g) => (
+            <div key={g.label} className="bz-dayg">
+              <div className="bz-day" role="separator">
+                <span>{g.label}</span>
+              </div>
+              {g.items.map(({ m, i }) => (
                 <Fragment key={m.id}>
-                  {!!sepAfterFirst && i === 1 && <div className="mo-sep">{sepAfterFirst === 1 ? "1 Antwort" : `${sepAfterFirst} Antworten`}</div>}
-                  <Msg c={c} where={where} m={m} compact={compact} hi={hi === m.id} sel={open === m.id} onThread={onThread} onAsk={onAsk} agent={agent} setNote={setNote} />
+                  {!!sepAfterFirst && i === 1 && <div className="bz-sep">{sepAfterFirst === 1 ? "1 Antwort" : `${sepAfterFirst} Antworten`}</div>}
+                  <Msg c={c} where={where} m={m} first={!joins(msgs[i - 1], m, i)} last={!joins(m, msgs[i + 1], i + 1)} hi={hi === m.id} sel={open === m.id} onThread={onThread} onAsk={onAsk} agent={agent} setNote={setNote} />
                 </Fragment>
-              );
-            })}
+              ))}
+            </div>
+          ))}
+        {sending.map((s) => (
+          <div key={s.id} className="bz-msg me first last held" aria-live="polite">
+            <span className="bz-face" />
+            <div className="bz-body">
+              <div className="bz-bubble">
+                {s.text && <p>{s.text}</p>}
+                {!!s.files?.length && <span className="bz-meta">{s.files.length === 1 ? "1 Anhang" : `${s.files.length} Anhänge`}</span>}
+              </div>
+              <span className="bz-meta">sendet …</span>
+            </div>
           </div>
         ))}
-      {sending.map((s) => (
-        <div key={s.id} className="mo-msg held" aria-live="polite">
-          <span className="mo-left" />
-          <div className="mo-body">
-            {s.text && <p className="mo-text">{s.text}</p>}
-            {!!s.files?.length && <span className="rd-i3 mo-meta">{s.files.length === 1 ? "1 Anhang" : `${s.files.length} Anhänge`}</span>}
-            <span className="rd-i3 mo-meta">sendet …</span>
-          </div>
-        </div>
-      ))}
+      </div>
     </div>
   );
 }
 
-function Msg({ c, where, m, compact, hi, sel, onThread, onAsk, agent, setNote }: { c: string; where: string; m: BuzzMsg; compact: boolean; hi: boolean; sel?: boolean; onThread?: (root: string) => void; onAsk?: (m: BuzzMsg) => void; agent: string; setNote: (t: string) => void }) {
+const dayKey = (at: number) => new Date(sec(at)).toDateString();
+
+function Msg({ c, where, m, first, last, hi, sel, onThread, onAsk, agent, setNote }: { c: string; where: string; m: BuzzMsg; first: boolean; last: boolean; hi: boolean; sel?: boolean; onThread?: (root: string) => void; onAsk?: (m: BuzzMsg) => void; agent: string; setNote: (t: string) => void }) {
   const people = usePeople(c);
   const [menu, setMenu] = useState(false);
   const [edit, setEdit] = useState<string | null>(null);
@@ -449,60 +405,65 @@ function Msg({ c, where, m, compact, hi, sel, onThread, onAsk, agent, setNote }:
     setMenu(false);
     buzzLink(c, m.id).then((l) => navigator.clipboard.writeText(l)).then(() => setNote("Link kopiert."), (x) => setNote(`Link ging nicht: ${x.message ?? x}`));
   };
+  const me = m.mine;
   return (
-    <div className={cx("mo-msg", compact && "compact", hi && "hi", sel && "sel", menu && "menu")} data-mid={m.id} ref={ref}>
-      <span className="mo-left">{compact ? <span className="mo-t rd-mono">{hhmm(sec(m.at))}</span> : <Face name={name} picture={m.picture} bot={m.bot} />}</span>
-      <div className="mo-body">
-        {!compact && (
-          <div className="mo-head">
-            <span className="mo-name">{name}</span>
-            {m.bot && !m.mine && <span className="rd-i3 mo-meta">Agent</span>}
-            <span className="mo-t rd-mono">{hhmm(sec(m.at))}</span>
-          </div>
-        )}
-        {m.deleted ? (
-          <p className="rd-i3 mo-text">Nachricht gelöscht.</p>
-        ) : edit !== null ? (
-          <div className="mo-edit">
-            <textarea
-              autoFocus
-              value={edit}
-              aria-label="Nachricht bearbeiten"
-              onChange={(e) => setEdit(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter" && !e.shiftKey) (e.preventDefault(), saveEdit());
-                if (e.key === "Escape") (e.stopPropagation(), setEdit(null));
-              }}
-            />
-            <span className="rd-i3 mo-meta">Enter speichert, Esc bricht ab</span>
-          </div>
-        ) : (
-          <div className="mo-text md" data-quote={`${name} in ${where}`}>
-            <BuzzMd text={m.text} />
-            {m.edited && <span className="rd-i4 mo-meta"> (bearbeitet)</span>}
-          </div>
-        )}
-        {due && !m.deleted && <p className={cx("mo-due", due <= Date.now() && "now")}>{due <= Date.now() ? "Erinnerung fällig" : `Erinnerung ${dueText(due)}`}</p>}
+    <div className={cx("bz-msg", me && "me", first && "first", last && "last", hi && "hi", sel && "sel", menu && "menu")} data-mid={m.id} ref={ref}>
+      <div className="bz-line">
+      <span className="bz-face">{last && <Face name={name} picture={m.picture} bot={m.bot} size={32} />}</span>
+        <div className="bz-body">
+          {first && (
+            <div className="bz-head">
+              <span className="bz-name">{name}</span>
+              {m.bot && !m.mine && <span className="bz-meta">Agent</span>}
+              <span className="bz-meta rd-num">{hhmm(sec(m.at))}</span>
+            </div>
+          )}
+          {m.deleted ? (
+            <div className="bz-bubble gone">Nachricht gelöscht.</div>
+          ) : edit !== null ? (
+            <div className="bz-edit">
+              <textarea
+                autoFocus
+                value={edit}
+                aria-label="Nachricht bearbeiten"
+                onChange={(e) => setEdit(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && !e.shiftKey) (e.preventDefault(), saveEdit());
+                  if (e.key === "Escape") (e.stopPropagation(), setEdit(null));
+                }}
+              />
+              <span className="bz-meta">Enter speichert, Esc bricht ab</span>
+            </div>
+          ) : (
+            <div className="bz-bubble mo-text md" data-quote={`${name} in ${where}`} title={first ? undefined : hhmm(sec(m.at))}>
+              <BuzzMd text={m.text} />
+              {m.edited && <span className="bz-meta"> (bearbeitet)</span>}
+            </div>
+          )}
+        </div>
+      </div>
+      <div className="bz-extra">
+        {due && !m.deleted && <p className={cx("bz-due", due <= Date.now() && "now")}>{due <= Date.now() ? "Erinnerung fällig" : `Erinnerung ${dueText(due)}`}</p>}
         {rx.length > 0 && (
-          <div className="mo-rx">
+          <div className="bz-rx">
             {rx.map(([emoji, who]) => (
-              <button key={emoji} type="button" className="mo-rc" data-tip={who.map((p) => people[p]?.name ?? p.slice(0, 8)).join(", ") || undefined} onClick={() => react(emoji)}>
+              <button key={emoji} type="button" className="bz-rc" data-tip={who.map((p) => people[p]?.name ?? p.slice(0, 8)).join(", ") || undefined} onClick={() => react(emoji)}>
                 {emoji} <span className="rd-num">{who.length}</span>
               </button>
             ))}
           </div>
         )}
         {onThread && (m.replies ?? 0) > 0 && (
-          <button type="button" className="mo-replies" onClick={() => onThread(m.id)}>
-            <span className="mo-rl">{m.replies === 1 ? "1 Antwort" : `${m.replies} Antworten`}</span>
-            <span className="rd-i3">{ago(sec(m.at))}</span>
+          <button type="button" className="bz-replies" onClick={() => onThread(m.id)}>
+            <span className="bz-rl">{m.replies === 1 ? "1 Antwort" : `${m.replies} Antworten`}</span>
+            <span className="bz-meta">{ago(sec(m.at))}</span>
           </button>
         )}
-      </div>
+            </div>
       {!m.deleted && edit === null && (
-        <div className="mo-acts" role="toolbar" aria-label="Aktionen">
+        <div className="bz-acts" role="toolbar" aria-label="Aktionen">
           {QUICK.map((e) => (
-            <button key={e} type="button" className="mo-q" aria-label={`Mit ${e} reagieren`} onClick={() => react(e)}>
+            <button key={e} type="button" className="bz-q" aria-label={`Mit ${e} reagieren`} onClick={() => react(e)}>
               {e}
             </button>
           ))}

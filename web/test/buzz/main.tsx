@@ -1,0 +1,239 @@
+// Test page for Jeff's Buzz view (web/test/buzz.browser.test.ts drives it headless, never a window on screen):
+// the real collapsed rail and the real BuzzPage on the real stylesheets, with INVENTED data only (no real
+// people, channels or messages: the repo is public). The server is played by a fetch stub; sidebar writes are
+// applied by a small stand-in here and recorded in window.__posts, so a test can check exactly what Jeff
+// would send to Buzz. Nothing leaves the page. Query: ?dark=1, ?state=offline|error|empty|pending|nokey.
+import { useState } from "react";
+import { createRoot } from "react-dom/client";
+import "../../src/ui/tokens.css";
+import "../../src/ui/components.css";
+import "../../src/ui/shell.css";
+import "../../src/ui/bauteile.css";
+import "../../src/ui/composer.css";
+import "../../src/ui/views/views.css";
+import "../../src/ui/comms/comms.css";
+import "../../src/ui/comms/buzz.css";
+import "../../src/ui/scroll.css";
+import { Rail } from "../../src/ui/Rail.tsx";
+import { BuzzPage } from "../../src/ui/comms/Buzz.tsx";
+import { Tooltips } from "../../src/ui/ui.tsx";
+
+const Q = new URLSearchParams(location.search);
+const STATE = Q.get("state") ?? "";
+const W = window as unknown as Record<string, any>;
+const NOW = Math.floor(Date.now() / 1000);
+const H = 3600;
+const ME = "a".repeat(64);
+const hex = (n: number) => n.toString(16).padStart(64, "0");
+
+// ---------------------------------------------------------------- invented community
+const people: Record<string, { name: string; bot: boolean }> = {
+  [ME]: { name: "Alex", bot: false },
+  [hex(1)]: { name: "Mara", bot: false },
+  [hex(2)]: { name: "Tomás", bot: false },
+  [hex(3)]: { name: "Kira", bot: true },
+  [hex(4)]: { name: "Jonas", bot: false },
+};
+const NAMES = ["allgemein", "ankündigungen", "agenten", "agent-meldungen", "design", "entwicklung", "fehler", "feedback", "kunden-nord", "kunden-süd", "marketing", "planung", "produkt", "projekt-falke", "recht", "support", "team-intern", "termine", "vertrieb", "wissen", "zahlen", "release-notes"];
+const unread: Record<string, number> = { "agent-meldungen": 5, agenten: 9, "kunden-nord": 3, design: 1, marketing: 38 };
+const chans = [
+  ...NAMES.map((n, i) => ({ id: `ch-${n}`, name: n, dm: false, priv: false, member: true, lastAt: NOW - i * 5000, area: null, unread: unread[n] ?? 0 })),
+  { id: hex(101), name: "Mara", dm: true, priv: true, member: true, lastAt: NOW - 600, area: null, unread: 2 },
+  { id: hex(102), name: "Tomás", dm: true, priv: true, member: true, lastAt: NOW - 90000, area: null, unread: 0 },
+  { id: hex(103), name: "Kira", dm: true, priv: true, member: true, lastAt: NOW - 400000, area: null, unread: 0 },
+  { id: hex(104), name: "Jonas, Mara", dm: true, priv: true, member: true, lastAt: NOW - 30000, area: null, unread: 0 },
+];
+let mid = 0;
+const msg = (pk: string, ch: string, at: number, text: string, o: Partial<{ replies: number; reactions: Record<string, string[]>; root: string }> = {}) => ({
+  id: hex(1000 + ++mid),
+  ch,
+  pubkey: pk,
+  at,
+  text,
+  root: o.root ?? null,
+  mentions: [],
+  from: people[pk].name,
+  bot: people[pk].bot,
+  mine: pk === ME,
+  jeff: false,
+  reactions: o.reactions ?? {},
+  replies: o.replies ?? 0,
+});
+const LONG = `**Wochenstand**\n\n- **Formulare – live:** Neue Felder für Rückfragen sind freigeschaltet, die Hilfe-Texte folgen.\n- **Export – in Arbeit:** Der CSV-Export kann jetzt Filter mitnehmen. Noch offen: große Listen.\n- **Kalender – geplant:** Termine sollen sich direkt aus einer Nachricht anlegen lassen.\n\n— Kira (Agentin)`;
+const CH = "ch-allgemein";
+const history = [
+  msg(hex(1), CH, NOW - 2 * 86400 - 5 * H, "Hallo zusammen, ein kurzer Stand zur Woche wäre gut, mit Ausblick auf die nächste.", { replies: 2, reactions: { "👀": [hex(2)] } }),
+  msg(hex(2), CH, NOW - 2 * 86400 - 5 * H + 40, "Ich schreibe heute Abend etwas zusammen."),
+  msg(hex(2), CH, NOW - 2 * 86400 - 5 * H + 100, "Mit Zahlen aus dem Export."),
+  msg(ME, CH, NOW - 86400 - 3 * H, "Danke, passt. Bitte auch die offenen Punkte vom Kalender."),
+  msg(hex(1), CH, NOW - 86400 - 2 * H, "Kann man das alte Formular abschalten? Ja, oder?", { replies: 1 }),
+  msg(hex(3), CH, NOW - 3 * H, LONG, { reactions: { "👍": [ME, hex(1)], "✅": [hex(2)] } }),
+  msg(ME, CH, NOW - 2 * H, "Sieht gut aus."),
+  msg(ME, CH, NOW - 2 * H + 30, "Den Export schaue ich mir morgen an."),
+];
+// ?state=long: a long channel (1500 invented messages) for the typing and scrolling measure.
+if (STATE === "long") {
+  const who = [hex(1), hex(2), hex(3), ME];
+  const lines = ["Kurzer Stand von mir.", "Passt, danke.", LONG, "Kann jemand drüberschauen? Es geht um den Export und die Filter, die dort noch fehlen.", "👍"];
+  history.unshift(...Array.from({ length: 1500 }, (_, i) => msg(who[i % 4], CH, NOW - 30 * 86400 + i * 1500, lines[(i * 7) % 5], i % 11 === 0 ? { reactions: { "👍": [hex(2)] } } : {})));
+}
+const replies: Record<string, ReturnType<typeof msg>[]> = {
+  [history[4].id]: [msg(ME, CH, NOW - 86400 - 2 * H + 300, "Ja bitte", { root: history[4].id })],
+  [history[0].id]: [msg(hex(2), CH, NOW - 2 * 86400, "Kommt heute Abend.", { root: history[0].id }), msg(ME, CH, NOW - 2 * 86400 + 60, "👍", { root: history[0].id })],
+};
+
+// ---------------------------------------------------------------- sidebar records (stand-in for the server)
+let sidebar: any = {
+  prefs: {
+    sections: [
+      { id: "w-kunden", name: "Kunden", icon: "🏠", order: 0 },
+      { id: "w-intern", name: "Intern", order: 1 },
+    ],
+    assignments: { "ch-kunden-nord": "w-kunden", "ch-kunden-süd": "w-kunden", "ch-team-intern": "w-intern", "ch-zahlen": "w-intern" },
+    sectionOrder: ["pages", "solo", "starred", "group:w-kunden", "group:w-intern", "channels", "dms"],
+    starred: ["ch-allgemein", hex(101)],
+    muted: ["ch-release-notes"],
+    sort: { dms: "recent" },
+    filters: {},
+    activeWindowSeconds: {},
+  },
+  error: null,
+  writable: true,
+  pending: false,
+  loaded: true,
+  cardOrder: ["pages", "solo", "starred", "group:w-kunden", "group:w-intern", "channels", "dms"],
+};
+if (STATE === "error") sidebar = { ...sidebar, prefs: null, writable: false, error: "Die Ordnung aus Buzz ist nicht lesbar (Eintrag channel-workspaces hat ein unbekanntes Format). Jeff ändert daran nichts.", cardOrder: [] };
+if (STATE === "pending") sidebar = { ...sidebar, writable: false, pending: true };
+const posts: any[] = (W.__posts = []);
+function apply(op: any) {
+  const p = structuredClone(sidebar.prefs);
+  const order = () => (p.sectionOrder = sidebar.cardOrder);
+  switch (op.op) {
+    case "move":
+      if (op.createSection) p.sections.push({ ...op.createSection, order: p.sections.length }), (sidebar.cardOrder = [...sidebar.cardOrder.slice(0, -2), `group:${op.createSection.id}`, ...sidebar.cardOrder.slice(-2)]);
+      if (op.starred) p.starred = [...new Set([...p.starred, op.channelId])];
+      else {
+        p.starred = p.starred.filter((x: string) => x !== op.channelId);
+        const s = op.createSection?.id ?? op.sectionId;
+        if (s) p.assignments[op.channelId] = s;
+        else delete p.assignments[op.channelId];
+      }
+      break;
+    case "create":
+      p.sections.push({ id: op.id, name: op.name, order: p.sections.length });
+      sidebar.cardOrder = [...sidebar.cardOrder.slice(0, -2), `group:${op.id}`, ...sidebar.cardOrder.slice(-2)];
+      break;
+    case "remove":
+      p.sections = p.sections.filter((s: any) => s.id !== op.sectionId);
+      for (const [k, v] of Object.entries(p.assignments)) if (v === op.sectionId) delete p.assignments[k];
+      sidebar.cardOrder = sidebar.cardOrder.filter((k: string) => k !== `group:${op.sectionId}`);
+      break;
+    case "rename":
+      p.sections = p.sections.map((s: any) => (s.id === op.sectionId ? { ...s, ...(op.name ? { name: op.name } : {}), ...(op.icon !== undefined ? { icon: op.icon ?? undefined } : {}) } : s));
+      break;
+    case "order":
+      sidebar.cardOrder = op.keys;
+      break;
+    case "mute":
+      p.muted = op.muted ? [...p.muted, op.channelId] : p.muted.filter((x: string) => x !== op.channelId);
+      break;
+    case "sort":
+      p.sort = { ...p.sort, [op.group]: op.mode };
+      break;
+    case "filter":
+      p.filters = { ...p.filters, [op.group]: op.mode };
+      if (op.activeWindowSeconds) p.activeWindowSeconds = { ...p.activeWindowSeconds, [op.group]: op.activeWindowSeconds };
+      break;
+    case "adoptStars":
+      p.starred = [...new Set([...p.starred, ...op.channelIds])];
+  }
+  order();
+  sidebar = { ...sidebar, prefs: p };
+  return sidebar;
+}
+
+// ---------------------------------------------------------------- the server stub
+const status = {
+  keyMissing: STATE === "nokey",
+  communities: STATE === "nokey" ? [] : [{ id: "demo", label: "Demo", online: STATE !== "offline", loaded: true, error: null, me: hex(9), user: ME, userName: "Alex" }],
+};
+const answer = (body: unknown, code = 200) => new Response(JSON.stringify(body), { status: code, headers: { "Content-Type": "application/json" } });
+W.fetch = async (input: RequestInfo, init?: RequestInit) => {
+  const u = new URL(String(input), location.href);
+  const p = decodeURIComponent(u.pathname);
+  const method = init?.method ?? "GET";
+  const body = init?.body ? JSON.parse(String(init.body)) : undefined;
+  if (method !== "GET") posts.push({ path: p, body });
+  if (p === "/api/buzz/status") return answer(status);
+  if (p === "/api/buzz/channels") return answer(STATE === "empty" ? [] : [{ community: "demo", label: "Demo", channels: chans }]);
+  if (p === "/api/buzz/demo/people") return answer(people);
+  if (p === "/api/buzz/demo/sidebar") return method === "GET" ? answer(sidebar) : answer(apply(body));
+  let m = p.match(/^\/api\/buzz\/demo\/channel\/(.+)$/);
+  if (m) {
+    const channel = chans.find((c) => c.id === m![1]);
+    const messages = m[1] === CH ? history : m[1] === hex(101) ? [msg(hex(1), hex(101), NOW - 700, "Hast du kurz Zeit?"), msg(hex(1), hex(101), NOW - 600, "Es geht um den Export.")] : [msg(hex(4), m[1], NOW - 5000, `Neu in #${channel?.name}: ein Beispiel.`)];
+    return answer({ channel, messages, threads: [] });
+  }
+  m = p.match(/^\/api\/buzz\/demo\/thread\/(.+)$/);
+  if (m) {
+    const root = history.find((x) => x.id === m![1]);
+    return answer({ channel: chans[0], messages: root ? [root, ...(replies[root.id] ?? [])] : [] });
+  }
+  if (p === "/api/reminders") return answer([]);
+  if (p === "/api/sessions") return answer({ sessions: [] });
+  if (p.startsWith("/api/buzz/demo/read")) return answer({ ok: true });
+  return answer({});
+};
+// The live stream: silent, but present (lib/live.ts); window.__live(e) plays an event.
+class FakeES {
+  static CLOSED = 2;
+  readyState = 1;
+  onopen: (() => void) | null = null;
+  onmessage: ((m: { data: string }) => void) | null = null;
+  onerror: (() => void) | null = null;
+  constructor() {
+    W.__live = (e: unknown) => this.onmessage?.({ data: JSON.stringify(e) });
+    queueMicrotask(() => this.onopen?.());
+  }
+  close() {}
+}
+W.EventSource = FakeES;
+if (!Q.has("keep")) (localStorage.clear(), localStorage.setItem("jeff.buzz.sel", JSON.stringify({ c: "demo", ch: CH })));
+
+function Page() {
+  const dark = Q.get("dark") === "1";
+  const [view, setView] = useState<any>("buzz");
+  return (
+    <div className={"rd rd-root" + (dark ? " dark" : "")} style={{ height: "100vh" }}>
+      <Rail
+        ws={{ user: { name: "Alex" }, agent: { name: "Jeff" }, areas: [] }}
+        view={view}
+        go={setView}
+        areas={[
+          { id: "a", name: "Nordstern", color: "#3b82f6" },
+          { id: "b", name: "Werkstatt", color: "#16a34a" },
+          { id: "c", name: "Privat", color: "#8b5cf6" },
+        ] as any}
+        curArea={null}
+        running={new Set()}
+        waiting={new Set()}
+        need={3}
+        jeffMode={"idle" as any}
+        online
+        onLooks={() => {}}
+        onSettings={() => {}}
+        mailCount={2}
+        waCount={4}
+        collapsed
+      />
+      <main className="rd-stage">
+        <BuzzPage focus={null} agent="Jeff" session={(id) => <div style={{ padding: 24 }}>Session {id}</div>} />
+      </main>
+      <Tooltips />
+    </div>
+  );
+}
+if (Q.get("dark") === "1") document.documentElement.style.colorScheme = "dark";
+document.body.classList.add("rd-on");
+createRoot(document.getElementById("root")!).render(<Page />);

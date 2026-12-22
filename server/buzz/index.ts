@@ -17,6 +17,9 @@ import { onHello, publish } from "../core/live.ts";
 import { HttpError } from "../core/http.ts";
 import { Relay, now, type Filter } from "./relay.ts";
 import { BuzzStore, type Msg } from "./store.ts";
+import { BuzzSidebar, COORDINATES as SIDEBAR_COORDS, isSidebarCoordinate } from "./sidebar/sync.ts";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { dataPath } from "../core/config.ts";
 
 const MESSAGE_KINDS = [9];
 const DAY = 86_400;
@@ -101,6 +104,9 @@ export class BuzzCommunity {
   readonly userRelay: Relay | null;
   readonly user: string | null;
   loaded = false;
+  /** Alex's sidebar order, the same records Buzz Desktop reads and writes (sidebar/sync.ts). Null without his key. */
+  readonly sidebar: BuzzSidebar | null;
+  private sidebarTimer: ReturnType<typeof setTimeout> | null = null;
   private catchUpTimer: ReturnType<typeof setInterval> | null = null;
 
   constructor(info: Community, sk: Uint8Array, userSk: Uint8Array | null) {
@@ -114,6 +120,19 @@ export class BuzzCommunity {
     this.userRelay = userSk ? this.relay : null;
     this.jeffRelay = userSk ? new Relay(info.relay, sk) : this.relay;
     this.relay.onConnect = () => this.load();
+    this.sidebar = userSk
+      ? new BuzzSidebar(userSk, {
+          query: (f) => this.relay.query(f),
+          publish: (ev) => this.relay.publishSigned(ev),
+          // Raw heads before Jeff's first change, outside the repo (data/), so Alex's order can be restored.
+          backup: (evs) => {
+            const dir = dataPath("buzz-sidebar-backup");
+            mkdirSync(dir, { recursive: true, mode: 0o700 });
+            writeFileSync(`${dir}/${info.id}-${new Date().toISOString().replace(/[:.]/g, "-")}.json`, JSON.stringify(evs, null, 1), { mode: 0o600 });
+          },
+        }, info.relay)
+      : null;
+    if (this.sidebar) this.sidebar.onChange = () => publish({ t: "buzz.sidebar", community: this.info.id });
     this.relay.onStatus = () => publish({ t: "buzz.status", status: buzzStatus() });
   }
 
@@ -139,11 +158,12 @@ export class BuzzCommunity {
       this.store.mergeRead(readSlot.value.ctx[this.info.id] ?? {});
     }
     this.store.follows = new Set(followSlot.value[this.info.id] ?? []);
+    await this.sidebar?.load();
     this.loaded = true;
     for (const f of loadedFns) f(this);
     // Everything new from here on, in every channel we can see.
     this.followed = new Set(ids);
-    this.relay.follow([{ kinds: [...MESSAGE_KINDS, ...SIDE_KINDS], "#h": ids, since: now() - 5 }, { kinds: [39000, 39002], since: now() - 5 }, ...(this.user ? [{ kinds: [30078], authors: [this.user], "#t": ["read-state"], since: now() - 5 }] : [])], (ev) => this.live(ev));
+    this.relay.follow([{ kinds: [...MESSAGE_KINDS, ...SIDE_KINDS], "#h": ids, since: now() - 5 }, { kinds: [39000, 39002], since: now() - 5 }, ...(this.user ? [{ kinds: [30078], authors: [this.user], "#t": ["read-state"], since: now() - 5 }, { kinds: [30078], authors: [this.user], "#d": [...SIDEBAR_COORDS, ...(this.sidebar?.soloCoordinate ? [this.sidebar.soloCoordinate] : [])], since: now() - 5 }] : [])], (ev) => this.live(ev));
     // Belt and braces: re-ask for the last minutes every minute; known ids are skipped.
     this.catchUpTimer ??= setInterval(() => this.catchUp().catch(() => {}), 60_000);
     this.catchUpTimer.unref?.();
@@ -168,6 +188,13 @@ export class BuzzCommunity {
   private live(ev: Event) {
     const s = this.store;
     if (ev.kind === 30078) {
+      // Alex changed his sidebar order (in Buzz Desktop, on the phone or here): read it again, once per burst.
+      const d = ev.tags.find((t) => t[0] === "d")?.[1] ?? "";
+      if (this.sidebar && ev.pubkey === this.user && (isSidebarCoordinate(d) || d === this.sidebar.soloCoordinate)) {
+        if (this.sidebarTimer) clearTimeout(this.sidebarTimer);
+        this.sidebarTimer = setTimeout(() => void this.sidebar!.load(), 300);
+        return;
+      }
       if (this.mergeReadState(ev)) publish({ t: "buzz.read", community: this.info.id });
       return;
     }
