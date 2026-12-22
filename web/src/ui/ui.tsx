@@ -398,6 +398,18 @@ export function Logo({ k, grey, size = 20 }: { k: string; grey?: boolean; size?:
   return <span className={cx("rd-lg", grey && "gs", size === 18 && "s18")} data-tip={name} aria-label={name} role="img" dangerouslySetInnerHTML={{ __html: svg.replace(/bee-mask|gcclip/g, (m) => m + uid) }} />;
 }
 
+/** 1Password's own mark for the browser toolbars' 1Password button (DESIGN.md "Icons": real products keep their
+ *  logos). Flat at toolbar size: blue ring, white disc, the dark keyhole bar. Decorative; the button carries the label. */
+export function OnePasswordLogo({ size = 16 }: { size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+      <circle cx="12" cy="12" r="11" fill="#0572EC" />
+      <circle cx="12" cy="12" r="8" fill="#fff" />
+      <path d="M10.4 6.2h3.2v3.9l-.9.8.9.8v6.1h-3.2v-3.9l.9-.8-.9-.8z" fill="#1b2a3a" />
+    </svg>
+  );
+}
+
 /* ---------- Jeff ---------- */
 /** Jeff, still: a picture of the real 3D figure (jeffAvatar.ts, white hat) in its resting pose, light and dark,
  *  rendered by scripts/jeff-still.ts. For small places (Spotlight rows, 16px marks) and as the 3D figure's stand-in

@@ -141,8 +141,10 @@ side question join it while they exist), one section at a time. Rules:
   as a sheet from the session's head (branch button).
 - The terminal names the machine it runs on and sits as a dark inset (radius 10, 8px in) like the browser's page.
   Esc closes the area (in the terminal Esc stays the shell's).
-1Password is one quiet key icon in both browser toolbars (Browser page and pane), only while its extension runs; it
-opens 1Password's own popup as a small native window under the icon (ARCHITECTURE.md "Browser"), nothing of it is
+1Password is one button with 1Password's own logo (`OnePasswordLogo`, 16px, in its blue: the one coloured mark in
+the otherwise monochrome toolbar, as "Icons" keeps real products' logos; Alex, 22 Dec) in both browser toolbars
+(Browser page and pane), only while its extension runs; it opens 1Password's own popup as a small native window under
+the logo (ARCHITECTURE.md "Browser"), nothing of it is
 drawn in the page.
 The browser pane's device sizes (Desktop, Laptop, Tablet, Mobil) sit behind one icon in its toolbar with a native
 menu (a page menu would lie under the native view), ⌃1–⌃4; a device shows centred in a plain 1px frame under a
