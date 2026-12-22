@@ -32,17 +32,20 @@ final class PhoneLink: NSObject, WCSessionDelegate {
     let s = WCSession.default
     guard WCSession.isSupported(), s.activationState == .activated else { return .failed(Self.away) }
     guard s.isReachable else { return .failed(Self.away) }
-    let data = WatchWire.encode(r)
-    let writes = r.writes
-    return await withCheckedContinuation { (c: CheckedContinuation<WatchReply, Never>) in
+    return await Self.transmit(WatchWire.encode(r), writes: r.writes)
+  }
+
+  /// WatchConnectivity calls its handlers on its own queue: nothing here may be tied to the main actor.
+  nonisolated private static func transmit(_ data: Data, writes: Bool) async -> WatchReply {
+    await withCheckedContinuation { (c: CheckedContinuation<WatchReply, Never>) in
       let once = Once(c)
-      s.sendMessageData(data, replyHandler: { d in
+      WCSession.default.sendMessageData(data, replyHandler: { @Sendable d in
         once.resume(WatchWire.reply(d) ?? .failed("Das iPhone hat unverständlich geantwortet. Jeff auf dem iPhone aktualisieren."))
-      }, errorHandler: { e in
+      }, errorHandler: { @Sendable e in
         let code = (e as? WCError)?.code
         let before: Set<WCError.Code> = [.notReachable, .sessionNotActivated, .deviceNotPaired, .companionAppNotInstalled, .sessionMissingDelegate, .payloadTooLarge, .payloadUnsupportedTypes]
-        if let code, before.contains(code) { once.resume(.failed(Self.away)) }
-        else { once.resume(writes ? .unclear("Keine Antwort vom iPhone. Unklar, ob es angekommen ist.") : .failed(Self.away)) }
+        if let code, before.contains(code) { once.resume(.failed(away)) }
+        else { once.resume(writes ? .unclear("Keine Antwort vom iPhone. Unklar, ob es angekommen ist.") : .failed(away)) }
       })
     }
   }

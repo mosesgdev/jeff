@@ -81,12 +81,15 @@ enum WatchDemo {
     autoplay = nil
     return true
   }
+  @MainActor private static var pathed = false
   @MainActor static func autoPath(_ items: [WatchItem]) -> [Route]? {
+    guard !pathed, !items.isEmpty || autoplay == "ask" else { return nil }
+    defer { pathed = true }
     switch autoplay {
-    case "decide": items.first { $0.kind == .freigabe }.map { [.item($0)] }
-    case "reply": items.first { $0.kind == .frage }.map { [.item($0)] }
-    case "ask": [.ask]
-    default: nil
+    case "decide": return items.first { $0.kind == .freigabe }.map { [.item($0)] }
+    case "reply": return items.first { $0.kind == .frage }.map { [.item($0)] }
+    case "ask": return [.ask]
+    default: return nil
     }
   }
 
