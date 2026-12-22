@@ -751,6 +751,10 @@ switch to Buzz Desktop. Jeff's colours and tokens, never Buzz's lime.
 - **Channel header as in Buzz**: after the title a hairline and the NIP-29 topic, quiet, one line, cut with an
   ellipsis, the full text as tooltip. Before the pin: three faces (20px, overlapping) and the count in a pill; a click
   opens the member list (people first, Alex tagged „Du“, agents last, tagged „Agent“). Managing members stays in Buzz.
+- **Canvas as in Buzz**: a document icon in the channel header, only when the channel has a saved Canvas. It opens
+  in the side pane (the thread's place): title „Canvas in #name“, the Markdown at reading size (h1 20, h2 16, tables
+  with hairlines, quotes with a 2px bar), a quiet line „Zuletzt gespeichert von …“. Reading only; a thread takes the
+  pane back, Esc closes.
 - **Search as in Buzz**: ⌘⇧K (Buzz: ⌘K, which in Jeff opens the Eingang) puts the cursor in the sidebar's search field ("Suchen (⌘⇧K)"). Empty and focused, it
   shows Buzz's filter guide (operator in mono, meaning quiet, a click inserts it). Typing replaces the cards with
   Kanäle, Personen and Nachrichten. A message hit is two lines: face 24, name 13/600, where and when quiet, the

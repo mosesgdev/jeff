@@ -660,6 +660,16 @@ export class BuzzCommunity {
     return ids.map((x) => this.store.get(x)).filter((m): m is Msg => !!m && !m.deleted);
   }
 
+  /** The channel's saved Canvas, read only: the newest kind 40100 carrying the channel's h tag, as Buzz's
+   *  canvas-panel.tsx reads it. Null when there is none or it is empty. */
+  async canvas(channel: string): Promise<{ content: string; at: number; by: string } | null> {
+    if (!this.store.channels.has(channel)) throw new HttpError(404, "Kanal unbekannt");
+    const evs = await this.relay.query([{ kinds: [40100], "#h": [channel], limit: 1 }], 6000).catch(() => []);
+    const ev = evs.filter((e) => e.tags.some((t) => t[0] === "h" && t[1] === channel)).sort((a, b) => b.created_at - a.created_at)[0];
+    if (!ev?.content.trim()) return null;
+    return { content: ev.content, at: ev.created_at, by: this.store.people.get(ev.pubkey)?.name ?? ev.pubkey.slice(0, 8) };
+  }
+
   /** Forward a message into another conversation as Alex, the way Buzz does (forward.ts): note, quoted copy and
    *  the buzz:forward snapshot. Files on Buzz's own store would have to be uploaded again, which Buzz does
    *  and Jeff does not yet: such a message is refused with Buzz's words. */

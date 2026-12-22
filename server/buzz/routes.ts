@@ -263,6 +263,9 @@ export function buzzRoutes() {
     return { messages: (await c.pinnedIn(req.params.channel)).map((m) => c.view(m)) };
   });
 
+  // Canvas (Buzz canvas-panel.tsx), read only: editing stays in Buzz.
+  route("GET", "/api/buzz/:community/canvas/:channel", async (req) => ({ canvas: await community(req.params.community).canvas(req.params.channel) }));
+
   // Forward (Buzz forwarded-message.ts) as Alex, on his click in the forward dialog.
   route("POST", "/api/buzz/:community/forward", async (req) => {
     const b = await req.body();

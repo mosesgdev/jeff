@@ -73,6 +73,8 @@ export type BuzzHit = BuzzMsg & { chName: string; chDm: boolean };
 export const buzzSearch = (c: string, q: string, inCh?: string) => get<{ messages: BuzzHit[]; ambiguous: "from" | "in" | null }>(`/api/buzz/${encodeURIComponent(c)}/search?q=${encodeURIComponent(q)}${inCh ? `&in=${encodeURIComponent(inCh)}` : ""}`);
 export const buzzSave = (c: string, id: string, on: boolean) => post(`/api/buzz/${encodeURIComponent(c)}/save`, { id, on });
 export const buzzPin = (c: string, id: string, on: boolean) => post(`/api/buzz/${encodeURIComponent(c)}/pin`, { id, on });
+export type BuzzCanvas = { content: string; at: number; by: string };
+export const buzzCanvas = (c: string, ch: string) => get<{ canvas: BuzzCanvas | null }>(`/api/buzz/${encodeURIComponent(c)}/canvas/${encodeURIComponent(ch)}`);
 export const buzzPins = (c: string, ch: string) => get<{ messages: BuzzMsg[] }>(`/api/buzz/${encodeURIComponent(c)}/pins/${encodeURIComponent(ch)}`);
 export const buzzForward = (c: string, id: string, target: string, note: string) => post<BuzzMsg>(`/api/buzz/${encodeURIComponent(c)}/forward`, { id, target, note });
 export const onBuzzPins = (fn: (community: string, channel: string) => void) => onLive("buzz.pins", (e: LiveEvent) => fn(e.community, e.channel));

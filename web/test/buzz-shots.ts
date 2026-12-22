@@ -92,6 +92,7 @@ for (const dark of [false, true]) {
   await shot(`kanal-verlinken-${t}`, { w: 1440, dark, act: async (p) => (await p.getByRole("textbox", { name: /Nachricht an/ }).pressSequentially("Siehe #kun"), void (await p.getByRole("menu", { name: "Kanal verlinken" }).waitFor())) });
   await shot(`emoji-${t}`, { w: 1440, dark, act: async (p) => (await p.getByRole("textbox", { name: /Nachricht an/ }).pressSequentially("Super :ta"), void (await p.getByRole("menu", { name: "Emoji" }).waitFor())) });
   await shot(`kanal-chip-${t}`, { w: 1440, dark, state: "acts", act: async (p) => void (await p.locator(".bz-chref").first().scrollIntoViewIfNeeded()) });
+  for (const w of [1440, 1100]) await shot(`canvas-${t}-${w}`, { w, dark, act: async (p) => (await p.getByRole("button", { name: "Canvas ansehen" }).click(), void (await p.locator(".bz-cnv h1").waitFor())) });
   for (const w of [1440, 1100]) await shot(`kanalkopf-${t}-${w}`, { w, dark, act: async (p) => (await p.locator(".bz-mem").click(), void (await p.locator(".bz-mems").waitFor())) });
   await shot(`gemerkt-${t}`, { w: 1440, dark, state: "acts", act: async (p) => { const m = p.locator(".bz-msg").filter({ has: p.locator(".bz-savm.fill") }).first(); await m.scrollIntoViewIfNeeded(); await m.hover(); await p.waitForTimeout(200); } });
   await shot(`pins-${t}`, { w: 1440, dark, state: "acts", act: async (p) => p.getByRole("button", { name: "Angeheftete Nachrichten", exact: true }).click() });

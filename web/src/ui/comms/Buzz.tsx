@@ -22,6 +22,7 @@ import { LinkCards, copyWhole } from "./BuzzLinks.tsx";
 import { BuzzFace } from "./BuzzFace.tsx";
 import { BuzzSidebar } from "./BuzzSidebar.tsx";
 import { MemberFaces } from "./BuzzMembers.tsx";
+import { CanvasPane, useHasCanvas } from "./BuzzCanvas.tsx";
 import { AskJeff, putDraft, type AskTarget } from "./BuzzJeff.tsx";
 import { CommsToast, Quiet, ago, byDay, dayLabel, hhmm, useSend, type SendSpec, type Sending } from "./shared.tsx";
 import { deFormat } from "../../lib/dates.ts";
@@ -96,6 +97,8 @@ export function BuzzPage({ focus, agent, session }: { focus: BuzzFocus | null; a
   const [chans, setChans] = useState<Ch[] | null>(null);
   const [sel, setSelState] = useState<Sel | null>(() => readJson<Sel | null>(SEL_KEY, null));
   const [thread, setThread] = useState<string | null>(null);
+  // The channel's Canvas in the side pane (Buzz canvas-panel.tsx); a thread takes the pane back.
+  const [canvas, setCanvas] = useState(false);
   const [threadIn, setThreadInState] = useState<"sheet" | "side">(() => (readJson<string>(THREAD_KEY, "sheet") === "side" ? "side" : "sheet"));
   const setThreadIn = (v: "sheet" | "side") => (setThreadInState(v), localStorage.setItem(THREAD_KEY, JSON.stringify(v)));
   const [jump, setJump] = useState<string | null>(null);
@@ -136,11 +139,12 @@ export function BuzzPage({ focus, agent, session }: { focus: BuzzFocus | null; a
     setJump(focus.id ?? (inChannel ? null : focus.root!));
   }, [focus?.n]);
   useEffect(() => {
-    const k = (e: KeyboardEvent) => e.key === "Escape" && thread && !e.defaultPrevented && !(e.target as HTMLElement)?.closest("input, textarea, [role=menu], [role=dialog]") && (sess ? setSess(null) : setThread(null));
+    const k = (e: KeyboardEvent) => e.key === "Escape" && (thread || canvas) && !e.defaultPrevented && !(e.target as HTMLElement)?.closest("input, textarea, [role=menu], [role=dialog]") && (sess ? setSess(null) : thread ? setThread(null) : setCanvas(false));
     window.addEventListener("keydown", k);
     return () => window.removeEventListener("keydown", k);
-  }, [thread, sess]);
+  }, [thread, sess, canvas]);
   useEffect(() => setSess(null), [thread]);
+  useEffect(() => void (thread && setCanvas(false)), [thread]);
 
   if (!status || !chans)
     return (
@@ -181,8 +185,9 @@ export function BuzzPage({ focus, agent, session }: { focus: BuzzFocus | null; a
     setSel({ c: c.c, ch: c.id });
     setThread(null);
     setJump(null);
+    setCanvas(false);
   };
-  const side = !!open && ((thread && threadIn === "side") || !!sess);
+  const side = !!open && ((thread && threadIn === "side") || !!sess || canvas);
   // Going to one message (a forward's original, a pinned one): its channel, its thread when it is a reply.
   const go = (c: string, m: { id: string; ch: string; root?: string | null }) => {
     setSel({ c, ch: m.ch });
@@ -209,7 +214,7 @@ export function BuzzPage({ focus, agent, session }: { focus: BuzzFocus | null; a
         {!open ? (
           <Quiet>Hier gibt es noch keinen Kanal.</Quiet>
         ) : (
-          <ChannelView key={keyOf(open)} ch={open} comm={multi ? comm(open.c) : null} jump={thread ? null : jump} thread={thread} onThread={(root) => (setThread(root), setJump(null))} send={send} sending={sending} agent={agent} author={author(open.c)} setNote={setNote} />
+          <ChannelView key={keyOf(open)} ch={open} comm={multi ? comm(open.c) : null} jump={thread ? null : jump} thread={thread} onThread={(root) => (setThread(root), setJump(null))} canvas={canvas && !thread} onCanvas={() => (setCanvas(!(canvas && !thread)), setThread(null))} send={send} sending={sending} agent={agent} author={author(open.c)} setNote={setNote} />
         )}
         {threadIn === "sheet" && !sess && threadView && (
           <>
@@ -220,8 +225,8 @@ export function BuzzPage({ focus, agent, session }: { focus: BuzzFocus | null; a
         <CommsToast note={note} />
       </section>
       {side && (
-        <aside className={cx("bz-pane", sess && "sess")} aria-label={sess ? "Session" : "Thread"}>
-          {sess ? session(sess, () => setSess(null)) : threadView}
+        <aside className={cx("bz-pane", sess && "sess")} aria-label={sess ? "Session" : thread && threadIn === "side" ? "Thread" : "Canvas"}>
+          {sess ? session(sess, () => setSess(null)) : thread && threadIn === "side" ? threadView : canvas && open && <CanvasPane key={keyOf(open)} c={open.c} ch={open.id} title={"#" + open.name} onClose={() => setCanvas(false)} />}
         </aside>
       )}
       {fwd && <ForwardDialog c={fwd.c} m={fwd.m} chans={chans} people={peopleNow(fwd.c)} me={meOf.get(fwd.c) ?? null} onClose={() => setFwd(null)} setNote={setNote} />}
@@ -331,7 +336,8 @@ function useReadMark(c: string, o: { channel?: string; root?: string }, msgs: Bu
 
 type ViewProps = { ch: Ch; jump: string | null; send: (s: SendSpec) => void; sending: Sending[]; agent: string; author: string | null; setNote: (t: string) => void };
 
-function ChannelView({ ch, comm, jump, thread, onThread, send, sending, agent, author, setNote }: ViewProps & { comm: string | null; thread: string | null; onThread: (root: string) => void }) {
+function ChannelView({ ch, comm, jump, thread, onThread, canvas, onCanvas, send, sending, agent, author, setNote }: ViewProps & { comm: string | null; thread: string | null; onThread: (root: string) => void; canvas: boolean; onCanvas: () => void }) {
+  const hasCanvas = useHasCanvas(ch.c, ch.id, ch.dm);
   const { msgs, error, newFrom, older, loadOlder, pins } = useMsgs("channel", ch.c, ch.id, ch.id);
   const acts = useContext(ActsCtx);
   const [pinsOpen, setPinsOpen] = useState(false);
@@ -355,6 +361,7 @@ function ChannelView({ ch, comm, jump, thread, onThread, send, sending, agent, a
         )}
         <span className="rd-sp" />
         {!ch.dm && <MemberFaces members={ch.members ?? []} people={people} me={meOf.get(ch.c) ?? null} />}
+        {(hasCanvas || canvas) && <IconButton icon="doc" size={16} label="Canvas ansehen" on={canvas} onClick={onCanvas} />}
         {/* Buzz shows the pin button only when something is pinned or the list is open; no count. */}
         {(!!pins || pinsOpen) && (
           <span className="bz-pinsw">

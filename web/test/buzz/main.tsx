@@ -254,6 +254,9 @@ W.fetch = async (input: RequestInfo, init?: RequestInit) => {
     const hits = history.filter((x) => (!from || (people[x.pubkey]?.name ?? "").toLowerCase().startsWith(from)) && words.every((w) => x.text.toLowerCase().includes(w)) && (words.length || from));
     return answer({ ambiguous: null, messages: hits.slice().reverse().map((x) => ({ ...x, chName: "allgemein", chDm: false })) });
   }
+  // Canvas (read only): "allgemein" has one, every other channel none.
+  if (p.startsWith("/api/buzz/demo/canvas/"))
+    return answer({ canvas: p.endsWith("/ch-allgemein") ? { content: "# Jahresplan\n\nWas wir dieses Jahr vorhaben, in einer Zeile pro Thema.\n\n## Termine\n\n- **Klausur** am 14. Jänner\n- Messe im März, Stand 12\n\n## Zuständig\n\n| Thema | Wer |\n| --- | --- |\n| Kunden Nord | Jonas |\n| Zahlen | Mara |\n\n> Änderungen bitte direkt im Canvas.", at: Math.floor(Date.now() / 1000) - 86400 * 3, by: "Mara" } : null });
   if (p === "/api/buzz/demo/save") {
     if (body.on) saved.set(body.id, "saved");
     else saved.delete(body.id);

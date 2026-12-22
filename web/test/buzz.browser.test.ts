@@ -395,6 +395,26 @@ test("channel header as Buzz: the topic after the name, member faces with the co
   await p.close();
 });
 
+test("Canvas as Buzz: the header offers it only where one is saved, the pane shows it as Markdown; a thread takes the pane, Esc closes", async () => {
+  const p = await open("");
+  await p.waitForSelector(".bz-msg");
+  const btn = p.getByRole("button", { name: "Canvas ansehen" });
+  await btn.waitFor();
+  await btn.click();
+  const pane = p.locator(".bz-canvas");
+  assert.equal(await pane.locator(".bz-cnv h1").innerText(), "Jahresplan");
+  assert.equal(await pane.locator(".bz-cnv table tr").count(), 3);
+  assert.match(await pane.locator(".bz-cnv-by").innerText(), /Mara/);
+  assert.equal(await btn.getAttribute("aria-pressed"), "true");
+  await p.keyboard.press("Escape");
+  assert.equal(await pane.count(), 0);
+  await p.locator(".bz-side").getByText("kunden-nord", { exact: true }).click();
+  await p.waitForSelector(".bz-msg");
+  await new Promise((r) => setTimeout(r, 300));
+  assert.equal(await p.getByRole("button", { name: "Canvas ansehen" }).count(), 0, "no Canvas, no button");
+  await p.close();
+});
+
 test("a community without pins shows no pin item and no pin button", async () => {
   const p = await open("nopins");
   await p.waitForSelector(".bz-msg");

@@ -325,3 +325,18 @@ test("search as Buzz: operators, Jeff's messages at once, the relay's NIP-50 sea
   assert.deepEqual(await ids("ab"), [], "too short for a prefix search");
   assert.equal(x.relay.written.length, 0, "searching writes nothing");
 });
+
+test("Canvas as Buzz: the channel's newest kind 40100 is read, an empty one is none, nothing is written", async () => {
+  const x = await open({ nipCl: true, refuse: [] });
+  opened.push(x);
+  await until(() => x.c.loaded);
+  assert.equal(await x.c.canvas(CH), null, "no Canvas yet");
+  const at = Math.floor(Date.now() / 1000);
+  x.relay.add(finalizeEvent({ kind: 40100, tags: [["h", CH]], content: "# Plan\n\nAlt", created_at: at - 100 }, bobSk));
+  x.relay.add(finalizeEvent({ kind: 40100, tags: [["h", CH]], content: "# Plan\n\n- Neu", created_at: at - 10 }, bobSk));
+  x.relay.add(finalizeEvent({ kind: 40100, tags: [["h", CH2]], content: "   ", created_at: at }, bobSk));
+  assert.deepEqual(await x.c.canvas(CH), { content: "# Plan\n\n- Neu", at: at - 10, by: "Bob" });
+  assert.equal(await x.c.canvas(CH2), null, "an empty Canvas is none");
+  await assert.rejects(x.c.canvas("fremd"), /Kanal unbekannt/);
+  assert.equal(x.relay.written.length, 0, "reading writes nothing");
+});

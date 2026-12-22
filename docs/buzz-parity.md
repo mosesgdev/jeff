@@ -202,10 +202,10 @@ T = `…/styles/tokens.css`, MR = `src/features/messages/MessageRow.tsx`. Geprü
 | Kanal beitreten | Offene Kanäle finden und beitreten. | src/features/messages/ChannelJoinNotice.tsx, src/features/channels/usePublicChannelSearch.ts | Zeigt nur Kanäle, in denen Alex Mitglied ist. | 3 | offen |
 | Kanal verlassen | Über Kanalaktionen verlassen. | src/bundled/channels/ChannelLifecycleActions.tsx, ChannelLifecycleDialog.tsx | Nicht vorhanden. | 3 | offen |
 | Kanal archivieren | Archivierte Kanäle sind nur lesbar, Admins heben auf. | src/bundled/channels/ChannelLifecycleMenu.tsx, src/features/relay/channel-lifecycle.ts | Nicht vorhanden. | 3 | offen |
-| Canvas ansehen | „View canvas“ im Kopf, Start über Kanalaktionen. | src/bundled/channels/CanvasView.tsx, canvas-panel.tsx | Nicht vorhanden. | 3 | offen |
-| Canvas bearbeiten | Modus „Editing“ mit Formatwerkzeugen. | src/bundled/channels/CanvasEditor.tsx | Nicht vorhanden. | 3 | offen |
-| Canvas als Markdown-Quelle | „Markdown source“ im Editing-Modus. | src/bundled/channels/CanvasEditor.tsx | Nicht vorhanden. | 3 | offen |
-| Canvas-Versionen | Version wählen, Änderungen prüfen, „Restore“. | src/bundled/channels/CanvasHistory.tsx, CanvasRevisionMenu.tsx, CanvasRevisionDiff.tsx | Nicht vorhanden. | 3 | offen |
+| Canvas ansehen | „View canvas“ im Kopf, Start über Kanalaktionen. | src/bundled/channels/CanvasView.tsx, canvas-panel.tsx | Dokument-Symbol im Kopf nur, wenn ein Canvas gespeichert ist (neuestes Kind 40100 mit h-Tag); die Seitenspalte zeigt ihn als Markdown mit „Zuletzt gespeichert von …“. Ein Thread übernimmt die Spalte, Esc schließt. | 3 | fertig (nur lesen) |
+| Canvas bearbeiten | Modus „Editing“ mit Formatwerkzeugen. | src/bundled/channels/CanvasEditor.tsx | Nicht vorhanden; Jeff zeigt den Canvas nur. Schreiben ginge aufs Relay als Alex. | 3 | offen (später, nur auf Klick) |
+| Canvas als Markdown-Quelle | „Markdown source“ im Editing-Modus. | src/bundled/channels/CanvasEditor.tsx | Nicht vorhanden; Jeff zeigt den Canvas nur. Schreiben ginge aufs Relay als Alex. | 3 | offen (später, nur auf Klick) |
+| Canvas-Versionen | Version wählen, Änderungen prüfen, „Restore“. | src/bundled/channels/CanvasHistory.tsx, CanvasRevisionMenu.tsx, CanvasRevisionDiff.tsx | Nicht vorhanden; Jeff zeigt den Canvas nur. Schreiben ginge aufs Relay als Alex. | 3 | offen (später, nur auf Klick) |
 | Huddles | Sprach-/Videoanrufe im Kanal. | src/bundled/huddles | Nicht vorhanden. Grund: Huddles. | — | bewusst nicht |
 | Workflows | Automationen und Webhooks. | src/bundled/workflows | Nicht vorhanden. Grund: Workflows. | — | bewusst nicht |
 
