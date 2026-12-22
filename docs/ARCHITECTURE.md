@@ -257,14 +257,20 @@ workers hold the session as running, so the next answer is new even with the sam
 along when workers take an answered session up or let it go without a new answer (`holdFlip`). `stateAt` only grows.
 **After Alex writes** (Alex, 22 Dec: the read answer came back as a card) the record keeps `wrote` (when, the
 history's user-message count `users` and the answer then). A history read (`reconcileSessions`, a turn the page saw
-end) that does not hold his message yet is stale (`afterWrite`: Hermes' `lastTurn` counts user messages; without a
-count, the same answer's words) and changes nothing: the session stays running and the old answer read. A real answer
-(more user messages, even with the same words) is new. Still stale after 90 s (`JEFF_WROTE_WAIT_MS`): the message
+end) that does not hold his message yet is stale (`afterWrite`: Hermes' `lastTurn` counts user messages) and changes
+nothing: the session stays running and the old answer read. A real answer (more user messages, even with the same
+words) is new. The count must be the one at writing, not at the last reconcile (a report from a child or a process
+adds user messages between reads): it is read again right after every new answer (`confirmUsers`, kept with that
+answer's stateAt as `usersAt`), and when it is not sure at writing, the history is read at once (`pinWrote`: the seen
+answer last = that count, his own message last = one less). Still unknown, or the history got shorter (/compact): the
+seen answer's words decide and the count of that stale read is learned, so the same words with one more user message
+are new. Still stale after 90 s (`JEFF_WROTE_WAIT_MS`): the message
 never arrived, back to replied with the old answer read; a stopped turn (`stopSession`, the page's `stopped`) too.
 The page reports writing and answering in its own Hermes line itself (`/api/sessions/turn` with `wrote`, from
 `lib/hermes.ts` submit and answer, so composer, widgets and question cards alike), T3 answers (`/respond`, `/approve`,
 `/secret`) count as writing, and the page's chat read does not end a turn whose message Hermes has not stored yet
-(`sentNow`, 20 s). `POST /api/sessions/:id/unread` clears `readStateAt` and `seenAt`. The Eingang drops read answers before building cards
+(`lib/sentNow.ts`, 20 s, by the count of stored user messages, so a message stored with its attachments' text never
+shows twice): it stays at the end of the chat until Hermes has it. `POST /api/sessions/:id/unread` clears `readStateAt` and `seenAt`. The Eingang drops read answers before building cards
 (`isReadAnswer(inboxView(s))`); `readHold` keeps the state a session had when it was opened until the view closes, and
 blocks reading for the rest of a visit that marked it unread. Notices (`server/notify`) are unchanged: a "Fertig" notice
 goes when the session is seen, which reading always includes.
@@ -382,6 +388,15 @@ session (the orchestrator) starts a T3 run (the worker) with the plugin tool `je
   writes one through `addToOps` (the /ops writer lock, one commit, push). Sessions store `project` (and `meeting`, the
   meeting they came from) in `data/sessions.json`; a child inherits its parent's project, a move to another Bereich
   drops it. `GET /api/documents` lists the non-note files of a Bereich or project, `GET /api/vault/file` serves one.
+- Projektkontext (`server/projects/page.ts`): `parsePage` reads Ziel/Stand/Regeln from context.md, `factsIn` the
+  Bereich's memory files (front matter `project:` files a fact under a project), `brief` builds the start block
+  (4,500 characters at most). `GET /api/projects/page` and `GET /api/facts` feed the right column. The registry sends
+  the block once per session: `startSession` hands it to `harness.start` as `context`; afterwards the record's `ctxDue`
+  (owed, set by a project change or a slash first message) is taken by the wrapped `harness.send`, or by the page's
+  own Hermes line through `contextDue` in `server/hermes/bridge.ts` (which maps the gateway's runtime id back to the
+  stored one). `ctxSent` records what went; writes flush at once so a restart sends nothing twice. The block sits after
+  `[Jeff · App]` (`web/src/lib/appNote.ts`): Hermes' note stripping hides it, and T3 text is cut in the SSE pipe, the
+  preview, the namer, `turns` and the web transcript; activity search drops hits inside it.
 - `server/meetings` (ported from legacy-app, read-only on the vault): `parse.ts` reads a Recall note, `assign.ts` places
   it (Alex's correction, title, calendar invite, listed or learned people, Bereich name, config fallback), `index.ts`
   lists, summarizes with one `hermes chat --oneshot --source tool` run (cached in `data/meetings-cache/`), keeps ticked

@@ -3573,7 +3573,7 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
   overflow: visible;
 }
 
-/* ---------- Bereich-Dashboard (Bereich.tsx BereichDash, DESIGN.md "Bereich-Dashboard") ----------
+/* ---------- Bereichsansicht (Bereich.tsx BereichDash, DESIGN.md "Bereichsansicht") ----------
    The same marks as the session tree: .st-g status glyphs, .st-pi project icons, .st-run badges. */
 .rd .bd-wrap {
   display: flex;
@@ -3639,13 +3639,13 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
 .rd :is(.bd-row, .bd-kid):hover {
   background: var(--hover);
 }
-.rd :is(.bd-row, .bd-kid, .bd-tile):active {
+.rd :is(.bd-row, .bd-kid, .bd-ph):active {
   scale: var(--press-lg);
 }
-.rd :is(.bd-chip, .bd-more):active {
+.rd :is(.bd-more, .bd-link):active {
   scale: var(--press);
 }
-.rd :is(.bd-row, .bd-kid, .bd-tile, .bd-chip, .bd-more):focus-visible {
+.rd :is(.bd-row, .bd-kid, .bd-ph, .bd-more, .bd-link):focus-visible {
   outline: 2px solid var(--focus);
   outline-offset: -2px;
 }
@@ -3676,19 +3676,6 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
   font-variant-numeric: tabular-nums;
   color: var(--ink3);
 }
-/* the last step under a running session, two lines at most */
-.rd .bd-step {
-  margin: 0 8px 2px 31px;
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  line-clamp: 2;
-  overflow: hidden;
-  font-size: 12.5px;
-  line-height: 18px;
-  color: var(--ink3);
-  text-wrap: pretty;
-}
 .rd .bd-kid {
   min-height: 30px;
   padding-left: 37px;
@@ -3707,93 +3694,6 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
 .rd .bd-kid .bd-t {
   font-size: 12.5px;
 }
-/* Projects as tiles: the same coloured icon as in the side list */
-.rd .bd-tiles {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
-  gap: 10px;
-}
-.rd .bd-tile {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  min-width: 0;
-  padding: 12px 14px 13px;
-  border-radius: 12px;
-  text-align: left;
-  background: var(--stage);
-  box-shadow: inset 0 0 0 1px var(--line), 0 1px 2px rgb(0 0 0 / 0.04);
-  transition-property: box-shadow, scale;
-  transition-duration: var(--d1);
-  transition-timing-function: var(--ease);
-}
-.rd .bd-tile:hover {
-  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--p) 45%, var(--line)), 0 2px 6px rgb(0 0 0 / 0.06);
-}
-.rd .bd-tile-h {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  min-width: 0;
-}
-.rd .bd-tile-n {
-  min-width: 0;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-  font: 600 14px/18px var(--f-ui);
-  color: var(--ink);
-}
-.rd .bd-tile-m {
-  font-size: 12px;
-  font-variant-numeric: tabular-nums;
-  color: var(--ink3);
-}
-.rd .bd-next {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  min-width: 0;
-  font-size: 12.5px;
-  color: var(--ink2);
-}
-.rd .bd-next > span:last-child {
-  min-width: 0;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-/* empty projects: small, grey, at the end */
-.rd .bd-empties {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin-top: 2px;
-}
-.rd .bd-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: 28px;
-  padding: 0 10px 0 7px;
-  border-radius: var(--r-full);
-  font-size: 12px;
-  color: var(--ink3);
-  box-shadow: inset 0 0 0 1px var(--line);
-  transition-property: background-color, color, scale;
-  transition-duration: var(--d1);
-  transition-timing-function: var(--ease);
-}
-.rd .bd-chip .st-pi {
-  font-size: 8.5px;
-  border-radius: 4px;
-  filter: grayscale(1);
-  opacity: 0.6;
-}
-.rd .bd-chip:hover {
-  background: var(--hover);
-  color: var(--ink2);
-}
 .rd .bd-more {
   align-self: flex-start;
   height: 28px;
@@ -3806,10 +3706,6 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
 .rd .bd-more:hover {
   background: var(--hover);
   color: var(--ink2);
-}
-.rd .bd-noicon {
-  flex: none;
-  width: 16px;
 }
 .rd .bd-hrow {
   display: flex;
@@ -3827,9 +3723,155 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
 .rd .bd-add:focus-visible {
   opacity: 1;
 }
-.rd .bd-chip.closed {
-  border-style: dashed;
-  opacity: 0.75;
+
+/* ---------- Bereichsansicht: projects as rows (Alex, 22 Dec; DESIGN.md "Bereichsansicht") ----------
+   A project with open work: its app icon, name, one line of its Ziel, its state on the right; its running and new
+   sessions under it, their glyphs on the name's edge (22px icon + 10px gap = 32px, minus the row's own 8px). */
+.rd .bd-projs {
+  display: flex;
+  flex-direction: column;
+}
+.rd .bd-proj {
+  display: flex;
+  flex-direction: column;
+  padding: 6px 0;
+}
+.rd .bd-proj + .bd-proj {
+  border-top: 1px solid var(--line);
+}
+.rd .bd-ph {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 36px;
+  padding: 0 8px;
+  border-radius: 9px;
+  text-align: left;
+  color: var(--ink2);
+  transition-property: background-color, scale;
+  transition-duration: var(--d1);
+  transition-timing-function: var(--ease);
+}
+.rd .bd-ph:hover {
+  background: var(--hover);
+}
+.rd .bd-ph .st-pi {
+  margin-left: 0;
+}
+.rd .bd-pn {
+  flex: none;
+  max-width: 40%;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font: 600 14px/18px var(--f-ui);
+  color: var(--ink);
+}
+.rd .bd-pg {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 13px;
+  color: var(--ink2);
+}
+.rd .bd-ps {
+  flex: none;
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink2);
+}
+.rd .bd-ptag {
+  flex: none;
+  font-size: 11.5px;
+  color: var(--ink3);
+}
+.rd .bd-prows {
+  display: flex;
+  flex-direction: column;
+  padding-left: 24px;
+}
+.rd .bd-prows .bd-item,
+.rd .bd-list .bd-item {
+  padding: 0;
+}
+/* a session's last line beside its title (quiet, gives way first) */
+.rd .bd-t.fit {
+  flex: 0 1 auto;
+  max-width: 60%;
+}
+.rd .bd-note {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 12.5px;
+  color: var(--ink3);
+}
+/* projects without open work and closed ones: folded, one quiet row each when open */
+.rd .bd-more {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.rd .bd-quiet {
+  display: flex;
+  flex-direction: column;
+}
+.rd .bd-ph.quiet {
+  min-height: 32px;
+}
+.rd .bd-ph.quiet .bd-pn {
+  font-weight: 500;
+  font-size: 13.5px;
+  color: var(--ink2);
+}
+.rd .bd-ph.quiet .bd-pg {
+  color: var(--ink3);
+}
+.rd .bd-ph.closed .bd-pn {
+  color: var(--ink3);
+}
+.rd .st-pi.mute {
+  filter: grayscale(1);
+  opacity: 0.55;
+}
+.rd .bd-pi-c {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  color: var(--ink3);
+}
+.rd .bd-empty {
+  margin: 0;
+  padding: 6px 8px;
+  font-size: 13.5px;
+  color: var(--ink3);
+}
+.rd .bd-link {
+  padding: 0;
+  border-radius: 4px;
+  font: inherit;
+  color: var(--ink);
+  text-decoration: underline;
+  text-decoration-color: var(--ink4);
+  text-underline-offset: 3px;
+}
+.rd .bd-link:hover {
+  text-decoration-color: var(--ink2);
+}
+/* "+" stays visible while the Bereich has no project yet: it is the way to the first one */
+.rd .bd-add.on {
+  opacity: 1;
+}
+@media (max-width: 1180px) {
+  .rd .bd-pg {
+    font-size: 12.5px;
+  }
 }
 /* A narrow session column (the navbar at 1100px, a pane beside it): the Bereich's name and the title give way first,
    the actions keep their size; the row never runs past the column (UX-Rundgang, 19 Dec).
@@ -4692,4 +4734,42 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
     inset: 0;
     z-index: 29;
   }
+}
+
+/* ---------- Projektkontext (Side.tsx ProjectContextCard, DESIGN.md "Projektansicht") ----------
+   Ziel, Stand, Regeln as short labelled paragraphs on the context column's text edge (icon box 16 + gap 8 + pad 6). */
+.rd .rd-pctx-g {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding: 3px 6px 7px 30px;
+}
+.rd .rd-pctx-l {
+  font: 600 12.5px/18px var(--f-ui);
+  color: var(--ink);
+}
+.rd .rd-pctx-t {
+  margin: 0;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 6;
+  line-clamp: 6;
+  overflow: hidden;
+  white-space: pre-line;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--ink2);
+  text-wrap: pretty;
+}
+.rd .rd-pctx > .rd-sc-e {
+  padding-left: 30px;
+}
+/* a project with nothing in it yet: one quiet line, not a stack of empty sections */
+.rd .bd-calm {
+  margin: 0;
+  padding: 4px 8px;
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: var(--ink3);
+  text-wrap: pretty;
 }

@@ -5,6 +5,7 @@ import { useEffect, useMemo, useState } from "react";
 import { get, post } from "./api.ts";
 import { detail, type Chat, type ChatMsg, type Part } from "./hermes.ts";
 import { t3ErrorText } from "./t3answer.ts";
+import { stripAppNote } from "./appNote.ts";
 export { answerKey, answersFor, t3ErrorText } from "./t3answer.ts";
 
 export type T3Prompt = { id?: string; question: string; header?: string; options: { label: string; description?: string }[]; multi?: boolean };
@@ -33,7 +34,7 @@ export function toMsgs(items: T3Item[]): ChatMsg[] {
   for (const it of items) {
     if (it.kind === "user") {
       cur = null;
-      out.push({ role: "user", text: it.text });
+      out.push({ role: "user", text: stripAppNote(it.text) });
     } else if (it.kind === "notice") {
       cur = null;
       out.push({ role: "note", text: it.text, bad: it.level === "error" });
@@ -128,7 +129,7 @@ export function useT3Session(id: string | null): T3Session | null {
     };
     const question = (snap.items.filter((x) => x.kind === "question" && x.status === "pending").pop() as T3Question | undefined) ?? null;
     const secret = (snap.items.filter((x) => x.kind === "secret" && x.status === "pending").pop() as T3Secret | undefined) ?? null;
-    const queued = (snap.items.filter((x) => x.kind === "queued" && x.status === "queued") as T3Queued[]).sort((a, b) => a.position - b.position);
+    const queued = (snap.items.filter((x) => x.kind === "queued" && x.status === "queued") as T3Queued[]).sort((a, b) => a.position - b.position).map((q) => ({ ...q, text: stripAppNote(q.text) }));
     return { queued, chat, summary: snap.summary, items: snap.items, live: snap.live, approval, question, secret };
   }, [id, snap]);
 }

@@ -200,3 +200,70 @@ test("5: an unread answer stays unread when Alex did not write", async () => {
   assert.deepEqual(inbox("h"), { state: "replied", imEingang: true });
   assert.equal(get(s.id).stateAt, s.stateAt, "no new stateAt");
 });
+
+// The server's count is old: a report came in as a user message, Jeff answered, no history read since.
+for (const way of ["turnReported", "reconcile"])
+  test("E " + way + ": schnelle Antwort vor dem naechsten Abgleich", async () => {
+    const n = "e" + way;
+    const NEU = "Antwort auf die Rueckmeldung.";
+    const s = setup(n, () => ({ role: "assistant", text: NEU, users: 6 }));
+    Object.assign(get(s.id), { users: 5, readStateAt: get(s.id).stateAt });
+    _testReport("hermes", n, { state: "running" });
+    await tick();
+    _testReport("hermes", n, { state: "replied", preview: NEU, lastAnswer: NEU } as any);
+    await tick();
+    alexWrote(s.id, false);
+    await turnReported(get(s.id), true);
+    await tick();
+    if (way === "reconcile") await reconcileSessions();
+    else await turnReported(get(s.id), false);
+    assert.equal(inbox(n).imEingang, false);
+    assert.equal(get(s.id).state, "running");
+  });
+
+test("count unknown at writing and not readable then: a known answer stays out, a real same-text answer still comes", async () => {
+  let last: any = null; // the history cannot be read at the moment he writes
+  const s = setup("u1", () => last);
+  alexWrote(s.id, false);
+  await turnReported(get(s.id), true);
+  await tick();
+  last = { role: "assistant", text: OLD, users: 4 };
+  await reconcileSessions();
+  assert.deepEqual(inbox("u1"), { state: "running", imEingang: false }, "the known answer is stale");
+  // His message is stored now (the count moved past the stale read's): the same words again are a new answer.
+  last = { role: "assistant", text: OLD, users: 5 };
+  await turnReported(get(s.id), false);
+  assert.deepEqual(inbox("u1"), { state: "replied", imEingang: true });
+});
+
+test("the count is confirmed right after a new answer, so the next write knows it", async () => {
+  const NEU = "Noch eine Antwort.";
+  let last: any = { role: "assistant", text: NEU, users: 7 };
+  const s = setup("u2", () => last, { users: 3 });
+  process.env.JEFF_USERS_CONFIRM_MS = "5";
+  _testReport("hermes", "u2", { state: "running" });
+  await tick();
+  _testReport("hermes", "u2", { state: "replied", preview: NEU, lastAnswer: NEU } as any);
+  await new Promise((r) => setTimeout(r, 30));
+  delete process.env.JEFF_USERS_CONFIRM_MS;
+  assert.equal(get(s.id).users, 7);
+  assert.equal(get(s.id).usersAt, get(s.id).stateAt);
+  last = { role: "user", text: "x", users: 8 };
+  alexWrote(s.id, false);
+  assert.equal(get(s.id).wrote?.users, 7);
+});
+
+test("a compacted history (fewer user messages) is not taken for his message: by the words", async () => {
+  let last: any = { role: "assistant", text: OLD, users: 9 };
+  const s = setup("u3", () => last, { users: 9 });
+  Object.assign(get(s.id), { usersAt: get(s.id).stateAt });
+  alexWrote(s.id, false);
+  await turnReported(get(s.id), true);
+  await tick();
+  last = { role: "assistant", text: OLD, users: 2 }; // /compact rewrote it, his message not in yet
+  await reconcileSessions();
+  assert.deepEqual(inbox("u3"), { state: "running", imEingang: false });
+  last = { role: "assistant", text: "Nach dem Komprimieren geantwortet.", users: 3 };
+  await reconcileSessions();
+  assert.deepEqual(inbox("u3"), { state: "replied", imEingang: true });
+});

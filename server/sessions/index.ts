@@ -30,12 +30,12 @@ import { addNote, notesOf, withNotes } from "../hermes/commands.ts";
 import type { OriginInfo, OriginTurn } from "../../web/src/lib/voiceOrigin.ts";
 import { openerFor } from "../hermes/openers.ts";
 import { isSlash } from "../../web/src/lib/slash.ts";
-import { stripNote } from "../hermes/note.ts";
+import { onContextDue, stripNote } from "../hermes/note.ts";
 import { keepWidgets, setAnswerSource, UPLOADS } from "../hermes/media.ts";
 import { splitFileRefs } from "../../web/src/lib/fileref.ts";
 import { isPlaceholder, modelTitle, rankOf, titleSourceOf } from "./titles.ts";
 import { sideTitle } from "../../web/src/lib/btw.ts";
-import { projectOf } from "../projects/index.ts";
+import { projectBrief, projectOf } from "../projects/index.ts";
 
 /** Pictures and files sent with a message: at most 20, each with a name, a type and base64 data or an upload path. */
 function uploads(v: unknown): Upload[] {
@@ -158,6 +158,8 @@ function update(harness: string, native: string, patch: Partial<SessionRecord> &
   void lastAnswer; // never posted anywhere: sessions are private (see top of file)
   // A widget the answer names gets its lasting copy now, while Hermes' scratch file is fresh (hermes/media.ts).
   if (lastAnswer && s.harness === "hermes" && lastAnswer.includes("::preview")) void keepWidgets(id, lastAnswer);
+  // A new answer of a harness that keeps a history: its user-message count, read right after (afterWrite).
+  if (lastAnswer && rest.stateAt && harnesses.get(harness)?.lastTurn) confirmUsers(id);
   // A child (a T3 run an orchestrator started) reports a new answer, question or failure to its parent.
   if (file.value.sessions[id].parent && rest.stateAt) reportToParent(id);
   // Moved to another account after a rate limit (agent/fallback.ts): the parent hears that, once, in short.
@@ -408,30 +410,75 @@ export function reconcilePatch(s: SessionRecord, last: { role: "user" | "assista
 /** How long a history without Alex's new message counts as not stored yet (then the message never arrived). */
 const wroteWait = () => Number(process.env.JEFF_WROTE_WAIT_MS ?? 90_000);
 
+type Turn = { role: "user" | "assistant"; text: string; users?: number };
+const words = (t: string) => cleanLine(oneLine(stripNote(t).trim()));
+
 /** A history read checked against Alex's last message (`wrote`). "stale": read before his message was stored, it
  *  must not change the session (its last answer is the one he already read; Alex 22 Dec: it came back as a new
  *  card). "gone": still without it after wroteWait, so it never arrived. "ok": take it. Told apart by the number
- *  of his messages in the history; a harness that does not count falls back to the answer's words. */
-export function afterWrite(s: SessionRecord, last: { role: "user" | "assistant"; text: string; users?: number } | null, now = Date.now()): "ok" | "stale" | "gone" {
+ *  of user messages in the history: more than when he wrote = his message is in. When that count is unknown or
+ *  the history got shorter (/compact), by the words: the answer he saw again is stale, and its count is learned
+ *  (`learn`), so the same words after his message, with one more user message, are a new answer. */
+export function afterWrite(s: SessionRecord, last: Turn | null, now = Date.now()): { kind: "ok" | "stale" | "gone"; learn?: number } {
   const w = s.wrote;
-  if (!w || !last) return "ok";
+  if (!w || !last) return { kind: "ok" };
   let fresh: boolean;
-  if (last.users != null && w.users != null) fresh = last.users > w.users;
-  else fresh = last.role === "user" || !samePreview(cleanLine(oneLine(stripNote(last.text).trim())), w.preview);
-  if (fresh) return "ok";
-  return now - w.at >= wroteWait() ? "gone" : "stale";
+  let learn: number | undefined;
+  if (last.users != null && w.users != null && last.users >= w.users) fresh = last.users > w.users;
+  else {
+    fresh = last.role === "user" || !samePreview(words(last.text), w.preview);
+    if (!fresh && last.users != null) learn = last.users;
+  }
+  if (fresh) return { kind: "ok" };
+  return { kind: now - w.at >= wroteWait() ? "gone" : "stale", learn };
 }
 
 /** Applies a history read (reconcile, a turn the page saw end). */
-function fromHistory(cur: SessionRecord, last: { role: "user" | "assistant"; text: string; users?: number } | null, ended: boolean) {
-  const seen = last?.users != null && last.users !== cur.users ? { users: last.users } : {};
+function fromHistory(cur: SessionRecord, last: Turn | null, ended: boolean) {
   const a = afterWrite(cur, last);
-  if (a === "stale") return void (Object.keys(seen).length && update(cur.harness, cur.native, seen));
-  if (a === "gone") return void update(cur.harness, cur.native, { ...seen, wrote: null, ...(cur.state === "running" ? { state: "replied" as const, keepRead: true } : {}) });
+  if (a.kind === "stale") return void (a.learn != null && a.learn !== cur.wrote?.users && update(cur.harness, cur.native, { wrote: { ...cur.wrote!, users: a.learn } }));
+  if (a.kind === "gone") return void update(cur.harness, cur.native, { wrote: null, ...(cur.state === "running" ? { state: "replied" as const, keepRead: true } : {}) });
   const p = reconcilePatch(cur, last);
-  if (p) return void update(cur.harness, cur.native, { ...seen, ...p });
-  if (ended && cur.state === "running" && last?.role === "assistant") return void update(cur.harness, cur.native, { ...seen, state: "replied" });
-  if (Object.keys(seen).length) update(cur.harness, cur.native, seen);
+  if (p) update(cur.harness, cur.native, p);
+  else if (ended && cur.state === "running" && last?.role === "assistant") update(cur.harness, cur.native, { state: "replied" });
+  noteUsers(cur.id, last);
+}
+
+/** The history's user-message count, kept with the answer it was read with (`usersAt`) when its last turn is the
+ *  session's current answer, else only as a hint. */
+function noteUsers(id: string, last: Turn | null) {
+  const s = file.value.sessions[id];
+  if (!s || last?.users == null) return;
+  const mine = last.role === "assistant" && s.state !== "running" && samePreview(words(last.text), s.preview);
+  const p: Partial<SessionRecord> = mine ? { users: last.users, usersAt: s.stateAt } : { users: last.users };
+  if (changes(s, p)) update(s.harness, s.native, p);
+}
+
+/** Right after a new answer: read the count with it, so a message Alex writes next knows where it stands. */
+function confirmUsers(id: string) {
+  const at = file.value.sessions[id]?.stateAt;
+  const t = setTimeout(async () => {
+    const s = file.value.sessions[id];
+    const h = s && harnesses.get(s.harness);
+    if (!s || !h?.lastTurn || s.stateAt !== at) return;
+    const last = await h.lastTurn(s.native, s.profile).catch(() => null);
+    if (file.value.sessions[id]?.stateAt === at) noteUsers(id, last);
+  }, Number(process.env.JEFF_USERS_CONFIRM_MS ?? 1500));
+  t.unref?.();
+}
+
+/** Alex wrote and the count is not sure: read where the history stands now. His answer seen again = the count
+ *  before his message; his own message already last = one less. Anything else leaves it to afterWrite. */
+async function pinWrote(id: string) {
+  const s = file.value.sessions[id];
+  const h = s && harnesses.get(s.harness);
+  if (!s?.wrote || !h?.lastTurn) return;
+  const last = await h.lastTurn(s.native, s.profile).catch(() => null);
+  const cur = file.value.sessions[id];
+  const w = cur?.wrote;
+  if (!w || w.users != null || last?.users == null) return;
+  const n = last.role === "assistant" && samePreview(words(last.text), w.preview) ? last.users : last.role === "user" && w.text && words(last.text).startsWith(words(w.text).slice(0, 60)) ? last.users - 1 : null;
+  if (n != null) update(cur.harness, cur.native, { wrote: { ...w, users: n } });
 }
 
 /* ---------- Background workers ---------- */
@@ -523,9 +570,57 @@ export async function turnReported(s: SessionRecord, running: boolean) {
 /** Tests only: a harness report, as the harness would send it. */
 export const _testReport = fromHarness;
 
+/* ---------- Projektkontext ----------
+ * A session in a project gets the project's context block (server/projects/page.ts: Ziel, Stand, Regeln, the
+ * titles of its facts) exactly once, behind the app's hidden note: with its first message, and once more with the
+ * next message after it moved to another project. `ctxDue` names the project whose block is still owed, `ctxSent`
+ * the last one sent; both live on the record, so a restart sends nothing twice. Sessions from before this have
+ * neither and get nothing. A slash command never carries it (it waits for the next real message). */
+function takeContext(s: SessionRecord | undefined, text: string): string | null {
+  if (!s?.ctxDue || isSlash(text.trimStart())) return null;
+  const due = s.ctxDue;
+  const b = s.project === due ? projectBrief(s.area, due) : null;
+  file.update((v) => Object.assign(v.sessions[s.id], { ctxDue: null, ...(b ? { ctxSent: due } : {}) }));
+  file.flush();
+  return b?.text ?? null;
+}
+/** The send failed: the block is still owed. */
+function oweContext(id: string, due: string) {
+  if (!file.value.sessions[id]) return;
+  file.update((v) => Object.assign(v.sessions[id], { ctxDue: due }));
+}
+const WRAPPED = Symbol("ctx");
+/** Every harness's send hands over a due block (Hermes through the server, T3, reports and notes alike). */
+function register(h: Harness) {
+  if (!(h as any)[WRAPPED]) {
+    const send = h.send.bind(h);
+    h.send = async (native, text, area, files, context) => {
+      if (context !== undefined) return send(native, text, area, files, context);
+      const s = file.value.sessions[sessionKey(h.id, native)];
+      const due = s?.ctxDue ?? null;
+      let ctx: string | null = null;
+      try {
+        ctx = takeContext(s, text);
+      } catch (e) {
+        console.warn(`[sessions] context ${s?.id}: ${(e as Error).message}`);
+      }
+      try {
+        return await send(native, text, area, files, ctx);
+      } catch (e) {
+        if (ctx && due && s) oweContext(s.id, due);
+        throw e;
+      }
+    };
+    (h as any)[WRAPPED] = true;
+  }
+  harnesses.set(h.id, h);
+}
+// The page's own line to Hermes (server/hermes/bridge.ts) submits without the server: it asks here.
+onContextDue((native, text) => takeContext(file.value.sessions[sessionKey("hermes", native)], text));
+
 /** Tests only: put a session and its harness in place without starting anything. */
 export function _testSeed(h: Harness, s: SessionRecord) {
-  harnesses.set(h.id, h);
+  register(h);
   file.update((v) => (v.sessions[s.id] = s));
 }
 
@@ -586,7 +681,7 @@ export function startSessions() {
   hermes.bind((n, p) => fromHarness("hermes", n, p), active);
   hermes.messages = (n, profile) => (!process.env[config().hermes.apiKeyEnv] ? gatewayMessages(n, profile) : storedMessages(n));
   hermes.raw = async (n, profile) => (!process.env[config().hermes.apiKeyEnv] ? ((await gatewayClient(profile || undefined).rpc<any>("session.resume", { session_id: n })).messages ?? []) : storedRaw(n));
-  harnesses.set("hermes", hermes);
+  register(hermes);
   setTimeout(() => void reconcileSessions(), 5_000).unref?.();
   // Sessions adopted before they were named on adoption still say "Hermes-Session": name them once.
   setTimeout(() => {
@@ -616,7 +711,7 @@ export function startSessions() {
       publish({ t: "session.changed", session: file.value.sessions[id] });
       return true;
     });
-    harnesses.set(t3.id, t3);
+    register(t3);
   }
 }
 
@@ -626,7 +721,7 @@ export const sessionList = () => Object.values(file.value.sessions).sort((a, b) 
 export function moveSession(id: string, area: string | null) {
   const { s } = byId(id);
   if (area && !config().areas.some((a) => a.id === area)) throw new HttpError(400, "Diesen Bereich gibt es nicht.");
-  update(s.harness, s.native, area === s.area ? { area } : { area, project: null });
+  update(s.harness, s.native, area === s.area ? { area } : { area, project: null, ctxDue: null });
   return file.value.sessions[s.id];
 }
 
@@ -634,7 +729,8 @@ export function moveSession(id: string, area: string | null) {
 export function setSessionProject(id: string, project: string | null) {
   const { s } = byId(id);
   if (project && !projectOf(s.area, project)) throw new HttpError(400, "Dieses Projekt gibt es in dem Bereich nicht.");
-  update(s.harness, s.native, { project });
+  // Into another project: its context goes once with the next message. Out of every project: nothing is owed.
+  update(s.harness, s.native, project && project !== s.project ? { project, ctxDue: project } : project ? { project } : { project, ctxDue: null });
   return file.value.sessions[s.id];
 }
 
@@ -710,12 +806,21 @@ export async function startSession(req: StartRequest & { harness?: string; scrat
   if (req.parent && req.project === undefined) req = { ...req, project: file.value.sessions[req.parent].project ?? null };
   if (req.project && !projectOf(req.area, req.project)) throw new HttpError(400, "Dieses Projekt gibt es in dem Bereich nicht.");
   const { harness, folder, worktree } = placeOf(req);
-  const { native, profile, slash } = await harness.start({ ...req, folder, worktree }, (n, p) => fromHarness(harness.id, n, p));
+  // The project's context, once, with the first message (a slash command first: with the next real one).
+  let brief: string | null = null;
+  try {
+    brief = req.project ? (projectBrief(req.area, req.project)?.text ?? null) : null;
+  } catch {
+    brief = null; // the vault never stops a start
+  }
+  const first = !!brief && !isSlash(req.prompt.trimStart());
+  const { native, profile, slash } = await harness.start({ ...req, folder, worktree, context: first ? brief : null }, (n, p) => fromHarness(harness.id, n, p));
   const id = sessionKey(harness.id, native);
   const now = Date.now();
   // A pure command as the first message (/usage) started no turn: the session waits for Alex, its answer is a note.
   const idle = !!slash && slash.kind !== "send";
-  file.update((v) => (v.sessions[id] = { id, harness: harness.id, native, area: req.area, title: req.title, titleSource: req.titleSource, state: idle ? "replied" : "running", ...(idle && slash.kind === "note" ? { preview: oneLine(slash.text, 160) } : {}), stateAt: now, item: req.item ?? null, buzz: null, profile, parent: req.parent ?? null, project: req.project ?? null, meeting: req.meeting ?? null, ...(req.voiceFrom ? { voiceFrom: req.voiceFrom } : {}), createdAt: now, updatedAt: now }));
+  file.update((v) => (v.sessions[id] = { id, harness: harness.id, native, area: req.area, title: req.title, titleSource: req.titleSource, state: idle ? "replied" : "running", ...(idle && slash.kind === "note" ? { preview: oneLine(slash.text, 160) } : {}), stateAt: now, item: req.item ?? null, buzz: null, profile, parent: req.parent ?? null, project: req.project ?? null, meeting: req.meeting ?? null, ...(req.voiceFrom ? { voiceFrom: req.voiceFrom } : {}), ...(brief ? (first ? { ctxSent: req.project } : { ctxDue: req.project }) : {}), createdAt: now, updatedAt: now }));
+  if (first) file.flush();
   publish({ t: "session.changed", session: file.value.sessions[id] });
   // A placeholder title (the prompt's first words): Hermes names its own sessions (server/sessions/hermes.ts);
   // any other harness gets a short one from Hermes' title model, once.
@@ -862,16 +967,18 @@ export function markUnread(id: string) {
 /** Alex wrote to the session (a message or an answer): what was there counts as read at once. `turn`: it starts a
  *  turn, so the session runs from now, with a new stateAt even while workers already hold it as running, so the
  *  next answer is new even when its words are the same. */
-export function alexWrote(id: string, turn: boolean) {
+export function alexWrote(id: string, turn: boolean, text?: string) {
   const s = file.value.sessions[id];
   if (!s) return;
   const at = s.stateAt ?? s.updatedAt;
   // Until a history read holds his message, the reads before it are stale (afterWrite). Kept from the first write
   // while the wait lasts, so a second message does not move the mark past the first one's.
-  const wrote = s.wrote ?? { at: Date.now(), users: s.users, preview: s.preview };
+  const sure = s.users != null && s.usersAt != null && s.usersAt === (s.stateAt ?? s.updatedAt);
+  const wrote = s.wrote ?? { at: Date.now(), users: sure ? s.users : undefined, preview: s.preview, ...(text ? { text } : {}) };
   // Once he wrote, what he saw counts as read; a write while a turn already runs keeps the earlier mark.
   const read = s.state === "running" && s.wrote ? {} : { readStateAt: at };
   update(s.harness, s.native, turn ? { ...read, wrote, state: "running", stateAt: Math.max(Date.now(), at + 1) } : { ...read, wrote });
+  if (wrote.users == null) void pinWrote(id);
 }
 
 /** A turn Alex stopped: no answer comes. Back to replied, the answer he read before writing stays read. */
@@ -967,7 +1074,7 @@ export function sessionRoutes() {
       return { ok: true, slash: r.kind === "send" ? { kind: "send", display: r.display } : r };
     }
     await h.send(s.native, text, s.area, files);
-    alexWrote(s.id, true);
+    alexWrote(s.id, true, text);
     if (b.voice === true) markVoice(s.id);
     return { ok: true };
   });
@@ -997,7 +1104,7 @@ export function sessionRoutes() {
     if (!s) return { ok: false };
     // Alex wrote or answered in the page's own Hermes line (composer, a widget, a question card): what was there
     // counts as read at once, and history reads without his message are stale (afterWrite).
-    if (b.wrote === true) alexWrote(s.id, false);
+    if (b.wrote === true) alexWrote(s.id, false, typeof b.text === "string" ? b.text : undefined);
     // He stopped the turn there: no answer comes.
     if (b.stopped === true) return (stopped(s.id), { ok: true });
     await turnReported(s, !!b.running);

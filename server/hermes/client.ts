@@ -3,7 +3,7 @@
 // connection per profile, reconnecting with backoff; listeners hear every event.
 import { WebSocket } from "ws";
 import { DEFAULT_PROFILE, gatewayTarget } from "./runtime.ts";
-import { withNote } from "./note.ts";
+import { withNote, type NoteExtra } from "./note.ts";
 
 export type GwEvent = { type: string; session_id?: string; payload?: any };
 type Pending = { ok: (v: any) => void; bad: (e: Error) => void; timer: ReturnType<typeof setTimeout> };
@@ -86,9 +86,9 @@ export class GatewayClient {
     });
   }
 
-  /** prompt.submit with Jeff's display note for the Bereich. */
-  submit(runtimeId: string, text: string, area?: string) {
-    const frame = withNote(JSON.stringify({ jsonrpc: "2.0", id: 0, method: "prompt.submit", params: { session_id: runtimeId, submission_id: crypto.randomUUID(), text } }), area);
+  /** prompt.submit with Jeff's display note for the Bereich (and, once, the project's context after it). */
+  submit(runtimeId: string, text: string, area?: string, extra?: NoteExtra) {
+    const frame = withNote(JSON.stringify({ jsonrpc: "2.0", id: 0, method: "prompt.submit", params: { session_id: runtimeId, submission_id: crypto.randomUUID(), text } }), area, extra);
     return this.rpc("prompt.submit", JSON.parse(frame).params);
   }
 

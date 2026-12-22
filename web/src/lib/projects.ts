@@ -6,7 +6,7 @@ import { onLive } from "./live.ts";
 
 /** `closed`: when Alex closed it (Abschließen), else null. A closed project keeps its folder, sessions and meetings;
  *  it only leaves the Bereich's list (folded under "Abgeschlossen") and the project pickers. */
-export type Project = { id: string; area: string; name: string; path: string; aliases: string[]; people: string[]; updated: number; closed: number | null };
+export type Project = { id: string; area: string; name: string; path: string; aliases: string[]; people: string[]; updated: number; closed: number | null; /** first line of its context.md's "## Ziel" */ goal?: string | null };
 export type Doc = { path: string; name: string; updated: number; size: number; project: string | null };
 
 type List = { projects: Project[]; vault: string | null; vaultWant: string };
@@ -70,3 +70,44 @@ export function useDocuments(area: string, project: string | null) {
 }
 
 export const fileUrl = (path: string) => `/api/vault/file?path=${encodeURIComponent(path)}`;
+
+/** A fact Jeff remembered in the Bereich's memory folder; `project` from its front matter (null = the Bereich's own). */
+export type Fact = { title: string; hook: string | null; path: string; project: string | null; date: number | null };
+
+/** The Bereich's facts (null while loading). Reloads when the vault changes (projects.changed). */
+export function useFacts(area: string) {
+  const [facts, setFacts] = useState<Fact[] | null>(null);
+  useEffect(() => {
+    if (!area) return setFacts([]);
+    let live = true;
+    const load = () =>
+      get<{ facts: Fact[] }>(`/api/facts?area=${encodeURIComponent(area)}`)
+        .then((d) => live && setFacts(d.facts))
+        .catch(() => live && setFacts([]));
+    load();
+    const off = onLive("projects.changed", load);
+    return () => ((live = false), off?.());
+  }, [area]);
+  return facts;
+}
+
+/** A project's page as the right column shows it: Ziel, Stand, Regeln (or the page's beginning), the path of its
+ *  context.md and the facts filed for it. `empty`: still the template. */
+export type ProjectPage = { path: string; goal: string | null; state: string | null; rules: string | null; intro: string | null; empty: boolean; facts: Fact[] };
+
+export function useProjectPage(area: string, id: string | null) {
+  const [page, setPage] = useState<ProjectPage | null | false>(null);
+  useEffect(() => {
+    if (!area || !id) return setPage(null);
+    let live = true;
+    setPage(null);
+    const load = () =>
+      get<ProjectPage>(`/api/projects/page?area=${encodeURIComponent(area)}&id=${encodeURIComponent(id)}`)
+        .then((d) => live && setPage(d))
+        .catch(() => live && setPage(false));
+    load();
+    const off = onLive("projects.changed", load);
+    return () => ((live = false), off?.());
+  }, [area, id]);
+  return page;
+}
