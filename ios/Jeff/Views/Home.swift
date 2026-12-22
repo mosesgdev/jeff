@@ -259,7 +259,8 @@ struct HomeRowView: View {
       StatusLabel(session: session, kind: kind, compact: true).frame(width: 16)
       Text(shortTime(Date(timeIntervalSince1970: HomeStatus.activeOf(session) / 1000)))
         .font(T.time).foregroundStyle(T.ink2)
-        .lineLimit(1).fixedSize().frame(width: 52, alignment: .trailing)
+        // At least the column's width, more when the word needs it ("Gestern" at large type ran into the mark).
+        .lineLimit(1).fixedSize().frame(minWidth: 52, alignment: .trailing)
     }
     .padding(.leading, kid ? 30 : 14).padding(.trailing, 14)
     .frame(minHeight: kid ? 38 : 48)
@@ -544,16 +545,13 @@ struct Transcript<Empty: View>: View {
         .padding(.horizontal, 12).padding(.vertical, 8)
       }
       .scrollDismissesKeyboard(.interactively)
-      // Opens at the end and stays there while the lazy rows above take their real height (a scrollTo alone landed
-      // on the estimate, a screen short of the end), as Buzz's chat does.
-      .defaultScrollAnchor(.bottom)
       .animation(.easeOut(duration: 0.25), value: working)
       // Always with an anchor (centre, bottom): without one the scroll to the end left the transcript 12 pt to the
       // side (the bubbles off their edge, the chat movable sideways); T3 and Buzz chats do the same.
       .onChange(of: lines.count) { withAnimation { proxy.scrollTo("end", anchor: .bottom) } }
       .onChange(of: working, initial: true) { if !working { doneLines = lines.count } }
       .onChange(of: working) { withAnimation { proxy.scrollTo("end", anchor: .bottom) } }
-      .onAppear { proxy.scrollTo("end", anchor: .bottom) }
+      .onAppear { proxy.scrollToEnd() }
     }
   }
 }

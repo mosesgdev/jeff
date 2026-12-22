@@ -68,11 +68,8 @@ struct T3SessionView: View {
         .padding(.horizontal, 12).padding(.vertical, 8)
       }
       .scrollDismissesKeyboard(.interactively)
-      // Opens at the end and stays there while the lazy rows above take their real height (a scrollTo alone landed
-      // on the estimate, a screen short of the end), as Buzz's chat does.
-      .defaultScrollAnchor(.bottom)
       .onChange(of: feed.items.count) { withAnimation { proxy.scrollTo("end", anchor: .bottom) } }
-      .onChange(of: feed.loaded) { proxy.scrollTo("end", anchor: .bottom) }
+      .onChange(of: feed.loaded) { proxy.scrollToEnd() }
     }
     .safeAreaInset(edge: .bottom) {
       Composer(text: $text, placeholder: feed.question != nil ? "Eigene Antwort" : btw != nil ? "Nebenfrage weiterführen" : "Nachricht an T3", busy: busy, focus: $typing, commands: host != nil ? SlashCommand.session : nil) {

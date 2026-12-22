@@ -87,6 +87,22 @@ extension EnvironmentValues {
 }
 
 /// The transcript's end (after the newest answer): tells the session's ReadWatch whether it is in view.
+extension ScrollViewProxy {
+  /// A chat's first scroll to its end: once now and once more when the lazy rows above have their real height (the
+  /// first scroll lands on their estimate, up to a screen short of the end). `defaultScrollAnchor(.bottom)` instead
+  /// left the T3 chat blank at times.
+  @MainActor func scrollToEnd() {
+    scrollTo("end", anchor: .bottom)
+    let proxy = self
+    Task { @MainActor in
+      for ms in [150, 450] {
+        try? await Task.sleep(for: .milliseconds(ms))
+        proxy.scrollTo("end", anchor: .bottom)
+      }
+    }
+  }
+}
+
 struct ReadEnd: View {
   @Environment(\.readWatch) private var watch
   var body: some View {

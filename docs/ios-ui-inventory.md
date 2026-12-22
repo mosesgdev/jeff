@@ -66,7 +66,8 @@ Gemessen im laufenden Layout (Accessibility-Rahmen über agent-device), Screensh
 | C8 | Session-Zeilen | `Spacer(minLength: 8)` neben dem Text: halbierte den Rest, später 36 pt frei vor dem Status (14 pt Abstand doppelt) | Text mit `frame(maxWidth: .infinity)` und Vorrang; bei Accessibility-Größen zweizeilig; Baumlinie per Anker auf die Icon-Mitte (`treeLine`/`treeAnchor`) | behoben |
 
 | C9 | Eingang-Karte, große Schrift | Uhrzeit der Kontextzeile brach um ("15:4" / "7") | Uhrzeit einzeilig, feste Breite; die Kontextzeile kürzt zuerst | behoben |
-| C10 | Jeff- und T3-Chat beim Öffnen | Beim Abnahme-Lauf gesehen: `scrollTo("end")` landete auf der geschätzten Höhe der Lazy-Zeilen und blieb eine Bildschirmhöhe vor dem Ende stehen | `defaultScrollAnchor(.bottom)` wie im Buzz-Chat | behoben |
+| C10 | Jeff- und T3-Chat beim Öffnen | Beim Abnahme-Lauf gesehen: `scrollTo("end")` landete auf der geschätzten Höhe der Lazy-Zeilen und blieb eine Bildschirmhöhe vor dem Ende stehen | Erst `scrollTo`, nach 150 und 450 ms noch einmal (`scrollToEnd`); `defaultScrollAnchor(.bottom)` liess den T3-Chat bei großer Schrift zeitweise leer | behoben |
+| C11 | Home-Zeile, große Schrift | Zeitspalte fest 52 pt: "Gestern" lief ins Statuszeichen | Mindestbreite statt fester Breite | behoben |
 
 Tests: `ios/JeffTests/HomeStatusTests.swift` (laufende und wartende Unter-Session, Branch/Archiv zählen nicht, Zählung
 "6 laufen"/"1 läuft").
