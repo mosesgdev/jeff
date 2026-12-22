@@ -489,11 +489,23 @@ struct Transcript<Empty: View>: View {
   /// Under each of Jeff's answers (a side question's Übernehmen / Verwerfen): the index of its last line and its text.
   var after: ((Int, String) -> AnyView)? = nil
   @ViewBuilder var empty: () -> Empty
+  @Environment(Store.self) private var store
+  @State private var doneLines = 0
+
+  /// A widget's button (after Alex's tap): its text as a turn in exactly this session (Design/Widget.swift).
+  private var widgetSend: ((String) -> Void)? {
+    if GenUIMock.on { return { t in print("[JeffMockGenUI] widget would send:", t) } }
+    guard let id = sessionId, let s = store.sessions.first(where: { $0.id == id }) else { return nil }
+    let store = store
+    return { t in Task { try? await store.send(s, t) } }
+  }
+  /// Widgets read their file again when a turn has ended, not on every delta.
+  private var epoch: Int { working ? doneLines : lines.count }
 
   /// Alex's lines one by one; Jeff's consecutive lines as one card.
   private var turns: [(id: String, me: ChatLine?, jeff: [ChatLine])] {
     var out: [(id: String, me: ChatLine?, jeff: [ChatLine])] = []
-    for l in lines + (runnable ? ShellMock.lines : []) {
+    for l in lines + (runnable ? ShellMock.lines : []) + GenUIMock.lines {
       if l.role == .me { out.append((l.id, l, [])) }
       // A command's answer stands on its own line; Jeff's prose never joins it.
       else if l.role != .note, let last = out.last, last.me == nil, last.jeff.first?.role != .note { out[out.count - 1].jeff.append(l) }
@@ -517,6 +529,8 @@ struct Transcript<Empty: View>: View {
               .environment(\.softTail, working)
               .environment(\.mediaSession, sessionId)
               .environment(\.termSession, runnable ? sessionId : nil)
+              .environment(\.widgetSend, widgetSend)
+              .environment(\.chatEpoch, epoch)
               if let after, let last = t.jeff.last, let i = lines.firstIndex(where: { $0.id == last.id }) {
                 after(i, t.jeff.map(\.text).joined(separator: "\n\n"))
               }
@@ -534,6 +548,7 @@ struct Transcript<Empty: View>: View {
       .scrollDismissesKeyboard(.interactively)
       .animation(.easeOut(duration: 0.25), value: working)
       .onChange(of: lines.count) { withAnimation { proxy.scrollTo("end") } }
+      .onChange(of: working, initial: true) { if !working { doneLines = lines.count } }
       .onChange(of: working) { withAnimation { proxy.scrollTo("end") } }
       .onAppear { proxy.scrollTo("end") }
     }
@@ -644,6 +659,9 @@ struct AgentCard<Content: View>: View {
       }
       Spacer(minLength: 12)
     }
+    // The whole column: a lazy stack sizes to its widest row and centres it, so a card must not move sideways
+    // when a widget in it grows.
+    .frame(maxWidth: .infinity, alignment: .leading)
   }
 }
 

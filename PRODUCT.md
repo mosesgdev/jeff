@@ -331,6 +331,16 @@ selected text, pick a colour, paste from the clipboard history. Design rules: DE
   what needs him, runs, is new or was opened and not closed, at most five rows, then "N weitere in …" (the Bereich page). Its context
   column keeps Eingang, Termine and Crons in sight; Offen in /ops, Notizen, Jeff merkt sich, Zuletzt getan
   and Skills fold into "Mehr".
+- **Generative UI is shown, not trusted** (22 Dec). An answer may carry `::artifact{url title}` (a card that opens
+  the Claude artifact) and `::preview{file="/abs.html"}` (an HTML widget in the chat). A widget runs sandboxed: on
+  the web an iframe with `sandbox="allow-scripts"` only (never `allow-same-origin`, no network: CSP `connect-src
+  'none'`), on the iPhone a non-persistent WKWebView without navigation; it never reaches Jeff's origin, API or
+  cookies. `/api/media` serves the file only when an answer of this session names exactly that path (not in a code
+  block, not blocked, after realpath), and HTML only as a download; the widget gets it as text. A widget may send a
+  short text (`data-hermes-send`, `window.hermes.send`, at most 500 characters, no slash command) as a turn into
+  exactly this session, only right after a real click or tap of Alex in it, never on load; one send per click. A
+  rewritten file shows its new state after the next turn. Hermes learns both directives from the app note
+  (`server/hermes/note.ts`).
 - **Nothing leaves Jeff by itself.** No session content, summary or answer is published to a shared
   place (Buzz channel or thread, mail, WhatsApp) without Alex sending that one message himself. A
   session's link to a Buzz thread means "started from here", never "answers here".

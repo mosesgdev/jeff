@@ -15,6 +15,8 @@ export function displayNote(area?: string): string {
     `::view{name="buzz" channel="<Kanal>" thread="<64-stellige Root-ID, optional>" from="<Absender>" text="<eine Zeile>"}`,
     `::view{name="mail" from="<Absender>" text="<Betreff>"}`,
     `::browser{url="https://…" title="<Seitentitel>"}`,
+    `Hast du ein Claude-Artefakt veröffentlicht, setz es als Karte: ::artifact{url="https://claude.ai/artifact/…" title="<Titel>"}`,
+    `Ein Widget im Chat (Diagramm, kleine Ansicht): eigenständige HTML-Datei, dann allein auf einer Zeile ::preview{file="/absoluter/pfad.html"}; Farben über var(--foreground), var(--accent) usw.`,
     `Keine doppelten Anführungszeichen in Werten, nie in Codeblöcken. Nichts in ${user}s Namen senden ohne sein ausdrückliches Ja.`,
     `Diese Session ist privat. Schreib nie selbst in Buzz, Mail oder WhatsApp (kein buzz-CLI, kein Tool), auch nicht als ${c.agent.name || "Jeff"}, ausser ${user} sagt es dir in dieser Session für genau diesen Text. Sonst entwirf die Nachricht, ${user} sendet sie selbst.`,
     `Diese Notiz kommt von der App, nicht von ${user}.`,

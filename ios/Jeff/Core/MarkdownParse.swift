@@ -9,6 +9,14 @@ enum MarkdownParse {
     case code(String, lang: String)
     /// `MEDIA:/abs/path`: a file Hermes made (Hermes' convention, like the web's Rich.tsx). Never shown as text.
     case media(String)
+    /// `::artifact{url title}` or a line that is only a claude.ai artifact link: a card that opens the link.
+    case artifact(url: String, title: String, meta: String)
+    /// `::preview{file="/abs/x.html"}`: an HTML widget in the chat; `ok` false = "nicht erreichbar" (relative path).
+    case widget(path: String, ok: Bool)
+    /// A directive with nothing to open: a quiet line with its title or name (never the raw syntax).
+    case note(String)
+    /// A directive with an http(s) URL (`::browser`, an unknown one): a link line.
+    case link(url: String, title: String)
   }
 
   /// One list entry: its depth, and for numbered lists the number to show (counted on per depth).
@@ -60,10 +68,107 @@ enum MarkdownParse {
     return items
   }
 
-  static func blocks(_ text: String) -> [Block] {
+  // ---- Directives (the same rules as web/src/lib/answer.ts) ----
+
+  static let untitled = "Claude-Artefakt"
+  private static var artURL: Regex<(Substring, Substring)> { #/^https://claude\.ai/(?:code/)?artifact/([A-Za-z0-9_-]{6,64})/?(?:[?#][^\s)>]*)?$/# }
+  /// The artifact id of a claude.ai artifact link, nil for any other URL.
+  static func artifactId(_ url: String) -> String? {
+    (try? artURL.wholeMatch(in: url.trimmingCharacters(in: .whitespaces))).map { String($0.output.1) }
+  }
+
+  /// key="value" pairs; a value may hold anything but a double quote.
+  static func attrs(_ s: String) -> [String: String] {
+    var out: [String: String] = [:]
+    for m in s.matches(of: #/([a-zA-Z_][\w-]*)\s*=\s*"([^"]*)"/#) { out[String(m.output.1).lowercased()] = String(m.output.2) }
+    return out
+  }
+
+  private static let kinds = ["document": "Dokument", "presentation": "Präsentation", "spreadsheet": "Tabelle", "site": "Seite", "image": "Bild", "pdf": "PDF", "email": "E-Mail", "dashboard": "Dashboard", "diagram": "Diagramm"]
+  /// The card's meta line: kind (German) · "Stand …" or claude.ai.
+  static func artifactMeta(kind: String, updated: String, now: Date = Date()) -> String {
+    let k = kinds[kind] ?? (kind.isEmpty ? untitled : kind.prefix(1).uppercased() + kind.dropFirst())
+    var stand = "claude.ai"
+    if updated.range(of: #"^\d{4}-\d{2}-\d{2}T"#, options: .regularExpression) != nil, let d = ISO8601DateFormatter().date(from: updated) ?? { let f = ISO8601DateFormatter(); f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]; return f.date(from: updated) }() {
+      let cal = Calendar.current
+      let hm = d.formatted(.dateTime.hour(.twoDigits(amPM: .omitted)).minute(.twoDigits).locale(Locale(identifier: "de_DE")))
+      let c = cal.dateComponents([.day, .month, .year], from: d)
+      stand = cal.isDate(d, inSameDayAs: now) ? "Stand \(hm)" : "Stand \(c.day!).\(c.month!).\(cal.component(.year, from: now) == c.year! ? "" : String(c.year!)), \(hm)"
+    }
+    return "\(k) · \(stand)"
+  }
+
+  /// A widget file: absolute and without `..` segments (the server checks the real path again).
+  static func widgetPathOk(_ p: String) -> Bool { p.hasPrefix("/") && !p.split(separator: "/").contains("..") }
+
+  /// One directive line (`::name{…}` alone on its line) as a block; nil when the line is none.
+  static func directive(_ t: String) -> Block? {
+    guard let m = try? #/^::([a-zA-Z][\w-]*)\{(.*)\}$/#.wholeMatch(in: t) else { return nil }
+    let name = String(m.output.1).lowercased()
+    let a = attrs(String(m.output.2))
+    let url = a["url"] ?? ""
+    let web = url.range(of: #"^https?://[^\s/]+"#, options: .regularExpression) != nil
+    switch name {
+    case "artifact":
+      if artifactId(url) != nil {
+        let title = (a["title"] ?? "").trimmingCharacters(in: .whitespaces)
+        return .artifact(url: url.trimmingCharacters(in: .whitespaces), title: title.isEmpty ? untitled : title, meta: artifactMeta(kind: a["kind"] ?? "", updated: a["updated"] ?? ""))
+      }
+    case "preview":
+      let file = (a["file"] ?? a["path"] ?? "").trimmingCharacters(in: .whitespaces)
+      let html = file.range(of: #"\.(?:html?|xhtml)$"#, options: [.regularExpression, .caseInsensitive]) != nil
+      if widgetPathOk(file) && !html { return .media(file) }
+      return .widget(path: file, ok: widgetPathOk(file) && html)
+    case "view":
+      let line = [a["from"], a["text"]].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
+      return .note(a["title"] ?? (line.isEmpty ? (a["name"] ?? "Verweis") : line))
+    default: break
+    }
+    if web { return .link(url: url, title: a["title"] ?? "") }
+    if name == "browser" { return .note(a["title"] ?? "Webseite") }
+    return .note(a["title"] ?? a["label"] ?? a["text"] ?? a["name"] ?? name)
+  }
+
+  /// A line that is only a claude.ai artifact link (bare, <url>, [Titel](url), also as a list item).
+  static func artifactLine(_ t: String) -> Block? {
+    guard let m = try? #/^(?:(?:[-*+]|\d+[.)])\s+)?(?:\[([^\]]*)\]\(\s*<?(\S+?)>?\s*\)|<?(https://\S+?)>?)$/#.wholeMatch(in: t) else { return nil }
+    let url = String(m.output.2 ?? m.output.3 ?? "")
+    guard artifactId(url) != nil else { return nil }
+    let title = String(m.output.1 ?? "").trimmingCharacters(in: .whitespaces)
+    return .artifact(url: url, title: title.isEmpty ? untitled : title, meta: artifactMeta(kind: "", updated: ""))
+  }
+
+  /// Each artifact once (a later ::artifact gives an untitled first card its title), a link to an artifact that
+  /// has its card dropped.
+  static func dedupe(_ bs: [Block]) -> [Block] {
+    var seen: [String: Int] = [:]
+    var out: [Block] = []
+    for b in bs {
+      if case .artifact(let url, let title, let meta) = b, let id = artifactId(url) {
+        if let i = seen[id] {
+          if case .artifact(let u0, let t0, _) = out[i], t0 == untitled, title != untitled { out[i] = .artifact(url: u0, title: title, meta: meta) }
+          continue
+        }
+        seen[id] = out.count
+      }
+      out.append(b)
+    }
+    return out.filter { b in
+      if case .link(let url, _) = b, let id = artifactId(url), seen[id] != nil { return false }
+      return true
+    }
+  }
+
+  static func blocks(_ text: String) -> [Block] { dedupe(rawBlocks(text)) }
+
+  private static func rawBlocks(_ text: String) -> [Block] {
     var out: [Block] = []
     var para: [String] = []
-    let lines = text.replacingOccurrences(of: "\r\n", with: "\n").components(separatedBy: "\n")
+    var lines = text.replacingOccurrences(of: "\r\n", with: "\n").components(separatedBy: "\n")
+    // While an answer grows, its last line may be half a directive: it waits until it is whole (never raw).
+    if let last = lines.last?.trimmingCharacters(in: .whitespaces), last.hasPrefix("::"), directive(last) == nil, last.range(of: #"^::[a-zA-Z]?[\w-]*(\{.*)?$"#, options: .regularExpression) != nil {
+      lines.removeLast()
+    }
     var i = 0
     func flush() {
       if !para.isEmpty { out.append(.para(para.joined(separator: "\n"))) }
@@ -84,6 +189,12 @@ enum MarkdownParse {
     while i < lines.count {
       let l = lines[i]
       let t = l.trimmingCharacters(in: .whitespaces)
+      if let d = directive(t) ?? artifactLine(t) {
+        flush()
+        out.append(d)
+        i += 1
+        continue
+      }
       if t.hasPrefix("MEDIA:"), let path = Optional(t.dropFirst(6).trimmingCharacters(in: .whitespaces)), path.hasPrefix("/") {
         flush()
         out.append(.media(path))

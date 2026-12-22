@@ -6,6 +6,7 @@ import { memo, useEffect, useState, type ReactNode } from "react";
 import type { ChatMsg, Part, Steer, ThinkPart, ToolPart } from "../../../lib/hermes.ts";
 import { Icon, Spinner, type IconName } from "../../ui.tsx";
 import { CopyButton, Rich, answerText } from "./Rich.tsx";
+import { cleanPreview } from "../../../lib/preview.ts";
 import { activityWord } from "../../../lib/working.ts";
 
 const TOOLS: Record<string, [IconName, string]> = {
@@ -172,7 +173,7 @@ function Thought({ x, running }: { x: ThinkPart; running: boolean }) {
 /** A remark between steps ("Ich schaue erst in den Thread …"): one line, all of it on click. */
 function Remark({ text }: { text: string }) {
   const [open, setOpen] = useState(false);
-  const flat = text.replace(/[*_`#>]/g, "").replace(/\s+/g, " ").trim();
+  const flat = cleanPreview(text);
   return (
     <button type="button" className={"rd-tr8-say" + (open ? " open" : "")} onClick={() => setOpen(!open)} aria-expanded={open}>
       {open ? <Rich text={text} /> : <span className="rd-tr8-c">{flat}</span>}

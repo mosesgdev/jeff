@@ -54,9 +54,9 @@ test("directives with Streamdown: ::view and ::browser become rows, MEDIA a file
   assert.equal(answerText(answer).includes("/Users/x/bericht.pdf"), true);
 });
 
-test("an incomplete directive is plain Markdown (no row), as before", () => {
-  assert.deepEqual(splitAnswer('::browser{url="ftp://x"}').map((b) => b.k), ["md"]);
-  assert.deepEqual(splitAnswer('::view{text="ohne Namen"}').map((b) => b.k), ["md"]);
+test("a directive without what it needs is a quiet line, never raw (generative UI, Paket 3)", () => {
+  assert.deepEqual(splitAnswer('::browser{url="ftp://x"}').map((b) => b.k), ["note"]);
+  assert.deepEqual(splitAnswer('::view{text="ohne Namen"}').map((b) => b.k), ["note"]);
 });
 
 test("streaming: an open code block, half a table and a lone ** do not show raw", () => {

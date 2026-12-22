@@ -366,7 +366,8 @@ function samePreview(a?: string, b?: string) {
 const ANSWER_MAX = 2000;
 export function answerText(t: string) {
   const x = stripNote(t).replace(/\n{3,}/g, "\n\n").trim();
-  return x.length <= ANSWER_MAX ? x : x.slice(0, ANSWER_MAX).replace(/\s+\S*$/, "") + " …";
+  // Cut short: never inside a directive line (it would show raw; web/src/lib/answer.ts).
+  return x.length <= ANSWER_MAX ? x : x.slice(0, ANSWER_MAX).replace(/\n[ \t]*::[a-zA-Z][\w-]*\{[^\n]*$/, "").replace(/\s+\S*$/, "") + " …";
 }
 
 /** Does an answer end by asking Alex something? Its last paragraph holds a question. */

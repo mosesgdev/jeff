@@ -2,7 +2,8 @@
 // so the chat can show them. Only regular files of preview-safe types inside a Hermes cache folder
 // (~/.hermes/cache, ~/.hermes/profiles/<name>/cache) or a folder named in JEFF_MEDIA_ROOTS; never
 // dotfiles or key material. A file elsewhere under $HOME only when a Hermes session's answer names it
-// (&session=, see mentionedCopy). HTML is served as a download, never as a page on Jeff's origin.
+// (&session=, see mentionedCopy; MEDIA, Markdown images and ::preview widgets). HTML is served as a download,
+// never as a page on Jeff's origin: a widget's HTML goes into a sandboxed frame (web chat/Widget.tsx).
 import { createReadStream, createWriteStream } from "node:fs";
 import { copyFile, mkdir, realpath, rename, rm, stat, statfs } from "node:fs/promises";
 import { createHash, randomUUID } from "node:crypto";
@@ -68,11 +69,19 @@ export function setAnswerSource(fn: (session: string) => Promise<string[]>) {
   answersOf = fn;
 }
 
-/** Paths an answer names as a file: `MEDIA:/abs/path` lines and Markdown images with an absolute path. */
+/** Paths an answer names as a file: `MEDIA:/abs/path` lines, Markdown images with an absolute path, and widgets
+ *  (`::preview{file="/abs/x.html"}` alone on a line outside a code fence, web/src/lib/answer.ts). */
 export function namedPaths(text: string): Set<string> {
   const out = new Set<string>();
   for (const m of text.matchAll(/^\s*MEDIA:\s*(\/\S.*?)\s*$/gm)) out.add(m[1]);
   for (const m of text.matchAll(/!\[[^\]]*\]\(\s*(?:<(\/[^>]+)>|(\/[^\s)]+))(?:\s+"[^"]*")?\s*\)/g)) out.add(m[1] ?? m[2]);
+  let fence = false;
+  for (const line of text.split("\n")) {
+    if (/^\s*```/.test(line)) fence = !fence;
+    const d = !fence && line.match(/^\s*::preview\{(.*)\}\s*$/);
+    const file = d ? /(?:^|\s)file\s*=\s*"([^"]*)"/.exec(d[1])?.[1]?.trim() : null;
+    if (file?.startsWith("/")) out.add(file);
+  }
   return out;
 }
 

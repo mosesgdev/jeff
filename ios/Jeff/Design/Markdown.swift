@@ -96,6 +96,14 @@ struct MarkdownText: View {
         .overlay(alignment: .leading) { Rectangle().fill(T.ink3.opacity(0.4)).frame(width: 2) }
     case .media(let path):
       MediaFile(path: path)
+    case .artifact(let url, let title, let meta):
+      ArtifactCard(url: url, title: title, meta: meta)
+    case .widget(let path, let ok):
+      WidgetBlock(path: path, ok: ok)
+    case .note(let text):
+      Text(text).font(T.meta).foregroundStyle(T.ink3).fixedSize(horizontal: false, vertical: true)
+    case .link(let url, let title):
+      Text(inline("↗ [\(title.isEmpty ? (URL(string: url)?.host() ?? url) : title)](\(url))")).font(T.body).foregroundStyle(T.ink)
     case .code(let s, let lang):
       CodeBlock(text: s, lang: lang, selectable: selectable)
     case .table(let rows):
@@ -168,11 +176,13 @@ struct MediaFile: View {
   @State private var bad = false
   private var name: String { (path as NSString).lastPathComponent }
   private static let q = CharacterSet.alphanumerics.union(CharacterSet(charactersIn: "-._~/"))
-  private var url: URL {
-    let p = path.addingPercentEncoding(withAllowedCharacters: Self.q) ?? path
+  private var url: URL { Self.url(path, session: session, t3: t3) }
+  /// Where the server serves a path an answer names: a T3 session's from its machine, else /api/media with the session.
+  static func url(_ path: String, session: String?, t3: String?) -> URL {
+    let p = path.addingPercentEncoding(withAllowedCharacters: q) ?? path
     if let t3 { return API.url("/api/sessions/\(API.esc(t3))/file?path=\(p)") }
-    let s = session.map { "&session=\($0.addingPercentEncoding(withAllowedCharacters: Self.q) ?? $0)" } ?? ""
-    return API.url("/api/media?path=\(path.addingPercentEncoding(withAllowedCharacters: Self.q) ?? path)\(s)")
+    let s = session.map { "&session=\($0.addingPercentEncoding(withAllowedCharacters: q) ?? $0)" } ?? ""
+    return API.url("/api/media?path=\(p)\(s)")
   }
   private var ext: String { (path as NSString).pathExtension.lowercased() }
   private var isImage: Bool { ["png", "jpg", "jpeg", "gif", "webp", "heic"].contains(ext) }

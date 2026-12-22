@@ -82,3 +82,9 @@ test("summarize: the first time when quiet, again once it grew and has been quie
   assert.equal(needsSummary({ summary: sum([], 4), turns: 6, running: false, lastAt: now - 11 * 60_000, now }), true);
   assert.equal(needsSummary({ summary: sum([], 6), turns: 6, running: false, lastAt: 0, now }), false);
 });
+
+test("meeting text: an artifact is its link, widgets and other directives are gone, code stays code", () => {
+  const A = "https://claude.ai/artifact/Xy7Qm2Pd9LkT4vWn8RbZ3c";
+  const t = dropViewRows(`Steht.\n::artifact{url="${A}" title="Fragen"}\n::preview{file="/Users/x/a.html"}\n::chart{title="x"}\n\`\`\`\n::preview{file="/Users/x/b.html"}\n\`\`\``);
+  assert.equal(t, `Steht.\n[Fragen](${A})\n\`\`\`\n::preview{file="/Users/x/b.html"}\n\`\`\``);
+});
