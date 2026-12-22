@@ -141,6 +141,9 @@ side question join it while they exist), one section at a time. Rules:
   as a sheet from the session's head (branch button).
 - The terminal names the machine it runs on and sits as a dark inset (radius 10, 8px in) like the browser's page.
   Esc closes the area (in the terminal Esc stays the shell's).
+1Password is one quiet key icon in both browser toolbars (Browser page and pane), only while its extension runs; it
+opens 1Password's own popup as a small native window under the icon (ARCHITECTURE.md "Browser"), nothing of it is
+drawn in the page.
 The browser pane's device sizes (Desktop, Laptop, Tablet, Mobil) sit behind one icon in its toolbar with a native
 menu (a page menu would lie under the native view), ⌃1–⌃4; a device shows centred in a plain 1px frame under a
 one-line label ("Mobil 390×844 · 62 %"), scaled down but never up. The browser page itself is a native Chromium view laid over the app, not DOM: it is visible only while a
