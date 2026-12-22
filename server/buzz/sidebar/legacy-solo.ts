@@ -72,7 +72,7 @@ function admitted(ev: Event, coordinate: string) {
 
 /** readLegacyGroups: the newest head, verified and decrypted (NIP-44 v2 to self). undefined = no record or a
  * deleted one; throws when the record exists but cannot be verified, as Buzz does. */
-export function readSoloHead(evs: Event[], me: string, convKey: Uint8Array, community: string): Groups | undefined {
+export function readSoloHead(evs: Event[], me: string, convKey: Uint8Array, community: string, onSolo?: (summary: string) => void): Groups | undefined {
   const coordinate = legacyWorkspaceRecipeCoordinate(community);
   const ev = [...evs].filter((e) => e.tags.some((t) => t[0] === "d" && t[1] === coordinate)).sort((a, b) => b.created_at - a.created_at || a.id.localeCompare(b.id))[0];
   if (!ev) return undefined;
@@ -92,6 +92,7 @@ export function readSoloHead(evs: Event[], me: string, convKey: Uint8Array, comm
   }
   const record = parseSoloRecord(raw, community);
   if (!admitted(ev, coordinate)) throw new Error(INVALID);
+  onSolo?.(record.deleted ? "gelöscht" : `${record.value.groups.length} Gruppen, ${Object.keys(record.value.assignments).length} Zuordnungen`);
   return record.deleted ? undefined : record.value;
 }
 

@@ -226,7 +226,13 @@ export class BuzzSidebar {
     let solo;
     try {
       const evs = await this.io.query([{ kinds: [30078], authors: [this.me], "#d": [this.soloCoordinate], limit: 1, consistency: "strong" }]);
-      solo = readSoloHead(evs, this.me, this.convKey, this.community);
+      let seen = "keiner";
+      solo = readSoloHead(evs, this.me, this.convKey, this.community, (x) => (seen = x));
+      // counts only, never names: what the merge builds on, once per change
+      const team = sections && Array.isArray(sections.sections) ? sections.sections.length : 0;
+      const line = `alter Solo-Eintrag: ${seen}; alte Team-Gruppen: ${team}`;
+      if (line !== this.lastSolo) console.log(`[buzz] Seitenleiste: ${line}`);
+      this.lastSolo = line;
     } catch (e: any) {
       return this.why(`alter Solo-Eintrag nicht lesbar: ${e?.message ?? e}`, "Nur lesbar: Die alten Gruppen aus Buzz sind nicht lesbar. Jeff ändert nichts an der Ordnung, damit nichts verloren geht.");
     }
@@ -239,6 +245,7 @@ export class BuzzSidebar {
   }
 
   private lastWhy = "";
+  private lastSolo = "";
   private why(reason: string, note: string | null): undefined {
     if (reason !== this.lastWhy) console.log(`[buzz] Seitenleiste nur lesen: ${reason}`);
     this.lastWhy = reason;
