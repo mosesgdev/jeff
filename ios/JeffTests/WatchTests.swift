@@ -111,6 +111,16 @@ final class WatchRuleTests: XCTestCase {
 final class WatchSendOnceTests: XCTestCase {
   private let approval = session(["preview": "Freigabe: git push", "approval": "git push", "stateAt": 500.0])
 
+  /// A call's report from the watch goes to the server's log as it is (the server checks it).
+  func testCallReportGoesToTheServer() async {
+    let server = FakeServer([])
+    let r = await WatchActions(server: server).handle(.callReport(call: 42, report: #"{"end":"Uhr: aufgelegt"}"#))
+    XCTAssertEqual(r, .ok)
+    XCTAssertEqual(server.posts.first?.path, "/api/voice/watch/report")
+    XCTAssertEqual(server.posts.first?.body["call"] as? Int, 42)
+    XCTAssertEqual(server.posts.first?.body["report"] as? String, #"{"end":"Uhr: aufgelegt"}"#)
+  }
+
   func testSameDecisionTwiceIsSentOnce() async {
     let server = FakeServer([approval])
     let a = WatchActions(server: server)
@@ -284,8 +294,8 @@ final class CallWireTests: XCTestCase {
   }
 
   func testTheWatchMaySendOnlyItsOwnKinds() {
-    XCTAssertEqual(WatchCallRelay.fromWatchKinds, [.start, .audio, .mute, .hangup, .ping])
-    for k in [CallKind.answer, .state, .voice, .line, .ended, .failed, .delegate] { XCTAssertFalse(WatchCallRelay.fromWatchKinds.contains(k)) }
+    XCTAssertEqual(WatchCallRelay.fromWatchKinds, [.start, .audio, .mute, .hangup, .ping, .cut])
+    for k in [CallKind.answer, .state, .voice, .line, .ended, .failed, .delegate, .cutAt] { XCTAssertFalse(WatchCallRelay.fromWatchKinds.contains(k)) }
   }
 
   /// The same cases as server/voice/watch.test.ts ("reorder").
@@ -318,6 +328,18 @@ final class CallWireTests: XCTestCase {
     XCTAssertEqual(CallBatch.frames(a), [a])
     XCTAssertNil(CallBatch.unpack(packed.dropLast()))
     XCTAssertEqual(CallBatch.frames(WatchWire.encode(.snapshot)), [])
+  }
+
+  /// A cut and its answer are control frames: never waiting, never dropped; a report request is a plain read.
+  func testCutFramesAreUrgentAndReportsAreNoWrites() throws {
+    XCTAssertTrue(CallPipe.urgent(.cut))
+    XCTAssertTrue(CallPipe.urgent(.cutAt))
+    XCTAssertFalse(CallPipe.urgent(.audio))
+    XCTAssertEqual(CallKind.cut.rawValue, 7)
+    XCTAssertEqual(CallKind.cutAt.rawValue, 27)
+    XCTAssertFalse(WatchRequest.callReport(call: 1, report: "{}").writes)
+    let r = WatchRequest.callReport(call: 4_000_000_000, report: #"{"end":"x"}"#)
+    XCTAssertEqual(WatchWire.request(WatchWire.encode(r)), r)
   }
 
   /// At most two messages on the way; what comes meanwhile goes out bundled; sound beyond the limit is dropped

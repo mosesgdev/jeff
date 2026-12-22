@@ -71,7 +71,7 @@ public struct VoiceGlow<Content: View>: View {
     public var body: some View {
         content.overlay {
             GeometryReader { geo in
-                TimelineView(.animation(paused: !active && !engine.isVisible)) { timeline in
+                TimelineView(.animation(minimumInterval: options.frameInterval, paused: !active && !engine.isVisible)) { timeline in
                     let config = VoiceGlowConfig(
                         type: type, options: options, dark: isDark, colorVariant: colorVariant,
                         cornerRadius: cornerRadius, reducedMotion: reduceMotion

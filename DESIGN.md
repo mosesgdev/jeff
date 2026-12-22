@@ -888,13 +888,18 @@ iPhone (Alex, 22 Dec: no text answers on the wrist).
   the full text from the server there is no Freigeben, only "Auf dem iPhone öffnen" (Handoff). Success ("Freigegeben",
   "Jeff macht weiter.") only after the server confirmed; an unclear outcome says so in orange and offers only "Neu laden".
 - **Jeff fragen = a call** (GPT Live): tap, speak, Jeff answers aloud, on until Auflegen. No "Fertig" per sentence, no
-  Vorlesen button. Big Jeff in the middle (84pt, 62 on 40/41 mm) in a thin ring that follows the voice (his while he
-  speaks, Alex's while he listens; fixed with Reduce Motion), one word for the state: Verbindet … / Hört zu / Jeff
-  denkt nach (Jeff at work) / Jeff spricht / Fehler / Beendet. Under it at most one small line: the tail of what Jeff
-  says (never instead of his voice), "Stumm" in orange, or "Erst nach Jeff sprechen" when the route has no echo
-  cancellation. At the bottom two capsules side by side, icon only, always on screen without scrolling: Stumm (grey,
-  white when on) and Auflegen (`#d93f3f`, the iPhone call's red). Fehler and Beendet: Jeff small, the message whole,
-  one white button (Erneut versuchen / Neues Gespräch); closing is the back arrow. Never a silent fall back to text.
+  Vorlesen button. Big Jeff in the middle (84pt, 62 on 40/41 mm), one word for the state: Verbindet … / Hört zu / Jeff
+  denkt nach (Jeff at work) / Jeff spricht / Fehler / Beendet. Behind Jeff and the buttons GPT Live's colourful glow
+  rises from the bottom as on the iPhone (VoiceGlowKit, the same drive `Shared/Watch/GlowDrive.swift`): Hört zu
+  follows Alex's voice, Jeff spricht Jeff's, Verbindet and denkt nach the gathered beam, Stumm a calm idle glow,
+  Fehler red, Beendet off; at most 30 frames a second, calm with Reduce Motion and when the display dims. watchOS has
+  no shaders, so there the package draws its layers with Canvas gradients: close to the iPhone, not pixel for pixel.
+  Under the word at most one small line: the tail of what Jeff says (never instead of his voice), "Stumm" in orange,
+  or "Antippen unterbricht Jeff" while he speaks. The call is half duplex (see ios/README.md): a tap on Jeff stops
+  him. At the bottom two capsules side by side, icon only, always on screen without scrolling: Stumm (grey, white
+  when on) and Auflegen (`#d93f3f`, the iPhone call's red). Fehler and Beendet: Jeff small, the message whole, one
+  white button (Erneut versuchen / Neues Gespräch); closing is the back arrow. Never a silent fall back to text, never
+  a silent call: Jeff's words arriving without his voice playing end the call with a clear message.
 
 ---
 

@@ -89,17 +89,32 @@ In the Simulator the app reaches mini1 through the MacBook's tunnel (`http://127
   the same in Swift and TypeScript (pinned test vectors on both sides). WatchConnectivity neither keeps order nor
   limits its queue: each direction goes through a `CallPipe` (a reply as receipt, at most two messages on the way,
   what comes meanwhile is bundled, sound older than ~1 s is dropped, control frames never wait) and the receivers put
-  frames back in order (`Reorder`). Mic and speaker through one AVAudioEngine with the system's voice processing
-  (echo cancellation; without it half duplex). Alex talking over Jeff stops the playback at once and drops what is
-  queued and on its way; GPT Live stops on its side. Delegations go to the iPhone, which asks Jeff's chat session
+  frames back in order (`Reorder`). Mic and speaker through one AVAudioEngine, **half duplex, no voice processing**:
+  while Jeff's voice plays (and 0.3 s after) only silence markers go out, so he never hears himself. On the first
+  real watch (22 Dec, build 74/75) the call stayed silent and the app was gone after about 4 s; voice processing
+  stops and reconfigures the engine on real hardware and, without it, the voice-chat mode lowers the speaker, so
+  both are off. Every engine and player call runs on one serial queue (never on the mic's tap thread, never
+  `play()` into a stopped engine); a configuration change that stopped the engine starts it again (tap in the
+  input's own format). To stop Jeff Alex taps him: playback stops, the watch sends `cut`, the server drops the rest
+  of his turn and answers `cutAt` (the seq where he is new); frames in between wait for it. Delegations go to the iPhone, which asks Jeff's chat session
   (`WatchActions.delegate`, the same session as the Jeff chat and GPT Live) and sends the answer back. Ending: Auflegen,
   leaving the screen, the app in the background, an interruption (a phone call), the iPhone silent for 10 s or out of
   reach; the iPhone hangs up when the watch is silent for 8 s; the server when the iPhone is silent for 10 s, after
   15 minutes in any case, and when a new call starts. Each call's end line in mini1's server log
-  (`[watch-call …] ended …`) carries the link's counts from watch and iPhone (frames, messages, dropped, round trip).
+  (`[watch-call …] ended after … (by …)`) names who ended it (`Uhr: aufgelegt`, `Uhr: Fehler: …`, `iPhone: Uhr weg`,
+  `iPhone: Uhr still`, `iPhone-Socket zu`, `Server: …`, `GPT Live: …`), the voice frames sent to the watch and the
+  link's counts from watch and iPhone (frames, messages, dropped, round trip). Then the watch's own report
+  (`[watch-call …] watch report {…}`, `JeffWatch/Call/CallDiag.swift`, through the iPhone, `/api/voice/watch/report`):
+  route, sample rates, duplex, frames received / played / heard / dropped (and why), mic frames sent, configuration
+  changes, restarts, interruptions, free memory, the last steps, and after a crash its reason (an uncaught
+  Objective-C exception or the signal; "kein Absturzgrund gefangen" for a kill by the system). Written to disk as
+  the call goes, so a crash's report is sent at the next start. Never words of the conversation. A call whose
+  words come without his voice playing for 8 s ends with a clear message. Watch unit tests: scheme `JeffWatch`
+  (`JeffWatchTests`, watch Simulator).
   The Simulator proves none of WatchConnectivity's speed: a Simulator pair carries about one message a second (round
   trip ~3 s), so a call there is choppy. Debug runs can speak from files instead of the mic
-  (`-JeffWatchAutoplay call -JeffWatchInject a.pcm,!b.pcm`, 16 kHz s16le, `!` = over Jeff) and log the timings.
+  (`-JeffWatchAutoplay call -JeffWatchInject a.pcm,!b.pcm`, 16 kHz s16le, `!` = a tap on Jeff, then the words) and
+  log the timings.
 
 Next: session transcripts (T3 events stream, Hermes history), T3 approvals, Buzz composer and mail replies
 (sent at once, no hold), pairing + Tailscale, push.

@@ -13,12 +13,16 @@ import Foundation
 enum CallKind: UInt8, Sendable {
   // watch → server
   case start = 1, audio = 2, mute = 3, hangup = 4, ping = 5
+  /// Alex tapped Jeff to stop him (the watch plays half duplex): the server drops the rest of his turn.
+  case cut = 7
   /// iPhone → server: Jeff's answer to a delegation, JSON {id, text}.
   case answer = 6
   // server → watch
   case state = 20, voice = 21, line = 23, ended = 24, failed = 25
   /// server → iPhone only: the voice model hands a question to Jeff, JSON {id, text}.
   case delegate = 26
+  /// server → watch: after a `cut`, Jeff's voice is new again from this voice seq (UInt16 LE) on.
+  case cutAt = 27
 }
 
 /// The server's word on the call (besides the sound: "Jeff spricht" the watch knows from what it plays).
@@ -208,7 +212,7 @@ enum CallBatch {
 /// whatever comes in meanwhile waits and goes out together in the next message. So the link never builds up a
 /// backlog (WatchConnectivity queues without limit, and in a test the delay grew to seconds): when it is slower than
 /// the sound, the oldest sound that waits is dropped (`maxWaiting`) and the conversation stays live. Control frames
-/// (start, mute, hang-up, ended, failed) never wait and are never dropped.
+/// (start, mute, hang-up, cut, ended, failed, cutAt) never wait and are never dropped.
 final class CallPipe: @unchecked Sendable {
   typealias Send = @Sendable (_ message: Data, _ done: @escaping @Sendable (_ delivered: Bool) -> Void) -> Void
 
@@ -230,7 +234,7 @@ final class CallPipe: @unchecked Sendable {
     self.send = send
   }
 
-  static func urgent(_ k: CallKind) -> Bool { [.start, .mute, .hangup, .ended, .failed].contains(k) }
+  static func urgent(_ k: CallKind) -> Bool { [.start, .mute, .hangup, .cut, .ended, .failed, .cutAt].contains(k) }
 
   func push(_ frame: CallFrame) {
     if Self.urgent(frame.kind) {

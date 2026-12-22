@@ -101,6 +101,8 @@ targets:
       - path: JeffWatchWidget/Assets.xcassets
     dependencies:
       - target: JeffWatchWidget
+      # The call's glow, the same package as GPT Live's on the iPhone (drawn with Canvas on watchOS).
+      - package: VoiceGlowKit
     configFiles:
       Debug: Config/Base.xcconfig
       Release: Config/Base.xcconfig
@@ -161,7 +163,29 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: dev.mosesgdev.jeff.tests
         GENERATE_INFOPLIST_FILE: YES
         CODE_SIGNING_ALLOWED: NO
+  # Watch unit tests (watch Simulator): the call's audio and its diagnostics.
+  JeffWatchTests:
+    type: bundle.unit-test
+    platform: watchOS
+    deploymentTarget: "26.0"
+    sources: [JeffWatchTests]
+    dependencies:
+      - target: JeffWatch
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: dev.mosesgdev.jeff.watchkitapp.tests
+        GENERATE_INFOPLIST_FILE: YES
+        CODE_SIGNING_ALLOWED: NO
+        TEST_HOST: $(BUILT_PRODUCTS_DIR)/JeffWatch.app/JeffWatch
+        BUNDLE_LOADER: $(TEST_HOST)
 schemes:
+  JeffWatch:
+    build:
+      targets:
+        JeffWatch: all
+        JeffWatchTests: [test]
+    test:
+      targets: [JeffWatchTests]
   Jeff:
     build:
       targets:
