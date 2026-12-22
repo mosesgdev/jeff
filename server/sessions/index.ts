@@ -37,11 +37,12 @@ import { splitFileRefs } from "../../web/src/lib/fileref.ts";
 import { isPlaceholder, modelTitle, rankOf, titleSourceOf } from "./titles.ts";
 import { sideTitle } from "../../web/src/lib/btw.ts";
 import { projectBrief, projectOf } from "../projects/index.ts";
+import { coordinatorText } from "../projects/coordinatorText.ts";
 import { autoProject } from "../projects/auto.ts";
 import { AUTO_PROJECT } from "../../web/src/lib/autoProject.ts";
 
 /** Pictures and files sent with a message: at most 20, each with a name, a type and base64 data or an upload path. */
-function uploads(v: unknown): Upload[] {
+export function uploads(v: unknown): Upload[] {
   if (v == null) return [];
   if (!Array.isArray(v) || v.length > 20) throw new HttpError(400, "files: bis zu 20 Anhänge");
   return v.map((f: any) => {
@@ -601,12 +602,20 @@ export const _testReport = fromHarness;
  * the last one sent; both live on the record, so a restart sends nothing twice. Sessions from before this have
  * neither and get nothing. A slash command never carries it (it waits for the next real message). */
 function takeContext(s: SessionRecord | undefined, text: string): string | null {
-  if (!s?.ctxDue || isSlash(text.trimStart())) return null;
-  const due = s.ctxDue;
-  const b = s.project === due ? projectBrief(s.area, due) : null;
-  file.update((v) => Object.assign(v.sessions[s.id], { ctxDue: null, ...(b ? { ctxSent: due } : {}) }));
+  if (!(s?.ctxDue || s?.coordDue) || isSlash(text.trimStart())) return null;
+  const due = s.ctxDue ?? null;
+  const b = due && s.project === due ? projectBrief(s.area, due) : null;
+  // A coordinator whose first message was a command: its instruction goes now, once.
+  const c = s.coordDue && s.coordinator ? coordinatorBlock(s.area, s.coordinator) : null;
+  file.update((v) => Object.assign(v.sessions[s.id], { ctxDue: null, coordDue: false, ...(b ? { ctxSent: due } : {}) }));
   file.flush();
-  return b?.text ?? null;
+  return [c, b?.text].filter(Boolean).join("\n\n") || null;
+}
+/** The coordinator's instruction for a project (null when the project is gone). */
+function coordinatorBlock(area: string | null, project: string): string | null {
+  const p = projectOf(area, project);
+  if (!p) return null;
+  return coordinatorText({ name: p.name, area: config().areas.find((a) => a.id === area)?.label ?? area ?? "", page: `${p.path}/context.md` });
 }
 /** The send failed: the block is still owed. */
 function oweContext(id: string, due: string) {
@@ -641,6 +650,9 @@ function register(h: Harness) {
 }
 // The page's own line to Hermes (server/hermes/bridge.ts) submits without the server: it asks here.
 onContextDue((native, text) => takeContext(file.value.sessions[sessionKey("hermes", native)], text));
+
+/** Tests only: write the registry now (a second process reads it, as after a restart). */
+export const _testFlush = () => file.flush();
 
 /** Tests only: put a session and its harness in place without starting anything. */
 export function _testSeed(h: Harness, s: SessionRecord) {
@@ -847,14 +859,18 @@ export async function startSession(req: StartRequest & { harness?: string; scrat
   } catch {
     brief = null; // the vault never stops a start
   }
-  const first = !!brief && !isSlash(req.prompt.trimStart());
-  const { native, profile, slash, model } = await harness.start({ ...req, folder, worktree, context: first ? brief : null }, (n, p) => fromHarness(harness.id, n, p));
+  const command = isSlash(req.prompt.trimStart());
+  const first = !!brief && !command;
+  // A project's coordinator: its instruction once, with the project's context (a command first: with the next message).
+  const coord = req.coordinator ? coordinatorBlock(req.area, req.coordinator) : null;
+  const context = command ? null : [coord, brief].filter(Boolean).join("\n\n") || null;
+  const { native, profile, slash, model } = await harness.start({ ...req, folder, worktree, context }, (n, p) => fromHarness(harness.id, n, p));
   const id = sessionKey(harness.id, native);
   const now = Date.now();
   // A pure command as the first message (/usage) started no turn: the session waits for Alex, its answer is a note.
   const idle = !!slash && slash.kind !== "send";
-  file.update((v) => (v.sessions[id] = { id, harness: harness.id, native, area: req.area, title: req.title, titleSource: req.titleSource, state: idle ? "replied" : "running", ...(idle && slash.kind === "note" ? { preview: oneLine(slash.text, 160) } : {}), stateAt: now, item: req.item ?? null, buzz: null, profile, parent: req.parent ?? null, project: req.project ?? null, meeting: req.meeting ?? null, ...(req.voiceFrom ? { voiceFrom: req.voiceFrom } : {}), ...(brief ? (first ? { ctxSent: req.project } : { ctxDue: req.project }) : {}), ...(auto ? { projectAuto: true } : {}), ...(model ? { model } : {}), createdAt: now, updatedAt: now }));
-  if (first) file.flush();
+  file.update((v) => (v.sessions[id] = { id, harness: harness.id, native, area: req.area, title: req.title, titleSource: req.titleSource, state: idle ? "replied" : "running", ...(idle && slash.kind === "note" ? { preview: oneLine(slash.text, 160) } : {}), stateAt: now, item: req.item ?? null, buzz: null, profile, parent: req.parent ?? null, project: req.project ?? null, meeting: req.meeting ?? null, ...(req.voiceFrom ? { voiceFrom: req.voiceFrom } : {}), ...(brief ? (first ? { ctxSent: req.project } : { ctxDue: req.project }) : {}), ...(auto ? { projectAuto: true } : {}), ...(model ? { model } : {}), ...(req.coordinator ? { coordinator: req.coordinator, ...(coord && command ? { coordDue: true } : {}) } : {}), createdAt: now, updatedAt: now }));
+  if (first || req.coordinator) file.flush();
   publish({ t: "session.changed", session: file.value.sessions[id] });
   // A placeholder title (the prompt's first words): Hermes names its own sessions (server/sessions/hermes.ts);
   // any other harness gets a short one from Hermes' title model, once.
@@ -1029,6 +1045,28 @@ export async function stopSession(id: string) {
   return file.value.sessions[s.id];
 }
 
+/** A message as Alex's own (the app's send): a slash command runs as a command, anything else starts a turn. */
+export async function sendAsAlex(id: string, text: string, files: Upload[] = [], voice = false) {
+  const { s, h } = byId(id);
+  const command = (h as Harness).command?.bind(h);
+  if (!files.length && command && isSlash(text.trim())) {
+    const r = await command(s.native, text, s.area);
+    alexWrote(s.id, r.kind === "send");
+    return { ok: true, slash: r.kind === "send" ? { kind: "send" as const, display: r.display } : r };
+  }
+  await h.send(s.native, text, s.area, files);
+  alexWrote(s.id, true, text);
+  if (voice) markVoice(s.id);
+  return { ok: true };
+}
+
+/** A line from the app into a session's next turn (not from Alex): a report, a note. It runs from here. */
+export async function tellSession(id: string, text: string) {
+  const { s, h } = byId(id);
+  await h.send(s.native, text, s.area);
+  markRunning(s.id);
+}
+
 /** A session and its harness (404 when Jeff does not know it). */
 export function byId(id: string) {
   const s = file.value.sessions[id];
@@ -1103,16 +1141,7 @@ export function sessionRoutes() {
     if (files.length && s.harness !== "hermes" && !(h instanceof T3Harness)) throw new HttpError(400, "Anhänge gehen nur an Hermes- und T3-Sessions.");
     const text = files.length ? String(b.text ?? "") : need(b.text, "text");
     // A slash command Alex typed runs as a command; only one that starts a turn makes the session run.
-    const command = (h as Harness).command?.bind(h);
-    if (!files.length && command && isSlash(text.trim())) {
-      const r = await command(s.native, text, s.area);
-      alexWrote(s.id, r.kind === "send");
-      return { ok: true, slash: r.kind === "send" ? { kind: "send", display: r.display } : r };
-    }
-    await h.send(s.native, text, s.area, files);
-    alexWrote(s.id, true, text);
-    if (b.voice === true) markVoice(s.id);
-    return { ok: true };
+    return sendAsAlex(s.id, text, files, b.voice === true);
   });
 
   /** A message Alex spoke went to a session (the page's own Hermes line, dictation or GPT Live): { id } or { native }. */

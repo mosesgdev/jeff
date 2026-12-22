@@ -16,6 +16,7 @@ import { agentChats, agentMessages, waChatsNow } from "../whatsapp/index.ts";
 import { ackWord, kb, onOutboxReport, outboxItem, outboxView, proposeSend, sendApproved } from "../whatsapp/outbox.ts";
 import { adoptHermes, archiveSession, byId, closeSession, markRunning, markSeen, moveSession, renameSession, reopenSession, sessionList, setSessionProject, startSession, stopSession } from "./index.ts";
 import { sessionKey, type SessionRecord } from "./types.ts";
+import { coordinatedStart } from "../projects/coordinator.ts";
 
 const TOKEN = dataPath("agent-token");
 function token(): string {
@@ -201,7 +202,13 @@ export function agentRoutes() {
     callerOf(caller);
     const parent = adoptHermes(caller, { area, profile: typeof b.profile === "string" && b.profile !== "default" ? b.profile : undefined, title: typeof b.callerTitle === "string" ? b.callerTitle : undefined });
     const project = typeof b.project === "string" && b.project.trim() ? (area ? findProject(area, b.project.trim()).id : (() => { throw new HttpError(400, "project braucht area"); })()) : undefined;
-    const s = await startSession({ area, title: need(b.title, "title").slice(0, 120), prompt: need(b.prompt, "prompt"), harness: runner, parent: parent.id, ...(project !== undefined ? { project } : {}) });
+    const title = need(b.title, "title").slice(0, 120);
+    const prompt = need(b.prompt, "prompt");
+    // A project's coordinator: within its limit it starts now, over it the task waits (server/projects/coordinator.ts).
+    const r = await coordinatedStart(parent, { title, prompt, runner, area, ...(project !== undefined ? { project } : {}) }, () => startSession({ area, title, prompt, harness: runner, parent: parent.id, ...(project !== undefined ? { project } : {}) }));
+    if ("waiting" in r)
+      return { state: "wartet", waiting: true, id: r.waiting.id, title, position: r.position, say: `Wartet: „${title}“ startet von selbst, sobald eine der ${r.running} laufenden Sessions fertig ist (Platz ${r.position}, höchstens ${r.limit} gleichzeitig). Nicht erneut starten.` };
+    const s = r.started;
     return { ...brief(s), ...(s.model ? { model: s.model } : {}), say: `Session „${s.title}“ läuft${projectName(s) ? ` im Projekt „${projectName(s)}“` : ""}${s.model ? ` (Modell ${s.model})` : ""}.` };
   });
 

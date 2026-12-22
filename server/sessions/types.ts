@@ -101,6 +101,13 @@ export type SessionRecord = {
   /** The project was chosen by "Automatisch" (server/projects/auto.ts), not by Alex: shown as "automatisch" until
    *  he changes it. */
   projectAuto?: boolean;
+  /** Koordinator (server/projects/coordinator.ts): the project (folder id, in `area`) whose standing conversation
+   *  this is. Stays on the record when the coordinator is switched off (then it is an ordinary session); switched on
+   *  again, the same conversation goes on. At most one per project. */
+  coordinator?: string;
+  /** Its instruction (server/projects/coordinatorText.ts) still has to go with the next message (the first one
+   *  was a slash command). It goes exactly once, also across a restart. */
+  coordDue?: boolean;
   /** T3: the model the thread started with (agent/model.ts may have fallen back to another one). */
   model?: string;
   /** The meeting it was started from (server/meetings): "Daraus entstanden" in that meeting. */
@@ -123,7 +130,7 @@ export type SessionRecord = {
 /** base64 `data`, or the `path` of a file already streamed to /api/uploads (any size). */
 export type Upload = { name: string; mime: string; data: string; path?: string; size?: number };
 
-export type StartRequest = { area: string | null; title: string; prompt: string; /** Alex typed a slash command as the first message (run it, do not send it as text). */ slash?: boolean; files?: Upload[]; item?: string | null; folder?: string; worktree?: string; titleSource?: TitleSource; thread?: { community: string; channel: string; root: string } | null; parent?: string | null; project?: string | null; /** "Automatisch" in a Bereich's start composer: the small model picks the project. */ autoProject?: boolean; meeting?: string | null; voiceFrom?: string | null; /** The project's context block for the first message, hidden behind the app note (server/projects/page.ts). */ context?: string | null };
+export type StartRequest = { area: string | null; title: string; prompt: string; /** Alex typed a slash command as the first message (run it, do not send it as text). */ slash?: boolean; files?: Upload[]; item?: string | null; folder?: string; worktree?: string; titleSource?: TitleSource; thread?: { community: string; channel: string; root: string } | null; parent?: string | null; project?: string | null; /** "Automatisch" in a Bereich's start composer: the small model picks the project. */ autoProject?: boolean; /** The project's coordinator conversation (its project id): gets the coordinator's instruction once. */ coordinator?: string; meeting?: string | null; voiceFrom?: string | null; /** The project's context block for the first message, hidden behind the app note (server/projects/page.ts). */ context?: string | null };
 
 export interface Harness {
   readonly id: string;
