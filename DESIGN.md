@@ -298,6 +298,22 @@ right column starts with **Zuletzt fertig** (five, then "Alle N fertigen") and *
 `project:`, five, then "Alle N anzeigen"), then Eingang, Termine, Meetings, Dokumente and Notizen; an empty card is left
 out, never "Noch keine …". The composer stays at the bottom. Same order on the iPhone's Bereich page.
 
+**Projekt mit Koordinator (Alex, 22 Dec).** The middle is the coordinator's conversation in the session's chat view; its
+title row is the project's head ("← Bereich · Projekt ⋯ Koordinator an"), the composer says "Aufgabe oder Frage an
+Jeff". Before the first message: one calm line and one sentence above the composer, nothing else. A report from one of
+its sessions is one quiet line on the agent's side (`.rd-rep`: a turn-arrow, the session's name 12.5/500 `--ink2` as a
+link, what it did in `--ink3`; a failed queued start in `--st-err`), never the raw block. The right column is wider than
+the context column (`clamp(320px, 30vw, 440px)`, about 432px at 1440) with two tabs as soft pills, "Sessions" and
+"Kontext": Sessions lists Braucht dich · N, Läuft · N, Wartet · N (a clock, "Startet als Nächste …" / "Platz N in der
+Schlange", an × to remove, "Höchstens N gleichzeitig" under it), Fertig · N (six, then "Alle N anzeigen"); each row is
+mark, title (13.5/500), one line of its note or last words, time in mono. Kontext is the project's cards as in the plain
+column, without a second card around them. Up to 1100px the same sheet from the right. **Einstellungen**: the project's
+head with "Einstellungen", then rows of title (14/600) and one line of explanation (13.5 `--ink3`) with the control on
+the right (switch; "höchstens N ⌄" opening a menu 1–5; "höchstens 1.500 Tokens" as plain text, not a control; "Öffnen"),
+hairlines between rows, at most 800px wide. Switching off with tasks waiting opens a soft panel under the switch that
+lists them and asks: "Jetzt starten und ausschalten", "Verwerfen und ausschalten", "Abbrechen". The offer on a project
+without coordinator is one quiet line: "Kommen hier laufend Aufgaben an? [Koordinator einschalten]".
+
 **Projektansicht (Alex, 22 Dec).** A project's own view: head "← Bereich · Projekt ⋯" with its counts, then Braucht dich
 (the same cards), Läuft, Fertig (new answers first, then the last five, "Alle N anzeigen"), then Meetings when it has any.
 A project with nothing in it is one quiet line ("In X ist noch nichts passiert …"), never a stack of "Noch keine …". The

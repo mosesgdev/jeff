@@ -397,6 +397,23 @@ session (the orchestrator) starts a T3 run (the worker) with the plugin tool `je
   stored one). `ctxSent` records what went; writes flush at once so a restart sends nothing twice. The block sits after
   `[Jeff · App]` (`web/src/lib/appNote.ts`): Hermes' note stripping hides it, and T3 text is cut in the SSE pipe, the
   preview, the namer, `turns` and the web transcript; activity search drops hits inside it.
+- Koordinator (`server/projects/coordinator.ts`, `coordinatorText.ts`; Alex, 22 Dec): `setSettings` in
+  `server/projects/index.ts` writes `koordinator: an` / `koordinator-sessions: N` into context.md's front matter
+  (`withFront` keeps every other line, one /ops commit). `askCoordinator` makes the project's one Hermes session on
+  Alex's first message (`coordinator: <project>` on the record; a per-project lock against two windows) with the
+  instruction (≤ 1,500 characters) in the first message's hidden context (`coordDue` if that message was a command);
+  later messages go through `sendAsAlex`. `POST /api/agent/sessions/start` goes through `coordinatedStart`: a caller that
+  is an active coordinator (on, project open) starts while fewer of its children run than its limit and nothing waits;
+  else the task goes into `data/coordinator-queue.json` and the answer says `wartet`. `drain()` (single flight) runs on
+  every `session.changed` / `projects.changed`, 10 s after start and every minute; a failed start is told to the
+  coordinator once (`tellSession`) and leaves the queue. Switching off with tasks waiting is refused (409) until the
+  request says `waiting: "start" | "drop"`. Routes: `GET /api/projects/coordinator`, `POST /api/projects/coordinator/send`,
+  `POST /api/projects/coordinator/remove`, `POST /api/projects/settings`. Web: `web/src/ui/views/Coordinator.tsx`
+  (`CoordinatorView`, `CoordSide`, `ProjectSettings`), `lib/reports.ts` (report lines), `lib/bereichModel.ts` (the
+  coordinator is no row, its children not nested); iPhone: `ios/Jeff/Views/Koordinator.swift`, `Core/Report.swift`.
+- T3 model fallback (`agent/model.ts`): when T3 refuses the requested model ("… is not advertised … Advertised
+  models: …"), `scripts/t3-agent.ts` starts once more with the newest Opus of that same list and returns the model it
+  used; the session record keeps `model`, the start's answer names it.
 - `server/meetings` (ported from legacy-app, read-only on the vault): `parse.ts` reads a Recall note, `assign.ts` places
   it (Alex's correction, title, calendar invite, listed or learned people, Bereich name, config fallback), `index.ts`
   lists, summarizes with one `hermes chat --oneshot --source tool` run (cached in `data/meetings-cache/`), keeps ticked

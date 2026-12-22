@@ -218,11 +218,35 @@ its own; `server/projects/auto.ts`) with the shortened first message as data and
 (never closed ones). The answer must be exactly one id or `keins`; anything else counts as `keins`, and when unsure it
 says `keins`. Hard limit 3 s: on timeout, error or no gateway the session starts without a project, a late answer is
 dropped, the start never waits longer. Never for slash commands, sub-sessions (they inherit), voice calls, meetings,
-calendar, Buzz, Eingang or jeff_start_session. One message stays one session: no coordinator. The session then carries
+calendar, Buzz, Eingang or jeff_start_session. One message stays one session (the coordinator below is a separate option). The session then carries
 `projectAuto` and shows "Projekt · automatisch" in its head; a click opens the project choice, and a change by Alex
 clears the mark (the start-context rule as for any move). Measured on 31 real first messages of one Bereich (22 Dec,
 read-only): without a limit 12 right, 3 wrong, 16 keins, median 3.7 s, slowest 7.3 s, fastest 2.6 s; with the 3 s
 limit most starts go without a project.
+**Koordinator pro Projekt (Alex, 22 Dec).** An option per project, off by default (then everything stays as before).
+"Einstellungen" (the project's "…" and its row's context menu; its own view `bereich:<area>/<project>/einstellungen`,
+back leads to the project): the switch "Koordinator", "Sessions gleichzeitig" 1–5 (default 3, only while on), "Kontext
+beim Start · höchstens 1.500 Tokens" as a plain statement, "Projektseite · Öffnen". Saved in the front matter of the
+project's context.md (`koordinator: an`, `koordinator-sessions: N`) through the /ops writer; other lines stay as they
+are. On, the project has exactly one fixed Hermes conversation, marked on the session record (`coordinator`); it is made
+by Alex's first message (not by switching on), concurrent first messages never make two. Its instruction goes once and
+invisibly with that first message: answer questions directly; one session per independent task with a self-contained
+brief (`jeff_start_session`); never change code itself; look for an existing session on the topic first; check results
+and report briefly; approvals are Alex's; nothing goes outside; after finished work keep only the project page's
+"Stand" current, never Ziel or Regeln. Its sessions are ordinary children (parent, the project inherited, reports to
+the parent). The server enforces the limit for them: beyond it the task waits in a queue that survives a restart and
+starts by itself once one of them no longer runs; the tool's answer says "wartet". A failed start tells the coordinator
+once. Waiting tasks are listed and can be removed. Switching off keeps the conversation as a normal session and lets
+running sessions run; with tasks waiting Alex decides first (start them now or drop them). On again continues the same
+conversation. A closed project starts nothing from its queue. The view: the conversation in the middle ("Aufgabe oder
+Frage an Jeff"; reports from its sessions are one short line with the session's name and a click there), on the right
+"Sessions" (Braucht dich, Läuft, Wartet, Fertig: every session of the project, the coordinator itself not) and
+"Kontext". "Session direkt starten" (the "…") shows the project's plain list with the start composer. The coordinator
+is never a row of its own and never "läuft" just because its sessions work; the Bereich's project row says
+"Koordinator" quietly. A project's own view offers it in one quiet line once three sessions or more are in it.
+"Automatisch" stays as it is: it starts a normal session in the project. iPhone: Einstellungen, the conversation and
+the two tabs as their own views.
+
 **Projektliste im Bereich = nur Sessions; Meetings leben in der rechten Spalte und in der Meeting-Ansicht (Alex,
 14 Dec).** No meeting rows, no "N weitere Meetings", and a group's count, blue dot, auto-open and "zuletzt aktiv"
 order go by its sessions only; "Ohne Projekt" shows when sessions have no project (or the Bereich has none yet).
