@@ -107,9 +107,9 @@ export function bereichModel(sessions: Session[], area: string, projects: Projec
   return { need, open, quiet, closed, loose, loseCount, fertig, counts };
 }
 
-/** "1 wartet · 2 laufen · 1 neue Antwort": a project's state at the row's end. */
+/** "1 wartet · 2 laufen · 1 neu": a project's state at the row's end (the head's short words). */
 export function stateLine(c: BCount): string {
-  return [c.need && `${c.need} ${c.need === 1 ? "wartet" : "warten"}`, c.run && `${c.run} ${c.run === 1 ? "läuft" : "laufen"}`, c.neu && `${c.neu} ${c.neu === 1 ? "neue Antwort" : "neue Antworten"}`].filter(Boolean).join(" · ");
+  return [c.need && `${c.need} ${c.need === 1 ? "wartet" : "warten"}`, c.run && `${c.run} ${c.run === 1 ? "läuft" : "laufen"}`, c.neu && `${c.neu} neu`].filter(Boolean).join(" · ");
 }
 
 /** The head line: "1 braucht dich · 3 laufen · 1 neu", else "Alles ruhig". */

@@ -38,7 +38,7 @@ import { isPlaceholder, modelTitle, rankOf, titleSourceOf } from "./titles.ts";
 import { sideTitle } from "../../web/src/lib/btw.ts";
 import { projectBrief, projectOf } from "../projects/index.ts";
 import { coordinatorText } from "../projects/coordinatorText.ts";
-import { autoProject } from "../projects/auto.ts";
+import { autoProject, AUTO_LATER_MS } from "../projects/auto.ts";
 import { AUTO_PROJECT } from "../../web/src/lib/autoProject.ts";
 
 /** Pictures and files sent with a message: at most 20, each with a name, a type and base64 data or an upload path. */
@@ -758,7 +758,7 @@ export const sessionList = () => Object.values(file.value.sessions).sort((a, b) 
 export function moveSession(id: string, area: string | null) {
   const { s } = byId(id);
   if (area && !config().areas.some((a) => a.id === area)) throw new HttpError(400, "Diesen Bereich gibt es nicht.");
-  update(s.harness, s.native, area === s.area ? { area } : { area, project: null, ctxDue: null, projectAuto: false });
+  update(s.harness, s.native, area === s.area ? { area, autoPending: false } : { area, project: null, ctxDue: null, projectAuto: false, autoPending: false });
   return file.value.sessions[s.id];
 }
 
@@ -767,7 +767,7 @@ export function setSessionProject(id: string, project: string | null) {
   const { s } = byId(id);
   if (project && !projectOf(s.area, project)) throw new HttpError(400, "Dieses Projekt gibt es in dem Bereich nicht.");
   // Into another project: its context goes once with the next message. Out of every project: nothing is owed.
-  update(s.harness, s.native, { ...(project && project !== s.project ? { project, ctxDue: project } : project ? { project } : { project, ctxDue: null }), projectAuto: false });
+  update(s.harness, s.native, { ...(project && project !== s.project ? { project, ctxDue: project } : project ? { project } : { project, ctxDue: null }), projectAuto: false, autoPending: false });
   return file.value.sessions[s.id];
 }
 
@@ -843,15 +843,9 @@ export async function startSession(req: StartRequest & { harness?: string; scrat
   if (req.parent && req.project === undefined) req = { ...req, project: file.value.sessions[req.parent].project ?? null };
   if (req.project && !projectOf(req.area, req.project)) throw new HttpError(400, "Dieses Projekt gibt es in dem Bereich nicht.");
   const { harness, folder, worktree } = placeOf(req);
-  // "Automatisch" (only from a Bereich's start composer, only a plain first message): the small model picks one of
-  // the open projects before the start, so the project's context goes with the first message. Within the time
-  // limit or not at all: the start never waits longer, never fails on it.
-  let auto = false;
-  if (req.autoProject && req.area && !req.project && !req.parent && !req.voiceFrom && !req.meeting && !req.thread && !req.item && !req.slash && !isSlash(req.prompt.trimStart())) {
-    const r = await autoProject(req.area, req.prompt);
-    console.log(`[sessions] auto project ${req.area}: ${r.why}${r.project ? ` ${r.project}` : ""} in ${r.ms} ms`);
-    if (r.project && projectOf(req.area, r.project)) (req = { ...req, project: r.project }), (auto = true);
-  }
+  // "Automatisch" (only from a Bereich's start composer, only a plain first message; Alex, 22 Dec): the session starts
+  // at once; the small model picks one of the open projects afterwards, in the background (autoLater).
+  const auto = !!(req.autoProject && req.area && !req.project && !req.parent && !req.voiceFrom && !req.meeting && !req.thread && !req.item && !req.slash && !isSlash(req.prompt.trimStart()));
   // The project's context, once, with the first message (a slash command first: with the next real one).
   let brief: string | null = null;
   try {
@@ -869,9 +863,10 @@ export async function startSession(req: StartRequest & { harness?: string; scrat
   const now = Date.now();
   // A pure command as the first message (/usage) started no turn: the session waits for Alex, its answer is a note.
   const idle = !!slash && slash.kind !== "send";
-  file.update((v) => (v.sessions[id] = { id, harness: harness.id, native, area: req.area, title: req.title, titleSource: req.titleSource, state: idle ? "replied" : "running", ...(idle && slash.kind === "note" ? { preview: oneLine(slash.text, 160) } : {}), stateAt: now, item: req.item ?? null, buzz: null, profile, parent: req.parent ?? null, project: req.project ?? null, meeting: req.meeting ?? null, ...(req.voiceFrom ? { voiceFrom: req.voiceFrom } : {}), ...(brief ? (first ? { ctxSent: req.project } : { ctxDue: req.project }) : {}), ...(auto ? { projectAuto: true } : {}), ...(model ? { model } : {}), ...(req.coordinator ? { coordinator: req.coordinator, ...(coord && command ? { coordDue: true } : {}) } : {}), createdAt: now, updatedAt: now }));
+  file.update((v) => (v.sessions[id] = { id, harness: harness.id, native, area: req.area, title: req.title, titleSource: req.titleSource, state: idle ? "replied" : "running", ...(idle && slash.kind === "note" ? { preview: oneLine(slash.text, 160) } : {}), stateAt: now, item: req.item ?? null, buzz: null, profile, parent: req.parent ?? null, project: req.project ?? null, meeting: req.meeting ?? null, ...(req.voiceFrom ? { voiceFrom: req.voiceFrom } : {}), ...(brief ? (first ? { ctxSent: req.project } : { ctxDue: req.project }) : {}), ...(auto ? { autoPending: true } : {}), ...(model ? { model } : {}), ...(req.coordinator ? { coordinator: req.coordinator, ...(coord && command ? { coordDue: true } : {}) } : {}), createdAt: now, updatedAt: now }));
   if (first || req.coordinator) file.flush();
   publish({ t: "session.changed", session: file.value.sessions[id] });
+  if (auto) void autoLater(id, req.area!, req.prompt);
   // A placeholder title (the prompt's first words): Hermes names its own sessions (server/sessions/hermes.ts);
   // any other harness gets a short one from Hermes' title model, once.
   if (req.titleSource === "derived" && harness.id !== "hermes") void nameSession(id, req.prompt);
@@ -884,6 +879,31 @@ export async function startSession(req: StartRequest & { harness?: string; scrat
     return file.value.sessions[id];
   }
   return file.value.sessions[id];
+}
+
+/** "Automatisch" after the start (Alex, 22 Dec): the model gets up to AUTO_LATER_MS; its project is set only while
+ *  nothing else decided in the meantime: Alex chose a project or "Ohne Projekt", moved or archived the session (any
+ *  of these clears `autoPending`), or the project was closed. Its context then goes once with the next message
+ *  (ctxDue, the same rule as a move). Unter-Sessions started meanwhile without a project move along. Never throws. */
+let autoLimit: number | null = null;
+/** Tests only: the background limit. */
+export const _testAutoLimit = (ms: number | null) => void (autoLimit = ms);
+export async function autoLater(id: string, area: string, prompt: string) {
+  const r = await autoProject(area, prompt, autoLimit ?? AUTO_LATER_MS);
+  const s = file.value.sessions[id];
+  const p = r.project ? projectOf(area, r.project) : null;
+  const ok = !!s && !!s.autoPending && !s.archived && s.area === area && !s.project && !!p && !p.closed;
+  console.log(`[sessions] auto project ${area}: ${r.why}${r.project ? ` ${r.project}` : ""} in ${r.ms} ms${r.project && !ok ? " (verworfen)" : ""}`);
+  if (!s) return r;
+  if (!ok) {
+    if (s.autoPending) update(s.harness, s.native, { autoPending: false });
+    return r;
+  }
+  update(s.harness, s.native, { project: p.id, projectAuto: true, ctxDue: p.id, autoPending: false });
+  for (const k of Object.values(file.value.sessions))
+    if (k.parent === id && !k.project && !k.archived && k.area === area) update(k.harness, k.native, { project: p.id, ctxDue: p.id });
+  file.flush();
+  return r;
 }
 
 export { sideTitle } from "../../web/src/lib/btw.ts";

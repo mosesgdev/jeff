@@ -289,7 +289,7 @@ shows every session of the Bereich **exactly once** (`lib/bereichModel.ts`, test
 "1 braucht dich · 3 laufen · 1 neu" that is the sum of the rows below it (else "Alles ruhig"). Then, each only when it has
 something: **Braucht dich** (answerable cards: Freigeben, Antworten, choices), **Projekte** (a project with open work is one
 row: its app icon 22px, name 14/600, one line of its Ziel from context.md in `--ink2`, its state on the right "1 wartet · 1
-läuft · 1 neue Antwort"; under it, on the name's edge, its running and newly answered sessions with glyph, `T3` badge,
+läuft · 1 neu" (the head's short words; never cut, the Ziel line gives way); under it, on the name's edge, its running and newly answered sessions with glyph, `T3` badge,
 title, their last line quiet, time, running Unter-Sessions on the tree line, finished ones only as "+N"; a waiting session
 stands only under Braucht dich and counts in its project as "1 wartet"; projects divided by a 1px `--line`), then one folded
 line "N weitere Projekte ohne offene Arbeit" and "Abgeschlossen (N)", "+" on hover (always visible while the Bereich has no
@@ -931,6 +931,9 @@ Teilen).
 - Every control reachable by Tab, in reading order, with the neutral ring. Rail exception: 1.5px,
   drawn on each item's own shape (inside full-width rows, a circle on avatars).
 - Icon-only controls carry a label. State is never colour alone: blue items also say "Braucht dich".
+- iPhone at accessibility text sizes (22 Dec): a row's state and time move under its title, so the title gets the
+  full width (Alle `HomeRowView`, every `PlainRow`, the project row); a group head's count goes under its name. The
+  bar and the plus stop growing at xxLarge, their menus do not (names wrap).
 - Shortcuts: Esc closes the top layer, C opens Fokus on the current card, ⌘J opens Jeff. Show them with `Kbd` where they help.
 
 ## 11. Checklist for new UI
