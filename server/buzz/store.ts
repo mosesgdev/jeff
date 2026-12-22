@@ -9,7 +9,8 @@ import type { Event } from "nostr-tools/pure";
 
 export type Channel = { id: string; name: string; dm: boolean; priv: boolean; members: string[] };
 export type Msg = { id: string; ch: string; pubkey: string; at: number; text: string; root: string | null; mentions: string[]; edited?: number; deleted?: boolean };
-export type Person = { name: string; picture?: string; bot: boolean };
+export type Status = { emoji: string; emojiUrl?: string; text: string; expiresAt?: number; at: number };
+export type Person = { name: string; picture?: string; bot: boolean; status?: Status };
 export type ThreadSummary = { root: Msg; replies: number; lastAt: number; lastBy: string; people: string[] };
 
 const KEEP_PER_CHANNEL = 600;
@@ -68,6 +69,31 @@ export class BuzzStore {
     const c = this.channels.get(tag(ev, "d") ?? "");
     if (c) c.members = ev.tags.filter((t) => t[0] === "p").map((t) => t[1]);
     for (const t of ev.tags) if (t[0] === "p" && t[3] === "bot") this.bots.add(t[1]);
+  }
+
+  /** A person's status (kind 30315, d "general"), read as Buzz does (features/relay/user-status.ts): text in the
+   *  content, emoji in the emoji tag (a :code: one with its picture URL), optional expiration. Newest wins. */
+  status(ev: Event) {
+    if (ev.kind !== 30315 || tag(ev, "d") !== "general") return;
+    const [, emoji = "", url = ""] = ev.tags.find((t) => t[0] === "emoji") ?? [];
+    const text = ev.content.trim();
+    if (text.length > 100 || emoji.length > 100 || /[\r\n]/.test(text + emoji)) return;
+    const exp = ev.tags.find((t) => t[0] === "expiration")?.[1];
+    const expiresAt = exp === undefined ? undefined : Number(exp);
+    if (expiresAt !== undefined && (!Number.isSafeInteger(expiresAt) || expiresAt < 0)) return;
+    const old = this.statuses.get(ev.pubkey);
+    if (old && old.at >= ev.created_at) return;
+    const e = emoji.trim();
+    this.statuses.set(ev.pubkey, { emoji: e, text, at: ev.created_at, ...(/^:[a-z0-9_-]{1,64}:$/i.test(e) && /^https?:\/\/\S/i.test(url.trim()) ? { emojiUrl: url.trim() } : {}), ...(expiresAt === undefined ? {} : { expiresAt }) });
+  }
+  statuses = new Map<string, Status>();
+
+  /** The person with a status that is set and not expired. */
+  personView(pk: string): Person | undefined {
+    const p = this.people.get(pk);
+    const st = this.statuses.get(pk);
+    const live = st && (st.text || st.emoji) && (st.expiresAt === undefined || st.expiresAt > Date.now() / 1000);
+    return p && live ? { ...p, status: st } : p;
   }
 
   profile(ev: Event) {
@@ -164,6 +190,24 @@ export class BuzzStore {
     const r = this.byId.get(root);
     if (!r) return [];
     return [r, ...(this.msgs.get(r.ch) ?? []).filter((m) => m.root === root && !m.deleted)];
+  }
+
+  /** Per thread root in a channel: reply count, the repliers (newest first, distinct, at most 4) and whether a
+   *  reply from someone other than `me` is unread. One pass over the channel, for the reply line under a message. */
+  replyLines(ch: string, me: string | null): Map<string, { replies: number; repliers: string[]; people: Set<string>; unread: boolean }> {
+    const out = new Map<string, { replies: number; repliers: string[]; people: Set<string>; unread: boolean }>();
+    const list = this.msgs.get(ch) ?? [];
+    for (let i = list.length - 1; i >= 0; i--) {
+      const m = list[i];
+      if (!m.root || m.deleted) continue;
+      const r = out.get(m.root) ?? { replies: 0, repliers: [], people: new Set<string>(), unread: false };
+      r.replies++;
+      r.people.add(m.pubkey);
+      if (r.repliers.length < 4 && !r.repliers.includes(m.pubkey)) r.repliers.push(m.pubkey);
+      if (m.pubkey !== me && !this.isRead(m)) r.unread = true;
+      out.set(m.root, r);
+    }
+    return out;
   }
 
   /** Threads (sessions) of a channel, most recently active first. */

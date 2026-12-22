@@ -183,10 +183,14 @@ export class BuzzCommunity {
     if (!missing.length) return;
     const evs = await this.relay.query([{ kinds: [0], authors: missing, limit: 2000 }]);
     evs.sort((a, b) => a.created_at - b.created_at).forEach((ev) => this.store.profile(ev));
+    // Statuses (emoji next to the name) only if the relay serves them; a refusal changes nothing else.
+    const st = await this.relay.query([{ kinds: [30315], authors: missing, "#d": ["general"], limit: 2000 }]).catch(() => []);
+    st.forEach((ev) => this.store.status(ev));
   }
 
   private live(ev: Event) {
     const s = this.store;
+    if (ev.kind === 30315) return void s.status(ev);
     if (ev.kind === 30078) {
       // Alex changed his sidebar order (in Buzz Desktop, on the phone or here): read it again, once per burst.
       const d = ev.tags.find((t) => t[0] === "d")?.[1] ?? "";

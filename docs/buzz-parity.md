@@ -48,6 +48,38 @@ Jeff heute: `web/src/ui/comms/Buzz.tsx`, `BuzzJeff.tsx`, `BuzzMd.tsx`, `web/src/
 | Buzz neu laden ⌘R | Neu laden, Agenten laufen weiter. | src/app/App.tsx | Jeff lädt sich bei neuem Build selbst neu. Grund: betrifft Buzz' lokalen Host und Agenten. | — | bewusst nicht |
 | Settings-Gruppen | Community, Admin, Buzz, Plugins. | src/app/Settings.tsx | Nicht vorhanden. Grund: Einstellungen des Buzz-Desktop-Hosts. | — | bewusst nicht |
 
+## Darstellung: am Buzz-Code nachgemessen
+
+„Funktion vorhanden“ reicht nicht für „fertig“: hier steht je Teil das Maß aus dem Buzz-Code (Standarddichte, Avatar
+„small“, Textgröße 1), das Maß in Jeff und ob eine Abweichung behoben oder bewusst ist. Bewusst sind nur Jeffs Farben
+und deutsche Texte. Quellen: M = `src/features/messages/Messages.module.css`, C = `src/shared/design-system/styles/components.css`,
+T = `…/styles/tokens.css`, MR = `src/features/messages/MessageRow.tsx`. Geprüft headless mit erfundenen Daten
+(`web/test/buzz-compare.ts` misst und legt Jeff neben einen Screenshot des Originals).
+
+| Teil | Maß im Buzz-Code | Maß in Jeff | Abweichung |
+|---|---|---|---|
+| Seitenleiste: Karte | Radius 16, Innenabstand 4/8, 4px zwischen Karten (`bundled/channels/Channels.module.css:312`, `SidebarFrame.module.css:280`) | Radius 16, 4/8, 4px | behoben |
+| Seitenleiste: Zeile | 28px hoch, Radius 16, 4px/16px, Abstand 6, 14px, 2px zwischen Zeilen, ungelesen 700 (C:2931, C:3214, `ChannelSidebarRow.module.css:1, 372`) | 28px, Radius 16, 4/8/4/16 (rechts Platz für ⋯), 14px, 2px, 700 | behoben; gefüllte aktive Zeile in Jeffs `--prim` bewusst (Farbe) |
+| Seitenleiste: Zähler | Caption 12/16, 1lh hoch, 0/4px, Pille, leiser Grund (C:3164) | 12/16, 16px, 0/4px, Pille, 8 % Tinte | behoben |
+| Seitenleiste: Kartenkopf | min. 32px (`--size-row`), 0/16px (C:2164) | 32px | behoben |
+| Kanalkopf | min. 40px, 1px Linie unten, Titel 14px (C:2029, `ChannelHeaderIdentity.tsx:108`) | 40px, 1px, 14/500 | behoben (vorher 52px, 15px) |
+| Tageslinie | 12/16, Linien 0,5px, 20px oben und unten, Abstand 16 (M:200) | 12/16, 0,5px, 20px, 16 | behoben |
+| Kopfzeile der Nachricht | `.message .byline` → Caption: Name 12/16 500, Zeit 12/16 leise, Abstand 8 (M:353, M:4114) | Name 12/16 500, Zeit 12/16, 8 | behoben (vorher 14px) |
+| Status-Emoji | kind 30315 d=general, Emoji 14px neben dem Namen, 💬 bei nur Text, Tooltip (`relay/user-status.ts`, `StatusDisplay.tsx`) | gleich | Abweichung offen: Jeff liest den Status beim Laden, nicht live |
+| Avatar | 32px, oben bündig mit der ERSTEN Blase (`--avatar-inset` 4px), 8px daneben, Agenten abgerundet eckig (M:255, M:3732, M:3822–3893) | 32px, Oberkante = Blasenoberkante (gemessen 0px), 8px | behoben (vorher unten an der letzten Blase) |
+| Blase | 12px/16px, Radius 16, 14/20, Breite nach Inhalt bis max(60 %, 100 % − 104px) (M:3707, M:328) | gleich | behoben (vorher 9/16, Radius 20, 14/21) |
+| Eigene Nachricht | rechts, Spiegelung, Grund `--bubble-neutral` #e9e9ea / dunkel #2e2e2e (M:347, M:3995, T:796) | rechts, `--blk` #ececec / dunkel 7 % Tinte | Farbe bewusst (Jeff-Token) |
+| Folgenachricht | 2px oben/unten, ohne Avatar und Zeit (M:293, MR:2032) | 2px, ohne Avatar, Zeit als Tooltip | Abweichung offen (Phase 2): Buzz zeigt die Zeit in der Aktionsleiste bei Tastaturfokus |
+| Reaktionen | in der Blase, 8px darüber, 8px nach links, Chip 26px Pille ohne Rand 6 %, Zahl erst ab 2, Smiley zum Hinzufügen, untere Ecken 24 (M:449, M:4131, `MessageReactions.tsx:348, 580`) | gleich, gemessen 8/−8, 26px, Rand 0, Ecken 24 | behoben |
+| Antwortzeile | 12/16 400, ohne Pille, Gesichter 24px −4px überlappend mit 1,5px Ring, höchstens 4 (3 + „+N“), neueste oben, gebogene 2px-Linie Radius 20, 8px-Punkt bei neu, keine Zeit (`ReplySummary.tsx:10, 53–90`, M:1319–1418) | gleich | behoben (Alex' 20px-Gesichter → 24 laut Code) |
+| Erwähnung | Chip: Pille, 3px innen (2px vorn mit Bild), 10 % Grund, 500, Bild 1lh, ohne „@“; Name aus dem p-Tag; an mich in Akzentfarbe (`ReferenceText.tsx:51–160`, `chips.css:155`) | gleich; nur p-getaggte Personen, die der Text mit „@Name“ nennt | Farbe für „an Alex“ in Jeffs Blau bewusst |
+| Link | Symbol 1em je Dienst (Globus sonst), rohe Adresse über 45 Zeichen: 34 + „…“ + 10 (`bundled/links/InlineLink.tsx:50, 110, 276`) | gleich; volle Adresse im Tooltip und beim Kopieren | Linkfarbe Tinte statt Buzz-Akzent bewusst (Farbe); Hugeicons statt Phosphor (Jeffs Symbolsatz) |
+| Linkkarte | nur einfache Webseiten (kein bekannter Dienst, keine Datei), höchstens 5, 8px, 1px Rand, Radius 16, Kachel 40/8, Titel 14/500, Seite 12 (`link-previews/safety.ts:65`, `LinkPreviews.tsx:32`, `SmallCard.module.css`) | gleich; Abruf auf Jeffs Server (5 s, 512 KB, keine internen Adressen) | behoben |
+| Hover-Leiste | an der oberen rechten Ecke der Blase, Radius 20, 2px innen, 32px Knöpfe; direkt: Reaktion, Antworten, Link kopieren, Mehr (M:2501–2547, `MessageActionBar.tsx:657`) | gleich, gemessen 8px vom Blasenrand, unten bündig mit der Blasenoberkante | „Jeff fragen“ als Jeff-eigener Knopf |
+| Bild, Datei | Bild 360px breit, Radius 16; Datei 288px, min. 54px, Radius 18 (M:742, M:1697) | gleich | Abweichung offen (Phase 2): Buzz setzt Anhänge als eigene Zeile, Jeff noch in der Blase |
+| Eingabefeld | Radius 25, 1px Rand, `shadow-xs`, 12/6/6 innen, Text über Werkzeugleiste, 14px, 16px unten (M:990, M:1148) | Radius 25, 1px Rand, `shadow-xs`, 14px, 16px unten, einzeilig | Abweichung offen (Phase 3): Aufbau mit Werkzeugleiste |
+| Thread-Blatt | um das Eingabefeld 8px herum, Radius 25 + 8 = 33, Kopf 64px, oben mind. 8rem frei (`ComposerSheet.module.css:36–69`) | gleich | behoben (vorher Radius 28, 74 % hoch) |
+
 ## Phase 2: Nachrichten und Threads
 
 | Funktion | Buzz-Verhalten | Quelle | Jeff heute | Phase | Status |

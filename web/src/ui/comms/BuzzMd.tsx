@@ -6,10 +6,12 @@
 //   video (mp4, mov, webm, m4v)          → a player
 //   audio (mp3, m4a, ogg, wav, opus)     → a player
 //   anything else (pdf, html, zip …)     → a file card; pdf opens, the rest downloads (never rendered)
-import { memo, type ReactNode } from "react";
+import { createContext, memo, useContext, type ReactNode } from "react";
 import type { Components } from "streamdown/core";
 import { Markdown, withPlain } from "../../lib/sd.ts";
-import { BUZZ_MEDIA, buzzMediaSrc } from "../../lib/buzz.ts";
+import { BUZZ_MEDIA, buzzMediaSrc, type BuzzPerson } from "../../lib/buzz.ts";
+import { BuzzLink } from "./BuzzLinks.tsx";
+import { BuzzFace } from "./BuzzFace.tsx";
 import { ZoomImg } from "../views/chat/Rich.tsx";
 import { Icon } from "../ui.tsx";
 
@@ -58,18 +60,52 @@ export function BuzzMedia({ url, label }: { url: string; label: string }) {
   return <FileCard url={url} name={name} />;
 }
 
+// Mentions (Buzz features/messages/ReferenceText.tsx): a chip with the person's face and name, never the "@".
+// Only people named in the message's p tags become chips, and only where the text says "@" + their name:
+// names are resolved from the tags, never guessed from the text. A mention of Alex is highlighted.
+const MENTION = "https://mention.invalid/";
+const Who = createContext<{ people: Record<string, BuzzPerson>; me: string | null }>({ people: {}, me: null });
+const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/** "@Name" → a mention link for each p-tagged person whose name the text spells out. Code spans stay as they are. */
+export function markMentions(t: string, mentions: readonly string[], people: Record<string, BuzzPerson>): string {
+  const named = [...new Set(mentions)].map((pk) => ({ pk, name: people[pk]?.name?.trim() })).filter((x): x is { pk: string; name: string } => !!x.name).sort((a, b) => b.name.length - a.name.length);
+  if (!named.length) return t;
+  return t
+    .split(/(```[\s\S]*?```|`[^`\n]*`)/)
+    .map((part, i) => (i % 2 ? part : named.reduce((acc, { pk, name }) => acc.replace(new RegExp(`(^|[^\\p{L}\\p{N}_\\]\\[])@${esc(name)}(?![\\p{L}\\p{N}_])`, "gu"), (_, pre) => `${pre}[${name.replace(/[\[\]]/g, "")}](${MENTION}${pk})`), part)))
+    .join("");
+}
+
+function Mention({ pk, children }: { pk: string; children: ReactNode }) {
+  const { people, me } = useContext(Who);
+  const p = people[pk];
+  return (
+    <span className={pk === me ? "bz-at me" : "bz-at"} data-tip={p?.name}>
+      <BuzzFace name={p?.name ?? text(children)} picture={p?.picture} bot={p?.bot} size={20} />
+      {p?.name ?? children}
+    </span>
+  );
+}
+
 const MD: Components = withPlain({
   img: ({ src, alt }) => (typeof src === "string" ? <BuzzMedia url={src} label={alt ?? ""} /> : null),
   a: ({ href, children }) => {
+    if (href?.startsWith(MENTION)) return <Mention pk={href.slice(MENTION.length)}>{children}</Mention>;
     if (href && BUZZ_MEDIA.test(href)) return <BuzzMedia url={href} label={text(children)} />;
+    if (!href) return <>{children}</>;
     return (
-      <a href={href} target="_blank" rel="noreferrer">
+      <BuzzLink href={href} label={text(children)}>
         {children}
-      </a>
+      </BuzzLink>
     );
   },
 });
 
-export const BuzzMd = memo(function BuzzMd({ text: t }: { text: string }) {
-  return <Markdown text={t} components={MD} />;
+export const BuzzMd = memo(function BuzzMd({ text: t, mentions = [], people = {}, me = null }: { text: string; mentions?: readonly string[]; people?: Record<string, BuzzPerson>; me?: string | null }) {
+  return (
+    <Who.Provider value={{ people, me }}>
+      <Markdown text={markMentions(t, mentions, people)} components={MD} />
+    </Who.Provider>
+  );
 });

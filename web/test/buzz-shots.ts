@@ -14,7 +14,17 @@ if (!OUT) throw new Error("BUZZ_SHOTS=<dir> (outside the repo)");
 mkdirSync(OUT, { recursive: true });
 const only = process.argv.slice(2);
 
-const vite = await createServer({ configFile: false, root: import.meta.dirname + "/buzz", cacheDir: import.meta.dirname + "/../../node_modules/.vite-buzz-test", plugins: [react()], logLevel: "error", server: { host: "127.0.0.1", port: 0 }, optimizeDeps: { include: ["react", "react-dom/client", "react/jsx-dev-runtime"] } });
+// Relay pictures in the harness: one invented drawing (a landscape), served where Jeff's media proxy would be.
+const media = {
+  name: "buzz-media",
+  configureServer(server: { middlewares: { use: (path: string, fn: (req: unknown, res: { setHeader: (k: string, v: string) => void; end: (b: string) => void }) => void) => void } }) {
+    server.middlewares.use("/api/buzz/media", (_req, res) => {
+      res.setHeader("Content-Type", "image/svg+xml");
+      res.end(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 480"><rect width="720" height="480" fill="#dbeafe"/><circle cx="560" cy="120" r="56" fill="#fde68a"/><path d="M0 380l180-170 140 120 110-90 290 230H0z" fill="#86efac"/><path d="M0 480V400l220-90 200 80 300-60v150z" fill="#4ade80"/></svg>`);
+    });
+  },
+};
+const vite = await createServer({ configFile: false, root: import.meta.dirname + "/buzz", cacheDir: import.meta.dirname + "/../../node_modules/.vite-buzz-test", plugins: [react(), media], logLevel: "error", server: { host: "127.0.0.1", port: 0 }, optimizeDeps: { include: ["react", "react-dom/client", "react/jsx-dev-runtime"] } });
 await vite.listen();
 const url = `http://127.0.0.1:${(vite.httpServer!.address() as { port: number }).port}/`;
 const browser = await chromium.launch({ headless: true, ...(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : { channel: "chrome" }) });
@@ -25,10 +35,10 @@ export const edges = (page: Page) =>
     return { search: q(".bz-search"), cards: q(".bz-card"), read: q(".bz-read"), col: q(".bz-read > .bz-msgs .bz-col"), comp: q(".bz-read > .mo-comp"), sheet: q(".bz-thread.sheet"), pane: q(".bz-pane") };
   });
 
-async function shot(name: string, o: { w: number; dark?: boolean; state?: string; act?: (p: Page) => Promise<void> }) {
+async function shot(name: string, o: { w: number; h?: number; dark?: boolean; state?: string; ch?: string; act?: (p: Page) => Promise<void> }) {
   if (only.length && !only.some((x) => name.includes(x))) return;
-  const page = await browser.newPage({ viewport: { width: o.w, height: 900 }, deviceScaleFactor: 2, colorScheme: o.dark ? "dark" : "light" });
-  await page.goto(url + "?" + new URLSearchParams({ ...(o.dark ? { dark: "1" } : {}), ...(o.state ? { state: o.state } : {}) }));
+  const page = await browser.newPage({ viewport: { width: o.w, height: o.h ?? 900 }, deviceScaleFactor: 2, colorScheme: o.dark ? "dark" : "light" });
+  await page.goto(url + "?" + new URLSearchParams({ ...(o.dark ? { dark: "1" } : {}), ...(o.state ? { state: o.state } : {}), ...(o.ch ? { ch: o.ch } : {}) }));
   await page.waitForSelector(".bz-side, .mo-page.bz");
   await page.waitForTimeout(500);
   if (o.act) await o.act(page);
@@ -39,7 +49,7 @@ async function shot(name: string, o: { w: number; dark?: boolean; state?: string
 }
 
 const openThread = async (p: Page) => {
-  await p.locator(".bz-replies").first().click();
+  await p.locator(".bz-thr").first().click();
   await p.waitForSelector(".bz-thread");
 };
 const dragHold = async (p: Page) => {
@@ -59,6 +69,9 @@ for (const dark of [false, true]) {
   }
   await shot(`seitenspalte-${t}-1100`, { w: 1100, dark, act: async (p) => (await openThread(p), await p.getByRole("button", { name: "In die Seitenspalte" }).click()) });
   await shot(`session-daneben-${t}-1100`, { w: 1100, dark, act: async (p) => (await openThread(p), await p.getByRole("button", { name: "Session starten" }).click().catch(() => {})) });
+  await shot(`nachrichten-${t}`, { w: 1440, dark, ch: "termine" });
+  await shot(`nachrichten-hover-${t}`, { w: 1440, dark, ch: "termine", act: async (p) => p.locator(".bz-msg").nth(1).locator(".bz-bubble").hover() });
+  await shot(`beitrag-${t}`, { w: 1440, h: 1400, dark });
   await shot(`gruppen-ziehen-${t}`, { w: 1440, dark, act: dragHold });
   await shot(`menue-zeile-${t}`, { w: 1440, dark, act: async (p) => p.locator('.bz-row[data-row="ch-design"]').click({ button: "right" }) });
   await shot(`menue-karte-${t}`, { w: 1440, dark, act: async (p) => p.locator('[data-card="group:w-kunden"] .bz-ch-h').click({ button: "right" }) });

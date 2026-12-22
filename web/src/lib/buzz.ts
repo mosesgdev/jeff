@@ -9,6 +9,8 @@ export type BuzzMsg = {
   id: string; ch: string; pubkey: string; at: number; text: string; root: string | null; mentions: string[];
   edited?: number; deleted?: boolean; from: string; picture?: string; bot: boolean; mine: boolean; jeff?: boolean;
   reactions: Record<string, string[]>; replies?: number;
+  /** Thread root in a channel: who replied (newest first, at most 4) and whether a reply is unread. */
+  repliers?: string[]; replierCount?: number; threadUnread?: boolean;
   /** A thread root Alex follows in Jeff (new replies wait in the Eingang). */
   followed?: boolean;
 };
@@ -63,7 +65,7 @@ export const buzzFollow = (c: string, id: string, on: boolean) => post<{ root: s
 export const buzzLink = (c: string, id: string) => get<{ link: string }>(`/api/buzz/${encodeURIComponent(c)}/link/${encodeURIComponent(id)}`).then((r) => r.link);
 export const buzzDelete = (c: string, id: string) => post(`/api/buzz/${encodeURIComponent(c)}/delete`, { id });
 export const buzzMore = (c: string, channel: string, before: number) => post<{ added: number }>(`/api/buzz/${encodeURIComponent(c)}/more`, { channel, before });
-export type BuzzPerson = { name: string; picture?: string; bot: boolean };
+export type BuzzPerson = { name: string; picture?: string; bot: boolean; /** Buzz status (kind 30315), set and not expired. */ status?: { emoji: string; emojiUrl?: string; text: string } };
 export const buzzPeople = (c: string) => get<Record<string, BuzzPerson>>(`/api/buzz/${encodeURIComponent(c)}/people`);
 
 /** A relay media URL (https://<relay>/media/<sha256>.<ext>) through Jeff's server, which fetches it signed:
