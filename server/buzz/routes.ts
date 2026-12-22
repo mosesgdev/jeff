@@ -232,6 +232,19 @@ export function buzzRoutes() {
     return { ok: true };
   });
 
+  // Search as Buzz (⌘K): its operators, Jeff's messages and the relay's NIP-50 search. A read only.
+  route("GET", "/api/buzz/:community/search", async (req) => {
+    const c = community(req.params.community);
+    const r = await c.search((req.query.get("q") ?? "").slice(0, 500), req.query.get("in") || undefined);
+    return {
+      ambiguous: r.ambiguous ?? null,
+      messages: r.messages.map((m) => {
+        const ch = c.store.channels.get(m.ch);
+        return { ...c.view(m), chName: ch ? (ch.dm ? dmName(c, ch.members) || ch.name : ch.name) : "", chDm: !!ch?.dm };
+      }),
+    };
+  });
+
   // Merken (Buzz Saved, kind 30300): Alex's own encrypted item, only on his click.
   route("POST", "/api/buzz/:community/save", async (req) => {
     const b = await req.body();

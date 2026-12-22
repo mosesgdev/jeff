@@ -287,6 +287,56 @@ test("Merken as Buzz: bookmark marks after the time (alarm when dated), the tool
   await p.close();
 });
 
+test("search as Buzz: ⌘K, the filter guide, message hits with the words marked, arrows and Enter go to the message", async () => {
+  const p = await open("");
+  await p.waitForSelector(".bz-msg");
+  await p.locator(".bz-msg").last().click({ position: { x: 4, y: 4 } });
+  await p.keyboard.press("Meta+k");
+  const field = p.getByRole("textbox", { name: "Nachrichten, Kanäle und Personen suchen" });
+  assert.ok(await field.evaluate((el) => el === document.activeElement), "⌘K focuses the search");
+  await p.waitForSelector(".bz-guide");
+  await p.locator(".bz-guide-r", { hasText: "from:me" }).click();
+  assert.equal(await field.inputValue(), "from:me ");
+  await field.fill("Export");
+  await p.waitForSelector(".bz-hit");
+  assert.ok((await p.locator(".bz-hit").count()) >= 1);
+  assert.equal((await p.locator(".bz-hit mark").first().innerText()).toLowerCase(), "export");
+  assert.deepEqual(await p.evaluate(() => (window as any).__searches.at(-1)), "Export");
+  const first = await p.locator(".bz-hit").first().getAttribute("data-hit");
+  await field.press("Enter");
+  await p.waitForSelector(`.bz-msg.hi[data-mid="${first}"]`);
+  await field.fill("");
+  await field.press("Escape");
+  await p.close();
+});
+
+test("find in the conversation as Buzz: ⌘F, every match marked, i / n, Enter steps, Esc closes and gives focus back", async () => {
+  const p = await open("");
+  await p.waitForSelector(".bz-msg");
+  await p.getByRole("textbox", { name: /Nachricht an/ }).click();
+  await p.keyboard.press("Meta+f");
+  const q = p.getByRole("textbox", { name: "Im Gespräch suchen" });
+  await q.waitFor();
+  await q.fill("export");
+  const count = p.locator(".bz-find-n");
+  await p.waitForFunction(() => /^1 \/ \d+$/.test(document.querySelector(".bz-find-n")?.textContent ?? ""));
+  const n = Number((await count.innerText()).split("/")[1]);
+  assert.ok(n >= 3, `found ${n}`);
+  assert.equal(await p.evaluate(() => (CSS as any).highlights.get("bz-find").size), n);
+  await q.press("Enter");
+  assert.equal(await count.innerText(), `2 / ${n}`);
+  await q.press("Shift+Enter");
+  await q.press("Shift+Enter");
+  assert.equal(await count.innerText(), `${n} / ${n}`);
+  await q.fill("gibtesnicht");
+  assert.equal(await count.innerText(), "Keine Treffer");
+  await q.press("Escape");
+  await q.waitFor({ state: "detached" });
+  assert.equal(await p.evaluate(() => (CSS as any).highlights.has("bz-find")), false);
+  assert.match((await p.evaluate(() => document.activeElement?.getAttribute("aria-label"))) ?? "", /Nachricht an|Nachricht/);
+  await p.close();
+});
+
 test("a community without pins shows no pin item and no pin button", async () => {
   const p = await open("nopins");
   await p.waitForSelector(".bz-msg");

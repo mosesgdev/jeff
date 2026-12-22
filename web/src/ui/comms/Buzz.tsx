@@ -4,7 +4,7 @@
 // (lib/buzz.ts): a channel or thread is fetched once, then buzz.msg / buzz.react events keep it current.
 // Alex sends as himself, at once (no hold, no Rückgängig); a failed send puts the text and files back into the
 // composer.
-import { Fragment, type ReactNode, createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Fragment, type ReactNode, createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { buzzMediaSrc, buzzChannel, buzzChannels, buzzDelete, buzzEdit, buzzFollow, buzzLink, buzzMore, buzzPeople, buzzReact, buzzRead, buzzSend, buzzStatus, buzzThread, buzzUnread, buzzPin, buzzSave, buzzTyping, useTypers, type Typer, buzzUpload, buzzWillShrink, type BuzzFile, onBuzzMsg, onBuzzPins, onBuzzReact, type BuzzChannel, type BuzzMsg, type BuzzPerson, type BuzzStatus } from "../../lib/buzz.ts";
 import { onLive } from "../../lib/live.ts";
 import { remind, useReminders } from "../../lib/reminders.ts";
@@ -16,6 +16,7 @@ import { useContextMenu, type CtxItem } from "../ContextMenu.tsx";
 import { ForwardCard, ForwardDialog, PinsPop } from "./BuzzActions.tsx";
 import { FileCards, MediaGroup, downloadAll, splitAttachments } from "./BuzzMedia.tsx";
 import { BuzzMd } from "./BuzzMd.tsx";
+import { FindBar } from "./BuzzFind.tsx";
 import { LinkCards, copyWhole } from "./BuzzLinks.tsx";
 import { BuzzFace } from "./BuzzFace.tsx";
 import { BuzzSidebar } from "./BuzzSidebar.tsx";
@@ -190,7 +191,7 @@ export function BuzzPage({ focus, agent, session }: { focus: BuzzFocus | null; a
   return (
     <ActsCtx.Provider value={acts}>
     <div className={cx("mo-page bz", side && "with-side")}>
-      <BuzzSidebar chans={chans} communities={status.communities.map((x) => ({ id: x.id, label: x.label }))} open={open} onOpen={pick} setNote={setNote} />
+      <BuzzSidebar chans={chans} communities={status.communities.map((x) => ({ id: x.id, label: x.label }))} open={open} onOpen={pick} onGo={go} setNote={setNote} />
       <section className="bz-read">
         {offline.length > 0 && (
           <p className="bz-offline" role="status">
@@ -526,19 +527,33 @@ function MsgList({ c, here, where, msgs, error, jump, open, newFrom, older, onOl
     setAway(null);
   };
   const [hi, setHi] = useState<string | null>(null);
+  // A jump (a search hit, a forward's original) scrolls to the message once; one older than what is loaded
+  // brings older pages until it shows or the history ends.
+  const jumped = useRef<string | null>(null);
   useEffect(() => {
-    if (!jump || !msgs) return;
+    if (!jump) return void (jumped.current = null);
+    if (!msgs || jumped.current === jump) return;
     const el = box.current?.querySelector(`[data-mid="${CSS.escape(jump)}"]`);
-    if (!el) return;
+    if (!el) {
+      if (onOlder && older === "idle") void onOlder();
+      return;
+    }
+    jumped.current = jump;
     el.scrollIntoView({ block: "center" });
     setHi(jump);
+  }, [jump, msgs?.length, older]);
+  useEffect(() => {
+    if (!hi) return;
     const t = setTimeout(() => setHi(null), 2200);
     return () => clearTimeout(t);
-  }, [jump, !!msgs]);
+  }, [hi]);
+  // ⌘F belongs to the thread when focus is in it, else to the channel.
+  const owns = useCallback(() => !!document.activeElement?.closest(".bz-thread") === (here.root !== null), [here.root]);
   // One person within GROUP_GAP, nothing in between: one name above the first bubble, one face at the last.
   const joins = (a: BuzzMsg | undefined, b: BuzzMsg | undefined, i: number) => !!a && !!b && a.pubkey === b.pubkey && b.at - a.at < GROUP_GAP && !a.deleted && !b.deleted && !(sepAfterFirst && i === 1) && dayKey(a.at) === dayKey(b.at);
   return (
     <div className="bz-msgs" ref={box} onScroll={onScroll}>
+      <FindBar scope={box} owns={owns} version={msgs} />
       <div className="bz-col">
         {older === "loading" && <p className="bz-older">Ältere Nachrichten laden …</p>}
         {older === "start" && start && <p className="bz-older">{start}</p>}

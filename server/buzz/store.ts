@@ -157,15 +157,31 @@ export class BuzzStore {
   }
 
   /** A kind 9 message. Returns it if it is new. */
-  message(ev: Event): Msg | null {
+  /** A message event read, without keeping it (search results from the relay stay out of the channel lists). */
+  parse(ev: Event): Msg | null {
     const ch = tag(ev, "h");
-    if (!ch || this.byId.has(ev.id)) return null;
+    if (!ch) return null;
     const m: Msg = { id: ev.id, ch, pubkey: ev.pubkey, at: ev.created_at, text: ev.content, root: rootOf(ev), mentions: ev.tags.filter((t) => t[0] === "p").map((t) => t[1]) };
     const files = imeta(ev);
     if (files.length) m.files = files;
     // A forward shows its note as the text and the original as a card (the quote in the content is for other clients).
     const fwd = readForward(ev);
-    if (fwd) (m.text = fwd.note), (m.forward = forwarded(fwd.snapshot)), (this.quotes ??= new Map()).set(m.id, forwardQuote(fwd.snapshot));
+    if (fwd) (m.text = fwd.note), (m.forward = forwarded(fwd.snapshot));
+    return m;
+  }
+
+  /** Every message Jeff holds, newest channel lists first (for search on the device). */
+  *all(): Generator<Msg> {
+    for (const list of this.msgs.values()) yield* list;
+  }
+
+  message(ev: Event): Msg | null {
+    if (this.byId.has(ev.id)) return null;
+    const m = this.parse(ev);
+    if (!m) return null;
+    const fwd = m.forward && readForward(ev);
+    if (fwd) (this.quotes ??= new Map()).set(m.id, forwardQuote(fwd.snapshot));
+    const ch = m.ch;
     this.byId.set(m.id, m);
     const list = this.msgs.get(ch) ?? [];
     // Insert in order (live events are almost always the newest; bulk loads arrive newest first).
