@@ -263,7 +263,9 @@ function Jetzt({ open, fits, now, busy, end, areas, sessions, onSession, onWhats
   const [skip, setSkip] = useState(skipped);
   const [busyBtn, setBusyBtn] = useState(false);
   // what fits today first (most binding first), then the rest: Jetzt never asks for what Heute liefern says won't fit
-  const ordered = [...open.filter((z) => fits.has(z.id)), ...open.filter((z) => !fits.has(z.id) && !z.overdue)];
+  // one that waits for something else ("sobald Instagram das freigibt") is not for now
+  const ready = open.filter((z) => !/\bsobald\b/i.test(z.text));
+  const ordered = [...ready.filter((z) => fits.has(z.id)), ...ready.filter((z) => !fits.has(z.id) && !z.overdue)];
   const left = ordered.filter((z) => !skip.ids.includes(z.id));
   const list = left.length ? left : ordered;
   const z = list[0] ?? null;
