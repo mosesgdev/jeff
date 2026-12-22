@@ -387,14 +387,14 @@ struct ChatHeader<Trailing: View>: View {
     .background {
       GeometryReader { g in
         let stop = max(0.5, 1 - ChatHeadFrame<EmptyView>.fade / max(1, g.size.height))
-        // The first 60 % of the fade still covers (a line cut by the pill is never half-readable under it); only
-        // the last few points run out into the transcript.
-        let mid = stop + (1 - stop) * 0.6
+        // The fade still covers and blurs (a line cut by the pill is never half-readable under it); only its last
+        // points run out into the transcript.
+        let at = { (f: CGFloat) in stop + (1 - stop) * f }
         ZStack {
           Rectangle().fill(.regularMaterial)
-            .mask(LinearGradient(stops: [.init(color: .black, location: 0), .init(color: .black, location: mid), .init(color: .clear, location: 1)], startPoint: .top, endPoint: .bottom))
+            .mask(LinearGradient(stops: [.init(color: .black, location: 0), .init(color: .black, location: at(0.9)), .init(color: .clear, location: 1)], startPoint: .top, endPoint: .bottom))
           Rectangle().fill(T.ground)
-            .mask(LinearGradient(stops: [.init(color: .black.opacity(0.94), location: 0), .init(color: .black.opacity(0.94), location: stop), .init(color: .black.opacity(0.9), location: mid), .init(color: .clear, location: 1)], startPoint: .top, endPoint: .bottom))
+            .mask(LinearGradient(stops: [.init(color: .black.opacity(0.94), location: 0), .init(color: .black.opacity(0.94), location: stop), .init(color: .black.opacity(0.92), location: at(0.6)), .init(color: .black.opacity(0.6), location: at(0.85)), .init(color: .clear, location: 1)], startPoint: .top, endPoint: .bottom))
         }
       }
       .padding(.bottom, -ChatHeadFrame<EmptyView>.fade)
