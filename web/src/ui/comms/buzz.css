@@ -66,6 +66,24 @@
   margin: -1px;
   scrollbar-width: none;
 }
+/* Buzz scroll fade "scrolled" (components.css:1572): 16px feather at an edge with cards past it */
+.rd .bz-cards[data-fade="end"] {
+  mask-image: linear-gradient(to top, transparent, #000 16px);
+}
+.rd .bz-cards[data-fade="start"] {
+  mask-image: linear-gradient(to bottom, transparent, #000 16px);
+}
+.rd .bz-cards[data-fade="both"] {
+  mask-image: linear-gradient(to bottom, transparent, #000 16px, #000 calc(100% - 16px), transparent);
+}
+@media (prefers-reduced-transparency: reduce) {
+  .rd .bz-cards[data-fade] {
+    mask-image: none;
+  }
+}
+.rd .bz-cards > :last-child {
+  margin-bottom: 8px;
+}
 .rd .bz-cards::-webkit-scrollbar {
   display: none;
 }

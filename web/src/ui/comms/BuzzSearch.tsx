@@ -16,37 +16,8 @@ export const FILTERS: { label: string; examples: [string, string][] }[] = [
   { label: "Genau", examples: [['"genau diese Worte"', "Als Phrase"], ["-entwurf", "Ohne „entwurf“"]] },
 ];
 
-const fold = (t: string) => t.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
-/** The words a query looks for (not operators, not -words), for highlighting. */
-export function queryWords(q: string): string[] {
-  const text = q.replace(/(^|\s)(from|in|after|before|on|during):\S+/gi, " ");
-  const out: string[] = [];
-  text.split('"').forEach((part, i) => {
-    if (i % 2) return void (part.trim() && out.push(part.trim()));
-    for (const w of part.split(/\s+/)) if (w && !w.startsWith("-") && /[\p{L}\p{N}]/u.test(w) && w.toLowerCase() !== "or") out.push(w);
-  });
-  return out;
-}
-
-/** Markdown marks out, as Buzz's preview shows a message (lists, emphasis, code, links as their text). */
-export const plain = (t: string) =>
-  t
-    .replace(/^\s{0,3}(#{1,6}|>|[-*+]|\d+\.)\s+/gm, "")
-    .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
-    .replace(/(\*\*|__|~~|`)/g, "")
-    .replace(/\\([\\`*_[\]()#<>~&])/g, "$1")
-    .replace(/(^|[^\w*])[*_]([^*_\n]+)[*_](?=[^\w*]|$)/g, "$1$2");
-
-/** The text around the first match (Buzz snippet.ts: about 40 characters before it), on one line. */
-export function snippet(text: string, words: string[], max = 160): string {
-  const one = plain(text).replace(/\s+/g, " ").trim();
-  const f = fold(one);
-  const at = Math.min(...words.map((w) => f.indexOf(fold(w))).filter((i) => i >= 0), Infinity);
-  if (!isFinite(at) || at < 50) return one.length > max ? one.slice(0, max - 1) + "…" : one;
-  const start = one.lastIndexOf(" ", at - 40) + 1 || at - 40;
-  const cut = one.slice(start);
-  return "…" + (cut.length > max ? cut.slice(0, max - 1) + "…" : cut);
-}
+import { fold, plain, queryWords, snippet } from "../../lib/buzzSnippet.ts";
+export { plain, queryWords, snippet };
 
 /** Text with the query's words marked. */
 export function Marked({ text, words }: { text: string; words: string[] }) {

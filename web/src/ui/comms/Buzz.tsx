@@ -923,10 +923,19 @@ function BuzzComposer({ c, ch, root, author, placeholder, send: go, place }: { c
   const box = useRef<HTMLDivElement>(null);
   const [fmt, setFmt] = useState(() => localStorage.getItem("jeff.buzz.format") === "1");
   const fieldEl = () => box.current?.querySelector<HTMLTextAreaElement>(".rd-pill textarea") ?? null;
+  // The selection is put back right after React commits the new text (a layout effect), before the next key
+  // event: set a frame later, a quick second ⌘B saw a bare caret and wrapped nothing again.
+  const sel = useRef<{ start: number; end: number } | null>(null);
+  useLayoutEffect(() => {
+    const el = fieldEl(), r = sel.current;
+    if (!el || !r) return;
+    sel.current = null;
+    el.focus();
+    el.setSelectionRange(r.start, r.end);
+  }, [text]);
   const edit = (r: { text: string; start: number; end: number }) => {
-    const el = fieldEl();
+    sel.current = { start: r.start, end: r.end };
     setText(r.text);
-    requestAnimationFrame(() => el && (el.focus(), el.setSelectionRange(r.start, r.end)));
   };
   const format = (f: BuzzFormat) => {
     const el = fieldEl();
