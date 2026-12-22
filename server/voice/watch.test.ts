@@ -3,7 +3,7 @@ import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { after, before, beforeEach, describe, test } from "node:test";
 import { WebSocket, WebSocketServer } from "ws";
-import { attachWatchVoice, liveCalls, type CallSetup } from "./watch.ts";
+import { attachWatchVoice, liveCalls, watchReportLine, type CallSetup } from "./watch.ts";
 import { FRAME_SAMPLES, Kind, Reorder, State, coder, decodeAudio, encodeAudio, frame, json, parse, peak } from "./watchWire.ts";
 
 const sine = (n: number, amp: number, f = 440) => Int16Array.from({ length: n }, (_, i) => Math.round(amp * Math.sin((2 * Math.PI * f * i) / 16000)));
@@ -255,15 +255,71 @@ describe("watch call bridge", () => {
     const end = lines.find((l) => l.includes("ended after"))!;
     assert.match(end, /watch→iphone \{"frames":40,"dropped":2\}/);
     assert.match(end, /iphone→watch \{"frames":3\}/);
+    assert.match(end, /\(by Uhr: aufgelegt\)/);
+  });
+
+  test("the end log names who ended the call and how much voice went to the watch", async () => {
+    const lines: string[] = [];
+    setup = { log: (l) => lines.push(l) };
+    const p = await phone();
+    await until(() => mock.ws);
+    mock.say({ type: "session.started" });
+    mock.say({ type: "session.output_audio.delta", delta: pcmBytes(sine(FRAME_SAMPLES * 2, 8000)).toString("base64") });
+    await until(() => p.of(Kind.voice).length === 2);
+    p.send(Kind.hangup, JSON.stringify({ by: "watch", why: "abgestürzt?\n<x>", link: { frames: 9, dropped: 0 } }));
+    await until(() => lines.some((l) => l.includes("ended after")));
+    const end = lines.find((l) => l.includes("ended after"))!;
+    assert.match(end, /\(by Uhr: abgestürzt\?x\)|\(by Uhr: abgestürztx\)/);
+    assert.match(end, /to the watch 2 voice frames \(2 with sound\)/);
+    assert.match(end, /watch→iphone \{"frames":9,"dropped":0\}/);
+  });
+
+  test("a cut drops the rest of Jeff's turn and names the seq where his voice is new again", async () => {
+    const p = await phone();
+    await until(() => mock.ws);
+    mock.say({ type: "session.started" });
+    const loud = () => pcmBytes(sine(FRAME_SAMPLES, 8000)).toString("base64");
+    const quiet = () => pcmBytes(new Int16Array(FRAME_SAMPLES)).toString("base64");
+    for (let i = 0; i < 3; i++) mock.say({ type: "session.output_audio.delta", delta: loud() });
+    await until(() => p.of(Kind.voice).length === 3);
+    p.send(Kind.cut);
+    await until(() => p.of(Kind.cutAt).length === 1);
+    assert.equal(p.of(Kind.cutAt)[0]!.payload.readUInt16LE(0), 3);
+    // The rest of the turn (sound, a short pause, words) does not go out.
+    for (let i = 0; i < 4; i++) mock.say({ type: "session.output_audio.delta", delta: i === 2 ? quiet() : loud() });
+    mock.say({ type: "session.output_transcript.delta", delta: "und weiter" });
+    // His turn ends (silence beyond the hangover), the next one is heard again, from seq 3 on.
+    for (let i = 0; i < 9; i++) mock.say({ type: "session.output_audio.delta", delta: quiet() });
+    mock.say({ type: "session.output_audio.delta", delta: loud() });
+    mock.say({ type: "session.output_transcript.delta", delta: "Neu" });
+    await until(() => p.of(Kind.voice).length === 4);
+    assert.equal(decodeAudio(p.of(Kind.voice)[3]!.payload)!.seq, 3);
+    await until(() => p.of(Kind.line).length >= 1);
+    assert.deepEqual(p.of(Kind.line).map((f) => f!.payload.toString()), ["Neu"]);
+    p.ws.close();
+  });
+
+  test("the iPhone hangs up for a watch that went away: the log says so", async () => {
+    const lines: string[] = [];
+    setup = { log: (l) => lines.push(l) };
+    const p = await phone();
+    await until(() => mock.ws);
+    mock.say({ type: "session.started" });
+    p.send(Kind.hangup, JSON.stringify({ by: "iphone", why: "Uhr weg" }));
+    await until(() => lines.some((l) => l.includes("ended after")));
+    assert.match(lines.find((l) => l.includes("ended after"))!, /\(by iPhone: Uhr weg\)/);
   });
 
   test("the iPhone goes away without a word: the call ends", async () => {
+    const lines: string[] = [];
+    setup = { log: (l) => lines.push(l) };
     const p = await phone();
     await until(() => mock.ws);
     mock.say({ type: "session.started" });
     p.ws.terminate();
     await until(() => mock.got.some((e) => e.type === "session.close"));
     await until(() => liveCalls() === 0);
+    assert.match(lines.find((l) => l.includes("ended after"))!, /\(by iPhone-Socket (zu|Fehler)\)/);
   });
 
   test("no frame from the watch (not even a ping) for the idle time: ended", async () => {
@@ -342,5 +398,17 @@ describe("watch call bridge", () => {
     w2.send(json(Kind.answer, 1, {}));
     const c = await new Promise<number>((ok) => w2.on("close", (c) => ok(c)));
     assert.equal(c, 1008);
+  });
+});
+
+describe("watch report", () => {
+  test("one log line with plain values, flattened and short; nonsense refused", () => {
+    const line = watchReportLine(42, JSON.stringify({ end: "abgestürzt", last: "play\nstart", exception: "x".repeat(400), voice: { got: 30, played: 0 } }))!;
+    assert.match(line, /^\[watch-call 42\] watch report \{"end":"abgestürzt","last":"play start","exception":"x{160}","voice":\{"got":30,"played":0\}\}$/);
+    assert.equal(watchReportLine(0, "{}"), null);
+    assert.equal(watchReportLine("7", "{}"), null);
+    assert.equal(watchReportLine(7, "nicht json"), null);
+    assert.equal(watchReportLine(7, "[1,2]"), null);
+    assert.ok(watchReportLine(7, JSON.stringify({ a: "y".repeat(5000), b: "y".repeat(5000) }))!.length < 2500);
   });
 });

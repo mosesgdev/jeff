@@ -140,6 +140,8 @@ public struct VoiceGlowOptions: Sendable {
     public var bandWidth: Double? = nil
     /// Light theme's white wash at the source, 0 off (Jeff: added so an error glow can stay clearly red).
     public var coreLight: Double? = nil
+    /// Seconds between frames at least (Jeff: added for the watch's battery); nil runs at the display's rate.
+    public var frameInterval: Double? = nil
 
     // Colour
     public var brightness: Double? = nil

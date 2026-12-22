@@ -5,8 +5,12 @@
 // The call is always closed cleanly, so no voice session keeps running (and costing) on its own: Auflegen, leaving
 // the screen, the app going to the background, an interruption (a phone call), the iPhone out of reach or silent
 // for `silentLimit`, and on the far ends the iPhone's and the server's own limits.
+//
+// Never a silent failure: Jeff's words arriving while none of his voice plays for `voiceLimit` ends the call with a
+// clear message. Each call leaves a report (CallDiag) that goes to the server's log through the iPhone.
 import AVFoundation
 import Foundation
+import os
 import Observation
 import WatchConnectivity
 
@@ -36,11 +40,9 @@ final class CallModel {
   private(set) var muted = false
   /// Jeff's words as he says them (small, never instead of his voice).
   private(set) var line = ""
-  /// Jeff's voice level 0…1 (the figure's ring) and the mic's.
+  /// Jeff's voice level 0…1 and the mic's (the glow follows them).
   private(set) var voice: Double = 0
   private(set) var mic: Double = 0
-  /// No echo cancellation on this route: nothing goes out while Jeff speaks.
-  private(set) var halfDuplex = false
 
   @ObservationIgnored private var call: UInt32 = 0
   @ObservationIgnored private var server: CallServerState = .connecting
@@ -51,15 +53,19 @@ final class CallModel {
   @ObservationIgnored private var startedAt = Date()
   @ObservationIgnored private var ticker: Task<Void, Never>?
   @ObservationIgnored private var observers: [NSObjectProtocol] = []
+  /// Jeff's words came in since then, and the number of his frames heard by then (the "silent voice" check).
+  @ObservationIgnored private var wordsAt: (date: Date, heard: Int, kept: Int)?
 
   static let silentLimit: TimeInterval = 10
   static let connectLimit: TimeInterval = 15
+  /// His words came, his voice did not play: after this long the call ends with a clear message.
+  static let voiceLimit: TimeInterval = 8
 
   private let audio = CallAudio.shared
 
   func start() async {
-    close(nil, tell: true)
-    phase = .connecting; line = ""; muted = false; voice = 0; mic = 0; server = .connecting; playing = false
+    close(nil, tell: true, why: "neues Gespräch")
+    phase = .connecting; line = ""; muted = false; voice = 0; mic = 0; server = .connecting; playing = false; wordsAt = nil
     #if DEBUG
     if WatchDemo.callDemo(self) { return }
     #endif
@@ -67,22 +73,25 @@ final class CallModel {
       return fail("Kein Zugriff aufs Mikrofon. Erlaube es auf der Uhr in Einstellungen → Datenschutz → Mikrofon.")
     }
     let s = WCSession.default
-    guard WCSession.isSupported(), s.activationState == .activated, s.isReachable else { return fail(PhoneLink.away) }
+    guard WCSession.isSupported(), s.activationState == .activated, s.isReachable else { return fail(PhoneLink.away, why: "iPhone nicht erreichbar") }
     guard phase == .connecting else { return }
 
     call = UInt32.random(in: 1...UInt32.max)
     CallInbox.open(call)
     CallLink.pipe.reset()
     let call = self.call
-    audio.onFrame = { @Sendable d in
-      #if DEBUG
-      CallDebug.sent()
-      #endif
-      CallLink.send(CallFrame(.audio, call: call, payload: d))
-    }
-    audio.onLevel = { @Sendable m, v, p in Task { @MainActor in CallModel.shared.levels(call, m, v, p) } }
-    do { try audio.start() } catch { return fail(error.localizedDescription) }
-    halfDuplex = !audio.fullDuplex
+    CallDiag.begin(call)
+    let h = CallAudio.Handlers(
+      frame: { @Sendable d in
+        #if DEBUG
+        CallDebug.sent()
+        #endif
+        CallLink.send(CallFrame(.audio, call: call, payload: d))
+      },
+      level: { @Sendable m, v, p in Task { @MainActor in CallModel.shared.levels(call, m, v, p) } },
+      trouble: { @Sendable msg in Task { @MainActor in CallModel.shared.troubled(call, msg) } }
+    )
+    do { try audio.start(h) } catch { return fail(error.localizedDescription, why: "audio start") }
     watchAudioSession()
     heardAt = Date(); startedAt = Date()
     CallLink.send(CallFrame(.start, call: call, text: #"{"v":1}"#))
@@ -93,12 +102,24 @@ final class CallModel {
       }
     }
     #if DEBUG
-    CallDebug.log.notice("call \(call) started, \(self.halfDuplex ? "half duplex" : "echo cancellation on", privacy: .public)")
+    CallDebug.log.notice("call \(call) started, half duplex")
     CallDebug.begin(call)
     #endif
   }
 
-  func hangUp() { close(nil, tell: true) }
+  func hangUp() { close(nil, tell: true, why: "aufgelegt") }
+
+  /// Alex taps Jeff while he speaks: he stops at once, the rest of his turn is dropped (server and watch).
+  func cutJeff() {
+    guard phase == .speaking else { return }
+    audio.interrupt()
+    CallLink.send(CallFrame(.cut, call: call))
+    wordsAt = nil
+    line = ""
+    playing = false
+    playedAt = .distantPast
+    settle()
+  }
 
   func toggleMute() {
     guard phase.live else { return }
@@ -109,7 +130,7 @@ final class CallModel {
 
   /// The app went to the background (or the screen closed): no call goes on unseen.
   func leave() {
-    if phase.live { close("Aufgelegt, weil Jeff nicht mehr vorne war.", tell: true) }
+    if phase.live { close("Aufgelegt, weil Jeff nicht mehr vorne war.", tell: true, why: "App nicht mehr vorne") }
   }
 
   // MARK: from the iPhone
@@ -128,13 +149,17 @@ final class CallModel {
     case .line:
       // A short tail of what Jeff says: the latest words only.
       line = String((line + f.text).suffix(90))
+      if wordsAt == nil {
+        let c = audio.stats
+        wordsAt = (Date(), c.heard, c.kept)
+      }
       #if DEBUG
       CallDebug.log.notice("jeff says:\(f.text, privacy: .public)")
       #endif
     case .ended:
-      close(f.text.isEmpty ? nil : f.text, tell: false)
+      close(f.text.isEmpty ? nil : f.text, tell: false, why: "vom Server beendet")
     case .failed:
-      fail(f.text.isEmpty ? "Das Gespräch ist abgebrochen." : f.text, tell: false)
+      fail(f.text.isEmpty ? "Das Gespräch ist abgebrochen." : f.text, tell: false, why: "Fehler vom Server")
     default:
       break
     }
@@ -166,68 +191,103 @@ final class CallModel {
   private func tick() {
     guard phase.live else { return }
     CallLink.send(CallFrame(.ping, call: call))
+    let c = audio.stats
+    var all = c.dict
+    let link = CallLink.pipe.stats
+    all["linkMessages"] = link.messages
+    all["linkDropped"] = link.dropped
+    all["linkTripMs"] = link.medianTrip
+    all["memFreeMB"] = Int(os_proc_available_memory() / 1_048_576)
+    CallDiag.counts(all)
     if phase == .connecting && Date().timeIntervalSince(startedAt) > Self.connectLimit {
-      return fail("Jeff antwortet nicht. Läuft Jeff auf dem iPhone?")
+      return fail("Jeff antwortet nicht. Läuft Jeff auf dem iPhone?", why: "keine Verbindung")
     }
-    if Date().timeIntervalSince(heardAt) > Self.silentLimit { fail("Die Verbindung zum iPhone ist abgerissen.") }
+    if Date().timeIntervalSince(heardAt) > Self.silentLimit { return fail("Die Verbindung zum iPhone ist abgerissen.", why: "iPhone still") }
+    // The engine must run (a stopped one is started again; if that fails, `troubled` ends the call).
+    if !audio.check() { CallDiag.mark("engine not running at tick") }
+    // His words came, his voice did not play.
+    if let w = wordsAt {
+      if c.heard > w.heard { wordsAt = nil }
+      else if Date().timeIntervalSince(w.date) > Self.voiceLimit {
+        let arrived = c.kept > w.kept
+        return fail(arrived
+          ? "Jeffs Stimme kommt an, aber die Uhr spielt sie nicht ab."
+          : "Jeffs Worte kommen an, seine Stimme nicht: die Verbindung zum iPhone ist zu langsam.", why: arrived ? "Stimme nicht abgespielt" : "Stimme kam nicht an")
+      }
+    }
   }
 
-  func fail(_ msg: String, tell: Bool = true) {
-    close(nil, tell: tell)
+  /// The sound broke (CallAudio could not bring it back).
+  private func troubled(_ c: UInt32, _ msg: String) {
+    guard c == call, phase.live else { return }
+    fail(msg, why: "Ton ausgefallen")
+  }
+
+  func fail(_ msg: String, tell: Bool = true, why: String = "Fehler") {
+    close(nil, tell: tell, why: "Fehler: \(why)")
     phase = .failed(msg)
     #if DEBUG
     CallDebug.log.notice("failed: \(msg, privacy: .public)")
     #endif
   }
 
-  /// Ends the call on this side (and on the iPhone's and server's when `tell`). Idempotent.
-  private func close(_ reason: String?, tell: Bool) {
+  /// Ends the call on this side (and on the iPhone's and server's when `tell`). Idempotent. `why`: a short code
+  /// for the logs (who ended it and why).
+  private func close(_ reason: String?, tell: Bool, why: String) {
     let was = phase.live
     ticker?.cancel(); ticker = nil
     observers.forEach(NotificationCenter.default.removeObserver)
     observers = []
-    audio.onFrame = nil
-    audio.onLevel = nil
+    let counts = audio.stats
     audio.stop()
-    // The hang-up carries how the link held up (counts only) for the server's log.
-    if was && tell && call != 0 { CallLink.send(CallFrame(.hangup, call: call, payload: CallLink.pipe.report)) }
+    // The hang-up says who and why, and carries how the link held up (counts only), for the server's log.
+    if was && tell && call != 0 {
+      let link = (try? JSONSerialization.jsonObject(with: CallLink.pipe.report)) ?? [:]
+      let body = (try? JSONSerialization.data(withJSONObject: ["by": "watch", "why": why, "link": link], options: .sortedKeys)) ?? Data()
+      CallLink.send(CallFrame(.hangup, call: call, payload: body))
+    }
     CallInbox.open(0)
     #if DEBUG
     CallDebug.end()
     #endif
-    voice = 0; mic = 0; playing = false
-    if was { phase = .ended(reason) }
+    voice = 0; mic = 0; playing = false; wordsAt = nil
+    if was {
+      phase = .ended(reason)
+      var all = counts.dict
+      all["linkMessages"] = CallLink.pipe.stats.messages
+      all["linkDropped"] = CallLink.pipe.stats.dropped
+      all["linkTripMs"] = CallLink.pipe.stats.medianTrip
+      CallDiag.counts(all)
+      CallDiag.end(tell ? "Uhr: \(why)" : why)
+      CallReports.flush()
+    }
   }
 
-  /// A phone call or Siri takes the audio: hang up. Headphones come or go: carry on over the new route.
+  /// A phone call or Siri takes the audio: hang up. Headphones come or go: CallAudio carries on over the new route
+  /// (its own configuration-change handling); here only the log hears of it. The media server reset: hang up.
   private func watchAudioSession() {
     let c = NotificationCenter.default
     observers.append(c.addObserver(forName: AVAudioSession.interruptionNotification, object: nil, queue: .main) { n in
-      let began = (n.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt).flatMap(AVAudioSession.InterruptionType.init(rawValue:)) == .began
-      guard began else { return }
-      MainActor.assumeIsolated { CallModel.shared.close("Unterbrochen, z. B. durch einen Anruf.", tell: true) }
+      let type = (n.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt).flatMap(AVAudioSession.InterruptionType.init(rawValue:))
+      CallDiag.mark("interruption \(type == .began ? "began" : "ended")")
+      guard type == .began else { return }
+      MainActor.assumeIsolated { CallModel.shared.close("Unterbrochen, z. B. durch einen Anruf.", tell: true, why: "Unterbrechung") }
     })
-    observers.append(c.addObserver(forName: .AVAudioEngineConfigurationChange, object: nil, queue: .main) { _ in
-      MainActor.assumeIsolated {
-        let m = CallModel.shared
-        guard m.phase.live, m.audio.stalled else { return }
-        do {
-          try m.audio.restart()
-          m.halfDuplex = !m.audio.fullDuplex
-          #if DEBUG
-          CallDebug.log.notice("audio restarted on a new route")
-          #endif
-        } catch {
-          m.fail("Der Ton hat gewechselt und ließ sich nicht wieder öffnen.")
-        }
-      }
+    observers.append(c.addObserver(forName: AVAudioSession.routeChangeNotification, object: nil, queue: nil) { n in
+      let reason = n.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt ?? 0
+      let out = AVAudioSession.sharedInstance().currentRoute.outputs.map(\.portType.rawValue).joined(separator: "+")
+      CallDiag.mark("route change \(reason) → \(out)")
+    })
+    observers.append(c.addObserver(forName: AVAudioSession.mediaServicesWereResetNotification, object: nil, queue: .main) { _ in
+      CallDiag.mark("media services reset")
+      MainActor.assumeIsolated { CallModel.shared.fail("Der Ton der Uhr wurde vom System zurückgesetzt.", why: "media reset") }
     })
   }
 
   #if DEBUG
   /// Screenshots: a call in a fixed state, no sound, no iPhone.
-  func demo(_ p: Phase, line: String = "", muted: Bool = false, voice: Double = 0, half: Bool = false) {
-    phase = p; self.line = line; self.muted = muted; self.voice = voice; mic = p == .listening ? voice : 0; halfDuplex = half
+  func demo(_ p: Phase, line: String = "", muted: Bool = false, voice: Double = 0) {
+    phase = p; self.line = line; self.muted = muted; self.voice = voice; mic = p == .listening ? voice : 0
   }
   #endif
 }
@@ -244,7 +304,7 @@ enum CallLink {
       guard (e as? WCError)?.code == .notReachable else { return }
       Task { @MainActor in
         let m = CallModel.shared
-        if m.phase.live { m.fail(PhoneLink.away, tell: false) }
+        if m.phase.live { m.fail(PhoneLink.away, tell: false, why: "iPhone weg (Senden)") }
       }
     })
   }
@@ -268,6 +328,10 @@ enum CallInbox {
     guard let f = CallFrame(d) else { return }
     lock.lock(); let c = current; lock.unlock()
     guard c != 0, f.call == c else { return }
+    if f.kind == .cutAt, f.payload.count >= 2 {
+      CallAudio.shared.cutFrom(UInt16(f.payload[f.payload.startIndex]) | UInt16(f.payload[f.payload.startIndex + 1]) << 8)
+      return
+    }
     if f.kind == .voice, f.payload.count >= 2 {
       #if DEBUG
       CallDebug.voice()
@@ -290,5 +354,25 @@ enum CallInbox {
       }
     }
     Task { @MainActor in CallModel.shared.take(f) }
+  }
+}
+
+/// Call reports (CallDiag) to the server's log through the iPhone: after each call, at launch (a crash's report) and
+/// when the iPhone comes back. A report goes once the iPhone confirmed it.
+@MainActor enum CallReports {
+  private static var busy = false
+
+  static func flush() {
+    guard !busy else { return }
+    let list = CallDiag.pending()
+    guard !list.isEmpty else { return }
+    busy = true
+    Task { @MainActor in
+      defer { busy = false }
+      for r in list {
+        if case .ok = await PhoneLink.shared.send(.callReport(call: r.call, report: CallDiag.json(r))) { CallDiag.delivered(r.call) }
+        else { return }
+      }
+    }
   }
 }

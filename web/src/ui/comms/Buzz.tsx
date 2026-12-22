@@ -4,14 +4,16 @@
 // (lib/buzz.ts): a channel or thread is fetched once, then buzz.msg / buzz.react events keep it current.
 // Alex sends as himself, at once (no hold, no Rückgängig); a failed send puts the text and files back into the
 // composer.
-import { Fragment, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
-import { buzzMediaSrc, buzzChannel, buzzChannels, buzzDelete, buzzEdit, buzzFollow, buzzLink, buzzPeople, buzzReact, buzzRead, buzzSend, buzzStatus, buzzThread, buzzUpload, buzzWillShrink, type BuzzFile, onBuzzMsg, onBuzzReact, type BuzzChannel, type BuzzMsg, type BuzzPerson, type BuzzStatus } from "../../lib/buzz.ts";
+import { Fragment, type ReactNode, createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { buzzMediaSrc, buzzChannel, buzzChannels, buzzDelete, buzzEdit, buzzFollow, buzzLink, buzzMore, buzzPeople, buzzReact, buzzRead, buzzSend, buzzStatus, buzzThread, buzzUnread, buzzPin, buzzTyping, useTypers, type Typer, buzzUpload, buzzWillShrink, type BuzzFile, onBuzzMsg, onBuzzPins, onBuzzReact, type BuzzChannel, type BuzzMsg, type BuzzPerson, type BuzzStatus } from "../../lib/buzz.ts";
 import { onLive } from "../../lib/live.ts";
-import { inAnHour, remind, tomorrowNine, tonight, useReminders } from "../../lib/reminders.ts";
+import { remind, useReminders } from "../../lib/reminders.ts";
 import { startSession, useSessions } from "../../lib/sessions.ts";
 import { useStickToBottom } from "../../lib/stick.ts";
 import type { BuzzFocus } from "../nav.ts";
 import { Button, Composer, Icon, IconButton, Menu, MenuItem, cx, useDismiss } from "../ui.tsx";
+import { useContextMenu, type CtxItem } from "../ContextMenu.tsx";
+import { ForwardCard, ForwardDialog, PinsPop } from "./BuzzActions.tsx";
 import { BuzzMd } from "./BuzzMd.tsx";
 import { LinkCards, copyWhole } from "./BuzzLinks.tsx";
 import { BuzzFace } from "./BuzzFace.tsx";
@@ -45,15 +47,42 @@ function usePeople(c: string) {
   useEffect(() => {
     let alive = true;
     if (!peopleCache.has(c)) peopleCache.set(c, buzzPeople(c).catch(() => ({})));
-    peopleCache.get(c)!.then((x) => alive && setP(x));
+    peopleCache.get(c)!.then((x) => (peopleSeen.set(c, x), alive && setP(x)));
     return () => void (alive = false);
   }, [c]);
   return p;
 }
 
 const Face = BuzzFace;
+/** People already loaded for a community (the dialog opens from a message, so they are there). */
+const peopleSeen = new Map<string, Record<string, BuzzPerson>>();
+const peopleNow = (c: string) => peopleSeen.get(c) ?? {};
 /** Alex's pubkey per community (from the status), for mentions of him. */
 const meOf = new Map<string, string>();
+
+/** What a message's actions need from the page: whether the community takes pins, forwarding, the pin list,
+ *  and going to a message (a forward's original, a pinned message). */
+type Acts = { pins: (c: string) => boolean; forward: (c: string, m: BuzzMsg) => void; showPins: () => void; go: (c: string, m: { id: string; ch: string; root?: string | null }) => void; dm: boolean };
+const ActsCtx = createContext<Acts | null>(null);
+
+/** Places Alex marked unread while looking at them: not marked read again until he leaves and comes back. */
+const held = new Set<string>();
+
+/** Buzz's "Remind me" presets (reminders/model.ts): in 30 minutes, 1 and 3 hours, tomorrow and next Monday at 9. */
+const at9 = (days: number) => {
+  const d = new Date();
+  d.setDate(d.getDate() + days);
+  d.setHours(9, 0, 0, 0);
+  return d.getTime();
+};
+const REMIND: { label: string; at: () => number }[] = [
+  { label: "In 30 Minuten", at: () => Date.now() + 30 * 60_000 },
+  { label: "In 1 Stunde", at: () => Date.now() + 3600_000 },
+  { label: "In 3 Stunden", at: () => Date.now() + 3 * 3600_000 },
+  { label: "Morgen um 9:00", at: () => at9(1) },
+  { label: "Nächsten Montag um 9:00", at: () => at9(((8 - new Date().getDay()) % 7) || 7) },
+];
+const hint = (t: number) => (new Date(t).toDateString() === new Date().toDateString() ? hhmm(t) : deFormat(new Date(t), { weekday: "short" }) + " " + hhmm(t));
 
 export function BuzzPage({ focus, agent, session }: { focus: BuzzFocus | null; agent: string; session: (id: string, onClose: () => void) => ReactNode }) {
   // A session from a thread opens in the side column, in the thread's place; closing it shows the thread again.
@@ -66,6 +95,7 @@ export function BuzzPage({ focus, agent, session }: { focus: BuzzFocus | null; a
   const setThreadIn = (v: "sheet" | "side") => (setThreadInState(v), localStorage.setItem(THREAD_KEY, JSON.stringify(v)));
   const [jump, setJump] = useState<string | null>(null);
   const { sending, send, note, setNote } = useSend("rd-mo-restore");
+  const [fwd, setFwd] = useState<{ c: string; m: BuzzMsg } | null>(null);
 
   const load = () => {
     buzzStatus().then(setStatus).catch(() => {});
@@ -145,11 +175,19 @@ export function BuzzPage({ focus, agent, session }: { focus: BuzzFocus | null; a
     setJump(null);
   };
   const side = !!open && ((thread && threadIn === "side") || !!sess);
+  // Going to one message (a forward's original, a pinned one): its channel, its thread when it is a reply.
+  const go = (c: string, m: { id: string; ch: string; root?: string | null }) => {
+    setSel({ c, ch: m.ch });
+    setThread(m.root && m.root !== m.id ? m.root : null);
+    setJump(m.id);
+  };
+  const acts: Acts = { pins: (c) => !!status.communities.find((x) => x.id === c)?.pins && !!author(c), forward: (c, m) => author(c) && setFwd({ c, m }), showPins: () => {}, go, dm: !!open?.dm };
   const threadView = open && thread && (
     <ThreadView key={thread} ch={open} root={thread} jump={jump} sheet={threadIn === "sheet" && !sess} onPlace={() => setThreadIn(threadIn === "sheet" ? "side" : "sheet")} onClose={() => setThread(null)} send={send} sending={sending} agent={agent} author={author(open.c)} setNote={setNote} onSession={setSess} />
   );
 
   return (
+    <ActsCtx.Provider value={acts}>
     <div className={cx("mo-page bz", side && "with-side")}>
       <BuzzSidebar chans={chans} communities={status.communities.map((x) => ({ id: x.id, label: x.label }))} open={open} onOpen={pick} setNote={setNote} />
       <section className="bz-read">
@@ -176,19 +214,43 @@ export function BuzzPage({ focus, agent, session }: { focus: BuzzFocus | null; a
           {sess ? session(sess, () => setSess(null)) : threadView}
         </aside>
       )}
+      {fwd && <ForwardDialog c={fwd.c} m={fwd.m} chans={chans} people={peopleNow(fwd.c)} me={meOf.get(fwd.c) ?? null} onClose={() => setFwd(null)} setNote={setNote} />}
     </div>
+    </ActsCtx.Provider>
   );
 }
 
 /** Messages of a channel or thread: fetched once, then kept current from the live stream. */
+const PAGE = 80;
+
 function useMsgs(kind: "channel" | "thread", c: string, id: string, ch: string) {
   const [msgs, setMsgs] = useState<BuzzMsg[] | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // Buzz's "New messages" line: where unread began when this place was opened, kept for the visit
+  const [newFrom, setNewFrom] = useState<string | null>(null);
+  /** How many messages the channel has pinned; null when the community takes no pins. */
+  const [pins, setPins] = useState<number | null>(null);
+  // history (Buzz relay/window.ts, history-prefetch.ts): how many top-level messages are asked for, and whether
+  // the relay has anything older
+  const limit = useRef(PAGE);
+  const [older, setOlder] = useState<"idle" | "loading" | "start">("idle");
+  const busy = useRef(false);
   useEffect(() => {
     let alive = true;
+    let first = true;
+    limit.current = PAGE;
+    setOlder("idle");
+    setNewFrom(null);
     const load = () =>
-      (kind === "channel" ? buzzChannel(c, id) : buzzThread(c, id)).then(
-        (d) => alive && (setMsgs(d.messages), setError(null)),
+      (kind === "channel" ? buzzChannel(c, id, limit.current) : buzzThread(c, id)).then(
+        (d) => {
+          if (!alive) return;
+          setMsgs(d.messages);
+          setError(null);
+          if (first) setNewFrom((d as { newFrom?: string | null }).newFrom ?? null);
+          if (kind === "channel") setPins((d as { pins?: number | null }).pins ?? null);
+          first = false;
+        },
         (e) => alive && setError(String(e.message ?? e)),
       );
     load();
@@ -208,10 +270,35 @@ function useMsgs(kind: "channel" | "thread", c: string, id: string, ch: string) 
         });
       }),
       onBuzzReact((cc, target, reactions) => cc === c && setMsgs((l) => l?.map((x) => (x.id === target ? { ...x, reactions } : x)) ?? l)),
+      // The relay re-signed this channel's pin list: the pin marks follow.
+      onBuzzPins((cc, pch) => cc === c && pch === ch && load()),
     ];
     return () => ((alive = false), offs.forEach((f) => f()));
   }, [kind, c, id]);
-  return { msgs, error };
+  /** One page further back: first what Jeff's server already holds, then older messages from the relay. */
+  const loadOlder = async () => {
+    if (kind !== "channel" || busy.current || older === "start" || !msgs?.length) return;
+    busy.current = true;
+    setOlder("loading");
+    try {
+      const want = limit.current + PAGE;
+      let d = await buzzChannel(c, id, want);
+      if (d.messages.length < want) {
+        const oldest = d.messages[0]?.at ?? msgs[0].at;
+        const { added } = await buzzMore(c, id, oldest);
+        if (added > 0) d = await buzzChannel(c, id, want);
+      }
+      const grew = d.messages.length > msgs.length;
+      limit.current = want;
+      setMsgs(d.messages);
+      setOlder(grew ? "idle" : "start");
+    } catch {
+      setOlder("idle");
+    } finally {
+      busy.current = false;
+    }
+  };
+  return { msgs, error, newFrom, older, loadOlder, pins };
 }
 
 /** What is on screen counts as read, here and in Buzz: on open and whenever a new message arrives while
@@ -221,17 +308,22 @@ function useReadMark(c: string, o: { channel?: string; root?: string }, msgs: Bu
   const key = o.channel ?? o.root ?? "";
   useEffect(() => {
     if (!msgs) return;
-    const mark = () => !document.hidden && void buzzRead(c, o).catch(() => {});
+    const mark = () => !document.hidden && !held.has(key) && void buzzRead(c, o).catch(() => {});
     const t = setTimeout(mark, 600);
     document.addEventListener("visibilitychange", mark);
     return () => (clearTimeout(t), document.removeEventListener("visibilitychange", mark));
   }, [c, key, newest, !msgs]);
+  // Leaving the place lets the next visit mark it read again.
+  useEffect(() => () => void held.delete(key), [c, key]);
 }
 
 type ViewProps = { ch: Ch; jump: string | null; send: (s: SendSpec) => void; sending: Sending[]; agent: string; author: string | null; setNote: (t: string) => void };
 
 function ChannelView({ ch, comm, jump, thread, onThread, send, sending, agent, author, setNote }: ViewProps & { comm: string | null; thread: string | null; onThread: (root: string) => void }) {
-  const { msgs, error } = useMsgs("channel", ch.c, ch.id, ch.id);
+  const { msgs, error, newFrom, older, loadOlder, pins } = useMsgs("channel", ch.c, ch.id, ch.id);
+  const acts = useContext(ActsCtx);
+  const [pinsOpen, setPinsOpen] = useState(false);
+  const people = usePeople(ch.c);
   useReadMark(ch.c, { channel: ch.id }, msgs);
   const place = `${ch.c}|${ch.id}|`;
   const title = ch.dm ? ch.name : "#" + ch.name;
@@ -245,11 +337,20 @@ function ChannelView({ ch, comm, jump, thread, onThread, send, sending, agent, a
         <h2 className="bz-title rd-tr">{title}</h2>
         {comm && <span className="bz-meta">{comm}</span>}
         <span className="rd-sp" />
+        {/* Buzz shows the pin button only when something is pinned or the list is open; no count. */}
+        {(!!pins || pinsOpen) && (
+          <span className="bz-pinsw">
+            <IconButton icon="pin" size={16} label="Angeheftete Nachrichten" on={pinsOpen} onClick={() => setPinsOpen(!pinsOpen)} />
+            {pinsOpen && <PinsPop c={ch.c} ch={ch.id} dm={ch.dm} people={people} me={meOf.get(ch.c) ?? null} onGo={(m) => (setPinsOpen(false), acts?.go(ch.c, m))} onClose={() => setPinsOpen(false)} setNote={setNote} />}
+          </span>
+        )}
         <Button size="sm" icon="spark" onClick={() => onAsk(null)} disabled={!msgs}>
           {agent} fragen
         </Button>
       </header>
-      <MsgList c={ch.c} where={title} msgs={msgs} error={error} jump={jump} open={thread} onThread={onThread} onAsk={onAsk} sending={sending.filter((s) => s.place === place)} agent={agent} setNote={setNote} empty="Hier hat noch niemand geschrieben." />
+      <ActsCtx.Provider value={acts && { ...acts, dm: ch.dm, showPins: () => setPinsOpen(true) }}>
+      <MsgList c={ch.c} here={{ ch: ch.id, root: null }} where={title} msgs={msgs} error={error} jump={jump} open={thread} newFrom={newFrom} older={older} onOlder={loadOlder} start={ch.dm ? `Anfang der Unterhaltung mit ${ch.name}` : `Anfang von #${ch.name}`} onThread={onThread} onAsk={onAsk} sending={sending.filter((s) => s.place === place)} agent={agent} setNote={setNote} empty="Hier hat noch niemand geschrieben." />
+      </ActsCtx.Provider>
       {ask && msgs && (
         <AskJeff
           place={place}
@@ -311,15 +412,108 @@ function ThreadView({ ch, root, jump, sheet, onPlace, onClose, send, sending, ag
         <IconButton icon={sheet ? "side" : "full"} label={sheet ? "In die Seitenspalte" : "Als Blatt über dem Eingabefeld"} onClick={onPlace} />
         <IconButton icon="x" label="Thread schließen (Esc)" onClick={onClose} />
       </header>
-      <MsgList c={ch.c} where={title} msgs={msgs} error={error} jump={jump} onAsk={(focus) => setAsk({ focus, n: Date.now() })} sending={sending.filter((s) => s.place === place)} agent={agent} setNote={setNote} sepAfterFirst={msgs ? msgs.length - 1 : 0} empty="Diesen Thread gibt es nicht mehr." />
+      <MsgList c={ch.c} here={{ ch: ch.id, root }} where={title} msgs={msgs} error={error} jump={jump} onAsk={(focus) => setAsk({ focus, n: Date.now() })} sending={sending.filter((s) => s.place === place)} agent={agent} setNote={setNote} sepAfterFirst={msgs ? msgs.length - 1 : 0} empty="Diesen Thread gibt es nicht mehr." />
       {ask && msgs && <AskJeff place={place} target={ask} where={`Thread in ${title}`} comm={null} msgs={msgs} agent={agent} draft={author ? { label: "In Antwort übernehmen", put: (t) => putDraft(ch.c, ch.id, root, t) } : null} onClose={() => setAsk(null)} />}
       <BuzzComposer c={ch.c} ch={ch.id} root={root} author={author} placeholder={`Im Thread antworten, als ${author}`} send={send} place={place} />
     </div>
   );
 }
 
-function MsgList({ c, where, msgs, error, jump, open, onThread, onAsk, sending, agent, setNote, sepAfterFirst, empty }: { c: string; where: string; msgs: BuzzMsg[] | null; error: string | null; jump: string | null; open?: string | null; onThread?: (root: string) => void; onAsk?: (m: BuzzMsg) => void; sending: Sending[]; agent: string; setNote: (t: string) => void; sepAfterFirst?: number; empty: string }) {
-  const { box, onScroll } = useStickToBottom<HTMLDivElement>({ reset: `${c}:${msgs ? 1 : 0}`, threshold: 80, skip: () => !!jump });
+/** Buzz TypingIndicator (people): a pill above the composer, three pulsing dots and who types here. */
+const typingText = (names: string[]) =>
+  names.length === 1 ? `${names[0]} schreibt` : names.length === 2 ? `${names[0]} und ${names[1]} schreiben` : `${names.slice(0, 2).join(", ")} und ${names.length - 2} ${names.length - 2 === 1 ? "weitere Person" : "weitere"} schreiben`;
+function TypingLine({ who }: { who: string[] }) {
+  return (
+    <div className="bz-typing" role="status" aria-live="polite">
+      {who.length > 0 && (
+        <span className="bz-typing-p">
+          <Dots />
+          <span className="rd-tr">{typingText(who)}</span>
+        </span>
+      )}
+    </div>
+  );
+}
+export function Dots() {
+  return (
+    <span className="bz-dots" aria-hidden="true">
+      <span />
+      <span />
+      <span />
+    </span>
+  );
+}
+/** Agents at work in this place (Buzz's in-list activity, fed by their typing pulse): faces, who, dots. */
+function Working({ c, ch, root, people }: { c: string; ch: string; root: string | null; people: Record<string, BuzzPerson> }) {
+  const agents = useTypers(c, (t: Typer) => t.ch === ch && t.root === root && t.bot);
+  if (!agents.length) return null;
+  const names = agents.map((t) => people[t.pk]?.name ?? "Agent");
+  const label = names.length === 1 ? `${names[0]} arbeitet` : names.length === 2 ? `${names[0]} und ${names[1]} arbeiten` : `${names.length} Agenten arbeiten`;
+  return (
+    <div className="bz-work" role="status">
+      <span className="bz-stack">
+        {agents.slice(0, 3).map((t) => (
+          <BuzzFace key={t.pk} name={people[t.pk]?.name ?? "Agent"} picture={people[t.pk]?.picture} bot size={20} />
+        ))}
+      </span>
+      <span>{label}</span>
+      <Dots />
+    </div>
+  );
+}
+
+/** Buzz's pin mark after the time (MessageRow PinnedMarker): 12px, quiet; it opens the channel's pinned messages. */
+function PinMark() {
+  const acts = useContext(ActsCtx);
+  return acts ? (
+    <button type="button" className="bz-pinm" aria-label="Angeheftete Nachrichten ansehen" data-tip="Angeheftet" onClick={acts.showPins}>
+      <Icon name="pin" size={12} />
+    </button>
+  ) : (
+    <span className="bz-pinm" role="img" aria-label="Angeheftet" data-tip="Angeheftet">
+      <Icon name="pin" size={12} />
+    </span>
+  );
+}
+
+function MsgList({ c, here, where, msgs, error, jump, open, newFrom, older, onOlder, start, onThread, onAsk, sending, agent, setNote, sepAfterFirst, empty }: { c: string; here: { ch: string; root: string | null }; where: string; msgs: BuzzMsg[] | null; error: string | null; jump: string | null; open?: string | null; newFrom?: string | null; older?: "idle" | "loading" | "start"; onOlder?: () => Promise<void>; start?: string; onThread?: (root: string) => void; onAsk?: (m: BuzzMsg) => void; sending: Sending[]; agent: string; setNote: (t: string) => void; sepAfterFirst?: number; empty: string }) {
+  // Older messages arrive above: the reader keeps looking at the same message (the distance to the bottom stays).
+  const anchor = useRef<number | null>(null);
+  const { box, onScroll: stick, stuck } = useStickToBottom<HTMLDivElement>({ reset: `${c}:${msgs ? 1 : 0}`, threshold: 80, skip: () => !!jump || anchor.current !== null });
+  useLayoutEffect(() => {
+    const el = box.current;
+    if (!el || anchor.current === null) return;
+    el.scrollTop = el.scrollHeight - anchor.current;
+    // Held through the loading line and until the page has landed (or nothing came): React commits the new page
+    // on its own schedule, so the anchor ends here and not when the fetch resolves.
+    if (older !== "loading") anchor.current = null;
+  }, [msgs?.[0]?.id, older]);
+  const loadOlder = () => {
+    const el = box.current;
+    // One load at a time: a second scroll event before the first page lands must not move the anchor.
+    if (!el || !onOlder || !msgs?.length || older !== "idle" || anchor.current !== null) return;
+    anchor.current = el.scrollHeight - el.scrollTop;
+    stuck.current = false; // the reader is at the top: growing content must not pull the list to the end
+    void onOlder();
+  };
+  // Buzz JumpToLatestButton: away from the end, a capsule takes the reader back; it counts what came meanwhile.
+  const [away, setAway] = useState<number | null>(null);
+  const onScroll = (e: React.UIEvent<HTMLDivElement>) => {
+    stick(e);
+    const el = e.currentTarget;
+    const gap = el.scrollHeight - el.scrollTop - el.clientHeight;
+    if (gap > 400 && away === null) setAway(msgs?.at(-1)?.at ?? 0);
+    else if (gap <= 80 && away !== null) setAway(null);
+    if (el.scrollTop < 400) loadOlder();
+  };
+  const fresh = away === null ? 0 : (msgs?.filter((m) => m.at > away && !m.mine).length ?? 0);
+  const toLatest = () => {
+    const el = box.current;
+    if (!el) return;
+    stuck.current = true;
+    el.scrollTo({ top: el.scrollHeight, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+    setAway(null);
+  };
   const [hi, setHi] = useState<string | null>(null);
   useEffect(() => {
     if (!jump || !msgs) return;
@@ -335,6 +529,8 @@ function MsgList({ c, where, msgs, error, jump, open, onThread, onAsk, sending, 
   return (
     <div className="bz-msgs" ref={box} onScroll={onScroll}>
       <div className="bz-col">
+        {older === "loading" && <p className="bz-older">Ältere Nachrichten laden …</p>}
+        {older === "start" && start && <p className="bz-older">{start}</p>}
         {error && <p className="bz-err">Buzz hat geantwortet: {error}</p>}
         {!msgs && !error && <p className="bz-none">Lade Nachrichten …</p>}
         {msgs?.length === 0 && !sending.length && <p className="bz-none">{empty}</p>}
@@ -347,6 +543,11 @@ function MsgList({ c, where, msgs, error, jump, open, onThread, onAsk, sending, 
               {g.items.map(({ m, i }) => (
                 <Fragment key={m.id}>
                   {!!sepAfterFirst && i === 1 && <div className="bz-sep">{sepAfterFirst === 1 ? "1 Antwort" : `${sepAfterFirst} Antworten`}</div>}
+                  {m.id === newFrom && (
+                    <div className="bz-unread" role="separator" aria-label="Neue Nachrichten" data-new-messages="">
+                      <span aria-hidden="true">Neu</span>
+                    </div>
+                  )}
                   <Msg c={c} where={where} m={m} first={!joins(msgs[i - 1], m, i)} last={!joins(m, msgs[i + 1], i + 1)} hi={hi === m.id} sel={open === m.id} onThread={onThread} onAsk={onAsk} agent={agent} setNote={setNote} />
                 </Fragment>
               ))}
@@ -365,6 +566,13 @@ function MsgList({ c, where, msgs, error, jump, open, onThread, onAsk, sending, 
             </div>
           </div>
         ))}
+        <Working c={c} ch={here.ch} root={here.root} people={peopleNow(c)} />
+      </div>
+      <div className="bz-jump" data-visible={away !== null} inert={away === null} aria-hidden={away === null}>
+        <button type="button" className="bz-jump-b" onClick={toLatest}>
+          <Icon name="arrowDown" size={16} />
+          {fresh > 0 ? (fresh === 1 ? "1 neue Nachricht" : `${fresh} neue Nachrichten`) : "Zum Neuesten"}
+        </button>
       </div>
     </div>
   );
@@ -374,11 +582,10 @@ const dayKey = (at: number) => new Date(sec(at)).toDateString();
 
 function Msg({ c, where, m, first, last, hi, sel, onThread, onAsk, agent, setNote }: { c: string; where: string; m: BuzzMsg; first: boolean; last: boolean; hi: boolean; sel?: boolean; onThread?: (root: string) => void; onAsk?: (m: BuzzMsg) => void; agent: string; setNote: (t: string) => void }) {
   const people = usePeople(c);
-  const [menu, setMenu] = useState(false);
+  const acts = useContext(ActsCtx);
+  const ctx = useContextMenu();
   const [edit, setEdit] = useState<string | null>(null);
-  const [sure, setSure] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
-  useDismiss(menu, () => (setMenu(false), setSure(false)), ref);
   const react = (e: string) => buzzReact(c, m.id, e).catch((x) => setNote(`Reaktion ging nicht durch: ${x.message ?? x}`));
   const saveEdit = () => {
     const t = edit?.trim();
@@ -388,7 +595,6 @@ function Msg({ c, where, m, first, last, hi, sel, onThread, onAsk, agent, setNot
   const name = m.jeff ? agent : m.from;
   const due = useReminders().find((r) => r.id === `buzz:${m.id}`)?.due;
   const setDue = (at: number | null) => {
-    setMenu(false);
     remind({ source: "buzz", msg: m.id, c, ch: m.ch, root: m.root ?? undefined, where, who: name, text: m.text.slice(0, 300) }, at).then(
       () => setNote(at === null ? "Erinnerung entfernt." : `Erinnerung ${dueText(at)}.`),
       (x) => setNote(`Erinnerung ging nicht: ${x.message ?? x}`),
@@ -398,7 +604,6 @@ function Msg({ c, where, m, first, last, hi, sel, onThread, onAsk, agent, setNot
   const [followed, setFollowed] = useState(!!m.followed);
   useEffect(() => setFollowed(!!m.followed), [m.followed]);
   const follow = () => {
-    setMenu(false);
     const on = !followed;
     setFollowed(on);
     buzzFollow(c, m.root ?? m.id, on).then(
@@ -407,9 +612,45 @@ function Msg({ c, where, m, first, last, hi, sel, onThread, onAsk, agent, setNot
     );
   };
   const copyLink = () => {
-    setMenu(false);
     buzzLink(c, m.id).then((l) => navigator.clipboard.writeText(l)).then(() => setNote("Link kopiert."), (x) => setNote(`Link ging nicht: ${x.message ?? x}`));
   };
+  const markUnread = () => {
+    held.add(m.root ?? m.ch);
+    buzzUnread(c, m.id).then(
+      () => setNote("Als ungelesen markiert."),
+      (x) => (held.delete(m.root ?? m.ch), setNote(`Ging nicht: ${x.message ?? x}`)),
+    );
+  };
+  const pin = (on: boolean) =>
+    buzzPin(c, m.id, on).then(
+      () => setNote(on ? (acts?.dm ? "An die Unterhaltung angeheftet." : "An den Kanal angeheftet.") : acts?.dm ? "Von der Unterhaltung gelöst." : "Vom Kanal gelöst."),
+      (x) => setNote(x.message ?? String(x)),
+    );
+  const remindItems = (): CtxItem[] => [
+    { heading: "Erinnern" },
+    ...REMIND.map((r) => ({ label: r.label, kbd: hint(r.at()), run: () => setDue(r.at()) })),
+    ...(due ? [{ sep: true as const }, { label: "Erinnerung entfernen", run: () => setDue(null) }] : []),
+  ];
+  // Buzz's ⋯ menu (MessageActionBar.tsx): read state and reminders, sharing, editing, then the rest; a line
+  // between the groups that have something.
+  const items = (): CtxItem[] => [
+    ...(!m.mine ? [{ label: "Als ungelesen markieren", icon: "unread" as const, run: markUnread }] : []),
+    { label: due ? "Erinnerung ändern …" : "Erinnern …", icon: "bell", run: () => setTimeout(() => {
+        // The reminder times open where the menu was: at the ⋯ button (also after a right-click).
+        const at = ref.current?.querySelector<HTMLElement>('.bz-acts [aria-label="Mehr"]');
+        if (at) ctx.showAt(at, remindItems(), true);
+      }) },
+    { sep: true },
+    ...(acts ? [{ label: "Weiterleiten …", icon: "forward" as const, run: () => acts.forward(c, m) }] : []),
+    { label: "Text kopieren", icon: "clipboard", run: () => navigator.clipboard.writeText(m.text).then(() => setNote("Text kopiert.")) },
+    { label: "Link kopieren", icon: "link", run: copyLink },
+    { sep: true },
+    ...(m.mine ? [{ label: "Bearbeiten", icon: "edit" as const, run: () => setEdit(m.text) }] : []),
+    ...(m.mine || m.jeff ? [{ label: "Löschen", icon: "trash" as const, danger: "Wirklich löschen", run: () => buzzDelete(c, m.id).then(() => setNote("Gelöscht."), (x) => setNote(`Löschen ging nicht: ${x.message ?? x}`)) }] : []),
+    { sep: true },
+    ...(!acts?.dm ? [{ label: followed ? "Thread nicht mehr folgen" : "Thread folgen", icon: "bell" as const, run: follow }] : []),
+    ...(acts?.pins(c) ? [{ label: m.pinned ? (acts.dm ? "Von der Unterhaltung lösen" : "Vom Kanal lösen") : acts.dm ? "An die Unterhaltung anheften" : "An den Kanal anheften", icon: "pin" as const, run: () => pin(!m.pinned) }] : []),
+  ];
   const me = m.mine;
   const status = people[m.pubkey]?.status;
   const [pick, setPick] = useState(false);
@@ -431,7 +672,7 @@ function Msg({ c, where, m, first, last, hi, sel, onThread, onAsk, agent, setNot
     </div>
   );
   return (
-    <div className={cx("bz-msg", me && "me", first && "first", last && "last", hi && "hi", sel && "sel", (menu || pick) && "menu")} data-mid={m.id} ref={ref}>
+    <div className={cx("bz-msg", me && "me", first && "first", last && "last", hi && "hi", sel && "sel", (ctx.isOpen || pick) && "menu")} data-mid={m.id} ref={ref} onContextMenu={(e) => !m.deleted && edit === null && !(e.target as HTMLElement).closest("a, textarea") && ctx.show(e, items())}>
       {first && (
         <div className="bz-head">
           <span className="bz-name">{name}</span>
@@ -442,6 +683,7 @@ function Msg({ c, where, m, first, last, hi, sel, onThread, onAsk, agent, setNot
           )}
           {m.bot && !m.mine && <span className="bz-meta">Agent</span>}
           <span className="bz-time rd-num">{hhmm(sec(m.at))}</span>
+          {m.pinned && <PinMark />}
         </div>
       )}
       <div className="bz-line">
@@ -469,8 +711,10 @@ function Msg({ c, where, m, first, last, hi, sel, onThread, onAsk, agent, setNot
             </div>
           ) : (
             <div className={cx("bz-bubble mo-text md", rx.length > 0 && "hasrx")} onCopy={copyWhole} data-quote={`${name} in ${where}`} title={first ? undefined : hhmm(sec(m.at))}>
-              <BuzzMd text={m.text} mentions={m.mentions} people={people} me={myKey} />
+              {m.text && <BuzzMd text={m.text} mentions={m.mentions} people={people} me={myKey} />}
+              {m.forward && <ForwardCard f={m.forward} people={people} me={myKey} onOpen={m.forward.chName !== undefined && acts ? () => acts.go(c, { id: m.forward!.id, ch: m.forward!.ch }) : undefined} />}
               {m.edited && <span className="bz-meta"> (bearbeitet)</span>}
+              {m.pinned && !first && <PinMark />}
               {rx.length > 0 && (
                 <div className="bz-rx">
                   {rx.map(([emoji, who]) => (
@@ -494,28 +738,8 @@ function Msg({ c, where, m, first, last, hi, sel, onThread, onAsk, agent, setNot
               {onThread && <IconButton icon="reply" label="Im Thread antworten" onClick={() => onThread(m.id)} />}
               {onAsk && <IconButton icon="spark" label={`${agent} dazu fragen`} onClick={() => onAsk(m)} />}
               <IconButton icon="link" label="Link kopieren" onClick={copyLink} />
-              <IconButton icon="dots" label="Mehr" on={menu} onClick={() => setMenu(!menu)} />
-              {menu && (
-                <Menu className="mo-pop right" label="Mehr">
-                  <MenuItem onClick={() => setDue(inAnHour())}>In einer Stunde erinnern</MenuItem>
-                  <MenuItem onClick={() => setDue(tonight())}>Heute Abend erinnern</MenuItem>
-                  <MenuItem onClick={() => setDue(tomorrowNine())}>Morgen um 9:00 erinnern</MenuItem>
-                  {due && <MenuItem onClick={() => setDue(null)}>Erinnerung entfernen</MenuItem>}
-                  <MenuItem onClick={() => (setMenu(false), navigator.clipboard.writeText(m.text).then(() => setNote("Text kopiert.")))}>Text kopieren</MenuItem>
-                  <MenuItem onClick={follow}>{followed ? "Thread nicht mehr folgen" : "Thread folgen"}</MenuItem>
-                  {m.mine && <MenuItem onClick={() => (setMenu(false), setEdit(m.text))}>Bearbeiten</MenuItem>}
-                  {(m.mine || m.jeff) &&
-                    (sure ? (
-                      <MenuItem className="danger" onClick={() => (setMenu(false), setSure(false), buzzDelete(c, m.id).then(() => setNote("Gelöscht."), (x) => setNote(`Löschen ging nicht: ${x.message ?? x}`)))}>
-                        Wirklich löschen
-                      </MenuItem>
-                    ) : (
-                      <MenuItem className="danger" onClick={() => setSure(true)}>
-                        Löschen
-                      </MenuItem>
-                    ))}
-                </Menu>
-              )}
+              <IconButton icon="dots" label="Mehr" on={ctx.isOpen} aria-haspopup="menu" onClick={(e) => ctx.showAt(e.currentTarget, items(), true)} />
+              {ctx.node}
             </div>
           )}
         </div>
@@ -555,11 +779,14 @@ function BuzzComposer({ c, ch, root, author, placeholder, send: go, place }: { c
   const key = `jeff.buzz.draft:${c}:${ch}:${root ?? ""}`;
   const [text, setTextState] = useState(() => localStorage.getItem(key) ?? "");
   const setText = (v: string) => {
+    // Buzz sends "typing" only on a real change with text in the field (MessageComposer notifyTyping).
+    if (author && v.trim() && v !== text) void buzzTyping(c, ch, root).catch(() => {});
     setTextState(v);
     if (v) localStorage.setItem(key, v);
     else localStorage.removeItem(key);
   };
   const people = usePeople(c);
+  const typing = useTypers(c, (t) => t.ch === ch && t.root === root && !t.bot);
   const [pick, setPick] = useState(0);
   // Pictures and files: uploaded to the relay as Alex as soon as they are added (paperclip, paste, drop),
   // sent with the text. A local preview stands in for pictures while they upload.
@@ -620,6 +847,7 @@ function BuzzComposer({ c, ch, root, author, placeholder, send: go, place }: { c
         }
       }}
     >
+      <TypingLine who={typing.map((t) => people[t.pk]?.name ?? t.pk.slice(0, 8))} />
       {hits.length > 0 && (
         <Menu className="mo-pop up" label="Erwähnen">
           {hits.map(([pk, x], i) => (

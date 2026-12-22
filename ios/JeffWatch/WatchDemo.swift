@@ -1,7 +1,7 @@
 // Debug builds only: made-up data and fixed states for Simulator screenshots, without an iPhone or a server.
 // `defaults write dev.mosesgdev.jeff.watchkitapp JeffWatchDemo <state>` (or the launch argument -JeffWatchDemo <state>):
 // list0 | list1 | list3 | away | approve | approve-bottom | approve-missing | question | waiting | call-connect |
-// call-listen | call-think | call-speak | call-mute | call-half | call-error | call-ended | faces. Never real sessions
+// call-listen | call-think | call-speak | call-mute | call-cut | call-error | call-ended | faces. Never real sessions
 // (the repo is public).
 // `JeffWatchAutoplay <decide|reply|call>` drives the real path once (the Simulator cannot tap the watch from a
 // script): after the list came from the iPhone it opens the first approval and taps Freigeben, the first question
@@ -106,7 +106,7 @@ enum WatchDemo {
     case "call-think": m.demo(.thinking)
     case "call-speak": m.demo(.speaking, line: said, voice: 0.7)
     case "call-mute": m.demo(.listening, muted: true)
-    case "call-half": m.demo(.speaking, line: said, voice: 0.5, half: true)
+    case "call-cut": m.demo(.speaking, voice: 0.5)
     case "call-error": m.demo(.failed("Jeff ist gerade nicht erreichbar."))
     case "call-ended": m.demo(.ended("Die Uhr ist nicht mehr verbunden."))
     default: return false
@@ -173,7 +173,8 @@ enum CallDebug {
         let barge = item.hasPrefix("!")
         let path = barge ? String(item.dropFirst()) : item
         guard let d = FileManager.default.contents(atPath: path) else { log.error("no file \(path, privacy: .public)"); continue }
-        if barge { await wait({ m.phase == .speaking }, 30); try? await Task.sleep(for: .milliseconds(1200)) }
+        // Over Jeff: a tap on him first (half duplex), then the words.
+        if barge { await wait({ m.phase == .speaking }, 30); try? await Task.sleep(for: .milliseconds(1200)); m.cutJeff() }
         else { await wait({ m.phase == .listening }, 60); try? await Task.sleep(for: .seconds(1)) }
         guard m.phase.live else { return }
         let pcm = d.withUnsafeBytes { Array($0.bindMemory(to: Int16.self)) }

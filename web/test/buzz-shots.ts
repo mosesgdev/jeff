@@ -82,6 +82,24 @@ for (const dark of [false, true]) {
   await shot(`leer-${t}`, { w: 1440, dark, state: "empty" });
   await shot(`fehler-${t}`, { w: 1440, dark, state: "error" });
   await shot(`offline-${t}`, { w: 1440, dark, state: "offline" });
+  // Message actions: the ⋯ menu in Buzz's groups, the reminder times, the pinned list, the forward dialog, a forwarded copy
+  const kira = async (p: Page) => (await p.locator(".bz-msg", { hasText: "Kannst du kurz auf den Entwurf" }).first().locator(".bz-bubble").hover(), await p.locator(".bz-msg", { hasText: "Kannst du kurz auf den Entwurf" }).first().getByRole("button", { name: "Mehr" }).click());
+  await shot(`menue-nachricht-${t}`, { w: 1440, dark, state: "acts", act: kira });
+  await shot(`menue-erinnern-${t}`, { w: 1440, dark, state: "acts", act: async (p) => (await kira(p), await p.getByRole("menuitem", { name: "Erinnern …" }).click()) });
+  await shot(`pins-${t}`, { w: 1440, dark, state: "acts", act: async (p) => p.getByRole("button", { name: "Angeheftete Nachrichten", exact: true }).click() });
+  await shot(`weiterleiten-${t}`, { w: 1440, dark, state: "acts", act: async (p) => (await kira(p), await p.getByRole("menuitem", { name: "Weiterleiten …" }).click(), await p.getByLabel("Ziel suchen").fill("kunden-n"), await p.locator(".bz-dlg").getByRole("button", { name: "kunden-nord" }).click(), await p.getByLabel("Notiz (optional)").fill("Zur Info")) });
+  for (const w of [1440, 1100]) await shot(`weitergeleitet-${t}-${w}`, { w, dark, state: "acts" });
+  // Typing: two people above the composer, an agent at work in the list and in its sidebar row
+  const typing = async (p: Page) => {
+    const at = Math.floor(Date.now() / 1000) + 30; // stays for the shot
+    const hex = (n: number) => n.toString(16).padStart(64, "0");
+    for (const [pk, bot] of [[1, false], [2, false], [3, true]] as const) await p.evaluate((e) => (window as any).__live(e), { t: "buzz.typing", community: "demo", channel: "ch-allgemein", root: null, pubkey: hex(pk), at, bot });
+    await p.waitForTimeout(300);
+  };
+  for (const w of [1440, 1100]) await shot(`tippen-${t}-${w}`, { w, dark, act: typing });
+  // History: the "Neu" line above the first unread message, and the jump capsule once the reader scrolled away
+  await shot(`neu-trenner-${t}`, { w: 1440, dark, state: "long" });
+  for (const w of [1440, 1100]) await shot(`zum-neuesten-${t}-${w}`, { w, dark, state: "long", act: async (p) => (await p.locator(".bz-msgs").hover(), await p.mouse.wheel(0, -1500), await p.waitForTimeout(400)) });
 }
 await browser.close();
 await vite.close();

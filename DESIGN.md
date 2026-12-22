@@ -722,6 +722,20 @@ switch to Buzz Desktop. Jeff's colours and tokens, never Buzz's lime.
   The day is a 0.5px line with the label in the middle and never covers text. Header buttons are pills (round like
   every other Buzz surface). "Nicht verbunden" floats as a pill under the header and never moves it. The hover bar
   fades (120 ms in, 90 ms out); images and link-card pictures have a 1px 10% outline (black light, white dark).
+- **History as in Buzz** (ChannelTimeline, JumpToLatestButton): older pages load as the reader nears the top and the
+  message on screen stays put; "Anfang von #…" when nothing older exists. "Neu" (12px, Jeff blue, 1px blue lines)
+  marks where unread began when the channel was opened and stays for the visit. Away from the end a glass capsule
+  (28px, arrow 16, 12px label) sits at the list's bottom: "Zum Neuesten" or "N neue Nachrichten"; it enters from 2px
+  lower, 0.97 and 2px blur.
+- **Message actions as in Buzz** (MessageActionBar): the ⋯ menu (also on right-click) in groups with a line between
+  them: Als ungelesen markieren, Erinnern … (Buzz's five times, the time quietly at the end) | Weiterleiten …, Text
+  kopieren, Link kopieren | Bearbeiten, Löschen | Thread folgen, An den Kanal anheften. A pinned message carries a
+  12px pin after its time; the header's pin button (only when something is pinned) opens the list as a popover. A
+  forwarded copy is a quiet card in the bubble under the note; the forward dialog (460px, radius 24) names its
+  target on the send button and says who will be able to read the copy.
+- **Typing as in Buzz**: people who type here float as a small glass pill just above the composer (three 4px dots
+  pulsing over 1.4 s, "Mara schreibt"); agents at work show at the end of the list ("Kira arbeitet", face, dots)
+  and as a 26×15 dots badge in their sidebar row. No motion under reduced motion.
 - **A thread opens as a sheet over the composer** (Buzz ComposerSheet: 8px around the composer, radius 33, head
   64px, at least 8rem free above, a scrim over the channel); its head has "In die Seitenspalte" which moves it to a pane on the right (360–540px), and back.
   The choice is remembered. A session started from the thread takes the pane.
@@ -930,13 +944,18 @@ iPhone (Alex, 22 Dec: no text answers on the wrist).
   the full text from the server there is no Freigeben, only "Auf dem iPhone öffnen" (Handoff). Success ("Freigegeben",
   "Jeff macht weiter.") only after the server confirmed; an unclear outcome says so in orange and offers only "Neu laden".
 - **Jeff fragen = a call** (GPT Live): tap, speak, Jeff answers aloud, on until Auflegen. No "Fertig" per sentence, no
-  Vorlesen button. Big Jeff in the middle (84pt, 62 on 40/41 mm) in a thin ring that follows the voice (his while he
-  speaks, Alex's while he listens; fixed with Reduce Motion), one word for the state: Verbindet … / Hört zu / Jeff
-  denkt nach (Jeff at work) / Jeff spricht / Fehler / Beendet. Under it at most one small line: the tail of what Jeff
-  says (never instead of his voice), "Stumm" in orange, or "Erst nach Jeff sprechen" when the route has no echo
-  cancellation. At the bottom two capsules side by side, icon only, always on screen without scrolling: Stumm (grey,
-  white when on) and Auflegen (`#d93f3f`, the iPhone call's red). Fehler and Beendet: Jeff small, the message whole,
-  one white button (Erneut versuchen / Neues Gespräch); closing is the back arrow. Never a silent fall back to text.
+  Vorlesen button. Big Jeff in the middle (84pt, 62 on 40/41 mm), one word for the state: Verbindet … / Hört zu / Jeff
+  denkt nach (Jeff at work) / Jeff spricht / Fehler / Beendet. Behind Jeff and the buttons GPT Live's colourful glow
+  rises from the bottom as on the iPhone (VoiceGlowKit, the same drive `Shared/Watch/GlowDrive.swift`): Hört zu
+  follows Alex's voice, Jeff spricht Jeff's, Verbindet and denkt nach the gathered beam, Stumm a calm idle glow,
+  Fehler red, Beendet off; at most 30 frames a second, calm with Reduce Motion and when the display dims. watchOS has
+  no shaders, so there the package draws its layers with Canvas gradients: close to the iPhone, not pixel for pixel.
+  Under the word at most one small line: the tail of what Jeff says (never instead of his voice), "Stumm" in orange,
+  or "Antippen unterbricht Jeff" while he speaks. The call is half duplex (see ios/README.md): a tap on Jeff stops
+  him. At the bottom two capsules side by side, icon only, always on screen without scrolling: Stumm (grey, white
+  when on) and Auflegen (`#d93f3f`, the iPhone call's red). Fehler and Beendet: Jeff small, the message whole, one
+  white button (Erneut versuchen / Neues Gespräch); closing is the back arrow. Never a silent fall back to text, never
+  a silent call: Jeff's words arriving without his voice playing end the call with a clear message.
 
 ---
 

@@ -173,3 +173,175 @@ test("messages as in Buzz: mention chips from p tags, links cut in the middle bu
   assert.equal(got.cards, 1, "only the plain web link (Meet) gets a card; Teams and Zoom are known services");
   await page.close();
 });
+
+test("history as in Buzz: 'Neu' where unread began, older pages on scrolling up (server, then relay), jump back to the newest", async () => {
+  const p = await open("long");
+  await p.waitForSelector(".bz-msg");
+  // The divider sits right above the first unread message and says so to a screen reader.
+  const sep = p.locator(".bz-unread");
+  assert.equal(await sep.count(), 1);
+  assert.equal(await sep.getAttribute("aria-label"), "Neue Nachrichten");
+  const before = await p.locator(".bz-msg").count();
+  assert.equal(before, 80, "first page");
+  // At the end of the list the jump capsule stays hidden.
+  assert.equal(await p.locator(".bz-jump").getAttribute("data-visible"), "false");
+  // Scrolling to the top brings the next page; the message on screen stays where it was.
+  const box = p.locator(".bz-msgs");
+  for (let i = 0; i < 6; i++) {
+    const top = await p.locator(".bz-msg").first().getAttribute("data-mid");
+    // Read where the first message sits at the top before the scroll event (async) starts the load.
+    const was = await box.evaluate((el) => ((el.scrollTop = 0), el.querySelector(".bz-msg")!.getBoundingClientRect().top));
+    await p.waitForFunction((t) => document.querySelector(".bz-msg")?.getAttribute("data-mid") !== t, top);
+    const y = await p.locator(`[data-mid="${top}"]`).evaluate((el) => el.getBoundingClientRect().top);
+    assert.ok(Math.abs(y - was) < 2, `page ${i + 2}: the message on screen stays put (${was} → ${y})`);
+  }
+  assert.equal(await p.locator(".bz-msg").count(), 80 * 7, "seven pages");
+  // Past 300 held messages the relay was asked for more.
+  assert.ok((await p.evaluate(() => (window as any).__more)) >= 1, "relay asked for older history");
+  // Far from the end: the capsule shows and takes the reader back.
+  assert.equal(await p.locator(".bz-jump").getAttribute("data-visible"), "true");
+  assert.equal((await p.locator(".bz-jump-b").innerText()).trim(), "Zum Neuesten");
+  await p.locator(".bz-jump-b").click();
+  await p.waitForFunction(() => {
+    const el = document.querySelector(".bz-msgs")!;
+    return el.scrollHeight - el.scrollTop - el.clientHeight < 80;
+  });
+  await p.waitForFunction(() => document.querySelector(".bz-jump")?.getAttribute("data-visible") === "false");
+  await p.close();
+});
+
+const posted = (p: Page, end: string) => p.evaluate((e) => ((window as any).__posts as { path: string; body: any }[]).filter((x) => x.path.endsWith(e)).map((x) => x.body), end);
+const menuOf = async (p: Page, mid: string) => {
+  await p.waitForFunction(() => !document.querySelector(".rd-ctxm")); // a closing menu fades for 100 ms
+  const row = p.locator(`.bz-msg[data-mid="${mid}"]`);
+  await row.locator(".bz-bubble").hover();
+  await row.getByRole("button", { name: "Mehr" }).click();
+  await p.waitForSelector(".rd-ctxm");
+  return p.locator(".rd-ctxm");
+};
+const midOf = (p: Page, text: string) => p.locator(".bz-msg", { hasText: text }).first().getAttribute("data-mid");
+
+test("the ⋯ menu in Buzz's groups: read state and reminders, sharing, editing, the rest; a line between groups", async () => {
+  const p = await open("acts");
+  await p.waitForSelector(".bz-msg");
+  const id = (await midOf(p, "Kannst du kurz auf den Entwurf"))!;
+  const menu = await menuOf(p, id);
+  assert.deepEqual(await menu.locator(".rd-mi").allInnerTexts(), ["Als ungelesen markieren", "Erinnern …", "Weiterleiten …", "Text kopieren", "Link kopieren", "Thread folgen", "An den Kanal anheften"]);
+  assert.equal(await menu.locator(".rd-sep").count(), 2, "someone else's message: no edit group, so two lines");
+  // Reminder times as in Buzz, each with its time quietly at the end.
+  await menu.getByRole("menuitem", { name: "Erinnern …" }).click();
+  await p.waitForFunction(() => document.querySelector(".rd-ctxm .rd-lbl")?.textContent === "Erinnern");
+  assert.deepEqual(await p.locator(".rd-ctxm .rd-mi > span").allInnerTexts(), ["In 30 Minuten", "In 1 Stunde", "In 3 Stunden", "Morgen um 9:00", "Nächsten Montag um 9:00"]);
+  await p.keyboard.press("Escape");
+  // Mark unread: one request for that message, nothing else.
+  await (await menuOf(p, id)).getByRole("menuitem", { name: "Als ungelesen markieren" }).click();
+  await p.waitForFunction(() => (window as any).__posts.some((x: any) => x.path.endsWith("/unread")));
+  assert.deepEqual(await posted(p, "/unread"), [{ id }]);
+  // Alex's own message: edit and delete, no "mark unread".
+  const mine = (await midOf(p, "Den Export schaue ich"))!;
+  const own = await menuOf(p, mine);
+  const texts = await own.locator(".rd-mi").allInnerTexts();
+  assert.ok(texts.includes("Bearbeiten") && texts.includes("Löschen") && !texts.includes("Als ungelesen markieren"), texts.join(" / "));
+  await p.close();
+});
+
+test("pins: the mark after the time, the header button opens the list, a pin and an unpin are one request each", async () => {
+  const p = await open("acts");
+  await p.waitForSelector(".bz-msg");
+  const kira = (await midOf(p, "Wochenstand"))!;
+  assert.equal(await p.locator(`.bz-msg[data-mid="${kira}"] .bz-pinm`).count(), 1, "pinned message is marked");
+  await p.getByRole("button", { name: "Angeheftete Nachrichten", exact: true }).click();
+  await p.waitForSelector(".bz-pin");
+  assert.equal(await p.locator(".bz-pin").count(), 1);
+  await p.locator(".bz-pin").getByRole("button", { name: "Vom Kanal lösen" }).click();
+  await p.waitForFunction(() => (window as any).__posts.some((x: any) => x.path.endsWith("/pin")));
+  assert.deepEqual(await posted(p, "/pin"), [{ id: kira, on: false }]);
+  await p.keyboard.press("Escape");
+  const other = (await midOf(p, "Kannst du kurz auf den Entwurf"))!;
+  await (await menuOf(p, other)).getByRole("menuitem", { name: "An den Kanal anheften" }).click();
+  await p.waitForFunction(() => (window as any).__posts.filter((x: any) => x.path.endsWith("/pin")).length === 2);
+  assert.deepEqual((await posted(p, "/pin"))[1], { id: other, on: true });
+  await p.close();
+});
+
+test("a community without pins shows no pin item and no pin button", async () => {
+  const p = await open("nopins");
+  await p.waitForSelector(".bz-msg");
+  const id = (await midOf(p, "Kannst du kurz auf den Entwurf"))!;
+  const texts = await (await menuOf(p, id)).locator(".rd-mi").allInnerTexts();
+  assert.ok(!texts.some((t) => t.includes("anheften")));
+  assert.equal(await p.getByRole("button", { name: "Angeheftete Nachrichten", exact: true }).count(), 0);
+  await p.close();
+});
+
+test("forward: pick one conversation, add a note, see the copy, the button names the target; one request", async () => {
+  const p = await open("acts");
+  await p.waitForSelector(".bz-msg");
+  const id = (await midOf(p, "Kannst du kurz auf den Entwurf"))!;
+  await (await menuOf(p, id)).getByRole("menuitem", { name: "Weiterleiten …" }).click();
+  const dlg = p.getByRole("dialog", { name: "Nachricht weiterleiten" });
+  await dlg.waitFor();
+  assert.equal(await dlg.getByRole("button", { name: "Weiterleiten", exact: true }).isDisabled(), true, "no target yet");
+  await dlg.getByLabel("Ziel suchen").fill("kunden-n");
+  await dlg.getByRole("button", { name: "kunden-nord" }).click();
+  await dlg.getByLabel("Notiz (optional)").fill("Zur Info");
+  assert.match(await dlg.locator(".bz-fwd").innerText(), /Mara[\s\S]*#allgemein[\s\S]*kannst du kurz/i);
+  assert.match(await dlg.innerText(), /Alle in #kunden-nord können diese Nachricht lesen/);
+  await dlg.getByRole("button", { name: "Weiterleiten an #kunden-nord" }).click();
+  await p.waitForFunction(() => !document.querySelector(".bz-dlg"));
+  assert.deepEqual(await posted(p, "/forward"), [{ id, target: "ch-kunden-nord", note: "Zur Info" }]);
+  await p.close();
+});
+
+test("a forwarded copy shows as Buzz's card: label, original author, place, text; 'Original öffnen' goes there", async () => {
+  const p = await open("acts");
+  await p.waitForSelector(".bz-fwd");
+  const card = p.locator(".bz-msg .bz-fwd").first();
+  const t = await card.innerText();
+  assert.match(t, /Weitergeleitet/);
+  assert.match(t, /Mara/);
+  assert.match(t, /#kunden-nord/);
+  assert.match(t, /auch die Filter mitnimmt/);
+  await card.getByRole("button", { name: "Original öffnen" }).click();
+  await p.waitForFunction(() => document.querySelector(".bz-title")?.textContent === "#kunden-nord");
+  await p.close();
+});
+
+test("typing as in Buzz: people above the composer for 8 s or until they post, agents as 'arbeitet' in the list and a badge in the row; Alex's typing is sent", async () => {
+  const p = await open();
+  await p.waitForSelector(".bz-msg");
+  const live = (e: object) => p.evaluate((x) => (window as any).__live(x), e);
+  const now = () => p.evaluate(() => Math.floor(Date.now() / 1000));
+  const hex = (n: number) => n.toString(16).padStart(64, "0");
+  const ev = async (pk: number, o: object = {}) => ({ t: "buzz.typing", community: "demo", channel: "ch-allgemein", root: null, pubkey: hex(pk), at: await now(), bot: false, ...o });
+  await live(await ev(1));
+  await p.waitForSelector(".bz-typing-p");
+  assert.equal(await p.locator(".bz-typing-p").innerText(), "Mara schreibt");
+  await live(await ev(2));
+  await p.waitForFunction(() => document.querySelector(".bz-typing-p")?.textContent === "Mara und Tomás schreiben");
+  // Typing in a thread does not show in the channel.
+  await live(await ev(4, { root: hex(999) }));
+  await p.waitForTimeout(100);
+  assert.equal(await p.locator(".bz-typing-p").innerText(), "Mara und Tomás schreiben");
+  // Mara's message ends her typing.
+  await live({ t: "buzz.msg", community: "demo", msg: { id: hex(5555), ch: "ch-allgemein", pubkey: hex(1), at: await now(), text: "Fertig.", root: null, mentions: [], from: "Mara", bot: false, mine: false, reactions: {} } });
+  await p.waitForFunction(() => document.querySelector(".bz-typing-p")?.textContent === "Tomás schreibt");
+  // An entry lapses 8 s after its event time.
+  // (Tomás's entry is from the start of the test; a fresh one 7 s old lapses within about a second.)
+  await live(await ev(5, { at: (await now()) - 7 }));
+  await p.waitForFunction(() => document.querySelector(".bz-typing-p")?.textContent?.includes("Rhea"));
+  await p.waitForFunction(() => !document.querySelector(".bz-typing-p")?.textContent?.includes("Rhea"), null, { timeout: 4000 });
+  // An agent: no pill, but "Kira arbeitet" in the list and the dots in its sidebar row.
+  await live(await ev(3, { bot: true }));
+  await p.waitForSelector(".bz-work");
+  assert.match(await p.locator(".bz-work").innerText(), /Kira arbeitet/);
+  assert.equal(await p.locator('.bz-row[data-row="ch-allgemein"] .bz-wbadge').count(), 1);
+  assert.doesNotMatch((await p.locator(".bz-typing").innerText()), /Kira/, "agents are not in the people's line");
+  // Alex types: one typing request with the place, never the text.
+  await p.locator(".mo-comp textarea, .mo-comp [contenteditable]").first().click();
+  await p.keyboard.type("Hallo");
+  await p.waitForFunction(() => (window as any).__posts.some((x: any) => x.path.endsWith("/typing")));
+  const sent = await posted(p, "/typing");
+  assert.ok(sent.every((b: any) => b.channel === "ch-allgemein" && b.root === null && Object.keys(b).length === 2));
+  await p.close();
+});

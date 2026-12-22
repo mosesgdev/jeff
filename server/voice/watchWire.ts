@@ -22,6 +22,9 @@ export const Kind = {
   mute: 3,
   hangup: 4,
   ping: 5,
+  // Alex tapped Jeff to stop him: the rest of Jeff's turn is dropped here (the watch plays half duplex, it cannot
+  // talk over him), answered with `cutAt`.
+  cut: 7,
   // iPhone → server: Jeff's answer to a delegation, JSON {id, text}
   answer: 6,
   // server → watch (via the iPhone)
@@ -30,6 +33,8 @@ export const Kind = {
   line: 23,
   ended: 24,
   failed: 25,
+  // the voice frame seq (uint16 LE) from which Jeff's voice is new again after a `cut`: the watch drops older ones
+  cutAt: 27,
   // server → iPhone only: the voice model hands a question to Jeff, JSON {id, text}
   delegate: 26,
 } as const;

@@ -301,7 +301,9 @@ session (the orchestrator) starts a T3 run (the worker) with the plugin tool `je
   (`/api/voice/watch`, `server/voice/watch.ts`); the server opens the GPT-Live session over OpenAI's WebSocket
   (`wss://api.openai.com/v1/live/sessions`, 16 kHz PCM; the key stays on mini1), passes delegations to the iPhone (it
   asks Jeff's chat session, as the iPhone's own call does) and ends every call it cannot see any more (iPhone silent
-  10 s, 15 minutes at most, one call at a time), so no voice session runs on unseen. Details: `ios/README.md`.
+  10 s, 15 minutes at most, one call at a time), so no voice session runs on unseen. The watch plays half duplex
+  (Alex stops Jeff with a tap: `cut`), and reports each call (route, engine, frame counts, a crash's reason) through
+  the iPhone into the server log (`/api/voice/watch/report`). Details: `ios/README.md`.
   Started while a session is open (the start composer beside it), the call knows that session: `/api/voice/live`
   takes `origin` (its id), builds a compact context (title, Bereich, project, state, open question or approval, the
   last 14 turns shortened, at most 6000 characters; `web/src/lib/voiceOrigin.ts`) into the voice model's instructions

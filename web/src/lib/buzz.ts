@@ -13,17 +13,22 @@ export type BuzzMsg = {
   repliers?: string[]; replierCount?: number; threadUnread?: boolean;
   /** A thread root Alex follows in Jeff (new replies wait in the Eingang). */
   followed?: boolean;
+  /** On the channel's pin list (signed by the relay). */
+  pinned?: boolean;
+  /** A forwarded copy (Buzz "buzz:forward"): the original's author, place and text; `text` above is the note. */
+  forward?: { id: string; ch: string; author: string; name: string; at: number; text: string; picture?: string; chName?: string; chDm?: boolean; workflow?: boolean };
 };
 export type BuzzChannel = { id: string; name: string; dm: boolean; picture?: string; priv: boolean; member: boolean; lastAt: number; area: string | null; /** Someone else's messages not read yet (Buzz read state, all of Alex's clients). */ unread?: number; /** unread and waiting on Alex (a DM, a mention, a followed thread): Buzz's "needs you" */ needs?: boolean };
 export type BuzzThreadSummary = { root: BuzzMsg; replies: number; lastAt: number; lastBy: string; people: string[] };
-export type BuzzStatus = { keyMissing: boolean; communities: { id: string; label: string; online: boolean; loaded: boolean; error: string | null; me: string; user: string | null; userName: string | null }[] };
+export type BuzzStatus = { keyMissing: boolean; communities: { id: string; label: string; online: boolean; loaded: boolean; /** the relay takes pins (NIP-CL, never refused) */ pins?: boolean; error: string | null; me: string; user: string | null; userName: string | null }[] };
 
 export const buzzStatus = () => get<BuzzStatus>("/api/buzz/status");
 /** What waits for Alex in Buzz: DMs whose newest messages are someone else's, and @-mentions he has not answered. */
 export type BuzzInboxEntry = { kind: "dm" | "mention" | "thread"; community: string; ch: string; channel: string; area: string | null; msgs: BuzzMsg[]; count: number; /** Jeff's reply draft (lib/drafts.ts). */ draft?: string; reply?: Reply };
 export const buzzInbox = () => get<BuzzInboxEntry[]>("/api/buzz/inbox");
 export const buzzChannels = () => get<{ community: string; label: string; channels: BuzzChannel[] }[]>("/api/buzz/channels");
-export const buzzChannel = (c: string, ch: string) => get<{ channel: BuzzChannel; messages: BuzzMsg[]; threads: BuzzThreadSummary[] }>(`/api/buzz/${encodeURIComponent(c)}/channel/${encodeURIComponent(ch)}`);
+/** The newest `limit` top-level messages; `newFrom` is the first one Alex has not read, `total` what the server holds. */
+export const buzzChannel = (c: string, ch: string, limit = 80) => get<{ channel: BuzzChannel; messages: BuzzMsg[]; threads: BuzzThreadSummary[]; newFrom?: string | null; total?: number; /** pinned messages, null when the community takes no pins */ pins?: number | null }>(`/api/buzz/${encodeURIComponent(c)}/channel/${encodeURIComponent(ch)}?limit=${limit}`);
 export const buzzThread = (c: string, root: string) => get<{ channel: BuzzChannel; messages: BuzzMsg[] }>(`/api/buzz/${encodeURIComponent(c)}/thread/${encodeURIComponent(root)}`);
 /** A file in the relay's Blossom store, ready to go into a message (server/buzz/index.ts BuzzFile). */
 export type BuzzFile = { url: string; type: string; size: number; sha256: string; name: string; dim?: string; blurhash?: string };
@@ -57,6 +62,12 @@ export function buzzUpload(c: string, f: Blob, name: string, onSent?: () => void
 export const buzzRead = (c: string, o: { channel?: string; root?: string; msg?: string }) => post(`/api/buzz/${encodeURIComponent(c)}/read`, o);
 export const buzzReact = (c: string, target: string, emoji: string) => post(`/api/buzz/${encodeURIComponent(c)}/react`, { target, emoji });
 
+/** "Als ungelesen markieren" (Jeff only, like Buzz keeps it on the device). */
+export const buzzUnread = (c: string, id: string) => post(`/api/buzz/${encodeURIComponent(c)}/unread`, { id });
+export const buzzPin = (c: string, id: string, on: boolean) => post(`/api/buzz/${encodeURIComponent(c)}/pin`, { id, on });
+export const buzzPins = (c: string, ch: string) => get<{ messages: BuzzMsg[] }>(`/api/buzz/${encodeURIComponent(c)}/pins/${encodeURIComponent(ch)}`);
+export const buzzForward = (c: string, id: string, target: string, note: string) => post<BuzzMsg>(`/api/buzz/${encodeURIComponent(c)}/forward`, { id, target, note });
+export const onBuzzPins = (fn: (community: string, channel: string) => void) => onLive("buzz.pins", (e: LiveEvent) => fn(e.community, e.channel));
 export const onBuzzMsg = (fn: (community: string, m: BuzzMsg) => void) => onLive("buzz.msg", (e: LiveEvent) => fn(e.community, e.msg));
 export const onBuzzReact = (fn: (community: string, target: string, r: Record<string, string[]>) => void) => onLive("buzz.react", (e: LiveEvent) => fn(e.community, e.target, e.reactions));
 export const buzzEdit = (c: string, id: string, text: string) => post(`/api/buzz/${encodeURIComponent(c)}/edit`, { id, text });
@@ -97,3 +108,41 @@ export function useBuzzInbox(): BuzzInboxEntry[] {
   }, []);
   return list;
 }
+
+/** Buzz's typing indicator (relay/typing.ts): who types where, each entry 8 s from its event time, gone as soon as
+ *  that person's message arrives. The server passes live kind 20002 events on as buzz.typing. */
+export type Typer = { c: string; ch: string; root: string | null; pk: string; until: number; bot: boolean };
+const typers = new Map<string, Typer>();
+const typerFns = new Set<() => void>();
+let typerTimer: ReturnType<typeof setInterval> | null = null;
+const typersChanged = () => {
+  for (const [k, t] of typers) if (t.until <= Date.now()) typers.delete(k);
+  typerFns.forEach((f) => f());
+  if (!typers.size && typerTimer) (clearInterval(typerTimer), (typerTimer = null));
+  else if (typers.size && !typerTimer) typerTimer = setInterval(typersChanged, 1000);
+};
+onLive("buzz.typing", (e: LiveEvent) => {
+  const key = `${e.community}:${e.channel}:${e.root ?? ""}:${e.pubkey}`;
+  const until = e.at * 1000 + 8000;
+  if ((typers.get(key)?.until ?? 0) >= until) return;
+  typers.set(key, { c: e.community, ch: e.channel, root: e.root ?? null, pk: e.pubkey, until, bot: !!e.bot });
+  typersChanged();
+});
+// A message from someone ends their typing there (a thread reply also ends it in the channel).
+onLive("buzz.msg", (e: LiveEvent) => {
+  let gone = false;
+  for (const [k, t] of typers) if (t.c === e.community && t.ch === e.msg.ch && t.pk === e.msg.pubkey) (typers.delete(k), (gone = true));
+  if (gone) typersChanged();
+});
+/** Everyone typing in a community that `keep` lets through, kept current. */
+export function useTypers(c: string, keep: (t: Typer) => boolean): Typer[] {
+  const [, tick] = useState(0);
+  useEffect(() => {
+    const f = () => tick((n) => n + 1);
+    typerFns.add(f);
+    return () => void typerFns.delete(f);
+  }, []);
+  return [...typers.values()].filter((t) => t.c === c && t.until > Date.now() && keep(t));
+}
+/** Alex types: scope only, the server sends at most one event per place every 3 s. */
+export const buzzTyping = (c: string, channel: string, root: string | null) => post(`/api/buzz/${encodeURIComponent(c)}/typing`, { channel, root });

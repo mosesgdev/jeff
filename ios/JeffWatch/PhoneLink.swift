@@ -70,7 +70,7 @@ final class PhoneLink: NSObject, WCSessionDelegate {
     Task { @MainActor in
       let was = self.reachable
       self.reachable = ok
-      if !ok, CallModel.shared.phase.live { CallModel.shared.fail(Self.away, tell: false) }
+      if !ok, CallModel.shared.phase.live { CallModel.shared.fail(Self.away, tell: false, why: "iPhone weg (Erreichbarkeit)") }
       if ok && !was { self.onReachable?() }
     }
   }

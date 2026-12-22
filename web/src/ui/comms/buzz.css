@@ -432,6 +432,96 @@
   height: 0.5px;
   background: color-mix(in srgb, var(--ink) 22%, transparent);
 }
+/* Buzz ChannelTimeline "New messages" (Messages.module.css .newMessages): caption, 12px gap, 1px lines in the
+   accent colour (--text/--border-unread-divider), 8px above and below. Where unread began when the place was opened. */
+.rd .bz-unread {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 8px 0;
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 500;
+  color: var(--blue);
+}
+.rd .bz-unread::before,
+.rd .bz-unread::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: var(--blue);
+}
+/* History: a quiet line while older messages load, and where the conversation begins. */
+.rd .bz-older {
+  margin: 4px 0 12px;
+  text-align: center;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--ink2);
+}
+/* Buzz JumpToLatestButton: a capsule held at the bottom of the scrolling list (sticky, takes no room), glass like
+   the other floating surfaces, ghost xs (12px, 28px high), arrow 16. It comes in from 2px lower, slightly smaller
+   and blurred; it leaves the same way. */
+.rd .bz-jump {
+  position: sticky;
+  bottom: 12px;
+  height: 0;
+  display: flex;
+  justify-content: center;
+  align-items: flex-end;
+  pointer-events: none;
+}
+.rd .bz-jump-b {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 12px 0 10px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--float);
+  -webkit-backdrop-filter: blur(16px) saturate(1.4);
+  backdrop-filter: blur(16px) saturate(1.4);
+  box-shadow: var(--float-shadow);
+  color: var(--ink);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  cursor: pointer;
+  pointer-events: auto;
+  opacity: 0;
+  transform: translateY(2px) scale(0.97);
+  filter: blur(2px);
+  transition-property: opacity, transform, filter;
+  transition-duration: 180ms;
+  transition-timing-function: cubic-bezier(0.2, 0, 0, 1);
+}
+.rd .bz-jump-b::before {
+  content: "";
+  position: absolute;
+  inset: -6px;
+}
+.rd .bz-jump[data-visible="true"] .bz-jump-b {
+  opacity: 1;
+  transform: none;
+  filter: none;
+}
+.rd .bz-jump[data-visible="true"] .bz-jump-b:active {
+  transform: scale(0.96);
+}
+.rd .bz-jump[data-visible="false"] .bz-jump-b {
+  pointer-events: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .rd .bz-jump-b {
+    transform: none;
+    filter: none;
+    transition-property: opacity;
+  }
+}
 .rd .bz-sep {
   margin: 14px 0 6px;
   padding-left: 40px;
@@ -1159,4 +1249,404 @@
   align-items: center;
   gap: 6px;
   color: var(--ink);
+}
+
+/* Pins (Buzz MessageRow PinnedMarker, pins-panel.tsx). The mark sits after the time: a 12px pin in --ink3, as a
+   quiet button that opens the channel's pinned messages; in a follow-up bubble it ends the text. */
+.rd .bz-pinm {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  align-self: center;
+  margin-left: -4px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink3);
+  cursor: pointer;
+  vertical-align: -1px;
+}
+.rd .bz-pinm::before {
+  content: "";
+  position: absolute;
+  inset: -8px;
+}
+.rd .bz-bubble .bz-pinm {
+  margin-left: 6px;
+}
+.rd .bz-pinm:hover {
+  color: var(--ink);
+}
+.rd .bz-pinsw {
+  position: relative;
+}
+.rd .bz-pins {
+  position: absolute;
+  z-index: 30;
+  top: calc(100% + 6px);
+  right: 0;
+  width: 360px;
+  max-height: min(60vh, 520px);
+  overflow: auto;
+  padding: 8px;
+  transform-origin: top right;
+}
+.rd .bz-pins-h {
+  margin: 4px 8px 8px;
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 500;
+  color: var(--ink2);
+}
+.rd .bz-pins-l {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.rd .bz-pin {
+  padding: 8px 8px 10px;
+  border-radius: 12px;
+  background: var(--field);
+}
+.rd .bz-pin-h {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.rd .bz-pin-h .rd-ib {
+  width: 24px;
+  height: 24px;
+  border-radius: 999px;
+}
+.rd .bz-pin-t {
+  margin-top: 4px;
+  padding-left: 26px;
+  font-size: 13px;
+  line-height: 18px;
+  display: -webkit-box;
+  -webkit-line-clamp: 4;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.rd .bz-pins-e {
+  margin: 8px;
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--ink2);
+  text-wrap: pretty;
+}
+.rd .bz-pins-e p {
+  margin: 0 0 8px;
+}
+.rd .bz-pins-t {
+  color: var(--ink);
+  font-weight: 500;
+}
+
+/* A forwarded copy (Buzz ForwardedMessage.tsx): a quiet card inside the bubble under the note: "Weitergeleitet",
+   the original's face, name, time and place, its text (long ones fold), the way to the original. */
+.rd .bz-fwd {
+  margin-top: 6px;
+  padding: 8px 10px 8px 12px;
+  border-radius: 12px;
+  background: var(--raise);
+  box-shadow: var(--ring);
+  color: var(--ink);
+}
+.rd .bz-msg.me .bz-fwd {
+  background: color-mix(in srgb, var(--raise) 10%, transparent);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--raise) 20%, transparent);
+  color: inherit;
+}
+.rd .bz-bubble > .bz-fwd:first-child {
+  margin-top: 0;
+}
+.rd .bz-fwd-l {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--ink2);
+}
+.rd .bz-msg.me .bz-fwd-l,
+.rd .bz-msg.me .bz-fwd-m {
+  color: inherit;
+  opacity: 0.72;
+}
+.rd .bz-fwd-h {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 6px;
+  margin-top: 4px;
+  min-width: 0;
+}
+.rd .bz-fwd-n {
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 500;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+.rd .bz-fwd-m {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--ink2);
+  white-space: nowrap;
+}
+.rd .bz-fwd-t {
+  margin-top: 4px;
+}
+.rd .bz-fwd-t.fold {
+  max-height: 8lh;
+  overflow: hidden;
+  mask-image: linear-gradient(to bottom, #000 70%, transparent);
+}
+.rd .bz-fwd-f {
+  display: flex;
+  gap: 12px;
+  margin-top: 6px;
+}
+.rd .bz-fwd-a {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 500;
+  color: inherit;
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, currentColor 35%, transparent);
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+
+/* The forward dialog (Buzz ForwardMessage.tsx): centred over a scrim, one target, a note, the copy as it will
+   look, who can read it, and the send button that names the target. */
+.rd .bz-dlg-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 70;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: rgba(0, 0, 0, 0.18);
+  animation: bz-fade var(--d1) ease-out;
+}
+.rd.dark .bz-dlg-scrim {
+  background: rgba(0, 0, 0, 0.45);
+}
+.rd .bz-dlg {
+  width: min(460px, 100%);
+  max-height: calc(100vh - 48px);
+  overflow: auto;
+  padding: 20px;
+  border-radius: 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.rd .bz-dlg-h {
+  margin: 0;
+  font-size: 16px;
+  line-height: 22px;
+  font-weight: 600;
+  text-wrap: balance;
+}
+.rd .bz-dlg-d {
+  margin: -4px 0 0;
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--ink2);
+  text-wrap: pretty;
+}
+.rd .bz-dlg-q,
+.rd .bz-dlg-note {
+  width: 100%;
+  box-sizing: border-box;
+  border: 0;
+  border-radius: 12px;
+  padding: 8px 12px;
+  background: var(--field);
+  color: var(--ink);
+  font: inherit;
+  font-size: 14px;
+  line-height: 20px;
+  resize: vertical;
+}
+.rd .bz-dlg-q:focus-visible,
+.rd .bz-dlg-note:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--blue) 55%, transparent);
+  outline-offset: 0;
+}
+.rd .bz-dlg-opts {
+  list-style: none;
+  margin: 4px 0 0;
+  padding: 0;
+}
+.rd .bz-dlg-opts button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  height: 32px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 10px;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  font-size: 14px;
+  text-align: left;
+  cursor: pointer;
+}
+.rd .bz-dlg-opts button:hover,
+.rd .bz-dlg-opts button:focus-visible {
+  background: var(--field);
+  outline: none;
+}
+.rd .bz-dlg-hash {
+  width: 18px;
+  text-align: center;
+  color: var(--ink3);
+}
+.rd .bz-dlg-none {
+  padding: 6px 10px;
+  font-size: 13px;
+  color: var(--ink2);
+}
+.rd .bz-dlg-to {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--ink2);
+}
+.rd .bz-dlg-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 8px 0 12px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--field);
+  color: var(--ink);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+}
+.rd .bz-dlg .bz-fwd {
+  margin: 0;
+  background: var(--field);
+  box-shadow: none;
+}
+.rd .bz-dlg-err {
+  margin: 0;
+  font-size: 13px;
+  color: var(--st-err, #c0392b);
+}
+.rd .bz-dlg-f {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+/* Typing (Buzz TypingIndicator.module.css): people as a pill just above the composer, outside the scrolling list
+   (12px, --ink2, panel surface, 4/8 padding, round); three 4px dots pulsing to 35% over 1.4 s, 0.2 s apart. */
+.rd .bz-typing {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: calc(100% + 2px);
+  display: flex;
+  pointer-events: none;
+}
+.rd .bz-typing-p {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 50%;
+  padding: 4px 8px;
+  border-radius: 999px;
+  background: var(--float);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--ink2);
+  animation: bz-fade var(--d1) ease-out;
+}
+.rd .bz-dots {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  flex: none;
+}
+.rd .bz-dots > span {
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: currentColor;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .rd .bz-dots > span {
+    animation: bz-typing-pulse 1.4s ease-in-out infinite;
+  }
+  .rd .bz-dots > span:nth-child(2) {
+    animation-delay: 0.2s;
+  }
+  .rd .bz-dots > span:nth-child(3) {
+    animation-delay: 0.4s;
+  }
+}
+@keyframes bz-typing-pulse {
+  50% {
+    opacity: 0.35;
+  }
+}
+/* Agents at work, at the end of the list (Buzz's in-list activity): faces, who, the same dots. */
+.rd .bz-work {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  /* below it the people's typing pill may float over the list's end */
+  margin: 12px 0 16px 40px;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--ink2);
+}
+/* Buzz WorkingAgentsBadge in a sidebar row: 26×15 pill with the dots. */
+.rd .bz-wbadge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 26px;
+  height: 15px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--ink) 7%, transparent);
+  color: var(--ink2);
+}
+.rd .bz-row.on .bz-wbadge {
+  background: color-mix(in srgb, var(--primi, #fff) 18%, transparent);
+  color: inherit;
+}
+.rd .bz-wbadge .bz-dots > span {
+  width: 3px;
+  height: 3px;
 }

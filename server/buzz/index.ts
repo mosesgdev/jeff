@@ -17,6 +17,9 @@ import { onHello, publish } from "../core/live.ts";
 import { HttpError } from "../core/http.ts";
 import { Relay, now, type Filter } from "./relay.ts";
 import { BuzzStore, type Msg } from "./store.ts";
+import { forwardBody, forwardTag, type ForwardSnapshot } from "./forward.ts";
+import { PIN_LIST_KIND, pinCommand, refusedPin, relayInfo } from "./pins.ts";
+import { TYPING_KIND, TYPING_THROTTLE_MS, typingScope, typingTemplate } from "./typing.ts";
 import { BuzzSidebar, COORDINATES as SIDEBAR_COORDS, isSidebarCoordinate } from "./sidebar/sync.ts";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dataPath } from "../core/config.ts";
@@ -33,6 +36,10 @@ const readSlot = new JsonFile<{ slot: string; client: string; ctx: Record<string
 /** Threads Alex follows in Jeff, per community (roots). */
 const followSlot = new JsonFile<Record<string, string[]>>("buzz-follows.json", {});
 const SIDE_KINDS = [7, 5, 9005, 40003];
+/** Alex's "Als ungelesen markieren", per community: place → from when (Jeff only, like Buzz keeps it on the device). */
+const unreadSlot = new JsonFile<Record<string, Record<string, number>>>("buzz-unread.json", {});
+/** Buzz lets such a mark lapse after 30 days (read-state UNREAD_LIFETIME). */
+const UNREAD_LIFETIME = 30 * DAY;
 
 function loadKey(env: string): Uint8Array | null {
   const raw = (process.env[env] ?? "").trim().replace(/^["']|["']$/g, "");
@@ -108,6 +115,13 @@ export class BuzzCommunity {
   readonly sidebar: BuzzSidebar | null;
   private sidebarTimer: ReturnType<typeof setTimeout> | null = null;
   private catchUpTimer: ReturnType<typeof setInterval> | null = null;
+  /** The relay's own key (NIP-11 `self`, signs pin lists) and whether it takes pins (NIP-CL listed, never refused). */
+  private relaySelf: string | undefined;
+  pins = false;
+  /** Buzz's 2 s quiet after someone's message: their typing events in that time are swallowed. */
+  private spoke = new Map<string, number>();
+  /** When Alex's last typing event went out, per place (3 s throttle). */
+  private typed = new Map<string, number>();
 
   constructor(info: Community, sk: Uint8Array, userSk: Uint8Array | null) {
     this.info = info;
@@ -139,6 +153,9 @@ export class BuzzCommunity {
   /** Channels, members, recent messages, side events and profiles; then one live subscription. */
   private async load() {
     const s = this.store;
+    const nip11 = await relayInfo(this.info.relay).catch(() => ({ self: undefined, pins: false }));
+    this.relaySelf = nip11.self;
+    this.pins = nip11.pins;
     const meta = await this.relay.query([{ kinds: [39000], limit: 1000 }]);
     meta.forEach((ev) => s.channelMeta(ev));
     const ids = [...s.channels.keys()];
@@ -158,12 +175,15 @@ export class BuzzCommunity {
       this.store.mergeRead(readSlot.value.ctx[this.info.id] ?? {});
     }
     this.store.follows = new Set(followSlot.value[this.info.id] ?? []);
+    this.store.unreadMarks = Object.fromEntries(Object.entries(unreadSlot.value[this.info.id] ?? {}).filter(([, at]) => at > now() - UNREAD_LIFETIME));
+    // Pinned messages: the lists the relay signs (Buzz names the channel by h; d alone misses unlisted ones).
+    if (this.relaySelf) (await this.relay.query([{ kinds: [PIN_LIST_KIND], authors: [this.relaySelf], "#h": ids, limit: 1000 }]).catch(() => [])).forEach((ev) => this.store.pinList(ev, this.relaySelf));
     await this.sidebar?.load();
     this.loaded = true;
     for (const f of loadedFns) f(this);
     // Everything new from here on, in every channel we can see.
     this.followed = new Set(ids);
-    this.relay.follow([{ kinds: [...MESSAGE_KINDS, ...SIDE_KINDS], "#h": ids, since: now() - 5 }, { kinds: [39000, 39002], since: now() - 5 }, ...(this.user ? [{ kinds: [30078], authors: [this.user], "#t": ["read-state"], since: now() - 5 }, { kinds: [30078], authors: [this.user], "#d": [...SIDEBAR_COORDS, ...(this.sidebar?.soloCoordinate ? [this.sidebar.soloCoordinate] : [])], since: now() - 5 }] : [])], (ev) => this.live(ev));
+    this.relay.follow([{ kinds: [...MESSAGE_KINDS, ...SIDE_KINDS, TYPING_KIND], "#h": ids, since: now() - 5 }, { kinds: [39000, 39002], since: now() - 5 }, ...(this.relaySelf ? [{ kinds: [PIN_LIST_KIND], authors: [this.relaySelf], "#h": ids, since: now() - 5 }] : []), ...(this.user ? [{ kinds: [30078], authors: [this.user], "#t": ["read-state"], since: now() - 5 }, { kinds: [30078], authors: [this.user], "#d": [...SIDEBAR_COORDS, ...(this.sidebar?.soloCoordinate ? [this.sidebar.soloCoordinate] : [])], since: now() - 5 }] : [])], (ev) => this.live(ev));
     // Belt and braces: re-ask for the last minutes every minute; known ids are skipped.
     this.catchUpTimer ??= setInterval(() => this.catchUp().catch(() => {}), 60_000);
     this.catchUpTimer.unref?.();
@@ -191,6 +211,18 @@ export class BuzzCommunity {
   private live(ev: Event) {
     const s = this.store;
     if (ev.kind === 30315) return void s.status(ev);
+    if (ev.kind === TYPING_KIND) {
+      const at = typingScope(ev, now());
+      if (!at || ev.pubkey === this.user || !s.channels.has(at.channel) || (this.spoke.get(ev.pubkey) ?? 0) > Date.now() - 2000) return;
+      const bot = s.bots.has(ev.pubkey) || !!s.people.get(ev.pubkey)?.bot;
+      publish({ t: "buzz.typing", community: this.info.id, channel: at.channel, root: at.root, pubkey: ev.pubkey, at: ev.created_at, bot });
+      return;
+    }
+    if (ev.kind === PIN_LIST_KIND) {
+      const ch = s.pinList(ev, this.relaySelf);
+      if (ch) publish({ t: "buzz.pins", community: this.info.id, channel: ch });
+      return;
+    }
     if (ev.kind === 30078) {
       // Alex changed his sidebar order (in Buzz Desktop, on the phone or here): read it again, once per burst.
       const d = ev.tags.find((t) => t[0] === "d")?.[1] ?? "";
@@ -210,6 +242,7 @@ export class BuzzCommunity {
       return;
     }
     if (ev.kind === 9) {
+      this.spoke.set(ev.pubkey, Date.now());
       const m = s.message(ev);
       if (!m) return;
       for (const f of messageFns) f(this, m);
@@ -230,7 +263,7 @@ export class BuzzCommunity {
     members.forEach((ev) => this.store.channelMembers(ev));
     msgs.sort((a, b) => a.created_at - b.created_at).forEach((ev) => this.store.message(ev));
     await this.loadPeople();
-    this.relay.follow([{ kinds: [...MESSAGE_KINDS, ...SIDE_KINDS], "#h": [id], since: now() - 5 }], (ev) => this.live(ev));
+    this.relay.follow([{ kinds: [...MESSAGE_KINDS, ...SIDE_KINDS, TYPING_KIND], "#h": [id], since: now() - 5 }], (ev) => this.live(ev));
     publish({ t: "buzz.channels", community: this.info.id });
     const last = this.store.channelMessages(id, 1)[0];
     if (last) this.push(last);
@@ -278,9 +311,27 @@ export class BuzzCommunity {
   /** A channel (all of it) or a thread read up to now. */
   readPlace(o: { channel?: string; root?: string; msg?: string }) {
     const t = now();
+    // Reading the place again ends Alex's "ungelesen" mark there.
+    const place = o.root ? "thread:" + (this.store.get(o.root)?.root ?? o.root) : o.channel;
+    if (place && place in this.store.unreadMarks) this.setUnread(place, null);
     if (o.root) this.markRead({ ["thread:" + o.root]: Math.max(t, this.store.threadNewest(o.root)) });
     else if (o.msg) this.markRead({ ["msg:" + o.msg]: Math.max(t, this.store.get(o.msg)?.at ?? 0) });
     else if (o.channel) this.markRead({ [o.channel]: Math.max(t, this.store.newestAt(o.channel)) });
+  }
+
+  /** "Als ungelesen markieren" on someone else's message: its channel (or its thread, for a reply) counts as
+   *  unread from that message on. Jeff only: Buzz keeps message marks on the device and never syncs them. */
+  markUnread(id: string) {
+    const m = this.store.get(id);
+    if (!m) throw new HttpError(404, "unknown message");
+    this.setUnread(m.root ? "thread:" + m.root : m.ch, m.at);
+  }
+
+  private setUnread(place: string, at: number | null) {
+    if (at === null) delete this.store.unreadMarks[place];
+    else this.store.unreadMarks[place] = at;
+    unreadSlot.update((v) => (v[this.info.id] = { ...this.store.unreadMarks }));
+    publish({ t: "buzz.read", community: this.info.id });
   }
 
   /** What waits for Alex in this community (see BuzzStore.inboxFor), shaped for the Eingang. */
@@ -314,7 +365,7 @@ export class BuzzCommunity {
 
   view(m: Msg) {
     const p = this.store.people.get(m.pubkey);
-    return { ...m, from: p?.name ?? m.pubkey.slice(0, 8), picture: p?.picture, bot: p?.bot ?? false, mine: !!this.user && m.pubkey === this.user, jeff: m.pubkey === this.me, reactions: this.store.reactionsOf(m.id), followed: this.store.follows.has(m.id) || undefined };
+    return { ...m, from: p?.name ?? m.pubkey.slice(0, 8), picture: p?.picture, bot: p?.bot ?? false, mine: !!this.user && m.pubkey === this.user, jeff: m.pubkey === this.me, reactions: this.store.reactionsOf(m.id), followed: this.store.follows.has(m.id) || undefined, pinned: this.store.pinned(m) || undefined, forward: m.forward ? { ...m.forward, picture: this.store.people.get(m.forward.author)?.picture, chName: this.store.channels.get(m.forward.ch)?.name, chDm: this.store.channels.get(m.forward.ch)?.dm } : undefined };
   }
 
   /** Alex's connection, or NoUserKey. Never Jeff's: what Alex writes goes out under his own name or not at all. */
@@ -425,11 +476,74 @@ export class BuzzCommunity {
     return { root: id, followed: on };
   }
 
-  /** A link to one message that any Nostr client resolves: nostr:nevent with the relay as hint. */
+  /** Buzz's own link to one message (message-copy.ts, buzz-links.ts): https://<relay host>/open/message?channel=…&id=…
+   *  [&thread=<root>], which opens it in Buzz Desktop, mobile or the web. */
   link(id: string) {
     const m = this.store.get(id);
     if (!m) throw new HttpError(404, "unknown message");
-    return "nostr:" + nip19.neventEncode({ id, relays: [this.info.relay], author: m.pubkey, kind: 9 });
+    const origin = new URL(this.info.relay.replace(/^ws/, "http")).origin.replace(/^http:/, "https:");
+    return `${origin}/open/message?${new URLSearchParams({ channel: m.ch, id: m.id, ...(m.root ? { thread: m.root } : {}) })}`;
+  }
+
+  /** Alex is typing here (Buzz kind 20002): at most one event per place every 3 s, only with his key, never
+   *  the text. Failures are dropped, as Buzz gives up after 1 s. */
+  async typing(channel: string, root: string | null) {
+    if (!this.userRelay || !this.store.channels.has(channel)) return;
+    const place = `${channel}:${root ?? ""}`;
+    const t = Date.now();
+    if (t - (this.typed.get(place) ?? 0) < TYPING_THROTTLE_MS) return;
+    this.typed.set(place, t);
+    const top = root ? (this.store.get(root)?.root ?? root) : null;
+    await Promise.race([this.userRelay.publish({ ...typingTemplate(channel, top), created_at: now() }).catch(() => {}), new Promise((r) => setTimeout(r, 1000).unref?.())]);
+  }
+
+  /** Pin or unpin as Alex (Buzz NIP-PM: kind 40010/40011, h + e). The relay re-signs the list; the live list
+   *  shows the change. A relay that refuses the kind does not take pins: the item goes away. */
+  async pin(id: string, on: boolean) {
+    const m = this.store.get(id);
+    if (!m) throw new HttpError(404, "unknown message");
+    if (!this.pins) throw new HttpError(409, "Diese Community nimmt keine Pins an.");
+    const relay = this.asUser();
+    try {
+      await relay.publish({ ...pinCommand(m.ch, id, on), created_at: now() });
+    } catch (e) {
+      const why = refusedPin(String((e as Error).message ?? e));
+      if (why?.unsupported) (this.pins = false), publish({ t: "buzz.status", status: buzzStatus() });
+      throw why ? new HttpError(409, why.text) : e;
+    }
+  }
+
+  /** The pinned messages of a channel, newest pin first (those Jeff holds; older ones are asked for). */
+  async pinnedIn(channel: string) {
+    const ids = this.store.pins.get(channel) ?? [];
+    const missing = ids.filter((x) => !this.store.get(x));
+    if (missing.length) {
+      (await this.relay.query([{ kinds: MESSAGE_KINDS, ids: missing, limit: missing.length }]).catch(() => [])).forEach((ev) => this.store.message(ev));
+      await this.loadPeople();
+    }
+    return ids.map((x) => this.store.get(x)).filter((m): m is Msg => !!m && !m.deleted);
+  }
+
+  /** Forward a message into another conversation as Alex, the way Buzz does (forward.ts): note, quoted copy and
+   *  the buzz:forward snapshot. Files on Buzz's own store would have to be uploaded again, which Buzz does
+   *  and Jeff does not yet: such a message is refused with Buzz's words. */
+  async forward(id: string, target: string, note: string): Promise<Msg> {
+    const relay = this.asUser();
+    const src = this.store.get(id);
+    const ch = this.store.channels.get(target);
+    if (!src || src.deleted) throw new HttpError(404, "unknown message");
+    if (!ch || !this.user || !ch.members.includes(this.user)) throw new HttpError(400, "In dieses Gespräch kann Jeff nicht weiterleiten.");
+    if (note.length > 4096) throw new HttpError(400, "Die Notiz ist zu lang (höchstens 4096 Zeichen).");
+    const host = new URL(this.info.relay.replace(/^ws/, "http")).host;
+    const snapshot: ForwardSnapshot = src.forward
+      ? { id: src.forward.id, channelId: src.forward.ch, authorId: src.forward.author, authorName: src.forward.name, createdAt: src.forward.at, content: src.forward.text, ...(src.forward.workflow ? { workflow: true } : {}) }
+      : { id: src.id, channelId: src.ch, authorId: src.pubkey, authorName: (this.store.people.get(src.pubkey)?.name ?? src.pubkey.slice(0, 8)).slice(0, 500), createdAt: src.at, content: src.text };
+    if (snapshot.content.includes(`//${host}/`)) throw new HttpError(400, "Diese Nachricht hat einen Anhang, der sich nicht weiterleiten lässt. Kopiere stattdessen ihren Link.");
+    const ev = await relay.publish({ kind: 9, created_at: now(), tags: [["h", target], forwardTag(snapshot)], content: forwardBody(snapshot, note) });
+    const m = this.store.message(ev) ?? this.store.get(ev.id);
+    if (!m) throw new Error("Buzz hat die Nachricht nicht bestätigt");
+    this.push(m);
+    return m;
   }
 
   /** Older history of one channel (the initial load keeps the most recent part only). */
@@ -489,7 +603,7 @@ export const allCommunities = () => [...communities.values()];
 export function buzzStatus() {
   return {
     keyMissing,
-    communities: allCommunities().map((c) => ({ id: c.info.id, label: c.info.label, online: c.relay.online, loaded: c.loaded, error: c.relay.lastError, me: c.me, user: c.user, userName: c.user ? (c.store.people.get(c.user)?.name ?? null) : null })),
+    communities: allCommunities().map((c) => ({ id: c.info.id, label: c.info.label, online: c.relay.online, loaded: c.loaded, pins: c.pins, error: c.relay.lastError, me: c.me, user: c.user, userName: c.user ? (c.store.people.get(c.user)?.name ?? null) : null })),
   };
 }
 

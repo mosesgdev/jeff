@@ -89,6 +89,11 @@ actor WatchActions {
   func handle(_ r: WatchRequest) async -> WatchReply {
     switch r {
     case .snapshot: return await snapshot()
+    case .callReport(let call, let report):
+      do {
+        try await server.post("/api/voice/watch/report", ["call": Int(call), "report": String(report.prefix(8000))])
+        return .ok
+      } catch { return .failed(error.localizedDescription) }
     case .decide(let id, _, _, _), .reply(let id, _, _, _), .notice(let id, _, _, _, _):
       return await once(id) { [self] in await self.write(r) }
     }
@@ -143,7 +148,7 @@ actor WatchActions {
     case .notice(_, let session, let action, let text, let via):
       guard PushAction.request(session: session, action: action, text: text, via: via) != nil else { return .failed("Unbekannte Aktion.") }
       do { try await server.notice(session: session, action: action, text: text, via: via); return .ok } catch { return fail(error) }
-    case .snapshot:
+    case .snapshot, .callReport:
       return .failed("Unbekannte Anfrage.")
     }
   }

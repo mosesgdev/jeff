@@ -12,7 +12,7 @@ import { promisify } from "node:util";
 import { HttpError, route } from "../core/http.ts";
 import { originInfo, voiceEnded } from "../sessions/index.ts";
 import { originContext } from "../../web/src/lib/voiceOrigin.ts";
-import type { CallSetup } from "./watch.ts";
+import { type CallSetup, watchReportLine } from "./watch.ts";
 
 const run = (cmd: string, args: string[]) => promisify(execFile)(cmd, args, { timeout: 300_000, maxBuffer: 16 << 20 });
 
@@ -129,6 +129,15 @@ export function voiceRoutes() {
   route("POST", "/api/voice/ended", async (req) => {
     const b = await req.body();
     return typeof b?.session === "string" ? voiceEnded(b.session) : { ok: false };
+  });
+
+  /** The watch's report on a call (through the iPhone; after a crash at its next start): one line in the log. */
+  route("POST", "/api/voice/watch/report", async (req) => {
+    const b = await req.body();
+    const line = watchReportLine(b?.call, b?.report);
+    if (!line) throw new HttpError(400, "Unlesbarer Bericht.");
+    console.log(line);
+    return { ok: true };
   });
 
   route("GET", "/api/voice/status", () => ({ ready: !!(process.env.JEFF_OPENAI_KEY ?? "").trim(), model: LIVE_MODEL }));

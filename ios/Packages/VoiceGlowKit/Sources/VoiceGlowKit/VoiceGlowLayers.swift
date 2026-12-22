@@ -110,6 +110,9 @@ struct VoiceGlowLayers: View {
             shadowColor.x, shadowColor.y, shadowColor.z, Float(shadow.1),
             Float(opacity),
         ]
+        #if os(watchOS)
+        return VoiceGlowCanvasLayer(lobes: lobes, highlight: highlight, mask: mask, params: params)
+        #else
         let shader = ShaderLibrary.bundle(.module).voiceGlowLayer(
             .float2(size),
             .floatArray(lobes.isEmpty ? [0] : lobes),
@@ -118,6 +121,7 @@ struct VoiceGlowLayers: View {
             .floatArray(params)
         )
         return Rectangle().fill(Color.white).colorEffect(shader)
+        #endif
     }
 }
 
@@ -312,3 +316,104 @@ struct VoiceGlowBand: View {
         }
     }
 }
+
+#if os(watchOS)
+/// watchOS has no SwiftUI shaders (ShaderLibrary and colorEffect are unavailable there) and no Metal: one layer of
+/// VoiceGlowShaders.metal drawn with Canvas gradients instead, from the same inputs. Lobes are elliptical radial
+/// gradients (alpha falls linearly to 0 at `fadeStop` of the radius), the first on top, the highlight above them;
+/// the ellipse mask and the layer's geometry (ring, edge-faded inner light) clip them. The inset shadow is a blurred
+/// stroke. Close to the shader, not pixel for pixel.
+struct VoiceGlowCanvasLayer: View {
+    let lobes: [Float]
+    let highlight: [Float]
+    let mask: [Float]
+    let params: [Float]
+
+    var body: some View {
+        Canvas { ctx, size in
+            let kind = Int(params[0])
+            let radius = CGFloat(params[1])
+            let border = CGFloat(params[2])
+            let fade = CGFloat(params[3])
+            let cornerFade = max(1, CGFloat(params[4]))
+            let insetBlur = CGFloat(params[5])
+            let shadow = (r: Double(params[6]), g: Double(params[7]), b: Double(params[8]), a: Double(params[9]))
+            let rect = CGRect(origin: .zero, size: size)
+            let outer = Path(roundedRect: rect, cornerRadius: radius, style: .continuous)
+
+            if mask.count >= 6 {
+                ctx.clipToLayer { m in
+                    let mid = Double(mask[4]), tail = Double(mask[5])
+                    var stops: [Gradient.Stop] = [.init(color: .white, location: 0), .init(color: .white.opacity(0.5), location: mid)]
+                    if tail >= 0 { stops.append(.init(color: .white.opacity(tail), location: 0.85)) }
+                    stops.append(.init(color: .white.opacity(0), location: 1))
+                    Self.ellipse(&m, CGFloat(mask[0]), CGFloat(mask[1]), CGFloat(mask[2]), CGFloat(mask[3]), stops)
+                }
+            }
+            if kind == 3 {
+                ctx.fill(Path(rect), with: .color(.white))
+                return
+            }
+            ctx.opacity = Double(params[10])
+            switch kind {
+            case 0:
+                // The 1 pt edge ring.
+                ctx.clip(to: Path(roundedRect: rect.insetBy(dx: border / 2, dy: border / 2), cornerRadius: max(0, radius - border / 2), style: .continuous)
+                    .strokedPath(StrokeStyle(lineWidth: border)))
+            case 1:
+                // Light only near the edges: the four edge fades together, inside the rounded rect.
+                ctx.clip(to: outer)
+                ctx.clipToLayer { g in
+                    let w = rect.width, h = rect.height
+                    let edges: [(CGRect, CGPoint, CGPoint)] = [
+                        (CGRect(x: 0, y: 0, width: w, height: cornerFade), CGPoint(x: 0, y: 0), CGPoint(x: 0, y: cornerFade)),
+                        (CGRect(x: 0, y: h - cornerFade, width: w, height: cornerFade), CGPoint(x: 0, y: h), CGPoint(x: 0, y: h - cornerFade)),
+                        (CGRect(x: 0, y: 0, width: cornerFade, height: h), CGPoint(x: 0, y: 0), CGPoint(x: cornerFade, y: 0)),
+                        (CGRect(x: w - cornerFade, y: 0, width: cornerFade, height: h), CGPoint(x: w, y: 0), CGPoint(x: w - cornerFade, y: 0)),
+                    ]
+                    for (r, a, b) in edges {
+                        g.fill(Path(r), with: .linearGradient(Gradient(colors: [.white, .white.opacity(0)]), startPoint: a, endPoint: b))
+                    }
+                }
+            default:
+                break
+            }
+
+            // Lobes: the last first, so the first lies on top (the shader's source-over order).
+            let n = lobes.count / 8
+            for i in stride(from: n - 1, through: 0, by: -1) {
+                let l = Array(lobes[(i * 8)..<(i * 8 + 8)])
+                let c = Color(.sRGB, red: Double(l[4]), green: Double(l[5]), blue: Double(l[6]))
+                let a = Double(l[7])
+                Self.ellipse(&ctx, CGFloat(l[0]), CGFloat(l[1]), CGFloat(l[2]), CGFloat(l[3]),
+                             [.init(color: c.opacity(a), location: 0), .init(color: c.opacity(0), location: fade)])
+            }
+            if highlight.count >= 11 {
+                let h = highlight
+                let c = Color(.sRGB, red: Double(h[4]), green: Double(h[5]), blue: Double(h[6]))
+                Self.ellipse(&ctx, CGFloat(h[0]), CGFloat(h[1]), CGFloat(h[2]), CGFloat(h[3]), [
+                    .init(color: c.opacity(Double(h[7])), location: 0),
+                    .init(color: c.opacity(Double(h[9])), location: CGFloat(h[8])),
+                    .init(color: c.opacity(0), location: CGFloat(h[10])),
+                ])
+            }
+            if kind == 1 && shadow.a > 0 {
+                ctx.drawLayer { s in
+                    s.addFilter(.blur(radius: insetBlur / 2))
+                    s.stroke(outer, with: .color(Color(.sRGB, red: shadow.r, green: shadow.g, blue: shadow.b).opacity(shadow.a)), lineWidth: 2 + insetBlur / 2)
+                }
+            }
+        }
+    }
+
+    /// An elliptical radial gradient at (cx, cy) with radii (rx, ry); stop locations are fractions of the radius.
+    private static func ellipse(_ ctx: inout GraphicsContext, _ cx: CGFloat, _ cy: CGFloat, _ rx: CGFloat, _ ry: CGFloat, _ stops: [Gradient.Stop]) {
+        guard rx > 0, ry > 0 else { return }
+        var e = ctx
+        e.translateBy(x: cx, y: cy)
+        e.scaleBy(x: rx, y: ry)
+        e.fill(Path(ellipseIn: CGRect(x: -1, y: -1, width: 2, height: 2)),
+               with: .radialGradient(Gradient(stops: stops), center: .zero, startRadius: 0, endRadius: 1))
+    }
+}
+#endif

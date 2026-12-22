@@ -105,11 +105,19 @@ export function buzzRoutes() {
     const c = community(req.params.community);
     const ch = c.store.channels.get(req.params.channel);
     if (!ch) throw new HttpError(404, "unknown channel");
-    const limit = Math.min(300, Number(req.query.get("limit") ?? 80));
+    // Buzz loads history a page at a time as the reader scrolls up (relay/window.ts): the client asks for more.
+    const limit = Math.max(1, Math.min(2000, Number(req.query.get("limit") ?? 80)));
     const lines = c.store.replyLines(ch.id, c.user);
+    const list = c.store.channelMessages(ch.id, limit);
+    // Buzz's "New messages" line (ChannelTimeline newMessageBoundaryId): before the first message someone else
+    // wrote that Alex has not read; the client keeps it for the visit, so marking read does not move it.
+    const newFrom = c.user ? (list.find((m) => m.pubkey !== c.user && !c.store.isRead(m))?.id ?? null) : null;
     return {
       channel: ch,
-      messages: c.store.channelMessages(ch.id, limit).map((m) => {
+      newFrom,
+      pins: c.pins ? (c.store.pins.get(ch.id)?.length ?? 0) : null,
+      total: c.store.channelMessages(ch.id, Number.MAX_SAFE_INTEGER).length,
+      messages: list.map((m) => {
         const l = lines.get(m.id);
         return { ...c.view(m), replies: l?.replies ?? 0, ...(l ? { repliers: l.repliers, replierCount: l.people.size, threadUnread: l.unread || undefined } : {}) };
       }),
@@ -208,6 +216,38 @@ export function buzzRoutes() {
     const b = await req.body();
     await community(req.params.community).react(need(b.target, "target"), need(b.emoji, "emoji"));
     return { ok: true };
+  });
+
+  // Alex types (Buzz typing indicator, kind 20002): scope only, never text; throttled on the server.
+  route("POST", "/api/buzz/:community/typing", async (req) => {
+    const b = await req.body();
+    await community(req.params.community).typing(need(b.channel, "channel"), typeof b.root === "string" && b.root ? b.root : null);
+    return { ok: true };
+  });
+
+  // Alex's "Als ungelesen markieren" (Jeff only; Buzz keeps message marks on the device too).
+  route("POST", "/api/buzz/:community/unread", async (req) => {
+    const b = await req.body();
+    community(req.params.community).markUnread(need(b.id, "id"));
+    return { ok: true };
+  });
+
+  // Pins (Buzz NIP-PM): the command as Alex on his click, the list as the relay signed it.
+  route("POST", "/api/buzz/:community/pin", async (req) => {
+    const b = await req.body();
+    await community(req.params.community).pin(need(b.id, "id"), b.on !== false);
+    return { ok: true };
+  });
+  route("GET", "/api/buzz/:community/pins/:channel", async (req) => {
+    const c = community(req.params.community);
+    return { messages: (await c.pinnedIn(req.params.channel)).map((m) => c.view(m)) };
+  });
+
+  // Forward (Buzz forwarded-message.ts) as Alex, on his click in the forward dialog.
+  route("POST", "/api/buzz/:community/forward", async (req) => {
+    const b = await req.body();
+    const c = community(req.params.community);
+    return c.view(await c.forward(need(b.id, "id"), need(b.target, "target"), typeof b.note === "string" ? b.note : ""));
   });
 
   route("POST", "/api/buzz/:community/follow", async (req) => {

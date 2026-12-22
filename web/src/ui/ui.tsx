@@ -10,7 +10,7 @@ import { HugeiconsIcon } from "@hugeicons/react";
 import { createPortal } from "react-dom";
 import {
   SmilePlusIcon,
-  Add01Icon, CenterFocusIcon, Folder01Icon, BulbIcon, CheckListIcon, TickDouble02Icon, AudioWave01Icon, ClipboardIcon, MessageAdd01Icon, CursorRectangleSelection01Icon, Archive01Icon, ArrowDown01Icon, ArrowLeft01Icon, ArrowRight01Icon, ArrowUp02Icon, BubbleChatIcon, Calendar01Icon,
+  Add01Icon, CenterFocusIcon, Folder01Icon, BulbIcon, CheckListIcon, TickDouble02Icon, AudioWave01Icon, ClipboardIcon, MessageAdd01Icon, CursorRectangleSelection01Icon, Archive01Icon, ArrowDown01Icon, ArrowDown02Icon, ArrowLeft01Icon, ArrowRight01Icon, ArrowUp02Icon, BubbleChatIcon, Calendar01Icon,
   CalendarCheckIn01Icon, Cancel01Icon, CheckmarkCircle02Icon, Delete02Icon, Download01Icon, ExternalLinkIcon, File01Icon, GitBranchIcon,
   GlobeIcon, GridViewIcon, InboxIcon, InboxUnreadIcon, Mail01Icon, Message01Icon, Mic01Icon, MoreHorizontalIcon, Note01Icon,
   Notification01Icon, PaintBoardIcon, PaperclipIcon, PencilEdit01Icon, PinIcon, PlayIcon, Refresh01Icon, ReplyIcon, Search01Icon,
@@ -49,6 +49,7 @@ export const ICON = {
   mic: Mic01Icon,
   stop: StopIcon,
   up: ArrowUp02Icon,
+  arrowDown: ArrowDown02Icon,
   right: ArrowRight01Icon,
   down: ArrowDown01Icon,
   left: ArrowLeft01Icon,

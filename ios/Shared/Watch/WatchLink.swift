@@ -53,10 +53,13 @@ enum WatchRequest: Codable, Equatable, Sendable {
   case reply(id: String, session: String, stamp: Double, text: String)
   /// An action taken on a notice on the watch (the iPhone's categories JEFF_REPLY / JEFF_APPROVAL).
   case notice(id: String, session: String, action: String, text: String, via: String?)
+  /// The watch's report on a call (CallDiag: route, rates, counts, last steps, a crash's reason; never words of the
+  /// conversation), JSON, for the server's log. Sent after the call, or after a crash at the next start.
+  case callReport(call: UInt32, report: String)
 
   /// Changes something on the server: never sent again by itself after an unclear outcome.
   var writes: Bool {
-    switch self { case .snapshot: false; default: true }
+    switch self { case .snapshot, .callReport: false; default: true }
   }
 }
 

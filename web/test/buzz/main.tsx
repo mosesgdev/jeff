@@ -96,12 +96,23 @@ const history = [
   msg(hex(4), CH, NOW - H + 150, `Und das Angebot dazu: [angebot-nordstern.pdf](${MEDIA(7002, "pdf")})`),
   msg(ME, CH, NOW - H + 600, "Passt, danke! Mehr dazu unter https://www.example-handbuch.de/kapitel/export-und-filter-in-der-praxis#abschnitt-3", { reactions: { "🙏": [hex(4)] } }),
 ];
+// ?state=acts: one pinned message and one forwarded copy (Buzz "buzz:forward"), for the pin and forward views.
+const pinned = new Set<string>();
+if (STATE === "acts") {
+  pinned.add(history[5].id);
+  history.push(
+    Object.assign(msg(hex(2), CH, NOW - 20 * 60, "Das solltet ihr sehen, betrifft den Export."), {
+      forward: { id: hex(4242), ch: "ch-kunden-nord", author: hex(1), name: "Mara", at: NOW - 5 * H, text: "Der Kunde fragt, ob der **Export** auch die Filter mitnimmt.\nBis Freitag wäre gut.", picture: people[hex(1)].picture, chName: "kunden-nord", chDm: false },
+    }),
+  );
+}
 // ?state=long: a long channel (1500 invented messages) for the typing and scrolling measure.
 if (STATE === "long") {
   const who = [hex(1), hex(2), hex(3), ME];
   const lines = ["Kurzer Stand von mir.", "Passt, danke.", LONG, "Kann jemand drüberschauen? Es geht um den Export und die Filter, die dort noch fehlen.", "👍"];
   history.unshift(...Array.from({ length: 1500 }, (_, i) => msg(who[i % 4], CH, NOW - 30 * 86400 + i * 1500, lines[(i * 7) % 5], i % 11 === 0 ? { reactions: { "👍": [hex(2)] } } : {})));
 }
+let held = 300;
 const replies: Record<string, ReturnType<typeof msg>[]> = {
   [history[4].id]: [msg(ME, CH, NOW - 86400 - 2 * H + 300, "Ja bitte", { root: history[4].id })],
   [history[0].id]: [msg(hex(2), CH, NOW - 2 * 86400, "Kommt heute Abend.", { root: history[0].id }), msg(ME, CH, NOW - 2 * 86400 + 60, "👍", { root: history[0].id })],
@@ -181,7 +192,7 @@ function apply(op: any) {
 // ---------------------------------------------------------------- the server stub
 const status = {
   keyMissing: STATE === "nokey",
-  communities: STATE === "nokey" ? [] : [{ id: "demo", label: "Demo", online: STATE !== "offline", loaded: true, error: null, me: hex(9), user: ME, userName: "Alex" }],
+  communities: STATE === "nokey" ? [] : [{ id: "demo", label: "Demo", online: STATE !== "offline", loaded: true, pins: STATE !== "nopins", error: null, me: hex(9), user: ME, userName: "Alex" }],
 };
 const answer = (body: unknown, code = 200) => new Response(JSON.stringify(body), { status: code, headers: { "Content-Type": "application/json" } });
 W.fetch = async (input: RequestInfo, init?: RequestInit) => {
@@ -202,8 +213,29 @@ W.fetch = async (input: RequestInfo, init?: RequestInit) => {
   let m = p.match(/^\/api\/buzz\/demo\/channel\/(.+)$/);
   if (m) {
     const channel = chans.find((c) => c.id === m![1]);
-    const messages = m[1] === "ch-allgemein" ? history : m[1] === TERMINE ? termine : m[1] === hex(101) ? [msg(hex(1), hex(101), NOW - 700, "Hast du kurz Zeit?"), msg(hex(1), hex(101), NOW - 600, "Es geht um den Export.")] : [msg(hex(4), m[1], NOW - 5000, `Neu in #${channel?.name}: ein Beispiel.`)];
-    return answer({ channel, messages, threads: [] });
+    const all = m[1] === "ch-allgemein" ? (STATE === "long" ? history.slice(-held) : history) : m[1] === TERMINE ? termine : m[1] === hex(101) ? [msg(hex(1), hex(101), NOW - 700, "Hast du kurz Zeit?"), msg(hex(1), hex(101), NOW - 600, "Es geht um den Export.")] : [msg(hex(4), m[1], NOW - 5000, `Neu in #${channel?.name}: ein Beispiel.`)];
+    const limit = Number(u.searchParams.get("limit") ?? 80);
+    const messages = all.slice(-limit);
+    // ?state=long: "Neu" begins three messages before the end
+    const newFrom = STATE === "long" && m[1] === "ch-allgemein" ? history.at(-3)!.id : null;
+    return answer({ channel, messages: messages.map((x: any) => (pinned.has(x.id) ? { ...x, pinned: true } : x)), newFrom, total: all.length, pins: STATE === "nopins" ? null : [...pinned].filter((id) => all.some((x: any) => x.id === id)).length, threads: [] });
+  }
+  // Message actions: recorded in __posts like every write; pins change the stand-in list at once.
+  if (p === "/api/buzz/demo/pin") {
+    if (body.on) pinned.add(body.id);
+    else pinned.delete(body.id);
+    return answer({ ok: true });
+  }
+  m = p.match(/^\/api\/buzz\/demo\/pins\/(.+)$/);
+  if (m) return answer({ messages: history.filter((x) => pinned.has(x.id)) });
+  if (p === "/api/buzz/demo/unread" || p === "/api/buzz/demo/forward" || p === "/api/buzz/demo/typing") return answer({ ok: true });
+  // Buzz's relay holds older history than Jeff's server: in ?state=long the server starts with the newest 300, each
+  // /more brings 300 older ones (window.__more counts the calls).
+  if (p === "/api/buzz/demo/more") {
+    const before = held;
+    held = Math.min(history.length, held + 300);
+    W.__more = (W.__more ?? 0) + 1;
+    return answer({ added: held - before });
   }
   m = p.match(/^\/api\/buzz\/demo\/thread\/(.+)$/);
   if (m) {
