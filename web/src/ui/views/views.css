@@ -181,6 +181,47 @@ body.shell-mac .rd .rd-ses-h :is(button, a, input) {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+/* A report from a child session, a note, a failed queued start (Session.tsx UserLine, lib/reports.ts): one quiet
+   line on the agent's side, the session's name a link there. */
+.rd .rd-rep {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 24px;
+  margin-bottom: -6px;
+  font-size: 12.5px;
+  color: var(--ink3);
+}
+.rd .rd-rep.bad {
+  color: var(--st-err);
+}
+.rd .rd-rep-n {
+  min-width: 0;
+  max-width: 60%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--ink2);
+  font: inherit;
+  font-weight: 500;
+  background: none;
+  border: 0;
+  padding: 2px 0;
+}
+.rd button.rd-rep-n {
+  cursor: pointer;
+}
+.rd button.rd-rep-n:hover {
+  color: var(--ink);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.rd .rd-rep-w {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .rd .rd-jt {
   line-height: 1.6;
   color: var(--ink90);
@@ -4958,4 +4999,367 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
     opacity: 0;
     transform: translateX(16px);
   }
+}
+
+/* ---------- A project with its coordinator (Coordinator.tsx, Alex 22 Dec) ----------
+   The middle: the coordinator's conversation in the session's chat view, the project's head in its title row. */
+.rd .rd-coord {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  height: 100%;
+  display: flex;
+}
+.rd .rd-coord > .rd-ses-row {
+  flex: 1;
+  min-width: 0;
+}
+.rd .rd-ses-hi > .rd-coord-h {
+  flex: 1;
+  min-width: 0;
+}
+/* the project's head sits where it sits on the project's own page (.rd-pad: 44px in) */
+.rd .rd-coord .rd-ses-h {
+  padding-left: 40px;
+}
+/* before the first message: a calm page, the composer at its foot */
+.rd .rd-coord-b {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+}
+.rd .rd-coord-hello {
+  max-width: 560px;
+  width: 100%;
+  margin: 0 auto 28px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.rd .rd-coord-t {
+  margin: 0;
+  font: 600 15px/22px var(--f-ui);
+  color: var(--ink);
+  text-wrap: balance;
+}
+.rd .rd-coord-s {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.55;
+  color: var(--ink3);
+  text-wrap: pretty;
+}
+.rd .rd-coord-first {
+  max-width: 560px;
+  width: 100%;
+  margin: 0 auto 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.rd .rd-coord-wait {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--ink3);
+}
+.rd .rd-coord-comp {
+  width: 100%;
+}
+
+/* The column beside it: wider than the context column (about 440px at 1440), tabs "Sessions" and "Kontext". */
+.rd .rd-side.coord {
+  flex-basis: clamp(320px, 30vw, 440px);
+  width: clamp(320px, 30vw, 440px);
+  gap: 0;
+  padding: 16px 8px 8px;
+}
+.rd .rd-cs-tabs {
+  display: flex;
+  gap: 4px;
+  padding: 0 8px 10px;
+  flex: none;
+}
+.rd .rd-cs-tab {
+  height: 30px;
+  padding: 0 12px;
+  border-radius: 9px;
+  font: 500 13px/1 var(--f-ui);
+  color: var(--ink3);
+  transition-property: background-color, color, scale;
+  transition-duration: var(--d1);
+  transition-timing-function: var(--ease);
+}
+.rd .rd-cs-tab:hover {
+  color: var(--ink);
+}
+.rd .rd-cs-tab.on {
+  color: var(--ink);
+  background: var(--soft);
+}
+.rd .rd-cs-tab:active {
+  scale: var(--press);
+}
+.rd .rd-cs-tab:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+.rd .rd-cs-list {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  padding: 6px 0 12px;
+}
+.rd .rd-cs-sec {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.rd .rd-cs-h {
+  margin: 0 0 4px;
+  padding: 0 8px;
+  font: 500 12px/16px var(--f-ui);
+  color: var(--ink3);
+}
+.rd .rd-cs-n {
+  font-variant-numeric: tabular-nums;
+}
+.rd .rd-cs-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  min-height: 40px;
+  padding: 6px 8px;
+  border-radius: 10px;
+  text-align: left;
+  color: var(--ink2);
+  transition-property: background-color, scale;
+  transition-duration: var(--d1);
+  transition-timing-function: var(--ease);
+}
+.rd button.rd-cs-row:hover {
+  background: var(--hover);
+}
+.rd button.rd-cs-row:active {
+  scale: var(--press-lg);
+}
+.rd button.rd-cs-row:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+.rd .rd-cs-mark {
+  flex: none;
+  width: 16px;
+  height: 20px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--ink3);
+}
+.rd .rd-cs-txt {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.rd .rd-cs-t {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  font: 500 13.5px/20px var(--f-ui);
+  color: var(--ink);
+}
+.rd .rd-cs-l {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 12.5px;
+  line-height: 18px;
+  color: var(--ink3);
+}
+.rd .rd-cs-time {
+  flex: none;
+  min-width: 6ch;
+  text-align: right;
+  font: 400 11.5px/20px var(--f-mono);
+  font-variant-numeric: tabular-nums;
+  color: var(--ink3);
+}
+.rd .rd-cs-row.wait .rd-cs-t {
+  color: var(--ink2);
+}
+.rd .rd-cs-x {
+  flex: none;
+  margin: -4px -4px 0 0;
+}
+.rd .rd-cs-foot,
+.rd .rd-cs-empty {
+  margin: 2px 0 0;
+  padding: 0 8px 0 34px;
+  font-size: 12px;
+  color: var(--ink3);
+}
+.rd .rd-cs-empty {
+  padding: 4px 8px;
+  font-size: 13px;
+  line-height: 1.5;
+  text-wrap: pretty;
+}
+.rd .rd-cs-more {
+  align-self: flex-start;
+  margin: 2px 0 0 26px;
+  padding: 4px 8px;
+  border-radius: 8px;
+  font-size: 12.5px;
+  color: var(--ink3);
+}
+.rd .rd-cs-more:hover {
+  color: var(--ink);
+}
+/* Kontext: the project's cards as in the plain column, without a second card around them */
+.rd .rd-cs-ctx {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.rd .rd-cs-ctx > .rd-side {
+  flex: none;
+  width: auto;
+  padding: 0;
+  background: none;
+  box-shadow: none;
+  border-radius: 0;
+  overflow: visible;
+  animation: none;
+}
+
+/* ---------- A project's settings (Coordinator.tsx ProjectSettings) ---------- */
+.rd .rd-pset {
+  max-width: 800px;
+  display: flex;
+  flex-direction: column;
+  padding: 20px 0 24px;
+}
+.rd .rd-pset-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 24px;
+  padding: 20px 0;
+  box-shadow: inset 0 -1px 0 var(--line);
+}
+.rd .rd-pset-row:last-child {
+  box-shadow: none;
+}
+.rd .rd-pset-l {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.rd .rd-pset-t {
+  font: 600 14px/20px var(--f-ui);
+  color: var(--ink);
+}
+.rd .rd-pset-d {
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: var(--ink3);
+  text-wrap: pretty;
+}
+.rd .rd-pset-v {
+  flex: none;
+  font-size: 13.5px;
+  line-height: 20px;
+  color: var(--ink3);
+}
+.rd .rd-num {
+  font-variant-numeric: tabular-nums;
+}
+.rd .rd-pset-sw {
+  flex: none;
+  position: relative;
+  display: flex;
+  margin-top: 1px;
+  padding: 0;
+  border-radius: 999px;
+}
+.rd .rd-pset-sw > .rd-sw {
+  display: block;
+}
+.rd .rd-pset-sw::before {
+  content: "";
+  position: absolute;
+  inset: -8px;
+}
+.rd .rd-pset-sw:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+.rd .rd-pset-pick {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  margin-top: -4px;
+  padding: 0 10px;
+  border-radius: 8px;
+  font-size: 13.5px;
+  color: var(--ink2);
+  transition-property: background-color, scale;
+  transition-duration: var(--d1);
+  transition-timing-function: var(--ease);
+}
+.rd .rd-pset-pick:hover {
+  background: var(--hover);
+  color: var(--ink);
+}
+.rd .rd-pset-pick:active {
+  scale: var(--press);
+}
+.rd .rd-pset-pick:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+.rd .rd-pset-ask {
+  margin: -4px 0 8px;
+  padding: 14px 16px;
+  border-radius: 12px;
+  background: var(--soft);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.rd .rd-pset-at {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: var(--ink);
+}
+.rd .rd-pset-wl {
+  margin: 0;
+  padding: 0 0 0 18px;
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--ink2);
+}
+.rd .rd-pset-acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+/* The offer of a coordinator on a project's own page: one quiet line (Bereich.tsx) */
+.rd .bd-offer {
+  margin: 0 0 18px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 13.5px;
+  color: var(--ink3);
 }

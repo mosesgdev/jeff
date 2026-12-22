@@ -13,7 +13,7 @@ const vite = await createServer({ configFile: false, root: import.meta.dirname +
 await vite.listen();
 const port = (vite.httpServer!.address() as { port: number }).port;
 const browser = await chromium.launch({ headless: true, ...(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : { channel: "chrome" }) });
-const variants = (ONLY ?? ["bereich", "bereich0", "projekt", "projekt-leer", "lang", "lang-projekt", "auto"]);
+const variants = (ONLY ?? ["bereich", "bereich0", "projekt", "projekt-leer", "lang", "lang-projekt", "auto", "einstellungen", "koordinator-leer", "koordinator"]);
 const errors: string[] = [];
 for (const v of variants)
   for (const dark of [false, true])
@@ -30,6 +30,14 @@ for (const v of variants)
         await page.waitForTimeout(400);
         await page.screenshot({ path: file.replace(".png", "-spalte.png") });
         await page.keyboard.press("Escape");
+      }
+      // The coordinator's column, tab "Kontext" (at 1100 in the sheet, opened above).
+      if (v === "koordinator") {
+        if (width === 1100) await page.click('button[aria-label="Seitenspalte"]'), await page.waitForTimeout(400);
+        await page.getByRole("tab", { name: "Kontext" }).click();
+        await page.waitForTimeout(300);
+        await page.screenshot({ path: file.replace(".png", "-kontext.png") });
+        if (width === 1100) await page.keyboard.press("Escape");
       }
       // The start composer's project choice, opened: "Automatisch" on top (the Bereich's default).
       if (v === "bereich") {

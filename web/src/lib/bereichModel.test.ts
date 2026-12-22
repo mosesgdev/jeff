@@ -98,3 +98,19 @@ test("no projects yet: everything open stands loose; projects still loading keep
   const m1 = bereichModel([s], "a", null, NOW);
   assert.deepEqual(m1.open.map((g) => g.p.id), ["p"]);
 });
+
+test("a coordinator (on) is the project's conversation, not a row; its sessions stand in the project; off: as before", () => {
+  const on = [proj("app", { coordinator: true })];
+  const c = ses({ project: "app", coordinator: "app", state: "running" });
+  const kid = ses({ project: "app", parent: c.id, state: "running", harness: "t3-mac" });
+  const m = bereichModel([c, kid], "a", on, NOW);
+  const g = m.open.find((x) => x.p.id === "app")!;
+  assert.deepEqual(g.rows.map((r) => r.s.id), [kid.id]);
+  assert.equal(g.coord?.id, c.id);
+  assert.equal(g.run, 1, "the coordinator waiting on its sessions is not 'läuft'");
+  assert.ok(!shown(m).includes(c.id));
+  // Switched off: the same sessions as without the feature (the conversation is a normal session, its child under it).
+  const off = bereichModel([c, kid], "a", [proj("app")], NOW);
+  const og = off.open.find((x) => x.p.id === "app")!;
+  assert.deepEqual(og.rows.map((r) => [r.s.id, r.kids.map((k) => k.id)]), [[c.id, [kid.id]]]);
+});
