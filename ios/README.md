@@ -117,6 +117,6 @@ TestFlight only; nothing goes to App Store review without the owner. Team, app i
 - Since build 68 the app embeds the widget extension `dev.mosesgdev.jeff.LiveActivity` (Live Activity). The export
   needs its App Store profile as well (`provisioningProfiles` gets both bundle ids); bundle id and profile are registered.
 - Since build 70 the app also embeds the watch app `dev.mosesgdev.jeff.watchkitapp` and its complication
-  `dev.mosesgdev.jeff.watchkitapp.Complication`. The export needs one App Store profile per bundle id; the upload
+  `dev.mosesgdev.jeff.watchkitapp.face`. The export needs one App Store profile per bundle id; the upload
   script takes each extra bundle with `--extension <bundle id>` (repeatable):
-  `testflight-upload --project ios/Jeff.xcodeproj --scheme Jeff --bundle dev.mosesgdev.jeff --app-id <id> --extension dev.mosesgdev.jeff.LiveActivity --extension dev.mosesgdev.jeff.watchkitapp --extension dev.mosesgdev.jeff.watchkitapp.Complication`.
+  `testflight-upload --project ios/Jeff.xcodeproj --scheme Jeff --bundle dev.mosesgdev.jeff --app-id <id> --extension dev.mosesgdev.jeff.LiveActivity --extension dev.mosesgdev.jeff.watchkitapp --extension dev.mosesgdev.jeff.watchkitapp.face`.

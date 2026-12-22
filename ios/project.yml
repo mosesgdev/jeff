@@ -141,7 +141,7 @@ targets:
       Release: Config/Base.xcconfig
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: dev.mosesgdev.jeff.watchkitapp.Complication
+        PRODUCT_BUNDLE_IDENTIFIER: dev.mosesgdev.jeff.watchkitapp.face
         INFOPLIST_FILE: JeffWatchWidget/Info.plist
         GENERATE_INFOPLIST_FILE: NO
         CODE_SIGN_STYLE: Automatic
