@@ -313,6 +313,14 @@ switch looks on only while the column is visible. In both: a card's count ends o
 section head stands 8px above its first row, a row's time is a column of its own (min 7ch, right-aligned) so "+N"
 before it holds its place.
 
+**Projekt automatisch (Alex, 22 Dec).** The composer's project pill reads "Automatisch" with the spark icon; its menu
+puts "Automatisch · nach der ersten Nachricht" above a separator and the projects. From the moment Alex sends,
+his text stands in a quiet line above the emptied field with a spinner and "startet, ordnet zu …" ("startet …" without
+"Automatisch") until the session opens. In the session head an automatic project is a calm button after the state: folder, name, "·
+automatisch" in `--ink3` (`.rd-pauto`; the word drops when the head is tight, the tooltip keeps it), no new colour; a
+click opens the same project choice as the session menu. iPhone: the same pill and menu entry (sparkles), and the head
+pill's subtitle "Bereich · Projekt · automatisch", a tap opens the ••• sheet with the project choice.
+
 **Ein Wort für fertig (Alex, 19 Dec): „Fertig“.** An answered and a closed session both show "Fertig" with the same check;
 "Erledigt" is only the name of the action that closes a session. The UX-Rundgang fails on "Erledigt" as a status.
 

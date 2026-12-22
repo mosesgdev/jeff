@@ -1,7 +1,8 @@
 // Headless shots of the Bereich and project pages (web/test/bereich-shots.ts drives it; never a window on screen):
 // the real Bereich, KontextSide and TopBar on the real stylesheets, assembled as index.tsx does, with made-up data
 // only (the repo is public: no real names, titles or ids). The variant comes from the URL:
-//   ?v=bereich | bereich0 | projekt | projekt-leer | lang   &dark=1
+//   ?v=bereich | bereich0 | projekt | projekt-leer | lang | auto   &dark=1
+// ("auto": a session Jeff filed by itself, "Automatisch", open beside the Bereich with its hint in the head)
 // Root.tsx (the Elyx render root) brings the stylesheets, the German clock and a stub gateway; fetch is answered
 // here from the data below.
 import { createRoot } from "react-dom/client";
@@ -11,6 +12,7 @@ import { Bereich } from "../../src/ui/views/Bereich.tsx";
 import { KontextSide } from "../../src/ui/views/Side.tsx";
 import { ThreadSplit } from "../../src/ui/Split.tsx";
 import { TopBar } from "../../src/ui/TopBar.tsx";
+import { SessionView } from "../../src/ui/views/Session.tsx";
 import { Tooltips, useMedia } from "../../src/ui/ui.tsx";
 import { SIDE_MIN_WIDTH, sideColumnShown } from "../../src/lib/navMode.ts";
 import { useState } from "react";
@@ -78,6 +80,7 @@ if (AREA === "app") {
     parent,
     ses({ ...t3, title: "Nachrichten: Gleichstand mit dem Original", parent: parent.id, state: "running", stateAt: NOW - 1 * MIN }),
     ses({ title: "Gestauchtes Layout im Screenshot", project: "oberflaeche", state: "replied", stateAt: NOW - 12 * MIN, seenAt: 0, preview: "Die Abstände sind jetzt einheitlich." }),
+    ses({ id: "hermes~auto", title: "Termine aus dem Kalender doppelt", project: "kalender", projectAuto: true, state: "running", stateAt: NOW - 30_000, preview: "Sieht sich die Termine an" }),
     ses({ id: "hermes~recherche", title: L("Recherche: Projekte für Jeff", "mit allen Vorlagen, Vergleichen und offenen Fragen aus den letzten Wochen"), state: "running", stateAt: NOW - 2 * MIN, preview: "Liest die Vorlagen" }),
     // Finished Unter-Sessions only count at their parent ("+N"), with times of different width beside them.
     ses({ ...t3, title: "Vorlage A lesen", parent: "hermes~recherche", state: "done", closedAt: NOW - 30 * MIN, stateAt: NOW - 30 * MIN }),
@@ -155,6 +158,7 @@ g.EventSource = class {
 };
 
 const nop = () => {};
+const PANE = V === "auto" ? "hermes~auto" : null;
 const a = areas.find((x) => x.id === AREA)!;
 const ground = dark ? a.groundDark : a.ground;
 function Page() {
@@ -167,9 +171,9 @@ function Page() {
       <div className={"rd rd-root with-tb" + (off ? " no-side" : "") + (dark ? " dark" : "")} style={{ "--ground": ground, height: "100vh", boxSizing: "border-box" } as CSSProperties}>
         <TopBar view={`bereich:${AREA}`} go={nop} areas={areas} curArea={AREA} sums={{}} need={1} jeffMode="idle" user="Alex" agent="Jeff" side={!off && col} onSide={() => setOff((x) => !x)} />
         <main className="rd-stage">
-          <div className="rd-withside side">
-            <ThreadSplit pane={null} onClose={nop} list={<Bereich area={a} areas={[jeffArea, ...areas]} sessions={sessions} agent="Jeff" fromEingang={new Set()} onSession={nop} open={null} openMeeting={null} project={PROJECT} onProject={nop} onMeeting={nop} foot={col ? undefined : side(true)} />} />
-            {col && side(false)}
+          <div className={"rd-withside" + (PANE ? "" : " side")}>
+            <ThreadSplit pane={PANE ? <SessionView id={PANE} known={sessions.find((x) => x.id === PANE)} all={sessions} areas={areas} menuAreas={[jeffArea, ...areas]} agent="Jeff" onArea={nop} onOrigin={nop} onClose={nop} backTo={a} /> : null} onClose={nop} list={<Bereich area={a} areas={[jeffArea, ...areas]} sessions={sessions} agent="Jeff" fromEingang={new Set()} onSession={nop} open={null} openMeeting={null} project={PROJECT} onProject={nop} onMeeting={nop} foot={col || PANE ? undefined : side(true)} />} />
+            {col && !PANE && side(false)}
           </div>
         </main>
         <Tooltips />

@@ -22,7 +22,12 @@ struct NewSessionComposer: View {
   @State private var files: [Upload] = []
   @State private var busy = false
   @State private var pick: String?
+  /// Alex chose the project himself: "Automatisch" no longer replaces it when the projects load.
+  @State private var touched = false
   @FocusState private var typing: Bool
+  /// "Automatisch" (Alex, 22 Dec; web lib/autoProject.ts): the server's small model picks the project.
+  static let auto = "@auto"
+  private var hasOpen: Bool { store.projects[areaId]?.projects.contains { $0.closed == nil } ?? false }
 
   init(areaId: String, project: String? = nil, autofocus: Bool = false, started: @escaping () -> Void = {}, failed: @escaping (String?) -> Void = { _ in }, opened: ((String) -> Void)? = nil, sending: ((ChatLine?) -> Void)? = nil) {
     self.areaId = areaId; self.project = project; self.autofocus = autofocus; self.started = started; self.failed = failed; self.opened = opened; self.sending = sending
@@ -32,9 +37,9 @@ struct NewSessionComposer: View {
 
   var body: some View {
     VStack(alignment: .leading, spacing: 0) {
-      ProjectPick(areaId: areaId, value: $pick, failed: failed)
+      ProjectPick(areaId: areaId, value: Binding(get: { pick }, set: { pick = $0; touched = true }), auto: hasOpen, failed: failed)
         .padding(.horizontal, T.composerSide + 4).padding(.bottom, 6)
-      Composer(text: $text, placeholder: opened != nil ? "Aufgabe beschreiben" : "Neue Session in \(store.project(areaId, pick)?.name ?? store.area(areaId)?.label ?? "diesem Bereich")", busy: busy, focus: $typing, files: $files, commands: store.commands["default"]) {
+      Composer(text: $text, placeholder: opened != nil ? "Aufgabe beschreiben" : "Neue Session in \((pick == Self.auto ? nil : store.project(areaId, pick)?.name) ?? store.area(areaId)?.label ?? "diesem Bereich")", busy: busy, focus: $typing, files: $files, commands: store.commands["default"]) {
         let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
         let f = files
         busy = true; failed(nil)
@@ -65,7 +70,9 @@ struct NewSessionComposer: View {
     .task { await store.loadProjects(areaId) }
     .task { await store.loadCommands() }
     .task { if autofocus { try? await Task.sleep(for: .milliseconds(300)); typing = true } }
-    .onChange(of: project) { pick = project }
+    .onChange(of: project) { pick = project ?? (hasOpen ? Self.auto : nil); touched = false }
+    // In the Bereich: "Automatisch" once it has an open project, unless Alex chose.
+    .onChange(of: hasOpen, initial: true) { if !touched, project == nil { pick = hasOpen ? Self.auto : nil } }
   }
 }
 
@@ -75,14 +82,25 @@ struct ProjectPick: View {
   @Environment(Store.self) private var store
   let areaId: String
   @Binding var value: String?
+  /// "Automatisch" on offer (the Bereich has an open project).
+  var auto = false
   var failed: (String?) -> Void = { _ in }
   @State private var adding = false
   @State private var name = ""
   var body: some View {
     if let pj = store.projects[areaId], pj.vault != nil || !pj.projects.isEmpty {
-      let cur = store.project(areaId, value)
+      let isAuto = auto && value == NewSessionComposer.auto
+      let cur = isAuto ? nil : store.project(areaId, value)
+      let label = isAuto ? "Automatisch" : cur?.name ?? "Ohne Projekt"
       Menu {
         let ps = pj.pickable(value)
+        if auto {
+          Section {
+            Button { value = NewSessionComposer.auto } label: {
+              if isAuto { Label("Automatisch", systemImage: "checkmark") } else { Label("Automatisch", systemImage: "sparkles") }
+            }
+          } footer: { Text("Jeff ordnet die Session nach der ersten Nachricht einem Projekt zu.") }
+        }
         Section("Projekt") {
           ForEach(ps) { p in
             Button { value = p.id } label: {
@@ -96,8 +114,8 @@ struct ProjectPick: View {
         }
       } label: {
         HStack(spacing: 5) {
-          Image(systemName: "folder").font(.system(size: 12, weight: .semibold))
-          Text(cur?.name ?? "Ohne Projekt").lineLimit(1)
+          Image(systemName: isAuto ? "sparkles" : "folder").font(.system(size: 12, weight: .semibold))
+          Text(label).lineLimit(1)
           Image(systemName: "chevron.up.chevron.down").font(.system(size: 9, weight: .semibold))
         }
         .font(.footnote.weight(.medium))
@@ -106,7 +124,7 @@ struct ProjectPick: View {
         .background(T.surface, in: Capsule())
         .overlay(Capsule().stroke(T.ink.opacity(0.08), lineWidth: 1))
       }
-      .accessibilityLabel("Projekt der neuen Session: \(cur?.name ?? "Ohne Projekt")")
+      .accessibilityLabel("Projekt der neuen Session: \(label)")
       .alert("Neues Projekt", isPresented: $adding) {
         TextField("Name des Projekts", text: $name)
         Button("Abbrechen", role: .cancel) {}
@@ -234,7 +252,7 @@ struct SessionView: View {
     } else if let s = store.sessions.first(where: { $0.id == id }) {
       content(s)
         .chatHead {
-          ChatHeader(title: s.title, subtitle: subtitle(s), avatar: AnyView(face(s)), status: AnyView(StatusLabel(session: s, quiet: true)), session: s) {
+          ChatHeader(title: s.title, subtitle: subtitle(s), avatar: AnyView(face(s)), status: AnyView(StatusLabel(session: s, quiet: true)), session: s, onPill: s.projectAuto == true && s.project != nil ? { actions = true } : nil) {
             HStack(spacing: 8) {
               let kids = s.kids(in: store.sessions)
               if !kids.isEmpty { UnterButton(kids: kids) { unter = true } }
@@ -301,7 +319,9 @@ struct SessionView: View {
   /// "Bereich · Projekt" under the title.
   private func subtitle(_ s: Session) -> String {
     let place = store.area(s.area)?.label ?? (s.isT3 ? "T3 Code" : "Jeff")
-    return [place, store.project(s.area, s.project)?.name].compactMap { $0 }.joined(separator: " · ")
+    // "Automatisch" chose the project: quietly marked until Alex changes it (a tap on the pill opens the choice).
+    let project = store.project(s.area, s.project).map { s.projectAuto == true ? "\($0.name) · automatisch" : $0.name }
+    return [place, project].compactMap { $0 }.joined(separator: " · ")
   }
 
   /// The session's project in the ••• sheet (as on the web's session menu): the open projects, "Ohne Projekt",

@@ -13,7 +13,7 @@ const vite = await createServer({ configFile: false, root: import.meta.dirname +
 await vite.listen();
 const port = (vite.httpServer!.address() as { port: number }).port;
 const browser = await chromium.launch({ headless: true, ...(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : { channel: "chrome" }) });
-const variants = (ONLY ?? ["bereich", "bereich0", "projekt", "projekt-leer", "lang", "lang-projekt"]);
+const variants = (ONLY ?? ["bereich", "bereich0", "projekt", "projekt-leer", "lang", "lang-projekt", "auto"]);
 const errors: string[] = [];
 for (const v of variants)
   for (const dark of [false, true])
@@ -31,6 +31,13 @@ for (const v of variants)
         await page.locator(".bd-folds").evaluate((e) => e.scrollIntoView({ block: "start" }));
         await page.waitForTimeout(200);
         await page.screenshot({ path: file.replace(".png", "-folds.png") });
+      }
+      // The start composer's project choice, opened: "Automatisch" on top (the Bereich's default).
+      if (v === "bereich") {
+        await page.locator(".rd-hpick").first().click();
+        await page.waitForTimeout(250);
+        await page.screenshot({ path: file.replace(".png", "-pick.png") });
+        await page.keyboard.press("Escape");
       }
       if (!dark && width === 1440) console.log(v, "·", (await page.locator(".rd-phead-sub").first().textContent().catch(() => "")) ?? "");
       await page.close();

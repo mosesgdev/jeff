@@ -98,6 +98,9 @@ export type SessionRecord = {
   ctxDue?: string | null;
   /** The project whose context went out last (with the first message, or after a move). */
   ctxSent?: string | null;
+  /** The project was chosen by "Automatisch" (server/projects/auto.ts), not by Alex: shown as "automatisch" until
+   *  he changes it. */
+  projectAuto?: boolean;
   /** The meeting it was started from (server/meetings): "Daraus entstanden" in that meeting. */
   meeting?: string | null;
   /** How many of Alex's messages he spoke (GPT Live, dictation). A Hermes session he mostly spoke is a
@@ -118,7 +121,7 @@ export type SessionRecord = {
 /** base64 `data`, or the `path` of a file already streamed to /api/uploads (any size). */
 export type Upload = { name: string; mime: string; data: string; path?: string; size?: number };
 
-export type StartRequest = { area: string | null; title: string; prompt: string; /** Alex typed a slash command as the first message (run it, do not send it as text). */ slash?: boolean; files?: Upload[]; item?: string | null; folder?: string; worktree?: string; titleSource?: TitleSource; thread?: { community: string; channel: string; root: string } | null; parent?: string | null; project?: string | null; meeting?: string | null; voiceFrom?: string | null; /** The project's context block for the first message, hidden behind the app note (server/projects/page.ts). */ context?: string | null };
+export type StartRequest = { area: string | null; title: string; prompt: string; /** Alex typed a slash command as the first message (run it, do not send it as text). */ slash?: boolean; files?: Upload[]; item?: string | null; folder?: string; worktree?: string; titleSource?: TitleSource; thread?: { community: string; channel: string; root: string } | null; parent?: string | null; project?: string | null; /** "Automatisch" in a Bereich's start composer: the small model picks the project. */ autoProject?: boolean; meeting?: string | null; voiceFrom?: string | null; /** The project's context block for the first message, hidden behind the app note (server/projects/page.ts). */ context?: string | null };
 
 export interface Harness {
   readonly id: string;

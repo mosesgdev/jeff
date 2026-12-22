@@ -45,6 +45,8 @@ struct Session: Decodable, Identifiable, Hashable, Sendable {
   var forkQuestion: String? = nil
   /// The project inside its Bereich (the folder's name, server/projects); nil = "Ohne Projekt".
   var project: String? = nil
+  /// The project came from "Automatisch" in the start composer (server/projects/auto.ts), not from Alex.
+  var projectAuto: Bool? = nil
   /// The Hermes profile the session runs on (nil = default).
   var profile: String? = nil
   let answer: String?

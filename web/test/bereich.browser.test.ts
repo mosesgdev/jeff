@@ -129,3 +129,33 @@ for (const width of [1440, 1100])
     assert.ok(m.plus.length >= 2 && new Set(m.plus).size === 1, JSON.stringify(m.plus));
     await page.close();
   });
+
+test("Automatisch (Alex, 22 Dec): the Bereich's default; a project's view keeps its project; not without open projects", async () => {
+  const pill = (page: Page) => page.locator(".rd-hpick .rd-hpick-t").first().textContent();
+  const page = await open(1440, "v=bereich");
+  assert.equal(await pill(page), "Automatisch");
+  await page.locator(".rd-hpick").first().click();
+  await page.waitForSelector(".rd-pmenu .rd-hname");
+  const items = await page.$$eval(".rd-pmenu .rd-hname", (n) => n.map((x) => x.textContent));
+  assert.equal(items[0], "Automatisch");
+  assert.ok(!items.includes("Altes Konzept"), "closed projects are not offered");
+  // A hand pick wins and holds.
+  await page.locator(".rd-pmenu .rd-hrow", { hasText: "Kalender" }).click();
+  assert.equal(await pill(page), "Kalender");
+  await page.close();
+  const proj = await open(1440, "v=projekt");
+  assert.match((await pill(proj))!, /^Fehler/);
+  await proj.close();
+  const empty = await open(1440, "v=bereich0");
+  assert.notEqual(await empty.locator(".rd-hpick .rd-hpick-t").first().textContent().catch(() => null), "Automatisch");
+  await empty.close();
+});
+
+test("a session Jeff filed by itself shows its project with 'automatisch' in the head", async () => {
+  const page = await open(1440, "v=auto");
+  const hint = page.locator(".rd-pauto");
+  assert.match((await hint.textContent())!, /Kalender\s*automatisch/);
+  await hint.click();
+  assert.ok(await page.locator('[role="menu"]').first().isVisible());
+  await page.close();
+});
