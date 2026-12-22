@@ -33,10 +33,10 @@ export function BuzzSidebar({ chans, communities, open, onOpen, onGo, setNote }:
   const clear = () => (setQ(""), setAct(0));
   // One list for the arrow keys: channels, people, messages, in the order shown.
   const flat: (() => void)[] = [...rooms.map((c) => () => (onOpen(c), clear())), ...people.map((c) => () => (onOpen(c), clear())), ...found.hits.map((m) => () => onGo(m.c, m))];
-  // ⌘K goes to the search field, as in Buzz.
+  // ⌘⇧K goes to the search field (Buzz uses ⌘K; in Jeff ⌘K is the Eingang).
   useEffect(() => {
     const k = (e: globalThis.KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "k") (e.preventDefault(), field.current?.focus(), field.current?.select());
+      if ((e.metaKey || e.ctrlKey) && e.shiftKey && !e.altKey && e.key.toLowerCase() === "k") (e.preventDefault(), field.current?.focus(), field.current?.select());
     };
     window.addEventListener("keydown", k);
     return () => window.removeEventListener("keydown", k);
@@ -54,7 +54,7 @@ export function BuzzSidebar({ chans, communities, open, onOpen, onGo, setNote }:
   const msgNote = found.ambiguous === "from" ? "Diese Person ist nicht eindeutig. Mehr vom Namen tippen." : found.ambiguous === "in" ? "Diesen Kanal gibt es so nicht." : found.busy ? "Sucht …" : "Keine Nachrichten gefunden.";
   return (
     <aside className="bz-side" aria-label="Buzz">
-      <Field ref={field} className="bz-search" placeholder="Suchen (⌘K)" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={key} onFocus={() => setFocus(true)} onBlur={() => setFocus(false)} aria-label="Nachrichten, Kanäle und Personen suchen" />
+      <Field ref={field} className="bz-search" placeholder="Suchen (⌘⇧K)" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={key} onFocus={() => setFocus(true)} onBlur={() => setFocus(false)} aria-label="Nachrichten, Kanäle und Personen suchen" />
       <div className="bz-cards">
         {searching ? (
           <>

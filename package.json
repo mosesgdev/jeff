@@ -21,6 +21,7 @@
     "test:app": "app/node_modules/.bin/electron app/test/ghost-pane.test.cjs && app/node_modules/.bin/electron app/test/annotate.e2e.cjs && app/node_modules/.bin/electron app/test/contextmenu.e2e.cjs"
   },
   "dependencies": {
+    "@emoji-mart/data": "1.2.1",
     "@fontsource-variable/geist": "^5.3.0",
     "@fontsource-variable/geist-mono": "^5.3.0",
     "@fontsource-variable/inter": "^5.3.0",

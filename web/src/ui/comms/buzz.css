@@ -2117,3 +2117,29 @@
   background-color: rgb(255 150 0 / 85%);
   color: #000;
 }
+
+/* Channel links (Buzz InlineReference for channels): "#name" as a quiet chip that opens the channel. */
+.rd .bz-chref {
+  display: inline;
+  padding: 0 4px;
+  border-radius: 6px;
+  background: var(--hover);
+  color: var(--ink);
+  font: inherit;
+  font-weight: 500;
+}
+.rd button.bz-chref:hover {
+  background: var(--sel);
+}
+.rd .bz-chref.off {
+  color: var(--ink3);
+}
+/* The emoji in the ":" completion: 20px, like the faces in the "@" list. */
+.rd .bz-emo {
+  display: inline-grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  font-size: 17px;
+  line-height: 1;
+}

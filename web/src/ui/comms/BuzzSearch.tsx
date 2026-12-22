@@ -34,6 +34,7 @@ export const plain = (t: string) =>
     .replace(/^\s{0,3}(#{1,6}|>|[-*+]|\d+\.)\s+/gm, "")
     .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
     .replace(/(\*\*|__|~~|`)/g, "")
+    .replace(/\\([\\`*_[\]()#<>~&])/g, "$1")
     .replace(/(^|[^\w*])[*_]([^*_\n]+)[*_](?=[^\w*]|$)/g, "$1$2");
 
 /** The text around the first match (Buzz snippet.ts: about 40 characters before it), on one line. */

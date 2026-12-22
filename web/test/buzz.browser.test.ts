@@ -287,13 +287,13 @@ test("Merken as Buzz: bookmark marks after the time (alarm when dated), the tool
   await p.close();
 });
 
-test("search as Buzz: ⌘K, the filter guide, message hits with the words marked, arrows and Enter go to the message", async () => {
+test("search as Buzz: ⌘⇧K, the filter guide, message hits with the words marked, arrows and Enter go to the message", async () => {
   const p = await open("");
   await p.waitForSelector(".bz-msg");
   await p.locator(".bz-msg").last().click({ position: { x: 4, y: 4 } });
-  await p.keyboard.press("Meta+k");
+  await p.keyboard.press("Meta+Shift+k");
   const field = p.getByRole("textbox", { name: "Nachrichten, Kanäle und Personen suchen" });
-  assert.ok(await field.evaluate((el) => el === document.activeElement), "⌘K focuses the search");
+  assert.ok(await field.evaluate((el) => el === document.activeElement), "⌘⇧K focuses the search");
   await p.waitForSelector(".bz-guide");
   await p.locator(".bz-guide-r", { hasText: "from:me" }).click();
   assert.equal(await field.inputValue(), "from:me ");
@@ -334,6 +334,45 @@ test("find in the conversation as Buzz: ⌘F, every match marked, i / n, Enter s
   await q.waitFor({ state: "detached" });
   assert.equal(await p.evaluate(() => (CSS as any).highlights.has("bz-find")), false);
   assert.match((await p.evaluate(() => document.activeElement?.getAttribute("aria-label"))) ?? "", /Nachricht an|Nachricht/);
+  await p.close();
+});
+
+test("composer as Buzz: '#' links a channel, ':name' picks an emoji, ':D' becomes 😄; the channel goes out as Buzz's link", async () => {
+  const p = await open("");
+  await p.waitForSelector(".bz-msg");
+  const box = p.getByRole("textbox", { name: /Nachricht an/ });
+  await box.click();
+  await box.pressSequentially("Siehe #kun");
+  await p.getByRole("menu", { name: "Kanal verlinken" }).waitFor();
+  assert.deepEqual(await p.getByRole("menu", { name: "Kanal verlinken" }).locator(".rd-tr").allInnerTexts(), ["kunden-nord", "kunden-süd"]);
+  await box.press("Tab");
+  assert.equal(await box.inputValue(), "Siehe #kunden-nord ");
+  await box.pressSequentially("bitte :tad");
+  await p.getByRole("menu", { name: "Emoji" }).waitFor();
+  await box.press("Enter");
+  assert.equal(await box.inputValue(), "Siehe #kunden-nord bitte 🎉");
+  await box.pressSequentially(" danke :D ");
+  assert.equal(await box.inputValue(), "Siehe #kunden-nord bitte 🎉 danke 😄 ");
+  await box.pressSequentially("#xyz");
+  await box.press("Escape");
+  assert.equal(await p.getByRole("menu", { name: "Kanal verlinken" }).count(), 0, "Esc closes the list, the text stays");
+  await box.press("Backspace");
+  await box.press("Backspace");
+  await box.press("Backspace");
+  await box.press("Backspace");
+  await box.press("Enter");
+  await p.waitForFunction(() => (window as any).__posts.some((x: any) => x.path.endsWith("/send")));
+  assert.equal((await posted(p, "/send"))[0].text, "Siehe [\\#kunden-nord](buzz://channel/ch-kunden-nord) bitte 🎉 danke 😄");
+  await p.close();
+});
+
+test("a channel link in a message is a '#name' chip that opens the channel; an unknown one stays quiet text", async () => {
+  const p = await open("acts");
+  await p.waitForSelector(".bz-chref");
+  assert.deepEqual(await p.locator(".bz-chref").allInnerTexts(), ["#kunden-nord", "#geheim"]);
+  assert.equal(await p.locator("span.bz-chref.off").count(), 1);
+  await p.locator("button.bz-chref").click();
+  await p.waitForFunction(() => document.querySelector(".bz-row.on")?.textContent?.includes("kunden-nord"));
   await p.close();
 });
 

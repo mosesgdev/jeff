@@ -104,6 +104,7 @@ if (STATE === "acts") {
   pinned.add(history[5].id);
   saved.set(history[3].id, "saved");
   saved.set(history[6].id, "dated");
+  history.push(msg(hex(3), CH, NOW - 30 * 60, "Mehr dazu in [\\#kunden-nord](buzz://channel/ch-kunden-nord) und [\\#geheim](buzz://channel/ch-unbekannt)."));
   history.push(
     Object.assign(msg(hex(2), CH, NOW - 20 * 60, "Das solltet ihr sehen, betrifft den Export."), {
       forward: { id: hex(4242), ch: "ch-kunden-nord", author: hex(1), name: "Mara", at: NOW - 5 * H, text: "Der Kunde fragt, ob der **Export** auch die Filter mitnimmt.\nBis Freitag wäre gut.", picture: people[hex(1)].picture, chName: "kunden-nord", chDm: false },

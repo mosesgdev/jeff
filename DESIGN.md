@@ -736,13 +736,17 @@ switch to Buzz Desktop. Jeff's colours and tokens, never Buzz's lime.
 - **Typing as in Buzz**: people who type here float as a small glass pill just above the composer (three 4px dots
   pulsing over 1.4 s, "Mara schreibt"); agents at work show at the end of the list ("Kira arbeitet", face, dots)
   and as a 26×15 dots badge in their sidebar row. No motion under reduced motion.
-- **Search as in Buzz**: ⌘K puts the cursor in the sidebar's search field ("Suchen (⌘K)"). Empty and focused, it
+- **Search as in Buzz**: ⌘⇧K (Buzz: ⌘K, which in Jeff opens the Eingang) puts the cursor in the sidebar's search field ("Suchen (⌘⇧K)"). Empty and focused, it
   shows Buzz's filter guide (operator in mono, meaning quiet, a click inserts it). Typing replaces the cards with
   Kanäle, Personen and Nachrichten. A message hit is two lines: face 24, name 13/600, where and when quiet, the
   snippet with the words underlined (Buzz MatchedLabel). Arrows move a selection shown as the dark row pill; Enter
   opens it.
 - **Find as in Buzz**: ⌘F opens a 24rem glass bar 8px below the pane's top right (radius 20 around 16). All matches
   are amber, the current one stronger; "i / n" is tabular.
+- **Composer completions as in Buzz**: one list above the field for "@" (faces), "#" (channels, "#" in the 20px
+  slot) and ":name" (the emoji in a 20px slot, ":shortcode:" as the label); Tab or Enter takes it, Esc leaves the
+  text. A channel link in a message is a quiet "#name" chip (fill `--hover`, radius 6, 500); one Alex cannot see
+  stays grey text.
 - **Merken as in Buzz**: a bookmark in the hover bar (filled while saved) and a 12px mark after the time, a
   filled bookmark or an alarm when the saved item has a due time. It is Buzz's own Saved list, so the message shows
   in Buzz under "Saved" too.
