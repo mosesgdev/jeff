@@ -130,7 +130,7 @@ export class BuzzCommunity {
             mkdirSync(dir, { recursive: true, mode: 0o700 });
             writeFileSync(`${dir}/${info.id}-${new Date().toISOString().replace(/[:.]/g, "-")}.json`, JSON.stringify(evs, null, 1), { mode: 0o600 });
           },
-        })
+        }, info.relay)
       : null;
     if (this.sidebar) this.sidebar.onChange = () => publish({ t: "buzz.sidebar", community: this.info.id });
     this.relay.onStatus = () => publish({ t: "buzz.status", status: buzzStatus() });
@@ -163,7 +163,7 @@ export class BuzzCommunity {
     for (const f of loadedFns) f(this);
     // Everything new from here on, in every channel we can see.
     this.followed = new Set(ids);
-    this.relay.follow([{ kinds: [...MESSAGE_KINDS, ...SIDE_KINDS], "#h": ids, since: now() - 5 }, { kinds: [39000, 39002], since: now() - 5 }, ...(this.user ? [{ kinds: [30078], authors: [this.user], "#t": ["read-state"], since: now() - 5 }, { kinds: [30078], authors: [this.user], "#d": [...SIDEBAR_COORDS], since: now() - 5 }] : [])], (ev) => this.live(ev));
+    this.relay.follow([{ kinds: [...MESSAGE_KINDS, ...SIDE_KINDS], "#h": ids, since: now() - 5 }, { kinds: [39000, 39002], since: now() - 5 }, ...(this.user ? [{ kinds: [30078], authors: [this.user], "#t": ["read-state"], since: now() - 5 }, { kinds: [30078], authors: [this.user], "#d": [...SIDEBAR_COORDS, ...(this.sidebar?.soloCoordinate ? [this.sidebar.soloCoordinate] : [])], since: now() - 5 }] : [])], (ev) => this.live(ev));
     // Belt and braces: re-ask for the last minutes every minute; known ids are skipped.
     this.catchUpTimer ??= setInterval(() => this.catchUp().catch(() => {}), 60_000);
     this.catchUpTimer.unref?.();
@@ -189,7 +189,8 @@ export class BuzzCommunity {
     const s = this.store;
     if (ev.kind === 30078) {
       // Alex changed his sidebar order (in Buzz Desktop, on the phone or here): read it again, once per burst.
-      if (this.sidebar && ev.pubkey === this.user && isSidebarCoordinate(ev.tags.find((t) => t[0] === "d")?.[1] ?? "")) {
+      const d = ev.tags.find((t) => t[0] === "d")?.[1] ?? "";
+      if (this.sidebar && ev.pubkey === this.user && (isSidebarCoordinate(d) || d === this.sidebar.soloCoordinate)) {
         if (this.sidebarTimer) clearTimeout(this.sidebarTimer);
         this.sidebarTimer = setTimeout(() => void this.sidebar!.load(), 300);
         return;

@@ -7,8 +7,10 @@
 // register and tombstone), check the result against Buzz's own validation, sign, publish, read back and
 // confirm. Jeff adds guards on top, because a broken record would break Alex's sidebar in Buzz too:
 //  - nothing is written while any record could not be read or has a shape Jeff does not know;
-//  - nothing is written before the unified record (channel-workspaces) exists: Buzz Desktop migrates the
-//    old records itself, and Jeff does not repeat that migration (it needs Buzz's private Solo record);
+//  - before the unified record (channel-workspaces) exists, Jeff does what Buzz does (session.ts
+//    readPreferences, native-sidebar.ts mutate): the old team record (channel-sections) is the base and the
+//    first change creates the unified record. Only when Buzz's old Solo record (buzz-me-kit-v1:…:groups:me,
+//    another format) exists, or cannot be checked, does Jeff leave the migration to Buzz Desktop and only read;
 //  - before the first write in a process, every head is saved raw to data/buzz-sidebar-backup/;
 //  - writes run one at a time, and only on an explicit request (Alex's click), never on their own.
 import { verifyEvent, finalizeEvent, getPublicKey, type Event } from "nostr-tools/pure";
@@ -20,6 +22,7 @@ import {
   expandWorkspaceRecord,
   workspacePayloadForSigning,
   workspaceSectionOrder,
+  workspaceBaseRecord,
   WORKSPACE_COORDINATE,
   WORKSPACE_SORT_COORDINATE,
   WORKSPACE_FILTER_COORDINATE,
@@ -81,6 +84,15 @@ const empty = (c: Coordinate): Record<string, unknown> =>
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 const bytes = (s: string) => new TextEncoder().encode(s).length;
 
+/** Buzz's old Solo workspaces coordinate (channel-templates/model.ts legacyWorkspaceRecipeCoordinate with
+ * communities/destination.ts relayOrigin: https origin, no trailing dot). */
+export function soloCoordinate(relayUrl: string) {
+  const url = new URL(relayUrl.trim());
+  url.protocol = "https:";
+  if (url.hostname.endsWith(".")) url.hostname = url.hostname.slice(0, -1);
+  return `buzz-me-kit-v1:${encodeURIComponent(url.origin)}:groups:me`;
+}
+
 /** The newest of several replaceable events (NIP-01: later created_at, then the lower id). */
 export function newest(evs: Event[]): Event | undefined {
   return [...evs].sort((a, b) => b.created_at - a.created_at || (a.id < b.id ? -1 : 1))[0];
@@ -93,10 +105,15 @@ export class BuzzSidebar {
   private readonly convKey: Uint8Array;
   private queue: Promise<unknown> = Promise.resolve();
   private backedUp = false;
+  /** Buzz's old Solo workspaces record for this relay; null when the relay origin is unknown. */
+  readonly soloCoordinate: string | null;
+  /** The old team groups Buzz imports (mergeLegacyWorkspaces without Solo); undefined = not available. */
+  private legacy: SidebarGroups | undefined;
   state: SidebarState = { prefs: null, error: null, writable: false, pending: false, loaded: false };
   onChange: (s: SidebarState) => void = () => {};
 
-  constructor(sk: Uint8Array, io: SidebarIO) {
+  constructor(sk: Uint8Array, io: SidebarIO, relayUrl?: string) {
+    this.soloCoordinate = relayUrl ? soloCoordinate(relayUrl) : null;
     this.sk = sk;
     this.me = getPublicKey(sk);
     this.io = io;
@@ -136,9 +153,9 @@ export class BuzzSidebar {
   }
 
   /** Like Buzz's decode (native-sidebar.ts) without the legacy Solo record: see the file comment. */
-  static project(raw: Partial<Record<Coordinate, Record<string, unknown>>>): SidebarPreferences {
+  static project(raw: Partial<Record<Coordinate, Record<string, unknown>>>, legacy?: SidebarGroups): SidebarPreferences {
     if (raw[WORKSPACE_COORDINATE] !== undefined)
-      return projectWorkspacePreferences(importWorkspaceFallback(expandWorkspaceRecord(raw[WORKSPACE_COORDINATE]), undefined), raw["channel-stars"], raw["channel-mutes"], raw[WORKSPACE_SORT_COORDINATE] ?? raw["channel-sort"], raw[WORKSPACE_FILTER_COORDINATE] ?? raw["channel-filter"]);
+      return projectWorkspacePreferences(importWorkspaceFallback(expandWorkspaceRecord(raw[WORKSPACE_COORDINATE]), legacy), raw["channel-stars"], raw["channel-mutes"], raw[WORKSPACE_SORT_COORDINATE] ?? raw["channel-sort"], raw[WORKSPACE_FILTER_COORDINATE] ?? raw["channel-filter"]);
     if (raw[WORKSPACE_SORT_COORDINATE] || raw[WORKSPACE_FILTER_COORDINATE])
       return projectWorkspacePreferences(undefined, raw["channel-stars"], raw["channel-mutes"], raw[WORKSPACE_SORT_COORDINATE] ?? raw["channel-sort"], raw[WORKSPACE_FILTER_COORDINATE] ?? raw["channel-filter"]);
     return projectSidebarPreferences(raw["channel-sections"], raw["channel-stars"], raw["channel-mutes"], raw["channel-sort"], undefined, raw["channel-filter"]);
@@ -152,8 +169,9 @@ export class BuzzSidebar {
       for (const [c, h] of heads) if (h.createdAt) raw[c] = h.payload;
       // Every present record must pass Buzz's own write validation too, else Jeff would not know its shape.
       for (const [c, p] of Object.entries(raw)) validateSidebarPayload(c, p);
-      const prefs = BuzzSidebar.project(raw);
-      const pending = !heads.get(WORKSPACE_COORDINATE)!.createdAt;
+      this.legacy = await this.readLegacy(raw["channel-sections"]);
+      const prefs = BuzzSidebar.project(raw, this.legacy);
+      const pending = !heads.get(WORKSPACE_COORDINATE)!.createdAt && !this.legacy;
       this.state = { prefs, error: null, writable: !pending, pending, loaded: true };
     } catch (e: any) {
       this.state = { ...this.state, error: `Die Ordnung aus Buzz ist nicht lesbar (${e?.message ?? e}). Jeff ändert daran nichts.`, writable: false, loaded: true };
@@ -184,6 +202,20 @@ export class BuzzSidebar {
     return { ...h, payload };
   }
 
+  /** Buzz's legacy read: the team groups, merged with nothing when there is no Solo record. Any doubt
+   * (a Solo record exists, or the check fails) gives undefined, Buzz's own "migration pending" case. */
+  private async readLegacy(sections: Record<string, unknown> | undefined): Promise<SidebarGroups | undefined> {
+    if (!this.soloCoordinate) return undefined;
+    try {
+      const solo = await this.io.query([{ kinds: [30078], authors: [this.me], "#d": [this.soloCoordinate], limit: 1, consistency: "strong" }]);
+      if (solo.some((e) => e.pubkey === this.me)) return undefined;
+    } catch {
+      return undefined;
+    }
+    const team = projectSidebarPreferences(sections);
+    return { sections: team.sections, assignments: team.assignments };
+  }
+
   private async backupOnce() {
     if (this.backedUp) return;
     const evs = await this.io.query(COORDINATES.map((c) => ({ kinds: [30078], authors: [this.me], "#d": [c], limit: 1, consistency: "strong" })));
@@ -196,18 +228,19 @@ export class BuzzSidebar {
     const run = this.queue.catch(() => {}).then(async () => {
       if (!this.state.loaded) await this.load();
       if (!this.state.writable) throw new Error(this.state.error ?? (this.state.pending ? "Gruppen sind in Buzz noch nicht eingerichtet: einmal Buzz Desktop öffnen, dann geht es auch hier." : "Die Ordnung aus Buzz ist nicht geladen."));
-      // The unified record must exist (see the file comment); re-check it fresh.
+      // Fresh unified record and legacy read; without the unified record the legacy base is required.
       const ws = await this.head(WORKSPACE_COORDINATE);
-      if (!ws.createdAt) throw new Error("Gruppen sind in Buzz noch nicht eingerichtet: einmal Buzz Desktop öffnen, dann geht es auch hier.");
+      const legacy = c === WORKSPACE_COORDINATE ? await this.readLegacy((await this.head("channel-sections")).payload) : this.legacy;
+      if (!ws.createdAt && !legacy) throw new Error("Gruppen sind in Buzz noch nicht eingerichtet: einmal Buzz Desktop öffnen, dann geht es auch hier.");
       const current = c === WORKSPACE_COORDINATE ? ws : await this.head(c);
       const fallback: Coordinate | undefined = c === WORKSPACE_SORT_COORDINATE ? "channel-sort" : c === WORKSPACE_FILTER_COORDINATE ? "channel-filter" : undefined;
       const base = fallback && !current.createdAt ? await this.head(fallback) : current;
-      const withLegacy = (h: Head) => (c === WORKSPACE_COORDINATE ? importWorkspaceFallback(h.payload, undefined) : h.payload);
+      const withLegacy = (h: Head) => (c !== WORKSPACE_COORDINATE ? h.payload : h.createdAt ? importWorkspaceFallback(h.payload, legacy) : workspaceBaseRecord(legacy!));
       const payload = withLegacy(base);
       const draft = prepare(payload, base.createdAt);
       if (same(payload, draft.next)) return draft.result;
       this.project(c, draft.next);
-      const next = c === WORKSPACE_COORDINATE ? workspacePayloadForSigning(draft.next, undefined, payload) : draft.next;
+      const next = c === WORKSPACE_COORDINATE ? workspacePayloadForSigning(draft.next, legacy, payload) : draft.next;
       validateSidebarPayload(c, next);
       const plain = JSON.stringify(next);
       if (bytes(plain) > BUDGET) throw new Error("Die Ordnung ist zu groß für Buzz.");

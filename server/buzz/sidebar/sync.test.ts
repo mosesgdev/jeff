@@ -51,7 +51,7 @@ const workspaces = (extra: Record<string, unknown> = {}) => ({
   ...extra,
 });
 
-test("legacy-only account: shown, but Jeff does not write before Buzz has migrated it", async () => {
+test("legacy-only account without a known relay origin: shown, nothing written", async () => {
   const r = relay();
   r.buzzWrites("channel-sections", { version: 1, sections: [{ id: "s1", name: "Alt", order: 0 }], assignments: { c1: "s1" } }, T0);
   r.buzzWrites("channel-stars", { version: 1, channels: { c3: { starred: true, updatedAt: 1 } } }, T0);
@@ -70,6 +70,51 @@ const secrets = new WeakMap<object, Uint8Array>();
 function generateSecretKeyFor(r: ReturnType<typeof fakeRelay>) {
   return secrets.get(r)!;
 }
+const RELAY = "wss://relay.example.test";
+const SOLO = "buzz-me-kit-v1:" + encodeURIComponent("https://relay.example.test") + ":groups:me";
+
+test("legacy-only account, no Solo record: like Buzz, the old groups are the base and the first change creates channel-workspaces", async () => {
+  const r = relay();
+  r.buzzWrites("channel-sections", { version: 1, sections: [{ id: "s1", name: "Alt", order: 0 }], assignments: { c1: "s1" } }, T0);
+  r.buzzWrites("channel-mutes", { version: 1, channels: { c9: { muted: true, updatedAt: 1 } } }, T0);
+  const s = new BuzzSidebar(generateSecretKeyFor(r), r.io, RELAY);
+  const st = await s.load();
+  assert.equal(st.pending, false);
+  assert.equal(st.writable, true);
+  await s.move("c2", { createSection: { id: "0b8f2d4e-1c2a-4f6b-9d3e-5a7c9e1b3d5f", name: "Neu" } });
+  assert.equal(r.published.length, 1);
+  assert.deepEqual(r.published[0].tags, [["d", "channel-workspaces"], ["t", "channel-workspaces"]]);
+  const ws = BuzzSidebar.project({ "channel-workspaces": r.read("channel-workspaces") });
+  assert.deepEqual(ws.sections.map((x) => x.name), ["Alt", "Neu"]);
+  assert.equal(ws.assignments.c1, "s1");
+  assert.equal(ws.assignments.c2, "0b8f2d4e-1c2a-4f6b-9d3e-5a7c9e1b3d5f");
+  // The old records stay as they were.
+  assert.deepEqual(r.read("channel-sections").sections.map((x: any) => x.name), ["Alt"]);
+  assert.deepEqual(r.read("channel-mutes"), { version: 1, channels: { c9: { muted: true, updatedAt: 1 } } });
+  assert.equal(s.state.pending, false);
+  assert.deepEqual(s.state.prefs?.muted, ["c9"]);
+});
+
+test("a fresh account (no records at all) can create its first group", async () => {
+  const r = relay();
+  const s = new BuzzSidebar(generateSecretKeyFor(r), r.io, RELAY);
+  assert.equal((await s.load()).writable, true);
+  await s.createSection({ id: "0b8f2d4e-1c2a-4f6b-9d3e-5a7c9e1b3d5f", name: "Kunden" });
+  assert.deepEqual(s.state.prefs?.sections.map((x) => x.name), ["Kunden"]);
+});
+
+test("an old Solo record exists: the migration is left to Buzz Desktop, Jeff only reads", async () => {
+  const r = relay();
+  r.buzzWrites("channel-sections", { version: 1, sections: [{ id: "s1", name: "Alt", order: 0 }], assignments: {} }, T0);
+  r.buzzWrites(SOLO, { anything: true }, T0);
+  const s = new BuzzSidebar(generateSecretKeyFor(r), r.io, RELAY);
+  const st = await s.load();
+  assert.equal(st.pending, true);
+  assert.equal(st.writable, false);
+  await assert.rejects(s.createSection({ id: "0b8f2d4e-1c2a-4f6b-9d3e-5a7c9e1b3d5f", name: "X" }), /noch nicht eingerichtet/);
+  assert.equal(r.published.length, 0);
+});
+
 function relay() {
   const sk = generateSecretKey();
   const r = fakeRelay(sk);
