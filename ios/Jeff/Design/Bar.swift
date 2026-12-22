@@ -377,10 +377,12 @@ struct BottomBar: View {
     .padding(.bottom, Self.bottomGap - Self.safeBottom)
     // What scrolls under the floating tab bar fades into the ground, so no line shows half-readable through the glass.
     .background(alignment: .bottom) {
+      // With a menu open it reaches higher and is veiled like the page above it (the page's veil lies under the bar):
+      // the dimmed page then still has no readable line beside or under the bar.
+      let open = nav.menu || nav.plusMenu
       ZStack {
-        TopFade(height: 130, solid: 0.55, blur: false)
-        // With a menu open the fade is veiled like the page above it (the page's veil lies under the bar).
-        if nav.menu || nav.plusMenu { MenuDim().mask(TopFade(height: 130, solid: 0.55, blur: false)).transition(.opacity) }
+        TopFade(height: open ? 190 : 130, solid: open ? 0.62 : 0.55, blur: false)
+        if open { MenuDim().mask(TopFade(height: 190, solid: 0.62, blur: false)).transition(.opacity) }
       }
       .rotationEffect(.degrees(180)).ignoresSafeArea(edges: .bottom).offset(y: 34)
       .animation(.snappy(duration: 0.22), value: nav.menu || nav.plusMenu)
