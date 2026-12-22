@@ -544,6 +544,9 @@ struct Transcript<Empty: View>: View {
         .padding(.horizontal, 12).padding(.vertical, 8)
       }
       .scrollDismissesKeyboard(.interactively)
+      // Opens at the end and stays there while the lazy rows above take their real height (a scrollTo alone landed
+      // on the estimate, a screen short of the end), as Buzz's chat does.
+      .defaultScrollAnchor(.bottom)
       .animation(.easeOut(duration: 0.25), value: working)
       // Always with an anchor (centre, bottom): without one the scroll to the end left the transcript 12 pt to the
       // side (the bubbles off their edge, the chat movable sideways); T3 and Buzz chats do the same.
