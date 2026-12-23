@@ -45,11 +45,11 @@ const { setClosed } = await import("./index.ts");
 const { _testSeed, _testAutoLimit, startSession, setSessionProject, moveSession, archiveSession, sendAsAlex, sessionList } = await import("../sessions/index.ts");
 
 const asked: string[] = [];
-const answer = (a: string | Error | "hang", ms = 0) =>
+const answer = (a: string | Error | "hang", wait: number | Promise<void> = 0) =>
   _testAsk(async (_i, input) => {
     asked.push(input);
     if (a === "hang") return new Promise<string>(() => {});
-    await new Promise((r) => setTimeout(r, ms));
+    await (typeof wait === "number" ? new Promise((r) => setTimeout(r, wait)) : wait);
     if (a instanceof Error) throw a;
     return a;
   });
@@ -140,9 +140,11 @@ test("moved to another Bereich or archived meanwhile: dropped", async () => {
 });
 
 test("the project was closed meanwhile: dropped", async () => {
-  answer("kurz", 1500);
+  let reply!: () => void;
+  answer("kurz", new Promise((r) => (reply = r))); // only once it is closed, however long that takes
   const s = await go("Kurzes Thema");
   await setClosed("muster", "kurz", true);
+  reply();
   await settled(s.id);
   assert.equal(rec(s.id).project ?? null, null);
   assert.ok(!rec(s.id).projectAuto);
