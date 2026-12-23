@@ -440,7 +440,7 @@ private struct KalList: View {
           ForEach(evs) { e in
             Button { open(e) } label: {
               HStack(spacing: T.gap) {
-                Text(e.allDay ? "ganztägig" : "\(Berlin.time(e.s))–\(Berlin.time(e.e))").font(.caption.monospacedDigit()).foregroundStyle(T.ink3).lineLimit(1).minimumScaleFactor(0.6).frame(width: 86, alignment: .leading)
+                Text(e.allDay ? "ganztägig" : "\(Berlin.time(e.s))–\(Berlin.time(e.e))").font(.caption.monospacedDigit()).foregroundStyle(T.ink3).lineLimit(e.allDay ? 1 : 2).minimumScaleFactor(0.6).frame(width: 86, alignment: .leading)
                 Swatch7(color: color(e))
                 Text(e.displayTitle).font(T.ui.weight(.medium)).foregroundStyle(T.ink).lineLimit(1)
                 Spacer(minLength: 0)
