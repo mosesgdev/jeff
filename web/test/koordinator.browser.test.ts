@@ -236,3 +236,20 @@ test("on and off apart at a glance, light and dark: on is the ink colour, off an
     await page.close();
   }
 });
+
+test("no sideways scroll: the conversation's column is exactly as wide as its content at 1100, 1440 and 1600 px", async () => {
+  // The chat scroller reaches 4px into its column's inset (rings stay whole); the coordinator's column has no inset,
+  // so it pushed the page 4px wide (UX-Rundgang "projekt", 23 Dec: .rd-ses-c 748>744).
+  for (const width of [1100, 1440, 1600]) {
+    const page = await open(width, "v=koordinator");
+    await page.waitForSelector(".rd-coord .rd-ses-c > .rd-scr");
+    const over = await page.evaluate(() =>
+      [".rd-split-l", ".rd-coord", ".rd-ses-row", ".rd-ses-col", ".rd-ses-c"]
+        .map((sel) => [sel, document.querySelector<HTMLElement>(sel)] as const)
+        .filter(([, e]) => e && e.scrollWidth > e.clientWidth)
+        .map(([sel, e]) => `${sel} ${e!.scrollWidth}>${e!.clientWidth}`),
+    );
+    assert.deepEqual(over, [], `${width}px`);
+    await page.close();
+  }
+});

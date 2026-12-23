@@ -265,3 +265,12 @@ test("every open project is in the list: the active ones with at most three rows
   assert.equal(await page.locator(".bd-ph.closed").count(), 0);
   await page.close();
 });
+
+test("an empty project: open, „Keine Sessions.“ and how to start; closed, „Keine Sessions.“ alone", async () => {
+  const open1 = await open(1440, "v=projekt-leer");
+  assert.equal((await open1.locator(".bd-calm").textContent())?.trim(), "Keine Sessions. Schreib Jeff unten, womit er anfangen soll.");
+  await open1.close();
+  const closed = await open(1440, "v=projekt-zu");
+  assert.equal((await closed.locator(".bd-calm").textContent())?.trim(), "Keine Sessions.");
+  await closed.close();
+});

@@ -195,6 +195,11 @@ final class Store {
     if let m = UserDefaults.standard.string(forKey: "JeffMockClosed"), !m.isEmpty {
       for i in l.projects.indices where l.projects[i].id == m && l.projects[i].closed == nil { l.projects[i].closed = Date().timeIntervalSince1970 * 1000 }
     }
+    // Debug builds only: `JeffMockEmpty <project id>` adds an open project without sessions to this Bereich, in memory
+    // (screenshots of an empty project; nothing is created on the server).
+    if let m = UserDefaults.standard.string(forKey: "JeffMockEmpty"), !m.isEmpty, !l.projects.contains(where: { $0.id == m }) {
+      l.projects.append(Project(id: m, area: area, name: "Leeres Testprojekt", path: "", updated: Date().timeIntervalSince1970 * 1000))
+    }
     #endif
     projects[area] = l
   }

@@ -1,7 +1,7 @@
 // Headless shots of the Bereich and project pages (web/test/bereich-shots.ts drives it; never a window on screen):
 // the real Bereich, KontextSide and TopBar on the real stylesheets, assembled as index.tsx does, with made-up data
 // only (the repo is public: no real names, titles or ids). The variant comes from the URL:
-//   ?v=bereich | bereich0 | projekt | projekt-leer | lang | auto | einstellungen | koordinator | koordinator-leer   &dark=1
+//   ?v=bereich | bereich0 | projekt | projekt-leer | projekt-zu (closed, empty) | lang | auto | einstellungen | koordinator | koordinator-leer   &dark=1
 //   &save=slow | fail (how saving the settings goes)   &side=off (the other pages' switch off, jeff.side.off=1)
 //   &coordoff=1 (the coordinator's column closed by its own choice)   &slowpage=1 (the project's page takes 2 s)
 // ("einstellungen": the project's settings; "koordinator": its coordinator's conversation with running and waiting
@@ -49,7 +49,7 @@ const areas = areaLooks(ws);
 const jeffArea = { id: "", name: "Jeff", color: "#56677f", ground: GLOBAL_GROUND, groundDark: DARK_GROUND };
 const AREA = V === "bereich0" ? "leer" : "app";
 const COORD = V.startsWith("koordinator") || V === "einstellungen";
-const PROJECT = V === "projekt" || V === "lang-projekt" || COORD ? "fehler" : V === "projekt-leer" ? "notizen" : null;
+const PROJECT = V === "projekt" || V === "lang-projekt" || COORD ? "fehler" : V === "projekt-leer" ? "notizen" : V === "projekt-zu" ? "alt" : null;
 
 const L = (s: string, more: string) => (long ? `${s} ${more}` : s);
 const proj = (id: string, name: string, goal: string | null, p: Partial<Project> = {}): Project => ({ id, area: "app", name, path: `muster/projekte/app/${id}`, aliases: [], people: [], updated: NOW - DAY, closed: null, goal, ...p });

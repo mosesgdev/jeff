@@ -5089,6 +5089,12 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
 .rd .rd-coord .rd-ses-h {
   padding-left: 40px;
 }
+/* The chat scroller reaches 4px into its column's inset so rings stay whole (.rd-scr); the coordinator's column has no
+   inset, so it would push the page 4px wide. The chat is centred well inside the column here, so it stays at its edge. */
+.rd .rd-coord .rd-ses-c > .rd-scr {
+  margin-inline: 0;
+  padding-inline: 0;
+}
 /* before the first message: a calm page, the composer at its foot */
 .rd .rd-coord-b {
   display: flex;

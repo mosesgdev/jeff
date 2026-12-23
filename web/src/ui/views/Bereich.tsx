@@ -407,7 +407,7 @@ export function Bereich({ area, areas, sessions, agent, fromEingang, onSession, 
             </Button>
           </p>
         )}
-        <ProjectBody name={fp?.name ?? filter} agent={agent} model={pmodel!} project={filter} meetings={scoped} mrow={mrow} needOf={needOf} onSession={onSession} onMenu={(e, s) => ctx.show(e, menu(s))} />
+        <ProjectBody name={fp?.name ?? filter} agent={agent} closed={!!fp?.closed} model={pmodel!} project={filter} meetings={scoped} mrow={mrow} needOf={needOf} onSession={onSession} onMenu={(e, s) => ctx.show(e, menu(s))} />
         </>
       ) : null}
       {done.length > 0 && !filter && (
@@ -1074,7 +1074,7 @@ function BereichDash({ agent, model, needOf, onSession, onProject, onMenu, onPro
 /** A project's own view (Alex, 22 Dec): Braucht dich, Läuft, Fertig (new answers first, the last five, then "Alle
  *  anzeigen"), then its meetings. Nothing at all: one quiet line for the whole project, no stack of "Noch keine …".
  *  Its context (Ziel, Stand, Regeln, Gemerkt) is in the right column (Side.tsx). */
-function ProjectBody({ name, agent, model, project, meetings, mrow, needOf, onSession, onMenu }: { name: string; agent: string; model: BereichModel; project: string; meetings: MeetingRow[]; mrow: (m: MeetingRow) => ReactNode; needOf: (s: Session) => NeedKind | undefined; onSession: (id: string) => void; onMenu: (e: React.MouseEvent, s: Session) => void }) {
+function ProjectBody({ name, agent, closed, model, project, meetings, mrow, needOf, onSession, onMenu }: { name: string; agent: string; /** Abgeschlossen: nothing new starts here, so no call to begin. */ closed: boolean; model: BereichModel; project: string; meetings: MeetingRow[]; mrow: (m: MeetingRow) => ReactNode; needOf: (s: Session) => NeedKind | undefined; onSession: (id: string) => void; onMenu: (e: React.MouseEvent, s: Session) => void }) {
   const now = Date.now();
   const [allDone, setAllDone] = useState(false);
   const [allMeetings, setAllMeetings] = useState(false);
@@ -1087,7 +1087,7 @@ function ProjectBody({ name, agent, model, project, meetings, mrow, needOf, onSe
   if (!need.length && !g && !finished.length && !meetings.length)
     return (
       <div className="bd-wrap">
-        <p className="bd-calm">Keine Sessions. Schreib {agent} unten, womit er anfangen soll.</p>
+        <p className="bd-calm">{closed ? "Keine Sessions." : `Keine Sessions. Schreib ${agent} unten, womit er anfangen soll.`}</p>
       </div>
     );
   return (

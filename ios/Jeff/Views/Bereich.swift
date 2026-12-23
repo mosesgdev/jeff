@@ -100,6 +100,13 @@ struct BereichView: View {
   /// Projects only where the Bereich has a vault folder or projects; else the plain list of what runs.
   private var hasProjects: Bool { pj?.vault != nil || !projects.isEmpty }
 
+  /// An empty project's one line (DESIGN.md §9 "Leerzustände"): "Keine Sessions." and how to start one, where it starts:
+  /// the composer under a pushed Bereich, the plus in the app frame. Abgeschlossen: nothing new starts, so no call to begin.
+  static func emptyProject(closed: Bool, composer: Bool, agent: String) -> String {
+    if closed { return "Keine Sessions." }
+    return composer ? "Keine Sessions. Schreib \(agent) unten, womit er anfangen soll." : "Keine Sessions. Mit dem Plus unten startest du eine."
+  }
+
   // MARK: Body
 
   var body: some View {
@@ -456,7 +463,7 @@ struct BereichView: View {
     }
     // One calm line for a project where nothing happened yet, not a stack of "Keine …".
     if m.need.isEmpty && run.isEmpty && fertig.isEmpty && ms.isEmpty {
-      EmptyLine(text: "In \(fp?.name ?? id) ist noch nichts passiert. Schreib \(store.config?.agent.name ?? "Jeff") unten, womit er anfangen soll.")
+      EmptyLine(text: Self.emptyProject(closed: fp?.closedDate != nil, composer: !embedded, agent: store.config?.agent.name ?? "Jeff"))
         .padding(.top, 14)
     }
     artifactSection(id)
