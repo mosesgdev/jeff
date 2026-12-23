@@ -235,3 +235,32 @@ test("a session Jeff filed by itself shows its project with 'automatisch' in the
   assert.ok(await page.locator('[role="menu"]').first().isVisible());
   await page.close();
 });
+
+// Alex, 23 Dec: "Projekte aus den Augen aus dem Sinn": no fold for projects without open work.
+test("every open project is in the list: the active ones with at most three rows, then the quiet ones, one line each", async () => {
+  const page = await open(1440, "v=bereich");
+  assert.equal(await page.getByText(/ohne offene Arbeit/).count(), 0, "no fold");
+  const projs = page.locator(".bd-projs > .bd-proj");
+  const quiet = page.locator(".bd-projs > .bd-proj.quiet");
+  const active = page.locator(".bd-projs > .bd-proj:not(.quiet)");
+  assert.ok((await quiet.count()) >= 5, "the quiet projects stand in the list");
+  // quiet ones come after every active one
+  const kinds = await projs.evaluateAll((es) => es.map((e) => e.classList.contains("quiet")));
+  assert.deepEqual(kinds, [...kinds].sort((a, b) => Number(a) - Number(b)));
+  // one compact line each: tile, name, Ziel cut to one line, time on the right
+  const row = quiet.first().locator(".bd-ph");
+  const box = (await row.boundingBox())!;
+  assert.ok(box.height <= 36, `compact, is ${box.height}`);
+  assert.equal(await row.locator(".st-pi").count(), 1);
+  assert.match((await row.locator(".bd-time").textContent()) ?? "", /\S/);
+  for (const g of await quiet.locator(".bd-pg").all()) assert.equal(await g.evaluate((e) => getComputedStyle(e).whiteSpace), "nowrap");
+  // the busy project: three rows, running first, then "+1 weitere" that opens the project
+  const busy = active.filter({ hasText: "Oberfläche" });
+  assert.equal(await busy.locator(".bd-row").count(), 3);
+  assert.equal((await busy.locator(".bd-pmore").textContent())?.trim(), "+1 weitere");
+  assert.match((await busy.locator(".bd-ps").textContent()) ?? "", /3 laufen · 1 neu/, "the counts count all");
+  // Abgeschlossen stays folded
+  assert.equal(await page.getByRole("button", { name: /^Abgeschlossen \(1\)/ }).getAttribute("aria-expanded"), "false");
+  assert.equal(await page.locator(".bd-ph.closed").count(), 0);
+  await page.close();
+});

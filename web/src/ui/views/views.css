@@ -3854,7 +3854,21 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
   font-size: 12.5px;
   color: var(--ink3);
 }
-/* projects without open work and closed ones: folded, one quiet row each when open */
+/* "+N weitere" under a project's three rows: leads into the project, in line with the rows' glyphs */
+.rd .bd-pmore {
+  margin-top: 2px;
+}
+/* Projects without open work (Alex, 23 Dec): always in the same list under the active ones, one compact line each
+   (tile, name, Ziel, "Koordinator", last activity), no line between them; closed ones folded under "Abgeschlossen". */
+.rd .bd-proj.quiet {
+  padding: 1px 0;
+}
+.rd .bd-proj.quiet + .bd-proj.quiet {
+  border-top: 0;
+}
+.rd .bd-proj:not(.quiet) + .bd-proj.quiet {
+  padding-top: 6px;
+}
 .rd .bd-more {
   display: inline-flex;
   align-items: center;
@@ -5290,6 +5304,14 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
 }
 .rd .rd-pset-sw > .rd-sw {
   display: block;
+}
+/* A save that failed: the switch is back, the reason stays here until the next try. */
+.rd .rd-pset-err {
+  margin: 12px 0 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--st-err);
+  text-wrap: pretty;
 }
 .rd .rd-pset-sw::before {
   content: "";

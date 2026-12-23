@@ -112,3 +112,69 @@ test("a project without coordinator stays as it was, with one quiet offer and Ei
   assert.ok(await page.getByText("Einstellungen", { exact: true }).isVisible());
   await page.close();
 });
+
+// Alex, 23 Dec: "Das Umstellen funktioniert nicht": the save took seconds and the switch showed the old state meanwhile.
+const sw = (page: Page) => page.getByRole("switch", { name: "Koordinator" });
+const track = (page: Page) => page.locator(".rd-pset-sw > .rd-sw").evaluate((e) => getComputedStyle(e).backgroundColor);
+
+test("the switch flips on the click while the save still runs (2 s), and stays after it", async () => {
+  const page = await open(1440, "v=einstellungen&save=slow");
+  const onBg = await track(page);
+  const t = Date.now();
+  await sw(page).click();
+  await page.waitForFunction(() => document.querySelector('[role="switch"]')?.getAttribute("aria-checked") === "false");
+  assert.ok(Date.now() - t < 500, `flipped after ${Date.now() - t} ms`);
+  await page.waitForTimeout(300); // the track's colour fades over 200ms
+  assert.notEqual(await track(page), onBg, "on and off look different");
+  assert.ok(await sw(page).isEnabled(), "not locked while saving");
+  await page.waitForTimeout(2000);
+  assert.equal(await sw(page).getAttribute("aria-checked"), "false");
+  assert.equal(await page.locator(".rd-pset-err").count(), 0);
+  await page.close();
+});
+
+test("Sessions gleichzeitig changes on the pick as well", async () => {
+  const page = await open(1440, "v=einstellungen&save=slow");
+  await page.locator(".rd-pset-pick").click();
+  await page.waitForTimeout(150);
+  await page.getByText("höchstens 5", { exact: true }).click();
+  await page.waitForTimeout(100);
+  assert.equal(await page.locator(".rd-pset-pick").getAttribute("aria-label"), "Sessions gleichzeitig: höchstens 5");
+  await page.close();
+});
+
+test("two quick clicks end where the second put it, both saved in order", async () => {
+  const page = await open(1440, "v=einstellungen");
+  await sw(page).click();
+  await sw(page).click();
+  assert.equal(await sw(page).getAttribute("aria-checked"), "true");
+  await page.waitForTimeout(400);
+  assert.equal(await sw(page).getAttribute("aria-checked"), "true");
+  assert.deepEqual(await page.evaluate(() => (window as unknown as { saved: { coordinator?: boolean }[] }).saved.map((x) => x.coordinator)), [false, true]);
+  await page.close();
+});
+
+test("the save fails: the switch goes back and the reason stays visible", async () => {
+  const page = await open(1440, "v=einstellungen&save=fail");
+  await sw(page).click();
+  assert.equal(await sw(page).getAttribute("aria-checked"), "false");
+  await page.waitForSelector(".rd-pset-err", { timeout: 4000 });
+  assert.equal(await sw(page).getAttribute("aria-checked"), "true");
+  assert.match((await page.locator(".rd-pset-err").textContent()) ?? "", /^Nicht gespeichert: \/ops ist gerade beschäftigt/);
+  assert.equal(await page.locator(".rd-pset-err").getAttribute("role"), "alert");
+  await page.close();
+});
+
+test("on and off apart at a glance, light and dark: on is the ink colour, off an empty track", async () => {
+  for (const dark of ["", "&dark=1"]) {
+    const page = await open(1440, "v=einstellungen&save=slow" + dark);
+    const on = await track(page);
+    const ink = await page.locator(".rd-pset-t").first().evaluate((e) => getComputedStyle(e).color);
+    assert.equal(on, ink, "on = ink");
+    await sw(page).click();
+    await page.waitForTimeout(300);
+    const off = await track(page);
+    assert.match(off, /rgba\(\d+, \d+, \d+, 0\.0\d+\)/, `off is an almost empty track, is ${off}`);
+    await page.close();
+  }
+});

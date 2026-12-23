@@ -27,7 +27,7 @@ import { activeOf, btwTitle, byActivity, lastActive } from "../../lib/sessionOrd
 import { projectColor } from "../../lib/projectColor.ts";
 import { Glyph } from "./SessionTree.tsx";
 import { useHeldOrder, useHover } from "../../lib/stableOrder.ts";
-import { bereichModel, headLine, stateLine, type BereichModel, type BRow } from "../../lib/bereichModel.ts";
+import { bereichModel, headLine, PROJECT_ROWS, stateLine, type BereichModel, type BRow } from "../../lib/bereichModel.ts";
 
 export const harnessLabel = (s: Session) => hl(s.harness);
 export const isT3 = (s: Session | null | undefined) => !!s?.harness.startsWith("t3");
@@ -968,16 +968,23 @@ export function WorkRow({ r, now, onSession, onMenu, note = true }: { r: BRow; n
 
 function BereichDash({ agent, model, needOf, onSession, onProject, onMenu, onProjectMenu, onAdd, addForm, adding, hasProjects }: { agent: string; model: BereichModel; needOf: (s: Session) => NeedKind | undefined; onSession: (id: string) => void; onProject?: (id: string | null) => void; onMenu: (e: React.MouseEvent, s: Session) => void; onProjectMenu: (e: React.MouseEvent | HTMLElement, p: Project) => void; onAdd?: () => void; addForm?: ReactNode; adding: boolean; hasProjects: boolean }) {
   const now = Date.now();
-  const [quietOpen, setQuietOpen] = useState(false);
   const [closedOpen, setClosedOpen] = useState(false);
   const pname = (id: string | null | undefined) => (id ? (model.open.find((g) => g.p.id === id)?.p.name ?? [...model.quiet, ...model.closed].find((p) => p.id === id)?.name ?? null) : null);
   const ctxOf = (p: Project) => (e: React.MouseEvent) => (e.preventDefault(), onProjectMenu(e, p));
+  // A project without open work (Alex, 23 Dec: always in the list, never folded: "aus den Augen aus dem Sinn"): one
+  // compact line, tile, name, its Ziel, "Koordinator" when on, when something last happened. Closed ones the same,
+  // with a check, under "Abgeschlossen (N)".
   const quietRow = (p: Project, closed = false) => (
     <button key={p.id} type="button" className={cx("bd-ph quiet", closed && "closed")} onClick={() => onProject?.(p.id)} onContextMenu={ctxOf(p)} data-tip={closed && p.closed ? `Abgeschlossen am ${dayOf(p.closed)}` : undefined}>
-      {closed ? <span className="bd-pi-c" aria-hidden><Icon name="check" size={12} /></span> : <ProjectIcon id={p.id} name={p.name} size={18} mute />}
+      {closed ? <span className="bd-pi-c" aria-hidden><Icon name="check" size={12} /></span> : <ProjectIcon id={p.id} name={p.name} size={22} />}
       <span className="bd-pn">{p.name}</span>
-      {p.goal && <span className="bd-pg">{p.goal}</span>}
+      <span className="bd-pg">{p.goal ?? ""}</span>
       {p.coordinator && !closed && <span className="bd-ptag">Koordinator</span>}
+      {!closed && model.quietLast[p.id] > 0 && (
+        <span className="bd-time" title={fullTime(model.quietLast[p.id])}>
+          {since(model.quietLast[p.id])}
+        </span>
+      )}
     </button>
   );
   const anyProjects = model.open.length + model.quiet.length + model.closed.length > 0;
@@ -1002,7 +1009,7 @@ function BereichDash({ agent, model, needOf, onSession, onProject, onMenu, onPro
             {onAdd && <IconButton className={cx("bd-add", !hasProjects && "on")} icon="plus" size={13} label="Neues Projekt" onClick={onAdd} />}
           </div>
           {addForm}
-          {model.open.length > 0 && (
+          {model.open.length + model.quiet.length > 0 && (
             <div className="bd-projs">
               {model.open.map((g) => (
                 <div key={g.p.id} className="bd-proj" style={{ "--p": projectColor(g.p.id) } as React.CSSProperties}>
@@ -1016,25 +1023,26 @@ function BereichDash({ agent, model, needOf, onSession, onProject, onMenu, onPro
                   </button>
                   {g.rows.length > 0 && (
                     <div className="bd-prows">
-                      {g.rows.map((r) => (
+                      {g.rows.slice(0, PROJECT_ROWS).map((r) => (
                         <WorkRow key={r.s.id} r={r} now={now} onSession={onSession} onMenu={onMenu} />
                       ))}
+                      {g.rows.length > PROJECT_ROWS && (
+                        <button type="button" className="bd-more bd-pmore" onClick={() => onProject?.(g.p.id)}>
+                          +{g.rows.length - PROJECT_ROWS} weitere
+                        </button>
+                      )}
                     </div>
                   )}
+                </div>
+              ))}
+              {model.quiet.map((p) => (
+                <div key={p.id} className="bd-proj quiet">
+                  {quietRow(p)}
                 </div>
               ))}
             </div>
           )}
           {!anyProjects && !adding && <p className="bd-empty">Noch keine Projekte in diesem Bereich.{onAdd && <> <button type="button" className="bd-link" onClick={onAdd}>Projekt anlegen</button></>}</p>}
-          {model.quiet.length > 0 && (
-            <>
-              <button type="button" className="bd-more" onClick={() => setQuietOpen(!quietOpen)} aria-expanded={quietOpen}>
-                {model.open.length ? `${model.quiet.length} ${model.quiet.length === 1 ? "weiteres Projekt" : "weitere Projekte"} ohne offene Arbeit` : `${model.quiet.length} ${model.quiet.length === 1 ? "Projekt" : "Projekte"} ohne offene Arbeit`}
-                <Icon name={quietOpen ? "down" : "right"} size={11} />
-              </button>
-              {quietOpen && <div className="bd-quiet">{model.quiet.map((p) => quietRow(p))}</div>}
-            </>
-          )}
           {model.closed.length > 0 && (
             <>
               <button type="button" className="bd-more" onClick={() => setClosedOpen(!closedOpen)} aria-expanded={closedOpen}>

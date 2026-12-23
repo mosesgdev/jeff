@@ -848,7 +848,9 @@ p.rd-phead-sub {
   position: relative;
   flex: none;
   box-shadow: inset 0 0 0 1px var(--hair);
-  transition: background-color 0.2s var(--ease);
+  transition:
+    background-color 0.2s var(--ease),
+    box-shadow 0.2s var(--ease);
 }
 .rd .rd-sw::after {
   content: "";
@@ -860,12 +862,18 @@ p.rd-phead-sub {
   border-radius: 50%;
   background: #fff;
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
-  transition: transform 0.2s var(--ease);
+  transition:
+    transform 0.2s var(--ease),
+    background-color 0.2s var(--ease);
 }
+/* On is filled ink with a knob in the stage colour, off an empty track (Alex, 23 Dec: "an und aus auf einen Blick");
+   ink, not blue: colour is for status only (DESIGN.md 2). */
 .rd .rd-sw.on {
-  background: var(--ink3);
+  background: var(--ink);
+  box-shadow: none;
 }
 .rd .rd-sw.on::after {
+  background: var(--stage);
   transform: translateX(14px);
 }
 .rd .rd-swrow {

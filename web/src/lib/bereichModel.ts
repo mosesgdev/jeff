@@ -1,7 +1,9 @@
 // The wide Bereich page (Alex, 22 Dec; DESIGN.md "Bereichsansicht"): every session of the Bereich exactly once.
 //   Braucht dich   what waits for Alex (lib/homeStatus.ts "need"), the longest open first
-//   Projekte       projects with open work: their running and newly answered sessions; a waiting one only
-//                  counts there ("1 wartet"), it already stands under Braucht dich
+//   Projekte       projects with open work: their running and newly answered sessions (the page shows three, then
+//                  "+N weitere"); a waiting one only counts there ("1 wartet"), it already stands under Braucht dich.
+//                  Below them, in the same list, every open project without open work as one compact line with its
+//                  last activity (Alex, 23 Dec: never folded away, "aus den Augen aus dem Sinn")
 //   Ohne Projekt   the same for sessions without a project
 //   (right column) Zuletzt fertig: opened answers, closed and idle sessions
 // Unter-Sessions sit under their parent while they run or wait; finished ones are only counted (+N).
@@ -20,8 +22,10 @@ export type BereichModel = {
   need: BRow[];
   /** Projects with open work (waiting, running or a new answer), the busiest first. */
   open: BProject[];
-  /** Open projects without open work: one folded line. */
+  /** Open projects without open work, the last active first: one compact line each, always shown. */
   quiet: Project[];
+  /** When something last happened in a quiet project: its newest session, else its folder (Project.updated). */
+  quietLast: Record<string, number>;
   /** Closed projects without open work: "Abgeschlossen (N)". */
   closed: Project[];
   /** Sessions without a project (or whose project is gone), running or newly answered. */
@@ -101,13 +105,21 @@ export function bereichModel(sessions: Session[], area: string, projects: Projec
   need.sort((a, b) => last(b) - last(a));
   const open = [...groups.values()].sort((a, b) => Number(!a.need) - Number(!b.need) || Number(!a.run) - Number(!b.run) || b.last - a.last);
   const busy = new Set(open.map((g) => g.p.id));
-  const quiet = (projects ?? []).filter((p) => !p.closed && !busy.has(p.id)).sort((a, b) => b.updated - a.updated || a.name.localeCompare(b.name, "de"));
+  const seen = new Map<string, number>();
+  for (const s of sessions) if ((s.area ?? "") === area && s.project) seen.set(s.project, Math.max(seen.get(s.project) ?? 0, activeOf(s)));
+  const quietLast: Record<string, number> = {};
+  for (const p of projects ?? []) if (!p.closed && !busy.has(p.id)) quietLast[p.id] = Math.max(seen.get(p.id) ?? 0, p.updated || 0);
+  const quiet = (projects ?? []).filter((p) => p.id in quietLast).sort((a, b) => quietLast[b.id] - quietLast[a.id] || a.name.localeCompare(b.name, "de"));
   const closed = (projects ?? []).filter((p) => p.closed && !busy.has(p.id)).sort((a, b) => b.closed! - a.closed!);
   fertig.sort((a, b) => activeOf(b) - activeOf(a));
-  return { need, open, quiet, closed, loose, loseCount, fertig, counts };
+  return { need, open, quiet, quietLast, closed, loose, loseCount, fertig, counts };
 }
 
 /** "1 wartet · 2 laufen · 1 neu": a project's state at the row's end (the head's short words). */
+/** How many session lines a project with open work shows on the Bereich page; the rest is "+N weitere" (into the
+ *  project). Running ones come first (the rows' order). */
+export const PROJECT_ROWS = 3;
+
 export function stateLine(c: BCount): string {
   return [c.need && `${c.need} ${c.need === 1 ? "wartet" : "warten"}`, c.run && `${c.run} ${c.run === 1 ? "läuft" : "laufen"}`, c.neu && `${c.neu} neu`].filter(Boolean).join(" · ");
 }

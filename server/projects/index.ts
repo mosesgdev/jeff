@@ -160,7 +160,7 @@ export function withFront(text: string, set: Record<string, string | null>): str
 }
 
 /** The project's settings (Einstellungen): the coordinator on or off and how many of its sessions run at once.
- *  One commit in /ops through the same write path as closing. */
+ *  One commit in /ops through the same write path as closing; the answer comes once committed here, the push follows. */
 export async function setSettings(area: string, id: string, o: { coordinator?: boolean; parallel?: number }): Promise<Project> {
   const a = config().areas.find((x) => x.id === area);
   if (!a) throw new HttpError(400, "Diesen Bereich gibt es nicht.");
@@ -173,7 +173,7 @@ export async function setSettings(area: string, id: string, o: { coordinator?: b
   if (!Object.keys(set).length) return p;
   const rel = `${p.path.slice("mosesgdev/".length)}/context.md`;
   const what = o.coordinator !== undefined ? `Koordinator ${o.coordinator ? "an" : "aus"}` : `${parallelOf(o.parallel)} Sessions gleichzeitig`;
-  await editInOps(rel, (t) => withFront(t, set), `${basename(vaultOf(area).dir ?? a.id)}: Projekt ${p.name}: ${what}`, `Alex in Jeff (Projekt-Einstellungen)`);
+  await editInOps(rel, (t) => withFront(t, set), `${basename(vaultOf(area).dir ?? a.id)}: Projekt ${p.name}: ${what}`, `Alex in Jeff (Projekt-Einstellungen)`, { pushLater: true });
   cache.delete(area);
   publish({ t: "projects.changed", area });
   return projectsOf(area).find((x) => x.id === id)!;

@@ -2,6 +2,7 @@
 // the real Bereich, KontextSide and TopBar on the real stylesheets, assembled as index.tsx does, with made-up data
 // only (the repo is public: no real names, titles or ids). The variant comes from the URL:
 //   ?v=bereich | bereich0 | projekt | projekt-leer | lang | auto | einstellungen | koordinator | koordinator-leer   &dark=1
+//   &save=slow | fail (how saving the settings goes)
 // ("einstellungen": the project's settings; "koordinator": its coordinator's conversation with running and waiting
 // sessions beside it; "koordinator-leer": switched on, before the first message)
 // ("auto": a session Jeff filed by itself, "Automatisch", open beside the Bereich with its hint in the head)
@@ -84,6 +85,10 @@ if (AREA === "app") {
     parent,
     ses({ ...t3, title: "Nachrichten: Gleichstand mit dem Original", parent: parent.id, state: "running", stateAt: NOW - 1 * MIN }),
     ses({ title: "Gestauchtes Layout im Screenshot", project: "oberflaeche", state: "replied", stateAt: NOW - 12 * MIN, seenAt: 0, preview: "Die Abstände sind jetzt einheitlich." }),
+    // A busy project: four open sessions, the Bereich page shows three (running first), then "+1 weitere".
+    ses({ ...t3, title: "Schatten der Karten angleichen", project: "oberflaeche", state: "running", stateAt: NOW - 5 * MIN, preview: "Vergleicht die Karten auf allen Seiten und gleicht die Schatten an, bevor es weitergeht" }),
+    ses({ ...t3, title: "Fokusring im Dunkelmodus", project: "oberflaeche", state: "running", stateAt: NOW - 8 * MIN, preview: "Prüft den Kontrast" }),
+    ses({ title: "Abstände in der Seitenleiste", project: "oberflaeche", state: "running", stateAt: NOW - 9 * MIN, preview: "Misst nach" }),
     ses({ id: "hermes~auto", title: "Termine aus dem Kalender doppelt", project: "kalender", projectAuto: true, state: "running", stateAt: NOW - 30_000, preview: "Sieht sich die Termine an" }),
     ses({ id: "hermes~recherche", title: L("Recherche: Projekte für Jeff", "mit allen Vorlagen, Vergleichen und offenen Fragen aus den letzten Wochen"), state: "running", stateAt: NOW - 2 * MIN, preview: "Liest die Vorlagen" }),
     // Finished Unter-Sessions only count at their parent ("+N"), with times of different width beside them.
@@ -177,7 +182,20 @@ const eingang = sessions.find((x) => x.title.startsWith("Eingang: Erledigtes"));
   ],
 };
 const g = globalThis as unknown as { fetch: unknown; EventSource: unknown };
-g.fetch = async (input: unknown) => {
+// Saving a project's settings (?save=slow: 2 s like a busy /ops; ?save=fail: refused): the fixture project changes.
+const SAVE = q.get("save");
+(window as unknown as { saved: unknown[] }).saved = [];
+g.fetch = async (input: unknown, init?: { body?: string }) => {
+  if (String(input) === "/api/projects/settings") {
+    const o = JSON.parse(init?.body ?? "{}") as { id: string; coordinator?: boolean; parallel?: number };
+    (window as unknown as { saved: unknown[] }).saved.push(o);
+    await new Promise((r) => setTimeout(r, SAVE === "slow" || SAVE === "fail" ? 2000 : 50));
+    if (SAVE === "fail") return { ok: false, status: 503, json: async () => ({ error: "/ops ist gerade beschäftigt. Versuch es gleich noch einmal." }), text: async () => "" };
+    const p = projects.find((x) => x.id === o.id)!;
+    if (o.coordinator !== undefined) p.coordinator = o.coordinator;
+    if (o.parallel !== undefined) p.parallel = o.parallel;
+    return { ok: true, status: 200, json: async () => ({ ...p }), text: async () => "" };
+  }
   const body = api(String(input));
   return { ok: body !== undefined, status: body === undefined ? 404 : 200, json: async () => body ?? {}, text: async () => JSON.stringify(body ?? {}) };
 };

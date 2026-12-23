@@ -1,7 +1,7 @@
 /** A project with its coordinator (Alex, 22 Dec; server/projects/coordinator.ts): in the middle its one conversation,
  *  on the right "Sessions" (every session of the project) and "Kontext" (the project's cards). And the project's
  *  settings ("Einstellungen"), its own view under `bereich:<area>/<project>/einstellungen`. */
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { askCoordinator, removeWaiting, saveProjectSettings, useCoordinator, useProjectPage, type Project, type Waiting } from "../../lib/projects.ts";
 import { kindOf, type HomeKind } from "../../lib/homeStatus.ts";
 import { cleanPreview } from "../../lib/preview.ts";
@@ -196,18 +196,28 @@ export function ProjectSettings({ area, project, menu, onBack, onOpenPage }: { a
   const st = useCoordinator(area.id, project.id);
   const page = useProjectPage(area.id, project.id);
   const ctx = useContextMenu();
-  const on = !!project.coordinator;
-  const parallel = project.parallel ?? 3;
-  const [busy, setBusy] = useState(false);
+  // What Alex just chose shows at once (Alex, 23 Dec: "Das Umstellen funktioniert nicht"): the switch and the number
+  // change on the click, the save runs behind. It fails: back to what is saved, and the reason stays under the row.
+  // Two quick clicks: the newer one stands until its own answer.
+  const [want, setWant] = useState<{ coordinator?: boolean; parallel?: number }>({});
+  const [err, setErr] = useState<string | null>(null);
+  const seq = useRef(0);
+  const on = want.coordinator ?? !!project.coordinator;
+  const parallel = want.parallel ?? project.parallel ?? 3;
   // Switching off while tasks wait: they are listed and Alex decides (start them now or drop them), never lost quietly.
   const [ask, setAsk] = useState(false);
   const waiting = st?.waiting ?? [];
   const save = (o: Parameters<typeof saveProjectSettings>[2]) => {
-    setBusy(true);
+    const n = ++seq.current;
+    setWant((w) => ({ ...w, ...(o.coordinator !== undefined && { coordinator: o.coordinator }), ...(o.parallel !== undefined && { parallel: o.parallel }) }));
+    setErr(null);
+    setAsk(false);
     return saveProjectSettings(area.id, project.id, o)
-      .then(() => setAsk(false))
-      .catch(fail)
-      .finally(() => setBusy(false));
+      .then(() => seq.current === n && setWant({}))
+      .catch((e: unknown) => {
+        setErr(`Nicht gespeichert: ${e instanceof Error ? e.message : String(e)}`);
+        if (seq.current === n) setWant({});
+      });
   };
   const toggle = () => {
     if (on && waiting.length) return setAsk(true);
@@ -226,10 +236,15 @@ export function ProjectSettings({ area, project, menu, onBack, onOpenPage }: { a
               </span>
               <span className="rd-pset-d">Ein festes Gespräch nimmt Aufgaben an und verteilt sie auf Sessions. Aus: Du startest Sessions selbst, alles andere bleibt gleich.</span>
             </div>
-            <button type="button" role="switch" aria-checked={on} aria-labelledby="pset-coord" className="rd-pset-sw" onClick={toggle} disabled={busy || ask}>
+            <button type="button" role="switch" aria-checked={on} aria-labelledby="pset-coord" className="rd-pset-sw" onClick={toggle} disabled={ask}>
               <span className={cx("rd-sw", on && "on")} />
             </button>
           </div>
+          {err && (
+            <p className="rd-pset-err" role="alert">
+              {err}
+            </p>
+          )}
           {ask && (
             <div className="rd-pset-ask" role="group" aria-label="Wartende Aufgaben">
               <p className="rd-pset-at">
@@ -243,13 +258,13 @@ export function ProjectSettings({ area, project, menu, onBack, onOpenPage }: { a
                 ))}
               </ul>
               <div className="rd-pset-acts">
-                <Button size="sm" variant="primary" onClick={() => void save({ coordinator: false, waiting: "start" })} disabled={busy}>
+                <Button size="sm" variant="primary" onClick={() => void save({ coordinator: false, waiting: "start" })}>
                   Jetzt starten und ausschalten
                 </Button>
-                <Button size="sm" onClick={() => void save({ coordinator: false, waiting: "drop" })} disabled={busy}>
+                <Button size="sm" onClick={() => void save({ coordinator: false, waiting: "drop" })}>
                   Verwerfen und ausschalten
                 </Button>
-                <Button size="sm" variant="quiet" onClick={() => setAsk(false)} disabled={busy}>
+                <Button size="sm" variant="quiet" onClick={() => setAsk(false)}>
                   Abbrechen
                 </Button>
               </div>
@@ -266,7 +281,6 @@ export function ProjectSettings({ area, project, menu, onBack, onOpenPage }: { a
                 className="rd-pset-pick"
                 aria-haspopup="menu"
                 aria-label={`Sessions gleichzeitig: ${n(parallel)}`}
-                disabled={busy}
                 onClick={(e) => ctx.showAt(e.currentTarget, [1, 2, 3, 4, 5].map((k) => ({ label: n(k), icon: k === parallel ? "check" : undefined, run: () => void save({ parallel: k }) })), true)}
               >
                 <span className="rd-num">{n(parallel)}</span>

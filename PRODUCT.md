@@ -233,7 +233,11 @@ the projects measured against came partly from titles, so they are not error-fre
 back leads to the project): the switch "Koordinator", "Sessions gleichzeitig" 1–5 (default 3, only while on), "Kontext
 beim Start · höchstens 1.500 Tokens" as a plain statement, "Projektseite · Öffnen". Saved in the front matter of the
 project's context.md (`koordinator: an`, `koordinator-sessions: N`) through the /ops writer; other lines stay as they
-are. On, the project has exactly one fixed Hermes conversation, marked on the session record (`coordinator`); it is made
+are. The switch and the number change on the click; the server answers once the change is committed in /ops on this
+machine and pushes after that inside the same writer lock (a failed push stays committed, ops-sync pushes it within 2
+min); a save that fails puts the switch back and says why (Alex, 23 Dec: "Das Umstellen funktioniert nicht": before,
+the switch showed the old state until pull, commit and push were through, about 3 s and up to 30 s more while ops-sync
+held the lock). On, the project has exactly one fixed Hermes conversation, marked on the session record (`coordinator`); it is made
 by Alex's first message (not by switching on), concurrent first messages never make two. Its instruction goes once and
 invisibly with that first message: answer questions directly; one session per independent task with a self-contained
 brief (`jeff_start_session`); never change code itself; look for an existing session on the topic first; check results
@@ -263,6 +267,10 @@ invite or people, and Alex's correction is kept. It opens in the Bereich where a
 (tickable), questions, moments, the transcript, and for a coming one the prep. Colour as in legacy-app: blue for his
 own open promises, orange for a deadline, green for ticked. Dokumente are the files in the Bereich's or project's
 folder that are not notes.
+On the Bereich page every open project stays in sight (Alex, 23 Dec: "aus den Augen aus dem Sinn"): projects with open
+work show at most three session lines (running first, then "+N weitere" into the project; what waits for Alex stands
+whole under Braucht dich, the counts count everything); every project without open work follows in the same list as
+one compact line with its Ziel and its last activity. Only closed projects are folded ("Abgeschlossen (N)").
 A project is closed ("Projekt abschließen" in its row's or header's menu; "Wieder öffnen" takes it back) by writing
 `status: abgeschlossen` and `closed: <YYYY-MM-DD>` into its context.md front matter through the /ops write path, one
 commit; the folder stays where it is, so sessions, meetings and paths keep pointing at it. No question first, an 8-second

@@ -167,10 +167,12 @@ async function locked<T>(fn: () => Promise<T>): Promise<T> {
     }
   }
 }
-const pull = () => git(["pull", "--rebase", "--autostash", "-q", "origin", "main"]).catch(() => {});
+// A pull that stops in a conflict is taken back, so the clone never stays mid-rebase (scripts/ops-sync does the same).
+const pull = () => git(["pull", "--rebase", "--autostash", "-q", "origin", "main"]).catch(() => git(["rebase", "--abort"]).catch(() => {}));
 
-async function commitAndPush(message: string, why: string) {
-  await git(["commit", "-q", "-m", message, "-m", `Writer: alex@jeff\nSource: ${why}`]);
+const commit = (message: string, why: string) => git(["commit", "-q", "-m", message, "-m", `Writer: alex@jeff\nSource: ${why}`]);
+
+async function push() {
   for (let i = 0; i < 3; i++) {
     try {
       await git(["push", "-q", "origin", "main"]);
@@ -180,6 +182,11 @@ async function commitAndPush(message: string, why: string) {
     }
   }
   // Committed here; scripts/ops-sync pushes it on its next round.
+}
+
+async function commitAndPush(message: string, why: string) {
+  await commit(message, why);
+  await push();
 }
 
 /** Writes new files into the /ops repo in one commit (pull first, then push), under the clone's writer lock.
@@ -204,13 +211,18 @@ export function addToOps(files: { rel: string; text: string }[], message: string
 }
 
 /** Changes one existing file in the /ops repo in one commit (pull first, then push), under the clone's writer lock.
- *  `edit` gets the current text and returns the new one; the same text means nothing to commit. */
-export function editInOps(rel: string, edit: (text: string) => string, message: string, why: string): Promise<void> {
-  return queued(() =>
+ *  `edit` gets the current text and returns the new one; the same text means nothing to commit.
+ *  `pushLater` (small settings, Alex waits on a switch): no pull first and the promise settles as soon as the commit
+ *  is made here; the push follows inside the same lock, so the next writer still waits for it. A push that fails
+ *  leaves the commit here and scripts/ops-sync pushes it on its next round (every 2 min). */
+export function editInOps(rel: string, edit: (text: string) => string, message: string, why: string, opts: { pushLater?: boolean } = {}): Promise<void> {
+  let committed = () => {};
+  const early = new Promise<void>((r) => (committed = r));
+  const done = queued(() =>
     locked(async () => {
       if (!existsSync(join(REPO(), ".git"))) throw new HttpError(503, "/ops ist auf diesem Rechner kein Git-Repo.");
       if (rel.split("/").includes("..") || rel.startsWith("/")) throw new HttpError(400, "bad path");
-      await pull();
+      if (!opts.pushLater) await pull();
       const abs = join(REPO(), rel);
       if (!existsSync(abs)) throw new HttpError(404, "Die Datei gibt es nicht mehr.");
       const before = readFileSync(abs, "utf8");
@@ -218,10 +230,23 @@ export function editInOps(rel: string, edit: (text: string) => string, message: 
       if (after === before) return;
       writeFileSync(abs, after);
       await git(["add", "--", rel]);
-      await commitAndPush(message, why);
+      if (!opts.pushLater) {
+        await commitAndPush(message, why);
+        changed();
+        return;
+      }
+      try {
+        await commit(message, why);
+      } catch (e) {
+        await git(["checkout", "HEAD", "--", rel]).catch(() => {}); // nothing half-written stays behind
+        throw e;
+      }
       changed();
+      committed();
+      await push();
     }),
   );
+  return opts.pushLater ? Promise.race([early, done]) : done;
 }
 
 /** Drops the line that links a fact file from its MEMORY.md. */

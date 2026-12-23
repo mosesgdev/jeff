@@ -69,7 +69,7 @@ export function onProjects(fn: () => void) {
 export const createProject = (area: string, name: string) => post<Project>("/api/projects", { area, name }).then((p) => (forget(area), bump(), p));
 
 /** Closes a project (front matter in its context.md, one commit in /ops) or, with false, opens it again. */
-export const closeProject = (area: string, id: string, closed = true) => post<Project>(`/api/projects/${closed ? "close" : "reopen"}`, { area, id }).then((p) => (forget(area), bump(), p));
+export const closeProject = (area: string, id: string, closed = true) => post<Project>(`/api/projects/${closed ? "close" : "reopen"}`, { area, id }).then((p) => (put(p), forget(area), bump(), p));
 
 /** What a picker offers: the open projects, plus a closed one that is already chosen (so it still shows). */
 export const pickable = (projects: Project[], current?: string | null) => projects.filter((p) => !p.closed || p.id === current);
@@ -139,7 +139,16 @@ export { AUTO_PROJECT } from "./autoProject.ts";
 /** The project's settings (server/projects/coordinator.ts saveSettings): the coordinator on or off and how many of its
  *  sessions run at once. Turning it off while tasks wait needs Alex's choice: start them now or drop them. */
 export const saveProjectSettings = (area: string, id: string, o: { coordinator?: boolean; parallel?: number; waiting?: "start" | "drop" }) =>
-  post<Project>("/api/projects/settings", { area, id, ...o }).then((p) => (forget(area), bump(), p));
+  post<Project>("/api/projects/settings", { area, id, ...o }).then((p) => (put(p), forget(area), bump(), p));
+
+/** Puts a project as the server just answered it into what is shown, so nothing falls back to the old value while
+ *  the list loads again (a load already under way was started before the change and is dropped by forget). */
+function put(p: Project) {
+  for (const m of [lists, last]) {
+    const l = m.get(p.area);
+    if (l) m.set(p.area, { ...l, projects: l.projects.map((x) => (x.id === p.id ? p : x)) });
+  }
+}
 
 /** A task the coordinator handed out that waits for room (its limit). */
 export type Waiting = { id: string; area: string; project: string; caller: string; title: string; prompt: string; runner: "t3" | "hermes"; createdAt: number };

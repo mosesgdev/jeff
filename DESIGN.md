@@ -291,8 +291,13 @@ something: **Braucht dich** (answerable cards: Freigeben, Antworten, choices), *
 row: its app icon 22px, name 14/600, one line of its Ziel from context.md in `--ink2`, its state on the right "1 wartet · 1
 läuft · 1 neu" (the head's short words; never cut, the Ziel line gives way); under it, on the name's edge, its running and newly answered sessions with glyph, `T3` badge,
 title, their last line quiet, time, running Unter-Sessions on the tree line, finished ones only as "+N"; a waiting session
-stands only under Braucht dich and counts in its project as "1 wartet"; projects divided by a 1px `--line`), then one folded
-line "N weitere Projekte ohne offene Arbeit" and "Abgeschlossen (N)", "+" on hover (always visible while the Bereich has no
+stands only under Braucht dich and counts in its project as "1 wartet"; at most three session lines per project, running
+first, their last line one line, then "+N weitere" (12.5 `--ink3`) that opens the project; the state line still counts
+everything; projects divided by a 1px `--line`). Below them, in the same list and never folded (Alex, 23 Dec: "aus den
+Augen aus dem Sinn"), every open project without open work as one compact line: tile 22px, name 13.5/500 `--ink2`, its
+Ziel cut to one line in `--ink3`, "Koordinator" when on, its last activity on the right (newest session, else the
+folder; the last active first), no line between them; a click opens it, right-click its menu. Then the folded
+"Abgeschlossen (N)", "+" on hover (always visible while the Bereich has no
 project, with "Projekt anlegen"), then **Ohne Projekt** (the same rows). Right-click on a project row is its menu. The
 right column starts with **Zuletzt fertig** (five, then "Alle N fertigen") and **Gemerkt im Bereich** (facts without
 `project:`, five, then "Alle N anzeigen"), then Eingang, Termine, Meetings, Dokumente and Notizen; an empty card is left
@@ -654,6 +659,7 @@ Use only what `ui.tsx` exports. Their rules:
 | **Card** | Head (layer logo, title, area line, time), body (the prepared content), foot (main action, then Später, Erledigt as icons). Done cards fold into one line with the outcome. |
 | **Row** | Logo or avatar tile, title, area line under it, optional right meta. Selected = `--sel`. |
 | **Status** | `Dot` grey Ruhe · `WorkDot` in Bereich colour, pulsing, Läuft · blue Braucht dich · green Fertig. |
+| **Switch** (`.rd-sw`) | On and off apart at a glance (Alex, 23 Dec): on is a track filled with `--ink` and a knob in `--stage`, off an empty `--soft` track with a hairline and a white knob, light and dark; never blue (colour is status). It flips on the click and the save runs behind; a failed save puts it back and says why under it (`role="alert"`), never only a toast. iPhone: `InkSwitch` (Theme.swift), the same. |
 | **Segmented / Tabs** | Segmented for a setting (Solide / Glas / Klar), Tabs for a view switch (Nach Dingen / Nach Personen). |
 | **Menu** | Popovers with swatches, check for current, shortcut on the right. An action row in a choice menu ("Neues Projekt") sits in its own foot under a separator: `plus` in the icon column, label in ink2, no check; a click turns it into a `Field` in place (Enter makes, Esc cancels only the field). A long list scrolls above the foot, which stays. |
 | **Toast** | One line, one action, usually Rückgängig (Eingang actions). Sends go out at once: no toast while they go out, only "Nicht gesendet – nochmal?" when one fails. |

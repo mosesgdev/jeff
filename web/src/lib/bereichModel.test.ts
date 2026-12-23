@@ -1,7 +1,7 @@
 // The wide Bereich page: every session exactly once, and the head line adds up to the rows below it.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { bereichModel, headLine, stateLine } from "./bereichModel.ts";
+import { bereichModel, headLine, PROJECT_ROWS, stateLine } from "./bereichModel.ts";
 import type { Session } from "./sessions.ts";
 import type { Project } from "./projects.ts";
 
@@ -113,4 +113,28 @@ test("a coordinator (on) is the project's conversation, not a row; its sessions 
   const off = bereichModel([c, kid], "a", [proj("app")], NOW);
   const og = off.open.find((x) => x.p.id === "app")!;
   assert.deepEqual(og.rows.map((r) => [r.s.id, r.kids.map((k) => k.id)]), [[c.id, [kid.id]]]);
+});
+
+test("projects without open work are all there, the last active first, with when something last happened", () => {
+  const P = [proj("a1", { updated: NOW - 9 * 86_400_000 }), proj("b2", { updated: NOW - 2 * 86_400_000 }), proj("c3", { updated: NOW - 5 * 86_400_000 }), proj("zu", { closed: NOW - 1000 })];
+  // a finished session in a1 yesterday makes it the last active one, newer than b2's folder
+  const done = ses({ project: "a1", state: "done", closedAt: NOW - 86_400_000, stateAt: NOW - 86_400_000, updatedAt: NOW - 86_400_000, createdAt: NOW - 86_400_000 - 1 });
+  const m = bereichModel([done], "a", P, NOW);
+  assert.deepEqual(m.quiet.map((p) => p.id), ["a1", "b2", "c3"]);
+  assert.ok(m.quietLast.a1 >= NOW - 86_400_000 && m.quietLast.a1 < NOW - 86_000_000);
+  assert.equal(m.quietLast.b2, NOW - 2 * 86_400_000);
+  assert.ok(!("zu" in m.quietLast), "closed ones stay under Abgeschlossen");
+});
+
+test("a project's rows: running first (the page shows PROJECT_ROWS of them), the counts still count all", () => {
+  const P = [proj("viel")];
+  const list = [ses({ project: "viel", state: "replied", stateAt: NOW - 100 }), ...Array.from({ length: 4 }, (_, i) => ses({ project: "viel", state: "running", stateAt: NOW - 1000 * (i + 1) })), ses({ project: "viel", state: "waiting" })];
+  const m = bereichModel(list, "a", P, NOW);
+  const g = m.open[0];
+  assert.equal(PROJECT_ROWS, 3);
+  assert.deepEqual(g.rows.slice(0, PROJECT_ROWS).map((r) => r.kind.k), ["run", "run", "run"]);
+  assert.equal(g.rows.length - PROJECT_ROWS, 2, "+2 weitere");
+  assert.equal(stateLine(g), "1 wartet · 4 laufen · 1 neu");
+  assert.deepEqual(m.counts, { need: 1, run: 4, neu: 1 });
+  assert.equal(m.need.length, 1, "what waits stays whole under Braucht dich");
 });
