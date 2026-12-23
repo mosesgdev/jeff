@@ -438,16 +438,24 @@ async function run() {
             const row = document.querySelector(".rd-ses-row")?.getBoundingClientRect();
             const pane = document.querySelector(".rd-ses-row > .rd-pane:not([hidden])")?.getBoundingClientRect();
             const col = document.querySelector(".rd-ses-row > .rd-ses-col")?.getBoundingClientRect();
-            return { folded: !!document.querySelector(".rd-split.folded"), row: Math.round(row?.width ?? 0), pane: Math.round(pane?.width ?? 0), col: Math.round(col?.width ?? 0) };
+            const split = document.querySelector<HTMLElement>(".rd-split");
+            const lw = Number.parseFloat(split ? getComputedStyle(split).getPropertyValue("--split-list") : "") || 340;
+            // Alex, 23 Dec: beside a pane the chat gets 560px, the list its width, the pane >= 640px; else the list folds
+            const tight = !!split && split.clientWidth < Math.max(280, lw) + 12 + 560 + 12 + 640;
+            return { folded: !!document.querySelector(".rd-split.folded"), tight, row: Math.round(row?.width ?? 0), pane: Math.round(pane?.width ?? 0), col: Math.round(col?.width ?? 0) };
           });
           if (k === "browser") {
-            // the browser: list folded away, the page takes all but the chat's 360px (+ the 5px divider)
+            // the browser: list folded away, the page takes all but the chat's 560px (360 to 560 on a narrow row, views.css
+            // --chat-min) and the divider
             web[combo] = lay;
+            const want = Math.min(560, Math.max(360, lay.row - 652)) + 12;
             if (!lay.folded) fails.push({ combo, step: "nebenbereich-browser", check: "Liste beim Browser eingeklappt", detail: "Liste offen" });
-            if (lay.col > 372 || lay.pane < lay.row - 372) fails.push({ combo, step: "nebenbereich-browser", check: "Browser maximal breit", detail: `Browser ${lay.pane}px, Chat ${lay.col}px, Zeile ${lay.row}px` });
+            if (lay.col > want || lay.pane < lay.row - want) fails.push({ combo, step: "nebenbereich-browser", check: "Browser maximal breit", detail: `Browser ${lay.pane}px, Chat ${lay.col}px, Zeile ${lay.row}px` });
           } else {
-            if (lay.folded) fails.push({ combo, step: `nebenbereich-${k}`, check: "Liste nur beim Browser eingeklappt", detail: "Liste eingeklappt" });
-            if (x0 !== null && xs[k] !== null && Math.abs(xs[k]! - x0) > 1) fails.push({ combo, step: `nebenbereich-${k}`, check: "Chat bleibt stehen", detail: `Chat x ${x0} → ${xs[k]}` });
+            // the list folds beside a pane only without room (Split.tsx ROW_WANT); while it stays, the chat stays put
+            if (lay.folded && !lay.tight && k !== "zu" && k !== "esc") fails.push({ combo, step: `nebenbereich-${k}`, check: "Liste nur ohne Platz eingeklappt", detail: "Liste eingeklappt" });
+            if (["zu", "esc"].includes(k) && lay.folded) fails.push({ combo, step: `nebenbereich-${k}`, check: "Liste nach dem Schließen zurück", detail: "Liste eingeklappt" });
+            if (!lay.folded && x0 !== null && xs[k] !== null && Math.abs(xs[k]! - x0) > 1) fails.push({ combo, step: `nebenbereich-${k}`, check: "Chat bleibt stehen", detail: `Chat x ${x0} → ${xs[k]}` });
           }
           if (k === "unter" || k === "hotkey") {
             // each Unter-Session exactly once on the session page, none as a card in the chat, at most once on the left

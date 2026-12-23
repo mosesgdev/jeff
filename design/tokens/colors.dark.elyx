@@ -46,6 +46,7 @@ export darkColors = tokens : base.colors {
   imgo: #ffffff1a,
   focus: ink,
   mention: #9fb1cf,
+  scrim: #00000066,
   float: #222222e0
 }
 
