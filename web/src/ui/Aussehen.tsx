@@ -86,7 +86,7 @@ export function Aussehen({ k, area, areas, onClose }: { k: string; area?: AreaLo
 
   return (
     <div ref={ref} className={cx("rd-pop", "rd-sheet", out && "out")} role="dialog" aria-label="Aussehen">
-      <div className="rd-row" style={{ gap: 8 }}>
+      <div className="rd-row" style={{ gap: "var(--gap)" }}>
         <span style={{ fontWeight: 600, fontFamily: "var(--f-head)", fontSize: 15 }}>Aussehen</span>
         <span className="rd-i4 rd-tr rd-sp" style={{ fontSize: 12 }}>
           {area ? area.name : "Eingang und Module"}
@@ -104,7 +104,7 @@ export function Aussehen({ k, area, areas, onClose }: { k: string; area?: AreaLo
             </span>
           )}
         </p>
-        <div className="rd-row" style={{ gap: 5, marginTop: 10 }}>
+        <div className="rd-row" style={{ gap: "var(--gap-dense)" }}>
           {tile("none", "Ohne", { background: ground })}
           {(["grad", "grain", "night"] as const).map((n) => tile(n, WALLPAPER_NAME[n], { backgroundImage: `url(${wallpaperThumb(n)})` }))}
           {m ? (
@@ -131,7 +131,7 @@ export function Aussehen({ k, area, areas, onClose }: { k: string; area?: AreaLo
             <LinkButton onClick={() => removeMedia(k)}>Entfernen</LinkButton>
           </div>
         ) : (
-          <p className="rd-i4" style={{ fontSize: 11.5, marginTop: 8 }}>
+          <p className="rd-i4" style={{ fontSize: 11.5 }}>
             Eigenes Bild oder kurzes Video: auf die Kachel ziehen oder klicken.
           </p>
         )}
@@ -139,10 +139,10 @@ export function Aussehen({ k, area, areas, onClose }: { k: string; area?: AreaLo
           <>
             {area && (
               <>
-                <p className="rd-el" style={{ marginTop: 14 }}>
+                <p className="rd-el">
                   Grundton
                 </p>
-                <div className="rd-row" style={{ gap: 10, marginTop: 8 }}>
+                <div className="rd-row" style={{ gap: "var(--gap-bar)" }}>
                   {(l.dark ? DARK_TINTS : LIGHT_TINTS).map((t) => {
                     const on = l.ground === t;
                     return <button key={t} type="button" className={cx("rd-swb", on && "on")} style={{ background: t }} onClick={() => set({ ground: t })} aria-label={`Grundton ${t}`} aria-pressed={on} />;
@@ -150,7 +150,7 @@ export function Aussehen({ k, area, areas, onClose }: { k: string; area?: AreaLo
                 </div>
               </>
             )}
-            <div style={{ marginTop: 12 }}>
+            <div>
               <Segmented
                 value={l.dark ? "dunkel" : "hell"}
                 onChange={(v) => set({ dark: v === "dunkel", ground: undefined })}
@@ -165,10 +165,10 @@ export function Aussehen({ k, area, areas, onClose }: { k: string; area?: AreaLo
         )}
         {l.bg !== "none" && (
           <>
-            <p className="rd-el" style={{ marginTop: 14 }}>
+            <p className="rd-el">
               Anpassung
             </p>
-            <div style={{ marginTop: 8 }}>
+            <div>
               <Segmented
                 value={l.fit}
                 onChange={(v) => set({ fit: v })}
@@ -180,7 +180,7 @@ export function Aussehen({ k, area, areas, onClose }: { k: string; area?: AreaLo
                 ]}
               />
             </div>
-            <div className="rd-row" style={{ gap: 12, marginTop: 12 }}>
+            <div className="rd-row" style={{ gap: "var(--gap-bar)" }}>
               <span className="rd-el rd-sp">Fokuspunkt</span>
               <div className="rd-apfg" role="group" aria-label="Fokuspunkt">
                 {[0, 0.5, 1].map((y) =>
@@ -194,7 +194,7 @@ export function Aussehen({ k, area, areas, onClose }: { k: string; area?: AreaLo
             </div>
             <Slider k="dim" label="Abdunkeln" min={0} max={60} unit=" %" look={l} onChange={set} />
             <Slider k="blur" label="Weichzeichnen" min={0} max={24} unit=" px" look={l} onChange={set} />
-            <div style={{ marginTop: 10 }}>
+            <div>
               <Segmented
                 value={l.dark ? "dunkel" : "hell"}
                 onChange={(v) => set({ dark: v === "dunkel" })}
@@ -210,11 +210,11 @@ export function Aussehen({ k, area, areas, onClose }: { k: string; area?: AreaLo
       </section>
 
       {l.bg !== "none" && (
-        <section className="rd-apsec" style={{ paddingTop: 4 }}>
+        <section className="rd-apsec" style={{ paddingTop: "var(--s1)" }}>
           <Switch on={l.ht} onChange={(v) => set({ ht: v })} label="Halftone" className="rd-apsw" />
           {l.ht && (
             <>
-              <div className="rd-row" style={{ gap: 6, margin: "2px 0 4px" }}>
+              <div className="rd-row" style={{ gap: "var(--gap)" }}>
                 {Object.keys(HALFTONE_PRESETS).map((n) => (
                   <Chip key={n} onClick={() => set({ ht: true, ...HALFTONE_PRESETS[n] })}>
                     {n}
@@ -224,10 +224,10 @@ export function Aussehen({ k, area, areas, onClose }: { k: string; area?: AreaLo
               <Slider k="dot" label="Punktgröße" min={2} max={14} unit=" px" look={l} onChange={set} />
               <Slider k="ang" label="Winkel" min={0} max={90} unit="°" look={l} onChange={set} />
               <Slider k="con" label="Kontrast" min={50} max={250} step={5} unit=" %" look={l} onChange={set} />
-              <p className="rd-el" style={{ marginTop: 12 }}>
+              <p className="rd-el">
                 Form
               </p>
-              <div style={{ marginTop: 8 }}>
+              <div>
                 <Segmented
                   value={l.shape}
                   onChange={(v) => set({ shape: v })}
@@ -239,7 +239,7 @@ export function Aussehen({ k, area, areas, onClose }: { k: string; area?: AreaLo
                   ]}
                 />
               </div>
-              <p className="rd-el" style={{ margin: "12px 0 2px" }}>
+              <p className="rd-el">
                 Farbe
               </p>
               <div role="radiogroup" aria-label="Farbe">
@@ -257,7 +257,7 @@ export function Aussehen({ k, area, areas, onClose }: { k: string; area?: AreaLo
                 ))}
               </div>
               {l.col === "duo" && (
-                <div className="rd-row" style={{ gap: 16, margin: "6px 0 0 24px" }}>
+                <div className="rd-row" style={{ gap: "var(--s4)", paddingLeft: "var(--s6)" }}>
                   <label className="rd-row rd-apcl">
                     Tinte
                     <input type="color" value={l.ink} onChange={(e) => set({ ink: e.target.value })} />
@@ -275,7 +275,7 @@ export function Aussehen({ k, area, areas, onClose }: { k: string; area?: AreaLo
 
       <section className="rd-apsec">
         <p className="rd-lbl">Flächen</p>
-        <div style={{ marginTop: 10 }}>
+        <div>
           <Segmented
             value={l.surf}
             onChange={(v) => set({ surf: v })}
@@ -299,7 +299,7 @@ export function Aussehen({ k, area, areas, onClose }: { k: string; area?: AreaLo
 
       <Mitteilungen />
 
-      <div className="rd-row" style={{ gap: 16, paddingTop: 12, borderTop: "1px solid var(--hair)" }}>
+      <div className="rd-row" style={{ gap: "var(--s4)", paddingTop: "var(--s3)", borderTop: "1px solid var(--hair)" }}>
         {area && (
           <button type="button" className="rd-qlink" onClick={() => (copyLook(k, areas.map((a) => a.id)), setAll(true))}>
             {all ? "Für alle übernommen" : "Für alle Bereiche übernehmen"}
@@ -335,7 +335,7 @@ function Mitteilungen() {
         <>
           <Switch on={q.on} onChange={(v) => save({ on: v })} label="Ruhezeiten" className="rd-apsw" />
           {q.on && (
-            <div className="rd-row" style={{ gap: 8, marginTop: 4, fontSize: 12.5 }}>
+            <div className="rd-row" style={{ gap: "var(--gap)", fontSize: 12.5 }}>
               <label className="rd-row rd-apcl">
                 Von
                 <input type="time" value={q.from} onChange={(e) => e.target.value && save({ from: e.target.value })} aria-label="Ruhezeit ab" />
@@ -346,7 +346,7 @@ function Mitteilungen() {
               </label>
             </div>
           )}
-          <p className="rd-i4" style={{ fontSize: 11.5, marginTop: 8 }}>
+          <p className="rd-i4" style={{ fontSize: 11.5 }}>
             {q.on ? "In der Ruhezeit nur Freigaben und Fehler, auf Mac und iPhone." : "Mitteilungen kommen rund um die Uhr."}
           </p>
         </>

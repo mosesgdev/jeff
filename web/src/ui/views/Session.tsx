@@ -33,7 +33,8 @@ import { SessionPane, termWhere, usePanes } from "./SessionPane.tsx";
 import { UnterSessions, busyOf, kidsOf } from "./Nebenbereich.tsx";
 import { SECTION_KEYS } from "../../lib/paneState.ts";
 import { BackgroundLine, ServerBadge, WaitBadge, busyWorkersOf, serverWhat, serversOf, stopServer, stopWaiter, waitersOf } from "./ServerBadge.tsx";
-import { useHeadFit } from "./headFit.ts";
+import { useBarFit } from "../Bar.tsx";
+import { HEAD_FIT } from "./headFit.ts";
 import { useSplit } from "../Split.tsx";
 import { useProjects } from "../../lib/projects.ts";
 import { parseReport } from "../../lib/reports.ts";
@@ -338,7 +339,7 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
   const narrow = !!panes.pane.show || headTight;
   // What still does not fit folds by measuring (headFit.ts); the last step is this one menu for the project, servers,
   // watchers and the waiting link. "···" stays its own button, locked while the session runs.
-  useHeadFit(headEl, !btw);
+  useBarFit(headEl, !btw && !coord, HEAD_FIT);
   const more = useContextMenu();
   // The chat stays where it is when the Nebenbereich opens (Alex, 21 Dec: "der Chat springt nicht"): its lane and the
   // composer keep the left edge they have with the area closed and give way on the right (down to 320px), instead of
@@ -601,7 +602,7 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
           {/* The title row spans the session column (way back on its left edge, tools on its right); only messages
               and composer keep the 560px reading column. */}
           {!btw && <div className={"rd-ses-h" + (scrolled ? " scrolled" : "")}>
-          <div ref={headEl} className={"rd-ses-hi" + (narrow ? " narrow" : "")}>
+          <div ref={headEl} className={"rd-bar rd-ses-hi" + (narrow ? " narrow" : "")}>
         {coord ? coord.head : <>
         {split?.folded && <IconButton icon="rail" className="rd-list-btn" label="Liste zeigen" onClick={split.unfold} />}
         {/* Beside a browser or terminal the column is narrow: arrow and swatch only, so the title keeps its room. */}
@@ -610,8 +611,8 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
           {back.color && <Swatch color={back.color} logo={back.logo} logoFull={back.logoFull} size={back.logo ? 16 : 10} />}
           {(!narrow || !back.color) && <span className="rd-tr">{back.name}</span>}
         </button>
-        <span className="rd-i4">/</span>
-        <span ref={titleEl} className="rd-tr rd-ses-t" data-tip={titleCut ? (s?.title ?? undefined) : undefined}>
+        <span className="rd-bar-fix rd-i4">/</span>
+        <span ref={titleEl} className="rd-bar-text rd-ses-t" data-tip={titleCut ? (s?.title ?? undefined) : undefined}>
           {s?.title ?? "Session"}
         </span>
         {/* Narrow (a pane beside it): the status is only its mark in a 20px slot, the word in the tooltip. Wide: both
@@ -627,10 +628,10 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
             <span className="rd-pauto-w">automatisch</span>
           </button>
         )}
-        <span className="rd-sp" />
+        <span className="rd-bar-sp" />
         {/* The tools on the right never shrink nor wrap: servers (narrow: one pill, its stop in a menu), panes, "···".
             The title gives way instead (it keeps ≥12 characters); the status stays with the title, the servers here. */}
-        <span className="rd-ses-tools">
+        <span className="rd-bar-end rd-ses-tools">
         {s && !narrow && servers.map((w) => <ServerBadge key={"w" + w.id} sid={s.id} w={w} />)}
         {s && servers.map((w) => <ServerBadge key={w.id} sid={s.id} w={w} short menu={(el, items) => ctx.showAt(el, items, true)} />)}
         {s && !narrow && waiters.map((w) => <WaitBadge key={"w" + w.id} sid={s.id} w={w} />)}

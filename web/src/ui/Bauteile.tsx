@@ -1,6 +1,7 @@
 // Bauteile (features.redesign): every component in every state, light and dark side by side.
 // The reference for anyone touching the redesign. Mirrors the Bauteile page of jeff-app-mockup.html v16.
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { Bar, type BarAct } from "./Bar.tsx";
 import { AreaLine, Avatar, Button, Card, CardBody, CardFoot, CardHead, Chip, Composer, Dot, Field, Icon, IconButton, JeffAvatar, JeffStatic, Kbd, LinkButton, Logo, Menu, MenuItem, Range, Row, RowMark, Segmented, Spinner, Swatch, Switch, Tabs, Tag, Toast, WorkDot } from "./ui.tsx";
 
 const LAB = ["Ruhe", "Hover", "Gedrückt", "Fokus", "Aus"];
@@ -24,6 +25,11 @@ const R = ({ n, children }: { n: string; children: ReactNode }) => (
     <div className="rd-btc">{children}</div>
   </div>
 );
+
+const BAR_ACTS: BarAct[] = [
+  { icon: "spark", label: "Zusammenfassen", run: () => {} },
+  { icon: "check", label: "Erledigt", run: () => {} },
+];
 
 function Column({ dark }: { dark: boolean }) {
   const [text, setText] = useState("");
@@ -83,7 +89,7 @@ function Column({ dark }: { dark: boolean }) {
         <Composer variant="inline" avatar={<Avatar name="Alex" me />} token="@Jeff" placeholder="Sag Jeff, was er ändern soll …" value={steer} onChange={setSteer} onSend={() => setSteer("")} multiline label={"Steuern " + k} />
       </R>
       <R n="Slash-Menü (Session: / tippen)">
-        <div style={{ paddingTop: 110, width: "100%" }}>
+        <div className="rd-btslash">
           <Composer multiline placeholder="Antworte Jeff" value={slash} onChange={setSlash} onSend={() => setSlash("/")} label={"Slash " + k} commands={[{ name: "btw", desc: "Nebenfrage: eigene Session daneben, kennt diesen Verlauf, schreibt nicht hinein" }, { name: "branch", desc: "Abzweigen: ganze Session kopieren und dort dauerhaft weiterarbeiten" }, { name: "usage", desc: "Show token usage and rate limits" }, { name: "agent-activity", desc: "Find out what another agent or an earlier session already did on any of Alex's Macs", skill: true }]} />
         </div>
       </R>
@@ -116,6 +122,18 @@ function Column({ dark }: { dark: boolean }) {
       </R>
       <R n="Tabs">
         <Tabs value={tab} onChange={setTab} options={[["ding", "Nach Dingen"], ["person", "Nach Personen"]]} />
+      </R>
+      <R n="Leiste: voll, Icon, Menü">
+        <div className="rd-btbar">
+          {["100%", 240, 150].map((width) => (
+            <div key={width} style={{ width, maxWidth: "100%" }}>
+              <Bar acts={BAR_ACTS}>
+                <Icon name="cal" size={14} />
+                <span className="rd-bar-text">Wochenplanung</span>
+              </Bar>
+            </div>
+          ))}
+        </div>
       </R>
       <R n="Regler">
         <Range defaultValue={60} aria-label="Regler" />

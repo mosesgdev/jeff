@@ -7,8 +7,8 @@ import { inScope, type Files } from "./scan.ts";
 
 const ROOT = join(import.meta.dirname, "../..");
 const git = (...a: string[]) => execFileSync("git", a, { cwd: ROOT, maxBuffer: 1 << 28, stdio: ["ignore", "pipe", "pipe"] }).toString();
-const commit = (ref: string) => {
-  const r = spawnSync("git", ["rev-parse", "-q", "--verify", `${ref}^{commit}`], { cwd: ROOT });
+const commit = (ref: string, cwd: string) => {
+  const r = spawnSync("git", ["rev-parse", "-q", "--verify", `${ref}^{commit}`], { cwd });
   return r.status === 0 ? r.stdout.toString().trim() : null;
 };
 
@@ -33,18 +33,19 @@ export function at(sha: string): Files {
 }
 
 /** The commit to compare with. In the deploy's gate (JEFF_GATE=1) only the one scripts/deploy-mini1.sh read from the
- *  host counts, and without it this throws: the gate never passes on a guess. Elsewhere it may fall back, and says so. */
-export function liveCommit(env: NodeJS.ProcessEnv = process.env): { sha: string; from: string } {
+ *  host counts, and without it this throws: the gate never passes on a guess. Elsewhere it may fall back, and says so.
+ *  `root`: the repository to look in (the tests bring their own, this one's remotes differ per machine). */
+export function liveCommit(env: NodeJS.ProcessEnv = process.env, root = ROOT): { sha: string; from: string } {
   const given = env.JEFF_LIVE_COMMIT?.trim();
-  const sha = given && /^[0-9a-f]{40}$/.test(given) ? commit(given) : null;
+  const sha = given && /^[0-9a-f]{40}$/.test(given) ? commit(given, root) : null;
   if (sha) return { sha, from: "live laut Deploy" };
   if (env.JEFF_GATE) throw new Error(`Der Stand, der live ist, war nicht zu ermitteln (JEFF_LIVE_COMMIT=${given || "leer"}). Ohne ihn kein Deploy.`);
   // on the server's own machine the deploy log is at hand
   const log = env.JEFF_DEPLOY_LOG ?? join(homedir(), ".jeff-deploys.log");
   const last = existsSync(log) ? readFileSync(log, "utf8").match(/ live [0-9a-f]{40}/g)?.at(-1)?.slice(6) : undefined;
-  const logged = last ? commit(last) : null;
+  const logged = last ? commit(last, root) : null;
   if (logged) return { sha: logged, from: "live laut Protokoll auf dieser Maschine" };
-  const main = commit("origin/main");
+  const main = commit("origin/main", root);
   if (main) return { sha: main, from: "origin/main, NICHT der Live-Stand (den kennt nur die Deploy-Sperre)" };
   throw new Error("Kein Vergleichsstand: weder JEFF_LIVE_COMMIT noch origin/main.");
 }

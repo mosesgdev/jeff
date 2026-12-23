@@ -1286,7 +1286,7 @@ export function Row({ icon, title, line, on, done, onClick, isStatic, className,
   const body = (
     <>
       {icon && <span className="eic">{icon}</span>}
-      <span className="rd-col rd-sp" style={{ gap: 2 }}>
+      <span className="rd-col rd-sp" style={{ gap: "var(--s05)" }}>
         <span className="et">{title}</span>
         {line}
       </span>

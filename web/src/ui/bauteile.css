@@ -1,7 +1,7 @@
 /* Bauteile page */
 .rd .rd-pad {
   /* the compact page head (.rd-phead) starts 24px below the sheet's top */
-  padding: var(--s6) 44px 40px;
+  padding: var(--s6) var(--page-m) var(--page-m);
   flex: 1;
   min-height: 0;
   display: flex;
@@ -53,7 +53,7 @@
 .rd .rd-btn-l {
   font-size: var(--t-meta);
   color: var(--ink3);
-  padding-top: 6px;
+  padding-top: var(--s15);
 }
 .rd .rd-btc {
   display: flex;
@@ -68,7 +68,23 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 6px;
+  gap: var(--s15);
+}
+/* the open slash menu needs its own room above the composer: four rows, its padding and rim, 6px under it */
+.rd .rd-btslash {
+  width: 100%;
+  padding-top: var(--s1);
+}
+.rd .rd-btslash::before {
+  content: "";
+  display: block;
+  height: calc(4 * var(--h-bar) + 2 * var(--s1) + 2px + 6px);
+}
+.rd .rd-btbar {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap);
 }
 .rd .rd-btk {
   font-size: var(--t-micro);

@@ -160,7 +160,7 @@ works in (`views/SessionPane.tsx`, `server/term`).
 composer opens the slash menu above the field (`Composer` `commands`, `ui.tsx`; Bauteile "Slash-Menü"): `/btw` "Nebenfrage:
 eigene Session daneben, kennt diesen Verlauf, schreibt nicht hinein" and `/branch` "Abzweigen: ganze Session kopieren und
 dort dauerhaft weiterarbeiten". A card on `--raise`, 1px `--line`, radius 12, `--card-shadow`; the command in
-`var(--f-mono)` `--ink`, the hint in `--ink2`; the active row on `--sel`. Arrows choose, Enter or Tab takes one, Esc
+`var(--f-mono)` `--ink`, the hint in `--ink2`; rows 36px, radius 8, 4px inside the card (8 = 12 − 4); the active row on `--sel`. Arrows choose, Enter or Tab takes one, Esc
 closes; it filters while typing and closes once a space follows the command. `/btw <Frage>` + Enter opens the side
 question **to the right of the session** as the pane kind `"session"` (`views/SessionPane.tsx`), like the browser: the
 chat slims to its column, the side column gives way, the grip drags. Its head: a small grey `btw` (mono, `--soft`), the
@@ -376,7 +376,7 @@ one pill button "● 4480", its stop in its menu. What gives way and in which or
 whenever it is under 560px wide by itself (navbar at 1100, a wide side list). iPhone: the same quiet status in the header pill, the ••• sheet
 offers Anhalten (running), Wieder öffnen (closed) or Als erledigt markieren (`SheetAction.lifecycle`).
 **Session-Kopf klappt per Messung ein (Alex, 23 Dec).** Nothing in the head ever runs past the chat column or lies on another
-control, at any width. The head measures itself (`views/headFit.ts`: on width, content and loaded font; no fixed widths) and
+control, at any width. The head is the shared bar (§3 Spacing, rule 5) with its own steps (`views/headFit.ts`). It measures itself (on width, content and loaded font; no fixed widths) and
 takes these steps in order until it fits: "· automatisch"; the Bereich's name (the swatch stays; without a colour only the
 arrow); the project's name ends in "…"; status and pills in their short form; the project as its folder (name in tooltip and
 label); servers, watchers and "Link im Browser" as their mark; 8px instead of 12px between the tools; the overflow menu; the
@@ -525,7 +525,10 @@ Inner radius = outer radius − distance.
 
 **5. Bars.** Every place in a bar is set by a class on the part itself; no broad selector like `> button`. Exactly one
 named text shrinks. Every extra part has the steps full, icon, menu. Cutting off (`overflow: hidden`) is never the
-answer to too little room.
+answer to too little room. The shared bar does this (`Bar.tsx`, `.rd-bar`; Bauteile "Leiste"): the project page with
+a coordinator and the meeting use `Bar`, the session head uses its measuring (`useBarFit`). It gives way in order:
+the grey extra (`-sub`), the Bereich's name, the words of the extra parts, then their menu ("Mehr: …"); the title keeps
+~20 characters first, 104px at last. A new head takes this bar, never its own.
 
 **6. Registered exceptions.** Only these; a comment in the code allows nothing.
 
@@ -725,11 +728,11 @@ Use only what `ui.tsx` exports. Their rules:
 | **Tag** | Bereich or meta label with swatch; harness and model only inside a session. |
 | **Field** | Labels above or as placeholder; focus draws a 1px ink ring on the container. |
 | **Composer** | One shape everywhere: 40px pill, field, mic (voice input), round send. No other composer. With pickers it takes two rows: the field on top, below one toolbar in two groups. Left: `+`, project pill. In the Mac app `+` opens a small menu (Datei anhängen …, Zwischenablage-Verlauf ⌘⇧V) instead of a second, unlabelled clipboard icon; a composer without attach keeps a labelled clipboard button. Right: model pill (Hermes/T3), mic, send. Send always sits bottom right. The same padding on all four sides (8px), and the corner is concentric with the controls (radius = 15 + 8). Every control is 30px high: pills, `+`, clipboard, live, mic and send, the round ones with a 30px hover surface. One fixed gap (4px) between controls. The toolbar never wraps. When room runs out, one step at a time: first the model pill keeps only its icon and chevron, then the project name ends in … (CSS ellipsis, at least about 12 letters, full name in `title`; "Ohne Projekt" is never shortened), last the project pill keeps folder and chevron. Every picker is one button with one background (12px `--ink2` on 6% ink, 8px side padding, icon, label and chevron 6px apart); hover and focus sit on that button only. The left group never gets narrower than its controls, so no pill ever slides under another. Icons and placeholder use `--ink2` (icons ≥ 3:1, text ≥ 4.5:1). Send is full `--ink` when there is something to send, otherwise a faint disc with an `--ink4` arrow and not clickable (light and dark). The placeholder names the recipient ("Nachricht an Jeff", "· Projekt" only when one is picked). Styles: `components.css` (`.rd-pill`, `.rd-cbar`), `views.css` (`.rd-hpick`), fitting: `useComposerFit` in `ui.tsx`. |
-| **Card** | Head (layer logo, title, area line, time), body (the prepared content), foot (main action, then Später, Erledigt as icons). Done cards fold into one line with the outcome. |
+| **Card** | Head (44px: layer logo, title, area line, time), body (the prepared content), foot (main action, then Später, Erledigt as icons). Done cards fold into one line with the outcome. |
 | **Row** | Logo or avatar tile, title, area line under it, optional right meta. Selected = `--sel`. |
 | **Status** | `Dot` grey Ruhe · `WorkDot` in Bereich colour, pulsing, Läuft · blue Braucht dich · green Fertig. |
 | **Switch** (`.rd-sw`) | On and off apart at a glance (Alex, 23 Dec): on is a track filled with `--ink` and a knob in `--stage`, off an empty `--soft` track with a hairline and a white knob, light and dark; never blue (colour is status). It flips on the click and the save runs behind; a failed save puts it back and says why under it (`role="alert"`), never only a toast. iPhone: `InkSwitch` (Theme.swift), the same. |
-| **Segmented / Tabs** | Segmented for a setting (Solide / Glas / Klar), Tabs for a view switch (Nach Dingen / Nach Personen). |
+| **Segmented / Tabs** | Segmented for a setting (Solide / Glas / Klar), Tabs for a view switch (Nach Dingen / Nach Personen). Segmented: 30px, radius 10, 2px inside, buttons 26px radius 8. An idle tab is `--ink2` (at least 4.5:1 in light and dark), never `--ink3`. |
 | **Menu** | Popovers with swatches, check for current, shortcut on the right. An action row in a choice menu ("Neues Projekt") sits in its own foot under a separator: `plus` in the icon column, label in ink2, no check; a click turns it into a `Field` in place (Enter makes, Esc cancels only the field). A long list scrolls above the foot, which stays. |
 | **Toast** | One line, one action, usually Rückgängig (Eingang actions). Sends go out at once: no toast while they go out, only "Nicht gesendet – nochmal?" when one fails. |
 | **Kbd** | Shortcut hints, mono. |

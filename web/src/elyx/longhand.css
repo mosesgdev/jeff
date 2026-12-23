@@ -65,6 +65,11 @@
 .rd .rd-ed {
   font-variant-numeric: normal;
 }
+.rd .rd-bar > .rd-bar-fix,
+.rd .rd-bar > .rd-bar-sub,
+.rd .rd-bar > .rd-back {
+  flex: none;
+}
 .rd .rd-chip.on,
 .rd .rd-chip[aria-pressed="true"] {
   color: var(--ink);
@@ -76,8 +81,8 @@
   flex: 1;
   min-width: 0;
   min-height: var(--h);
-  padding: 5px 0 5px 9px;
-  line-height: 20px;
+  padding: var(--s1) 0 var(--s1) var(--pad-ctl-sm);
+  line-height: 22px;
   font-size: var(--t-body);
   resize: none;
   field-sizing: content;
@@ -95,12 +100,14 @@
 .rd .rd-pill.stack > textarea,
 .rd .rd-pill.stack > .rd-vrec {
   flex: none;
-  padding: 5px 8px;
+  padding: var(--s1) var(--pad-ctl-sm);
 }
 .rd .rd-card-b ol,
 .rd .rd-card-b ul {
-  margin: 4px 0 8px;
-  padding-left: 20px;
+  display: grid;
+  gap: var(--s1);
+  margin: 0;
+  padding: 0 0 var(--s2) var(--s6);
 }
 .rd .dark .rd-lg,
 .rd .rd-dark .rd-lg,
@@ -227,13 +234,13 @@ body.shell-mac .rd .rd-rail .rd-rpill::after {
   position: absolute;
   inset: 0;
   border-radius: inherit;
-  padding: 1px;
-  background: linear-gradient(165deg, rgba(255, 255, 255, 0.95), rgba(255, 255, 255, 0) 30%, rgba(255, 255, 255, 0) 72%, rgba(255, 255, 255, 0.4));
-  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  background: linear-gradient(165deg, rgba(255, 255, 255, 0.95), rgba(255, 255, 255, 0) 30%, rgba(255, 255, 255, 0) 72%, rgba(255, 255, 255, 0.4)) border-box;
+  -webkit-mask: linear-gradient(#000 0 0) padding-box, linear-gradient(#000 0 0);
   -webkit-mask-composite: xor;
   mask-composite: exclude;
   pointer-events: none;
   opacity: 0.7;
+  border: 1px solid transparent;
 }
 .rd.dark .rd-rpill:not(.rd-light *)::after,
 .rd.dark .rd-pill:not(.rd-light *)::after,
@@ -293,7 +300,6 @@ body.shell-mac .rd .rd-rail .rd-rpill::after {
 }
 .rd .rd-split.open.with-tree > .rd-split-l,
 .rd .rd-split.open.with-tree > .rd-split-r {
-  margin-top: var(--card-top);
   border-radius: var(--r-win);
 }
 :root[data-bgb] .rd.hasbg .rd-split.open.with-tree > .rd-split-l,
@@ -357,10 +363,10 @@ body.shell-mac .rd .rd-rail .rd-rpill::after {
   border-radius: 0;
   box-shadow: none;
 }
-.rd.focus .rd-stage > .rd-inb,
-.rd.focus .rd-stage > .kal,
-.rd.focus .rd-stage > .rd-empty {
-  margin: var(--inset-win);
+.rd.focus .rd-stage:has(> .rd-inb),
+.rd.focus .rd-stage:has(> .kal),
+.rd.focus .rd-stage:has(> .rd-empty) {
+  padding: var(--inset-win);
 }
 .rd.focus .rd-withside > .rd-side,
 .rd.focus .rd-ses-b > .rd-side,
@@ -419,7 +425,7 @@ body.shell-mac .rd.focus > .tb {
 }
 .rd .rd-pill.inline input,
 .rd .rd-pill.inline textarea {
-  padding-left: 11px;
+  padding-left: var(--pad-ctl);
 }
 .rd .rd-pill.inline input::placeholder,
 .rd .rd-pill.inline textarea::placeholder {
@@ -427,7 +433,7 @@ body.shell-mac .rd.focus > .tb {
 }
 .rd .rd-pill > .rd-ctok + input,
 .rd .rd-pill > .rd-ctok + textarea {
-  padding-left: 5px;
+  padding-left: var(--s1);
 }
 body.shell-mac .rd .rd-ses-h button,
 body.shell-mac .rd .rd-ses-h a,
@@ -857,10 +863,9 @@ body.shell-mac .rd .rd-pane-h label {
   line-height: inherit;
   font-family: inherit;
 }
-.rd .rd-ses-hi > .rd-ib,
-.rd .rd-ses-hi > .rd-btn,
-.rd .rd-ses-hi > .rd-stl {
-  flex: none;
+.rd .rd-ses-hi.narrow > .rd-back,
+.rd .rd-ses-hi[data-fit~="name"] > .rd-back {
+  padding: 0 var(--s1);
 }
 .rd .rd-ses-hi:not(.narrow, [data-fit~="short"]) .rd-stl.c,
 .rd .rd-ses-hi:not(.narrow, [data-fit~="short"]) .rd-srv.short,
@@ -1149,7 +1154,7 @@ body.rd-on * {
 body.rd-on ::-webkit-scrollbar-thumb {
   background-color: var(--sb-now, transparent);
   background-clip: padding-box;
-  border: 3px solid transparent;
+  border: 2px solid transparent;
   border-radius: var(--sb-size);
   min-height: 36px;
   min-width: 36px;

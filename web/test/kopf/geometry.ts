@@ -12,7 +12,7 @@ export function headGeometry(): HeadGeometry | null {
   const right = Math.min(row.right, col.right);
   const shown = (e: Element) => e.getClientRects().length > 0 && e.getBoundingClientRect().width > 0 && getComputedStyle(e).visibility !== "hidden";
   const name = (e: Element) => (e.getAttribute("aria-label") ?? e.textContent ?? "").trim().slice(0, 28) || e.className;
-  const parts = [...hi.querySelectorAll<HTMLElement>(":scope > *, :scope > .rd-ses-tools > *, :scope > .rd-coord-h > *")].filter((e) => shown(e) && !e.matches(".rd-sp, .rd-ses-tools, .rd-coord-h"));
+  const parts = [...hi.querySelectorAll<HTMLElement>(":scope > *, :scope > .rd-bar-end > *, :scope > .rd-coord-h > *, :scope > .rd-coord-h > .rd-bar-end > *")].filter((e) => shown(e) && !e.matches(".rd-bar-sp, .rd-bar-end, .rd-coord-h, .rd-ctxm"));
   const bad: string[] = [];
   const px = (n: number) => Math.round(n * 10) / 10;
   for (const e of parts) {

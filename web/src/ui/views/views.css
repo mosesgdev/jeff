@@ -1729,25 +1729,17 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
 /* The header spans the whole session column (Variante A "Ganze Breite", 20 Dec): way back, Bereich and title on its
    left edge, the tools on its right, 16px in from the column's edges; messages and composer keep the reading column. */
 .rd .rd-ses-c > .rd-ses-h {
-  height: 52px;
-  padding: 0 16px;
+  height: var(--h-head);
+  padding: 0 var(--pad-head);
   position: relative;
   z-index: 1;
 }
 .rd .rd-split.open .rd-ses-c > .rd-ses-h {
-  margin: 0 -12px;
+  margin: 0 calc(-1 * var(--pad-col-c));
 }
+/* The row is the shared bar (Bar.tsx, components.css "Bar"); here only what is the session head's own. */
 .rd .rd-ses-hi {
   flex: 1;
-  min-width: 0;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-/* Icon buttons keep --h-sm (28px) with their 40px hit area (::before -6px); 12px between two of them, so the
-   areas meet but never overlap. */
-.rd .rd-ses-hi > .rd-ib + .rd-ib {
-  margin-left: 4px;
 }
 /* The way back reads in dark mode too: --ink2, --ink on hover. The "/" sits with 8px on each side, --ink4. */
 .rd .rd-ses-hi > .rd-back {
@@ -1757,7 +1749,6 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
   color: var(--ink);
 }
 .rd .rd-ses-hi > .rd-i4 {
-  flex: none;
   color: var(--ink4);
 }
 /* The status is quiet text beside the title (the spinner stays); only its icon keeps the state's colour. */
@@ -1765,7 +1756,6 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
   font-size: var(--t-meta);
   font-weight: 400;
   color: var(--ink3);
-  margin-left: 2px;
 }
 .rd .rd-ses-hi .rd-stl.ok > svg {
   color: var(--st-done);
@@ -3948,23 +3938,19 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
    the actions keep their size; the row never runs past the column (UX-Rundgang, 19 Dec).
    Two groups (Alex, 21 Dec): the breadcrumb on the left (list, way back, "/", title, status: 8px apart, the way back
    4px inside its hover fill so every step reads ~12px) and the tools on the right (servers, panes, "···": 12px apart,
-   never shrinking nor wrapping). Between them at least 16px. Every control is --h-sm (28px) tall. What gives way, in
-   order: the spacer, a server's port (only its dot stays, @container below), the Bereich's name, the title (it keeps
-   ≥12 characters, the full name in its tooltip). */
+   never shrinking nor wrapping). Between them at least 16px. Every control is --h-sm (28px) tall. What gives way, and
+   when, is measured (headFit.ts, Bar.tsx). */
 .rd .rd-ses-hi > .rd-back {
-  /* gives way long before the title (shrink weighted 20:1); at its narrowest the arrow and the swatch */
-  flex: 0 20 auto;
   min-width: 34px;
   height: var(--h-sm);
-  padding: 0 8px 0 4px;
+  padding: 0 var(--s2) 0 var(--s1);
 }
-.rd .rd-ses-hi.narrow > .rd-back {
-  flex: none;
-  padding: 0 4px;
+.rd .rd-ses-hi:is(.narrow, [data-fit~="name"]) > .rd-back {
+  padding: 0 var(--s1);
 }
 /* "Liste zeigen" draws its icon 6px inside its 28px box: pull the way back 4px closer, so the step reads like the rest. */
 .rd .rd-ses-hi > .rd-list-btn {
-  margin-right: -4px;
+  margin-right: calc(-1 * var(--s1));
   --hit-x: -4px;
 }
 /* One sidebar button (Alex, 21 Dec): while a rail stands, its own button brings a folded list back (Rail.tsx); the
@@ -3975,21 +3961,6 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
 .rd .rd-ses-hi > .rd-back > .rd-tr {
   min-width: 0;
 }
-/* the title takes the rest and ends in … only when that is used up (21 Dec: "J…", "Server lä…" before) */
-.rd .rd-ses-hi > .rd-tr {
-  flex: 0 1 auto;
-  min-width: 0;
-}
-/* A narrow head (container "seshead", below): the Bereich shrinks to its swatch (the name is in the tooltip) instead
-   of a cut "J…". */
-@container seshead (max-width: 560px) {
-  .rd .rd-ses-hi > .rd-back:has(> .rd-swq) > .rd-tr {
-    display: none;
-  }
-}
-.rd .rd-ses-hi > .rd-stl {
-  flex: none;
-}
 /* The title in --ink 14/500; ellipsized only at its end. It keeps ~12 characters until every step of the head's fit
    is taken (headFit.ts). */
 .rd .rd-ses-hi > .rd-ses-t {
@@ -3997,37 +3968,14 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
   font-weight: 500;
   color: var(--ink);
 }
-.rd .rd-ses-hi > .rd-sp {
-  flex: 1 1 0;
-  min-width: 0;
-}
 /* The status as its mark only (the word in the tooltip): a 20px slot right after the title. */
 .rd .rd-ses-hi > .rd-stl.c {
   width: 20px;
   height: var(--h-sm);
-  margin: 0;
   justify-content: center;
 }
-/* Fixed places: these never give way (each control's own class says so too). What may shrink is named: the title, and
-   the project's name in its step below. */
-.rd .rd-ses-hi > :is(.rd-ib, .rd-btn, .rd-stl) {
-  flex: none;
-}
-.rd .rd-ses-tools {
-  flex: none;
-  display: flex;
-  flex-wrap: nowrap;
-  align-items: center;
-  gap: 12px;
-}
-.rd .rd-ses-c > .rd-ses-h {
-  container: seshead / inline-size;
-}
-/* The head's steps (headFit.ts writes data-fit, measured; Alex's screenshot, 23 Dec). In the session's own head the way
-   back has a fixed size: its name goes as a whole, never as "J…". */
-.rd .rd-ses-hi:has(> .rd-ses-tools) > .rd-back {
-  flex: none;
-}
+/* The head's steps (headFit.ts writes data-fit, measured; Alex's screenshot, 23 Dec). The way back has a
+   fixed size: its name goes as a whole, never as "J…". */
 /* Wide, both forms of status, servers and watchers are there; exactly one shows. */
 .rd .rd-ses-hi:not(.narrow, [data-fit~="short"]) :is(.rd-stl.c, .rd-srv.short),
 .rd .rd-ses-hi[data-fit~="short"] > .rd-stl:not(.c),
@@ -4038,13 +3986,13 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
   display: none;
 }
 .rd .rd-ses-hi[data-fit~="name"] .rd-back > .rd-tr,
-.rd .rd-ses-hi[data-fit~="name"] > .rd-back:not(:has(> .rd-swq)) + .rd-i4,
-.rd .rd-ses-hi[data-fit~="name"] .rd-coord-open-l {
+.rd .rd-ses-hi[data-fit~="name"] > .rd-back:not(:has(> .rd-swq)) + .rd-i4 {
   display: none;
 }
 .rd .rd-ses-hi[data-fit~="name"] > .rd-back:not(:has(> .rd-swq)) {
   min-width: var(--h-sm);
-  padding: 0 7px;
+  padding: 0;
+  justify-content: center;
 }
 .rd .rd-ses-hi[data-fit~="proj"] > .rd-pauto {
   flex: 0 20 auto;
@@ -4068,7 +4016,7 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
 }
 /* 8px between the tools: their hit areas meet at half the gap */
 .rd .rd-ses-hi[data-fit~="tight"] > .rd-ses-tools {
-  gap: 8px;
+  gap: var(--gap-bar-c);
   --hit-x: -4px;
 }
 /* The overflow menu's button: only in its step, then instead of the project, servers, watchers and the link. */
@@ -4089,7 +4037,8 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
 /* The last step: the way back is its arrow with a 40px target; no "/" after a bare arrow. Now the title gives way too. */
 .rd .rd-ses-hi[data-fit~="bare"] > .rd-back {
   min-width: var(--h-sm);
-  padding: 0 7px;
+  padding: 0;
+  justify-content: center;
 }
 .rd .rd-ses-hi[data-fit~="bare"] > .rd-back::before {
   inset: -6px;
@@ -5160,11 +5109,6 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
     flex-basis: 320px;
     width: 320px;
   }
-}
-.rd .rd-coord-open {
-  flex: none;
-  margin-left: auto;
-  gap: 6px;
 }
 .rd .rd-cs-tabs {
   display: flex;

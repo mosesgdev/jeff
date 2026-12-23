@@ -58,9 +58,9 @@
   flex: none;
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: var(--s3);
   width: 200px;
-  padding: 4px 0 0;
+  padding: var(--s1) 0 0;
   /* visible, so the pills' shadows are not cut; the area list scrolls inside its pill */
   overflow: visible;
   position: relative;
@@ -74,9 +74,9 @@
 .rd .rd-rpill {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: var(--s05);
   width: 100%;
-  padding: 6px;
+  padding: var(--s15);
   /* the same radius as the side card and the frosted sheet: every floating surface is 20px */
   border-radius: 20px;
   background: var(--float);
@@ -86,8 +86,8 @@
 }
 .rd .rd-rail.c .rd-rpill {
   width: 52px;
-  padding: 8px 0;
-  gap: 6px;
+  padding: var(--s2) 0;
+  gap: var(--s15);
   align-items: center;
   border-radius: 26px;
 }
@@ -108,17 +108,15 @@
   flex: none;
   display: flex;
   justify-content: center;
-  margin-top: 6px;
-  padding-top: 8px;
+  padding-top: var(--s2);
   border-top: 1px solid var(--hair);
 }
 .rd .rd-rail.c .rd-ruser {
   /* the avatar gets a 36px slot like every other item, below a hairline, so the pill's bottom inset
      equals its top inset */
   width: 36px;
-  height: 43px;
-  padding-top: 7px;
-  margin-top: 0;
+  height: 45px;
+  padding-top: var(--s2);
   align-items: center;
 }
 .rd .rd-rail.c .rd-ruser .rd-me {
@@ -130,13 +128,14 @@
   -webkit-backdrop-filter: blur(20px) saturate(1.4);
   backdrop-filter: blur(20px) saturate(1.4);
 }
-body.shell-mac .rd {
-  /* the rail's first pill starts here (clear of the traffic lights); side cards share the sheet's top, not this line */
-  --rail-top: 36px;
+/* clear of the traffic lights, which then sit on the ground and never on a pill: 24px and the rail's gap */
+body.shell-mac .rd .rd-rail::before {
+  content: "";
+  flex: none;
+  height: 24px;
 }
 body.shell-mac .rd .rd-rail {
-  /* clear of the traffic lights, which then sit on the ground and never on a pill */
-  padding-top: var(--rail-top);
+  padding-top: 0;
   -webkit-app-region: drag;
 }
 /* The rail's bare ground drags the window; the pills, everything in them and their glass rim (::after,
@@ -147,7 +146,7 @@ body.shell-mac .rd .rd-rail .rd-rpill::after {
 }
 .rd .rd-rtg {
   display: flex;
-  padding: 0 0 4px;
+  padding: 0 0 var(--s1);
 }
 .rd .rd-rail.c .rd-rtg {
   justify-content: center;
@@ -162,9 +161,9 @@ body.shell-mac .rd .rd-rail .rd-rpill::after {
 .rd .rd-nv {
   display: flex;
   align-items: center;
-  gap: 10px;
-  height: 34px;
-  padding: 0 10px;
+  gap: var(--gap);
+  height: var(--h-bar);
+  padding: 0 var(--pad-ctl);
   border-radius: var(--r-ctl);
   font-size: var(--t-body);
   color: var(--railink);
@@ -191,9 +190,6 @@ body.shell-mac .rd .rd-rail .rd-rpill::after {
 }
 .rd .rd-nv .rd-nic:has(.rd-lg, .rd-swq, .rd-av) {
   opacity: 1;
-}
-.rd .rd-nv .rd-nic > .rd-swq.s18 {
-  margin: 0 -1px;
 }
 .rd .rd-nv.on {
   background: var(--sel);
@@ -319,21 +315,18 @@ body.shell-mac .rd .rd-rail .rd-rpill::after {
   scrollbar-width: none;
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: var(--s05);
   width: 100%;
-  padding: 4px 0;
+  padding: var(--s1) 0;
   -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 8px, #000 calc(100% - 8px), transparent 100%);
   mask-image: linear-gradient(to bottom, transparent 0, #000 8px, #000 calc(100% - 8px), transparent 100%);
 }
 /* Short windows: less air around Jeff in the open rail, so the areas keep their room. */
 @media (max-height: 780px) {
-  .rd .rd-rail:not(.c) .rd-jhead {
-    margin: 8px 0 10px;
-  }
 }
 .rd .rd-rail.c .rd-rgrp {
   align-items: center;
-  gap: 6px;
+  gap: var(--s15);
   padding: 0;
   -webkit-mask-image: none;
   mask-image: none;
@@ -342,20 +335,21 @@ body.shell-mac .rd .rd-rail .rd-rpill::after {
   margin-top: auto;
 }
 .rd .rd-rsep {
-  height: 1px;
+  height: calc(1px + 2 * var(--s2));
   background: var(--hair);
-  margin: 10px 6px 12px;
   flex: none;
-  width: calc(100% - 12px);
+  width: 100%;
+  padding: var(--s2) var(--s15);
+  background-clip: content-box;
 }
 .rd .rd-rail.c .rd-rsep {
   width: 28px;
-  margin: 8px 0 10px;
+  padding: var(--s2) 0;
 }
 .rd .rd-rlbl {
   font-size: 11.5px;
   color: var(--ink4);
-  padding: 20px 10px 6px;
+  padding: var(--s4) var(--pad-ctl) var(--s15);
   white-space: nowrap;
 }
 .rd .rd-me {
@@ -401,8 +395,8 @@ body.shell-mac .rd .rd-rail .rd-rpill::after {
 .rd .rd-ubtn {
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 4px 6px;
+  gap: var(--gap);
+  padding: var(--s1) var(--s15);
   border-radius: var(--r-ctl);
   text-align: left;
   width: 100%;
@@ -415,15 +409,12 @@ body.shell-mac .rd .rd-rail .rd-rpill::after {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 6px;
+  gap: var(--s15);
   width: 100%;
-  margin: 20px 0;
   flex: none;
   position: relative;
   border-radius: var(--r-card);
-}
-.rd .rd-rail.c .rd-jhead {
-  margin: 0 0 6px;
+  padding: var(--s4) 0;
 }
 .rd .rd-jhead .rd-jav {
   transition: scale 0.2s var(--ease);
@@ -437,7 +428,7 @@ body.shell-mac .rd .rd-rail .rd-rpill::after {
 .rd .rd-jlab {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--gap-icon);
   font-size: 12.5px;
   color: var(--ink2);
   line-height: 1;
@@ -445,7 +436,6 @@ body.shell-mac .rd .rd-rail .rd-rpill::after {
 .rd .rd-jlab .rd-kbd {
   font-size: 10px;
   color: var(--ink4);
-  padding: 2px 4px;
 }
 .rd .rd-umenu {
   position: fixed;
@@ -485,11 +475,11 @@ body.shell-mac .rd .rd-rail .rd-rpill::after {
   flex: none;
   display: none;
   flex-direction: column;
-  gap: 24px;
+  gap: var(--gap-sec);
   --sbg: var(--stage);
   background: var(--float);
   border-radius: 20px;
-  padding: 16px;
+  padding: var(--pad-card);
   width: 248px;
   box-shadow: var(--float-shadow);
   align-self: flex-start;
@@ -547,7 +537,7 @@ body.shell-mac .rd .rd-rail .rd-rpill::after {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 12px;
+  gap: var(--s3);
   text-align: center;
   color: var(--ink3);
   font-size: var(--t-body);
@@ -580,10 +570,10 @@ body.shell-mac .rd .rd-rail .rd-rpill::after {
 }
 .rd .rd-dl:not(.c) .rb {
   width: 100%;
-  height: 34px;
+  height: var(--h-bar);
   justify-content: flex-start;
-  gap: 10px;
-  padding: 0 10px;
+  gap: var(--gap);
+  padding: 0 var(--pad-ctl);
   border-radius: var(--r-ctl);
   font-size: var(--t-body);
 }
@@ -605,16 +595,22 @@ body.shell-mac .rd .rd-rail .rd-rpill::after {
 /* ---------- Aussehen sheet ---------- */
 .rd .rd-sheet {
   position: absolute;
-  top: 14px;
-  right: 14px;
-  bottom: 14px;
+  top: var(--inset-win);
+  right: var(--inset-win);
+  bottom: var(--inset-win);
   width: 300px;
   overflow-y: auto;
   overscroll-behavior: contain;
-  padding: 16px 16px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-card);
+  padding: var(--pad-card);
   z-index: 45;
   border-radius: var(--r-win);
   --sbg: var(--stage);
+}
+.rd .rd-sheet > * {
+  flex: none;
 }
 .rd .rd-sheet.out {
   animation: rd-popout 0.15s ease-in forwards;
@@ -627,9 +623,11 @@ body.shell-mac .rd .rd-rail .rd-rpill::after {
   }
 }
 .rd .rd-apsec {
-  padding: 14px 0 12px;
+  padding-top: var(--s4);
   border-top: 1px solid var(--hair);
-  margin-top: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-bar);
 }
 .rd .rd-apt {
   width: 50px;
@@ -692,15 +690,13 @@ body.shell-mac .rd .rd-rail .rd-rpill::after {
   justify-content: center;
 }
 .rd .rd-apfile {
-  gap: 12px;
-  margin-top: 10px;
+  gap: var(--gap-bar);
 }
 .rd .rd-apsl {
   display: flex;
   flex-direction: column;
   font-size: 12.5px;
   color: var(--ink2);
-  margin-top: 10px;
 }
 .rd .rd-apfg {
   display: grid;
@@ -737,7 +733,7 @@ body.shell-mac .rd .rd-rail .rd-rpill::after {
 .rd .rd-aprad {
   width: 100%;
   height: 32px;
-  gap: 10px;
+  gap: var(--gap);
   font-size: 12.5px;
   color: var(--ink2);
 }
@@ -756,7 +752,7 @@ body.shell-mac .rd .rd-rail .rd-rpill::after {
   box-shadow: inset 0 0 0 4px var(--ink);
 }
 .rd .rd-apcl {
-  gap: 8px;
+  gap: var(--gap);
   font-size: 12.5px;
   color: var(--ink2);
   position: relative;
@@ -780,7 +776,6 @@ body.shell-mac .rd .rd-rail .rd-rpill::after {
 .rd .rd-apnote {
   font-size: 11.5px;
   color: var(--ink3);
-  margin-top: 10px;
 }
 .rd .rd-swb {
   width: 28px;
@@ -953,13 +948,13 @@ body.shell-mac .rd .rd-rail .rd-rpill::after {
   position: absolute;
   inset: 0;
   border-radius: inherit;
-  padding: 1px;
-  background: linear-gradient(165deg, rgba(255, 255, 255, 0.95), rgba(255, 255, 255, 0) 30%, rgba(255, 255, 255, 0) 72%, rgba(255, 255, 255, 0.4));
-  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  background: linear-gradient(165deg, rgba(255, 255, 255, 0.95), rgba(255, 255, 255, 0) 30%, rgba(255, 255, 255, 0) 72%, rgba(255, 255, 255, 0.4)) border-box;
+  -webkit-mask: linear-gradient(#000 0 0) padding-box, linear-gradient(#000 0 0);
   -webkit-mask-composite: xor;
   mask-composite: exclude;
   pointer-events: none;
   opacity: 0.7;
+  border: 1px solid transparent;
 }
 .rd.dark :is(.rd-rpill, .rd-pill, .rd-aside, .rd-side):not(:where(.rd-light *))::after,
 .rd .rd-dark .rd-pill::after {
@@ -1047,7 +1042,7 @@ body.shell-mac .rd .rd-rail .rd-rpill::after {
 /* inside the sheet, content keeps the window's 12px inset from the sheet's edges; the composer ends 12px
    above the sheet's bottom edge, which is the rail's bottom line */
 .rd .rd-split.open .rd-ses-c {
-  padding: 0 12px 12px;
+  padding: 0 var(--s3) var(--s3);
 }
 
 /* ---------- A Bereich with an open session: surfaces, no lines (DESIGN.md "Spalten trennt Fläche, keine Linie") ----------
@@ -1057,7 +1052,7 @@ body.shell-mac .rd .rd-rail .rd-rpill::after {
    the list's sheet colour changes. --card-top: the rail pill's offset below the window inset; the Mac shell keeps the
    rail clear of the traffic lights and the sheets on the window's top line, so there it is 0. */
 .rd {
-  --card-top: 4px;
+  --card-top: var(--s1);
 }
 body.shell-mac .rd {
   --card-top: 0px;
@@ -1067,9 +1062,9 @@ body.shell-mac .rd {
   box-shadow: none;
   border-radius: 0;
   overflow: visible;
+  padding-top: var(--card-top);
 }
 .rd .rd-split.open.with-tree > :is(.rd-split-l, .rd-split-r) {
-  margin-top: var(--card-top);
   border-radius: var(--r-win);
 }
 .rd .rd-split.open.with-tree > .rd-split-r {
@@ -1081,17 +1076,17 @@ body.shell-mac .rd {
   overflow: clip;
 }
 /* the list's head on the session head's centre line (card top + 26px), its composer on the session's bottom line;
-   12px sides, and its scrollbar in the right inset, so the rows keep equal edges. The scroller reaches 2px past the
-   pad (clipped there: only the lane's transparent border) and keeps 4px padding: room for the tree's row actions,
+   12px sides, and its scrollbar in the right inset, so the rows keep equal edges. The scroller reaches to the
+   list's edge and keeps 4px padding: room for the tree's row actions,
    whose hit area reaches 8px right of the button (views.css .st-act::after), without a sideways scroll. */
 .rd .rd-split.open.with-tree > .rd-split-l > .rd-pad {
-  padding: 11px 12px 12px;
-  /* clip, not hidden: cuts the scroller's 2px past the edge (transparent) and can never be scrolled sideways */
+  padding: var(--pad-col-c);
+  /* clip, not hidden: it can never be scrolled sideways */
   overflow: clip;
 }
 .rd .rd-split.open.with-tree > .rd-split-l .rd-bscroll {
-  margin-right: -14px;
-  padding-right: calc(14px - var(--sb-size));
+  margin-right: calc(-1 * var(--pad-col-c));
+  padding-right: var(--s1);
 }
 /* the composer on the bare ground needs a surface of its own, else it vanishes into the tint */
 .rd.rd-root:not(.hasbg) .rd-stage .rd-split.open.with-tree > .rd-split-l .rd-pill {
@@ -1136,8 +1131,8 @@ body.rd-dragging .rd .rd-split.with-tree > .rd-split-grip::after {
   border-left: 0;
   background: var(--soft);
   border-radius: 12px;
-  margin: 8px 8px 8px 0;
-  padding-top: 4px;
+  margin: var(--s2) var(--s2) var(--s2) 0;
+  padding-top: var(--s1);
   /* a surface now, not a plain area: no scroll fade (scroll.css), it would fade the tint itself, and Chromium cuts a
      masked translucent layer over the fixed background copy at 2x (the tint ended 3/4 down the card) */
   -webkit-mask-image: none;
@@ -1170,7 +1165,7 @@ body.rd-dragging .rd .rd-split.with-tree > .rd-split-grip::after {
 .rd .tb-isl {
   display: flex;
   align-items: center;
-  gap: 2px;
+  gap: var(--s05);
   min-width: 0;
   height: 46px;
   padding: 5px;
@@ -1188,12 +1183,13 @@ body.rd-dragging .rd .rd-split.with-tree > .rd-split-grip::after {
   flex: 0 1 560px;
   min-width: 240px;
   margin-inline: auto;
+  gap: var(--gap-dense);
 }
 /* the traffic lights sit inside the island, on its middle line (in the app: the native ones, placed there) */
 .rd .tb-lights {
   display: flex;
-  gap: 8px;
-  padding: 0 12px 0 9px;
+  gap: var(--gap);
+  padding: 0 var(--s3) 0 var(--s2);
 }
 .rd .tb-lights i {
   width: 12px;
@@ -1229,9 +1225,9 @@ body.rd-dragging .rd .rd-split.with-tree > .rd-split-grip::after {
   flex: none;
   display: flex;
   align-items: center;
-  gap: 7px;
-  height: 36px;
-  padding: 0 10px;
+  gap: var(--gap-icon);
+  height: var(--h-bar);
+  padding: 0 var(--pad-ctl);
   font: 500 14px/1 var(--f-ui);
   white-space: nowrap;
 }
@@ -1241,7 +1237,7 @@ body.rd-dragging .rd .rd-split.with-tree > .rd-split-grip::after {
 .rd .tb-count {
   min-width: 20px;
   height: 20px;
-  padding: 0 6px;
+  padding: 0 var(--s15);
   border-radius: 6px;
   font: 600 12px/20px var(--f-ui);
   font-variant-numeric: tabular-nums;
@@ -1252,9 +1248,8 @@ body.rd-dragging .rd .rd-split.with-tree > .rd-split-grip::after {
 .rd .tb-area {
   position: relative;
   min-width: 0;
-  margin-left: 4px;
-  padding-left: 6px;
-  box-shadow: inset 1px 0 0 var(--line);
+  padding-left: var(--s3);
+  background: linear-gradient(var(--line), var(--line)) 4px 0 / 1px 100% no-repeat;
 }
 .rd .tb-an {
   min-width: 0;
@@ -1271,7 +1266,7 @@ body.rd-dragging .rd .rd-split.with-tree > .rd-split-grip::after {
   place-items: center;
   min-width: 18px;
   height: 18px;
-  padding: 0 5px;
+  padding: 0 var(--s1);
   border-radius: var(--r-full);
   font: 600 11px/18px var(--f-ui);
   font-variant-numeric: tabular-nums;
@@ -1293,8 +1288,8 @@ body.rd-dragging .rd .rd-split.with-tree > .rd-split-grip::after {
   min-width: 260px;
 }
 .rd .tb-menu .tb-mi {
-  height: 36px;
-  gap: 10px;
+  height: var(--h-bar);
+  gap: var(--gap);
 }
 .rd .tb-mi .tb-an {
   flex: 1;
@@ -1324,10 +1319,9 @@ body.rd-dragging .rd .rd-split.with-tree > .rd-split-grip::after {
   min-width: 0;
   display: flex;
   align-items: center;
-  gap: 9px;
-  height: 36px;
-  margin-left: 4px;
-  padding: 0 8px 0 11px;
+  gap: var(--gap);
+  height: var(--h-bar);
+  padding: 0 var(--pad-ctl-sm) 0 var(--pad-ctl);
   background: var(--field);
   color: var(--ink3);
   font: 400 14px/1 var(--f-ui);
@@ -1341,10 +1335,11 @@ body.rd-dragging .rd .rd-split.with-tree > .rd-split-grip::after {
   white-space: nowrap;
 }
 .rd .tb-div {
-  width: 1px;
+  width: calc(1px + 2 * var(--s1));
   height: 20px;
-  margin: 0 5px;
   background: var(--line);
+  padding: 0 var(--s1);
+  background-clip: content-box;
 }
 /* From 900 to 1100px (TopBar.tsx TB_NARROW): the modules are one menu, the middle island may shrink to back, forward
    and the search's icon, the Bereich's name gives way; nothing runs past the window. */
@@ -1364,8 +1359,8 @@ body.rd-dragging .rd .rd-split.with-tree > .rd-split-grip::after {
   .rd .tb-sel {
     max-width: 180px;
   }
-  .rd .tb-search {
-    padding-right: 6px;
+  .rd .tb-b {
+    padding: 0 var(--pad-ctl-sm);
   }
 }
 @media (max-width: 1000px) {
@@ -1423,8 +1418,8 @@ body.rd-dragging .rd .rd-split.with-tree > .rd-split-grip::after {
   box-shadow: none;
 }
 /* pages without a sheet (Eingang, Kalender) keep the window's inset, so their cards do not touch the edges */
-.rd.focus .rd-stage > :is(.rd-inb, .kal, .rd-empty) {
-  margin: var(--inset-win);
+.rd.focus .rd-stage:has(> :is(.rd-inb, .kal, .rd-empty)) {
+  padding: var(--inset-win);
 }
 /* side columns and, with a session open, the session tree beside it */
 .rd.focus :is(.rd-withside > .rd-side, .rd-ses-b > .rd-side),
@@ -1434,8 +1429,10 @@ body.rd-dragging .rd .rd-split.with-tree > .rd-split-grip::after {
 .rd.focus .rd-withside.side {
   gap: 0;
 }
+.rd.focus .rd-split.open.with-tree {
+  padding-top: 0;
+}
 .rd.focus .rd-split.open.with-tree > .rd-split-r {
-  margin: 0;
   border-radius: 0;
   border-left: none;
   box-shadow: none;
@@ -1454,15 +1451,14 @@ body.rd-dragging .rd .rd-split.with-tree > .rd-split-grip::after {
 .rd.focus > .rd-rail {
   position: fixed;
   z-index: 80;
-  top: 0;
+  /* the usual top inset; on the Mac the room for the traffic lights is enough */
+  top: var(--inset-win);
   bottom: 0;
   left: 0;
   padding-left: var(--inset-win);
   padding-right: var(--inset-win);
   padding-bottom: var(--inset-win);
   box-sizing: content-box;
-  /* pt: the usual top inset; on the Mac the rail keeps --rail-top (shell-mac rule above) */
-  margin-top: var(--inset-win);
   translate: calc(-100% - 8px) 0;
   opacity: 0;
   pointer-events: none;
@@ -1471,7 +1467,7 @@ body.rd-dragging .rd .rd-split.with-tree > .rd-split-grip::after {
     opacity 140ms var(--ease) 120ms;
 }
 body.shell-mac .rd.focus > .rd-rail {
-  margin-top: 0;
+  top: 0;
 }
 /* the navbar likewise, from the top */
 .rd.focus > .tb {
@@ -1536,8 +1532,8 @@ body.shell-mac .rd .rd-focus-drag {
   z-index: 90;
   display: flex;
   align-items: center;
-  gap: 6px;
-  padding: 7px 12px;
+  gap: var(--gap);
+  padding: var(--s2) var(--s3);
   border-radius: 999px;
   background: var(--raise);
   box-shadow:

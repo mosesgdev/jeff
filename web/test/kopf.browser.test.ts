@@ -172,3 +172,43 @@ for (const [v, sel] of [["meeting", ".rd-ses-hi .rd-back"], ["koordinator", ".rd
     }
     await page.close();
   });
+
+test("the shared bar: full, icon, menu, and nothing runs over or is lost at any width", async () => {
+  const page = await browser.newPage({ viewport: { width: 1200, height: 700 } });
+  await page.goto(url + "?v=leiste");
+  await page.waitForSelector("#box .rd-bar");
+  const see = (w: number) =>
+    page.evaluate(async (w) => {
+      const box = document.getElementById("box")!;
+      box.style.width = w + "px";
+      await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+      const row = box.querySelector<HTMLElement>(".rd-bar")!;
+      const shown = [...row.querySelectorAll<HTMLElement>(":scope > *, .rd-bar-end > *")].filter((e) => e.getClientRects().length && !e.matches(".rd-bar-sp, .rd-bar-end"));
+      const right = row.getBoundingClientRect().right;
+      const words = [...row.querySelectorAll(".rd-bar-l")].filter((e) => e.getClientRects().length).length;
+      return {
+        fit: row.dataset.fit ?? "",
+        over: shown.filter((e) => e.getBoundingClientRect().right > right + 0.5).map((e) => e.textContent),
+        on: shown.slice(1).filter((e, i) => e.getBoundingClientRect().left < shown[i].getBoundingClientRect().right - 0.5).map((e) => e.textContent),
+        text: row.querySelector(".rd-bar-text")!.getBoundingClientRect().width,
+        words,
+        icons: row.querySelectorAll(".rd-bar-act").length && [...row.querySelectorAll(".rd-bar-act")].filter((e) => e.getClientRects().length).length,
+        more: !!row.querySelector(".rd-bar-more")?.getClientRects().length,
+      };
+    }, w);
+  const steps: string[] = [];
+  for (let w = 1100; w >= 220; w -= 10) {
+    const g = await see(w);
+    assert.deepEqual([g.over, g.on], [[], []], `${w}px (${g.fit})`);
+    assert.ok(g.more ? g.icons === 0 : g.icons === 3, `${w}px: every part stands in the bar or in its menu`);
+    assert.ok(g.text >= 60, `${w}px: the text keeps ${g.text}px`);
+    const s = g.more ? "Menü" : g.words ? "voll" : "Icon";
+    if (steps.at(-1) !== s) steps.push(s);
+  }
+  assert.deepEqual(steps, ["voll", "Icon", "Menü"]);
+  await page.locator(".rd-bar-more").click();
+  await page.locator(".rd-ctxm .rd-mi", { hasText: "Erledigt" }).click();
+  assert.deepEqual(await page.evaluate(() => (window as unknown as { said: string[] }).said), ["Erledigt"]);
+  assert.equal((await see(1100)).fit, "", "with room everything is back");
+  await page.close();
+});

@@ -1378,11 +1378,13 @@ textarea.cal-in {
   font-variant-numeric: tabular-nums;
 }
 .rd .kal-nav {
+  flex: none;
   display: flex;
   align-items: center;
   gap: 2px;
 }
 .rd .kal-err {
+  flex: none;
   font-size: var(--t-meta);
   color: var(--red);
   padding: 4px 8px;

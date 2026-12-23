@@ -9,6 +9,7 @@ import { cleanPreview } from "../../lib/preview.ts";
 import type { Session } from "../../lib/sessions.ts";
 import { info } from "../eingang/store.ts";
 import type { AreaLook } from "../areas.ts";
+import { Bar } from "../Bar.tsx";
 import { useContextMenu, type CtxItem } from "../ContextMenu.tsx";
 import { Button, Composer, Icon, IconButton, JeffAvatar, Swatch, cx } from "../ui.tsx";
 import { activeOf, isT3, since } from "./Bereich.tsx";
@@ -22,24 +23,18 @@ const fail = (e: unknown) => info(`Hat nicht geklappt: ${e instanceof Error ? e.
 export function ProjectHead({ area, project, sub, menu, onBack, onOpenSide }: { area: AreaLook; project: Project; sub: string; menu: CtxItem[]; onBack: () => void; /** the column is closed: a button with text opens it */ onOpenSide?: () => void }) {
   const ctx = useContextMenu();
   return (
-    <header className="rd-phead rd-coord-h">
+    <Bar className="rd-phead rd-coord-h" acts={onOpenSide ? [{ icon: "side", label: "Sessions und Kontext", run: onOpenSide }] : []}>
       <button type="button" className="rd-back" onClick={onBack} aria-label={`Zurück zu ${area.name}`} data-tip={`Alle Projekte in ${area.name}`}>
         <Icon name="left" size={14} />
         {area.logo ? <Swatch color={area.color} logo={area.logo} logoFull={area.logoFull} size={16} /> : <span className="rd-swq" style={{ background: area.color, width: 10, height: 10 }} />}
         <span className="rd-tr">{area.name}</span>
       </button>
       <Icon name="folder" size={16} />
-      <h1 className="rd-h1 rd-tr">{project.name}</h1>
+      <h1 className="rd-h1 rd-bar-text">{project.name}</h1>
       <IconButton icon="dots" size={14} label={`Mehr zu ${project.name}`} aria-haspopup="menu" aria-expanded={ctx.isOpen} onClick={(e) => ctx.showAt(e.currentTarget, menu)} />
-      <span className="rd-phead-sub rd-tr">{sub}</span>
-      {onOpenSide && (
-        <Button size="sm" className="rd-coord-open" onClick={onOpenSide} aria-label="Sessions und Kontext" data-tip="Sessions und Kontext">
-          <Icon name="side" size={14} />
-          <span className="rd-coord-open-l">Sessions und Kontext</span>
-        </Button>
-      )}
+      <span className="rd-phead-sub rd-bar-sub">{sub}</span>
       {ctx.node}
-    </header>
+    </Bar>
   );
 }
 

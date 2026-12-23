@@ -2,7 +2,9 @@
 // in the deploy's gate (scripts/check.ts). Below the check itself: the tests that it cannot be got round.
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { compare, say } from "./compare.ts";
 import { CSS_EXCEPTIONS, MARKDOWN, SWIFT_EXCEPTIONS } from "./exceptions.ts";
@@ -201,6 +203,25 @@ describe("the state to compare with", () => {
     for (const c of [undefined, "", "main", "0".repeat(40)]) assert.throws(() => liveCommit({ JEFF_GATE: "1", JEFF_LIVE_COMMIT: c }), /nicht zu ermitteln/);
   });
   test("elsewhere it may fall back, and says so", () => {
-    assert.match(liveCommit({ JEFF_DEPLOY_LOG: "/nowhere" }).from, /origin\/main, NICHT der Live-Stand/);
+    // a repository of its own: which remotes this one has depends on the machine (mini1 has no origin)
+    const dir = mkdtempSync(join(tmpdir(), "jeff-abstaende-"));
+    try {
+      const env = { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_SYSTEM: "/dev/null" };
+      for (const k of Object.keys(env)) if (/^GIT_(DIR|WORK_TREE|INDEX_FILE)$/.test(k)) delete env[k as keyof typeof env];
+      const git = (...a: string[]) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.com", ...a], { cwd: dir, env }).toString().trim();
+      git("init", "-q");
+      git("commit", "-q", "--allow-empty", "-m", "a");
+      const sha = git("rev-parse", "HEAD");
+      const none = { JEFF_DEPLOY_LOG: join(dir, "none") };
+      assert.throws(() => liveCommit(none, dir), /Kein Vergleichsstand/, "nothing to compare with: red, not green");
+      git("update-ref", "refs/remotes/origin/main", sha);
+      assert.deepEqual(liveCommit(none, dir), { sha, from: "origin/main, NICHT der Live-Stand (den kennt nur die Deploy-Sperre)" });
+      const log = join(dir, "deploys.log");
+      writeFileSync(log, `2026-12-23 10:00:00 live ${sha}\n`);
+      assert.deepEqual(liveCommit({ JEFF_DEPLOY_LOG: log }, dir), { sha, from: "live laut Protokoll auf dieser Maschine" });
+      assert.throws(() => liveCommit({ ...none, JEFF_GATE: "1" }, dir), /nicht zu ermitteln/, "never in the gate");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });
