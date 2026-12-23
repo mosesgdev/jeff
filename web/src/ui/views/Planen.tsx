@@ -295,7 +295,7 @@ function PlanGrid({ days, list, blocks, pending, work, sel, color, onSel, onDrop
         <div className="kal-tg-all" style={cols}>
           <span className="kal-gut">ganztägig</span>
           {allDay.map((x, i) => (
-            <div key={days[i]} className="rd-col" style={{ gap: 2, minWidth: 0 }}>
+            <div key={days[i]} className="rd-col" style={{ gap: "var(--s05)", minWidth: 0 }}>
               {x.map((e) => (
                 <span key={e.id} className="kal-chip plan-their" title={e.title}>
                   <span className="rd-tr">{e.title}</span>

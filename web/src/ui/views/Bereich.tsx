@@ -370,7 +370,7 @@ export function Bereich({ area, areas, sessions, agent, fromEingang, onSession, 
       <div ref={setWideEl} className={"rd-bscroll" + (overview && !narrow ? " jh-scroll" : "")}>
       {need.length > 0 && !narrow && !overview && !filter && (
         <div className="rd-need">
-          <span className="rd-lbl" style={{ paddingBottom: 4 }}>
+          <span className="rd-lbl" style={{ paddingBottom: "var(--s1)" }}>
             Braucht dich
           </span>
           {arrange("need", need, (x) => x.id).map((x) => (
@@ -384,14 +384,14 @@ export function Bereich({ area, areas, sessions, agent, fromEingang, onSession, 
       {overview && !narrow ? (
         <HomeGroups groups={home} open={open} onOpen={onSession} onMenu={(e, s) => ctx.show(e, menu(s))} onArea={(id) => (location.hash = `bereich:${id}`)} colorOf={(id) => areas.find((a) => a.id === id)?.color} />
       ) : overview ? (
-        <div className="rd-col" style={{ marginTop: 32 }}>
+        <div className="rd-col" style={{ paddingTop: "var(--gap-sec-l)" }}>
           {!narrow && (
-            <span className="rd-lbl" style={{ paddingBottom: 4 }}>
+            <span className="rd-lbl" style={{ paddingBottom: "var(--s1)" }}>
               Läuft
             </span>
           )}
           {!run.length && !(narrow && need.length) && (
-            <p className="rd-i3" style={{ fontSize: 13.5, padding: "8px 0" }}>
+            <p className="rd-i3" style={{ fontSize: 13.5, padding: "var(--s2) 0" }}>
               {busyKids.length ? `${busyKids.length === 1 ? "Eine Unter-Session arbeitet" : `${busyKids.length} Unter-Sessions arbeiten`}, oben unter ihrer Session.` : need.length ? "Sonst läuft gerade nichts." : `Keine Sessions. Schreib ${agent}, womit er anfangen soll.`}
             </p>
           )}
@@ -412,12 +412,12 @@ export function Bereich({ area, areas, sessions, agent, fromEingang, onSession, 
       ) : null}
       {done.length > 0 && !filter && (
         <>
-          <button type="button" className="rd-row rd-qlink" style={{ display: "flex", marginTop: 20, gap: 6, fontSize: 12.5, width: "max-content" }} onClick={() => setDoneOpen(!doneOpen)} aria-expanded={doneOpen}>
+          <button type="button" className="rd-row rd-qlink" style={{ display: "flex", paddingTop: "var(--gap-sec)", gap: "var(--gap-icon)", fontSize: 12.5, width: "max-content" }} onClick={() => setDoneOpen(!doneOpen)} aria-expanded={doneOpen}>
             <span>{done.length} erledigt</span>
             <Icon name={doneOpen ? "down" : "right"} size={12} />
           </button>
           {doneOpen && (
-            <div className="rd-col" style={{ marginTop: 6 }}>
+            <div className="rd-col" style={{ paddingTop: "var(--s2)" }}>
               {arrange("done", done, (x) => x.id).map((s) => (
                 <Fragment key={s.id}>
                   <button type="button" className={"rd-run rd-quiet" + (s.id === open ? " on" : "")} aria-current={s.id === open || undefined} style={narrow ? { color: "var(--ink3)" } : { color: "var(--ink3)", height: 34 }} onClick={() => onSession(s.id)} onContextMenu={(e) => ctx.show(e, menu(s))} title={narrow ? activeTip(s.title, lastOf(s)) : undefined}>
@@ -443,12 +443,12 @@ export function Bereich({ area, areas, sessions, agent, fromEingang, onSession, 
       )}
       {archived.length > 0 && (
         <>
-          <button type="button" className="rd-row rd-qlink" style={{ display: "flex", marginTop: 12, gap: 6, fontSize: 12.5, width: "max-content" }} onClick={() => setArchOpen(!archOpen)} aria-expanded={archOpen}>
+          <button type="button" className="rd-row rd-qlink" style={{ display: "flex", paddingTop: "var(--s3)", gap: "var(--gap-icon)", fontSize: 12.5, width: "max-content" }} onClick={() => setArchOpen(!archOpen)} aria-expanded={archOpen}>
             <span>{archived.length} archiviert</span>
             <Icon name={archOpen ? "down" : "right"} size={12} />
           </button>
           {archOpen && (
-            <div className="rd-col" style={{ marginTop: 6 }}>
+            <div className="rd-col" style={{ paddingTop: "var(--s2)" }}>
               {archived.map((s) => (
                 <button key={s.id} type="button" className={"rd-run rd-quiet" + (s.id === open ? " on" : "")} style={narrow ? { color: "var(--ink3)" } : { color: "var(--ink3)", height: 34 }} onClick={() => onSession(s.id)} onContextMenu={(e) => ctx.show(e, menu(s))} title={narrow ? activeTip(s.title, activeOf(s)) : undefined}>
                   <Icon name="archive" size={13} />

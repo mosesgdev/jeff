@@ -239,8 +239,8 @@ body.shell-mac .rd .rd-ses-h :is(button, a, input) {
   background: var(--field);
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 0 12px;
+  gap: var(--gap);
+  padding: 0 var(--s3);
   font-size: var(--t-meta);
   color: var(--ink2);
   min-width: 0;
@@ -260,13 +260,13 @@ body.shell-mac .rd .rd-ses-h :is(button, a, input) {
 
 /* Browser: the page draws the chrome, the shell places the Chromium view over .rd-bstage. */
 .rd-browser { display: flex; flex-direction: column; height: 100%; min-height: 0; }
-.rd-btabs { display: flex; align-items: center; gap: 4px; padding: 10px 12px 0; overflow-x: auto; flex: none; }
-.rd-btab { display: flex; align-items: center; max-width: 220px; min-width: 0; border-radius: 10px 10px 0 0; color: var(--ink2); }
+.rd-btabs { display: flex; align-items: center; gap: var(--gap-dense); padding: var(--s2) var(--s3) 0; overflow-x: auto; flex: none; }
+.rd-btab { display: flex; align-items: center; max-width: 220px; min-width: 0; border-radius: 10px 10px 0 0; color: var(--ink2); padding-right: var(--s1); }
 .rd-btab.on { background: var(--stage); color: var(--ink); }
-.rd-btab-b { display: flex; align-items: center; gap: 6px; min-width: 0; padding: 7px 4px 7px 10px; font-size: 12.5px; background: none; border: 0; color: inherit; cursor: default; }
-.rd-btab-x { display: grid; place-items: center; width: 22px; height: 22px; margin-right: 4px; border: 0; border-radius: 6px; background: none; color: var(--ink3); }
+.rd-btab-b { display: flex; align-items: center; gap: var(--gap-icon); min-width: 0; padding: var(--s15) var(--s1) var(--s15) var(--s2); font-size: 12.5px; background: none; border: 0; color: inherit; cursor: default; }
+.rd-btab-x { display: grid; place-items: center; width: 22px; height: 22px; border: 0; border-radius: 6px; background: none; color: var(--ink3); }
 .rd-btab-x:hover { background: var(--hair); }
-.rd-bbar { gap: 6px; padding: 8px 12px; background: var(--stage); flex: none; }
+.rd-bbar { gap: var(--gap); padding: var(--pad-row-y) var(--pad-row-x); background: var(--stage); flex: none; }
 .rd-bbar .rd-url { flex: 1; }
 .rd-bstage { flex: 1; min-height: 0; position: relative; background: var(--stage); }
 /* the tab's snapshot while an app overlay lies over the page area (nativeView.ts) */
@@ -625,6 +625,9 @@ body.shell-mac .rd .rd-ses-h :is(button, a, input) {
 }
 .rd .rd-sc-row .rd-col .rd-sc-t {
   flex: initial;
+}
+.rd .rd-sc-row.rd-sc-agent {
+  padding-left: calc(var(--s2) + (var(--depth, 1) - 1) * var(--s3));
 }
 .rd .rd-sc-e {
   font-size: var(--t-meta);
@@ -1114,7 +1117,7 @@ body.rd-dragging * {
    8px margin left ~32px of nothing on the right against 12px on the left. The grip reaches 7px into the pane's
    empty margin (the pane head's first control sits 10px in), the line is its first pixel. */
 .rd .rd-ses-row:has(> .rd-pane:not([hidden])) > .rd-pane-grip {
-  margin-right: -7px;
+  margin-right: calc(-1 * var(--s2));
 }
 .rd .rd-ses-row:has(> .rd-pane:not([hidden])) > .rd-pane-grip::after {
   left: 0;
@@ -1180,7 +1183,7 @@ body.rd-dragging .rd .rd-ses-row:has(> .rd-pane:not([hidden])) > .rd-pane-grip::
 }
 /* the terminal: a dark inset in the quiet area, like the browser's page (8px from the edges, radius 10) */
 .rd .rd-pane-term {
-  margin: 0 8px 8px;
+  margin: 0 var(--s2) var(--s2);
   border-radius: 10px;
   overflow: hidden;
   background: var(--term);
@@ -1198,17 +1201,14 @@ body.rd-dragging .rd .rd-ses-row:has(> .rd-pane:not([hidden])) > .rd-pane-grip::
   border-radius: 0;
 }
 /* the way back, at the pane's left edge: the same quiet icon as "Liste zeigen" in the session head */
-.rd .rd-pane-back {
-  margin-right: 2px;
-}
 
 /* The same 52px head as the session's header beside it, so both share one centre line. */
 .rd .rd-pane-h {
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: var(--gap-dense);
   height: 52px;
-  padding: 0 8px 0 10px;
+  padding: 0 var(--s2) 0 var(--s3);
   flex: none;
   min-width: 0;
 }
@@ -1220,7 +1220,7 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
 }
 .rd .rd-pane-h .rd-url {
   flex: 1;
-  margin: 0 4px;
+  margin: 0;
 }
 .rd .rd-pane-term {
   flex: 1;
@@ -1235,7 +1235,7 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
   display: none;
 }
 .rd .rd-pane-th {
-  gap: 6px;
+  gap: var(--gap-icon);
 }
 .rd .rd-pane-term .rd-ib {
   color: #9a9a9a;
@@ -1250,7 +1250,7 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
   font-weight: 500;
   color: #ececec;
   flex: none;
-  margin-left: 4px;
+  padding-left: var(--s1);
 }
 .rd .rd-pane-path {
   font-size: 11.5px;
@@ -1263,7 +1263,7 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
   position: relative;
 }
 .rd .rd-pane-web {
-  margin: 0 8px 8px;
+  margin: 0 var(--s2) var(--s2);
   border-radius: 10px;
   background: var(--stage);
   overflow: hidden;
@@ -1305,7 +1305,7 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
   pointer-events: none;
 }
 .rd .rd-pane-wait {
-  padding: 16px;
+  padding: var(--s4);
   font-size: 12.5px;
 }
 .rd .rd-xterm {
@@ -1332,19 +1332,17 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
   flex-direction: column;
 }
 .rd .rd-doc-h {
-  gap: 4px;
+  gap: var(--gap-dense);
   border-bottom: 1px solid var(--hair);
 }
 .rd .rd-doc-name {
   flex: 1;
   min-width: 0;
-  margin: 0 6px 0 4px;
+  margin: 0;
   font-size: 13px;
   font-weight: 500;
   color: var(--ink);
-}
-.rd .rd-doc-h .rd-seg {
-  margin-right: 4px;
+  padding: 0 var(--s15) 0 var(--s1);
 }
 .rd .rd-doc-b {
   overflow: auto;
@@ -1356,7 +1354,7 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
 .rd .rd-doc-read {
   max-width: 72ch;
   margin: 0 auto;
-  padding: 24px 28px 48px;
+  padding: var(--s6) var(--s6) var(--page-m);
   font-size: 14.5px;
   line-height: 1.65;
   color: var(--ink);
@@ -1377,20 +1375,20 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
   margin-top: 0;
 }
 .rd .rd-doc-read :is(p, ul, ol, blockquote) {
-  margin: 0 0 12px;
+  margin: 0 0 var(--s3);
 }
 .rd .rd-doc-meta {
-  margin: 0 0 20px;
-  padding-bottom: 14px;
+  margin: 0 0 var(--s4);
+  padding-bottom: var(--s3);
   border-bottom: 1px solid var(--hair);
   display: grid;
-  gap: 3px;
+  gap: var(--s1);
   font-size: var(--t-meta);
   line-height: 1.5;
 }
 .rd .rd-doc-meta > div {
   display: flex;
-  gap: 12px;
+  gap: var(--gap-bar);
 }
 .rd .rd-doc-meta dt {
   flex: 0 0 9ch;
@@ -1403,7 +1401,7 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
 }
 .rd .rd-doc-pre {
   margin: 0;
-  padding: 20px 24px 48px;
+  padding: var(--s4) var(--s6) var(--page-m);
   font: 12.5px/1.6 var(--f-mono);
   color: var(--ink);
   white-space: pre-wrap;
@@ -1411,7 +1409,7 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
   tab-size: 2;
 }
 .rd .rd-doc-csv {
-  padding: 16px 20px 48px;
+  padding: var(--s4) var(--s6) var(--page-m);
 }
 .rd .rd-doc-csv table {
   border-collapse: collapse;
@@ -1422,7 +1420,7 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
 .rd .rd-doc-csv :is(th, td) {
   text-align: left;
   vertical-align: top;
-  padding: 5px 12px 5px 0;
+  padding: var(--s15) var(--s3) var(--s15) 0;
   border-bottom: 1px solid var(--hair);
   white-space: nowrap;
   max-width: 40ch;
@@ -1437,9 +1435,10 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
   color: var(--ink2);
 }
 .rd .rd-doc-note {
-  margin: 12px 0 0;
+  margin: 0;
   font-size: var(--t-meta);
   color: var(--ink2);
+  padding-top: var(--s3);
 }
 /* The frame fills the pane body exactly and grows with it (the body is position: relative). */
 .rd .rd-doc-frame {
@@ -1457,7 +1456,7 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
   background: #fff;
 }
 .rd .rd-doc-media {
-  padding: 20px;
+  padding: var(--s4);
   display: flex;
   justify-content: center;
 }
@@ -1468,13 +1467,13 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
   box-shadow: 0 0 0 1px var(--imgo);
 }
 .rd .rd-doc-wait {
-  padding: 20px 24px;
+  padding: var(--s4) var(--s6);
   font-size: 12.5px;
   color: var(--ink2);
 }
 .rd .rd-doc-empty {
   height: 100%;
-  padding: 24px;
+  padding: var(--s6);
   color: var(--ink2);
 }
 .rd .rd-doc-empty p {
@@ -1684,15 +1683,15 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
 
 /* a project's page (Bereich.tsx): its empty line, the field for a new project, a session's project */
 .rd .rd-pg-e {
-  padding: 6px 0;
+  padding: var(--s15) 0;
   font-size: 12.5px;
   color: var(--ink2); /* >= 4.5:1 on the stage, light and dark */
 }
 .rd .rd-pg-add {
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 4px 0;
+  gap: var(--gap);
+  padding: var(--s1) 0;
 }
 .rd .rd-pg-add .rd-fld {
   flex: 1;
@@ -1742,10 +1741,10 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
 .rd .rd-mt {
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: var(--s4);
   max-width: 600px;
   margin: 0 auto;
-  padding: 0 4px;
+  padding: 0 var(--s1);
 }
 .rd .rd-mt-title {
   font: 600 var(--t-title) / 1.3 var(--f-head);
@@ -1753,8 +1752,12 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
   color: var(--ink);
   text-wrap: balance;
 }
+.rd .rd-mt-head {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap);
+}
 .rd .rd-mt-meta {
-  margin-top: -8px;
   font-size: var(--t-body);
   line-height: 20px;
   color: var(--ink2);
@@ -1762,12 +1765,11 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
 .rd .rd-mt-tags {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
-  margin-top: -6px;
+  gap: var(--gap-icon);
 }
 .rd .rd-mt-tag {
   height: 22px;
-  padding: 0 8px;
+  padding: 0 var(--pad-ctl-sm);
   border-radius: var(--r-tile);
   background: var(--soft);
   color: var(--ink2);
@@ -1781,17 +1783,17 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
 .rd .rd-mt-sum {
   display: flex;
   flex-direction: column;
-  gap: 24px;
+  gap: var(--s6);
 }
 .rd .rd-mt-sum > section {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: var(--s2);
 }
 .rd .rd-mt-attr {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--gap-icon);
   font-size: var(--t-meta);
   color: var(--ink3);
 }
@@ -1799,7 +1801,7 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
 .rd .rd-mt-trh {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--gap);
   height: 26px;
 }
 .rd .rd-mt-sh h3,
@@ -1828,12 +1830,12 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
   list-style: none;
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  padding: 0 0 0 4px;
+  gap: var(--s2);
+  padding: 0 0 0 var(--s1);
 }
 .rd .rd-mt-points li {
   position: relative;
-  padding-left: 16px;
+  padding-left: var(--s4);
   font-size: var(--t-ui);
   line-height: 1.55;
   color: var(--ink90);
@@ -1853,14 +1855,14 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
   list-style: none;
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: var(--s05);
   padding: 0;
 }
 .rd .rd-mt-list li {
   display: flex;
   align-items: flex-start;
-  gap: 10px;
-  padding: 7px 10px;
+  gap: var(--gap);
+  padding: var(--pad-row-y) var(--pad-row-x);
   border-radius: var(--r-ctl);
   font-size: var(--t-body);
   line-height: 1.5;
@@ -1869,8 +1871,8 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
 }
 .rd .rd-mt-list li > svg {
   flex: none;
-  margin-top: 3px;
   color: var(--ink3);
+  height: 1lh;
 }
 .rd .rd-mt-list li > span:not(.rd-mt-ts) {
   flex: 1;
@@ -1881,15 +1883,15 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
 .rd .rd-mt-prs {
   display: flex;
   flex-direction: column;
-  padding: 4px;
+  padding: var(--s1);
   border-radius: var(--r-card);
   background: var(--inset);
 }
 .rd .rd-mt-pr {
   position: relative;
   display: flex;
-  gap: 12px;
-  padding: 10px;
+  gap: var(--gap-bar);
+  padding: var(--s2);
   border-radius: var(--r-ctl);
   transition: background-color var(--d1);
 }
@@ -1899,8 +1901,8 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
 .rd .rd-mt-pr + .rd-mt-pr::before {
   content: "";
   position: absolute;
-  left: 10px;
-  right: 10px;
+  left: var(--s2);
+  right: var(--s2);
   top: 0;
   height: 1px;
   background: var(--hair);
@@ -1916,7 +1918,6 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
   place-items: center;
   width: 18px;
   height: 18px;
-  margin-top: 1px;
   border-radius: 50%;
   box-shadow: inset 0 0 0 1.5px var(--ink4);
   color: var(--primi);
@@ -1924,6 +1925,7 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
     background-color var(--d1),
     box-shadow var(--d1),
     scale var(--d1) var(--ease);
+  top: 1px;
 }
 .rd .rd-mt-check::after {
   content: "";
@@ -1946,7 +1948,7 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
   min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  gap: var(--gap-dense);
 }
 .rd .rd-mt-who {
   font-size: var(--t-meta);
@@ -1974,15 +1976,14 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
-  margin-top: 2px;
+  gap: var(--gap-icon);
 }
 .rd .rd-mt-due {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: var(--gap-dense);
   height: 20px;
-  padding: 0 7px;
+  padding: 0 var(--s15);
   border-radius: var(--r-tile);
   background: color-mix(in srgb, var(--old) 12%, transparent);
   color: var(--old);
@@ -2007,7 +2008,7 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
   display: inline-flex;
   align-items: center;
   height: 20px;
-  padding: 0 7px;
+  padding: 0 var(--s15);
   border-radius: var(--r-tile);
   background: var(--soft);
   color: var(--ink2);
@@ -2022,14 +2023,14 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
 .rd .rd-mt-moments {
   display: flex;
   flex-direction: column;
-  gap: 1px;
+  gap: var(--s05);
 }
 .rd .rd-mt-moments button {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: var(--gap-bar);
   min-height: 32px;
-  padding: 4px 10px;
+  padding: var(--s1) var(--pad-row-x);
   border-radius: var(--r-ctl);
   font-size: var(--t-body);
   color: var(--ink90);
@@ -2049,8 +2050,8 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
 .rd .rd-mt-tr {
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  padding-top: 14px;
+  gap: var(--s15);
+  padding-top: var(--s4);
   border-top: 1px solid var(--hair);
 }
 .rd .rd-mt-trh {
@@ -2065,17 +2066,16 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
 .rd .rd-mt-trb {
   display: flex;
   flex-direction: column;
-  padding-top: 6px;
+  padding-top: var(--s15);
 }
 .rd .rd-mt-find {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--gap);
   width: 260px;
   max-width: 100%;
   height: var(--h);
-  padding: 0 10px;
-  margin-bottom: 4px;
+  padding: 0 var(--pad-ctl);
   border-radius: var(--r-ctl);
   background: var(--field);
   color: var(--ink3);
@@ -2096,9 +2096,9 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
 .rd .rd-mt-line {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  column-gap: 12px;
-  margin: 0 -10px;
-  padding: 12px 10px 0;
+  column-gap: var(--s3);
+  margin: 0 calc(-1 * var(--s3));
+  padding: var(--s3) var(--s3) 0;
   border-radius: var(--r-ctl);
   transition: background-color 0.5s;
 }
@@ -2106,7 +2106,7 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
   grid-template-columns: 52px minmax(0, 1fr);
 }
 .rd .rd-mt-line.run {
-  padding-top: 2px;
+  padding-top: var(--s05);
 }
 .rd .rd-mt-line.hl {
   background: var(--sel);
@@ -2129,10 +2129,10 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
 }
 /* A conversation with Jeff: his answers keep their paragraphs, lists and bold (Markdown), compact. */
 .rd .rd-mt-md :is(p, ul, ol) + :is(p, ul, ol) {
-  margin-top: 6px;
+  margin-top: var(--s15);
 }
 .rd .rd-mt-md :is(ul, ol) {
-  padding-left: 18px;
+  padding-left: var(--s4);
   font-size: var(--t-body);
   line-height: 20px;
   color: var(--ink90);
@@ -2178,7 +2178,7 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
 /* A menu row turned into a field (ContextMenu `ask`, the project menu's "Neues Projekt"). */
 .rd .rd-ask {
   display: flex;
-  padding: 2px 0;
+  padding: var(--s05) 0;
 }
 .rd .rd-ask .rd-fld {
   flex: 1;
@@ -2318,7 +2318,7 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
   position: relative;
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: var(--col-gap);
   width: 100%;
   min-height: 44px;
   padding: 0 14px;
@@ -2675,7 +2675,7 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
    rows without one start their text on the label's edge all the same. One row height, one gap between sections. */
 .rd .rd-side {
   --sc-pad: var(--s2);
-  --sc-ico: 16px;
+  --sc-ico: var(--s4);
   --sc-gap: var(--gap);
   --sc-text: calc(var(--sc-pad) + var(--sc-ico) + var(--sc-gap));
   --sc-row: 30px;
@@ -3680,7 +3680,7 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
 }
 .rd .plan-w {
   cursor: grab;
-  gap: 2px;
+  gap: var(--s05);
   padding: 0;
 }
 .rd .plan-w:hover {
@@ -3689,11 +3689,11 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
 .rd .plan-w-b {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--gap);
   flex: 1;
   min-width: 0;
   min-height: 30px;
-  padding: 4px 6px;
+  padding: var(--s1) var(--s2);
   border-radius: var(--r-ctl);
   text-align: left;
   cursor: inherit;
@@ -3713,7 +3713,7 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
   background: transparent;
   border: 1px solid var(--hair);
   border-radius: 6px;
-  padding: 1px 2px;
+  padding: 0 var(--s05);
 }
 .rd .plan-need {
   width: 8px;
@@ -3724,16 +3724,16 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
 }
 .rd .plan-area {
   gap: 0;
-  margin-top: 4px;
+  padding-top: var(--s1);
 }
 .rd .plan-al {
   display: flex;
   align-items: center;
-  gap: 6px;
-  padding: 4px 6px 2px;
+  gap: var(--gap-icon);
+  padding: var(--s1) var(--s2) var(--s05);
 }
 .rd .plan-add {
-  padding: 4px 2px 0;
+  padding: var(--s1) var(--s05) 0;
 }
 .rd .plan-off {
   position: absolute;
@@ -3830,12 +3830,12 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
   left: 50%;
   bottom: 2px;
   width: 20px;
-  margin-left: -10px;
   height: 2px;
   border-radius: 2px;
   background: currentColor;
   opacity: 0;
   transition: opacity var(--d1);
+  translate: -50%;
 }
 .rd .plan-blk:hover .plan-edge::after,
 .rd .plan-blk.on .plan-edge::after {
@@ -3861,18 +3861,18 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
 .rd .plan-bars {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  padding: 4px 6px 8px;
+  gap: var(--s2);
+  padding: var(--s1) var(--s2) var(--s2);
 }
 .rd .plan-bar {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: var(--s1);
 }
 .rd .plan-bar-l {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--gap);
   font-size: var(--t-body);
 }
 .rd .plan-track {
@@ -3887,13 +3887,12 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
   border-radius: 4px;
 }
 .rd .plan-sub {
-  margin-top: 6px;
+  padding-top: var(--s15);
 }
 .rd .plan-work {
-  margin-top: 8px;
   border-top: 1px solid var(--hair);
   border-radius: 0;
-  padding-top: 10px;
+  padding-top: var(--s2);
 }
 
 /* A server a session left running (ServerBadge.tsx): quiet, never a spinner. Green dot, mono port, own stop.
@@ -4071,15 +4070,15 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
    One quiet area right of the chat: a switch on top (Unter-Sessions · Browser · Terminal), one section at a time, no
    motion. Its 52px head shares the session header's centre line. */
 .rd .nb-head {
-  gap: 6px;
-  padding: 0 8px 0 10px;
+  gap: var(--gap-icon);
+  padding: 0 var(--s2) 0 var(--s3);
 }
 /* the switch: plain words in a quiet capsule; radius 10 around 7 (3px padding) */
 .rd .nb-switch {
   display: inline-flex;
   flex: none;
   min-width: 0;
-  gap: 2px;
+  gap: var(--s05);
   padding: 3px;
   border-radius: 10px;
   background: var(--soft);
@@ -4088,9 +4087,9 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
   position: relative;
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--gap-icon);
   height: 28px;
-  padding: 0 10px;
+  padding: 0 var(--pad-ctl-sm);
   border-radius: 7px;
   font: 500 12.5px/1 var(--f-ui);
   color: var(--ink2);
@@ -4131,7 +4130,7 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
 .rd .nb-n {
   min-width: 16px;
   height: 16px;
-  padding: 0 4px;
+  padding: 0 var(--s1);
   border-radius: var(--r-full);
   font: 600 10.5px/16px var(--f-ui);
   font-variant-numeric: tabular-nums;
@@ -4148,7 +4147,7 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
     display: none;
   }
   .rd .nb-sw {
-    padding: 0 8px;
+    padding: 0 var(--s2);
   }
 }
 .rd .rd-pane {
@@ -4210,10 +4209,10 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
   position: relative;
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: var(--gap-icon);
   flex: none;
   height: var(--h-sm);
-  padding: 0 10px;
+  padding: 0 var(--pad-ctl-sm);
   border-radius: var(--r-full);
   font: 500 12px/1 var(--f-ui);
   color: var(--ink2);
@@ -4236,11 +4235,11 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
   min-height: 0;
   overflow: auto;
   overscroll-behavior: contain;
-  padding: 4px 10px 16px;
+  padding: var(--s1) var(--s3) var(--s4);
 }
 .rd .nb-e {
   margin: 0;
-  padding: 10px 8px;
+  padding: var(--s2);
   font-size: 13px;
   color: var(--ink3);
   text-wrap: pretty;
@@ -4252,9 +4251,9 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
 .rd .nb-kid {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--gap);
   min-height: 40px;
-  padding: 0 8px;
+  padding: 0 var(--s2);
   border-radius: 8px;
   text-align: left;
   color: var(--ink2);
@@ -4283,11 +4282,18 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
   color: var(--ink3);
 }
 /* concentric: 20 = 8 (the controls) + 12 */
+.rd .nb-unter {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s3);
+}
 .rd .nb-peek {
-  margin-top: 10px;
-  padding: 12px;
+  padding: var(--s3);
   border-radius: 20px;
   box-shadow: inset 0 0 0 1px var(--line);
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap);
 }
 .rd .nb-meta {
   margin: 0;
@@ -4298,7 +4304,7 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
   color: var(--ink2);
 }
 .rd .nb-text {
-  margin: 6px 0 0;
+  margin: 0;
   font-size: 13.5px;
   line-height: 1.55;
   color: var(--ink90);
@@ -4317,14 +4323,13 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
 .rd .nb-acts {
   display: flex;
   align-items: center;
-  gap: 8px;
-  margin-top: 12px;
+  gap: var(--gap);
 }
 .rd .nb-btn {
   position: relative;
   flex: none;
   height: 32px;
-  padding: 0 12px;
+  padding: 0 var(--s3);
   border-radius: 8px;
   font: 500 12.5px/32px var(--f-ui);
   color: var(--ink);
@@ -4348,7 +4353,7 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
 .rd .nb-ask input {
   width: 100%;
   height: 32px;
-  padding: 0 36px 0 10px;
+  padding: 0 var(--s8) 0 var(--s3);
   border-radius: 8px;
   border: 0;
   font: 400 13px var(--f-ui);
@@ -4386,7 +4391,7 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
   inset: -8px;
 }
 .rd .nb-note {
-  margin: 8px 0 0;
+  margin: 0;
   font-size: 12px;
   color: var(--ink3);
 }
@@ -4396,7 +4401,7 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
 /* the menu's hotkey, quiet at the end of its row */
 .rd .rd-mi-kbd {
   margin-left: auto;
-  padding-left: 16px;
+  padding-left: var(--s4);
   font: 400 11.5px/1 var(--f-ui);
   color: var(--ink3);
   letter-spacing: 0.02em;
@@ -4604,7 +4609,7 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
 }
 .rd.rd-root .rd-side-sheet > .rd-side {
   display: flex;
-  padding-top: 22px;
+  padding-top: var(--s6);
   /* solid over the content (the column's --float lets what is under it show through) */
   background: var(--raise);
   box-shadow: var(--float-shadow), 0 16px 48px rgb(0 0 0 / 0.18);
@@ -4643,7 +4648,7 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
 }
 /* the project's head sits where it sits on the project's own page (.rd-pad: 44px in) */
 .rd .rd-coord .rd-ses-h {
-  padding-left: 40px;
+  padding-left: var(--page-m);
 }
 /* The chat scroller reaches 4px into its column's inset so rings stay whole (.rd-scr); the coordinator's column has no
    inset, so it would push the page 4px wide. The chat is centred well inside the column here, so it stays at its edge. */
@@ -4660,10 +4665,11 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
 .rd .rd-coord-hello {
   max-width: 560px;
   width: 100%;
-  margin: 0 auto 28px;
+  margin: 0 auto;
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: var(--s15);
+  padding-bottom: var(--gap-sec);
 }
 .rd .rd-coord-t {
   margin: 0;
@@ -4681,10 +4687,11 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
 .rd .rd-coord-first {
   max-width: 560px;
   width: 100%;
-  margin: 0 auto 24px;
+  margin: 0 auto;
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: var(--gap-card);
+  padding-bottom: var(--gap-sec);
 }
 .rd .rd-coord-wait {
   margin: 0;
@@ -4719,13 +4726,13 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
 }
 .rd .rd-cs-tabs {
   display: flex;
-  gap: 4px;
-  padding: 0 8px 10px;
+  gap: var(--gap-dense);
+  padding: 0 var(--s2) var(--s3);
   flex: none;
 }
 .rd .rd-cs-tab {
   height: 30px;
-  padding: 0 12px;
+  padding: 0 var(--s3);
   border-radius: 9px;
   font: 500 13px/1 var(--f-ui);
   color: var(--ink3);
@@ -4750,17 +4757,17 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
 .rd .rd-cs-list {
   display: flex;
   flex-direction: column;
-  gap: 18px;
-  padding: 6px 0 12px;
+  gap: var(--gap-card);
+  padding: var(--s1) 0 var(--s3);
 }
 .rd .rd-cs-sec {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: var(--s05);
 }
 .rd .rd-cs-h {
-  margin: 0 0 4px;
-  padding: 0 8px;
+  margin: 0;
+  padding: 0 var(--s2) var(--s05);
   font: 500 12px/16px var(--f-ui);
   color: var(--ink3);
 }
@@ -4770,9 +4777,9 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
 .rd .rd-cs-row {
   display: flex;
   align-items: flex-start;
-  gap: 10px;
+  gap: var(--gap);
   min-height: 40px;
-  padding: 6px 8px;
+  padding: var(--s15) var(--s2);
   border-radius: 10px;
   text-align: left;
   color: var(--ink2);
@@ -4804,12 +4811,12 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
   min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 1px;
+  gap: var(--s05);
 }
 .rd .rd-cs-t {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--gap-icon);
   min-width: 0;
   font: 500 13.5px/20px var(--f-ui);
   color: var(--ink);
@@ -4835,25 +4842,25 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
 }
 .rd .rd-cs-x {
   flex: none;
-  margin: -4px -4px 0 0;
+  margin: calc(-1 * var(--s1)) calc(-1 * var(--s1)) 0 0;
 }
 .rd .rd-cs-foot,
 .rd .rd-cs-empty {
-  margin: 2px 0 0;
-  padding: 0 8px 0 34px;
+  margin: 0;
+  padding: 0 var(--s2) 0 var(--s8);
   font-size: 12px;
   color: var(--ink3);
 }
 .rd .rd-cs-empty {
-  padding: 4px 8px;
+  padding: var(--s1) var(--s2);
   font-size: 13px;
   line-height: 1.5;
   text-wrap: pretty;
 }
 .rd .rd-cs-more {
   align-self: flex-start;
-  margin: 2px 0 0 26px;
-  padding: 4px 8px;
+  margin: 0;
+  padding: var(--s1) var(--s2) var(--s1) var(--s8);
   border-radius: 8px;
   font-size: 12.5px;
   color: var(--ink3);
@@ -4883,16 +4890,20 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
   max-width: 800px;
   display: flex;
   flex-direction: column;
-  padding: 20px 0 24px;
+  padding: var(--s6) 0;
 }
 .rd .rd-pset-row {
   display: flex;
   align-items: flex-start;
-  gap: 24px;
-  padding: 20px 0;
+  gap: var(--s6);
+  padding: var(--s4) 0;
   box-shadow: inset 0 -1px 0 var(--line);
 }
 .rd .rd-pset-row:last-child {
+  box-shadow: none;
+}
+/* the question belongs to the row above it: no line between them */
+.rd .rd-pset-row:has(+ .rd-pset-ask) {
   box-shadow: none;
 }
 .rd .rd-pset-l {
@@ -4900,7 +4911,7 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
   min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: var(--s1);
 }
 .rd .rd-pset-t {
   font: 600 14px/20px var(--f-ui);
@@ -4925,7 +4936,6 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
   flex: none;
   position: relative;
   display: flex;
-  margin-top: 1px;
   padding: 0;
   border-radius: 999px;
 }
@@ -4934,11 +4944,12 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
 }
 /* A save that failed: the switch is back, the reason stays here until the next try. */
 .rd .rd-pset-err {
-  margin: 12px 0 0;
+  margin: 0;
   font-size: 13px;
   line-height: 1.5;
   color: var(--st-err);
   text-wrap: pretty;
+  padding-top: var(--s3);
 }
 .rd .rd-pset-sw::before {
   content: "";
@@ -4950,13 +4961,14 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
   outline-offset: 2px;
 }
 .rd .rd-pset-pick {
+  /* taller than the title's line: reaches past it, so both share one centre line */
+  margin-block: calc(-1 * var(--s1));
   flex: none;
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--gap-icon);
   height: 28px;
-  margin-top: -4px;
-  padding: 0 10px;
+  padding: 0 var(--pad-ctl-sm);
   border-radius: 8px;
   font-size: 13.5px;
   color: var(--ink2);
@@ -4976,13 +4988,13 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
   outline-offset: -2px;
 }
 .rd .rd-pset-ask {
-  margin: -4px 0 8px;
-  padding: 14px 16px;
+  margin: 0;
+  padding: var(--pad-card);
   border-radius: 12px;
   background: var(--soft);
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: var(--s3);
 }
 .rd .rd-pset-at {
   margin: 0;
@@ -4992,7 +5004,7 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
 }
 .rd .rd-pset-wl {
   margin: 0;
-  padding: 0 0 0 18px;
+  padding: 0 0 0 var(--s4);
   font-size: 13px;
   line-height: 1.6;
   color: var(--ink2);
@@ -5000,7 +5012,7 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
 .rd .rd-pset-acts {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: var(--gap);
 }
 
 /* The offer of a coordinator on a project's own page: one quiet line (Bereich.tsx) */

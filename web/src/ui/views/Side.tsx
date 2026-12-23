@@ -831,7 +831,7 @@ export function SessionSide({ agent, mode, state, team, servers, files, earlier,
               key={t.id}
               type="button"
               className={cx("rd-sc-row", "rd-sc-agent", !!peek && peek === (t.child ?? t.proc) && "on")}
-              style={{ paddingLeft: 8 + (t.depth - 1) * 12 }}
+              style={{ "--depth": t.depth } as React.CSSProperties}
               onClick={() => (t.child || t.proc ? onPeek(t) : info("Diesen Subagenten hat Hermes nicht gespeichert."))}
               aria-current={(!!peek && peek === (t.child ?? t.proc)) || undefined}
               data-tip={t.goal.length > 40 ? t.goal : undefined}
@@ -1035,7 +1035,7 @@ function SideActions({ items: given }: { items: CtxItem[] }) {
         <div className="rd-col">
           {items.map((it, i) => {
             if ("sep" in it) return i === 0 || "sep" in (items[i - 1] ?? {}) ? null : <div key={i} className="rd-sep" />;
-            if ("heading" in it) return <p key={i} className="rd-sc-e" style={{ margin: "6px 0 2px" }}>{it.heading}</p>;
+            if ("heading" in it) return <p key={i} className="rd-sc-e" style={{ padding: "var(--s15) var(--s2) var(--s05)" }}>{it.heading}</p>;
             if ("ask" in it)
               return typing === i ? (
                 <AskField key={i} placeholder={it.ask} submit={(t) => it.submit(t).then((r) => r !== null && setTyping(null))} onCancel={() => setTyping(null)} />

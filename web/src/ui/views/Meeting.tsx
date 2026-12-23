@@ -113,12 +113,14 @@ export function MeetingView({ id, area, areas, sessions, agent, onClose, onSessi
                 {!data && error && <p className="rd-ses-err">Meeting nicht lesbar: {error}</p>}
                 {data && m && (
                   <>
-                    <h2 className="rd-mt-title">{titleOf(m)}</h2>
-                    <Meta m={m} />
-                    <div className="rd-mt-tags">
-                      <span className="rd-mt-tag">{m.upcoming ? "Kommt" : kindLabel(m.category)}</span>
-                      {project && <span className="rd-mt-tag">{project.name}</span>}
-                    </div>
+                    <header className="rd-mt-head">
+                      <h2 className="rd-mt-title">{titleOf(m)}</h2>
+                      <Meta m={m} />
+                      <div className="rd-mt-tags">
+                        <span className="rd-mt-tag">{m.upcoming ? "Kommt" : kindLabel(m.category)}</span>
+                        {project && <span className="rd-mt-tag">{project.name}</span>}
+                      </div>
+                    </header>
                     {err && <p className="rd-ses-err">Zusammenfassung fehlgeschlagen: {err}</p>}
                     {m.upcoming ? <Prep d={data} sessions={sessions} projectName={project?.name} onMeeting={onMeeting} me={me} onSession={onSession} onTick={tick} /> : <Summary d={data} agent={agent} me={me} talk={talk} onTs={toTs} onTick={(i, v) => tick(m.id, i, v)} onStart={fromPromise} />}
                     {!m.empty && !m.upcoming && <Transcript lines={data.transcript} open={trOpen} setOpen={setTrOpen} jump={jump} me={me} unit={talk ? ["Nachricht", "Nachrichten"] : undefined} md={talk} />}

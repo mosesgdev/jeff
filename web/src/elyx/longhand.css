@@ -579,7 +579,7 @@ body.shell-mac .rd .rd-pane-h label {
 .rd .rd-doc-read ul,
 .rd .rd-doc-read ol,
 .rd .rd-doc-read blockquote {
-  margin: 0 0 12px;
+  margin: 0 0 var(--s3);
 }
 .rd .rd-doc-pre {
   font-size: 12.5px;
@@ -590,7 +590,7 @@ body.shell-mac .rd .rd-pane-h label {
 .rd .rd-doc-csv td {
   text-align: left;
   vertical-align: top;
-  padding: 5px 12px 5px 0;
+  padding: var(--s15) var(--s3) var(--s15) 0;
   border-bottom: 1px solid var(--hair);
   white-space: nowrap;
   max-width: 40ch;
@@ -650,11 +650,11 @@ body.shell-mac .rd .rd-pane-h label {
 .rd .rd-mt-md ol + p,
 .rd .rd-mt-md ol + ul,
 .rd .rd-mt-md ol + ol {
-  margin-top: 6px;
+  margin-top: var(--s15);
 }
 .rd .rd-mt-md ul,
 .rd .rd-mt-md ol {
-  padding-left: 18px;
+  padding-left: var(--s4);
   font-size: var(--t-body);
   line-height: 20px;
   color: var(--ink90);
