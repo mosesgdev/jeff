@@ -2,7 +2,7 @@
 // for web/test/kopf.browser.test.ts. What is in the head comes from the URL:
 //   ?color=0 (no Bereich colour, e.g. from the Eingang)  &run=1 (läuft)  &auto=0 (no automatic project)
 //   &title=kurz  &srv=2 &wait=1 (servers and watchers left running)  &dark=1
-//   &v=koordinator | meeting (the other two heads that share the row)
+//   &v=koordinator | meeting (the other two heads that share the row)  &v=leiste (the shared bar alone, three extra parts)
 // "Link im Browser" shows after a click on the answer's link and stays (its 6 s are not counted here).
 import { createRoot } from "react-dom/client";
 import "../../src/elyx/Root.tsx"; // stylesheets, the German clock, a stub gateway
@@ -13,7 +13,8 @@ import { SessionView } from "../../src/ui/views/Session.tsx";
 import { MeetingView } from "../../src/ui/views/Meeting.tsx";
 import { CoordinatorView } from "../../src/ui/views/Coordinator.tsx";
 import { Bereich } from "../../src/ui/views/Bereich.tsx";
-import { Tooltips } from "../../src/ui/ui.tsx";
+import { Icon, Swatch, Tooltips } from "../../src/ui/ui.tsx";
+import { Bar } from "../../src/ui/Bar.tsx";
 import { areaLooks } from "../../src/ui/areas.ts";
 import type { JeffConfig } from "../../src/lib/api.ts";
 import type { Session } from "../../src/lib/sessions.ts";
@@ -82,8 +83,22 @@ const later = window.setTimeout.bind(window);
 (window as unknown as { setTimeout: unknown }).setTimeout = (f: () => void, ms?: number, ...a: unknown[]) => (ms === 6000 ? 0 : later(f, ms, ...a));
 
 const a = areas[0];
+const said: string[] = ((window as unknown as { said: string[] }).said = []);
+const act = (icon: "spark" | "check" | "side", label: string) => ({ icon, label, run: () => void said.push(label) });
 const view =
-  V === "koordinator" ? (
+  V === "leiste" ? (
+    <div id="box">
+      <Bar acts={[act("spark", "Zusammenfassen"), act("check", "Erledigt"), act("side", "Sessions und Kontext")]}>
+        <button type="button" className="rd-back" aria-label="Zurück">
+          <Icon name="left" size={14} />
+          <Swatch color="#56677f" size={10} />
+          <span className="rd-tr">Muster App</span>
+        </button>
+        <span className="rd-bar-text">Runde über alle offenen Punkte der letzten Wochen</span>
+        <span className="rd-bar-sub">3 offen</span>
+      </Bar>
+    </div>
+  ) : V === "koordinator" ? (
     <CoordinatorView area={a} areas={areas} project={projects[0]} sessions={sessions} agent="Jeff" onBack={nop} onSettings={nop} onDirect={nop} onSession={nop} onOpenSide={nop} />
   ) : (
     <ThreadSplit

@@ -4,19 +4,20 @@
    components.css (.rd-cw, .rd-pill, .rd-send). */
 
 /* ---------- Inline pill (Composer variant="inline") ---------- */
-/* avatar 26 + gap 9 = the card's text column (message and draft text start 35px in), so the pill's left edge
+/* avatar 26 + gap 8 = the card's text column (message and draft text start 34px in), so the pill's left edge
    sits on the same line as the draft above it */
 .rd .rd-cinl {
   display: flex;
   align-items: flex-end;
-  gap: 9px;
+  gap: var(--gap);
   width: 100%;
   min-width: 0;
 }
 /* the avatar sits on the pill's middle while it is one line, and stays at the bottom as it grows */
 .rd .rd-cinl > .rd-av {
   flex: none;
-  margin-bottom: 7px;
+  position: relative;
+  bottom: calc((var(--h-comp) - 26px) / 2);
 }
 .rd .rd-cw.inline {
   flex: 1;
@@ -40,7 +41,7 @@
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 22%, transparent);
 }
 .rd .rd-pill.inline :is(input, textarea) {
-  padding-left: 11px;
+  padding-left: var(--pad-ctl);
 }
 .rd .rd-pill.inline :is(input, textarea)::placeholder {
   color: var(--ink3);
@@ -55,12 +56,12 @@
 .rd .rd-pill > .rd-ctok {
   flex: none;
   align-self: flex-start;
-  line-height: 20px;
-  padding: 5px 0 5px 11px;
+  line-height: 22px;
+  padding: var(--s1) 0 var(--s1) var(--pad-ctl);
   font-size: var(--t-body);
 }
 .rd .rd-pill > .rd-ctok + :is(input, textarea) {
-  padding-left: 5px;
+  padding-left: var(--s1);
 }
 
 /* ---------- Steuern in a card ---------- */
@@ -79,8 +80,8 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 7px;
-  margin: -2px 0 12px;
+  gap: var(--gap-icon);
+  padding-bottom: var(--s3);
   font-size: var(--t-meta);
   color: var(--ink2);
   min-width: 0;
@@ -106,14 +107,14 @@
 .rd .rd-sth {
   display: flex;
   flex-direction: column;
-  gap: 12px;
-  margin-top: 16px;
-  padding-top: 14px;
-  box-shadow: inset 0 1px 0 var(--hair);
+  gap: var(--gap-bar);
+  /* the hairline one card gap under the draft, 16px above the first round */
+  padding-top: var(--s4);
+  background: linear-gradient(var(--hair), var(--hair)) 0 0 / 100% 1px no-repeat;
 }
 .rd .rd-scm {
   display: flex;
-  gap: 9px;
+  gap: var(--gap);
   align-items: flex-start;
   min-width: 0;
   animation: rd-steer-in var(--d2) var(--ease-out) both;
@@ -129,13 +130,13 @@
 .rd .rd-scm-b {
   display: flex;
   flex-direction: column;
-  gap: 1px;
+  gap: var(--s05);
   min-width: 0;
-  padding-top: 3px;
+  padding-top: var(--s05);
 }
 .rd .rd-scm-h {
   display: flex;
-  gap: 7px;
+  gap: var(--gap);
   align-items: baseline;
   font-size: var(--t-body);
 }
@@ -175,7 +176,7 @@
   position: relative;
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: var(--gap-dense);
 }
 .rd .rd-ftbw {
   position: relative;
@@ -185,8 +186,8 @@
 .rd .rd-ftb {
   display: flex;
   align-items: center;
-  gap: 2px;
-  margin-left: -4px;
+  gap: var(--s05);
+  margin-left: calc(-1 * var(--s1));
   --ftb-ink: var(--ink3);
 }
 .rd .rd-edw:is(:hover, :focus-within) .rd-ftb {
@@ -230,9 +231,9 @@
   z-index: 30;
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--s15);
   width: min(320px, 100%);
-  padding: 4px 10px 4px 4px;
+  padding: var(--s1) var(--s2) var(--s1) var(--s1);
   border-radius: var(--r-card);
   background: var(--raise);
   box-shadow: var(--pshadow);
@@ -242,7 +243,7 @@
   flex: 1;
   min-width: 0;
   height: var(--h-sm);
-  padding: 0 8px;
+  padding: 0 var(--pad-ctl-sm);
   border-radius: var(--r-ctl);
   font-size: var(--t-body);
   background: var(--field);
@@ -255,7 +256,7 @@
 .rd .rd-ed code {
   font-family: var(--f-mono);
   font-size: 0.92em;
-  padding: 1px 4px;
+  padding: 0 var(--s1);
   border-radius: 4px;
   background: var(--hover);
 }
@@ -270,8 +271,11 @@
 .rd .rd-fth {
   position: relative;
 }
-.rd .rd-fth .rd-fthl {
-  padding-bottom: 104px;
+/* room for the composer over the end of the thread */
+.rd .rd-fth .rd-fthl::after {
+  content: "";
+  flex: none;
+  height: 72px;
 }
 .rd .rd-fpin.rd-ffloat {
   position: absolute;
@@ -280,7 +284,7 @@
   bottom: 0;
   min-height: 0;
   justify-content: center;
-  padding: 24px 20px 14px;
+  padding: var(--s6) var(--s4) var(--s4);
   pointer-events: none;
   /* the thread fades out under the composer instead of being cut */
   background: linear-gradient(to bottom, transparent, var(--stage) 55%);

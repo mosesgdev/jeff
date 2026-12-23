@@ -104,7 +104,7 @@ test("about eight rows show, the rest scrolls; long descriptions end in an ellip
   await menu().waitFor();
   const list = page.locator(".rd-slash-l");
   const h = await list.evaluate((el) => el.clientHeight);
-  assert.ok(h <= 8 * 34 + 1 && h >= 7 * 34, `list height ${h}`);
+  assert.ok(h <= 8 * 36 + 1 && h >= 7 * 36, `list height ${h}`);
   assert.ok(await list.evaluate((el) => el.scrollHeight > el.clientHeight));
   const d = page.locator(".rd-slash-d").nth(6);
   assert.equal(await d.evaluate((el) => getComputedStyle(el).textOverflow), "ellipsis");

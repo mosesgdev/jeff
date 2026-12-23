@@ -33,7 +33,8 @@ import { SessionPane, termWhere, usePanes } from "./SessionPane.tsx";
 import { UnterSessions, busyOf, kidsOf } from "./Nebenbereich.tsx";
 import { SECTION_KEYS } from "../../lib/paneState.ts";
 import { BackgroundLine, ServerBadge, WaitBadge, busyWorkersOf, serverWhat, serversOf, stopServer, stopWaiter, waitersOf } from "./ServerBadge.tsx";
-import { useHeadFit } from "./headFit.ts";
+import { useBarFit } from "../Bar.tsx";
+import { HEAD_FIT } from "./headFit.ts";
 import { useSplit } from "../Split.tsx";
 import { useProjects } from "../../lib/projects.ts";
 import { parseReport } from "../../lib/reports.ts";
@@ -184,7 +185,7 @@ const UserLine = memo(function UserLine({ n, m, hermes, t3, title, mediaSrc, onO
   const pics = new Map(own.map((src, k) => [picNames[k], src] as const));
   const images = own.length ? m.images!.slice(0, -own.length) : m.images;
   return (
-    <ChatItem messageId={String(n)} className="rd-col" style={{ gap: 4, alignItems: "flex-end" }}>
+    <ChatItem messageId={String(n)} className="rd-col" style={{ gap: "var(--gap-dense)", alignItems: "flex-end" }}>
       {(images?.length || m.files?.length) ? (
         <div className="rd-uatt">
           {images?.map((src, k) => <ZoomImg key={k} src={src} className="rd-uimg" />)}
@@ -338,7 +339,7 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
   const narrow = !!panes.pane.show || headTight;
   // What still does not fit folds by measuring (headFit.ts); the last step is this one menu for the project, servers,
   // watchers and the waiting link. "···" stays its own button, locked while the session runs.
-  useHeadFit(headEl, !btw);
+  useBarFit(headEl, !btw && !coord, HEAD_FIT);
   const more = useContextMenu();
   // The chat stays where it is when the Nebenbereich opens (Alex, 21 Dec: "der Chat springt nicht"): its lane and the
   // composer keep the left edge they have with the area closed and give way on the right (down to 320px), instead of
@@ -555,7 +556,7 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
         const head = n === 0 || msgs[n - 1].role !== "assistant";
         const isLive = !!turnLive && n === lastJ;
         return (
-          <ChatItem key={n} messageId={String(n)} className="rd-col" style={{ gap: 8 }} data-quote={`${who} · ${title}`}>
+          <ChatItem key={n} messageId={String(n)} className="rd-col" style={{ gap: "var(--gap)" }} data-quote={`${who} · ${title}`}>
             {head && (
               <div className="rd-jwho">
                 {t3 ? <span className="rd-t3av"><Logo k="t3" /></span> : n === lastJ && !peek ? <JeffAvatar k={"ses" + id} size={22} mode={mode} /> : <JeffAvatar k="frz" size={22} frozen />}
@@ -601,7 +602,7 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
           {/* The title row spans the session column (way back on its left edge, tools on its right); only messages
               and composer keep the 560px reading column. */}
           {!btw && <div className={"rd-ses-h" + (scrolled ? " scrolled" : "")}>
-          <div ref={headEl} className={"rd-ses-hi" + (narrow ? " narrow" : "")}>
+          <div ref={headEl} className={"rd-bar rd-ses-hi" + (narrow ? " narrow" : "")}>
         {coord ? coord.head : <>
         {split?.folded && <IconButton icon="rail" className="rd-list-btn" label="Liste zeigen" onClick={split.unfold} />}
         {/* Beside a browser or terminal the column is narrow: arrow and swatch only, so the title keeps its room. */}
@@ -610,8 +611,8 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
           {back.color && <Swatch color={back.color} logo={back.logo} logoFull={back.logoFull} size={back.logo ? 16 : 10} />}
           {(!narrow || !back.color) && <span className="rd-tr">{back.name}</span>}
         </button>
-        <span className="rd-i4">/</span>
-        <span ref={titleEl} className="rd-tr rd-ses-t" data-tip={titleCut ? (s?.title ?? undefined) : undefined}>
+        <span className="rd-bar-fix rd-i4">/</span>
+        <span ref={titleEl} className="rd-bar-text rd-ses-t" data-tip={titleCut ? (s?.title ?? undefined) : undefined}>
           {s?.title ?? "Session"}
         </span>
         {/* Narrow (a pane beside it): the status is only its mark in a 20px slot, the word in the tooltip. Wide: both
@@ -627,10 +628,10 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
             <span className="rd-pauto-w">automatisch</span>
           </button>
         )}
-        <span className="rd-sp" />
+        <span className="rd-bar-sp" />
         {/* The tools on the right never shrink nor wrap: servers (narrow: one pill, its stop in a menu), panes, "···".
             The title gives way instead (it keeps ≥12 characters); the status stays with the title, the servers here. */}
-        <span className="rd-ses-tools">
+        <span className="rd-bar-end rd-ses-tools">
         {s && !narrow && servers.map((w) => <ServerBadge key={"w" + w.id} sid={s.id} w={w} />)}
         {s && servers.map((w) => <ServerBadge key={w.id} sid={s.id} w={w} short menu={(el, items) => ctx.showAt(el, items, true)} />)}
         {s && !narrow && waiters.map((w) => <WaitBadge key={"w" + w.id} sid={s.id} w={w} />)}
@@ -731,7 +732,7 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
               {/* Alex's message is the last line and Jeff has not said anything of this turn yet (a session just
                   started, a message just sent): the working line right under it, never an empty space. */}
               {hermes && !btw && !peek && turnLive && msgs.at(-1)?.role === "user" && !msgs.at(-1)?.steer && !chat?.questions.length && (
-                <ChatItem key="wait" messageId="wait" className="rd-col" style={{ gap: 8 }}>
+                <ChatItem key="wait" messageId="wait" className="rd-col" style={{ gap: "var(--gap)" }}>
                   <div className="rd-jwho">
                     <JeffAvatar k={"ses" + id} size={22} mode={mode} />
                     <span>{who}</span>
@@ -754,7 +755,7 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
                   <span className="rd-lbl">T3 fragt um Erlaubnis</span>
                   <pre>{t3s.approval.prompt}</pre>
                   {t3s.approval.reason && <p className="rd-i3">{t3s.approval.reason}</p>}
-                  <div className="rd-row" style={{ gap: 8 }}>
+                  <div className="rd-row" style={{ gap: "var(--gap)" }}>
                     <Button variant="blue" icon="check" onClick={() => run(approveT3(id, t3s.approval!.request, "allow"))}>
                       Erlauben
                     </Button>
@@ -939,7 +940,7 @@ function BtwPane({ id, parent, start, onAsk, view }: { id: string | null; parent
                 <p className="rd-btw-hint">{btwHint(parent)}</p>
                 {start && !start.err && (
                   <>
-                    <div className="rd-col" style={{ gap: 4, alignItems: "flex-end" }}>
+                    <div className="rd-col" style={{ gap: "var(--gap-dense)", alignItems: "flex-end" }}>
                       <div className="rd-up">{start.q}</div>
                     </div>
                     <p className="rd-btw-wait">Denkt nach …</p>
@@ -1003,7 +1004,7 @@ function T3Ask({ q, onAnswer }: { q: T3Question; onAnswer: (answers: Record<stri
           <input className="rd-t3q-t" placeholder={p.options.length ? "Oder in eigenen Worten" : "Deine Antwort"} value={own[i] ?? ""} onChange={(e) => setOwn((o) => ({ ...o, [i]: e.target.value }))} onKeyDown={(e) => e.key === "Enter" && submit()} />
         </div>
       ))}
-      <div className="rd-row" style={{ gap: 8 }}>
+      <div className="rd-row" style={{ gap: "var(--gap)" }}>
         <Button variant="blue" icon="check" onClick={submit}>
           {sent ? "Gesendet" : "Antworten"}
         </Button>
@@ -1076,7 +1077,7 @@ function T3SecretCard({ q, onAnswer }: { q: T3Secret; onAnswer: (a: { secret: st
         </div>
       )}
       {fields.map((f, i) => (
-        <label key={f.name || i} className="rd-t3q-p" style={{ gap: 4 }}>
+        <label key={f.name || i} className="rd-t3q-p" style={{ gap: "var(--gap-dense)" }}>
           {multi && <span className="rd-i3" style={{ fontSize: 12 }}>{f.label}</span>}
           <input
             className="rd-t3q-t"
@@ -1091,17 +1092,17 @@ function T3SecretCard({ q, onAnswer }: { q: T3Secret; onAnswer: (a: { secret: st
           />
         </label>
       ))}
-      <label className="rd-row" style={{ gap: 8, fontSize: 13, alignItems: "center", cursor: "pointer" }}>
+      <label className="rd-row" style={{ gap: "var(--gap)", fontSize: 13, alignItems: "center", cursor: "pointer" }}>
         <input type="checkbox" checked={op} disabled={!!busy} onChange={(e) => toggleOp(e.target.checked)} />
         Auch in 1Password ablegen (Hermes)
       </label>
       {op && (
-        <label className="rd-t3q-p" style={{ gap: 4 }}>
+        <label className="rd-t3q-p" style={{ gap: "var(--gap-dense)" }}>
           <span className="rd-i3" style={{ fontSize: 12 }}>Titel in 1Password</span>
           <input className="rd-t3q-t" type="text" autoComplete="off" spellCheck={false} value={title} disabled={!!busy} onChange={(e) => setTitle(e.target.value)} />
         </label>
       )}
-      <div className="rd-row" style={{ gap: 8, flexWrap: "wrap" }}>
+      <div className="rd-row" style={{ gap: "var(--gap)", flexWrap: "wrap" }}>
         <Button type="submit" variant="blue" icon="check" disabled={!ready || !!busy}>
           {busy === "save" ? (op ? "Wird gespeichert · Touch ID am MacBook" : "Wird gespeichert") : "Speichern"}
         </Button>
@@ -1135,7 +1136,7 @@ function TextChoices({ ask, who, onPick }: { ask: TextAsk; who: string; onPick: 
   };
   const left = picked.filter((x) => !x).length;
   return (
-    <div className="rd-col" style={{ gap: 8 }}>
+    <div className="rd-col" style={{ gap: "var(--gap)" }}>
       {groups.map((opts, g) => (
         <div key={g} className="rd-t3ask rd-t3q">
           <span className="rd-lbl">{groups.length > 1 ? `Entscheidung ${g + 1} von ${groups.length}` : "Antworte mit einem Klick"}</span>
@@ -1173,7 +1174,7 @@ function WorkerOutput({ sid, proc }: { sid: string; proc: string }) {
   if (err) return <p className="rd-i3">{err}</p>;
   if (!r) return <p className="rd-i3">Lädt</p>;
   return (
-    <div className="rd-col" style={{ gap: 8 }}>
+    <div className="rd-col" style={{ gap: "var(--gap)" }}>
       <span className="rd-i3" style={{ fontSize: 12.5 }}>
         {r.running ? "Läuft" : "Beendet"}
         {r.progress && ` · ${r.progress.done}/${r.progress.total}`}

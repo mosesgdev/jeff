@@ -14,6 +14,7 @@ import type { AreaLook } from "../areas.ts";
 import { info } from "../eingang/store.ts";
 import { useSplit } from "../Split.tsx";
 import { Button, Composer, Dot, Icon, IconButton, Spinner, StatusLabel, Swatch, cx, type IconName } from "../ui.tsx";
+import { Bar } from "../Bar.tsx";
 import { activeOf, since } from "./Bereich.tsx";
 import { Md } from "../../lib/md.tsx";
 
@@ -98,29 +99,13 @@ export function MeetingView({ id, area, areas, sessions, agent, onClose, onSessi
         <div className="rd-ses-b">
           <div className="rd-ses-c">
             <div className="rd-ses-h">
-              <div className="rd-ses-hi">
+              <Bar className="rd-ses-hi" acts={canSummarize ? [{ icon: "spark", label: busy ? "Fasst zusammen" : data?.summary ? "Neu zusammenfassen" : "Zusammenfassen", run, quiet: true, disabled: busy, mark: busy ? <Spinner /> : undefined }] : []}>
                 {split?.folded && <IconButton icon="rail" className="rd-list-btn" label="Liste zeigen" onClick={split.unfold} />}
                 {back}
-                <span className="rd-i4">/</span>
+                <span className="rd-bar-fix rd-i4">/</span>
                 <Icon name={talk ? "talk" : "cal"} size={14} />
-                <span className="rd-tr" style={{ fontSize: 14, fontWeight: 500 }}>
-                  {m ? titleOf(m) : "Meeting"}
-                </span>
-                <span className="rd-sp" />
-                {canSummarize && (
-                  <Button size="sm" variant="quiet" icon={busy ? undefined : "spark"} onClick={run} disabled={busy}>
-                    {busy ? (
-                      <>
-                        <Spinner /> Fasst zusammen
-                      </>
-                    ) : data?.summary ? (
-                      "Neu zusammenfassen"
-                    ) : (
-                      "Zusammenfassen"
-                    )}
-                  </Button>
-                )}
-              </div>
+                <span className="rd-bar-text rd-ses-t">{m ? titleOf(m) : "Meeting"}</span>
+              </Bar>
             </div>
             <div className="rd-scr" ref={scroller}>
               <div className="rd-mt">
@@ -128,12 +113,14 @@ export function MeetingView({ id, area, areas, sessions, agent, onClose, onSessi
                 {!data && error && <p className="rd-ses-err">Meeting nicht lesbar: {error}</p>}
                 {data && m && (
                   <>
-                    <h2 className="rd-mt-title">{titleOf(m)}</h2>
-                    <Meta m={m} />
-                    <div className="rd-mt-tags">
-                      <span className="rd-mt-tag">{m.upcoming ? "Kommt" : kindLabel(m.category)}</span>
-                      {project && <span className="rd-mt-tag">{project.name}</span>}
-                    </div>
+                    <header className="rd-mt-head">
+                      <h2 className="rd-mt-title">{titleOf(m)}</h2>
+                      <Meta m={m} />
+                      <div className="rd-mt-tags">
+                        <span className="rd-mt-tag">{m.upcoming ? "Kommt" : kindLabel(m.category)}</span>
+                        {project && <span className="rd-mt-tag">{project.name}</span>}
+                      </div>
+                    </header>
                     {err && <p className="rd-ses-err">Zusammenfassung fehlgeschlagen: {err}</p>}
                     {m.upcoming ? <Prep d={data} sessions={sessions} projectName={project?.name} onMeeting={onMeeting} me={me} onSession={onSession} onTick={tick} /> : <Summary d={data} agent={agent} me={me} talk={talk} onTs={toTs} onTick={(i, v) => tick(m.id, i, v)} onStart={fromPromise} />}
                     {!m.empty && !m.upcoming && <Transcript lines={data.transcript} open={trOpen} setOpen={setTrOpen} jump={jump} me={me} unit={talk ? ["Nachricht", "Nachrichten"] : undefined} md={talk} />}

@@ -124,9 +124,9 @@ export default function App() {
   if (err && !ws)
     return (
       <div className="rd rd-root" style={{ display: "grid", placeItems: "center", height: "100vh" }}>
-        <div style={{ textAlign: "center" }} role="status" aria-live="polite">
+        <div style={{ display: "grid", gap: "var(--gap-icon)", textAlign: "center" }} role="status" aria-live="polite">
           <p style={{ fontWeight: 500 }}>Verbinde mit Jeff …</p>
-          <p style={{ color: "var(--ink3)", fontSize: 12.5, marginTop: 6 }}>
+          <p style={{ color: "var(--ink3)", fontSize: 12.5 }}>
             Der Server antwortet gerade nicht ({err}). Versuch {tries}, es geht von selbst weiter.
           </p>
         </div>

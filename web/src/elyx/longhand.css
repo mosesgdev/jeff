@@ -65,6 +65,11 @@
 .rd .rd-ed {
   font-variant-numeric: normal;
 }
+.rd .rd-bar > .rd-bar-fix,
+.rd .rd-bar > .rd-bar-sub,
+.rd .rd-bar > .rd-back {
+  flex: none;
+}
 .rd .rd-chip.on,
 .rd .rd-chip[aria-pressed="true"] {
   color: var(--ink);
@@ -76,8 +81,8 @@
   flex: 1;
   min-width: 0;
   min-height: var(--h);
-  padding: 5px 0 5px 9px;
-  line-height: 20px;
+  padding: var(--s1) 0 var(--s1) var(--pad-ctl-sm);
+  line-height: 22px;
   font-size: var(--t-body);
   resize: none;
   field-sizing: content;
@@ -95,24 +100,38 @@
 .rd .rd-pill.stack > textarea,
 .rd .rd-pill.stack > .rd-vrec {
   flex: none;
-  padding: 5px 8px;
+  padding: var(--s1) var(--pad-ctl-sm);
 }
 .rd .rd-card-b ol,
 .rd .rd-card-b ul {
-  margin: 4px 0 8px;
-  padding-left: 20px;
+  display: grid;
+  gap: var(--s1);
+  margin: 0;
+  padding: 0 0 var(--s2) var(--s6);
 }
 .rd .dark .rd-lg,
 .rd .rd-dark .rd-lg,
-.rd.dark .rd-lg {
+.rd.dark .rd-lg:not(.rd-light *) {
   background: #262626;
   outline-color: rgba(255, 255, 255, 0.1);
 }
-.rd.dark .rd-lg .bzh,
+.rd.dark .rd-lg .bzh:not(.rd-light *),
 .rd .rd-dark .rd-lg .bzh,
 .rd .dark .rd-lg .bzh,
 .rd .rd-dark .rd-lg .bzh {
   fill: #262626;
+}
+.rd.dark .rd-lg .bzm:not(.rd-light *),
+.rd .rd-dark .rd-lg .bzm {
+  fill: #d7d72e;
+}
+.rd.dark .rd-lg .mut:not(.rd-light *),
+.rd .rd-dark .rd-lg .mut {
+  fill: #262626;
+}
+.rd.dark .rd-lg .mum:not(.rd-light *),
+.rd .rd-dark .rd-lg .mum {
+  fill: #f2f2f2;
 }
 .rd .rd-kbd {
   font-weight: 500;
@@ -125,6 +144,20 @@
   font-size: 12px;
   line-height: 1.35;
   font-family: "Inter Variable", Inter, -apple-system, system-ui, sans-serif;
+}
+.rd .rd-jst .d,
+.rd.dark .rd-jst .l:not(.rd-light *),
+.rd .rd-dark .rd-jst .l,
+.rd .dark .rd-jst .l {
+  display: none;
+}
+.rd.dark .rd-jst .d:not(.rd-light *),
+.rd .rd-dark .rd-jst .d,
+.rd .dark .rd-jst .d {
+  display: block;
+}
+.rd.dark .rd-lg.jeff:not(.rd-light *) {
+  background: #141414;
 }
 .rd .rd-clip-h input {
   font-style: inherit;
@@ -153,6 +186,12 @@
   font-size: inherit;
   line-height: inherit;
   font-family: inherit;
+}
+.rd.dark .rd-pop:not(.rd-light *),
+.rd .rd-dark .rd-pop,
+body.rd-on.rd-dark .rd-pop {
+  background: var(--raise);
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.12), var(--pshadow);
 }
 .rd.hasbg .rd-rpill,
 .rd.hasbg .rd-pill,
@@ -195,18 +234,19 @@ body.shell-mac .rd .rd-rail .rd-rpill::after {
   position: absolute;
   inset: 0;
   border-radius: inherit;
-  padding: 1px;
-  background: linear-gradient(165deg, rgba(255, 255, 255, 0.95), rgba(255, 255, 255, 0) 30%, rgba(255, 255, 255, 0) 72%, rgba(255, 255, 255, 0.4));
-  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  background: linear-gradient(165deg, rgba(255, 255, 255, 0.95), rgba(255, 255, 255, 0) 30%, rgba(255, 255, 255, 0) 72%, rgba(255, 255, 255, 0.4)) border-box;
+  -webkit-mask: linear-gradient(#000 0 0) padding-box, linear-gradient(#000 0 0);
   -webkit-mask-composite: xor;
   mask-composite: exclude;
   pointer-events: none;
   opacity: 0.7;
+  border: 1px solid transparent;
 }
-.rd.dark .rd-rpill::after,
-.rd.dark .rd-pill::after,
-.rd.dark .rd-aside::after,
-.rd.dark .rd-side::after {
+.rd.dark .rd-rpill:not(.rd-light *)::after,
+.rd.dark .rd-pill:not(.rd-light *)::after,
+.rd.dark .rd-aside:not(.rd-light *)::after,
+.rd.dark .rd-side:not(.rd-light *)::after,
+.rd .rd-dark .rd-pill::after {
   opacity: 0.18;
 }
 .rd .mo-page,
@@ -260,7 +300,6 @@ body.shell-mac .rd .rd-rail .rd-rpill::after {
 }
 .rd .rd-split.open.with-tree > .rd-split-l,
 .rd .rd-split.open.with-tree > .rd-split-r {
-  margin-top: var(--card-top);
   border-radius: var(--r-win);
 }
 :root[data-bgb] .rd.hasbg .rd-split.open.with-tree > .rd-split-l,
@@ -324,10 +363,10 @@ body.shell-mac .rd .rd-rail .rd-rpill::after {
   border-radius: 0;
   box-shadow: none;
 }
-.rd.focus .rd-stage > .rd-inb,
-.rd.focus .rd-stage > .kal,
-.rd.focus .rd-stage > .rd-empty {
-  margin: var(--inset-win);
+.rd.focus .rd-stage:has(> .rd-inb),
+.rd.focus .rd-stage:has(> .kal),
+.rd.focus .rd-stage:has(> .rd-empty) {
+  padding: var(--inset-win);
 }
 .rd.focus .rd-withside > .rd-side,
 .rd.focus .rd-ses-b > .rd-side,
@@ -381,12 +420,12 @@ body.shell-mac .rd.focus > .tb {
 }
 .rd .rd-ed ul,
 .rd .rd-ed ol {
-  margin: 4px 0 8px;
-  padding-left: 20px;
+  margin: var(--s1) 0 var(--s2);
+  padding-left: var(--s6);
 }
 .rd .rd-pill.inline input,
 .rd .rd-pill.inline textarea {
-  padding-left: 11px;
+  padding-left: var(--pad-ctl);
 }
 .rd .rd-pill.inline input::placeholder,
 .rd .rd-pill.inline textarea::placeholder {
@@ -394,7 +433,7 @@ body.shell-mac .rd.focus > .tb {
 }
 .rd .rd-pill > .rd-ctok + input,
 .rd .rd-pill > .rd-ctok + textarea {
-  padding-left: 5px;
+  padding-left: var(--s1);
 }
 body.shell-mac .rd .rd-ses-h button,
 body.shell-mac .rd .rd-ses-h a,
@@ -464,22 +503,22 @@ body.shell-mac .rd .rd-ses-h input {
   font-size: 13px;
   font-weight: 600;
   color: var(--ink);
-  margin: 12px 0 4px;
+  margin: var(--s3) 0 var(--s1);
 }
 .rd .rd-note-md p,
 .rd .rd-note-md ul,
 .rd .rd-note-md ol,
 .rd .rd-note-md table,
 .rd .rd-note-md pre {
-  margin: 0 0 8px;
+  margin: 0 0 var(--s2);
 }
 .rd .rd-note-md ul,
 .rd .rd-note-md ol {
-  padding-left: 18px;
+  padding-left: var(--s4);
 }
 .rd .rd-note-md td,
 .rd .rd-note-md th {
-  padding: 2px 6px;
+  padding: var(--s05) var(--s15);
   border-bottom: 1px solid var(--hair);
   text-align: left;
 }
@@ -540,7 +579,7 @@ body.shell-mac .rd .rd-pane-h label {
 .rd .rd-doc-read ul,
 .rd .rd-doc-read ol,
 .rd .rd-doc-read blockquote {
-  margin: 0 0 12px;
+  margin: 0 0 var(--s3);
 }
 .rd .rd-doc-pre {
   font-size: 12.5px;
@@ -551,7 +590,7 @@ body.shell-mac .rd .rd-pane-h label {
 .rd .rd-doc-csv td {
   text-align: left;
   vertical-align: top;
-  padding: 5px 12px 5px 0;
+  padding: var(--s15) var(--s3) var(--s15) 0;
   border-bottom: 1px solid var(--hair);
   white-space: nowrap;
   max-width: 40ch;
@@ -574,10 +613,6 @@ body.shell-mac .rd .rd-pane-h label {
 }
 .rd .rd-queue-n {
   font-size: 11.5px;
-  font-family: var(--f-mono);
-}
-.rd .rd-pgroup-n {
-  font-size: 11px;
   font-family: var(--f-mono);
 }
 .rd .rd-mt-title {
@@ -615,11 +650,11 @@ body.shell-mac .rd .rd-pane-h label {
 .rd .rd-mt-md ol + p,
 .rd .rd-mt-md ol + ul,
 .rd .rd-mt-md ol + ol {
-  margin-top: 6px;
+  margin-top: var(--s15);
 }
 .rd .rd-mt-md ul,
 .rd .rd-mt-md ol {
-  padding-left: 18px;
+  padding-left: var(--s4);
   font-size: var(--t-body);
   line-height: 20px;
   color: var(--ink90);
@@ -646,12 +681,6 @@ body.shell-mac .rd .rd-pane-h label {
   font-size: 13px;
   line-height: 18px;
   font-family: var(--f-ui);
-}
-.rd .jh-kid .jh-t3 {
-  font-weight: 600;
-  font-size: 10px;
-  line-height: 16px;
-  font-family: var(--f-mono);
 }
 .rd .jh-more .jh-t {
   font-weight: 400;
@@ -783,10 +812,10 @@ body.shell-mac .rd .rd-pane-h label {
   position: relative;
   display: flex;
   align-items: center;
-  gap: 9px;
+  gap: var(--gap);
   min-height: 34px;
-  padding: 0 8px;
-  border-radius: 9px;
+  padding: 0 var(--s2);
+  border-radius: var(--r-ctl);
   text-align: left;
   color: var(--ink2);
   transition-property: background-color, scale;
@@ -824,10 +853,9 @@ body.shell-mac .rd .rd-pane-h label {
   line-height: inherit;
   font-family: inherit;
 }
-.rd .rd-ses-hi > .rd-ib,
-.rd .rd-ses-hi > .rd-btn,
-.rd .rd-ses-hi > .rd-stl {
-  flex: none;
+.rd .rd-ses-hi.narrow > .rd-back,
+.rd .rd-ses-hi[data-fit~="name"] > .rd-back {
+  padding: 0 var(--s1);
 }
 .rd .rd-ses-hi:not(.narrow, [data-fit~="short"]) .rd-stl.c,
 .rd .rd-ses-hi:not(.narrow, [data-fit~="short"]) .rd-srv.short,
@@ -995,51 +1023,23 @@ body.shell-mac .rd .rd-pane-h label {
   max-width: 100%;
   overflow-x: auto;
 }
-body.rd-on .rd .mo-text .buzzpill {
-  font-style: inherit;
-  font-weight: inherit;
-  font-size: inherit;
-  line-height: inherit;
-  font-family: inherit;
-}
-.rd .mo-edit textarea {
-  font-style: inherit;
-  font-weight: inherit;
-  font-size: inherit;
-  line-height: inherit;
-  font-family: inherit;
-}
-.rd .mo-rto input {
-  font-style: inherit;
-  font-weight: inherit;
-  font-size: inherit;
-  line-height: inherit;
-  font-family: inherit;
-}
-.rd .mo-draft {
-  font-style: inherit;
-  font-weight: inherit;
-  font-size: inherit;
-  line-height: inherit;
-  font-family: inherit;
-}
 .rd .mo-jsumt p,
 .rd .mo-jsumt ul,
 .rd .mo-jsumt ol {
-  margin: 0 0 6px;
+  margin: 0 0 var(--s15);
 }
 .rd .mo-jsumt ul,
 .rd .mo-jsumt ol {
-  padding-left: 18px;
+  padding-left: var(--s4);
 }
 .rd .mo-askturn p,
 .rd .mo-askturn ul,
 .rd .mo-askturn ol {
-  margin: 0 0 6px;
+  margin: 0 0 var(--s15);
 }
 .rd .mo-askturn ul,
 .rd .mo-askturn ol {
-  padding-left: 18px;
+  padding-left: var(--s4);
 }
 .rd:not(.hasbg) .mo-dpill,
 .rd:not(.hasbg) .mo-card {
@@ -1084,7 +1084,6 @@ body.rd-on .rd .mo-text .buzzpill {
 .rd .mo-read .mo-subjh,
 .rd .mo-read .mo-mm,
 .rd .mo-read .mo-fold,
-.rd .mo-read .mo-reply,
 .rd .mo-read .mo-jsum {
   margin-left: auto;
   margin-right: auto;
@@ -1116,7 +1115,7 @@ body.rd-on * {
 body.rd-on ::-webkit-scrollbar-thumb {
   background-color: var(--sb-now, transparent);
   background-clip: padding-box;
-  border: 3px solid transparent;
+  border: 2px solid transparent;
   border-radius: var(--sb-size);
   min-height: 36px;
   min-width: 36px;
@@ -1267,6 +1266,10 @@ body.rd-on ::-webkit-scrollbar-thumb {
   line-height: 22px;
   font-family: var(--f-ui);
 }
+.rd .rd-tr8-b > *,
+.rd .rd-tr8-say > * {
+  grid-column: 2;
+}
 .rd .rd-tr8-pre {
   font-size: 11.5px;
   line-height: 1.55;
@@ -1274,13 +1277,13 @@ body.rd-on ::-webkit-scrollbar-thumb {
 }
 .rd .rd-jt ul,
 .rd .rd-jt ol {
-  margin: 0 0 8px;
-  padding-left: 20px;
+  margin: 0 0 var(--s2);
+  padding-left: var(--s6);
 }
 .rd .rd-jt th,
 .rd .rd-jt td {
   text-align: left;
-  padding: 6px 10px;
+  padding: var(--s15) var(--s3);
   border-bottom: 1px solid var(--hair);
 }
 .rd .rd-code-h {
@@ -1291,6 +1294,20 @@ body.rd-on ::-webkit-scrollbar-thumb {
   font-size: 12px;
   line-height: 1.55;
   font-family: var(--f-mono);
+}
+.rd .rd-jt .rd-code,
+.rd .rd-jt .rd-draftc,
+.rd .rd-jt .rd-mimg,
+.rd .rd-jt .rd-wdg {
+  margin: var(--s1) 0 var(--s3);
+}
+.rd .rd-jt .rd-mfile,
+.rd .rd-jt a.rd-rc {
+  margin-bottom: var(--s2);
+}
+.rd .rd-jt .rd-dnote,
+.rd .rd-jt .rd-wdg-bad {
+  margin: var(--s05) 0 var(--s2);
 }
 .rd .rd-ask-q code {
   font-size: 0.9em;

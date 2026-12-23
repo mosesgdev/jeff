@@ -181,7 +181,7 @@ export function Eingang(p: EingangProps) {
     pick(id);
   };
 
-  const jeffHero = <JeffAvatar k="ein" size={72} mode={p.jeffMode} style={{ display: "flex", margin: "0 0 16px -9px" }} />;
+  const jeffHero = <JeffAvatar k="ein" size={72} mode={p.jeffMode} style={{ display: "flex", marginLeft: "calc(-1 * var(--s2))" }} />;
   const head = (
     <h1 className="rd-eh">
       {greeting()} <span>{p.user}</span>
@@ -206,7 +206,7 @@ export function Eingang(p: EingangProps) {
   const t = ein.toast;
   const toast = t ? (
     <Toast float action={t.noUndo ? undefined : "Rückgängig"} onAction={doUndo} bar={!t.noUndo || t.kind === "work"} key={t.t0}>
-      {t.jeff && <JeffAvatar k={"t" + t.t0} size={28} mode="done" style={{ margin: -4 }} />}
+      {t.jeff && <JeffAvatar k={"t" + t.t0} size={28} mode="done" style={{ margin: "calc(-1 * var(--s1))" }} />}
       {t.text}
       {t.link && (
         <>
@@ -236,11 +236,11 @@ export function Eingang(p: EingangProps) {
               </>
             )}
           </p>
-          <div className="rd-row" style={{ gap: 6, marginTop: 6 }}>
+          <div className="rd-row" style={{ gap: "var(--gap-icon)" }}>
             {snzChip}
           </div>
           {doneN > 0 && (
-            <p className="rd-i4" style={{ fontSize: 12.5, marginTop: 10 }}>
+            <p className="rd-i4" style={{ fontSize: 12.5 }}>
               {doneN === 1 ? "Eins" : (WORDS[doneN] ?? doneN)} erledigt. <LinkButton onClick={() => setDoneList(true)}>Ansehen</LinkButton>
             </p>
           )}
@@ -266,7 +266,7 @@ export function Eingang(p: EingangProps) {
             <span className="eic">
               <IconSwap on a={<WorkDot color={wa?.color} />} b={<Logo k={x.logo} />} />
             </span>
-            <span className="rd-col rd-sp" style={{ gap: 2 }}>
+            <span className="rd-col rd-sp" style={{ gap: "var(--s05)" }}>
               <span className="et">{x.title}</span>
               <AreaLine>In Arbeit · Session in {wa?.name ?? "einem Bereich"}</AreaLine>
             </span>
@@ -291,7 +291,7 @@ export function Eingang(p: EingangProps) {
         <span className="eic">
           <IconSwap on={false} a={<WorkDot />} b={<IconSwap on={done} a={<Logo k={x.logo} grey />} b={<Logo k={x.logo} />} />} />
         </span>
-        <span className="rd-col rd-sp" style={{ gap: 2 }}>
+        <span className="rd-col rd-sp" style={{ gap: "var(--s05)" }}>
           <span className="et">{x.title}</span>
           {sub}
         </span>
@@ -311,7 +311,7 @@ export function Eingang(p: EingangProps) {
     return (
       <button key={g.name} type="button" className={"rd-pr" + (on ? " on" : "") + (g.open ? "" : " done")} onClick={() => (setPerson(g.name), setSel(null), scr.current?.scrollTo({ top: 0 }))}>
         <Avatar name={g.self ? p.user : g.name} me={g.self} size={20} />
-        <span className="rd-col rd-sp" style={{ gap: 1 }}>
+        <span className="rd-col rd-sp" style={{ gap: "var(--s05)" }}>
           <span className="rd-tr">
             {g.name}
             <span className="rd-i4"> · {g.open ? (g.open === 1 ? "1 Ding" : `${g.open} Dinge`) : "erledigt"}</span>
@@ -508,13 +508,13 @@ export function Eingang(p: EingangProps) {
               ["ding", "Nach Dingen"],
               ["person", "Nach Personen"],
             ]}
-            style={{ margin: "20px 0 0 10px" }}
+            style={{ padding: "var(--s2) 0 0 var(--pad-row-x)" }}
           />
           {filters}
-          <div className="rd-col" style={{ gap: 2, marginTop: 14 }}>
+          <div className="rd-col" style={{ gap: "var(--s05)" }}>
             {by === "person" ? people.map(prow) : shown.map(row)}
           </div>
-          <div className="rd-row" style={{ gap: 6, margin: "12px 0 0 6px" }}>
+          <div className="rd-row" style={{ gap: "var(--gap-icon)", paddingLeft: "var(--s1)" }}>
             {by === "ding" && (doneList ? <Chip onClick={() => setDoneList(false)}>Schließen</Chip> : more)}
             {snzChip}
           </div>
@@ -531,13 +531,13 @@ export function Eingang(p: EingangProps) {
             </div>
           )}
           {alone && (
-            <div className="rd-col" style={{ gap: 2, marginTop: 6 }}>
+            <div className="rd-col" style={{ gap: "var(--s05)" }}>
               {autoItems.map((it) => (
                 <button key={it.id} type="button" className={"rd-er done" + (cur === it.id ? " on" : "")} onClick={() => pick(it.id)}>
                   <span className="eic rd-i4">
                     <Logo k={it.logo} grey />
                   </span>
-                  <span className="rd-col rd-sp" style={{ gap: 1 }}>
+                  <span className="rd-col rd-sp" style={{ gap: "var(--s05)" }}>
                     <span className="et">{it.title}</span>
                     <span className="rd-eo">
                       {it.auto!.outcome} · {it.auto!.at}
@@ -550,7 +550,7 @@ export function Eingang(p: EingangProps) {
         </div>
         <div className="rd-inb-r">
           {!cards.length && (
-            <p className="rd-i4" style={{ fontSize: 13, paddingTop: 8 }}>
+            <p className="rd-i4" style={{ fontSize: 13, paddingTop: "var(--s2)" }}>
               {selPerson ? `Für ${selPerson.name} wartet nichts mehr.` : "Wähle links einen Punkt, um ihn anzusehen."}
             </p>
           )}

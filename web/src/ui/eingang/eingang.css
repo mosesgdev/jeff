@@ -7,11 +7,11 @@
 }
 .rd .rd-inb-in {
   --inb-l: 300px;
-  --inb-gap: 64px;
+  --inb-gap: var(--page-l);
   display: flex;
   justify-content: center;
-  gap: var(--inb-gap);
-  padding: 0 40px;
+  gap: var(--page-l);
+  padding: 0 var(--page-m);
   transition: opacity 0.2s var(--ease);
 }
 .rd .rd-inb.focon .rd-inb-in {
@@ -27,9 +27,10 @@
   overflow-y: auto;
   scrollbar-width: none;
   /* 64px top air (was 110; space audit, Alex 20 Dec) */
-  padding: 64px 0 30px;
+  padding: var(--page-l) 0 var(--s8);
   display: flex;
   flex-direction: column;
+  gap: var(--s3);
 }
 .rd .rd-inb-r {
   /* the cards grow to 680px where the window has room (1600px: no 320px empty bands left and right), 520px at least */
@@ -38,10 +39,10 @@
      ~775px, and a fixed 520px pushed the list under the rail and the cards past the sheet (justify-content: center
      splits an overflow to both sides). The cards give way, the list keeps its 300px. */
   min-width: min(520px, 100% - var(--inb-l) - var(--inb-gap));
-  padding: 64px 0 70vh;
+  padding: var(--page-l) 0 70vh;
   display: flex;
   flex-direction: column;
-  gap: 32px;
+  gap: var(--gap-sec-l);
 }
 .rd .rd-eh {
   font-family: var(--f-head);
@@ -49,7 +50,7 @@
   font-size: var(--t-hero);
   letter-spacing: -0.025em;
   line-height: 1.2;
-  padding-left: 10px;
+  padding-left: var(--pad-row-x);
   text-wrap: balance;
 }
 .rd .rd-eh span {
@@ -63,19 +64,18 @@
 }
 .rd .rd-inb > .rd-empty {
   min-height: 100%;
-  padding: 40px 24px 8vh;
+  padding: var(--page-m) var(--s6) 8vh;
 }
 .rd .rd-empty .rd-eh {
   padding-left: 0;
 }
 .rd .rd-esub {
-  margin-top: 12px;
-  padding-left: 10px;
+  padding-left: var(--pad-row-x);
 }
 .rd .rd-egl {
   font-size: 11.5px;
   color: var(--ink4);
-  margin: 12px 0 2px 10px;
+  padding: var(--s3) var(--pad-row-x) var(--s05);
 }
 .rd .rd-eo {
   font-size: var(--t-meta);
@@ -92,13 +92,13 @@
   cursor: pointer;
 }
 .rd .rd-er .rd-isw .rd-wdot {
-  margin: 6px 6px 0;
+  margin: var(--s15) var(--s15) 0;
 }
 .rd .rd-bfil {
   display: flex;
-  gap: 6px;
+  gap: var(--gap-icon);
   flex-wrap: wrap;
-  margin: 12px 0 0 10px;
+  padding-left: var(--pad-row-x);
 }
 .rd .rd-bfil i {
   width: 6px;
@@ -108,9 +108,9 @@
 .rd .rd-pr {
   display: flex;
   align-items: flex-start;
-  gap: 11px;
+  gap: var(--gap);
   width: 100%;
-  padding: 8px 10px;
+  padding: var(--pad-row-y) var(--pad-row-x);
   border-radius: var(--r-ctl);
   font-size: var(--t-body);
   line-height: 1.45;
@@ -119,7 +119,8 @@
   transition: background-color var(--d1);
 }
 .rd .rd-pr .rd-av {
-  margin-top: 1px;
+  top: 1px;
+  position: relative;
 }
 .rd .rd-pr:hover {
   background: var(--hover);
@@ -141,22 +142,37 @@
   align-items: center;
   margin-left: auto;
   flex: none;
-  padding-left: 8px;
+  padding-left: var(--s2);
 }
 .rd .rd-lgs .rd-lg {
   box-shadow: 0 0 0 2px var(--stage);
 }
 .rd .rd-lgs .rd-lg + .rd-lg {
-  margin-left: -5px;
+  margin-left: calc(-1 * var(--s1));
+}
+.rd .rd-empty .rd-qlinks {
+  padding-inline: 0;
 }
 .rd .rd-qlinks {
   display: flex;
-  margin: 26px 0 0 10px;
+  padding: var(--s3) var(--pad-row-x) 0;
 }
 
-/* cards */
-.rd .rd-inb-r .rd-card-h .rd-tag {
-  margin-left: 2px;
+/* cards: one gap between the parts of a card's body; a label and its field stand closer */
+.rd .rd-inb-r .rd-card-b,
+.rd .rd-fdraft {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-bar);
+}
+.rd .rd-cf {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-dense);
+}
+/* a draft stands on the text column of the messages above it */
+.rd .rd-cfi {
+  padding-left: calc(var(--col-av) + var(--gap));
 }
 .rd .rd-card-h .rd-eth {
   width: 24px;
@@ -187,18 +203,18 @@
   font-size: 12.5px;
   background: var(--hover);
   border-radius: 12px;
-  padding: 2px 10px;
+  padding: var(--s05) var(--s2);
 }
 .rd .rd-ed {
   outline: 0;
   border-radius: 6px;
-  padding: 2px 4px;
-  margin-left: -4px;
-  margin-right: -4px;
+  padding: var(--s05) var(--s1);
+  margin-left: calc(-1 * var(--s1));
+  margin-right: calc(-1 * var(--s1));
   white-space: pre-wrap;
 }
 .rd ul.rd-ed {
-  padding-left: 22px;
+  padding-left: var(--s6);
   white-space: normal;
 }
 .rd .rd-ed:focus {
@@ -208,8 +224,8 @@
   background: none;
 }
 .rd .rd-ed :is(ul, ol) {
-  margin: 4px 0 8px;
-  padding-left: 20px;
+  margin: var(--s1) 0 var(--s2);
+  padding-left: var(--s6);
 }
 .rd .rd-ed p {
   margin: 0;
@@ -217,22 +233,22 @@
 .rd .rd-sref {
   font-size: 10.5px;
   color: var(--ink4);
-  margin-left: 7px;
+  margin-left: var(--s15);
   white-space: nowrap;
 }
 .rd .rd-tg {
   display: grid;
   grid-template-columns: 90px 1fr;
-  row-gap: 9px;
+  row-gap: var(--gap);
   align-items: baseline;
 }
 .rd .rd-eopt {
   display: flex;
-  gap: 10px;
+  gap: var(--gap);
   align-items: flex-start;
   box-shadow: var(--ring);
   border-radius: 10px;
-  padding: 11px 13px;
+  padding: var(--s3);
   width: 100%;
   text-align: left;
   background: var(--stage);
@@ -252,8 +268,9 @@
   border-radius: 50%;
   box-shadow: inset 0 0 0 1.5px var(--ink4);
   flex: none;
-  margin-top: 3px;
   transition: box-shadow 0.2s var(--ease);
+  position: relative;
+  top: 3px;
 }
 .rd .rd-eopt.on {
   box-shadow: 0 0 0 1px var(--ink3);
@@ -270,12 +287,13 @@
 .rd .rd-hx {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: var(--gap-dense);
   font-size: var(--t-meta);
   color: var(--ink3);
-  padding: 2px 6px 2px 2px;
+  padding: var(--s05) var(--s15) var(--s05) var(--s05);
   border-radius: 6px;
   position: relative;
+  align-self: flex-start;
 }
 .rd .rd-hx::before {
   content: "";
@@ -302,17 +320,19 @@
 }
 .rd .rd-hm {
   display: flex;
-  gap: 10px;
+  gap: var(--gap);
   align-items: flex-start;
 }
 .rd .rd-dsep {
-  margin-top: 16px;
-  padding-top: 14px;
+  padding-top: var(--s3);
   border-top: 1px dashed var(--hair);
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-dense);
 }
 .rd .rd-chl {
   display: inline-flex;
-  gap: 5px;
+  gap: var(--gap-dense);
   font-weight: 500;
   border-radius: 6px;
   position: relative;
@@ -335,7 +355,6 @@
 .rd .rd-fdone {
   font-size: var(--t-meta);
   color: var(--ink3);
-  margin-bottom: 10px;
 }
 .rd .rd-inb ~ .rd-toast.float,
 .rd .rd-stage > .rd-toast.float {
@@ -346,9 +365,8 @@
 }
 
 /* Empty Eingang: the sources Jeff checked, one quiet row each. */
-.rd .rd-srcs { display: flex; flex-direction: column; gap: 6px; margin-top: 28px; font-size: 12.5px; color: var(--ink3); align-items: flex-start; }
-.rd .rd-srcs > span { display: inline-flex; align-items: center; gap: 8px; }
-.rd .rd-srcs .rd-dot { margin-left: 2px; }
+.rd .rd-srcs { display: flex; flex-direction: column; gap: var(--s15); font-size: 12.5px; color: var(--ink3); align-items: flex-start; padding-top: var(--gap-sec); }
+.rd .rd-srcs > span { display: inline-flex; align-items: center; gap: var(--gap); }
 
 /* An answer on a card: three lines, a soft fade, "Mehr" opens it in place */
 .rd .rd-clamp-t {
@@ -364,8 +382,7 @@
   mask-image: linear-gradient(to bottom, #000 calc(100% - 1.5em), transparent);
 }
 .rd .rd-clamp-m {
-  margin-top: 4px;
-  padding: 2px 0;
+  padding: var(--s15) 0 var(--s05);
   font-size: 12.5px;
   font-weight: 500;
   color: var(--ink2);
@@ -389,9 +406,8 @@
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 9px;
-  margin-top: 16px;
-  padding-top: 14px;
+  gap: var(--gap);
+  padding-top: var(--s3);
   border-top: 1px dashed var(--hair);
   font-size: 12.5px;
   color: var(--ink3);
@@ -414,9 +430,8 @@
 .rd .rd-wasend-file {
   display: flex;
   align-items: center;
-  gap: 8px;
-  margin-top: 10px;
-  padding: 9px 12px;
+  gap: var(--gap);
+  padding: var(--pad-row-y) var(--pad-row-x);
   border-radius: 10px;
   box-shadow: var(--ring);
   background: var(--stage);

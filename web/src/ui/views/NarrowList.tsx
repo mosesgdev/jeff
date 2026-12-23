@@ -104,7 +104,7 @@ export function NarrowList({ groups, all, open, onOpen, onMenu, tip }: { groups:
           {g.name && (
             <h3 className="nl-h">
               {g.color && <i className="nl-dot" style={{ background: g.color }} aria-hidden />}
-              {g.name}
+              <span className="rd-tr">{g.name}</span>
             </h3>
           )}
           {g.rows.map((r) => tree(r.s, r.kind))}

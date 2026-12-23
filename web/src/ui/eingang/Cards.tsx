@@ -23,7 +23,7 @@ function SessionQuick({ id }: { id: string; agent: string }) {
   const q = useQuickAnswer(s);
   if (!s || (s.state !== "waiting" && s.state !== "replied") || (!q.approval && !q.choices.length)) return null;
   return (
-    <div className="rd-row" style={{ gap: 6, flexWrap: "wrap", marginTop: 10 }}>
+    <div className="rd-row" style={{ gap: "var(--gap-icon)", flexWrap: "wrap" }}>
       <QuickButtons q={q} s={s} noReply />
     </div>
   );
@@ -159,7 +159,7 @@ export function Editable({ id, html, as = "div", style, readOnly, formats = [] }
 
 export function TopLine({ left, link, onLink }: { left: ReactNode; link?: string; onLink?: () => void }) {
   return (
-    <div className="rd-row" style={{ gap: 6, marginBottom: 10 }}>
+    <div className="rd-row" style={{ gap: "var(--gap)" }}>
       {left}
       <span className="rd-sp" />
       {link && onLink && <LinkButton onClick={onLink}>{link} ↗</LinkButton>}
@@ -172,7 +172,7 @@ function HMsg({ m }: { m: Msg }) {
     <div className="rd-hm">
       <Avatar name={m.mine ? "Du" : m.author} me={m.mine} size={26} />
       <div className="rd-col rd-sp">
-        <div className="rd-row" style={{ gap: 7 }}>
+        <div className="rd-row" style={{ gap: "var(--gap)" }}>
           <span style={{ fontWeight: 500 }}>{m.mine ? "Du" : m.author}</span>
           <span className="rd-mono rd-i4" style={{ fontSize: 11 }}>
             {m.at}
@@ -201,7 +201,7 @@ export function History({ list, one, many, showLast }: { list: Msg[]; one: strin
             <span>{open ? "Weniger zeigen" : `${n} frühere ${n === 1 ? one : many}`}</span>
           </button>
           {open && (
-            <div className="rd-col rd-hwrap" style={{ gap: 12, paddingTop: 12 }}>
+            <div className="rd-col rd-hwrap" style={{ gap: "var(--gap-bar)" }}>
               {prev.map((m, i) => (
                 <HMsg key={i} m={m} />
               ))}
@@ -210,9 +210,7 @@ export function History({ list, one, many, showLast }: { list: Msg[]; one: strin
         </>
       )}
       {last && (
-        <div style={{ marginTop: n ? 12 : 0 }}>
-          <HMsg m={last} />
-        </div>
+        <HMsg m={last} />
       )}
     </>
   );
@@ -251,7 +249,7 @@ export function DraftPending({ it, agent }: { it: Item; agent: string }) {
 }
 
 const DraftHead = ({ who, status, jeff }: { who: string; status: string; jeff?: boolean }) => (
-  <div className="rd-row" style={{ gap: 9 }}>
+  <div className="rd-row" style={{ gap: "var(--gap)" }}>
     <span className={"rd-av s26" + (jeff ? " j" : "")}>{who[0]}</span>
     <span style={{ fontWeight: 500 }}>{who}</span>
     <span className="rd-i4" style={{ fontSize: 12 }}>
@@ -275,7 +273,7 @@ const FragmentRow = ({ l, o, n, chg }: { l: string; o: string; n: string; chg?: 
     <span className="rd-el">{l}</span>
     <span>
       <s className="rd-i4">{o}</s>
-      <span className="rd-i4" style={{ padding: "0 6px" }}>
+      <span className="rd-i4" style={{ padding: "0 var(--s15)" }}>
         →
       </span>
       {chg ? <span className="rd-vtint">{n}</span> : n}
@@ -313,33 +311,33 @@ export function CardBody({ it, user, agent, status, readOnly, onOpen, onSession,
         <TopLine left={<span className="rd-el">Mail</span>} link="Original" onLink={onOpen} />
         {b.history.length > 0 && <History list={b.history} one="Mail" many="Mails" showLast />}
         {!ro && <DraftPending it={it} agent={agent} />}
-        {status && <p className="rd-i4" style={{ fontSize: 12, marginTop: 10 }}>{status}</p>}
+        {status && <p className="rd-i4" style={{ fontSize: 12 }}>{status}</p>}
       </>
     );
   if (b.k === "mail")
     return (
       <>
         <TopLine left={<span className="rd-el">Antwort</span>} link="Original" onLink={onOpen} />
-        {b.history.length > 0 && (
-          <div style={{ marginBottom: 14 }}>
-            <History list={b.history} one="Mail" many="Mails" showLast={false} />
+        {b.history.length > 0 && <History list={b.history} one="Mail" many="Mails" showLast={false} />}
+        <div className="rd-cf">
+          <div className="rd-el">An</div>
+          <div className="rd-row" style={{ gap: "var(--gap)" }}>
+            <span className="rd-addr">{b.to}</span>
+            <span className="rd-sp" />
+            <span className="rd-el">Cc, Bcc</span>
           </div>
-        )}
-        <div className="rd-el">An</div>
-        <div className="rd-row" style={{ gap: 8, margin: "5px 0 12px" }}>
-          <span className="rd-addr">{b.to}</span>
-          <span className="rd-sp" />
-          <span className="rd-el">Cc, Bcc</span>
         </div>
-        <div className="rd-el">Betreff</div>
-        <div style={{ margin: "3px 0 16px" }}>{b.subject}</div>
+        <div className="rd-cf">
+          <div className="rd-el">Betreff</div>
+          <div>{b.subject}</div>
+        </div>
         <Editable id={it.id} html={textHtml(b.text)} readOnly={ro} formats={formatsFor("mail")} />
-        {status && <p className="rd-i4" style={{ fontSize: 12, marginTop: 10 }}>{status}</p>}
+        {status && <p className="rd-i4" style={{ fontSize: 12 }}>{status}</p>}
       </>
     );
   if (b.k === "update") {
     const jeff = !!b.channel;
-    const html = b.groups.map(([h, l]) => `<p style="margin-top:10px">${esc(h)}</p><ul>${l.map(([x, r]) => `<li>${esc(x)}<span class="rd-mono rd-sref" contenteditable="false">${esc(r)}</span></li>`).join("")}</ul>`).join("");
+    const html = b.groups.map(([h, l]) => `<p style="margin-top:12px">${esc(h)}</p><ul>${l.map(([x, r]) => `<li>${esc(x)}<span class="rd-mono rd-sref" contenteditable="false">${esc(r)}</span></li>`).join("")}</ul>`).join("");
     return (
       <>
         <TopLine
@@ -352,10 +350,12 @@ export function CardBody({ it, user, agent, status, readOnly, onOpen, onSession,
           link={`In ${b.network} öffnen`}
           onLink={onOpen}
         />
-        <div style={{ marginTop: 4 }}>
+        <div className="rd-cf">
           <DraftHead who={jeff ? agent : user} jeff={jeff} status={status ?? (jeff ? "Entwurf, nicht gepostet" : "Entwurf, nicht gesendet")} />
+          <div className="rd-cfi">
+            <Editable id={it.id} html={html} readOnly={ro} formats={formatsFor(b.network)} />
+          </div>
         </div>
-        <Editable id={it.id} html={html} style={{ margin: "0 0 0 35px" }} readOnly={ro} formats={formatsFor(b.network)} />
       </>
     );
   }
@@ -376,19 +376,13 @@ export function CardBody({ it, user, agent, status, readOnly, onOpen, onSession,
           link={it.session ? "Session öffnen" : "Ticket öffnen"}
           onLink={it.session ? onSession : onOpen}
         />
-        {b.rows.length > 0 && (
-          <div style={{ marginTop: 14 }}>
-            <Changes rows={b.rows} id={it.id} />
-          </div>
-        )}
-        {b.note && <p className="rd-i2" style={{ marginTop: 8, whiteSpace: "pre-wrap" }}>{b.note}</p>}
+        {b.rows.length > 0 && <Changes rows={b.rows} id={it.id} />}
+        {b.note && <p className="rd-i2" style={{ whiteSpace: "pre-wrap" }}>{b.note}</p>}
         {b.comment != null && (
-          <>
-            <div className="rd-el" style={{ marginTop: 16 }}>
-              Neuer Kommentar
-            </div>
-            <Editable id={it.id} html={textHtml(b.comment)} style={{ marginTop: 4 }} readOnly={ro} formats={formatsFor("ticket")} />
-          </>
+          <div className="rd-cf">
+            <div className="rd-el">Neuer Kommentar</div>
+            <Editable id={it.id} html={textHtml(b.comment)} readOnly={ro} formats={formatsFor("ticket")} />
+          </div>
         )}
       </>
     );
@@ -406,8 +400,8 @@ export function CardBody({ it, user, agent, status, readOnly, onOpen, onSession,
             </span>
           </p>
         )}
-        {b.note && <p className="rd-i3" style={{ marginTop: 6 }}>{b.note}</p>}
-        <p className="rd-i3" style={{ marginTop: 10, fontSize: 12.5 }}>
+        {b.note && <p className="rd-i3">{b.note}</p>}
+        <p className="rd-i3" style={{ fontSize: 12.5 }}>
           Geht erst raus, wenn du auf Senden tippst (8 s Rückgängig).
         </p>
       </>
@@ -416,14 +410,16 @@ export function CardBody({ it, user, agent, status, readOnly, onOpen, onSession,
     return (
       <>
         <TopLine left={<span className="rd-el">{b.context}</span>} link={it.opens ? undefined : "Session öffnen"} onLink={onSession} />
-        {b.answer === "question" && !b.options.length ? (
-          <Clamp text={b.question} />
-        ) : (
-          <p style={{ fontWeight: 600, fontSize: 14, lineHeight: 1.4, whiteSpace: "pre-wrap" }}>{b.question}</p>
-        )}
-        {b.note && <p className="rd-i3" style={{ marginTop: 4 }}>{b.note}</p>}
+        <div className="rd-cf">
+          {b.answer === "question" && !b.options.length ? (
+            <Clamp text={b.question} />
+          ) : (
+            <p style={{ fontWeight: 600, fontSize: 14, lineHeight: 1.4, whiteSpace: "pre-wrap" }}>{b.question}</p>
+          )}
+          {b.note && <p className="rd-i3">{b.note}</p>}
+        </div>
         {b.options.length > 0 ? (
-          <div className="rd-col" style={{ gap: 8, marginTop: 14 }} role="radiogroup" aria-label="Optionen">
+          <div className="rd-col" style={{ gap: "var(--gap)" }} role="radiogroup" aria-label="Optionen">
             {b.options.map((o, i) => (
               <button key={i} type="button" role="radio" aria-checked={opt === i} className={"rd-eopt" + (opt === i ? " on" : "")} onClick={() => !ro && onOpt(i)} disabled={ro && opt !== i}>
                 <span className="rad" />
@@ -444,7 +440,7 @@ export function CardBody({ it, user, agent, status, readOnly, onOpen, onSession,
         ) : it.session && !ro ? (
           <SessionQuick id={it.session} agent={agent} />
         ) : (
-          <p className="rd-i3" style={{ marginTop: 8, fontSize: 12.5 }}>
+          <p className="rd-i3" style={{ fontSize: 12.5 }}>
             Die Antwort gibst du in der Session.
           </p>
         )}
@@ -474,11 +470,13 @@ export function CardBody({ it, user, agent, status, readOnly, onOpen, onSession,
         {draft != null && (
           <div className="rd-dsep">
             <DraftHead who={user} status={status ?? (b.k === "chat" && b.draft && stOf(it.id).text == null ? `Entwurf von ${agent}, nicht gesendet` : "Entwurf, nicht gesendet")} />
+            <div className="rd-cfi">
             {Array.isArray(draft) ? (
-              <Editable id={it.id} as="ul" html={draft.map((x) => `<li>${esc(x)}</li>`).join("")} style={{ margin: "6px 0 0 35px" }} readOnly={ro} formats={formatsFor(b.network)} />
+              <Editable id={it.id} as="ul" html={draft.map((x) => `<li>${esc(x)}</li>`).join("")} readOnly={ro} formats={formatsFor(b.network)} />
             ) : (
-              <Editable id={it.id} html={textHtml(draft)} style={{ margin: "4px 0 0 35px" }} readOnly={ro} formats={formatsFor(b.network)} />
+              <Editable id={it.id} html={textHtml(draft)} readOnly={ro} formats={formatsFor(b.network)} />
             )}
+            </div>
           </div>
         )}
       </>
@@ -497,10 +495,10 @@ export function CardBody({ it, user, agent, status, readOnly, onOpen, onSession,
           link="Im Kalender öffnen"
           onLink={onOpen}
         />
-        <div className="rd-row" style={{ gap: 10, flexWrap: "wrap", margin: "2px 0 16px" }}>
+        <div className="rd-row" style={{ gap: "var(--gap)", flexWrap: "wrap" }}>
           <span style={{ fontWeight: 600, fontSize: 14 }}>{b.event}</span>
           {b.people.map((n) => (
-            <span key={n} className="rd-row" style={{ gap: 5, fontSize: 12, color: "var(--ink2)" }}>
+            <span key={n} className="rd-row" style={{ gap: "var(--gap-icon)", fontSize: 12, color: "var(--ink2)" }}>
               <Avatar name={n} size={20} />
               {n}
             </span>
@@ -511,13 +509,15 @@ export function CardBody({ it, user, agent, status, readOnly, onOpen, onSession,
             </span>
           )}
         </div>
+        <div className="rd-cf">
         <div className="rd-el">{agent}s Vorbereitung</div>
         {b.from && (
-          <p className="rd-i4" style={{ fontSize: 12, marginTop: 1 }}>
+          <p className="rd-i4" style={{ fontSize: 12 }}>
             {b.from}
           </p>
         )}
-        <Editable id={it.id} html={b.groups.map(([h, l]) => `<p style="margin-top:12px">${esc(h)}</p><ul>${l.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>`).join("")} style={{ marginTop: 2 }} readOnly={ro} formats={formatsFor("meeting")} />
+        <Editable id={it.id} html={b.groups.map(([h, l]) => `<p style="margin-top:12px">${esc(h)}</p><ul>${l.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>`).join("")} readOnly={ro} formats={formatsFor("meeting")} />
+        </div>
       </>
     );
   if (b.k === "event")
@@ -533,16 +533,16 @@ export function CardBody({ it, user, agent, status, readOnly, onOpen, onSession,
           link="Im Kalender öffnen"
           onLink={onOpen}
         />
-        <p style={{ fontWeight: 600, fontSize: 14, margin: "2px 0 14px" }}>{b.event}</p>
+        <p style={{ fontWeight: 600, fontSize: 14 }}>{b.event}</p>
         {b.rows.length > 0 && <Changes rows={b.rows} id={it.id} />}
-        {b.note && <p className="rd-i2" style={{ marginTop: 14, whiteSpace: "pre-wrap" }}>{b.note}</p>}
+        {b.note && <p className="rd-i2" style={{ whiteSpace: "pre-wrap" }}>{b.note}</p>}
       </>
     );
   if (b.k === "learned")
     return (
       <>
         <TopLine left={<span className="rd-el">Neu im Gedächtnis · /ops</span>} />
-        <div className="rd-col" style={{ gap: 12, marginTop: 4 }}>
+        <div className="rd-col" style={{ gap: "var(--gap-bar)" }}>
           {b.facts.map((f) => (
             <LearnedRow key={f.path} f={f} readOnly={ro} />
           ))}
@@ -566,8 +566,8 @@ function LearnedRow({ f, readOnly }: { f: LearnedFact; readOnly?: boolean }) {
     revertFact(f).then(() => setGone("done"), (e) => (setGone(null), info(`Hat nicht geklappt: ${e?.message ?? e}`)));
   };
   return (
-    <div className="rd-col" style={{ gap: 2, opacity: gone === "done" ? 0.5 : 1 }}>
-      <div className="rd-row" style={{ gap: 8, alignItems: "baseline" }}>
+    <div className="rd-col" style={{ gap: "var(--s05)", opacity: gone === "done" ? 0.5 : 1 }}>
+      <div className="rd-row" style={{ gap: "var(--gap)", alignItems: "baseline" }}>
         <button type="button" className="rd-link rd-sp" style={{ textAlign: "left", fontWeight: 500, textDecoration: gone === "done" ? "line-through" : undefined }} aria-expanded={open} onClick={toggle}>
           {f.title}
         </button>
@@ -585,7 +585,7 @@ function LearnedRow({ f, readOnly }: { f: LearnedFact; readOnly?: boolean }) {
       <span className="rd-i4" style={{ fontSize: 12 }}>
         {[f.bereich, `${writerName(f.writer)}${f.update ? " (geändert)" : ""}`, f.source].filter(Boolean).join(" · ")}
       </span>
-      {open && <p className="rd-i2" style={{ whiteSpace: "pre-wrap", fontSize: 12.5, marginTop: 6 }}>{text ?? "Lädt …"}</p>}
+      {open && <p className="rd-i2" style={{ whiteSpace: "pre-wrap", fontSize: 12.5, paddingTop: "var(--s1)" }}>{text ?? "Lädt …"}</p>}
     </div>
   );
 }
@@ -594,7 +594,7 @@ function LearnedRow({ f, readOnly }: { f: LearnedFact; readOnly?: boolean }) {
 export function preparedHtml(it: Item): string | null {
   const b = it.body;
   if (b.k === "mail") return b.text ? textHtml(b.text) : null;
-  if (b.k === "update") return b.groups.map(([h, l]) => `<p style="margin-top:10px">${esc(h)}</p><ul>${l.map(([x, r]) => `<li>${esc(x)}<span class="rd-mono rd-sref" contenteditable="false">${esc(r)}</span></li>`).join("")}</ul>`).join("");
+  if (b.k === "update") return b.groups.map(([h, l]) => `<p style="margin-top:12px">${esc(h)}</p><ul>${l.map(([x, r]) => `<li>${esc(x)}<span class="rd-mono rd-sref" contenteditable="false">${esc(r)}</span></li>`).join("")}</ul>`).join("");
   if (b.k === "chat") return b.bullets?.length ? b.bullets.map((x) => `<li>${esc(x)}</li>`).join("") : b.draft ? textHtml(b.draft) : null;
   if (b.k === "ticket") return b.comment != null ? textHtml(b.comment) : null;
   if (b.k === "meeting") return b.groups.map(([h, l]) => `<p style="margin-top:12px">${esc(h)}</p><ul>${l.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>`).join("");

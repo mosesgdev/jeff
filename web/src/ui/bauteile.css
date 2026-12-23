@@ -1,7 +1,7 @@
 /* Bauteile page */
 .rd .rd-pad {
   /* the compact page head (.rd-phead) starts 24px below the sheet's top */
-  padding: var(--s6) 44px 40px;
+  padding: var(--s6) var(--page-m) var(--page-m);
   flex: 1;
   min-height: 0;
   display: flex;
@@ -53,7 +53,7 @@
 .rd .rd-btn-l {
   font-size: var(--t-meta);
   color: var(--ink3);
-  padding-top: 6px;
+  padding-top: var(--s15);
 }
 .rd .rd-btc {
   display: flex;
@@ -68,11 +68,27 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 6px;
+  gap: var(--s15);
+}
+/* the open slash menu needs its own room above the composer: four rows, its padding and rim, 6px under it */
+.rd .rd-btslash {
+  width: 100%;
+  padding-top: var(--s1);
+}
+.rd .rd-btslash::before {
+  content: "";
+  display: block;
+  height: calc(4 * var(--h-bar) + 2 * var(--s1) + 2px + 6px);
+}
+.rd .rd-btbar {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap);
 }
 .rd .rd-btk {
   font-size: var(--t-micro);
-  color: var(--ink4);
+  color: var(--ink3);
 }
 /* "Abstände": the scale and the roles, drawn with the tokens */
 .rd .rd-btp h3 {
@@ -80,15 +96,24 @@
   color: var(--ink2);
   margin: 0;
 }
+/* one grid for the scale and the roles, so their columns line up */
 .rd .rd-abl {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) max-content max-content max-content;
+  gap: var(--s4) var(--gap-bar);
+}
+.rd .rd-abl > * {
+  grid-column: 1 / -1;
+}
+.rd .rd-abl > ul {
   list-style: none;
   margin: 0;
   padding: 0;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) max-content max-content max-content;
-  column-gap: var(--gap-bar);
+  grid-template-columns: subgrid;
+  row-gap: 0;
 }
-.rd .rd-abl > li {
+.rd .rd-abl li {
   display: grid;
   grid-column: 1 / -1;
   grid-template-columns: subgrid;
@@ -128,15 +153,15 @@
   visibility: hidden;
 }
 .rd .rd-abh {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 56px));
+  align-items: end;
   gap: var(--gap);
 }
 .rd .rd-abb {
   display: grid;
   place-items: center;
-  min-width: var(--h-comp);
+  width: 100%;
   border-radius: var(--r-ctl);
   background: var(--blk);
 }

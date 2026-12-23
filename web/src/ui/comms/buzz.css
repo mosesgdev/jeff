@@ -3072,7 +3072,7 @@
   border: 0;
   border-radius: var(--r-full);
   font-size: 13px;
-  color: var(--ink3);
+  color: var(--ink2);
   transition: background-color var(--d1) ease-out, color var(--d1) ease-out;
 }
 .rd .bz-act-f .rd-tabs button::before {

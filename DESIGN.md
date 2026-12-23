@@ -168,7 +168,7 @@ works in (`views/SessionPane.tsx`, `server/term`).
 composer opens the slash menu above the field (`Composer` `commands`, `ui.tsx`; Bauteile "Slash-Menü"): `/btw` "Nebenfrage:
 eigene Session daneben, kennt diesen Verlauf, schreibt nicht hinein" and `/branch` "Abzweigen: ganze Session kopieren und
 dort dauerhaft weiterarbeiten". A card on `--raise`, 1px `--line`, radius 12, `--card-shadow`; the command in
-`var(--f-mono)` `--ink`, the hint in `--ink2`; the active row on `--sel`. Arrows choose, Enter or Tab takes one, Esc
+`var(--f-mono)` `--ink`, the hint in `--ink2`; rows 36px, radius 8, 4px inside the card (8 = 12 − 4); the active row on `--sel`. Arrows choose, Enter or Tab takes one, Esc
 closes; it filters while typing and closes once a space follows the command. `/btw <Frage>` + Enter opens the side
 question **to the right of the session** as the pane kind `"session"` (`views/SessionPane.tsx`), like the browser: the
 chat slims to its column, the side column gives way, the grip drags. Its head: a small grey `btw` (mono, `--soft`), the
@@ -234,13 +234,13 @@ Session → Unter-Session, the same on the web and the iPhone:
 | Bereich | In a Bereich the list is that Bereich only (Alex, 19 Dec: in the immoautomation channel the other channels have no business there): its name heads the list, its projects are the lines; the rail switches Bereiche. On Jeff's own page (no Bereich) every Bereich is one line (logo as app icon, name 14px/500) in config order, and only the Bereich of the open session is open, as the card. | A folded line shows what waits inside: a blue count for "braucht dich", else a ring when something runs. |
 | Projekt | One line, 32px: a coloured app icon (20px, radius 6) with the project's initial in white, colour from `lib/projectColor.ts` (FNV-1a of the id over 8 muted hues; iPhone `T.projectColor`), name 13.5px. The same colour on the wide Bereich page (folder and tree line). | Every project with open sessions is one line, in a fixed held order; only the project of the open session is open, as a quiet bordered group card (radius 12, 1px `--line`, a 2.5% ink tint) holding its sessions. "Ohne Projekt" has a neutral icon. A Bereich without projects shows its sessions right under its name. |
 | Session | 30px, indented under its project, 13px `--ink2` (`--ink`/500 when open or waiting), a status glyph in front. | Opening changes the highlight (`--sel`) and, across Bereiche or projects, which card is open; nothing else moves. Erledigt takes the line away at once and "N erledigt" counts it, also for the open session (it stays open beside the list; Alex, 20 Dec); only a session opened while already erledigt (from "N erledigt") keeps its line, so Alex sees where he is. Wieder öffnen brings the line back at once. |
-| Unter-Session | Further in (37px), a tree line from its parent (1.5px `--ink4`, rounded elbow), runner badge `T3` / `Hermes` (mono 9.5px), 12.5px. | Waiting and running ones always show; finished ones fold into "+N" that only Alex unfolds; Erledigt on an open one folds it at once. The same on the wide Bereich page and Jeff's page. |
+| Unter-Session | Further in: its glyph stands under the parent's title (tile 20 + gap 8), a tree line from its parent (1.5px `--ink4`, rounded elbow), runner badge `T3` / `Hermes` (mono 9.5px), 12.5px. | Waiting and running ones always show; finished ones fold into "+N" that only Alex unfolds; Erledigt on an open one folds it at once. The same on the wide Bereich page and Jeff's page. |
 | Status | Glyph: amber dot = braucht dich, muted red = blockiert, blue ring = läuft, green dot = neu, an empty ring = quiet. An open decision also says its word at the end (Frage, Freigabe, Braucht dich, Blockiert). | Never colour alone: the words for decisions, an aria-label for every glyph. |
 
 Chrome stays low: "+" (new session in that Bereich or project) and "⋯" (the session's menu) appear only on hover or
 focus. A click on a folded Bereich or project line opens it for a look until another session opens. The content
 beside the tree sits in an inset, rounded panel (margin 8, radius 12 = the sheet's 20 minus the gap, `--stage`, 1px `--line`). Polish: rows inside the card are
-radius 9 (12 − 3 padding); +, ⋯ and "+N" press to 0.96 and reach 40px wide; a status change cross-fades its glyph and a
+radius 8 (12 − 4 padding); +, ⋯ and "+N" press to 0.96 and reach 40px wide; a status change cross-fades its glyph and a
 project opening staggers its rows, both only after the first paint and never with reduced motion.
 
 **iPhone:** the same marks on the Bereich page and on Home: project app icons in the project colour, Unter-Sessions
@@ -385,7 +385,7 @@ one pill button "● 4480", its stop in its menu. What gives way and in which or
 whenever it is under 560px wide by itself (navbar at 1100, a wide side list). iPhone: the same quiet status in the header pill, the ••• sheet
 offers Anhalten (running), Wieder öffnen (closed) or Als erledigt markieren (`SheetAction.lifecycle`).
 **Session-Kopf klappt per Messung ein (Alex, 23 Dec).** Nothing in the head ever runs past the chat column or lies on another
-control, at any width. The head measures itself (`views/headFit.ts`: on width, content and loaded font; no fixed widths) and
+control, at any width. The head is the shared bar (§3 Spacing, rule 5) with its own steps (`views/headFit.ts`). It measures itself (on width, content and loaded font; no fixed widths) and
 takes these steps in order until it fits: "· automatisch"; the Bereich's name (the swatch stays; without a colour only the
 arrow); the project's name ends in "…"; status and pills in their short form; the project as its folder (name in tooltip and
 label); servers, watchers and "Link im Browser" as their mark; 8px instead of 12px between the tools; the overflow menu; the
@@ -510,7 +510,8 @@ inside a component. 40 and 64 (`--page-m`, `--page-l`) only for a page's own edg
 8 or 12, a 14 becomes 12 or 16, by its role, never by rounding.
 
 **2. The parent sets the distance.** Siblings are kept apart by `gap` on their container; a component has no margin
-outside itself. Exceptions: `margin: auto`, a negative margin for a hit area or edge-to-edge content, rendered Markdown.
+outside itself. Exceptions: `margin: auto`, a negative margin for a hit area or edge-to-edge content, the elements inside
+rendered Markdown (`.rd-jt`, `.rd-note-md`, `.mo-text`).
 
 **3. Roles.** Take the role's token first, a bare step only where no role fits.
 
@@ -533,7 +534,10 @@ Inner radius = outer radius − distance.
 
 **5. Bars.** Every place in a bar is set by a class on the part itself; no broad selector like `> button`. Exactly one
 named text shrinks. Every extra part has the steps full, icon, menu. Cutting off (`overflow: hidden`) is never the
-answer to too little room.
+answer to too little room. The shared bar does this (`Bar.tsx`, `.rd-bar`; Bauteile "Leiste"): the project page with
+a coordinator and the meeting use `Bar`, the session head uses its measuring (`useBarFit`). It gives way in order:
+the grey extra (`-sub`), the Bereich's name, the words of the extra parts, then their menu ("Mehr: …"); the title keeps
+~20 characters first, 104px at last. A new head takes this bar, never its own.
 
 **6. Registered exceptions.** Only these; a comment in the code allows nothing.
 
@@ -543,6 +547,11 @@ answer to too little room.
 | Composer, one row | 5 | radius 20 = 15 + 5 (two rows: 23 = 15 + 8, on the scale) |
 | `.nb-switch` | 3 | radius 10 = 7 + 3 |
 | iPhone content edge | 20 | 16 + 4 (`T.pad + T.inset`) |
+
+**Enforced.** `pnpm test` (`scripts/spacing`) reads CSS, inline styles and Swift, and the deploy's gate stops on every
+violation that is not live already: off the scale, a raw px value instead of a token (web; the iPhone once its tokens are
+there), a positive margin between siblings. Old ones may only go. `node scripts/spacing/report.ts` lists them per file.
+This table and `scripts/spacing/exceptions.ts` must match.
 
 A measure Alex approved elsewhere in this file wins over these rules, except in Buzz and Kalender: there scale and roles
 win (Alex, 23 Dec 2026). The Kalender's hour height and the place and height of its events are time, not spacing.
@@ -728,11 +737,11 @@ Use only what `ui.tsx` exports. Their rules:
 | **Tag** | Bereich or meta label with swatch; harness and model only inside a session. |
 | **Field** | Labels above or as placeholder; focus draws a 1px ink ring on the container. |
 | **Composer** | One shape everywhere: 40px pill, field, mic (voice input), round send. No other composer. With pickers it takes two rows: the field on top, below one toolbar in two groups. Left: `+`, project pill. In the Mac app `+` opens a small menu (Datei anhängen …, Zwischenablage-Verlauf ⌘⇧V) instead of a second, unlabelled clipboard icon; a composer without attach keeps a labelled clipboard button. Right: model pill (Hermes/T3), mic, send. Send always sits bottom right. The same padding on all four sides (8px), and the corner is concentric with the controls (radius = 15 + 8). Every control is 30px high: pills, `+`, clipboard, live, mic and send, the round ones with a 30px hover surface. One fixed gap (4px) between controls. The toolbar never wraps. When room runs out, one step at a time: first the model pill keeps only its icon and chevron, then the project name ends in … (CSS ellipsis, at least about 12 letters, full name in `title`; "Ohne Projekt" is never shortened), last the project pill keeps folder and chevron. Every picker is one button with one background (12px `--ink2` on 6% ink, 8px side padding, icon, label and chevron 6px apart); hover and focus sit on that button only. The left group never gets narrower than its controls, so no pill ever slides under another. Icons and placeholder use `--ink2` (icons ≥ 3:1, text ≥ 4.5:1). Send is full `--ink` when there is something to send, otherwise a faint disc with an `--ink4` arrow and not clickable (light and dark). The placeholder names the recipient ("Nachricht an Jeff", "· Projekt" only when one is picked). Styles: `components.css` (`.rd-pill`, `.rd-cbar`), `views.css` (`.rd-hpick`), fitting: `useComposerFit` in `ui.tsx`. |
-| **Card** | Head (layer logo, title, area line, time), body (the prepared content), foot (main action, then Später, Erledigt as icons). Done cards fold into one line with the outcome. |
+| **Card** | Head (44px: layer logo, title, area line, time), body (the prepared content), foot (main action, then Später, Erledigt as icons). Done cards fold into one line with the outcome. |
 | **Row** | Logo or avatar tile, title, area line under it, optional right meta. Selected = `--sel`. |
 | **Status** | `Dot` grey Ruhe · `WorkDot` in Bereich colour, pulsing, Läuft · blue Braucht dich · green Fertig. |
 | **Switch** (`.rd-sw`) | On and off apart at a glance (Alex, 23 Dec): on is a track filled with `--ink` and a knob in `--stage`, off an empty `--soft` track with a hairline and a white knob, light and dark; never blue (colour is status). It flips on the click and the save runs behind; a failed save puts it back and says why under it (`role="alert"`), never only a toast. iPhone: `InkSwitch` (Theme.swift), the same. |
-| **Segmented / Tabs** | Segmented for a setting (Solide / Glas / Klar), Tabs for a view switch (Nach Dingen / Nach Personen). |
+| **Segmented / Tabs** | Segmented for a setting (Solide / Glas / Klar), Tabs for a view switch (Nach Dingen / Nach Personen). Segmented: 30px, radius 10, 2px inside, buttons 26px radius 8. An idle tab is `--ink2` (at least 4.5:1 in light and dark), never `--ink3`. |
 | **Menu** | Popovers with swatches, check for current, shortcut on the right. An action row in a choice menu ("Neues Projekt") sits in its own foot under a separator: `plus` in the icon column, label in ink2, no check; a click turns it into a `Field` in place (Enter makes, Esc cancels only the field). A long list scrolls above the foot, which stays. |
 | **Toast** | One line, one action, usually Rückgängig (Eingang actions). Sends go out at once: no toast while they go out, only "Nicht gesendet – nochmal?" when one fails. |
 | **Kbd** | Shortcut hints, mono. |
@@ -747,7 +756,7 @@ until Bauteile shows all five in light and dark.
 always take the two-row shape (`stack`), also without pickers: field on top, toolbar below (`+` left; mic and send
 right), as in the reference's home composer. `variant="inline"` is the compact pill inside a card (Steuern): 40px,
 `--raise` with a 1px hairline instead of the float shadow, fully round, Alex's avatar left of it, no mic and
-no status line, send inside on the right; Alex's avatar is 26px with a 9px gap, so the pill starts on the card's
+no status line, send inside on the right; Alex's avatar is 26px with an 8px gap, so the pill starts on the card's
 text column (faint disc when empty, ink when there is text). A `token` ("@Jeff") stands
 in front of the text in `--mention` as text colour only, never a chip; Backspace at the very start removes it as a
 whole. Fokus' composer floats over the margin thread: centred, at most 560px, `--raise` with a soft shadow, the

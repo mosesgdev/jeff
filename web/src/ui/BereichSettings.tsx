@@ -88,7 +88,7 @@ export function BereichSettings({ area, onClose, onLooks }: { area: AreaLook; on
 
   return (
     <div ref={ref} className={cx("rd-pop", "rd-sheet", out && "out")} role="dialog" aria-label={`Einstellungen für ${area.name}`} aria-busy={busy || undefined}>
-      <div className="rd-row" style={{ gap: 8 }}>
+      <div className="rd-row" style={{ gap: "var(--gap)" }}>
         <span style={{ fontWeight: 600, fontFamily: "var(--f-head)", fontSize: 15 }}>Einstellungen</span>
         <span className="rd-i4 rd-tr rd-sp" style={{ fontSize: 12 }}>
           {area.name}
@@ -98,13 +98,13 @@ export function BereichSettings({ area, onClose, onLooks }: { area: AreaLook; on
 
       <section className="rd-apsec">
         <p className="rd-lbl">Logo</p>
-        <div className="rd-row" style={{ gap: 12, marginTop: 10 }} {...drop}>
+        <div className="rd-row" style={{ gap: "var(--gap-bar)" }} {...drop}>
           <label className={cx("rd-bslogo", drag && "drag")} role="button" tabIndex={0} data-tip={area.customLogo ? "Logo ersetzen" : "Logo hochladen"} aria-label={area.customLogo ? "Logo ersetzen" : "Logo hochladen"} onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && (e.preventDefault(), (e.currentTarget.querySelector("input") as HTMLInputElement)?.click())}>
             <Swatch color={area.color} logo={area.logo} logoFull={area.logoFull} size={24} />
             <input type="file" accept={ACCEPT} hidden onChange={(e) => (void upload(e.target.files), (e.target.value = ""))} />
           </label>
-          <div className="rd-col" style={{ gap: 4, minWidth: 0 }}>
-            <div className="rd-row" style={{ gap: 12 }}>
+          <div className="rd-col" style={{ gap: "var(--gap-dense)", minWidth: 0 }}>
+            <div className="rd-row" style={{ gap: "var(--gap-bar)" }}>
               <label className="rd-link" role="button" tabIndex={-1} style={{ cursor: "pointer" }}>
                 {area.customLogo ? "Ersetzen" : "Hochladen"}
                 <input type="file" accept={ACCEPT} hidden onChange={(e) => (void upload(e.target.files), (e.target.value = ""))} />
@@ -126,7 +126,7 @@ export function BereichSettings({ area, onClose, onLooks }: { area: AreaLook; on
           id="rd-bsname"
           value={name}
           maxLength={40}
-          style={{ marginTop: 10, width: "100%" }}
+          style={{ width: "100%" }}
           onChange={(e) => setName(e.target.value)}
           onBlur={saveName}
           onKeyDown={(e) => {
@@ -144,7 +144,7 @@ export function BereichSettings({ area, onClose, onLooks }: { area: AreaLook; on
 
       <section className="rd-apsec">
         <p className="rd-lbl">Farbe</p>
-        <div className="rd-row" role="radiogroup" aria-label="Farbe" style={{ gap: 6, marginTop: 10, flexWrap: "wrap" }}>
+        <div className="rd-row" role="radiogroup" aria-label="Farbe" style={{ gap: "var(--gap)", flexWrap: "wrap" }}>
           {colors.map((c) => {
             const on = area.color === c;
             return <button key={c} type="button" role="radio" aria-checked={on} className={cx("rd-swb", on && "on")} style={{ background: c }} onClick={() => !on && setColor(c)} aria-label={`Farbe ${c}`} />;
@@ -167,7 +167,7 @@ export function BereichSettings({ area, onClose, onLooks }: { area: AreaLook; on
         </p>
       )}
 
-      <div className="rd-row" style={{ gap: 16, paddingTop: 12, marginTop: 10, borderTop: "1px solid var(--hair)" }}>
+      <div className="rd-row" style={{ gap: "var(--s4)", paddingTop: "var(--s3)", borderTop: "1px solid var(--hair)" }}>
         <button type="button" className="rd-qlink" data-looks-open onClick={onLooks}>
           Aussehen …
         </button>
