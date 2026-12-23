@@ -352,11 +352,32 @@ body.shell-mac .rd.focus > .rd-rail,
 body.shell-mac .rd.focus > .tb {
   -webkit-app-region: no-drag;
 }
+.rd .rd-bt .rd-h1,
+.rd .rd-bt .rd-sub {
+  margin: 0;
+  padding: 0;
+}
 .rd .rd-btp h2 {
   font-weight: 600;
   font-size: var(--t-ui);
   line-height: 1.3;
   font-family: var(--f-head);
+}
+.rd .rd-btp h3 {
+  font-weight: 600;
+  font-size: var(--t-meta);
+  line-height: 1.3;
+  font-family: var(--f-head);
+}
+.rd .rd-abl code {
+  font-size: var(--t-meta);
+  line-height: 1.3;
+  font-family: var(--f-mono);
+}
+.rd .rd-abn {
+  font-size: var(--t-meta);
+  line-height: 1.3;
+  font-family: var(--f-mono);
 }
 .rd .rd-ed ul,
 .rd .rd-ed ol {
