@@ -23,6 +23,25 @@ export interface Procs {
 const ACCOUNTS = ["team-immo", "team-make"];
 const sha = (s: string) => createHash("sha256").update(s).digest("hex");
 
+/** The known accounts' tokens as SHA-256 → account. */
+export function accountHashes(home: string): Map<string, string> {
+  const m = new Map<string, string>();
+  for (const a of ACCOUNTS) {
+    try {
+      m.set(sha(readFileSync(join(home, ".config/claude-tokens", a), "utf8").replace(/\n+$/, "")), a);
+    } catch {
+      /* no token file for it */
+    }
+  }
+  return m;
+}
+
+/** The account of a process, from the token in its environment (a `ps -E` command column). */
+export function accountOf(command: string, hashes: Map<string, string>): string | null {
+  const tok = command.match(/\bCLAUDE_CODE_OAUTH_TOKEN=(\S+)/)?.[1];
+  return tok ? (hashes.get(sha(tok)) ?? null) : null;
+}
+
 /** T3's provider log of a thread: `mcp:abc` → events.mcp-abc.log. The last Claude session id in its tail. */
 export function claudeSessionOf(native: string, logDir: string): string | null {
   const file = join(logDir, `events.${native.replace(/:/g, "-")}.log`);
@@ -50,31 +69,19 @@ export function parsePs(out: string, session: string, hashes: Map<string, string
   for (const line of out.split("\n")) {
     const m = line.match(/^\s*(\d+)\s+(claude\s.*)$/);
     if (!m || !(m[2].includes(`--session-id=${session}`) || m[2].includes(`--resume=${session}`))) continue;
-    const tok = m[2].match(/\bCLAUDE_CODE_OAUTH_TOKEN=(\S+)/)?.[1];
-    procs.push({ pid: Number(m[1]), account: tok ? (hashes.get(sha(tok)) ?? null) : null });
+    procs.push({ pid: Number(m[1]), account: accountOf(m[2], hashes) });
   }
   return procs;
 }
 
 export function macProcs(o: { home: string; run: (bin: string, args: string[], o: { timeout?: number }) => Promise<string>; log?: (...a: unknown[]) => void }): Procs {
   const logDir = join(o.home, ".t3/userdata/logs/provider");
-  const hashes = () => {
-    const m = new Map<string, string>();
-    for (const a of ACCOUNTS) {
-      try {
-        m.set(sha(readFileSync(join(o.home, ".config/claude-tokens", a), "utf8").replace(/\n+$/, "")), a);
-      } catch {
-        /* no token file for it */
-      }
-    }
-    return m;
-  };
   return {
     async of(native) {
       const session = claudeSessionOf(native, logDir);
       if (!session) return [];
       const out = await o.run("/bin/ps", ["-E", "-axww", "-o", "pid=,command="], { timeout: 15_000 });
-      return parsePs(out, session, hashes());
+      return parsePs(out, session, accountHashes(o.home));
     },
     kill(pid) {
       try {

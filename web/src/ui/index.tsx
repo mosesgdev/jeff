@@ -62,6 +62,7 @@ import { ownKind } from "../lib/homeStatus.ts";
 import { KontextSide as KontextSideView, SideSheet } from "./views/Side.tsx";
 import { bereichModel } from "../lib/bereichModel.ts";
 import { quiet } from "./quiet.tsx";
+import { askFocus } from "../lib/launcher.ts";
 
 // The big parts render again only when their data changes (quiet.tsx), not on every Frame render.
 const Rail = quiet(RailView);
@@ -160,9 +161,11 @@ function Frame({ ws }: { ws: JeffConfig }) {
     document.addEventListener("visibilitychange", f);
     return () => (window.removeEventListener("focus", f), document.removeEventListener("visibilitychange", f));
   }, []);
+  /** ⌘J: Jeff's page with the cursor in its text field, also when the page is open already. */
+  const askJeff = () => (setView("jeff"), askFocus());
   // ⌘J Jeff, ⌘L Browser, ⌘K Eingang, ⌘⇧S navigation on top / left: from the shell's menu, or the keyboard in a plain tab.
   useEffect(() => {
-    const go = (k: string) => (k === "j" ? setView("jeff") : k === "l" ? setView("browser") : k === "k" ? setView("eingang") : k === "nav" ? toggleNavMode() : undefined);
+    const go = (k: string) => (k === "j" ? askJeff() : k === "l" ? setView("browser") : k === "k" ? setView("eingang") : k === "nav" ? toggleNavMode() : undefined);
     const offShell = shell()?.onKey(go);
     const key = (e: KeyboardEvent) => {
       if (shell() || !(e.metaKey || e.ctrlKey)) return;
@@ -830,7 +833,7 @@ function Frame({ ws }: { ws: JeffConfig }) {
         <QuoteLayer />
         {zen && <div className="rd-focus-edge" aria-hidden />}
         {zen && <div className="rd-focus-drag" aria-hidden />}
-        {topbar && <TopBar view={base} go={setView} areas={areas} curArea={curArea} sums={sums} need={need} jeffMode={jeffMode} user={ws.user.name} agent={ws.agent.name} side={ctxPage ? !!ctxShow : !sideOff && (colShown || !!pane)} onSide={() => (coordPage ? (mid ? setCoordOff(!coordOff) : setSheet((x) => !x)) : ctxPage && !wide ? setSheet((x) => !x) : setSideOff((x) => !x))} focus={zen} onFocus={() => toggleFocusMode()} />}
+        {topbar && <TopBar view={base} go={setView} onAsk={askJeff} areas={areas} curArea={curArea} sums={sums} need={need} jeffMode={jeffMode} user={ws.user.name} agent={ws.agent.name} side={ctxPage ? !!ctxShow : !sideOff && (colShown || !!pane)} onSide={() => (coordPage ? (mid ? setCoordOff(!coordOff) : setSheet((x) => !x)) : ctxPage && !wide ? setSheet((x) => !x) : setSideOff((x) => !x))} focus={zen} onFocus={() => toggleFocusMode()} />}
         {!topbar && <Rail
           ws={ws}
           view={base}

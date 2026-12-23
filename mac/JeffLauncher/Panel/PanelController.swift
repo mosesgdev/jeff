@@ -16,7 +16,8 @@ final class LauncherPanel: NSPanel {
 
 @MainActor
 final class PanelController: NSObject, NSWindowDelegate {
-  static let size = NSSize(width: 760, height: 560)
+  /// Tall enough for the longest launcher: header, a full list, the hint on Bedienungshilfen, the usage strip, footer.
+  static let size = NSSize(width: 760, height: 700)
   let panel: LauncherPanel
   let launcher: Launcher
   private var monitor: Any?
@@ -54,6 +55,12 @@ final class PanelController: NSObject, NSWindowDelegate {
   /// The launcher shortcut: show (keeping what it showed if reopened within a minute), or hide when it is up.
   func toggleLauncher() {
     if panel.isVisible, launcher.st.stack.first == .launcher { hide(); return }
+    openLauncher()
+  }
+
+  /// Shows the launcher; one that is open already stays open (the search field in Jeff's window).
+  func openLauncher() {
+    if panel.isVisible, launcher.st.stack.first == .launcher { panel.makeKey(); launcher.focusToken = UUID(); return }
     var st = launcher.st.reopened(hiddenAt: hiddenAt)
     if st.stack.first != .launcher { st = PanelState() }
     launcher.st = st
@@ -103,7 +110,9 @@ final class PanelController: NSObject, NSWindowDelegate {
     let vf = screen.visibleFrame
     let top = vf.maxY - vf.height / 3 + 120
     let x = vf.midX - Self.size.width / 2
-    panel.setFrame(NSRect(x: x, y: min(vf.maxY, top) - Self.size.height, width: Self.size.width, height: Self.size.height), display: false)
+    // On a low screen it moves up, so the footer stays in sight.
+    let y = min(vf.maxY - Self.size.height, max(vf.minY, min(vf.maxY, top) - Self.size.height))
+    panel.setFrame(NSRect(x: x, y: y, width: Self.size.width, height: Self.size.height), display: false)
   }
 
   func windowDidResignKey(_: Notification) {

@@ -9,6 +9,9 @@ Contains AGPL-3.0 code from Tinycast, see `NOTICE.md`.
   ↵ runs; a session or Bereich opens in Jeff's main window (`jeff://session/<id>`, `jeff://bereich/<id>`,
   handled by `app/main.cjs`). **⇥** asks Jeff: a new Hermes session, the answer streams in the panel (`/api/gw`),
   follow-ups go into the same session, **⌘J** opens it in the main window. **Esc**: clear → back → close.
+  The search field in Jeff's window opens the same panel (`app/launcher.cjs` ↔ `Platform/ShellLink.swift`, a
+  distributed notification; not a URL scheme, which any web page could open). Without text a strip under the list shows
+  the subscriptions' usage (`/api/usage`, `server/usage/`).
 - **⌥⇥** Window switcher: running apps and their windows, front to back; ⇥ moves on, letting go of ⌥ switches.
 - **⌥⌘V** Clipboard history (also the launcher command "Zwischenablage-Verlauf"): text, images, files, colours;
   search, pins (⌘P), preview, ↵ pastes into the previous app (needs Accessibility; without it ↵ copies), ⌘↵ copies,

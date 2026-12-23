@@ -70,3 +70,30 @@ test("Kontext while the project's page loads: a calm line, then the cards", asyn
   assert.equal(await load.count(), 0);
   await page.close();
 });
+
+// The search field (Alex, 23 Dec: a click did nothing useful): the Mac launcher where one answers, else what ⌘J does.
+async function openWith(launcher: string | null): Promise<Page> {
+  const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+  if (launcher) await page.addInitScript(`const off = () => () => {}, no = async () => {}; window.jeffShell = { kind: "electron", notify: no, setTheme: no, setNav: no, onKey: off, onOpen: off, onNotifyOpen: off, browser: { list: async () => ({ active: null, tabs: [] }), setBounds: no, onState: off, onNotice: off }, launcher: { status: async () => (${launcher}), open: async () => (window.opens = (window.opens ?? 0) + 1, !!(${launcher})) } }`);
+  await page.goto(url + "?v=koordinator");
+  await page.waitForSelector(".tb");
+  await page.waitForTimeout(400);
+  return page;
+}
+const asked = (page: Page) => page.evaluate(() => { const w = window as unknown as { opens?: number; asked?: number }; return [w.opens ?? 0, w.asked ?? 0]; });
+for (const [name, launcher, key, want] of [
+  ["a running launcher: ⌘Space, the click opens it", `{ shortcut: "⌘Space" }`, "⌘Space", [1, 0]],
+  ["its shortcut taken by another app: no key shown, the click still opens it", `{ shortcut: "" }`, null, [1, 0]],
+  ["no launcher answers: ⌘J, the click is ⌘J", "null", "⌘J", [1, 1]],
+  ["a browser tab or an older shell: ⌘J, the click is ⌘J", null, "⌘J", [0, 1]],
+] as const)
+  test(`search field, ${name}`, async () => {
+    const page = await openWith(launcher);
+    const field = page.locator(".tb-search");
+    assert.equal(await field.locator("kbd, .rd-kbd").count(), key ? 1 : 0);
+    if (key) assert.equal((await field.locator("kbd, .rd-kbd").first().textContent())?.trim(), key);
+    await field.click();
+    await page.waitForTimeout(100);
+    assert.deepEqual(await asked(page), want);
+    await page.close();
+  });

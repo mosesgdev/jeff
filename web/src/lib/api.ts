@@ -43,6 +43,13 @@ export type ShellApi = {
   onKey(fn: (k: string) => void): () => void;
   /** A jeff:// link (the Mac launcher, mac/) asks the main window to show a view (index.tsx View). Missing in older app builds. */
   onOpen?(fn: (view: string) => void): () => void;
+  /** The native Mac launcher (app/launcher.cjs, lib/launcher.ts). Missing in older app builds. */
+  launcher?: {
+    /** The running launcher and its shortcut ("" = taken by another app); null = none answers. */
+    status(): Promise<{ shortcut: string } | null>;
+    /** Opens its panel (an open one stays open); true = it did. */
+    open(): Promise<boolean>;
+  };
   /** Clipboard history, kept on this Mac only (app/clipboard.cjs). Missing in older app builds. */
   clipboard?: {
     list(): Promise<ClipEntry[]>;

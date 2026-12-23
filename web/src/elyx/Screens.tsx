@@ -73,7 +73,7 @@ function Shell({ area, dark, nav, railCollapsed, children }: { area: string | nu
   }
   return (
     <div className={"rd rd-root" + (top ? " with-tb" : "") + (dark ? " dark" : "")} style={{ "--ground": ground, width: "100%", height: "100%", minHeight: 900 } as CSSProperties}>
-      {top && <TopBar view={area ? `bereich:${area}` : "jeff"} go={nop} areas={areas} curArea={area} sums={sums} need={needItems.length} jeffMode="idle" user={ws.user.name} agent={ws.agent.name} side onSide={nop} />}
+      {top && <TopBar view={area ? `bereich:${area}` : "jeff"} go={nop} onAsk={nop} areas={areas} curArea={area} sums={sums} need={needItems.length} jeffMode="idle" user={ws.user.name} agent={ws.agent.name} side onSide={nop} />}
       {!top && <Rail ws={ws} view={area ? `bereich:${area}` : "jeff"} go={nop} areas={areas} curArea={area} running={running} waiting={waiting} need={needItems.length} jeffMode="idle" online onLooks={nop} onSettings={nop} mailCount={0} waCount={0} collapsed={railCollapsed} />}
       <main className="rd-stage">{children}</main>
       <Tooltips />

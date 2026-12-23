@@ -1312,8 +1312,8 @@ body.rd-dragging .rd .rd-split.with-tree > .rd-split-grip::after {
 .rd .tb-ib.on {
   color: var(--ink);
 }
-/* 40px hit area around a 36px icon button, without overlapping its neighbours' visible boxes */
-.rd .tb-ib::after {
+/* 40px hit area around a 36px icon button (and the search field, 36px tall), without overlapping its neighbours' visible boxes */
+.rd :is(.tb-ib, .tb-search)::after {
   content: "";
   position: absolute;
   inset: -2px;

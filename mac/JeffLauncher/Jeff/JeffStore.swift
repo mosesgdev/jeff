@@ -17,6 +17,8 @@ final class JeffStore {
   var config: AppConfig?
   var sessions: [Session] = []
   var online = false
+  /// The subscriptions' usage (Usage.swift); before the first answer nothing is available.
+  var usage: [UsageAccount] = UsageAccount.unknown
   var error: String?
   /// What a running turn does right now (session.activity: a tool name, "denkt nach", "schreibt"), by session id.
   var activity: [String: String] = [:]
@@ -27,6 +29,7 @@ final class JeffStore {
   /// A short line in the panel's footer ("Gesendet.", "Hat nicht geklappt: …").
   var notice: String?
   @ObservationIgnored private var liveTask: Task<Void, Never>?
+  @ObservationIgnored private var usageTask: Task<Void, Never>?
   @ObservationIgnored private var followed: String?
   var followedId: String? { followed }
   @ObservationIgnored private var gateway: Gateway?
@@ -39,10 +42,18 @@ final class JeffStore {
   func start() {
     guard liveTask == nil else { return }
     Task { await refresh() }
+    // The server refreshes when asked and says so (`usage.changed`): asked every 5 minutes, the strip is current the
+    // moment the panel opens and never waits.
+    usageTask = Task { [weak self] in
+      while !Task.isCancelled {
+        await self?.loadUsage()
+        try? await Task.sleep(for: .seconds(300))
+      }
+    }
     liveTask = Task { [weak self] in
       for await e in Live.events(online: { ok in Task { @MainActor in
         self?.online = ok
-        if ok { await self?.refresh() }
+        if ok { await self?.refresh(); await self?.loadUsage() }
       } }) {
         self?.handle(e)
       }
@@ -56,6 +67,10 @@ final class JeffStore {
     if let cc { config = cc }
     if let ss { sessions = ss.sessions }
     error = cc == nil ? "Jeff ist gerade nicht erreichbar." : nil
+  }
+
+  func loadUsage() async {
+    if let u = try? await API.get("/api/usage", as: UsageList.self), !u.accounts.isEmpty { usage = u.accounts }
   }
 
   private func handle(_ e: LiveEvent) {
@@ -73,6 +88,7 @@ final class JeffStore {
       if v.session.id == followed, v.session.state != .running { Task { await loadTurns() } }
     case "session.removed": if let v = try? JSONDecoder().decode(Gone.self, from: e.data) { sessions.removeAll { $0.id == v.id } }
     case "session.activity": if let a = try? JSONDecoder().decode(Act.self, from: e.data) { activity[a.id] = a.status }
+    case "usage.changed": Task { await loadUsage() }
     case "config.changed": Task { config = (try? await API.get("/api/config", as: AppConfig.self)) ?? config }
     default: break
     }

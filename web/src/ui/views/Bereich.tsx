@@ -26,6 +26,7 @@ import { type IconName, Button, Composer, Dot, Field, Icon, IconButton, Logo, Me
 import { activeOf, btwTitle, byActivity, lastActive } from "../../lib/sessionOrder.ts";
 import { projectColor } from "../../lib/projectColor.ts";
 import { Glyph } from "./SessionTree.tsx";
+import { useAskFocus } from "../../lib/launcher.ts";
 import { useHeldOrder, useHover } from "../../lib/stableOrder.ts";
 import { bereichModel, headLine, PROJECT_ROWS, stateLine, type BereichModel, type BRow } from "../../lib/bereichModel.ts";
 
@@ -522,6 +523,8 @@ export function StartComposer({ area, areas, sessions, agent, project, onSession
     }
   };
   useEffect(() => setT3(null), [area.id]);
+  // ⌘J on Jeff's page itself (not in the narrow list beside a session, which ⌘J leaves): the cursor goes here.
+  useAskFocus(overview && !narrow, () => fileIn.current?.parentElement?.querySelector<HTMLElement>(".rd-cw textarea"));
   // GPT Live on Jeff's own page, into his main session: the one the first call started (remembered on this Mac) as
   // long as it is still there, else a new one. Started while a session is open (Alex, 21 Dec): the call is its own
   // new session, linked to that one (voiceFrom) and in its Bereich and project; its first message carries the

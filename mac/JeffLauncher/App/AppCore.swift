@@ -63,6 +63,7 @@ final class AppCore: NSObject, NSMenuDelegate {
   let hotKeys = HotKeyCenter()
   let monitor: ClipboardMonitor
   let rates = RatesStore()
+  private var shellLink: ShellLink?
   private var sampler: NSColorSampler?
   private var statusItem: NSStatusItem?
   private var settingsWindow: NSWindow?
@@ -82,6 +83,7 @@ final class AppCore: NSObject, NSMenuDelegate {
       guard let self else { return }
       self.rates.refreshIfStale()
       self.launcher.rates = self.rates.current
+      Task { await self.jeff.loadUsage() }
     }
     monitor.onChange = { [weak self] in
       guard let self, self.panel.isVisible, self.launcher.st.screen == .clipboard else { return }
@@ -91,6 +93,9 @@ final class AppCore: NSObject, NSMenuDelegate {
     jeff.start()
     registerHotKeys()
     installStatusItem()
+    // The search field in Jeff's window opens the panel (ShellLink.swift).
+    shellLink = ShellLink(shortcut: { [weak self] in self?.launcherTaken == false ? Shortcuts.get(.launcher).label : "" },
+                          open: { [weak self] in self?.panel.openLauncher() })
   }
 
   func registerHotKeys() {
@@ -100,6 +105,9 @@ final class AppCore: NSObject, NSMenuDelegate {
     hotKeys.register(id: Shortcuts.Id.textActions.rawValue, shortcut: Shortcuts.get(.textActions)) { [weak self] in Task { await self?.textActions() } }
     hotKeys.register(id: Shortcuts.Id.colorPicker.rawValue, shortcut: Shortcuts.get(.colorPicker)) { [weak self] in self?.pickColor() }
   }
+
+  /// Another app (or Spotlight) holds the launcher's shortcut.
+  private var launcherTaken: Bool { Shortcuts.get(.launcher).systemReserved || hotKeys.refused.contains(Shortcuts.Id.launcher.rawValue) }
 
   // MARK: Quick actions and colour picker
 
@@ -174,7 +182,7 @@ final class AppCore: NSObject, NSMenuDelegate {
     add("Farbe aufnehmen", Shortcuts.get(.colorPicker)) { [weak self] in self?.pickColor() }
     menu.addItem(.separator())
     let l = Shortcuts.get(.launcher)
-    if l.systemReserved || hotKeys.refused.contains(Shortcuts.Id.launcher.rawValue) {
+    if launcherTaken {
       add("\(l.label) ist belegt – in den Einstellungen ändern …", nil) { [weak self] in self?.showSettings() }
     }
     if !Access.trusted {

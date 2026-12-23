@@ -42,6 +42,7 @@ import { meetingRoutes } from "./meetings/index.ts";
 import { activityRoutes } from "./activity/index.ts";
 import { attachTerminal, termRoutes } from "./term/index.ts";
 import { notifyRoutes, startNotify } from "./notify/index.ts";
+import { usageRoutes } from "./usage/index.ts";
 
 const c = config();
 const { host, port } = c.server;
@@ -82,6 +83,7 @@ activityRoutes();
 termRoutes();
 registerDeviceRoutes();
 notifyRoutes();
+usageRoutes();
 
 const DIST = join(ROOT, "web", "dist");
 const TYPES: Record<string, string> = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".png": "image/png", ".jpg": "image/jpeg", ".webp": "image/webp", ".woff2": "font/woff2", ".json": "application/json", ".ico": "image/x-icon" };
