@@ -21,7 +21,6 @@ struct BereichView: View {
   @State private var error: String?
   @State private var showArchived = false
   @State private var closedOpen = false
-  @State private var quietOpen = false
   /// Sections and groups that show everything ("Alle anzeigen").
   @State private var all: Set<String> = []
   @State private var adding = false
@@ -131,7 +130,7 @@ struct BereichView: View {
       #endif
     }
     .onChange(of: areaId) {
-      filter = nil; all = []; hold = false; quietOpen = false
+      filter = nil; all = []; hold = false
     }
     .onChange(of: filter) { coordTab = 0 }
     .navigationDestination(item: $settingsOf) { d in coordDest(d) }
@@ -206,6 +205,8 @@ struct BereichView: View {
     var need: [Session] = []
     var open: [BProj] = []
     var quiet: [Project] = []
+    /// When something last happened in a quiet project: its newest session, else its folder.
+    var quietLast: [String: Double] = [:]
     var closed: [Project] = []
     var loose: [BRow] = []
     var fertig: [Session] = []
@@ -254,7 +255,13 @@ struct BereichView: View {
     }
     m.open = order.arrange("projects", open, hold: hold, id: \.id)
     let busy = Set(m.open.map(\.id))
-    m.quiet = projects.filter { $0.closed == nil && !busy.contains($0.id) }.sorted { $0.updated != $1.updated ? $0.updated > $1.updated : $0.name < $1.name }
+    var seen: [String: Double] = [:]
+    for s in store.sessions where s.area == areaId { if let p = s.project { seen[p] = max(seen[p] ?? 0, HomeStatus.activeOf(s)) } }
+    for p in projects where p.closed == nil && !busy.contains(p.id) { m.quietLast[p.id] = max(seen[p.id] ?? 0, p.updated) }
+    m.quiet = projects.filter { m.quietLast[$0.id] != nil }.sorted { a, b in
+      let x = m.quietLast[a.id]!, y = m.quietLast[b.id]!
+      return x != y ? x > y : a.name < b.name
+    }
     m.closed = projects.filter { $0.closed != nil && !busy.contains($0.id) }.sorted { ($0.closed ?? 0) > ($1.closed ?? 0) }
     m.fertig.sort { HomeStatus.activeOf($0) > HomeStatus.activeOf($1) }
     return m
@@ -302,6 +309,8 @@ struct BereichView: View {
       }
       if pj == nil { EmptyLine(text: "Lädt …") }
       ForEach(m.open) { g in projectRow(g) }
+      // Projects without open work (Alex, 23 Dec): always in the list under the active ones, never folded away.
+      ForEach(m.quiet) { p in quietRow(p, last: m.quietLast[p.id] ?? p.updated) }
       if pj != nil && projects.isEmpty {
         if pj?.vault != nil {
           EmptyLine(text: "Noch keine Projekte in diesem Bereich.")
@@ -312,10 +321,6 @@ struct BereichView: View {
         } else if let pj {
           EmptyLine(text: "Für \(area?.label ?? "diesen Bereich") gibt es in /ops noch keinen Ordner (\(pj.vaultWant ?? "")).")
         }
-      }
-      if !m.quiet.isEmpty {
-        FoldTitle(text: "\(m.quiet.count) weitere \(m.quiet.count == 1 ? "Projekt" : "Projekte") ohne offene Arbeit", open: $quietOpen)
-        if quietOpen { ForEach(m.quiet) { p in quietRow(p) } }
       }
       if !m.closed.isEmpty {
         FoldTitle(text: "Abgeschlossen (\(m.closed.count))", open: $closedOpen)
@@ -372,23 +377,42 @@ struct BereichView: View {
     .buttonStyle(.plain)
     .accessibilityHint("Zeigt \(g.p.name)")
     .contextMenu { projectMenu(g.p) }
-    workRows(g.rows, key: "g:" + g.p.id, indent: 1)
+    // At most three session lines (running first, the rows' order), then "+N weitere" into the project; what waits
+    // for Alex stands whole under Braucht dich, the state line counts everything.
+    ForEach(g.rows.prefix(Self.projectRows)) { r in
+      sessionLink(r.s, tag: false, indent: 1)
+      ForEach(r.kids) { k in sessionLink(k, tag: false, indent: 2, kid: true) }
+    }
+    if g.rows.count > Self.projectRows {
+      Button { withAnimation(.snappy(duration: 0.22)) { filter = g.p.id } } label: {
+        Text("+\(g.rows.count - Self.projectRows) weitere").font(T.meta).monospacedDigit().foregroundStyle(T.ink3)
+          .frame(maxWidth: .infinity, minHeight: 36, alignment: .leading).contentShape(Rectangle())
+      }
+      .buttonStyle(.plain)
+      .padding(.leading, 24 + 4)
+      .accessibilityHint("Zeigt \(g.p.name)")
+    }
   }
+  /// Session lines per project with open work on the Bereich page (web lib/bereichModel.ts PROJECT_ROWS).
+  static let projectRows = 3
 
-  /// A project without open work (folded): quiet, a tap opens it.
-  private func quietRow(_ p: Project) -> some View {
+  /// A project without open work: one compact line (tile, name, Ziel, "Koordinator", last activity), a tap opens it.
+  /// Closed ones the same with a check and their day, under "Abgeschlossen (N)".
+  private func quietRow(_ p: Project, last: Double? = nil) -> some View {
     Button { withAnimation(.snappy(duration: 0.22)) { filter = p.id } } label: {
       HStack(spacing: 10) {
         if p.closed != nil {
           Image(systemName: "checkmark").font(.system(size: 12, weight: .semibold)).foregroundStyle(T.ink3).frame(width: 22, height: 22)
-        } else { ProjectIcon(id: p.id, name: p.name).grayscale(1).opacity(0.6) }
-        Text(p.name).font(.body).foregroundStyle(T.read).lineLimit(1)
-        if p.coordinated { Text("Koordinator").font(T.meta).foregroundStyle(T.ink3).lineLimit(1) }
+        } else { ProjectIcon(id: p.id, name: p.name) }
+        Text(p.name).font(.body.weight(.medium)).foregroundStyle(T.read).lineLimit(1).layoutPriority(1)
+        if p.closed == nil, let goal = p.goal, !goal.isEmpty { Text(goal).font(T.meta).foregroundStyle(T.ink3).lineLimit(1) }
         Spacer(minLength: 8)
+        if p.coordinated && p.closed == nil { Text("Koordinator").font(T.meta).foregroundStyle(T.ink3).lineLimit(1).fixedSize() }
         if let c = p.closedDate { Text("abgeschlossen \(c.formatted(.dateTime.day().month(.abbreviated).locale(Locale(identifier: "de_DE"))))").font(T.meta).foregroundStyle(T.ink3).lineLimit(1) }
+        else if let last, last > 0 { Text(shortTime(Date(timeIntervalSince1970: last / 1000))).font(T.meta).monospacedDigit().foregroundStyle(T.ink3).lineLimit(1).fixedSize() }
       }
       .padding(.leading, 4)
-      .frame(minHeight: T.rowHeight)
+      .frame(minHeight: 40)
       .contentShape(Rectangle())
     }
     .buttonStyle(.plain)

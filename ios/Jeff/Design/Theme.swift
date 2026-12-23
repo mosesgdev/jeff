@@ -387,3 +387,32 @@ func shortTime(_ d: Date) -> String {
   else { f.dateFormat = "dd.MM." }
   return f.string(from: d)
 }
+
+/// The switch (DESIGN.md "Schalter", Alex 23 Dec: "an und aus auf einen Blick"): on is a track filled with ink and a
+/// knob in the ground colour, off an empty grey track with a white knob, in light and dark (the system switch tinted
+/// with ink was white on white in dark). Ink, not a colour: colour is for status only.
+struct InkSwitch: ToggleStyle {
+  func makeBody(configuration: Configuration) -> some View { InkSwitchBody(configuration: configuration) }
+}
+private struct InkSwitchBody: View {
+  let configuration: ToggleStyleConfiguration
+  @Environment(\.isEnabled) private var enabled
+  var body: some View {
+    let on = configuration.isOn
+    HStack(spacing: 12) {
+      configuration.label
+      Spacer(minLength: 8)
+      Capsule()
+        .fill(on ? T.ink : Color(.systemFill))
+        .frame(width: 51, height: 31)
+        .overlay(alignment: on ? .trailing : .leading) {
+          Circle().fill(on ? T.onInk : .white).shadow(color: .black.opacity(0.18), radius: 2, y: 1).padding(2)
+        }
+        .animation(.snappy(duration: 0.2), value: on)
+        .contentShape(Rectangle().inset(by: -8))
+        .onTapGesture { if enabled { configuration.isOn.toggle() } }
+        .opacity(enabled ? 1 : 0.45)
+    }
+    .accessibilityRepresentation { Toggle(isOn: configuration.$isOn) { configuration.label } }
+  }
+}

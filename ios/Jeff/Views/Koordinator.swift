@@ -56,24 +56,29 @@ struct ProjectSettingsView: View {
   let area: String
   let id: String
   @State private var st: CoordState?
-  @State private var busy = false
   @State private var ask = false
   @State private var error: String?
+  // What Alex just chose shows at once (Alex, 23 Dec: "Das Umstellen funktioniert nicht"); the save runs behind and a
+  // failure puts it back with the reason under the switch. Two quick changes: the newer one stands until its answer.
+  @State private var wantOn: Bool?
+  @State private var wantParallel: Int?
+  @State private var seq = 0
   private var p: Project? { store.project(area, id) }
 
   var body: some View {
     List {
       if let p {
         Section {
-          Toggle(isOn: Binding(get: { p.coordinator == true }, set: { on in toggle(p, on) })) {
+          Toggle(isOn: Binding(get: { wantOn ?? (p.coordinator == true) }, set: { on in toggle(p, on) })) {
             VStack(alignment: .leading, spacing: 3) {
               Text("Koordinator").font(.body.weight(.semibold))
               Text("Ein festes Gespräch nimmt Aufgaben an und verteilt sie auf Sessions. Aus: Du startest Sessions selbst, alles andere bleibt gleich.").font(T.meta).foregroundStyle(T.ink2)
             }
           }
-          .disabled(busy)
-          if p.coordinator == true {
-            Picker(selection: Binding(get: { p.parallel ?? 3 }, set: { n in save(p, parallel: n) })) {
+          .toggleStyle(InkSwitch())
+          if let error { Text(error).font(T.meta).foregroundStyle(T.red) }
+          if wantOn ?? (p.coordinator == true) {
+            Picker(selection: Binding(get: { wantParallel ?? p.parallel ?? 3 }, set: { n in save(p, parallel: n) })) {
               ForEach(1...5, id: \.self) { n in Text("höchstens \(n)").tag(n) }
             } label: {
               VStack(alignment: .leading, spacing: 3) {
@@ -81,7 +86,6 @@ struct ProjectSettingsView: View {
                 Text("Weitere Aufgaben warten, bis eine Session fertig ist.").font(T.meta).foregroundStyle(T.ink2)
               }
             }
-            .disabled(busy)
           }
           VStack(alignment: .leading, spacing: 3) {
             HStack {
@@ -95,7 +99,6 @@ struct ProjectSettingsView: View {
         Section {
           DocRow(doc: VaultDoc(path: p.path + "/context.md", name: "context.md", updated: 0, size: 0, project: p.id), label: "Projektseite öffnen", icon: "doc.text")
         } footer: { Text("Jeff hält sie aktuell. Du kannst sie jederzeit ändern.") }
-        if let error { Text(error).font(T.meta).foregroundStyle(T.red) }
       }
     }
     .navigationTitle("Einstellungen")
@@ -121,12 +124,16 @@ struct ProjectSettingsView: View {
     save(p, coordinator: on)
   }
   private func save(_ p: Project, coordinator: Bool? = nil, parallel: Int? = nil, waiting: String? = nil) {
-    busy = true
+    seq += 1
+    let mine = seq
+    if let coordinator { wantOn = coordinator }
+    if let parallel { wantParallel = parallel }
+    error = nil
     Task {
-      do { try await store.saveProjectSettings(p, coordinator: coordinator, parallel: parallel, waiting: waiting); error = nil }
-      catch { self.error = "Hat nicht geklappt: \(error.localizedDescription)" }
+      do { try await store.saveProjectSettings(p, coordinator: coordinator, parallel: parallel, waiting: waiting) }
+      catch { self.error = "Nicht gespeichert: \(error.localizedDescription)" }
+      if mine == seq { wantOn = nil; wantParallel = nil }
       st = await Store.coordState(area, id)
-      busy = false
     }
   }
 }

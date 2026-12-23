@@ -78,7 +78,7 @@ struct QuietSection: View {
   var body: some View {
     Section {
       if let q {
-        Toggle("Ruhezeiten", isOn: Binding(get: { q.on }, set: { v in save(["on": v]) }))
+        Toggle("Ruhezeiten", isOn: Binding(get: { q.on }, set: { v in save(["on": v]) })).toggleStyle(InkSwitch())
         if q.on {
           DatePicker("Von", selection: time(\.from), displayedComponents: .hourAndMinute)
           DatePicker("Bis", selection: time(\.to), displayedComponents: .hourAndMinute)

@@ -598,14 +598,14 @@ private struct KalEditor: View {
       Form {
         Section { TextField("Titel", text: $title) }
         Section {
-          Toggle("Ganztägig", isOn: $allDay)
+          Toggle("Ganztägig", isOn: $allDay).toggleStyle(InkSwitch())
           DatePicker("Beginn", selection: $start, displayedComponents: allDay ? .date : [.date, .hourAndMinute])
           DatePicker("Ende", selection: $end, in: start..., displayedComponents: allDay ? .date : [.date, .hourAndMinute])
         }
         .environment(\.timeZone, Berlin.zone)
         Section {
           TextField("Ort", text: $location)
-          Toggle(base?.meetLink != nil ? "Google Meet" : "Google-Meet-Link hinzufügen", isOn: $meet).disabled(base?.meetLink != nil)
+          Toggle(base?.meetLink != nil ? "Google Meet" : "Google-Meet-Link hinzufügen", isOn: $meet).toggleStyle(InkSwitch()).disabled(base?.meetLink != nil)
           Picker("Wiederholung", selection: $repeatRule) {
             ForEach(["none", "RRULE:FREQ=DAILY", "RRULE:FREQ=WEEKLY", "RRULE:FREQ=MONTHLY", "RRULE:FREQ=YEARLY"], id: \.self) { Text(Self.rules[$0]!).tag($0) }
             if Self.rules[repeatRule] == nil { Text("Eigene Regel").tag(repeatRule) }
