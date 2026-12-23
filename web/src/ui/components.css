@@ -1112,7 +1112,7 @@ p.rd-phead-sub {
 .rd .rd-er {
   display: flex;
   align-items: flex-start;
-  gap: var(--gap-bar);
+  gap: var(--gap);
   width: 100%;
   padding: var(--pad-row-y) var(--pad-row-x);
   border-radius: var(--r-ctl);

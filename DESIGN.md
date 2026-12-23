@@ -747,7 +747,7 @@ until Bauteile shows all five in light and dark.
 always take the two-row shape (`stack`), also without pickers: field on top, toolbar below (`+` left; mic and send
 right), as in the reference's home composer. `variant="inline"` is the compact pill inside a card (Steuern): 40px,
 `--raise` with a 1px hairline instead of the float shadow, fully round, Alex's avatar left of it, no mic and
-no status line, send inside on the right; Alex's avatar is 26px with a 9px gap, so the pill starts on the card's
+no status line, send inside on the right; Alex's avatar is 26px with an 8px gap, so the pill starts on the card's
 text column (faint disc when empty, ink when there is text). A `token` ("@Jeff") stands
 in front of the text in `--mention` as text colour only, never a chip; Backspace at the very start removes it as a
 whole. Fokus' composer floats over the margin thread: centred, at most 560px, `--raise` with a soft shadow, the

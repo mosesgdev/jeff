@@ -4,12 +4,12 @@
    components.css (.rd-cw, .rd-pill, .rd-send). */
 
 /* ---------- Inline pill (Composer variant="inline") ---------- */
-/* avatar 26 + gap 9 = the card's text column (message and draft text start 35px in), so the pill's left edge
+/* avatar 26 + gap 8 = the card's text column (message and draft text start 34px in), so the pill's left edge
    sits on the same line as the draft above it */
 .rd .rd-cinl {
   display: flex;
   align-items: flex-end;
-  gap: 9px;
+  gap: var(--gap);
   width: 100%;
   min-width: 0;
 }
@@ -108,13 +108,13 @@
   display: flex;
   flex-direction: column;
   gap: var(--gap-bar);
-  /* the hairline 16px under the draft, 16px above the first round */
-  padding-top: var(--s8);
-  background: linear-gradient(var(--hair), var(--hair)) 0 var(--s4) / 100% 1px no-repeat;
+  /* the hairline one card gap under the draft, 16px above the first round */
+  padding-top: var(--s4);
+  background: linear-gradient(var(--hair), var(--hair)) 0 0 / 100% 1px no-repeat;
 }
 .rd .rd-scm {
   display: flex;
-  gap: 9px;
+  gap: var(--gap);
   align-items: flex-start;
   min-width: 0;
   animation: rd-steer-in var(--d2) var(--ease-out) both;

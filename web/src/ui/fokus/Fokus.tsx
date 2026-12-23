@@ -237,7 +237,7 @@ export function Fokus({ it, areas, user, agent, onClose, onAct, onOpen, onSessio
         </div>
       </div>
       <p className="rd-fnote">{starting && starting !== "…" ? starting : `${agent} nimmt den Verlauf und dieses Ding mit.`}</p>
-      <div className="rd-row" style={{ justifyContent: "flex-end", gap: 8 }}>
+      <div className="rd-row" style={{ justifyContent: "flex-end", gap: "var(--gap)" }}>
         <Button variant="quiet" onClick={() => (setConf(it.id, null), setStarting(null))}>
           Abbrechen
         </Button>
