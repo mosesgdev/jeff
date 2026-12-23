@@ -46,7 +46,7 @@ Status: **behoben** = in this change; **offen** = seen, not changed (small, outs
 | Buzz, Widget, Chat-Rendering | Nur Leertexte, `MiniTag`; Rest nicht angefasst (parallele Sessions) | – | offen |
 | Home-Kopf vs. Eingang-Kopf | Jeff 36 pt + Zahlenzeile ("Alles ruhig") gegen Jeff 44 pt + Satz in Titelgröße ("Nichts wartet mehr auf dich.") | – | Entscheidung |
 | Statuswort "arbeitet" | Zeilen sagen "arbeitet", Abschnitt und Zählzeile "Läuft"/"läuft"; PRODUCT.md §9 nennt "Läuft" als festes Wort. Web genauso (`wordOf`) | – | Entscheidung (Web und iPhone gemeinsam) |
-| Englisch in fester UI | "Thread" (Buzz-Kopf), "N Tools", "Subagent" (T3-Trace), "GPT Live" | – | Entscheidung ("Thread"/"GPT Live" sind Namen) |
+| Englisch in fester UI | "Thread" (Buzz-Kopf), "N Tools", "Subagent" (T3-Trace), "GPT Live" | – | entschieden (Alex, 23.12.): bleibt englisch ("Thread"/"GPT Live" sind Namen) |
 | Eingang "83 weitere ohne Handlungsbedarf" | Langer Satz als Zeile | – | offen |
 | Session-Kopf eines Bereichs | Bereichs-Logo rund beschnitten (App-Icon-Logos verlieren Ecken) | – | offen |
 
