@@ -1393,7 +1393,7 @@ p.rd-phead-sub {
   width: auto;
   color: inherit;
 }
-/* Spinner: "arbeitet". A dashed ring in neutral ink that turns; reduced motion makes it pulse. */
+/* Spinner: "Läuft". A dashed ring in neutral ink that turns; reduced motion makes it pulse. */
 .rd .rd-spin {
   display: inline-flex;
   align-items: center;

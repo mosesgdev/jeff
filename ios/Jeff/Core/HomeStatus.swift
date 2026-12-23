@@ -35,7 +35,7 @@ enum HomeKind: Equatable, Sendable {
   var word: String {
     switch self {
     case .need(let k): ["freigabe": "Freigabe", "frage": "Frage", "blockiert": "Blockiert", "wartet": "Braucht dich"][k.rawValue]!
-    case .run: "arbeitet"
+    case .run: "Läuft"
     case .neu, .seen: "Fertig"
     case .rest: "Bereit"
     // One word for finished (Alex, 19 Dec): "Fertig"; "Erledigt" is only the action that closes a session.

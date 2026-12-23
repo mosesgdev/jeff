@@ -157,7 +157,7 @@ function Column({ dark }: { dark: boolean }) {
         </div>
         <div className="rd-bts">
           <JeffAvatar k={"bt-work-" + k} size={56} mode="work" />
-          <span className="rd-btk">Arbeitet</span>
+          <span className="rd-btk">Läuft</span>
         </div>
         <div className="rd-bts">
           <JeffAvatar k={"bt-need-" + k} size={28} mode="need" frozen />
@@ -171,13 +171,13 @@ function Column({ dark }: { dark: boolean }) {
         </span>
         <span className="rd-status">
           <WorkDot />
-          Arbeitet
+          Läuft
         </span>
         <span className="rd-status">
           <Spinner />
-          Session arbeitet
+          Session läuft
         </span>
-        <Spinner label="arbeitet" />
+        <Spinner label="Läuft" />
         <span className="rd-status">
           <Dot kind="b" />
           Braucht dich
@@ -190,7 +190,7 @@ function Column({ dark }: { dark: boolean }) {
       <R n="Schmale Liste: Zeichen">
         <span className="rd-status">
           <RowMark state="running" />
-          arbeitet
+          Läuft
         </span>
         <span className="rd-status">
           <RowMark state="waiting" need="frage" />

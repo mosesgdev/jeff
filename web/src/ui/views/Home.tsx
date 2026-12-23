@@ -13,7 +13,7 @@ import { deFormat } from "../../lib/dates.ts";
 const fullTime = (ms: number) => deFormat(ms, { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 const MAX = 5;
 
-/** Icon box (14px) + word: an amber dot for "braucht dich", a blue ring for "arbeitet", a green check for "Fertig"
+/** Icon box (14px) + word: an amber dot for "braucht dich", a blue ring for "Läuft", a green check for "Fertig"
  *  (new or already opened: the row's title tells them apart, and an opened one's mark is dimmed). */
 export function HomeStatus({ kind }: { kind: HomeKind }) {
   const cls = kind.k === "need" ? "need" : kind.k === "run" ? "run" : "ok";

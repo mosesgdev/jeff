@@ -422,7 +422,7 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
   const replied = !waiting && !running && s?.state === "replied";
   const mode: JeffMode = waiting || replied ? "need" : running ? "work" : s?.state === "done" ? "done" : "idle";
   // The header's one state: the status it shows and whether Erledigt or Wieder öffnen is offered both come from it,
-  // so "arbeitet" never sits beside Erledigt (a stale stored "running" no longer leaks through when the live chat
+  // so "Läuft" never sits beside Erledigt (a stale stored "running" no longer leaks through when the live chat
   // says otherwise).
   const phase: RowState = waiting ? "waiting" : running ? "running" : replied ? "replied" : s?.state === "done" ? "done" : s?.state === "failed" ? "failed" : "idle";
   const run = (p: Promise<unknown>) => p.then(() => setErr("")).catch((e: Error) => setErr(e.message));

@@ -251,7 +251,7 @@ final class StatusTests: XCTestCase {
   func testStatusWords() {
     XCTAssertEqual(HomeStatus.own(session("a", state: "waiting", preview: "Freigabe: x")).word, "Freigabe")
     XCTAssertEqual(HomeStatus.own(session("q", state: "waiting", ask: #"{"question":"Wann?","options":[],"groups":null}"#)).word, "Frage")
-    XCTAssertEqual(HomeStatus.own(session("r", state: "running")).word, "arbeitet")
+    XCTAssertEqual(HomeStatus.own(session("r", state: "running")).word, "Läuft")
     XCTAssertEqual(HomeStatus.own(session("n", state: "replied")), .neu)
     XCTAssertEqual(HomeStatus.own(session("s", state: "replied", seen: true)), .seen)
     XCTAssertEqual(HomeStatus.own(session("d", state: "replied", closed: true)), .off)

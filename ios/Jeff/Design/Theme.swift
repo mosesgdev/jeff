@@ -133,7 +133,7 @@ struct Swatch: View {
   var body: some View { RoundedRectangle(cornerRadius: 3).fill(color).frame(width: 10, height: 10) }
 }
 
-/// "arbeitet": a dashed ring that turns (web: Spinner, .rd-spin), neutral ink by default; a session's status
+/// "Läuft": a dashed ring that turns (web: Spinner, .rd-spin), neutral ink by default; a session's status
 /// passes `T.stRun`. Reduce Motion makes it pulse instead.
 struct Spinner: View {
   var size: CGFloat = 10
@@ -163,7 +163,7 @@ struct Spinner: View {
       if let label { Text(label).font(T.meta).foregroundStyle(T.ink2).lineLimit(1) }
     }
     .accessibilityElement(children: .ignore)
-    .accessibilityLabel(label ?? "arbeitet")
+    .accessibilityLabel(label ?? "Läuft")
   }
 }
 
@@ -263,7 +263,7 @@ struct StatusMark: View {
   var failed = false
   var compact = false
   var quiet = false
-  /// Plays Status-Zeichen when the kind turns from "arbeitet" into a result.
+  /// Plays Status-Zeichen when the kind turns from "Läuft" into a result.
   var arrives = true
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   /// When this row last turned from "arbeitet" into a result (Status-Zeichen); nil at rest and on first appearance.
@@ -338,7 +338,7 @@ struct BreathDot: View {
   }
 }
 
-/// Status-Zeichen (after Diri's row marks, as the web's ui.tsx Arrive): when a row turns from "arbeitet" into its
+/// Status-Zeichen (after Diri's row marks, as the web's ui.tsx Arrive): when a row turns from "Läuft" into its
 /// result, the ring's nine dots gather into the middle (0.26 s) and the result swells in from 0.22 s (0.30 s): 0.52 s.
 /// Drawn from the clock, not from an animator's state: whenever it is drawn after the 0.52 s (scrolled back, back from
 /// the background, a re-render) it is the plain mark. A keyframe animator interrupted mid-way kept the dots and a

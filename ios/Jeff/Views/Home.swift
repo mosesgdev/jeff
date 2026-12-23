@@ -361,7 +361,7 @@ struct AreaRow: View {
     PlainRow(title: area.label, strong: need > 0 || running > 0) {
       AreaTile(area: area)
     } trailing: {
-      // The same mark as a session's (StatusMark): amber "Braucht dich", the blue ring "arbeitet".
+      // The same mark as a session's (StatusMark): amber "Braucht dich", the blue ring "Läuft".
       if need > 0 { StatusMark(kind: .need(.wartet)) }
       else if running > 0 { StatusMark(kind: .run) }
     }
@@ -657,7 +657,7 @@ struct MeText: View {
 }
 
 /// Jeff's (or T3's) turn: the face bottom-left, the name above the bubble, the bubble like a person's in Buzz.
-/// With no content yet it shows "arbeitet" inside the bubble.
+/// With no content yet it shows "Läuft" inside the bubble.
 struct AgentCard<Content: View>: View {
   let who: String
   var working = false
@@ -676,7 +676,7 @@ struct AgentCard<Content: View>: View {
           .font(T.meta).foregroundStyle(T.ink2).padding(.leading, 4)
         }
         OtherBubble {
-          if Content.self == EmptyView.self { Spinner(label: "arbeitet") } else { content() }
+          if Content.self == EmptyView.self { Spinner(label: "Läuft") } else { content() }
         }
       }
       Spacer(minLength: 12)

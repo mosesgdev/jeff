@@ -195,12 +195,12 @@ export const Dot = ({ kind, style }: { kind?: "g" | "b" | "r" | "a"; style?: CSS
 /** The spinner's 8 dashes (r 4, 1.7 long, 1.44 apart, from 3 o'clock clockwise) as arcs: the same picture as a
  *  dashed circle, also where stroke-dasharray is not drawn (the Elyx canvas). */
 const SPIN_D = "M9.000 5.000A4 4 0 0 1 8.644 6.649M7.828 7.828A4 4 0 0 1 6.411 8.743M5.000 9.000A4 4 0 0 1 3.351 8.644M2.172 7.828A4 4 0 0 1 1.257 6.411M1.000 5.000A4 4 0 0 1 1.356 3.351M2.172 2.172A4 4 0 0 1 3.589 1.257M5.000 1.000A4 4 0 0 1 6.649 1.356M7.828 2.172A4 4 0 0 1 8.743 3.589";
-/** "Arbeitet": a small dashed ring that turns (pulses with reduced motion). Neutral ink by default; a session's
+/** "Läuft": a small dashed ring that turns (pulses with reduced motion). Neutral ink by default; a session's
  *  status (StatusLabel, RowMark, the lists) colours it --st-run. Only on the session that itself works; with `label` the word sits beside it.
  *  `still`: the same ring standing still, where the session already turns elsewhere on screen (one spinner
  *  per session). */
 export const Spinner = ({ size = 10, label, style, still }: { size?: number; label?: ReactNode; style?: CSSProperties; still?: boolean }) => (
-  <span className={cx("rd-spin", label != null && "lbl", still && "still")} style={style} role={label == null ? "img" : undefined} aria-label={label == null ? "arbeitet" : undefined}>
+  <span className={cx("rd-spin", label != null && "lbl", still && "still")} style={style} role={label == null ? "img" : undefined} aria-label={label == null ? "Läuft" : undefined}>
     <svg width={size} height={size} viewBox="0 0 10 10" aria-hidden>
       <path d={SPIN_D} fill="none" stroke="currentColor" strokeWidth={1.6} />
     </svg>
@@ -213,7 +213,7 @@ export const Spinner = ({ size = 10, label, style, still }: { size?: number; lab
 export type RowState = "idle" | "running" | "waiting" | "replied" | "done" | "failed";
 const NEED_WORD: Record<NeedKind, string> = { freigabe: "Freigabe", frage: "Frage", blockiert: "Blockiert", wartet: "Braucht dich" };
 const STATUS: Record<RowState, { word: string; icon: IconName; cls: string }> = {
-  running: { word: "arbeitet", icon: "circle", cls: "run" },
+  running: { word: "Läuft", icon: "circle", cls: "run" },
   replied: { word: "Fertig", icon: "test", cls: "ok" },
   waiting: { word: "Braucht dich", icon: "help", cls: "need" },
   // One word for finished (Alex, 19 Dec): a closed session is "Fertig" with the same check; "Erledigt" is the action.
@@ -221,7 +221,7 @@ const STATUS: Record<RowState, { word: string; icon: IconName; cls: string }> = 
   failed: { word: "Fehlgeschlagen", icon: "xCircle", cls: "err" },
   idle: { word: "Bereit", icon: "circle", cls: "" },
 };
-/** Status-Zeichen (after Diri's row marks): when a row's own status turns from "arbeitet" into its result, the
+/** Status-Zeichen (after Diri's row marks): when a row's own status turns from "Läuft" into its result, the
  *  ring's dots gather into the centre (0.26 s) and the result's mark swells in (from 0.22 s, 0.30 s), 0.52 s in all,
  *  once. Only on a change this row saw happen, never when a list first appears; reduced motion shows the mark at once
  *  (components.css .rd-arrive). `useSettled` counts the changes, `Arrive` plays the last one around its mark. */
@@ -269,7 +269,7 @@ export function StatusLabel({ state, approval, compact, need }: { state: RowStat
   );
 }
 /** A status as its mark only (a session's narrow header): one shape per state, never colour or motion alone —
- *  the turning ring (arbeitet; it pulses with reduced motion), a check (Fertig), the filled amber dot (braucht dich,
+ *  the turning ring (Läuft; it pulses with reduced motion), a check (Fertig), the filled amber dot (braucht dich,
  *  Freigabe), a red "!" (Fehlgeschlagen), an open circle (Bereit). The word is its label and tooltip. */
 export function StatusMark({ state, approval }: { state: RowState; approval?: boolean }) {
   const st = STATUS[state] ?? STATUS.idle;
@@ -282,7 +282,7 @@ export function StatusMark({ state, approval }: { state: RowState; approval?: bo
   );
 }
 /** The narrow list's status mark beside a session (DESIGN.md "Sessionliste schmal"): only what is not settled.
- *  Arbeitet = the turning ring, braucht dich (Frage, Freigabe, wartet, a waiting child) = the amber dot, failed
+ *  Läuft = the turning ring, braucht dich (Frage, Freigabe, wartet, a waiting child) = the amber dot, failed
  *  (also a fresh failure, "Blockiert") = a red "!". Fertig and Bereit show nothing: the row is quiet.
  *  The word is its label and tooltip. Null when there is nothing to say. */
 export function RowMark({ state, need }: { state: RowState; need?: NeedKind }) {
@@ -291,7 +291,7 @@ export function RowMark({ state, need }: { state: RowState; need?: NeedKind }) {
   const runs = !failed && !waits && state === "running";
   const settled = useSettled(runs);
   if (!failed && !waits && !runs) return null;
-  const word = failed ? "Fehlgeschlagen" : waits ? (need ? NEED_WORD[need] : "Braucht dich") : "arbeitet";
+  const word = failed ? "Fehlgeschlagen" : waits ? (need ? NEED_WORD[need] : "Braucht dich") : "Läuft";
   return (
     <span className={cx("rd-rmark", failed && "err", waits && "need")} role="img" aria-label={word} title={word}>
       {runs ? <Spinner size={12} /> : waits ? <Dot kind="a" /> : <Arrive n={settled}><Icon name="alert" size={14} stroke={1.8} /></Arrive>}

@@ -343,7 +343,7 @@ struct SessionView: View {
   }
 
   /// What the ••• sheet offers: only what a session already has (Anhalten, Als erledigt markieren / Wieder öffnen).
-  /// Both come from the state the header shows (HomeStatus.own, as StatusLabel), so "arbeitet" never sits beside
+  /// Both come from the state the header shows (HomeStatus.own, as StatusLabel), so "Läuft" never sits beside
   /// Erledigt: a running session can only be stopped, a closed one reopened.
   private func tiles(_ s: Session) -> [SheetAction] {
     var out = SheetAction.lifecycle(s, store) { f in run(f) }
@@ -633,7 +633,7 @@ struct CameraPicker: UIViewControllerRepresentable {
 extension SheetAction {
   /// A session's one lifecycle action, from the state its header shows (HomeStatus.own, as StatusLabel): running →
   /// Anhalten, closed → Wieder öffnen, else Als erledigt markieren. Every way into a session (Eingang, Home, Bereich,
-  /// Jeff's own chat) offers it the same, so "arbeitet" never sits beside Erledigt.
+  /// Jeff's own chat) offers it the same, so "Läuft" never sits beside Erledigt.
   @MainActor static func lifecycle(_ s: Session, _ store: Store, run: @escaping (@escaping () async throws -> Void) -> Void) -> [SheetAction] {
     // Held only by batch workers: no turn to stop (each worker has its own stop on the web's side panel).
     if HomeStatus.own(s) == .run { return s.heldInBackground ? [] : [SheetAction(icon: "stop.circle", label: "Anhalten") { run { try await store.stop(s) } }] }

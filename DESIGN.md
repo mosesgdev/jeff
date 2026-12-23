@@ -216,7 +216,7 @@ and how Jeff looks. Every design, mockup, artifact and screenshot shows the navb
 appears in any of them. In that form hierarchy, Unter-Sessions, status and open decisions must read cleanly. The
 UX-Rundgang runs every width and theme with the navbar and adds one run with the collapsed rail (64px), never one with
 the open rail. The collapsed rail stays a valid second form per device (⌘⇧S); its dot follows the same rule as the
-session tree: a blue dot for "braucht dich" (`ownKind` need; the rail is navigation, its marks stay blue), a ring for "läuft".
+session tree: a blue dot for "braucht dich" (`ownKind` need; the rail is navigation, its marks stay blue), a ring for "Läuft".
 
 **Hierarchie (Alex, 19 Dec, after Monocode v2; replaces "Sessionliste schmal" of 15 Dec).** Bereich → Projekt →
 Session → Unter-Session, the same on the web and the iPhone:
@@ -349,11 +349,11 @@ pill's subtitle "Bereich · Projekt · automatisch", a tap opens the ••• s
 in from both edges: way back, Bereich (at most 180px) and title on the left, the tools (Browser, Terminal: `--h-sm` 28px with a
 40px hit area, 12px apart so the areas never overlap) and "···" on the right; messages and composer keep the 560px reading column. The status is quiet text (12px `--ink3`, the
 spinner stays). Als erledigt markieren / Wieder öffnen live in the "···" menu, never as a visible button; status and
-menu come from one derived state, so "arbeitet" never shows beside Erledigt (while it runs, "···" is disabled). No
+menu come from one derived state, so "Läuft" never shows beside Erledigt (while it runs, "···" is disabled). No
 hairline under the header: while the chat is scrolled under it, it fades out over 12px (see "Spalten trennt Fläche"). Session header, a pane's head and
 the side column's first head row share one 52px head and one centre line. The "···" menu opens in 120ms (fade, 4px
 down), closes in 100ms (fade), right-aligned on its button, arrow keys move, Esc returns the focus to "···". Narrow (a browser or terminal pane beside it, ~380px): arrow and
-swatch only, the status only as its mark in a 20px slot right after the title, one shape per state (blue ring arbeitet, green check Fertig, filled amber dot braucht
+swatch only, the status only as its mark in a 20px slot right after the title, one shape per state (blue ring Läuft, green check Fertig, filled amber dot braucht
 dich, red "!" Fehler; the word as label and tooltip), the title (`--ink` 14/500) ellipsizes at its end (then the full title is its tooltip), "···" stays fixed on the right; 16px in on both sides.
 Two groups (Alex, 21 Dec): breadcrumb left (list, way back, "/", title, status; 8px apart) and tools right (servers, panes,
 "···"; 12px apart, `flex: none`, never wrapping); at least 16px between them; every control 28px tall. A running server
@@ -367,7 +367,7 @@ PRODUCT.md §8) sits beside the servers as the same pill: a ring instead of the 
 22px stop inside. The stop asks first: the label turns into "Wächter stoppen?" and the square into a red 22px "Stoppen"
 (radius 5 in the 8px pill); Escape, a click elsewhere or 5 s take the question back. Narrow: one pill "◯ Wächter", "Wächter
 stoppen" in its menu. The session stays "Fertig" (no spinner, no "Denkt nach", no composer stop). **"Denkt nach" only during a
-real turn of the agent**: when batch workers hold an answered session as "arbeitet", the chat ends with one quiet line
+real turn of the agent**: when batch workers hold an answered session as "Läuft", the chat ends with one quiet line
 "● Arbeitet im Hintergrund · `run_batch.sh 010`" (13px `--ink3`, the worker in mono, no shimmer) and the composer has no stop
 (each worker keeps its own in the side column). iPhone: the same pill under the header pill (stop with a confirmation dialog),
 the same line in the transcript, and no Anhalten in the ••• sheet while only workers hold the session.
@@ -417,7 +417,7 @@ iPhone). Order: braucht dich → läuft → neu → gesehen (gesehen counts for 
 row (only waiting or running ones) sit under it, 36px, T3 mark at 30px, text from 54px. The title has priority:
 the PR/branch meta 12px gives way first (shrinks 1000:1), in a card under 680px only its first part ("PR #1990"),
 under 460px none; at least 12px from the status. Every cut is CSS ellipsis "…", never "..." built in code. Status words: amber dot + Freigabe / Frage / Blockiert / Braucht dich
-(only what really waits, PRODUCT.md §8), ring + "arbeitet" in `--ink2`, grey ✓ "Fertig" for an answer (new: title `--ink`; gesehen: title 500 `--ink2`, the same ✓, no dot). Text
+(only what really waits, PRODUCT.md §8), ring + "Läuft" in `--ink2`, grey ✓ "Fertig" for an answer (new: title `--ink`; gesehen: title 500 `--ink2`, the same ✓, no dot). Text
 on the stage (time, counts, "weitere", Fertig) is `--ink2`: `--ink3` is under 4.5:1. Cards and composer share
 both edges; below the last card room the height of the composer (80px), so it scrolls up whole with its lower
 corners, a 48px fade toward the composer and a 12px one under the title. On the iPhone the list keeps 120pt
@@ -505,7 +505,7 @@ tree) and the iPhone (`T.st*` in `Design/Theme.swift`, used by `StatusLabel` and
 
 | State | Mark | Token | Light | Dark |
 | :--- | :--- | :--- | :--- | :--- |
-| läuft / arbeitet | turning ring | `--st-run` / `T.stRun` | `#2563eb` | `#5fa0ff` |
+| Läuft | turning ring | `--st-run` / `T.stRun` | `#2563eb` | `#5fa0ff` |
 | fertig (also neu) | check (narrow list: small dot) | `--st-done` / `T.stDone` | `#15803d` | `#4cc38a` |
 | braucht dich, Frage, Freigabe, wartet | filled dot, its count | `--st-need` / `T.stNeed` | `#b45309` | `#f0a63a` |
 | fehlgeschlagen, blockiert | ✕ / ! | `--st-err` / `T.stFail` | `#b5473f` | `#e0807a` |
@@ -579,7 +579,7 @@ the icon package, one glyph per meaning. Real products keep their own logos (`Lo
   moves). One easing: `--ease` `cubic-bezier(.2,0,0,1)`.
 - Motion explains a change of place: a card growing into Fokus, an item moving to In Arbeit, a panel
   sliding in. It never decorates.
-- Endless motion (spinner, working line, Jeff) only while it shows something, and cheap: the "arbeitet" ring
+- Endless motion (spinner, working line, Jeff) only while it shows something, and cheap: the "Läuft" ring
   turns in 24 steps a turn (~22 frames a second, 15° steps so it still reads as turning forward); a session
   that already turns in its list row and working line shows the ring standing still elsewhere (`Spinner still`,
   one spinner per session); the working line's light band moves by transform only.
@@ -594,7 +594,7 @@ the icon package, one glyph per meaning. Real products keep their own logos (`Lo
     from full to 55 % and back, the mark only (opacity, compositor), only while it waits.
   - **Streaming-Weichmaske**: while an answer streams, the last ~80px of its last line (iPhone: last 14 characters)
     fade in; above and below stays plain; off after 0.4 s without new text and when the answer is complete.
-  - **Status-Zeichen**: when a row's own status turns from "arbeitet" into Fertig or Fehlgeschlagen, the ring's nine
+  - **Status-Zeichen**: when a row's own status turns from "Läuft" into Fertig or Fehlgeschlagen, the ring's nine
     dots gather into the middle (0.26 s) and the result swells in from 0.22 s (scale .25 → 1, 4px blur → 0, 0.30 s),
     0.52 s once; never when a list first appears.
 - `prefers-reduced-motion: reduce` turns transitions into fades and freezes the Jeff avatar in a still
@@ -1040,7 +1040,7 @@ only in `ios/Jeff/Design/Theme.swift`, the shared chrome in `ios/Jeff/Design/Chr
     must fit a small iPhone; the tab bar and the head stop growing at `.xxLarge`. The four tabs share one ZStack, so one wide
     view widens all of them.
   - **One count, one status.** Every list says a session's state with `HomeStatus.rowKind` (a running Unter-Session
-    makes its parent "arbeitet") and counts a Bereich with `HomeStatus.group` (child rows included); Home, Bereich and
+    makes its parent "Läuft") and counts a Bereich with `HomeStatus.group` (child rows included); Home, Bereich and
     Projekt never disagree. Plural "laufen", singular only for 1.
   - **Kalender.** The hour column grows with the type size (`@ScaledMetric`); a number sits centred on its line and the
     first one shown is never cut, at the top and after the scroll to the current hour.
@@ -1064,7 +1064,7 @@ only in `ios/Jeff/Design/Theme.swift`, the shared chrome in `ios/Jeff/Design/Chr
   beside it, what happens now in message size, grey with a light band running over it every 1.5 s (static grey
   with Reduce Motion), crossfading when it changes: "Denkt nach", "Lese Mails", "Suche im Code", "Fasse zusammen"
   (table in `web/src/lib/working.ts`, mirrored in `ios/Jeff/Design/Working.swift`; Hermes' live status reaches
-  the iPhone as `session.activity`). It replaces spinners and empty "arbeitet" bubbles and fades out when the
+  the iPhone as `session.activity`). It replaces spinners and empty "Läuft" bubbles and fades out when the
   answer comes.
 
 - **Faces and logos (Alex, 10 Dec):** Jeff is always the 3D Jeff (`jeffAvatar.js`): live in the head and in the

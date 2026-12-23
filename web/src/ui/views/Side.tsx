@@ -892,7 +892,7 @@ export function SessionSide({ agent, mode, state, team, servers, files, earlier,
 
 // ---------------------------------------------------------------- beside a T3 Code session ("Arbeit")
 
-const STATE_T3: Record<string, string> = { running: "arbeitet", waiting: "braucht dich", failed: "Fehler", done: "fertig", idle: "bereit" };
+const STATE_T3: Record<string, string> = { running: "Läuft", waiting: "Braucht dich", failed: "Fehler", done: "Fertig", idle: "Bereit" };
 const FILE_ST: Record<string, string> = { A: "neu", D: "gelöscht", R: "umbenannt", M: "" };
 
 /** The work of a T3 session: where it runs, what it does now, what it changed, its PR. */

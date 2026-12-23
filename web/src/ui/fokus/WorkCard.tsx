@@ -16,7 +16,7 @@ export function WorkCard({ it, s, session, areas, agent, onSession, onAct }: { i
   const need = !!w.need;
   const q = useQuickAnswer(need ? session : undefined);
   const mins = Math.max(1, Math.floor((Date.now() - w.t0) / 60000) + 1);
-  const now = cleanPreview(session?.preview) || (session ? "arbeitet" : "startet");
+  const now = cleanPreview(session?.preview) || (session ? "Läuft" : "Startet");
   const open = () => w.session && onSession(w.session);
   return (
     <article className={"rd-card rd-wcard" + (need ? " need" : "")} data-card={it.id}>

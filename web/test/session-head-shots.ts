@@ -1,6 +1,6 @@
 // Session header (Variante A "Ganze Breite") screenshots, headless Chrome: a running and a finished session, with and
 // without the terminal pane, the "···" menu open, light and dark, 1440x860, navbar on top. Measures the 16px edges and
-// checks that "arbeitet" never shows while Erledigt is offered. Read-only: non-GET requests answer locally.
+// checks that "Läuft" never shows while Erledigt is offered. Read-only: non-GET requests answer locally.
 // Run: JEFF_URL=http://127.0.0.1:5187 OUT=dir node web/test/session-head-shots.ts
 import { chromium, type Page } from "playwright-core";
 import { mkdirSync } from "node:fs";
@@ -102,14 +102,14 @@ for (const theme of ["light", "dark"] as const) {
       await page.waitForTimeout(300);
       const mm = await measure(page);
       out[`${theme}-${name}-menu`] = mm;
-      if (/arbeitet/.test(mm.status ?? "") && mm.erledigtVisible) fails.push(`${theme}-${name}: arbeitet + Erledigt`);
+      if (/Läuft|arbeitet/.test(mm.status ?? "") && mm.erledigtVisible) fails.push(`${theme}-${name}: Läuft + Erledigt`);
       await page.screenshot({ path: join(OUT, `${theme}-${name}-2-menu.png`) });
       await page.keyboard.press("Escape");
       await page.waitForTimeout(200);
       const f = await page.evaluate(() => document.activeElement?.getAttribute("aria-haspopup"));
       if (f !== "menu") fails.push(`${theme}-${name}: focus not back on ··· after Esc (${f})`);
     }
-    if (/arbeitet/.test(m1.status ?? "") && m1.erledigtVisible) fails.push(`${theme}-${name}: arbeitet + Erledigt`);
+    if (/Läuft|arbeitet/.test(m1.status ?? "") && m1.erledigtVisible) fails.push(`${theme}-${name}: Läuft + Erledigt`);
     if (m1.left !== 16 || m1.right !== 16) fails.push(`${theme}-${name}: edges ${m1.left}/${m1.right}`);
     const term = page.locator('.rd-ses-hi .rd-ses-tools > button[aria-label="Terminal neben der Session"]');
     if (!(await term.count())) {

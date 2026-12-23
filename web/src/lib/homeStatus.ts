@@ -113,7 +113,7 @@ export const isNeed = (k: HomeKind) => k.k === "need";
 /** The status word in a row. */
 export function wordOf(k: HomeKind): string {
   if (k.k === "need") return { freigabe: "Freigabe", frage: "Frage", blockiert: "Blockiert", wartet: "Braucht dich" }[k.need];
-  if (k.k === "run") return "arbeitet";
+  if (k.k === "run") return "Läuft";
   if (k.k === "neu" || k.k === "seen") return "Fertig";
   if (k.k === "rest") return "Bereit";
   // One word for finished (Alex, 19 Dec): "Fertig"; "Erledigt" is only the action that closes a session.
@@ -158,7 +158,7 @@ export function homeGroups(sessions: Session[], areas: { id: string; name: strin
     const shown = kids.filter((k) => ["need", "run"].includes(ownKind(k, now).k));
     g.rows.push({ s, kind, kids: shown });
     // The counts are the rows that show the word, child rows included (Alex, 15 Dec: "4 laufen" must match the
-    // "arbeitet" rows he sees). The same on the iPhone (Core/HomeStatus.swift).
+    // "Läuft" rows he sees). The same on the iPhone (Core/HomeStatus.swift).
     for (const k of [kind, ...shown.map((x) => ownKind(x, now))]) {
       if (k.k === "need") k.need === "blockiert" ? g.blocked++ : g.need++;
       else if (k.k === "run") g.run++;

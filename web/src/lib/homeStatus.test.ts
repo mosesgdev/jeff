@@ -123,7 +123,7 @@ test("a side question never needs Alex; a /branch copy is a row of its own", () 
   assert.deepEqual(g.rows.map((r) => r.s.id), [branch.id]);
 });
 
-test("'N laufen' matches the 'arbeitet' rows, child rows included", () => {
+test("'N laufen' matches the 'Läuft' rows, child rows included", () => {
   const p1 = ses({ state: "replied", seenAt: NOW });
   const k1 = ses({ state: "running", parent: p1.id });
   const p2 = ses({ state: "running" });
