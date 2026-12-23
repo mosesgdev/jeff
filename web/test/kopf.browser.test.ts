@@ -216,3 +216,65 @@ test("the shared bar: full, icon, menu, and nothing runs over or is lost at any 
   assert.equal((await see(1100)).fit, "", "with room everything is back");
   await page.close();
 });
+
+// The chat|pane line is always dragged (Alex, 23 Dec), beside the browser, the terminal and Unter-Sessions alike: 560px
+// of chat is the start; dragged, the chat stays between 360px and the row less 360px of pane, the width is kept for the
+// next opening (also after a reload) and a double click on the line goes back to the start.
+for (const pane of ["browser", "terminal", "unter"] as const) {
+  test(`the chat|pane line drags beside ${pane}, is kept and resets on a double click`, async () => {
+    const page = await open(1600, "run=1", pane);
+    const chat = () => page.evaluate(() => Math.round(document.querySelector(".rd-ses-row > .rd-ses-col")!.getBoundingClientRect().width));
+    const row = await page.evaluate(() => Math.round(document.querySelector(".rd-ses-row")!.getBoundingClientRect().width));
+    const grip = page.locator(".rd-ses-row > .rd-pane-grip");
+    const key = `Meta+Alt+Key${{ unter: "U", browser: "B", terminal: "T" }[pane]}`;
+    const drag = async (dx: number) => {
+      const b = (await grip.boundingBox())!;
+      const x = b.x + b.width / 2;
+      const y = b.y + b.height / 2;
+      await page.mouse.move(x, y);
+      await page.mouse.down();
+      await page.mouse.move(x + dx / 2, y, { steps: 4 });
+      await page.mouse.move(x + dx, y, { steps: 4 });
+      await page.mouse.up();
+      await page.waitForTimeout(100);
+    };
+    const start = await chat();
+    assert.ok(Math.abs(start - (Math.min(560, Math.max(360, row - 652)) + 8)) <= 2, `starts at 560px of chat (row ${row}), is ${start}`);
+    await drag(-120);
+    const less = await chat();
+    assert.ok(Math.abs(less - (start - 120)) <= 2, `dragged 120px to the left: ${start} → ${less}`);
+    await drag(300);
+    const more = await chat();
+    assert.ok(Math.abs(more - (less + 300)) <= 2, `dragged 300px to the right: ${less} → ${more}`);
+    await drag(-2000);
+    assert.ok(Math.abs((await chat()) - 368) <= 2, `never under 360px of chat, is ${await chat()}`);
+    await drag(4000);
+    const max = await chat();
+    const paneW = await page.evaluate(() => Math.round(document.querySelector(".rd-ses-row > .rd-pane:not([hidden])")!.getBoundingClientRect().width));
+    assert.ok(paneW >= 358, `the pane keeps 360px, is ${paneW} (chat ${max})`);
+    await drag(-200);
+    const kept = await chat();
+    // closed and opened again, and after a reload: the same width
+    await page.keyboard.press(key);
+    await page.waitForSelector(".rd-ses-row > .rd-pane:not([hidden])", { state: "detached" }).catch(() => {});
+    await page.waitForTimeout(300);
+    await page.keyboard.press(key);
+    await page.waitForSelector(".rd-ses-row > .rd-pane:not([hidden])");
+    await page.waitForTimeout(400);
+    assert.ok(Math.abs((await chat()) - kept) <= 2, `kept after closing and opening: ${kept} → ${await chat()}`);
+    await page.reload();
+    await page.waitForSelector(".rd-ses-hi");
+    await page.keyboard.press(key);
+    await page.waitForSelector(".rd-ses-row > .rd-pane:not([hidden])");
+    await page.waitForTimeout(400);
+    assert.ok(Math.abs((await chat()) - kept) <= 2, `kept after a reload: ${kept} → ${await chat()}`);
+    await grip.dblclick();
+    await page.waitForTimeout(400);
+    assert.ok(Math.abs((await chat()) - start) <= 2, `a double click goes back to the start: ${start}, is ${await chat()}`);
+    if (process.env.KOPF_SHOTS) {
+      console.log(JSON.stringify({ pane, row, start, less, more, max, paneW, kept }));
+      await page.screenshot({ path: `${process.env.KOPF_SHOTS}/grenze-${pane}.png` });
+    }
+    await page.close();
+  });
+}

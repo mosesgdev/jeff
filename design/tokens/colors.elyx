@@ -47,7 +47,7 @@ export colors = tokens {
   imgo: #0000001a,
   focus: ink,
   mention: #4f6283,
-  scrim: #00000029,
+  scrim: #00000047,
   float: #ffffffdb
 }
 
