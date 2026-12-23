@@ -1,7 +1,8 @@
 // The rules of the usage display, without I/O: which windows each account shows, and when a number still counts.
 // `used` is always percent used (0 to 100), never what is left and never a share.
-import type { UsageReading, UsageWindow } from "../../agent/usage.ts";
+import { merge, type UsageReading, type UsageWindow } from "../../agent/usage.ts";
 
+export { merge };
 export type { UsageReading, UsageWindow };
 export type UsageKind = "session" | "week";
 export type UsageAccount = {
@@ -27,8 +28,10 @@ export const ACCOUNTS: { id: string; label: string; provider: UsageAccount["prov
   { id: "codex", label: "Codex", provider: "openai", kinds: ["week"] },
 ];
 
-/** A reading older than this is no longer shown as the current number. */
-export const STALE_MS = 20 * 60_000;
+/** A number older than this is no longer shown as the current one. With the launcher open (it asks every 5 minutes) an
+ *  account without a session is asked again after 10 to 15 minutes; 30 also bridges one question that failed, so the strip
+ *  does not jump between a number and "nicht verfügbar". */
+export const STALE_MS = 30 * 60_000;
 
 export function view(readings: Record<string, UsageReading | undefined>, now = Date.now()): UsageAccount[] {
   return ACCOUNTS.map(({ id, label, provider, kinds }) => ({
@@ -38,9 +41,10 @@ export function view(readings: Record<string, UsageReading | undefined>, now = D
     windows: kinds.map((kind) => {
       const r = readings[id];
       const w = r?.[kind];
-      const until = r && w ? Math.min(r.at + STALE_MS, w.resetsAt ?? Infinity) : 0;
-      if (!r || !w || until <= now) return { kind, used: null, resetsAt: null, fetchedAt: r?.at ?? null, validUntil: null };
-      return { kind, used: w.used, resetsAt: w.resetsAt, fetchedAt: r.at, validUntil: until };
+      const at = w?.at ?? r?.at ?? null;
+      const until = w && at != null ? Math.min(at + STALE_MS, w.resetsAt ?? Infinity) : 0;
+      if (!w || until <= now) return { kind, used: null, resetsAt: null, fetchedAt: at, validUntil: null };
+      return { kind, used: w.used, resetsAt: w.resetsAt, fetchedAt: at, validUntil: until };
     }),
   }));
 }
@@ -61,7 +65,7 @@ export function parseCodex(d: any): UsageReading | null {
 /** A reading as the T3 agent sends it (agent/usage.ts), checked. */
 export function parseReading(d: any): UsageReading | null {
   const w = (x: any): UsageWindow | null =>
-    typeof x?.used === "number" && x.used >= 0 && x.used <= 100 ? { used: x.used, resetsAt: typeof x.resetsAt === "number" ? x.resetsAt : null } : null;
+    typeof x?.used === "number" && x.used >= 0 && x.used <= 100 ? { used: x.used, resetsAt: typeof x.resetsAt === "number" ? x.resetsAt : null, ...(typeof x.at === "number" && { at: x.at }) } : null;
   if (typeof d?.at !== "number") return null;
   const r = { at: d.at, session: w(d.session), week: w(d.week) };
   return r.session || r.week ? r : null;

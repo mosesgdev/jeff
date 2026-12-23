@@ -1237,7 +1237,9 @@ colours resolved per appearance through the shared `Color.dyn` of `ios/Jeff/Desi
   fills with what is **used**. Beside it the name 13/600, then per window 11px tabular: word, percent, "↻ 11:20" (today
   and always for the five hours) or "↻ Fr". Green (#16a34a / #4cc38a) below 80 %, from 80 % orange, ring (#e07a10 /
   #f5a54a) and number (#a84a00 / #f5a54a). Not available: dashed grey ring, "nicht verfügbar"; with nothing available the
-  logo at 45 %. VoiceOver reads account, window, percent and reset. No animation, also not when numbers arrive.
+  logo at 45 %. The launcher asks for the numbers when it opens and every 5 minutes while it is open, never when closed (a
+  question can cost a tiny model call, PRODUCT.md "Nutzung"); it shows what it has and new numbers fill in by themselves. A
+  number counts for 30 minutes or until its reset, so an open strip does not jump. VoiceOver reads account, window, percent and reset. No animation, also not when numbers arrive.
 - **Calculator:** the result as the top row, 24/600 tabular, what it came from quiet under it ("100 EUR · Kurs der
   EZB vom 19.12."); German numbers both ways (comma decimal, dot thousands). ↵ copies, ⌘↵ pastes.
 - **Quick actions** (selected text): the selection as a quiet quote on top, the actions as rows ("mit Jeff" in the

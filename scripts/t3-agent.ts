@@ -12,8 +12,8 @@
 //                             with; a model T3 does not advertise falls back once to its newest Opus, agent/model.ts)
 //   GET  /sessions/work?id    the thread's worktree: branch, changed files, the PR and its checks
 //   GET  /sessions/repos      the git repositories under ~/projects (the repo picker)
-//   GET  /sessions/usage      { accounts: { <account>: { at, session, week } } }: the Claude limits running sessions
-//                             reported last (agent/usage.ts; read from T3's logs, nothing is asked)
+//   GET  /sessions/usage      { accounts: { <account>: { at, session, week } } }: the Claude limits as running sessions
+//                             reported them, else asked from the account, at most every 10 min (agent/usage.ts)
 //   POST /sessions/upload?name  raw bytes of a file attached in Jeff -> { path } under ~/.t3/userdata/attachments/jeff
 //   GET  /sessions/digest?id  what an Eingang card says: T3's last words and its open question with choices
 //   GET  /sessions/artifacts?id  { v: 1, found }: every Claude artifact in all of the thread's answers, searched in
@@ -262,7 +262,7 @@ async function repos() {
   return list;
 }
 
-const usage = usageReader({ home: homedir(), run });
+const usage = usageReader({ home: homedir(), run, log });
 
 const readJson = async (req: IncomingMessage) => {
   let raw = "";

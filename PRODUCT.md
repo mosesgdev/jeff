@@ -495,8 +495,11 @@ Runde 2 (Dez 2026): Rechner, Quick Actions auf markiertem Text, Color Picker; da
   dem Cursor im Textfeld, auch wenn sie schon offen ist. Das Feld zeigt das Kürzel, das gerade gilt.
 - **Nutzung (Alex, 23 Dez):** ohne Eingabe steht unter der Liste, wie viel der Abos team-immo, team-make und Codex
   verbraucht ist: 5 Stunden und Woche (Codex nur die Woche) in Prozent und wann es zurückgesetzt wird. Fehlt ein Wert,
-  ist er älter als 20 Minuten oder sein Reset vorbei, steht „nicht verfügbar“, nie eine alte Zahl und nie 0 %. Für die
-  Anzeige wird kein Modell aufgerufen. Nur im Launcher, nicht in der Navbar, nicht am iPhone.
+  ist er älter als 30 Minuten oder sein Reset vorbei, steht „nicht verfügbar“, nie eine alte Zahl und nie 0 %.
+  Die Claude-Werte kommen aus laufenden Sessions. Hat ein Konto seit 10 Minuten keinen gemeldet, fragt der MacBook-Agent
+  es selbst mit einer Mini-Anfrage an Haiku (1 Token Antwort), auch ohne laufende Session (Alex, 23 Dez). Das kann ein
+  neues 5-Stunden-Fenster starten, darum nur solange der Launcher offen ist und höchstens alle 10 Minuten je Konto, nie im
+  Hintergrund. Nur im Launcher, nicht in der Navbar, nicht am iPhone.
 - **Rechner:** `12*7`, `(1200-300)/4`, `15% von 80`, `100+10%`, `2^10`, `sqrt(16)`, `1,5*2`, `1.200*2`, Einheiten
   (`5 km in mi`, `3 Tage in Stunden`, `100 c in f`) und Währungen (`100 EUR in USD`, Kurse der EZB, einmal am Tag
   geholt, offline der letzte Stand). Das Ergebnis steht groß oben; ↵ kopiert, ⌘↵ fügt ein.

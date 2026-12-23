@@ -51,6 +51,21 @@ final class UsageTests: XCTestCase {
     XCTAssertNil(UsageLine(a[1].windows[0], now: now).percent)
   }
 
+  /// A question can cost a model call: a closed launcher never asks.
+  @MainActor func testAsksOnlyWhileTheStripIsInSight() async throws {
+    let store = JeffStore()
+    var asked = 0
+    store.fetchUsage = { asked += 1; return nil }
+    await store.loadUsage()
+    XCTAssertEqual(asked, 0)
+    store.showUsage(true)
+    for _ in 0..<100 where asked == 0 { try await Task.sleep(for: .milliseconds(10)) }
+    XCTAssertEqual(asked, 1)
+    store.showUsage(false)
+    await store.loadUsage()
+    XCTAssertEqual(asked, 1)
+  }
+
   /// Jeff's window asks through macOS' notification centre and gets its own id back; "status" opens nothing.
   @MainActor func testShellLinkAnswersAndOpensOnlyWhenAsked() async {
     let prefix = "dev.mosesgdev.jeff.launcher.test-\(UUID().uuidString)"

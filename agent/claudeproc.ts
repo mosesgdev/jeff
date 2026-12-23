@@ -20,7 +20,8 @@ export interface Procs {
   kill(pid: number): void;
 }
 
-const ACCOUNTS = ["team-immo", "team-make"];
+/** The accounts Jeff knows; no other token file is ever read. */
+export const ACCOUNTS = ["team-immo", "team-make"];
 const sha = (s: string) => createHash("sha256").update(s).digest("hex");
 
 /** The known accounts' tokens as SHA-256 → account. */
