@@ -155,6 +155,7 @@ body.rd-on,
   --col-gap: 12px; /* between status and time */
   --col-av: 26px; /* a message's avatar in a card; its text starts one gap further in */
   --col-av-l: 28px; /* a mail's sender: the mail starts one gap further in */
+  --col-face: 32px; /* Buzz: the face beside a message; its bubble starts one gap further in */
   --col-tile: 20px; /* a project's coloured icon in the session tree and on the Bereich page */
   --col-glyph: 14px; /* the status glyph before a session in the tree */
   --col-stat: 92px; /* status icon + word, left-aligned in its slot so every icon starts at one x */

@@ -141,13 +141,15 @@ export function CanvasPane({ c, ch, title, onClose }: { c: string; ch: string; t
         </div>
       )}
       {err && (
-        <div className="bz-cnv-err" role="alert">
-          <p>{err}</p>
-          {/geändert|anderer Canvas/.test(err) && (
-            <Button size="sm" onClick={() => void reload()}>
-              Gespeicherten Canvas laden
-            </Button>
-          )}
+        <div className="bz-cnv-errw">
+          <div className="bz-cnv-err" role="alert">
+            <p>{err}</p>
+            {/geändert|anderer Canvas/.test(err) && (
+              <Button size="sm" onClick={() => void reload()}>
+                Gespeicherten Canvas laden
+              </Button>
+            )}
+          </div>
         </div>
       )}
       {note && !err && (

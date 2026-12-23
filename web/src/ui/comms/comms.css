@@ -599,13 +599,19 @@
   padding-left: var(--s4);
 }
 /* Buzz: "Jeff fragen", a small conversation docked above the composer of a channel or thread. */
+.rd .mo-askw {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  max-height: 46%;
+  padding-bottom: var(--s2);
+}
 .rd .mo-ask {
   flex: none;
   display: flex;
   flex-direction: column;
   gap: var(--s2);
-  max-height: 46%;
-  margin: 0 0 var(--s2);
+  min-height: 0;
   padding: var(--pad-card-c);
   border-radius: 12px;
   background: var(--sel);

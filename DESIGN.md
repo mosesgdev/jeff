@@ -512,7 +512,7 @@ inside a component. 40 and 64 (`--page-m`, `--page-l`) only for a page's own edg
 
 **2. The parent sets the distance.** Siblings are kept apart by `gap` on their container; a component has no margin
 outside itself. Exceptions: `margin: auto`, a negative margin for a hit area or edge-to-edge content, the elements inside
-rendered Markdown (`.rd-jt`, `.rd-note-md`, `.mo-text`, the mail summary `.mo-jsumt`, "Jeff fragen" `.mo-askturn`, Fokus `.rd-fmd`, the
+rendered Markdown (`.rd-jt`, `.rd-note-md`, `.mo-text`, the mail summary `.mo-jsumt`, "Jeff fragen" `.mo-askturn`, a Buzz message `.bz-bubble` and its Canvas `.bz-cnv`, Fokus `.rd-fmd`, the
 editable draft `.rd-ed`, a document `.rd-doc-read`, a meeting's answers `.rd-mt-md`).
 
 **3. Roles.** Take the role's token first, a bare step only where no role fits.
@@ -868,13 +868,18 @@ switch to Buzz Desktop. Jeff's colours and tokens, never Buzz's lime.
   not a draft** (Alex, 22 Dec; measured values in `docs/buzz-parity.md` "Darstellung"): byline 12/16 (name 500)
   over the first bubble of a group; the 32px face at the TOP of that first bubble; bubbles 12/16 padding, radius 16,
   text 14/20, width by content up to max(60%, 100% − 104px); others left on `--field`, Alex right on `--blk`.
-  Reactions inside the bubble (chips 26px without rim, count from two on, a smiley to add; bottom corners 24); the
+  Reactions inside the bubble (chips 24px without rim, count from two on, a smiley to add; bottom corners 24); the
   reply line without pill (faces 24px, "N Antworten", curved 2px line, dot when new); mentions as chips with face and
   name (no "@"), Alex's in blue; links with a small mark and cut in the middle (34 … 10), full address on hover and
   copy; plain web links get a small card under the bubble. The hover bar sits on the bubble's top right corner.
   The day is a 0.5px line with the label in the middle and never covers text. Header buttons are pills (round like
   every other Buzz surface). "Nicht verbunden" floats as a pill under the header and never moves it. The hover bar
   fades (120 ms in, 90 ms out); images and link-card pictures have a 1px 10% outline (black light, white dark).
+- **Spacing** (23 Dec): Jeff's scale and roles win over Buzz's own numbers. A message is one stack with 4 between name,
+  bubble, link cards and reply line; a new group starts 12 down, a follow-up 2; parts inside a bubble are 8 apart. The
+  face is `--col-face` (32), the bubble starts one gap (8) further in. The day has 16 above and below, "Neu" 8. Rows and
+  boxes are padded 8/12, dialogs 16, pills 8 or 12. Beside an open side pane the channel head has fixed steps: up to
+  1200 the topic goes, below 1100 the faces (the count stays) and "Jeff fragen" becomes its icon.
 - **History as in Buzz** (ChannelTimeline, JumpToLatestButton): older pages load as the reader nears the top and the
   message on screen stays put; "Anfang von #…" when nothing older exists. "Neu" (12px, Jeff blue, 1px blue lines)
   marks where unread began when the channel was opened and stays for the visit. Away from the end a glass capsule

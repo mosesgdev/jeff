@@ -117,55 +117,57 @@ export function AskJeff(p: {
 
   const about = focus ? `zur Nachricht von ${focus.jeff ? p.agent : focus.from}` : `zu ${p.where}`;
   return (
-    <div className="mo-ask" aria-label={`${p.agent} fragen`} aria-busy={busy}>
-      <div className="rd-row mo-askh">
-        <span className="rd-lbl">
-          <Icon name="spark" size={12} /> {p.agent}
-        </span>
-        <span className="rd-i3 rd-tr rd-sp">{about}</span>
-        <IconButton icon="x" size={13} label="Schließen" onClick={p.onClose} />
-      </div>
-      {focus && <p className="mo-askq rd-i2">{focus.text.replace(/\s+/g, " ").slice(0, 200)}</p>}
-      <div className="mo-askt">
-        {st.turns.map((t, i) => (
-          <div key={i} className="mo-askturn">
-            <p className="mo-askme">{t.q}</p>
-            {t.err ? (
-              <p className="mo-err">{t.err}</p>
-            ) : t.a === undefined ? (
-              <p className="rd-i3">{p.agent} liest …</p>
-            ) : (
-              parts(t.a).map((x, j) =>
-                x.draft ? (
-                  <div key={j} className="mo-askdraft">
-                    <p>{x.text}</p>
-                    {p.draft && (
-                      <LinkButton onClick={() => p.draft!.put(x.text)}>
-                        <Icon name="reply" size={13} /> {p.draft.label}
-                      </LinkButton>
-                    )}
-                  </div>
-                ) : (
-                  <div key={j} className="md">
-                    <Md text={x.text} />
-                  </div>
-                ),
-              )
-            )}
-          </div>
-        ))}
-        <div ref={end} />
-      </div>
-      {!st.turns.length && (
-        <div className="mo-askquick">
-          {QUICK.filter((x) => p.draft || x.label !== "Antwort entwerfen").map((x) => (
-            <button key={x.label} type="button" className="rd-tag" onClick={() => ask(x.q(!!focus))}>
-              {x.label}
-            </button>
-          ))}
+    <div className="mo-askw">
+      <div className="mo-ask" aria-label={`${p.agent} fragen`} aria-busy={busy}>
+        <div className="rd-row mo-askh">
+          <span className="rd-lbl">
+            <Icon name="spark" size={12} /> {p.agent}
+          </span>
+          <span className="rd-i3 rd-tr rd-sp">{about}</span>
+          <IconButton icon="x" size={13} label="Schließen" onClick={p.onClose} />
         </div>
-      )}
-      <Composer placeholder={st.turns.length ? `Nachfragen bei ${p.agent}` : `Frag ${p.agent} ${about}`} value={text} onChange={setText} onSend={ask} multiline autoFocus disabled={busy} label={`Frage an ${p.agent}`} className="mo-askc" />
+        {focus && <p className="mo-askq rd-i2">{focus.text.replace(/\s+/g, " ").slice(0, 200)}</p>}
+        <div className="mo-askt">
+          {st.turns.map((t, i) => (
+            <div key={i} className="mo-askturn">
+              <p className="mo-askme">{t.q}</p>
+              {t.err ? (
+                <p className="mo-err">{t.err}</p>
+              ) : t.a === undefined ? (
+                <p className="rd-i3">{p.agent} liest …</p>
+              ) : (
+                parts(t.a).map((x, j) =>
+                  x.draft ? (
+                    <div key={j} className="mo-askdraft">
+                      <p>{x.text}</p>
+                      {p.draft && (
+                        <LinkButton onClick={() => p.draft!.put(x.text)}>
+                          <Icon name="reply" size={13} /> {p.draft.label}
+                        </LinkButton>
+                      )}
+                    </div>
+                  ) : (
+                    <div key={j} className="md">
+                      <Md text={x.text} />
+                    </div>
+                  ),
+                )
+              )}
+            </div>
+          ))}
+          <div ref={end} />
+        </div>
+        {!st.turns.length && (
+          <div className="mo-askquick">
+            {QUICK.filter((x) => p.draft || x.label !== "Antwort entwerfen").map((x) => (
+              <button key={x.label} type="button" className="rd-tag" onClick={() => ask(x.q(!!focus))}>
+                {x.label}
+              </button>
+            ))}
+          </div>
+        )}
+        <Composer placeholder={st.turns.length ? `Nachfragen bei ${p.agent}` : `Frag ${p.agent} ${about}`} value={text} onChange={setText} onSend={ask} multiline autoFocus disabled={busy} label={`Frage an ${p.agent}`} className="mo-askc" />
+      </div>
     </div>
   );
 }
