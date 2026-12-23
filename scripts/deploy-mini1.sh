@@ -44,6 +44,20 @@ on_host "now=\$(date +%s); held=\$(readlink $LOCK || true); since=\${held##*:}
 trap clean_up EXIT
 trap 'exit 130' INT TERM
 
+# The first time, the log starts with what is live now.
+on_host "[ -s $LOG ] || echo \"\$(date '+%Y-%m-%d %H:%M:%S') live \$(git -C $DIR rev-parse HEAD) (Beginn)\" >> $LOG"
+
+# What is live now, by the host's log: the spacing check (scripts/spacing) compares with it. Unknown = no deploy.
+if [[ -z "$ROLLBACK" ]]; then
+  LIVE="$(on_host "sed -nE 's/.* live ([0-9a-f]{40}).*/\\1/p' $LOG | tail -1")" || LIVE=""
+  [[ -n "$LIVE" ]] && { git cat-file -e "$LIVE^{commit}" 2>/dev/null || git fetch -q "$HOST" main || true; }
+  if [[ -z "$LIVE" ]] || ! git cat-file -e "$LIVE^{commit}" 2>/dev/null; then
+    echo "ABBRUCH vor dem Push: Der Stand, der auf $HOST live ist, war nicht zu ermitteln (${LIVE:-nichts in $LOG}). Ohne ihn keine Abstandsprüfung, es ist nichts live gegangen." >&2
+    exit 1
+  fi
+  export JEFF_GATE=1 JEFF_LIVE_COMMIT="$LIVE"
+fi
+
 # The gate: exactly the commit that is pushed, in a clean checkout of its own (nothing uncommitted counts or ships).
 if [[ -z "$ROLLBACK" ]]; then
   WT="$(mktemp -d)"
@@ -55,8 +69,6 @@ if [[ -z "$ROLLBACK" ]]; then
   }
 fi
 
-# The first time, the log starts with what is live now.
-on_host "[ -s $LOG ] || echo \"\$(date '+%Y-%m-%d %H:%M:%S') live \$(git -C $DIR rev-parse HEAD) (Beginn)\" >> $LOG"
 if [[ -n "$ROLLBACK" ]]; then
   on_host "echo \"\$(date '+%Y-%m-%d %H:%M:%S') rollback auf $SHA von \$(git -C $DIR rev-parse HEAD), $ME\" >> $LOG"
   git push -q --force "$HOST" "${SHA}:refs/heads/main"

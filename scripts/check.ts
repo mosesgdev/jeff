@@ -1,6 +1,8 @@
 // The gate before a deploy (scripts/deploy-mini1.sh runs it in a clean checkout of exactly the commit it is about to
 // push): typecheck, build, unit tests, then the browser tests known to be stable, the session head first. Any red or
 // hanging one ends it with exit 1, and nothing goes live. There is no switch to skip it.
+// The unit tests include the spacing rules (scripts/spacing): no new violation against the commit that is live, which the
+// deploy hands over (JEFF_LIVE_COMMIT, JEFF_GATE=1); without it they are red there. By hand they compare with origin/main.
 // Run by hand: node scripts/check.ts (needs Google Chrome; headless, no window).
 //
 // Not in BROWSER until fixed (they went red or hung on 23 Dec 2026): buzz, kalender, quote.

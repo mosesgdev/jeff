@@ -501,7 +501,8 @@ inside a component. 40 and 64 (`--page-m`, `--page-l`) only for a page's own edg
 8 or 12, a 14 becomes 12 or 16, by its role, never by rounding.
 
 **2. The parent sets the distance.** Siblings are kept apart by `gap` on their container; a component has no margin
-outside itself. Exceptions: `margin: auto`, a negative margin for a hit area or edge-to-edge content, rendered Markdown.
+outside itself. Exceptions: `margin: auto`, a negative margin for a hit area or edge-to-edge content, the elements inside
+rendered Markdown (`.rd-jt`, `.rd-note-md`, `.mo-text`).
 
 **3. Roles.** Take the role's token first, a bare step only where no role fits.
 
@@ -534,6 +535,11 @@ answer to too little room.
 | Composer, one row | 5 | radius 20 = 15 + 5 (two rows: 23 = 15 + 8, on the scale) |
 | `.nb-switch` | 3 | radius 10 = 7 + 3 |
 | iPhone content edge | 20 | 16 + 4 (`T.pad + T.inset`) |
+
+**Enforced.** `pnpm test` (`scripts/spacing`) reads CSS, inline styles and Swift, and the deploy's gate stops on every
+violation that is not live already: off the scale, a raw px value instead of a token (web; the iPhone once its tokens are
+there), a positive margin between siblings. Old ones may only go. `node scripts/spacing/report.ts` lists them per file.
+This table and `scripts/spacing/exceptions.ts` must match.
 
 A measure Alex approved elsewhere in this file wins over these rules, except in Buzz and Kalender: there scale and roles
 win (Alex, 23 Dec 2026). The Kalender's hour height and the place and height of its events are time, not spacing.
