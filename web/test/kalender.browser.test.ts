@@ -47,7 +47,7 @@ function ev(id: string, title: string, s: number, e: number, x: Record<string, u
 const ymd = (t: number) => new Date(t).toLocaleDateString("sv");
 
 /** A fake Jeff server for the page: a week of events, two routines, one suggestion, one project. */
-async function setup(page: Page, o: { dark?: boolean; at?: number } = {}) {
+async function setup(page: Page, o: { dark?: boolean; at?: number; /** how long a PATCH takes to answer (Google: about half a second) */ patchMs?: number } = {}) {
   const calls: { m: string; p: string; b?: any }[] = [];
   const events = [
     ev("weekly0001", "Weekly Meeting", at(0, 9), at(0, 10), { meetLink: "https://meet.google.com/abc-defg-hij", attendees: [me, { email: "niklas@example.com", name: "Niklas", response: "accepted", self: false, organizer: false, optional: false }, { email: "rafael@example.com", name: "Rafael", response: "needsAction", self: false, organizer: false, optional: false }] }),
@@ -87,6 +87,8 @@ async function setup(page: Page, o: { dark?: boolean; at?: number } = {}) {
       return json({ ok: true, event: e, readback: "ok" });
     }
     if (p === "/api/calendar/events" && (m === "PATCH" || m === "DELETE")) {
+      const ms = m === "PATCH" ? (o.patchMs ?? 0) : 0;
+      if (ms) await new Promise((ok) => setTimeout(ok, ms));
       const i = events.findIndex((e) => e.key === b.key);
       const cur = events[i];
       if (b.baseEtag !== cur.etag) return json({ error: "changed", conflict: "changed", current: cur }, 409);
@@ -243,6 +245,60 @@ test("create by sweeping, edit, move by drag (times only), delete with undo", as
   await page.waitForTimeout(1900);
   assert.equal(writes(calls).filter((c) => c.m === "DELETE").length, 1);
   assert.equal(await page.locator("[data-item]", { hasText: "Testtermin neu" }).count(), 0);
+  await page.close();
+});
+
+test("a drag right after saving counts: the title save is still on its way, both changes arrive, no conflict with oneself", async () => {
+  const page = await newPage();
+  const { calls, events } = await setup(page, { patchMs: 600 });
+  const card = page.locator('[data-item="event:primary/review0001"]');
+  await card.click();
+  await page.locator("[data-cal-edit]").click();
+  await page.fill('[data-f="title"]', "Review neu");
+  await page.locator("[data-save]").click();
+  await card.filter({ hasText: "Review neu" }).waitFor();
+  const pull = async (dy: number) => {
+    const b = (await card.boundingBox())!;
+    await page.mouse.move(b.x + b.width / 2, b.y + 20);
+    await page.mouse.down();
+    await page.mouse.move(b.x + b.width / 2, b.y + 20 + dy, { steps: 6 });
+    await page.mouse.up();
+  };
+  // twice, one hour each, both before the title's answer
+  await pull(72);
+  await pull(72);
+  const top = (await card.boundingBox())!.y;
+  await page.waitForFunction(() => /13:00|12:00/.test(document.querySelector(".rd-toast")?.textContent ?? ""));
+  assert.equal((await card.boundingBox())!.y, top, "the card stays where it was dropped while the answers come in");
+  await page.waitForTimeout(1500); // both moves answered (600 ms each)
+  assert.equal((await card.boundingBox())!.y, top);
+  const now = events.find((e) => e.id === "review0001")!;
+  assert.deepEqual([now.title, now.start, now.end], ["Review neu", at(1, 12), at(1, 13.5)]);
+  assert.deepEqual(writes(calls).map((c: any) => Object.keys(c.b.input).sort().join()), ["title", "end,start", "end,start"], "one after the other, nothing sent twice");
+  // someone else's change still stops a drag: Google's version comes back
+  Object.assign(events.find((e) => e.id === "review0001")!, { etag: '"fremd"', title: "In Google umbenannt" });
+  await pull(72);
+  await card.filter({ hasText: "In Google umbenannt" }).waitFor();
+  assert.equal(events.find((e) => e.id === "review0001")!.start, at(1, 12));
+  await page.close();
+});
+
+test("deleting right after saving: the event stays gone, the delete is not refused", async () => {
+  const page = await newPage();
+  const { calls, events } = await setup(page, { patchMs: 600 });
+  const card = page.locator('[data-item="event:primary/review0001"]');
+  await card.click();
+  await page.locator("[data-cal-edit]").click();
+  await page.fill('[data-f="title"]', "Review neu");
+  await page.locator("[data-save]").click();
+  await card.filter({ hasText: "Review neu" }).waitFor();
+  await page.locator("[data-delete]").click();
+  await page.waitForTimeout(1000); // the save's answer is in: it must not bring the event back
+  assert.equal(await card.count(), 0);
+  for (let i = 0; i < 30 && events.some((e) => e.id === "review0001"); i++) await page.waitForTimeout(100);
+  assert.equal(writes(calls).filter((c) => c.m === "DELETE").length, 1);
+  assert.equal(events.some((e) => e.id === "review0001"), false);
+  assert.equal(await card.count(), 0);
   await page.close();
 });
 

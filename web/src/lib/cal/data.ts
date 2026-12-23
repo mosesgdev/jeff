@@ -109,6 +109,7 @@ const errText = (r: Reply) => String(r.data?.error ?? (r.status || "keine Verbin
 // ---- loading and sync ----
 let loadSeq = 0, lastFull = 0, viewOpen = 0, timer: ReturnType<typeof setTimeout> | undefined;
 const pending = new Set<string>(); // event keys with a write in flight: the feed must not touch them
+const removed = new Set<string>(); // deleted here, the undo window or the request still open: no answer brings them back
 
 export async function load(): Promise<void> {
   const seq = ++loadSeq;
@@ -123,7 +124,7 @@ export async function load(): Promise<void> {
   lastFull = Date.now();
   set({
     loading: false, loaded: true, calendars: Array.isArray(d.calendars) && d.calendars.length ? d.calendars : state.calendars,
-    events: L.mergeChanges(events, keep, from, to), routines: Array.isArray(d.routines) ? d.routines : [], jobs: Array.isArray(d.routineJobs) ? d.routineJobs : [],
+    events: L.mergeChanges(events, keep, from, to).filter((e) => !removed.has(e.key)), routines: Array.isArray(d.routines) ? d.routines : [], jobs: Array.isArray(d.routineJobs) ? d.routineJobs : [],
     googleError: d.googleError ?? null, calendarErrors: Array.isArray(d.calendarErrors) ? d.calendarErrors : [], routinesError: d.routinesError ?? null,
     proposals: Array.isArray(d.proposals) ? d.proposals : state.proposals, fetchedAt: d.fetchedAt ?? Date.now(), serverTime: d.serverTime ?? Date.now(),
   });
@@ -253,38 +254,69 @@ export async function createEvent(calendarId: string, input: L.EventInput): Prom
 }
 
 export interface UpdateOpts { baseEtag?: string; force?: boolean; quiet?: boolean }
+type Written = { outcome: Outcome; event?: L.CalEvent };
+
+// A change made while the one before it is still on its way (a drag right after "Sichern"): writes to one event go out one
+// after the other. The screen shows Google's last answer plus everything not answered yet, so no answer undoes a later
+// change. The later one started from the etag before the first: `became` leads from there to the etag our own write made.
+// Only our own writes are in it, so a change someone else made in Google still ends in a conflict.
+const queues = new Map<string, { google: L.CalEvent; open: L.EventInput[]; last: Promise<unknown> }>();
+const became = new Map<string, string>();
+const etagNow = (key: string, etag: string) => {
+  for (let next; (next = became.get(`${key} ${etag}`)); ) etag = next;
+  return etag;
+};
+
 /** Edit, move, resize. Optimistic; on a failure the old version comes back. A conflict returns "conflict" and shows Google's version. */
-export async function updateEvent(ev: L.CalEvent, input: L.EventInput, o: UpdateOpts = {}): Promise<{ outcome: Outcome; event?: L.CalEvent }> {
-  const before = state.events.find((e) => e.key === ev.key) ?? ev;
-  let confirmed = false;
-  if (L.guestsOf(before).length) {
-    if (!(await confirmGuests(before, "change"))) return { outcome: "cancelled" };
-    confirmed = true;
+export async function updateEvent(ev: L.CalEvent, input: L.EventInput, o: UpdateOpts = {}): Promise<Written> {
+  const { key } = ev;
+  const before = state.events.find((e) => e.key === key) ?? ev;
+  const confirmed = L.guestsOf(before).length > 0;
+  if (confirmed && !(await confirmGuests(before, "change"))) return { outcome: "cancelled" };
+  const q = queues.get(key) ?? { google: state.events.find((e) => e.key === key) ?? ev, open: [], last: Promise.resolve() };
+  queues.set(key, q);
+  pending.add(key);
+  q.open.push(input);
+  const show = (google: L.CalEvent | null) => {
+    if (google) q.google = google;
+    if (!removed.has(key)) replaceEvent(key, google && q.open.reduce(L.applyInput, google));
+  };
+  show(q.google);
+  const mine = q.last.then(() => sendUpdate(ev, input, o, confirmed, before, (google) => (q.open.shift(), show(google === "keep" ? q.google : google))));
+  q.last = mine;
+  const res = await mine;
+  if (q.last === mine) {
+    queues.delete(key);
+    if (!removed.has(key)) pending.delete(key);
   }
-  pending.add(ev.key);
-  set({ events: L.mergeChanges(state.events, [L.applyInput(before, input)], state.from, state.to) });
-  const send = (confirmGuests: boolean) => http<any>("PATCH", "/api/calendar/events", { clientId: newClientId(), key: ev.key, baseEtag: o.baseEtag ?? ev.etag, input, confirmGuests, force: o.force === true });
+  return res;
+}
+
+/** One write and its answer; `settle` gets the event as Google has it now (null: gone, "keep": as before this write). */
+async function sendUpdate(ev: L.CalEvent, input: L.EventInput, o: UpdateOpts, confirmed: boolean, before: L.CalEvent, settle: (google: L.CalEvent | null | "keep") => void): Promise<Written> {
+  const baseEtag = etagNow(ev.key, o.baseEtag ?? ev.etag);
+  const send = (confirmGuests: boolean) => http<any>("PATCH", "/api/calendar/events", { clientId: newClientId(), key: ev.key, baseEtag, input, confirmGuests, force: o.force === true });
   let r = await send(confirmed);
   if (r.status === 428 && (await confirmGuests(before, "change"))) r = await send(true);
-  pending.delete(ev.key);
   if (r.ok && r.data.event) {
     const next = r.data.event as L.CalEvent;
-    replaceEvent(ev.key, next);
+    if (next.etag !== baseEtag) became.set(`${ev.key} ${baseEtag}`, next.etag);
+    settle(next);
     if (!o.quiet) toast(t("toastSaved"));
     readbackToast(r);
     return { outcome: "ok", event: next };
   }
   if (r.status === 409 && r.data.current) {
-    replaceEvent(ev.key, r.data.current as L.CalEvent);
+    settle(r.data.current as L.CalEvent);
     toast(t("toastChanged"));
     return { outcome: "conflict", event: r.data.current };
   }
   if (r.status === 410) {
-    replaceEvent(ev.key, null);
+    settle(null);
     toast(t("toastGone"));
     return { outcome: "gone" };
   }
-  replaceEvent(ev.key, before);
+  settle("keep");
   if (r.status !== 428) toast(t("toastSaveFailed", { error: errText(r) }));
   return { outcome: r.status === 428 ? "cancelled" : "error" };
 }
@@ -294,17 +326,21 @@ export async function deleteEvent(ev: L.CalEvent): Promise<void> {
   const guests = L.guestsOf(ev).length > 0;
   if (guests && !(await confirmGuests(ev, "delete"))) return;
   pending.add(ev.key);
+  removed.add(ev.key);
   replaceEvent(ev.key, null);
   let undone = false;
   const restore = () => {
-    pending.delete(ev.key);
+    removed.delete(ev.key);
+    if (!queues.has(ev.key)) pending.delete(ev.key);
     set({ events: L.mergeChanges(state.events, [ev], state.from, state.to) });
   };
   toast(t("toastDeleted", { title: ev.title || t("noTitle") }), () => ((undone = true), restore()));
   setTimeout(async () => {
     if (undone) return;
-    const r = await http<any>("DELETE", "/api/calendar/events", { key: ev.key, baseEtag: ev.etag, confirmGuests: guests });
+    await queues.get(ev.key)?.last; // a save still on its way lands first
+    const r = await http<any>("DELETE", "/api/calendar/events", { key: ev.key, baseEtag: etagNow(ev.key, ev.etag), confirmGuests: guests });
     pending.delete(ev.key);
+    removed.delete(ev.key);
     if (r.ok) return;
     if (r.status === 409 && r.data.current) {
       set({ events: L.mergeChanges(state.events, [r.data.current], state.from, state.to) });
