@@ -37,11 +37,15 @@ export function dragDivider(e: React.PointerEvent, move: (x: number) => void, en
   e.preventDefault();
   window.dispatchEvent(new CustomEvent(DRAG_EVENT, { detail: true }));
   document.body.classList.add("rd-dragging");
+  // only the divider in hand shows its line (Alex, 23 Dec: not every divider at once, not a folded list's)
+  const grip = e.currentTarget as HTMLElement;
+  grip.classList.add("is-dragging");
   const mv = (m: PointerEvent) => move(m.clientX);
   const up = () => {
     window.removeEventListener("pointermove", mv);
     window.removeEventListener("pointerup", up);
     document.body.classList.remove("rd-dragging");
+    grip.classList.remove("is-dragging");
     end?.();
     window.dispatchEvent(new CustomEvent(DRAG_EVENT, { detail: false }));
   };

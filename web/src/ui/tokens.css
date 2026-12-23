@@ -21,6 +21,7 @@ body.rd-on,
   --ink2: #666666;
   --ink3: #767676; /* 4.5:1 on --stage (was #8c8c8c, 3.4:1) */
   --ink4: #a3a3a3;
+  --grip-line: #8c8c8c; /* a divider's line under the pointer and while dragged: 3.4:1 on --stage, 3.0:1 on --ground */
   --railink: #7a7a7a;
   --hair: rgba(0, 0, 0, 0.08);
   --line: rgba(0, 0, 0, 0.08);
@@ -177,6 +178,7 @@ body.rd-on.rd-dark {
   --ink2: #a8a8a8;
   --ink3: #858585; /* 4.8:1 on --stage, 4.3:1 on --raise (was #6c6c6c, 3.3:1) */
   --ink4: #5e5e5e;
+  --grip-line: #6e6e6e; /* 3.5:1 on --stage, 3.6:1 on --ground, 3.1:1 on --raise */
   --railink: #8f8f8f;
   --hair: rgba(255, 255, 255, 0.09);
   --line: rgba(255, 255, 255, 0.09);

@@ -1011,8 +1011,8 @@ body.shell-mac .rd .rd-ses-h :is(button, a, input) {
 }
 .rd .rd-grip:hover::after,
 .rd .rd-split.folded > .rd-split-grip:hover::after,
-body.rd-dragging .rd .rd-grip::after {
-  background: var(--ink4);
+.rd .rd-grip.is-dragging::after {
+  background: var(--grip-line);
 }
 body.rd-dragging,
 body.rd-dragging * {
@@ -1141,9 +1141,9 @@ body.rd-dragging * {
   width: 4px;
 }
 .rd .rd-ses-row:has(> .rd-pane:not([hidden])) > .rd-pane-grip:hover::after,
-body.rd-dragging .rd .rd-ses-row:has(> .rd-pane:not([hidden])) > .rd-pane-grip::after {
+.rd .rd-ses-row:has(> .rd-pane:not([hidden])) > .rd-pane-grip.is-dragging::after {
   width: 2px;
-  background: var(--ink4);
+  background: var(--grip-line);
 }
 .rd .rd-ses-row:has(> .rd-pane:not([hidden])) .rd-tr8-c {
   white-space: nowrap;

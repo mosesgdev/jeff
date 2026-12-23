@@ -15,6 +15,7 @@ export colors = tokens {
   ink2: #666666,
   ink3: #767676,
   ink4: #a3a3a3,
+  grip-line: #8c8c8c,
   railink: #7a7a7a,
   hair: #00000014,
   line: #00000014,

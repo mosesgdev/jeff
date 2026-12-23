@@ -14,6 +14,7 @@ export darkColors = tokens : base.colors {
   ink2: #a8a8a8,
   ink3: #858585,
   ink4: #5e5e5e,
+  grip-line: #6e6e6e,
   railink: #8f8f8f,
   hair: #ffffff17,
   line: #ffffff17,

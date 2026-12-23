@@ -239,6 +239,26 @@ for (const pane of ["browser", "terminal", "unter"] as const) {
       await page.waitForTimeout(100);
     };
     const start = await chat();
+    {
+      // with the pointer held: exactly one divider shows the highlight line, the one in hand (Alex, 23 Dec)
+      const b = (await grip.boundingBox())!;
+      await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
+      await page.mouse.down();
+      await page.mouse.move(b.x + b.width / 2 - 40, b.y + b.height / 2, { steps: 4 });
+      await page.waitForTimeout(300); // the line's colour fades in (--d1)
+      const lit = await page.evaluate(() => {
+        const probe = document.createElement("i");
+        probe.style.color = "var(--grip-line)";
+        document.querySelector(".rd")!.append(probe);
+        const want = getComputedStyle(probe).color;
+        probe.remove();
+        return [...document.querySelectorAll<HTMLElement>(".rd-grip")].filter((g) => getComputedStyle(g, "::after").backgroundColor === want).map((g) => g.className);
+      });
+      await page.mouse.up();
+      assert.deepEqual(lit, ["rd-grip rd-pane-grip is-dragging"], "one line while dragging, the dragged one");
+      await grip.dblclick();
+      await page.waitForTimeout(300);
+    }
     assert.ok(Math.abs(start - (Math.min(560, Math.max(360, row - 652)) + 8)) <= 2, `starts at 560px of chat (row ${row}), is ${start}`);
     await drag(-120);
     const less = await chat();
