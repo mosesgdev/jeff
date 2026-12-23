@@ -181,7 +181,22 @@ struct QuietButton: ButtonStyle {
 
 // MARK: - Grid (Tag, Woche)
 
-private struct KalGrid: View {
+extension EnvironmentValues {
+  /// Tests measure where the grid's parts really are, in the grid's own coordinates (0 = midnight).
+  @Entry var kalProbe: (@MainActor @Sendable (String, CGRect) -> Void)?
+}
+private struct KalProbe: ViewModifier {
+  @Environment(\.kalProbe) private var probe
+  let name: String
+  func body(content: Content) -> some View {
+    if let probe { content.onGeometryChange(for: CGRect.self) { $0.frame(in: .named("kalgrid")) } action: { probe(name, $0) } } else { content }
+  }
+}
+extension View {
+  fileprivate func kalProbe(_ name: String) -> some View { modifier(KalProbe(name: name)) }
+}
+
+struct KalGrid: View {
   let m: KalenderModel
   let color: (CalEvent) -> Color
   let open: (CalEvent) -> Void
@@ -233,17 +248,21 @@ private struct KalGrid: View {
         ScrollView {
           ZStack(alignment: .topLeading) {
             // hours
-            VStack(spacing: 0) {
-              ForEach(0..<24, id: \.self) { h in
-                HStack(alignment: .top, spacing: 0) {
-                  Text(h == 0 ? "" : String(format: "%02d:00", h)).font(.caption2.monospacedDigit()).foregroundStyle(T.ink3)
-                    .lineLimit(1).minimumScaleFactor(0.8).frame(width: gutter - 6, alignment: .trailing).padding(.trailing, T.s15)
-                    // The number's middle on the hour's line, at every type size.
-                    .alignmentGuide(.top) { $0[VerticalAlignment.center] }
-                  Rectangle().fill(T.hair.opacity(0.7)).frame(height: 1).frame(maxWidth: .infinity, alignment: .top)
-                }.frame(height: hourH, alignment: .top)
+            // Every line exactly at its hour, the number's middle on it at every type size: both hang on the same
+            // height and push nothing (in a stack the number's upper half moved the lines down, not the events).
+            ZStack(alignment: .topLeading) {
+              ForEach(1..<24, id: \.self) { h in
+                Rectangle().fill(T.hair.opacity(0.7)).frame(height: 1).kalProbe("line\(h)")
+                  .overlay(alignment: .leading) {
+                    Text(String(format: "%02d:00", h)).font(.caption2.monospacedDigit()).foregroundStyle(T.ink3)
+                      .lineLimit(1).minimumScaleFactor(0.8).fixedSize(horizontal: false, vertical: true)
+                      .kalProbe("label\(h)").frame(width: gutter - 6, alignment: .trailing)
+                      .offset(x: -gutter)
+                  }
+                  .padding(.leading, gutter)
+                  .offset(y: CGFloat(h) * hourH)
               }
-            }
+            }.frame(height: hourH * 24, alignment: .top)
             // Scroll targets: one per hour, labelRoom above its line (the label's upper half sits there).
             VStack(alignment: .leading, spacing: 0) {
               Color.clear.frame(width: 1, height: 1).id(0)
@@ -258,6 +277,7 @@ private struct KalGrid: View {
               }
             }.frame(height: hourH * 24)
           }
+          .coordinateSpace(.named("kalgrid"))
           .padding(.bottom, T.s8)
         }
         // The first hour's label sits half above its line: room on top at scroll position 0.
@@ -267,6 +287,8 @@ private struct KalGrid: View {
     }
   }
 
+  /// A tap at this height: the quarter of an hour it is in.
+  static func slot(_ y: CGFloat) -> Double { max(0, min((Double(y / hourH) * 60 / 15).rounded(.down) * 15, 23 * 60)) }
   private func y(_ t: Double, _ day: Date) -> CGFloat { CGFloat((t - day.timeIntervalSince1970) / 3600) * hourH }
 
   @ViewBuilder private func column(_ d: Date, index: Int, width: CGFloat) -> some View {
@@ -280,19 +302,18 @@ private struct KalGrid: View {
         .overlay(alignment: .leading) { Rectangle().fill(T.hair.opacity(0.7)).frame(width: 1) }
         .contentShape(Rectangle())
         .onTapGesture { p in
-          let min = (Double(p.y / hourH) * 60 / 15).rounded(.down) * 15
-          new(Berlin.at(d, minutes: Swift.max(0, Swift.min(min, 23 * 60))))
+          new(Berlin.at(d, minutes: Self.slot(p.y)))
         }
       if m.planning {
         let work = m.plan?.work ?? [8, 19]
-        Rectangle().fill(T.hair.opacity(0.35)).frame(height: CGFloat(work[0]) * hourH).allowsHitTesting(false)
-        Rectangle().fill(T.hair.opacity(0.35)).frame(height: CGFloat(24 - (work.count > 1 ? work[1] : 19)) * hourH).offset(y: CGFloat(work.count > 1 ? work[1] : 19) * hourH).allowsHitTesting(false)
+        Rectangle().fill(T.hair.opacity(0.35)).frame(height: CGFloat(work[0]) * hourH).kalProbe("before").allowsHitTesting(false)
+        Rectangle().fill(T.hair.opacity(0.35)).frame(height: CGFloat(24 - (work.count > 1 ? work[1] : 19)) * hourH).kalProbe("after").offset(y: CGFloat(work.count > 1 ? work[1] : 19) * hourH).allowsHitTesting(false)
         let busy = evs.map { ($0.start / 1000, $0.end / 1000) } + bl.map { ($0.s / 1000, $0.e / 1000) }
         ForEach(PlanTime.freeGaps(day: d, busy: busy, work: work).filter { $0.1 > Date().timeIntervalSince1970 }.map { (max($0.0, Date().timeIntervalSince1970), $0.1) }, id: \.0) { g in
           Button { gap(g) } label: {
             RoundedRectangle(cornerRadius: 9, style: .continuous).strokeBorder(T.ink3.opacity(0.45), style: StrokeStyle(lineWidth: 1, dash: [4, 3]))
-              .overlay(alignment: .topTrailing) { if width > 70 { Text("frei · \(Berlin.dur(g.1 - g.0))").font(.caption2.monospacedDigit()).foregroundStyle(T.ink3).padding(T.s1) } }
-          }.buttonStyle(.plain)
+              .overlay(alignment: .topTrailing) { if width > 70 { Text("frei · \(Berlin.dur(g.1 - g.0))").font(.caption2.monospacedDigit()).foregroundStyle(T.ink3).lineLimit(1).minimumScaleFactor(0.5).padding(T.s1) } }
+          }.buttonStyle(.plain).kalProbe("gap")
             .frame(width: width - 6, height: max(16, y(g.1, d) - y(g.0, d) - 4)).offset(x: 3, y: y(g.0, d) + 2)
             .accessibilityLabel("Frei \(Berlin.time(Date(timeIntervalSince1970: g.0)))–\(Berlin.time(Date(timeIntervalSince1970: g.1))), einplanen")
         }
@@ -302,6 +323,7 @@ private struct KalGrid: View {
         let h = max(22, y(e.end / 1000, d) - y(e.start / 1000, d) - 3)
         let cw = width / CGFloat(lay.of)
         EventCard(e: e, color: color(e), height: h, solid: !m.planning, now: Date())
+          .kalProbe("event:\(e.id)")
           .frame(width: cw - 4, height: h)
           .offset(x: CGFloat(lay.col) * cw + 2 + (drag?.key == e.key ? drag!.dx : 0), y: y(max(e.start / 1000, d.timeIntervalSince1970), d) + 1 + (drag?.key == e.key ? drag!.dy : 0))
           .zIndex(drag?.key == e.key ? 5 : 1)
@@ -318,6 +340,7 @@ private struct KalGrid: View {
         let h = max(22, y(b.e / 1000, d) - y(b.s / 1000, d) - 3)
         let cw = width / CGFloat(lay.of)
         BlockCard(b: b, color: color(CalEvent.stub(area: b.area)), height: h)
+          .kalProbe("block:\(b.id)")
           .frame(width: cw - 4, height: h)
           .offset(x: CGFloat(lay.col) * cw + 2 + (drag?.key == "b:" + b.id ? drag!.dx : 0), y: y(b.s / 1000, d) + 1 + (drag?.key == "b:" + b.id ? drag!.dy : 0))
           .zIndex(drag?.key == "b:" + b.id ? 5 : 2)
@@ -329,9 +352,9 @@ private struct KalGrid: View {
       if today {
         let ny = y(Date().timeIntervalSince1970, d)
         ZStack(alignment: .leading) {
-          Rectangle().fill(T.red).frame(height: 2)
+          Rectangle().fill(T.red).frame(height: 2).kalProbe("now")
           Circle().fill(T.red).frame(width: 8, height: 8).offset(x: -4)
-        }.offset(y: ny - 1).allowsHitTesting(false)
+        }.offset(y: ny - 4).allowsHitTesting(false)
       }
     }
   }
@@ -385,19 +408,29 @@ private struct EventCard: View {
   let solid: Bool
   let now: Date
   var body: some View {
-    VStack(alignment: .leading, spacing: T.s05) {
-      HStack(alignment: .firstTextBaseline, spacing: T.gapDense) {
-        Swatch7(color: color).alignmentGuide(.firstTextBaseline) { $0[.bottom] - 1 }
-        Text(e.displayTitle).font(.caption.weight(.semibold)).foregroundStyle(solid ? T.ink : T.ink2).lineLimit(height > 50 ? 2 : 1)
+    // As much as fits into the time it lasts, from the top: title and time, else the title alone, shrunk at last.
+    ViewThatFits(in: .vertical) {
+      if height > 38 {
+        VStack(alignment: .leading, spacing: T.s05) { title(2); time }
+        VStack(alignment: .leading, spacing: T.s05) { title(1); time }
       }
-      if height > 38 { Text(e.temp ? "wird angelegt …" : "\(Berlin.time(e.s))–\(Berlin.time(e.e))").font(.caption2.monospacedDigit()).foregroundStyle(T.ink3).lineLimit(1) }
+      title(1)
     }
     .padding(.horizontal, T.s15).padding(.vertical, height > 30 ? T.s1 : T.s05)
-    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    .frame(maxWidth: .infinity, minHeight: 0, maxHeight: .infinity, alignment: .topLeading)
     .background(solid ? T.surface : .clear, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
     .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous).strokeBorder(T.ink.opacity(solid ? 0.08 : 0.18), lineWidth: 1))
     .opacity(e.e < now || e.temp ? 0.62 : 1)
     .contentShape(Rectangle())
+  }
+  private func title(_ lines: Int) -> some View {
+    HStack(alignment: .firstTextBaseline, spacing: T.gapDense) {
+      Swatch7(color: color).alignmentGuide(.firstTextBaseline) { $0[.bottom] - 1 }
+      Text(e.displayTitle).font(.caption.weight(.semibold)).foregroundStyle(solid ? T.ink : T.ink2).lineLimit(lines).minimumScaleFactor(height < 40 ? 0.5 : 1)
+    }
+  }
+  private var time: some View {
+    Text(e.temp ? "wird angelegt …" : "\(Berlin.time(e.s))–\(Berlin.time(e.e))").font(.caption2.monospacedDigit()).foregroundStyle(T.ink3).lineLimit(1)
   }
 }
 
@@ -407,20 +440,29 @@ private struct BlockCard: View {
   let color: Color
   let height: CGFloat
   var body: some View {
-    VStack(alignment: .leading, spacing: T.s05) {
-      HStack(spacing: T.gapDense) {
-        Swatch7(color: color)
-        Text(b.title).font(.caption.weight(.semibold)).foregroundStyle(T.ink).lineLimit(height > 50 ? 2 : 1)
-        Spacer(minLength: 0)
-        if b.remind { Image(systemName: "bell").font(.system(size: 9)).foregroundStyle(T.ink2) }
+    ViewThatFits(in: .vertical) {
+      if height > 38 {
+        VStack(alignment: .leading, spacing: T.s05) { title(2); time }
+        VStack(alignment: .leading, spacing: T.s05) { title(1); time }
       }
-      if height > 38 { Text("\(Berlin.time(Date(timeIntervalSince1970: b.s / 1000)))–\(Berlin.time(Date(timeIntervalSince1970: b.e / 1000))) · \(Berlin.dur((b.e - b.s) / 1000))").font(.caption2.monospacedDigit()).foregroundStyle(T.ink3) }
+      title(1)
     }
-    .padding(.horizontal, T.s15).padding(.vertical, T.s1)
-    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    .padding(.horizontal, T.s15).padding(.vertical, height > 30 ? T.s1 : T.s05)
+    .frame(maxWidth: .infinity, minHeight: 0, maxHeight: .infinity, alignment: .topLeading)
     .background(T.surface, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
     .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous).strokeBorder(T.ink.opacity(0.14), lineWidth: 1))
     .contentShape(Rectangle())
+  }
+  private func title(_ lines: Int) -> some View {
+    HStack(spacing: T.gapDense) {
+      Swatch7(color: color)
+      Text(b.title).font(.caption.weight(.semibold)).foregroundStyle(T.ink).lineLimit(lines).minimumScaleFactor(height < 40 ? 0.5 : 1)
+      Spacer(minLength: 0)
+      if b.remind { Image(systemName: "bell").font(.system(size: 9)).foregroundStyle(T.ink2) }
+    }
+  }
+  private var time: some View {
+    Text("\(Berlin.time(Date(timeIntervalSince1970: b.s / 1000)))–\(Berlin.time(Date(timeIntervalSince1970: b.e / 1000))) · \(Berlin.dur((b.e - b.s) / 1000))").font(.caption2.monospacedDigit()).foregroundStyle(T.ink3).lineLimit(1)
   }
 }
 

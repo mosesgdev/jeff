@@ -172,3 +172,37 @@ test("a narrow day in the week keeps the block's title on its own line", async (
   assert.ok(g.inside && g.apart, JSON.stringify(g));
   await page.close();
 });
+
+test("the grid: events, blocks, working hours and labels sit on the hour lines", async () => {
+  const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+  const { plan } = await setup(page);
+  const block = (id: string, s: number, e: number) => ({ id, cal: "primary", html: null, remind: true, title: id, area: "immo", kind: "task", ref: null, s: at(s), e: at(e) });
+  plan.blocks.push(block("Kurz", 11, 11.25), block("Lang", 14, 16.5));
+  await page.reload();
+  await page.locator(".plan-blk").nth(1).waitFor();
+  const want = { "Daily Stand-Up": [9, 9.5], Kurz: [11, 11.25], Lang: [14, 16.5] } as Record<string, number[]>;
+  const off = await page.evaluate((want) => {
+    const hour = parseFloat(getComputedStyle(document.querySelector(".kal-tg-body")!).getPropertyValue("--hour"));
+    const labels = [...document.querySelectorAll<HTMLElement>(".kal-tg-body .kal-gut span")];
+    const first = parseInt(labels[0].textContent!);
+    const col = document.querySelector(".kal-col")!;
+    const y = (h: number) => col.getBoundingClientRect().top + (h - first) * hour; // the lines: the column's background, one per --hour
+    const out: string[] = [];
+    const check = (what: string, is: number, should: number, max: number) => Math.abs(is - should) > max && out.push(`${what}: ${(is - should).toFixed(2)}px`);
+    for (const [title, [s, e]] of Object.entries(want)) {
+      const r = [...col.querySelectorAll(".kal-ev")].find((x) => x.querySelector(".kal-ev-t")!.textContent === title)!.getBoundingClientRect();
+      check(`${title} top`, r.top, y(s), 0.5);
+      check(`${title} end`, r.bottom, Math.max(y(e) - 2, y(s) + 18), 0.5);
+    }
+    const [before, after] = [...col.querySelectorAll(".plan-off")].map((x) => x.getBoundingClientRect());
+    check("work from", before.bottom, Math.max(y(8), y(first)), 0.5);
+    check("work to", after.top, y(19), 0.5);
+    for (const l of labels.slice(1)) {
+      const r = l.getBoundingClientRect();
+      check(`label ${l.textContent}`, r.top + r.height / 2, y(parseInt(l.textContent!)), 1);
+    }
+    return out;
+  }, want);
+  assert.deepEqual(off, []);
+  await page.close();
+});

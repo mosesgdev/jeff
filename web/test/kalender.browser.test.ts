@@ -364,6 +364,49 @@ test("routine switch, suggestion accepted, month, day, list, ⌘N, Planen", asyn
   await page.close();
 });
 
+// The hour lines and the events use one ruler (DESIGN.md "Kalender"): a card starts on its hour's line plus the 2px that
+// keep neighbours apart, and ends 2px before its end; the label stands level with its line. Planen: plan.browser.test.ts.
+test("the grid: events, labels and the now line sit on the hour lines, in week and day", async () => {
+  const page = await newPage();
+  await setup(page, { at: at(1, 9.4) });
+  const grid = () =>
+    page.evaluate(() => {
+      const mid = (r: DOMRect) => r.top + r.height / 2;
+      const out: string[] = [];
+      let n = 0;
+      const off = (what: string, is: number, want: number, max: number) => (n++, Math.abs(is - want) > max && out.push(`${what}: ${(is - want).toFixed(2)}px`));
+      for (const col of document.querySelectorAll<HTMLElement>("[data-cal-grid] [data-cal-day]")) {
+        const lines = [...col.querySelectorAll(".cal-line")].map((l) => l.getBoundingClientRect().top);
+        if (lines.length !== 24) continue;
+        const hour = lines[1] - lines[0];
+        const y = (h: number) => lines[0] + h * hour;
+        for (const c of col.querySelectorAll<HTMLElement>("[data-item]")) {
+          const m = / · (\d+):(\d+)–(\d+):(\d+)/.exec(c.title)!;
+          const [a, b] = [+m[1] + +m[2] / 60, +m[3] + +m[4] / 60];
+          const r = c.getBoundingClientRect();
+          off(`${c.title} top`, r.top - 2, y(a), 0.5);
+          off(`${c.title} end`, r.bottom + 2, Math.max(y(b), r.top + 26), 0.5);
+        }
+        const now = col.querySelector("[data-now-line]");
+        if (now) off("now", mid(now.getBoundingClientRect()), y(9.4), 1);
+        for (const l of document.querySelectorAll<HTMLElement>(".cal-gut .cal-hl:not(.now)")) {
+          const h = parseInt(l.textContent!);
+          if (l.textContent && h > 0) off(`label ${h}`, mid(l.getBoundingClientRect()), y(h), 1);
+        }
+      }
+      return { n, out };
+    });
+  for (const [key, view] of [["w", "week"], ["d", "day"]]) {
+    await page.keyboard.press(key);
+    await page.locator(`[data-cal-grid=${view}]`).waitFor();
+    await settled(page, "[data-cal-grid]");
+    const r = await grid();
+    assert.ok(r.n > 20, `${view}: ${r.n} measured`);
+    assert.deepEqual(r.out, [], view);
+  }
+  await page.close();
+});
+
 test("dark mode renders", async () => {
   const page = await newPage();
   await setup(page, { dark: true });
