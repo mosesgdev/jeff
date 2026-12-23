@@ -72,7 +72,7 @@
 }
 .rd .rd-btk {
   font-size: var(--t-micro);
-  color: var(--ink4);
+  color: var(--ink3);
 }
 /* "Abstände": the scale and the roles, drawn with the tokens */
 .rd .rd-btp h3 {
@@ -80,15 +80,24 @@
   color: var(--ink2);
   margin: 0;
 }
+/* one grid for the scale and the roles, so their columns line up */
 .rd .rd-abl {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) max-content max-content max-content;
+  gap: var(--s4) var(--gap-bar);
+}
+.rd .rd-abl > * {
+  grid-column: 1 / -1;
+}
+.rd .rd-abl > ul {
   list-style: none;
   margin: 0;
   padding: 0;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) max-content max-content max-content;
-  column-gap: var(--gap-bar);
+  grid-template-columns: subgrid;
+  row-gap: 0;
 }
-.rd .rd-abl > li {
+.rd .rd-abl li {
   display: grid;
   grid-column: 1 / -1;
   grid-template-columns: subgrid;
@@ -128,15 +137,15 @@
   visibility: hidden;
 }
 .rd .rd-abh {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 56px));
+  align-items: end;
   gap: var(--gap);
 }
 .rd .rd-abb {
   display: grid;
   place-items: center;
-  min-width: var(--h-comp);
+  width: 100%;
   border-radius: var(--r-ctl);
   background: var(--blk);
 }

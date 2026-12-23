@@ -1202,7 +1202,7 @@ p.rd-phead-sub {
   height: 100%;
 }
 .rd :is(.dark, .rd-dark) .rd-lg,
-.rd.dark .rd-lg {
+.rd.dark .rd-lg:not(:where(.rd-light *)) {
   background: #262626;
   outline-color: rgba(255, 255, 255, 0.1);
 }
@@ -1213,12 +1213,12 @@ p.rd-phead-sub {
 .rd .rd-lg .bzh {
   fill: #ffffff;
 }
-.rd.dark .rd-lg .bzh,
+.rd.dark .rd-lg .bzh:not(:where(.rd-light *)),
 .rd .rd-dark .rd-lg .bzh,
 .rd :is(.dark, .rd-dark) .rd-lg .bzh {
   fill: #262626;
 }
-.rd.dark .rd-lg .bzm,
+.rd.dark .rd-lg .bzm:not(:where(.rd-light *)),
 .rd .rd-dark .rd-lg .bzm {
   fill: #d7d72e;
 }
@@ -1228,11 +1228,11 @@ p.rd-phead-sub {
 .rd .rd-lg .mum {
   fill: #0b0b0c;
 }
-.rd.dark .rd-lg .mut,
+.rd.dark .rd-lg .mut:not(:where(.rd-light *)),
 .rd .rd-dark .rd-lg .mut {
   fill: #262626;
 }
-.rd.dark .rd-lg .mum,
+.rd.dark .rd-lg .mum:not(:where(.rd-light *)),
 .rd .rd-dark .rd-lg .mum {
   fill: #f2f2f2;
 }
@@ -1688,12 +1688,12 @@ p.rd-phead-sub {
   height: 100%;
 }
 .rd .rd-jst .d,
-.rd.dark .rd-jst .l,
+.rd.dark .rd-jst .l:not(:where(.rd-light *)),
 .rd .rd-dark .rd-jst .l,
 .rd .dark .rd-jst .l {
   display: none;
 }
-.rd.dark .rd-jst .d,
+.rd.dark .rd-jst .d:not(:where(.rd-light *)),
 .rd .rd-dark .rd-jst .d,
 .rd .dark .rd-jst .d {
   display: block;
@@ -1712,7 +1712,7 @@ p.rd-phead-sub {
 .rd .rd-lg.jeff {
   background: #fff;
 }
-.rd.dark .rd-lg.jeff {
+.rd.dark .rd-lg.jeff:not(:where(.rd-light *)) {
   background: #141414;
 }
 /* the turn's head: a 22px avatar on the step tiles' axis, the name where the step names start (22 + 8), one 30px row */
@@ -2452,7 +2452,7 @@ p.rd-phead-sub {
 
 /* Polish (make-interfaces-feel-better, 20 Dec): in dark a menu or popover is the raised surface with a firmer ring,
    so it never melts into a card of the same grey under it */
-.rd.dark .rd-pop,
+.rd.dark .rd-pop:not(:where(.rd-light *)),
 .rd .rd-dark .rd-pop,
 body.rd-on.rd-dark .rd-pop {
   background: var(--raise);

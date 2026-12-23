@@ -34,7 +34,7 @@ function Column({ dark }: { dark: boolean }) {
   const [tab, setTab] = useState<"ding" | "person">("ding");
   const k = dark ? "d" : "l";
   return (
-    <section className={"rd-btp" + (dark ? " rd-dark" : "")} aria-label={dark ? "Dunkel" : "Hell"}>
+    <section className={"rd-btp" + (dark ? " rd-dark" : " rd-light")} aria-label={dark ? "Dunkel" : "Hell"}>
       <h2>{dark ? "Dunkel" : "Hell"}</h2>
       <R n="Button primär">
         <States make={(c, d) => <Button variant="primary" className={c} disabled={d}>Senden</Button>} />
@@ -258,32 +258,34 @@ const Gap = ({ token }: { token: string }) => (
 
 function SpacingColumn({ dark }: { dark: boolean }) {
   return (
-    <section className={"rd-btp" + (dark ? " rd-dark" : "")} aria-label={dark ? "Dunkel" : "Hell"}>
+    <section className={"rd-btp" + (dark ? " rd-dark" : " rd-light")} aria-label={dark ? "Dunkel" : "Hell"}>
       <h2>{dark ? "Dunkel" : "Hell"}</h2>
-      <h3>Skala</h3>
-      <ul className="rd-abl">
-        {SCALE.map((t) => (
-          <li key={t}>
-            <span>{t === "--s05" || t === "--s15" ? "Nur im Bauteil" : t.startsWith("--page") ? "Nur Seitenrand" : ""}</span>
-            <Gap token={t} />
-            <code>{t}</code>
-            <Px token={t} />
-          </li>
-        ))}
-      </ul>
-      <h3>Rollen</h3>
-      <ul className="rd-abl">
-        {ROLES.flatMap(([label, ...ts]) =>
-          ts.map((t, i) => (
+      <div className="rd-abl">
+        <h3>Skala</h3>
+        <ul>
+          {SCALE.map((t) => (
             <li key={t}>
-              <span>{i ? <small>{t === "--gap-sec-l" ? "groß" : "kompakt"}</small> : label}</span>
-              <Gap token={t!} />
+              <span>{t === "--s05" || t === "--s15" ? "Nur im Bauteil" : t.startsWith("--page") ? "Nur Seitenrand" : ""}</span>
+              <Gap token={t} />
               <code>{t}</code>
-              <Px token={t!} />
+              <Px token={t} />
             </li>
-          )),
-        )}
-      </ul>
+          ))}
+        </ul>
+        <h3>Rollen</h3>
+        <ul>
+          {ROLES.flatMap(([label, ...ts]) =>
+            ts.map((t, i) => (
+              <li key={t}>
+                <span>{i ? <small>{t === "--gap-sec-l" ? "groß" : "kompakt"}</small> : label}</span>
+                <Gap token={t!} />
+                <code>{t}</code>
+                <Px token={t!} />
+              </li>
+            )),
+          )}
+        </ul>
+      </div>
       <h3>Höhen, eine je Leiste</h3>
       <div className="rd-abh">
         {HEIGHTS.map(([label, t]) => (

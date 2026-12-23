@@ -104,15 +104,27 @@
 }
 .rd .dark .rd-lg,
 .rd .rd-dark .rd-lg,
-.rd.dark .rd-lg {
+.rd.dark .rd-lg:not(.rd-light *) {
   background: #262626;
   outline-color: rgba(255, 255, 255, 0.1);
 }
-.rd.dark .rd-lg .bzh,
+.rd.dark .rd-lg .bzh:not(.rd-light *),
 .rd .rd-dark .rd-lg .bzh,
 .rd .dark .rd-lg .bzh,
 .rd .rd-dark .rd-lg .bzh {
   fill: #262626;
+}
+.rd.dark .rd-lg .bzm:not(.rd-light *),
+.rd .rd-dark .rd-lg .bzm {
+  fill: #d7d72e;
+}
+.rd.dark .rd-lg .mut:not(.rd-light *),
+.rd .rd-dark .rd-lg .mut {
+  fill: #262626;
+}
+.rd.dark .rd-lg .mum:not(.rd-light *),
+.rd .rd-dark .rd-lg .mum {
+  fill: #f2f2f2;
 }
 .rd .rd-kbd {
   font-weight: 500;
@@ -125,6 +137,20 @@
   font-size: 12px;
   line-height: 1.35;
   font-family: "Inter Variable", Inter, -apple-system, system-ui, sans-serif;
+}
+.rd .rd-jst .d,
+.rd.dark .rd-jst .l:not(.rd-light *),
+.rd .rd-dark .rd-jst .l,
+.rd .dark .rd-jst .l {
+  display: none;
+}
+.rd.dark .rd-jst .d:not(.rd-light *),
+.rd .rd-dark .rd-jst .d,
+.rd .dark .rd-jst .d {
+  display: block;
+}
+.rd.dark .rd-lg.jeff:not(.rd-light *) {
+  background: #141414;
 }
 .rd .rd-clip-h input {
   font-style: inherit;
@@ -153,6 +179,12 @@
   font-size: inherit;
   line-height: inherit;
   font-family: inherit;
+}
+.rd.dark .rd-pop:not(.rd-light *),
+.rd .rd-dark .rd-pop,
+body.rd-on.rd-dark .rd-pop {
+  background: var(--raise);
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.12), var(--pshadow);
 }
 .rd.hasbg .rd-rpill,
 .rd.hasbg .rd-pill,
@@ -203,10 +235,11 @@ body.shell-mac .rd .rd-rail .rd-rpill::after {
   pointer-events: none;
   opacity: 0.7;
 }
-.rd.dark .rd-rpill::after,
-.rd.dark .rd-pill::after,
-.rd.dark .rd-aside::after,
-.rd.dark .rd-side::after {
+.rd.dark .rd-rpill:not(.rd-light *)::after,
+.rd.dark .rd-pill:not(.rd-light *)::after,
+.rd.dark .rd-aside:not(.rd-light *)::after,
+.rd.dark .rd-side:not(.rd-light *)::after,
+.rd .rd-dark .rd-pill::after {
   opacity: 0.18;
 }
 .rd .mo-page,
