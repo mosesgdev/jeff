@@ -102,7 +102,8 @@ Floating layers (Fokus, Jeff panel, menus, Aussehen) sit above with `--pshadow` 
 
 | Element | Size |
 | :--- | :--- |
-| Navbar | The main view (Alex, 22 Dec): three islands on top, radius 14, icon buttons 36px (40px hit area). On the Mac the traffic lights sit in the left island. From 900 to 1100px (Alex, 23 Dec) it fits the window: the five modules fold into one button "Module" (grid icon, or the open module's) with a menu, the search keeps its icon and as many words as fit (⌘J goes below 1000px), the Bereich's name gives way first; Heute, Jeff, Eingang, the side column switch, focus and the avatar always stay. From 1101px unchanged. |
+| Navbar | The main view (Alex, 22 Dec): three islands on top, radius 14, icon buttons 36px (40px hit area). On the Mac the traffic lights sit in the left island. From 900 to 1100px (Alex, 23 Dec) it fits the window: the five modules fold into one button "Module" (grid icon, or the open module's) with a menu, the search keeps its whole placeholder down to 1100px (the middle island at least 300px; Alex, 23 Dec), below that ⌘J goes
+first, then the placeholder ellipsizes; the Bereich's name gives way only after the search; Heute, Jeff, Eingang, the side column switch, focus and the avatar always stay. From 1101px unchanged. |
 | Rail | Second form per device (⌘⇧S): 64px collapsed (pills 52px wide, radius 26); the open form (200px) exists but never appears in designs or screenshots. On the Mac the first pill starts below the traffic lights, which sit on the ground. |
 | Jeff in the rail | 76px open, 44px collapsed (inside the top pill) |
 | Window layout | 12px insets and gaps round rail, stage and aside. Composer pill radius 24, side cards radius 20. The same in every place, with or without a background. |
@@ -133,8 +134,15 @@ side question join it while they exist), one section at a time. Rules:
   gets the rest, so Desktop shows unscaled or as large as it gets. Closing it or switching to Unter-Sessions or the
   terminal brings the list back; the dragged width counts again. The list and its divider glide (220ms), nothing jumps;
   with prefers-reduced-motion it switches at once.
+- **The chat never gives way to the list** (Alex, 23 Dec). With the list open beside a browser or terminal, the list,
+  its divider and the session row (chat ≥ 360px + area ≥ 360px, the row's 732px floor) must fit side by side: the list first
+  narrows to its 280px, then folds away, the chat stays. Only when even without the list there is no room does the
+  row's old rule hold (under 732px the area lies over the chat as a sheet); there is no window-width rule besides. Folded for room, "Liste zeigen" (the one sidebar button) lays the
+  list over the chat's left edge (at its own width, card, fades in 200ms; a pick, a click beside it or Esc lays it back), nothing
+  reflows. With room, the list glides back as above (220ms). Wider again, or the
+  pane closed, the list comes back by itself, if it was folded only for room.
 - **Width** dragged on its left edge and kept for every session: 540px by default, at least 360px, at most 70% of the
-  window; the chat column keeps 360px. Where that does not fit, or below 980px, the area lies over the chat as a sheet
+  window; the chat column keeps 360px. Where that does not fit (even with the list folded), the area lies over the chat as a sheet
   (radius 18, 8px in, shadow).
 - **Unter-Sessions show only there** on the session page (no cards in the chat, no rows in the side column); the
   Bereich list keeps them as navigation under their parent. A quiet list (status glyph, runner badge, title, time);
@@ -252,7 +260,8 @@ under its parent.
 **Zwei Navigationsformen (Alex, 19 Dec; default since 22 Dec the navbar).** The navbar on top (default) or the collapsed
 rail on the left, switched with ⌘⇧S (Ansicht → "Navigation oben/links"), kept per device (`lib/navMode.ts`, localStorage `jeff.nav`; without a stored value `top`, a stored `left` stays). The navbar is three
 floating islands (`TopBar.tsx`, after Elyx Desktop and topbar-v2): left the macOS traffic lights inside the island (the Mac
-app moves the real ones there, `shell:nav`), Jeff, Eingang with a quiet count, the Bereich switch "Name ▾" whose dropdown
+app moves the real ones there, `shell:nav`; room only in the Mac app, `body.shell-mac`, exactly 60px: three 14px buttons
+9px apart, measured 23 Dec; a browser has no lights and no gap), Jeff, Eingang with a quiet count, the Bereich switch "Name ▾" whose dropdown
 shows per Bereich the blue count or the ring (and the switch itself the count waiting elsewhere); middle back, forward
 and "Suchen oder Jeff fragen" (opens the Mac launcher and shows its shortcut, ⌘Space; without a launcher ⌘J: Jeff's
 page, the cursor in its text field; Alex, 23 Dec); right the modules as icons, the side column switch (per device) and the avatar.

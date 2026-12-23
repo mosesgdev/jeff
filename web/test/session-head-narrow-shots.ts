@@ -43,7 +43,14 @@ const cases = [
   { name: "1600-browser-navbar", w: 1600, pane: "browser", nav: "top" },
   // navbar at 1100 without a pane: the column is ~440px, the head is narrow by its width (UX-Rundgang 531>440)
   { name: "1100-navbar", w: 1100, pane: null, nav: "top" },
-] as { name: string; w: number; pane: string | null; chat?: number; unfold?: boolean; nav?: string }[];
+] as { name: string; w: number; pane: string | null; chat?: number; unfold?: boolean; nav?: string; matrix?: boolean }[];
+// MATRIX=1 (Alex, 23 Dec): the Mac app (?shell=mac, traffic lights), navbar on top and the rail as a cross-check, four
+// widths, the list asked open beside a browser, beside a terminal, and no pane. The chat must stay visible everywhere.
+if (process.env.MATRIX) {
+  cases.length = 0;
+  for (const nav of ["top", "left"]) for (const w of [1600, 1280, 1100, 960]) for (const pane of ["browser", "terminal", null])
+    cases.push({ name: `${nav}-${w}-${pane ?? "ohne-pane"}`, w, pane, nav, unfold: !!pane, matrix: true });
+}
 const only = process.env.CASES?.split(",");
 const themes = (process.env.THEMES ?? "light,dark").split(",") as ("light" | "dark")[];
 const fails: string[] = [];
@@ -106,14 +113,57 @@ for (const theme of themes) {
       }),
       [theme === "dark", ["global", ...cfg.areas.map((a) => a.id)]] as [boolean, string[]],
     );
-    await page.goto(BASE + `#session:${encodeURIComponent(s.id)}`);
+    await page.goto(BASE + (c.matrix ? "?shell=mac" : "") + `#session:${encodeURIComponent(s.id)}`);
     await page.reload();
     await page.waitForSelector(".rd-ses-hi .rd-srv", { state: "attached", timeout: 15000 }).catch(() => fails.push(`${theme}-${c.name}: no server badge`));
     await page.waitForTimeout(1800);
+    // the Nebenbereich always comes back closed (lib/paneState.ts): open it the way Alex does, ⌥⌘B / ⌥⌘T
+    if (c.pane) {
+      await page.keyboard.press(c.pane === "browser" ? "Alt+Meta+KeyB" : "Alt+Meta+KeyT");
+      await page.waitForTimeout(800);
+    }
     if (c.unfold) {
-      await page.locator('.rd-rail .rd-rtg button[aria-label="Liste zeigen"]').click().catch(() => fails.push(`${theme}-${c.name}: no "Liste zeigen" in the rail`));
+      // the one sidebar button: the rail's, or (navbar on top) the head's
+      // only where the list is folded (beside the browser; or beside any pane without room); open already, nothing to do
+      const btn = page.locator('button[aria-label="Liste zeigen"]:visible').first();
+      const listShown = await page.evaluate(() => !!document.querySelector(".rd-split:not(.folded) > .rd-split-l")?.getClientRects().length);
+      if (await btn.count()) {
+        await btn.click({ timeout: 3000 }).catch(() => fails.push(`${theme}-${c.name}: "Liste zeigen" covered`));
+        if (process.env.DEBUG) {
+          for (const t of [100, 400, 1000]) {
+            await page.waitForTimeout(t);
+            console.error(t, await page.evaluate(() => { const l = document.querySelector<HTMLElement>(".rd-split-l")!; const r = l.getBoundingClientRect(); const cs = getComputedStyle(l); return { cls: l.parentElement!.className, r: [r.x, r.y, r.width, r.height], d: cs.display, pos: cs.position, z: cs.zIndex, op: cs.opacity, at: document.elementFromPoint(r.x + 100, r.y + 200)?.className }; }));
+          }
+          await page.screenshot({ path: join(OUT, `${theme}-${c.name}-peek.png`) });
+        }
+      }
+      else if (!listShown) fails.push(`${theme}-${c.name}: list neither open nor "Liste zeigen"`);
       await page.waitForTimeout(600);
     }
+    // where things stand: is the chat there and how wide, is the list open, laid over (peek) or folded, the search
+    const lay = await page.evaluate(() => {
+      const col = document.querySelector<HTMLElement>(".rd-ses-col");
+      const list = document.querySelector<HTMLElement>(".rd-split > .rd-split-l");
+      const split = document.querySelector<HTMLElement>(".rd-split");
+      const ph = document.querySelector<HTMLElement>(".tb-ph");
+      return {
+        row: Math.round(document.querySelector(".rd-ses-row")?.getBoundingClientRect().width ?? 0),
+        sheet: (() => { const p = document.querySelector<HTMLElement>(".rd-ses-row > .rd-pane:not([hidden])"); return !!p && getComputedStyle(p).position === "absolute"; })(),
+        chat: col && col.getClientRects().length && getComputedStyle(col).display !== "none" ? Math.round(col.getBoundingClientRect().width) : 0,
+        list: !list || !list.getClientRects().length ? "zu" : split?.classList.contains("peek") ? `über dem Chat ${Math.round(list.getBoundingClientRect().width)}` : `offen ${Math.round(list.getBoundingClientRect().width)}`,
+        search: ph ? { full: ph.scrollWidth <= ph.clientWidth, kbd: !!document.querySelector(".tb-search kbd, .tb-search .rd-kbd")?.getClientRects().length } : null,
+      };
+    });
+    out[`${theme}-${c.name}-lay`] = lay;
+    if (lay.list.startsWith("über")) {
+      // laid over the chat: a picture of it, then Esc lays it back (the head under it is measured as Alex sees it then)
+      await page.screenshot({ path: join(OUT, `${theme}-${c.name}-liste.png`) });
+      await page.keyboard.press("Escape");
+      await page.waitForTimeout(400);
+      if (await page.locator(".rd-split.peek").count()) fails.push(`${theme}-${c.name}: Esc did not lay the list back`);
+      if (!(await page.locator(".rd-ses-col").count())) fails.push(`${theme}-${c.name}: Esc closed the session`);
+    }
+    if (c.matrix && (!lay.chat || lay.sheet)) fails.push(`${theme}-${c.name}: chat hidden or under a sheet`);
     const m = await page.evaluate(() => {
       const hi = document.querySelector(".rd-ses-hi");
       if (!hi) return null;
@@ -162,8 +212,9 @@ for (const theme of themes) {
       if (m.paneOver.length) fails.push(`${theme}-${c.name}: pane head cut: ${m.paneOver.join(", ")}`);
       if (m.pastColumn) fails.push(`${theme}-${c.name}: ${m.pastColumn} controls past the session column`);
       if (m.hscroll) fails.push(`${theme}-${c.name}: header scrolls sideways`);
-      // never two; none only with the navbar and nothing folded (its own side switch sits in the navbar)
-      if (m.side.length !== (c.nav === "top" && !c.pane ? 0 : 1)) fails.push(`${theme}-${c.name}: ${m.side.length} sidebar buttons (${m.side.join(", ")})`);
+      // never two; the rail always has its one, the navbar's sits in the navbar (the head shows one only while the
+      // list is folded)
+      if (m.side.length > 1 || (c.nav === "left" && m.side.length !== 1)) fails.push(`${theme}-${c.name}: ${m.side.length} sidebar buttons (${m.side.join(", ")})`);
       if (m.visibleChars < 12) fails.push(`${theme}-${c.name}: title shows ${m.visibleChars} chars`);
     }
     await page.screenshot({ path: join(OUT, `${theme}-${c.name}.png`) });
@@ -174,7 +225,8 @@ for (const theme of themes) {
     if (m && "hidden" in m) {
       /* the session gave way to the pane */
     } else if (c.pane && (await pill.count())) {
-      await pill.click();
+      // a sheet over the chat would take the click: that is a fail of its own
+      if (!(await pill.click({ timeout: 3000 }).then(() => true, () => false))) fails.push(`${theme}-${c.name}: server pill covered`);
       await page.waitForTimeout(300);
       const item = await page.evaluate(() => [...document.querySelectorAll(".rd-menu .rd-mi")].map((e) => e.textContent?.trim()));
       if (!item.some((t) => /Server .* stoppen/.test(t ?? ""))) fails.push(`${theme}-${c.name}: no stop in the server menu (${item.join(" | ")})`);

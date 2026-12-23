@@ -4849,8 +4849,9 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
 .rd .rd-pane-scrim {
   display: none;
 }
-/* Narrow (below 980px, or the chat would keep less than 360px beside 360px of area): the area lies over the chat as a
-   sheet (T3's sheet). The chat does not move; Esc or a click beside it closes it. */
+/* Narrow (the chat would keep less than 360px beside 360px of area, even with the Bereich list folded away, Split.tsx):
+   the area lies over the chat as a sheet (T3's sheet). No window-width rule besides (Alex, 23 Dec: the chat stays
+   beside the area wherever there is room). The chat does not move; Esc or a click beside it closes it. */
 @container sesrow (max-width: 731px) {
   .rd .rd-ses-row > .rd-pane:not([hidden]):not(.is-full) {
     position: absolute;
@@ -4880,36 +4881,6 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
     z-index: 29;
   }
 }
-@media (max-width: 979px) {
-  .rd .rd-ses-row > .rd-pane:not([hidden]):not(.is-full) {
-    position: absolute;
-    top: 8px;
-    right: 8px;
-    bottom: 8px;
-    z-index: 30;
-    width: min(var(--nb-w, 540px), calc(100% - 48px));
-    min-width: min(360px, calc(100% - 16px));
-    border-radius: 18px;
-    background: var(--stage);
-    box-shadow:
-      var(--float-shadow),
-      0 0 0 1px var(--line);
-  }
-  .rd .rd-ses-row:has(> .rd-pane:not([hidden]):not(.is-full)) > .rd-ses-col {
-    flex: 1 1 0;
-    min-width: 0;
-  }
-  .rd .rd-ses-row > .rd-pane-grip {
-    display: none;
-  }
-  .rd .rd-ses-row > .rd-pane-scrim {
-    display: block;
-    position: absolute;
-    inset: 0;
-    z-index: 29;
-  }
-}
-
 /* ---------- Projektkontext (Side.tsx ProjectContextCard, DESIGN.md "Projektansicht") ----------
    Ziel, Stand, Regeln as short labelled paragraphs on the context column's text edge (icon box 16 + gap 8 + pad 6). */
 .rd .rd-pctx-g {

@@ -109,7 +109,7 @@ const SECTION_ICON: Record<Section, IconName> = { unter: "branch", browser: "web
  *  section at a time, its own close. The Bereich list stays, the chat keeps its place (Session.tsx pins its lane). It
  *  opens only when asked (switch, ⌥⌘U/B/T, the header button, the menu) and closing only hides it: the page, a running
  *  terminal and the side question stay. Its width is dragged on its left edge and kept for every session (T3: 540px,
- *  at least 360px, the chat keeps 360px). Where that does not fit, or below 980px, it lies over the chat as a sheet
+ *  at least 360px, the chat keeps 360px). Where that does not fit even with the list folded away, it lies over the chat as a sheet
  *  (views.css); Esc or a click beside it closes it. */
 export function SessionPane({ sid, pane, onOpen, onToggle, onHide, onClose, onFull, onUrl, onPopOut, onDevice, onLink, resolve, btw, unter }: { sid: string; pane: PaneState; onOpen: (k: PaneKind) => void; onToggle: (k: PaneKind) => void; onHide: () => void; onClose: (k: PaneKind) => void; onFull: () => void; onUrl: (u: string) => void; onPopOut: () => void; onDevice?: (d: DeviceId) => void; onLink?: (url: string) => void; resolve?: ((src: string, download?: boolean) => string) | null; btw?: { title: string; body: React.ReactNode } | null; unter: { count: number; busy: number; body: React.ReactNode } }) {
   const box = useRef<HTMLDivElement>(null);
@@ -124,7 +124,8 @@ export function SessionPane({ sid, pane, onOpen, onToggle, onHide, onClose, onFu
         annotating: !!endAnnotate,
         inPopover: !!t?.closest?.(".rd-qpop"),
         inTerminal: !!t?.closest?.(".rd-pane-term"),
-        handled: e.defaultPrevented,
+        // the Bereich list laid over the chat (Split.tsx peek) takes this Esc itself
+        handled: e.defaultPrevented || !!document.querySelector(".rd-split.peek"),
         inMenu: !!t?.closest?.("[role=menu], [role=dialog]"),
         inFieldOutsidePane: !!t?.closest?.("input, textarea") && !t.closest(".rd-pane"),
       });

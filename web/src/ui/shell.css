@@ -907,6 +907,56 @@ body.shell-mac .rd .rd-rail .rd-rpill::after {
     display: none;
   }
 }
+/* Beside a browser or terminal (Alex, 23 Dec): the list gives way down to --list-min before the session row drops
+   under its 732px floor (views.css @container sesrow: below it the area lies over the chat); with less room Split.tsx folds it. */
+.rd .rd-split.open:not(.folded):has(.rd-pane:not([hidden])) > .rd-split-l {
+  flex-shrink: 1;
+  min-width: var(--list-min);
+}
+/* its rows follow it down (views.css holds them at the dragged width only while it glides) */
+.rd .rd-split.open:not(.folded):has(.rd-pane:not([hidden])) > .rd-split-l > * {
+  min-width: var(--list-min);
+}
+.rd .rd-split.open:not(.folded):has(.rd-pane:not([hidden])) > .rd-split-r {
+  min-width: 732px;
+}
+/* Folded for room, "Liste zeigen" lays the list over the chat's left edge (Split.tsx "peek"): the chat keeps its place,
+   nothing reflows; a pick, a click beside it or Esc lays it back. */
+.rd .rd-split.open.folded.peek > .rd-split-l > * {
+  min-width: 0;
+}
+.rd .rd-split.open.folded.peek > .rd-split-l {
+  display: flex;
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  /* the list's own width (its rows keep it, views.css), never more than the chat leaves */
+  width: min(max(var(--list-min), var(--split-list, 340px)), 100% - 48px);
+  z-index: 3;
+  padding-top: 8px;
+  background: var(--raise);
+  border-radius: var(--r-card);
+  box-shadow: var(--pshadow);
+  /* undo the fold (views.css: invisible, no pointer, gliding) */
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  overflow: hidden;
+  transition: none;
+  animation: rd-peek 0.2s var(--ease);
+}
+@keyframes rd-peek {
+  from {
+    opacity: 0;
+    translate: -8px 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .rd .rd-split.open.folded.peek > .rd-split-l {
+    animation: none;
+  }
+}
 @media (prefers-reduced-motion: reduce) {
   .rd .rd-split-r {
     animation: none;
@@ -1182,11 +1232,27 @@ body.rd-dragging .rd .rd-split.with-tree > .rd-split-grip::after {
 .rd :is(.tb-l, .tb-r) {
   flex: none;
 }
-/* the middle island takes the room between, centred, at most 560px */
+/* the left island may give way, but only by its Bereich's name (ellipsis), never its buttons */
+.rd .tb-l {
+  /* a tiny weight: the middle island gives way first (down to its min-width), only then the name */
+  flex-shrink: 0.01;
+}
+/* the middle island takes the room between, centred, at most 560px; at least what the search's whole placeholder
+   needs ("Suchen oder Jeff fragen" + its icon, Alex 23 Dec: at 1100 it read "Suchen oder J…"); narrower windows
+   (below 1100) let it shrink: first the ⌘J badge goes (@container below), then the placeholder ellipsizes */
 .rd .tb-m {
   flex: 0 1 560px;
-  min-width: 240px;
+  min-width: 300px;
   margin-inline: auto;
+}
+.rd .tb-search {
+  container: tbsearch / inline-size;
+}
+@container tbsearch (max-width: 236px) {
+  .rd .tb-search .rd-kbd,
+  .rd .tb-search > kbd {
+    display: none;
+  }
 }
 /* the traffic lights sit inside the island, on its middle line (in the app: the native ones, placed there) */
 .rd .tb-lights {
@@ -1219,6 +1285,16 @@ body.rd-dragging .rd .rd-split.with-tree > .rd-split-grip::after {
 }
 .rd :is(.tb-b, .tb-ib, .tb-search):active {
   scale: var(--press);
+}
+/* the search is a wide field: 0.96 would pull its ends in by ~16px; wide controls press by --press-lg */
+.rd .tb-search:active {
+  scale: var(--press-lg);
+}
+/* the text buttons are 36px tall in a 46px island: their touch reaches 40px (2px up and down, 1px into the 2px gap) */
+.rd .tb-b::after {
+  content: "";
+  position: absolute;
+  inset: -2px -1px;
 }
 .rd :is(.tb-b, .tb-ib, .tb-search):focus-visible {
   outline: 2px solid var(--focus);
@@ -1356,21 +1432,17 @@ body.rd-dragging .rd .rd-split.with-tree > .rd-split-grip::after {
   right: 0;
   min-width: 200px;
 }
-@media (max-width: 1100px) {
+@media (max-width: 1099px) {
   .rd .tb-m {
     min-width: 128px;
   }
+}
+@media (max-width: 1100px) {
   .rd .tb-sel {
     max-width: 180px;
   }
   .rd .tb-search {
     padding-right: 6px;
-  }
-}
-@media (max-width: 1000px) {
-  .rd .tb-search .rd-kbd,
-  .rd .tb-search > kbd {
-    display: none;
   }
 }
 .rd .tb-me {
@@ -1386,10 +1458,14 @@ body.rd-dragging .rd .rd-split.with-tree > .rd-split-grip::after {
 .rd.dark .tb-me img {
   outline-color: rgba(255, 255, 255, 0.1);
 }
-/* in the Mac app the real traffic lights sit here (app/main.cjs shell:nav places them at x 26, y 28) */
+/* in the Mac app the real traffic lights sit here (app/lights.cjs places them at x 26, y 28): measured on macOS 27
+   (NSWindow standardWindowButton frames, 23 Dec) three 14px buttons 9px apart, 60px from the first to the last edge, so
+   26 + 60 = 86 in the window; 4px after them the island's first button starts (island 12 + 5, this span 9 + 60 + 4) */
 .rd .tb-lights.native {
-  width: 52px;
+  flex: none;
+  width: 60px;
   height: 14px;
+  padding-right: 4px;
   box-sizing: content-box;
 }
 /* the change of navigation form: a short cross-fade of the whole window (lib/navMode.ts, View Transitions) */

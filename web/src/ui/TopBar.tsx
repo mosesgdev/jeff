@@ -9,7 +9,6 @@
 // one menu button ("Module", its icon the open module's), the search keeps only its icon and words as room allows and
 // the Bereich's name gives way first; the side column switch, focus and the avatar always stay. From 1101px unchanged.
 import { useRef, useState } from "react";
-import { shell } from "../lib/api.ts";
 import { openLauncher, useLauncher } from "../lib/launcher.ts";
 import type { AreaLook } from "./areas.ts";
 import type { View } from "./nav.ts";
@@ -34,8 +33,8 @@ function Sum({ s }: { s?: AreaSum }) {
   return null;
 }
 
-export function TopBar({ view, go, onAsk, areas, curArea, sums, need, jeffMode, user, agent, side, onSide, focus, onFocus }: { view: string; go: (v: View) => void; /** ⌘J: Jeff's page, the cursor in its text field. */ onAsk: () => void; areas: AreaLook[]; curArea: string | null; sums: Record<string, AreaSum>; need: number; jeffMode: JeffMode; user: string; agent: string; side: boolean; onSide: () => void; focus?: boolean; onFocus?: () => void }) {
-  const native = !!shell();
+export function TopBar({ view, go, onAsk, areas, curArea, sums, need, jeffMode, user, agent, side, onSide, focus, onFocus, mockLights }: { /** Elyx: paint the traffic lights (the Mac app has real ones). */ mockLights?: boolean; view: string; go: (v: View) => void; /** ⌘J: Jeff's page, the cursor in its text field. */ onAsk: () => void; areas: AreaLook[]; curArea: string | null; sums: Record<string, AreaSum>; need: number; jeffMode: JeffMode; user: string; agent: string; side: boolean; onSide: () => void; focus?: boolean; onFocus?: () => void }) {
+  const mac = document.body.classList.contains("shell-mac");
   const launcher = useLauncher();
   const keys = launcher ? launcher.shortcut : "⌘J";
   const [open, setOpen] = useState(false);
@@ -57,15 +56,19 @@ export function TopBar({ view, go, onAsk, areas, curArea, sums, need, jeffMode, 
   return (
     <header className="tb" aria-label="Navigation">
       <div className="tb-isl tb-l">
-        <span className={cx("tb-lights", native && "native")} aria-hidden>
-          {!native && (
-            <>
-              <i />
-              <i />
-              <i />
-            </>
-          )}
-        </span>
+        {/* Room for the traffic lights only where they are (Alex, 23 Dec): the Mac app places the real ones here
+            (body.shell-mac, app/lights.cjs); a browser has none, so no gap; Elyx paints them for the design. */}
+        {(mac || mockLights) && (
+          <span className={cx("tb-lights", mac && "native")} aria-hidden>
+            {!mac && (
+              <>
+                <i />
+                <i />
+                <i />
+              </>
+            )}
+          </span>
+        )}
         <button type="button" className={cx("tb-b", view === "heute" && "on")} onClick={() => go("heute")} aria-current={view === "heute" ? "page" : undefined}>
           <span>Heute</span>
         </button>
