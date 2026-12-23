@@ -87,17 +87,24 @@ const darkShadows: Entry[] = [];
 const fontSize: Entry[] = [];
 const fontFamily: Entry[] = [];
 const space: Entry[] = [];
+const role: Entry[] = [];
 const height: Entry[] = [];
 const radius: Entry[] = [];
 const layout: Entry[] = [];
 const duration: Entry[] = [];
 const easing: Entry[] = [];
 
+/** A role's value: `var(--s2)` is the step it points to. */
+const step = (v: string): string => {
+  const ref = v.match(/^var\(--([\w-]+)\)$/);
+  return ref ? step(light.get(ref[1])!) : v;
+};
 const FAMILY: Record<string, string> = { "f-ui": "Inter", "f-head": "Geist", "f-mono": "Geist Mono" };
 for (const [k, v] of light) {
   if (k.startsWith("f-")) fontFamily.push([k.slice(2), `"${FAMILY[k]}"`]);
   else if (k.startsWith("t-")) fontSize.push([k.slice(2), String(parseFloat(v))]);
-  else if (/^s\d$/.test(k)) space.push([k, v]);
+  else if (/^(s\d+|page-\w)$/.test(k)) space.push([k, v]);
+  else if (/^(gap|pad)(-|$)/.test(k)) role.push([k, step(v)]);
   else if (/^h(-|$)/.test(k)) height.push([k, v]);
   else if (k.startsWith("r-")) radius.push([k.slice(2), k === "r-full" ? "999px" : v]);
   else if (/^d\d$/.test(k)) duration.push([k, String(parseFloat(v))]);
@@ -155,8 +162,8 @@ const files: Record<string, string> = {
     `// Inter (UI, built into Elyx), Geist (headings 600, -2%), Geist Mono (every time, count, date; tabular).\n// Weights 400 / 500 / 600 only: font-style "Regular", "Medium", "SemiBold".\nfile {}\n\n` +
     `${group("fontSize", fontSize)}\n${group("fontFamily", fontFamily)}\n${group("letterSpacing", [["head", "-2%"]])}`,
   "design/tokens/spacing.elyx":
-    `${HEAD}// 4 / 8 / 12 / 16 / 24 / 32 and nothing else; control heights; the fixed list columns (DESIGN.md "One right edge").\nfile {}\n\n` +
-    `${group("space", space)}\n${group("height", height)}\n${group("layout", layout)}`,
+    `${HEAD}// 0 / 2 / 4 / 6 / 8 / 12 / 16 / 24 / 32 and nothing else (2 and 6 inside a component, page-m and page-l for a page's\n// own edges); the same steps by role, taken first (DESIGN.md "Spacing"); control heights; the fixed list columns (DESIGN.md "One right edge").\nfile {}\n\n` +
+    `${group("space", space)}\n${group("spaceRole", role)}\n${group("height", height)}\n${group("layout", layout)}`,
   "design/tokens/radius.elyx": `${HEAD}// outer = inner + gap: 6 tile, 8 control, 12 card, 16 stage, 20 window, full for pills.\nfile {}\n\n${group("radius", radius)}`,
   "design/tokens/motion.elyx": `${HEAD}// For reference in prototypes: 150ms small state, 300ms panels; one easing.\nfile {}\n\n${group("duration", duration)}\n${group("easing", easing)}`,
 };

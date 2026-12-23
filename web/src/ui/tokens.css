@@ -83,19 +83,46 @@ body.rd-on {
   --t-title: 20px;
   --t-hero: 30px;
 
-  /* spacing */
+  /* spacing (DESIGN.md "Spacing"): 0 and these steps, nothing else. --s05 and --s15 only inside a component,
+     --page-m and --page-l only for a page's own edges and columns */
+  --s05: 2px;
   --s1: 4px;
+  --s15: 6px;
   --s2: 8px;
   --s3: 12px;
   --s4: 16px;
   --s6: 24px;
   --s8: 32px;
+  --page-m: 40px;
+  --page-l: 64px;
 
-  /* heights */
+  /* spacing by role: take these first, a bare step only where no role fits. -c is the compact form */
+  --gap-icon: var(--s15); /* icon to its text */
+  --gap-dense: var(--s1); /* a dense group: composer controls */
+  --gap: var(--s2); /* a group */
+  --gap-bar: var(--s3); /* between the groups of a bar */
+  --gap-bar-c: var(--s2);
+  --gap-card: var(--s4); /* card under card */
+  --gap-sec: var(--s6); /* between sections */
+  --gap-sec-l: var(--s8); /* between large sections */
+  --pad-ctl-sm: var(--s2); /* a control's sides, small (24, 28) */
+  --pad-ctl: var(--s3); /* a control's sides, normal (30 and up) */
+  --pad-row-y: var(--s2);
+  --pad-row-x: var(--s3);
+  --pad-card: var(--s4);
+  --pad-card-c: var(--s3);
+  --pad-col: var(--s4); /* a column's edge */
+  --pad-col-c: var(--s3);
+  --pad-head: var(--s4); /* the session head's edge, also when narrow */
+
+  /* heights: one per bar */
   --h-chip: 24px;
   --h-sm: 28px;
   --h: 30px;
+  --h-bar: 36px; /* navbar buttons, page head, search field */
   --h-comp: 40px;
+  --h-row: 44px; /* a row in a group card */
+  --h-head: 52px; /* session, pane and side column head */
 
   /* radii (outer = inner + gap) */
   --r-ctl: 8px;

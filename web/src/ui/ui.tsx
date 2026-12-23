@@ -1402,10 +1402,11 @@ const base = (p: string) => p.split("/").pop() || p;
  *  The field keeps focus (arrows move, Enter or Tab takes, Esc closes); about eight rows show, the rest scroll. */
 function SlashMenu({ id, rows, sel, onHover, onPick }: { id: string; rows: SlashCommand[]; sel: number; onHover: (i: number) => void; onPick: (c: SlashCommand) => void }) {
   const list = useRef<HTMLDivElement>(null);
+  const names = rows.map((c) => c.name).join("\n");
   useLayoutEffect(() => {
     const el = list.current?.children[sel] as HTMLElement | undefined;
     el?.scrollIntoView({ block: "nearest" });
-  }, [sel, rows]);
+  }, [sel, names]); // not `rows`: a new array on every render would scroll the page back to the menu
   return (
     <div className="rd-slash" role="presentation">
       <div ref={list} className="rd-slash-l" id={id} role="listbox" aria-label="Befehle">
