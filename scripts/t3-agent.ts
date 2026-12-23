@@ -16,6 +16,8 @@
 //                             reported last (agent/usage.ts; read from T3's logs, nothing is asked)
 //   POST /sessions/upload?name  raw bytes of a file attached in Jeff -> { path } under ~/.t3/userdata/attachments/jeff
 //   GET  /sessions/digest?id  what an Eingang card says: T3's last words and its open question with choices
+//   GET  /sessions/artifacts?id  { v: 1, found }: every Claude artifact in all of the thread's answers, searched in
+//                             full (web/src/lib/answerArtifacts.ts); only what was found, not the transcript
 //                             (&turns=1: also its last turns, for a voice call started from the thread)
 //   GET  /sessions/file?path  a file a thread shows (T3 attachments, screenshots, documents for the viewer)
 //
@@ -38,6 +40,7 @@ import { macProcs } from "../agent/claudeproc.ts";
 import { usageReader } from "../agent/usage.ts";
 import { startWithModel } from "../agent/model.ts";
 import { sessionId, splitId, type SessionItem } from "../agent/types.ts";
+import { artifactsOfItems, type Found } from "../web/src/lib/answerArtifacts.ts";
 
 const PORT = Number(process.env.JEFF_T3_AGENT_PORT ?? 4322);
 const T3 = process.env.T3_BIN ?? join(homedir(), ".t3/bin/t3");
@@ -292,6 +295,20 @@ function mediaFile(path: string): { file: string; type: string; size: number } |
   return st.isFile() ? { file, type, size: st.size } : null;
 }
 
+/** Every artifact in a thread's answers, in full (snapshot, then off); null when T3 gave no snapshot in time. */
+function threadArtifacts(native: string): Promise<Found[] | null> {
+  return new Promise((ok) => {
+    let off: (() => void) | null = null;
+    const done = (v: Found[] | null) => (clearTimeout(t), off?.(), ok(v));
+    const t = setTimeout(() => done(null), 15_000);
+    off = t3.follow(native, (e) => {
+      if (e.type !== "snapshot") return;
+      const found = artifactsOfItems(e.items);
+      queueMicrotask(() => done(found));
+    });
+  });
+}
+
 /** One look at a thread's transcript: its last words and the question it waits on (snapshot, then off). */
 function digest(native: string, withTurns = false): Promise<{ turns?: { role: "user" | "assistant"; text: string }[]; first: string | null; last: string | null; ask: { id?: string; question: string; options: { label: string; description?: string }[]; multi?: boolean } | null; asks: number; secret: { label: string; reason: string } | null }> {
   return new Promise((ok) => {
@@ -362,6 +379,12 @@ const server = createServer(async (req, res) => {
       const id = url.searchParams.get("id") ?? "";
       if (splitId(id)[0] !== "t3") return reply(404, { error: "Session nicht gefunden" });
       return reply(200, await digest(splitId(id)[1], url.searchParams.get("turns") === "1"));
+    }
+    if (req.method === "GET" && url.pathname === "/sessions/artifacts") {
+      const id = url.searchParams.get("id") ?? "";
+      if (splitId(id)[0] !== "t3") return reply(404, { v: 1, error: "Session nicht gefunden" });
+      const found = await threadArtifacts(splitId(id)[1]);
+      return found ? reply(200, { v: 1, found }) : reply(504, { v: 1, error: "T3 hat den Verlauf nicht rechtzeitig gegeben" });
     }
     if (req.method === "GET" && url.pathname === "/sessions/file") {
       const m = mediaFile(url.searchParams.get("path") ?? "");

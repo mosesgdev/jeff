@@ -5,38 +5,24 @@
 // once, the newest first, with the session it came from.
 // A session's answers are read only when it changed since the last read (its stateAt/updatedAt): what was found is
 // kept per session in data/project-artifacts.json, so opening the project reads nothing again.
+// T3 sessions: the agent on the MacBook searches every answer in full and gives only what it found (GET
+// /sessions/artifacts). An agent older than that does not know the way: then, silently, its last turns are read as
+// before, the entry is marked "turns", and it is tried the full way again (at most every 5 minutes) until the agent
+// knows it: then it is read once more, even unchanged, and after that only when it changed.
 import { need, route } from "../core/http.ts";
 import { JsonFile } from "../core/state.ts";
-import { answersOf, sessionList } from "../sessions/index.ts";
+import { answersComplete, answersOf, harnessArtifacts, sessionList } from "../sessions/index.ts";
 import type { SessionRecord } from "../sessions/types.ts";
-import { splitAnswer, UNTITLED } from "../../web/src/lib/answer.ts";
+import { UNTITLED } from "../../web/src/lib/answer.ts";
+import { artifactsIn, type Found } from "../../web/src/lib/answerArtifacts.ts";
 
-export type Found = { id: string; url: string; title: string; kind: string; updated: string; /** order within its session: the later, the newer */ n: number };
+export { artifactsIn, type Found };
 export type ProjectArtifact = Omit<Found, "n"> & { session: string; sessionTitle: string; at: number };
 
-type Kept = { stamp: number; found: Found[] };
+/** `via`: "full" when every answer was searched in full (Hermes, or the T3 agent's own search), "turns" when only
+ *  what an older T3 agent gives (its last 20 turns, each cut at 1,500 characters). Entries from before had none. */
+type Kept = { stamp: number; found: Found[]; via?: "full" | "turns" };
 const kept = new JsonFile<{ bySession: Record<string, Kept> }>("project-artifacts.json", { bySession: {} });
-
-/** The artifacts in a session's answers, each once: its first link stands, a later ::artifact may give it its title,
- *  kind and time; `n` is where it last came up. Pure. */
-export function artifactsIn(answers: string[]): Found[] {
-  const by = new Map<string, Found>();
-  let n = 0;
-  for (const text of answers)
-    for (const b of splitAnswer(text)) {
-      if (b.k !== "artifact") continue;
-      n++;
-      const had = by.get(b.a.id);
-      if (!had) by.set(b.a.id, { id: b.a.id, url: b.a.url, title: b.a.title, kind: b.a.kind, updated: b.a.updated, n });
-      else {
-        if (had.title === UNTITLED && b.a.title !== UNTITLED) had.title = b.a.title;
-        had.kind ||= b.a.kind;
-        if (b.a.updated && b.a.updated > had.updated) had.updated = b.a.updated;
-        had.n = n;
-      }
-    }
-  return [...by.values()];
-}
 
 const stampOf = (s: SessionRecord) => Math.max(s.stateAt ?? 0, s.updatedAt ?? 0);
 
@@ -54,17 +40,36 @@ export function sessionsOf(all: SessionRecord[], area: string, project: string):
 
 const reading = new Map<string, Promise<void>>();
 let readCount = 0;
+/** Tests: as if the 5 minutes since the last try of the full way had passed. */
+export const _forgetTries = () => triedFull.clear();
 /** How many sessions were read from their harness so far (tests). */
 export const _reads = () => readCount;
 
-function refresh(s: SessionRecord, timeout: number): Promise<void> {
+const UPGRADE_EVERY = 5 * 60_000;
+/** When a "turns" entry last tried the full way (in memory: after a server restart it tries again at once). */
+const triedFull = new Map<string, number>();
+
+async function readSession(s: SessionRecord, stale: boolean): Promise<Kept | null> {
   const stamp = stampOf(s);
-  if (kept.value.bySession[s.id]?.stamp === stamp) return Promise.resolve();
+  const found = await harnessArtifacts(s.id);
+  if (found) return { stamp, found, via: "full" };
+  if (found === null && !answersComplete(s.id)) triedFull.set(s.id, Date.now());
+  if (!stale) return null;
+  return { stamp, found: artifactsIn(await answersOf(s.id)), via: answersComplete(s.id) ? "full" : "turns" };
+}
+
+function refresh(s: SessionRecord, timeout: number): Promise<void> {
+  const k = kept.value.bySession[s.id];
+  const stale = k?.stamp !== stampOf(s);
+  const upgrade = !stale && k!.via !== "full" && !answersComplete(s.id) && Date.now() - (triedFull.get(s.id) ?? 0) >= UPGRADE_EVERY;
+  if (!stale && !upgrade) return Promise.resolve();
   const had = reading.get(s.id);
   if (had) return had;
   readCount++;
-  const p = Promise.race([answersOf(s.id), new Promise<never>((_, bad) => setTimeout(() => bad(new Error("timeout")), timeout).unref?.())])
-    .then((answers) => kept.update((v) => (v.bySession[s.id] = { stamp, found: artifactsIn(answers) })))
+  const p = Promise.race([readSession(s, stale), new Promise<never>((_, bad) => setTimeout(() => bad(new Error("timeout")), timeout).unref?.())])
+    .then((got) => {
+      if (got) kept.update((v) => (v.bySession[s.id] = got));
+    })
     .catch(() => {
       /* not reachable now: what was found before stays, the next open tries again */
     })
