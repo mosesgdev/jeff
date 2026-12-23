@@ -35,6 +35,7 @@ enum Shots {
       }
     }
 
+    jeff.usage = usage((42, 61), (18, 35), 28)
     shot("1-braucht-dich") { l.st = PanelState() }
     shot("2-treffer") { l.st = PanelLogic.typed(PanelState(), "ter") }
     shot("3-antwort") {
@@ -60,6 +61,19 @@ enum Shots {
     shot("11-quick-actions") { l.st = PanelState(stack: [.actions]); jeff.turns = [] }
     shot("12-farbe") { l.picked = ColorValue("#4f7d8f"); l.st = PanelState(stack: [.color]) }
     shot("13-bild-vorschau") { l.st = .root(.clipboard); l.reloadClips(); l.st.sel = l.clips.firstIndex { $0.kind == .image } ?? 0 }
+    // The usage strip: from 80 %, full, one window missing, nothing available; and the longest launcher.
+    l.st = PanelState()
+    shot("14-nutzung-ab-80") { jeff.usage = usage((86, 61), nil, 28) }
+    shot("15-nutzung-100") { jeff.usage = usage((100, 100), (0, 80), 100) }
+    shot("16-nutzung-teilweise") { jeff.usage = usage((nil, 61), (79, nil), nil) }
+    shot("17-nutzung-nicht-verfuegbar") { jeff.usage = UsageAccount.unknown }
+    shot("18-volle-liste") {
+      jeff.usage = usage((86, 61), nil, 28)
+      l.trusted = false
+      l.hintDismissed = false
+      let more = (try? JSONDecoder().decode([Session].self, from: Data(full(now: HomeStatus.now()).utf8))) ?? []
+      jeff.sessions += more
+    }
     try? FileManager.default.removeItem(at: tmp)
     try? table.write(to: dir.appendingPathComponent("messung.md"), atomically: true, encoding: .utf8)
     print(dir.path)
@@ -109,6 +123,29 @@ enum Shots {
   }
 
   // MARK: Example data
+
+  /// Usage of the three accounts in percent (nil = not available), resets in 2 h 20 min and 3 days.
+  static func usage(_ immo: (Double?, Double?)?, _ make: (Double?, Double?)?, _ codex: Double?) -> [UsageAccount] {
+    let ms = Date.now.timeIntervalSince1970 * 1000
+    func w(_ k: UsageAccount.Window.Kind, _ v: Double?) -> UsageAccount.Window {
+      .init(kind: k, used: v, resetsAt: ms + (k == .session ? 8_400_000 : 3 * 86_400_000), validUntil: v == nil ? nil : ms + 600_000)
+    }
+    return zip(UsageAccount.unknown, [[immo?.0, immo?.1], [make?.0, make?.1], [codex]]).map { a, v in
+      UsageAccount(id: a.id, label: a.label, provider: a.provider, windows: zip(a.windows, v).map { w($0.kind, $1) })
+    }
+  }
+
+  /// Enough waiting and recent sessions to fill the list.
+  static func full(now: Double) -> String {
+    let rows = (0..<8).map { i in
+      let t = now - Double(5 + i) * 60_000
+      return """
+        {"id":"s-full-\(i)","harness":"hermes","area":"immo","title":"Weitere Session \(i + 1)","state":"\(i < 4 ? "waiting" : "replied")","preview":"Passt das so?","archived":false,"parent":null,
+         "answer":null,"closedAt":null,"ask":null,"stateAt":\(t),"updatedAt":\(t),"activeAt":\(t)}
+        """
+    }
+    return "[" + rows.joined(separator: ",") + "]"
+  }
 
   static let config = """
     {"user":{"name":"Alex"},"agent":{"name":"Jeff"},"areas":[

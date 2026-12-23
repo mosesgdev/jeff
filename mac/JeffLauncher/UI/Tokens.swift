@@ -24,6 +24,11 @@ enum M {
   static let edge = Color.dyn("#767676", "#8a8a8a")
   static let bluebg = Color.dyn("#eef4ff", "#14203a")
   static let red = T.red
+  /// The usage strip: ring track, used, and from 80 % (ring; its number darker on light, ≥ 4.5:1).
+  static let track = Color.dyn("#e4e4e4", "#3a3a3a")
+  static let ok = Color.dyn("#16a34a", "#4cc38a")
+  static let hot = Color.dyn("#e07a10", "#f5a54a")
+  static let hotText = Color.dyn("#a84a00", "#f5a54a")
 
   // Type (DESIGN.md §5: 11 micro · 12 meta · 13 body · 14 UI · 20 title).
   static let input = Font.system(size: 20, weight: .regular)

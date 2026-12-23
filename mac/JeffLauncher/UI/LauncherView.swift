@@ -132,6 +132,7 @@ struct LauncherView: View {
       if !launcher.trusted, !launcher.hintDismissed, !typed {
         AccessHint(onDismiss: { launcher.dismissHint() })
       }
+      if !typed { UsageStrip(accounts: jeff.usage, now: launcher.now.map { Date(timeIntervalSince1970: $0 / 1000) } ?? .now) }
     }
   }
 

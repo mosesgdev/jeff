@@ -251,7 +251,7 @@ function Page() {
     );
   return (
       <div className={"rd rd-root with-tb" + (off ? " no-side" : "") + (dark ? " dark" : "")} style={{ "--ground": ground, height: "100vh", boxSizing: "border-box" } as CSSProperties}>
-        <TopBar view={`bereich:${AREA}`} go={(v) => ((window as unknown as { went: string[] }).went ??= []).push(v)} areas={areas} curArea={AREA} sums={{}} need={1} jeffMode="idle" user="Alex" agent="Jeff" side={!!show} onSide={onSide} />
+        <TopBar view={`bereich:${AREA}`} go={(v) => ((window as unknown as { went: string[] }).went ??= []).push(v)} onAsk={() => ((window as unknown as { asked: number }).asked = ((window as unknown as { asked?: number }).asked ?? 0) + 1)} areas={areas} curArea={AREA} sums={{}} need={1} jeffMode="idle" user="Alex" agent="Jeff" side={!!show} onSide={onSide} />
         <main className="rd-stage">
           <div className={"rd-withside" + (PANE ? "" : " side")}>
             <ThreadSplit pane={PANE ? <SessionView id={PANE} known={sessions.find((x) => x.id === PANE)} all={sessions} areas={areas} menuAreas={[jeffArea, ...areas]} agent="Jeff" onArea={nop} onOrigin={nop} onClose={nop} backTo={a} /> : null} onClose={nop} list={list} />

@@ -490,6 +490,13 @@ Runde 2 (Dez 2026): Rechner, Quick Actions auf markiertem Text, Color Picker; da
   Antworten) und „Zuletzt“ (höchstens 5), gleiche Regeln wie Home. Mit Eingabe: Apps (starten, laufende wechseln),
   offene Fenster, Sessions, Bereiche, Befehle. ↵ führt aus; Sessions und Bereiche öffnen im Jeff-Hauptfenster.
   Ist ⌘Space noch von Apples Spotlight belegt, sagen es die Einstellungen und das Menüleisten-Menü.
+  Das Suchfeld in Jeffs Navbar ist derselbe Launcher (Alex, 23 Dez): Ein Klick öffnet ihn und schließt einen offenen
+  nicht. Läuft er nicht, ist die App älter oder ist es ein Browser-Tab, macht der Klick, was ⌘J macht: Jeffs Seite mit
+  dem Cursor im Textfeld, auch wenn sie schon offen ist. Das Feld zeigt das Kürzel, das gerade gilt.
+- **Nutzung (Alex, 23 Dez):** ohne Eingabe steht unter der Liste, wie viel der Abos team-immo, team-make und Codex
+  verbraucht ist: 5 Stunden und Woche (Codex nur die Woche) in Prozent und wann es zurückgesetzt wird. Fehlt ein Wert,
+  ist er älter als 20 Minuten oder sein Reset vorbei, steht „nicht verfügbar“, nie eine alte Zahl und nie 0 %. Für die
+  Anzeige wird kein Modell aufgerufen. Nur im Launcher, nicht in der Navbar, nicht am iPhone.
 - **Rechner:** `12*7`, `(1200-300)/4`, `15% von 80`, `100+10%`, `2^10`, `sqrt(16)`, `1,5*2`, `1.200*2`, Einheiten
   (`5 km in mi`, `3 Tage in Stunden`, `100 c in f`) und Währungen (`100 EUR in USD`, Kurse der EZB, einmal am Tag
   geholt, offline der letzte Stand). Das Ergebnis steht groß oben; ↵ kopiert, ⌘↵ fügt ein.

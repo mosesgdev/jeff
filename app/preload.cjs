@@ -38,6 +38,11 @@ if (origin && location.origin === origin) {
     setFocusMode: (on) => ipcRenderer.invoke("shell:focus", !!on),
     onKey: on("shell:key"),
     onOpen: on("shell:open"),
+    /** The native Mac launcher (app/launcher.cjs). */
+    launcher: {
+      status: () => ipcRenderer.invoke("launcher:status"),
+      open: () => ipcRenderer.invoke("launcher:open"),
+    },
     clipboard: {
       list: () => ipcRenderer.invoke("clipboard:list"),
       get: (id) => ipcRenderer.invoke("clipboard:get", String(id)),

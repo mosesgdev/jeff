@@ -12,6 +12,8 @@
 //                             with; a model T3 does not advertise falls back once to its newest Opus, agent/model.ts)
 //   GET  /sessions/work?id    the thread's worktree: branch, changed files, the PR and its checks
 //   GET  /sessions/repos      the git repositories under ~/projects (the repo picker)
+//   GET  /sessions/usage      { accounts: { <account>: { at, session, week } } }: the Claude limits running sessions
+//                             reported last (agent/usage.ts; read from T3's logs, nothing is asked)
 //   POST /sessions/upload?name  raw bytes of a file attached in Jeff -> { path } under ~/.t3/userdata/attachments/jeff
 //   GET  /sessions/digest?id  what an Eingang card says: T3's last words and its open question with choices
 //                             (&turns=1: also its last turns, for a voice call started from the thread)
@@ -33,6 +35,7 @@ import { serveTerminal } from "../server/term/pty.ts";
 import { t3Adapter } from "../agent/t3.ts";
 import { claudeProbe, Fallback, FALLBACK_ACCOUNT, withFallback } from "../agent/fallback.ts";
 import { macProcs } from "../agent/claudeproc.ts";
+import { usageReader } from "../agent/usage.ts";
 import { startWithModel } from "../agent/model.ts";
 import { sessionId, splitId, type SessionItem } from "../agent/types.ts";
 
@@ -256,6 +259,8 @@ async function repos() {
   return list;
 }
 
+const usage = usageReader({ home: homedir(), run });
+
 const readJson = async (req: IncomingMessage) => {
   let raw = "";
   for await (const c of req) raw += c;
@@ -366,6 +371,7 @@ const server = createServer(async (req, res) => {
     }
     if (req.method === "POST" && url.pathname === "/sessions/upload") return reply(200, await saveUpload(req, url.searchParams.get("name") ?? "datei"));
     if (req.method === "GET" && url.pathname === "/sessions/repos") return reply(200, { repos: await repos() });
+    if (req.method === "GET" && url.pathname === "/sessions/usage") return reply(200, { accounts: await usage() });
     // Whether T3 still has a thread (a thread missing from the list may just be old; this asks T3 itself).
     if (req.method === "GET" && url.pathname === "/sessions/gone") {
       const id = url.searchParams.get("id") ?? "";

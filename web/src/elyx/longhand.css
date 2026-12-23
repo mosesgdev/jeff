@@ -305,6 +305,12 @@ body.shell-mac .rd .rd-rail .rd-rpill::after {
   line-height: 18px;
   font-family: var(--f-ui);
 }
+.rd .tb-ib::after,
+.rd .tb-search::after {
+  content: "";
+  position: absolute;
+  inset: -2px;
+}
 .rd .tb-search {
   font-weight: 400;
   font-size: 14px;

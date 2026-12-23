@@ -254,7 +254,8 @@ rail on the left, switched with ⌘⇧S (Ansicht → "Navigation oben/links"), k
 floating islands (`TopBar.tsx`, after Elyx Desktop and topbar-v2): left the macOS traffic lights inside the island (the Mac
 app moves the real ones there, `shell:nav`), Jeff, Eingang with a quiet count, the Bereich switch "Name ▾" whose dropdown
 shows per Bereich the blue count or the ring (and the switch itself the count waiting elsewhere); middle back, forward
-and "Suchen oder Jeff fragen" (⌘J); right the modules as icons, the side column switch (per device) and the avatar.
+and "Suchen oder Jeff fragen" (opens the Mac launcher and shows its shortcut, ⌘Space; without a launcher ⌘J: Jeff's
+page, the cursor in its text field; Alex, 23 Dec); right the modules as icons, the side column switch (per device) and the avatar.
 Islands radius 14 around 9px buttons (5px padding), icon buttons 36px with a 40px hit area. Both forms do the same and
 the session tree is identical in both. The change of form cross-fades the window (View Transitions, 220ms), nothing
 jumps; with reduced motion it changes at once. The iPhone has neither (no hotkey, its own tab capsule).
@@ -1174,6 +1175,13 @@ colours resolved per appearance through the shared `Color.dyn` of `ios/Jeff/Desi
   60 s the panel shows what it showed.
 - **Footer:** at most three hints for keys that work right now (word + key cap), the action ↵ runs last and
   primary (ink word, ink-filled cap), a notice on the left ("Gesendet.", "Kopiert: …").
+- **Usage strip** (`UI/UsageStrip.swift`, Alex, 23 Dec): between list and footer, only without text; it goes as soon as
+  something is typed. Three equal columns (gap 20, inset 14): team-immo, team-make, Codex. Per account a 56px double ring
+  around the 16px logo, stroke 4: outside the five hours, inside the week at 60 %; Codex has only the inner one. The ring
+  fills with what is **used**. Beside it the name 13/600, then per window 11px tabular: word, percent, "↻ 11:20" (today
+  and always for the five hours) or "↻ Fr". Green (#16a34a / #4cc38a) below 80 %, from 80 % orange, ring (#e07a10 /
+  #f5a54a) and number (#a84a00 / #f5a54a). Not available: dashed grey ring, "nicht verfügbar"; with nothing available the
+  logo at 45 %. VoiceOver reads account, window, percent and reset. No animation, also not when numbers arrive.
 - **Calculator:** the result as the top row, 24/600 tabular, what it came from quiet under it ("100 EUR · Kurs der
   EZB vom 19.12."); German numbers both ways (comma decimal, dot thousands). ↵ copies, ⌘↵ pastes.
 - **Quick actions** (selected text): the selection as a quiet quote on top, the actions as rows ("mit Jeff" in the

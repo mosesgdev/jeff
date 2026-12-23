@@ -2,7 +2,7 @@
 // collapsed rail, switched with ⌘⇧S (lib/navMode.ts). Three islands float at the top:
 //   left:   the macOS traffic lights inside the island (the Mac app places the real ones there; in a browser tab three
 //           quiet dots keep the place), Jeff, Eingang with its count, the Bereich switch "… ▾"
-//   middle: back, forward, "Suchen oder Jeff fragen" (Jeff's page, ⌘J)
+//   middle: back, forward, "Suchen oder Jeff fragen" (the Mac launcher, ⌘Space; without it ⌘J: Jeff's page)
 //   right:  the modules as icons, the side column switch, the avatar
 // The Bereich dropdown shows, per Bereich, what waits there (blue count) or runs (ring), as Version 3's list does.
 // From 900 to 1100px (Alex, 23 Dec: at 955px the side column switch lay outside the window) the five modules fold into
@@ -10,6 +10,7 @@
 // the Bereich's name gives way first; the side column switch, focus and the avatar always stay. From 1101px unchanged.
 import { useRef, useState } from "react";
 import { shell } from "../lib/api.ts";
+import { openLauncher, useLauncher } from "../lib/launcher.ts";
 import type { AreaLook } from "./areas.ts";
 import type { View } from "./nav.ts";
 import { Face, Icon, JeffAvatar, Kbd, Menu, MenuItem, ME_PICTURE, Spinner, Swatch, cx, useDismiss, useMedia, type IconName, type JeffMode } from "./ui.tsx";
@@ -33,8 +34,10 @@ function Sum({ s }: { s?: AreaSum }) {
   return null;
 }
 
-export function TopBar({ view, go, areas, curArea, sums, need, jeffMode, user, agent, side, onSide, focus, onFocus }: { view: string; go: (v: View) => void; areas: AreaLook[]; curArea: string | null; sums: Record<string, AreaSum>; need: number; jeffMode: JeffMode; user: string; agent: string; side: boolean; onSide: () => void; focus?: boolean; onFocus?: () => void }) {
+export function TopBar({ view, go, onAsk, areas, curArea, sums, need, jeffMode, user, agent, side, onSide, focus, onFocus }: { view: string; go: (v: View) => void; /** ⌘J: Jeff's page, the cursor in its text field. */ onAsk: () => void; areas: AreaLook[]; curArea: string | null; sums: Record<string, AreaSum>; need: number; jeffMode: JeffMode; user: string; agent: string; side: boolean; onSide: () => void; focus?: boolean; onFocus?: () => void }) {
   const native = !!shell();
+  const launcher = useLauncher();
+  const keys = launcher ? launcher.shortcut : "⌘J";
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
   useDismiss(open, () => setOpen(false), box);
@@ -102,10 +105,10 @@ export function TopBar({ view, go, areas, curArea, sums, need, jeffMode, user, a
         <button type="button" className="tb-ib" onClick={() => history.forward()} aria-label="Vor (⌘])" data-tip="Vor · ⌘]">
           <Icon name="right" size={16} />
         </button>
-        <button type="button" className="tb-search" onClick={() => go("jeff")}>
+        <button type="button" className="tb-search" onClick={() => void openLauncher(onAsk)}>
           <Icon name="search" size={15} />
           <span className="tb-ph">Suchen oder {agent} fragen</span>
-          <Kbd>⌘J</Kbd>
+          {keys && <Kbd>{keys}</Kbd>}
         </button>
       </div>
       <div className="tb-isl tb-r">

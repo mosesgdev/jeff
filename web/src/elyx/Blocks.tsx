@@ -41,7 +41,7 @@ export function NavbarBlock({ area = "immo", dark = false }: { area?: string; da
   }
   return (
     <Ground area={area} dark={dark}>
-      <TopBar view={area ? `bereich:${area}` : "jeff"} go={nop} areas={areas} curArea={area || null} sums={sums} need={needItems.length} jeffMode="idle" user={ws.user.name} agent={ws.agent.name} side onSide={nop} />
+      <TopBar view={area ? `bereich:${area}` : "jeff"} go={nop} onAsk={nop} areas={areas} curArea={area || null} sums={sums} need={needItems.length} jeffMode="idle" user={ws.user.name} agent={ws.agent.name} side onSide={nop} />
     </Ground>
   );
 }

@@ -1,13 +1,14 @@
 // Jeff's window. Loads the web app from the Jeff server (JEFF_URL, default http://127.0.0.1:4410;
 // on the MacBook that is the tunnel to mini1) and owns the browser tabs (browser.cjs).
 // Only the app page gets the shell API (preload.cjs) and only its IPC calls are answered.
-const { app, BaseWindow, WebContentsView, ipcMain, Menu, shell, Notification, nativeTheme, nativeImage, webContents } = require("electron");
+const { app, BaseWindow, WebContentsView, ipcMain, Menu, shell, Notification, systemPreferences, nativeTheme, nativeImage, webContents } = require("electron");
 const fs = require("node:fs");
 const path = require("node:path");
 const { initBrowser, browserHandlers, watchAppPage } = require("./browser.cjs");
 const { startClipboard, clipboardHandlers, copiedFiles } = require("./clipboard.cjs");
 const { hexHandlers } = require("./hex.cjs");
 const { lights } = require("./lights.cjs");
+const { launcherLink } = require("./launcher.cjs");
 const { attachContextMenu } = require("./contextmenu.cjs");
 
 const APP_URL = (process.env.JEFF_URL ?? "http://127.0.0.1:4410").replace(/\/$/, "");
@@ -287,6 +288,7 @@ app.whenReady().then(() => {
   for (const [name, fn] of Object.entries(browserHandlers())) handle(name, fn);
   for (const [name, fn] of Object.entries(clipboardHandlers())) handle(name, fn);
   for (const [name, fn] of Object.entries(hexHandlers())) handle(name, fn);
+  for (const [name, fn] of Object.entries(launcherLink(systemPreferences).handlers())) handle(name, fn);
   startClipboard();
   handle("shell:notify", (_e, title, body, opts) => notify(String(title), String(body), opts));
   handle("shell:notify-sync", (_e, open) => syncNotices(open));
@@ -310,7 +312,8 @@ app.whenReady().then(() => {
       {
         label: "Ansicht",
         submenu: [
-          { label: "Jeff", accelerator: "CmdOrCtrl+J", click: () => send("shell:key", "j") },
+          // The page takes the keyboard too (a browser tab may have it): the cursor goes into Jeff's text field.
+          { label: "Jeff", accelerator: "CmdOrCtrl+J", click: () => (page?.webContents.focus(), send("shell:key", "j")) },
           { label: "Eingang", accelerator: "CmdOrCtrl+K", click: () => send("shell:key", "k") },
           { label: "Browser", accelerator: "CmdOrCtrl+L", click: () => send("shell:key", "l") },
           { type: "separator" },
