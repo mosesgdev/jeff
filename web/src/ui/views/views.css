@@ -981,7 +981,7 @@ body.shell-mac .rd .rd-ses-h :is(button, a, input) {
 }
 
 /* The Nebenbereich beside a session (SessionPane.tsx): Unter-Sessions, browser, terminal. The Bereich list stays
-   (only Browser-Vollbild folds it away, Split.tsx), the area keeps its dragged width (--nb-w) and the chat the
+   (only Browser-Vollbild folds it away, Split.tsx), the chat keeps its dragged width (--nb-chat) and the area the
    rest. Every divider (.rd-grip) drags; a double click resets it. */
 .rd .rd-grip {
   flex: none;
@@ -1094,7 +1094,7 @@ body.rd-dragging * {
   flex-direction: column;
 }
 /* The Nebenbereich (SessionPane.tsx, Alex 21 Dec "wie T3"): the area takes the side column's place at its own width
-   (--nb-w, dragged and kept; T3: 540px, at least 360px), the chat column keeps the rest and at least 360px. The
+   (the rest beside the chat's --nb-chat / --chat-min, at least 360px), the chat column at least 360px. The
    Bereich list stays; the chat's lane keeps its left edge (.rd-ses-c.pinned, Session.tsx). */
 .rd .rd-ses-row {
   position: relative;
@@ -1152,7 +1152,10 @@ body.rd-dragging .rd .rd-ses-row:has(> .rd-pane:not([hidden])) > .rd-pane-grip::
 }
 .rd .rd-pane {
   /* the one sheet's second area, behind the divider (§3): no surface of its own */
-  flex: 0 0 clamp(360px, var(--nb-w, 540px), 100% - 12px - var(--chat-min));
+  /* the chat|pane line is always dragged (Alex, 23 Dec), for every section alike: the chat at its dragged width
+     (--nb-chat, SessionPane.tsx Grip, kept on this device), else at --chat-min; never under 360px, the pane never under
+     360px; the pane takes the rest */
+  flex: 0 0 calc(100% - 12px - clamp(360px, var(--nb-chat, var(--chat-min)), 100% - 372px));
   min-width: 0;
   min-height: 0;
   display: flex;
@@ -1162,17 +1165,13 @@ body.rd-dragging .rd .rd-ses-row:has(> .rd-pane:not([hidden])) > .rd-pane-grip::
 .rd .rd-pane[hidden] {
   display: none;
 }
-/* The browser takes all it can (Alex, 21 Dec) beside the chat's --chat-min (560px first, Alex 23 Dec), the Bereich list
-   folds away (Split.tsx), the rest is the page; Desktop then shows unscaled or as large as it gets. No dragging here; the kept width (--nb-w)
-   counts again for Unter-Sessions and the terminal. The width glides between the two. */
-.rd .rd-ses-row > .rd-pane.is-web:not(.is-full) {
-  flex-basis: calc(100% - 12px - var(--chat-min));
-}
+/* The browser like every section: the rest beside the chat (its Desktop then shows unscaled or as large as it gets),
+   the Bereich list folds away (Split.tsx). The width glides when it opens, never while the line is dragged. */
 .rd .rd-ses-row > .rd-pane {
   transition: flex-basis 220ms var(--ease);
 }
-.rd .rd-ses-row:has(> .rd-pane.is-web:not([hidden])) > .rd-pane-grip {
-  pointer-events: none;
+body.rd-dragging .rd .rd-ses-row > .rd-pane {
+  transition: none;
 }
 @media (prefers-reduced-motion: reduce) {
   .rd .rd-ses-row > .rd-pane,

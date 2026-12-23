@@ -252,30 +252,37 @@ export function SessionPane({ sid, pane, onOpen, onToggle, onHide, onClose, onFu
 // ---- divider -----------------------------------------------------------------------------------
 // Drag the area's left edge: its width is kept for every session (T3: 540px by default, at least 360px, at most 70% of
 // the window, and the chat keeps 360px). A double click goes back to 540px.
-const NB_W = "jeff-nb-w";
-export const NB_DEFAULT = 540;
+// The chat|pane line (Alex, 23 Dec): always dragged, for the browser, the terminal and Unter-Sessions alike. What is kept
+// is the chat's width (--nb-chat, views.css): 360px up to the row less 360px of pane; until Alex drags, the chat starts
+// at --chat-min (560px where it fits). A double click goes back to that start.
+const NB_CHAT = "jeff-nb-chat";
+/** The chat column ends this far right of --nb-chat: the divider is 12px with 8px of it lying over the pane. */
+const LINE_OFF = 8;
 function Grip() {
   const el = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const row = el.current?.parentElement;
-    const w = savedWidth(NB_W);
-    if (row && w) row.style.setProperty("--nb-w", `${w}px`);
+    const w = savedWidth(NB_CHAT);
+    if (row && w) row.style.setProperty("--nb-chat", `${w}px`);
   }, []);
   const down = (e: React.PointerEvent) => {
     const row = el.current?.parentElement;
     if (!row) return;
     const r = row.getBoundingClientRect();
+    // where on the divider the pointer took hold: the line keeps that distance to it
+    const col = row.querySelector<HTMLElement>(":scope > .rd-ses-col");
+    const off = col ? e.clientX - col.getBoundingClientRect().right : 0;
     let w = 0;
     dragDivider(
       e,
       (x) => {
-        w = Math.round(Math.max(360, Math.min(r.right - x, r.width - 372, window.innerWidth * 0.7)));
-        row.style.setProperty("--nb-w", `${w}px`);
+        w = Math.round(Math.max(360, Math.min(x - off - r.left - LINE_OFF, r.width - 372)));
+        row.style.setProperty("--nb-chat", `${w}px`);
       },
-      () => w && saveWidth(NB_W, w),
+      () => w && saveWidth(NB_CHAT, w),
     );
   };
-  const reset = () => (saveWidth(NB_W, null), el.current?.parentElement?.style.removeProperty("--nb-w"));
+  const reset = () => (saveWidth(NB_CHAT, null), el.current?.parentElement?.style.removeProperty("--nb-chat"));
   return <div ref={el} className="rd-grip rd-pane-grip" role="separator" aria-orientation="vertical" aria-label="Breite ziehen (Doppelklick: Standard)" onPointerDown={down} onDoubleClick={reset} />;
 }
 

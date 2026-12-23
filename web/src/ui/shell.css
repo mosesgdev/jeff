@@ -921,7 +921,9 @@ body.shell-mac .rd .rd-rail .rd-rpill::after {
   padding-top: var(--s2);
   background: var(--raise);
   border-radius: var(--r-card);
-  box-shadow: var(--lift-shadow);
+  /* a clear edge in both themes: a line of its own (the ring alone vanishes on the dimmed ground) and the deep shadow */
+  border: 1px solid var(--line);
+  box-shadow: var(--pshadow);
   /* undo the fold (views.css: invisible, no pointer, gliding) */
   opacity: 1;
   visibility: visible;
@@ -932,6 +934,10 @@ body.shell-mac .rd .rd-rail .rd-rpill::after {
 }
 .rd .rd-split.peek {
   position: relative;
+}
+/* dark: the list's raise (#222) next to the dimmed chat needs a brighter line (like the sheet's 11% edge) */
+.rd.dark .rd-split.open.folded.peek > .rd-split-l {
+  border-color: rgba(255, 255, 255, 0.14);
 }
 /* the chat behind it, dimmed: the whole session (chat, head, pane), so no strip of it reads as part of the list */
 .rd .rd-split-scrim {

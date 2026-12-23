@@ -138,13 +138,15 @@ side question join it while they exist), one section at a time. Rules:
   its 560px first, then the list its width, the pane the rest while it keeps 640px (views.css --chat-min, Split.tsx
   ROW_WANT). Not enough: the list folds away first, only then the chat shrinks, down to 360px; under 732px of row the
   pane lies over the chat as a sheet. Folded for room, "Liste zeigen" (the one sidebar button) lays the list over the
-  chat: card with --lift-shadow, the rest of the session dimmed (--scrim) and out of reach (inert); where only a strip
+  chat: card with a line of its own and --pshadow, the rest of the session (chat and pane) clearly dimmed (--scrim, 28% light / 50% dark) and out of reach (inert); where only a strip
   under 200px of chat would show, the list reaches to the pane's divider. A pick, a click on the scrim or Esc lays it
   back; in and out 200ms (fade + 8px), none with reduced motion. Wider again, or the pane closed, the list comes back by
   itself, if it was folded only for room.
-- **Width** dragged on its left edge and kept for every session: 540px by default, at least 360px, at most 70% of the
-  window; the chat column keeps 360px. Where that does not fit (even with the list folded), the area lies over the chat as a sheet
-  (radius 18, 8px in, shadow).
+- **Width**: the chat|pane line is always dragged (Alex, 23 Dec), beside the browser, the terminal and Unter-Sessions
+  alike; the grip reaches both sides of the line, its line grows on hover. 560px of chat is only the start until Alex
+  drags; dragged, the chat stays between 360px and the row less 360px of pane, its width is kept on this device and
+  holds at the next opening; a double click on the line goes back to the start. Where that does not fit (even with
+  the list folded), the area lies over the chat as a sheet (radius 18, 8px in, shadow).
 - **Unter-Sessions show only there** on the session page (no cards in the chat, no rows in the side column); the
   Bereich list keeps them as navigation under their parent. A quiet list (status glyph, runner badge, title, time);
   the chosen one shows its status word, its last answer, "Ganz öffnen" and a field to write to it. iPhone: the same
