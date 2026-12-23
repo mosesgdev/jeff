@@ -214,6 +214,18 @@ enum CalView: String, CaseIterable, Sendable { case day, week, list }
   /// An event with guests about to change: the view asks, the answer resumes the write.
   var ask: (title: String, guests: Int, delete: Bool, answer: (Bool) -> Void)?
   private var pending = Set<String>()
+  /// Deleted here, the undo window or the request still open: no answer brings them back.
+  private var removed = Set<String>()
+  /// A change made while the one before it is still on its way (a drag right after "Sichern"), as on the web
+  /// (lib/cal/data.ts): writes to one event go out one after the other, the screen shows Google's last answer plus
+  /// everything not answered yet. The later one started from the etag before the first: `became` leads from there to the
+  /// etag our own write made. Only our own writes are in it, so a change made in Google still ends in a conflict.
+  private final class Queue { var google: CalEvent; var open: [CalInput] = []; var last: Task<Outcome, Never>?; init(_ g: CalEvent) { google = g } }
+  private var queues: [String: Queue] = [:]
+  private var became: [String: String] = [:]
+  /// Tests answer in the server's place, and shorten the undo window.
+  @ObservationIgnored var transport: (@MainActor (String, String, [String: Any]) async -> (Int, Data))?
+  @ObservationIgnored var undoWindow = 6.0
   private var seq = 0
 
   /// The days the view shows: one day, Monday to Friday (the weekend when something is on it or it is today), or the
@@ -255,7 +267,7 @@ enum CalView: String, CaseIterable, Sendable { case day, week, list }
       guard my == seq else { return }
       let keep = events.filter { pending.contains($0.key) || $0.temp }
       calendars = r.calendars
-      events = merge(r.events, keep)
+      events = merge(r.events, keep).filter { !removed.contains($0.key) }
       proposals = r.proposals ?? []
       error = r.googleError.map { "Google Kalender nicht erreichbar: \($0)" }
     } catch {
@@ -282,6 +294,10 @@ enum CalView: String, CaseIterable, Sendable { case day, week, list }
   // MARK: http with status (409 / 410 / 428 carry data)
 
   private func send(_ method: String, _ path: String, _ body: [String: Any]) async -> (Int, [String: Any], Data) {
+    if let transport {
+      let (code, data) = await transport(method, path, body)
+      return (code, (try? JSONSerialization.jsonObject(with: data) as? [String: Any]) ?? [:], data)
+    }
     var r = URLRequest(url: API.url(path))
     r.httpMethod = method
     r.setValue("application/json", forHTTPHeaderField: "Content-Type")
@@ -324,38 +340,68 @@ enum CalView: String, CaseIterable, Sendable { case day, week, list }
   }
 
   enum Outcome { case ok(CalEvent), conflict, gone, error, cancelled }
+  private func etagNow(_ key: String, _ etag: String) -> String {
+    var e = etag
+    while let next = became["\(key) \(e)"] { e = next }
+    return e
+  }
+  private func applied(_ input: CalInput, to e: CalEvent) -> CalEvent {
+    var e = e
+    if let t = input.title { e.title = t }
+    if let s = input.start, let end = input.end { e.start = s * 1000; e.end = end * 1000; e.allDay = input.allDay ?? e.allDay }
+    if let l = input.location { e.location = l.isEmpty ? nil : l }
+    if let d = input.description { e.description = d.isEmpty ? nil : d }
+    return e
+  }
+  /// Google's version (nil: gone) with everything still on its way on top.
+  private func show(_ google: CalEvent?, _ q: Queue) {
+    if let google { q.google = google }
+    if !removed.contains(q.google.key) { replace(q.google.key, google.map { q.open.reduce($0) { applied($1, to: $0) } }) }
+  }
+
   @discardableResult
   func update(_ ev: CalEvent, _ input: CalInput, baseEtag: String? = nil, quiet: Bool = false) async -> Outcome {
-    let before = events.first { $0.key == ev.key } ?? ev
-    var confirmed = false
-    if !before.guests.isEmpty {
-      guard await confirm(before, delete: false) else { return .cancelled }
-      confirmed = true
+    let key = ev.key
+    let before = events.first { $0.key == key } ?? ev
+    let confirmed = !before.guests.isEmpty
+    if confirmed, !(await confirm(before, delete: false)) { return .cancelled }
+    let q = queues[key] ?? Queue(events.first { $0.key == key } ?? ev)
+    queues[key] = q
+    pending.insert(key)
+    q.open.append(input)
+    show(q.google, q)
+    let earlier = q.last
+    let mine = Task { _ = await earlier?.value; return await write(ev, input, baseEtag, quiet, confirmed, before, q) }
+    q.last = mine
+    let out = await mine.value
+    if q.last == mine {
+      queues[key] = nil
+      if !removed.contains(key) { pending.remove(key) }
     }
-    var local = before
-    if let t = input.title { local.title = t }
-    if let s = input.start, let e = input.end { local.start = s * 1000; local.end = e * 1000; local.allDay = input.allDay ?? local.allDay }
-    if let l = input.location { local.location = l.isEmpty ? nil : l }
-    if let d = input.description { local.description = d.isEmpty ? nil : d }
-    pending.insert(ev.key)
-    replace(ev.key, local)
-    var body: [String: Any] = ["clientId": Self.clientId(), "key": ev.key, "baseEtag": baseEtag ?? ev.etag, "input": msInput(input), "confirmGuests": confirmed]
+    return out
+  }
+
+  /// One write and its answer.
+  private func write(_ ev: CalEvent, _ input: CalInput, _ base: String?, _ quiet: Bool, _ confirmed: Bool, _ before: CalEvent, _ q: Queue) async -> Outcome {
+    let baseEtag = etagNow(ev.key, base ?? ev.etag)
+    var body: [String: Any] = ["clientId": Self.clientId(), "key": ev.key, "baseEtag": baseEtag, "input": msInput(input), "confirmGuests": confirmed]
     var (code, obj, data) = await send("PATCH", "/api/calendar/events", body)
     if code == 428, await confirm(before, delete: false) {
       body["confirmGuests"] = true
       body["clientId"] = Self.clientId()
       (code, obj, data) = await send("PATCH", "/api/calendar/events", body)
     }
-    pending.remove(ev.key)
+    q.open.removeFirst()
     if (200..<300).contains(code), let next = decodeEvent(data) {
-      replace(ev.key, next)
+      if next.etag != baseEtag { became["\(ev.key) \(baseEtag)"] = next.etag }
+      show(next, q)
       if !quiet { show("Gespeichert") }
       readback(obj)
       return .ok(next)
     }
-    if code == 409, let cur = decodeEvent(data, "current") { replace(ev.key, cur); show("In Google geändert, die aktuelle Fassung ist geladen"); return .conflict }
-    if code == 410 { replace(ev.key, nil); show("In Google gelöscht"); return .gone }
-    replace(ev.key, before)
+    if code == 409, let cur = decodeEvent(data, "current") { show(cur, q); show("In Google geändert, die aktuelle Fassung ist geladen"); return .conflict }
+    if code == 410 { show(nil, q); show("In Google gelöscht"); return .gone }
+    show(q.google, q)
     if code != 428 { show("Nicht gespeichert: \(obj["error"] as? String ?? "Fehler \(code)")") }
     return code == 428 ? .cancelled : .error
   }
@@ -382,21 +428,28 @@ enum CalView: String, CaseIterable, Sendable { case day, week, list }
     let guests = !ev.guests.isEmpty
     if guests, !(await confirm(ev, delete: true)) { return }
     pending.insert(ev.key)
+    removed.insert(ev.key)
     replace(ev.key, nil)
     var undone = false
     show("„\(ev.displayTitle)“ gelöscht") { [weak self] in
       undone = true
-      self?.pending.remove(ev.key)
-      self?.events = self?.merge(self?.events ?? [], [ev]) ?? []
+      self?.restore(ev)
     }
-    try? await Task.sleep(nanoseconds: 6_000_000_000)
+    try? await Task.sleep(nanoseconds: UInt64(undoWindow * 1e9))
     if undone { return }
-    let (code, obj, data) = await send("DELETE", "/api/calendar/events", ["key": ev.key, "baseEtag": ev.etag, "confirmGuests": guests])
+    _ = await queues[ev.key]?.last?.value // a save still on its way lands first
+    let (code, obj, data) = await send("DELETE", "/api/calendar/events", ["key": ev.key, "baseEtag": etagNow(ev.key, ev.etag), "confirmGuests": guests])
     pending.remove(ev.key)
+    removed.remove(ev.key)
     if (200..<300).contains(code) { return }
     if code == 409, let cur = decodeEvent(data, "current") { events = merge(events, [cur]); show("In Google geändert, die aktuelle Fassung ist geladen"); return }
-    events = merge(events, [ev])
+    restore(ev)
     show("Nicht gelöscht: \(obj["error"] as? String ?? "Fehler \(code)")")
+  }
+  private func restore(_ ev: CalEvent) {
+    removed.remove(ev.key)
+    if queues[ev.key] == nil { pending.remove(ev.key) }
+    events = merge(events, [ev])
   }
 
   func decide(_ p: CalProposal, approve: Bool) async {

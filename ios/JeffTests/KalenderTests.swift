@@ -38,4 +38,65 @@ final class KalenderTests: XCTestCase {
     XCTAssertEqual(e.guests.map(\.email), ["b@example.com"])
     XCTAssertEqual(Berlin.time(e.s), "09:00")
   }
+
+  // Google in the test: one event with an etag per version; a write on an older one is a conflict, as on the server.
+  @MainActor private final class Google {
+    var title = "Alt", start = 1_797_840_000_000.0, etag = 1, gone = false
+    var log: [String] = []
+    let model = KalenderModel()
+    var json: String { #"{"key":"primary/x1","id":"x1","calendarId":"primary","title":"\#(title)","start":\#(Int(start)),"end":\#(Int(start) + 3_600_000),"allDay":false,"attendees":[],"recurring":false,"etag":"\#(etag)","status":"confirmed","canEdit":true}"# }
+    var event: CalEvent { try! JSONDecoder().decode(CalEvent.self, from: Data(json.utf8)) }
+    init() {
+      model.undoWindow = 0.05
+      model.events = [event]
+      model.transport = { [unowned self] method, _, body in
+        try? await Task.sleep(nanoseconds: 80_000_000) // the answer takes its time
+        let base = body["baseEtag"] as? String ?? ""
+        guard base == "\(etag)" else { log.append("\(method) 409"); return (409, Data(#"{"error":"conflict","current":\#(json)}"#.utf8)) }
+        log.append("\(method) ok")
+        if method == "DELETE" { gone = true; return (200, Data("{}".utf8)) }
+        let input = body["input"] as? [String: Any] ?? [:]
+        if let t = input["title"] as? String { title = t }
+        if let s = input["start"] as? Int { start = Double(s) }
+        etag += 1
+        return (200, Data(#"{"event":\#(json)}"#.utf8))
+      }
+    }
+  }
+
+  @MainActor func testADragRightAfterSavingCounts() async {
+    let g = Google()
+    let ev = g.event
+    let save = Task { await g.model.update(ev, CalInput(title: "Neu")) }
+    while g.model.events.first?.title != "Neu" { await Task.yield() }
+    // the new title is on the card, Google has not answered yet: the drag starts from what is on the screen
+    await g.model.move(g.model.events[0], to: ev.s.addingTimeInterval(7200))
+    _ = await save.value
+    XCTAssertEqual(g.log, ["PATCH ok", "PATCH ok"])
+    XCTAssertEqual(g.title, "Neu")
+    XCTAssertEqual(g.start, ev.start + 7_200_000)
+    XCTAssertEqual(g.model.events.map(\.start), [ev.start + 7_200_000])
+    XCTAssertEqual(g.model.events.map(\.title), ["Neu"])
+  }
+
+  @MainActor func testDeletingRightAfterSavingStaysDeleted() async {
+    let g = Google()
+    let ev = g.event
+    let save = Task { await g.model.update(ev, CalInput(title: "Neu")) }
+    while g.model.events.first?.title != "Neu" { await Task.yield() }
+    await g.model.delete(g.model.events[0])
+    _ = await save.value
+    XCTAssertEqual(g.log, ["PATCH ok", "DELETE ok"])
+    XCTAssertTrue(g.gone)
+    XCTAssertTrue(g.model.events.isEmpty)
+  }
+
+  @MainActor func testAChangeMadeInGoogleIsStillAConflict() async {
+    let g = Google()
+    let ev = g.event
+    g.title = "In Google"; g.etag = 7
+    await g.model.update(ev, CalInput(title: "Neu"))
+    XCTAssertEqual(g.log, ["PATCH 409"])
+    XCTAssertEqual(g.model.events.map(\.title), ["In Google"])
+  }
 }
