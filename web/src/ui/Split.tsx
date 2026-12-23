@@ -9,9 +9,13 @@ import { PANE_EVENT, dragDivider, paneOpen, saveWidth, savedWidth } from "./grip
 const LIST_W = "jeff-split-list";
 /** The list's narrowest width (tokens.css --list-min): titles keep at least 24 letters a line. */
 const LIST_MIN = 280;
-/** The session row's floor beside a pane: chat 360 + area 360 + divider; below it the area lies over the chat as a
- *  sheet (views.css @container sesrow 731px). */
-const ROW_MIN = 732;
+/** What the session row wants beside a pane (Alex, 23 Dec): the chat its 560px, the divider, the pane at least 640px
+ *  (views.css --chat-min). The list stays open only beside that; below it the chat shrinks, down to 360px. */
+const ROW_WANT = 560 + 12 + 640;
+/** The list overlay's way out (shell.css rd-peek-out). */
+const PEEK_OUT = 200;
+/** Narrower than this, the chat's strip beside the overlay is covered too. */
+const PEEK_STRIP = 200;
 /** The list's divider. */
 const GRIP = 12;
 
@@ -51,22 +55,18 @@ export function ThreadSplit({ list, pane, onClose, className, listWidth }: { lis
     const w = savedWidth(LIST_W);
     if (w) row.current?.style.setProperty("--split-list", `${w}px`);
   }, []);
-  // Room (Alex, 23 Dec): beside a pane the list, its divider and the session row (chat >= 360px + area, the row's
-  // floor ROW_MIN, views.css @container) must fit side by side; the list gives up to LIST_MIN first (CSS), then it folds
-  // away instead of the chat disappearing. Wider again, it comes back by itself if Alex had it open.
-  const [tight, setTight] = useState(false);
+  // Room (Alex, 23 Dec): beside a pane the chat gets its 560px first, then the list its width, the pane the rest while it
+  // keeps 640px (ROW_WANT). Not enough: the list folds away first, only then the chat shrinks (to 360px, views.css).
+  // Wider again, the list comes back by itself if Alex had it open.
+  const [rowW, setRowW] = useState(0);
+  const [listW, setListW] = useState(() => Math.max(LIST_MIN, listWidth ?? savedWidth(LIST_W) ?? 340));
+  const tight = rowW > 0 && rowW < listW + GRIP + ROW_WANT;
   // any Nebenbereich showing beside the thread (browser, terminal, sub-sessions, ...): hidden ones stay mounted
   const [side, setSide] = useState(false);
   useLayoutEffect(() => {
     const el = row.current;
     if (!el) return;
-    const room = () => {
-      const w = el.clientWidth;
-      setTight(w > 0 && w < LIST_MIN + GRIP + ROW_MIN);
-      // the list never takes the room a Nebenbereich would need beside the chat: it is that narrow already, so opening
-      // one moves nothing (shell.css, views.css --list-fit; UX-Rundgang "Chat bleibt stehen")
-      if (w > 0) el.style.setProperty("--list-fit", `${Math.max(LIST_MIN, w - GRIP - ROW_MIN)}px`);
-    };
+    const room = () => setRowW(el.clientWidth);
     // no layout read here: this runs on every change in the chat
     const pane = () => setSide(!!el.querySelector(":scope > .rd-split-r .rd-pane:not([hidden])"));
     room();
@@ -78,24 +78,34 @@ export function ThreadSplit({ list, pane, onClose, className, listWidth }: { lis
     return () => (ro.disconnect(), mo.disconnect());
   }, []);
   const folded = open && ((fold && !keep) || (side && tight));
-  // Folded for room, "Liste zeigen" lays the list over the chat's edge ("peek") instead of pushing the chat away; a
-  // pick in it, a click beside it or Esc lays it back.
-  const [peek, setPeek] = useState(false);
+  // Folded for room, "Liste zeigen" lays the list over the chat ("peek") instead of pushing the chat away: the chat
+  // behind is dimmed and out of reach (scrim, inert); a pick in the list, a click on the scrim or Esc lays it back, with
+  // its own 200ms way out ("out").
+  const [peek, setPeek] = useState<false | "in" | "out">(false);
   useEffect(() => void (!folded && setPeek(false)), [folded]);
+  const layBack = useCallback(() => {
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches) return setPeek(false);
+    setPeek((p) => (p ? "out" : p));
+  }, []);
   useEffect(() => {
-    if (!peek) return;
+    if (peek !== "out") return;
+    const t = setTimeout(() => setPeek(false), PEEK_OUT);
+    return () => clearTimeout(t);
+  }, [peek]);
+  useEffect(() => {
+    if (peek !== "in") return;
     const el = row.current?.querySelector<HTMLElement>(":scope > .rd-split-l");
     const out = (e: PointerEvent) => {
-      if (!el?.contains(e.target as Node)) setPeek(false);
+      if (!el?.contains(e.target as Node)) layBack();
     };
     const pick = (e: MouseEvent) => {
-      if ((e.target as Element | null)?.closest?.("a, button, [role=button], [data-side-row]")) setTimeout(() => setPeek(false), 0);
+      if ((e.target as Element | null)?.closest?.("a, button, [role=button], [data-side-row]")) setTimeout(layBack, 0);
     };
     const esc = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
       e.preventDefault();
       e.stopImmediatePropagation();
-      setPeek(false);
+      layBack();
     };
     document.addEventListener("pointerdown", out, true);
     el?.addEventListener("click", pick);
@@ -105,9 +115,21 @@ export function ThreadSplit({ list, pane, onClose, className, listWidth }: { lis
       el?.removeEventListener("click", pick);
       window.removeEventListener("keydown", esc, true);
     };
-  }, [peek]);
+  }, [peek, layBack]);
   // With room, the list glides back in (views.css: flex-basis 220ms, its rows keep their width meanwhile).
-  const showList = useCallback(() => (tight ? setPeek(true) : setKeep(true)), [tight]);
+  const showList = useCallback(() => {
+    if (!tight) return setKeep(true);
+    // a strip of chat under 200px beside the overlay would read as a cut-off second column: then the overlay reaches
+    // to the chat's right edge (the pane's divider); wider, the list keeps its width and the dimmed chat shows behind it
+    const el = row.current;
+    const col = el?.querySelector<HTMLElement>(":scope > .rd-split-r .rd-ses-col");
+    if (el && col) {
+      const right = col.getBoundingClientRect().right - el.getBoundingClientRect().left;
+      if (right - listW < PEEK_STRIP) el.style.setProperty("--peek-w", `${Math.round(right)}px`);
+      else el.style.removeProperty("--peek-w");
+    }
+    setPeek("in");
+  }, [tight, listW]);
   // folded, the rail's sidebar button brings the list back (sideButton.ts)
   useEffect(() => (folded && !peek ? claimSide({ label: "Liste zeigen", rank: 1, run: showList }) : undefined), [folded, peek, showList]);
   const down = (e: React.PointerEvent) => {
@@ -127,19 +149,20 @@ export function ThreadSplit({ list, pane, onClose, className, listWidth }: { lis
         w = Math.round(Math.max(LIST_MIN, Math.min(560, raw)));
         el.style.setProperty("--split-list", `${w}px`);
       },
-      () => w && saveWidth(LIST_W, w),
+      () => w && (saveWidth(LIST_W, w), setListW(w)),
     );
   };
-  const reset = () => (saveWidth(LIST_W, null), row.current?.style.removeProperty("--split-list"), setKeep(false));
+  const reset = () => (saveWidth(LIST_W, null), row.current?.style.removeProperty("--split-list"), setListW(Math.max(LIST_MIN, listWidth ?? 340)), setKeep(false));
   return (
-    <div ref={row} className={cx("rd-split", open && "open", folded && "folded", peek && "peek", className)} style={listWidth ? ({ "--split-list": `${listWidth}px` } as CSSProperties) : undefined}>
+    <div ref={row} className={cx("rd-split", open && "open", folded && "folded", peek && "peek", peek === "out" && "peek-out", className)} style={listWidth ? ({ "--split-list": `${listWidth}px` } as CSSProperties) : undefined}>
       <div className="rd-split-l">{list}</div>
       {open && <div className="rd-grip rd-split-grip" role="separator" aria-orientation="vertical" aria-label={folded ? "Liste aufziehen" : "Breite ziehen (Doppelklick: Standard)"} data-tip={folded ? "Liste aufziehen" : undefined} onPointerDown={down} onDoubleClick={reset} />}
       {open && (
-        <section className="rd-split-r">
+        <section className="rd-split-r" inert={!!peek}>
           <SplitCtx.Provider value={{ folded: folded && !peek, unfold: showList }}>{pane}</SplitCtx.Provider>
         </section>
       )}
+      {peek && <div className="rd-split-scrim" aria-hidden="true" onPointerDown={layBack} />}
     </div>
   );
 }

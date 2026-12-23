@@ -1031,7 +1031,7 @@ body.rd-dragging * {
   transition-timing-function: var(--ease);
 }
 .rd .rd-split.open > .rd-split-l > * {
-  min-width: max(var(--list-min), min(var(--split-list, 340px), var(--list-fit, 9999px)));
+  min-width: max(var(--list-min), var(--split-list, 340px));
 }
 .rd .rd-split.open.folded > .rd-split-l {
   flex-basis: 0;
@@ -1099,6 +1099,9 @@ body.rd-dragging * {
 .rd .rd-ses-row {
   position: relative;
   container-name: sesrow;
+  /* Beside a pane the chat gets its 560px first (Alex, 23 Dec), the pane the rest while it keeps 640px; narrower the
+     chat gives way down to 360px (Split.tsx folds the Bereich list before that). % of the row where it is used. */
+  --chat-min: clamp(360px, 100% - 652px, 560px);
 }
 .rd .rd-ses-row:has(> .rd-pane:not([hidden])) > .rd-ses-col {
   flex: 1 1 0;
@@ -1149,7 +1152,7 @@ body.rd-dragging .rd .rd-ses-row:has(> .rd-pane:not([hidden])) > .rd-pane-grip::
 }
 .rd .rd-pane {
   /* the one sheet's second area, behind the divider (§3): no surface of its own */
-  flex: 0 0 clamp(360px, var(--nb-w, 540px), 100% - 372px);
+  flex: 0 0 clamp(360px, var(--nb-w, 540px), 100% - 12px - var(--chat-min));
   min-width: 0;
   min-height: 0;
   display: flex;
@@ -1159,11 +1162,11 @@ body.rd-dragging .rd .rd-ses-row:has(> .rd-pane:not([hidden])) > .rd-pane-grip::
 .rd .rd-pane[hidden] {
   display: none;
 }
-/* The browser takes all it can (Alex, 21 Dec): the chat keeps its 360px, the Bereich list folds away (Split.tsx), the
-   rest is the page; Desktop then shows unscaled or as large as it gets. No dragging here; the kept width (--nb-w)
+/* The browser takes all it can (Alex, 21 Dec) beside the chat's --chat-min (560px first, Alex 23 Dec), the Bereich list
+   folds away (Split.tsx), the rest is the page; Desktop then shows unscaled or as large as it gets. No dragging here; the kept width (--nb-w)
    counts again for Unter-Sessions and the terminal. The width glides between the two. */
 .rd .rd-ses-row > .rd-pane.is-web:not(.is-full) {
-  flex-basis: calc(100% - 372px);
+  flex-basis: calc(100% - 12px - var(--chat-min));
 }
 .rd .rd-ses-row > .rd-pane {
   transition: flex-basis 220ms var(--ease);

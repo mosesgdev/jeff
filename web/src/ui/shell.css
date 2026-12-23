@@ -888,7 +888,7 @@ body.shell-mac .rd .rd-rail .rd-rpill::after {
 }
 .rd .rd-split.open .rd-split-l {
   /* never below --list-min, also for a width saved before that limit existed */
-  flex: 0 0 max(var(--list-min), min(var(--split-list, 340px), var(--list-fit, 9999px)));
+  flex: 0 0 max(var(--list-min), var(--split-list, 340px));
 }
 .rd .rd-split-r {
   flex: 1;
@@ -902,8 +902,9 @@ body.shell-mac .rd .rd-rail .rd-rpill::after {
     display: none;
   }
 }
-/* Folded for room, "Liste zeigen" lays the list over the chat's left edge (Split.tsx "peek"): the chat keeps its place,
-   nothing reflows; a pick, a click beside it or Esc lays it back. */
+/* Folded for room, "Liste zeigen" lays the list over the chat (Split.tsx "peek"): the chat keeps its place, nothing
+   reflows; it is dimmed behind a scrim and out of reach (inert) while the list lies over it, so no half chat, no
+   second composer to type into. A pick, a click on the scrim or Esc lays it back; in and out 200ms. */
 .rd .rd-split.open.folded.peek > .rd-split-l > * {
   min-width: 0;
 }
@@ -913,13 +914,14 @@ body.shell-mac .rd .rd-rail .rd-rpill::after {
   top: 0;
   bottom: 0;
   left: 0;
-  /* the list's own width (its rows keep it, views.css), never more than the chat leaves */
-  width: min(max(var(--list-min), var(--split-list, 340px)), 100% - 48px);
+  /* the list's own width (its rows keep it, views.css), never more than the chat leaves; or the whole chat column, when
+     only a strip of it would show (Split.tsx --peek-w) */
+  width: var(--peek-w, min(max(var(--list-min), var(--split-list, 340px)), 100% - 48px));
   z-index: 3;
   padding-top: var(--s2);
   background: var(--raise);
   border-radius: var(--r-card);
-  box-shadow: var(--pshadow);
+  box-shadow: var(--lift-shadow);
   /* undo the fold (views.css: invisible, no pointer, gliding) */
   opacity: 1;
   visibility: visible;
@@ -928,14 +930,53 @@ body.shell-mac .rd .rd-rail .rd-rpill::after {
   transition: none;
   animation: rd-peek 0.2s var(--ease);
 }
+.rd .rd-split.peek {
+  position: relative;
+}
+/* the chat behind it, dimmed: the whole session (chat, head, pane), so no strip of it reads as part of the list */
+.rd .rd-split-scrim {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  background: var(--scrim);
+  border-radius: inherit;
+  animation: rd-fade 0.2s var(--ease);
+}
+.rd .rd-split.peek-out > .rd-split-scrim {
+  opacity: 0;
+  animation: rd-fade-out 0.2s var(--ease);
+}
+.rd .rd-split.open.folded.peek.peek-out > .rd-split-l {
+  opacity: 0;
+  translate: -8px 0;
+  pointer-events: none;
+  animation: rd-peek-out 0.2s var(--ease);
+}
 @keyframes rd-peek {
   from {
     opacity: 0;
     translate: -8px 0;
   }
 }
+@keyframes rd-peek-out {
+  from {
+    opacity: 1;
+    translate: 0 0;
+  }
+}
+@keyframes rd-fade {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes rd-fade-out {
+  from {
+    opacity: 1;
+  }
+}
 @media (prefers-reduced-motion: reduce) {
-  .rd .rd-split.open.folded.peek > .rd-split-l {
+  .rd .rd-split.open.folded.peek > .rd-split-l,
+  .rd .rd-split-scrim {
     animation: none;
   }
 }

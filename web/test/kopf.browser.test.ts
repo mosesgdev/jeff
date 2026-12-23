@@ -58,10 +58,13 @@ const at = async (page: Page, w: number) => {
 };
 const clean = (g: HeadGeometry, what: string) => assert.deepEqual(g.bad, [], `${what} (${g.width}px, Stufe „${g.fit}“): ${g.items.join(" | ")}`);
 
-test("Alex's screenshot: läuft, automatic project, browser beside it, list folded, 360px of chat", async () => {
+test("Alex's screenshot: läuft, automatic project, browser beside it, list folded, the chat's share (360–560px)", async () => {
   const page = await open(1100, "run=1", "browser");
   const g = await look(page);
-  assert.ok(g.width <= 372, `the chat keeps its 360px beside the browser, is ${g.width}`);
+  // the chat's share beside the browser (views.css --chat-min, Alex 23 Dec): 560px first, down to 360px on a narrow row
+  const row = await page.evaluate(() => document.querySelector(".rd-ses-row")!.getBoundingClientRect().width);
+  const want = Math.min(560, Math.max(360, row - 652));
+  assert.ok(g.width >= 360 && g.width <= want + 12, `the chat keeps ${want}px beside the browser (row ${row}), is ${g.width}`);
   assert.ok(await page.getByRole("button", { name: "Liste zeigen" }).isVisible(), "the list is folded away");
   clean(g, "Screenshot");
   await page.close();
@@ -131,7 +134,8 @@ describe("nothing runs over at any width", { concurrency: 4 }, () => {
 });
 
 test("the overflow menu while it runs: keyboard, Esc gives the focus back, ··· stays locked; it says that something runs", async () => {
-  const page = await open(1440, "run=1&srv=2&wait=1", "browser");
+  // a narrow chat beside the browser (1440 gives it 560px since 23 Dec, room for every entry): 960, 360px of chat
+  const page = await open(960, "run=1&srv=2&wait=1", "browser");
   assert.ok(await page.locator(".rd-ses-tools > .rd-ib[aria-haspopup=menu]:disabled").isVisible(), "··· is locked while it runs");
   assert.equal(await page.locator(".rd-ses-hi .rd-pauto:visible, .rd-ses-hi .rd-srv:visible").count(), 0, "its entries have no button of their own");
   assert.match((await more(page).getAttribute("aria-label"))!, /2 Server/);
