@@ -534,9 +534,9 @@ struct Transcript<Empty: View>: View {
   var body: some View {
     ScrollViewReader { proxy in
       ScrollView {
-        LazyVStack(alignment: .leading, spacing: T.gapCard) {
+        VStack(alignment: .leading, spacing: T.gapCard) {
           if lines.isEmpty && !working { empty() }
-          ForEach(turns, id: \.id) { t in
+          TurnRows(rows: turns, id: \.id) { _, t in
             // A child's report, a note, a failed queued start (the app sent it, not Alex): one short line.
             if let me = t.me, let r = Report.parse(me.text) { ReportLine(report: r) }
             else if let me = t.me { MyBubble(line: me) }
@@ -574,6 +574,34 @@ struct Transcript<Empty: View>: View {
       .onChange(of: working) { withAnimation { proxy.scrollTo("end", anchor: .bottom) } }
       .onAppear { proxy.scrollToEnd() }
     }
+  }
+}
+
+/// A transcript's turns (Jeff and T3): the older ones lazy, the last ones always laid out. One turn can be many screens
+/// high; with all of them lazy the first scroll to the end landed on an estimate where no row was drawn, and the page
+/// stayed empty (nearly always at large type sizes). Where the laid-out part starts is fixed while the page is open, so
+/// no row changes sides under Alex's eyes.
+struct TurnRows<Row, Content: View>: View {
+  let rows: [Row]
+  let id: KeyPath<Row, String>
+  @ViewBuilder let content: (Int, Row) -> Content
+  @State private var first: String?
+  private static var laidOut: Int { 8 }
+  private struct Numbered: Identifiable { let id: String; let i: Int; let row: Row }
+
+  private var start: Int {
+    let least = max(0, rows.count - Self.laidOut)
+    return rows.firstIndex { $0[keyPath: id] == first }.map { min($0, least) } ?? least
+  }
+  var body: some View {
+    let all = rows.enumerated().map { Numbered(id: $1[keyPath: id], i: $0, row: $1) }, cut = start
+    if cut > 0 {
+      LazyVStack(alignment: .leading, spacing: T.gapCard) {
+        ForEach(all[..<cut]) { content($0.i, $0.row) }
+      }
+    }
+    ForEach(all[cut...]) { content($0.i, $0.row) }
+      .onChange(of: rows.count, initial: true) { first = rows.isEmpty ? nil : rows[start][keyPath: id] }
   }
 }
 

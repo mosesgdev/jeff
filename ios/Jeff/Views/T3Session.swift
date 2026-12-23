@@ -27,10 +27,10 @@ struct T3SessionView: View {
   var body: some View {
     ScrollViewReader { proxy in
       ScrollView {
-        LazyVStack(alignment: .leading, spacing: T.gapCard) {
+        VStack(alignment: .leading, spacing: T.gapCard) {
           header
           if !feed.loaded { ProgressView().frame(maxWidth: .infinity).padding(.top, T.s8) }
-          ForEach(Array(shownTurns.enumerated()), id: \.element.id) { i, t in
+          TurnRows(rows: shownTurns, id: \.id) { i, t in
             if let me = t.me {
               if btw != nil, case .me(let it) = me { Bubble(text: BtwFrame.question(it.text ?? "")) } else { block(me) }
             } else {
