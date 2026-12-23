@@ -451,8 +451,8 @@ function ChannelView({ ch, comm, jump, thread, onThread, canvas, onCanvas, onLef
           </span>
         )}
         {author && <ChannelMenu ch={ch} onLeft={onLeft} onCanvas={canvas ? undefined : onCanvas} setNote={setNote} />}
-        <Button size="sm" icon="spark" onClick={() => onAsk(null)} disabled={!msgs}>
-          {agent} fragen
+        <Button size="sm" icon="spark" className="bz-askb" aria-label={`${agent} fragen`} onClick={() => onAsk(null)} disabled={!msgs}>
+          <span className="bz-askb-t">{agent} fragen</span>
         </Button>
       </header>
       <ActsCtx.Provider value={acts && { ...acts, dm: ch.dm, showPins: () => setPinsOpen(true) }}>

@@ -54,6 +54,7 @@ export layout = tokens {
   col-gap: 12px,
   col-av: 26px,
   col-av-l: 28px,
+  col-face: 32px,
   col-tile: 20px,
   col-glyph: 14px,
   col-stat: 92px,

@@ -138,27 +138,29 @@ export function OutsideNotice({ chips, dm, priv, add, setAdd }: { chips: Chip[];
   if (!out.length) return null;
   const place = dm ? "dieser DM" : "diesem Kanal";
   return (
-    <div className="bz-outs" role="group" aria-label={dm ? "Personen außerhalb dieser DM" : "Personen außerhalb dieses Kanals"}>
-      {out.map((c) => {
-        const on = !dm && add.includes(c.pk);
-        return (
-          <div key={c.pk} className={cx("bz-out", on && "on")} data-outside={c.pk}>
-            <Icon name={on ? "team" : "bellOff"} size={16} />
-            <span className="bz-out-t">
-              {on ? (
-                <>
-                  <strong>{c.name}</strong> wird beim Senden zu {place} hinzugefügt.{priv && <span className="bz-out-w"> Der Kanal ist privat, {c.name} sieht dann seinen ganzen Verlauf.</span>}
-                </>
-              ) : (
-                <>
-                  <strong>{c.name}</strong> ist nicht in {place} und wird nicht benachrichtigt.
-                </>
-              )}
-            </span>
-            {!dm && <Switch on={on} onChange={(v) => setAdd(v ? [...add, c.pk] : add.filter((k) => k !== c.pk))} label="Beim Senden hinzufügen" className="bz-out-sw" />}
-          </div>
-        );
-      })}
+    <div className="bz-outsw">
+      <div className="bz-outs" role="group" aria-label={dm ? "Personen außerhalb dieser DM" : "Personen außerhalb dieses Kanals"}>
+        {out.map((c) => {
+          const on = !dm && add.includes(c.pk);
+          return (
+            <div key={c.pk} className={cx("bz-out", on && "on")} data-outside={c.pk}>
+              <Icon name={on ? "team" : "bellOff"} size={16} />
+              <span className="bz-out-t">
+                {on ? (
+                  <>
+                    <strong>{c.name}</strong> wird beim Senden zu {place} hinzugefügt.{priv && <span className="bz-out-w"> Der Kanal ist privat, {c.name} sieht dann seinen ganzen Verlauf.</span>}
+                  </>
+                ) : (
+                  <>
+                    <strong>{c.name}</strong> ist nicht in {place} und wird nicht benachrichtigt.
+                  </>
+                )}
+              </span>
+              {!dm && <Switch on={on} onChange={(v) => setAdd(v ? [...add, c.pk] : add.filter((k) => k !== c.pk))} label="Beim Senden hinzufügen" className="bz-out-sw" />}
+            </div>
+          );
+        })}
+      </div>
     </div>
   );
 }
