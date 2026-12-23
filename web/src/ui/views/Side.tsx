@@ -10,7 +10,8 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Markdown } from "../../lib/sd.ts";
 import { nextRun, readNote, useAreaContext, when, whenParts, type NoteText, type StoredAgent } from "../../lib/context.ts";
 import { dayLabel, hm, names, startMs, titleOf, useMeetings, whenOf } from "../../lib/meetings.ts";
-import { fileUrl, useDocuments, useFacts, useProjectPage, useProjects, type Fact, type ProjectPage } from "../../lib/projects.ts";
+import { fileUrl, useDocuments, useFacts, useProjectPage, useProjects, type Fact, type ProjectArtifact, type ProjectPage } from "../../lib/projects.ts";
+import { ArtifactCard, useProjectArtifacts } from "./Artifacts.tsx";
 import { kindOf } from "../../lib/homeStatus.ts";
 import { activeOf } from "../../lib/sessionOrder.ts";
 import { Glyph } from "./SessionTree.tsx";
@@ -285,12 +286,13 @@ export function SideSheet({ onClose, children }: { onClose: () => void; children
 /** `moreOpen`: start with "Mehr" (Jeff's own column) open or folded; unset = as last time on this device.
  *  `eingangOpen`: start with the Eingang card open or folded; unset = open for one to three items when they are there
  *  at the first render (in the app they come a moment later, so it starts folded). For Elyx. */
-export function KontextSide({ area, areaName, project, need, onItem, onEingang, onMeeting, onDoc, moreOpen, eingangOpen, lean, fertig, onSession, menuOf }: { area: string; areaName: string; project?: string | null; need: Item[]; onItem: (it: Item) => void; onEingang: () => void; onMeeting?: (id: string) => void; onDoc?: (path: string) => void; moreOpen?: boolean; eingangOpen?: boolean; /** The Bereich page's column: only what belongs to the Bereich, empty cards left out. */ lean?: boolean; /** The Bereich's finished sessions, newest first ("Zuletzt fertig", lib/bereichModel.ts). */ fertig?: Session[]; onSession?: (id: string) => void; menuOf?: (s: Session) => CtxItem[] }) {
+export function KontextSide({ area, areaName, project, need, onItem, onEingang, onMeeting, onDoc, moreOpen, eingangOpen, lean, fertig, onSession, menuOf, artifacts = true, sessions, onArtifact }: { /** A project's artifacts as a card (the coordinator's column shows them in a tab of its own). */ artifacts?: boolean; sessions?: Session[]; onArtifact?: (a: ProjectArtifact) => void; area: string; areaName: string; project?: string | null; need: Item[]; onItem: (it: Item) => void; onEingang: () => void; onMeeting?: (id: string) => void; onDoc?: (path: string) => void; moreOpen?: boolean; eingangOpen?: boolean; /** The Bereich page's column: only what belongs to the Bereich, empty cards left out. */ lean?: boolean; /** The Bereich's finished sessions, newest first ("Zuletzt fertig", lib/bereichModel.ts). */ fertig?: Session[]; onSession?: (id: string) => void; menuOf?: (s: Session) => CtxItem[] }) {
   const c = useAreaContext(area, project);
   const ml = useMeetings(area);
   const docs = useDocuments(area, project ?? null);
   const facts = useFacts(lean ? area : "");
   const page = useProjectPage(lean ? area : "", project ?? null);
+  const arts = useProjectArtifacts(lean && artifacts && project ? area : "", project ?? null, sessions ?? []);
   const pname = useProjects(lean && project ? area : "")?.projects.find((p) => p.id === project)?.name ?? project ?? "";
   const ctx = useContextMenu();
   const [allM, setAllM] = useState(false);
@@ -343,6 +345,7 @@ export function KontextSide({ area, areaName, project, need, onItem, onEingang, 
     return (
       <aside className="rd-side ctx lean" aria-label={`Kontext ${areaName}`}>
         {project && <ProjectContextCard name={pname} page={page} onOpen={setNote} />}
+        {project && artifacts && <ArtifactCard list={arts} onOpen={(a) => (onArtifact ? onArtifact(a) : window.open(a.url, "_blank", "noreferrer"))} />}
         {done.length > 0 && (
           <SideCard
             icon="check"

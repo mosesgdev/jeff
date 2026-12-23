@@ -68,15 +68,72 @@ test("Sessions: every session of the project in its group, the coordinator not, 
   await page.close();
 });
 
-test("up to 1100px the column is closed and opens as the sheet from the right, with its tabs", async () => {
-  const page = await open(1100, "v=koordinator");
-  assert.equal(await page.locator("aside.rd-side.coord").count(), 0);
+// Alex, 23 Dec: "Das ist nur ein Chat. Wo ist meine Sidebar mit Projektkontext, Artefakten und Sessions?!"
+const col = (page: Page) => page.locator(".rd-withside > aside.rd-side.coord");
+for (const [w, min, max] of [[955, 318, 322], [1100, 318, 322], [1440, 420, 440], [1910, 430, 440]] as const)
+  for (const off of [false, true])
+    test(`${w}px${off ? ", jeff.side.off=1" : ""}: the column stands beside the conversation, about ${max}px`, async () => {
+      const page = await open(w, "v=koordinator" + (off ? "&side=off" : ""));
+      assert.ok(await col(page).isVisible(), "visible beside it");
+      const box = (await col(page).boundingBox())!;
+      assert.ok(box.width >= min && box.width <= max, `width ${box.width}`);
+      const chat = (await page.locator(".rd-coord").boundingBox())!;
+      assert.ok(chat.x + chat.width <= box.x + 1, "beside, not over the conversation");
+      assert.ok(chat.width >= 480, `the conversation keeps room: ${chat.width}`);
+      assert.equal(await page.locator(".rd-side-sheet").count(), 0);
+      assert.equal(await page.getByRole("button", { name: "Sessions und Kontext" }).count(), 0, "no opener while it is open");
+      assert.equal(await page.getAttribute('button[aria-label="Seitenspalte"]', "aria-pressed"), "true");
+      await page.close();
+    });
+
+test("closed by its own choice: the head says „Sessions und Kontext“ and opens it again; the navbar switch too", async () => {
+  const page = await open(1440, "v=koordinator&coordoff=1");
+  assert.equal(await col(page).count(), 0);
+  const btn = page.getByRole("button", { name: "Sessions und Kontext" });
+  assert.ok(await btn.isVisible());
+  await btn.click();
+  await col(page).waitFor();
   await page.click('button[aria-label="Seitenspalte"]');
+  await page.waitForTimeout(100);
+  assert.equal(await col(page).count(), 0);
+  assert.ok(await btn.isVisible());
+  await page.close();
+});
+
+test("below 900px: closed, the head's button opens the sheet from the right with its tabs", async () => {
+  const page = await open(860, "v=koordinator");
+  assert.equal(await page.locator("aside.rd-side.coord").count(), 0);
+  await page.getByRole("button", { name: "Sessions und Kontext" }).click();
   await page.waitForSelector(".rd-side-sheet aside.rd-side.coord");
-  assert.equal(await page.locator(".rd-side-sheet [role=tab]").count(), 2);
+  assert.equal(await page.locator(".rd-side-sheet [role=tab]").count(), 3);
   await page.keyboard.press("Escape");
   await page.waitForTimeout(100);
   assert.equal(await page.locator(".rd-side-sheet").count(), 0);
+  await page.close();
+});
+
+test("Artefakte: a tab of its own, newest first with title and session, a click opens it", async () => {
+  const page = await open(1440, "v=koordinator");
+  const tab = page.getByRole("tab", { name: /^Artefakte/ });
+  assert.equal((await tab.textContent())?.trim(), "Artefakte · 3");
+  const tb = (await tab.boundingBox())!;
+  assert.ok(tb.y + tb.height < 900, "found without scrolling");
+  await tab.click();
+  const rows = page.locator("aside.rd-side.coord .rd-art-row");
+  assert.deepEqual(await rows.locator(".rd-cs-t").allTextContents(), ["Fehlerliste mit Prioritäten", "Ablauf: Erledigtes im Eingang", "Testplan Zitat-Popover"]);
+  assert.match((await rows.first().locator(".rd-cs-l").textContent()) ?? "", /Dokument · Koordinator Fehler/);
+  await rows.nth(1).click();
+  assert.deepEqual(await page.evaluate(() => (window as unknown as { opened: string[] }).opened), ["https://claude.ai/artifact/demo-flow-02"]);
+  await page.close();
+});
+
+test("a project without coordinator: Artefakte as a card under Projektkontext, in sight", async () => {
+  const page = await open(1440, "v=projekt");
+  const card = page.locator("aside.rd-side.ctx .rd-art-card");
+  await card.waitFor();
+  const b = (await card.boundingBox())!;
+  assert.ok(b.y < 900, "in sight without scrolling");
+  assert.equal(await card.locator(".rd-art-row").count(), 3);
   await page.close();
 });
 

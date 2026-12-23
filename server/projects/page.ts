@@ -41,10 +41,48 @@ export function parsePage(text: string): ProjectPage {
     } else other = [other, `${parts[i].trim()}\n${content}`.trim()].filter(Boolean).join("\n\n");
   }
   const filled = !!(out.goal || out.state || out.rules);
-  // A filled page without Ziel, Stand or Regeln: its beginning stands in. With any of them, only they count.
-  if (!filled && other) out.intro = other;
+  // A filled page without Ziel, Stand or Regeln: its beginning stands in, short and readable (shortIntro). With any of
+  // them, only they count.
+  if (!filled && other) out.intro = shortIntro(other) || null;
   out.empty = !filled && !out.intro;
   return out;
+}
+
+/** A page's beginning as it stands in for Ziel/Stand/Regeln (Alex, 23 Dec: the card showed raw Markdown with a
+ *  Mermaid diagram and contact details): plain text, at most `lines` lines and `max` characters. Code blocks (Mermaid
+ *  too), HTML, images, tables and rules go; links keep their words; headings and list items become plain lines; a
+ *  line with an e-mail address or a phone number goes. The same text goes into a session's start context (brief). */
+export function shortIntro(text: string, lines = 6, max = 480): string {
+  const out: string[] = [];
+  let fence: string | null = null;
+  for (const raw of text.replace(/<!--[\s\S]*?-->/g, "").split("\n")) {
+    const f = raw.match(/^\s*(`{3,}|~{3,})/);
+    if (f) {
+      if (!fence) fence = f[1][0];
+      else if (f[1][0] === fence) fence = null;
+      continue;
+    }
+    if (fence) continue;
+    let l = raw.trim();
+    if (!l || /^\|/.test(l) || /^([-*_]\s*){3,}$/.test(l) || /^<[^>]+>$/.test(l)) continue;
+    if (/[\w.+-]+@[\w-]+\.[\w.]+/.test(l) || /(\+|\b0)\d[\d \/()-]{6,}\d/.test(l) || /^(tel|telefon|mobil|e-?mail|fax)\b/i.test(l)) continue;
+    l = l
+      .replace(/!\[[^\]]*\]\([^)]*\)/g, "")
+      .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
+      .replace(/<[^>]+>/g, "")
+      .replace(/https?:\/\/\S+/g, "")
+      .replace(/^#{1,6}\s+/, "")
+      .replace(/^>\s?/, "")
+      .replace(/^(?:[-*+]|\d+[.)])\s+(\[[ xX]\]\s+)?/, "• ")
+      .replace(/(\*\*|__|`)/g, "")
+      .replace(/(^|\s)[*_]([^*_]+)[*_](?=\s|$|[.,;:!?])/g, "$1$2")
+      .replace(/\s{2,}/g, " ")
+      .trim();
+    if (!l || l === "•") continue;
+    out.push(l);
+    if (out.length >= lines) break;
+  }
+  return cut(out.join("\n"), max);
 }
 
 /** The first line of the goal, short, for a project's row ("Gemeldete Fehler beheben"). */

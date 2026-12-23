@@ -308,11 +308,18 @@ title row is the project's head ("← Bereich · Projekt ⋯ Koordinator an"), t
 Jeff". Before the first message: one calm line and one sentence above the composer, nothing else. A report from one of
 its sessions is one quiet line on the agent's side (`.rd-rep`: a turn-arrow, the session's name 12.5/500 `--ink2` as a
 link, what it did in `--ink3`; a failed queued start in `--st-err`), never the raw block. The right column is wider than
-the context column (`clamp(320px, 30vw, 440px)`, about 432px at 1440) with two tabs as soft pills, "Sessions" and
-"Kontext": Sessions lists Braucht dich · N, Läuft · N, Wartet · N (a clock, "Startet als Nächste …" / "Platz N in der
+the context column (`clamp(320px, 30vw, 440px)`, about 432px at 1440; 320px from 900 to 1100px) with three tabs as soft
+pills, "Sessions", "Artefakte · N" and "Kontext". It belongs to the view (Alex, 23 Dec: "Das ist nur ein Chat"): beside
+the conversation from 900px, on by default, its own remembered choice (`jeff.side.coord.off`; the other pages'
+`jeff.side.off` never hides it); closed, the head shows a small button "Sessions und Kontext" on the right that opens
+it; below 900px it is the sheet from the right. Artefakte: the Claude artifacts of every session of the project (the
+coordinator and its Unter-Sessions too), newest first, a row each (document icon, title, kind · session, time); a click
+opens it like a link. A project without coordinator shows them as a card "Artefakte" under Projektkontext (five, then
+"Alle N anzeigen"). Sessions lists Braucht dich · N, Läuft · N, Wartet · N (a clock, "Startet als Nächste …" / "Platz N in der
 Schlange", an × to remove, "Höchstens N gleichzeitig" under it), Fertig · N (six, then "Alle N anzeigen"); each row is
 mark, title (13.5/500), one line of its note or last words, time in mono. Kontext is the project's cards as in the plain
-column, without a second card around them. Up to 1100px the same sheet from the right. **Einstellungen**: the project's
+column, without a second card around them. A page without Ziel, Stand and Regeln shows its beginning as plain text, six
+lines at most (no code, no Mermaid, no contact lines). **Einstellungen**: the project's
 head with "Einstellungen", then rows of title (14/600) and one line of explanation (13.5 `--ink3`) with the control on
 the right (switch; "höchstens N ⌄" opening a menu 1–5; "höchstens 1.500 Tokens" as plain text, not a control; "Öffnen"),
 hairlines between rows, at most 800px wide. Switching off with tasks waiting opens a soft panel under the switch that

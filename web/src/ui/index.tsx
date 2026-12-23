@@ -43,7 +43,7 @@ import { bgSource, guardOf, loadLooks, lookOf, SOLID_VEIL, useLookState } from "
 import type { BuzzFocus, MailFocus, View, WaFocus } from "./nav.ts";
 import { Rail as RailView } from "./Rail.tsx";
 import { TopBar, type AreaSum } from "./TopBar.tsx";
-import { toggleNavMode, useNavMode, SIDE_MIN_WIDTH, sideShown } from "../lib/navMode.ts";
+import { toggleNavMode, useNavMode, SIDE_MIN_WIDTH, sideShown, COORD_SIDE_MIN_WIDTH, coordSideShown } from "../lib/navMode.ts";
 import { Dot, Icon, JeffAvatar, Kbd, Logo, QuoteLayer, Tooltips, useMedia, type JeffMode } from "./ui.tsx";
 import { Bereich as BereichView, StartComposer as StartComposerView, activeTip, sessionMenu } from "./views/Bereich.tsx";
 import { SessionTree } from "./views/SessionTree.tsx";
@@ -571,10 +571,31 @@ function Frame({ ws }: { ws: JeffConfig }) {
   // switch is on; narrower, closed until the switch opens it as a sheet from the right (not remembered; closed again
   // when the width or the page changes). The switch looks on exactly while the column is visible.
   const wide = useMedia(`(min-width: ${SIDE_MIN_WIDTH}px)`);
+  const mid = useMedia(`(min-width: ${COORD_SIDE_MIN_WIDTH}px)`);
   const [sheet, setSheet] = useState(false);
-  useEffect(() => setSheet(false), [wide, base]);
+  useEffect(() => setSheet(false), [wide, mid, base]);
   const ctxPage = !paneId && !meetingId && !docPath && (base === "jeff" || base.startsWith("bereich:"));
-  const ctxShow = ctxPage ? sideShown(wide ? SIDE_MIN_WIDTH : 0, topbar, sideOff, sheet) : null;
+  // A project with its coordinator on: its column belongs to the view (lib/navMode.ts coordSideShown), on by default,
+  // with its own remembered choice; an old "off" for the other pages does not hide it.
+  const coordPage = ctxPage && !!projectFilter && !!openProject?.coordinator && !openProject.closed && !projectSub;
+  const [coordOff, setCoordOffState] = useState(() => {
+    try {
+      return localStorage.getItem("jeff.side.coord.off") === "1";
+    } catch {
+      return false;
+    }
+  });
+  const setCoordOff = (n: boolean) => {
+    setCoordOffState(n);
+    try {
+      localStorage.setItem("jeff.side.coord.off", n ? "1" : "0");
+    } catch {
+      /* not remembered */
+    }
+  };
+  const ctxShow = coordPage ? coordSideShown(mid ? COORD_SIDE_MIN_WIDTH : 0, coordOff, sheet) : ctxPage ? sideShown(wide ? SIDE_MIN_WIDTH : 0, topbar, sideOff, sheet) : null;
+  /** Opens the coordinator's column (the head's "Sessions und Kontext"): beside it when there is room, else the sheet. */
+  const openCoordSide = () => (mid ? setCoordOff(false) : setSheet(true));
   const colShown = ctxShow === "column";
   const pane = docPath ? (
     <div className="rd-doc-pane">
@@ -618,8 +639,11 @@ function Frame({ ws }: { ws: JeffConfig }) {
     const coordOn = !!proj?.coordinator && !proj.closed;
     const toProj = (sub?: string) => projectFilter && setView(`${areaBase}/${encodeURIComponent(projectFilter)}${sub ? `/${sub}` : ""}` as View);
     const coordView = coordOn && !projectSub;
-    const ctxSide = () => (
+    const ctxSide = (artifacts = true) => (
         <KontextSide
+          artifacts={artifacts}
+          sessions={sessions}
+          onArtifact={(x) => jump({ to: "url", url: x.url, title: x.title })}
           key={"ctx-" + a.id}
           area={a.id}
           areaName={a.name}
@@ -637,7 +661,7 @@ function Frame({ ws }: { ws: JeffConfig }) {
     );
     const side = () =>
       coordView && proj ? (
-        <CoordSide key={"cs-" + proj.id} area={a.id} project={proj} sessions={sessions} kontext={ctxSide()} onSession={(id) => setView(`${base}|${id}` as View)} menuOf={(s) => sessionMenu(s, { areas: [jeffArea, ...areas], onOpen: () => setView(`${base}|${s.id}` as View) })} />
+        <CoordSide key={"cs-" + proj.id} area={a.id} project={proj} sessions={sessions} kontext={ctxSide(false)} onArtifact={(x) => jump({ to: "url", url: x.url, title: x.title })} onSession={(id) => setView(`${base}|${id}` as View)} menuOf={(s) => sessionMenu(s, { areas: [jeffArea, ...areas], onOpen: () => setView(`${base}|${s.id}` as View) })} />
       ) : (
         ctxSide()
       );
@@ -652,7 +676,7 @@ function Frame({ ws }: { ws: JeffConfig }) {
         pane ? tree(a) : projectSub === "einstellungen" && proj ? (
           <ProjectSettings key={"set-" + proj.id} area={a} project={proj} menu={[{ label: `Zurück zu ${proj.name}`, icon: "left", run: () => toProj() }]} onBack={back} onOpenPage={(path) => setView(`${base}|doc:${encodeURIComponent(path)}` as View)} />
         ) : coordView && proj ? (
-          <CoordinatorView key={"co-" + proj.id} area={a} areas={areas} project={proj} sessions={sessions} agent={ws.agent.name} onBack={back} onSettings={() => toProj("einstellungen")} onDirect={() => toProj("direkt")} onSession={(id) => setView(`${base}|${id}` as View)} onJump={jump} />
+          <CoordinatorView key={"co-" + proj.id} area={a} areas={areas} project={proj} sessions={sessions} agent={ws.agent.name} onBack={back} onSettings={() => toProj("einstellungen")} onDirect={() => toProj("direkt")} onSession={(id) => setView(`${base}|${id}` as View)} onJump={jump} onOpenSide={ctxShow ? undefined : openCoordSide} />
         ) : <Bereich
           key={a.id}
           area={a}
@@ -806,7 +830,7 @@ function Frame({ ws }: { ws: JeffConfig }) {
         <QuoteLayer />
         {zen && <div className="rd-focus-edge" aria-hidden />}
         {zen && <div className="rd-focus-drag" aria-hidden />}
-        {topbar && <TopBar view={base} go={setView} areas={areas} curArea={curArea} sums={sums} need={need} jeffMode={jeffMode} user={ws.user.name} agent={ws.agent.name} side={ctxPage ? !!ctxShow : !sideOff && (colShown || !!pane)} onSide={() => (ctxPage && !wide ? setSheet((x) => !x) : setSideOff((x) => !x))} focus={zen} onFocus={() => toggleFocusMode()} />}
+        {topbar && <TopBar view={base} go={setView} areas={areas} curArea={curArea} sums={sums} need={need} jeffMode={jeffMode} user={ws.user.name} agent={ws.agent.name} side={ctxPage ? !!ctxShow : !sideOff && (colShown || !!pane)} onSide={() => (coordPage ? (mid ? setCoordOff(!coordOff) : setSheet((x) => !x)) : ctxPage && !wide ? setSheet((x) => !x) : setSideOff((x) => !x))} focus={zen} onFocus={() => toggleFocusMode()} />}
         {!topbar && <Rail
           ws={ws}
           view={base}

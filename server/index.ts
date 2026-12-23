@@ -37,6 +37,7 @@ import { areaRoutes, areasForApp } from "./areas/index.ts";
 import { opsRoutes } from "./ops/index.ts";
 import { projectRoutes } from "./projects/index.ts";
 import { coordinatorRoutes, startCoordinators } from "./projects/coordinator.ts";
+import { artifactRoutes } from "./projects/artifacts.ts";
 import { meetingRoutes } from "./meetings/index.ts";
 import { activityRoutes } from "./activity/index.ts";
 import { attachTerminal, termRoutes } from "./term/index.ts";
@@ -54,6 +55,7 @@ route("GET", "/api/config", () => ({ user: c.user, agent: c.agent, areas: areasF
 areaRoutes();
 projectRoutes();
 coordinatorRoutes();
+artifactRoutes();
 meetingRoutes();
 route("GET", "/api/health", async () => ({ hermes: await hermesHealth(), buzz: buzzStatus(), mail: mailStatus(), whatsapp: whatsappStatus() }));
 buzzRoutes();

@@ -46,3 +46,10 @@ export const SIDE_MIN_WIDTH = 1101;
 export type SideShow = "column" | "sheet" | null;
 export const sideShown = (width: number, top: boolean, off: boolean, sheet: boolean): SideShow =>
   width >= SIDE_MIN_WIDTH ? (top && off ? null : "column") : sheet ? "sheet" : null;
+
+/** A project with its coordinator on (Alex, 23 Dec: "Das ist nur ein Chat. Wo ist meine Sidebar?"): its column
+ *  (Sessions, Artefakte, Kontext) belongs to the view. It stands beside the conversation from 900px (320px wide up
+ *  to 1100), on by default; its own choice (`jeff.side.coord.off`), so an old jeff.side.off never hides it here.
+ *  Narrower it is the sheet from the right, as elsewhere. */
+export const COORD_SIDE_MIN_WIDTH = 900;
+export const coordSideShown = (width: number, off: boolean, sheet: boolean): SideShow => (width >= COORD_SIDE_MIN_WIDTH ? (off ? null : "column") : sheet ? "sheet" : null);

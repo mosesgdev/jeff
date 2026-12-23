@@ -29,3 +29,13 @@ test("without storage (it throws) the default is still top", () => {
     (globalThis as any).localStorage = ls;
   }
 });
+
+test("a coordinated project's column: beside from 900px whatever jeff.side.off says, its own off, a sheet below", async () => {
+  const { coordSideShown, COORD_SIDE_MIN_WIDTH } = await import("./navMode.ts");
+  assert.equal(COORD_SIDE_MIN_WIDTH, 900);
+  assert.equal(coordSideShown(955, false, false), "column");
+  assert.equal(coordSideShown(1910, false, false), "column");
+  assert.equal(coordSideShown(1440, true, false), null);
+  assert.equal(coordSideShown(899, false, false), null);
+  assert.equal(coordSideShown(899, false, true), "sheet");
+});

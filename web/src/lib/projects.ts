@@ -11,8 +11,30 @@ export type Doc = { path: string; name: string; updated: number; size: number; p
 
 type List = { projects: Project[]; vault: string | null; vaultWant: string };
 const lists = new Map<string, List>();
-// The last list per Bereich, shown while a changed one loads again (so nothing built on it blinks away).
+// The last list per Bereich, shown while a changed one loads again (so nothing built on it blinks away). Kept on the
+// device too: a page loaded fresh knows at once which project has its coordinator on and shows its view and column
+// straight away, not first the plain project (Alex, 23 Dec).
 const last = new Map<string, List>();
+const KEEP = "jeff.projects.";
+function remembered(area: string): List | undefined {
+  if (last.has(area)) return last.get(area);
+  try {
+    const raw = typeof localStorage === "undefined" ? null : localStorage.getItem(KEEP + area);
+    const l = raw ? (JSON.parse(raw) as List) : undefined;
+    if (l && Array.isArray(l.projects)) return last.set(area, l), l;
+  } catch {
+    /* nothing kept */
+  }
+  return undefined;
+}
+function keep(area: string, l: List) {
+  last.set(area, l);
+  try {
+    if (typeof localStorage !== "undefined") localStorage.setItem(KEEP + area, JSON.stringify(l));
+  } catch {
+    /* not kept */
+  }
+}
 const fns = new Set<() => void>();
 const bump = () => fns.forEach((f) => f());
 let wired = false;
@@ -31,7 +53,7 @@ function load(area: string) {
   const p: Promise<List> = get<List>(`/api/projects?area=${encodeURIComponent(area)}`)
     .catch(() => ({ projects: [] as Project[], vault: null, vaultWant: "" }))
     .then((d) => {
-      if (loading.get(area) === p) loading.delete(area), lists.set(area, d), last.set(area, d), bump();
+      if (loading.get(area) === p) loading.delete(area), lists.set(area, d), keep(area, d), bump();
       return d;
     });
   loading.set(area, p);
@@ -48,7 +70,7 @@ export function useProjects(area: string) {
   useEffect(() => {
     if (area && !lists.has(area)) void load(area);
   }, [area, hit]);
-  return area ? (hit ?? last.get(area) ?? null) : NONE;
+  return area ? (hit ?? remembered(area) ?? null) : NONE;
 }
 
 /** The same outside React (a session's menu, built on a click): what is known now (null while loading), and it
@@ -57,7 +79,7 @@ export function projectsNow(area: string): List | null {
   if (!area) return NONE;
   wire();
   if (!lists.has(area)) void load(area);
-  return lists.get(area) ?? last.get(area) ?? null;
+  return lists.get(area) ?? remembered(area) ?? null;
 }
 /** Calls `fn` whenever a Bereich's project list changed or arrived; gives the unsubscribe. */
 export function onProjects(fn: () => void) {
@@ -144,10 +166,10 @@ export const saveProjectSettings = (area: string, id: string, o: { coordinator?:
 /** Puts a project as the server just answered it into what is shown, so nothing falls back to the old value while
  *  the list loads again (a load already under way was started before the change and is dropped by forget). */
 function put(p: Project) {
-  for (const m of [lists, last]) {
-    const l = m.get(p.area);
-    if (l) m.set(p.area, { ...l, projects: l.projects.map((x) => (x.id === p.id ? p : x)) });
-  }
+  const l = lists.get(p.area);
+  if (l) lists.set(p.area, { ...l, projects: l.projects.map((x) => (x.id === p.id ? p : x)) });
+  const k = remembered(p.area);
+  if (k) keep(p.area, { ...k, projects: k.projects.map((x) => (x.id === p.id ? p : x)) });
 }
 
 /** A task the coordinator handed out that waits for room (its limit). */
@@ -176,3 +198,23 @@ export const askCoordinator = (area: string, project: string, text: string, file
 export const removeWaiting = (id: string) => post<{ ok: boolean }>("/api/projects/coordinator/remove", { id });
 
 export { isActiveCoordinator } from "./coordinator.ts";
+
+/** A Claude artifact found in the answers of a project's sessions (server/projects/artifacts.ts): each once, with
+ *  the session it came from; `at` its time (ms). */
+export type ProjectArtifact = { id: string; url: string; title: string; kind: string; updated: string; session: string; sessionTitle: string; at: number };
+
+/** The project's artifacts, newest first (null while loading). `stamp`: when something in the project last changed
+ *  (its sessions' newest activity); a change asks again (the server reads only the sessions that changed). */
+export function useArtifacts(area: string, project: string | null, stamp = 0) {
+  const [list, setList] = useState<ProjectArtifact[] | null>(null);
+  useEffect(() => setList(null), [area, project]);
+  useEffect(() => {
+    if (!area || !project) return;
+    let live = true;
+    get<{ artifacts: ProjectArtifact[] }>(`/api/projects/artifacts?area=${encodeURIComponent(area)}&project=${encodeURIComponent(project)}`)
+      .then((d) => live && setList(d.artifacts))
+      .catch(() => live && setList((x) => x ?? []));
+    return () => void (live = false);
+  }, [area, project, stamp]);
+  return list;
+}

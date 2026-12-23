@@ -2,7 +2,8 @@
 // the real Bereich, KontextSide and TopBar on the real stylesheets, assembled as index.tsx does, with made-up data
 // only (the repo is public: no real names, titles or ids). The variant comes from the URL:
 //   ?v=bereich | bereich0 | projekt | projekt-leer | lang | auto | einstellungen | koordinator | koordinator-leer   &dark=1
-//   &save=slow | fail (how saving the settings goes)
+//   &save=slow | fail (how saving the settings goes)   &side=off (the other pages' switch off, jeff.side.off=1)
+//   &coordoff=1 (the coordinator's column closed by its own choice)
 // ("einstellungen": the project's settings; "koordinator": its coordinator's conversation with running and waiting
 // sessions beside it; "koordinator-leer": switched on, before the first message)
 // ("auto": a session Jeff filed by itself, "Automatisch", open beside the Bereich with its hint in the head)
@@ -18,7 +19,7 @@ import { TopBar } from "../../src/ui/TopBar.tsx";
 import { SessionView } from "../../src/ui/views/Session.tsx";
 import { CoordSide, CoordinatorView, ProjectSettings } from "../../src/ui/views/Coordinator.tsx";
 import { Tooltips, useMedia } from "../../src/ui/ui.tsx";
-import { SIDE_MIN_WIDTH, sideShown } from "../../src/lib/navMode.ts";
+import { SIDE_MIN_WIDTH, sideShown, COORD_SIDE_MIN_WIDTH, coordSideShown } from "../../src/lib/navMode.ts";
 import { useEffect, useState } from "react";
 import { areaLooks, DARK_GROUND, GLOBAL_GROUND } from "../../src/ui/areas.ts";
 import { bereichModel } from "../../src/lib/bereichModel.ts";
@@ -133,6 +134,13 @@ const meetings =
       ]
     : [];
 
+// Made-up artifacts of the project's sessions (links to claude.ai/artifact/… that lead nowhere real).
+const ARTS = [
+  { id: "demo-plan-01", url: "https://claude.ai/artifact/demo-plan-01", title: "Fehlerliste mit Prioritäten", kind: "document", updated: "", session: "hermes~koordinator", sessionTitle: "Koordinator Fehler", at: NOW - 20 * MIN },
+  { id: "demo-flow-02", url: "https://claude.ai/artifact/demo-flow-02", title: "Ablauf: Erledigtes im Eingang", kind: "diagram", updated: "", session: "hermes~demo-1", sessionTitle: "Eingang: Erledigtes kommt zurück", at: NOW - 3 * 3600_000 },
+  { id: "demo-test-03", url: "https://claude.ai/artifact/demo-test-03", title: "Testplan Zitat-Popover", kind: "", updated: "", session: "hermes~demo-2", sessionTitle: "Zitat-Popover schließt beim Tippen", at: NOW - 2 * DAY },
+];
+
 const api = (path: string): unknown => {
   const u = new URL(path, "http://x");
   switch (u.pathname) {
@@ -152,6 +160,8 @@ const api = (path: string): unknown => {
       return { vault: "muster", vaultWant: "", offen: null, notes: AREA === "app" ? [{ path: "muster/projekte/app/ideen.md", title: "ideen", updated: NOW - DAY }] : [], memory: [], crons: null, skills: null, meetings: [], meetingsError: null };
     case "/api/documents":
       return { documents: [] };
+    case "/api/projects/artifacts":
+      return { artifacts: PROJECT === "fehler" ? ARTS : [] };
     case "/api/projects/coordinator":
       return {
         session: V === "koordinator" ? "hermes~koordinator" : null,
@@ -210,30 +220,36 @@ g.EventSource = class {
 };
 
 const nop = () => {};
+// What an artifact's click opened (the tests read it).
+const opened = (x: { url: string }) => void ((window as unknown as { opened: string[] }).opened ??= []).push(x.url);
 const PANE = V === "auto" ? "hermes~auto" : null;
 const a = areas.find((x) => x.id === AREA)!;
 const ground = dark ? a.groundDark : a.ground;
 function Page() {
   // As index.tsx: from 1101px the column while switched on; narrower a sheet from the right that the switch opens.
   const wide = useMedia(`(min-width: ${SIDE_MIN_WIDTH}px)`);
+  const mid = useMedia(`(min-width: ${COORD_SIDE_MIN_WIDTH}px)`);
   const [off, setOff] = useState(q.get("side") === "off");
+  const [coordOff, setCoordOff] = useState(q.get("coordoff") === "1");
   const [sheet, setSheet] = useState(false);
-  useEffect(() => setSheet(false), [wide]);
-  const show = PANE ? null : sideShown(wide ? SIDE_MIN_WIDTH : 0, true, off, sheet);
-  const ctxSide = () => <KontextSide area={AREA} areaName={a.name} project={PROJECT} need={[]} onItem={nop} onEingang={nop} onMeeting={nop} onDoc={nop} lean fertig={PROJECT ? undefined : bereichModel(sessions, AREA, null, NOW).fertig} onSession={nop} />;
+  useEffect(() => setSheet(false), [wide, mid]);
+  const coordPage = V.startsWith("koordinator");
+  const show = PANE ? null : coordPage ? coordSideShown(mid ? COORD_SIDE_MIN_WIDTH : 0, coordOff, sheet) : sideShown(wide ? SIDE_MIN_WIDTH : 0, true, off, sheet);
+  const onSide = () => (coordPage ? (mid ? setCoordOff((x) => !x) : setSheet((x) => !x)) : wide ? setOff((x) => !x) : setSheet((x) => !x));
+  const ctxSide = () => <KontextSide area={AREA} areaName={a.name} project={PROJECT} artifacts={!V.startsWith("koordinator")} sessions={sessions} onArtifact={opened} need={[]} onItem={nop} onEingang={nop} onMeeting={nop} onDoc={nop} lean fertig={PROJECT ? undefined : bereichModel(sessions, AREA, null, NOW).fertig} onSession={nop} />;
   const fp = projects.find((x) => x.id === PROJECT);
-  const side = () => (V.startsWith("koordinator") && fp ? <CoordSide area={AREA} project={fp} sessions={sessions} kontext={ctxSide()} onSession={nop} /> : ctxSide());
+  const side = () => (V.startsWith("koordinator") && fp ? <CoordSide area={AREA} project={fp} sessions={sessions} kontext={ctxSide()} onSession={nop} onArtifact={opened} /> : ctxSide());
   const list =
     V === "einstellungen" && fp ? (
       <ProjectSettings area={a} project={fp} menu={[]} onBack={nop} onOpenPage={nop} />
     ) : V.startsWith("koordinator") && fp ? (
-      <CoordinatorView area={a} areas={areas} project={fp} sessions={sessions} agent="Jeff" onBack={nop} onSettings={nop} onDirect={nop} onSession={nop} />
+      <CoordinatorView area={a} areas={areas} project={fp} sessions={sessions} agent="Jeff" onBack={nop} onSettings={nop} onDirect={nop} onSession={nop} onOpenSide={show ? undefined : () => (mid ? setCoordOff(false) : setSheet(true))} />
     ) : (
       <Bereich area={a} areas={[jeffArea, ...areas]} sessions={sessions} agent="Jeff" fromEingang={new Set()} onSession={nop} open={null} openMeeting={null} project={PROJECT} onProject={nop} onMeeting={nop} onSettings={nop} />
     );
   return (
       <div className={"rd rd-root with-tb" + (off ? " no-side" : "") + (dark ? " dark" : "")} style={{ "--ground": ground, height: "100vh", boxSizing: "border-box" } as CSSProperties}>
-        <TopBar view={`bereich:${AREA}`} go={nop} areas={areas} curArea={AREA} sums={{}} need={1} jeffMode="idle" user="Alex" agent="Jeff" side={!!show} onSide={() => (wide ? setOff((x) => !x) : setSheet((x) => !x))} />
+        <TopBar view={`bereich:${AREA}`} go={nop} areas={areas} curArea={AREA} sums={{}} need={1} jeffMode="idle" user="Alex" agent="Jeff" side={!!show} onSide={onSide} />
         <main className="rd-stage">
           <div className={"rd-withside" + (PANE ? "" : " side")}>
             <ThreadSplit pane={PANE ? <SessionView id={PANE} known={sessions.find((x) => x.id === PANE)} all={sessions} areas={areas} menuAreas={[jeffArea, ...areas]} agent="Jeff" onArea={nop} onOrigin={nop} onClose={nop} backTo={a} /> : null} onClose={nop} list={list} />

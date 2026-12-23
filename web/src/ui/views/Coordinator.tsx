@@ -2,7 +2,8 @@
  *  on the right "Sessions" (every session of the project) and "Kontext" (the project's cards). And the project's
  *  settings ("Einstellungen"), its own view under `bereich:<area>/<project>/einstellungen`. */
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { askCoordinator, removeWaiting, saveProjectSettings, useCoordinator, useProjectPage, type Project, type Waiting } from "../../lib/projects.ts";
+import { askCoordinator, removeWaiting, saveProjectSettings, useCoordinator, useProjectPage, type Project, type ProjectArtifact, type Waiting } from "../../lib/projects.ts";
+import { ArtifactList, useProjectArtifacts } from "./Artifacts.tsx";
 import { kindOf, type HomeKind } from "../../lib/homeStatus.ts";
 import { cleanPreview } from "../../lib/preview.ts";
 import type { Session } from "../../lib/sessions.ts";
@@ -18,7 +19,7 @@ import type { Jump } from "./chat/Rich.tsx";
 const fail = (e: unknown) => info(`Hat nicht geklappt: ${e instanceof Error ? e.message : String(e)}`);
 
 /** The project's head line, as on its own view (Bereich.tsx): back to the Bereich, the name, "…", a quiet word. */
-export function ProjectHead({ area, project, sub, menu, onBack }: { area: AreaLook; project: Project; sub: string; menu: CtxItem[]; onBack: () => void }) {
+export function ProjectHead({ area, project, sub, menu, onBack, onOpenSide }: { area: AreaLook; project: Project; sub: string; menu: CtxItem[]; onBack: () => void; /** the column is closed: a button with text opens it */ onOpenSide?: () => void }) {
   const ctx = useContextMenu();
   return (
     <header className="rd-phead rd-coord-h">
@@ -31,6 +32,12 @@ export function ProjectHead({ area, project, sub, menu, onBack }: { area: AreaLo
       <h1 className="rd-h1 rd-tr">{project.name}</h1>
       <IconButton icon="dots" size={14} label={`Mehr zu ${project.name}`} aria-haspopup="menu" aria-expanded={ctx.isOpen} onClick={(e) => ctx.showAt(e.currentTarget, menu)} />
       <span className="rd-phead-sub rd-tr">{sub}</span>
+      {onOpenSide && (
+        <Button size="sm" className="rd-coord-open" onClick={onOpenSide}>
+          <Icon name="side" size={14} />
+          Sessions und Kontext
+        </Button>
+      )}
       {ctx.node}
     </header>
   );
@@ -44,13 +51,13 @@ export const coordMenu = (o: { onSettings: () => void; onDirect: () => void }): 
 
 /** The middle of a coordinated project: its conversation in the session's chat view, or, before Alex's first
  *  message, an empty page with the composer (the conversation is made by that first message, not by switching on). */
-export function CoordinatorView({ area, areas, project, sessions, agent, onBack, onSettings, onDirect, onSession, onJump }: { area: AreaLook; areas: AreaLook[]; project: Project; sessions: Session[]; agent: string; onBack: () => void; onSettings: () => void; onDirect: () => void; onSession: (id: string) => void; onJump?: (j: Jump) => void }) {
+export function CoordinatorView({ area, areas, project, sessions, agent, onBack, onSettings, onDirect, onSession, onJump, onOpenSide }: { area: AreaLook; areas: AreaLook[]; project: Project; sessions: Session[]; agent: string; onBack: () => void; onSettings: () => void; onDirect: () => void; onSession: (id: string) => void; onJump?: (j: Jump) => void; /** its column is closed (Alex, 23 Dec): "Sessions und Kontext" in the head opens it */ onOpenSide?: () => void }) {
   const st = useCoordinator(area.id, project.id);
   const known = sessions.find((s) => s.id === st?.session) ?? sessions.find((s) => s.coordinator === project.id && (s.area ?? "") === area.id && !s.archived);
   const [sent, setSent] = useState<string | null>(null);
   const [text, setText] = useState("");
   useEffect(() => void (known && setSent(null)), [known]);
-  const head = <ProjectHead area={area} project={project} sub="Koordinator an" menu={coordMenu({ onSettings, onDirect })} onBack={onBack} />;
+  const head = <ProjectHead area={area} project={project} sub="Koordinator an" menu={coordMenu({ onSettings, onDirect })} onBack={onBack} onOpenSide={onOpenSide} />;
   const placeholder = `Aufgabe oder Frage an ${agent}`;
   if (known)
     return (
@@ -89,13 +96,14 @@ export function CoordinatorView({ area, areas, project, sessions, agent, onBack,
   );
 }
 
-type Tab = "sessions" | "kontext";
+type Tab = "sessions" | "artefakte" | "kontext";
 const FERTIG = 6;
 
 /** The column beside the coordinator: "Sessions" (Braucht dich, Läuft, Wartet, Fertig: every session of the project,
  *  the coordinator itself not) and "Kontext" (the project's cards, Projektkontext first). */
-export function CoordSide({ area, project, sessions, kontext, onSession, menuOf }: { area: string; project: Project; sessions: Session[]; kontext: ReactNode; onSession: (id: string) => void; menuOf?: (s: Session) => CtxItem[] }) {
+export function CoordSide({ area, project, sessions, kontext, onSession, menuOf, onArtifact }: { area: string; project: Project; sessions: Session[]; kontext: ReactNode; onSession: (id: string) => void; menuOf?: (s: Session) => CtxItem[]; onArtifact?: (a: ProjectArtifact) => void }) {
   const [tab, setTab] = useState<Tab>("sessions");
+  const arts = useProjectArtifacts(area, project.id, sessions);
   const st = useCoordinator(area, project.id);
   const ctx = useContextMenu();
   const [allDone, setAllDone] = useState(false);
@@ -155,6 +163,7 @@ export function CoordSide({ area, project, sessions, kontext, onSession, menuOf 
         {(
           [
             ["sessions", "Sessions"],
+            ["artefakte", arts?.length ? `Artefakte · ${arts.length}` : "Artefakte"],
             ["kontext", "Kontext"],
           ] as [Tab, string][]
         ).map(([v, l]) => (
@@ -165,6 +174,10 @@ export function CoordSide({ area, project, sessions, kontext, onSession, menuOf 
       </div>
       {tab === "kontext" ? (
         <div className="rd-cs-ctx">{kontext}</div>
+      ) : tab === "artefakte" ? (
+        <div className="rd-cs-list" role="tabpanel">
+          <ArtifactList list={arts} onOpen={(a) => (onArtifact ? onArtifact(a) : window.open(a.url, "_blank", "noreferrer"))} />
+        </div>
       ) : (
         <div className="rd-cs-list" role="tabpanel">
           {empty && <p className="rd-cs-empty">Noch keine Sessions. Was du dem Koordinator aufträgst, erscheint hier.</p>}

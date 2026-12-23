@@ -5090,6 +5090,23 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
   gap: 0;
   padding: 16px 8px 8px;
 }
+/* It belongs to the view (Alex, 23 Dec): from 900px beside the conversation whatever the other pages' switch says
+   (jeff.side.off) and below the 1101px of the other columns; up to 1100px 320px wide, the conversation gets narrower.
+   Its own choice is index.tsx `coordOff`; closed, the head's "Sessions und Kontext" opens it. */
+.rd.rd-root .rd-withside > .rd-side.coord {
+  display: flex;
+}
+@media (max-width: 1100px) {
+  .rd .rd-side.coord {
+    flex-basis: 320px;
+    width: 320px;
+  }
+}
+.rd .rd-coord-open {
+  flex: none;
+  margin-left: auto;
+  gap: 6px;
+}
 .rd .rd-cs-tabs {
   display: flex;
   gap: 4px;

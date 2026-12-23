@@ -655,6 +655,16 @@ onContextDue((native, text) => takeContext(file.value.sessions[sessionKey("herme
 export const _testFlush = () => file.flush();
 
 /** Tests only: put a session and its harness in place without starting anything. */
+/** What a session's agent answered, oldest first, from its harness (Hermes: the stored turns; T3: the last turns the
+ *  agent hands out). [] when the harness cannot tell. For the project's artifacts (server/projects/artifacts.ts). */
+export async function answersOf(id: string): Promise<string[]> {
+  const s = file.value.sessions[id];
+  if (!s) return [];
+  const h = harnesses.get(s.harness) as (Harness & { messages?: (n: string, profile?: string) => Promise<{ role: string; text: string }[]>; turns?: (n: string) => Promise<{ role: string; text: string }[]> }) | undefined;
+  const msgs = h?.messages ? await h.messages(s.native, s.profile) : h?.turns ? await h.turns(s.native) : [];
+  return msgs.filter((m) => m.role === "assistant" && m.text).map((m) => m.text);
+}
+
 export function _testSeed(h: Harness, s: SessionRecord) {
   register(h);
   file.update((v) => (v.sessions[s.id] = s));
