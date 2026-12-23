@@ -52,7 +52,7 @@ function Approval({ q, go, busy, agent }: { q: Question; go: (v: string) => void
         </>
       )}
       {info.reasons.length > 0 && <p className="rd-dec-r">Markiert wegen: {info.reasons.join(" · ")}</p>}
-      <div className="rd-row" style={{ gap: 8, marginTop: 14, flexWrap: "wrap" }}>
+      <div className="rd-row" style={{ gap: "var(--gap)", paddingTop: "var(--s1)", flexWrap: "wrap" }}>
         <Button variant="primary" disabled={busy} onClick={() => go("once")}>
           Ja, ausführen
         </Button>

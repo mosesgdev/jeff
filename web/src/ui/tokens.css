@@ -121,6 +121,7 @@ body.rd-on,
   /* heights: one per bar */
   --h-chip: 24px;
   --h-sm: 28px;
+  --h-stop: 22px; /* a stop inside a 28px pill: 3px in, radius 8 - 3 = 5 */
   --h: 30px;
   --h-bar: 36px; /* navbar buttons, page head, search field */
   --h-comp: 40px;

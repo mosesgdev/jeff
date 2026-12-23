@@ -22,11 +22,11 @@
 .rd .rd-tr8-h {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--gap);
   min-width: 0;
   width: 100%;
   min-height: var(--h);
-  padding: 4px 0;
+  padding: var(--s1) 0;
   border-radius: var(--r-ctl);
   text-align: left;
   color: var(--ink2);
@@ -120,21 +120,32 @@
 }
 /* the open part: indented under the name, quiet, JSON as it is (indented by two), scrolling inside itself */
 .rd .rd-tr8-b {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  margin: 0 0 0 30px;
+  display: grid;
+  gap: var(--s2);
   min-width: 0;
+  grid-template-columns: 22px minmax(0, 1fr);
+}
+/* the tile's column stays empty, so the open part starts where the names start; steps inside it hang on a line
+   under the tile's middle */
+.rd :is(.rd-tr8-b, .rd-tr8-say) > * {
+  grid-column: 2;
 }
 .rd .rd-tr8-b > .rd-trace {
-  border-left: 1px solid var(--hair);
-  margin-left: -19px;
-  padding-left: 19px;
+  position: relative;
+}
+.rd .rd-tr8-b > .rd-trace::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: calc(-1 * var(--gap) - 11px);
+  width: 1px;
+  background: var(--hair);
 }
 .rd .rd-tr8-dt {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: var(--s1);
   min-width: 0;
 }
 .rd .rd-tr8-dl {
@@ -143,7 +154,7 @@
 }
 .rd .rd-tr8-pre {
   margin: 0;
-  padding: 8px 10px;
+  padding: var(--pad-row-y) var(--pad-row-x);
   max-height: 280px;
   overflow: auto;
   border-radius: var(--r-ctl);
@@ -166,13 +177,15 @@
 }
 /* A remark between steps: text, not a step, so no tile; it starts where the names start. */
 .rd .rd-tr8-say {
-  display: block;
+  display: grid;
   width: 100%;
   min-width: 0;
-  padding: 3px 0 3px 30px;
+  padding: var(--s1) 0;
   border-radius: var(--r-ctl);
   text-align: left;
   color: var(--ink3);
+  grid-template-columns: 22px minmax(0, 1fr);
+  gap: var(--gap);
 }
 .rd .rd-tr8-say .rd-tr8-c {
   display: block;
@@ -200,7 +213,10 @@
   color: var(--ink2);
 }
 .rd .rd-tr8.sum > .rd-tr8-b {
-  margin-left: 0;
+  grid-template-columns: minmax(0, 1fr);
+}
+.rd .rd-tr8.sum > .rd-tr8-b > * {
+  grid-column: 1;
 }
 
 /* Code in answers: Shiki's tokens carry the light colour inline and the dark one as --shiki-dark. */
@@ -213,7 +229,7 @@ body.rd-on.rd-dark .rd-code-hl span[style] {
 .rd .rd-working {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--gap);
   min-width: 0;
   min-height: var(--h);
   font-size: var(--t-body);
@@ -279,15 +295,15 @@ body.rd-on.rd-dark .rd-code-hl span[style] {
   font-family: var(--f-head);
   font-size: 16px;
   font-weight: 600;
-  margin: 14px 0 6px;
+  margin: var(--s4) 0 var(--s15);
   color: var(--ink);
 }
 .rd .rd-jt :is(ul, ol) {
-  margin: 0 0 8px;
-  padding-left: 20px;
+  margin: 0 0 var(--s2);
+  padding-left: var(--s6);
 }
 .rd .rd-jt li {
-  margin: 2px 0;
+  margin: var(--s05) 0;
 }
 .rd .rd-jt a {
   color: var(--ink);
@@ -297,19 +313,19 @@ body.rd-on.rd-dark .rd-code-hl span[style] {
 }
 .rd .rd-jt :not(pre) > code {
   background: var(--soft);
-  padding: 1px 5px;
+  padding: 0 var(--s1);
   border-radius: 5px;
 }
 .rd .rd-jt table {
   border-collapse: collapse;
   font-size: var(--t-body);
-  margin: 4px 0 10px;
+  margin: var(--s1) 0 var(--s3);
   display: block;
   overflow-x: auto;
 }
 .rd .rd-jt :is(th, td) {
   text-align: left;
-  padding: 6px 10px;
+  padding: var(--s15) var(--s3);
   border-bottom: 1px solid var(--hair);
 }
 .rd .rd-jt th {
@@ -318,13 +334,12 @@ body.rd-on.rd-dark .rd-code-hl span[style] {
   font-size: var(--t-meta);
 }
 .rd .rd-jt blockquote {
-  margin: 0 0 8px;
-  padding-left: 12px;
+  margin: 0 0 var(--s2);
+  padding-left: var(--s3);
   border-left: 2px solid var(--hair);
   color: var(--ink2);
 }
 .rd .rd-code {
-  margin: 4px 0 10px;
   border-radius: 10px;
   background: var(--inset);
   overflow: hidden;
@@ -333,18 +348,18 @@ body.rd-on.rd-dark .rd-code-hl span[style] {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 4px 6px 4px 12px;
+  padding: var(--s1) var(--s15) var(--s1) var(--s3);
   font: var(--t-micro) var(--f-mono);
   color: var(--ink3);
   border-bottom: 1px solid var(--hair);
 }
 .rd .rd-code-acts {
   display: flex;
-  gap: 2px;
+  gap: var(--s05);
 }
 .rd .rd-code pre {
   margin: 0;
-  padding: 10px 12px;
+  padding: var(--pad-card-c);
   overflow-x: auto;
   font: 12px/1.55 var(--f-mono);
   color: var(--ink90);
@@ -352,9 +367,9 @@ body.rd-on.rd-dark .rd-code-hl span[style] {
 .rd .rd-cpy {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: var(--gap-icon);
   height: var(--h-chip);
-  padding: 0 8px;
+  padding: 0 var(--s2);
   border-radius: var(--r-ctl);
   font-size: var(--t-micro);
   color: var(--ink3);
@@ -368,11 +383,11 @@ body.rd-on.rd-dark .rd-code-hl span[style] {
   color: var(--green);
 }
 /* Copy under an answer shows on hover only, so it takes no room of its own: it hangs into the gap to the next
-   message (-22px), which then starts 28px under the answer's last line instead of 50px (the bar's 24px plus the gaps). */
+   message (-24px, the chat's gap and the bar's own height), which then starts 28px under the answer's last line. */
 .rd .rd-cpybar {
   display: flex;
-  gap: 2px;
-  margin: -4px 0 -22px -8px;
+  gap: var(--s05);
+  margin: calc(-1 * var(--s1)) 0 calc(-1 * var(--gap-sec)) calc(-1 * var(--s2));
   opacity: 0;
   transition: opacity var(--d1);
 }
@@ -381,20 +396,33 @@ body.rd-on.rd-dark .rd-code-hl span[style] {
   opacity: 1;
 }
 .rd .rd-rows {
-  gap: 8px;
-  margin-top: 6px;
+  gap: var(--gap);
 }
 .rd .rd-rows .rd-rc,
 .rd .rd-jt a.rd-rc {
   text-decoration: none;
   color: inherit;
-  margin-bottom: 6px;
+}
+/* What stands between an answer's paragraphs keeps the paragraphs' rhythm; in a group of rows the group's gap does it. */
+.rd .rd-jt :is(.rd-code, .rd-draftc, .rd-mimg, .rd-wdg) {
+  margin: var(--s1) 0 var(--s3);
+}
+.rd .rd-jt :is(.rd-mfile, a.rd-rc) {
+  margin-bottom: var(--s2);
+}
+.rd .rd-jt :is(.rd-dnote, .rd-wdg-bad) {
+  margin: var(--s05) 0 var(--s2);
+}
+.rd .rd-jt .rd-rows {
+  margin-top: var(--s2);
+}
+.rd .rd-jt .rd-rows > * {
+  margin-bottom: 0;
 }
 /* A file from Jeff: the card reads it in the viewer, the arrow (its own hit area) downloads it. */
 .rd .rd-mfile {
-  padding: 0 8px 0 0;
-  gap: 4px;
-  margin-bottom: 6px;
+  padding: 0 var(--s2) 0 0;
+  gap: var(--gap-dense);
 }
 .rd .rd-mfile:has(.rd-mfile-open:hover) {
   box-shadow: 0 0 0 1px var(--ink4);
@@ -404,8 +432,8 @@ body.rd-on.rd-dark .rd-code-hl span[style] {
   min-width: 0;
   display: flex;
   align-items: center;
-  gap: 12px;
-  padding: 11px 4px 11px 15px;
+  gap: var(--gap-bar);
+  padding: var(--s3) var(--s1) var(--s3) var(--pad-card);
   text-align: left;
   border-radius: var(--r-card);
 }
@@ -429,7 +457,6 @@ body.rd-on.rd-dark .rd-code-hl span[style] {
 }
 .rd .rd-mimg {
   max-height: 420px;
-  margin: 4px 0 10px;
 }
 .rd .rd-mvid {
   cursor: auto;
@@ -439,7 +466,7 @@ body.rd-on.rd-dark .rd-code-hl span[style] {
 .rd .rd-mbad {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--gap-icon);
   font-size: 13px;
   color: var(--ink3);
 }
@@ -463,7 +490,7 @@ body.rd-on.rd-dark .rd-code-hl span[style] {
 .rd .rd-uatt {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: var(--gap);
   justify-content: flex-end;
   max-width: 78%;
 }
@@ -475,10 +502,10 @@ body.rd-on.rd-dark .rd-code-hl span[style] {
 .rd .rd-fchip {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--gap-icon);
   height: var(--h-sm);
   max-width: 100%;
-  padding: 0 10px;
+  padding: 0 var(--pad-ctl-sm);
   border-radius: var(--r-ctl);
   background: var(--soft);
   font-size: var(--t-meta);
@@ -502,7 +529,7 @@ body.rd-on.rd-dark .rd-code-hl span[style] {
 .rd .rd-steer {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: var(--gap-icon);
   font-size: var(--t-micro);
   color: var(--ink3);
 }
@@ -513,7 +540,7 @@ body.rd-on.rd-dark .rd-code-hl span[style] {
   align-self: center;
   font-size: var(--t-meta);
   color: var(--ink3);
-  padding: 4px 10px;
+  padding: var(--s1) var(--s3);
   border-radius: var(--r-full);
   background: var(--soft);
 }
@@ -530,17 +557,14 @@ body.rd-on.rd-dark .rd-code-hl span[style] {
 .rd .rd-dec-t {
   font-size: 16px;
   font-weight: 600;
-  margin-top: 4px;
   line-height: 1.4;
   color: var(--ink);
 }
 .rd .rd-dec-w {
   font-size: var(--t-body);
   color: var(--ink2);
-  margin-top: 4px;
 }
 .rd .rd-dec-cmd {
-  margin-top: 10px;
   background: var(--stage);
 }
 .rd .rd-dec-cmd.clip {
@@ -550,14 +574,13 @@ body.rd-on.rd-dark .rd-code-hl span[style] {
 .rd .rd-dec-r {
   font-size: var(--t-micro);
   color: var(--ink3);
-  margin-top: 8px;
 }
 .rd .rd-linkb {
   font-size: var(--t-meta);
   color: var(--ink2);
-  margin-top: 6px;
   text-decoration: underline;
   text-underline-offset: 2px;
+  align-self: flex-start;
 }
 
 /* ---------- clarify card: Jeff's question with choices, own answer, actions ----------
@@ -576,7 +599,6 @@ body.rd-on.rd-dark .rd-code-hl span[style] {
 .rd .rd-ask .rd-dec-l {
   font-size: var(--t-meta);
   line-height: 1.3;
-  margin-bottom: calc(var(--s2) - var(--s3));
 }
 .rd .rd-ask-q {
   margin: 0;
@@ -590,7 +612,7 @@ body.rd-on.rd-dark .rd-code-hl span[style] {
 }
 .rd .rd-ask-q code {
   font: 0.9em/1 var(--f-mono);
-  padding: 1px 4px;
+  padding: 0 var(--s1);
   border-radius: 4px;
   background: color-mix(in srgb, var(--ink) 7%, transparent);
 }
@@ -601,17 +623,17 @@ body.rd-on.rd-dark .rd-code-hl span[style] {
 .rd .rd-ask-o {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: var(--gap);
   min-width: 0;
 }
 .rd .rd-ask-b {
   display: flex;
   align-items: flex-start;
-  gap: 10px;
+  gap: var(--gap);
   width: 100%;
   max-width: 100%;
   min-width: 0;
-  padding: 8px 10px 8px 12px;
+  padding: var(--pad-row-y) var(--pad-row-x);
   border-radius: var(--r-ctl);
   background: var(--ask-surf);
   box-shadow: inset 0 0 0 1px var(--ask-ln);
@@ -656,10 +678,11 @@ body.rd-on.rd-dark .rd-code-hl span[style] {
   flex: none;
   width: 14px;
   height: 14px;
-  margin-top: 2.5px;
   border-radius: var(--r-full);
   box-shadow: inset 0 0 0 1.5px var(--ask-ln);
   transition: box-shadow var(--d1);
+  position: relative;
+  top: 2.5px;
 }
 .rd .rd-ask-b.multi .rd-ask-m {
   border-radius: 4px;
@@ -680,7 +703,7 @@ body.rd-on.rd-dark .rd-code-hl span[style] {
 }
 .rd .rd-ask-rec {
   display: inline-block;
-  padding: 0 6px;
+  padding: 0 var(--s15);
   border-radius: var(--r-full);
   font-size: var(--t-micro);
   font-weight: 500;
@@ -691,7 +714,6 @@ body.rd-on.rd-dark .rd-code-hl span[style] {
 }
 .rd .rd-ask-k {
   flex: none;
-  margin-top: 1px;
   min-width: 18px;
   height: 18px;
   border-radius: 4px;
@@ -699,6 +721,8 @@ body.rd-on.rd-dark .rd-code-hl span[style] {
   text-align: center;
   color: var(--ink2);
   background: color-mix(in srgb, var(--ink) 6%, transparent);
+  position: relative;
+  top: 1px;
 }
 .rd .rd-ask-t {
   display: block;
@@ -706,7 +730,7 @@ body.rd-on.rd-dark .rd-code-hl span[style] {
   max-width: 100%;
   min-height: 36px;
   margin: 0;
-  padding: 8px 12px;
+  padding: var(--pad-row-y) var(--pad-row-x);
   border: 0;
   border-radius: var(--r-ctl);
   background: var(--ask-surf);
@@ -733,7 +757,6 @@ body.rd-on.rd-dark .rd-code-hl span[style] {
   flex-wrap: wrap;
   align-items: center;
   gap: var(--s2);
-  margin-top: var(--s1);
 }
 .rd .rd-ask .rd-btn.blue {
   color: var(--stage);
@@ -767,17 +790,17 @@ body.rd-on.rd-dark .rd-code-hl span[style] {
 .rd .rd-achips {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
-  padding: 0 6px;
+  gap: var(--gap);
+  padding: 0 var(--s15);
 }
 .rd .rd-achip {
   position: relative;
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--gap-icon);
   height: 36px;
   max-width: 220px;
-  padding: 0 26px 0 10px;
+  padding: 0 var(--s6) 0 var(--s3);
   border-radius: 10px;
   background: var(--raise);
   box-shadow: var(--sb);
@@ -823,14 +846,13 @@ body.rd-on.rd-dark .rd-code-hl span[style] {
 
 /* A draft or reply Jeff suggests (a code block without a language): readable text, wraps, no sideways scroll. */
 .rd .rd-draftc {
-  margin: 6px 0 10px;
   border-radius: var(--r-card);
   box-shadow: var(--ring);
   background: var(--inset);
   overflow: hidden;
 }
 .rd .rd-draftc-t {
-  padding: 10px 12px 4px;
+  padding: var(--s3) var(--s3) var(--s1);
   font: inherit;
   color: var(--ink);
   white-space: pre-wrap;
@@ -838,24 +860,28 @@ body.rd-on.rd-dark .rd-code-hl span[style] {
 }
 .rd .rd-draftc-f {
   display: flex;
-  gap: 2px;
-  padding: 2px 6px 6px;
+  gap: var(--s05);
+  padding: 0 var(--s1) var(--s1);
 }
 
 /* Quotes Alex sent with a message */
 .rd .rd-upq {
-  margin: 0 0 8px;
-  padding: 2px 0 2px 10px;
+  margin: 0;
+  padding: var(--s05) 0 var(--s05) var(--s3);
   border-left: 2px solid color-mix(in srgb, currentColor 35%, transparent);
   opacity: 0.85;
   white-space: pre-wrap;
 }
+.rd .rd-up:has(> .rd-upq) {
+  display: grid;
+  gap: var(--gap);
+}
 .rd .rd-upq cite {
   display: block;
-  margin-top: 3px;
   font-style: normal;
   font-size: 11.5px;
   opacity: 0.7;
+  padding-top: var(--s05);
 }
 .rd .rd-upq.pick {
   white-space: normal;
@@ -864,7 +890,7 @@ body.rd-on.rd-dark .rd-code-hl span[style] {
   display: block;
   max-width: min(220px, 100%);
   max-height: 120px;
-  margin: 2px 0 4px;
+  margin: var(--s05) 0 var(--s1);
   border-radius: 6px;
   object-fit: contain;
 }
@@ -881,7 +907,7 @@ body.rd-on.rd-dark .rd-code-hl span[style] {
 /* Another session named in an answer: a chip with its title */
 .rd .rd-seschip {
   display: inline;
-  padding: 1px 7px;
+  padding: 0 var(--s15);
   border-radius: 6px;
   background: var(--raise);
   box-shadow: var(--ring);
@@ -912,8 +938,8 @@ body.rd-on.rd-dark .rd-code-hl span[style] {
   align-self: stretch;
   display: flex;
   flex-direction: column;
-  gap: 2px;
-  padding: 8px 12px;
+  gap: var(--s05);
+  padding: var(--pad-row-y) var(--pad-row-x);
   border-radius: var(--r-card);
   background: var(--soft);
   font-size: var(--t-meta);
@@ -1025,7 +1051,7 @@ body.rd-on.rd-dark .rd-code-hl span[style] {
   min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 1px;
+  gap: var(--s05);
 }
 .rd .rd-art-n,
 .rd .rd-art-m {
@@ -1080,7 +1106,6 @@ body.rd-on.rd-dark .rd-code-hl span[style] {
   position: relative;
   width: 100%;
   max-width: 960px;
-  margin: 4px 0 10px;
   transition: height var(--d2) var(--ease);
 }
 .rd .rd-wdg-f {
@@ -1100,9 +1125,6 @@ body.rd-on.rd-dark .rd-code-hl span[style] {
   border-radius: var(--r-card);
   background: var(--soft);
 }
-.rd .rd-wdg-bad {
-  margin: 2px 0 8px;
-}
 @media (prefers-reduced-motion: reduce) {
   .rd .rd-wdg,
   .rd .rd-art {
@@ -1115,7 +1137,6 @@ body.rd-on.rd-dark .rd-code-hl span[style] {
 
 /* Any other directive (::name{…} with nothing to open): a quiet line, never the raw syntax. */
 .rd .rd-dnote {
-  margin: 2px 0 8px;
   text-wrap: pretty;
   font-size: var(--t-body);
   color: var(--ink3);

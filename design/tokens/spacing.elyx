@@ -40,6 +40,7 @@ export spaceRole = tokens {
 export height = tokens {
   h-chip: 24px,
   h-sm: 28px,
+  h-stop: 22px,
   h: 30px,
   h-bar: 36px,
   h-comp: 40px,
