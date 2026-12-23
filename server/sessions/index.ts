@@ -40,6 +40,7 @@ import { projectBrief, projectOf } from "../projects/index.ts";
 import { coordinatorText } from "../projects/coordinatorText.ts";
 import { autoProject, AUTO_LATER_MS } from "../projects/auto.ts";
 import { AUTO_PROJECT } from "../../web/src/lib/autoProject.ts";
+import type { Found } from "../../web/src/lib/answerArtifacts.ts";
 
 /** Pictures and files sent with a message: at most 20, each with a name, a type and base64 data or an upload path. */
 export function uploads(v: unknown): Upload[] {
@@ -663,6 +664,21 @@ export async function answersOf(id: string): Promise<string[]> {
   const h = harnesses.get(s.harness) as (Harness & { messages?: (n: string, profile?: string) => Promise<{ role: string; text: string }[]>; turns?: (n: string) => Promise<{ role: string; text: string }[]> }) | undefined;
   const msgs = h?.messages ? await h.messages(s.native, s.profile) : h?.turns ? await h.turns(s.native) : [];
   return msgs.filter((m) => m.role === "assistant" && m.text).map((m) => m.text);
+}
+
+/** Whether answersOf gives every answer in full: Hermes' transcript does (gateway session.resume, untouched); T3's
+ *  last turns (an agent's /digest) do not. */
+export function answersComplete(id: string): boolean {
+  const s = file.value.sessions[id];
+  return !!(s && (harnesses.get(s.harness) as { messages?: unknown } | undefined)?.messages);
+}
+
+/** The artifacts the harness itself finds in every answer of the session, in full (T3: the agent's
+ *  /sessions/artifacts), or null when it has no such way (another harness, or a T3 agent older than it). */
+export async function harnessArtifacts(id: string): Promise<Found[] | null> {
+  const s = file.value.sessions[id];
+  const h = s && (harnesses.get(s.harness) as { artifacts?: (n: string) => Promise<Found[] | null> } | undefined);
+  return h?.artifacts ? h.artifacts(s.native) : null;
 }
 
 export function _testSeed(h: Harness, s: SessionRecord) {

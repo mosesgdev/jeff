@@ -1,6 +1,7 @@
 // T3 Code as a session harness. T3 runs on the MacBook behind scripts/t3-agent.ts (bearer token,
 // reached from mini1 over the reverse tunnel). Its surface: GET <base> (list), GET <base>/watch (SSE
 // "something changed"), POST <base>/start|send|stop. State comes from the list after each change.
+import type { Found } from "../../web/src/lib/answerArtifacts.ts";
 import { readFileSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { isAbsolute, join } from "node:path";
@@ -306,6 +307,17 @@ export class T3Harness implements Harness {
   async turns(native: string): Promise<{ role: "user" | "assistant"; text: string }[]> {
     const d = (await this.get(`/digest?id=${encodeURIComponent(native)}&turns=1`)) as { turns?: { role: "user" | "assistant"; text: string }[] };
     return Array.isArray(d.turns) ? d.turns.map((t) => (t.role === "user" ? { ...t, text: stripAppNote(t.text) } : t)) : [];
+  }
+
+  /** Every artifact in the thread's answers, searched in full by the agent (server/projects/artifacts.ts). An agent
+   *  older than that way answers 404 "not found": then null, and the caller reads the last turns as before. */
+  async artifacts(native: string): Promise<Found[] | null> {
+    const r = await fetch(this.base() + `/artifacts?id=${encodeURIComponent(native)}`, { headers: this.headers(), signal: AbortSignal.timeout(40_000) }).catch(() => null);
+    if (!r) throw new Error(`${this.host.label} ist nicht erreichbar`);
+    const d: any = await r.json().catch(() => ({}));
+    if (r.status === 404 && d.v === undefined) return null;
+    if (!r.ok) throw new Error(d.error ?? `HTTP ${r.status}`);
+    return Array.isArray(d.found) ? d.found : null;
   }
 
   async work(native: string) {
