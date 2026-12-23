@@ -888,7 +888,7 @@ body.shell-mac .rd .rd-rail .rd-rpill::after {
 }
 .rd .rd-split.open .rd-split-l {
   /* never below --list-min, also for a width saved before that limit existed */
-  flex: 0 0 max(var(--list-min), var(--split-list, 340px));
+  flex: 0 0 max(var(--list-min), min(var(--split-list, 340px), var(--list-fit, 9999px)));
 }
 .rd .rd-split-r {
   flex: 1;
@@ -901,19 +901,6 @@ body.shell-mac .rd .rd-rail .rd-rpill::after {
   .rd .rd-split.open .rd-split-l {
     display: none;
   }
-}
-/* Beside a browser or terminal (Alex, 23 Dec): the list gives way down to --list-min before the session row drops
-   under its 732px floor (views.css @container sesrow: below it the area lies over the chat); with less room Split.tsx folds it. */
-.rd .rd-split.open:not(.folded):has(.rd-pane:not([hidden])) > .rd-split-l {
-  flex-shrink: 1;
-  min-width: var(--list-min);
-}
-/* its rows follow it down (views.css holds them at the dragged width only while it glides) */
-.rd .rd-split.open:not(.folded):has(.rd-pane:not([hidden])) > .rd-split-l > * {
-  min-width: var(--list-min);
-}
-.rd .rd-split.open:not(.folded):has(.rd-pane:not([hidden])) > .rd-split-r {
-  min-width: 732px;
 }
 /* Folded for room, "Liste zeigen" lays the list over the chat's left edge (Split.tsx "peek"): the chat keeps its place,
    nothing reflows; a pick, a click beside it or Esc lays it back. */

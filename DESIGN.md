@@ -135,8 +135,9 @@ side question join it while they exist), one section at a time. Rules:
   terminal brings the list back; the dragged width counts again. The list and its divider glide (220ms), nothing jumps;
   with prefers-reduced-motion it switches at once.
 - **The chat never gives way to the list** (Alex, 23 Dec). With the list open beside a browser or terminal, the list,
-  its divider and the session row (chat ≥ 360px + area ≥ 360px, the row's 732px floor) must fit side by side: the list first
-  narrows to its 280px, then folds away, the chat stays. Only when even without the list there is no room does the
+  its divider and the session row (chat ≥ 360px + area ≥ 360px, the row's 732px floor) must fit side by side: the list is
+  never wider than that leaves (down to its 280px, also with no pane open, so opening one moves nothing), then it
+  folds away, the chat stays. Only when even without the list there is no room does the
   row's old rule hold (under 732px the area lies over the chat as a sheet); there is no window-width rule besides. Folded for room, "Liste zeigen" (the one sidebar button) lays the
   list over the chat's left edge (at its own width, card, fades in 200ms; a pick, a click beside it or Esc lays it back), nothing
   reflows. With room, the list glides back as above (220ms). Wider again, or the

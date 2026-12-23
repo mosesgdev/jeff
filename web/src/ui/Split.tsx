@@ -60,7 +60,13 @@ export function ThreadSplit({ list, pane, onClose, className, listWidth }: { lis
   useLayoutEffect(() => {
     const el = row.current;
     if (!el) return;
-    const room = () => setTight(el.clientWidth > 0 && el.clientWidth < LIST_MIN + GRIP + ROW_MIN);
+    const room = () => {
+      const w = el.clientWidth;
+      setTight(w > 0 && w < LIST_MIN + GRIP + ROW_MIN);
+      // the list never takes the room a Nebenbereich would need beside the chat: it is that narrow already, so opening
+      // one moves nothing (shell.css, views.css --list-fit; UX-Rundgang "Chat bleibt stehen")
+      if (w > 0) el.style.setProperty("--list-fit", `${Math.max(LIST_MIN, w - GRIP - ROW_MIN)}px`);
+    };
     // no layout read here: this runs on every change in the chat
     const pane = () => setSide(!!el.querySelector(":scope > .rd-split-r .rd-pane:not([hidden])"));
     room();

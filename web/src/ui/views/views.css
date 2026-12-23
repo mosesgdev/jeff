@@ -1031,7 +1031,7 @@ body.rd-dragging * {
   transition-timing-function: var(--ease);
 }
 .rd .rd-split.open > .rd-split-l > * {
-  min-width: max(var(--list-min), var(--split-list, 340px));
+  min-width: max(var(--list-min), min(var(--split-list, 340px), var(--list-fit, 9999px)));
 }
 .rd .rd-split.open.folded > .rd-split-l {
   flex-basis: 0;
