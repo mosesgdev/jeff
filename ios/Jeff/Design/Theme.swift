@@ -1,5 +1,5 @@
 // DESIGN.md in SwiftUI (section "iPhone"): Buzz's monochrome look on pure black/white, blue only where Alex is
-// needed and for his own bubble, the system type scale (Dynamic Type), spacing 4/8/12/16/24/32.
+// needed and for his own bubble, the system type scale (Dynamic Type), the spacing of DESIGN.md "Spacing".
 import SwiftUI
 
 extension Color {
@@ -96,7 +96,34 @@ enum T {
   /// The undo toast's text and its button.
   static let toast = Font.subheadline.weight(.medium)
 
+  // Distances (DESIGN.md "Spacing"): one scale and one set of roles, the same as the web's tokens.css. The role first, a
+  // step only where no role fits; never a number in a view (scripts/spacing checks it in `pnpm test`).
+  static let s05: CGFloat = 2
+  static let s1: CGFloat = 4
+  static let s15: CGFloat = 6
+  static let s2: CGFloat = 8
+  static let s3: CGFloat = 12
+  static let s4: CGFloat = 16
+  static let s6: CGFloat = 24
+  static let s8: CGFloat = 32
+  /// An icon (or dot, or logo) to its text; what belongs closely together; a group; the groups in a bar.
+  static let gapIcon: CGFloat = 6
+  static let gapDense: CGFloat = 4
+  static let gap: CGFloat = 8
+  static let gapBar: CGFloat = 12
+  /// Card under card; sections.
+  static let gapCard: CGFloat = 16
+  static let gapSec: CGFloat = 24
+  /// Inside a control at its sides (small: chips and 24 to 32 pt controls), a row, a card (`C`: compact).
+  static let padCtl: CGFloat = 12
+  static let padCtlSm: CGFloat = 8
+  static let padRowY: CGFloat = 8
+  static let padRowX: CGFloat = 12
+  static let padCard: CGFloat = 16
+  static let padCardC: CGFloat = 12
+
   // Fixed measures (DESIGN.md "iPhone"). Change them here, never per view.
+  /// The page margin.
   static let pad: CGFloat = 16
   /// The content edge inside the page margin: titles, section headings, row icons, empty lines and the back chevron all
   /// start at `pad + inset` (20 pt), controls with their own surface (cards, fields, glass buttons) at `pad`.
@@ -113,11 +140,25 @@ enum T {
   static let chatAvatar: CGFloat = 36
   static let headerAvatar: CGFloat = 62
   static let bubbleRadius: CGFloat = 20
-  static let composerHeight: CGFloat = 46
+  /// A 40 pt round control plus 4 all round: radius 24 = 20 + 4.
+  static let composerHeight: CGFloat = 48
   static let composerSide: CGFloat = 36
   /// Steuern (Eingang card): the inline field's capsule and Alex's face beside it.
   static let steerHeight: CGFloat = 42
   static let steerAvatar: CGFloat = 28
+
+  // Room, not a step of the scale (DESIGN.md "Spacing": the iPhone's measures that stay).
+  /// Under an overview's list: the floating tab capsule and the plus stand over it.
+  static let barRoom: CGFloat = 120
+  /// The same under the cards of Eingang and Mail.
+  static let barRoomCards: CGFloat = 100
+  /// Beside a chat's title without an avatar: margin, round button, a gap (16 + 44 + 12).
+  static let headRoom: CGFloat = 72
+  /// The side a message bubble keeps free, so it reads as his or hers.
+  static let bubbleRoom: CGFloat = 72
+  static let bubbleRoomBuzz: CGFloat = 64
+  /// Between the working line and the composer (Alex, "Working line").
+  static let workRoom: CGFloat = 20
 }
 
 /// A Bereich's identity colour: config colour, else the palette by position. Never state.
@@ -141,7 +182,7 @@ struct Spinner: View {
   var color: Color = T.ink2
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   var body: some View {
-    HStack(spacing: 6) {
+    HStack(spacing: T.gapIcon) {
       #if canImport(UIKit)
       // Turned by Core Animation (the render server), not by redrawing SwiftUI 30 times a second per ring: a dozen
       // running rows kept the main thread busy while nothing else happened (docs/ios-tempo.md).
@@ -270,7 +311,7 @@ struct StatusMark: View {
   @State private var arrivedAt: Date?
   var body: some View {
     let k = kind
-    HStack(spacing: quiet ? 4 : 5) {
+    HStack(spacing: quiet ? T.gapDense : T.gapIcon) {
       Group {
         if k == .run { Spinner(size: 12, color: color) }
         else if case .need = k { BreathDot(color: color, still: reduceMotion) }
@@ -399,14 +440,14 @@ private struct InkSwitchBody: View {
   @Environment(\.isEnabled) private var enabled
   var body: some View {
     let on = configuration.isOn
-    HStack(spacing: 12) {
+    HStack(spacing: T.gapBar) {
       configuration.label
-      Spacer(minLength: 8)
+      Spacer(minLength: T.gap)
       Capsule()
         .fill(on ? T.ink : Color(.systemFill))
         .frame(width: 51, height: 31)
         .overlay(alignment: on ? .trailing : .leading) {
-          Circle().fill(on ? T.onInk : .white).shadow(color: .black.opacity(0.18), radius: 2, y: 1).padding(2)
+          Circle().fill(on ? T.onInk : .white).shadow(color: .black.opacity(0.18), radius: 2, y: 1).padding(T.s05)
         }
         .animation(.snappy(duration: 0.2), value: on)
         .contentShape(Rectangle().inset(by: -8))

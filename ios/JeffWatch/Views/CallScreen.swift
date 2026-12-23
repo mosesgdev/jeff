@@ -33,22 +33,22 @@ struct CallScreen: View {
       figure
       word
       detail
-        .padding(.horizontal, 6)
+        .padding(.horizontal, W.s15)
         .frame(minHeight: 18, alignment: .top)
-      Spacer(minLength: 6)
+      Spacer(minLength: W.s15)
       controls
     }
   }
 
   /// Fehler / Beendet: Jeff small, the message whole, one button (closing is the back arrow up top).
   private var after: some View {
-    VStack(spacing: 2) {
+    VStack(spacing: W.s05) {
       JeffFigure(mode: .idle, size: 44)
       word
       detail
-        .padding(.horizontal, 4)
+        .padding(.horizontal, W.s1)
         .fixedSize(horizontal: false, vertical: true)
-      Spacer(minLength: 6)
+      Spacer(minLength: W.s15)
       controls
     }
   }
@@ -59,7 +59,7 @@ struct CallScreen: View {
       .contentTransition(.opacity)
       .animation(.easeOut(duration: 0.15), value: call.phase.word)
       .accessibilityAddTraits(.isHeader)
-      .padding(.top, 2)
+      .padding(.top, W.s05)
   }
 
   /// The glow's mode, as LiveFullscreen maps GPT Live on the iPhone.
@@ -109,7 +109,7 @@ struct CallScreen: View {
 
   @ViewBuilder private var controls: some View {
     if call.phase.live {
-      HStack(spacing: 8) {
+      HStack(spacing: W.s2) {
         Button { call.toggleMute() } label: {
           Image(systemName: call.muted ? "mic.slash.fill" : "mic.fill")
         }

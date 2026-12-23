@@ -506,7 +506,8 @@ thread before sending.
 ### Spacing
 
 One scale and one set of roles for the web app and the iPhone (Alex, 23 Dec 2026). The values are in `tokens.css`; the page
-"Abstände" in Bauteile shows them.
+"Abstände" in Bauteile shows them. The iPhone has the same names in `Theme.swift`: `--gap-icon` is `T.gapIcon`, `--s2` is
+`T.s2`, the column edge is `T.pad`; the watch (`W.*`) and the Live Activity (`L.*`) mirror the steps they use.
 
 **1. Scale:** 0 / 2 / 4 / 6 / 8 / 12 / 16 / 24 / 32 (`--s05`, `--s1`, `--s15`, `--s2`, `--s3`, `--s4`, `--s6`, `--s8`). 2 and 6 only
 inside a component. 40 and 64 (`--page-m`, `--page-l`) only for a page's own edges and columns. Nothing else: a 10 becomes
@@ -553,9 +554,25 @@ the grey extra (`-sub`), the Bereich's name, the words of the extra parts, then 
 | iPhone content edge | 20 | 16 + 4 (`T.pad + T.inset`) |
 
 **Enforced.** `pnpm test` (`scripts/spacing`) reads CSS, inline styles and Swift, and the deploy's gate stops on every
-violation that is not live already: off the scale, a raw px value instead of a token (web; the iPhone once its tokens are
-there), a positive margin between siblings. Old ones may only go. `node scripts/spacing/report.ts` lists them per file.
+violation that is not live already: off the scale, a raw number instead of a token (web and iPhone, with watch, widget and
+Live Activity), a positive margin between siblings. Old ones may only go. `node scripts/spacing/report.ts` lists them per file.
 This table and `scripts/spacing/exceptions.ts` must match.
+
+**What stays on the iPhone.** Room for something that floats or stands beside it, not a distance between neighbours. The
+check still counts these uses; a new measure needs a row here:
+
+| Measure | Value | Why |
+| :--- | :--- | :--- |
+| `T.barRoom` | 120 | below an overview's last row, clear of the glass tab bar and the plus |
+| `T.barRoomCards` | 100 | the same under the cards of Eingang and Mail |
+| `T.headRoom` | 72 | beside a chat's title without an avatar: margin 16, round button 44, 12 |
+| `T.bubbleRoom` | 72 | the side a message bubble keeps free, so it reads as his or hers |
+| `T.bubbleRoomBuzz` | 64 | the same in Buzz |
+| `T.composerSide` | 36 | the composer stands in from the screen's edge (as in Buzz) |
+| `T.workRoom` | 20 | the working line above the composer (Alex, §12 "Working line") |
+
+System spacing of lists, navigation bars and sheets is left alone. The composer is 48 (radius 24 = 20 + 4), the tab
+capsule and the plus 52 (44 + 4 all round).
 
 A measure Alex approved elsewhere in this file wins over these rules, except in Buzz and Kalender: there scale and roles
 win (Alex, 23 Dec 2026). The Kalender's hour height and the place and height of its events are time, not spacing.

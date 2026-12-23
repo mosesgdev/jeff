@@ -16,7 +16,7 @@ struct DecideScreen: View {
 
   var body: some View {
     ScrollView {
-      VStack(spacing: 8) {
+      VStack(spacing: W.s2) {
         StatusWord(text: item.word)
         Text(headline)
           .font(.headline)
@@ -29,14 +29,14 @@ struct DecideScreen: View {
             .foregroundStyle(.white)
             .frame(maxWidth: .infinity, alignment: .leading)
             .fixedSize(horizontal: false, vertical: true)
-            .padding(.horizontal, 12).padding(.vertical, 10)
+            .padding(.horizontal, W.s3).padding(.vertical, W.s2)
             .background(W.bubble, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
         }
         outcome
         if showsActions { actions }
       }
       .animation(.spring(duration: 0.3, bounce: 0), value: send.state)
-      .padding(.bottom, 8)
+      .padding(.bottom, W.s2)
     }
     .scrollIndicators(.hidden)
     #if DEBUG
@@ -79,20 +79,20 @@ struct DecideScreen: View {
     switch send.state {
     case .idle: EmptyView()
     case .sending:
-      HStack(spacing: 8) { ProgressView().frame(width: 20); Text("Sendet …").foregroundStyle(W.ink2) }.padding(.vertical, 8)
+      HStack(spacing: W.s2) { ProgressView().frame(width: 20); Text("Sendet …").foregroundStyle(W.ink2) }.padding(.vertical, W.s2)
     case .done(let m):
-      VStack(spacing: 4) {
+      VStack(spacing: W.s1) {
         Image(systemName: "checkmark.circle.fill").font(.title2).foregroundStyle(W.done)
           .transition(.scale(scale: 0.25).combined(with: .opacity))
         Text(m).font(.headline)
         Text("Jeff macht weiter.").font(.footnote).foregroundStyle(W.ink2)
       }
-      .padding(.vertical, 8)
+      .padding(.vertical, W.s2)
       .accessibilityElement(children: .combine)
     case .failed(let m):
       Text("Nicht angekommen: \(m)").font(.footnote).foregroundStyle(W.red).fixedSize(horizontal: false, vertical: true)
     case .unclear(let m):
-      VStack(spacing: 8) {
+      VStack(spacing: W.s2) {
         Text(m).font(.footnote).foregroundStyle(W.need).fixedSize(horizontal: false, vertical: true)
         Button("Neu laden") { Task { await model.reload(); dismiss() } }.buttonStyle(WatchButton())
       }

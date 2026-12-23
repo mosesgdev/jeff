@@ -37,7 +37,7 @@ extension Store {
 struct ReportLine: View {
   let report: Report
   var body: some View {
-    let row = HStack(spacing: 6) {
+    let row = HStack(spacing: T.gapIcon) {
       Image(systemName: report.kind == .queue ? "exclamationmark.triangle" : "arrowshape.turn.up.left").font(.system(size: 11, weight: .medium))
       Text(report.title).font(T.meta.weight(.medium)).foregroundStyle(report.kind == .queue ? T.red : T.ink2).lineLimit(1)
       Text(report.what).font(T.meta).lineLimit(1)
@@ -70,7 +70,7 @@ struct ProjectSettingsView: View {
       if let p {
         Section {
           Toggle(isOn: Binding(get: { wantOn ?? (p.coordinator == true) }, set: { on in toggle(p, on) })) {
-            VStack(alignment: .leading, spacing: 3) {
+            VStack(alignment: .leading, spacing: T.s05) {
               Text("Koordinator").font(.body.weight(.semibold))
               Text("Ein festes Gespräch nimmt Aufgaben an und verteilt sie auf Sessions. Aus: Du startest Sessions selbst, alles andere bleibt gleich.").font(T.meta).foregroundStyle(T.ink2)
             }
@@ -81,13 +81,13 @@ struct ProjectSettingsView: View {
             Picker(selection: Binding(get: { wantParallel ?? p.parallel ?? 3 }, set: { n in save(p, parallel: n) })) {
               ForEach(1...5, id: \.self) { n in Text("höchstens \(n)").tag(n) }
             } label: {
-              VStack(alignment: .leading, spacing: 3) {
+              VStack(alignment: .leading, spacing: T.s05) {
                 Text("Sessions gleichzeitig").font(.body.weight(.semibold))
                 Text("Weitere Aufgaben warten, bis eine Session fertig ist.").font(T.meta).foregroundStyle(T.ink2)
               }
             }
           }
-          VStack(alignment: .leading, spacing: 3) {
+          VStack(alignment: .leading, spacing: T.s05) {
             HStack {
               Text("Kontext beim Start").font(.body.weight(.semibold))
               Spacer()
@@ -157,7 +157,7 @@ struct CoordinatorChatView: View {
       SessionView(id: sid)
     } else {
       ScrollView {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: T.gap) {
           if let sent {
             Bubble(text: sent)
             WorkingLine(who: "Jeff", status: nil)
@@ -167,7 +167,7 @@ struct CoordinatorChatView: View {
           }
           if let error { Text(error).font(T.meta).foregroundStyle(T.red) }
         }
-        .padding(.horizontal, T.pad).padding(.top, 24)
+        .padding(.horizontal, T.pad).padding(.top, T.gapSec)
       }
       .defaultScrollAnchor(.bottom)
       .navigationTitle(p?.name ?? id)
@@ -228,7 +228,7 @@ struct CoordWaitingSection: View {
           }
           .contextMenu { Button(role: .destructive) { remove(x) } label: { Label("Aus der Schlange nehmen", systemImage: "xmark") } }
         }
-        Text("Höchstens \(limit) gleichzeitig").font(T.meta).foregroundStyle(T.ink3).padding(.leading, T.inset).padding(.top, 2)
+        Text("Höchstens \(limit) gleichzeitig").font(T.meta).foregroundStyle(T.ink3).padding(.leading, T.inset).padding(.top, T.s05)
       }
     }
     // Again whenever a session changes (one finished: the next one starts and leaves the queue).

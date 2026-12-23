@@ -18,7 +18,7 @@ struct CodeBlock: View {
 
   var body: some View {
     VStack(alignment: .leading, spacing: 0) {
-      HStack(spacing: 14) {
+      HStack(spacing: T.gapBar) {
         if !lang.isEmpty { Text(lang.lowercased()).font(.caption.monospaced()).foregroundStyle(T.ink3) }
         Spacer(minLength: 0)
         if let cmd, let session {
@@ -45,9 +45,9 @@ struct CodeBlock: View {
       .buttonStyle(.plain)
       .font(T.meta).foregroundStyle(T.ink2)
       .labelStyle(CodeLabel())
-      .padding(.horizontal, 10).padding(.top, 8)
+      .padding(.horizontal, T.padCtl).padding(.top, T.s2)
       ScrollView(.horizontal, showsIndicators: false) {
-        Text(text).font(.system(size: 13, design: .monospaced)).foregroundStyle(T.ink).selectable(selectable).padding(10)
+        Text(text).font(.system(size: 13, design: .monospaced)).foregroundStyle(T.ink).selectable(selectable).padding(T.padCardC)
       }
     }
     .background(T.field, in: RoundedRectangle(cornerRadius: 10))
@@ -63,7 +63,7 @@ struct CodeBlock: View {
 /// Icon and word close together, small icon (the web's 13 px).
 private struct CodeLabel: LabelStyle {
   func makeBody(configuration: Configuration) -> some View {
-    HStack(spacing: 4) {
+    HStack(spacing: T.gapDense) {
       configuration.icon.font(.system(size: 11, weight: .semibold))
       configuration.title
     }
@@ -99,14 +99,14 @@ struct TermSheet: View {
   }
 
   var body: some View {
-    VStack(alignment: .leading, spacing: 10) {
-      HStack(alignment: .center, spacing: 12) {
-        VStack(alignment: .leading, spacing: 2) {
+    VStack(alignment: .leading, spacing: T.gap) {
+      HStack(alignment: .center, spacing: T.gapBar) {
+        VStack(alignment: .leading, spacing: T.s05) {
           Text(placeLine).font(T.meta).foregroundStyle(T.ink2).lineLimit(1).truncationMode(.middle)
           Text(request.cmd.components(separatedBy: "\n").first ?? "").font(.footnote.monospaced().weight(.semibold))
             .foregroundStyle(T.ink).lineLimit(1).truncationMode(.tail)
         }
-        Spacer(minLength: 8)
+        Spacer(minLength: T.gap)
         Button("Stopp") { term.interrupt() }
           .disabled(term.state != .open)
           .foregroundStyle(term.state == .open ? T.red : T.ink4)
@@ -124,10 +124,10 @@ struct TermSheet: View {
                 .foregroundStyle(term.output.isEmpty ? T.ink3 : T.ink)
                 .textSelection(.enabled)
                 .frame(maxWidth: .infinity, alignment: .leading)
-              if let ended { Text(ended).font(T.meta).foregroundStyle(T.ink2).padding(.top, 8) }
+              if let ended { Text(ended).font(T.meta).foregroundStyle(T.ink2).padding(.top, T.s2) }
               Color.clear.frame(height: 1).id("end")
             }
-            .padding(10)
+            .padding(T.padCardC)
           }
           .onChange(of: term.output) { proxy.scrollTo("end", anchor: .bottom) }
           .onAppear {
@@ -138,26 +138,26 @@ struct TermSheet: View {
       }
       .background(T.field, in: RoundedRectangle(cornerRadius: 10))
 
-      HStack(spacing: 8) {
+      HStack(spacing: T.gap) {
         TextField("Weitere Zeile", text: $line)
           .font(.footnote.monospaced())
           .textInputAutocapitalization(.never).autocorrectionDisabled()
           .focused($typing)
           .submitLabel(.send)
           .onSubmit(sendLine)
-          .padding(.horizontal, 12).frame(height: 36)
+          .padding(.horizontal, T.padCtl).frame(height: 36)
           .background(T.field, in: Capsule())
         Button(action: sendLine) {
           Image(systemName: "arrow.up").font(.system(size: 14, weight: .semibold)).foregroundStyle(T.onInk)
             .frame(width: 32, height: 32).background(line.isEmpty ? T.ink4 : T.ink, in: Circle())
-            .padding(6).contentShape(Rectangle()).padding(-6)
+            .padding(T.s15).contentShape(Rectangle()).padding(-T.s15)
         }
         .buttonStyle(.plain)
         .disabled(line.isEmpty)
         .accessibilityLabel("Zeile senden")
       }
     }
-    .padding(.horizontal, 16).padding(.top, 18).padding(.bottom, 10)
+    .padding(.horizontal, T.pad).padding(.top, T.s4).padding(.bottom, T.s3)
     .background(T.ground)
     .onAppear { term.start(request.cmd) }
     .onDisappear { term.close() }

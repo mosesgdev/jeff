@@ -27,11 +27,11 @@ struct ServerBadges: View {
   var body: some View {
     if !session.servers.isEmpty || !session.waiters.isEmpty {
       ViewThatFits(in: .horizontal) {
-        HStack(spacing: 8) {
+        HStack(spacing: T.gap) {
           ForEach(session.servers, id: \.id) { w in ServerBadge(sessionId: session.id, worker: w) }
           ForEach(session.waiters, id: \.id) { w in WaitBadge(sessionId: session.id, worker: w) }
         }
-        HStack(spacing: 8) {
+        HStack(spacing: T.gap) {
           ForEach(session.servers, id: \.id) { w in ServerBadge(sessionId: session.id, worker: w, short: true) }
           ForEach(session.waiters, id: \.id) { w in WaitBadge(sessionId: session.id, worker: w, short: true) }
         }
@@ -60,12 +60,12 @@ struct ServerBadge: View {
         Menu {
           Button(role: .destructive, action: stop) { Label("Server \(worker.what) stoppen", systemImage: "stop.fill") }
         } label: {
-          HStack(spacing: 6) {
+          HStack(spacing: T.gapIcon) {
             Circle().fill(T.green).frame(width: 6, height: 6)
             Text(worker.what).font(.system(size: 12, weight: .medium, design: .monospaced)).monospacedDigit()
               .foregroundStyle(T.ink2).lineLimit(1)
           }
-          .padding(.horizontal, 12)
+          .padding(.horizontal, T.padCtl)
           .frame(height: 28)
           .contentShape(Capsule())
         }
@@ -73,7 +73,7 @@ struct ServerBadge: View {
         .accessibilityLabel("Server läuft · \(worker.what)")
         .accessibilityHint("Menü mit Stoppen")
       } else {
-        HStack(spacing: 6) {
+        HStack(spacing: T.gapIcon) {
           Circle().fill(T.green).frame(width: 6, height: 6)
           Text("Server läuft · \(worker.what)").font(.system(size: 12, weight: .medium)).monospacedDigit()
             .foregroundStyle(T.ink2).lineLimit(1)
@@ -87,7 +87,7 @@ struct ServerBadge: View {
           .disabled(stopping)
           .accessibilityLabel("Server \(worker.what) stoppen")
         }
-        .padding(.leading, 10).padding(.trailing, 2)
+        .padding(.leading, T.s2).padding(.trailing, T.s05)
         .frame(height: 28)
         .fixedSize()
       }
@@ -105,7 +105,7 @@ struct ServerTag: View {
     let sv = session.servers
     if !sv.isEmpty {
       let what = sv.allSatisfy { $0.port != nil } ? sv.map(\.what).joined(separator: ", ") : "Server"
-      HStack(spacing: 4) {
+      HStack(spacing: T.gapDense) {
         Circle().fill(T.green).frame(width: 5, height: 5)
         Text(what).font(.system(size: 11, weight: .medium, design: .monospaced)).monospacedDigit().foregroundStyle(T.ink3)
       }
@@ -142,11 +142,11 @@ struct WaitBadge: View {
         Menu {
           Button(role: .destructive) { asking = true } label: { Label("Wächter stoppen", systemImage: "stop.fill") }
         } label: {
-          HStack(spacing: 6) {
+          HStack(spacing: T.gapIcon) {
             ring
             Text("Wächter").font(.system(size: 12, weight: .medium)).foregroundStyle(T.ink2).lineLimit(1)
           }
-          .padding(.horizontal, 12)
+          .padding(.horizontal, T.padCtl)
           .frame(height: 28)
           .contentShape(Capsule())
         }
@@ -154,7 +154,7 @@ struct WaitBadge: View {
         .accessibilityLabel("Wächter läuft im Hintergrund")
         .accessibilityHint("Menü mit Stoppen")
       } else {
-        HStack(spacing: 6) {
+        HStack(spacing: T.gapIcon) {
           ring
           Text("Wächter läuft im Hintergrund").font(.system(size: 12, weight: .medium))
             .foregroundStyle(T.ink2).lineLimit(1)
@@ -167,7 +167,7 @@ struct WaitBadge: View {
           .disabled(stopping)
           .accessibilityLabel("Wächter stoppen")
         }
-        .padding(.leading, 10).padding(.trailing, 2)
+        .padding(.leading, T.s2).padding(.trailing, T.s05)
         .frame(height: 28)
         .fixedSize()
       }
@@ -190,14 +190,14 @@ struct BackgroundLine: View {
   let workers: [SessionWorker]
   var body: some View {
     if let first = workers.first {
-      HStack(spacing: 8) {
+      HStack(spacing: T.gap) {
         Circle().fill(T.green).frame(width: 6, height: 6)
         Text("Arbeitet im Hintergrund").font(T.meta).foregroundStyle(T.ink3)
         Text(first.label + (workers.count > 1 ? " + \(workers.count - 1)" : ""))
           .font(.system(size: 12, weight: .medium, design: .monospaced)).foregroundStyle(T.ink3.opacity(0.8))
           .lineLimit(1).truncationMode(.tail)
       }
-      .padding(.leading, 4).padding(.top, 4).padding(.bottom, 20)
+      .padding(.leading, T.inset).padding(.top, T.s1).padding(.bottom, T.workRoom)
       .frame(maxWidth: .infinity, alignment: .leading)
       .accessibilityElement(children: .ignore)
       .accessibilityLabel("Arbeitet im Hintergrund: \(workers.map(\.label).joined(separator: ", "))")

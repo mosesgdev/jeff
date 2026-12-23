@@ -119,24 +119,24 @@ struct BtwSheet: View {
 
   var body: some View {
     VStack(spacing: 0) {
-      HStack(spacing: 8) {
+      HStack(spacing: T.gap) {
         MiniTag(text: "btw")
         Text(title).font(.headline).foregroundStyle(T.ink).lineLimit(1)
-        Spacer(minLength: 8)
+        Spacer(minLength: T.gap)
         Button { dismiss() } label: {
           Image(systemName: "xmark").font(.system(size: 14, weight: .semibold)).foregroundStyle(T.ink2)
             .frame(width: 32, height: 32).background(T.chip, in: Circle())
-            .padding(6).contentShape(Rectangle()).padding(-6)
+            .padding(T.s15).contentShape(Rectangle()).padding(-T.s15)
         }
         .accessibilityLabel("Nebenfrage schließen")
       }
-      .padding(.horizontal, 16).padding(.top, 16).padding(.bottom, 10)
+      .padding(.horizontal, T.pad).padding(.top, T.s4).padding(.bottom, T.s3)
       Text("Kennt den Verlauf von „\(parent.title)“ bis hier. Schreibt nicht hinein.")
         .font(T.meta).foregroundStyle(T.ink2)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal, 12).padding(.vertical, 8)
+        .padding(.horizontal, T.padRowX).padding(.vertical, T.padRowY)
         .background(T.chip.opacity(0.6), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-        .padding(.horizontal, 16).padding(.bottom, 6)
+        .padding(.horizontal, T.pad).padding(.bottom, T.s15)
       if let s = side {
         if s.isT3 {
           T3SessionView(session: s, btw: BtwActions(take: { t in take(btwQuote(t, title: s.title)); dismiss() }, drop: { dismiss() }, question: s.forkQuestion))
@@ -158,14 +158,14 @@ struct BtwSheet: View {
     let shown = fork.lines
     Transcript(lines: shown, working: busy || s.state == .running || fork.pending, waiting: s.state == .waiting ? s : nil, error: error, activity: store.activity[s.id], sessionId: s.id, runnable: false, after: { i, text in
       // Kopieren under every answer; the one pair only under the last answer, once it is finished.
-      AnyView(VStack(alignment: .leading, spacing: 8) {
+      AnyView(VStack(alignment: .leading, spacing: T.gap) {
         CopyAnswer(text: text)
         if i == shown.count - 1 && !(busy || s.state == .running || fork.pending) {
           BtwButtons(take: { take(btwQuote(text, title: s.title)); dismiss() }, drop: { dismiss() })
         }
       })
     }) {
-      Text("Die Nebenfrage startet …").font(T.ui).foregroundStyle(T.ink2).padding(.top, 24)
+      Text("Die Nebenfrage startet …").font(T.ui).foregroundStyle(T.ink2).padding(.top, T.gapSec)
     }
     .safeAreaInset(edge: .bottom) {
       Composer(text: $text, placeholder: "Nebenfrage weiterführen", busy: busy, focus: $typing) {
@@ -185,15 +185,15 @@ struct BtwSheet: View {
 
   /// No side question yet (asked without words), starting, or refused: the question and its own composer.
   private var draft: some View {
-    VStack(alignment: .leading, spacing: 12) {
+    VStack(alignment: .leading, spacing: T.s3) {
       if let q = host.pending {
-        HStack { Spacer(minLength: 40); Bubble(text: q) }
+        HStack { Spacer(minLength: T.s8); Bubble(text: q) }
         if host.error == nil { Text("Die Nebenfrage startet …").font(T.ui).foregroundStyle(T.ink2) }
       }
       if let e = host.error { Text(e).font(T.meta).foregroundStyle(T.red) }
       Spacer()
     }
-    .padding(.horizontal, 16).padding(.top, 8)
+    .padding(.horizontal, T.pad).padding(.top, T.s2)
     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     .safeAreaInset(edge: .bottom) {
       Composer(text: $text, placeholder: "Deine Nebenfrage", busy: host.pending != nil && host.error == nil, focus: $typing) {
@@ -232,7 +232,7 @@ struct CopyAnswer: View {
         .font(T.meta).foregroundStyle(T.ink2)
     }
     .buttonStyle(.plain)
-    .padding(.leading, 4)
+    .padding(.leading, T.inset)
   }
 }
 
@@ -242,20 +242,20 @@ struct BtwButtons: View {
   let take: () -> Void
   let drop: () -> Void
   var body: some View {
-    HStack(spacing: 8) {
+    HStack(spacing: T.gap) {
       Button(action: take) {
         Text("In Hauptsession übernehmen").font(.subheadline.weight(.semibold)).foregroundStyle(T.onInk)
-          .padding(.horizontal, 14).padding(.vertical, 8)
+          .padding(.horizontal, T.padRowX).padding(.vertical, T.s2)
           .background(T.ink, in: Capsule())
       }
       Button(action: drop) {
         Text("Verwerfen").font(.subheadline.weight(.medium)).foregroundStyle(T.ink)
-          .padding(.horizontal, 14).padding(.vertical, 8)
+          .padding(.horizontal, T.padRowX).padding(.vertical, T.s2)
           .overlay(Capsule().stroke(T.ink.opacity(0.2), lineWidth: 1))
       }
     }
     .buttonStyle(.plain)
-    .padding(.top, 2)
+    .padding(.top, T.s05)
   }
 }
 

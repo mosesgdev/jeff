@@ -23,26 +23,26 @@ struct LiveCallWidget: Widget {
       let s = ctx.state
       return DynamicIsland {
         DynamicIslandExpandedRegion(.leading) {
-          GlowOrb(state: s, size: 44).padding(.leading, 6).padding(.top, 4)
+          GlowOrb(state: s, size: 44).padding(.leading, L.s15).padding(.top, L.s1)
         }
         DynamicIslandExpandedRegion(.center) {
-          VStack(alignment: .leading, spacing: 2) {
+          VStack(alignment: .leading, spacing: L.s05) {
             Text("Jeff").font(.system(size: 17, weight: .semibold))
             Text(s.label).font(.system(size: 13)).foregroundStyle(.secondary).contentTransition(.opacity)
           }
           .frame(maxWidth: .infinity, alignment: .leading)
-          .padding(.top, 6)
+          .padding(.top, L.s15)
         }
         DynamicIslandExpandedRegion(.trailing) {
-          Elapsed(start: ctx.attributes.start).font(.system(size: 15, weight: .medium)).padding(.top, 14).padding(.trailing, 6)
+          Elapsed(start: ctx.attributes.start).font(.system(size: 15, weight: .medium)).padding(.top, L.s3).padding(.trailing, L.s15)
         }
         DynamicIslandExpandedRegion(.bottom) {
-          CallButtons(muted: s.muted).padding(.top, 6)
+          CallButtons(muted: s.muted).padding(.top, L.s15)
         }
       } compactLeading: {
         GlowOrb(state: s, size: 22)
       } compactTrailing: {
-        HStack(spacing: 5) {
+        HStack(spacing: L.s15) {
           Elapsed(start: ctx.attributes.start).font(.system(size: 13, weight: .medium))
           Image(systemName: s.symbol).font(.system(size: 12, weight: .semibold)).foregroundStyle(s.tint)
             .contentTransition(.symbolEffect(.replace))
@@ -69,7 +69,7 @@ private struct Elapsed: View {
 private struct CallButtons: View {
   let muted: Bool
   var body: some View {
-    HStack(spacing: 10) {
+    HStack(spacing: L.s2) {
       Button(intent: LiveCallMuteIntent()) {
         Label(muted ? "Mikrofon an" : "Stumm", systemImage: muted ? "mic.slash.fill" : "mic.fill")
           .font(.system(size: 15, weight: .medium))
@@ -94,20 +94,20 @@ private struct LockScreenCall: View {
   let start: Date
   let state: LiveCallAttributes.ContentState
   var body: some View {
-    VStack(spacing: 14) {
-      HStack(spacing: 12) {
+    VStack(spacing: L.s3) {
+      HStack(spacing: L.s3) {
         GlowOrb(state: state, size: 44)
-        VStack(alignment: .leading, spacing: 2) {
+        VStack(alignment: .leading, spacing: L.s05) {
           Text("Jeff · GPT Live").font(.system(size: 17, weight: .semibold))
           Text(state.label).font(.system(size: 14)).foregroundStyle(.secondary).contentTransition(.opacity)
         }
-        Spacer(minLength: 8)
+        Spacer(minLength: L.s2)
         Elapsed(start: start).font(.system(size: 17, weight: .medium))
       }
       CallButtons(muted: state.muted)
     }
     .foregroundStyle(.white)
-    .padding(16)
+    .padding(L.s4)
     .background(alignment: .bottom) { GlowBand(state: state) }
   }
 }
@@ -187,7 +187,7 @@ private struct GlowBand: View {
     let shift = state.spin % c.count
     let lobes = (0..<3).map { c[($0 * 2 + shift) % c.count] }
     let height = state.muted ? 34.0 : 46.0 + 14.0 * Double(state.level)
-    HStack(spacing: -40) {
+    HStack(spacing: -L.s8) {
       ForEach(0..<3, id: \.self) { i in
         Ellipse().fill(RadialGradient(colors: [lobes[i].opacity(0.75), .clear], center: .bottom, startRadius: 0, endRadius: 120))
       }

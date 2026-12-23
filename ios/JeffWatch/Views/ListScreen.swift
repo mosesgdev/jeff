@@ -17,12 +17,12 @@ struct ListScreen: View {
 
   var body: some View {
     ScrollView {
-      VStack(alignment: .leading, spacing: 6) {
+      VStack(alignment: .leading, spacing: W.s15) {
         head
         switch model.phase {
         case .loading:
-          HStack(spacing: 8) { ProgressView().frame(width: 20); Text("Frage das iPhone …").font(.footnote).foregroundStyle(W.ink2) }
-            .padding(.vertical, 10).padding(.horizontal, 4)
+          HStack(spacing: W.s2) { ProgressView().frame(width: 20); Text("Frage das iPhone …").font(.footnote).foregroundStyle(W.ink2) }
+            .padding(.vertical, W.s2).padding(.horizontal, W.s1)
         case .failed(let m):
           Unreachable(message: m) { Task { await model.reload() } }
         case .ready:
@@ -34,7 +34,7 @@ struct ListScreen: View {
           Label("Jeff fragen", systemImage: "mic.fill")
         }
         .buttonStyle(WatchButton(primary: true))
-        .padding(.top, 6)
+        .padding(.top, W.s15)
       }
     }
     .scrollIndicators(.hidden)
@@ -42,7 +42,7 @@ struct ListScreen: View {
   }
 
   private var head: some View {
-    HStack(spacing: 8) {
+    HStack(spacing: W.s2) {
       JeffFigure(mode: model.phase == .ready && model.need ? .need : .idle, size: 32)
       Text(model.phase == .ready ? WatchSnapshot.headline(model.items.count) : "Jeff")
         .font(.headline.monospacedDigit())
@@ -51,8 +51,8 @@ struct ListScreen: View {
         .contentTransition(.numericText())
       Spacer(minLength: 0)
     }
-    .padding(.horizontal, 4)
-    .padding(.bottom, 2)
+    .padding(.horizontal, W.s1)
+    .padding(.bottom, W.s05)
     .accessibilityElement(children: .combine)
     .accessibilityAddTraits(.isHeader)
   }
@@ -61,7 +61,7 @@ struct ListScreen: View {
 private struct Row: View {
   let item: WatchItem
   var body: some View {
-    VStack(alignment: .leading, spacing: 3) {
+    VStack(alignment: .leading, spacing: W.s05) {
       Text(item.title)
         .font(.body.weight(.semibold))
         .lineLimit(2)
@@ -69,8 +69,8 @@ private struct Row: View {
         .frame(maxWidth: .infinity, alignment: .leading)
       StatusWord(text: item.word)
     }
-    .padding(.horizontal, 12)
-    .padding(.vertical, 10)
+    .padding(.horizontal, W.s3)
+    .padding(.vertical, W.s2)
     .background(W.surface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
     .contentShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
     .accessibilityElement(children: .combine)
@@ -83,13 +83,13 @@ struct Unreachable: View {
   let message: String
   let retry: () -> Void
   var body: some View {
-    VStack(alignment: .leading, spacing: 8) {
+    VStack(alignment: .leading, spacing: W.s2) {
       Label(message, systemImage: "iphone.slash")
         .font(.footnote)
         .foregroundStyle(W.read)
         .fixedSize(horizontal: false, vertical: true)
       Button("Erneut versuchen", action: retry).buttonStyle(WatchButton())
     }
-    .padding(.vertical, 6)
+    .padding(.vertical, W.s15)
   }
 }

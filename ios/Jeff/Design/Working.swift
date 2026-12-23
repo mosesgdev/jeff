@@ -46,7 +46,7 @@ struct WorkingLine: View {
   let status: String?
   var body: some View {
     let word = Working.word(status)
-    HStack(spacing: 12) {
+    HStack(spacing: T.gapBar) {
       // The live Jeff (the same figure as in the head, at 26pt), T3's logo for T3.
       if who == "T3" { T3Logo(size: 26) } else { JeffAvatar(size: 26, mode: .work).frame(width: 26, height: 26) }
       Shimmer(text: word)
@@ -54,7 +54,7 @@ struct WorkingLine: View {
         .transition(.opacity)
     }
     .animation(.easeInOut(duration: 0.25), value: word)
-    .padding(.leading, 4).padding(.top, 4).padding(.bottom, 20)
+    .padding(.leading, T.inset).padding(.top, T.s1).padding(.bottom, T.workRoom)
     .frame(maxWidth: .infinity, alignment: .leading)
     .accessibilityElement(children: .ignore)
     .accessibilityLabel("\(who): \(word)")

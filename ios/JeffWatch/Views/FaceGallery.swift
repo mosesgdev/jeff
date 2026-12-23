@@ -7,7 +7,7 @@ import SwiftUI
 struct FaceGallery: View {
   var body: some View {
     ScrollView {
-      VStack(spacing: 10) {
+      VStack(spacing: W.s2) {
         Text("Komplikation").font(.headline)
         row("Farbig", tinted: false)
         row("Getönt", tinted: true)
@@ -16,14 +16,14 @@ struct FaceGallery: View {
   }
 
   private func row(_ title: String, tinted: Bool) -> some View {
-    VStack(spacing: 4) {
+    VStack(spacing: W.s1) {
       Text(title).font(.footnote).foregroundStyle(W.ink2)
-      HStack(spacing: 14) {
+      HStack(spacing: W.s3) {
         ForEach([false, true], id: \.self) { need in
-          VStack(spacing: 3) {
+          VStack(spacing: W.s05) {
             ZStack {
               Circle().fill(Color(white: 0.11))
-              Image(need ? "FaceNeed" : "FaceIdle").resizable().scaledToFit().padding(5)
+              Image(need ? "FaceNeed" : "FaceIdle").resizable().scaledToFit().padding(W.s1)
                 .modifier(Tint(on: tinted))
             }
             .frame(width: 54, height: 54)

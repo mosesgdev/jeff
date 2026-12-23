@@ -5,6 +5,12 @@
 import SwiftUI
 import WidgetKit
 
+/// The watch's distances (WatchTheme.swift W.*), which the complication is built without.
+private enum W {
+  static let s05: CGFloat = 2
+  static let s1: CGFloat = 4
+}
+
 struct FaceEntry: TimelineEntry {
   let date: Date
   let need: Bool
@@ -33,11 +39,11 @@ struct FaceView: View {
     Group {
       switch family {
       case .accessoryCorner:
-        img.padding(1)
+        img.padding(W.s05)
       default:
         ZStack {
           AccessoryWidgetBackground()
-          img.padding(4)
+          img.padding(W.s1)
         }
       }
     }

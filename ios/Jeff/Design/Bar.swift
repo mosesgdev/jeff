@@ -71,7 +71,7 @@ struct RootHeader<Trailing: View>: View {
   @ViewBuilder var trailing: () -> Trailing
 
   var body: some View {
-    HStack(spacing: 8) {
+    HStack(spacing: T.gap) {
       if let back {
         Button { nav.closeMenus(); back() } label: { RoundIcon(icon: "chevron.left") }
           .buttonStyle(.plain)
@@ -96,7 +96,7 @@ struct RootHeader<Trailing: View>: View {
           .accessibilityLabel("Einstellungen")
       }
     }
-    .padding(.horizontal, T.pad).padding(.top, 4).padding(.bottom, 8)
+    .padding(.horizontal, T.pad).padding(.top, T.s1).padding(.bottom, T.s2)
     // Like the system's navigation bar it stops growing at the largest regular size: at accessibility sizes the
     // bubble would have no room left beside the round buttons. The lists below grow on.
     .dynamicTypeSize(...DynamicTypeSize.xxLarge)
@@ -126,14 +126,14 @@ struct HeadBubble: View {
   let title: String
   var sub: Text? = nil
   var body: some View {
-    HStack(spacing: 10) {
+    HStack(spacing: T.gap) {
       if let tile { tile }
       VStack(alignment: .leading, spacing: 0) {
         Text(title).font(.headline).foregroundStyle(T.ink).lineLimit(1).minimumScaleFactor(0.75)
         if let sub { sub.font(.subheadline).foregroundStyle(T.ink2).lineLimit(1).monospacedDigit() }
       }
     }
-    .padding(.leading, tile == nil ? 16 : 8).padding(.trailing, 18)
+    .padding(.leading, tile == nil ? T.s4 : T.s2).padding(.trailing, T.s4)
     .frame(minHeight: T.round)
     .glassEffect(.regular, in: Capsule())
     .accessibilityElement(children: .combine)
@@ -237,13 +237,13 @@ struct AreaMenu: View {
     let areas = store.config?.areas ?? []
     VStack(spacing: 0) {
       row(nil, label: "Alle", tile: AnyView(AllTile(size: 26)), waits: false)
-      Rectangle().fill(T.hair).frame(height: 1).padding(.horizontal, 12).padding(.vertical, 4)
+      Rectangle().fill(T.hair).frame(height: 1).padding(.horizontal, T.padCtl).padding(.vertical, T.s1)
       ForEach(areas) { a in
         let waits = store.sessions.contains { $0.area == a.id && $0.archived != true && $0.needsYou }
         row(a.id, label: a.label, tile: AnyView(AreaTile(area: a, size: 26)), waits: waits)
       }
     }
-    .padding(6)
+    .padding(T.s15)
     .frame(width: min(width, 343))
     .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
   }
@@ -253,14 +253,14 @@ struct AreaMenu: View {
     return Button {
       withAnimation(.snappy(duration: 0.22)) { nav.pick(id) }
     } label: {
-      HStack(spacing: 12) {
+      HStack(spacing: T.gapBar) {
         tile
         Text(label).font(.body).foregroundStyle(T.ink).lineLimit(2)
         if waits { Circle().fill(T.blue).frame(width: 8, height: 8).accessibilityLabel("braucht dich") }
         Spacer(minLength: 0)
         if on { Image(systemName: "checkmark").font(.system(size: 14, weight: .semibold)).foregroundStyle(T.ink) }
       }
-      .padding(.horizontal, 10).frame(minHeight: 44)
+      .padding(.horizontal, T.padCtl).frame(minHeight: 44)
       .background(on ? T.chip.opacity(0.8) : .clear, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
       .contentShape(Rectangle())
     }
@@ -279,12 +279,12 @@ struct PlusMenu: View {
   var body: some View {
     let t = nav.target { store.area($0) != nil }
     VStack(alignment: .leading, spacing: 0) {
-      HStack(spacing: 8) {
+      HStack(spacing: T.gap) {
         Text("Neu").font(.subheadline.weight(.semibold)).foregroundStyle(T.ink2)
         Spacer(minLength: 0)
         if let p = place(t) { Text(p).font(.subheadline).foregroundStyle(T.ink3).lineLimit(1) }
       }
-      .padding(.horizontal, 12).padding(.top, 8).padding(.bottom, 2)
+      .padding(.horizontal, T.padCtl).padding(.top, T.s2).padding(.bottom, T.s05)
       .accessibilityElement(children: .combine)
       row("Neuer Voice Chat", icon: "waveform") {
         nav.closeMenus()
@@ -302,7 +302,7 @@ struct PlusMenu: View {
       }
       row("Neue Session", icon: "square.and.pencil") { nav.newSession() }
     }
-    .padding(6)
+    .padding(T.s15)
     .frame(width: min(width, 343))
     .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
   }
@@ -315,12 +315,12 @@ struct PlusMenu: View {
 
   private func row(_ label: String, icon: String, _ action: @escaping () -> Void) -> some View {
     Button(action: action) {
-      HStack(spacing: 12) {
+      HStack(spacing: T.gapBar) {
         Image(systemName: icon).font(.system(size: 18, weight: .medium)).foregroundStyle(T.ink).frame(width: 26)
         Text(label).font(.body).foregroundStyle(T.ink).lineLimit(2)
         Spacer(minLength: 0)
       }
-      .padding(.horizontal, 10).frame(minHeight: 44)
+      .padding(.horizontal, T.padCtl).frame(minHeight: 44)
       .contentShape(Rectangle())
     }
     .buttonStyle(.plain)
@@ -337,8 +337,8 @@ struct BottomBar: View {
     ("Eingang", "tray", nil), ("Buzz", nil, "Logo-buzz"), ("Mail", "envelope", nil),
   ]
   var body: some View {
-    HStack(spacing: 12) {
-      HStack(spacing: 2) {
+    HStack(spacing: T.gapBar) {
+      HStack(spacing: T.s05) {
         areaButton
         ForEach(Array(tabs.enumerated()), id: \.offset) { n, t in
           let i = n + 1
@@ -361,7 +361,7 @@ struct BottomBar: View {
           .accessibilityAddTraits(on ? .isSelected : [])
         }
       }
-      .padding(5)
+      .padding(T.s1)
       .glassEffect(.regular.interactive(), in: Capsule())
       // The free room sits in this frame, not in a Spacer (a Spacer adds the stack's spacing twice to the bar's width).
       .frame(maxWidth: .infinity, alignment: .leading)
@@ -371,9 +371,9 @@ struct BottomBar: View {
     // Like the system tab bar, it stops growing at the largest regular size: at accessibility sizes the capsule would
     // no longer fit beside the plus.
     .dynamicTypeSize(...DynamicTypeSize.xxLarge)
-    // The open menu's panel, its foot 10 pt above the capsule: part of the bar, so it lies over the fade below (the
+    // The open menu's panel, its foot 12 pt above the capsule: part of the bar, so it lies over the fade below (the
     // menus themselves grow with the type size).
-    .overlay(alignment: .top) { MenuPanel().alignmentGuide(.top) { $0[.bottom] + 10 } }
+    .overlay(alignment: .top) { MenuPanel().alignmentGuide(.top) { $0[.bottom] + T.s3 } }
     // Down into the screen's rounded corner (Alex, 22 Dec): as far from the bottom edge as from the sides, below the
     // safe area's line (the home indicator stays clear under it). A phone without one keeps a small gap.
     .padding(.bottom, Self.bottomGap - Self.safeBottom)
@@ -396,11 +396,11 @@ struct BottomBar: View {
     let area = store.area(nav.area)
     let on = nav.tab == 0
     return Button { withAnimation(.snappy(duration: 0.22)) { nav.tapArea() } } label: {
-      HStack(spacing: 6) {
+      HStack(spacing: T.gapIcon) {
         if let area { AreaTile(area: area, size: 26) } else { AllTile(size: 26) }
         Image(systemName: "chevron.up.chevron.down").font(.system(size: 11, weight: .semibold)).foregroundStyle(T.ink2)
       }
-      .padding(.leading, 12).padding(.trailing, 10).frame(height: 44)
+      .padding(.leading, T.s3).padding(.trailing, T.s3).frame(height: 44)
       .background(on ? T.chip : .clear, in: Capsule())
       .contentShape(Capsule())
     }
@@ -414,7 +414,7 @@ struct BottomBar: View {
   private var plus: some View {
     Image(systemName: "plus").font(.system(size: 22, weight: .regular)).foregroundStyle(T.ink)
       .rotationEffect(.degrees(nav.plusMenu ? 45 : 0))
-      .frame(width: 54, height: 54)
+      .frame(width: 52, height: 52)
       .glassEffect(.regular.interactive(), in: Circle())
       .contentShape(Circle())
       .onTapGesture { withAnimation(.snappy(duration: 0.22)) { nav.tapPlus() } }

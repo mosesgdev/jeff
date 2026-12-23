@@ -23,18 +23,18 @@ struct ArtifactCard: View {
 
   var body: some View {
     Button { if let u = URL(string: url) { openURL(u) } } label: {
-      HStack(spacing: 10) {
+      HStack(spacing: T.gap) {
         Image(systemName: "doc.richtext").font(.system(size: 16)).foregroundStyle(T.ink2)
           .frame(width: 32, height: 32)
           .background(T.chip, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-        VStack(alignment: .leading, spacing: 2) {
+        VStack(alignment: .leading, spacing: T.s05) {
           Text(title).font(T.ui).foregroundStyle(T.ink).lineLimit(1).truncationMode(.tail)
           Text(meta).font(T.meta).foregroundStyle(T.ink3).lineLimit(1).monospacedDigit()
         }
         Spacer(minLength: 0)
         Image(systemName: "arrow.up.right").font(.system(size: 12, weight: .semibold)).foregroundStyle(T.ink3)
       }
-      .padding(.leading, 8).padding(.trailing, 12).frame(minHeight: 52)
+      .padding(.leading, T.s2).padding(.trailing, T.s3).frame(minHeight: 52)
       .frame(maxWidth: 420, alignment: .leading)
       .background(T.surface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
       .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
@@ -63,7 +63,7 @@ struct QuietFileLine: View {
   let text: String
   var icon = "doc"
   var body: some View {
-    HStack(spacing: 6) {
+    HStack(spacing: T.gapIcon) {
       Image(systemName: icon).font(.system(size: 13)).foregroundStyle(T.ink3)
       Text(text).font(T.meta).foregroundStyle(T.ink3).lineLimit(1).truncationMode(.middle)
     }

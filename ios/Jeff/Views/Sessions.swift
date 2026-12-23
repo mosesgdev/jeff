@@ -38,7 +38,7 @@ struct NewSessionComposer: View {
   var body: some View {
     VStack(alignment: .leading, spacing: 0) {
       ProjectPick(areaId: areaId, value: Binding(get: { pick }, set: { pick = $0; touched = true }), auto: hasOpen, failed: failed)
-        .padding(.horizontal, T.composerSide + 4).padding(.bottom, 6)
+        .padding(.horizontal, T.composerSide + T.inset).padding(.bottom, T.s15)
       Composer(text: $text, placeholder: opened != nil ? "Aufgabe beschreiben" : "Neue Session in \((pick == Self.auto ? nil : store.project(areaId, pick)?.name) ?? store.area(areaId)?.label ?? "diesem Bereich")", busy: busy, focus: $typing, files: $files, commands: store.commands["default"]) {
         let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
         let f = files
@@ -113,14 +113,14 @@ struct ProjectPick: View {
           Section { Button { name = ""; adding = true } label: { Label("Neues Projekt", systemImage: "plus") } }
         }
       } label: {
-        HStack(spacing: 5) {
+        HStack(spacing: T.gapIcon) {
           Image(systemName: isAuto ? "sparkles" : "folder").font(.system(size: 12, weight: .semibold))
           Text(label).lineLimit(1)
           Image(systemName: "chevron.up.chevron.down").font(.system(size: 9, weight: .semibold))
         }
         .font(.footnote.weight(.medium))
         .foregroundStyle(T.ink)
-        .padding(.horizontal, 12).frame(height: 30)
+        .padding(.horizontal, T.padCtl).frame(height: 30)
         .background(T.surface, in: Capsule())
         .overlay(Capsule().stroke(T.ink.opacity(0.08), lineWidth: 1))
       }
@@ -160,7 +160,7 @@ struct NewSessionView: View {
       if let pending {
         Transcript(lines: [pending], working: true, runnable: false) { EmptyView() }
       } else {
-        VStack(spacing: 10) {
+        VStack(spacing: T.gap) {
           Spacer()
           Text("Was soll in \(store.project(areaId, project)?.name ?? area?.label ?? "diesem Bereich") passieren?").font(T.title()).foregroundStyle(T.ink)
             .multilineTextAlignment(.center)
@@ -168,7 +168,7 @@ struct NewSessionView: View {
           if let error { Text(error).font(T.meta).foregroundStyle(T.red) }
           Spacer()
         }
-        .padding(.horizontal, 32)
+        .padding(.horizontal, T.s8)
         .frame(maxWidth: .infinity)
       }
     }
@@ -203,7 +203,7 @@ struct SessionRow: View {
     PlainRow(title: named.title, subtitle: Self.line(session, place: place), strong: strong, tag: project, badge: named.btw ? "btw" : nil) {
       RunnerMark(t3: session.isT3)
     } trailing: {
-      HStack(spacing: 8) { ServerTag(session: session); StatusLabel(session: session, kind: kind == HomeStatus.own(session, now: store.clock) ? nil : kind) }
+      HStack(spacing: T.gap) { ServerTag(session: session); StatusLabel(session: session, kind: kind == HomeStatus.own(session, now: store.clock) ? nil : kind) }
     }
   }
 
@@ -253,7 +253,7 @@ struct SessionView: View {
       content(s)
         .chatHead {
           ChatHeader(title: s.title, subtitle: subtitle(s), avatar: AnyView(face(s)), status: AnyView(StatusLabel(session: s, quiet: true)), session: s, onPill: s.projectAuto == true && s.project != nil ? { actions = true } : nil) {
-            HStack(spacing: 8) {
+            HStack(spacing: T.gap) {
               let kids = s.kids(in: store.sessions)
               if !kids.isEmpty { UnterButton(kids: kids) { unter = true } }
               RoundButton(icon: "ellipsis", label: "Mehr") { actions = true }
@@ -358,7 +358,7 @@ struct SessionView: View {
     } else {
       // "Denkt nach" only for a real turn; batch workers after it show as "Arbeitet im Hintergrund" (homeStatus.ts).
       Transcript(lines: lines ?? store.withOpener(s.id, nil) ?? [], working: busy || s.agentTurn, waiting: s.state == .waiting ? s : nil, error: error, activity: store.activity[s.id], sessionId: s.id, background: s.agentTurn ? [] : s.batchWorkers) {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: T.gap) {
           if lines == nil, let p = s.preview, !p.isEmpty { MarkdownText(text: p) }
         }
       }
@@ -439,18 +439,18 @@ struct Composer: View {
   }
 
   var body: some View {
-    VStack(alignment: .leading, spacing: 8) {
+    VStack(alignment: .leading, spacing: T.gap) {
       if !slashRows.isEmpty { SlashMenu(rows: slashRows) { c in text = "/\(c.name) " } }
-      if let problem { Text(problem).font(T.meta).foregroundStyle(T.red).padding(.horizontal, 6) }
+      if let problem { Text(problem).font(T.meta).foregroundStyle(T.red).padding(.horizontal, T.s15) }
       if let files, !files.wrappedValue.isEmpty {
         ScrollView(.horizontal, showsIndicators: false) {
-          HStack(spacing: 8) {
+          HStack(spacing: T.gap) {
             ForEach(files.wrappedValue) { f in Chip(upload: f) { files.wrappedValue.removeAll { $0.id == f.id } } }
           }
-          .padding(.top, 4)
+          .padding(.top, T.s1)
         }
       }
-      HStack(alignment: .bottom, spacing: 2) {
+      HStack(alignment: .bottom, spacing: T.s05) {
         if files != nil {
           Menu {
             Button { picking = true } label: { Label("Fotos", systemImage: "photo.on.rectangle") }
@@ -471,8 +471,8 @@ struct Composer: View {
           .focused(focus)
           .font(T.body)
           .tint(T.ink)
-          .padding(.vertical, 10)
-          .padding(.leading, files != nil ? 2 : 12)
+          .padding(.vertical, T.s2).frame(minHeight: 40)
+          .padding(.leading, files != nil ? T.s05 : T.s3)
         if let live, empty {
           Button(action: live) {
             Image(systemName: "mic").font(.system(size: 19, weight: .regular))
@@ -498,14 +498,14 @@ struct Composer: View {
           .accessibilityLabel("Senden")
         }
       }
-      .padding(.horizontal, 3).padding(.vertical, 3)
+      .padding(T.s1)
       .frame(minHeight: T.composerHeight)
       // Solid like Buzz's composer (glass let the list read through behind the words).
       .background(T.surface, in: RoundedRectangle(cornerRadius: T.composerHeight / 2, style: .continuous))
       .overlay(RoundedRectangle(cornerRadius: T.composerHeight / 2, style: .continuous).stroke(T.ink.opacity(0.08), lineWidth: 1))
       .shadow(color: .black.opacity(0.25), radius: 12, y: 4)
     }
-    .padding(.horizontal, T.composerSide).padding(.bottom, 8)
+    .padding(.horizontal, T.composerSide).padding(.bottom, T.s2)
     .photosPicker(isPresented: $picking, selection: $photos, maxSelectionCount: 20, matching: .images)
     .onChange(of: photos) {
       let items = photos
@@ -551,15 +551,15 @@ struct Composer: View {
           if upload.isImage, let img = UIImage(data: upload.data) {
             Image(uiImage: img).resizable().scaledToFill().frame(width: 56, height: 56).clipShape(RoundedRectangle(cornerRadius: 12))
           } else {
-            HStack(spacing: 6) {
+            HStack(spacing: T.gapIcon) {
               Image(systemName: "doc").foregroundStyle(T.ink2)
               Text(upload.name).font(T.meta).foregroundStyle(T.ink).lineLimit(1).frame(maxWidth: 140, alignment: .leading)
             }
-            .padding(.horizontal, 10).frame(height: 56)
+            .padding(.horizontal, T.padCtl).frame(height: 56)
             .background(T.field, in: RoundedRectangle(cornerRadius: 12))
           }
         }
-        .padding(6)
+        .padding(T.s15)
         Button(action: remove) {
           Image(systemName: "xmark").font(.system(size: 9, weight: .bold)).foregroundStyle(.white)
             .frame(width: 20, height: 20).background(T.ink, in: Circle())
@@ -582,14 +582,14 @@ struct SlashMenu: View {
       LazyVStack(alignment: .leading, spacing: 0) {
         ForEach(rows) { c in
           Button { pick(c) } label: {
-            HStack(spacing: 10) {
+            HStack(spacing: T.gap) {
               Text("/\(c.name)").font(.subheadline.monospaced()).foregroundStyle(T.ink).lineLimit(1).truncationMode(.tail)
                 .layoutPriority(1)
               Text(c.desc).font(T.meta).foregroundStyle(T.ink2).lineLimit(1).truncationMode(.tail)
               Spacer(minLength: 0)
               if c.skill == true { Text("Skill").font(.caption2).foregroundStyle(T.ink3) }
             }
-            .padding(.horizontal, 12)
+            .padding(.horizontal, T.padCtl)
             .frame(height: rowHeight)
             .contentShape(Rectangle())
           }
@@ -600,7 +600,7 @@ struct SlashMenu: View {
     }
     .scrollBounceBehavior(.basedOnSize)
     .frame(height: CGFloat(min(rows.count, 8)) * rowHeight - (rows.count > 8 ? rowHeight / 2 : 0))
-    .padding(.vertical, 4)
+    .padding(.vertical, T.s1)
     .background(T.surface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
     .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(T.ink.opacity(0.08), lineWidth: 1))
     .shadow(color: .black.opacity(0.12), radius: 10, y: 3)

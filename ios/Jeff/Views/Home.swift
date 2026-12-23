@@ -90,16 +90,16 @@ struct HomeView: View {
   private var overview: some View {
     ScrollView {
       VStack(alignment: .leading, spacing: 0) {
-        if let e = store.error { Text(e).font(T.meta).foregroundStyle(T.red).padding(.leading, T.inset).padding(.bottom, 8) }
+        if let e = store.error { Text(e).font(T.meta).foregroundStyle(T.red).padding(.leading, T.inset).padding(.bottom, T.s2) }
         groupsView
         allAreas
       }
       .padding(.horizontal, T.pad)
     }
     // The last row stands clear above the glass tab bar and the plus (they float over the list).
-    .contentMargins(.bottom, 120, for: .scrollContent)
+    .contentMargins(.bottom, T.barRoom, for: .scrollContent)
     // the scroll indicator ends where the content does, above the tab bar
-    .contentMargins(.bottom, 120, for: .scrollIndicators)
+    .contentMargins(.bottom, T.barRoom, for: .scrollIndicators)
     .refreshable { hold = false; await store.refresh() }
   }
 
@@ -128,7 +128,7 @@ struct HomeView: View {
   @ViewBuilder private var groupsView: some View {
     let gs = groups
     if gs.isEmpty {
-      EmptyLine(text: store.online || !store.sessions.isEmpty ? "Keine offenen Sessions." : "Verbinde …").padding(.top, 20)
+      EmptyLine(text: store.online || !store.sessions.isEmpty ? "Keine offenen Sessions." : "Verbinde …").padding(.top, T.gapSec)
     }
     ForEach(gs) { g in
       HomeGroupView(group: g, color: g.id.isEmpty ? T.stNoArea : areaColor(store.area(g.id), in: store.config?.areas ?? []), all: g.id.isEmpty && allLoose, first: g.id == gs.first?.id, open: { path.append($0) }) {
@@ -141,7 +141,7 @@ struct HomeView: View {
   @ViewBuilder private var allAreas: some View {
     if !(store.config?.areas ?? []).isEmpty {
       NavigationLink(value: Dest.areas) { PlainRow(title: "Alle Bereiche") { RowSymbol(name: "square.grid.2x2") } }
-        .buttonStyle(.plain).padding(.top, 20)
+        .buttonStyle(.plain).padding(.top, T.gapSec)
     }
   }
 }
@@ -170,39 +170,39 @@ struct HomeGroupView: View {
   var body: some View {
     let rows = all ? group.rows : Array(group.rows.prefix(Self.max))
     let rest = group.rows.count - rows.count
-    VStack(alignment: .leading, spacing: 8) {
+    VStack(alignment: .leading, spacing: T.gap) {
       // Name and count on one line; when they don't fit (large type), the count goes under the name, never cut.
       ViewThatFits(in: .horizontal) {
-        HStack(alignment: .firstTextBaseline, spacing: 8) {
+        HStack(alignment: .firstTextBaseline, spacing: T.gap) {
           dot
           Text(group.name).font(T.section).foregroundStyle(T.ink).lineLimit(1)
           CountLine(parts: group.parts).font(T.meta).monospacedDigit()
         }
         .fixedSize(horizontal: true, vertical: false)
-        VStack(alignment: .leading, spacing: 2) {
-          HStack(alignment: .firstTextBaseline, spacing: 8) {
+        VStack(alignment: .leading, spacing: T.s05) {
+          HStack(alignment: .firstTextBaseline, spacing: T.gap) {
             dot
             Text(group.name).font(T.section).foregroundStyle(T.ink).lineLimit(2)
           }
-          CountLine(parts: group.parts).font(T.meta).monospacedDigit().padding(.leading, 16)
+          CountLine(parts: group.parts).font(T.meta).monospacedDigit().padding(.leading, T.s4)
         }
       }
       .padding(.leading, T.inset)
       .accessibilityElement(children: .combine).accessibilityAddTraits(.isHeader)
       VStack(spacing: 0) {
         ForEach(Array(rows.enumerated()), id: \.element.id) { i, r in
-          if i > 0 { Divider().overlay(T.hair).padding(.leading, 14) }
+          if i > 0 { Divider().overlay(T.hair).padding(.leading, T.s3) }
           Button { open(r.session.id) } label: { HomeRowView(session: r.session, kind: r.kind) }.buttonStyle(HomeRowStyle())
           ForEach(r.kids) { k in
-            Divider().overlay(T.hair).padding(.leading, 14)
+            Divider().overlay(T.hair).padding(.leading, T.s3)
             Button { open(k.id) } label: { HomeRowView(session: k, kind: HomeStatus.own(k), kid: true) }.buttonStyle(HomeRowStyle())
           }
         }
         if rest > 0 {
-          Divider().overlay(T.hair).padding(.leading, 14)
+          Divider().overlay(T.hair).padding(.leading, T.s3)
           Button(action: more) {
             Text("\(rest) weitere in \(group.name)").font(T.meta).foregroundStyle(T.ink2)
-              .frame(maxWidth: .infinity, minHeight: 40, alignment: .leading).padding(.horizontal, 14).contentShape(Rectangle())
+              .frame(maxWidth: .infinity, minHeight: 40, alignment: .leading).padding(.horizontal, T.padCtl).contentShape(Rectangle())
           }
           .buttonStyle(HomeRowStyle())
         }
@@ -210,7 +210,7 @@ struct HomeGroupView: View {
       .background(T.surface, in: RoundedRectangle(cornerRadius: T.cardRadius, style: .continuous))
       .clipShape(RoundedRectangle(cornerRadius: T.cardRadius, style: .continuous))
     }
-    .padding(.top, first ? 6 : 22)
+    .padding(.top, first ? T.s15 : T.gapSec)
   }
 }
 
@@ -226,17 +226,17 @@ struct HomeRowView: View {
       // At accessibility sizes the state and the time go under the title, which then has the row's full width
       // (beside it they took a column the whole row high and cut every title).
       if dynamicType.isAccessibilitySize {
-        HStack(alignment: .top, spacing: 10) {
+        HStack(alignment: .top, spacing: T.gap) {
           lead
-          VStack(alignment: .leading, spacing: 4) {
+          VStack(alignment: .leading, spacing: T.gapDense) {
             title.lineLimit(3)
-            HStack(spacing: 8) { ServerTag(session: session); mark; time }
+            HStack(spacing: T.gap) { ServerTag(session: session); mark; time }
           }
           .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .padding(.vertical, 8)
+        .padding(.vertical, T.s2)
       } else {
-        HStack(spacing: 10) {
+        HStack(spacing: T.gap) {
           lead
           title.lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
           ServerTag(session: session)
@@ -246,9 +246,9 @@ struct HomeRowView: View {
         }
       }
     }
-    .padding(.leading, kid ? 30 : 14).padding(.trailing, 14)
+    .padding(.leading, kid ? T.s4 : 0).padding(.horizontal, T.padRowX)
     .frame(minHeight: kid ? 38 : 48)
-    .treeLine(kid, gap: 10)
+    .treeLine(kid, gap: T.gap)
     .contentShape(Rectangle())
     .accessibilityElement(children: .combine)
   }
@@ -299,7 +299,7 @@ struct AreasView: View {
           Button { nav.area = a.id; dismiss() } label: { AreaRow(area: a) }.buttonStyle(.plain)
         }
       }
-      .padding(.horizontal, T.pad).padding(.bottom, 32)
+      .padding(.horizontal, T.pad).padding(.bottom, T.s8)
     }
     .overviewHead { OverviewBar { BackButton() } trailing: { EmptyView() } }
     .buzzPage()
@@ -339,7 +339,7 @@ struct AreaTile: View {
               img.resizable().scaledToFill().overlay(shape.strokeBorder(Color.primary.opacity(0.1), lineWidth: 0.5))
             } else {
               // A little white margin, so a round crop (the session head) never cuts the logo.
-              img.resizable().scaledToFit().padding(size * 0.14).background(Color.white)
+              img.resizable().scaledToFit().frame(width: size * 0.72, height: size * 0.72).frame(width: size, height: size).background(Color.white)
             }
           } else { letter }
         }
@@ -399,7 +399,7 @@ struct JeffChatView: View {
     Transcript(lines: chat.lines + mockLines, working: working, waiting: session?.state == .waiting ? session : nil, error: chat.error, activity: mockStatus ?? chat.sessionId.flatMap { store.activity[$0] }, sessionId: chat.sessionId, background: session?.agentTurn == true ? [] : (session?.batchWorkers ?? [])) {
       // The live Jeff sits in the head (one web view per screen); the empty chat only asks.
       Text("Was kann ich für dich tun?").font(T.title()).foregroundStyle(T.ink)
-        .frame(maxWidth: .infinity).padding(.top, 80)
+        .frame(maxWidth: .infinity).padding(.top, T.s8)
     }
     .chatHead {
       // The live Jeff (as on Home), in the floating head so it never scrolls; a tap makes him react.
@@ -534,7 +534,7 @@ struct Transcript<Empty: View>: View {
   var body: some View {
     ScrollViewReader { proxy in
       ScrollView {
-        LazyVStack(alignment: .leading, spacing: 14) {
+        LazyVStack(alignment: .leading, spacing: T.gapCard) {
           if lines.isEmpty && !working { empty() }
           ForEach(turns, id: \.id) { t in
             // A child's report, a note, a failed queued start (the app sent it, not Alex): one short line.
@@ -563,7 +563,7 @@ struct Transcript<Empty: View>: View {
           // The end after the newest answer: in view for 2 s = read (Core/ReadState.swift).
           ReadEnd().id("end")
         }
-        .padding(.horizontal, 12).padding(.vertical, 8)
+        .padding(.horizontal, T.padRowX).padding(.vertical, T.padRowY)
       }
       .scrollDismissesKeyboard(.interactively)
       .animation(.easeOut(duration: 0.25), value: working)
@@ -582,12 +582,12 @@ struct Transcript<Empty: View>: View {
 struct CommandNote: View {
   let line: ChatLine
   var body: some View {
-    VStack(alignment: .leading, spacing: 3) {
+    VStack(alignment: .leading, spacing: T.s05) {
       if let c = line.cmd { Text(c).font(.caption.monospaced()).foregroundStyle(T.ink3).lineLimit(1).truncationMode(.tail) }
       Text(line.text).font(T.meta).foregroundStyle(line.bad ? T.red : T.ink2).textSelection(.enabled)
     }
     .frame(maxWidth: .infinity, alignment: .leading)
-    .padding(.horizontal, 12).padding(.vertical, 8)
+    .padding(.horizontal, T.padRowX).padding(.vertical, T.padRowY)
     .background(T.surface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
     .accessibilityElement(children: .combine)
   }
@@ -614,8 +614,8 @@ struct MyBubble: View {
 
   var body: some View {
     HStack {
-      Spacer(minLength: 72)
-      VStack(alignment: .trailing, spacing: 6) {
+      Spacer(minLength: T.bubbleRoom)
+      VStack(alignment: .trailing, spacing: T.s15) {
         ForEach(Array(line.local.enumerated()), id: \.offset) { _, d in
           if let img = UIImage(data: d) { Image(uiImage: img).resizable().scaledToFit().frame(maxWidth: 220, maxHeight: 260).clipShape(RoundedRectangle(cornerRadius: 14)) }
         }
@@ -628,13 +628,13 @@ struct MyBubble: View {
           .onTapGesture { open(path, name: URL(string: path)?.lastPathComponent ?? "Bild") }
         }
         ForEach(line.files, id: \.self) { f in
-          HStack(spacing: 6) {
+          HStack(spacing: T.gapIcon) {
             Image(systemName: "doc").font(.system(size: 12))
             Text(f.name).lineLimit(1).truncationMode(.middle)
             if let s = f.sizeLabel { Text(s).foregroundStyle(T.ink3).monospacedDigit() }
           }
           .font(T.meta).foregroundStyle(T.ink)
-          .padding(.horizontal, 12).padding(.vertical, 8)
+          .padding(.horizontal, T.padRowX).padding(.vertical, T.padRowY)
           .background(T.field, in: RoundedRectangle(cornerRadius: 12))
           .contentShape(Rectangle())
           .onTapGesture { if let u = f.url { open(u, name: f.name) } }
@@ -665,21 +665,21 @@ struct AgentCard<Content: View>: View {
   var named = true
   @ViewBuilder var content: () -> Content
   var body: some View {
-    HStack(alignment: .bottom, spacing: 8) {
+    HStack(alignment: .bottom, spacing: T.gap) {
       AgentFace(who: who)
-      VStack(alignment: .leading, spacing: 4) {
+      VStack(alignment: .leading, spacing: T.gapDense) {
         if named {
-          HStack(spacing: 6) {
+          HStack(spacing: T.gapIcon) {
             Text(who)
             if working && Content.self != EmptyView.self { Spinner(size: 9) }
           }
-          .font(T.meta).foregroundStyle(T.ink2).padding(.leading, 4)
+          .font(T.meta).foregroundStyle(T.ink2).padding(.leading, T.inset)
         }
         OtherBubble {
           if Content.self == EmptyView.self { Spinner(label: "Läuft") } else { content() }
         }
       }
-      Spacer(minLength: 12)
+      Spacer(minLength: T.s3)
     }
     // The whole column: a lazy stack sizes to its widest row and centres it, so a card must not move sideways
     // when a widget in it grows.
@@ -692,7 +692,7 @@ struct WaitingCard: View {
   @Environment(Store.self) private var store
   let session: Session
   var body: some View {
-    VStack(alignment: .leading, spacing: 12) {
+    VStack(alignment: .leading, spacing: T.s3) {
       Text(session.isApproval ? "Freigabe" : "Frage").font(T.rowTitle).foregroundStyle(T.blue)
       if let p = session.preview { Text(p).font(T.body).foregroundStyle(T.ink) }
       if session.isApproval && !session.isT3 {
@@ -704,7 +704,7 @@ struct WaitingCard: View {
         Text("Diese Freigabe entscheidest du noch am Mac.").font(T.meta).foregroundStyle(T.ink2)
       }
     }
-    .padding(16)
+    .padding(T.padCard)
     .frame(maxWidth: .infinity, alignment: .leading)
     .background(T.bluebg, in: RoundedRectangle(cornerRadius: T.bubbleRadius, style: .continuous))
   }

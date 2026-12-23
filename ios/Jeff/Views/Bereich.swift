@@ -164,7 +164,7 @@ struct BereichView: View {
       LazyVStack(alignment: .leading, spacing: 0) {
         if let c = fp?.closedDate {
           Text("Abgeschlossen am \(c.formatted(.dateTime.day().month(.wide).year().locale(Locale(identifier: "de_DE")))). Sessions, Meetings und Dokumente bleiben hier.")
-            .font(T.meta).foregroundStyle(T.ink2).padding(.leading, T.inset).padding(.bottom, 4)
+            .font(T.meta).foregroundStyle(T.ink2).padding(.leading, T.inset).padding(.bottom, T.s1)
         }
         if let filter, let p = fp, p.coordinated, coordTab != 2 { coordBody(m, p) }
         else if let filter { projectBody(m, filter) } else { dashboard(m) }
@@ -172,17 +172,17 @@ struct BereichView: View {
           FoldTitle(text: "\(archived.count) archiviert", open: $showArchived)
           if showArchived { ForEach(archived.prefix(60)) { s in sessionLink(s, tag: filter == nil) } }
         }
-        if let error { Text(error).font(T.meta).foregroundStyle(T.red).padding(.leading, T.inset).padding(.top, 12) }
+        if let error { Text(error).font(T.meta).foregroundStyle(T.red).padding(.leading, T.inset).padding(.top, T.s3) }
       }
-      .padding(.horizontal, T.pad).padding(.bottom, 24)
+      .padding(.horizontal, T.pad).padding(.bottom, T.s6)
       // The first section's heading brings its own space; the head's bubble already parts it from the head.
-      .padding(.top, fp?.closedDate == nil ? -14 : 0)
+      .padding(.top, fp?.closedDate == nil ? -T.s4 : 0)
       // The whole Bereich and one project are two lists: a lazy stack kept the dashboard's rows (with their project
       // chip) for the same sessions in the project's list; a new identity per scope draws each list fresh.
       .id(filter ?? "")
     }
     // Embedded, the glass tab bar and the plus float over the list: the last row stands clear above them (as Home).
-    .contentMargins(.bottom, embedded ? 120 : 0, for: .scrollContent)
+    .contentMargins(.bottom, embedded ? T.barRoom : 0, for: .scrollContent)
     .scrollDismissesKeyboard(.interactively)
   }
 
@@ -312,7 +312,7 @@ struct BereichView: View {
           Button { newFor = nil; newName = ""; adding = true } label: {
             Image(systemName: "plus").font(.body.weight(.medium)).foregroundStyle(T.ink2).frame(width: T.round, height: T.round).contentShape(Rectangle())
           }
-          .buttonStyle(.plain).padding(.top, 14).accessibilityLabel("Neues Projekt")
+          .buttonStyle(.plain).padding(.top, T.s4).accessibilityLabel("Neues Projekt")
         }
       }
       if pj == nil { EmptyLine(text: "Lädt …") }
@@ -362,9 +362,9 @@ struct BereichView: View {
     Button { withAnimation(.snappy(duration: 0.22)) { filter = g.p.id } } label: {
       let big = dynamicType.isAccessibilitySize
       let state = Text(Self.stateLine(g.c)).font(T.meta).monospacedDigit().foregroundStyle(g.c.need > 0 ? T.stNeed : T.ink2)
-      HStack(alignment: big ? .top : .center, spacing: 10) {
+      HStack(alignment: big ? .top : .center, spacing: T.gap) {
         ProjectIcon(id: g.p.id, name: g.p.name)
-        VStack(alignment: .leading, spacing: 1) {
+        VStack(alignment: .leading, spacing: T.s05) {
           Text(g.p.name).font(.body.weight(.semibold)).foregroundStyle(T.ink).lineLimit(big ? 2 : 1)
           if let goal = g.p.goal, !goal.isEmpty { Text(goal).font(T.meta).foregroundStyle(T.ink3).lineLimit(big ? 2 : 1) }
           if g.p.coordinated { Text("Koordinator").font(T.meta).foregroundStyle(T.ink3).lineLimit(1) }
@@ -372,13 +372,13 @@ struct BereichView: View {
           if big { state.lineLimit(2) }
         }
         if !big {
-          Spacer(minLength: 8)
+          Spacer(minLength: T.gap)
           // The state is never cut: the goal line gives way.
           state.lineLimit(1).layoutPriority(1)
         }
       }
-      .padding(.vertical, big ? 6 : 0)
-      .padding(.leading, 4)
+      .padding(.vertical, big ? T.s15 : 0)
+      .padding(.leading, T.inset)
       .frame(minHeight: T.rowHeight)
       .contentShape(Rectangle())
     }
@@ -394,10 +394,10 @@ struct BereichView: View {
     if g.rows.count > Self.projectRows {
       Button { withAnimation(.snappy(duration: 0.22)) { filter = g.p.id } } label: {
         Text("+\(g.rows.count - Self.projectRows) weitere").font(T.meta).monospacedDigit().foregroundStyle(T.ink3)
-          .frame(maxWidth: .infinity, minHeight: 36, alignment: .leading).contentShape(Rectangle())
+          .padding(.leading, T.inset).frame(maxWidth: .infinity, minHeight: 36, alignment: .leading).contentShape(Rectangle())
       }
       .buttonStyle(.plain)
-      .padding(.leading, 24 + 4)
+      .padding(.leading, T.s6)
       .accessibilityHint("Zeigt \(g.p.name)")
     }
   }
@@ -408,18 +408,18 @@ struct BereichView: View {
   /// Closed ones the same with a check and their day, under "Abgeschlossen (N)".
   private func quietRow(_ p: Project, last: Double? = nil) -> some View {
     Button { withAnimation(.snappy(duration: 0.22)) { filter = p.id } } label: {
-      HStack(spacing: 10) {
+      HStack(spacing: T.gap) {
         if p.closed != nil {
           Image(systemName: "checkmark").font(.system(size: 12, weight: .semibold)).foregroundStyle(T.ink3).frame(width: 22, height: 22)
         } else { ProjectIcon(id: p.id, name: p.name) }
         Text(p.name).font(.body.weight(.medium)).foregroundStyle(T.read).lineLimit(1).layoutPriority(1)
         if p.closed == nil, let goal = p.goal, !goal.isEmpty { Text(goal).font(T.meta).foregroundStyle(T.ink3).lineLimit(1) }
-        Spacer(minLength: 8)
+        Spacer(minLength: T.gap)
         if p.coordinated && p.closed == nil { Text("Koordinator").font(T.meta).foregroundStyle(T.ink3).lineLimit(1).fixedSize() }
         if let c = p.closedDate { Text("abgeschlossen \(c.formatted(.dateTime.day().month(.abbreviated).locale(Locale(identifier: "de_DE"))))").font(T.meta).foregroundStyle(T.ink3).lineLimit(1) }
         else if let last, last > 0 { Text(shortTime(Date(timeIntervalSince1970: last / 1000))).font(T.meta).monospacedDigit().foregroundStyle(T.ink3).lineLimit(1).fixedSize() }
       }
-      .padding(.leading, 4)
+      .padding(.leading, T.inset)
       .frame(minHeight: 40)
       .contentShape(Rectangle())
     }
@@ -464,7 +464,7 @@ struct BereichView: View {
     // One calm line for a project where nothing happened yet, not a stack of "Keine …".
     if m.need.isEmpty && run.isEmpty && fertig.isEmpty && ms.isEmpty {
       EmptyLine(text: Self.emptyProject(closed: fp?.closedDate != nil, composer: !embedded, agent: store.config?.agent.name ?? "Jeff"))
-        .padding(.top, 14)
+        .padding(.top, T.s4)
     }
     artifactSection(id)
     projectContext(id)
@@ -487,18 +487,18 @@ struct BereichView: View {
   /// The conversation on top, then "Sessions" (Braucht dich, Läuft, Wartet, Fertig: every session of the project, the
   /// coordinator not) or "Kontext" (Projektkontext first, then meetings and documents).
   @ViewBuilder private func coordBody(_ m: BModel, _ p: Project) -> some View {
-    CoordinatorRow(project: p).padding(.top, 14)
+    CoordinatorRow(project: p).padding(.top, T.s4)
     Picker("Ansicht", selection: $coordTab) {
       Text("Sessions").tag(0)
       Text("Artefakte").tag(3)
       Text("Kontext").tag(1)
     }
     .pickerStyle(.segmented)
-    .padding(.horizontal, T.inset).padding(.top, 14)
+    .padding(.horizontal, T.inset).padding(.top, T.s4)
     if coordTab == 3 {
       artifactSection(p.id, all: true)
       if (store.artifacts[Store.docKey(areaId, p.id)] ?? []).isEmpty {
-        EmptyLine(text: "Noch keine Artefakte. Was die Sessions als Claude-Artefakt veröffentlichen, erscheint hier.").padding(.top, 14)
+        EmptyLine(text: "Noch keine Artefakte. Was die Sessions als Claude-Artefakt veröffentlichen, erscheint hier.").padding(.top, T.s4)
       }
     } else if coordTab == 1 {
       projectContext(p.id)
@@ -530,7 +530,7 @@ struct BereichView: View {
         more(min(fertig.count, 60), "pfertig")
       }
       if m.need.isEmpty && run.isEmpty && fertig.isEmpty {
-        EmptyLine(text: "Noch keine Sessions. Was du dem Koordinator aufträgst, erscheint hier.").padding(.top, 14)
+        EmptyLine(text: "Noch keine Sessions. Was du dem Koordinator aufträgst, erscheint hier.").padding(.top, T.s4)
       }
     }
   }
@@ -543,7 +543,7 @@ struct BereichView: View {
       SectionTitle(text: "Artefakte")
       ForEach(showAll ? list : capped(list, "arts")) { a in
         let meta = [a.kind.isEmpty ? nil : Self.kindLabel(a.kind), a.sessionTitle, shortTime(Date(timeIntervalSince1970: a.at / 1000))].compactMap { $0 }.joined(separator: " · ")
-        ArtifactCard(url: a.url, title: a.title, meta: meta).padding(.horizontal, T.inset).padding(.vertical, 3)
+        ArtifactCard(url: a.url, title: a.title, meta: meta).padding(.horizontal, T.inset).padding(.vertical, T.s1)
       }
       if !showAll { more(list.count, "arts") }
     }
@@ -556,14 +556,14 @@ struct BereichView: View {
   @ViewBuilder private func projectContext(_ id: String) -> some View {
     if let page = store.pages[Store.docKey(areaId, id)] {
       SectionTitle(text: "Projektkontext")
-      VStack(alignment: .leading, spacing: 10) {
+      VStack(alignment: .leading, spacing: T.gap) {
         if page.empty {
           Text("Ziel und Regeln fehlen noch. \(store.config?.agent.name ?? "Jeff") bekommt sie, sobald sie auf der Projektseite stehen.")
             .font(T.ui).foregroundStyle(T.ink2)
         } else {
           ForEach([("Ziel", page.goal), ("Stand", page.state), ("Regeln", page.rules), ("Projektseite", page.goal == nil && page.state == nil && page.rules == nil ? page.intro : nil)], id: \.0) { item in
             if let t = item.1, !t.isEmpty {
-              VStack(alignment: .leading, spacing: 2) {
+              VStack(alignment: .leading, spacing: T.s05) {
                 Text(item.0).font(T.meta.weight(.semibold)).foregroundStyle(T.ink2)
                 Text(t).font(T.ui).foregroundStyle(T.ink).lineLimit(6)
               }
@@ -571,7 +571,7 @@ struct BereichView: View {
           }
         }
       }
-      .padding(.leading, T.inset).padding(.trailing, 8).padding(.vertical, 4)
+      .padding(.leading, T.inset).padding(.trailing, T.s2).padding(.vertical, T.s1)
       DocRow(doc: VaultDoc(path: page.path, name: "context.md", updated: 0, size: 0, project: id), label: "Projektseite öffnen", icon: "doc.text")
       factsSection(page.facts, title: "Gemerkt", key: "pfacts")
     }
@@ -620,14 +620,14 @@ struct BereichView: View {
         PlainRow(title: "Alle anzeigen (\(n))") { RowSymbol(name: "arrow.down") }
       }
       .buttonStyle(.plain)
-      .padding(.leading, CGFloat(indent) * 24)
+      .padding(.leading, CGFloat(indent) * T.s6)
     }
   }
 
   private func sessionLink(_ s: Session, tag: Bool = true, indent: Int = 0, kid: Bool = false) -> some View {
     NavigationLink(value: s.id) {
       SessionRow(session: s, showProject: tag)
-        .padding(.leading, CGFloat(indent) * 24)
+        .padding(.leading, CGFloat(indent) * T.s6)
         // An Unter-Session hangs under its parent with a tree line to its icon's middle (DESIGN.md "Hierarchie").
         .treeLine(kid, gap: 8)
     }
@@ -642,7 +642,7 @@ struct BereichView: View {
   }
 
   private func meetingLink(_ m: MeetingRow, indent: Int = 0) -> some View {
-    NavigationLink(value: m) { MeetingRowView(meeting: m).padding(.leading, CGFloat(indent) * 24) }.buttonStyle(.plain)
+    NavigationLink(value: m) { MeetingRowView(meeting: m).padding(.leading, CGFloat(indent) * T.s6) }.buttonStyle(.plain)
   }
 
   // MARK: Actions
@@ -726,7 +726,7 @@ struct MeetingRowView: View {
     PlainRow(title: meeting.label, subtitle: sub.isEmpty ? nil : sub, strong: open > 0) {
       Image(systemName: meeting.isTalk ? "waveform" : "calendar").font(.system(size: 17)).foregroundStyle(T.ink2)
     } trailing: {
-      HStack(spacing: 6) {
+      HStack(spacing: T.gapIcon) {
         if open > 0 { Circle().fill(T.blue).frame(width: 8, height: 8).accessibilityLabel("Zusagen offen") }
         Text(meeting.when).font(T.meta).monospacedDigit().foregroundStyle(T.ink2).lineLimit(1)
       }
@@ -753,11 +753,11 @@ struct MeetingView: View {
       VStack(alignment: .leading, spacing: 0) {
         LargeTitle(text: row.label)
         Text(subtitle).font(T.ui).foregroundStyle(T.ink2).padding(.leading, T.inset)
-        if let error { Text(error).font(T.meta).foregroundStyle(T.red).padding(.leading, T.inset).padding(.top, 12) }
+        if let error { Text(error).font(T.meta).foregroundStyle(T.red).padding(.leading, T.inset).padding(.top, T.s3) }
         if let d = detail {
           if let s = d.summary {
             if d.talk?.stale == true {
-              Text("Seit der Zusammenfassung weitergeredet.").font(T.meta).foregroundStyle(T.ink2).padding(.leading, 4).padding(.top, 8)
+              Text("Seit der Zusammenfassung weitergeredet.").font(T.meta).foregroundStyle(T.ink2).padding(.leading, T.inset).padding(.top, T.s2)
             }
             list("Kernpunkte", s.kernpunkte)
             list("Entscheidungen", s.entscheidungen)
@@ -768,17 +768,17 @@ struct MeetingView: View {
             list("Offene Fragen", s.fragen.map(\.text))
           } else if let desc = d.desc, !desc.isEmpty {
             SectionTitle(text: "Einladung")
-            Text(desc).font(T.body).foregroundStyle(T.read).padding(.leading, 4)
+            Text(desc).font(T.body).foregroundStyle(T.read).padding(.leading, T.inset)
           } else {
-            EmptyLine(text: row.empty ? "Keine Aufnahme." : row.isTalk ? "Keine Zusammenfassung. Jeff schreibt sie, sobald das Gespräch ruht." : "Keine Zusammenfassung. Am Mac lässt sie sich erstellen.").padding(.top, 16)
+            EmptyLine(text: row.empty ? "Keine Aufnahme." : row.isTalk ? "Keine Zusammenfassung. Jeff schreibt sie, sobald das Gespräch ruht." : "Keine Zusammenfassung. Am Mac lässt sie sich erstellen.").padding(.top, T.s4)
           }
           if let t = d.talk { talk(t) }
           if row.isTalk && !d.transcript.isEmpty { lines(d) }
         } else if error == nil {
-          EmptyLine(text: "Lädt …").padding(.top, 16)
+          EmptyLine(text: "Lädt …").padding(.top, T.s4)
         }
       }
-      .padding(.horizontal, T.pad).padding(.bottom, 32)
+      .padding(.horizontal, T.pad).padding(.bottom, T.s8)
     }
     .overviewHead {
       OverviewBar { BackButton() } trailing: {
@@ -823,13 +823,13 @@ struct MeetingView: View {
       detail?.done = done ? d.done.filter { $0 != i } : d.done + [i]
       Task { try? await store.setPromiseDone(meeting.id, i, !done) }
     } label: {
-      HStack(alignment: .firstTextBaseline, spacing: 10) {
+      HStack(alignment: .firstTextBaseline, spacing: T.gap) {
         Image(systemName: done ? "checkmark.circle.fill" : "circle").foregroundStyle(done ? T.green : isMe(z.wer) ? T.blue : T.ink2)
         Text([who, z.text, z.bis.map { "(bis \($0))" }].compactMap { $0 }.joined(separator: " "))
           .font(T.body).foregroundStyle(done ? T.ink3 : T.ink).strikethrough(done).multilineTextAlignment(.leading)
         Spacer(minLength: 0)
       }
-      .padding(.leading, 4).padding(.vertical, 6).frame(minHeight: 44).contentShape(Rectangle())
+      .padding(.leading, T.inset).padding(.vertical, T.s15).frame(minHeight: 44).contentShape(Rectangle())
     }
     .buttonStyle(.plain)
     .accessibilityAddTraits(done ? .isSelected : [])
@@ -850,7 +850,7 @@ struct MeetingView: View {
       NavigationLink(value: s.id) {
         PlainRow(title: s.title, subtitle: sub ?? store.area(s.area)?.label) {
           RunnerMark(t3: s.isT3)
-        } trailing: { HStack(spacing: 8) { ServerTag(session: s); StatusLabel(session: s) } }
+        } trailing: { HStack(spacing: T.gap) { ServerTag(session: s); StatusLabel(session: s) } }
       }
       .buttonStyle(.plain)
     } else {
@@ -864,8 +864,8 @@ struct MeetingView: View {
     FoldTitle(text: "Transkript · \(d.transcript.count) Nachrichten", open: $transcript)
     if transcript {
       ForEach(Array(d.transcript.enumerated()), id: \.offset) { _, l in
-        VStack(alignment: .leading, spacing: 2) {
-          HStack(spacing: 6) {
+        VStack(alignment: .leading, spacing: T.s05) {
+          HStack(spacing: T.gapIcon) {
             Text(isMe(l.who ?? "") ? "Du" : (l.who ?? "")).font(T.meta.weight(.semibold)).foregroundStyle(T.ink)
             if let ts = l.ts, !ts.isEmpty { Text(ts).font(T.micro).foregroundStyle(T.ink3) }
           }
@@ -873,7 +873,7 @@ struct MeetingView: View {
           Text((try? AttributedString(markdown: l.text, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace))) ?? AttributedString(l.text))
             .font(T.body).foregroundStyle(T.read).textSelection(.enabled)
         }
-        .padding(.leading, 4).padding(.vertical, 6)
+        .padding(.leading, T.inset).padding(.vertical, T.s15)
       }
     }
   }
@@ -894,11 +894,11 @@ struct MeetingView: View {
     if !items.isEmpty {
       SectionTitle(text: title)
       ForEach(Array(items.enumerated()), id: \.offset) { _, t in
-        HStack(alignment: .firstTextBaseline, spacing: 10) {
+        HStack(alignment: .firstTextBaseline, spacing: T.gap) {
           Text("•").foregroundStyle(T.ink3)
           Text(t).font(T.body).foregroundStyle(T.ink)
         }
-        .padding(.leading, 4).padding(.vertical, 3)
+        .padding(.leading, T.inset).padding(.vertical, T.s1)
       }
     }
   }

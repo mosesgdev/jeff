@@ -39,20 +39,20 @@ struct MailView: View {
             ForEach(Folder.allCases) { Text($0.label).tag($0) }
           }
           .pickerStyle(.segmented)
-          .padding(.bottom, 10)
-          if let error { Text(error).font(T.meta).foregroundStyle(T.red).padding(.leading, T.inset).padding(.bottom, 8) }
+          .padding(.bottom, T.s3)
+          if let error { Text(error).font(T.meta).foregroundStyle(T.red).padding(.leading, T.inset).padding(.bottom, T.s2) }
           ForEach(shown, id: \.key) { t in
             NavigationLink(value: t) { MailListRow(thread: t, sent: folder == .sent) }.buttonStyle(.plain)
           }
           if shown.isEmpty && !loading {
             EmptyLine(text: folder == .waiting ? "Keine Mails für dich." : "Keine Mails.")
           }
-          if loading { ProgressView().frame(maxWidth: .infinity).padding(.top, 20) }
+          if loading { ProgressView().frame(maxWidth: .infinity).padding(.top, T.gapSec) }
           if (folder != .waiting || !query.isEmpty) && more && !threads.isEmpty && !loading {
             SeeAllRow(title: "Ältere laden") { Task { await load(append: true) } }
           }
         }
-        .padding(.horizontal, T.pad).padding(.bottom, 100)
+        .padding(.horizontal, T.pad).padding(.bottom, T.barRoomCards)
       }
       .modifier(MailFrame(embedded: embedded, folder: folder.label))
       .onChange(of: query) { if query.isEmpty { Task { await load() } } }
@@ -88,13 +88,13 @@ struct MailListRow: View {
   var sent = false
   private var unread: Bool { (thread.unread ?? 0) > 0 }
   var body: some View {
-    HStack(alignment: .top, spacing: 12) {
+    HStack(alignment: .top, spacing: T.gapBar) {
       Avatar(url: nil, name: thread.last_from, size: 36)
-      VStack(alignment: .leading, spacing: 2) {
-        HStack(spacing: 6) {
+      VStack(alignment: .leading, spacing: T.s05) {
+        HStack(spacing: T.gapIcon) {
           Text(thread.last_from).font(.body.weight(unread ? .semibold : .regular)).foregroundStyle(unread ? T.ink : T.read).lineLimit(1)
           if let n = thread.msg_count, n > 1 { Text("\(n)").font(T.micro).foregroundStyle(T.ink2) }
-          Spacer(minLength: 6)
+          Spacer(minLength: T.s15)
           if thread.has_attach == 1 { Image(systemName: "paperclip").font(.system(size: 12)).foregroundStyle(T.ink2) }
           if thread.starred == 1 { Image(systemName: "star.fill").font(.system(size: 12)).foregroundStyle(T.ink2) }
           Text(shortTime(thread.date)).font(T.meta).monospacedDigit().foregroundStyle(T.ink2)
@@ -103,12 +103,12 @@ struct MailListRow: View {
           .font(.subheadline.weight(unread ? .semibold : .regular)).foregroundStyle(unread ? T.ink : T.read).lineLimit(1)
         Text(thread.snippet).font(T.meta).foregroundStyle(T.ink2).lineLimit(2)
         if let area = store.area(thread.area) {
-          HStack(spacing: 5) { Swatch(color: areaColor(area, in: store.config?.areas ?? [])); Text(area.label) }
-            .font(T.meta).foregroundStyle(T.ink2).padding(.top, 1)
+          HStack(spacing: T.gapIcon) { Swatch(color: areaColor(area, in: store.config?.areas ?? [])); Text(area.label) }
+            .font(T.meta).foregroundStyle(T.ink2).padding(.top, T.s05)
         }
       }
     }
-    .padding(.leading, 4).padding(.vertical, 10)
+    .padding(.leading, T.inset).padding(.vertical, T.s3)
     .contentShape(Rectangle())
     .accessibilityElement(children: .combine)
   }
@@ -130,10 +130,10 @@ struct MailThreadView: View {
 
   var body: some View {
     ScrollView {
-      VStack(alignment: .leading, spacing: 12) {
+      VStack(alignment: .leading, spacing: T.s3) {
         Text(thread.subject.isEmpty ? "(ohne Betreff)" : thread.subject).font(T.title()).foregroundStyle(T.ink)
           .frame(maxWidth: .infinity, alignment: .center).multilineTextAlignment(.center)
-          .padding(.horizontal, 8).padding(.bottom, 4)
+          .padding(.horizontal, T.padCtlSm).padding(.bottom, T.s1)
         if let error { Text(error).font(T.meta).foregroundStyle(T.red) }
         if let s = detail?.jeff?.summary {
           AgentCard(who: "Jeff") {
@@ -141,7 +141,7 @@ struct MailThreadView: View {
             MarkdownText(text: s.text)
           }
         }
-        if detail == nil && error == nil { ProgressView().frame(maxWidth: .infinity).padding(.top, 30) }
+        if detail == nil && error == nil { ProgressView().frame(maxWidth: .infinity).padding(.top, T.s8) }
         ForEach(detail?.messages ?? []) { m in
           MessageCard(message: m, open: open.contains(m.id), box: thread.box) {
             if open.contains(m.id) { open.remove(m.id) } else { open.insert(m.id) }
@@ -158,7 +158,7 @@ struct MailThreadView: View {
           }
         }
       }
-      .padding(.horizontal, 12).padding(.vertical, 8).padding(.bottom, 20)
+      .padding(.horizontal, T.padRowX).padding(.vertical, T.padRowY).padding(.bottom, T.s6)
       .frame(maxWidth: .infinity, alignment: .leading)
     }
     .scrollDismissesKeyboard(.interactively)
@@ -234,11 +234,11 @@ struct MessageCard: View {
   let original: () -> Void
 
   var body: some View {
-    VStack(alignment: .leading, spacing: 10) {
+    VStack(alignment: .leading, spacing: T.gap) {
       Button(action: toggle) {
-        HStack(alignment: .top, spacing: 10) {
+        HStack(alignment: .top, spacing: T.gap) {
           Avatar(url: nil, name: message.is_me == 1 ? "Du" : message.sender, size: 32)
-          VStack(alignment: .leading, spacing: 2) {
+          VStack(alignment: .leading, spacing: T.s05) {
             HStack {
               Text(message.is_me == 1 ? "Du" : message.sender).font(.body.weight(.semibold)).foregroundStyle(T.ink).lineLimit(1)
               Spacer()
@@ -257,11 +257,11 @@ struct MessageCard: View {
         let files = (message.attachments ?? []).filter { $0.cid == nil && !($0.name ?? "").isEmpty }
         if !files.isEmpty {
           ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
+            HStack(spacing: T.gap) {
               ForEach(files, id: \.part) { f in
                 Link(destination: API.url("/api/mail/\(API.esc(box))/att/\(API.esc(message.id))/\(API.esc(f.part))?inline=1")) {
                   Label(f.name ?? "Anhang", systemImage: "paperclip").font(T.meta).foregroundStyle(T.ink).lineLimit(1)
-                    .padding(.horizontal, 10).padding(.vertical, 7).background(T.field, in: Capsule())
+                    .padding(.horizontal, T.padCtl).padding(.vertical, T.s2).background(T.field, in: Capsule())
                 }
               }
             }
@@ -272,7 +272,7 @@ struct MessageCard: View {
         }
       }
     }
-    .padding(.horizontal, 14).padding(.vertical, 12)
+    .padding(.horizontal, T.pad).padding(.vertical, T.s3)
     .frame(maxWidth: .infinity, alignment: .leading)
     .background(T.bubble, in: RoundedRectangle(cornerRadius: T.bubbleRadius, style: .continuous))
   }
@@ -320,13 +320,13 @@ struct MailReply: View {
   @FocusState private var typing: Bool
 
   var body: some View {
-    VStack(spacing: 6) {
+    VStack(spacing: T.s15) {
       if let sending {
         Text("Sendet an \(to): „\(oneLine(sending, 24))“ …").font(T.meta).foregroundStyle(T.ink2).lineLimit(1)
-          .padding(.horizontal, 16)
+          .padding(.horizontal, T.pad)
       }
       if done { Text("Gesendet.").font(T.meta).foregroundStyle(T.ink2) }
-      if let error { Text(error).font(T.meta).foregroundStyle(T.red).padding(.horizontal, 16) }
+      if let error { Text(error).font(T.meta).foregroundStyle(T.red).padding(.horizontal, T.pad) }
       Composer(text: $text, placeholder: "Antworten an \(to)", busy: sending != nil, focus: $typing) { start() }
     }
   }

@@ -23,6 +23,13 @@ enum W {
   static let hangUp = Color(hex: "#d93f3f")
   /// T.stDone (dark)
   static let done = Color(hex: "#4cc38a")
+
+  // T.s* (DESIGN.md "Spacing"): the same scale on the wrist.
+  static let s05: CGFloat = 2
+  static let s1: CGFloat = 4
+  static let s15: CGFloat = 6
+  static let s2: CGFloat = 8
+  static let s3: CGFloat = 12
 }
 
 extension Color {
@@ -37,7 +44,7 @@ extension Color {
 struct StatusWord: View {
   let text: String
   var body: some View {
-    HStack(spacing: 5) {
+    HStack(spacing: W.s15) {
       Circle().fill(W.need).frame(width: 7, height: 7)
       Text(text).font(.footnote).foregroundStyle(W.need)
     }
@@ -54,7 +61,7 @@ struct WatchButton: ButtonStyle {
       .font(.body.weight(.semibold))
       .multilineTextAlignment(.center)
       .frame(maxWidth: .infinity, minHeight: 44)
-      .padding(.horizontal, 10)
+      .padding(.horizontal, W.s2)
       .foregroundStyle(primary ? Color.black : destructive ? W.red : Color.white)
       .background(primary ? Color.white : W.chip, in: Capsule())
       .opacity(c.isPressed ? 0.7 : 1)

@@ -31,15 +31,15 @@ struct LiveFullscreen: View {
   var body: some View {
     @Bindable var live = live
     VStack(spacing: 0) {
-      Text("GPT Live").font(.system(size: 13, weight: .medium)).tracking(0.3).foregroundStyle(T.ink3).padding(.top, 12)
-      VStack(spacing: 28) {
+      Text("GPT Live").font(.system(size: 13, weight: .medium)).tracking(0.3).foregroundStyle(T.ink3).padding(.top, T.s3)
+      VStack(spacing: T.gapSec) {
         Text(label).font(.system(size: 20, weight: .medium)).foregroundStyle(live.phase == .error ? T.red : T.ink2)
-          .multilineTextAlignment(.center).padding(.horizontal, 24)
+          .multilineTextAlignment(.center).padding(.horizontal, T.s6)
           .accessibilityAddTraits(.updatesFrequently)
       }
       .frame(maxHeight: .infinity)
       transcript
-      HStack(spacing: 28) {
+      HStack(spacing: T.s8) {
         if over {
           CallButton(symbol: "xmark", size: 60, label: "Schließen") { live.stop() }
         } else {
@@ -49,9 +49,9 @@ struct LiveFullscreen: View {
       }
       // Fixed height, so the transcript stays put when Schließen (60) replaces Auflegen (72).
       .frame(height: 72)
-      .padding(.top, 24).padding(.bottom, 28)
+      .padding(.top, T.gapSec).padding(.bottom, T.s8)
     }
-    .padding(.horizontal, 24)
+    .padding(.horizontal, T.s6)
     .frame(maxWidth: .infinity, maxHeight: .infinity)
     // The glow lies behind the transcript and the buttons and runs under the home indicator.
     .background { LiveGlow(mode: glow).ignoresSafeArea() }
@@ -62,7 +62,7 @@ struct LiveFullscreen: View {
   /// "Du"/"Jeff" as a fixed column, so a wrapped line hangs under its own text.
   private var transcript: some View {
     let shown = Array(live.lines.suffix(4))
-    return VStack(alignment: .leading, spacing: 6) {
+    return VStack(alignment: .leading, spacing: T.s15) {
       ForEach(shown) { l in
         HStack(alignment: .firstTextBaseline, spacing: 0) {
           Text(l.who == .du ? "Du" : "Jeff").font(.system(size: 15, weight: .medium)).foregroundStyle(T.ink3).frame(width: 40, alignment: .leading)

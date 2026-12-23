@@ -85,14 +85,14 @@ struct OverviewBar<Leading: View, Trailing: View>: View {
   @ViewBuilder var leading: Leading
   @ViewBuilder var trailing: Trailing
   var body: some View {
-    HStack(spacing: 12) {
+    HStack(spacing: T.gapBar) {
       leading
       Spacer(minLength: 0)
       trailing
     }
     .frame(height: T.round)
     .padding(.horizontal, T.pad)
-    .padding(.top, 4).padding(.bottom, 6)
+    .padding(.top, T.s1).padding(.bottom, T.s15)
     .background { HeadGround() }
   }
 }
@@ -114,7 +114,7 @@ struct LargeTitle: View {
   var body: some View {
     Text(text).font(T.largeTitle).foregroundStyle(T.ink)
       .frame(maxWidth: .infinity, alignment: .leading)
-      .padding(.leading, T.inset).padding(.bottom, 8)
+      .padding(.leading, T.inset).padding(.bottom, T.s2)
       .accessibilityAddTraits(.isHeader)
   }
 }
@@ -124,7 +124,7 @@ struct SectionTitle: View {
   let text: String
   var body: some View {
     Text(text).font(T.section).foregroundStyle(T.ink)
-      .padding(.leading, T.inset).padding(.top, 20).padding(.bottom, 4)
+      .padding(.leading, T.inset).padding(.top, T.gapSec).padding(.bottom, T.s1)
       .accessibilityAddTraits(.isHeader)
   }
 }
@@ -135,13 +135,13 @@ struct FoldTitle: View {
   @Binding var open: Bool
   var body: some View {
     Button { withAnimation(.snappy) { open.toggle() } } label: {
-      HStack(spacing: 6) {
+      HStack(spacing: T.gapIcon) {
         Text(text).font(T.section)
         Image(systemName: "chevron.right").font(.system(size: 12, weight: .semibold)).foregroundStyle(T.ink2)
           .rotationEffect(.degrees(open ? 90 : 0))
       }
       .foregroundStyle(T.ink)
-      .padding(.leading, T.inset).padding(.top, 20).padding(.bottom, 4)
+      .padding(.leading, T.inset).padding(.top, T.gapSec).padding(.bottom, T.s1)
       .contentShape(Rectangle())
     }
     .buttonStyle(.plain)
@@ -169,27 +169,26 @@ struct PlainRow<Icon: View, Trailing: View>: View {
     Group {
       if big {
         // Accessibility sizes: the state goes under the text, so the title has the full width (up to three lines).
-        HStack(alignment: .top, spacing: 14) {
-          icon.frame(width: 24, height: 24).treeAnchor().padding(.top, 4)
-          VStack(alignment: .leading, spacing: 4) {
+        HStack(alignment: .top, spacing: T.gapBar) {
+          icon.frame(width: 24, height: 24).treeAnchor().padding(.top, T.s1)
+          VStack(alignment: .leading, spacing: T.gapDense) {
             texts(sub, big: true)
             trailing
           }
           .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .padding(.vertical, 8)
+        .padding(.vertical, T.s2)
       } else {
-        HStack(spacing: 14) {
+        HStack(spacing: T.gapBar) {
           icon.frame(width: 24, height: 24).treeAnchor()
           texts(sub, big: false)
           // The text takes all the width up to the status: first (a Spacer beside it halved what was left and cut
-          // the title to its first word) and without a Spacer at all (it added the stack's 14 pt spacing twice,
-          // 36 pt free before the status).
+          // the title to its first word) and without a Spacer at all (it added the stack's spacing twice).
           .frame(maxWidth: .infinity, alignment: .leading)
           .layoutPriority(1)
           trailing
         }
-        .padding(.vertical, sub == nil && tag == nil ? 0 : 3)
+        .padding(.vertical, sub == nil && tag == nil ? 0 : T.s05)
       }
     }
     .padding(.leading, T.inset)
@@ -198,14 +197,14 @@ struct PlainRow<Icon: View, Trailing: View>: View {
   }
 
   private func texts(_ sub: String?, big: Bool) -> some View {
-    VStack(alignment: .leading, spacing: 1) {
-      HStack(spacing: 6) {
+    VStack(alignment: .leading, spacing: T.s05) {
+      HStack(spacing: T.gapIcon) {
         if let badge { MiniTag(text: badge) }
         Text(title).font(.body.weight(strong ? .semibold : .regular)).foregroundStyle(strong ? T.ink : T.read)
           .lineLimit(big ? 3 : 1)
       }
       if tag != nil || sub != nil {
-        HStack(spacing: 6) {
+        HStack(spacing: T.gapIcon) {
           if let tag { ProjectChip(name: tag).layoutPriority(1) }
           if let sub { Text(sub).font(T.meta).foregroundStyle(T.ink2).lineLimit(big ? 2 : 1) }
         }
@@ -225,7 +224,7 @@ struct MiniTag: View {
   let text: String
   var body: some View {
     Text(text).font(T.tag).foregroundStyle(T.ink2)
-      .padding(.horizontal, 6).padding(.vertical, 1.5)
+      .padding(.horizontal, T.s15).padding(.vertical, T.s05)
       .background(T.chip, in: RoundedRectangle(cornerRadius: 5, style: .continuous))
       .accessibilityLabel(text == "btw" ? "Nebenfrage" : text)
   }
@@ -247,13 +246,13 @@ struct RunnerMark: View {
 struct ProjectChip: View {
   let name: String
   var body: some View {
-    HStack(spacing: 3) {
+    HStack(spacing: T.gapDense) {
       Image(systemName: "folder").font(.system(size: 9, weight: .semibold))
       Text(name).lineLimit(1)
     }
     .font(.caption.weight(.medium))
     .foregroundStyle(T.ink2)
-    .padding(.horizontal, 6).padding(.vertical, 1.5)
+    .padding(.horizontal, T.s15).padding(.vertical, T.s05)
     .background(T.chip, in: Capsule())
     // As wide as its name, at most 160 pt (it took 190 pt whatever the name and squeezed the line beside it).
     .frame(maxWidth: 160, alignment: .leading)
@@ -286,7 +285,7 @@ struct SearchField: View {
   @Binding var text: String
   var submit: (() -> Void)? = nil
   var body: some View {
-    HStack(spacing: 8) {
+    HStack(spacing: T.gap) {
       Image(systemName: "magnifyingglass").foregroundStyle(T.ink2)
       TextField(prompt, text: $text)
         .submitLabel(.search)
@@ -300,9 +299,9 @@ struct SearchField: View {
       }
     }
     .font(T.body)
-    .padding(.horizontal, 14).frame(height: 40)
+    .padding(.horizontal, T.padCtl).frame(height: 40)
     .background(T.surface, in: Capsule())
-    .padding(.bottom, 12)
+    .padding(.bottom, T.s3)
   }
 }
 
@@ -315,7 +314,7 @@ struct EmptyLine: View {
     Text(text).font(T.ui).foregroundStyle(T.ink2)
       .multilineTextAlignment(center ? .center : .leading)
       .frame(maxWidth: center ? .infinity : nil, alignment: center ? .center : .leading)
-      .padding(.leading, center ? 0 : T.inset).padding(.vertical, center ? 40 : 6)
+      .padding(.leading, center ? 0 : T.inset).padding(.vertical, center ? T.s8 : T.s15)
   }
 }
 
@@ -325,16 +324,16 @@ struct UndoToast: View {
   let text: String
   let undo: () -> Void
   var body: some View {
-    HStack(spacing: 12) {
+    HStack(spacing: T.gapBar) {
       Image(systemName: icon).font(.footnote.weight(.semibold))
       Text(text).font(T.toast).lineLimit(2)
-      Spacer(minLength: 8)
+      Spacer(minLength: T.gap)
       Button("Rückgängig", action: undo).font(T.toast.weight(.semibold))
     }
     .foregroundStyle(T.onInk)
-    .padding(.horizontal, 16).frame(minHeight: 46)
+    .padding(.horizontal, T.pad).frame(minHeight: 46)
     .background(T.ink, in: Capsule())
-    .padding(.horizontal, T.pad).padding(.bottom, 12)
+    .padding(.horizontal, T.pad).padding(.bottom, T.s3)
     .transition(.move(edge: .bottom).combined(with: .opacity))
   }
 }
@@ -365,7 +364,7 @@ struct ChatHeader<Trailing: View>: View {
         trailing
       }
       .padding(.horizontal, T.pad)
-      VStack(spacing: avatarRound ? -8 : -4) {
+      VStack(spacing: avatarRound ? -T.s2 : -T.s1) {
         if let avatar {
           if avatarRound {
             avatar.frame(width: T.headerAvatar, height: T.headerAvatar).clipShape(Circle())
@@ -376,13 +375,13 @@ struct ChatHeader<Trailing: View>: View {
           }
         }
         if let onPill { Button(action: onPill) { pill }.buttonStyle(.plain).accessibilityHint("Projekt ändern") } else { pill }
-        if let session, !session.servers.isEmpty || !session.waiters.isEmpty { ServerBadges(session: session).padding(.top, 12) }
+        if let session, !session.servers.isEmpty || !session.waiters.isEmpty { ServerBadges(session: session).padding(.top, T.s3) }
       }
       // Under an avatar the pill sits below the round buttons, so it may take the width (a long title is cut much
       // later); without one it shares their line and keeps clear of them.
-      .padding(.horizontal, avatar == nil ? 72 : T.pad)
+      .padding(.horizontal, avatar == nil ? T.headRoom : T.pad)
     }
-    .padding(.top, 2).padding(.bottom, 8)
+    .padding(.top, T.s05).padding(.bottom, T.s2)
     // As in Buzz (Alex, 22 Dec): what scrolls under the head stays there, blurred and veiled, instead of being cut off
     // by a solid ground; the blur thins out a little below the head. At rest the first message stands fully below it
     // (ChatHeadFrame's inset is the head plus this fade).
@@ -411,13 +410,13 @@ struct ChatHeader<Trailing: View>: View {
     VStack(spacing: 0) {
       Text(title).font(.headline).foregroundStyle(T.ink).lineLimit(1)
       if (subtitle ?? "").isEmpty == false || status != nil {
-        HStack(spacing: 6) {
+        HStack(spacing: T.gapIcon) {
           if let subtitle, !subtitle.isEmpty { Text(subtitle).font(T.ui).foregroundStyle(T.ink2).lineLimit(1) }
           if let status { status }
         }
       }
     }
-    .padding(.horizontal, 16).padding(.vertical, subtitle == nil && status == nil ? 8 : 6)
+    .padding(.horizontal, T.pad).padding(.vertical, subtitle == nil && status == nil ? T.s2 : T.s15)
     .frame(minHeight: T.round)
     .glassEffect(.regular, in: Capsule())
     .accessibilityElement(children: .combine)
@@ -445,7 +444,7 @@ struct GlyphAvatar: View {
       Rectangle().fill(jeff ? Color.clear : (color ?? T.surface))
       if jeff { JeffFace(size: 62) }
       else if image == "Logo-t3" { Image("Logo-t3").resizable().scaledToFill() }
-      else if let image { Image(image).resizable().scaledToFit().padding(14) }
+      else if let image { Image(image).resizable().scaledToFit().padding(T.padCardC) }
       else if let symbol { Image(systemName: symbol).font(.system(size: 20, weight: .semibold)).foregroundStyle(color == nil ? T.ink : .white) }
       else if let letter { Text(letter).font(.system(size: 22, weight: .semibold)).foregroundStyle(color == nil ? T.ink : .white) }
     }
@@ -535,8 +534,8 @@ struct AgentFace: View {
 struct OtherBubble<Content: View>: View {
   @ViewBuilder var content: Content
   var body: some View {
-    VStack(alignment: .leading, spacing: 10) { content }
-      .padding(.horizontal, 14).padding(.vertical, 12)
+    VStack(alignment: .leading, spacing: T.gap) { content }
+      .padding(.horizontal, T.pad).padding(.vertical, T.s3)
       .background(T.bubble, in: RoundedRectangle(cornerRadius: T.bubbleRadius, style: .continuous))
       .environment(\.markdownHug, true)
   }
@@ -546,8 +545,8 @@ struct OtherBubble<Content: View>: View {
 struct MineBubble<Content: View>: View {
   @ViewBuilder var content: Content
   var body: some View {
-    VStack(alignment: .leading, spacing: 10) { content }
-      .padding(.horizontal, 14).padding(.vertical, 12)
+    VStack(alignment: .leading, spacing: T.gap) { content }
+      .padding(.horizontal, T.pad).padding(.vertical, T.s3)
       .background(T.mine, in: RoundedRectangle(cornerRadius: T.bubbleRadius, style: .continuous))
       .environment(\.markdownHug, true)
       // Ink resolves to white on the blue in both modes.
@@ -575,16 +574,16 @@ struct DayLine: View {
     let cal = Calendar.current
     let word = cal.isDateInToday(date) ? "Heute" : cal.isDateInYesterday(date) ? "Gestern"
       : date.formatted(Date.FormatStyle(locale: Locale(identifier: "de_DE")).weekday(.wide).day().month(.wide))
-    HStack(spacing: 10) {
+    HStack(spacing: T.gap) {
       Rectangle().fill(T.hair).frame(height: 1)
-      HStack(spacing: 8) {
+      HStack(spacing: T.gap) {
         CalendarGlyph(day: cal.component(.day, from: date))
         Text(word).font(T.meta).foregroundStyle(T.ink2)
       }
       .fixedSize()
       Rectangle().fill(T.hair).frame(height: 1)
     }
-    .padding(.top, 24).padding(.bottom, 8)
+    .padding(.top, T.gapSec).padding(.bottom, T.s2)
     .accessibilityElement(children: .ignore)
     .accessibilityLabel(word)
   }
@@ -610,12 +609,12 @@ struct ThreadHint: View {
   let open: () -> Void
   var body: some View {
     Button(action: open) {
-      HStack(alignment: .center, spacing: 8) {
+      HStack(alignment: .center, spacing: T.gap) {
         ThreadCurve().stroke(T.hair, style: StrokeStyle(lineWidth: 2, lineCap: .round))
           .frame(width: 14, height: 16).offset(y: -6)
         Text(count == 1 ? "1 Antwort" : "\(count) Antworten").font(T.ui).foregroundStyle(T.ink2)
       }
-      .padding(.leading, 18)
+      .padding(.leading, T.s4)
       .contentShape(Rectangle())
     }
     .buttonStyle(.plain)
@@ -637,11 +636,11 @@ struct ThreadCurve: Shape {
 struct RepliesLine: View {
   let count: Int
   var body: some View {
-    HStack(spacing: 12) {
+    HStack(spacing: T.gapBar) {
       Text(count == 1 ? "1 Antwort" : "\(count) Antworten").font(T.ui.weight(.semibold)).foregroundStyle(T.ink).fixedSize()
       Rectangle().fill(T.hair).frame(height: 1)
     }
-    .padding(.top, 16).padding(.bottom, 4)
+    .padding(.top, T.s4).padding(.bottom, T.s1)
   }
 }
 
@@ -654,13 +653,13 @@ struct PillButtonStyle: ButtonStyle {
     configuration.label
       .font(.subheadline.weight(.semibold))
       .foregroundStyle(primary ? T.onInk : T.ink)
-      .padding(.horizontal, 16).frame(minHeight: 36)
+      .padding(.horizontal, T.pad).frame(minHeight: 36)
       .background(primary ? T.ink : T.chip, in: Capsule())
       .opacity(configuration.isPressed ? 0.7 : 1)
       .scaleEffect(configuration.isPressed ? 0.96 : 1)
       .animation(.snappy(duration: 0.15), value: configuration.isPressed)
       // 44pt to tap, 36pt to see: the extra height is hit area only and takes no room in the layout
-      .padding(.vertical, 4).contentShape(Rectangle()).padding(.vertical, -4)
+      .padding(.vertical, T.s1).contentShape(Rectangle()).padding(.vertical, -T.s1)
   }
 }
 
@@ -692,7 +691,7 @@ struct ActionSheet: View {
   @State private var height: CGFloat = 300
 
   var body: some View {
-    let content = VStack(spacing: 16) {
+    let content = VStack(spacing: T.gapCard) {
       if let title {
         Text(title).font(T.meta).foregroundStyle(T.ink2).lineLimit(2).multilineTextAlignment(.center)
           .frame(maxWidth: .infinity)
@@ -721,10 +720,10 @@ struct ActionSheet: View {
         }
       }
       if !tiles.isEmpty {
-        HStack(spacing: 12) {
+        HStack(spacing: T.gapBar) {
           ForEach(tiles) { a in
             Button { dismiss(); a.run() } label: {
-              VStack(spacing: 8) {
+              VStack(spacing: T.gap) {
                 Image(systemName: a.icon).font(.system(size: 22, weight: .regular)).frame(height: 26)
                 Text(a.label).font(.system(size: 16, weight: .medium)).lineLimit(1).minimumScaleFactor(0.75)
               }
@@ -739,28 +738,32 @@ struct ActionSheet: View {
       }
       ForEach(Array(groups.enumerated()).filter { !$0.element.isEmpty }, id: \.offset) { gi, g in
         if gi < groupTitles.count, let t = groupTitles[gi] {
-          Text(t).font(T.meta).foregroundStyle(T.ink2).frame(maxWidth: .infinity, alignment: .leading).padding(.leading, 20).padding(.bottom, -8)
+          Text(t).font(T.meta).foregroundStyle(T.ink2).frame(maxWidth: .infinity, alignment: .leading).padding(.leading, T.pad + T.inset).padding(.bottom, -T.s2)
         }
         VStack(spacing: 0) {
           ForEach(Array(g.enumerated()), id: \.element.id) { i, a in
             Button { dismiss(); a.run() } label: {
-              HStack(spacing: 18) {
+              HStack(spacing: T.s4) {
                 Image(systemName: a.icon).font(.system(size: 20, weight: .regular)).frame(width: 28)
                 Text(a.label).font(.body).lineLimit(1)
                 Spacer(minLength: 0)
               }
               .foregroundStyle(a.destructive ? T.red : T.ink)
-              .padding(.horizontal, 20).frame(height: 56)
+              .padding(.horizontal, T.pad + T.inset).frame(height: 56)
               .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            if i < g.count - 1 { Rectangle().fill(T.hair).frame(height: 1).padding(.leading, 66).padding(.trailing, 20) }
+            if i < g.count - 1 {
+              // the hairline starts under the words: past the icon's column
+              HStack(spacing: T.s4) { Color.clear.frame(width: 28, height: 1); Rectangle().fill(T.hair).frame(height: 1) }
+                .padding(.horizontal, T.pad + T.inset)
+            }
           }
         }
         .background(T.chip, in: RoundedRectangle(cornerRadius: 28, style: .continuous))
       }
     }
-    .padding(.horizontal, 20).padding(.top, 28).padding(.bottom, 12)
+    .padding(.horizontal, T.pad + T.inset).padding(.top, T.gapSec).padding(.bottom, T.s3)
 
     ScrollView { content.onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 } }
       .scrollBounceBehavior(.basedOnSize)
@@ -779,14 +782,14 @@ struct EmojiPicker: View {
     .split(separator: " ").map(String.init)
   var body: some View {
     ScrollView {
-      LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 6), spacing: 14) {
+      LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 6), spacing: T.s3) {
         ForEach(Self.all, id: \.self) { e in
           Button { dismiss(); pick(e) } label: { Text(e).font(.system(size: 32)).frame(width: 48, height: 48) }
             .buttonStyle(.plain)
             .accessibilityLabel("Mit \(e) reagieren")
         }
       }
-      .padding(20).padding(.top, 12)
+      .padding(T.pad + T.inset).padding(.top, T.s3)
     }
     .presentationDetents([.medium, .large])
     .presentationDragIndicator(.visible)

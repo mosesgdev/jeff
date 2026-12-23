@@ -19,7 +19,7 @@ struct KalenderScreen: View {
     NavigationStack {
       VStack(spacing: 0) {
         head
-        if let e = m.error { Text(e).font(T.meta).foregroundStyle(T.red).padding(.horizontal, T.pad).padding(.bottom, 6) }
+        if let e = m.error { Text(e).font(T.meta).foregroundStyle(T.red).padding(.horizontal, T.pad).padding(.bottom, T.s15) }
         if !m.proposals.isEmpty { proposals }
         if m.planning { WorkStrip(m: m) }
         Rectangle().fill(T.hair).frame(height: 1)
@@ -66,8 +66,8 @@ struct KalenderScreen: View {
   }
 
   private var head: some View {
-    VStack(alignment: .leading, spacing: 10) {
-      HStack(spacing: 10) {
+    VStack(alignment: .leading, spacing: T.gap) {
+      HStack(spacing: T.gap) {
         Button { dismiss() } label: {
           Image(systemName: "xmark").font(.system(size: 15, weight: .semibold)).foregroundStyle(T.ink).frame(width: 40, height: 40).glassEffect(.regular.interactive(), in: Circle())
         }.buttonStyle(.plain).accessibilityLabel("Schließen")
@@ -88,7 +88,7 @@ struct KalenderScreen: View {
           Image(systemName: "plus").font(.system(size: 18, weight: .medium)).foregroundStyle(T.onInk).frame(width: 40, height: 40).background(T.ink, in: Circle())
         }.buttonStyle(.plain).accessibilityLabel("Neuer Termin").disabled(m.writable == nil)
       }
-      HStack(spacing: 8) {
+      HStack(spacing: T.gap) {
         Picker("Ansicht", selection: $m.view) {
           Text("Tag").tag(CalView.day)
           Text("Woche").tag(CalView.week)
@@ -101,7 +101,7 @@ struct KalenderScreen: View {
       }
       .foregroundStyle(T.ink).buttonStyle(.plain)
     }
-    .padding(.horizontal, T.pad).padding(.top, 8).padding(.bottom, 10)
+    .padding(.horizontal, T.pad).padding(.top, T.s2).padding(.bottom, T.s3)
   }
 
   private var rangeLabel: String {
@@ -126,36 +126,36 @@ struct KalenderScreen: View {
 
   private var proposals: some View {
     ScrollView(.horizontal, showsIndicators: false) {
-      HStack(spacing: 8) {
+      HStack(spacing: T.gap) {
         ForEach(m.proposals) { p in
-          VStack(alignment: .leading, spacing: 4) {
+          VStack(alignment: .leading, spacing: T.gapDense) {
             Text("Vorschlag von \(p.agent)").font(T.micro).foregroundStyle(T.ink2)
             Text(p.input.title ?? "").font(T.ui.weight(.semibold)).foregroundStyle(T.ink).lineLimit(1)
             if let s = p.input.start, let e = p.input.end {
               Text("\(Berlin.dayShort.string(from: Date(timeIntervalSince1970: s / 1000))), \(Berlin.time(Date(timeIntervalSince1970: s / 1000)))–\(Berlin.time(Date(timeIntervalSince1970: e / 1000)))").font(T.meta).foregroundStyle(T.ink2).monospacedDigit()
             }
             if !p.reason.isEmpty { Text(p.reason).font(T.meta).foregroundStyle(T.ink2).lineLimit(2) }
-            HStack(spacing: 6) {
+            HStack(spacing: T.gapIcon) {
               Button("Annehmen") { Task { await m.decide(p, approve: true) } }.buttonStyle(InkButton())
               Button("Ablehnen") { Task { await m.decide(p, approve: false) } }.buttonStyle(QuietButton())
-            }.padding(.top, 2)
+            }.padding(.top, T.s05)
           }
-          .padding(12).frame(width: 250, alignment: .leading)
+          .padding(T.padCardC).frame(width: 250, alignment: .leading)
           .background(T.tint, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
         }
-      }.padding(.horizontal, T.pad).padding(.bottom, 10)
+      }.padding(.horizontal, T.pad).padding(.bottom, T.s3)
     }
   }
 
   @ViewBuilder private var toast: some View {
     if let t = m.toast {
-      HStack(spacing: 12) {
+      HStack(spacing: T.gapBar) {
         Text(t.text).font(T.ui).foregroundStyle(T.ink).lineLimit(2)
         if let u = t.undo { Button("Rückgängig") { u(); m.toast = nil }.font(T.ui.weight(.semibold)).foregroundStyle(T.ink).underline() }
       }
-      .padding(.horizontal, 16).padding(.vertical, 12)
+      .padding(.horizontal, T.pad).padding(.vertical, T.s3)
       .glassEffect(.regular, in: Capsule())
-      .padding(.horizontal, T.pad).padding(.bottom, 12)
+      .padding(.horizontal, T.pad).padding(.bottom, T.s3)
       .transition(.move(edge: .bottom).combined(with: .opacity))
       .id(t.n)
     }
@@ -170,12 +170,12 @@ enum EditTarget: Identifiable {
 
 struct InkButton: ButtonStyle {
   func makeBody(configuration c: Configuration) -> some View {
-    c.label.font(T.meta.weight(.semibold)).foregroundStyle(T.onInk).padding(.horizontal, 12).frame(height: 30).background(T.ink, in: Capsule()).opacity(c.isPressed ? 0.7 : 1)
+    c.label.font(T.meta.weight(.semibold)).foregroundStyle(T.onInk).padding(.horizontal, T.padCtl).frame(height: 30).background(T.ink, in: Capsule()).opacity(c.isPressed ? 0.7 : 1)
   }
 }
 struct QuietButton: ButtonStyle {
   func makeBody(configuration c: Configuration) -> some View {
-    c.label.font(T.meta.weight(.semibold)).foregroundStyle(T.ink).padding(.horizontal, 12).frame(height: 30).background(T.chip, in: Capsule()).opacity(c.isPressed ? 0.7 : 1)
+    c.label.font(T.meta.weight(.semibold)).foregroundStyle(T.ink).padding(.horizontal, T.padCtl).frame(height: 30).background(T.chip, in: Capsule()).opacity(c.isPressed ? 0.7 : 1)
   }
 }
 
@@ -203,30 +203,30 @@ private struct KalGrid: View {
         ForEach(days, id: \.self) { d in
           let today = Berlin.same(d, Date())
           Button { if m.view == .week { m.view = .day; m.anchor = d } } label: {
-            HStack(spacing: 5) {
-              Text("\(Berlin.cal.component(.day, from: d))").font(.subheadline.weight(.semibold)).monospacedDigit()
-                .foregroundStyle(today ? T.onInk : T.ink).padding(.horizontal, today ? 6 : 0).frame(minWidth: 24, minHeight: 24)
+            HStack(spacing: T.gapDense) {
+              Text("\(Berlin.cal.component(.day, from: d))").font(.subheadline.weight(.semibold)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.7)
+                .foregroundStyle(today ? T.onInk : T.ink).padding(.horizontal, today ? T.s15 : 0).frame(minWidth: 24, minHeight: 24)
                 .background(today ? T.ink : .clear, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
               Text(Berlin.weekday.string(from: d).replacingOccurrences(of: ".", with: "")).font(T.meta).foregroundStyle(T.ink2)
-            }.frame(maxWidth: .infinity, alignment: days.count == 1 ? .leading : .center).padding(.leading, days.count == 1 ? 8 : 0)
+            }.frame(maxWidth: .infinity, alignment: days.count == 1 ? .leading : .center).padding(.leading, days.count == 1 ? T.s2 : 0)
           }.buttonStyle(.plain).frame(height: 40)
         }
       }
       // all-day row
       if days.contains(where: { !m.allDay(on: $0).isEmpty }) {
         HStack(alignment: .top, spacing: 0) {
-          Text("ganzt.").font(.caption2).foregroundStyle(T.ink3).lineLimit(1).minimumScaleFactor(0.8).frame(width: gutter - 4, alignment: .trailing).padding(.trailing, 4).padding(.top, 5)
+          Text("ganzt.").font(.caption2).foregroundStyle(T.ink3).lineLimit(1).minimumScaleFactor(0.8).frame(width: gutter - 4, alignment: .trailing).padding(.trailing, T.s1).padding(.top, T.s1)
           ForEach(days, id: \.self) { d in
-            VStack(spacing: 3) {
+            VStack(spacing: T.s05) {
               ForEach(m.allDay(on: d)) { e in
                 Button { open(e) } label: {
-                  HStack(spacing: 5) { Swatch7(color: color(e)); Text(e.displayTitle).font(.caption).foregroundStyle(T.ink).lineLimit(1) }
-                    .padding(.horizontal, 6).frame(maxWidth: .infinity, minHeight: 22, alignment: .leading).background(T.surface, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+                  HStack(spacing: T.gapDense) { Swatch7(color: color(e)); Text(e.displayTitle).font(.caption).foregroundStyle(T.ink).lineLimit(1) }
+                    .padding(.horizontal, T.s15).frame(maxWidth: .infinity, minHeight: 22, alignment: .leading).background(T.surface, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
                 }.buttonStyle(.plain)
               }
-            }.padding(.horizontal, 2).frame(maxWidth: .infinity)
+            }.padding(.horizontal, T.s05).frame(maxWidth: .infinity)
           }
-        }.padding(.bottom, 4)
+        }.padding(.bottom, T.s1)
       }
       Rectangle().fill(T.hair).frame(height: 1)
       ScrollViewReader { sp in
@@ -237,7 +237,7 @@ private struct KalGrid: View {
               ForEach(0..<24, id: \.self) { h in
                 HStack(alignment: .top, spacing: 0) {
                   Text(h == 0 ? "" : String(format: "%02d:00", h)).font(.caption2.monospacedDigit()).foregroundStyle(T.ink3)
-                    .lineLimit(1).minimumScaleFactor(0.8).frame(width: gutter - 6, alignment: .trailing).padding(.trailing, 6)
+                    .lineLimit(1).minimumScaleFactor(0.8).frame(width: gutter - 6, alignment: .trailing).padding(.trailing, T.s15)
                     // The number's middle on the hour's line, at every type size.
                     .alignmentGuide(.top) { $0[VerticalAlignment.center] }
                   Rectangle().fill(T.hair.opacity(0.7)).frame(height: 1).frame(maxWidth: .infinity, alignment: .top)
@@ -248,7 +248,7 @@ private struct KalGrid: View {
             VStack(alignment: .leading, spacing: 0) {
               Color.clear.frame(width: 1, height: 1).id(0)
               ForEach(1..<24, id: \.self) { h in
-                Color.clear.frame(width: 1, height: 1).id(h).padding(.top, h == 1 ? hourH - labelRoom - 1 : hourH - 1)
+                Color.clear.frame(width: 1, height: 1).id(h).frame(height: h == 1 ? hourH - labelRoom : hourH, alignment: .bottom)
               }
             }.allowsHitTesting(false).accessibilityHidden(true)
             GeometryReader { g in
@@ -258,7 +258,7 @@ private struct KalGrid: View {
               }
             }.frame(height: hourH * 24)
           }
-          .padding(.bottom, 120)
+          .padding(.bottom, T.s8)
         }
         // The first hour's label sits half above its line: room on top at scroll position 0.
         .contentMargins(.top, labelRoom, for: .scrollContent)
@@ -291,7 +291,7 @@ private struct KalGrid: View {
         ForEach(PlanTime.freeGaps(day: d, busy: busy, work: work).filter { $0.1 > Date().timeIntervalSince1970 }.map { (max($0.0, Date().timeIntervalSince1970), $0.1) }, id: \.0) { g in
           Button { gap(g) } label: {
             RoundedRectangle(cornerRadius: 9, style: .continuous).strokeBorder(T.ink3.opacity(0.45), style: StrokeStyle(lineWidth: 1, dash: [4, 3]))
-              .overlay(alignment: .topTrailing) { if width > 70 { Text("frei · \(Berlin.dur(g.1 - g.0))").font(.caption2.monospacedDigit()).foregroundStyle(T.ink3).padding(5) } }
+              .overlay(alignment: .topTrailing) { if width > 70 { Text("frei · \(Berlin.dur(g.1 - g.0))").font(.caption2.monospacedDigit()).foregroundStyle(T.ink3).padding(T.s1) } }
           }.buttonStyle(.plain)
             .frame(width: width - 6, height: max(16, y(g.1, d) - y(g.0, d) - 4)).offset(x: 3, y: y(g.0, d) + 2)
             .accessibilityLabel("Frei \(Berlin.time(Date(timeIntervalSince1970: g.0)))–\(Berlin.time(Date(timeIntervalSince1970: g.1))), einplanen")
@@ -385,14 +385,14 @@ private struct EventCard: View {
   let solid: Bool
   let now: Date
   var body: some View {
-    VStack(alignment: .leading, spacing: 2) {
-      HStack(alignment: .firstTextBaseline, spacing: 5) {
+    VStack(alignment: .leading, spacing: T.s05) {
+      HStack(alignment: .firstTextBaseline, spacing: T.gapDense) {
         Swatch7(color: color).alignmentGuide(.firstTextBaseline) { $0[.bottom] - 1 }
         Text(e.displayTitle).font(.caption.weight(.semibold)).foregroundStyle(solid ? T.ink : T.ink2).lineLimit(height > 50 ? 2 : 1)
       }
       if height > 38 { Text(e.temp ? "wird angelegt …" : "\(Berlin.time(e.s))–\(Berlin.time(e.e))").font(.caption2.monospacedDigit()).foregroundStyle(T.ink3).lineLimit(1) }
     }
-    .padding(.horizontal, 6).padding(.vertical, height > 30 ? 5 : 2)
+    .padding(.horizontal, T.s15).padding(.vertical, height > 30 ? T.s1 : T.s05)
     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     .background(solid ? T.surface : .clear, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
     .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous).strokeBorder(T.ink.opacity(solid ? 0.08 : 0.18), lineWidth: 1))
@@ -407,8 +407,8 @@ private struct BlockCard: View {
   let color: Color
   let height: CGFloat
   var body: some View {
-    VStack(alignment: .leading, spacing: 2) {
-      HStack(spacing: 5) {
+    VStack(alignment: .leading, spacing: T.s05) {
+      HStack(spacing: T.gapDense) {
         Swatch7(color: color)
         Text(b.title).font(.caption.weight(.semibold)).foregroundStyle(T.ink).lineLimit(height > 50 ? 2 : 1)
         Spacer(minLength: 0)
@@ -416,7 +416,7 @@ private struct BlockCard: View {
       }
       if height > 38 { Text("\(Berlin.time(Date(timeIntervalSince1970: b.s / 1000)))–\(Berlin.time(Date(timeIntervalSince1970: b.e / 1000))) · \(Berlin.dur((b.e - b.s) / 1000))").font(.caption2.monospacedDigit()).foregroundStyle(T.ink3) }
     }
-    .padding(.horizontal, 6).padding(.vertical, 5)
+    .padding(.horizontal, T.s15).padding(.vertical, T.s1)
     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     .background(T.surface, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
     .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous).strokeBorder(T.ink.opacity(0.14), lineWidth: 1))
@@ -434,13 +434,13 @@ private struct KalList: View {
     ScrollView {
       LazyVStack(alignment: .leading, spacing: 0) {
         let groups = m.days.map { d in (d, m.allDay(on: d) + m.timed(on: d)) }.filter { !$0.1.isEmpty }
-        if groups.isEmpty { EmptyLine(text: "Keine Termine in dieser Woche.", center: true).padding(.top, 20) }
+        if groups.isEmpty { EmptyLine(text: "Keine Termine in dieser Woche.", center: true).padding(.top, T.gapSec) }
         ForEach(groups, id: \.0) { d, evs in
-          Text(Berlin.dayLong.string(from: d)).font(T.meta.weight(.medium)).foregroundStyle(Berlin.same(d, Date()) ? T.ink : T.ink3).padding(.top, 18).padding(.bottom, 6)
+          Text(Berlin.dayLong.string(from: d)).font(T.meta.weight(.medium)).foregroundStyle(Berlin.same(d, Date()) ? T.ink : T.ink3).padding(.top, T.s4).padding(.bottom, T.s15)
           ForEach(evs) { e in
             Button { open(e) } label: {
-              HStack(spacing: 10) {
-                Text(e.allDay ? "ganztägig" : "\(Berlin.time(e.s))–\(Berlin.time(e.e))").font(.caption.monospacedDigit()).foregroundStyle(T.ink3).frame(width: 86, alignment: .leading)
+              HStack(spacing: T.gap) {
+                Text(e.allDay ? "ganztägig" : "\(Berlin.time(e.s))–\(Berlin.time(e.e))").font(.caption.monospacedDigit()).foregroundStyle(T.ink3).lineLimit(1).minimumScaleFactor(0.6).frame(width: 86, alignment: .leading)
                 Swatch7(color: color(e))
                 Text(e.displayTitle).font(T.ui.weight(.medium)).foregroundStyle(T.ink).lineLimit(1)
                 Spacer(minLength: 0)
@@ -448,7 +448,7 @@ private struct KalList: View {
             }.buttonStyle(.plain).opacity(e.e < Date() ? 0.62 : 1)
           }
         }
-      }.padding(.horizontal, T.pad).padding(.bottom, 120)
+      }.padding(.horizontal, T.pad).padding(.bottom, T.s8)
     }
   }
 }
@@ -466,32 +466,32 @@ private struct KalDetail: View {
   @Environment(\.openURL) private var openURL
   var body: some View {
     ScrollView {
-      VStack(alignment: .leading, spacing: 16) {
-        HStack(alignment: .top, spacing: 12) {
+      VStack(alignment: .leading, spacing: T.gapCard) {
+        HStack(alignment: .top, spacing: T.gapBar) {
           Image(systemName: ev.meetLink != nil ? "video" : "calendar").font(.system(size: 17)).foregroundStyle(T.ink2).frame(width: 40, height: 40).background(T.surface, in: RoundedRectangle(cornerRadius: 11, style: .continuous))
-          VStack(alignment: .leading, spacing: 2) {
+          VStack(alignment: .leading, spacing: T.s05) {
             Text(ev.displayTitle).font(T.title()).foregroundStyle(T.ink)
             Text(Berlin.when(ev)).font(T.ui).foregroundStyle(T.ink2).monospacedDigit()
           }
           Spacer(minLength: 0)
-          if let b = badge { Text(b).font(T.micro).foregroundStyle(T.ink2).padding(.horizontal, 8).padding(.vertical, 3).background(T.surface, in: Capsule()) }
+          if let b = badge { Text(b).font(T.micro).foregroundStyle(T.ink2).padding(.horizontal, T.padCtlSm).padding(.vertical, T.s1).background(T.surface, in: Capsule()) }
         }
         if let r = ev.readOnlyReason {
           Text(r == "calendar" ? "Dieser Kalender ist nur lesbar." : r == "type" ? "Dieser Termintyp lässt sich nur in Google ändern." : "Du bist eingeladen; der Organisator erlaubt keine Änderungen.")
-            .font(T.meta).foregroundStyle(T.ink2).padding(10).frame(maxWidth: .infinity, alignment: .leading).background(T.surface, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+            .font(T.meta).foregroundStyle(T.ink2).padding(T.padCardC).frame(maxWidth: .infinity, alignment: .leading).background(T.surface, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
         }
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: T.s3) {
           if let l = ev.meetLink { row("link") { Text(l.replacingOccurrences(of: "https://", with: "")).font(.footnote.monospaced()).foregroundStyle(T.blue).lineLimit(1) } }
-          row("calendar") { HStack(spacing: 6) { Swatch7(color: color); Text("\(areaName) · \(ev.jeff != nil ? "Fokusblock aus Planen" : ev.recurring ? "Serie" : "keine Wiederholung")").foregroundStyle(T.ink2) } }
+          row("calendar") { HStack(spacing: T.gapIcon) { Swatch7(color: color); Text("\(areaName) · \(ev.jeff != nil ? "Fokusblock aus Planen" : ev.recurring ? "Serie" : "keine Wiederholung")").foregroundStyle(T.ink2) } }
           if let l = ev.location { row("mappin") { Text(l).foregroundStyle(T.ink2) } }
           if let d = ev.description, !d.isEmpty { row("text.alignleft") { Text(plain(d)).foregroundStyle(T.ink2).lineLimit(8) } }
           if let area = ev.area { row("folder") { EventProjectPick(m: m, ev: ev, area: area) } }
         }.font(T.ui)
         if !ev.attendees.isEmpty {
-          VStack(alignment: .leading, spacing: 8) {
+          VStack(alignment: .leading, spacing: T.gap) {
             Text("Teilnehmer · \(ev.attendees.count)").font(T.meta.weight(.medium)).foregroundStyle(T.ink3)
             ForEach(ev.attendees, id: \.email) { a in
-              HStack(spacing: 9) {
+              HStack(spacing: T.gap) {
                 Text(String((a.name ?? a.email).prefix(1)).uppercased()).font(.caption).foregroundStyle(T.ink2).frame(width: 26, height: 26).background(T.surface, in: Circle())
                 Text((a.name ?? a.email) + (a.isSelf ? " (du)" : "")).font(T.ui).foregroundStyle(T.ink).lineLimit(1)
                 Spacer(minLength: 0)
@@ -500,8 +500,8 @@ private struct KalDetail: View {
             }
           }
         }
-        VStack(spacing: 8) {
-          HStack(spacing: 8) {
+        VStack(spacing: T.gap) {
+          HStack(spacing: T.gap) {
             if ev.canEdit && !ev.temp { Button("Bearbeiten") { onEdit(ev) }.buttonStyle(WideButton()) }
             Button { Task { if let id = await m.discuss(ev) { onSession(id) } } } label: { Label("Mit Jeff besprechen", systemImage: "bubble.left") }.buttonStyle(WideButton())
           }
@@ -510,8 +510,8 @@ private struct KalDetail: View {
           if ev.canEdit && !ev.temp {
             Button(role: .destructive) { dismiss(); Task { await m.delete(ev) } } label: { Label("Löschen", systemImage: "trash") }.buttonStyle(WideButton(red: true))
           }
-        }.padding(.top, 4)
-      }.padding(T.pad).padding(.top, 8)
+        }.padding(.top, T.s1)
+      }.padding(T.pad).padding(.top, T.s2)
     }
     .background(T.ground)
   }
@@ -530,7 +530,7 @@ private struct KalDetail: View {
     d.replacingOccurrences(of: "<br\\s*/?>", with: "\n", options: .regularExpression).replacingOccurrences(of: "<[^>]+>", with: "", options: .regularExpression).trimmingCharacters(in: .whitespacesAndNewlines)
   }
   private func row<V: View>(_ icon: String, @ViewBuilder _ v: () -> V) -> some View {
-    HStack(alignment: .firstTextBaseline, spacing: 10) {
+    HStack(alignment: .firstTextBaseline, spacing: T.gap) {
       Image(systemName: icon).font(.system(size: 14)).foregroundStyle(T.ink3).frame(width: 18)
       v()
       Spacer(minLength: 0)
@@ -561,7 +561,7 @@ private struct EventProjectPick: View {
       Button("Kein Projekt") { Task { await m.setProject(ev, nil) } }
       ForEach(list) { p in Button(p.name) { Task { await m.setProject(ev, "\(area)/\(p.id)") } } }
     } label: {
-      HStack(spacing: 4) {
+      HStack(spacing: T.gapDense) {
         Text(name(list)).foregroundStyle(T.ink)
         Image(systemName: "chevron.up.chevron.down").font(.system(size: 10, weight: .semibold)).foregroundStyle(T.ink3)
       }
@@ -686,25 +686,25 @@ private struct WorkStrip: View {
   @State private var task = ""
   var body: some View {
     let work = openWork(store: store, plan: m.plan)
-    VStack(alignment: .leading, spacing: 6) {
+    VStack(alignment: .leading, spacing: T.s15) {
       ScrollView(.horizontal, showsIndicators: false) {
-        HStack(spacing: 6) {
+        HStack(spacing: T.gapIcon) {
           ForEach(work) { w in
             Button { Task { await m.placeFirst(w) } } label: {
-              HStack(spacing: 6) {
+              HStack(spacing: T.gapIcon) {
                 if w.kind == "session" { Circle().fill(T.stNeed).frame(width: 7, height: 7) } else { Swatch7(color: colorOf(w.area)) }
                 Text(w.title).font(T.meta.weight(.medium)).foregroundStyle(T.ink).lineLimit(1).frame(maxWidth: 160, alignment: .leading)
                 Text(Berlin.dur(w.minutes * 60)).font(.caption2.monospacedDigit()).foregroundStyle(T.ink3)
-              }.padding(.horizontal, 10).frame(height: 32).background(T.surface, in: Capsule())
+              }.padding(.horizontal, T.padCtl).frame(height: 32).background(T.surface, in: Capsule())
             }.buttonStyle(.plain).accessibilityLabel("\(w.title) einplanen")
               .disabled(m.placing.contains(w.id)).opacity(m.placing.contains(w.id) ? 0.5 : 1)
           }
-          Button { adding = true } label: { Label("Aufgabe", systemImage: "plus").font(T.meta.weight(.medium)).padding(.horizontal, 10).frame(height: 32).background(T.chip, in: Capsule()) }.buttonStyle(.plain).foregroundStyle(T.ink)
+          Button { adding = true } label: { Label("Aufgabe", systemImage: "plus").font(T.meta.weight(.medium)).padding(.horizontal, T.padCtl).frame(height: 32).background(T.chip, in: Capsule()) }.buttonStyle(.plain).foregroundStyle(T.ink)
         }.padding(.horizontal, T.pad)
       }
       Text("Antippen plant es in die nächste freie Lücke; ein gestricheltes Feld im Raster plant gezielt.").font(.caption2).foregroundStyle(T.ink3).padding(.horizontal, T.pad)
     }
-    .padding(.bottom, 8)
+    .padding(.bottom, T.s2)
     .task { for a in store.config?.areas ?? [] where store.projects[a.id] == nil { await store.loadProjects(a.id) } }
     .alert("Aufgabe hinzufügen", isPresented: $adding) {
       TextField("Titel", text: $task)
@@ -757,11 +757,11 @@ private struct BlockSheet: View {
   let b: PlanBlock
   let color: Color
   var body: some View {
-    VStack(alignment: .leading, spacing: 14) {
-      HStack(spacing: 8) { Swatch7(color: color); Text(b.title).font(T.title()).foregroundStyle(T.ink).lineLimit(2) }
+    VStack(alignment: .leading, spacing: T.gapCard) {
+      HStack(spacing: T.gap) { Swatch7(color: color); Text(b.title).font(T.title()).foregroundStyle(T.ink).lineLimit(2) }
       Text("\(Berlin.dayLong.string(from: Date(timeIntervalSince1970: b.s / 1000))) · \(Berlin.time(Date(timeIntervalSince1970: b.s / 1000)))–\(Berlin.time(Date(timeIntervalSince1970: b.e / 1000)))").font(T.ui).foregroundStyle(T.ink2).monospacedDigit()
       Text("Fokusblock in Google: nur in deinem Kalender, ohne Gäste und ohne Meet-Link\(b.remind ? "; Jeff erinnert zum Beginn" : "").").font(T.meta).foregroundStyle(T.ink3)
-      HStack(spacing: 8) {
+      HStack(spacing: T.gap) {
         if b.kind == "session", let r = b.ref { Button("Zur Session") { dismiss(); m.closeAll = true; PushRouter.shared.pending = .session(r) }.buttonStyle(WideButton()) }
         Button(role: .destructive) { dismiss(); Task { await m.deleteBlock(b) } } label: { Label("Block löschen", systemImage: "trash") }.buttonStyle(WideButton(red: true))
       }

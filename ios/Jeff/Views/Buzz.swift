@@ -49,15 +49,15 @@ struct BuzzView: View {
       ScrollView {
         LazyVStack(alignment: .leading, spacing: 0) {
           if let error { Text(error).font(T.meta).foregroundStyle(T.red) }
-          if !loaded { ProgressView().frame(maxWidth: .infinity).padding(.top, 40) }
+          if !loaded { ProgressView().frame(maxWidth: .infinity).padding(.top, T.s8) }
           if loaded {
             section("Kanäle", rooms, empty: "Keine Kanäle.", all: .rooms)
             section("Direktnachrichten", dms, empty: "Keine Direktnachrichten.", all: .dms)
           }
         }
-        .padding(.horizontal, T.pad).padding(.bottom, 32)
+        .padding(.horizontal, T.pad).padding(.bottom, T.s8)
         // The first section's heading brings its own space; the head's bubble already parts it from the head.
-        .padding(.top, -14)
+        .padding(.top, -T.s4)
       }
       .rootFrame { RootHeader(title: "Buzz", sub: unreadText(rooms + dms)) }
       .navigationDestination(for: Pick.self) { ChannelView(pick: $0) }
@@ -121,7 +121,7 @@ struct BuzzAllView: View {
         if shown.isEmpty { EmptyLine(text: "Keine Treffer.") }
         ForEach(shown) { BuzzEntryLink(entry: $0) }
       }
-      .padding(.horizontal, T.pad).padding(.bottom, 32)
+      .padding(.horizontal, T.pad).padding(.bottom, T.s8)
     }
     .scrollDismissesKeyboard(.interactively)
     .overviewHead { OverviewBar { BackButton() } trailing: { EmptyView() } }
@@ -281,7 +281,7 @@ struct MessageList: View {
     ScrollViewReader { proxy in
       ScrollView {
         LazyVStack(alignment: .leading, spacing: 0) {
-          if !loaded { ProgressView().frame(maxWidth: .infinity).padding(.top, 40) }
+          if !loaded { ProgressView().frame(maxWidth: .infinity).padding(.top, T.s8) }
           if loaded && messages.isEmpty { EmptyLine(text: "Keine Nachrichten.", center: true) }
           ForEach(Array(messages.enumerated()), id: \.element.id) { i, m in
             let prev = i > 0 ? messages[i - 1] : nil
@@ -293,19 +293,19 @@ struct MessageList: View {
                        due: store.reminders.first { $0.id == "buzz:\(m.id)" }?.due) { thread = m } act: { acting = m } react: { e in
               actions.run({ try await actions.react(m, e) }, done: { note = $0 })
             }
-            .padding(.top, grouped ? 4 : 14)
+            .padding(.top, grouped ? T.s1 : T.s4)
             .opacity(acting == nil || acting?.id == m.id ? 1 : 0.25)
             .scaleEffect(acting?.id == m.id ? 1.02 : 1, anchor: m.mine == true ? .trailing : .leading)
             .zIndex(acting?.id == m.id ? 1 : 0)
             .id(m.id)
             if inThread && i == 0 { RepliesLine(count: messages.count - 1) }
           }
-          if let error { Text(error).font(T.meta).foregroundStyle(T.red).padding(.top, 12) }
+          if let error { Text(error).font(T.meta).foregroundStyle(T.red).padding(.top, T.s3) }
           Color.clear.frame(height: 1).id("end")
           // Room to lift the chosen message above the sheet, even the last one.
           if acting != nil { Color.clear.frame(height: 520) }
         }
-        .padding(.horizontal, 12).padding(.bottom, 12)
+        .padding(.horizontal, T.padCtl).padding(.bottom, T.s3)
         .animation(.snappy(duration: 0.2), value: acting?.id)
       }
       .onChange(of: acting?.id) { _, id in
@@ -326,8 +326,8 @@ struct MessageList: View {
     .overlay(alignment: .bottom) {
       if let note {
         Text(note).font(T.ui.weight(.medium)).foregroundStyle(T.onInk)
-          .padding(.horizontal, 16).frame(height: 40).background(T.ink, in: Capsule())
-          .padding(.bottom, 8)
+          .padding(.horizontal, T.pad).frame(height: 40).background(T.ink, in: Capsule())
+          .padding(.bottom, T.s2)
           .transition(.opacity)
           .task(id: note) { try? await Task.sleep(for: .seconds(2.5)); self.note = nil }
       }
@@ -490,12 +490,12 @@ struct RemindSheet: View {
 
   var body: some View {
     if own {
-      VStack(spacing: 16) {
+      VStack(spacing: T.gapCard) {
         DatePicker("Erinnern am", selection: $at, in: Date()..., displayedComponents: [.date, .hourAndMinute])
           .datePickerStyle(.graphical).tint(T.ink).environment(\.locale, Locale(identifier: "de_DE"))
         Button("Erinnern \(dueText(at))") { dismiss(); set(at) }.buttonStyle(PillButtonStyle())
       }
-      .padding(20)
+      .padding(T.pad + T.inset)
       .presentationDetents([.large])
       .presentationDragIndicator(.visible)
       .presentationCornerRadius(42)
@@ -524,7 +524,7 @@ struct EditSheet: View {
   @Environment(\.dismiss) private var dismiss
   @FocusState private var focus: Bool
   var body: some View {
-    VStack(alignment: .leading, spacing: 12) {
+    VStack(alignment: .leading, spacing: T.s3) {
       HStack {
         Button("Abbrechen") { dismiss() }.foregroundStyle(T.ink2)
         Spacer()
@@ -535,9 +535,9 @@ struct EditSheet: View {
           .disabled(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
       }
       TextEditor(text: $text).focused($focus).font(T.body).scrollContentBackground(.hidden)
-        .padding(10).background(T.chip, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .padding(T.padCardC).background(T.chip, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
     }
-    .padding(20)
+    .padding(T.pad + T.inset)
     .presentationDetents([.medium, .large])
     .presentationCornerRadius(42)
     .presentationBackground(T.surface)
@@ -580,38 +580,38 @@ struct MessageRow: View {
     let reacts = (message.reactions ?? [:]).filter { !$0.value.isEmpty }.sorted { $0.value.count > $1.value.count }
     let replies = inThread ? 0 : (message.replies ?? 0)
     let indent = mine ? 0 : T.chatAvatar + 8
-    VStack(alignment: mine ? .trailing : .leading, spacing: 4) {
+    VStack(alignment: mine ? .trailing : .leading, spacing: T.gapDense) {
       // The face sits at the foot of the bubble; reactions and the thread hint hang below, under the bubble.
-      HStack(alignment: .bottom, spacing: 8) {
-        if mine { Spacer(minLength: 64) }
+      HStack(alignment: .bottom, spacing: T.gap) {
+        if mine { Spacer(minLength: T.bubbleRoomBuzz) }
         else if face {
           if message.jeff == true { AgentFace(who: "Jeff") }
           else { Avatar(url: message.picture, name: message.from ?? "?", size: T.chatAvatar, squircle: true) }
         } else { Color.clear.frame(width: T.chatAvatar, height: 1) }
-        VStack(alignment: mine ? .trailing : .leading, spacing: 4) {
+        VStack(alignment: mine ? .trailing : .leading, spacing: T.gapDense) {
           if header {
-            HStack(alignment: .firstTextBaseline, spacing: 6) {
+            HStack(alignment: .firstTextBaseline, spacing: T.gapIcon) {
               if !mine { Text(name) }
               if message.bot == true || message.jeff == true { MiniTag(text: "Bot") }
               Text(time)
               if message.edited != nil { Text("bearbeitet") }
             }
-            .font(T.meta).foregroundStyle(T.ink2).padding(.horizontal, 6)
+            .font(T.meta).foregroundStyle(T.ink2).padding(.horizontal, T.s15)
           }
           bubble
             .contentShape(RoundedRectangle(cornerRadius: T.bubbleRadius))
             .onLongPressGesture(minimumDuration: 0.35, perform: act)
             .accessibilityAction(named: "Aktionen", act)
         }
-        if !mine { Spacer(minLength: 24) }
+        if !mine { Spacer(minLength: T.s6) }
       }
       if !reacts.isEmpty {
-        FlowRow(spacing: 6) {
+        FlowRow(spacing: T.s15) {
           ForEach(reacts, id: \.key) { emoji, who in
             let chosen = me.map(who.contains) ?? false
             Button { react(emoji) } label: {
               Text("\(emoji) \(who.count)").font(T.meta.weight(.medium)).monospacedDigit().foregroundStyle(T.ink)
-                .padding(.horizontal, 10).padding(.vertical, 5)
+                .padding(.horizontal, T.padCtlSm).padding(.vertical, T.s15)
                 .background(chosen ? T.mine.opacity(0.22) : T.surface, in: Capsule())
                 .overlay(Capsule().stroke(chosen ? T.mine : .clear, lineWidth: 1))
             }
@@ -625,7 +625,7 @@ struct MessageRow: View {
       if let due {
         let d = Date(timeIntervalSince1970: due / 1000)
         Label(d <= .now ? "Erinnerung fällig" : "Erinnerung " + dueText(d), systemImage: "clock")
-          .font(T.meta).foregroundStyle(T.ink2).padding(.leading, indent + 6)
+          .font(T.meta).foregroundStyle(T.ink2).padding(.leading, indent + T.s15)
       }
       if replies > 0 { ThreadHint(count: replies, open: openThread).padding(.leading, indent) }
     }
@@ -633,7 +633,7 @@ struct MessageRow: View {
 
   @ViewBuilder private var bubble: some View {
     let p = parts
-    let content = VStack(alignment: .leading, spacing: 8) {
+    let content = VStack(alignment: .leading, spacing: T.gap) {
       if !p.text.isEmpty {
         Clamp(lines: 320) { MarkdownText(text: p.text).environment(\.markdownSelectable, false) }
       }
@@ -687,12 +687,12 @@ struct BuzzComposer: View {
   @FocusState private var typing: Bool
 
   var body: some View {
-    VStack(spacing: 6) {
+    VStack(spacing: T.s15) {
       if let sending {
         Text("Sendet: „\(oneLine(sending, 40))“ …").font(T.meta).foregroundStyle(T.ink2).lineLimit(1)
-          .padding(.horizontal, 16)
+          .padding(.horizontal, T.pad)
       }
-      if let error { Text(error).font(T.meta).foregroundStyle(T.red).padding(.horizontal, 16) }
+      if let error { Text(error).font(T.meta).foregroundStyle(T.red).padding(.horizontal, T.pad) }
       Composer(text: $text, placeholder: placeholder, busy: sending != nil, focus: $typing) { start() }
     }
     .onReceive(NotificationCenter.default.publisher(for: .buzzComposerFocus)) { _ in typing = true }

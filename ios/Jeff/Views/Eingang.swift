@@ -11,7 +11,7 @@ struct EingangView: View {
     NavigationStack(path: $path) {
       ScrollViewReader { scroller in
       ScrollView {
-        LazyVStack(alignment: .leading, spacing: 14) {
+        LazyVStack(alignment: .leading, spacing: T.gapCard) {
           Greeting()
           // One card per item, like the Mac's right column: the source's logo on top, the messages with faces
           // (or Jeff's/T3's answer) in the body, the actions at the foot; a long press offers the same actions.
@@ -27,7 +27,7 @@ struct EingangView: View {
           }
         }
         .animation(.snappy(duration: 0.25), value: store.eingang.map(\.id))
-        .padding(.horizontal, T.pad).padding(.bottom, 100)
+        .padding(.horizontal, T.pad).padding(.bottom, T.barRoomCards)
       }
       // Dragging the list puts the keyboard away; an open steer field then closes and keeps its text.
       .scrollDismissesKeyboard(.interactively)
@@ -161,24 +161,24 @@ struct EinCard: View {
   var body: some View {
     VStack(alignment: .leading, spacing: 0) {
       header
-      VStack(alignment: .leading, spacing: 12) {
+      VStack(alignment: .leading, spacing: T.s3) {
         // Jeff's last change to the draft heads the body, with undo.
         if let fx, let m = fx.msgs.last(where: { $0.chg != nil }), let i = m.chg {
           SteerChange(note: m.t, undone: fx.ch.indices.contains(i) && fx.ch[i].undone == true) {
             Task { await store.steerUndo(item, i) }
           }
         }
-        HStack(spacing: 6) {
+        HStack(spacing: T.gapIcon) {
           Text(item.context.isEmpty ? " " : item.context).font(T.meta).foregroundStyle(T.ink3).lineLimit(1)
           // The Bereich sits here on the phone (the Mac has room for it in the header).
           if let area = store.area(item.area) {
-            HStack(spacing: 5) { Swatch(color: areaColor(area, in: store.config?.areas ?? [])); Text(area.label).lineLimit(1) }
+            HStack(spacing: T.gapIcon) { Swatch(color: areaColor(area, in: store.config?.areas ?? [])); Text(area.label).lineLimit(1) }
               .font(T.micro).foregroundStyle(T.ink2)
-              .padding(.horizontal, 8).padding(.vertical, 3)
+              .padding(.horizontal, T.padCtlSm).padding(.vertical, T.s1)
               .background(T.chip, in: Capsule())
               .fixedSize()
           }
-          Spacer(minLength: 8)
+          Spacer(minLength: T.gap)
           // A time never breaks (it broke as "15:4" / "7" at large type): the context line gives way first.
           Text(shortTime(Date(timeIntervalSince1970: item.since / 1000))).font(T.micro).monospacedDigit().foregroundStyle(T.ink3)
             .lineLimit(1).fixedSize()
@@ -202,14 +202,14 @@ struct EinCard: View {
         if let fx {
           let comments = fx.msgs.filter { $0.chg == nil }
           if !comments.isEmpty {
-            VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: T.s3) {
               ForEach(Array(comments.enumerated()), id: \.offset) { _, m in SteerComment(m: m, now: store.clock) }
             }
           }
         }
         if busy { SteerWorking() }
       }
-      .padding(.horizontal, 16).padding(.top, 12).padding(.bottom, 4)
+      .padding(.horizontal, T.pad).padding(.top, T.s3).padding(.bottom, T.s1)
       footer
     }
     .background(T.surface, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
@@ -227,12 +227,12 @@ struct EinCard: View {
   }
 
   private var header: some View {
-    HStack(alignment: .center, spacing: 10) {
+    HStack(alignment: .center, spacing: T.gap) {
       SourceLogo(logo: item.logo)
       Text(item.title).font(.headline).foregroundStyle(T.ink).lineLimit(2)
         .frame(maxWidth: .infinity, alignment: .leading)
     }
-    .padding(.horizontal, 14).padding(.top, 14).padding(.bottom, 2)
+    .padding(.horizontal, T.padCard).padding(.top, T.padCard).padding(.bottom, T.s05)
     .frame(minHeight: 48)
   }
 
@@ -255,7 +255,7 @@ struct EinCard: View {
   @ViewBuilder private var footer: some View {
     if steering {
       SteerField(item: item, busy: busy, hasDraft: draft != nil)
-        .padding(.horizontal, 12).padding(.vertical, 12)
+        .padding(.horizontal, T.padCtl).padding(.vertical, T.s3)
         .transition(.opacity)
     } else {
       actions.transition(.opacity)
@@ -263,7 +263,7 @@ struct EinCard: View {
   }
 
   private var actions: some View {
-    HStack(spacing: 8) {
+    HStack(spacing: T.gap) {
       if let o = item.waSend {
         Button("Senden") { store.decideWa(o, send: true) }.buttonStyle(PillButtonStyle())
         Button("Verwerfen") { store.decideWa(o, send: false) }.buttonStyle(PillButtonStyle(primary: false))
@@ -278,7 +278,7 @@ struct EinCard: View {
       IconAction(icon: "bell", label: "Später (morgen 8 Uhr)", run: later)
       IconAction(icon: "checkmark", label: "Erledigt", run: done)
     }
-    .padding(.horizontal, 12).padding(.vertical, 12)
+    .padding(.horizontal, T.padCtl).padding(.vertical, T.s3)
   }
 }
 
@@ -286,19 +286,19 @@ struct EinCard: View {
 private struct WaSendBody: View {
   let item: WaOutItem
   var body: some View {
-    VStack(alignment: .leading, spacing: 10) {
+    VStack(alignment: .leading, spacing: T.gap) {
       if item.text.isEmpty { Text("Ohne Text.").font(T.body).foregroundStyle(T.ink3) }
       else { Text(item.text).font(T.body).foregroundStyle(T.ink).textSelection(.enabled) }
       if let f = item.file {
-        HStack(spacing: 8) {
+        HStack(spacing: T.gap) {
           Image(systemName: "doc").font(.system(size: 14, weight: .medium))
           Text(f.name).font(.system(size: 14, weight: .medium)).lineLimit(1).truncationMode(.middle)
-          Spacer(minLength: 8)
+          Spacer(minLength: T.gap)
           Text("\(["image": "Bild", "video": "Video"][f.kind] ?? "Dokument") · \(ByteCountFormatter.string(fromByteCount: Int64(f.size), countStyle: .file))")
             .font(T.micro).foregroundStyle(T.ink3).fixedSize()
         }
         .foregroundStyle(T.ink)
-        .padding(.horizontal, 12).padding(.vertical, 10)
+        .padding(.horizontal, T.padCtl).padding(.vertical, T.s3)
         .background(T.chip, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
       }
       if let r = item.reason, !r.isEmpty { Text(r).font(T.meta).foregroundStyle(T.ink3) }
@@ -315,7 +315,7 @@ private struct IconAction: View {
     Button(action: run) {
       Image(systemName: icon).font(.system(size: 15, weight: .medium)).foregroundStyle(T.ink)
         .frame(width: 44, height: 36).background(T.chip, in: Capsule())
-        .padding(.vertical, 4).contentShape(Rectangle()).padding(.vertical, -4)
+        .padding(.vertical, T.s1).contentShape(Rectangle()).padding(.vertical, -T.s1)
     }
     .buttonStyle(.plain)
     .accessibilityLabel(label)
@@ -328,10 +328,10 @@ struct EinHistory: View {
   @State private var open = false
   var body: some View {
     let prev = list.dropLast()
-    VStack(alignment: .leading, spacing: 12) {
+    VStack(alignment: .leading, spacing: T.s3) {
       if !prev.isEmpty {
         Button { withAnimation(.snappy(duration: 0.2)) { open.toggle() } } label: {
-          HStack(spacing: 5) {
+          HStack(spacing: T.gapIcon) {
             Image(systemName: "chevron.right").font(.system(size: 10, weight: .semibold)).rotationEffect(.degrees(open ? 90 : 0))
             Text(open ? "Weniger zeigen" : "\(prev.count) frühere \(prev.count == 1 ? "Nachricht" : "Nachrichten")")
           }
@@ -349,10 +349,10 @@ struct EinMsgRow: View {
   @Environment(Store.self) private var store
   let m: EinMsg
   var body: some View {
-    HStack(alignment: .top, spacing: 10) {
+    HStack(alignment: .top, spacing: T.gap) {
       Avatar(url: m.mine ? "/api/user/avatar" : (m.picture ?? store.faces[m.author]), name: m.mine ? "Du" : m.author, size: 30)
-      VStack(alignment: .leading, spacing: 3) {
-        HStack(alignment: .firstTextBaseline, spacing: 6) {
+      VStack(alignment: .leading, spacing: T.s05) {
+        HStack(alignment: .firstTextBaseline, spacing: T.gapIcon) {
           Text(m.author).font(.subheadline.weight(.semibold)).foregroundStyle(T.ink).lineLimit(1)
           if m.bot { MiniTag(text: "Bot") }
           if m.at > 0 { Text(shortTime(Date(timeIntervalSince1970: m.at / 1000))).font(T.micro).monospacedDigit().foregroundStyle(T.ink3).lineLimit(1).fixedSize() }
@@ -372,7 +372,7 @@ struct Clamp<Content: View>: View {
   @State private var full: CGFloat = 0
   var body: some View {
     let long = full > lines + 24
-    VStack(alignment: .leading, spacing: 6) {
+    VStack(alignment: .leading, spacing: T.s15) {
       content
         .fixedSize(horizontal: false, vertical: true)
         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { full = $0 }
@@ -411,7 +411,7 @@ struct SourceLogo: View {
         JeffFace(size: size * 0.9).environment(\.colorScheme, .light)
       } else if UIImage(named: "Logo-\(logo)") != nil {
         // On the white tile, always the light variant (the bee's dark one is white).
-        Image("Logo-\(logo)").resizable().scaledToFit().padding(logo == "t3" ? 0 : size * 0.2).environment(\.colorScheme, .light)
+        Image("Logo-\(logo)").resizable().scaledToFit().frame(width: logo == "t3" ? size : size * 0.6, height: logo == "t3" ? size : size * 0.6).environment(\.colorScheme, .light)
       } else {
         Text(String(logo.prefix(1)).uppercased()).font(.system(size: size * 0.45, weight: .semibold)).foregroundStyle(T.ink3)
       }
@@ -430,15 +430,15 @@ struct Greeting: View {
   @Environment(Store.self) private var store
   var body: some View {
     if store.count == 0 || store.error != nil || !store.online {
-      HStack(alignment: .top, spacing: 12) {
+      HStack(alignment: .top, spacing: T.gapBar) {
         JeffAvatar(size: 44, mode: store.count > 0 ? .need : .idle).frame(width: 44, height: 44)
-        VStack(alignment: .leading, spacing: 4) {
+        VStack(alignment: .leading, spacing: T.gapDense) {
           if store.count == 0 { Text(line).font(T.title()).foregroundStyle(T.ink) }
           if let e = store.error { Text(e).font(T.meta).foregroundStyle(T.red) }
           else if !store.online { Text("Verbinde …").font(T.meta).foregroundStyle(T.ink3) }
         }
       }
-      .padding(.vertical, 8)
+      .padding(.vertical, T.s2)
     }
   }
   var line: String {
@@ -455,20 +455,20 @@ struct MailRow: View {
   let thread: MailThread
   var body: some View {
     let area = store.area(thread.area)
-    VStack(alignment: .leading, spacing: 3) {
+    VStack(alignment: .leading, spacing: T.s05) {
       HStack {
         Text(thread.last_from).font(T.rowTitle).foregroundStyle(T.ink).lineLimit(1)
         Spacer()
         Text(shortTime(thread.date)).font(T.micro).monospacedDigit().foregroundStyle(T.ink3).lineLimit(1).fixedSize()
       }
       Text(thread.subject.isEmpty ? "(ohne Betreff)" : thread.subject).font(T.meta).foregroundStyle(T.ink).lineLimit(1)
-      HStack(spacing: 6) {
+      HStack(spacing: T.gapIcon) {
         if let area { Swatch(color: areaColor(area, in: store.config?.areas ?? [])); Text(area.label) }
         Text("Gmail")
       }
       .font(T.meta).foregroundStyle(T.ink2)
     }
-    .padding(.vertical, 2)
+    .padding(.vertical, T.s05)
   }
 }
 
@@ -478,14 +478,14 @@ struct MailRow: View {
 struct DraftBlock: View {
   let html: String
   var body: some View {
-    VStack(alignment: .leading, spacing: 6) {
+    VStack(alignment: .leading, spacing: T.s15) {
       Text("Entwurf").font(T.micro).foregroundStyle(T.ink3)
       Clamp(lines: 220) {
         Text(RichText.attributed(html)).font(T.draft).foregroundStyle(T.ink).tint(T.ink)
           .frame(maxWidth: .infinity, alignment: .leading)
       }
     }
-    .padding(12)
+    .padding(T.padCardC)
     .frame(maxWidth: .infinity, alignment: .leading)
     .background(T.ground, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
   }
@@ -497,7 +497,7 @@ struct SteerChange: View {
   let undone: Bool
   let undo: () -> Void
   var body: some View {
-    HStack(alignment: .top, spacing: 8) {
+    HStack(alignment: .top, spacing: T.gap) {
       JeffFace(size: 20)
       Group {
         if undone {
@@ -524,10 +524,10 @@ struct SteerComment: View {
   var body: some View {
     let mine = m.r == "u"
     let time = Steer.when(m.at, now: max(now, m.at ?? 0))
-    HStack(alignment: .top, spacing: 10) {
+    HStack(alignment: .top, spacing: T.gap) {
       if mine { Avatar(url: "/api/user/avatar", name: store.config?.user.name ?? "Du", size: 24) } else { JeffFace(size: 24) }
-      VStack(alignment: .leading, spacing: 2) {
-        HStack(alignment: .firstTextBaseline, spacing: 4) {
+      VStack(alignment: .leading, spacing: T.s05) {
+        HStack(alignment: .firstTextBaseline, spacing: T.gapDense) {
           Text(mine ? "Du" : "Jeff").font(.subheadline.weight(.semibold)).foregroundStyle(T.ink)
           if !time.isEmpty { Text("· \(time)").font(T.micro).foregroundStyle(T.ink3) }
         }
@@ -547,11 +547,11 @@ struct SteerComment: View {
 /// While Jeff writes the card's reply draft: one quiet line where the draft will stand (his face, the shimmer).
 struct DraftWorking: View {
   var body: some View {
-    HStack(spacing: 10) {
+    HStack(spacing: T.gap) {
       JeffAvatar(size: 22, mode: .work).frame(width: 22, height: 22)
       Shimmer(text: "Jeff entwirft eine Antwort …")
     }
-    .padding(.top, 4)
+    .padding(.top, T.s1)
     .accessibilityElement(children: .ignore)
     .accessibilityLabel("Jeff entwirft eine Antwort")
   }
@@ -562,7 +562,7 @@ struct DraftMissing: View {
   let reply: DraftReply
   let write: () -> Void
   var body: some View {
-    VStack(alignment: .leading, spacing: 6) {
+    VStack(alignment: .leading, spacing: T.s15) {
       Button(action: write) {
         Label("Entwurf schreiben", systemImage: "square.and.pencil")
       }
@@ -571,14 +571,14 @@ struct DraftMissing: View {
         Text("Ging nicht: \(e)").font(T.micro).foregroundStyle(T.ink3).fixedSize(horizontal: false, vertical: true)
       }
     }
-    .padding(.top, 4)
+    .padding(.top, T.s1)
   }
 }
 
 /// While Jeff rewrites: one quiet line in the card (the working line's face and shimmer, no spinner).
 struct SteerWorking: View {
   var body: some View {
-    HStack(spacing: 10) {
+    HStack(spacing: T.gap) {
       JeffAvatar(size: 22, mode: .work).frame(width: 22, height: 22)
       Shimmer(text: "Jeff schreibt um …")
     }
@@ -607,11 +607,11 @@ struct SteerField: View {
   private var placeholder: String { hasDraft ? Steer.placeholder : "Jeff entwirft zuerst eine Antwort …" }
 
   var body: some View {
-    HStack(alignment: .bottom, spacing: 8) {
+    HStack(alignment: .bottom, spacing: T.gap) {
       Avatar(url: "/api/user/avatar", name: store.config?.user.name ?? "Du", size: T.steerAvatar)
-        .padding(.bottom, (T.steerHeight - T.steerAvatar) / 2)
-      HStack(alignment: .bottom, spacing: 6) {
-        HStack(alignment: .firstTextBaseline, spacing: 5) {
+        .frame(height: T.steerHeight)
+      HStack(alignment: .bottom, spacing: T.gapIcon) {
+        HStack(alignment: .firstTextBaseline, spacing: T.gapIcon) {
           if token { Text("@Jeff").fontWeight(.semibold).foregroundStyle(T.mention) }
           ZStack(alignment: .topLeading) {
             if typed.isEmpty {
@@ -625,20 +625,20 @@ struct SteerField: View {
           }
         }
         .font(T.ui)
-        .padding(.vertical, 11)
+        .padding(.vertical, T.s2).frame(minHeight: T.steerHeight)
         Button(action: send) {
           Image(systemName: "arrow.up").font(.system(size: 14, weight: .semibold))
             .foregroundStyle(ready ? T.onInk : T.ink3)
             .frame(width: 30, height: 30)
             .background(ready ? T.ink : T.chip, in: Circle())
-            .padding(7).contentShape(Rectangle()).padding(-7)
+            .padding(T.s2).contentShape(Rectangle()).padding(-T.s2)
         }
         .buttonStyle(.plain)
         .disabled(!ready)
-        .padding(.bottom, (T.steerHeight - 30) / 2)
+        .frame(height: T.steerHeight)
         .accessibilityLabel("An Jeff senden")
       }
-      .padding(.leading, 14).padding(.trailing, (T.steerHeight - 30) / 2)
+      .padding(.leading, T.padCtl).padding(.trailing, T.s15)
       .frame(minHeight: T.steerHeight)
       .background(T.surface, in: RoundedRectangle(cornerRadius: T.steerHeight / 2, style: .continuous))
       .overlay(RoundedRectangle(cornerRadius: T.steerHeight / 2, style: .continuous).strokeBorder(T.hair, lineWidth: 1))

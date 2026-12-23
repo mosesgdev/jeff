@@ -33,7 +33,7 @@ describe("tokens, DESIGN.md and exceptions say the same", () => {
     assert.deepEqual([...new Set(known)].sort(), Object.keys(want).sort(), "no token beside the table");
   });
   test("the exceptions are exactly the list in DESIGN.md, point 6", () => {
-    const six = SPACING.slice(SPACING.indexOf("**6."));
+    const six = SPACING.slice(SPACING.indexOf("**6."), SPACING.indexOf("**What stays"));
     const rows = [...six.matchAll(/^\| (.+?) \| (\d+) \| .+ \|$/gm)].map((m) => `${m[1]}: ${m[2]}`).sort();
     const mine = [...new Set([...CSS_EXCEPTIONS, ...SWIFT_EXCEPTIONS].map((e) => `${e.where}: ${e.value}`))].sort();
     assert.ok(rows.length > 0);
@@ -56,6 +56,25 @@ describe("tokens, DESIGN.md and exceptions say the same", () => {
       assert.equal(sum, e.value, e.expr);
     }
   });
+  test("the iPhone's constants have the web's values, the watch and the Live Activity the iPhone's", () => {
+    const read = (f: string) => new Map([...files.get(f)!.matchAll(/static let (s\d+|(?:gap|pad)(?:[A-Z]\w*)?): CGFloat = (\d+)/g)].map((m) => [m[1], +m[2]]));
+    const T = read("ios/Jeff/Design/Theme.swift");
+    const web = (n: string) => (n === "pad" ? "--pad-col" : "--" + n.replace(/[A-Z]/g, (c) => "-" + c.toLowerCase()));
+    assert.ok(T.size >= 19, "Theme.swift was read");
+    for (const [n, v] of T) assert.equal(token(files, web(n)), v, `T.${n} = ${web(n)}`);
+    for (const f of ["ios/JeffWatch/Views/WatchTheme.swift", "ios/JeffWatchWidget/JeffFace.swift", "ios/JeffLiveActivity/Space.swift"]) {
+      const own = read(f);
+      assert.ok(own.size, f);
+      for (const [n, v] of own) assert.equal(T.get(n), v, `${f} ${n}`);
+    }
+  });
+  test("the iPhone's measures that stay are the ones DESIGN.md names", () => {
+    const theme = files.get("ios/Jeff/Design/Theme.swift")!;
+    const rows = [...SPACING.matchAll(/^\| `T\.(\w+)` \| (\d+) \| .+ \|$/gm)].map((m) => [m[1], +m[2]] as const);
+    for (const [n, v] of rows) assert.match(theme, new RegExp(`static let ${n}: CGFloat = ${v}\\b`), n);
+    const left = new Set(scan(files).items.filter((i) => i.file.startsWith("ios/")).flatMap((i) => i.value.match(/T\.(?!inset|pad\b)\w+/g) ?? [i.value]));
+    assert.deepEqual([...left].sort(), rows.map(([n]) => `T.${n}`).sort());
+  });
   test("the Markdown containers are the ones DESIGN.md names", () => {
     assert.deepEqual([...SPACING.slice(SPACING.indexOf("**2."), SPACING.indexOf("**3.")).matchAll(/`(\.[\w-]+)`/g)].map((m) => m[1]).sort(), [...MARKDOWN].sort());
   });
@@ -63,7 +82,7 @@ describe("tokens, DESIGN.md and exceptions say the same", () => {
 
 // ------------------------------------------------------------------ the check itself, on made-up files
 const TOKENS = ["web/src/ui/tokens.css", files.get("web/src/ui/tokens.css")!] as const;
-const THEME = ["ios/Jeff/Design/Theme.swift", "enum T {\n  static let pad: CGFloat = 16\n  static let inset: CGFloat = 4\n}\n"] as const;
+const THEME = ["ios/Jeff/Design/Theme.swift", "enum T {\n  static let pad: CGFloat = 16\n  static let inset: CGFloat = 4\n  static let s15: CGFloat = 6\n  static let gap: CGFloat = 8\n  static let gapOdd: CGFloat = 10\n  static let round: CGFloat = 8\n}\n"] as const;
 const A = "web/src/ui/a.css";
 const B = "web/src/ui/b.css";
 const X = "web/src/ui/X.tsx";
@@ -119,15 +138,27 @@ describe("what counts as a violation", () => {
   });
   test("Swift: spacing, padding, insets; ternaries, names, sums", () => {
     assert.deepEqual(swift("HStack(spacing: 10) { Text(\"a\").padding(.top, 14) }"), ["spacing: 10 skala", "padding(.top): 14 skala"]);
-    assert.deepEqual(swift("Text(\"padding(10)\").padding(8).padding(.horizontal, T.pad).padding() // .padding(10)"), []);
-    assert.deepEqual(swift("Text(\"\").padding(.leading, big ? 10 : 8)"), ["padding(.leading): 10 skala"]);
+    assert.deepEqual(swift("Text(\"padding(10)\").padding(T.gap).padding(0).padding(.horizontal, T.pad).padding() // .padding(10)"), []);
+    assert.deepEqual(swift("Text(\"\").padding(.leading, big ? 10 : T.gap)"), ["padding(.leading): 10 skala"]);
     assert.deepEqual(swift("let g: CGFloat = 10\n Text(\"\").padding(g)"), ["padding(): g skala"]);
-    assert.deepEqual(swift("Text(\"\").padding(EdgeInsets(top: 5, leading: 8, bottom: 0, trailing: 8))"), ["EdgeInsets.top: 5 skala"]);
-    assert.deepEqual(swift("Text(\"\").padding(.init(top: 5, leading: 8, bottom: 0, trailing: 8))"), ["EdgeInsets.top: 5 skala"]);
+    assert.deepEqual(swift("Text(\"\").padding(EdgeInsets(top: 5, leading: T.gap, bottom: 0, trailing: T.gap))"), ["EdgeInsets.top: 5 skala"]);
+    assert.deepEqual(swift("Text(\"\").padding(.init(top: 5, leading: T.gap, bottom: 0, trailing: T.gap))"), ["EdgeInsets.top: 5 skala"]);
     assert.deepEqual(swift("Text(\"\").padding([.top, .leading], 8 + 2)"), ["padding([.top,.leading]): 8+2 skala"]);
     assert.deepEqual(swift("Text(\"\").padding(.leading, CGFloat(level) * 14)"), ["padding(.leading): CGFloat(level)*14 skala"]);
     assert.deepEqual(swift("Text(\"\").padding(.leading, T.pad + T.inset)"), [], "the registered content edge");
     assert.deepEqual(swift("Text(\"\").padding(.leading, 20)"), ["padding(.leading): 20 skala"], "the same number as a literal is not registered");
+  });
+  test("Swift: a number on the scale is a violation too, the token is not", () => {
+    assert.deepEqual(swift("HStack(spacing: 8) { Text(\"\").padding(.top, 12) }"), ["spacing: 8 roh", "padding(.top): 12 roh"]);
+    assert.deepEqual(swift("HStack(spacing: T.gap) { Text(\"\").padding(.top, -T.s15).padding(.leading, on ? T.gap : 0) }"), []);
+    assert.deepEqual(swift("Text(\"\").padding(.leading, on ? T.gap : 4)"), ["padding(.leading): 4 roh"]);
+    assert.deepEqual(swift("let g: CGFloat = 8\n Text(\"\").padding(g)"), ["padding(): g roh"], "behind a name of its own");
+    assert.deepEqual(swift("Text(\"\").padding(.leading, CGFloat(level) * 24)"), ["padding(.leading): CGFloat(level)*24 roh"]);
+    assert.deepEqual(swift("Text(\"\").padding(.leading, CGFloat(level) * T.gap)"), []);
+    assert.deepEqual(swift("Text(\"\").padding(T.round)"), ["padding(): T.round roh"], "a size is no distance");
+    assert.deepEqual(swift("Text(\"\").padding(T.gapOdd)"), ["padding(): T.gapOdd skala"], "a role's name does not hide a wrong value");
+    for (const f of ["ios/JeffWatch/Views/V.swift", "ios/JeffWatchWidget/V.swift", "ios/JeffLiveActivity/V.swift"])
+      assert.deepEqual(found({ [f]: "struct V: View { var body: some View { Text(a).padding(8).padding(10) } }" }), ["padding(): 8 roh", "padding(): 10 skala"], f);
   });
 });
 
@@ -195,6 +226,13 @@ describe("renamed and moved is not new, and hides nothing", () => {
     assert.deepEqual(fresh({ [S]: s("Old", 10) }, { "ios/Jeff/Design/N.swift": s("Old", 10) }), []);
     assert.deepEqual(fresh({ [S]: s("Old", 10) }, { [S]: s("New", 10) }), []);
     assert.deepEqual(fresh({ [S]: s("Old", 10) }, { [S]: s("New", 14) }), ["V.swift New.body padding(): 14"]);
+  });
+  test("Swift: a number that gets a name is the same violation, another number behind a name is a new one", () => {
+    const v = (x: string, before = "") => ({ [S]: `struct V: View {\n  ${before}\n  var body: some View { Text(a).padding(${x}) }\n}` });
+    assert.deepEqual(fresh(v("10"), v("T.gapOdd")), []);
+    assert.deepEqual(fresh(v("14"), v("T.gapOdd")), ["V.swift V.body padding(): T.gapOdd"]);
+    assert.deepEqual(fresh(v("T.gap"), v("8")), ["V.swift V.body padding(): 8"], "back to a number");
+    assert.deepEqual(fresh(v("T.gap"), v("g", "let g: CGFloat = 8")), ["V.swift V.body padding(): g"]);
   });
 });
 

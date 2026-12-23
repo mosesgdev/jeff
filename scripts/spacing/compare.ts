@@ -6,7 +6,8 @@
 //   moved             the same selector, property and value left another file
 //   renamed           the rule or function is gone under its old name, and the new one has nearly the same content
 //                     (or, when small, exactly the same content in the same spot)
-//   better            a raw margin became a token (still a margin, so still counted)
+//   better            a raw margin became a token (still a margin, so still counted); a number in Swift got a name
+//                     and kept its value (T.barRoom for 120: still off the scale, so still counted)
 import type { Item, Scan, Unit } from "./scan.ts";
 
 export type Result = { fresh: Item[]; files: Map<string, { before: number; now: number }>; moved: number };
@@ -68,7 +69,7 @@ export function compare(old: Scan, now: Scan): Result {
     });
   };
   const part = (n: Item, o: Item) => n.sels.every((s) => o.sels.includes(s));
-  const what = (n: Item, o: Item) => n.prop === o.prop && n.value === o.value;
+  const what = (n: Item, o: Item) => n.prop === o.prop && (n.value === o.value || (n.num !== undefined && n.num === o.num));
   pass((n, o) => n.file === o.file && n.ctx === o.ctx && part(n, o) && what(n, o));
   pass((n, o) => n.file === o.file && part(n, o) && what(n, o));
   pass((n, o) => n.file === o.file && part(n, o) && n.prop === o.prop && n.kind === "außen" && o.kind !== "außen");
@@ -95,4 +96,4 @@ const HINT: Record<Item["kind"], string> = {
   roh: "roher px-Wert, dafür gibt es einen Token (--gap-*, --pad-*, --s*)",
   außen: "Außenabstand am Bauteil, Geschwister trennt gap am Container",
 };
-export const say = (i: Item) => `${i.file}:${i.line}  ${i.ctx ? i.ctx + " " : ""}${i.sels.join(", ")}  ${i.prop}: ${i.value}  → ${/\.swift$/.test(i.file) ? "nicht auf der Skala 0/2/4/6/8/12/16/24/32" : HINT[i.kind]}`;
+export const say = (i: Item) => `${i.file}:${i.line}  ${i.ctx ? i.ctx + " " : ""}${i.sels.join(", ")}  ${i.prop}: ${i.value}  → ${/\.swift$/.test(i.file) ? (i.kind === "roh" ? "rohe Zahl, dafür gibt es eine Konstante (T.gap*, T.pad*, T.s*)" : "nicht auf der Skala 0/2/4/6/8/12/16/24/32") : HINT[i.kind]}`;

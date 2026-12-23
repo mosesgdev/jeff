@@ -1,7 +1,7 @@
 // Reads every distance out of the app's code, by syntax: CSS (postcss), inline styles in TSX (Vite's parser), Swift
 // (a small lexer). A violation is one distance that breaks DESIGN.md "Spacing":
 //   skala  not on 0/2/4/6/8/12/16/24/32 (40 and 64 only as --page-m / --page-l), or a unit that hides it (em, rem, …)
-//   roh    on the scale, but written in px instead of a token (web only: the iPhone gets its tokens in Paket 6)
+//   roh    on the scale, but written as a number instead of a token (web `var(--s2)`, iPhone `T.gap`, watch `W.s1`)
 //   außen  a positive margin made of tokens: siblings are kept apart by the parent's gap
 import postcss, { type AtRule, type Rule } from "postcss";
 import { parseSync } from "vite";
@@ -9,7 +9,8 @@ import { CSS_EXCEPTIONS, MARKDOWN, SWIFT_EXCEPTIONS } from "./exceptions.ts";
 
 export type Kind = "skala" | "roh" | "außen";
 /** `sels`: the rule's selectors, or the function and element it stands in; `ctx`: @media and the like. */
-export type Item = { file: string; ctx: string; sels: string[]; prop: string; value: string; kind: Kind; line: number };
+/** One violation. `num`: its worked-out value (Swift), the same whether it is written as a number or a name. */
+export type Item = { file: string; ctx: string; sels: string[]; prop: string; value: string; kind: Kind; num?: number; line: number };
 /** A rule or function as a whole, to recognise it after a rename. `at`: its place in the file, `n`: how many selectors a rule lists. */
 export type Unit = { file: string; ctx: string; key: string; body: string[]; at: number; n?: number };
 export type Scan = { items: Item[]; units: Unit[] };
@@ -21,8 +22,10 @@ const TOKENS = "web/src/ui/tokens.css";
 const TOKEN = /^--(s\d+|page-[ml]|(gap|pad)(-[\w-]+)?)$/;
 const PROP = /^(margin|padding)(-(top|right|bottom|left|block|inline)(-(start|end))?)?$|^(grid-)?(row-|column-)?gap$/;
 
+/** Where the iPhone's measures are set: Theme.swift, and its mirrors for the two targets it is not built into. */
+export const SWIFT_THEMES = [["ios/Jeff/Design/Theme.swift", "T"], ["ios/JeffWatch/Views/WatchTheme.swift", "W"], ["ios/JeffLiveActivity/Space.swift", "L"]] as const;
 /** What the check reads. Out: Elyx, vendored code, tests, the Mac launcher (its own design). */
-export const inScope = (f: string) => (/^web\/src\/.*\.(css|tsx?)$/.test(f) && !/\.(test|d)\.ts$/.test(f) && !/^web\/src\/(elyx|vendor)\//.test(f) && !/(^|\/)(legacy|restyle)\.css$/.test(f)) || (/^ios\/.*\.swift$/.test(f) && !/Tests\//.test(f));
+export const inScope = (f: string) => (/^web\/src\/.*\.(css|tsx?)$/.test(f) && !/\.(test|d)\.ts$/.test(f) && !/^web\/src\/(elyx|vendor)\//.test(f) && !/(^|\/)(legacy|restyle)\.css$/.test(f)) || (/^ios\/.*\.swift$/.test(f) && !/Tests\/|^ios\/Packages\//.test(f));
 
 // ------------------------------------------------------------------ CSS values
 type Vars = Map<string, { file: string; value: string }[]>;
@@ -317,8 +320,10 @@ function swiftConsts(toks: Tok[], prefix = ""): Consts {
   });
   return m;
 }
-/** One expression: its worked-out values (a ternary has two), or its literals when a runtime value is in it. */
-function swiftBad(toks: string[], consts: Consts): string[] {
+/** The names a distance may be written with: the scale and the roles in Theme.swift, mirrored where that file is not built. */
+const SWIFT_TOKEN = /^[TWL]\.(s\d+|inset|headFade|(gap|pad)([A-Z]\w*)?)$/;
+/** One expression: what breaks the rules in it (a ternary has two values), worked out, or its literals when a runtime value is in it. */
+function swiftBad(toks: string[], consts: Consts): { value: string; kind: Kind; num?: number }[] {
   const text = toks.join("");
   if (SWIFT_EXCEPTIONS.some((e) => e.expr === text && consts.size && e.value === text.split("+").reduce((s, x) => s + (consts.get(x) ?? NaN), 0))) return [];
   let d = 0;
@@ -336,12 +341,13 @@ function swiftBad(toks: string[], consts: Consts): string[] {
   let js = "";
   let dyn = false;
   const lits: number[] = [];
+  let raw = false; // a number written out, here or behind a name that is no token
   for (let i = 0; i < toks.length; i++) {
     const t = toks[i];
     if (NUM.test(t)) {
       const n = +t.replaceAll("_", "");
       js += n;
-      if (toks[i - 1] !== "/" && !(n === 1 || n === 2 ? toks[i - 1] === "*" || toks[i + 1] === "*" : false)) lits.push(n);
+      if (toks[i - 1] !== "/" && !(n === 1 || n === 2 ? toks[i - 1] === "*" || toks[i + 1] === "*" : false)) (lits.push(n), (raw ||= n !== 0));
     } else if (/^[-+*/()]$/.test(t)) js += t;
     else if (/^[A-Za-z_]/.test(t)) {
       let name = t;
@@ -349,14 +355,14 @@ function swiftBad(toks: string[], consts: Consts): string[] {
       if (name === "CGFloat" && toks[i + 1] === "(") continue;
       const v = consts.get(name) ?? consts.get(name.replace(/^(Self|self)\./, ""));
       if (v === undefined) (dyn = true), (js += "0");
-      else js += `(${v})`;
+      else (js += `(${v})`), (raw ||= v !== 0 && !SWIFT_TOKEN.test(name));
     } else dyn = true;
   }
   if (!dyn) {
     const n = Number(new Function(`"use strict";try{return (${js || 0})}catch{return NaN}`)());
-    return Number.isNaN(n) || !onScale(n) ? [text] : [];
+    return Number.isNaN(n) || !onScale(n) ? [{ value: text, kind: "skala", num: n }] : raw ? [{ value: text, kind: "roh", num: n }] : [];
   }
-  return lits.some((n) => !onScale(n)) ? [text] : [];
+  return lits.some((n) => !onScale(n)) ? [{ value: text, kind: "skala" }] : raw ? [{ value: text, kind: "roh" }] : [];
 }
 const CALLS = new Set(["padding", "contentMargins", "safeAreaPadding", "listRowSpacing", "listSectionSpacing", "EdgeInsets", "NSDirectionalEdgeInsets", "UIEdgeInsets"]);
 function readSwift(file: string, text: string, theme: Consts): Scan {
@@ -386,7 +392,7 @@ function readSwift(file: string, text: string, theme: Consts): Scan {
   };
   const add = (prop: string, ex: Tok[]) => {
     if (!ex.length) return;
-    for (const value of swiftBad(ex.map((x) => x.t), consts)) items.push({ file, ctx: "", sels: [place()], prop, value, kind: "skala", line: line(ex[0].at) });
+    for (const bad of swiftBad(ex.map((x) => x.t), consts)) items.push({ file, ctx: "", sels: [place()], prop, ...bad, line: line(ex[0].at) });
   };
   toks.forEach((k, i) => {
     const { t } = k;
@@ -439,7 +445,7 @@ export function scan(files: Files): Scan {
   const tsx: Tsx[] = [];
   const out: Scan = { items: [], units: [] };
   const theme = new Map<string, number>();
-  for (const [f, text] of files) if (/^ios\/.*Theme\.swift$/.test(f)) for (const [k, v] of swiftConsts(swiftTokens(text), "T.")) theme.set(k, v);
+  for (const [f, name] of SWIFT_THEMES) for (const [k, v] of swiftConsts(swiftTokens(files.get(f) ?? ""), name + ".")) theme.set(k, v);
   for (const [f, text] of files) {
     if (!inScope(f)) continue;
     if (f.endsWith(".css")) css.push(readCss(f, text));

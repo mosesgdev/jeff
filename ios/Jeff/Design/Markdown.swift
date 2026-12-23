@@ -22,7 +22,7 @@ struct MarkdownText: View {
 
   var body: some View {
     let bs = Self.blocks(named(text))
-    VStack(alignment: .leading, spacing: 12) {
+    VStack(alignment: .leading, spacing: T.s3) {
       ForEach(Array(bs.enumerated()), id: \.offset) { i, b in block(b, tail: tail && i == bs.count - 1) }
     }
     .frame(maxWidth: hug ? nil : .infinity, alignment: .leading)
@@ -75,11 +75,11 @@ struct MarkdownText: View {
     case .para(let s):
       Text(inline(s)).font(T.body).foregroundStyle(T.ink).textRenderer(SoftTail(on: tail)).selectable(selectable)
     case .heading(let s, let level):
-      Text(inline(s)).font(level <= 2 ? .headline : .subheadline.weight(.semibold)).foregroundStyle(T.ink).padding(.top, 4)
+      Text(inline(s)).font(level <= 2 ? .headline : .subheadline.weight(.semibold)).foregroundStyle(T.ink).padding(.top, T.s1)
     case .list(let xs):
-      VStack(alignment: .leading, spacing: 6) {
+      VStack(alignment: .leading, spacing: T.s15) {
         ForEach(Array(xs.enumerated()), id: \.offset) { _, x in
-          HStack(alignment: .firstTextBaseline, spacing: 6) {
+          HStack(alignment: .firstTextBaseline, spacing: T.gapIcon) {
             Group {
               if let n = x.number { Text("\(n).").monospacedDigit() } else { Text(x.level == 0 ? "•" : "◦") }
             }
@@ -88,11 +88,11 @@ struct MarkdownText: View {
             Text(inline(x.text)).foregroundStyle(T.ink).textRenderer(SoftTail(on: tail && x.text == xs.last?.text)).fixedSize(horizontal: false, vertical: true)
           }
           .font(T.body)
-          .padding(.leading, CGFloat(x.level) * 22)
+          .padding(.leading, CGFloat(x.level) * T.s6)
         }
       }
     case .quote(let s):
-      Text(inline(s)).font(T.body).foregroundStyle(T.ink2).textRenderer(SoftTail(on: tail)).padding(.leading, 10)
+      Text(inline(s)).font(T.body).foregroundStyle(T.ink2).textRenderer(SoftTail(on: tail)).padding(.leading, T.s3)
         .overlay(alignment: .leading) { Rectangle().fill(T.ink3.opacity(0.4)).frame(width: 2) }
     case .media(let path):
       MediaFile(path: path)
@@ -108,7 +108,7 @@ struct MarkdownText: View {
       CodeBlock(text: s, lang: lang, selectable: selectable)
     case .table(let rows):
       ScrollView(.horizontal, showsIndicators: false) {
-        Grid(alignment: .leading, horizontalSpacing: 14, verticalSpacing: 8) {
+        Grid(alignment: .leading, horizontalSpacing: T.s4, verticalSpacing: T.s2) {
           ForEach(Array(rows.enumerated()), id: \.offset) { r, row in
             GridRow {
               ForEach(Array(row.enumerated()), id: \.offset) { _, c in
@@ -119,7 +119,7 @@ struct MarkdownText: View {
             if r < rows.count - 1 { Divider().gridCellUnsizedAxes(.horizontal) }
           }
         }
-        .padding(.vertical, 2)
+        .padding(.vertical, T.s05)
       }
     }
   }
@@ -222,7 +222,7 @@ struct MediaFile: View {
 
   /// Like the web's "nicht erreichbar" line: the name, the path on a long press.
   private var unreachable: some View {
-    HStack(spacing: 6) {
+    HStack(spacing: T.gapIcon) {
       Image(systemName: "doc").font(.system(size: 13)).foregroundStyle(T.ink3)
       Text("\(name) · nicht erreichbar").font(T.meta).foregroundStyle(T.ink3).lineLimit(1).truncationMode(.middle)
     }
@@ -231,14 +231,14 @@ struct MediaFile: View {
   }
 
   private var card: some View {
-    HStack(spacing: 10) {
+    HStack(spacing: T.gap) {
       Image(systemName: "doc").font(.system(size: 16)).foregroundStyle(T.ink2)
       Text(name).font(T.ui).foregroundStyle(T.ink).lineLimit(1).truncationMode(.middle)
       Spacer(minLength: 0)
       // A tap reads it (Quick Look, Markdown rendered); sharing and saving sit in the viewer.
       Image(systemName: "chevron.right").font(.system(size: 12, weight: .semibold)).foregroundStyle(T.ink3)
     }
-    .padding(.horizontal, 12).frame(height: 48)
+    .padding(.horizontal, T.padCtl).frame(height: 48)
     .frame(maxWidth: 280)
     .background(T.chip, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
     .contentShape(Rectangle())
@@ -313,14 +313,14 @@ struct MarkdownDocSheet: View {
     let p = parts
     NavigationStack {
       ScrollView {
-        VStack(alignment: .leading, spacing: 16) {
+        VStack(alignment: .leading, spacing: T.gapCard) {
           if raw {
             Text((try? String(contentsOf: file, encoding: .utf8)) ?? "").font(.system(.footnote, design: .monospaced)).foregroundStyle(T.ink).textSelection(.enabled)
           } else {
             if !p.meta.isEmpty {
-              VStack(alignment: .leading, spacing: 3) {
+              VStack(alignment: .leading, spacing: T.s05) {
                 ForEach(Array(p.meta.enumerated()), id: \.offset) { _, kv in
-                  HStack(alignment: .firstTextBaseline, spacing: 10) {
+                  HStack(alignment: .firstTextBaseline, spacing: T.gap) {
                     Text(kv.0).font(T.meta).foregroundStyle(T.ink2).frame(width: 72, alignment: .leading)
                     Text(kv.1).font(T.meta).foregroundStyle(T.ink)
                   }
@@ -331,7 +331,7 @@ struct MarkdownDocSheet: View {
             MarkdownText(text: p.body)
           }
         }
-        .padding(.horizontal, T.pad).padding(.vertical, 16)
+        .padding(.horizontal, T.pad).padding(.vertical, T.s4)
         .frame(maxWidth: .infinity, alignment: .leading)
       }
       .navigationTitle(file.lastPathComponent)

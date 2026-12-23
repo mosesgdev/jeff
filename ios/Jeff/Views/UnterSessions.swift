@@ -49,24 +49,24 @@ struct UnterSheet: View {
     let picked = kids.first { $0.id == sel } ?? kids.first { if case .need = HomeStatus.own($0) { return true }; return false } ?? kids.last
     NavigationStack {
       ScrollView {
-        VStack(alignment: .leading, spacing: 2) {
+        VStack(alignment: .leading, spacing: T.s05) {
           if kids.isEmpty { EmptyLine(text: "Keine Unter-Sessions.") }
           ForEach(kids) { k in
             Button {
               withAnimation(.snappy(duration: 0.2)) { sel = k.id; note = nil }
             } label: {
               SessionRow(session: k, showProject: false)
-                .padding(.horizontal, 8)
+                .padding(.horizontal, T.padCtlSm)
                 .background(k.id == picked?.id ? T.chip : .clear, in: RoundedRectangle(cornerRadius: T.cardRadius, style: .continuous))
                 .contentShape(RoundedRectangle(cornerRadius: T.cardRadius, style: .continuous))
             }
             .buttonStyle(.plain)
             .accessibilityAddTraits(k.id == picked?.id ? .isSelected : [])
           }
-          if let k = picked { peek(k).padding(.top, 12) }
+          if let k = picked { peek(k).padding(.top, T.s3) }
         }
         .padding(.horizontal, T.pad)
-        .padding(.bottom, 24)
+        .padding(.bottom, T.s6)
       }
       .navigationTitle("Unter-Sessions")
       .navigationBarTitleDisplayMode(.inline)
@@ -81,8 +81,8 @@ struct UnterSheet: View {
 
   @ViewBuilder private func peek(_ k: Session) -> some View {
     let last = (k.preview ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-    VStack(alignment: .leading, spacing: 10) {
-      HStack(spacing: 6) {
+    VStack(alignment: .leading, spacing: T.gap) {
+      HStack(spacing: T.gapIcon) {
         StatusLabel(session: k)
         Text([k.note, shortTime(Date(timeIntervalSince1970: HomeStatus.activeOf(k) / 1000))].compactMap { $0 }.joined(separator: " · "))
           .font(T.meta).foregroundStyle(T.ink2).lineLimit(2)
@@ -91,13 +91,13 @@ struct UnterSheet: View {
         .font(T.ui).foregroundStyle(last.isEmpty ? T.ink3 : T.read)
         .lineLimit(12)
         .frame(maxWidth: .infinity, alignment: .leading)
-      HStack(spacing: 8) {
+      HStack(spacing: T.gap) {
         Button("Ganz öffnen") { dismiss(); open(k) }
           .font(T.ui.weight(.medium)).foregroundStyle(T.ink)
-          .padding(.horizontal, 14).frame(height: 36).contentShape(Capsule())
+          .padding(.horizontal, T.padCtl).frame(height: 36).contentShape(Capsule())
           .background(T.chip, in: Capsule())
           .buttonStyle(.plain)
-        HStack(spacing: 4) {
+        HStack(spacing: T.gapDense) {
           TextField(k.state == .waiting ? "Antworten" : "Nachricht an diese Unter-Session", text: $text)
             .font(T.ui).focused($typing).submitLabel(.send)
             .onSubmit { send(k) }
@@ -110,13 +110,13 @@ struct UnterSheet: View {
             .accessibilityLabel("Senden")
           }
         }
-        .padding(.leading, 12).padding(.trailing, 4).frame(height: 36)
+        .padding(.leading, T.s3).padding(.trailing, T.s1).frame(height: 36)
         .background(T.field, in: Capsule())
       }
       if let note { Text(note).font(T.meta).foregroundStyle(T.ink2) }
     }
     // concentric: 30 = 18 (the 36pt capsules) + 12
-    .padding(12)
+    .padding(T.padCardC)
     .overlay(RoundedRectangle(cornerRadius: 30, style: .continuous).stroke(T.hair, lineWidth: 1))
   }
 

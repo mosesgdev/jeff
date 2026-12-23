@@ -27,9 +27,9 @@ struct T3SessionView: View {
   var body: some View {
     ScrollViewReader { proxy in
       ScrollView {
-        LazyVStack(alignment: .leading, spacing: 16) {
+        LazyVStack(alignment: .leading, spacing: T.gapCard) {
           header
-          if !feed.loaded { ProgressView().frame(maxWidth: .infinity).padding(.top, 40) }
+          if !feed.loaded { ProgressView().frame(maxWidth: .infinity).padding(.top, T.s8) }
           ForEach(Array(shownTurns.enumerated()), id: \.element.id) { i, t in
             if let me = t.me {
               if btw != nil, case .me(let it) = me { Bubble(text: BtwFrame.question(it.text ?? "")) } else { block(me) }
@@ -65,7 +65,7 @@ struct T3SessionView: View {
           // The end after the newest answer: in view for 2 s = read (Core/ReadState.swift).
           ReadEnd().id("end")
         }
-        .padding(.horizontal, 12).padding(.vertical, 8)
+        .padding(.horizontal, T.padRowX).padding(.vertical, T.padRowY)
       }
       .scrollDismissesKeyboard(.interactively)
       .onChange(of: feed.items.count) { withAnimation { proxy.scrollTo("end", anchor: .bottom) } }
@@ -165,7 +165,7 @@ struct Bubble: View {
   let text: String
   var body: some View {
     HStack {
-      Spacer(minLength: 72)
+      Spacer(minLength: T.bubbleRoom)
       MeText(text: text)
     }
   }
@@ -182,15 +182,15 @@ struct StepsGroup: View {
 
   var body: some View {
     if tools.count < 2 {
-      VStack(alignment: .leading, spacing: 2) { ForEach(items) { StepRow(item: $0) } }
+      VStack(alignment: .leading, spacing: T.s05) { ForEach(items) { StepRow(item: $0) } }
     } else {
-      VStack(alignment: .leading, spacing: 2) {
+      VStack(alignment: .leading, spacing: T.s05) {
         let thoughts = items.count - tools.count
         TraceRow(icon: "checklist", name: "\(tools.count) Tools" + (thoughts > 0 ? " · nachgedacht" : ""), state: tools.contains(where: \.running) ? .run : tools.contains(where: \.failed) ? .bad : .ok, canOpen: true, open: $open)
         if open {
-          VStack(alignment: .leading, spacing: 2) { ForEach(items) { StepRow(item: $0) } }
-            .padding(.leading, 12)
-            .overlay(alignment: .leading) { Rectangle().fill(T.hair).frame(width: 1).padding(.leading, 11) }
+          VStack(alignment: .leading, spacing: T.s05) { ForEach(items) { StepRow(item: $0) } }
+            .padding(.leading, T.s3)
+            .overlay(alignment: .leading) { Rectangle().fill(T.hair).frame(width: 1).padding(.leading, T.s3) }
         }
       }
     }
@@ -199,7 +199,7 @@ struct StepsGroup: View {
 
 enum TraceState { case run, ok, bad }
 
-/// One trace row: a 22pt icon tile, the name, what it worked on (mono, cut), the status at the end, a chevron
+/// One trace row: a 24pt icon tile, the name, what it worked on (mono, cut), the status at the end, a chevron
 /// when it opens. Grey throughout; red only for "Fehler", never blue.
 struct TraceRow: View {
   let icon: String
@@ -212,12 +212,12 @@ struct TraceRow: View {
 
   var body: some View {
     Button { if canOpen { withAnimation(.snappy(duration: 0.2)) { open.toggle() } } } label: {
-      HStack(spacing: 8) {
+      HStack(spacing: T.gap) {
         Image(systemName: icon).font(.system(size: 11)).foregroundStyle(state == .bad ? T.red : state == .run ? T.ink : T.ink3)
-          .frame(width: 22, height: 22).background(T.field, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+          .frame(width: 24, height: 24).background(T.field, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
         if shimmer { Shimmer(text: name, font: T.meta) } else { Text(name).font(T.meta).foregroundStyle(T.ink).lineLimit(1) }
         if let ctx, !ctx.isEmpty { Text(ctx).font(.system(size: 11.5, design: .monospaced)).foregroundStyle(T.ink3).lineLimit(1) }
-        Spacer(minLength: 4)
+        Spacer(minLength: T.s1)
         switch state {
         case .bad: Text("Fehler").font(T.micro).foregroundStyle(T.red)
         // ✓ and the running spinner share one 14pt slot (web .rd-tr8-st); "läuft" is the spinner's label, so the
@@ -247,30 +247,30 @@ struct StepRow: View {
   }
 
   var body: some View {
-    VStack(alignment: .leading, spacing: 6) {
+    VStack(alignment: .leading, spacing: T.s15) {
       if item.kind == "thinking" {
         TraceRow(icon: "brain", name: item.streaming == true ? "Denkt nach…" : "Nachgedacht", shimmer: item.streaming == true, canOpen: !(item.text ?? "").isEmpty, open: $open)
-        if open { Text(item.text ?? "").font(T.meta).foregroundStyle(T.ink3).padding(.leading, 30).textSelection(.enabled) }
+        if open { Text(item.text ?? "").font(T.meta).foregroundStyle(T.ink3).padding(.leading, T.s8).textSelection(.enabled) }
       } else {
         let input = pretty(item.input), out = pretty(item.output ?? item.result)
         TraceRow(icon: item.kind == "subagent" ? "arrow.triangle.branch" : "wrench.and.screwdriver", name: item.kind == "subagent" ? "Subagent" : toolName(item.name), ctx: oneLine(item.input ?? item.title, 120),
                  state: item.running ? .run : item.failed ? .bad : .ok, canOpen: input != nil || out != nil, open: $open)
         if open {
-          VStack(alignment: .leading, spacing: 8) {
+          VStack(alignment: .leading, spacing: T.gap) {
             if let input { detail("Eingabe", input) }
             if let out { detail("Ergebnis", out) }
           }
-          .padding(.leading, 30)
+          .padding(.leading, T.s8)
         }
       }
     }
   }
 
   private func detail(_ label: String, _ text: String) -> some View {
-    VStack(alignment: .leading, spacing: 4) {
+    VStack(alignment: .leading, spacing: T.gapDense) {
       Text(label).font(T.micro).foregroundStyle(T.ink3)
       Text(text).font(.system(size: 11, design: .monospaced)).foregroundStyle(T.ink2)
-        .padding(8).frame(maxWidth: .infinity, alignment: .leading)
+        .padding(T.s2).frame(maxWidth: .infinity, alignment: .leading)
         .background(T.field, in: RoundedRectangle(cornerRadius: 8))
         .textSelection(.enabled)
     }
@@ -293,10 +293,10 @@ struct T3QuestionCard: View {
   }
 
   var body: some View {
-    VStack(alignment: .leading, spacing: 14) {
+    VStack(alignment: .leading, spacing: T.gapCard) {
       Text("Frage").font(T.rowTitle).foregroundStyle(T.blue)
       ForEach(prompts, id: \.key) { p in
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: T.gap) {
           Text(p.question).font(T.body).foregroundStyle(T.ink)
           ForEach(p.options, id: \.label) { o in
             Button {
@@ -305,11 +305,11 @@ struct T3QuestionCard: View {
               picked[p.key] = o.label
               if prompts.allSatisfy({ picked[$0.key] != nil }) { send() }
             } label: {
-              VStack(alignment: .leading, spacing: 2) {
+              VStack(alignment: .leading, spacing: T.s05) {
                 Text(o.label).font(T.rowTitle).foregroundStyle(T.ink)
                 if let d = o.description, !d.isEmpty { Text(d).font(T.meta).foregroundStyle(T.ink2) }
               }
-              .padding(12).frame(maxWidth: .infinity, alignment: .leading)
+              .padding(T.padCardC).frame(maxWidth: .infinity, alignment: .leading)
               .background(picked[p.key] == o.label ? T.bluebg : T.surface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
               .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(picked[p.key] == o.label ? T.blue : .clear, lineWidth: 1.5))
             }
@@ -321,7 +321,7 @@ struct T3QuestionCard: View {
       else if prompts.count > 1 && !sending && failure == nil && picked.count < prompts.count { Text("Beantworte jede Frage").font(T.meta).foregroundStyle(T.ink2) }
       if let failure { Text(failure).font(T.meta).foregroundStyle(T.red) }
     }
-    .padding(16).frame(maxWidth: .infinity, alignment: .leading)
+    .padding(T.padCard).frame(maxWidth: .infinity, alignment: .leading)
     .background(T.bluebg, in: RoundedRectangle(cornerRadius: T.bubbleRadius, style: .continuous))
   }
 
@@ -342,7 +342,7 @@ struct T3ApprovalCard: View {
   let item: T3Item
   let decide: (Bool) -> Void
   var body: some View {
-    VStack(alignment: .leading, spacing: 12) {
+    VStack(alignment: .leading, spacing: T.s3) {
       Text("Freigabe").font(T.rowTitle).foregroundStyle(T.blue)
       Text(item.prompt ?? "").font(.system(size: 13, design: .monospaced)).foregroundStyle(T.ink).lineLimit(12)
       if let r = item.reason, !r.isEmpty { Text(r).font(T.meta).foregroundStyle(T.ink2) }
@@ -351,7 +351,7 @@ struct T3ApprovalCard: View {
         Button("Ablehnen") { decide(false) }.buttonStyle(PillButtonStyle(primary: false))
       }
     }
-    .padding(16).frame(maxWidth: .infinity, alignment: .leading)
+    .padding(T.padCard).frame(maxWidth: .infinity, alignment: .leading)
     .background(T.bluebg, in: RoundedRectangle(cornerRadius: T.bubbleRadius, style: .continuous))
   }
 }
