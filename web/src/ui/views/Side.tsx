@@ -230,7 +230,7 @@ function ActivityCard({ area, onOpen }: { area: string; onOpen: (key: string) =>
       folded={3}
       max={20}
       open={!!q.trim()}
-      empty={a.loading ? "Sucht …" : q.trim() ? "Nichts gefunden." : "In den letzten zwei Wochen nichts."}
+      empty={a.loading ? "Sucht …" : q.trim() ? "Nichts gefunden." : "Keine Sessions in den letzten zwei Wochen."}
       action={<input className="rd-sc-find" type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="In allen Sessions suchen" aria-label="In allen Sessions suchen" />}
       render={(x) => (
         <button key={x.key} type="button" className="rd-sc-row rd-sc-act" onClick={() => onOpen(x.key)} data-tip={`${actWhere(x)} · ${x.msgs} Nachrichten`}>
@@ -540,7 +540,7 @@ export function KontextSide({ area, areaName, project, need, onItem, onEingang, 
           count={sorted.length}
           folded={allM ? 40 : 5}
           max={40}
-          empty={ml.error ?? (ml.configured ? "Noch keine Meetings." : "Für Meetings ist kein Vault eingetragen.")}
+          empty={ml.error ?? (ml.configured ? "Keine Meetings." : "Für Meetings ist kein Vault eingetragen.")}
           foot={
             mlist.length > 5 ? (
               <button type="button" className="rd-sc-more" onClick={() => setAllM(!allM)}>
@@ -568,7 +568,7 @@ export function KontextSide({ area, areaName, project, need, onItem, onEingang, 
           count={docs.length}
           folded={allD ? 40 : 3}
           max={40}
-          empty="Noch keine Dokumente."
+          empty="Keine Dokumente."
           foot={
             docs.length > 3 ? (
               <button type="button" className="rd-sc-more" onClick={() => setAllD(!allD)}>
@@ -605,7 +605,7 @@ export function KontextSide({ area, areaName, project, need, onItem, onEingang, 
           label="Offen in /ops"
           list={c.offen}
           folded={3}
-          empty="Nichts offen."
+          empty="Keine offenen Punkte."
           action={
             <button type="button" className="rd-sc-more" onClick={() => setNote(`${c.vault}/offen.md`)}>
               offen.md lesen
@@ -625,7 +625,7 @@ export function KontextSide({ area, areaName, project, need, onItem, onEingang, 
           list={c.notes}
           folded={3}
           max={12}
-          empty="Noch keine Notizen."
+          empty="Keine Notizen."
           render={(n) => (
             <button key={n.path} type="button" className="rd-sc-row" onClick={() => setNote(n.path)} data-tip={n.path}>
               <span className="rd-tr rd-sp">{n.title}</span>
@@ -640,7 +640,7 @@ export function KontextSide({ area, areaName, project, need, onItem, onEingang, 
           label={area ? "Memory" : "Jeff merkt sich"}
           list={c.memory}
           max={20}
-          empty="Noch nichts gemerkt."
+          empty="Nichts gemerkt."
           render={(m, i) =>
             m.path ? (
               <button key={m.path} type="button" className="rd-sc-row" onClick={() => setNote(m.path!)} data-tip={m.hook ?? undefined}>
@@ -662,7 +662,7 @@ export function KontextSide({ area, areaName, project, need, onItem, onEingang, 
           list={c.crons.filter((x) => x.on)}
           folded={3}
           count={c.crons.filter((x) => x.on).length}
-          empty="Kein Cron aktiv."
+          empty="Keine Crons aktiv."
           foot={c.crons.some((x) => !x.on) ? <p className="rd-sc-e">{c.crons.filter((x) => !x.on).length} pausiert</p> : null}
           render={(j, i) => (
             <div key={i} className={cx("rd-sc-row", "static", !j.on && "off")}>
@@ -699,7 +699,7 @@ export function KontextSide({ area, areaName, project, need, onItem, onEingang, 
           list={c.crons.filter((x) => x.on)}
           folded={3}
           count={c.crons.filter((x) => x.on).length}
-          empty="Kein Cron aktiv."
+          empty="Keine Crons aktiv."
           foot={c.crons.some((x) => !x.on) ? <p className="rd-sc-e">{c.crons.filter((x) => !x.on).length} pausiert</p> : null}
           render={(j, i) => (
             <div key={i} className={cx("rd-sc-row", "static", !j.on && "off")}>
@@ -720,7 +720,7 @@ export function KontextSide({ area, areaName, project, need, onItem, onEingang, 
           label="Offen in /ops"
           list={c.offen}
           folded={3}
-          empty="Nichts offen."
+          empty="Keine offenen Punkte."
           action={
             <button type="button" className="rd-sc-more" onClick={() => setNote(`${c.vault}/offen.md`)}>
               offen.md lesen
@@ -740,7 +740,7 @@ export function KontextSide({ area, areaName, project, need, onItem, onEingang, 
           list={c.notes}
           folded={3}
           max={12}
-          empty="Noch keine Notizen."
+          empty="Keine Notizen."
           render={(n) => (
             <button key={n.path} type="button" className="rd-sc-row" onClick={() => setNote(n.path)} data-tip={n.path}>
               <span className="rd-tr rd-sp">{n.title}</span>
@@ -755,7 +755,7 @@ export function KontextSide({ area, areaName, project, need, onItem, onEingang, 
           label={area ? "Memory" : "Jeff merkt sich"}
           list={c.memory}
           max={20}
-          empty="Noch nichts gemerkt."
+          empty="Nichts gemerkt."
           render={(m, i) =>
             m.path ? (
               <button key={m.path} type="button" className="rd-sc-row" onClick={() => setNote(m.path!)} data-tip={m.hook ?? undefined}>
@@ -787,7 +787,7 @@ export function KontextSide({ area, areaName, project, need, onItem, onEingang, 
           </MoreCard>
         </>
       )}
-      {c && area && !c.vault && <p className="rd-sc-e">Für {areaName} gibt es in /ops noch keinen Ordner ({c.vaultWant}).</p>}
+      {c && area && !c.vault && <p className="rd-sc-e">Kein Ordner in /ops für {areaName} ({c.vaultWant}).</p>}
     </aside>
   );
 }
@@ -968,7 +968,7 @@ export function T3Side({ s, summary, items, status, host, work, workError, earli
           max={20}
           open={work.files.length <= 5}
           count={work.files.length ? `+${work.add} −${work.del}` : undefined}
-          empty={work.untracked ? `${work.untracked} neue Dateien, noch nicht hinzugefügt.` : "Noch nichts geändert."}
+          empty={work.untracked ? `${work.untracked} neue Dateien, noch nicht hinzugefügt.` : "Keine Änderungen."}
           foot={work.files.length && work.untracked ? <p className="rd-sc-e">dazu {work.untracked} neue, nicht hinzugefügt</p> : null}
           render={(f) => (
             <button key={f.path} type="button" className="rd-sc-row" data-tip={f.path} onClick={() => void navigator.clipboard.writeText(f.path).then(() => info("Pfad kopiert."), () => info(f.path))}>

@@ -391,7 +391,7 @@ export function Bereich({ area, areas, sessions, agent, fromEingang, onSession, 
           )}
           {!run.length && !(narrow && need.length) && (
             <p className="rd-i3" style={{ fontSize: 13.5, padding: "8px 0" }}>
-              {busyKids.length ? `${busyKids.length === 1 ? "Eine Unter-Session arbeitet" : `${busyKids.length} Unter-Sessions arbeiten`}, oben unter ihrer Session.` : need.length ? "Sonst läuft gerade nichts." : `Noch keine Sessions. Schreib ${agent}, womit er anfangen soll.`}
+              {busyKids.length ? `${busyKids.length === 1 ? "Eine Unter-Session arbeitet" : `${busyKids.length} Unter-Sessions arbeiten`}, oben unter ihrer Session.` : need.length ? "Sonst läuft gerade nichts." : `Keine Sessions. Schreib ${agent}, womit er anfangen soll.`}
             </p>
           )}
           {arrange("run", narrow ? [...need, ...run] : run, (x) => x.id).map((s) => row(s))}
@@ -1042,7 +1042,7 @@ function BereichDash({ agent, model, needOf, onSession, onProject, onMenu, onPro
               ))}
             </div>
           )}
-          {!anyProjects && !adding && <p className="bd-empty">Noch keine Projekte in diesem Bereich.{onAdd && <> <button type="button" className="bd-link" onClick={onAdd}>Projekt anlegen</button></>}</p>}
+          {!anyProjects && !adding && <p className="bd-empty">Keine Projekte.{onAdd && <> <button type="button" className="bd-link" onClick={onAdd}>Projekt anlegen</button></>}</p>}
           {model.closed.length > 0 && (
             <>
               <button type="button" className="bd-more" onClick={() => setClosedOpen(!closedOpen)} aria-expanded={closedOpen}>
@@ -1084,7 +1084,7 @@ function ProjectBody({ name, agent, model, project, meetings, mrow, needOf, onSe
   if (!need.length && !g && !finished.length && !meetings.length)
     return (
       <div className="bd-wrap">
-        <p className="bd-calm">In {name} ist noch nichts passiert. Schreib {agent} unten, womit er anfangen soll.</p>
+        <p className="bd-calm">Keine Sessions. Schreib {agent} unten, womit er anfangen soll.</p>
       </div>
     );
   return (

@@ -170,7 +170,7 @@ export function MailPage({ focus }: { focus: MailFocus | null }) {
   if (boxes && !boxes.length)
     return (
       <div className="mo-page">
-        <Quiet>Noch kein Postfach eingerichtet. Postfächer stehen in config/jeff.json unter mail.mailboxes.</Quiet>
+        <Quiet>Kein Postfach eingerichtet. Postfächer stehen in config/jeff.json unter mail.mailboxes.</Quiet>
       </div>
     );
   const total = shown.reduce((n, b) => n + (b.counts?.unread ?? 0), 0);

@@ -252,7 +252,7 @@ async function run() {
             const text = (stage as HTMLElement).innerText;
             return {
               dash: !!document.querySelector(".bd-wrap"),
-              fillers: ["Gerade nichts offen", "Noch keine Dokumente", "Noch keine Meetings", "Im Eingang wartet nichts"].filter((t) => text.includes(t)),
+              fillers: ["Gerade nichts offen", "Keine Dokumente.", "Keine Meetings.", "Noch keine Dokumente", "Noch keine Meetings", "Im Eingang wartet nichts"].filter((t) => text.includes(t)),
               tilesNoIcon: [...document.querySelectorAll(".bd-tile")].filter((t) => !t.querySelector(".st-pi")).length,
               projectHeads: document.querySelectorAll(".rd-pgroup").length,
             };

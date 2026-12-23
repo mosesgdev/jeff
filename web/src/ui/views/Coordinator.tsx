@@ -180,7 +180,7 @@ export function CoordSide({ area, project, sessions, kontext, onSession, menuOf,
         </div>
       ) : (
         <div className="rd-cs-list" role="tabpanel">
-          {empty && <p className="rd-cs-empty">Noch keine Sessions. Was du dem Koordinator aufträgst, erscheint hier.</p>}
+          {empty && <p className="rd-cs-empty">Keine Sessions. Was du dem Koordinator aufträgst, erscheint hier.</p>}
           {sec("Braucht dich", need.length, need.map(row))}
           {sec("Läuft", run.length, run.map(row))}
           {sec("Wartet", waiting.length, <>{waiting.map(wrow)}<p className="rd-cs-foot">Höchstens {st?.parallel ?? project.parallel ?? 3} gleichzeitig</p></>)}

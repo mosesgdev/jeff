@@ -36,7 +36,7 @@ const S = {
   "calendarsFailed": "Nicht gelesen: {list}",
   "routinesDown": "Routinen nicht lesbar: {error}",
   "noCalendarsTitle": "Kein Kalender eingerichtet",
-  "noCalendarsText": "In Jeffs Konfiguration (calendar.calendars) steht noch kein Google-Kalender.",
+  "noCalendarsText": "In Jeffs Konfiguration (calendar.calendars) steht kein Google-Kalender.",
   "proposalFrom": "Vorschlag von {agent}",
   "proposalApprove": "Annehmen",
   "proposalReject": "Ablehnen",

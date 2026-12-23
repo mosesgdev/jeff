@@ -127,7 +127,7 @@ export function WhatsAppPage({ focus }: { focus: WaFocus | null }) {
               )}
               {rest.map(row)}
               {list.rest.length > 30 && <LinkButton className="mo-more" onClick={() => setAll(!all)}>{all ? "Weniger zeigen" : `Alle ${list.rest.length} zeigen`}</LinkButton>}
-              {!list.rest.length && !list.pinned.length && <p className="mo-none">Noch keine Chats.</p>}
+              {!list.rest.length && !list.pinned.length && <p className="mo-none">Keine Chats.</p>}
             </>
           )}
         </div>
@@ -212,7 +212,7 @@ function ChatView({ chat, me, jump, send, sending, setNote }: { chat: WaChat; me
       <div className="mo-msgs wa" ref={box} onScroll={onScroll}>
         {error && <p className="mo-err">WhatsApp hat geantwortet: {error}</p>}
         {!msgs && !error && <p className="mo-none">Lade Nachrichten …</p>}
-        {msgs?.length === 0 && !sending.length && <p className="mo-none">Hier gibt es noch keine Nachricht.</p>}
+        {msgs?.length === 0 && !sending.length && <p className="mo-none">Keine Nachrichten.</p>}
         {msgs &&
           byDay(msgs, (m) => m.at).map((g) => (
             <div key={g.label} className="mo-dayg">

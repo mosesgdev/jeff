@@ -194,7 +194,7 @@ export function MeetingView({ id, area, areas, sessions, agent, onClose, onSessi
                     <StatusLabel state={s.state} compact />
                   </button>
                 ))}
-                {!born.length && <p className="rd-sc-e">{talk ? `${agent} hat aus diesem Gespräch keine Session gestartet.` : "Noch keine Session. Schreib unten oder starte eine aus einer Zusage."}</p>}
+                {!born.length && <p className="rd-sc-e">{talk ? `${agent} hat aus diesem Gespräch keine Session gestartet.` : "Keine Sessions. Schreib unten oder starte eine aus einer Zusage."}</p>}
               </section>
               {series.length > 1 && (
                 <section className="rd-sc">
@@ -304,7 +304,7 @@ function Summary({ d, agent, me, talk, onTs, onTick, onStart }: { d: MeetingDeta
   if (!s)
     return (
       <p className="rd-i3 rd-mt-note">
-        {talk ? `Noch keine Zusammenfassung. ${agent} schreibt sie von selbst, sobald das Gespräch ruht; „Zusammenfassen“ oben macht es sofort.` : `Noch keine Zusammenfassung. „Zusammenfassen“ oben lässt ${agent} sie schreiben (etwa eine halbe Minute).`}
+        {talk ? `Keine Zusammenfassung. ${agent} schreibt sie von selbst, sobald das Gespräch ruht; „Zusammenfassen“ oben macht es sofort.` : `Keine Zusammenfassung. „Zusammenfassen“ oben lässt ${agent} sie schreiben (etwa eine halbe Minute).`}
       </p>
     );
   const done = new Set(d.done);
@@ -434,7 +434,7 @@ function Prep({ d, sessions, projectName, me, onMeeting, onSession, onTick }: { 
             ))}
           </div>
         ) : (
-          <p className="rd-i3 rd-mt-note">{m.project ? "Keine Session seitdem." : "Ohne Projekt gibt es keine Sessions dazu."}</p>
+          <p className="rd-i3 rd-mt-note">{m.project ? "Keine Sessions seitdem." : "Ohne Projekt gibt es keine Sessions dazu."}</p>
         )}
       </section>
       {desc && (
@@ -582,7 +582,7 @@ function ProjectCard({ m, projects, area, onProject }: { m: MeetingRow; projects
           {open ? "Abbrechen" : "Ändern"}
         </button>
       )}
-      {!projects.length && <p className="rd-sc-e">In diesem Bereich gibt es noch keine Projekte.</p>}
+      {!projects.length && <p className="rd-sc-e">Keine Projekte.</p>}
       {open && (
         <div className="rd-col">
           {pickable(projects, m.project).map((p) => (

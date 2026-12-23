@@ -1478,7 +1478,7 @@ function ClipPicker({ api, canFiles, onClose, onText, onFiles }: { api: NonNulla
         {all === null ? (
           <div className="rd-clip-e">Lädt …</div>
         ) : shown.length === 0 ? (
-          <div className="rd-clip-e">{all.length ? "Nichts gefunden." : "Noch nichts kopiert. Was du ab jetzt kopierst, steht hier."}</div>
+          <div className="rd-clip-e">{all.length ? "Nichts gefunden." : "Nichts kopiert. Was du ab jetzt kopierst, steht hier."}</div>
         ) : (
           shown.map((e, i) => {
             const off = e.kind !== "text" && !canFiles;

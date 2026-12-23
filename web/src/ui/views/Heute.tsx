@@ -650,7 +650,7 @@ export function HeutePage({ areas = [], agent = "Jeff", onWhatsApp, onSession, o
   const focusToday = items.filter((i) => i.kind === "focus" && i.e > now).map((i) => `${i.title.replace(/ – Fokusblock$/, "")} ${deFormat(i.s, { hour: "2-digit", minute: "2-digit" })}`);
   const lateNoFit = top.filter((z) => z.overdue && !cap.fits.includes(z.id));
   const briefLines = [
-    focusToday.length ? `Fokuszeit: ${focusToday.join(", ")}.` : side.length ? "Noch keine Fokuszeit für die Nebenprojekte, unten liegt ein Vorschlag." : "",
+    focusToday.length ? `Fokuszeit: ${focusToday.join(", ")}.` : side.length ? "Keine Fokuszeit für die Nebenprojekte, unten liegt ein Vorschlag." : "",
     top.length ? `${capacityLine(cap, top.length).free} nach Puffer, ${cap.fits.length === top.length ? `alle ${top.length} Zusagen für heute passen` : `${cap.fits.length} von ${top.length} Zusagen für heute passen`}.` : "Heute ist keine Zusage fällig.",
     `${overnight} ${overnight === 1 ? "Session ist" : "Sessions sind"} seit gestern Abend fertig, ${waitingN ? `${waitingN} ${waitingN === 1 ? "wartet" : "warten"} auf dich` : "keine wartet auf dich"}.`,
   ].filter(Boolean);

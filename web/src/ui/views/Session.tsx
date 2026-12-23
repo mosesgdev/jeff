@@ -693,7 +693,7 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
               {s && !peek && !btw && <Family s={s} all={all ?? []} onSession={onSession} />}
               {!s && <p className="rd-i3">Diese Session kennt Jeff nicht.</p>}
               {(hermes || t3) && !peek && !btw && live === "loading" && <p className="rd-i3">Lädt</p>}
-              {(hermes || t3) && !peek && live !== "loading" && !msgs.length && <p className="rd-i3">{btw ? "Die Nebenfrage startet …" : "Noch nichts in dieser Session."}</p>}
+              {(hermes || t3) && !peek && live !== "loading" && !msgs.length && <p className="rd-i3">{btw ? "Die Nebenfrage startet …" : "Keine Nachrichten."}</p>}
               {!hermes && !t3 && s && (
                 <p className="rd-i2" style={{ fontSize: 13.5 }}>
                   {s.preview || "Die Session läuft in T3 Code. Den ganzen Verlauf zeigt T3."}
@@ -1150,7 +1150,7 @@ function WorkerOutput({ sid, proc }: { sid: string; proc: string }) {
         {r.running ? "Läuft" : "Beendet"}
         {r.progress && ` · ${r.progress.done}/${r.progress.total}`}
       </span>
-      <pre className="rd-wout">{r.output.trim() || "Noch keine Ausgabe."}</pre>
+      <pre className="rd-wout">{r.output.trim() || "Keine Ausgabe."}</pre>
     </div>
   );
 }

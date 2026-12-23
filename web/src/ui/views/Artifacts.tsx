@@ -41,7 +41,7 @@ export function ArtifactRow({ a, onOpen }: { a: ProjectArtifact; onOpen: (a: Pro
 /** The list (the coordinator's tab): all of them, or a calm line while there are none. */
 export function ArtifactList({ list, onOpen }: { list: ProjectArtifact[] | null; onOpen: (a: ProjectArtifact) => void }) {
   if (!list) return <p className="rd-cs-empty">Lädt …</p>;
-  if (!list.length) return <p className="rd-cs-empty">Noch keine Artefakte. Was die Sessions als Claude-Artefakt veröffentlichen, erscheint hier.</p>;
+  if (!list.length) return <p className="rd-cs-empty">Keine Artefakte. Was die Sessions als Claude-Artefakt veröffentlichen, erscheint hier.</p>;
   return (
     <section className="rd-cs-sec" aria-label="Artefakte">
       {list.map((a) => (

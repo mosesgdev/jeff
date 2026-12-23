@@ -442,7 +442,7 @@ function Summary({ days, view, list, blocks, work, looks }: { days: number[]; vi
             </div>
           );
         })}
-        {!per.length && <p className="rd-sc-e">Noch nichts geplant. Zieh etwas von links ins Raster.</p>}
+        {!per.length && <p className="rd-sc-e">Nichts geplant. Zieh etwas von links ins Raster.</p>}
       </div>
       <div className="rd-sc-h static plan-sub">
         <span className="rd-sp">Frei</span>

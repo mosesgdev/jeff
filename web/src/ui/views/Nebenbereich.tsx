@@ -72,7 +72,7 @@ function Peek({ k, onOpen }: { k: Session; onOpen: () => void }) {
         <span className="st-word">{WORD[k.state]}</span>
         {k.note ? ` · ${k.note}` : ""} · zuletzt {since(activeOf(k))}
       </p>
-      <p className={cx("nb-text", !preview && "none")}>{preview || "Noch keine Antwort."}</p>
+      <p className={cx("nb-text", !preview && "none")}>{preview || "Keine Antwort."}</p>
       <form className="nb-acts" onSubmit={send}>
         <button type="button" className="nb-btn" onClick={onOpen}>
           Ganz öffnen

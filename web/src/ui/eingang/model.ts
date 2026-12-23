@@ -149,17 +149,19 @@ export function fromSession(s: Session): Item | null {
   // what Hermes stored, server/sessions/index.ts reconcileSessions); once Alex replies it leaves.
   const t3 = s.harness.startsWith("t3");
   const who = t3 ? "T3" : "Jeff";
-  const ctx = t3 ? `T3 Code · ${s.title}` : `${s.title} · Session`;
+  // The card's title is the session's own; what happened ("Antwort von Jeff", "Hängt fest", …) is said once, in its
+  // context line and the list row's line under the title (`where`), as on the iPhone (DESIGN.md §9 "Eingang-Karte").
+  const ctxOf = (event: string) => (t3 ? `T3 Code · ${event}` : event);
   const pickFrom = (a: NonNullable<Session["ask"]>) => a.options.map((o) => ({ label: o.label, detail: o.description, recommended: /\(recommended\)|\(empfohlen\)/i.test(o.label), value: o.reply ?? o.label }));
   // An answer that ends in a question with options: the card asks it, a pick answers in place.
   if (s.state === "replied" && s.ask?.options.length && !s.ask.groups)
     return {
       id: "ses:" + s.id + ":r" + (s.stateAt ?? s.updatedAt),
       kind: "decision",
-      title: `${s.title}: ${who} fragt`,
+      title: s.title,
       logo: logoForHarness(s.harness),
       area: s.area ?? undefined,
-      where: s.title,
+      where: `${who} fragt`,
       person: "Nur für dich",
       self: true,
       since: s.updatedAt,
@@ -167,7 +169,7 @@ export function fromSession(s: Session): Item | null {
       sends: false,
       opens: false,
       session: s.id,
-      body: { k: "decision", context: ctx, question: s.ask.question, note: s.note ?? undefined, options: pickFrom(s.ask), answer: "choice" },
+      body: { k: "decision", context: ctxOf(`${who} fragt`), question: s.ask.question, note: s.note ?? undefined, options: pickFrom(s.ask), answer: "choice" },
       open: { to: "session", id: s.id },
     };
   if (s.state === "replied")
@@ -176,10 +178,10 @@ export function fromSession(s: Session): Item | null {
       // turn it into a new item and lose what Alex did with it.
       id: "ses:" + s.id + ":r" + (s.stateAt ?? s.updatedAt),
       kind: "decision",
-      title: `${s.title}: Antwort von ${who}`,
+      title: s.title,
       logo: logoForHarness(s.harness),
       area: s.area ?? undefined,
-      where: s.title,
+      where: `Antwort von ${who}`,
       person: "Nur für dich",
       self: true,
       since: s.updatedAt,
@@ -187,7 +189,7 @@ export function fromSession(s: Session): Item | null {
       sends: false,
       opens: true,
       session: s.id,
-      body: { k: "decision", context: ctx, question: (s.answer?.trim() || cleanPreview(s.preview)) || `${who} hat geantwortet.`, note: s.note ?? undefined, options: [], answer: "question" },
+      body: { k: "decision", context: ctxOf(`Antwort von ${who}`), question: (s.answer?.trim() || cleanPreview(s.preview)) || `${who} hat geantwortet.`, note: s.note ?? undefined, options: [], answer: "question" },
       open: { to: "session", id: s.id },
     };
   // Stuck: Alex has to look (retry, rephrase or close). Only fresh failures; old ones are history.
@@ -195,10 +197,10 @@ export function fromSession(s: Session): Item | null {
     return {
       id: "ses:" + s.id + ":f" + (s.stateAt ?? s.updatedAt),
       kind: "decision",
-      title: `${s.title}: hängt fest`,
+      title: s.title,
       logo: logoForHarness(s.harness),
       area: s.area ?? undefined,
-      where: s.title,
+      where: "Hängt fest",
       person: "Nur für dich",
       self: true,
       since: s.updatedAt,
@@ -206,7 +208,7 @@ export function fromSession(s: Session): Item | null {
       sends: false,
       opens: true,
       session: s.id,
-      body: { k: "decision", context: ctx, question: clip(cleanPreview(s.preview), 320) || `${who} ist nicht weitergekommen.`, note: s.note ?? undefined, options: [], answer: "question" },
+      body: { k: "decision", context: ctxOf("Hängt fest"), question: clip(cleanPreview(s.preview), 320) || `${who} ist nicht weitergekommen.`, note: s.note ?? undefined, options: [], answer: "question" },
       open: { to: "session", id: s.id },
     };
   // Running, done or closed: nothing for Alex to do, so no card (the Eingang is an inbox, not a status board).
@@ -217,13 +219,14 @@ export function fromSession(s: Session): Item | null {
   // T3 asks with choices: the card is that question, its choices answer it right here.
   const ask = !approval && s.ask?.question ? s.ask : null;
   const question = ask?.question || cleanPreview(s.preview) || "Die Session wartet auf dich.";
+  const ctx = ctxOf(secret ? "Braucht ein Secret" : "Wartet auf deine Entscheidung");
   return {
     id: "ses:" + s.id + (s.stateAt ? ":w" + s.stateAt : ""),
     kind: "decision",
-    title: secret ? `${s.title} braucht ein Secret` : `${s.title} wartet auf deine Entscheidung`,
+    title: s.title,
     logo: logoForHarness(s.harness),
     area: s.area ?? undefined,
-    where: s.title,
+    where: secret ? "Braucht ein Secret" : approval ? "Wartet auf deine Freigabe" : "Wartet auf deine Entscheidung",
     person: "Nur für dich",
     self: true,
     since: s.updatedAt,
@@ -232,7 +235,7 @@ export function fromSession(s: Session): Item | null {
     opens: !approval && !(ask?.options.length && !ask.groups),
     session: s.id,
     body: approval
-      ? { k: "decision", context: `${s.title} · Session`, question, options: [{ label: "Erlauben", detail: "Die Session macht weiter.", value: "once" }, { label: "Ablehnen", detail: "Die Session bekommt ein Nein und fragt neu.", value: "deny" }], answer: "approval" }
+      ? { k: "decision", context: ctxOf("Wartet auf deine Freigabe"), question, options: [{ label: "Erlauben", detail: "Die Session macht weiter.", value: "once" }, { label: "Ablehnen", detail: "Die Session bekommt ein Nein und fragt neu.", value: "deny" }], answer: "approval" }
       : ask?.options.length && !ask.groups
         ? { k: "decision", context: ctx, question, note: s.note ?? undefined, options: pickFrom(ask), answer: "choice" }
         : { k: "decision", context: ctx, question, note: s.note ?? undefined, options: [], answer: "question" },

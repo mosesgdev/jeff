@@ -915,7 +915,16 @@ shows on hover. The planned time per Bereich is a 4px bar per Bereich in its col
 the mode is on.
 
 **Empty, loading, error.** Empty states are one sentence in ink2, centred in the column, with at most
-one action. Loading uses the still Jeff or a quiet skeleton of the real layout, never a spinner in the
+one action. **Leerzustände, iPhone und Web (Alex, 23 Dec):** they start "Keine <Dinge>." ("Keine Sessions.",
+"Keine Meetings.", "Keine Dokumente.", "Keine Notizen.", "Keine Änderungen."), never "Noch keine …" and no place
+name; where that reads badly, a short "Nichts <getan>." ("Nichts gemerkt.", "Nichts kopiert.", "Nichts geplant.").
+A helpful second part or button stays (what to do next, "Projekt anlegen", "Zusammenfassen"); "Nichts gefunden." for
+searches and "Nichts wartet mehr auf dich." stay as they are. The Buzz views follow Buzz.
+
+**Eingang-Karte, iPhone und Web.** A session card's title is the session's own name; what happened ("Antwort von
+Jeff", "Jeff fragt", "Hängt fest", "Wartet auf deine Entscheidung", "Braucht ein Secret") is said once, in the card's
+context line (T3: "T3 Code · …") and in the list row's line after the Bereich (`web/src/ui/eingang/model.ts`
+`fromSession`, `ios/Jeff/Core/EingangModel.swift`). Loading uses the still Jeff or a quiet skeleton of the real layout, never a spinner in the
 middle of the stage. Errors are inline where the action happened, in German, in red only for the
 word that matters.
 
@@ -1039,11 +1048,10 @@ only in `ios/Jeff/Design/Theme.swift`, the shared chrome in `ios/Jeff/Design/Chr
   - **Status.** One mark (`StatusMark`, fed by `StatusLabel` for a session): icon and word, the colours of §4, a read
     row's mark at 55 %. At rest "Fertig" is always the check; Status-Zeichen is drawn from the clock, never left half
     played.
-  - **Leerzustände.** One line, "Keine <Dinge>." ("Keine Sessions.", "Keine Meetings.", "Keine Dokumente.", "Keine
-    Termine in dieser Woche."), or "Lädt …", always `EmptyLine` (centred on a screen that is empty as a whole). No
-    "Noch …", no place names, no second sentence unless it is the one way on.
+  - **Leerzustände.** The rule of §9 ("Keine <Dinge>.", or "Lädt …"), always `EmptyLine` (centred on a screen that
+    is empty as a whole); on the iPhone no second sentence unless it is the one way on.
   - **Words.** "Fertig" is a status word, never a button: sheets close with "Schließen". A card's title is the thing's
-    own name; what happened ("Antwort von Jeff", "Hängt fest") is said once, in its context line.
+    own name; what happened is said once, in its context line (§9 "Eingang-Karte").
   - **Tokens.** Text uses the Dynamic Type tokens (`T.meta`, `T.time`, `T.tag`, `T.toast`, …), radii `T.tileRadius`,
     `T.cardRadius`, `T.groupRadius`, `T.bubbleRadius`; a new raw `.font(.system(size:))` is for glyphs only.
   - **Tab bar.** The capsule and the plus sit as far from the bottom edge as from the sides (into the screen's
