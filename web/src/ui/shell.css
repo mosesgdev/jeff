@@ -1206,8 +1206,8 @@ body.shell-mac .rd {
   background: transparent;
 }
 .rd .rd-split.with-tree > .rd-split-grip:hover::after,
-body.rd-dragging .rd .rd-split.with-tree > .rd-split-grip::after {
-  background: var(--ink4);
+.rd .rd-split.with-tree > .rd-split-grip.is-dragging::after {
+  background: var(--grip-line);
 }
 /* the session's side column: a tinted inset surface, no line; 8px from the card's edges, concentric (20 = 12 + 8).
    Its first head row on the session head's centre line: card top + 8 + 4 + 14 = card top + 26. */
