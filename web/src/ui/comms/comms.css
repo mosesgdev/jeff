@@ -57,16 +57,10 @@
 .rd .mo-scroll > * {
   flex: none;
 }
-.rd .mo-grp {
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-}
 .rd .mo-sec {
   padding: 16px 10px 6px;
 }
-.rd .mo-scroll > .mo-sec:first-child,
-.rd .mo-scroll > .mo-grp:first-child > .mo-sec {
+.rd .mo-scroll > .mo-sec:first-child {
   padding-top: 4px;
 }
 .rd .mo-none {
@@ -131,12 +125,6 @@
 }
 .rd .mo-ch.u.tall .mo-name {
   font-weight: 600;
-}
-.rd .mo-hash {
-  width: 20px;
-  text-align: center;
-  color: var(--ink4);
-  flex: none;
 }
 .rd .mo-n {
   font-family: var(--f-mono); /* a count, like the time beside it */
@@ -276,71 +264,11 @@
   font-weight: 500;
   color: var(--ink3);
 }
-.rd .mo-sep {
-  margin: 14px 12px 6px;
-  padding-top: 10px;
-  border-top: 1px solid var(--hair);
-  font-size: 11.5px;
-  font-weight: 500;
-  color: var(--ink3);
-}
 
-/* a message: no box, avatar, name, time in ink3 */
-.rd .mo-msg {
-  position: relative;
-  display: flex;
-  gap: 12px;
-  padding: 6px 12px;
-  border-radius: 10px;
-  transition: background-color var(--d2) ease-out;
-}
-.rd .mo-msg:not(.compact) {
-  margin-top: 8px;
-}
-.rd .mo-msg:hover,
-.rd .mo-msg.menu {
-  background: var(--soft);
-}
-.rd .mo-msg.hi {
-  background: var(--bluebg);
-}
-.rd .mo-msg.held {
-  opacity: 0.55;
-}
-.rd .mo-left {
-  width: 28px;
-  flex: none;
-  display: flex;
-  justify-content: center;
-}
-.rd .mo-msg.compact .mo-left .mo-t {
-  opacity: 0;
-  line-height: 22px;
-  font-size: 10px;
-  color: var(--ink4);
-}
-.rd .mo-msg.compact:hover .mo-left .mo-t {
-  opacity: 1;
-}
-.rd .mo-body {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-.rd .mo-head {
-  display: flex;
-  align-items: baseline;
-  gap: 8px;
-}
 .rd .mo-name {
   font-size: 13.5px;
   font-weight: 500;
   color: var(--ink);
-}
-.rd .mo-head .mo-t {
-  color: var(--ink3);
 }
 .rd .mo-text {
   color: var(--ink2);
@@ -397,26 +325,6 @@
 .rd .mo-fmeta {
   font-size: 11.5px;
 }
-/* @-mentions and links inside a message (Rich renders them with the old classes) */
-body.rd-on .rd .mo-text .buzzpill {
-  display: inline;
-  height: auto;
-  line-height: inherit;
-  padding: 0 4px;
-  border-radius: 6px;
-  background: var(--soft);
-  color: var(--ink);
-  font: inherit;
-  font-weight: 500;
-}
-body.rd-on .rd .mo-text .buzzpill:hover {
-  background: var(--hover);
-}
-/* a mention of Alex: blue, it needs him */
-body.rd-on .rd .mo-text .buzzpill.mention.me {
-  background: var(--bluebg);
-  color: var(--blue);
-}
 .rd .mo-text a {
   color: var(--ink);
   text-decoration: underline;
@@ -455,94 +363,6 @@ body.rd-on .rd .mo-text .buzzpill.mention.me {
   object-fit: cover;
 }
 
-/* reactions, thread line */
-.rd .mo-rx {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
-  margin-top: 4px;
-}
-.rd .mo-rc {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  height: 24px;
-  padding: 0 8px;
-  border-radius: var(--r-full);
-  font-size: 12.5px;
-  box-shadow: var(--ring);
-  color: var(--ink2);
-  transition: background-color var(--d1) ease-out, scale var(--d1) var(--ease);
-}
-.rd .mo-rc:hover {
-  background: var(--hover);
-}
-.rd .mo-rc:active {
-  scale: var(--press);
-}
-.rd .mo-rc.mine {
-  box-shadow: 0 0 0 1px var(--ink4);
-  background: var(--sel);
-  color: var(--ink);
-}
-.rd .mo-replies {
-  align-self: flex-start;
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  margin-top: 4px;
-  padding: 3px 8px 3px 4px;
-  border-radius: var(--r-ctl);
-  font-size: 12.5px;
-  transition: background-color var(--d1) ease-out;
-}
-.rd .mo-replies:hover {
-  background: var(--hover);
-}
-.rd .mo-rl {
-  color: var(--ink);
-  font-weight: 500;
-}
-.rd .mo-faces {
-  display: inline-flex;
-}
-.rd .mo-faces .mo-av + .mo-av {
-  margin-left: -5px;
-  box-shadow: 0 0 0 1.5px var(--stage);
-}
-
-/* hover actions */
-.rd .mo-acts {
-  position: absolute;
-  top: -14px;
-  right: 12px;
-  display: none;
-  align-items: center;
-  gap: 1px;
-  padding: 2px;
-  border-radius: 10px;
-  background: var(--stage);
-  box-shadow: var(--ring), var(--pshadow);
-}
-.rd .mo-msg:hover .mo-acts,
-.rd .mo-msg.menu .mo-acts,
-.rd .mo-acts:focus-within {
-  display: flex;
-}
-.rd .mo-q {
-  width: 28px;
-  height: 28px;
-  border-radius: var(--r-ctl);
-  font-size: 14px;
-  transition: background-color var(--d1) ease-out, scale var(--d1) var(--ease);
-}
-.rd .mo-q:hover {
-  background: var(--hover);
-}
-.rd .mo-q:active {
-  scale: var(--press);
-}
-
 /* popovers */
 .rd .mo-anchor {
   position: relative;
@@ -559,9 +379,6 @@ body.rd-on .rd .mo-text .buzzpill.mention.me {
 .rd .mo-pop.right {
   left: auto;
   right: 0;
-}
-.rd .mo-acts .mo-pop {
-  top: calc(100% + 4px);
 }
 .rd .mo-pop.up {
   top: auto;
@@ -580,24 +397,6 @@ body.rd-on .rd .mo-text .buzzpill.mention.me {
   color: var(--red);
 }
 
-/* edit */
-.rd .mo-edit textarea {
-  width: 100%;
-  min-height: 60px;
-  padding: 8px 10px;
-  border-radius: var(--r-ctl);
-  background: var(--field);
-  box-shadow: var(--ring);
-  color: var(--ink);
-  font: inherit;
-  line-height: 1.5;
-  resize: vertical;
-}
-.rd .mo-edit textarea:focus-visible {
-  outline: none;
-  box-shadow: 0 0 0 1px var(--ink);
-}
-
 /* composer */
 .rd .mo-comp {
   position: relative;
@@ -606,20 +405,6 @@ body.rd-on .rd .mo-text .buzzpill.mention.me {
 .rd .mo-comp .rd-cw,
 .rd .mo-wacomp {
   max-width: none;
-}
-.rd .mo-atts {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  padding: 0 0 8px;
-}
-.rd .mo-atts .rd-tag.err {
-  color: var(--red);
-}
-.rd .mo-x {
-  display: inline-flex;
-  margin-left: 2px;
-  color: var(--ink3);
 }
 
 /* ---------- WhatsApp bubbles ---------- */
@@ -672,10 +457,6 @@ body.rd-on .rd .mo-text .buzzpill.mention.me {
   background: var(--hover);
   font-size: 12.5px;
   opacity: 0.85;
-}
-.rd .mo-wb .wimg {
-  max-width: 320px;
-  border-radius: 10px;
 }
 .rd .mo-wrx {
   font-size: 13px;
@@ -765,67 +546,6 @@ body.rd-on .rd .mo-text .buzzpill.mention.me {
   max-width: 760px;
   text-align: left;
 }
-.rd .mo-reply {
-  max-width: 760px;
-  margin-top: 22px;
-  padding-top: 18px;
-  border-top: 1px solid var(--hair);
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-.rd .mo-reply > .rd-btn {
-  align-self: flex-start;
-}
-.rd .mo-rto {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  font-size: 13px;
-}
-.rd .mo-rto label {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  flex: 1;
-  min-width: 0;
-}
-.rd .mo-rto input {
-  flex: 1;
-  min-width: 0;
-  height: 28px;
-  padding: 0 8px;
-  border-radius: var(--r-ctl);
-  background: transparent;
-  color: var(--ink);
-  font: inherit;
-  transition: background-color var(--d1) ease-out;
-}
-.rd .mo-rto input:hover,
-.rd .mo-rto input:focus-visible {
-  background: var(--field);
-  outline: none;
-}
-.rd .mo-draft {
-  width: 100%;
-  min-height: 140px;
-  padding: 12px 14px;
-  border-radius: 12px;
-  background: var(--field);
-  box-shadow: var(--ring);
-  color: var(--ink);
-  font: inherit;
-  line-height: 1.6;
-  resize: none;
-  overflow: hidden;
-}
-.rd .mo-draft:focus-visible {
-  outline: none;
-  box-shadow: 0 0 0 1px var(--ink);
-}
-.rd .mo-rfoot {
-  gap: 8px;
-}
 
 .rd .mo-filt {
   gap: 2px;
@@ -848,8 +568,7 @@ body.rd-on .rd .mo-text .buzzpill.mention.me {
   margin-top: -10px;
 }
 .rd .mo-jsum.empty .rd-link,
-.rd .mo-jsumh .rd-lbl,
-.rd .mo-jhint {
+.rd .mo-jsumh .rd-lbl {
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -1237,10 +956,7 @@ body.rd-on .rd .mo-text .buzzpill.mention.me {
 
 @media (prefers-reduced-motion: reduce) {
   .rd .mo-ch,
-  .rd .mo-ml,
-  .rd .mo-msg,
-  .rd .mo-rc,
-  .rd .mo-q {
+  .rd .mo-ml {
     transition: none;
   }
 }
@@ -1299,44 +1015,9 @@ body.rd-on .rd .mo-text .buzzpill.mention.me {
   top: 100%;
 }
 
-/* Buzz: a thread opens as an area on the right of the same sheet, behind a hairline; the channel stays in view. */
-.rd .mo-msg.sel {
-  background: var(--sel);
-}
-.rd .mo-side {
-  position: relative;
-  flex: none;
-  width: clamp(340px, 34%, 460px);
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-  padding: 24px 24px 12px;
-  border-left: 1px solid var(--line);
-}
-.rd .mo-side .mo-rh {
-  gap: 8px;
-}
-/* The list already reaches 12px into the panel's padding (.mo-msgs margin), so a message needs no
-   extra negative margin here: it made every row 24px wider than the list and the panel scrolled sideways. */
-@media (max-width: 1100px) {
-  .rd .mo-page:has(.mo-side) .mo-list {
-    display: none;
-  }
-}
-/* A session in the Buzz panel: a little wider, and the session view brings its own spacing. */
-.rd .mo-side.sess {
-  width: clamp(420px, 46%, 680px);
-  padding: 0;
-}
-@media (max-width: 1500px) {
-  .rd .mo-page:has(.mo-side.sess) .mo-list {
-    display: none;
-  }
-}
-
 /* Space audit (Alex, 20 Dec): the 760px mail column sits in the middle of the reading pane, not on its left edge with
    a 390px empty band on the right at 1600px. Width and edges stay the same for header, mail, folds and composer. */
-.rd .mo-read :is(.mo-rh.mail, .mo-subjh, .mo-mm, .mo-fold, .mo-reply, .mo-jsum) {
+.rd .mo-read :is(.mo-rh.mail, .mo-subjh, .mo-mm, .mo-fold, .mo-jsum) {
   margin-left: auto;
   margin-right: auto;
   width: 100%;

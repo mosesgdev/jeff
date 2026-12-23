@@ -1,16 +1,6 @@
 @import "./kalender.css";
 @import "./heute.css";
 /* Bereich (area page), context column, session view with terminal and browser panes. Mockup v16. */
-.rd .rd-hero {
-  display: flex;
-  align-items: center;
-  gap: 16px;
-  margin-top: 32px;
-  background: var(--bluebg);
-  box-shadow: 0 0 0 1px var(--blueln);
-  border-radius: 26px;
-  padding: 19px 21px 19px 24px;
-}
 .rd .rd-run {
   display: flex;
   align-items: center;
@@ -90,38 +80,6 @@ body.shell-mac .rd .rd-ses-h :is(button, a, input) {
 .rd .rd-back:active {
   scale: var(--press);
 }
-.rd .rd-ochip {
-  height: 26px;
-  padding: 0 10px 0 7px;
-  border-radius: 13px;
-  box-shadow: var(--sb);
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  font-size: var(--t-meta);
-  color: var(--ink2);
-  max-width: 320px;
-  position: relative;
-  transition:
-    box-shadow var(--d1),
-    scale var(--d1) var(--ease);
-}
-.rd .rd-ochip span {
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.rd .rd-ochip::before {
-  content: "";
-  position: absolute;
-  inset: -7px -2px;
-}
-.rd .rd-ochip:hover {
-  box-shadow: var(--sbh);
-}
-.rd .rd-ochip:active {
-  scale: var(--press);
-}
 .rd .rd-ses-b {
   flex: 1;
   min-height: 0;
@@ -135,9 +93,6 @@ body.shell-mac .rd .rd-ses-h :is(button, a, input) {
   min-width: 0;
   display: flex;
   flex-direction: column;
-}
-.rd .rd-ses-b.rd-brow .rd-ses-c {
-  flex: 0 0 360px;
 }
 .rd .rd-scr {
   flex: 1;
@@ -274,30 +229,6 @@ body.shell-mac .rd .rd-ses-h :is(button, a, input) {
 .rd .rd-grn {
   color: var(--green);
 }
-.rd .rd-ses-r {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  min-width: 0;
-  animation: rd-slide 0.28s cubic-bezier(0.2, 0.8, 0.2, 1);
-}
-.rd .rd-ses-b:not(.rd-brow) .rd-ses-r {
-  flex: 0 0 34%;
-  min-width: 300px;
-}
-.rd .rd-ses-b.rd-brow .rd-ses-r {
-  flex: 1;
-}
-.rd .rd-fc {
-  background: var(--stage);
-  border-radius: 14px;
-  box-shadow:
-    0 0 0 1px var(--hair),
-    0 1px 2px rgba(0, 0, 0, 0.04),
-    0 12px 32px rgba(0, 0, 0, 0.06);
-  overflow: hidden;
-  min-width: 0;
-}
 .rd .rd-url {
   flex: 1;
   height: 30px;
@@ -322,89 +253,6 @@ body.shell-mac .rd .rd-ses-h :is(button, a, input) {
 }
 .rd .rd-url input:focus-visible {
   outline: none;
-}
-.rd .rd-frame {
-  flex: 1;
-  border: 0;
-  width: 100%;
-  background: #fff;
-}
-.rd .rd-term {
-  background: var(--term);
-  color: #d6d6d6;
-  border-radius: 14px;
-  padding: 8px 10px 10px 12px;
-  display: flex;
-  flex-direction: column;
-  flex: none;
-  height: 42%;
-  min-height: 180px;
-  overflow: hidden;
-  box-shadow:
-    0 1px 2px rgba(0, 0, 0, 0.06),
-    0 12px 32px rgba(0, 0, 0, 0.12);
-}
-.rd .rd-ses-b.rd-brow .rd-term {
-  height: 36%;
-}
-.rd .rd-th {
-  gap: 6px;
-  height: 26px;
-  color: #8a8a8a;
-  font-size: 11px;
-  flex: none;
-}
-.rd .rd-ttab {
-  font-family: var(--f-mono);
-  font-size: 11px;
-  color: #8a8a8a;
-  padding: 2px 8px;
-  border-radius: 6px;
-}
-.rd .rd-ttab.on {
-  background: rgba(255, 255, 255, 0.08);
-  color: #e6e6e6;
-}
-.rd .rd-tib {
-  width: 22px;
-  height: 22px;
-  border-radius: 6px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  color: #8a8a8a;
-  position: relative;
-  transition:
-    background-color var(--d1),
-    color var(--d1);
-}
-.rd .rd-tib::before {
-  content: "";
-  position: absolute;
-  inset: -9px -1px;
-}
-.rd .rd-tib:hover {
-  background: rgba(255, 255, 255, 0.08);
-  color: #e6e6e6;
-}
-.rd .rd-tb {
-  flex: 1;
-  min-height: 0;
-  padding-top: 6px;
-  display: flex;
-  flex-direction: column;
-}
-.rd .rd-tb {
-  position: relative;
-}
-.rd .rd-tb .termshell {
-  position: absolute;
-  inset: 6px 0 0;
-  padding: 0;
-}
-.rd .rd-tb .termxt .xterm-viewport,
-.rd .rd-tb .xterm .xterm-screen {
-  background: var(--term) !important;
 }
 
 /* Browser: the page draws the chrome, the shell places the Chromium view over .rd-bstage. */
@@ -568,12 +416,6 @@ body.shell-mac .rd .rd-ses-h :is(button, a, input) {
   margin: 0 -8px;
   padding: 0 8px 16px;
 }
-/* A Bereich logo in front of its name inside a line of text (the overview's session rows). */
-.rd .rd-inlogo {
-  display: inline-flex;
-  vertical-align: -2px;
-  margin-right: 5px;
-}
 .rd .rd-nmain {
   flex: 1;
   min-width: 0;
@@ -595,9 +437,6 @@ body.shell-mac .rd .rd-ses-h :is(button, a, input) {
   min-width: 0;
   font-size: 13px;
   color: var(--ink3);
-}
-.rd .rd-narea {
-  color: var(--ink2);
 }
 .rd .rd-nact {
   flex: none;
@@ -1840,134 +1679,7 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
   color: var(--ink2);
 }
 
-/* the narrow list beside a session, by project */
-.rd .rd-pgroup {
-  display: flex;
-  flex-direction: column;
-}
-.rd .rd-pgroup + .rd-pgroup {
-  margin-top: 14px;
-}
-.rd .rd-pgroup-h {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  height: 24px;
-  font-size: 12px;
-  font-weight: 500;
-  color: var(--ink3);
-}
-/* the narrow list's count: on the time column's right edge, like the wide list's */
-.rd .rd-pgroup-n {
-  flex: 1;
-  min-width: 0;
-  text-align: right;
-  margin-right: var(--row-pad-r); /* margin, not padding: the box itself ends on the time column's edge */
-  font: 11px var(--f-mono);
-  color: var(--ink2); /* >= 4.5:1 on the stage, light and dark */
-}
-
-/* ---------- Projekte in a Bereich (Bereich.tsx): one group per project, its sessions and meetings under a tree line ---------- */
-.rd .rd-pg-top {
-  height: 28px;
-  padding-bottom: 4px;
-}
-.rd .rd-pg-h {
-  position: relative;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  height: 32px;
-  margin-left: -8px;
-  min-width: 0;
-}
-.rd .rd-pg-fold {
-  flex: none;
-  display: grid;
-  place-items: center;
-  width: 24px;
-  height: 24px;
-  border-radius: var(--r-tile);
-  color: var(--ink3);
-  transition:
-    background-color var(--d1),
-    color var(--d1);
-}
-.rd .rd-pg-fold:hover {
-  background: var(--hover);
-  color: var(--ink);
-}
-.rd .rd-pg-name {
-  flex: 0 1 auto;
-  min-width: 0;
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  height: 28px;
-  padding: 0 8px 0 4px;
-  border-radius: var(--r-ctl);
-  font-size: var(--t-ui);
-  font-weight: 600;
-  color: var(--ink);
-  transition:
-    background-color var(--d1),
-    scale var(--d1) var(--ease);
-}
-/* a 16px icon slot: the 13px folder sits centred in it; "Ohne Projekt" keeps the slot empty, so every name starts
-   at the same indent */
-.rd .rd-pg-name > svg,
-.rd .rd-pg-ico {
-  flex: none;
-  color: var(--ink3);
-}
-.rd .rd-pg-name > svg {
-  box-sizing: content-box;
-  padding-inline: 1.5px;
-}
-.rd .rd-pg-ico {
-  width: 16px;
-  height: 16px;
-}
-.rd button.rd-pg-name:hover {
-  background: var(--hover);
-}
-.rd button.rd-pg-name:active {
-  scale: var(--press);
-}
-.rd .rd-pg-name.static {
-  color: var(--ink);
-}
-.rd .rd-pg-n {
-  flex: 1;
-  min-width: 0;
-  text-align: right;
-  font-size: var(--t-meta);
-  color: var(--ink2); /* >= 4.5:1 on the stage, light and dark */
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  margin-right: var(--row-pad-r); /* margin, not padding: the box itself ends on the time column's edge below */
-  transition: opacity var(--d1);
-}
-.rd .rd-pg-b {
-  display: flex;
-  flex-direction: column;
-  margin: 0 0 8px 3px;
-  padding-left: 14px;
-  border-left: 1px solid var(--line);
-}
-.rd .rd-pg-b > .rd-run {
-  height: 36px;
-}
-.rd .rd-pgroup + .rd-pgroup {
-  margin-top: 2px;
-}
-.rd .rd-pg-more {
-  height: 30px !important;
-  font-size: var(--t-meta);
-  color: var(--ink3);
-}
+/* a project's page (Bereich.tsx): its empty line, the field for a new project, a session's project */
 .rd .rd-pg-e {
   padding: 6px 0;
   font-size: 12.5px;
@@ -1982,61 +1694,6 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
 .rd .rd-pg-add .rd-fld {
   flex: 1;
   min-width: 0;
-}
-/* "…" of a project row: only on hover or keyboard focus, so the list stays calm. It takes the count's place
-   (like a card's actions take its time's), so the count keeps the time column's edge whether "…" exists or not. */
-.rd .rd-pg-dots {
-  position: absolute;
-  top: 4px;
-  right: calc(var(--row-pad-r) - 6px);
-  width: 24px;
-  height: 24px;
-  opacity: 0;
-  transition: opacity var(--d1);
-}
-.rd .rd-pg-h:is(:hover, :focus-within):has(.rd-pg-dots) .rd-pg-n {
-  opacity: 0;
-}
-.rd .rd-pg-h:hover .rd-pg-dots,
-.rd .rd-pg-dots:focus-visible {
-  opacity: 1;
-}
-@media (hover: none) {
-  .rd .rd-pg-dots {
-    position: static;
-    flex: none;
-    opacity: 1;
-  }
-}
-/* Abgeschlossen (N): one grey line at the bottom of the project list, folded; its projects muted, no colour */
-.rd .rd-pg-closed {
-  margin-top: 14px;
-}
-.rd .rd-pg-closed-h {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: 28px;
-  margin-left: -4px;
-  padding: 0 8px 0 4px;
-  border-radius: var(--r-ctl);
-  font-size: var(--t-meta);
-  color: var(--ink3);
-  transition:
-    background-color var(--d1),
-    color var(--d1);
-}
-.rd .rd-pg-closed-h:hover {
-  background: var(--hover);
-  color: var(--ink2);
-}
-.rd .rd-pgroup.closed .rd-pg-name {
-  color: var(--ink3);
-  font-weight: 400;
-}
-.rd .rd-pgroup.closed .rd-pg-name > svg,
-.rd .rd-pgroup.closed .rd-pg-n {
-  color: var(--ink4);
 }
 .rd .rd-pg-tag {
   flex: none;
@@ -2581,9 +2238,6 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
   color: var(--ink3);
   font-size: var(--t-body);
 }
-.rd .rd-btw-err {
-  margin: 12px 16px;
-}
 
 
 /* ---------- Jeff-Hauptansicht (#jeff, views/Home.tsx; DESIGN.md "Jeff-Hauptansicht") ----------
@@ -2796,17 +2450,6 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
   flex: 0 1 auto;
   font: 400 13px/18px var(--f-ui);
   color: var(--ink90);
-}
-.rd .jh-kid .jh-t3 {
-  position: absolute;
-  left: 30px;
-  top: 50%;
-  transform: translateY(-50%);
-  padding: 0 4px;
-  border-radius: 4px;
-  background: var(--soft);
-  font: 600 10px/16px var(--f-mono);
-  color: var(--ink2);
 }
 /* PR or branch: gives way first (shrinks ten times faster than the title), at least 12px (the gap) before the status */
 .rd .jh-m {
@@ -3534,14 +3177,8 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
 /* The session beside the tree is a card of its own (shell.css, "A Bereich with an open session"). Folded tree: the
    card takes the whole width. */
 
-/* The same marks on the wide lists (Bereich, Jeff's page): a project's folder and tree line in its colour; every
-   Unter-Session with its runner badge and a clear tree line (DESIGN.md "Hierarchie"). */
-.rd .rd-pgroup[style*="--p"] .rd-pg-name > svg {
-  color: var(--p);
-}
-.rd .rd-pgroup[style*="--p"] > .rd-pg-b {
-  border-left-color: color-mix(in oklab, var(--p) 45%, transparent);
-}
+/* The same marks on the wide lists (Bereich, Jeff's page): every Unter-Session with its runner badge and a clear tree
+   line (DESIGN.md "Hierarchie"). */
 .rd .rd-kidline {
   border-left-width: 1.5px;
   border-bottom-width: 1.5px;

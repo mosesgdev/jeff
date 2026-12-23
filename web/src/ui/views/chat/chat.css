@@ -559,17 +559,6 @@ body.rd-on.rd-dark .rd-code-hl span[style] {
   text-decoration: underline;
   text-underline-offset: 2px;
 }
-.rd .rd-dec-o {
-  margin-top: 10px;
-  width: 100%;
-  height: var(--h);
-  padding: 0 12px;
-  border-radius: var(--r-ctl);
-  background: var(--stage);
-  box-shadow: var(--ring);
-  font-size: var(--t-body);
-  color: var(--ink);
-}
 
 /* ---------- clarify card: Jeff's question with choices, own answer, actions ----------
    One left and right edge for every control, radius 12 outside / 8 inside, 16 padding, 12 between groups.
