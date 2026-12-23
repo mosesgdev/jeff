@@ -450,11 +450,12 @@ async function run() {
             if (x0 !== null && xs[k] !== null && Math.abs(xs[k]! - x0) > 1) fails.push({ combo, step: `nebenbereich-${k}`, check: "Chat bleibt stehen", detail: `Chat x ${x0} → ${xs[k]}` });
           }
           if (k === "unter" || k === "hotkey") {
-            // each Unter-Session exactly once on the session page, none as a card in the chat, at most once on the left
+            // each Unter-Session exactly once on the session page, none as a card in the chat (a card to a web page, such as
+            // its PR with the same title, is not one), at most once on the left
             const c = await page.evaluate(([ids, titles]) => ({
               row: (ids as string[]).map((id) => document.querySelectorAll(`.rd-ses-row [data-id="${CSS.escape(id)}"]`).length),
               list: (ids as string[]).map((id) => document.querySelectorAll(`.rd-split-l [data-id="${CSS.escape(id)}"]`).length),
-              cards: [...document.querySelectorAll(".rd-chat .rd-rc")].filter((e) => (titles as string[]).some((t) => (e.textContent ?? "").includes(t))).length,
+              cards: [...document.querySelectorAll(".rd-chat .rd-rc:not([data-link])")].filter((e) => (titles as string[]).some((t) => (e.textContent ?? "").includes(t))).length,
             }), [kidIds, kidIds.map((id) => byId.get(id)!.title.slice(0, 40))]);
             const bad = kidIds.filter((_, i) => c.row[i] !== 1 || c.list[i] > 1).map((id, i) => `${id.slice(-8)}: Bereich ${c.row[i]}×, Liste ${c.list[i]}×`);
             if (bad.length || c.cards) fails.push({ combo, step: `nebenbereich-${k}`, check: "jede Unter-Session genau einmal", detail: [...bad, c.cards ? `${c.cards} Karten im Chat` : ""].filter(Boolean).join("; ") });

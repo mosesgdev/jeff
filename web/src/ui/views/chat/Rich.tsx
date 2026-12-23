@@ -363,7 +363,7 @@ function Row({ kind, a }: { kind: "view" | "browser"; a: Attrs }) {
   );
   if (!to) return <div className="rd-rc">{body}</div>;
   return (
-    <button type="button" className="rd-rc" onClick={() => (jump ? jump(to!) : to!.to === "url" && window.open(to!.url, "_blank", "noreferrer"))}>
+    <button type="button" className="rd-rc" data-link={to.to === "url" ? "" : undefined} onClick={() => (jump ? jump(to!) : to!.to === "url" && window.open(to!.url, "_blank", "noreferrer"))}>
       {body}
     </button>
   );
