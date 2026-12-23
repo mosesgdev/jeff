@@ -5082,6 +5082,9 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
   flex: 1;
   min-width: 0;
 }
+.rd .rd-coord-h > .rd-back {
+  height: var(--h-sm);
+}
 /* the project's head sits where it sits on the project's own page (.rd-pad: 44px in) */
 .rd .rd-coord .rd-ses-h {
   padding-left: 40px;

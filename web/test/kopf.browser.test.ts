@@ -168,7 +168,7 @@ for (const [v, sel] of [["meeting", ".rd-ses-hi .rd-back"], ["koordinator", ".rd
     await freeWidth(page);
     for (const w of [360, 420, 560, 900]) {
       const g = await at(page, w);
-      assert.deepEqual(g.bad.filter((b) => /ragt|liegt auf/.test(b)), [], `${v} bei ${w}px: ${g.items.join(" | ")}`);
+      assert.deepEqual(g.bad.filter((b) => /ragt|liegt auf|hoch statt/.test(b)), [], `${v} bei ${w}px: ${g.items.join(" | ")}`);
     }
     await page.close();
   });

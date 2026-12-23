@@ -108,7 +108,7 @@ export function MeetingView({ id, area, areas, sessions, agent, onClose, onSessi
                 </span>
                 <span className="rd-sp" />
                 {canSummarize && (
-                  <Button variant="quiet" icon={busy ? undefined : "spark"} onClick={run} disabled={busy}>
+                  <Button size="sm" variant="quiet" icon={busy ? undefined : "spark"} onClick={run} disabled={busy}>
                     {busy ? (
                       <>
                         <Spinner /> Fasst zusammen
