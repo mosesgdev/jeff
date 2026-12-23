@@ -203,6 +203,8 @@ struct KalGrid: View {
   let new: (Date) -> Void
   let block: (PlanBlock) -> Void
   let gap: ((Double, Double)) -> Void
+  /// The hour on top when the grid opens: two before now.
+  var startHour = max(0, Berlin.cal.component(.hour, from: Date()) - 2)
   @State private var drag: (key: String, dx: CGFloat, dy: CGFloat)?
   /// The hour column grows with the type size, so "13:00" and "ganzt." stay on one line.
   @ScaledMetric(relativeTo: .caption2) private var gutter: CGFloat = 44
@@ -263,12 +265,10 @@ struct KalGrid: View {
                   .offset(y: CGFloat(h) * hourH)
               }
             }.frame(height: hourH * 24, alignment: .top)
-            // Scroll targets: one per hour, labelRoom above its line (the label's upper half sits there).
-            VStack(alignment: .leading, spacing: 0) {
-              Color.clear.frame(width: 1, height: 1).id(0)
-              ForEach(1..<24, id: \.self) { h in
-                Color.clear.frame(width: 1, height: 1).id(h).frame(height: h == 1 ? hourH - labelRoom : hourH, alignment: .bottom)
-              }
+            // Scroll targets: one row per hour, from its line; the content margin leaves the label's upper half on top.
+            // Their ids are their own: the lines above have the bare hour, and those count as standing at the top.
+            VStack(spacing: 0) {
+              ForEach(0..<24, id: \.self) { h in Color.clear.frame(width: 1, height: hourH).id("hour\(h)") }
             }.allowsHitTesting(false).accessibilityHidden(true)
             GeometryReader { g in
               let w = (g.size.width - gutter) / CGFloat(max(1, days.count))
@@ -282,7 +282,7 @@ struct KalGrid: View {
         }
         // The first hour's label sits half above its line: room on top at scroll position 0.
         .contentMargins(.top, labelRoom, for: .scrollContent)
-        .onAppear { sp.scrollTo(max(0, Berlin.cal.component(.hour, from: Date()) - 2), anchor: .top) }
+        .onAppear { sp.scrollTo("hour\(startHour)", anchor: .top) }
       }
     }
   }
@@ -400,6 +400,9 @@ private struct Swatch7: View {
   var body: some View { RoundedRectangle(cornerRadius: 2).fill(color).frame(width: 7, height: 7) }
 }
 
+/// The largest type a card of this height has room for: a short event's text stops growing, it is never squeezed.
+private func cardType(_ height: CGFloat) -> DynamicTypeSize { height < 40 ? .xLarge : height < 50 ? .xxxLarge : .accessibility5 }
+
 /// A neutral card with the Bereich's 7pt square (no coloured fill, no side bar). In Planen other people's events are hollow.
 private struct EventCard: View {
   let e: CalEvent
@@ -408,7 +411,7 @@ private struct EventCard: View {
   let solid: Bool
   let now: Date
   var body: some View {
-    // As much as fits into the time it lasts, from the top: title and time, else the title alone, shrunk at last.
+    // As much as fits into the time it lasts, from the top: title and time, else the title alone.
     ViewThatFits(in: .vertical) {
       if height > 38 {
         VStack(alignment: .leading, spacing: T.s05) { title(2); time }
@@ -416,6 +419,7 @@ private struct EventCard: View {
       }
       title(1)
     }
+    .dynamicTypeSize(...cardType(height))
     .padding(.horizontal, T.s15).padding(.vertical, height > 30 ? T.s1 : T.s05)
     .frame(maxWidth: .infinity, minHeight: 0, maxHeight: .infinity, alignment: .topLeading)
     .background(solid ? T.surface : .clear, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
@@ -426,7 +430,7 @@ private struct EventCard: View {
   private func title(_ lines: Int) -> some View {
     HStack(alignment: .firstTextBaseline, spacing: T.gapDense) {
       Swatch7(color: color).alignmentGuide(.firstTextBaseline) { $0[.bottom] - 1 }
-      Text(e.displayTitle).font(.caption.weight(.semibold)).foregroundStyle(solid ? T.ink : T.ink2).lineLimit(lines).minimumScaleFactor(height < 40 ? 0.5 : 1)
+      Text(e.displayTitle).font(.caption.weight(.semibold)).foregroundStyle(solid ? T.ink : T.ink2).lineLimit(lines)
     }
   }
   private var time: some View {
@@ -447,6 +451,7 @@ private struct BlockCard: View {
       }
       title(1)
     }
+    .dynamicTypeSize(...cardType(height))
     .padding(.horizontal, T.s15).padding(.vertical, height > 30 ? T.s1 : T.s05)
     .frame(maxWidth: .infinity, minHeight: 0, maxHeight: .infinity, alignment: .topLeading)
     .background(T.surface, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
@@ -456,7 +461,7 @@ private struct BlockCard: View {
   private func title(_ lines: Int) -> some View {
     HStack(spacing: T.gapDense) {
       Swatch7(color: color)
-      Text(b.title).font(.caption.weight(.semibold)).foregroundStyle(T.ink).lineLimit(lines).minimumScaleFactor(height < 40 ? 0.5 : 1)
+      Text(b.title).font(.caption.weight(.semibold)).foregroundStyle(T.ink).lineLimit(lines)
       Spacer(minLength: 0)
       if b.remind { Image(systemName: "bell").font(.system(size: 9)).foregroundStyle(T.ink2) }
     }

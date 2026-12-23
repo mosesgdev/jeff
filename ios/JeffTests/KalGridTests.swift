@@ -14,7 +14,7 @@ import XCTest
     return try! JSONDecoder().decode(CalEvent.self, from: Data(json.utf8))
   }
 
-  private func measure(_ view: CalView, _ size: DynamicTypeSize, planning: Bool = false) async throws -> [String: CGRect] {
+  private func measure(_ view: CalView, _ size: DynamicTypeSize, planning: Bool = false, start: Int = 9) async throws -> [String: CGRect] {
     let d = UserDefaults.standard, old = (d.string(forKey: "jeff.cal.view"), d.bool(forKey: "jeff.cal.planning"))
     d.set(view.rawValue, forKey: "jeff.cal.view"); d.set(planning, forKey: "jeff.cal.planning")
     defer { d.set(old.0, forKey: "jeff.cal.view"); d.set(old.1, forKey: "jeff.cal.planning") }
@@ -25,7 +25,7 @@ import XCTest
       m.plan = Plan(blocks: [PlanBlock(id: "fokus", title: "Ein ziemlich langer Titel für diesen Fokusblock", area: nil, kind: nil, ref: nil, s: Berlin.at(day, minutes: 20 * 60).timeIntervalSince1970 * 1000, e: Berlin.at(day, minutes: 21 * 60).timeIntervalSince1970 * 1000, remind: true)], tasks: [], work: [8, 19])
     }
     let frames = Frames()
-    let grid = KalGrid(m: m, color: { _ in .blue }, open: { _ in }, new: { _ in }, block: { _ in }, gap: { _ in })
+    let grid = KalGrid(m: m, color: { _ in .blue }, open: { _ in }, new: { _ in }, block: { _ in }, gap: { _ in }, startHour: start)
       .environment(\.kalProbe) { frames.all[$0] = $1 }
       .environment(\.dynamicTypeSize, size)
     let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
@@ -36,7 +36,28 @@ import XCTest
     defer { w.isHidden = true }
     for _ in 0..<40 where frames.all["event:lang"] == nil || frames.all["line18"] == nil { w.layoutIfNeeded(); try await Task.sleep(for: .milliseconds(50)) }
     try await Task.sleep(for: .milliseconds(200))
+    // where it opened: how far the content is scrolled
+    if let s = Self.scrollView(w) { frames.all["scroll"] = CGRect(x: 0, y: s.contentOffset.y, width: 1, height: 1) }
     return frames.all
+  }
+
+  private static func scrollView(_ v: UIView) -> UIScrollView? {
+    (v as? UIScrollView).flatMap { $0.contentSize.height > 1000 ? $0 : nil } ?? v.subviews.lazy.compactMap { scrollView($0) }.first
+  }
+
+  /// The grid opens at its start hour: that line stands just below the top, its label whole.
+  func testItOpensAtTheStartHour() async throws {
+    for view in [CalView.day, .week] {
+      for size in [DynamicTypeSize.large, .accessibility2] {
+        for h in [7, 12] {
+          let f = try await measure(view, size, start: h)
+          let below = CGFloat(h) * hour - (try XCTUnwrap(f["scroll"])).minY
+          print("MESSUNG Scrollziel \(view) \(size) \(h) Uhr: Linie \(below) pt unter der Oberkante")
+          XCTAssertGreaterThan(below, 5, "\(view) \(size) \(h)")
+          XCTAssertLessThan(below, 50, "\(view) \(size) \(h)")
+        }
+      }
+    }
   }
 
   private func check(_ view: CalView, _ size: DynamicTypeSize, line: UInt = #line) async throws {
