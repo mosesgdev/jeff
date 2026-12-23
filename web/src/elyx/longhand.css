@@ -252,7 +252,7 @@ body.shell-mac .rd .rd-rail .rd-rpill::after {
 .rd .mo-page,
 .rd .rd-split.open:not(.with-tree),
 .rd .rd-withside > .rd-split:not(.open),
-.rd .rd-stage > :first-child:not(.rd-split.open, .mo-page, .rd-empty, .rd-withside, .rd-inb, .kal) {
+.rd .rd-stage > :first-child:not(.rd-split.open, .mo-page, .rd-empty, .rd-withside, .rd-inb) {
   background: var(--sheet);
   box-shadow: var(--float-shadow);
   border-radius: 20px;
@@ -262,14 +262,14 @@ body.shell-mac .rd .rd-rail .rd-rpill::after {
 .rd.hasbg .mo-page,
 .rd.hasbg .rd-split.open:not(.with-tree),
 .rd.hasbg .rd-withside > .rd-split:not(.open),
-.rd.hasbg .rd-stage > :first-child:not(.rd-split.open, .mo-page, .rd-empty, .rd-withside, .rd-inb, .kal) {
+.rd.hasbg .rd-stage > :first-child:not(.rd-split.open, .mo-page, .rd-empty, .rd-withside, .rd-inb) {
   -webkit-backdrop-filter: blur(var(--fblur)) saturate(1.5);
   backdrop-filter: blur(var(--fblur)) saturate(1.5);
 }
 :root[data-bgb] .rd.hasbg .mo-page,
 :root[data-bgb] .rd.hasbg .rd-split.open:not(.with-tree),
 :root[data-bgb] .rd.hasbg .rd-withside > .rd-split:not(.open),
-:root[data-bgb] .rd.hasbg .rd-stage > :first-child:not(.rd-split.open, .mo-page, .rd-empty, .rd-withside, .rd-inb, .kal) {
+:root[data-bgb] .rd.hasbg .rd-stage > :first-child:not(.rd-split.open, .mo-page, .rd-empty, .rd-withside, .rd-inb) {
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
   background: linear-gradient(var(--sheet), var(--sheet)), var(--bgb-sheet) 0 0 / 100% 100% fixed;
@@ -359,12 +359,11 @@ body.shell-mac .rd .rd-rail .rd-rpill::after {
 .rd.focus .mo-page,
 .rd.focus .rd-split.open:not(.with-tree),
 .rd.focus .rd-withside > .rd-split:not(.open),
-.rd.focus .rd-stage > :first-child:not(.rd-split.open, .mo-page, .rd-empty, .rd-withside, .rd-inb, .kal) {
+.rd.focus .rd-stage > :first-child:not(.rd-split.open, .mo-page, .rd-empty, .rd-withside, .rd-inb) {
   border-radius: 0;
   box-shadow: none;
 }
 .rd.focus .rd-stage:has(> .rd-inb),
-.rd.focus .rd-stage:has(> .kal),
 .rd.focus .rd-stage:has(> .rd-empty) {
   padding: var(--inset-win);
 }

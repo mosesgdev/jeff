@@ -274,7 +274,7 @@ jumps; with reduced motion it changes at once. The iPhone has neither (no hotkey
 navbar) hides the navigation (rail or navbar), the side columns (Kontext beside a Bereich, the team beside a session) and,
 with a session open, the session tree beside it. The content takes the whole window: the sheet runs edge to edge (no
 inset, no radius, no shadow); what has a max-width today (the session's chat column, the composer) stays centred at that
-width; pages without a sheet (Eingang, Kalender) keep the 12px inset. Kept per device (`lib/focusMode.ts`, localStorage
+width; pages without a sheet (Eingang) keep the 12px inset. Kept per device (`lib/focusMode.ts`, localStorage
 `jeff.focus`). The way back stays in reach: the left window edge (8px) brings the rail (or the navbar, from the top) back
 as an overlay over the content, never pushing it; it stays while the pointer, the keyboard focus or one of its menus is in
 it and leaves 120ms after. ⌘⇧F again, or Esc when nothing else needs Esc (no menu, dialog, open pane or overlay), ends it.
@@ -969,16 +969,21 @@ switch to Buzz Desktop. Jeff's colours and tokens, never Buzz's lime.
   The choice is remembered. A session started from the thread takes the pane.
 
 **Kalender (Life OS look, Alex 21 Dec; `views/kalender.css`).** One panel: the head (title, ‹ Heute ›, the range;
-right Tag/Woche/Monat as a segment, Planen, "+ Termin" in ink), a chip row (calendars and Routinen as 26px chips with a
+right Tag/Woche/Monat as a segment, Planen, "+ Termin" in ink), a 44px chip row (calendars and Routinen as 28px chips with a
 7px square, the sync dot, project filter, Raster/Liste), then the grid and a 308px side column split by 6% ink hairlines.
 The grid: 24 hours at 72px, hours in mono 11 ink3 right in a 56px gutter, today's column faintly inset, the day number
 of today in ink on white text (never blue), the now line red with its time in the gutter. Events are neutral cards
 (`--raise`, 1px ring, radius 10) with a 7px square in the Bereich colour, title 500, time in mono ink3; no coloured
 fills, no side bars; chosen = 1.5px ink outline. Routines are dashed rows with a grey square (a failed run: the
 `--st-err` square). Jeff's suggestions and a new event's draft sit in the warm tint (`--tint`, dashed `--tint-line`).
-Side column: the mini month (today in ink, the shown week as an inset band) over the inspector (46px head, a 38px icon
+Side column: the mini month (today in ink, the shown week as an inset band) over the inspector (44px head, a 36px icon
 tile, rows with 15px icons, Teilnehmer with initials, the actions in a foot). Badges are neutral pills; a routine's
 state is a status dot (`--st-done` / `--st-err`) with its word. The guest confirmation is a bar over the panel's foot.
+Spacing (23 Dec): the panel is a sheet like Mail's and ends with the navbar, no margin of its own. Head 52 and chip row 44
+with 16 at both ends, 12 between groups, 4 inside one; day heads 44; an event has 8 inside and 6 between square and title,
+a routine and a suggestion the same (their dashed line lies on the card, so the squares stand in one line); rows of the
+list 36 with 12 at the ends; the side column has 16. The hours, and an event's place and height, are time: 72px an hour,
+2px above and below, 4px left and right.
 
 **Planen (Kalender in Time-Blocking mode).** The same panel and grid look: the open work as a 264px column, the grid,
 the 308px column, split by hairlines. The two kinds of time must never look alike: other people's events are hollow
