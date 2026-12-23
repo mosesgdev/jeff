@@ -1,6 +1,6 @@
 // Bauteile (features.redesign): every component in every state, light and dark side by side.
 // The reference for anyone touching the redesign. Mirrors the Bauteile page of jeff-app-mockup.html v16.
-import { useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { AreaLine, Avatar, Button, Card, CardBody, CardFoot, CardHead, Chip, Composer, Dot, Field, Icon, IconButton, JeffAvatar, JeffStatic, Kbd, LinkButton, Logo, Menu, MenuItem, Range, Row, RowMark, Segmented, Spinner, Swatch, Switch, Tabs, Tag, Toast, WorkDot } from "./ui.tsx";
 
 const LAB = ["Ruhe", "Hover", "Gedrückt", "Fokus", "Aus"];
@@ -217,19 +217,119 @@ function Column({ dark }: { dark: boolean }) {
   );
 }
 
-export function Bauteile() {
+/** The spacing rules (DESIGN.md "Spacing"), drawn with the tokens themselves; the numbers are read from them. */
+const SCALE = ["--s05", "--s1", "--s15", "--s2", "--s3", "--s4", "--s6", "--s8", "--page-m", "--page-l"];
+const ROLES: [label: string, token: string, compact?: string][] = [
+  ["Icon zu Text", "--gap-icon"],
+  ["Dichte Gruppe", "--gap-dense"],
+  ["Gruppe", "--gap"],
+  ["Gruppen in einer Leiste", "--gap-bar", "--gap-bar-c"],
+  ["Bedienelement, seitlich", "--pad-ctl", "--pad-ctl-sm"],
+  ["Zeile, senkrecht", "--pad-row-y"],
+  ["Zeile, seitlich", "--pad-row-x"],
+  ["Karte, innen", "--pad-card", "--pad-card-c"],
+  ["Karte unter Karte", "--gap-card"],
+  ["Abschnitte", "--gap-sec", "--gap-sec-l"],
+  ["Spaltenrand", "--pad-col", "--pad-col-c"],
+  ["Session-Kopf, Rand", "--pad-head"],
+];
+const HEIGHTS: [label: string, token: string][] = [["Chip", "--h-chip"], ["Klein", "--h-sm"], ["Normal", "--h"], ["Leiste", "--h-bar"], ["Composer", "--h-comp"], ["Zeile", "--h-row"], ["Kopf", "--h-head"]];
+
+/** A token's length in px, as the page has it. */
+function Px({ token }: { token: string }) {
+  const ref = useRef<HTMLSpanElement>(null);
+  const [px, setPx] = useState("");
+  useLayoutEffect(() => setPx(String(ref.current!.offsetWidth)), [token]);
   return (
-    <div className="rd-pad rd-bt">
-      <h1 className="rd-h1" style={{ fontSize: "var(--t-title)", paddingLeft: 10 }}>
-        Bauteile
-      </h1>
-      <p className="rd-sub" style={{ marginTop: 12, paddingLeft: 10 }}>
-        Jedes Bauteil in jedem Zustand, hell und dunkel nebeneinander.
-      </p>
-      <div className="rd-btg">
-        <Column dark={false} />
-        <Column dark />
+    <span className="rd-abn">
+      {px}
+      <span ref={ref} className="rd-abr" style={{ width: `var(${token})` }} />
+    </span>
+  );
+}
+/** Two blocks with the distance between them. */
+const Gap = ({ token }: { token: string }) => (
+  <span className="rd-abm" aria-hidden>
+    <i />
+    <b style={{ width: `var(${token})` }} />
+    <i />
+  </span>
+);
+
+function SpacingColumn({ dark }: { dark: boolean }) {
+  return (
+    <section className={"rd-btp" + (dark ? " rd-dark" : "")} aria-label={dark ? "Dunkel" : "Hell"}>
+      <h2>{dark ? "Dunkel" : "Hell"}</h2>
+      <h3>Skala</h3>
+      <ul className="rd-abl">
+        {SCALE.map((t) => (
+          <li key={t}>
+            <span>{t === "--s05" || t === "--s15" ? "Nur im Bauteil" : t.startsWith("--page") ? "Nur Seitenrand" : ""}</span>
+            <Gap token={t} />
+            <code>{t}</code>
+            <Px token={t} />
+          </li>
+        ))}
+      </ul>
+      <h3>Rollen</h3>
+      <ul className="rd-abl">
+        {ROLES.flatMap(([label, ...ts]) =>
+          ts.map((t, i) => (
+            <li key={t}>
+              <span>{i ? <small>{t === "--gap-sec-l" ? "groß" : "kompakt"}</small> : label}</span>
+              <Gap token={t!} />
+              <code>{t}</code>
+              <Px token={t!} />
+            </li>
+          )),
+        )}
+      </ul>
+      <h3>Höhen, eine je Leiste</h3>
+      <div className="rd-abh">
+        {HEIGHTS.map(([label, t]) => (
+          <div className="rd-bts" key={t}>
+            <span className="rd-abb" style={{ height: `var(${t})` }}>
+              <Px token={t} />
+            </span>
+            <span className="rd-btk">{label}</span>
+          </div>
+        ))}
       </div>
+      <h3>Innenradius ist Außenradius minus Abstand</h3>
+      <div className="rd-abx" aria-hidden>
+        <span />
+      </div>
+    </section>
+  );
+}
+
+export function Abstaende() {
+  return (
+    <div className="rd-btg">
+      <SpacingColumn dark={false} />
+      <SpacingColumn dark />
+    </div>
+  );
+}
+
+export function Bauteile({ start = "teile" }: { start?: "teile" | "abstaende" }) {
+  const [tab, setTab] = useState(start);
+  // The open slash menu scrolls itself into view: the page still starts at its head.
+  const page = useRef<HTMLDivElement>(null);
+  useEffect(() => void (page.current!.scrollTop = 0), [tab]);
+  return (
+    <div className="rd-pad rd-bt" ref={page}>
+      <h1 className="rd-h1">Bauteile</h1>
+      <Tabs value={tab} onChange={setTab} options={[["teile", "Alle Bauteile"], ["abstaende", "Abstände"]]} />
+      <p className="rd-sub">{tab === "teile" ? "Jedes Bauteil in jedem Zustand, hell und dunkel nebeneinander." : "Eine Skala, feste Rollen: erst die Rolle nehmen, eine Stufe nur, wo keine passt. Geschwister trennt der Container."}</p>
+      {tab === "abstaende" ? (
+        <Abstaende />
+      ) : (
+        <div className="rd-btg">
+          <Column dark={false} />
+          <Column dark />
+        </div>
+      )}
     </div>
   );
 }

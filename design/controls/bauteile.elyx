@@ -43,3 +43,13 @@ composer = frame : ui.Composer {
   height: 80px,
   props: {placeholder: "Nachricht an Jeff", stack: .true}
 }
+
+// The page "Abstände": scale, roles, heights (DESIGN.md "Spacing"), light and dark.
+abstaende = frame : bauteile.Bauteile {
+  left: 0px,
+  top: 2360px,
+  width: 1200px,
+  height: 1500px,
+  doc: "Bauteile, tab Abstände: drawn with the tokens of web/src/ui/tokens.css.",
+  props: {start: "abstaende"}
+}

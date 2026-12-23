@@ -9,12 +9,23 @@
 }
 .rd .rd-bt {
   overflow-y: auto;
+  gap: var(--gap-bar);
+}
+.rd .rd-bt > * {
+  flex: none;
+}
+.rd .rd-bt .rd-h1 {
+  font-size: var(--t-title);
+}
+.rd .rd-bt :is(.rd-h1, .rd-sub) {
+  margin: 0;
+  padding: 0;
 }
 .rd .rd-btg {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  gap: var(--s6);
-  margin-top: var(--s6);
+  gap: var(--gap-sec);
+  padding-top: var(--gap-bar);
 }
 .rd .rd-btp {
   background: var(--stage);
@@ -62,4 +73,84 @@
 .rd .rd-btk {
   font-size: var(--t-micro);
   color: var(--ink4);
+}
+/* "Abstände": the scale and the roles, drawn with the tokens */
+.rd .rd-btp h3 {
+  font: 600 var(--t-meta) / 1.3 var(--f-head);
+  color: var(--ink2);
+  margin: 0;
+}
+.rd .rd-abl {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) max-content max-content max-content;
+  column-gap: var(--gap-bar);
+}
+.rd .rd-abl > li {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  align-items: center;
+  min-height: var(--h-sm);
+  font-size: var(--t-meta);
+}
+.rd .rd-abl code {
+  font: var(--t-meta) / 1.3 var(--f-mono);
+  color: var(--ink3);
+}
+.rd .rd-abl small {
+  font-size: inherit;
+  color: var(--ink3);
+}
+.rd .rd-abm {
+  display: flex;
+  height: var(--s4);
+}
+.rd .rd-abm > i {
+  width: var(--s4);
+  border-radius: var(--s05);
+  background: var(--blk);
+}
+.rd .rd-abm > b {
+  background: var(--ink3);
+}
+.rd .rd-abn {
+  position: relative;
+  font: var(--t-meta) / 1.3 var(--f-mono);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+.rd .rd-abr {
+  position: absolute;
+  height: 0;
+  visibility: hidden;
+}
+.rd .rd-abh {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--gap);
+}
+.rd .rd-abb {
+  display: grid;
+  place-items: center;
+  min-width: var(--h-comp);
+  border-radius: var(--r-ctl);
+  background: var(--blk);
+}
+.rd .rd-abx {
+  width: 120px;
+  height: 72px;
+  padding: var(--pad-card-c);
+  border-radius: var(--r-win);
+  background: var(--blk);
+}
+.rd .rd-abx > span {
+  display: block;
+  height: 100%;
+  border-radius: calc(var(--r-win) - var(--pad-card-c));
+  background: var(--stage);
+  box-shadow: var(--ring);
 }

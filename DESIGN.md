@@ -491,8 +491,52 @@ Buzz thread shows that thread as its source ("Thread in Buzz öffnen"), but noth
 posts there; the only way to write into Buzz is the Buzz composer, whose label names the channel or
 thread before sending.
 
-**Spacing:** 4 / 8 / 12 / 16 / 24 / 32 (`--s1`…`--s8`). Inside a component 4–12; between components
-16–24; between sections 32 or more. Nothing else.
+### Spacing
+
+One scale and one set of roles for the web app and the iPhone (Alex, 23 Dec 2026). The values are in `tokens.css`; the page
+"Abstände" in Bauteile shows them.
+
+**1. Scale:** 0 / 2 / 4 / 6 / 8 / 12 / 16 / 24 / 32 (`--s05`, `--s1`, `--s15`, `--s2`, `--s3`, `--s4`, `--s6`, `--s8`). 2 and 6 only
+inside a component. 40 and 64 (`--page-m`, `--page-l`) only for a page's own edges and columns. Nothing else: a 10 becomes
+8 or 12, a 14 becomes 12 or 16, by its role, never by rounding.
+
+**2. The parent sets the distance.** Siblings are kept apart by `gap` on their container; a component has no margin
+outside itself. Exceptions: `margin: auto`, a negative margin for a hit area or edge-to-edge content, rendered Markdown.
+
+**3. Roles.** Take the role's token first, a bare step only where no role fits.
+
+| Role | Normal | Compact |
+| :--- | :--- | :--- |
+| Icon to its text | 6 `--gap-icon` | |
+| Dense group (composer controls) | 4 `--gap-dense` | |
+| Group | 8 `--gap` | |
+| Groups in a bar | 12 `--gap-bar` | 8 `--gap-bar-c` |
+| Control, sides | 12 `--pad-ctl` | 8 `--pad-ctl-sm` (24 and 28px controls) |
+| Row | 8 `--pad-row-y`, 12 `--pad-row-x` | |
+| Card, inside | 16 `--pad-card` | 12 `--pad-card-c` |
+| Card under card | 16 `--gap-card` | |
+| Sections | 24 `--gap-sec`, large 32 `--gap-sec-l` | |
+| Column edge | 16 `--pad-col` | 12 `--pad-col-c` |
+| Session head, edge | 16 `--pad-head` | 16, never less |
+
+**4. Heights and radii.** A height is an `--h-*` token (24 chip, 28 sm, 30, 36 bar, 40 comp, 44 row, 52 head), one height per bar.
+Inner radius = outer radius − distance.
+
+**5. Bars.** Every place in a bar is set by a class on the part itself; no broad selector like `> button`. Exactly one
+named text shrinks. Every extra part has the steps full, icon, menu. Cutting off (`overflow: hidden`) is never the
+answer to too little room.
+
+**6. Registered exceptions.** Only these; a comment in the code allows nothing.
+
+| Where | Value | Why |
+| :--- | :--- | :--- |
+| Navbar islands | 5 | radius 14 = 9 + 5 |
+| Composer, one row | 5 | radius 20 = 15 + 5 (two rows: 23 = 15 + 8, on the scale) |
+| `.nb-switch` | 3 | radius 10 = 7 + 3 |
+| iPhone content edge | 20 | 16 + 4 (`T.pad + T.inset`) |
+
+A measure Alex approved elsewhere in this file wins over these rules, except in Buzz and Kalender: there scale and roles
+win (Alex, 23 Dec 2026). The Kalender's hour height and the place and height of its events are time, not spacing.
 
 ## 4. Colour
 
@@ -584,7 +628,7 @@ the icon package, one glyph per meaning. Real products keep their own logos (`Lo
 
 - **Radii (outer = inner + gap):** 6 tile · 8 control · 12 card · 16 stage · 20 window and Fokus ·
   full for pills, avatars and the composer.
-- **Heights:** 24 chip · 28 small control · 30 control · 40 composer. Hit areas at least 28px, even
+- **Heights:** 24 chip · 28 small control · 30 control · 36 bar · 40 composer · 44 row · 52 head. Hit areas at least 28px, even
   when the glyph is 14px.
 - **Depth:** cards use `--card-shadow` (a 1px ring plus soft shadow), not borders. Hover lifts with
   `--sbh`. Floating layers use `--pshadow`. In dark mode depth is the ring; shadows barely show.
@@ -987,6 +1031,8 @@ Teilen).
 ## 11. Checklist for new UI
 
 - [ ] Uses only tokens and `ui.tsx` components; anything new was added to Bauteile first.
+- [ ] Spacing: a role token (`--gap-*`, `--pad-*`) or a step of the scale, no raw px; `gap` on the parent, no outer margin;
+      one `--h-*` height per bar; inner radius = outer − distance; no exception outside the list in "Spacing".
 - [ ] One main thing; one primary button; nothing on screen that is not needed now.
 - [ ] Colour only for status (`--st-*`) and the Bereich dot; blue only for unread and question cards. Focus ring neutral.
 - [ ] Shows the Bereich and the layer logo where it shows an item.
