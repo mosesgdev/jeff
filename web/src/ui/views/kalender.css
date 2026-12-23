@@ -1641,6 +1641,15 @@
   color: var(--ink3);
   font-variant-numeric: tabular-nums;
 }
+/* a narrow day (week view beside the work list): the title keeps its line, the time gives way with "…" */
+.rd .kal-ev:not(.short) .kal-ev-t {
+  flex: none;
+}
+.rd .kal-ev:not(.short) .kal-ev-m {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .rd .kal-ev.past {
   opacity: 0.62;
 }

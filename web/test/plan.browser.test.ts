@@ -154,3 +154,21 @@ test("a click on a task places it into the next free stretch; the week shows Mon
   if (shots) await page.screenshot({ path: `${shots}/plan-week.png` });
   await page.close();
 });
+
+test("a narrow day in the week keeps the block's title on its own line", async () => {
+  const page = await browser.newPage({ viewport: { width: 955, height: 900 } });
+  await setup(page);
+  await page.locator(".plan-w", { hasText: "Steuer vorbereiten" }).click();
+  await page.locator(".plan-blk:not(.pending)").waitFor();
+  await page.getByRole("tab", { name: "Woche" }).click();
+  await page.waitForFunction(() => document.querySelectorAll(".kal-col").length === 5);
+  const g = await page.locator(".plan-blk").first().evaluate((e) => {
+    (e as HTMLElement).style.height = "53px";
+    e.classList.remove("short");
+    const box = e.getBoundingClientRect(), t = e.querySelector(".kal-ev-t")!.getBoundingClientRect(), m = e.querySelector(".kal-ev-m")!.getBoundingClientRect();
+    return { title: t.height, inside: t.top >= box.top && m.bottom <= box.bottom, apart: m.top >= t.bottom };
+  });
+  assert.ok(g.title >= 14, `title is ${g.title}px high`);
+  assert.ok(g.inside && g.apart, JSON.stringify(g));
+  await page.close();
+});

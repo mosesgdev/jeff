@@ -3794,6 +3794,9 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
   flex: none;
   translate: 0 -1px;
 }
+.rd .kal-ev.plan-blk:has(.plan-bell) .kal-ev-t {
+  max-width: calc(100% - var(--s3));
+}
 .rd .kal-ev.plan-blk.drag {
   cursor: grabbing;
   z-index: 2;
