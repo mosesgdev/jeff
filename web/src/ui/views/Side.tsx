@@ -231,7 +231,7 @@ function ActivityCard({ area, onOpen }: { area: string; onOpen: (key: string) =>
       max={20}
       open={!!q.trim()}
       empty={a.loading ? "Sucht …" : q.trim() ? "Nichts gefunden." : "Keine Sessions in den letzten zwei Wochen."}
-      action={<input className="rd-sc-find" type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="In allen Sessions suchen" aria-label="In allen Sessions suchen" />}
+      action={<div className="rd-sc-findw"><input className="rd-sc-find" type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="In allen Sessions suchen" aria-label="In allen Sessions suchen" /></div>}
       render={(x) => (
         <button key={x.key} type="button" className="rd-sc-row rd-sc-act" onClick={() => onOpen(x.key)} data-tip={`${actWhere(x)} · ${x.msgs} Nachrichten`}>
           <span className="rd-col rd-sp" style={{ minWidth: 0 }}>

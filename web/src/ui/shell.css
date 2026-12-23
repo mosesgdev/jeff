@@ -1128,10 +1128,13 @@ body.rd-dragging .rd .rd-split.with-tree > .rd-split-grip::after {
 /* the session's side column: a tinted inset surface, no line; 8px from the card's edges, concentric (20 = 12 + 8).
    Its first head row on the session head's centre line: card top + 8 + 4 + 14 = card top + 26. */
 .rd .rd-split.open.with-tree .rd-ses-b > .rd-side {
+  /* the 8px around the surface is a clear border: the surface ends inside it, so its corners stay 12 (20 - 8) */
+  flex-basis: calc(264px + var(--s2));
+  width: calc(264px + var(--s2));
+  border: var(--s2) solid transparent;
   border-left: 0;
-  background: var(--soft);
-  border-radius: 12px;
-  margin: var(--s2) var(--s2) var(--s2) 0;
+  background: var(--soft) padding-box;
+  border-radius: 12px 20px 20px 12px / 20px;
   padding-top: var(--s1);
   /* a surface now, not a plain area: no scroll fade (scroll.css), it would fade the tint itself, and Chromium cuts a
      masked translucent layer over the fixed background copy at 2x (the tint ended 3/4 down the card) */

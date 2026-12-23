@@ -1410,11 +1410,6 @@ p.rd-phead-sub {
   min-width: var(--col-stat);
   justify-content: flex-start;
 }
-/* Cards and kid rows have a 10px gap instead of --col-gap: the difference keeps the column straight. */
-.rd .rd-nline .rd-stl,
-.rd .rd-run.rd-kid .rd-stl {
-  margin-right: calc(var(--col-gap) - 10px);
-}
 /* Icon only (narrow list): a 16px column before the time. */
 .rd .rd-run .rd-stl.c {
   min-width: var(--col-stat-c);

@@ -503,22 +503,22 @@ body.shell-mac .rd .rd-ses-h input {
   font-size: 13px;
   font-weight: 600;
   color: var(--ink);
-  margin: 12px 0 4px;
+  margin: var(--s3) 0 var(--s1);
 }
 .rd .rd-note-md p,
 .rd .rd-note-md ul,
 .rd .rd-note-md ol,
 .rd .rd-note-md table,
 .rd .rd-note-md pre {
-  margin: 0 0 8px;
+  margin: 0 0 var(--s2);
 }
 .rd .rd-note-md ul,
 .rd .rd-note-md ol {
-  padding-left: 18px;
+  padding-left: var(--s4);
 }
 .rd .rd-note-md td,
 .rd .rd-note-md th {
-  padding: 2px 6px;
+  padding: var(--s05) var(--s15);
   border-bottom: 1px solid var(--hair);
   text-align: left;
 }
@@ -812,10 +812,10 @@ body.shell-mac .rd .rd-pane-h label {
   position: relative;
   display: flex;
   align-items: center;
-  gap: 9px;
+  gap: var(--gap);
   min-height: 34px;
-  padding: 0 8px;
-  border-radius: 9px;
+  padding: 0 var(--s2);
+  border-radius: var(--r-ctl);
   text-align: left;
   color: var(--ink2);
   transition-property: background-color, scale;

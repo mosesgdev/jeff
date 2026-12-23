@@ -52,6 +52,8 @@ export layout = tokens {
   inset-win: 12px,
   row-pad-r: 8px,
   col-gap: 12px,
+  col-tile: 20px,
+  col-glyph: 14px,
   col-stat: 92px,
   col-t3: 30px,
   col-stat-c: 16px,

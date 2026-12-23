@@ -153,6 +153,8 @@ body.rd-on,
      card's edge and keeps its status, time and count in the same columns, whatever the width */
   --row-pad-r: 8px; /* inner padding at a row's right end: the card's, so flat rows end where cards do */
   --col-gap: 12px; /* between status and time */
+  --col-tile: 20px; /* a project's coloured icon in the session tree and on the Bereich page */
+  --col-glyph: 14px; /* the status glyph before a session in the tree */
   --col-stat: 92px; /* status icon + word, left-aligned in its slot so every icon starts at one x */
   --col-t3: 30px; /* the T3 mark before the status, an empty slot for a Hermes session */
   --col-stat-c: 16px; /* status icon only (narrow list) */
