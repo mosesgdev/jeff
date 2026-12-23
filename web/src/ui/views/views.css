@@ -691,6 +691,19 @@ body.shell-mac .rd .rd-ses-h :is(button, a, input) {
     display: none;
   }
 }
+/* A project's context column while its page loads: one quiet line, fading in late so a quick load shows nothing */
+.rd .rd-side-load {
+  margin: 0;
+  padding: 10px 12px;
+  font-size: 13px;
+  color: var(--ink3);
+  animation: rd-load-in 0.2s var(--ease) 0.15s both;
+}
+@keyframes rd-load-in {
+  from {
+    opacity: 0;
+  }
+}
 .rd .rd-sc {
   display: flex;
   flex-direction: column;

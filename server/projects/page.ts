@@ -53,7 +53,7 @@ export function parsePage(text: string): ProjectPage {
  *  too), HTML, images, tables and rules go; links keep their words; headings and list items become plain lines; a
  *  line with an e-mail address or a phone number goes. The same text goes into a session's start context (brief). */
 export function shortIntro(text: string, lines = 6, max = 480): string {
-  const out: string[] = [];
+  const all: { t: string; head: boolean }[] = [];
   let fence: string | null = null;
   for (const raw of text.replace(/<!--[\s\S]*?-->/g, "").split("\n")) {
     const f = raw.match(/^\s*(`{3,}|~{3,})/);
@@ -66,6 +66,10 @@ export function shortIntro(text: string, lines = 6, max = 480): string {
     let l = raw.trim();
     if (!l || /^\|/.test(l) || /^([-*_]\s*){3,}$/.test(l) || /^<[^>]+>$/.test(l)) continue;
     if (/[\w.+-]+@[\w-]+\.[\w.]+/.test(l) || /(\+|\b0)\d[\d \/()-]{6,}\d/.test(l) || /^(tel|telefon|mobil|e-?mail|fax)\b/i.test(l)) continue;
+    // A legend of markers ("Kennzeichnung: [B] belegt, [Z] …") says nothing on its own (Alex, 23 Dec).
+    if ((l.match(/\[[A-Za-z0-9]{1,2}\]/g) ?? []).length >= 2) continue;
+    // A heading (# …, or a line that is only bold) stands only with something of its own under it.
+    const head = /^#{1,6}\s/.test(l) || /^(\*\*|__)[^*_]+(\*\*|__):?$/.test(l);
     l = l
       .replace(/!\[[^\]]*\]\([^)]*\)/g, "")
       .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
@@ -79,10 +83,13 @@ export function shortIntro(text: string, lines = 6, max = 480): string {
       .replace(/\s{2,}/g, " ")
       .trim();
     if (!l || l === "•") continue;
-    out.push(l);
-    if (out.length >= lines) break;
+    all.push({ t: l, head });
   }
-  return cut(out.join("\n"), max);
+  // Headings without anything shown under them go (their section was a diagram, a table or contacts), also one left
+  // last by the line limit.
+  const kept = all.filter((x, i) => !x.head || (all[i + 1] && !all[i + 1].head)).slice(0, lines);
+  while (kept.length && kept[kept.length - 1].head) kept.pop();
+  return cut(kept.map((x) => x.t).join("\n"), max);
 }
 
 /** The first line of the goal, short, for a project's row ("Gemeldete Fehler beheben"). */

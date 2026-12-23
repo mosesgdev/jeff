@@ -102,7 +102,7 @@ Floating layers (Fokus, Jeff panel, menus, Aussehen) sit above with `--pshadow` 
 
 | Element | Size |
 | :--- | :--- |
-| Navbar | The main view (Alex, 22 Dec): three islands on top, radius 14, icon buttons 36px (40px hit area). On the Mac the traffic lights sit in the left island. |
+| Navbar | The main view (Alex, 22 Dec): three islands on top, radius 14, icon buttons 36px (40px hit area). On the Mac the traffic lights sit in the left island. From 900 to 1100px (Alex, 23 Dec) it fits the window: the five modules fold into one button "Module" (grid icon, or the open module's) with a menu, the search keeps its icon and as many words as fit (⌘J goes below 1000px), the Bereich's name gives way first; Heute, Jeff, Eingang, the side column switch, focus and the avatar always stay. From 1101px unchanged. |
 | Rail | Second form per device (⌘⇧S): 64px collapsed (pills 52px wide, radius 26); the open form (200px) exists but never appears in designs or screenshots. On the Mac the first pill starts below the traffic lights, which sit on the ground. |
 | Jeff in the rail | 76px open, 44px collapsed (inside the top pill) |
 | Window layout | 12px insets and gaps round rail, stage and aside. Composer pill radius 24, side cards radius 20. The same in every place, with or without a background. |
@@ -319,7 +319,8 @@ opens it like a link. A project without coordinator shows them as a card "Artefa
 Schlange", an × to remove, "Höchstens N gleichzeitig" under it), Fertig · N (six, then "Alle N anzeigen"); each row is
 mark, title (13.5/500), one line of its note or last words, time in mono. Kontext is the project's cards as in the plain
 column, without a second card around them. A page without Ziel, Stand and Regeln shows its beginning as plain text, six
-lines at most (no code, no Mermaid, no contact lines). **Einstellungen**: the project's
+lines at most (no code, no Mermaid, no contact lines, no legend of markers, no heading without text under it). While
+the page loads, the column says "Kontext wird geladen …" quietly, never an empty surface. **Einstellungen**: the project's
 head with "Einstellungen", then rows of title (14/600) and one line of explanation (13.5 `--ink3`) with the control on
 the right (switch; "höchstens N ⌄" opening a menu 1–5; "höchstens 1.500 Tokens" as plain text, not a control; "Öffnen"),
 hairlines between rows, at most 800px wide. Switching off with tasks waiting opens a soft panel under the switch that

@@ -343,7 +343,14 @@ export function KontextSide({ area, areaName, project, need, onItem, onEingang, 
       </button>
     );
     return (
-      <aside className="rd-side ctx lean" aria-label={`Kontext ${areaName}`}>
+      <aside className="rd-side ctx lean" aria-label={`Kontext ${areaName}`} aria-busy={project && page === null ? true : undefined}>
+        {/* While the project's page has not arrived: a calm line where it will stand, never an empty surface
+            (Alex, 23 Dec: the tab "Kontext" stood empty for two seconds). */}
+        {project && page === null && (
+          <p className="rd-side-load" role="status">
+            Kontext wird geladen …
+          </p>
+        )}
         {project && <ProjectContextCard name={pname} page={page} onOpen={setNote} />}
         {project && artifacts && <ArtifactCard list={arts} onOpen={(a) => (onArtifact ? onArtifact(a) : window.open(a.url, "_blank", "noreferrer"))} />}
         {done.length > 0 && (

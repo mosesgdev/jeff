@@ -53,3 +53,35 @@ test("the start context of a session gets the same short text", () => {
   assert.match(b.text, /Anfang der Projektseite \(ohne Abschnitte Ziel, Stand, Regeln\):\nEin Onlineshop für Beeren-Pakete/);
   assert.ok(!/mermaid|kim@|\+43/.test(b.text));
 });
+
+test("headings without shown content and a legend of markers go, in the card and in the start context", () => {
+  const page = `# Muster Verein
+
+- Was: Kampagne für einen Verein. Kontakt: Kim.
+- Stand: Anfrage da.
+Kennzeichnung: [B] belegt, [Z] eigene Angabe, [A] Annahme.
+
+## Karte
+
+\`\`\`mermaid
+graph LR
+  A --> B
+\`\`\`
+
+## Kim Muster
+
+Tel. +43 660 1234567
+kim@example.org
+
+**Nur fett**
+
+## Ablauf
+Erst Gespräch, dann Angebot.
+`;
+  const p = parsePage(page);
+  assert.equal(p.intro, "• Was: Kampagne für einen Verein. Kontakt: Kim.\n• Stand: Anfrage da.\nAblauf\nErst Gespräch, dann Angebot.");
+  const b = brief({ name: "Verein", area: "muster", page: p, pagePath: "mosesgdev/projekte/muster/verein/context.md", facts: [] })!;
+  assert.ok(!/Karte|Kim Muster|Kennzeichnung|Nur fett/.test(b.text));
+  // the line limit never leaves a heading last
+  assert.equal(shortIntro("eins\nzwei\n## Kopf\nInhalt", 3), "eins\nzwei");
+});

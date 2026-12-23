@@ -5,11 +5,25 @@
 //   middle: back, forward, "Suchen oder Jeff fragen" (Jeff's page, ⌘J)
 //   right:  the modules as icons, the side column switch, the avatar
 // The Bereich dropdown shows, per Bereich, what waits there (blue count) or runs (ring), as Version 3's list does.
+// From 900 to 1100px (Alex, 23 Dec: at 955px the side column switch lay outside the window) the five modules fold into
+// one menu button ("Module", its icon the open module's), the search keeps only its icon and words as room allows and
+// the Bereich's name gives way first; the side column switch, focus and the avatar always stay. From 1101px unchanged.
 import { useRef, useState } from "react";
 import { shell } from "../lib/api.ts";
 import type { AreaLook } from "./areas.ts";
 import type { View } from "./nav.ts";
-import { Face, Icon, JeffAvatar, Kbd, Menu, MenuItem, ME_PICTURE, Spinner, Swatch, cx, useDismiss, type IconName, type JeffMode } from "./ui.tsx";
+import { Face, Icon, JeffAvatar, Kbd, Menu, MenuItem, ME_PICTURE, Spinner, Swatch, cx, useDismiss, useMedia, type IconName, type JeffMode } from "./ui.tsx";
+
+/** The modules in the navbar's right island, in this order. */
+const MODULES: [View, IconName, string][] = [
+  ["buzz", "buzz", "Buzz"],
+  ["mail", "mail", "Mail"],
+  ["whatsapp", "wa", "WhatsApp"],
+  ["kalender", "cal", "Kalender"],
+  ["browser", "web", "Browser"],
+];
+/** Up to this width the modules are one menu (DESIGN.md "Navbar schmal"). */
+export const TB_NARROW = 1100;
 
 export type AreaSum = { need: number; run: number };
 
@@ -24,11 +38,16 @@ export function TopBar({ view, go, areas, curArea, sums, need, jeffMode, user, a
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
   useDismiss(open, () => setOpen(false), box);
+  const narrow = useMedia(`(max-width: ${TB_NARROW}px)`);
+  const [modOpen, setModOpen] = useState(false);
+  const modBox = useRef<HTMLDivElement>(null);
+  useDismiss(modOpen, () => setModOpen(false), modBox);
+  const curMod = MODULES.find(([k]) => k === view);
   const cur = areas.find((a) => a.id === curArea);
   // What waits elsewhere: the switch carries it, so nothing is missed while another Bereich is open.
   const elsewhere = areas.filter((a) => a.id !== curArea).reduce((n, a) => n + (sums[a.id]?.need ?? 0), 0);
   const mod = (k: View, icon: IconName, label: string) => (
-    <button type="button" className={cx("tb-ib", view === k && "on")} onClick={() => go(k)} aria-label={label} data-tip={label} aria-current={view === k ? "page" : undefined}>
+    <button key={k} type="button" className={cx("tb-ib", view === k && "on")} onClick={() => go(k)} aria-label={label} data-tip={label} aria-current={view === k ? "page" : undefined}>
       <Icon name={icon} size={17} />
     </button>
   );
@@ -90,11 +109,26 @@ export function TopBar({ view, go, areas, curArea, sums, need, jeffMode, user, a
         </button>
       </div>
       <div className="tb-isl tb-r">
-        {mod("buzz", "buzz", "Buzz")}
-        {mod("mail", "mail", "Mail")}
-        {mod("whatsapp", "wa", "WhatsApp")}
-        {mod("kalender", "cal", "Kalender")}
-        {mod("browser", "web", "Browser")}
+        {narrow ? (
+          <div ref={modBox} className="tb-mods">
+            <button type="button" className={cx("tb-ib", (curMod || modOpen) && "on")} onClick={() => setModOpen(!modOpen)} aria-haspopup="menu" aria-expanded={modOpen} aria-label={curMod ? `Module: ${curMod[2]}` : "Module"} data-tip="Buzz, Mail, WhatsApp, Kalender, Browser">
+              <Icon name={curMod ? curMod[1] : "grid"} size={17} />
+            </button>
+            {modOpen && (
+              <Menu className="tb-menu tb-modmenu" label="Module">
+                {MODULES.map(([k, icon, label]) => (
+                  <MenuItem key={k} className={cx("tb-mi", view === k && "on")} onClick={() => (setModOpen(false), go(k))} aria-current={view === k ? "page" : undefined}>
+                    <Icon name={icon} size={16} />
+                    <span className="tb-an">{label}</span>
+                    {view === k && <Icon name="check" size={13} />}
+                  </MenuItem>
+                ))}
+              </Menu>
+            )}
+          </div>
+        ) : (
+          MODULES.map(([k, icon, label]) => mod(k, icon, label))
+        )}
         <span className="tb-div" aria-hidden />
         <button type="button" className={cx("tb-ib", side && "on")} onClick={onSide} aria-label="Seitenspalte" aria-pressed={side} data-tip="Seitenspalte">
           <Icon name="side" size={17} />

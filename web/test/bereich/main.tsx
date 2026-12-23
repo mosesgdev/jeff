@@ -3,7 +3,7 @@
 // only (the repo is public: no real names, titles or ids). The variant comes from the URL:
 //   ?v=bereich | bereich0 | projekt | projekt-leer | lang | auto | einstellungen | koordinator | koordinator-leer   &dark=1
 //   &save=slow | fail (how saving the settings goes)   &side=off (the other pages' switch off, jeff.side.off=1)
-//   &coordoff=1 (the coordinator's column closed by its own choice)
+//   &coordoff=1 (the coordinator's column closed by its own choice)   &slowpage=1 (the project's page takes 2 s)
 // ("einstellungen": the project's settings; "koordinator": its coordinator's conversation with running and waiting
 // sessions beside it; "koordinator-leer": switched on, before the first message)
 // ("auto": a session Jeff filed by itself, "Automatisch", open beside the Bereich with its hint in the head)
@@ -206,6 +206,8 @@ g.fetch = async (input: unknown, init?: { body?: string }) => {
     if (o.parallel !== undefined) p.parallel = o.parallel;
     return { ok: true, status: 200, json: async () => ({ ...p }), text: async () => "" };
   }
+  // ?slowpage=1: the project's page arrives after 2 s (the column's "Kontext" in between).
+  if (q.get("slowpage") === "1" && String(input).startsWith("/api/projects/page")) await new Promise((r) => setTimeout(r, 2000));
   const body = api(String(input));
   return { ok: body !== undefined, status: body === undefined ? 404 : 200, json: async () => body ?? {}, text: async () => JSON.stringify(body ?? {}) };
 };
@@ -249,7 +251,7 @@ function Page() {
     );
   return (
       <div className={"rd rd-root with-tb" + (off ? " no-side" : "") + (dark ? " dark" : "")} style={{ "--ground": ground, height: "100vh", boxSizing: "border-box" } as CSSProperties}>
-        <TopBar view={`bereich:${AREA}`} go={nop} areas={areas} curArea={AREA} sums={{}} need={1} jeffMode="idle" user="Alex" agent="Jeff" side={!!show} onSide={onSide} />
+        <TopBar view={`bereich:${AREA}`} go={(v) => ((window as unknown as { went: string[] }).went ??= []).push(v)} areas={areas} curArea={AREA} sums={{}} need={1} jeffMode="idle" user="Alex" agent="Jeff" side={!!show} onSide={onSide} />
         <main className="rd-stage">
           <div className={"rd-withside" + (PANE ? "" : " side")}>
             <ThreadSplit pane={PANE ? <SessionView id={PANE} known={sessions.find((x) => x.id === PANE)} all={sessions} areas={areas} menuAreas={[jeffArea, ...areas]} agent="Jeff" onArea={nop} onOrigin={nop} onClose={nop} backTo={a} /> : null} onClose={nop} list={list} />

@@ -1345,6 +1345,34 @@ body.rd-dragging .rd .rd-split.with-tree > .rd-split-grip::after {
   margin: 0 5px;
   background: var(--line);
 }
+/* From 900 to 1100px (TopBar.tsx TB_NARROW): the modules are one menu, the middle island may shrink to back, forward
+   and the search's icon, the Bereich's name gives way; nothing runs past the window. */
+.rd .tb-mods {
+  position: relative;
+  display: flex;
+}
+.rd .tb-modmenu {
+  left: auto;
+  right: 0;
+  min-width: 200px;
+}
+@media (max-width: 1100px) {
+  .rd .tb-m {
+    min-width: 128px;
+  }
+  .rd .tb-sel {
+    max-width: 180px;
+  }
+  .rd .tb-search {
+    padding-right: 6px;
+  }
+}
+@media (max-width: 1000px) {
+  .rd .tb-search .rd-kbd,
+  .rd .tb-search > kbd {
+    display: none;
+  }
+}
 .rd .tb-me {
   display: grid;
   place-items: center;

@@ -254,7 +254,8 @@ Frage an Jeff"; reports from its sessions are one short line with the session's 
 chat's own recognition, read again only for sessions that changed, kept on the server in
 data/project-artifacts.json), also as a card in a project's plain view and on the iPhone. The column belongs to the view
 from 900px, whatever the other pages' column switch says (Alex, 23 Dec). A page without Ziel, Stand and Regeln gives
-its beginning as six plain lines at most, in the card and in a session's start context. "Session direkt starten" (the "…") shows the project's plain list with the start composer. The coordinator
+its beginning as six plain lines at most (headings only with text under them, no legend of markers), in the card and
+in a session's start context. "Session direkt starten" (the "…") shows the project's plain list with the start composer. The coordinator
 is never a row of its own and never "läuft" just because its sessions work; the Bereich's project row says
 "Koordinator" quietly. A project's own view offers it in one quiet line once three sessions or more are in it.
 "Automatisch" stays as it is: it starts a normal session in the project. iPhone: Einstellungen, the conversation and
