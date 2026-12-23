@@ -574,8 +574,25 @@ check still counts these uses; a new measure needs a row here:
 System spacing of lists, navigation bars and sheets is left alone. The composer is 48 (radius 24 = 20 + 4), the tab
 capsule and the plus 52 (44 + 4 all round).
 
+**What stays on the web.** 13 values, each for a reason that is not the distance between two neighbours. The check still
+counts them; the table and the code must match, use by use:
+
+| Where | Property | Value | Why |
+| :--- | :--- | :--- | :--- |
+| `.mo-day` | `margin` | `var(--s3)`, `var(--s2)` | the mail's day pill sticks while its day scrolls: more air above, to the day before, than below, to its own mails; one `gap` cannot do both |
+| `.rd-ses-c.pinned :is(.rd-chat,.rd-scomp)` | `margin-left` | `var(--lane-pin, auto)` | keeps the text column where it stood when a pane opens beside it; else the centring `auto` |
+| `SessionView` | `--lane-pin` | `max(0px, min(…, calc(… - 320px)))` | that place, measured while the page runs; the column keeps at least 320 |
+| `.rd-pane-term` | `margin` | `var(--s2)`, `var(--s2)` | the terminal is an inset (radius 10) in its pane, 8 from three edges; the pane's head above keeps the full width |
+| `.rd-pane-web` | `margin` | `var(--s2)`, `var(--s2)` | the same for the browser's page |
+| `.rd-side.ctx .rd-sc-mem` | `margin` | `var(--s1)` | a clamped note: padding would show a slice of the cut line under the "…" |
+| `.jh-scroll` | `padding-bottom` | `80px` | room the height of the composer, so the last card scrolls up whole (Jeff-Hauptansicht, Alex 15 Dec) |
+| `.jh-wrap` | `gap` | `26px` | between the groups of the Jeff-Hauptansicht (the same approval) |
+| `.jh-row` | `padding` | `14px` | its rows, level with their hairlines (the same approval) |
+| `.jh-kid` | `padding-left` | `54px` | T3 child rows: the text under the title, after the mark at 30 (the same approval) |
+
 A measure Alex approved elsewhere in this file wins over these rules, except in Buzz and Kalender: there scale and roles
-win (Alex, 23 Dec 2026). The Kalender's hour height and the place and height of its events are time, not spacing.
+win (Alex, 23 Dec 2026). The Kalender's hour height and the place and height of its events are time, not spacing: an event
+starts on its hour's line and is never taller than its duration (at least 22 on the iPhone, 24 on the web, 18 in Planen); its text gives way.
 
 ## 4. Colour
 
@@ -1194,6 +1211,8 @@ only in `ios/Jeff/Design/Theme.swift`, the shared chrome in `ios/Jeff/Design/Chr
   (table in `web/src/lib/working.ts`, mirrored in `ios/Jeff/Design/Working.swift`; Hermes' live status reaches
   the iPhone as `session.activity`). It replaces spinners and empty "Läuft" bubbles and fades out when the
   answer comes.
+- **A transcript opens at its end** (Jeff chat, Hermes and T3 sessions): the last eight turns are always laid out, only
+  older ones lazily (`TurnRows`). With all of them lazy the page often opened empty, nearly always at large type sizes.
 
 - **Faces and logos (Alex, 10 Dec):** Jeff is always the 3D Jeff (`jeffAvatar.js`): live in the head and in the
   working line, as a snapshot of the same figure (`JeffFace`, light and dark) in lists, chips, tabs and beside

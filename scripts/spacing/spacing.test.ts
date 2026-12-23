@@ -75,6 +75,13 @@ describe("tokens, DESIGN.md and exceptions say the same", () => {
     const left = new Set(scan(files).items.filter((i) => i.file.startsWith("ios/")).flatMap((i) => i.value.match(/T\.(?!inset|pad\b)\w+/g) ?? [i.value]));
     assert.deepEqual([...left].sort(), rows.map(([n]) => `T.${n}`).sort());
   });
+  test("the web's values that stay are the ones DESIGN.md names, use by use", () => {
+    const part = SPACING.slice(SPACING.indexOf("**What stays on the web.**"));
+    const rows = [...part.matchAll(/^\| `([^|]+)` \| `([^|]+)` \| (`[^|]+`) \| .+ \|$/gm)].flatMap((m) => [...m[3].matchAll(/`([^`]+)`/g)].map((v) => `${m[1]} ${m[2]}: ${v[1]}`));
+    const left = scan(files).items.filter((i) => i.file.startsWith("web/")).map((i) => `${i.sels.map((x) => x.replace(/^\.rd /, "").replace(/ style$/, "")).join(", ")} ${i.prop}: ${i.value}`);
+    assert.deepEqual(left.sort(), rows.sort());
+    assert.match(part, new RegExp(`^\\*\\*What stays on the web\\.\\*\\* ${left.length} values`));
+  });
   test("the Markdown containers are the ones DESIGN.md names", () => {
     assert.deepEqual([...SPACING.slice(SPACING.indexOf("**2."), SPACING.indexOf("**3.")).matchAll(/`(\.[\w-]+)`/g)].map((m) => m[1]).sort(), [...MARKDOWN].sort());
   });
