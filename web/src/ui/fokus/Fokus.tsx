@@ -176,10 +176,12 @@ export function Fokus({ it, areas, user, agent, onClose, onAct, onOpen, onSessio
               </button>
             ))}
           {m.offer && !f.conf && (
-            <button type="button" className="rd-fsbtn rd-fsub" onClick={openConf}>
-              <Icon name="play" size={11} />
-              Als Session weiterführen
-            </button>
+            <div className="rd-fsub">
+              <button type="button" className="rd-fsbtn" onClick={openConf}>
+                <Icon name="play" size={11} />
+                Als Session weiterführen
+              </button>
+            </div>
           )}
         </>
       ),
@@ -247,7 +249,7 @@ export function Fokus({ it, areas, user, agent, onClose, onAct, onOpen, onSessio
       </div>
     </div>
   ) : (
-    <>
+    <div className="rd-fsub rd-fnext">
       {sugg.length > 0 && (
         <div className="rd-fsug">
           {sugg.map((c) => (
@@ -261,7 +263,7 @@ export function Fokus({ it, areas, user, agent, onClose, onAct, onOpen, onSessio
         <Icon name="play" size={11} />
         Als Session weiterführen
       </button>
-    </>
+    </div>
   );
 
   return (

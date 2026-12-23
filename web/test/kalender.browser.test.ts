@@ -8,6 +8,8 @@ import assert from "node:assert/strict";
 import { createServer, type ViteDevServer } from "vite";
 import react from "@vitejs/plugin-react";
 import { chromium, type Browser, type Page } from "playwright-core";
+import { endBrowser } from "./end.ts";
+import { settled } from "./settle.ts";
 
 let vite: ViteDevServer;
 let browser: Browser;
@@ -21,7 +23,7 @@ before(async () => {
   browser = await chromium.launch({ headless: true, ...(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : { channel: "chrome" }) });
 });
 after(async () => {
-  await browser?.close();
+  await endBrowser(browser);
   await vite?.close();
 });
 
@@ -120,6 +122,7 @@ async function setup(page: Page, o: { dark?: boolean; at?: number } = {}) {
   await page.clock.setFixedTime(new Date(o.at ?? at(0, 9.4)));
   await page.goto(url + (o.dark ? "?dark=1" : ""));
   await page.locator("[data-cal-grid] [data-cal-card]").first().waitFor();
+  await settled(page, "[data-cal-grid]"); // sweeping and dragging go by coordinates; the page glides in first
   return { calls, events, jobs };
 }
 const writes = (calls: { m: string; p: string }[]) => calls.filter((c) => c.p.startsWith("/api/calendar"));

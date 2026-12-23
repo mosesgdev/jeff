@@ -1377,7 +1377,7 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
 .rd .rd-doc-read :is(p, ul, ol, blockquote) {
   margin: 0 0 var(--s3);
 }
-.rd .rd-doc-meta {
+.rd .rd-doc-read .rd-doc-meta {
   margin: 0 0 var(--s4);
   padding-bottom: var(--s3);
   border-bottom: 1px solid var(--hair);

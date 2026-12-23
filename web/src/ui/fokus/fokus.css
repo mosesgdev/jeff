@@ -9,6 +9,8 @@
   inset: 0;
   z-index: 21;
   display: grid;
+  /* the stage, not the card, sets the track: with an auto track the card's max-width was its own 980px (955px window) */
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
   place-items: center;
   padding: var(--s6);
   pointer-events: none;
@@ -169,14 +171,19 @@
   flex-direction: column;
   gap: var(--s1);
 }
+/* under an answer, and the next steps after the last one: from the text's edge on */
 .rd .rd-fsub {
-  margin-left: calc(var(--col-av) + var(--gap));
+  padding-left: calc(var(--col-av) + var(--gap));
+}
+.rd .rd-fnext {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s3);
 }
 .rd .rd-fsug {
   display: flex;
   gap: var(--gap-dense);
   flex-wrap: wrap;
-  padding-left: calc(var(--col-av) + var(--gap));
 }
 .rd .rd-fsbtn {
   display: inline-flex;
@@ -184,7 +191,7 @@
   gap: var(--gap-icon);
   height: var(--h-sm);
   padding: 0 var(--s2);
-  margin-left: calc(var(--col-av) + var(--gap) - var(--pad-ctl-sm));
+  margin-left: calc(-1 * var(--pad-ctl-sm)); /* its icon, not its box, stands on the text's edge */
   border-radius: var(--r-ctl);
   font-size: var(--t-body);
   color: var(--ink2);
@@ -206,9 +213,6 @@
 }
 .rd .rd-fsbtn:active {
   scale: var(--press);
-}
-.rd .rd-fsbtn.rd-fsub {
-  margin-left: calc(var(--col-av) + var(--gap) - var(--pad-ctl-sm));
 }
 .rd .rd-fcomp {
   flex: 1;

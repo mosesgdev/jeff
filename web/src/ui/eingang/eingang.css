@@ -91,8 +91,9 @@
 .rd .rd-er.done {
   cursor: pointer;
 }
-.rd .rd-er .rd-isw .rd-wdot {
-  margin: var(--s15) var(--s15) 0;
+/* the working dot stands in the logo's place, level with the title's first line */
+.rd .rd-er .rd-isw > span:has(> .rd-wdot) {
+  padding: var(--s15) var(--s15) 0;
 }
 .rd .rd-bfil {
   display: flex;
@@ -233,7 +234,7 @@
 .rd .rd-sref {
   font-size: 10.5px;
   color: var(--ink4);
-  margin-left: var(--s15);
+  padding-left: var(--s15);
   white-space: nowrap;
 }
 .rd .rd-tg {

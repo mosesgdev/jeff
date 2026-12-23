@@ -512,7 +512,8 @@ inside a component. 40 and 64 (`--page-m`, `--page-l`) only for a page's own edg
 
 **2. The parent sets the distance.** Siblings are kept apart by `gap` on their container; a component has no margin
 outside itself. Exceptions: `margin: auto`, a negative margin for a hit area or edge-to-edge content, the elements inside
-rendered Markdown (`.rd-jt`, `.rd-note-md`, `.mo-text`).
+rendered Markdown (`.rd-jt`, `.rd-note-md`, `.mo-text`, the mail summary `.mo-jsumt`, "Jeff fragen" `.mo-askturn`, Fokus `.rd-fmd`, the
+editable draft `.rd-ed`, a document `.rd-doc-read`, a meeting's answers `.rd-mt-md`).
 
 **3. Roles.** Take the role's token first, a bare step only where no role fits.
 

@@ -5,13 +5,15 @@
 // deploy hands over (JEFF_LIVE_COMMIT, JEFF_GATE=1); without it they are red there. By hand they compare with origin/main.
 // Run by hand: node scripts/check.ts (needs Google Chrome; headless, no window).
 //
-// Not in BROWSER until fixed (they went red or hung on 23 Dec 2026): buzz, kalender, quote.
+// A browser test has 2 minutes. buzz (51 tests, a new page each) takes ~85 s on Mini 1 and longer beside others: it has
+// its own limit and starts first, so it does not trail behind the rest.
 import { spawn } from "node:child_process";
 import { join } from "node:path";
 
 const ROOT = join(import.meta.dirname, "..");
-const BROWSER = ["kopf", "koordinator", "bereich", "navbar", "narrow", "sessionmenu", "slash", "tree", "plan", "widget", "avatar"];
+const BROWSER = ["buzz", "kopf", "kalender", "quote", "fokus", "koordinator", "bereich", "navbar", "narrow", "sessionmenu", "slash", "tree", "plan", "widget", "avatar"];
 const MIN = 60_000;
+const LIMIT: Record<string, number> = { buzz: 5 * MIN };
 
 type Job = { name: string; cmd: string[]; limit: number };
 const base: Job[] = [
@@ -19,7 +21,10 @@ const base: Job[] = [
   { name: "build", cmd: ["pnpm", "-s", "build"], limit: 3 * MIN },
   { name: "test", cmd: ["pnpm", "-s", "test"], limit: 3 * MIN },
 ];
-const browser: Job[] = BROWSER.map((n) => ({ name: `${n}.browser`, cmd: ["node", "--test", "--test-force-exit", "--test-timeout=100000", `web/test/${n}.browser.test.ts`], limit: 2 * MIN }));
+const browser: Job[] = BROWSER.map((n) => {
+  const limit = LIMIT[n] ?? 2 * MIN;
+  return { name: `${n}.browser`, cmd: ["node", "--test", "--test-force-exit", `--test-timeout=${limit - 20_000}`, `web/test/${n}.browser.test.ts`], limit };
+});
 
 /** Runs one check; its output only shows when it is red. A hanging one is ended with everything it started. */
 function run(j: Job): Promise<boolean> {

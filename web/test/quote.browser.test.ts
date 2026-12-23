@@ -6,6 +6,7 @@ import assert from "node:assert/strict";
 import { createServer, type ViteDevServer } from "vite";
 import react from "@vitejs/plugin-react";
 import { chromium, type Browser, type Page } from "playwright-core";
+import { endBrowser } from "./end.ts";
 
 let vite: ViteDevServer;
 let browser: Browser;
@@ -20,7 +21,7 @@ before(async () => {
   browser = await chromium.launch({ headless: true, ...(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : { channel: "chrome" }) });
 });
 after(async () => {
-  await browser?.close();
+  await endBrowser(browser);
   await vite?.close();
 });
 
@@ -96,14 +97,33 @@ test("typing while a session streams into the message", async () => {
   await stillOpen("Das Ist Gut, Danke! ");
 });
 
+// The next key comes right after the grab, and here the next frame is half a second away (a busy machine): the
+// field had the focus back only with that frame, and what Alex typed meanwhile went into the other field.
 test("a composer grabbing focus does not close it or eat the text", async () => {
   await fresh();
   await openAndFocus();
   await typeReal("Das ist ");
-  await page.evaluate(() => (window as any).steal());
-  await page.waitForTimeout(50);
+  await page.evaluate(() => {
+    window.requestAnimationFrame = (f) => window.setTimeout(() => f(performance.now()), 500);
+    (window as any).steal();
+  });
+  await page.locator("#thief").waitFor();
   await typeReal("Gut");
   await stillOpen("Das ist Gut");
+  assert.equal(await page.locator("#thief").inputValue(), "", "no key went into the other field");
+});
+
+test("closing it lets the focus go: Sammeln hands it to the composer, a click outside to what was clicked", async () => {
+  await fresh();
+  await openAndFocus();
+  await typeReal("Notiz");
+  await page.keyboard.press("Enter");
+  assert.equal(await page.evaluate(() => document.activeElement?.id), "composer");
+  await openAndFocus();
+  await typeReal("Notiz");
+  await page.locator("#composer").click();
+  assert.equal(await pop().count(), 0);
+  assert.equal(await page.evaluate(() => document.activeElement?.id), "composer");
 });
 
 test("selection collapsing with text in the field does not close it", async () => {

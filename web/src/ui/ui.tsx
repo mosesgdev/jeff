@@ -20,7 +20,7 @@ import {
   LaptopPhoneSyncIcon, Key01Icon, Maximize01Icon, Minimize01Icon, TextBoldIcon, TextFontIcon, HashtagIcon, InformationCircleIcon, Logout03Icon, LeftToRightListNumberIcon, CodeSquareIcon, LeftToRightBlockQuoteIcon, TextItalicIcon, TextStrikethroughIcon, Link01Icon, LeftToRightListBulletIcon, SourceCodeIcon,
 } from "@hugeicons/core-free-icons";
 import { liveStreams, record, startLive, stopLive, useLive } from "../lib/gptlive.ts";
-import { composerOf, dropOffer, editQuote, isPick, offerSender, quotesFor, replyToOffer, removeQuote, setDraft, takeOffer, takeQuotes, useOffer, useQuotes, withQuotes, type Quote } from "../lib/quotes.ts";
+import { composerOf, dropOffer, editQuote, isPick, offerSender, quotesFor, replyToOffer, removeQuote, setDraft, takeOffer, takeQuotes, offerOpen, useOffer, useQuotes, withQuotes, type Quote } from "../lib/quotes.ts";
 import { clipToFile, shell, type ClipEntry, type ShellApi } from "../lib/api.ts";
 import { JAV } from "./jeffAvatar.ts";
 import { filterCommands, menuQuery, type SlashCommand } from "../lib/slash.ts";
@@ -1557,13 +1557,16 @@ export function QuoteLayer() {
           value={t}
           onChange={(e) => (setT(e.target.value), setDraft(e.target.value))}
           // Something else taking the focus while Alex writes (a running session's composer or prompt
-          // mounting with autofocus) gets it back here, so his next keys still land in this field. A click
-          // outside closes the popover before this runs; leaving the window or tabbing within it does not count.
+          // mounting with autofocus) loses it back here at once, inside the blur: one frame later his next keys
+          // would already be in the other field. Closing the popover (a click outside, Escape, Sammeln, Senden)
+          // clears the offer first, so then the focus goes; leaving the window or tabbing within it does not count.
           onBlur={(e) => {
             const to = e.relatedTarget as HTMLElement | null;
-            if (!e.target.value.trim() || to?.closest(".rd-qpop") || !document.hasFocus()) return;
+            if (!offerOpen() || !e.target.value.trim() || to?.closest(".rd-qpop") || !document.hasFocus()) return;
             const el = e.target;
-            requestAnimationFrame(() => el.isConnected && document.activeElement !== el && !document.activeElement?.closest(".rd-qpop") && el.focus());
+            el.focus();
+            // a browser that finishes the other field's focus after this handler: once more when it is done
+            queueMicrotask(() => offerOpen() && el.isConnected && document.activeElement !== el && !document.activeElement?.closest(".rd-qpop") && el.focus());
           }}
           onKeyDown={(e) => {
             if (e.key === "Enter" && !e.nativeEvent.isComposing) (e.preventDefault(), e.metaKey || e.ctrlKey ? sendNow() : add());

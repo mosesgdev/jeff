@@ -7,6 +7,8 @@ import assert from "node:assert/strict";
 import { createServer, type ViteDevServer } from "vite";
 import react from "@vitejs/plugin-react";
 import { chromium, type Browser, type Page } from "playwright-core";
+import { endBrowser } from "./end.ts";
+import { settled } from "./settle.ts";
 
 let vite: ViteDevServer;
 let browser: Browser;
@@ -19,7 +21,7 @@ before(async () => {
   browser = await chromium.launch({ headless: true, ...(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : { channel: "chrome" }) });
 });
 after(async () => {
-  await browser?.close();
+  await endBrowser(browser);
   await vite?.close();
 });
 
@@ -177,6 +179,7 @@ test("messages as in Buzz: mention chips from p tags, links cut in the middle bu
 test("history as in Buzz: 'Neu' where unread began, older pages on scrolling up (server, then relay), jump back to the newest", async () => {
   const p = await open("long");
   await p.waitForSelector(".bz-msg");
+  await settled(p, ".bz-msgs"); // the page glides in, moved and scaled: a place read meanwhile is off by a few px
   // The divider sits right above the first unread message and says so to a screen reader.
   const sep = p.locator(".bz-unread");
   assert.equal(await sep.count(), 1);
@@ -897,6 +900,8 @@ test("Aktivität: a row opens its conversation beside the list; read, unread and
   await p.waitForFunction(() => document.querySelector(".bz-pane")?.textContent?.includes("Hast du kurz Zeit?"));
   await p.keyboard.press("Escape");
   await p.waitForFunction(() => !document.querySelector(".bz-pane"));
+  // A conversation open for 0.6 s counts as read (useReadMark), and on a slow machine these two were: counted from here.
+  await p.evaluate(() => void ((window as any).__posts.length = 0));
   // Mark read from the row's quick button, unread from the menu.
   const dm = p.locator('.bz-arow[data-act^="dm:"]');
   await dm.hover();

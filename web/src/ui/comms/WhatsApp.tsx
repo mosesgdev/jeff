@@ -112,7 +112,7 @@ export function WhatsAppPage({ focus }: { focus: WaFocus | null }) {
           <h1 className="rd-h2">WhatsApp</h1>
           {st.state !== "ready" && <span className="rd-lbl">{st.state === "needs_link" ? "Neu verknüpfen" : "Nicht verbunden"}</span>}
         </div>
-        <Field className="mo-search" placeholder="Chat suchen" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => e.key === "Escape" && setQ("")} aria-label="Chat suchen" />
+        <div className="mo-searchw"><Field placeholder="Chat suchen" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => e.key === "Escape" && setQ("")} aria-label="Chat suchen" /></div>
         <div className="mo-scroll">
           {found ? (
             found.length ? found.map(row) : <p className="mo-none">Nichts gefunden.</p>

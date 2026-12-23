@@ -194,7 +194,7 @@ export function MailPage({ focus }: { focus: MailFocus | null }) {
           <FolderMenu folder={folder} onPick={setFolder} />
           {looks.length > 0 && <AreaMenu looks={looks} area={areaF} onPick={setAreaF} />}
         </div>
-        <input ref={search} className="rd-fld mo-search" placeholder={box === "all" ? "In allen Postfächern suchen" : `In ${boxLabel(box)} suchen`} value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => e.key === "Escape" && (setQ(""), e.currentTarget.blur())} aria-label="Mail suchen" />
+        <div className="mo-searchw"><input ref={search} className="rd-fld" placeholder={box === "all" ? "In allen Postfächern suchen" : `In ${boxLabel(box)} suchen`} value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => e.key === "Escape" && (setQ(""), e.currentTarget.blur())} aria-label="Mail suchen" /></div>
         <div className="mo-scroll">
           {failed && !items.length && <p className="mo-err">Mail ist gerade nicht erreichbar.</p>}
           {!failed && loading && !items.length && <p className="mo-none">Lade Mails …</p>}
@@ -212,7 +212,7 @@ export function MailPage({ focus }: { focus: MailFocus | null }) {
                 {box === "all" && shown.length > 1 && <span className="mo-box">{boxLabel(t.box)} · </span>}
                 {!areaF && t.area && looks.some((a) => a.id === t.area) && (
                   <span className="mo-box">
-                    <i className="mo-adot" style={{ background: looks.find((a) => a.id === t.area)!.color }} />
+                    <i className="mo-adot" style={{ background: looks.find((a) => a.id === t.area)!.color }} />{" "}
                     {looks.find((a) => a.id === t.area)!.name} ·{" "}
                   </span>
                 )}
@@ -392,8 +392,10 @@ function MailRead({ t, boxes, looks, inInbox, onArchive, onUnread, onStar, send,
         <LinkButton onClick={() => window.open(`https://mail.google.com/mail/u/${encodeURIComponent(from)}/#all/${t.id}`, "_blank", "noreferrer")}>In Gmail öffnen ↗</LinkButton>
       </header>
       <div className="mo-mailbody">
-        <h2 className="rd-h2 mo-subjh">{t.subject || "(ohne Betreff)"}</h2>
-        <JeffSummary notes={jeff} onAsk={() => askJeff("summary")} />
+        <div className="mo-mhead">
+          <h2 className="rd-h2 mo-subjh">{t.subject || "(ohne Betreff)"}</h2>
+          <JeffSummary notes={jeff} onAsk={() => askJeff("summary")} />
+        </div>
         {msgs === null && <p className="mo-none">Lade Mail …</p>}
         {msgs === "error" && <p className="mo-err">Diese Mail ließ sich nicht laden.</p>}
         {list.map((m, i) => {
@@ -842,13 +844,13 @@ export function Composer(p: {
         </div>
       )}
       {ask && p.onJeff && (
-        <div className="rd-row mo-cask">
+        <div className="mo-caskw"><div className="rd-row mo-cask">
           <Icon name="spark" size={13} />
           <input autoFocus value={hint} onChange={(e) => setHint(e.target.value)} placeholder="Was soll Jeff schreiben? Leer lassen, dann entscheidet er." aria-label="Vorgabe für Jeff" onKeyDown={(e) => (e.key === "Enter" ? (e.preventDefault(), jeffGo()) : e.key === "Escape" && (e.stopPropagation(), setAsk(false)))} />
           <Button size="sm" variant="quiet" disabled={p.drafting} onClick={jeffGo}>
             {p.drafting ? "Schreibt …" : "Los"}
           </Button>
-        </div>
+        </div></div>
       )}
       <div className="rd-row mo-cfoot">
         <Button variant="primary" size="sm" disabled={!ok || size > 20e6} onClick={send} tip="⌘↩">

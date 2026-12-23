@@ -21,7 +21,7 @@ export function WorkCard({ it, s, session, areas, agent, onSession, onAct }: { i
   return (
     <article className={"rd-card rd-wcard" + (need ? " need" : "")} data-card={it.id}>
       <header className="rd-card-h">
-        <IconSwap on={!need} a={<WorkDot color={a?.color} />} b={<Dot kind="b" style={{ margin: "0 var(--s1)" }} />} />
+        <IconSwap on={!need} a={<WorkDot color={a?.color} />} b={<span style={{ padding: "0 var(--s1)" }}><Dot kind="b" /></span>} />
         <span className="rd-tr rd-sp" title={it.title}>
           {it.title}
         </span>

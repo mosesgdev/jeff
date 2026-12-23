@@ -41,9 +41,13 @@
 .rd .mo-count {
   font-size: 12.5px;
 }
-.rd .mo-search {
-  margin: 0 var(--s3) var(--s3);
-  width: auto;
+.rd .mo-searchw {
+  display: flex;
+  padding: 0 var(--s3) var(--s3);
+}
+.rd .mo-searchw > * {
+  flex: 1;
+  min-width: 0;
 }
 .rd .mo-scroll {
   flex: 1;
@@ -76,7 +80,7 @@
 }
 .rd .mo-more {
   align-self: flex-start;
-  margin: var(--s15) var(--s3);
+  padding: var(--s15) var(--s3);
 }
 
 /* a channel, DM or chat row */
@@ -384,9 +388,6 @@
   top: auto;
   bottom: calc(100% + 6px);
 }
-.rd .mo-pop .rd-fld {
-  margin-bottom: var(--s1);
-}
 .rd .mo-pop .rd-mi {
   gap: var(--gap);
 }
@@ -471,10 +472,16 @@
   margin-right: calc(-1 * var(--s3));
   padding-right: var(--s3);
 }
+/* subject and Jeff's summary, then the mails */
+.rd .mo-mhead {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s3);
+  max-width: 760px;
+  padding-bottom: var(--s4);
+}
 .rd .mo-subjh {
   font-size: 22px;
-  margin-bottom: var(--s3);
-  max-width: 760px;
 }
 .rd .mo-mm {
   max-width: 760px;
@@ -553,15 +560,14 @@
 .rd .mo-filt {
   gap: var(--s05);
   --hit-x: -1px;
-  margin: calc(-1 * var(--s1)) var(--s1) var(--s15);
+  margin-top: calc(-1 * var(--s1));
+  padding: 0 var(--s1) var(--s15);
 }
 /* Mail: Jeff's summary above the thread, the Bereich tag, the composer. */
 .rd .mo-jsum {
   display: flex;
   flex-direction: column;
   gap: var(--s15);
-  max-width: 760px;
-  margin: 0 0 var(--s4);
   padding: var(--pad-card-c);
   border-radius: 12px;
   background: var(--sel);
@@ -631,8 +637,16 @@
 .rd .mo-askt:empty {
   display: none;
 }
-.rd .mo-askturn :is(p, ul, ol) {
-  margin: 0 0 var(--s15);
+.rd .mo-askturn {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s15);
+}
+.rd .mo-askturn :is(p, ul, ol) + :is(p, ul, ol) {
+  margin-top: var(--s15);
+}
+.rd .mo-askturn > p {
+  margin-top: 0;
 }
 .rd .mo-askturn :is(ul, ol) {
   padding-left: var(--s4);
@@ -641,14 +655,12 @@
   align-self: flex-end;
   width: fit-content;
   max-width: 85%;
-  margin: 0 0 var(--s15) auto;
   padding: var(--s1) var(--s2);
   border-radius: 10px;
   background: var(--raise);
   overflow-wrap: anywhere;
 }
 .rd .mo-askdraft {
-  margin: 0 0 var(--s15);
   padding: var(--pad-row-y) var(--pad-row-x);
   border-radius: 10px;
   background: var(--raise);
@@ -690,7 +702,6 @@
   width: 7px;
   height: 7px;
   border-radius: 50%;
-  margin-right: var(--s15);
   vertical-align: 1px;
   flex: none;
 }
@@ -883,7 +894,7 @@
 }
 .rd .mo-coffer {
   gap: var(--gap);
-  margin: var(--s2) var(--s3) 0;
+  padding: var(--s2) var(--s3) 0;
   font-size: 12.5px;
   color: var(--ink2);
 }
@@ -917,9 +928,11 @@
 .rd .mo-chk {
   cursor: pointer;
 }
+.rd .mo-caskw {
+  padding: 0 var(--s1) var(--s1);
+}
 .rd .mo-cask {
   gap: var(--gap);
-  margin: 0 var(--s1) var(--s1);
   padding: 0 var(--s1) 0 var(--s2);
   height: 36px;
   border-radius: 12px;
@@ -936,16 +949,13 @@
   outline: none;
 }
 .rd .mo-cfoot {
-  gap: var(--s05);
+  gap: var(--gap-dense);
   padding: var(--s1) var(--s05) 0;
   border-top: 1px solid var(--hair);
 }
 /* the mail composer's icons (attach, Jeff draft, discard) read as controls: --ink2, ≥ 3:1 like every composer */
 .rd .mo-cfoot > .rd-ib {
   color: var(--ink2);
-}
-.rd .mo-cfoot > .rd-btn {
-  margin-right: var(--s15);
 }
 .rd .mo-cfrom {
   font-size: 11.5px;
@@ -975,7 +985,6 @@
   max-width: 100%;
   max-height: 320px;
   border-radius: 10px;
-  margin: var(--s05) 0;
 }
 .rd .mo-wimg.stk {
   max-width: 120px;

@@ -1032,10 +1032,16 @@ body.shell-mac .rd .rd-pane-h label {
 .rd .mo-jsumt ol {
   padding-left: var(--s4);
 }
-.rd .mo-askturn p,
-.rd .mo-askturn ul,
-.rd .mo-askturn ol {
-  margin: 0 0 var(--s15);
+.rd .mo-askturn p + p,
+.rd .mo-askturn p + ul,
+.rd .mo-askturn p + ol,
+.rd .mo-askturn ul + p,
+.rd .mo-askturn ul + ul,
+.rd .mo-askturn ul + ol,
+.rd .mo-askturn ol + p,
+.rd .mo-askturn ol + ul,
+.rd .mo-askturn ol + ol {
+  margin-top: var(--s15);
 }
 .rd .mo-askturn ul,
 .rd .mo-askturn ol {

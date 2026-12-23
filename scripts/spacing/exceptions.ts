@@ -14,4 +14,4 @@ export const CSS_EXCEPTIONS: CssException[] = [
 export const SWIFT_EXCEPTIONS: { where: string; value: number; expr: string }[] = [{ where: "iPhone content edge", value: 20, expr: "T.pad+T.inset" }];
 
 /** Rendered Markdown keeps outer margins on its elements (DESIGN.md "Spacing", point 2); its values follow the scale. */
-export const MARKDOWN = [".rd-jt", ".rd-note-md", ".mo-text"];
+export const MARKDOWN = [".rd-jt", ".rd-note-md", ".mo-text", ".mo-jsumt", ".mo-askturn", ".rd-fmd", ".rd-ed", ".rd-doc-read", ".rd-mt-md"];

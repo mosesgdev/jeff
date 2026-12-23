@@ -88,6 +88,8 @@ const inPop = () => !!(document.activeElement as HTMLElement | null)?.closest?.(
  *  close it: selection changes (his own typing, a session streaming into the message, a composer taking
  *  the focus) neither close nor replace it, so his text is never lost. */
 const holding = () => !!offer && (inPop() || !!draft.trim());
+/** The popover is open (also right after dropping it, before React has taken it away). */
+export const offerOpen = () => !!offer;
 export const useOffer = () =>
   useSyncExternalStore(
     (f) => (osubs.add(f), () => osubs.delete(f)),
