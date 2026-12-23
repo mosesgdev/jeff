@@ -10,7 +10,7 @@
   font-size: var(--t-body);
 }
 .rd .mo-page > .rd-empty {
-  padding: 48px;
+  padding: var(--page-m);
 }
 .rd .mo-quiet p {
   max-width: 360px;
@@ -26,7 +26,7 @@
   flex-direction: column;
   min-height: 0;
   border-right: 1px solid var(--hair);
-  padding: 24px 0 12px;
+  padding: var(--s6) 0 var(--s3);
 }
 .rd .mo-list.wide {
   width: 320px;
@@ -34,49 +34,49 @@
 .rd .mo-lh {
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 0 12px 12px 22px;
+  gap: var(--gap);
+  padding: 0 var(--s3) var(--s3) var(--s6);
   min-height: 30px;
 }
 .rd .mo-count {
   font-size: 12.5px;
 }
 .rd .mo-search {
-  margin: 0 12px 10px;
+  margin: 0 var(--s3) var(--s3);
   width: auto;
 }
 .rd .mo-scroll {
   flex: 1;
   min-height: 0;
   overflow: auto;
-  padding: 0 12px;
+  padding: 0 var(--s3);
   display: flex;
   flex-direction: column;
-  gap: 1px;
+  gap: var(--s05);
 }
 .rd .mo-scroll > * {
   flex: none;
 }
 .rd .mo-sec {
-  padding: 16px 10px 6px;
+  padding: var(--s4) var(--s3) var(--s15);
 }
 .rd .mo-scroll > .mo-sec:first-child {
-  padding-top: 4px;
+  padding-top: var(--s1);
 }
 .rd .mo-none {
-  padding: 10px;
+  padding: var(--pad-row-y) var(--pad-row-x);
   color: var(--ink3);
   font-size: var(--t-meta);
 }
 .rd .mo-err {
-  padding: 10px;
+  padding: var(--pad-row-y) var(--pad-row-x);
   color: var(--red);
   font-size: var(--t-meta);
   line-height: 1.5;
 }
 .rd .mo-more {
   align-self: flex-start;
-  margin: 6px 10px;
+  margin: var(--s15) var(--s3);
 }
 
 /* a channel, DM or chat row */
@@ -98,9 +98,9 @@
   min-width: 0;
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--gap);
   height: 32px;
-  padding: 0 10px;
+  padding: 0 var(--pad-row-x);
   border-radius: var(--r-ctl);
   font-size: 13.5px;
   color: var(--ink2);
@@ -108,8 +108,8 @@
 }
 .rd .mo-ch.tall .mo-chb {
   height: auto;
-  padding: 8px 10px;
-  gap: 10px;
+  padding: var(--pad-row-y) var(--pad-row-x);
+  gap: var(--gap);
 }
 .rd .mo-ch.on .mo-chb {
   color: var(--ink);
@@ -173,8 +173,8 @@
 .rd .mo-ml {
   display: flex;
   flex-direction: column;
-  gap: 2px;
-  padding: 10px 12px;
+  gap: var(--s05);
+  padding: var(--pad-row-y) var(--pad-row-x);
   border-radius: 10px;
   width: 100%;
   text-align: left;
@@ -187,7 +187,7 @@
   background: var(--sel);
 }
 .rd .mo-ml1 {
-  gap: 8px;
+  gap: var(--gap);
 }
 .rd .mo-from {
   font-size: 13px;
@@ -215,19 +215,19 @@
   display: flex;
   flex-direction: column;
   /* the composer ends 12px above the sheet's bottom edge, like every composer (§3) */
-  padding: 24px 40px 12px;
+  padding: var(--s6) var(--page-m) var(--s3);
 }
 .rd .mo-rh {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: var(--gap);
   min-height: 30px;
-  padding-bottom: 16px;
+  padding-bottom: var(--s4);
 }
 .rd .mo-rh.mail {
-  gap: 4px;
+  gap: var(--gap-dense);
   --hit-x: -2px;
-  padding-bottom: 8px;
+  padding-bottom: var(--s2);
   max-width: 760px; /* one column: header, mail and composer share the same edges */
 }
 .rd .mo-meta {
@@ -240,23 +240,23 @@
   display: flex;
   flex-direction: column;
   overflow-x: hidden;
-  padding: 4px 0 16px;
-  margin: 0 -12px;
+  padding: var(--s1) 0 var(--s4);
+  margin: 0 calc(-1 * var(--s3));
 }
 .rd .mo-dayg {
   display: flex;
   flex-direction: column;
 }
 .rd .mo-msgs.wa .mo-dayg {
-  gap: 4px;
+  gap: var(--gap-dense);
 }
 .rd .mo-day {
   position: sticky;
   top: 0;
   z-index: 1;
   align-self: center;
-  margin: 14px 0 8px;
-  padding: 2px 10px;
+  margin: var(--s3) 0 var(--s2);
+  padding: var(--s05) var(--s2);
   border-radius: var(--r-full);
   background: var(--stage);
   box-shadow: var(--ring);
@@ -290,14 +290,14 @@
   max-height: 320px;
   width: auto;
   height: auto;
-  margin: 6px 0;
+  margin: var(--s15) 0;
   object-fit: contain;
 }
 .rd .mo-text .mo-mvid {
   display: block;
   width: min(100%, 480px);
   max-height: 360px;
-  margin: 6px 0;
+  margin: var(--s15) 0;
   border-radius: 10px;
   background: #000;
   box-shadow: 0 0 0 1px var(--imgo);
@@ -305,13 +305,13 @@
 .rd .mo-text .mo-maud {
   display: block;
   width: min(100%, 360px);
-  margin: 6px 0;
+  margin: var(--s15) 0;
 }
 .rd .mo-text a.mo-file {
   width: min(100%, 360px);
-  margin: 6px 0;
-  padding: 9px 12px;
-  gap: 10px;
+  margin: var(--s15) 0;
+  padding: var(--pad-row-y) var(--pad-row-x);
+  gap: var(--gap);
   color: inherit;
   text-decoration: none;
 }
@@ -385,10 +385,10 @@
   bottom: calc(100% + 6px);
 }
 .rd .mo-pop .rd-fld {
-  margin-bottom: 4px;
+  margin-bottom: var(--s1);
 }
 .rd .mo-pop .rd-mi {
-  gap: 8px;
+  gap: var(--gap);
 }
 .rd .mo-pop .rd-mi.on {
   background: var(--hover);
@@ -409,7 +409,7 @@
 
 /* ---------- WhatsApp bubbles ---------- */
 .rd .mo-msgs.wa {
-  gap: 4px;
+  gap: var(--gap-dense);
   margin: 0;
 }
 .rd .mo-wb {
@@ -417,8 +417,8 @@
   max-width: 70%;
   display: flex;
   flex-direction: column;
-  gap: 2px;
-  padding: 7px 12px 6px;
+  gap: var(--s05);
+  padding: var(--s2) var(--s3) var(--s15);
   border-radius: 16px;
   background: var(--soft);
   color: var(--ink);
@@ -452,7 +452,7 @@
 }
 .rd .mo-quote {
   display: block;
-  padding: 4px 8px;
+  padding: var(--s1) var(--s2);
   border-radius: 8px;
   background: var(--hover);
   font-size: 12.5px;
@@ -467,13 +467,13 @@
   flex: 1;
   min-height: 0;
   overflow: auto;
-  padding: 8px 0 40px;
-  margin-right: -12px;
-  padding-right: 12px;
+  padding: var(--s2) 0 var(--page-m);
+  margin-right: calc(-1 * var(--s3));
+  padding-right: var(--s3);
 }
 .rd .mo-subjh {
   font-size: 22px;
-  margin-bottom: 18px;
+  margin-bottom: var(--s3);
   max-width: 760px;
 }
 .rd .mo-mm {
@@ -483,9 +483,9 @@
 .rd .mo-mm.shut {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: var(--gap);
   width: 100%;
-  padding: 10px 0;
+  padding: var(--s3) 0;
   text-align: left;
   font-size: 13px;
 }
@@ -494,12 +494,15 @@
   text-decoration-color: var(--ink4);
 }
 .rd .mo-mm.open {
-  padding: 14px 0 18px;
+  padding: var(--s3) 0 var(--s4);
+  display: flex;
+  flex-direction: column;
+  gap: var(--s3);
 }
 .rd .mo-mmh {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: var(--gap);
   width: 100%;
   text-align: left;
 }
@@ -507,12 +510,12 @@
   font-size: 12px;
 }
 .rd .mo-view {
-  margin: 10px 0 0 38px;
+  padding-left: calc(var(--col-av-l) + var(--gap));
+  align-self: flex-start;
 }
 .rd .mo-mm .mframe {
   display: block;
   width: 100%;
-  margin-top: 12px;
   border: 0;
   border-radius: 8px;
   background: #fff;
@@ -525,22 +528,22 @@
   white-space: pre-wrap;
   line-height: 1.65;
   color: var(--ink2);
-  margin: 14px 0 0 38px;
-  max-width: 640px;
+  max-width: calc(640px + var(--col-av-l) + var(--gap));
   overflow-wrap: anywhere;
+  padding-left: calc(var(--col-av-l) + var(--gap));
 }
 .rd .mo-files {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
-  margin: 14px 0 0 38px;
+  gap: var(--gap-icon);
+  padding-left: calc(var(--col-av-l) + var(--gap));
 }
 .rd .mo-file {
-  gap: 6px;
+  gap: var(--gap-icon);
 }
 .rd .mo-fold {
   display: block;
-  padding: 10px 0;
+  padding: var(--s2) 0;
   border-top: 1px solid var(--hair);
   width: 100%;
   max-width: 760px;
@@ -548,71 +551,73 @@
 }
 
 .rd .mo-filt {
-  gap: 2px;
+  gap: var(--s05);
   --hit-x: -1px;
-  margin: -4px 4px 6px;
+  margin: calc(-1 * var(--s1)) var(--s1) var(--s15);
 }
 /* Mail: Jeff's summary above the thread, the Bereich tag, the composer. */
 .rd .mo-jsum {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s15);
   max-width: 760px;
-  margin: -6px 0 18px;
-  padding: 12px 14px;
+  margin: 0 0 var(--s4);
+  padding: var(--pad-card-c);
   border-radius: 12px;
   background: var(--sel);
   font-size: 13px;
   line-height: 1.55;
 }
 .rd .mo-jsum.empty {
+  align-items: flex-start;
   padding: 0;
   background: none;
-  margin-top: -10px;
 }
 .rd .mo-jsum.empty .rd-link,
 .rd .mo-jsumh .rd-lbl {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--gap-icon);
 }
 .rd .mo-jsumh {
-  gap: 10px;
-  margin-bottom: 6px;
+  gap: var(--gap);
   font-size: 12px;
 }
 .rd .mo-jsum[aria-busy="true"] .mo-jsumt {
   opacity: 0.55;
 }
 .rd .mo-jsumt :is(p, ul, ol) {
-  margin: 0 0 6px;
+  margin: 0 0 var(--s15);
 }
 .rd .mo-jsumt :is(ul, ol) {
-  padding-left: 18px;
+  padding-left: var(--s4);
 }
 /* Buzz: "Jeff fragen", a small conversation docked above the composer of a channel or thread. */
 .rd .mo-ask {
   flex: none;
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: var(--s2);
   max-height: 46%;
-  margin: 0 0 8px;
-  padding: 10px 12px 12px;
+  margin: 0 0 var(--s2);
+  padding: var(--pad-card-c);
   border-radius: 12px;
   background: var(--sel);
   font-size: 13px;
   line-height: 1.55;
 }
 .rd .mo-askh {
-  gap: 10px;
+  gap: var(--gap);
   font-size: 12px;
 }
 .rd .mo-askh .rd-lbl {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--gap-icon);
 }
 .rd .mo-askq {
   margin: 0;
-  padding-left: 10px;
+  padding-left: var(--s2);
   box-shadow: inset 2px 0 0 var(--ink4);
   overflow-wrap: anywhere;
 }
@@ -621,30 +626,30 @@
   overflow-y: auto;
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: var(--gap);
 }
 .rd .mo-askt:empty {
   display: none;
 }
 .rd .mo-askturn :is(p, ul, ol) {
-  margin: 0 0 6px;
+  margin: 0 0 var(--s15);
 }
 .rd .mo-askturn :is(ul, ol) {
-  padding-left: 18px;
+  padding-left: var(--s4);
 }
 .rd .mo-askme {
   align-self: flex-end;
   width: fit-content;
   max-width: 85%;
-  margin: 0 0 6px auto;
-  padding: 4px 10px;
+  margin: 0 0 var(--s15) auto;
+  padding: var(--s1) var(--s2);
   border-radius: 10px;
   background: var(--raise);
   overflow-wrap: anywhere;
 }
 .rd .mo-askdraft {
-  margin: 0 0 6px;
-  padding: 8px 10px;
+  margin: 0 0 var(--s15);
+  padding: var(--pad-row-y) var(--pad-row-x);
   border-radius: 10px;
   background: var(--raise);
   box-shadow: 0 0 0 1px var(--line);
@@ -656,12 +661,12 @@
 .rd .mo-askdraft .rd-link {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--gap-icon);
 }
 .rd .mo-askquick {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: var(--gap-icon);
 }
 .rd .mo-askquick .rd-tag {
   cursor: pointer;
@@ -672,7 +677,7 @@
 }
 .rd .mo-areatag {
   height: 26px;
-  padding: 0 8px;
+  padding: 0 var(--pad-ctl-sm);
   border-radius: var(--r-ctl);
   transition: background-color var(--d1) ease-out;
 }
@@ -685,18 +690,18 @@
   width: 7px;
   height: 7px;
   border-radius: 50%;
-  margin-right: 5px;
+  margin-right: var(--s15);
   vertical-align: 1px;
   flex: none;
 }
 .rd .mo-popnote {
-  padding: 6px 10px 4px;
+  padding: var(--s15) var(--s2) var(--s1);
   font-size: 12px;
 }
 .rd .mo-file a {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--gap-icon);
   color: inherit;
   text-decoration: none;
 }
@@ -705,7 +710,7 @@
   text-underline-offset: 2px;
 }
 .rd .mo-file {
-  padding: 4px 4px 4px 10px;
+  padding: var(--s1) var(--s1) var(--s1) var(--s2);
   border-radius: 999px;
   background: var(--sel);
 }
@@ -722,12 +727,12 @@
   color: var(--ink);
 }
 .rd .mo-mm.open > .mo-mmh {
-  gap: 6px;
+  gap: var(--gap-icon);
 }
 /* The composer: one floating card docked at the bottom of the reading pane, the mail stays readable
    above it (DESIGN.md: floating shell surfaces use --float, the glass rim, blur over a background). */
 .rd .mo-read:has(.mo-dock) .mo-mailbody {
-  padding-bottom: 96px;
+  padding-bottom: calc(var(--h-row) + var(--page-m) + var(--s3));
 }
 .rd .mo-dock {
   position: absolute;
@@ -767,19 +772,19 @@
 .rd .mo-dpill {
   display: flex;
   align-items: center;
-  gap: 2px;
+  gap: var(--s05);
   --hit-x: -1px;
-  padding: 5px;
+  padding: var(--s1);
 }
 .rd .mo-dfake {
   flex: 1;
   min-width: 0;
   display: flex;
   align-items: center;
-  gap: 10px;
-  height: 34px;
-  padding: 0 12px;
-  border-radius: 15px;
+  gap: var(--gap);
+  height: var(--h-bar);
+  padding: 0 var(--s3);
+  border-radius: 16px;
   color: var(--ink3);
   text-align: left;
   transition: background-color var(--d1) ease-out, color var(--d1) ease-out;
@@ -798,7 +803,7 @@
   display: flex;
   flex-direction: column;
   max-height: min(62vh, 620px);
-  padding: 8px 8px 6px;
+  padding: var(--s2);
   animation: mo-rise var(--d2, 0.18s) var(--ease-out, ease-out);
 }
 .rd .mo-dock.new .mo-card {
@@ -812,20 +817,20 @@
   }
 }
 .rd .mo-chead {
-  gap: 6px;
-  padding: 0 0 4px 4px;
+  gap: var(--gap-icon);
+  padding: 0 0 var(--s1) var(--s1);
 }
 .rd .mo-ctitle {
   font-weight: 500;
-  padding: 0 8px;
+  padding: 0 var(--s2);
 }
 .rd .mo-cmodes {
   display: flex;
-  gap: 2px;
+  gap: var(--s05);
 }
 .rd .mo-cmodes button {
   height: 26px;
-  padding: 0 10px;
+  padding: 0 var(--pad-ctl-sm);
   border-radius: 13px;
   font-size: 12.5px;
   color: var(--ink3);
@@ -841,12 +846,12 @@
 .rd .mo-cfields {
   display: flex;
   flex-direction: column;
-  padding: 0 12px;
+  padding: 0 var(--s3);
 }
 .rd .mo-cf {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: var(--gap);
   min-height: 32px;
   border-bottom: 1px solid var(--hair);
   font-size: 13px;
@@ -877,8 +882,8 @@
   color: var(--ink);
 }
 .rd .mo-coffer {
-  gap: 8px;
-  margin: 8px 12px 0;
+  gap: var(--gap);
+  margin: var(--s2) var(--s3) 0;
   font-size: 12.5px;
   color: var(--ink2);
 }
@@ -886,7 +891,7 @@
   flex: 1 1 auto;
   min-height: 120px;
   max-height: 44vh;
-  padding: 12px;
+  padding: var(--s3);
   border: 0;
   background: transparent;
   color: var(--ink);
@@ -906,16 +911,16 @@
 .rd .mo-cfiles {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
-  padding: 0 12px 6px;
+  gap: var(--gap-icon);
+  padding: 0 var(--s3) var(--s15);
 }
 .rd .mo-chk {
   cursor: pointer;
 }
 .rd .mo-cask {
-  gap: 8px;
-  margin: 0 4px 4px;
-  padding: 0 4px 0 10px;
+  gap: var(--gap);
+  margin: 0 var(--s1) var(--s1);
+  padding: 0 var(--s1) 0 var(--s2);
   height: 36px;
   border-radius: 12px;
   background: var(--sel);
@@ -931,8 +936,8 @@
   outline: none;
 }
 .rd .mo-cfoot {
-  gap: 2px;
-  padding: 4px 2px 0;
+  gap: var(--s05);
+  padding: var(--s1) var(--s05) 0;
   border-top: 1px solid var(--hair);
 }
 /* the mail composer's icons (attach, Jeff draft, discard) read as controls: --ink2, ≥ 3:1 like every composer */
@@ -940,12 +945,12 @@
   color: var(--ink2);
 }
 .rd .mo-cfoot > .rd-btn {
-  margin-right: 6px;
+  margin-right: var(--s15);
 }
 .rd .mo-cfrom {
   font-size: 11.5px;
   max-width: 50%;
-  padding: 0 6px;
+  padding: 0 var(--s15);
 }
 
 /* toast inside the reading area */
@@ -970,7 +975,7 @@
   max-width: 100%;
   max-height: 320px;
   border-radius: 10px;
-  margin: 2px 0;
+  margin: var(--s05) 0;
 }
 .rd .mo-wimg.stk {
   max-width: 120px;
@@ -983,7 +988,7 @@
 .rd .mo-wfile {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--gap-icon);
   color: inherit;
   text-decoration: underline;
   text-underline-offset: 2px;

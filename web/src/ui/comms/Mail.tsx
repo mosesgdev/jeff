@@ -189,7 +189,7 @@ export function MailPage({ focus }: { focus: MailFocus | null }) {
           <IconButton icon="compose" label="Neue Mail (C)" onClick={() => setComposing(true)} />
           <IconButton icon="reload" label="Jetzt abrufen" onClick={() => mailSync(box === "all" ? undefined : box).then(setBoxes).catch((e) => setNote(`Abrufen ging nicht: ${e.message ?? e}`)).finally(() => load())} />
         </div>
-        {shown.length > 1 && <Tabs value={box} options={tabs} onChange={setBox} style={{ margin: "0 10px 10px" }} />}
+        {shown.length > 1 && <Tabs value={box} options={tabs} onChange={setBox} style={{ padding: "0 var(--s3) var(--s3)" }} />}
         <div className="rd-row mo-filt">
           <FolderMenu folder={folder} onPick={setFolder} />
           {looks.length > 0 && <AreaMenu looks={looks} area={areaF} onPick={setAreaF} />}
@@ -611,7 +611,7 @@ function MailMsg({ box, m, open, onToggle, onForward }: { box: string; m: MailMe
       <div className="mo-mmh">
         <button type="button" className="mo-mmh rd-sp" onClick={onToggle}>
           <Face name={name} />
-          <span className="rd-col rd-sp" style={{ gap: 1, minWidth: 0 }}>
+          <span className="rd-col rd-sp" style={{ gap: "var(--s05)", minWidth: 0 }}>
             <span>
               <span className="mo-name">{name}</span> {!m.is_me && <span className="rd-i3 mo-addr">{m.from_addr}</span>}
             </span>

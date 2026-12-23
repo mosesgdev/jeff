@@ -420,8 +420,8 @@ body.shell-mac .rd.focus > .tb {
 }
 .rd .rd-ed ul,
 .rd .rd-ed ol {
-  margin: 4px 0 8px;
-  padding-left: 20px;
+  margin: var(--s1) 0 var(--s2);
+  padding-left: var(--s6);
 }
 .rd .rd-pill.inline input,
 .rd .rd-pill.inline textarea {
@@ -1026,20 +1026,20 @@ body.shell-mac .rd .rd-pane-h label {
 .rd .mo-jsumt p,
 .rd .mo-jsumt ul,
 .rd .mo-jsumt ol {
-  margin: 0 0 6px;
+  margin: 0 0 var(--s15);
 }
 .rd .mo-jsumt ul,
 .rd .mo-jsumt ol {
-  padding-left: 18px;
+  padding-left: var(--s4);
 }
 .rd .mo-askturn p,
 .rd .mo-askturn ul,
 .rd .mo-askturn ol {
-  margin: 0 0 6px;
+  margin: 0 0 var(--s15);
 }
 .rd .mo-askturn ul,
 .rd .mo-askturn ol {
-  padding-left: 18px;
+  padding-left: var(--s4);
 }
 .rd:not(.hasbg) .mo-dpill,
 .rd:not(.hasbg) .mo-card {

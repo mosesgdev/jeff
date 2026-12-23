@@ -89,12 +89,12 @@ export function WhatsAppPage({ focus }: { focus: WaFocus | null }) {
       <div key={c.id} className={cx("mo-ch tall", chat?.id === c.id && "on", isOpen(c) && "u")}>
         <button type="button" className="mo-chb" onClick={() => (setSel(c.id), setJump(null), setQ(""))} aria-current={chat?.id === c.id ? "true" : undefined}>
           <Face c={c} size={30} />
-          <span className="rd-col rd-sp" style={{ gap: 1 }}>
-            <span className="rd-row" style={{ gap: 8 }}>
+          <span className="rd-col rd-sp" style={{ gap: "var(--s05)" }}>
+            <span className="rd-row" style={{ gap: "var(--gap)" }}>
               <span className="rd-tr rd-sp mo-name">{c.name}</span>
               <span className="rd-mono rd-i4 mo-t">{c.at ? shortTime(c.at) : ""}</span>
             </span>
-            <span className="rd-row" style={{ gap: 8 }}>
+            <span className="rd-row" style={{ gap: "var(--gap)" }}>
               <span className="rd-tr rd-sp rd-i3 mo-snip">{lastLine(c)}</span>
               {c.unread > 0 ? <span className="mo-n rd-mono">{c.unread}</span> : c.markedUnread ? <span className="mo-udot" aria-label="Als ungelesen markiert" /> : null}
             </span>
