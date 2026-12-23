@@ -4,12 +4,23 @@ import assert from "node:assert/strict";
 import { existsSync, mkdtempSync, readFileSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { test } from "node:test";
+import { mock, test, type TestContext } from "node:test";
 import { Fallback, FALLBACK_MAX_AGE, isRateLimit, MOVED_TEXT, parseReset, PROBE_EVERY, RESUME_TEXT, withFallback, type Failure, type FallbackOptions, type Probe } from "./fallback.ts";
 import type { SessionAdapter, SessionEvent, SessionSummary } from "./types.ts";
 import { claudeSessionOf, parsePs, type ClaudeProc } from "./claudeproc.ts";
 import { createHash } from "node:crypto";
 import { mkdirSync } from "node:fs";
+
+// Reset texts read differently in the evening ("resets 6pm" is then tomorrow): the time zone is fixed for the whole
+// file, and the tests that read such a text also stand at a fixed hour (at1310).
+process.env.TZ = "Europe/Vienna";
+/** This test's clock stands at 21 Dec 2026, 13:10 (timers run as usual). The switch file's mtime follows it. */
+function at1310(t: TestContext, fb: Fallback, flag: string) {
+  mock.timers.enable({ apis: ["Date"], now: new Date(2026, 11, 21, 13, 10) });
+  t.after(() => mock.timers.reset());
+  const on = fb.switchOn.bind(fb);
+  fb.switchOn = (error) => (on(error), utimesSync(flag, Date.now() / 1000, Date.now() / 1000));
+}
 
 const T3_429 = { error: "Claude API rate limit reached. Try again later.", cls: "usage_limit", code: "api_error_429" };
 
@@ -189,9 +200,10 @@ function fakeProcs(start: ClaudeProc[] = []) {
   return { procs: { of: async () => list.map((p) => ({ ...p })), kill: (pid: number) => (killed.push(pid), (list = list.filter((p) => p.pid !== pid))) }, killed, set: (l: ClaudeProc[]) => (list = l) };
 }
 
-test("simulated rate limit: switched to team-make, resumed once, the parent gets the note; a second limit is honest", async () => {
+test("simulated rate limit: switched to team-make, resumed once, the parent gets the note; a second limit is honest", async (t) => {
   const P = fakeProcs([{ pid: 11, account: "team-immo" }]);
-  const { fb, flag, lines } = setup(undefined, { procs: P.procs });
+  const { fb, flag, lines } = setup(undefined, { procs: P.procs, now: () => Date.now() });
+  at1310(t, fb, flag);
   fb.markStarted("th1");
   const rows = [row({ state: "failed", failure: fail() })];
   const { t3, sent, fire } = fakeT3(rows);
@@ -264,9 +276,11 @@ test("resume landed in the old team-immo process: not 'beide am Limit'; that pro
   assert.match((await adapter.list())[0].failure!.error!, /kam nicht an \(Prozess lief noch auf team-immo\)/);
 });
 
-test("no process left to prove it: the team-make probe decides (limit → beide; ok → one more resume)", async () => {
+test("no process left to prove it: the team-make probe decides (limit → beide; ok → one more resume)", async (t) => {
   for (const [probe, both] of [[async () => "You've hit your 5-hour limit · resets 6pm", true], [async () => true, false]] as const) {
-    const { fb } = setup(undefined, { probeMake: probe as Probe });
+    const { fb, flag } = setup(undefined, { probeMake: probe as Probe, now: () => Date.now() });
+    mock.timers.reset();
+    at1310(t, fb, flag);
     fb.markStarted("th1");
     const rows = [row({ state: "failed", failure: fail() })];
     const { t3, sent, fire } = fakeT3(rows);

@@ -1,0 +1,110 @@
+// The session's head in the real layout (navbar, list, session, Nebenbereich) with made-up data (the repo is public)
+// for web/test/kopf.browser.test.ts. What is in the head comes from the URL:
+//   ?color=0 (no Bereich colour, e.g. from the Eingang)  &run=1 (läuft)  &auto=0 (no automatic project)
+//   &title=kurz  &srv=2 &wait=1 (servers and watchers left running)  &dark=1
+//   &v=koordinator | meeting (the other two heads that share the row)
+// "Link im Browser" shows after a click on the answer's link and stays (its 6 s are not counted here).
+import { createRoot } from "react-dom/client";
+import "../../src/elyx/Root.tsx"; // stylesheets, the German clock, a stub gateway
+import fixture from "../../src/elyx/fixture.json";
+import { ThreadSplit } from "../../src/ui/Split.tsx";
+import { TopBar } from "../../src/ui/TopBar.tsx";
+import { SessionView } from "../../src/ui/views/Session.tsx";
+import { MeetingView } from "../../src/ui/views/Meeting.tsx";
+import { CoordinatorView } from "../../src/ui/views/Coordinator.tsx";
+import { Bereich } from "../../src/ui/views/Bereich.tsx";
+import { Tooltips } from "../../src/ui/ui.tsx";
+import { areaLooks } from "../../src/ui/areas.ts";
+import type { JeffConfig } from "../../src/lib/api.ts";
+import type { Session } from "../../src/lib/sessions.ts";
+import type { Project } from "../../src/lib/projects.ts";
+import type { CSSProperties } from "react";
+
+const q = new URLSearchParams(location.search);
+const V = q.get("v") ?? "session";
+const dark = q.get("dark") === "1";
+const NOW = fixture.time;
+const nop = () => {};
+try {
+  localStorage.setItem("jeff.nav", "top");
+} catch {}
+
+const area = { id: "app", label: "Muster App", configLabel: "Muster App", color: "#56677f", logo: null, customLogo: false, buzz: null, repo: "muster-app" };
+const areas = areaLooks({ user: { name: "Alex", buzz: null }, agent: { name: "Jeff", avatar: "/brand/jeff.png" }, areas: [area] } as unknown as JeffConfig);
+const projects = [{ id: "fein", area: "app", name: "Fehler & Feinschliff im ganzen Programm", path: "muster/projekte/app/fein", aliases: [], people: [], updated: NOW, closed: null, goal: null, coordinator: V === "koordinator" }] as unknown as Project[];
+const workers = [
+  ...Array.from({ length: Number(q.get("srv") ?? 0) }, (_, i) => ({ id: `srv${i}`, label: `pnpm dev --port 448${i}`, startedAt: NOW - 600_000, server: true, port: 4480 + i })),
+  ...Array.from({ length: Number(q.get("wait") ?? 0) }, (_, i) => ({ id: `wait${i}`, label: `warte-auf-ende.sh ${i}`, startedAt: NOW - 600_000, wait: true })),
+];
+const ses = (p: Partial<Session>) => ({ harness: "hermes", area: "app", state: "replied", stateAt: NOW - 60_000, activeAt: NOW - 60_000, seenAt: NOW, createdAt: NOW - 3600_000, updatedAt: NOW - 60_000, item: null, buzz: null, ...p }) as Session;
+const S = ses({
+  id: "hermes~kopf",
+  native: "kopf",
+  area: "app",
+  title: q.get("title") === "kurz" ? "Test" : "Fix broken feature im Kopf der Session, der neben dem Browser steht",
+  state: q.get("run") === "1" ? "running" : "replied",
+  ...(q.get("auto") === "0" ? {} : { project: "fein", projectAuto: true }),
+  workers: workers as unknown as Session["workers"],
+});
+const coordSes = ses({ id: "hermes~koord", native: "koord", title: "Koordinator", coordinator: "fein", project: "fein" } as Partial<Session>);
+const sessions = [S, coordSes, ses({ id: "hermes~b", native: "b", title: "Zweite Session" })];
+
+const rpc = (fixture as unknown as { rpc: Record<string, unknown> }).rpc;
+for (const id of ["kopf", "koord"])
+  rpc[`session.resume|${id}`] = { session_id: id, running: id === "kopf" && q.get("run") === "1", messages: [{ role: "user", content: "Sieh dir den Kopf an." }, { role: "assistant", content: "Hier ist die [Vorschau](https://example.com/vorschau). Der Rest der Antwort steht darunter." }] };
+
+const meeting = { id: "m1", title: "Runde über alle offenen Punkte der letzten Wochen", start: new Date(NOW - 86_400_000).toISOString(), end: null, category: "kalender", people: ["Kim"], mine: true, lines: 40, empty: false, series: null, area: "app", project: null, by: null, upcoming: false };
+const g = globalThis as unknown as { fetch: unknown; EventSource: unknown; jeffShell: unknown };
+g.fetch = async (input: unknown) => {
+  const u = new URL(String(input), "http://x");
+  const body: unknown =
+    u.pathname === "/api/projects" ? { projects, vault: "muster", vaultWant: "" }
+    : u.pathname === "/api/sessions" ? { sessions, harnesses: [{ id: "hermes", online: true }] }
+    : u.pathname === "/api/projects/coordinator" ? { session: "hermes~koord", on: true, parallel: 2, running: 0, waiting: [] }
+    : u.pathname.startsWith("/api/meetings/") ? { meeting, transcript: [], summary: null }
+    : undefined;
+  return { ok: body !== undefined, status: body === undefined ? 404 : 200, json: async () => body ?? {}, text: async () => JSON.stringify(body ?? {}) };
+};
+g.EventSource = class {
+  static CLOSED = 2;
+  readyState = 1;
+  onmessage = null;
+  onerror = null;
+  onopen = null;
+  addEventListener() {}
+  close() {}
+};
+// The Mac app's shell, so the Browser section exists; its page stays empty.
+const off = () => () => {};
+const none = async () => {};
+g.jeffShell = { kind: "electron", notify: none, onNotifyOpen: off, setBadge: none, setTheme: none, onKey: off, onOpen: off, browser: { list: async () => ({ active: null, tabs: [] }), open: async () => 1, activate: none, close: none, navigate: none, back: none, forward: none, reload: none, setBounds: none, agent: () => new Promise(() => {}), onState: off, onNotice: off } };
+const later = window.setTimeout.bind(window);
+(window as unknown as { setTimeout: unknown }).setTimeout = (f: () => void, ms?: number, ...a: unknown[]) => (ms === 6000 ? 0 : later(f, ms, ...a));
+
+const a = areas[0];
+const view =
+  V === "koordinator" ? (
+    <CoordinatorView area={a} areas={areas} project={projects[0]} sessions={sessions} agent="Jeff" onBack={nop} onSettings={nop} onDirect={nop} onSession={nop} onOpenSide={nop} />
+  ) : (
+    <ThreadSplit
+      onClose={nop}
+      list={<Bereich area={a} areas={areas} sessions={sessions} agent="Jeff" fromEingang={new Set()} onSession={nop} open={S.id} openMeeting={null} project={null} onProject={nop} onMeeting={nop} onSettings={nop} />}
+      pane={
+        V === "meeting" ? (
+          <MeetingView id="m1" area={a} areas={areas} sessions={sessions} agent="Jeff" onClose={nop} onSession={nop} onMeeting={nop} onProject={nop} />
+        ) : (
+          <SessionView id={S.id} known={S} all={sessions} areas={areas} menuAreas={areas} agent="Jeff" onArea={nop} onOrigin={nop} onClose={nop} backTo={q.get("color") === "0" ? { name: "Eingang" } : a} />
+        )
+      }
+    />
+  );
+document.documentElement.style.background = dark ? "#141414" : "#f3f3f3";
+createRoot(document.getElementById("root")!).render(
+  <div className={"rd rd-root with-tb" + (dark ? " dark" : "")} style={{ "--ground": dark ? a.groundDark : a.ground, height: "100vh", boxSizing: "border-box" } as CSSProperties}>
+    <TopBar view="bereich:app" go={nop} onAsk={nop} areas={areas} curArea="app" sums={{}} need={0} jeffMode="idle" user="Alex" agent="Jeff" side={false} onSide={nop} />
+    <main className="rd-stage">
+      <div className="rd-withside">{view}</div>
+    </main>
+    <Tooltips />
+  </div>,
+);

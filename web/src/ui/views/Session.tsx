@@ -13,7 +13,7 @@ import { endInView, readHold, readStep, type ReadClock } from "../../lib/readSta
 import { forkSlice, sideTitle } from "../../lib/btw.ts";
 import { addQuote, composerOf, quoteImages, type Quote } from "../../lib/quotes.ts";
 import { citeOf, imagesIn, PAGE_BLOCK, splitAttached } from "../../lib/pick.ts";
-import { useContextMenu } from "../ContextMenu.tsx";
+import { useContextMenu, type CtxItem } from "../ContextMenu.tsx";
 import { info } from "../eingang/store.ts";
 import { ChatContent, ChatItem, ChatScroll, type ChatScrollApi } from "./chat/Scroller.tsx";
 import type { AreaLook } from "../areas.ts";
@@ -32,7 +32,8 @@ import { SessionSide, T3Side, teamOf, type SessionFile, type TeamRow } from "./S
 import { SessionPane, termWhere, usePanes } from "./SessionPane.tsx";
 import { UnterSessions, busyOf, kidsOf } from "./Nebenbereich.tsx";
 import { SECTION_KEYS } from "../../lib/paneState.ts";
-import { BackgroundLine, ServerBadge, WaitBadge, busyWorkersOf, serversOf, waitersOf } from "./ServerBadge.tsx";
+import { BackgroundLine, ServerBadge, WaitBadge, busyWorkersOf, serverWhat, serversOf, stopServer, stopWaiter, waitersOf } from "./ServerBadge.tsx";
+import { useHeadFit } from "./headFit.ts";
 import { useSplit } from "../Split.tsx";
 import { useProjects } from "../../lib/projects.ts";
 import { parseReport } from "../../lib/reports.ts";
@@ -335,6 +336,10 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
     return () => ro.disconnect();
   }, [!!btw]);
   const narrow = !!panes.pane.show || headTight;
+  // What still does not fit folds by measuring (headFit.ts); the last step is this one menu for the project, servers,
+  // watchers and the waiting link. "···" stays its own button, locked while the session runs.
+  useHeadFit(headEl, !btw);
+  const more = useContextMenu();
   // The chat stays where it is when the Nebenbereich opens (Alex, 21 Dec: "der Chat springt nicht"): its lane and the
   // composer keep the left edge they have with the area closed and give way on the right (down to 320px), instead of
   // centring again in the narrower column. Measured while closed; beside the open area only clamped to the room.
@@ -576,6 +581,17 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
     [msgs, hermes, t3, title, who, lastJ, peek, mode, id, turnLive, turnStatus, turnSince, lastAsk, pick, btw, running, forkPending, mediaSrc, onSession],
   );
 
+  // The head's project (only while "Automatisch" chose it) and its overflow menu.
+  const autoProject = s?.projectAuto && s.project ? (projects?.projects.find((p) => p.id === s.project)?.name ?? s.project) : null;
+  const projectItems = () => (s ? sessionProjectItems(s, { projects: projects?.projects, canAdd: !!projects?.vault }) : []);
+  const count = (n: number, one: string, many: string) => (n ? [n === 1 ? one : `${n} ${many}`] : []);
+  const moreNames = [...count(linkHint ? 1 : 0, "Link im Browser", ""), ...count(servers.length, "Server läuft", "Server laufen"), ...count(waiters.length, "Wächter wartet", "Wächter warten"), ...(autoProject ? [`Projekt ${autoProject}`] : [])];
+  const moreItems = (): CtxItem[] => [
+    ...(linkHint ? [{ label: "Link im Browser zeigen", icon: "web" as const, kbd: SECTION_KEYS.browser, run: () => panes.open("browser") }] : []),
+    ...(s && servers.length + waiters.length ? [{ heading: "Läuft im Hintergrund" }, ...servers.map((w) => ({ label: `Server ${serverWhat(w)} stoppen`, icon: "stop" as const, run: () => void stopServer(s.id, w) })), ...waiters.map((w) => ({ label: waiters.length > 1 ? `Wächter stoppen · ${w.label}` : "Wächter stoppen", icon: "stop" as const, run: () => void stopWaiter(s.id, w) }))] : []),
+    ...(autoProject ? [{ sep: true as const }, ...projectItems()] : []),
+  ];
+
   // The pane sits beside the whole column (header included), so it reaches the top of the window.
   return (
     <div className="rd-ses-row">
@@ -598,28 +614,39 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
         <span ref={titleEl} className="rd-tr rd-ses-t" data-tip={titleCut ? (s?.title ?? undefined) : undefined}>
           {s?.title ?? "Session"}
         </span>
-        {/* Narrow (a pane beside it): the status is only its mark in a 30px slot, the word in the tooltip. */}
-        {s && <State s={{ ...s, state: phase }} compact={narrow} />}
+        {/* Narrow (a pane beside it): the status is only its mark in a 20px slot, the word in the tooltip. Wide: both
+            forms stand here, the head's "short" step picks one (views.css); so it is with the servers and watchers. */}
+        {s && !narrow && <State s={{ ...s, state: phase }} />}
+        {s && <State s={{ ...s, state: phase }} compact />}
         {/* "Automatisch" chose the project (server/projects/auto.ts): its name, quietly marked, until Alex changes it;
             a click opens the same project choice as the session's menu. */}
-        {s?.projectAuto && s.project && (
-          <button type="button" className="rd-pauto" onClick={(e) => ctx.showAt(e.currentTarget, sessionProjectItems(s, { projects: projects?.projects, canAdd: !!projects?.vault }), true)} aria-label={`Projekt ${projects?.projects.find((p) => p.id === s.project)?.name ?? s.project}, automatisch zugeordnet. Ändern`} data-tip="Automatisch zugeordnet · ändern">
+        {s && autoProject && (
+          <button type="button" className="rd-pauto" onClick={(e) => ctx.showAt(e.currentTarget, projectItems(), true)} aria-label={`Projekt ${autoProject}, automatisch zugeordnet. Ändern`} data-tip={`${autoProject} · automatisch zugeordnet · ändern`}>
             <Icon name="folder" size={12} />
-            <span className="rd-tr">{projects?.projects.find((p) => p.id === s.project)?.name ?? s.project}</span>
-            {!narrow && <span className="rd-pauto-w">automatisch</span>}
+            <span className="rd-tr">{autoProject}</span>
+            <span className="rd-pauto-w">automatisch</span>
           </button>
         )}
         <span className="rd-sp" />
         {/* The tools on the right never shrink nor wrap: servers (narrow: one pill, its stop in a menu), panes, "···".
             The title gives way instead (it keeps ≥12 characters); the status stays with the title, the servers here. */}
         <span className="rd-ses-tools">
-        {s && servers.map((w) => <ServerBadge key={w.id} sid={s.id} w={w} short={narrow} menu={(el, items) => ctx.showAt(el, items, true)} />)}
-        {s && waiters.map((w) => <WaitBadge key={w.id} sid={s.id} w={w} short={narrow} menu={(el, items) => ctx.showAt(el, items, true)} />)}
+        {s && !narrow && servers.map((w) => <ServerBadge key={"w" + w.id} sid={s.id} w={w} />)}
+        {s && servers.map((w) => <ServerBadge key={w.id} sid={s.id} w={w} short menu={(el, items) => ctx.showAt(el, items, true)} />)}
+        {s && !narrow && waiters.map((w) => <WaitBadge key={"w" + w.id} sid={s.id} w={w} />)}
+        {s && waiters.map((w) => <WaitBadge key={w.id} sid={s.id} w={w} short menu={(el, items) => ctx.showAt(el, items, true)} />)}
         {/* A link waits in the Browser section (nothing opened by itself): one click shows it. */}
         {s && linkHint && (
-          <button type="button" className="nb-hint" onClick={() => panes.open("browser")} data-tip={`Browser zeigen · ${SECTION_KEYS.browser}`}>
+          <button type="button" className="nb-hint" onClick={() => panes.open("browser")} aria-label="Link im Browser" data-tip={`Link im Browser zeigen · ${SECTION_KEYS.browser}`}>
             <Icon name="web" size={13} />
             <span>Link im Browser</span>
+          </button>
+        )}
+        {/* The overflow menu: only where the room runs out (the head's "more" step), instead of the four above. */}
+        {s && moreNames.length > 0 && (
+          <button type="button" className="rd-ib rd-more" onClick={(e) => more.showAt(e.currentTarget, moreItems(), true)} aria-label={`Mehr: ${moreNames.join(", ")}`} data-tip={moreNames.join(" · ")} aria-haspopup="menu" aria-expanded={more.isOpen}>
+            <Icon name="down" size={16} />
+            {(servers.length > 0 || waiters.length > 0 || linkHint) && <i className={"rd-srv-dot" + (servers.length ? "" : " wait")} aria-hidden />}
           </button>
         )}
         {/* The Nebenbereich: opens with Unter-Sessions, closes whatever is in front. A dot while one of them runs or waits. */}
@@ -650,6 +677,7 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
         </span>
         </>}
         {ctx.node}
+        {more.node}
       </div>
           </div>}
           <ChatScroll key={id} sid={id} ready={msgs.length > 0 && live !== "loading"} api={scroller} className="rd-scr" onScroll={onScroll}>

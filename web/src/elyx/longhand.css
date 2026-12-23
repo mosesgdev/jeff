@@ -803,9 +803,36 @@ body.shell-mac .rd .rd-pane-h label {
   line-height: inherit;
   font-family: inherit;
 }
-.rd .rd-ses-hi > .rd-btn:not(.rd-back),
-.rd .rd-ses-hi > button:not(.rd-back) {
+.rd .rd-ses-hi > .rd-ib,
+.rd .rd-ses-hi > .rd-btn,
+.rd .rd-ses-hi > .rd-stl {
   flex: none;
+}
+.rd .rd-ses-hi:not(.narrow, [data-fit~="short"]) .rd-stl.c,
+.rd .rd-ses-hi:not(.narrow, [data-fit~="short"]) .rd-srv.short,
+.rd .rd-ses-hi[data-fit~="short"] > .rd-stl:not(.c),
+.rd .rd-ses-hi[data-fit~="short"] > .rd-ses-tools > .rd-srv:not(.short) {
+  display: none;
+}
+.rd .rd-ses-hi.narrow > .rd-pauto > .rd-pauto-w,
+.rd .rd-ses-hi[data-fit~="auto"] > .rd-pauto > .rd-pauto-w {
+  display: none;
+}
+.rd .rd-ses-hi[data-fit~="dot"] > .rd-ses-tools > .rd-srv.short,
+.rd .rd-ses-hi[data-fit~="dot"] > .rd-ses-tools > .nb-hint {
+  width: var(--h-sm);
+  padding: 0;
+  justify-content: center;
+}
+.rd .rd-ses-hi[data-fit~="dot"] > .rd-ses-tools > .rd-srv.short > span,
+.rd .rd-ses-hi[data-fit~="dot"] > .rd-ses-tools > .nb-hint > span {
+  display: none;
+}
+.rd .rd-ses-hi:not([data-fit~="more"]) .rd-more,
+.rd .rd-ses-hi[data-fit~="more"] > .rd-pauto,
+.rd .rd-ses-hi[data-fit~="more"] > .rd-ses-tools > .rd-srv,
+.rd .rd-ses-hi[data-fit~="more"] > .rd-ses-tools > .nb-hint {
+  display: none;
 }
 .rd .plan-hr {
   font-style: inherit;

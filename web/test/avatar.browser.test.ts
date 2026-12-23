@@ -6,6 +6,7 @@ import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
 import { createServer, type ViteDevServer } from "vite";
 import { chromium, type Browser } from "playwright-core";
+import { endBrowser } from "./end.ts";
 
 let vite: ViteDevServer;
 let browser: Browser;
@@ -19,7 +20,7 @@ before(async () => {
   browser = await chromium.launch({ headless: true, ...(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : { channel: "chrome" }) });
 });
 after(async () => {
-  await browser?.close();
+  await endBrowser(browser);
   await vite?.close();
 });
 

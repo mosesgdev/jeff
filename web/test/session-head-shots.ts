@@ -25,7 +25,7 @@ const measure = (page: Page) =>
     const last = btns[btns.length - 1]!.getBoundingClientRect();
     const stl = document.querySelector(".rd-ses-hi .rd-stl");
     const done = [...document.querySelectorAll(".rd-ses-hi button, .rd-menu .rd-mi")].some((b) => /Erledigt|erledigt markieren/.test(b.textContent ?? ""));
-    const dots = document.querySelector<HTMLButtonElement>('.rd-ses-hi .rd-ses-tools > button[aria-haspopup="menu"]');
+    const dots = document.querySelector<HTMLButtonElement>('.rd-ses-hi .rd-ses-tools > .rd-ib[aria-haspopup="menu"]:not(.rd-more)');
     return {
       height: Math.round(h.height),
       left: Math.round(back.left - h.left),
@@ -49,7 +49,7 @@ const measure = (page: Page) =>
           return [k, Math.round(r.top + r.height / 2)];
         }),
       ),
-      menuEdge: (() => { const m = document.querySelector(".rd-menu"); const d = document.querySelector('.rd-ses-hi .rd-ses-tools > button[aria-haspopup="menu"]'); return m && d ? Math.round(d.getBoundingClientRect().right - m.getBoundingClientRect().right) : null; })(),
+      menuEdge: (() => { const m = document.querySelector(".rd-menu"); const d = document.querySelector('.rd-ses-hi .rd-ses-tools > .rd-ib[aria-haspopup="menu"]:not(.rd-more)'); return m && d ? Math.round(d.getBoundingClientRect().right - m.getBoundingClientRect().right) : null; })(),
     };
   });
 
@@ -98,7 +98,7 @@ for (const theme of ["light", "dark"] as const) {
     out[`${theme}-${name}-oben`] = { hairline: await page.evaluate(() => getComputedStyle(document.querySelector(".rd-ses-c > .rd-ses-h")!).boxShadow) };
     await page.screenshot({ path: join(OUT, `${theme}-${name}-0-ungescrollt.png`) });
     if (!m1.dotsDisabled) {
-      await page.click('.rd-ses-hi .rd-ses-tools > button[aria-haspopup="menu"]');
+      await page.click('.rd-ses-hi .rd-ses-tools > .rd-ib[aria-haspopup="menu"]:not(.rd-more)');
       await page.waitForTimeout(300);
       const mm = await measure(page);
       out[`${theme}-${name}-menu`] = mm;
@@ -168,7 +168,7 @@ for (const theme of ["light", "dark"] as const) {
       const hi = document.querySelector(".rd-ses-hi")!;
       const kids = [...hi.children].filter((c) => getComputedStyle(c).display !== "none").map((c) => c.getBoundingClientRect());
       const t = document.querySelector(".rd-ses-t") as HTMLElement;
-      const dots = document.querySelector('.rd-ses-hi .rd-ses-tools > button[aria-haspopup="menu"]')!.getBoundingClientRect();
+      const dots = document.querySelector('.rd-ses-hi .rd-ses-tools > .rd-ib[aria-haspopup="menu"]:not(.rd-more)')!.getBoundingClientRect();
       const st = document.querySelector(".rd-ses-hi .rd-stl")!;
       return {
         column: Math.round(h.width),

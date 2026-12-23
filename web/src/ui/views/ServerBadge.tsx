@@ -27,6 +27,15 @@ export function stopWorker(sid: string, proc: string) {
   return post(`/api/sessions/${encodeURIComponent(sid)}/workers/${encodeURIComponent(proc)}/stop`);
 }
 
+/** Stops a server / a watcher and says so; false when it failed. */
+export const stopServer = (sid: string, w: SessionWorker) => stopSaid(sid, w, `Server ${serverWhat(w)} gestoppt.`);
+export const stopWaiter = (sid: string, w: SessionWorker) => stopSaid(sid, w, "Wächter gestoppt.");
+const stopSaid = (sid: string, w: SessionWorker, done: string) =>
+  stopWorker(sid, w.id).then(
+    () => (info(done), true),
+    (err: Error) => (info(err.message), false),
+  );
+
 /** One running server. Wide: a pill "● Server läuft · 4480" with its stop inside. Short (the narrow head beside a
  *  pane): one pill button "● 4480" (the port drops away first when the head gets tighter), its stop in a menu, so
  *  there are never two tiny targets side by side. */
@@ -35,10 +44,7 @@ export function ServerBadge({ sid, w, short, menu }: { sid: string; w: SessionWo
   const what = serverWhat(w);
   const stop = () => {
     setStopping(true);
-    stopWorker(sid, w.id).then(
-      () => info(`Server ${what} gestoppt.`),
-      (err: Error) => (setStopping(false), info(err.message)),
-    );
+    void stopServer(sid, w).then((ok) => ok || setStopping(false));
   };
   if (short && menu)
     return (
@@ -107,10 +113,7 @@ export function WaitBadge({ sid, w, short, menu }: { sid: string; w: SessionWork
   const stop = () => {
     setAsking(false);
     setStopping(true);
-    stopWorker(sid, w.id).then(
-      () => info("Wächter gestoppt."),
-      (err: Error) => (setStopping(false), info(err.message)),
-    );
+    void stopWaiter(sid, w).then((ok) => ok || setStopping(false));
   };
   if (short && menu)
     return (

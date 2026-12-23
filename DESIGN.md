@@ -372,10 +372,20 @@ dich, red "!" Fehler; the word as label and tooltip), the title (`--ink` 14/500)
 Two groups (Alex, 21 Dec): breadcrumb left (list, way back, "/", title, status; 8px apart) and tools right (servers, panes,
 "···"; 12px apart, `flex: none`, never wrapping); at least 16px between them; every control 28px tall. A running server
 ("Server läuft · 4480" with its 22px stop inside the pill) sits in the tools, never beside the status. Narrow: the server is
-one pill button "● 4480", its stop in its menu; below a 360px head only the dot stays. What gives way, in order: the
-spacer, the server's port, the Bereich's name, the title, which keeps ≥12 characters (104px). The head is narrow beside a pane and
+one pill button "● 4480", its stop in its menu. What gives way and in which order: next paragraph. The head is narrow beside a pane and
 whenever it is under 560px wide by itself (navbar at 1100, a wide side list). iPhone: the same quiet status in the header pill, the ••• sheet
 offers Anhalten (running), Wieder öffnen (closed) or Als erledigt markieren (`SheetAction.lifecycle`).
+**Session-Kopf klappt per Messung ein (Alex, 23 Dec).** Nothing in the head ever runs past the chat column or lies on another
+control, at any width. The head measures itself (`views/headFit.ts`: on width, content and loaded font; no fixed widths) and
+takes these steps in order until it fits: "· automatisch"; the Bereich's name (the swatch stays; without a colour only the
+arrow); the project's name ends in "…"; status and pills in their short form; the project as its folder (name in tooltip and
+label); servers, watchers and "Link im Browser" as their mark; 8px instead of 12px between the tools; the overflow menu; the
+way back as its arrow. The title gives way last: ~20 characters while only words go, ~12 (104px) up to the last step, less only
+when even that does not fit (300px). The **overflow menu** (chevron, "Mehr: …") replaces project, servers, watchers and
+"Link im Browser" together, only when at least two of them are there (one alone is as small as the button); a 6px dot on it says
+that something runs (green) or waits (grey). It works while the session runs; "···" stays locked then. Nebenbereich and "···"
+always show. Every control is `--h-sm` (28px) tall, its hit area goes through `--hit-x`. Never `overflow: hidden` on the
+column: it would only hide the mistake. `web/test/kopf.browser.test.ts` checks all of it before every deploy.
 **Wächter (Alex, 22 Dec).** A watcher a session left waiting (a background worker that only waits for something, rule in
 PRODUCT.md §8) sits beside the servers as the same pill: a ring instead of the green dot, "Wächter läuft im Hintergrund", its
 22px stop inside. The stop asks first: the label turns into "Wächter stoppen?" and the square into a red 22px "Stoppen"

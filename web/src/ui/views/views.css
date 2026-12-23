@@ -3965,6 +3965,7 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
 /* "Liste zeigen" draws its icon 6px inside its 28px box: pull the way back 4px closer, so the step reads like the rest. */
 .rd .rd-ses-hi > .rd-list-btn {
   margin-right: -4px;
+  --hit-x: -4px;
 }
 /* One sidebar button (Alex, 21 Dec): while a rail stands, its own button brings a folded list back (Rail.tsx); the
    head's "Liste zeigen" is only for the navbar on top and Fokusmodus. */
@@ -3989,25 +3990,27 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
 .rd .rd-ses-hi > .rd-stl {
   flex: none;
 }
-/* The title in --ink 14/500; ellipsized only at its end, never below ~12 characters. */
+/* The title in --ink 14/500; ellipsized only at its end. It keeps ~12 characters until every step of the head's fit
+   is taken (headFit.ts). */
 .rd .rd-ses-hi > .rd-ses-t {
   font-size: 14px;
   font-weight: 500;
   color: var(--ink);
-  min-width: 104px;
 }
 .rd .rd-ses-hi > .rd-sp {
   flex: 1 1 0;
   min-width: 0;
 }
-/* Narrow: the status is only its mark (the word in the tooltip), in a 20px slot right after the title. */
-.rd .rd-ses-hi.narrow > .rd-stl.c {
+/* The status as its mark only (the word in the tooltip): a 20px slot right after the title. */
+.rd .rd-ses-hi > .rd-stl.c {
   width: 20px;
   height: var(--h-sm);
   margin: 0;
   justify-content: center;
 }
-.rd .rd-ses-hi > :is(.rd-btn, button):not(.rd-back) {
+/* Fixed places: these never give way (each control's own class says so too). What may shrink is named: the title, and
+   the project's name in its step below. */
+.rd .rd-ses-hi > :is(.rd-ib, .rd-btn, .rd-stl) {
   flex: none;
 }
 .rd .rd-ses-tools {
@@ -4020,55 +4023,83 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
 .rd .rd-ses-c > .rd-ses-h {
   container: seshead / inline-size;
 }
-@container seshead (max-width: 360px) {
-  .rd .rd-srv.short {
-    width: var(--h-sm);
-    padding: 0;
-    justify-content: center;
-  }
-  .rd .rd-srv.short > .rd-srv-t {
-    display: none;
-  }
+/* The head's steps (headFit.ts writes data-fit, measured; Alex's screenshot, 23 Dec). In the session's own head the way
+   back has a fixed size: its name goes as a whole, never as "J…". */
+.rd .rd-ses-hi:has(> .rd-ses-tools) > .rd-back {
+  flex: none;
 }
-/* A server or watcher pill in a narrow head (beside a pane, ≤ 400px): the tools move to 8px apart (as at 300px) so the
-   pill fits next to the title's 12 characters without a sideways scroll (UX-Rundgang, 22 Dec: 377 > 367). */
-@container seshead (max-width: 400px) {
-  .rd .rd-ses-hi.narrow .rd-ses-tools:has(> .rd-srv.short) {
-    gap: 8px;
-    --hit-x: -4px;
-  }
-  .rd .rd-ses-hi.narrow .rd-ses-tools > .rd-srv.short::before {
-    inset: -6px -4px;
-  }
+/* Wide, both forms of status, servers and watchers are there; exactly one shows. */
+.rd .rd-ses-hi:not(.narrow, [data-fit~="short"]) :is(.rd-stl.c, .rd-srv.short),
+.rd .rd-ses-hi[data-fit~="short"] > .rd-stl:not(.c),
+.rd .rd-ses-hi[data-fit~="short"] > .rd-ses-tools > .rd-srv:not(.short) {
+  display: none;
 }
-/* The narrowest column the grip allows (300px): the way back is its arrow only (the Bereich in its tooltip, no "/" after a bare arrow), the tools
-   8px apart (hit areas meet at half the gap), 12px between the groups, the title down to exactly ~12 characters. */
-@container seshead (max-width: 300px) {
-  .rd .rd-ses-hi.narrow > .rd-back {
-    min-width: var(--h-sm);
-    padding: 0 7px;
-  }
-  /* the bare arrow keeps a 40px target (6px each side; nothing clickable beside it here) */
-  .rd .rd-ses-hi.narrow > .rd-back::before {
-    inset: -6px;
-  }
-  .rd .rd-ses-hi.narrow > .rd-back > :not(:first-child),
-  .rd .rd-ses-hi.narrow > .rd-i4 {
-    display: none;
-  }
-  .rd .rd-ses-hi.narrow > .rd-sp {
-    margin-left: -4px;
-  }
-  .rd .rd-ses-hi.narrow .rd-ses-tools {
-    gap: 8px;
-    --hit-x: -4px;
-  }
-  .rd .rd-ses-hi.narrow .rd-srv.short::before {
-    inset: -6px -4px;
-  }
-  .rd .rd-ses-hi.narrow > .rd-ses-t {
-    min-width: 96px;
-  }
+.rd .rd-ses-hi:is(.narrow, [data-fit~="auto"]) > .rd-pauto > .rd-pauto-w {
+  display: none;
+}
+.rd .rd-ses-hi[data-fit~="name"] .rd-back > .rd-tr,
+.rd .rd-ses-hi[data-fit~="name"] > .rd-back:not(:has(> .rd-swq)) + .rd-i4,
+.rd .rd-ses-hi[data-fit~="name"] .rd-coord-open-l {
+  display: none;
+}
+.rd .rd-ses-hi[data-fit~="name"] > .rd-back:not(:has(> .rd-swq)) {
+  min-width: var(--h-sm);
+  padding: 0 7px;
+}
+.rd .rd-ses-hi[data-fit~="proj"] > .rd-pauto {
+  flex: 0 20 auto;
+}
+.rd .rd-ses-hi[data-fit~="icon"] > .rd-pauto {
+  flex: none;
+  width: var(--h-sm);
+  padding: 0;
+  justify-content: center;
+}
+.rd .rd-ses-hi[data-fit~="icon"] > .rd-pauto > .rd-tr {
+  display: none;
+}
+.rd .rd-ses-hi[data-fit~="dot"] > .rd-ses-tools > :is(.rd-srv.short, .nb-hint) {
+  width: var(--h-sm);
+  padding: 0;
+  justify-content: center;
+}
+.rd .rd-ses-hi[data-fit~="dot"] > .rd-ses-tools > :is(.rd-srv.short, .nb-hint) > span {
+  display: none;
+}
+/* 8px between the tools: their hit areas meet at half the gap */
+.rd .rd-ses-hi[data-fit~="tight"] > .rd-ses-tools {
+  gap: 8px;
+  --hit-x: -4px;
+}
+/* The overflow menu's button: only in its step, then instead of the project, servers, watchers and the link. */
+.rd .rd-ses-hi:not([data-fit~="more"]) .rd-more,
+.rd .rd-ses-hi[data-fit~="more"] > .rd-pauto,
+.rd .rd-ses-hi[data-fit~="more"] > .rd-ses-tools > :is(.rd-srv, .nb-hint) {
+  display: none;
+}
+.rd .rd-more > .rd-srv-dot {
+  position: absolute;
+  top: 5px;
+  right: 3px;
+  box-shadow: 0 0 0 2px var(--stage);
+}
+.rd .rd-more > .rd-srv-dot.wait {
+  background: var(--ink3);
+}
+/* The last step: the way back is its arrow with a 40px target; no "/" after a bare arrow. Now the title gives way too. */
+.rd .rd-ses-hi[data-fit~="bare"] > .rd-back {
+  min-width: var(--h-sm);
+  padding: 0 7px;
+}
+.rd .rd-ses-hi[data-fit~="bare"] > .rd-back::before {
+  inset: -6px;
+}
+.rd .rd-ses-hi[data-fit~="bare"] > .rd-list-btn + .rd-back::before {
+  left: 0;
+}
+.rd .rd-ses-hi[data-fit~="bare"] > .rd-back > :not(:first-child),
+.rd .rd-ses-hi[data-fit~="bare"] > .rd-i4 {
+  display: none;
 }
 
 /* Polish (make-interfaces-feel-better, 20 Dec) */
@@ -4337,7 +4368,7 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
 .rd .rd-srv.short::before {
   content: "";
   position: absolute;
-  inset: -6px;
+  inset: -6px var(--hit-x, -6px);
 }
 .rd .rd-srv.short:hover:not(:disabled),
 .rd .rd-srv.short[aria-expanded="true"] {
@@ -4588,9 +4619,9 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
   display: grid;
   place-items: center;
   flex: none;
-  width: 30px;
-  height: 30px;
-  border-radius: 8px;
+  width: var(--h-sm);
+  height: var(--h-sm);
+  border-radius: var(--r-ctl);
   color: var(--ink3);
   transition-property: background-color, color, scale;
   transition-duration: var(--d1);
@@ -4606,7 +4637,7 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
 .rd .nb-toggle::after {
   content: "";
   position: absolute;
-  inset: -5px;
+  inset: -6px var(--hit-x, -6px);
 }
 .rd .nb-dot {
   position: absolute;
@@ -4625,8 +4656,8 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
   align-items: center;
   gap: 5px;
   flex: none;
-  height: 26px;
-  padding: 0 9px;
+  height: var(--h-sm);
+  padding: 0 10px;
   border-radius: var(--r-full);
   font: 500 12px/1 var(--f-ui);
   color: var(--ink2);
@@ -4638,7 +4669,7 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
 .rd .nb-hint::after {
   content: "";
   position: absolute;
-  inset: -7px 0;
+  inset: -6px var(--hit-x, -6px);
 }
 .rd .nb-hint:hover {
   color: var(--ink);
@@ -4942,8 +4973,9 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
 /* "Automatisch" (Alex, 22 Dec): the session head names the project the small model chose, quiet, until Alex changes it;
    a click opens the session's project choice. No colour of its own. */
 .rd .rd-pauto {
-  flex: 0 1 auto;
+  flex: none;
   min-width: 0;
+  position: relative;
   display: inline-flex;
   align-items: center;
   gap: 5px;
@@ -4954,6 +4986,11 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
   color: var(--ink2);
   transition-property: background-color, color;
   transition-duration: var(--d1);
+}
+.rd .rd-pauto::before {
+  content: "";
+  position: absolute;
+  inset: -6px var(--hit-x, -4px);
 }
 .rd .rd-pauto:hover {
   background: var(--hover);

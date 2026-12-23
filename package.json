@@ -16,7 +16,7 @@
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "node --test 'server/**/*.test.ts' 'agent/**/*.test.ts' 'web/src/lib/*.test.ts' 'app/*.test.cjs'",
     "app": "pnpm --dir app start",
-    "test:web": "node --test web/test/*.browser.test.ts",
+    "test:web": "node --test --test-force-exit web/test/*.browser.test.ts",
     "ux-tour": "node web/test/ux-tour/tour.ts",
     "test:app": "app/node_modules/.bin/electron app/test/ghost-pane.test.cjs && app/node_modules/.bin/electron app/test/annotate.e2e.cjs && app/node_modules/.bin/electron app/test/contextmenu.e2e.cjs"
   },

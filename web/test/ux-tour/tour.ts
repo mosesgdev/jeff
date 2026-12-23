@@ -4,6 +4,7 @@
 //   - the side list (the list beside an open session) has the same structure after every switch, also across
 //     Bereiche (DOM snapshot compare; only the highlight and the status marks may change),
 //   - nothing scrolls sideways (scrollWidth <= clientWidth on html, body and the main containers),
+//   - a session's head stays in its column, no two parts on each other (kopf/geometry.ts, as in kopf.browser.test.ts),
 //   - every Unter-Session renders under its parent session (side list, Bereich page, Jeff page),
 //   - the Nebenbereich (SessionPane.tsx, Alex 21 Dec "wie T3"): nothing is open on entering a session (also when an
 //     older stored state says the browser was open), the chat keeps its position with Unter-Sessions and the terminal
@@ -21,6 +22,7 @@
 import { chromium, type Browser, type Page } from "playwright-core";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
+import { headGeometry } from "../kopf/geometry.ts";
 
 type S = { id: string; harness: string; area: string | null; title: string; state: string; parent: string | null; project: string | null; archived?: boolean; side?: boolean; branch?: boolean; activeAt?: number; updatedAt: number; createdAt: number };
 type Area = { id: string; label: string };
@@ -236,6 +238,9 @@ async function run() {
         const checks = async (step: string) => {
           const h = await hscroll(page);
           if (h.length) fails.push({ combo, step, check: "seitliches Scrollen", detail: h.join("; ") });
+          // the session's head: nothing past the chat column, nothing on each other (the deploy's gate checks the same)
+          const g = await page.evaluate(headGeometry);
+          if (g?.bad.length) fails.push({ combo, step, check: "Session-Kopf", detail: `${g.width}px: ${g.bad.join("; ")}` });
           const k = await kidCheck(page, parentsMap);
           if (k.length) fails.push({ combo, step, check: "Unter-Session unter Eltern", detail: k.slice(0, 6).join("; ") + (k.length > 6 ? ` (+${k.length - 6})` : "") });
           // One status word for finished (Alex, 19 Dec): "Fertig"; "Erledigt" only names the action.

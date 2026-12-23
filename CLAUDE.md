@@ -27,7 +27,10 @@ right away, so the change shows in the MacBook app. After committing to `main`:
 git push origin main && scripts/deploy-mini1.sh
 ```
 
-This pushes to mini1, builds and restarts the server. Open Jeff windows reload by themselves when the
+This first checks exactly the commit on `main` (`scripts/check.ts`: typecheck, build, unit tests, the stable browser
+tests); when a check is red the deploy stops before the push and nothing goes live: fix the cause, never work around it.
+The only other way is back to a state that was already live (`scripts/deploy-mini1.sh --rollback <commit>`, logged on mini1).
+Then it pushes to mini1, builds and restarts the server. Open Jeff windows reload by themselves when the
 build changes. A change to the Electron shell (`app/`) needs `scripts/make-app.sh` and an app restart.
 
 A change to the iPhone app (`ios/`): bump `CURRENT_PROJECT_VERSION` in `ios/project.yml`, merge to `main`, push,

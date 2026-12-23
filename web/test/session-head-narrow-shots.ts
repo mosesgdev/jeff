@@ -108,7 +108,7 @@ for (const theme of themes) {
     );
     await page.goto(BASE + `#session:${encodeURIComponent(s.id)}`);
     await page.reload();
-    await page.waitForSelector(".rd-ses-hi .rd-srv", { timeout: 15000 }).catch(() => fails.push(`${theme}-${c.name}: no server badge`));
+    await page.waitForSelector(".rd-ses-hi .rd-srv", { state: "attached", timeout: 15000 }).catch(() => fails.push(`${theme}-${c.name}: no server badge`));
     await page.waitForTimeout(1800);
     if (c.unfold) {
       await page.locator('.rd-rail .rd-rtg button[aria-label="Liste zeigen"]').click().catch(() => fails.push(`${theme}-${c.name}: no "Liste zeigen" in the rail`));
@@ -169,7 +169,8 @@ for (const theme of themes) {
     await page.screenshot({ path: join(OUT, `${theme}-${c.name}.png`) });
     await page.screenshot({ path: join(OUT, `${theme}-${c.name}-kopf.png`), clip: { x: 0, y: 0, width: c.w, height: 60 } });
     // narrow: the server pill is one button; its menu holds the stop
-    const pill = page.locator(".rd-ses-hi .rd-srv.short");
+    // (or the overflow menu holds it, when the head had no room for the pill)
+    const pill = page.locator(":is(.rd-ses-hi .rd-srv.short, .rd-ses-hi .rd-more):visible").first();
     if (m && "hidden" in m) {
       /* the session gave way to the pane */
     } else if (c.pane && (await pill.count())) {

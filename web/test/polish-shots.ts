@@ -196,7 +196,7 @@ for (const theme of THEMES) {
     });
     await tryStep("menu", async () => {
       await go(`session:${t3.id}`, 2500);
-      await page.locator('.rd-ses-hi .rd-ses-tools > button[aria-haspopup="menu"]').click({ timeout: 5000 });
+      await page.locator('.rd-ses-hi .rd-ses-tools > .rd-ib[aria-haspopup="menu"]:not(.rd-more)').click({ timeout: 5000 });
       await shot("13-session-menue");
       await page.keyboard.press("Escape");
     });

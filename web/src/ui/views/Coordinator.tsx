@@ -33,9 +33,9 @@ export function ProjectHead({ area, project, sub, menu, onBack, onOpenSide }: { 
       <IconButton icon="dots" size={14} label={`Mehr zu ${project.name}`} aria-haspopup="menu" aria-expanded={ctx.isOpen} onClick={(e) => ctx.showAt(e.currentTarget, menu)} />
       <span className="rd-phead-sub rd-tr">{sub}</span>
       {onOpenSide && (
-        <Button size="sm" className="rd-coord-open" onClick={onOpenSide}>
+        <Button size="sm" className="rd-coord-open" onClick={onOpenSide} aria-label="Sessions und Kontext" data-tip="Sessions und Kontext">
           <Icon name="side" size={14} />
-          Sessions und Kontext
+          <span className="rd-coord-open-l">Sessions und Kontext</span>
         </Button>
       )}
       {ctx.node}

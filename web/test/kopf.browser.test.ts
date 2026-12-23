@@ -1,0 +1,174 @@
+// The session's head never runs over (Alex's screenshot, 23 Dec: beside the browser the project pill reached over the
+// divider and the Nebenbereich button lay on the tab "Unter-Sessions"). Headless Chrome, made-up data
+// (web/test/kopf/main.tsx), the navbar on top. Measured, not looked at (web/test/kopf/geometry.ts): every part ends
+// inside the chat column, no two lie on each other, every button is hit in its middle, no two hit areas overlap, and
+// every action is there, on its own or in the overflow menu. Part of the deploy's gate (scripts/check.ts).
+// Run: node --test web/test/kopf.browser.test.ts (needs Google Chrome; set CHROME_PATH otherwise).
+import { after, before, describe, test } from "node:test";
+import assert from "node:assert/strict";
+import { createServer, type ViteDevServer } from "vite";
+import react from "@vitejs/plugin-react";
+import { chromium, type Browser, type Page } from "playwright-core";
+import { endBrowser } from "./end.ts";
+import { headGeometry, type HeadGeometry } from "./kopf/geometry.ts";
+
+let vite: ViteDevServer;
+let browser: Browser;
+let url = "";
+before(async () => {
+  vite = await createServer({ configFile: false, root: import.meta.dirname + "/kopf", cacheDir: import.meta.dirname + "/../../node_modules/.vite-kopf-test", plugins: [react()], logLevel: "error", server: { host: "127.0.0.1", port: 0 }, optimizeDeps: { include: ["react", "react-dom/client", "react/jsx-dev-runtime"] } });
+  await vite.listen();
+  url = `http://127.0.0.1:${(vite.httpServer!.address() as { port: number }).port}/`;
+  browser = await chromium.launch({ headless: true, ...(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : { channel: "chrome" }) });
+});
+after(async () => {
+  await endBrowser(browser);
+  await vite?.close();
+});
+
+type Pane = "unter" | "browser" | "terminal";
+async function open(width: number, q: string, pane?: Pane, link = false): Promise<Page> {
+  const page = await browser.newPage({ viewport: { width, height: 800 } });
+  page.setDefaultTimeout(10_000);
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  await page.goto(url + "?" + q);
+  await page.waitForSelector(".rd-ses-hi");
+  await page.evaluate(() => document.fonts.ready);
+  if (link) {
+    await page.locator('.rd-chat a[href^="https://example.com"]').click();
+    await page.waitForSelector(".nb-hint", { state: "attached" });
+  }
+  if (pane) {
+    await page.keyboard.press(`Meta+Alt+Key${{ unter: "U", browser: "B", terminal: "T" }[pane]}`);
+    await page.waitForSelector(".rd-ses-row > .rd-pane:not([hidden])");
+  }
+  await page.waitForTimeout(400); // the area's width glides (220ms)
+  assert.deepEqual(errors, []);
+  assert.deepEqual(await page.evaluate(() => [!!document.querySelector("header.tb"), !!document.querySelector(".rd-rail")]), [true, false], "navbar on top, no rail");
+  return page;
+}
+const look = (page: Page) => page.evaluate(headGeometry) as Promise<HeadGeometry>;
+const more = (page: Page) => page.locator(".rd-more:visible");
+/** The session column at exactly this width, whatever stands beside it. */
+const freeWidth = (page: Page) => page.addStyleTag({ content: ".rd .rd-ses-row > .rd-ses-col{flex:0 0 var(--tw)!important;min-width:0!important;max-width:none!important}" });
+const at = async (page: Page, w: number) => {
+  await page.evaluate((w) => (document.documentElement.style.setProperty("--tw", `${w}px`), new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))), w);
+  return look(page);
+};
+const clean = (g: HeadGeometry, what: string) => assert.deepEqual(g.bad, [], `${what} (${g.width}px, Stufe „${g.fit}“): ${g.items.join(" | ")}`);
+
+test("Alex's screenshot: läuft, automatic project, browser beside it, list folded, 360px of chat", async () => {
+  const page = await open(1100, "run=1", "browser");
+  const g = await look(page);
+  assert.ok(g.width <= 372, `the chat keeps its 360px beside the browser, is ${g.width}`);
+  assert.ok(await page.getByRole("button", { name: "Liste zeigen" }).isVisible(), "the list is folded away");
+  clean(g, "Screenshot");
+  await page.close();
+});
+
+const CASES: { name: string; q: string; pane?: Pane; link?: boolean; must: RegExp[] }[] = [
+  { name: "läuft, mit Bereichsfarbe, Browser", q: "run=1", pane: "browser", must: [/Projekt/] },
+  { name: "fertig, ohne Bereichsfarbe, Browser", q: "color=0", pane: "browser", must: [/Projekt/] },
+  { name: "läuft, 2 Server, Wächter, Browser", q: "run=1&srv=2&wait=1", pane: "browser", must: [/Projekt/, /4480/, /4481/, /Wächter/] },
+  { name: "fertig, 2 Server, Wächter, Link, Unter-Sessions", q: "srv=2&wait=1", pane: "unter", link: true, must: [/Projekt/, /4480/, /4481/, /Wächter/, /Link im Browser/] },
+  { name: "läuft, ohne Farbe, 2 Server, 2 Wächter, Link, allein", q: "run=1&color=0&srv=2&wait=2", link: true, must: [/Projekt/, /4480/, /4481/, /Wächter/, /Link im Browser/] },
+  { name: "fertig, kurzer Titel, ein Server, Terminal", q: "title=kurz&srv=1", pane: "terminal", must: [/Projekt/, /4480/] },
+  { name: "läuft, allein", q: "run=1", must: [/Projekt/] },
+  { name: "fertig, ohne Projekt, allein", q: "auto=0&srv=1", must: [/4480/] },
+];
+const FIXED = [300, 360, 420, 560, 1000];
+
+/** Every action is a visible part of the head, or an entry of the overflow menu. */
+async function reachable(page: Page, must: RegExp[], what: string) {
+  const names = await page.$$eval(".rd-ses-hi button, .rd-ses-hi .rd-srv", (es) => es.filter((e) => e.getClientRects().length).map((e) => `${e.getAttribute("aria-label") ?? ""} ${e.textContent}`));
+  assert.ok(names.some((n) => /Nebenbereich/.test(n)) && names.some((n) => /Aktionen/.test(n)), `${what}: Nebenbereich und ··· fehlen: ${names}`);
+  if (await more(page).count()) {
+    await more(page).click();
+    await page.waitForSelector(".rd-ctxm:not(.out)");
+    names.push(...(await page.$$eval(".rd-ctxm:not(.out) .rd-lbl, .rd-ctxm:not(.out) .rd-mi", (es) => es.map((e) => e.textContent ?? ""))));
+    await page.keyboard.press("Escape");
+    await page.waitForSelector(".rd-ctxm", { state: "detached" });
+  }
+  for (const m of must) assert.ok(names.some((n) => m.test(n)), `${what}: ${m} nicht erreichbar in ${names.join(" | ")}`);
+}
+
+describe("nothing runs over at any width", { concurrency: 4 }, () => {
+  for (const c of CASES)
+    test(`every width, ${c.name}`, async () => {
+      const page = await open(1900, c.q, c.pane, c.link);
+      await freeWidth(page);
+      // Coarse from 300 to 1000px, then to the pixel around every change of what is shown.
+      const seen: { w: number; g: HeadGeometry }[] = [];
+      const see = async (w: number) => {
+        const g = await at(page, w);
+        clean(g, `${c.name} bei ${w}px`);
+        seen.push({ w, g });
+        return g;
+      };
+      for (let w = 300; w <= 1000; w += 20) await see(w);
+      const shape = (g: HeadGeometry) => `${g.fit}|${g.items.length}`;
+      const turns: number[] = [];
+      for (const [i, s] of seen.slice(0, -1).entries()) {
+        let lo = s.w;
+        let hi = seen[i + 1].w;
+        if (shape(s.g) === shape(seen[i + 1].g)) continue;
+        const a = shape(s.g);
+        while (hi - lo > 1) {
+          const mid = (lo + hi) >> 1;
+          if (shape(await at(page, mid)) === a) lo = mid;
+          else hi = mid;
+        }
+        turns.push(hi);
+      }
+      for (const t of turns) for (const w of [t - 1, t, t + 1]) await see(w);
+      for (const w of FIXED) {
+        await see(w);
+        await reachable(page, c.must, `${c.name} bei ${w}px`);
+      }
+      await page.close();
+    });
+});
+
+test("the overflow menu while it runs: keyboard, Esc gives the focus back, ··· stays locked; it says that something runs", async () => {
+  const page = await open(1440, "run=1&srv=2&wait=1", "browser");
+  assert.ok(await page.locator(".rd-ses-tools > .rd-ib[aria-haspopup=menu]:disabled").isVisible(), "··· is locked while it runs");
+  assert.equal(await page.locator(".rd-ses-hi .rd-pauto:visible, .rd-ses-hi .rd-srv:visible").count(), 0, "its entries have no button of their own");
+  assert.match((await more(page).getAttribute("aria-label"))!, /2 Server/);
+  assert.ok(await more(page).locator("i").isVisible(), "the mark that something runs");
+  await more(page).focus();
+  await page.keyboard.press("Enter");
+  await page.waitForSelector(".rd-ctxm:not(.out)");
+  await page.keyboard.press("ArrowDown");
+  assert.equal(await page.evaluate(() => !!document.activeElement?.closest(".rd-ctxm")), true, "the arrows move in the menu");
+  assert.equal(await more(page).getAttribute("aria-expanded"), "true");
+  await page.keyboard.press("Escape");
+  await page.waitForSelector(".rd-ctxm", { state: "detached" });
+  assert.equal(await page.evaluate(() => document.activeElement?.classList.contains("rd-more")), true, "focus back on the button");
+  assert.ok(await page.locator(".rd-ses-row > .rd-pane:not([hidden])").isVisible(), "Esc closed the menu only");
+  await page.close();
+});
+
+test("with room there is no overflow menu; the status word and the full names are back", async () => {
+  const page = await open(1900, "run=1");
+  await freeWidth(page);
+  const g = await at(page, 1200);
+  assert.equal(g.fit, "");
+  assert.equal(await more(page).count(), 0);
+  assert.match((await page.locator(".rd-pauto").textContent())!, /automatisch/);
+  await at(page, 320);
+  assert.equal((await at(page, 1200)).fit, "", "nothing stays folded");
+  await page.close();
+});
+
+for (const [v, sel] of [["meeting", ".rd-ses-hi .rd-back"], ["koordinator", ".rd-coord-h"]] as const)
+  test(`the ${v} head shares the row and stays inside too`, async () => {
+    const page = await open(1440, `v=${v}`);
+    await page.waitForSelector(sel);
+    await freeWidth(page);
+    for (const w of [360, 420, 560, 900]) {
+      const g = await at(page, w);
+      assert.deepEqual(g.bad.filter((b) => /ragt|liegt auf/.test(b)), [], `${v} bei ${w}px: ${g.items.join(" | ")}`);
+    }
+    await page.close();
+  });
