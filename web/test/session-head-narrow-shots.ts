@@ -148,6 +148,8 @@ for (const theme of themes) {
       const ph = document.querySelector<HTMLElement>(".tb-ph");
       return {
         row: Math.round(document.querySelector(".rd-ses-row")?.getBoundingClientRect().width ?? 0),
+        // laid over the chat: the rest of the session dimmed (scrim) and out of reach (inert)
+        cover: split?.classList.contains("peek") ? { scrim: !!document.querySelector(".rd-split-scrim")?.getClientRects().length, inert: !!document.querySelector<HTMLElement>(".rd-split-r")?.inert } : null,
         sheet: (() => { const p = document.querySelector<HTMLElement>(".rd-ses-row > .rd-pane:not([hidden])"); return !!p && getComputedStyle(p).position === "absolute"; })(),
         chat: col && col.getClientRects().length && getComputedStyle(col).display !== "none" ? Math.round(col.getBoundingClientRect().width) : 0,
         list: !list || !list.getClientRects().length ? "zu" : split?.classList.contains("peek") ? `über dem Chat ${Math.round(list.getBoundingClientRect().width)}` : `offen ${Math.round(list.getBoundingClientRect().width)}`,
@@ -160,7 +162,8 @@ for (const theme of themes) {
       await page.screenshot({ path: join(OUT, `${theme}-${c.name}-liste.png`) });
       await page.keyboard.press("Escape");
       await page.waitForTimeout(400);
-      if (await page.locator(".rd-split.peek").count()) fails.push(`${theme}-${c.name}: Esc did not lay the list back`);
+      if (!lay.cover?.scrim || !lay.cover.inert) fails.push(`${theme}-${c.name}: list over the chat without scrim/inert`);
+      if (await page.locator(".rd-split.peek, .rd-split-scrim").count()) fails.push(`${theme}-${c.name}: Esc did not lay the list back`);
       if (!(await page.locator(".rd-ses-col").count())) fails.push(`${theme}-${c.name}: Esc closed the session`);
     }
     if (c.matrix && (!lay.chat || lay.sheet)) fails.push(`${theme}-${c.name}: chat hidden or under a sheet`);

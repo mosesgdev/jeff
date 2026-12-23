@@ -14,6 +14,8 @@ const LIST_MIN = 280;
 const ROW_WANT = 560 + 12 + 640;
 /** The list overlay's way out (shell.css rd-peek-out). */
 const PEEK_OUT = 200;
+/** Narrower than this, the chat's strip beside the overlay is covered too. */
+const PEEK_STRIP = 200;
 /** The list's divider. */
 const GRIP = 12;
 
@@ -115,7 +117,19 @@ export function ThreadSplit({ list, pane, onClose, className, listWidth }: { lis
     };
   }, [peek, layBack]);
   // With room, the list glides back in (views.css: flex-basis 220ms, its rows keep their width meanwhile).
-  const showList = useCallback(() => (tight ? setPeek("in") : setKeep(true)), [tight]);
+  const showList = useCallback(() => {
+    if (!tight) return setKeep(true);
+    // a strip of chat under 200px beside the overlay would read as a cut-off second column: then the overlay reaches
+    // to the chat's right edge (the pane's divider); wider, the list keeps its width and the dimmed chat shows behind it
+    const el = row.current;
+    const col = el?.querySelector<HTMLElement>(":scope > .rd-split-r .rd-ses-col");
+    if (el && col) {
+      const right = col.getBoundingClientRect().right - el.getBoundingClientRect().left;
+      if (right - listW < PEEK_STRIP) el.style.setProperty("--peek-w", `${Math.round(right)}px`);
+      else el.style.removeProperty("--peek-w");
+    }
+    setPeek("in");
+  }, [tight, listW]);
   // folded, the rail's sidebar button brings the list back (sideButton.ts)
   useEffect(() => (folded && !peek ? claimSide({ label: "Liste zeigen", rank: 1, run: showList }) : undefined), [folded, peek, showList]);
   const down = (e: React.PointerEvent) => {

@@ -914,8 +914,9 @@ body.shell-mac .rd .rd-rail .rd-rpill::after {
   top: 0;
   bottom: 0;
   left: 0;
-  /* the list's own width (its rows keep it, views.css), never more than the chat leaves */
-  width: min(max(var(--list-min), var(--split-list, 340px)), 100% - 48px);
+  /* the list's own width (its rows keep it, views.css), never more than the chat leaves; or the whole chat column, when
+     only a strip of it would show (Split.tsx --peek-w) */
+  width: var(--peek-w, min(max(var(--list-min), var(--split-list, 340px)), 100% - 48px));
   z-index: 3;
   padding-top: var(--s2);
   background: var(--raise);
