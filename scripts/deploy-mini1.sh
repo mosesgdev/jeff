@@ -35,12 +35,12 @@ ME="$(hostname -s)-$$"
 WT=""
 clean_up() {
   [[ -n "$WT" ]] && { git -C "$REPO" worktree remove --force "$WT/jeff" 2>/dev/null; rm -rf "$WT"; }
-  on_host "case \"\$(readlink $LOCK)\" in $ME:*) rm -f $LOCK;; esac" || true
+  on_host "case \"\$(readlink $LOCK)\" in ${ME}:*) rm -f $LOCK;; esac" || true
   WT=""
 }
 on_host "now=\$(date +%s); held=\$(readlink $LOCK || true); since=\${held##*:}
   if [ -n \"\$held\" ] && [ \$((now - since)) -gt $LOCK_MAX ]; then mv $LOCK $LOCK.old.$ME 2>/dev/null && rm -f $LOCK.old.$ME; fi
-  ln -s $ME:\$now $LOCK 2>/dev/null || { echo \"ABBRUCH: Es läuft schon ein Deploy (\$(readlink $LOCK)). Später noch einmal.\" >&2; exit 1; }"
+  ln -s ${ME}:\$now $LOCK 2>/dev/null || { echo \"ABBRUCH: Es läuft schon ein Deploy (\$(readlink $LOCK)). Später noch einmal.\" >&2; exit 1; }"
 trap clean_up EXIT
 trap 'exit 130' INT TERM
 
@@ -59,9 +59,9 @@ fi
 on_host "[ -s $LOG ] || echo \"\$(date '+%Y-%m-%d %H:%M:%S') live \$(git -C $DIR rev-parse HEAD) (Beginn)\" >> $LOG"
 if [[ -n "$ROLLBACK" ]]; then
   on_host "echo \"\$(date '+%Y-%m-%d %H:%M:%S') rollback auf $SHA von \$(git -C $DIR rev-parse HEAD), $ME\" >> $LOG"
-  git push -q --force "$HOST" "$SHA:refs/heads/main"
+  git push -q --force "$HOST" "${SHA}:refs/heads/main"
 else
-  git push -q "$HOST" "$SHA:refs/heads/main"
+  git push -q "$HOST" "${SHA}:refs/heads/main"
 fi
 on_host "cd $DIR && pnpm install --frozen-lockfile --silent && pnpm --dir services/whatsapp install --frozen-lockfile --silent && pnpm -s build >/dev/null && $LINKS && launchctl kickstart -k gui/\$(id -u)/dev.mosesgdev.jeff.server && echo \"\$(date '+%Y-%m-%d %H:%M:%S') live $SHA $ME\" >> $LOG && git log --oneline -1"
 clean_up
