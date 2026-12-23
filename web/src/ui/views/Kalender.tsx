@@ -186,9 +186,13 @@ function CalendarView({ onPlan, onSession }: { onPlan: (v: PlanView) => void; on
           </button>
         </div>
       </div>
-      {s.googleError && <div className="cal-note red">{t("googleDown", { error: s.googleError })}</div>}
-      {s.calendarErrors.length > 0 && <div className="cal-note">{t("calendarsFailed", { list: s.calendarErrors.map((f) => `${calOf(s, f.calendarId)?.name ?? f.calendarId}: ${f.error}`).join(" · ") })}</div>}
-      {s.routinesError && s.showRoutines && <div className="cal-note">{t("routinesDown", { error: s.routinesError })}</div>}
+      {(s.googleError || s.calendarErrors.length > 0 || (s.routinesError && s.showRoutines)) && (
+        <div className="cal-notes">
+          {s.googleError && <div className="cal-note red">{t("googleDown", { error: s.googleError })}</div>}
+          {s.calendarErrors.length > 0 && <div className="cal-note">{t("calendarsFailed", { list: s.calendarErrors.map((f) => `${calOf(s, f.calendarId)?.name ?? f.calendarId}: ${f.error}`).join(" · ") })}</div>}
+          {s.routinesError && s.showRoutines && <div className="cal-note">{t("routinesDown", { error: s.routinesError })}</div>}
+        </div>
+      )}
       <div className="cal-main">
         <div className={cx("cal-center", s.loading && !s.loaded && "loading")}>
           {(s.view === "month" || s.layout === "list") && s.proposals.length > 0 && <Proposals color={color} />}

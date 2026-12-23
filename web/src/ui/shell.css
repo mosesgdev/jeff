@@ -1071,7 +1071,7 @@ body.shell-mac .rd .rd-rail .rd-rpill::after {
    (the home page included) as one full-height sheet. The Eingang and the Kalender have none: their cards are the
    floating surfaces and their headings sit on the ground beside them, so no card ever sits in a sheet. */
 .rd :is(.mo-page, .rd-split.open:not(.with-tree), .rd-withside > .rd-split:not(.open)),
-.rd .rd-stage > :first-child:not(.rd-split.open, .mo-page, .rd-empty, .rd-withside, .rd-inb, .kal) {
+.rd .rd-stage > :first-child:not(.rd-split.open, .mo-page, .rd-empty, .rd-withside, .rd-inb) {
   background: var(--sheet);
   box-shadow: var(--float-shadow);
   border-radius: 20px;
@@ -1079,7 +1079,7 @@ body.shell-mac .rd .rd-rail .rd-rpill::after {
   text-shadow: none;
 }
 .rd.hasbg :is(.mo-page, .rd-split.open:not(.with-tree), .rd-withside > .rd-split:not(.open)),
-.rd.hasbg .rd-stage > :first-child:not(.rd-split.open, .mo-page, .rd-empty, .rd-withside, .rd-inb, .kal) {
+.rd.hasbg .rd-stage > :first-child:not(.rd-split.open, .mo-page, .rd-empty, .rd-withside, .rd-inb) {
   -webkit-backdrop-filter: blur(var(--fblur)) saturate(1.5);
   backdrop-filter: blur(var(--fblur)) saturate(1.5);
 }
@@ -1088,7 +1088,7 @@ body.shell-mac .rd .rd-rail .rd-rpill::after {
    The same picture: the veil colour over the blurred, saturated background. The rail's pills sit on the ground
    too and take the same copy; bars with content scrolling under them (composer, Mail's dock) keep the live blur. */
 :root[data-bgb] .rd.hasbg :is(.mo-page, .rd-split.open:not(.with-tree), .rd-withside > .rd-split:not(.open)),
-:root[data-bgb] .rd.hasbg .rd-stage > :first-child:not(.rd-split.open, .mo-page, .rd-empty, .rd-withside, .rd-inb, .kal) {
+:root[data-bgb] .rd.hasbg .rd-stage > :first-child:not(.rd-split.open, .mo-page, .rd-empty, .rd-withside, .rd-inb) {
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
   background: linear-gradient(var(--sheet), var(--sheet)), var(--bgb-sheet) 0 0 / 100% 100% fixed;
@@ -1519,12 +1519,12 @@ body.rd-dragging .rd .rd-split.with-tree > .rd-split-grip::after {
   overflow-clip-margin: 0;
 }
 .rd.focus :is(.mo-page, .rd-split.open:not(.with-tree), .rd-withside > .rd-split:not(.open)),
-.rd.focus .rd-stage > :first-child:not(.rd-split.open, .mo-page, .rd-empty, .rd-withside, .rd-inb, .kal) {
+.rd.focus .rd-stage > :first-child:not(.rd-split.open, .mo-page, .rd-empty, .rd-withside, .rd-inb) {
   border-radius: 0;
   box-shadow: none;
 }
-/* pages without a sheet (Eingang, Kalender) keep the window's inset, so their cards do not touch the edges */
-.rd.focus .rd-stage:has(> :is(.rd-inb, .kal, .rd-empty)) {
+/* pages without a sheet (Eingang) keep the window's inset, so their cards do not touch the edges */
+.rd.focus .rd-stage:has(> :is(.rd-inb, .rd-empty)) {
   padding: var(--inset-win);
 }
 /* side columns and, with a session open, the session tree beside it */

@@ -497,7 +497,7 @@ function BlockInspector({ b, look, onClose, onOpen, onRemind, onDelete }: { b: P
   return (
     <section className="rd-sc kal-i">
       <div className="kal-i-h">
-        <i className="kal-dot" style={{ background: look?.color ?? "var(--ink3)", marginTop: 7 }} />
+        <i className="kal-dot" style={{ background: look?.color ?? "var(--ink3)" }} />
         <h2 className="rd-h2 rd-sp">{b.title}</h2>
         <IconButton icon="x" label="Schließen (Esc)" onClick={onClose} />
       </div>

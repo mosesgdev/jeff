@@ -17,7 +17,6 @@
   min-height: 0;
   display: flex;
   flex-direction: column;
-  margin: var(--inset-win) var(--inset-win) var(--inset-win) 0;
   border-radius: var(--r-stage);
   background: var(--float);
   box-shadow: var(--float-shadow);
@@ -29,23 +28,21 @@
 .rd .cal-h {
   display: flex;
   align-items: center;
-  gap: 10px;
-  min-height: 52px;
-  padding: 8px 14px 8px 18px;
+  gap: var(--gap-bar);
+  min-height: var(--h-head);
+  padding: 0 var(--pad-head);
   flex: none;
 }
 .rd .cal-h .rd-h1 {
   font-size: var(--t-title);
-  margin-right: 6px;
 }
 .rd .cal-nav {
   display: flex;
   align-items: center;
-  gap: 2px;
+  gap: var(--gap-dense);
   min-width: 0;
 }
 .rd .cal-range {
-  margin-left: 8px;
   font-size: var(--t-body);
   font-weight: 500;
   color: var(--ink);
@@ -53,26 +50,27 @@
   overflow: hidden;
   text-overflow: ellipsis;
   font-variant-numeric: tabular-nums;
+  padding-left: var(--gap-dense);
 }
 .rd .cal-hr {
   margin-left: auto;
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--gap);
   flex: none;
 }
 .rd .cal-seg {
   display: inline-flex;
-  gap: 2px;
-  padding: 2px;
+  gap: var(--s05);
+  padding: var(--s05);
   border-radius: var(--r-ctl);
   background: var(--inset);
   box-shadow: inset 0 0 0 1px var(--cal-line);
 }
 .rd .cal-seg button {
-  height: 24px;
-  padding: 0 11px;
-  border-radius: 6px;
+  height: var(--h-chip);
+  padding: 0 var(--pad-ctl);
+  border-radius: var(--r-tile);
   font-size: var(--t-meta);
   color: var(--ink2);
   display: inline-flex;
@@ -80,7 +78,7 @@
   transition: background-color var(--d1), color var(--d1);
 }
 .rd .cal-seg.icon button {
-  padding: 0 6px;
+  padding: 0 var(--s15);
 }
 .rd .cal-seg button:hover {
   color: var(--ink);
@@ -96,9 +94,9 @@
 .rd .cal-chips {
   display: flex;
   align-items: center;
-  gap: 10px;
-  min-height: 44px;
-  padding: 6px 14px 6px 18px;
+  gap: var(--gap-bar);
+  min-height: var(--h-row);
+  padding: 0 var(--pad-head);
   border-top: 1px solid var(--cal-line);
   border-bottom: 1px solid var(--cal-line);
   flex: none;
@@ -106,7 +104,7 @@
 .rd .cal-chipset {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--gap-dense);
   flex: 1;
   min-width: 0;
   overflow-x: auto;
@@ -116,9 +114,9 @@
   flex: none;
   display: inline-flex;
   align-items: center;
-  gap: 7px;
-  height: 26px;
-  padding: 0 9px;
+  gap: var(--gap-icon);
+  height: var(--h-sm);
+  padding: 0 var(--pad-ctl-sm);
   border-radius: var(--r-ctl);
   font-size: var(--t-meta);
   color: var(--ink2);
@@ -158,9 +156,9 @@
 }
 .rd .cal-pf,
 .rd .cal-pick {
-  height: 26px;
+  height: var(--h-sm);
   max-width: 190px;
-  padding: 0 6px;
+  padding: 0 var(--pad-ctl-sm);
   border-radius: var(--r-ctl);
   background: transparent;
   color: var(--ink2);
@@ -174,7 +172,7 @@
   flex: 1;
   color: var(--ink);
   border-color: transparent;
-  margin: -4px 0 -4px -6px;
+  margin: calc(-1 * var(--s1)) 0 calc(-1 * var(--s1)) calc(-1 * var(--pad-ctl-sm));
 }
 .rd .cal-pick:hover {
   background: var(--hover);
@@ -182,7 +180,7 @@
 .rd .cal-sync {
   display: inline-flex;
   align-items: center;
-  gap: 7px;
+  gap: var(--gap-icon);
   font-size: var(--t-meta);
   color: var(--ink3);
   white-space: nowrap;
@@ -201,9 +199,15 @@
 .rd .cal-sync i.bad {
   background: var(--red);
 }
+.rd .cal-notes {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap);
+  padding: var(--s3) var(--pad-head) 0;
+}
 .rd .cal-note {
-  margin: 10px 18px 0;
-  padding: 8px 12px;
+  padding: var(--pad-row-y) var(--pad-row-x);
   border-radius: var(--r-ctl);
   font-size: var(--t-meta);
   background: var(--inset);
@@ -238,12 +242,12 @@
 }
 .rd .cal-empty {
   margin: auto;
-  padding: 40px 24px;
+  padding: var(--s8) var(--s6);
   color: var(--ink2);
   font-size: var(--t-body);
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: var(--gap-dense);
   text-align: center;
   max-width: 360px;
 }
@@ -288,11 +292,11 @@
   border-bottom: 1px solid var(--cal-line);
 }
 .rd .cal-dh {
-  height: 46px;
+  height: var(--h-row);
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 0 12px;
+  gap: var(--gap);
+  padding: 0 var(--pad-ctl);
   border-left: 1px solid var(--cal-line);
   font-size: var(--t-body);
   color: var(--ink2);
@@ -315,9 +319,9 @@
 .rd .cal-dn.today {
   background: var(--prim);
   color: var(--primi);
-  min-width: 26px;
-  height: 26px;
-  padding: 0 5px;
+  min-width: var(--h-chip);
+  height: var(--h-chip);
+  padding: 0 var(--s1);
   border-radius: var(--r-ctl);
   display: grid;
   place-items: center;
@@ -328,7 +332,8 @@
   overflow-y: auto;
 }
 .rd .cal-adl {
-  padding: 7px 8px;
+  padding: var(--s2) var(--s1);
+  white-space: nowrap;
   text-align: right;
   font-size: var(--t-micro);
   color: var(--ink3);
@@ -336,17 +341,17 @@
 .rd .cal-adc {
   display: flex;
   flex-direction: column;
-  gap: 3px;
-  padding: 4px;
+  gap: var(--gap-dense);
+  padding: var(--s1);
   border-left: 1px solid var(--cal-line);
   min-width: 0;
 }
 .rd .cal-chip {
   display: flex;
   align-items: center;
-  gap: 7px;
-  height: 24px;
-  padding: 0 8px;
+  gap: var(--gap-icon);
+  height: var(--h-chip);
+  padding: 0 var(--pad-ctl-sm);
   border-radius: var(--r-ctl);
   text-align: left;
   font-size: var(--t-meta);
@@ -404,7 +409,7 @@
   color: var(--red);
   font-weight: 600;
   background: var(--stage);
-  padding: 1px 0 1px 3px;
+  padding: 0 0 0 var(--s1);
 }
 .rd .cal-cols {
   position: relative;
@@ -439,7 +444,7 @@
 .rd .cal-draft {
   background: var(--tint);
   box-shadow: inset 0 0 0 1px var(--tint-line), var(--cal-ring);
-  padding: 6px 10px;
+  padding: var(--s1) var(--pad-ctl-sm);
   font-size: var(--t-meta);
   color: var(--ink2);
   font-variant-numeric: tabular-nums;
@@ -483,8 +488,8 @@
   height: 100%;
   display: flex;
   align-items: center;
-  gap: 7px;
-  padding: 0 9px 0 10px;
+  gap: var(--gap-icon);
+  padding: 0 var(--pad-ctl-sm);
   min-width: 0;
 }
 .rd .cal-evs span {
@@ -510,19 +515,19 @@
   height: 100%;
   display: flex;
   flex-direction: column;
-  gap: 3px;
-  padding: 7px 9px 7px 10px;
+  gap: var(--gap-dense);
+  padding: var(--pad-ctl-sm);
   min-width: 0;
 }
 .rd .cal-evt {
   display: flex;
   align-items: flex-start;
-  gap: 7px;
+  gap: var(--gap-icon);
   font-weight: 500;
   min-width: 0;
 }
 .rd .cal-evt > i {
-  margin-top: 5px;
+  translate: 0 calc((1lh - 100%) / 2);
 }
 .rd .cal-evt span {
   display: -webkit-box;
@@ -554,15 +559,26 @@
   z-index: 1;
   display: flex;
   align-items: center;
-  gap: 7px;
-  padding: 0 9px;
+  gap: var(--gap-icon);
+  padding: 0 var(--pad-ctl-sm);
   border-radius: 10px;
-  border: 1px dashed var(--cal-line-strong);
   font-size: var(--t-meta);
   color: var(--ink2);
   text-align: left;
   min-width: 0;
   overflow: hidden;
+}
+/* the dashed line lies on the card, so its square and text stand where an event's do */
+.rd :is(.cal-rt, .cal-prop)::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border: 1px dashed var(--cal-line-strong);
+  border-radius: inherit;
+  pointer-events: none;
+}
+.rd .cal-prop::before {
+  border-color: var(--tint-line);
 }
 .rd .cal-rt:hover {
   background: var(--hover);
@@ -601,11 +617,10 @@
   z-index: 3;
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  padding: 8px 10px;
+  gap: var(--s05);
+  padding: var(--pad-ctl-sm);
   overflow: hidden;
   border-radius: 10px;
-  border: 1px dashed var(--tint-line);
   background: var(--tint);
   font-size: 12.5px;
   cursor: default;
@@ -619,8 +634,17 @@
 }
 .rd .cal-propact {
   display: flex;
-  gap: 4px;
+  gap: var(--gap-dense);
   margin-top: auto;
+}
+/* a narrow column: both answers stay whole */
+.rd .cal-prop {
+  container-type: inline-size;
+}
+@container (max-width: 170px) {
+  .rd .cal-propact .rd-btn {
+    padding-inline: var(--s1);
+  }
 }
 .rd .cal-nowline {
   position: absolute;
@@ -655,7 +679,7 @@
   flex: none;
 }
 .rd .cal-mgh div {
-  padding: 8px 10px;
+  padding: var(--s2);
   font-size: var(--t-meta);
   color: var(--ink2);
 }
@@ -675,8 +699,8 @@
   position: relative;
   display: flex;
   flex-direction: column;
-  gap: 2px;
-  padding: 4px;
+  gap: var(--s05);
+  padding: var(--s1);
   min-width: 0;
   min-height: 0;
   overflow: hidden;
@@ -695,9 +719,9 @@
   justify-content: space-between;
 }
 .rd .cal-md {
-  height: 24px;
-  min-width: 24px;
-  padding: 0 5px;
+  height: var(--h-chip);
+  min-width: var(--h-chip);
+  padding: 0 var(--s1);
   border-radius: var(--r-ctl);
   font-size: var(--t-meta);
   color: var(--ink);
@@ -716,8 +740,8 @@
 }
 .rd .cal-mnew {
   display: none;
-  width: 24px;
-  height: 24px;
+  width: var(--h-chip);
+  height: var(--h-chip);
   border-radius: var(--r-ctl);
   place-items: center;
   color: var(--ink3);
@@ -733,9 +757,9 @@
 .rd .cal-mev {
   display: flex;
   align-items: center;
-  gap: 5px;
+  gap: var(--gap-icon);
   height: 20px;
-  padding: 0 5px;
+  padding: 0 var(--s1);
   border-radius: 5px;
   font-size: var(--t-micro);
   text-align: left;
@@ -764,13 +788,13 @@
 }
 .rd .cal-more,
 .rd .cal-mrt {
-  padding: 0 5px;
+  padding: 0 var(--s1);
   text-align: left;
   font-size: var(--t-micro);
   color: var(--ink2);
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: var(--gap-dense);
 }
 .rd .cal-mrt {
   margin-top: auto;
@@ -785,14 +809,14 @@
   flex: 1;
   min-height: 0;
   overflow-y: auto;
-  padding: 0 12px 24px;
+  padding: 0 var(--pad-col-c) var(--s6);
 }
 .rd .cal-list section {
-  padding-top: 16px;
+  padding-top: var(--s4);
 }
 .rd .cal-list h3 {
   display: flex;
-  padding: 0 12px 6px;
+  padding: 0 var(--pad-row-x) var(--s1);
   font-size: var(--t-meta);
   font-weight: 500;
   color: var(--ink3);
@@ -800,17 +824,17 @@
 .rd .cal-list h3.today span {
   background: var(--prim);
   color: var(--primi);
-  border-radius: 6px;
-  padding: 1px 6px;
+  border-radius: var(--r-tile);
+  padding: 0 var(--s15);
 }
 .rd .cal-lr {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: var(--gap-bar);
   width: 100%;
   min-width: 0;
-  height: 36px;
-  padding: 0 12px;
+  height: var(--h-bar);
+  padding: 0 var(--pad-row-x);
   border-radius: 10px;
   text-align: left;
   font-size: var(--t-body);
@@ -854,16 +878,16 @@
 /* ---------- mini month ---------- */
 .rd .cal-mini {
   flex: none;
-  padding: 12px 14px 12px 16px;
+  padding: var(--s3) var(--pad-col);
   border-bottom: 1px solid var(--cal-line);
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: var(--gap);
 }
 .rd .cal-minih {
   display: flex;
   align-items: center;
-  gap: 2px;
+  gap: var(--gap-dense);
 }
 .rd .cal-minih b {
   flex: 1;
@@ -873,7 +897,7 @@
 .rd .cal-minig {
   display: grid;
   grid-template-columns: repeat(7, 1fr);
-  gap: 1px 0;
+  gap: var(--s05) 0;
   text-align: center;
   font-size: var(--t-micro);
   font-variant-numeric: tabular-nums;
@@ -886,7 +910,7 @@
   color: var(--ink3);
 }
 .rd .cal-minig button {
-  height: 24px;
+  height: var(--h-chip);
   display: grid;
   place-items: center;
   border-radius: 7px;
@@ -929,11 +953,11 @@
 }
 .rd .cal-ph {
   flex: none;
-  height: 46px;
+  height: var(--h-row);
   display: flex;
   align-items: center;
-  gap: 6px;
-  padding: 0 10px 0 16px;
+  gap: var(--gap);
+  padding: 0 var(--s2) 0 var(--pad-col);
   font-size: var(--t-body);
   font-weight: 600;
   white-space: nowrap;
@@ -948,7 +972,7 @@
   font-style: normal;
   font-size: var(--t-micro);
   font-weight: 500;
-  padding: 2px 8px;
+  padding: var(--s05) var(--s2);
   border-radius: var(--r-full);
   background: var(--inset);
   color: var(--ink2);
@@ -964,8 +988,8 @@
   flex: none;
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
-  padding: 12px 14px;
+  gap: var(--gap);
+  padding: var(--s3) var(--pad-col);
   border-top: 1px solid var(--cal-line);
 }
 .rd .cal-dfoot .rd-btn {
@@ -975,17 +999,17 @@
 .rd .cal-info {
   display: flex;
   flex-direction: column;
-  gap: 16px;
-  padding: 6px 16px 16px;
+  gap: var(--s4);
+  padding: var(--s1) var(--pad-col) var(--pad-col);
 }
 .rd .cal-ihead {
   display: flex;
-  gap: 12px;
+  gap: var(--gap-bar);
   align-items: flex-start;
 }
 .rd .cal-iico {
-  width: 38px;
-  height: 38px;
+  width: var(--h-bar);
+  height: var(--h-bar);
   border-radius: 10px;
   background: var(--inset);
   display: grid;
@@ -1009,19 +1033,26 @@
 .rd .cal-irows {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: var(--gap);
   font-size: var(--t-body);
 }
 .rd .cal-irows > div {
   display: flex;
-  gap: 10px;
+  gap: var(--gap);
   align-items: flex-start;
   min-width: 0;
 }
 .rd .cal-irows > div > .rd-ico {
-  margin-top: 2px;
   color: var(--ink3);
   flex: none;
+  translate: 0 calc((1lh - 100%) / 2);
+}
+/* the project's select is taller than a line: its icon sits in the middle of it */
+.rd .cal-irows > div:has(> .cal-pick) {
+  align-items: center;
+}
+.rd .cal-irows > div:has(> .cal-pick) > .rd-ico {
+  translate: none;
 }
 .rd .cal-irows a {
   color: var(--blue);
@@ -1042,7 +1073,7 @@
 .rd .cal-calname {
   display: flex;
   align-items: center;
-  gap: 7px;
+  gap: var(--gap-icon);
 }
 .rd .cal-desc {
   white-space: pre-wrap;
@@ -1054,7 +1085,7 @@
 .rd .cal-att {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: var(--gap);
   font-size: var(--t-body);
 }
 .rd .cal-att > b,
@@ -1066,12 +1097,12 @@
 .rd .cal-att > div {
   display: flex;
   align-items: center;
-  gap: 9px;
+  gap: var(--gap);
   min-width: 0;
 }
 .rd .cal-att i {
-  width: 24px;
-  height: 24px;
+  width: var(--h-chip);
+  height: var(--h-chip);
   border-radius: 50%;
   background: var(--inset);
   display: grid;
@@ -1098,24 +1129,27 @@
 }
 
 /* form */
+.rd .cal-form,
 .rd .cal-form form {
   display: flex;
   flex-direction: column;
-  gap: 12px;
-  padding: 4px 16px 24px;
+  gap: var(--s3);
+}
+.rd .cal-form {
+  padding: var(--s1) var(--pad-col) var(--s6);
 }
 .rd .cal-f {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: var(--gap-dense);
   font-size: var(--t-meta);
   color: var(--ink2);
   min-width: 0;
 }
 .rd .cal-in {
-  height: 32px;
+  height: var(--h);
   width: 100%;
-  padding: 0 10px;
+  padding: 0 var(--pad-ctl);
   border-radius: var(--r-ctl);
   background: var(--field);
   border: 0;
@@ -1132,9 +1166,9 @@
 .rd .cal-in:focus-visible {
   box-shadow: inset 0 0 0 1.5px var(--ink);
 }
-textarea.cal-in {
+.rd textarea.cal-in {
   height: auto;
-  padding: 8px 10px;
+  padding: var(--s15) var(--pad-ctl);
   line-height: 1.45;
   resize: vertical;
 }
@@ -1144,7 +1178,7 @@ textarea.cal-in {
 .rd .cal-check {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--gap);
   font-size: var(--t-body);
   color: var(--ink2);
 }
@@ -1154,18 +1188,18 @@ textarea.cal-in {
 .rd .cal-dt {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 6.2rem;
-  gap: 8px;
+  gap: var(--gap);
 }
 .rd .cal-meet {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
+  gap: var(--gap-bar);
 }
 .rd .cal-lnk {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: var(--gap-icon);
   font-size: var(--t-meta);
   color: var(--blue);
 }
@@ -1176,35 +1210,30 @@ textarea.cal-in {
 .rd .cal-row {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: var(--gap);
   align-items: center;
 }
 .rd .cal-row.end {
-  padding-top: 4px;
+  padding-top: var(--s1);
 }
 .rd .cal-del {
   margin-left: auto;
   color: var(--red);
 }
 .rd .cal-conflict {
-  margin: 4px 0 8px;
-  padding: 10px 12px;
+  padding: var(--pad-row-y) var(--pad-row-x);
   border-radius: 10px;
   font-size: var(--t-body);
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: var(--gap-dense);
   background: var(--tint);
   box-shadow: inset 0 0 0 1px var(--tint-line);
-}
-.rd .cal-form > .cal-conflict {
-  margin: 4px 16px 8px;
 }
 .rd .cal-conflict.neutral {
   background: var(--inset);
   box-shadow: none;
   color: var(--ink2);
-  margin: 0;
 }
 .rd .cal-conflict.bad {
   background: var(--inset);
@@ -1215,17 +1244,17 @@ textarea.cal-in {
 
 /* routine */
 .rd .cal-ro {
-  padding: 4px 16px 20px;
+  padding: var(--s1) var(--pad-col) var(--pad-col);
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: var(--gap);
   font-size: var(--t-body);
 }
 .rd .cal-ro dl {
   margin: 0;
   display: grid;
   grid-template-columns: auto 1fr;
-  gap: 6px 14px;
+  gap: var(--s1) var(--s3);
 }
 .rd .cal-ro dl > div {
   display: contents;
@@ -1241,12 +1270,12 @@ textarea.cal-in {
   font-variant-numeric: tabular-nums;
 }
 .rd .cal-ro p {
-  margin: 6px 0 0;
+  margin: 0;
 }
 .rd .cal-rhead {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: var(--gap-dense);
 }
 .rd .cal-rhead h2 {
   font-family: var(--f-head);
@@ -1257,7 +1286,7 @@ textarea.cal-in {
 }
 .rd .cal-rhead span {
   display: flex;
-  gap: 10px;
+  gap: var(--gap);
   flex-wrap: wrap;
 }
 .rd .cal-state {
@@ -1266,7 +1295,7 @@ textarea.cal-in {
   color: var(--ink2);
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--gap-icon);
 }
 .rd .cal-state::before {
   content: "";
@@ -1284,8 +1313,8 @@ textarea.cal-in {
 .rd .cal-switch {
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 8px 0 4px;
+  gap: var(--gap);
+  padding: var(--s1) 0;
   font-size: var(--t-body);
   color: var(--ink);
   text-align: left;
@@ -1299,7 +1328,7 @@ textarea.cal-in {
   padding: 0;
   display: flex;
   flex-direction: column;
-  gap: 5px;
+  gap: var(--gap-dense);
   font-size: var(--t-meta);
   color: var(--ink2);
   font-variant-numeric: tabular-nums;
@@ -1307,22 +1336,22 @@ textarea.cal-in {
 .rd .cal-next li {
   display: flex;
   align-items: center;
-  gap: 7px;
+  gap: var(--gap-icon);
 }
 
 /* suggestions in the month and the list */
 .rd .cal-props {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
-  padding: 12px 16px 4px;
+  gap: var(--gap);
+  padding: var(--s3) var(--pad-col) 0;
   flex: none;
 }
 .rd .cal-pcard {
   display: flex;
   flex-direction: column;
-  gap: 3px;
-  padding: 10px 12px;
+  gap: var(--gap-dense);
+  padding: var(--pad-card-c);
   border-radius: 10px;
   background: var(--tint);
   box-shadow: inset 0 0 0 1px var(--tint-line);
@@ -1333,7 +1362,7 @@ textarea.cal-in {
   font-weight: 500;
 }
 .rd .cal-pcard .cal-row {
-  margin-top: 6px;
+  padding-top: var(--s1);
 }
 
 /* the guest confirmation: a bar over the panel's foot */
@@ -1345,10 +1374,10 @@ textarea.cal-in {
   z-index: 40;
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: var(--gap-bar);
   max-width: min(640px, calc(100% - 32px));
-  padding: 10px 10px 10px 16px;
-  border-radius: var(--r-card);
+  padding: var(--s2) var(--s2) var(--s2) var(--s4);
+  border-radius: var(--r-stage);
   background: var(--stage);
   box-shadow: var(--pshadow);
   font-size: var(--t-body);
@@ -1362,9 +1391,9 @@ textarea.cal-in {
 .rd .kal-h {
   display: flex;
   align-items: center;
-  gap: 10px;
-  min-height: 52px;
-  padding: 8px 14px 8px 18px;
+  gap: var(--gap-bar);
+  min-height: var(--h-head);
+  padding: 0 var(--pad-head);
   border-bottom: 1px solid var(--cal-line);
   flex: none;
 }
@@ -1381,13 +1410,13 @@ textarea.cal-in {
   flex: none;
   display: flex;
   align-items: center;
-  gap: 2px;
+  gap: var(--gap-dense);
 }
 .rd .kal-err {
   flex: none;
   font-size: var(--t-meta);
   color: var(--red);
-  padding: 4px 8px;
+  padding: var(--s1) var(--pad-ctl-sm);
   border-radius: var(--r-ctl);
 }
 .rd .kal-b {
@@ -1429,6 +1458,47 @@ textarea.cal-in {
   border-radius: 2px;
   flex: none;
 }
+/* the chosen block (Planen.tsx BlockInspector): title and close on one line, then what it is, then its settings */
+.rd .rd-sc.kal-i {
+  gap: var(--gap);
+}
+.rd .kal-i-h {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--gap);
+  padding-left: var(--pad-ctl-sm);
+}
+.rd .kal-i-h > .kal-dot {
+  translate: 0 calc((var(--h-sm) - 100%) / 2);
+}
+.rd .kal-i-h .rd-h2 {
+  font-size: 15px;
+  line-height: 20px;
+  padding-block: var(--s1);
+  overflow-wrap: anywhere;
+}
+.rd .kal-i-w {
+  padding: 0 var(--pad-ctl-sm);
+  font-size: var(--t-meta);
+  color: var(--ink2);
+  font-variant-numeric: tabular-nums;
+}
+.rd .kal-i-acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--gap);
+  padding: 0 var(--pad-ctl-sm);
+}
+.rd .kal-i-sec {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-dense);
+  padding-top: var(--s2);
+  border-top: 1px solid var(--cal-line);
+}
+.rd .kal-i-sec > :is(.rd-lbl, .rd-swrow) {
+  padding-inline: var(--pad-ctl-sm);
+}
 .rd .kal-tg {
   display: flex;
   flex-direction: column;
@@ -1444,11 +1514,11 @@ textarea.cal-in {
   border-bottom: 1px solid var(--cal-line);
 }
 .rd .kal-dh {
-  height: 46px;
+  height: var(--h-row);
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 0 12px;
+  gap: var(--gap);
+  padding: 0 var(--pad-ctl);
   border-left: 1px solid var(--cal-line);
   color: var(--ink2);
   font-size: var(--t-body);
@@ -1465,21 +1535,21 @@ textarea.cal-in {
 .rd .kal-dh.today b {
   background: var(--prim);
   color: var(--primi);
-  min-width: 26px;
-  height: 26px;
-  padding: 0 5px;
+  min-width: var(--h-chip);
+  height: var(--h-chip);
+  padding: 0 var(--s1);
   border-radius: var(--r-ctl);
   display: grid;
   place-items: center;
 }
 .rd .kal-tg-all {
   border-bottom: 1px solid var(--cal-line);
-  padding: 4px 0;
+  padding: var(--s1) 0;
   max-height: 104px;
   overflow-y: auto;
 }
 .rd .kal-tg-all > div {
-  padding: 0 4px;
+  padding: 0 var(--s1);
   border-left: 1px solid var(--cal-line);
 }
 .rd .kal-gut {
@@ -1488,7 +1558,7 @@ textarea.cal-in {
   font-family: var(--f-mono);
   position: relative;
   text-align: right;
-  padding-right: 10px;
+  padding-right: var(--s2);
   align-self: center;
   font-variant-numeric: tabular-nums;
 }
@@ -1533,8 +1603,8 @@ textarea.cal-in {
 .rd .kal-chip {
   display: flex;
   align-items: center;
-  height: 24px;
-  padding: 0 8px;
+  height: var(--h-chip);
+  padding: 0 var(--pad-ctl-sm);
   border-radius: var(--r-ctl);
   font-size: var(--t-meta);
   min-width: 0;
@@ -1543,15 +1613,15 @@ textarea.cal-in {
   position: absolute;
   display: flex;
   flex-direction: column;
-  gap: 3px;
-  padding: 7px 9px 7px 10px;
+  gap: var(--gap-dense);
+  padding: var(--pad-ctl-sm);
   overflow: hidden;
 }
 .rd .kal-ev.short {
   flex-direction: row;
-  gap: 7px;
+  gap: var(--gap-icon);
   align-items: center;
-  padding-block: 1px;
+  padding-block: 0;
 }
 .rd .kal-ev-t {
   font-weight: 500;
@@ -1601,22 +1671,23 @@ textarea.cal-in {
   background: inherit;
 }
 .rd .kal-tg-all .kal-gut {
-  padding-right: 6px;
+  padding-right: var(--s1);
   white-space: nowrap;
+  font-family: var(--f-ui);
 }
 /* Planen's Tag/Woche: the same segment as the Kalender's view switch */
 .rd .kal-h .rd-tabs {
   display: inline-flex;
-  gap: 2px;
-  padding: 2px;
+  gap: var(--s05);
+  padding: var(--s05);
   border-radius: var(--r-ctl);
   background: var(--inset);
   box-shadow: inset 0 0 0 1px var(--cal-line);
 }
 .rd .kal-h .rd-tabs button {
-  height: 24px;
-  padding: 0 11px;
-  border-radius: 6px;
+  height: var(--h-chip);
+  padding: 0 var(--pad-ctl);
+  border-radius: var(--r-tile);
   font-size: var(--t-meta);
   color: var(--ink2);
   border: 0;
