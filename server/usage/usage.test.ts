@@ -46,3 +46,14 @@ test("the T3 agent's reading is checked", () => {
   assert.equal(parseReading({ session: { used: 3 } }), null);
   assert.equal(parseReading(undefined), null);
 });
+
+test("a window said earlier than the reading ages by its own time", () => {
+  const r = parseReading({ at: NOW, session: { used: 10, resetsAt: null, at: NOW - STALE_MS }, week: { used: 20, resetsAt: null } })!;
+  const [s, w] = win(r as any);
+  assert.deepEqual([s.used, w.used, w.validUntil], [null, 20, NOW + STALE_MS]);
+});
+
+test("an open launcher: one failed question does not blank the strip", () => {
+  // asked every 5 minutes, the agent asks the account after 10 to 15, and 10 to 15 after a failure
+  assert.ok(STALE_MS >= 2 * 15 * 60_000);
+});

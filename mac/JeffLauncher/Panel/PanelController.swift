@@ -24,6 +24,7 @@ final class PanelController: NSObject, NSWindowDelegate {
   private var hiddenAt: Date?
   /// Before every show (fresh exchange rates).
   var onShow: (() -> Void)?
+  var onHide: (() -> Void)?
   /// The switcher was opened with ⌥ held: letting go of ⌥ switches (like ⌘⇥).
   private var holdToCommit = false
 
@@ -101,6 +102,7 @@ final class PanelController: NSObject, NSWindowDelegate {
     removeMonitor()
     panel.orderOut(nil)
     hiddenAt = .now
+    onHide?()
   }
 
   /// Centered on the screen with the mouse, its top at the upper third.

@@ -1,8 +1,10 @@
 // How much of the subscriptions is used, for the Mac launcher's strip (mac/, DESIGN.md "Mac-Launcher").
 //   GET /api/usage   { accounts: UsageAccount[] } (model.ts): the cache at once, never waiting for a source.
 // A request starts a refresh when the cache is older than EVERY; `usage.changed` tells the launcher when it is in.
-// Sources, all read-only: Codex through `hermes usage`; the Claude accounts through the T3 agent on the MacBook, which
-// reads the limits running sessions report (agent/usage.ts). No model is called for the display, and no token comes here.
+// Sources: Codex through `hermes usage`; the Claude accounts through the T3 agent on the MacBook, which reads the limits
+// running sessions report and asks an account itself (one tiny model call, at most every 10 minutes) when none did
+// (agent/usage.ts). That call can start a five-hour window, so a refresh only ever follows a request here, never a timer,
+// and the launcher asks only while it is open. No token comes here.
 import { execFile } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
@@ -10,7 +12,7 @@ import { isAbsolute, join } from "node:path";
 import { config, ROOT, type T3Host } from "../core/config.ts";
 import { route } from "../core/http.ts";
 import { publish } from "../core/live.ts";
-import { parseCodex, parseReading, resetPassed, view, type UsageReading } from "./model.ts";
+import { merge, parseCodex, parseReading, resetPassed, view, type UsageReading } from "./model.ts";
 
 const EVERY = 4 * 60_000;
 /** After a passed reset the source is asked sooner, but not on every request. */
@@ -44,7 +46,7 @@ async function claude(host: T3Host): Promise<Record<string, unknown>> {
 }
 
 const take = (id: string, r: UsageReading | null) => {
-  if (r && r.at > (readings[id]?.at ?? 0)) readings[id] = r;
+  if (r) readings[id] = merge(readings[id], r);
 };
 
 async function refresh() {

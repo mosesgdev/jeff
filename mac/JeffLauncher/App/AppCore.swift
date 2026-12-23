@@ -83,8 +83,9 @@ final class AppCore: NSObject, NSMenuDelegate {
       guard let self else { return }
       self.rates.refreshIfStale()
       self.launcher.rates = self.rates.current
-      Task { await self.jeff.loadUsage() }
+      self.jeff.showUsage(self.launcher.st.screen == .launcher)
     }
+    panel.onHide = { [weak self] in self?.jeff.showUsage(false) }
     monitor.onChange = { [weak self] in
       guard let self, self.panel.isVisible, self.launcher.st.screen == .clipboard else { return }
       self.launcher.reloadClips()

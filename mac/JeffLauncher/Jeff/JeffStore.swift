@@ -30,6 +30,7 @@ final class JeffStore {
   var notice: String?
   @ObservationIgnored private var liveTask: Task<Void, Never>?
   @ObservationIgnored private var usageTask: Task<Void, Never>?
+  @ObservationIgnored var fetchUsage: () async -> [UsageAccount]? = { try? await API.get("/api/usage", as: UsageList.self).accounts }
   @ObservationIgnored private var followed: String?
   var followedId: String? { followed }
   @ObservationIgnored private var gateway: Gateway?
@@ -42,14 +43,6 @@ final class JeffStore {
   func start() {
     guard liveTask == nil else { return }
     Task { await refresh() }
-    // The server refreshes when asked and says so (`usage.changed`): asked every 5 minutes, the strip is current the
-    // moment the panel opens and never waits.
-    usageTask = Task { [weak self] in
-      while !Task.isCancelled {
-        await self?.loadUsage()
-        try? await Task.sleep(for: .seconds(300))
-      }
-    }
     liveTask = Task { [weak self] in
       for await e in Live.events(online: { ok in Task { @MainActor in
         self?.online = ok
@@ -69,8 +62,21 @@ final class JeffStore {
     error = cc == nil ? "Jeff ist gerade nicht erreichbar." : nil
   }
 
+  /// The strip is in sight or gone. The server refreshes when asked and says so (`usage.changed`). A question can cost a
+  /// model call that starts a five-hour window (agent/usage.ts), so nothing is asked while the strip is not in sight.
+  func showUsage(_ on: Bool) {
+    usageTask?.cancel()
+    usageTask = on ? Task { [weak self] in
+      while !Task.isCancelled {
+        await self?.loadUsage()
+        try? await Task.sleep(for: .seconds(300))
+      }
+    } : nil
+  }
+
   func loadUsage() async {
-    if let u = try? await API.get("/api/usage", as: UsageList.self), !u.accounts.isEmpty { usage = u.accounts }
+    guard usageTask != nil else { return }
+    if let u = await fetchUsage(), !u.isEmpty { usage = u }
   }
 
   private func handle(_ e: LiveEvent) {
