@@ -148,7 +148,7 @@ test("a click on a task places it into the next free stretch; the week shows Mon
   await page.locator(".plan-w-b", { hasText: "Steuer vorbereiten" }).click();
   await page.locator(".plan-blk:not(.pending)").waitFor();
   assert.equal(plan.blocks[0].e - plan.blocks[0].s, 30 * 60_000, "a task: 30 minutes");
-  assert.ok(plan.blocks[0].s >= Date.now(), "not in the past");
+  assert.ok(plan.blocks[0].s >= at(10), "not in the past (the page's clock stands at 10:00)");
   await page.getByRole("tab", { name: "Woche" }).click();
   assert.ok((await page.locator(".kal-dh").count()) >= 5);
   if (shots) await page.screenshot({ path: `${shots}/plan-week.png` });
