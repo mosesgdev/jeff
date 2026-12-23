@@ -153,6 +153,17 @@ struct CoordState: Decodable, Sendable {
 }
 
 /// GET /api/projects/page: the project's context (server/projects/page.ts), shown in its own view.
+/// A Claude artifact one of a project's sessions published (server/projects/artifacts.ts); `at` in ms.
+struct ProjectArtifact: Decodable, Identifiable, Hashable, Sendable {
+  let id: String
+  let url: String
+  let title: String
+  let kind: String
+  let session: String
+  let sessionTitle: String
+  let at: Double
+}
+
 struct ProjectPage: Decodable, Sendable {
   let path: String
   let goal: String?

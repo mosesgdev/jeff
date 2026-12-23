@@ -120,7 +120,8 @@ struct BereichView: View {
       if let filter {
         async let d: Void = store.loadDocs(areaId, filter)
         async let p: Void = store.loadPage(areaId, filter)
-        _ = await (d, p)
+        async let x: Void = store.loadArtifacts(areaId, filter)
+        _ = await (d, p, x)
       }
     }
     .onAppear {
@@ -148,7 +149,7 @@ struct BereichView: View {
   private func reload() async {
     await store.refresh()
     await store.loadBereich(areaId)
-    if let filter { await store.loadDocs(areaId, filter); await store.loadPage(areaId, filter) }
+    if let filter { await store.loadDocs(areaId, filter); await store.loadPage(areaId, filter); await store.loadArtifacts(areaId, filter) }
   }
 
   private func list(_ m: BModel) -> some View {
@@ -458,6 +459,7 @@ struct BereichView: View {
       EmptyLine(text: "In \(fp?.name ?? id) ist noch nichts passiert. Schreib \(store.config?.agent.name ?? "Jeff") unten, womit er anfangen soll.")
         .padding(.top, 14)
     }
+    artifactSection(id)
     projectContext(id)
     if !ds.isEmpty {
       SectionTitle(text: "Dokumente")
@@ -481,11 +483,17 @@ struct BereichView: View {
     CoordinatorRow(project: p).padding(.top, 14)
     Picker("Ansicht", selection: $coordTab) {
       Text("Sessions").tag(0)
+      Text("Artefakte").tag(3)
       Text("Kontext").tag(1)
     }
     .pickerStyle(.segmented)
     .padding(.horizontal, T.inset).padding(.top, 14)
-    if coordTab == 1 {
+    if coordTab == 3 {
+      artifactSection(p.id, all: true)
+      if (store.artifacts[Store.docKey(areaId, p.id)] ?? []).isEmpty {
+        EmptyLine(text: "Noch keine Artefakte. Was die Sessions als Claude-Artefakt veröffentlichen, erscheint hier.").padding(.top, 14)
+      }
+    } else if coordTab == 1 {
       projectContext(p.id)
       let ms = ordered(meetings.filter { $0.project == p.id })
       if !ms.isEmpty {
@@ -518,6 +526,23 @@ struct BereichView: View {
         EmptyLine(text: "Noch keine Sessions. Was du dem Koordinator aufträgst, erscheint hier.").padding(.top, 14)
       }
     }
+  }
+
+  /// "Artefakte" (Alex, 23 Dec): the Claude artifacts of the project's sessions, newest first, with their session; a
+  /// tap opens one. In the plain project view the newest five, then "Alle anzeigen".
+  @ViewBuilder private func artifactSection(_ id: String, all showAll: Bool = false) -> some View {
+    let list = store.artifacts[Store.docKey(areaId, id)] ?? []
+    if !list.isEmpty {
+      SectionTitle(text: "Artefakte")
+      ForEach(showAll ? list : capped(list, "arts")) { a in
+        let meta = [a.kind.isEmpty ? nil : Self.kindLabel(a.kind), a.sessionTitle, shortTime(Date(timeIntervalSince1970: a.at / 1000))].compactMap { $0 }.joined(separator: " · ")
+        ArtifactCard(url: a.url, title: a.title, meta: meta).padding(.horizontal, T.inset).padding(.vertical, 3)
+      }
+      if !showAll { more(list.count, "arts") }
+    }
+  }
+  static func kindLabel(_ k: String) -> String {
+    ["document": "Dokument", "presentation": "Präsentation", "spreadsheet": "Tabelle", "site": "Seite", "image": "Bild", "pdf": "PDF", "email": "E-Mail", "dashboard": "Dashboard", "diagram": "Diagramm"][k] ?? k.capitalized
   }
 
   /// "Projektkontext": Ziel, Stand, Regeln from context.md, the page itself, and what Jeff remembers for this project.

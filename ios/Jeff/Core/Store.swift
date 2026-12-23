@@ -49,6 +49,8 @@ final class Store {
   /// The Bereich's facts ("Gemerkt") and each project's page ("Projektkontext"), keyed like `docs`.
   var facts: [String: [Fact]] = [:]
   var pages: [String: ProjectPage] = [:]
+  /// A project's Claude artifacts from its sessions' answers, newest first (server/projects/artifacts.ts).
+  var artifacts: [String: [ProjectArtifact]] = [:]
   private var liveTask: Task<Void, Never>?
 
   func area(_ id: String?) -> Area? { config?.areas.first { $0.id == id } }
@@ -224,6 +226,12 @@ final class Store {
   /// A project's page (Ziel, Stand, Regeln, its facts).
   func loadPage(_ area: String, _ project: String) async {
     if let p = try? await API.get("/api/projects/page?area=\(API.q(area))&id=\(API.q(project))", as: ProjectPage.self) { pages[Self.docKey(area, project)] = p }
+  }
+
+  /// A project's artifacts (the server reads only sessions that changed since).
+  func loadArtifacts(_ area: String, _ project: String) async {
+    struct L: Decodable { let artifacts: [ProjectArtifact] }
+    if let l = try? await API.get("/api/projects/artifacts?area=\(API.q(area))&project=\(API.q(project))", as: L.self) { artifacts[Self.docKey(area, project)] = l.artifacts }
   }
 
   /// What is already loaded, again (reconnect, back in front, a live change).
