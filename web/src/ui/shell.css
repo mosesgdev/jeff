@@ -929,7 +929,7 @@ body.shell-mac .rd .rd-rail .rd-rpill::after {
   /* the list's own width (its rows keep it, views.css), never more than the chat leaves */
   width: min(max(var(--list-min), var(--split-list, 340px)), 100% - 48px);
   z-index: 3;
-  padding-top: 8px;
+  padding-top: var(--s2);
   background: var(--raise);
   border-radius: var(--r-card);
   box-shadow: var(--pshadow);
@@ -1464,7 +1464,7 @@ body.rd-dragging .rd .rd-split.with-tree > .rd-split-grip::after {
   flex: none;
   width: 60px;
   height: 14px;
-  padding-right: 4px;
+  padding-right: var(--s1);
   box-sizing: content-box;
 }
 /* the change of navigation form: a short cross-fade of the whole window (lib/navMode.ts, View Transitions) */
