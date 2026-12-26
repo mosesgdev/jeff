@@ -36,12 +36,40 @@ async function open(f: keyof typeof READY, o: { dpr?: number; width?: number; q?
 }
 const button = (p: Page) => p.getByRole("button", { name: /Stelle markieren|Markieren beenden/ });
 async function drag(p: Page, a: [number, number], b: [number, number]) {
+  const off = await p.evaluate((pts) => pts.flatMap(([x, y]) => {
+    const hit = document.elementFromPoint(x, y);
+    return hit?.closest(".rd-mark") ? [] : [`(${Math.round(x)}, ${Math.round(y)}) liegt auf ${hit ? hit.tagName + "." + hit.className : "nichts, also außerhalb des Fensters"} (${innerWidth}×${innerHeight})`];
+  }), [a, b]);
+  assert.deepEqual(off, [], "the drag starts and ends on the marking layer");
   await p.mouse.move(...a);
   await p.mouse.down();
   await p.mouse.move((a[0] + b[0]) / 2, (a[1] + b[1]) / 2);
   await p.mouse.move(...b);
   await p.mouse.up();
   await p.locator(".rd-qpop").waitFor();
+}
+/** One turn of the wheel over the pages: done once they have moved and stand still again (the wheel may act late). */
+async function wheel(p: Page, dy: number) {
+  const was = await p.locator(".rd-doc-b").evaluate((e) => e.scrollTop);
+  await p.mouse.wheel(0, dy);
+  await p.locator(".rd-doc-b").evaluate(
+    (e, was) =>
+      new Promise<void>((ok, bad) => {
+        const end = performance.now() + 4000;
+        let last = was;
+        let same = 0;
+        const look = () => {
+          const now = e.scrollTop;
+          same = now === last ? same + 1 : 0;
+          last = now;
+          if (now !== was && same >= 10) return ok();
+          if (performance.now() > end) return bad(new Error(`the wheel did not come through to the pages: scrollTop ${was} → ${now}`));
+          requestAnimationFrame(look);
+        };
+        look();
+      }),
+    was,
+  );
 }
 const box = (p: Page, s: string, n = 0) => p.locator(s).nth(n).evaluate((e) => { const r = e.getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height }; });
 const sent = (p: Page) => p.evaluate(() => (window as unknown as { sent: unknown[] }).sent) as Promise<Sent[]>;
@@ -84,12 +112,10 @@ for (const dpr of [1, 2])
     await button(p).click();
     // the wheel goes through to the pages while marking
     await p.mouse.move(800, 400);
-    for (let i = 0; i < 8; i++) {
-      const left = (await box(p, ".rd-pdf-p", 2)).y - 60;
-      if (Math.abs(left) < 5) break;
-      await p.mouse.wheel(0, left);
-      await p.waitForTimeout(80);
-    }
+    const left = async () => (await box(p, ".rd-pdf-p", 2)).y - 60;
+    // at 2x Chrome's simulated wheel goes half the way each turn, so it closes in
+    for (let i = 0; i < 12 && Math.abs(await left()) >= 5; i++) await wheel(p, await left());
+    assert.ok(Math.abs(await left()) < 5, `page 3 stands ${Math.round(await left())}px off its place`);
     await p.waitForFunction(() => document.querySelectorAll(".rd-pdf-p")[2].querySelector("canvas"));
     await p.waitForTimeout(400);
     const r = await box(p, ".rd-pdf-p", 2);
