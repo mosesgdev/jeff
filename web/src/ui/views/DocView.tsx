@@ -11,7 +11,7 @@ import type { Components } from "streamdown/core";
 import { Markdown } from "../../lib/sd.ts";
 import { createPortal } from "react-dom";
 import { docKind, extOf, frontMatter, isText, parseCsv, TEXT_MAX } from "../../lib/doc.ts";
-import { Icon, IconButton, Segmented } from "../ui.tsx";
+import { Icon, IconButton, Segmented, useLeaving } from "../ui.tsx";
 import { MD, MediaSrcContext } from "./chat/Rich.tsx";
 import { MarkLayer, canMark } from "./MarkLayer.tsx";
 import { PdfView, type PdfApi } from "./PdfView.tsx";
@@ -184,6 +184,7 @@ export function DocView({ path, src, download, head, tools, onClose, onLink, res
   const [chromium, setChromium] = useState(false);
   const [zoom, setZoom] = useState(1);
   const [marking, setMarking] = useState(false);
+  const layer = useLeaving(marking || null);
   const box = useRef<HTMLDivElement>(null);
   const pdf = useRef<PdfApi>(null);
   useEffect(() => (setMode("view"), setMediaBad(false), setChromium(false), setZoom(1), setMarking(false)), [src]);
@@ -255,7 +256,7 @@ export function DocView({ path, src, download, head, tools, onClose, onLink, res
         <div ref={box} className={"rd-doc-b" + (inFrame ? " is-frame" : "")} onClick={link}>
           {body}
         </div>
-        {marking && markable && <MarkLayer body={box} target={{ path, kind: kind as "image" | "pdf" | "html", pdf }} to={composer!} onEnd={() => setMarking(false)} />}
+        {layer.value && markable && <MarkLayer out={layer.out} body={box} target={{ path, kind: kind as "image" | "pdf" | "html", pdf }} to={composer!} onEnd={() => setMarking(false)} />}
       </div>
     </div>
   );

@@ -1538,6 +1538,10 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
   touch-action: none;
   user-select: none;
   animation: rd-fadein var(--d1) ease-out;
+  transition: opacity var(--d1) var(--ease);
+}
+.rd :is(.rd-mark, .rd-mark-f, .rd-mark-h, .rd-list-n).out {
+  opacity: 0;
 }
 .rd .rd-mark-f {
   position: absolute;
@@ -1546,6 +1550,7 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
   /* fixed, as over a web page: a document is white in both themes */
   border: 1.5px dashed #3b82f6;
   background: rgba(59, 130, 246, 0.1);
+  transition: opacity var(--d1) var(--ease);
 }
 .rd .rd-mark-h {
   position: absolute;
@@ -1560,6 +1565,7 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
   color: var(--ink2);
   white-space: nowrap;
   pointer-events: none;
+  transition: opacity var(--d1) var(--ease);
 }
 /* An HTML file is a page of its own: always on white, as its author saw it. */
 .rd .rd-doc-html {
@@ -3714,6 +3720,7 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
   box-shadow: 0 0 0 2px var(--raise);
   pointer-events: none;
   animation: rd-fadein var(--d1) ease-out;
+  transition: opacity var(--d1) var(--ease);
 }
 /* One sidebar button (Alex, 21 Dec): while a rail stands, its own button brings a folded list back (Rail.tsx); the
    head's "Liste zeigen" is only for the navbar on top and Fokusmodus. */

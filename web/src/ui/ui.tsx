@@ -505,6 +505,19 @@ function RecTime({ t0 }: { t0: number }) {
 /** One row of a composer's slash menu (lib/slash.ts). */
 export type { SlashCommand };
 
+/** What was shown last, for as long as it fades out (its frame with it: the caller sets the class "out"). */
+export function useLeaving<T>(now: T | null, ms = 150): { value: T | null; out: boolean } {
+  const [held, setHeld] = useState(now);
+  const last = useRef(now);
+  if (now !== null) last.current = now;
+  useEffect(() => {
+    if (now !== null) return setHeld(now);
+    const t = setTimeout(() => setHeld(null), ms);
+    return () => clearTimeout(t);
+  }, [now === null, ms]);
+  return now !== null ? { value: now, out: false } : { value: held === null ? null : last.current, out: true };
+}
+
 const REF_ICON: Record<NonNullable<Quote["ref"]>["kind"], IconName> = { Session: "talk", Datei: "doc", Link: "link" };
 /** The calm hint over a composer while something hovers that can be dropped: it lies over the pill (nothing moves)
  *  and fades with its frame; the words stay in it while it fades out. */

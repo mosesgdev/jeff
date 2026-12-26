@@ -145,7 +145,7 @@ test("Esc: first the note, then the mode; a click alone marks nothing; without a
   await p.locator(".rd-mark").waitFor();
   const r = await box(p, ".rd-doc-media img");
   await p.mouse.click(r.x + 50, r.y + 50);
-  assert.equal(await p.locator(".rd-qpop, .rd-mark-f").count(), 0);
+  assert.equal(await p.locator(".rd-qpop, .rd-mark-f:not(.out)").count(), 0);
   await drag(p, [r.x + 10, r.y + 10], [r.x + 100, r.y + 80]);
   await p.keyboard.press("Escape");
   await p.locator(".rd-qpop").waitFor({ state: "detached" });

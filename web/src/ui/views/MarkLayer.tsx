@@ -7,6 +7,7 @@ import { shell } from "../../lib/api.ts";
 import { MIN_FRAME, frameOf, markQuote, mostOf, overlap, placeIn, setEndMark, type MarkDoc } from "../../lib/mark.ts";
 import type { PickFields, Rect } from "../../lib/pick.ts";
 import { dropOffer, offerPick, useOffer } from "../../lib/quotes.ts";
+import { cx, useLeaving } from "../ui.tsx";
 import type { PdfApi } from "./PdfView.tsx";
 
 const MAX_SIDE = 900;
@@ -66,10 +67,11 @@ async function pickAt(sel: Rect, body: HTMLElement, t: Target): Promise<PickFiel
   return markQuote({ path: t.path, kind: "html" }, { ...seen, x: seen.x - shown.x, y: seen.y - shown.y }, shown, (await shell()?.capture?.(seen)) ?? null);
 }
 
-export function MarkLayer({ body, target, to, onEnd }: { body: RefObject<HTMLDivElement | null>; target: Target; /** The composer it belongs to. */ to: () => string; onEnd: () => void }) {
+export function MarkLayer({ body, target, to, out, onEnd }: { /** The mode has ended, the layer fades out. */ out: boolean; body: RefObject<HTMLDivElement | null>; target: Target; /** The composer it belongs to. */ to: () => string; onEnd: () => void }) {
   const layer = useRef<HTMLDivElement>(null);
   // The frame, in the coordinates of the scrolled content, so it stays on what it marks.
   const [frame, setFrame] = useState<Rect | null>(null);
+  const shown = useLeaving(frame);
   const [busy, setBusy] = useState(false);
   const [scroll, setScroll] = useState({ x: 0, y: 0 });
   const from = useRef<{ x: number; y: number } | null>(null);
@@ -78,6 +80,7 @@ export function MarkLayer({ body, target, to, onEnd }: { body: RefObject<HTMLDiv
   const end = useRef(onEnd);
   end.current = onEnd;
   useEffect(() => {
+    if (out) return;
     // One step per press: an open note first, then the mode. The pane's own Esc (SessionPane.tsx) asks for the same.
     const back = () => (mine.current ? dropOffer() : end.current());
     setEndMark(back);
@@ -89,7 +92,7 @@ export function MarkLayer({ body, target, to, onEnd }: { body: RefObject<HTMLDiv
     };
     window.addEventListener("keydown", key, true);
     return () => (window.removeEventListener("keydown", key, true), setEndMark(null));
-  }, []);
+  }, [out]);
   useEffect(() => {
     const el = body.current!;
     const on = () => setScroll({ x: el.scrollLeft, y: el.scrollTop });
@@ -145,10 +148,12 @@ export function MarkLayer({ body, target, to, onEnd }: { body: RefObject<HTMLDiv
     mine.current = true;
     offerPick(p, { x: sel.x + sel.width / 2, y: sel.y, yb: sel.y + sel.height }, to());
   };
+  const hidden = busy && target.kind === "html" ? "hidden" : undefined;
   return (
     <div
       ref={layer}
-      className="rd-mark"
+      className={cx("rd-mark", out && "out")}
+      inert={out}
       role="application"
       aria-label="Rahmen um eine Stelle ziehen, Esc beendet"
       onPointerDown={(e) => {
@@ -168,8 +173,8 @@ export function MarkLayer({ body, target, to, onEnd }: { body: RefObject<HTMLDiv
       }}
       onPointerCancel={() => ((from.current = null), setFrame(null))}
     >
-      {frame && <div className="rd-mark-f" style={{ transform: `translate(${frame.x - scroll.x}px, ${frame.y - scroll.y}px)`, width: frame.width, height: frame.height, visibility: busy && target.kind === "html" ? "hidden" : undefined }} />}
-      {!frame && <p className="rd-mark-h">Rahmen um eine Stelle ziehen</p>}
+      {shown.value && <div className={cx("rd-mark-f", shown.out && "out")} style={{ transform: `translate(${shown.value.x - scroll.x}px, ${shown.value.y - scroll.y}px)`, width: shown.value.width, height: shown.value.height, visibility: hidden }} />}
+      <p className={cx("rd-mark-h", frame && "out")} style={{ visibility: hidden }}>Rahmen um eine Stelle ziehen</p>
     </div>
   );
 }

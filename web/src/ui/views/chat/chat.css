@@ -980,6 +980,7 @@ body.rd-on.rd-dark .rd-code-hl span[style] {
   line-height: 1.45;
   color: var(--ink2);
   overflow-wrap: anywhere;
+  text-wrap: pretty;
 }
 .rd :is(.rd-spill-p, .rd-spill-rt).mono {
   font-family: var(--f-mono);

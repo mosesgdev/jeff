@@ -2,7 +2,7 @@
 // threads). The list stays on the left and narrows to a column, the thread opens on the right with its own
 // close. Esc closes the thread. On a narrow window the thread takes the whole stage. See DESIGN.md, "Thread pane".
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
-import { IconButton, Icon, cx } from "./ui.tsx";
+import { IconButton, Icon, cx, useLeaving } from "./ui.tsx";
 import { claimSide } from "./sideButton.ts";
 import { PANE_EVENT, dragDivider, paneOpen, saveWidth, savedWidth } from "./grip.ts";
 
@@ -28,15 +28,16 @@ const showLabel = (need: number) => (need ? `Liste zeigen, ${need} ${need === 1 
  *  "Braucht dich" has (none: no number). */
 export function ListButton() {
   const split = useSplit();
+  const n = useLeaving(split?.need || null);
   if (!split?.folded) return null;
   return (
     <IconButton
       icon={
         <>
           <Icon name="rail" size={14} />
-          {split.need > 0 && (
-            <span className="rd-list-n" aria-hidden>
-              {split.need > 99 ? "99+" : split.need}
+          {n.value !== null && (
+            <span className={cx("rd-list-n", n.out && "out")} aria-hidden>
+              {n.value > 99 ? "99+" : n.value}
             </span>
           )}
         </>

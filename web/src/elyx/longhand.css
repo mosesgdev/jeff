@@ -606,6 +606,12 @@ body.shell-mac .rd .rd-pane-h label {
   transform-origin: 0% 0%;
   user-select: text;
 }
+.rd .rd-mark.out,
+.rd .rd-mark-f.out,
+.rd .rd-mark-h.out,
+.rd .rd-list-n.out {
+  opacity: 0;
+}
 .rd .rd-doc-media img,
 .rd .rd-doc-media video {
   max-width: 100%;

@@ -4,21 +4,8 @@
 // click opens the details as a card over it, in place; Esc, a click elsewhere or the pill close it.
 import { Fragment, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { clockAt, pillSince, pillStates, pillWord, type PillInput, type PillState, type PillTask } from "../../../lib/statusPill.ts";
-import { Button, Icon, cx, useDismiss, type IconName } from "../../ui.tsx";
+import { Button, Icon, cx, useDismiss, useLeaving, type IconName } from "../../ui.tsx";
 import { Shimmer, dur, toolInfo, useNow } from "./Turn.tsx";
-
-/** What was shown last, for as long as it fades out. */
-function useLeaving<T>(now: T | null, ms = 150): { value: T | null; out: boolean } {
-  const [held, setHeld] = useState(now);
-  const last = useRef(now);
-  if (now !== null) last.current = now;
-  useEffect(() => {
-    if (now !== null) return setHeld(now);
-    const t = setTimeout(() => setHeld(null), ms);
-    return () => clearTimeout(t);
-  }, [now === null, ms]);
-  return now !== null ? { value: now, out: false } : { value: held === null ? null : last.current, out: true };
-}
 
 const iconOf = (s: PillState, status?: string | null): IconName => {
   switch (s.k) {

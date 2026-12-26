@@ -230,7 +230,7 @@ struct TraceRow: View {
       HStack(spacing: T.gap) {
         Image(systemName: icon).font(.system(size: 11)).foregroundStyle(state == .bad ? T.red : state == .run ? T.ink : T.ink3)
           .frame(width: 24, height: 24).background(T.field, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
-        if shimmer { Shimmer(text: name, font: T.meta) } else { Text(name).font(T.meta).foregroundStyle(T.ink).lineLimit(lines).multilineTextAlignment(.leading) }
+        if shimmer { Shimmer(text: name, font: T.meta) } else { Text(name).font(T.meta).foregroundStyle(T.ink).lineLimit(lines).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: lines > 1) }
         if let ctx, !ctx.isEmpty { Text(ctx).font(.system(size: 11.5, design: .monospaced)).foregroundStyle(T.ink3).lineLimit(1) }
         Spacer(minLength: T.s1)
         switch state {
