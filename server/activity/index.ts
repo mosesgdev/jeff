@@ -11,7 +11,7 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { HttpError, need, route } from "../core/http.ts";
 import { vaultOf } from "../context/index.ts";
-import { ownText } from "../../web/src/lib/compaction.ts";
+import { ownWords } from "../../web/src/lib/compaction.ts";
 import { stripAppNote } from "../../web/src/lib/appNote.ts";
 
 const LOGS = () => process.env.JEFF_AGENT_LOGS ?? join(homedir(), "agent-logs");
@@ -49,9 +49,9 @@ export function ftsQuery(q: string): string {
   return words.map((w, i) => `"${w}"${i === words.length - 1 && w.length > 2 ? "*" : ""}`).join(" ");
 }
 
-/** The app's hidden note (display note, project context) and Hermes' compaction block (compaction.ts) never show: not
+/** The app's hidden note (display note, project context) and what Hermes adds (compaction.ts) never show: not
  *  in a first line, a message or a hit. */
-export const visibleText = (t: string) => stripAppNote(ownText(t));
+export const visibleText = (t: string) => stripAppNote(ownWords(t));
 const clean = <T extends { first?: string; text?: string }>(r: T): T => ({ ...r, ...(typeof r.first === "string" ? { first: visibleText(r.first) } : {}), ...(typeof r.text === "string" ? { text: visibleText(r.text) } : {}) });
 /** A hit only counts where Alex's own text has every word; its snippet is cut from that text then. */
 export function visibleHit(text: string, snippet: string, q: string): string | null {

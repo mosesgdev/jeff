@@ -422,7 +422,7 @@ export function useChat(sid: string | null, profile = "default"): Chat | null {
   if (!chats.has(sid) || seeded.has(sid)) {
     seeded.delete(sid);
     if (!chats.has(sid)) chats.set(sid, { ...chat(sid), profile });
-    load(sid, profile).catch((e) => set(sid, { state: "error", error: plainError(String(e.message ?? e)) }));
+    load(sid, profile).catch((e) => set(sid, { state: "error", error: e.message === "not_found" ? "Hermes hat den Verlauf dieser Session nicht mehr." : plainError(String(e.message ?? e)) }));
   }
   return chat(sid);
 }

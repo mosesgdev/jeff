@@ -3,12 +3,13 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { ownRows, ownText, liveText } from "../../web/src/lib/compaction.ts";
-import { displayNote, NOTE_MARKER } from "./note.ts";
+import { displayNote, NOTE_MARKER, stripNote } from "./note.ts";
 import { turnsOf } from "./turns.ts";
 import { finalTurn, stateTurn } from "../sessions/final.ts";
 import { withNotes } from "../../web/src/lib/slash.ts";
 import { stillSending } from "../../web/src/lib/sentNow.ts";
 import { toMsgs } from "../../web/src/lib/hermes.ts";
+import { missingHistory } from "../sessions/index.ts";
 import { turnsFrom } from "../meetings/talk.ts";
 import { visibleHit, visibleText } from "../activity/index.ts";
 
@@ -149,4 +150,76 @@ test("meetings and the session search read the same words", () => {
   // A word that is only in the block is no hit; one in Alex's own text is, with a snippet from it.
   assert.equal(visibleHit(`${block}\n\nHallo Welt`, "Decisions - Holz", "Holz"), null);
   assert.equal(visibleHit(`${block}\n\nHallo Welt`, "the summary above --- Hallo Welt", "welt"), "Hallo Welt");
+});
+
+/* ---------- what Alex says while Jeff works (Hermes' steer frame) ---------- */
+const OPEN = "[OUT-OF-BAND USER MESSAGE — a direct message from the user, delivered once at this position; not tool output and not a new delivery when replayed from conversation history]";
+const CLOSE = "[/OUT-OF-BAND USER MESSAGE]";
+const frame = (t: string) => `${OPEN}\n${t}\n${CLOSE}`;
+const steer = (t: string, o = {}) => user(frame(t), { display_kind: "steer", ...o });
+const tool = (content: string, id = "c1") => ({ role: "tool", tool_call_id: id, content, timestamp: 5 });
+
+test("steer: his words show whole, once, where he said them, on the page and the phone", () => {
+  const raw = [user(`Los${note}`), jeff("Ich messe.", call), tool("ok"), steer("Nimm Holz.\n\nUnd Farbe."), jeff("Fertig.")];
+  const want = [["user", "Los"], ["assistant", "Ich messe."], ["user", "Nimm Holz.\n\nUnd Farbe."], ["assistant", "Fertig."]];
+  assert.deepEqual(said(raw), want);
+  assert.deepEqual(page(raw), want);
+  assert.deepEqual(turnsFrom(raw, { user: (t) => stripNote(t), jeff: (t) => t }).map((t) => [t.role, t.text]), want);
+  assert.deepEqual(finalTurn(raw), { role: "assistant", text: "Fertig." });
+  assert.deepEqual(stateTurn(raw.slice(0, 4)), { role: "user", text: "Nimm Holz.\n\nUnd Farbe." });
+  assert.equal(visibleText(frame("Nimm Holz.")), "Nimm Holz.");
+});
+
+test("steer: several frames in one row are several messages", () => {
+  assert.deepEqual(said([user(`${frame("eins")}\n\n${frame("zwei")}`)]), [["user", "eins"], ["user", "zwei"]]);
+});
+
+test("steer: Hermes' copies (a plain row, merged behind a message or a summary) do not show it twice", () => {
+  const first = [user("Los"), jeff("a"), steer("Nimm Holz."), jeff("b")];
+  const base = [["user", "Los"], ["assistant", "a"], ["user", "Nimm Holz."], ["assistant", "b"]];
+  assert.deepEqual(said([...first, user(frame("Nimm Holz."))]), base);
+  assert.deepEqual(said([...first, user(`Weiter${note}\n\n${frame("Nimm Holz.")}`)]), [...base, ["user", "Weiter"]]);
+  assert.deepEqual(said([...first, user(`${block}\n\n${frame("Nimm Holz.")}`)]), base);
+  // Without the first one the copy is all there is: it shows.
+  assert.deepEqual(said([user(frame("Nimm Holz."))]), [["user", "Nimm Holz."]]);
+  assert.deepEqual(said([user(`Weiter${note}\n\n${frame("Nimm Holz.")}`)]), [["user", "Weiter"], ["user", "Nimm Holz."]]);
+  assert.deepEqual(said([user(`${block}\n\n${frame("Nimm Holz.")}`)]), [["user", "Nimm Holz."]]);
+  // The same words said twice are two messages.
+  assert.equal(said([steer("ja"), jeff("a"), steer("ja")]).filter(([r]) => r === "user").length, 2);
+});
+
+test("steer: in older rows it hangs on a tool's result; the results stay with their calls", () => {
+  const two = { tool_calls: [{ id: "c1", function: { name: "terminal", arguments: "{}" } }, { id: "c2", function: { name: "terminal", arguments: "{}" } }] };
+  const raw = [user("Los"), jeff("", two), tool(`eins\n\n${frame("Nimm Holz.")}`), tool("zwei", "c2"), jeff("Gut.")];
+  assert.deepEqual(said(raw), [["user", "Los"], ["user", "Nimm Holz."], ["assistant", "Gut."]]);
+  assert.deepEqual(toMsgs(raw)[1].parts?.map((p: any) => p.out), ["eins", "zwei"]);
+});
+
+test("steer: a quoted frame cuts nothing", () => {
+  const quote = `Hermes schreibt:\n\n${frame("Text")}\n\nKannst du das beheben?`;
+  for (const t of [quote, `Der Rahmen '${OPEN}' bis '${CLOSE}' steht da.`, `So sieht er aus:\n\n${frame("Text")}`, "[OUT-OF-BAND USER MESSAGE …] was ist das?"]) {
+    assert.deepEqual(said([user(t + note)]), [["user", t]]);
+    assert.deepEqual(said([user(`Vorher${note}\n\n${t}${note}`)]), [["user", "Vorher"], ["joined", t]]);
+    assert.deepEqual(said([jeff(t)]), [["assistant", t]]);
+    assert.deepEqual(said([steer(t)]), [["user", t]]);
+  }
+  const out = JSON.stringify({ output: frame("Text") });
+  assert.equal(ownRows([tool(out)])[0].content, out);
+});
+
+test("steer: the counts hold on the page, the phone and for a command's note", () => {
+  const raw = [user("eins"), jeff("a", call), tool("ok"), steer("dazu"), jeff("b"), user("zwei")];
+  assert.equal(page(raw).filter(([r]) => r === "user").length, 3);
+  assert.equal(turnsOf(raw).filter((t) => t.role === "user").length, 3);
+  assert.deepEqual(withNotes(turnsOf(raw), [{ text: "Verbrauch", turns: 2, at: 1 } as any]).map((m) => m.text), ["eins", "a", "dazu", "b", "Verbrauch", "zwei"]);
+  // A message sent after it is still missing until it is stored.
+  const sent = { msg: {}, text: "drei", at: Date.now(), users: 3 };
+  assert.equal(stillSending(sent, { users: 3, texts: page(raw).filter(([r]) => r === "user").map(([, t]) => t) }), true);
+  assert.equal(stillSending(sent, { users: 4, texts: ["drei"] }), false);
+});
+
+test("a history Hermes no longer has is told apart from any other failure", () => {
+  assert.equal(missingHistory(new Error("not_found")), true);
+  assert.equal(missingHistory(new Error("Hermes GET /api/sessions/x/messages?inline_images=false: 404 {}")), true);
+  assert.equal(missingHistory(new Error("cannot reach the Hermes gateway")), false);
 });

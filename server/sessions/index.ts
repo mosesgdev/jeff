@@ -20,7 +20,7 @@ import { T3Harness } from "./t3.ts";
 import { secretAnswer, vaultCopy } from "../../agent/http.ts";
 import type { SessionAct } from "../../agent/types.ts";
 import { classify, killWorker, noteProgress, progressIn, waitCandidates, workerLabel, workersByParent, type Worker } from "./workers.ts";
-import { profileHome } from "../hermes/runtime.ts";
+import { profileHome, profileOf } from "../hermes/runtime.ts";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { cleanLine } from "./preview.ts";
@@ -30,7 +30,7 @@ import { storedMessages, storedRaw } from "../hermes/rest.ts";
 import { gatewayClient } from "../hermes/client.ts";
 import { addNote, notesOf, withNotes } from "../hermes/commands.ts";
 import type { OriginInfo, OriginTurn } from "../../web/src/lib/voiceOrigin.ts";
-import { openerFor } from "../hermes/openers.ts";
+import { openerFor, openerText } from "../hermes/openers.ts";
 import { isSlash } from "../../web/src/lib/slash.ts";
 import { onContextDue, stripNote } from "../hermes/note.ts";
 import { turnsOf, type Turn as PhoneTurn } from "../hermes/turns.ts";
@@ -788,7 +788,11 @@ export function startSessions() {
   }
 }
 
-export const sessionList = () => Object.values(file.value.sessions).sort((a, b) => b.updatedAt - a.updatedAt);
+export const sessionList = () =>
+  Object.values(file.value.sessions)
+    // Records from before Jeff kept the profile: found by where Hermes stores them, so the page asks the right gateway.
+    .map((s) => (s.harness === "hermes" && !s.profile ? { ...s, profile: profileOf(s.native) } : s))
+    .sort((a, b) => b.updatedAt - a.updatedAt);
 
 /** Another Bereich (null = Jeff's own list). A project belongs to one Bereich, so the session leaves it. */
 export function moveSession(id: string, area: string | null) {
@@ -1132,6 +1136,9 @@ export function byId(id: string) {
   return { s, h };
 }
 
+/** Hermes has no such session (any more): the gateway says not_found, REST answers 404. */
+export const missingHistory = (e: unknown) => /^not_found$|\/messages\S*: 404\b/.test(String((e as Error)?.message ?? e));
+
 export function sessionRoutes() {
   // /api/media serves a file outside Hermes' cache only when this session's answers name it (hermes/media.ts).
   setAnswerSource(async (id) => {
@@ -1319,7 +1326,12 @@ export function sessionRoutes() {
     const { s, h } = byId(req.params.id);
     if (s.harness !== "hermes") return { messages: null };
     // The gateway (as the Mac's chat does) when there is no REST key; same turns, Jeff's note removed.
-    const msgs = turnsOf((await (h as HermesHarness).raw?.(s.native, s.profile)) ?? []);
+    const raw = await (h as HermesHarness).raw?.(s.native, s.profile ?? profileOf(s.native)).catch((e) => {
+      if (missingHistory(e)) return null;
+      throw e;
+    });
+    if (!raw && !openerText(s.native)) return { messages: [{ role: "note", text: "Hermes hat den Verlauf dieser Session nicht mehr." }] };
+    const msgs = turnsOf(raw ?? []);
     // A session just started: its first message before Hermes has stored it (server/hermes/openers.ts).
     const opener = openerFor(s.native, msgs.some((m) => m.role === "user"));
     const turns = opener ? [{ role: "user" as const, text: opener }, ...msgs] : msgs;
