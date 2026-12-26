@@ -399,6 +399,10 @@ selected text, pick a colour, paste from the clipboard history. Design rules: DE
   no "Nach Reset fortsetzen": Jeff cannot promise that it fires, and the automatic switch of the account stays the way on.
 - **Zwischenstände** (Alex, 26 Dec): over a finished answer stands "2:40 gearbeitet · 5 Zwischenstände" instead of the
   number of tools; open, one line per Zwischenstand, tools and thoughts one level deeper.
+- **Braucht dich in der Seitenliste** (Alex, 26 Dec): beside an open session the list starts with every session of the
+  Bereich that waits for Alex, whatever project it sits in (on Jeff's page: of all Bereiche); a waiting Unter-Session
+  stands there itself. The project tree under it stays unchanged. While the list is folded away, "Liste zeigen" shows
+  how many there are.
 - **Gelesen: the Eingang shows only unread answers and open decisions of sessions** (Alex, 22 Dec, like WhatsApp).
   A plain answer (`replied` without choices, also a free-text question) that Alex has read leaves the Eingang; a new
   answer comes back. Read means: Jeff (window or app) in front and focused, and the end of the newest answer in the

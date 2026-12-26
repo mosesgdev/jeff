@@ -2,6 +2,7 @@
 // for web/test/kopf.browser.test.ts. What is in the head comes from the URL:
 //   ?color=0 (no Bereich colour, e.g. from the Eingang)  &run=1 (läuft)  &auto=0 (no automatic project)
 //   &title=kurz  &srv=2 &wait=1 (servers and watchers left running)  &dark=1
+//   &need=3 (that many wait in the list: the number on "Liste zeigen")
 //   &v=koordinator | meeting (the other two heads that share the row)  &v=leiste (the shared bar alone, three extra parts)
 // "Link im Browser" shows after a click on the answer's link and stays (its 6 s are not counted here).
 import { createRoot } from "react-dom/client";
@@ -102,6 +103,7 @@ const view =
     <CoordinatorView area={a} areas={areas} project={projects[0]} sessions={sessions} agent="Jeff" onBack={nop} onSettings={nop} onDirect={nop} onSession={nop} onOpenSide={nop} />
   ) : (
     <ThreadSplit
+      need={Number(q.get("need") ?? 0)}
       onClose={nop}
       list={<Bereich area={a} areas={areas} sessions={sessions} agent="Jeff" fromEingang={new Set()} onSession={nop} open={S.id} openMeeting={null} project={null} onProject={nop} onMeeting={nop} onSettings={nop} />}
       pane={

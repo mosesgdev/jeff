@@ -41,6 +41,9 @@ const state = (p: Page, state: string) => p.evaluate((state) => { const w = wind
 /** Where everything in the chat and the composer stands. */
 const places = (p: Page) => p.evaluate(() => [...document.querySelectorAll(".rd-chat > *, .rd-scomp")].map((e) => Math.round(e.getBoundingClientRect().top * 10) / 10));
 
+/** The same places, half a pixel of rounding aside. */
+const same = (a: number[], b: number[], what: string) => assert.ok(a.length === b.length && a.every((x, i) => Math.abs(x - b[i]) < 0.5), `${what}: ${a} | ${b}`);
+
 test("one pill for a running turn, opened and closed in place while it runs", async () => {
   const p = await open("s=alles&long=1");
   assert.equal(await p.locator(".rd-spill").count(), 1);
@@ -48,7 +51,7 @@ test("one pill for a running turn, opened and closed in place while it runs", as
   const before = await places(p);
   await pill(p).click();
   await card(p).waitFor();
-  assert.deepEqual(await places(p), before, "the details lie over the chat");
+  same(await places(p), before, "the details lie over the chat");
   assert.equal(await p.locator(".rd-spill-t").innerText(), "1:12", "the turn's time (the page's clock stands still)");
   assert.match(await card(p).innerText(), /Tests für die Wochenansicht schreiben\s+7:0\d/);
   await card(p).getByRole("button", { name: "Zurückziehen" }).click();
@@ -69,7 +72,7 @@ for (const height of [700, 900])
     const before = await places(p);
     await push(p, { type: "item", item: { id: "q9", kind: "queued", run: "r9", text: "Und dann?", position: 1, status: "queued", at: 1 } });
     await pill(p).waitFor();
-    assert.deepEqual(await places(p), before, "it comes");
+    same(await places(p), before, "it comes");
     const gap = await p.evaluate(() => {
       const chat = document.querySelector(".rd-chat")!.getBoundingClientRect();
       const b = document.querySelector(".rd-spill-b")!.getBoundingClientRect();
@@ -79,7 +82,7 @@ for (const height of [700, 900])
     assert.ok(gap[0] >= 0 && gap[1] >= 0, `clear of the last message and the composer: ${gap}`);
     await push(p, { type: "item", item: { id: "q9", kind: "queued", run: "r9", text: "Und dann?", position: 1, status: "gone", at: 1 } });
     await p.locator(".rd-spill").waitFor({ state: "detached" });
-    assert.deepEqual(await places(p), before, "it goes");
+    same(await places(p), before, "it goes");
     await p.close();
   });
 

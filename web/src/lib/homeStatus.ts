@@ -107,6 +107,28 @@ export function kindOf(s: Session, kids: Session[] = [], now = Date.now()): Home
   return own;
 }
 
+/** One line of "Braucht dich": the session that waits itself and, for an Unter-Session, the one it sits under. */
+export type NeedRow = { s: Session; kind: HomeKind; top: Session };
+
+/** What waits for Alex, for the section at the top of the side list and the number on "Liste zeigen" (SessionTree.tsx,
+ *  DESIGN.md "Braucht dich"): newest first, over every project of the Bereich `scope` (none = everywhere). A waiting
+ *  Unter-Session stands there itself and not its Haupt-Session, unless that one waits too. The same rules as
+ *  `kindOf`: an Unter-Session's failure is its parent's business, a side question never waits. */
+export function needRows(all: Session[], scope?: string | null, now = Date.now()): NeedRow[] {
+  const byId = new Map(all.map((s) => [s.id, s]));
+  const out: NeedRow[] = [];
+  for (const s of all) {
+    const kind = ownKind(s, now);
+    if (kind.k !== "need") continue;
+    const p = s.parent && !s.branch ? byId.get(s.parent) : undefined;
+    const top = p && !p.archived ? p : s;
+    if (top !== s && kind.need === "blockiert") continue;
+    if (scope && top.area !== scope) continue;
+    out.push({ s, kind, top });
+  }
+  return out.sort((a, b) => activeOf(b.s) - activeOf(a.s));
+}
+
 export const rank = (k: HomeKind) => ({ need: 0, run: 1, neu: 2, seen: 3, rest: 4, off: 5 })[k.k];
 export const isNeed = (k: HomeKind) => k.k === "need";
 

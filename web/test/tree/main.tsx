@@ -24,12 +24,15 @@ const seed: Session[] = [
 const AREAS: AreaLook[] = [{ id: "jeff", name: "Jeff App", color: "#5b7cfa", ground: "", groundDark: "" }];
 
 function Page() {
-  const [sessions, setSessions] = useState(seed);
+  const many = Number(new URLSearchParams(location.search).get("n") ?? 0);
+  const [sessions, setSessions] = useState(() => [...seed, ...Array.from({ length: many }, (_, i) => mk(20 + i, { title: `Weitere Session ${i + 1}` }))]);
   const [open, setOpen] = useState<string | null>(null);
   const patch = (id: string, p: Partial<Session>) => setSessions((ss) => ss.map((s) => (s.id === id ? { ...s, ...p } : s)));
   W.open = (id: string) => (setOpen(id), patch(id, { seenAt: Date.now() }));
   W.done = (id: string) => patch(id, { closedAt: Date.now(), state: "replied" });
   W.reopen = (id: string) => patch(id, { closedAt: undefined });
+  // state(id, "waiting"): what waits comes to the top ("Braucht dich")
+  W.state = (id: string, state: string) => patch(id, { state: state as Session["state"], stateAt: Date.now(), ...(state === "waiting" ? { ask: { question: "Welcher Weg?" } } : { ask: null }) } as Partial<Session>);
   return (
     <div className="rd rd-root" style={{ height: "100vh", display: "flex" }}>
       <div className="rd-pad rd-narrow st-pad" style={{ width: 300 }}>

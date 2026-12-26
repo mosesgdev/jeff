@@ -37,7 +37,7 @@ import { SECTION_KEYS } from "../../lib/paneState.ts";
 import { ServerBadge, WaitBadge, busyWorkersOf, serverWhat, serversOf, stopServer, stopWaiter, waitersOf } from "./ServerBadge.tsx";
 import { useBarFit } from "../Bar.tsx";
 import { HEAD_FIT } from "./headFit.ts";
-import { useSplit } from "../Split.tsx";
+import { ListButton } from "../Split.tsx";
 import { useProjects } from "../../lib/projects.ts";
 import { parseReport } from "../../lib/reports.ts";
 
@@ -315,7 +315,6 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
   useEffect(() => setPeek(null), [id]);
   const peekChat = useChat(peek?.child ?? null, s?.profile);
   const area = areas.find((a) => a.id === s?.area);
-  const split = useSplit();
   const back = onClose
     ? { name: backTo?.name ?? area?.name ?? "Zurück", color: backTo ? backTo.color : area?.color, logo: backTo ? backTo.logo : area?.logo, logoFull: backTo ? backTo.logoFull : area?.logoFull, run: onClose }
     : area
@@ -640,7 +639,7 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
           {!btw && <div className={"rd-ses-h" + (scrolled ? " scrolled" : "")}>
           <div ref={headEl} className={"rd-bar rd-ses-hi" + (narrow ? " narrow" : "")}>
         {coord ? coord.head : <>
-        {split?.folded && <IconButton icon="rail" className="rd-list-btn" label="Liste zeigen" onClick={split.unfold} />}
+        <ListButton />
         {/* Beside a browser or terminal the column is narrow: arrow and swatch only, so the title keeps its room. */}
         <button type="button" className="rd-back" onClick={back.run} aria-label={`Zurück zu ${back.name}`} data-tip={`Zurück zu ${back.name} (⌘[)`}>
           <Icon name="left" size={14} />

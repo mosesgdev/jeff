@@ -80,3 +80,49 @@ test("an Unter-Session marked erledigt folds into +N at once", async () => {
   assert.equal(s1.fold, "+2");
   await page.close();
 });
+
+const wait = (page: Page, id: string, state = "waiting") => page.evaluate(({ id, state }) => (window as unknown as { state: (a: string, b: string) => void }).state(id, state), { id, state });
+const needed = (page: Page) => page.evaluate(() => [...document.querySelectorAll<HTMLElement>(".sn-row:not(.out)")].map((r) => r.dataset.need));
+const topOf = (page: Page, id: string) => page.evaluate((id) => Math.round(document.querySelector(`.st-row[data-id="${id}"]`)!.getBoundingClientRect().top * 10) / 10, id);
+
+test("Braucht dich: the waiting ones on top, the tree keeps every line; empty = gone", async () => {
+  const page = await setup();
+  await call(page, "open", "s3");
+  assert.equal(await page.locator(".sn").count(), 0);
+  const before = (await snap(page)).rows;
+  await wait(page, "k1");
+  await page.waitForTimeout(250);
+  assert.deepEqual(await needed(page), ["k1"], "the Unter-Session itself, not its Haupt-Session");
+  assert.match((await page.locator(".sn-row").innerText()).replace(/\s+/g, " "), /^Unter 1 Frage$/);
+  assert.deepEqual((await snap(page)).rows, before, "the tree under it is unchanged");
+  await page.locator(".sn-row").click();
+  await page.locator('.st-row.on[data-id="k1"]').waitFor();
+  await wait(page, "k1", "running");
+  await page.waitForTimeout(400);
+  assert.equal(await page.locator(".sn").count(), 0, "nothing waits: no section");
+  await page.close();
+});
+
+for (const [name, n, scroll] of [["a short list", 0, 0], ["a long one at its top", 30, 0], ["a long one scrolled", 30, 200]] as const)
+  test(`lines that come or go in Braucht dich do not move the line under the pointer (${name})`, async () => {
+    const page = await browser.newPage({ viewport: { width: 800, height: 420 } });
+    await page.goto(url + `?n=${n}`);
+    await page.waitForFunction(() => "open" in window);
+    await call(page, "open", n ? "s25" : "s3");
+    await page.evaluate((y) => (document.querySelector(".nl-scroll")!.scrollTop = y), scroll);
+    const id = await page.evaluate(() => [...document.querySelectorAll<HTMLElement>(".st-row")].find((r) => r.getBoundingClientRect().top > 120)!.dataset.id!);
+    await page.locator(`.st-row[data-id="${id}"]`).hover();
+    await page.waitForTimeout(450); // the rows' entrance
+    const at = await topOf(page, id);
+    for (const [s, state] of [["s1", "waiting"], ["k1", "waiting"], ["s1", "running"], ["k1", "running"], ["s1", "waiting"]] as const) {
+      await wait(page, s, state);
+      await page.waitForTimeout(250);
+      assert.equal(await topOf(page, id), at, `${s} ${state}`);
+    }
+    assert.deepEqual(await needed(page), ["s1"]);
+    await page.mouse.move(700, 200);
+    await page.waitForTimeout(350);
+    if (!scroll) assert.ok(await page.evaluate(() => document.querySelector(".sn")!.getBoundingClientRect().top >= document.querySelector(".nl-scroll")!.getBoundingClientRect().top - 1), "the pointer gone, the section shows");
+    assert.deepEqual(await page.evaluate(() => { const t = document.querySelector<HTMLElement>(".st-tree")!; return [t.style.paddingTop, t.style.paddingBottom]; }), ["", ""], "no room held open");
+    await page.close();
+  });

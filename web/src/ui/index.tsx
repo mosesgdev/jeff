@@ -58,7 +58,7 @@ import { fileUrl, useProjects } from "../lib/projects.ts";
 import { CoordSide, CoordinatorView, ProjectSettings } from "./views/Coordinator.tsx";
 import { ThreadSplit } from "./Split.tsx";
 import { useArrive } from "../lib/stableOrder.ts";
-import { ownKind } from "../lib/homeStatus.ts";
+import { needRows, ownKind } from "../lib/homeStatus.ts";
 import { KontextSide as KontextSideView, SideSheet } from "./views/Side.tsx";
 import { bereichModel } from "../lib/bereichModel.ts";
 import { quiet } from "./quiet.tsx";
@@ -673,6 +673,7 @@ function Frame({ ws }: { ws: JeffConfig }) {
     <div className={"rd-withside" + (pane ? "" : " side")}>
     <ThreadSplit
       pane={pane}
+      need={pane ? needRows(sessions, a.id || null).length : 0}
       className={pane ? "with-tree" : undefined}
       onClose={() => setView(base)}
       list={

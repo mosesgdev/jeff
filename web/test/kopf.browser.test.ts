@@ -298,3 +298,20 @@ for (const pane of ["browser", "terminal", "unter"] as const) {
     await page.close();
   });
 }
+
+test("Liste zeigen carries the number of what waits: named, beside nothing it covers, none at 0", async () => {
+  for (const [need, label, text] of [[0, "Liste zeigen", null], [1, "Liste zeigen, 1 braucht dich", "1"], [12, "Liste zeigen, 12 brauchen dich", "12"]] as const) {
+    const page = await open(955, `run=1&srv=2&need=${need}`, "browser");
+    const b = page.getByRole("button", { name: label, exact: true });
+    await b.waitFor();
+    assert.equal(await b.locator(".rd-list-n").count(), text ? 1 : 0);
+    if (text) {
+      assert.equal(await b.locator(".rd-list-n").innerText(), text);
+      const [n, next, col] = await page.evaluate(() => [".rd-list-n", ".rd-ses-hi > .rd-list-btn + *", ".rd-ses-c"].map((s) => { const r = document.querySelector(s)!.getBoundingClientRect(); return [r.left, r.top, r.right]; }));
+      assert.ok(n[0] >= col[0] && n[1] >= col[1], "inside the head");
+      assert.ok(n[2] <= next[0] + 6, `clear of the way back's arrow: ${n[2]} ${next[0]}`);
+    }
+    clean(await look(page), `Zahl ${need}`);
+    await page.close();
+  }
+});

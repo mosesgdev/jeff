@@ -733,6 +733,28 @@ body.shell-mac .rd .rd-pane-h label {
   line-height: 1;
   font-family: var(--f-ui);
 }
+.rd .sn-h {
+  font-weight: 500;
+  font-size: 12px;
+  line-height: 16px;
+  font-family: var(--f-ui);
+}
+.rd .sn.out,
+.rd .sn-row.out {
+  opacity: 0;
+}
+.rd .sn-t {
+  font-weight: 500;
+  font-size: 13px;
+  line-height: 18px;
+  font-family: var(--f-ui);
+}
+.rd .sn-p {
+  font-weight: 400;
+  font-size: 11.5px;
+  line-height: 16px;
+  font-family: var(--f-ui);
+}
 .rd .st-an,
 .rd .st-pn {
   font-weight: 500;
@@ -852,6 +874,12 @@ body.shell-mac .rd .rd-pane-h label {
 .rd .rd-ses-hi.narrow > .rd-back,
 .rd .rd-ses-hi[data-fit~="name"] > .rd-back {
   padding: 0 var(--s1);
+}
+.rd .rd-list-n {
+  font-weight: 600;
+  font-size: 10px;
+  line-height: 15px;
+  font-family: var(--f-ui);
 }
 .rd .rd-ses-hi:not(.narrow, [data-fit~="short"]) .rd-stl.c,
 .rd .rd-ses-hi:not(.narrow, [data-fit~="short"]) .rd-srv.short,

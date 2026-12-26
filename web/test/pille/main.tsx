@@ -1,14 +1,15 @@
 // The status pill and the folded turns in the real layout (navbar, list, session) with made-up data, for
 // web/test/pille.browser.test.ts. The session is a T3 one, its event stream is played by the page:
 //   window.push(event)  a T3 event ({type:"item",item} | {type:"session",session})   window.sent  what the app posted
-//   ?s=run | rest | wait | limit | branch | alles   &dark=1   &long=1 (a transcript taller than the window)
+//   ?s=run | rest | wait | limit | branch | alles   &dark=1   &need=1 (others wait: "Braucht dich")   &long=1 (a transcript taller than the window)
 import { createRoot } from "react-dom/client";
 import "../../src/elyx/Root.tsx"; // stylesheets, the German clock, a stub gateway
 import fixture from "../../src/elyx/fixture.json";
 import { ThreadSplit } from "../../src/ui/Split.tsx";
 import { TopBar } from "../../src/ui/TopBar.tsx";
 import { SessionView } from "../../src/ui/views/Session.tsx";
-import { Bereich } from "../../src/ui/views/Bereich.tsx";
+import { SessionTree } from "../../src/ui/views/SessionTree.tsx";
+import { needRows } from "../../src/lib/homeStatus.ts";
 import { Tooltips } from "../../src/ui/ui.tsx";
 import { areaLooks } from "../../src/ui/areas.ts";
 import type { JeffConfig } from "../../src/lib/api.ts";
@@ -31,7 +32,13 @@ const kids = V === "wait" || V === "alles" ? [
   ses({ id: "t3~k1", native: "k1", title: "Tests für die Wochenansicht schreiben", state: "running", parent: S.id, stateAt: NOW - 420_000 }),
   ses({ id: "t3~k2", native: "k2", title: "Prüft die Suche mit sehr vielen Terminen und langen Titeln auf dem kleinen Fenster", state: "running", parent: S.id, stateAt: NOW - 65_000 }),
 ] : [];
-const sessions = [S, ...kids, ses({ id: "t3~b", native: "b", title: "Zweite Session" })];
+const sessions = [S, ...kids, ses({ id: "t3~b", native: "b", title: "Zweite Session", project: "export" }),
+  ...(q.get("need") === "1" ? [
+    ses({ id: "t3~f", native: "f", title: "Export als PDF mit eigenem Briefkopf", state: "waiting", preview: "Freigabe: pnpm deploy", project: "export", stateAt: NOW - 90_000 }),
+    ses({ id: "t3~h", native: "h", title: "Haupt-Session Rechnungen", state: "running", project: "rechnungen" }),
+    ses({ id: "t3~hk", native: "hk", title: "Prüft die Beträge", state: "waiting", ask: { question: "Netto oder brutto?" }, parent: "t3~h", stateAt: NOW - 50_000 } as Partial<Session>),
+  ] : []),
+];
 
 let n = 0;
 const at = (min: number) => NOW - min * 60_000;
@@ -62,7 +69,7 @@ g.fetch = async (input: unknown, init?: { method?: string }) => {
   const u = new URL(String(input), "http://x");
   if (init?.method && init.method !== "GET") (window as unknown as { sent: string[] }).sent.push(u.pathname);
   const body: unknown =
-    u.pathname === "/api/projects" ? { projects: [], vault: "muster", vaultWant: "" }
+    u.pathname === "/api/projects" ? { projects: [{ id: "export", area: "app", name: "Export & Vorlagen", updated: NOW, closed: null }, { id: "rechnungen", area: "app", name: "Rechnungen", updated: NOW, closed: null }], vault: "muster", vaultWant: "" }
     : u.pathname === "/api/sessions" ? { sessions, harnesses: [{ id: "t3", online: true }] }
     : u.pathname.endsWith("/work") ? { host: "macbook", work: { cwd: "/w/muster", branch: V === "branch" || V === "alles" ? "main" : "t3/suche", base: null, files: [], add: 0, del: 0, untracked: 0, pr: null } }
     : init?.method === "POST" || init?.method === "DELETE" ? {}
@@ -87,6 +94,7 @@ g.EventSource = class {
 
 const a = areas[0];
 document.documentElement.style.background = dark ? "#141414" : "#f3f3f3";
+const opened = (id: string) => void (window as unknown as { opened: string[] }).opened.push(id);
 function App() {
   // The server's list moves too (window.list(state)): a finished turn ends in both sources.
   const [state, setState] = useState(S.state);
@@ -100,8 +108,19 @@ function App() {
       <div className="rd-withside">
         <ThreadSplit
           onClose={nop}
-          list={<Bereich area={a} areas={areas} sessions={sessions1} agent="Jeff" fromEingang={new Set()} onSession={nop} open={S.id} openMeeting={null} project={null} onProject={nop} onMeeting={nop} onSettings={nop} />}
-          pane={<SessionView id={S.id} known={S1} all={sessions1} areas={areas} menuAreas={areas} agent="Jeff" onArea={nop} onOrigin={nop} onClose={nop} backTo={a} onSession={(id: string) => (window as unknown as { opened: string[] }).opened.push(id)} />}
+          need={needRows(sessions1, "app", NOW).length}
+          className="with-tree"
+          list={
+            <div className="rd-pad rd-narrow st-pad">
+              <div className="st-top">
+                <span className="st-top-t">Muster App</span>
+              </div>
+              <div className="rd-bscroll nl-scroll">
+                <SessionTree all={sessions1} areas={areas} scope="app" open={S.id} onOpen={opened} onMenu={nop} onNew={nop} tip={(t) => t} />
+              </div>
+            </div>
+          }
+          pane={<SessionView id={S.id} known={S1} all={sessions1} areas={areas} menuAreas={areas} agent="Jeff" onArea={nop} onOrigin={nop} onClose={nop} backTo={a} onSession={opened} />}
         />
       </div>
     </main>

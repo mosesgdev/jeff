@@ -12,7 +12,7 @@ import { pickable, useProjects, type Project } from "../../lib/projects.ts";
 import { setConversation, startSession, type Session } from "../../lib/sessions.ts";
 import type { AreaLook } from "../areas.ts";
 import { info } from "../eingang/store.ts";
-import { useSplit } from "../Split.tsx";
+import { ListButton } from "../Split.tsx";
 import { Button, Composer, Dot, Icon, IconButton, Spinner, StatusLabel, Swatch, cx, type IconName } from "../ui.tsx";
 import { Bar } from "../Bar.tsx";
 import { activeOf, since } from "./Bereich.tsx";
@@ -35,7 +35,6 @@ export function MeetingView({ id, area, areas, sessions, agent, onClose, onSessi
   const me = meOf(data);
   const list = useMeetings(area.id)?.list ?? [];
   const projects = useProjects(area.id)?.projects ?? [];
-  const split = useSplit();
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
@@ -100,7 +99,7 @@ export function MeetingView({ id, area, areas, sessions, agent, onClose, onSessi
           <div className="rd-ses-c">
             <div className="rd-ses-h">
               <Bar className="rd-ses-hi" acts={canSummarize ? [{ icon: "spark", label: busy ? "Fasst zusammen" : data?.summary ? "Neu zusammenfassen" : "Zusammenfassen", run, quiet: true, disabled: busy, mark: busy ? <Spinner /> : undefined }] : []}>
-                {split?.folded && <IconButton icon="rail" className="rd-list-btn" label="Liste zeigen" onClick={split.unfold} />}
+                <ListButton />
                 {back}
                 <span className="rd-bar-fix rd-i4">/</span>
                 <Icon name={talk ? "talk" : "cal"} size={14} />

@@ -2798,6 +2798,66 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
   -moz-osx-font-smoothing: grayscale;
   padding-top: var(--s1);
 }
+.rd .st-tree {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s1);
+}
+/* "Braucht dich" over the tree: a shortcut to what waits, one line each. */
+.rd .sn {
+  display: flex;
+  flex-direction: column;
+  padding-bottom: var(--s2);
+  transition: opacity var(--d1) var(--ease);
+}
+.rd .sn-h {
+  padding: var(--s1) var(--s2);
+  font: 500 12px/16px var(--f-ui);
+  color: var(--ink3);
+}
+.rd .sn-row {
+  display: flex;
+  align-items: center;
+  gap: var(--gap);
+  width: 100%;
+  min-width: 0;
+  height: 30px;
+  padding: 0 var(--s2);
+  border-radius: var(--r-ctl);
+  text-align: left;
+  color: var(--ink);
+  transition: background-color var(--d1) var(--ease), opacity var(--d1) var(--ease);
+}
+.rd .sn-row:hover {
+  background: var(--hover);
+}
+.rd .sn-row:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+.rd .st[data-ready] .sn-row {
+  animation: rd-fadein var(--d1) ease-out;
+}
+.rd :is(.sn, .sn-row).out {
+  opacity: 0;
+}
+.rd .sn-t {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font: 500 13px/18px var(--f-ui);
+}
+.rd .sn-p {
+  flex: 0 1 auto;
+  max-width: 27%;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font: 400 11.5px/16px var(--f-ui);
+  color: var(--ink3);
+}
 .rd .st-a {
   display: flex;
   flex-direction: column;
@@ -3528,6 +3588,24 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
 .rd .rd-ses-hi > .rd-list-btn {
   margin-right: calc(-1 * var(--s1));
   --hit-x: -4px;
+}
+/* what waits in the folded list, on the button's corner: the head's widths stay as they are */
+.rd .rd-list-n {
+  position: absolute;
+  top: -4px;
+  left: calc(50% + var(--s05));
+  min-width: 15px;
+  height: 15px;
+  padding: 0 var(--s1);
+  border-radius: var(--r-full);
+  font: 600 10px/15px var(--f-ui);
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  color: var(--st-need-on);
+  background: var(--st-need);
+  box-shadow: 0 0 0 2px var(--raise);
+  pointer-events: none;
+  animation: rd-fadein var(--d1) ease-out;
 }
 /* One sidebar button (Alex, 21 Dec): while a rail stands, its own button brings a folded list back (Rail.tsx); the
    head's "Liste zeigen" is only for the navbar on top and Fokusmodus. */

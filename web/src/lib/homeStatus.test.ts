@@ -2,7 +2,7 @@
 // orchestrator rule.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { SEEN_MAX_MS, batchWorkersOf, chatActivity, heldInBackground, homeGroups, kindOf, ownKind, rank, totals, visibleRows, waitersOf, wordOf } from "./homeStatus.ts";
+import { SEEN_MAX_MS, batchWorkersOf, chatActivity, heldInBackground, homeGroups, kindOf, needRows, ownKind, rank, totals, visibleRows, waitersOf, wordOf } from "./homeStatus.ts";
 import type { Session } from "./sessions.ts";
 
 const NOW = 1_800_000_000_000;
@@ -169,4 +169,23 @@ test("'Denkt nach' and the stop only during a real turn; batch workers after it 
   assert.equal(chatActivity(held, "idle").turn, false);
   assert.equal(chatActivity(held, null).turn, false);
   assert.deepEqual(chatActivity(held, "idle").background.map((w) => w.id), ["proc_b"]);
+});
+
+test("Braucht dich: over every project, the waiting Unter-Session instead of its Haupt-Session", () => {
+  const p = ses({ id: "p", state: "running", project: "a" });
+  const kid = ses({ id: "k", state: "waiting", parent: "p", project: "x", area: "immo", activeAt: NOW - 1 });
+  const own = ses({ id: "o", state: "waiting", project: "b", activeAt: NOW - 2 });
+  const others = [
+    ses({ id: "btw", state: "waiting", parent: "p", side: true }),
+    ses({ id: "neu", state: "replied" }),
+    ses({ id: "lauf", state: "running" }),
+    ses({ id: "kf", state: "failed", parent: "p" }),
+    ses({ id: "weg", state: "waiting", archived: true }),
+  ];
+  const all = [p, own, kid, ...others];
+  assert.deepEqual(needRows(all, "jeff", NOW).map((r) => [r.s.id, r.top.id, wordOf(r.kind)]), [["k", "p", "Braucht dich"], ["o", "o", "Braucht dich"]], "the Unter-Session counts where its Haupt-Session sits");
+  assert.deepEqual(needRows(all, "immo", NOW), []);
+  assert.deepEqual(needRows([...all, ses({ id: "i", area: "immo", state: "failed", activeAt: NOW - 3 })], null, NOW).map((r) => r.s.id), ["k", "o", "i"], "Jeff's own page: every Bereich, a fresh failure too");
+  assert.deepEqual(needRows([{ ...p, state: "waiting", activeAt: NOW - 5 }, kid], null, NOW).map((r) => r.s.id), ["k", "p"], "both wait: both stand there");
+  assert.deepEqual(needRows([ses({ id: "c", state: "waiting", parent: "p", branch: true }), p], null, NOW).map((r) => r.top.id), ["c"], "a /branch copy is a session of its own");
 });

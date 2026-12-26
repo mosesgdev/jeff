@@ -246,6 +246,17 @@ beside the tree sits in an inset, rounded panel (margin 8, radius 12 = the sheet
 radius 8 (12 − 4 padding); +, ⋯ and "+N" press to 0.96 and reach 40px wide; a status change cross-fades its glyph and a
 project opening staggers its rows, both only after the first paint and never with reduced motion.
 
+**Braucht dich (Alex, 26 Dec; `SessionTree.tsx` Need, `lib/homeStatus.ts` needRows).** Over the tree stands what waits, across
+every project of the Bereich (on Jeff's own page across all Bereiche): one 30px line each with status glyph, title, status word
+(Frage, Freigabe, Braucht dich, Blockiert) and, small in `--ink3`, the project (without one, on Jeff's page, the Bereich). A
+waiting Unter-Session stands there itself, not also its Haupt-Session. It is a shortcut: the tree under it stays exactly as it
+is and every session keeps its place there; the open session is marked only in the tree. Nothing waits: no section. There is no
+section for "Läuft". Lines entering or leaving it are the only movement in the held order, and they never move the tree under
+the pointer: the scroll position makes up for them (`lib/steady.ts`; where it cannot, room is held open until the pointer
+leaves); a line that leaves fades first (150ms). Folded away, "Liste zeigen" carries the number of these lines (15px amber
+badge on the button's corner, so the head keeps its widths; also in its label: "Liste zeigen, 2 brauchen dich"); 0 shows no
+number, "Session einblenden" never has one. No counterpart on the iPhone (no side list; Home already lists what waits first).
+
 **iPhone:** the same marks on the Bereich page and on Home: project app icons in the project colour, Unter-Sessions
 with the tree line, status as icon and word. The runner is the row's logo (T3's logo, Jeff's face), not the `T3` /
 `Hermes` badge: an iPhone row already has that icon, and badge plus logo plus "T3" in the meta line said it three times

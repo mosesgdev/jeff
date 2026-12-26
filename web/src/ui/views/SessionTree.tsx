@@ -10,13 +10,17 @@
 //   - Status: a glyph (blue dot = braucht dich, ring = läuft, grey dot = neu); an open decision also says its word
 //     (Frage, Freigabe, Braucht dich, Blockiert). A folded line carries the count of what waits inside it.
 //   - Actions (+, ⋯) only on hover. A click on a folded line opens it for a look (peek) until another session opens.
+// "Braucht dich" (Alex, 26 Dec): over the tree every session that waits, across the Bereich's projects (on Jeff's page
+// across all Bereiche), one line each; lib/homeStatus.ts needRows. A shortcut: the tree under it stays as it is, and
+// lines that come or go there never move the tree under the pointer (steady.ts).
 // Order freezes while the split view is open (lib/stableOrder.ts); a new session comes in at the top of its group.
 // Erledigt (Alex, 20 Dec): a session marked erledigt leaves its line at once and "N erledigt" counts it, also the
 // open one (it stays open beside the list). Only a session that was already erledigt when it opened (from
 // "N erledigt") keeps its line, so Alex sees where he is; Wieder öffnen brings a line back at once.
 import { Fragment, useEffect, useRef, useState } from "react";
 import { useHeldOrder, useOpenedOff } from "../../lib/stableOrder.ts";
-import { kindOf, ownKind, rank, wordOf, type HomeKind } from "../../lib/homeStatus.ts";
+import { kindOf, needRows, ownKind, rank, wordOf, type HomeKind, type NeedRow } from "../../lib/homeStatus.ts";
+import { useFading, useSteady } from "../../lib/steady.ts";
 import { activeOf, btwTitle } from "../../lib/sessionOrder.ts";
 import { projectColor } from "../../lib/projectColor.ts";
 import { useProjects } from "../../lib/projects.ts";
@@ -41,6 +45,34 @@ function Sum({ need, run }: { need: number; run: number }) {
   if (need) return <span className="st-sum w" aria-label={`${need} brauchen dich`}>{need}</span>;
   if (run) return <span className="st-sum run" aria-label={`${run} laufen`}><Spinner size={10} /></span>;
   return null;
+}
+
+/** "Braucht dich" at the top: what waits, wherever it sits. It fades out as a whole once nothing waits. */
+function Need({ rows, areas, scope, onOpen, onMenu, tip }: { rows: { item: NeedRow; out: boolean }[]; areas: AreaLook[] } & Pick<Props, "scope" | "onOpen" | "onMenu" | "tip">) {
+  if (!rows.length) return null;
+  return (
+    <section className={cx("sn", rows.every((r) => r.out) && "out")} aria-label="Braucht dich">
+      <h3 className="sn-h">Braucht dich</h3>
+      {rows.map(({ item: { s, kind, top }, out }) => {
+        const t = btwTitle(s);
+        return (
+          <button key={s.id} type="button" className={cx("sn-row", out && "out")} data-need={s.id} inert={out} onClick={() => onOpen(s.id)} onContextMenu={(e) => onMenu(e, s)} title={tip(t.title, activeOf(s))}>
+            <Glyph kind={kind} />
+            <Clip className="sn-t" text={t.title} />
+            <span className={"st-word" + (kind.k === "need" ? " " + kind.need : "")}>{wordOf(kind)}</span>
+            <Where s={top} areas={areas} scope={scope} />
+          </button>
+        );
+      })}
+    </section>
+  );
+}
+/** The project a waiting session sits in; without one its Bereich, where that is not said already. */
+function Where({ s, areas, scope }: { s: Session; areas: AreaLook[]; scope?: string | null }) {
+  const area = areas.find((a) => a.id && a.id === s.area);
+  const pj = useProjects(s.project ? (area?.id ?? "") : "");
+  const name = s.project ? (pj?.projects.find((p) => p.id === s.project)?.name ?? s.project.replace(/[-_]+/g, " ")) : scope ? "" : (area?.name ?? "");
+  return name ? <span className="sn-p">{name}</span> : null;
 }
 
 const runner = (s: Session) => (s.harness.startsWith("t3") ? "T3" : "Hermes");
@@ -126,8 +158,14 @@ export function SessionTree({ all, areas, scope, open, onOpen, onMenu, onNew, ti
     );
   };
 
+  const need = useFading(arrange("need", needRows(all, scope, now), (r) => r.s.id), (r) => r.s.id);
+  const body = useRef<HTMLDivElement>(null);
+  useSteady(body, ".nl-scroll", need.map((r) => r.item.s.id).join("\n"));
+
   return (
     <nav ref={nav} className="st" aria-label="Sessions" data-side data-ready={ready ? "" : undefined}>
+      <Need rows={need} areas={areas} scope={scope} onOpen={onOpen} onMenu={onMenu} tip={tip} />
+      <div ref={body} className="st-tree">
       {blocks.map((a) => {
         const key = a.id || "-";
         const mine = live(top.filter((s) => areaOf(s) === a.id));
@@ -163,6 +201,7 @@ export function SessionTree({ all, areas, scope, open, onOpen, onMenu, onNew, ti
           </section>
         );
       })}
+      </div>
     </nav>
   );
 }

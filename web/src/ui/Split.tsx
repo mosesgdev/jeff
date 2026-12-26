@@ -2,7 +2,7 @@
 // threads). The list stays on the left and narrows to a column, the thread opens on the right with its own
 // close. Esc closes the thread. On a narrow window the thread takes the whole stage. See DESIGN.md, "Thread pane".
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
-import { cx } from "./ui.tsx";
+import { IconButton, Icon, cx } from "./ui.tsx";
 import { claimSide } from "./sideButton.ts";
 import { PANE_EVENT, dragDivider, paneOpen, saveWidth, savedWidth } from "./grip.ts";
 
@@ -20,11 +20,36 @@ const PEEK_STRIP = 200;
 const GRIP = 12;
 
 /** For the thread in the pane: is the list folded away, and how to pull it open again (the session's "Liste" button). */
-const SplitCtx = createContext<{ folded: boolean; unfold: () => void } | null>(null);
+const SplitCtx = createContext<{ folded: boolean; unfold: () => void; need: number } | null>(null);
 export const useSplit = () => useContext(SplitCtx);
 
-/** `listWidth`: the narrow list's start width in px; unset = as last dragged on this device (localStorage), else 340. */
-export function ThreadSplit({ list, pane, onClose, className, listWidth }: { list: ReactNode; pane: ReactNode | null; onClose: () => void; className?: string; listWidth?: number }) {
+const showLabel = (need: number) => (need ? `Liste zeigen, ${need} ${need === 1 ? "braucht" : "brauchen"} dich` : "Liste zeigen");
+/** "Liste zeigen" in the head of what is open, while the list beside it is folded away: with the number of lines its
+ *  "Braucht dich" has (none: no number). */
+export function ListButton() {
+  const split = useSplit();
+  if (!split?.folded) return null;
+  return (
+    <IconButton
+      icon={
+        <>
+          <Icon name="rail" size={14} />
+          {split.need > 0 && (
+            <span className="rd-list-n" aria-hidden>
+              {split.need > 99 ? "99+" : split.need}
+            </span>
+          )}
+        </>
+      }
+      className="rd-list-btn"
+      label={showLabel(split.need)}
+      onClick={split.unfold}
+    />
+  );
+}
+
+/** `need`: what waits in the list (needRows), for "Liste zeigen". `listWidth`: the narrow list's start width in px; unset = as last dragged on this device (localStorage), else 340. */
+export function ThreadSplit({ list, pane, onClose, className, listWidth, need = 0 }: { list: ReactNode; pane: ReactNode | null; onClose: () => void; className?: string; listWidth?: number; need?: number }) {
   const open = !!pane;
   useEffect(() => {
     if (!open) return;
@@ -131,7 +156,7 @@ export function ThreadSplit({ list, pane, onClose, className, listWidth }: { lis
     setPeek("in");
   }, [tight, listW]);
   // folded, the rail's sidebar button brings the list back (sideButton.ts)
-  useEffect(() => (folded && !peek ? claimSide({ label: "Liste zeigen", rank: 1, run: showList }) : undefined), [folded, peek, showList]);
+  useEffect(() => (folded && !peek ? claimSide({ label: showLabel(need), rank: 1, run: showList }) : undefined), [folded, peek, showList, need]);
   const down = (e: React.PointerEvent) => {
     const el = row.current;
     if (!el) return;
@@ -159,7 +184,7 @@ export function ThreadSplit({ list, pane, onClose, className, listWidth }: { lis
       {open && <div className="rd-grip rd-split-grip" role="separator" aria-orientation="vertical" aria-label={folded ? "Liste aufziehen" : "Breite ziehen (Doppelklick: Standard)"} data-tip={folded ? "Liste aufziehen" : undefined} onPointerDown={down} onDoubleClick={reset} />}
       {open && (
         <section className="rd-split-r" inert={!!peek}>
-          <SplitCtx.Provider value={{ folded: folded && !peek, unfold: showList }}>{pane}</SplitCtx.Provider>
+          <SplitCtx.Provider value={{ folded: folded && !peek, unfold: showList, need }}>{pane}</SplitCtx.Provider>
         </section>
       )}
       {peek && <div className="rd-split-scrim" aria-hidden="true" onPointerDown={layBack} />}
