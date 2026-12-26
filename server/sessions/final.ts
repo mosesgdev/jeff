@@ -1,6 +1,7 @@
 // What an Eingang card (and any summary of it) may show of a Hermes session: only the final, visible answer
 // of a finished turn. Thoughts, tool calls, tool output and the lines Jeff says between steps never count,
 // and a turn that is still working (its last message a tool call or a tool result) has no answer yet.
+import { ownRows } from "../../web/src/lib/compaction.ts";
 import { stripNote } from "../hermes/note.ts";
 
 export type RawMsg = { role?: string; content?: unknown; tool_calls?: unknown; display_kind?: string | null };
@@ -9,7 +10,7 @@ const textOf = (c: unknown): string => (typeof c === "string" ? c : Array.isArra
 const calls = (m: RawMsg) => Array.isArray(m.tool_calls) && m.tool_calls.length > 0;
 
 export function finalTurn(list: RawMsg[]): { role: "user" | "assistant"; text: string } | null {
-  const msgs = (list ?? []).filter((m) => !m.display_kind && (m.role === "user" || m.role === "assistant" || m.role === "tool"));
+  const msgs = ownRows(list).filter((m) => !m.display_kind && (m.role === "user" || m.role === "assistant" || m.role === "tool"));
   let i = msgs.length - 1;
   // Trailing assistant messages with nothing to say (a thought only) are no step and no answer.
   while (i >= 0 && msgs[i].role === "assistant" && !calls(msgs[i]) && !stripNote(textOf(msgs[i].content)).trim()) i--;
@@ -35,7 +36,7 @@ export function finalTurn(list: RawMsg[]): { role: "user" | "assistant"; text: s
 export function stateTurn(list: RawMsg[]): { role: "user" | "assistant"; text: string } | null {
   const done = finalTurn(list);
   if (done) return done;
-  const msgs = (list ?? []).filter((m) => !m.display_kind && (m.role === "user" || m.role === "assistant" || m.role === "tool"));
+  const msgs = ownRows(list).filter((m) => !m.display_kind && (m.role === "user" || m.role === "assistant" || m.role === "tool"));
   let i = msgs.length - 1;
   while (i >= 0 && msgs[i].role === "assistant" && !calls(msgs[i]) && !stripNote(textOf(msgs[i].content)).trim()) i--;
   if (i < 0 || !(msgs[i].role === "tool" || calls(msgs[i]))) return null;

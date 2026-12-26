@@ -25,6 +25,7 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { cleanLine } from "./preview.ts";
 import { scopeApproval } from "./approval.ts";
+import { ownRows } from "../../web/src/lib/compaction.ts";
 import { storedMessages, storedRaw } from "../hermes/rest.ts";
 import { gatewayClient } from "../hermes/client.ts";
 import { addNote, notesOf, withNotes } from "../hermes/commands.ts";
@@ -95,7 +96,7 @@ const textOf = (c: unknown): string => (typeof c === "string" ? c : Array.isArra
 async function gatewayMessages(native: string, profile?: string): Promise<{ role: "user" | "assistant"; text: string }[]> {
   const r = await gatewayClient(profile || undefined).rpc<any>("session.resume", { session_id: native });
   const out: { role: "user" | "assistant"; text: string }[] = [];
-  for (const m of (r.messages ?? []) as any[]) {
+  for (const m of ownRows(r.messages)) {
     // Timeline rows (model switches, delegations) are not turns; a skill invocation is (shown as typed).
     if (m.display_kind && m.display_kind !== "skill_invocation") continue;
     const t = stripNote(textOf(m.content)).trim();
@@ -742,6 +743,8 @@ export function startSessions() {
     for (const s of Object.values(v.sessions)) {
       if (s.state === "done" && !s.closedAt && s.updatedAt > recent) s.state = "replied";
       s.stateAt ??= s.updatedAt;
+      // Not read again while closed, and older counts took in Hermes' compaction rows: count afresh when he writes.
+      if (s.closedAt) delete s.usersAt;
       if (s.preview) s.preview = cleanLine(s.preview);
     }
   });

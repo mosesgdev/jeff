@@ -2,6 +2,7 @@
 // ("Als Gespräch speichern") is also a meeting, to read again later. Pure functions, no I/O: which sessions count,
 // their turns as a transcript, the summary prompt, and where the conversation goes (its Bereich).
 import { artifactOf, parseAttrs } from "../../web/src/lib/answer.ts";
+import { ownRows } from "../../web/src/lib/compaction.ts";
 import { createHash } from "node:crypto";
 import type { MeetingLine, MeetingSummary } from "./parse.ts";
 
@@ -43,7 +44,7 @@ const timeOf = (m: any): number | null => {
  *  hidden note, attachments), `jeff` Jeff's. */
 export function turnsFrom(raw: any[], clean: { user: (t: string) => string; jeff: (t: string) => string }): Turn[] {
   const out: Turn[] = [];
-  for (const m of raw ?? []) {
+  for (const m of ownRows(raw)) {
     if (m?.role !== "user" && m?.role !== "assistant") continue;
     if (m.display_kind && m.display_kind !== "skill_invocation") continue;
     const text = (m.role === "user" ? clean.user : clean.jeff)(textOf(m.content)).trim();

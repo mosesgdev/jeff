@@ -3,6 +3,7 @@
 // joined into one turn stand one by one again, and his answer to a question (kept only as the clarify tool's result)
 // stands where he gave it. `at`: when it was stored (ms).
 import { sentParts } from "../../web/src/lib/appNote.ts";
+import { ownRows } from "../../web/src/lib/compaction.ts";
 import { stripNote } from "./note.ts";
 
 export type Turn = { /** "joined": a further message of the same stored turn; "answer": to a question. Both are Alex's; only "user"
@@ -29,7 +30,7 @@ export function clarifyAnswer(content: unknown): string {
 /** Jeff's consecutive texts are one turn. */
 export function turnsOf(raw: any[]): Turn[] {
   const out: Turn[] = [];
-  for (const m of raw) {
+  for (const m of ownRows(raw)) {
     if (m.display_kind && m.display_kind !== "skill_invocation") continue;
     if (m.role === "tool") {
       const t = (m.tool_name ?? m.name) === "clarify" ? clarifyAnswer(m.content) : "";

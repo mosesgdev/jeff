@@ -7,6 +7,7 @@ import { progressIn } from "./workers.ts";
 import { gatewayClient, type GwEvent } from "../hermes/client.ts";
 import { DEFAULT_PROFILE } from "../hermes/runtime.ts";
 import { stripNote } from "../hermes/note.ts";
+import { ownRows, ownText } from "../../web/src/lib/compaction.ts";
 import { fileRef } from "../../web/src/lib/fileref.ts";
 import { btwFrame } from "../../web/src/lib/btw.ts";
 import { isPlaceholder } from "./titles.ts";
@@ -152,7 +153,7 @@ export class HermesHarness implements Harness {
         this.turning.delete(native);
         this.activity(native, null);
         void this.readTitle(native, e.session_id!);
-        const text = textOf(p.text ?? p.content);
+        const text = ownText(textOf(p.text ?? p.content));
         return this.update(native, { state: "replied", ...(text.trim() ? { preview: oneLine(text) } : {}), lastAnswer: stripNote(text).trim() } as any);
       }
       case "status.update":
@@ -327,7 +328,7 @@ export class HermesHarness implements Harness {
       // A turn that started during the read makes it stale.
       if (this.turning.has(native) || this.open.has(native)) return null;
       const t = stateTurn(list);
-      return t && { ...t, users: list.filter((m) => m.role === "user" && !m.display_kind).length };
+      return t && { ...t, users: ownRows(list).filter((m) => m.role === "user" && !m.display_kind).length };
     }
     const msgs = await this.messages(native, profile);
     const last = msgs[msgs.length - 1];

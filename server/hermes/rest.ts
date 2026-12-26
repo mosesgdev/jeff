@@ -1,6 +1,7 @@
 // The Hermes API server (REST): health, model, stored sessions and their history. Live turns go
 // over the gateway (client.ts / bridge.ts); this is for lists and stored truth.
 import { config } from "../core/config.ts";
+import { ownRows } from "../../web/src/lib/compaction.ts";
 import { stripNote } from "./note.ts";
 
 export type StoredSession = { id: string; title: string | null; source: string; lastActive: number; messages: number; parent?: string | null };
@@ -55,7 +56,7 @@ export async function storedRaw(id: string): Promise<any[]> {
 /** User and assistant turns of a stored session, without Jeff's hidden note. */
 export async function storedMessages(id: string): Promise<{ role: "user" | "assistant"; text: string }[]> {
   const r = await hermesJson<any>(`/api/sessions/${encodeURIComponent(id)}/messages?inline_images=false`);
-  return ((r.data ?? r.messages ?? []) as any[])
+  return ownRows(r.data ?? r.messages)
     .filter((m) => (m.role === "user" || m.role === "assistant") && text(m.content).trim())
     .map((m) => ({ role: m.role, text: stripNote(text(m.content)).trimEnd() }));
 }
