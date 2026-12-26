@@ -46,7 +46,9 @@ export function PdfView({ src, name, zoom, api, onFail, onLink }: { src: string;
     pdfjs()
       .then(async (l) => {
         if (!live) return;
-        task = l.getDocument({ url: src, useWorkerFetch: false, BinaryDataFactory: Decoders, wasmUrl: "/", isEvalSupported: false } as Parameters<Lib["getDocument"]>[0]);
+        // enableHWA: pages on GPU canvases. On pdf.js' default, a canvas in main memory, the first stroke froze the whole
+        // page for 5.7 s in Chrome 159 on mini1 (26 Dec; an empty page with such a canvas does the same).
+        task = l.getDocument({ url: src, useWorkerFetch: false, BinaryDataFactory: Decoders, wasmUrl: "/", isEvalSupported: false, enableHWA: true } as Parameters<Lib["getDocument"]>[0]);
         const d = await task.promise;
         const pages = await Promise.all(Array.from({ length: d.numPages }, (_, i) => d.getPage(i + 1)));
         if (live) setDoc({ d, pages, lib: l });

@@ -36,9 +36,28 @@ async function open(size = { width: 1440, height: 900 }): Promise<Page> {
 const chips = (p: Page) => p.locator(".rd-scomp .rd-qchip").allInnerTexts().then((x) => x.map((t) => t.replace(/\s+/g, " ").trim()));
 const hint = (p: Page) => p.locator(".rd-scomp .rd-cdrop.on");
 const sent = (p: Page) => p.evaluate(() => (window as unknown as { bodies: { text: string; files?: { path: string }[] }[] }).bodies);
+/** Where it stands once it stands still: the columns glide when the Nebenbereich opens. */
+const still = (l: Locator) =>
+  l.evaluate(
+    (e) =>
+      new Promise<{ x: number; y: number; width: number; height: number }>((ok) => {
+        let was = "";
+        let same = 0;
+        const look = () => {
+          const { x, y, width, height } = e.getBoundingClientRect();
+          const now = [x, y, width, height].join();
+          same = now === was ? same + 1 : 0;
+          was = now;
+          if (same >= 10) ok({ x, y, width, height });
+          else requestAnimationFrame(look);
+        };
+        look();
+      }),
+  );
 async function lift(p: Page, from: Locator, to: Locator) {
-  const a = (await from.boundingBox())!;
-  const b = (await to.boundingBox())!;
+  await still(to);
+  const a = await still(from);
+  const b = await still(to);
   await p.mouse.move(a.x + Math.min(40, a.width / 2), a.y + a.height / 2);
   await p.mouse.down();
   await p.mouse.move(a.x + 60, a.y + a.height / 2 + 12, { steps: 4 });
