@@ -4,8 +4,9 @@
 // click opens the details as a card over it, in place; Esc, a click elsewhere or the pill close it.
 import { Fragment, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { clockAt, pillSince, pillStates, pillWord, type PillInput, type PillState, type PillTask } from "../../../lib/statusPill.ts";
+import { workDur } from "../../../lib/turnSum.ts";
 import { Button, Icon, cx, useDismiss, useLeaving, type IconName } from "../../ui.tsx";
-import { Shimmer, dur, toolInfo, useNow } from "./Turn.tsx";
+import { Shimmer, toolInfo, useNow } from "./Turn.tsx";
 
 const iconOf = (s: PillState, status?: string | null): IconName => {
   switch (s.k) {
@@ -60,7 +61,7 @@ export function StatusPill({ input, onSession, onUnqueue, onBranchSeen }: { inpu
         <span className="rd-spill-w" aria-live="polite">
           {lead.k === "work" ? <Shimmer key={word} text={word} /> : <span key={lead.k}>{word}</span>}
         </span>
-        {since != null && <span className="rd-spill-t">{dur((now - since) / 1000)}</span>}
+        {since != null && <span className="rd-spill-t">{workDur((now - since) / 1000)}</span>}
         {rest > 0 && (
           <span className="rd-spill-n" aria-label={rest === 1 ? "und 1 weiterer Zustand" : `und ${rest} weitere Zustände`}>
             +{rest}
@@ -75,7 +76,7 @@ export function StatusPill({ input, onSession, onUnqueue, onBranchSeen }: { inpu
 }
 
 function Details({ s, now, onSession, onUnqueue, onBranchSeen }: { s: PillState; now: number } & PillActions) {
-  const age = (since: number | null) => (since != null ? dur((now - since) / 1000) : "");
+  const age = (since: number | null) => (since != null ? workDur((now - since) / 1000) : "");
   if (s.k === "need" || s.k === "wait")
     return (
       <>

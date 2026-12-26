@@ -117,6 +117,8 @@ struct T3SessionView: View {
     if forkPending { return PillInput(turn: true) }
     var x = feed.pill(kids: btw == nil ? session.kids(in: store.sessions) : [], seenBranch: seenBranch)
     if feed.question != nil || feed.approval != nil { x.turn = false }
+    // A long turn's own message is no longer among the loaded items: it runs since the session changed to "läuft".
+    if x.turn, x.since == nil, session.state == .running { x.since = session.stateAt }
     return x
   }
   private var forkPending: Bool { btw != nil && shownTurns.isEmpty }

@@ -621,6 +621,8 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
   const failure = t3 ? (t3s?.summary?.state === "failed" && !t3s.summary.fallback ? t3s.summary.failure : null) : hermes ? { error: chat?.error ?? (s?.state === "failed" ? s.preview : undefined), at: chat?.error ? undefined : s?.stateAt } : null;
   const limit = running ? null : limitOf(failure);
   const t3Turn = t3s ? t3Pill(t3s.items, t3s.queued, agentTurn) : null;
+  // A long turn's own message is no longer among the loaded items: it runs since the session changed to "läuft".
+  if (s && t3Turn && agentTurn && t3Turn.since == null && s.state === "running") t3Turn.since = s.stateAt ?? null;
   const pill: PillInput = peek
     ? { turn: !!turnLive, status: pillStatus, since: pillStart }
     : {
