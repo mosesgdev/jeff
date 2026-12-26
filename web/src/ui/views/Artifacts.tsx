@@ -3,6 +3,7 @@
 // open (the browser pane, else a new window). In the coordinator's column a tab of its own, in a project's plain
 // column a card under Projektkontext.
 import { useState } from "react";
+import { dragProps, linkRef } from "../../lib/drag.ts";
 import { useArtifacts, type ProjectArtifact } from "../../lib/projects.ts";
 import { activeOf } from "../../lib/sessionOrder.ts";
 import { kindLabel } from "../../lib/answer.ts";
@@ -19,8 +20,9 @@ export function useProjectArtifacts(area: string, project: string | null, sessio
 }
 
 export function ArtifactRow({ a, onOpen }: { a: ProjectArtifact; onOpen: (a: ProjectArtifact) => void }) {
+  const link = linkRef(a.url, a.title);
   return (
-    <button type="button" className="rd-cs-row rd-art-row" onClick={() => onOpen(a)} title={a.title}>
+    <button type="button" className="rd-cs-row rd-art-row" {...(link ? dragProps(link) : {})} onClick={() => onOpen(a)} title={a.title}>
       <span className="rd-cs-mark">
         <Icon name="doc" size={14} />
       </span>

@@ -1,6 +1,7 @@
 /** A project with its coordinator (Alex, 22 Dec; server/projects/coordinator.ts): in the middle its one conversation,
  *  on the right "Sessions" (every session of the project) and "Kontext" (the project's cards). And the project's
  *  settings ("Einstellungen"), its own view under `bereich:<area>/<project>/einstellungen`. */
+import { dragProps, sessionRef } from "../../lib/drag.ts";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { askCoordinator, removeWaiting, saveProjectSettings, useCoordinator, useProjectPage, type Project, type ProjectArtifact, type Waiting } from "../../lib/projects.ts";
 import { ArtifactList, useProjectArtifacts } from "./Artifacts.tsx";
@@ -112,7 +113,7 @@ export function CoordSide({ area, project, sessions, kontext, onSession, menuOf,
   const row = ({ s, kind }: { s: Session; kind: HomeKind }) => {
     const line = s.note || cleanPreview(s.preview);
     return (
-      <button key={s.id} type="button" className="rd-cs-row" onClick={() => onSession(s.id)} onContextMenu={menuOf ? (e) => ctx.show(e, menuOf(s)) : undefined}>
+      <button key={s.id} type="button" className="rd-cs-row" {...dragProps(sessionRef(s, s.title))} onClick={() => onSession(s.id)} onContextMenu={menuOf ? (e) => ctx.show(e, menuOf(s)) : undefined}>
         <span className="rd-cs-mark">
           <Glyph kind={kind} />
         </span>

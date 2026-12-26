@@ -3,6 +3,7 @@
 // quiet list; the chosen one shows its last answer, "Ganz öffnen" and a field to write to it without leaving the
 // session. The Bereich list on the left keeps them as navigation (the tree's rule: a child under its parent).
 import { useEffect, useState } from "react";
+import { dragProps, sessionRef } from "../../lib/drag.ts";
 import { cleanPreview } from "../../lib/preview.ts";
 import { activeOf, btwTitle } from "../../lib/sessionOrder.ts";
 import { ownKind } from "../../lib/homeStatus.ts";
@@ -37,7 +38,7 @@ export function UnterSessions({ kids, onSession, onBtw }: { kids: Session[]; onS
     <div className="nb-body nb-unter">
       <div className="nb-list" role="listbox" aria-label="Unter-Sessions">
         {kids.map((k) => (
-          <button key={k.id} type="button" role="option" aria-selected={k.id === sel} data-unter data-id={k.id} className={cx("nb-kid", k.id === sel && "on")} onClick={() => setSel(k.id)} onDoubleClick={() => (k.side ? onBtw(k.id) : onSession(k.id))}>
+          <button key={k.id} type="button" role="option" aria-selected={k.id === sel} data-unter data-id={k.id} className={cx("nb-kid", k.id === sel && "on")} {...dragProps(sessionRef(k, btwTitle(k).title))} onClick={() => setSel(k.id)} onDoubleClick={() => (k.side ? onBtw(k.id) : onSession(k.id))}>
             <Glyph kind={ownKind(k)} />
             <span className={"st-run " + (runner(k) === "T3" ? "t3" : "hermes")}>{k.side ? "btw" : runner(k)}</span>
             <span className="nb-t">{btwTitle(k).title}</span>

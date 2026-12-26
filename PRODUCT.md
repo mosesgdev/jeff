@@ -405,6 +405,10 @@ selected text, pick a colour, paste from the clipboard history. Design rules: DE
   Bereich that waits for Alex, whatever project it sits in (on Jeff's page: of all Bereiche); a waiting Unter-Session
   stands there itself. The project tree under it stays unchanged. While the list is folded away, "Liste zeigen" shows
   how many there are.
+- **In die Nachricht ziehen** (Alex, 26 Dec): a session, a file or a link dragged onto the open session becomes a
+  reference in the draft: `> [Session] Titel` with `ID: …`, `> [Datei] Name` with `Pfad: …`, `> [Link] Titel` with
+  `URL: …`. Hermes gets Jeff's session id (jeff_session_status takes it), T3 the thread's own id. A file on the machine the
+  agent does not run on (Mini 1 for T3, the MacBook for Hermes) goes along as an attachment instead. Nothing is sent by it.
 - **Gelesen: the Eingang shows only unread answers and open decisions of sessions** (Alex, 22 Dec, like WhatsApp).
   A plain answer (`replied` without choices, also a free-text question) that Alex has read leaves the Eingang; a new
   answer comes back. Read means: Jeff (window or app) in front and focused, and the end of the newest answer in the

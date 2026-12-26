@@ -5,6 +5,7 @@
 // (?sk=…) never shows, not in the tooltip either.
 import { useContext } from "react";
 import { kindLabel, shownUrl, standLabel, type Artifact } from "../../../lib/answer.ts";
+import { dragProps, linkRef } from "../../../lib/drag.ts";
 import { info as toast } from "../../eingang/store.ts";
 import { Icon, IconButton } from "../../ui.tsx";
 import { JumpContext } from "./Rich.tsx";
@@ -15,9 +16,10 @@ export function ArtifactCard({ a, className }: { a: Artifact; className?: string
   const jump = useContext(JumpContext);
   const open = () => (jump ? jump({ to: "url", url: a.url, title: a.title }) : window.open(a.url, "_blank", "noreferrer"));
   const copy = () => void navigator.clipboard.writeText(a.url).then(() => toast("Link kopiert."), () => toast("Kopieren fehlgeschlagen."));
+  const link = linkRef(a.url, a.title);
   return (
     <div className={"rd-rc rd-mfile rd-art" + (className ? " " + className : "")} role="group" aria-label={`Claude-Artefakt: ${a.title}`}>
-      <button type="button" className="rd-mfile-open rd-art-open" onClick={open} title={`${a.title}\n${shownUrl(a.url)}`}>
+      <button type="button" className="rd-mfile-open rd-art-open" {...(link ? dragProps(link) : {})} onClick={open} title={`${a.title}\n${shownUrl(a.url)}`}>
         <Icon name="doc" />
         <span className="rd-art-tx">
           <span className="rd-art-n">{a.title}</span>

@@ -20,6 +20,7 @@ import {
   LaptopPhoneSyncIcon, Key01Icon, Maximize01Icon, Minimize01Icon, TextBoldIcon, TextFontIcon, HashtagIcon, InformationCircleIcon, Logout03Icon, LeftToRightListNumberIcon, CodeSquareIcon, LeftToRightBlockQuoteIcon, TextItalicIcon, TextStrikethroughIcon, Link01Icon, LeftToRightListBulletIcon, SourceCodeIcon,
 } from "@hugeicons/core-free-icons";
 import { liveStreams, record, startLive, stopLive, useLive } from "../lib/gptlive.ts";
+import { hovering } from "../lib/drag.ts";
 import { composerOf, dropOffer, editQuote, isPick, offerSender, quotesFor, replyToOffer, removeQuote, setDraft, takeOffer, takeQuotes, offerOpen, useOffer, useQuotes, withQuotes, type Quote } from "../lib/quotes.ts";
 import { clipToFile, shell, type ClipEntry, type ShellApi } from "../lib/api.ts";
 import { JAV } from "./jeffAvatar.ts";
@@ -504,6 +505,19 @@ function RecTime({ t0 }: { t0: number }) {
 /** One row of a composer's slash menu (lib/slash.ts). */
 export type { SlashCommand };
 
+const REF_ICON: Record<NonNullable<Quote["ref"]>["kind"], IconName> = { Session: "talk", Datei: "doc", Link: "link" };
+/** The calm hint over a composer while something hovers that can be dropped: it lies over the pill (nothing moves)
+ *  and fades with its frame; the words stay in it while it fades out. */
+function DropHint({ text }: { text: string | null }) {
+  const last = useRef("");
+  if (text) last.current = text;
+  return (
+    <span className={cx("rd-cdrop", text && "on")} aria-hidden>
+      {last.current}
+    </span>
+  );
+}
+
 /** Every composer: field, voice input, send. Same shape everywhere (40 high, radius 20). With pickers (`lead`,
  *  `tool`) it takes two rows: the field on top, below one toolbar in two groups (left: attach, clipboard, `lead`;
  *  right: `tool`, mic, send), never wrapping; send always sits bottom right. DESIGN.md "Composer". */
@@ -537,6 +551,7 @@ export function Composer({
   token,
   onUntoken,
   onEscape,
+  drop,
   quoteImages,
   mirror,
 }: {
@@ -586,6 +601,9 @@ export function Composer({
    *  removes it as a whole (`onUntoken`); it is never part of `value`. */
   token?: string | null;
   onUntoken?: () => void;
+  /** Something hovers over the drop area around the composer: what letting go does ("Als Verweis einfügen"), null
+   *  while nothing does. Drawn over the pill, so nothing moves. Leave it out where nothing can be dropped. */
+  drop?: string | null;
   /** Esc in the field (after the slash menu and dictation had theirs): close without losing the text. */
   onEscape?: () => void;
   /** The text drawn behind the (then transparent) field, the same characters styled (Buzz's chips and Markdown
@@ -838,8 +856,8 @@ export function Composer({
       data-cid={cid}
       style={style}
       onSubmit={submit}
-      onDragOver={onFiles ? (e) => e.preventDefault() : undefined}
-      onDrop={onFiles ? (e) => (e.preventDefault(), e.dataTransfer.files.length && onFiles(Array.from(e.dataTransfer.files))) : undefined}
+      onDragOver={onFiles ? (e) => hovering(e.dataTransfer.types) === "files" && e.preventDefault() : undefined}
+      onDrop={onFiles ? (e) => !e.defaultPrevented && hovering(e.dataTransfer.types) === "files" && (e.preventDefault(), e.dataTransfer.files.length && onFiles(Array.from(e.dataTransfer.files))) : undefined}
     >
       {quotes.some((q) => !q.chip) && (
         <div className="rd-quotes" aria-label="Zitate für die nächste Nachricht">
@@ -861,14 +879,15 @@ export function Composer({
       {slashOpen && <SlashMenu id={`${cid}-slash`} rows={slashRows} sel={slashSel} onHover={setSlashAt} onPick={pickSlash} />}
       {clip && clipOpen && <ClipPicker api={clip} canFiles={!!onFiles} onClose={() => (setClipOpen(false), ref.current?.focus())} onText={insert} onFiles={takeFiles} />}
       <div className={cx("rd-pill", lift && "lift", dict.rec && "rec", stacked && "stack", inline && "inline", hasMirror && "mirrored", pillClass)}>
+        {drop !== undefined && <DropHint text={drop} />}
         {quotes.some((q) => q.chip) && (
           <div className="rd-qchips" aria-label="Übernommen in die nächste Nachricht">
             {quotes.filter((q) => q.chip).map((q) => (
-              <span key={q.id} className="rd-qchip" title={`${q.source}\n\n${q.text}`}>
-                <Icon name="quote" size={12} />
+              <span key={q.id} className="rd-qchip" title={q.ref ? `${q.source}: ${q.text}` : `${q.source}\n\n${q.text}`}>
+                <Icon name={q.ref ? REF_ICON[q.ref.kind] : "quote"} size={12} />
                 <span className="rd-qchip-s">{q.source}</span>
                 <span className="rd-qchip-t">{q.text.replace(/\s+/g, " ")}</span>
-                <button type="button" aria-label="Zitat entfernen" onClick={() => removeQuote(q.id)}>
+                <button type="button" aria-label={q.ref ? "Verweis entfernen" : "Zitat entfernen"} onClick={() => removeQuote(q.id)}>
                   <Icon name="x" size={10} />
                 </button>
               </span>

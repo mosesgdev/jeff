@@ -10,6 +10,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Markdown } from "../../lib/sd.ts";
 import { nextRun, readNote, useAreaContext, when, whenParts, type NoteText, type StoredAgent } from "../../lib/context.ts";
 import { dayLabel, hm, names, startMs, titleOf, useMeetings, whenOf } from "../../lib/meetings.ts";
+import { dragProps, fileRefOf, linkRef, sessionRef } from "../../lib/drag.ts";
 import { fileUrl, useDocuments, useFacts, useProjectPage, useProjects, type Fact, type ProjectArtifact, type ProjectPage } from "../../lib/projects.ts";
 import { ArtifactCard, useProjectArtifacts } from "./Artifacts.tsx";
 import { kindOf } from "../../lib/homeStatus.ts";
@@ -449,7 +450,7 @@ export function KontextSide({ area, areaName, project, need, onItem, onEingang, 
               ) : null
             }
             render={(d) => (
-              <button key={d.path} type="button" className="rd-sc-row" onClick={() => (onDoc ? onDoc(d.path) : window.open(fileUrl(d.path), "_blank", "noreferrer"))} data-tip={d.path}>
+              <button key={d.path} type="button" className="rd-sc-row" {...dragProps(fileRefOf(d.file ?? d.path, "mini", fileUrl(d.path), d.name))} onClick={() => (onDoc ? onDoc(d.path) : window.open(fileUrl(d.path), "_blank", "noreferrer"))} data-tip={d.path}>
                 <span className="rd-sc-ico">
                   <Icon name="doc" size={13} />
                 </span>
@@ -578,7 +579,7 @@ export function KontextSide({ area, areaName, project, need, onItem, onEingang, 
           }
           render={(d) => (
             onDoc ? (
-              <button key={d.path} type="button" className="rd-sc-row" onClick={() => onDoc(d.path)} data-tip={d.path}>
+              <button key={d.path} type="button" className="rd-sc-row" {...dragProps(fileRefOf(d.file ?? d.path, "mini", fileUrl(d.path), d.name))} onClick={() => onDoc(d.path)} data-tip={d.path}>
                 <span className="rd-sc-ico">
                   <Icon name="doc" size={13} />
                 </span>
@@ -586,7 +587,7 @@ export function KontextSide({ area, areaName, project, need, onItem, onEingang, 
                 <span className="rd-mono rd-sc-t">{ago(d.updated)}</span>
               </button>
             ) : (
-              <a key={d.path} className="rd-sc-row" href={fileUrl(d.path)} target="_blank" rel="noreferrer" data-tip={d.path}>
+              <a key={d.path} className="rd-sc-row" {...dragProps(fileRefOf(d.file ?? d.path, "mini", fileUrl(d.path), d.name))} href={fileUrl(d.path)} target="_blank" rel="noreferrer" data-tip={d.path}>
                 <span className="rd-sc-ico">
                   <Icon name="doc" size={13} />
                 </span>
@@ -809,7 +810,7 @@ export function teamOf(stored: StoredAgent[], live: LiveAgent[]): TeamRow[] {
 
 export type SessionFile = { path: string; name: string; how: "geschrieben" | "gelesen" | "angehängt" | "erstellt" };
 
-export function SessionSide({ agent, mode, state, team, servers, files, earlier, peek, onPeek, onSession, onFile, actions = [] }: { agent: string; mode: JeffMode; state: string; team: TeamRow[]; /** servers and watchers the session left running: quiet rows with their own stop (ServerBadge.tsx) */ servers?: { sid: string; list: SessionWorker[] }; files: SessionFile[]; earlier: Session[]; peek: string | null; onPeek: (r: TeamRow | null) => void; onSession: (id: string) => void; onFile?: (path: string) => void; actions?: CtxItem[] }) {
+export function SessionSide({ agent, mode, state, team, servers, files, earlier, peek, onPeek, onSession, onFile, fileSrc, actions = [] }: { agent: string; mode: JeffMode; state: string; team: TeamRow[]; /** servers and watchers the session left running: quiet rows with their own stop (ServerBadge.tsx) */ servers?: { sid: string; list: SessionWorker[] }; files: SessionFile[]; earlier: Session[]; peek: string | null; onPeek: (r: TeamRow | null) => void; onSession: (id: string) => void; onFile?: (path: string) => void; /** where the app reads a file of this session */ fileSrc?: (path: string) => string; actions?: CtxItem[] }) {
   const running = team.filter((t) => t.state === "running").length;
   return (
     <aside className="rd-side" aria-label="Session">
@@ -864,6 +865,7 @@ export function SessionSide({ agent, mode, state, team, servers, files, earlier,
               key={f.path + f.how}
               type="button"
               className="rd-sc-row"
+              {...dragProps(fileRefOf(f.path, "mini", fileSrc?.(f.path), f.name))}
               data-tip={f.path}
               onClick={() => {
                 // What Jeff made or stored opens in the viewer beside the chat; a file it only read or wrote
@@ -887,7 +889,7 @@ export function SessionSide({ agent, mode, state, team, servers, files, earlier,
           list={earlier}
           max={8}
           render={(s) => (
-            <button key={s.id} type="button" className="rd-sc-row" onClick={() => onSession(s.id)}>
+            <button key={s.id} type="button" className="rd-sc-row" {...dragProps(sessionRef(s, s.title))} onClick={() => onSession(s.id)}>
               {s.state === "running" ? <Spinner /> : <Dot kind={s.state === "waiting" || s.state === "replied" ? "b" : undefined} />}
               <span className="rd-tr rd-sp">{s.title}</span>
               <span className="rd-mono rd-sc-t">{new Date(s.updatedAt).toDateString() === new Date().toDateString() ? hhmm(s.updatedAt) : shortDate(s.updatedAt)}</span>
@@ -971,7 +973,7 @@ export function T3Side({ s, summary, items, status, host, work, workError, earli
           empty={work.untracked ? `${work.untracked} neue Dateien, noch nicht hinzugefügt.` : "Keine Änderungen."}
           foot={work.files.length && work.untracked ? <p className="rd-sc-e">dazu {work.untracked} neue, nicht hinzugefügt</p> : null}
           render={(f) => (
-            <button key={f.path} type="button" className="rd-sc-row" data-tip={f.path} onClick={() => void navigator.clipboard.writeText(f.path).then(() => info("Pfad kopiert."), () => info(f.path))}>
+            <button key={f.path} type="button" className="rd-sc-row" data-tip={f.path} {...dragProps(fileRefOf(work.cwd ? `${work.cwd}/${f.path}` : f.path, "mac"))} onClick={() => void navigator.clipboard.writeText(f.path).then(() => info("Pfad kopiert."), () => info(f.path))}>
               <span className="rd-tr rd-sp">{f.path.split("/").pop()}</span>
               {FILE_ST[f.status[0]] && <span className="rd-sc-t">{FILE_ST[f.status[0]]}</span>}
               <span className="rd-mono rd-sc-t">
@@ -1004,7 +1006,7 @@ export function T3Side({ s, summary, items, status, host, work, workError, earli
           list={earlier}
           max={8}
           render={(x) => (
-            <button key={x.id} type="button" className="rd-sc-row" onClick={() => onSession(x.id)}>
+            <button key={x.id} type="button" className="rd-sc-row" {...dragProps(sessionRef(x, x.title))} onClick={() => onSession(x.id)}>
               {x.state === "running" ? <Spinner /> : <Dot kind={x.state === "waiting" || x.state === "replied" ? "b" : undefined} />}
               <span className="rd-tr rd-sp">{x.title}</span>
               {x.harness.startsWith("t3") && <span className="rd-t3b">T3</span>}

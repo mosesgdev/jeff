@@ -23,6 +23,7 @@ import { kindOf, needRows, ownKind, rank, wordOf, type HomeKind, type NeedRow } 
 import { useFading, useSteady } from "../../lib/steady.ts";
 import { activeOf, btwTitle } from "../../lib/sessionOrder.ts";
 import { projectColor } from "../../lib/projectColor.ts";
+import { dragProps, sessionRef } from "../../lib/drag.ts";
 import { useProjects } from "../../lib/projects.ts";
 import type { Session } from "../../lib/sessions.ts";
 import type { AreaLook } from "../areas.ts";
@@ -56,7 +57,7 @@ function Need({ rows, areas, scope, onOpen, onMenu, tip }: { rows: { item: NeedR
       {rows.map(({ item: { s, kind, top }, out }) => {
         const t = btwTitle(s);
         return (
-          <button key={s.id} type="button" className={cx("sn-row", out && "out")} data-need={s.id} inert={out} onClick={() => onOpen(s.id)} onContextMenu={(e) => onMenu(e, s)} title={tip(t.title, activeOf(s))}>
+          <button key={s.id} type="button" className={cx("sn-row", out && "out")} data-need={s.id} inert={out} {...dragProps(sessionRef(s, t.title))} onClick={() => onOpen(s.id)} onContextMenu={(e) => onMenu(e, s)} title={tip(t.title, activeOf(s))}>
             <Glyph kind={kind} />
             <Clip className="sn-t" text={t.title} />
             <span className={"st-word" + (kind.k === "need" ? " " + kind.need : "")}>{wordOf(kind)}</span>
@@ -120,7 +121,7 @@ export function SessionTree({ all, areas, scope, open, onOpen, onMenu, onNew, ti
     const t = btwTitle(s);
     return (
       <div key={s.id} data-id={s.id} data-side-row="" data-kid={kid ? "" : undefined} className={cx("st-row", kid && "kid", kid?.last && "last", kind.k === "need" && "w", s.id === open && "on", s.id === openTop?.id && s.id !== open && "has-open")}>
-        <button type="button" className="st-main" aria-current={s.id === open || undefined} onClick={() => onOpen(s.id)} onContextMenu={(e) => onMenu(e, s)} title={tip(t.title, activeOf(s))}>
+        <button type="button" className="st-main" aria-current={s.id === open || undefined} {...dragProps(sessionRef(s, t.title))} onClick={() => onOpen(s.id)} onContextMenu={(e) => onMenu(e, s)} title={tip(t.title, activeOf(s))}>
           {kid && <span className="st-line" aria-hidden />}
           <Glyph kind={kind} />
           {kid && <span className={"st-run " + runner(s).toLowerCase()}>{runner(s)}</span>}

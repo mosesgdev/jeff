@@ -1387,6 +1387,13 @@ body.rd-on.rd-dark .rd-dec.rd-ask {
   line-height: inherit;
   font-family: inherit;
 }
+.rd .rd-upref {
+  font-style: inherit;
+  font-weight: inherit;
+  font-size: inherit;
+  line-height: inherit;
+  font-family: inherit;
+}
 .rd .rd-seschip {
   font-style: inherit;
   font-weight: inherit;

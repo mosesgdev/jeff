@@ -290,7 +290,7 @@ export function projectBrief(area: string | null | undefined, id: string | null 
 
 // ---- Dokumente: files in the folder that are not notes ----
 
-export type Doc = { path: string; name: string; updated: number; size: number; project: string | null };
+export type Doc = { path: string; /** the full path (a dragged document names it to the agent) */ file: string; name: string; updated: number; size: number; project: string | null };
 const SKIP_DIRS = new Set(["memory", "claude-memory", "node_modules", "logs", "log", ".git", ".obsidian", ".trash"]);
 
 /** Files under a Bereich's folder (or one project's) that are not Markdown notes, newest first. */
@@ -319,7 +319,7 @@ export function documentsOf(area: string, project?: string | null): Doc[] {
         if (depth < 3 && !SKIP_DIRS.has(n.toLowerCase())) walk(r, depth + 1);
       } else if (!/\.md$/i.test(n)) {
         const inside = relative(dir, r).split(sep);
-        out.push({ path: r, name: n, updated: st.mtimeMs, size: st.size, project: project ?? (inside.length > 1 && existsSync(join(VAULTS(), dir, inside[0], "context.md")) ? inside[0] : null) });
+        out.push({ path: r, file: join(VAULTS(), r), name: n, updated: st.mtimeMs, size: st.size, project: project ?? (inside.length > 1 && existsSync(join(VAULTS(), dir, inside[0], "context.md")) ? inside[0] : null) });
       }
     }
   };

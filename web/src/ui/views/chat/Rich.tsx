@@ -14,6 +14,8 @@ import type { CodeHighlighterPlugin, HighlightResult } from "@streamdown/code";
 import { CODE_LIGHT, CODE_DARK } from "../../../lib/codeTheme.ts";
 import { Markdown, withPlain } from "../../../lib/sd.ts";
 import { mediaUrl } from "../../../lib/hermes.ts";
+import { dragProps, fileRefOf, hostOfSrc, linkRef, sessionRef, type DragRef } from "../../../lib/drag.ts";
+import { sessionNow } from "../../../lib/sessions.ts";
 import { sessionRefs } from "../../../lib/preview.ts";
 import { shellCommand } from "../../../lib/shellcmd.ts";
 import { Icon, Logo } from "../../ui.tsx";
@@ -70,8 +72,9 @@ export function CopyButton({ text, label = "Kopieren", tip }: { text: () => stri
   );
 }
 
-/** A picture that opens large on click; Esc or a click outside closes it. */
-export function ZoomImg({ src, alt = "", className, onError }: { src: string; alt?: string; className?: string; onError?: () => void }) {
+/** A picture that opens large on click; Esc or a click outside closes it. `drag`: the file it is, for dragging it
+ *  into the message (without it the browser drags the picture itself, which attaches it). */
+export function ZoomImg({ src, alt = "", className, drag, onError }: { src: string; alt?: string; className?: string; drag?: DragRef; onError?: () => void }) {
   const [open, setOpen] = useState(false);
   useEffect(() => {
     if (!open) return;
@@ -81,7 +84,7 @@ export function ZoomImg({ src, alt = "", className, onError }: { src: string; al
   }, [open]);
   return (
     <>
-      <img className={"rd-zimg " + (className ?? "")} src={src} alt={alt} loading="lazy" onError={onError} onClick={() => setOpen(true)} />
+      <img className={"rd-zimg " + (className ?? "")} src={src} alt={alt} loading="lazy" onError={onError} onClick={() => setOpen(true)} {...(drag ? dragProps(drag) : {})} />
       {open &&
         createPortal(
           <div className="rd rd-lbox" onClick={() => setOpen(false)}>
@@ -224,8 +227,9 @@ function CodeBlock({ children }: { children?: ReactNode }) {
 /** A reference to another session: a chip with its title that opens it. */
 function SessionChip({ id, children }: { id: string; children: ReactNode }) {
   const jump = useContext(JumpContext);
+  const s = sessionNow(id);
   return (
-    <button type="button" className="rd-seschip" onClick={() => jump?.({ to: "session", id })} disabled={!jump} title="Session öffnen">
+    <button type="button" className="rd-seschip" {...(s ? dragProps(sessionRef(s, s.title)) : {})} onClick={() => jump?.({ to: "session", id })} disabled={!jump} title="Session öffnen">
       {children}
     </button>
   );
@@ -261,7 +265,7 @@ function MdMedia({ src, alt }: { src: string; alt: string }) {
   const url = src.startsWith("/") && resolve ? resolve(src) : src;
   if (bad) return <Unreachable path={src} name={alt || src.split("/").pop() || src} />;
   if (VIDEO.test(src)) return <video className="rd-zimg rd-mimg rd-mvid" src={url} controls preload="metadata" onError={() => setBad(true)} />;
-  return <ZoomImg className="rd-mimg" src={url} alt={alt} onError={() => setBad(true)} />;
+  return <ZoomImg className="rd-mimg" src={url} alt={alt} drag={src.startsWith("/") && resolve ? fileRefOf(src, hostOfSrc(url), url) : undefined} onError={() => setBad(true)} />;
 }
 export const Md = memo(function Md({ text, streaming = false }: { text: string; streaming?: boolean }) {
   return <Markdown text={text} streaming={streaming} components={MD} />;
@@ -288,13 +292,14 @@ function MediaFile({ path }: { path: string }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [path, plain, resolve]);
   if (bad) return <Unreachable path={path} name={name} />;
-  if (IMG.test(path)) return <ZoomImg className="rd-mimg" src={url()} alt={name} onError={() => setBad(true)} />;
+  const drag = fileRefOf(path, hostOfSrc(url()), url(), name);
+  if (IMG.test(path)) return <ZoomImg drag={drag} className="rd-mimg" src={url()} alt={name} onError={() => setBad(true)} />;
   if (VIDEO.test(path)) return <video className="rd-zimg rd-mimg rd-mvid" src={url()} controls preload="metadata" onError={() => setBad(true)} />;
   // The card reads the file in Jeff (the viewer); only the arrow downloads.
   const read = () => (openDoc ? openDoc({ path, src: url(), download: url(true) }) : window.open(url(), "_blank", "noreferrer"));
   return (
     <div className="rd-rc rd-mfile">
-      <button type="button" className="rd-mfile-open" onClick={read} title={path}>
+      <button type="button" className="rd-mfile-open" {...dragProps(drag)} onClick={read} title={path}>
         <Icon name="doc" />
         <span className="rd-col rd-sp">
           <span className="rd-tr" style={{ fontSize: 14 }}>
@@ -362,8 +367,9 @@ function Row({ kind, a }: { kind: "view" | "browser"; a: Attrs }) {
     </>
   );
   if (!to) return <div className="rd-rc">{body}</div>;
+  const link = to.to === "url" ? linkRef(to.url, to.title || head) : null;
   return (
-    <button type="button" className="rd-rc" data-link={to.to === "url" ? "" : undefined} onClick={() => (jump ? jump(to!) : to!.to === "url" && window.open(to!.url, "_blank", "noreferrer"))}>
+    <button type="button" className="rd-rc" {...(link ? dragProps(link) : {})} data-link={to.to === "url" ? "" : undefined} onClick={() => (jump ? jump(to!) : to!.to === "url" && window.open(to!.url, "_blank", "noreferrer"))}>
       {body}
     </button>
   );

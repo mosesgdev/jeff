@@ -1133,6 +1133,14 @@ units (picture pixels, PDF points) and the words there, fenced as untrusted; the
 sealed, so only the Mac app can take its picture (no button in a plain browser) and the place counts from the visible part.
 No composer beside it (a Bereich's documents, over the page): no button. Not on the iPhone yet.
 
+**In die Nachricht ziehen (Alex, 26 Dec; `lib/drag.ts`).** Sessions and Unter-Sessions (list, Nebenbereich, side column), files
+(cards and pictures in the chat, Dateien, Dokumente, Änderungen) and links (in answers, artifact cards, from any page) can be
+dragged onto the open session, anywhere over its column. At the pointer a small chip with the name (28px, one line); over the
+composer's pill one line, "Als Verweis einfügen" or "Als Datei anhängen", with a 1px ring: it lies over the pill, whose content
+fades under it, so nothing moves (`Composer` `drop`, Bauteile "Composer, Ablage"). Dropped, it is a chip like a taken-over answer (kind, title, remove);
+sent, a small outlined chip in Alex's message. No colour. A drop never sends. Click, right click, Buzz, Planen, dragged text and
+Finder files stay as they are. New rows of this kind get `dragProps(...)`. Not on the iPhone (no list beside the session).
+
 ## 10. Accessibility
 
 - Contrast: body and meta at least 4.5:1, large text 3:1, in both modes and on wallpapers.

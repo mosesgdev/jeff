@@ -1,6 +1,8 @@
 // The status pill and the folded turns in the real layout (navbar, list, session) with made-up data, for
 // web/test/pille.browser.test.ts. The session is a T3 one, its event stream is played by the page:
 //   window.push(event)  a T3 event ({type:"item",item} | {type:"session",session})   window.sent  what the app posted
+//   &drag=1 (things to drag into the message, for web/test/ziehen.browser.test.ts: a link and a file card in the
+//   chat, a document of mini1 and a foreign drag at the top right; window.bodies: what was posted)
 //   ?s=run | rest | wait | limit | branch | alles   &dark=1   &need=1 (others wait: "Braucht dich")   &long=1 (a transcript taller than the window)
 import { createRoot } from "react-dom/client";
 import "../../src/elyx/Root.tsx"; // stylesheets, the German clock, a stub gateway
@@ -10,6 +12,7 @@ import { TopBar } from "../../src/ui/TopBar.tsx";
 import { SessionView } from "../../src/ui/views/Session.tsx";
 import { SessionTree } from "../../src/ui/views/SessionTree.tsx";
 import { needRows } from "../../src/lib/homeStatus.ts";
+import { dragProps, fileRefOf } from "../../src/lib/drag.ts";
 import { Tooltips } from "../../src/ui/ui.tsx";
 import { areaLooks } from "../../src/ui/areas.ts";
 import type { JeffConfig } from "../../src/lib/api.ts";
@@ -62,13 +65,17 @@ const items: unknown[] = [
   ...(V === "alles" ? [{ id: "q1", kind: "queued", run: "r1", text: "Danach bitte ausliefern", position: 1, status: "queued", at: at(0.5) }] : []),
 ];
 const summary = (o: object = {}) => ({ id: S.id, title: S.title, harness: "t3", host: "macbook", state: RUNS ? "running" : V === "limit" ? "failed" : "done", project: null, cwd: "/w/muster", branch: "t3/suche", updatedAt: NOW, ...(V === "limit" || V === "alles" ? { failure: { error: "You've hit your usage limit. Reset 18.12. 23:30", cls: "rate_limit", at: NOW - 60_000 } } : {}), ...o });
-Object.assign(window, { sent: [] as string[], opened: [] as string[], summary });
+if (q.get("drag") === "1") items.push(say("Mehr dazu in der [Preisliste](https://muster.at/preise).\n\nMEDIA:/w/muster/bericht.csv", 17.2));
+Object.assign(window, { bodies: [] as unknown[], sent: [] as string[], opened: [] as string[], summary });
 
 const g = globalThis as unknown as { fetch: unknown; EventSource: unknown };
 g.fetch = async (input: unknown, init?: { method?: string }) => {
   const u = new URL(String(input), "http://x");
   if (init?.method && init.method !== "GET") (window as unknown as { sent: string[] }).sent.push(u.pathname);
+  if (init?.method === "POST" && u.pathname.endsWith("/send")) (window as unknown as { bodies: unknown[] }).bodies.push(JSON.parse(String((init as { body?: string }).body)));
+  if (u.pathname === "/api/vault/file" || (q.get("drag") === "1" && u.pathname.endsWith("/file"))) return new Response("a;b", { headers: { "Content-Type": "text/csv" } });
   const body: unknown =
+    u.pathname === "/api/uploads" ? { path: "/uploads/plan.csv", size: 3 } :
     u.pathname === "/api/projects" ? { projects: [{ id: "export", area: "app", name: "Export & Vorlagen", updated: NOW, closed: null }, { id: "rechnungen", area: "app", name: "Rechnungen", updated: NOW, closed: null }], vault: "muster", vaultWant: "" }
     : u.pathname === "/api/sessions" ? { sessions, harnesses: [{ id: "t3", online: true }] }
     : u.pathname.endsWith("/work") ? { host: "macbook", work: { cwd: "/w/muster", branch: V === "branch" || V === "alles" ? "main" : "t3/suche", base: null, files: [], add: 0, del: 0, untracked: 0, pr: null } }
@@ -124,6 +131,12 @@ function App() {
         />
       </div>
     </main>
+    {q.get("drag") === "1" && (
+      <div id="quellen" style={{ position: "fixed", right: 8, top: 60, zIndex: 50, background: "#fff", display: "grid" }}>
+        <button type="button" id="dok" {...dragProps(fileRefOf("/v/muster/plan.csv", "mini", "/api/vault/file?path=muster%2Fplan.csv"))}>plan.csv</button>
+        <div id="fremd" draggable onDragStart={(e) => e.dataTransfer.setData("application/x-buzz-row", "1")}>Buzz-Zeile</div>
+      </div>
+    )}
     <Tooltips />
   </div>
   );

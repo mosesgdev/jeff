@@ -11,7 +11,10 @@ import { imageName, pickBlock, type PickFields, type PickMeta } from "./pick.ts"
 /** `chip`: taken over whole (a side question's answer): a small chip inside the composer, not a card above it. */
 /** `kind`: "element" or "area" for a pick from the browser pane (text when absent); then `image` (JPEG data URL)
  *  and `meta` (the page data) come along. */
-export type Quote = { id: string; text: string; source: string; to: string; note?: string; chip?: boolean; kind?: "text" | "element" | "area"; image?: string; meta?: PickMeta };
+/** `ref`: a session, file or link dragged into the message (lib/drag.ts): a chip too, sent as "> [Session] Titel"
+ *  with what the agent resolves it by on the line under it. */
+export type RefQuote = { kind: "Session" | "Datei" | "Link"; title: string; value: string };
+export type Quote = { ref?: RefQuote; id: string; text: string; source: string; to: string; note?: string; chip?: boolean; kind?: "text" | "element" | "area"; image?: string; meta?: PickMeta };
 
 let quotes: Quote[] = [];
 const subs = new Set<() => void>();
@@ -22,6 +25,17 @@ export function addQuote(text: string, source: string, to = "", note = "", chip 
   if (!t || quotes.some((q) => q.text === t && q.source === source)) return;
   quotes = [...quotes, { id: Math.random().toString(36).slice(2, 10), text: t.slice(0, 8000), source, to, ...(note.trim() ? { note: note.trim() } : {}), ...(chip ? { chip: true } : {}) }];
   emit();
+}
+/** A reference dropped into composer `to`; the same one twice stays one. */
+export function addRef(ref: RefQuote, to: string) {
+  if (quotes.some((q) => q.to === to && q.ref?.value === ref.value)) return;
+  quotes = [...quotes, { id: Math.random().toString(36).slice(2, 10), text: ref.title, source: ref.kind, to, chip: true, ref }];
+  emit();
+}
+/** A sent reference block (the lines of its blockquote without "> "), or null. */
+export function refOf(body: string[]): RefQuote | null {
+  const m = body.length === 2 ? /^\[(Session|Datei|Link)\] (.+)$/.exec(body[0]) : null;
+  return m && /^(ID|Pfad|URL): \S/.test(body[1]) ? { kind: m[1] as RefQuote["kind"], title: m[2], value: body[1] } : null;
 }
 /** A pick from the browser pane: never merged with an earlier one (two buttons may read the same). */
 export function addPick(p: PickFields, to = "", note = "") {
@@ -69,7 +83,7 @@ const nonce = () => {
  *  goes along as an attachment when `images` (a session composer); else the text says it did not. */
 export function withQuotes(text: string, qs: Quote[], o: { images?: boolean } = {}) {
   if (!qs.length) return text;
-  const block = qs.map((q) => (isPick(q) ? pickBlock(q, { images: !!o.images && !!q.image, nonce: nonce() }) : q.text.split("\n").map((l) => `> ${l}`).join("\n") + `\n> — ${q.source}` + (q.note ? `\n\n${q.note}` : ""))).join("\n\n");
+  const block = qs.map((q) => (q.ref ? `> [${q.ref.kind}] ${q.ref.title}\n> ${q.ref.value}` : isPick(q) ? pickBlock(q, { images: !!o.images && !!q.image, nonce: nonce() }) : q.text.split("\n").map((l) => `> ${l}`).join("\n") + `\n> — ${q.source}` + (q.note ? `\n\n${q.note}` : ""))).join("\n\n");
   return text.trim() ? `${block}\n\n${text}` : block;
 }
 

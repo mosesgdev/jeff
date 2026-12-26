@@ -95,6 +95,9 @@ function Column({ dark }: { dark: boolean }) {
       <R n="Composer">
         <Composer multiline placeholder="Frag Jeff" value={text} onChange={setText} onSend={() => setText("")} label={"Nachricht " + k} />
       </R>
+      <R n="Composer, Ablage">
+        <Composer multiline placeholder="Antworte Jeff" value="" onChange={() => {}} onSend={() => {}} label={"Ablage " + k} drop="Als Verweis einfügen" />
+      </R>
       <R n="Composer inline (Steuern)">
         <Composer variant="inline" avatar={<Avatar name="Alex" me />} token="@Jeff" placeholder="Sag Jeff, was er ändern soll …" value={steer} onChange={setSteer} onSend={() => setSteer("")} multiline label={"Steuern " + k} />
       </R>

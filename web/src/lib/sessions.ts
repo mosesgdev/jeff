@@ -134,6 +134,8 @@ const act = (id: string, what: string, body?: unknown) => post<Session>(`/api/se
 export const renameSession = (id: string, title: string) => act(id, "title", { title }).then(upsert);
 export const reopenSession = (id: string) => act(id, "reopen").then(upsert);
 /** The session as this window knows it right now (null before the list has loaded). */
+/** By the runner's own id (a T3 thread, a Hermes session). */
+export const sessionBy = (native: string) => list.find((x) => x.native === native) ?? null;
 export const sessionNow = (id: string) => list.find((x) => x.id === id) ?? null;
 export const moveSession = (id: string, area: string | null) => act(id, "move", { area }).then(upsert);
 export const setSessionProject = (id: string, project: string | null) => act(id, "project", { project }).then(upsert);

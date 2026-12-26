@@ -7,11 +7,12 @@ import { get, shell } from "../../lib/api.ts";
 import { attach, fresh, INLINE_BYTES, readFile, upload } from "../../lib/attach.ts";
 import { sizeLabel } from "../../lib/fileref.ts";
 import { answer, askAndWait, mediaUrl, reloadChat, sendChat, stopChat, useChat, useCommands, type Attachment, type ChatMsg } from "../../lib/hermes.ts";
-import { askSession, branchSession, closeSession, markRead, markSeen, reopenSession, sendToSession, stopSession, type Session } from "../../lib/sessions.ts";
+import { askSession, branchSession, closeSession, markRead, markSeen, reopenSession, sendToSession, sessionBy, sessionNow, stopSession, type Session } from "../../lib/sessions.ts";
 import { chatActivity, isNew } from "../../lib/homeStatus.ts";
 import { endInView, readHold, readStep, type ReadClock } from "../../lib/readState.ts";
 import { forkSlice, sideTitle } from "../../lib/btw.ts";
-import { addQuote, composerOf, quoteImages, type Quote } from "../../lib/quotes.ts";
+import { addQuote, composerOf, quoteImages, refOf, type Quote, type RefQuote } from "../../lib/quotes.ts";
+import { shownUrl } from "../../lib/answer.ts";
 import { citeOf, imagesIn, PAGE_BLOCK, splitAttached } from "../../lib/pick.ts";
 import { useContextMenu, type CtxItem } from "../ContextMenu.tsx";
 import { info } from "../eingang/store.ts";
@@ -38,6 +39,7 @@ import { ServerBadge, WaitBadge, busyWorkersOf, serverWhat, serversOf, stopServe
 import { useBarFit } from "../Bar.tsx";
 import { HEAD_FIT } from "./headFit.ts";
 import { ListButton } from "../Split.tsx";
+import { dragProps, dropAs, dropRef, fileRefOf, heldRef, hostOfSrc, hovering, linkDrag, readRef, type DragRef } from "../../lib/drag.ts";
 import { useProjects } from "../../lib/projects.ts";
 import { parseReport } from "../../lib/reports.ts";
 
@@ -141,11 +143,21 @@ function answerRun(msgs: ChatMsg[], n: number) {
   return msgs.slice(i, n + 1).map((m) => m.text.trim()).filter(Boolean).join("\n\n");
 }
 
+/** A session, file or link Alex dragged into a sent message: its kind and name; a session and a link open on click. */
+function SentRef({ r, onOpen }: { r: RefQuote; onOpen?: (id: string) => void }) {
+  const at = r.value.replace(/^\w+: /, "");
+  const s = r.kind === "Session" ? (sessionNow(at) ?? sessionBy(at)) : null;
+  const icon = <Icon name={r.kind === "Session" ? "talk" : r.kind === "Datei" ? "doc" : "link"} size={12} />;
+  if (s && onOpen) return <button type="button" className="rd-upref" onClick={() => onOpen(s.id)} title="Session öffnen">{icon}<span>{r.title}</span></button>;
+  if (r.kind === "Link") return <a className="rd-upref" href={at} target="_blank" rel="noreferrer" title={shownUrl(at)}>{icon}<span>{r.title}</span></a>;
+  return <span className="rd-upref" title={r.kind === "Datei" ? at : undefined}>{icon}<span>{r.title}</span></span>;
+}
+
 /** Alex's message: quotes he sent with it (lib/quotes.ts, "> text" + "> — source") as quote blocks. A pick from
  *  the browser pane (lib/pick.ts) shows its picture and label; its page data (for the agent) is not shown, nor the
  *  T3 attachment lines of its picture. `pics`: picture name → src where the message's attachments are known
  *  (Hermes: the trailing pictures); `fileSrc`: how a path on the session's machine shows (T3). */
-function UserText({ text, pics, fileSrc }: { text: string; pics?: Map<string, string>; fileSrc?: (path: string) => string }) {
+function UserText({ text, pics, fileSrc, onOpen }: { text: string; pics?: Map<string, string>; fileSrc?: (path: string) => string; onOpen?: (id: string) => void }) {
   const blocks = text.split(/\n{2,}/);
   if (!blocks.some((b) => b.startsWith("> "))) return <>{text}</>;
   const names = imagesIn(text);
@@ -163,6 +175,8 @@ function UserText({ text, pics, fileSrc }: { text: string; pics?: Map<string, st
         const lines = b.split("\n");
         if (!lines.every((l) => l.startsWith(">"))) return <p key={k} className="rd-up-p">{b}</p>;
         const body = lines.map((l) => l.replace(/^>\s?/, ""));
+        const ref = refOf(body);
+        if (ref) return <SentRef key={k} r={ref} onOpen={onOpen} />;
         const cite = /^— /.test(body[body.length - 1]) ? citeOf(body.pop()!.slice(2)) : null;
         const pick = /^\[(Element|Bereich)\] /.test(body[0] ?? "");
         const img = cite?.image ? src.get(cite.image) : undefined;
@@ -210,7 +224,7 @@ const UserLine = memo(function UserLine({ n, m, hermes, t3, title, mediaSrc, onO
           {images?.map((src, k) => <ZoomImg key={k} src={src} className="rd-uimg" />)}
           {m.files?.map((f, k) =>
             f.url ? (
-              <a key={"f" + k} className="rd-fchip" href={f.url} target="_blank" rel="noreferrer" title={`${f.name} öffnen`}>
+              <a key={"f" + k} className="rd-fchip" href={f.url} target="_blank" rel="noreferrer" {...(f.path ? dragProps(fileRefOf(f.path, hostOfSrc(f.url), f.url, f.name)) : {})} title={`${f.name} öffnen`}>
                 <Icon name="files" size={13} />
                 <span className="rd-fname">{f.name}</span>
                 {f.size ? <span className="rd-fsize">{sizeLabel(f.size)}</span> : null}
@@ -225,7 +239,7 @@ const UserLine = memo(function UserLine({ n, m, hermes, t3, title, mediaSrc, onO
           )}
         </div>
       ) : null}
-      {m.text && <div className="rd-up" data-quote={`Du · ${title}`}><UserText text={m.text} pics={pics} fileSrc={t3 ? (p: string) => mediaSrc(p) : undefined} /></div>}
+      {m.text && <div className="rd-up" data-quote={`Du · ${title}`}><UserText text={m.text} pics={pics} fileSrc={t3 ? (p: string) => mediaSrc(p) : undefined} onOpen={onOpen} /></div>}
       {m.steer && <SteerTag state={m.steer} />}
     </ChatItem>
   );
@@ -424,6 +438,47 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
   );
   // Local paths in answers: a T3 session's from its machine, a Hermes session's through /api/media with the
   // session, so a file outside Hermes' cache that Jeff names in this session's answer is served too.
+  // Things dragged onto the session (lib/drag.ts): anywhere over the column; the hint shows at the composer. A drop
+  // only fills the draft, it never sends.
+  const host = t3 ? "mac" : "mini";
+  const [drop, setDrop] = useState<string | null>(null);
+  const canDrop = !peek && (hermes || t3);
+  const dropWords = (types: readonly string[]) => {
+    const what = canDrop ? hovering(types) : null;
+    const r = heldRef();
+    if (!what || (r?.k === "session" && r.id === id)) return null;
+    return what === "files" || (r && dropAs(r, host) === "attach") ? "Als Datei anhängen" : "Als Verweis einfügen";
+  };
+  const onDragOver = (e: React.DragEvent) => {
+    const w = dropWords(e.dataTransfer.types);
+    if (!w) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = "copy";
+    setDrop(w);
+  };
+  const onDrop = (e: React.DragEvent) => {
+    setDrop(null);
+    const d = e.dataTransfer;
+    if (e.defaultPrevented || !dropWords(d.types)) return;
+    e.preventDefault();
+    if (hovering(d.types) === "files") return void (d.files.length && addFiles(Array.from(d.files)));
+    const r = readRef(d, location.origin);
+    if (!r) return setErr("Das lässt sich nicht einfügen.");
+    if (dropAs(r, host) === "attach") return attachRef(r);
+    dropRef(r, host, col.current?.querySelector<HTMLElement>(".rd-scomp[data-cid]")?.dataset.cid ?? "");
+  };
+  /** A file the agent's machine does not have: its content goes along like any attached file. */
+  const attachRef = (r: DragRef) => {
+    if (r.k !== "file") return;
+    const gone = () => setErr(`${r.name} ist nicht erreichbar.`);
+    if (!r.src) return gone();
+    setErr("");
+    setUploading((u) => [...u, r.name]);
+    fetch(r.src)
+      .then((x) => (x.ok ? x.blob() : Promise.reject(new Error())))
+      .then((b) => addFiles([new File([b], r.name, { type: b.type })]), gone)
+      .finally(() => setUploading((u) => u.filter((n) => n !== r.name)));
+  };
   const mediaSrc = useMemo(
     () => (t3 ? (src: string, download?: boolean) => `/api/sessions/${encodeURIComponent(id)}/file?path=${encodeURIComponent(src)}${download ? "&download=1" : ""}` : (src: string, download?: boolean) => mediaUrl(src, download, id)),
     [t3, id],
@@ -633,7 +688,14 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
     <div className="rd-ses-row">
       <div className="rd-ses-col">
       <div className="rd-ses-b">
-        <div className={"rd-ses-c" + (pinned ? " pinned" : "")} ref={col}>
+        <div
+          className={"rd-ses-c" + (pinned ? " pinned" : "")}
+          ref={col}
+          onDragOver={onDragOver}
+          onDragLeave={(e) => !e.currentTarget.contains(e.relatedTarget as Node | null) && setDrop(null)}
+          onDropCapture={() => setDrop(null)}
+          onDrop={onDrop}
+        >
           {/* The title row spans the session column (way back on its left edge, tools on its right); only messages
               and composer keep the 560px reading column. */}
           {!btw && <div className={"rd-ses-h" + (scrolled ? " scrolled" : "")}>
@@ -723,7 +785,7 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
             <RunContext.Provider value={runTarget}>
             <WidgetSendContext.Provider value={widgetSend}>
             <ChatEpochContext.Provider value={widgetEpoch}>
-            <ChatContent className="rd-chat" role="none" onClick={onLinkClick}>
+            <ChatContent className="rd-chat" role="none" onClick={onLinkClick} onDragStart={linkDrag}>
               {peek && (
                 <div className="rd-peek">
                   <span className="rd-col rd-sp" style={{ minWidth: 0 }}>
@@ -830,6 +892,7 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
             onSend={send}
             commands={menu}
             className="rd-scomp"
+            drop={canDrop ? drop : undefined}
             quoteImages={hermes || t3}
             attach={hermes || t3 ? () => file.current?.click() : undefined}
             onFiles={hermes || t3 ? addFiles : () => setErr("Diese Session nimmt keine Dateien an.")}
@@ -885,6 +948,7 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
             peek={peek?.child ?? peek?.proc ?? null}
             onPeek={setPeek}
             onSession={(sid) => onSession?.(sid)}
+            fileSrc={mediaSrc}
             onFile={(path) => panes.openDoc({ path, src: mediaSrc(path), download: mediaSrc(path, true) })}
             actions={actions}
           />

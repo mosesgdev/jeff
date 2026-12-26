@@ -7,7 +7,8 @@ import { onLive } from "./live.ts";
 /** `closed`: when Alex closed it (Abschließen), else null. A closed project keeps its folder, sessions and meetings;
  *  it only leaves the Bereich's list (folded under "Abgeschlossen") and the project pickers. */
 export type Project = { id: string; area: string; name: string; path: string; aliases: string[]; people: string[]; updated: number; closed: number | null; /** first line of its context.md's "## Ziel" */ goal?: string | null; /** Koordinator on (Einstellungen; server/projects/coordinator.ts) */ coordinator?: boolean; /** "Sessions gleichzeitig", 1–5 */ parallel?: number };
-export type Doc = { path: string; name: string; updated: number; size: number; project: string | null };
+/** `path` inside the vaults (for /api/vault/file), `file` the full path an agent on mini1 can read. */
+export type Doc = { path: string; file?: string; name: string; updated: number; size: number; project: string | null };
 
 type List = { projects: Project[]; vault: string | null; vaultWant: string };
 const lists = new Map<string, List>();
