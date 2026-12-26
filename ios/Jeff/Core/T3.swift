@@ -145,6 +145,8 @@ final class T3Feed {
   var approval: T3Item? { items.last { $0.kind == "approval" && $0.pending } }
   var question: T3Item? { items.last { $0.kind == "question" && $0.pending } }
   var runningTool: T3Item? { items.last { $0.kind == "tool" && $0.running && !$0.isQuestionTool } }
+  /// Alex's messages as T3 has them.
+  var userLines: [ChatLine] { items.filter { $0.kind == "user" }.map { ChatLine(id: $0.id, role: .me, text: $0.text ?? "", at: $0.at) } }
   var working: Bool { info?.state == "running" }
 
   /// Consecutive steps and thoughts fold into one group, so a long run reads as a few lines.

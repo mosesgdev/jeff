@@ -44,7 +44,7 @@ struct NewSessionComposer: View {
         let f = files
         busy = true; failed(nil)
         let command = f.isEmpty && Slash.isCommand(t)
-        let p = ChatLine.pending(t, f)
+        let p = ChatLine.pending(t, f), at = Date().timeIntervalSince1970 * 1000
         // Shown at once (the screen's transcript); on failure the words and files come back into the composer.
         if let sending, !command { sending(p); text = ""; files = [] }
         Task {
@@ -54,7 +54,7 @@ struct NewSessionComposer: View {
             let data = try await API.post("/api/sessions/start", body)
             let made = try JSONDecoder().decode(Session.self, from: data)
             // Opened next: Alex's message and the working line at once, never an empty transcript.
-            if made.state == .running, !command { store.openers[made.id] = p }
+            if !command { store.started(made.id, p, at: at) }
             store.upsert(made)
             text = ""; files = []
             started()
@@ -225,7 +225,7 @@ struct SessionView: View {
   @State private var files: [Upload] = []
   @State private var busy = false
   @State private var error: String?
-  @State private var lines: [ChatLine]?
+  @State private var history = History()
   @FocusState private var typing: Bool
 
   @State private var actions = false
@@ -357,9 +357,9 @@ struct SessionView: View {
       T3SessionView(session: s, host: btw)
     } else {
       // "Denkt nach" only for a real turn; batch workers after it show as "Arbeitet im Hintergrund" (homeStatus.ts).
-      Transcript(lines: lines ?? store.withOpener(s.id, nil) ?? [], working: busy || s.agentTurn, waiting: s.state == .waiting ? s : nil, error: error, activity: store.activity[s.id], sessionId: s.id, background: s.agentTurn ? [] : s.batchWorkers) {
+      Transcript(lines: store.shown(s.id, history.stored), working: busy || s.agentTurn, waiting: s.state == .waiting ? s : nil, error: error, activity: store.activity[s.id], sessionId: s.id, background: s.agentTurn ? [] : s.batchWorkers) {
         VStack(alignment: .leading, spacing: T.gap) {
-          if lines == nil, let p = s.preview, !p.isEmpty { MarkdownText(text: p) }
+          if history.stored == nil, let p = s.preview, !p.isEmpty { MarkdownText(text: p) }
         }
       }
       .safeAreaInset(edge: .bottom) {
@@ -373,24 +373,22 @@ struct SessionView: View {
             text = ""
             run {
               do { try await store.send(s, t) } catch { text = t; throw error }
-              lines = (try? await Chat.messages(id)) ?? lines
+              try? await history.read(store)
             }
             return
           }
-          // Shown at once; the server stages the files and hands the message on meanwhile. On failure
-          // the line goes and the words and files come back into the composer.
-          let p = ChatLine.pending(t, f)
-          lines = (lines ?? []) + [p]; text = ""; files = []
+          // Shown at once and until Hermes has it stored (Core/SentNow.swift); the server stages the files and hands
+          // the message on meanwhile. On failure the bubble goes and the words and files come back into the composer.
+          text = ""; files = []
           run {
-            do { try await store.send(s, t, files: f) } catch {
-              lines?.removeAll { $0.id == p.id }; text = t; files = f
-              throw error
-            }
+            do { try await store.send(s, t, files: f) } catch { text = t; files = f; throw error }
           }
         }
       }
       // Read again on every state change and every full reload (reconnect, back in front).
-      .task(id: "\(s.stateAt ?? 0)|\(store.reloads)") { if let got = try? await Chat.messages(id) { lines = store.withOpener(id, got) } }
+      .task(id: "\(s.stateAt ?? 0)|\(store.reloads)") { if history.id != id { history.open(id) }; try? await history.read(store) }
+      // Sent and not stored yet: read again until it is.
+      .task(id: store.missing(id)?.line.id) { await history.follow(id, store) }
       .task { await store.loadCommands(s.profile ?? "default") }
       .onReceive(NotificationCenter.default.publisher(for: .jeffBtwTake)) { n in
         guard let a = n.object as? [String], a.count == 2, a[0] == s.id else { return }
@@ -492,9 +490,12 @@ struct Composer: View {
               .background(T.ink, in: Circle())
               .foregroundStyle(T.onInk)
               .frame(width: 40, height: 40)
+              .contentShape(Circle())
           }
+          .buttonStyle(SendPress())
           .disabled(busy || empty)
           .opacity(busy || empty ? 0.3 : 1)
+          .animation(.easeOut(duration: 0.15), value: busy || empty)
           .accessibilityLabel("Senden")
         }
       }
@@ -563,10 +564,20 @@ struct Composer: View {
         Button(action: remove) {
           Image(systemName: "xmark").font(.system(size: 9, weight: .bold)).foregroundStyle(.white)
             .frame(width: 20, height: 20).background(T.ink, in: Circle())
+            // 44pt to tap, 20pt to see; it takes no room in the layout.
+            .padding(T.s3).contentShape(Rectangle()).padding(-T.s3)
         }
         .accessibilityLabel("\(upload.name) entfernen")
       }
     }
+  }
+}
+
+/// The send arrow under the finger: a little smaller, still with reduced motion.
+private struct SendPress: ButtonStyle {
+  @Environment(\.accessibilityReduceMotion) private var still
+  func makeBody(configuration c: Configuration) -> some View {
+    c.label.opacity(c.isPressed ? 0.7 : 1).scaleEffect(c.isPressed && !still ? 0.96 : 1).animation(.snappy(duration: 0.15), value: c.isPressed)
   }
 }
 

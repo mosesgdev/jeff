@@ -81,7 +81,7 @@ struct HomeView: View {
     .onReceive(NotificationCenter.default.publisher(for: .jeffSolo)) { n in
       guard let t = n.object as? String else { return }
       path = NavigationPath()
-      chat.open(nil)
+      chat.open(nil, store: store)
       path.append(Dest.jeff)
       Task { await chat.send(t, files: [], store: store) }
     }
@@ -396,7 +396,7 @@ struct JeffChatView: View {
   @State private var mockStep = 0
 
   var body: some View {
-    Transcript(lines: chat.lines + mockLines, working: working, waiting: session?.state == .waiting ? session : nil, error: chat.error, activity: mockStatus ?? chat.sessionId.flatMap { store.activity[$0] }, sessionId: chat.sessionId, background: session?.agentTurn == true ? [] : (session?.batchWorkers ?? [])) {
+    Transcript(lines: chat.lines(store) + mockLines, working: working, waiting: session?.state == .waiting ? session : nil, error: chat.error, activity: mockStatus ?? chat.sessionId.flatMap { store.activity[$0] }, sessionId: chat.sessionId, background: session?.agentTurn == true ? [] : (session?.batchWorkers ?? [])) {
       // The live Jeff sits in the head (one web view per screen); the empty chat only asks.
       Text("Was kann ich für dich tun?").font(T.title()).foregroundStyle(T.ink)
         .frame(maxWidth: .infinity).padding(.top, T.s8)
@@ -422,17 +422,19 @@ struct JeffChatView: View {
     .sheet(isPresented: $actions) {
       ActionSheet(
         title: session?.harnessLabel,
-        tiles: [SheetAction(icon: "square.and.pencil", label: "Neues Gespräch") { chat.open(nil); typing = true }] + sessionTiles,
-        groups: earlier.isEmpty ? [] : [earlier.prefix(25).map { s in SheetAction(icon: "clock", label: s.title) { chat.open(s.id) } }]
+        tiles: [SheetAction(icon: "square.and.pencil", label: "Neues Gespräch") { chat.open(nil, store: store); typing = true }] + sessionTiles,
+        groups: earlier.isEmpty ? [] : [earlier.prefix(25).map { s in SheetAction(icon: "clock", label: s.title) { chat.open(s.id, store: store) } }]
       )
     }
-    .onChange(of: session?.stateAt) { Task { await chat.reload() } }
-    .onChange(of: store.reloads) { Task { await chat.reload() } }
+    .onChange(of: session?.stateAt) { Task { await chat.reload(store) } }
+    .onChange(of: store.reloads) { Task { await chat.reload(store) } }
+    // Sent and not stored yet: read again until it is (Core/SentNow.swift).
+    .task(id: chat.sessionId.flatMap { store.missing($0) }?.line.id) { await chat.history.follow(chat.sessionId, store) }
     .task { await store.loadCommands(session?.profile ?? "default") }
     .task(id: session?.stateAt) { if let s = session { await store.seen(s) } }
     .readTracking(session)
     .task {
-      if let open, chat.sessionId != open { chat.open(open) }
+      if let open, chat.sessionId != open { chat.open(open, store: store) }
       if focus { try? await Task.sleep(for: .milliseconds(350)); typing = true }
       #if DEBUG
       while UserDefaults.standard.bool(forKey: "JeffMockWorking") && !Task.isCancelled {
@@ -626,6 +628,8 @@ struct CommandNote: View {
 struct MyBubble: View {
   let line: ChatLine
   @State private var preview: URL?
+  /// A quiet edge, so a white screenshot does not run into the page.
+  private var edge: some View { RoundedRectangle(cornerRadius: 14).strokeBorder(Color.primary.opacity(0.1), lineWidth: 1) }
 
   private func open(_ path: String, name: String) {
     Task {
@@ -644,14 +648,19 @@ struct MyBubble: View {
     HStack {
       Spacer(minLength: T.bubbleRoom)
       VStack(alignment: .trailing, spacing: T.s15) {
-        ForEach(Array(line.local.enumerated()), id: \.offset) { _, d in
-          if let img = UIImage(data: d) { Image(uiImage: img).resizable().scaledToFit().frame(maxWidth: 220, maxHeight: 260).clipShape(RoundedRectangle(cornerRadius: 14)) }
+        // His own picture stays when the message is stored (Core/SentNow.swift); a tap then opens the stored one.
+        ForEach(Array(line.local.enumerated()), id: \.offset) { i, d in
+          if let img = UIImage(data: d) {
+            Image(uiImage: img).resizable().scaledToFit().clipShape(RoundedRectangle(cornerRadius: 14)).overlay(edge).frame(maxWidth: 220, maxHeight: 260)
+              .contentShape(Rectangle())
+              .onTapGesture { if line.images.indices.contains(i) { open(line.images[i], name: "Bild") } }
+          }
         }
-        ForEach(line.images, id: \.self) { path in
+        ForEach(line.local.isEmpty ? line.images : [], id: \.self) { path in
           AsyncImage(url: URL(string: path, relativeTo: Server.base)) { img in
-            img.resizable().scaledToFit()
+            img.resizable().scaledToFit().clipShape(RoundedRectangle(cornerRadius: 14)).overlay(edge)
           } placeholder: { RoundedRectangle(cornerRadius: 14).fill(T.field).frame(width: 160, height: 120) }
-          .frame(maxWidth: 220, maxHeight: 260).clipShape(RoundedRectangle(cornerRadius: 14))
+          .frame(maxWidth: 220, maxHeight: 260)
           .contentShape(Rectangle())
           .onTapGesture { open(path, name: URL(string: path)?.lastPathComponent ?? "Bild") }
         }

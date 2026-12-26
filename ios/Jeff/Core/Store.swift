@@ -33,9 +33,10 @@ final class Store {
   var calTick = 0
   /// What a running Hermes turn does right now (session.activity: a tool name, "denkt nach", "schreibt"), by session id.
   var activity: [String: String] = [:]
-  /// A session just started here: Alex's first message, shown at once in its transcript until the server's
-  /// history has it (server/hermes/openers.ts covers every other way in). By session id.
-  var openers: [String: ChatLine] = [:]
+  /// What Alex sent, by session id, until the history has it (Core/SentNow.swift), and his stored messages at each
+  /// session's last read.
+  var sent: [String: [Sent]] = [:]
+  @ObservationIgnored var storedUsers: [String: Int] = [:]
   /// Bumped on every full reload (reconnect, back in front), so open transcripts read their history again.
   var reloads = 0
   var error: String?
@@ -54,13 +55,6 @@ final class Store {
   private var liveTask: Task<Void, Never>?
 
   func area(_ id: String?) -> Area? { config?.areas.first { $0.id == id } }
-
-  /// A started session's transcript: its stored turns, with Alex's first message in front while they hold none of his.
-  func withOpener(_ id: String, _ stored: [ChatLine]?) -> [ChatLine]? {
-    guard let o = openers[id] else { return stored }
-    if let stored, stored.contains(where: { $0.role == .me }) { openers[id] = nil; return stored }
-    return [o] + (stored ?? [])
-  }
 
   /// The Eingang exactly as the Mac counts it (Core/Eingang.swift).
   var eingang: [EinItem] {
@@ -654,9 +648,18 @@ final class Store {
     try await API.post("/api/sessions/\(API.esc(id))/\(what)", body)
   }
   /// `voice`: Alex spoke it (GPT Live): counts toward "Gespräch mit Jeff" (server/meetings/talk.ts).
-  func send(_ s: Session, _ text: String, files: [Upload] = [], voice: Bool = false) async throws {
-    if files.isEmpty { let r = Store.sendRequest(s, text, voice: voice); try await API.post(r.path, r.body) }
-    else { try await act(s.id, "send", ["text": text, "files": files.map(\.json)]) }
+  /// It shows in the session's chat from here on, wherever it was sent (Core/SentNow.swift); a slash command never
+  /// does (its answer is a note). When sending fails it goes again and the caller puts the words back.
+  func send(_ s: Session, _ text: String, files: [Upload] = [], voice: Bool = false, line: ChatLine? = nil) async throws {
+    let command = files.isEmpty && !s.isT3 && Slash.isCommand(text)
+    let shown = command ? nil : sentNow(s, line ?? .pending(text, files))
+    do {
+      if files.isEmpty { let r = Store.sendRequest(s, text, voice: voice); try await API.post(r.path, r.body) }
+      else { try await act(s.id, "send", ["text": text, "files": files.map(\.json)]) }
+    } catch {
+      if let shown { unsent(s.id, shown) }
+      throw error
+    }
   }
   /// A text message into a session (the phone, GPT Live and the watch): a slash command runs as a command (the
   /// server answers a note or starts a turn), also while a question waits; a waiting question is answered;

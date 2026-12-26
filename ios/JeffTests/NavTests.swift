@@ -161,9 +161,9 @@ final class NavTests: XCTestCase {
     defer { UserDefaults.standard.set(before, forKey: Chat.key) }
     let own = Chat(remember: false)
     XCTAssertNil(own.sessionId, "a new conversation starts empty, not in the main chat")
-    own.open("other-2")
+    own.open("other-2", store: Store())
     XCTAssertEqual(own.sessionId, "other-2")
-    own.open(nil)
+    own.open(nil, store: Store())
     XCTAssertEqual(UserDefaults.standard.string(forKey: Chat.key), "main-1")
     XCTAssertEqual(Chat().sessionId, "main-1")
   }

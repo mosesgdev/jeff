@@ -32,6 +32,7 @@ import type { OriginInfo, OriginTurn } from "../../web/src/lib/voiceOrigin.ts";
 import { openerFor } from "../hermes/openers.ts";
 import { isSlash } from "../../web/src/lib/slash.ts";
 import { onContextDue, stripNote } from "../hermes/note.ts";
+import { turnsOf, type Turn as PhoneTurn } from "../hermes/turns.ts";
 import { keepWidgets, setAnswerSource, UPLOADS } from "../hermes/media.ts";
 import { splitFileRefs } from "../../web/src/lib/fileref.ts";
 import { isPlaceholder, modelTitle, rankOf, titleSourceOf } from "./titles.ts";
@@ -79,6 +80,12 @@ export function userTurn(raw: string) {
   }
   const text = up.text.trim();
   return { role: "user" as const, text: text === ATTACHMENT_ONLY ? "" : text, ...(images.length ? { images } : {}), ...(info.length ? { files: info.map((f) => f.name), fileInfo: info } : {}) };
+}
+
+/** One line of the phone's transcript: everything Alex wrote is his ("user"), `answer` marks what answered a question. */
+export function phoneTurn(m: PhoneTurn | { role: "note"; text: string }) {
+  if (m.role !== "user" && m.role !== "joined" && m.role !== "answer") return m;
+  return { ...userTurn(m.text), ...(m.at ? { at: m.at } : {}), ...(m.role === "answer" ? { answer: true } : {}) };
 }
 
 const textOf = (c: unknown): string => (typeof c === "string" ? c : Array.isArray(c) ? c.map((p: any) => p?.text ?? "").join("") : "");
@@ -1306,14 +1313,14 @@ export function sessionRoutes() {
   /** A Hermes session's transcript (user and Jeff turns, stored in Hermes). The iPhone reads sessions this way;
    *  T3 sessions have their own live stream below. */
   route("GET", "/api/sessions/:id/messages", async (req) => {
-    const { s } = byId(req.params.id);
+    const { s, h } = byId(req.params.id);
     if (s.harness !== "hermes") return { messages: null };
     // The gateway (as the Mac's chat does) when there is no REST key; same turns, Jeff's note removed.
-    const msgs = !process.env[config().hermes.apiKeyEnv] ? await gatewayMessages(s.native, (s as { profile?: string }).profile) : await storedMessages(s.native);
+    const msgs = turnsOf((await (h as HermesHarness).raw?.(s.native, s.profile)) ?? []);
     // A session just started: its first message before Hermes has stored it (server/hermes/openers.ts).
     const opener = openerFor(s.native, msgs.some((m) => m.role === "user"));
     const turns = opener ? [{ role: "user" as const, text: opener }, ...msgs] : msgs;
-    return { messages: withNotes(turns.map((m) => (m.role === "user" ? userTurn(m.text) : m)), notesOf(s.native)) };
+    return { messages: withNotes(turns, notesOf(s.native)).map(phoneTurn) };
   });
 
   /** A T3 session's transcript, live (snapshot, then items), streamed from the machine it runs on. */
