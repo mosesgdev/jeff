@@ -156,7 +156,7 @@ struct BtwSheet: View {
   @ViewBuilder private func hermes(_ s: Session) -> some View {
     let fork = fromFork(lines ?? [], s.forkQuestion)
     let shown = fork.lines
-    Transcript(lines: shown, working: busy || s.state == .running || fork.pending, waiting: s.state == .waiting ? s : nil, error: error, activity: store.activity[s.id], sessionId: s.id, runnable: false, after: { i, text in
+    Transcript(lines: shown, working: busy || s.state == .running || fork.pending, waiting: s.state == .waiting ? s : nil, error: error, sessionId: s.id, runnable: false, after: { i, text in
       // Kopieren under every answer; the one pair only under the last answer, once it is finished.
       AnyView(VStack(alignment: .leading, spacing: T.gap) {
         CopyAnswer(text: text)
@@ -167,7 +167,9 @@ struct BtwSheet: View {
     }) {
       Text("Die Nebenfrage startet …").font(T.ui).foregroundStyle(T.ink2).padding(.top, T.gapSec)
     }
-    .safeAreaInset(edge: .bottom) {
+    .safeAreaInset(edge: .bottom, spacing: 0) {
+      VStack(spacing: 0) {
+      PillStrip(input: fork.pending ? PillInput(turn: true) : .hermes(s, store: store, busy: busy, kids: false))
       Composer(text: $text, placeholder: "Nebenfrage weiterführen", busy: busy, focus: $typing) {
         let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !t.isEmpty else { return }
@@ -178,6 +180,7 @@ struct BtwSheet: View {
           do { try await store.send(s, t) } catch { lines?.removeAll { $0.id == p.id }; text = t; self.error = error.localizedDescription }
           busy = false
         }
+      }
       }
     }
     .task(id: s.stateAt) { lines = (try? await Chat.messages(s.id)) ?? lines }

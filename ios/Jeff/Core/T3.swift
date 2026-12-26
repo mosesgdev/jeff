@@ -43,6 +43,9 @@ struct T3Item: Decodable, Identifiable, Hashable, Sendable {
   let questions: [String]?
   let prompts: [T3Prompt]?
   let answers: [String: String]?
+  // queued: a message that waits for its turn
+  let run: String?
+  let position: Int?
 
   var running: Bool { status == "running" }
   var failed: Bool { status == "failed" }
@@ -58,23 +61,18 @@ struct T3SessionInfo: Decodable, Sendable {
   let model: String?
   let project: Project?
   let host: String?
+  var cwd: String? = nil
+  /// Why its last turn failed, and the automatic change of the account that carries on (agent/types.ts).
+  struct Failure: Decodable, Sendable { let error: String?; let cls: String?; let code: String?; let at: Double? }
+  struct Fallback: Decodable, Sendable { let at: Double }
+  var failure: Failure? = nil
+  var fallback: Fallback? = nil
 }
 
-/// The transcript as the phone shows it: turns of Alex's words, Jeff's text and the steps between.
-enum T3Block: Identifiable, Hashable {
-  case me(T3Item)
-  case text(T3Item)
-  case thinking(T3Item)
-  case steps(String, [T3Item])
-  case note(String, String, Bool)
-
-  var id: String {
-    switch self {
-    case .me(let i), .text(let i), .thinking(let i): i.id
-    case .steps(let id, _): id
-    case .note(let id, _, _): id
-    }
-  }
+/// GET /api/sessions/:id/work: where the thread's checkout stands now (only the branch counts here).
+struct T3Checkout: Decodable, Sendable {
+  struct Work: Decodable, Sendable { let cwd: String?; let branch: String? }
+  let work: Work?
 }
 
 @MainActor @Observable
@@ -147,38 +145,27 @@ final class T3Feed {
   var runningTool: T3Item? { items.last { $0.kind == "tool" && $0.running && !$0.isQuestionTool } }
   var working: Bool { info?.state == "running" }
 
-  /// Consecutive steps and thoughts fold into one group, so a long run reads as a few lines.
-  var blocks: [T3Block] {
-    var out: [T3Block] = []
-    var steps: [T3Item] = []
-    func flush() {
-      if !steps.isEmpty { out.append(.steps("steps:\(steps[0].id)", steps)); steps = [] }
-    }
-    for it in items {
-      switch it.kind {
-      case "user": flush(); out.append(.me(it))
-      case "assistant": flush(); if !(it.text ?? "").isEmpty { out.append(.text(it)) }
-      case "thinking": steps.append(it)
-      case "tool": if !it.isQuestionTool { steps.append(it) }
-      case "subagent": steps.append(it)
-      case "notice": flush(); out.append(.note(it.id, it.text ?? "", it.level == "error"))
-      case "question":
-        if it.status == "closed", let a = it.answers {
-          flush()
-          for (q, ans) in a.sorted(by: { $0.key < $1.key }) { out.append(.note("\(it.id):\(q)", "Entschieden: \(ans) · \(q)", false)) }
-        }
-      case "approval":
-        if !it.pending {
-          flush()
-          let word = it.status == "allowed" ? "Erlaubt" : it.status == "denied" ? "Abgelehnt" : "Freigabe beendet"
-          out.append(.note(it.id, "\(word): \(oneLine(it.prompt))", false))
-        }
-      default: break
-      }
-    }
-    flush()
-    return out
+  /// The transcript as turns: Alex's words, notes, and what T3 did between them (Core/TurnSum.swift).
+  var rows: [TurnSum.Row] { TurnSum.rows(items) }
+
+  /// The checkout's branch as it stands now, read once the session is open and after every turn.
+  private(set) var checkout: T3Checkout.Work?
+  func readCheckout() async {
+    if let c = try? await API.get("/api/sessions/\(API.esc(id))/work", as: T3Checkout.self) { checkout = c.work }
   }
+
+  /// What the status pill shows for this thread (the Unter-Sessions come from the store).
+  func pill(kids: [Session], seenBranch: String?) -> PillInput {
+    var x = StatusPill.t3(items, running: working)
+    x.tasks = StatusPill.tasks(kids) + x.tasks
+    if info?.state == "failed", info?.fallback == nil, let f = info?.failure { x.limit = StatusPill.limit(error: f.error, cls: f.cls, code: f.code, at: f.at) }
+    let b = StatusPill.branch(noted: info?.branch, cwd: info?.cwd, now: checkout?.branch, in: checkout?.cwd)
+    x.branch = b?.to == seenBranch ? nil : b
+    return x
+  }
+
+  /// Takes a queued message back before T3 gets to it.
+  func unqueue(_ run: String) async throws { try await API.post("/api/sessions/\(API.esc(id))/unqueue", ["run": run]) }
 
   func approve(_ allow: Bool) async throws {
     guard let a = approval, let req = a.request else { return }

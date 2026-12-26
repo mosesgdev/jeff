@@ -494,7 +494,7 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
   const live = chat ? chat.state : null;
   const waiting = live === "needs-you" || s?.state === "waiting";
   // Only the agent's turn and batch workers count; a server or a watcher left running never does (homeStatus.ts).
-  // "Denkt nach", the working line and the composer's stop belong to a real turn of the agent (`agentTurn`); batch
+  // "Denkt nach", the pill's work and the composer's stop belong to a real turn of the agent (`agentTurn`); batch
   // workers that hold the session after it answered show as "Arbeitet im Hintergrund" (`background`).
   const { turn: agentTurn, background } = chatActivity(s, live, !!t3Busy);
   const running = agentTurn || background.length > 0;

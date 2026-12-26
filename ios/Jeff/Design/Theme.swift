@@ -157,8 +157,9 @@ enum T {
   /// The side a message bubble keeps free, so it reads as his or hers.
   static let bubbleRoom: CGFloat = 72
   static let bubbleRoomBuzz: CGFloat = 64
-  /// Between the working line and the composer (Alex, "Working line").
-  static let workRoom: CGFloat = 20
+  /// The status pill, and the strip above a session's composer that is always free for it: 28 and a gap of 8.
+  static let pillHeight: CGFloat = 28
+  static let pillStrip: CGFloat = 36
 }
 
 /// A Bereich's identity colour: config colour, else the palette by position. Never state.

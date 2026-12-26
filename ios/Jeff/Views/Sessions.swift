@@ -150,7 +150,7 @@ struct NewSessionView: View {
   let areaId: String
   let opened: (String) -> Void
   @State private var error: String?
-  /// Sent, the session not open yet: Alex's message and the working line, as the session will show them.
+  /// Sent, the session not open yet: Alex's message and the pill, as the session will show them.
   @State private var pending: ChatLine?
   var body: some View {
     let area = store.area(areaId)
@@ -176,8 +176,11 @@ struct NewSessionView: View {
       ChatHeader(title: "Neue Session", subtitle: area?.label,
                  avatar: area.map { a in AnyView(GlyphAvatar(letter: String(a.label.prefix(1)), color: areaColor(a, in: store.config?.areas ?? []))) })
     }
-    .safeAreaInset(edge: .bottom) {
+    .safeAreaInset(edge: .bottom, spacing: 0) {
+      VStack(spacing: 0) {
+      PillStrip(input: PillInput(turn: pending != nil))
       NewSessionComposer(areaId: areaId, project: project, autofocus: true, started: {}, failed: { error = $0 }, opened: opened, sending: { pending = $0 })
+      }
     }
     .buzzChat()
   }
@@ -354,15 +357,17 @@ struct SessionView: View {
 
   @ViewBuilder private func content(_ s: Session) -> some View {
     if s.isT3 {
-      T3SessionView(session: s, host: btw)
+      T3SessionView(session: s, host: btw, open: { openKid = $0 })
     } else {
-      // "Denkt nach" only for a real turn; batch workers after it show as "Arbeitet im Hintergrund" (homeStatus.ts).
-      Transcript(lines: lines ?? store.withOpener(s.id, nil) ?? [], working: busy || s.agentTurn, waiting: s.state == .waiting ? s : nil, error: error, activity: store.activity[s.id], sessionId: s.id, background: s.agentTurn ? [] : s.batchWorkers) {
+      // Working only for a real turn; batch workers after it stand on the pill as "Arbeitet im Hintergrund" (homeStatus.ts).
+      Transcript(lines: lines ?? store.withOpener(s.id, nil) ?? [], working: busy || s.agentTurn, waiting: s.state == .waiting ? s : nil, error: error, sessionId: s.id) {
         VStack(alignment: .leading, spacing: T.gap) {
           if lines == nil, let p = s.preview, !p.isEmpty { MarkdownText(text: p) }
         }
       }
-      .safeAreaInset(edge: .bottom) {
+      .safeAreaInset(edge: .bottom, spacing: 0) {
+        VStack(spacing: 0) {
+        PillStrip(input: .hermes(s, store: store, busy: busy), openSession: { openKid = $0 })
         // One menu: Jeff's own /btw and /branch, then Hermes' commands of the session's profile.
         Composer(text: $text, placeholder: s.state == .waiting && !s.isApproval ? "Antworten" : "Nachricht an Jeff", busy: busy, focus: $typing, files: s.isT3 ? nil : $files, commands: SlashCommand.session + (store.commands[s.profile ?? "default"] ?? [])) {
           let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -387,6 +392,7 @@ struct SessionView: View {
               throw error
             }
           }
+        }
         }
       }
       // Read again on every state change and every full reload (reconnect, back in front).

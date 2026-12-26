@@ -15,10 +15,16 @@ struct T3SessionView: View {
   @State private var busy = false
   @State private var error: String?
   @State private var sent: [ChatLine] = []
+  /// The branch Alex has seen ("Ausblenden").
+  @State private var seenBranch: String?
+  /// Opens an Unter-Session from the pill.
+  var open: ((String) -> Void)? = nil
   @FocusState private var typing: Bool
 
-  init(session: Session, host: BtwHost? = nil, btw: BtwActions? = nil) {
+  init(session: Session, host: BtwHost? = nil, btw: BtwActions? = nil, open: ((String) -> Void)? = nil) {
     self.session = session
+    self.open = open
+    _seenBranch = State(initialValue: UserDefaults.standard.string(forKey: "branchSeen:\(session.id)"))
     self.host = host
     self.btw = btw
     _feed = State(initialValue: T3Feed(id: session.id))
@@ -32,10 +38,10 @@ struct T3SessionView: View {
           if !feed.loaded { ProgressView().frame(maxWidth: .infinity).padding(.top, T.s8) }
           TurnRows(rows: shownTurns, id: \.id) { i, t in
             if let me = t.me {
-              if btw != nil, case .me(let it) = me { Bubble(text: BtwFrame.question(it.text ?? "")) } else { block(me) }
+              if case .me(let it) = me { Bubble(text: btw != nil ? BtwFrame.question(it.text ?? "") : it.text ?? "") }
             } else {
               AgentCard(who: "T3", named: false) {
-                ForEach(t.rest) { b in block(b) }
+                ForEach(t.rest) { b in block(b, live: feed.working && i == shownTurns.count - 1 && b.id == t.rest.last?.id) }
               }
               if let btw {
                 CopyAnswer(text: answerText(t.rest))
@@ -48,16 +54,10 @@ struct T3SessionView: View {
           if btw == nil && ShellMock.on { MarkdownText(text: ShellMock.text).environment(\.termSession, session.id) }
           if forkPending, let q = btw?.question, !q.isEmpty {
             Bubble(text: q)
-            WorkingLine(who: "T3", status: nil)
           }
           // What Alex just sent, until T3 has it.
           ForEach(sent.filter { l in !feed.items.contains { $0.kind == "user" && ($0.text ?? "") == l.text } }) { l in
             Bubble(text: l.text)
-          }
-          // The working line (DESIGN.md "Working line"): the running step, or "Fasse zusammen" while T3 writes.
-          if feed.working && feed.question == nil && feed.approval == nil {
-            WorkingLine(who: "T3", status: feed.runningTool?.name ?? (feed.blocks.last.map { if case .text = $0 { return "schreibt" } else { return nil } } ?? nil))
-              .transition(.opacity)
           }
           if let q = feed.question { T3QuestionCard(item: q) { a in try await feed.respond(a) } }
           if let a = feed.approval { T3ApprovalCard(item: a) { allow in act { try await feed.approve(allow) } } }
@@ -71,7 +71,12 @@ struct T3SessionView: View {
       .onChange(of: feed.items.count) { withAnimation { proxy.scrollTo("end", anchor: .bottom) } }
       .onChange(of: feed.loaded) { proxy.scrollToEnd() }
     }
-    .safeAreaInset(edge: .bottom) {
+    .safeAreaInset(edge: .bottom, spacing: 0) {
+      VStack(spacing: 0) {
+      PillStrip(input: pill, who: "T3", openSession: open, unqueue: { r in act { try await feed.unqueue(r) } }, branchSeen: {
+        seenBranch = feed.checkout?.branch
+        UserDefaults.standard.set(seenBranch, forKey: "branchSeen:\(session.id)")
+      })
       Composer(text: $text, placeholder: feed.question != nil ? "Eigene Antwort" : btw != nil ? "Nebenfrage weiterführen" : "Nachricht an T3", busy: busy, focus: $typing, commands: host != nil ? SlashCommand.session : nil) {
         let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !t.isEmpty else { return }
@@ -83,7 +88,10 @@ struct T3SessionView: View {
           act { try await store.send(session, t); text = ""; sent.append(.pending(t, [])) }
         }
       }
+      }
     }
+    // Another branch in the checkout shows once a turn is over (T3's own note is older).
+    .task(id: feed.working) { if btw == nil { await feed.readCheckout() } }
     .onAppear { feed.start() }
     .onDisappear { feed.stop() }
     .onReceive(NotificationCenter.default.publisher(for: .jeffBtwTake)) { n in
@@ -94,25 +102,32 @@ struct T3SessionView: View {
 
   /// In a side question's sheet: from its own question on (before it: the copied history).
   /// Never anything of the session it came from: until the side question's first turn is there, nothing (its
-  /// question shows as a bubble above the working line).
-  private var shownTurns: [(id: String, me: T3Block?, rest: [T3Block])] {
+  /// question shows as a bubble).
+  private var shownTurns: [(id: String, me: TurnSum.Row?, rest: [TurnSum.Row])] {
     guard let btw else { return turns }
     let all = turns
     let texts = all.map { t -> (me: Bool, text: String) in if case .me(let it)? = t.me { return (true, it.text ?? "") } else { return (false, "") } }
     guard let i = BtwFrame.start(texts, btw.question) else { return [] }
     return Array(all[i...])
   }
+  /// What the pill above the composer tells: a waiting question or approval is its card, so the work rests meanwhile.
+  private var pill: PillInput {
+    if forkPending { return PillInput(turn: true) }
+    var x = feed.pill(kids: btw == nil ? session.kids(in: store.sessions) : [], seenBranch: seenBranch)
+    if feed.question != nil || feed.approval != nil { x.turn = false }
+    return x
+  }
   private var forkPending: Bool { btw != nil && shownTurns.isEmpty }
 
   /// T3's words in one answer (its text blocks), for the quote.
-  private func answerText(_ blocks: [T3Block]) -> String {
-    blocks.compactMap { b -> String? in if case .text(let it) = b { return it.text } else { return nil } }.joined(separator: "\n\n")
+  private func answerText(_ rows: [TurnSum.Row]) -> String {
+    rows.compactMap { r -> String? in if case .run(let a) = r { return a.words } else { return nil } }.joined(separator: "\n\n")
   }
 
   /// Alex's lines alone, everything T3 did until the next one as one card.
-  private var turns: [(id: String, me: T3Block?, rest: [T3Block])] {
-    var out: [(id: String, me: T3Block?, rest: [T3Block])] = []
-    for b in feed.blocks {
+  private var turns: [(id: String, me: TurnSum.Row?, rest: [TurnSum.Row])] {
+    var out: [(id: String, me: TurnSum.Row?, rest: [TurnSum.Row])] = []
+    for b in feed.rows {
       if case .me = b { out.append((b.id, b, [])) }
       else if let last = out.last, last.me == nil { out[out.count - 1].rest.append(b) }
       else { out.append((b.id, nil, [b])) }
@@ -130,14 +145,12 @@ struct T3SessionView: View {
     }
   }
 
-  @ViewBuilder private func block(_ b: T3Block) -> some View {
+  @ViewBuilder private func block(_ b: TurnSum.Row, live: Bool) -> some View {
     switch b {
-    case .me(let it): Bubble(text: it.text ?? "")
-    case .text(let it): MarkdownText(text: it.text ?? "").environment(\.softTail, feed.working).environment(\.mediaT3, session.id).environment(\.termSession, btw == nil ? session.id : nil)
+    case .me: EmptyView()
+    case .run(let r): AgentRunView(run: r, live: live).environment(\.softTail, live).environment(\.mediaT3, session.id).environment(\.termSession, btw == nil ? session.id : nil)
       .environment(\.widgetSend, { [store, session] t in Task { try? await store.send(session, t) } })
       .environment(\.chatEpoch, feed.working ? 0 : feed.items.count)
-    case .thinking(let it): StepsGroup(items: [it])
-    case .steps(_, let items): StepsGroup(items: items)
     case .note(_, let t, let bad):
       Text(t).font(T.meta).foregroundStyle(bad ? T.red : T.ink2).frame(maxWidth: .infinity, alignment: .leading)
     }
@@ -208,6 +221,8 @@ struct TraceRow: View {
   var ctx: String? = nil
   var state: TraceState? = nil
   var canOpen = false
+  /// The folded line of a finished turn may take a second line beside "Fehler".
+  var lines = 1
   @Binding var open: Bool
 
   var body: some View {
@@ -215,7 +230,7 @@ struct TraceRow: View {
       HStack(spacing: T.gap) {
         Image(systemName: icon).font(.system(size: 11)).foregroundStyle(state == .bad ? T.red : state == .run ? T.ink : T.ink3)
           .frame(width: 24, height: 24).background(T.field, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
-        if shimmer { Shimmer(text: name, font: T.meta) } else { Text(name).font(T.meta).foregroundStyle(T.ink).lineLimit(1) }
+        if shimmer { Shimmer(text: name, font: T.meta) } else { Text(name).font(T.meta).foregroundStyle(T.ink).lineLimit(lines).multilineTextAlignment(.leading) }
         if let ctx, !ctx.isEmpty { Text(ctx).font(.system(size: 11.5, design: .monospaced)).foregroundStyle(T.ink3).lineLimit(1) }
         Spacer(minLength: T.s1)
         switch state {
@@ -239,6 +254,13 @@ struct StepRow: View {
   let item: T3Item
   @State private var open = false
 
+  private var name: String {
+    switch item.kind {
+    case "subagent": "Subagent"
+    case "approval": item.status == "allowed" ? "Erlaubt" : item.status == "denied" ? "Abgelehnt" : "Freigabe beendet"
+    default: toolName(item.name)
+    }
+  }
   /// JSON indented by two, other text as it is (capped).
   private func pretty(_ s: String?) -> String? {
     guard let s, !s.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
@@ -253,7 +275,7 @@ struct StepRow: View {
         if open { Text(item.text ?? "").font(T.meta).foregroundStyle(T.ink3).padding(.leading, T.s8).textSelection(.enabled) }
       } else {
         let input = pretty(item.input), out = pretty(item.output ?? item.result)
-        TraceRow(icon: item.kind == "subagent" ? "arrow.triangle.branch" : "wrench.and.screwdriver", name: item.kind == "subagent" ? "Subagent" : toolName(item.name), ctx: oneLine(item.input ?? item.title, 120),
+        TraceRow(icon: item.kind == "subagent" ? "arrow.triangle.branch" : item.kind == "approval" ? "checkmark.shield" : "wrench.and.screwdriver", name: name, ctx: oneLine(item.title ?? item.prompt ?? item.input, 120),
                  state: item.running ? .run : item.failed ? .bad : .ok, canOpen: input != nil || out != nil, open: $open)
         if open {
           VStack(alignment: .leading, spacing: T.gap) {

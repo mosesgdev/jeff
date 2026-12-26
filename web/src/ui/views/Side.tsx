@@ -919,7 +919,7 @@ export function T3Side({ s, summary, items, status, host, work, workError, earli
         <div className="rd-sc-h static">
           <Logo k="t3" size={18} />
           <span className="rd-sp">T3 Code · {host ?? "MacBook"}</span>
-          {/* the open session turns in its list row and its working line already: here the ring stands still */}
+          {/* the open session turns in its list row and the status pill already: here the ring stands still */}
           {st === "running" ? <Spinner still /> : <Dot kind={st === "waiting" ? "b" : st === "failed" ? "r" : undefined} />}
         </div>
         <p className="rd-sc-e" style={{ color: "var(--ink2)" }}>

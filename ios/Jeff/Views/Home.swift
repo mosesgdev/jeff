@@ -393,10 +393,11 @@ struct JeffChatView: View {
   var fresh = false
   @State private var actions = false
   @State private var justDone = false
+  @State private var openKid: String?
   @State private var mockStep = 0
 
   var body: some View {
-    Transcript(lines: chat.lines + mockLines, working: working, waiting: session?.state == .waiting ? session : nil, error: chat.error, activity: mockStatus ?? chat.sessionId.flatMap { store.activity[$0] }, sessionId: chat.sessionId, background: session?.agentTurn == true ? [] : (session?.batchWorkers ?? [])) {
+    Transcript(lines: chat.lines + mockLines, working: working, waiting: session?.state == .waiting ? session : nil, error: chat.error, sessionId: chat.sessionId) {
       // The live Jeff sits in the head (one web view per screen); the empty chat only asks.
       Text("Was kann ich für dich tun?").font(T.title()).foregroundStyle(T.ink)
         .frame(maxWidth: .infinity).padding(.top, T.s8)
@@ -407,7 +408,9 @@ struct JeffChatView: View {
         RoundButton(icon: "ellipsis", label: "Gespräche") { actions = true }
       }
     }
-    .safeAreaInset(edge: .bottom) {
+    .safeAreaInset(edge: .bottom, spacing: 0) {
+      VStack(spacing: 0) {
+      PillStrip(input: pill, openSession: { openKid = $0 })
       Composer(text: $text, placeholder: open != nil ? "Nachricht an Jeff" : "Frag Jeff", busy: chat.sending, focus: $typing, files: $files, commands: store.commands[session?.profile ?? "default"], live: {
         typing = false
         let c = chat
@@ -417,7 +420,9 @@ struct JeffChatView: View {
         text = ""; files = []
         Task { await chat.send(t, files: f, store: store) }
       }
+      }
     }
+    .navigationDestination(item: $openKid) { SessionView(id: $0) }
     .buzzChat()
     .sheet(isPresented: $actions) {
       ActionSheet(
@@ -448,6 +453,12 @@ struct JeffChatView: View {
     }
   }
 
+  private var pill: PillInput {
+    guard var x = session.map({ PillInput.hermes($0, store: store, busy: working) }) else { return PillInput(turn: working, status: mockStatus) }
+    if let m = mockStatus { x.status = m }
+    return x
+  }
+
   private var working: Bool { chat.sending || session?.agentTurn == true || mockStatus != nil }
 
   /// Debug builds only: `defaults write dev.mosesgdev.jeff JeffMockMedia -bool YES` adds an answer with a MEDIA
@@ -471,7 +482,7 @@ struct JeffChatView: View {
   }
 
   /// Debug builds only: `defaults write dev.mosesgdev.jeff JeffMockWorking -bool YES` shows a running turn with
-  /// changing steps, so the head and the working line can be checked without sending Jeff anything.
+  /// changing steps, so the head and the status pill can be checked without sending Jeff anything.
   private var mockStatus: String? {
     #if DEBUG
     guard UserDefaults.standard.bool(forKey: "JeffMockWorking") else { return nil }
@@ -495,16 +506,12 @@ struct Transcript<Empty: View>: View {
   var working = false
   var waiting: Session?
   var error: String?
-  /// What the running turn does right now (Store.activity), for the working line.
-  var activity: String? = nil
   /// The session shown (Hermes), so files its answers name outside Hermes' cache load (MediaFile).
   var sessionId: String? = nil
   /// Shell blocks get "Ausführen" in the session's terminal (not in a side question, like the web).
   var runnable = true
   /// Under each of Jeff's answers (a side question's Übernehmen / Verwerfen): the index of its last line and its text.
   var after: ((Int, String) -> AnyView)? = nil
-  /// Batch workers running on after the turn: one quiet line "Arbeitet im Hintergrund · <worker>".
-  var background: [SessionWorker] = []
   @ViewBuilder var empty: () -> Empty
   @Environment(Store.self) private var store
   @State private var doneLines = 0
@@ -543,7 +550,10 @@ struct Transcript<Empty: View>: View {
             else if let n = t.jeff.first, n.role == .note { CommandNote(line: n) }
             else {
               AgentCard(who: "Jeff", named: false) {
-                ForEach(t.jeff) { l in MarkdownText(text: l.text) }
+                ForEach(t.jeff) { l in
+                  if l.items.isEmpty { MarkdownText(text: l.text) }
+                  else { AgentRunView(run: AgentRun(id: l.id, items: l.items, took: l.took), live: working && l.id == lines.last?.id) }
+                }
               }
               .environment(\.softTail, working)
               .environment(\.mediaSession, sessionId)
@@ -555,9 +565,8 @@ struct Transcript<Empty: View>: View {
               }
             }
           }
-          // One working line at the end replaces spinners and empty bubbles (DESIGN.md "Working line").
-          if working && waiting == nil { WorkingLine(who: "Jeff", status: activity).transition(.opacity) }
-          else if !background.isEmpty && waiting == nil { BackgroundLine(workers: background) }
+          // What he does stands on the status pill above the composer; at the running turn stays only his live face.
+          if working && waiting == nil { WorkingFace().transition(.opacity) }
           if let w = waiting { WaitingCard(session: w) }
           if let error { Text(error).font(T.meta).foregroundStyle(T.red) }
           // The end after the newest answer: in view for 2 s = read (Core/ReadState.swift).

@@ -604,7 +604,6 @@ check still counts these uses; a new measure needs a row here:
 | `T.bubbleRoom` | 72 | the side a message bubble keeps free, so it reads as his or hers |
 | `T.bubbleRoomBuzz` | 64 | the same in Buzz |
 | `T.composerSide` | 36 | the composer stands in from the screen's edge (as in Buzz) |
-| `T.workRoom` | 20 | the working line above the composer (Alex, §12 "Working line") |
 
 System spacing of lists, navigation bars and sheets is left alone. The composer is 48 (radius 24 = 20 + 4), the tab
 capsule and the plus 52 (44 + 4 all round).
@@ -786,7 +785,7 @@ reduced motion is on. An animated figure under 100px draws into its own WebGL ca
 the old code (web/test/avatar.browser.test.ts).
 
 **iPhone (Alex, 17 Dec 2026):** the same figure, no drawing of its own. Live places (Home's head line 36pt beside the count line, since the space audit of 20 Dec; the chat
-head, the Eingang greeting, the working line) use `JeffAvatar` (`ios/Jeff/Design/JeffAvatar.swift`): `jeffAvatar.ts`
+head, the Eingang greeting, a running turn) use `JeffAvatar` (`ios/Jeff/Design/JeffAvatar.swift`): `jeffAvatar.ts`
 itself, copied by `ios/scripts/sync-avatar.sh` to `Resources/Avatar/jeffAvatar.js`, in a small transparent web
 view (`avatar.html`), modes idle/work/need/done and the blue dot for need; all such views share one web process,
 rest is stillness as above, paused off screen, in the background and with Reduce Motion. Small places (tab,
@@ -1261,19 +1260,19 @@ only in `ios/Jeff/Design/Theme.swift`, the shared chrome in `ios/Jeff/Design/Chr
   above the title pill, in the floating head so it never scrolls; its mode follows the chat (work while he
   answers, done for a moment after, need while something waits for Alex, else idle); a tap makes him react.
   One web view per screen: the empty chat has no second figure. Sessions with a Bereich keep their tile.
-- **Working line** (Jeff chat, Hermes and T3 sessions; web: under the running turn): while the agent works, one
-  free line at the end of the transcript on its side, 20pt above the composer, no bubble: a small Jeff (26pt,
-  native stand-in on the iPhone, the turn's own animated Jeff on the web; T3 shows its code mark) and, 12pt
-  beside it, what happens now in message size, grey with a light band running over it every 1.5 s (static grey
-  with Reduce Motion), crossfading when it changes: "Denkt nach", "Lese Mails", "Suche im Code", "Fasse zusammen"
-  (table in `web/src/lib/working.ts`, mirrored in `ios/Jeff/Design/Working.swift`; Hermes' live status reaches
-  the iPhone as `session.activity`). It replaces spinners and empty "Läuft" bubbles and fades out when the
-  answer comes.
+- **Status-Pille** (Jeff chat, Hermes and T3 sessions, side questions; `Core/StatusPill.swift`, `Design/StatusPillView.swift`):
+  the web's pill with the same states, order and words, in glass, 28pt, in a strip of 36pt (`T.pillStrip`) that a session
+  always keeps free above its composer; so it comes and goes without moving a line and never covers the last message. A tap
+  opens the details as a popover at the pill (an Unter-Session opens, "Zurückziehen" takes a queued message back). It
+  replaces the working line and the background line; at Jeff's running turn only his live face stays (26pt, `WorkingFace`).
+  Words: `web/src/lib/working.ts`, mirrored in `Design/Working.swift`; Hermes' live status comes as `session.activity`.
+- **Zwischenstände** (`Core/TurnSum.swift`, `Design/TurnFold.swift`): the folded line over a finished answer as on the web, for
+  T3 and Hermes (`GET …/messages?steps=1`). The line may take two lines beside "Fehler"; everything else is one line.
 - **A transcript opens at its end** (Jeff chat, Hermes and T3 sessions): the last eight turns are always laid out, only
   older ones lazily (`TurnRows`). With all of them lazy the page often opened empty, nearly always at large type sizes.
 
-- **Faces and logos (Alex, 10 Dec):** Jeff is always the 3D Jeff (`jeffAvatar.js`): live in the head and in the
-  working line, as a snapshot of the same figure (`JeffFace`, light and dark) in lists, chips, tabs and beside
+- **Faces and logos (Alex, 10 Dec):** Jeff is always the 3D Jeff (`jeffAvatar.js`): live in the head and at his
+  running turn, as a snapshot of the same figure (`JeffFace`, light and dark) in lists, chips, tabs and beside
   bubbles. T3 is T3's own logo, Buzz is the bee (`Logo-buzz`, with a dark variant). A Bereich shows the logo set
   in Jeff (`/api/areas/:id/logo`), its colour with the initial only without one. A Jeff session without a
   Bereich opens as Jeff's chat from every way in (one view, `JeffChatView`). `MEDIA:/path` lines show as the

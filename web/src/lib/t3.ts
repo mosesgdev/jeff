@@ -3,7 +3,8 @@
 // Its work (worktree, changed files, PR) comes from /api/sessions/:id/work.
 import { useEffect, useMemo, useState } from "react";
 import { get, post } from "./api.ts";
-import { detail, type Chat, type ChatMsg, type Part } from "./hermes.ts";
+import { type Chat, type ChatMsg, type Part } from "./hermes.ts";
+import { detail } from "./toolText.ts";
 import { t3ErrorText } from "./t3answer.ts";
 import { stripAppNote } from "./appNote.ts";
 export { answerKey, answersFor, t3ErrorText } from "./t3answer.ts";

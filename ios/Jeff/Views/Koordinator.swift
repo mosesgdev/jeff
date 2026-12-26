@@ -160,7 +160,7 @@ struct CoordinatorChatView: View {
         VStack(alignment: .leading, spacing: T.gap) {
           if let sent {
             Bubble(text: sent)
-            WorkingLine(who: "Jeff", status: nil)
+            WorkingFace()
           } else {
             Text("Schreib \(store.config?.agent.name ?? "Jeff"), was in \(p?.name ?? id) ansteht.").font(.body.weight(.semibold)).foregroundStyle(T.ink)
             Text("Fragen beantwortet er hier. Aufgaben verteilt er auf Sessions, höchstens \(p?.parallel ?? 3) gleichzeitig; er meldet sich hier, wenn eine fertig ist oder dich braucht.").font(T.ui).foregroundStyle(T.ink2)
@@ -172,8 +172,11 @@ struct CoordinatorChatView: View {
       .defaultScrollAnchor(.bottom)
       .navigationTitle(p?.name ?? id)
       .navigationBarTitleDisplayMode(.inline)
-      .safeAreaInset(edge: .bottom) {
+      .safeAreaInset(edge: .bottom, spacing: 0) {
+        VStack(spacing: 0) {
+        PillStrip(input: PillInput(turn: sent != nil))
         Composer(text: $text, placeholder: "Aufgabe oder Frage an \(store.config?.agent.name ?? "Jeff")", busy: busy, focus: $typing) { send() }
+        }
       }
     }
   }

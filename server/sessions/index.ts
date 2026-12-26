@@ -99,6 +99,7 @@ async function gatewayMessages(native: string, profile?: string): Promise<{ role
   }
   return out;
 }
+import { stepTurns } from "./turns.ts";
 import { sessionKey, type Harness, type SessionRecord, type StartRequest, type Upload } from "./types.ts";
 
 const file = new JsonFile<{ sessions: Record<string, SessionRecord> }>("sessions.json", { sessions: {} });
@@ -1306,10 +1307,12 @@ export function sessionRoutes() {
   /** A Hermes session's transcript (user and Jeff turns, stored in Hermes). The iPhone reads sessions this way;
    *  T3 sessions have their own live stream below. */
   route("GET", "/api/sessions/:id/messages", async (req) => {
-    const { s } = byId(req.params.id);
+    const { s, h } = byId(req.params.id);
     if (s.harness !== "hermes") return { messages: null };
     // The gateway (as the Mac's chat does) when there is no REST key; same turns, Jeff's note removed.
-    const msgs = !process.env[config().hermes.apiKeyEnv] ? await gatewayMessages(s.native, (s as { profile?: string }).profile) : await storedMessages(s.native);
+    // `steps=1` (iPhone): every answer with its steps and time (turns.ts); without it the words alone, as before.
+    const raw = req.query.has("steps") ? await (h as HermesHarness).raw?.(s.native, (s as { profile?: string }).profile) : null;
+    const msgs: { role: "user" | "assistant"; text: string }[] = raw ? stepTurns(raw) : !process.env[config().hermes.apiKeyEnv] ? await gatewayMessages(s.native, (s as { profile?: string }).profile) : await storedMessages(s.native);
     // A session just started: its first message before Hermes has stored it (server/hermes/openers.ts).
     const opener = openerFor(s.native, msgs.some((m) => m.role === "user"));
     const turns = opener ? [{ role: "user" as const, text: opener }, ...msgs] : msgs;

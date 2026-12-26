@@ -16,6 +16,9 @@ struct ChatLine: Identifiable, Hashable, Sendable {
   var images: [String] = []
   var local: [Data] = []
   var files: [ChatFile] = []
+  /// Jeff's answer with everything he did on the way (server/sessions/turns.ts); empty = only its words are known.
+  var items: [T3Item] = []
+  var took: Double? = nil
 
   /// What Alex just sent, shown until Hermes has it stored.
   static func pending(_ text: String, _ files: [Upload]) -> ChatLine {
@@ -87,11 +90,11 @@ final class Chat {
 
   /// A session's turns (Hermes); nil when the harness has no transcript for the phone yet (T3).
   static func messages(_ id: String) async throws -> [ChatLine]? {
-    struct M: Decodable { let role: String; let text: String; let images: [String]?; let files: [String]?; let fileInfo: [ChatFile]?; let cmd: String?; let bad: Bool? }
+    struct M: Decodable { let role: String; let text: String; let images: [String]?; let files: [String]?; let fileInfo: [ChatFile]?; let cmd: String?; let bad: Bool?; let items: [T3Item]?; let took: Double? }
     struct R: Decodable { let messages: [M]? }
-    let r = try await API.get("/api/sessions/\(API.esc(id))/messages", as: R.self)
+    let r = try await API.get("/api/sessions/\(API.esc(id))/messages?steps=1", as: R.self)
     return r.messages?.enumerated().map { i, m in
-      ChatLine(id: "\(id)#\(i)", role: m.role == "user" ? .me : m.role == "note" ? .note : .jeff, text: m.text, cmd: m.cmd, bad: m.bad ?? false, images: m.images ?? [], files: m.fileInfo ?? (m.files ?? []).map { ChatFile(name: $0) })
+      ChatLine(id: "\(id)#\(i)", role: m.role == "user" ? .me : m.role == "note" ? .note : .jeff, text: m.text, cmd: m.cmd, bad: m.bad ?? false, images: m.images ?? [], files: m.fileInfo ?? (m.files ?? []).map { ChatFile(name: $0) }, items: m.items ?? [], took: m.took)
     }
   }
 

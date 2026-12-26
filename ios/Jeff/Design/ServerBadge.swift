@@ -183,24 +183,3 @@ struct WaitBadge: View {
     }
   }
 }
-
-/// Batch workers still run after the agent's turn: "Arbeitet im Hintergrund · run_batch.sh 010" (no shimmer, no
-/// "Denkt nach": that is only for a real turn). Web twin: BackgroundLine in ServerBadge.tsx.
-struct BackgroundLine: View {
-  let workers: [SessionWorker]
-  var body: some View {
-    if let first = workers.first {
-      HStack(spacing: T.gap) {
-        Circle().fill(T.green).frame(width: 6, height: 6)
-        Text("Arbeitet im Hintergrund").font(T.meta).foregroundStyle(T.ink3)
-        Text(first.label + (workers.count > 1 ? " + \(workers.count - 1)" : ""))
-          .font(.system(size: 12, weight: .medium, design: .monospaced)).foregroundStyle(T.ink3.opacity(0.8))
-          .lineLimit(1).truncationMode(.tail)
-      }
-      .padding(.leading, T.inset).padding(.top, T.s1).padding(.bottom, T.workRoom)
-      .frame(maxWidth: .infinity, alignment: .leading)
-      .accessibilityElement(children: .ignore)
-      .accessibilityLabel("Arbeitet im Hintergrund: \(workers.map(\.label).joined(separator: ", "))")
-    }
-  }
-}

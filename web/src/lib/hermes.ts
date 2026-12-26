@@ -10,6 +10,7 @@ import { reportSpoken } from "./voice.ts";
 import { useCallback, useSyncExternalStore } from "react";
 import { fileRef, isImageName, splitFileRefs } from "./fileref.ts";
 import { isSlash, plainOutput, runSlash, withNotes, type SlashCommand, type SlashNote } from "./slash.ts";
+import { argsContext, detail } from "./toolText.ts";
 import { stillSending, type Sent } from "./sentNow.ts";
 
 const NOTE_MARKER = "\n\n[Jeff · App]\n";
@@ -206,47 +207,6 @@ export function plainError(raw: string): string {
   if (/runtime_draining|runtime_retired|restarting/.test(r)) return "Hermes startet gerade neu. Gleich nochmal versuchen.";
   if (/busy|turn_active/.test(r)) return "Jeff arbeitet noch. Die Nachricht kam nicht an.";
   return raw;
-}
-
-const DETAIL_MAX = 8000;
-/** A tool's arguments or result for its open row: JSON indented by two, other text as it is, both capped.
- *  Empty ({} / "" / null) gives undefined, so the row offers nothing to open. */
-export function detail(v: unknown): string | undefined {
-  let x = v;
-  if (typeof x === "string") {
-    const t = x.trim();
-    if (!t) return undefined;
-    if (/^[[{]/.test(t)) {
-      try {
-        x = JSON.parse(t);
-      } catch {
-        return t.length > DETAIL_MAX ? t.slice(0, DETAIL_MAX) + "\n…" : t;
-      }
-    } else return t.length > DETAIL_MAX ? t.slice(0, DETAIL_MAX) + "\n…" : t;
-  }
-  if (x == null || (typeof x === "object" && !Array.isArray(x) && !Object.keys(x as object).length)) return undefined;
-  const out = typeof x === "object" ? JSON.stringify(x, null, 2) : String(x);
-  return out.length > DETAIL_MAX ? out.slice(0, DETAIL_MAX) + "\n…" : out;
-}
-
-/** One line of what a tool call works on (command, path, query …). */
-export function argsContext(args: unknown): string | undefined {
-  let a: any = args;
-  if (typeof a === "string") {
-    try {
-      a = JSON.parse(a);
-    } catch {
-      return a.slice(0, 160);
-    }
-  }
-  if (!a || typeof a !== "object") return undefined;
-  for (const k of ["command", "path", "query", "queries", "url", "urls", "pattern", "code", "name", "names", "goal", "question", "method", "action"]) {
-    const v = a[k];
-    if (v == null || v === "") continue;
-    const s = Array.isArray(v) ? v.map((x) => (typeof x === "string" ? x : JSON.stringify(x))).join(", ") : typeof v === "string" ? v : JSON.stringify(v);
-    return s.replace(/\s+/g, " ").slice(0, 160);
-  }
-  return undefined;
 }
 
 /** Files served by the server's /api/media (things Hermes stored or made). With the session, also a file

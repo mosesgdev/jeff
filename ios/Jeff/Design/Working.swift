@@ -1,6 +1,5 @@
-// The working line under a turn (DESIGN.md "Working line"): while Jeff or T3 works, a free line on the agent's side
-// above the composer: a small live Jeff and what happens right now in message size, with a light band running
-// over the grey text. The words mirror web/src/lib/working.ts.
+// The words for what Jeff or T3 does right now, on the status pill (Design/StatusPillView.swift): "Lese Mails", "Suche
+// im Code". They mirror web/src/lib/working.ts.
 import SwiftUI
 
 enum Working {
@@ -12,18 +11,18 @@ enum Working {
     ("whatsapp|^wa_", "Lese WhatsApp"),
     ("calendar|gcal|kalender", "Schaue in den Kalender"),
     ("multica|ticket|issue", "Lese Tickets"),
-    ("^(search_files|grep|glob|rg)$", "Suche im Code"),
+    ("^(search_files|grep|glob|rg|suche)$", "Suche im Code"),
     ("^(read_file|read|notebookread)$", "Lese Dateien"),
-    ("^(write_file|write|patch|edit|multiedit|notebookedit|apply_patch)$", "Schreibe Code"),
-    ("^(terminal|bash|shell|process_manage|execute_code|exec_command)$", "Arbeite im Terminal"),
-    ("^(web_search|websearch)$", "Suche im Web"),
+    ("^(write_file|write|patch|edit|multiedit|notebookedit|apply_patch|datei)$", "Schreibe Code"),
+    ("^(terminal|bash|shell|process_manage|execute_code|exec_command|befehl)$", "Arbeite im Terminal"),
+    ("^(web_search|websearch|websuche)$", "Suche im Web"),
     ("^(web_extract|webfetch)$|^browser", "Lese eine Webseite"),
     ("^vision", "Sehe mir ein Bild an"),
     ("^skill", "Lese Skills"),
-    ("^(delegate_task|task|agent)$", "Gebe an einen Subagent"),
+    ("^(delegate_task|task|agent|subagent)$", "Gebe an einen Subagent"),
     ("^session_search$", "Suche in Sessions"),
     ("^memory$", "Schaue ins Gedächtnis"),
-    ("^(todo|todowrite)$", "Plane die Schritte"),
+    ("^(todo|todowrite|plan)$", "Plane die Schritte"),
     ("^clarify$", "Formuliere eine Frage"),
   ]
 
@@ -39,25 +38,12 @@ enum Working {
   }
 }
 
-/// The line itself: face, 12pt, the word shimmering (static grey with Reduce Motion), crossfading on change.
-struct WorkingLine: View {
-  /// "Jeff" or "T3".
-  let who: String
-  let status: String?
+/// Jeff at his running turn: his live face alone (the words stand on the status pill).
+struct WorkingFace: View {
   var body: some View {
-    let word = Working.word(status)
-    HStack(spacing: T.gapBar) {
-      // The live Jeff (the same figure as in the head, at 26pt), T3's logo for T3.
-      if who == "T3" { T3Logo(size: 26) } else { JeffAvatar(size: 26, mode: .work).frame(width: 26, height: 26) }
-      Shimmer(text: word)
-        .id(word)
-        .transition(.opacity)
-    }
-    .animation(.easeInOut(duration: 0.25), value: word)
-    .padding(.leading, T.inset).padding(.top, T.s1).padding(.bottom, T.workRoom)
-    .frame(maxWidth: .infinity, alignment: .leading)
-    .accessibilityElement(children: .ignore)
-    .accessibilityLabel("\(who): \(word)")
+    JeffAvatar(size: 26, mode: .work).frame(width: 26, height: 26)
+      .padding(.leading, T.inset).frame(maxWidth: .infinity, alignment: .leading)
+      .accessibilityHidden(true)
   }
 }
 
