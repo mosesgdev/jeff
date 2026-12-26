@@ -23,16 +23,18 @@ import { Ask } from "./chat/Ask.tsx";
 import { DocContext, JumpContext, MediaSrcContext, RunContext, ZoomImg, type DocRef, type Jump, type RunTarget } from "./chat/Rich.tsx";
 import { ChatEpochContext, WidgetSendContext } from "./chat/Widget.tsx";
 import { AgentTurn, SteerTag } from "./chat/Turn.tsx";
+import { StatusPill } from "./chat/StatusPill.tsx";
 import "./chat/chat.css";
 import { harnessLabel, isT3, sessionMenu, sessionProjectItems } from "./Bereich.tsx";
 import { choicesIn, withoutChoices, type TextAsk } from "../../lib/choices.ts";
 import { unqueueT3, answerKey, answersFor, answerSecretT3, approveT3, respondT3, useT3Session, useT3Work, type SecretVault, type T3Question, type T3Secret } from "../../lib/t3.ts";
 import { useSessionAgents } from "../../lib/context.ts";
+import { branchOf, limitOf, t3Pill, tasksOf, type PillInput } from "../../lib/statusPill.ts";
 import { SessionSide, T3Side, teamOf, type SessionFile, type TeamRow } from "./Side.tsx";
 import { SessionPane, termWhere, usePanes } from "./SessionPane.tsx";
 import { UnterSessions, busyOf, kidsOf } from "./Nebenbereich.tsx";
 import { SECTION_KEYS } from "../../lib/paneState.ts";
-import { BackgroundLine, ServerBadge, WaitBadge, busyWorkersOf, serverWhat, serversOf, stopServer, stopWaiter, waitersOf } from "./ServerBadge.tsx";
+import { ServerBadge, WaitBadge, busyWorkersOf, serverWhat, serversOf, stopServer, stopWaiter, waitersOf } from "./ServerBadge.tsx";
 import { useBarFit } from "../Bar.tsx";
 import { HEAD_FIT } from "./headFit.ts";
 import { useSplit } from "../Split.tsx";
@@ -90,6 +92,23 @@ const saveDraft = (id: string, v: string) => {
     else localStorage.removeItem(draftKey(id));
   } catch {
     /* storage blocked: drafts are a convenience */
+  }
+};
+
+/** A changed branch Alex has put away stays away until it changes again (this device). */
+const branchKey = (id: string) => `jeff-branch-seen:${id}`;
+const loadSeenBranch = (id: string) => {
+  try {
+    return localStorage.getItem(branchKey(id));
+  } catch {
+    return null;
+  }
+};
+const saveSeenBranch = (id: string, b: string) => {
+  try {
+    localStorage.setItem(branchKey(id), b);
+  } catch {
+    /* storage blocked: it only comes back after a reload */
   }
 };
 
@@ -356,7 +375,7 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
       const cs = getComputedStyle(p);
       return { left: p.getBoundingClientRect().left + parseFloat(cs.paddingLeft) + parseFloat(cs.borderLeftWidth), width: p.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) };
     };
-    const lanes = () => ["rd-chat", "rd-scomp"].map((k) => [k, c.querySelector<HTMLElement>(`.${k}`)] as const).filter((x): x is readonly [string, HTMLElement] => !!x[1]?.parentElement);
+    const lanes = () => ["rd-chat", "rd-dock", "rd-scomp"].map((k) => [k, c.querySelector<HTMLElement>(`.${k}`)] as const).filter((x): x is readonly [string, HTMLElement] => !!x[1]?.parentElement);
     const fit = () => {
       for (const [k, el] of lanes()) {
         const box = content(el);
@@ -539,8 +558,25 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
   const epochRef = useRef(0);
   if (!turnLive) epochRef.current = msgs.length;
   const widgetEpoch = epochRef.current;
-  const turnStatus = (peek ? peekChat?.status : chat?.status) ?? null;
-  const turnSince = (peek ? peekChat?.startedAt : chat?.startedAt) ?? null;
+  // The status pill above the composer (lib/statusPill.ts): everything this session does or waits for, once. While a
+  // subagent is peeked at it tells only what that one does.
+  const pillStatus = (peek ? peekChat?.status : chat?.status) ?? null;
+  const pillStart = (peek ? peekChat?.startedAt : chat?.startedAt) ?? null;
+  const [branchSeen, setBranchSeen] = useState(() => loadSeenBranch(id));
+  const branch = t3 ? branchOf(t3s?.summary, t3Work.work) : null;
+  const failure = t3 ? (t3s?.summary?.state === "failed" && !t3s.summary.fallback ? t3s.summary.failure : null) : hermes ? { error: chat?.error ?? (s?.state === "failed" ? s.preview : undefined), at: chat?.error ? undefined : s?.stateAt } : null;
+  const limit = running ? null : limitOf(failure);
+  const t3Turn = t3s ? t3Pill(t3s.items, t3s.queued, agentTurn) : null;
+  const pill: PillInput = peek
+    ? { turn: !!turnLive, status: pillStatus, since: pillStart }
+    : {
+        turn: agentTurn,
+        ...(t3Turn ?? { status: pillStatus, since: pillStart }),
+        tasks: [...tasksOf(kids), ...(t3Turn?.tasks ?? liveAgents.filter((a) => a.status === "running").map((a) => ({ key: a.id, title: a.goal || "Subagent", since: null })))],
+        background,
+        limit,
+        branch: branch && branchSeen !== branch.to ? branch : null,
+      };
   const lines = useMemo(
     () =>
       msgs.map((m, n) => {
@@ -563,7 +599,7 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
                 <span>{who}</span>
               </div>
             )}
-            <AgentTurn m={lastAsk && n === msgs.length - 1 ? { ...m, text: withoutChoices(m.text, lastAsk), parts: m.parts?.map((x, k, all) => (x.t === "text" && k === all.length - 1 ? { ...x, text: withoutChoices(x.text, lastAsk) } : x)) } : m} live={isLive} status={isLive ? turnStatus : null} since={isLive ? turnSince : null} />
+            <AgentTurn m={lastAsk && n === msgs.length - 1 ? { ...m, text: withoutChoices(m.text, lastAsk), parts: m.parts?.map((x, k, all) => (x.t === "text" && k === all.length - 1 ? { ...x, text: withoutChoices(x.text, lastAsk) } : x)) } : m} live={isLive} />
             {n === msgs.length - 1 && lastAsk ? <TextChoices key={m.text.length} ask={lastAsk} who={who} onPick={pick} /> : null}
             {/* One pair per side question: under its last answer, once that is finished; it moves with a new one. */}
             {btw && !peek && n === lastJ && n === msgs.length - 1 && !running && !forkPending && (
@@ -579,7 +615,7 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
           </ChatItem>
         );
       }),
-    [msgs, hermes, t3, title, who, lastJ, peek, mode, id, turnLive, turnStatus, turnSince, lastAsk, pick, btw, running, forkPending, mediaSrc, onSession],
+    [msgs, hermes, t3, title, who, lastJ, peek, mode, id, turnLive, lastAsk, pick, btw, running, forkPending, mediaSrc, onSession],
   );
 
   // The head's project (only while "Automatisch" chose it) and its overflow menu.
@@ -730,21 +766,13 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
               )}
               {lines}
               {/* Alex's message is the last line and Jeff has not said anything of this turn yet (a session just
-                  started, a message just sent): the working line right under it, never an empty space. */}
+                  started, a message just sent): the working Jeff right under it, never an empty space. */}
               {hermes && !btw && !peek && turnLive && msgs.at(-1)?.role === "user" && !msgs.at(-1)?.steer && !chat?.questions.length && (
                 <ChatItem key="wait" messageId="wait" className="rd-col" style={{ gap: "var(--gap)" }}>
                   <div className="rd-jwho">
                     <JeffAvatar k={"ses" + id} size={22} mode={mode} />
                     <span>{who}</span>
                   </div>
-                  <AgentTurn m={NO_WORDS} live status={turnStatus} since={turnSince} />
-                </ChatItem>
-              )}
-              {btw && msgs[msgs.length - 1]?.role === "user" && (agentTurn || forkPending || live === "loading") && <p className="rd-btw-wait">Denkt nach …</p>}
-              {/* The turn is over, batch workers still run: a quiet line under the answer instead of "Denkt nach". */}
-              {!peek && !btw && !agentTurn && background.length > 0 && (
-                <ChatItem key="bg" messageId="bg" className="rd-col">
-                  <BackgroundLine workers={background} />
                 </ChatItem>
               )}
               {s && !peek && chat?.questions.map((q) => <Ask key={q.id} q={q} sid={s.native} agent={agent} onErr={setErr} />)}
@@ -765,21 +793,7 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
                   </div>
                 </div>
               )}
-              {t3s && t3s.queued.length > 0 && (
-                <div className="rd-queue" aria-label="Warteschlange">
-                  <span className="rd-lbl">{t3s.queued.length === 1 ? "Wartet, bis T3 fertig ist" : `${t3s.queued.length} Nachrichten warten, bis T3 fertig ist`}</span>
-                  {t3s.queued.map((q, i) => (
-                    <div key={q.id} className="rd-queue-row">
-                      <span className="rd-queue-n">{i + 1}</span>
-                      <span className="rd-queue-t" title={q.text}>{q.text}</span>
-                      <Button size="sm" variant="quiet" onClick={() => run(unqueueT3(id, q.run))}>
-                        Zurückziehen
-                      </Button>
-                    </div>
-                  ))}
-                </div>
-              )}
-              {(err || chat?.error) && <p className="rd-ses-err">{err || chat?.error}</p>}
+              {(err || (chat?.error && !limit)) && <p className="rd-ses-err">{err || chat?.error}</p>}
             </ChatContent>
             </ChatEpochContext.Provider>
             </WidgetSendContext.Provider>
@@ -788,11 +802,17 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
             </MediaSrcContext.Provider>
             </JumpContext.Provider>
           </ChatScroll>
-          {away && (
-            <div className="rd-jump-a">
-              <IconButton icon="down" label="Zur neuesten Nachricht" round onClick={() => { setAway(false); scroller.current?.toEnd(true); }} />
-            </div>
-          )}
+          {/* Over the strip the chat keeps free above the composer: what goes on (left), back to the newest (right). */}
+          <div className="rd-dock">
+            <StatusPill
+              key={peek?.id ?? id}
+              input={pill}
+              onSession={onSession}
+              onUnqueue={t3 ? (r) => run(unqueueT3(id, r)) : undefined}
+              onBranchSeen={branch ? () => (saveSeenBranch(id, branch.to), setBranchSeen(branch.to)) : undefined}
+            />
+            {away && <IconButton icon="down" className="rd-jump" label="Zur neuesten Nachricht" round onClick={() => { setAway(false); scroller.current?.toEnd(true); }} />}
+          </div>
           <input ref={file} type="file" multiple hidden onChange={(e) => (e.target.files && addFiles(Array.from(e.target.files)), (e.target.value = ""))} />
           {peek ? (
             <div className="rd-peek-foot">
@@ -1184,8 +1204,6 @@ function WorkerOutput({ sid, proc }: { sid: string; proc: string }) {
   );
 }
 
-/** The turn before Jeff's first word: only the working line. */
-const NO_WORDS: ChatMsg = { role: "assistant", text: "", parts: [] };
 const FAMILY_STATE: Record<Session["state"], string> = { idle: "bereit", running: "läuft", waiting: "wartet auf dich", replied: "hat geantwortet", done: "erledigt", failed: "hängt fest" };
 
 /** Main session → orchestrator → worker: the session that started this one. The ones it started show only in the

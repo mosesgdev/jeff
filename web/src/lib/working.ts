@@ -1,4 +1,4 @@
-// What Jeff (or T3) is doing right now, as one short German line for the working line under a turn:
+// What Jeff (or T3) is doing right now, as one short German line for the status pill above the composer:
 // "Lese Mails", "Suche im Code", "Fasse zusammen". `status` is Hermes' live status (a tool name, "denkt nach",
 // "schreibt") or a T3 tool name. The iPhone keeps the same table (ios/Jeff/Design/Working.swift).
 const WORDS: [RegExp, string][] = [
@@ -9,18 +9,18 @@ const WORDS: [RegExp, string][] = [
   [/whatsapp|^wa_/i, "Lese WhatsApp"],
   [/calendar|gcal|kalender/i, "Schaue in den Kalender"],
   [/multica|ticket|issue/i, "Lese Tickets"],
-  [/^(search_files|grep|glob|rg)$/i, "Suche im Code"],
+  [/^(search_files|grep|glob|rg|suche)$/i, "Suche im Code"],
   [/^(read_file|read|notebookread)$/i, "Lese Dateien"],
-  [/^(write_file|write|patch|edit|multiedit|notebookedit|apply_patch)$/i, "Schreibe Code"],
-  [/^(terminal|bash|shell|process_manage|execute_code|exec_command)$/i, "Arbeite im Terminal"],
-  [/^(web_search|websearch)$/i, "Suche im Web"],
+  [/^(write_file|write|patch|edit|multiedit|notebookedit|apply_patch|datei)$/i, "Schreibe Code"],
+  [/^(terminal|bash|shell|process_manage|execute_code|exec_command|befehl)$/i, "Arbeite im Terminal"],
+  [/^(web_search|websearch|websuche)$/i, "Suche im Web"],
   [/^(web_extract|webfetch)$|^browser/i, "Lese eine Webseite"],
   [/^vision/i, "Sehe mir ein Bild an"],
   [/^skill/i, "Lese Skills"],
-  [/^(delegate_task|task|agent)$/i, "Gebe an einen Subagent"],
+  [/^(delegate_task|task|agent|subagent)$/i, "Gebe an einen Subagent"],
   [/^session_search$/i, "Suche in Sessions"],
   [/^memory$/i, "Schaue ins Gedächtnis"],
-  [/^(todo|todowrite)$/i, "Plane die Schritte"],
+  [/^(todo|todowrite|plan)$/i, "Plane die Schritte"],
   [/^clarify$/i, "Formuliere eine Frage"],
 ];
 

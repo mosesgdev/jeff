@@ -4,7 +4,7 @@
 /* ---------- the trace: tools, reasoning, subagents (Turn.tsx) ----------
    One shape for every step: a 22px icon tile · the name in words · what it worked on (mono, cut with …) · status
    · time · chevron; closed by default. Grey throughout: red only for "Fehler", no blue (nothing here needs Alex). */
-/* One rhythm for a turn (Alex, 20 Dec): head, step rows and the working line are each one 30px row (--h), 8px (--s2)
+/* One rhythm for a turn (Alex, 20 Dec): head and step rows are each one 30px row (--h), 8px (--s2)
    apart, the same gap as between the turn's parts. Every row starts on the column's left edge (tile = avatar =
    composer) and ends on its right edge (chevron = message = composer). */
 .rd .rd-trace {
@@ -225,16 +225,6 @@
 body.rd-on.rd-dark .rd-code-hl span[style] {
   color: var(--shiki-dark) !important;
   font-style: var(--shiki-dark-font-style, inherit) !important;
-}
-.rd .rd-working {
-  display: flex;
-  align-items: center;
-  gap: var(--gap);
-  min-width: 0;
-  min-height: var(--h);
-  font-size: var(--t-body);
-  color: var(--ink3);
-  font-variant-numeric: tabular-nums;
 }
 /* What Jeff does right now: grey text with a light band running over it (1.5 s); a change fades in.
    The band is a copy of the word in --ink inside a window that slides across (its mask is the band's soft
@@ -831,17 +821,287 @@ body.rd-on.rd-dark .rd-code-hl span[style] {
   box-shadow: var(--ring);
   color: var(--ink2);
 }
-.rd .rd-jump-a {
-  position: relative;
-  height: 0;
-  display: flex;
-  justify-content: center;
+/* ---------- the strip above the composer: status pill (left), back to the newest message (right) ----------
+   The chat keeps this strip free all the time (.rd-scr::after), so both come and go without moving a line
+   and never lie on the last message. The dock itself has no height; what is in it stands over the strip. */
+.rd .rd-ses-c:has(> .rd-dock) > .rd-scr {
+  padding-bottom: 0;
 }
-.rd .rd-jump-a > button {
+.rd .rd-ses-c:has(> .rd-dock) > .rd-scr::after {
+  content: "";
+  display: block;
+  height: calc(var(--h-sm) + 2 * var(--gap));
+}
+.rd .rd-dock {
+  position: relative;
+  z-index: 3;
+  width: 100%;
+  max-width: 560px;
+  height: 0;
+  margin: 0 auto;
+}
+.rd .rd-dock > .rd-jump {
   position: absolute;
-  bottom: 10px;
+  right: 0;
+  bottom: var(--gap);
   background: var(--raise);
   box-shadow: var(--sbh);
+}
+.rd .rd-spill {
+  position: absolute;
+  left: 0;
+  bottom: var(--gap);
+  /* room for the round button on the right */
+  max-width: calc(100% - var(--h-sm) - var(--gap));
+  animation: rd-spill-in var(--d1) var(--ease-out);
+  transition: opacity var(--d1) var(--ease);
+}
+.rd .rd-spill.out {
+  opacity: 0;
+}
+.rd .rd-spill-b {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--gap-icon);
+  max-width: 100%;
+  height: var(--h-sm);
+  padding: 0 var(--pad-ctl-sm);
+  border-radius: var(--r-full);
+  background: var(--raise);
+  box-shadow: var(--sbh);
+  font-size: var(--t-body);
+  color: var(--ink2);
+  white-space: nowrap;
+  transition: color var(--d1), scale var(--d1) var(--ease);
+}
+.rd .rd-spill-b::before {
+  content: "";
+  position: absolute;
+  inset: calc(-1 * var(--s15)) 0;
+}
+.rd .rd-spill-b:is(:hover, [aria-expanded="true"]) {
+  color: var(--ink);
+}
+.rd .rd-spill-b:active {
+  scale: var(--press);
+}
+.rd .rd-spill-i {
+  flex: none;
+  display: grid;
+  color: var(--ink3);
+  animation: rd-fadein 0.25s ease-out;
+}
+.rd .rd-spill-b.limit .rd-spill-i {
+  color: var(--st-err);
+}
+.rd .rd-spill-b.need .rd-spill-i {
+  color: var(--st-need);
+}
+.rd .rd-spill-w {
+  display: flex;
+  min-width: 0;
+}
+.rd .rd-spill-w > * {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  animation: rd-fadein 0.25s ease-out;
+}
+.rd .rd-spill :is(.rd-spill-t, .rd-spill-rd) {
+  flex: none;
+  font-size: var(--t-meta);
+  color: var(--ink3);
+  font-variant-numeric: tabular-nums;
+}
+.rd .rd-spill-n {
+  flex: none;
+  padding: 0 var(--s15);
+  border-radius: var(--r-full);
+  background: var(--soft);
+  font-size: var(--t-micro);
+  line-height: 18px;
+  color: var(--ink2);
+  font-variant-numeric: tabular-nums;
+}
+.rd .rd-spill-c {
+  flex: none;
+  display: grid;
+  color: var(--ink4);
+  /* closed it points up: the details open over the pill */
+  rotate: 180deg;
+  transition: rotate var(--d1) var(--ease);
+}
+.rd .rd-spill-b[aria-expanded="true"] .rd-spill-c {
+  rotate: 0deg;
+}
+.rd .rd-spill-card {
+  position: absolute;
+  left: 0;
+  bottom: calc(100% + var(--gap));
+  width: min(380px, 100cqw);
+  max-height: min(440px, 50vh);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap);
+  padding: var(--s1);
+  border-radius: var(--r-card);
+  background: var(--raise);
+  box-shadow: var(--ring), var(--pshadow);
+  transform-origin: left bottom;
+  animation: rd-spill-in var(--d1) var(--ease-out);
+  transition: opacity var(--d1) var(--ease);
+}
+.rd .rd-dock {
+  container-type: inline-size;
+}
+.rd .rd-spill-card.out {
+  opacity: 0;
+}
+.rd .rd-spill-s + .rd-spill-s {
+  box-shadow: 0 -1px 0 var(--hair);
+  padding-top: var(--s1);
+}
+.rd .rd-spill-s {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.rd .rd-spill-h {
+  padding: var(--s15) var(--s2) var(--s05);
+  font-size: var(--t-meta);
+  color: var(--ink3);
+}
+.rd .rd-spill-p {
+  padding: var(--s05) var(--s2) var(--s15);
+  font-size: var(--t-body);
+  line-height: 1.45;
+  color: var(--ink2);
+  overflow-wrap: anywhere;
+}
+.rd :is(.rd-spill-p, .rd-spill-rt).mono {
+  font-family: var(--f-mono);
+  font-size: var(--t-meta);
+}
+.rd .rd-spill-r {
+  display: flex;
+  align-items: center;
+  gap: var(--gap);
+  width: 100%;
+  min-width: 0;
+  min-height: var(--h-bar);
+  padding: 0 var(--s2);
+  border-radius: var(--r-ctl);
+  text-align: left;
+  color: var(--ink);
+}
+.rd .rd-spill-r.end {
+  justify-content: flex-end;
+}
+.rd button.rd-spill-r {
+  transition: background var(--d1);
+}
+.rd button.rd-spill-r:hover {
+  background: var(--hover);
+}
+.rd button.rd-spill-r:focus-visible {
+  outline-offset: -2px;
+}
+.rd .rd-spill-rt {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--t-body);
+}
+.rd .rd-spill-need {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--gap-icon);
+  font-size: var(--t-meta);
+  color: var(--st-need);
+}
+.rd .rd-spill-need > i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+@keyframes rd-spill-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .rd :is(.rd-spill, .rd-spill-card) {
+    animation-name: rd-fadein;
+  }
+  .rd .rd-spill-c {
+    transition: none;
+  }
+}
+
+/* ---------- a finished turn's Zwischenstände (Turn.tsx Update) ---------- */
+.rd .rd-upds {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s05);
+  min-width: 0;
+}
+.rd .rd-upd-h {
+  display: flex;
+  align-items: baseline;
+  gap: var(--gap);
+  width: 100%;
+  min-width: 0;
+  min-height: var(--h);
+  padding: var(--s15) 0;
+  border-radius: var(--r-ctl);
+  text-align: left;
+  font-size: var(--t-body);
+  line-height: 18px;
+  color: var(--ink2);
+  transition: background var(--d1), color var(--d1);
+}
+.rd .rd-upd-h:hover {
+  background: var(--hover);
+  color: var(--ink);
+}
+.rd .rd-upd-t {
+  flex: none;
+  font-size: var(--t-micro);
+  color: var(--ink3);
+  font-variant-numeric: tabular-nums;
+}
+.rd .rd-upd-s {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.rd .rd-upd-h > .rd-tr8-chev {
+  align-self: center;
+  transition: rotate var(--d1) var(--ease);
+}
+.rd .rd-upd.open > .rd-upd-h > .rd-tr8-chev {
+  rotate: 90deg;
+}
+.rd .rd-upd-b {
+  padding: var(--s1) 0 var(--s1) var(--s3);
+  box-shadow: inset 1px 0 0 var(--hair);
+  color: var(--ink2);
+  animation: rd-fadein var(--d1) ease-out;
+}
+@media (prefers-reduced-motion: reduce) {
+  .rd .rd-upd-h > .rd-tr8-chev {
+    transition: none;
+  }
 }
 
 /* A draft or reply Jeff suggests (a code block without a language): readable text, wraps, no sideways scroll. */
@@ -969,19 +1229,6 @@ body.rd-on.rd-dark .rd-code-hl span[style] {
 }
 
 /* Polish (make-interfaces-feel-better, 20 Dec) */
-/* the working line: time and steps never shrink; only the activity word gives way */
-.rd .rd-working > .rd-i3 {
-  flex: none;
-  white-space: nowrap;
-  /* one size with the activity word: "Sehe mir ein Bild an 40 s · 3 Tools" is one line of one font */
-  font-size: inherit;
-}
-/* the jump-to-newest button sits in the chat's bottom fade (views.css), with a ring of the stage around it, so it
-   never lies on legible text */
-.rd .rd-jump-a > button {
-  bottom: 6px;
-  box-shadow: 0 0 0 4px var(--stage), var(--sbh);
-}
 
 /* Polish (make-interfaces-feel-better, 21 Dec): the status slot swaps spinner → ✓ / Fehler as a contextual icon
    change (scale 0.25 → 1, opacity, blur 4px → 0) instead of a hard toggle. Only in the live trace, so opening a

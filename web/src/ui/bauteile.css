@@ -179,3 +179,13 @@
   background: var(--stage);
   box-shadow: var(--ring);
 }
+
+/* the status pill stands over a strip in the session (chat.css .rd-dock); here it stands in its row */
+.rd .rd-bts > .rd-spill {
+  position: relative;
+  bottom: auto;
+  max-width: none;
+}
+.rd .rd-bts > .rd-spill .rd-spill-card {
+  width: 320px;
+}

@@ -1107,7 +1107,7 @@ body.rd-dragging * {
   flex: 1 1 0;
   min-width: 360px;
 }
-.rd .rd-ses-c.pinned :is(.rd-chat, .rd-scomp) {
+.rd .rd-ses-c.pinned :is(.rd-chat, .rd-dock, .rd-scomp) {
   margin-left: var(--lane-pin, auto);
   margin-right: auto;
   max-width: min(560px, 100% - var(--lane-pin, 0px));
@@ -1648,39 +1648,6 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
 .rd .rd-kid + .rd-kid .rd-kidline {
   top: -16px;
   height: calc(50% + 16px);
-}
-
-/* T3's queue: messages sent while a turn runs, in the order T3 will take them */
-.rd .rd-queue {
-  display: flex;
-  flex-direction: column;
-  gap: var(--s1);
-  padding: var(--pad-row-y) var(--pad-row-x);
-  border-radius: var(--r-card);
-  box-shadow: inset 0 0 0 1px var(--line);
-  border-style: dashed;
-}
-.rd .rd-queue-row {
-  display: flex;
-  align-items: center;
-  gap: var(--gap);
-  min-height: 30px;
-}
-.rd .rd-queue-n {
-  flex: none;
-  width: 18px;
-  font: 11.5px var(--f-mono);
-  color: var(--ink4);
-  text-align: right;
-}
-.rd .rd-queue-t {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: 13.5px;
-  color: var(--ink2);
 }
 
 /* a project's page (Bereich.tsx): its empty line, the field for a new project, a session's project */
@@ -4031,30 +3998,6 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
 }
 .rd .rd-srv-yes:active {
   scale: var(--press);
-}
-/* Batch workers run on after the turn (BackgroundLine): one quiet line, no shimmer, no "Denkt nach". */
-.rd .rd-bgline {
-  display: flex;
-  align-items: center;
-  gap: var(--gap);
-  min-width: 0;
-  color: var(--ink3);
-  font: 500 13px/20px var(--f-ui);
-}
-.rd .rd-bgline .rd-srv-dot {
-  flex: none;
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--green);
-}
-.rd .rd-bgline-w {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font: 500 12px/20px var(--f-mono);
-  color: var(--ink4);
 }
 .rd .rd-srv-tag {
   flex: none;

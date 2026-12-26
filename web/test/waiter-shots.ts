@@ -70,18 +70,17 @@ for (const width of [1440, 1100])
       const chk = await page.evaluate(() => ({
         topbar: !!document.querySelector("header.tb"),
         rail: !!document.querySelector(".rd-rail"),
-        denktNach: /Denkt nach/.test(document.querySelector(".rd-scr")?.textContent ?? ""),
-        working: !!document.querySelector(".rd-scr .rd-working"),
+        denktNach: /Denkt nach/.test(document.querySelector(".rd-spill")?.textContent ?? ""),
         stop: !!document.querySelector(".rd-scomp [aria-label*='topp']"),
         wait: document.querySelector(".rd-ses-h .rd-wait")?.textContent ?? null,
-        bg: document.querySelector(".rd-bgline")?.textContent ?? null,
+        bg: document.querySelector(".rd-spill-b.background")?.textContent ?? null,
         status: document.querySelector(".rd-ses-hi .rd-stl")?.textContent ?? null,
       }));
       report[`${name}-${width}-${theme}`] = chk;
       if (!chk.topbar || chk.rail) fails.push(`${name} ${width} ${theme}: navbar ${chk.topbar} rail ${chk.rail}`);
-      if (chk.denktNach || chk.working) fails.push(`${name} ${width} ${theme}: "Denkt nach" shows`);
+      if (chk.denktNach) fails.push(`${name} ${width} ${theme}: "Denkt nach" shows`);
       if (!chk.wait) fails.push(`${name} ${width} ${theme}: no watcher badge`);
-      if (name === "hintergrund" && !chk.bg) fails.push(`${width} ${theme}: no background line`);
+      if (name === "hintergrund" && !chk.bg) fails.push(`${width} ${theme}: no background pill`);
       await page.screenshot({ path: join(OUT, `${name}-${width}-${theme}.png`) });
       if (name === "waechter" && width === 1440) {
         await page.click(".rd-ses-h .rd-wait .rd-srv-x");

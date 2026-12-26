@@ -10,7 +10,7 @@ export { answerKey, answersFor, t3ErrorText } from "./t3answer.ts";
 
 export type T3Prompt = { id?: string; question: string; header?: string; options: { label: string; description?: string }[]; multi?: boolean };
 type T3State = "running" | "waiting" | "failed" | "done" | "idle";
-export type T3Summary = { id: string; host: string; title: string; state: T3State; project: { name: string; path: string } | null; cwd: string | null; branch: string | null; model?: string; link?: string; updatedAt: number; preview?: string; pending?: { session: string; request: string; kind: "approval" | "question" | "secret" } | null; children?: number };
+export type T3Summary = { id: string; host: string; title: string; state: T3State; project: { name: string; path: string } | null; cwd: string | null; branch: string | null; model?: string; link?: string; updatedAt: number; preview?: string; pending?: { session: string; request: string; kind: "approval" | "question" | "secret" } | null; children?: number; /** Why its last turn failed (agent/types.ts), and the automatic change of the account that carries on. */ failure?: { error?: string; cls?: string; code?: string; at?: number }; fallback?: { at: number; text: string } };
 export type T3Item =
   | { id: string; kind: "user" | "assistant" | "thinking"; text: string; streaming?: boolean; at: number }
   | { id: string; kind: "tool"; name: string; input?: string; output?: string; status: "running" | "done" | "failed"; at: number }
@@ -26,39 +26,56 @@ export type T3Work = { cwd: string | null; branch: string | null; base: string |
 
 const oneLine = (s?: string) => (s ?? "").replace(/\s+/g, " ").trim().slice(0, 140);
 
-/** Items as chat turns: a user line, then everything until the next one as one assistant turn. */
+/** A break this long after the agent's own words is waiting (T3 parked the turn until something woke it), not work. */
+const IDLE = 2 * 60_000;
+
+/** Items as chat turns: a user line, then everything until the next one as one assistant turn. A turn's time runs from
+ *  what opened it to its last item, without the breaks in which T3 waited; a turn whose opening is not in the list
+ *  (T3 sends a long thread's last items only) has none and is marked `cut`. */
 export function toMsgs(items: T3Item[]): ChatMsg[] {
   const out: ChatMsg[] = [];
   let cur: ChatMsg | null = null;
-  const turn = () => (cur ??= (out.push({ role: "assistant", text: "", parts: [] }), out[out.length - 1]));
+  /** When the turn (or the last item of it) began; null = its opening is not known. */
+  let from: number | null = null;
+  let said = false;
+  const open = (at: number) => ((cur = null), (from = at || null), (said = false));
+  const turn = (at: number, words = false) => {
+    if (!cur) out.push((cur = { role: "assistant", text: "", parts: [], ...(from == null ? { cut: true } : { took: 0 }) }));
+    if (cur.took != null && from != null && at > from) {
+      if (!(said && at - from > IDLE)) cur.took += (at - from) / 1000;
+      from = at;
+    }
+    said = words;
+    return cur;
+  };
   for (const it of items) {
     if (it.kind === "user") {
-      cur = null;
+      open(it.at);
       out.push({ role: "user", text: stripAppNote(it.text) });
     } else if (it.kind === "notice") {
-      cur = null;
+      open(it.at);
       out.push({ role: "note", text: it.text, bad: it.level === "error" });
     } else if (it.kind === "assistant") {
-      const t = turn();
-      t.parts!.push({ t: "text", text: it.text });
+      const t = turn(it.at, true);
+      t.parts!.push({ t: "text", text: it.text, ...(it.at ? { at: it.at } : {}) });
       t.text = t.text ? `${t.text}\n\n${it.text}` : it.text;
-    } else if (it.kind === "thinking") turn().parts!.push({ t: "think", text: it.text });
+    } else if (it.kind === "thinking") turn(it.at).parts!.push({ t: "think", text: it.text });
     // A decided question stays in the transcript as what was decided; an open one is the card below.
     else if (it.kind === "question") {
       if (it.status !== "closed" || !it.answers) continue;
-      cur = null;
+      open(it.at);
       for (const [q, ans] of Object.entries(it.answers)) out.push({ role: "note", text: `Entschieden: ${ans}  ·  ${oneLine(q).slice(0, 90)}` });
     }
     // A secret card stays in the transcript as what became of it (never the value); an open one is the card below.
     else if (it.kind === "secret") {
       if (it.status === "pending") continue;
-      cur = null;
+      open(it.at);
       out.push({ role: "note", text: `${it.status === "saved" ? "Secret gespeichert" : it.status === "declined" ? "Secret abgelehnt" : "Secret-Anfrage geschlossen"}: ${oneLine(it.label).slice(0, 90)}` });
     }
     // T3's own question and secret tools are the cards below, not steps.
     else if (it.kind === "tool" && /^(AskUserQuestion|request_user_input|(mcp__t3-code__)?request_secret)$/i.test(it.name)) continue;
-    else if (it.kind === "tool") turn().parts!.push({ t: "tool", id: it.id, name: it.name, ctx: oneLine(it.input), args: detail(it.input), out: detail(it.output), done: it.status !== "running", failed: it.status === "failed", start: it.at } as Part);
-    else if (it.kind === "subagent") turn().parts!.push({ t: "tool", id: it.id, name: "Subagent", ctx: it.title, out: detail(it.result), done: it.status !== "running", failed: it.status === "failed", start: it.at } as Part);
+    else if (it.kind === "tool") turn(it.at).parts!.push({ t: "tool", id: it.id, name: it.name, ctx: oneLine(it.input), args: detail(it.input), out: detail(it.output), done: it.status !== "running", failed: it.status === "failed", start: it.at } as Part);
+    else if (it.kind === "subagent") turn(it.at).parts!.push({ t: "tool", id: it.id, name: "Subagent", ctx: it.title, out: detail(it.result), done: it.status !== "running", failed: it.status === "failed", start: it.at } as Part);
   }
   return out;
 }

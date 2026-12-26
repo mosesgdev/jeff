@@ -403,10 +403,34 @@ PRODUCT.md §8) sits beside the servers as the same pill: a ring instead of the 
 22px stop inside. The stop asks first: the label turns into "Wächter stoppen?" and the square into a red 22px "Stoppen"
 (radius 5 in the 8px pill); Escape, a click elsewhere or 5 s take the question back. Narrow: one pill "◯ Wächter", "Wächter
 stoppen" in its menu. The session stays "Fertig" (no spinner, no "Denkt nach", no composer stop). **"Denkt nach" only during a
-real turn of the agent**: when batch workers hold an answered session as "Läuft", the chat ends with one quiet line
-"● Arbeitet im Hintergrund · `run_batch.sh 010`" (13px `--ink3`, the worker in mono, no shimmer) and the composer has no stop
-(each worker keeps its own in the side column). iPhone: the same pill under the header pill (stop with a confirmation dialog),
-the same line in the transcript, and no Anhalten in the ••• sheet while only workers hold the session.
+real turn of the agent**: when batch workers hold an answered session as "Läuft", the status pill says "Arbeitet im
+Hintergrund" (its details name each worker in mono with its time) and the composer has no stop (each worker keeps its own in
+the side column). iPhone: the same pill under the header pill (stop with a confirmation dialog), the same status pill, and no
+Anhalten in the ••• sheet while only workers hold the session.
+
+**Status-Pille (Alex, 26 Dec; `lib/statusPill.ts`, `chat/StatusPill.tsx`).** One pill right above a session's composer says what
+goes on: what the agent does and for how long, what it waits for, what waits in the queue. It replaces the working line in the
+chat, T3's queue block and the background line; nothing stands twice. Jeff's animated figure at the running turn stays, the stop
+stays at the composer (once), questions and approvals stay their cards and are never repeated on the pill.
+- **One pill, the most urgent state:** Limit erreicht → Unter-Session braucht dich → was der Agent tut → Wartet auf N
+  Unter-Sessions → Arbeitet im Hintergrund → N Nachrichten warten → Branch gewechselt. The others count as "+2" and stand in the
+  details in that order. Nothing goes on: no pill.
+- **Look:** 28px (`--h-sm`), full radius, `--raise` with `--sbh`, 14px icon, word in 14px `--ink2` (the light band only while the
+  agent works), time in 12px tabular `--ink3`. Colour only in the icon and only for Limit (`--st-err`) and "braucht dich" (`--st-need`).
+- **Details in place:** a click opens a card over the pill (at most 380px, `--r-card`, `--pshadow`): running Unter-Sessions with
+  title and time (a click opens one), queued messages with "Zurückziehen", workers, the reset, the branch. Esc, a click elsewhere
+  or the pill closes it; it fades out as a whole.
+- **It never moves the chat:** the transcript always keeps a 44px strip free under its last line (`.rd-scr::after`); the pill
+  (left) and "Zur neuesten Nachricht" (right) lie over that strip (`.rd-dock`, height 0). So neither covers the last message.
+- **Only real data.** Limit from T3's `failure` or Hermes' error; the reset only when that text names it. Branch only when T3's
+  checkout itself stands on another branch than T3 noted, and gone after "Ausblenden". A turn whose start is not loaded shows no time.
+
+**Zwischenstände (Alex, 26 Dec; `lib/turnSum.ts`, `chat/Turn.tsx`).** The folded line over a finished answer says how long the
+agent worked and how often it said where it stands: "2:40 gearbeitet · 5 Zwischenstände" (its texts between the steps; one:
+"1 Zwischenstand"). None: only the time. Unknown time: "Gearbeitet", never a guess; a T3 thread whose beginning is not loaded:
+"letzte 12 Zwischenstände". Open: one line each, clock time (only where the data has it) and first sentence, a click shows the
+whole text under it. Tools and thoughts are one level deeper in one row ("12 Tools · 40 s nachgedacht"); without
+Zwischenstände they open directly. A failed step shows "Fehler" on the folded line already.
 
 **Sessionliste: Ordnung (web `lib/sessionOrder.ts`, iPhone `HomeStatus.lastActive`; Alex, 15 Dec).** A session's
 activity is when its agent last did something (`activeAt`), else when its state changed (`stateAt`), never a sync's
@@ -580,7 +604,7 @@ counts them; the table and the code must match, use by use:
 | Where | Property | Value | Why |
 | :--- | :--- | :--- | :--- |
 | `.mo-day` | `margin` | `var(--s3)`, `var(--s2)` | the mail's day pill sticks while its day scrolls: more air above, to the day before, than below, to its own mails; one `gap` cannot do both |
-| `.rd-ses-c.pinned :is(.rd-chat,.rd-scomp)` | `margin-left` | `var(--lane-pin, auto)` | keeps the text column where it stood when a pane opens beside it; else the centring `auto` |
+| `.rd-ses-c.pinned :is(.rd-chat,.rd-dock,.rd-scomp)` | `margin-left` | `var(--lane-pin, auto)` | keeps the text column where it stood when a pane opens beside it; else the centring `auto` |
 | `SessionView` | `--lane-pin` | `max(0px, min(…, calc(… - 320px)))` | that place, measured while the page runs; the column keeps at least 320 |
 | `.rd-pane-term` | `margin` | `var(--s2)`, `var(--s2)` | the terminal is an inset (radius 10) in its pane, 8 from three edges; the pane's head above keeps the full width |
 | `.rd-pane-web` | `margin` | `var(--s2)`, `var(--s2)` | the same for the browser's page |
@@ -703,10 +727,15 @@ the icon package, one glyph per meaning. Real products keep their own logos (`Lo
   moves). One easing: `--ease` `cubic-bezier(.2,0,0,1)`.
 - Motion explains a change of place: a card growing into Fokus, an item moving to In Arbeit, a panel
   sliding in. It never decorates.
-- Endless motion (spinner, working line, Jeff) only while it shows something, and cheap: the "Läuft" ring
+- **Nichts springt (Alex, 26 Dec).** Content opens, closes and changes its state in place. What comes and goes over or under a
+  text the eye rests on has its room beforehand (the status pill's strip) or lies over it (cards, menus); where a list must take
+  a line above the pointer, its scroll position makes up for it. What disappears fades out with its frame, as one piece
+  (`--d1`), never the content first and an empty box after. With `prefers-reduced-motion` it only fades. No endless repaint:
+  what runs forever moves by transform or opacity only.
+- Endless motion (spinner, status pill, Jeff) only while it shows something, and cheap: the "Läuft" ring
   turns in 24 steps a turn (~22 frames a second, 15° steps so it still reads as turning forward); a session
-  that already turns in its list row and working line shows the ring standing still elsewhere (`Spinner still`,
-  one spinner per session); the working line's light band moves by transform only.
+  that already turns in its list row and status pill shows the ring standing still elsewhere (`Spinner still`,
+  one spinner per session); the pill's light band moves by transform only.
 - Pressed controls scale to 0.96. Toasts rise and fade.
 - Arrival (taken from the Ribbon site): when a page opens it rises 8px and fades in (400ms); the pieces of
   its column rise 10px from a 4px blur, 60ms apart, at most six (`--ease-out` `cubic-bezier(.2,.9,.2,1)`).

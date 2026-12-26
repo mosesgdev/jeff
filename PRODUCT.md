@@ -391,7 +391,14 @@ selected text, pick a colour, paste from the clipboard history. Design rules: DE
   or listens on a port, it is a batch or a server for good. In doubt a batch: a guess never makes a running job look
   finished. A watcher starting or ending brings no new answer: no Eingang card, no push, a read answer stays read; a
   hold that ends keeps read and opened. "Denkt nach" and the composer's stop belong only to a real turn of the agent;
-  a batch holding the session after it shows "Arbeitet im Hintergrund · <worker>".
+  a batch holding the session after it shows "Arbeitet im Hintergrund".
+- **Status-Pille** (Alex, 26 Dec): one pill above a session's composer (web and iPhone) says what goes on, the most
+  urgent state first: Limit erreicht, Unter-Session braucht dich, what the agent does and for how long, Wartet auf N
+  Unter-Sessions, Arbeitet im Hintergrund, N Nachrichten warten, Branch gewechselt. The rest stands in its details
+  (open an Unter-Session, "Zurückziehen" a queued T3 message). It replaces the working line and the queue block. There is
+  no "Nach Reset fortsetzen": Jeff cannot promise that it fires, and the automatic switch of the account stays the way on.
+- **Zwischenstände** (Alex, 26 Dec): over a finished answer stands "2:40 gearbeitet · 5 Zwischenstände" instead of the
+  number of tools; open, one line per Zwischenstand, tools and thoughts one level deeper.
 - **Gelesen: the Eingang shows only unread answers and open decisions of sessions** (Alex, 22 Dec, like WhatsApp).
   A plain answer (`replied` without choices, also a free-text question) that Alex has read leaves the Eingang; a new
   answer comes back. Read means: Jeff (window or app) in front and focused, and the end of the newest answer in the

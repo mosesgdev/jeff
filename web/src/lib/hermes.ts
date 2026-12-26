@@ -108,7 +108,8 @@ function gatewayFor(profile = "default") {
 export type ToolPart = { t: "tool"; id: string; name: string; ctx?: string; done?: boolean; failed?: boolean; start?: number; dur?: number; args?: string; out?: string };
 /** Reasoning; `start`/`end` (first and last delta, live only) give its "N s nachgedacht". */
 export type ThinkPart = { t: "think"; text: string; start?: number; end?: number };
-export type Part = { t: "text"; text: string } | ThinkPart | ToolPart;
+/** `at`: when the agent said it (ms), only where the source knows. */
+export type Part = { t: "text"; text: string; at?: number } | ThinkPart | ToolPart;
 /** What Hermes did with a message sent while a turn ran. */
 export type Steer = "sending" | "steered" | "redirected" | "queued" | "sent" | "failed";
 export type ChatFile = { name: string; url?: string; size?: number; path?: string };
@@ -119,8 +120,10 @@ export type ChatMsg = {
   /** User turn: attached pictures (URLs) and files (a chip; `url` opens it). */
   images?: string[];
   files?: ChatFile[];
-  /** Seconds the turn took. */
+  /** Seconds the turn took; missing when its start is not known. */
   took?: number;
+  /** The turn's beginning is not in the loaded history (T3 sends a long thread's last items only). */
+  cut?: boolean;
   steer?: Steer;
   /** note: a background process that failed, or a command that was refused or failed. */
   bad?: boolean;
@@ -308,7 +311,7 @@ function toMsgs(list: any[]): ChatMsg[] {
     if (!cur) out.push((cur = { role: "assistant", text: "", parts: [] }));
     if (think) cur.parts!.push({ t: "think", text: think });
     if (said.trim()) {
-      cur.parts!.push({ t: "text", text: said });
+      cur.parts!.push({ t: "text", text: said, ...(Number(m.timestamp) > 0 ? { at: Number(m.timestamp) * 1000 } : {}) });
       cur.text = cur.text ? `${cur.text}\n\n${said}` : said;
     }
     if (userAt && Number(m.timestamp) > userAt) cur.took = Number(m.timestamp) - userAt;
@@ -602,8 +605,8 @@ function onEvent(e: GwEvent) {
         lastAssistant(sid, (m) => {
           const parts = (m.parts ?? []).slice();
           const last = parts.at(-1);
-          if (last?.t === "text") parts[parts.length - 1] = { t: "text", text: last.text + p.text };
-          else parts.push({ t: "text", text: p.text });
+          if (last?.t === "text") parts[parts.length - 1] = { ...last, text: last.text + p.text };
+          else parts.push({ t: "text", text: p.text, at: Date.now() });
           return { ...m, text: m.text + p.text, parts };
         });
       if (chat(sid).status !== "schreibt") set(sid, { status: "schreibt" });
@@ -614,7 +617,7 @@ function onEvent(e: GwEvent) {
         lastAssistant(sid, (m) => {
           const parts = (m.parts ?? []).slice();
           const last = parts.at(-1);
-          return last?.t === "text" && last.text.trim() === p.text.trim() ? m : { ...m, parts: [...parts, { t: "text", text: p.text }] };
+          return last?.t === "text" && last.text.trim() === p.text.trim() ? m : { ...m, parts: [...parts, { t: "text", text: p.text, at: Date.now() }] };
         });
       break;
     case "reasoning.delta":

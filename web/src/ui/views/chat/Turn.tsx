@@ -1,13 +1,14 @@
 // One turn of Jeff's: while it works, a trace of steps (tools, thoughts, remarks), finished tools in a row folded
-// into "N Tools"; once the answer is there, the whole way folds into one row ("4 Tools · 12 s nachgedacht · 1:20")
-// above it and only the answer stays big. Rows follow shadcn AI Elements' Tool/Reasoning/Subagent pattern,
+// into "N Tools"; once the answer is there, the whole way folds into one row ("2:40 gearbeitet · 5 Zwischenstände",
+// lib/turnSum.ts) above it and only the answer stays big. What the agent does right now stands on the status pill above
+// the composer (StatusPill.tsx), not here. Rows follow shadcn AI Elements' Tool/Reasoning/Subagent pattern,
 // rebuilt in Jeff's tokens (chat.css "trace"), no Tailwind, no Radix.
-import { memo, useEffect, useState, type ReactNode } from "react";
+import { memo, useEffect, useMemo, useState, type ReactNode } from "react";
 import type { ChatMsg, Part, Steer, ThinkPart, ToolPart } from "../../../lib/hermes.ts";
 import { Icon, Spinner, type IconName } from "../../ui.tsx";
 import { CopyButton, Rich, answerText } from "./Rich.tsx";
 import { cleanPreview } from "../../../lib/preview.ts";
-import { activityWord } from "../../../lib/working.ts";
+import { firstSentence, splitTurn, stepsLabel, turnSummary } from "../../../lib/turnSum.ts";
 
 const TOOLS: Record<string, [IconName, string]> = {
   terminal: ["term", "Terminal"],
@@ -43,6 +44,12 @@ const TOOLS: Record<string, [IconName, string]> = {
   memory: ["pin", "Gedächtnis"],
   clarify: ["talk", "Frage"],
   todo: ["ticket", "Aufgaben"],
+  // T3's own names for its built-in steps (agent/t3.ts toItem)
+  Befehl: ["term", "Terminal"],
+  Datei: ["edit", "Bearbeiten"],
+  Suche: ["search", "Im Code suchen"],
+  Websuche: ["web", "Websuche"],
+  Plan: ["ticket", "Aufgaben"],
 };
 
 export function toolInfo(name: string): [IconName, string] {
@@ -80,8 +87,8 @@ export function dur(s: number) {
    Every step is one row of the same shape: icon · name in words · what it worked on · status · time, closed by
    default; a click opens what went in and what came out (JSON indented, never a raw wall). */
 
-/** A word that is happening now: grey with the working line's light band (static grey with Reduce Motion). */
-function Shimmer({ text }: { text: string }) {
+/** A word that is happening now: grey with a light band running over it (static grey with Reduce Motion). */
+export function Shimmer({ text }: { text: string }) {
   return (
     <span className="rd-shimmer rd-tr8-shim">
       {text}
@@ -228,60 +235,73 @@ function Steps({ items, live, thinking, group = true }: { items: Part[]; live: b
   );
 }
 
-/** One of Jeff's turns. Memoized: a finished turn renders again only when its message changes (status and
- *  since are passed only to the running one). */
-export const AgentTurn = memo(function AgentTurn({ m, live, status, since }: { m: ChatMsg; live: boolean; status: string | null; since: number | null }) {
+/** One Zwischenstand of a finished turn: when it came (only where the data says it) and its first sentence. Open, the
+ *  line stays as it is and the whole text stands under it. */
+function Update({ text, at }: { text: string; at?: number }) {
   const [open, setOpen] = useState(false);
-  const now = useNow(live);
-  const raw: Part[] = m.parts?.length ? m.parts : m.text ? [{ t: "text", text: m.text }] : [];
-  const parts = raw.filter((x) => x.t === "tool" || x.text.trim());
-  const tools = parts.filter((x): x is ToolPart => x.t === "tool");
-  const thoughts = parts.filter((x): x is ThinkPart => x.t === "think");
-  // The answer = the text after the last step; earlier texts were remarks on the way.
-  let last = -1;
-  parts.forEach((x, i) => x.t !== "text" && (last = i));
-  const way = parts.slice(0, last + 1);
-  let answer = parts.slice(last + 1).map((x) => (x.t === "text" ? x.text : "")).join("");
-  // A turn that ended on a step (a question, an interruption) still shows its last words.
-  if (!live && !answer.trim()) answer = ([...parts].reverse().find((x): x is { t: "text"; text: string } => x.t === "text")?.text ?? "");
+  const head = useMemo(() => firstSentence(text), [text]);
+  return (
+    <div className={"rd-upd" + (open ? " open" : "")}>
+      <button type="button" className="rd-upd-h" onClick={() => setOpen(!open)} aria-expanded={open}>
+        {at != null && <time className="rd-upd-t">{new Date(at).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" })}</time>}
+        <span className="rd-upd-s">{head}</span>
+        <span className="rd-tr8-chev">
+          <Icon name="right" size={12} />
+        </span>
+      </button>
+      {open && (
+        <div className="rd-upd-b">
+          <Rich text={text} />
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** Tools and thoughts of a finished turn, one level under its Zwischenstände. */
+function DeepSteps({ steps }: { steps: Part[] }) {
+  const [open, setOpen] = useState(false);
+  const tools = steps.some((x) => x.t === "tool");
+  return (
+    <TraceRow icon={tools ? "checks" : "brain"} name={stepsLabel(steps)} state={failedIn(steps) ? "bad" : undefined} open={open} onToggle={() => setOpen(!open)} className="deep">
+      <Steps items={steps} live={false} group={false} />
+    </TraceRow>
+  );
+}
+
+const failedIn = (ps: Part[]) => ps.some((x) => x.t === "tool" && x.failed);
+
+/** One of Jeff's turns. Memoized: a finished turn renders again only when its message changes. */
+export const AgentTurn = memo(function AgentTurn({ m, live }: { m: ChatMsg; live: boolean }) {
+  const [open, setOpen] = useState(false);
+  // The answer = the text after the last step; earlier texts were Zwischenstände on the way.
+  const { way, answer, updates, steps } = splitTurn(m, live);
 
   if (live) {
-    // While a thought streams its own row says "Denkt nach…"; the working line would say it twice.
-    const thinking = parts.at(-1)?.t === "think";
+    const thinking = way.at(-1)?.t === "think" && !answer.trim();
     return (
       <>
         {way.length > 0 && <Steps items={way} live thinking={thinking} />}
         {answer.trim() && <Rich text={answer} streaming />}
-        {/* The working line (DESIGN.md "Working line"): what Jeff does right now, shimmering, in message size.
-            The animated Jeff beside the turn is the face; time and steps stay quiet after it. */}
-        {!thinking && (
-          <div className="rd-working" aria-live="polite">
-            <span key={activityWord(status)} className="rd-shimmer">
-              {activityWord(status)}
-              {/* the light band: a masked copy of the word that moves (transform only, no repaint per frame) */}
-              <span className="rd-shim-w" aria-hidden="true">
-                <span>{activityWord(status)}</span>
-              </span>
-            </span>
-            {since || tools.length > 0 ? <span className="rd-i3">{[since ? dur((now - since) / 1000) : "", tools.length ? nTools(tools.length) : ""].filter(Boolean).join(" · ")}</span> : null}
-          </div>
-        )}
       </>
     );
   }
 
-  // Finished: the whole way folds into one row above the answer.
-  const thoughtTime = thoughts.reduce((a, x) => a + (thoughtSecs(x) ?? 0), 0);
-  const sumName = tools.length
-    ? nTools(tools.length) + (thoughts.length ? ` · ${thoughtTime >= 1 ? `${Math.round(thoughtTime)} s nachgedacht` : "nachgedacht"}` : "")
-    : thoughtTime >= 1
-      ? `${Math.round(thoughtTime)} s nachgedacht`
-      : "Nachgedacht";
+  // Finished: the whole way folds into one row above the answer; a failed step shows on it already.
   return (
     <>
       {way.length > 0 && (
-        <TraceRow icon={tools.length ? "checks" : "brain"} name={sumName} state={tools.some((t) => t.failed) ? "bad" : undefined} time={m.took} open={open} onToggle={() => setOpen(!open)} className="sum">
-          <Steps items={way} live={false} group={false} />
+        <TraceRow icon="checks" name={turnSummary({ took: m.took, updates: updates.length, cut: m.cut })} state={failedIn(steps) ? "bad" : undefined} open={open} onToggle={() => setOpen(!open)} className="sum">
+          {updates.length ? (
+            <div className="rd-upds">
+              {updates.map((x, i) => (
+                <Update key={i} text={x.text} at={x.at} />
+              ))}
+              {steps.length > 0 && <DeepSteps steps={steps} />}
+            </div>
+          ) : (
+            <Steps items={steps} live={false} group={false} />
+          )}
         </TraceRow>
       )}
       {answer.trim() && <Rich text={answer} />}

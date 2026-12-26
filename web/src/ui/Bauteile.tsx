@@ -3,6 +3,8 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Bar, type BarAct } from "./Bar.tsx";
 import { AreaLine, Avatar, Button, Card, CardBody, CardFoot, CardHead, Chip, Composer, Dot, Field, Icon, IconButton, JeffAvatar, JeffStatic, Kbd, LinkButton, Logo, Menu, MenuItem, Range, Row, RowMark, Segmented, Spinner, Swatch, Switch, Tabs, Tag, Toast, WorkDot } from "./ui.tsx";
+import { StatusPill } from "./views/chat/StatusPill.tsx";
+import type { PillInput } from "../lib/statusPill.ts";
 
 const LAB = ["Ruhe", "Hover", "Gedrückt", "Fokus", "Aus"];
 const ST = ["", "is-h", "is-a", "is-f"];
@@ -29,6 +31,14 @@ const R = ({ n, children }: { n: string; children: ReactNode }) => (
 const BAR_ACTS: BarAct[] = [
   { icon: "spark", label: "Zusammenfassen", run: () => {} },
   { icon: "check", label: "Erledigt", run: () => {} },
+];
+
+const TASK = { key: "a", id: "a", title: "Tests für den Export", since: null };
+const PILLS: [string, PillInput][] = [
+  ["arbeitet", { turn: true, status: "Befehl · pnpm test", queue: [{ id: "q", run: "r", text: "Danach bitte ausliefern" }] }],
+  ["wartet", { turn: false, tasks: [TASK, { ...TASK, key: "b" }] }],
+  ["braucht dich", { turn: false, tasks: [{ ...TASK, need: "Freigabe" }] }],
+  ["Limit", { turn: false, limit: { reset: null, text: "Das Kontingent ist verbraucht." } }],
 ];
 
 function Column({ dark }: { dark: boolean }) {
@@ -227,6 +237,14 @@ function Column({ dark }: { dark: boolean }) {
       <R n="Link">
         <LinkButton>Ansehen</LinkButton>
         <LinkButton>In Mail öffnen ↗</LinkButton>
+      </R>
+      <R n="Status-Pille">
+        {PILLS.map(([n, input]) => (
+          <div className="rd-bts" key={n}>
+            <StatusPill input={input} onSession={() => {}} onUnqueue={() => {}} />
+            <span className="rd-btk">{n}</span>
+          </div>
+        ))}
       </R>
       <R n="Toast">
         <Toast action="Rückgängig">Gesendet an Jana</Toast>

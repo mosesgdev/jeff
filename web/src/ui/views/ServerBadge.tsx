@@ -4,7 +4,7 @@
 // header and side panel, and as a small port tag on its list row.
 // A watcher (Wächter, Alex 22 Dec: it only waits for something, e.g. until T3 is idle) shows the same way as
 // "Wächter läuft im Hintergrund"; its stop asks first ("Wächter stoppen?"), since it may be waiting for a reason.
-// Batch workers that hold a session after its turn show one quiet line under the answer (BackgroundLine).
+// Batch workers that hold a session after its turn show on the status pill (chat/StatusPill.tsx).
 import { useEffect, useRef, useState } from "react";
 import { batchWorkersOf, waitersOf } from "../../lib/homeStatus.ts";
 import { post } from "../../lib/api.ts";
@@ -153,22 +153,5 @@ export function WaitBadge({ sid, w, short, menu }: { sid: string; w: SessionWork
         </button>
       )}
     </span>
-  );
-}
-
-/** Batch workers still run after the agent's turn: "Arbeitet im Hintergrund · run_batch.sh 010" (one quiet line,
- *  no shimmer, no "Denkt nach": that is only for a real turn). */
-export function BackgroundLine({ workers }: { workers: SessionWorker[] }) {
-  if (!workers.length) return null;
-  const more = workers.length > 1 ? ` + ${workers.length - 1}` : "";
-  return (
-    <div className="rd-bgline" role="status">
-      <i className="rd-srv-dot" aria-hidden />
-      <span>Arbeitet im Hintergrund</span>
-      <span className="rd-bgline-w" title={workers.map((w) => w.label).join("\n")}>
-        {workers[0].label}
-        {more}
-      </span>
-    </div>
   );
 }

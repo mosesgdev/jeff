@@ -1,6 +1,6 @@
 // A RUNNING session in the real app, headless (never a window on screen): Jeff's head, two finished tools (one
-// group row), one running tool with a long argument, the working line and the composer with its stop button.
-// Light and dark; 1600 and 1100 wide, the session beside the narrow list and beside the browser pane. Measures with getBoundingClientRect: the left edges (avatar, icon tiles, working line,
+// group row), one running tool with a long argument, the status pill and the composer with its stop button.
+// Light and dark; 1600 and 1100 wide, the session beside the narrow list and beside the browser pane. Measures with getBoundingClientRect: the left edges (avatar, icon tiles, status pill,
 // composer), the right edges (turn, tool chevrons, composer), the inset left = right to the session column, the
 // composer's controls, the vertical rhythm. Writes PNGs and report.json to OUT.
 //
@@ -194,9 +194,9 @@ const measure = (page: Page) =>
       durs: rows.map((r) => R(r.querySelector(".rd-tr8-d"))),
       chevs: rows.map((r) => R(r.querySelector(".rd-tr8-chev"))),
       ctxs,
-      working: R(turn.querySelector(".rd-working")),
-      workingFirst: R(turn.querySelector(".rd-working > :first-child")),
-      workingFonts: [...turn.querySelectorAll(".rd-working > *")].map((e) => cs(e)!.fontFamily.split(",")[0] + " " + cs(e)!.fontSize),
+      working: R(document.querySelector(".rd-spill-b")),
+      workingFirst: R(document.querySelector(".rd-spill-b > :first-child")),
+      workingFonts: [...document.querySelectorAll(".rd-spill-b > *")].map((e) => cs(e)!.fontFamily.split(",")[0] + " " + cs(e)!.fontSize),
       durFont: rows.map((r) => { const d = r.querySelector(".rd-tr8-d"); return d ? cs(d)!.fontFamily.split(",")[0] + " " + cs(d)!.fontVariantNumeric : null; }),
       composer: R(document.querySelector(".rd-scomp")),
       // beside the browser: the divider line (the grip's ::after) and where the page starts
