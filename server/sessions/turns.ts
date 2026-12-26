@@ -4,6 +4,7 @@
 // reads the gateway itself (web/src/lib/hermes.ts toMsgs, same rules).
 import { argsContext, detail } from "../../web/src/lib/toolText.ts";
 import { sentParts } from "../../web/src/lib/appNote.ts";
+import { ownRows } from "../../web/src/lib/compaction.ts";
 import { stripNote } from "../hermes/note.ts";
 import { clarifyAnswer, type Turn } from "../hermes/turns.ts";
 
@@ -23,7 +24,7 @@ export function stepTurns(list: any[]): StepTurn[] {
   const calls = new Map<string, Extract<TurnItem, { kind: "tool" }>>();
   let userAt = 0;
   let n = 0;
-  for (const m of list ?? []) {
+  for (const m of ownRows(list)) {
     // Timeline rows (model switches, delegations) are not turns; a skill invocation is (shown as typed).
     if (m.display_kind && m.display_kind !== "skill_invocation") continue;
     const at = Math.round((Number(m.timestamp) || 0) * 1000);

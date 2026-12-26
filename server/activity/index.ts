@@ -11,6 +11,7 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { HttpError, need, route } from "../core/http.ts";
 import { vaultOf } from "../context/index.ts";
+import { ownWords } from "../../web/src/lib/compaction.ts";
 import { stripAppNote } from "../../web/src/lib/appNote.ts";
 
 const LOGS = () => process.env.JEFF_AGENT_LOGS ?? join(homedir(), "agent-logs");
@@ -48,12 +49,14 @@ export function ftsQuery(q: string): string {
   return words.map((w, i) => `"${w}"${i === words.length - 1 && w.length > 2 ? "*" : ""}`).join(" ");
 }
 
-/** The app's hidden note (display note, project context) never shows: not in a first line, a message or a hit. */
-const clean = <T extends { first?: string; text?: string }>(r: T): T => ({ ...r, ...(typeof r.first === "string" ? { first: stripAppNote(r.first) } : {}), ...(typeof r.text === "string" ? { text: stripAppNote(r.text) } : {}) });
+/** The app's hidden note (display note, project context) and what Hermes adds (compaction.ts) never show: not
+ *  in a first line, a message or a hit. */
+export const visibleText = (t: string) => stripAppNote(ownWords(t));
+const clean = <T extends { first?: string; text?: string }>(r: T): T => ({ ...r, ...(typeof r.first === "string" ? { first: visibleText(r.first) } : {}), ...(typeof r.text === "string" ? { text: visibleText(r.text) } : {}) });
 /** A hit only counts where Alex's own text has every word; its snippet is cut from that text then. */
 export function visibleHit(text: string, snippet: string, q: string): string | null {
-  if (!text.includes("[Jeff · App]")) return snippet;
-  const seen = stripAppNote(text);
+  const seen = visibleText(text);
+  if (seen === text) return snippet;
   const low = seen.toLowerCase();
   const words = q.replace(/["*^():]/g, " ").split(/\s+/).filter(Boolean).map((w) => w.toLowerCase());
   if (!words.length || !words.every((w) => low.includes(w))) return null;
@@ -79,7 +82,7 @@ export function activityRoutes() {
       const n = Number((db.prepare("SELECT COUNT(*) AS n FROM msgs WHERE key = ?").get(key) as any).n);
       // A long session shows its start and its end.
       const rows = n <= 300 ? db.prepare("SELECT role, ts, text FROM msgs WHERE key = ? ORDER BY id").all(key) : [...db.prepare("SELECT role, ts, text FROM msgs WHERE key = ? ORDER BY id LIMIT 60").all(key), ...(db.prepare("SELECT role, ts, text FROM msgs WHERE key = ? ORDER BY id DESC LIMIT 240").all(key) as any[]).reverse()];
-      return [{ session: clean(s), messages: (rows as any[]).map(clean), skipped: Math.max(0, n - rows.length) }];
+      return [{ session: clean(s), messages: (rows as any[]).map(clean).filter((m) => m.text.trim()), skipped: Math.max(0, n - rows.length) }];
     });
     if (!found.length) throw new HttpError(404, "unknown session");
     return found[0];

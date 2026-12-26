@@ -3,6 +3,7 @@
 // Each item keeps its own small Hermes session (`chat`), so follow-ups have the context.
 import { HttpError, need, route } from "../core/http.ts";
 import { gatewayClient } from "./client.ts";
+import { ownText } from "../../web/src/lib/compaction.ts";
 import { stripNote } from "./note.ts";
 
 const CONTEXT_MARKER = "\n\n[Jeff · Ding im Eingang]\n";
@@ -48,7 +49,7 @@ export async function askJeff(o: { text: string; chat?: string; title: string; c
       if (e.session_id !== rt) return;
       const p = e.payload ?? {};
       if (e.type === "message.delta" && typeof p.text === "string") out += p.text;
-      else if (e.type === "message.complete") (clearTimeout(timer), off(), resolve(stripNote(textOf(p.text ?? p.content)) || out));
+      else if (e.type === "message.complete") (clearTimeout(timer), off(), resolve(stripNote(ownText(textOf(p.text ?? p.content))) || ownText(out)));
       else if (e.type === "turn.error" || e.type === "error") (clearTimeout(timer), off(), reject(new Error(String(p.message ?? p.error ?? "Fehler"))));
     });
   });

@@ -12,6 +12,7 @@ import { fileRef, isImageName, splitFileRefs } from "./fileref.ts";
 import { isSlash, plainOutput, runSlash, withNotes, type SlashCommand, type SlashNote } from "./slash.ts";
 import { argsContext, detail } from "./toolText.ts";
 import { sentParts } from "./appNote.ts";
+import { liveText, ownRows, ownText } from "./compaction.ts";
 import { stillSending, type Sent } from "./sentNow.ts";
 
 const stripNote = (t: string) => sentParts(t).join("\n\n");
@@ -238,11 +239,11 @@ export function userMsg(raw: string): ChatMsg {
 
 /** Stored history → messages. Everything Jeff did between two user turns (thoughts, texts, tool calls)
  *  becomes one assistant message with its steps, like a live turn. */
-function toMsgs(list: any[]): ChatMsg[] {
+export function toMsgs(list: any[]): ChatMsg[] {
   const out: ChatMsg[] = [];
   let cur: ChatMsg | null = null;
   let userAt = 0;
-  for (const m of list ?? []) {
+  for (const m of ownRows(list)) {
     if (m.display_kind === "hidden") continue;
     if (m.display_kind && m.display_metadata?.display_text) {
       const t = String(m.display_metadata.display_text);
@@ -384,7 +385,7 @@ export function useChat(sid: string | null, profile = "default"): Chat | null {
   if (!chats.has(sid) || seeded.has(sid)) {
     seeded.delete(sid);
     if (!chats.has(sid)) chats.set(sid, { ...chat(sid), profile });
-    load(sid, profile).catch((e) => set(sid, { state: "error", error: plainError(String(e.message ?? e)) }));
+    load(sid, profile).catch((e) => set(sid, { state: "error", error: e.message === "not_found" ? "Hermes hat den Verlauf dieser Session nicht mehr." : plainError(String(e.message ?? e)) }));
   }
   return chat(sid);
 }
@@ -546,6 +547,9 @@ function onAgent(sid: string, type: string, p: any) {
   });
 }
 
+/** What an answer has streamed so far while part of it is held back (lib/compaction.ts liveText). */
+const held = new Map<string, string>();
+
 function onEvent(e: GwEvent) {
   const sid = e.session_id && storedOf.get(e.session_id);
   if (!sid) return;
@@ -565,19 +569,25 @@ function onEvent(e: GwEvent) {
         lastAssistant(sid, (m) => {
           const parts = (m.parts ?? []).slice();
           const last = parts.at(-1);
-          if (last?.t === "text") parts[parts.length - 1] = { ...last, text: last.text + p.text };
-          else parts.push({ t: "text", text: p.text, at: Date.now() });
-          return { ...m, text: m.text + p.text, parts };
+          const was = last?.t === "text" ? last.text : "";
+          const raw = (last?.t === "text" ? (held.get(sid) ?? was) : "") + p.text;
+          const text = liveText(raw);
+          if (text === raw) held.delete(sid);
+          else held.set(sid, raw);
+          if (last?.t === "text") parts[parts.length - 1] = { ...last, text };
+          else parts.push({ t: "text", text, at: Date.now() });
+          return { ...m, text: m.text.slice(0, m.text.length - was.length) + text, parts };
         });
       if (chat(sid).status !== "schreibt") set(sid, { status: "schreibt" });
       break;
     // Commentary beside tool calls from providers that don't stream: only here we see it.
     case "message.interim":
-      if (!p.already_streamed && typeof p.text === "string" && p.text.trim())
+      if (!p.already_streamed && typeof p.text === "string" && ownText(p.text).trim())
         lastAssistant(sid, (m) => {
+          const text = ownText(p.text);
           const parts = (m.parts ?? []).slice();
           const last = parts.at(-1);
-          return last?.t === "text" && last.text.trim() === p.text.trim() ? m : { ...m, parts: [...parts, { t: "text", text: p.text, at: Date.now() }] };
+          return last?.t === "text" && last.text.trim() === text.trim() ? m : { ...m, parts: [...parts, { t: "text", text, at: Date.now() }] };
         });
       break;
     case "reasoning.delta":
@@ -616,7 +626,7 @@ function onEvent(e: GwEvent) {
       break;
     }
     case "message.complete": {
-      const final = stripNote(textOf(p.text ?? p.content));
+      const final = stripNote(ownText(textOf(p.text ?? p.content)));
       const why = typeof p.reasoning === "string" ? p.reasoning.trim() : "";
       const started = chat(sid).startedAt;
       lastAssistant(sid, (m) => {

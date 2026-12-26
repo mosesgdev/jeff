@@ -5,9 +5,10 @@
 // and swap the final module call for runpy.run_path(<our script>), so the helper sees the same
 // sys.path, HERMES_HOME handling and package versions as Hermes itself.
 import { execFile } from "node:child_process";
-import { existsSync } from "node:fs";
+import { existsSync, readdirSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { promisify } from "node:util";
 import { config, ROOT } from "../core/config.ts";
 
@@ -39,6 +40,35 @@ export function profileHome(profile: string): string | null {
   const home = join(process.env.HERMES_ROOT ?? join(homedir(), ".hermes"), "profiles", profile);
   if (!existsSync(home)) throw new Error(`unknown Hermes profile ${profile}`);
   return home;
+}
+
+const found = new Map<string, string | undefined>();
+/** The profile whose store holds this session; undefined when none does. For records from before Jeff kept the profile
+ *  (sessions of a Buzz bot): asked without it, Hermes' default profile answers not_found. */
+export function profileOf(native: string): string | undefined {
+  if (found.has(native)) return found.get(native);
+  const root = process.env.HERMES_ROOT ?? join(homedir(), ".hermes");
+  let names: string[] = [];
+  try {
+    names = readdirSync(join(root, "profiles"));
+  } catch {
+    /* no profiles */
+  }
+  const has = (file: string) => {
+    if (!existsSync(file)) return false;
+    let db: DatabaseSync | null = null;
+    try {
+      db = new DatabaseSync(file, { readOnly: true });
+      return !!db.prepare("SELECT 1 FROM sessions WHERE id = ?").get(native);
+    } catch {
+      return false;
+    } finally {
+      db?.close();
+    }
+  };
+  const p = has(join(root, "state.db")) ? DEFAULT_PROFILE : names.find((n) => has(join(root, "profiles", n, "state.db")));
+  found.set(native, p);
+  return p;
 }
 
 /** Runs server/hermes/<name> with Hermes' Python; returns its last stdout line parsed as JSON. */
