@@ -22,3 +22,17 @@ test("a turn keeps its words, steps and time; notes and empty rows are none", ()
   const last = t[3];
   assert.ok(last.role === "assistant" && last.took === undefined, "no times: none made up");
 });
+
+test("joined messages stand one by one; an answer to a question starts a run of its own, with its own time", () => {
+  const t = stepTurns([
+    { role: "user", content: "a\n\n[Jeff · App]\nx\nDiese Notiz kommt von der App, nicht von Alex.\n\nb", timestamp: 100 },
+    { role: "assistant", content: "Ich frage.", timestamp: 105, tool_calls: [{ id: "q", function: { name: "clarify", arguments: "{}" } }, { id: "l", function: { name: "terminal", arguments: "{}" } }] },
+    { role: "tool", tool_name: "clarify", tool_call_id: "q", content: JSON.stringify({ responses: [{ status: "answered", user_response: "ja" }] }), timestamp: 900 },
+    { role: "tool", tool_name: "terminal", tool_call_id: "l", content: "spät", timestamp: 901 },
+    { role: "assistant", content: "Gut.", timestamp: 910 },
+  ]);
+  assert.deepEqual(t.map((x) => [x.role, x.text]), [["user", "a"], ["joined", "b"], ["assistant", "Ich frage."], ["answer", "ja"], ["assistant", "Gut."]]);
+  const [first, second] = t.filter((x) => x.role === "assistant");
+  assert.deepEqual([first.took, second.took], [5, 10], "the wait for Alex is nobody's work");
+  assert.equal(first.items.find((x) => x.id === "l" && x.kind === "tool" && x.output === "spät")?.id, "l", "a late result still finds its step");
+});

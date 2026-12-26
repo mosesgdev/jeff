@@ -5,8 +5,8 @@ import SwiftUI
 // "Server läuft · <port>" with its own stop under the session's head, and as "● <port>" on its list rows. The web
 // twin is web/src/ui/views/ServerBadge.tsx; stopping calls the same server route.
 // A watcher (Wächter, Alex 22 Dec: it only waits for something) shows beside them as "Wächter läuft im Hintergrund";
-// its stop asks first. Batch workers that hold a session after its turn show one quiet line in the transcript
-// (BackgroundLine) instead of "Denkt nach".
+// its stop asks first. Batch workers that hold a session after its turn stand
+// on the status pill (StatusPillView.swift) instead of "Denkt nach".
 
 extension Session {
   /// The servers it left running.

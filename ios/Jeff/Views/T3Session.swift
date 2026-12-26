@@ -14,7 +14,6 @@ struct T3SessionView: View {
   @State private var text = ""
   @State private var busy = false
   @State private var error: String?
-  @State private var sent: [ChatLine] = []
   /// The branch Alex has seen ("Ausblenden").
   @State private var seenBranch: String?
   /// Opens an Unter-Session from the pill.
@@ -56,8 +55,7 @@ struct T3SessionView: View {
             Bubble(text: q)
           }
           // What Alex just sent, until T3 has it.
-          ForEach(sent.filter { l in !feed.items.contains { $0.kind == "user" && ($0.text ?? "") == l.text } }) { l in
-            Bubble(text: l.text)
+          ForEach(unstored) { l in Bubble(text: l.text)
           }
           if let q = feed.question { T3QuestionCard(item: q) { a in try await feed.respond(a) } }
           if let a = feed.approval { T3ApprovalCard(item: a) { allow in act { try await feed.approve(allow) } } }
@@ -69,6 +67,7 @@ struct T3SessionView: View {
       }
       .scrollDismissesKeyboard(.interactively)
       .onChange(of: feed.items.count) { withAnimation { proxy.scrollTo("end", anchor: .bottom) } }
+      .onChange(of: unstored.count) { was, now in if now > was { withAnimation { proxy.scrollTo("end", anchor: .bottom) } } }
       .onChange(of: feed.loaded) { proxy.scrollToEnd() }
     }
     .safeAreaInset(edge: .bottom, spacing: 0) {
@@ -85,13 +84,16 @@ struct T3SessionView: View {
           let key = q.prompts?.first?.key ?? q.questions?.first ?? "Antwort"
           act { try await feed.respond([key: t]); text = "" }
         } else {
-          act { try await store.send(session, t); text = ""; sent.append(.pending(t, [])) }
+          // Shown at once, until T3 has it; on failure the words come back into the composer.
+          text = ""
+          act { do { try await store.send(session, t) } catch { text = t; throw error } }
         }
       }
       }
     }
     // Another branch in the checkout shows once a turn is over (T3's own note is older).
     .task(id: feed.working) { if btw == nil { await feed.readCheckout() } }
+    .onChange(of: feed.loaded ? feed.userLines.count : -1, initial: true) { if feed.loaded { store.settle(session.id, feed.userLines) } }
     .onAppear { feed.start() }
     .onDisappear { feed.stop() }
     .onReceive(NotificationCenter.default.publisher(for: .jeffBtwTake)) { n in
@@ -118,6 +120,12 @@ struct T3SessionView: View {
     return x
   }
   private var forkPending: Bool { btw != nil && shownTurns.isEmpty }
+
+  /// What Alex just sent and T3 has not taken yet (Core/SentNow.swift).
+  private var unstored: [ChatLine] {
+    guard let list = store.sent[session.id], !list.isEmpty else { return [] }
+    return zip(list, SentNow.twins(feed.userLines, list)).filter { !$0.stored && $1 == nil }.map(\.0.line)
+  }
 
   /// T3's words in one answer (its text blocks), for the quote.
   private func answerText(_ rows: [TurnSum.Row]) -> String {

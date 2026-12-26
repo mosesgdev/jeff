@@ -1,0 +1,72 @@
+// A small Jeff server inside the test process: what Hermes has stored is what the test says, so a message can be
+// sent and still be missing from the history (as on mini1, where Hermes stores it seconds later).
+import Foundation
+import Network
+
+final class FakeJeff: @unchecked Sendable {
+  private let q = DispatchQueue(label: "fake-jeff")
+  private var listener: NWListener!
+  private var turns: [[String: Any]] = []
+  private var log: [String] = []
+  private var fails = false
+  private var held: [() -> Void]?
+  let before = UserDefaults.standard.string(forKey: "serverURL")
+
+  init() async throws {
+    listener = try NWListener(using: .tcp, on: .any)
+    listener.newConnectionHandler = { [weak self] c in c.start(queue: self!.q); self!.read(c, Data()) }
+    await withCheckedContinuation { (k: CheckedContinuation<Void, Never>) in
+      listener.stateUpdateHandler = { s in if case .ready = s { k.resume() } }
+      listener.start(queue: q)
+    }
+    listener.stateUpdateHandler = nil
+    UserDefaults.standard.set("http://127.0.0.1:\(listener.port!.rawValue)", forKey: "serverURL")
+  }
+  func stop() {
+    listener.cancel()
+    UserDefaults.standard.set(before, forKey: "serverURL")
+  }
+
+  /// What the history holds from now on.
+  func store(_ t: [[String: Any]]) { q.sync { turns = t } }
+  func refuse(_ on: Bool) { q.sync { fails = on } }
+  /// Requests as "POST /api/…".
+  var requests: [String] { q.sync { log } }
+  /// How often the test session's history was read (the app around the tests asks this server too).
+  var reads: Int { requests.count { $0 == "GET /api/sessions/s1/messages" } }
+  /// History reads that come in now get today's history, but only when `release` is called (a slow line).
+  func hold() { q.sync { held = [] } }
+  func release() { q.sync { let h = held ?? []; held = nil; h.forEach { $0() } } }
+  /// The held answers, to send by hand; reads from now on are answered at once.
+  func takeHeld() -> [() -> Void] { q.sync { let h = held ?? []; held = nil; return h.map { f in { self.q.sync(execute: f) } } } }
+  var waiting: Int { q.sync { held?.count ?? 0 } }
+
+  private func read(_ c: NWConnection, _ had: Data) {
+    c.receive(minimumIncompleteLength: 1, maximumLength: 1 << 20) { [weak self] d, _, end, _ in
+      guard let self else { return }
+      let all = had + (d ?? Data())
+      guard let cut = all.range(of: Data("\r\n\r\n".utf8)) else { if !end { self.read(c, all) }; return }
+      let head = String(decoding: all[..<cut.lowerBound], as: UTF8.self)
+      let need = head.lowercased().components(separatedBy: "content-length: ").dropFirst().first.flatMap { Int($0.prefix { $0.isNumber }) } ?? 0
+      if all.count - cut.upperBound < need, !end { self.read(c, all); return }
+      self.answer(c, head.components(separatedBy: " HTTP/")[0])
+    }
+  }
+
+  private func answer(_ c: NWConnection, _ line: String) {
+    let line = line.components(separatedBy: "?")[0] // the steps the phone asks for (`?steps=1`) are not told apart
+    log.append(line)
+    if line.hasPrefix("GET"), line.hasSuffix("/messages") {
+      let data = try! JSONSerialization.data(withJSONObject: ["messages": turns])
+      if held != nil { held!.append { self.reply(c, 200, data) } } else { reply(c, 200, data) }
+    } else if line.hasPrefix("POST"), fails { reply(c, 500, Data(#"{"error":"ging nicht"}"#.utf8)) }
+    else { reply(c, 200, Data(#"{"ok":true}"#.utf8)) }
+  }
+  private func reply(_ c: NWConnection, _ code: Int, _ d: Data) {
+    let h = "HTTP/1.1 \(code) OK\r\nContent-Type: application/json\r\nContent-Length: \(d.count)\r\nConnection: close\r\n\r\n"
+    c.send(content: Data(h.utf8) + d, completion: .contentProcessed { _ in c.cancel() })
+  }
+}
+
+func user(_ t: String, _ more: [String: Any] = [:]) -> [String: Any] { ["role": "user", "text": t].merging(more) { $1 } }
+func jeff(_ t: String, _ more: [String: Any] = [:]) -> [String: Any] { ["role": "assistant", "text": t].merging(more) { $1 } }

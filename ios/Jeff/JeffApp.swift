@@ -18,7 +18,7 @@ struct JeffApp: App {
         .tint(T.ink)
         .onAppear {
           Perf.mark("app appear"); HitchMeter.shared.start()
-          Device.installCookie(); store.start(); Task { await chat.reload() }
+          Device.installCookie(); store.start(); Task { await chat.reload(store) }
           island.attach(live)
           #if DEBUG
           if let d = UserDefaults.standard.string(forKey: "JeffLiveDemo"), !d.isEmpty { live.demo(d) }

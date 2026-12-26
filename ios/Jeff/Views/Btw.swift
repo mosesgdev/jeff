@@ -91,10 +91,11 @@ enum BtwFrame {
 func fromFork(_ lines: [ChatLine], _ q: String?) -> (lines: [ChatLine], pending: Bool) {
   guard let i = BtwFrame.start(lines.map { ($0.role == .me, $0.text) }, q) else {
     let t = q?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-    return (t.isEmpty ? [] : [ChatLine(id: "btw-question", role: .me, text: t)], true)
+    // What Alex already wrote after it stays below the question.
+    return ((t.isEmpty ? [] : [ChatLine(id: "btw-question", role: .me, text: t)]) + lines.filter { $0.id.hasPrefix(ChatLine.pendingPrefix) }, true)
   }
   var out = Array(lines[i...])
-  out[0] = ChatLine(id: out[0].id, role: .me, text: BtwFrame.question(out[0].text), images: out[0].images, files: out[0].files)
+  out[0] = ChatLine(id: out[0].id, role: .me, text: BtwFrame.question(out[0].text), images: out[0].images, files: out[0].files, at: out[0].at)
   return (out, false)
 }
 
@@ -109,7 +110,7 @@ struct BtwSheet: View {
   let take: (String) -> Void
 
   @State private var text = ""
-  @State private var lines: [ChatLine]?
+  @State private var history = History()
   @State private var busy = false
   @State private var error: String?
   @FocusState private var typing: Bool
@@ -154,7 +155,7 @@ struct BtwSheet: View {
 
   /// A Hermes side question: the same transcript as every session, from its question on.
   @ViewBuilder private func hermes(_ s: Session) -> some View {
-    let fork = fromFork(lines ?? [], s.forkQuestion)
+    let fork = fromFork(store.shown(s.id, history.stored), s.forkQuestion)
     let shown = fork.lines
     Transcript(lines: shown, working: busy || s.state == .running || fork.pending, waiting: s.state == .waiting ? s : nil, error: error, sessionId: s.id, runnable: false, after: { i, text in
       // Kopieren under every answer; the one pair only under the last answer, once it is finished.
@@ -173,17 +174,17 @@ struct BtwSheet: View {
       Composer(text: $text, placeholder: "Nebenfrage weiterführen", busy: busy, focus: $typing) {
         let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !t.isEmpty else { return }
-        let p = ChatLine.pending(t, [])
-        lines = (lines ?? []) + [p]; text = ""
+        text = ""
         busy = true; error = nil
         Task {
-          do { try await store.send(s, t) } catch { lines?.removeAll { $0.id == p.id }; text = t; self.error = error.localizedDescription }
+          do { try await store.send(s, t) } catch { text = t; self.error = error.localizedDescription }
           busy = false
         }
       }
       }
     }
-    .task(id: s.stateAt) { lines = (try? await Chat.messages(s.id)) ?? lines }
+    .task(id: "\(s.id)|\(s.stateAt ?? 0)|\(store.reloads)") { if history.id != s.id { history.open(s.id) }; try? await history.read(store) }
+    .task(id: store.missing(s.id)?.line.id) { await history.follow(s.id, store) }
   }
 
   /// No side question yet (asked without words), starting, or refused: the question and its own composer.

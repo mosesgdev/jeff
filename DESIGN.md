@@ -1268,6 +1268,12 @@ only in `ios/Jeff/Design/Theme.swift`, the shared chrome in `ios/Jeff/Design/Chr
   Words: `web/src/lib/working.ts`, mirrored in `Design/Working.swift`; Hermes' live status comes as `session.activity`.
 - **Zwischenstände** (`Core/TurnSum.swift`, `Design/TurnFold.swift`): the folded line over a finished answer as on the web, for
   T3 and Hermes (`GET …/messages?steps=1`). The line may take two lines beside "Fehler"; everything else is one line.
+- **What Alex sent never leaves the transcript** (every chat on the iPhone; `Core/SentNow.swift`): the bubble stands from
+  the tap on Senden until the stored message takes its place, however long that takes (Hermes stores a message late, and
+  one sent into a running turn only after it), also after leaving and coming back, a reconnect, or the same words twice.
+  Until then the page looks again every 2 to 20 s and moves nothing meanwhile; the stored message keeps the bubble and
+  its picture, so nothing flickers. Only a failed send takes it away, and then the words and files are back in the
+  composer. A slash command has no bubble. His answer to a question stands in the transcript too.
 - **A transcript opens at its end** (Jeff chat, Hermes and T3 sessions): the last eight turns are always laid out, only
   older ones lazily (`TurnRows`). With all of them lazy the page often opened empty, nearly always at large type sizes.
 

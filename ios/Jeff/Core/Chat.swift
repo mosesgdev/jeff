@@ -16,13 +16,16 @@ struct ChatLine: Identifiable, Hashable, Sendable {
   var images: [String] = []
   var local: [Data] = []
   var files: [ChatFile] = []
+  /// When it was stored (ms), and whether it answered a question of Jeff's.
+  var at: Double? = nil
+  var answer = false
   /// Jeff's answer with everything he did on the way (server/sessions/turns.ts); empty = only its words are known.
   var items: [T3Item] = []
   var took: Double? = nil
 
   /// What Alex just sent, shown until Hermes has it stored.
   static func pending(_ text: String, _ files: [Upload]) -> ChatLine {
-    ChatLine(id: "pending:\(UUID().uuidString)", role: .me, text: text, local: files.filter(\.isImage).map(\.data), files: files.filter { !$0.isImage }.map { ChatFile(name: $0.name, size: $0.size) })
+    ChatLine(id: "\(pendingPrefix)\(UUID().uuidString)", role: .me, text: text, local: files.filter(\.isImage).map(\.data), files: files.filter { !$0.isImage }.map { ChatFile(name: $0.name, size: $0.size) })
   }
 }
 
@@ -47,37 +50,41 @@ final class Chat {
   /// opened from a list or started with "Neue Session" under "Alle" is a chat of its own that never replaces it.
   let remember: Bool
   private(set) var sessionId: String?
-  var lines: [ChatLine] = []
+  /// The stored turns (Core/SentNow.swift); what the page shows is `lines`.
+  let history = History()
+  /// The first message of a conversation whose session does not exist yet.
+  private(set) var opener: ChatLine?
   var error: String?
   var sending = false
+
+  func lines(_ store: Store) -> [ChatLine] {
+    guard let id = sessionId else { return opener.map { [$0] } ?? [] }
+    return store.shown(id, history.stored)
+  }
 
   static let key = "jeffChat"
   init(remember: Bool = true) {
     self.remember = remember
     sessionId = remember ? UserDefaults.standard.string(forKey: Self.key) : nil
+    history.open(sessionId)
   }
 
   private func keep(_ id: String?) {
     sessionId = id
+    history.open(id)
     if remember { UserDefaults.standard.set(id, forKey: Self.key) }
   }
 
-  func open(_ id: String?) {
+  func open(_ id: String?, store: Store) {
     keep(id)
-    lines = []
+    opener = nil
     error = nil
-    if id != nil { Task { await reload() } }
+    if id != nil { Task { await reload(store) } }
   }
 
-  func reload() async {
-    guard let id = sessionId else { lines = []; return }
-    do {
-      let stored = try await Chat.messages(id) ?? []
-      // Keep what Alex just sent until Hermes has it stored.
-      let pending = lines.filter { p in p.id.hasPrefix("pending:") && !stored.contains(where: { $0.role == .me && $0.text == p.text }) }
-      lines = stored + pending
-    } catch {
-      if (error as? APIError)?.message == "unknown session" { open(nil) }
+  func reload(_ store: Store) async {
+    do { try await history.read(store) } catch {
+      if (error as? APIError)?.message == "unknown session" { open(nil, store: store) }
     }
   }
 
@@ -90,11 +97,11 @@ final class Chat {
 
   /// A session's turns (Hermes); nil when the harness has no transcript for the phone yet (T3).
   static func messages(_ id: String) async throws -> [ChatLine]? {
-    struct M: Decodable { let role: String; let text: String; let images: [String]?; let files: [String]?; let fileInfo: [ChatFile]?; let cmd: String?; let bad: Bool?; let items: [T3Item]?; let took: Double? }
+    struct M: Decodable { let role: String; let text: String; let images: [String]?; let files: [String]?; let fileInfo: [ChatFile]?; let cmd: String?; let bad: Bool?; let at: Double?; let answer: Bool?; let items: [T3Item]?; let took: Double? }
     struct R: Decodable { let messages: [M]? }
     let r = try await API.get("/api/sessions/\(API.esc(id))/messages?steps=1", as: R.self)
     return r.messages?.enumerated().map { i, m in
-      ChatLine(id: "\(id)#\(i)", role: m.role == "user" ? .me : m.role == "note" ? .note : .jeff, text: m.text, cmd: m.cmd, bad: m.bad ?? false, images: m.images ?? [], files: m.fileInfo ?? (m.files ?? []).map { ChatFile(name: $0) }, items: m.items ?? [], took: m.took)
+      ChatLine(id: "\(id)#\(i)", role: m.role == "user" ? .me : m.role == "note" ? .note : .jeff, text: m.text, cmd: m.cmd, bad: m.bad ?? false, images: m.images ?? [], files: m.fileInfo ?? (m.files ?? []).map { ChatFile(name: $0) }, at: m.at, answer: m.answer ?? false, items: m.items ?? [], took: m.took)
     }
   }
 
@@ -104,21 +111,30 @@ final class Chat {
     sending = true; error = nil
     // A slash command shows as its answer (a note from the server), not as a message of Alex's.
     let command = files.isEmpty && Slash.isCommand(t)
-    if !command { lines.append(.pending(t, files)) }
+    let line = ChatLine.pending(t, files)
     do {
       if let id = sessionId, let s = store.sessions.first(where: { $0.id == id }) {
-        try await store.send(s, t, files: files)
+        try await store.send(s, t, files: files, line: line)
       } else {
-        let data = try await API.post("/api/sessions/start", ["area": NSNull(), "title": Chat.title(t, files), "prompt": t, "files": files.map(\.json)])
-        let s = try JSONDecoder().decode(Session.self, from: data)
-        store.upsert(s)
-        keep(s.id)
+        if !command { opener = line }
+        try await start(["area": NSNull(), "title": Chat.title(t, files), "prompt": t, "files": files.map(\.json)], store)
       }
     } catch {
+      opener = nil
       self.error = error.localizedDescription
     }
-    if command { await reload() }
+    if command { await reload(store) }
     sending = false
+  }
+
+  /// Makes this conversation's session; the opener shows until the history has it.
+  private func start(_ body: [String: any Sendable], _ store: Store) async throws {
+    let at = Date().timeIntervalSince1970 * 1000
+    let s = try JSONDecoder().decode(Session.self, from: try await API.post("/api/sessions/start", body))
+    store.upsert(s)
+    if let opener { store.started(s.id, opener, at: at) }
+    keep(s.id)
+    opener = nil
   }
 
   /// GPT Live hands Alex's words to Jeff here (the same session as this chat) and waits for his answer:
@@ -130,14 +146,12 @@ final class Chat {
       try await store.send(s, text, voice: true)
     } else {
       // Starting the chat: the spoken words show at once (as a typed first message does in send).
-      lines.append(.pending(text, []))
-      let data = try await API.post("/api/sessions/start", ["area": NSNull(), "title": "Gespräch mit Jeff", "titleSource": "derived", "prompt": text, "voice": true])
-      let s = try JSONDecoder().decode(Session.self, from: data)
-      store.upsert(s)
-      keep(s.id)
+      opener = .pending(text, [])
+      do { try await start(["area": NSNull(), "title": "Gespräch mit Jeff", "titleSource": "derived", "prompt": text, "voice": true], store) }
+      catch { opener = nil; throw error }
     }
     guard let id = sessionId else { throw APIError(message: "Keine Session für Jeff.") }
-    return try await Chat.answer(id, since: t0, store: store) { await self.reload() }
+    return try await Chat.answer(id, since: t0, store: store) { await self.reload(store) }
   }
 
   /// Waits for Jeff's turn after Alex spoke at `since` (ms): his last answer in full, his question, or the failure.
@@ -222,8 +236,10 @@ final class Chat {
     if let id = sessionId, let s = store.sessions.first(where: { $0.id == id }) {
       try await send(s, text, store)
     } else {
+      let at = Date().timeIntervalSince1970 * 1000
       let s = try await start(Self.body(text, target))
       store.upsert(s)
+      store.started(s.id, .pending(text, []), at: at)
       sessionId = s.id
     }
   }

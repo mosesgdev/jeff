@@ -270,7 +270,7 @@ The page reports writing and answering in its own Hermes line itself (`/api/sess
 `lib/hermes.ts` submit and answer, so composer, widgets and question cards alike), T3 answers (`/respond`, `/approve`,
 `/secret`) count as writing, and the page's chat read does not end a turn whose message Hermes has not stored yet
 (`lib/sentNow.ts`, 20 s, by the count of stored user messages, so a message stored with its attachments' text never
-shows twice): it stays at the end of the chat until Hermes has it. `POST /api/sessions/:id/unread` clears `readStateAt` and `seenAt`. The Eingang drops read answers before building cards
+shows twice): it stays at the end of the chat until Hermes has it. The iPhone has its own rule without a time limit (`ios/Jeff/Core/SentNow.swift`). `GET /api/sessions/:id/messages` hands it everything Alex wrote (`server/hermes/turns.ts`): messages Hermes joined into one turn one by one (`sentParts` in `web/src/lib/appNote.ts`; the note between them no longer hides the later ones, on the web either), and his answers to clarify questions (`answer`), each with `at`. `POST /api/sessions/:id/unread` clears `readStateAt` and `seenAt`. The Eingang drops read answers before building cards
 (`isReadAnswer(inboxView(s))`); `readHold` keeps the state a session had when it was opened until the view closes, and
 blocks reading for the rest of a visit that marked it unread. Notices (`server/notify`) are unchanged: a "Fertig" notice
 goes when the session is seen, which reading always includes.

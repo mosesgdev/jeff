@@ -20,9 +20,12 @@ extension Store {
   }
   /// Alex's message to the coordinator; the first one makes the conversation. Its session id.
   func askCoordinator(_ p: Project, _ text: String) async throws -> String {
+    let at = Date().timeIntervalSince1970 * 1000
     let data = try await API.post("/api/projects/coordinator/send", ["area": p.area, "project": p.id, "text": text])
     struct R: Decodable { let session: String }
     let id = try JSONDecoder().decode(R.self, from: data).session
+    // Its chat opens next: the message stays in view until Hermes has it stored.
+    if !Slash.isCommand(text) { started(id, .pending(text, []), at: at) }
     await refresh()
     return id
   }

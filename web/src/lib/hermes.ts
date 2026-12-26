@@ -11,10 +11,10 @@ import { useCallback, useSyncExternalStore } from "react";
 import { fileRef, isImageName, splitFileRefs } from "./fileref.ts";
 import { isSlash, plainOutput, runSlash, withNotes, type SlashCommand, type SlashNote } from "./slash.ts";
 import { argsContext, detail } from "./toolText.ts";
+import { sentParts } from "./appNote.ts";
 import { stillSending, type Sent } from "./sentNow.ts";
 
-const NOTE_MARKER = "\n\n[Jeff · App]\n";
-const stripNote = (t: string) => t.split(NOTE_MARKER)[0];
+const stripNote = (t: string) => sentParts(t).join("\n\n");
 const textOf = (c: unknown): string => (typeof c === "string" ? c : Array.isArray(c) ? c.map((p: any) => (p?.type === "text" ? p.text : "")).join("") : "");
 
 type Pending = { ok: (v: any) => void; bad: (e: Error) => void; timer: ReturnType<typeof setTimeout> };

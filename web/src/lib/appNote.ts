@@ -3,6 +3,28 @@
 // what was sent (transcripts, titles, previews, quotes, search) cuts it off here.
 export const APP_NOTE = "\n\n[Jeff · App]\n";
 
+/** Where the app's blocks end, line by line (server/hermes/note.ts, projects/page.ts, projects/coordinatorText.ts). */
+const NOTE_END = /^Diese Notiz kommt von der App, nicht von .*$/m;
+const BLOCK_START = /^\[(?:Projektkontext|Koordinator)\b/;
+const BLOCK_END = /^Dieser Block .*von der Jeff-App.*$/m;
+const after = (t: string, end: RegExp) => {
+  const m = end.exec(t);
+  return m ? t.slice(m.index + m[0].length).trimStart() : "";
+};
+
+/** Alex's messages in one stored turn. Hermes joins what he sends while a turn runs into one turn, each message with
+ *  the app's note behind it: cutting at the first note lost every message after the first (26 Dec). */
+export function sentParts(raw: string): string[] {
+  const [first, ...rest] = raw.split(APP_NOTE);
+  const out = [first];
+  for (const seg of rest) {
+    let t = after(seg, NOTE_END);
+    while (BLOCK_START.test(t)) t = after(t, BLOCK_END);
+    if (t.trim()) out.push(t);
+  }
+  return out;
+}
+
 /** The text without the app's note. Also the form a one-line preview gives it (whitespace folded to spaces). */
 export function stripAppNote(text: string): string {
   const i = text.indexOf(APP_NOTE);

@@ -1,8 +1,9 @@
 // The hidden note Jeff adds to every turn the app submits. It tells the agent what this window can
 // render and in which Bereich the session sits. The page strips it from shown messages (same marker).
 import { config } from "../core/config.ts";
+import { APP_NOTE, sentParts } from "../../web/src/lib/appNote.ts";
 
-export const NOTE_MARKER = "\n\n[Jeff · App]\n";
+export const NOTE_MARKER = APP_NOTE;
 
 export function displayNote(area?: string): string {
   const c = config();
@@ -26,7 +27,8 @@ export function displayNote(area?: string): string {
     .join("\n");
 }
 
-export const stripNote = (text: string) => text.split(NOTE_MARKER)[0];
+/** What was written, without the note (several messages Hermes joined into one turn: all of them). */
+export const stripNote = (text: string) => sentParts(text).join("\n\n");
 
 /** Extra text after the note: the project's context block, once per session (server/projects/page.ts). A function
  *  is asked only when the note really goes out (a prompt.submit that is not a slash command), with the session id
