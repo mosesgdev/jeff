@@ -1117,11 +1117,21 @@ where neither exists it slides over the page. Click = ansehen, the arrow on the 
 hit area, tip "Herunterladen"). One quiet header row behind a hairline: file name (ellipsis, full path
 on hover), Vorschau/Quelltext for Markdown, CSV and HTML, then equal icon buttons Kopieren (text only),
 Herunterladen, Schließen; Esc closes. Markdown in the chat's type at 14.5px, max 72ch, front matter as a
-small key/value block; text and code in monospace, wrapped; CSV as a plain table; PDF in Chromium's own
-viewer; HTML in a sandboxed frame (no scripts, no same origin); pictures and videos as they are. No
+small key/value block; text and code in monospace, wrapped; CSV as a plain table; PDF drawn with
+pdf.js (pages under each other as wide as the pane, Kleiner/Größer in the header, text selectable, links work; what it cannot
+open goes to Chromium's own viewer); HTML in a sandboxed frame (no scripts, no same origin); pictures and videos as they are. No
 preview (docx, xlsx, zip): "Keine Vorschau für .docx" and Herunterladen. Text over 2 MB is not rendered.
 iPhone: a tap opens Quick Look; Markdown opens in a sheet rendered like Jeff's answers (Quelltext,
 Teilen).
+
+**Stelle markieren (Alex, 26 Dec; `views/MarkLayer.tsx`, `lib/mark.ts`).** Beside a session a place in a picture, a PDF or an
+HTML preview is marked like an area in the browser pane: the pick icon in the header or ⌘D, a frame (1.5px dashed, the
+browser's blue), then the same popover ("Notiz dazu", Sammeln, ⌘Enter sendet), the same card in the composer ("Bereich
+260×40", "Dokument · angebot.pdf · Seite 3"). The mode stays on for the next place; the wheel scrolls the file and the frame
+moves along; Esc closes the note, then the mode, then the pane. The agent gets path, picture, page, the place in the file's own
+units (picture pixels, PDF points) and the words there, fenced as untrusted; the note stays outside. The HTML preview stays
+sealed, so only the Mac app can take its picture (no button in a plain browser) and the place counts from the visible part.
+No composer beside it (a Bereich's documents, over the page): no button. Not on the iPhone yet.
 
 ## 10. Accessibility
 

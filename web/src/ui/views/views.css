@@ -1346,7 +1346,14 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
   color: var(--ink);
   padding: 0 var(--s15) 0 var(--s1);
 }
+.rd .rd-doc-w {
+  display: flex;
+  flex-direction: column;
+}
 .rd .rd-doc-b {
+  flex: 1;
+  min-height: 0;
+  position: relative;
   overflow: auto;
   overscroll-behavior: contain;
 }
@@ -1452,6 +1459,107 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
   border: 0;
   display: block;
   background: var(--stage);
+}
+/* PDF pages (PdfView.tsx), white as their author saw them, on the pane's ground */
+.rd .rd-pdf {
+  display: flex;
+  flex-direction: column;
+  align-items: safe center;
+  gap: var(--s3);
+  min-height: 100%;
+  padding: var(--s4);
+  background: var(--soft);
+}
+.rd .rd-pdf-p {
+  position: relative;
+  flex: none;
+  background: #fff;
+  box-shadow: 0 0 0 1px var(--imgo);
+}
+.rd .rd-pdf-c,
+.rd .rd-pdf-c > canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.rd .rd-pdf-a {
+  position: absolute;
+  border-radius: 2px;
+  transition: background var(--d1);
+}
+.rd .rd-pdf-a:hover {
+  background: rgba(0, 0, 0, 0.06);
+}
+/* The words over the picture, transparent, to select them. The rules are pdf.js' own (web/pdf_viewer.css .textLayer,
+   Mozilla, Apache-2.0): it sets --font-height, --scale-x and --rotate on every run. */
+.rd .rd-pdf-t {
+  position: absolute;
+  inset: 0;
+  overflow: clip;
+  line-height: 1;
+  letter-spacing: normal;
+  color-scheme: only light;
+  transform-origin: 0 0;
+  --min-font-size: 1;
+  --text-scale-factor: calc(var(--total-scale-factor) * var(--min-font-size));
+  --min-font-size-inv: calc(1 / var(--min-font-size));
+}
+.rd .rd-pdf-t :is(span, br) {
+  position: absolute;
+  color: transparent;
+  white-space: pre;
+  cursor: text;
+  transform-origin: 0% 0%;
+  user-select: text;
+}
+.rd .rd-pdf-t .markedContent {
+  display: contents;
+}
+.rd .rd-pdf-t > :not(.markedContent),
+.rd .rd-pdf-t .markedContent span:not(.markedContent) {
+  --font-height: 0;
+  --scale-x: 1;
+  --rotate: 0deg;
+  font-size: calc(var(--text-scale-factor) * var(--font-height));
+  transform: rotate(var(--rotate)) scaleX(var(--scale-x)) scale(var(--min-font-size-inv));
+}
+.rd .rd-pdf-t ::selection {
+  color: transparent;
+  background: rgba(0, 90, 255, 0.25);
+}
+/* Marking a place (MarkLayer.tsx): the frame is the browser pane's (app/annotate.cjs) */
+.rd .rd-mark {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  overflow: hidden;
+  cursor: crosshair;
+  touch-action: none;
+  user-select: none;
+  animation: rd-fadein var(--d1) ease-out;
+}
+.rd .rd-mark-f {
+  position: absolute;
+  left: 0;
+  top: 0;
+  /* fixed, as over a web page: a document is white in both themes */
+  border: 1.5px dashed #3b82f6;
+  background: rgba(59, 130, 246, 0.1);
+}
+.rd .rd-mark-h {
+  position: absolute;
+  left: 50%;
+  bottom: var(--s4);
+  transform: translateX(-50%);
+  padding: var(--s15) var(--s3);
+  border-radius: var(--r-full);
+  background: var(--raise);
+  box-shadow: var(--sbh);
+  font-size: var(--t-meta);
+  color: var(--ink2);
+  white-space: nowrap;
+  pointer-events: none;
 }
 /* An HTML file is a page of its own: always on white, as its author saw it. */
 .rd .rd-doc-html {

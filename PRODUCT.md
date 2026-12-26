@@ -353,6 +353,8 @@ the answer stays in that session, it does not come back.
 **Dateien lesen.** A file Jeff made or a Bereich holds opens in Jeff's document viewer beside the
 session (Markdown rendered, PDF, text, CSV, HTML sandboxed), not as a download. Click = ansehen, the
 arrow = laden. On the iPhone a tap opens Quick Look, Markdown rendered in a sheet.
+Beside a session Alex marks a place in a picture, a PDF or an HTML preview and comments it (26 Dec), as in the
+browser: "Sammeln" or send; the agent gets file, page, place, a picture of it and the note. Not on the iPhone yet.
 
 **New room (planned).** Alex tells Jeff "wir arbeiten an etwas Neuem", and the whole Bereich is set
 up: name, colour, folder, agent context, the team's Buzz channel to read from. One conversation, not

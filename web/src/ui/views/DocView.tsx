@@ -2,9 +2,10 @@
 // instead of downloaded. A click on a file opens it here; only the arrow downloads. It sits in the pane beside
 // a session (SessionPane.tsx), as the thread pane of a Bereich (its "Dokumente"), or, where neither exists,
 // over the page (DocOverlay). The renderer follows the name (lib/doc.ts): Markdown rendered like the chat
-// (with its source one click away), text and code in monospace, CSV as a table, PDF in Chromium's own viewer,
+// (with its source one click away), text and code in monospace, CSV as a table, PDF with pdf.js (PdfView.tsx),
 // HTML in a sandboxed frame (no scripts, no same-origin), pictures and videos as they are, anything else a
-// quiet page with the download.
+// quiet page with the download. Beside a session a place in a picture, a PDF or an HTML preview can be marked and
+// commented (MarkLayer.tsx, ⌘D).
 import { Children, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { Components } from "streamdown/core";
 import { Markdown } from "../../lib/sd.ts";
@@ -12,6 +13,8 @@ import { createPortal } from "react-dom";
 import { docKind, extOf, frontMatter, isText, parseCsv, TEXT_MAX } from "../../lib/doc.ts";
 import { Icon, IconButton, Segmented } from "../ui.tsx";
 import { MD, MediaSrcContext } from "./chat/Rich.tsx";
+import { MarkLayer, canMark } from "./MarkLayer.tsx";
+import { PdfView, type PdfApi } from "./PdfView.tsx";
 
 /** Ticket ids and the like (IM-1429, PR-12) never break at their hyphen: each one is kept on one line. */
 const TOKEN = /([A-Za-z][\w]*-[\w*#.]+(?:-[\w*#.]+)*)/;
@@ -165,16 +168,25 @@ export type DocProps = {
   onLink?: (url: string) => void;
   /** Absolute image paths inside Markdown. */
   resolve?: ((src: string, download?: boolean) => string) | null;
+  /** The composer a marked place goes to (its data-cid). Without one nothing can be marked here. */
+  composer?: () => string;
 };
 
-export function DocView({ path, src, download, head, tools, onClose, onLink, resolve }: DocProps) {
+const ZOOM = [0.5, 0.75, 1, 1.25, 1.5, 2, 3];
+
+export function DocView({ path, src, download, head, tools, onClose, onLink, resolve, composer }: DocProps) {
   const name = path.split("/").pop() || path;
   const kind = docKind(name);
   const text = useText(src, isText(kind));
   const reach = useReachable(src, kind === "pdf");
   const [mode, setMode] = useState<"view" | "src">("view");
   const [mediaBad, setMediaBad] = useState(false);
-  useEffect(() => (setMode("view"), setMediaBad(false)), [src]);
+  const [chromium, setChromium] = useState(false);
+  const [zoom, setZoom] = useState(1);
+  const [marking, setMarking] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
+  const pdf = useRef<PdfApi>(null);
+  useEffect(() => (setMode("view"), setMediaBad(false), setChromium(false), setZoom(1), setMarking(false)), [src]);
   const ext = extOf(name);
   const bad = (text.s === "bad" && isText(kind)) || reach === false || mediaBad;
   const link = (e: React.MouseEvent) => {
@@ -188,7 +200,7 @@ export function DocView({ path, src, download, head, tools, onClose, onLink, res
   let body: ReactNode;
   if (bad) body = <Empty download={download} name={name}>{name} ist nicht erreichbar (verschoben, gelöscht oder nicht freigegeben).</Empty>;
   else if (kind === "none") body = <Empty download={download} name={name}>Keine Vorschau für {ext ? `.${ext}` : "diese Datei"}</Empty>;
-  else if (kind === "pdf") body = reach ? <iframe className="rd-doc-frame" src={src} title={name} /> : <p className="rd-doc-wait">Lädt …</p>;
+  else if (kind === "pdf") body = !reach ? <p className="rd-doc-wait">Lädt …</p> : chromium ? <iframe className="rd-doc-frame" src={src} title={name} /> : <PdfView src={src} name={name} zoom={zoom} api={pdf} onFail={() => setChromium(true)} onLink={onLink} />;
   else if (kind === "image") body = <div className="rd-doc-media"><img src={src} alt={name} onError={() => setMediaBad(true)} /></div>;
   else if (kind === "video") body = <div className="rd-doc-media"><video src={src} controls preload="metadata" onError={() => setMediaBad(true)} /></div>;
   else if (text.s === "loading") body = <p className="rd-doc-wait">Lädt …</p>;
@@ -205,6 +217,20 @@ export function DocView({ path, src, download, head, tools, onClose, onLink, res
     else body = <pre className="rd-doc-pre">{text.text}</pre>;
   }
   const canSrc = (kind === "md" || kind === "csv" || kind === "html") && text.s === "ok";
+  const inFrame = (kind === "pdf" && chromium) || (kind === "html" && mode === "view");
+  const markable = !!composer && !bad && canMark(kind) && !(kind === "pdf" && (chromium || !reach)) && !(kind === "html" && (mode !== "view" || text.s !== "ok"));
+  useEffect(() => void (!markable && setMarking(false)), [markable]);
+  useEffect(() => {
+    if (!markable) return;
+    const k = (e: KeyboardEvent) => {
+      if (!e.metaKey || e.shiftKey || e.altKey || e.ctrlKey || e.key.toLowerCase() !== "d") return;
+      e.preventDefault();
+      setMarking((m) => !m);
+    };
+    window.addEventListener("keydown", k);
+    return () => window.removeEventListener("keydown", k);
+  }, [markable]);
+  const step = (d: 1 | -1) => setZoom((z) => ZOOM[Math.max(0, Math.min(ZOOM.length - 1, ZOOM.indexOf(z) + d))]);
   return (
     <div className="rd-doc">
       <div className="rd-pane-h rd-doc-h">
@@ -213,13 +239,23 @@ export function DocView({ path, src, download, head, tools, onClose, onLink, res
           {name}
         </span>
         {canSrc && <Segmented label="Ansicht" value={mode} onChange={setMode} options={[["view", "Vorschau"], ["src", "Quelltext"]]} />}
+        {kind === "pdf" && !bad && !chromium && (
+          <>
+            <IconButton icon="minus" label="Kleiner" disabled={zoom === ZOOM[0]} onClick={() => step(-1)} />
+            <IconButton icon="plus" label="Größer" disabled={zoom === ZOOM.at(-1)} onClick={() => step(1)} />
+          </>
+        )}
+        {markable && <IconButton icon="pick" label={marking ? "Markieren beenden (Esc)" : "Stelle markieren und kommentieren (⌘D)"} on={marking} onClick={() => setMarking(!marking)} />}
         {text.s === "ok" && !bad && <CopyIcon text={() => text.text} />}
         <DownloadIcon href={download} name={name} />
         {tools}
         <IconButton icon="x" label="Schließen (Esc)" onClick={onClose} />
       </div>
-      <div className={"rd-pane-body rd-doc-b" + (kind === "pdf" || (kind === "html" && mode === "view") ? " is-frame" : "")} onClick={link}>
-        {body}
+      <div className="rd-pane-body rd-doc-w">
+        <div ref={box} className={"rd-doc-b" + (inFrame ? " is-frame" : "")} onClick={link}>
+          {body}
+        </div>
+        {marking && markable && <MarkLayer body={box} target={{ path, kind: kind as "image" | "pdf" | "html", pdf }} to={composer!} onEnd={() => setMarking(false)} />}
       </div>
     </div>
   );

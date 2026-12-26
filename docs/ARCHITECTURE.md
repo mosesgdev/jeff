@@ -363,6 +363,11 @@ session (the orchestrator) starts a T3 run (the worker) with the plugin tool `je
   fenced with a random tag and marked untrusted, Alex's note stays outside it, and the picture goes as a real
   attachment (Hermes inline, T3 uploaded to its Mac like any file). Composers without attachments send the
   text and say the picture did not go along. `pnpm test:app` runs `app/test/annotate.e2e.cjs` in Electron.
+- **Marking in the document viewer** (`web/src/ui/views/MarkLayer.tsx`, `web/src/lib/mark.ts`): the same quote for a file.
+  Pictures and PDF pages are cropped from what the page itself drew. PDFs are drawn with pdf.js (`PdfView.tsx`, loaded with
+  the first PDF, its worker and decoders as build assets) because Chromium's viewer tells the app neither page nor scroll
+  position nor picture. The HTML preview stays `sandbox=""`; `shell:capture` (app/main.cjs) returns a JPEG of that part of the
+  window. Tests: `mark.test.ts`, `web/test/markieren.browser.test.ts`.
 - **Device sizes** (device icon in the pane's toolbar, native menu, ⌃1–⌃4; idea from Gui's Viewports): Desktop
   fills the pane; Laptop 1440×900, Tablet 820×1180 and Mobil 390×844 render at exactly that CSS size. `app/browser.cjs`
   emulates the device through the tab's own DevTools protocol client (`Emulation.setDeviceMetricsOverride` with

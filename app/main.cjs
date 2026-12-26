@@ -5,6 +5,7 @@ const { app, BaseWindow, WebContentsView, ipcMain, Menu, shell, Notification, sy
 const fs = require("node:fs");
 const path = require("node:path");
 const { initBrowser, browserHandlers, watchAppPage } = require("./browser.cjs");
+const { compress } = require("./annotate.cjs");
 const { startClipboard, clipboardHandlers, copiedFiles } = require("./clipboard.cjs");
 const { hexHandlers } = require("./hex.cjs");
 const { lights } = require("./lights.cjs");
@@ -304,6 +305,12 @@ app.whenReady().then(() => {
   // Fokusmodus (web/src/ui/index.tsx): no traffic lights while it is on; the top edge stays a drag zone (the page's).
   // Shown again, they go back to the navigation form's place (lights.cjs), not Electron's default.
   handle("shell:focus", (_e, on) => tl?.focus(on));
+  // The page's own picture, cut to `r` (its window coordinates): the HTML preview is sealed, only this can see it.
+  handle("shell:capture", async (e, r) => {
+    if (!r || ![r.x, r.y, r.width, r.height].every(Number.isFinite) || r.width < 1 || r.height < 1) return null;
+    const rect = { x: Math.max(0, Math.round(r.x)), y: Math.max(0, Math.round(r.y)), width: Math.round(r.width), height: Math.round(r.height) };
+    return compress(await e.sender.capturePage(rect));
+  });
   handle("shell:theme", (_e, mode) => (nativeTheme.themeSource = mode === "light" ? "light" : mode === "dark" ? "dark" : "system"));
   Menu.setApplicationMenu(
     Menu.buildFromTemplate([

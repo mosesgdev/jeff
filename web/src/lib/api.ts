@@ -40,6 +40,8 @@ export type ShellApi = {
   setNav?(mode: "left" | "top"): Promise<void>;
   /** Fokusmodus (index.tsx): the shell hides the traffic lights while it is on. Missing in older builds. */
   setFocusMode?(on: boolean): Promise<void>;
+  /** A JPEG data URL (under 100 KB) of that part of the page, CSS px of the window. Missing in older app builds. */
+  capture?(r: { x: number; y: number; width: number; height: number }): Promise<string | null>;
   onKey(fn: (k: string) => void): () => void;
   /** A jeff:// link (the Mac launcher, mac/) asks the main window to show a view (index.tsx View). Missing in older app builds. */
   onOpen?(fn: (view: string) => void): () => void;

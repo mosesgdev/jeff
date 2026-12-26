@@ -597,6 +597,15 @@ body.shell-mac .rd .rd-pane-h label {
   overflow: hidden;
   text-overflow: ellipsis;
 }
+.rd .rd-pdf-t span,
+.rd .rd-pdf-t br {
+  position: absolute;
+  color: transparent;
+  white-space: pre;
+  cursor: text;
+  transform-origin: 0% 0%;
+  user-select: text;
+}
 .rd .rd-doc-media img,
 .rd .rd-doc-media video {
   max-width: 100%;

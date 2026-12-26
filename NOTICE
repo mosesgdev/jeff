@@ -85,3 +85,7 @@ Tabler Icons (MIT License, Copyright (c) 2020-2024 Paweł Kuna, https://tabler.i
 world, brand-github, brand-google-drive, brand-figma, brand-notion, brand-slack, brand-dropbox, brand-gitlab,
 brand-youtube, video, video-plus, brand-teams, file-text, table and presentation, as path data in
 web/src/ui/comms/buzzLinkIcons.ts (the marks Buzz Desktop shows before links).
+
+PDFs are drawn with pdf.js (pdfjs-dist, https://github.com/mozilla/pdf.js), Copyright Mozilla Foundation, licensed under
+the Apache License, Version 2.0; its decoders (OpenJPEG, PDFium's JBIG2, qcms) carry their licenses in the package's wasm/
+directory. web/src/ui/views/views.css (.rd-pdf-t) follows the text layer rules of its web/pdf_viewer.css.

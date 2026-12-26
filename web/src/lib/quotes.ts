@@ -137,7 +137,8 @@ export const composerOf = (cid: string) => document.querySelector<HTMLElement>(`
 
 /** Looks at a document's selection: inside one quotable message, it offers the button above it. */
 function look(doc: Document, frame?: { el: HTMLIFrameElement; source: string }) {
-  if (holding()) return;
+  // A marked place (a pick) has no selection of its own: its popover stays until Alex ends it.
+  if (holding() || offer?.pick) return;
   const sel = doc.getSelection();
   const text = sel?.toString() ?? "";
   if (!sel || sel.isCollapsed || !text.trim()) return dropOffer();
@@ -177,7 +178,7 @@ export function watchSelections() {
   // selecting: looking then found no selection and closed the popover after a few German words.
   document.addEventListener("keyup", (e) => e.shiftKey && !typing(e.target) && !typing(document.activeElement) && look(document));
   // Typing in the popover's field moves the selection away: that must not close it.
-  document.addEventListener("selectionchange", () => document.getSelection()?.isCollapsed && !offerInFrame && !holding() && !offer?.edit && dropOffer());
+  document.addEventListener("selectionchange", () => document.getSelection()?.isCollapsed && !offerInFrame && !holding() && !offer?.edit && !offer?.pick && dropOffer());
   // A click elsewhere closes it (scrolling does not: a running session scrolls by itself).
   document.addEventListener("mousedown", (e) => !(e.target as HTMLElement)?.closest?.(".rd-qpop, .rd-quote") && dropOffer(), true);
 }

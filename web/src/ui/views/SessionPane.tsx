@@ -14,6 +14,7 @@
 // size, scaled down to the pane under a label; the choice is kept per session and reset when the tab leaves the pane. The terminal is a real shell over /api/term (server/term): xterm.js here, a pty there.
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { get, shell, type BrowserTab, type RawPick } from "../../lib/api.ts";
+import { endMark } from "../../lib/mark.ts";
 import { pickQuote } from "../../lib/pick.ts";
 import { DEVICE_ORDER, deviceKey, deviceName, fitDevice, isDevice, toStage, type DeviceId, type Fit } from "../../lib/viewport.ts";
 import { offerPick, useOffer } from "../../lib/quotes.ts";
@@ -121,7 +122,7 @@ export function SessionPane({ sid, pane, onOpen, onToggle, onHide, onClose, onFu
       if (e.key !== "Escape") return;
       const t = e.target as Element | null;
       const step = escStep(pane, {
-        annotating: !!endAnnotate,
+        annotating: !!(endMark() ?? endAnnotate),
         inPopover: !!t?.closest?.(".rd-qpop"),
         inTerminal: !!t?.closest?.(".rd-pane-term"),
         // the Bereich list laid over the chat (Split.tsx peek) takes this Esc itself
@@ -131,7 +132,7 @@ export function SessionPane({ sid, pane, onOpen, onToggle, onHide, onClose, onFu
       });
       if (!step) return;
       e.preventDefault();
-      if (step === "annotate") endAnnotate?.();
+      if (step === "annotate") (endMark() ?? endAnnotate)?.();
       else if (step === "full") onFull();
       else if (step === "close") onHide();
     };
@@ -241,7 +242,7 @@ export function SessionPane({ sid, pane, onOpen, onToggle, onHide, onClose, onFu
             {btw.body}
           </>
         )}
-        {pane.doc && show === "doc" && <DocView key={pane.doc.src} {...pane.doc} head={null} tools={null} onClose={() => onClose("doc")} onLink={onLink} resolve={resolve} />}
+        {pane.doc && show === "doc" && <DocView key={pane.doc.src} {...pane.doc} head={null} tools={null} onClose={() => onClose("doc")} onLink={onLink} resolve={resolve} composer={() => composerNear(box.current)} />}
         {pane.url && (show === "browser" || webLive) && <BrowserPane key={pane.n} url={pane.url} hidden={show !== "browser"} wide={pane.full} device={pane.vp} onDevice={onDevice} onUrl={onUrl} onPopOut={onPopOut} />}
         {pane.term && <TerminalPane sid={sid} hidden={show !== "terminal"} />}
       </div>
