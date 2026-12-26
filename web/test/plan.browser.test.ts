@@ -161,7 +161,8 @@ test("a narrow day in the week keeps the block's title on its own line", async (
   await page.locator(".plan-w", { hasText: "Steuer vorbereiten" }).click();
   await page.locator(".plan-blk:not(.pending)").waitFor();
   await page.getByRole("tab", { name: "Woche" }).click();
-  await page.waitForFunction(() => document.querySelectorAll(".kal-col").length === 5);
+  // Monday to Friday; on a Saturday or Sunday today's block brings the weekend in as well.
+  await page.waitForFunction(() => document.querySelectorAll(".kal-col").length >= 5);
   const g = await page.locator(".plan-blk").first().evaluate((e) => {
     (e as HTMLElement).style.height = "53px";
     e.classList.remove("short");
