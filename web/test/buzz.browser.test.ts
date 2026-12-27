@@ -31,6 +31,16 @@ async function open(state?: string) {
   await page.waitForSelector(".bz-card");
   return page;
 }
+/** Brings a message into view with the wheel, as a reader does, and hovers it. The list holds its end until real input
+ *  (lib/stick.ts); Playwright's own scrolling is none, so a late image threw the list back to its end after the hover. */
+const reach = async (p: Page, m: ReturnType<Page["locator"]>) => {
+  await m.waitFor();
+  await p.locator(".bz-msgs").first().hover();
+  const by = () => m.evaluate((el) => { const b = el.closest(".bz-msgs")!.getBoundingClientRect(), r = el.getBoundingClientRect(); return r.top >= b.top + 40 && r.bottom <= b.bottom ? 0 : Math.round(r.top - b.top - b.height / 3); });
+  for (let d = await by(), n = 0; d && n < 50; d = await by(), n++) (await p.mouse.wheel(0, d), await p.waitForTimeout(100));
+  assert.equal(await by(), 0, "the message is in view");
+  await m.hover();
+};
 const ops = (p: Page) => p.evaluate(() => ((window as any).__posts as { path: string; body: any }[]).filter((x) => x.path.endsWith("/sidebar")).map((x) => x.body));
 const cardOf = (p: Page, row: string) => p.locator(`.bz-row[data-row="${row}"]`).first().evaluate((el) => el.closest<HTMLElement>(".bz-card")!.dataset.card);
 const cards = (p: Page) => p.locator(".bz-card").evaluateAll((els) => els.map((e) => (e as HTMLElement).dataset.card));
@@ -931,7 +941,7 @@ test("Aktivität: a row opens its conversation beside the list; read, unread and
 test("emoji picker: search, community emoji, a reaction goes out as :code:; the composer inserts at the caret", async () => {
   const p = await open("kinds");
   const m = p.locator(".bz-msg").filter({ hasText: "Sieht gut aus." });
-  await m.hover();
+  await reach(p, m);
   await m.getByRole("button", { name: "Reagieren" }).click();
   const dlg = p.getByRole("dialog", { name: "Reaktion" });
   await dlg.waitFor();
@@ -944,7 +954,7 @@ test("emoji picker: search, community emoji, a reaction goes out as :code:; the 
   assert.deepEqual(reacts, [":party_bee:"]);
   assert.equal(JSON.parse((await p.evaluate(() => localStorage.getItem("jeff.buzz.emoji.recent")))!)[0], ":party_bee:", "a use goes first in Oft genutzt");
   // Search with Enter takes the first hit; Esc closes.
-  await m.hover();
+  await reach(p, m);
   await m.getByRole("button", { name: "Reagieren" }).click();
   await p.getByLabel("Emoji suchen").fill("thumbsup");
   await p.keyboard.press("Enter");
