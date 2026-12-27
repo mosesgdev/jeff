@@ -170,16 +170,14 @@ struct CoordinatorChatView: View {
           }
           if let error { Text(error).font(T.meta).foregroundStyle(T.red) }
         }
-        .padding(.horizontal, T.pad).padding(.top, T.gapSec)
+        .padding(.horizontal, T.pad).padding(.top, T.gapSec).padding(.bottom, T.headFade)
       }
       .defaultScrollAnchor(.bottom)
       .navigationTitle(p?.name ?? id)
       .navigationBarTitleDisplayMode(.inline)
-      .safeAreaInset(edge: .bottom, spacing: 0) {
-        VStack(spacing: 0) {
+      .chatFoot {
         PillStrip(input: PillInput(turn: sent != nil))
         Composer(text: $text, placeholder: "Aufgabe oder Frage an \(store.config?.agent.name ?? "Jeff")", busy: busy, focus: $typing) { send() }
-        }
       }
     }
   }

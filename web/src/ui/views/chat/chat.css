@@ -822,30 +822,46 @@ body.rd-on.rd-dark .rd-code-hl span[style] {
   color: var(--ink2);
 }
 /* ---------- the strip above the composer: status pill (left), back to the newest message (right) ----------
-   The chat keeps this strip free all the time (.rd-scr::after), so both come and go without moving a line
-   and never lie on the last message. The dock itself has no height; what is in it stands over the strip. */
+   A row of its own between the chat and the composer (Alex, 27 Dec: the pill never hides what is behind it): the
+   scroller ends above it, so nothing runs behind the pill in any scroll position. Its height is always there, so both
+   come and go without moving a line. 4px in the scroller (a card's ring and focus ring stay whole) + 40px here = the
+   44px under the last line. No ground, no line, no blur: only the two controls stand in it. */
 .rd .rd-ses-c:has(> .rd-dock) > .rd-scr {
-  padding-bottom: 0;
-}
-.rd .rd-ses-c:has(> .rd-dock) > .rd-scr::after {
-  content: "";
-  display: block;
-  height: calc(var(--h-sm) + 2 * var(--gap));
+  padding-bottom: var(--s1);
 }
 .rd .rd-dock {
   position: relative;
+  /* the opened details lie over the chat */
   z-index: 3;
+  flex: none;
   width: 100%;
   max-width: 560px;
-  height: 0;
+  height: calc(var(--s1) + var(--h-sm) + var(--gap));
   margin: 0 auto;
+  container-type: inline-size;
 }
+/* as high as the pill, so both stand on one line */
 .rd .rd-dock > .rd-jump {
   position: absolute;
   right: 0;
   bottom: var(--gap);
+  width: var(--h-sm);
+  height: var(--h-sm);
   background: var(--raise);
   box-shadow: var(--sbh);
+  animation: rd-spill-in var(--d1) var(--ease-out);
+  transition: background-color var(--d1), color var(--d1), scale var(--d1) var(--ease), opacity var(--d1) var(--ease);
+}
+/* the hover tint over the button's own ground, not instead of it */
+.rd .rd-dock > .rd-jump:is(:hover, .is-h):not(:disabled) {
+  background: linear-gradient(var(--hover), var(--hover)) var(--raise);
+}
+.rd .rd-dock > .rd-jump.out {
+  opacity: 0;
+}
+/* 40px to hit, exactly the row: never over the chat's last line or the composer */
+.rd .rd-dock > .rd-jump::before {
+  inset: calc(-1 * var(--s1)) calc(-1 * var(--s15)) calc(-1 * var(--gap));
 }
 .rd .rd-spill {
   position: absolute;
@@ -878,7 +894,7 @@ body.rd-on.rd-dark .rd-code-hl span[style] {
 .rd .rd-spill-b::before {
   content: "";
   position: absolute;
-  inset: calc(-1 * var(--s15)) 0;
+  inset: calc(-1 * var(--s1)) 0 calc(-1 * var(--gap));
 }
 .rd .rd-spill-b:is(:hover, [aria-expanded="true"]) {
   color: var(--ink);
@@ -953,9 +969,6 @@ body.rd-on.rd-dark .rd-code-hl span[style] {
   transform-origin: left bottom;
   animation: rd-spill-in var(--d1) var(--ease-out);
   transition: opacity var(--d1) var(--ease);
-}
-.rd .rd-dock {
-  container-type: inline-size;
 }
 .rd .rd-spill-card.out {
   opacity: 0;
@@ -1039,7 +1052,7 @@ body.rd-on.rd-dark .rd-code-hl span[style] {
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .rd :is(.rd-spill, .rd-spill-card) {
+  .rd :is(.rd-spill, .rd-spill-card, .rd-jump) {
     animation-name: rd-fadein;
   }
   .rd .rd-spill-c {

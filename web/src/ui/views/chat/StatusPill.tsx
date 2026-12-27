@@ -1,7 +1,8 @@
 // The status pill above the composer (DESIGN.md "Status-Pille"): the one place that says what goes on in this session.
-// lib/statusPill.ts decides what stands on it; here it only shows. It lies over a strip the chat always keeps free
-// (chat.css .rd-dock, .rd-scr), so it comes and goes without moving a line and without covering the last message. A
-// click opens the details as a card over it, in place; Esc, a click elsewhere or the pill close it.
+// lib/statusPill.ts decides what stands on it; here it only shows. It stands in a row of
+// its own between chat and composer that is always there (chat.css .rd-dock): it comes and goes without moving a line,
+// and the chat ends above it, so it covers nothing in any scroll position. A click opens the details as a card over the
+// chat, in place; Esc, a click elsewhere or the pill close it.
 import { Fragment, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { clockAt, pillSince, pillStates, pillWord, type PillInput, type PillState, type PillTask } from "../../../lib/statusPill.ts";
 import { workDur } from "../../../lib/turnSum.ts";

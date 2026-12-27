@@ -3821,13 +3821,36 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
 }
 
 /* Polish (make-interfaces-feel-better, 20 Dec) */
-/* The chat fades out over 24px above the composer instead of running under its edge, and, once scrolled (the head's
+/* The chat fades out over 24px at its lower edge instead of running under it, and, once scrolled (the head's
    class "scrolled"), over 12px under the head. No hairline under the head: it spans only the chat column and would
    end half-way across the card, before the side column (DESIGN.md "Spalten trennt Fläche, keine Linie"). */
+@property --end-fade {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
 .rd .rd-ses-c > .rd-scr {
-  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 var(--scroll-fade, 0px), #000 calc(100% - 24px), transparent 100%);
-  mask-image: linear-gradient(to bottom, transparent 0, #000 var(--scroll-fade, 0px), #000 calc(100% - 24px), transparent 100%);
+  --end-fade: 24px;
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 var(--scroll-fade, 0px), #000 calc(100% - var(--end-fade)), transparent 100%);
+  mask-image: linear-gradient(to bottom, transparent 0, #000 var(--scroll-fade, 0px), #000 calc(100% - var(--end-fade)), transparent 100%);
   transition: --scroll-fade var(--d1) ease-out;
+}
+/* Above the status pill's row (chat.css .rd-dock) the chat ends right under its last line: the fade goes with the last
+   24px of scrolling, so at the end nothing is washed out. Tied to the scroll position, so it is no motion of its own
+   and stays with reduced motion (components.css switches every other animation off). */
+@keyframes rd-end-fade {
+  from {
+    --end-fade: 24px;
+  }
+  to {
+    --end-fade: 0px;
+  }
+}
+.rd .rd-ses-c:has(> .rd-dock) > .rd-scr {
+  --end-fade: 0px;
+  animation: rd-end-fade linear both !important;
+  animation-timeline: scroll(self) !important;
+  animation-range: calc(100% - 24px) 100% !important;
 }
 .rd .rd-ses-c > .rd-ses-h.scrolled + .rd-scr {
   --scroll-fade: 12px;

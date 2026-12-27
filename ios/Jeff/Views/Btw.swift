@@ -168,8 +168,7 @@ struct BtwSheet: View {
     }) {
       Text("Die Nebenfrage startet …").font(T.ui).foregroundStyle(T.ink2).padding(.top, T.gapSec)
     }
-    .safeAreaInset(edge: .bottom, spacing: 0) {
-      VStack(spacing: 0) {
+    .chatFoot {
       PillStrip(input: fork.pending ? PillInput(turn: true) : .hermes(s, store: store, busy: busy, kids: false))
       Composer(text: $text, placeholder: "Nebenfrage weiterführen", busy: busy, focus: $typing) {
         let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -180,7 +179,6 @@ struct BtwSheet: View {
           do { try await store.send(s, t) } catch { text = t; self.error = error.localizedDescription }
           busy = false
         }
-      }
       }
     }
     .task(id: "\(s.id)|\(s.stateAt ?? 0)|\(store.reloads)") { if history.id != s.id { history.open(s.id) }; try? await history.read(store) }

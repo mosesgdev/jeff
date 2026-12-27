@@ -172,15 +172,13 @@ struct NewSessionView: View {
         .frame(maxWidth: .infinity)
       }
     }
+    .chatFoot {
+      PillStrip(input: PillInput(turn: pending != nil))
+      NewSessionComposer(areaId: areaId, project: project, autofocus: true, started: {}, failed: { error = $0 }, opened: opened, sending: { pending = $0 })
+    }
     .chatHead {
       ChatHeader(title: "Neue Session", subtitle: area?.label,
                  avatar: area.map { a in AnyView(GlyphAvatar(letter: String(a.label.prefix(1)), color: areaColor(a, in: store.config?.areas ?? []))) })
-    }
-    .safeAreaInset(edge: .bottom, spacing: 0) {
-      VStack(spacing: 0) {
-      PillStrip(input: PillInput(turn: pending != nil))
-      NewSessionComposer(areaId: areaId, project: project, autofocus: true, started: {}, failed: { error = $0 }, opened: opened, sending: { pending = $0 })
-      }
     }
     .buzzChat()
   }
@@ -365,8 +363,7 @@ struct SessionView: View {
           if history.stored == nil, let p = s.preview, !p.isEmpty { MarkdownText(text: p) }
         }
       }
-      .safeAreaInset(edge: .bottom, spacing: 0) {
-        VStack(spacing: 0) {
+      .chatFoot {
         PillStrip(input: .hermes(s, store: store, busy: busy), openSession: { openKid = $0 })
         // One menu: Jeff's own /btw and /branch, then Hermes' commands of the session's profile.
         Composer(text: $text, placeholder: s.state == .waiting && !s.isApproval ? "Antworten" : "Nachricht an Jeff", busy: busy, focus: $typing, files: s.isT3 ? nil : $files, commands: SlashCommand.session + (store.commands[s.profile ?? "default"] ?? [])) {
@@ -388,7 +385,6 @@ struct SessionView: View {
           run {
             do { try await store.send(s, t, files: f) } catch { text = t; files = f; throw error }
           }
-        }
         }
       }
       // Read again on every state change and every full reload (reconnect, back in front).

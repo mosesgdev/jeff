@@ -59,8 +59,8 @@ function Viewport({ sid, ready, api, className, onScroll, children }: Props) {
     if (at) ms.scrollToMessage(at.id, { align: "start", scrollMargin: -at.offset });
   }, [ready, sid, ms]);
   useLayoutEffect(() => () => cancelAnimationFrame(frame.current), []);
-  // Any wheel or key in the list lets go of the end (MessageScroller); one that points down while the list is
-  // already at the end moves nothing, so no scroll event would ever pick the end up again: do it here. Typing
+  // Any wheel or key in the list lets go of the end (MessageScroller); one that points down or sideways (over a wide
+  // table) while the list is already at the end moves nothing, so no scroll event would ever pick the end up again: do it here. Typing
   // in a field inside the chat (a question card's answer) is no scrolling at all.
   const down = () => {
     const el = box.current;
@@ -75,7 +75,7 @@ function Viewport({ sid, ready, api, className, onScroll, children }: Props) {
         remember();
         onScroll?.(e);
       }}
-      onWheel={(e) => e.deltaY > 0 && down()}
+      onWheel={(e) => (e.deltaY > 0 || Math.abs(e.deltaX) > Math.abs(e.deltaY)) && down()}
       onKeyDown={(e) => {
         const typing = !!(e.target as HTMLElement).closest?.("textarea, input, [contenteditable]");
         if (typing || ["ArrowDown", "PageDown", "End"].includes(e.key) || (e.key === " " && !e.shiftKey)) down();

@@ -1,6 +1,6 @@
 // The status pill (Core/StatusPill.swift; web: views/chat/StatusPill.tsx, DESIGN.md "Status-Pille"). It stands in a
-// strip right above the composer that a session always keeps free, so it comes and goes without moving a line and
-// never lies over the last message. A tap opens the details in place, as a popover at the pill.
+// strip right above the composer that a session always keeps free, so it comes and goes without moving a line, and the
+// chat ends above that strip (`chatFoot`), so the pill covers nothing in any scroll position. A tap opens the details in place, as a popover at the pill.
 import SwiftUI
 
 struct PillStrip: View {
@@ -73,6 +73,29 @@ struct PillStrip: View {
     case .limit: T.stFail
     case .need: T.stNeed
     default: T.ink3
+    }
+  }
+}
+
+extension View {
+  /// A session's foot: the pill's strip and the composer. The transcript ends above it (web: .rd-dock): it fades out over
+  /// `T.headFade` and is gone behind the pill and the composer, in every scroll position. The transcript's own end keeps
+  /// more room than that fade, so at the end nothing is washed out. Before `.chatHead`, so the head stays outside the mask.
+  func chatFoot<F: View>(@ViewBuilder _ foot: () -> F) -> some View {
+    mask {
+      GeometryReader { g in
+        VStack(spacing: 0) {
+          Rectangle()
+          LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom).frame(height: T.headFade)
+          Color.clear.frame(height: g.safeAreaInsets.bottom)
+        }
+        .ignoresSafeArea()
+      }
+    }
+    .safeAreaInset(edge: .bottom, spacing: 0) {
+      VStack(spacing: 0) { foot() }
+        // What is no longer seen beside the pill is no longer tapped there either.
+        .background { Color.clear.contentShape(Rectangle()).onTapGesture {}.accessibilityHidden(true) }
     }
   }
 }

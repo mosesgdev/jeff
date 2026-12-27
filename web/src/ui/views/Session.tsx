@@ -19,7 +19,7 @@ import { info } from "../eingang/store.ts";
 import { ChatContent, ChatItem, ChatScroll, type ChatScrollApi } from "./chat/Scroller.tsx";
 import type { AreaLook } from "../areas.ts";
 import type { Item } from "../eingang/model.ts";
-import { Button, Composer, StatusLabel, StatusMark, Icon, IconButton, JeffAvatar, Logo, Swatch, type JeffMode, type RowState, type SlashCommand } from "../ui.tsx";
+import { Button, Composer, StatusLabel, StatusMark, Icon, IconButton, JeffAvatar, Logo, Swatch, cx, useLeaving, type JeffMode, type RowState, type SlashCommand } from "../ui.tsx";
 import { Ask } from "./chat/Ask.tsx";
 import { DocContext, JumpContext, MediaSrcContext, RunContext, ZoomImg, type DocRef, type Jump, type RunTarget } from "./chat/Rich.tsx";
 import { ChatEpochContext, WidgetSendContext } from "./chat/Widget.tsx";
@@ -342,6 +342,7 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
   const file = useRef<HTMLInputElement>(null);
   // Jump-to-latest: shows once the reader is well above the newest message.
   const [away, setAway] = useState(false);
+  const jump = useLeaving(away || null);
   useEffect(() => setAway(false), [id]);
   // A title cut short shows in full as the tooltip (only then: a whole title needs none).
   const titleEl = useRef<HTMLSpanElement>(null);
@@ -865,7 +866,7 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
             </MediaSrcContext.Provider>
             </JumpContext.Provider>
           </ChatScroll>
-          {/* Over the strip the chat keeps free above the composer: what goes on (left), back to the newest (right). */}
+          {/* A row of its own between chat and composer, always there: what goes on (left), back to the newest (right). */}
           <div className="rd-dock">
             <StatusPill
               key={peek?.id ?? id}
@@ -874,7 +875,7 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
               onUnqueue={t3 ? (r) => run(unqueueT3(id, r)) : undefined}
               onBranchSeen={branch ? () => (saveSeenBranch(id, branch.to), setBranchSeen(branch.to)) : undefined}
             />
-            {away && <IconButton icon="down" className="rd-jump" label="Zur neuesten Nachricht" round onClick={() => { setAway(false); scroller.current?.toEnd(true); }} />}
+            {jump.value && <IconButton icon="down" className={cx("rd-jump", jump.out && "out")} inert={jump.out} label="Zur neuesten Nachricht" round onClick={() => { setAway(false); scroller.current?.toEnd(true); }} />}
           </div>
           <input ref={file} type="file" multiple hidden onChange={(e) => (e.target.files && addFiles(Array.from(e.target.files)), (e.target.value = ""))} />
           {peek ? (

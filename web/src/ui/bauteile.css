@@ -180,7 +180,7 @@
   box-shadow: var(--ring);
 }
 
-/* the status pill stands over a strip in the session (chat.css .rd-dock); here it stands in its row */
+/* the status pill is placed in the session's strip (chat.css .rd-dock); here it stands in its row */
 .rd .rd-bts > .rd-spill {
   position: relative;
   bottom: auto;

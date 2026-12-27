@@ -250,6 +250,8 @@ test("no sideways scroll: the conversation's column is exactly as wide as its co
         .map(([sel, e]) => `${sel} ${e!.scrollWidth}>${e!.clientWidth}`),
     );
     assert.deepEqual(over, [], `${width}px`);
+    const [chat, dock] = await page.evaluate(() => [".rd-scr", ".rd-dock"].map((s) => { const r = document.querySelector(".rd-coord .rd-ses-c > " + s)!.getBoundingClientRect(); return [r.top, r.bottom]; }));
+    assert.ok(chat[1] <= dock[0] && dock[1] - dock[0] === 40, `the chat ends above the pill's row: ${chat} | ${dock}`);
     await page.close();
   }
 });

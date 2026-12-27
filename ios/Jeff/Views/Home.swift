@@ -402,14 +402,7 @@ struct JeffChatView: View {
       Text("Was kann ich für dich tun?").font(T.title()).foregroundStyle(T.ink)
         .frame(maxWidth: .infinity).padding(.top, T.s8)
     }
-    .chatHead {
-      // The live Jeff (as on Home), in the floating head so it never scrolls; a tap makes him react.
-      ChatHeader(title: session?.title ?? "Jeff", avatar: AnyView(JeffAvatar(size: T.headerAvatar, mode: mode)), avatarRound: false, status: session.map { AnyView(StatusLabel(session: $0, quiet: true)) }, session: session) {
-        RoundButton(icon: "ellipsis", label: "Gespräche") { actions = true }
-      }
-    }
-    .safeAreaInset(edge: .bottom, spacing: 0) {
-      VStack(spacing: 0) {
+    .chatFoot {
       PillStrip(input: pill, openSession: { openKid = $0 })
       Composer(text: $text, placeholder: open != nil ? "Nachricht an Jeff" : "Frag Jeff", busy: chat.sending, focus: $typing, files: $files, commands: store.commands[session?.profile ?? "default"], live: {
         typing = false
@@ -420,6 +413,11 @@ struct JeffChatView: View {
         text = ""; files = []
         Task { await chat.send(t, files: f, store: store) }
       }
+    }
+    .chatHead {
+      // The live Jeff (as on Home), in the floating head so it never scrolls; a tap makes him react.
+      ChatHeader(title: session?.title ?? "Jeff", avatar: AnyView(JeffAvatar(size: T.headerAvatar, mode: mode)), avatarRound: false, status: session.map { AnyView(StatusLabel(session: $0, quiet: true)) }, session: session) {
+        RoundButton(icon: "ellipsis", label: "Gespräche") { actions = true }
       }
     }
     .navigationDestination(item: $openKid) { SessionView(id: $0) }

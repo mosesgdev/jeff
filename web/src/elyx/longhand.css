@@ -1382,7 +1382,8 @@ body.rd-on.rd-dark .rd-dec.rd-ask {
 }
 @media (prefers-reduced-motion: reduce) {
   .rd .rd-spill,
-  .rd .rd-spill-card {
+  .rd .rd-spill-card,
+  .rd .rd-jump {
     animation-name: rd-fadein;
   }
 }

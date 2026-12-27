@@ -70,8 +70,7 @@ struct T3SessionView: View {
       .onChange(of: unstored.count) { was, now in if now > was { withAnimation { proxy.scrollTo("end", anchor: .bottom) } } }
       .onChange(of: feed.loaded) { proxy.scrollToEnd() }
     }
-    .safeAreaInset(edge: .bottom, spacing: 0) {
-      VStack(spacing: 0) {
+    .chatFoot {
       PillStrip(input: pill, who: "T3", openSession: open, unqueue: { r in act { try await feed.unqueue(r) } }, branchSeen: {
         seenBranch = feed.checkout?.branch
         UserDefaults.standard.set(seenBranch, forKey: "branchSeen:\(session.id)")
@@ -88,7 +87,6 @@ struct T3SessionView: View {
           text = ""
           act { do { try await store.send(session, t) } catch { text = t; throw error } }
         }
-      }
       }
     }
     // Another branch in the checkout shows once a turn is over (T3's own note is older).

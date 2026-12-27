@@ -431,8 +431,11 @@ stays at the composer (once), questions and approvals stay their cards and are n
 - **Details in place:** a click opens a card over the pill (at most 380px, `--r-card`, `--pshadow`): running Unter-Sessions with
   title and time (a click opens one), queued messages with "Zurückziehen", workers, the reset, the branch. Esc, a click elsewhere
   or the pill closes it; it fades out as a whole.
-- **It never moves the chat:** the transcript always keeps a 44px strip free under its last line (`.rd-scr::after`); the pill
-  (left) and "Zur neuesten Nachricht" (right) lie over that strip (`.rd-dock`, height 0). So neither covers the last message.
+- **It never moves the chat and never covers it** (Alex, 27 Dec): the pill (left) and "Zur neuesten Nachricht" (right, as high as
+  the pill) stand in a row of their own between chat and composer (`.rd-dock`, 40px, always there). The scroller ends above that
+  row, so nothing runs behind the pill in any scroll position; with the 4px in the scroller the last line keeps 44px to the
+  composer. Scrolled up, the chat fades out over 24px at its own edge, at the end not at all (`--end-fade`, scroll-driven). No
+  ground, line or blur behind the row. Only the details lie over the chat, because Alex opens them himself.
 - **Only real data.** Limit from T3's `failure` or Hermes' error; the reset only when that text names it. Branch only when T3's
   checkout itself stands on another branch than T3 noted, and gone after "Ausblenden". A turn whose start is not loaded shows no time.
 
@@ -1262,7 +1265,8 @@ only in `ios/Jeff/Design/Theme.swift`, the shared chrome in `ios/Jeff/Design/Chr
   One web view per screen: the empty chat has no second figure. Sessions with a Bereich keep their tile.
 - **Status-Pille** (Jeff chat, Hermes and T3 sessions, side questions; `Core/StatusPill.swift`, `Design/StatusPillView.swift`):
   the web's pill with the same states, order and words, in glass, 28pt, in a strip of 36pt (`T.pillStrip`) that a session
-  always keeps free above its composer; so it comes and goes without moving a line and never covers the last message. A tap
+  always keeps free above its composer; so it comes and goes without moving a line. The transcript ends above that strip
+  (`chatFoot`, a 16pt fade), so nothing runs behind the pill or the composer in any scroll position. A tap
   opens the details as a popover at the pill (an Unter-Session opens, "Zurückziehen" takes a queued message back). It
   replaces the working line and the background line; at Jeff's running turn only his live face stays (26pt, `WorkingFace`).
   Words: `web/src/lib/working.ts`, mirrored in `Design/Working.swift`; Hermes' live status comes as `session.activity`.

@@ -3,6 +3,7 @@
 //   window.push(event)  a T3 event ({type:"item",item} | {type:"session",session})   window.sent  what the app posted
 //   &drag=1 (things to drag into the message, for web/test/ziehen.browser.test.ts: a link and a file card in the
 //   chat, a document of mini1 and a foreign drag at the top right; window.bodies: what was posted)
+//   &file=1 (the newest answer ends with a file row)
 //   ?s=run | rest | wait | limit | branch | alles   &dark=1   &need=1 (others wait: "Braucht dich")   &long=1 (a transcript taller than the window)
 import { createRoot } from "react-dom/client";
 import "../../src/elyx/Root.tsx"; // stylesheets, the German clock, a stub gateway
@@ -66,6 +67,8 @@ const items: unknown[] = [
 ];
 const summary = (o: object = {}) => ({ id: S.id, title: S.title, harness: "t3", host: "macbook", state: RUNS ? "running" : V === "limit" ? "failed" : "done", project: null, cwd: "/w/muster", branch: "t3/suche", updatedAt: NOW, ...(V === "limit" || V === "alles" ? { failure: { error: "You've hit your usage limit. Reset 18.12. 23:30", cls: "rate_limit", at: NOW - 60_000 } } : {}), ...o });
 if (q.get("drag") === "1") items.push(say("Mehr dazu in der [Preisliste](https://muster.at/preise).\n\nMEDIA:/w/muster/bericht.csv", 17.2));
+// &file=1: the newest answer ends with a file row, as in Alex's screenshot (27 Dec).
+if (q.get("file") === "1") items.push(say("Der Bericht liegt bereit.\n\nMEDIA:/w/muster/bericht.csv\n", 0.3));
 Object.assign(window, { bodies: [] as unknown[], sent: [] as string[], opened: [] as string[], summary });
 
 const g = globalThis as unknown as { fetch: unknown; EventSource: unknown };
@@ -73,7 +76,7 @@ g.fetch = async (input: unknown, init?: { method?: string }) => {
   const u = new URL(String(input), "http://x");
   if (init?.method && init.method !== "GET") (window as unknown as { sent: string[] }).sent.push(u.pathname);
   if (init?.method === "POST" && u.pathname.endsWith("/send")) (window as unknown as { bodies: unknown[] }).bodies.push(JSON.parse(String((init as { body?: string }).body)));
-  if (u.pathname === "/api/vault/file" || (q.get("drag") === "1" && u.pathname.endsWith("/file"))) return new Response("a;b", { headers: { "Content-Type": "text/csv" } });
+  if (u.pathname === "/api/vault/file" || ((q.get("drag") === "1" || q.get("file") === "1") && u.pathname.endsWith("/file"))) return new Response("a;b", { headers: { "Content-Type": "text/csv" } });
   const body: unknown =
     u.pathname === "/api/uploads" ? { path: "/uploads/plan.csv", size: 3 } :
     u.pathname === "/api/projects" ? { projects: [{ id: "export", area: "app", name: "Export & Vorlagen", updated: NOW, closed: null }, { id: "rechnungen", area: "app", name: "Rechnungen", updated: NOW, closed: null }], vault: "muster", vaultWant: "" }
@@ -105,7 +108,9 @@ const opened = (id: string) => void (window as unknown as { opened: string[] }).
 function App() {
   // The server's list moves too (window.list(state)): a finished turn ends in both sources.
   const [state, setState] = useState(S.state);
-  Object.assign(window, { list: setState });
+  // window.show(false/true): Alex leaves the session and comes back.
+  const [shown, show] = useState(true);
+  Object.assign(window, { list: setState, show });
   const S1 = useMemo(() => ({ ...S, state }), [state]);
   const sessions1 = useMemo(() => [S1, ...sessions.slice(1)], [S1]);
   return (
@@ -127,7 +132,7 @@ function App() {
               </div>
             </div>
           }
-          pane={<SessionView id={S.id} known={S1} all={sessions1} areas={areas} menuAreas={areas} agent="Jeff" onArea={nop} onOrigin={nop} onClose={nop} backTo={a} onSession={opened} />}
+          pane={shown && <SessionView id={S.id} known={S1} all={sessions1} areas={areas} menuAreas={areas} agent="Jeff" onArea={nop} onOrigin={nop} onClose={nop} backTo={a} onSession={opened} />}
         />
       </div>
     </main>
