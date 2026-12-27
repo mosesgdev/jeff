@@ -3,6 +3,8 @@
 // only (the repo is public: no real names, titles or ids). The variant comes from the URL:
 //   ?v=bereich | bereich0 | projekt | projekt-leer | projekt-zu (closed, empty) | lang | auto | einstellungen | koordinator | koordinator-leer   &dark=1
 //   &save=slow | fail (how saving the settings goes)   &side=off (the other pages' switch off, jeff.side.off=1)
+//   &links=1 (the coordinator's last answer carries a ::browser card, an ::artifact card and a link in the text, and the
+//   Mac app's shell is there, so the Browser section exists; what it opened stands in window.tabs)
 //   &coordoff=1 (the coordinator's column closed by its own choice)   &slowpage=1 (the project's page takes 2 s)
 // ("einstellungen": the project's settings; "koordinator": its coordinator's conversation with running and waiting
 // sessions beside it; "koordinator-leer": switched on, before the first message)
@@ -19,7 +21,8 @@ import { TopBar } from "../../src/ui/TopBar.tsx";
 import { SessionView } from "../../src/ui/views/Session.tsx";
 import { CoordSide, CoordinatorView, ProjectSettings } from "../../src/ui/views/Coordinator.tsx";
 import { Tooltips, useMedia } from "../../src/ui/ui.tsx";
-import { SIDE_MIN_WIDTH, sideShown, COORD_SIDE_MIN_WIDTH, coordSideShown } from "../../src/lib/navMode.ts";
+import { SIDE_MIN_WIDTH, sideShown, COORD_SIDE_BROWSER_MIN_WIDTH, COORD_SIDE_MIN_WIDTH, coordSideShown } from "../../src/lib/navMode.ts";
+import { usePaneOpen } from "../../src/ui/grip.ts";
 import { useEffect, useState } from "react";
 import { areaLooks, DARK_GROUND, GLOBAL_GROUND } from "../../src/ui/areas.ts";
 import { bereichModel } from "../../src/lib/bereichModel.ts";
@@ -191,6 +194,17 @@ const eingang = sessions.find((x) => x.title.startsWith("Eingang: Erledigtes"));
     { role: "assistant", content: "Die Umschalttaste hat die Textauswahl neu gelesen und das Fenster dabei geschlossen. Dafür starte ich keine neue Session." },
   ],
 };
+if (q.get("links") === "1") {
+  const rpc = (fixture as unknown as { rpc: Record<string, { messages: unknown[] }> }).rpc["session.resume|koordinator-1"];
+  rpc.messages.push(
+    { role: "user", content: "Zeig mir die Vorschau." },
+    { role: "assistant", content: `Die Seite steht, dazu der [Ablauf im Text](https://example.com/ablauf).\n\n::browser{url="https://example.com/vorschau" title="Muster, Vorschau"}\n::artifact{url="https://claude.ai/artifact/demo-plan-01" title="Fehlerliste mit Prioritäten"}` },
+  );
+  const none = async () => {};
+  const w = window as unknown as { jeffShell: unknown; tabs: string[] };
+  w.tabs = [];
+  w.jeffShell = { kind: "electron", notify: none, onNotifyOpen: () => () => {}, setBadge: none, setTheme: none, onKey: () => () => {}, onOpen: () => () => {}, browser: { list: async () => ({ active: null, tabs: [] }), open: async (u: string) => w.tabs.push(u), activate: none, close: none, navigate: none, back: none, forward: none, reload: none, setBounds: none, agent: () => new Promise(() => {}), onState: () => () => {}, onNotice: () => () => {} } };
+}
 const g = globalThis as unknown as { fetch: unknown; EventSource: unknown };
 // Saving a project's settings (?save=slow: 2 s like a busy /ops; ?save=fail: refused): the fixture project changes.
 const SAVE = q.get("save");
@@ -234,18 +248,22 @@ function Page() {
   const [off, setOff] = useState(q.get("side") === "off");
   const [coordOff, setCoordOff] = useState(q.get("coordoff") === "1");
   const [sheet, setSheet] = useState(false);
-  useEffect(() => setSheet(false), [wide, mid]);
+  const browserRoom = useMedia(`(min-width: ${COORD_SIDE_BROWSER_MIN_WIDTH}px)`);
+  const tightBrowser = usePaneOpen() && !browserRoom;
+  useEffect(() => setSheet(false), [wide, mid, tightBrowser]);
+  const coordBeside = mid && !tightBrowser;
   const coordPage = V.startsWith("koordinator");
-  const show = PANE ? null : coordPage ? coordSideShown(mid ? COORD_SIDE_MIN_WIDTH : 0, coordOff, sheet) : sideShown(wide ? SIDE_MIN_WIDTH : 0, true, off, sheet);
-  const onSide = () => (coordPage ? (mid ? setCoordOff((x) => !x) : setSheet((x) => !x)) : wide ? setOff((x) => !x) : setSheet((x) => !x));
+  const parked = coordPage && mid && tightBrowser && !coordOff;
+  const show = PANE ? null : coordPage ? coordSideShown(coordBeside ? COORD_SIDE_MIN_WIDTH : 0, coordOff, sheet) : sideShown(wide ? SIDE_MIN_WIDTH : 0, true, off, sheet);
+  const onSide = () => (coordPage ? (coordBeside ? setCoordOff((x) => !x) : setSheet((x) => !x)) : wide ? setOff((x) => !x) : setSheet((x) => !x));
   const ctxSide = () => <KontextSide area={AREA} areaName={a.name} project={PROJECT} artifacts={!V.startsWith("koordinator")} sessions={sessions} onArtifact={opened} need={[]} onItem={nop} onEingang={nop} onMeeting={nop} onDoc={nop} lean fertig={PROJECT ? undefined : bereichModel(sessions, AREA, null, NOW).fertig} onSession={nop} />;
   const fp = projects.find((x) => x.id === PROJECT);
-  const side = () => (V.startsWith("koordinator") && fp ? <CoordSide area={AREA} project={fp} sessions={sessions} kontext={ctxSide()} onSession={nop} onArtifact={opened} /> : ctxSide());
+  const side = (parked = false) => (V.startsWith("koordinator") && fp ? <CoordSide parked={parked} area={AREA} project={fp} sessions={sessions} kontext={ctxSide()} onSession={nop} onArtifact={opened} /> : ctxSide());
   const list =
     V === "einstellungen" && fp ? (
       <ProjectSettings area={a} project={fp} menu={[]} onBack={nop} onOpenPage={nop} />
     ) : V.startsWith("koordinator") && fp ? (
-      <CoordinatorView area={a} areas={areas} project={fp} sessions={sessions} agent="Jeff" onBack={nop} onSettings={nop} onDirect={nop} onSession={nop} onOpenSide={show ? undefined : () => (mid ? setCoordOff(false) : setSheet(true))} />
+      <CoordinatorView area={a} areas={areas} project={fp} sessions={sessions} agent="Jeff" onBack={nop} onSettings={nop} onDirect={nop} onSession={nop} onOpenSide={show ? undefined : () => (coordBeside ? setCoordOff(false) : setSheet(true))} />
     ) : (
       <Bereich area={a} areas={[jeffArea, ...areas]} sessions={sessions} agent="Jeff" fromEingang={new Set()} onSession={nop} open={null} openMeeting={null} project={PROJECT} onProject={nop} onMeeting={nop} onSettings={nop} />
     );
@@ -255,7 +273,7 @@ function Page() {
         <main className="rd-stage">
           <div className={"rd-withside" + (PANE ? "" : " side")}>
             <ThreadSplit pane={PANE ? <SessionView id={PANE} known={sessions.find((x) => x.id === PANE)} all={sessions} areas={areas} menuAreas={[jeffArea, ...areas]} agent="Jeff" onArea={nop} onOrigin={nop} onClose={nop} backTo={a} /> : null} onClose={nop} list={list} />
-            {show === "column" && side()}
+            {(show === "column" || parked) && side(parked)}
             {show === "sheet" && <SideSheet onClose={() => setSheet(false)}>{side()}</SideSheet>}
           </div>
         </main>

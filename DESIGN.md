@@ -127,6 +127,10 @@ side question join it while they exist), one section at a time. Rules:
   closes; shown in the switch's tooltips and the menus).
 - **Closing only hides** (×, Esc, the same hotkey, a click beside the sheet): the page keeps its tab and the
   terminal keeps running while the session is open. A reload brings the area back closed, without a terminal.
+- **Beside a coordinator the same** (Alex, 27 Dec): the chip "Link im Browser" stands in the project's head too, left of
+  "Sessions und Kontext"; narrow it is its icon, never gone. The column "Sessions und Kontext" stays beside the browser from
+  1280px; narrower it folds away while the browser is in front (the head's button and the navbar's switch lay it over
+  as a sheet) and comes back with its tab when the browser closes.
 - **The chat does not jump.** With Unter-Sessions and the terminal the Bereich list stays and the chat's lane keeps its
   left edge, giving way on the right (UX-Rundgang checks the x position).
 - **The browser takes all the room** (Alex, 21 Dec): while it is in front (only when Alex brings it forward) the

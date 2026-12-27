@@ -114,7 +114,7 @@ body.rd-on {
 .rd .rd-scr {
   scrollbar-gutter: stable;
 }
-.rd .rd-split.open .rd-ses-c > .rd-scr {
+.rd :is(.rd-split.open, .rd-coord) .rd-ses-c > .rd-scr {
   margin-right: calc(-1 * var(--pad-col-c));
   padding-right: calc(var(--pad-col-c) - var(--sb-size));
 }

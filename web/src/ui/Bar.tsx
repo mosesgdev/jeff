@@ -72,8 +72,10 @@ const FIT: BarFit = {
   keep: [{ sel: ":scope > .rd-bar-text", min: (i) => (i < 2 ? TEXT_WORDS : TEXT_MIN) }],
 };
 
-/** The bar with its extra parts as data; what stands on its left are the children, each with its class. */
-export function Bar({ acts = [], className, children }: { acts?: BarAct[]; className?: string; children: ReactNode }) {
+/** The bar with its extra parts as data; what stands on its left are the children, each with its class. `note`: a part
+ *  of its own in front of them (the session's "Link im Browser"): it loses its word like them, but never goes into the
+ *  menu. */
+export function Bar({ acts = [], note, className, children }: { acts?: BarAct[]; note?: ReactNode; className?: string; children: ReactNode }) {
   const row = useRef<HTMLElement>(null);
   useBarFit(row, true, FIT);
   const menu = useContextMenu();
@@ -82,8 +84,9 @@ export function Bar({ acts = [], className, children }: { acts?: BarAct[]; class
     <header ref={row} className={cx("rd-bar", className)}>
       {children}
       <span className="rd-bar-sp" />
-      {acts.length > 0 && (
+      {(acts.length > 0 || note) && (
         <span className="rd-bar-end">
+          {note}
           {acts.map((a) => (
             <Button key={a.label} size="sm" variant={a.quiet ? "quiet" : "secondary"} className="rd-bar-act" onClick={a.run} disabled={a.disabled} aria-label={a.label} tip={a.tip ?? a.label}>
               {a.mark ?? <Icon name={a.icon} size={14} />}

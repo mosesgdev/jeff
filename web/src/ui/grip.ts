@@ -1,6 +1,7 @@
 // Draggable dividers between the columns of a work view (Bereich list | session | browser or terminal).
 // Widths are CSS variables on the row, kept in localStorage; a double click on a divider resets it.
 // While a divider moves, the browser pane's Chromium view steps aside (it would swallow the pointer).
+import { useEffect, useState } from "react";
 
 /** Window event: true while a divider is dragged (SessionPane hides the browser view meanwhile). */
 export const DRAG_EVENT = "jeff-pane-drag";
@@ -10,6 +11,18 @@ export const PANE_EVENT = "jeff-pane-open";
  *  runs before the effect of the thread pane around it subscribes: that one reads this instead of missing it. */
 let paneShowing = false;
 export const paneOpen = () => paneShowing;
+/** Is a browser (or anything in Vollbild) in front beside the conversation? */
+export function usePaneOpen() {
+  const [on, setOn] = useState(paneOpen);
+  useEffect(() => {
+    const f = (e: Event) => setOn((e as CustomEvent<boolean>).detail);
+    // A pane that showed from the start announced it before this listener existed.
+    setOn(paneOpen());
+    window.addEventListener(PANE_EVENT, f);
+    return () => window.removeEventListener(PANE_EVENT, f);
+  }, []);
+  return on;
+}
 export function announcePane(on: boolean) {
   paneShowing = on;
   window.dispatchEvent(new CustomEvent(PANE_EVENT, { detail: on }));

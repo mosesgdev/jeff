@@ -1125,7 +1125,7 @@ body.shell-mac .rd .rd-rail .rd-rpill::after {
 }
 /* inside the sheet, content keeps the window's 12px inset from the sheet's edges; the composer ends 12px
    above the sheet's bottom edge, which is the rail's bottom line */
-.rd .rd-split.open .rd-ses-c {
+.rd :is(.rd-split.open, .rd-coord) .rd-ses-c {
   padding: 0 var(--s3) var(--s3);
 }
 

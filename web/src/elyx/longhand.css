@@ -70,6 +70,12 @@
 .rd .rd-bar > .rd-back {
   flex: none;
 }
+.rd .rd-bar[data-fit~="icon"] > .rd-bar-end > .rd-bar-act,
+.rd .rd-bar[data-fit~="icon"] > .rd-bar-end > .nb-hint {
+  width: var(--h-sm);
+  padding: 0;
+  justify-content: center;
+}
 .rd .rd-chip.on,
 .rd .rd-chip[aria-pressed="true"] {
   color: var(--ink);
@@ -297,6 +303,10 @@ body.shell-mac .rd .rd-rail .rd-rpill::after {
 .rd .rd-stage .rd-ses-row .rd-pill::after,
 .rd .rd-stage .rd-ses-row .rd-side::after {
   display: none;
+}
+.rd .rd-split.open .rd-ses-c,
+.rd .rd-coord .rd-ses-c {
+  padding: 0 var(--s3) var(--s3);
 }
 .rd .rd-split.open.with-tree > .rd-split-l,
 .rd .rd-split.open.with-tree > .rd-split-r {
@@ -625,6 +635,10 @@ body.shell-mac .rd .rd-pane-h label {
   font-size: inherit;
   line-height: inherit;
   font-family: inherit;
+}
+.rd .rd-split.open .rd-ses-c > .rd-ses-h,
+.rd .rd-coord .rd-ses-c > .rd-ses-h {
+  margin: 0 calc(-1 * var(--pad-col-c));
 }
 .rd .rd-mt-title {
   font-weight: 600;
@@ -1212,6 +1226,11 @@ body.rd-on ::-webkit-scrollbar-thumb {
 .rd .rd-quotes,
 .rd .rd-btabs {
   overscroll-behavior-x: contain;
+}
+.rd .rd-split.open .rd-ses-c > .rd-scr,
+.rd .rd-coord .rd-ses-c > .rd-scr {
+  margin-right: calc(-1 * var(--pad-col-c));
+  padding-right: calc(var(--pad-col-c) - var(--sb-size));
 }
 .rd .rd-inb,
 .rd .mo-scroll,

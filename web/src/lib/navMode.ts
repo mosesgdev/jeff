@@ -52,4 +52,8 @@ export const sideShown = (width: number, top: boolean, off: boolean, sheet: bool
  *  to 1100), on by default; its own choice (`jeff.side.coord.off`), so an old jeff.side.off never hides it here.
  *  Narrower it is the sheet from the right, as elsewhere. */
 export const COORD_SIDE_MIN_WIDTH = 900;
+/** With the browser open beside the conversation the column stays only from here (Alex, 27 Dec: chat, page and column
+ *  never lie on each other): the chat keeps its 360px and the page about 480px. Narrower the column folds away until the
+ *  browser closes, as the Bereich list does beside a session; the switch then opens it as the sheet. */
+export const COORD_SIDE_BROWSER_MIN_WIDTH = 1280;
 export const coordSideShown = (width: number, off: boolean, sheet: boolean): SideShow => (width >= COORD_SIDE_MIN_WIDTH ? (off ? null : "column") : sheet ? "sheet" : null);

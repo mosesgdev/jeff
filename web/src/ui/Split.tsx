@@ -4,7 +4,7 @@
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { IconButton, Icon, cx, useLeaving } from "./ui.tsx";
 import { claimSide } from "./sideButton.ts";
-import { PANE_EVENT, dragDivider, paneOpen, saveWidth, savedWidth } from "./grip.ts";
+import { dragDivider, usePaneOpen, saveWidth, savedWidth } from "./grip.ts";
 
 const LIST_W = "jeff-split-list";
 /** The list's narrowest width (tokens.css --list-min): titles keep at least 24 letters a line. */
@@ -65,14 +65,7 @@ export function ThreadSplit({ list, pane, onClose, className, listWidth, need = 
   }, [open, onClose]);
   // While a browser or terminal is open beside the thread, the list folds away to give it room ("fold");
   // dragging the divider out again keeps it open until that pane closes.
-  const [fold, setFold] = useState(paneOpen);
-  useEffect(() => {
-    const f = (e: Event) => setFold((e as CustomEvent<boolean>).detail);
-    // A pane that showed from the start announced it before this listener existed.
-    setFold(paneOpen());
-    window.addEventListener(PANE_EVENT, f);
-    return () => window.removeEventListener(PANE_EVENT, f);
-  }, []);
+  const fold = usePaneOpen();
   const [keep, setKeep] = useState(false);
   useEffect(() => void (!fold && setKeep(false)), [fold]);
   const row = useRef<HTMLDivElement>(null);

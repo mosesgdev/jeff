@@ -125,8 +125,8 @@ export function SessionPane({ sid, pane, onOpen, onToggle, onHide, onClose, onFu
         annotating: !!(endMark() ?? endAnnotate),
         inPopover: !!t?.closest?.(".rd-qpop"),
         inTerminal: !!t?.closest?.(".rd-pane-term"),
-        // the Bereich list laid over the chat (Split.tsx peek) takes this Esc itself
-        handled: e.defaultPrevented || !!document.querySelector(".rd-split.peek"),
+        // the Bereich list laid over the chat (Split.tsx peek) and the column as a sheet (Side.tsx) take this Esc themselves
+        handled: e.defaultPrevented || !!document.querySelector(".rd-split.peek, .rd-side-sheet"),
         inMenu: !!t?.closest?.("[role=menu], [role=dialog]"),
         inFieldOutsidePane: !!t?.closest?.("input, textarea") && !t.closest(".rd-pane"),
       });

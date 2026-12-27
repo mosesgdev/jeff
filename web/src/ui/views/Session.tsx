@@ -248,7 +248,7 @@ const UserLine = memo(function UserLine({ n, m, hermes, t3, title, mediaSrc, onO
 /** The way back sits left in the header, always (DESIGN.md, "Navigation"). `onClose`: the session sits in a
  *  thread pane (beside its Bereich, in Buzz), so going back closes it and shows `backTo` (default: its Bereich).
  *  Without `onClose` (the session alone on the stage) it goes to its Bereich, else to the Eingang (`onOrigin`). */
-export function SessionView({ id, known, all, areas, menuAreas, agent, origin, onArea, onOrigin, onClose, backTo, onBuzz, onJump, onSession, btw, coord }: { id: string; known?: Session; all?: Session[]; areas: AreaLook[]; menuAreas?: AreaLook[]; agent: string; origin?: Item; onArea: (id: string) => void; onOrigin: () => void; onClose?: () => void; backTo?: { name: string; color?: string; logo?: string | null; logoFull?: boolean }; onBuzz?: (s: Session) => void; onJump?: (j: Jump) => void; onSession?: (id: string) => void; btw?: BtwMode; /** A project's coordinator (Coordinator.tsx): the project's head instead of the session's, its own composer line. */ coord?: { head: ReactNode; placeholder: string } }) {
+export function SessionView({ id, known, all, areas, menuAreas, agent, origin, onArea, onOrigin, onClose, backTo, onBuzz, onJump, onSession, btw, coord }: { id: string; known?: Session; all?: Session[]; areas: AreaLook[]; menuAreas?: AreaLook[]; agent: string; origin?: Item; onArea: (id: string) => void; onOrigin: () => void; onClose?: () => void; backTo?: { name: string; color?: string; logo?: string | null; logoFull?: boolean }; onBuzz?: (s: Session) => void; onJump?: (j: Jump) => void; onSession?: (id: string) => void; btw?: BtwMode; /** A project's coordinator (Coordinator.tsx): the project's head instead of the session's, its own composer line. */ coord?: { head: (note: ReactNode) => ReactNode; placeholder: string } }) {
   const ctx = useContextMenu();
   const s = known ?? null;
   const hermes = s?.harness === "hermes";
@@ -686,6 +686,15 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
     ...(autoProject ? [{ sep: true as const }, ...projectItems()] : []),
   ];
 
+  // A link waits in the Browser section (nothing opened by itself): one click shows it. In the session's own head and in
+  // the coordinator's (Alex, 27 Dec: there the click on a card showed nothing).
+  const linkNote = s && linkHint && (
+    <button type="button" className="nb-hint" onClick={() => panes.open("browser")} aria-label="Link im Browser" data-tip={`Link im Browser zeigen · ${SECTION_KEYS.browser}`}>
+      <Icon name="web" size={13} />
+      <span>Link im Browser</span>
+    </button>
+  );
+
   // The pane sits beside the whole column (header included), so it reaches the top of the window.
   return (
     <div className="rd-ses-row">
@@ -703,7 +712,7 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
               and composer keep the 560px reading column. */}
           {!btw && <div className={"rd-ses-h" + (scrolled ? " scrolled" : "")}>
           <div ref={headEl} className={"rd-bar rd-ses-hi" + (narrow ? " narrow" : "")}>
-        {coord ? coord.head : <>
+        {coord ? coord.head(linkNote) : <>
         <ListButton />
         {/* Beside a browser or terminal the column is narrow: arrow and swatch only, so the title keeps its room. */}
         <button type="button" className="rd-back" onClick={back.run} aria-label={`Zurück zu ${back.name}`} data-tip={`Zurück zu ${back.name} (⌘[)`}>
@@ -736,13 +745,7 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
         {s && servers.map((w) => <ServerBadge key={w.id} sid={s.id} w={w} short menu={(el, items) => ctx.showAt(el, items, true)} />)}
         {s && !narrow && waiters.map((w) => <WaitBadge key={"w" + w.id} sid={s.id} w={w} />)}
         {s && waiters.map((w) => <WaitBadge key={w.id} sid={s.id} w={w} short menu={(el, items) => ctx.showAt(el, items, true)} />)}
-        {/* A link waits in the Browser section (nothing opened by itself): one click shows it. */}
-        {s && linkHint && (
-          <button type="button" className="nb-hint" onClick={() => panes.open("browser")} aria-label="Link im Browser" data-tip={`Link im Browser zeigen · ${SECTION_KEYS.browser}`}>
-            <Icon name="web" size={13} />
-            <span>Link im Browser</span>
-          </button>
-        )}
+        {linkNote}
         {/* The overflow menu: only where the room runs out (the head's "more" step), instead of the four above. */}
         {s && moreNames.length > 0 && (
           <button type="button" className="rd-ib rd-more" onClick={(e) => more.showAt(e.currentTarget, moreItems(), true)} aria-label={`Mehr: ${moreNames.join(", ")}`} data-tip={moreNames.join(" · ")} aria-haspopup="menu" aria-expanded={more.isOpen}>

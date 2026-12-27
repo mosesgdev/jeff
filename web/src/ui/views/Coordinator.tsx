@@ -21,10 +21,10 @@ import type { Jump } from "./chat/Rich.tsx";
 const fail = (e: unknown) => info(`Hat nicht geklappt: ${e instanceof Error ? e.message : String(e)}`);
 
 /** The project's head line, as on its own view (Bereich.tsx): back to the Bereich, the name, "…", a quiet word. */
-export function ProjectHead({ area, project, sub, menu, onBack, onOpenSide }: { area: AreaLook; project: Project; sub: string; menu: CtxItem[]; onBack: () => void; /** the column is closed: a button with text opens it */ onOpenSide?: () => void }) {
+export function ProjectHead({ area, project, sub, menu, note, onBack, onOpenSide }: { area: AreaLook; project: Project; sub: string; menu: CtxItem[]; /** the chat's "Link im Browser" */ note?: ReactNode; onBack: () => void; /** the column is closed: a button with text opens it */ onOpenSide?: () => void }) {
   const ctx = useContextMenu();
   return (
-    <Bar className="rd-phead rd-coord-h" acts={onOpenSide ? [{ icon: "side", label: "Sessions und Kontext", run: onOpenSide }] : []}>
+    <Bar className="rd-phead rd-coord-h" note={note} acts={onOpenSide ? [{ icon: "side", label: "Sessions und Kontext", run: onOpenSide }] : []}>
       <button type="button" className="rd-back" onClick={onBack} aria-label={`Zurück zu ${area.name}`} data-tip={`Alle Projekte in ${area.name}`}>
         <Icon name="left" size={14} />
         {area.logo ? <Swatch color={area.color} logo={area.logo} logoFull={area.logoFull} size={16} /> : <span className="rd-swq" style={{ background: area.color, width: 10, height: 10 }} />}
@@ -53,7 +53,7 @@ export function CoordinatorView({ area, areas, project, sessions, agent, onBack,
   const [sent, setSent] = useState<string | null>(null);
   const [text, setText] = useState("");
   useEffect(() => void (known && setSent(null)), [known]);
-  const head = <ProjectHead area={area} project={project} sub="Koordinator an" menu={coordMenu({ onSettings, onDirect })} onBack={onBack} onOpenSide={onOpenSide} />;
+  const head = (note?: ReactNode) => <ProjectHead area={area} project={project} sub="Koordinator an" menu={coordMenu({ onSettings, onDirect })} note={note} onBack={onBack} onOpenSide={onOpenSide} />;
   const placeholder = `Aufgabe oder Frage an ${agent}`;
   if (known)
     return (
@@ -70,7 +70,7 @@ export function CoordinatorView({ area, areas, project, sessions, agent, onBack,
   };
   return (
     <div className="rd-pad rd-coord-empty">
-      {head}
+      {head()}
       <div className="rd-bscroll rd-coord-b">
         {sent ? (
           <div className="rd-coord-first">
@@ -97,7 +97,7 @@ const FERTIG = 6;
 
 /** The column beside the coordinator: "Sessions" (Braucht dich, Läuft, Wartet, Fertig: every session of the project,
  *  the coordinator itself not) and "Kontext" (the project's cards, Projektkontext first). */
-export function CoordSide({ area, project, sessions, kontext, onSession, menuOf, onArtifact }: { area: string; project: Project; sessions: Session[]; kontext: ReactNode; onSession: (id: string) => void; menuOf?: (s: Session) => CtxItem[]; onArtifact?: (a: ProjectArtifact) => void }) {
+export function CoordSide({ area, project, sessions, kontext, onSession, menuOf, onArtifact, parked }: { /** folded away beside the browser: hidden, its tab and scroll stay */ parked?: boolean; area: string; project: Project; sessions: Session[]; kontext: ReactNode; onSession: (id: string) => void; menuOf?: (s: Session) => CtxItem[]; onArtifact?: (a: ProjectArtifact) => void }) {
   const [tab, setTab] = useState<Tab>("sessions");
   const arts = useProjectArtifacts(area, project.id, sessions);
   const st = useCoordinator(area, project.id);
@@ -154,7 +154,7 @@ export function CoordSide({ area, project, sessions, kontext, onSession, menuOf,
     );
   const empty = !need.length && !run.length && !waiting.length && !done.length;
   return (
-    <aside className="rd-side coord" aria-label={`${project.name}: Sessions und Kontext`}>
+    <aside className="rd-side coord" hidden={parked} aria-label={`${project.name}: Sessions und Kontext`}>
       <div className="rd-cs-tabs" role="tablist">
         {(
           [

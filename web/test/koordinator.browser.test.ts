@@ -9,6 +9,7 @@ import { createServer, type ViteDevServer } from "vite";
 import react from "@vitejs/plugin-react";
 import { chromium, type Browser, type Page } from "playwright-core";
 import { endBrowser } from "./end.ts";
+import { headGeometry, type HeadGeometry } from "./kopf/geometry.ts";
 
 let vite: ViteDevServer;
 let browser: Browser;
@@ -238,8 +239,8 @@ test("on and off apart at a glance, light and dark: on is the ink colour, off an
 });
 
 test("no sideways scroll: the conversation's column is exactly as wide as its content at 1100, 1440 and 1600 px", async () => {
-  // The chat scroller reaches 4px into its column's inset (rings stay whole); the coordinator's column has no inset,
-  // so it pushed the page 4px wide (UX-Rundgang "projekt", 23 Dec: .rd-ses-c 748>744).
+  // The chat scroller reaches 4px into its column's inset (rings stay whole); without an inset the coordinator's column
+  // pushed the page 4px wide (UX-Rundgang "projekt", 23 Dec: .rd-ses-c 748>744). It has the session's 12px now.
   for (const width of [1100, 1440, 1600]) {
     const page = await open(width, "v=koordinator");
     await page.waitForSelector(".rd-coord .rd-ses-c > .rd-scr");
@@ -254,4 +255,118 @@ test("no sideways scroll: the conversation's column is exactly as wide as its co
     assert.ok(chat[1] <= dock[0] && dock[1] - dock[0] === 40, `the chat ends above the pill's row: ${chat} | ${dock}`);
     await page.close();
   }
+});
+
+// Alex, 27 Dec: a click on a link card in the coordinator's chat did nothing he could see: the page waited in the Browser
+// section, but the coordinator's head had no "Link im Browser". Nothing opens by itself here either (DESIGN.md
+// "Nebenbereich"); the button shows the page.
+const hint = (page: Page) => page.locator(".rd-coord-h .nb-hint");
+const web = (page: Page) => page.locator(".rd-coord .rd-pane.is-web:not([hidden])");
+const LINKS = [
+  ["::browser", ".rd-chat .rd-vrow, .rd-chat button:has-text('Muster, Vorschau')", "https://example.com/vorschau"],
+  ["::artifact", ".rd-chat :is(a, button):has-text('Fehlerliste mit Prioritäten')", "https://claude.ai/artifact/demo-plan-01"],
+  ["link in the text", '.rd-chat a[href="https://example.com/ablauf"]', "https://example.com/ablauf"],
+] as const;
+for (const [name, sel, to] of LINKS)
+  test(`${name}: the click shows „Link im Browser“ in the coordinator's head, that opens exactly this page`, async () => {
+    const page = await open(1440, "v=koordinator&links=1");
+    page.setDefaultTimeout(5000);
+    await page.locator(sel).first().click();
+    await hint(page).waitFor();
+    assert.equal(await web(page).count(), 0, "nothing opens by itself");
+    await hint(page).click();
+    await web(page).waitFor();
+    assert.deepEqual(await page.evaluate(() => (window as unknown as { tabs: string[] }).tabs), [to]);
+    assert.equal(await hint(page).count(), 0, "the page is in front: no hint");
+    await page.close();
+  });
+
+/** Chat column, open page and coordinator column: how wide each is, what lies on another, what runs sideways. */
+const beside = (page: Page) =>
+  page.evaluate(() => {
+    const box = (sel: string) => {
+      const e = [...document.querySelectorAll<HTMLElement>(sel)].find((x) => x.getClientRects().length);
+      const r = e?.getBoundingClientRect();
+      return r ? { l: Math.round(r.left), r: Math.round(r.right), w: Math.round(r.width) } : null;
+    };
+    const chat = box(".rd-coord .rd-ses-col")!;
+    const web = box(".rd-coord .rd-pane");
+    const col = box(".rd-withside > aside.rd-side.coord");
+    const order = [chat, web, col].filter((x) => x !== null);
+    const bad = order.slice(1).flatMap((x, i) => (order[i].r > x.l + 1 ? [`${order[i].r} > ${x.l}`] : []));
+    if (order.at(-1)!.r > innerWidth) bad.push("past the window");
+    for (const sel of [".rd-withside", ".rd-split", ".rd-split-l", ".rd-coord", ".rd-ses-row", ".rd-ses-col", ".rd-ses-c"]) {
+      const e = document.querySelector<HTMLElement>(sel);
+      if (e && e.scrollWidth > e.clientWidth) bad.push(`${sel} ${e.scrollWidth}>${e.clientWidth}`);
+    }
+    return { chat, web, col, bad };
+  });
+
+for (const width of [1600, 1440, 1280, 1279, 1100, 955])
+  test(`${width}px: the browser beside the coordinator lies on nothing; ×, Esc and ⌥⌘B bring the view back as it was`, async () => {
+    const page = await open(width, "v=koordinator&links=1");
+    page.setDefaultTimeout(5000);
+    await page.getByRole("tab", { name: "Kontext" }).click();
+    await page.waitForTimeout(200);
+    const was = await beside(page);
+    assert.ok(was.col && !was.web);
+    await page.locator('.rd-chat a[href="https://example.com/ablauf"]').click();
+    await hint(page).click();
+    for (const close of ["×", "Escape", "Meta+Alt+KeyB"]) {
+      await web(page).waitFor();
+      await page.waitForTimeout(400); // the page's width glides (220ms)
+      const now = await beside(page);
+      assert.deepEqual(now.bad, [], JSON.stringify(now));
+      // text and composer keep 12px to the sheet's edge and to the divider
+      const inset = await page.evaluate(() => { const c = document.querySelector(".rd-coord .rd-ses-col")!.getBoundingClientRect(); return [".rd-chat", ".rd-scomp"].map((s) => { const r = document.querySelector(".rd-coord " + s)!.getBoundingClientRect(); return [r.left - c.left, c.right - r.right, s === ".rd-scomp" ? c.bottom - r.bottom : 12].map(Math.round); }); });
+      assert.ok(inset.flat().every((n) => n >= 12), `12px inset: ${JSON.stringify(inset)}`);
+      assert.ok(now.chat.w >= 360, `the chat keeps 360px, is ${now.chat.w}`);
+      assert.ok(now.web!.w >= 480, `the page keeps 480px, is ${now.web!.w}`);
+      assert.equal(!!now.col, width >= 1280, "the column stays only where it fits");
+      assert.equal(await page.getAttribute('button[aria-label="Seitenspalte"]', "aria-pressed"), String(width >= 1280));
+      if (close === "×") await page.locator(".rd-coord .nb-x").click();
+      else await page.keyboard.press(close);
+      await page.waitForTimeout(400);
+      assert.deepEqual(await beside(page), was, `${close}: as before`);
+      assert.equal(await page.getByRole("tab", { name: "Kontext" }).getAttribute("aria-selected"), "true", "the column keeps its tab");
+      await page.keyboard.press("Meta+Alt+KeyB"); // and the page comes back
+    }
+    await page.close();
+  });
+
+test("no room for the column beside the browser: „Sessions und Kontext“ lays it over; Esc takes it first, then the browser", async () => {
+  const page = await open(1100, "v=koordinator&links=1");
+  page.setDefaultTimeout(5000);
+  await page.keyboard.press("Meta+Alt+KeyB");
+  await page.locator('.rd-chat a[href="https://example.com/ablauf"]').click();
+  await web(page).waitFor();
+  await page.getByRole("button", { name: "Sessions und Kontext" }).click();
+  await page.waitForSelector(".rd-side-sheet aside.rd-side.coord");
+  await page.keyboard.press("Escape");
+  await page.waitForTimeout(100);
+  assert.deepEqual([await page.locator(".rd-side-sheet").count(), await web(page).count()], [0, 1]);
+  await page.keyboard.press("Escape");
+  await page.waitForTimeout(100);
+  assert.equal(await web(page).count(), 0);
+  assert.ok(await col(page).isVisible());
+  await page.close();
+});
+
+test("a narrow head: „Link im Browser“ stays, also beside „Sessions und Kontext“; the project's name gives way first", async () => {
+  const page = await open(1440, "v=koordinator&links=1&coordoff=1");
+  page.setDefaultTimeout(5000);
+  await page.addStyleTag({ content: ".rd .rd-coord{flex:0 0 var(--tw)!important}" });
+  await page.evaluate(() => (document.querySelector(".rd-coord-h h1")!.textContent = "Ein Projekt mit einem wirklich langen Namen, der nie ganz passt"));
+  for (const w of [1000, 700, 560, 480, 420, 360]) {
+    await page.evaluate((w) => document.documentElement.style.setProperty("--tw", `${w}px`), w);
+    await page.locator('.rd-chat a[href="https://example.com/ablauf"]').click(); // the hint goes after 6 s: a fresh one
+    await hint(page).waitFor();
+    await page.waitForTimeout(100);
+    const g = (await page.evaluate(headGeometry)) as HeadGeometry;
+    assert.deepEqual(g.bad, [], `${w}px (${g.items.join(" | ")})`);
+    for (const name of ["Link im Browser", "Sessions und Kontext"]) assert.ok(await page.locator(".rd-coord-h").getByRole("button", { name }).isVisible(), `${name} bei ${w}px`);
+    const [cut, word] = await page.evaluate(() => { const h = document.querySelector(".rd-coord-h h1")!; return [h.scrollWidth > h.clientWidth, !!document.querySelector(".nb-hint > span")!.getClientRects().length]; });
+    assert.ok(word || cut, `${w}px: the name is cut before the button loses its word`);
+  }
+  await page.close();
 });

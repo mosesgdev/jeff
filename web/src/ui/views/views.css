@@ -1691,7 +1691,7 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
   position: relative;
   z-index: 1;
 }
-.rd .rd-split.open .rd-ses-c > .rd-ses-h {
+.rd :is(.rd-split.open, .rd-coord) .rd-ses-c > .rd-ses-h {
   margin: 0 calc(-1 * var(--pad-col-c));
 }
 /* The row is the shared bar (Bar.tsx, components.css "Bar"); here only what is the session head's own. */
@@ -4785,11 +4785,9 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
 .rd .rd-coord .rd-ses-h {
   padding-left: var(--page-m);
 }
-/* The chat scroller reaches 4px into its column's inset so rings stay whole (.rd-scr); the coordinator's column has no
-   inset, so it would push the page 4px wide. The chat is centred well inside the column here, so it stays at its edge. */
-.rd .rd-coord .rd-ses-c > .rd-scr {
-  margin-inline: 0;
-  padding-inline: 0;
+/* beside the browser the column is narrow: the head starts at the session head's edge */
+.rd .rd-coord > .rd-ses-row:has(> .rd-pane:not([hidden])) .rd-ses-h {
+  padding-left: var(--pad-head);
 }
 /* before the first message: a calm page, the composer at its foot */
 .rd .rd-coord-b {
@@ -4852,6 +4850,10 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
    Its own choice is index.tsx `coordOff`; closed, the head's "Sessions und Kontext" opens it. */
 .rd.rd-root .rd-withside > .rd-side.coord {
   display: flex;
+}
+/* folded away beside the browser (index.tsx coordParked) */
+.rd.rd-root .rd-withside > .rd-side.coord[hidden] {
+  display: none;
 }
 @media (max-width: 1100px) {
   .rd .rd-side.coord {

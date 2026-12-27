@@ -177,13 +177,15 @@
 .rd .rd-bar[data-fit~="sub"] > .rd-bar-sub,
 .rd .rd-bar[data-fit~="name"] > .rd-back > .rd-tr,
 .rd .rd-bar[data-fit~="icon"] > .rd-bar-end > .rd-bar-act > .rd-bar-l,
+.rd .rd-bar[data-fit~="icon"] > .rd-bar-end > .nb-hint > span,
 .rd .rd-bar[data-fit~="more"] > .rd-bar-end > .rd-bar-act,
 .rd .rd-bar:not([data-fit~="more"]) > .rd-bar-end > .rd-bar-more {
   display: none;
 }
-.rd .rd-bar[data-fit~="icon"] > .rd-bar-end > .rd-bar-act {
+.rd .rd-bar[data-fit~="icon"] > .rd-bar-end > :is(.rd-bar-act, .nb-hint) {
   width: var(--h-sm);
   padding: 0;
+  justify-content: center;
 }
 p.rd-phead-sub {
   margin: 0;
