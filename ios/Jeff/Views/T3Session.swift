@@ -66,6 +66,7 @@ struct T3SessionView: View {
         .padding(.horizontal, T.padRowX).padding(.vertical, T.padRowY)
       }
       .scrollDismissesKeyboard(.interactively)
+      .modifier(StaysAtEnd(proxy: proxy))
       .onChange(of: feed.items.count) { withAnimation { proxy.scrollTo("end", anchor: .bottom) } }
       .onChange(of: unstored.count) { was, now in if now > was { withAnimation { proxy.scrollTo("end", anchor: .bottom) } } }
       .onChange(of: feed.loaded) { proxy.scrollToEnd() }

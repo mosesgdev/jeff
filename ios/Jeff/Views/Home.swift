@@ -582,6 +582,7 @@ struct Transcript<Empty: View>: View {
         .padding(.horizontal, T.padRowX).padding(.vertical, T.padRowY)
       }
       .scrollDismissesKeyboard(.interactively)
+      .modifier(StaysAtEnd(proxy: proxy))
       .animation(.easeOut(duration: 0.25), value: working)
       // Always with an anchor (centre, bottom): without one the scroll to the end left the transcript 12 pt to the
       // side (the bubbles off their edge, the chat movable sideways); T3 and Buzz chats do the same.

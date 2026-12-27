@@ -299,16 +299,18 @@ async function run() {
         }
 
         // 2. Switching sessions, across Bereiche: the side list keeps its structure
-        let base: string[] | null = null;
-        let baseStep = "";
-        // What each session looked like when `base` was taken: a session that changes meanwhile (a running one
+        // What each session looked like when a snapshot was taken: a session that changes meanwhile (a running one
         // answers, a new state) re-sorts by activity on its own; only those may move, and they are only noted.
         const sig = async () => new Map((await api<{ sessions: S[] }>("/api/sessions")).sessions.map((x) => [x.id, `${x.state}|${x.activeAt ?? 0}|${x.updatedAt}|${x.archived ? 1 : 0}`]));
-        let baseSig = new Map<string, string>();
         // The accordion opens the Bereich of the open session: its skeleton (every Bereich, in order) is the same
-        // everywhere, and everything is the same compared with the last time the same Bereich was open.
+        // everywhere, and everything is the same compared with the last time the same Bereich was open in the same view:
+        // a Bereich's own list and Jeff's page (every Bereich a line) differ on purpose (DESIGN.md "Hierarchie"), also
+        // when both have the same Bereich open.
         const skel = new Map<string, { sk: string[]; own: Set<string> }>();
-        const byArea = new Map<string, { snap: string[]; step: string; sig: Map<string, string> }>();
+        type Snap = { snap: string[]; step: string; sig: Map<string, string> };
+        const byView = new Map<string, Snap>(); // view + what is open in it
+        const lastIn = new Map<string, Snap>(); // the newest of each view
+        let last: Snap | undefined;
         let prevOpen = "";
         const seenOpen = new Set<string>();
         const compare = async (step: string, opened: string) => {
@@ -333,13 +335,13 @@ async function run() {
             if (!marked) fails.push({ combo, step, check: "offene Session sichtbar und markiert", detail: `${os.title.slice(0, 60)} nicht in der Seitenliste markiert` });
           }
           const active = snap.find((e) => e.startsWith("ACTIVE:"));
+          // The view: "*" = every Bereich (Jeff's page), else the one Bereich the list shows; "-" = not to tell.
+          const scope = snap.some((e) => e.startsWith("H:a:")) ? "*" : (/^ACTIVE:(?:a:|p:)([^/|]+)/.exec(active ?? "")?.[1] ?? "-");
           if (active) {
             // In a Bereich the list is that Bereich (its projects are the skeleton); on Jeff's page every Bereich.
             // The open session always shows, so an erledigte one brings its project line along while it is open:
             // that one line (of the session opened now or just before) may come and go, nothing else.
             const own = new Set([opened, prevOpen].map((id) => byId.get(id)).filter(Boolean).map((x) => `H:p:${x!.area ?? "-"}/${x!.project ?? "-"}`));
-            const sk = snap.filter((e) => (e.startsWith("H:a:") || e.startsWith("H:p:")) && !own.has(e));
-            const scope = sk.some((e) => e.startsWith("H:a:")) ? "*" : (/^ACTIVE:(?:a:|p:)([^/|]+)/.exec(active)?.[1] ?? "-");
             // compare without the lines of the open sessions then and now
             const prior = skel.get(scope);
             const both = new Set([...own, ...(prior?.own ?? [])]);
@@ -348,14 +350,17 @@ async function run() {
             const got = all.filter((e) => !both.has(e));
             if (!prior) skel.set(scope, { sk: all, own });
             else if (JSON.stringify(want) !== JSON.stringify(got)) fails.push({ combo, step, check: "Gerüst der Seitenliste gleich", detail: `${JSON.stringify(want).slice(0, 200)} → ${JSON.stringify(got).slice(0, 200)}` });
-            const prev = byArea.get(active);
-            byArea.set(active, { snap, step, sig: nowSig });
-            if (!prev) return void (prevOpen = opened);
-            base = prev.snap;
-            baseStep = prev.step;
-            baseSig = prev.sig;
           }
-          if (!base) return ((base = snap), (baseStep = step), (baseSig = nowSig), (prevOpen = opened));
+          // Nothing marked as open: against the newest of the same view; no view to tell at all: against the newest.
+          const view = `${scope} ${active ?? "-"}`;
+          const prev = active ? byView.get(view) : (lastIn.get(scope) ?? (scope === "-" ? last : undefined));
+          const now: Snap = { snap, step, sig: nowSig };
+          byView.set(view, now);
+          lastIn.set(scope, now);
+          last = now;
+          metrics.push({ combo, step, liste: view, eintraege: snap.length, verglichenMit: prev?.step ?? null });
+          if (!prev) return void (prevOpen = opened);
+          const { snap: base, step: baseStep, sig: baseSig } = prev;
           const heads = (x: string[]) => x.filter((e) => e.startsWith("H:"));
           const ids = (x: string[]) => x.filter((e) => !e.startsWith("H:")).map((e) => e.slice(2));
           // sessions that changed between the two snapshots (live) are left out of the order comparison
@@ -367,7 +372,7 @@ async function run() {
           if (JSON.stringify(heads(base)) !== JSON.stringify(heads(snap))) diff.push(`Köpfe ${JSON.stringify(heads(base)).slice(0, 160)} → ${JSON.stringify(heads(snap)).slice(0, 160)}`);
           else if (JSON.stringify(ord(base)) !== JSON.stringify(ord(snap))) diff.push("Reihenfolge/Einrückung der gemeinsamen Zeilen anders");
           const gone = ids(base).filter((i) => !ids(snap).includes(i));
-          const added = ids(snap).filter((i) => !ids(base!).includes(i));
+          const added = ids(snap).filter((i) => !ids(base).includes(i));
           // rows that come or go because of the switch itself: the opened session, the one before, their children
           const prevOpen0 = prevOpen;
           const near = new Set([opened, prevOpen, ...all.filter((k) => k.parent === opened || k.parent === prevOpen).map((k) => k.id)]);
@@ -403,14 +408,16 @@ async function run() {
             }
           }
         }
-        // from Jeff's page into a session
-        await go("jeff");
-        const first = await page.evaluate(() => (document.querySelector<HTMLElement>(".jh-row:not(.jh-kid):not(.jh-more), [data-side-row]")?.dataset.id ?? null));
-        await page.locator(".jh-row:not(.jh-kid):not(.jh-more)").first().click().catch(() => {});
-        await page.waitForTimeout(900);
-        await compare("von-jeff", first ?? "");
-        await checks("von-jeff");
-        await shot("von-jeff", "Session von Jeffs Seite aus geöffnet");
+        // from Jeff's page into a session, twice: the second time its list is compared with the first
+        for (const step of ["von-jeff", "von-jeff-2"]) {
+          await go("jeff");
+          const first = await page.evaluate(() => (document.querySelector<HTMLElement>(".jh-row:not(.jh-kid):not(.jh-more), [data-side-row]")?.dataset.id ?? null));
+          await page.locator(".jh-row:not(.jh-kid):not(.jh-more)").first().click().catch(() => {});
+          await page.waitForTimeout(900);
+          await compare(step, first ?? "");
+          await checks(step);
+          await shot(step, "Session von Jeffs Seite aus geöffnet");
+        }
 
         // 3. The Nebenbereich beside a session with Unter-Sessions: nothing open, the chat stays put, each one once.
         const host = (parent ?? byId.get(pick[0].id)!).id;

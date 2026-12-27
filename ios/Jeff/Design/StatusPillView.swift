@@ -82,20 +82,35 @@ extension View {
   /// `T.headFade` and is gone behind the pill and the composer, in every scroll position. The transcript's own end keeps
   /// more room than that fade, so at the end nothing is washed out. Before `.chatHead`, so the head stays outside the mask.
   func chatFoot<F: View>(@ViewBuilder _ foot: () -> F) -> some View {
+    // The transcript's own frame ends where the foot begins, also with the keyboard up: only the top reaches past it.
     mask {
-      GeometryReader { g in
-        VStack(spacing: 0) {
-          Rectangle()
-          LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom).frame(height: T.headFade)
-          Color.clear.frame(height: g.safeAreaInsets.bottom)
-        }
-        .ignoresSafeArea()
+      VStack(spacing: 0) {
+        Rectangle().ignoresSafeArea(edges: [.top, .horizontal])
+        LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom).frame(height: T.headFade).ignoresSafeArea(edges: .horizontal)
       }
     }
     .safeAreaInset(edge: .bottom, spacing: 0) {
       VStack(spacing: 0) { foot() }
         // What is no longer seen beside the pill is no longer tapped there either.
         .background { Color.clear.contentShape(Rectangle()).onTapGesture {}.accessibilityHidden(true) }
+    }
+  }
+}
+
+/// Who stands at a transcript's end stays there when the room above the foot changes: the keyboard comes, the composer
+/// grows. Who scrolled up is left alone. `end` is the id of the transcript's last view.
+struct StaysAtEnd: ViewModifier {
+  private struct Place: Equatable { var room, rest, offset: CGFloat }
+  let proxy: ScrollViewProxy
+  @State private var atEnd = true
+  func body(content: Content) -> some View {
+    content.onScrollGeometryChange(for: Place.self) { g in
+      Place(room: g.containerSize.height - g.contentInsets.bottom,
+            rest: g.contentSize.height + g.contentInsets.bottom - g.containerSize.height - g.contentOffset.y, offset: g.contentOffset.y)
+    } action: { was, now in
+      if abs(now.room - was.room) > 0.5 { if atEnd { proxy.scrollTo("end", anchor: .bottom) } }
+      else if now.rest <= 16 { atEnd = true }
+      else if now.offset < was.offset - 0.5 { atEnd = false }
     }
   }
 }
