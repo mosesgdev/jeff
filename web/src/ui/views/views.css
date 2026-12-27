@@ -1294,7 +1294,7 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
   align-items: center;
   justify-content: center;
   font-size: var(--t-micro);
-  color: var(--ink3);
+  color: var(--ink2); /* --ink3 has only 4.4:1 on --stage-warm */
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
   pointer-events: none;
@@ -1302,8 +1302,7 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
 .rd .rd-pane-dev {
   position: absolute;
   box-sizing: border-box;
-  border: 1px solid var(--line);
-  border-radius: 3px;
+  border: 1px solid var(--imgo); /* square like the native page in it: stage radius 10 minus 10px margin */
   pointer-events: none;
 }
 .rd .rd-pane-wait {

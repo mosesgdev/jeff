@@ -260,7 +260,9 @@ function emulate(t, device) {
       wc.debugger.attach("1.3");
       t.emuName = null;
     }
-    await cdp(wc, "Emulation.setDeviceMetricsOverride", { width: d.width, height: d.height, deviceScaleFactor: 0, mobile: d.mobile, scale: device.scale, screenWidth: d.width, screenHeight: d.height });
+    // dontSetVisibleSize: only layout() sizes the native view. Without it Chromium sets the view to the unscaled device
+    // on every navigation and reload, and getBounds() does not show it (app/test/device-size.e2e.cjs).
+    await cdp(wc, "Emulation.setDeviceMetricsOverride", { width: d.width, height: d.height, deviceScaleFactor: 0, mobile: d.mobile, scale: device.scale, screenWidth: d.width, screenHeight: d.height, dontSetVisibleSize: true });
     if (t.emuName === device.name) return;
     t.emuName = device.name;
     await cdp(wc, "Emulation.setTouchEmulationEnabled", d.touch ? { enabled: true, maxTouchPoints: 5 } : { enabled: false });

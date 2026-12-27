@@ -43,7 +43,12 @@ app.whenReady().then(async () => {
   const base = `http://127.0.0.1:${srv.address().port}`;
 
   const { initBrowser, browserHandlers, _test } = require("../browser.cjs");
-  const win = new BaseWindow({ show: true, x: -3000, y: 0, width: 1000, height: 760 });
+  // Invisible: macOS moves an off-screen window back onto the screen, so it is transparent, takes no real clicks and
+  // no focus.
+  const win = new BaseWindow({ show: false, width: 1000, height: 760, focusable: false });
+  win.setOpacity(0);
+  win.setIgnoreMouseEvents(true);
+  win.showInactive();
   const page = new WebContentsView();
   win.contentView.addChildView(page);
   page.setBounds({ x: 0, y: 0, width: 1000, height: 760 });

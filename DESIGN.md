@@ -163,8 +163,9 @@ the otherwise monochrome toolbar, as "Icons" keeps real products' logos; Alex, 2
 the logo (ARCHITECTURE.md "Browser"), nothing of it is
 drawn in the page.
 The browser pane's device sizes (Desktop, Laptop, Tablet, Mobil) sit behind one icon in its toolbar with a native
-menu (a page menu would lie under the native view), ⌃1–⌃4; a device shows centred in a plain 1px frame under a
-one-line label ("Mobil 390×844 · 62 %"), scaled down but never up. The browser page itself is a native Chromium view laid over the app, not DOM: it is visible only while a
+menu (a page menu would lie under the native view), ⌃1–⌃4; a device shows centred in a plain 1px frame
+(`--imgo`, square corners like the native page in it) under a one-line label ("Mobil 390×844 · 62 %", `--ink2`), scaled
+down but never up. The browser page itself is a native Chromium view laid over the app, not DOM: it is visible only while a
 BrowserPane (or the Browser page) is mounted and reports its box. Every load of the app page (reload, deploy,
 ⌘R, crash) hides it in the shell; the tabs stay open (Alex, 15 Dec: a leftover view sat over the Eingang and
 could not be closed).

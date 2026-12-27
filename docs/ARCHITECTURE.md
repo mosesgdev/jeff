@@ -372,7 +372,10 @@ session (the orchestrator) starts a T3 run (the worker) with the plugin tool `je
   fills the pane; Laptop 1440×900, Tablet 820×1180 and Mobil 390×844 render at exactly that CSS size. `app/browser.cjs`
   emulates the device through the tab's own DevTools protocol client (`Emulation.setDeviceMetricsOverride` with
   `scale`, touch for Tablet and Mobil, an iPhone user agent for Mobil); the page lays out at device size and Chromium
-  maps input back, so annotate and agent steps work in CSS px unchanged. `web/src/lib/viewport.ts` fits the device
+  maps input back, so annotate and agent steps work in CSS px unchanged. Only `browser:bounds` sizes the native view:
+  the override goes out with `dontSetVisibleSize`, else Chromium grows the view to the unscaled device on every
+  navigation and reload, over the pane's edge, while `getBounds()` still reports the old size (27 Dec; test
+  `app/test/device-size.e2e.cjs`). `web/src/lib/viewport.ts` fits the device
   into the stage (centred under a label like "Mobil 390×844 · 62 %", never above 100 %) and converts pick rects to
   stage coordinates (tests in `viewport.test.ts`). Screenshots of an emulated tab (annotate crop and still, agent
   `shot`) come from `Page.captureScreenshot` with a document clip: `capturePage(rect)` cuts wrong under emulation.
