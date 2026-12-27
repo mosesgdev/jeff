@@ -398,7 +398,7 @@ session (the orchestrator) starts a T3 run (the worker) with the plugin tool `je
   (4,500 characters at most). `GET /api/projects/page` and `GET /api/facts` feed the right column. The registry sends
   the block once per session: `startSession` hands it to `harness.start` as `context`; afterwards the record's `ctxDue`
   (owed, set by a project change or a slash first message) is taken by the wrapped `harness.send`, or by the page's
-  own Hermes line through `contextDue` in `server/hermes/bridge.ts` (which maps the gateway's runtime id back to the
+  own Hermes line through `pageLine` in `server/hermes/note.ts` (which maps the gateway's runtime id back to the
   stored one). `ctxSent` records what went; writes flush at once so a restart sends nothing twice. The block sits after
   `[Jeff · App]` (`web/src/lib/appNote.ts`): Hermes' note stripping hides it, and T3 text is cut in the SSE pipe, the
   preview, the namer, `turns` and the web transcript; activity search drops hits inside it.
@@ -406,8 +406,17 @@ session (the orchestrator) starts a T3 run (the worker) with the plugin tool `je
   `server/projects/index.ts` writes `koordinator: an` / `koordinator-sessions: N` into context.md's front matter
   (`withFront` keeps every other line, one /ops commit). `askCoordinator` makes the project's one Hermes session on
   Alex's first message (`coordinator: <project>` on the record; a per-project lock against two windows) with the
-  instruction (≤ 1,500 characters) in the first message's hidden context (`coordDue` if that message was a command);
-  later messages go through `sendAsAlex`. `POST /api/agent/sessions/start` goes through `coordinatedStart`: a caller that
+  instruction (≤ 1,500 characters; a long project name is shortened, never the rules) in the first message's hidden
+  context; later messages go through `sendAsAlex`. What rides behind Alex's messages is decided in one place,
+  `takeContext` (`server/sessions/index.ts`), and only while `activeProjectOf` says yes: the instruction when the record's
+  `coordVer` is missing or older than `COORD_VERSION` (raise it when the text changes in substance; coordinators from
+  before get it that way), else `COORD_REMINDER`. `coordVer` is written before the send and taken back when the send fails,
+  so it goes once, also across a restart. The server's sends of Alex's own words use `sendOwn`; `h.send` (reports, notes,
+  relays) carries neither. The web page's own Hermes line runs through `pageLine` (`server/hermes/note.ts`): it adds them to
+  `prompt.submit` and to `session.steer`, reads Hermes' answer to undo a refused one, and takes off the page's
+  `jeff_command` mark (a slash command's expanded text, which carries nothing). An answer to an open question
+  (`clarify.respond`) is no message and carries nothing. `sentParts` (`web/src/lib/appNote.ts`) cuts both blocks, also with no
+  display note before them (steers). `POST /api/agent/sessions/start` goes through `coordinatedStart`: a caller that
   is an active coordinator (on, project open) starts while fewer of its children run than its limit and nothing waits;
   else the task goes into `data/coordinator-queue.json` and the answer says `wartet`. `drain()` (single flight) runs on
   every `session.changed` / `projects.changed`, 10 s after start and every minute; a failed start is told to the

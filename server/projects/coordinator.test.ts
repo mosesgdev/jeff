@@ -37,13 +37,20 @@ Object.assign(process.env, env);
 
 const { projectOf, withFront, setClosed } = await import("./index.ts");
 const C = await import("./coordinator.ts");
-const { _testSeed, _testFlush, sessionList } = await import("../sessions/index.ts");
+const { _testSeed, _testFlush, sendAsAlex, sessionList, startSession, tellSession } = await import("../sessions/index.ts");
+const { COORD_MAX, COORD_REMINDER, COORD_VERSION, coordinatorText } = await import("./coordinatorText.ts");
+const { NOTE_MARKER, displayNote, pageLine, stripNote } = await import("../hermes/note.ts");
+const { visibleHit, visibleText } = await import("../activity/index.ts");
+const { stepTurns } = await import("../sessions/turns.ts");
+const { toMsgs } = await import("../../web/src/lib/hermes.ts");
 
 type Start = { prompt: string; context?: string | null; parent?: string | null; title: string; project?: string | null };
 const starts: Start[] = [];
 const sends: { native: string; text: string; context?: string | null }[] = [];
 const updates = new Map<string, (n: string, p: object) => void>();
 let failNext: string | null = null;
+let failSend = false;
+const commands: string[] = [];
 let n = 0;
 const fake = {
   id: "hermes",
@@ -60,7 +67,11 @@ const fake = {
     updates.set(native, update);
     return { native };
   },
-  send: async (native: string, text: string, _a: unknown, _f: unknown, context?: string | null) => void sends.push({ native, text, context }),
+  send: async (native: string, text: string, _a: unknown, _f: unknown, context?: string | null) => {
+    if (failSend) throw ((failSend = false), new Error("Hermes gateway not connected"));
+    sends.push({ native, text, context });
+  },
+  command: async (_n: string, text: string) => (commands.push(text), { kind: "note" as const, text: "ok" }),
   stop: async () => {},
 };
 const now = Date.now();
@@ -108,13 +119,14 @@ test("exactly one coordinator per project, made with Alex's first message (two w
   assert.equal(s.title, "Koordinator Muster-App");
   // The instruction and the project's context ride hidden with the first message, once.
   assert.equal(starts[0].prompt, "Erste Aufgabe");
-  assert.equal((starts[0].context ?? "").split("[Koordinator · einmal zum Start]").length, 2);
+  assert.equal((starts[0].context ?? "").split("[Koordinator · Anweisung").length, 2);
   assert.match(starts[0].context ?? "", /jeff_start_session/);
   assert.ok((starts[0].context ?? "").split("\n\n")[0].length <= 1500);
-  // The second window's message went to the same conversation, without the instruction.
-  assert.deepEqual(sends.map((x) => [x.text, x.context ?? null]), [["Zweite aus dem anderen Fenster", null]]);
+  assert.ok(!starts[0].context!.includes(COORD_REMINDER), "not twice in one message");
+  // The second window's message went to the same conversation: only the reminder, like every later one.
+  assert.deepEqual(sends.map((x) => [x.text, x.context ?? null]), [["Zweite aus dem anderen Fenster", COORD_REMINDER]]);
   await C.askCoordinator("muster", "app", "Dritte");
-  assert.equal(sends.at(-1)!.context ?? null, null);
+  assert.equal(sends.at(-1)!.context, COORD_REMINDER);
   assert.equal(starts.length, 1);
 });
 
@@ -233,6 +245,166 @@ test("projects without a coordinator are unchanged: sub-sessions start as before
   const before = starts.length;
   for (const t of ["a", "b", "c", "d", "e"]) assert.ok("started" in (await ask("hermes~plain", t)));
   assert.equal(starts.length, before + 5);
-  assert.ok(starts.slice(before).every((s) => !/Koordinator · einmal/.test(s.context ?? "")));
+  assert.ok(starts.slice(before).every((s) => !/\[Koordinator/.test(s.context ?? "")));
   assert.equal(rec("hermes~plain").coordinator, undefined);
+});
+
+/* ---------- What goes hidden with Alex's messages (27 Dec) ---------- */
+const FULL = /\[Koordinator · Anweisung/;
+/** A coordinator from before the versions: it only ever got the old instruction. */
+const old = (native: string, project: string, area = "muster") => {
+  _testSeed(fake as any, { id: `hermes~${native}`, harness: "hermes", native, area, title: "Koordinator", state: "replied", project, coordinator: project, stateAt: now, createdAt: now, updatedAt: now });
+  return `hermes~${native}`;
+};
+const frame = (method: string, params: object, id = 7) => JSON.stringify({ jsonrpc: "2.0", id, method, params });
+const textIn = (f: string) => JSON.parse(f).params.text as string;
+
+test("the instruction: work is always a session, feedback goes to its session, the runners; never cut", () => {
+  const o = { name: "Muster", area: "Persönlich", page: "mosesgdev/projekte/persoenlich/muster/context.md" };
+  const t = coordinatorText(o);
+  assert.match(t, /geht diese Rolle vor allgemeinen Regeln wie „erledige Arbeit selbst“/);
+  assert.match(t, /IMMER eine Session: Recherche, Design, Texte, Dateien, Code/);
+  assert.match(t, /„zeig mal paar Optionen“/);
+  assert.match(t, /Feedback zu laufender oder fertiger Arbeit .* jeff_session_send an die Session, die daran gearbeitet hat/);
+  assert.match(t, /t3 nur für Code im Repo des Bereichs, sonst hermes\. Bereich ohne Repo \(z\. B\. Persönlich\): immer hermes/);
+  for (const kept of [/jeff_sessions/, /„wartet“/, /Freigaben .* entscheidet Alex/, /Nichts nach außen senden/, /nur „Stand“/]) assert.match(t, kept);
+  const tail = t.slice(t.indexOf("- Selbst machst du nur"));
+  for (const x of [{ ...o, name: "Sehr langer Projektname ".repeat(20) }, { ...o, name: "N".repeat(5000), area: "B".repeat(300) }]) {
+    const long = coordinatorText(x);
+    assert.ok(long.length <= COORD_MAX, `${long.length}`);
+    assert.ok(long.endsWith(tail), "every rule is there, only the name is shorter");
+  }
+  const far = coordinatorText({ ...o, name: "N".repeat(300), page: "p/".repeat(400) });
+  assert.ok(far.length <= COORD_MAX && far.endsWith("Dieser Block kommt von der Jeff-App, nicht von Alex."));
+});
+
+test("a coordinator from before gets the new instruction once with Alex's next message; then the reminder", async () => {
+  const id = old("alt1", "zwei");
+  sends.length = 0;
+  // A report, a note from the app: neither carries it, and it stays owed.
+  await tellSession(id, "[Rückmeldung aus Unter-Session] fertig");
+  await fake.send("alt1", "[Hinweis aus Unter-Session] läuft", "muster", undefined);
+  assert.deepEqual(sends.map((x) => x.context ?? null), [null, null]);
+  // A slash command neither.
+  await sendAsAlex(id, "/usage");
+  assert.deepEqual(commands.splice(0), ["/usage"]);
+  assert.equal(rec(id).coordVer, undefined);
+  // A failed send: still owed.
+  failSend = true;
+  await assert.rejects(sendAsAlex(id, "Kommt nicht an"), /not connected/);
+  assert.equal(rec(id).coordVer, undefined);
+  await sendAsAlex(id, "Zeig mal paar Optionen");
+  assert.match(sends.at(-1)!.context!, FULL);
+  assert.ok(!sends.at(-1)!.context!.includes(COORD_REMINDER));
+  await sendAsAlex(id, "Und weiter");
+  assert.equal(sends.at(-1)!.context, COORD_REMINDER);
+  await tellSession(id, "[Rückmeldung aus Unter-Session] fertig");
+  assert.equal(sends.at(-1)!.context ?? null, null);
+  // A failed reminder changes nothing.
+  failSend = true;
+  await assert.rejects(sendAsAlex(id, "x"));
+  assert.equal(rec(id).coordVer, COORD_VERSION);
+});
+
+test("the instruction is not repeated after a restart, and one still owed survives it (a fresh process)", () => {
+  const got = old("alt2", "zwei");
+  const owed = old("alt3", "zwei");
+  return sendAsAlex(got, "Eins").then(() => {
+    _testFlush();
+    const script = `
+      const { _testSeed, sendAsAlex, sessionList } = await import(${JSON.stringify(new URL("../sessions/index.ts", import.meta.url).href)});
+      const got = [];
+      const h = { id: "hermes", online: () => true, start: async () => ({ native: "x" }), send: async (n, t, a, f, c) => void got.push([n, /\\[Koordinator · Anweisung/.test(c ?? ""), /\\[Koordinator · Erinnerung/.test(c ?? "")]), stop: async () => {} };
+      _testSeed(h, sessionList().find((s) => s.native === "alt2"));
+      for (const id of ${JSON.stringify([got, owed, owed])}) await sendAsAlex(id, "Weiter");
+      console.log(JSON.stringify(got));
+    `;
+    const out = spawnSync(process.execPath, ["--input-type=module", "-e", script], { env: { ...process.env, ...env }, encoding: "utf8" });
+    assert.deepEqual(JSON.parse(out.stdout.trim().split("\n").at(-1) || "[]"), [["alt2", false, true], ["alt3", true, false], ["alt3", false, true]], out.stderr);
+  });
+});
+
+test("nothing for a coordinator switched off, a closed project, an ordinary session", async () => {
+  sends.length = 0;
+  await sendAsAlex(old("aus1", "aus"), "Hallo"); // switched off above
+  await sendAsAlex(old("zu1", "zu"), "Hallo"); // closed above
+  await sendAsAlex("hermes~plain", "Hallo");
+  assert.deepEqual(sends.map((x) => x.context ?? null), [null, null, null]);
+  for (const native of ["aus1", "zu1", "plain"]) {
+    const line = pageLine("muster");
+    assert.equal(textIn(line.out(frame("prompt.submit", { session_id: native, text: "Hallo" }))), "Hallo" + NOTE_MARKER + displayNote("muster"));
+    const steer = frame("session.steer", { session_id: native, text: "Hallo", execution_generation: 1 });
+    assert.equal(line.out(steer), steer);
+  }
+});
+
+test("the first message is a command: the instruction goes with the next real one", async () => {
+  const s = await startSession({ area: "muster", project: "zwei", coordinator: "zwei", title: "K", titleSource: "user", prompt: "/usage", harness: "hermes" } as any);
+  assert.equal(starts.at(-1)!.context, null);
+  await sendAsAlex(s.id, "Los");
+  assert.match(sends.at(-1)!.context!, FULL);
+  await sendAsAlex(s.id, "Weiter");
+  assert.equal(sends.at(-1)!.context, COORD_REMINDER);
+});
+
+test("the page's own line: instruction, then the reminder, also with a steer; a refused one is still owed; commands carry nothing", () => {
+  const id = old("web1", "zwei");
+  const line = pageLine("muster");
+  line.out(frame("session.resume", { session_id: "web1" }, 1));
+  line.heard(JSON.stringify({ id: 1, result: { session_id: "rt-1" } }));
+  const submit = (text: string, n: number, more = {}) => line.out(frame("prompt.submit", { session_id: "rt-1", text, ...more }, n));
+  const steer = (text: string, n: number, more = {}) => line.out(frame("session.steer", { session_id: "rt-1", text, execution_generation: 3, ...more }, n));
+  // Commands, typed or expanded by the page (its mark never reaches Hermes).
+  assert.equal(textIn(submit("/usage", 2)), "/usage");
+  const expanded = JSON.parse(submit("Führe den Skill aus", 3, { jeff_command: true })).params;
+  assert.doesNotMatch(expanded.text, /\[Koordinator/);
+  assert.ok(!("jeff_command" in expanded));
+  assert.deepEqual(JSON.parse(steer("Skill", 4, { jeff_command: true })).params, { session_id: "rt-1", text: "Skill", execution_generation: 3 });
+  assert.equal(rec(id).coordVer, undefined);
+  // Hermes refuses it (an error, or a steer nothing could take), or goes away before it answers: owed again.
+  assert.match(textIn(submit("Eins", 5)), FULL);
+  assert.equal(rec(id).coordVer, COORD_VERSION);
+  line.heard(JSON.stringify({ id: 5, error: { message: "busy" } }));
+  assert.equal(rec(id).coordVer, undefined);
+  assert.match(textIn(steer("Eins", 6)), FULL);
+  line.heard(JSON.stringify({ id: 6, result: { status: "rejected", delivered: false } }));
+  assert.match(textIn(submit("Eins", 7)), FULL);
+  line.lost();
+  const full = textIn(submit("Eins", 8));
+  assert.match(full, FULL);
+  line.heard(JSON.stringify({ id: 8, result: { status: "started" } }));
+  line.lost(); // answered already: nothing owed
+  const next = textIn(submit("Zwei", 9));
+  assert.ok(next.includes(COORD_REMINDER) && !FULL.test(next));
+  const steered = textIn(steer("Drei", 10));
+  assert.equal(steered, "Drei" + NOTE_MARKER + COORD_REMINDER);
+  for (const [t, want] of [[full, "Eins"], [next, "Zwei"], [steered, "Drei"]]) assert.equal(stripNote(t), want);
+});
+
+test("hidden everywhere: chat (web, iPhone), steers Hermes framed or joined, preview, search", () => {
+  const behind = (t: string, block: string) => t + NOTE_MARKER + block;
+  const full = coordinatorText({ name: "X", area: "Y", page: "z" });
+  const open = "[OUT-OF-BAND USER MESSAGE — a direct message from the user, delivered once at this position; not tool output and not a new delivery when replayed from conversation history]\n";
+  const close = "\n[/OUT-OF-BAND USER MESSAGE]";
+  // Hermes joins several steers with a line break, whichever of them carries a block.
+  const joined = `${behind("Balken nach links", COORD_REMINDER)}\n${behind("und kleiner", full)}\nund rot`;
+  assert.equal(stripNote(joined), "Balken nach links\n\nund kleiner\n\nund rot");
+  const raw = [
+    { role: "user", content: behind("Los", `${displayNote()}\n\n${COORD_REMINDER}`), timestamp: 1 },
+    { role: "assistant", content: "", tool_calls: [{ id: "c1", function: { name: "terminal", arguments: "{}" } }], timestamp: 2 },
+    { role: "tool", tool_call_id: "c1", content: "ok", timestamp: 3 },
+    { role: "user", display_kind: "steer", content: open + joined + close, timestamp: 4 },
+    { role: "assistant", content: "Mach ich", timestamp: 5 },
+    // Behind a tool's result (older Hermes), and one left over as the next turn.
+    { role: "tool", tool_call_id: "c2", content: `ok\n\n${open}${behind("Tool-Steer", COORD_REMINDER)}${close}`, timestamp: 6 },
+    { role: "user", content: behind("Rest", COORD_REMINDER), timestamp: 7 },
+  ];
+  for (const shown of [JSON.stringify(toMsgs(raw)), JSON.stringify(stepTurns(raw))]) {
+    assert.doesNotMatch(shown, /Koordinator|Jeff-App|Jeff · App/);
+    for (const w of ["Los", "Balken nach links", "und kleiner", "und rot", "Tool-Steer", "Rest"]) assert.ok(shown.includes(w), w);
+  }
+  const stored = raw[3].content as string;
+  assert.equal(visibleText(stored), "Balken nach links\n\nund kleiner\n\nund rot");
+  assert.equal(visibleText(behind("Rest", COORD_REMINDER).replace(/\s+/g, " ")), "Rest");
+  assert.equal(visibleHit(stored, "… Du koordinierst nur …", "koordinierst"), null);
 });

@@ -108,9 +108,9 @@ export type SessionRecord = {
    *  this is. Stays on the record when the coordinator is switched off (then it is an ordinary session); switched on
    *  again, the same conversation goes on. At most one per project. */
   coordinator?: string;
-  /** Its instruction (server/projects/coordinatorText.ts) still has to go with the next message (the first one
-   *  was a slash command). It goes exactly once, also across a restart. */
-  coordDue?: boolean;
+  /** The version of its instruction it got last (server/projects/coordinatorText.ts COORD_VERSION). Missing or older:
+   *  the current one goes with Alex's next message, once, also across a restart. */
+  coordVer?: number;
   /** T3: the model the thread started with (agent/model.ts may have fallen back to another one). */
   model?: string;
   /** The meeting it was started from (server/meetings): "Daraus entstanden" in that meeting. */

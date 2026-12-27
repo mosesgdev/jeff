@@ -468,6 +468,8 @@ async function submit(sid: string, text: string, atts: Attachment[] = [], model?
   const c = chat(sid);
   reportSpoken(sid, text);
   const busy = c.state === "running";
+  // For Jeff's server only (server/hermes/note.ts pageLine takes it off): a command's message carries nothing hidden.
+  const command = model === undefined ? {} : { jeff_command: true };
   const pic = (a: Attachment) => a.image || (!!a.path && isImageName(a.name));
   const shown: ChatMsg = { role: "user", text, ...(atts.length ? { images: atts.filter(pic).map((a) => a.url), files: atts.filter((a) => !pic(a)).map((a) => ({ name: a.name, url: a.path ? a.url : undefined, size: a.size, path: a.path })) } : {}), ...(busy ? { steer: "sending" as const } : {}) };
   if (!busy) sentNow.set(sid, { msg: shown, text, at: Date.now(), users: storedUsers.get(sid) });
@@ -483,7 +485,7 @@ async function submit(sid: string, text: string, atts: Attachment[] = [], model?
     const gen = generation.get(sid);
     if (busy && !atts.length && typeof gen === "number") {
       try {
-        const r = await g.rpc<any>("session.steer", { session_id: rt, text: model ?? text, execution_generation: gen }, 30_000);
+        const r = await g.rpc<any>("session.steer", { session_id: rt, text: model ?? text, execution_generation: gen, ...command }, 30_000);
         // session.steer answers "queued" when it took the text into the running turn (Jeff reads it after
         // the current step), so it is a steer, not a message waiting for the next turn. "rejected": nothing
         // live could take it; only with delivered: false may it go in again as the next prompt below (a
@@ -497,7 +499,7 @@ async function submit(sid: string, text: string, atts: Attachment[] = [], model?
     const { imgs, refs } = atts.length ? await stage(sid, rt, atts) : { imgs: [], refs: [] };
     const words = (model ?? text).trim() || ATTACHMENT_ONLY;
     const body = [imgs.join("\n"), refs.length ? `${words}\n\n${refs.join("\n")}` : words].filter(Boolean).join("\n\n");
-    const r = await g.rpc<any>("prompt.submit", { session_id: rt, submission_id: crypto.randomUUID(), text: body });
+    const r = await g.rpc<any>("prompt.submit", { session_id: rt, submission_id: crypto.randomUUID(), text: body, ...command });
     if (busy) mark(r?.status === "steered" || r?.status === "redirected" || r?.status === "queued" ? r.status : "sent");
     else if (atts.length) set(sid, { status: "denkt nach" });
   } catch (e: any) {

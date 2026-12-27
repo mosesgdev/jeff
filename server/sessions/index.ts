@@ -32,14 +32,14 @@ import { addNote, notesOf, withNotes } from "../hermes/commands.ts";
 import type { OriginInfo, OriginTurn } from "../../web/src/lib/voiceOrigin.ts";
 import { openerFor, openerText } from "../hermes/openers.ts";
 import { isSlash } from "../../web/src/lib/slash.ts";
-import { onContextDue, stripNote } from "../hermes/note.ts";
+import { onContextDue, stripNote, type Carried } from "../hermes/note.ts";
 import { turnsOf, type Turn as PhoneTurn } from "../hermes/turns.ts";
 import { keepWidgets, setAnswerSource, UPLOADS } from "../hermes/media.ts";
 import { splitFileRefs } from "../../web/src/lib/fileref.ts";
 import { isPlaceholder, modelTitle, rankOf, titleSourceOf } from "./titles.ts";
 import { sideTitle } from "../../web/src/lib/btw.ts";
-import { projectBrief, projectOf } from "../projects/index.ts";
-import { coordinatorText } from "../projects/coordinatorText.ts";
+import { activeProjectOf, projectBrief, projectOf, type Project } from "../projects/index.ts";
+import { COORD_REMINDER, COORD_VERSION, coordinatorText } from "../projects/coordinatorText.ts";
 import { autoProject, AUTO_LATER_MS } from "../projects/auto.ts";
 import { AUTO_PROJECT } from "../../web/src/lib/autoProject.ts";
 import type { Found } from "../../web/src/lib/answerArtifacts.ts";
@@ -346,7 +346,7 @@ async function forward(s: SessionRecord, c: BuzzCommunity, msgs: Msg[]) {
     // An open question is answered with the reply; an approval is never decided from a Buzz message.
     const waits = h.waitingFor?.(s.native) ?? null;
     if (h.answer && waits === "question") await h.answer(s.native, { text });
-    else await h.send(s.native, text, s.area);
+    else await sendOwn(h, s, text);
     if (waits !== "approval") update(s.harness, s.native, { state: "running" });
   } catch (e) {
     console.warn(`[sessions] Buzz reply not delivered to ${s.id}: ${(e as Error).message}`);
@@ -610,56 +610,73 @@ export const _testReport = fromHarness;
  * titles of its facts) exactly once, behind the app's hidden note: with its first message, and once more with the
  * next message after it moved to another project. `ctxDue` names the project whose block is still owed, `ctxSent`
  * the last one sent; both live on the record, so a restart sends nothing twice. Sessions from before this have
- * neither and get nothing. A slash command never carries it (it waits for the next real message). */
-function takeContext(s: SessionRecord | undefined, text: string): string | null {
-  if (!(s?.ctxDue || s?.coordDue) || isSlash(text.trimStart())) return null;
-  const due = s.ctxDue ?? null;
+ * neither and get nothing. A slash command never carries it (it waits for the next real message).
+ *
+ * A project's coordinator (switched on, project open) gets more with Alex's own messages, and only with those: its
+ * instruction once per version (`coordVer`), else one line that reminds of its role (coordinatorText.ts). Reports,
+ * notes and other sessions' messages carry neither. */
+function takeContext(s: SessionRecord | undefined, text: string, o: { alex?: boolean; steer?: boolean } = {}): Carried | null {
+  if (!s || isSlash(text.trimStart())) return null;
+  const p = o.alex ? activeProjectOf(s) : null;
+  // A steer joins the running turn: the project's context waits for the next real message.
+  const due = o.steer ? null : (s.ctxDue ?? null);
+  if (!p && !due) return null;
   const b = due && s.project === due ? projectBrief(s.area, due) : null;
-  // A coordinator whose first message was a command: its instruction goes now, once.
-  const c = s.coordDue && s.coordinator ? coordinatorBlock(s.area, s.coordinator) : null;
-  file.update((v) => Object.assign(v.sessions[s.id], { ctxDue: null, coordDue: false, ...(b ? { ctxSent: due } : {}) }));
-  file.flush();
-  return [c, b?.text].filter(Boolean).join("\n\n") || null;
+  const had = s.coordVer;
+  const owed = !!p && (had ?? 0) < COORD_VERSION;
+  const c = p ? (owed ? coordinatorBlock(p) : COORD_REMINDER) : null;
+  if (due || owed) {
+    file.update((v) => Object.assign(v.sessions[s.id], { ...(due ? { ctxDue: null } : {}), ...(b ? { ctxSent: due } : {}), ...(owed ? { coordVer: COORD_VERSION } : {}) }));
+    file.flush();
+  }
+  const all = [c, b?.text].filter(Boolean).join("\n\n");
+  if (!all) return null;
+  // The send failed: what went with it is still owed.
+  const undo = () => {
+    const cur = file.value.sessions[s.id];
+    if (!cur || !(b || owed)) return;
+    file.update(() => {
+      if (owed && cur.coordVer === COORD_VERSION) cur.coordVer = had;
+      if (b && !cur.ctxDue && cur.project === due) cur.ctxDue = due;
+    });
+    file.flush();
+  };
+  return { text: all, undo };
 }
-/** The coordinator's instruction for a project (null when the project is gone). */
-function coordinatorBlock(area: string | null, project: string): string | null {
-  const p = projectOf(area, project);
-  if (!p) return null;
-  return coordinatorText({ name: p.name, area: config().areas.find((a) => a.id === area)?.label ?? area ?? "", page: `${p.path}/context.md` });
+/** The coordinator's instruction for its project. */
+const coordinatorBlock = (p: Project) => coordinatorText({ name: p.name, area: config().areas.find((a) => a.id === p.area)?.label ?? p.area, page: `${p.path}/context.md` });
+
+/** Sends with what is due behind the app's note (`alex`: his own message, not a report or an agent's). */
+async function carry(s: SessionRecord | undefined, text: string, alex: boolean, send: (context: string | null) => Promise<void>) {
+  let c: Carried | null = null;
+  try {
+    c = takeContext(s, text, { alex });
+  } catch (e) {
+    console.warn(`[sessions] context ${s?.id}: ${(e as Error).message}`); // the vault never stops a message
+  }
+  try {
+    await send(c?.text ?? null);
+  } catch (e) {
+    c?.undo();
+    throw e;
+  }
 }
-/** The send failed: the block is still owed. */
-function oweContext(id: string, due: string) {
-  if (!file.value.sessions[id]) return;
-  file.update((v) => Object.assign(v.sessions[id], { ctxDue: due }));
-}
+/** A message Alex wrote himself. */
+const sendOwn = (h: Harness, s: SessionRecord, text: string, files?: Upload[]) => carry(s, text, true, (ctx) => h.send(s.native, text, s.area, files, ctx));
+
 const WRAPPED = Symbol("ctx");
 /** Every harness's send hands over a due block (Hermes through the server, T3, reports and notes alike). */
 function register(h: Harness) {
   if (!(h as any)[WRAPPED]) {
     const send = h.send.bind(h);
-    h.send = async (native, text, area, files, context) => {
-      if (context !== undefined) return send(native, text, area, files, context);
-      const s = file.value.sessions[sessionKey(h.id, native)];
-      const due = s?.ctxDue ?? null;
-      let ctx: string | null = null;
-      try {
-        ctx = takeContext(s, text);
-      } catch (e) {
-        console.warn(`[sessions] context ${s?.id}: ${(e as Error).message}`);
-      }
-      try {
-        return await send(native, text, area, files, ctx);
-      } catch (e) {
-        if (ctx && due && s) oweContext(s.id, due);
-        throw e;
-      }
-    };
+    h.send = (native, text, area, files, context) =>
+      context !== undefined ? send(native, text, area, files, context) : carry(file.value.sessions[sessionKey(h.id, native)], text, false, (ctx) => send(native, text, area, files, ctx));
     (h as any)[WRAPPED] = true;
   }
   harnesses.set(h.id, h);
 }
-// The page's own line to Hermes (server/hermes/bridge.ts) submits without the server: it asks here.
-onContextDue((native, text) => takeContext(file.value.sessions[sessionKey("hermes", native)], text));
+// The page's own line to Hermes (server/hermes/bridge.ts) submits without the server: it asks here. Only Alex writes there.
+onContextDue((native, text, steer) => takeContext(file.value.sessions[sessionKey("hermes", native)], text, { alex: true, steer }));
 
 /** Tests only: write the registry now (a second process reads it, as after a restart). */
 export const _testFlush = () => file.flush();
@@ -897,14 +914,15 @@ export async function startSession(req: StartRequest & { harness?: string; scrat
   const command = isSlash(req.prompt.trimStart());
   const first = !!brief && !command;
   // A project's coordinator: its instruction once, with the project's context (a command first: with the next message).
-  const coord = req.coordinator ? coordinatorBlock(req.area, req.coordinator) : null;
+  const lead = req.coordinator ? projectOf(req.area, req.coordinator) : null;
+  const coord = lead ? coordinatorBlock(lead) : null;
   const context = command ? null : [coord, brief].filter(Boolean).join("\n\n") || null;
   const { native, profile, slash, model } = await harness.start({ ...req, folder, worktree, context }, (n, p) => fromHarness(harness.id, n, p));
   const id = sessionKey(harness.id, native);
   const now = Date.now();
   // A pure command as the first message (/usage) started no turn: the session waits for Alex, its answer is a note.
   const idle = !!slash && slash.kind !== "send";
-  file.update((v) => (v.sessions[id] = { id, harness: harness.id, native, area: req.area, title: req.title, titleSource: req.titleSource, state: idle ? "replied" : "running", ...(idle && slash.kind === "note" ? { preview: oneLine(slash.text, 160) } : {}), stateAt: now, item: req.item ?? null, buzz: null, profile, parent: req.parent ?? null, project: req.project ?? null, meeting: req.meeting ?? null, ...(req.voiceFrom ? { voiceFrom: req.voiceFrom } : {}), ...(brief ? (first ? { ctxSent: req.project } : { ctxDue: req.project }) : {}), ...(auto ? { autoPending: true } : {}), ...(model ? { model } : {}), ...(req.coordinator ? { coordinator: req.coordinator, ...(coord && command ? { coordDue: true } : {}) } : {}), createdAt: now, updatedAt: now }));
+  file.update((v) => (v.sessions[id] = { id, harness: harness.id, native, area: req.area, title: req.title, titleSource: req.titleSource, state: idle ? "replied" : "running", ...(idle && slash.kind === "note" ? { preview: oneLine(slash.text, 160) } : {}), stateAt: now, item: req.item ?? null, buzz: null, profile, parent: req.parent ?? null, project: req.project ?? null, meeting: req.meeting ?? null, ...(req.voiceFrom ? { voiceFrom: req.voiceFrom } : {}), ...(brief ? (first ? { ctxSent: req.project } : { ctxDue: req.project }) : {}), ...(auto ? { autoPending: true } : {}), ...(model ? { model } : {}), ...(req.coordinator ? { coordinator: req.coordinator, ...(coord && !command ? { coordVer: COORD_VERSION } : {}) } : {}), createdAt: now, updatedAt: now }));
   if (first || req.coordinator) file.flush();
   publish({ t: "session.changed", session: file.value.sessions[id] });
   if (auto) void autoLater(id, req.area!, req.prompt);
@@ -1115,7 +1133,7 @@ export async function sendAsAlex(id: string, text: string, files: Upload[] = [],
     alexWrote(s.id, r.kind === "send");
     return { ok: true, slash: r.kind === "send" ? { kind: "send" as const, display: r.display } : r };
   }
-  await h.send(s.native, text, s.area, files);
+  await sendOwn(h, s, text, files);
   alexWrote(s.id, true, text);
   if (voice) markVoice(s.id);
   return { ok: true };
@@ -1314,7 +1332,7 @@ export function sessionRoutes() {
     const choice = typeof b.choice === "string" && ["once", "session", "always", "deny"].includes(b.choice) ? b.choice : undefined;
     const text = typeof b.text === "string" ? b.text : undefined;
     // A choice from a plain-text question (Jeff's "A) … B) …") is his next message, not an open prompt.
-    if (s.state === "replied" && text && !choice) await h.send(s.native, text, s.area);
+    if (s.state === "replied" && text && !choice) await sendOwn(h, s, text);
     else await h.answer(s.native, { choice, text });
     alexWrote(s.id, true);
     if (b.voice === true && text) markVoice(s.id);

@@ -1,22 +1,44 @@
-// The coordinator's standing instruction (Alex, 22 Dec): it goes once, with the coordinator's first message, hidden
-// behind the app note like the project's context (server/sessions/index.ts). Pure: sessions/index.ts imports it.
+// What the app tells a project's coordinator, hidden behind the app note like the project's context
+// (server/sessions/index.ts takeContext): the standing instruction once per version (Alex, 22 Dec; the rule "work is
+// always a session", 27 Dec) and, with every other message of Alex's, one line that reminds of the role.
+// Pure: sessions/index.ts imports it.
 
 export const COORD_MAX = 1500;
 
-/** The instruction for the coordinator of one project, at most COORD_MAX characters. */
-export function coordinatorText(o: { name: string; area: string; page: string }): string {
-  const t = [
-    `[Koordinator · einmal zum Start]`,
-    `Du bist der Koordinator des Projekts „${o.name}“ (Bereich ${o.area}). Alex gibt dir hier Aufgaben und Fragen.`,
-    `- Fragen beantwortest du direkt, ohne Session.`,
-    `- Arbeit startest du mit jeff_start_session: eine Session pro unabhängiger Aufgabe, jede mit eigenständigem Auftrag (Ziel, Dateien, Entscheidungen, Abnahme). Sie sieht dieses Gespräch nicht.`,
-    `- Vor jedem Start schaust du mit jeff_sessions nach einer bestehenden Session zum Thema und schreibst dann dorthin (jeff_session_send).`,
-    `- Du änderst nie selbst Code.`,
-    `- Jeff lässt nur eine feste Zahl Sessions gleichzeitig laufen. Kommt „wartet“ zurück, startet der Auftrag von selbst, sobald eine fertig ist: nicht erneut starten.`,
-    `- Rückmeldungen kommen von selbst. Prüf das Ergebnis gegen den Auftrag und sag Alex kurz, was steht und was offen ist.`,
+/** Raised when the instruction changes in substance: every active coordinator then gets the new one once, with Alex's
+ *  next message (`coordVer` on the session record). */
+export const COORD_VERSION = 2;
+
+/** Both blocks start with "[Koordinator" and end with this line: web/src/lib/appNote.ts cuts them by it. */
+const END = `Dieser Block kommt von der Jeff-App, nicht von Alex.`;
+
+const body = (name: string, area: string, page: string) =>
+  [
+    `[Koordinator · Anweisung, ersetzt jede frühere]`,
+    `Du koordinierst das Projekt „${name}“ (Bereich ${area}). In diesem Chat geht diese Rolle vor allgemeinen Regeln wie „erledige Arbeit selbst“.`,
+    `- Selbst machst du nur: aus vorhandenem Wissen antworten, kurz nachlesen (Projektseite, Sessions, Nachrichten), Sessions starten, Ergebnisse prüfen.`,
+    `- Alles andere wird IMMER eine Session: Recherche, Design, Texte, Dateien, Code, alles Längere. Auch als Frage („zeig mal paar Optionen“).`,
+    `- Zuerst mit jeff_sessions eine Session zum Thema suchen. Feedback zu laufender oder fertiger Arbeit („Balken weiter nach links“) geht mit jeff_session_send an die Session, die daran gearbeitet hat.`,
+    `- Sonst jeff_start_session: eine pro unabhängiger Aufgabe, mit eigenständigem Auftrag (Ziel, Dateien, Entscheidungen, Abnahme); sie sieht diesen Chat nicht. runner immer angeben: t3 nur für Code im Repo des Bereichs, sonst hermes. Bereich ohne Repo (z. B. Persönlich): immer hermes.`,
+    `- „wartet“: startet von selbst, nicht erneut starten.`,
+    `- Rückmeldungen kommen von selbst. Prüf sie gegen den Auftrag, sag Alex kurz, was steht und was offen ist.`,
     `- Freigaben (Tools, PR, Merge, Deploy) entscheidet Alex. Nichts nach außen senden (Buzz, Mail, WhatsApp).`,
-    `- Nach fertiger Arbeit hältst du nur den Abschnitt „Stand“ der Projektseite ${o.page} kurz aktuell (Skill ops-write), nie Ziel oder Regeln.`,
-    `Dieser Block kommt von der Jeff-App, nicht von Alex.`,
+    `- Danach nur „Stand“ in ${page} kurz pflegen (Skill ops-write), nie Ziel oder Regeln.`,
+    END,
   ].join("\n");
-  return t.length <= COORD_MAX ? t : t.slice(0, COORD_MAX - 2) + " …";
+
+/** The instruction for the coordinator of one project, at most COORD_MAX characters: a long name is shortened, never
+ *  the rules. */
+export function coordinatorText(o: { name: string; area: string; page: string }): string {
+  const clip = (t: string, n: number) => (t.length <= n ? t : t.slice(0, Math.max(0, n - 1)).trimEnd() + "…");
+  const area = clip(o.area, 40);
+  const page = body("", area, o.page).length + Math.min(o.name.length, 20) <= COORD_MAX ? o.page : "der Projektseite";
+  return body(clip(o.name, COORD_MAX - body("", area, page).length), area, page);
 }
+
+/** With every message of Alex's that does not carry the instruction itself. */
+export const COORD_REMINDER = [
+  `[Koordinator · Erinnerung]`,
+  `Du koordinierst nur: kurz antworten oder nachlesen. Arbeit (auch Recherche, Design, Texte, Dateien, „zeig mal Optionen“) immer als Session starten; Feedback zu Arbeit mit jeff_session_send an deren Session.`,
+  END,
+].join("\n");

@@ -18,7 +18,8 @@ export function sentParts(raw: string): string[] {
   const [first, ...rest] = raw.split(APP_NOTE);
   const out = [first];
   for (const seg of rest) {
-    let t = after(seg, NOTE_END);
+    // A message steered into a running turn has a block without the display note before it.
+    let t = BLOCK_START.test(seg) ? seg : after(seg, NOTE_END);
     while (BLOCK_START.test(t)) t = after(t, BLOCK_END);
     if (t.trim()) out.push(t);
   }

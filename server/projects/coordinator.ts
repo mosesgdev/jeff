@@ -5,7 +5,8 @@
 //
 // - Exactly one coordinator per project: the record carries `coordinator: <project>`. It is made with Alex's first
 //   message (never on switching on); concurrent first messages wait for the one start (a lock per project).
-// - Its instruction goes once, hidden like the project's context (coordinatorText.ts, sessions/index.ts).
+// - Its instruction goes once per version, hidden like the project's context; every other message of Alex's carries
+//   one hidden line that reminds of the role (coordinatorText.ts, sessions/index.ts takeContext).
 // - The limit (`koordinator-sessions`, 1–5, default 3): the server holds it for the coordinator's own children.
 //   A start over the limit waits in a queue (data/coordinator-queue.json, survives a restart) and starts by itself
 //   once one of them no longer runs; the tool's answer says "wartet". A start that fails tells the coordinator once
@@ -21,9 +22,11 @@ import { randomUUID } from "node:crypto";
 import { HttpError, need, route } from "../core/http.ts";
 import { onPublish, publish } from "../core/live.ts";
 import { JsonFile } from "../core/state.ts";
-import { projectOf, projectsOf, setSettings, type Project } from "./index.ts";
+import { activeProjectOf, projectOf, projectsOf, setSettings } from "./index.ts";
 import { sendAsAlex, sessionList, startSession, tellSession, uploads } from "../sessions/index.ts";
 import type { SessionRecord, StartRequest, Upload } from "../sessions/types.ts";
+
+export { activeProjectOf };
 
 export type Waiting = { id: string; area: string; project: string; /** the coordinator session */ caller: string; title: string; prompt: string; runner: "t3" | "hermes"; createdAt: number };
 
@@ -34,13 +37,6 @@ export const coordinatorOf = (area: string, project: string): SessionRecord | nu
   sessionList()
     .filter((s) => s.coordinator === project && s.area === area && !s.archived)
     .sort((a, b) => a.createdAt - b.createdAt)[0] ?? null;
-
-/** The project of a coordinating session while its coordinator is switched on and the project open, else null. */
-export function activeProjectOf(s: SessionRecord | undefined): Project | null {
-  if (!s?.coordinator || !s.area) return null;
-  const p = projectOf(s.area, s.coordinator);
-  return p && p.coordinator && !p.closed ? p : null;
-}
 
 /** The coordinator's children that run right now (what the limit counts). */
 export const runningChildren = (caller: string) => sessionList().filter((s) => s.parent === caller && !s.side && !s.branch && s.state === "running");

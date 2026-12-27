@@ -150,7 +150,7 @@ test("the page's own Hermes line (bridge): once, by the stored session id, insid
   const s = await startSession({ area: "muster", title: "Bridge", titleSource: "user", prompt: "/usage", project: "website" });
   const frame = (text: string) => JSON.stringify({ jsonrpc: "2.0", id: 7, method: "prompt.submit", params: { session_id: "runtime-1", text } });
   const map = new Map([["runtime-1", s.native]]);
-  const due = (text: string, sid: string) => contextDue(map.get(sid) ?? sid, text);
+  const due = (text: string, sid: string) => contextDue(map.get(sid) ?? sid, text)?.text ?? null;
   const one = JSON.parse(withNote(frame("Erste echte Nachricht"), "muster", due)).params.text as string;
   assert.match(one, /\[Jeff · App\][\s\S]*Projektkontext[\s\S]*Projekt: Website/);
   assert.equal(stripNote(one), "Erste echte Nachricht");

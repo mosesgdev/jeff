@@ -112,6 +112,13 @@ export const allProjects = () => config().areas.flatMap((a) => projectsOf(a.id))
 
 export const projectOf = (area: string | null | undefined, id: string | null | undefined) => (area && id ? (projectsOf(area).find((p) => p.id === id) ?? null) : null);
 
+/** The project of a coordinating session while its coordinator is switched on and the project open, else null. */
+export function activeProjectOf(s: { coordinator?: string; area: string | null } | undefined): Project | null {
+  if (!s?.coordinator || !s.area) return null;
+  const p = projectOf(s.area, s.coordinator);
+  return p && p.coordinator && !p.closed ? p : null;
+}
+
 /** Closed: `status: abgeschlossen`; when, from `closed:` (else the file's own time). */
 function closedOf(fm: Record<string, string>, file: string): number | null {
   if ((fm.status ?? "").toLowerCase() !== "abgeschlossen") return null;

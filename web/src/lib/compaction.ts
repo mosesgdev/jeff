@@ -116,7 +116,7 @@ function steered(t: string, known: (said: string) => boolean = () => false): { o
 export function ownWords(raw: string): string {
   const t = ownText(raw);
   const x = steered(t);
-  return x ? [x.own.split(APP_NOTE)[0], ...x.said].filter((p) => p.trim()).join("\n\n") : t;
+  return x ? [x.own.split(APP_NOTE)[0], ...x.said.flatMap(sentParts)].filter((p) => p.trim()).join("\n\n") : t;
 }
 
 /** The stored rows as the two of them wrote them (block and frame gone). A request Hermes repeats after a block (it was still being worked on)

@@ -238,11 +238,19 @@ machine and pushes after that inside the same writer lock (a failed push stays c
 min); a save that fails puts the switch back and says why (Alex, 23 Dec: "Das Umstellen funktioniert nicht": before,
 the switch showed the old state until pull, commit and push were through, about 3 s and up to 30 s more while ops-sync
 held the lock). On, the project has exactly one fixed Hermes conversation, marked on the session record (`coordinator`); it is made
-by Alex's first message (not by switching on), concurrent first messages never make two. Its instruction goes once and
-invisibly with that first message: answer questions directly; one session per independent task with a self-contained
-brief (`jeff_start_session`); never change code itself; look for an existing session on the topic first; check results
-and report briefly; approvals are Alex's; nothing goes outside; after finished work keep only the project page's
-"Stand" current, never Ziel or Regeln. Its sessions are ordinary children (parent, the project inherited, reports to
+by Alex's first message (not by switching on), concurrent first messages never make two. **It hands work on, always
+(Alex, 27 Dec, after a coordinator had done naming, logos and a trademark search in its own chat).** Itself it only
+answers from what is known, looks things up briefly (project page, sessions, messages), starts sessions and checks
+results. Research, design, texts, files, code and anything longer always become a session, also when Alex puts it as a
+question ("zeig mal paar Optionen"). Feedback on running or finished work ("Balken weiter nach links") goes to the
+session that did it (`jeff_session_send`). Code in the Bereich's repo runs in T3, everything else in Hermes; a Bereich
+without a repo always Hermes. As before: one session per independent task with a self-contained brief, an existing
+session on the topic first, "wartet" is not started again, approvals are Alex's, nothing goes outside, and of the project
+page only "Stand" is kept current. In this chat the role goes before general rules such as "do work yourself". The
+instruction says so invisibly, once with Alex's first message; when it changes in substance, every active coordinator
+gets the new one once with his next message. Every other message of his carries one invisible line that reminds of the
+role, also one he writes while Jeff works. Neither goes with slash commands, reports from sessions or answers to an open
+question, nor while the coordinator is off or the project closed. Its sessions are ordinary children (parent, the project inherited, reports to
 the parent). The server enforces the limit for them: beyond it the task waits in a queue that survives a restart and
 starts by itself once one of them no longer runs; the tool's answer says "wartet". A failed start tells the coordinator
 once. Waiting tasks are listed and can be removed. Switching off keeps the conversation as a normal session and lets
