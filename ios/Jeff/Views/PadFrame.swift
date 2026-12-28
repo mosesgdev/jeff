@@ -87,8 +87,8 @@ private struct PadTabs: View {
           // The count hangs over the word's corner and takes no room: with or without it every tab stands still.
           .overlay(alignment: .topTrailing) {
             if t == .eingang, count > 0 {
-              // A point on the corner; the badge grows from it to the right, away from the word.
-              Color.clear.frame(width: 0, height: 0).overlay(alignment: .leading) { CountBadge(count: count).padProbe("bar.count") }.offset(x: -T.s15, y: -1)
+              // A point where the word ends; the badge grows from it to the right and leaves every letter free.
+              Color.clear.frame(width: 0, height: 0).overlay(alignment: .leading) { CountBadge(count: count).padProbe("bar.count") }.offset(y: -T.s05)
             }
           }
           .font(font.weight(on ? .semibold : .medium)).foregroundStyle(T.ink)
@@ -208,7 +208,11 @@ private struct PadListFrame<H: View>: ViewModifier {
       if let why = pad?.notice(store) { ScrollView { PadNotice(why: why).padding(.horizontal, T.pad) } }
       else { content }
     }
-    .overviewHead { PadHeadRow(name: "list") {} title: { head } trail: {}.background { HeadGround() } }
+    // Only a title stands in this row: the list starts close below it, so the air above and below the title is alike. The
+    // fade starts under the title, inside the row, and ends where the list starts.
+    .safeAreaInset(edge: .top, spacing: PadLayout.headGap) {
+      PadHeadRow(name: "list") {} title: { head } trail: {}.background { HeadGround().padding(.bottom, T.headFade - PadLayout.headGap) }
+    }
     // The head's own ground: in a small dark window the system's is grey, and the head would stand on it as a black band.
     .background(T.ground.ignoresSafeArea())
   }

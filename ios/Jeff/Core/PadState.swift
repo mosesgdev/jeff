@@ -9,6 +9,8 @@ enum PadLayout {
   static let minWidth: CGFloat = 700
   /// The list's column, the same in every tab, so nothing jumps between them.
   static let list: CGFloat = 360
+  /// From a list's head row to its first row or search field, the same in every tab.
+  static let headGap: CGFloat = T.s1
   /// The wide layout: an iPad window with a regular width. `width` 0 = not measured yet.
   static func wide(pad: Bool, regular: Bool, width: CGFloat) -> Bool { pad && regular && (width == 0 || width >= minWidth) }
 }

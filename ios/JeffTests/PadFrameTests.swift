@@ -221,7 +221,12 @@ import XCTest
       let s = try await show(quer, filled()) { $0.tab = t }
       let head = try s.rect("list.head"), search = try s.rect("list.search")
       tops.append(search.minY)
-      same(search.minY - head.maxY, T.headFade, "\(t.name): Kopf zu Suchfeld")
+      same(search.minY - head.maxY, PadLayout.headGap, "\(t.name): Kopf zu Suchfeld")
+      if t == .sessions {
+        let tile = try s.rect("list.tile"), above = tile.minY - head.minY, below = search.minY - tile.maxY
+        XCTAssertEqual(above, below, accuracy: 5, "über und unter dem Titel etwa gleich viel Luft")
+        note("Sessions: Luft über dem Titel \(n(above)), darunter \(n(below)), Mitte y \(n(tile.midY))")
+      }
       note("\(t.name): Kopf bis \(n(head.maxY)), Suchfeld ab \(n(search.minY))")
       s.window.isHidden = true
     }
@@ -249,7 +254,7 @@ import XCTest
 
   /// Whatever the Eingang's count is, every tab stands where it stands without one.
   func testTheCountMovesNoTab() async throws {
-    for (way, size) in [("quer", quer), ("hoch", hoch)] {
+    for (way, size) in [("quer", quer), ("hoch", hoch), ("schmal", CGSize(width: PadLayout.minWidth, height: 834))] {
       var first: [String: CGRect] = [:]
       for count in [0, 13, 120] {
         let store = filled()
@@ -265,10 +270,13 @@ import XCTest
           for (k, r) in at { XCTAssertEqual(r.minX, first[k]!.minX, accuracy: 0.5, "\(way) \(count): \(k) links"); XCTAssertEqual(r.maxX, first[k]!.maxX, accuracy: 0.5, "\(way) \(count): \(k) rechts") }
           let word = try s.rect("tab.Eingang"), badge = try s.rect("bar.count")
           note("\(way) Zähler \(count): Wort Ende \(n(word.maxX)), Zähler \(n(badge.minX))–\(n(badge.maxX)), y \(n(badge.minY))–\(n(badge.maxY)), Wort y ab \(n(word.minY))")
-          XCTAssertGreaterThanOrEqual(badge.minX, word.maxX - T.s15 - 0.5, "\(way) \(count): der Zähler lässt das Wort frei")
+          XCTAssertGreaterThanOrEqual(badge.minX, word.maxX - 0.5, "\(way) \(count): der Zähler lässt das Wort frei")
+          let capsule = try s.rect("bar.tabs")
+          XCTAssertGreaterThanOrEqual(badge.minY, capsule.minY + 1, "\(way) \(count): der Zähler bleibt in der Kapsel")
           if count > 99 { XCTAssertGreaterThan(badge.width, 22, "99+ steht ganz auf der roten Fläche") }
-          XCTAssertLessThanOrEqual(badge.maxX, word.maxX + T.s6, "\(way) \(count): der Zähler bleibt im eigenen Tab")
-          XCTAssertLessThan(try s.rect("bar.count").maxX, try s.rect("tab.Kalender").minX, "\(way) \(count): der Zähler berührt den nächsten Tab nicht")
+          let next = try s.rect("tab.Kalender").minX
+          XCTAssertLessThan(badge.maxX + 1, next, "\(way) \(count): der Zähler berührt den nächsten Tab nicht")
+          note("\(way) Zähler \(count): Luft zum Wort \(n(badge.minX - word.maxX)), zu Kalender \(n(next - badge.maxX)), zum Kapselrand oben \(n(badge.minY - capsule.minY))")
         }
         s.window.isHidden = true
       }
