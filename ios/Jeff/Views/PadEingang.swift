@@ -16,8 +16,8 @@ struct PadEingang: View {
   var body: some View {
     @Bindable var ein = nav.ein
     let items = store.eingang
-    PadColumns(width: 360) {
-      list(items).navigationBarTitleDisplayMode(.inline)
+    PadColumns {
+      list(items)
     } detail: {
       NavigationStack(path: $ein.path) {
         page(items).id(ein.page).transition(.opacity)
@@ -28,7 +28,7 @@ struct PadEingang: View {
       }
     }
     // Over the list's column, also while an original is open.
-    .overlay(alignment: .bottomLeading) { HeldToast { ein.undo($0) }.frame(width: 360).animation(still ? nil : .snappy(duration: 0.25), value: store.held) }
+    .overlay(alignment: .bottomLeading) { HeldToast { ein.undo($0) }.frame(width: PadLayout.list).animation(still ? nil : .snappy(duration: 0.25), value: store.held) }
     .onChange(of: items.map(\.id), initial: true) { sync() }
     .onChange(of: ein.path.isEmpty) { sync() }
     .onChange(of: loaded && shown) { sync() }
@@ -85,10 +85,10 @@ struct PadEingang: View {
     ScrollViewReader { scroller in
       ScrollView {
         EinCard(item: it, open: { open(it) }, later: { Task { await store.mark(it, later: true) } }, done: { Task { await store.mark(it, later: false) } })
-          .id("card")
+          .id("card").padProbe("page.card")
           .environment(\.einRoom, 560)
           .padding(.horizontal, T.pad).padding(.top, T.s1).padding(.bottom, T.s8)
-          .readingWidth()
+          .readingWidth(0)
       }
       .scrollDismissesKeyboard(.interactively)
       .steerInView(scroller, card: it.id)
@@ -161,5 +161,6 @@ private struct PadEinRowFrame: ViewModifier {
       .padding(.vertical, T.padRowY).frame(minHeight: T.rowHeight)
       .background { RoundedRectangle(cornerRadius: T.cardRadius, style: .continuous).fill(on ? T.pick : .clear).padding(.horizontal, -T.gap) }
       .contentShape(Rectangle())
+      .padProbe("list.row")
   }
 }

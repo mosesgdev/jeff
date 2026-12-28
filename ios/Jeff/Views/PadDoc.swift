@@ -9,14 +9,13 @@ struct PadDocPane: View {
   let close: () -> Void
   var body: some View {
     VStack(spacing: 0) {
-      HStack(spacing: T.gap) {
+      PadHeadRow(name: "doc") {} title: {
         Text(file.lastPathComponent).font(.headline).foregroundStyle(T.ink).lineLimit(1).truncationMode(.middle)
-          .frame(maxWidth: .infinity, alignment: .leading)
           .accessibilityAddTraits(.isHeader)
+      } trail: {
         ShareLink(item: file) { RoundIcon(icon: "square.and.arrow.up") }.buttonStyle(.plain).accessibilityLabel("Teilen")
         RoundButton(icon: "xmark", label: "Schließen", action: close)
       }
-      .padding(.horizontal, T.pad).padding(.vertical, T.s1)
       Group {
         switch kind {
         case .image: ZoomImage(file: file)

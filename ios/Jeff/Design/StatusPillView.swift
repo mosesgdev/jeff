@@ -12,6 +12,7 @@ struct PillStrip: View {
   var branchSeen: (() -> Void)? = nil
   @State private var open = false
   @Environment(\.accessibilityReduceMotion) private var still
+  @Environment(\.pad) private var pad
 
   var body: some View {
     let states = StatusPill.states(input)
@@ -29,7 +30,7 @@ struct PillStrip: View {
     }
     .animation(.easeOut(duration: still ? 0 : 0.15), value: states.isEmpty)
     .frame(height: T.pillStrip, alignment: .top)
-    .padding(.horizontal, T.pad)
+    .padding(.horizontal, pad ? T.padRowX : T.pad)
     // Nothing left to tell: the details go with their pill and do not come back open with the next state.
     .onChange(of: states.isEmpty) { if states.isEmpty { open = false } }
   }

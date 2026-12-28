@@ -7,6 +7,8 @@ enum PadLayout {
   /// Below this a window gets the iPhone's layout, whatever size class the system gives it: list and chat side by side
   /// need about 320 + 380 pt.
   static let minWidth: CGFloat = 700
+  /// The list's column, the same in every tab, so nothing jumps between them.
+  static let list: CGFloat = 360
   /// The wide layout: an iPad window with a regular width. `width` 0 = not measured yet.
   static func wide(pad: Bool, regular: Bool, width: CGFloat) -> Bool { pad && regular && (width == 0 || width >= minWidth) }
 }
@@ -82,7 +84,11 @@ struct PadSplit: Equatable {
 
 /// Where Alex stands in the wide layout.
 @MainActor @Observable final class PadNav {
-  enum Tab: Int, CaseIterable, Hashable { case heute, sessions, eingang, kalender, buzz, mail }
+  enum Tab: Int, CaseIterable, Hashable {
+    case heute, sessions, eingang, kalender, buzz, mail
+    var name: String { ["Heute", "Sessions", "Eingang", "Kalender", "Buzz", "Mail"][rawValue] }
+    var icon: String { ["sun.max", "bubble.left.and.text.bubble.right", "tray", "calendar", "number", "envelope"][rawValue] }
+  }
   /// What the Sessions tab shows beside its list. `new` counts up, so each "Neue Session" is a fresh page.
   enum Open: Hashable { case new(Int), session(String), jeff(Int), coordinator(String, String) }
 
@@ -92,8 +98,21 @@ struct PadSplit: Equatable {
   var path = NavigationPath()
   var query = ""
   var searching = false
-  /// The document panes that were opened, by tab (Esc closes the one in front).
+  /// The document panes, by tab (Esc closes the one in front).
   var docs: [Tab: PadDocs] = [:]
+  /// The list is out (one choice for every tab); beside an open document it folds away until Alex takes a look.
+  var list = true
+  var peek = false
+  /// This tab has a list and it is folded away.
+  var listFolded: Bool { tab != .heute && tab != .kalender && !(docs[tab]?.file != nil ? peek : list) }
+  func toggleList() { if docs[tab]?.file != nil { peek.toggle() } else { list.toggle() } }
+  /// The server has been silent for a while (PadRoot).
+  var late = false
+  /// Why there is nothing to show; nil once a list came, and while the first try is under way.
+  func notice(_ store: Store) -> Door? {
+    if store.sessionsLoaded { return nil }
+    return store.door ?? (late && !store.online ? .down : nil)
+  }
   let buzz = PadSide(), mail = PadSide()
   /// The window is wider than high: the document stands beside the chat, else above it.
   var beside = true

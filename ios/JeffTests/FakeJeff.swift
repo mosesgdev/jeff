@@ -9,6 +9,7 @@ final class FakeJeff: @unchecked Sendable {
   private var turns: [[String: Any]] = []
   private var log: [String] = []
   private var fails = false
+  private var closed = false
   private var held: [() -> Void]?
   private var marks: [String: Any] = [:]
   let before = UserDefaults.standard.string(forKey: "serverURL")
@@ -30,6 +31,8 @@ final class FakeJeff: @unchecked Sendable {
 
   /// What the history holds from now on.
   func store(_ t: [[String: Any]]) { q.sync { turns = t } }
+  /// This device is not paired: every request is refused.
+  func shut(_ on: Bool) { q.sync { closed = on } }
   func refuse(_ on: Bool) { q.sync { fails = on } }
   /// Requests as "POST /api/…".
   var requests: [String] { q.sync { log } }
@@ -69,6 +72,7 @@ final class FakeJeff: @unchecked Sendable {
   private func answer(_ c: NWConnection, _ line: String) {
     let line = line.components(separatedBy: "?")[0] // the steps the phone asks for (`?steps=1`) are not told apart
     log.append(line)
+    if closed { return reply(c, 403, Data(#"{"error":"refused (device)"}"#.utf8)) }
     if line.hasPrefix("GET"), line.hasSuffix("/messages") {
       let data = try! JSONSerialization.data(withJSONObject: ["messages": turns])
       if held != nil { held!.append { self.reply(c, 200, data) } } else { reply(c, 200, data) }

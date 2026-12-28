@@ -387,7 +387,9 @@ struct EinHistory: View {
   var body: some View {
     let prev = list.dropLast()
     VStack(alignment: .leading, spacing: T.s3) {
-      if !prev.isEmpty {
+      // A handful needs no fold where there is room.
+      if room != nil && prev.count <= 4 { ForEach(prev) { EinMsgRow(m: $0) } }
+      else if !prev.isEmpty {
         Button { withAnimation(.snappy(duration: 0.2)) { turned.toggle() } } label: {
           HStack(spacing: T.gapIcon) {
             Image(systemName: "chevron.right").font(.system(size: 10, weight: .semibold)).rotationEffect(.degrees(open ? 90 : 0))

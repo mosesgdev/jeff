@@ -73,6 +73,7 @@ struct BuzzView: View {
     .task { await load() }
     .refreshable { await load() }
     .onChange(of: store.buzzTick) { Task { await load() } }
+    .onChange(of: store.sessionsLoaded) { if pad != nil { Task { await load() } } }
   }
 
   enum AllList: Hashable { case rooms, dms }
@@ -311,6 +312,7 @@ struct MessageList: View {
           // Room to lift the chosen message above the sheet, even the last one.
           if acting != nil { Color.clear.frame(height: 520) }
         }
+        .padProbe("page.text")
         .padding(.horizontal, T.padCtl).padding(.bottom, T.s3)
         .readingWidth()
         .animation(.snappy(duration: 0.2), value: acting?.id)

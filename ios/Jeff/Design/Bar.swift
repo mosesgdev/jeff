@@ -483,29 +483,13 @@ extension View {
   }
 }
 
-/// The frame, or in a wide iPad window only the head, in the column's bar: the system's tab bar is there.
+/// The frame, or in a wide iPad window only the head of the list's column (Views/PadFrame.swift).
 private struct RootFrame<H: View>: ViewModifier {
   let head: H
   @Environment(\.pad) private var pad
   func body(content: Content) -> some View {
     if pad {
-      content.toolbar { ToolbarItem(placement: .topBarLeading) { head.fixedSize() }.sharedBackgroundVisibility(.hidden) }
+      content.padList { head }
     } else { content.phoneFrame(head) }
-  }
-}
-
-/// A list's title and numbers on the iPad, in the bar over its column.
-struct PadHead: View {
-  let title: String
-  var sub: Text? = nil
-  var body: some View {
-    VStack(alignment: .leading, spacing: 0) {
-      Text(title).font(.title3.bold()).foregroundStyle(T.ink)
-      if let sub { sub.font(.footnote).foregroundStyle(T.ink2).monospacedDigit() }
-    }
-    .lineLimit(1)
-    .padding(.leading, T.s1)
-    .accessibilityElement(children: .combine)
-    .accessibilityAddTraits(.isHeader)
   }
 }

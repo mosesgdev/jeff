@@ -40,7 +40,7 @@ struct NewSessionComposer: View {
   var body: some View {
     VStack(alignment: .leading, spacing: 0) {
       ProjectPick(areaId: areaId, value: Binding(get: { pick }, set: { pick = $0; touched = true }), auto: hasOpen, failed: failed)
-        .padding(.horizontal, T.composerSide + T.inset).padding(.horizontal, pad ? -T.s6 : 0).padding(.bottom, T.s15)
+        .padding(.horizontal, pad ? T.padRowX : T.composerSide + T.inset).padding(.bottom, T.s15)
       Composer(text: $text, place: place, placeholder: opened != nil ? "Aufgabe beschreiben" : "Neue Session in \((pick == Self.auto ? nil : store.project(areaId, pick)?.name) ?? store.area(areaId)?.label ?? "diesem Bereich")", busy: busy, focus: $typing, files: $files, commands: store.commands["default"]) {
         let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
         let f = files
@@ -473,7 +473,8 @@ struct Composer: View {
 
   var body: some View {
     parts
-      .padding(.horizontal, T.composerSide).padding(.horizontal, pad ? -T.s6 : 0).padding(.bottom, T.s2)
+      .padProbe("page.composer")
+      .padding(.horizontal, pad ? T.padRowX : T.composerSide).padding(.bottom, T.s2)
       .keepsDraft(place, text: $text, files: files)
       .sendKey(place, visible && !busy && !empty, go)
       .onAppear { shown = true; take() }
