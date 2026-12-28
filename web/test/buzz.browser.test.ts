@@ -1308,3 +1308,135 @@ test("Jeff fragen about one message: the quote stays short, the draft goes into 
   assert.deepEqual(await posted(p, "/send"), []);
   await p.close();
 });
+
+// ---------------------------------------------------------------- Jeff's draft and a failed send never cost typed text
+const DRAFT = "Hallo Mara, der Export läuft wieder.\nKannst du die Freigabe heute noch geben?";
+const ALLG = "jeff.buzz.draft:demo:ch-allgemein:";
+const inChannel = ".bz-read > .mo-comp textarea", inThread = ".bz-thread .mo-comp textarea";
+const stored = (p: Page, k: string) => p.evaluate((x) => localStorage.getItem(x) ?? "", k);
+/** Same page again with everything it stored, as after a reload. */
+const again = async (p: Page) => (await p.goto(url + "?keep=1"), void (await p.waitForSelector(".bz-msg")));
+async function takeDraft(p: Page, label: string) {
+  await p.evaluate((d) => ((window as any).__answer = "Vorschlag:\n\n```\n" + d + "\n```"), DRAFT);
+  await askFld(p).fill("Entwirf eine Antwort");
+  await askFld(p).press("Enter");
+  await p.getByRole("button", { name: label }).last().click();
+}
+const caretAtEnd = (p: Page, sel: string) => p.waitForFunction((s) => { const e = document.querySelector<HTMLTextAreaElement>(s); return !!e && document.activeElement === e && e.selectionStart === e.value.length && e.selectionEnd === e.value.length && e.scrollTop + e.clientHeight >= e.scrollHeight - 1; }, sel, { timeout: 3000 });
+
+for (const place of ["dm", "kanal", "blatt"] as const)
+  test(`Jeff's draft (${place}): alone in an empty field, below typed text otherwise; the store says the same, also after a reload`, async () => {
+    const sel = place === "blatt" ? inThread : inChannel, label = place === "blatt" ? "In Antwort übernehmen" : "In Nachricht übernehmen";
+    const p = await openAsk(place, 1100, 900);
+    const key = "jeff.buzz.draft:" + (await p.locator(sel).evaluate((e) => (e.closest("[data-place]") as HTMLElement).dataset.place!.replaceAll("|", ":")));
+    await takeDraft(p, label);
+    await caretAtEnd(p, sel);
+    assert.equal(await p.locator(sel).inputValue(), DRAFT);
+    assert.equal(await stored(p, key), DRAFT);
+    await p.locator(sel).fill("Moin Mara,\nkurz zum Export:");
+    await takeDraft(p, label);
+    await caretAtEnd(p, sel);
+    const both = "Moin Mara,\nkurz zum Export:\n\n" + DRAFT;
+    assert.equal(await p.locator(sel).inputValue(), both);
+    assert.equal(await stored(p, key), both);
+    await again(p);
+    if (place === "blatt" && !(await p.locator(inThread).count())) await p.locator(".bz-thr").first().click();
+    assert.equal(await p.locator(sel).inputValue(), both);
+    assert.deepEqual(await posted(p, "/send"), []);
+    await p.close();
+  });
+
+test("Jeff's draft for a closed thread with a stored draft: the thread opens with both, focus at the end", async () => {
+  const p = await openAsk("kanal", 1100, 900);
+  const m = p.locator(".bz-msg", { has: p.locator(".bz-thr") }).first();
+  const root = (await m.getAttribute("data-mid"))!;
+  await p.evaluate(([k, t]) => localStorage.setItem(k, t), [ALLG + root, "Schon angefangen"]);
+  await p.locator(inChannel).fill("Bleibt im Kanal");
+  await m.locator(".bz-bubble").first().hover();
+  await m.getByRole("button", { name: "Jeff dazu fragen" }).click();
+  await p.waitForSelector(".mo-askq");
+  await takeDraft(p, "In Thread-Antwort übernehmen");
+  await caretAtEnd(p, inThread);
+  assert.equal(await p.locator(inThread).inputValue(), "Schon angefangen\n\n" + DRAFT);
+  assert.equal(await stored(p, ALLG + root), "Schon angefangen\n\n" + DRAFT);
+  assert.equal(await p.locator(inChannel).inputValue(), "Bleibt im Kanal");
+  await p.close();
+});
+
+/** Sends "@Mara das Bild" with one attachment; the send hangs until fail(). */
+async function hangingSend(p: Page) {
+  await p.evaluate(() => {
+    (window as any).__hold = true;
+    // the upload runs over XMLHttpRequest: answered here, nothing leaves the page
+    (window as any).XMLHttpRequest = class { upload = {}; status = 200; responseText = JSON.stringify({ url: "https://relay.example/" + "e".repeat(64) + ".pdf", sha256: "e".repeat(64), size: 3, type: "application/pdf", name: "angebot.pdf" }); onload?: () => void; open() {} setRequestHeader() {} send() { setTimeout(() => this.onload?.(), 5); } };
+  });
+  await p.locator(".bz-read > .mo-comp input[type=file]").setInputFiles({ name: "angebot.pdf", mimeType: "application/pdf", buffer: Buffer.from("pdf") });
+  await p.locator(".bz-read .rd-achip", { hasText: "angebot.pdf" }).waitFor();
+  await p.locator(inChannel).pressSequentially("Hallo @Mar");
+  await p.getByRole("menu", { name: "Erwähnen" }).waitFor();
+  await p.keyboard.press("Tab");
+  await p.locator(inChannel).pressSequentially("das Angebot");
+  await p.keyboard.press("Enter");
+  await p.waitForFunction(() => !!(window as any).__fail);
+  assert.equal(await p.locator(inChannel).inputValue(), "");
+}
+const FAILED = "Hallo @Mara das Angebot";
+/** The next send must carry the restored attachment and the mention. */
+async function resend(p: Page) {
+  await p.evaluate(() => ((window as any).__hold = false));
+  await p.locator(inChannel).press("Enter");
+  await p.waitForFunction(() => (window as any).__posts.some((x: any) => x.path.endsWith("/send")));
+  return (await posted(p, "/send"))[0];
+}
+
+test("a failed send over newly typed text: both stay, the caret keeps its place, attachment and mention survive, also a reload", async () => {
+  const p = await open();
+  await hangingSend(p);
+  await p.locator(inChannel).pressSequentially("Neuer Text");
+  await p.keyboard.press("ArrowLeft");
+  await p.evaluate(() => (window as any).__fail());
+  const both = FAILED + "\n\nNeuer Text";
+  await p.waitForFunction(([s, t]) => document.querySelector<HTMLTextAreaElement>(s)?.value === t, [inChannel, both], { timeout: 3000 });
+  assert.equal(await p.locator(inChannel).evaluate((e: HTMLTextAreaElement) => e.selectionStart), both.length - 1);
+  assert.equal(await stored(p, ALLG), both);
+  await again(p);
+  assert.equal(await p.locator(inChannel).inputValue(), both);
+  assert.equal(await p.locator(".bz-read .rd-achip", { hasText: "angebot.pdf" }).count(), 1, "the attachment is back");
+  const s = await resend(p);
+  assert.equal(s.text, both);
+  assert.match(JSON.stringify(s), /angebot\.pdf/);
+  assert.match(JSON.stringify(s), new RegExp("0{63}1"), "Mara is still named");
+  await p.close();
+});
+
+test("a failed send: two at once both come back; a failed thread reply leaves the channel's text alone", async () => {
+  const p = await open();
+  await p.evaluate(() => ((window as any).__hold = true));
+  for (const t of ["Erste", "Zweite"]) (await p.locator(inChannel).fill(t), await p.locator(inChannel).press("Enter"));
+  await p.locator(inChannel).fill("Getippt");
+  await p.locator(".bz-thr").first().click();
+  await p.locator(inThread).fill("Antwort");
+  await p.locator(inThread).press("Enter");
+  await p.waitForFunction(() => (window as any).__posts.filter((x: any) => x.path.endsWith("/send")).length === 3);
+  await p.evaluate(() => (window as any).__fail());
+  await p.waitForFunction((s) => document.querySelector<HTMLTextAreaElement>(s)?.value === "Antwort", inThread, { timeout: 3000 });
+  assert.deepEqual((await p.locator(inChannel).inputValue()).split("\n\n").sort(), ["Erste", "Getippt", "Zweite"]);
+  assert.equal(await stored(p, ALLG), await p.locator(inChannel).inputValue());
+  await p.close();
+});
+
+test("a send that fails after its channel was left is back when the channel opens again, with what was stored there", async () => {
+  const p = await open();
+  await hangingSend(p);
+  await p.locator(inChannel).fill("Neuer Text");
+  await p.locator('.bz-row[data-row="ch-design"] .bz-rowb').click();
+  await p.waitForFunction(() => document.querySelector(".bz-read .bz-title")?.textContent === "#design");
+  await p.evaluate(() => (window as any).__fail());
+  await p.waitForFunction(() => document.body.textContent?.includes("Nicht gesendet"));
+  assert.equal(await p.locator(inChannel).inputValue(), "", "nothing lands in the other channel");
+  await p.locator('.bz-row[data-row="ch-allgemein"] .bz-rowb').first().click();
+  await p.waitForFunction(() => document.querySelector(".bz-read .bz-title")?.textContent === "#allgemein");
+  assert.equal(await p.locator(inChannel).inputValue(), FAILED + "\n\nNeuer Text");
+  assert.equal(await p.locator(".bz-read .rd-achip", { hasText: "angebot.pdf" }).count(), 1);
+  await p.close();
+});

@@ -5,6 +5,7 @@
 // Alex sends as himself, at once (no hold, no Rückgängig); a failed send puts the text and files back into the
 // composer.
 import { Fragment, type KeyboardEvent as RKeyboardEvent, type ReactNode, createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { buzzMediaSrc, buzzChannel, buzzChannels, buzzDelete, buzzEdit, buzzFollow, buzzLink, buzzMore, buzzPeople, buzzReact, buzzRead, buzzSend, buzzStatus, buzzThread, buzzUnread, buzzPin, buzzSave, buzzTyping, useTypers, type Typer, buzzUpload, buzzWillShrink, type BuzzFile, onBuzzMsg, onBuzzPins, onBuzzReact, type BuzzChannel, type BuzzMsg, type BuzzPerson, type BuzzStatus } from "../../lib/buzz.ts";
 import { onLive } from "../../lib/live.ts";
 import { remind, useReminders } from "../../lib/reminders.ts";
@@ -28,9 +29,10 @@ import { PeekTrigger } from "./BuzzProfile.tsx";
 import { ChannelBar, ChannelMenu, NewButton, NewMessageDialog } from "./BuzzChannelActs.tsx";
 import type { BuzzActivityItem, BuzzDirPerson } from "../../lib/buzz.ts";
 import { BuzzActivity, useActivity } from "./BuzzActivity.tsx";
-import { DraftCards, DraftMirror, OutsideNotice, draftChips, draftWho, keptAgents, noCard, type Pick } from "./BuzzDraft.tsx";
+import { DraftCards, DraftMirror, OutsideNotice, draftChips, draftWho, keptAgents, noCard } from "./BuzzDraft.tsx";
 import { BuzzSaved, REMIND, RemindDialog, hint, useSaved, type SavedOpen } from "./BuzzSaved.tsx";
 import { applyFormat, FORMATS, formatKey, pastedTable, type BuzzFormat } from "../../lib/buzzFormat.ts";
+import { addToDraft, draftKey, joinDraft, joinMore, joinPicks, onDraftAdd, storeMore, storePicks, storeText, storedMore, storedPicks, storedText, wantsFocus, type DraftAdd, type Pick } from "../../lib/buzzDraft.ts";
 import { AskJeff, putDraft, type AskTarget } from "./BuzzJeff.tsx";
 import { CommsToast, Quiet, ago, byDay, dayLabel, hhmm, useSend, type SendSpec, type Sending } from "./shared.tsx";
 import { deFormat } from "../../lib/dates.ts";
@@ -150,7 +152,7 @@ export function BuzzPage({ focus, agent, session }: { focus: BuzzFocus | null; a
   const [threadIn, setThreadInState] = useState<"sheet" | "side">(() => (readJson<string>(THREAD_KEY, "sheet") === "side" ? "side" : "sheet"));
   const setThreadIn = (v: "sheet" | "side") => (setThreadInState(v), localStorage.setItem(THREAD_KEY, JSON.stringify(v)));
   const [jump, setJump] = useState<string | null>(null);
-  const { sending, send, note, setNote } = useSend("rd-mo-restore");
+  const { sending, send, note, setNote } = useSend();
   const [fwd, setFwd] = useState<{ c: string; m: BuzzMsg } | null>(null);
 
   const load = () => {
@@ -1056,37 +1058,42 @@ function ReplyLine({ m, people, onOpen }: { m: BuzzMsg; people: Record<string, B
 
 /** The Composer with @-mentions from the community's people and a draft kept per place. */
 function BuzzComposer({ c, ch, root, author, placeholder, send: go, place, alsoTo }: { c: string; ch: string; root: string | null; author: string | null; placeholder: string; send: (s: SendSpec) => void; place: string; /** a thread reply may also go to this channel (Buzz "Also send to channel") */ alsoTo?: string }) {
-  const [also, setAlso] = useState(false);
+  const key = draftKey(c, ch, root);
+  const [kept] = useState(() => storedMore(key));
+  const [also, setAlso] = useState(kept.also);
   const custom = useCustomEmoji(c);
   const [emojiAt, setEmojiAt] = useState<HTMLElement | null>(null);
-  const key = `jeff.buzz.draft:${c}:${ch}:${root ?? ""}`;
-  const [text, setTextState] = useState(() => localStorage.getItem(key) ?? "");
+  const [text, setTextState] = useState(() => storedText(key));
   const setText = (v: string) => {
     // Buzz composer-emoticons: ":D" then a space becomes 😄 (one undo in Buzz; here the next keystroke).
     if (v === text + " ") v = emoticonBefore(v) ?? v;
     // Buzz sends "typing" only on a real change with text in the field (MessageComposer notifyTyping).
     if (author && v.trim() && v !== text) void buzzTyping(c, ch, root).catch(() => {});
     setTextState(v);
-    if (v) localStorage.setItem(key, v);
-    else localStorage.removeItem(key);
+    storeText(key, v);
   };
   const people = usePeople(c);
   const typing = useTypers(c, (t) => t.ch === ch && t.root === root && !t.bot);
   // Who the draft names (Buzz mention-draft): picked people (notify, or "@." quietly), kept with the draft.
-  const [picks, setPicksState] = useState<Pick[]>(() => readJson<Pick[]>(key + ":who", []));
-  const setPicks = (l: Pick[]) => (setPicksState(l), l.length ? localStorage.setItem(key + ":who", JSON.stringify(l)) : localStorage.removeItem(key + ":who"));
-  const [addOut, setAddOut] = useState<string[]>([]);
+  const [picks, setPicksState] = useState<Pick[]>(() => storedPicks(key));
+  const setPicks = (l: Pick[]) => (setPicksState(l), storePicks(key, l));
+  const [addOut, setAddOut] = useState<string[]>(kept.add);
   const here = useContext(ChansCtx).find((x) => x.c === c && x.id === ch);
   const meKey = meOf.get(c) ?? null;
   const chips = useMemo(() => draftChips(text, picks, people, here?.members, meKey), [text, picks, people, here?.members, meKey]);
   const [pick, setPick] = useState(0);
   // Pictures and files: uploaded to the relay as Alex as soon as they are added (paperclip, paste, drop),
   // sent with the text. A local preview stands in for pictures while they upload.
-  const [files, setFiles] = useState<(BuzzFile & { preview?: string })[]>([]);
+  const [files, setFiles] = useState<(BuzzFile & { preview?: string })[]>(kept.files);
   const [busy, setBusy] = useState<{ name: string; preview?: string; av?: boolean; big?: boolean; sent?: boolean }[]>([]);
   const [err, setErr] = useState<string | null>(null);
   const fileIn = useRef<HTMLInputElement>(null);
-  useEffect(() => setFiles([]), [key]);
+  // "#name" picked from the list → the channel's id
+  const [links, setLinks] = useState(kept.links);
+  // Kept with the text, so a reload or another channel in between costs neither attachments nor links.
+  // "Auch an #… senden" only with something to send: an empty thread opens with it off.
+  const alsoKept = also && (!!text.trim() || files.length > 0);
+  useLayoutEffect(() => storeMore(key, { files: files.map(({ preview: _, ...f }) => f), links, add: addOut, also: alsoKept }), [key, files, links, addOut, alsoKept]);
   const addFiles = (list: File[]) => {
     setErr(null);
     for (const f of list) {
@@ -1116,19 +1123,10 @@ function BuzzComposer({ c, ch, root, author, placeholder, send: go, place, alsoT
     window.addEventListener("keydown", k);
     return () => window.removeEventListener("keydown", k);
   }, [place, root]);
-  useEffect(() => {
-    const f = (e: Event) => {
-      const h = (e as CustomEvent<Sending>).detail;
-      if (h.place === place) (setTextState((t) => (t.trim() ? t : h.text)), h.text && localStorage.setItem(key, h.text), h.files?.length && setFiles((f) => [...f, ...h.files!]));
-    };
-    window.addEventListener("rd-mo-restore", f);
-    return () => window.removeEventListener("rd-mo-restore", f);
-  }, [place]);
   // Completions as in Buzz's composer: "@" people, "#" channels (ChannelCompletion), ":name" emoji
   // (EmojiCompletion). Tab or Enter takes the chosen one, the arrows move, Esc leaves the text as typed.
   const allChans = useContext(ChansCtx);
   const [shut, setShut] = useState<string | null>(null);
-  const linked = useRef(new Map<string, string>());
   const [emo, setEmo] = useState<{ q: string; list: readonly EmojiMatch[] }>({ q: "", list: [] });
   const mm = text.match(/(?:^|\s)@(\.?)([^\s@]{0,30})$/);
   const hm = text.match(/(?:^|\s)#([^\s#\[\]()]{0,40})$/);
@@ -1161,7 +1159,7 @@ function BuzzComposer({ c, ch, root, author, placeholder, send: go, place, alsoT
               .filter((x) => x.c === c && x.member && !x.dm && x.name.toLowerCase().includes(hm[1].toLowerCase()))
               .sort((a, b) => Number(!a.name.toLowerCase().startsWith(hm[1].toLowerCase())) - Number(!b.name.toLowerCase().startsWith(hm[1].toLowerCase())) || b.lastAt - a.lastAt)
               .slice(0, 6)
-              .map((x) => ({ key: x.id, label: x.name, face: <span className="bz-hash" aria-hidden="true">#</span>, take: () => (linked.current.set(x.name, x.id), replaceTail(/#([^\s#\[\]()]{0,40})$/, "#" + x.name + " ")) }))
+              .map((x) => ({ key: x.id, label: x.name, face: <span className="bz-hash" aria-hidden="true">#</span>, take: () => (setLinks((l) => [...l.filter(([n]) => n !== x.name), [x.name, x.id]]), replaceTail(/#([^\s#\[\]()]{0,40})$/, "#" + x.name + " ")) }))
           : eq && emo.q === eq.query
             ? [
                 // The community's own first (Buzz EmojiCompletion: custom emoji rank with the standard set by name).
@@ -1184,7 +1182,40 @@ function BuzzComposer({ c, ch, root, author, placeholder, send: go, place, alsoT
     sel.current = null;
     el.focus();
     el.setSelectionRange(r.start, r.end);
+    if (r.end === el.value.length) el.scrollTop = el.scrollHeight; // a long draft: the caret's line in sight
   }, [text]);
+  const toEnd = () => {
+    const el = fieldEl();
+    if (!el) return;
+    el.focus();
+    el.setSelectionRange(el.value.length, el.value.length);
+    el.scrollTop = el.scrollHeight;
+  };
+  // Jeff's draft or a failed send comes in: beside what is typed here, never over it (lib/buzzDraft.ts).
+  const take = (a: DraftAdd) => {
+    const el = fieldEl();
+    const next = joinDraft(text, a.text, a.at);
+    if (next !== text) {
+      const by = a.at === "above" ? next.length - text.length : 0;
+      if (a.focus) sel.current = { start: next.length, end: next.length };
+      else if (el && document.activeElement === el) sel.current = { start: el.selectionStart + by, end: el.selectionEnd + by };
+      setTextState(next);
+      storeText(key, next);
+    } else if (a.focus) toEnd();
+    if (a.picks?.length) setPicks(joinPicks(picks, a.picks));
+    const m = joinMore({ files, links, add: addOut, also }, a, !text.trim());
+    setFiles(m.files);
+    setLinks(m.links);
+    setAddOut(m.add);
+    setAlso(m.also);
+  };
+  // At once: a second one right after it must see the first.
+  const takeRef = useRef(take);
+  takeRef.current = take;
+  useEffect(() => onDraftAdd(key, (a) => flushSync(() => takeRef.current(a))), [key]);
+  useEffect(() => {
+    if (wantsFocus(key)) toEnd();
+  }, [key]);
   const edit = (r: { text: string; start: number; end: number }) => {
     sel.current = { start: r.start, end: r.end };
     setText(r.text);
@@ -1195,7 +1226,7 @@ function BuzzComposer({ c, ch, root, author, placeholder, send: go, place, alsoT
   };
   /** "#name" picked from the list goes out as Buzz's channel link; typed by hand it stays text. */
   const withLinks = (v: string) =>
-    [...linked.current].reduce((acc, [name, id]) => acc.replace(new RegExp(`(^|[\\s(])#${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\p{L}\\p{N}_-])`, "gu"), (_, pre) => `${pre}[\\#${name}](buzz://channel/${encodeURIComponent(id)})`), v);
+    links.reduce((acc, [name, id]) => acc.replace(new RegExp(`(^|[\\s(])#${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\p{L}\\p{N}_-])`, "gu"), (_, pre) => `${pre}[\\#${name}](buzz://channel/${encodeURIComponent(id)})`), v);
   const send = (v: string) => {
     if (!author || busy.length) return;
     if (hits.length) return (hits[pick] ?? hits[0]).take();
@@ -1204,14 +1235,15 @@ function BuzzComposer({ c, ch, root, author, placeholder, send: go, place, alsoT
     const who = draftWho(v, chips, addOut);
     if (who.quiet.length > 32) return setErr("Höchstens 32 Personen ohne Benachrichtigung nennen.");
     const out = withLinks(who.text);
-    linked.current.clear();
+    setLinks([]);
     setText("");
     setFiles([]);
     setPicks([]);
     setAddOut([]);
     const bc = !!root && also;
+    const back: DraftAdd = { text: v, at: "above", files, picks, links, add: addOut, also };
     setAlso(false);
-    go({ place, text: v, files: files, run: () => buzzSend(c, ch, out, root ?? undefined, fs, bc, { mentions: who.mentions, quiet: who.quiet, add: who.add }) });
+    go({ place, text: v, files: files, onFail: () => addToDraft(key, back), run: () => buzzSend(c, ch, out, root ?? undefined, fs, bc, { mentions: who.mentions, quiet: who.quiet, add: who.add }) });
   };
   return (
     <div

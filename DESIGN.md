@@ -985,6 +985,10 @@ switch to Buzz Desktop. Jeff's colours and tokens, never Buzz's lime.
   Jeff's field stay whole. Both fields grow to 120px, in a low window to 13vh, then scroll inside. Jeff's send button
   carries the spark and the name "Jeff fragen" (`Composer` `sendAs`), the one to the person keeps the arrow. A new
   question goes to the top of the panel's list; the page and the message list never move.
+- **Nothing replaces typed text in a Buzz composer** (`lib/buzzDraft.ts`): Jeff's draft goes below it after a blank line
+  (focus in the field, caret at the end, the same draft only once), a failed send comes back above it (the caret keeps
+  its place) with attachments, mentions and channel links, also when its channel or thread is closed meanwhile. Field
+  and store always hold the same, attachments included.
 - **Typing as in Buzz**: people who type here float as a small glass pill just above the composer (three 4px dots
   pulsing over 1.4 s, "Mara schreibt"); agents at work show at the end of the list ("Kira arbeitet", face, dots)
   and as a 26×15 dots badge in their sidebar row. No motion under reduced motion.
