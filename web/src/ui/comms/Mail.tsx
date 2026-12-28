@@ -11,6 +11,7 @@ import { Md } from "../../lib/md.tsx";
 import { mailAttUrl, mailHtmlUrl, mailJeff, mailJeffDrop, mailSend, mailStatus, mailSync, mailThread, mailThreads, setLabels, setSenderArea, type JeffNote, type JeffNotes, type MailBox, type MailMessage, type MailThread, type OutFile, type SendMail } from "../../lib/mail.ts";
 import { areaLooks, type AreaLook } from "../areas.ts";
 import type { MailFocus } from "../nav.ts";
+import { Frame } from "../Frame.tsx";
 import { Button, Icon, IconButton, LinkButton, Menu, MenuItem, Tabs, cx, useDismiss } from "../ui.tsx";
 import { CommsToast, Quiet, hhmm, shortTime, useSend } from "./shared.tsx";
 
@@ -591,7 +592,7 @@ function MailFrame({ box, message, source }: { box: string; message: string; sou
     return () => (f.removeEventListener("load", onLoad), ro?.disconnect(), outer.disconnect());
   }, [box, message]);
   // Same origin but no scripts: the page can measure the mail; the mail can run nothing.
-  return <iframe ref={ref} className={cx("mframe", designed && "designed")} title="Mail" sandbox="allow-same-origin allow-popups allow-popups-to-escape-sandbox" src={mailHtmlUrl(box, message)} style={{ height: h }} />;
+  return <Frame ref={ref} className={cx("mframe", designed && "designed")} title="Mail" sandbox="allow-same-origin allow-popups allow-popups-to-escape-sandbox" src={mailHtmlUrl(box, message)} style={{ height: h }} />;
 }
 
 function MailMsg({ box, m, open, onToggle, onForward }: { box: string; m: MailMessage; open: boolean; onToggle: () => void; onForward: () => void }) {

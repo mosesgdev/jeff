@@ -41,6 +41,15 @@ before(async () => {
   url = `http://127.0.0.1:${a.port}/`;
   browser = await chromium.launch({ headless: true, ...(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : { channel: "chrome" }) });
   page = await browser.newPage();
+  // Every document a frame is given: a second one while the first loads aborts it (28 Dec, app/keepview.cjs).
+  await page.addInitScript(() => {
+    const docs: string[] = ((window as any).docs = []);
+    const set = Element.prototype.setAttribute;
+    Element.prototype.setAttribute = function (k, v) {
+      if (this.tagName === "IFRAME" && k.toLowerCase() === "srcdoc") docs.push(String(v));
+      return set.call(this, k, v);
+    };
+  });
   await page.goto(url);
   // (the first run optimizes dependencies and may reload the page once)
   await page.waitForFunction(() => ((window as any).probes?.length ?? 0) > 0, null, { timeout: 30_000 });
@@ -57,6 +66,18 @@ test("the frame is sandboxed without allow-same-origin and has an opaque origin"
   assert.equal(await page.locator("iframe.rd-wdg-f").getAttribute("sandbox"), "allow-scripts");
   const r = (await page.evaluate(() => (window as any).probes[0])) as Record<string, unknown>;
   assert.equal(r.origin, "null");
+});
+
+test("the frame gets its document once, with Jeff's real tokens in it", async () => {
+  const docs = (await page.evaluate(() => (window as any).docs)) as string[];
+  assert.equal(docs.length, 1);
+  assert.match(docs[0], /--foreground:[^;}]+/);
+});
+
+test("the first size counts at once, without the easing of later ones", async () => {
+  await page.waitForFunction(() => document.querySelector(".rd-wdg.is-ease"));
+  assert.equal(await page.locator(".rd-wdg").getAttribute("aria-busy"), "false");
+  assert.equal(await page.$eval("iframe.rd-wdg-f", (f) => getComputedStyle(f).opacity), "1");
 });
 
 test("a widget cannot read Jeff's document, storage, cookies or /api, and reaches the server not at all", async () => {
@@ -107,4 +128,13 @@ test("a theme change reaches the widget live, without reloading it", async () =>
   const dark = await f.evaluate(() => (window as any).readVar());
   assert.notEqual(dark, light);
   assert.equal(await f.evaluate(() => (window as any).loadedAt), id, "same document, not reloaded");
+});
+
+test("a rewritten file: one new document, then the theme again without one", async () => {
+  await page.evaluate(() => (window as any).setHtml("<!doctype html><p id=neu>Neu</p>"));
+  await frame().locator("#neu").waitFor();
+  assert.equal(await page.evaluate(() => (window as any).docs.length), 2);
+  await page.evaluate(() => (window as any).setDark(false));
+  await page.waitForFunction(() => (document.querySelector("iframe.rd-wdg-f") as HTMLIFrameElement).style.colorScheme === "light");
+  assert.equal(await page.evaluate(() => (window as any).docs.length), 2);
 });

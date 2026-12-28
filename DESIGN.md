@@ -890,10 +890,12 @@ sits beside it (40px hit area). The share token `sk` is never shown, only in the
 once per answer, also when a `::browser` row names it. Press: the card 0.99 (a wide surface), the copy icon 0.96,
 iPhone 0.98; focus draws the ring on the card without moving it. `::preview{file="/abs.html"}` is the widget
 (`.rd-wdg`, iPhone `WidgetBlock`): no frame or card of its own, the answer's ground shows through, the chat
-column's width (at most 960px), its height follows the content (40–1200px, eased, no inner scrolling). Widgets
+column's width (at most 960px), its height follows the content (40–1200px, eased, no inner scrolling). Until it tells
+its size a calm `--soft` ground stands there (6px corners like the frame), then the widget fades in; its first size counts
+at once and is remembered per file, so opening the session again moves nothing below it. Widgets
 write against `--foreground`, `--muted-foreground`, `--accent` (= `--prim`), `--border` (= `--hair`), `--card`
 (= `--stage`) and get the app font; a theme switch reaches them live. An unreachable widget is one quiet line
-"Name · nicht erreichbar" (`--ink3`), never an error box. Any other complete `::name{…}` line is a link row (with an
+"Name · nicht erreichbar" (`--ink3`), never an error box; it reads its file again once the server is back. Any other complete `::name{…}` line is a link row (with an
 http(s) URL) or a quiet text line (`.rd-dnote`, `text-wrap: pretty`). While an answer streams, a half directive is
 held back, never flickers in as text. Inside code blocks everything stays code.
 
