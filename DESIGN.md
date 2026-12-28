@@ -853,7 +853,17 @@ whole. Fokus' composer floats over the margin thread: centred, at most 560px, `-
 thread fading out under it, growing to about six lines; asking Jeff it says "Antworte, um Jeff zu steuern …". All
 variant styles live in `composer.css`.
 
-**Bildschirm teilen (GPT Live, 28 Dec).** One button in the call's bar over the composer, left of Beenden, from the moment
+**Anruf (28 Dec; `CallBar.tsx`).** The phone (36 px icon, "Jeff anrufen") stands right of the search in the navbar's
+middle island, at every width; while a call runs it lies down, reads "Auflegen" and has the `--sel` ground. The call itself
+is one bar, app-wide, never in a composer: an island of 44 px under the navbar, centred, at most 560 px (radius 13 = 9 + 4,
+`--float`). It stands in the page's flow, so the page starts under it and nothing is covered, also with the transcript open
+and in Fokusmodus. Left the five bars and one word (Verbindet …, Hört zu, Jeff denkt nach …, Jeff spricht, Stumm), then
+"Gespräch öffnen" (once a session exists) and the chevron for the Mitschrift; right Bildschirm teilen, Stumm, Auflegen (the
+one red button). On = filled ink (Teilt Bildschirm, Stumm). An error is red words with "Schließen", on every page until
+closed; "Gespräch beendet" goes by itself after 4 s. On a phone or touch screen the call is fullscreen (`.rd-livefs`) with
+one more button, the chevron at the top, that makes it this bar.
+
+**Bildschirm teilen (GPT Live, 28 Dec).** One button in the call's bar, left of Stumm, from the moment
 the call stands: "Bildschirm teilen" (quiet, icon and word); while sharing the same button is filled ink, "Teilt
 Bildschirm ×", and a click ends it. No preview, no second surface. While macOS' picker is open nothing changes, so a click
 asks again. A cancelled picker says nothing. A refusal is one calm `--ink2` line under the head (never red: the call goes on)

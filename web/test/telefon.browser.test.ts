@@ -1,0 +1,251 @@
+// The phone with Jeff in the whole app (headless Chrome, never a window on screen; made-up server and call,
+// telefon/main.tsx and livecall/fake.ts): one call from the navbar that goes on through every page, one bar that is
+// always there and covers nothing, its own conversation without Bereich, no jump, no second call.
+// Before 28 Dec the bar lived in the composer that had started the call: on the next page it was gone while the
+// microphone and the shared screen went on, with no way to hang up.
+// Run: pnpm test:web (needs Google Chrome; set CHROME_PATH otherwise).
+import { after, before, test } from "node:test";
+import assert from "node:assert/strict";
+import { createServer, type ViteDevServer } from "vite";
+import react from "@vitejs/plugin-react";
+import { chromium, type Browser, type Page } from "playwright-core";
+import { endBrowser } from "./end.ts";
+import { fakeLive } from "./livecall/fake.ts";
+
+let vite: ViteDevServer;
+let browser: Browser;
+let url = "";
+before(async () => {
+  vite = await createServer({ configFile: false, root: import.meta.dirname + "/telefon", publicDir: import.meta.dirname + "/../public", cacheDir: import.meta.dirname + "/../../node_modules/.vite-telefon-test", plugins: [react()], logLevel: "error", server: { host: "127.0.0.1", port: 0 }, optimizeDeps: { include: ["react", "react-dom/client", "react/jsx-dev-runtime"] } });
+  await vite.listen();
+  url = `http://127.0.0.1:${(vite.httpServer!.address() as { port: number }).port}/`;
+  browser = await chromium.launch({ headless: true, ...(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : { channel: "chrome" }) });
+});
+after(async () => {
+  await endBrowser(browser);
+  await vite?.close();
+});
+
+const BAR = "section.rd-live";
+async function open(view = "heute", o: { width?: number; height?: number; answer?: string; touch?: boolean } = {}) {
+  const p = await browser.newPage({ viewport: { width: o.width ?? 1440, height: o.height ?? 800 }, hasTouch: !!o.touch });
+  await p.addInitScript(fakeLive, { answer: o.answer ?? "video" });
+  await p.addInitScript(() => localStorage.setItem("jeff.nav", "top"));
+  await p.goto(url + "#" + encodeURIComponent(view));
+  await p.waitForSelector("header.tb", { timeout: 20_000 });
+  return p;
+}
+const phone = (p: Page) => p.locator("header.tb").getByRole("button", { name: "Jeff anrufen" });
+async function start(p: Page) {
+  await phone(p).click();
+  await p.waitForSelector(BAR + ".listening");
+}
+const go = async (p: Page, v: string) => {
+  await p.evaluate((h) => void (location.hash = encodeURIComponent(h)), v);
+  await p.waitForFunction((h) => decodeURIComponent(location.hash.slice(1)) === h, v);
+  await p.waitForTimeout(250);
+};
+const at = (p: Page) => p.evaluate(() => decodeURIComponent(location.hash.slice(1)));
+const live = (p: Page, f: string) => p.evaluate(`(() => { const L = window.live; return ${f}; })()`) as Promise<any>;
+const posts = (p: Page, path: string) => p.evaluate((x) => (window as any).posts.filter((q: any) => q.path === x).map((q: any) => q.body), path) as Promise<any[]>;
+let n = 0;
+const say = (p: Page, text: string) => live(p, `(L.emit({ type: "session.input_transcript.delta", delta: ${JSON.stringify(text)} }), L.emit({ type: "session.delegation.created", delegation: { id: "d${++n}" } }))`);
+const answers = (p: Page) => live(p, "L.sent.filter((e) => e.type === 'session.commentary.append').map((e) => e.content)");
+/** The bar is there once, in the window, over nothing: the page starts under it. */
+async function bar(p: Page, where: string) {
+  assert.equal(await p.locator(BAR).count(), 1, `${where}: eine Anzeige`);
+  const b = await p.evaluate((s) => {
+    const r = document.querySelector(s)!.getBoundingClientRect();
+    const st = document.querySelector("main.rd-stage")!.getBoundingClientRect();
+    const end = document.querySelector(s + ' [aria-label="Auflegen"]')!.getBoundingClientRect();
+    const hit = document.elementFromPoint(end.x + end.width / 2, end.y + end.height / 2);
+    return { l: r.left, r: innerWidth - r.right, gap: st.top - r.bottom, hit: !!hit?.closest('[aria-label="Auflegen"]'), wide: document.documentElement.scrollWidth > innerWidth };
+  }, BAR);
+  assert.ok(b.l >= 0 && b.r >= 0 && b.gap >= 0 && b.hit && !b.wide, `${where}: ${JSON.stringify(b)}`);
+}
+
+test("through every page: the bar, sharing and hanging up stay; hanging up ends microphone and picture; no jump", async () => {
+  const p = await open("heute");
+  await p.evaluate(() => {
+    const g = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+    navigator.mediaDevices.getUserMedia = async (c) => ((window as any).mic = await g(c));
+  });
+  await start(p);
+  assert.equal(await at(p), "heute", "the view stays");
+  await p.click(BAR + " .share");
+  await p.waitForSelector(BAR + " .share.on");
+  for (const v of ["bereich:nord", "bereich:nord|hermes~angebot", "jeff", "eingang", "buzz", "mail", "whatsapp", "kalender", "heute"]) {
+    await go(p, v);
+    await bar(p, v);
+    assert.equal((await p.locator(BAR + " .share.on").textContent())!.trim(), "Teilt Bildschirm", v);
+    assert.equal(await live(p, "L.tracks[0].readyState"), "live");
+  }
+  // A question while Alex is somewhere else: his view stays.
+  await go(p, "buzz");
+  await say(p, "Was steht heute an?");
+  await p.waitForFunction(() => (window as any).live.sent.some((e: any) => e.type === "session.commentary.append"));
+  assert.equal(await at(p), "buzz");
+  await p.getByRole("button", { name: "Stumm" }).click();
+  assert.equal(await p.evaluate(() => (window as any).mic.getAudioTracks()[0].enabled), false);
+  await go(p, "eingang");
+  assert.match((await p.locator(BAR + " .rd-live-l").textContent())!, /Stumm/);
+  await p.click(BAR + ' [aria-label="Auflegen"]');
+  assert.equal(await p.locator(BAR).count(), 0);
+  assert.equal(await p.evaluate(() => (window as any).mic.getTracks()[0].readyState), "ended");
+  assert.equal(await live(p, "L.tracks[0].readyState"), "ended");
+  // The next call starts with the microphone on and without a picture.
+  await start(p);
+  assert.equal(await p.locator(BAR + " .mute.on").count(), 0);
+  assert.equal(await p.locator(BAR + " .share.on").count(), 0);
+  await p.close();
+});
+
+test("its own conversation: no Bereich, no project, one per call; the place goes along, no content; a click opens it", async () => {
+  const p = await open("bereich:nord|hermes~angebot");
+  await start(p);
+  assert.equal((await posts(p, "/api/sessions/start")).length, 0, "no session before the first hand-off");
+  assert.equal(await p.getByRole("button", { name: "Gespräch öffnen" }).count(), 0);
+  await say(p, "Worum geht es hier?");
+  // At once a second one: it waits for the same session.
+  await say(p, "Und was fehlt noch?");
+  await p.waitForFunction(() => (window as any).live.sent.filter((e: any) => e.type === "session.commentary.append").length === 2);
+  const [s, ...more] = await posts(p, "/api/sessions/start");
+  assert.equal(more.length, 0);
+  assert.deepEqual([s.title, s.area, s.project, s.voiceFrom], ["Gespräch mit Jeff", null, null, undefined]);
+  const [said, hint] = s.prompt.split("\n\n--- Attached Context ---\n");
+  assert.equal(said, "Worum geht es hier?");
+  assert.match(hint, /Seite: Bereich Kunde Nord/);
+  assert.match(hint, /„Angebot für Nord prüfen“ \(Id hermes~angebot\)/);
+  assert.ok(!/Lieferzeit|drei Punkte/.test(hint), "only the place");
+  assert.equal(s.voice, true);
+  // On Buzz: the page's name and nothing from it.
+  await go(p, "buzz");
+  await say(p, "Und das hier?");
+  await p.waitForFunction(() => (window as any).live.sent.filter((e: any) => e.type === "session.commentary.append").length === 3);
+  const texts = (await p.evaluate(() => (window as any).rpcs.filter((r: any) => r.method === "prompt.submit").map((r: any) => r.params.text))) as string[];
+  assert.match(texts.at(-1)!, /^Und das hier\?\n\n--- Attached Context ---\n[\s\S]*Seite: Buzz$/);
+  assert.ok(!/Geheim|Mara|allgemein/.test(texts.join()));
+  assert.deepEqual(await answers(p), ["Erledigt.", "Erledigt.", "Erledigt."]);
+  assert.equal((await posts(p, "/api/sessions/start")).length, 1);
+  assert.equal(await at(p), "buzz");
+  // Counts as open in front while the call runs, so nothing is told twice; over with the call.
+  const here = (await posts(p, "/api/notify/presence")).filter((x) => x.device === "web-anruf");
+  assert.ok(here.length && here[0].fg && /^hermes~neu/.test(here[0].session));
+  await p.getByRole("button", { name: "Gespräch öffnen" }).click();
+  await p.waitForFunction(() => /jeff\|hermes~neu/.test(decodeURIComponent(location.hash)));
+  assert.equal(await p.getByText("Ansicht in der Jeff-App").count(), 0, "the hint is not in the transcript");
+  await bar(p, "das Gespräch");
+  await p.click(BAR + ' [aria-label="Auflegen"]');
+  assert.deepEqual((await posts(p, "/api/notify/presence")).filter((x) => x.device === "web-anruf").at(-1), { device: "web-anruf", fg: false, session: null, need: null });
+  // The next call is the next conversation.
+  await start(p);
+  await say(p, "Hallo.");
+  await p.waitForFunction(() => (window as any).posts.filter((q: any) => q.path === "/api/sessions/start").length === 2);
+  await p.close();
+});
+
+test("beside an open session: linked to it, in its Bereich and project, the same bar, no jump; the end is told", async () => {
+  const p = await open("bereich:nord|hermes~angebot");
+  await p.locator(".rd-livebtn").first().click();
+  await p.waitForSelector(BAR + ".listening");
+  assert.equal((await posts(p, "/api/voice/live"))[0].origin, "hermes~angebot");
+  await say(p, "Was fehlt?");
+  await p.waitForFunction(() => (window as any).live.sent.some((e: any) => e.type === "session.commentary.append"));
+  const [s] = await posts(p, "/api/sessions/start");
+  assert.deepEqual([s.title, s.area, s.project, s.voiceFrom], ["Gespräch zu „Angebot für Nord prüfen“", "nord", "messe", "hermes~angebot"]);
+  assert.match(s.prompt, /--- Attached Context ---\nKontext der Session/);
+  assert.equal(await at(p), "bereich:nord|hermes~angebot");
+  await go(p, "heute");
+  await bar(p, "heute");
+  await p.click(BAR + ' [aria-label="Auflegen"]');
+  await p.waitForFunction(() => (window as any).posts.some((q: any) => q.path === "/api/voice/ended"));
+  await p.close();
+});
+
+test("never two calls: every voice button hangs up or does nothing while one runs", async () => {
+  const p = await open("heute");
+  await start(p);
+  const speak = p.getByRole("button", { name: "Sprechen", exact: true });
+  if (await speak.count()) await speak.first().click();
+  await go(p, "jeff");
+  assert.equal(await p.locator(".rd-livebtn").first().getAttribute("aria-label"), "Auflegen");
+  assert.equal(await phone(p).count(), 0);
+  assert.equal((await posts(p, "/api/voice/live")).length, 1);
+  await p.locator(".rd-livebtn").first().click();
+  assert.equal(await p.locator(BAR).count(), 0);
+  // Two quick clicks: one call at most, never two lines.
+  await phone(p).dblclick();
+  await p.waitForTimeout(300);
+  assert.ok((await p.locator(BAR).count()) <= 1);
+  assert.ok((await posts(p, "/api/voice/live")).length <= 2);
+  await p.close();
+});
+
+test("hung up while the microphone is still asked for: it does not stay open", async () => {
+  const p = await open("heute");
+  await p.evaluate(() => {
+    const g = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+    navigator.mediaDevices.getUserMedia = async (c) => (await new Promise((ok) => ((window as any).allow = ok)), ((window as any).mic = await g(c)));
+  });
+  await phone(p).click();
+  await p.click(BAR + ' [aria-label="Auflegen"]');
+  await p.evaluate(() => (window as any).allow());
+  await p.waitForFunction(() => (window as any).mic?.getTracks()[0].readyState === "ended");
+  assert.equal(await p.locator(BAR).count(), 0);
+  assert.equal((await posts(p, "/api/voice/live")).length, 0);
+  await p.close();
+});
+
+test("a deploy during the call reloads the page only after hanging up", async () => {
+  const p = await open("heute");
+  await start(p);
+  await p.evaluate(() => (((window as any).same = true), (window as any).__live({ t: "app.build", build: "neu" })));
+  await p.waitForTimeout(400);
+  assert.equal(await p.evaluate(() => (window as any).same), true);
+  await bar(p, "nach dem Deploy");
+  await Promise.all([p.waitForEvent("load"), p.click(BAR + ' [aria-label="Auflegen"]')]);
+  assert.equal(await p.evaluate(() => (window as any).same), undefined);
+  await p.close();
+});
+
+test("an error stays readable on every page until closed; the next call starts", async () => {
+  const p = await open("heute", { answer: "fail" });
+  await phone(p).click();
+  await p.waitForSelector(BAR + ".error");
+  await go(p, "eingang");
+  assert.match((await p.locator(BAR).textContent())!, /zu viele Anfragen/);
+  assert.equal(await phone(p).count(), 1);
+  await p.getByRole("button", { name: "Schließen" }).click();
+  assert.equal(await p.locator(BAR).count(), 0);
+  await p.close();
+});
+
+for (const width of [900, 955, 1100])
+  test(`${width}px and Fokusmodus: the phone in the navbar, the bar in the window, the transcript opens in place`, async () => {
+    const p = await open("jeff", { width });
+    const b = (await phone(p).boundingBox())!;
+    assert.ok(b.x > 0 && b.x + b.width < width);
+    await start(p);
+    await live(p, `(L.emit({ type: "session.input_transcript.delta", delta: "Hallo Jeff" }), L.emit({ type: "session.output_transcript.delta", delta: "Hallo Alex" }))`);
+    await bar(p, "jeff");
+    await p.getByRole("button", { name: "Mitschrift" }).click();
+    assert.match((await p.locator(BAR + " .rd-live-t").textContent())!, /Hallo Jeff.*Hallo Alex/);
+    await bar(p, "mit Mitschrift");
+    await p.keyboard.press("Control+Shift+F");
+    await p.waitForSelector(".rd-root.focus");
+    await p.waitForTimeout(300);
+    await bar(p, "Fokusmodus");
+    await p.close();
+  });
+
+test("on a phone: fullscreen, made small it goes on in the bar through the app", async () => {
+  const p = await open("jeff", { width: 390, height: 800, touch: true });
+  await p.locator(".rd-livebtn").first().click();
+  await p.waitForSelector(".rd-livefs.listening");
+  assert.equal(await p.locator(BAR).count(), 0, "one display");
+  await p.getByRole("button", { name: "Anruf klein anzeigen" }).click();
+  assert.equal(await p.locator(".rd-livefs").count(), 0);
+  await go(p, "eingang");
+  await bar(p, "eingang");
+  await p.close();
+});

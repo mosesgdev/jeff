@@ -410,6 +410,14 @@ selected text, pick a colour, paste from the clipboard history. Design rules: DE
   cost), German, English and mixed. On the iPhone the mic only dictates, GPT Live is the waveform; a recording
   that could not be written down (mini1 out of reach, a phone call, the app closed) is kept with "Erneut versuchen" /
   "Verwerfen", and its text only ever lands in the chat it was spoken in.
+- **Telefon mit Jeff** (Alex, 28 Dec): "Jeff anrufen" is on every page (the navbar's phone; Heute → Sprechen and the
+  waveform on Jeff's page are the same). One click starts the call; Alex goes on through Jeff meanwhile, and the call goes
+  on with him: one small bar on every page shows its state, Stumm, Bildschirm teilen and Auflegen, the transcript on
+  demand. Every such call is its own conversation ("Gespräch mit Jeff") without Bereich and project; its session is made
+  with the first hand-off to Jeff, and the view never jumps there (the bar opens it). Jeff is told with every hand-off
+  which page and session is open, so "das hier" works: the place only, never what a mail, Buzz or WhatsApp says, and it
+  assigns nothing. The waveform beside an open session still makes that session's own linked conversation, in the same
+  bar. Never two calls. Jeff never calls by himself, nothing listens outside a call.
 - **Bildschirm teilen im Gespräch** (Alex, 28 Dec): in a GPT Live call one button lets Jeff's voice see a window or a
   screen (Mac app and browser). It talks about what it sees by itself; what it hands to Jeff carries one still of that
   moment as a normal attachment, never without sharing. Every call starts without a picture; sharing ends with a click,

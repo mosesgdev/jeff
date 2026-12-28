@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="de">
+  <head><meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" /><title>Telefon-Test</title>
+    <script>
+      // The live stream: silent, but present; window.__live(e) plays an event. Here and not in main.tsx: lib/live.ts
+      // connects while it is imported.
+      window.EventSource = class {
+        static CLOSED = 2;
+        readyState = 1;
+        constructor() {
+          window.__live = (e) => this.onmessage?.({ data: JSON.stringify(e) });
+          queueMicrotask(() => this.onopen?.());
+        }
+        close() {}
+      };
+    </script>
+  </head>
+  <body style="margin:0"><div id="root"></div><script type="module" src="./main.tsx"></script></body>
+</html>

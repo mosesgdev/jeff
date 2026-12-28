@@ -350,13 +350,20 @@ session (the orchestrator) starts a T3 run (the worker) with the plugin tool `je
   10 s, 15 minutes at most, one call at a time), so no voice session runs on unseen. The watch plays half duplex
   (Alex stops Jeff with a tap: `cut`), and reports each call (route, engine, frame counts, a crash's reason) through
   the iPhone into the server log (`/api/voice/watch/report`). Details: `ios/README.md`.
+  On the web the call belongs to the app, not to a view (28 Dec): `web/src/lib/gptlive.ts` holds the one line (a second
+  start does nothing while it runs; mute and hanging up work at once, also in a hidden window),
+  `web/src/lib/phone.ts` says who is called (`callJeff` = its own session without Bereich, `callFrom(session)` = linked)
+  and `ui/CallBar.tsx` in the app's frame shows it. Every hand-off carries where Alex is (`lib/place.ts`: page, project,
+  session title and id) behind the "Attached Context" mark, hidden in transcripts. While a call runs a new build waits
+  with its reload, the call's session counts as open in front (`/api/notify/presence`, device `mac-anruf` / `web-anruf`),
+  and an answer the voice has got counts as read, so nothing is told twice.
   Started while a session is open (the start composer beside it), the call knows that session: `/api/voice/live`
   takes `origin` (its id), builds a compact context (title, Bereich, project, state, open question or approval, the
   last 14 turns shortened, at most 6000 characters; `web/src/lib/voiceOrigin.ts`) into the voice model's instructions
   and returns it; the page starts the call's own Hermes session with it as the first message's attached context
   (hidden in transcripts) and links it with `voiceFrom` (shown under the origin's Unter-Sessions, web and iOS; never
   reports back). When the call ends, `/api/voice/ended` leaves a quiet note in a Hermes origin. T3 turns come from
-  the T3 agent's `/sessions/digest?turns=1`. Without an origin GPT Live is unchanged.
+  the T3 agent's `/sessions/digest?turns=1`.
 - **WhatsApp senden nur mit Freigabe** (Alex, 21 Dec): Alex releases a send in the session, typed or spoken (in the
   car, hands on the wheel), never by a required click. The agent first names recipient, text and file name (readable
   aloud; GPT Live reads them out and passes his answer on verbatim, `server/voice` LIVE_BASE), Alex says yes, then
@@ -503,7 +510,7 @@ session (the orchestrator) starts a T3 run (the worker) with the plugin tool `je
 - Jetzt and the day line (step 3): Jetzt is Alex's own step for the most binding Zusage that fits today
   (`stepOf`: delegieren / schreiben / testen / entscheiden / besprechen, never the building itself), with one black
   button (An Jeff geben starts a session and links it to the Zusage; Chat öffnen; Session öffnen), Später (the next
-  one, per device and day) and Sprechen (GPT Live on Jeff's page). Alex's own time per Zusage follows from that step
+  one, per device and day) and Sprechen (calls Jeff, `lib/phone.ts`). Alex's own time per Zusage follows from that step
   (15 for writing or deciding, 45 for handing over and accepting, testing, talking). The day line runs from now:
   what is over in one line, events, focus blocks, 15 min after each focus block and 1 h before the end kept free.
   A Bereich with "Fokuszeit täglich schützen" (Bereich settings, `focus` in data/areas.json) and no focus block today

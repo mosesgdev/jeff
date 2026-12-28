@@ -5,7 +5,7 @@
 // after 1 h buffer, Alex's own time per Zusage 15/45/90), and for overdue ones that no longer fit a draft to agree
 // a new date. The draft only opens the WhatsApp chat with the text in the field; Jeff never sends it.
 // Step 3: Jetzt (Alex's own step for the most binding Zusage, fitting the free stretch he is in, one black button,
-// Später brings the next, Sprechen starts GPT Live on Jeff's page) and the day line from now (events, focus blocks,
+// Später brings the next, Sprechen calls Jeff (lib/phone.ts)) and the day line from now (events, focus blocks,
 // buffers; a side project without focus time today gets a free hour offered, written into Google only on a click).
 // Step 4: Braucht dich, only sessions that wait for Alex's decision (a question or an approval), answered right here
 // (QuickAnswer: the offered choices as buttons, Erlauben/Ablehnen, a reply), the longest waiting first. "X Sessions

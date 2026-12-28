@@ -116,12 +116,12 @@ test("no button where video is refused, the model does not see, or the browser c
   }
 });
 
-test("the bar fits a narrow composer beside a session: nothing over the edge, both buttons whole", async () => {
+test("the bar fits a narrow place: nothing over the edge, every button whole", async () => {
   const p = await call("video", undefined, "?w=360");
   await share(p).click();
   await p.waitForSelector(".rd-live .share.on");
   const [bar, ...btns] = await p.$$eval(".rd-live-h, .rd-live-h .rd-live-x", (els) => els.map((e) => ({ l: e.getBoundingClientRect().left, r: e.getBoundingClientRect().right, h: e.getBoundingClientRect().height })));
-  for (const b of btns) assert.ok(b.l >= bar.l && b.r <= bar.r + 0.5 && b.h < 32, JSON.stringify([bar, btns]));
+  for (const b of btns) assert.ok(b.l >= bar.l && b.r <= bar.r + 0.5 && b.h <= 36, JSON.stringify([bar, btns]));
   await p.close();
 });
 

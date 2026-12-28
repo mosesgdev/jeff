@@ -193,6 +193,11 @@
   line-height: inherit;
   font-family: inherit;
 }
+.rd .rd-live-x.share.on,
+.rd .rd-live-x.mute.on {
+  background: var(--ink);
+  color: var(--stage);
+}
 .rd.dark .rd-pop:not(.rd-light *),
 .rd .rd-dark .rd-pop,
 body.rd-on.rd-dark .rd-pop {

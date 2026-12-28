@@ -9,24 +9,22 @@ import { countParts, homeGroups, isNew, kindOf, ownKind, totals, type NeedKind }
 import { isReadAnswer, readHold } from "../../lib/readState.ts";
 import { HomeGroups, quiet } from "./Home.tsx";
 import { NarrowList, type NarrowGroup } from "./NarrowList.tsx";
-import { askSession, waitAnswer, archiveSession, closeSession, deleteSession, harnessLabel as hl, markUnread, moveSession, reopenSession, setConversation, setSessionProject, type Session } from "../../lib/sessions.ts";
+import { archiveSession, closeSession, deleteSession, harnessLabel as hl, markUnread, moveSession, reopenSession, setConversation, setSessionProject, type Session } from "../../lib/sessions.ts";
 import { AUTO_PROJECT, closeProject, createProject, onProjects, pickable, projectsNow, saveProjectSettings, useDocuments, useProjects, type Project } from "../../lib/projects.ts";
 import { dayLabel, generic, hm, isTalk, names, shortDay, startMs, titleOf, useMeetings, whenOf, type MeetingRow } from "../../lib/meetings.ts";
 import { QuickButtons, QuickReply, useQuickAnswer } from "./QuickAnswer.tsx";
 import { AskField, useContextMenu, type CtxItem } from "../ContextMenu.tsx";
 import type { AreaLook } from "../areas.ts";
-import { fileRef, fresh, stillAttachment, upload } from "../../lib/attach.ts";
-import { askAndWait, useCommands, type Attachment } from "../../lib/hermes.ts";
+import { fileRef, fresh, upload } from "../../lib/attach.ts";
+import { useCommands, type Attachment } from "../../lib/hermes.ts";
 import { startSession } from "../data.ts";
-import { post } from "../../lib/api.ts";
-import type { LiveOrigin } from "../../lib/gptlive.ts";
-import { withOrigin } from "../../lib/voiceOrigin.ts";
 import { info } from "../eingang/store.ts";
 import { type IconName, Button, Composer, Dot, Field, Icon, IconButton, Logo, Menu, MenuItem, RowMark, Spinner, StatusLabel, Swatch, Toast, cx } from "../ui.tsx";
 import { activeOf, btwTitle, byActivity, lastActive } from "../../lib/sessionOrder.ts";
 import { projectColor } from "../../lib/projectColor.ts";
 import { Glyph } from "./SessionTree.tsx";
 import { useAskFocus } from "../../lib/launcher.ts";
+import { callFrom, callJeff } from "../../lib/phone.ts";
 import { useHeldOrder, useHover } from "../../lib/stableOrder.ts";
 import { bereichModel, headLine, PROJECT_ROWS, stateLine, type BereichModel, type BRow } from "../../lib/bereichModel.ts";
 
@@ -525,55 +523,6 @@ export function StartComposer({ area, areas, sessions, agent, project, onSession
   useEffect(() => setT3(null), [area.id]);
   // ⌘J on Jeff's page itself (not in the narrow list beside a session, which ⌘J leaves): the cursor goes here.
   useAskFocus(overview && !narrow, () => fileIn.current?.parentElement?.querySelector<HTMLElement>(".rd-cw textarea"));
-  // GPT Live on Jeff's own page, into his main session: the one the first call started (remembered on this Mac) as
-  // long as it is still there, else a new one. Started while a session is open (Alex, 21 Dec): the call is its own
-  // new session, linked to that one (voiceFrom) and in its Bereich and project; its first message carries the
-  // origin's context (lib/voiceOrigin.ts), so Jeff knows at once what "hier" means.
-  const liveSes = useRef<Session | null>(null);
-  const callSes = useRef<Session | null>(null);
-  // `still`: the shared screen at that moment; it goes along as a normal attachment, or the question goes without.
-  const liveAsk = async (t: string, from: LiveOrigin | null, still: Blob | null) => {
-    const ask = async (s: Session) => {
-      if (s.harness === "hermes") {
-        const a = await stillAttachment(still, "inline");
-        return askAndWait(s.native, t, a ? [a] : []);
-      }
-      const a = await stillAttachment(still, "upload");
-      return askSession(s.id, t, a?.path ? [{ name: a.name, path: a.path, size: a.size }] : undefined);
-    };
-    const first = async () => {
-      const a = await stillAttachment(still, "upload");
-      return a ? `${t}\n\n${fileRef(a)}` : t;
-    };
-    if (from) {
-      const c = callSes.current;
-      if (c) return ask(c);
-      const o = sessions.find((x) => x.id === from.id);
-      const t0 = Date.now();
-      const r = await startSession({ title: `Gespräch zu „${from.title.length > 60 ? from.title.slice(0, 60).replace(/\s+\S*$/, "") + " …" : from.title}“`, titleSource: "derived", area: o?.area ?? null, project: o?.project ?? null, prompt: withOrigin(await first(), from.context), voiceFrom: from.id });
-      callSes.current = r as unknown as Session;
-      onSession(r.id);
-      return waitAnswer(r.id, t0);
-    }
-    const kept = localStorage.getItem("jeff.live.session");
-    const s = liveSes.current ?? sessions.find((x) => x.id === kept && x.state !== "failed") ?? null;
-    if (s) {
-      liveSes.current = s;
-      return ask(s);
-    }
-    const t0 = Date.now();
-    const r = await startSession({ title: "Gespräch mit Jeff", titleSource: "derived", area: null, prompt: await first() });
-    liveSes.current = r as unknown as Session;
-    localStorage.setItem("jeff.live.session", r.id);
-    onSession(r.id);
-    return waitAnswer(r.id, t0);
-  };
-  // The call is over: its origin gets a quiet note with the call's session (server/voice /api/voice/ended).
-  const liveEnd = () => {
-    const c = callSes.current;
-    callSes.current = null;
-    if (c) void post("/api/voice/ended", { session: c.id }).catch(() => {});
-  };
   const start = async (raw: string) => {
     let t = raw;
     let target = t3;
@@ -627,7 +576,8 @@ export function StartComposer({ area, areas, sessions, agent, project, onSession
           stack
           onSend={(t) => void start(t)}
           commands={t3 ? null : startCommands}
-          live={origin ? { ask: liveAsk, origin, onEnd: liveEnd } : overview ? { ask: liveAsk, context: "Jeffs Hauptsession" } : undefined}
+          // Beside an open session the call belongs to it (Alex, 21 Dec); on Jeff's page it is the phone (lib/phone.ts).
+          onCall={origin ? () => void callFrom(origin) : overview ? () => void callJeff() : undefined}
           attach={() => fileIn.current?.click()}
           onFiles={addFiles}
           canSend={atts.length > 0 && !uploading.length}

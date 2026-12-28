@@ -2144,25 +2144,69 @@ p.rd-phead-sub {
   color: var(--stage);
   background: var(--ink);
 }
+/* the phone lies down while a call runs: it hangs up */
+.rd .tb-call.on .rd-ico {
+  transform: rotate(135deg);
+}
+/* The call (CallBar.tsx): one bar on every page, an island like the navbar's (radius 13 = 9 + 4). It stands in the
+   page's flow under the navbar, so it covers neither a list nor a composer. */
 .rd .rd-live {
+  container: call / inline-size;
+  flex: none;
+  align-self: center;
   display: flex;
   flex-direction: column;
-  gap: var(--gap);
-  padding: var(--pad-card-c);
-  border-radius: 16px;
+  gap: var(--s1);
+  width: min(560px, 100%);
+  padding: var(--s1);
+  border-radius: 13px;
   background: var(--float);
   box-shadow: var(--float-shadow);
-  font-size: 13px;
+  font-size: var(--t-ui);
+  -webkit-font-smoothing: antialiased;
+  animation: rd-live-in 0.2s var(--ease-out);
+}
+@keyframes rd-live-in {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+}
+/* Fokusmodus: nothing else on top, the bar keeps the window's inset */
+.rd.focus:has(> .rd-live) {
+  padding-top: var(--inset-win);
+  gap: var(--inset-win);
+}
+.rd.focus > .rd-live {
+  max-width: calc(100% - 2 * var(--inset-win));
+}
+/* with the rail on the left the bar stands over the stage, in the same column */
+.rd.rd-root:not(.with-tb):has(> .rd-live) {
+  display: grid;
+  grid-template: "rail call" auto "rail stage" minmax(0, 1fr) / auto minmax(0, 1fr);
+}
+.rd.rd-root:not(.with-tb) > .rd-live {
+  grid-area: call;
+  justify-self: center;
+}
+.rd.rd-root:not(.with-tb):has(> .rd-live) > .rd-rail {
+  grid-area: rail;
+}
+.rd.rd-root:not(.with-tb):has(> .rd-live) > .rd-stage {
+  grid-area: stage;
 }
 .rd .rd-live-h {
   display: flex;
   align-items: center;
-  gap: var(--gap);
+  gap: var(--s1);
+  min-height: 36px;
+  padding-left: var(--s2);
 }
 .rd .rd-live-l {
-  color: var(--ink2);
+  color: var(--ink);
   font-weight: 500;
   min-width: 0;
+  padding: 0 var(--s1) 0 var(--s15);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -2273,10 +2317,26 @@ p.rd-phead-sub {
   }
 }
 .rd .rd-livefs-top {
+  align-self: stretch;
+  text-align: center;
   font-size: var(--t-meta);
   font-weight: 500;
   color: var(--ink3);
   letter-spacing: 0.02em;
+}
+.rd .rd-livefs-min {
+  position: absolute;
+  right: calc(var(--s2) * -1);
+  top: 50%;
+  translate: 0 -50%;
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--ink2);
 }
 .rd .rd-livefs-mid {
   flex: 1;
@@ -2363,12 +2423,13 @@ p.rd-phead-sub {
 }
 .rd .rd-live-x {
   border: 0;
-  background: color-mix(in srgb, var(--ink) 8%, transparent);
+  background: transparent;
   color: var(--ink);
   font: inherit;
-  font-size: 12px;
-  padding: var(--s1) var(--s2);
-  border-radius: 10px;
+  font-weight: 500;
+  height: 36px;
+  padding: 0 var(--pad-ctl-sm);
+  border-radius: 9px;
   cursor: pointer;
   position: relative;
   flex: none;
@@ -2384,52 +2445,60 @@ p.rd-phead-sub {
 .rd .rd-live-x::before {
   content: "";
   position: absolute;
-  inset: -8px -3px -4px;
+  inset: -2px;
 }
 .rd .rd-live-x:hover {
-  background: color-mix(in srgb, var(--ink) 13%, transparent);
+  background: var(--hover);
 }
 .rd .rd-live-x:active {
   scale: var(--press);
 }
-/* An icon sits closer to the edge than a word. */
-.rd .rd-live-x:has(> .rd-ico:first-child) {
-  padding-left: var(--s15);
-}
-.rd .rd-live-x:has(> .rd-ico:last-child) {
-  padding-right: var(--s15);
+.rd .rd-live-x:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
 }
 .rd .rd-live-x.ico {
-  width: 26px;
-  height: 26px;
+  width: 36px;
   padding: 0;
   justify-content: center;
-  background: transparent;
   color: var(--ink2);
 }
-/* Beside the head's buttons right above: the hit areas meet, they do not overlap. */
-.rd .rd-live-n .rd-live-x::before {
-  inset: -4px -4px -10px;
+.rd .rd-live-x.words .rd-ico {
+  transition: rotate var(--d1) var(--ease);
 }
-.rd .rd-live-x.ico:hover {
-  background: var(--hover);
-  color: var(--ink);
+.rd .rd-live-x.words.on .rd-ico {
+  rotate: 180deg;
 }
-/* Sharing the screen: filled ink while it is on, so it is seen at once; the same button ends it. */
-.rd .rd-live-x.share.on {
+/* Sharing the screen and a muted microphone: filled ink while they are on, so they are seen at once. */
+.rd .rd-live-x:is(.share, .mute).on {
   background: var(--ink);
   color: var(--stage);
 }
-.rd .rd-live-x.share.on:hover {
+.rd .rd-live-x:is(.share, .mute).on:hover {
   background: color-mix(in srgb, var(--ink) 85%, var(--stage));
+}
+.rd .rd-live-x.end {
+  background: var(--red);
+  color: #fff;
+}
+.rd .rd-live-x.end:hover {
+  background: color-mix(in srgb, var(--red) 88%, #000);
+}
+.rd.dark .rd-live-x.end {
+  background: #d93a31;
+}
+@container call (max-width: 430px) {
+  .rd .rd-live-x.share > span:not(.rd-ico) {
+    display: none;
+  }
 }
 /* Why sharing did not work: calm, the call goes on. */
 .rd .rd-live-n {
   display: flex;
   align-items: center;
-  gap: var(--gap);
+  gap: var(--s1);
+  padding: 0 0 var(--s1) var(--s2);
   color: var(--ink2);
-  font-size: 13px;
   line-height: 1.4;
 }
 .rd .rd-live-n > span {
@@ -2440,19 +2509,22 @@ p.rd-phead-sub {
 .rd .rd-live-t {
   display: flex;
   flex-direction: column;
-  gap: var(--gap-dense);
-  max-height: 120px;
+  gap: var(--s1);
+  max-height: 160px;
+  padding: var(--s2);
   overflow-y: auto;
+  border-top: 1px solid var(--line);
 }
 .rd .rd-live-t p {
   margin: 0;
+  display: grid;
+  grid-template-columns: 36px minmax(0, 1fr);
   color: var(--ink2);
-  line-height: 1.4;
+  line-height: 1.45;
 }
 .rd .rd-live-t b {
   font-weight: 500;
-  color: var(--ink4);
-  padding-right: var(--s1);
+  color: var(--ink3);
 }
 
 
