@@ -21,6 +21,9 @@ Contains AGPL-3.0 code from Tinycast, see `NOTICE.md`.
   Zusammenfassen, Grammatik, or an instruction of your own) through a Hermes session on Jeff's server; preview with
   ↵ Annehmen (replaces the selection) / Esc Verwerfen.
 - **⌃⌥C** Colour picker (also the command "Farbe aufnehmen"): system loupe, then Hex / RGB / HSL; kept in the history.
+- **⌃⌥J** Jeff anrufen, during a call Auflegen (also the command "Jeff anrufen" / "Auflegen" and the menu bar): the call
+  runs in Jeff's window, started in the background if need be (`app/launcher.cjs` callLink ↔ `Platform/CallLink.swift`,
+  distributed notifications, never a link a web page could open).
 - Shortcuts are changeable in Einstellungen (menu bar → Einstellungen …).
 
 The panel talks to Jeff's server like the iPhone app (the shared Swift core `ios/Jeff/Core/{API,Models,HomeStatus,

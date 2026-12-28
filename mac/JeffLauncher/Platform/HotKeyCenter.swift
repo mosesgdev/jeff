@@ -28,6 +28,7 @@ struct KeyShortcut: Codable, Hashable, Sendable {
   static let clipboard = KeyShortcut(keyCode: kVK_ANSI_V, carbonModifiers: optionKey | cmdKey)
   static let textActions = KeyShortcut(keyCode: kVK_ANSI_J, carbonModifiers: optionKey | cmdKey)
   static let colorPicker = KeyShortcut(keyCode: kVK_ANSI_C, carbonModifiers: optionKey | controlKey)
+  static let call = KeyShortcut(keyCode: kVK_ANSI_J, carbonModifiers: optionKey | controlKey)
 
   /// macOS itself uses this combination (Spotlight's ⌘Space, input sources, Mission Control …) and it is switched
   /// on in System Settings: macOS then gets the key first. (Tinycast's HotKeyCenter.isReservedOutsideApp.)

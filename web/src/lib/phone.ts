@@ -8,7 +8,7 @@
 import { stillAttachment } from "./attach.ts";
 import { post, shell } from "./api.ts";
 import { fileRef } from "./fileref.ts";
-import { inCall, liveNow, onLiveChange, setLiveSession, startLive, type LiveOrigin } from "./gptlive.ts";
+import { inCall, liveNow, onLiveChange, setLiveSession, startLive, stopLive, toggleMute, toggleShare, type LiveOrigin } from "./gptlive.ts";
 import { askAndWait, readChat } from "./hermes.ts";
 import { holdReload } from "./live.ts";
 import { placeHint, type Place } from "./place.ts";
@@ -87,6 +87,15 @@ function call(origin: string | null): Promise<boolean> {
 export const callJeff = () => call(null);
 /** The voice button beside an open session. */
 export const callFrom = (session: string) => call(session);
+
+/** Orders from the Mac app's floating panel and the launcher (app/callpanel.cjs): fixed words, one call at most. */
+export function callOrder(what: string) {
+  if (what === "start") void callJeff();
+  else if (what === "hangup") stopLive();
+  else if (what === "toggle") inCall() ? stopLive() : void callJeff();
+  else if (what === "mute") toggleMute();
+  else if (what === "share") toggleShare();
+}
 
 // While a call runs: a new build waits (it would reload the page and end the call), and the call's session counts as
 // open in front of Alex, so its answers, which he hears, are not told to him again (server/notify openInFront).

@@ -304,7 +304,7 @@ struct RowView: View {
       switch h.target {
       case .app(let a, _): AppIcon(path: a.path)
       case .window(let w): AppIcon(path: launcher.running.first { $0.pid == w.pid }?.path)
-      case .command(let c): Image(systemName: c.symbol).font(.system(size: 13, weight: .medium)).foregroundStyle(M.ink2)
+      case .command(let c): Image(systemName: c.symbol(calling: launcher.calling)).font(.system(size: 13, weight: .medium)).foregroundStyle(M.ink2)
       case .session(let s): SessionMark(session: s, jeff: launcher.jeff)
       case .area(let a): AreaSwatch(color: areaColor(a, in: launcher.jeff.config?.areas ?? []), size: 12)
       }

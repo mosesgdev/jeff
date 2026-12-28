@@ -418,6 +418,9 @@ selected text, pick a colour, paste from the clipboard history. Design rules: DE
   which page and session is open, so "das hier" works: the place only, never what a mail, Buzz or WhatsApp says, and it
   assigns nothing. The waveform beside an open session still makes that session's own linked conversation, in the same
   bar. Never two calls. Jeff never calls by himself, nothing listens outside a call.
+  In other apps (Mac) a small floating panel shows the state with Stumm, Teilen and Auflegen while Jeff's window is not in
+  front; the launcher's "Jeff anrufen" / "Auflegen" and ⌃⌥J start and end the call from anywhere. On iPhone and iPad "Jeff
+  anrufen" is there for Siri, Kurzbefehle and the Action button. No link and no web page can ever start a call.
 - **Bildschirm teilen im Gespräch** (Alex, 28 Dec): in a GPT Live call one button lets Jeff's voice see a window or a
   screen (Mac app and browser). It talks about what it sees by itself; what it hands to Jeff carries one still of that
   moment as a normal attachment, never without sharing. Every call starts without a picture; sharing ends with a click,
@@ -568,6 +571,8 @@ Runde 2 (Dez 2026): Rechner, Quick Actions auf markiertem Text, Color Picker; da
   Danach wird die Session archiviert. Die Zwischenablage bleibt, wie sie war.
 - **⌃⌥C Farbe aufnehmen** (auch als Befehl): die System-Pipette, dann Hex / RGB / HSL zum Kopieren; die Farbe landet
   mit Swatch in der Zwischenablage-Historie.
+- **⌃⌥J Jeff anrufen / Auflegen** (auch als Befehl, 28 Dez): der eine Anruf in Jeffs Fenster; läuft Jeff nicht, startet er im
+  Hintergrund. Eine Webseite kann das nie auslösen.
 - **⌥⇥ Fenster wechseln**, **⌥⌘V Zwischenablage** (Text, Bilder mit Vorschau, Dateien, Farben; Suche, Anheften).
   Der Verlauf bleibt auf diesem Mac; was Passwort-Manager als geheim markieren, wird nie gespeichert.
 - **Esc:** Eingabe leeren, dann zurück, dann schließen. Alle Kürzel sind in den Einstellungen änderbar.

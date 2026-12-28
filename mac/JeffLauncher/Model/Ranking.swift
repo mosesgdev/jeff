@@ -63,9 +63,10 @@ struct WindowEntry: Hashable, Sendable {
 
 /// The launcher's own commands.
 enum Command: String, CaseIterable, Sendable {
-  case clipboard, switcher, textActions, colorPicker, mainWindow, settings
+  case call, clipboard, switcher, textActions, colorPicker, mainWindow, settings
   var title: String {
     switch self {
+    case .call: "Jeff anrufen"
     case .clipboard: "Zwischenablage-Verlauf"
     case .textActions: "Markierten Text bearbeiten"
     case .colorPicker: "Farbe aufnehmen"
@@ -74,9 +75,13 @@ enum Command: String, CaseIterable, Sendable {
     case .settings: "Jeff Launcher Einstellungen"
     }
   }
+  /// While a call runs the phone hangs up (one call at most).
+  func title(calling: Bool) -> String { self == .call && calling ? "Auflegen" : title }
+  func symbol(calling: Bool) -> String { self == .call && calling ? "phone.down" : symbol }
   /// Other words it is found by.
   var keywords: [String] {
     switch self {
+    case .call: ["Telefon", "Voice", "Sprechen", "Auflegen", "Anruf"]
     case .clipboard: ["Clipboard", "Kopiert", "Einfügen"]
     case .textActions: ["Umschreiben", "Übersetzen", "Kürzer", "Zusammenfassen", "Grammatik", "Quick Actions"]
     case .colorPicker: ["Color Picker", "Pipette", "Farbwähler", "Hex"]
@@ -87,6 +92,7 @@ enum Command: String, CaseIterable, Sendable {
   }
   var symbol: String {
     switch self {
+    case .call: "phone"
     case .clipboard: "list.clipboard"
     case .textActions: "text.quote"
     case .colorPicker: "eyedropper"
@@ -145,6 +151,8 @@ enum Ranking {
     var areas: [Area] = []
     /// How often Alex opened a hit (by id): breaks ties, so the app he always starts comes first.
     var usage: [String: Int] = [:]
+    /// A call with Jeff runs (CallLink).
+    var calling = false
   }
 
   /// Best match first, then grouped by kind; within one match quality the kinds in a fixed order (apps, windows, commands, sessions,
@@ -163,7 +171,7 @@ enum Ranking {
     for c in Command.allCases {
       // A command only by a word start: "ter" must not bring up "Fenster wechseln".
       let s = ([c.title] + c.keywords).map { Match.score($0, q) }.max() ?? 0
-      if s >= 2 { out.append((Hit(target: .command(c), title: c.title, score: s), 0)) }
+      if s >= 2 { out.append((Hit(target: .command(c), title: c.title(calling: d.calling), score: s), 0)) }
     }
     for x in d.sessions where x.side != true {
       let s = Match.score(x.title, q)

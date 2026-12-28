@@ -47,6 +47,10 @@ final class GPTLive {
   private var away: [NSObjectProtocol] = []
   private var meter: Task<Void, Never>?
   private var closed = true
+  /// Which call this is: one that was hung up while it still connected must not go on inside the next.
+  private var run = 0
+  /// A call is on or being set up; there is never a second one.
+  var inCall: Bool { !closed || phase == .connecting || phase == .listening || phase == .asking }
   private var heard = ""
   private var n = 0
   private var lineId = 0
@@ -64,20 +68,25 @@ final class GPTLive {
   }()
 
   /// Starts a conversation. `ask` gets what Alex said since the last hand-off (and one still while his camera
-  /// is on) and returns Jeff's answer.
+  /// is on) and returns Jeff's answer. While a call runs nothing happens: it goes on.
   func start(context: String? = nil, ask: @escaping @MainActor (String, Upload?) async throws -> String) async {
+    guard !inCall else { return }
     stop()
     closed = false
+    run += 1
+    let me = run
+    var gone: Bool { closed || run != me }
     AudioUse.shared.liveBegins()
     phase = .connecting; lines = []; error = nil; muted = false; heard = ""; speaking = false
 
     // A dictation still open: its words are kept, the audio session is free before WebRTC takes it.
     await Dictation.shared.release()
-    if closed { return }
-    guard await AVAudioApplication.requestRecordPermission() else {
+    if gone { return }
+    let allowed = await AVAudioApplication.requestRecordPermission()
+    if gone { return }
+    guard allowed else {
       return fail("Kein Zugriff auf das Mikrofon. Erlaube es in den iOS-Einstellungen unter Jeff.")
     }
-    if closed { return }
 
     let f = Self.factory
     let config = RTCConfiguration()
@@ -96,9 +105,9 @@ final class GPTLive {
     dc.delegate = bridge
     self.dc = dc
 
-    bridge.onMessage = { [weak self] data in self?.event(data, ask: ask) }
+    bridge.onMessage = { [weak self] data in if self?.run == me { self?.event(data, ask: ask) } }
     bridge.onConnection = { [weak self] st in
-      guard let self, !self.closed, self.phase != .ended else { return }
+      guard let self, !self.closed, self.run == me, self.phase != .ended else { return }
       if st == .failed || st == .disconnected { self.fail("Die Verbindung zu GPT Live ist abgerissen.") }
     }
 
@@ -107,16 +116,17 @@ final class GPTLive {
       try await pc.setLocalAsync(offer)
       // Send the offer once its candidates are in (no trickle on this path), at most 2.5 s.
       await bridge.gathered(pc, timeout: 2.5)
-      guard !closed, let sdp = pc.localDescription?.sdp else { return }
+      guard !gone, let sdp = pc.localDescription?.sdp else { return }
       struct R: Decodable { let sdp: String; let video: Bool? }
       let data = try await API.post("/api/voice/live", ["sdp": sdp, "context": context ?? "Jeff auf dem \(Device.kind)"])
       let r = try JSONDecoder().decode(R.self, from: data)
-      if closed { return }
+      if gone { return }
       sees = r.video == true && LiveCamera.takesVideo(r.sdp)
       try await pc.setRemoteAsync(RTCSessionDescription(type: .answer, sdp: r.sdp))
     } catch {
-      return fail(error.localizedDescription)
+      return gone ? () : fail(error.localizedDescription)
     }
+    if gone { return }
     meter = Task { [weak self] in
       while !Task.isCancelled {
         await self?.measure()
@@ -207,11 +217,12 @@ final class GPTLive {
       let text = h.isEmpty ? (lines.last { $0.who == .du }?.text ?? "") : h
       heard = ""
       phase = .asking
+      let me = run
       Task {
         let answer: String
         let still = await camera.still()
         do { answer = try await ask(text, still) } catch { answer = "Das hat nicht geklappt: \(error.localizedDescription)" }
-        guard !closed else { return }
+        guard !closed, run == me else { return }
         n += 1
         // At most ~500 tokens go back; the voice summarises anyway.
         send(["type": "session.commentary.append", "event_id": "jeff_\(n)", "delegation_id": id, "content": String(answer.prefix(1800))])
