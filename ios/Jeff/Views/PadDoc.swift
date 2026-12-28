@@ -10,7 +10,7 @@ struct PadDocPane: View {
   var body: some View {
     VStack(spacing: 0) {
       PadHeadRow(name: "doc") {} title: {
-        Text(file.lastPathComponent).font(.headline).foregroundStyle(T.ink).lineLimit(1).truncationMode(.middle)
+        Text(file.lastPathComponent).font(PadHead.font).foregroundStyle(T.ink).lineLimit(1).truncationMode(.middle)
           .accessibilityAddTraits(.isHeader)
       } trail: {
         ShareLink(item: file) { RoundIcon(icon: "square.and.arrow.up") }.buttonStyle(.plain).accessibilityLabel("Teilen")

@@ -18,7 +18,11 @@ struct PadRoot: View {
       // The system's tabs without their bar: each keeps its place, and a page knows when it leaves the screen.
       TabView(selection: $pad.tab) {
         ForEach(PadNav.Tab.allCases, id: \.self) { t in
-          Tab(value: t) { page(t).environment(\.tabShown, pad.tab == t).toolbar(.hidden, for: .tabBar) }
+          Tab(value: t) {
+            page(t).environment(\.tabShown, pad.tab == t)
+              .background { NoTabBar() }.ignoresSafeArea(.container, edges: .top)
+              .toolbar(.hidden, for: .tabBar)
+          }
         }
       }
       .tabViewStyle(.tabBarOnly)
@@ -63,6 +67,22 @@ struct PadRoot: View {
     case .mail: MailView()
     }
   }
+}
+
+/// Takes the system's tab bar away before a tab is first laid out. `.toolbar(.hidden)` alone does it after: the page
+/// was laid out with the bar's 64 pt on top once, and on a busy iPad now and then stayed there, heads and all.
+private struct NoTabBar: UIViewControllerRepresentable {
+  final class Hook: UIViewController {
+    func off() {
+      guard let t = tabBarController else { return }
+      if !t.isTabBarHidden { t.setTabBarHidden(true, animated: false) }
+      t.tabBar.isHidden = true
+    }
+    override func didMove(toParent parent: UIViewController?) { super.didMove(toParent: parent); off() }
+    override func viewWillAppear(_ animated: Bool) { super.viewWillAppear(animated); off() }
+  }
+  func makeUIViewController(context: Context) -> Hook { Hook() }
+  func updateUIViewController(_ hook: Hook, context: Context) { hook.off() }
 }
 
 /// An iPad's window: its size (the keyboard does not count) and the shortcuts. On the iPhone the view itself.

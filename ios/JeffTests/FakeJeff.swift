@@ -15,7 +15,10 @@ final class FakeJeff: @unchecked Sendable {
 
   init() async throws {
     listener = try NWListener(using: .tcp, on: .any)
-    listener.newConnectionHandler = { [weak self] c in c.start(queue: self!.q); self!.read(c, Data()) }
+    listener.newConnectionHandler = { [weak self] c in
+      guard let self else { return c.cancel() } // the app around the tests may still ask when the test is over
+      c.start(queue: self.q); self.read(c, Data())
+    }
     await withCheckedContinuation { (k: CheckedContinuation<Void, Never>) in
       listener.stateUpdateHandler = { s in if case .ready = s { k.resume() } }
       listener.start(queue: q)

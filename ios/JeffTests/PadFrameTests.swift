@@ -13,7 +13,7 @@ import XCTest
 
   private func make<T: Decodable>(_ t: T.Type, _ j: [String: Any]) -> T { try! JSONDecoder().decode(T.self, from: JSONSerialization.data(withJSONObject: j)) }
 
-  @MainActor private final class Frames { var at: [String: CGRect] = [:] }
+  @MainActor private final class Frames { var at: [String: CGRect] = [:]; var low = 0 }
   @MainActor private struct Screen {
     let window: UIWindow, frames: Frames, pad: PadNav, store: Store, size: CGSize
     func rect(_ n: String, file: StaticString = #filePath, line: UInt = #line) throws -> CGRect { try XCTUnwrap(frames.at[n], "\(n) fehlt", file: file, line: line) }
@@ -32,7 +32,7 @@ import XCTest
     pad.beside = size.width > size.height
     set(pad)
     let vc = UIHostingController(rootView: PadRoot().environment(pad).environment(nav).environment(store).environment(Chat()).environment(GPTLive())
-      .environment(\.padProbe) { f.at[$0] = $1 })
+      .environment(\.padProbe) { f.at[$0] = $1; if $0.hasSuffix(".head"), abs($1.midY - 174) < 1 { f.low += 1 } })
     vc.traitOverrides.horizontalSizeClass = .regular
     w.rootViewController = vc
     w.frame = CGRect(origin: .zero, size: size)
@@ -105,6 +105,7 @@ import XCTest
         let left = t == .heute || t == .kalender ? nil : try list(s, name)
         let head = try s.rect("page.head")
         heads.insert(Int((head.midY * 2).rounded()))
+        XCTAssertEqual(s.frames.low, 0, "\(name): nie um die Leiste des Systems (64 pt) nach unten gerückt, auch nicht beim Aufbau")
         if t != .kalender { try page(s, name, middle: left?.midY, from: left == nil ? 0 : PadLayout.list + 1) }
         else { same(try s.rect("page.title").minX, T.pad, "\(name): linke Kante"); same(try s.rect("page.trail").maxX, size.width - T.pad, "\(name): rechte Kante") }
         s.window.isHidden = true
@@ -143,6 +144,62 @@ import XCTest
       note("\(way) Split: Kopf Chat y \(n(head.midY)), Kopf Dokument y \(n(doc.midY)), × Ende \(n(try s.rect("doc.trail").maxX))")
       try page(s, "\(way) Split", right: way == "quer" ? doc.minX - PadSplit.bar - T.pad : nil)
       s.window.isHidden = true
+    }
+  }
+
+  /// Whatever the Eingang's count is, every tab stands where it stands without one.
+  func testTheCountMovesNoTab() async throws {
+    for (way, size) in [("quer", quer), ("hoch", hoch)] {
+      var first: [String: CGRect] = [:]
+      for count in [0, 13, 120] {
+        let store = filled()
+        store.sessions = (0..<count).map { i in make(Session.self, ["id": "w\(i)", "title": "Frage \(i)", "harness": "hermes", "area": "jeff", "state": "waiting", "updatedAt": 1]) }
+        XCTAssertEqual(store.count, count)
+        let s = try await show(size, store) { _ in }
+        var at = s.frames.at.filter { $0.key.hasPrefix("tab.") }
+        XCTAssertEqual(at.count, 6)
+        at["Kapsel"] = try s.rect("bar.tabs")
+        note("\(way) Zähler \(count): " + at.sorted { $0.value.minX < $1.value.minX }.map { "\($0.key) \(n($0.value.minX))–\(n($0.value.maxX))" }.joined(separator: ", "))
+        if count == 0 { first = at; XCTAssertNil(s.frames.at["bar.count"]) }
+        else {
+          for (k, r) in at { XCTAssertEqual(r.minX, first[k]!.minX, accuracy: 0.5, "\(way) \(count): \(k) links"); XCTAssertEqual(r.maxX, first[k]!.maxX, accuracy: 0.5, "\(way) \(count): \(k) rechts") }
+          let word = try s.rect("tab.Eingang"), badge = try s.rect("bar.count")
+          note("\(way) Zähler \(count): Wort Ende \(n(word.maxX)), Zähler \(n(badge.minX))–\(n(badge.maxX)), y \(n(badge.minY))–\(n(badge.maxY)), Wort y ab \(n(word.minY))")
+          XCTAssertGreaterThanOrEqual(badge.minX, word.maxX - T.s15 - 0.5, "\(way) \(count): der Zähler lässt das Wort frei")
+          if count > 99 { XCTAssertGreaterThan(badge.width, 22, "99+ steht ganz auf der roten Fläche") }
+          XCTAssertLessThanOrEqual(badge.maxX, word.maxX + T.s6, "\(way) \(count): der Zähler bleibt im eigenen Tab")
+          XCTAssertLessThan(try s.rect("bar.count").maxX, try s.rect("tab.Kalender").minX, "\(way) \(count): der Zähler berührt den nächsten Tab nicht")
+        }
+        s.window.isHidden = true
+      }
+    }
+  }
+
+  /// The Bereich's name and the chat's title: one size (and one font, PadHead.font).
+  func testHeadsShareOneSize() async throws {
+    let s = try await show(quer, filled()) { $0.newSession() }
+    let left = try s.rect("list.name"), right = try s.rect("page.name")
+    XCTAssertEqual(left.height, right.height, accuracy: 0.5)
+    note("Kopfschrift: Bereich \(n(left.height)) hoch, Titel \(n(right.height)) hoch")
+  }
+
+  /// A narrow picture over Alex' own words ends on the bubble's edge; on the iPhone it keeps its place.
+  func testOwnPictureEndsOnTheBubble() async throws {
+    let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+    let png = UIGraphicsImageRenderer(size: CGSize(width: 180, height: 400)).pngData { $0.fill(CGRect(x: 0, y: 0, width: 180, height: 400)) }
+    var line = ChatLine.pending("Schau es dir bitte an.", [])
+    line.local = [png]
+    for pad in [true, false] {
+      let f = Frames(), w = UIWindow(windowScene: scene)
+      w.rootViewController = UIHostingController(rootView: MyBubble(line: line).environment(\.pad, pad).environment(\.padProbe) { f.at[$0] = $1 })
+      w.frame = CGRect(x: 0, y: 0, width: 508, height: 800)
+      w.isHidden = false
+      defer { w.isHidden = true }
+      try await Task.sleep(for: .milliseconds(500))
+      let image = try XCTUnwrap(f.at["me.image"]), text = try XCTUnwrap(f.at["me.text"])
+      note("\(pad ? "iPad" : "iPhone") Bild Ende \(n(image.maxX)), Blase Ende \(n(text.maxX))")
+      if pad { XCTAssertEqual(image.maxX, text.maxX, accuracy: 0.5) }
+      else { XCTAssertEqual(image.maxX, text.maxX - (220 - image.width) / 2, accuracy: 0.5, "iPhone unverändert") }
     }
   }
 

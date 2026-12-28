@@ -1351,10 +1351,12 @@ iPhone's layout unchanged. Drafts: `jeff-ipad-vorlage/sessions-tabs-oben-*`. Vie
   right voice chat and Neue Session (one capsule) and Alex's face (Einstellungen), the same in every tab. Never a
   navigation on the left. It is Jeff's own (`PadBar`), from system parts: the system's tab bar gives each column a second,
   mostly empty row for its buttons and lets a sidebar run up beside the tabs. In a narrow window the tabs stand closer,
-  then smaller, then as symbols; the chosen one is semibold in a width it always has, so nothing moves.
+  then smaller, then as symbols; the chosen one is semibold in a width it always has, and the count hangs over the
+  corner of "Eingang" without taking room, so nothing moves.
 - **One head row per column** (`PadHeadRow`, 52 pt), all on one height right under the bar: the list's title (in Sessions
   the Bereich as a menu) and the button that folds the list; the page's title with Bereich, project and state, "…" at the
-  right. No pill, no avatar, no row of tools. The Kalender has its view, days and actions in that row.
+  right. Every title in a head row has one size and weight (`PadHead.font`, headline). No pill, no avatar, no row of
+  tools. The Kalender has its view, days and actions in that row.
 - **Fixed edges:** 16 pt (`T.pad`) on both sides of the window and of each column. In the list title, search, groups, rows
   and cards share the left and the right edge (only the chosen row's ground reaches 8 pt past it). On the page title,
   messages and composer share the reading column (`T.readWidth` 720 with 16 inside, centred); "…" ends under the face.
