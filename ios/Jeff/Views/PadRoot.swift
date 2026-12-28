@@ -182,7 +182,10 @@ extension View {
   /// A small iPad window has its three round window buttons in the top left corner: what stands there moves clear of
   /// them (`fit`: a whole row gives way by its width). Nothing on the iPhone.
   @ViewBuilder func windowButtons(fit: Bool = false) -> some View {
-    if ChatKeep.on { containerCornerOffset(.leading, sizeToFit: fit) } else { self }
+    // The gap goes in before the system measures and out again after: at least 8 pt to the buttons (a round
+    // button alone is let 3 pt closer than a row, so it brings more), no shift where there are none.
+    let gap = fit ? T.gap : T.gapBar
+    if ChatKeep.on { padding(.leading, gap).containerCornerOffset(.leading, sizeToFit: fit).padding(.leading, -gap) } else { self }
   }
   /// Reading width in a wide window: text lines stay readable, the rest is margin. Nothing on the iPhone.
   func readingWidth() -> some View { modifier(ReadingWidth()) }

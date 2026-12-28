@@ -1362,7 +1362,7 @@ iPhone's layout unchanged. Drafts: `jeff-ipad-vorlage/sessions-tabs-oben-*`. Vie
   other file opens as on the iPhone.
 - **A window that turns or changes its size** keeps the open session, the words not sent, a running dictation and the line
   Alex reads. One window only (store, chat, voice and dictation are app-wide). In a small window everything in the top left
-  corner moves clear of the system's three window buttons (`windowButtons()`).
+  corner moves clear of the system's three window buttons, at least 8 pt away (`windowButtons()`).
 - **Keyboard:** ⌘N Neue Session, ⌘F search, ⌘1 to ⌘6 the tabs, ⌘↩ sends, Esc closes the document. Holding ⌘ lists them.
 - Not there yet: a project's own page and settings, browser, Pencil marks, terminal, WhatsApp.
 
