@@ -9,6 +9,8 @@ enum PadLayout {
   static let minWidth: CGFloat = 700
   /// The list's column, the same in every tab, so nothing jumps between them.
   static let list: CGFloat = 360
+  /// From a list's head row to its first row or search field, the same in every tab.
+  static let headGap: CGFloat = T.s1
   /// The wide layout: an iPad window with a regular width. `width` 0 = not measured yet.
   static func wide(pad: Bool, regular: Bool, width: CGFloat) -> Bool { pad && regular && (width == 0 || width >= minWidth) }
 }
@@ -103,8 +105,10 @@ struct PadSplit: Equatable {
   /// The list is out (one choice for every tab); beside an open document it folds away until Alex takes a look.
   var list = true
   var peek = false
-  /// This tab has a list and it is folded away.
-  var listFolded: Bool { tab != .heute && tab != .kalender && !(docs[tab]?.file != nil ? peek : list) }
+  /// This tab has a list beside its page.
+  var hasList: Bool { tab != .heute && tab != .kalender }
+  /// … and it is folded away.
+  var listFolded: Bool { hasList && !(docs[tab]?.file != nil ? peek : list) }
   func toggleList() { if docs[tab]?.file != nil { peek.toggle() } else { list.toggle() } }
   /// The server has been silent for a while (PadRoot).
   var late = false

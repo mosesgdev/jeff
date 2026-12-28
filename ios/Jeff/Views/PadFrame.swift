@@ -1,5 +1,6 @@
-// The iPad's frame (DESIGN.md §12 "iPad"): one bar over the whole window (tabs in its middle; voice chat, Neue Session
-// and Alex's face on its right), below it one head row per column, all at the same height, and the columns themselves.
+// The iPad's frame (DESIGN.md §12 "iPad"): one bar over the whole window (the list's button on its left, tabs in its
+// middle; voice chat, Neue Session and Alex's face on its right), below it one head row per column, all at the same height,
+// and the columns themselves.
 // The bar is Jeff's own, from system parts: the system's tab bar gives every column a second row for its buttons, and
 // lets a sidebar run up beside the tabs.
 import SwiftUI
@@ -11,6 +12,7 @@ struct PadBar: View {
   @Environment(AppNav.self) private var nav
   @Environment(PadNav.self) private var pad
   @Environment(GPTLive.self) private var live
+  @Environment(\.accessibilityReduceMotion) private var still
   /// Voice chat and Neue Session, the face, their gaps: the tabs keep this free on both sides, so they stay centred.
   private static let side = T.pad + 3 * T.round + T.gap + T.gapBar
 
@@ -18,8 +20,8 @@ struct PadBar: View {
     ZStack {
       PadTabs(count: store.count).padding(.horizontal, Self.side)
       HStack(spacing: T.gap) {
-        // The folded list's button waits where the list comes back; unfolded it stands in the list's own head.
-        if pad.listFolded { PadListButton().padProbe("bar.list").windowButtons().transition(.opacity) }
+        // One place for the list's button, folded or not. Heute and Kalender have no list, so nothing to fold.
+        if pad.hasList { PadListButton().padProbe("bar.list").windowButtons().transition(.opacity) }
         Spacer(minLength: 0)
         HStack(spacing: 0) {
           tool("Neuer Voice Chat", "waveform") {
@@ -30,10 +32,11 @@ struct PadBar: View {
         .glassEffect(.regular.interactive(), in: Capsule())
         .padProbe("bar.tools")
         Button { nav.settings = true } label: { ProfileFace() }
-          .buttonStyle(.plain).hoverEffect(.highlight).accessibilityLabel("Einstellungen")
+          .buttonStyle(.plain).contentShape(.hoverEffect, Circle()).hoverEffect(.highlight).accessibilityLabel("Einstellungen")
           .padProbe("bar.profile")
       }
       .padding(.horizontal, T.pad)
+      .animation(still ? nil : .snappy(duration: 0.25), value: pad.hasList)
     }
     .frame(height: T.round)
     .padding(.bottom, T.s2)
@@ -48,7 +51,7 @@ struct PadBar: View {
       Image(systemName: icon).font(.system(size: 17, weight: .semibold)).foregroundStyle(T.ink)
         .frame(width: T.round, height: T.round).contentShape(Rectangle())
     }
-    .buttonStyle(.plain).hoverEffect(.highlight).accessibilityLabel(label)
+    .buttonStyle(.plain).contentShape(.hoverEffect, Circle()).hoverEffect(.highlight).accessibilityLabel(label)
   }
 }
 
@@ -83,8 +86,8 @@ private struct PadTabs: View {
           // The count hangs over the word's corner and takes no room: with or without it every tab stands still.
           .overlay(alignment: .topTrailing) {
             if t == .eingang, count > 0 {
-              // A point on the corner; the badge grows from it to the right, away from the word.
-              Color.clear.frame(width: 0, height: 0).overlay(alignment: .leading) { CountBadge(count: count).padProbe("bar.count") }.offset(x: -T.s15, y: -1)
+              // A point where the word ends; the badge grows from it to the right and leaves every letter free.
+              Color.clear.frame(width: 0, height: 0).overlay(alignment: .leading) { CountBadge(count: count).padProbe("bar.count") }.offset(y: -T.s05)
             }
           }
           .font(font.weight(on ? .semibold : .medium)).foregroundStyle(T.ink)
@@ -95,7 +98,7 @@ private struct PadTabs: View {
           }
           .contentShape(Rectangle())
         }
-        .buttonStyle(.plain).hoverEffect(.highlight)
+        .buttonStyle(.plain).contentShape(.hoverEffect, Capsule().inset(by: T.s1)).hoverEffect(.highlight)
         .accessibilityLabel(t.name)
         .accessibilityValue(t == .eingang && count > 0 ? (count == 1 ? "1 braucht dich" : "\(count) brauchen dich") : "")
         .accessibilityAddTraits(on ? .isSelected : [])
@@ -119,7 +122,7 @@ private struct CountBadge: View {
   }
 }
 
-/// Folds the list away and brings it back.
+/// Folds the list away and brings it back, always from the left end of the bar.
 struct PadListButton: View {
   @Environment(PadNav.self) private var pad
   @Environment(\.accessibilityReduceMotion) private var still
@@ -127,7 +130,7 @@ struct PadListButton: View {
     RoundButton(icon: "sidebar.left", label: pad.listFolded ? "Liste einblenden" : "Liste ausblenden") {
       withAnimation(still ? nil : .snappy(duration: 0.25)) { pad.toggleList() }
     }
-    .hoverEffect(.highlight)
+    .contentShape(.hoverEffect, Circle()).hoverEffect(.highlight)
   }
 }
 
@@ -191,7 +194,7 @@ struct PadHead: View {
 }
 
 extension View {
-  /// A list's column: its head with the button that folds it, and in place of a list that never came why there is none.
+  /// A list's column: its head, only a title (the button that folds it is the bar's), and in place of a list that never came why there is none.
   func padList<H: View>(@ViewBuilder head: () -> H) -> some View { modifier(PadListFrame(head: head())) }
 }
 
@@ -204,13 +207,19 @@ private struct PadListFrame<H: View>: ViewModifier {
       if let why = pad?.notice(store) { ScrollView { PadNotice(why: why).padding(.horizontal, T.pad) } }
       else { content }
     }
-    .overviewHead { PadHeadRow(name: "list") {} title: { head } trail: { PadListButton().padProbe("list.button") }.background { HeadGround() } }
+    // Only a title stands in this row: the list starts close below it, so the air above and below the title is alike. The
+    // fade starts under the title, inside the row, and ends where the list starts.
+    .safeAreaInset(edge: .top, spacing: PadLayout.headGap) {
+      PadHeadRow(name: "list") {} title: { head } trail: {}.background { HeadGround().padding(.bottom, T.headFade - PadLayout.headGap) }
+    }
+    // The head's own ground: in a small dark window the system's is grey, and the head would stand on it as a black band.
+    .background(T.ground.ignoresSafeArea())
   }
 }
 
 // MARK: - Columns
 
-/// A list on the left, what it opened on the right, the same width in every tab. The list folds away (its button), by
+/// A list on the left, what it opened on the right, the same width in every tab. The list folds away (the bar's button), by
 /// itself for a picture or PDF, and comes back after it.
 struct PadColumns<L: View, D: View>: View {
   @ViewBuilder var list: () -> L

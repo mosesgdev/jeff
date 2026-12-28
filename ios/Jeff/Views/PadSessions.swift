@@ -140,7 +140,8 @@ struct PadSidebar: View {
     return shortTime(Date(timeIntervalSince1970: HomeStatus.activeOf(r.session) / 1000))
   }
 
-  /// The Bereich, the list's title: a tap changes it.
+  /// The Bereich, the list's title: a tap changes it. The arrows lie on a round ground of their own, so it reads as a menu
+  /// and not as a heading; a long name gives way before them.
   private var areaMenu: some View {
     let areas = store.config?.areas ?? []
     let area = store.area(nav.area)
@@ -151,13 +152,21 @@ struct PadSidebar: View {
       }
     } label: {
       HStack(spacing: T.gap) {
-        if let area { AreaTile(area: area, size: 24) } else { AllTile(size: 24) }
-        Text(area?.label ?? "Ohne Bereich").font(PadHead.font).lineLimit(1).padProbe("list.name")
+        Group {
+          if let area { AreaTile(area: area, size: 24) }
+          // Jeff's figure is narrower than a tile: on a ground of its own it starts on the list's edge like the others.
+          else { AllTile(size: 18).frame(width: 24, height: 24).background(T.chip, in: RoundedRectangle(cornerRadius: 24 * 0.26, style: .continuous)) }
+        }
+        .padProbe("list.tile")
+        Text(area?.label ?? "Ohne Bereich").font(PadHead.font).lineLimit(1).truncationMode(.tail).padProbe("list.name")
         Image(systemName: "chevron.up.chevron.down").font(.system(size: 11, weight: .semibold)).foregroundStyle(T.ink2)
+          .frame(width: 24, height: 24).background(T.chip, in: Circle()).padProbe("list.arrows")
       }
       .foregroundStyle(T.ink).frame(minHeight: T.round).contentShape(Rectangle())
     }
+    .contentShape(.hoverEffect, Capsule().inset(by: T.s1)).hoverEffect(.highlight)
     .accessibilityLabel("Bereich: \(area?.label ?? "Ohne Bereich")")
+    .accessibilityAddTraits(.isHeader)
   }
 }
 

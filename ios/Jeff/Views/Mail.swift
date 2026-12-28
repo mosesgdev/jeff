@@ -66,7 +66,7 @@ struct MailView: View {
   }
 
   private var search: some View {
-    SearchField(prompt: "Mail durchsuchen", text: $query) { Task { await load() } }
+    SearchField(prompt: "Mail durchsuchen", text: $query) { Task { await load() } }.padProbe(embedded ? "page.search" : "list.search")
   }
 
   private func load(append: Bool = false) async {

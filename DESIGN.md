@@ -1377,18 +1377,21 @@ iPhone's layout unchanged. Drafts: `jeff-ipad-vorlage/sessions-tabs-oben-*`. Vie
   right voice chat and Neue Session (one capsule) and Alex's face (Einstellungen), the same in every tab. Never a
   navigation on the left. It is Jeff's own (`PadBar`), from system parts: the system's tab bar gives each column a second,
   mostly empty row for its buttons and lets a sidebar run up beside the tabs. In a narrow window the tabs stand closer,
-  then smaller, then as symbols; the chosen one is semibold in a width it always has, and the count hangs over the
-  corner of "Eingang" without taking room, so nothing moves.
-- **One head row per column** (`PadHeadRow`, 52 pt), all on one height right under the bar: the list's title (in Sessions
-  the Bereich as a menu) and the button that folds the list; the page's title with Bereich, project and state, "…" at the
+  then smaller, then as symbols; the chosen one is semibold in a width it always has, and the count hangs at the
+  upper right of "Eingang", past its last letter, without taking room: it covers no letter and nothing moves.
+- **One head row per column** (`PadHeadRow`, 52 pt), all on one height right under the bar: the list's title and nothing
+  else (in Sessions the Bereich as a menu: tile, name, ⌃⌄ on a round ground; a long name ends in "…"), the
+  list 4 pt below the row (`PadLayout.headGap`), so the title has about as much air below as above; the page's title with Bereich, project and state, "…" at the
   right. Every title in a head row has one size and weight (`PadHead.font`, headline). No pill, no avatar, no row of
   tools. The Kalender has its view, days and actions in that row.
 - **Fixed edges:** 16 pt (`T.pad`) on both sides of the window and of each column. In the list title, search, groups, rows
   and cards share the left and the right edge (only the chosen row's ground reaches 8 pt past it). On the page title,
   messages and composer share the reading column (`T.readWidth` 720 with 16 inside, centred); "…" ends under the face.
   `PadFrameTests` measures all of it, at most 1 pt off.
-- **The list** is 360 pt wide in every tab, so nothing jumps between them. Folded it is gone in every tab and its button
-  waits at the left end of the bar.
+- **The list** is 360 pt wide in every tab, so nothing jumps between them. Folded it is gone in every tab. Its button always
+  stands at the left end of the bar (16 pt, on the tabs' middle), folded or not; Heute and Kalender have no list and no
+  button. Why (Alex, 28 Dec, build 104): in the list's head it was wedged under the tabs, with the bar empty where it
+  belongs, and it changed its place with every tap. The Bereich stays in the list's head: upright the bar has no room for it.
 - **Sessions:** the list shows only the chosen Bereich, one folding group per project, last active on top; what waits,
   runs or is new always shows, of the rest six and "N weitere". A row: status mark, title on two lines, one quiet line
   (what it needs, else the time). The open one lies on `T.pick` (ink 10 %). Beside it the chat, or "Neue Session" with
