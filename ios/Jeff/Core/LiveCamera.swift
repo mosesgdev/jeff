@@ -193,6 +193,17 @@ final class LiveCamera {
 /// above it iOS encodes not a single picture (no error either). The still for Jeff keeps the camera's Full HD.
 enum LiveVideo {
   static let fps: Int32 = 5
+  /// The empty video line. Without the "video-orientation" extension WebRTC turns the pixels itself: with it a portrait
+  /// picture goes out lying on its side and only a note says so, which the other end may ignore.
+  static func line(_ pc: RTCPeerConnection) -> RTCRtpTransceiver? {
+    let i = RTCRtpTransceiverInit()
+    i.direction = .sendOnly
+    guard let t = pc.addTransceiver(of: .video, init: i) else { return nil }
+    let ext = t.headerExtensionsToNegotiate
+    ext.first { $0.uri == "urn:3gpp:video-orientation" }?.direction = .stopped
+    try? t.setHeaderExtensionsToNegotiate(ext)
+    return t
+  }
   static func fit(_ source: RTCVideoSource) { source.adaptOutputFormat(toWidth: 1280, height: 720, fps: fps) }
   static func detail(_ sender: RTCRtpSender) {
     let p = sender.parameters
