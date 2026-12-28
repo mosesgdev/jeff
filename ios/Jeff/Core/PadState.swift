@@ -94,7 +94,7 @@ struct PadSplit: Equatable {
   var searching = false
   /// The document panes that were opened, by tab (Esc closes the one in front).
   var docs: [Tab: PadDocs] = [:]
-  let eingang = PadSide(), buzz = PadSide(), mail = PadSide()
+  let buzz = PadSide(), mail = PadSide()
   /// The window is wider than high: the document stands beside the chat, else above it.
   var beside = true
 
@@ -113,9 +113,8 @@ struct PadSplit: Equatable {
     show(.session(id))
   }
 
-  /// The session on screen in the wide layout, whichever tab shows it.
+  /// The session on screen in the wide layout (the Eingang's stands in its own path, Core/EinNav.swift).
   var shown: String? {
-    if tab == .eingang { return eingang.value?.base as? String }
     guard tab == .sessions || tab == .heute, case .session(let id) = open else { return nil }
     return id
   }
@@ -126,6 +125,7 @@ struct PadSplit: Equatable {
     nav.closeMenus()
     nav.calendar = tab == .kalender
     nav.tab = [.eingang: 1, .buzz: 2, .mail: 3][tab] ?? 0
+    nav.ein.toPhone(front: tab == .eingang)
     if tab == .heute { nav.area = nil; nav.go = .overview; return }
     if let id = tab == .sessions ? openSession ?? shown : shown { router.pending = .session(id); return }
     guard tab == .sessions else { return }
@@ -142,7 +142,6 @@ struct PadSplit: Equatable {
     tab = nav.calendar ? .kalender : [1: .eingang, 2: .buzz, 3: .mail][nav.tab] ?? .sessions
     nav.calendar = false
     nav.go = nil
-    if tab == .eingang, let id = openSession { eingang.show(id, key: "s:\(id)"); return }
     guard tab == .sessions else { return }
     if let id = openSession { session(id, store, nav) }
     else if front?.hasPrefix("neu:") == true { newSession() }

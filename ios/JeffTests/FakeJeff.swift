@@ -10,6 +10,7 @@ final class FakeJeff: @unchecked Sendable {
   private var log: [String] = []
   private var fails = false
   private var held: [() -> Void]?
+  private var marks: [String: Any] = [:]
   let before = UserDefaults.standard.string(forKey: "serverURL")
 
   init() async throws {
@@ -49,10 +50,22 @@ final class FakeJeff: @unchecked Sendable {
       let head = String(decoding: all[..<cut.lowerBound], as: UTF8.self)
       let need = head.lowercased().components(separatedBy: "content-length: ").dropFirst().first.flatMap { Int($0.prefix { $0.isNumber }) } ?? 0
       if all.count - cut.upperBound < need, !end { self.read(c, all); return }
-      self.answer(c, head.components(separatedBy: " HTTP/")[0])
+      let line = head.components(separatedBy: " HTTP/")[0]
+      if line.hasSuffix("/api/eingang/state") { self.state(c, line, all[cut.upperBound...]); return }
+      self.answer(c, line)
     }
   }
 
+  /// The Eingang's marks as the server keeps them: a write replaces an item's mark, null takes it away.
+  private func state(_ c: NWConnection, _ line: String, _ body: Data) {
+    log.append(line)
+    if line.hasPrefix("POST") {
+      if fails { return reply(c, 500, Data(#"{"error":"ging nicht"}"#.utf8)) }
+      let items = (try? JSONSerialization.jsonObject(with: body) as? [String: Any])?["items"] as? [String: Any] ?? [:]
+      for (k, v) in items { marks[k] = v is NSNull ? nil : v }
+    }
+    reply(c, 200, try! JSONSerialization.data(withJSONObject: ["items": marks]))
+  }
   private func answer(_ c: NWConnection, _ line: String) {
     let line = line.components(separatedBy: "?")[0] // the steps the phone asks for (`?steps=1`) are not told apart
     log.append(line)

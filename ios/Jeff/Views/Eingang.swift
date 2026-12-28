@@ -5,11 +5,26 @@ struct EingangView: View {
   @Environment(Store.self) private var store
   @Environment(AppNav.self) private var nav
   @Environment(PadNav.self) private var pad: PadNav?
-  @State private var path = NavigationPath()
   private var router = PushRouter.shared
 
   var body: some View {
-    let list =
+    Group {
+      if pad != nil { PadEingang(open: open) } else { phone }
+    }
+    // A tapped notice about an Eingang item: open it as its card would (once the lists are there).
+    .onChange(of: router.pending, initial: true) { _, t in openPending(t) }
+    .onChange(of: store.eingang.map(\.id)) { openPending(router.pending) }
+    .task {
+      // Debug builds only: open one session the way an Eingang card does (to compare the ways in).
+      #if DEBUG
+      if let id = UserDefaults.standard.string(forKey: "JeffOpenSessionEingang"), !id.isEmpty { nav.tab = 1; nav.ein.path.append(id) }
+      #endif
+    }
+  }
+
+  private var phone: some View {
+    @Bindable var ein = nav.ein
+    return NavigationStack(path: $ein.path) {
       ScrollViewReader { scroller in
       ScrollView {
         LazyVStack(alignment: .leading, spacing: T.gapCard) {
@@ -32,23 +47,7 @@ struct EingangView: View {
       }
       // Dragging the list puts the keyboard away; an open steer field then closes and keeps its text.
       .scrollDismissesKeyboard(.interactively)
-      // Steuern open or Jeff done rewriting: the whole card with its field or comment stays in view above the
-      // keyboard and the tab bar.
-      .onChange(of: store.steerOpen) { _, id in
-        guard let id else { return }
-        Task { @MainActor in
-          try? await Task.sleep(for: .milliseconds(650))
-          withAnimation(.snappy(duration: 0.3)) { scroller.scrollTo(id, anchor: .bottom) }
-        }
-      }
-      // A send and Jeff's rewrite: the card's end (the new comment and the buttons) stays in view.
-      .onChange(of: store.steering) { old, now in
-        guard let id = old.subtracting(now).first ?? now.subtracting(old).first else { return }
-        Task { @MainActor in
-          try? await Task.sleep(for: .milliseconds(450))
-          withAnimation(.snappy(duration: 0.3)) { scroller.scrollTo(id, anchor: .bottom) }
-        }
-      }
+      .steerInView(scroller)
       }
       .overlay(alignment: .bottom) { HeldToast() }
       .rootFrame { RootHeader(title: "Eingang", sub: countText(HomeStatus.parts(need: store.count, blocked: 0, run: 0, neu: 0))) }
@@ -58,26 +57,14 @@ struct EingangView: View {
       .navigationDestination(for: BuzzView.ThreadPick.self) { ThreadView(pick: $0) }
       .navigationDestination(for: MailFolderLink.self) { _ in MailView(embedded: true) }
       .refreshable { await store.refresh() }
-    Group {
-      if let pad { PadListPage(side: pad.eingang, empty: "Wähl links eine Karte", icon: "tray") { list } }
-      else { NavigationStack(path: $path) { list } }
-    }
-    // A tapped notice about an Eingang item: open it as its card would (once the lists are there).
-    .onChange(of: router.pending, initial: true) { _, t in openPending(t) }
-    .onChange(of: store.eingang.map(\.id)) { openPending(router.pending) }
-    .task {
-      // Debug builds only: open one session the way an Eingang card does (to compare the ways in).
-      #if DEBUG
-      if let id = UserDefaults.standard.string(forKey: "JeffOpenSessionEingang"), !id.isEmpty { nav.tab = 1; go(id, "s:\(id)") }
-      #endif
     }
   }
 
   struct MailFolderLink: Hashable {}
 
-  /// Opens a card: on the iPhone over the list, in a wide iPad window beside it. `key` marks what is open there.
-  private func go<V: Hashable>(_ v: V, _ key: String) {
-    if let pad { pad.eingang.show(v, key: key) } else { path.append(v) }
+  /// Opens a card's original: on the iPhone over the list, in a wide iPad window over the card beside it.
+  private func go<V: Hashable>(_ v: V, _ it: EinItem) {
+    if pad != nil { nav.ein.show(v, of: it.id) } else { nav.ein.path.append(v) }
   }
 
   private func openPending(_ t: PushTarget?) {
@@ -89,19 +76,21 @@ struct EingangView: View {
       return
     }
     router.pending = nil
-    path = NavigationPath()
+    nav.ein.path = NavigationPath()
     open(it)
   }
 
   private func open(_ it: EinItem) {
-    if let s = it.inSession { go(s, "s:\(s)"); return }
+    // On the iPhone too: a window that gets wide then shows this card under its original.
+    nav.ein.choose(it, in: store.eingang)
+    if let s = it.inSession { go(s, it); return }
     switch it.open {
-    case .session(let id): go(id, "s:\(id)")
+    case .session(let id): go(id, it)
     case .mail(let box, let thread):
-      if let t = store.mail.first(where: { $0.box == box && $0.id == thread }) { go(t, t.key) }
+      if let t = store.mail.first(where: { $0.box == box && $0.id == thread }) { go(t, it) }
       else {
         Task {
-          if let d = try? await API.get("/api/mail/\(API.esc(box))/thread/\(API.esc(thread))", as: MailThreadDetail.self) { go(d.thread, d.thread.key) }
+          if let d = try? await API.get("/api/mail/\(API.esc(box))/thread/\(API.esc(thread))", as: MailThreadDetail.self) { go(d.thread, it) }
         }
       }
     case .buzz(let c, let ch, let root):
@@ -109,10 +98,10 @@ struct EingangView: View {
       if let root {
         Task {
           if let d = try? await API.get("/api/buzz/\(API.esc(c))/thread/\(API.esc(root))", as: BuzzThreadDetail.self), let r = d.messages.first {
-            go(BuzzView.ThreadPick(community: c, channel: ch, root: r, label: chan.label), "b:\(c)/\(ch)/\(r.id)")
-          } else { go(BuzzView.Pick(community: c, channel: chan), "b:\(c)/\(ch)") }
+            go(BuzzView.ThreadPick(community: c, channel: ch, root: r, label: chan.label), it)
+          } else { go(BuzzView.Pick(community: c, channel: chan), it) }
         }
-      } else { go(BuzzView.Pick(community: c, channel: chan), "b:\(c)/\(ch)") }
+      } else { go(BuzzView.Pick(community: c, channel: chan), it) }
     case .none: break
     }
   }
@@ -134,22 +123,10 @@ struct EinCard: View {
   let done: () -> Void
   @State private var acting = false
 
-  private var mark: EinMark? {
-    #if DEBUG
-    if let d = store.demo[item.id] { return d }
-    #endif
-    return store.ein[item.id]
-  }
-  /// The card's draft, small HTML: edited on the Mac or rewritten by Jeff, else Jeff's reply draft from the source.
-  private var draft: String? {
-    if let t = mark?.text, !t.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return t }
-    if let d = item.draft, !d.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return RichText.fromText(d) }
-    #if DEBUG
-    // Debug builds only: `JeffSteerDemo 1` (Store.steerDemo) shows a draft on the first card, on this device only.
-    if Store.steerDemo, store.eingang.first?.id == item.id { return Store.demoDraft }
-    #endif
-    return nil
-  }
+  @Environment(\.einRoom) private var room
+
+  private var mark: EinMark? { store.einMark(item) }
+  private var draft: String? { store.einDraft(item) }
   private var fx: Fx? { mark?.fx }
   /// Jeff works on it (from here or from the Mac); a busy flag minutes old is a leftover, not work.
   private var busy: Bool {
@@ -158,14 +135,9 @@ struct EinCard: View {
     if let at = fx.msgs.last?.at, store.clock - at > Steer.staleBusy { return false }
     return true
   }
-  /// The card waits for Alex's answer: Steuern is there, with or without a draft yet (it asks Jeff for one first).
-  private var steerable: Bool { draft != nil || item.reply != nil }
+  private var steerable: Bool { store.einSteerable(item) }
   private var steering: Bool { store.steerOpen == item.id && steerable }
-  /// Jeff writes the reply draft right now (the server says so, or this phone just asked).
-  private var drafting: Bool {
-    guard draft == nil, let r = item.reply else { return false }
-    return r.state == "working" || store.drafting.contains(r.key)
-  }
+  private var drafting: Bool { store.einDrafting(item) }
 
   var body: some View {
     VStack(alignment: .leading, spacing: 0) {
@@ -203,7 +175,7 @@ struct EinCard: View {
         } else if !item.history.isEmpty {
           EinHistory(list: item.history)
         } else if !item.preview.isEmpty {
-          Text(item.preview).font(T.body).foregroundStyle(T.ink).lineLimit(6)
+          Text(item.preview).font(T.body).foregroundStyle(T.ink).lineLimit(room == nil ? 6 : nil)
         }
         if let draft { DraftBlock(html: draft) }
         else if drafting { DraftWorking() }
@@ -227,38 +199,18 @@ struct EinCard: View {
     .accessibilityAction(named: "Aktionen") { acting = true }
     .sensoryFeedback(.impact(weight: .medium), trigger: acting)
     .sheet(isPresented: $acting) {
-      ActionSheet(title: item.title, tiles: (mainLabel.map { [SheetAction(icon: "arrow.up.right", label: $0, run: open)] } ?? [])
-        + (steerable ? [SheetAction(icon: "square.and.pencil", label: "Steuern", run: openSteer)] : []) + [
-        SheetAction(icon: "bell", label: "Später", run: later),
-        SheetAction(icon: "checkmark", label: "Erledigt", run: done),
-      ])
+      EinActions(item: item, open: open, later: later, done: done)
     }
   }
 
   private var header: some View {
     HStack(alignment: .center, spacing: T.gap) {
       SourceLogo(logo: item.logo)
-      Text(item.title).font(.headline).foregroundStyle(T.ink).lineLimit(2)
+      Text(item.title).font(.headline).foregroundStyle(T.ink).lineLimit(room == nil ? 2 : nil)
         .frame(maxWidth: .infinity, alignment: .leading)
     }
     .padding(.horizontal, T.padCard).padding(.top, T.padCard).padding(.bottom, T.s05)
     .frame(minHeight: 48)
-  }
-
-  /// Answer where it lives (a reply composer is there), or just open it; WhatsApp and /ops have no page here yet.
-  private var mainLabel: String? {
-    if case .none = item.open, item.inSession == nil { return nil }
-    if item.inSession != nil { return "Session öffnen" }
-    switch item.logo {
-    case "buzz", "gmail": return "Antworten"
-    default: return item.session != nil ? "Antworten" : "Öffnen"
-    }
-  }
-
-  private func openSteer() {
-    // No draft yet: Jeff writes one first; the field opens at once and takes text, sending waits for the draft.
-    if draft == nil, let r = item.reply, !drafting { Task { await store.requestDraft(r.key) } }
-    withAnimation(.snappy(duration: 0.2)) { store.steerOpen = item.id }
   }
 
   @ViewBuilder private var footer: some View {
@@ -276,18 +228,112 @@ struct EinCard: View {
       if let o = item.waSend {
         Button("Senden") { store.decideWa(o, send: true) }.buttonStyle(PillButtonStyle())
         Button("Verwerfen") { store.decideWa(o, send: false) }.buttonStyle(PillButtonStyle(primary: false))
-      } else if let l = mainLabel {
+      } else if let l = item.mainLabel {
         Button(action: open) {
           Text(l)
         }
         .buttonStyle(PillButtonStyle())
       }
       Spacer(minLength: 0)
-      if steerable { IconAction(icon: "square.and.pencil", label: "Steuern", run: openSteer) }
+      if steerable { IconAction(icon: "square.and.pencil", label: "Steuern") { store.openSteer(item) } }
       IconAction(icon: "bell", label: "Später (morgen 8 Uhr)", run: later)
       IconAction(icon: "checkmark", label: "Erledigt", run: done)
     }
     .padding(.horizontal, T.padCtl).padding(.vertical, T.s3)
+  }
+}
+
+// What a card can do, shared with its row in the iPad's list (Views/PadEingang.swift).
+
+extension EinItem {
+  /// Answer where it lives (a reply composer is there), or just open it; WhatsApp and /ops have no page here yet.
+  var mainLabel: String? {
+    if case .none = open, inSession == nil { return nil }
+    if inSession != nil { return "Session öffnen" }
+    switch logo {
+    case "buzz", "gmail": return "Antworten"
+    default: return session != nil ? "Antworten" : "Öffnen"
+    }
+  }
+}
+
+extension Store {
+  func einMark(_ it: EinItem) -> EinMark? {
+    #if DEBUG
+    if let d = demo[it.id] { return d }
+    #endif
+    return ein[it.id]
+  }
+  /// The card's draft, small HTML: edited on the Mac or rewritten by Jeff, else Jeff's reply draft from the source.
+  func einDraft(_ it: EinItem) -> String? {
+    if let t = einMark(it)?.text, !t.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return t }
+    if let d = it.draft, !d.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return RichText.fromText(d) }
+    #if DEBUG
+    // Debug builds only: `JeffSteerDemo 1` (Store.steerDemo) shows a draft on the first card, on this device only.
+    if Store.steerDemo, eingang.first?.id == it.id { return Store.demoDraft }
+    #endif
+    return nil
+  }
+  /// The card waits for Alex's answer: Steuern is there, with or without a draft yet (it asks Jeff for one first).
+  func einSteerable(_ it: EinItem) -> Bool { it.reply != nil || einDraft(it) != nil }
+  /// Jeff writes the reply draft right now (the server says so, or this phone just asked).
+  func einDrafting(_ it: EinItem) -> Bool {
+    guard let r = it.reply, einDraft(it) == nil else { return false }
+    return r.state == "working" || drafting.contains(r.key)
+  }
+  func openSteer(_ it: EinItem) {
+    // No draft yet: Jeff writes one first; the field opens at once and takes text, sending waits for the draft.
+    if einDraft(it) == nil, let r = it.reply, !einDrafting(it) { Task { await requestDraft(r.key) } }
+    withAnimation(.snappy(duration: 0.2)) { steerOpen = it.id }
+  }
+}
+
+/// A long press on a card or its row: the same actions as at the card's foot.
+struct EinActions: View {
+  @Environment(Store.self) private var store
+  let item: EinItem
+  let open: () -> Void
+  /// Before the steer field opens (the iPad's row brings its card in front first).
+  var steer: () -> Void = {}
+  let later: () -> Void
+  let done: () -> Void
+  var body: some View {
+    ActionSheet(title: item.title, tiles: (item.mainLabel.map { [SheetAction(icon: "arrow.up.right", label: $0, run: open)] } ?? [])
+      + (store.einSteerable(item) ? [SheetAction(icon: "square.and.pencil", label: "Steuern") { steer(); store.openSteer(item) }] : []) + [
+      SheetAction(icon: "bell", label: "Später", run: later),
+      SheetAction(icon: "checkmark", label: "Erledigt", run: done),
+    ])
+  }
+}
+
+extension EnvironmentValues {
+  /// A card beside the list (iPad) has room: long texts are cut only above this height. nil = the iPhone's short cuts.
+  @Entry var einRoom: CGFloat? = nil
+}
+
+extension View {
+  /// Steuern open or Jeff done rewriting: the whole card with its field or comment stays in view above the keyboard.
+  /// `card`: only this item is on the page, under the scroll id "card" (iPad); nil = every item under its own id.
+  func steerInView(_ scroller: ScrollViewProxy, card: String? = nil) -> some View { modifier(SteerInView(scroller: scroller, card: card)) }
+}
+private struct SteerInView: ViewModifier {
+  @Environment(Store.self) private var store
+  let scroller: ScrollViewProxy
+  let card: String?
+  func body(content: Content) -> some View {
+    content
+      .onChange(of: store.steerOpen) { _, id in if let id { show(id, after: 650) } }
+      // A send and Jeff's rewrite: the card's end (the new comment and the buttons) stays in view.
+      .onChange(of: store.steering) { old, now in
+        if let id = old.subtracting(now).first ?? now.subtracting(old).first { show(id, after: 450) }
+      }
+  }
+  private func show(_ id: String, after ms: Int) {
+    guard card == nil || card == id else { return }
+    Task { @MainActor in
+      try? await Task.sleep(for: .milliseconds(ms))
+      withAnimation(.snappy(duration: 0.3)) { scroller.scrollTo(card == nil ? id : "card", anchor: .bottom) }
+    }
   }
 }
 
@@ -334,12 +380,15 @@ private struct IconAction: View {
 /// The messages on a card: earlier ones folded ("2 frühere Nachrichten"), the newest with face, name and time.
 struct EinHistory: View {
   let list: [EinMsg]
-  @State private var open = false
+  /// Alex folded or unfolded them; with room (iPad) they are open at first.
+  @State private var turned = false
+  @Environment(\.einRoom) private var room
+  private var open: Bool { turned != (room != nil) }
   var body: some View {
     let prev = list.dropLast()
     VStack(alignment: .leading, spacing: T.s3) {
       if !prev.isEmpty {
-        Button { withAnimation(.snappy(duration: 0.2)) { open.toggle() } } label: {
+        Button { withAnimation(.snappy(duration: 0.2)) { turned.toggle() } } label: {
           HStack(spacing: T.gapIcon) {
             Image(systemName: "chevron.right").font(.system(size: 10, weight: .semibold)).rotationEffect(.degrees(open ? 90 : 0))
             Text(open ? "Weniger zeigen" : "\(prev.count) frühere \(prev.count == 1 ? "Nachricht" : "Nachrichten")")
@@ -379,7 +428,9 @@ struct Clamp<Content: View>: View {
   @ViewBuilder let content: Content
   @State private var open = false
   @State private var full: CGFloat = 0
+  @Environment(\.einRoom) private var room
   var body: some View {
+    let lines = max(lines, room ?? 0)
     let long = full > lines + 24
     VStack(alignment: .leading, spacing: T.s15) {
       content
@@ -403,9 +454,10 @@ struct Clamp<Content: View>: View {
 /// "Erledigt" / "Morgen um 8 wieder da" with Rückgängig, 8 seconds.
 struct HeldToast: View {
   @Environment(Store.self) private var store
+  var undo: (String) -> Void = { _ in }
   var body: some View {
     if let h = store.held {
-      UndoToast(icon: "checkmark", text: h.text) { Task { await store.undoHeld() } }.id(h.t0)
+      UndoToast(icon: "checkmark", text: h.text) { undo(h.id); Task { await store.undoHeld() } }.id(h.t0)
     }
   }
 }
