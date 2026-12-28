@@ -422,6 +422,8 @@ W.fetch = async (input: RequestInfo, init?: RequestInit) => {
     const root = history.find((x) => x.id === m![1]);
     return answer({ channel: chans[0], messages: root ? [root, ...(replies[root.id] ?? [])] : [] });
   }
+  // "Jeff fragen": played by the test page, window.__answer is what Jeff says next (never a real question).
+  if (p === "/api/ask") return answer({ chat: "ask-1", text: W.__answer ?? "Kurz: nichts zu tun." });
   if (p === "/api/reminders") return answer([]);
   if (p === "/api/sessions") return answer({ sessions: [] });
   if (p.startsWith("/api/buzz/demo/read")) return answer({ ok: true });

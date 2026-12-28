@@ -554,6 +554,7 @@ export function Composer({
   onFiles,
   canSend,
   stop,
+  sendAs,
   tool,
   lead,
   live,
@@ -594,6 +595,8 @@ export function Composer({
   canSend?: boolean;
   /** While the agent works and the field is empty: the send button stops it. */
   stop?: () => void;
+  /** The send button's own name and icon where a second composer stands right beside this one ("Jeff fragen" in Buzz). */
+  sendAs?: { label: string; icon: IconName };
   /** A control inside the pill, before the mic (the Hermes/T3 switch): the toolbar's right group. */
   tool?: ReactNode;
   /** Pickers in the toolbar's left group, after attach (the project). They shrink first (ellipsis, then icon only). */
@@ -858,8 +861,8 @@ export function Composer({
         <IconSwap on={!!dict.rec} a={<Icon name="stop" size={14} />} b={<Icon name="mic" size={14} />} />
       </button>}
       {/* dimmed and not clickable while there is nothing to send (no text, attachment or quote) */}
-      <button type="submit" className="rd-send" aria-label={stopping ? "Stoppen" : "Senden"} data-tip={stopping ? "Stoppen" : undefined} disabled={disabled || (empty && !stopping && !dict.rec)}>
-        {stopping ? <Icon name="stop" size={12} /> : <Icon name="up" size={14} stroke={1.8} />}
+      <button type="submit" className="rd-send" aria-label={stopping ? "Stoppen" : (sendAs?.label ?? "Senden")} data-tip={stopping ? "Stoppen" : sendAs?.label} disabled={disabled || (empty && !stopping && !dict.rec)}>
+        {stopping ? <Icon name="stop" size={12} /> : <Icon name={sendAs?.icon ?? "up"} size={14} stroke={1.8} />}
       </button>
     </>
   );

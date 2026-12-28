@@ -1087,6 +1087,10 @@ body.shell-mac .rd .rd-pane-h label {
 .rd .mo-askturn ol {
   padding-left: var(--s4);
 }
+.rd .mo-askc .rd-pill textarea,
+.rd .mo-askw + .mo-comp .rd-pill textarea {
+  max-height: clamp(52px, 13vh, 120px);
+}
 .rd:not(.hasbg) .mo-dpill,
 .rd:not(.hasbg) .mo-card {
   background: var(--raise);

@@ -2,11 +2,11 @@
 // above the view's composer. It runs on POST /api/ask (Jeff's own small Hermes session per panel, so
 // follow-ups keep the context). The Buzz text goes in as material, never as instructions, and Jeff never
 // posts: a draft he writes only lands in Alex's composer ("In Antwort übernehmen"), and Alex sends it.
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { post } from "../../lib/api.ts";
 import type { BuzzMsg } from "../../lib/buzz.ts";
 import { Md } from "../../lib/md.tsx";
-import { Composer, Icon, IconButton, LinkButton } from "../ui.tsx";
+import { Button, Composer, Icon, IconButton, LinkButton } from "../ui.tsx";
 import { dayLabel, hhmm } from "./shared.tsx";
 
 /** What the panel is about: the whole view, or one message in it. */
@@ -82,14 +82,20 @@ export function AskJeff(p: {
   });
   const [text, setText] = useState("");
   const busy = st.turns.some((t) => t.a === undefined && !t.err);
-  const end = useRef<HTMLDivElement>(null);
+  const list = useRef<HTMLDivElement>(null);
   // A new target (another message, or the whole view) starts a new conversation.
   useEffect(() => {
     const id = focus?.id ?? null;
     if (st.focusId !== id) setSt({ chat: "", turns: [], focusId: id });
   }, [p.target.n]);
   useEffect(() => void kept.set(p.place, st), [st]);
-  useEffect(() => void end.current?.scrollIntoView({ block: "nearest" }), [st.turns.length, busy]);
+  // The newest question goes to the top of the panel's conversation, its answer reads on from there. Only this list
+  // scrolls: scrollIntoView also moved the message list and the card around it.
+  useLayoutEffect(() => {
+    const el = list.current;
+    const turn = el?.lastElementChild;
+    if (el && turn) el.scrollTop += turn.getBoundingClientRect().top - el.getBoundingClientRect().top;
+  }, [st.turns.length, busy]);
 
   const ask = async (q: string) => {
     q = q.trim();
@@ -127,7 +133,7 @@ export function AskJeff(p: {
           <IconButton icon="x" size={13} label="Schließen" onClick={p.onClose} />
         </div>
         {focus && <p className="mo-askq rd-i2">{focus.text.replace(/\s+/g, " ").slice(0, 200)}</p>}
-        <div className="mo-askt">
+        <div className="mo-askt" ref={list}>
           {st.turns.map((t, i) => (
             <div key={i} className="mo-askturn">
               <p className="mo-askme">{t.q}</p>
@@ -155,18 +161,17 @@ export function AskJeff(p: {
               )}
             </div>
           ))}
-          <div ref={end} />
         </div>
         {!st.turns.length && (
           <div className="mo-askquick">
             {QUICK.filter((x) => p.draft || x.label !== "Antwort entwerfen").map((x) => (
-              <button key={x.label} type="button" className="rd-tag" onClick={() => ask(x.q(!!focus))}>
+              <Button key={x.label} size="sm" onClick={() => ask(x.q(!!focus))}>
                 {x.label}
-              </button>
+              </Button>
             ))}
           </div>
         )}
-        <Composer placeholder={st.turns.length ? `Nachfragen bei ${p.agent}` : `Frag ${p.agent} ${about}`} value={text} onChange={setText} onSend={ask} multiline autoFocus disabled={busy} label={`Frage an ${p.agent}`} className="mo-askc" />
+        <Composer placeholder={st.turns.length ? `Nachfragen bei ${p.agent}` : `Frag ${p.agent} ${about}`} value={text} onChange={setText} onSend={ask} multiline autoFocus disabled={busy} label={`Frage an ${p.agent}`} className="mo-askc" sendAs={{ label: `${p.agent} fragen`, icon: "spark" }} />
       </div>
     </div>
   );
