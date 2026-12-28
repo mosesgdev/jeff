@@ -11,6 +11,7 @@ import type { Components } from "streamdown/core";
 import { Markdown } from "../../lib/sd.ts";
 import { createPortal } from "react-dom";
 import { docKind, extOf, frontMatter, isText, parseCsv, TEXT_MAX } from "../../lib/doc.ts";
+import { Frame } from "../Frame.tsx";
 import { Icon, IconButton, Segmented, useLeaving } from "../ui.tsx";
 import { MD, MediaSrcContext } from "./chat/Rich.tsx";
 import { MarkLayer, canMark } from "./MarkLayer.tsx";
@@ -201,7 +202,7 @@ export function DocView({ path, src, download, head, tools, onClose, onLink, res
   let body: ReactNode;
   if (bad) body = <Empty download={download} name={name}>{name} ist nicht erreichbar (verschoben, gelöscht oder nicht freigegeben).</Empty>;
   else if (kind === "none") body = <Empty download={download} name={name}>Keine Vorschau für {ext ? `.${ext}` : "diese Datei"}</Empty>;
-  else if (kind === "pdf") body = !reach ? <p className="rd-doc-wait">Lädt …</p> : chromium ? <iframe className="rd-doc-frame" src={src} title={name} /> : <PdfView src={src} name={name} zoom={zoom} api={pdf} onFail={() => setChromium(true)} onLink={onLink} />;
+  else if (kind === "pdf") body = !reach ? <p className="rd-doc-wait">Lädt …</p> : chromium ? <Frame className="rd-doc-frame" src={src} title={name} /> : <PdfView src={src} name={name} zoom={zoom} api={pdf} onFail={() => setChromium(true)} onLink={onLink} />;
   else if (kind === "image") body = <div className="rd-doc-media"><img src={src} alt={name} onError={() => setMediaBad(true)} /></div>;
   else if (kind === "video") body = <div className="rd-doc-media"><video src={src} controls preload="metadata" onError={() => setMediaBad(true)} /></div>;
   else if (text.s === "loading") body = <p className="rd-doc-wait">Lädt …</p>;

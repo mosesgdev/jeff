@@ -37,12 +37,14 @@ window.readVar = function () { return getComputedStyle(document.documentElement)
 
 function Page() {
   const [dark, setDark] = useState(false);
+  const [html, setHtml] = useState(HOSTILE);
   useEffect(() => {
+    W.setHtml = setHtml;
     W.setDark = setDark;
   }, []);
   return (
     <div className={"rd" + (dark ? " dark" : "")} style={{ width: 700, padding: 20, background: "var(--stage)" }}>
-      <WidgetFrame html={HOSTILE} title="hostile.html" onSend={async (t) => void (W.sent as string[]).push(t)} />
+      <WidgetFrame html={html} title="hostile.html" onSend={async (t) => void (W.sent as string[]).push(t)} />
       <p id="after">Danach</p>
     </div>
   );

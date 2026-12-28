@@ -1416,6 +1416,9 @@ body.rd-on.rd-dark .rd-code-hl span[style] {
   position: relative;
   width: 100%;
   max-width: 960px;
+}
+/* The first size counts at once (the ground becomes the widget); only what changes afterwards eases. */
+.rd .rd-wdg.is-ease {
   transition: height var(--d2) var(--ease);
 }
 .rd .rd-wdg-f {
@@ -1426,17 +1429,25 @@ body.rd-on.rd-dark .rd-code-hl span[style] {
   border: 0;
   background: transparent;
   border-radius: var(--r-tile);
+  transition: opacity var(--d2) var(--ease);
+}
+.rd .rd-wdg-wait .rd-wdg-f {
+  opacity: 0;
 }
 .rd .rd-wdg-f:focus-visible {
   outline: 2px solid var(--focus);
   outline-offset: 2px;
 }
 .rd .rd-wdg-wait {
-  border-radius: var(--r-card);
+  border-radius: var(--r-tile);
   background: var(--soft);
 }
+.rd .rd-wdg-bad {
+  max-width: 100%;
+}
 @media (prefers-reduced-motion: reduce) {
-  .rd .rd-wdg,
+  .rd .rd-wdg.is-ease,
+  .rd .rd-wdg-f,
   .rd .rd-art {
     transition: none;
   }

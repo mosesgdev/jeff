@@ -11,6 +11,7 @@ const { hexHandlers } = require("./hex.cjs");
 const { lights } = require("./lights.cjs");
 const { launcherLink } = require("./launcher.cjs");
 const { attachContextMenu } = require("./contextmenu.cjs");
+const { keepView } = require("./keepview.cjs");
 
 const APP_URL = (process.env.JEFF_URL ?? "http://127.0.0.1:4410").replace(/\/$/, "");
 const APP_ORIGIN = new URL(APP_URL).origin;
@@ -49,16 +50,11 @@ function createWindow(view) {
   });
   page.webContents.setWindowOpenHandler(({ url }) => (shell.openExternal(url), { action: "deny" }));
   const hash = view ? encodeURIComponent(view) : process.env.JEFF_HASH;
-  page.webContents.loadURL(APP_URL + "/?shell=mac" + (hash ? "#" + hash : "")).catch(() => {});
-  page.webContents.on("did-fail-load", () => setTimeout(() => page.webContents.loadURL(APP_URL + "/?shell=mac").catch(() => {}), 3000));
   // A new app page (reload, deploy reload, ⌘R, crash) starts without any browser pane: hide the tabs, or the
   // native view stays over the new page and takes its clicks. The old page never ran its cleanup.
   watchAppPage(page.webContents);
-  // A crashed or killed page leaves only the black window behind: load it again.
-  page.webContents.on("render-process-gone", (_e, d) => {
-    console.error("[jeff] page gone:", d.reason);
-    setTimeout(() => page && !page.webContents.isDestroyed() && page.webContents.loadURL(APP_URL + "/?shell=mac").catch(() => {}), 1000);
-  });
+  // Loads the page, and again with the view it showed when the server was gone or the page crashed (keepview.cjs).
+  keepView(page.webContents, { url: APP_URL + "/?shell=mac", hash: hash ? "#" + hash : "" });
   initBrowser(win, send, () => page && !page.webContents.isDestroyed() && page.webContents.focus());
   win.on("closed", () => ((win = null), (page = null), (tl = null)));
 }

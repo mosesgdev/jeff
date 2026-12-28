@@ -386,6 +386,12 @@ session (the orchestrator) starts a T3 run (the worker) with the plugin tool `je
   While annotate is on, mouse stays mouse (hover). The choice is kept per session (`jeff-pane:<sid>`.vp); "Im Browser
   öffnen" resets it and detaches the debugger, so the Browser page never sees emulation. A pick names the device
   ("Gerätegröße: Mobil 390×844") in its source line and page data.
+- **The app page keeps its view** (`app/keepview.cjs`, 28 Dec): the server gone (a deploy, the tunnel) or a crashed
+  renderer loads the page again with the last view's hash, every 3 s until the server answers; three crashes within a
+  minute start without the view. A failed or aborted *frame* never reloads the page: before, a widget whose `srcdoc`
+  was set twice threw Alex out of the session. The page avoids such aborts itself (apps not restarted yet): a widget
+  gets its document once, and a mail or PDF still loading is moved out of sight, not removed (`web/src/ui/Frame.tsx`).
+  Test of the whole app against a stand-in server, invisible: `app/test/widget-session.e2e.cjs` (in `pnpm test:app`).
 - **Terminal pane**: xterm.js in the page, a WebSocket `/api/term?session=<id>` on the Jeff server (app
   origin only, like `/api/gw`). A shell is a login shell on a pty (`server/term/shell.py`, python3 `pty`, no
   native Node module) with a clean environment (never the server's keys). Hermes sessions get a shell on
