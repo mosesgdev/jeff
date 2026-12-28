@@ -12,6 +12,7 @@ const { lights } = require("./lights.cjs");
 const { launcherLink } = require("./launcher.cjs");
 const { attachContextMenu } = require("./contextmenu.cjs");
 const { keepView } = require("./keepview.cjs");
+const { allowScreenShare, screenShareHandlers } = require("./screenshare.cjs");
 
 const APP_URL = (process.env.JEFF_URL ?? "http://127.0.0.1:4410").replace(/\/$/, "");
 const APP_ORIGIN = new URL(APP_URL).origin;
@@ -35,6 +36,8 @@ function createWindow(view) {
   win = new BaseWindow({ width: 1440, height: 920, minWidth: 900, minHeight: 600, titleBarStyle: "hiddenInset", trafficLightPosition: { x: 16, y: 16 }, backgroundColor: "#111113", title: "Jeff" });
   page = new WebContentsView({ webPreferences: { preload: path.join(__dirname, "preload.cjs"), contextIsolation: true, sandbox: true, nodeIntegration: false, spellcheck: true, additionalArguments: [`--jeff-origin=${APP_ORIGIN}`] } });
   win.contentView.addChildView(page);
+  // GPT Live's "Bildschirm teilen": macOS' own picker, for this page's session only (not the browser's partition).
+  allowScreenShare(page.webContents.session);
   // The native right-click menu (contextmenu.cjs); "Einsetzen" pastes like the Edit menu (copied Finder files attach).
   attachContextMenu(page.webContents, { kind: "page", window: () => win, paste: pasteInto, files: copiedFiles });
   tl = lights(win);
@@ -286,6 +289,7 @@ app.whenReady().then(() => {
   for (const [name, fn] of Object.entries(clipboardHandlers())) handle(name, fn);
   for (const [name, fn] of Object.entries(hexHandlers())) handle(name, fn);
   for (const [name, fn] of Object.entries(launcherLink(systemPreferences).handlers())) handle(name, fn);
+  for (const [name, fn] of Object.entries(screenShareHandlers(systemPreferences, shell))) handle(name, fn);
   startClipboard();
   handle("shell:notify", (_e, title, body, opts) => notify(String(title), String(body), opts));
   handle("shell:notify-sync", (_e, open) => syncNotices(open));

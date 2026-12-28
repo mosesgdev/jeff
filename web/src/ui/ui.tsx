@@ -17,9 +17,9 @@ import {
   Settings01Icon, SidebarLeftIcon, SmileIcon, StopIcon, TerminalIcon, ThumbsDownIcon, ThumbsUpIcon, Tick02Icon, Ticket01Icon,
   UserMultipleIcon, WhatsappIcon, SidebarRightIcon, BrainIcon, Clock01Icon, MagicWand01Icon, UserGroupIcon,
   MailReplyAll01Icon, ArrowTurnForwardIcon, PencilEdit02Icon, SparklesIcon, Upload01Icon, Image01Icon, MicOff01Icon, Call02Icon, HelpCircleIcon, CancelCircleIcon, CircleIcon, HandIcon, AlertCircleIcon,
-  LaptopPhoneSyncIcon, Key01Icon, Maximize01Icon, Minimize01Icon, TextBoldIcon, TextFontIcon, HashtagIcon, InformationCircleIcon, Logout03Icon, LeftToRightListNumberIcon, CodeSquareIcon, LeftToRightBlockQuoteIcon, TextItalicIcon, TextStrikethroughIcon, Link01Icon, LeftToRightListBulletIcon, SourceCodeIcon,
+  ComputerScreenShareIcon, LaptopPhoneSyncIcon, Key01Icon, Maximize01Icon, Minimize01Icon, TextBoldIcon, TextFontIcon, HashtagIcon, InformationCircleIcon, Logout03Icon, LeftToRightListNumberIcon, CodeSquareIcon, LeftToRightBlockQuoteIcon, TextItalicIcon, TextStrikethroughIcon, Link01Icon, LeftToRightListBulletIcon, SourceCodeIcon,
 } from "@hugeicons/core-free-icons";
-import { liveStreams, record, startLive, stopLive, useLive } from "../lib/gptlive.ts";
+import { clearShareNote, liveStreams, record, startLive, stopLive, toggleShare, useLive } from "../lib/gptlive.ts";
 import { hovering } from "../lib/drag.ts";
 import { composerOf, dropOffer, editQuote, isPick, offerSender, quotesFor, replyToOffer, removeQuote, setDraft, takeOffer, takeQuotes, offerOpen, useOffer, useQuotes, withQuotes, type Quote } from "../lib/quotes.ts";
 import { clipToFile, shell, type ClipEntry, type ShellApi } from "../lib/api.ts";
@@ -106,6 +106,8 @@ export const ICON = {
   clipboard: ClipboardIcon,
   wave: AudioWave01Icon,
   micOff: MicOff01Icon,
+  /** Sharing the screen in a GPT Live call. */
+  share: ComputerScreenShareIcon,
   help: HelpCircleIcon,
   xCircle: CancelCircleIcon,
   /** Something broke (a failed session in the narrow list). */
@@ -1174,6 +1176,24 @@ const liveLabel = (s: NonNullable<ReturnType<typeof useLive>>, speaking: boolean
               ? "Stumm"
               : "Hört zu";
 
+/** Why sharing did not work, under the call's head; the call goes on. */
+function ShareNoteLine({ note }: { note: NonNullable<ReturnType<typeof useLive>>["shareNote"] }) {
+  if (!note) return null;
+  return (
+    <div className="rd-live-n">
+      <span>{note.text}</span>
+      {note.settings && (
+        <button type="button" className="rd-live-x" onClick={() => void shell()?.screenSettings?.()}>
+          Einstellungen öffnen
+        </button>
+      )}
+      <button type="button" className="rd-live-x ico" aria-label="Hinweis schließen" onClick={clearShareNote}>
+        <Icon name="x" size={12} />
+      </button>
+    </div>
+  );
+}
+
 /** The running conversation: over the composer on a desk, fullscreen on a phone or touch screen. */
 function LiveView({ s }: { s: NonNullable<ReturnType<typeof useLive>> }) {
   const full = useMedia("(max-width: 640px), (pointer: coarse)");
@@ -1192,16 +1212,18 @@ function LiveView({ s }: { s: NonNullable<ReturnType<typeof useLive>> }) {
     return () => void (m.content = was);
   }, [full]);
   const label = liveLabel(s, speaking, muted);
+  const sharing = s.share === "on";
   if (full) {
     const root = document.querySelector(".rd-root");
     const view = (
       <div className={cx("rd-livefs", s.phase)} role="dialog" aria-modal="true" aria-label="GPT Live">
         <LiveGlow state={state} muted={muted} />
-        <div className="rd-livefs-top">GPT Live</div>
+        <div className="rd-livefs-top">{sharing ? "GPT Live · Bildschirm wird geteilt" : "GPT Live"}</div>
         <div className="rd-livefs-mid">
           <p className="rd-livefs-l" role="status" aria-live="polite">
             {label}
           </p>
+          <ShareNoteLine note={s.shareNote} />
         </div>
         <div className="rd-livefs-t">
           {s.lines.slice(-4).map((l, k) => (
@@ -1221,6 +1243,11 @@ function LiveView({ s }: { s: NonNullable<ReturnType<typeof useLive>> }) {
               <button type="button" className={cx("rd-livefs-btn", muted && "on")} onClick={() => setMuted(!muted)} aria-pressed={muted} aria-label={muted ? "Mikrofon an" : "Mikrofon stumm"}>
                 <Icon name={muted ? "micOff" : "mic"} size={24} />
               </button>
+              {s.share !== "none" && (
+                <button type="button" className={cx("rd-livefs-btn", sharing && "on")} onClick={toggleShare} aria-label={sharing ? "Bildschirm nicht mehr teilen" : "Bildschirm teilen"}>
+                  <Icon name="share" size={24} />
+                </button>
+              )}
               <button type="button" className="rd-livefs-btn end" onClick={() => stopLive()} aria-label="Auflegen">
                 <Icon name="phone" size={28} style={{ transform: "rotate(135deg)" }} />
               </button>
@@ -1237,10 +1264,18 @@ function LiveView({ s }: { s: NonNullable<ReturnType<typeof useLive>> }) {
         <LiveBars state={state} barsRef={ref} />
         <span className="rd-live-l">GPT Live · {label}</span>
         <span className="rd-sp" />
+        {s.share !== "none" && (
+          <button type="button" className={cx("rd-live-x", "share", sharing && "on")} onClick={toggleShare} aria-label={sharing ? "Bildschirm nicht mehr teilen" : undefined} data-tip={sharing ? "Bildschirm nicht mehr teilen" : undefined}>
+            <Icon name="share" size={14} />
+            {sharing ? "Teilt Bildschirm" : "Bildschirm teilen"}
+            {sharing && <Icon name="x" size={12} />}
+          </button>
+        )}
         <button type="button" className="rd-live-x" onClick={() => stopLive()}>
           {over ? "Schließen" : "Beenden"}
         </button>
       </div>
+      <ShareNoteLine note={s.shareNote} />
       {s.lines.length > 0 && (
         <div className="rd-live-t">
           {s.lines.slice(-4).map((l, k) => (

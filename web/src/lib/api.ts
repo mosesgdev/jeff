@@ -42,6 +42,9 @@ export type ShellApi = {
   setFocusMode?(on: boolean): Promise<void>;
   /** A JPEG data URL (under 100 KB) of that part of the page, CSS px of the window. Missing in older app builds. */
   capture?(r: { x: number; y: number; width: number; height: number }): Promise<string | null>;
+  /** macOS refuses Jeff the screen recording (sharing in GPT Live), and where to allow it. Missing in older app builds. */
+  screenBlocked?(): Promise<boolean>;
+  screenSettings?(): Promise<void>;
   onKey(fn: (k: string) => void): () => void;
   /** A jeff:// link (the Mac launcher, mac/) asks the main window to show a view (index.tsx View). Missing in older app builds. */
   onOpen?(fn: (view: string) => void): () => void;
