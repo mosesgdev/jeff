@@ -63,6 +63,7 @@ struct T3SessionView: View {
           // The end after the newest answer: in view for 2 s = read (Core/ReadState.swift).
           ReadEnd().id("end")
         }
+        .padProbe("page.text")
         .padding(.horizontal, T.padRowX).padding(.vertical, T.padRowY)
         .readingWidth()
         .chatText()

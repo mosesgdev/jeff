@@ -1,6 +1,7 @@
-// Jeff on the iPad, in a wide window (DESIGN.md §12 "iPad"): the system's tab bar on top (Heute, Sessions, Eingang,
-// Kalender, Buzz, Mail), under it a list and what it opened side by side. The chats, lists, the store and every call to
-// the server are the iPhone's; only the frame is the iPad's own. A narrow window gets the iPhone's layout (JeffApp.swift).
+// Jeff on the iPad, in a wide window (DESIGN.md §12 "iPad"): one bar on top (Views/PadFrame.swift) with the tabs Heute,
+// Sessions, Eingang, Kalender, Buzz, Mail, under it a list and what it opened side by side. The chats, lists, the store
+// and every call to the server are the iPhone's; only the frame is the iPad's own. A narrow window gets the iPhone's
+// layout (JeffApp.swift).
 import SwiftUI
 
 struct PadRoot: View {
@@ -12,16 +13,21 @@ struct PadRoot: View {
 
   var body: some View {
     @Bindable var pad = pad
-    TabView(selection: $pad.tab) {
-      Tab("Heute", systemImage: "sun.max", value: PadNav.Tab.heute) { page(.heute) { PadToday() } }
-      Tab("Sessions", systemImage: "bubble.left.and.text.bubble.right", value: PadNav.Tab.sessions) { page(.sessions) { PadSessions() } }
-      Tab("Eingang", systemImage: "tray", value: PadNav.Tab.eingang) { page(.eingang) { EingangView() } }
-        .badge(store.count)
-      Tab("Kalender", systemImage: "calendar", value: PadNav.Tab.kalender) { page(.kalender) { KalenderScreen() } }
-      Tab("Buzz", systemImage: "number", value: PadNav.Tab.buzz) { page(.buzz) { BuzzView() } }
-      Tab("Mail", systemImage: "envelope", value: PadNav.Tab.mail) { page(.mail) { MailView() } }
+    VStack(spacing: 0) {
+      PadBar().zIndex(1)
+      // The system's tabs without their bar: each keeps its place, and a page knows when it leaves the screen.
+      TabView(selection: $pad.tab) {
+        ForEach(PadNav.Tab.allCases, id: \.self) { t in
+          Tab(value: t) {
+            page(t).environment(\.tabShown, pad.tab == t)
+              .background { NoTabBar() }.ignoresSafeArea(.container, edges: .top)
+              .toolbar(.hidden, for: .tabBar)
+          }
+        }
+      }
+      .tabViewStyle(.tabBarOnly)
     }
-    .tabViewStyle(.tabBarOnly)
+    .background(T.ground.ignoresSafeArea())
     .environment(\.pad, true)
     // What the iPhone's Home does for the whole app: a tapped notice, "Jeff fragen", a new session.
     .onChange(of: router.pending, initial: true) { _, t in
@@ -37,6 +43,11 @@ struct PadRoot: View {
       case .ask: pad.ask()
       }
     }
+    // No answer for this long counts as "not reachable" (a request itself waits 20 s).
+    .task(id: store.online) {
+      pad.late = false
+      if !store.online, (try? await Task.sleep(for: .seconds(6))) != nil { pad.late = true }
+    }
     .onChange(of: nav.calendar, initial: true) { if nav.calendar { nav.calendar = false; pad.tab = .kalender } }
     .onReceive(NotificationCenter.default.publisher(for: .jeffSolo)) { n in
       guard let t = n.object as? String else { return }
@@ -46,9 +57,32 @@ struct PadRoot: View {
     }
   }
 
-  private func page<V: View>(_ t: PadNav.Tab, @ViewBuilder _ v: () -> V) -> some View {
-    v().environment(\.tabShown, pad.tab == t)
+  @ViewBuilder private func page(_ t: PadNav.Tab) -> some View {
+    switch t {
+    case .heute: PadToday()
+    case .sessions: PadSessions()
+    case .eingang: EingangView()
+    case .kalender: KalenderScreen()
+    case .buzz: BuzzView()
+    case .mail: MailView()
+    }
   }
+}
+
+/// Takes the system's tab bar away before a tab is first laid out. `.toolbar(.hidden)` alone does it after: the page
+/// was laid out with the bar's 64 pt on top once, and on a busy iPad now and then stayed there, heads and all.
+private struct NoTabBar: UIViewControllerRepresentable {
+  final class Hook: UIViewController {
+    func off() {
+      guard let t = tabBarController else { return }
+      if !t.isTabBarHidden { t.setTabBarHidden(true, animated: false) }
+      t.tabBar.isHidden = true
+    }
+    override func didMove(toParent parent: UIViewController?) { super.didMove(toParent: parent); off() }
+    override func viewWillAppear(_ animated: Bool) { super.viewWillAppear(animated); off() }
+  }
+  func makeUIViewController(context: Context) -> Hook { Hook() }
+  func updateUIViewController(_ hook: Hook, context: Context) { hook.off() }
 }
 
 /// An iPad's window: its size (the keyboard does not count) and the shortcuts. On the iPhone the view itself.
@@ -74,7 +108,6 @@ struct PadKeys: View {
   let wide: Bool
   let pad: PadNav
   let nav: AppNav
-  private static let names = ["Heute", "Sessions", "Eingang", "Kalender", "Buzz", "Mail"]
   var body: some View {
     ZStack {
       Button("Neue Session") { if wide { pad.newSession() } else { nav.calendar = false; nav.newSession() } }.keyboardShortcut("n")
@@ -83,7 +116,7 @@ struct PadKeys: View {
       Button("Senden") { ChatKeep.shared.sendTick.n += 1 }.keyboardShortcut(.return)
       if wide, let d = pad.docs[pad.tab], d.file != nil { Button("Dokument schließen") { d.close() }.keyboardShortcut(.escape, modifiers: []) }
       ForEach(PadNav.Tab.allCases, id: \.self) { t in
-        Button(Self.names[t.rawValue]) { go(t) }.keyboardShortcut(KeyEquivalent(Character("\(t.rawValue + 1)")))
+        Button(t.name) { go(t) }.keyboardShortcut(KeyEquivalent(Character("\(t.rawValue + 1)")))
       }
     }
     .opacity(0).allowsHitTesting(false).accessibilityHidden(true)
@@ -104,42 +137,16 @@ struct PadKeys: View {
 
 // MARK: - Frame
 
-/// A list on the left, what it opened on the right. The list folds away for a picture or PDF and comes back after it.
-struct PadColumns<L: View, D: View>: View {
-  /// Cards and mails need a little more than session titles.
-  var width: CGFloat = 320
-  @ViewBuilder var list: () -> L
-  @ViewBuilder var detail: () -> D
-  @State private var docs = PadDocs()
-  @Environment(PadNav.self) private var pad
-  @State private var columns = NavigationSplitViewVisibility.all
-  @State private var before = NavigationSplitViewVisibility.all
-  var body: some View {
-    NavigationSplitView(columnVisibility: $columns) {
-      list().navigationSplitViewColumnWidth(min: 280, ideal: width, max: 420)
-    } detail: { detail().environment(\.padDocs, docs) }
-      .navigationSplitViewStyle(.balanced)
-      // Else the first visit of a tab keeps an empty strip under the tab bar (iPadOS 27); the columns' own bars keep clear of it.
-      .ignoresSafeArea(.container, edges: .top)
-      .onChange(of: docs.file) { was, now in
-        if now != nil { pad.docs[pad.tab] = docs }
-        if was == nil { before = columns; withAnimation { columns = .detailOnly } }
-        else if now == nil { withAnimation { columns = before } }
-      }
-  }
-}
-
 /// Eingang, Buzz and Mail: their list beside what a row opened.
 struct PadListPage<L: View>: View {
   let side: PadSide
   let empty: String
   let icon: String
-  var width: CGFloat = 360
   @ViewBuilder var list: () -> L
   @State private var path = NavigationPath()
   var body: some View {
-    PadColumns(width: width) {
-      list().environment(\.padSide, side).navigationBarTitleDisplayMode(.inline)
+    PadColumns {
+      list().environment(\.padSide, side)
     } detail: {
       NavigationStack(path: $path) {
         Group {
@@ -177,7 +184,7 @@ extension View {
       .navigationDestination(for: BuzzView.Pick.self) { PadDest(value: $0) }
       .navigationDestination(for: BuzzView.ThreadPick.self) { PadDest(value: $0) }
   }
-  /// A page beside a list: the document pane, and Alex's face (with it "Neue Session" in Sessions) in the bar on top.
+  /// A page beside a list: with the document pane, without the system's bar.
   func padPage() -> some View { modifier(PadPage()) }
   /// A small iPad window has its three round window buttons in the top left corner: what stands there moves clear of
   /// them (`fit`: a whole row gives way by its width). Nothing on the iPhone.
@@ -187,15 +194,25 @@ extension View {
     let gap = fit ? T.gap : T.gapBar
     if ChatKeep.on { padding(.leading, gap).containerCornerOffset(.leading, sizeToFit: fit).padding(.leading, -gap) } else { self }
   }
-  /// Reading width in a wide window: text lines stay readable, the rest is margin. Nothing on the iPhone.
-  func readingWidth() -> some View { modifier(ReadingWidth()) }
+  /// Reading width in a wide window: text lines stay readable, the rest is margin. Nothing on the iPhone. `edge`: what
+  /// the content still lacks to the page margin (chats bring 12 of the 16 pt), so title, messages and composer share it.
+  func readingWidth(_ edge: CGFloat = T.pad - T.padRowX) -> some View { modifier(ReadingWidth(edge: edge)) }
+  /// The content edge of titles and rows: `T.inset` inside the page margin on the iPhone, the margin itself on the iPad,
+  /// where heads, cards and rows stand under each other.
+  func rowInset() -> some View { modifier(RowInset()) }
 }
 
 private struct ReadingWidth: ViewModifier {
+  let edge: CGFloat
   @Environment(\.pad) private var pad
   func body(content: Content) -> some View {
-    if pad { content.frame(maxWidth: T.readWidth).frame(maxWidth: .infinity) } else { content }
+    if pad { content.frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, edge).frame(maxWidth: T.readWidth).frame(maxWidth: .infinity) } else { content }
   }
+}
+
+private struct RowInset: ViewModifier {
+  @Environment(\.pad) private var pad
+  func body(content: Content) -> some View { content.padding(.leading, pad ? 0 : T.inset) }
 }
 
 private struct PadPage: ViewModifier {
@@ -219,31 +236,7 @@ private struct PadPage: ViewModifier {
       .animation(still ? nil : .snappy(duration: 0.25), value: docs?.file == nil)
     }
     .background(T.ground.ignoresSafeArea())
-    .navigationBarTitleDisplayMode(.inline)
-    .toolbar { PadTools() }
-  }
-}
-
-/// The bar's buttons on the right: a voice chat and a new session (in Sessions), Alex's face (Einstellungen).
-struct PadTools: ToolbarContent {
-  @Environment(Store.self) private var store
-  @Environment(AppNav.self) private var nav
-  @Environment(PadNav.self) private var pad: PadNav?
-  @Environment(GPTLive.self) private var live
-  var body: some ToolbarContent {
-    if pad?.tab == .sessions {
-      ToolbarItemGroup(placement: .topBarTrailing) {
-        Button("Neuer Voice Chat", systemImage: "waveform") {
-          let talk = NewTalk(target: nav.target { store.area($0) != nil })
-          Task { await live.start(context: talk.context(store)) { t, still in try await talk.ask(t, still: still, store: store) } }
-        }
-        Button("Neue Session", systemImage: "square.and.pencil") { nav.project = nil; pad?.newSession() }
-      }
-      ToolbarSpacer(.fixed, placement: .topBarTrailing)
-    }
-    ToolbarItem(placement: .topBarTrailing) {
-      Button { nav.settings = true } label: { ProfileFace(size: 36) }.accessibilityLabel("Einstellungen")
-    }
+    .toolbar(.hidden, for: .navigationBar)
   }
 }
 
@@ -279,25 +272,29 @@ struct PadToday: View {
     let areas = store.config?.areas ?? []
     let groups = order.arrange("groups", HomeStatus.groups(store.sessions, areas: areas, now: store.clock), hold: hold, id: \.id)
     let sum = groups.reduce(into: (need: 0, run: 0, neu: 0)) { $0.need += $1.need + $1.blocked; $0.run += $1.run; $0.neu += $1.neu }
-    NavigationStack {
-      ScrollView {
-        VStack(alignment: .leading, spacing: 0) {
-          PadHead(title: "Heute", sub: countText(HomeStatus.parts(need: sum.need, blocked: 0, run: sum.run, neu: sum.neu)))
-          if let e = store.error { Text(e).font(T.meta).foregroundStyle(T.red).padding(.leading, T.inset) }
-          if groups.isEmpty { EmptyLine(text: store.online || !store.sessions.isEmpty ? "Keine offenen Sessions." : "Verbinde …").padding(.top, T.gapSec) }
-          ForEach(groups) { g in
-            HomeGroupView(group: g, color: g.id.isEmpty ? T.stNoArea : areaColor(store.area(g.id), in: areas), all: g.id.isEmpty && all, open: { pad.session($0, store, nav) }) {
-              if g.id.isEmpty { all = true } else { nav.area = g.id; pad.tab = .sessions }
-            }
+    ScrollView {
+      VStack(alignment: .leading, spacing: 0) {
+        if let why = pad.notice(store) { PadNotice(why: why) }
+        else {
+          if let e = store.error { Text(e).font(T.meta).foregroundStyle(T.red) }
+          if groups.isEmpty { EmptyLine(text: store.online || !store.sessions.isEmpty ? "Keine offenen Sessions." : "Verbinde …") }
+        }
+        ForEach(groups) { g in
+          HomeGroupView(group: g, color: g.id.isEmpty ? T.stNoArea : areaColor(store.area(g.id), in: areas), all: g.id.isEmpty && all, first: g.id == groups.first?.id, open: { pad.session($0, store, nav) }) {
+            if g.id.isEmpty { all = true } else { nav.area = g.id; pad.tab = .sessions }
           }
         }
-        .padding(.horizontal, T.pad).padding(.bottom, T.s8)
-        .readingWidth()
       }
-      .refreshable { hold = false; await store.refresh() }
-      .background(T.ground.ignoresSafeArea())
-      .toolbar { PadTools() }
+      .padding(.horizontal, T.pad).padding(.bottom, T.s8)
+      .readingWidth(0)
     }
+    .refreshable { hold = false; await store.refresh() }
+    .overviewHead {
+      PadHeadRow(column: true) {} title: {
+        PadHead(title: "Heute", sub: countText(HomeStatus.parts(need: sum.need, blocked: 0, run: sum.run, neu: sum.neu)))
+      } trail: {}.background { HeadGround() }
+    }
+    .background(T.ground.ignoresSafeArea())
     .onAppear { hold = false }
     .onDisappear { hold = true }
   }

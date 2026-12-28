@@ -1358,22 +1358,36 @@ The same app with its own frame in a wide window (iPad, regular width, at least 
 iPhone's layout unchanged. Drafts: `jeff-ipad-vorlage/sessions-tabs-oben-*`. Views `ios/Jeff/Views/Pad*.swift`, rules
 `Core/PadState.swift`; everything inside the frame (transcript, composer, cards, lists) is the iPhone's.
 
-- **Tab bar on top**, the system's, never a navigation on the left: Heute, Sessions, Eingang (count), Kalender, Buzz, Mail.
-  All six fit at 700 pt. Heute is the iPhone's overview "Alle" in the reading width.
-- **Sessions:** the system's split view. Left only the chosen Bereich: its name as a menu (changes the Bereich), search, one
-  folding group per project, last active on top; what waits, runs or is new always shows, of the rest six and "N weitere".
-  A row: status mark, title on two lines, one quiet line (what it needs, else the time). The open one lies on `T.pick`
-  (ink 10 %). Right the chat, or "Neue Session" with Jeff's still over the question (over the keyboard only the question).
-- **Head of a page:** title on the left under the bar with Bereich, project and state below it, "…" on the right; no pill
-  and no avatar. In the bar: voice chat and Neue Session (Sessions only), Alex's face (Einstellungen).
-- **Reading width** 720 pt (`T.readWidth`) for transcript, composer, mail and Heute, centred; the Kalender takes the window.
-- **Eingang, Buzz, Mail:** their list in the left column (360, Mail 388 pt), what a row opens beside it.
+- **One bar on top** over the whole window, like the navbar on the desktop (Alex, 28 Dec, after build 99): the tabs Heute,
+  Sessions, Eingang (count), Kalender, Buzz, Mail as one glass capsule in the window's middle; on the same line at the
+  right voice chat and Neue Session (one capsule) and Alex's face (Einstellungen), the same in every tab. Never a
+  navigation on the left. It is Jeff's own (`PadBar`), from system parts: the system's tab bar gives each column a second,
+  mostly empty row for its buttons and lets a sidebar run up beside the tabs. In a narrow window the tabs stand closer,
+  then smaller, then as symbols; the chosen one is semibold in a width it always has, and the count hangs over the
+  corner of "Eingang" without taking room, so nothing moves.
+- **One head row per column** (`PadHeadRow`, 52 pt), all on one height right under the bar: the list's title (in Sessions
+  the Bereich as a menu) and the button that folds the list; the page's title with Bereich, project and state, "…" at the
+  right. Every title in a head row has one size and weight (`PadHead.font`, headline). No pill, no avatar, no row of
+  tools. The Kalender has its view, days and actions in that row.
+- **Fixed edges:** 16 pt (`T.pad`) on both sides of the window and of each column. In the list title, search, groups, rows
+  and cards share the left and the right edge (only the chosen row's ground reaches 8 pt past it). On the page title,
+  messages and composer share the reading column (`T.readWidth` 720 with 16 inside, centred); "…" ends under the face.
+  `PadFrameTests` measures all of it, at most 1 pt off.
+- **The list** is 360 pt wide in every tab, so nothing jumps between them. Folded it is gone in every tab and its button
+  waits at the left end of the bar.
+- **Sessions:** the list shows only the chosen Bereich, one folding group per project, last active on top; what waits,
+  runs or is new always shows, of the rest six and "N weitere". A row: status mark, title on two lines, one quiet line
+  (what it needs, else the time). The open one lies on `T.pick` (ink 10 %). Beside it the chat, or "Neue Session" with
+  Jeff's still over the question (over the keyboard only the question). Heute is the iPhone's overview "Alle".
+- **Nothing from the server yet** (never an endless "Lädt …"): in the list's place a card says why, with "Einstellungen
+  öffnen": not reachable (check Tailscale), not paired, or Tailscale with another account. At once when the server or the
+  network answers so, else after 6 seconds.
 - **Picture or PDF** from a chat opens beside it: the list folds away and comes back after it. On its side the chat is left
   (42 %), upright the document is on top (56 %); a grip (17 pt to see, 44 to take) moves the border, neither part under
   320 pt. Two fingers or a double tap zoom; share and × in its head. A picture has a 10 % black/white hairline. Every
   other file opens as on the iPhone.
 - **A window that turns or changes its size** keeps the open session, the words not sent, a running dictation and the line
-  Alex reads. One window only (store, chat, voice and dictation are app-wide). In a small window everything in the top left
+  Alex reads. One window only (store, chat, voice and dictation are app-wide). In a small window what stands in the top left
   corner moves clear of the system's three window buttons, at least 8 pt away (`windowButtons()`).
 - **Keyboard:** ⌘N Neue Session, ⌘F search, ⌘1 to ⌘6 the tabs, ⌘↩ sends, Esc closes the document. Holding ⌘ lists them.
 - Not there yet: a project's own page and settings, browser, Pencil marks, terminal, WhatsApp.

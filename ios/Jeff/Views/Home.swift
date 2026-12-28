@@ -187,7 +187,7 @@ struct HomeGroupView: View {
           CountLine(parts: group.parts).font(T.meta).monospacedDigit().padding(.leading, T.s4)
         }
       }
-      .padding(.leading, T.inset)
+      .rowInset()
       .accessibilityElement(children: .combine).accessibilityAddTraits(.isHeader)
       VStack(spacing: 0) {
         ForEach(Array(rows.enumerated()), id: \.element.id) { i, r in
@@ -583,6 +583,7 @@ struct Transcript<Empty: View>: View {
           // The end after the newest answer: in view for 2 s = read (Core/ReadState.swift).
           ReadEnd().id("end")
         }
+        .padProbe("page.text")
         .padding(.horizontal, T.padRowX).padding(.vertical, T.padRowY)
         .readingWidth()
         .chatText()
@@ -645,6 +646,8 @@ struct CommandNote: View {
 struct MyBubble: View {
   let line: ChatLine
   @State private var preview: URL?
+  /// iPad: a narrow picture ends on the bubble's edge, not in the middle of its room.
+  @Environment(\.pad) private var pad
   /// A quiet edge, so a white screenshot does not run into the page.
   private var edge: some View { RoundedRectangle(cornerRadius: 14).strokeBorder(Color.primary.opacity(0.1), lineWidth: 1) }
 
@@ -668,16 +671,16 @@ struct MyBubble: View {
         // His own picture stays when the message is stored (Core/SentNow.swift); a tap then opens the stored one.
         ForEach(Array(line.local.enumerated()), id: \.offset) { i, d in
           if let img = UIImage(data: d) {
-            Image(uiImage: img).resizable().scaledToFit().clipShape(RoundedRectangle(cornerRadius: 14)).overlay(edge).frame(maxWidth: 220, maxHeight: 260)
+            Image(uiImage: img).resizable().scaledToFit().clipShape(RoundedRectangle(cornerRadius: 14)).overlay(edge).padProbe("me.image").frame(maxWidth: 220, maxHeight: 260, alignment: pad ? .trailing : .center)
               .contentShape(Rectangle())
               .onTapGesture { if line.images.indices.contains(i) { open(line.images[i], name: "Bild") } }
           }
         }
         ForEach(line.local.isEmpty ? line.images : [], id: \.self) { path in
           AsyncImage(url: URL(string: path, relativeTo: Server.base)) { img in
-            img.resizable().scaledToFit().clipShape(RoundedRectangle(cornerRadius: 14)).overlay(edge)
+            img.resizable().scaledToFit().clipShape(RoundedRectangle(cornerRadius: 14)).overlay(edge).padProbe("me.image")
           } placeholder: { RoundedRectangle(cornerRadius: 14).fill(T.field).frame(width: 160, height: 120) }
-          .frame(maxWidth: 220, maxHeight: 260)
+          .frame(maxWidth: 220, maxHeight: 260, alignment: pad ? .trailing : .center)
           .contentShape(Rectangle())
           .onTapGesture { open(path, name: URL(string: path)?.lastPathComponent ?? "Bild") }
         }
@@ -693,7 +696,7 @@ struct MyBubble: View {
           .contentShape(Rectangle())
           .onTapGesture { if let u = f.url { open(u, name: f.name) } }
         }
-        if !line.text.isEmpty { MeText(text: line.text) }
+        if !line.text.isEmpty { MeText(text: line.text).padProbe("me.text") }
       }
     }
     .docPreview($preview)

@@ -17,11 +17,15 @@ enum Server {
   }
 }
 
+/// What stands between this device and Jeff: no way to the server, not paired yet, or Tailscale runs as someone else.
+enum Door { case down, unpaired, stranger }
+
 struct APIError: LocalizedError {
   let message: String
   /// The request may have reached the server (a timeout, a dropped connection): a write must not be repeated by
   /// itself (the watch says so instead, Core/WatchBridge.swift).
   var unclear = false
+  var door: Door? = nil
   var errorDescription: String? { message }
 }
 
@@ -78,13 +82,13 @@ enum API {
     do {
       if let file { (data, res) = try await uploads.upload(for: r, fromFile: file) } else { (data, res) = try await session.data(for: r) }
     } catch {
-      throw APIError(message: "Jeff ist gerade nicht erreichbar.", unclear: API.unclear(error))
+      throw APIError(message: "Jeff ist gerade nicht erreichbar.", unclear: API.unclear(error), door: .down)
     }
     let code = (res as? HTTPURLResponse)?.statusCode ?? 0
     guard (200..<300).contains(code) else {
       let msg = (try? JSONSerialization.jsonObject(with: data) as? [String: Any])?["error"] as? String
-      if code == 403, msg == "refused (device)" { throw APIError(message: "Dieses \(Device.kind) ist noch nicht gekoppelt. Einstellungen → Koppeln.") }
-      if code == 403, msg == "refused (tailnet-user)" { throw APIError(message: "Im Tailnet nicht als Alex angemeldet.") }
+      if code == 403, msg == "refused (device)" { throw APIError(message: "Dieses \(Device.kind) ist noch nicht gekoppelt. Einstellungen → Koppeln.", door: .unpaired) }
+      if code == 403, msg == "refused (tailnet-user)" { throw APIError(message: "Im Tailnet nicht als Alex angemeldet.", door: .stranger) }
       throw APIError(message: msg ?? "Fehler \(code)")
     }
     return data

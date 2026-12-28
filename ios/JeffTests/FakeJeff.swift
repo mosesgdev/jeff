@@ -9,6 +9,7 @@ final class FakeJeff: @unchecked Sendable {
   private var turns: [[String: Any]] = []
   private var log: [String] = []
   private var fails = false
+  private var closed = false
   private var held: [() -> Void]?
   /// Open T3 streams and what a new one gets first.
   private var streams: [NWConnection] = []
@@ -17,7 +18,10 @@ final class FakeJeff: @unchecked Sendable {
 
   init() async throws {
     listener = try NWListener(using: .tcp, on: .any)
-    listener.newConnectionHandler = { [weak self] c in c.start(queue: self!.q); self!.read(c, Data()) }
+    listener.newConnectionHandler = { [weak self] c in
+      guard let self else { return c.cancel() } // the app around the tests may still ask when the test is over
+      c.start(queue: self.q); self.read(c, Data())
+    }
     await withCheckedContinuation { (k: CheckedContinuation<Void, Never>) in
       listener.stateUpdateHandler = { s in if case .ready = s { k.resume() } }
       listener.start(queue: q)
@@ -32,6 +36,8 @@ final class FakeJeff: @unchecked Sendable {
 
   /// What the history holds from now on.
   func store(_ t: [[String: Any]]) { q.sync { turns = t } }
+  /// This device is not paired: every request is refused.
+  func shut(_ on: Bool) { q.sync { closed = on } }
   func refuse(_ on: Bool) { q.sync { fails = on } }
   /// Requests as "POST /api/…".
   var requests: [String] { q.sync { log } }
@@ -72,6 +78,7 @@ final class FakeJeff: @unchecked Sendable {
   private func answer(_ c: NWConnection, _ line: String) {
     let line = line.components(separatedBy: "?")[0] // the steps the phone asks for (`?steps=1`) are not told apart
     log.append(line)
+    if closed { return reply(c, 403, Data(#"{"error":"refused (device)"}"#.utf8)) }
     if line.hasSuffix("/t3/events") {
       streams.append(c)
       c.send(content: Data("HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nConnection: close\r\n\r\ndata: ".utf8) + snapshot + Data("\n\n".utf8), completion: .idempotent)

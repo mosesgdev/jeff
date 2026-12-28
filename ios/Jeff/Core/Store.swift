@@ -52,6 +52,8 @@ final class Store {
   var pages: [String: ProjectPage] = [:]
   /// A project's Claude artifacts from its sessions' answers, newest first (server/projects/artifacts.ts).
   var artifacts: [String: [ProjectArtifact]] = [:]
+  /// Why the last load got nothing (the iPad says it, Views/PadFrame.swift).
+  private(set) var door: Door?
   private var liveTask: Task<Void, Never>?
 
   func area(_ id: String?) -> Area? { config?.areas.first { $0.id == id } }
@@ -117,7 +119,7 @@ final class Store {
   private func load(sessions withSessions: Bool) async {
     let t0 = Perf.on ? Date() : nil
     Perf.mark("refresh start")
-    async let c = try? Self.configRaw()
+    async let c = Self.configTry()
     async let s = withSessions ? try? Self.sessionList() : nil
     async let m = try? API.get("/api/mail/eingang", as: MailEingang.self)
     // One request for both views of the Eingang's marks.
@@ -127,7 +129,7 @@ final class Store {
     async let r = try? API.get("/api/reminders", as: [Reminder].self)
     async let o = try? API.get("/api/ops/learned", as: OpsLearned.self)
     async let x = try? API.get("/api/wa/outbox", as: WaOutbox.self)
-    let (cc, ss, mm, ke, bb, ww, rr, oo, xx) = await (c, s, m, k, b, w, r, o, x)
+    let ((cc, why), ss, mm, ke, bb, ww, rr, oo, xx) = await (c, s, m, k, b, w, r, o, x)
     let kk = ke?.0, ee = ke?.1
     if let t0 { Perf.note("refresh fetched", ms: Date().timeIntervalSince(t0) * 1000) }
     if let cc { config = cc }
@@ -144,6 +146,7 @@ final class Store {
     reloads += 1
     Task { await loadFaces() }
     Task { await reloadBereiche() }
+    door = why
     error = cc == nil ? "Jeff ist gerade nicht erreichbar." : nil
     if let t0 { Perf.note("refresh done", ms: Date().timeIntervalSince(t0) * 1000) }
   }
@@ -162,6 +165,9 @@ final class Store {
     let l = try Perf.measure("decode /api/sessions", "\(data.count)B") { try JSONDecoder().decode(SessionList.self, from: data) }
     ListCache.save(sessions: data)
     return l
+  }
+  nonisolated private static func configTry() async -> (AppConfig?, Door?) {
+    do { return (try await configRaw(), nil) } catch { return (nil, (error as? APIError)?.door) }
   }
   nonisolated private static func configRaw() async throws -> AppConfig {
     let data = try await API.raw(URLRequest(url: API.url("/api/config")))

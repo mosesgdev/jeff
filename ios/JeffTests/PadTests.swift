@@ -117,7 +117,7 @@ import XCTest
     defer { w.isHidden = true; ChatKeep.shared.draft("s1", "", []) }
     size(w, vc, CGSize(width: 1210, height: 834), .regular)
     w.isHidden = false
-    try await until("breit: Tab-Leiste und Liste") { !self.all(UICollectionView.self, w).isEmpty }
+    try await until("breit: die Liste steht in ihrer Spalte") { self.all(UIScrollView.self, w).contains { abs($0.bounds.width - PadLayout.list) < 1 } }
     PushRouter.shared.pending = .session("s1")
     try await until("Session offen") { PushRouter.shared.openSession == "s1" && self.scroller(w) != nil }
     try await Task.sleep(for: .seconds(1))

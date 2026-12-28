@@ -12,6 +12,7 @@ struct KalenderScreen: View {
   @Environment(\.dismiss) private var dismiss
   /// A tab in a wide iPad window: nothing to close.
   @Environment(\.pad) private var pad
+  @Environment(PadNav.self) private var nav: PadNav?
   @State private var m = KalenderModel()
   @State private var open: CalEvent?
   @State private var edit: EditTarget?
@@ -20,12 +21,13 @@ struct KalenderScreen: View {
   var body: some View {
     NavigationStack {
       VStack(spacing: 0) {
-        head
-        if let e = m.error { Text(e).font(T.meta).foregroundStyle(T.red).padding(.horizontal, T.pad).padding(.bottom, T.s15) }
+        if pad { padHead } else { head }
+        if let e = m.error, nav?.notice(store) == nil { Text(e).font(T.meta).foregroundStyle(T.red).padding(.horizontal, T.pad).padding(.bottom, T.s15) }
         if !m.proposals.isEmpty { proposals }
         if m.planning { WorkStrip(m: m) }
         Rectangle().fill(T.hair).frame(height: 1)
-        if m.view == .list { KalList(m: m, color: color, open: { open = $0 }) }
+        if let why = nav?.notice(store) { ScrollView { PadNotice(why: why).padding(T.pad).readingWidth(0) } }
+        else if m.view == .list { KalList(m: m, color: color, open: { open = $0 }) }
         else { KalGrid(m: m, color: color, open: { open = $0 }, new: { edit = .new($0) }, block: { block = $0 }, gap: { gap = $0 }) }
       }
       .background(T.ground)
@@ -35,6 +37,7 @@ struct KalenderScreen: View {
     .task { await m.load() }
     .onChange(of: m.closeAll) { if m.closeAll { if pad { m.closeAll = false } else { dismiss() } } }
     .onChange(of: store.calTick) { Task { await m.load() } }
+    .onChange(of: store.sessionsLoaded) { if pad { Task { await m.load() } } }
     .sheet(item: $open) { e in
       KalDetail(m: m, ev: m.events.first { $0.key == e.key } ?? e, color: color(m.events.first { $0.key == e.key } ?? e), onEdit: { ev in open = nil; edit = .edit(ev) }, onSession: { id in
         open = nil
@@ -105,6 +108,35 @@ struct KalenderScreen: View {
       .foregroundStyle(T.ink).buttonStyle(.plain)
     }
     .padding(.horizontal, T.pad).padding(.top, T.s2).padding(.bottom, T.s3)
+  }
+
+  /// iPad: everything in the one head row.
+  private var padHead: some View {
+    PadHeadRow {} title: {
+      ViewThatFits(in: .horizontal) {
+        PadHead(title: m.planning ? "Planen" : "Kalender", sub: Text(rangeLabel))
+        PadHead(title: m.planning ? "Planen" : "Kalender", sub: Text(rangeShort))
+      }
+    } trail: {
+      Group {
+        Button { m.step(-1) } label: { Image(systemName: "chevron.left").frame(width: T.round, height: T.round).contentShape(Rectangle()) }.accessibilityLabel("Zurück")
+        Button("Heute") { m.today() }.font(T.ui.weight(.medium)).frame(minHeight: T.round).contentShape(Rectangle())
+        Button { m.step(1) } label: { Image(systemName: "chevron.right").frame(width: T.round, height: T.round).contentShape(Rectangle()) }.accessibilityLabel("Weiter")
+      }
+      .foregroundStyle(T.ink).buttonStyle(.plain)
+      Picker("Ansicht", selection: $m.view) {
+        Text("Tag").tag(CalView.day)
+        Text("Woche").tag(CalView.week)
+        if !m.planning { Text("Liste").tag(CalView.list) }
+      }.pickerStyle(.segmented).frame(width: 220)
+      Button { m.planning.toggle(); if m.planning && m.view == .list { m.view = .day } } label: {
+        Image(systemName: "square.split.1x2").font(.system(size: 17, weight: .semibold)).foregroundStyle(m.planning ? T.onInk : T.ink)
+          .frame(width: T.round, height: T.round).background(m.planning ? T.ink : .clear, in: Circle()).glassEffect(.regular.interactive(), in: Circle())
+      }.buttonStyle(.plain).accessibilityLabel(m.planning ? "Planen beenden" : "Planen").accessibilityAddTraits(m.planning ? .isSelected : [])
+      Button { edit = .new(defaultSlot()) } label: {
+        Image(systemName: "plus").font(.system(size: 18, weight: .medium)).foregroundStyle(T.onInk).frame(width: T.round, height: T.round).background(T.ink, in: Circle())
+      }.buttonStyle(.plain).accessibilityLabel("Neuer Termin").disabled(m.writable == nil)
+    }
   }
 
   private var rangeLabel: String {

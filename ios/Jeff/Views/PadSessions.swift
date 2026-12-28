@@ -44,12 +44,14 @@ struct PadSidebar: View {
   @Environment(AppNav.self) private var nav
   @Environment(PadNav.self) private var pad
   @Environment(\.scenePhase) private var phase
+  @Environment(\.accessibilityReduceMotion) private var still
   /// Groups Alex folded or opened himself, and those that show every row.
   @State private var folds: [String: Bool] = [:]
   @State private var all: Set<String> = []
   /// The list is always in view: its order holds until the Bereich changes or the app was away (DESIGN.md
   /// "Sessionliste: Ordnung"); what is new comes in on top.
   @State private var order = HeldOrder()
+  @FocusState private var typing: Bool
 
   private var groups: [PadList.Group] {
     let areas = Set(store.config?.areas.map(\.id) ?? [])
@@ -66,19 +68,23 @@ struct PadSidebar: View {
   var body: some View {
     @Bindable var pad = pad
     let gs = groups
-    List {
-      ForEach(gs) { g in
-        Section(isExpanded: fold(g, first: g.id == gs.first?.id)) { rows(g) } header: { Text(g.closed ? "\(g.name) · abgeschlossen" : g.name).lineLimit(1) }
+    ScrollView {
+      LazyVStack(alignment: .leading, spacing: 0) {
+        SearchField(prompt: "Sessions suchen", text: $pad.query, focus: $typing).padProbe("list.search")
+        ForEach(gs) { g in
+          let open = fold(g)
+          header(g, open)
+          if open.wrappedValue { rows(g) }
+        }
+        if gs.isEmpty { EmptyLine(text: pad.query.isEmpty ? (store.sessionsLoaded ? "Keine Sessions." : "Lädt …") : "Keine Treffer.").padProbe("list.empty") }
       }
-      if gs.isEmpty {
-        Text(pad.query.isEmpty ? (store.sessionsLoaded ? "Keine Sessions." : "Lädt …") : "Keine Treffer.").font(T.ui).foregroundStyle(T.ink2).listRowBackground(Color.clear)
-      }
+      .padding(.horizontal, T.pad).padding(.bottom, T.s8)
     }
-    .listStyle(.sidebar)
-    .searchable(text: $pad.query, isPresented: $pad.searching, placement: .sidebar, prompt: "Sessions suchen")
+    .scrollDismissesKeyboard(.interactively)
     .refreshable { order = HeldOrder(); await store.refresh(); await load() }
-    .navigationBarTitleDisplayMode(.inline)
-    .toolbar { ToolbarItem(placement: .topBarLeading) { areaMenu } }
+    .padList { areaMenu }
+    .onChange(of: pad.searching, initial: true) { if pad.searching { typing = true } }
+    .onChange(of: typing) { pad.searching = typing }
     .task(id: nav.area) { await load() }
     .onChange(of: nav.area) { order = HeldOrder(); all = [] }
     .onChange(of: phase) { if phase == .background { order = HeldOrder() } }
@@ -86,9 +92,25 @@ struct PadSidebar: View {
 
   private func load() async { if let a = nav.area { await store.loadProjects(a) } }
 
-  private func fold(_ g: PadList.Group, first: Bool) -> Binding<Bool> {
+  private func fold(_ g: PadList.Group) -> Binding<Bool> {
     Binding(get: { !pad.query.isEmpty || (folds["\(nav.area ?? "")/\(g.id)"] ?? (!g.closed && !g.rows.isEmpty)) },
             set: { folds["\(nav.area ?? "")/\(g.id)"] = $0 })
+  }
+
+  private func header(_ g: PadList.Group, _ open: Binding<Bool>) -> some View {
+    Button { withAnimation(still ? nil : .snappy(duration: 0.25)) { open.wrappedValue.toggle() } } label: {
+      HStack(spacing: T.gap) {
+        Text(g.closed ? "\(g.name) · abgeschlossen" : g.name).font(.subheadline.weight(.semibold)).foregroundStyle(T.ink2).lineLimit(1)
+          .frame(maxWidth: .infinity, alignment: .leading)
+        Image(systemName: "chevron.right").font(.system(size: 12, weight: .semibold)).foregroundStyle(T.ink2)
+          .rotationEffect(.degrees(open.wrappedValue ? 90 : 0))
+      }
+      .frame(minHeight: T.round).contentShape(Rectangle())
+      .padProbe("list.group")
+    }
+    .buttonStyle(.plain)
+    .accessibilityAddTraits(.isHeader)
+    .accessibilityValue(open.wrappedValue ? "offen" : "zu")
   }
 
   @ViewBuilder private func rows(_ g: PadList.Group) -> some View {
@@ -107,9 +129,9 @@ struct PadSidebar: View {
       Button { withAnimation { _ = all.insert(g.id) } } label: {
         Text("\(g.rows.count - shown.count) weitere").font(T.meta).foregroundStyle(T.ink2).frame(maxWidth: .infinity, minHeight: 40, alignment: .leading).contentShape(Rectangle())
       }
-      .buttonStyle(.plain).listRowBackground(Color.clear)
+      .buttonStyle(.plain)
     }
-    if g.rows.isEmpty, g.project?.coordinated != true { Text("Keine Sessions.").font(T.meta).foregroundStyle(T.ink2).listRowBackground(Color.clear) }
+    if g.rows.isEmpty, g.project?.coordinated != true { Text("Keine Sessions.").font(T.meta).foregroundStyle(T.ink2).padding(.bottom, T.s2) }
   }
 
   /// One quiet line: what it needs or does, else when something last happened.
@@ -130,11 +152,10 @@ struct PadSidebar: View {
     } label: {
       HStack(spacing: T.gap) {
         if let area { AreaTile(area: area, size: 24) } else { AllTile(size: 24) }
-        Text(area?.label ?? "Ohne Bereich").font(.headline).lineLimit(1)
+        Text(area?.label ?? "Ohne Bereich").font(PadHead.font).lineLimit(1).padProbe("list.name")
         Image(systemName: "chevron.up.chevron.down").font(.system(size: 11, weight: .semibold)).foregroundStyle(T.ink2)
       }
-      .foregroundStyle(T.ink).padding(.horizontal, T.s1)
-      .frame(maxWidth: 210, alignment: .leading).fixedSize(horizontal: true, vertical: false)
+      .foregroundStyle(T.ink).frame(minHeight: T.round).contentShape(Rectangle())
     }
     .accessibilityLabel("Bereich: \(area?.label ?? "Ohne Bereich")")
   }
@@ -153,7 +174,7 @@ private struct PadRow<Mark: View>: View {
   var body: some View {
     Button(action: action) {
       HStack(spacing: T.gapBar) {
-        mark().frame(width: 20)
+        mark().frame(width: 20, alignment: .leading)
         VStack(alignment: .leading, spacing: T.s05) {
           Text(title).font(.body.weight(strong ? .semibold : .regular)).foregroundStyle(T.ink).lineLimit(2).multilineTextAlignment(.leading)
           HStack(spacing: T.gapIcon) {
@@ -163,10 +184,12 @@ private struct PadRow<Mark: View>: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
       }
+      .padding(.vertical, T.padRowY).frame(minHeight: T.rowHeight)
+      .background { RoundedRectangle(cornerRadius: T.cardRadius, style: .continuous).fill(on ? T.pick : .clear).padding(.horizontal, -T.gap) }
       .contentShape(Rectangle())
+      .padProbe("list.row")
     }
     .buttonStyle(.plain)
-    .listRowBackground(RoundedRectangle(cornerRadius: T.cardRadius, style: .continuous).fill(on ? T.pick : .clear))
     .accessibilityElement(children: .combine)
     .accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
   }

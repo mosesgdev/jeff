@@ -124,7 +124,7 @@ struct SectionTitle: View {
   let text: String
   var body: some View {
     Text(text).font(T.section).foregroundStyle(T.ink)
-      .padding(.leading, T.inset).padding(.top, T.gapSec).padding(.bottom, T.s1)
+      .rowInset().padding(.top, T.gapSec).padding(.bottom, T.s1)
       .accessibilityAddTraits(.isHeader)
   }
 }
@@ -141,7 +141,7 @@ struct FoldTitle: View {
           .rotationEffect(.degrees(open ? 90 : 0))
       }
       .foregroundStyle(T.ink)
-      .padding(.leading, T.inset).padding(.top, T.gapSec).padding(.bottom, T.s1)
+      .rowInset().padding(.top, T.gapSec).padding(.bottom, T.s1)
       .contentShape(Rectangle())
     }
     .buttonStyle(.plain)
@@ -191,7 +191,7 @@ struct PlainRow<Icon: View, Trailing: View>: View {
         .padding(.vertical, sub == nil && tag == nil ? 0 : T.s05)
       }
     }
-    .padding(.leading, T.inset)
+    .rowInset()
     .frame(minHeight: T.rowHeight)
     .contentShape(Rectangle())
   }
@@ -283,11 +283,15 @@ struct SeeAllRow: View {
 struct SearchField: View {
   let prompt: String
   @Binding var text: String
+  /// Another key or button puts the cursor in (iPad: Cmd-F).
+  var focus: FocusState<Bool>.Binding? = nil
   var submit: (() -> Void)? = nil
+  @FocusState private var own: Bool
   var body: some View {
     HStack(spacing: T.gap) {
       Image(systemName: "magnifyingglass").foregroundStyle(T.ink2)
       TextField(prompt, text: $text)
+        .focused(focus ?? $own)
         .submitLabel(.search)
         .onSubmit { submit?() }
         .textInputAutocapitalization(.never)
@@ -311,10 +315,9 @@ struct EmptyLine: View {
   let text: String
   var center = false
   var body: some View {
-    Text(text).font(T.ui).foregroundStyle(T.ink2)
-      .multilineTextAlignment(center ? .center : .leading)
-      .frame(maxWidth: center ? .infinity : nil, alignment: center ? .center : .leading)
-      .padding(.leading, center ? 0 : T.inset).padding(.vertical, center ? T.s8 : T.s15)
+    let line = Text(text).font(T.ui).foregroundStyle(T.ink2)
+    if center { line.multilineTextAlignment(.center).frame(maxWidth: .infinity).padding(.vertical, T.s8) }
+    else { line.multilineTextAlignment(.leading).rowInset().padding(.vertical, T.s15) }
   }
 }
 
@@ -356,6 +359,7 @@ struct ChatHeader<Trailing: View>: View {
   var onPill: (() -> Void)? = nil
   @ViewBuilder var trailing: Trailing
   @Environment(\.pad) private var pad
+  @Environment(\.isPresented) private var pushed
 
   var body: some View {
     if pad { bar } else {
@@ -409,11 +413,13 @@ struct ChatHeader<Trailing: View>: View {
     }
   }
 
-  /// iPad: the title on the left under the system's bar (which has the way back), the actions on the right.
+  /// iPad: the title over the messages, the actions on the right, the way back only on a page opened from another.
   private var bar: some View {
-    HStack(spacing: T.gapBar) {
+    PadHeadRow(column: true) {
+      if pushed { BackButton() }
+    } title: {
       let words = VStack(alignment: .leading, spacing: T.s05) {
-        Text(title).font(.headline).foregroundStyle(T.ink).lineLimit(1)
+        Text(title).font(PadHead.font).foregroundStyle(T.ink).lineLimit(1).padProbe("page.name")
         if (subtitle ?? "").isEmpty == false || status != nil {
           HStack(spacing: T.gapIcon) {
             if let subtitle, !subtitle.isEmpty { Text(subtitle).font(T.meta).foregroundStyle(T.ink2).lineLimit(1) }
@@ -423,15 +429,11 @@ struct ChatHeader<Trailing: View>: View {
       }
       .accessibilityElement(children: .combine)
       .accessibilityAddTraits(.isHeader)
-      Group {
-        if let onPill { Button(action: onPill) { words.contentShape(Rectangle()) }.buttonStyle(.plain).accessibilityHint("Projekt ändern") } else { words }
-      }
-      .frame(maxWidth: .infinity, alignment: .leading)
+      if let onPill { Button(action: onPill) { words.contentShape(Rectangle()) }.buttonStyle(.plain).accessibilityHint("Projekt ändern") } else { words }
+    } trail: {
       if let session, !session.servers.isEmpty || !session.waiters.isEmpty { ServerBadges(session: session).fixedSize() }
       trailing
     }
-    .frame(minHeight: T.round)
-    .padding(.horizontal, T.pad + T.inset).padding(.vertical, T.s1)
     .background { HeadGround() }
   }
 
@@ -851,7 +853,7 @@ private struct BuzzPage: ViewModifier {
   @Environment(\.pad) private var pad
   @Environment(\.padSide) private var side
   func body(content: Content) -> some View {
-    // iPad: the system's bars stay. A list stands on its column, a page beside it brings the document pane.
+    // iPad: a list stands on its column, a page beside it brings the document pane.
     if pad { if side != nil { content } else { content.padPage() } }
     else { content.toolbar(.hidden, for: .navigationBar).background(T.ground.ignoresSafeArea()) }
   }
