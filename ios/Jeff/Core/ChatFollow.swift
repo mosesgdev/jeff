@@ -22,7 +22,7 @@ import UIKit
   /// The chat's place outlives its views on the iPad (Core/PadState.swift).
   var chat: String?
   /// Something else moves the page for a moment (Buzz lifts the chosen message over its sheet).
-  var paused = false { didSet { if was(oldValue) { settle() } } }
+  var paused = false { didSet { if oldValue, !paused { settle() } } }
   weak var view: UIScrollView? { didSet { if view !== oldValue { watch() } } }
   private var watching: [NSKeyValueObservation] = []
   private var last = Place(content: 0, room: 0, offset: 0)
@@ -38,7 +38,6 @@ import UIKit
   private var own = false
   private var calm: Task<Void, Never>?
 
-  private func was(_ old: Bool) -> Bool { old && !paused }
   /// His finger moves the page, or its swing does. The scroll view knows it a moment before SwiftUI's phase.
   private var hand: Bool { phase == .interacting || phase == .decelerating || view?.isDragging == true || view?.isDecelerating == true }
 
@@ -78,8 +77,8 @@ import UIKit
     guard let v = view else { return }
     let was = last, now = Place(content: v.contentSize.height, room: v.bounds.height - v.adjustedContentInset.bottom, offset: v.contentOffset.y)
     last = now
-    // Its own move says nothing about Alex.
-    if own { return }
+    // Its own move says nothing about Alex, nor does another one's.
+    if own || paused { return }
     let same = abs(now.content - was.content) < 0.5 && abs(now.room - was.room) < 0.5
     if hand {
       // The layout moved the text under his finger (lazy rows got their real height), or SwiftUI makes up for that
