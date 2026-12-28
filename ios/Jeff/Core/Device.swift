@@ -7,6 +7,8 @@ import Security
 import UIKit
 
 enum Device {
+  /// "iPhone" or "iPad": what texts call this device, and the name its presence goes by (Core/Push.swift).
+  static let kind = MainActor.assumeIsolated { UIDevice.current.userInterfaceIdiom == .pad ? "iPad" : "iPhone" }
   private static let service = "dev.mosesgdev.jeff.device"
   private static let account = "token"
   private static let cookieName = "jeff_device"

@@ -13,6 +13,7 @@ struct MailView: View {
   }
   /// Inside another page's navigation (the Eingang's "weitere ohne Handlungsbedarf"): no own stack, inbox first.
   var embedded = false
+  @Environment(PadNav.self) private var pad: PadNav?
   @State private var folder: Folder
   @State private var threads: [MailThread] = []
   @State private var loading = false
@@ -28,7 +29,9 @@ struct MailView: View {
   private var shown: [MailThread] { folder == .waiting && query.isEmpty ? store.mailWaiting.reversed() : threads }
 
   var body: some View {
-    if embedded { content.task { await load() } } else { NavigationStack { content.navigationDestination(for: MailThread.self) { MailThreadView(thread: $0) } } }
+    if embedded { content.task { await load() } }
+    else if let pad { PadListPage(side: pad.mail, empty: "Wähl links eine Mail", icon: "envelope", width: 388) { content } }
+    else { NavigationStack { content.navigationDestination(for: MailThread.self) { MailThreadView(thread: $0) } } }
   }
 
   private var content: some View {
@@ -42,7 +45,7 @@ struct MailView: View {
           .padding(.bottom, T.s3)
           if let error { Text(error).font(T.meta).foregroundStyle(T.red).padding(.leading, T.inset).padding(.bottom, T.s2) }
           ForEach(shown, id: \.key) { t in
-            NavigationLink(value: t) { MailListRow(thread: t, sent: folder == .sent) }.buttonStyle(.plain)
+            RowLink(value: t, key: t.key) { MailListRow(thread: t, sent: folder == .sent) }.buttonStyle(.plain)
           }
           if shown.isEmpty && !loading {
             EmptyLine(text: folder == .waiting ? "Keine Mails für dich." : "Keine Mails.")
@@ -117,6 +120,8 @@ struct MailListRow: View {
 struct MailThreadView: View {
   @Environment(Store.self) private var store
   @Environment(\.dismiss) private var dismiss
+  @Environment(\.isPresented) private var pushed
+  @Environment(PadNav.self) private var pad: PadNav?
   let thread: MailThread
   @State private var detail: MailThreadDetail?
   @State private var open: Set<String> = []
@@ -160,6 +165,7 @@ struct MailThreadView: View {
       }
       .padding(.horizontal, T.padRowX).padding(.vertical, T.padRowY).padding(.bottom, T.s6)
       .frame(maxWidth: .infinity, alignment: .leading)
+      .readingWidth()
     }
     .scrollDismissesKeyboard(.interactively)
     .chatHead {
@@ -173,13 +179,13 @@ struct MailThreadView: View {
         SheetAction(icon: starred ? "star.slash" : "star", label: starred ? "Entmarkieren" : "Markieren") {
           label(starred ? [] : ["STARRED"], starred ? ["STARRED"] : []); starred.toggle()
         },
-        SheetAction(icon: "archivebox", label: "Archivieren") { label([], ["INBOX"]); dismiss() },
-        SheetAction(icon: "envelope.badge", label: "Ungelesen") { label(["UNREAD"], []); dismiss() },
+        SheetAction(icon: "archivebox", label: "Archivieren") { label([], ["INBOX"]); leave() },
+        SheetAction(icon: "envelope.badge", label: "Ungelesen") { label(["UNREAD"], []); leave() },
       ])
     }
     .safeAreaInset(edge: .bottom) {
       if let to = replyTo {
-        MailReply(box: thread.box, thread: thread.id, to: to, text: $reply) { await load() }
+        MailReply(box: thread.box, thread: thread.id, to: to, text: $reply) { await load() }.readingWidth()
       }
     }
     .sensoryFeedback(.impact(weight: .medium), trigger: acting?.id)
@@ -201,6 +207,11 @@ struct MailThreadView: View {
       await load()
       if (thread.unread ?? 0) > 0 { label([], ["UNREAD"]) }
     }
+  }
+
+  /// Back to the list; beside it (iPad) the place next to the list is empty again.
+  private func leave() {
+    if let pad, !pushed { (pad.tab == .mail ? pad.mail : pad.eingang).clear() } else { dismiss() }
   }
 
   /// Reply to the last person who wrote (not Alex himself).

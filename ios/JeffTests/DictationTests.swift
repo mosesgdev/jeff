@@ -50,6 +50,22 @@ private actor FakeMini {
     await until("Aufnahme") { d.began != nil }
   }
 
+  // MARK: iPad
+
+  /// A window that changes its layout builds the composer anew: what is being recorded goes on. Leaving it for good ends it.
+  func testRecordingOutlivesAChangeOfLayout() async {
+    let d = desk(FakeMic(), FakeMini()), keep = ChatKeep()
+    keep.desk = d
+    await record(d, "s1")
+    keep.up("s1"); keep.swap()
+    keep.leave("s1"); keep.down("s1"); keep.up("s1")
+    XCTAssertNotNil(d.began, "läuft weiter")
+    try? await Task.sleep(for: .milliseconds(1800))
+    XCTAssertNotNil(d.began, "auch danach")
+    keep.leave("s1")
+    XCTAssertNil(d.began, "verlassen: zu Ende")
+  }
+
   // MARK: Into the text
 
   func testInsert() {

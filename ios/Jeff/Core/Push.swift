@@ -70,7 +70,18 @@ extension PushAction {
   /// A tapped notice the views have not opened yet (set before the views exist on a cold start).
   var pending: PushTarget?
   /// The session on screen (SessionView), so a notice about it is not shown while Alex reads it.
-  var openSession: String?
+  private(set) var openSession: String?
+  private var views: [String: Int] = [:]
+  func opened(_ id: String) { views[id, default: 0] += 1; openSession = id }
+  /// true = it is not on screen any more. An iPad window that changes its layout shows the new page of a session before
+  /// the old one goes.
+  func closed(_ id: String) -> Bool {
+    let n = (views[id] ?? 1) - 1
+    views[id] = n > 0 ? n : nil
+    guard n <= 0, openSession == id else { return false }
+    openSession = nil
+    return true
+  }
   var foreground = false
 }
 
@@ -80,10 +91,11 @@ extension PushAction {
     UNUserNotificationCenter.current().setBadgeCount(max(0, n)) { _ in }
   }
 
-  /// Where Alex is, for the server's "open in front" rule and the badge on the other devices.
+  /// Where Alex is, for the server's "open in front" rule and the badge on the other devices. The server keeps one
+  /// place per `device`: iPhone and iPad each say their own.
   static func presence(need: Int?) {
     let r = PushRouter.shared
-    var body: [String: any Sendable] = ["device": "iphone", "fg": r.foreground, "session": r.openSession ?? ""]
+    var body: [String: any Sendable] = ["device": Device.kind.lowercased(), "fg": r.foreground, "session": r.openSession ?? ""]
     if let need { body["need"] = need }
     Task { try? await API.post("/api/notify/presence", body) }
   }

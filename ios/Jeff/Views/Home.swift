@@ -374,6 +374,7 @@ struct JeffChatView: View {
   @Environment(Store.self) private var store
   @Environment(Chat.self) private var main
   @Environment(GPTLive.self) private var live
+  @Environment(PadNav.self) private var pad: PadNav?
   /// A conversation opened from a list, or a new one ("Neue Session" under "Alle"): a chat of its own, so Jeff's
   /// main chat (the plus's long press, the Jeff chat) stays what it was.
   @State private var own = Chat(remember: false)
@@ -430,6 +431,8 @@ struct JeffChatView: View {
       )
     }
     .onChange(of: session?.stateAt) { Task { await chat.reload(store) } }
+    // iPad: a new conversation is the list's chosen row as soon as it has its session.
+    .onChange(of: chat.sessionId) { if fresh, let id = chat.sessionId { pad?.show(.session(id)) } }
     .onChange(of: store.reloads) { Task { await chat.reload(store) } }
     // Sent and not stored yet: read again until it is (Core/SentNow.swift).
     .task(id: chat.sessionId.flatMap { store.missing($0) }?.line.id) { await chat.history.follow(chat.sessionId, store) }
@@ -580,16 +583,18 @@ struct Transcript<Empty: View>: View {
           ReadEnd().id("end")
         }
         .padding(.horizontal, T.padRowX).padding(.vertical, T.padRowY)
+        .readingWidth()
       }
       .scrollDismissesKeyboard(.interactively)
       .modifier(StaysAtEnd(proxy: proxy))
+      .keepsPlace(sessionId, rows: lines.count, proxy: proxy)
       .animation(.easeOut(duration: 0.25), value: working)
       // Always with an anchor (centre, bottom): without one the scroll to the end left the transcript 12 pt to the
       // side (the bubbles off their edge, the chat movable sideways); T3 and Buzz chats do the same.
-      .onChange(of: lines.count) { withAnimation { proxy.scrollTo("end", anchor: .bottom) } }
+      .onChange(of: lines.count) { if !ChatKeep.shared.returns(sessionId) { withAnimation { proxy.scrollTo("end", anchor: .bottom) } } }
       .onChange(of: working, initial: true) { if !working { doneLines = lines.count } }
       .onChange(of: working) { withAnimation { proxy.scrollTo("end", anchor: .bottom) } }
-      .onAppear { proxy.scrollToEnd() }
+      .onAppear { if !ChatKeep.shared.returns(sessionId) { proxy.scrollToEnd() } }
     }
   }
 }
@@ -614,10 +619,10 @@ struct TurnRows<Row, Content: View>: View {
     let all = rows.enumerated().map { Numbered(id: $1[keyPath: id], i: $0, row: $1) }, cut = start
     if cut > 0 {
       LazyVStack(alignment: .leading, spacing: T.gapCard) {
-        ForEach(all[..<cut]) { content($0.i, $0.row) }
+        ForEach(all[..<cut]) { content($0.i, $0.row).placeRow($0.id) }
       }
     }
-    ForEach(all[cut...]) { content($0.i, $0.row) }
+    ForEach(all[cut...]) { content($0.i, $0.row).placeRow($0.id) }
       .onChange(of: rows.count, initial: true) { first = rows.isEmpty ? nil : rows[start][keyPath: id] }
   }
 }

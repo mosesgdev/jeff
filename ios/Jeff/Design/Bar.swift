@@ -69,8 +69,12 @@ struct RootHeader<Trailing: View>: View {
   /// Bell and face (the root overviews); off on a pushed page.
   var root = true
   @ViewBuilder var trailing: () -> Trailing
+  @Environment(\.pad) private var pad
 
   var body: some View {
+    if pad { PadHead(title: title, sub: sub) } else { bubble }
+  }
+  private var bubble: some View {
     HStack(spacing: T.gap) {
       if let back {
         Button { nav.closeMenus(); back() } label: { RoundIcon(icon: "chevron.left") }
@@ -96,6 +100,7 @@ struct RootHeader<Trailing: View>: View {
           .accessibilityLabel("Einstellungen")
       }
     }
+    .windowButtons(fit: true)
     .padding(.horizontal, T.pad).padding(.top, T.s1).padding(.bottom, T.s2)
     // Like the system's navigation bar it stops growing at the largest regular size: at accessibility sizes the
     // bubble would have no room left beside the round buttons. The lists below grow on.
@@ -452,7 +457,9 @@ private struct BottomBarUnlessSteering: View {
 extension View {
   /// An overview in the app frame: `head` (a RootHeader) on top, the menus over the page, the capsule and plus below.
   /// The glow sits behind the content (it never tints text); the glass buttons float over what scrolls.
-  func rootFrame<H: View>(@ViewBuilder head: () -> H) -> some View {
+  func rootFrame<H: View>(@ViewBuilder head: () -> H) -> some View { modifier(RootFrame(head: head())) }
+
+  fileprivate func phoneFrame<H: View>(_ head: H) -> some View {
     // What scrolls under the head fades out over `T.headFade` and is gone behind it; at rest the content starts below
     // that fade (overviewHead), so nothing unscrolled is ever washed out.
     self.mask {
@@ -465,11 +472,38 @@ extension View {
         .ignoresSafeArea()
       }
     }
-    .overviewHead(head)
+    .overviewHead { head }
       // Over the page and its head, under the capsule: the capsule stays bright while a menu is open.
       .overlay { RootMenus() }
       .safeAreaInset(edge: .bottom, spacing: 0) { BottomBarUnlessSteering() }
       .background(alignment: .top) { RootGlow().ignoresSafeArea() }
       .buzzPage()
+  }
+}
+
+/// The frame, or in a wide iPad window only the head, in the column's bar: the system's tab bar is there.
+private struct RootFrame<H: View>: ViewModifier {
+  let head: H
+  @Environment(\.pad) private var pad
+  func body(content: Content) -> some View {
+    if pad {
+      content.toolbar { ToolbarItem(placement: .topBarLeading) { head.fixedSize() }.sharedBackgroundVisibility(.hidden) }
+    } else { content.phoneFrame(head) }
+  }
+}
+
+/// A list's title and numbers on the iPad, in the bar over its column.
+struct PadHead: View {
+  let title: String
+  var sub: Text? = nil
+  var body: some View {
+    VStack(alignment: .leading, spacing: 0) {
+      Text(title).font(.title3.bold()).foregroundStyle(T.ink)
+      if let sub { sub.font(.footnote).foregroundStyle(T.ink2).monospacedDigit() }
+    }
+    .lineLimit(1)
+    .padding(.leading, T.s1)
+    .accessibilityElement(children: .combine)
+    .accessibilityAddTraits(.isHeader)
   }
 }

@@ -48,13 +48,23 @@ struct RootView: View {
   @Environment(Store.self) private var store
   @Environment(GPTLive.self) private var live
   @State private var nav = AppNav()
+  /// The iPad (Views/PadRoot.swift): a wide window has its own layout, a narrow one this one.
+  @State private var pad = PadNav()
+  @State private var width: CGFloat = 0
+  @State private var wide: Bool?
+  @Environment(\.horizontalSizeClass) private var size
   private var router = PushRouter.shared
+  private var wants: Bool { PadLayout.wide(pad: ChatKeep.on, regular: size == .regular, width: width) }
   var body: some View {
-    ZStack {
-      tab(0) { HomeView() }
-      tab(1) { EingangView() }
-      tab(2) { BuzzView() }
-      tab(3) { MailView() }
+    Group { if wide ?? wants { PadRoot().environment(pad) } else { phone } }
+    .modifier(PadWindow(wide: wide ?? wants, pad: pad, nav: nav, width: $width))
+    // Where Alex stands goes over first, then the layout changes.
+    .onChange(of: wants, initial: true) { _, now in
+      defer { wide = now }
+      guard let was = wide, was != now else { return }
+      ChatKeep.shared.swap()
+      if now { pad.toPad(nav, store, openSession: router.openSession, front: ChatKeep.shared.front) }
+      else { pad.toPhone(nav, router, store, openSession: router.openSession) }
     }
     .environment(nav)
     .onReceive(NotificationCenter.default.publisher(for: .jeffAsk)) { _ in nav.ask() }
@@ -87,6 +97,15 @@ struct RootView: View {
     .onChange(of: router.pending) { if router.pending != nil { nav.calendar = false } }
     // GPT Live takes the whole screen, like the web app on a phone.
     .fullScreenCover(isPresented: Binding(get: { live.phase != nil }, set: { if !$0 { live.stop() } })) { LiveFullscreen() }
+  }
+
+  private var phone: some View {
+    ZStack {
+      tab(0) { HomeView() }
+      tab(1) { EingangView() }
+      tab(2) { BuzzView() }
+      tab(3) { MailView() }
+    }
   }
 
   private func tab<V: View>(_ i: Int, @ViewBuilder _ v: () -> V) -> some View {

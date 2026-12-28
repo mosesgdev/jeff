@@ -147,6 +147,9 @@ Overlays         Fokus (on a Ding), Aussehen sheet, Jeff panel, menus, toasts
 - The navbar on top is the main view (Alex, 22 Dec: he uses only the navbar). It holds the same places: Jeff,
   Eingang and the Bereich switch left, search middle, modules and user menu right. The rail is the second form per
   device (⌘⇧S), collapsed (64px); its open form (200px) never appears in mockups, artifacts or screenshots.
+- The iOS app runs on iPhone and iPad (Alex, 28 Dec). On the iPad the places are tabs on top (Heute, Sessions, Eingang,
+  Kalender, Buzz, Mail), with a list and what it opened side by side; pictures and PDFs open beside the chat. Both get their
+  notices at the same time. `DESIGN.md` §12 "iPad".
 - Channels and agents sit at the top, modules and plugins at the bottom. Hermes profiles do not
   appear in the rail; they live under Mehr → Agenten.
 - Fokus and floating panels never overlap: opening one closes the other.

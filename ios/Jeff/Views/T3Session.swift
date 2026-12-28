@@ -64,12 +64,14 @@ struct T3SessionView: View {
           ReadEnd().id("end")
         }
         .padding(.horizontal, T.padRowX).padding(.vertical, T.padRowY)
+        .readingWidth()
       }
       .scrollDismissesKeyboard(.interactively)
       .modifier(StaysAtEnd(proxy: proxy))
-      .onChange(of: feed.items.count) { withAnimation { proxy.scrollTo("end", anchor: .bottom) } }
+      .keepsPlace(session.id, rows: feed.loaded ? shownTurns.count : 0, proxy: proxy)
+      .onChange(of: feed.items.count) { if !ChatKeep.shared.returns(session.id) { withAnimation { proxy.scrollTo("end", anchor: .bottom) } } }
       .onChange(of: unstored.count) { was, now in if now > was { withAnimation { proxy.scrollTo("end", anchor: .bottom) } } }
-      .onChange(of: feed.loaded) { proxy.scrollToEnd() }
+      .onChange(of: feed.loaded) { if !ChatKeep.shared.returns(session.id) { proxy.scrollToEnd() } }
     }
     .chatFoot {
       PillStrip(input: pill, who: "T3", openSession: open, unqueue: { r in act { try await feed.unqueue(r) } }, branchSeen: {

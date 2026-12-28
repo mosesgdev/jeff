@@ -273,7 +273,7 @@ number, "Session einblenden" never has one. No counterpart on the iPhone (no sid
 with the tree line, status as icon and word. The runner is the row's logo (T3's logo, Jeff's face), not the `T3` /
 `Hermes` badge: an iPhone row already has that icon, and badge plus logo plus "T3" in the meta line said it three times
 (Alex, 22 Dec; §12 "Zeilen"). The accordion has no counterpart there: the
-iPhone has no list beside an open session (a session takes the whole screen).
+iPhone has no list beside an open session (a session takes the whole screen; on the iPad there is one, §12 "iPad").
 
 **Session tree (beside an open session, `.rd-split-l`, `views/SessionTree.tsx`).** One tree on every way in (a
 Bereich, Jeff's page, the Eingang, a notice); it stays mounted across Bereiche, its order holds while the split view is
@@ -306,8 +306,8 @@ it and leaves 120ms after. ⌘⇧F again, or Esc when nothing else needs Esc (no
 The first switch-on on a device shows a small hint at the left edge for 5s, never again. The change cross-fades in 140ms
 (View Transitions); reduced motion: at once, the overlay without slide. In the Mac app the traffic lights are hidden while
 it is on (`shell:focus`, `setWindowButtonVisibility`), the window's top 10px stay a drag zone; macOS full screen (⌃⌘F) is
-separate and unchanged. Not on the iPhone: it is iPhone-only (no iPad build), its navigation is the tab capsule that
-already gives the content the whole screen.
+separate and unchanged. Not in the iOS app: on the iPhone the tab capsule already gives the content the
+whole screen, on the iPad the list folds away with the system's own button (§12 "iPad").
 
 **Browser-Vollbild (Alex, 21 Dec).** With a pane open beside a session (browser above all, also terminal and document),
 ⌘⇧↩ (Ctrl⇧↩; Ansicht → "Browser Vollbild"; the pane toolbar's switch "Vollbild" / "Session einblenden" beside its close)
@@ -1335,6 +1335,32 @@ above Alex's bubble (the lines carry no timestamps); the thread hint has no repl
 Mail keeps its own search field and folder switch, since the bar search goes with the bar.
 
 ---
+
+### iPad (Alex, 28 Dec 2026)
+
+The same app with its own frame in a wide window (iPad, regular width, at least 700 pt); a narrower window shows the
+iPhone's layout unchanged. Drafts: `jeff-ipad-vorlage/sessions-tabs-oben-*`. Views `ios/Jeff/Views/Pad*.swift`, rules
+`Core/PadState.swift`; everything inside the frame (transcript, composer, cards, lists) is the iPhone's.
+
+- **Tab bar on top**, the system's, never a navigation on the left: Heute, Sessions, Eingang (count), Kalender, Buzz, Mail.
+  All six fit at 700 pt. Heute is the iPhone's overview "Alle" in the reading width.
+- **Sessions:** the system's split view. Left only the chosen Bereich: its name as a menu (changes the Bereich), search, one
+  folding group per project, last active on top; what waits, runs or is new always shows, of the rest six and "N weitere".
+  A row: status mark, title on two lines, one quiet line (what it needs, else the time). The open one lies on `T.pick`
+  (ink 10 %). Right the chat, or "Neue Session" with Jeff's still over the question (over the keyboard only the question).
+- **Head of a page:** title on the left under the bar with Bereich, project and state below it, "…" on the right; no pill
+  and no avatar. In the bar: voice chat and Neue Session (Sessions only), Alex's face (Einstellungen).
+- **Reading width** 720 pt (`T.readWidth`) for transcript, composer, mail and Heute, centred; the Kalender takes the window.
+- **Eingang, Buzz, Mail:** their list in the left column (360, Mail 388 pt), what a row opens beside it.
+- **Picture or PDF** from a chat opens beside it: the list folds away and comes back after it. On its side the chat is left
+  (42 %), upright the document is on top (56 %); a grip (17 pt to see, 44 to take) moves the border, neither part under
+  320 pt. Two fingers or a double tap zoom; share and × in its head. A picture has a 10 % black/white hairline. Every
+  other file opens as on the iPhone.
+- **A window that turns or changes its size** keeps the open session, the words not sent, a running dictation and the line
+  Alex reads. One window only (store, chat, voice and dictation are app-wide). In a small window everything in the top left
+  corner moves clear of the system's three window buttons (`windowButtons()`).
+- **Keyboard:** ⌘N Neue Session, ⌘F search, ⌘1 to ⌘6 the tabs, ⌘↩ sends, Esc closes the document. Holding ⌘ lists them.
+- Not there yet: a project's own page and settings, browser, Pencil marks, terminal, WhatsApp.
 
 ## Apple Watch (`ios/JeffWatch`, Alex 22 Dec 2026)
 

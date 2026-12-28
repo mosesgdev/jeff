@@ -47,7 +47,11 @@ targets:
         UIBackgroundModes: [audio, remote-notification]
         # A GPT Live call shows as a Live Activity (Core/LiveActivityController.swift, JeffLiveActivity/).
         NSSupportsLiveActivities: true
+        # iPhone: upright only. iPad: every way, in windows of any size. One window: the store, the chat in front and a
+        # call belong to the app, not to a window (a second one would share and disturb them).
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+        UISupportedInterfaceOrientations~ipad: [UIInterfaceOrientationPortrait, UIInterfaceOrientationPortraitUpsideDown, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
+        UIApplicationSceneManifest: { UIApplicationSupportsMultipleScenes: false }
         NSAppTransportSecurity:
           NSAllowsLocalNetworking: true
         # Jeff's server URL. Simulator: the MacBook's tunnel. iPhone: the tailnet address (Tailscale Serve on the
@@ -61,7 +65,7 @@ targets:
         # Push Notifications (APNs): aps-environment; the App Store export sets it to production.
         CODE_SIGN_ENTITLEMENTS: Jeff/Jeff.entitlements
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
-        TARGETED_DEVICE_FAMILY: "1"
+        TARGETED_DEVICE_FAMILY: "1,2"
         GENERATE_INFOPLIST_FILE: NO
         CODE_SIGNING_ALLOWED: NO
   # The Live Activity's look: Dynamic Island (compact, minimal, expanded) and lock screen. Local updates only.
@@ -81,7 +85,7 @@ targets:
         INFOPLIST_FILE: JeffLiveActivity/Info.plist
         GENERATE_INFOPLIST_FILE: NO
         CODE_SIGN_STYLE: Automatic
-        TARGETED_DEVICE_FAMILY: "1"
+        TARGETED_DEVICE_FAMILY: "1,2"
         SKIP_INSTALL: YES
         CODE_SIGNING_ALLOWED: NO
   # Jeff on the Apple Watch: Braucht dich, Entscheiden, Jeff fragen. Talks only to the iPhone (WatchConnectivity,

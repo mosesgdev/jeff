@@ -4,11 +4,12 @@ import SwiftUI
 struct EingangView: View {
   @Environment(Store.self) private var store
   @Environment(AppNav.self) private var nav
+  @Environment(PadNav.self) private var pad: PadNav?
   @State private var path = NavigationPath()
   private var router = PushRouter.shared
 
   var body: some View {
-    NavigationStack(path: $path) {
+    let list =
       ScrollViewReader { scroller in
       ScrollView {
         LazyVStack(alignment: .leading, spacing: T.gapCard) {
@@ -20,7 +21,7 @@ struct EingangView: View {
               .transition(.asymmetric(insertion: .opacity, removal: .opacity.combined(with: .offset(y: -12))))
           }
           if store.quiet > 0 {
-            NavigationLink(value: MailFolderLink()) {
+            RowLink(value: MailFolderLink(), key: "mail") {
               PlainRow(title: store.quiet == 1 ? "Eine weitere ohne Handlungsbedarf" : "\(store.quiet) weitere ohne Handlungsbedarf") { RowSymbol(name: "arrow.right") }
             }
             .buttonStyle(.plain)
@@ -57,6 +58,9 @@ struct EingangView: View {
       .navigationDestination(for: BuzzView.ThreadPick.self) { ThreadView(pick: $0) }
       .navigationDestination(for: MailFolderLink.self) { _ in MailView(embedded: true) }
       .refreshable { await store.refresh() }
+    Group {
+      if let pad { PadListPage(side: pad.eingang, empty: "Wähl links eine Karte", icon: "tray") { list } }
+      else { NavigationStack(path: $path) { list } }
     }
     // A tapped notice about an Eingang item: open it as its card would (once the lists are there).
     .onChange(of: router.pending, initial: true) { _, t in openPending(t) }
@@ -64,12 +68,17 @@ struct EingangView: View {
     .task {
       // Debug builds only: open one session the way an Eingang card does (to compare the ways in).
       #if DEBUG
-      if let id = UserDefaults.standard.string(forKey: "JeffOpenSessionEingang"), !id.isEmpty { nav.tab = 1; path.append(id) }
+      if let id = UserDefaults.standard.string(forKey: "JeffOpenSessionEingang"), !id.isEmpty { nav.tab = 1; go(id, "s:\(id)") }
       #endif
     }
   }
 
   struct MailFolderLink: Hashable {}
+
+  /// Opens a card: on the iPhone over the list, in a wide iPad window beside it. `key` marks what is open there.
+  private func go<V: Hashable>(_ v: V, _ key: String) {
+    if let pad { pad.eingang.show(v, key: key) } else { path.append(v) }
+  }
 
   private func openPending(_ t: PushTarget?) {
     guard case .item(let id) = t else { return }
@@ -85,14 +94,14 @@ struct EingangView: View {
   }
 
   private func open(_ it: EinItem) {
-    if let s = it.inSession { path.append(s); return }
+    if let s = it.inSession { go(s, "s:\(s)"); return }
     switch it.open {
-    case .session(let id): path.append(id)
+    case .session(let id): go(id, "s:\(id)")
     case .mail(let box, let thread):
-      if let t = store.mail.first(where: { $0.box == box && $0.id == thread }) { path.append(t) }
+      if let t = store.mail.first(where: { $0.box == box && $0.id == thread }) { go(t, t.key) }
       else {
         Task {
-          if let d = try? await API.get("/api/mail/\(API.esc(box))/thread/\(API.esc(thread))", as: MailThreadDetail.self) { path.append(d.thread) }
+          if let d = try? await API.get("/api/mail/\(API.esc(box))/thread/\(API.esc(thread))", as: MailThreadDetail.self) { go(d.thread, d.thread.key) }
         }
       }
     case .buzz(let c, let ch, let root):
@@ -100,10 +109,10 @@ struct EingangView: View {
       if let root {
         Task {
           if let d = try? await API.get("/api/buzz/\(API.esc(c))/thread/\(API.esc(root))", as: BuzzThreadDetail.self), let r = d.messages.first {
-            path.append(BuzzView.ThreadPick(community: c, channel: ch, root: r, label: chan.label))
-          } else { path.append(BuzzView.Pick(community: c, channel: chan)) }
+            go(BuzzView.ThreadPick(community: c, channel: ch, root: r, label: chan.label), "b:\(c)/\(ch)/\(r.id)")
+          } else { go(BuzzView.Pick(community: c, channel: chan), "b:\(c)/\(ch)") }
         }
-      } else { path.append(BuzzView.Pick(community: c, channel: chan)) }
+      } else { go(BuzzView.Pick(community: c, channel: chan), "b:\(c)/\(ch)") }
     case .none: break
     }
   }

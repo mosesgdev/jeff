@@ -83,7 +83,7 @@ enum API {
     let code = (res as? HTTPURLResponse)?.statusCode ?? 0
     guard (200..<300).contains(code) else {
       let msg = (try? JSONSerialization.jsonObject(with: data) as? [String: Any])?["error"] as? String
-      if code == 403, msg == "refused (device)" { throw APIError(message: "Dieses iPhone ist noch nicht gekoppelt. Einstellungen → Koppeln.") }
+      if code == 403, msg == "refused (device)" { throw APIError(message: "Dieses \(Device.kind) ist noch nicht gekoppelt. Einstellungen → Koppeln.") }
       if code == 403, msg == "refused (tailnet-user)" { throw APIError(message: "Im Tailnet nicht als Alex angemeldet.") }
       throw APIError(message: msg ?? "Fehler \(code)")
     }

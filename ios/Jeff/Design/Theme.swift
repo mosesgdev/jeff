@@ -32,6 +32,8 @@ enum T {
   static let stage = surface
   static let raise = surface
   static let field = chip
+  /// The chosen row of a list beside its page (iPad).
+  static let pick = ink.opacity(0.1)
   static let ink = Color.dyn("#000000", "#ffffff")
   static let ink2 = Color.dyn("#6c6c70", "#8e8e93")
   /// Quiet text: 4.7:1 on white (was #8e8e93, 3.3:1); dark keeps #8e8e93 (6.4:1 on black).
@@ -160,6 +162,8 @@ enum T {
   /// The status pill, and the strip above a session's composer that is always free for it: 28 and a gap of 8.
   static let pillHeight: CGFloat = 28
   static let pillStrip: CGFloat = 36
+  /// Reading width in a wide iPad window: the transcript and the composer under it.
+  static let readWidth: CGFloat = 720
 }
 
 /// A Bereich's identity colour: config colour, else the palette by position. Never state.

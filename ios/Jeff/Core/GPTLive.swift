@@ -97,7 +97,7 @@ final class GPTLive {
       await bridge.gathered(pc, timeout: 2.5)
       guard !closed, let sdp = pc.localDescription?.sdp else { return }
       struct R: Decodable { let sdp: String }
-      let data = try await API.post("/api/voice/live", ["sdp": sdp, "context": context ?? "Jeff auf dem iPhone"])
+      let data = try await API.post("/api/voice/live", ["sdp": sdp, "context": context ?? "Jeff auf dem \(Device.kind)"])
       let r = try JSONDecoder().decode(R.self, from: data)
       if closed { return }
       try await pc.setRemoteAsync(RTCSessionDescription(type: .answer, sdp: r.sdp))

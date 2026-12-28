@@ -1,4 +1,4 @@
-# Jeff for iPhone
+# Jeff for iPhone and iPad
 
 Native SwiftUI. The phone talks to Jeff's server on mini1 only (`/api/*` and the live stream `/api/live`),
 never to Hermes, Buzz or Gmail directly, so every secret stays on mini1. Look and copy follow `../DESIGN.md`
@@ -126,6 +126,23 @@ In the Simulator the app reaches mini1 through the MacBook's tunnel (`http://127
 
 Next: session transcripts (T3 events stream, Hermes history), T3 approvals, Buzz composer and mail replies
 (sent at once, no hold), pairing + Tailscale, push.
+
+## On the iPad
+
+The same app (target, bundle id, TestFlight entry), its own layout in a wide window; design rules in `../DESIGN.md` §12
+"iPad".
+
+- **Layout:** `RootView` picks it (`PadLayout.wide`: iPad, regular width, at least 700 pt): `Views/PadRoot.swift` (system tab
+  bar, list and page side by side), else the iPhone's. Chats, lists, store and server calls are shared; views ask
+  `@Environment(\.pad)`, never the device.
+- **Files:** `Views/PadSessions.swift` (sessions of one Bereich by project), `Views/PadDoc.swift` (picture or PDF beside
+  the chat), `Core/PadState.swift` (state and rules, tested in `JeffTests/PadTests.swift`), `Views/PadKeep.swift` (draft,
+  dictation and place in the transcript survive a change of layout).
+- **One window:** store, chat, GPT Live, dictation and the tapped notice are app-wide, so a second window would fight over
+  them (`UIApplicationSupportsMultipleScenes: false`). The one window can have any size.
+- **Notices:** each device registers its own token and reports its own presence (`ipad` / `iphone`); neither replaces the other.
+- **Simulator:** an iPad needs its own (`xcrun simctl create`). `PadTests` run on an iPhone simulator too.
+- Not there yet: a project's own page and settings, browser, Pencil marks, terminal.
 
 ## Local configuration
 

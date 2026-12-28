@@ -8,6 +8,7 @@ import SwiftUI
 /// plus's "Neue Session" screen), with the project pick above it once the Bereich has a vault folder or projects.
 struct NewSessionComposer: View {
   @Environment(Store.self) private var store
+  @Environment(\.pad) private var pad
   let areaId: String
   var autofocus = false
   var started: () -> Void = {}
@@ -39,7 +40,7 @@ struct NewSessionComposer: View {
   var body: some View {
     VStack(alignment: .leading, spacing: 0) {
       ProjectPick(areaId: areaId, value: Binding(get: { pick }, set: { pick = $0; touched = true }), auto: hasOpen, failed: failed)
-        .padding(.horizontal, T.composerSide + T.inset).padding(.bottom, T.s15)
+        .padding(.horizontal, T.composerSide + T.inset).padding(.horizontal, pad ? -T.s6 : 0).padding(.bottom, T.s15)
       Composer(text: $text, place: place, placeholder: opened != nil ? "Aufgabe beschreiben" : "Neue Session in \((pick == Self.auto ? nil : store.project(areaId, pick)?.name) ?? store.area(areaId)?.label ?? "diesem Bereich")", busy: busy, focus: $typing, files: $files, commands: store.commands["default"]) {
         let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
         let f = files
@@ -150,10 +151,19 @@ struct NewSessionView: View {
   @Environment(Store.self) private var store
   @Environment(AppNav.self) private var nav
   let areaId: String
+  /// The keyboard comes up at once (not on the iPad's first, empty page).
+  var focus = true
   let opened: (String) -> Void
   @State private var error: String?
   /// Sent, the session not open yet: Alex's message and the pill, as the session will show them.
   @State private var pending: ChatLine?
+  @Environment(\.pad) private var pad
+  @ViewBuilder private func hint(_ ask: String) -> some View {
+    Text(ask).font(T.title()).foregroundStyle(T.ink)
+      .multilineTextAlignment(.center)
+    Text("Jeff startet dafür eine neue Session.").font(T.ui).foregroundStyle(T.ink2)
+    if let error { Text(error).font(T.meta).foregroundStyle(T.red) }
+  }
   var body: some View {
     let area = store.area(areaId)
     // The plus inside a project: the session starts there.
@@ -162,21 +172,30 @@ struct NewSessionView: View {
       if let pending {
         Transcript(lines: [pending], working: true, runnable: false) { EmptyView() }
       } else {
-        VStack(spacing: T.gap) {
-          Spacer()
-          Text("Was soll in \(store.project(areaId, project)?.name ?? area?.label ?? "diesem Bereich") passieren?").font(T.title()).foregroundStyle(T.ink)
-            .multilineTextAlignment(.center)
-          Text("Jeff startet dafür eine neue Session.").font(T.ui).foregroundStyle(T.ink2)
-          if let error { Text(error).font(T.meta).foregroundStyle(T.red) }
-          Spacer()
+        let ask = "Was soll in \(store.project(areaId, project)?.name ?? area?.label ?? "diesem Bereich") passieren?"
+        if pad {
+          // Over the keyboard an iPad on its side has little height: then only the question, so the field stays in view.
+          ViewThatFits(in: .vertical) {
+            VStack(spacing: T.gap) { JeffFace(size: 56); hint(ask) }
+            Text(error ?? ask).font(.headline).foregroundStyle(error == nil ? T.ink : T.red).lineLimit(1)
+            Color.clear
+          }
+          .multilineTextAlignment(.center).padding(.horizontal, T.s8)
+          .frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else {
+          VStack(spacing: T.gap) {
+            Spacer()
+            hint(ask)
+            Spacer()
+          }
+          .padding(.horizontal, T.s8)
+          .frame(maxWidth: .infinity)
         }
-        .padding(.horizontal, T.s8)
-        .frame(maxWidth: .infinity)
       }
     }
     .chatFoot {
       PillStrip(input: PillInput(turn: pending != nil))
-      NewSessionComposer(areaId: areaId, project: project, autofocus: true, started: {}, failed: { error = $0 }, opened: opened, sending: { pending = $0 })
+      NewSessionComposer(areaId: areaId, project: project, autofocus: focus, started: {}, failed: { error = $0 }, opened: opened, sending: { pending = $0 })
     }
     .chatHead {
       ChatHeader(title: "Neue Session", subtitle: area?.label,
@@ -250,8 +269,8 @@ struct SessionView: View {
       JeffChatView(open: s.id)
         .btwSheet(btw, parent: s) { _ in }
         .onAppear { if let openBtw { btw.open = openBtw } }
-        .onAppear { PushRouter.shared.openSession = s.id; Push.presence(need: store.count) }
-        .onDisappear { if PushRouter.shared.openSession == s.id { PushRouter.shared.openSession = nil; Push.presence(need: store.count) } }
+        .onAppear { PushRouter.shared.opened(s.id); Push.presence(need: store.count) }
+        .onDisappear { if PushRouter.shared.closed(s.id) { Push.presence(need: store.count) } }
     } else if let s = store.sessions.first(where: { $0.id == id }) {
       content(s)
         .chatHead {
@@ -282,8 +301,8 @@ struct SessionView: View {
         // Read after 2 s with the answer's end in view; the Eingang card goes when Alex leaves (Core/ReadState.swift).
         .readTracking(s)
         // On screen: no notice about it while Alex reads it (here and on the Mac).
-        .onAppear { PushRouter.shared.openSession = s.id; Push.presence(need: store.count) }
-        .onDisappear { if PushRouter.shared.openSession == s.id { PushRouter.shared.openSession = nil; Push.presence(need: store.count) } }
+        .onAppear { PushRouter.shared.opened(s.id); Push.presence(need: store.count) }
+        .onDisappear { if PushRouter.shared.closed(s.id) { Push.presence(need: store.count) } }
         .alert("Neues Projekt", isPresented: $adding) {
           TextField("Name des Projekts", text: $newName)
           Button("Abbrechen", role: .cancel) {}
@@ -437,6 +456,7 @@ struct Composer: View {
   @State private var camera = false
   @State private var problem: String?
   @Environment(\.tabShown) private var tabShown
+  @Environment(\.pad) private var pad
   @Environment(\.accessibilityReduceMotion) private var still
   /// On screen itself (the page is not under another one).
   @State private var shown = false
@@ -453,9 +473,11 @@ struct Composer: View {
 
   var body: some View {
     parts
-      .padding(.horizontal, T.composerSide).padding(.bottom, T.s2)
+      .padding(.horizontal, T.composerSide).padding(.horizontal, pad ? -T.s6 : 0).padding(.bottom, T.s2)
+      .keepsDraft(place, text: $text, files: files)
+      .sendKey(place, visible && !busy && !empty, go)
       .onAppear { shown = true; take() }
-      .onDisappear { shown = false; desk.leave(place) }
+      .onDisappear { shown = false; ChatKeep.shared.leave(place) }
       .onChange(of: tabShown) { if tabShown { take() } else { desk.leave(place) } }
       .onChange(of: place) { was, _ in desk.leave(was); take() }
       .onChange(of: desk.ready(place)) { take() }
@@ -577,11 +599,7 @@ struct Composer: View {
         .accessibilityLabel("GPT Live: mit Jeff sprechen")
         .transition(swap)
       } else {
-        Button {
-          // Only the start of a command ("/", "/b"): send takes the command instead (as Enter in the web's menu).
-          if let q = Slash.query(text), let c = slashRows.first, !slashRows.contains(where: { $0.name.lowercased() == q.lowercased() }) { text = "/\(c.name) " }
-          else { send() }
-        } label: {
+        Button(action: go) {
           Image(systemName: "arrow.up").font(.system(size: 15, weight: .semibold))
             .frame(width: 32, height: 32)
             .background(T.ink, in: Circle())
@@ -598,6 +616,12 @@ struct Composer: View {
       }
     }
     .animation(.spring(duration: 0.3, bounce: 0), value: empty)
+  }
+
+  private func go() {
+    // Only the start of a command ("/", "/b"): send takes the command instead (as Enter in the web's menu).
+    if let q = Slash.query(text), let c = slashRows.first, !slashRows.contains(where: { $0.name.lowercased() == q.lowercased() }) { text = "/\(c.name) " }
+    else { send() }
   }
 
   /// The icon at the end changes in place: small, faint and blurred in and out; only faded with Reduce Motion.

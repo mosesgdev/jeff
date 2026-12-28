@@ -29,6 +29,7 @@ struct BuzzEntry: Identifiable, Hashable {
 
 struct BuzzView: View {
   @Environment(Store.self) private var store
+  @Environment(PadNav.self) private var pad: PadNav?
   @State private var communities: [BuzzCommunity] = []
   @State private var error: String?
   @State private var loaded = false
@@ -45,30 +46,33 @@ struct BuzzView: View {
   var body: some View {
     let rooms = BuzzEntry.from(communities, dm: false)
     let dms = BuzzEntry.from(communities, dm: true)
-    NavigationStack {
-      ScrollView {
-        LazyVStack(alignment: .leading, spacing: 0) {
-          if let error { Text(error).font(T.meta).foregroundStyle(T.red) }
-          if !loaded { ProgressView().frame(maxWidth: .infinity).padding(.top, T.s8) }
-          if loaded {
-            section("Kanäle", rooms, empty: "Keine Kanäle.", all: .rooms)
-            section("Direktnachrichten", dms, empty: "Keine Direktnachrichten.", all: .dms)
-          }
+    if let pad { PadListPage(side: pad.buzz, empty: "Wähl links einen Kanal", icon: "number") { list(rooms, dms) } }
+    else { NavigationStack { list(rooms, dms) } }
+  }
+
+  private func list(_ rooms: [BuzzEntry], _ dms: [BuzzEntry]) -> some View {
+    ScrollView {
+      LazyVStack(alignment: .leading, spacing: 0) {
+        if let error { Text(error).font(T.meta).foregroundStyle(T.red) }
+        if !loaded { ProgressView().frame(maxWidth: .infinity).padding(.top, T.s8) }
+        if loaded {
+          section("Kanäle", rooms, empty: "Keine Kanäle.", all: .rooms)
+          section("Direktnachrichten", dms, empty: "Keine Direktnachrichten.", all: .dms)
         }
-        .padding(.horizontal, T.pad).padding(.bottom, T.s8)
-        // The first section's heading brings its own space; the head's bubble already parts it from the head.
-        .padding(.top, -T.s4)
       }
-      .rootFrame { RootHeader(title: "Buzz", sub: unreadText(rooms + dms)) }
-      .navigationDestination(for: Pick.self) { ChannelView(pick: $0) }
-      .navigationDestination(for: ThreadPick.self) { ThreadView(pick: $0) }
-      .navigationDestination(for: AllList.self) { kind in
-        BuzzAllView(title: kind == .rooms ? "Kanäle" : "Direktnachrichten", entries: kind == .rooms ? rooms : dms)
-      }
-      .task { await load() }
-      .refreshable { await load() }
-      .onChange(of: store.buzzTick) { Task { await load() } }
+      .padding(.horizontal, T.pad).padding(.bottom, T.s8)
+      // The first section's heading brings its own space; the head's bubble already parts it from the head.
+      .padding(.top, -T.s4)
     }
+    .rootFrame { RootHeader(title: "Buzz", sub: unreadText(rooms + dms)) }
+    .navigationDestination(for: Pick.self) { ChannelView(pick: $0) }
+    .navigationDestination(for: ThreadPick.self) { ThreadView(pick: $0) }
+    .navigationDestination(for: AllList.self) { kind in
+      BuzzAllView(title: kind == .rooms ? "Kanäle" : "Direktnachrichten", entries: kind == .rooms ? rooms : dms)
+    }
+    .task { await load() }
+    .refreshable { await load() }
+    .onChange(of: store.buzzTick) { Task { await load() } }
   }
 
   enum AllList: Hashable { case rooms, dms }
@@ -76,8 +80,10 @@ struct BuzzView: View {
   @ViewBuilder private func section(_ title: String, _ list: [BuzzEntry], empty: String, all: AllList) -> some View {
     SectionTitle(text: title)
     if list.isEmpty { EmptyLine(text: empty) }
-    ForEach(list.prefix(Self.compact)) { e in BuzzEntryLink(entry: e) }
-    if list.count > Self.compact {
+    // The iPad's column has the height for all of them.
+    let most = pad == nil ? Self.compact : list.count
+    ForEach(list.prefix(most)) { e in BuzzEntryLink(entry: e) }
+    if list.count > most {
       NavigationLink(value: all) { PlainRow(title: "Alle anzeigen") { RowSymbol(name: "arrow.right") } }
         .buttonStyle(.plain)
     }
@@ -99,7 +105,7 @@ struct BuzzView: View {
 struct BuzzEntryLink: View {
   let entry: BuzzEntry
   var body: some View {
-    NavigationLink(value: BuzzView.Pick(community: entry.community, channel: entry.channel)) {
+    RowLink(value: BuzzView.Pick(community: entry.community, channel: entry.channel), key: entry.id) {
       ChannelRow(channel: entry.channel, community: entry.showCommunity ? entry.communityLabel : nil)
     }
     .buttonStyle(.plain)
@@ -182,7 +188,7 @@ struct ChannelView: View {
         ChatHeader(title: pick.channel.label, avatar: AnyView(face))
       }
       .safeAreaInset(edge: .bottom) {
-        BuzzComposer(community: pick.community, channel: pick.channel.id, root: nil, placeholder: pick.channel.dm ? "Nachricht an \(pick.channel.label)" : "Nachricht in #\(pick.channel.label)") { await load() }
+        BuzzComposer(community: pick.community, channel: pick.channel.id, root: nil, placeholder: pick.channel.dm ? "Nachricht an \(pick.channel.label)" : "Nachricht in #\(pick.channel.label)") { await load() }.readingWidth()
       }
       .buzzChat()
       .task { await load(); markRead() }
@@ -221,7 +227,7 @@ struct ThreadView: View {
         ChatHeader(title: "Thread", subtitle: pick.label ?? pick.root.from)
       }
       .safeAreaInset(edge: .bottom) {
-        BuzzComposer(community: pick.community, channel: pick.channel, root: pick.root.id, placeholder: "Im Thread antworten …") { await load() }
+        BuzzComposer(community: pick.community, channel: pick.channel, root: pick.root.id, placeholder: "Im Thread antworten …") { await load() }.readingWidth()
       }
       .buzzChat()
       .task {
@@ -306,6 +312,7 @@ struct MessageList: View {
           if acting != nil { Color.clear.frame(height: 520) }
         }
         .padding(.horizontal, T.padCtl).padding(.bottom, T.s3)
+        .readingWidth()
         .animation(.snappy(duration: 0.2), value: acting?.id)
       }
       .onChange(of: acting?.id) { _, id in

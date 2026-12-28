@@ -1,0 +1,173 @@
+// The iPad's Sessions tab: on the left only the chosen Bereich's projects and sessions (search, folding groups, each
+// session's state, the Bereich in the title), on the right the chat, the iPhone's own (Views/Sessions.swift, Home.swift).
+import SwiftUI
+
+struct PadSessions: View {
+  @Environment(Store.self) private var store
+  @Environment(AppNav.self) private var nav
+  @Environment(PadNav.self) private var pad
+  var body: some View {
+    @Bindable var pad = pad
+    PadColumns { PadSidebar() } detail: {
+      NavigationStack(path: $pad.path) {
+        page.id(pad.open).padDestinations()
+      }
+    }
+    .onAppear(perform: startArea)
+    .onChange(of: store.config?.areas.map(\.id)) { startArea() }
+    .onChange(of: nav.area) { UserDefaults.standard.set(nav.area ?? "", forKey: PadNav.areaKey) }
+  }
+
+  @ViewBuilder private var page: some View {
+    switch pad.open {
+    case .session(let id): SessionView(id: id)
+    case .jeff(let n): JeffChatView(focus: n > 0)
+    case .coordinator(let area, let id): CoordinatorChatView(area: area, id: id)
+    case .new(let n):
+      if let a = nav.area, store.area(a) != nil {
+        NewSessionView(areaId: a, focus: n > 0) { pad.show(.session($0)) }.id(a)
+      } else { JeffChatView(focus: n > 0, fresh: true) }
+    }
+  }
+
+  /// The Bereich Alex last had here, else the first one. "" = "Ohne Bereich", his own choice.
+  private func startArea() {
+    guard nav.area == nil, let areas = store.config?.areas, let first = areas.first, pad.shown == nil else { return }
+    let last = UserDefaults.standard.string(forKey: PadNav.areaKey)
+    if last == "" { return }
+    nav.area = areas.first { $0.id == last }?.id ?? first.id
+  }
+}
+
+struct PadSidebar: View {
+  @Environment(Store.self) private var store
+  @Environment(AppNav.self) private var nav
+  @Environment(PadNav.self) private var pad
+  @Environment(\.scenePhase) private var phase
+  /// Groups Alex folded or opened himself, and those that show every row.
+  @State private var folds: [String: Bool] = [:]
+  @State private var all: Set<String> = []
+  /// The list is always in view: its order holds until the Bereich changes or the app was away (DESIGN.md
+  /// "Sessionliste: Ordnung"); what is new comes in on top.
+  @State private var order = HeldOrder()
+
+  private var groups: [PadList.Group] {
+    let areas = Set(store.config?.areas.map(\.id) ?? [])
+    let gs = PadList.groups(area: nav.area, areas: areas, index: store.index, sessions: store.sessions, projects: nav.area.flatMap { store.projects[$0]?.projects } ?? [], query: pad.query, now: store.clock)
+    guard pad.query.isEmpty else { return gs }
+    let key = nav.area ?? ""
+    return order.arrange(key, gs, hold: true, id: \.id).map { g in
+      var g = g
+      g.rows = order.arrange("\(key)/\(g.id)", g.rows, hold: true, id: \.id)
+      return g
+    }
+  }
+
+  var body: some View {
+    @Bindable var pad = pad
+    let gs = groups
+    List {
+      ForEach(gs) { g in
+        Section(isExpanded: fold(g, first: g.id == gs.first?.id)) { rows(g) } header: { Text(g.closed ? "\(g.name) · abgeschlossen" : g.name).lineLimit(1) }
+      }
+      if gs.isEmpty {
+        Text(pad.query.isEmpty ? (store.sessionsLoaded ? "Keine Sessions." : "Lädt …") : "Keine Treffer.").font(T.ui).foregroundStyle(T.ink2).listRowBackground(Color.clear)
+      }
+    }
+    .listStyle(.sidebar)
+    .searchable(text: $pad.query, isPresented: $pad.searching, placement: .sidebar, prompt: "Sessions suchen")
+    .refreshable { order = HeldOrder(); await store.refresh(); await load() }
+    .navigationBarTitleDisplayMode(.inline)
+    .toolbar { ToolbarItem(placement: .topBarLeading) { areaMenu } }
+    .task(id: nav.area) { await load() }
+    .onChange(of: nav.area) { order = HeldOrder(); all = [] }
+    .onChange(of: phase) { if phase == .background { order = HeldOrder() } }
+  }
+
+  private func load() async { if let a = nav.area { await store.loadProjects(a) } }
+
+  private func fold(_ g: PadList.Group, first: Bool) -> Binding<Bool> {
+    Binding(get: { !pad.query.isEmpty || (folds["\(nav.area ?? "")/\(g.id)"] ?? (!g.closed && !g.rows.isEmpty)) },
+            set: { folds["\(nav.area ?? "")/\(g.id)"] = $0 })
+  }
+
+  @ViewBuilder private func rows(_ g: PadList.Group) -> some View {
+    if let p = g.project, p.coordinated, pad.query.isEmpty {
+      PadRow(title: "Gespräch mit \(store.config?.agent.name ?? "Jeff")", line: "Koordinator", on: pad.open == .coordinator(p.area, p.id)) {
+        RowSymbol(name: "bubble.left.and.text.bubble.right")
+      } action: { pad.show(.coordinator(p.area, p.id)) }
+    }
+    let shown = pad.query.isEmpty && !all.contains(g.id) ? g.rows.enumerated().filter { $0.offset < PadList.rows || $0.element.kind.rank <= 2 }.map(\.element) : g.rows
+    ForEach(shown) { r in
+      PadRow(title: HomeStatus.btwTitle(r.session).title, line: line(r), need: r.kind.rank == 0, strong: r.kind.rank <= 2, t3: r.session.isT3, on: pad.open == .session(r.id)) {
+        StatusMark(kind: r.kind, failed: r.session.state == .failed, compact: true)
+      } action: { pad.show(.session(r.id)) }
+    }
+    if g.rows.count > shown.count {
+      Button { withAnimation { _ = all.insert(g.id) } } label: {
+        Text("\(g.rows.count - shown.count) weitere").font(T.meta).foregroundStyle(T.ink2).frame(maxWidth: .infinity, minHeight: 40, alignment: .leading).contentShape(Rectangle())
+      }
+      .buttonStyle(.plain).listRowBackground(Color.clear)
+    }
+    if g.rows.isEmpty, g.project?.coordinated != true { Text("Keine Sessions.").font(T.meta).foregroundStyle(T.ink2).listRowBackground(Color.clear) }
+  }
+
+  /// One quiet line: what it needs or does, else when something last happened.
+  private func line(_ r: PadList.Row) -> String {
+    if r.kind.rank <= 1 { return r.kind.word }
+    return shortTime(Date(timeIntervalSince1970: HomeStatus.activeOf(r.session) / 1000))
+  }
+
+  /// The Bereich, the list's title: a tap changes it.
+  private var areaMenu: some View {
+    let areas = store.config?.areas ?? []
+    let area = store.area(nav.area)
+    return Menu {
+      Picker("Bereich", selection: Binding(get: { nav.area }, set: { nav.area = $0; pad.query = "" })) {
+        ForEach(areas) { a in Text(a.label).tag(Optional(a.id)) }
+        Text("Ohne Bereich").tag(String?.none)
+      }
+    } label: {
+      HStack(spacing: T.gap) {
+        if let area { AreaTile(area: area, size: 24) } else { AllTile(size: 24) }
+        Text(area?.label ?? "Ohne Bereich").font(.headline).lineLimit(1)
+        Image(systemName: "chevron.up.chevron.down").font(.system(size: 11, weight: .semibold)).foregroundStyle(T.ink2)
+      }
+      .foregroundStyle(T.ink).padding(.horizontal, T.s1)
+      .frame(maxWidth: 210, alignment: .leading).fixedSize(horizontal: true, vertical: false)
+    }
+    .accessibilityLabel("Bereich: \(area?.label ?? "Ohne Bereich")")
+  }
+}
+
+/// A session in the list: its state, the title on up to two lines, one quiet line below.
+private struct PadRow<Mark: View>: View {
+  let title: String
+  let line: String
+  var need = false
+  var strong = false
+  var t3 = false
+  let on: Bool
+  @ViewBuilder var mark: () -> Mark
+  let action: () -> Void
+  var body: some View {
+    Button(action: action) {
+      HStack(spacing: T.gapBar) {
+        mark().frame(width: 20)
+        VStack(alignment: .leading, spacing: T.s05) {
+          Text(title).font(.body.weight(strong ? .semibold : .regular)).foregroundStyle(T.ink).lineLimit(2).multilineTextAlignment(.leading)
+          HStack(spacing: T.gapIcon) {
+            if t3 { T3Logo(size: 14) }
+            Text(line).font(T.meta).monospacedDigit().foregroundStyle(need ? T.stNeed : T.ink2).lineLimit(1)
+          }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+      }
+      .contentShape(Rectangle())
+    }
+    .buttonStyle(.plain)
+    .listRowBackground(RoundedRectangle(cornerRadius: T.cardRadius, style: .continuous).fill(on ? T.pick : .clear))
+    .accessibilityElement(children: .combine)
+    .accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
+  }
+}

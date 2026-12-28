@@ -33,7 +33,7 @@ struct RoundButton: View {
 /// The way one level up: a round chevron that pops the navigation stack.
 struct BackButton: View {
   @Environment(\.dismiss) private var dismiss
-  var body: some View { RoundButton(icon: "chevron.left", label: "Zurück") { dismiss() } }
+  var body: some View { RoundButton(icon: "chevron.left", label: "Zurück") { dismiss() }.windowButtons() }
 }
 
 // MARK: - Top fade
@@ -355,55 +355,84 @@ struct ChatHeader<Trailing: View>: View {
   /// A tap on the pill (the session's "automatisch" project hint opens its project choice).
   var onPill: (() -> Void)? = nil
   @ViewBuilder var trailing: Trailing
+  @Environment(\.pad) private var pad
 
   var body: some View {
-    ZStack(alignment: .top) {
-      HStack {
-        BackButton()
-        Spacer(minLength: 0)
-        trailing
+    if pad { bar } else {
+      ZStack(alignment: .top) {
+        HStack {
+          BackButton()
+          Spacer(minLength: 0)
+          trailing
+        }
+        .padding(.horizontal, T.pad)
+        VStack(spacing: avatarRound ? -T.s2 : -T.s1) {
+          if let avatar {
+            if avatarRound {
+              avatar.frame(width: T.headerAvatar, height: T.headerAvatar).clipShape(Circle())
+                .overlay(Circle().stroke(T.ground, lineWidth: 2))
+                .accessibilityHidden(true)
+            } else {
+              avatar.frame(width: T.headerAvatar, height: T.headerAvatar).accessibilityHidden(true)
+            }
+          }
+          if let onPill { Button(action: onPill) { pill }.buttonStyle(.plain).accessibilityHint("Projekt ändern") } else { pill }
+          if let session, !session.servers.isEmpty || !session.waiters.isEmpty { ServerBadges(session: session).padding(.top, T.s3) }
+        }
+        // Under an avatar the pill sits below the round buttons, so it may take the width (a long title is cut much
+        // later); without one it shares their line and keeps clear of them.
+        .padding(.horizontal, avatar == nil ? T.headRoom : T.pad)
       }
-      .padding(.horizontal, T.pad)
-      VStack(spacing: avatarRound ? -T.s2 : -T.s1) {
-        if let avatar {
-          if avatarRound {
-            avatar.frame(width: T.headerAvatar, height: T.headerAvatar).clipShape(Circle())
-              .overlay(Circle().stroke(T.ground, lineWidth: 2))
-              .accessibilityHidden(true)
-          } else {
-            avatar.frame(width: T.headerAvatar, height: T.headerAvatar).accessibilityHidden(true)
+      .padding(.top, T.s05).padding(.bottom, T.s2)
+      // As in Buzz (Alex, 22 Dec): what scrolls under the head stays there, blurred and veiled, instead of being cut off
+      // by a solid ground; the blur thins out a little below the head. At rest the first message stands fully below it
+      // (ChatHeadFrame's inset is the head plus this fade).
+      // Under the round buttons and the pill (down to `stop`, where the head ends) the blur and the veil are thick
+      // enough that nothing beside or under the pill stays readable; they thin out only in the fade below the head.
+      .background {
+        GeometryReader { g in
+          let stop = max(0.5, 1 - ChatHeadFrame<EmptyView>.fade / max(1, g.size.height))
+          // The fade still covers and blurs (a line cut by the pill is never half-readable under it); only its last
+          // points run out into the transcript.
+          let at = { (f: CGFloat) in stop + (1 - stop) * f }
+          ZStack {
+            Rectangle().fill(.regularMaterial)
+              .mask(LinearGradient(stops: [.init(color: .black, location: 0), .init(color: .black, location: at(0.9)), .init(color: .clear, location: 1)], startPoint: .top, endPoint: .bottom))
+            Rectangle().fill(T.ground)
+              .mask(LinearGradient(stops: [.init(color: .black.opacity(0.94), location: 0), .init(color: .black.opacity(0.94), location: stop), .init(color: .black.opacity(0.92), location: at(0.6)), .init(color: .black.opacity(0.6), location: at(0.85)), .init(color: .clear, location: 1)], startPoint: .top, endPoint: .bottom))
           }
         }
-        if let onPill { Button(action: onPill) { pill }.buttonStyle(.plain).accessibilityHint("Projekt ändern") } else { pill }
-        if let session, !session.servers.isEmpty || !session.waiters.isEmpty { ServerBadges(session: session).padding(.top, T.s3) }
+        .padding(.bottom, -ChatHeadFrame<EmptyView>.fade)
+        .ignoresSafeArea(edges: .top)
+        .allowsHitTesting(false)
       }
-      // Under an avatar the pill sits below the round buttons, so it may take the width (a long title is cut much
-      // later); without one it shares their line and keeps clear of them.
-      .padding(.horizontal, avatar == nil ? T.headRoom : T.pad)
     }
-    .padding(.top, T.s05).padding(.bottom, T.s2)
-    // As in Buzz (Alex, 22 Dec): what scrolls under the head stays there, blurred and veiled, instead of being cut off
-    // by a solid ground; the blur thins out a little below the head. At rest the first message stands fully below it
-    // (ChatHeadFrame's inset is the head plus this fade).
-    // Under the round buttons and the pill (down to `stop`, where the head ends) the blur and the veil are thick
-    // enough that nothing beside or under the pill stays readable; they thin out only in the fade below the head.
-    .background {
-      GeometryReader { g in
-        let stop = max(0.5, 1 - ChatHeadFrame<EmptyView>.fade / max(1, g.size.height))
-        // The fade still covers and blurs (a line cut by the pill is never half-readable under it); only its last
-        // points run out into the transcript.
-        let at = { (f: CGFloat) in stop + (1 - stop) * f }
-        ZStack {
-          Rectangle().fill(.regularMaterial)
-            .mask(LinearGradient(stops: [.init(color: .black, location: 0), .init(color: .black, location: at(0.9)), .init(color: .clear, location: 1)], startPoint: .top, endPoint: .bottom))
-          Rectangle().fill(T.ground)
-            .mask(LinearGradient(stops: [.init(color: .black.opacity(0.94), location: 0), .init(color: .black.opacity(0.94), location: stop), .init(color: .black.opacity(0.92), location: at(0.6)), .init(color: .black.opacity(0.6), location: at(0.85)), .init(color: .clear, location: 1)], startPoint: .top, endPoint: .bottom))
+  }
+
+  /// iPad: the title on the left under the system's bar (which has the way back), the actions on the right.
+  private var bar: some View {
+    HStack(spacing: T.gapBar) {
+      let words = VStack(alignment: .leading, spacing: T.s05) {
+        Text(title).font(.headline).foregroundStyle(T.ink).lineLimit(1)
+        if (subtitle ?? "").isEmpty == false || status != nil {
+          HStack(spacing: T.gapIcon) {
+            if let subtitle, !subtitle.isEmpty { Text(subtitle).font(T.meta).foregroundStyle(T.ink2).lineLimit(1) }
+            if let status { status }
+          }
         }
       }
-      .padding(.bottom, -ChatHeadFrame<EmptyView>.fade)
-      .ignoresSafeArea(edges: .top)
-      .allowsHitTesting(false)
+      .accessibilityElement(children: .combine)
+      .accessibilityAddTraits(.isHeader)
+      Group {
+        if let onPill { Button(action: onPill) { words.contentShape(Rectangle()) }.buttonStyle(.plain).accessibilityHint("Projekt ändern") } else { words }
+      }
+      .frame(maxWidth: .infinity, alignment: .leading)
+      if let session, !session.servers.isEmpty || !session.waiters.isEmpty { ServerBadges(session: session).fixedSize() }
+      trailing
     }
+    .frame(minHeight: T.round)
+    .padding(.horizontal, T.pad + T.inset).padding(.vertical, T.s1)
+    .background { HeadGround() }
   }
 
   private var pill: some View {
@@ -813,12 +842,23 @@ extension UINavigationController: @retroactive UIGestureRecognizerDelegate {
 
 extension View {
   /// The Buzz page: no navigation bar, the ground edge to edge.
-  func buzzPage() -> some View {
-    self.toolbar(.hidden, for: .navigationBar)
-      .background(T.ground.ignoresSafeArea())
-  }
+  func buzzPage() -> some View { modifier(BuzzPage()) }
   /// A chat: like a page, and the tab bar goes away while it is open.
-  func buzzChat() -> some View {
-    self.buzzPage().toolbar(.hidden, for: .tabBar)
+  func buzzChat() -> some View { modifier(BuzzChat()) }
+}
+
+private struct BuzzPage: ViewModifier {
+  @Environment(\.pad) private var pad
+  @Environment(\.padSide) private var side
+  func body(content: Content) -> some View {
+    // iPad: the system's bars stay. A list stands on its column, a page beside it brings the document pane.
+    if pad { if side != nil { content } else { content.padPage() } }
+    else { content.toolbar(.hidden, for: .navigationBar).background(T.ground.ignoresSafeArea()) }
+  }
+}
+private struct BuzzChat: ViewModifier {
+  @Environment(\.pad) private var pad
+  func body(content: Content) -> some View {
+    if pad { content.buzzPage() } else { content.buzzPage().toolbar(.hidden, for: .tabBar) }
   }
 }

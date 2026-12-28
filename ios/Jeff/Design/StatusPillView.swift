@@ -91,6 +91,7 @@ extension View {
     }
     .safeAreaInset(edge: .bottom, spacing: 0) {
       VStack(spacing: 0) { foot() }
+        .readingWidth()
         // What is no longer seen beside the pill is no longer tapped there either.
         .background { Color.clear.contentShape(Rectangle()).onTapGesture {}.accessibilityHidden(true) }
     }

@@ -285,17 +285,20 @@ extension View {
 
 private struct DocPreview: ViewModifier {
   @Binding var file: URL?
+  /// A wide iPad window: pictures and PDFs open beside the chat (Views/PadDoc.swift).
+  @Environment(\.padDocs) private var pane
   private static func isMarkdown(_ u: URL?) -> Bool { ["md", "markdown"].contains(u?.pathExtension.lowercased() ?? "") }
   private var md: Binding<URL?> {
     Binding(get: { Self.isMarkdown(file) ? file : nil }, set: { if $0 == nil { file = nil } })
   }
   private var ql: Binding<URL?> {
-    Binding(get: { Self.isMarkdown(file) ? nil : file }, set: { file = $0 })
+    Binding(get: { Self.isMarkdown(file) || pane != nil && file.flatMap(PadDocs.kind) != nil ? nil : file }, set: { file = $0 })
   }
   func body(content: Content) -> some View {
     content
       .quickLookPreview(ql)
       .sheet(item: md) { u in MarkdownDocSheet(file: u) }
+      .onChange(of: file) { if let pane, let f = file, pane.show(f) { file = nil } }
   }
 }
 

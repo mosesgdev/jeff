@@ -10,6 +10,8 @@ private let hourH: CGFloat = 56
 struct KalenderScreen: View {
   @Environment(Store.self) private var store
   @Environment(\.dismiss) private var dismiss
+  /// A tab in a wide iPad window: nothing to close.
+  @Environment(\.pad) private var pad
   @State private var m = KalenderModel()
   @State private var open: CalEvent?
   @State private var edit: EditTarget?
@@ -31,12 +33,12 @@ struct KalenderScreen: View {
       .toolbar(.hidden, for: .navigationBar)
     }
     .task { await m.load() }
-    .onChange(of: m.closeAll) { if m.closeAll { dismiss() } }
+    .onChange(of: m.closeAll) { if m.closeAll { if pad { m.closeAll = false } else { dismiss() } } }
     .onChange(of: store.calTick) { Task { await m.load() } }
     .sheet(item: $open) { e in
       KalDetail(m: m, ev: m.events.first { $0.key == e.key } ?? e, color: color(m.events.first { $0.key == e.key } ?? e), onEdit: { ev in open = nil; edit = .edit(ev) }, onSession: { id in
         open = nil
-        dismiss()
+        if !pad { dismiss() }
         PushRouter.shared.pending = .session(id)
       })
       .presentationDetents([.medium, .large])
@@ -68,9 +70,9 @@ struct KalenderScreen: View {
   private var head: some View {
     VStack(alignment: .leading, spacing: T.gap) {
       HStack(spacing: T.gap) {
-        Button { dismiss() } label: {
+        if !pad { Button { dismiss() } label: {
           Image(systemName: "xmark").font(.system(size: 15, weight: .semibold)).foregroundStyle(T.ink).frame(width: 40, height: 40).glassEffect(.regular.interactive(), in: Circle())
-        }.buttonStyle(.plain).accessibilityLabel("Schließen")
+        }.buttonStyle(.plain).accessibilityLabel("Schließen") }
         VStack(alignment: .leading, spacing: 0) {
           Text(m.planning ? "Planen" : "Kalender").font(T.title()).foregroundStyle(T.ink)
           // Long where it fits ("Dienstag, 22. Dezember"), else the short form ("Di., 22. Dez."), never cut.
@@ -88,6 +90,7 @@ struct KalenderScreen: View {
           Image(systemName: "plus").font(.system(size: 18, weight: .medium)).foregroundStyle(T.onInk).frame(width: 40, height: 40).background(T.ink, in: Circle())
         }.buttonStyle(.plain).accessibilityLabel("Neuer Termin").disabled(m.writable == nil)
       }
+      .windowButtons(fit: true)
       HStack(spacing: T.gap) {
         Picker("Ansicht", selection: $m.view) {
           Text("Tag").tag(CalView.day)
