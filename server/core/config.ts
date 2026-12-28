@@ -24,6 +24,8 @@ export type Community = { id: string; label: string; relay: string; logo?: strin
 export type Mailbox = { id: string; label: string; email: string; account: string; area: string; mode: "live" | "bundle" | "hidden" };
 export type T3Host = { id: string; label: string; url: string; tokenFile: string };
 
+export type Door = { host: string; login: string; socket: string };
+
 export interface JeffConfig {
   /** buzz: the user's own Buzz pubkey (hex or npub); its profile picture is the user's face in Jeff. */
   user: { name: string; buzz?: string };
@@ -32,8 +34,10 @@ export interface JeffConfig {
     host: string;
     port: number;
     /** The tailnet door for the iPhone (Tailscale Serve on this machine, tailnet only). host: the node's
-     *  MagicDNS name; owner: the only tailnet login let in; url: what the phone uses (default https://host). */
-    tailnet?: { host: string; owner: string; url?: string };
+     *  MagicDNS name; owner: the only tailnet login let in; url: what the phone uses (default https://host).
+     *  doors: further doors, each a tailscaled of its own in another tailnet: its MagicDNS name, the one login let
+     *  in there, and the unix socket (absolute path) the server opens for it; Serve's target is `unix:<socket>`. */
+    tailnet?: { host: string; owner: string; url?: string; doors?: Door[] };
   };
   hermes: {
     /** Hermes API server (REST: sessions, models), e.g. http://127.0.0.1:8642. */

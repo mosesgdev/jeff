@@ -6,7 +6,7 @@ import { gzipSync } from "node:zlib";
 import { extname, join, normalize } from "node:path";
 import { config, ROOT } from "./core/config.ts";
 import { refuse } from "./core/guard.ts";
-import { registerDeviceRoutes, viaTailnet } from "./core/devices.ts";
+import { openDoors, registerDeviceRoutes, viaTailnet } from "./core/devices.ts";
 import { dispatch, json, route, takesGzip } from "./core/http.ts";
 import { attachLive, currentBuild, liveClientList, watchBuild } from "./core/live.ts";
 import { attachHermesBridge } from "./hermes/bridge.ts";
@@ -132,6 +132,7 @@ server.requestTimeout = 0;
 attachHermesBridge(server, port);
 attachTerminal(server, port);
 attachWatchVoice(server, port, watchCallSetup);
+openDoors(server);
 server.listen(port, host, () => {
   console.log(`[jeff] http://${host}:${port}`);
   // Buzz waits for its keys; everything else starts now.
