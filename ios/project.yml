@@ -39,7 +39,7 @@ targets:
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         UILaunchScreen: {}
         ITSAppUsesNonExemptEncryption: false
-        NSCameraUsageDescription: Damit du Jeff ein Foto schicken kannst.
+        NSCameraUsageDescription: Damit du Jeff ein Foto schicken oder ihm im Gespräch etwas zeigen kannst.
         NSMicrophoneUsageDescription: Damit du Nachrichten diktieren und mit GPT Live mit Jeff sprechen kannst.
         # The watch hands a session over (Handoff) when it cannot decide it itself (JeffWatch DecideScreen).
         NSUserActivityTypes: [dev.mosesgdev.jeff.open-session]

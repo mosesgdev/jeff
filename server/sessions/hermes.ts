@@ -27,18 +27,22 @@ const textOf = (c: unknown): string => (typeof c === "string" ? c : Array.isArra
 /** The text Hermes gets for a message with attachments, as the page builds it (web/src/lib/hermes.ts):
  *  pictures staged as `@image:` lines first, other files as `@file:` refs after the words. */
 export const ATTACHMENT_ONLY = "(siehe Anhang)";
-async function withFiles(profile: string, rt: string, text: string, files: Upload[] = []) {
+export async function withFiles(profile: string, rt: string, text: string, files: Upload[] = [], gw: Pick<ReturnType<typeof gatewayClient>, "rpc"> = gatewayClient(profile)) {
   if (!files.length) return text;
-  const gw = gatewayClient(profile);
   const imgs: string[] = [];
   const refs: string[] = [];
   for (const f of files) {
+    const wait = f.optional ? 15_000 : 120_000;
+    const skip = (e: unknown) => {
+      if (!f.optional) throw e;
+      return null;
+    };
     if (f.path) refs.push(fileRef(f));
     else if (/^image\//.test(f.mime)) {
-      const r = await gw.rpc<any>("image.attach_bytes", { session_id: rt, content_base64: f.data, filename: f.name }, 120_000);
+      const r = await gw.rpc<any>("image.attach_bytes", { session_id: rt, content_base64: f.data, filename: f.name }, wait).catch(skip);
       if (r?.path) imgs.push(`@image:${/\s/.test(r.path) ? "`" + r.path + "`" : r.path}`);
     } else {
-      const r = await gw.rpc<any>("file.attach", { session_id: rt, data_url: `data:${f.mime || "application/octet-stream"};base64,${f.data}`, name: f.name }, 120_000);
+      const r = await gw.rpc<any>("file.attach", { session_id: rt, data_url: `data:${f.mime || "application/octet-stream"};base64,${f.data}`, name: f.name }, wait).catch(skip);
       if (r?.ref_text) refs.push(r.ref_text);
     }
   }

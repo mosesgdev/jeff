@@ -235,7 +235,7 @@ struct PadTools: ToolbarContent {
       ToolbarItemGroup(placement: .topBarTrailing) {
         Button("Neuer Voice Chat", systemImage: "waveform") {
           let talk = NewTalk(target: nav.target { store.area($0) != nil })
-          Task { await live.start(context: talk.context(store)) { t in try await talk.ask(t, store: store) } }
+          Task { await live.start(context: talk.context(store)) { t, still in try await talk.ask(t, still: still, store: store) } }
         }
         Button("Neue Session", systemImage: "square.and.pencil") { nav.project = nil; pad?.newSession() }
       }

@@ -142,17 +142,21 @@ final class Chat {
     opener = nil
   }
 
+  /// GPT Live's still for a running session; none while a question waits (the words are its answer, which takes no picture).
+  static func files(_ still: Upload?, for s: Session) -> [Upload] { s.state == .waiting ? [] : still.map { [$0] } ?? [] }
+
   /// GPT Live hands Alex's words to Jeff here (the same session as this chat) and waits for his answer:
   /// his last answer in full, his question, or the failure (web: waitAnswer in lib/sessions.ts).
-  func ask(_ text: String, store: Store) async throws -> String {
+  func ask(_ text: String, still: Upload? = nil, store: Store) async throws -> String {
     let t0 = Date.now.timeIntervalSince1970 * 1000
     // Spoken: the server counts it, and a session Alex mostly spoke shows up in Meetings (server/meetings/talk.ts).
     if let id = sessionId, let s = store.sessions.first(where: { $0.id == id }) {
-      try await store.send(s, text, voice: true)
+      try await store.send(s, text, files: Chat.files(still, for: s), voice: true)
     } else {
       // Starting the chat: the spoken words show at once (as a typed first message does in send).
-      opener = .pending(text, [])
-      do { try await start(["area": NSNull(), "title": "Gespräch mit Jeff", "titleSource": "derived", "prompt": text, "voice": true], store) }
+      let files = still.map { [$0] } ?? []
+      opener = .pending(text, files)
+      do { try await start(["area": NSNull(), "title": "Gespräch mit Jeff", "titleSource": "derived", "prompt": text, "files": files.map(\.json), "voice": true], store) }
       catch { opener = nil; throw error }
     }
     guard let id = sessionId else { throw APIError(message: "Keine Session für Jeff.") }
@@ -203,20 +207,21 @@ final class Chat {
   /// Starts the session on the server (replaced in tests).
   let start: @MainActor ([String: any Sendable]) async throws -> Session
   /// Sends a later turn (replaced in tests).
-  let send: @MainActor (Session, String, Store) async throws -> Void
+  let send: @MainActor (Session, String, [Upload], Store) async throws -> Void
 
   init(target: NewTarget,
        start: @escaping @MainActor ([String: any Sendable]) async throws -> Session = { body in
          try JSONDecoder().decode(Session.self, from: try await API.post("/api/sessions/start", body))
        },
-       send: @escaping @MainActor (Session, String, Store) async throws -> Void = { s, t, store in try await store.send(s, t, voice: true) }) {
+       send: @escaping @MainActor (Session, String, [Upload], Store) async throws -> Void = { s, t, f, store in try await store.send(s, t, files: f, voice: true) }) {
     self.target = target; self.start = start; self.send = send
   }
 
   /// The start's body: the place, Alex's first words, spoken.
-  static func body(_ text: String, _ t: NewTarget) -> [String: any Sendable] {
+  static func body(_ text: String, _ t: NewTarget, still: Upload? = nil) -> [String: any Sendable] {
     var b: [String: any Sendable] = ["area": t.area.map { $0 as any Sendable } ?? NSNull(), "title": "Gespräch mit Jeff", "titleSource": "derived", "prompt": text, "voice": true]
     if t.area != nil, let p = t.project { b["project"] = p }
+    if let still { b["files"] = [still.json] }
     return b
   }
 
@@ -229,22 +234,22 @@ final class Chat {
   }
 
   /// Hands Alex's words to Jeff (the first ones start the session) and waits for his answer.
-  func ask(_ text: String, store: Store) async throws -> String {
+  func ask(_ text: String, still: Upload? = nil, store: Store) async throws -> String {
     let t0 = Date.now.timeIntervalSince1970 * 1000
-    try await hand(text, store: store)
+    try await hand(text, still: still, store: store)
     guard let id = sessionId else { throw APIError(message: "Keine Session für Jeff.") }
     return try await Chat.answer(id, since: t0, store: store)
   }
 
   /// The handing over alone (tests check where it goes).
-  func hand(_ text: String, store: Store) async throws {
+  func hand(_ text: String, still: Upload? = nil, store: Store) async throws {
     if let id = sessionId, let s = store.sessions.first(where: { $0.id == id }) {
-      try await send(s, text, store)
+      try await send(s, text, Chat.files(still, for: s), store)
     } else {
       let at = Date().timeIntervalSince1970 * 1000
-      let s = try await start(Self.body(text, target))
+      let s = try await start(Self.body(text, target, still: still))
       store.upsert(s)
-      store.started(s.id, .pending(text, []), at: at)
+      store.started(s.id, .pending(text, still.map { [$0] } ?? []), at: at)
       sessionId = s.id
     }
   }

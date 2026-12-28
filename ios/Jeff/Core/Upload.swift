@@ -13,12 +13,14 @@ struct Upload: Identifiable, Hashable, Sendable {
   /// Where an uploaded file sits on mini1 (then `data` is empty).
   var path: String? = nil
   var size: Int? = nil
+  /// The message goes out without it when attaching fails (GPT Live's still).
+  var optional = false
   var isImage: Bool { mime.hasPrefix("image/") && path == nil }
 
   /// The JSON the server expects.
   var json: [String: any Sendable] {
     if let path { return ["name": name, "mime": mime, "path": path, "size": size ?? 0] }
-    return ["name": name, "mime": mime, "data": data.base64EncodedString()]
+    return ["name": name, "mime": mime, "data": data.base64EncodedString(), "optional": optional]
   }
 
   /// Pictures up to this size are shrunk and sent inline; anything bigger, and every other file, is uploaded.

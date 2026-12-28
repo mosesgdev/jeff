@@ -2,9 +2,11 @@
 // WebRTC; whenever something needs knowing or doing it delegates, and we hand that to Jeff (his Hermes
 // session, the same one as the Jeff chat) and give the voice his answer to say. The OpenAI key stays on
 // mini1: the phone sends its offer to /api/voice/live and gets OpenAI's answer back (server/voice).
+// While the camera is on (LiveCamera.swift) the voice sees it, and a delegation carries one still of it.
 @preconcurrency import AVFoundation
 import Foundation
 import Observation
+import UIKit
 @preconcurrency import WebRTC
 
 struct LiveLine: Identifiable, Hashable, Sendable {
@@ -31,11 +33,18 @@ final class GPTLive {
   private(set) var voiceAudio: Double = 0
   /// Jeff's voice is audible right now.
   private(set) var speaking = false
+  /// Alex's camera in the call: closed at the start of every one.
+  let camera = LiveCamera()
 
   private var pc: RTCPeerConnection?
   private var dc: RTCDataChannel?
   private var mic: RTCAudioTrack?
   private var bridge: Bridge?
+  /// The offer's video line, empty until the camera opens; `sees`: the answer and the model take it.
+  private var video: RTCRtpTransceiver?
+  private var sees = false
+  private var told = 0
+  private var away: [NSObjectProtocol] = []
   private var meter: Task<Void, Never>?
   private var closed = true
   private var heard = ""
@@ -54,8 +63,9 @@ final class GPTLive {
     return RTCPeerConnectionFactory()
   }()
 
-  /// Starts a conversation. `ask` gets what Alex said since the last hand-off and returns Jeff's answer.
-  func start(context: String? = nil, ask: @escaping @MainActor (String) async throws -> String) async {
+  /// Starts a conversation. `ask` gets what Alex said since the last hand-off (and one still while his camera
+  /// is on) and returns Jeff's answer.
+  func start(context: String? = nil, ask: @escaping @MainActor (String, Upload?) async throws -> String) async {
     stop()
     closed = false
     AudioUse.shared.liveBegins()
@@ -80,6 +90,10 @@ final class GPTLive {
     let track = f.audioTrack(with: f.audioSource(with: none), trackId: "mic")
     pc.add(track, streamIds: ["mic"])
     mic = track
+    // An empty video line: opens nothing, asks nothing; the camera only goes on it later.
+    let line = RTCRtpTransceiverInit()
+    line.direction = .sendOnly
+    video = pc.addTransceiver(of: .video, init: line)
     guard let dc = pc.dataChannel(forLabel: "oai-events", configuration: RTCDataChannelConfiguration()) else { return fail("WebRTC ließ sich nicht starten.") }
     dc.delegate = bridge
     self.dc = dc
@@ -96,10 +110,11 @@ final class GPTLive {
       // Send the offer once its candidates are in (no trickle on this path), at most 2.5 s.
       await bridge.gathered(pc, timeout: 2.5)
       guard !closed, let sdp = pc.localDescription?.sdp else { return }
-      struct R: Decodable { let sdp: String }
+      struct R: Decodable { let sdp: String; let video: Bool? }
       let data = try await API.post("/api/voice/live", ["sdp": sdp, "context": context ?? "Jeff auf dem \(Device.kind)"])
       let r = try JSONDecoder().decode(R.self, from: data)
       if closed { return }
+      sees = r.video == true && LiveCamera.takesVideo(r.sdp)
       try await pc.setRemoteAsync(RTCSessionDescription(type: .answer, sdp: r.sdp))
     } catch {
       return fail(error.localizedDescription)
@@ -118,6 +133,9 @@ final class GPTLive {
     closed = true
     if wasOpen { AudioUse.shared.liveEnds() }
     meter?.cancel(); meter = nil
+    camera.end()
+    away.forEach(NotificationCenter.default.removeObserver)
+    away = []; video = nil; sees = false
     if wasOpen, let dc, dc.readyState == .open { send(["type": "session.close", "event_id": "close"]) }
     mic?.isEnabled = false
     let pc = self.pc
@@ -129,7 +147,7 @@ final class GPTLive {
 
   #if DEBUG
   /// Debug builds only, screenshot switch `JeffLiveDemo <state>` (listen-high, listen-low, speak, think, connect,
-  /// mute, error): the fullscreen call with a made-up, steady level (glow level 0.25 / 0.9 / 0.6, as the reference
+  /// mute, error, cam, cam-off, cam-denied, cam-error): the fullscreen call with a made-up, steady level (glow level 0.25 / 0.9 / 0.6, as the reference
   /// shots of the original) and transcript, no network and no microphone.
   func demo(_ state: String) {
     closed = true
@@ -145,6 +163,13 @@ final class GPTLive {
     voiceAudio = state == "speak" ? audio : 0
     micLevel = micAudio > 0 ? 0.5 : 0
     voiceLevel = voiceAudio > 0 ? 0.5 : 0
+    switch state {
+    case "cam": camera.demo(.on)
+    case "cam-denied": camera.demo(.off, note: .init(text: "Kein Zugriff auf die Kamera.", settings: true))
+    case "cam-error": camera.demo(.off, note: .init(text: LiveCamera.failed))
+    case "cam-off": camera.demo(.off)
+    default: break
+    }
   }
   #endif
 
@@ -166,11 +191,12 @@ final class GPTLive {
     if lines.count > 30 { lines.removeFirst(lines.count - 30) }
   }
 
-  private func event(_ data: Data, ask: @escaping @MainActor (String) async throws -> String) {
+  private func event(_ data: Data, ask: @escaping @MainActor (String, Upload?) async throws -> String) {
     guard !closed, let e = try? JSONSerialization.jsonObject(with: data) as? [String: Any], let type = e["type"] as? String else { return }
     switch type {
     case "session.started":
       phase = .listening
+      readyCamera()
     case "session.input_transcript.delta":
       let d = e["delta"] as? String ?? ""
       heard += d
@@ -185,7 +211,8 @@ final class GPTLive {
       phase = .asking
       Task {
         let answer: String
-        do { answer = try await ask(text) } catch { answer = "Das hat nicht geklappt: \(error.localizedDescription)" }
+        let still = await camera.still()
+        do { answer = try await ask(text, still) } catch { answer = "Das hat nicht geklappt: \(error.localizedDescription)" }
         guard !closed else { return }
         n += 1
         // At most ~500 tokens go back; the voice summarises anyway.
@@ -196,9 +223,29 @@ final class GPTLive {
       stop()
       phase = .ended
     case "error":
+      // The voice did not take the word about the camera: no reason to end the call.
+      if ((e["error"] as? [String: Any])?["client_event_id"] as? String)?.hasPrefix("camera_") == true { return }
       fail(((e["error"] as? [String: Any])?["message"] as? String) ?? "GPT Live hat einen Fehler gemeldet.")
     default:
       break
+    }
+  }
+
+  /// The camera button may show; in the background the camera goes off, the sound goes on.
+  private func readyCamera() {
+    guard sees, let video, camera.state == .none else { return }
+    let eye = DeviceCamera(sender: video.sender, factory: Self.factory)
+    camera.ready(eye) { [weak self] on in
+      guard let self, !self.closed, self.dc?.readyState == .open else { return }
+      self.told += 1
+      self.send(["type": "session.instructions.append", "event_id": "camera_\(self.told)", "delegation_id": NSNull(), "content": on ? LiveCamera.sharing : LiveCamera.stopped])
+    }
+    // Also when iOS takes the camera away (another app, too hot): never "on" without a picture.
+    let ends: [(Notification.Name, Any?)] = [(UIApplication.didEnterBackgroundNotification, nil), (AVCaptureSession.wasInterruptedNotification, eye.session), (AVCaptureSession.runtimeErrorNotification, eye.session)]
+    away = ends.map { name, of in
+      NotificationCenter.default.addObserver(forName: name, object: of, queue: .main) { [weak self] _ in
+        MainActor.assumeIsolated { self?.camera.stop() }
+      }
     }
   }
 

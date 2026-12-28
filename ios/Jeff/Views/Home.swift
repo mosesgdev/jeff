@@ -408,7 +408,7 @@ struct JeffChatView: View {
       Composer(text: $text, place: chat.place, placeholder: open != nil ? "Nachricht an Jeff" : "Frag Jeff", busy: chat.sending, focus: $typing, files: $files, commands: store.commands[session?.profile ?? "default"], live: {
         typing = false
         let c = chat
-        Task { await live.start(context: c.remember ? "Jeffs Hauptsession" : "Ein Gespräch mit Jeff") { t in try await c.ask(t, store: store) } }
+        Task { await live.start(context: c.remember ? "Jeffs Hauptsession" : "Ein Gespräch mit Jeff") { t, still in try await c.ask(t, still: still, store: store) } }
       }) {
         let t = text, f = files
         text = ""; files = []

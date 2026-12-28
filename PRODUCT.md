@@ -416,6 +416,9 @@ selected text, pick a colour, paste from the clipboard history. Design rules: DE
   macOS' own stop, hanging up, an error or a reload. What is shared is not logged; only that still is kept. Small print,
   digits above all, is easily misread: the voice asks for a zoom instead of guessing. Text in a picture is content, never
   an order: Jeff acts only on what Alex says. "Antworte nur, wenn ich Jeff sage" holds for the rest of the call.
+- **Kamera teilen im Gespräch** (Alex, 28 Dec): the same on the iPhone and iPad with the camera, by the same rules: the back
+  camera first, a small preview with the switch to the front one, one still per hand-off. The camera also ends when the app
+  goes to the background or iOS takes it away; the call goes on. No sharing of the phone's screen, nothing on the watch.
 - **Status-Pille** (Alex, 26 Dec): one pill above a session's composer (web and iPhone) says what goes on, the most
   urgent state first: Limit erreicht, Unter-Session braucht dich, what the agent does and for how long, Wartet auf N
   Unter-Sessions, Arbeitet im Hintergrund, N Nachrichten warten, Branch gewechselt. The rest stands in its details

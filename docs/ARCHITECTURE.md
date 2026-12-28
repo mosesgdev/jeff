@@ -337,6 +337,11 @@ session (the orchestrator) starts a T3 run (the worker) with the plugin tool `je
   Jeff page's session only; without that picker the request is refused, never a whole screen by itself. Electron may not
   report a cancelled picker, so the page never waits for it, and it cannot tell a cancel from a failure, so only a refusal
   right after the click is explained.
+  iPhone and iPad (`ios/Jeff/Core/LiveCamera.swift`): the same with the camera, `sender.track` set and cleared. It sends
+  1280x720 at 5 pictures a second: the call agrees on H.264 level 3.1, and above that iOS encodes nothing, without an error
+  (`testPicturesReachTheOtherSide`). The still is taken from the camera's own Full HD picture and travels as an ordinary
+  upload with `optional: true`: if attaching fails or takes over 15 s, the server sends the words without it. The capture
+  session is kept off the call's audio session.
   The Apple Watch calls GPT Live too, without WebRTC (watchOS has none) and without its own way to the server: its
   sound goes over WatchConnectivity to the iPhone, which relays the binary frames over one WebSocket
   (`/api/voice/watch`, `server/voice/watch.ts`); the server opens the GPT-Live session over OpenAI's WebSocket
