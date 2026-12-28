@@ -141,6 +141,7 @@ enum Ranking {
     var running: Set<String> = []
     var windows: [WindowEntry] = []
     var sessions: [Session] = []
+    var asks: [AskChat] = []
     var areas: [Area] = []
     /// How often Alex opened a hit (by id): breaks ties, so the app he always starts comes first.
     var usage: [String: Int] = [:]
@@ -168,6 +169,12 @@ enum Ranking {
       let s = Match.score(x.title, q)
       // Archived sessions come after every live one with the same match.
       if s > 0 { out.append((Hit(target: .session(x), title: x.title, sub: x.archived == true ? "Archiviert" : nil, score: s), (x.archived == true ? 0 : 1e13) + HomeStatus.activeOf(x))) }
+    }
+    // "Jeff fragen" chats: by their title, else by the person and Alex's questions; after the sessions they match like.
+    let open = Set(d.sessions.map(\.id))
+    for c in d.asks where !open.contains(c.session.id) {
+      let s = max(Match.score(c.session.title, q), min(1, Match.score(c.text, q)))
+      if s > 0 { out.append((Hit(target: .session(c.session), title: c.session.title, sub: "Jeff fragen", score: s), HomeStatus.activeOf(c.session))) }
     }
     for a in d.areas {
       let s = Match.score(a.label, q)

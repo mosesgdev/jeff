@@ -16,6 +16,8 @@ import { agentChats, agentMessages, waChatsNow } from "../whatsapp/index.ts";
 import { ackWord, kb, onOutboxReport, outboxItem, outboxView, proposeSend, sendApproved } from "../whatsapp/outbox.ts";
 import { adoptHermes, archiveSession, byId, closeSession, markRunning, markSeen, moveSession, renameSession, reopenSession, sessionList, setSessionProject, startSession, stopSession } from "./index.ts";
 import { sessionKey, type SessionRecord } from "./types.ts";
+import { askOf, findAsks, type AskChat } from "../asks/store.ts";
+import { lastWord } from "../asks/index.ts";
 import { coordinatedStart } from "../projects/coordinator.ts";
 
 const TOKEN = dataPath("agent-token");
@@ -44,6 +46,11 @@ const callerOf = (v: unknown) => {
 const projectName = (s: SessionRecord) => (s.area && s.project ? (projectsOf(s.area).find((p) => p.id === s.project)?.name ?? s.project) : null);
 const brief = (s: SessionRecord) => ({ id: s.id, title: s.title, runner: s.harness.startsWith("t3") ? "t3" : "hermes", area: s.area, project: s.project ?? null, projectName: projectName(s), state: s.state, archived: !!s.archived, parent: s.parent ?? null, note: s.note ?? null, question: s.state === "waiting" ? s.ask ?? null : null, answer: s.answer ?? s.preview ?? null, updatedAt: new Date(s.updatedAt).toISOString() });
 
+/** A "Jeff fragen" chat (server/asks) as an agent finds it: Alex has not opened it as a session, so it is in no list. */
+const askBrief = (c: AskChat) => ({ id: sessionKey("hermes", c.chat), title: c.title, runner: "hermes", kind: "jeff-fragen", area: c.area, state: "replied", archived: false, parent: null, question: null, answer: null, updatedAt: new Date(c.updatedAt).toISOString(), own: false });
+/** That chat by id, while it is no session. */
+const askBy = (id: string) => (id.startsWith("hermes~") && !sessionList().some((s) => s.id === id) ? askOf(id.slice(7)) : undefined);
+
 // ---- Steering the whole Jeff app (Alex, 20 Dec): what Alex can do in the app, an agent (chat or GPT Live, both
 // through the Hermes plugin) can do too, through the same functions the app's routes call. Never delete a
 // session. Every answer carries `say`: one short German sentence a voice can speak as it is.
@@ -69,6 +76,7 @@ export function findProject(area: string, ref: string): Project {
 
 /** A session by id, else by title (as spoken): exact title, then a unique partial match among the not archived. */
 export function findSession(ref: string): SessionRecord {
+  if (askBy(ref)) throw new HttpError(409, `„${askBy(ref)!.title}“ ist ein „Jeff fragen“-Chat und noch keine Session. Alex öffnet ihn zuerst (Suche in Jeff, oder im Buzz-Panel „Als Session öffnen“).`);
   const list = sessionList();
   const byKey = list.find((s) => s.id === ref);
   if (byKey) return byKey;
@@ -164,6 +172,7 @@ async function relay(caller: string, id: string, raw: unknown) {
   const text = need(raw, "text").trim();
   if (!text) throw new HttpError(400, "text: empty");
   const target = sessionList().find((x) => x.id === id);
+  if (!target && askBy(id)) findSession(id); // says that it is no session yet
   if (!target) throw new HttpError(404, `Session ${id} gibt es in Jeff nicht. Die Session-Id prüfen (jeff_sessions mit query).`);
   if (target.archived) throw new HttpError(409, `Session „${target.title}“ ist archiviert; keine Nachricht möglich.`);
   if (target.id === caller) throw new HttpError(400, "Das ist diese Session selbst.");
@@ -229,16 +238,24 @@ export function agentRoutes() {
       (!area || s.area === area) &&
       (!proj || s.project === proj || (projectName(s) ?? "").toLowerCase().includes(proj.toLowerCase())) &&
       (!state || s.state === state);
+    // "Jeff fragen" chats: only by a search, by person or channel and by what Alex asked. One he opened is a session.
+    const asks = q && !project && !state && !archived ? findAsks(q).filter((c) => !area || c.area === area) : [];
+    const opened = new Set(asks.map((c) => sessionKey("hermes", c.chat)));
     const list = sessionList()
-      .filter((s) => (archived ? !!s.archived : !s.archived) && !s.side && s.id !== caller && hit(s))
+      .filter((s) => (archived ? !!s.archived : !s.archived) && !s.side && s.id !== caller && (hit(s) || opened.has(s.id)))
       .sort((a, b) => b.updatedAt - a.updatedAt)
       .slice(0, Math.min(100, Number(req.query.get("limit") ?? 40) || 40));
-    return { sessions: list.map((s) => ({ ...brief(s), own: s.parent === caller })), say: list.length ? `${list.length} Sessions, zuerst „${list[0].title}“ (${STATE_DE[list[0].state] ?? list[0].state}).` : "Keine passende Session." };
+    const ids = new Set(sessionList().map((s) => s.id));
+    const chats = asks.map(askBrief).filter((c) => !ids.has(c.id)).slice(0, 20);
+    const said = [list.length ? `${list.length} Sessions, zuerst „${list[0].title}“ (${STATE_DE[list[0].state] ?? list[0].state}).` : "", chats.length ? `${chats.length} ${chats.length === 1 ? "Chat" : "Chats"} aus „Jeff fragen“, zuerst „${chats[0].title}“.` : ""].filter(Boolean);
+    return { sessions: [...list.map((s) => ({ ...brief(s), own: s.parent === caller })), ...chats], say: said.join(" ") || "Keine passende Session." };
   });
 
   /** Status of any session (read-only): own children and every other one, by id or title. */
-  r("GET", "/api/agent/sessions/:id", (req) => {
+  r("GET", "/api/agent/sessions/:id", async (req) => {
     const caller = callerOf(req.query.get("caller"));
+    const c = askBy(req.params.id);
+    if (c) return { ...askBrief(c), answer: await lastWord(c.chat), say: `„${c.title}“ ist ein „Jeff fragen“-Chat, noch keine Session.` };
     const s = findSession(req.params.id);
     return { ...brief(s), own: s.parent === caller, say: `Session „${s.title}“ ${STATE_DE[s.state] ?? s.state}${s.archived ? " (archiviert)" : ""}${projectName(s) ? `, Projekt „${projectName(s)}“` : ""}.` };
   });

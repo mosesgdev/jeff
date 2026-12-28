@@ -4579,6 +4579,10 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
   font: 400 11.5px/1 var(--f-ui);
   color: var(--ink3);
   letter-spacing: 0.02em;
+  /* also a time ("18.12. 03:36"): one line, the label gives way */
+  flex: none;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
 }
 /* the click catcher beside the sheet: only in sheet mode */
 .rd .rd-pane-scrim {

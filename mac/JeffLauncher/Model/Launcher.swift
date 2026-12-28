@@ -113,7 +113,7 @@ final class Launcher {
   }
 
   var rankingData: Ranking.Data {
-    Ranking.Data(apps: apps, running: Set(running.compactMap(\.path)), windows: windows, sessions: jeff.sessions, areas: jeff.config?.areas ?? [], usage: usage)
+    Ranking.Data(apps: apps, running: Set(running.compactMap(\.path)), windows: windows, sessions: jeff.sessions, asks: jeff.asks, areas: jeff.config?.areas ?? [], usage: usage)
   }
 
   /// Every window of each running app (front to back), or the app alone when it has none listed (or without
@@ -145,6 +145,7 @@ final class Launcher {
     previousApp = NSWorkspace.shared.frontmostApplication.flatMap { $0.processIdentifier == getpid() ? nil : $0 }
     reloadRunning()
     reloadClips()
+    Task { await jeff.loadAsks() }
     if appsLoadedAt.map({ Date.now.timeIntervalSince($0) > 300 }) ?? true {
       appsLoadedAt = .now
       Task.detached(priority: .userInitiated) {

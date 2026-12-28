@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { get } from "./api.ts";
 
 export type ActSession = { key: string; machine: string; harness: string; source: string; bereich: string; title: string; first: string; started: number; ended: number; msgs: number; tools: number };
-export type ActHit = ActSession & { role: string; at: number; snippet: string; hits: number };
+export type ActHit = ActSession & { role: string; at: number; snippet: string; hits: number; /** a "Jeff fragen" chat: opens as a session (server/asks) */ ask?: string };
 export type ActDetail = { session: ActSession & { cwd?: string }; messages: { role: string; ts: number; text: string }[]; skipped: number };
 
 const MACHINES: Record<string, string> = { macbook: "MacBook", mini1: "Mini 1", mini2: "Mini 2" };

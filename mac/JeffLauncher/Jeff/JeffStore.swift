@@ -12,10 +12,25 @@ struct Turn: Identifiable, Equatable, Sendable {
   var text: String
 }
 
+/// A "Jeff fragen" chat (server/asks) that is no session yet: found only by typing, by person or channel and by what
+/// Alex asked. Opening it in Jeff makes it a session.
+struct AskChat: Decodable, Equatable, Sendable {
+  let session: Session
+  let text: String
+  private enum Key: String, CodingKey { case text }
+  init(session: Session, text: String) { self.session = session; self.text = text }
+  init(from d: Decoder) throws {
+    session = try Session(from: d)
+    text = try d.container(keyedBy: Key.self).decode(String.self, forKey: .text)
+  }
+}
+struct AskList: Decodable { let chats: [AskChat] }
+
 @MainActor @Observable
 final class JeffStore {
   var config: AppConfig?
   var sessions: [Session] = []
+  var asks: [AskChat] = []
   var online = false
   /// The subscriptions' usage (Usage.swift); before the first answer nothing is available.
   var usage: [UsageAccount] = UsageAccount.unknown
@@ -60,6 +75,10 @@ final class JeffStore {
     if let cc { config = cc }
     if let ss { sessions = ss.sessions }
     error = cc == nil ? "Jeff ist gerade nicht erreichbar." : nil
+  }
+
+  func loadAsks() async {
+    if let l = try? await API.get("/api/ask/chats", as: AskList.self) { asks = l.chats }
   }
 
   /// The strip is in sight or gone. The server refreshes when asked and says so (`usage.changed`). A question can cost a

@@ -428,7 +428,27 @@ W.fetch = async (input: RequestInfo, init?: RequestInit) => {
     W.__fail = () => (before?.(), done(answer({ error: "Relay nicht erreichbar" }, 502)));
   });
   // "Jeff fragen": played by the test page, window.__answer is what Jeff says next (never a real question).
-  if (p === "/api/ask") return answer({ chat: "ask-1", text: W.__answer ?? "Kurz: nichts zu tun." });
+  // The chats live beside the page, as the server's and Hermes' do (?keep=1 is a reload).
+  if (p.startsWith("/api/ask")) {
+    const A = JSON.parse(localStorage.getItem("test.asks") ?? "[]") as any[];
+    const put = () => localStorage.setItem("test.asks", JSON.stringify(A));
+    if (p === "/api/ask") {
+      let c = A.find((x) => x.chat === body.chat);
+      if (c?.gone) return answer({ error: "Hermes hat diesen Chat nicht mehr. Mit „Neu“ fängst du einen neuen an." }, 410);
+      if (!c) A.push((c = { chat: `ask-${A.length + 1}`, place: body.place, focus: body.focus ?? null, title: `${body.where}: ${body.label || body.text}`, turns: [] }));
+      const t: any = { q: body.text };
+      c.turns.push(t);
+      c.updatedAt = Date.now() + A.length;
+      if (W.__askHang) return (put(), new Promise<Response>(() => {}));
+      t.a = W.__answer ?? "Kurz: nichts zu tun.";
+      put();
+      return answer({ chat: c.chat, text: t.a });
+    }
+    if (p === "/api/ask/chats") return W.__askDown ? answer({ error: "weg" }, 502) : answer({ chats: A.filter((x) => x.place === u.searchParams.get("place")).sort((a, b) => b.updatedAt - a.updatedAt).map(({ turns: _, ...x }) => x) });
+    const c = A.find((x) => x.chat === decodeURIComponent(p.split("/")[4]));
+    if (p.endsWith("/open")) return answer({ id: "hermes~" + c.chat, harness: "hermes", native: c.chat, area: null, title: c.title, state: "replied", createdAt: 1, updatedAt: 2 });
+    return answer(c.gone ? { turns: [], busy: false, gone: "Hermes hat diesen Chat nicht mehr. Mit „Neu“ fängst du einen neuen an." } : { turns: c.turns, busy: c.turns.at(-1)?.a === undefined });
+  }
   if (p === "/api/reminders") return answer([]);
   if (p === "/api/sessions") return answer({ sessions: [] });
   if (p.startsWith("/api/buzz/demo/read")) return answer({ ok: true });

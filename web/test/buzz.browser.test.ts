@@ -1309,6 +1309,89 @@ test("Jeff fragen about one message: the quote stays short, the draft goes into 
   await p.close();
 });
 
+// ---------------------------------------------------------------- "Jeff fragen" outlives a reload (server/asks)
+const askSay = async (p: Page, q: string, a: string) => {
+  await p.evaluate((t) => ((window as any).__answer = t), a);
+  await askFld(p).fill(q);
+  await askFld(p).press("Enter");
+  await p.locator(".mo-askturn .md", { hasText: a }).waitFor();
+};
+const askSees = (p: Page) => p.locator(".mo-askme").allInnerTexts();
+const askMenu = async (p: Page, item: string | RegExp) => (await p.getByRole("button", { name: "Chats hier" }).click(), await p.getByRole("menuitem", { name: item }).click());
+const reopen = async (p: Page, place: "dm" | "blatt") => {
+  await again(p);
+  if (place === "blatt") {
+    if (!(await p.locator(".bz-thread").count())) await p.locator(".bz-thr").first().click();
+    await p.locator(".bz-thread").getByRole("button", { name: "Jeff zu diesem Thread fragen" }).click();
+  } else await p.locator(".bz-rh").getByRole("button", { name: "Jeff fragen" }).click();
+  await p.waitForSelector(".mo-ask");
+  await settled(p, ".mo-ask");
+};
+
+for (const place of ["dm", "blatt"] as const)
+  test(`Jeff fragen (${place}): after a reload the conversation is there again and goes on in the same chat`, async () => {
+    const p = await openAsk(place, 1100, 900);
+    assert.equal(await p.getByRole("button", { name: "Chats hier" }).count(), 0, "nothing to choose from yet");
+    assert.equal(await p.locator(".mo-asklast").count(), 0);
+    await askSay(p, "Ist der Export fertig?", "Ja, seit gestern.");
+    await reopen(p, place);
+    await p.locator(".mo-askturn .md", { hasText: "Ja, seit gestern." }).waitFor();
+    assert.deepEqual(await askFaults(p), []);
+    await askSay(p, "Sicher?", "Ganz sicher.");
+    assert.deepEqual(await askSees(p), ["Ist der Export fertig?", "Sicher?"]);
+    const sent = (await posted(p, "/api/ask")).at(-1);
+    assert.equal(sent.chat, "ask-1");
+    assert.equal(sent.context, "", "Jeff has the Buzz text already");
+    await p.close();
+  });
+
+test("Jeff fragen: another message is another chat, the old ones stay in the menu; Neu starts over; as a session it opens beside", async () => {
+  const p = await openAsk("dm", 1440, 900);
+  await askSay(p, "Was ist mit dem Export?", "Läuft.");
+  const m = p.locator(".bz-msg").first();
+  await m.locator(".bz-bubble").hover();
+  await m.getByRole("button", { name: "Jeff dazu fragen" }).click();
+  await p.waitForSelector(".mo-askq");
+  await p.locator(".mo-asklast", { hasText: "Was ist mit dem Export?" }).waitFor();
+  assert.deepEqual(await askFaults(p), []);
+  assert.deepEqual(await askSees(p), []);
+  await askSay(p, "Was meint sie?", "Den Termin.");
+  await askMenu(p, /Was ist mit dem Export/);
+  await p.locator(".mo-askturn .md", { hasText: "Läuft." }).waitFor();
+  assert.equal(await p.locator(".mo-askq").count(), 0, "back to the whole conversation");
+  await askMenu(p, "Neu");
+  await p.waitForSelector(".mo-askquick");
+  assert.deepEqual(await askSees(p), []);
+  await askMenu(p, /Was meint sie/);
+  await p.locator(".mo-askturn .md", { hasText: "Den Termin." }).waitFor();
+  assert.equal(await p.locator(".mo-askq").count(), 1, "its message is quoted again");
+  await askMenu(p, "Als Session öffnen");
+  await p.waitForSelector(".bz-pane.sess");
+  assert.equal(await p.locator(".mo-ask").count(), 0);
+  assert.deepEqual(await posted(p, "/send"), []);
+  await p.close();
+});
+
+test("Jeff fragen: reloaded while Jeff answers, the answer still comes; a chat Hermes lost says so and offers a new one", async () => {
+  const p = await openAsk("dm", 1100, 900);
+  await p.evaluate(() => ((window as any).__askHang = true));
+  await askFld(p).fill("Dauert das?");
+  await askFld(p).press("Enter");
+  await p.waitForFunction(() => localStorage.getItem("test.asks")?.includes("Dauert"));
+  await reopen(p, "dm");
+  await p.getByText("Jeff liest …").waitFor();
+  await p.evaluate(() => localStorage.setItem("test.asks", localStorage.getItem("test.asks")!.replace('"q":"Dauert das?"', '"q":"Dauert das?","a":"Fertig."')));
+  await p.locator(".mo-askturn .md", { hasText: "Fertig." }).waitFor();
+  await p.evaluate(() => localStorage.setItem("test.asks", localStorage.getItem("test.asks")!.replace('"place"', '"gone":true,"place"')));
+  await reopen(p, "dm");
+  await p.getByText("Hermes hat diesen Chat nicht mehr").waitFor();
+  assert.deepEqual((await askFaults(p)), []);
+  await p.locator(".mo-ask").getByRole("button", { name: "Neu" }).click();
+  await askSay(p, "Neuer Anlauf", "Gern.");
+  assert.deepEqual(await askSees(p), ["Neuer Anlauf"]);
+  await p.close();
+});
+
 // ---------------------------------------------------------------- Jeff's draft and a failed send never cost typed text
 const DRAFT = "Hallo Mara, der Export läuft wieder.\nKannst du die Freigabe heute noch geben?";
 const ALLG = "jeff.buzz.draft:demo:ch-allgemein:";
