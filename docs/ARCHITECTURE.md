@@ -357,6 +357,14 @@ session (the orchestrator) starts a T3 run (the worker) with the plugin tool `je
   session title and id) behind the "Attached Context" mark, hidden in transcripts. While a call runs a new build waits
   with its reload, the call's session counts as open in front (`/api/notify/presence`, device `mac-anruf` / `web-anruf`),
   and an answer the voice has got counts as read, so nothing is told twice.
+  Outside Jeff's window (Mac) everything is a remote control of that one call: the page tells its state over the preload
+  (`jeff.call`), `app/callpanel.cjs` shows the floating panel (a non-activating NSPanel) and sends orders back as the fixed
+  event `jeff-call`. Closing the window during a call only hides it; the page is not throttled. The launcher (command and
+  ⌃⌥J) asks over distributed notifications (`app/launcher.cjs` `callLink` ↔ `mac/JeffLauncher/Platform/CallLink.swift`,
+  `dev.mosesgdev.jeff.call.request` / `.state`; a repeated id runs once). **No link starts a call**: `jeff://` (`app/link.cjs`)
+  knows only views, and no address of the web app does either, since any web page can open one and would open the
+  microphone (tests: `app/callpanel.test.cjs`, `web/test/telefon.browser.test.ts`). iPhone and iPad: the App Intent
+  `CallJeffIntent` ("Jeff anrufen": Siri, Kurzbefehle, Action button); the app has no URL scheme.
   Started while a session is open (the start composer beside it), the call knows that session: `/api/voice/live`
   takes `origin` (its id), builds a compact context (title, Bereich, project, state, open question or approval, the
   last 14 turns shortened, at most 6000 characters; `web/src/lib/voiceOrigin.ts`) into the voice model's instructions

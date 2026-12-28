@@ -23,8 +23,7 @@ struct PadBar: View {
         Spacer(minLength: 0)
         HStack(spacing: 0) {
           tool("Neuer Voice Chat", "waveform") {
-            let talk = NewTalk(target: nav.target { store.area($0) != nil })
-            Task { await live.start(context: talk.context(store)) { t, still in try await talk.ask(t, still: still, store: store) } }
+            live.talk(nav.target { store.area($0) != nil }, store)
           }
           tool("Neue Session", "square.and.pencil") { nav.project = nil; pad.newSession() }
         }

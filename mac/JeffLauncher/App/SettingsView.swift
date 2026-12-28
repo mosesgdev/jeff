@@ -20,6 +20,7 @@ struct SettingsView: View {
         ShortcutRow(title: "Zwischenablage", id: .clipboard, core: core)
         ShortcutRow(title: "Markierten Text bearbeiten", id: .textActions, core: core)
         ShortcutRow(title: "Farbe aufnehmen", id: .colorPicker, core: core)
+        ShortcutRow(title: "Jeff anrufen / Auflegen", id: .call, core: core)
       }
       Section("Bedienungshilfen") {
         HStack {

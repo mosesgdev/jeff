@@ -73,6 +73,9 @@ final class Launcher {
   @ObservationIgnored var onSettings: () -> Void = {}
   /// The colour picker (NSColorSampler) and the quick actions start outside the panel (AppCore).
   @ObservationIgnored var onPickColor: () -> Void = {}
+  /// The phone with Jeff (CallLink): a call runs, and starting one or hanging up.
+  var calling = false
+  @ObservationIgnored var onCall: (Bool) -> Void = { _ in }
   @ObservationIgnored var onTextActions: () -> Void = {}
   @ObservationIgnored var monitor: ClipboardMonitor?
   /// Exchange rates for the calculator (RatesStore; fixed ones in tests and screenshots).
@@ -113,7 +116,7 @@ final class Launcher {
   }
 
   var rankingData: Ranking.Data {
-    Ranking.Data(apps: apps, running: Set(running.compactMap(\.path)), windows: windows, sessions: jeff.sessions, asks: jeff.asks, areas: jeff.config?.areas ?? [], usage: usage)
+    Ranking.Data(apps: apps, running: Set(running.compactMap(\.path)), windows: windows, sessions: jeff.sessions, asks: jeff.asks, areas: jeff.config?.areas ?? [], usage: usage, calling: calling)
   }
 
   /// Every window of each running app (front to back), or the app alone when it has none listed (or without
@@ -275,6 +278,7 @@ final class Launcher {
       case .area(let a): openInJeff("bereich/\(API.esc(a.id))")
       case .command(let c):
         switch c {
+        case .call: onClose(); onCall(!calling)
         case .clipboard: open(.clipboard)
         case .switcher: open(.switcher)
         case .mainWindow: openInJeff("")

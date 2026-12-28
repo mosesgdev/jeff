@@ -41,6 +41,8 @@ if (origin && location.origin === origin) {
     /** Sharing the screen in GPT Live (app/screenshare.cjs): macOS refuses it, and the settings page that allows it. */
     screenBlocked: () => ipcRenderer.invoke("shell:screen-blocked"),
     screenSettings: () => ipcRenderer.invoke("shell:screen-settings"),
+    /** The phone with Jeff (app/callpanel.cjs): how the page's call stands (null = none); orders come as "jeff-call" events. */
+    call: (s) => ipcRenderer.invoke("shell:call", s && typeof s === "object" ? { on: !!s.on, error: !!s.error, label: String(s.label ?? ""), viz: String(s.viz ?? ""), muted: !!s.muted, share: String(s.share ?? "none") } : null),
     onKey: on("shell:key"),
     onOpen: on("shell:open"),
     /** The native Mac launcher (app/launcher.cjs). */

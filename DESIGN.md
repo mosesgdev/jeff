@@ -862,6 +862,9 @@ and in Fokusmodus. Left the five bars and one word (Verbindet …, Hört zu, Jef
 one red button). On = filled ink (Teilt Bildschirm, Stumm). An error is red words with "Schließen", on every page until
 closed; "Gespräch beendet" goes by itself after 4 s. On a phone or touch screen the call is fullscreen (`.rd-livefs`) with
 one more button, the chevron at the top, that makes it this bar.
+While Jeff's window is not in front (Mac), the same call shows in a small floating panel (`app/callpanel.cjs`): the bars and
+the state, then Teilen, Stumm, Auflegen, nothing else (radius 20 = 10 + 10, on = filled ink, an error red words). It never
+takes the keyboard focus, is dragged by its ground, keeps its place, and goes when Jeff comes to the front or the call ends.
 
 **Bildschirm teilen (GPT Live, 28 Dec).** One button in the call's bar, left of Stumm, from the moment
 the call stands: "Bildschirm teilen" (quiet, icon and word); while sharing the same button is filled ink, "Teilt
@@ -1249,7 +1252,8 @@ only in `ios/Jeff/Design/Theme.swift`, the shared chrome in `ios/Jeff/Design/Chr
     above it: "Neu" (with the place beside it when a Bereich is chosen), "Neuer Voice Chat" (waveform) and "Neue
     Session" (square.and.pencil); the plus turns into an ×, a tap beside the menu closes it. Never both menus at
     once. A long press (and VoiceOver's "Frag Jeff", Siri's "Jeff fragen") opens Jeff's main chat with the keyboard
-    up; it keeps the chat Jeff and Alex were in.
+    up; it keeps the chat Jeff and Alex were in. Siri's "Jeff anrufen" starts a call at once, always without a Bereich;
+    an open sheet closes first, a running call goes on.
   - **Where new things start.** In the chosen Bereich or project, from Eingang, Buzz and Mail too (the last chosen
     one). Neue Session: the "Neue Session" screen (the Bereich in the head, composer at the foot, it turns into the
     session once sent); under "Alle" a new, empty conversation with Jeff without a Bereich, never his main chat.

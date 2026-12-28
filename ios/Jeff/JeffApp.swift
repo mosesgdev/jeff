@@ -54,6 +54,8 @@ struct RootView: View {
   @State private var wide: Bool?
   @Environment(\.horizontalSizeClass) private var size
   private var router = PushRouter.shared
+  private var order = CallOrder.shared
+  @Environment(\.scenePhase) private var scene
   private var wants: Bool { PadLayout.wide(pad: ChatKeep.on, regular: size == .regular, width: width) }
   var body: some View {
     Group { if wide ?? wants { PadRoot().environment(pad) } else { phone } }
@@ -95,8 +97,26 @@ struct RootView: View {
     // The Kalender (and Planen) takes the whole screen; a session opened from it closes it (the session shows on Home).
     .fullScreenCover(isPresented: $nav.calendar) { KalenderScreen().environment(store).environment(nav) }
     .onChange(of: router.pending) { if router.pending != nil { nav.calendar = false } }
+    // "Jeff anrufen": as soon as this window is in front (Siri's own panel is gone by then).
+    .onChange(of: order.wanted && scene == .active, initial: true) { _, go in if go, order.take() { Task { await call() } } }
     // GPT Live takes the whole screen, like the web app on a phone.
     .fullScreenCover(isPresented: Binding(get: { live.phase != nil }, set: { if !$0 { live.stop() } })) { LiveFullscreen() }
+  }
+
+  /// A conversation of its own, in no Bereich; a call that runs goes on. An open sheet closes first: under it the call's
+  /// screen, and with it Auflegen, could not show.
+  private func call() async {
+    guard !live.inCall else { return }
+    nav.closeMenus()
+    if live.phase == nil {
+      let root = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first { $0.activationState == .foregroundActive }?.keyWindow?.rootViewController
+      if let root, root.presentedViewController != nil {
+        await withCheckedContinuation { c in root.dismiss(animated: false) { c.resume() } }
+      }
+      nav.settings = false
+      nav.calendar = false
+    }
+    live.talk(NewTarget(area: nil, project: nil), store)
   }
 
   private var phone: some View {
@@ -129,8 +149,21 @@ struct AskJeffIntent: AppIntent {
   }
 }
 
+/// "Jeff anrufen": a call at once, a conversation of its own without a Bereich. Only Siri, Kurzbefehle, Spotlight and the
+/// Action button get here; the app has no link that starts a call (a web page could open one, and with it the microphone).
+struct CallJeffIntent: AppIntent {
+  static let title: LocalizedStringResource = "Jeff anrufen"
+  static let description = IntentDescription("Startet sofort ein Gespräch mit Jeff.")
+  static let openAppWhenRun = true
+  @MainActor func perform() async throws -> some IntentResult {
+    CallOrder.shared.call()
+    return .result()
+  }
+}
+
 struct JeffShortcuts: AppShortcutsProvider {
   static var appShortcuts: [AppShortcut] {
     AppShortcut(intent: AskJeffIntent(), phrases: ["\(.applicationName) fragen", "Frag \(.applicationName)"], shortTitle: "Jeff fragen", systemImageName: "bubble.left")
+    AppShortcut(intent: CallJeffIntent(), phrases: ["\(.applicationName) anrufen", "Ruf \(.applicationName) an", "Mit \(.applicationName) sprechen"], shortTitle: "Jeff anrufen", systemImageName: "phone")
   }
 }

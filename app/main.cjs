@@ -1,7 +1,7 @@
 // Jeff's window. Loads the web app from the Jeff server (JEFF_URL, default http://127.0.0.1:4410;
 // on the MacBook that is the tunnel to mini1) and owns the browser tabs (browser.cjs).
 // Only the app page gets the shell API (preload.cjs) and only its IPC calls are answered.
-const { app, BaseWindow, WebContentsView, ipcMain, Menu, shell, Notification, systemPreferences, nativeTheme, nativeImage, webContents } = require("electron");
+const { app, BaseWindow, WebContentsView, ipcMain, Menu, shell, Notification, systemPreferences, nativeTheme, nativeImage, webContents, BrowserWindow, screen } = require("electron");
 const fs = require("node:fs");
 const path = require("node:path");
 const { initBrowser, browserHandlers, watchAppPage } = require("./browser.cjs");
@@ -9,7 +9,9 @@ const { compress } = require("./annotate.cjs");
 const { startClipboard, clipboardHandlers, copiedFiles } = require("./clipboard.cjs");
 const { hexHandlers } = require("./hex.cjs");
 const { lights } = require("./lights.cjs");
-const { launcherLink } = require("./launcher.cjs");
+const { launcherLink, callLink } = require("./launcher.cjs");
+const { callShell } = require("./callpanel.cjs");
+const { viewOfLink } = require("./link.cjs");
 const { attachContextMenu } = require("./contextmenu.cjs");
 const { keepView } = require("./keepview.cjs");
 const { allowScreenShare, screenShareHandlers } = require("./screenshare.cjs");
@@ -28,12 +30,16 @@ let win = null;
 let page = null;
 /** The traffic lights' place and visibility for the window (lights.cjs). */
 let tl = null;
+/** The phone with Jeff outside the window (callpanel.cjs). */
+let phone = null;
+let quitting = false;
 
 const isApp = (e) => !!page && e.sender === page.webContents && new URL(e.senderFrame?.url ?? "about:blank").origin === APP_ORIGIN;
 const send = (channel, payload) => page && !page.webContents.isDestroyed() && page.webContents.send(channel, payload);
 
-function createWindow(view) {
-  win = new BaseWindow({ width: 1440, height: 920, minWidth: 900, minHeight: 600, titleBarStyle: "hiddenInset", trafficLightPosition: { x: 16, y: 16 }, backgroundColor: "#111113", title: "Jeff" });
+/** `hidden`: made without showing it (a call started from the launcher while the window was closed). */
+function createWindow(view, { hidden = false } = {}) {
+  win = new BaseWindow({ show: !hidden, width: 1440, height: 920, minWidth: 900, minHeight: 600, titleBarStyle: "hiddenInset", trafficLightPosition: { x: 16, y: 16 }, backgroundColor: "#111113", title: "Jeff" });
   page = new WebContentsView({ webPreferences: { preload: path.join(__dirname, "preload.cjs"), contextIsolation: true, sandbox: true, nodeIntegration: false, spellcheck: true, additionalArguments: [`--jeff-origin=${APP_ORIGIN}`] } });
   win.contentView.addChildView(page);
   // GPT Live's "Bildschirm teilen": macOS' own picker, for this page's session only (not the browser's partition).
@@ -59,7 +65,24 @@ function createWindow(view) {
   // Loads the page, and again with the view it showed when the server was gone or the page crashed (keepview.cjs).
   keepView(page.webContents, { url: APP_URL + "/?shell=mac", hash: hash ? "#" + hash : "" });
   initBrowser(win, send, () => page && !page.webContents.isDestroyed() && page.webContents.focus());
-  win.on("closed", () => ((win = null), (page = null), (tl = null)));
+  // The call belongs to the page: closing the window while one runs only hides it, the panel stays to hang up.
+  win.on("close", (e) => {
+    if (!phone?.active() || quitting) return;
+    e.preventDefault();
+    win.hide();
+  });
+  for (const ev of ["focus", "blur", "show", "hide", "minimize", "restore"]) win.on(ev, () => phone?.focusChanged());
+  const wc = page.webContents;
+  wc.on("did-start-navigation", (d) => d.isMainFrame && !d.isSameDocument && phone?.gone());
+  wc.on("render-process-gone", () => phone?.gone());
+  win.on("closed", () => {
+    win = null;
+    page = null;
+    tl = null;
+    phone?.gone();
+    // The page goes with its window: nothing of it (a microphone) may run on unseen.
+    if (!wc.isDestroyed()) wc.close();
+  });
 }
 
 // A jeff:// link (the native Mac launcher, mac/) hands a view to the main window: it comes forward (opened again
@@ -74,27 +97,6 @@ function openMain(view) {
   if (view) send("shell:open", view);
 }
 
-// jeff:// links from the native Mac launcher (mac/): jeff://session/<id>, jeff://bereich/<id>, jeff://view/<view>,
-// plain jeff:// brings the window forward. Anything else is ignored (null).
-function viewOfLink(link) {
-  let u;
-  try {
-    u = new URL(link);
-  } catch {
-    return null;
-  }
-  if (u.protocol !== "jeff:") return null;
-  let rest;
-  try {
-    rest = decodeURIComponent(u.pathname.replace(/^\/+/, ""));
-  } catch {
-    return null;
-  }
-  const ok = /^[\w~:.@-]{1,200}$/.test(rest);
-  if ((u.hostname === "session" || u.hostname === "bereich") && ok) return `${u.hostname}:${rest}`;
-  if (u.hostname === "view" && ok) return rest;
-  return u.hostname || rest ? null : "";
-}
 let pendingLink = null;
 const openLink = (link) => {
   const view = viewOfLink(link);
@@ -299,6 +301,30 @@ app.whenReady().then(() => {
     pendingOpen = null;
     return p && Date.now() - p.at < 30_000 ? p.target : null;
   });
+  // The phone with Jeff: the page says how its call stands; the panel and the launcher only give it orders.
+  const placeFile = path.join(app.getPath("userData"), "call-panel.json");
+  phone = callShell({
+    BrowserWindow,
+    ipcMain,
+    screen,
+    win: () => win,
+    page: () => page,
+    openWindow: () => createWindow(undefined, { hidden: true }),
+    store: {
+      get: () => {
+        try {
+          return JSON.parse(fs.readFileSync(placeFile, "utf8"));
+        } catch {
+          return null;
+        }
+      },
+      set: (p) => fs.writeFile(placeFile, JSON.stringify(p), () => {}),
+    },
+    onChange: () => link?.changed(),
+  });
+  // Not a check run (JEFF_SHOT): it stands beside the real Jeff and would answer for it.
+  const link = process.env.JEFF_SHOT ? null : callLink(systemPreferences, { on: () => phone.active(), run: (what) => phone.run(what) });
+  handle("shell:call", (_e, s) => phone.report(s));
   handle("shell:badge", (_e, n) => setBadge(n));
   // The traffic lights follow the navigation form: in the navbar's left island (on its middle line), else the corner.
   handle("shell:nav", (_e, mode) => tl?.nav(mode));
@@ -359,10 +385,10 @@ app.whenReady().then(() => {
       fs.writeFileSync(process.env.JEFF_SHOT, png);
       app.quit();
     }, Number(process.env.JEFF_SHOT_WAIT ?? 5000));
-  app.on("activate", () => !win && createWindow());
+  app.on("activate", () => (win ? win.isVisible() || win.show() : createWindow()));
 });
 
-app.on("second-instance", () => win?.focus());
+app.on("second-instance", () => (win?.show(), win?.focus()));
 // Quitting closes Jeff's notices: one clicked after a restart would only bring the app up, not its session.
-app.on("before-quit", () => syncNotices([]));
+app.on("before-quit", () => ((quitting = true), syncNotices([])));
 app.on("window-all-closed", () => process.platform !== "darwin" && app.quit());

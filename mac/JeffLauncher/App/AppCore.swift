@@ -1,4 +1,4 @@
-// Jeff Launcher: a menu bar agent (no Dock icon). Three global shortcuts (changeable in Einstellungen): the
+// Jeff Launcher: a menu bar agent (no Dock icon). Global shortcuts (changeable in Einstellungen), first the
 // launcher (⌥Space), the window switcher (⌥⇥) and the clipboard history (⌥⌘V). Everything else lives in the panel.
 import AppKit
 import ServiceManagement
@@ -15,9 +15,9 @@ enum Main {
   }
 }
 
-/// The three shortcuts, kept in UserDefaults.
+/// The shortcuts, kept in UserDefaults.
 enum Shortcuts {
-  enum Id: String, CaseIterable { case launcher, switcher, clipboard, textActions, colorPicker }
+  enum Id: String, CaseIterable { case launcher, switcher, clipboard, textActions, colorPicker, call }
 
   static func get(_ id: Id) -> KeyShortcut {
     if let d = UserDefaults.standard.data(forKey: "shortcut.\(id.rawValue)"), let k = try? JSONDecoder().decode(KeyShortcut.self, from: d) { return k }
@@ -27,6 +27,7 @@ enum Shortcuts {
     case .clipboard: return .clipboard
     case .textActions: return .textActions
     case .colorPicker: return .colorPicker
+    case .call: return .call
     }
   }
 
@@ -64,6 +65,7 @@ final class AppCore: NSObject, NSMenuDelegate {
   let monitor: ClipboardMonitor
   let rates = RatesStore()
   private var shellLink: ShellLink?
+  private var callLink: CallLink?
   private var sampler: NSColorSampler?
   private var statusItem: NSStatusItem?
   private var settingsWindow: NSWindow?
@@ -97,6 +99,10 @@ final class AppCore: NSObject, NSMenuDelegate {
     // The search field in Jeff's window opens the panel (ShellLink.swift).
     shellLink = ShellLink(shortcut: { [weak self] in self?.launcherTaken == false ? Shortcuts.get(.launcher).label : "" },
                           open: { [weak self] in self?.panel.openLauncher() })
+    // The phone: Jeff's window holds the call, the launcher starts it and hangs up (CallLink.swift).
+    let call = CallLink(changed: { [weak self] in self?.launcher.calling = $0 }, say: { [weak self] in self?.jeff.say($0) })
+    callLink = call
+    launcher.onCall = { [weak call] start in call?.ask(start ? .start : .hangup) }
   }
 
   func registerHotKeys() {
@@ -105,6 +111,7 @@ final class AppCore: NSObject, NSMenuDelegate {
     hotKeys.register(id: Shortcuts.Id.clipboard.rawValue, shortcut: Shortcuts.get(.clipboard)) { [weak self] in self?.panel.toggle(.clipboard) }
     hotKeys.register(id: Shortcuts.Id.textActions.rawValue, shortcut: Shortcuts.get(.textActions)) { [weak self] in Task { await self?.textActions() } }
     hotKeys.register(id: Shortcuts.Id.colorPicker.rawValue, shortcut: Shortcuts.get(.colorPicker)) { [weak self] in self?.pickColor() }
+    hotKeys.register(id: Shortcuts.Id.call.rawValue, shortcut: Shortcuts.get(.call)) { [weak self] in self?.callLink?.ask(.toggle) }
   }
 
   /// Another app (or Spotlight) holds the launcher's shortcut.
@@ -181,6 +188,7 @@ final class AppCore: NSObject, NSMenuDelegate {
     add("Zwischenablage", Shortcuts.get(.clipboard)) { [weak self] in self?.panel.toggle(.clipboard) }
     add("Markierten Text bearbeiten", Shortcuts.get(.textActions)) { [weak self] in Task { await self?.textActions() } }
     add("Farbe aufnehmen", Shortcuts.get(.colorPicker)) { [weak self] in self?.pickColor() }
+    add(Command.call.title(calling: launcher.calling), Shortcuts.get(.call)) { [weak self] in self?.callLink?.ask(.toggle) }
     menu.addItem(.separator())
     let l = Shortcuts.get(.launcher)
     if launcherTaken {
