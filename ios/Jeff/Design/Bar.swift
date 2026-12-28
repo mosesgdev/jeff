@@ -20,6 +20,8 @@ import SwiftUI
   var calendar = false
   /// What Home is asked to do next (it owns the navigation stack): back to its overview, a new session, Jeff's chat.
   var go: Go?
+  /// The Eingang's chosen item and what is open over it, in both layouts of an iPad window.
+  let ein = EinNav()
   enum Go: Equatable { case overview, newSession, ask }
 
   /// The Bereich button: on the overview it opens (or closes) the Bereich menu; from Eingang, Buzz or Mail the first

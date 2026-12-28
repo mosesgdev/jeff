@@ -1389,6 +1389,15 @@ iPhone's layout unchanged. Drafts: `jeff-ipad-vorlage/sessions-tabs-oben-*`. Vie
   runs or is new always shows, of the rest six and "N weitere". A row: status mark, title on two lines, one quiet line
   (what it needs, else the time). The open one lies on `T.pick` (ink 10 %). Beside it the chat, or "Neue Session" with
   Jeff's still over the question (over the keyboard only the question). Heute is the iPhone's overview "Alle".
+- **Eingang:** compact rows left, the whole card right (Alex, 28 Dec: on build 100 the cards stood in the list and the
+  page stayed empty). `Views/PadEingang.swift`, rules `Core/EinNav.swift`. A row, all of it tappable: logo, title on two
+  lines, one quiet line, the time; long press gives the card's actions. The page shows the same `EinCard` in the reading
+  column, long text and up to four earlier messages unfolded. Something is always chosen while something waits: the first
+  on opening; after Erledigt, Später, Senden, Verwerfen the next, else the one before; Rückgängig chooses it again. New
+  or re-sorted items never move the choice, and a further message of the same conversation keeps it. Antworten pushes the
+  original over the card with a back button; it stays open, with the words not sent, when its item goes. "N weitere ohne
+  Handlungsbedarf" opens Mail there. Empty: "Nichts wartet mehr auf dich." A notice chooses its item and opens the original.
+- **Buzz, Mail:** the list left, the channel or mail right; nothing is chosen on opening, since opening marks as read.
 - **Nothing from the server yet** (never an endless "Lädt …"): in the list's place a card says why, with "Einstellungen
   öffnen": not reachable (check Tailscale), not paired, or Tailscale with another account. At once when the server or the
   network answers so, else after 6 seconds.

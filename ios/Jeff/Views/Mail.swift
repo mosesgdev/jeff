@@ -214,7 +214,7 @@ struct MailThreadView: View {
 
   /// Back to the list; beside it (iPad) the place next to the list is empty again.
   private func leave() {
-    if let pad, !pushed { (pad.tab == .mail ? pad.mail : pad.eingang).clear() } else { dismiss() }
+    if let pad, !pushed { pad.mail.clear() } else { dismiss() }
   }
 
   /// Reply to the last person who wrote (not Alex himself).
