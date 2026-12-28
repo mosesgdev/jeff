@@ -141,17 +141,50 @@ import XCTest
       CGContext(data: &px, width: wd, height: ht, bitsPerComponent: 8, bytesPerRow: wd * 4, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!.draw(cg, in: CGRect(x: 0, y: 0, width: wd, height: ht))
       return (0..<ht).map { y in (0..<wd).reduce(0.0) { $0 + Double(255 - Int(px[(y * wd + $1) * 4])) } / Double(wd) }
     }
-    private var was: [Double] = []
-    func remember() { was = lines() }
-    /// How far the remembered text stands from its place now (pt); nil = it is not on the page any more.
-    func shift(_ band: ClosedRange<Double> = 0.25...0.5) -> Int? {
-      let now = lines(), a = Int(Double(now.count) * band.lowerBound), b = Int(Double(now.count) * band.upperBound)
+    /// Where text can really be seen: under the head and above the composer, or above the keyboard when it is up. In
+    /// landscape the keyboard covers more than half of the window.
+    private var visible: ClosedRange<CGFloat> {
+      guard let s = scroller else { return 0...0 }
+      let r = s.convert(s.bounds, to: w), top = r.minY + s.adjustedContentInset.top
+      return top...max(top, r.maxY - s.adjustedContentInset.bottom)
+    }
+    private var was: [Double] = [], saw: ClosedRange<CGFloat> = 0...0
+    /// `under`: only what stands below this height counts, the rest is about to change.
+    func remember(under y: CGFloat = 0) {
+      was = lines()
+      let v = visible
+      saw = min(v.upperBound, max(v.lowerBound, y))...v.upperBound
+    }
+    /// How far the remembered text stands from its place now (pt); nil = it is not on the page any more. `band`: which part
+    /// of the text that could be seen then and can be seen now is looked for.
+    func shift(_ band: ClosedRange<Double> = 0.1...0.7) -> Int? {
+      let now = lines(), v = visible, lo = max(v.lowerBound, saw.lowerBound), high = min(v.upperBound, saw.upperBound) - lo
+      guard high > 0 else { return nil }
+      let a = Int(lo + high * band.lowerBound), b = min(now.count, Int(lo + high * band.upperBound))
+      // An empty or tiny strip would fit anywhere.
+      guard b - a >= 40, let most = was[a..<b].max(), let least = was[a..<b].min(), most - least > 3 else { return nil }
       var best = (d: 0, e: Double.infinity)
       for d in (-a...(now.count - b)).sorted(by: { abs($0) < abs($1) }) {
         let e = zip(was[a..<b], now[(a + d)..<(b + d)]).reduce(0) { $0 + abs($1.0 - $1.1) } / Double(b - a)
         if e < best.e - 0.01 { best = (d, e) }
       }
       return best.e < 1.5 ? best.d : nil
+    }
+    /// The same place without a picture: where each paragraph's `chatMark` stands in the window.
+    var marks: [String: CGFloat] {
+      guard let s = scroller, let finder = all(UIView.self, s).first(where: { String(describing: type(of: $0)) == "Finder" }),
+        let f = Mirror(reflecting: finder).descendant("follower") as? ChatFollower,
+        let all = Mirror(reflecting: f).descendant("marks") else { return [:] }
+      return Dictionary(uniqueKeysWithValues: Mirror(reflecting: all).children.compactMap { c in
+        let kv = Mirror(reflecting: c.value).children.map(\.value)
+        guard kv.count == 2, let id = kv[0] as? String, let y = Mirror(reflecting: kv[1]).descendant("y") as? CGFloat else { return nil }
+        return (id, s.convert(CGPoint(x: 0, y: y), to: w).y)
+      })
+    }
+    /// The first paragraph he sees.
+    func reading() throws -> (id: String, y: CGFloat) {
+      let m = try XCTUnwrap(marks.filter { saw.contains($0.value) }.min { $0.value < $1.value }, "kein Absatz zu sehen")
+      return (m.key, m.value)
     }
   }
 
@@ -307,8 +340,10 @@ import XCTest
       let p = try await Page(k, turns: Self.history(2) + [("Bau das um", (0..<14).map { "Absatz \($0). " + Self.words($0, 40) }.joined(separator: "\n\n"))], running: true, steps: 14); defer { p.close() }
       let s = try await p.open()
       try await p.drag(s, up: 500)
-      p.remember()
+      // In landscape the last steps still stand on the page: he reads the answer below them.
+      p.remember(under: p.marks["a2/0"] ?? 0)
       XCTAssertEqual(p.shift(), 0)
+      let line = try p.reading()
       let t = ScrollTape(s), high = s.contentSize.height
       p.finish()
       var worst = 0, lost = 0
@@ -317,6 +352,7 @@ import XCTest
       print("MESSUNG (d) \(k.rawValue): Lesestelle höchstens \(worst) pt verschoben, \(lost)x nicht zu sehen")
       XCTAssertLessThan(s.contentSize.height, high - 300, "es ist etwas eingeklappt")
       XCTAssertLessThanOrEqual(worst, 2); XCTAssertEqual(lost, 0)
+      XCTAssertEqual(try XCTUnwrap(p.marks[line.id]), line.y, accuracy: 2, "\(line.id)")
     }
   }
   // Buzz: its messages are all lazy.
@@ -384,10 +420,15 @@ import XCTest
       // scrolled up: the line stays
       try await p.drag(s, up: 900)
       p.remember()
-      f.becomeFirstResponder(); try await ms(1000)
-      XCTAssertLessThanOrEqual(abs(try XCTUnwrap(p.shift())), 1)
-      f.resignFirstResponder(); try await ms(1000)
-      XCTAssertLessThanOrEqual(abs(try XCTUnwrap(p.shift())), 1)
+      let line = try p.reading()
+      for up in [true, false] {
+        _ = up ? f.becomeFirstResponder() : f.resignFirstResponder()
+        try await ms(1000)
+        let d = p.shift(), y = p.marks[line.id]
+        print("MESSUNG (f) \(k.rawValue): Tastatur \(up ? "auf" : "zu"), Bild \(d.map(String.init) ?? "nil") pt, \(line.id) \(line.y) → \(y ?? -1)")
+        XCTAssertLessThanOrEqual(abs(try XCTUnwrap(d)), 1)
+        XCTAssertEqual(try XCTUnwrap(y), line.y, accuracy: 1, line.id)
+      }
     }
   }
   // (g)
