@@ -1304,7 +1304,8 @@ only in `ios/Jeff/Design/Theme.swift`, the shared chrome in `ios/Jeff/Design/Chr
   the web's pill with the same states, order and words, in glass, 28pt, in a strip of 36pt (`T.pillStrip`) that a session
   always keeps free above its composer; so it comes and goes without moving a line. The transcript ends above that strip
   (`chatFoot`, a 16pt fade), so nothing runs behind the pill or the composer in any scroll position. Who stands at the end stays there when the
-  keyboard comes or the composer grows (`StaysAtEnd`); who scrolled up is left alone. A tap
+  keyboard comes, the composer or the text grows, steps fold (`Core/ChatFollow.swift`, every chat and Buzz); only a
+  gesture of Alex's stops that, and who scrolled up keeps his line. A tap
   opens the details as a popover at the pill (an Unter-Session opens, "Zurückziehen" takes a queued message back). It
   replaces the working line and the background line; at Jeff's running turn only his live face stays (26pt, `WorkingFace`).
   Words: `web/src/lib/working.ts`, mirrored in `Design/Working.swift`; Hermes' live status comes as `session.activity`.

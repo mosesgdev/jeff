@@ -1,0 +1,435 @@
+// Where a chat stands while things change (Core/ChatFollow.swift): who is at the end stays there, who scrolled up keeps
+// his line. The real session page (Hermes and T3) against FakeJeff, measured on every display frame: a jump that
+// corrects itself afterwards is a failure too. Runs on an iPhone and on an iPad.
+import SwiftUI
+import XCTest
+@testable import Jeff
+
+/// What a chat's scroll view showed, frame by frame.
+@MainActor final class ScrollTape: NSObject {
+  struct Shot { let at: CFTimeInterval; let rest, offset, content: CGFloat }
+  private(set) var shots: [Shot] = []
+  private var link: CADisplayLink?
+  private weak var s: UIScrollView?
+  static func rest(_ s: UIScrollView) -> CGFloat { s.contentSize.height + s.adjustedContentInset.bottom - s.bounds.height - s.contentOffset.y }
+  init(_ s: UIScrollView) {
+    self.s = s
+    super.init()
+    link = CADisplayLink(target: self, selector: #selector(tick))
+    link?.add(to: .main, forMode: .common)
+  }
+  /// The link fires before the frame is laid out: it reads what the last frame showed.
+  @objc private func tick(_ l: CADisplayLink) {
+    guard let s else { return }
+    shots.append(Shot(at: l.timestamp, rest: Self.rest(s), offset: s.contentOffset.y, content: s.contentSize.height))
+  }
+  func stop() { link?.invalidate(); link = nil }
+  /// Furthest from the end; how long (ms) it was more than 24 pt away; content that grew meanwhile.
+  var worst: CGFloat { shots.map { abs($0.rest) }.max() ?? 0 }
+  var away: Int { zip(shots, shots.dropFirst()).reduce(0) { $0 + (abs($1.0.rest) > 24 ? Int(($1.1.at - $1.0.at) * 1000) : 0) } }
+  var moved: CGFloat { (shots.map(\.offset).max() ?? 0) - (shots.map(\.offset).min() ?? 0) }
+  var grew: CGFloat { (shots.last?.content ?? 0) - (shots.first?.content ?? 0) }
+  func say(_ what: String) {
+    print("MESSUNG \(UIDevice.current.userInterfaceIdiom == .pad ? "iPad" : "iPhone") \(what): max \(Int(worst)) pt vom Ende, \(away) ms weg, Ende \(Int(shots.last?.rest ?? -1)) pt, Offset bewegt \(Int(moved)) pt, Inhalt \(Int(grew)) pt, \(shots.count) Bilder")
+  }
+}
+
+/// Alex's finger moves the page and lets go: SwiftUI hears of a drag through the scroll view's delegate. (Just setting the
+/// offset is no gesture: a chat at its end goes straight back there.)
+@MainActor func swipe(_ s: UIScrollView, to y: CGFloat, steps: Int = 10) async throws {
+  s.delegate?.scrollViewWillBeginDragging?(s)
+  // A real drag is known to the scroll view at once (isDragging), this one only through SwiftUI's phase.
+  try await Task.sleep(for: .milliseconds(40))
+  let by = (y - s.contentOffset.y) / CGFloat(steps)
+  for _ in 0..<steps {
+    s.setContentOffset(CGPoint(x: 0, y: s.contentOffset.y + by), animated: false)
+    try await Task.sleep(for: .milliseconds(16))
+  }
+  s.delegate?.scrollViewDidEndDragging?(s, willDecelerate: false)
+}
+
+@MainActor final class ChatScrollTests: XCTestCase {
+  enum Kind: String, CaseIterable { case hermes = "Hermes", t3 = "T3" }
+
+  /// One session page on screen, its server, and what the test does to it.
+  @MainActor final class Page {
+    let kind: Kind, fake: FakeJeff, store = Store(), w: UIWindow
+    var turns: [(q: String, a: String)]
+    var steps = 0
+    var running: Bool
+    init(_ kind: Kind, turns: [(String, String)], running: Bool = false, steps: Int = 0, type: DynamicTypeSize = .large, size: CGSize? = nil) async throws {
+      self.kind = kind; self.turns = turns; self.running = running; self.steps = steps
+      fake = try await FakeJeff()
+      let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+      w = UIWindow(windowScene: scene)
+      if let size { w.frame = CGRect(origin: .zero, size: size) }
+      w.overrideUserInterfaceStyle = .light
+      publish()
+      store.sessions = [session()]
+      w.rootViewController = UIHostingController(rootView: NavigationStack { SessionView(id: "s1") }
+        .environment(store).environment(Chat()).environment(GPTLive()).environment(AppNav()).environment(\.dynamicTypeSize, type))
+      w.makeKeyAndVisible()
+    }
+    func close() { w.isHidden = true; fake.stop(); ChatKeep.shared.spots["s1"] = nil }
+    private func session() -> Session {
+      let j: [String: Any] = ["id": "s1", "title": "Abstände", "harness": kind == .t3 ? "t3" : "hermes", "state": running ? "running" : "replied", "updatedAt": 1, "seenAt": 5, "stateAt": running ? 1 : 2]
+      return try! JSONDecoder().decode(Session.self, from: JSONSerialization.data(withJSONObject: j))
+    }
+    private func work(_ i: Int) -> [[String: Any]] {
+      guard i == turns.count - 1 else { return [] }
+      return (0..<steps).flatMap { k -> [[String: Any]] in
+        [["id": "w\(i).\(k)", "kind": "assistant", "text": "Zwischenstand \(k): die Abstände der Karten folgen jetzt der Skala, als Nächstes kommen die Listen und danach der Kopf.", "at": 1000 + k],
+         ["id": "t\(i).\(k)", "kind": "tool", "name": "Bash", "input": "pnpm test", "status": running && k == steps - 1 ? "running" : "completed", "at": 1000 + k]]
+      }
+    }
+    private var items: [[String: Any]] {
+      turns.enumerated().flatMap { i, t -> [[String: Any]] in
+        [["id": "u\(i)", "kind": "user", "text": t.q, "at": 900]] + work(i) + (t.a.isEmpty ? [] : [["id": "a\(i)", "kind": "assistant", "text": t.a, "at": 2000]])
+      }
+    }
+    /// What the server holds now.
+    private func publish() {
+      fake.t3(items, running: running)
+      fake.store(turns.enumerated().flatMap { i, t in
+        [user(t.q)] + (t.a.isEmpty && work(i).isEmpty ? [] : [jeff(t.a, work(i).isEmpty ? [:] : ["items": work(i) + (t.a.isEmpty ? [] : [["id": "a\(i)", "kind": "assistant", "text": t.a, "at": 2000]])])])
+      })
+    }
+    /// The last answer grows; the same row on the page.
+    func grow(_ more: String) {
+      turns[turns.count - 1].a += more
+      publish()
+      if kind == .t3 { fake.push(["type": "item", "item": ["id": "a\(turns.count - 1)", "kind": "assistant", "text": turns.last!.a, "at": 2000]]) } else { store.reloads += 1 }
+    }
+    func add(_ q: String, _ a: String) {
+      turns.append((q, a)); publish()
+      if kind == .t3 { for it in items.suffix(a.isEmpty ? 1 : 2) { fake.push(["type": "item", "item": it]) } } else { store.reloads += 1 }
+    }
+    /// The turn ends: its steps fold into one line.
+    func finish() {
+      running = false; publish()
+      if kind == .t3 { fake.push(["type": "session", "session": ["state": "idle"]]) }
+      store.sessions = [session()]
+    }
+    /// Read anew: the whole history once more, over a new line for T3.
+    func reread() { publish(); if kind == .t3 { fake.dropStreams() } else { store.reloads += 1 } }
+    func send(_ t: String) async throws {
+      guard let f = all(UITextView.self, w).last(where: { $0.isEditable }) else { return XCTFail("kein Feld") }
+      f.becomeFirstResponder(); f.insertText(t)
+      try await Task.sleep(for: .milliseconds(700))
+      try await store.send(store.sessions[0], t)
+    }
+
+    func all<V: UIView>(_ t: V.Type, _ v: UIView) -> [V] { ((v as? V).map { [$0] } ?? []) + v.subviews.flatMap { all(t, $0) } }
+    var scroller: UIScrollView? {
+      all(UIScrollView.self, w).filter { !($0 is UITextView) && !($0 is UICollectionView) && $0.contentSize.height > $0.bounds.height && $0.bounds.width > 200 }.max { $0.bounds.height < $1.bounds.height }
+    }
+    func open() async throws -> UIScrollView {
+      for _ in 0..<60 where scroller == nil { try await Task.sleep(for: .milliseconds(100)) }
+      try await Task.sleep(for: .milliseconds(1400))
+      return try XCTUnwrap(scroller)
+    }
+    func drag(_ s: UIScrollView, up: CGFloat) async throws {
+      try await swipe(s, to: s.contentOffset.y - up)
+      try await Task.sleep(for: .milliseconds(400))
+    }
+    /// The page's middle as ink per line, to find by how much the text moved.
+    private func lines() -> [Double] {
+      let f = UIGraphicsImageRendererFormat(); f.scale = 1
+      let cg = UIGraphicsImageRenderer(bounds: w.bounds, format: f).image { _ in w.drawHierarchy(in: w.bounds, afterScreenUpdates: false) }.cgImage!
+      let wd = cg.width, ht = cg.height
+      var px = [UInt8](repeating: 0, count: wd * ht * 4)
+      CGContext(data: &px, width: wd, height: ht, bitsPerComponent: 8, bytesPerRow: wd * 4, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!.draw(cg, in: CGRect(x: 0, y: 0, width: wd, height: ht))
+      return (0..<ht).map { y in (0..<wd).reduce(0.0) { $0 + Double(255 - Int(px[(y * wd + $1) * 4])) } / Double(wd) }
+    }
+    private var was: [Double] = []
+    func remember() { was = lines() }
+    /// How far the remembered text stands from its place now (pt); nil = it is not on the page any more.
+    func shift(_ band: ClosedRange<Double> = 0.25...0.5) -> Int? {
+      let now = lines(), a = Int(Double(now.count) * band.lowerBound), b = Int(Double(now.count) * band.upperBound)
+      var best = (d: 0, e: Double.infinity)
+      for d in (-a...(now.count - b)).sorted(by: { abs($0) < abs($1) }) {
+        let e = zip(was[a..<b], now[(a + d)..<(b + d)]).reduce(0) { $0 + abs($1.0 - $1.1) } / Double(b - a)
+        if e < best.e - 0.01 { best = (d, e) }
+      }
+      return best.e < 1.5 ? best.d : nil
+    }
+  }
+
+  static let para = "Ein Absatz mit genug Wörtern, damit er über mehrere Zeilen läuft und seine Höhe von der Schriftgröße und der Breite abhängt. "
+  /// Every answer reads differently, so a place in it can be found again.
+  static func history(_ n: Int, tall: Int = 5) -> [(String, String)] {
+    (0..<n).map { i in ("Frage \(i)", (0..<(1 + (i * 7) % tall)).map { "Absatz \(i).\($0) " + words(i * 31 + $0, 18 + ($0 + i) % 3 * 17) }.joined(separator: "\n\n")) }
+  }
+  /// Always the same words for the same number, other ones for another.
+  static func words(_ seed: Int, _ n: Int) -> String {
+    let w = ["Karte", "folgt", "der", "Skala", "und", "Abstand", "Kopfzeile", "bleibt", "im", "Verlauf", "wenn", "Alex", "schnell", "nach", "unten", "Nachrichten", "zeigt", "ein", "Kalender", "Woche", "geladen"]
+    var x = UInt64(seed &* 7919 + 17)
+    return (0..<n).map { _ in x = x &* 6364136223846793005 &+ 1442695040888963407; return w[Int(x >> 33) % w.count] }.joined(separator: " ") + ". "
+  }
+  private func each(_ f: (Kind) async throws -> Void) async throws { for k in Kind.allCases { try await f(k) } }
+  private func ms(_ n: Int) async throws { try await Task.sleep(for: .milliseconds(n)) }
+  /// At the end all the time; `slack`: ms a frame or two may be behind.
+  private func stays(_ t: ScrollTape, _ what: String, slack: Int = 0) {
+    t.stop(); t.say(what)
+    XCTAssertLessThanOrEqual(t.away, slack, "\(what): stand nicht am Ende")
+    XCTAssertLessThanOrEqual(abs(t.shots.last?.rest ?? 999), 10, "\(what): steht am Schluss nicht am Ende")
+  }
+
+  func testTheDragHelperCountsAsAGesture() async throws {
+    @MainActor final class Seen { var phases: [ScrollPhase] = [] }
+    let seen = Seen(), scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+    let w = UIWindow(windowScene: scene)
+    w.rootViewController = UIHostingController(rootView: ScrollView { Color.clear.frame(height: 5000) }.onScrollPhaseChange { _, n in seen.phases.append(n) })
+    w.makeKeyAndVisible(); defer { w.isHidden = true }
+    try await ms(300)
+    let p = try await Page(.t3, turns: Self.history(1)); defer { p.close() }
+    let s = try XCTUnwrap(p.all(UIScrollView.self, w).first)
+    try await p.drag(s, up: -300)
+    print("MESSUNG Phasen \(seen.phases)")
+    XCTAssertTrue(seen.phases.contains(.interacting))
+    XCTAssertEqual(seen.phases.last, .idle)
+  }
+
+  /// The rules alone, on a plain scroll view.
+  func testWhatStopsAndStartsFollowing() async throws {
+    let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+    let w = UIWindow(windowScene: scene), s = UIScrollView(frame: CGRect(x: 0, y: 0, width: 300, height: 500))
+    s.contentInsetAdjustmentBehavior = .never
+    w.addSubview(s); w.isHidden = false; defer { w.isHidden = true }
+    let f = ChatFollower()
+    s.contentSize = CGSize(width: 300, height: 3000)
+    f.view = s
+    XCTAssertEqual(s.contentOffset.y, 2500, "öffnet am Ende")
+    s.contentSize.height = 4000; XCTAssertEqual(s.contentOffset.y, 3500, "wächst")
+    s.contentSize.height = 2000; XCTAssertEqual(s.contentOffset.y, 1500, "schrumpft")
+    s.contentInset.bottom = 300; XCTAssertEqual(s.contentOffset.y, 1800, "Tastatur")
+    s.contentInset.bottom = 0; s.frame.size.height = 400; XCTAssertEqual(s.contentOffset.y, 1600, "Fenster")
+    s.contentOffset.y = 200; XCTAssertEqual(s.contentOffset.y, 1600, "das Layout schaltet nichts aus"); XCTAssertTrue(f.follows)
+
+    // The status bar's tap.
+    let id = UUID()
+    f.mark("a", id, 300); f.mark("b", id, 700)
+    f.phase(.animating)
+    for y in stride(from: 1500, through: 0, by: -300) { s.contentOffset.y = CGFloat(y) }
+    f.phase(.idle)
+    XCTAssertFalse(f.follows); XCTAssertEqual(s.contentOffset.y, 0)
+    s.contentSize.height = 2600; XCTAssertEqual(s.contentOffset.y, 0, "bleibt oben")
+    // What is above his line grows: his line stays.
+    f.mark("a", id, 450); XCTAssertEqual(s.contentOffset.y, 150)
+    f.toEnd(); XCTAssertEqual(s.contentOffset.y, 2200)
+
+    // He opens something in the text: he reads there. Closed again, he is back at the end.
+    f.mark("b", id, 2300)
+    f.reads(); s.contentSize.height = 3400
+    XCTAssertEqual(s.contentOffset.y, 2200)
+    s.contentSize.height = 2600
+    try await ms(600)
+    XCTAssertTrue(f.follows)
+    s.contentSize.height = 2700; XCTAssertEqual(s.contentOffset.y, 2300)
+  }
+
+  // (a)
+  func testStreamingStaysAtTheEnd() async throws {
+    try await each { k in
+      let p = try await Page(k, turns: Self.history(12) + [("Und jetzt?", "Ich fange an.")], running: true); defer { p.close() }
+      let s = try await p.open(), t = ScrollTape(s)
+      for i in 0..<60 { p.grow(i % 6 == 5 ? "\n\n" : " " + Self.para); try await ms(60) }
+      try await ms(500)
+      stays(t, "(a) \(k.rawValue) Streaming")
+    }
+  }
+  // (b)
+  func testTheFoldingStepsLeaveItAtTheEnd() async throws {
+    try await each { k in
+      let p = try await Page(k, turns: Self.history(12) + [("Bau das um", "Fertig. " + Self.para)], running: true, steps: 14); defer { p.close() }
+      let s = try await p.open(), t = ScrollTape(s)
+      p.finish()
+      try await ms(1500)
+      stays(t, "(b) \(k.rawValue) Laufende")
+    }
+  }
+  // (c)
+  func testReadAnewStaysAtTheEnd() async throws {
+    try await each { k in
+      let p = try await Page(k, turns: Self.history(30)); defer { p.close() }
+      let s = try await p.open(), t = ScrollTape(s)
+      p.reread()
+      try await ms(3500)
+      p.add("Noch eins", String(repeating: Self.para, count: 12))
+      try await ms(1500)
+      stays(t, "(c) \(k.rawValue) neu gelesen")
+    }
+  }
+  // (d)
+  func testWhoScrolledUpKeepsHisLine() async throws {
+    try await each { k in
+      let p = try await Page(k, turns: Self.history(24) + [("Und jetzt?", "Ich fange an.")], running: true, steps: 6); defer { p.close() }
+      let s = try await p.open()
+      try await p.drag(s, up: 1500)
+      p.remember()
+      XCTAssertEqual(p.shift(), 0)
+      let t = ScrollTape(s)
+      var worst = 0, lost = 0
+      @MainActor func look() { if let d = p.shift() { worst = max(worst, abs(d)) } else { lost += 1 } }
+      for i in 0..<30 { p.grow(" " + Self.para); try await ms(60); if i % 5 == 0 { look() } }
+      p.add("Von anderswo", "Eine neue Zeile. " + Self.para)
+      for _ in 0..<5 { try await ms(100); look() }
+      p.finish()
+      for _ in 0..<8 { try await ms(100); look() }
+      p.reread()
+      for _ in 0..<12 { try await ms(250); look() }
+      t.stop(); t.say("(d) \(k.rawValue) hochgescrollt")
+      print("MESSUNG (d) \(k.rawValue): Lesestelle höchstens \(worst) pt verschoben, \(lost)x nicht zu sehen")
+      XCTAssertLessThanOrEqual(worst, 2, "\(k.rawValue): die Lesestelle ist gewandert")
+      XCTAssertEqual(lost, 0, "\(k.rawValue): die Lesestelle ist weg")
+    }
+  }
+  /// The text goes with his finger, also where rows are drawn for the first time.
+  func testScrollingUpMovesTheTextByHisFingerOnly() async throws {
+    try await each { k in
+      let p = try await Page(k, turns: Self.history(40, tall: 12)); defer { p.close() }
+      let s = try await p.open()
+      var off: [Int] = []
+      for _ in 0..<70 {
+        p.remember()
+        try await swipe(s, to: s.contentOffset.y - 120, steps: 1)
+        try await ms(60)
+        off.append((p.shift(0.3...0.5) ?? 999) - 120)
+      }
+      let bad = off.filter { abs($0) > 2 }
+      print("MESSUNG \(k.rawValue) Hochscrollen: \(bad.count) von \(off.count) Schritten daneben \(bad.prefix(8)), Rest \(Int(ScrollTape.rest(s)))")
+      XCTAssertEqual(bad, [])
+    }
+  }
+  /// He reads the answer while its steps, above his line, fold away; and older turns leave the page.
+  func testStepsFoldingAboveLeaveHisLine() async throws {
+    try await each { k in
+      let p = try await Page(k, turns: Self.history(2) + [("Bau das um", (0..<14).map { "Absatz \($0). " + Self.words($0, 40) }.joined(separator: "\n\n"))], running: true, steps: 14); defer { p.close() }
+      let s = try await p.open()
+      try await p.drag(s, up: 500)
+      p.remember()
+      XCTAssertEqual(p.shift(), 0)
+      let t = ScrollTape(s), high = s.contentSize.height
+      p.finish()
+      var worst = 0, lost = 0
+      for _ in 0..<16 { try await ms(60); if let d = p.shift() { worst = max(worst, abs(d)) } else { lost += 1 } }
+      t.stop(); t.say("(d) \(k.rawValue) Schritte klappen über ihm ein")
+      print("MESSUNG (d) \(k.rawValue): Lesestelle höchstens \(worst) pt verschoben, \(lost)x nicht zu sehen")
+      XCTAssertLessThan(s.contentSize.height, high - 300, "es ist etwas eingeklappt")
+      XCTAssertLessThanOrEqual(worst, 2); XCTAssertEqual(lost, 0)
+    }
+  }
+  // Buzz: its messages are all lazy.
+  @MainActor @Observable final class Box { var m: [BuzzMessage] = [] }
+  struct Host: View {
+    let box: Box
+    var body: some View {
+      MessageList(messages: box.m, loaded: true, error: nil, community: "c", channel: "k", inThread: false)
+        .safeAreaInset(edge: .bottom) { Color.clear.frame(height: 60) }
+    }
+  }
+  func testBuzzKeepsTheSameRules() async throws {
+    func message(_ i: Int, _ n: Int, mine: Bool = false) -> BuzzMessage {
+      try! JSONDecoder().decode(BuzzMessage.self, from: JSONSerialization.data(withJSONObject: ["id": "m\(i)", "pubkey": "p\(i % 3)", "from": "Person \(i % 3)", "text": "Nachricht \(i). " + String(repeating: Self.para, count: n), "at": 1_790_000_000 + i * 400, "mine": mine]))
+    }
+    let fake = try await FakeJeff(); defer { fake.stop() }
+    let p = try await Page(.hermes, turns: []); defer { p.close() }
+    let box = Box(), w = p.w
+    w.rootViewController = UIHostingController(rootView: NavigationStack { Host(box: box) }.environment(Store()).environment(AppNav()))
+    try await ms(200)
+    box.m = (0..<90).map { message($0, 1 + $0 * 7 % 9) }
+    let s = try await p.open()
+    XCTAssertLessThanOrEqual(abs(ScrollTape.rest(s)), 10, "öffnet am Ende")
+    var t = ScrollTape(s)
+    for i in 0..<8 { box.m[89] = message(89, 2 + i); try await ms(80); box.m.append(message(90 + i, 3)); try await ms(80) }
+    stays(t, "Buzz wächst")
+    try await p.drag(s, up: 1500)
+    p.remember(); XCTAssertEqual(p.shift(), 0)
+    t = ScrollTape(s)
+    var worst = 0
+    for i in 0..<8 { box.m.append(message(98 + i, 3)); try await ms(150); worst = max(worst, abs(p.shift() ?? 999)) }
+    t.stop(); t.say("Buzz hochgescrollt"); print("MESSUNG Buzz: Lesestelle höchstens \(worst) pt verschoben")
+    XCTAssertLessThanOrEqual(worst, 2)
+    box.m.append(message(200, 1, mine: true)); try await ms(300)
+    XCTAssertLessThanOrEqual(abs(ScrollTape.rest(s)), 10, "seine eigene Nachricht")
+  }
+  // (e)
+  func testHisOwnMessageBringsHimToTheEnd() async throws {
+    try await each { k in
+      let p = try await Page(k, turns: Self.history(24)); defer { p.close() }
+      let s = try await p.open()
+      try await p.drag(s, up: 1500)
+      XCTAssertGreaterThan(ScrollTape.rest(s), 1000)
+      try await p.send("Mach das bitte")
+      try await ms(900)
+      let t = ScrollTape(s)
+      for _ in 0..<20 { p.grow(" " + Self.para); try await ms(60) }
+      try await ms(400)
+      stays(t, "(e) \(k.rawValue) selbst gesendet")
+    }
+  }
+  // (f)
+  func testKeyboardUpAndDown() async throws {
+    try await each { k in
+      let p = try await Page(k, turns: Self.history(12)); defer { p.close() }
+      let s = try await p.open(), f = try XCTUnwrap(p.all(UITextView.self, p.w).last { $0.isEditable }), high = s.bounds.height - s.adjustedContentInset.bottom
+      let t = ScrollTape(s)
+      f.becomeFirstResponder(); try await ms(1200)
+      let low = s.bounds.height - s.adjustedContentInset.bottom
+      let up = ScrollTape.rest(s)
+      f.resignFirstResponder(); try await ms(1200)
+      print("MESSUNG (f) \(k.rawValue): Raum \(Int(high)) → \(Int(low)), oben \(Int(up)) pt vom Ende")
+      XCTAssertLessThanOrEqual(abs(up), 10)
+      stays(t, "(f) \(k.rawValue) Tastatur", slack: 400)
+      // scrolled up: the line stays
+      try await p.drag(s, up: 900)
+      p.remember()
+      f.becomeFirstResponder(); try await ms(1000)
+      XCTAssertLessThanOrEqual(abs(try XCTUnwrap(p.shift())), 1)
+      f.resignFirstResponder(); try await ms(1000)
+      XCTAssertLessThanOrEqual(abs(try XCTUnwrap(p.shift())), 1)
+    }
+  }
+  // (g)
+  func testLongTallHistoryAtEveryTypeSize() async throws {
+    try await each { k in
+      for (type, name) in [(DynamicTypeSize.large, "normal"), (.accessibility2, "gross")] {
+        let p = try await Page(k, turns: Self.history(40, tall: 23) + [("Und jetzt?", "Ich fange an.")], running: true, type: type); defer { p.close() }
+        let s = try await p.open()
+        XCTAssertLessThanOrEqual(abs(ScrollTape.rest(s)), 10, "\(k.rawValue) \(name): öffnet am Ende")
+        let t = ScrollTape(s)
+        for _ in 0..<25 { p.grow(" " + Self.para); try await ms(60) }
+        p.finish(); try await ms(800)
+        stays(t, "(g) \(k.rawValue) \(name)")
+      }
+    }
+  }
+  // (h)
+  func testAnotherWidth() async throws {
+    try XCTSkipIf(UIDevice.current.userInterfaceIdiom != .pad, "nur iPad")
+    try await each { k in
+      let p = try await Page(k, turns: Self.history(24) + [("Und jetzt?", "Ich fange an.")], running: true, size: CGSize(width: 1000, height: 800)); defer { p.close() }
+      let s = try await p.open()
+      for _ in 0..<20 { p.grow(" " + Self.para); try await ms(60) }
+      try await ms(300)
+      for size in [CGSize(width: 600, height: 800), CGSize(width: 800, height: 1100), CGSize(width: 1000, height: 800)] {
+        let t = ScrollTape(s)
+        p.w.frame.size = size; p.w.layoutIfNeeded()
+        try await ms(1500)
+        stays(t, "(h) \(k.rawValue) am Ende, Breite \(Int(size.width))", slack: 40)
+      }
+      try await p.drag(s, up: 1800)
+      let spot = try XCTUnwrap(ChatKeep.shared.spots["s1"], "Stelle gemerkt")
+      for size in [CGSize(width: 600, height: 800), CGSize(width: 1000, height: 800)] {
+        let t = ScrollTape(s)
+        p.w.frame.size = size; p.w.layoutIfNeeded()
+        try await ms(1500)
+        t.stop(); t.say("(h) \(k.rawValue) hochgescrollt, Breite \(Int(size.width))")
+        print("MESSUNG (h) Offsets", t.shots.map { Int($0.offset) }.reduce(into: [Int]()) { if $0.last != $1 { $0.append($1) } }.prefix(12))
+        let now = try XCTUnwrap(ChatKeep.shared.spots["s1"], "nicht ans Ende")
+        print("MESSUNG (h) \(k.rawValue) hochgescrollt \(Int(size.width)): \(spot) → \(now)")
+        XCTAssertEqual(now.row, spot.row); XCTAssertLessThanOrEqual(abs(now.step - spot.step), 2)
+      }
+    }
+  }
+}
