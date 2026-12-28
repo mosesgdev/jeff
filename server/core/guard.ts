@@ -6,7 +6,7 @@
 //  - Requests with a body must be JSON (no preflight-free form or text/plain POSTs).
 // Token routes (agent tools calling in) are checked by their own handler and skip the browser rules.
 // The one exception to "Host must be loopback" is the tailnet door (Tailscale Serve, see devices.ts): it
-// needs an allowed tailnet login and a paired device token, then the same browser rules apply.
+// needs that door's one tailnet login and a paired device token, then the same browser rules apply.
 import type { IncomingMessage } from "node:http";
 import { refuseTailnet, viaTailnet } from "./devices.ts";
 
@@ -17,7 +17,7 @@ export const appOrigins = (port: number) =>
 
 /** The terminal socket (/api/term): a browser must come from the app page. Browsers always send an Origin on a
  *  WebSocket handshake, so a missing one is a native client (the iPhone app), which `refuse` still holds to
- *  loopback or the tailnet door with an allowed login and a paired device token. */
+ *  loopback or the tailnet door with its one login and a paired device token. */
 export const termOriginOk = (origin: string | undefined, port: number) => origin === undefined || appOrigins(port).has(origin);
 
 /** null = allowed, otherwise the reason. */

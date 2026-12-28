@@ -1,14 +1,20 @@
 // The tailnet door: the iPhone reaches Jeff through Tailscale Serve on mini1 (tailnet only, never Funnel).
 // Serve proxies to 127.0.0.1 with the tailnet Host and the caller's identity (Tailscale-User-Login), which
-// it sets itself. A request through that door needs both: an allowed login (the owner's, or one of
-// server.tailnet.logins) and a paired device token
+// it sets itself. A request through that door needs both: the owner's login and a paired device token
 // (Authorization: Bearer, or the jeff_device cookie so plain image loads carry it too).
+// Serve hands the caller's own Host header on, so "Host: localhost" proves nothing: whatever carries a proxy's
+// headers is never loopback.
+// Further doors (server.tailnet.doors) belong to a second tailscaled in another tailnet. Each has its own unix
+// socket: whatever arrives there came through that door, whatever it claims. A userspace tailscaled also forwards
+// plain TCP to 127.0.0.1:<any port>; that looks like loopback here and has to be shut in that tailnet's rules.
 // Pairing: the Mac app asks for a short code (only over loopback), the phone trades it once for a token.
 // Only the token's hash is stored (data/devices.json).
 import { createHash, randomBytes, randomInt } from "node:crypto";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
-import type { IncomingMessage } from "node:http";
-import { config, dataPath } from "./config.ts";
+import { chmodSync, existsSync, lstatSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
+import type { IncomingMessage, Server } from "node:http";
+import { createServer, type Socket } from "node:net";
+import { isAbsolute } from "node:path";
+import { config, dataPath, type Door } from "./config.ts";
 import { HttpError, route } from "./http.ts";
 
 type Device = { id: string; name: string; hash: string; createdAt: number; lastSeen?: number };
@@ -34,12 +40,42 @@ function save(list: Device[]) {
 
 const hostname = (h: string) => h.replace(/:\d+$/, "").toLowerCase();
 
-/** true = the request came in through Tailscale Serve's tailnet name. */
+/** The connections that came in through a further door's socket. */
+const doorOf = new WeakMap<Socket, Door>();
+
+/** Opens the socket of every further door; its connections go to the one HTTP server (routes, streams, WebSockets). */
+export function openDoors(server: Server): ReturnType<typeof createServer>[] {
+  const doors = config().server.tailnet?.doors;
+  return (Array.isArray(doors) ? doors : []).flatMap((d) => {
+    if (![d?.host, d?.login, d?.socket].every((x) => typeof x === "string" && x) || !isAbsolute(d.socket)) {
+      console.error("[jeff] server.tailnet.doors: an entry needs host, login and socket (absolute path), skipped");
+      return [];
+    }
+    const s = createServer((sock) => {
+      doorOf.set(sock, d);
+      server.emit("connection", sock);
+    });
+    s.on("error", (e) => console.error(`[jeff] door ${d.socket}: ${e.message}`));
+    try {
+      // Left over from the last run. Anything but a socket stays, and listen reports it.
+      if (lstatSync(d.socket, { throwIfNoEntry: false })?.isSocket()) unlinkSync(d.socket);
+      s.listen(d.socket, () => chmodSync(d.socket, 0o600));
+    } catch (e) {
+      console.error(`[jeff] door ${d.socket}: ${(e as Error).message}`);
+    }
+    return [s];
+  });
+}
+
+const isLocal = (req: IncomingMessage) => /^(127\.0\.0\.1|::1|::ffff:127\.0\.0\.1)$/.test(req.socket.remoteAddress ?? "");
+
+/** true = the request came in through a tailnet door (or another proxy), so it is not the Mac's loopback. */
 export function viaTailnet(req: IncomingMessage): boolean {
+  if (doorOf.has(req.socket)) return true;
+  // Serve always sets X-Forwarded-*, whatever Host the caller sent.
+  if (Object.keys(req.headers).some((h) => h.startsWith("x-forwarded-") || h.startsWith("tailscale-"))) return true;
   const t = config().server.tailnet;
-  if (!t) return false;
-  const local = /^(127\.0\.0\.1|::1|::ffff:127\.0\.0\.1)$/.test(req.socket.remoteAddress ?? "");
-  return local && hostname(String(req.headers.host ?? "")) === t.host.toLowerCase();
+  return !!t && isLocal(req) && hostname(String(req.headers.host ?? "")) === t.host.toLowerCase();
 }
 
 function token(req: IncomingMessage): string | null {
@@ -51,21 +87,22 @@ function token(req: IncomingMessage): string | null {
 
 const PAIR_PATH = "/api/devices/pair";
 
-/** The owner, or one of the further logins in the config. Whole address, case ignored; no owner = nobody. */
-function allowedLogin(login: string): boolean {
-  const t = config().server.tailnet;
-  if (!login || !t?.owner) return false;
-  const more = Array.isArray(t.logins) ? t.logins : [];
-  return [t.owner, ...more].some((x) => typeof x === "string" && x.toLowerCase() === login.toLowerCase());
-}
-
 /** For a tailnet request: null = allowed, otherwise the reason. */
 export function refuseTailnet(req: IncomingMessage): string | null {
-  if (!allowedLogin(String(req.headers["tailscale-user-login"] ?? ""))) return "tailnet-user";
+  const door = doorOf.get(req.socket);
+  const t = config().server.tailnet;
+  if (!door && !isLocal(req)) return "host";
+  // To a unix socket Serve sends "Host: localhost" and the caller's own in X-Forwarded-Host.
+  const host = hostname(String(req.headers[door ? "x-forwarded-host" : "host"] ?? ""));
+  const want = door?.host ?? t?.host;
+  if (!want || host !== want.toLowerCase()) return "host";
+  // Each door lets in exactly its own login.
+  const login = (door ? door.login : t?.owner)?.toLowerCase();
+  if (!login || String(req.headers["tailscale-user-login"] ?? "").toLowerCase() !== login) return "tailnet-user";
   if (req.method === "POST" && (req.url ?? "").split("?")[0] === PAIR_PATH) return null;
-  const t = token(req);
-  if (!t) return "device";
-  const hash = sha(t);
+  const tok = token(req);
+  if (!tok) return "device";
+  const hash = sha(tok);
   const list = load();
   const d = list.find((x) => x.hash === hash);
   if (!d) return "device";
