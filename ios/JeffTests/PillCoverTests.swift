@@ -47,7 +47,7 @@ import XCTest
     let end = s.contentOffset.y
     let foot = w.bounds.height - w.safeAreaInsets.bottom - 56 - T.pillStrip
     for up in [0, 20, 44, 100, 600] as [CGFloat] {
-      s.setContentOffset(CGPoint(x: 0, y: end - up), animated: false)
+      try await swipe(s, to: end - up)
       try await Task.sleep(for: .milliseconds(150))
       let behind = ink(w, foot + 1, w.bounds.height - w.safeAreaInsets.bottom), above = ink(w, foot - 200, foot - T.headFade)
       print("MESSUNG Pille \(Int(up)) pt: dahinter \(behind), darüber \(above)")
@@ -61,7 +61,7 @@ import XCTest
         try await Task.sleep(for: .milliseconds(1200))
         let s = try XCTUnwrap(scroller(w)), end = s.contentOffset.y
         for up in [0, 44] as [CGFloat] {
-          s.setContentOffset(CGPoint(x: 0, y: end - up), animated: false)
+          try await swipe(s, to: end - up)
           try await Task.sleep(for: .milliseconds(200))
           let img = UIGraphicsImageRenderer(bounds: w.bounds).image { _ in w.drawHierarchy(in: w.bounds, afterScreenUpdates: true) }
           try img.pngData()!.write(to: URL(fileURLWithPath: "\(dir)/ios-\(dark ? "dunkel" : "hell")-\(Int(up)).png"))
@@ -108,7 +108,7 @@ import XCTest
     defer { w.isHidden = true }
     try await Task.sleep(for: .milliseconds(1000))
     let s = try XCTUnwrap(scroller(w)), rest = t.foot.minY
-    s.setContentOffset(CGPoint(x: 0, y: s.contentOffset.y - 400), animated: false)
+    try await swipe(s, to: s.contentOffset.y - 400)
     try await Task.sleep(for: .milliseconds(300))
     let was = s.contentOffset.y
     t.on = true
@@ -149,7 +149,7 @@ import XCTest
         // 8 pt: the padding under the "end" marker, as when the page opens
         XCTAssertEqual(s.contentOffset.y, end, accuracy: 10, "who stood at the end still does with the keyboard up")
         for up in [0, 20, 44, 100] as [CGFloat] {
-          s.setContentOffset(CGPoint(x: 0, y: end - up), animated: false)
+          try await swipe(s, to: end - up)
           try await Task.sleep(for: .milliseconds(250))
           let (px, wd) = pixels(w)
           func differs(_ a: Int, _ b: Int) -> Double {

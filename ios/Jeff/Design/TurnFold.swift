@@ -19,7 +19,7 @@ struct AgentRunView: View {
     let p = TurnSum.split(run.items, live: live)
     if live {
       ForEach(Self.groups(run.items)) { g in
-        if let t = g.text { MarkdownText(text: t) } else { StepsGroup(items: g.steps) }
+        if let t = g.text { MarkdownText(text: t).environment(\.chatMarkBase, g.id) } else { StepsGroup(items: g.steps).chatMark(g.id) }
       }
     } else {
       if !p.way.isEmpty {
@@ -38,7 +38,7 @@ struct AgentRunView: View {
           }
         }
       }
-      ForEach(p.answer) { MarkdownText(text: $0.text ?? "") }
+      ForEach(p.answer) { MarkdownText(text: $0.text ?? "").environment(\.chatMarkBase, $0.id) }
     }
   }
 
@@ -57,9 +57,10 @@ struct AgentRunView: View {
 private struct UpdateRow: View {
   let item: T3Item
   @State private var open = false
+  @Environment(\.chatFollower) private var follower
   var body: some View {
     VStack(alignment: .leading, spacing: T.s05) {
-      Button { withAnimation(.snappy(duration: 0.2)) { open.toggle() } } label: {
+      Button { if !open { follower?.reads() }; withAnimation(.snappy(duration: 0.2)) { open.toggle() } } label: {
         HStack(alignment: .firstTextBaseline, spacing: T.gap) {
           if let at = item.at, at > 0 { Text(StatusPill.clock(at, now: at)).font(T.micro).foregroundStyle(T.ink3).fixedSize() }
           Text(TurnSum.firstSentence(item.text ?? "")).font(T.meta).foregroundStyle(T.ink2).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
