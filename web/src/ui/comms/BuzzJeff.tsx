@@ -5,6 +5,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { post } from "../../lib/api.ts";
 import type { BuzzMsg } from "../../lib/buzz.ts";
+import { addToDraft, draftKey } from "../../lib/buzzDraft.ts";
 import { Md } from "../../lib/md.tsx";
 import { Button, Composer, Icon, IconButton, LinkButton } from "../ui.tsx";
 import { dayLabel, hhmm } from "./shared.tsx";
@@ -18,13 +19,8 @@ type State = { chat: string; turns: Turn[]; focusId: string | null };
 const kept = new Map<string, State>();
 const sec = (at: number) => at * 1000;
 
-/** Put a draft into the Buzz composer of a place (channel or thread), mounted or not. */
-export function putDraft(c: string, ch: string, root: string | null, text: string) {
-  try {
-    localStorage.setItem(`jeff.buzz.draft:${c}:${ch}:${root ?? ""}`, text);
-  } catch {}
-  window.dispatchEvent(new CustomEvent("rd-mo-restore", { detail: { place: `${c}|${ch}|${root ?? ""}`, text } }));
-}
+/** Jeff's draft goes into the Buzz composer of a place (channel or thread), open or not, below what is already there. */
+export const putDraft = (c: string, ch: string, root: string | null, text: string) => addToDraft(draftKey(c, ch, root), { text, at: "below", focus: true });
 
 function material(o: { where: string; comm: string | null; msgs: BuzzMsg[]; focus: BuzzMsg | null; extra: BuzzMsg[]; agent: string; who: (m: BuzzMsg) => string }) {
   const line = (m: BuzzMsg) => `${o.who(m)} (${dayLabel(sec(m.at))} ${hhmm(sec(m.at))}): ${m.deleted ? "[gelöscht]" : m.text}`;

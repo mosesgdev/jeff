@@ -6,10 +6,10 @@
 // notified: "@." or outside the channel) and the Markdown marks set apart. Nothing here changes a glyph's width,
 // so the caret stays where the text is.
 import { Fragment, useEffect, useState, type ReactNode } from "react";
+import type { Pick } from "../../lib/buzzDraft.ts";
 import { Card, linksOf, wantsCard } from "./BuzzLinks.tsx";
 import { Icon, Switch, cx } from "../ui.tsx";
 
-export type Pick = { pk: string; name: string; quiet?: boolean };
 export type Chip = { start: number; end: number; pk: string; name: string; quiet: boolean; outside: boolean; bot: boolean };
 type Person = { name?: string; bot?: boolean };
 

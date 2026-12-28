@@ -66,9 +66,9 @@ export type SendSpec = Omit<Sending, "id"> & {
 
 /** Sends go out at once (Alex, 9 Dec 2026: "einfach sofort abschicken"), no hold and no Rückgängig.
  *  While the call runs the message shows in the page as "sendet …"; the real one replaces it when it
- *  arrives. On failure the text (and Buzz files) go back into the composer through `restoreEvent`
- *  ({ place, text, files }) and a short note says "Nicht gesendet – nochmal?". */
-export function useSend(restoreEvent: string) {
+ *  arrives. On failure the text goes back into the composer, through `restoreEvent` ({ place, text, files }) or the
+ *  send's own `onFail` (Buzz: lib/buzzDraft.ts, which also reaches a composer that is not open), and a short note says "Nicht gesendet – nochmal?". */
+export function useSend(restoreEvent?: string) {
   const [sending, setSending] = useState<Sending[]>([]);
   const [note, setNote] = useState<string | null>(null);
   const send = ({ run, onFail, ...s }: SendSpec) => {
@@ -79,7 +79,7 @@ export function useSend(restoreEvent: string) {
       () => setSending((l) => l.filter((y) => y.id !== x.id)),
       (e) => {
         setSending((l) => l.filter((y) => y.id !== x.id));
-        window.dispatchEvent(new CustomEvent(restoreEvent, { detail: x }));
+        if (restoreEvent) window.dispatchEvent(new CustomEvent(restoreEvent, { detail: x }));
         onFail?.();
         const why = String(e?.message ?? e ?? "").trim();
         setNote(`Nicht gesendet – nochmal?${why ? ` (${why.slice(0, 80)})` : ""}`);
