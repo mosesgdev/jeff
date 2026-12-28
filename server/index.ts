@@ -11,7 +11,7 @@ import { dispatch, json, route, takesGzip } from "./core/http.ts";
 import { attachLive, currentBuild, liveClientList, watchBuild } from "./core/live.ts";
 import { attachHermesBridge } from "./hermes/bridge.ts";
 import { hermesHealth } from "./hermes/rest.ts";
-import { askRoutes } from "./hermes/ask.ts";
+import { askRoutes } from "./asks/index.ts";
 import { commandRoutes } from "./hermes/commands.ts";
 import { mediaRoutes } from "./hermes/media.ts";
 import { voiceRoutes, watchCallSetup } from "./voice/index.ts";

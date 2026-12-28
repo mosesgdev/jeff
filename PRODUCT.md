@@ -457,6 +457,13 @@ selected text, pick a colour, paste from the clipboard history. Design rules: DE
 - **Nothing leaves Jeff by itself.** No session content, summary or answer is published to a shared
   place (Buzz channel or thread, mail, WhatsApp) without Alex sending that one message himself. A
   session's link to a Buzz thread means "started from here", never "answers here".
+- **"Jeff fragen" chats stay.** What Alex asks beside a Buzz channel, thread or message (and at an Eingang item) keeps
+  its place on the server: after a reload or a restart the panel shows the same chat again, and a follow-up runs in the
+  same Hermes session. A question about another message is its own chat; the earlier ones stay in the panel's menu. The
+  conversation is read from Hermes, Jeff stores only place, title and questions (`server/asks`). These chats are quiet:
+  in no overview, no Bereich list, never "Braucht dich", no push. Alex finds them by person, channel or question in the
+  launcher and in the search, Jeff through `jeff_sessions(query)`. Only once Alex opens one as a session does it behave
+  like one. Automatic drafts and mail summaries are not chats: in no list and no search.
 - **State Alex created stays with him.** Done, later, chosen option, edited draft: kept per device,
   with a snapshot so a done Ding can be reopened after its source moved on. A done mark is never
   dropped for its age; after two days only a tombstone stays (`web/src/lib/eingangDone.ts`).
@@ -518,7 +525,7 @@ Runde 2 (Dez 2026): Rechner, Quick Actions auf markiertem Text, Color Picker; da
 
 - **⌘Space:** ohne Eingabe „Braucht dich“ (höchstens 5, direkt beantwortbar: Optionen, Erlauben/Ablehnen,
   Antworten) und „Zuletzt“ (höchstens 5), gleiche Regeln wie Home. Mit Eingabe: Apps (starten, laufende wechseln),
-  offene Fenster, Sessions, Bereiche, Befehle. ↵ führt aus; Sessions und Bereiche öffnen im Jeff-Hauptfenster.
+  offene Fenster, Sessions, frühere „Jeff fragen“-Chats (nur beim Tippen, nie ohne Eingabe), Bereiche, Befehle. ↵ führt aus; Sessions und Bereiche öffnen im Jeff-Hauptfenster.
   Ist ⌘Space noch von Apples Spotlight belegt, sagen es die Einstellungen und das Menüleisten-Menü.
   Das Suchfeld in Jeffs Navbar ist derselbe Launcher (Alex, 23 Dez): Ein Klick öffnet ihn und schließt einen offenen
   nicht. Läuft er nicht, ist die App älter oder ist es ein Browser-Tab, macht der Klick, was ⌘J macht: Jeffs Seite mit

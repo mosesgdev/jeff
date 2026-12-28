@@ -3,6 +3,10 @@
 // what was sent (transcripts, titles, previews, quotes, search) cuts it off here.
 export const APP_NOTE = "\n\n[Jeff · App]\n";
 
+/** What a "Jeff fragen" chat (server/hermes/ask.ts) is about, behind Alex's question: for Jeff, never shown. */
+export const ASK_NOTE = "\n\n[Jeff · Ding im Eingang]\n";
+const question = (t: string) => t.split(ASK_NOTE)[0];
+
 /** Where the app's blocks end, line by line (server/hermes/note.ts, projects/page.ts, projects/coordinatorText.ts). */
 const NOTE_END = /^Diese Notiz kommt von der App, nicht von .*$/m;
 const BLOCK_START = /^\[(?:Projektkontext|Koordinator)\b/;
@@ -16,21 +20,19 @@ const after = (t: string, end: RegExp) => {
  *  the app's note behind it: cutting at the first note lost every message after the first (26 Dec). */
 export function sentParts(raw: string): string[] {
   const [first, ...rest] = raw.split(APP_NOTE);
-  const out = [first];
+  const out = [question(first)];
   for (const seg of rest) {
     // A message steered into a running turn has a block without the display note before it.
     let t = BLOCK_START.test(seg) ? seg : after(seg, NOTE_END);
     while (BLOCK_START.test(t)) t = after(t, BLOCK_END);
-    if (t.trim()) out.push(t);
+    if (t.trim()) out.push(question(t));
   }
   return out;
 }
 
 /** The text without the app's note. Also the form a one-line preview gives it (whitespace folded to spaces). */
 export function stripAppNote(text: string): string {
-  const i = text.indexOf(APP_NOTE);
-  const t = i >= 0 ? text.slice(0, i) : text;
-  return t.replace(/\s+\[Jeff · App\](?:\s[\s\S]*)?$/, "");
+  return question(text.split(APP_NOTE)[0]).replace(/\s+\[Jeff · (?:App|Ding im Eingang)\](?:\s[\s\S]*)?$/, "");
 }
 
 /** The same inside raw JSON (an SSE line of T3's transcript): every string value loses its note. */

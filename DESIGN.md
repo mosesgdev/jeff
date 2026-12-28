@@ -986,7 +986,11 @@ switch to Buzz Desktop. Jeff's colours and tokens, never Buzz's lime.
   panel's conversation shrinks and scrolls (64px at least, the edge fades while more follows); head, quick questions and
   Jeff's field stay whole. Both fields grow to 120px, in a low window to 13vh, then scroll inside. Jeff's send button
   carries the spark and the name "Jeff fragen" (`Composer` `sendAs`), the one to the person keeps the arrow. A new
-  question goes to the top of the panel's list; the page and the message list never move.
+  question goes to the top of the panel's list; the page and the message list never move. The panel opens with the last
+  chat of this place, also after a reload. Its ••• menu holds the rest and nothing else in the panel does: "Neu", "Als
+  Session öffnen", then "Frühere Chats hier" (question, time quietly at the end). An empty panel with earlier chats
+  adds one quiet line, "Zuletzt hier: …"; without earlier chats it looks as it always did. A chat Hermes no longer has
+  says so in one sentence, with "Neu".
 - **Nothing replaces typed text in a Buzz composer** (`lib/buzzDraft.ts`): Jeff's draft goes below it after a blank line
   (focus in the field, caret at the end, the same draft only once), a failed send comes back above it (the caret keeps
   its place) with attachments, mentions and channel links, also when its channel or thread is closed meanwhile. Field

@@ -258,6 +258,23 @@ export function adoptHermes(native: string, o: { area: string | null; title?: st
   return file.value.sessions[id];
 }
 
+/** Alex opens a "Jeff fragen" chat (server/asks) as a session: it joins the list as answered, opened and read, so it
+ *  brings no card and no push by itself; its next answer is news like any session's. Its title is kept (Hermes only
+ *  has the technical one). Throws when Hermes no longer has the chat. */
+export async function adoptAsk(native: string, o: { title: string; area: string | null; at: number; busy: boolean }): Promise<SessionRecord> {
+  const id = sessionKey("hermes", native);
+  if (file.value.sessions[id]) return file.value.sessions[id];
+  const last = (await harnesses.get("hermes")?.lastTurn?.(native)) ?? null;
+  if (file.value.sessions[id]) return file.value.sessions[id];
+  const text = last?.role === "assistant" ? stripNote(last.text).trim() : "";
+  const now = Date.now();
+  const area = o.area && config().areas.some((a) => a.id === o.area) ? o.area : null;
+  file.update((v) => (v.sessions[id] = { id, harness: "hermes", native, area, title: o.title, titleSource: "user", state: o.busy ? "running" : "replied", ...(text ? { preview: cleanLine(oneLine(text)), answer: answerText(text) } : {}), stateAt: now, seenAt: now, readStateAt: now, ...(last?.users != null ? { users: last.users, usersAt: now } : {}), item: null, buzz: null, createdAt: o.at, updatedAt: now }));
+  file.flush();
+  publish({ t: "session.changed", session: file.value.sessions[id] });
+  return file.value.sessions[id];
+}
+
 /** A session that still has a stock placeholder ("Hermes-Session") gets a telling one: its first user line, else
  *  "zu „<its first child>“", else its last line (the failure) in short with the start date. A model may name it better afterwards.
  *  Never touches a title Alex or a model gave. */

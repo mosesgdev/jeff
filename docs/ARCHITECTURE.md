@@ -147,6 +147,11 @@ and the transport is one file.
   message, one queue, two at a time, a failure waits for Alex. Buzz and WhatsApp drafts in `data/eingang-drafts.json`,
   mail through `runJeff("draft")`. The routes only read: `/api/buzz/inbox`, `/api/mail/eingang` and `/api/wa/chats`
   items carry `draft` and `reply`; changes go out as `eingang.draft`. `POST /api/eingang/draft` makes one now.
+- "Jeff fragen" chats (`asks/`, `data/asks.json`): which Hermes session belongs to which place (community, channel,
+  thread, message), its readable title and Alex's questions; never the answers, those are read from Hermes. Apart from
+  `data/sessions.json` on purpose, so the chats are in no list and send no push; "Als Session öffnen" adopts one there.
+  `POST /api/ask`, `GET /api/ask/chats?place=`, `GET /api/ask/chats/:chat`, `POST /api/ask/chats/:chat/open`. Older
+  chats come in once with `scripts/backfill-asks.ts` (dry run without `--apply`).
 - Eingang marks (`eingang/state.ts`, `data/eingang.json`, `web/src/ui/eingang/store.ts`): what Alex did per item id.
   Sources keep delivering the same item long after it is done (a `replied` session until it is closed, mail for
   14 days, open WhatsApp chats), so a done mark is never deleted for its age: after two days the page shrinks it

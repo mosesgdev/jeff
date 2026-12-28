@@ -654,6 +654,7 @@
   color: var(--ink);
 }
 .rd .mo-askh .rd-ib {
+  --hit-x: calc(var(--gap) / -2);
   border-radius: var(--r-full);
 }
 .rd .mo-askq {
@@ -736,6 +737,30 @@
 }
 .rd .mo-askquick .rd-btn {
   border-radius: var(--r-full);
+}
+/* why the conversation is not here (Hermes no longer has it, Jeff's server is away) */
+.rd .mo-asknote {
+  margin: 0;
+  padding: 0 var(--s2);
+  text-wrap: pretty;
+}
+/* empty panel: the way back to the last chat of this place, one quiet line on the head's edge */
+.rd .mo-asklast {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--gap-icon);
+  max-width: 100%;
+  min-height: 28px;
+  padding: 0 var(--s2);
+  text-decoration: none;
+}
+/* 36px to hit, without reaching into the buttons above or the field below */
+.rd .mo-asklast::before {
+  inset: -4px 0;
+}
+.rd .mo-asklast > .rd-ico {
+  flex: none;
 }
 .rd .mo-askc.rd-cw,
 .rd .mo-askc {

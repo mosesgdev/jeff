@@ -287,7 +287,7 @@ export function BuzzPage({ focus, agent, session }: { focus: BuzzFocus | null; a
         ) : !open ? (
           <Quiet>Hier gibt es noch keinen Kanal.</Quiet>
         ) : (
-          <ChannelView key={keyOf(open)} ch={open} comm={multi ? comm(open.c) : null} jump={thread ? null : jump} thread={thread} onThread={(root) => (setThread(root), setJump(null))} canvas={canvas && !thread} onCanvas={() => (setCanvas(!(canvas && !thread)), setThread(null))} onLeft={() => (setSelState(null), setThread(null), setCanvas(false), load())} send={send} sending={sending} agent={agent} author={author(open.c)} setNote={setNote} />
+          <ChannelView key={keyOf(open)} ch={open} comm={multi ? comm(open.c) : null} jump={thread ? null : jump} thread={thread} onThread={(root) => (setThread(root), setJump(null))} canvas={canvas && !thread} onCanvas={() => (setCanvas(!(canvas && !thread)), setThread(null))} onLeft={() => (setSelState(null), setThread(null), setCanvas(false), load())} send={send} sending={sending} agent={agent} author={author(open.c)} setNote={setNote} onSession={setSess} />
         )}
         {!actOn && threadIn === "sheet" && !sess && threadView && (
           <>
@@ -304,7 +304,7 @@ export function BuzzPage({ focus, agent, session }: { focus: BuzzFocus | null; a
               <ThreadView key={actSel.key + actSel.root} ch={actCh} root={actSel.root} jump={actSel.msg.id} sheet={false} onClose={() => setActSel(null)} send={send} sending={sending} agent={agent} author={author(actCh.c)} setNote={setNote} onSession={setSess} />
             ) : (
               <div className="bz-thread pane bz-actpv">
-                <ChannelView key={actSel.key} ch={actCh} comm={multi ? comm(actCh.c) : null} jump={actSel.msg.id} thread={null} onThread={(root) => setActSel({ ...actSel, root })} canvas={false} onCanvas={() => pick(actCh)} onLeft={() => (setActSel(null), load())} send={send} sending={sending} agent={agent} author={author(actCh.c)} setNote={setNote} />
+                <ChannelView key={actSel.key} ch={actCh} comm={multi ? comm(actCh.c) : null} jump={actSel.msg.id} thread={null} onThread={(root) => setActSel({ ...actSel, root })} canvas={false} onCanvas={() => pick(actCh)} onLeft={() => (setActSel(null), load())} send={send} sending={sending} agent={agent} author={author(actCh.c)} setNote={setNote} onSession={setSess} />
               </div>
             )
           ) : thread && threadIn === "side" ? threadView : canvas && open && <CanvasPane key={keyOf(open)} c={open.c} ch={open.id} title={"#" + open.name} onClose={() => setCanvas(false)} />}
@@ -419,7 +419,7 @@ function useReadMark(c: string, o: { channel?: string; root?: string }, msgs: Bu
 
 type ViewProps = { ch: Ch; jump: string | null; send: (s: SendSpec) => void; sending: Sending[]; agent: string; author: string | null; setNote: (t: string) => void };
 
-function ChannelView({ ch, comm, jump, thread, onThread, canvas, onCanvas, onLeft, send, sending, agent, author, setNote }: ViewProps & { comm: string | null; thread: string | null; onThread: (root: string) => void; canvas: boolean; onCanvas: () => void; onLeft: () => void }) {
+function ChannelView({ ch, comm, jump, thread, onThread, canvas, onCanvas, onLeft, send, sending, agent, author, setNote, onSession }: ViewProps & { onSession: (id: string) => void; comm: string | null; thread: string | null; onThread: (root: string) => void; canvas: boolean; onCanvas: () => void; onLeft: () => void }) {
   const hasCanvas = useHasCanvas(ch.c, ch.id, ch.dm);
   const { msgs, error, newFrom, older, loadOlder, pins } = useMsgs("channel", ch.c, ch.id, ch.id);
   const acts = useContext(ActsCtx);
@@ -464,6 +464,9 @@ function ChannelView({ ch, comm, jump, thread, onThread, canvas, onCanvas, onLef
         <AskJeff
           place={place}
           target={ask}
+          onTarget={setAsk}
+          onSession={onSession}
+          area={ch.area}
           where={title}
           comm={comm}
           msgs={msgs}
@@ -533,7 +536,7 @@ function ThreadView({ ch, root, jump, sheet, onPlace, onClose, onChannel, send, 
         <IconButton icon="x" label="Thread schließen (Esc)" onClick={onClose} />
       </header>
       <MsgList c={ch.c} here={{ ch: ch.id, root }} where={title} msgs={msgs} error={error} jump={jump} onAsk={(focus) => setAsk({ focus, n: Date.now() })} sending={sending.filter((s) => s.place === place)} agent={agent} setNote={setNote} sepAfterFirst={msgs ? msgs.length - 1 : 0} empty="Diesen Thread gibt es nicht mehr." />
-      {ask && msgs && <AskJeff place={place} target={ask} where={`Thread in ${title}`} comm={null} msgs={msgs} agent={agent} draft={author ? { label: "In Antwort übernehmen", put: (t) => putDraft(ch.c, ch.id, root, t) } : null} onClose={() => setAsk(null)} />}
+      {ask && msgs && <AskJeff place={place} target={ask} onTarget={setAsk} onSession={onSession} area={ch.area} where={`Thread in ${title}`} comm={null} msgs={msgs} agent={agent} draft={author ? { label: "In Antwort übernehmen", put: (t) => putDraft(ch.c, ch.id, root, t) } : null} onClose={() => setAsk(null)} />}
       <BuzzComposer c={ch.c} ch={ch.id} root={root} author={author} placeholder={`Im Thread antworten, als ${author}`} send={send} place={place} alsoTo={ch.dm ? undefined : title} />
     </div>
   );

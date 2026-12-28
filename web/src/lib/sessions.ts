@@ -130,6 +130,8 @@ export const startSession = (s: { project?: string | null; meeting?: string | nu
     upsert(x);
     return x;
   });
+/** A "Jeff fragen" chat (server/asks) becomes a session like any other, once. */
+export const openAsk = (chat: string) => post<Session>(`/api/ask/chats/${encodeURIComponent(chat)}/open`, {}).then((s) => (upsert(s), s));
 const act = (id: string, what: string, body?: unknown) => post<Session>(`/api/sessions/${encodeURIComponent(id)}/${what}`, body);
 export const renameSession = (id: string, title: string) => act(id, "title", { title }).then(upsert);
 export const reopenSession = (id: string) => act(id, "reopen").then(upsert);

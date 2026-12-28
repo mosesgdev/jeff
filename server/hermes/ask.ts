@@ -1,38 +1,44 @@
-// POST /api/ask: one turn with Jeff about an Eingang item (the Fokus margin). The server runs it on
-// its own gateway client and answers with the whole reply, so the page needs no streaming for it.
-// Each item keeps its own small Hermes session (`chat`), so follow-ups have the context.
-import { HttpError, need, route } from "../core/http.ts";
+// One turn with Jeff in a small Hermes session of its own, on the server's gateway client; the whole reply comes back
+// at once, so nobody needs streaming for it. Used by "Jeff fragen" (server/asks, chats Alex leads) and by the automatic
+// drafts and summaries (server/eingang/replies.ts, server/mail/jeff.ts), which nobody continues.
+import { HttpError } from "../core/http.ts";
 import { gatewayClient } from "./client.ts";
 import { ownText } from "../../web/src/lib/compaction.ts";
+import { ASK_NOTE } from "../../web/src/lib/appNote.ts";
 import { stripNote } from "./note.ts";
 
-const CONTEXT_MARKER = "\n\n[Jeff · Ding im Eingang]\n";
 const runtimes = new Map<string, string>(); // stored → runtime
 const textOf = (c: unknown): string => (typeof c === "string" ? c : Array.isArray(c) ? c.map((p: any) => p?.text ?? "").join("") : "");
 
 async function runtimeFor(chat: string) {
   const known = runtimes.get(chat);
   if (known) return known;
-  const r = await gatewayClient().rpc<any>("session.resume", { session_id: chat });
+  const r = await gateway().rpc<any>("session.resume", { session_id: chat });
   const rt = String(r.session_id ?? chat);
   runtimes.set(chat, rt);
   return rt;
 }
 
-export function askRoutes() {
-  gatewayClient().onReconnect(() => runtimes.clear());
+let hooked = false;
+/** A reconnect forgets runtime ids. */
+function gateway() {
+  const gw = gatewayClient();
+  if (!hooked) (hooked = true), gw.onReconnect(() => runtimes.clear());
+  return gw;
+}
 
-  route("POST", "/api/ask", async (req) => {
-    const b = await req.body();
-    return askJeff({ text: need(b.text, "text"), chat: typeof b.chat === "string" ? b.chat : "", title: String(b.title ?? "Eingang"), context: typeof b.context === "string" ? b.context : "" });
-  });
+/** A chat as Hermes has it now: its stored messages and whether a turn runs. */
+export async function hermesChat(chat: string): Promise<{ messages: any[]; running: boolean }> {
+  const r = await gateway().rpc<any>("session.resume", { session_id: chat }, 30_000);
+  runtimes.set(chat, String(r.session_id ?? chat));
+  return { messages: r.messages ?? [], running: !!r.running };
 }
 
 /** One turn with Jeff on the server's own gateway client; the whole reply comes back at once. */
 /** `model` (and `effort`) pin a cheaper model for this one chat (Hermes' per-session override, never a config
  *  write); without them the chat runs on Jeff's own model. */
-export async function askJeff(o: { text: string; chat?: string; title: string; context?: string; marker?: string; model?: string; effort?: string }): Promise<{ chat: string; text: string }> {
-  const gw = gatewayClient();
+export async function askJeff(o: { text: string; chat?: string; title: string; context?: string; marker?: string; model?: string; effort?: string; /** Hermes took the question (a new chat has its id by now) */ onSent?: (chat: string) => void }): Promise<{ chat: string; text: string }> {
+  const gw = gateway();
   let chat = o.chat ?? "";
   if (!chat) {
     // Hermes treats a title as the chat's identity: two asks with the same title in the same minute landed in one
@@ -42,9 +48,11 @@ export async function askJeff(o: { text: string; chat?: string; title: string; c
     runtimes.set(chat, String(r.session_id ?? chat));
   }
   const rt = await runtimeFor(chat);
+  let drop = () => {};
   const reply = new Promise<string>((resolve, reject) => {
     let out = "";
     const timer = setTimeout(() => (off(), reject(new HttpError(504, "Jeff hat nicht rechtzeitig geantwortet"))), 180_000);
+    drop = () => (clearTimeout(timer), off());
     const off = gw.onEvent((e) => {
       if (e.session_id !== rt) return;
       const p = e.payload ?? {};
@@ -53,7 +61,14 @@ export async function askJeff(o: { text: string; chat?: string; title: string; c
       else if (e.type === "turn.error" || e.type === "error") (clearTimeout(timer), off(), reject(new Error(String(p.message ?? p.error ?? "Fehler"))));
     });
   });
-  const context = o.context?.trim() ? (o.marker ?? CONTEXT_MARKER) + o.context.trim() : "";
-  await gw.submit(rt, o.text + context);
+  const context = o.context?.trim() ? (o.marker ?? ASK_NOTE) + o.context.trim() : "";
+  try {
+    await gw.submit(rt, o.text + context);
+  } catch (e) {
+    drop();
+    runtimes.delete(chat); // the runtime id may be stale: the next try resumes the chat
+    throw e;
+  }
+  o.onSent?.(chat);
   return { chat, text: (await reply).trim() };
 }

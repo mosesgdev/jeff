@@ -56,6 +56,17 @@ final class RankingTests: XCTestCase {
     XCTAssertTrue(Ranking.hits("   ", d).isEmpty)
   }
 
+  func testAskChatsOnlyByTyping() throws {
+    let json = #"{"chats":[{"id":"hermes~c1","harness":"hermes","area":null,"title":"Rhea: Ist der Export fertig?","state":"replied","updatedAt":5,"seenAt":5,"text":"Rhea\nIst der Export fertig?\nSeit wann?"}]}"#
+    var d = Ranking.Data()
+    d.asks = try JSONDecoder().decode(AskList.self, from: Data(json.utf8)).chats
+    XCTAssertEqual(Ranking.hits("rhea", d).map(\.sub), ["Jeff fragen"])
+    XCTAssertEqual(Ranking.hits("seit wann", d).map(\.id), ["ses:hermes~c1"], "by a follow-up question")
+    XCTAssertTrue(Ranking.hits("kuchen", d).isEmpty)
+    d.sessions = [d.asks[0].session]
+    XCTAssertEqual(Ranking.hits("rhea", d).count, 1, "opened: once, as the session")
+  }
+
   func testArchivedAndSideSessions() {
     var d = Ranking.Data()
     d.sessions = [session("Plan alt", state: "done", ago: 1, archived: true), session("Plan neu", state: "idle", ago: 100)]

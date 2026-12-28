@@ -234,7 +234,7 @@ function ActivityCard({ area, onOpen }: { area: string; onOpen: (key: string) =>
       empty={a.loading ? "Sucht …" : q.trim() ? "Nichts gefunden." : "Keine Sessions in den letzten zwei Wochen."}
       action={<div className="rd-sc-findw"><input className="rd-sc-find" type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="In allen Sessions suchen" aria-label="In allen Sessions suchen" /></div>}
       render={(x) => (
-        <button key={x.key} type="button" className="rd-sc-row rd-sc-act" onClick={() => onOpen(x.key)} data-tip={`${actWhere(x)} · ${x.msgs} Nachrichten`}>
+        <button key={x.key} type="button" className="rd-sc-row rd-sc-act" onClick={() => ("ask" in x && x.ask ? (location.hash = "#" + encodeURIComponent(`session:hermes~${x.ask}`)) : onOpen(x.key))} data-tip={`${actWhere(x)} · ${x.msgs} Nachrichten`}>
           <span className="rd-col rd-sp" style={{ minWidth: 0 }}>
             <span className="rd-tr">{x.title}</span>
             {"snippet" in x && <span className="rd-sc-snip">{(x as ActHit).snippet}</span>}

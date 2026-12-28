@@ -20,7 +20,7 @@ import { onLive, onLiveStatus, liveOnline } from "../lib/live.ts";
 import { buzzChannels, buzzRead, buzzStatus, useBuzzInbox, type BuzzStatus } from "../lib/buzz.ts";
 import { mailStatus, useMailEingang, type MailBox } from "../lib/mail.ts";
 import { watchSelections } from "../lib/quotes.ts";
-import { reconcileSessions, stopSession, useSessions } from "../lib/sessions.ts";
+import { openAsk, reconcileSessions, stopSession, useSessions } from "../lib/sessions.ts";
 import { areaLooks, DARK_GROUND, GLOBAL_GROUND, type AreaLook } from "./areas.ts";
 import { Background } from "./Background.tsx";
 import { Aussehen } from "./Aussehen.tsx";
@@ -211,7 +211,7 @@ function Frame({ ws }: { ws: JeffConfig }) {
   const lookState = useLookState();
   const areas = useMemo(() => areaLooks(ws), [ws]);
   const jeffArea = useMemo<AreaLook>(() => ({ id: "", name: ws.agent.name, color: "#56677f", ground: GLOBAL_GROUND, groundDark: DARK_GROUND }), [ws.agent.name]);
-  const { sessions } = useSessions();
+  const { sessions, loaded: sessionsLoaded } = useSessions();
   const [online, setOnline] = useState(liveOnline());
   useEffect(() => onLiveStatus(setOnline), []);
   const [boxes, setBoxes] = useState<MailBox[]>([]);
@@ -265,6 +265,10 @@ function Frame({ ws }: { ws: JeffConfig }) {
   const projectSub = projPath?.[1] === "einstellungen" || projPath?.[1] === "direkt" ? projPath[1] : null;
   const areaBase = (projectFilter ? base.slice(0, base.indexOf("/")) : base) as View;
   const session = sessionId ? sessions.find((s) => s.id === sessionId) : undefined;
+  // A "Jeff fragen" chat from a search or a jeff:// link: opened, it becomes a session (server/asks). Any other unknown
+  // id stays unknown.
+  const askId = sessionsLoaded && !session && sessionId?.startsWith("hermes~") ? sessionId.slice(7) : null;
+  useEffect(() => void (askId && openAsk(askId).catch(() => {})), [askId]);
   const curArea = areaBase.startsWith("bereich:") ? areaBase.slice(8) : (session?.area ?? null);
   const area = areas.find((a) => a.id === curArea);
   const settingsArea = settingsFor ? areas.find((a) => a.id === settingsFor) : undefined;
