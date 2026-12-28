@@ -453,6 +453,7 @@ struct Composer: View {
 
   var body: some View {
     parts
+      .padding(.horizontal, T.composerSide).padding(.bottom, T.s2)
       .onAppear { shown = true; take() }
       .onDisappear { shown = false; desk.leave(place) }
       .onChange(of: tabShown) { if tabShown { take() } else { desk.leave(place) } }
@@ -489,7 +490,6 @@ struct Composer: View {
       .background { RoundedRectangle(cornerRadius: T.composerHeight / 2, style: .continuous).fill(T.surface).shadow(color: .black.opacity(0.25), radius: 12, y: 4) }
       .overlay(RoundedRectangle(cornerRadius: T.composerHeight / 2, style: .continuous).stroke(T.ink.opacity(0.08), lineWidth: 1))
     }
-    .padding(.horizontal, T.composerSide).padding(.bottom, T.s2)
     .photosPicker(isPresented: $picking, selection: $photos, maxSelectionCount: 20, matching: .images)
     .onChange(of: photos) {
       let items = photos
