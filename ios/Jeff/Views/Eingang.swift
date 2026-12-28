@@ -8,8 +8,44 @@ struct EingangView: View {
   private var router = PushRouter.shared
 
   var body: some View {
+    @Bindable var ein = nav.ein
     Group {
-      if pad != nil { PadEingang(open: open) } else { phone }
+      if pad != nil { PadEingang(open: open) } else {
+        NavigationStack(path: $ein.path) {
+          ScrollViewReader { scroller in
+          ScrollView {
+            LazyVStack(alignment: .leading, spacing: T.gapCard) {
+              Greeting()
+              // One card per item, like the Mac's right column: the source's logo on top, the messages with faces
+              // (or Jeff's/T3's answer) in the body, the actions at the foot; a long press offers the same actions.
+              ForEach(store.eingang) { it in
+                EinCard(item: it, open: { open(it) }, later: { Task { await store.mark(it, later: true) } }, done: { Task { await store.mark(it, later: false) } })
+                  .transition(.asymmetric(insertion: .opacity, removal: .opacity.combined(with: .offset(y: -12))))
+              }
+              if store.quiet > 0 {
+                RowLink(value: MailFolderLink(), key: "mail") {
+                  PlainRow(title: store.quiet == 1 ? "Eine weitere ohne Handlungsbedarf" : "\(store.quiet) weitere ohne Handlungsbedarf") { RowSymbol(name: "arrow.right") }
+                }
+                .buttonStyle(.plain)
+              }
+            }
+            .animation(.snappy(duration: 0.25), value: store.eingang.map(\.id))
+            .padding(.horizontal, T.pad).padding(.bottom, T.barRoomCards)
+          }
+          // Dragging the list puts the keyboard away; an open steer field then closes and keeps its text.
+          .scrollDismissesKeyboard(.interactively)
+          .steerInView(scroller)
+          }
+          .overlay(alignment: .bottom) { HeldToast() }
+          .rootFrame { RootHeader(title: "Eingang", sub: countText(HomeStatus.parts(need: store.count, blocked: 0, run: 0, neu: 0))) }
+          .navigationDestination(for: String.self) { SessionView(id: $0) }
+          .navigationDestination(for: MailThread.self) { MailThreadView(thread: $0) }
+          .navigationDestination(for: BuzzView.Pick.self) { ChannelView(pick: $0) }
+          .navigationDestination(for: BuzzView.ThreadPick.self) { ThreadView(pick: $0) }
+          .navigationDestination(for: MailFolderLink.self) { _ in MailView(embedded: true) }
+          .refreshable { await store.refresh() }
+        }
+      }
     }
     // A tapped notice about an Eingang item: open it as its card would (once the lists are there).
     .onChange(of: router.pending, initial: true) { _, t in openPending(t) }
@@ -19,44 +55,6 @@ struct EingangView: View {
       #if DEBUG
       if let id = UserDefaults.standard.string(forKey: "JeffOpenSessionEingang"), !id.isEmpty { nav.tab = 1; nav.ein.path.append(id) }
       #endif
-    }
-  }
-
-  private var phone: some View {
-    @Bindable var ein = nav.ein
-    return NavigationStack(path: $ein.path) {
-      ScrollViewReader { scroller in
-      ScrollView {
-        LazyVStack(alignment: .leading, spacing: T.gapCard) {
-          Greeting()
-          // One card per item, like the Mac's right column: the source's logo on top, the messages with faces
-          // (or Jeff's/T3's answer) in the body, the actions at the foot; a long press offers the same actions.
-          ForEach(store.eingang) { it in
-            EinCard(item: it, open: { open(it) }, later: { Task { await store.mark(it, later: true) } }, done: { Task { await store.mark(it, later: false) } })
-              .transition(.asymmetric(insertion: .opacity, removal: .opacity.combined(with: .offset(y: -12))))
-          }
-          if store.quiet > 0 {
-            RowLink(value: MailFolderLink(), key: "mail") {
-              PlainRow(title: store.quiet == 1 ? "Eine weitere ohne Handlungsbedarf" : "\(store.quiet) weitere ohne Handlungsbedarf") { RowSymbol(name: "arrow.right") }
-            }
-            .buttonStyle(.plain)
-          }
-        }
-        .animation(.snappy(duration: 0.25), value: store.eingang.map(\.id))
-        .padding(.horizontal, T.pad).padding(.bottom, T.barRoomCards)
-      }
-      // Dragging the list puts the keyboard away; an open steer field then closes and keeps its text.
-      .scrollDismissesKeyboard(.interactively)
-      .steerInView(scroller)
-      }
-      .overlay(alignment: .bottom) { HeldToast() }
-      .rootFrame { RootHeader(title: "Eingang", sub: countText(HomeStatus.parts(need: store.count, blocked: 0, run: 0, neu: 0))) }
-      .navigationDestination(for: String.self) { SessionView(id: $0) }
-      .navigationDestination(for: MailThread.self) { MailThreadView(thread: $0) }
-      .navigationDestination(for: BuzzView.Pick.self) { ChannelView(pick: $0) }
-      .navigationDestination(for: BuzzView.ThreadPick.self) { ThreadView(pick: $0) }
-      .navigationDestination(for: MailFolderLink.self) { _ in MailView(embedded: true) }
-      .refreshable { await store.refresh() }
     }
   }
 

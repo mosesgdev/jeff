@@ -65,7 +65,7 @@ struct PadEingang: View {
           }
         }
         .animation(still ? nil : .snappy(duration: 0.25), value: items.map(\.id))
-        .padding(.horizontal, T.pad).padding(.bottom, T.barRoomCards)
+        .padding(.horizontal, T.pad).padding(.bottom, T.pad)
       }
       .onChange(of: ein.pick) { if let p = ein.pick { withAnimation(still ? nil : .snappy(duration: 0.25)) { scroller.scrollTo(p) } } }
     }
