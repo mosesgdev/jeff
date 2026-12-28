@@ -122,7 +122,8 @@ for (const [name, n, scroll] of [["a short list", 0, 0], ["a long one at its top
     assert.deepEqual(await needed(page), ["s1"]);
     await page.mouse.move(700, 200);
     await page.waitForTimeout(350);
-    if (!scroll) assert.ok(await page.evaluate(() => document.querySelector(".sn")!.getBoundingClientRect().top >= document.querySelector(".nl-scroll")!.getBoundingClientRect().top - 1), "the pointer gone, the section shows");
+    // Waits for the scroll back instead of a fixed time: on a busy machine it took longer than 350 ms and the deploy went red.
+    if (!scroll) await page.waitForFunction(() => document.querySelector(".sn")!.getBoundingClientRect().top >= document.querySelector(".nl-scroll")!.getBoundingClientRect().top - 1, undefined, { timeout: 5000 }).catch(() => assert.fail("the pointer gone, the section shows"));
     assert.deepEqual(await page.evaluate(() => { const t = document.querySelector<HTMLElement>(".st-tree")!; return [t.style.paddingTop, t.style.paddingBottom]; }), ["", ""], "no room held open");
     await page.close();
   });
