@@ -13,7 +13,8 @@ import XCTest
 
   private func make<T: Decodable>(_ t: T.Type, _ j: [String: Any]) -> T { try! JSONDecoder().decode(T.self, from: JSONSerialization.data(withJSONObject: j)) }
 
-  @MainActor private final class Frames { var at: [String: CGRect] = [:]; var low = 0 }
+  /// `at`: where each part is now; `seen`: everywhere it was on the way.
+  @MainActor private final class Frames { var at: [String: CGRect] = [:]; var seen: [String: [CGRect]] = [:]; var low = 0 }
   @MainActor private struct Screen {
     let window: UIWindow, frames: Frames, pad: PadNav, store: Store, size: CGSize
     func rect(_ n: String, file: StaticString = #filePath, line: UInt = #line) throws -> CGRect { try XCTUnwrap(frames.at[n], "\(n) fehlt", file: file, line: line) }
@@ -32,7 +33,7 @@ import XCTest
     pad.beside = size.width > size.height
     set(pad)
     let vc = UIHostingController(rootView: PadRoot().environment(pad).environment(nav).environment(store).environment(Chat()).environment(GPTLive())
-      .environment(\.padProbe) { f.at[$0] = $1; if $0.hasSuffix(".head"), abs($1.midY - 174) < 1 { f.low += 1 } })
+      .environment(\.padProbe) { f.at[$0] = $1; f.seen[$0, default: []].append($1); if $0.hasSuffix(".head"), abs($1.midY - 174) < 1 { f.low += 1 } })
     vc.traitOverrides.horizontalSizeClass = .regular
     w.rootViewController = vc
     w.frame = CGRect(origin: .zero, size: size)
@@ -52,17 +53,24 @@ import XCTest
     same(tabs.midY, tools.midY, "\(name): Tabs und Werkzeuge auf einer Höhe"); same(tabs.midY, face.midY, "\(name): Profil auf derselben Höhe")
     same(face.maxX, s.size.width - T.pad, "\(name): Profil endet am Rand")
     XCTAssertLessThan(tabs.maxX, tools.minX, "\(name): Tabs und Werkzeuge überdecken sich nicht")
+    if s.pad.hasList {
+      let button = try s.rect("bar.list")
+      same(button.midY, tabs.midY, "\(name): Listenknopf auf der Höhe der Tabs"); same(button.minX, T.pad, "\(name): Listenknopf am Rand")
+      XCTAssertGreaterThanOrEqual(button.height, 44); XCTAssertGreaterThanOrEqual(button.width, 44)
+      XCTAssertLessThanOrEqual(button.maxX + T.gap, tabs.minX, "\(name): Listenknopf und Tabs überdecken sich nie")
+      note("\(name): Listenknopf x \(n(button.minX))–\(n(button.maxX)) y \(n(button.midY)), Luft zu den Tabs \(n(tabs.minX - button.maxX))")
+    } else { XCTAssertNil(s.frames.at["bar.list"], "\(name): kein Knopf ohne Liste") }
     note("\(name): Tabs Mitte x \(n(tabs.midX)) y \(n(tabs.midY)) (x \(n(tabs.minX))–\(n(tabs.maxX))), Werkzeuge y \(n(tools.midY)), Profil y \(n(face.midY)) Ende \(n(face.maxX))")
     return tabs.midY
   }
   private func list(_ s: Screen, _ name: String) throws -> CGRect {
-    let head = try s.rect("list.head"), title = try s.rect("list.title"), button = try s.rect("list.button")
-    same(title.midY, head.midY, "\(name): Titel der Liste mittig"); same(button.midY, head.midY, "\(name): Listenknopf mittig")
-    same(title.minX, T.pad, "\(name): linke Kante der Liste"); same(button.maxX, PadLayout.list - T.pad, "\(name): rechte Kante der Liste")
+    let head = try s.rect("list.head"), title = try s.rect("list.title"), end = PadLayout.list - T.pad
+    same(title.midY, head.midY, "\(name): Titel der Liste mittig")
+    same(title.minX, T.pad, "\(name): linke Kante der Liste"); XCTAssertLessThanOrEqual(title.maxX, end + 1, "\(name): rechte Kante der Liste")
     for part in ["list.search", "list.group", "list.row", "list.notice", "list.empty"] {
       guard let r = s.frames.at[part] else { continue }
       same(r.minX, title.minX, "\(name): \(part) links")
-      if part != "list.empty" { same(r.maxX, button.maxX, "\(name): \(part) rechts") }
+      if part != "list.empty" { same(r.maxX, end, "\(name): \(part) rechts") }
     }
     return head
   }
@@ -121,11 +129,90 @@ import XCTest
       try page(s, "\(way) neue Session", middle: left, from: PadLayout.list + 1)
       s.pad.toggleList()
       try await Task.sleep(for: .milliseconds(700))
-      let y = try bar(s, "\(way) Liste zu")
-      same(try s.rect("bar.list").midY, y, "\(way): der Listenknopf steht in der Leiste"); same(try s.rect("bar.list").minX, T.pad, "\(way): am Rand")
+      _ = try bar(s, "\(way) Liste zu")
       try page(s, "\(way) Liste zu")
       s.window.isHidden = true
     }
+  }
+
+  /// One button, one place: folding, a document that folds the list by itself, and another tab move neither it nor the tabs,
+  /// not even on the way.
+  func testListButtonAndTabsNeverMove() async throws {
+    let u = FileManager.default.temporaryDirectory.appendingPathComponent("knopf.png")
+    try UIGraphicsImageRenderer(size: CGSize(width: 40, height: 20)).pngData { $0.fill(CGRect(x: 0, y: 0, width: 40, height: 20)) }.write(to: u)
+    for (way, size) in [("quer", quer), ("hoch", hoch), ("schmal", CGSize(width: PadLayout.minWidth, height: 834))] {
+      let s = try await show(size, filled()) { _ in }
+      let button = try s.rect("bar.list"), tabs = try s.rect("bar.tabs")
+      func still(_ what: String) throws {
+        for (part, first) in [("bar.list", button), ("bar.tabs", tabs)] {
+          _ = try s.rect(part)
+          for r in s.frames.seen[part] ?? [] {
+            same(r.minX, first.minX, "\(way) \(what): \(part) links"); same(r.maxX, first.maxX, "\(way) \(what): \(part) rechts"); same(r.midY, first.midY, "\(way) \(what): \(part) Höhe")
+          }
+        }
+      }
+      for t in PadNav.Tab.allCases {
+        s.pad.tab = t
+        // A part that goes keeps its last place in `at`: forget it when this tab has none. It is told again only once it
+        // was really gone, so the fade gets its time.
+        if !s.pad.hasList { s.frames.at["bar.list"] = nil }
+        try await Task.sleep(for: .milliseconds(s.pad.hasList ? 500 : 1500))
+        _ = try bar(s, "\(way) \(t.name)")
+        guard s.pad.hasList else { same(try s.rect("bar.tabs").minX, tabs.minX, "\(way) \(t.name): Tabs"); continue }
+        XCTAssertFalse(s.pad.listFolded)
+        s.pad.toggleList()
+        try await Task.sleep(for: .milliseconds(400))
+        XCTAssertTrue(s.pad.listFolded); try still("\(t.name) zu")
+        s.pad.toggleList()
+        try await Task.sleep(for: .milliseconds(400))
+        try still("\(t.name) auf")
+        let docs = try XCTUnwrap(s.pad.docs[t])
+        XCTAssertTrue(docs.show(u))
+        try await Task.sleep(for: .milliseconds(400))
+        XCTAssertTrue(s.pad.listFolded, "ein Bild klappt die Liste ein"); try still("\(t.name) Bild")
+        s.pad.toggleList()
+        try await Task.sleep(for: .milliseconds(400))
+        XCTAssertFalse(s.pad.listFolded); try still("\(t.name) Bild und Liste")
+        docs.close()
+        try await Task.sleep(for: .milliseconds(400))
+        XCTAssertFalse(s.pad.listFolded, "danach ist sie wieder da"); try still("\(t.name) Bild zu")
+      }
+      note("\(way): Listenknopf \(n(button.minX))–\(n(button.maxX)), Tabs \(n(tabs.minX))–\(n(tabs.maxX)), \(s.frames.seen["bar.list"]!.count) und \(s.frames.seen["bar.tabs"]!.count) Lagen gemessen")
+      s.window.isHidden = true
+    }
+  }
+
+  /// The Bereich as the list's title: tile on the list's edge, the arrows never pushed out by a long name.
+  func testBereichMenuInTheHead() async throws {
+    for label in ["Jeff App", "Hausverwaltung und Vermietung Beispielstadt Nordwest", nil] {
+      let store = filled()
+      if let label { store.config = make(AppConfig.self, ["user": ["name": "Du"], "agent": ["name": "Jeff"], "areas": [["id": "jeff", "label": label]]]) }
+      else { store.config = make(AppConfig.self, ["user": ["name": "Du"], "agent": ["name": "Jeff"], "areas": [[String: Any]]()]) }
+      let s = try await show(hoch, store) { $0.newSession() }
+      let name = label ?? "Ohne Bereich", head = try list(s, name)
+      let tile = try s.rect("list.tile"), word = try s.rect("list.name"), arrows = try s.rect("list.arrows")
+      same(tile.minX, T.pad, "\(name): Symbol am Rand")
+      for (what, r) in [("Symbol", tile), ("Name", word), ("Pfeile", arrows)] { same(r.midY, head.midY, "\(name): \(what) mittig") }
+      same(word.minX, tile.maxX + T.gap, "\(name): Abstand"); same(arrows.minX, word.maxX + T.gap, "\(name): Abstand")
+      XCTAssertLessThanOrEqual(arrows.maxX, PadLayout.list - T.pad + 0.5, "\(name): Pfeile bleiben im Kopf")
+      XCTAssertLessThan(word.height, 26, "\(name): eine Zeile"); XCTAssertGreaterThanOrEqual(try s.rect("list.title").height, 44, "\(name): Trefferfläche")
+      note("\(name): Symbol \(n(tile.minX)), Name \(n(word.minX))–\(n(word.maxX)), Pfeile bis \(n(arrows.maxX)), Trefferfläche \(n(try s.rect("list.title").height)) hoch")
+      s.window.isHidden = true
+    }
+  }
+
+  /// Sessions and Mail: the search field at the same height below the head.
+  func testSearchAtOneHeight() async throws {
+    var tops: [CGFloat] = []
+    for t in [PadNav.Tab.sessions, .mail] {
+      let s = try await show(quer, filled()) { $0.tab = t }
+      let head = try s.rect("list.head"), search = try s.rect("list.search")
+      tops.append(search.minY)
+      same(search.minY - head.maxY, T.headFade, "\(t.name): Kopf zu Suchfeld")
+      note("\(t.name): Kopf bis \(n(head.maxY)), Suchfeld ab \(n(search.minY))")
+      s.window.isHidden = true
+    }
+    same(tops[0], tops[1], "Suchfeld in beiden Tabs auf einer Höhe")
   }
 
   func testDocumentBesideTheChat() async throws {

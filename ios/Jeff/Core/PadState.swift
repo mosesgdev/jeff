@@ -103,8 +103,10 @@ struct PadSplit: Equatable {
   /// The list is out (one choice for every tab); beside an open document it folds away until Alex takes a look.
   var list = true
   var peek = false
-  /// This tab has a list and it is folded away.
-  var listFolded: Bool { tab != .heute && tab != .kalender && !(docs[tab]?.file != nil ? peek : list) }
+  /// This tab has a list beside its page.
+  var hasList: Bool { tab != .heute && tab != .kalender }
+  /// … and it is folded away.
+  var listFolded: Bool { hasList && !(docs[tab]?.file != nil ? peek : list) }
   func toggleList() { if docs[tab]?.file != nil { peek.toggle() } else { list.toggle() } }
   /// The server has been silent for a while (PadRoot).
   var late = false
