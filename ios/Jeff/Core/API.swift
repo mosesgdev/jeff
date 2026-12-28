@@ -30,6 +30,14 @@ struct APIError: LocalizedError {
 }
 
 enum API {
+  /// The Mac launcher shares this file without Device.swift (the pairing is only for iPhone and iPad).
+  private static var kind: String {
+    #if os(macOS)
+    "Mac"
+    #else
+    Device.kind
+    #endif
+  }
   static let session: URLSession = {
     let c = URLSessionConfiguration.default
     c.timeoutIntervalForRequest = 20
@@ -87,7 +95,7 @@ enum API {
     let code = (res as? HTTPURLResponse)?.statusCode ?? 0
     guard (200..<300).contains(code) else {
       let msg = (try? JSONSerialization.jsonObject(with: data) as? [String: Any])?["error"] as? String
-      if code == 403, msg == "refused (device)" { throw APIError(message: "Dieses \(Device.kind) ist noch nicht gekoppelt. Einstellungen → Koppeln.", door: .unpaired) }
+      if code == 403, msg == "refused (device)" { throw APIError(message: "Dieses \(kind) ist noch nicht gekoppelt. Einstellungen → Koppeln.", door: .unpaired) }
       if code == 403, msg == "refused (tailnet-user)" { throw APIError(message: "Im Tailnet nicht als Alex angemeldet.", door: .stranger) }
       throw APIError(message: msg ?? "Fehler \(code)")
     }

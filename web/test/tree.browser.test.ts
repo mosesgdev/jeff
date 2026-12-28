@@ -111,8 +111,10 @@ for (const [name, n, scroll] of [["a short list", 0, 0], ["a long one at its top
     await call(page, "open", n ? "s25" : "s3");
     await page.evaluate((y) => (document.querySelector(".nl-scroll")!.scrollTop = y), scroll);
     const id = await page.evaluate(() => [...document.querySelectorAll<HTMLElement>(".st-row")].find((r) => r.getBoundingClientRect().top > 120)!.dataset.id!);
-    await page.locator(`.st-row[data-id="${id}"]`).hover();
     await page.waitForTimeout(450); // the rows' entrance
+    // By hand, not hover(): on a row still coming in that scrolls the list itself (100 px), which then is not at its top.
+    const spot = (await page.locator(`.st-row[data-id="${id}"]`).boundingBox())!;
+    await page.mouse.move(spot.x + spot.width / 2, spot.y + spot.height / 2);
     const at = await topOf(page, id);
     for (const [s, state] of [["s1", "waiting"], ["k1", "waiting"], ["s1", "running"], ["k1", "running"], ["s1", "waiting"]] as const) {
       await wait(page, s, state);
