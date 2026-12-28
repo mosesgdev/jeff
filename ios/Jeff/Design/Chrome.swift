@@ -419,7 +419,7 @@ struct ChatHeader<Trailing: View>: View {
       if pushed { BackButton() }
     } title: {
       let words = VStack(alignment: .leading, spacing: T.s05) {
-        Text(title).font(.headline).foregroundStyle(T.ink).lineLimit(1)
+        Text(title).font(PadHead.font).foregroundStyle(T.ink).lineLimit(1).padProbe("page.name")
         if (subtitle ?? "").isEmpty == false || status != nil {
           HStack(spacing: T.gapIcon) {
             if let subtitle, !subtitle.isEmpty { Text(subtitle).font(T.meta).foregroundStyle(T.ink2).lineLimit(1) }

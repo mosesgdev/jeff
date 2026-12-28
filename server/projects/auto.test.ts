@@ -86,11 +86,11 @@ test("the model sees only open projects, the message as data, and cut; the instr
 });
 
 test("the session starts at once; the pick comes after, marked automatic, its context once with the next message", async () => {
-  answer("website", 300);
+  answer("website", 1500); // far above the start itself, also on a busy machine
   asked.length = starts.length = sends.length = 0;
   const t0 = Date.now();
   const s = await go("Die Startseite der neuen Website braucht Texte");
-  assert.ok(Date.now() - t0 < 200, "no waiting for the model");
+  assert.ok(Date.now() - t0 < 1200, "no waiting for the model");
   assert.equal(rec(s.id).project ?? null, null);
   assert.equal(rec(s.id).autoPending, true);
   assert.equal(starts[0].context ?? null, null); // nothing owed yet at the start

@@ -1,10 +1,12 @@
-// GPT Live: a spoken conversation with Jeff. OpenAI's live voice model (gpt-live-1.1) listens and speaks
+// GPT Live: a spoken conversation with Jeff. OpenAI's live voice model (gpt-live-1.2) listens and speaks
 // over WebRTC; whenever something needs knowing or doing it delegates, and we hand that to Jeff (his Hermes
-// session) and give the voice his answer to say. The key stays on mini1 (server/voice). Also dictation:
+// session) and give the voice his answer to say. While Alex shares his screen (liveShare.ts) the voice sees it, and a
+// delegation carries one still of it. The key stays on mini1 (server/voice). Also dictation:
 // record, send to the server, get the text back.
 import { noteSpoken } from "./voice.ts";
 import { useSyncExternalStore } from "react";
 import { post, shell } from "./api.ts";
+import { canShareScreen, detailLine, grabStill, liveShare, pickScreen, refusalNote, SHARE_OFF, SHARE_ON, takesVideo, watchTrack, type ShareNote, type ShareState } from "./liveShare.ts";
 
 export type LiveLine = { who: "du" | "jeff"; text: string };
 export type LiveState = {
@@ -13,12 +15,15 @@ export type LiveState = {
   error: string | null;
   /** The session the conversation runs in (where Jeff's turns land). */
   session: string | null;
+  /** Sharing the screen: "none" = no button. `shareNote`: why it did not work (the call goes on). */
+  share: ShareState;
+  shareNote: ShareNote | null;
 };
 
 let state: LiveState | null = null;
 const subs = new Set<() => void>();
 const put = (p: Partial<LiveState> | null) => {
-  state = p === null ? null : { ...(state ?? { phase: "connecting", lines: [], error: null, session: null }), ...p };
+  state = p === null ? null : { ...(state ?? { phase: "connecting", lines: [], error: null, session: null, share: "none", shareNote: null }), ...p };
   subs.forEach((f) => f());
 };
 export const useLive = () =>
@@ -28,6 +33,16 @@ export const useLive = () =>
   );
 
 let stopFn: (() => void) | null = null;
+let shareFn: (() => void) | null = null;
+/** The bar's button: asks what to share, or stops sharing. */
+export const toggleShare = () => shareFn?.();
+export const clearShareNote = () => state?.shareNote && put({ shareNote: null });
+
+/** Why the picker gave nothing (liveShare.ts refusalNote), with what the Mac app knows. */
+async function refusal(e: unknown, ms: number) {
+  const sh = shell();
+  return refusalNote(e, ms, !sh ? "none" : sh.screenSettings ? "mac" : "old", !!(await sh?.screenBlocked?.().catch(() => false)));
+}
 
 /** The running conversation's audio, read-only for the visualizer: Alex's mic and Jeff's voice (the remote
  *  WebRTC stream). Null before they exist and after the call ends. Nothing here changes the call. */
@@ -47,23 +62,42 @@ function say(who: LiveLine["who"], delta: string) {
 export type LiveOrigin = { id: string; title: string; context: string };
 
 /**
- * Starts a conversation. `ask` gets what Alex said since the last hand-off and resolves with Jeff's answer;
+ * Starts a conversation. `ask` gets what Alex said since the last hand-off (and `still`, one picture of the screen, when
+ * he shares it right then) and resolves with Jeff's answer;
  * `session` names the Hermes session it goes to (shown in the panel). `origin`: the session open when Alex
  * started the call; the voice model gets its context, and `ask` gets it too (for Jeff's first message).
  * `onEnd` runs once when the call is over.
  */
-export async function startLive(opts: { ask: (text: string, origin: LiveOrigin | null) => Promise<string>; session?: string | null; context?: string; origin?: string | null; onEnd?: () => void }) {
+export async function startLive(opts: { ask: (text: string, origin: LiveOrigin | null, still: Blob | null) => Promise<string>; session?: string | null; context?: string; origin?: string | null; onEnd?: () => void }) {
   stopLive();
-  put({ phase: "connecting", lines: [], error: null, session: opts.session ?? null });
+  put({ phase: "connecting", lines: [], error: null, session: opts.session ?? null, share: "none", shareNote: null });
   const pc = new RTCPeerConnection();
   const audio = new Audio();
   audio.autoplay = true;
   let mic: MediaStream | null = null;
   let closed = false;
   let origin: LiveOrigin | null = null;
+  let video: RTCRtpTransceiver | null = null;
+  let sees = false;
+  let told = 0;
+  const share = liveShare<MediaStreamTrack>({
+    pick: pickScreen,
+    attach: async (t) => {
+      watchTrack(t);
+      await video!.sender.replaceTrack(t);
+      if (t) await detailLine(video!.sender);
+    },
+    grab: grabStill,
+    tell: (on) => dc.readyState === "open" && dc.send(JSON.stringify({ type: "session.instructions.append", event_id: `share_${++told}`, delegation_id: null, content: on ? SHARE_ON : SHARE_OFF })),
+    show: (s, note) => put({ share: s, shareNote: note }),
+    refusal,
+  });
   const stop = () => {
     if (closed) return;
     closed = true;
+    share.close();
+    watchTrack(null);
+    shareFn = null;
     try {
       opts.onEnd?.();
     } catch {}
@@ -90,6 +124,7 @@ export async function startLive(opts: { ask: (text: string, origin: LiveOrigin |
     }
     switch (e.type) {
       case "session.started":
+        if (sees && video?.currentDirection === "sendonly" && canShareScreen()) ((shareFn = () => void share.toggle()), share.ready());
         return put({ phase: "listening" });
       case "session.input_transcript.delta":
         heard += e.delta ?? "";
@@ -102,8 +137,9 @@ export async function startLive(opts: { ask: (text: string, origin: LiveOrigin |
         heard = "";
         noteSpoken(text);
         put({ phase: "asking" });
-        opts
-          .ask(text, origin)
+        share
+          .still()
+          .then((still) => opts.ask(text, origin, still))
           .then((answer) => answer, (err: Error) => `Das hat nicht geklappt: ${err.message}`)
           .then((answer) => {
             if (closed) return;
@@ -117,6 +153,8 @@ export async function startLive(opts: { ask: (text: string, origin: LiveOrigin |
         stop();
         return put({ phase: "ended" });
       case "error":
+        // The voice did not take the word about sharing: no reason to end the call.
+        if (String(e.error?.client_event_id ?? "").startsWith("share_")) return;
         return fail(e.error?.message ?? "GPT Live hat einen Fehler gemeldet.");
     }
   };
@@ -128,6 +166,8 @@ export async function startLive(opts: { ask: (text: string, origin: LiveOrigin |
   if (closed) return;
   streams = { ...streams, mic };
   mic.getTracks().forEach((t) => pc.addTrack(t, mic!));
+  // An empty video line: opens nothing, asks nothing; sharing later only puts a track on it.
+  if (canShareScreen()) video = pc.addTransceiver("video", { direction: "sendonly" });
   await pc.setLocalDescription(await pc.createOffer());
   // Send the offer once its candidates are in (no trickle on this path).
   await new Promise<void>((ok) => {
@@ -136,9 +176,10 @@ export async function startLive(opts: { ask: (text: string, origin: LiveOrigin |
     pc.addEventListener("icegatheringstatechange", () => pc.iceGatheringState === "complete" && (clearTimeout(t), ok()));
   });
   try {
-    const r = await post<{ sdp: string; origin?: LiveOrigin | null }>("/api/voice/live", { sdp: pc.localDescription!.sdp, context: opts.context, ...(opts.origin ? { origin: opts.origin } : {}) });
+    const r = await post<{ sdp: string; video?: boolean; origin?: LiveOrigin | null }>("/api/voice/live", { sdp: pc.localDescription!.sdp, context: opts.context, ...(opts.origin ? { origin: opts.origin } : {}) });
     if (closed) return;
     origin = r.origin ?? null;
+    sees = !!r.video && takesVideo(r.sdp);
     await pc.setRemoteDescription({ type: "answer", sdp: r.sdp });
   } catch (e) {
     return fail((e as Error).message);

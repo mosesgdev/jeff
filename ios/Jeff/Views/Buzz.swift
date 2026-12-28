@@ -304,17 +304,18 @@ struct MessageList: View {
             .opacity(acting == nil || acting?.id == m.id ? 1 : 0.25)
             .scaleEffect(acting?.id == m.id ? 1.02 : 1, anchor: m.mine == true ? .trailing : .leading)
             .zIndex(acting?.id == m.id ? 1 : 0)
+            .chatMark(m.id)
             .id(m.id)
             if inThread && i == 0 { RepliesLine(count: messages.count - 1) }
           }
           if let error { Text(error).font(T.meta).foregroundStyle(T.red).padding(.top, T.s3) }
-          Color.clear.frame(height: 1).id("end")
           // Room to lift the chosen message above the sheet, even the last one.
           if acting != nil { Color.clear.frame(height: 520) }
         }
         .padProbe("page.text")
         .padding(.horizontal, T.padCtl).padding(.bottom, T.s3)
         .readingWidth()
+        .chatText()
         .animation(.snappy(duration: 0.2), value: acting?.id)
       }
       .onChange(of: acting?.id) { _, id in
@@ -325,8 +326,9 @@ struct MessageList: View {
         }
       }
       .scrollDismissesKeyboard(.interactively)
-      .defaultScrollAnchor(inThread ? .top : .bottom)
-      .onChange(of: messages.count) { withAnimation { proxy.scrollTo("end", anchor: .bottom) } }
+      // A short chat stands at the bottom, a thread at the top; what scrolls is Core/ChatFollow.swift.
+      .defaultScrollAnchor(inThread ? .top : .bottom, for: .alignment)
+      .chatFollows(sent: messages.last { $0.mine == true }?.id, paused: acting != nil)
     }
     .overlay {
       // The sheet leaves the chat visible (the chosen message stands out); a tap beside it closes the sheet.

@@ -152,7 +152,7 @@ struct PadSidebar: View {
     } label: {
       HStack(spacing: T.gap) {
         if let area { AreaTile(area: area, size: 24) } else { AllTile(size: 24) }
-        Text(area?.label ?? "Ohne Bereich").font(.title3.bold()).lineLimit(1)
+        Text(area?.label ?? "Ohne Bereich").font(PadHead.font).lineLimit(1).padProbe("list.name")
         Image(systemName: "chevron.up.chevron.down").font(.system(size: 11, weight: .semibold)).foregroundStyle(T.ink2)
       }
       .foregroundStyle(T.ink).frame(minHeight: T.round).contentShape(Rectangle())

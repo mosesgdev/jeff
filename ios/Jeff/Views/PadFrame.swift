@@ -24,7 +24,7 @@ struct PadBar: View {
         HStack(spacing: 0) {
           tool("Neuer Voice Chat", "waveform") {
             let talk = NewTalk(target: nav.target { store.area($0) != nil })
-            Task { await live.start(context: talk.context(store)) { t in try await talk.ask(t, store: store) } }
+            Task { await live.start(context: talk.context(store)) { t, still in try await talk.ask(t, still: still, store: store) } }
           }
           tool("Neue Session", "square.and.pencil") { nav.project = nil; pad.newSession() }
         }
@@ -76,14 +76,21 @@ private struct PadTabs: View {
       ForEach(PadNav.Tab.allCases, id: \.self) { t in
         let on = pad.tab == t
         Button { pad.tab = t } label: {
-          HStack(spacing: T.gapIcon) {
+          Group {
             if icons { Image(systemName: t.icon) }
             // The chosen tab is bolder in the width it always has: the others do not move.
             else { Text(t.name).fontWeight(.semibold).lineLimit(1).hidden().overlay { Text(t.name).lineLimit(1).fixedSize() } }
-            if t == .eingang, count > 0 { CountBadge(count: count) }
+          }
+          // The count hangs over the word's corner and takes no room: with or without it every tab stands still.
+          .overlay(alignment: .topTrailing) {
+            if t == .eingang, count > 0 {
+              // A point on the corner; the badge grows from it to the right, away from the word.
+              Color.clear.frame(width: 0, height: 0).overlay(alignment: .leading) { CountBadge(count: count).padProbe("bar.count") }.offset(x: -T.s15, y: -1)
+            }
           }
           .font(font.weight(on ? .semibold : .medium)).foregroundStyle(T.ink)
-          .padding(.horizontal, side).frame(minWidth: T.round).frame(height: T.round)
+          .padProbe("tab.\(t.name)")
+          .padding(.horizontal, t == .eingang ? T.s6 : side).frame(minWidth: T.round).frame(height: T.round)
           .background {
             if on { Capsule().fill(T.pick).padding(.vertical, T.s1).matchedGeometryEffect(id: id, in: space) }
           }
@@ -107,8 +114,8 @@ private struct PadTabs: View {
 private struct CountBadge: View {
   let count: Int
   var body: some View {
-    Text(count > 99 ? "99+" : "\(count)").font(.caption.weight(.semibold).monospacedDigit()).foregroundStyle(.white)
-      .padding(.horizontal, T.s15).frame(minWidth: 20, minHeight: 20)
+    Text(count > 99 ? "99+" : "\(count)").font(.caption2.weight(.semibold).monospacedDigit()).foregroundStyle(.white)
+      .padding(.horizontal, T.s1).frame(minWidth: 16, minHeight: 16).fixedSize()
       .background(Color(.systemRed), in: Capsule())
   }
 }
@@ -171,9 +178,11 @@ private struct PadHeadLayout: Layout {
 struct PadHead: View {
   let title: String
   var sub: Text? = nil
+  /// Every head row's title, the list's and the page's: one size, one weight.
+  static let font = Font.headline
   var body: some View {
     VStack(alignment: .leading, spacing: 0) {
-      Text(title).font(.title3.bold()).foregroundStyle(T.ink)
+      Text(title).font(Self.font).foregroundStyle(T.ink)
       if let sub { sub.font(.footnote).foregroundStyle(T.ink2).monospacedDigit() }
     }
     .lineLimit(1)

@@ -99,24 +99,6 @@ extension View {
   }
 }
 
-/// Who stands at a transcript's end stays there when the room above the foot changes: the keyboard comes, the composer
-/// grows. Who scrolled up is left alone. `end` is the id of the transcript's last view.
-struct StaysAtEnd: ViewModifier {
-  private struct Place: Equatable { var room, rest, offset: CGFloat }
-  let proxy: ScrollViewProxy
-  @State private var atEnd = true
-  func body(content: Content) -> some View {
-    content.onScrollGeometryChange(for: Place.self) { g in
-      Place(room: g.containerSize.height - g.contentInsets.bottom,
-            rest: g.contentSize.height + g.contentInsets.bottom - g.containerSize.height - g.contentOffset.y, offset: g.contentOffset.y)
-    } action: { was, now in
-      if abs(now.room - was.room) > 0.5 { if atEnd { proxy.scrollTo("end", anchor: .bottom) } }
-      else if now.rest <= 16 { atEnd = true }
-      else if now.offset < was.offset - 0.5 { atEnd = false }
-    }
-  }
-}
-
 private func age(_ since: Double, _ now: Double) -> String { TurnSum.workDur((now - since) / 1000) }
 
 /// Every state of the session, the most urgent first: what runs with title and time, what waits in the queue.

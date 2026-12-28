@@ -3,6 +3,7 @@ import { useSyncExternalStore } from "react";
 import { get, post } from "./api.ts";
 import { onLive } from "./live.ts";
 import { reloadOpenChats, seedChat } from "./hermes.ts";
+import { splitFileRefs } from "./fileref.ts";
 import { isSlash } from "./slash.ts";
 import { setSessionNamer } from "./preview.ts";
 import { spoken } from "./voice.ts";
@@ -123,7 +124,7 @@ export function useSessions() {
 /** titleSource: "user" for a title Alex typed (kept for good), "derived" for a placeholder from the prompt
  *  (the server names the session with a model). Without it the server tells by whether it is the prompt's start. */
 export const startSession = (s: { project?: string | null; meeting?: string | null; area: string | null; title: string; titleSource?: "derived" | "user"; prompt: string; item?: string | null; harness?: string; scratch?: boolean; thread?: { community: string; channel: string; root: string } | null; voiceFrom?: string | null }) =>
-  post<Session>("/api/sessions/start", { ...s, ...(spoken(s.prompt.split(/\n+--- Attached Context ---/)[0]) ? { voice: true } : {}) }).then((x) => {
+  post<Session>("/api/sessions/start", { ...s, ...(spoken(splitFileRefs(s.prompt.split(/\n+--- Attached Context ---/)[0]).text) ? { voice: true } : {}) }).then((x) => {
     // Opened right after: the first message and Jeff working show at once, not an empty transcript (a slash
     // command's answer is a note, no message of Alex's).
     if (x.harness === "hermes" && x.state === "running" && !isSlash(s.prompt.trim())) seedChat(x.native, s.prompt, x.profile);
@@ -191,8 +192,8 @@ export function waitAnswer(id: string, t0: number, timeoutMs = 15 * 60_000): Pro
 }
 
 /** Sends a message to a session through the server and waits for the answer. */
-export async function askSession(id: string, text: string) {
+export async function askSession(id: string, text: string, files?: Parameters<typeof sendToSession>[2]) {
   const t0 = Date.now();
-  await sendToSession(id, text);
+  await sendToSession(id, text, files);
   return waitAnswer(id, t0);
 }

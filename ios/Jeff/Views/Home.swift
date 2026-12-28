@@ -408,7 +408,7 @@ struct JeffChatView: View {
       Composer(text: $text, place: chat.place, placeholder: open != nil ? "Nachricht an Jeff" : "Frag Jeff", busy: chat.sending, focus: $typing, files: $files, commands: store.commands[session?.profile ?? "default"], live: {
         typing = false
         let c = chat
-        Task { await live.start(context: c.remember ? "Jeffs Hauptsession" : "Ein Gespräch mit Jeff") { t in try await c.ask(t, store: store) } }
+        Task { await live.start(context: c.remember ? "Jeffs Hauptsession" : "Ein Gespräch mit Jeff") { t, still in try await c.ask(t, still: still, store: store) } }
       }) {
         let t = text, f = files
         text = ""; files = []
@@ -561,7 +561,7 @@ struct Transcript<Empty: View>: View {
             else {
               AgentCard(who: "Jeff", named: false) {
                 ForEach(t.jeff) { l in
-                  if l.items.isEmpty { MarkdownText(text: l.text) }
+                  if l.items.isEmpty { MarkdownText(text: l.text).environment(\.chatMarkBase, l.id) }
                   else { AgentRunView(run: AgentRun(id: l.id, items: l.items, took: l.took), live: working && l.id == running) }
                 }
               }
@@ -576,7 +576,8 @@ struct Transcript<Empty: View>: View {
             }
           }
           // What he does stands on the status pill above the composer; at the running turn stays only his live face.
-          if working && waiting == nil { WorkingFace().transition(.opacity) }
+          // Only the face fades: with the page animated, the text would run while steps fold.
+          Group { if working && waiting == nil { WorkingFace().transition(.opacity) } }.animation(.easeOut(duration: 0.25), value: working)
           if let w = waiting { WaitingCard(session: w) }
           if let error { Text(error).font(T.meta).foregroundStyle(T.red) }
           // The end after the newest answer: in view for 2 s = read (Core/ReadState.swift).
@@ -585,17 +586,13 @@ struct Transcript<Empty: View>: View {
         .padProbe("page.text")
         .padding(.horizontal, T.padRowX).padding(.vertical, T.padRowY)
         .readingWidth()
+        .chatText()
       }
       .scrollDismissesKeyboard(.interactively)
-      .modifier(StaysAtEnd(proxy: proxy))
+      // The one that scrolls (Core/ChatFollow.swift).
       .keepsPlace(sessionId, rows: lines.count, proxy: proxy)
-      .animation(.easeOut(duration: 0.25), value: working)
-      // Always with an anchor (centre, bottom): without one the scroll to the end left the transcript 12 pt to the
-      // side (the bubbles off their edge, the chat movable sideways); T3 and Buzz chats do the same.
-      .onChange(of: lines.count) { if !ChatKeep.shared.returns(sessionId) { withAnimation { proxy.scrollTo("end", anchor: .bottom) } } }
+      .chatFollows(sessionId, sent: sessionId.flatMap { store.sent[$0]?.last?.line.id })
       .onChange(of: working, initial: true) { if !working { doneLines = lines.count } }
-      .onChange(of: working) { withAnimation { proxy.scrollTo("end", anchor: .bottom) } }
-      .onAppear { if !ChatKeep.shared.returns(sessionId) { proxy.scrollToEnd() } }
     }
   }
 }
@@ -620,10 +617,10 @@ struct TurnRows<Row, Content: View>: View {
     let all = rows.enumerated().map { Numbered(id: $1[keyPath: id], i: $0, row: $1) }, cut = start
     if cut > 0 {
       LazyVStack(alignment: .leading, spacing: T.gapCard) {
-        ForEach(all[..<cut]) { content($0.i, $0.row).placeRow($0.id) }
+        ForEach(all[..<cut]) { content($0.i, $0.row).chatMark($0.id).placeRow($0.id) }
       }
     }
-    ForEach(all[cut...]) { content($0.i, $0.row).placeRow($0.id) }
+    ForEach(all[cut...]) { content($0.i, $0.row).chatMark($0.id).placeRow($0.id) }
       .onChange(of: rows.count, initial: true) { first = rows.isEmpty ? nil : rows[start][keyPath: id] }
   }
 }
@@ -649,6 +646,8 @@ struct CommandNote: View {
 struct MyBubble: View {
   let line: ChatLine
   @State private var preview: URL?
+  /// iPad: a narrow picture ends on the bubble's edge, not in the middle of its room.
+  @Environment(\.pad) private var pad
   /// A quiet edge, so a white screenshot does not run into the page.
   private var edge: some View { RoundedRectangle(cornerRadius: 14).strokeBorder(Color.primary.opacity(0.1), lineWidth: 1) }
 
@@ -672,16 +671,16 @@ struct MyBubble: View {
         // His own picture stays when the message is stored (Core/SentNow.swift); a tap then opens the stored one.
         ForEach(Array(line.local.enumerated()), id: \.offset) { i, d in
           if let img = UIImage(data: d) {
-            Image(uiImage: img).resizable().scaledToFit().clipShape(RoundedRectangle(cornerRadius: 14)).overlay(edge).frame(maxWidth: 220, maxHeight: 260)
+            Image(uiImage: img).resizable().scaledToFit().clipShape(RoundedRectangle(cornerRadius: 14)).overlay(edge).padProbe("me.image").frame(maxWidth: 220, maxHeight: 260, alignment: pad ? .trailing : .center)
               .contentShape(Rectangle())
               .onTapGesture { if line.images.indices.contains(i) { open(line.images[i], name: "Bild") } }
           }
         }
         ForEach(line.local.isEmpty ? line.images : [], id: \.self) { path in
           AsyncImage(url: URL(string: path, relativeTo: Server.base)) { img in
-            img.resizable().scaledToFit().clipShape(RoundedRectangle(cornerRadius: 14)).overlay(edge)
+            img.resizable().scaledToFit().clipShape(RoundedRectangle(cornerRadius: 14)).overlay(edge).padProbe("me.image")
           } placeholder: { RoundedRectangle(cornerRadius: 14).fill(T.field).frame(width: 160, height: 120) }
-          .frame(maxWidth: 220, maxHeight: 260)
+          .frame(maxWidth: 220, maxHeight: 260, alignment: pad ? .trailing : .center)
           .contentShape(Rectangle())
           .onTapGesture { open(path, name: URL(string: path)?.lastPathComponent ?? "Bild") }
         }
@@ -697,7 +696,7 @@ struct MyBubble: View {
           .contentShape(Rectangle())
           .onTapGesture { if let u = f.url { open(u, name: f.name) } }
         }
-        if !line.text.isEmpty { MeText(text: line.text) }
+        if !line.text.isEmpty { MeText(text: line.text).padProbe("me.text") }
       }
     }
     .docPreview($preview)

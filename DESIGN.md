@@ -853,6 +853,17 @@ whole. Fokus' composer floats over the margin thread: centred, at most 560px, `-
 thread fading out under it, growing to about six lines; asking Jeff it says "Antworte, um Jeff zu steuern …". All
 variant styles live in `composer.css`.
 
+**Bildschirm teilen (GPT Live, 28 Dec).** One button in the call's bar over the composer, left of Beenden, from the moment
+the call stands: "Bildschirm teilen" (quiet, icon and word); while sharing the same button is filled ink, "Teilt
+Bildschirm ×", and a click ends it. No preview, no second surface. While macOS' picker is open nothing changes, so a click
+asks again. A cancelled picker says nothing. A refusal is one calm `--ink2` line under the head (never red: the call goes on)
+with "Einstellungen öffnen" in the Mac app and ×. No button at all where the call or the browser cannot share. On touch
+(`.rd-livefs`) it is a round button between Stumm and Auflegen, and the top line says "Bildschirm wird geteilt".
+On iPhone and iPad (`Views/LiveCall.swift`) the round button is the camera (`video.fill`), filled ink while it is on, and the
+top line says "Kamera wird geteilt". The one extra surface is the preview over the state: 150 x 200, radius 24, a 1 px
+outline, the switch to the other camera in its corner (32 pt to see, 48 pt to hit). A refusal or an error is the same calm
+line under the state, with "Einstellungen" or "Schließen".
+
 **Steuern (17 Dec).** Jeff drafts, Alex steers: every Eingang card that waits for Alex's answer (PRODUCT.md §7
 "Antwortentwürfe") carries Jeff's reply draft under the dashed line, and every card with a draft (Jeff's or one taken
 over in Fokus) or waiting for one has "Steuern" (pencil)
@@ -1293,7 +1304,8 @@ only in `ios/Jeff/Design/Theme.swift`, the shared chrome in `ios/Jeff/Design/Chr
   the web's pill with the same states, order and words, in glass, 28pt, in a strip of 36pt (`T.pillStrip`) that a session
   always keeps free above its composer; so it comes and goes without moving a line. The transcript ends above that strip
   (`chatFoot`, a 16pt fade), so nothing runs behind the pill or the composer in any scroll position. Who stands at the end stays there when the
-  keyboard comes or the composer grows (`StaysAtEnd`); who scrolled up is left alone. A tap
+  keyboard comes, the composer or the text grows, steps fold (`Core/ChatFollow.swift`, every chat and Buzz); only a
+  gesture of Alex's stops that, and who scrolled up keeps his line. A tap
   opens the details as a popover at the pill (an Unter-Session opens, "Zurückziehen" takes a queued message back). It
   replaces the working line and the background line; at Jeff's running turn only his live face stays (26pt, `WorkingFace`).
   Words: `web/src/lib/working.ts`, mirrored in `Design/Working.swift`; Hermes' live status comes as `session.activity`.
@@ -1351,10 +1363,12 @@ iPhone's layout unchanged. Drafts: `jeff-ipad-vorlage/sessions-tabs-oben-*`. Vie
   right voice chat and Neue Session (one capsule) and Alex's face (Einstellungen), the same in every tab. Never a
   navigation on the left. It is Jeff's own (`PadBar`), from system parts: the system's tab bar gives each column a second,
   mostly empty row for its buttons and lets a sidebar run up beside the tabs. In a narrow window the tabs stand closer,
-  then smaller, then as symbols; the chosen one is semibold in a width it always has, so nothing moves.
+  then smaller, then as symbols; the chosen one is semibold in a width it always has, and the count hangs over the
+  corner of "Eingang" without taking room, so nothing moves.
 - **One head row per column** (`PadHeadRow`, 52 pt), all on one height right under the bar: the list's title (in Sessions
   the Bereich as a menu) and the button that folds the list; the page's title with Bereich, project and state, "…" at the
-  right. No pill, no avatar, no row of tools. The Kalender has its view, days and actions in that row.
+  right. Every title in a head row has one size and weight (`PadHead.font`, headline). No pill, no avatar, no row of
+  tools. The Kalender has its view, days and actions in that row.
 - **Fixed edges:** 16 pt (`T.pad`) on both sides of the window and of each column. In the list title, search, groups, rows
   and cards share the left and the right edge (only the chosen row's ground reaches 8 pt past it). On the page title,
   messages and composer share the reading column (`T.readWidth` 720 with 16 inside, centred); "…" ends under the face.

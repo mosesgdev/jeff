@@ -227,6 +227,7 @@ const posted = (p: Page, end: string) => p.evaluate((e) => ((window as any).__po
 const menuOf = async (p: Page, mid: string) => {
   await p.waitForFunction(() => !document.querySelector(".rd-ctxm")); // a closing menu fades for 100 ms
   const row = p.locator(`.bz-msg[data-mid="${mid}"]`);
+  await reach(p, row); // not by Playwright's own scrolling: a late image throws the list back to its end
   await row.locator(".bz-bubble").hover();
   await row.getByRole("button", { name: "Mehr" }).click();
   await p.waitForSelector(".rd-ctxm");

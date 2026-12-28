@@ -2,12 +2,15 @@
 // the voice glow rising from the bottom edge (VoiceGlowKit, vendored in Packages/, type mobile, colorful) after
 // the call's level, the state in words, the last lines of the transcript with a hanging indent, Stumm and
 // Auflegen. GPTLive (Core/GPTLive.swift) drives the call; nothing here changes it.
+import AVFoundation
 import SwiftUI
+import WebRTC
 import VoiceGlowKit
 
 struct LiveFullscreen: View {
   @Environment(GPTLive.self) private var live
 
+  private var sharing: Bool { live.camera.state == .on }
   private var over: Bool { live.phase == .error || live.phase == .ended }
   private var label: String {
     switch live.phase {
@@ -31,11 +34,13 @@ struct LiveFullscreen: View {
   var body: some View {
     @Bindable var live = live
     VStack(spacing: 0) {
-      Text("GPT Live").font(.system(size: 13, weight: .medium)).tracking(0.3).foregroundStyle(T.ink3).padding(.top, T.s3)
+      Text(sharing ? "GPT Live · Kamera wird geteilt" : "GPT Live").font(.system(size: 13, weight: .medium)).tracking(0.3).foregroundStyle(T.ink3).padding(.top, T.s3)
       VStack(spacing: T.gapSec) {
+        if sharing { CameraPreview(camera: live.camera) }
         Text(label).font(.system(size: 20, weight: .medium)).foregroundStyle(live.phase == .error ? T.red : T.ink2)
           .multilineTextAlignment(.center).padding(.horizontal, T.s6)
           .accessibilityAddTraits(.updatesFrequently)
+        if let n = live.camera.note, !over { CameraNote(note: n) { live.camera.clearNote() } }
       }
       .frame(maxHeight: .infinity)
       transcript
@@ -44,6 +49,9 @@ struct LiveFullscreen: View {
           CallButton(symbol: "xmark", size: 60, label: "Schließen") { live.stop() }
         } else {
           CallButton(symbol: live.muted ? "mic.slash.fill" : "mic.fill", size: 60, label: live.muted ? "Mikrofon an" : "Mikrofon stumm", on: live.muted) { live.muted.toggle() }
+          if live.camera.state != .none {
+            CallButton(symbol: "video.fill", size: 60, label: sharing ? "Kamera aus" : "Kamera teilen", on: sharing) { Task { await live.camera.toggle() } }
+          }
           CallButton(symbol: "phone.down.fill", size: 72, label: "Auflegen", end: true) { live.stop() }
         }
       }
@@ -75,6 +83,61 @@ struct LiveFullscreen: View {
     .frame(maxWidth: 520, minHeight: 96, maxHeight: 220, alignment: .bottom)
     .clipped()
     .mask(LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.18)], startPoint: .top, endPoint: .bottom))
+  }
+}
+
+/// What the camera shows, small, with the way to the other camera; the camera button below ends it.
+private struct CameraPreview: View {
+  let camera: LiveCamera
+  @Environment(\.colorScheme) private var scheme
+  var body: some View {
+    ZStack(alignment: .bottomTrailing) {
+      Group {
+        if let s = camera.eye?.session { CameraLayer(session: s) } else { T.surface }
+      }
+      .frame(width: 150, height: 200)
+      .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+      .overlay { RoundedRectangle(cornerRadius: 24, style: .continuous).strokeBorder(scheme == .dark ? .white.opacity(0.1) : .black.opacity(0.1), lineWidth: 1) }
+      .accessibilityElement()
+      .accessibilityLabel(camera.front ? "Vorschau der Frontkamera" : "Vorschau der Rückkamera")
+      Button { Task { await camera.flip() } } label: {
+        Image(systemName: "arrow.triangle.2.circlepath.camera").font(.system(size: 15, weight: .medium))
+          .foregroundStyle(.white).frame(width: 32, height: 32).background(.black.opacity(0.5), in: Circle())
+          .frame(width: 48, height: 48).contentShape(Rectangle())
+      }
+      .buttonStyle(PressScale())
+      .accessibilityLabel(camera.front ? "Zur Rückkamera" : "Zur Frontkamera")
+    }
+  }
+}
+
+private struct CameraLayer: UIViewRepresentable {
+  let session: AVCaptureSession
+  func makeUIView(context: Context) -> RTCCameraPreviewView {
+    let v = RTCCameraPreviewView()
+    (v.layer as? AVCaptureVideoPreviewLayer)?.videoGravity = .resizeAspectFill
+    v.captureSession = session
+    return v
+  }
+  func updateUIView(_ v: RTCCameraPreviewView, context: Context) {}
+  static func dismantleUIView(_ v: RTCCameraPreviewView, coordinator: ()) { v.captureSession = nil }
+}
+
+/// Why the camera did not open: calm, the call goes on.
+private struct CameraNote: View {
+  let note: LiveCamera.Note
+  let close: () -> Void
+  @Environment(\.openURL) private var openURL
+  var body: some View {
+    VStack(spacing: T.s1) {
+      Text(note.text).font(T.ui).foregroundStyle(T.ink2).multilineTextAlignment(.center)
+      Button(note.settings ? "Einstellungen" : "Schließen") {
+        if note.settings, let u = URL(string: UIApplication.openSettingsURLString) { openURL(u) }
+        close()
+      }
+      .font(.system(size: 15, weight: .medium)).foregroundStyle(T.ink).frame(minWidth: 44, minHeight: 44)
+    }
+    .padding(.horizontal, T.s6)
   }
 }
 

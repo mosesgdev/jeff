@@ -55,7 +55,7 @@ export function uploads(v: unknown): Upload[] {
       return { name: f.name.slice(0, 200) || "Anhang", mime: typeof f.mime === "string" ? f.mime : "application/octet-stream", data: "", path: f.path, size: typeof f.size === "number" ? f.size : undefined };
     }
     if (typeof f?.name !== "string" || typeof f?.data !== "string" || !f.data) throw new HttpError(400, "files: name und data fehlen");
-    return { name: f.name.slice(0, 200) || "Anhang", mime: typeof f.mime === "string" ? f.mime : "application/octet-stream", data: f.data };
+    return { name: f.name.slice(0, 200) || "Anhang", mime: typeof f.mime === "string" ? f.mime : "application/octet-stream", data: f.data, ...(f.optional === true ? { optional: true } : {}) };
   });
 }
 

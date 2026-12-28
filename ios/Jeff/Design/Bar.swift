@@ -305,7 +305,7 @@ struct PlusMenu: View {
           live.demo("listen-low"); return
         }
         #endif
-        Task { await live.start(context: context) { text in try await talk.ask(text, store: store) } }
+        Task { await live.start(context: context) { text, still in try await talk.ask(text, still: still, store: store) } }
       }
       row("Neue Session", icon: "square.and.pencil") { nav.newSession() }
     }

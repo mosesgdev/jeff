@@ -131,7 +131,7 @@ export type SessionRecord = {
  *  instead of opening a new thread in the Bereich's channel. */
 /** A picture or file sent with a message (base64, as the phone sends it). */
 /** base64 `data`, or the `path` of a file already streamed to /api/uploads (any size). */
-export type Upload = { name: string; mime: string; data: string; path?: string; size?: number };
+export type Upload = { name: string; mime: string; data: string; path?: string; size?: number; /** The message goes out without it when attaching fails (GPT Live's still). */ optional?: boolean };
 
 export type StartRequest = { area: string | null; title: string; prompt: string; /** Alex typed a slash command as the first message (run it, do not send it as text). */ slash?: boolean; files?: Upload[]; item?: string | null; folder?: string; worktree?: string; titleSource?: TitleSource; thread?: { community: string; channel: string; root: string } | null; parent?: string | null; project?: string | null; /** "Automatisch" in a Bereich's start composer: the small model picks the project. */ autoProject?: boolean; /** The project's coordinator conversation (its project id): gets the coordinator's instruction once. */ coordinator?: string; meeting?: string | null; voiceFrom?: string | null; /** The project's context block for the first message, hidden behind the app note (server/projects/page.ts). */ context?: string | null };
 

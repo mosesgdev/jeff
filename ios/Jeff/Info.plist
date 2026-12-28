@@ -32,7 +32,7 @@
 		<true/>
 	</dict>
 	<key>NSCameraUsageDescription</key>
-	<string>Damit du Jeff ein Foto schicken kannst.</string>
+	<string>Damit du Jeff ein Foto schicken oder ihm im Gespräch etwas zeigen kannst.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Damit du Nachrichten diktieren und mit GPT Live mit Jeff sprechen kannst.</string>
 	<key>NSSupportsLiveActivities</key>

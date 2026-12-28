@@ -43,7 +43,7 @@ In the Simulator the app reaches mini1 through the MacBook's tunnel (`http://127
   Project chip on session rows, the project pick above the new-session composer and in a session's ••• sheet
   (Ohne Projekt, Neues Projekt, shown once the Bereich has a vault folder). Meetings open read only (summary,
   promises); documents open in Quick Look. Lists reload on reconnect, back in front and on `projects.changed`.
-  Debug-only screenshot switches: `JeffOpenArea`, `JeffOpenProject`, `JeffOpenTab <1|2|3>` (Eingang, Buzz, Mail), `JeffOpenClosed`, `JeffMockClosed <id>`, `JeffSteerDemo 1` (a draft on the first Eingang card, this device only), `JeffLiveDemo <listen-high|listen-low|speak|think|connect|mute|error>` (the GPT Live fullscreen with a made-up level). `JeffMockGenUI 1` adds a made-up answer with an artifact card and a demo widget to every chat (its sends only log).
+  Debug-only screenshot switches: `JeffOpenArea`, `JeffOpenProject`, `JeffOpenTab <1|2|3>` (Eingang, Buzz, Mail), `JeffOpenClosed`, `JeffMockClosed <id>`, `JeffSteerDemo 1` (a draft on the first Eingang card, this device only), `JeffLiveDemo <listen-high|listen-low|speak|think|connect|mute|error|cam|cam-off|cam-denied|cam-error>` (the GPT Live fullscreen with a made-up level). `JeffMockGenUI 1` adds a made-up answer with an artifact card and a demo widget to every chat (its sends only log).
 - Kalender (calendar button in the head, full screen; `Views/Kalender.swift`, `Core/KalenderModel.swift`): Tag, Woche
   (Monday to Friday, the weekend when something is on it) and Liste, Jeff's suggestions (Annehmen / Ablehnen). A tap on
   free time makes a new event there, a tap on an event opens it (Bearbeiten, Mit Jeff besprechen, Projekt, Beitreten,
@@ -66,7 +66,8 @@ In the Simulator the app reaches mini1 through the MacBook's tunnel (`http://127
   `Core/GPTLive.swift` sends a WebRTC offer to `/api/voice/live` (the OpenAI key stays on mini1), hands
   every delegation to Jeff's chat session and says his answer; `Views/LiveCall.swift` is the fullscreen
   view (the voice glow: VoiceGlowKit by Jakub Antalik, MIT, vendored in `Packages/VoiceGlowKit` without its mic meter and fed from WebRTC's audio levels; see `THIRD_PARTY_NOTICES.md`; states, transcript, Stumm, Auflegen). WebRTC comes from the
-  Swift package `stasel/WebRTC`. The call goes on with the screen locked or another app in front (background mode `audio`).
+  Swift package `stasel/WebRTC`. The camera button shares the camera (`Core/LiveCamera.swift`, off at every start and in the
+  background; the Simulator has none). The call goes on with the screen locked or another app in front (background mode `audio`).
   Outside the app the call shows as a Live Activity (`Core/LiveActivityController.swift`, widget extension
   `JeffLiveActivity/`, shared types in `Shared/`): Dynamic Island compact/minimal/expanded and the lock screen, with the
   running time, the state, a still glow point in the voice glow's colours (three level steps, at most one update a second:

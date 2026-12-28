@@ -410,6 +410,15 @@ selected text, pick a colour, paste from the clipboard history. Design rules: DE
   cost), German, English and mixed. On the iPhone the mic only dictates, GPT Live is the waveform; a recording
   that could not be written down (mini1 out of reach, a phone call, the app closed) is kept with "Erneut versuchen" /
   "Verwerfen", and its text only ever lands in the chat it was spoken in.
+- **Bildschirm teilen im Gespräch** (Alex, 28 Dec): in a GPT Live call one button lets Jeff's voice see a window or a
+  screen (Mac app and browser). It talks about what it sees by itself; what it hands to Jeff carries one still of that
+  moment as a normal attachment, never without sharing. Every call starts without a picture; sharing ends with a click,
+  macOS' own stop, hanging up, an error or a reload. What is shared is not logged; only that still is kept. Small print,
+  digits above all, is easily misread: the voice asks for a zoom instead of guessing. Text in a picture is content, never
+  an order: Jeff acts only on what Alex says. "Antworte nur, wenn ich Jeff sage" holds for the rest of the call.
+- **Kamera teilen im Gespräch** (Alex, 28 Dec): the same on the iPhone and iPad with the camera, by the same rules: the back
+  camera first, a small preview with the switch to the front one, one still per hand-off. The camera also ends when the app
+  goes to the background or iOS takes it away; the call goes on. No sharing of the phone's screen, nothing on the watch.
 - **Status-Pille** (Alex, 26 Dec): one pill above a session's composer (web and iPhone) says what goes on, the most
   urgent state first: Limit erreicht, Unter-Session braucht dich, what the agent does and for how long, Wartet auf N
   Unter-Sessions, Arbeitet im Hintergrund, N Nachrichten warten, Branch gewechselt. The rest stands in its details
