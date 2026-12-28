@@ -1,6 +1,7 @@
 // Files Alex attaches, pastes or drops. Small pictures go inline (data URL, straight to Hermes); everything
 // else, any size, streams to mini1 first (/api/uploads) and Jeff gets its path there.
 import { mediaUrl, type Attachment } from "./hermes.ts";
+import { STILL_NAME } from "./liveShare.ts";
 
 export const INLINE_BYTES = 15 * 1024 * 1024;
 
@@ -21,6 +22,14 @@ export async function upload(f: Blob, name: string): Promise<Attachment> {
 
 /** Inline for a small picture, uploaded otherwise. */
 export const attach = (f: File, inlineImages = true) => (inlineImages && /^image\//.test(f.type) && f.size <= INLINE_BYTES ? readFile(f) : upload(f, f.name));
+
+/** GPT Live's still of the shared screen as an attachment: inline (Jeff sees it at once) or uploaded (a session's first
+ *  message). Null when it does not work: the question goes out without it. */
+export async function stillAttachment(still: Blob | null, how: "inline" | "upload"): Promise<Attachment | null> {
+  if (!still) return null;
+  const a = how === "inline" ? readFile(new File([still], STILL_NAME, { type: still.type })) : upload(still, STILL_NAME);
+  return a.then((x) => ({ ...x, optional: true })).catch(() => null);
+}
 
 export { fileRef } from "./fileref.ts";
 

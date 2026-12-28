@@ -326,6 +326,17 @@ session (the orchestrator) starts a T3 run (the worker) with the plugin tool `je
   recording is cut at its pauses into pieces under 28 s (`split.ts`), each with its own language, because whisper given it
   whole lost most of a long one; a piece with too few words is cut finer once. About 2 s for 10 s of speech, 7 s for a
   minute, 30 s for five.
+  **Seeing (28 Dec, `gpt-live-1.2`; `JEFF_LIVE_MODEL` goes back):** the page's offer always has an empty send-only video line
+  (H.264), which asks for nothing; sharing puts a track on it (`replaceTrack`), stopping takes it off, no new offer
+  (`web/src/lib/liveShare.ts`). gpt-live-1.1 takes that line in its answer too but never looks, so `/api/voice/live` says
+  `video` (`seesVideo`), and the button shows only with it. Readable before smooth: `contentHint` detail, 5 pictures a
+  second at most, 1920 px. Start and end go to the voice as `session.instructions.append`. With client delegation Hermes gets no
+  video: the page adds one JPEG (`grabStill`; the last picture is held from the start, because a still screen sends none) as an
+  attachment, inline into an open Hermes session, uploaded for a new one; if it fails the question goes without it.
+  Electron (`app/screenshare.cjs`): macOS' own picker through `setDisplayMediaRequestHandler({ useSystemPicker })`, on the
+  Jeff page's session only; without that picker the request is refused, never a whole screen by itself. Electron may not
+  report a cancelled picker, so the page never waits for it, and it cannot tell a cancel from a failure, so only a refusal
+  right after the click is explained.
   The Apple Watch calls GPT Live too, without WebRTC (watchOS has none) and without its own way to the server: its
   sound goes over WatchConnectivity to the iPhone, which relays the binary frames over one WebSocket
   (`/api/voice/watch`, `server/voice/watch.ts`); the server opens the GPT-Live session over OpenAI's WebSocket

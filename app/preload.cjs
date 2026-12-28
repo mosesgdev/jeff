@@ -38,6 +38,9 @@ if (origin && location.origin === origin) {
     setFocusMode: (on) => ipcRenderer.invoke("shell:focus", !!on),
     /** A picture of that part of the app page (CSS px), for a place marked in an HTML preview (MarkLayer.tsx). */
     capture: (r) => ipcRenderer.invoke("shell:capture", { x: Number(r?.x), y: Number(r?.y), width: Number(r?.width), height: Number(r?.height) }),
+    /** Sharing the screen in GPT Live (app/screenshare.cjs): macOS refuses it, and the settings page that allows it. */
+    screenBlocked: () => ipcRenderer.invoke("shell:screen-blocked"),
+    screenSettings: () => ipcRenderer.invoke("shell:screen-settings"),
     onKey: on("shell:key"),
     onOpen: on("shell:open"),
     /** The native Mac launcher (app/launcher.cjs). */

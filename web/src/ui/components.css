@@ -2162,9 +2162,15 @@ p.rd-phead-sub {
 .rd .rd-live-l {
   color: var(--ink2);
   font-weight: 500;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .rd .rd-live.error .rd-live-l {
   color: var(--red);
+  white-space: normal;
+  text-wrap: pretty;
 }
 /* The visualizer: five bars (after a voice agent's bar visualizer). Height follows --v (0..1, written per
    frame from the call's audio); connecting and thinking sweep a highlight across; over = flat. */
@@ -2364,6 +2370,72 @@ p.rd-phead-sub {
   padding: var(--s1) var(--s2);
   border-radius: 10px;
   cursor: pointer;
+  position: relative;
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--gap-icon);
+  white-space: nowrap;
+  transition:
+    background-color var(--d1),
+    color var(--d1),
+    scale var(--d1) var(--ease);
+}
+.rd .rd-live-x::before {
+  content: "";
+  position: absolute;
+  inset: -8px -3px -4px;
+}
+.rd .rd-live-x:hover {
+  background: color-mix(in srgb, var(--ink) 13%, transparent);
+}
+.rd .rd-live-x:active {
+  scale: var(--press);
+}
+/* An icon sits closer to the edge than a word. */
+.rd .rd-live-x:has(> .rd-ico:first-child) {
+  padding-left: var(--s15);
+}
+.rd .rd-live-x:has(> .rd-ico:last-child) {
+  padding-right: var(--s15);
+}
+.rd .rd-live-x.ico {
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  justify-content: center;
+  background: transparent;
+  color: var(--ink2);
+}
+/* Beside the head's buttons right above: the hit areas meet, they do not overlap. */
+.rd .rd-live-n .rd-live-x::before {
+  inset: -4px -4px -10px;
+}
+.rd .rd-live-x.ico:hover {
+  background: var(--hover);
+  color: var(--ink);
+}
+/* Sharing the screen: filled ink while it is on, so it is seen at once; the same button ends it. */
+.rd .rd-live-x.share.on {
+  background: var(--ink);
+  color: var(--stage);
+}
+.rd .rd-live-x.share.on:hover {
+  background: color-mix(in srgb, var(--ink) 85%, var(--stage));
+}
+/* Why sharing did not work: calm, the call goes on. */
+.rd .rd-live-n {
+  display: flex;
+  align-items: center;
+  gap: var(--gap);
+  color: var(--ink2);
+  font-size: 13px;
+  line-height: 1.4;
+}
+.rd .rd-live-n > span {
+  flex: 1;
+  min-width: 0;
+  text-wrap: pretty;
 }
 .rd .rd-live-t {
   display: flex;

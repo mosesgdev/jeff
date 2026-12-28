@@ -853,6 +853,13 @@ whole. Fokus' composer floats over the margin thread: centred, at most 560px, `-
 thread fading out under it, growing to about six lines; asking Jeff it says "Antworte, um Jeff zu steuern …". All
 variant styles live in `composer.css`.
 
+**Bildschirm teilen (GPT Live, 28 Dec).** One button in the call's bar over the composer, left of Beenden, from the moment
+the call stands: "Bildschirm teilen" (quiet, icon and word); while sharing the same button is filled ink, "Teilt
+Bildschirm ×", and a click ends it. No preview, no second surface. While macOS' picker is open nothing changes, so a click
+asks again. A cancelled picker says nothing. A refusal is one calm `--ink2` line under the head (never red: the call goes on)
+with "Einstellungen öffnen" in the Mac app and ×. No button at all where the call or the browser cannot share. On touch
+(`.rd-livefs`) it is a round button between Stumm and Auflegen, and the top line says "Bildschirm wird geteilt".
+
 **Steuern (17 Dec).** Jeff drafts, Alex steers: every Eingang card that waits for Alex's answer (PRODUCT.md §7
 "Antwortentwürfe") carries Jeff's reply draft under the dashed line, and every card with a draft (Jeff's or one taken
 over in Fokus) or waiting for one has "Steuern" (pencil)
