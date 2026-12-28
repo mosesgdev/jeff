@@ -974,6 +974,12 @@ switch to Buzz Desktop. Jeff's colours and tokens, never Buzz's lime.
   12px pin after its time; the header's pin button (only when something is pinned) opens the list as a popover. A
   forwarded copy is a quiet card in the bubble under the note; the forward dialog (460px, radius 24) names its
   target on the send button and says who will be able to read the copy.
+- **"Jeff fragen" (`BuzzJeff.tsx`)** is a grey card (`--sel`, radius 32 = field 20 + 12) in the message column, 16px above
+  the message field, at most 46% of the conversation (280px at least). The message list gives way first, then only the
+  panel's conversation shrinks and scrolls (64px at least, the edge fades while more follows); head, quick questions and
+  Jeff's field stay whole. Both fields grow to 120px, in a low window to 13vh, then scroll inside. Jeff's send button
+  carries the spark and the name "Jeff fragen" (`Composer` `sendAs`), the one to the person keeps the arrow. A new
+  question goes to the top of the panel's list; the page and the message list never move.
 - **Typing as in Buzz**: people who type here float as a small glass pill just above the composer (three 4px dots
   pulsing over 1.4 s, "Mara schreibt"); agents at work show at the end of the list ("Kira arbeitet", face, dots)
   and as a 26×15 dots badge in their sidebar row. No motion under reduced motion.

@@ -1507,6 +1507,11 @@
   box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.16);
 }
 
+/* Jeff's own field in "Jeff fragen": the one-row pill, concentric with its round 30px buttons (15 + 5) */
+.rd .rd-stage .mo-page.bz .mo-askc .rd-pill {
+  border-radius: 20px;
+}
+
 /* ---------------------------------------------------------------- thread */
 .rd .bz-scrim {
   position: absolute;
@@ -1541,6 +1546,17 @@
 }
 .rd.dark .bz-thread.sheet {
   box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.12), 0 24px 60px rgba(0, 0, 0, 0.6);
+}
+/* with "Jeff fragen" open the sheet may grow up to the channel's head, so the thread stays in sight above it */
+.rd .bz-thread.sheet:has(> .mo-askw) {
+  max-height: calc(100% - 56px);
+}
+/* its height follows its content: the thread gives way before the panel does */
+.rd .bz-thread.sheet:has(> .mo-askw) > .bz-msgs {
+  flex: 1 999 auto;
+}
+.rd .bz-thread.sheet > .mo-askw {
+  max-height: max(36vh, 280px);
 }
 .rd .bz-thread.sheet .bz-rh {
   min-height: 64px;

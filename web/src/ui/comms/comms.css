@@ -598,55 +598,98 @@
 .rd .mo-jsumt :is(ul, ol) {
   padding-left: var(--s4);
 }
-/* Buzz: "Jeff fragen", a small conversation docked above the composer of a channel or thread. */
+/* Buzz: "Jeff fragen", a small conversation docked above the composer of a channel or thread. The message list
+   gives way first, then the panel; in the panel only the conversation (.mo-askt) shrinks and scrolls, so the head,
+   the quick questions and Jeff's own field with its button are always whole. In a thread sheet the 46% has no fixed
+   height to refer to, there the window's height sets the limit (buzz.css). */
 .rd .mo-askw {
-  flex: none;
+  flex: 0 1 auto;
   display: flex;
   flex-direction: column;
-  max-height: 46%;
-  padding-bottom: var(--s2);
+  width: min(100%, var(--bz-col));
+  margin-inline: auto;
+  min-height: 0;
+  max-height: max(46%, 280px);
+  /* clearly apart from the field that writes to the person */
+  padding-bottom: var(--s4);
+  animation: mo-ask-in var(--d1) var(--ease-out);
+}
+@keyframes mo-ask-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .rd .mo-askw {
+    animation: none;
+  }
 }
 .rd .mo-ask {
-  flex: none;
+  flex: 0 1 auto;
   display: flex;
   flex-direction: column;
-  gap: var(--s2);
+  gap: var(--gap);
   min-height: 0;
   padding: var(--pad-card-c);
-  border-radius: 12px;
+  /* concentric with Jeff's field: 20 + 12 */
+  border-radius: 32px;
   background: var(--sel);
   font-size: 13px;
   line-height: 1.55;
 }
+.rd .mo-ask > * {
+  flex: none;
+}
 .rd .mo-askh {
   gap: var(--gap);
+  padding-left: var(--s2);
   font-size: 12px;
 }
 .rd .mo-askh .rd-lbl {
   display: inline-flex;
   align-items: center;
   gap: var(--gap-icon);
+  font-size: inherit;
+  color: var(--ink);
+}
+.rd .mo-askh .rd-ib {
+  border-radius: var(--r-full);
 }
 .rd .mo-askq {
   margin: 0;
-  padding-left: var(--s2);
-  box-shadow: inset 2px 0 0 var(--ink4);
-  overflow-wrap: anywhere;
+  /* on the head's edge, the quote line in its own padding */
+  padding: 0 var(--s2) 0 var(--s4);
+  background: linear-gradient(var(--ink4), var(--ink4)) var(--s2) 0 / 2px 100% no-repeat;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
-.rd .mo-askt {
-  min-height: 0;
+.rd .mo-ask > .mo-askt {
+  flex: 0 1 auto;
+  min-height: 64px;
   overflow-y: auto;
   display: flex;
   flex-direction: column;
-  gap: var(--gap);
+  gap: var(--gap-bar);
+  padding: 0 var(--s2);
+  /* more below: the last lines fade, at the end nothing is washed out (as in the chat, views.css "rd-end-fade") */
+  -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - var(--end-fade)), transparent 100%);
+  mask-image: linear-gradient(to bottom, #000 calc(100% - var(--end-fade)), transparent 100%);
+  animation: rd-end-fade linear both !important;
+  animation-timeline: scroll(self) !important;
+  animation-range: calc(100% - 24px) 100% !important;
 }
-.rd .mo-askt:empty {
+.rd .mo-ask > .mo-askt:empty {
   display: none;
 }
 .rd .mo-askturn {
+  flex: none;
   display: flex;
   flex-direction: column;
-  gap: var(--s15);
+  gap: var(--gap);
+  overflow-wrap: anywhere;
+  text-wrap: pretty;
 }
 .rd .mo-askturn :is(p, ul, ol) + :is(p, ul, ol) {
   margin-top: var(--s15);
@@ -664,34 +707,43 @@
   padding: var(--s1) var(--s2);
   border-radius: 10px;
   background: var(--raise);
-  overflow-wrap: anywhere;
+  white-space: pre-wrap;
 }
 .rd .mo-askdraft {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--gap);
   padding: var(--pad-row-y) var(--pad-row-x);
   border-radius: 10px;
   background: var(--raise);
-  box-shadow: 0 0 0 1px var(--line);
+  /* inside: the scroller would cut an outer line off at its edges */
+  box-shadow: inset 0 0 0 1px var(--line);
 }
 .rd .mo-askdraft p {
   white-space: pre-wrap;
-  overflow-wrap: anywhere;
 }
 .rd .mo-askdraft .rd-link {
   display: inline-flex;
   align-items: center;
   gap: var(--gap-icon);
+  color: var(--ink2);
 }
 .rd .mo-askquick {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--gap-icon);
+  gap: var(--gap-bar) var(--gap);
 }
-.rd .mo-askquick .rd-tag {
-  cursor: pointer;
+.rd .mo-askquick .rd-btn {
+  border-radius: var(--r-full);
 }
 .rd .mo-askc.rd-cw,
 .rd .mo-askc {
   max-width: none;
+}
+/* Both fields grow with the text and scroll inside; in a low window earlier, so the conversation keeps its room. */
+.rd :is(.mo-askc, .mo-askw + .mo-comp) .rd-pill textarea {
+  max-height: clamp(52px, 13vh, 120px);
 }
 .rd .mo-areatag {
   height: 26px;

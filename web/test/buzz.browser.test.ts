@@ -1201,3 +1201,110 @@ test("a person named without notifying ('@.') reads as a dashed chip in the mess
   assert.match((await m.locator(".bz-at.quiet").getAttribute("data-tip"))!, /nicht benachrichtigt/);
   await p.close();
 });
+
+// ---------------------------------------------------------------- "Jeff fragen" (BuzzJeff.tsx): the panel above the composer
+const PARA = "Der Export läuft seit gestern wieder, die Liste ist vollständig und die Freigabe von Mara steht noch aus. ";
+const LONG = Array.from({ length: 12 }, (_, i) => `**Punkt ${i + 1}.** ${PARA.repeat(3)}`).join("\n\n") + "\n\n```\nHallo Mara, der Export läuft wieder.\nKannst du die Freigabe heute noch geben?\n```";
+const five = (w: string) => Array.from({ length: 5 }, (_, i) => `${w} ${i + 1}`).join("\n");
+const askFld = (p: Page) => p.locator(".mo-ask").getByRole("textbox", { name: "Frage an Jeff" });
+
+async function openAsk(place: "dm" | "kanal" | "spalte" | "blatt", w: number, h: number) {
+  const p = await browser.newPage({ viewport: { width: w, height: h } });
+  // the Mac app's clipboard button sits in front of the field, as Alex has it
+  await p.addInitScript(() => ((window as any).jeffShell = { onKey: () => () => {}, clipboard: { onPasteFiles: () => () => {} } }));
+  await p.goto(url);
+  await p.waitForSelector(".bz-msg");
+  if (place === "dm") {
+    await p.locator(`.bz-row[data-row="${"0".repeat(61)}065"] .bz-rowb`).first().click();
+    await p.waitForFunction(() => document.querySelector(".bz-read .bz-title")?.textContent === "Mara" && document.querySelector(".bz-read .bz-msg"));
+  }
+  if (place === "dm" || place === "kanal") await p.locator(".bz-rh").getByRole("button", { name: "Jeff fragen" }).click();
+  else {
+    await p.locator(".bz-thr").first().click();
+    if (place === "spalte") await p.getByRole("button", { name: "In die Seitenspalte" }).click();
+    await p.waitForSelector(place === "blatt" ? ".bz-thread.sheet .bz-msg" : ".bz-pane .bz-thread .bz-msg");
+    await p.locator(".bz-thread").getByRole("button", { name: "Jeff zu diesem Thread fragen" }).click();
+  }
+  await p.waitForSelector(".mo-ask");
+  await settled(p, ".mo-ask");
+  return p;
+}
+/** What is wrong with the panel right now: nothing may leave it, cover the composer or be cut off. */
+const askFaults = (p: Page) =>
+  p.evaluate(() => {
+    const out: string[] = [];
+    const ask = document.querySelector<HTMLElement>(".mo-ask")!, col = ask.closest<HTMLElement>(".bz-thread, .bz-read")!;
+    const r = (e: Element) => e.getBoundingClientRect();
+    const a = r(ask), c = r(col.querySelector(":scope > .mo-comp .rd-pill")!), o = r(col);
+    if (a.bottom > c.top - 12) out.push(`panel ends at ${a.bottom}, the message field begins at ${c.top}`);
+    if (c.bottom > o.bottom || o.bottom > innerHeight) out.push("the message field leaves its card");
+    if (a.top < r(col.querySelector(".bz-rh")!).bottom) out.push("panel over the header");
+    const t = ask.querySelector<HTMLElement>(".mo-askt")!;
+    for (const [n, e] of [["close", ask.querySelector(".mo-askh .rd-ib")], ["field", ask.querySelector(".mo-askc .rd-pill")], ["send", ask.querySelector(".mo-askc .rd-send")], ["quick", ask.querySelector(".mo-askquick")]] as const) {
+      if (!e) { if (n !== "quick") out.push(n + " missing"); continue; }
+      const b = r(e);
+      if (b.top < a.top || b.bottom > a.bottom || b.left < a.left || b.right > a.right) out.push(`${n} leaves the panel (${b.top}–${b.bottom} in ${a.top}–${a.bottom})`);
+      const hit = document.elementFromPoint((b.left + b.right) / 2, (b.top + b.bottom) / 2);
+      if (!hit || !e.contains(hit)) out.push(`${n} is covered`);
+      if (t.childElementCount > 0 && t.offsetHeight && n !== "close" && b.top < r(t).bottom) out.push(`${n} over the conversation`);
+    }
+    if (t.scrollHeight > t.clientHeight + 1 && t.clientHeight < 60) out.push(`conversation only ${t.clientHeight}px high`);
+    return out;
+  });
+
+for (const place of ["dm", "kanal", "spalte", "blatt"] as const)
+  test(`Jeff fragen (${place}): the panel never covers the message field, its own field stays whole, only its conversation scrolls`, async () => {
+    const bad: string[] = [];
+    for (const [w, h] of [[1440, 900], [1100, 900], [955, 900], [1440, 650], [955, 650]]) {
+      const p = await openAsk(place, w, h);
+      const look = async (state: string) => bad.push(...(await askFaults(p)).map((x) => `${w}x${h} ${state}: ${x}`));
+      const say = async (a: string, q = "Was ist offen?") => {
+        await p.evaluate((t) => ((window as any).__answer = t), a);
+        const n = await p.locator(".mo-askturn").count();
+        await askFld(p).fill(q);
+        await askFld(p).press("Enter");
+        await p.waitForFunction((k) => document.querySelectorAll(".mo-askturn .md").length > 0 && document.querySelectorAll(".mo-askturn").length === k + 1 && document.querySelector(".mo-ask")?.getAttribute("aria-busy") === "false", n);
+      };
+      await look("leer");
+      await say("Nichts zu tun.");
+      await look("kurz");
+      const list = p.locator(place === "dm" || place === "kanal" ? ".bz-read > .bz-msgs" : ".bz-thread .bz-msgs");
+      const outer = () => p.evaluate(() => [scrollY, ...[...document.querySelectorAll(".rd-stage, .mo-page, .bz-read, .bz-thread, .bz-pane")].map((e) => e.scrollTop)].join());
+      await list.hover();
+      await p.mouse.wheel(0, -80);
+      await p.waitForTimeout(150);
+      const top = await list.evaluate((e) => e.scrollTop), was = await outer();
+      await say(LONG);
+      await look("lang");
+      const t = await p.locator(".mo-askt").evaluate((e) => ({ over: e.scrollHeight - e.clientHeight, off: e.lastElementChild!.getBoundingClientRect().top - e.getBoundingClientRect().top, y: getComputedStyle(e).overflowY }));
+      if (t.over < 50 || t.y !== "auto") bad.push(`${w}x${h} lang: the conversation does not scroll`);
+      if (Math.abs(t.off) > 2) bad.push(`${w}x${h} lang: the new answer does not start at the top (${t.off})`);
+      if ((await list.evaluate((e) => e.scrollTop)) !== top || (await outer()) !== was) bad.push(`${w}x${h} lang: the page or the message list moved`);
+      await askFld(p).fill(five("Zeile"));
+      await look("fünf Zeilen");
+      await askFld(p).fill(five("Zeile").repeat(5));
+      await look("langer Text");
+      await askFld(p).fill(five("Zeile"));
+      await p.locator(place === "dm" || place === "kanal" ? ".bz-read > .mo-comp textarea" : ".bz-thread .mo-comp textarea").fill(five("Nachricht"));
+      await look("beide mehrzeilig");
+      await p.close();
+    }
+    assert.deepEqual(bad, []);
+  });
+
+test("Jeff fragen about one message: the quote stays short, the draft goes into the message field, nothing is sent", async () => {
+  const p = await openAsk("dm", 955, 650);
+  const m = p.locator(".bz-msg").first();
+  await m.locator(".bz-bubble").hover();
+  await m.getByRole("button", { name: "Jeff dazu fragen" }).click();
+  await p.waitForSelector(".mo-askq");
+  await p.evaluate((t) => ((window as any).__answer = t), LONG);
+  await p.getByRole("button", { name: "Antwort entwerfen" }).click();
+  await p.waitForSelector(".mo-askdraft");
+  await askFld(p).fill(five("Zeile"));
+  assert.deepEqual(await askFaults(p), []);
+  await p.getByRole("button", { name: "In Nachricht übernehmen" }).click();
+  assert.equal(await p.locator(".bz-read > .mo-comp textarea").inputValue(), "Hallo Mara, der Export läuft wieder.\nKannst du die Freigabe heute noch geben?");
+  assert.deepEqual(await posted(p, "/send"), []);
+  await p.close();
+});
