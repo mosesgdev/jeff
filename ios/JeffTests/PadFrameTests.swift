@@ -42,6 +42,27 @@ import XCTest
     try await Task.sleep(for: .milliseconds(1200))
     return Screen(window: w, frames: f, pad: pad, store: store, size: size)
   }
+  @MainActor private final class Ticks: NSObject {
+    private var link: CADisplayLink?, next: CheckedContinuation<Void, Never>?
+    func start() { link = CADisplayLink(target: self, selector: #selector(tick)); link?.add(to: .main, forMode: .common) }
+    func stop() { link?.invalidate(); link = nil }
+    @objc private func tick() { next?.resume(); next = nil }
+    func frame() async { await withCheckedContinuation { next = $0 } }
+  }
+  /// Waits until `parts` keep their place for 20 drawn frames in a row: a slow machine draws an animation later, so a
+  /// fixed wait may measure on the way. Red when they never rest; whether they rest in the right place is the caller's to check.
+  private func settle(_ s: Screen, _ parts: [String], _ name: String, limit: Duration = .seconds(10), line: UInt = #line) async {
+    let ticks = Ticks(), end = ContinuousClock.now + limit
+    ticks.start(); defer { ticks.stop() }
+    var last = parts.map { s.frames.at[$0] }, still = 0
+    while ContinuousClock.now < end {
+      await ticks.frame()
+      let now = parts.map { s.frames.at[$0] }
+      still = now == last && !now.contains(nil) ? still + 1 : 0; last = now
+      if still >= 20 { return }
+    }
+    XCTFail("\(name): \(parts.joined(separator: ", ")) kommt nicht zur Ruhe", line: line)
+  }
   private func same(_ a: CGFloat, _ b: CGFloat, _ what: String, line: UInt = #line) { XCTAssertEqual(a, b, accuracy: 1, what, line: line) }
   private func note(_ s: String) { print("PADMASS", s) }
   private func n(_ x: CGFloat) -> String { String(format: "%.1f", x) }
@@ -141,7 +162,7 @@ import XCTest
       let left = try list(s, "\(way) neu").midY
       try page(s, "\(way) neue Session", middle: left, from: PadLayout.list + 1)
       s.pad.toggleList()
-      try await Task.sleep(for: .milliseconds(700))
+      await settle(s, ["page.title", "page.composer"], "\(way) Liste zu")
       _ = try bar(s, "\(way) Liste zu")
       try page(s, "\(way) Liste zu")
       s.window.isHidden = true
