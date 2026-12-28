@@ -10,6 +10,7 @@ writeFileSync(join(dir, "jeff.json"), JSON.stringify({ user: { name: "A" }, agen
 process.env.JEFF_CONFIG = join(dir, "jeff.json");
 process.env.JEFF_DATA = dir;
 
+const { config } = await import("./config.ts");
 const { newCode, pair, _reset } = await import("./devices.ts");
 const { refuse, termOriginOk } = await import("./guard.ts");
 
@@ -40,6 +41,37 @@ test("tailnet needs the owner and a paired device", () => {
   assert.throws(() => pair(code, "again"), /Kein gültiger/);
   assert.equal(refuse(req({ ...tn, authorization: `Bearer ${token}` }), 4410), null);
   assert.equal(refuse(req({ ...tn, cookie: `a=b; jeff_device=${encodeURIComponent(token)}` }), 4410), null);
+});
+
+test("further logins get through the door, but only paired", () => {
+  const as = (login: string, more: Record<string, string> = {}, url?: string, method?: string) =>
+    refuse(req({ ...tn, "tailscale-user-login": login, ...more }, url, method), 4410);
+  const tailnet = config().server.tailnet!;
+  const second = "Second.Login@example.com";
+  _reset();
+  // Without the field (or with a broken one) only the owner counts.
+  assert.equal(as(second), "tailnet-user");
+  tailnet.logins = "second.login@example.com" as unknown as string[];
+  assert.equal(as(second), "tailnet-user");
+
+  tailnet.logins = ["second.login@EXAMPLE.com", "", "*", "@example.com"];
+  assert.equal(as(second), "device");
+  assert.equal(as(second, { authorization: "Bearer nope" }), "device");
+  assert.equal(as(second, {}, "/api/term?session=x"), "device");
+  assert.equal(as(second, {}, "/api/devices/pair", "POST"), null);
+  const { token } = pair(newCode().code, "iPad");
+  const authorization = `Bearer ${token}`;
+  assert.equal(as(second, { authorization }), null);
+  assert.equal(as("alex@example.com", { authorization }), null);
+  assert.equal(as("alex@example.com"), "device");
+
+  // A valid token does not help any other login: foreign, empty or merely similar.
+  for (const login of ["other@example.com", "", "second.login@example.com.evil.test", "xsecond.login@example.com", "secondlogin@example.com", "second.login+a@example.com", "second.login@example.com, other@example.com"]) {
+    assert.equal(as(login, { authorization }), "tailnet-user", login);
+  }
+  assert.equal(refuse(req({ host: tn.host, authorization }), 4410), "tailnet-user");
+  delete tailnet.logins;
+  assert.equal(as(second, { authorization }), "tailnet-user");
 });
 
 test("five wrong codes burn the code", () => {

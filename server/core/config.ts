@@ -32,8 +32,9 @@ export interface JeffConfig {
     host: string;
     port: number;
     /** The tailnet door for the iPhone (Tailscale Serve on this machine, tailnet only). host: the node's
-     *  MagicDNS name; owner: the only tailnet login let in; url: what the phone uses (default https://host). */
-    tailnet?: { host: string; owner: string; url?: string };
+     *  MagicDNS name; owner: the tailnet login let in; logins: further logins let in (exact addresses, no
+     *  wildcards; each device still has to be paired); url: what the phone uses (default https://host). */
+    tailnet?: { host: string; owner: string; logins?: string[]; url?: string };
   };
   hermes: {
     /** Hermes API server (REST: sessions, models), e.g. http://127.0.0.1:8642. */

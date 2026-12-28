@@ -1,6 +1,7 @@
 // The tailnet door: the iPhone reaches Jeff through Tailscale Serve on mini1 (tailnet only, never Funnel).
 // Serve proxies to 127.0.0.1 with the tailnet Host and the caller's identity (Tailscale-User-Login), which
-// it sets itself. A request through that door needs both: the owner's login and a paired device token
+// it sets itself. A request through that door needs both: an allowed login (the owner's, or one of
+// server.tailnet.logins) and a paired device token
 // (Authorization: Bearer, or the jeff_device cookie so plain image loads carry it too).
 // Pairing: the Mac app asks for a short code (only over loopback), the phone trades it once for a token.
 // Only the token's hash is stored (data/devices.json).
@@ -50,11 +51,17 @@ function token(req: IncomingMessage): string | null {
 
 const PAIR_PATH = "/api/devices/pair";
 
+/** The owner, or one of the further logins in the config. Whole address, case ignored; no owner = nobody. */
+function allowedLogin(login: string): boolean {
+  const t = config().server.tailnet;
+  if (!login || !t?.owner) return false;
+  const more = Array.isArray(t.logins) ? t.logins : [];
+  return [t.owner, ...more].some((x) => typeof x === "string" && x.toLowerCase() === login.toLowerCase());
+}
+
 /** For a tailnet request: null = allowed, otherwise the reason. */
 export function refuseTailnet(req: IncomingMessage): string | null {
-  const owner = config().server.tailnet?.owner?.toLowerCase();
-  const login = String(req.headers["tailscale-user-login"] ?? "").toLowerCase();
-  if (!owner || login !== owner) return "tailnet-user";
+  if (!allowedLogin(String(req.headers["tailscale-user-login"] ?? ""))) return "tailnet-user";
   if (req.method === "POST" && (req.url ?? "").split("?")[0] === PAIR_PATH) return null;
   const t = token(req);
   if (!t) return "device";

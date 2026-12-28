@@ -29,7 +29,10 @@ Rules that hold for every part:
   never reach the page. The page talks to `/api/*` only.
 - **Loopback by default.** The server binds `127.0.0.1`. Every request passes the guard (Host header
   and Origin must be the app's own; fetch-metadata `cross-site` is refused). No user login, so the
-  server must never be exposed publicly.
+  server must never be exposed publicly. The one other door is Tailscale Serve (tailnet only, never Funnel;
+  `server/core/devices.ts`, config `server.tailnet`): it takes an allowed Tailscale login, the `owner` or one of the
+  optional `logins` (whole addresses, no wildcards), and for every login also a paired device token. Pairing
+  codes are only made over loopback.
 - **One live stream.** The predecessor had a separate SSE stream per feature. Jeff has one, `GET /api/live`, with
   typed events (`buzz.*`, `mail.*`, `session.*`, `browser.*`). One reconnect, one place to debug.
 - **Adapters, not screens.** Hermes and T3 are session harnesses; Gmail is a mail transport; Buzz is
