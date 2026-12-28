@@ -393,7 +393,7 @@ export function useChat(sid: string | null, profile = "default"): Chat | null {
 /** A file for the next message, read in the page: data URL (with its name) plus what to show. */
 /** A file Alex attaches: small pictures go inline (data URL); anything else is uploaded to mini1 first
  *  (/api/uploads, any size) and Jeff gets its path there. */
-export type Attachment = { name: string; url: string; image: boolean; path?: string; size?: number };
+export type Attachment = { name: string; url: string; image: boolean; path?: string; size?: number; /** The message goes out without it when attaching fails (GPT Live's still). */ optional?: boolean };
 
 async function runtime(sid: string) {
   return runtimeOf.get(sid) ?? (await load(sid, chat(sid).profile), runtimeOf.get(sid)!);
@@ -406,15 +406,20 @@ async function stage(sid: string, rt: string, atts: Attachment[]) {
   const refs: string[] = [];
   for (const [i, a] of atts.entries()) {
     if (atts.length > 1) set(sid, { status: `lädt Anhang ${i + 1} von ${atts.length}` });
-    const m = a.image && a.url.match(/^data:image\/(\w+)[^,]*;base64,(.+)$/);
-    if (a.path) {
-      refs.push(fileRef(a));
-    } else if (m) {
-      const r = await g.rpc<any>("image.attach_bytes", { session_id: rt, content_base64: m[2], filename: a.name }, 120_000);
-      if (r?.path) imgs.push(`@image:${/\s/.test(r.path) ? "`" + r.path + "`" : r.path}`);
-    } else {
-      const r = await g.rpc<any>("file.attach", { session_id: rt, data_url: a.url, name: a.name }, 120_000);
-      if (r?.ref_text) refs.push(r.ref_text);
+    const wait = a.optional ? 15_000 : 120_000;
+    try {
+      const m = a.image && a.url.match(/^data:image\/(\w+)[^,]*;base64,(.+)$/);
+      if (a.path) {
+        refs.push(fileRef(a));
+      } else if (m) {
+        const r = await g.rpc<any>("image.attach_bytes", { session_id: rt, content_base64: m[2], filename: a.name }, wait);
+        if (r?.path) imgs.push(`@image:${/\s/.test(r.path) ? "`" + r.path + "`" : r.path}`);
+      } else {
+        const r = await g.rpc<any>("file.attach", { session_id: rt, data_url: a.url, name: a.name }, wait);
+        if (r?.ref_text) refs.push(r.ref_text);
+      }
+    } catch (e) {
+      if (!a.optional) throw e;
     }
   }
   return { imgs, refs };
@@ -675,7 +680,7 @@ function onEvent(e: GwEvent) {
 
 /** Sends a message and waits for Jeff's whole answer (GPT Live hands its questions to Jeff this way). If Jeff
  *  stops to ask something, that question is the answer. */
-export function askAndWait(sid: string, text: string, timeoutMs = 15 * 60_000): Promise<string> {
+export function askAndWait(sid: string, text: string, atts: Attachment[] = [], timeoutMs = 15 * 60_000): Promise<string> {
   const before = chat(sid).msgs.length;
   return new Promise((ok, bad) => {
     let started = false;
@@ -692,7 +697,7 @@ export function askAndWait(sid: string, text: string, timeoutMs = 15 * 60_000): 
     };
     const t = setTimeout(() => (done(), bad(new Error("Jeff braucht zu lange."))), timeoutMs);
     watchers.add(check);
-    sendChat(sid, text).catch((e) => (done(), bad(e)));
+    sendChat(sid, text, atts).catch((e) => (done(), bad(e)));
   });
 }
 

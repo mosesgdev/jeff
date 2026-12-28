@@ -11,6 +11,9 @@ final class FakeJeff: @unchecked Sendable {
   private var fails = false
   private var closed = false
   private var held: [() -> Void]?
+  /// Open T3 streams and what a new one gets first.
+  private var streams: [NWConnection] = []
+  private var snapshot = Data(#"{"type":"snapshot","items":[]}"#.utf8)
   let before = UserDefaults.standard.string(forKey: "serverURL")
 
   init() async throws {
@@ -45,6 +48,19 @@ final class FakeJeff: @unchecked Sendable {
   func release() { q.sync { let h = held ?? []; held = nil; h.forEach { $0() } } }
   /// The held answers, to send by hand; reads from now on are answered at once.
   func takeHeld() -> [() -> Void] { q.sync { let h = held ?? []; held = nil; return h.map { f in { self.q.sync(execute: f) } } } }
+  /// T3: what a (re)connecting stream gets first.
+  func t3(_ items: [[String: Any]], running: Bool) {
+    let d = try! JSONSerialization.data(withJSONObject: ["type": "snapshot", "items": items, "session": ["state": running ? "running" : "idle"]])
+    q.sync { snapshot = d }
+  }
+  /// One event into every open stream.
+  func push(_ e: [String: Any]) {
+    let d = try! JSONSerialization.data(withJSONObject: e)
+    q.sync { for c in streams { c.send(content: Data("data: ".utf8) + d + Data("\n\n".utf8), completion: .idempotent) } }
+  }
+  /// The line breaks: the app connects again and gets the snapshot.
+  func dropStreams() { q.sync { streams.forEach { $0.cancel() }; streams = [] } }
+  var listening: Int { q.sync { streams.count } }
   var waiting: Int { q.sync { held?.count ?? 0 } }
 
   private func read(_ c: NWConnection, _ had: Data) {
@@ -63,7 +79,10 @@ final class FakeJeff: @unchecked Sendable {
     let line = line.components(separatedBy: "?")[0] // the steps the phone asks for (`?steps=1`) are not told apart
     log.append(line)
     if closed { return reply(c, 403, Data(#"{"error":"refused (device)"}"#.utf8)) }
-    if line.hasPrefix("GET"), line.hasSuffix("/messages") {
+    if line.hasSuffix("/t3/events") {
+      streams.append(c)
+      c.send(content: Data("HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nConnection: close\r\n\r\ndata: ".utf8) + snapshot + Data("\n\n".utf8), completion: .idempotent)
+    } else if line.hasPrefix("GET"), line.hasSuffix("/messages") {
       let data = try! JSONSerialization.data(withJSONObject: ["messages": turns])
       if held != nil { held!.append { self.reply(c, 200, data) } } else { reply(c, 200, data) }
     } else if line.hasPrefix("POST"), fails { reply(c, 500, Data(#"{"error":"ging nicht"}"#.utf8)) }

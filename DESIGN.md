@@ -853,6 +853,17 @@ whole. Fokus' composer floats over the margin thread: centred, at most 560px, `-
 thread fading out under it, growing to about six lines; asking Jeff it says "Antworte, um Jeff zu steuern …". All
 variant styles live in `composer.css`.
 
+**Bildschirm teilen (GPT Live, 28 Dec).** One button in the call's bar over the composer, left of Beenden, from the moment
+the call stands: "Bildschirm teilen" (quiet, icon and word); while sharing the same button is filled ink, "Teilt
+Bildschirm ×", and a click ends it. No preview, no second surface. While macOS' picker is open nothing changes, so a click
+asks again. A cancelled picker says nothing. A refusal is one calm `--ink2` line under the head (never red: the call goes on)
+with "Einstellungen öffnen" in the Mac app and ×. No button at all where the call or the browser cannot share. On touch
+(`.rd-livefs`) it is a round button between Stumm and Auflegen, and the top line says "Bildschirm wird geteilt".
+On iPhone and iPad (`Views/LiveCall.swift`) the round button is the camera (`video.fill`), filled ink while it is on, and the
+top line says "Kamera wird geteilt". The one extra surface is the preview over the state: 150 x 200, radius 24, a 1 px
+outline, the switch to the other camera in its corner (32 pt to see, 48 pt to hit). A refusal or an error is the same calm
+line under the state, with "Einstellungen" or "Schließen".
+
 **Steuern (17 Dec).** Jeff drafts, Alex steers: every Eingang card that waits for Alex's answer (PRODUCT.md §7
 "Antwortentwürfe") carries Jeff's reply draft under the dashed line, and every card with a draft (Jeff's or one taken
 over in Fokus) or waiting for one has "Steuern" (pencil)
@@ -1293,7 +1304,8 @@ only in `ios/Jeff/Design/Theme.swift`, the shared chrome in `ios/Jeff/Design/Chr
   the web's pill with the same states, order and words, in glass, 28pt, in a strip of 36pt (`T.pillStrip`) that a session
   always keeps free above its composer; so it comes and goes without moving a line. The transcript ends above that strip
   (`chatFoot`, a 16pt fade), so nothing runs behind the pill or the composer in any scroll position. Who stands at the end stays there when the
-  keyboard comes or the composer grows (`StaysAtEnd`); who scrolled up is left alone. A tap
+  keyboard comes, the composer or the text grows, steps fold (`Core/ChatFollow.swift`, every chat and Buzz); only a
+  gesture of Alex's stops that, and who scrolled up keeps his line. A tap
   opens the details as a popover at the pill (an Unter-Session opens, "Zurückziehen" takes a queued message back). It
   replaces the working line and the background line; at Jeff's running turn only his live face stays (26pt, `WorkingFace`).
   Words: `web/src/lib/working.ts`, mirrored in `Design/Working.swift`; Hermes' live status comes as `session.activity`.

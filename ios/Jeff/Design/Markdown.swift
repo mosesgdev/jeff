@@ -23,7 +23,7 @@ struct MarkdownText: View {
   var body: some View {
     let bs = Self.blocks(named(text))
     VStack(alignment: .leading, spacing: T.s3) {
-      ForEach(Array(bs.enumerated()), id: \.offset) { i, b in block(b, tail: tail && i == bs.count - 1) }
+      ForEach(Array(bs.enumerated()), id: \.offset) { i, b in block(b, tail: tail && i == bs.count - 1).modifier(TextMark(n: i)) }
     }
     .frame(maxWidth: hug ? nil : .infinity, alignment: .leading)
     .onChange(of: text) {

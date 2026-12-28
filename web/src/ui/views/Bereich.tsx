@@ -15,7 +15,7 @@ import { dayLabel, generic, hm, isTalk, names, shortDay, startMs, titleOf, useMe
 import { QuickButtons, QuickReply, useQuickAnswer } from "./QuickAnswer.tsx";
 import { AskField, useContextMenu, type CtxItem } from "../ContextMenu.tsx";
 import type { AreaLook } from "../areas.ts";
-import { fileRef, fresh, upload } from "../../lib/attach.ts";
+import { fileRef, fresh, stillAttachment, upload } from "../../lib/attach.ts";
 import { askAndWait, useCommands, type Attachment } from "../../lib/hermes.ts";
 import { startSession } from "../data.ts";
 import { post } from "../../lib/api.ts";
@@ -531,13 +531,26 @@ export function StartComposer({ area, areas, sessions, agent, project, onSession
   // origin's context (lib/voiceOrigin.ts), so Jeff knows at once what "hier" means.
   const liveSes = useRef<Session | null>(null);
   const callSes = useRef<Session | null>(null);
-  const liveAsk = async (t: string, from: LiveOrigin | null) => {
+  // `still`: the shared screen at that moment; it goes along as a normal attachment, or the question goes without.
+  const liveAsk = async (t: string, from: LiveOrigin | null, still: Blob | null) => {
+    const ask = async (s: Session) => {
+      if (s.harness === "hermes") {
+        const a = await stillAttachment(still, "inline");
+        return askAndWait(s.native, t, a ? [a] : []);
+      }
+      const a = await stillAttachment(still, "upload");
+      return askSession(s.id, t, a?.path ? [{ name: a.name, path: a.path, size: a.size }] : undefined);
+    };
+    const first = async () => {
+      const a = await stillAttachment(still, "upload");
+      return a ? `${t}\n\n${fileRef(a)}` : t;
+    };
     if (from) {
       const c = callSes.current;
-      if (c) return c.harness === "hermes" ? askAndWait(c.native, t) : askSession(c.id, t);
+      if (c) return ask(c);
       const o = sessions.find((x) => x.id === from.id);
       const t0 = Date.now();
-      const r = await startSession({ title: `Gespräch zu „${from.title.length > 60 ? from.title.slice(0, 60).replace(/\s+\S*$/, "") + " …" : from.title}“`, titleSource: "derived", area: o?.area ?? null, project: o?.project ?? null, prompt: withOrigin(t, from.context), voiceFrom: from.id });
+      const r = await startSession({ title: `Gespräch zu „${from.title.length > 60 ? from.title.slice(0, 60).replace(/\s+\S*$/, "") + " …" : from.title}“`, titleSource: "derived", area: o?.area ?? null, project: o?.project ?? null, prompt: withOrigin(await first(), from.context), voiceFrom: from.id });
       callSes.current = r as unknown as Session;
       onSession(r.id);
       return waitAnswer(r.id, t0);
@@ -546,10 +559,10 @@ export function StartComposer({ area, areas, sessions, agent, project, onSession
     const s = liveSes.current ?? sessions.find((x) => x.id === kept && x.state !== "failed") ?? null;
     if (s) {
       liveSes.current = s;
-      return s.harness === "hermes" ? askAndWait(s.native, t) : askSession(s.id, t);
+      return ask(s);
     }
     const t0 = Date.now();
-    const r = await startSession({ title: "Gespräch mit Jeff", titleSource: "derived", area: null, prompt: t });
+    const r = await startSession({ title: "Gespräch mit Jeff", titleSource: "derived", area: null, prompt: await first() });
     liveSes.current = r as unknown as Session;
     localStorage.setItem("jeff.live.session", r.id);
     onSession(r.id);

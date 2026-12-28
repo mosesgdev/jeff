@@ -62,9 +62,11 @@ private struct KeepsDraft: ViewModifier {
   var width: CGFloat = 0
   var latest: CGFloat = 0
   var target: ChatKeep.Spot?
+  weak var follower: ChatFollower?
   func at(_ row: String, _ step: Int, width w: CGFloat) {
     // Another width: these rows are only being laid out anew, Alex has not moved.
-    guard let chat, target == nil, abs(w - width) < 1 else { return }
+    // At the end there is no place to keep (Core/ChatFollow.swift).
+    guard let chat, target == nil, follower?.follows == false, abs(w - width) < 1 else { return }
     ChatKeep.shared.spots[chat] = ChatKeep.Spot(row: row, step: step)
   }
 }
@@ -93,27 +95,24 @@ private struct KeepsPlace: ViewModifier {
   let proxy: ScrollViewProxy
   @State private var keeper = PlaceKeeper()
   @State private var move: Task<Void, Never>?
-  private struct Frame: Equatable { let width: CGFloat, end: Bool }
+  @Environment(\.chatFollower) private var follower
 
   func body(content: Content) -> some View {
     if ChatKeep.on {
       content
         .environment(\.placeKeeper, keeper)
-        .onAppear { keeper.chat = chat; if ChatKeep.shared.returns(chat) { keeper.target = chat.flatMap { ChatKeep.shared.spots[$0] } } }
+        .onAppear { keeper.chat = chat; keeper.follower = follower; if ChatKeep.shared.returns(chat) { keeper.target = chat.flatMap { ChatKeep.shared.spots[$0] } } }
         .onChange(of: chat) { keeper.chat = chat; keeper.target = nil }
         .onChange(of: rows, initial: true) { if rows > 0, let t = keeper.target { go(t) } }
-        .onScrollGeometryChange(for: Frame.self) { g in
-          Frame(width: g.containerSize.width, end: g.contentSize.height + g.contentInsets.bottom - g.containerSize.height - g.contentOffset.y <= 16)
-        } action: { was, now in
-          keeper.latest = now.width
-          guard let chat else { return }
-          if abs(now.width - keeper.width) >= 1 {
-            let first = keeper.width == 0
-            if first { keeper.width = now.width; return }
-            if let t = keeper.target ?? ChatKeep.shared.spots[chat] { keeper.target = t; go(t) }
-            else { keeper.width = now.width; proxy.scrollToEnd() }
-          } else if keeper.target == nil, now.end { ChatKeep.shared.spots[chat] = nil }
+        .onScrollGeometryChange(for: CGFloat.self) { $0.containerSize.width } action: { _, now in
+          keeper.latest = now
+          guard abs(now - keeper.width) >= 1 else { return }
+          let first = keeper.width == 0
+          if !first, follower?.follows == false, let t = keeper.target ?? chat.flatMap({ ChatKeep.shared.spots[$0] }) { keeper.target = t; go(t) }
+          else { keeper.width = now }
         }
+        // His finger ends it.
+        .onScrollPhaseChange { _, p in if p == .interacting, keeper.target != nil { move?.cancel(); done() } }
     } else { content }
   }
 
@@ -129,8 +128,8 @@ private struct KeepsPlace: ViewModifier {
       }
       try? await Task.sleep(for: .milliseconds(120))
       if Task.isCancelled { return }
-      keeper.target = nil
-      keeper.width = keeper.latest
+      done()
     }
   }
+  private func done() { keeper.target = nil; keeper.width = keeper.latest; follower?.returned() }
 }

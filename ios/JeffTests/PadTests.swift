@@ -124,7 +124,7 @@ import XCTest
     let field = try XCTUnwrap(all(UITextView.self, w).last { $0.isEditable && $0.window != nil })
     field.insertText("Noch nicht gesendet")
     let s = try XCTUnwrap(scroller(w))
-    s.setContentOffset(CGPoint(x: 0, y: s.contentOffset.y - 1800), animated: false)
+    try await swipe(s, to: s.contentOffset.y - 1800)
     try await Task.sleep(for: .milliseconds(600))
     let spot = try XCTUnwrap(ChatKeep.shared.spots["s1"], "hochgescrollt: die Stelle ist gemerkt")
 

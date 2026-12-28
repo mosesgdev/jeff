@@ -66,13 +66,12 @@ struct T3SessionView: View {
         .padProbe("page.text")
         .padding(.horizontal, T.padRowX).padding(.vertical, T.padRowY)
         .readingWidth()
+        .chatText()
       }
       .scrollDismissesKeyboard(.interactively)
-      .modifier(StaysAtEnd(proxy: proxy))
+      // The one that scrolls (Core/ChatFollow.swift).
       .keepsPlace(session.id, rows: feed.loaded ? shownTurns.count : 0, proxy: proxy)
-      .onChange(of: feed.items.count) { if !ChatKeep.shared.returns(session.id) { withAnimation { proxy.scrollTo("end", anchor: .bottom) } } }
-      .onChange(of: unstored.count) { was, now in if now > was { withAnimation { proxy.scrollTo("end", anchor: .bottom) } } }
-      .onChange(of: feed.loaded) { if !ChatKeep.shared.returns(session.id) { proxy.scrollToEnd() } }
+      .chatFollows(session.id, sent: store.sent[session.id]?.last?.line.id)
     }
     .chatFoot {
       PillStrip(input: pill, who: "T3", openSession: open, unqueue: { r in act { try await feed.unqueue(r) } }, branchSeen: {
@@ -236,9 +235,10 @@ struct TraceRow: View {
   /// The folded line of a finished turn may take a second line beside "Fehler".
   var lines = 1
   @Binding var open: Bool
+  @Environment(\.chatFollower) private var follower
 
   var body: some View {
-    Button { if canOpen { withAnimation(.snappy(duration: 0.2)) { open.toggle() } } } label: {
+    Button { if canOpen { if !open { follower?.reads() };  withAnimation(.snappy(duration: 0.2)) { open.toggle() } } } label: {
       HStack(spacing: T.gap) {
         Image(systemName: icon).font(.system(size: 11)).foregroundStyle(state == .bad ? T.red : state == .run ? T.ink : T.ink3)
           .frame(width: 24, height: 24).background(T.field, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
@@ -256,7 +256,8 @@ struct TraceRow: View {
         Image(systemName: "chevron.right").font(.system(size: 10, weight: .semibold)).foregroundStyle(T.ink4)
           .rotationEffect(.degrees(open ? 90 : 0)).opacity(canOpen ? 1 : 0)
       }
-      .frame(minHeight: 30).contentShape(Rectangle())
+      // The folded line of a turn stands alone: 40 pt for the finger. Rows below each other must not overlap.
+      .frame(minHeight: 30).contentShape(Rectangle().inset(by: lines > 1 ? -5 : 0))
     }
     .buttonStyle(.plain)
   }
