@@ -339,7 +339,7 @@ session (the orchestrator) starts a T3 run (the worker) with the plugin tool `je
   right after the click is explained.
   iPhone and iPad (`ios/Jeff/Core/LiveCamera.swift`): the same with the camera, `sender.track` set and cleared. It sends
   1280x720 at 5 pictures a second: the call agrees on H.264 level 3.1, and above that iOS encodes nothing, without an error
-  (`testPicturesReachTheOtherSide`). The still is taken from the camera's own Full HD picture and travels as an ordinary
+  (`testPicturesReachTheOtherSide`). The pixels go out upright: the line refuses the `video-orientation` extension. The still is taken from the camera's own Full HD picture and travels as an ordinary
   upload with `optional: true`: if attaching fails or takes over 15 s, the server sends the words without it. The capture
   session is kept off the call's audio session.
   The Apple Watch calls GPT Live too, without WebRTC (watchOS has none) and without its own way to the server: its

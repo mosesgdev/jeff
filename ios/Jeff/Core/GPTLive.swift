@@ -91,9 +91,7 @@ final class GPTLive {
     pc.add(track, streamIds: ["mic"])
     mic = track
     // An empty video line: opens nothing, asks nothing; the camera only goes on it later.
-    let line = RTCRtpTransceiverInit()
-    line.direction = .sendOnly
-    video = pc.addTransceiver(of: .video, init: line)
+    video = LiveVideo.line(pc)
     guard let dc = pc.dataChannel(forLabel: "oai-events", configuration: RTCDataChannelConfiguration()) else { return fail("WebRTC ließ sich nicht starten.") }
     dc.delegate = bridge
     self.dc = dc

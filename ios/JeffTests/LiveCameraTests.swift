@@ -127,11 +127,10 @@ import XCTest
     let pa = try XCTUnwrap(f.peerConnection(with: RTCConfiguration(), constraints: none, delegate: a))
     let pb = try XCTUnwrap(f.peerConnection(with: RTCConfiguration(), constraints: none, delegate: b))
     defer { pa.close(); pb.close() }
-    let one = RTCRtpTransceiverInit()
-    one.direction = .sendOnly
-    let line = try XCTUnwrap(pa.addTransceiver(of: .video, init: one))
+    let line = try XCTUnwrap(LiveVideo.line(pa))
     let offer = try await pa.offer(for: none)
     XCTAssertTrue(offer.sdp.contains("H264/90000"))
+    XCTAssertFalse(offer.sdp.contains("video-orientation"))
     try await pa.setLocalDescription(offer)
     while pa.iceGatheringState != .complete { try await Task.sleep(for: .milliseconds(50)) }
     try await pb.setRemoteDescription(try XCTUnwrap(pa.localDescription))
@@ -164,7 +163,7 @@ import XCTest
       }
     }
     XCTAssertGreaterThanOrEqual(sent.0, 3)
-    XCTAssertEqual(max(sent.1, sent.2), 1280)
+    XCTAssertEqual([sent.1, sent.2], [720, 1280], "upright pixels, not a sideways picture with a note")
     let jpg = await tap.jpeg()
     let still = try XCTUnwrap(jpg.flatMap(UIImage.init(data:)))
     XCTAssertEqual(still.size.width * still.scale, 1080)
