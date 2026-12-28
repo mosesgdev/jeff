@@ -34,7 +34,7 @@
 	<key>NSCameraUsageDescription</key>
 	<string>Damit du Jeff ein Foto schicken kannst.</string>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>Damit du mit GPT Live mit Jeff sprechen kannst.</string>
+	<string>Damit du Nachrichten diktieren und mit GPT Live mit Jeff sprechen kannst.</string>
 	<key>NSSupportsLiveActivities</key>
 	<true/>
 	<key>NSUserActivityTypes</key>

@@ -327,7 +327,7 @@ struct MailReply: View {
       }
       if done { Text("Gesendet.").font(T.meta).foregroundStyle(T.ink2) }
       if let error { Text(error).font(T.meta).foregroundStyle(T.red).padding(.horizontal, T.pad) }
-      Composer(text: $text, placeholder: "Antworten an \(to)", busy: sending != nil, focus: $typing) { start() }
+      Composer(text: $text, place: "mail:\(box)/\(thread)", placeholder: "Antworten an \(to)", busy: sending != nil, focus: $typing) { start() }
     }
   }
 

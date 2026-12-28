@@ -311,6 +311,10 @@ session (the orchestrator) starts a T3 run (the worker) with the plugin tool `je
   409 with the candidates). Never delete: there is no delete tool. Every answer carries `say`, one short German
   sentence. GPT Live (web and iOS) hands everything to a Hermes session, so it has the same tools; its
   instructions (`server/voice`) tell it to delegate app steering and confirm briefly.
+  Dictation (`POST /api/voice/transcribe`, `server/voice/transcribe.ts`, web and iOS): whisper.cpp on mini1. A long
+  recording is cut at its pauses into pieces under 28 s (`split.ts`), each with its own language, because whisper given it
+  whole lost most of a long one; a piece with too few words is cut finer once. About 2 s for 10 s of speech, 7 s for a
+  minute, 30 s for five.
   The Apple Watch calls GPT Live too, without WebRTC (watchOS has none) and without its own way to the server: its
   sound goes over WatchConnectivity to the iPhone, which relays the binary frames over one WebSocket
   (`/api/voice/watch`, `server/voice/watch.ts`); the server opens the GPT-Live session over OpenAI's WebSocket

@@ -402,6 +402,11 @@ selected text, pick a colour, paste from the clipboard history. Design rules: DE
   finished. A watcher starting or ending brings no new answer: no Eingang card, no push, a read answer stays read; a
   hold that ends keeps read and opened. "Denkt nach" and the composer's stop belong only to a real turn of the agent;
   a batch holding the session after it shows "Arbeitet im Hintergrund".
+- **Diktieren** (Alex, 28 Dec): the mic in every composer of the web, Mac and iPhone writes what Alex says into the
+  field; he reads it and sends himself, nothing goes out by itself. mini1 writes it down (whisper.cpp, no OpenAI, no
+  cost), German, English and mixed. On the iPhone the mic only dictates, GPT Live is the waveform; a recording
+  that could not be written down (mini1 out of reach, a phone call, the app closed) is kept with "Erneut versuchen" /
+  "Verwerfen", and its text only ever lands in the chat it was spoken in.
 - **Status-Pille** (Alex, 26 Dec): one pill above a session's composer (web and iPhone) says what goes on, the most
   urgent state first: Limit erreicht, Unter-Session braucht dich, what the agent does and for how long, Wartet auf N
   Unter-Sessions, Arbeitet im Hintergrund, N Nachrichten warten, Branch gewechselt. The rest stands in its details

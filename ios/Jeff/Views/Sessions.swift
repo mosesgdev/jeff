@@ -27,6 +27,7 @@ struct NewSessionComposer: View {
   @FocusState private var typing: Bool
   /// "Automatisch" (Alex, 22 Dec; web lib/autoProject.ts): the server's small model picks the project.
   static let auto = "@auto"
+  private var place: String { "neu:\(areaId)/\(project ?? "")" }
   private var hasOpen: Bool { store.projects[areaId]?.projects.contains { $0.closed == nil } ?? false }
 
   init(areaId: String, project: String? = nil, autofocus: Bool = false, started: @escaping () -> Void = {}, failed: @escaping (String?) -> Void = { _ in }, opened: ((String) -> Void)? = nil, sending: ((ChatLine?) -> Void)? = nil) {
@@ -39,7 +40,7 @@ struct NewSessionComposer: View {
     VStack(alignment: .leading, spacing: 0) {
       ProjectPick(areaId: areaId, value: Binding(get: { pick }, set: { pick = $0; touched = true }), auto: hasOpen, failed: failed)
         .padding(.horizontal, T.composerSide + T.inset).padding(.bottom, T.s15)
-      Composer(text: $text, placeholder: opened != nil ? "Aufgabe beschreiben" : "Neue Session in \((pick == Self.auto ? nil : store.project(areaId, pick)?.name) ?? store.area(areaId)?.label ?? "diesem Bereich")", busy: busy, focus: $typing, files: $files, commands: store.commands["default"]) {
+      Composer(text: $text, place: place, placeholder: opened != nil ? "Aufgabe beschreiben" : "Neue Session in \((pick == Self.auto ? nil : store.project(areaId, pick)?.name) ?? store.area(areaId)?.label ?? "diesem Bereich")", busy: busy, focus: $typing, files: $files, commands: store.commands["default"]) {
         let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
         let f = files
         busy = true; failed(nil)
@@ -49,13 +50,14 @@ struct NewSessionComposer: View {
         if let sending, !command { sending(p); text = ""; files = [] }
         Task {
           do {
-            var body: [String: any Sendable] = ["area": areaId, "title": Chat.title(t, f), "prompt": t, "files": f.map(\.json)]
+            var body: [String: any Sendable] = ["area": areaId, "title": Chat.title(t, f), "prompt": t, "files": f.map(\.json), "voice": Spoken.most(of: t)]
             if let pick { body["project"] = pick }
             let data = try await API.post("/api/sessions/start", body)
             let made = try JSONDecoder().decode(Session.self, from: data)
             // Opened next: Alex's message and the working line at once, never an empty transcript.
             if !command { store.started(made.id, p, at: at) }
             store.upsert(made)
+            Dictation.shared.move(from: place, to: made.id)
             text = ""; files = []
             started()
             opened?(made.id)
@@ -366,7 +368,7 @@ struct SessionView: View {
       .chatFoot {
         PillStrip(input: .hermes(s, store: store, busy: busy), openSession: { openKid = $0 })
         // One menu: Jeff's own /btw and /branch, then Hermes' commands of the session's profile.
-        Composer(text: $text, placeholder: s.state == .waiting && !s.isApproval ? "Antworten" : "Nachricht an Jeff", busy: busy, focus: $typing, files: s.isT3 ? nil : $files, commands: SlashCommand.session + (store.commands[s.profile ?? "default"] ?? [])) {
+        Composer(text: $text, place: s.id, placeholder: s.state == .waiting && !s.isApproval ? "Antworten" : "Nachricht an Jeff", busy: busy, focus: $typing, files: s.isT3 ? nil : $files, commands: SlashCommand.session + (store.commands[s.profile ?? "default"] ?? [])) {
           let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
           if btw.handle(t, parent: s, store: store) { text = ""; return }
           let f = files
@@ -409,10 +411,14 @@ struct SessionView: View {
   }
 }
 
-/// One shape everywhere: a floating glass capsule, plus on the left, the mic (GPT Live) or the send arrow on the
-/// right; grows to five lines and follows the keyboard (DESIGN.md "iPhone").
+/// One shape everywhere: a floating capsule, plus on the left, on the right the mic (dictation, always there) and beside
+/// it the send arrow, or GPT Live's waveform while the field is empty in Jeff's own chat; grows to five lines and follows
+/// the keyboard (DESIGN.md "iPhone"). While Alex dictates its row becomes the DictationBar, at the same height.
 struct Composer: View {
   @Binding var text: String
+  /// Where this composer writes to (a session id, "buzz:…", "mail:…"): a dictation only ever lands in the place it was
+  /// spoken in (Core/Dictation.swift).
+  let place: String
   let placeholder: String
   var busy = false
   var focus: FocusState<Bool>.Binding
@@ -430,6 +436,13 @@ struct Composer: View {
   @State private var importing = false
   @State private var camera = false
   @State private var problem: String?
+  @Environment(\.tabShown) private var tabShown
+  @Environment(\.accessibilityReduceMotion) private var still
+  /// On screen itself (the page is not under another one).
+  @State private var shown = false
+  private var desk: Dictation { .shared }
+  /// Alex can see this composer: only then a dictation's text goes into it.
+  private var visible: Bool { shown && tabShown }
 
   private var empty: Bool { text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && (files?.wrappedValue.isEmpty ?? true) }
   /// The menu's rows while the field holds `/word`.
@@ -439,7 +452,18 @@ struct Composer: View {
   }
 
   var body: some View {
-    VStack(alignment: .leading, spacing: T.gap) {
+    parts
+      .onAppear { shown = true; take() }
+      .onDisappear { shown = false; desk.leave(place) }
+      .onChange(of: tabShown) { if tabShown { take() } else { desk.leave(place) } }
+      .onChange(of: place) { was, _ in desk.leave(was); take() }
+      .onChange(of: desk.ready(place)) { take() }
+  }
+
+  private var parts: some View {
+    let take = desk.active(place)
+    return VStack(alignment: .leading, spacing: T.gap) {
+      DictationNotices(place: place)
       if !slashRows.isEmpty { SlashMenu(rows: slashRows) { c in text = "/\(c.name) " } }
       if let problem { Text(problem).font(T.meta).foregroundStyle(T.red).padding(.horizontal, T.s15) }
       if let files, !files.wrappedValue.isEmpty {
@@ -450,63 +474,20 @@ struct Composer: View {
           .padding(.top, T.s1)
         }
       }
-      HStack(alignment: .bottom, spacing: T.s05) {
-        if files != nil {
-          Menu {
-            Button { picking = true } label: { Label("Fotos", systemImage: "photo.on.rectangle") }
-            if UIImagePickerController.isSourceTypeAvailable(.camera) {
-              Button { camera = true } label: { Label("Kamera", systemImage: "camera") }
-            }
-            Button { importing = true } label: { Label("Datei", systemImage: "doc") }
-          } label: {
-            Image(systemName: "plus").font(.system(size: 20, weight: .regular))
-              .frame(width: 40, height: 40)
-              .foregroundStyle(T.ink)
-              .contentShape(Circle())
-          }
-          .accessibilityLabel("Anhang")
+      row
+        .opacity(take == nil ? 1 : 0)
+        .allowsHitTesting(take == nil)
+        .accessibilityHidden(take != nil)
+        .overlay(alignment: .bottom) {
+          if let take { DictationBar(take: take).transition(.opacity) }
         }
-        TextField(placeholder, text: $text, axis: .vertical)
-          .lineLimit(1...5)
-          .focused(focus)
-          .font(T.body)
-          .tint(T.ink)
-          .padding(.vertical, T.s2).frame(minHeight: 40)
-          .padding(.leading, files != nil ? T.s05 : T.s3)
-        if let live, empty {
-          Button(action: live) {
-            Image(systemName: "mic").font(.system(size: 19, weight: .regular))
-              .frame(width: 40, height: 40)
-              .foregroundStyle(T.ink)
-              .contentShape(Circle())
-          }
-          .accessibilityLabel("GPT Live: mit Jeff sprechen")
-        } else {
-          Button {
-            // Only the start of a command ("/", "/b"): send takes the command instead (as Enter in the web's menu).
-            if let q = Slash.query(text), let c = slashRows.first, !slashRows.contains(where: { $0.name.lowercased() == q.lowercased() }) { text = "/\(c.name) " }
-            else { send() }
-          } label: {
-            Image(systemName: "arrow.up").font(.system(size: 15, weight: .semibold))
-              .frame(width: 32, height: 32)
-              .background(T.ink, in: Circle())
-              .foregroundStyle(T.onInk)
-              .frame(width: 40, height: 40)
-              .contentShape(Circle())
-          }
-          .buttonStyle(SendPress())
-          .disabled(busy || empty)
-          .opacity(busy || empty ? 0.3 : 1)
-          .animation(.easeOut(duration: 0.15), value: busy || empty)
-          .accessibilityLabel("Senden")
-        }
-      }
+        .animation(.easeOut(duration: 0.18), value: take == nil)
       .padding(T.s1)
       .frame(minHeight: T.composerHeight)
       // Solid like Buzz's composer (glass let the list read through behind the words).
-      .background(T.surface, in: RoundedRectangle(cornerRadius: T.composerHeight / 2, style: .continuous))
+      // The shadow is the capsule's alone: on the whole row it also fell from every icon and letter.
+      .background { RoundedRectangle(cornerRadius: T.composerHeight / 2, style: .continuous).fill(T.surface).shadow(color: .black.opacity(0.25), radius: 12, y: 4) }
       .overlay(RoundedRectangle(cornerRadius: T.composerHeight / 2, style: .continuous).stroke(T.ink.opacity(0.08), lineWidth: 1))
-      .shadow(color: .black.opacity(0.25), radius: 12, y: 4)
     }
     .padding(.horizontal, T.composerSide).padding(.bottom, T.s2)
     .photosPicker(isPresented: $picking, selection: $photos, maxSelectionCount: 20, matching: .images)
@@ -534,6 +515,106 @@ struct Composer: View {
     }
     .fullScreenCover(isPresented: $camera) {
       CameraPicker { raw in if let raw, let u = Upload.image(raw) { add(u) } }.ignoresSafeArea()
+    }
+  }
+
+  private var row: some View {
+    HStack(alignment: .bottom, spacing: T.s05) {
+      if files != nil {
+        Menu {
+          Button { picking = true } label: { Label("Fotos", systemImage: "photo.on.rectangle") }
+          if UIImagePickerController.isSourceTypeAvailable(.camera) {
+            Button { camera = true } label: { Label("Kamera", systemImage: "camera") }
+          }
+          Button { importing = true } label: { Label("Datei", systemImage: "doc") }
+        } label: {
+          Image(systemName: "plus").font(.system(size: 20, weight: .regular))
+            .frame(width: 40, height: 40)
+            .foregroundStyle(T.ink)
+            .contentShape(Circle())
+        }
+        .accessibilityLabel("Anhang")
+      }
+      // The field keeps the keyboard and its height under the dictation; what is typed meanwhile goes nowhere.
+      TextField(placeholder, text: Binding(get: { text }, set: { if desk.active(place) == nil { text = $0 } }), axis: .vertical)
+        .lineLimit(1...5)
+        .focused(focus)
+        .font(T.body)
+        .tint(T.ink)
+        .padding(.vertical, T.s2).frame(minHeight: 40)
+        .padding(.leading, files != nil ? T.s05 : T.s3)
+      micButton
+      sendOrLive
+    }
+  }
+
+  /// Diktieren, in every composer, also beside text.
+  private var micButton: some View {
+    Button { problem = nil; desk.start(place, cursor: focus.wrappedValue ? FieldCursor.read() : nil) } label: {
+      Image(systemName: "mic").font(.system(size: 19, weight: .regular))
+        .frame(width: 40, height: 40)
+        .foregroundStyle(T.ink)
+        .contentShape(Circle())
+    }
+    .buttonStyle(ComposerPress())
+    .disabled(AudioUse.shared.call)
+    .opacity(AudioUse.shared.call ? 0.3 : 1)
+    .accessibilityLabel("Diktieren")
+    .accessibilityHint(AudioUse.shared.call ? "Während eines Anrufs nicht möglich" : "")
+  }
+
+  /// Senden; GPT Live while the field is empty (only in Jeff's own chat).
+  private var sendOrLive: some View {
+    ZStack {
+      if let live, empty {
+        Button(action: live) {
+          Image(systemName: "waveform").font(.system(size: 19, weight: .regular))
+            .frame(width: 40, height: 40)
+            .foregroundStyle(T.ink)
+            .contentShape(Circle())
+        }
+        .buttonStyle(ComposerPress())
+        .accessibilityLabel("GPT Live: mit Jeff sprechen")
+        .transition(swap)
+      } else {
+        Button {
+          // Only the start of a command ("/", "/b"): send takes the command instead (as Enter in the web's menu).
+          if let q = Slash.query(text), let c = slashRows.first, !slashRows.contains(where: { $0.name.lowercased() == q.lowercased() }) { text = "/\(c.name) " }
+          else { send() }
+        } label: {
+          Image(systemName: "arrow.up").font(.system(size: 15, weight: .semibold))
+            .frame(width: 32, height: 32)
+            .background(T.ink, in: Circle())
+            .foregroundStyle(T.onInk)
+            .frame(width: 40, height: 40)
+            .contentShape(Circle())
+        }
+        .buttonStyle(ComposerPress())
+        .disabled(busy || empty)
+        .opacity(busy || empty ? 0.3 : 1)
+        .animation(.easeOut(duration: 0.15), value: busy || empty)
+        .accessibilityLabel("Senden")
+        .transition(swap)
+      }
+    }
+    .animation(.spring(duration: 0.3, bounce: 0), value: empty)
+  }
+
+  /// The icon at the end changes in place: small, faint and blurred in and out; only faded with Reduce Motion.
+  private var swap: AnyTransition {
+    still ? .opacity : .modifier(active: IconSwap(gone: true), identity: IconSwap(gone: false))
+  }
+
+  /// Written down here (or waiting since Alex was last here): into the field, never sent.
+  private func take() {
+    guard visible else { return }
+    for t in desk.ready(place) {
+      guard case .written(let words) = t.phase else { continue }
+      let r = DictationText.insert(words, into: text, at: t.cursor)
+      text = r.text
+      desk.taken(t.id)
+      AccessibilityNotification.Announcement("Diktat eingefügt").post()
+      if focus.wrappedValue { Task { FieldCursor.set(r.cursor) } }
     }
   }
 
@@ -575,12 +656,9 @@ struct Composer: View {
   }
 }
 
-/// The send arrow under the finger: a little smaller, still with reduced motion.
-private struct SendPress: ButtonStyle {
-  @Environment(\.accessibilityReduceMotion) private var still
-  func makeBody(configuration c: Configuration) -> some View {
-    c.label.opacity(c.isPressed ? 0.7 : 1).scaleEffect(c.isPressed && !still ? 0.96 : 1).animation(.snappy(duration: 0.15), value: c.isPressed)
-  }
+private struct IconSwap: ViewModifier {
+  let gone: Bool
+  func body(content: Content) -> some View { content.scaleEffect(gone ? 0.25 : 1).opacity(gone ? 0 : 1).blur(radius: gone ? 4 : 0) }
 }
 
 /// The slash menu over a composer: name and one line of what it does, about eight rows, the rest scrolls. A tap

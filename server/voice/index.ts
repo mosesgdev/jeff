@@ -4,37 +4,14 @@
 // SDP. The voice model delegates every real question to Jeff (client delegation): the page asks Jeff's
 // Hermes session and speaks his answer (web/src/lib/gptlive.ts). The Apple Watch calls over a WebSocket instead
 // (watch.ts): it has no WebRTC.
-import { execFile } from "node:child_process";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
-import { homedir, tmpdir } from "node:os";
-import { join } from "node:path";
-import { promisify } from "node:util";
 import { HttpError, route } from "../core/http.ts";
 import { originInfo, voiceEnded } from "../sessions/index.ts";
 import { originContext } from "../../web/src/lib/voiceOrigin.ts";
+import { transcribeLocal } from "./transcribe.ts";
 import { type CallSetup, watchReportLine } from "./watch.ts";
-
-const run = (cmd: string, args: string[]) => promisify(execFile)(cmd, args, { timeout: 300_000, maxBuffer: 16 << 20 });
 
 const API = "https://api.openai.com/v1";
 const LIVE_MODEL = process.env.JEFF_LIVE_MODEL ?? "gpt-live-1.1";
-const BIN = "/opt/homebrew/bin";
-const WHISPER_MODEL = process.env.JEFF_WHISPER_MODEL ?? join(homedir(), "tools/whisper-models/ggml-large-v3-turbo-q5_0.bin");
-
-/** whisper.cpp wants 16 kHz mono WAV: ffmpeg converts, whisper-cli writes the text. */
-async function transcribeLocal(audio: Buffer, lang: string) {
-  const dir = await mkdtemp(join(tmpdir(), "jeff-diktat-"));
-  try {
-    await writeFile(join(dir, "in"), audio);
-    await run(`${BIN}/ffmpeg`, ["-hide_banner", "-loglevel", "error", "-i", join(dir, "in"), "-ar", "16000", "-ac", "1", join(dir, "a.wav")]);
-    await run(`${BIN}/whisper-cli`, ["-m", WHISPER_MODEL, "-l", lang, "-nt", "-np", "-otxt", "-of", join(dir, "out"), join(dir, "a.wav")]);
-    return (await readFile(join(dir, "out.txt"), "utf8")).replace(/\s+/g, " ").trim();
-  } catch (e) {
-    throw new HttpError(500, `Diktat lokal fehlgeschlagen: ${(e as Error).message.split("\n")[0]}`);
-  } finally {
-    await rm(dir, { recursive: true, force: true });
-  }
-}
 
 function key() {
   const k = (process.env.JEFF_OPENAI_KEY ?? "").trim();

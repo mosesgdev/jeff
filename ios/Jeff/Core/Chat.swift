@@ -62,6 +62,10 @@ final class Chat {
     return store.shown(id, history.stored)
   }
 
+  /// Where a dictation in this chat belongs (Core/Dictation.swift).
+  var place: String { sessionId ?? Self.fresh }
+  private static let fresh = "jeff:neu"
+
   static let key = "jeffChat"
   init(remember: Bool = true) {
     self.remember = remember
@@ -117,7 +121,7 @@ final class Chat {
         try await store.send(s, t, files: files, line: line)
       } else {
         if !command { opener = line }
-        try await start(["area": NSNull(), "title": Chat.title(t, files), "prompt": t, "files": files.map(\.json)], store)
+        try await start(["area": NSNull(), "title": Chat.title(t, files), "prompt": t, "files": files.map(\.json), "voice": Spoken.most(of: t)], store)
       }
     } catch {
       opener = nil
@@ -133,6 +137,7 @@ final class Chat {
     let s = try JSONDecoder().decode(Session.self, from: try await API.post("/api/sessions/start", body))
     store.upsert(s)
     if let opener { store.started(s.id, opener, at: at) }
+    Dictation.shared.move(from: place, to: s.id)
     keep(s.id)
     opener = nil
   }

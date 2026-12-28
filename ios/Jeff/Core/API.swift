@@ -70,11 +70,14 @@ enum API {
     return try Perf.measure("decode \(r.url?.path ?? "")", "\(data.count)B") { try JSONDecoder().decode(T.self, from: data) }
   }
 
-  static func raw(_ r: URLRequest) async throws -> Data {
+  /// `file`: its bytes as the body, without the 20-second limit.
+  static func raw(_ r: URLRequest, file: URL? = nil) async throws -> Data {
     let data: Data, res: URLResponse
     let t0 = Perf.on ? CACurrentMediaTime() : 0
     defer { if Perf.on { Perf.note("net \(r.httpMethod ?? "GET") \(r.url?.path ?? "")", ms: (CACurrentMediaTime() - t0) * 1000) } }
-    do { (data, res) = try await session.data(for: r) } catch {
+    do {
+      if let file { (data, res) = try await uploads.upload(for: r, fromFile: file) } else { (data, res) = try await session.data(for: r) }
+    } catch {
       throw APIError(message: "Jeff ist gerade nicht erreichbar.", unclear: API.unclear(error))
     }
     let code = (res as? HTTPURLResponse)?.statusCode ?? 0

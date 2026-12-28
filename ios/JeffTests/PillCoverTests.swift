@@ -83,7 +83,7 @@ import XCTest
         .chatFoot {
           VStack(spacing: 0) {
             PillStrip(input: PillInput(queue: [.init(id: "q", run: "r", text: "Danach bitte ausliefern")]))
-            Composer(text: $text, placeholder: "Nachricht an T3", focus: $focus) {}
+            Composer(text: $text, place: "test", placeholder: "Nachricht an T3", focus: $focus) {}
           }
           .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { t.foot = $0 }
         }

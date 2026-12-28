@@ -52,9 +52,17 @@ In the Simulator the app reaches mini1 through the MacBook's tunnel (`http://127
   Planen (the split button): the open work as chips (a tap puts it into the next free stretch), the free stretches of
   the working day dashed (a tap picks what goes in), focus blocks as solid cards (long press moves them, a tap opens
   Block löschen / Zur Session). Debug switch `JeffOpenCalendar` opens it at start.
+- Diktieren (the mic in every composer; `Core/Dictation.swift`, `Views/DictationBar.swift`): records 16 kHz mono AAC
+  (ADTS, `.aac`: still readable when the app is killed in the middle; about 240 KB a minute), sends it to
+  `POST /api/voice/transcribe` and puts the text at the cursor. Never sends. `Composer(place:)` names where the composer
+  writes to; a take only goes into a visible composer of its place, later too. Takes lie in Application Support/Diktate
+  (sound plus JSON) until their text is in the field or Alex discards them. A phone call, unplugged headphones, the
+  background, a locked screen and leaving the chat end the recording and have it written down. `AudioUse` keeps
+  dictation, GPT Live and the watch's call apart; afterwards the audio session is released (music goes on). Dictated
+  messages carry `voice: true` (`Spoken`). Tests: `DictationTests`; pictures: `DictationShots` (`TEST_RUNNER_SHOTS=<dir>`).
 - Buzz: communities, channels, messages (read only for now).
 - Mail: threads that need Alex, reading a thread (read only for now).
-- GPT Live (waveform button in the Jeff composer): a spoken call with Jeff, like the web app on a phone.
+- GPT Live (waveform button in the Jeff composer while the field is empty): a spoken call with Jeff, like the web app on a phone.
   `Core/GPTLive.swift` sends a WebRTC offer to `/api/voice/live` (the OpenAI key stays on mini1), hands
   every delegation to Jeff's chat session and says his answer; `Views/LiveCall.swift` is the fullscreen
   view (the voice glow: VoiceGlowKit by Jakub Antalik, MIT, vendored in `Packages/VoiceGlowKit` without its mic meter and fed from WebRTC's audio levels; see `THIRD_PARTY_NOTICES.md`; states, transcript, Stumm, Auflegen). WebRTC comes from the

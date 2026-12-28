@@ -58,8 +58,12 @@ final class GPTLive {
   func start(context: String? = nil, ask: @escaping @MainActor (String) async throws -> String) async {
     stop()
     closed = false
+    AudioUse.shared.liveBegins()
     phase = .connecting; lines = []; error = nil; muted = false; heard = ""; speaking = false
 
+    // A dictation still open: its words are kept, the audio session is free before WebRTC takes it.
+    await Dictation.shared.release()
+    if closed { return }
     guard await AVAudioApplication.requestRecordPermission() else {
       return fail("Kein Zugriff auf das Mikrofon. Erlaube es in den iOS-Einstellungen unter Jeff.")
     }
@@ -112,6 +116,7 @@ final class GPTLive {
   func stop() {
     let wasOpen = !closed
     closed = true
+    if wasOpen { AudioUse.shared.liveEnds() }
     meter?.cancel(); meter = nil
     if wasOpen, let dc, dc.readyState == .open { send(["type": "session.close", "event_id": "close"]) }
     mic?.isEnabled = false

@@ -404,7 +404,7 @@ struct JeffChatView: View {
     }
     .chatFoot {
       PillStrip(input: pill, openSession: { openKid = $0 })
-      Composer(text: $text, placeholder: open != nil ? "Nachricht an Jeff" : "Frag Jeff", busy: chat.sending, focus: $typing, files: $files, commands: store.commands[session?.profile ?? "default"], live: {
+      Composer(text: $text, place: chat.place, placeholder: open != nil ? "Nachricht an Jeff" : "Frag Jeff", busy: chat.sending, focus: $typing, files: $files, commands: store.commands[session?.profile ?? "default"], live: {
         typing = false
         let c = chat
         Task { await live.start(context: c.remember ? "Jeffs Hauptsession" : "Ein Gespräch mit Jeff") { t in try await c.ask(t, store: store) } }

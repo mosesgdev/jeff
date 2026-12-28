@@ -25,6 +25,8 @@ extension Store {
     struct R: Decodable { let session: String }
     let id = try JSONDecoder().decode(R.self, from: data).session
     // Its chat opens next: the message stays in view until Hermes has it stored.
+    Dictation.shared.move(from: "koord:\(p.area)/\(p.id)", to: id)
+    if Spoken.most(of: text) { try? await API.post("/api/sessions/voice", ["id": id]) }
     if !Slash.isCommand(text) { started(id, .pending(text, []), at: at) }
     await refresh()
     return id
@@ -177,7 +179,7 @@ struct CoordinatorChatView: View {
       .navigationBarTitleDisplayMode(.inline)
       .chatFoot {
         PillStrip(input: PillInput(turn: sent != nil))
-        Composer(text: $text, placeholder: "Aufgabe oder Frage an \(store.config?.agent.name ?? "Jeff")", busy: busy, focus: $typing) { send() }
+        Composer(text: $text, place: "koord:\(area)/\(id)", placeholder: "Aufgabe oder Frage an \(store.config?.agent.name ?? "Jeff")", busy: busy, focus: $typing) { send() }
       }
     }
   }

@@ -693,7 +693,7 @@ struct BuzzComposer: View {
           .padding(.horizontal, T.pad)
       }
       if let error { Text(error).font(T.meta).foregroundStyle(T.red).padding(.horizontal, T.pad) }
-      Composer(text: $text, placeholder: placeholder, busy: sending != nil, focus: $typing) { start() }
+      Composer(text: $text, place: "buzz:\(community)/\(channel)/\(root ?? "")", placeholder: placeholder, busy: sending != nil, focus: $typing) { start() }
     }
     .onReceive(NotificationCenter.default.publisher(for: .buzzComposerFocus)) { _ in typing = true }
   }

@@ -651,11 +651,13 @@ final class Store {
   /// It shows in the session's chat from here on, wherever it was sent (Core/SentNow.swift); a slash command never
   /// does (its answer is a note). When sending fails it goes again and the caller puts the words back.
   func send(_ s: Session, _ text: String, files: [Upload] = [], voice: Bool = false, line: ChatLine? = nil) async throws {
+    // Dictated counts as spoken too (Spoken, Core/Dictation.swift).
+    let voice = voice || Spoken.most(of: text)
     let command = files.isEmpty && !s.isT3 && Slash.isCommand(text)
     let shown = command ? nil : sentNow(s, line ?? .pending(text, files))
     do {
       if files.isEmpty { let r = Store.sendRequest(s, text, voice: voice); try await API.post(r.path, r.body) }
-      else { try await act(s.id, "send", ["text": text, "files": files.map(\.json)]) }
+      else { try await act(s.id, "send", ["text": text, "files": files.map(\.json), "voice": voice]) }
     } catch {
       if let shown { unsent(s.id, shown) }
       throw error

@@ -237,12 +237,14 @@ final class WatchCallRelay: @unchecked Sendable {
   static var id: UIBackgroundTaskIdentifier = .invalid
   static func hold(expired: @escaping @Sendable () -> Void) {
     release()
+    AudioUse.shared.watch = true
     id = UIApplication.shared.beginBackgroundTask(withName: "watch-call") {
       expired()
       release()
     }
   }
   static func release() {
+    AudioUse.shared.watch = false
     guard id != .invalid else { return }
     UIApplication.shared.endBackgroundTask(id)
     id = .invalid

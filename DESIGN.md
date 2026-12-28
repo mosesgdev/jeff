@@ -1287,6 +1287,19 @@ only in `ios/Jeff/Design/Theme.swift`, the shared chrome in `ios/Jeff/Design/Chr
 - **A transcript opens at its end** (Jeff chat, Hermes and T3 sessions): the last eight turns are always laid out, only
   older ones lazily (`TurnRows`). With all of them lazy the page often opened empty, nearly always at large type sizes.
 
+- **Diktieren** (Alex, 28 Dec; `Core/Dictation.swift`, `Views/DictationBar.swift`): the mic stands in every composer, also
+  beside text already in the field, and always dictates; GPT Live is the `waveform` (in Jeff's own chat, where Senden
+  stands while the field is empty). This replaces the earlier rule that the mic opens GPT Live.
+  - A tap records at once. The composer's row becomes the recording in place, at the same height, so the chat never
+    moves and the keyboard stays: × (verwirft) where the plus is, the level as thin bars, the time, ✓ where Senden is.
+    ✓ turns it into "Schreibt …", then the words stand at the cursor, else at the end, with the right spaces.
+  - Never sent by itself, least of all in Buzz and Mail.
+  - What went wrong stands above the composer as a card (radius 32 = 20 + 12): "Nicht geschrieben (0:42)" with the reason,
+    Verwerfen and Erneut versuchen; "Kein Zugriff auf das Mikrofon" with Einstellungen. The recording is deleted only once
+    its text is in the field or Alex discards it.
+  - During a call (GPT Live, the watch) the mic is dimmed like Senden without text.
+  - The level is information, so it stays with Reduce Motion, but nothing runs: one line that fills.
+
 - **Faces and logos (Alex, 10 Dec):** Jeff is always the 3D Jeff (`jeffAvatar.js`): live in the head and at his
   running turn, as a snapshot of the same figure (`JeffFace`, light and dark) in lists, chips, tabs and beside
   bubbles. T3 is T3's own logo, Buzz is the bee (`Logo-buzz`, with a dark variant). A Bereich shows the logo set
@@ -1298,7 +1311,7 @@ only in `ios/Jeff/Design/Theme.swift`, the shared chrome in `ios/Jeff/Design/Chr
 Deliberate departures from the rest of this file on the iPhone: the own bubble is Buzz blue (`#3451d1`), not
 ink; primary buttons are white-on-black capsules; the source colour band on Eingang cards is gone (the logo stays).
 Departures from Buzz: an own tab capsule with a plus instead of Buzz's search / Neu / agent bar, because Jeff has
-four places, not one list; no emoji button in the composer; the mic opens GPT Live; "Link kopieren"
+four places, not one list; no emoji button in the composer; the mic dictates and the waveform opens GPT Live (Diktieren, above); "Link kopieren"
 copies a `nostr:nevent` link (any Nostr client opens it) and "Thread folgen" is Jeff's own (new replies wait in
 the Eingang), since neither is a Buzz relay feature; Jeff's transcripts have no day lines and no time
 above Alex's bubble (the lines carry no timestamps); the thread hint has no reply faces (the API sends only a count);

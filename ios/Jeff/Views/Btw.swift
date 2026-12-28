@@ -54,6 +54,7 @@ extension SlashCommand {
     Task {
       do {
         let n = try await store.branch(parent, side: true, prompt: q)
+        Dictation.shared.move(from: "btw:\(parent.id)", to: n.id)
         pending = nil; open = n.id
       } catch { self.error = error.localizedDescription }
     }
@@ -170,7 +171,7 @@ struct BtwSheet: View {
     }
     .chatFoot {
       PillStrip(input: fork.pending ? PillInput(turn: true) : .hermes(s, store: store, busy: busy, kids: false))
-      Composer(text: $text, placeholder: "Nebenfrage weiterführen", busy: busy, focus: $typing) {
+      Composer(text: $text, place: s.id, placeholder: "Nebenfrage weiterführen", busy: busy, focus: $typing) {
         let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !t.isEmpty else { return }
         text = ""
@@ -198,7 +199,7 @@ struct BtwSheet: View {
     .padding(.horizontal, T.pad).padding(.top, T.s2)
     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     .safeAreaInset(edge: .bottom) {
-      Composer(text: $text, placeholder: "Deine Nebenfrage", busy: host.pending != nil && host.error == nil, focus: $typing) {
+      Composer(text: $text, place: "btw:\(parent.id)", placeholder: "Deine Nebenfrage", busy: host.pending != nil && host.error == nil, focus: $typing) {
         let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !t.isEmpty else { return }
         text = ""
