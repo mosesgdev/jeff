@@ -1,0 +1,108 @@
+// The phone with Jeff (Alex, 28 Dec): one call for the whole app, on every page, whatever Alex opens meanwhile.
+// gptlive.ts holds the line; here is who is called and where the talk goes:
+// - callJeff(): its own conversation without Bereich or project ("Gespräch mit Jeff"), a new one per call. The session
+//   is made with the first hand-off to Jeff, and the view never jumps there (the call bar opens it).
+// - callFrom(session): started beside an open session: its own session too, linked to that one (voiceFrom) and in its
+//   Bereich and project; its first message carries the origin's context (voiceOrigin.ts).
+// Every hand-off says where Alex is right now (place.ts), hidden in the transcript.
+import { stillAttachment } from "./attach.ts";
+import { post, shell } from "./api.ts";
+import { fileRef } from "./fileref.ts";
+import { inCall, liveNow, onLiveChange, setLiveSession, startLive, type LiveOrigin } from "./gptlive.ts";
+import { askAndWait, readChat } from "./hermes.ts";
+import { holdReload } from "./live.ts";
+import { placeHint, type Place } from "./place.ts";
+import { markRead, sessionNow, startSession, waitAnswer, type Session } from "./sessions.ts";
+import { withOrigin } from "./voiceOrigin.ts";
+
+let place: Place | null = null;
+/** The app says where Alex is (index.tsx). */
+export const setPlace = (p: Place) => void (place = p);
+
+/** What the voice knows about a call from anywhere (server/voice liveInstructions, at most 400 characters). */
+const ANYWHERE = "Jeffs App. Alex ruft von überall an und wechselt dabei die Ansicht. Du siehst sie nicht, Jeff erfährt bei jeder Übergabe, welche Seite und Session offen ist. Sagt Alex „hier“, „das hier“ oder „diese Session“, gib es an Jeff weiter, statt nachzufragen.";
+
+const short = (t: string) => (t.length > 60 ? t.slice(0, 60).replace(/\s+\S*$/, "") + " …" : t);
+
+/** Jeff's answer was heard: it is read, no notice and no Eingang card for it. */
+function heard(id: string, t0: number) {
+  let n = 0;
+  const look = () => {
+    const s = sessionNow(id);
+    if (s?.state === "replied" && (s.stateAt ?? 0) >= t0) return void markRead(id, s.stateAt!).catch(() => {});
+    if (++n < 10) setTimeout(look, 500);
+  };
+  look();
+}
+
+function call(origin: string | null): Promise<boolean> {
+  // The call's session, made once; what Alex says while it is being made waits for it.
+  let made: Promise<Session> | null = null;
+  let over = false;
+  const later = async (t: string, still: Blob | null) => {
+    const s = await made!;
+    const a = await stillAttachment(still, "inline");
+    await readChat(s.native, s.profile);
+    return askAndWait(s.native, t, a ? [a] : [], placeHint(place) ?? undefined);
+  };
+  const ask = async (t: string, from: LiveOrigin | null, still: Blob | null) => {
+    const t0 = Date.now();
+    let id: string;
+    let answer: string;
+    if (made) {
+      id = (await made).id;
+      answer = await later(t, still);
+    } else {
+      made = (async () => {
+        const a = await stillAttachment(still, "upload");
+        const o = from ? sessionNow(from.id) : null;
+        const context = [from?.context, placeHint(place)].filter(Boolean).join("\n\n");
+        return startSession({
+          title: from ? `Gespräch zu „${short(from.title)}“` : "Gespräch mit Jeff",
+          titleSource: "derived",
+          area: o?.area ?? null,
+          project: o?.project ?? null,
+          prompt: withOrigin(a ? `${t}\n\n${fileRef(a)}` : t, context),
+          ...(from ? { voiceFrom: from.id } : {}),
+        });
+      })();
+      // It did not start: the next hand-off tries again.
+      made.catch(() => (made = null));
+      id = (await made).id;
+      if (!over) setLiveSession(id);
+      answer = await waitAnswer(id, t0);
+    }
+    if (!over) heard(id, t0);
+    return answer;
+  };
+  // The call is over: its origin gets a quiet note with the call's session (server/voice /api/voice/ended).
+  const onEnd = () => {
+    over = true;
+    if (origin) made?.then((s) => post("/api/voice/ended", { session: s.id })).catch(() => {});
+  };
+  return startLive({ ask, onEnd, ...(origin ? { origin } : { context: ANYWHERE }) });
+}
+
+/** "Jeff anrufen": from anywhere, belongs to nothing. While a call runs it does nothing (false). */
+export const callJeff = () => call(null);
+/** The voice button beside an open session. */
+export const callFrom = (session: string) => call(session);
+
+// While a call runs: a new build waits (it would reload the page and end the call), and the call's session counts as
+// open in front of Alex, so its answers, which he hears, are not told to him again (server/notify openInFront).
+if (typeof window !== "undefined") {
+  let was: string | null = null;
+  let tick: ReturnType<typeof setInterval> | undefined;
+  const say = (session: string | null) => void post("/api/notify/presence", { device: shell() ? "mac-anruf" : "web-anruf", fg: !!session, session, need: null }).catch(() => {});
+  onLiveChange(() => {
+    const on = inCall();
+    const id = on ? (liveNow()?.session ?? null) : null;
+    if (id !== was) {
+      was = id;
+      clearInterval(tick);
+      say(id);
+      if (id) tick = setInterval(() => say(id), 60_000);
+    }
+    holdReload(on);
+  });
+}

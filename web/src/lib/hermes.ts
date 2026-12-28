@@ -12,6 +12,7 @@ import { fileRef, isImageName, splitFileRefs } from "./fileref.ts";
 import { isSlash, plainOutput, runSlash, withNotes, type SlashCommand, type SlashNote } from "./slash.ts";
 import { argsContext, detail } from "./toolText.ts";
 import { sentParts } from "./appNote.ts";
+import { withOrigin } from "./voiceOrigin.ts";
 import { liveText, ownRows, ownText } from "./compaction.ts";
 import { stillSending, type Sent } from "./sentNow.ts";
 
@@ -359,6 +360,9 @@ export function reloadOpenChats() {
 }
 if (typeof document !== "undefined") document.addEventListener("visibilitychange", () => document.visibilityState === "visible" && reloadOpenChats());
 
+/** Reads a chat that no view shows, so its turn's state is the real one before something is sent to it (phone.ts). */
+export const readChat = (sid: string, profile = "default") => load(sid, chats.get(sid)?.profile ?? profile);
+
 /** Reads an open chat's stored turns again (a side question whose first turn was not stored yet when it opened). */
 export function reloadChat(sid: string) {
   const c = chats.get(sid);
@@ -469,7 +473,7 @@ async function runCommand(sid: string, typed: string): Promise<string | void> {
 }
 
 /** `model`: what Hermes gets instead of `text` (a command's expanded message); the transcript shows `text`. */
-async function submit(sid: string, text: string, atts: Attachment[] = [], model?: string) {
+async function submit(sid: string, text: string, atts: Attachment[] = [], model?: string, context?: string) {
   const c = chat(sid);
   reportSpoken(sid, text);
   const busy = c.state === "running";
@@ -490,7 +494,7 @@ async function submit(sid: string, text: string, atts: Attachment[] = [], model?
     const gen = generation.get(sid);
     if (busy && !atts.length && typeof gen === "number") {
       try {
-        const r = await g.rpc<any>("session.steer", { session_id: rt, text: model ?? text, execution_generation: gen, ...command }, 30_000);
+        const r = await g.rpc<any>("session.steer", { session_id: rt, text: withOrigin(model ?? text, context), execution_generation: gen, ...command }, 30_000);
         // session.steer answers "queued" when it took the text into the running turn (Jeff reads it after
         // the current step), so it is a steer, not a message waiting for the next turn. "rejected": nothing
         // live could take it; only with delivered: false may it go in again as the next prompt below (a
@@ -503,7 +507,7 @@ async function submit(sid: string, text: string, atts: Attachment[] = [], model?
     }
     const { imgs, refs } = atts.length ? await stage(sid, rt, atts) : { imgs: [], refs: [] };
     const words = (model ?? text).trim() || ATTACHMENT_ONLY;
-    const body = [imgs.join("\n"), refs.length ? `${words}\n\n${refs.join("\n")}` : words].filter(Boolean).join("\n\n");
+    const body = withOrigin([imgs.join("\n"), refs.length ? `${words}\n\n${refs.join("\n")}` : words].filter(Boolean).join("\n\n"), context);
     const r = await g.rpc<any>("prompt.submit", { session_id: rt, submission_id: crypto.randomUUID(), text: body, ...command });
     if (busy) mark(r?.status === "steered" || r?.status === "redirected" || r?.status === "queued" ? r.status : "sent");
     else if (atts.length) set(sid, { status: "denkt nach" });
@@ -680,7 +684,7 @@ function onEvent(e: GwEvent) {
 
 /** Sends a message and waits for Jeff's whole answer (GPT Live hands its questions to Jeff this way). If Jeff
  *  stops to ask something, that question is the answer. */
-export function askAndWait(sid: string, text: string, atts: Attachment[] = [], timeoutMs = 15 * 60_000): Promise<string> {
+export function askAndWait(sid: string, text: string, atts: Attachment[] = [], context?: string, timeoutMs = 15 * 60_000): Promise<string> {
   const before = chat(sid).msgs.length;
   return new Promise((ok, bad) => {
     let started = false;
@@ -697,7 +701,7 @@ export function askAndWait(sid: string, text: string, atts: Attachment[] = [], t
     };
     const t = setTimeout(() => (done(), bad(new Error("Jeff braucht zu lange."))), timeoutMs);
     watchers.add(check);
-    sendChat(sid, text, atts).catch((e) => (done(), bad(e)));
+    submit(sid, text, atts, undefined, context).catch((e) => (done(), bad(e)));
   });
 }
 

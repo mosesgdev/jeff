@@ -1272,10 +1272,10 @@ body.shell-mac .rd {
 }
 /* the middle island takes the room between, centred, at most 560px; at least what the search's whole placeholder
    needs ("Suchen oder Jeff fragen" + its icon, Alex 23 Dec: at 1100 it read "Suchen oder J…"); narrower windows
-   (below 1100) let it shrink: first the ⌘J badge goes (@container below), then the placeholder ellipsizes */
+   (below 1100) let it shrink, the phone stays: first the ⌘J badge goes (@container below), then the placeholder ellipsizes */
 .rd .tb-m {
   flex: 0 1 560px;
-  min-width: 300px;
+  min-width: 340px;
   margin-inline: auto;
   gap: var(--gap-dense);
 }
@@ -1467,7 +1467,7 @@ body.shell-mac .rd {
 }
 @media (max-width: 1099px) {
   .rd .tb-m {
-    min-width: 128px;
+    min-width: 168px;
   }
 }
 @media (max-width: 1100px) {

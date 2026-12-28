@@ -64,6 +64,9 @@ import { KontextSide as KontextSideView, SideSheet } from "./views/Side.tsx";
 import { bereichModel } from "../lib/bereichModel.ts";
 import { quiet } from "./quiet.tsx";
 import { askFocus } from "../lib/launcher.ts";
+import { callJeff, setPlace } from "../lib/phone.ts";
+import { pageName } from "../lib/place.ts";
+import { CallBar } from "./CallBar.tsx";
 
 // The big parts render again only when their data changes (quiet.tsx), not on every Frame render.
 const Rail = quiet(RailView);
@@ -274,6 +277,8 @@ function Frame({ ws }: { ws: JeffConfig }) {
   const settingsArea = settingsFor ? areas.find((a) => a.id === settingsFor) : undefined;
   // The open project (its coordinator on or off, Coordinator.tsx).
   const openProject = useProjects(projectFilter && curArea ? curArea : "")?.projects.find((p) => p.id === projectFilter);
+  // A call with Jeff tells him where Alex is, with every hand-off (lib/place.ts): the place only, no content.
+  setPlace({ page: pageName(base, area?.name), project: projectFilter ? (openProject?.name ?? projectFilter) : null, session: session ? { id: session.id, title: session.title } : null, meeting: meetingId, doc: docPath });
   const key = area ? area.id : "global";
 
   // Light or dark, ground tint, background and surfaces for this place, after the readability guard.
@@ -768,15 +773,7 @@ function Frame({ ws }: { ws: JeffConfig }) {
           agent={ws.agent.name}
           onSession={toSession}
           onEingang={() => setView("eingang")}
-          onSpeak={() => {
-            // GPT Live runs in the composer on Jeff's page: open it there, it starts once (ui.tsx Composer).
-            try {
-              sessionStorage.setItem("jeff.live.start", "1");
-            } catch {
-              /* no storage: Alex starts it there himself */
-            }
-            setView("jeff");
-          }}
+          onSpeak={() => void callJeff()}
           onWhatsApp={(chat, text) => {
             // Open the chat; its composer takes the text through its own restore event (empty field only). Never sent.
             setWaFocus({ chat, n: Date.now() });
@@ -844,7 +841,7 @@ function Frame({ ws }: { ws: JeffConfig }) {
         <QuoteLayer />
         {zen && <div className="rd-focus-edge" aria-hidden />}
         {zen && <div className="rd-focus-drag" aria-hidden />}
-        {topbar && <TopBar view={base} go={setView} onAsk={askJeff} areas={areas} curArea={curArea} sums={sums} need={need} jeffMode={jeffMode} user={ws.user.name} agent={ws.agent.name} side={ctxPage ? !!ctxShow : !sideOff && (colShown || !!pane)} onSide={() => (coordPage ? (coordBeside ? setCoordOff(!coordOff) : setSheet((x) => !x)) : ctxPage && !wide ? setSheet((x) => !x) : setSideOff((x) => !x))} focus={zen} onFocus={() => toggleFocusMode()} />}
+        {topbar && <TopBar onCall={() => void callJeff()} view={base} go={setView} onAsk={askJeff} areas={areas} curArea={curArea} sums={sums} need={need} jeffMode={jeffMode} user={ws.user.name} agent={ws.agent.name} side={ctxPage ? !!ctxShow : !sideOff && (colShown || !!pane)} onSide={() => (coordPage ? (coordBeside ? setCoordOff(!coordOff) : setSheet((x) => !x)) : ctxPage && !wide ? setSheet((x) => !x) : setSideOff((x) => !x))} focus={zen} onFocus={() => toggleFocusMode()} />}
         {!topbar && <Rail
           ws={ws}
           view={base}
@@ -873,6 +870,7 @@ function Frame({ ws }: { ws: JeffConfig }) {
           mailCount={mailCount}
           waCount={!wa || wa.state === "off" ? null : wa.chats.filter((x) => isOpen(x) && !x.archived && !x.muted).length}
         />}
+        <CallBar onOpen={toSession} />
         <main ref={stageRef} className={"rd-stage" + (view === "eingang" ? " warm" : "")} data-looks={looksOpen ? "1" : undefined} data-arrive={arrive ? "1" : undefined}>
           {/* A file opened where no pane holds the viewer (Fokus, a meeting) reads over the page. */}
           <DocContext.Provider value={setDocOver}>{page}</DocContext.Provider>

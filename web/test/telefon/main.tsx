@@ -1,0 +1,117 @@
+// Test page for the phone with Jeff (web/test/telefon.browser.test.ts, telefon-shots.ts): the whole real app
+// (ui/index.tsx) on a stand-in server with made-up data, the call on livecall/fake.ts. `window.posts` = every write,
+// `window.rpcs` = every call to Hermes' gateway. What has no answer here is a 404, as for a server without that part.
+import { createRoot } from "react-dom/client";
+
+const W = window as any;
+const posts: { path: string; body: any }[] = (W.posts = []);
+const rpcs: { method: string; params: any }[] = (W.rpcs = []);
+const T = Date.now();
+const area = (id: string, label: string, color: string) => ({ id, label, configLabel: label, color, logo: null, customLogo: false, buzz: null, repo: null });
+const ses = (id: string, title: string, a: string | null, project: string | null, min: number, more: object = {}) => ({
+  id: `hermes~${id}`, harness: "hermes", native: id, area: a, title, titleSource: "user", state: "replied", stateAt: T - min * 60_000, readStateAt: T - min * 60_000, seenAt: T, item: null, buzz: null, parent: null, project, meeting: null,
+  createdAt: T - 864e5, updatedAt: T - min * 60_000, ask: null, asks: false, preview: "Der Entwurf steht, drei Punkte sind offen.", answer: "Der Entwurf steht, drei Punkte sind offen.", ...more,
+});
+let sessions: any[] = [
+  ses("angebot", "Angebot für Nord prüfen", "nord", "messe", 12),
+  ses("planung", "Planung für die Messe", "nord", "messe", 50),
+  ses("ablage", "Ablage aufräumen", "sued", null, 200),
+];
+const history: Record<string, any[]> = {
+  angebot: [
+    { role: "user", content: "Schau dir das Angebot an und sag mir, was fehlt.", timestamp: T / 1000 - 900 },
+    { role: "assistant", content: "Der Entwurf steht, drei Punkte sind offen:\n\n- Lieferzeit\n- Montage\n- Zahlungsziel", timestamp: T / 1000 - 720 },
+  ],
+};
+const live = (e: object) => W.__live?.(e);
+const change = (s: any, p: object) => {
+  Object.assign(s, p, { updatedAt: Date.now() });
+  sessions = [s, ...sessions.filter((x) => x !== s)];
+  live({ t: "session.changed", session: { ...s } });
+};
+const reply = (s: any) => setTimeout(() => change(s, { state: "replied", stateAt: Date.now(), preview: "Erledigt.", answer: "Erledigt." }), 80);
+const people = { a: { name: "Mara", bot: false } };
+const chan = { id: "ch-allgemein", name: "allgemein", dm: false, priv: false, member: true, members: ["a"], role: "member", lastAt: T / 1000, area: null, unread: 0 };
+const GET: Record<string, () => unknown> = {
+  "/api/config": () => ({ user: { name: "Alex", buzz: null }, agent: { name: "Jeff" }, areas: [area("nord", "Kunde Nord", "#2f9e5b"), area("sued", "Kunde Süd", "#56677f")] }),
+  "/api/sessions": () => ({ harnesses: [{ id: "hermes", online: true }], sessions }),
+  "/api/projects": () => ({ projects: [{ id: "messe", area: "nord", name: "Messe", aliases: [], people: [], updated: T, closed: null }] }),
+  "/api/meetings": () => ({ meetings: [], configured: true }),
+  "/api/documents": () => ({ documents: [] }),
+  "/api/eingang/state": () => ({ items: {} }),
+  "/api/mail/status": () => [],
+  "/api/mail/eingang": () => ({ items: [], quiet: 0 }),
+  "/api/reminders": () => [],
+  "/api/notify/open": () => ({ ids: [] }),
+  "/api/voice/status": () => ({ live: true }),
+  "/api/buzz/status": () => ({ keyMissing: false, communities: [{ id: "demo", label: "Demo", online: true, loaded: true, pins: true, groups: true, error: null, me: "me", user: "me", userName: "Alex" }] }),
+  "/api/buzz/channels": () => [{ community: "demo", label: "Demo", channels: [chan] }],
+  "/api/buzz/demo/people": () => people,
+  "/api/buzz/demo/emoji": () => ({ emoji: [] }),
+  "/api/buzz/activity": () => ({ items: [] }),
+  "/api/buzz/saved": () => ({ items: [] }),
+  "/api/buzz/demo/channel/ch-allgemein": () => ({ channel: chan, messages: [{ id: "m1", ch: chan.id, pubkey: "a", from: "Mara", bot: false, mine: false, jeff: false, replies: 0, at: Math.floor(T / 1000) - 600, text: "Geheimer Buzz-Inhalt", root: null, mentions: [], reactions: {} }], newFrom: null, total: 1, pins: null, threads: [] }),
+};
+const answer = (body: unknown, code = 200) => new Response(JSON.stringify(body), { status: code, headers: { "Content-Type": "application/json" } });
+const before = window.fetch; // livecall/fake.ts answers /api/voice/live
+window.fetch = async (input: any, init?: RequestInit) => {
+  const u = new URL(String(input?.url ?? input), location.href);
+  const p = decodeURIComponent(u.pathname);
+  if (!p.startsWith("/api/")) return before(input, init);
+  const body = typeof init?.body === "string" ? JSON.parse(init.body) : undefined;
+  if ((init?.method ?? "GET") === "GET") {
+    const f = GET[p];
+    const m = /^\/api\/sessions\/([^/]+)\/messages$/.exec(p);
+    return f ? answer(f()) : m ? answer({ messages: [{ role: "assistant", text: "Erledigt." }] }) : answer({ error: "gibt es hier nicht" }, 404);
+  }
+  posts.push({ path: p, body });
+  if (p === "/api/voice/live") {
+    const r = await before(input, init);
+    const from = sessions.find((s) => s.id === body.origin);
+    return from && r.ok ? answer({ ...(await r.json()), origin: { id: from.id, title: from.title, context: "Kontext der Session" } }) : r;
+  }
+  if (p === "/api/uploads") return answer({ path: "/tmp/still.jpg", name: "still.jpg", size: 1000 });
+  if (p === "/api/sessions/start") {
+    const id = `neu${sessions.length}`;
+    const s = ses(id, body.title, body.area ?? null, body.project ?? null, 0, { state: "running", stateAt: Date.now(), voiceFrom: body.voiceFrom ?? null, titleSource: body.titleSource, readStateAt: undefined });
+    history[id] = [{ role: "user", content: body.prompt, timestamp: Date.now() / 1000 }, { role: "assistant", content: "Erledigt.", timestamp: Date.now() / 1000 }];
+    sessions = [s, ...sessions];
+    reply(s);
+    return answer({ ...s });
+  }
+  const one = /^\/api\/sessions\/([^/]+)\/(\w+)$/.exec(p);
+  const s = one && sessions.find((x) => x.id === one[1]);
+  if (s && one[2] === "read") return Object.assign(s, { readStateAt: body.stateAt }), answer({ ...s });
+  if (s && one[2] === "send") return change(s, { state: "running", stateAt: Date.now() }), reply(s), answer({ ok: true });
+  return answer(s ? { ...s } : { ok: true });
+};
+// Hermes' gateway: a session's history, and a turn that answers "Erledigt." at once.
+W.WebSocket = class {
+  static OPEN = 1;
+  readyState = 1;
+  onopen: any = null;
+  onmessage: any = null;
+  onclose: any = null;
+  constructor() {
+    queueMicrotask(() => this.onopen?.());
+  }
+  send(raw: string) {
+    const f = JSON.parse(raw);
+    const say = (o: object) => queueMicrotask(() => this.onmessage?.({ data: JSON.stringify({ jsonrpc: "2.0", ...o }) }));
+    const event = (type: string, payload: object) => say({ method: "event", params: { type, session_id: f.params.session_id, payload } });
+    rpcs.push({ method: f.method, params: f.params });
+    if (f.method === "session.resume") return say({ id: f.id, result: { session_id: f.params.session_id, messages: history[f.params.session_id] ?? [], running: false } });
+    if (f.method === "image.attach_bytes") return say({ id: f.id, result: { path: "/tmp/still.jpg" } });
+    if (f.method === "prompt.submit") {
+      say({ id: f.id, result: { status: "started" } });
+      return void setTimeout(() => (event("message.start", {}), event("message.delta", { text: "Erledigt." }), event("message.complete", { text: "Erledigt." })), 60);
+    }
+    say({ id: f.id, result: {} });
+  }
+  close() {}
+};
+W.__jeffUp = true;
+const { default: App } = await import("../../src/ui/index.tsx");
+createRoot(document.getElementById("root")!).render(<App />);
+setTimeout(() => live({ t: "hello", build: "test", sessions }), 50);
+setTimeout(() => live({ t: "session.list", sessions }), 60);

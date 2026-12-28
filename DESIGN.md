@@ -853,7 +853,17 @@ whole. Fokus' composer floats over the margin thread: centred, at most 560px, `-
 thread fading out under it, growing to about six lines; asking Jeff it says "Antworte, um Jeff zu steuern …". All
 variant styles live in `composer.css`.
 
-**Bildschirm teilen (GPT Live, 28 Dec).** One button in the call's bar over the composer, left of Beenden, from the moment
+**Anruf (28 Dec; `CallBar.tsx`).** The phone (36 px icon, "Jeff anrufen") stands right of the search in the navbar's
+middle island, at every width; while a call runs it lies down, reads "Auflegen" and has the `--sel` ground. The call itself
+is one bar, app-wide, never in a composer: an island of 44 px under the navbar, centred, at most 560 px (radius 13 = 9 + 4,
+`--float`). It stands in the page's flow, so the page starts under it and nothing is covered, also with the transcript open
+and in Fokusmodus. Left the five bars and one word (Verbindet …, Hört zu, Jeff denkt nach …, Jeff spricht, Stumm), then
+"Gespräch öffnen" (once a session exists) and the chevron for the Mitschrift; right Bildschirm teilen, Stumm, Auflegen (the
+one red button). On = filled ink (Teilt Bildschirm, Stumm). An error is red words with "Schließen", on every page until
+closed; "Gespräch beendet" goes by itself after 4 s. On a phone or touch screen the call is fullscreen (`.rd-livefs`) with
+one more button, the chevron at the top, that makes it this bar.
+
+**Bildschirm teilen (GPT Live, 28 Dec).** One button in the call's bar, left of Stumm, from the moment
 the call stands: "Bildschirm teilen" (quiet, icon and word); while sharing the same button is filled ink, "Teilt
 Bildschirm ×", and a click ends it. No preview, no second surface. While macOS' picker is open nothing changes, so a click
 asks again. A cancelled picker says nothing. A refusal is one calm `--ink2` line under the head (never red: the call goes on)
@@ -1381,6 +1391,15 @@ iPhone's layout unchanged. Drafts: `jeff-ipad-vorlage/sessions-tabs-oben-*`. Vie
   runs or is new always shows, of the rest six and "N weitere". A row: status mark, title on two lines, one quiet line
   (what it needs, else the time). The open one lies on `T.pick` (ink 10 %). Beside it the chat, or "Neue Session" with
   Jeff's still over the question (over the keyboard only the question). Heute is the iPhone's overview "Alle".
+- **Eingang:** compact rows left, the whole card right (Alex, 28 Dec: on build 100 the cards stood in the list and the
+  page stayed empty). `Views/PadEingang.swift`, rules `Core/EinNav.swift`. A row, all of it tappable: logo, title on two
+  lines, one quiet line, the time; long press gives the card's actions. The page shows the same `EinCard` in the reading
+  column, long text and up to four earlier messages unfolded. Something is always chosen while something waits: the first
+  on opening; after Erledigt, Später, Senden, Verwerfen the next, else the one before; Rückgängig chooses it again. New
+  or re-sorted items never move the choice, and a further message of the same conversation keeps it. Antworten pushes the
+  original over the card with a back button; it stays open, with the words not sent, when its item goes. "N weitere ohne
+  Handlungsbedarf" opens Mail there. Empty: "Nichts wartet mehr auf dich." A notice chooses its item and opens the original.
+- **Buzz, Mail:** the list left, the channel or mail right; nothing is chosen on opening, since opening marks as read.
 - **Nothing from the server yet** (never an endless "Lädt …"): in the list's place a card says why, with "Einstellungen
   öffnen": not reachable (check Tailscale), not paired, or Tailscale with another account. At once when the server or the
   network answers so, else after 6 seconds.

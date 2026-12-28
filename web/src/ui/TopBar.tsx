@@ -2,13 +2,15 @@
 // collapsed rail, switched with ⌘⇧S (lib/navMode.ts). Three islands float at the top:
 //   left:   the macOS traffic lights inside the island (the Mac app places the real ones there; in a browser tab three
 //           quiet dots keep the place), Jeff, Eingang with its count, the Bereich switch "… ▾"
-//   middle: back, forward, "Suchen oder Jeff fragen" (the Mac launcher, ⌘Space; without it ⌘J: Jeff's page)
+//   middle: back, forward, "Suchen oder Jeff fragen" (the Mac launcher, ⌘Space; without it ⌘J: Jeff's page), the phone:
+//           "Jeff anrufen" (lib/phone.ts), while a call runs it hangs up
 //   right:  the modules as icons, the side column switch, the avatar
 // The Bereich dropdown shows, per Bereich, what waits there (blue count) or runs (ring), as Version 3's list does.
 // From 900 to 1100px (Alex, 23 Dec: at 955px the side column switch lay outside the window) the five modules fold into
 // one menu button ("Module", its icon the open module's), the search keeps only its icon and words as room allows and
 // the Bereich's name gives way first; the side column switch, focus and the avatar always stay. From 1101px unchanged.
 import { useRef, useState } from "react";
+import { inCall, stopLive, useLive } from "../lib/gptlive.ts";
 import { openLauncher, useLauncher } from "../lib/launcher.ts";
 import type { AreaLook } from "./areas.ts";
 import type { View } from "./nav.ts";
@@ -33,9 +35,10 @@ function Sum({ s }: { s?: AreaSum }) {
   return null;
 }
 
-export function TopBar({ view, go, onAsk, areas, curArea, sums, need, jeffMode, user, agent, side, onSide, focus, onFocus, mockLights }: { /** Elyx: paint the traffic lights (the Mac app has real ones). */ mockLights?: boolean; view: string; go: (v: View) => void; /** ⌘J: Jeff's page, the cursor in its text field. */ onAsk: () => void; areas: AreaLook[]; curArea: string | null; sums: Record<string, AreaSum>; need: number; jeffMode: JeffMode; user: string; agent: string; side: boolean; onSide: () => void; focus?: boolean; onFocus?: () => void }) {
+export function TopBar({ view, go, onAsk, onCall, areas, curArea, sums, need, jeffMode, user, agent, side, onSide, focus, onFocus, mockLights }: { /** Elyx: paint the traffic lights (the Mac app has real ones). */ mockLights?: boolean; view: string; go: (v: View) => void; /** ⌘J: Jeff's page, the cursor in its text field. */ onAsk: () => void; /** "Jeff anrufen" (lib/phone.ts). */ onCall?: () => void; areas: AreaLook[]; curArea: string | null; sums: Record<string, AreaSum>; need: number; jeffMode: JeffMode; user: string; agent: string; side: boolean; onSide: () => void; focus?: boolean; onFocus?: () => void }) {
   const mac = document.body.classList.contains("shell-mac");
   const launcher = useLauncher();
+  const calling = inCall(useLive());
   const keys = launcher ? launcher.shortcut : "⌘J";
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
@@ -113,6 +116,11 @@ export function TopBar({ view, go, onAsk, areas, curArea, sums, need, jeffMode, 
           <span className="tb-ph">Suchen oder {agent} fragen</span>
           {keys && <Kbd>{keys}</Kbd>}
         </button>
+        {onCall && (
+          <button type="button" className={cx("tb-ib", "tb-call", calling && "on")} onClick={calling ? stopLive : onCall} aria-label={calling ? "Auflegen" : `${agent} anrufen`} data-tip={calling ? "Auflegen" : `${agent} anrufen`}>
+            <Icon name="phone" size={17} />
+          </button>
+        )}
       </div>
       <div className="tb-isl tb-r">
         {narrow ? (

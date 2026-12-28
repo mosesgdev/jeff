@@ -137,7 +137,7 @@ struct PadKeys: View {
 
 // MARK: - Frame
 
-/// Eingang, Buzz and Mail: their list beside what a row opened.
+/// Buzz and Mail: their list beside what a row opened (the Eingang has its own page, Views/PadEingang.swift).
 struct PadListPage<L: View>: View {
   let side: PadSide
   let empty: String
@@ -170,7 +170,6 @@ struct PadDest: View {
     case let t as MailThread: MailThreadView(thread: t)
     case let p as BuzzView.Pick: ChannelView(pick: p)
     case let t as BuzzView.ThreadPick: ThreadView(pick: t)
-    case is EingangView.MailFolderLink: MailView(embedded: true)
     default: EmptyView()
     }
   }

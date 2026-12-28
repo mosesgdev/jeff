@@ -24,8 +24,18 @@ function emit(e: LiveEvent) {
 let build: string | null = null;
 function checkBuild(b: unknown) {
   if (typeof b !== "string" || !b) return;
-  if (build && b !== build) location.reload();
+  if (build && b !== build) {
+    if (held) late = true;
+    else location.reload();
+  }
   build = b;
+}
+// A call with Jeff (gptlive.ts) would end with the page: a new build waits until Alex has hung up.
+let held = false;
+let late = false;
+export function holdReload(on: boolean) {
+  held = on;
+  if (!on && late) location.reload();
 }
 
 // The bundle this page runs (index-….js), sent along so the server can list which window runs which build.

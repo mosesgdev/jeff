@@ -13,8 +13,10 @@ export type LiveState = {
   phase: "connecting" | "listening" | "asking" | "error" | "ended";
   lines: LiveLine[];
   error: string | null;
-  /** The session the conversation runs in (where Jeff's turns land). */
+  /** The session the conversation runs in (where Jeff's turns land): null until the first hand-off. */
   session: string | null;
+  /** The microphone is off; Jeff's voice goes on. */
+  muted: boolean;
   /** Sharing the screen: "none" = no button. `shareNote`: why it did not work (the call goes on). */
   share: ShareState;
   shareNote: ShareNote | null;
@@ -23,7 +25,7 @@ export type LiveState = {
 let state: LiveState | null = null;
 const subs = new Set<() => void>();
 const put = (p: Partial<LiveState> | null) => {
-  state = p === null ? null : { ...(state ?? { phase: "connecting", lines: [], error: null, session: null, share: "none", shareNote: null }), ...p };
+  state = p === null ? null : { ...(state ?? { phase: "connecting", lines: [], error: null, session: null, muted: false, share: "none", shareNote: null }), ...p };
   subs.forEach((f) => f());
 };
 export const useLive = () =>
@@ -31,7 +33,23 @@ export const useLive = () =>
     (f) => (subs.add(f), () => subs.delete(f)),
     () => state,
   );
+export const liveNow = () => state;
+/** A call runs (or is being set up): no second one starts. Over or failed ones only still show their last word. */
+export const inCall = (s: LiveState | null = state) => !!s && s.phase !== "ended" && s.phase !== "error";
+export const onLiveChange = (f: () => void) => (subs.add(f), () => void subs.delete(f));
+/** The session the call has become (phone.ts), once Jeff's first turn is on its way. */
+export const setLiveSession = (id: string) => inCall() && put({ session: id });
 
+/** The microphone off or on, at once; also for a page that paints nothing (window hidden). */
+export function toggleMute() {
+  if (!inCall()) return;
+  const muted = !state!.muted;
+  streams.mic?.getAudioTracks().forEach((t) => (t.enabled = !muted));
+  put({ muted });
+}
+
+/** "Gespräch beendet" goes away by itself. */
+const ENDED_MS = 4000;
 let stopFn: (() => void) | null = null;
 let shareFn: (() => void) | null = null;
 /** The bar's button: asks what to share, or stops sharing. */
@@ -66,11 +84,12 @@ export type LiveOrigin = { id: string; title: string; context: string };
  * he shares it right then) and resolves with Jeff's answer;
  * `session` names the Hermes session it goes to (shown in the panel). `origin`: the session open when Alex
  * started the call; the voice model gets its context, and `ask` gets it too (for Jeff's first message).
- * `onEnd` runs once when the call is over.
+ * `onEnd` runs once when the call is over. While a call runs, a second start does nothing (false).
  */
-export async function startLive(opts: { ask: (text: string, origin: LiveOrigin | null, still: Blob | null) => Promise<string>; session?: string | null; context?: string; origin?: string | null; onEnd?: () => void }) {
+export async function startLive(opts: { ask: (text: string, origin: LiveOrigin | null, still: Blob | null) => Promise<string>; session?: string | null; context?: string; origin?: string | null; onEnd?: () => void }): Promise<boolean> {
+  if (inCall()) return false;
   stopLive();
-  put({ phase: "connecting", lines: [], error: null, session: opts.session ?? null, share: "none", shareNote: null });
+  put({ phase: "connecting", lines: [], error: null, session: opts.session ?? null, muted: false, share: "none", shareNote: null });
   const pc = new RTCPeerConnection();
   const audio = new Audio();
   audio.autoplay = true;
@@ -89,7 +108,7 @@ export async function startLive(opts: { ask: (text: string, origin: LiveOrigin |
     },
     grab: grabStill,
     tell: (on) => dc.readyState === "open" && dc.send(JSON.stringify({ type: "session.instructions.append", event_id: `share_${++told}`, delegation_id: null, content: on ? SHARE_ON : SHARE_OFF })),
-    show: (s, note) => put({ share: s, shareNote: note }),
+    show: (s, note) => state && put({ share: s, shareNote: note }),
     refusal,
   });
   const stop = () => {
@@ -110,7 +129,8 @@ export async function startLive(opts: { ask: (text: string, origin: LiveOrigin |
     audio.srcObject = null;
   };
   stopFn = stop;
-  const fail = (msg: string) => (stop(), put({ phase: "error", error: msg }));
+  // Alex hung up meanwhile: nothing left to say.
+  const fail = (msg: string) => closed || (stop(), put({ phase: "error", error: msg }));
   pc.ontrack = (e) => ((audio.srcObject = e.streams[0]), (streams = { ...streams, remote: e.streams[0] ?? null }));
   const dc = pc.createDataChannel("oai-events");
   let heard = ""; // what Alex said since the last hand-off to Jeff
@@ -122,6 +142,7 @@ export async function startLive(opts: { ask: (text: string, origin: LiveOrigin |
     } catch {
       return;
     }
+    if (closed) return;
     switch (e.type) {
       case "session.started":
         if (sees && video?.currentDirection === "sendonly" && canShareScreen()) ((shareFn = () => void share.toggle()), share.ready());
@@ -149,9 +170,12 @@ export async function startLive(opts: { ask: (text: string, origin: LiveOrigin |
           });
         return;
       }
-      case "session.closed":
+      case "session.closed": {
         stop();
-        return put({ phase: "ended" });
+        put({ phase: "ended" });
+        const over = state;
+        return void setTimeout(() => state === over && put(null), ENDED_MS);
+      }
       case "error":
         // The voice did not take the word about sharing: no reason to end the call.
         if (String(e.error?.client_event_id ?? "").startsWith("share_")) return;
@@ -161,30 +185,44 @@ export async function startLive(opts: { ask: (text: string, origin: LiveOrigin |
   try {
     mic = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
   } catch {
-    return fail("Kein Zugriff auf das Mikrofon.");
+    fail("Kein Zugriff auf das Mikrofon.");
+    return true;
   }
-  if (closed) return;
+  // Hung up while macOS asked for the microphone: it must not stay open.
+  if (closed) {
+    mic.getTracks().forEach((t) => t.stop());
+    return true;
+  }
+  mic.getAudioTracks().forEach((t) => (t.enabled = !state?.muted));
   streams = { ...streams, mic };
   mic.getTracks().forEach((t) => pc.addTrack(t, mic!));
   // An empty video line: opens nothing, asks nothing; sharing later only puts a track on it.
   if (canShareScreen()) video = pc.addTransceiver("video", { direction: "sendonly" });
-  await pc.setLocalDescription(await pc.createOffer());
+  try {
+    await pc.setLocalDescription(await pc.createOffer());
+  } catch (e) {
+    fail((e as Error).message);
+    return true;
+  }
   // Send the offer once its candidates are in (no trickle on this path).
   await new Promise<void>((ok) => {
     if (pc.iceGatheringState === "complete") return ok();
     const t = setTimeout(ok, 2500);
     pc.addEventListener("icegatheringstatechange", () => pc.iceGatheringState === "complete" && (clearTimeout(t), ok()));
   });
+  if (closed) return true;
   try {
     const r = await post<{ sdp: string; video?: boolean; origin?: LiveOrigin | null }>("/api/voice/live", { sdp: pc.localDescription!.sdp, context: opts.context, ...(opts.origin ? { origin: opts.origin } : {}) });
-    if (closed) return;
+    if (closed) return true;
     origin = r.origin ?? null;
     sees = !!r.video && takesVideo(r.sdp);
     await pc.setRemoteDescription({ type: "answer", sdp: r.sdp });
   } catch (e) {
-    return fail((e as Error).message);
+    fail((e as Error).message);
+    return true;
   }
   pc.onconnectionstatechange = () => (pc.connectionState === "failed" || pc.connectionState === "disconnected") && !closed && fail("Die Verbindung zu GPT Live ist abgerissen.");
+  return true;
 }
 
 export function stopLive() {

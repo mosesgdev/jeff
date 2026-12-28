@@ -331,7 +331,7 @@ struct UndoToast: View {
       Image(systemName: icon).font(.footnote.weight(.semibold))
       Text(text).font(T.toast).lineLimit(2)
       Spacer(minLength: T.gap)
-      Button("Rückgängig", action: undo).font(T.toast.weight(.semibold))
+      Button(action: undo) { Text("Rückgängig").font(T.toast.weight(.semibold)).frame(minHeight: T.round).contentShape(Rectangle()) }
     }
     .foregroundStyle(T.onInk)
     .padding(.horizontal, T.pad).frame(minHeight: 46)
