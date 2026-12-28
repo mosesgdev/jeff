@@ -374,35 +374,43 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
   // watchers and the waiting link. "···" stays its own button, locked while the session runs.
   useBarFit(headEl, !btw && !coord, HEAD_FIT);
   const more = useContextMenu();
-  // The chat stays where it is when the Nebenbereich opens (Alex, 21 Dec: "der Chat springt nicht"): its lane and the
-  // composer keep the left edge they have with the area closed and give way on the right (down to 320px), instead of
-  // centring again in the narrower column. Measured while closed; beside the open area only clamped to the room.
-  // The browser is the exception: the list folds away and the chat narrows to 360px beside it (Alex, 21 Dec).
-  const measuring = !panes.pane.show && !btw;
-  const pinned = !!panes.pane.show && panes.pane.show !== "browser" && !panes.pane.full && !btw;
-  const lanePin = useRef<Record<string, number>>({});
+  // Beside the open area messages, status row and composer stand centred in their column (Alex, 28 Dec; views.css). When
+  // it opens or closes, the column starts at the width it was last painted with and glides to its new one (views.css has
+  // the 220ms): opening, its min-width comes down and the area, at its own size all the while, comes in from the right;
+  // closing, its max-width goes up. Only limits, so a list that folds or unfolds meanwhile still decides where it ends.
+  const beside = !!panes.pane.show && !panes.pane.full;
+  const lastW = useRef({ w: 0, beside });
   useLayoutEffect(() => {
     const c = col.current;
     if (!c || btw) return;
-    const content = (el: HTMLElement) => {
-      const p = el.parentElement!;
-      const cs = getComputedStyle(p);
-      return { left: p.getBoundingClientRect().left + parseFloat(cs.paddingLeft) + parseFloat(cs.borderLeftWidth), width: p.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) };
-    };
-    const lanes = () => ["rd-chat", "rd-dock", "rd-scomp"].map((k) => [k, c.querySelector<HTMLElement>(`.${k}`)] as const).filter((x): x is readonly [string, HTMLElement] => !!x[1]?.parentElement);
-    const fit = () => {
-      for (const [k, el] of lanes()) {
-        const box = content(el);
-        if (measuring) lanePin.current[k] = Math.round(el.getBoundingClientRect().left - box.left);
-        else if (pinned && lanePin.current[k] !== undefined) el.style.setProperty("--lane-pin", `${Math.max(0, Math.min(lanePin.current[k], box.width - 320))}px`);
-      }
-    };
-    fit();
-    const ro = new ResizeObserver(fit);
+    const ro = new ResizeObserver(() => (lastW.current.w = c.offsetWidth));
     ro.observe(c);
     return () => ro.disconnect();
-  }, [pinned, measuring, btw, id]);
-  // While text is scrolled under the header (scrollTop > 0) the chat fades out under it (views.css), none at the top.
+  }, [btw, id]);
+  useLayoutEffect(() => {
+    const c = col.current;
+    const { w, beside: was } = lastW.current;
+    lastW.current.beside = beside;
+    const outer = c?.closest<HTMLElement>(".rd-ses-col");
+    if (!c || !outer || btw || was === beside || !w || panes.pane.full) return;
+    const pane = outer.parentElement!.querySelector(":scope > .rd-pane:not([hidden])");
+    // over the chat (a narrow window) nothing beside it moves
+    if (beside && (!pane || getComputedStyle(pane).position === "absolute")) return;
+    const [el, prop] = beside ? ([outer, "min-width"] as const) : ([c, "max-width"] as const);
+    const to = el.offsetWidth;
+    const from = to + w - c.offsetWidth;
+    if (beside ? from <= to : from >= to) return;
+    el.style.transition = "none";
+    el.style.setProperty(prop, `${from}px`);
+    void el.offsetWidth;
+    el.style.transition = "";
+    el.style.setProperty(prop, `${to}px`);
+    const done = () => void el.style.removeProperty(prop);
+    const t = window.setTimeout(done, 260);
+    return () => (window.clearTimeout(t), done());
+  }, [beside, btw]);
+  // While text is scrolled under the header (scrollTop > 0) the chat fades out under it (views.css), none at the top;
+  // a side question's chat under its title just the same.
   const [scrolled, setScrolled] = useState(false);
   useEffect(() => setScrolled(false), [id]);
   const onScroll = (e: React.UIEvent<HTMLDivElement>) => {
@@ -701,7 +709,7 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
       <div className="rd-ses-col">
       <div className="rd-ses-b">
         <div
-          className={"rd-ses-c" + (pinned ? " pinned" : "")}
+          className={"rd-ses-c" + (scrolled ? " scrolled" : "")}
           ref={col}
           onDragOver={onDragOver}
           onDragLeave={(e) => !e.currentTarget.contains(e.relatedTarget as Node | null) && setDrop(null)}
@@ -710,7 +718,7 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
         >
           {/* The title row spans the session column (way back on its left edge, tools on its right); only messages
               and composer keep the 560px reading column. */}
-          {!btw && <div className={"rd-ses-h" + (scrolled ? " scrolled" : "")}>
+          {!btw && <div className="rd-ses-h">
           <div ref={headEl} className={"rd-bar rd-ses-hi" + (narrow ? " narrow" : "")}>
         {coord ? coord.head(linkNote) : <>
         <ListButton />

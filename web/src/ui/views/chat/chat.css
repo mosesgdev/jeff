@@ -363,7 +363,17 @@ body.rd-on.rd-dark .rd-code-hl span[style] {
   border-radius: var(--r-ctl);
   font-size: var(--t-micro);
   color: var(--ink3);
-  transition: color var(--d1), background var(--d1);
+  position: relative;
+  transition: color var(--d1), background-color var(--d1), scale var(--d1) var(--ease);
+}
+/* taller to hit than it shows; below only 3px, so it never meets the buttons 8px under it */
+.rd .rd-cpy::before {
+  content: "";
+  position: absolute;
+  inset: -6px 0 -3px;
+}
+.rd .rd-cpy:active {
+  scale: var(--press);
 }
 .rd .rd-cpy:hover {
   color: var(--ink);
@@ -380,6 +390,10 @@ body.rd-on.rd-dark .rd-code-hl span[style] {
   margin: calc(-1 * var(--s1)) 0 calc(-1 * var(--gap-sec)) calc(-1 * var(--s2));
   opacity: 0;
   transition: opacity var(--d1);
+}
+/* something follows in the same answer (a side question's two buttons, a choice card): the bar takes its room */
+.rd .rd-cpybar:not(:last-child) {
+  margin-bottom: 0;
 }
 .rd .rd-col:hover > .rd-cpybar,
 .rd .rd-cpybar:focus-within {

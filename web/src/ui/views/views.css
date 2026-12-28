@@ -1095,7 +1095,7 @@ body.rd-dragging * {
 }
 /* The Nebenbereich (SessionPane.tsx, Alex 21 Dec "wie T3"): the area takes the side column's place at its own width
    (the rest beside the chat's --nb-chat / --chat-min, at least 360px), the chat column at least 360px. The
-   Bereich list stays; the chat's lane keeps its left edge (.rd-ses-c.pinned, Session.tsx). */
+   Bereich list stays; messages, status row and composer stand centred in the column, as without the area. */
 .rd .rd-ses-row {
   position: relative;
   container-name: sesrow;
@@ -1107,10 +1107,16 @@ body.rd-dragging * {
   flex: 1 1 0;
   min-width: 360px;
 }
-.rd .rd-ses-c.pinned :is(.rd-chat, .rd-dock, .rd-scomp) {
-  margin-left: var(--lane-pin, auto);
-  margin-right: auto;
-  max-width: min(560px, 100% - var(--lane-pin, 0px));
+/* Opening and closing, the column glides from its old width to the new one (Session.tsx sets where it starts, the area
+   comes in from the right); what is still outside the row is cut there. */
+.rd .rd-ses-row {
+  overflow-x: clip;
+}
+.rd .rd-ses-row > .rd-ses-col {
+  transition: min-width 220ms var(--ease);
+}
+.rd .rd-ses-row > .rd-ses-col .rd-ses-c {
+  transition: max-width 220ms var(--ease);
 }
 .rd .rd-ses-row:has(> .rd-pane:not([hidden])) .rd-ses-b {
   gap: 0;
@@ -1121,6 +1127,8 @@ body.rd-dragging * {
    empty margin (the pane head's first control sits 10px in), the line is its first pixel. */
 .rd .rd-ses-row:has(> .rd-pane:not([hidden])) > .rd-pane-grip {
   margin-right: calc(-1 * var(--s2));
+  /* over the pane's own rows: a side question's chat lay on two thirds of the handle */
+  z-index: 1;
 }
 .rd .rd-ses-row:has(> .rd-pane:not([hidden])) > .rd-pane-grip::after {
   left: 0;
@@ -1170,11 +1178,12 @@ body.rd-dragging * {
 .rd .rd-ses-row > .rd-pane {
   transition: flex-basis 220ms var(--ease);
 }
-body.rd-dragging .rd .rd-ses-row > .rd-pane {
+body.rd-dragging .rd .rd-ses-row > :is(.rd-ses-col, .rd-pane) {
   transition: none;
 }
 @media (prefers-reduced-motion: reduce) {
-  .rd .rd-ses-row > .rd-pane,
+  .rd .rd-ses-row > :is(.rd-ses-col, .rd-pane),
+  .rd .rd-ses-row > .rd-ses-col .rd-ses-c,
   .rd .rd-split.open > :is(.rd-split-l, .rd-split-grip) {
     transition-duration: 0s;
     transition-delay: 0s;
@@ -2302,6 +2311,7 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
   color: var(--ink2);
   font-size: var(--t-meta);
   line-height: 1.45;
+  text-wrap: pretty;
 }
 .rd .rd-btw-body {
   flex: 1;
@@ -2859,9 +2869,10 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
   -webkit-mask-image: linear-gradient(to bottom, transparent, #000 10px, #000 calc(100% - 48px), transparent);
   mask-image: linear-gradient(to bottom, transparent, #000 10px, #000 calc(100% - 48px), transparent);
 }
-/* In a side question "Kopieren" stands under every answer alike (not only on hover); the one pair Übernehmen /
-   Verwerfen follows only the last finished answer. */
+/* In a side question "Kopieren" stands under every answer alike (not only on hover), so it takes its own room and does
+   not hang into the gap to the next question; the one pair Übernehmen / Verwerfen follows only the last finished answer. */
 .rd .rd-pane.is-btw .rd-cpybar {
+  margin-bottom: 0;
   opacity: 1;
 }
 
@@ -3820,8 +3831,8 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
 }
 
 /* Polish (make-interfaces-feel-better, 20 Dec) */
-/* The chat fades out over 24px at its lower edge instead of running under it, and, once scrolled (the head's
-   class "scrolled"), over 12px under the head. No hairline under the head: it spans only the chat column and would
+/* The chat fades out over 24px at its lower edge instead of running under it, and, once scrolled (the
+   column's class "scrolled"), over 12px under the head, a side question's under its title. No hairline under the head: it spans only the chat column and would
    end half-way across the card, before the side column (DESIGN.md "Spalten trennt Fläche, keine Linie"). */
 @property --end-fade {
   syntax: "<length>";
@@ -3851,7 +3862,7 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
   animation-timeline: scroll(self) !important;
   animation-range: calc(100% - 24px) 100% !important;
 }
-.rd .rd-ses-c > .rd-ses-h.scrolled + .rd-scr {
+.rd .rd-ses-c.scrolled > .rd-scr {
   --scroll-fade: 12px;
 }
 
@@ -4575,9 +4586,9 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
 }
 /* Narrow (the chat would keep less than 360px beside 360px of area, even with the Bereich list folded away, Split.tsx):
    the area lies over the chat as a sheet (T3's sheet). No window-width rule besides (Alex, 23 Dec: the chat stays
-   beside the area wherever there is room). The chat does not move; Esc or a click beside it closes it. */
+   beside the area wherever there is room; "roomy", Split.tsx: not while the list still folds). The chat does not move; Esc or a click beside it closes it. */
 @container sesrow (max-width: 731px) {
-  .rd .rd-ses-row > .rd-pane:not([hidden]):not(.is-full) {
+  .rd .rd-ses-row:not(.roomy *) > .rd-pane:not([hidden]):not(.is-full) {
     position: absolute;
     top: 8px;
     right: 8px;
@@ -4591,14 +4602,14 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
       var(--float-shadow),
       0 0 0 1px var(--line);
   }
-  .rd .rd-ses-row:has(> .rd-pane:not([hidden]):not(.is-full)) > .rd-ses-col {
+  .rd .rd-ses-row:not(.roomy *):has(> .rd-pane:not([hidden]):not(.is-full)) > .rd-ses-col {
     flex: 1 1 0;
     min-width: 0;
   }
-  .rd .rd-ses-row > .rd-pane-grip {
+  .rd .rd-ses-row:not(.roomy *) > .rd-pane-grip {
     display: none;
   }
-  .rd .rd-ses-row > .rd-pane-scrim {
+  .rd .rd-ses-row:not(.roomy *) > .rd-pane-scrim {
     display: block;
     position: absolute;
     inset: 0;

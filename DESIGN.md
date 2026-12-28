@@ -131,8 +131,13 @@ side question join it while they exist), one section at a time. Rules:
   "Sessions und Kontext"; narrow it is its icon, never gone. The column "Sessions und Kontext" stays beside the browser from
   1280px; narrower it folds away while the browser is in front (the head's button and the navbar's switch lay it over
   as a sheet) and comes back with its tab when the browser closes.
-- **The chat does not jump.** With Unter-Sessions and the terminal the Bereich list stays and the chat's lane keeps its
-  left edge, giving way on the right (UX-Rundgang checks the x position).
+- **The chat stands centred beside the area** (Alex, 28 Dec; replaces "the chat keeps its left edge" of 21 Dec). Beside
+  every section (Unter-Sessions, Browser, Terminal, document, side question) messages, status row and composer stand centred
+  in their column, all three on the same edges, up to 560px wide; a narrower column they fill with the normal side padding.
+  Why: in a wide window the kept edge lay so far right that the chat was always squeezed to 320px at the right end of its
+  column, with ~450px of nothing on its left. Never hold an old edge again. So that nothing jumps, the column glides from
+  its old width to the new one while the area comes in from the right, and back when it closes (220ms); with
+  prefers-reduced-motion at once. `web/test/kopf.browser.test.ts` (before every deploy) and the UX-Rundgang measure it.
 - **The browser takes all the room** (Alex, 21 Dec): while it is in front (only when Alex brings it forward) the
   Bereich list folds away (rail: only the rail stays; navbar: the list goes), the chat keeps its 360px and the page
   gets the rest, so Desktop shows unscaled or as large as it gets. Closing it or switching to Unter-Sessions or the
@@ -149,7 +154,7 @@ side question join it while they exist), one section at a time. Rules:
 - **Width**: the chat|pane line is always dragged (Alex, 23 Dec), beside the browser, the terminal and Unter-Sessions
   alike; the grip reaches both sides of the line, its line grows on hover. 560px of chat is only the start until Alex
   drags; dragged, the chat stays between 360px and the row less 360px of pane, its width is kept on this device and
-  holds at the next opening; a double click on the line goes back to the start. Where that does not fit (even with
+  holds at the next opening; the grip lies over the area's own rows, so all of it drags; a double click on the line goes back to the start. Where that does not fit (even with
   the list folded), the area lies over the chat as a sheet (radius 18, 8px in, shadow).
 - **Unter-Sessions show only there** on the session page (no cards in the chat, no rows in the side column); the
   Bereich list keeps them as navigation under their parent. A quiet list (status glyph, runner badge, title, time);
@@ -180,13 +185,15 @@ dort dauerhaft weiterarbeiten". A card on `--raise`, 1px `--line`, radius 12, `-
 closes; it filters while typing and closes once a space follows the command. `/btw <Frage>` + Enter opens the side
 question **to the right of the session** as the pane kind `"session"` (`views/SessionPane.tsx`), like the browser: the
 chat slims to its column, the side column gives way, the grip drags. Its head: a small grey `btw` (mono, `--soft`), the
-title (the question, cut at a word, then a model title), ✕ (Esc closes it too). Under it one grey line (`--soft`, `--ink2`):
-"Kennt den Verlauf von „<Titel>“ bis hier. Schreibt nicht hinein." Then the normal chat, the same `SessionView` (never a
+title (the question, cut at a word, then a model title), "Beenden" as a quiet word (Alex, 28 Dec: two ✕ right under each
+other looked the same). The area's ✕ and Esc only hide, the side question keeps its tab; "Beenden" takes it out of the area, its row
+under the session stays. Under it one grey line (`--soft`, `--ink2`), the chat's first line, which scrolls with it and fades
+under the title like the main chat: "Kennt den Verlauf von „<Titel>“ bis hier. Schreibt nicht hinein." Then the normal chat, the same `SessionView` (never a
 copy), from the side question's own first message on, with its own composer ("Nebenfrage weiterführen", no slash menu).
 Under each finished answer: "In Hauptsession übernehmen" (primary, ink) and "Verwerfen" (outlined). Übernehmen puts the
 answer as a quote into the session's composer (the quote cards of the "Zitieren" function, source "Aus Nebenfrage
 „<Titel>“") and closes the pane; Alex adds words and sends himself, nothing goes out by itself. Verwerfen only closes the
-pane. `/btw` without words opens the pane empty with the focus in its composer; a refusal (Hermes or T3 not reachable)
+pane. "Kopieren" stands under every answer in a row of its own, 8px above the two buttons, never under them. `/btw` without words opens the pane empty with the focus in its composer; a refusal (Hermes or T3 not reachable)
 is said in the pane and the question stays in its field. The side question stays a child row under its session
 (`rd-kid` with the `btw` mark, as T3's side chats), and a click opens it again in the pane. `/branch` makes a full copy
 as a session of its own and opens it on the stage. **Hermes' own commands (Alex, 15 Dec)** follow in the same menu,
@@ -198,8 +205,8 @@ runs like in Hermes Desktop (`lib/slash.ts`): a skill or `/goal` starts a normal
 line), a pure command (`/usage`, `/compact`, `/model`) answers a calm block in the transcript (`.rd-cmdnote`: the
 command in mono `--ink3`, the answer in `--ink2` on `--soft`, radius 12; red when refused), an unknown command says
 so there and nothing goes to the model. **iPhone:** the same slash menu over the composer (a tap takes a
-command); `/btw` opens the side question as a sheet (head `btw`, title, ✕; the grey line; the chat; the same two
-buttons), Übernehmen puts "Aus Nebenfrage „<Titel>“:" and the answer as a `> ` quote into the session's composer; its
+command); `/btw` opens the side question as a sheet (head `btw`, title, ✕; the grey line, which stays; the chat, fading out under
+them over `T.headFade`; the same two buttons), Übernehmen puts "Aus Nebenfrage „<Titel>“:" and the answer as a `> ` quote into the session's composer; its
 row in the lists carries `btw`, and opening that row shows its session with the sheet.
 
 **Side column (`views/Side.tsx`):** a 264px column on the right holding quiet folding sections: an icon, a
@@ -616,14 +623,12 @@ check still counts these uses; a new measure needs a row here:
 System spacing of lists, navigation bars and sheets is left alone. The composer is 48 (radius 24 = 20 + 4), the tab
 capsule and the plus 52 (44 + 4 all round).
 
-**What stays on the web.** 13 values, each for a reason that is not the distance between two neighbours. The check still
+**What stays on the web.** 11 values, each for a reason that is not the distance between two neighbours. The check still
 counts them; the table and the code must match, use by use:
 
 | Where | Property | Value | Why |
 | :--- | :--- | :--- | :--- |
 | `.mo-day` | `margin` | `var(--s3)`, `var(--s2)` | the mail's day pill sticks while its day scrolls: more air above, to the day before, than below, to its own mails; one `gap` cannot do both |
-| `.rd-ses-c.pinned :is(.rd-chat,.rd-dock,.rd-scomp)` | `margin-left` | `var(--lane-pin, auto)` | keeps the text column where it stood when a pane opens beside it; else the centring `auto` |
-| `SessionView` | `--lane-pin` | `max(0px, min(…, calc(… - 320px)))` | that place, measured while the page runs; the column keeps at least 320 |
 | `.rd-pane-term` | `margin` | `var(--s2)`, `var(--s2)` | the terminal is an inset (radius 10) in its pane, 8 from three edges; the pane's head above keeps the full width |
 | `.rd-pane-web` | `margin` | `var(--s2)`, `var(--s2)` | the same for the browser's page |
 | `.rd-side.ctx .rd-sc-mem` | `margin` | `var(--s1)` | a clamped note: padding would show a slice of the cut line under the "…" |

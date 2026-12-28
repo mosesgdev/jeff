@@ -18,7 +18,7 @@ import { endMark } from "../../lib/mark.ts";
 import { pickQuote } from "../../lib/pick.ts";
 import { DEVICE_ORDER, deviceKey, deviceName, fitDevice, isDevice, toStage, type DeviceId, type Fit } from "../../lib/viewport.ts";
 import { offerPick, useOffer } from "../../lib/quotes.ts";
-import { Icon, IconButton, OnePasswordLogo, cx, type IconName } from "../ui.tsx";
+import { Button, Icon, IconButton, OnePasswordLogo, cx, type IconName } from "../ui.tsx";
 import { openOnePassword, useOnePassword } from "./onePassword.ts";
 import { DRAG_EVENT, announcePane, dragDivider, saveWidth, savedWidth } from "../grip.ts";
 import { terminalInput } from "../../lib/shellcmd.ts";
@@ -107,7 +107,7 @@ const SECTION_ICON: Record<Section, IconName> = { unter: "branch", browser: "web
 
 /** The Nebenbereich (Alex, 21 Dec, "wie T3"): one area to the right of the chat, in the place of the session's side
  *  column. A switch on top (Unter-Sessions · Browser · Terminal, a document or side question while there is one), one
- *  section at a time, its own close. The Bereich list stays, the chat keeps its place (Session.tsx pins its lane). It
+ *  section at a time, its own close. The Bereich list stays, the chat stands centred in its column (DESIGN.md). It
  *  opens only when asked (switch, ⌥⌘U/B/T, the header button, the menu) and closing only hides it: the page, a running
  *  terminal and the side question stay. Its width is dragged on its left edge and kept for every session (T3: 540px,
  *  at least 360px, the chat keeps 360px). Where that does not fit even with the list folded away, it lies over the chat as a sheet
@@ -229,7 +229,7 @@ export function SessionPane({ sid, pane, onOpen, onToggle, onHide, onClose, onFu
           </div>
           <span className="rd-sp" />
           {fullBtn}
-          <IconButton icon="x" className="nb-x" label="Schließen · Esc" onClick={onHide} />
+          <IconButton icon="x" className="nb-x" label="Nebenbereich schließen · Esc" onClick={onHide} />
         </div>
         {show === "unter" && unter.body}
         {pane.btw !== null && btw && show === "session" && (
@@ -237,7 +237,10 @@ export function SessionPane({ sid, pane, onOpen, onToggle, onHide, onClose, onFu
             <div className="rd-pane-h rd-pane-sub">
               <span className="rd-btw-tag">btw</span>
               <span className="rd-btw-title rd-tr" title={btw.title}>{btw.title}</span>
-              <IconButton icon="x" label="Nebenfrage beenden" onClick={() => onClose("session")} />
+              {/* a word, not a second ✕ right under the area's: this one takes the side question out of the area */}
+              <Button variant="quiet" size="sm" tip="Nebenfrage beenden, sie bleibt unter Unter-Sessions" aria-label="Nebenfrage beenden" onClick={() => onClose("session")}>
+                Beenden
+              </Button>
             </div>
             {btw.body}
           </>

@@ -3,6 +3,8 @@
 //   ?color=0 (no Bereich colour, e.g. from the Eingang)  &run=1 (läuft)  &auto=0 (no automatic project)
 //   &title=kurz  &srv=2 &wait=1 (servers and watchers left running)  &dark=1
 //   &need=3 (that many wait in the list: the number on "Liste zeigen")
+//   &btw=1 (a side question beside the session, its tab in the Nebenbereich)  &long=1 (transcripts taller than the window)
+//   window.show(id): Alex goes to another session
 //   &v=koordinator | meeting (the other two heads that share the row)  &v=leiste (the shared bar alone, three extra parts)
 // "Link im Browser" shows after a click on the answer's link and stays (its 6 s are not counted here).
 import { createRoot } from "react-dom/client";
@@ -20,7 +22,8 @@ import { areaLooks } from "../../src/ui/areas.ts";
 import type { JeffConfig } from "../../src/lib/api.ts";
 import type { Session } from "../../src/lib/sessions.ts";
 import type { Project } from "../../src/lib/projects.ts";
-import type { CSSProperties } from "react";
+import { useState, type CSSProperties } from "react";
+import { btwFrame } from "../../src/lib/btw.ts";
 
 const q = new URLSearchParams(location.search);
 const V = q.get("v") ?? "session";
@@ -49,11 +52,17 @@ const S = ses({
   workers: workers as unknown as Session["workers"],
 });
 const coordSes = ses({ id: "hermes~koord", native: "koord", title: "Koordinator", coordinator: "fein", project: "fein" } as Partial<Session>);
-const sessions = [S, coordSes, ses({ id: "hermes~b", native: "b", title: "Zweite Session" })];
+const BTW = q.get("btw") === "1";
+const QUESTION = "Welche anderen Firmen arbeiten noch viel mit Fax?";
+const btwSes = ses({ id: "hermes~seite", native: "seite", title: "Firmen mit Fax-Nutzung finden", side: true, parent: S.id, forkQuestion: QUESTION } as Partial<Session>);
+const sessions = [S, coordSes, ses({ id: "hermes~b", native: "b", title: "Zweite Session" }), ...(BTW ? [btwSes] : [])];
+if (BTW) localStorage.setItem(`jeff-pane:${S.id}`, JSON.stringify({ btw: btwSes.id }));
 
 const rpc = (fixture as unknown as { rpc: Record<string, unknown> }).rpc;
-for (const id of ["kopf", "koord"])
-  rpc[`session.resume|${id}`] = { session_id: id, running: id === "kopf" && q.get("run") === "1", messages: [{ role: "user", content: "Sieh dir den Kopf an." }, { role: "assistant", content: "Hier ist die [Vorschau](https://example.com/vorschau). Der Rest der Antwort steht darunter." }] };
+const long = Array.from({ length: q.get("long") === "1" ? 8 : 0 }, (_, i) => [{ role: "user", content: `Frage ${i + 1} zur Liste` }, { role: "assistant", content: `Antwort ${i + 1}. ` + "Die Liste kommt aus der Datenbank und wird jede Nacht neu gebaut. ".repeat(5) }]).flat();
+rpc["session.resume|seite"] = { session_id: "seite", running: false, messages: [{ role: "user", content: "Sieh dir den Kopf an." }, { role: "user", content: btwFrame(S.title!, QUESTION) }, { role: "assistant", content: "Aus meinem Allgemeinwissen, nicht frisch recherchiert: Praxen, Kanzleien und Hausverwaltungen. " + "Dort hängen Verträge und Fristen noch am Fax. ".repeat(4) }, ...long] };
+for (const id of ["kopf", "koord", "b"])
+  rpc[`session.resume|${id}`] = { session_id: id, running: id === "kopf" && q.get("run") === "1", messages: [...long, { role: "user", content: "Sieh dir den Kopf an." }, { role: "assistant", content: "Hier ist die [Vorschau](https://example.com/vorschau). Der Rest der Antwort steht darunter." }] };
 
 const meeting = { id: "m1", title: "Runde über alle offenen Punkte der letzten Wochen", start: new Date(NOW - 86_400_000).toISOString(), end: null, category: "kalender", people: ["Kim"], mine: true, lines: 40, empty: false, series: null, area: "app", project: null, by: null, upcoming: false };
 const g = globalThis as unknown as { fetch: unknown; EventSource: unknown; jeffShell: unknown };
@@ -86,6 +95,12 @@ const later = window.setTimeout.bind(window);
 const a = areas[0];
 const said: string[] = ((window as unknown as { said: string[] }).said = []);
 const act = (icon: "spark" | "check" | "side", label: string) => ({ icon, label, run: () => void said.push(label) });
+/** The session in the thread pane, as index.tsx puts it there: keyed by its id. */
+function Thread() {
+  const [id, show] = useState(S.id);
+  Object.assign(window, { show });
+  return <SessionView key={id} id={id} known={sessions.find((x) => x.id === id)} all={sessions} areas={areas} menuAreas={areas} agent="Jeff" onArea={nop} onOrigin={nop} onClose={nop} onSession={show} backTo={q.get("color") === "0" ? { name: "Eingang" } : a} />;
+}
 const view =
   V === "leiste" ? (
     <div id="box">
@@ -103,6 +118,7 @@ const view =
     <CoordinatorView area={a} areas={areas} project={projects[0]} sessions={sessions} agent="Jeff" onBack={nop} onSettings={nop} onDirect={nop} onSession={nop} onOpenSide={nop} />
   ) : (
     <ThreadSplit
+      className="with-tree"
       need={Number(q.get("need") ?? 0)}
       onClose={nop}
       list={<Bereich area={a} areas={areas} sessions={sessions} agent="Jeff" fromEingang={new Set()} onSession={nop} open={S.id} openMeeting={null} project={null} onProject={nop} onMeeting={nop} onSettings={nop} />}
@@ -110,7 +126,7 @@ const view =
         V === "meeting" ? (
           <MeetingView id="m1" area={a} areas={areas} sessions={sessions} agent="Jeff" onClose={nop} onSession={nop} onMeeting={nop} onProject={nop} />
         ) : (
-          <SessionView id={S.id} known={S} all={sessions} areas={areas} menuAreas={areas} agent="Jeff" onArea={nop} onOrigin={nop} onClose={nop} backTo={q.get("color") === "0" ? { name: "Eingang" } : a} />
+          <Thread />
         )
       }
     />

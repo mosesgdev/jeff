@@ -554,15 +554,14 @@ body.shell-mac .rd .rd-ses-h input {
   line-height: 1.5;
   font-family: var(--f-mono);
 }
-.rd .rd-ses-c.pinned .rd-chat,
-.rd .rd-ses-c.pinned .rd-dock,
-.rd .rd-ses-c.pinned .rd-scomp {
-  margin-left: var(--lane-pin, auto);
-  margin-right: auto;
-  max-width: min(560px, 100% - var(--lane-pin, 0px));
+body.rd-dragging .rd .rd-ses-row > .rd-ses-col,
+body.rd-dragging .rd .rd-ses-row > .rd-pane {
+  transition: none;
 }
 @media (prefers-reduced-motion: reduce) {
+  .rd .rd-ses-row > .rd-ses-col,
   .rd .rd-ses-row > .rd-pane,
+  .rd .rd-ses-row > .rd-ses-col .rd-ses-c,
   .rd .rd-split.open > .rd-split-l,
   .rd .rd-split.open > .rd-split-grip {
     transition-duration: 0s;

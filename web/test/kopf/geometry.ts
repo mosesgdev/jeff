@@ -51,3 +51,28 @@ export function headGeometry(): HeadGeometry | null {
   const t = hi.querySelector(".rd-ses-t")?.getBoundingClientRect();
   return { width: Math.round(col.width), fit: hi.dataset.fit ?? "", title: Math.round(t?.width ?? 0), items: parts.map((e) => `${name(e)}:${Math.round(e.getBoundingClientRect().width)}`), bad: [...new Set(bad)] };
 }
+
+export type LaneGeometry = { room: number; width: number; left: number; right: number; bad: string[] };
+/** The text column of every conversation on screen (the session's, a side question's beside it): messages, status row and
+ *  composer stand centred in their column (2px), share both edges (1px) and are min(560px, the room) wide (DESIGN.md
+ *  "Nebenbereich"). Self-contained like headGeometry. The first entry is the session's own. */
+export function laneGeometry(): LaneGeometry[] {
+  const px = (n: number) => Math.round(n * 10) / 10;
+  return [...document.querySelectorAll<HTMLElement>(".rd-ses-c")].filter((c) => c.getClientRects().length).map((c) => {
+    const cs = getComputedStyle(c);
+    const r = c.getBoundingClientRect();
+    const l = r.left + parseFloat(cs.paddingLeft);
+    const e = r.right - parseFloat(cs.paddingRight);
+    const bad: string[] = [];
+    const lanes = ["rd-chat", "rd-dock", "rd-scomp"].map((k) => ({ k, r: c.querySelector(`.${k}`)?.getBoundingClientRect() }));
+    const chat = lanes[0].r;
+    const want = Math.min(560, e - l);
+    for (const { k, r: b } of lanes) {
+      if (!b || !chat) { bad.push(`${k} fehlt`); continue; }
+      if (Math.abs(b.left - l - (e - b.right)) > 2) bad.push(`${k} nicht mittig: links ${px(b.left - l)}px, rechts ${px(e - b.right)}px`);
+      if (Math.abs(b.left - chat.left) > 1 || Math.abs(b.right - chat.right) > 1) bad.push(`${k} hat andere Kanten: ${px(b.left)}–${px(b.right)} statt ${px(chat.left)}–${px(chat.right)}`);
+      if (Math.abs(b.width - want) > 1) bad.push(`${k} ist ${px(b.width)}px breit statt ${px(want)}px`);
+    }
+    return { room: px(e - l), width: px(chat?.width ?? 0), left: px((chat?.left ?? l) - l), right: px(e - (chat?.right ?? e)), bad };
+  });
+}

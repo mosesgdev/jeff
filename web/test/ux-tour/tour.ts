@@ -1,5 +1,5 @@
 // UX-Rundgang: walks fixed paths through the RUNNING Jeff app (headless Chrome, never a window on screen) and
-// checks what Alex sees, in every width (1100, 1440, 1600) and in light and dark, with the navbar on top (one extra
+// checks what Alex sees, in every width (955, 1100, 1440, 1926) and in light and dark, with the navbar on top (one extra
 // run with the collapsed rail on the left, UX_TOUR_RAIL=0 skips it):
 //   - the side list (the list beside an open session) has the same structure after every switch, also across
 //     Bereiche (DOM snapshot compare; only the highlight and the status marks may change),
@@ -7,8 +7,8 @@
 //   - a session's head stays in its column, no two parts on each other (kopf/geometry.ts, as in kopf.browser.test.ts),
 //   - every Unter-Session renders under its parent session (side list, Bereich page, Jeff page),
 //   - the Nebenbereich (SessionPane.tsx, Alex 21 Dec "wie T3"): nothing is open on entering a session (also when an
-//     older stored state says the browser was open), the chat keeps its position with Unter-Sessions and the terminal
-//     and after closing, the browser folds the list away and takes all but the chat's 360px, and every Unter-Session
+//     older stored state says the browser was open), beside every section and with none messages, status row and composer
+//     stand centred in their column with the same edges, up to 560px (Alex, 28 Dec), the browser folds the list away and takes all but the chat's 360px, and every Unter-Session
 //     shows exactly once on the session page (no cards in the chat).
 // It writes a screenshot per step, report.json and report.md (with the checklist for the visual review:
 // Wo bin ich? Was ist was? Welcher Status?). Exit code 1 when a hard check fails.
@@ -22,13 +22,13 @@
 import { chromium, type Browser, type Page } from "playwright-core";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { headGeometry } from "../kopf/geometry.ts";
+import { headGeometry, laneGeometry } from "../kopf/geometry.ts";
 
 type S = { id: string; harness: string; area: string | null; title: string; state: string; parent: string | null; project: string | null; archived?: boolean; side?: boolean; branch?: boolean; activeAt?: number; updatedAt: number; createdAt: number };
 type Area = { id: string; label: string };
 
 const BASE = (process.env.JEFF_URL ?? "http://127.0.0.1:4410").replace(/\/$/, "") + "/";
-const WIDTHS = (process.env.UX_TOUR_WIDTHS ?? "1100,1440,1600").split(",").map(Number);
+const WIDTHS = (process.env.UX_TOUR_WIDTHS ?? "955,1100,1440,1926").split(",").map(Number);
 const THEMES = (process.env.UX_TOUR_THEMES ?? "light,dark").split(",") as ("light" | "dark")[];
 const stamp = new Date().toISOString().slice(0, 16).replace(/[:T]/g, "-");
 const OUT = resolve(process.env.UX_TOUR_OUT ?? join(import.meta.dirname, "../../../.ux-tour", stamp));
@@ -106,7 +106,8 @@ const SHELL_STUB = () => {
 const sideSnap = (page: Page) =>
   page.evaluate(() => {
     const root = document.querySelector(".rd-split.open .rd-split-l");
-    if (!root || root.closest(".folded")) return null;
+    // Under 980px of window the session takes the whole stage, the list is not on screen (DESIGN.md "Thread pane").
+    if (!root || root.closest(".folded") || !root.getClientRects().length) return null;
     const out: string[] = [];
     // The accordion (SessionTree): which Bereich is open is part of the snapshot, first.
     const card = root.querySelector<HTMLElement>("[data-active] > [data-side-head]");
@@ -231,10 +232,13 @@ async function run() {
           shots.push({ combo, step, file, what });
         };
         const nbOpen = () => page.evaluate(() => !!document.querySelector(".rd-ses-row > .rd-pane:not([hidden])"));
-        const chatX = () => page.evaluate(() => {
-          const r = document.querySelector(".rd-ses-c .rd-chat")?.getBoundingClientRect();
-          return r ? Math.round(r.left) : null;
-        });
+        /** The text column stands centred, same edges, min(560px, room) wide (the deploy's gate checks the same). */
+        const laneCheck = async (step: string) => {
+          const g = await page.evaluate(laneGeometry);
+          const bad = g.flatMap((l) => l.bad);
+          if (!g.length || bad.length) fails.push({ combo, step, check: "Chat mittig in seiner Spalte", detail: bad.join("; ") || "kein Chat" });
+          return g;
+        };
         const checks = async (step: string) => {
           const h = await hscroll(page);
           if (h.length) fails.push({ combo, step, check: "seitliches Scrollen", detail: h.join("; ") });
@@ -396,7 +400,7 @@ async function run() {
           if (i === 0) {
             // and one switch by a click in the side list itself
             const other = await page.evaluate(() => {
-              const r = [...document.querySelectorAll<HTMLElement>(".rd-split-l .nl-row:not(.on):not(.kid), .rd-split-l [data-side-row]:not(.on):not([data-kid])")].at(-1);
+              const r = [...document.querySelectorAll<HTMLElement>(".rd-split-l .nl-row:not(.on):not(.kid), .rd-split-l [data-side-row]:not(.on):not([data-kid])")].filter((e) => e.getClientRects().length).at(-1);
               return r?.dataset.id ?? null;
             });
             if (other) {
@@ -419,26 +423,30 @@ async function run() {
           await shot(step, "Session von Jeffs Seite aus geöffnet");
         }
 
-        // 3. The Nebenbereich beside a session with Unter-Sessions: nothing open, the chat stays put, each one once.
+        // 3. The Nebenbereich beside a session with Unter-Sessions: nothing open, the chat centred, each one once.
         const host = (parent ?? byId.get(pick[0].id)!).id;
+        // a side question kept beside it from an earlier visit (its tab only, nothing opens): its own, else any to look at
+        const sideOf = (live.find((k) => k.side && k.parent === host) ?? newest(live.filter((k) => k.side)))?.id;
+        if (sideOf) await page.evaluate(([h, b]) => localStorage.setItem("jeff-pane:" + h, JSON.stringify({ btw: b, url: "https://example.com/" })), [host, sideOf]);
+        await go("jeff");
         await go(`session:${host}`);
         if (await nbOpen()) fails.push({ combo, step: "nebenbereich", check: "beim Betreten kein Bereich offen", detail: "offen nach dem Betreten" });
-        const x0 = await chatX();
+        const lane: Record<string, unknown> = { vorher: await laneCheck("nebenbereich") };
         const kidIds = kidsOf(host).map((k) => k.id);
         const moves: [string, () => Promise<unknown>][] = [
           ["unter", () => page.locator(".nb-toggle").click({ timeout: 5000 })],
           ["browser", () => page.locator('.nb-sw:has-text("Browser")').click({ timeout: 5000 })],
           ["terminal", () => page.keyboard.press("Meta+Alt+KeyT")],
+          ...(sideOf ? [["nebenfrage", () => page.locator('.nb-sw[aria-label^="Nebenfrage"]').click({ timeout: 5000 })] as [string, () => Promise<unknown>]] : []),
           ["zu", () => page.locator(".nb-head .nb-x").click({ timeout: 5000 })],
           ["hotkey", () => page.keyboard.press("Meta+Alt+KeyU")],
           ["esc", () => page.keyboard.press("Escape")],
         ];
-        const xs: Record<string, number | null> = { vorher: x0 };
         const web: Record<string, unknown> = {};
         for (const [k, f] of moves) {
           await f().catch((e) => notes.push({ combo, step: `nebenbereich-${k}`, detail: `nicht bedienbar: ${String(e).slice(0, 120)}` }));
           await page.waitForTimeout(700);
-          xs[k] = await chatX();
+          lane[k] = await laneCheck(`nebenbereich-${k}`);
           const open = await nbOpen();
           if (open !== !["zu", "esc"].includes(k)) fails.push({ combo, step: `nebenbereich-${k}`, check: "Nebenbereich auf und zu", detail: `offen=${open}` });
           const lay = await page.evaluate(() => {
@@ -459,10 +467,9 @@ async function run() {
             if (!lay.folded) fails.push({ combo, step: "nebenbereich-browser", check: "Liste beim Browser eingeklappt", detail: "Liste offen" });
             if (lay.col > want || lay.pane < lay.row - want) fails.push({ combo, step: "nebenbereich-browser", check: "Browser maximal breit", detail: `Browser ${lay.pane}px, Chat ${lay.col}px, Zeile ${lay.row}px` });
           } else {
-            // the list folds beside a pane only without room (Split.tsx ROW_WANT); while it stays, the chat stays put
+            // the list folds beside a pane only without room (Split.tsx ROW_WANT)
             if (lay.folded && !lay.tight && k !== "zu" && k !== "esc") fails.push({ combo, step: `nebenbereich-${k}`, check: "Liste nur ohne Platz eingeklappt", detail: "Liste eingeklappt" });
             if (["zu", "esc"].includes(k) && lay.folded) fails.push({ combo, step: `nebenbereich-${k}`, check: "Liste nach dem Schließen zurück", detail: "Liste eingeklappt" });
-            if (!lay.folded && x0 !== null && xs[k] !== null && Math.abs(xs[k]! - x0) > 1) fails.push({ combo, step: `nebenbereich-${k}`, check: "Chat bleibt stehen", detail: `Chat x ${x0} → ${xs[k]}` });
           }
           if (k === "unter" || k === "hotkey") {
             // each Unter-Session exactly once on the session page, none as a card in the chat (a card to a web page, such as
@@ -477,13 +484,13 @@ async function run() {
             await checks(`nebenbereich-${k}`);
             await shot(`nebenbereich-${k}`, "Nebenbereich: Unter-Sessions");
           }
-          if (k === "browser" || k === "terminal") {
+          if (k === "browser" || k === "terminal" || k === "nebenfrage") {
             await checks(`nebenbereich-${k}`);
-            await shot(`nebenbereich-${k}`, k === "browser" ? "Nebenbereich: Browser, Liste eingeklappt, Browser maximal breit" : "Nebenbereich: Terminal, Liste und Chat wie vorher");
+            await shot(`nebenbereich-${k}`, k === "browser" ? "Nebenbereich: Browser, Liste eingeklappt, Browser maximal breit" : k === "terminal" ? "Nebenbereich: Terminal, Chat mittig" : "Nebenbereich: Nebenfrage, Chat mittig");
           }
         }
         metrics.push({ combo, browser: web[combo] });
-        metrics.push({ combo, chatX: xs, nebenbereich: await page.evaluate(() => ({ html: document.documentElement.scrollWidth, vw: innerWidth })) });
+        metrics.push({ combo, spalten: lane, nebenbereich: await page.evaluate(() => ({ html: document.documentElement.scrollWidth, vw: innerWidth })) });
         await ctx.close();
         if ((await build()) !== b0 && attempt === 0) {
           const dropped = fails.splice(mark);

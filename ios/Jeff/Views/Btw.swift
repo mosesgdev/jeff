@@ -120,25 +120,7 @@ struct BtwSheet: View {
   private var title: String { side?.title ?? host.pending.map { String($0.prefix(70)) } ?? "Neue Nebenfrage" }
 
   var body: some View {
-    VStack(spacing: 0) {
-      HStack(spacing: T.gap) {
-        MiniTag(text: "btw")
-        Text(title).font(.headline).foregroundStyle(T.ink).lineLimit(1)
-        Spacer(minLength: T.gap)
-        Button { dismiss() } label: {
-          Image(systemName: "xmark").font(.system(size: 14, weight: .semibold)).foregroundStyle(T.ink2)
-            .frame(width: 32, height: 32).background(T.chip, in: Circle())
-            .padding(T.s15).contentShape(Rectangle()).padding(-T.s15)
-        }
-        .accessibilityLabel("Nebenfrage schließen")
-      }
-      .padding(.horizontal, T.pad).padding(.top, T.s4).padding(.bottom, T.s3)
-      Text("Kennt den Verlauf von „\(parent.title)“ bis hier. Schreibt nicht hinein.")
-        .font(T.meta).foregroundStyle(T.ink2)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal, T.padRowX).padding(.vertical, T.padRowY)
-        .background(T.chip.opacity(0.6), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-        .padding(.horizontal, T.pad).padding(.bottom, T.s15)
+    Group {
       if let s = side {
         if s.isT3 {
           T3SessionView(session: s, btw: BtwActions(take: { t in take(btwQuote(t, title: s.title)); dismiss() }, drop: { dismiss() }, question: s.forkQuestion))
@@ -148,6 +130,30 @@ struct BtwSheet: View {
       } else {
         draft
       }
+    }
+    // The chat runs under the head and fades out there, like every session's; at rest it starts below that fade.
+    .overviewHead {
+      VStack(spacing: 0) {
+        HStack(spacing: T.gap) {
+          MiniTag(text: "btw")
+          Text(title).font(.headline).foregroundStyle(T.ink).lineLimit(1)
+          Spacer(minLength: T.gap)
+          Button { dismiss() } label: {
+            Image(systemName: "xmark").font(.system(size: 14, weight: .semibold)).foregroundStyle(T.ink2)
+              .frame(width: 32, height: 32).background(T.chip, in: Circle())
+              .padding(T.s15).contentShape(Rectangle()).padding(-T.s15)
+          }
+          .accessibilityLabel("Nebenfrage schließen")
+        }
+        .padding(.horizontal, T.pad).padding(.top, T.s4).padding(.bottom, T.s3)
+        Text("Kennt den Verlauf von „\(parent.title)“ bis hier. Schreibt nicht hinein.")
+          .font(T.meta).foregroundStyle(T.ink2)
+          .frame(maxWidth: .infinity, alignment: .leading)
+          .padding(.horizontal, T.padRowX).padding(.vertical, T.padRowY)
+          .background(T.chip.opacity(0.6), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+          .padding(.horizontal, T.pad)
+      }
+      .background { HeadGround() }
     }
     .background(T.ground)
     // A side question's transcript is not its parent's answer: it never reads it.

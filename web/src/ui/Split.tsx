@@ -16,6 +16,9 @@ const ROW_WANT = 560 + 12 + 640;
 const PEEK_OUT = 200;
 /** Narrower than this, the chat's strip beside the overlay is covered too. */
 const PEEK_STRIP = 200;
+/** Up to this width the area beside a session lies over the chat as a sheet (views.css "sesrow"). Wider there is room beside
+ *  it, at the latest with the list folded away: then it never shows as a sheet meanwhile, while the list still folds. */
+const SHEET_MAX = 731;
 /** The list's divider. */
 const GRIP = 12;
 
@@ -173,7 +176,7 @@ export function ThreadSplit({ list, pane, onClose, className, listWidth, need = 
   };
   const reset = () => (saveWidth(LIST_W, null), row.current?.style.removeProperty("--split-list"), setListW(Math.max(LIST_MIN, listWidth ?? 340)), setKeep(false));
   return (
-    <div ref={row} className={cx("rd-split", open && "open", folded && "folded", peek && "peek", peek === "out" && "peek-out", className)} style={listWidth ? ({ "--split-list": `${listWidth}px` } as CSSProperties) : undefined}>
+    <div ref={row} className={cx("rd-split", open && "open", folded && "folded", rowW > SHEET_MAX && "roomy", peek && "peek", peek === "out" && "peek-out", className)} style={listWidth ? ({ "--split-list": `${listWidth}px` } as CSSProperties) : undefined}>
       <div className="rd-split-l">{list}</div>
       {open && <div className="rd-grip rd-split-grip" role="separator" aria-orientation="vertical" aria-label={folded ? "Liste aufziehen" : "Breite ziehen (Doppelklick: Standard)"} data-tip={folded ? "Liste aufziehen" : undefined} onPointerDown={down} onDoubleClick={reset} />}
       {open && (

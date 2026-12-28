@@ -10,7 +10,7 @@ import { createServer, type ViteDevServer } from "vite";
 import react from "@vitejs/plugin-react";
 import { chromium, type Browser, type Page } from "playwright-core";
 import { endBrowser } from "./end.ts";
-import { headGeometry, type HeadGeometry } from "./kopf/geometry.ts";
+import { headGeometry, laneGeometry, type HeadGeometry } from "./kopf/geometry.ts";
 
 let vite: ViteDevServer;
 let browser: Browser;
@@ -26,9 +26,18 @@ after(async () => {
   await vite?.close();
 });
 
-type Pane = "unter" | "browser" | "terminal";
-async function open(width: number, q: string, pane?: Pane, link = false): Promise<Page> {
-  const page = await browser.newPage({ viewport: { width, height: 800 } });
+type Pane = "unter" | "browser" | "terminal" | "btw";
+/** Brings a section forward: by its hotkey, the side question by its tab. */
+async function show(page: Page, pane: Pane) {
+  if (pane === "btw") {
+    if (!(await page.locator(".rd-ses-row > .rd-pane:not([hidden])").count())) await page.locator(".nb-toggle").click();
+    await page.getByRole("tab", { name: /^Nebenfrage/ }).click();
+    await page.locator(".rd-pane .rd-btw-acts").waitFor();
+  } else await page.keyboard.press(`Meta+Alt+Key${{ unter: "U", browser: "B", terminal: "T" }[pane]}`);
+  await page.waitForSelector(".rd-ses-row > .rd-pane:not([hidden])");
+}
+async function open(width: number, q: string, pane?: Pane, link = false, reduced = false): Promise<Page> {
+  const page = await browser.newPage({ viewport: { width, height: 800 }, reducedMotion: reduced ? "reduce" : "no-preference" });
   page.setDefaultTimeout(10_000);
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
@@ -39,10 +48,7 @@ async function open(width: number, q: string, pane?: Pane, link = false): Promis
     await page.locator('.rd-chat a[href^="https://example.com"]').click();
     await page.waitForSelector(".nb-hint", { state: "attached" });
   }
-  if (pane) {
-    await page.keyboard.press(`Meta+Alt+Key${{ unter: "U", browser: "B", terminal: "T" }[pane]}`);
-    await page.waitForSelector(".rd-ses-row > .rd-pane:not([hidden])");
-  }
+  if (pane) await show(page, pane);
   await page.waitForTimeout(400); // the area's width glides (220ms)
   assert.deepEqual(errors, []);
   assert.deepEqual(await page.evaluate(() => [!!document.querySelector("header.tb"), !!document.querySelector(".rd-rail")]), [true, false], "navbar on top, no rail");
@@ -315,3 +321,164 @@ test("Liste zeigen carries the number of what waits: named, beside nothing it co
     await page.close();
   }
 });
+
+// Alex's screenshot (28 Dec): in a wide window the messages stood 320px wide at the right edge of a 780px column. Beside
+// every section, and with none, messages, status row and composer stand centred with the same edges, up to 560px.
+const lanes = (page: Page) => page.evaluate(laneGeometry);
+const centred = async (page: Page, what: string) => {
+  const g = await lanes(page);
+  assert.ok(g.length, what);
+  for (const [i, l] of g.entries()) assert.deepEqual(l.bad, [], `${what}${i ? ", Nebenfrage" : ""} (Platz ${l.room}px, Text ${l.width}px, links ${l.left}, rechts ${l.right})`);
+  return g;
+};
+const isSheet = (page: Page) => page.evaluate(() => getComputedStyle(document.querySelector(".rd-ses-row > .rd-pane:not([hidden])")!).position === "absolute");
+describe("centred at every width", { concurrency: 4 }, () => {
+  for (const width of [1926, 1440, 1100, 955])
+    for (const dark of [0, 1])
+      test(`the chat stands centred beside every section (${width}px, ${dark ? "dunkel" : "hell"})`, async () => {
+        const page = await open(width, `btw=1&long=1&dark=${dark}`);
+        await centred(page, "zu");
+        for (const pane of ["unter", "browser", "terminal", "btw"] as const) {
+          await show(page, pane);
+          await page.waitForTimeout(400);
+          const g = await centred(page, pane);
+          if (process.env.KOPF_SHOTS) {
+            console.log(JSON.stringify({ fenster: width, dark, pane, ...g[0], bad: undefined }));
+            await page.screenshot({ path: `${process.env.KOPF_SHOTS}/mitte-${width}-${dark ? "dunkel" : "hell"}-${pane}.png` });
+          }
+          assert.equal(await isSheet(page), false, "beside the chat, not over it");
+        }
+        await page.locator(".nb-head .nb-x").click();
+        await page.waitForTimeout(400);
+        await centred(page, "wieder zu");
+        await page.close();
+      });
+});
+
+test("it stays centred while and after the line is dragged, reset, reloaded, and in another session", async () => {
+  const page = await open(1926, "btw=1&long=1", "btw");
+  const grip = page.locator(".rd-ses-row > .rd-pane-grip");
+  const drag = async (dx: number) => {
+    const b = (await grip.boundingBox())!;
+    await page.mouse.move(b.x + b.width / 2, b.y + 300);
+    await page.mouse.down();
+    await page.mouse.move(b.x + b.width / 2 + dx, b.y + 300, { steps: 6 });
+    await centred(page, `gezogen ${dx}`);
+    await page.mouse.up();
+    return (await centred(page, `losgelassen ${dx}`))[0].room;
+  };
+  const start = (await lanes(page))[0].room;
+  const wide = await drag(300);
+  assert.ok(Math.abs(wide - start - 300) <= 2, `the line moves beside a side question too: ${start} → ${wide}`);
+  assert.equal(await drag(-2000), 344, "the chat keeps its 360px");
+  await drag(500);
+  await grip.dblclick();
+  await page.waitForTimeout(400);
+  await centred(page, "Doppelklick");
+  await drag(250);
+  await page.reload();
+  await page.waitForSelector(".rd-ses-hi");
+  await show(page, "terminal");
+  await page.waitForTimeout(400);
+  await centred(page, "nach dem Laden");
+  await page.evaluate(() => (window as unknown as { show: (id: string) => void }).show("hermes~b"));
+  await page.waitForTimeout(300);
+  await centred(page, "andere Session");
+  await show(page, "unter");
+  await page.waitForTimeout(400);
+  await centred(page, "andere Session, Unter-Sessions");
+  await page.evaluate(() => (window as unknown as { show: (id: string) => void }).show("hermes~kopf"));
+  await page.waitForTimeout(300);
+  await centred(page, "zurück");
+  await page.close();
+});
+
+/** Every painted frame of the messages' middle and width while `act` happens, 500ms long. */
+const frames = (page: Page, act: string) =>
+  page.evaluate(async (act) => {
+    const out: { x: number; w: number }[] = [];
+    const read = () => { const r = document.querySelector(".rd-ses-c .rd-chat")!.getBoundingClientRect(); out.push({ x: Math.round((r.left + r.right) / 2), w: Math.round(r.width) }); };
+    read();
+    (document.querySelector(act) as HTMLElement).click();
+    const t0 = performance.now();
+    while (performance.now() - t0 < 500) {
+      // after the frame's layout and paint, not before it
+      await new Promise((r) => requestAnimationFrame(() => { const c = new MessageChannel(); c.port1.onmessage = r; c.port2.postMessage(0); }));
+      read();
+    }
+    return out;
+  }, act);
+for (const width of [1926, 1100])
+  test(`opening and closing glides, without a jump; at once with reduced motion (${width}px)`, async () => {
+    const page = await open(width, "btw=1&long=1");
+    for (const [what, act] of [["öffnen", ".nb-toggle"], ["schließen", ".nb-head .nb-x"]]) {
+      const f = await frames(page, act);
+      const [from, to] = [f[0].x, f.at(-1)!.x];
+      const way = Math.abs(to - from);
+      const xs = f.map((p) => p.x);
+      assert.ok(way > 40, `${what}: the column moves (${from} → ${to})`);
+      assert.ok(Math.abs(xs[1] - from) <= way * 0.35, `${what}: it starts where it stood: ${xs}`);
+      assert.ok(new Set(xs).size >= 5, `${what}: more than a jump: ${xs}`);
+      for (const x of xs) assert.ok(x >= Math.min(from, to) - 2 && x <= Math.max(from, to) + 2, `${what}: never past its ends: ${xs}`);
+    }
+    await page.close();
+    const calm = await open(width, "btw=1&long=1", undefined, false, true);
+    const xs = (await frames(calm, ".nb-toggle")).map((p) => p.x);
+    assert.ok(new Set(xs.slice(3)).size === 1, `reduced motion: at once: ${xs}`);
+    await calm.close();
+  });
+
+test("the place Alex reads stays in view when the area opens and closes", async () => {
+  for (const width of [1926, 955]) {
+    const page = await open(width, "btw=1&long=1");
+    await page.locator(".rd-scr").first().hover();
+    await page.mouse.wheel(0, -500);
+    await page.waitForTimeout(300);
+    const top = () => page.evaluate(() => {
+      const box = document.querySelector(".rd-ses-c > .rd-scr")!.getBoundingClientRect();
+      const m = [...document.querySelectorAll(".rd-ses-c .rd-chat [data-message-id]")].find((e) => e.getBoundingClientRect().bottom > box.top + 20)!;
+      return m.getAttribute("data-message-id");
+    });
+    const was = await top();
+    await show(page, "unter");
+    await page.waitForTimeout(500);
+    assert.equal(await top(), was, `${width}px: opened`);
+    await page.locator(".nb-head .nb-x").click();
+    await page.waitForTimeout(500);
+    assert.equal(await top(), was, `${width}px: closed`);
+    await page.close();
+  }
+});
+
+for (const width of [1926, 955])
+  test(`the side question: Kopieren clear of the two buttons, the hint whole at the top and fading under the title (${width}px)`, async () => {
+    const page = await open(width, "btw=1&long=1", "btw");
+    const g = await page.evaluate(() => {
+      const acts = document.querySelector(".is-btw .rd-btw-acts")!;
+      const copy = acts.parentElement!.querySelector(".rd-cpybar .rd-cpy, .rd-cpybar button")!.getBoundingClientRect();
+      return { gap: acts.getBoundingClientRect().top - copy.bottom, hit: document.elementFromPoint(copy.left + copy.width / 2, copy.top + copy.height / 2)?.closest("button")?.textContent };
+    });
+    assert.ok(g.gap >= 8, `Kopieren stands ${g.gap}px above the buttons`);
+    assert.ok(!/übernehmen/.test(g.hit ?? ""), "its middle is its own");
+    const hint = () => page.evaluate(() => {
+      const s = document.querySelector<HTMLElement>(".is-btw .rd-scr")!;
+      return { above: document.querySelector(".is-btw .rd-btw-hint")!.getBoundingClientRect().top - s.getBoundingClientRect().top, fade: getComputedStyle(s).getPropertyValue("--scroll-fade").trim(), mask: getComputedStyle(s).maskImage };
+    });
+    const to = (y: number) => page.evaluate((y) => void (document.querySelector(".is-btw .rd-scr")!.scrollTop = y), y);
+    await page.locator(".is-btw .rd-scr").hover();
+    await page.mouse.wheel(0, -20);
+    await to(30);
+    await page.waitForTimeout(400);
+    const mid = await hint();
+    assert.equal(mid.fade, "12px", "scrolled: it fades out like the session's chat");
+    assert.match(mid.mask, /gradient/);
+    await to(0);
+    await page.waitForTimeout(400);
+    const top = await hint();
+    assert.ok(top.above >= 0 && ["", "0px"].includes(top.fade), `at the top: whole, no fade ${JSON.stringify(top)}`);
+    // hiding the area and ending the side question do not look the same
+    const [hide, end] = await page.evaluate(() => [".nb-head .nb-x", ".rd-pane-sub button"].map((s) => { const b = document.querySelector(`.is-btw ${s}`)!; return { text: b.textContent, icon: !!b.querySelector("svg"), tip: b.getAttribute("data-tip") }; }));
+    assert.equal(hide.tip, "Nebenbereich schließen · Esc");
+    assert.deepEqual([end.text, end.icon], ["Beenden", false]);
+    await page.close();
+  });
