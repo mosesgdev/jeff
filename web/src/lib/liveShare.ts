@@ -186,6 +186,8 @@ export async function grabStill(t: MediaStreamTrack): Promise<Blob | null> {
   const draw = (src: CanvasImageSource, w: number, h: number) => ((c.width = w), (c.height = h), c.getContext("2d")!.drawImage(src, 0, 0));
   const soon = new Promise<null>((ok) => setTimeout(() => ok(null), 600));
   const b = IC ? await Promise.race([new IC(t).grabFrame(), soon]).catch(() => null) : null;
+  // Right after the start the first picture may still be on its way.
+  for (let i = 0; !b && i < 15 && eye?.t === t && t.readyState === "live" && !eye.v.videoWidth; i++) await new Promise((ok) => setTimeout(ok, 100));
   if (b) {
     draw(b, b.width, b.height);
     b.close();

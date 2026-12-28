@@ -13,7 +13,10 @@ export function fakeLive(o: { answer: string }) {
     x.fillRect(0, 0, 1280, 720);
     x.fillStyle = "#111";
     x.font = "40px sans-serif";
-    x.fillText("Testbild 123", 80, 120);
+    // Like a real capture: a few pictures for whoever starts to look, then a still screen that sends none.
+    const paint = () => x.fillText("Testbild 123", 80, 120);
+    paint();
+    for (const ms of [200, 400, 800]) setTimeout(paint, ms);
     return c.captureStream(5);
   };
   const L = (w.live = { sent: [] as any[], line: [] as any[], tracks: [] as MediaStreamTrack[], pick: "ok", release: null as any, transceivers: [] as any[], emit: (_e: object) => {} });

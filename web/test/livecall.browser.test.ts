@@ -52,14 +52,16 @@ test("starts without a picture; share, delegate with one still, end: the line is
   assert.equal((await share(p).textContent())!.trim(), "Teilt Bildschirm");
   assert.deepEqual(await live(p, "L.line"), ["track"]);
   assert.equal(await live(p, "L.tracks[0].contentHint"), "detail");
-  const a = await delegate(p, 2);
+  const a = await delegate(p, 2); // at once: the first picture may still be on its way
   assert.ok(a.still > 1000);
   assert.equal(a.type, "image/jpeg");
+  await p.waitForTimeout(1200); // the screen stands still by now and sends nothing more
+  assert.ok((await delegate(p, 3)).still > 1000);
   await share(p).click();
   await p.waitForSelector(".rd-live .share:not(.on)");
   assert.deepEqual(await live(p, "L.line"), ["track", null]);
   assert.equal(await live(p, "L.tracks[0].readyState"), "ended");
-  assert.equal((await delegate(p, 3)).still, null);
+  assert.equal((await delegate(p, 4)).still, null);
   const told = await live(p, "L.sent.filter((e) => e.type === 'session.instructions.append').map((e) => e.content)");
   assert.equal(told.length, 2);
   assert.match(told[0], /teilt jetzt/);

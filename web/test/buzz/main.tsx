@@ -454,20 +454,6 @@ W.fetch = async (input: RequestInfo, init?: RequestInit) => {
   if (p.startsWith("/api/buzz/demo/read")) return answer({ ok: true });
   return answer({});
 };
-// The live stream: silent, but present (lib/live.ts); window.__live(e) plays an event.
-class FakeES {
-  static CLOSED = 2;
-  readyState = 1;
-  onopen: (() => void) | null = null;
-  onmessage: ((m: { data: string }) => void) | null = null;
-  onerror: (() => void) | null = null;
-  constructor() {
-    W.__live = (e: unknown) => this.onmessage?.({ data: JSON.stringify(e) });
-    queueMicrotask(() => this.onopen?.());
-  }
-  close() {}
-}
-W.EventSource = FakeES;
 if (!Q.has("keep")) (localStorage.clear(), localStorage.setItem("jeff.buzz.sel", JSON.stringify({ c: "demo", ch: SEL })));
 
 function Page() {
