@@ -322,6 +322,8 @@ private struct SteerInView: ViewModifier {
   let card: String?
   func body(content: Content) -> some View {
     content
+      // Back on a card whose field is still open (iPad).
+      .onAppear { if let card, store.steerOpen == card { show(card, after: 650) } }
       .onChange(of: store.steerOpen) { _, id in if let id { show(id, after: 650) } }
       // A send and Jeff's rewrite: the card's end (the new comment and the buttons) stays in view.
       .onChange(of: store.steering) { old, now in

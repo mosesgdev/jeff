@@ -87,7 +87,7 @@ struct PadEingang: View {
         EinCard(item: it, open: { open(it) }, later: { Task { await store.mark(it, later: true) } }, done: { Task { await store.mark(it, later: false) } })
           .id("card").padProbe("page.card")
           .environment(\.einRoom, 560)
-          .padding(.horizontal, T.pad).padding(.top, T.s1).padding(.bottom, T.s8)
+          .padding(.horizontal, T.pad).padding(.top, T.pad).padding(.bottom, T.s8)
           .readingWidth(0)
       }
       .scrollDismissesKeyboard(.interactively)

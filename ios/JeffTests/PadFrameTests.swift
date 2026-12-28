@@ -119,7 +119,7 @@ import XCTest
       let s = try await show(size, filled()) { $0.tab = .eingang }
       let head = try list(s, "\(way) Karte"), card = try s.rect("page.card"), from = PadLayout.list + 1
       XCTAssertNotNil(s.frames.at["list.row"])
-      same(card.minY, head.minY + T.s1, "\(way): die Karte beginnt auf der Höhe der Köpfe")
+      same(card.minY, head.minY + T.pad, "\(way): die Karte beginnt mit dem Seitenrand unter der Leiste")
       same(card.minX - from, size.width - card.maxX, "\(way): gleicher Rand links und rechts")
       same(card.width, min(T.readWidth, size.width - from) - 2 * T.pad, "\(way): Lesebreite")
       s.window.isHidden = true

@@ -135,7 +135,8 @@ The same app (target, bundle id, TestFlight entry), its own layout in a wide win
 - **Layout:** `RootView` picks it (`PadLayout.wide`: iPad, regular width, at least 700 pt): `Views/PadRoot.swift` in
   the frame of `Views/PadFrame.swift` (bar, head rows, columns), else the iPhone's. Chats, lists, store and server calls are shared; views ask
   `@Environment(\.pad)`, never the device.
-- **Files:** `Views/PadSessions.swift` (sessions of one Bereich by project), `Views/PadDoc.swift` (picture or PDF beside
+- **Files:** `Views/PadSessions.swift` (sessions of one Bereich by project), `Views/PadEingang.swift` (rows left, card right; which item is chosen:
+  `Core/EinNav.swift`, tested in `JeffTests/EinNavTests.swift`), `Views/PadDoc.swift` (picture or PDF beside
   the chat), `Core/PadState.swift` (state and rules, tested in `JeffTests/PadTests.swift`; the frame's edges are
   measured in `JeffTests/PadFrameTests.swift`), `Views/PadKeep.swift` (draft,
   dictation and place in the transcript survive a change of layout).
