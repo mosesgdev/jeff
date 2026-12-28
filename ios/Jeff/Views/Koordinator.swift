@@ -173,14 +173,24 @@ struct CoordinatorChatView: View {
           if let error { Text(error).font(T.meta).foregroundStyle(T.red) }
         }
         .padding(.horizontal, T.pad).padding(.top, T.gapSec).padding(.bottom, T.headFade)
+        .readingWidth(0)
       }
       .defaultScrollAnchor(.bottom)
-      .navigationTitle(p?.name ?? id)
-      .navigationBarTitleDisplayMode(.inline)
       .chatFoot {
         PillStrip(input: PillInput(turn: sent != nil))
         Composer(text: $text, place: "koord:\(area)/\(id)", placeholder: "Aufgabe oder Frage an \(store.config?.agent.name ?? "Jeff")", busy: busy, focus: $typing) { send() }
       }
+      .modifier(Head(title: p?.name ?? id))
+    }
+  }
+
+  /// The system's bar on the iPhone, the column's head row on the iPad.
+  private struct Head: ViewModifier {
+    let title: String
+    @Environment(\.pad) private var pad
+    func body(content: Content) -> some View {
+      if pad { content.chatHead { ChatHeader(title: title, subtitle: "Koordinator") }.buzzChat() }
+      else { content.navigationTitle(title).navigationBarTitleDisplayMode(.inline) }
     }
   }
 

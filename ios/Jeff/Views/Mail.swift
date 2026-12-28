@@ -30,7 +30,7 @@ struct MailView: View {
 
   var body: some View {
     if embedded { content.task { await load() } }
-    else if let pad { PadListPage(side: pad.mail, empty: "Wähl links eine Mail", icon: "envelope", width: 388) { content } }
+    else if let pad { PadListPage(side: pad.mail, empty: "Wähl links eine Mail", icon: "envelope") { content } }
     else { NavigationStack { content.navigationDestination(for: MailThread.self) { MailThreadView(thread: $0) } } }
   }
 
@@ -39,11 +39,11 @@ struct MailView: View {
         LazyVStack(alignment: .leading, spacing: 0) {
           search
           Picker("Ordner", selection: $folder) {
-            ForEach(Folder.allCases) { Text($0.label).tag($0) }
+            ForEach(Folder.allCases) { Text(pad != nil && $0 == .inbox ? "Eingang" : $0.label).tag($0) }
           }
           .pickerStyle(.segmented)
           .padding(.bottom, T.s3)
-          if let error { Text(error).font(T.meta).foregroundStyle(T.red).padding(.leading, T.inset).padding(.bottom, T.s2) }
+          if let error { Text(error).font(T.meta).foregroundStyle(T.red).rowInset().padding(.bottom, T.s2) }
           ForEach(shown, id: \.key) { t in
             RowLink(value: t, key: t.key) { MailListRow(thread: t, sent: folder == .sent) }.buttonStyle(.plain)
           }
@@ -56,10 +56,12 @@ struct MailView: View {
           }
         }
         .padding(.horizontal, T.pad).padding(.bottom, T.barRoomCards)
+        .readingWidth(0)
       }
       .modifier(MailFrame(embedded: embedded, folder: folder.label))
       .onChange(of: query) { if query.isEmpty { Task { await load() } } }
       .onChange(of: folder) { Task { await load() } }
+      .onChange(of: store.sessionsLoaded) { if pad != nil { Task { await load() } } }
       .refreshable { await store.refresh(); await load() }
   }
 
@@ -111,7 +113,7 @@ struct MailListRow: View {
         }
       }
     }
-    .padding(.leading, T.inset).padding(.vertical, T.s3)
+    .rowInset().padding(.vertical, T.s3)
     .contentShape(Rectangle())
     .accessibilityElement(children: .combine)
   }
@@ -137,8 +139,8 @@ struct MailThreadView: View {
     ScrollView {
       VStack(alignment: .leading, spacing: T.s3) {
         Text(thread.subject.isEmpty ? "(ohne Betreff)" : thread.subject).font(T.title()).foregroundStyle(T.ink)
-          .frame(maxWidth: .infinity, alignment: .center).multilineTextAlignment(.center)
-          .padding(.horizontal, T.padCtlSm).padding(.bottom, T.s1)
+          .frame(maxWidth: .infinity, alignment: pad == nil ? .center : .leading).multilineTextAlignment(pad == nil ? .center : .leading)
+          .padding(.horizontal, pad == nil ? T.padCtlSm : 0).padding(.bottom, T.s1)
         if let error { Text(error).font(T.meta).foregroundStyle(T.red) }
         if let s = detail?.jeff?.summary {
           AgentCard(who: "Jeff") {
@@ -163,8 +165,9 @@ struct MailThreadView: View {
           }
         }
       }
-      .padding(.horizontal, T.padRowX).padding(.vertical, T.padRowY).padding(.bottom, T.s6)
       .frame(maxWidth: .infinity, alignment: .leading)
+      .padProbe("page.text")
+      .padding(.horizontal, T.padRowX).padding(.vertical, T.padRowY).padding(.bottom, T.s6)
       .readingWidth()
     }
     .scrollDismissesKeyboard(.interactively)
@@ -383,8 +386,11 @@ private struct MailFrame: ViewModifier {
   let embedded: Bool
   let folder: String
   @Environment(\.dismiss) private var dismiss
+  @Environment(\.pad) private var pad
   func body(content: Content) -> some View {
-    if embedded { content.overviewHead { RootHeader(back: { dismiss() }, title: "Mail", sub: Text(folder), root: false) { EmptyView() } }.buzzPage() }
+    if embedded, pad {
+      content.overviewHead { PadHeadRow(column: true) {} title: { PadHead(title: "Mail", sub: Text(folder)) } trail: {}.background { HeadGround() } }.buzzPage()
+    } else if embedded { content.overviewHead { RootHeader(back: { dismiss() }, title: "Mail", sub: Text(folder), root: false) { EmptyView() } }.buzzPage() }
     else { content.rootFrame { RootHeader(title: "Mail", sub: Text(folder)) } }
   }
 }

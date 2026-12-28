@@ -8,7 +8,14 @@ import UIKit
 
 enum Device {
   /// "iPhone" or "iPad": what texts call this device, and the name its presence goes by (Core/Push.swift).
-  static let kind = MainActor.assumeIsolated { UIDevice.current.userInterfaceIdiom == .pad ? "iPad" : "iPhone" }
+  /// From the model's name, not from UIDevice: a refused request asks for it off the main thread.
+  static let kind: String = {
+    var u = utsname()
+    uname(&u)
+    let machine: String = withUnsafeBytes(of: &u.machine) { b in String(decoding: b.prefix { $0 != 0 }, as: UTF8.self) }
+    let model = ProcessInfo.processInfo.environment["SIMULATOR_MODEL_IDENTIFIER"] ?? machine
+    return model.hasPrefix("iPad") ? "iPad" : "iPhone"
+  }()
   private static let service = "dev.mosesgdev.jeff.device"
   private static let account = "token"
   private static let cookieName = "jeff_device"

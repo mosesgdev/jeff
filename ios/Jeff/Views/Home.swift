@@ -187,7 +187,7 @@ struct HomeGroupView: View {
           CountLine(parts: group.parts).font(T.meta).monospacedDigit().padding(.leading, T.s4)
         }
       }
-      .padding(.leading, T.inset)
+      .rowInset()
       .accessibilityElement(children: .combine).accessibilityAddTraits(.isHeader)
       VStack(spacing: 0) {
         ForEach(Array(rows.enumerated()), id: \.element.id) { i, r in
@@ -582,6 +582,7 @@ struct Transcript<Empty: View>: View {
           // The end after the newest answer: in view for 2 s = read (Core/ReadState.swift).
           ReadEnd().id("end")
         }
+        .padProbe("page.text")
         .padding(.horizontal, T.padRowX).padding(.vertical, T.padRowY)
         .readingWidth()
       }
